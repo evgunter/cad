@@ -46,7 +46,7 @@ fn the_f64_seam_answers_every_public_door() {
         panic!("the cap wears the approximating surface");
     };
 
-    let contacts = topo::ContactRecords::default();
+    let contacts = topo::boolean::ContactRecords::default();
     for (door, r) in [
         (
             "validate_geometric",
@@ -196,7 +196,10 @@ fn the_interval_seam_refuses_at_every_public_door() {
         .expect("a square is a valid profile");
     let mut body = sweep::extrude(
         &profile,
-        sweep::Extrusion::straight(iv(1.0), ExtrudeSide::Along),
+        sweep::Extrusion::Distance {
+            depth: iv(1.0),
+            side: ExtrudeSide::Along,
+        },
         Tol::witness(),
     )
     .expect("a square prism extrudes at Interval")
@@ -223,7 +226,7 @@ fn the_interval_seam_refuses_at_every_public_door() {
     )
     .expect("the attach-layer door accepts a live face");
 
-    let contacts = topo::ContactRecords::default();
+    let contacts = topo::boolean::ContactRecords::default();
     for (door, r) in [
         (
             "validate_geometric",
@@ -238,7 +241,7 @@ fn the_interval_seam_refuses_at_every_public_door() {
             panic!("{door}: the interval scalar has no fit, so the Approx face must be reported");
         };
         let found = errors.iter().find(
-            |e| matches!(e, topo::ValidationError::ApproxLaneUnsupported { face: f, scalar: "interval", .. } if *f == face),
+            |e| matches!(e, topo::ValidationError::ApproxLaneUnsupported { face: f, scalar: "interval" } if *f == face),
         );
         let found = found.unwrap_or_else(|| {
             panic!("{door}: the face must be reported, naming the interval scalar: {errors:?}")
@@ -275,7 +278,10 @@ fn the_interval_mint_refuses_through_the_public_offset_door() {
         .expect("a square is a valid profile");
     let mut body = sweep::extrude(
         &profile,
-        sweep::Extrusion::straight(iv(1.0), ExtrudeSide::Along),
+        sweep::Extrusion::Distance {
+            depth: iv(1.0),
+            side: ExtrudeSide::Along,
+        },
         Tol::witness(),
     )
     .expect("a square prism extrudes at Interval")

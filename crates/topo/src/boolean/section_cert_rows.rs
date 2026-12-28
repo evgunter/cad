@@ -518,7 +518,7 @@ fn a_marched_witness_is_placed_padded() {
         ("marched", pad, band().zero() + 2.0 * pad),
         ("closed form", 0.0, band().zero()),
     ] {
-        let s: Section<f64> = Section::Components {
+        let s = Section::Components {
             parts: vec![Component {
                 unbounded: false,
                 essential_f: false,
@@ -554,10 +554,10 @@ fn a_marched_witness_is_placed_padded() {
 /// spline is [`a_cone_over_a_bump_meets_it_in_one_loop_about_its_axis`].)
 #[test]
 fn intractable_poses_refuse_on_reach() {
-    let cone = Surface::Cone(geom::Cone::at_apex(
-        geom::Frame::new(p(0.0, 0.0, 3.0), Vec3::unit_z(), Vec3::unit_x()),
-        geom::ConeSlope::fixture_half_angle(0.4),
-    ));
+    let cone = Surface::Cone {
+        frame: geom::Frame::new(p(0.0, 0.0, 3.0), Vec3::unit_z(), Vec3::unit_x()),
+        half_angle: geom::HalfAngle::fixture(0.4),
+    };
     let partner = torus(p(-2.5, 0.0, 3.0), 2.0, 0.5);
     for (what, f, g) in [
         ("the cone and a torus its apex lies on", &cone, &partner),
@@ -583,10 +583,10 @@ fn intractable_poses_refuse_on_reach() {
 #[test]
 fn a_cone_over_a_bump_meets_it_in_one_loop_about_its_axis() {
     let angle = 0.4;
-    let cone = Surface::Cone(geom::Cone::at_apex(
-        geom::Frame::new(p(0.0, 0.0, 3.0), Vec3::unit_z(), Vec3::unit_x()),
-        geom::ConeSlope::fixture_half_angle(angle),
-    ));
+    let cone = Surface::Cone {
+        frame: geom::Frame::new(p(0.0, 0.0, 3.0), Vec3::unit_z(), Vec3::unit_x()),
+        half_angle: geom::HalfAngle::fixture(angle),
+    };
     for (what, s, essential) in [
         (
             "the cone and the bump",
@@ -1446,7 +1446,7 @@ fn torus_tangencies_at_a_saddle_or_along_a_circle_stay_r_tan() {
 /// pair).
 #[test]
 fn a_touch_clears_only_out_of_a_face_on_a_silent_pair() {
-    let s: Section<f64> = Section::Touch(Touch {
+    let s = Section::Touch(Touch {
         name: geom_brep::SectionPoseRead::PlaneSphereGap.erased(),
         at: p(0.0, 0.0, 1.0),
         apex: false,
@@ -1475,7 +1475,7 @@ fn a_touch_clears_only_out_of_a_face_on_a_silent_pair() {
         SectionCertRead::ConeApexes.erased(),
         FanRead::ShareApex.erased(),
     ] {
-        let apex: Section<f64> = Section::Touch(Touch {
+        let apex = Section::Touch(Touch {
             name,
             at: p(0.0, 0.0, 1.0),
             apex: true,
@@ -1631,12 +1631,12 @@ fn full_rim(
             pair: SurfacePair::new(cyl, rim_plane),
             selector: geom_brep::CurveSelector::Witness(p(-1.0, 0.0, z)),
         },
-        carrier: geom_brep::StatedCurve::new(Curve3::circle(
+        carrier: Curve3::circle(
             p(0.0, 0.0, z),
             Vec3::unit_z(),
             geom_core::Size::fixture(1.0),
             Vec3::unit_x(),
-        )),
+        ),
         param_start: 0.0,
         param_end: TAU,
     };
@@ -1726,10 +1726,9 @@ pub(super) fn scan(
     b: &Body<f64>,
 ) -> Vec<Result<Vec<Cleared>, Refusal>> {
     ops::section_pairs(
-        &crate::face_boxes::Indexed::fresh(a, band()),
-        &crate::face_boxes::Indexed::fresh(b, band()),
+        a,
+        b,
         &regioned(),
-        crate::boolean::spline_known::SplineSettled::default(),
         band(),
         ops::SectionPath::Crossings,
         ops::Exempt::Nothing,
@@ -1947,10 +1946,9 @@ pub(super) fn scan_b(
     face: FaceKey,
 ) -> Vec<Result<Vec<Cleared>, Refusal>> {
     ops::section_pairs(
-        &crate::face_boxes::Indexed::fresh(a, band()),
-        &crate::face_boxes::Indexed::fresh(b, band()),
+        a,
+        b,
         &regioned(),
-        crate::boolean::spline_known::SplineSettled::default(),
         band(),
         ops::SectionPath::Crossings,
         ops::Exempt::Nothing,
@@ -2049,12 +2047,7 @@ fn sphere_cut(c: Point3<f64>, k: Vec3<f64>) -> (Body<f64>, [FaceKey; 2], Surface
             pair: SurfacePair::new(key, cut_plane),
             selector: geom_brep::CurveSelector::Witness(c - u_ref * rho),
         },
-        carrier: geom_brep::StatedCurve::new(Curve3::circle(
-            c,
-            k,
-            geom_core::Size::fixture(rho),
-            u_ref,
-        )),
+        carrier: Curve3::circle(c, k, geom_core::Size::fixture(rho), u_ref),
         param_start: 0.0,
         param_end: TAU,
     };
@@ -2107,13 +2100,13 @@ fn w2_asked_of_a_sphere_or_a_plane_face_is_a_defect() {
 /// The mutant that drops the count lifts such a face.
 #[test]
 fn at_most_one_loop_meets_the_singular_set() {
-    use crate::pcurves::ChartWinding;
-    let off = |zero| ChartWinding {
+    use crate::pcurves::LoopWinding;
+    let off = |zero| LoopWinding {
         r#loop: crate::LoopKey::default(),
         singular: false,
         zero,
     };
-    let on = ChartWinding {
+    let on = LoopWinding {
         r#loop: crate::LoopKey::default(),
         singular: true,
         zero: false,
@@ -2244,10 +2237,10 @@ fn a_glued_pair_exempts_itself_only() {
 /// The unit cone about `z`, apex at the origin, half-angle π/4: the
 /// rim at `z = 1` has radius 1.
 pub(super) fn unit_cone() -> Surface<f64> {
-    Surface::Cone(geom::Cone::at_apex(
-        geom::Frame::new(p(0.0, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
-        geom::ConeSlope::fixture_half_angle(PI / 4.0),
-    ))
+    Surface::Cone {
+        frame: geom::Frame::new(p(0.0, 0.0, 0.0), Vec3::unit_z(), Vec3::unit_x()),
+        half_angle: geom::HalfAngle::fixture(PI / 4.0),
+    }
 }
 
 /// The rim point at azimuth `t`.
@@ -2281,12 +2274,12 @@ fn cone_bow_tie() -> (Body<f64>, FaceKey, FaceKey) {
                 pair: SurfacePair::new(cone, rim_plane),
                 selector: geom_brep::CurveSelector::Witness(rim_at(0.5 * (t0 + t1))),
             },
-            carrier: geom_brep::StatedCurve::new(Curve3::circle(
+            carrier: Curve3::circle(
                 p(0.0, 0.0, 1.0),
                 Vec3::unit_z(),
                 geom_core::Size::fixture(1.0),
                 Vec3::unit_x(),
-            )),
+            ),
             param_start: t0,
             param_end: t1,
         }
@@ -2522,7 +2515,7 @@ pub(super) fn cone_sheet(start: Point3<f64>, steps: &[Step]) -> (Body<f64>, Face
                     },
                     // A descending arc runs forward on the reversed
                     // axis, its seam moved to `t0`.
-                    carrier: geom_brep::StatedCurve::new(Curve3::circle(
+                    carrier: Curve3::circle(
                         p(0.0, 0.0, h),
                         if t1 > t0 {
                             Vec3::unit_z()
@@ -2535,7 +2528,7 @@ pub(super) fn cone_sheet(start: Point3<f64>, steps: &[Step]) -> (Body<f64>, Face
                         } else {
                             v(t0.cos(), t0.sin(), 0.0)
                         },
-                    )),
+                    ),
                     param_start: if t1 > t0 { t0 } else { 0.0 },
                     param_end: if t1 > t0 { t1 } else { t0 - t1 },
                 };
@@ -2704,10 +2697,10 @@ fn torus_iso(
             pair: SurfacePair::new(torus, cut),
             selector: geom_brep::CurveSelector::Witness(torus_at((major, minor), mid)),
         },
-        carrier: geom_brep::StatedCurve::new(Curve3::Circle(geom::Circle::new(
+        carrier: Curve3::Circle(geom::Circle::new(
             geom::Frame::new(center, axis, u_ref),
             geom_core::Size::fixture(radius),
-        ))),
+        )),
         param_start: 0.0,
         param_end: sweep,
     }
@@ -3693,190 +3686,18 @@ fn every_torus_touch_holds_against_a_sampling_oracle() {
 fn cones_through_one_apex_too_near_coaxial_to_pair_are_r_tan_by_their_axes() {
     let e = band().zero();
     for t in [0.3 * e, 1.2 * e] {
-        let turned = Surface::Cone(geom::Cone::at_apex(
-            geom::Frame::new(
+        let turned = Surface::Cone {
+            frame: geom::Frame::new(
                 p(0.0, 0.0, 0.0),
                 Vec3::new(0.0, -t.sin(), t.cos()),
                 Vec3::unit_x(),
             ),
-            geom::ConeSlope::fixture_half_angle(PI / 4.0),
-        ));
+            half_angle: geom::HalfAngle::fixture(PI / 4.0),
+        };
         let got = classify(&unit_cone(), &turned);
         assert!(
             matches!(got, Section::Tangent(read) if read == SectionCertRead::ConePairAxes.erased()),
             "tilt {t:e}: {got:?}"
         );
     }
-}
-
-/// **Two walls decided one surface stand, and two that lie in band of one
-/// surface are left open.** A cap of a ball beside itself, and beside itself
-/// moved by less than the band: the certificate refuses both pairs, and the
-/// first alone on a definite answer. Red with every refusal read unread, and
-/// with every tangency taken for the answer.
-#[test]
-fn a_pair_on_one_surface_stands_and_one_in_band_of_it_is_open() {
-    use geom_core::k_stats::Bracket;
-    let (body, face) = crate::test_support_fixtures::sphere_cap(0.3, Tol::witness());
-    let at = body.faces().position(|(f, _)| f == face).unwrap();
-    let place = u32::try_from(at).unwrap();
-    for (off, want) in [(0.0, true), (in_sliver(), false)] {
-        let by = geom_core::Affine3::translation(v(off, 0.0, 0.0));
-        let by = geom_core::test_support::rigid(&by, Tol::witness());
-        let moved = crate::transform::transform_rigid(&body, &by).unwrap();
-        let bracket = Bracket::open();
-        let verdicts = scan(&body, face, &moved);
-        let log = bracket.finish();
-        assert!(verdicts.iter().any(Result::is_err), "{off:e}: it refuses");
-        let reads: Vec<_> = (log.marks.iter())
-            .filter(|m| m.site.name == "bool_walk_pairs")
-            .filter_map(|m| m.candidate())
-            .filter(|&(_, pair)| pair == [place, place])
-            .map(|(read, _)| read.answered())
-            .collect();
-        assert_eq!(reads, [want], "{off:e}");
-    }
-}
-
-/// **A pair that the certificate refuses rests on the separating test in front
-/// of it, which stands first** (`ops::walk_pairs`): a unit wall, and a brick
-/// beside it whose near side is in the band's gap off the wall's nearest
-/// ruling, its underside `v` past the pads above the wall's top. Over a box
-/// where `v` turns sign the walk leaves the test's own reading open ahead of the
-/// certificate's: the members above the wall are clear by it, and a smaller box
-/// says which they are. Red where a refusal counts as the pair's answer, and
-/// where the test is left behind it.
-#[test]
-fn a_refused_certificate_leaves_the_test_open_ahead_of_it() {
-    use geom_core::k_stats::Bracket;
-    use geom_core::{Interval, ParamSymbol, RigidMotion, Sym, SymBudget, sym::with_session};
-    // bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: calls section_pairs, which
-    // carries the bound; reads no bracket of its own
-    fn left<T: Decide + geom_core::Bounds + crate::props::AtRestPolicy>(v: T) -> Vec<String> {
-        let tol = Tol::witness();
-        let near = 1.0 + 0.5 * (band().zero() + band().escalate());
-        let mut wall = Body::<T>::new();
-        cyl_wall_sheet(
-            &mut wall,
-            CylFrame::canonical(1.0),
-            (-1.0, 1.0),
-            (0.0, 1.0),
-            tol,
-        );
-        let brick = brick::<T>((near, near + 1.0), (-2.0, 2.0), (1.0, 2.0), tol);
-        let up = v + T::from_f64(2.0 * crate::boxes::sweep_pad(band()));
-        let up = RigidMotion::translation(Vec3::new(T::zero(), T::zero(), up)).unwrap();
-        let brick = crate::transform::transform_rigid(&brick, &up).unwrap();
-        let ball = geom_brep::ExtentBall::fixture(Point3::origin(), T::from_f64(LEVER));
-        let table = crate::boolean::section_table::SectionTable::reader(None, Some(ball), band());
-        let bracket = Bracket::open();
-        let _ = ops::section_pairs(
-            &crate::face_boxes::Indexed::fresh(&wall, band()),
-            &crate::face_boxes::Indexed::fresh(&brick, band()),
-            &table.finish(),
-            crate::boolean::spline_known::SplineSettled::default(),
-            band(),
-            ops::SectionPath::Crossings,
-            ops::Exempt::Nothing,
-            |_, _| false,
-            false,
-        );
-        let left = bracket.finish().escalations;
-        left.iter().map(|e| e.predicate().to_string()).collect()
-    }
-    let apart = "topo::SeparatingRead::Apart";
-    let budget = SymBudget {
-        max_terms: 256,
-        max_degree: 16,
-    };
-    let (lo, hi) = (-1e-3, 1e-3);
-    let over = || {
-        let v = ParamSymbol::new(test_utils::symbol_id("up"));
-        left(Sym::param_over(v, Interval::from_bounds(lo, hi), lo, hi))
-    };
-    let (open, _) = with_session(budget, over);
-    assert_eq!(open.first().map(String::as_str), Some(apart), "{open:?}");
-    assert!(
-        open.iter().any(|name| name != apart),
-        "the certificate refuses: {open:?}"
-    );
-    assert_eq!(left(hi), Vec::<String>::new(), "a member above the wall");
-    let beside = left(lo);
-    assert!(!beside.is_empty(), "a member beside it is refused");
-    assert!(!beside.iter().any(|name| name == apart), "{beside:?}");
-}
-
-/// **A pair that the certificate refuses with nothing read still rests on the
-/// separating test in front of it**: a unit wall and a broad slab, whose
-/// underside is `v` past the pads above the wall's top and holds a lone vertex.
-/// The certificate reads no such face at any `v`. The members with the slab
-/// above the wall are clear by the test, so over a box where `v` turns sign the
-/// test is left open, though the refusal leaves nothing. Red where a refusal
-/// counts as the pair's answer.
-#[test]
-fn a_refusal_that_reads_nothing_leaves_the_test_open() {
-    use geom_core::k_stats::Bracket;
-    use geom_core::{Interval, ParamSymbol, RigidMotion, Sym, SymBudget, sym::with_session};
-    // bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: calls section_pairs, which
-    // carries the bound; reads no bracket of its own
-    fn walked<T: Decide + geom_core::Bounds + crate::props::AtRestPolicy>(
-        v: T,
-    ) -> (Vec<Refusal>, Vec<String>) {
-        let tol = Tol::witness();
-        let mut wall = Body::<T>::new();
-        let round = CylFrame::canonical(1.0);
-        cyl_wall_sheet(&mut wall, round, (-1.0, 1.0), (0.0, 1.0), tol);
-        let mut slab = brick::<T>((-3.0, 3.0), (-3.0, 3.0), (1.0, 2.0), tol);
-        let faces: Vec<FaceKey> = slab.faces().map(|(key, _)| key).collect();
-        for face in faces {
-            let he = slab.proven_face(face).half_edges()[0];
-            let corners = slab.face(face).unwrap().boundary().map(|m| m.vertex());
-            let corners: Vec<_> = corners
-                .map(|v| slab.resolve_vertex_point(v, crate::live::Proven))
-                .collect();
-            // The corners are a rectangle's in turn, so its middle is midway
-            // between two of them across it.
-            let middle = corners[0] + (corners[2] - corners[0]) * T::from_f64(0.5);
-            let site = MevSite::Fan { he1: he, he2: he };
-            let strut = slab.mev_line(site, middle, tol).unwrap();
-            slab.kemr(strut.he_plus, strut.he_minus).unwrap();
-        }
-        let up = v + T::from_f64(2.0 * crate::boxes::sweep_pad(band()));
-        let up = RigidMotion::translation(Vec3::new(T::zero(), T::zero(), up)).unwrap();
-        let slab = crate::transform::transform_rigid(&slab, &up).unwrap();
-        let ball = geom_brep::ExtentBall::fixture(Point3::origin(), T::from_f64(LEVER));
-        let table = crate::boolean::section_table::SectionTable::reader(None, Some(ball), band());
-        let bracket = Bracket::open();
-        let pairs = ops::section_pairs(
-            &crate::face_boxes::Indexed::fresh(&wall, band()),
-            &crate::face_boxes::Indexed::fresh(&slab, band()),
-            &table.finish(),
-            crate::boolean::spline_known::SplineSettled::default(),
-            band(),
-            ops::SectionPath::Crossings,
-            ops::Exempt::Nothing,
-            |_, _| false,
-            false,
-        );
-        let left = bracket.finish().escalations;
-        let refused = pairs.unwrap().into_iter().filter_map(|p| p.verdict.err());
-        let names = left.iter().map(|e| e.predicate().to_string());
-        (refused.collect(), names.collect())
-    }
-    let budget = SymBudget {
-        max_terms: 256,
-        max_degree: 16,
-    };
-    let (lo, hi) = (-1e-3, 1e-3);
-    let over = || {
-        let v = ParamSymbol::new(test_utils::symbol_id("up"));
-        walked(Sym::param_over(v, Interval::from_bounds(lo, hi), lo, hi))
-    };
-    let (boxed, _) = with_session(budget, over);
-    // One for each side of the wall, a sheet.
-    let lone = || vec![Refusal::LoneVertex; 2];
-    let apart = vec!["topo::SeparatingRead::Apart".to_string(); 2];
-    assert_eq!(boxed, (lone(), apart), "over the box");
-    assert_eq!(walked(hi), (Vec::new(), Vec::new()), "above the wall");
-    assert_eq!(walked(lo), (lone(), Vec::new()), "across the wall");
 }

@@ -120,13 +120,6 @@ pub(crate) fn one_record(
     }
     for (kept, joins) in moves {
         for join in joins {
-            // The faces that move are off what the file states for them
-            // where the join moves them, and where their own record was.
-            if (file.moves(join.moved_by) || solid.surfaces[&join.joined.record].healed)
-                && let Some(record) = solid.surfaces.get_mut(&kept)
-            {
-                record.healed = true;
-            }
             for placed in &join.joined.faces {
                 let face = &mut solid.faces[placed.face];
                 // The material side is unchanged.
@@ -357,7 +350,7 @@ fn joinable(surface: &Surface<f64>) -> bool {
         surface,
         Surface::Plane { .. }
             | Surface::Cylinder { .. }
-            | Surface::Cone(_)
+            | Surface::Cone { .. }
             | Surface::Sphere { .. }
             | Surface::Torus { .. }
     )
@@ -367,19 +360,13 @@ fn joinable(surface: &Surface<f64>) -> bool {
 /// metres, read over the region `reach` a face occupies: two axes'
 /// separation there ([`Reach::axes_apart`]), a centre's or
 /// an apex's offset with an axis's tilt levered at the faces' reach from
-/// it, and the difference of their radii, a cone's half-angles, by the sine
-/// of their difference, levered at
+/// it, and the difference of their radii, a cone's half-angles levered at
 /// the faces' reach from its apex. It bounds the farthest a
 /// point of either record lies from the other over that region. `None` for two kinds,
 /// or two cones whose axes point opposite ways (two nappes, never one
 /// locus).
 fn round_gap(a: &Surface<f64>, b: &Surface<f64>, reach: &Reach) -> Option<f64> {
-    // A cone's datum is its apex.
-    let line = |s: &Surface<f64>| match s.cone() {
-        Some(cone) => Some(cone.apex_frame().axis_line()),
-        None => s.axis_line(),
-    };
-    let (la, lb) = (line(a)?, line(b)?);
+    let (la, lb) = (a.axis_line()?, b.axis_line()?);
     let Datums {
         radii,
         on_axis,
@@ -408,7 +395,7 @@ fn round_gap(a: &Surface<f64>, b: &Surface<f64>, reach: &Reach) -> Option<f64> {
 /// arbitrary) or a point on it is (an apex, a centre), whether the axis
 /// turns the surface (not a sphere's, whose stored axis is only its
 /// chart's), the difference of their radii, and of two cones'
-/// half-angles, as its sine.
+/// half-angles.
 struct Datums {
     radii: f64,
     on_axis: bool,
@@ -431,11 +418,11 @@ fn datums(a: &Surface<f64>, b: &Surface<f64>) -> Option<Datums> {
             turns: true,
             half_angles: None,
         },
-        (Surface::Cone(a), Surface::Cone(b)) => Datums {
+        (&Surface::Cone { half_angle: h1, .. }, &Surface::Cone { half_angle: h2, .. }) => Datums {
             radii: 0.0,
             on_axis: false,
             turns: true,
-            half_angles: Some(a.slope().sine_from(b.slope()).abs()),
+            half_angles: Some((h1.get() - h2.get()).abs()),
         },
         (&Surface::Sphere { radius: r1, .. }, &Surface::Sphere { radius: r2, .. }) => {
             point((r1.get() - r2.get()).abs(), false)
@@ -495,7 +482,6 @@ mod tests {
         let record = |position| crate::entities::SurfaceRecord {
             surface: surface.clone(),
             position,
-            healed: false,
         };
         SolidSpec {
             id: 1,
@@ -508,7 +494,7 @@ mod tests {
                 .collect(),
             vertices: [(1, Point3::new(1.0, 0.0, 0.0))].into_iter().collect(),
             surfaces: [(20, record(1)), (21, record(2))].into_iter().collect(),
-            made: crate::origin::Made::default(),
+            band_seams: std::collections::BTreeSet::new(),
         }
     }
 
@@ -535,7 +521,7 @@ mod tests {
                 );
                 (id, Surface::Plane { frame })
             })),
-            made: crate::origin::Made::default(),
+            band_seams: std::collections::BTreeSet::new(),
         };
         for (k, &(at, record, sense)) in faces.iter().enumerate() {
             let corners = [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)]
@@ -745,122 +731,6 @@ mod tests {
                 joined == 1,
                 "senses {senses:?}: a join makes the faces wear one record, and only a join"
             );
-        }
-    }
-
-    /// A half cylinder of radius 1 and two faces' height, whose lower wall
-    /// is the fixture's spline and whose upper one is stated as a cylinder,
-    /// in a file of uncertainty `near`. The spline's top row is `off` of the
-    /// cylinder one way at one side and the other way at the other, which
-    /// the fit of its axis and of its lower rim does not see. The
-    /// cylinder's record stands before the spline's where `twin_first`.
-    fn a_spline_wall_under_its_twin(near: f64, off: f64, twin_first: bool) -> String {
-        let mut text = include_str!("../tests/fixtures/promotion/a_half_cyl.step").to_owned();
-        let mut put = |from: &str, to: &str| {
-            assert_eq!(text.matches(from).count(), 1, "{from}");
-            text = text.replace(from, to);
-        };
-        put(
-            "LENGTH_MEASURE(1.E-09)",
-            &format!("LENGTH_MEASURE({near:E})"),
-        );
-        for (row, x) in [("#44", 1.0 + off), ("#48", 1.0 - off)] {
-            let y = if row == "#44" { "-1." } else { "1." };
-            put(
-                &format!("\n{row} = CARTESIAN_POINT('',(1.,{y},1.));"),
-                &format!("\n{row} = CARTESIAN_POINT('',({x:?},{y},1.));"),
-            );
-        }
-        let twin = "\n#200 = CYLINDRICAL_SURFACE('',#12,1.);";
-        let before = if twin_first { "\n#51 = " } else { "\n#52 = " };
-        put(before, &format!("{twin}{before}"));
-        put("(#58,#68,#78,#90)", "(#58,#68,#90,#230,#231,#232)");
-        put(
-            "\n#91 = ",
-            "
-#201 = CARTESIAN_POINT('',(0.,1.,2.));
-#202 = VERTEX_POINT('',#201);
-#203 = CARTESIAN_POINT('',(0.,-1.,2.));
-#204 = VERTEX_POINT('',#203);
-#205 = CARTESIAN_POINT('',(0.,0.,2.));
-#206 = AXIS2_PLACEMENT_3D('',#205,#10,#11);
-#207 = CIRCLE('',#206,1.);
-#208 = EDGE_CURVE('',#204,#202,#207,.T.);
-#209 = LINE('',#203,#23);
-#210 = EDGE_CURVE('',#204,#202,#209,.T.);
-#211 = EDGE_CURVE('',#8,#204,#34,.T.);
-#212 = EDGE_CURVE('',#6,#202,#39,.T.);
-#213 = PLANE('',#206);
-#214 = ORIENTED_EDGE('',*,*,#20,.T.);
-#215 = ORIENTED_EDGE('',*,*,#212,.T.);
-#216 = ORIENTED_EDGE('',*,*,#208,.F.);
-#217 = ORIENTED_EDGE('',*,*,#211,.F.);
-#218 = EDGE_LOOP('',(#214,#215,#216,#217));
-#219 = FACE_OUTER_BOUND('',#218,.T.);
-#220 = ORIENTED_EDGE('',*,*,#208,.T.);
-#221 = ORIENTED_EDGE('',*,*,#210,.F.);
-#222 = EDGE_LOOP('',(#220,#221));
-#223 = FACE_OUTER_BOUND('',#222,.T.);
-#224 = ORIENTED_EDGE('',*,*,#211,.T.);
-#225 = ORIENTED_EDGE('',*,*,#210,.T.);
-#226 = ORIENTED_EDGE('',*,*,#212,.F.);
-#227 = ORIENTED_EDGE('',*,*,#30,.F.);
-#228 = EDGE_LOOP('',(#224,#225,#226,#227));
-#229 = FACE_OUTER_BOUND('',#228,.T.);
-#230 = ADVANCED_FACE('',(#219),#200,.T.);
-#231 = ADVANCED_FACE('',(#223),#213,.T.);
-#232 = ADVANCED_FACE('',(#229),#83,.T.);
-#91 = ",
-        );
-        text
-    }
-
-    /// **A join passes on what import did to the record that goes away.** A
-    /// spline wall stands off the cylinder it is read as by more than the
-    /// run's ε, and that cylinder is its twin's own: the join moves nothing,
-    /// and the record kept is off what the file states for the spline's
-    /// face, whichever of the two it is. An exact spline marks nothing.
-    ///
-    /// Mutant: the mark set by the join's own distance alone.
-    #[test]
-    fn a_join_keeps_the_mark_of_a_wall_that_import_moved() {
-        let tol = geom_core::Tol::witness();
-        // Far past the run's band.
-        let near = (1e3 * tol.eps()).max(1e-4);
-        for twin_first in [true, false] {
-            for (off, healed) in [(0.0, false), (0.5 * near, true)] {
-                let text = a_spline_wall_under_its_twin(near, off, twin_first);
-                let file = crate::parse::parse_file(text.as_bytes()).unwrap();
-                let model = crate::entities::resolve(&file, None, tol)
-                    .unwrap_or_else(|e| panic!("{}", e.render()));
-                let moved: Vec<_> = model
-                    .normalizations
-                    .iter()
-                    .filter_map(|n| match n.kind {
-                        NormalizationKind::OneRecord { kept, moved_by, .. } => {
-                            Some((kept, moved_by))
-                        }
-                        _ => None,
-                    })
-                    .collect();
-                let [(kept, moved_by)] = moved[..] else {
-                    panic!("one join: {moved:?}")
-                };
-                assert_eq!(kept, if twin_first { 200 } else { 51 });
-                assert!(
-                    moved_by <= tol.eps(),
-                    "the join moves nothing: {moved_by:e}"
-                );
-                let crate::entities::Shape::Solids(solids) = &model.shape else {
-                    panic!("a solid")
-                };
-                assert_eq!(
-                    solids[0].outer.surfaces[&kept].healed, healed,
-                    "twin first {twin_first}, off {off:e}"
-                );
-                crate::import_step(&text, &crate::ImportOptions::default(), tol)
-                    .unwrap_or_else(|e| panic!("{}", e.render()));
-            }
         }
     }
 }

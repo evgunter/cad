@@ -36,18 +36,6 @@ No row is known to move on it. The posed charts are a sphere's, whose
 rows meet at a corner only where a parallel meets a meridian, and both
 are minted from the same vertex.
 
-One reader rests on the joint's one enclosure:
-`injective::joint::Behind`, which says that none of a face lies behind a
-line that a cell is cut at. Where two edges read their vertex at two places,
-each within `2ε` of it, a clip may drop a strip under `4ε` high and as long as
-the cell, on faces made by hand (a review of PR 9588, probe `rv_holds` with
-`RVPART`; `presented_face_rows` draws the same). That is inside what the joint
-concedes, and no more is lost: an empty cell is claimed only from a stretch of
-an edge longer than two such joints (`injective::joint::Stretch`). With
-each joint read as one enclosure the strip would go too. The joint that closes
-a loop round a period reads two ends the same way
-(`crate::pcurves::Lift::joint_reading`).
-
 ## What a fix needs
 
 The posed loop's lift, so its uses' ends read the joint through

@@ -59,10 +59,3 @@ Reproduce:
 The mapped source's `[0, 1.014e-12]` is under the zero at 1.37e-12, and node 72 stops one reading later: `DescriptionUncertified { edge: Keyed(EdgeKey(21v1)), error: Row { surface: SurfaceKey(10v1), refusal: ImageEscalated { check: Envelope, .. } } }`, enclosure `[0, 1.4369e-12]` (`geom_brep::EnvelopeRead::Envelope`). Main at `bdca7df337` reads the same at that ε, so the admission floor's branch does not move it.
 
 A third row reads the node, and is red and unpinned: `m10_di_dual_corpus::at_rest_census_verdicts_match_f64_at_interval` stops at `path_sweeps`, whose census has no body to look at under `Interval`. It is red on main at 1e-12 with the same text. At 1.37e-12 main stops before it, on `loft_prism`, whose pin there does not name that ε.
-
-**2026-12-28 (GREEN, lane C, round 13).** A third row reads it:
-`m10_di_dual_corpus::at_rest_census_verdicts_match_f64_at_interval` at the
-least ε, where the `Interval` census of `path_sweeps` has no body ("node … is
-poisoned by the failure at node …") and the `f64` census reads one. `loft_prism`'s
-pin stopped that row before it reached `path_sweeps` until the pin came off, so
-it is pinned there at the least ε on this row.

@@ -13,10 +13,10 @@
 use crate::corpus;
 use crate::fixture;
 use editor_core::{
-    EvalOptions, LoopProgram, Node, ProfileDoc, ProfileProgram, RecipeNodeId, StableName,
-    names::EntityKey,
+    EntityKind, EvalOptions, LoopProgram, NameRef, Node, ProfileDoc, ProfileProgram, RecipeNodeId,
+    RoleSeg, StableName, names::EntityKey,
 };
-use fixture::{len, on_frame, table, tol};
+use fixture::{len, minted, on_frame, table, tol};
 use topo::Body;
 
 /// The cup's radius.
@@ -35,7 +35,6 @@ fn extrude(profile: RecipeNodeId, distance: f64) -> editor_core::AuthoredNode {
     Node::Extrude {
         profile: profile.into(),
         distance: len(distance),
-        slide: editor_core::straight(),
     }
 }
 
@@ -51,13 +50,10 @@ fn post(
     let (doc, p) = fixture::insert(
         doc,
         Node::Profile(ProfileProgram {
-            loops: vec![
-                LoopProgram::Circle {
-                    centre: [len(x), len(y)],
-                    radius: len(A),
-                }
-                .into(),
-            ],
+            loops: vec![LoopProgram::Circle {
+                centre: [len(x), len(y)],
+                radius: len(A),
+            }],
             ids: Vec::new(),
             on: None,
         }),
@@ -253,12 +249,24 @@ fn a_strip_cup_a_size_edit_puts_inside_a_bands_region_vanishes_where_the_blends_
                 Node::fillet(operand, len(0.005), edge.clone())
             };
             let (doc, blend) = fixture::insert(doc.clone(), node);
-            let carried: Vec<StableName> = cup.to_vec();
+            let carried: Vec<StableName> = cup
+                .iter()
+                .map(|n| {
+                    minted(
+                        EntityKind::Face,
+                        blend,
+                        RoleSeg::From {
+                            read: fixture::out(&doc, operand),
+                            of: NameRef::new(n.clone()),
+                        },
+                    )
+                })
+                .collect();
             let ev1 = fixture::run(&doc, &EvalOptions::default());
             for n in &carried {
                 assert!(
                     table(&ev1, blend).lookup(n).is_some(),
-                    "{what} ({verb}): at 0.005 the blend passes on the cup's face"
+                    "{what} ({verb}): at 0.005 the blend carries the cup's face through"
                 );
             }
             let r = 0.1;

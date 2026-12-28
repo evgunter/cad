@@ -1,16 +1,19 @@
 //! **The curve-promotion REPORTING surface, exercised end to end**
 //! (#327; both PR-#391 reviews measured that deleting the reporting
-//! insert in `Within::nurbs` broke nothing, because no test anywhere
+//! insert in `Resolver::nurbs` broke nothing, because no test anywhere
 //! read `curve_promotions`).
 //!
 //! Why a `GEOMETRIC_CURVE_SET` fixture and not a solid: promotion is a
 //! property of the CARRIER, decided at the sole `NurbsCurve3`
 //! construction site, and the wireframe lane reaches that site with
 //! nothing else in the way — no adoption ladder, no pcurve mint, no
-//! at-rest gate. This fixture states dm1's
+//! at-rest gate. dm1, the corpus's only file with a certifying
+//! carrier, refuses at the at-rest gate for an unrelated reason
+//! (#390), so it cannot witness the report. This fixture states dm1's
 //! carrier VERBATIM in form — degree 2, 7 control points, weights
 //! `1, ½, …`, knots at multiples of √3, the 3×120° construction,
-//! r = 5 mm — as a curve set.
+//! r = 5 mm — as a curve set, so the report has an executable witness
+//! that does not wait on #390.
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,

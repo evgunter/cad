@@ -43,7 +43,7 @@ fn err_text<E: core::fmt::Debug>(e: &E) -> String {
     let s = format!("{e:?}");
     let kind: String = s.chars().take_while(|c| c.is_alphanumeric()).collect();
     let pred = s
-        .split("predicate: \"")
+        .split("predicate: Some(\"")
         .nth(1)
         .and_then(|r| r.split('"').next())
         .unwrap_or("-");

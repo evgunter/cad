@@ -295,7 +295,7 @@ pub struct PatchMemo {
 /// these are not. `next_id` is the mint counter, an implementation
 /// detail of identity rather than a fact about the memo's contents;
 /// `closed` qualifies the counters beside it and is the one a reader of
-/// `hits`/`misses` would want — `work/tesslane/memo-dumps-hide-the-closed-bit-the-counters-depend-on.md`.
+/// `hits`/`misses` would want — `work/mesh/memo-dumps-hide-the-closed-bit-the-counters-depend-on.md`.
 impl core::fmt::Debug for PatchMemo {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         let Self {
@@ -605,23 +605,21 @@ pub(crate) enum Placement<'m> {
 impl Placement<'_> {
     /// **Each triangle's corners as shared mesh ids**, `None` for a point
     /// of the patch's own (`crate::join::census`).
-    pub(crate) fn corners(&self) -> Vec<[Option<u32>; 3]> {
+    pub(crate) fn corners(&self, mut each: impl FnMut([Option<u32>; 3])) {
         match self {
-            Self::Lane(patch) => patch
-                .triangles
-                .iter()
-                .map(|t| t.map(PatchVertex::shared))
-                .collect(),
-            Self::Memo { stored, boundary } => stored
-                .triangles
-                .iter()
-                .map(|t| {
-                    t.map(|v| match v {
+            Self::Lane(patch) => {
+                for t in &patch.triangles {
+                    each(t.map(PatchVertex::shared));
+                }
+            }
+            Self::Memo { stored, boundary } => {
+                for t in &stored.triangles {
+                    each(t.map(|v| match v {
                         StoredVertex::Boundary(i) => Some(boundary[i as usize]),
                         StoredVertex::Local(_) => None,
-                    })
-                })
-                .collect(),
+                    }));
+                }
+            }
         }
     }
 
@@ -1187,14 +1185,12 @@ impl KeyWriter {
         self.u8(match s {
             Surface::Plane { .. } => 0,
             Surface::Cylinder { .. } => 1,
-            Surface::Cone(_) => 2,
+            Surface::Cone { .. } => 2,
             Surface::Sphere { .. } => 3,
             Surface::Torus { .. } => 4,
             Surface::Nurbs(_) => 5,
             Surface::Approx(_) => 6,
             Surface::Spindle { .. } => 7,
-            Surface::Spheroid { .. } => 8,
-            Surface::EllipticCylinder { .. } => 9,
         });
     }
 
@@ -1491,7 +1487,7 @@ mod tests {
             forward: true,
             carrier: Curve3::line(
                 p(seed),
-                geom_core::UnitVec3::along(Vec3::new(1.0, 0.0, seed)),
+                geom_core::UnitVec3::squared(Vec3::new(1.0, 0.0, seed)),
             ),
             params: (0.0, 1.0),
             ids: ids.to_vec(),
@@ -1606,7 +1602,7 @@ mod tests {
         let kinds: [(&str, Curve3<f64>); 5] = [
             (
                 "line",
-                Curve3::line(frame.0, geom_core::UnitVec3::along(frame.1)),
+                Curve3::line(frame.0, geom_core::UnitVec3::squared(frame.1)),
             ),
             (
                 "circle",
@@ -1684,8 +1680,10 @@ mod tests {
         (
             "an edge's carrier",
             |f| {
-                f.loops[0][1].carrier =
-                    Curve3::line(p(9.0), geom_core::UnitVec3::along(Vec3::new(1.0, 0.0, 2.0)))
+                f.loops[0][1].carrier = Curve3::line(
+                    p(9.0),
+                    geom_core::UnitVec3::squared(Vec3::new(1.0, 0.0, 2.0)),
+                )
             },
             [true, true],
         ),
@@ -2019,10 +2017,10 @@ mod tests {
         .refine_knots(&[0.5])
         .unwrap();
         let carrier = Curve3::Nurbs(std::sync::Arc::new(net));
-        let cone = Surface::Cone(geom::Cone::at_apex(
-            geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            geom::ConeSlope::fixture(0.5_f64),
-        ));
+        let cone = Surface::Cone {
+            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            half_angle: geom::HalfAngle::fixture(0.5_f64.atan()),
+        };
         let band = geom_core::Band::linear(geom_core::Tol::witness()).unwrap();
         let image = |end| {
             let ends = geom_brep::SingularEnds { start: true, end };

@@ -52,12 +52,3 @@ and `Coincidence::face_pair`, and now for `OwnRow = Coincidence<Cell>`
 constructor `OwnRow::of_faces`. Moving `Cell` to the root, as Owed
 already names, takes these too; `Operand`, which `RowCell` names, goes
 with it.
-
-## 2026-12-27 — the records are at the root
-
-From CIW's privacy plan. `Contact`, `ContactKind`, `ContactRecords`,
-`CarryRefusal` and the carry (`landings`) are in `contact_records.rs`; `Cell` is
-in `cell.rs`. The cut fell at one function: `ContactRecords::carried`, which
-makes an operand's records of a body's, stays beside `OperandRecords` in the
-Boolean. Left of this row: `Operand` and `OperandRecords`, public types of the
-Boolean's that `coincidence.rs` and the replay switch name.

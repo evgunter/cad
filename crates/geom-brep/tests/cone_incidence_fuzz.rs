@@ -13,9 +13,7 @@
 
 test_utils::gated_to![
     "crates/geom-brep/src/pcurve_cache.rs",
-    "crates/geom-brep/tests/shared/",
-    "crates/geom/src/surfaces/cone_slope.rs",
-    "crates/geom-core/src/exact.rs",
+    "crates/geom-brep/tests/shared/"
 ];
 
 use crate::shared::surf::off_cone;
@@ -27,10 +25,10 @@ use test_utils::fuzz;
 
 /// The cone of half-angle `alpha` about `+z`, apex at the origin.
 fn cone(alpha: f64) -> Surface<f64> {
-    Surface::Cone(geom::Cone::at_apex(
-        geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        geom::ConeSlope::fixture_half_angle(alpha),
-    ))
+    Surface::Cone {
+        frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+        half_angle: geom::HalfAngle::fixture(alpha),
+    }
 }
 
 /// The section by the plane through `(0, 0, h)` tilted `theta` toward

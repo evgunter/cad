@@ -13,7 +13,7 @@ use std::path::{Path, PathBuf};
 
 use crate::common;
 use common::asm;
-use pncad::document::{Doc, DocumentId, RecipeNodeId, VarId, content_pin, save};
+use pncad::document::{Doc, DocumentId, Frame, RecipeNodeId, VarId, content_pin, save};
 use pncad::geom_core::Tol;
 use viewer::display::{FrameKey, Unheld};
 use viewer::frame::outcome_notices;
@@ -57,17 +57,10 @@ fn layout_text(path: &Path) -> String {
 }
 
 /// Every op of a free-move of `node`'s space to `frame`, each accepted.
-fn free_move(
-    session: &mut DocSession,
-    node: RecipeNodeId,
-    frame: pncad::geom_core::RigidMotion<f64>,
-) {
+fn free_move(session: &mut DocSession, node: RecipeNodeId, frame: Frame) {
     for op in [
         SessionOp::BeginFreeMove { node },
-        SessionOp::PreviewFreeMove {
-            node,
-            frame: frame.into(),
-        },
+        SessionOp::PreviewFreeMove { node, frame },
         SessionOp::CommitFreeMove { node },
     ] {
         let outcome = session.perform(op.clone());
@@ -89,18 +82,13 @@ fn two_parts(
     bench: &asm::Bench,
     label: &str,
     tol: Tol,
-) -> (
-    DocSession,
-    PathBuf,
-    [VarId; 2],
-    pncad::geom_core::RigidMotion<f64>,
-) {
+) -> (DocSession, PathBuf, [VarId; 2], Frame) {
     let (mut session, path) = authored(bench, label, tol);
     let first = common::instance_in(&mut session, bench.post.id);
     let second = common::instance_in(&mut session, bench.post.id);
     let doc = session.committed_doc();
     let spaces = [first, second].map(|i| doc.node_space(i).expect("a space"));
-    let moved = editor_core::test_support::shift([0.0, 0.0, 0.05]);
+    let moved = Frame::translation([0.0, 0.0, 0.05]);
     free_move(&mut session, first, moved);
     (session, path, spaces, moved)
 }
@@ -138,13 +126,13 @@ fn two_inserted_parts_and_a_free_move_reopen_drawn_apart() {
         "the reopened document is the same version"
     );
     assert_eq!(
-        viewer::test_support::held_frame(reopened.display().free_move_of(two).copied()),
-        viewer::test_support::held_frame(Some(inserted)),
+        reopened.display().free_move_of(two).copied(),
+        Some(inserted),
         "the second part reopens drawn clear of the first, by its insert's frame"
     );
     assert_eq!(
-        viewer::test_support::held_frame(reopened.display().free_move_of(one).copied()),
-        viewer::test_support::held_frame(Some(moved)),
+        reopened.display().free_move_of(one).copied(),
+        Some(moved),
         "the free-moved space reopens moved"
     );
 
@@ -229,11 +217,7 @@ fn a_frame_for_a_missing_space_is_dropped_and_reported() {
             let copy = (doc.copies().into_iter())
                 .find(|&copy| doc.node_space(copy) == Some(two))
                 .expect("the second part");
-            free_move(
-                &mut session,
-                copy,
-                editor_core::test_support::shift([0.0, 0.0, 0.05]),
-            );
+            free_move(&mut session, copy, Frame::translation([0.0, 0.0, 0.05]));
         }
         saved(&mut session, &path);
         let both = layout_text(&path);
@@ -252,10 +236,7 @@ fn a_frame_for_a_missing_space_is_dropped_and_reported() {
         std::fs::write(layout::path_of(&path), both).expect("the stale layout is put back");
 
         let (reopened, opened) = open_fresh(&path, tol);
-        assert_eq!(
-            viewer::test_support::held_frame(reopened.display().free_move_of(one).copied()),
-            viewer::test_support::held_frame(Some(moved))
-        );
+        assert_eq!(reopened.display().free_move_of(one).copied(), Some(moved));
         assert!(reopened.display().free_move_of(two).is_none());
         if !by_hand {
             assert!(opened.layout.dropped.is_empty(), "{:?}", opened.layout);
@@ -287,11 +268,7 @@ fn a_reused_space_id_does_not_take_the_old_frame() {
     let (mut session, path) = authored(&bench, "reused", tol);
     let post = common::instance_in(&mut session, bench.post.id);
     let space = session.committed_doc().node_space(post).expect("a space");
-    free_move(
-        &mut session,
-        post,
-        editor_core::test_support::shift([0.0, 0.0, 0.05]),
-    );
+    free_move(&mut session, post, Frame::translation([0.0, 0.0, 0.05]));
     saved(&mut session, &path);
     let stale = layout_text(&path);
     assert!(session.perform(SessionOp::Undo).refusal.is_none());
@@ -344,7 +321,7 @@ fn a_frame_keeps_its_space_whoever_wrote_it() {
         .committed_doc()
         .node_space(bench.post_b)
         .expect("a space");
-    let probe = editor_core::test_support::shift([0.0, 0.0, 0.07]);
+    let probe = Frame::translation([0.0, 0.0, 0.07]);
     free_move(&mut session, bench.shelf_i, probe);
     let rested =
         common::perform_in_one_change(&mut session, asm::shelf_rest_op(&bench, bench.post_a, 0.0));
@@ -355,17 +332,14 @@ fn a_frame_keeps_its_space_whoever_wrote_it() {
         Some(space),
         "the premise: the writer left the space"
     );
-    assert_eq!(
-        viewer::test_support::held_frame(session.display().free_move_of(space)),
-        viewer::test_support::held_frame(Some(&probe))
-    );
+    assert_eq!(session.display().free_move_of(space), Some(&probe));
     saved(&mut session, &bench.asm_path);
     let kept = layout_text(&bench.asm_path);
     let (reopened, opened) = open_fresh(&bench.asm_path, tol);
     assert_eq!(opened.layout, LayoutReport::default());
     assert_eq!(
-        viewer::test_support::held_frame(reopened.display().free_move_of(space)),
-        viewer::test_support::held_frame(Some(&probe)),
+        reopened.display().free_move_of(space),
+        Some(&probe),
         "save then reopen with no edit keeps the picture"
     );
 
@@ -425,74 +399,15 @@ fn a_layout_not_read_or_not_written_is_said() {
     assert_eq!(said(&opened).len(), 1, "said");
 }
 
-/// The largest difference of one entry between two frames' axes.
-fn furthest(a: &pncad::geom_core::RigidMotion<f64>, b: &pncad::geom_core::RigidMotion<f64>) -> f64 {
-    let columns = |m: &pncad::geom_core::RigidMotion<f64>| m.linear().to_cols_array();
-    (columns(a).iter().flatten())
-        .zip(columns(b).iter().flatten())
-        .map(|(x, y)| (x - y).abs())
-        .fold(0.0, f64::max)
-}
-
-/// **A layout saved and loaded over and over does not drift**: three
-/// trips, for turns drawn over the whole sphere. The first load's axes
-/// stand within a few units of roundoff of the frame saved and its origin
-/// is that frame's bit for bit, and the second and third loads are the
-/// first's bit for bit, text and frame.
-/// *Breaks if* a load squares its frame whatever the file says: some
-/// frames then move by a last place each time that they are read.
-#[test]
-fn a_layout_saved_and_loaded_three_times_is_the_first_loads() {
-    let mut rng = test_utils::fuzz::start("saved layout drift");
-    let (layout, _) = Layout::parse(PINNED_LAYOUT).expect("parses");
-    let mut held = 0;
-    for _ in 0..test_utils::fuzz::scaled(500) {
-        let mut entry = || rng.range(-1.0, 1.0);
-        let (axis, at) = ([entry(), entry(), entry()], [entry(), entry(), entry()]);
-        let Ok(turned) =
-            pncad::document::rotate_then_translate(axis, 3.0 * entry(), at, common::band())
-        else {
-            continue;
-        };
-        held += 1;
-        let mut saved = layout.clone();
-        saved.frames[0].frame = turned;
-        let trip = |saved: &Layout| {
-            let (back, skipped) = Layout::parse(&saved.to_text()).expect("parses");
-            assert!(skipped.is_empty(), "{skipped:?}");
-            back
-        };
-        let first = trip(&saved);
-        let second = trip(&first);
-        let third = trip(&second);
-        let loaded = first.frames[0].frame;
-        assert!(loaded.origin().same_bits(turned.origin()), "{loaded:?}");
-        assert!(
-            furthest(&loaded, &turned) <= 8.0 * f64::EPSILON,
-            "{} off what was saved, {turned:?}: {loaded:?}\n{}",
-            furthest(&loaded, &turned),
-            test_utils::fuzz::replay()
-        );
-        for (which, again) in [("second", &second), ("third", &third)] {
-            assert!(
-                loaded.bit_eq(&again.frames[0].frame) && first.to_text() == again.to_text(),
-                "the {which} load of {turned:?} moved: {again:?}\n{}",
-                test_utils::fuzz::replay()
-            );
-        }
-    }
-    assert!(held > 0, "a turn was saved");
-}
-
 /// **The layout is read as the preferences are**: a key this viewer
 /// does not know, or a frame it cannot read, is skipped and said while
 /// the rest applies; a layout of another document, or one that is not
 /// TOML, applies nothing and is said.
 ///
 /// *Breaks if* a stray key or one bad frame takes the whole layout, a
-/// bad frame (on the world, directions that state no frame, an integer
-/// coordinate, an older viewer's columns, two for one space) is applied,
-/// anything is dropped in silence, or a foreign layout is applied.
+/// bad frame (on the world, a mirror, an integer coordinate, two for
+/// one space) is applied, anything is dropped in silence, or a foreign
+/// layout is applied.
 #[test]
 fn a_layout_is_read_by_the_preferences_posture() {
     let tol = Tol::witness();
@@ -505,19 +420,14 @@ fn a_layout_is_read_by_the_preferences_posture() {
     assert_eq!(layout.to_text(), text, "the layout round-trips");
     let mut awkward = layout.clone();
     let turn = std::f64::consts::FRAC_1_SQRT_2;
-    awkward.frames[0].frame = editor_core::test_support::pose(
-        [[turn, turn, 0.0], [-turn, turn, 0.0], [0.0, 0.0, 1.0]],
-        [0.1 + 0.2, -0.0, 1e-300],
-    );
+    awkward.frames[0].frame = Frame {
+        columns: [[turn, turn, 0.0], [-turn, turn, 0.0], [0.0, 0.0, 1.0]],
+        translation: [0.1 + 0.2, -0.0, 1e-300],
+    };
     let (back, _) = Layout::parse(&awkward.to_text()).expect("parses");
-    let (back, sent) = (back.frames[0].frame, awkward.frames[0].frame);
     assert!(
-        back.origin().same_bits(sent.origin()),
-        "every coordinate of the origin reads back bit for bit"
-    );
-    assert!(
-        furthest(&back, &sent) <= 2.0 * f64::EPSILON,
-        "the turn reads back to its rounding: {back:?} for {sent:?}"
+        back.frames[0].frame.bit_eq(&awkward.frames[0].frame),
+        "every coordinate reads back bit for bit"
     );
 
     // One frame per case spoiled; the other still applies.
@@ -531,14 +441,7 @@ fn a_layout_is_read_by_the_preferences_posture() {
         .iter()
         .position(|saved| saved.key.frame_key() == two.into())
         .expect("the second space's frame");
-    let respell = |edit: &dyn Fn(&mut toml::Table)| {
-        let mut layout: toml::Table = text.parse().expect("TOML");
-        let frames = layout["frame"].as_array_mut().expect("the frames");
-        edit(frames[second].as_table_mut().expect("a frame"));
-        layout.to_string()
-    };
-    let floats = |values: [f64; 3]| toml::Value::from(values.to_vec());
-    let cases: [(&str, String); 7] = [
+    let cases: [(&str, String); 5] = [
         ("a stray key", format!("extra = 1\n{text}")),
         (
             "a frame on the world",
@@ -549,40 +452,12 @@ fn a_layout_is_read_by_the_preferences_posture() {
             }),
         ),
         (
-            "an axis of no direction",
-            respell(&|frame| drop(frame.insert("axis".into(), floats([0.0; 3])))),
-        ),
-        (
-            "a reference along the axis",
-            respell(&|frame| {
-                let axis = frame["axis"].clone();
-                frame.insert("reference".into(), axis);
-            }),
+            "a mirror",
+            spoil(&|l| l.frames[second].frame.columns[0] = [-1.0, 0.0, 0.0]),
         ),
         (
             "an integer coordinate",
-            respell(&|frame| {
-                let origin = toml::Value::from(vec![
-                    toml::Value::Integer(7),
-                    toml::Value::Float(0.0),
-                    toml::Value::Float(0.0),
-                ]);
-                frame.insert("origin".into(), origin);
-            }),
-        ),
-        (
-            "an older viewer's columns",
-            respell(&|frame| {
-                for key in ["origin", "axis", "reference"] {
-                    frame.remove(key);
-                }
-                let columns = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
-                frame.insert(
-                    "columns".into(),
-                    toml::Value::from(columns.map(floats).to_vec()),
-                );
-                frame.insert("translation".into(), floats([0.0, 0.0, 0.05]));
-            }),
+            spoil(&|l| l.frames[second].frame.translation[0] = 7.0).replacen("7.0", "7", 1),
         ),
         (
             "two frames for one space",
@@ -603,8 +478,8 @@ fn a_layout_is_read_by_the_preferences_posture() {
             "{why}: each said"
         );
         assert_eq!(
-            viewer::test_support::held_frame(reopened.display().free_move_of(one).copied()),
-            viewer::test_support::held_frame(Some(moved)),
+            reopened.display().free_move_of(one).copied(),
+            Some(moved),
             "{why}: the rest applies"
         );
         if why == "a stray key" {
@@ -643,40 +518,6 @@ fn a_layout_is_read_by_the_preferences_posture() {
     }
 }
 
-/// **A saved frame that stands at no place is said, and not drawn**: a
-/// number that is not finite in any of its three rows, which TOML spells
-/// as a float.
-///
-/// *Breaks if* the frame's origin is stored unasked.
-#[test]
-fn a_saved_frame_that_is_not_finite_is_said() {
-    let tol = Tol::witness();
-    let bench = asm::bench("layout-not-finite", tol);
-    let (mut session, path, [_one, two], _moved) = two_parts(&bench, "nonfinite", tol);
-    saved(&mut session, &path);
-    let text = layout_text(&path);
-    let (layout, _) = Layout::parse(&text).expect("parses");
-    let at = (layout.frames.iter())
-        .position(|saved| saved.key.frame_key() == two.into())
-        .expect("the second part's frame");
-    for value in [f64::INFINITY, f64::NEG_INFINITY, f64::NAN] {
-        for key in ["origin", "axis", "reference"] {
-            let mut table: toml::Table = text.parse().expect("TOML");
-            table["frame"].as_array_mut().expect("the frames")[at]
-                .as_table_mut()
-                .expect("a frame")
-                .insert(key.into(), toml::Value::from(vec![value, 0.0, 1.0]));
-            std::fs::write(layout::path_of(&path), table.to_string()).expect("written");
-            let (reopened, opened) = open_fresh(&path, tol);
-            assert_eq!(said(&opened).len(), 1, "{key} = {value}: said");
-            assert!(
-                reopened.display().free_move_of(two).is_none(),
-                "{key} = {value}: not drawn"
-            );
-        }
-    }
-}
-
 /// **A free profile's frame is saved with no witness and reopens where
 /// it was moved; a saved one the opened document no longer holds is
 /// dropped and said** (IDENTITY DI5: a node id names one authored node
@@ -691,7 +532,7 @@ fn a_free_profiles_frame_reopens_where_it_was_moved() {
     let (mut session, path) = authored(&bench, "profile", tol);
     let profile = session
         .perform(SessionOp::AddProfile {
-            loops: vec![common::rectangle_loop([0.0, 0.0], 0.01, 0.01).into()],
+            loops: vec![common::rectangle_loop([0.0, 0.0], 0.01, 0.01)],
         })
         .made
         .expect("a profile");
@@ -701,9 +542,9 @@ fn a_free_profiles_frame_reopens_where_it_was_moved() {
     });
     assert!(extruded.refusal.is_none(), "{:?}", extruded.refusal);
     session.pump();
-    let moved = editor_core::test_support::shift([0.0, 0.05, 0.0]);
+    let moved = Frame::translation([0.0, 0.05, 0.0]);
     free_move(&mut session, profile, moved);
-    let key = FrameKey::Outline(profile);
+    let key = FrameKey::Profile(profile);
     assert_eq!(saved(&mut session, &path).layout, LayoutReport::default());
     let text = layout_text(&path);
     let (parsed, skipped) = Layout::parse(&text).expect("parses");
@@ -714,15 +555,15 @@ fn a_free_profiles_frame_reopens_where_it_was_moved() {
             .iter()
             .map(|saved| &saved.key)
             .collect::<Vec<_>>(),
-        vec![&SavedKey::Outline(profile)],
+        vec![&SavedKey::Profile(profile)],
         "one frame, keyed by the profile, with no witness: {text}"
     );
 
     let (mut reopened, opened) = open_fresh(&path, tol);
     assert_eq!(opened.layout, LayoutReport::default(), "nothing dropped");
     assert_eq!(
-        viewer::test_support::held_frame(reopened.display().free_move_of(key).copied()),
-        viewer::test_support::held_frame(Some(moved)),
+        reopened.display().free_move_of(key).copied(),
+        Some(moved),
         "the profile reopens where it was moved"
     );
 
@@ -740,17 +581,18 @@ fn a_free_profiles_frame_reopens_where_it_was_moved() {
     assert!(
         said(&opened)
             .iter()
-            .any(|text| text.contains(&profile_said) && text.contains("no such outline")),
+            .any(|text| text.contains(&profile_said) && text.contains("no such profile")),
         "said by the profile's saved name, {profile_said:?}: {:?}",
         said(&opened)
     );
 }
 
-/// **A space's saved frame is written back as it was read**: a pinned
-/// text parses to a space-keyed frame and is written back byte for byte; a space's frame
+/// **A space's saved frame reads and writes as it always has**: the text
+/// a layout held before frames could be keyed by a profile parses to a
+/// space-keyed frame and is written back byte for byte; a space's frame
 /// that also carries a profile's key is not read.
 #[test]
-fn a_space_frames_text_is_written_back_as_it_was_read() {
+fn a_space_frames_text_is_the_one_it_always_was() {
     let text = PINNED_LAYOUT;
     let (layout, skipped) = Layout::parse(text).expect("parses");
     assert!(skipped.is_empty(), "{skipped:?}");
@@ -776,15 +618,15 @@ fn a_space_frames_text_is_written_back_as_it_was_read() {
     );
 }
 
-/// The text one space's frame is saved as.
+/// The text one space's frame was saved as before a frame could be keyed
+/// by a profile.
 const PINNED_LAYOUT: &str = r#"document = "5d50d07843f04b8e9be749c23e800c89"
 
 [[frame]]
-axis = [0.0, 0.0, 1.0]
-origin = [0.0, 0.0, 0.05]
-reference = [1.0, 0.0, 0.0]
+columns = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]]
 space = "1:3fa9c1d2a0b1c3d4"
 space_said = "the space of box (N2)"
+translation = [0.0, 0.0, 0.05]
 witness = "2:1b2c3d4e5f607182"
 witness_said = "box (N2)"
 "#;

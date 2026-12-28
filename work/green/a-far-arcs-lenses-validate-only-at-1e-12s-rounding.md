@@ -2,9 +2,8 @@
 id: a-far-arcs-lenses-validate-only-at-1e-12s-rounding
 kind: issue
 title: The far-arc lens row's lenses validate only at 1e-12's rounding: scaled to any other ε they read tangent or below resolution
-status: closed
+status: open
 opened: 2026-12-19
-closed: 2026-12-27
 ---
 
 
@@ -25,13 +24,3 @@ PR 9580 pins the row red at the least ε on its head's stop (lens 0, `Tangential
 Owed:
 - Either size lenses whose validity does not depend on one ε's roundings (a far centre whose `u·r` is under the band), or narrow the row's claim to what `loop_orientation`'s margin decides.
 - Then unpin.
-
-## Closed 2026-12-27
-
-The four lenses have a radius of about 7.3e5 m, past the 1,002 m that the
-least ε reads, and are refused for it by name
-(`profile::all an_arc_past_the_rounding_reach_is_refused::a_far_arcs_lens_is_refused_by_name_at_the_least_eps`,
-unpinned). The orientation that the old row was cut for is read by an area's
-sign alone now, with no band on a lens's width. That a lens of its own chord
-inside the bound can still be refused as crossing it is
-`work/profile/a-line-arc-near-tangent-crossing-resolves-coarser-than-eps.md`.

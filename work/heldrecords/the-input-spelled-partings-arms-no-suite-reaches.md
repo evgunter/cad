@@ -46,7 +46,7 @@ The parting's input-spelled row has arms no suite reaches:
   read lying in a face): no suite reaches it, and it is plausibly
   unreachable from operands at rest (three faces of the two operands
   meeting along one line); a witness, or an argument that closes it.
-- **The curved-floor proof**: a `LineOnFace` or curved-floor
+- **The curved-floor proof**: a `LineOnCurvedFace` or curved-floor
   `ArcOnFace` row (an edge × face `OnCarrier` pair) is proven only by the
   replay's margin identity at `Sym`
   (`crates/editor-core/src/coincide/replay.rs` `prove_row`'s fall-through:

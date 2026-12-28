@@ -91,8 +91,6 @@ called bare, and a root enum's variants under `use K::*` sharing an
 engine type's name. Not expanded: macros, `decisions!` aside. Not read: callers outside
 `topo`, which are consumers of the doors.
 """
-import functools
-import gc
 import os
 import re
 import sys
@@ -130,7 +128,10 @@ def externs(cargo_toml):
 
 def tokenize(lines):
     """`(text, line)` tokens of one file's code records."""
-    return [(t, ln) for ln, code in lines for t in TOKEN.findall(code)]
+    out = []
+    for ln, code in lines:
+        out.extend((m.group(), ln) for m in TOKEN.finditer(code))
+    return out
 
 
 def home(rel):
@@ -154,9 +155,6 @@ class File:
         self.rel, self.toks = rel, toks
         self.home = home(rel)
         n = len(toks)
-        self.places = defaultdict(list)     # each token's indices
-        for i, (t, _) in enumerate(toks):
-            self.places[t].append(i)
         # mods[i]: how many inline `mod {}` enclose token i; module[i]:
         # whether every brace enclosing it is a `mod`'s.
         # scope[i]: the open braces of the inline `mod`s enclosing token
@@ -166,19 +164,13 @@ class File:
         # variant[i]: token i is in the body of an enum `decisions!`
         # declares, where a bare name is a variant's.
         self.variant = [False] * n
-        # What every token up to and at the next brace shares: it is read
-        # off the stack, which only a brace moves.
-        stack, at = [], 0
-        for i in [*self.where(('{', '}')), n - 1]:
-            scope = tuple(s for s in stack if s not in ('other', 'decisions'))
-            run = i + 1 - at
-            self.mods[at:i + 1] = [len(scope)] * run
-            self.module[at:i + 1] = ['other' not in stack] * run
-            self.scope[at:i + 1] = [scope] * run
-            self.variant[at:i + 1] = [stack[-2:] == ['decisions', 'other']] * run
-            self.in_impl[at:i + 1] = [bool(stack) and stack[-1] == 'other' and self.block_kind[-1:] == ['impl']] * run
-            at = i + 1
-            t = toks[i][0] if run else ''
+        stack = []
+        for i, (t, _) in enumerate(toks):
+            self.mods[i] = sum(1 for s in stack if s not in ('other', 'decisions'))
+            self.module[i] = all(s != 'other' for s in stack)
+            self.scope[i] = tuple(s for s in stack if s not in ('other', 'decisions'))
+            self.variant[i] = stack[-2:] == ['decisions', 'other']
+            self.in_impl[i] = bool(stack) and stack[-1] == 'other' and self.block_kind[-1:] == ['impl']
             if t == '{':
                 is_mod = i >= 2 and toks[i - 2][0] == 'mod' and is_ident(toks[i - 1][0])
                 is_decisions = i >= 2 and [x for x, _ in toks[i - 2:i]] == ['decisions', '!'] and self.module[i]
@@ -189,8 +181,9 @@ class File:
                 self.block_kind.pop()
         self.uses = []          # (start, end, visibility tokens)
         self.in_use = [False] * n
-        for i in self.where(('use',)):
-            if not self.in_use[i] and not (i + 1 < n and toks[i + 1][0] == '<') \
+        i = 0
+        while i < n:
+            if toks[i][0] == 'use' and not (i + 1 < n and toks[i + 1][0] == '<') \
                     and not (i >= 1 and toks[i - 1][0] == '#'):
                 j = i
                 while j < n and toks[j][0] != ';':
@@ -198,11 +191,8 @@ class File:
                 self.uses.append((i, j, self.visibility(i)))
                 for k in range(i, min(j + 1, n)):
                     self.in_use[k] = True
-
-    def where(self, tokens):
-        """The indices of every token whose text is one of `tokens`, in
-        order."""
-        return sorted(i for t in tokens if t in self.places for i in self.places[t])
+                i = j
+            i += 1
 
     def opens_impl(self, brace):
         """Whether the `{` at `brace` opens an `impl` or `trait` body."""
@@ -272,12 +262,10 @@ class File:
             return ups >= module_depth(self.rel) + self.mods[at]
         raise SystemExit(f'REFUSED {SRC}{self.rel}: a visibility this census cannot read: pub({" ".join(scope)})')
 
-    @functools.cached_property
     def items(self):
         """`(name, visibility, token index)` of every module-level item."""
         toks, out = self.toks, []
-        for i in self.where({'macro_rules', 'union', *ITEM_KW}):
-            t = toks[i][0]
+        for i, (t, _) in enumerate(toks):
             if not self.module[i] or self.in_use[i]:
                 continue
             nxt = toks[i + 1][0] if i + 1 < len(toks) else ''
@@ -296,14 +284,14 @@ class File:
                     out.append((nxt, self.visibility(i), i))
         return out
 
-    @functools.cached_property
     def type_params(self):
         """Every name declared as a type parameter anywhere in the file
         (`<T: Real, const N: usize>` after an item keyword or `impl`)."""
         toks, out = self.toks, {'Self'}
-        for i in self.where(('fn', 'struct', 'enum', 'trait', 'type', 'union', 'impl')):
-            j = i + 1 if toks[i][0] == 'impl' else i + 2
-            if j >= len(toks) or toks[j][0] != '<':
+        for i, (t, _) in enumerate(toks):
+            j = i + 1 if t == 'impl' else i + 2
+            if t not in ('fn', 'struct', 'enum', 'trait', 'type', 'union', 'impl') or j >= len(toks) \
+                    or toks[j][0] != '<':
                 continue
             depth, k = 0, j
             while k < len(toks):
@@ -328,7 +316,6 @@ class File:
             return None
         return segs
 
-    @functools.cached_property
     def use_leaves(self):
         """`(segments, bound name, token index, exempt)` of every leaf of
         every `use` declaration; a glob's bound name is `*`."""
@@ -387,7 +374,7 @@ class Engines:
         declared = {e: {} for e in ENGINES}
         outside = defaultdict(set)
         for f in files.values():
-            for name, vis, at in f.items:
+            for name, vis, at in f.items():
                 if f.home is None:
                     outside[name].add(f.rel)
                 elif f.reaches_outside(vis, at):
@@ -406,14 +393,14 @@ class Engines:
         self.modules = {e: {e} for e in ENGINES}
         for f in files.values():
             if f.home:
-                for i in f.where(('mod',)):
-                    if i + 1 < len(f.toks) and is_ident(f.toks[i + 1][0]):
+                for i, (t, _) in enumerate(f.toks):
+                    if t == 'mod' and i + 1 < len(f.toks) and is_ident(f.toks[i + 1][0]):
                         self.modules[f.home].add(f.toks[i + 1][0])
         # The root's re-export table: a name lib.rs's top-level `pub use`
         # binds, and the engine it binds it through.
         self.root = {}
         lib = files['lib.rs']
-        for segs, bound, _, exempt in lib.use_leaves:
+        for segs, bound, _, exempt in lib.use_leaves():
             hit = next((e for e in ENGINES if e in segs), None)
             if exempt and hit and bound not in ('*', '_'):
                 self.root[bound] = hit
@@ -447,8 +434,8 @@ def census(files, ext):
     eng = Engines(files, ext)
     sites = defaultdict(list)
     for f in files.values():
-        for i in f.where(('mod',)):
-            if i + 1 < len(f.toks) and f.toks[i + 1][0] in ENGINES and f.rel != 'lib.rs':
+        for i, (t, _) in enumerate(f.toks):
+            if t == 'mod' and i + 1 < len(f.toks) and f.toks[i + 1][0] in ENGINES and f.rel != 'lib.rs':
                 raise SystemExit(f'REFUSED {SRC}{f.rel} declares a module named {f.toks[i + 1][0]}: '
                                  'this census reads that name as the engine\'s')
         sites[('refused-binding', f.rel)] += refused_bindings(f, eng)
@@ -459,14 +446,14 @@ def census(files, ext):
             sites[(kind, f.rel)] += names_engine(f, e, eng)
         if f.home:
             n = []
-            for i in f.where(('pub',)):
-                if i + 1 < len(f.toks) and f.toks[i + 1][0] == '(':
+            for i, (t, ln) in enumerate(f.toks):
+                if t == 'pub' and i + 1 < len(f.toks) and f.toks[i + 1][0] == '(':
                     j = i + 1
                     while j < len(f.toks) and f.toks[j][0] != ')':
                         j += 1
                     vis = ['pub'] + [x for x, _ in f.toks[i + 2:j] if x != '::']
                     if f.crate_wide(vis, i):
-                        n.append(f.toks[i][1])
+                        n.append(ln)
             sites[('crate-visible', f.rel)] += n
     return {k: v for k, v in sites.items() if v}, eng.ambiguous
 
@@ -478,7 +465,7 @@ def refused_bindings(f, eng):
     toks, out = f.toks, []
     other = [e for e in ENGINES if e != f.home]
     through = defaultdict(set)
-    for segs, bound, k, _exempt in f.use_leaves:
+    for segs, bound, k, _exempt in f.use_leaves():
         ln = toks[k][1]
         rooted = f.rooted(segs, k)
         orig = segs[-2] if segs[-1:] == ['self'] and len(segs) > 1 else (segs[-1] if segs else '')
@@ -492,8 +479,7 @@ def refused_bindings(f, eng):
                 out.append(ln)                                 # use …engine… as Q
             elif f.rel == 'lib.rs' and segs[-1] in eng.modules[e] and segs[-1] not in eng.declared[e]:
                 out.append(ln)                                 # lib.rs re-exports an engine module
-    for i in f.where(('extern', '::', 'macro_use', 'type', 'macro_rules')):
-        t, ln = toks[i]
+    for i, (t, ln) in enumerate(toks):
         if t == 'extern' and [x for x, _ in toks[i + 1:i + 3]] == ['crate', 'self']:
             out.append(ln)
         if t == '::' and i + 1 < len(toks) and toks[i + 1][0] == 'topo' \
@@ -546,7 +532,7 @@ def names_engine(f, e, eng):
     through = {x: set() for x in ENGINES}
     binds = defaultdict(dict)               # name -> scope -> 'e' | 'ext' | 'other'
     globs_e, globs_super = set(), set()
-    for segs, bound, k, exempt in f.use_leaves:
+    for segs, bound, k, exempt in f.use_leaves():
         sc = f.scope[k]
         if segs and (segs[0] == '::' or segs[0] in ext):
             kind = 'ext'
@@ -565,9 +551,9 @@ def names_engine(f, e, eng):
                 through[e].add(bound)
         if not exempt and kind == 'e':
             out.append(toks[k][1])
-    for name, _, at in f.items:
+    for name, _, at in f.items():
         binds[name].setdefault(f.scope[at], 'other')
-    params = f.type_params
+    params = f.type_params()
 
     def resolve(name, at):
         sc = f.scope[at]
@@ -581,9 +567,10 @@ def names_engine(f, e, eng):
                 continue
             return None
 
-    for i in f.where({e, *names, *shared}):
-        t, ln = toks[i]
+    for i, (t, ln) in enumerate(toks):
         if f.in_use[i] or f.variant[i] or (i >= 1 and toks[i - 1][0] == '.'):
+            continue
+        if t != e and t not in names and t not in shared:
             continue
         pre = f.prefix(i)
         if pre is None or (pre and pre[0] in ext):
@@ -658,8 +645,6 @@ def markers(rels):
 
 
 def main():
-    # One pass and an exit: a collection walks every token and frees none.
-    gc.disable()
     args = sys.argv[1:]
     lines_for = None
     if '--lines' in args:

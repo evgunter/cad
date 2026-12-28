@@ -6,18 +6,38 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use core::f64::consts::PI;
+use sweep::ExtrudeSide;
 
 use geom_core::test_support::RawEnds as _;
 use geom_core::{Band, ErrorTextReading, Tol};
-use geom_core::{Interval, Real, Vec3};
+use geom_core::{Interval, Point2, Real, Vec3};
+use profile::{Profile, SketchPlane, test_support::bulge_loop};
 use sweep::blend::BlendError;
 use sweep::blend::build::fillet_edges;
-use sweep::test_support::corners;
+use sweep::{Extrusion, extrude};
 use topo::Body;
 use topo::query;
 
 fn prism(pts: &[(f64, f64)], h: f64) -> Body<f64> {
-    sweep::test_support::prism(corners(pts), h, Tol::witness())
+    let lp = bulge_loop(
+        pts.iter()
+            .map(|(x, y)| (Point2::new(*x, *y), 0.0))
+            .collect(),
+    );
+    let profile = Profile::new(SketchPlane::xy(), vec![lp])
+        .validate(Tol::witness())
+        .unwrap();
+    extrude(
+        &profile,
+        Extrusion::Distance {
+            depth: h,
+            side: ExtrudeSide::Along,
+        },
+        Tol::witness(),
+    )
+    .unwrap()
+    .body
+    .into_body()
 }
 
 /// A unit-side regular hexagonal prism (circumradius 1 ⇒ side 1,

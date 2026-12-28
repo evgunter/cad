@@ -23,7 +23,7 @@
 #![cfg(feature = "probe")]
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use crate::common::{moving_arc_sections, on_pool, stacked};
+use crate::common::{arc_section, on_pool, stacked};
 use geom_core::Probe;
 use geom_core::Tol;
 use geom_core::k_stats::{start_recording, take_samples};
@@ -47,12 +47,11 @@ fn unit() -> f64 {
 fn probe_arc_loft() -> Body<Probe> {
     let s = 1.0e9 * unit();
     loft_body::<Probe>(
-        &sweep::test_support::lift_sections::<Probe>(&moving_arc_sections(s)[..2]),
+        &sweep::test_support::lift_sections::<Probe>(&[arc_section(s), arc_section(s)]),
         &sweep::test_support::lift_places::<Probe>(
             &stacked(&[0.0, 1.0], s),
             geom_core::Tol::witness(),
         ),
-        &sweep::LoftMatch::InOrder,
         1,
         Tol::witness(),
     )

@@ -6,23 +6,11 @@
 //! one number, a CERTIFIED upper bound in metres on the distance of every
 //! point of the printed carrier over its trim from the built carrier's
 //! locus, read at the file's band by the one decision
-//! `step_edge_on_description`. That distance stands for the one from the
-//! description, which it bounds, and may be far the larger: two curves each
-//! within ε_in of two walls that cross at a small angle stand apart by ε_in
-//! over its sine. An edge that this number refuses there is read off its
-//! walls (`crate::build`'s `own_piece`).
+//! `step_edge_on_description`.
 //!
 //! The certificate reads the locus alone: what the printed carrier is
-//! evidence of, never its parameter. **One general certificate serves
-//! every pair** ([`crate::stand_off`]): it cuts the trim into pieces,
-//! encloses the printed carrier's difference from the built one on each,
-//! and refines until the bound is settled. **The closed forms below are
-//! special cases kept for what they add**: each reads its pair at the
-//! rounding of its own arithmetic, where the general one stops at its
-//! resolution, and in one evaluation. Neither is sampled, and the lesser
-//! of the two is the answer, so a closed form that reads its pair loosely
-//! decides nothing. One inside the band's zero also stops the general one,
-//! once a printed point is proved to stand about as far.
+//! evidence of, never its parameter or its kind's choice of arm. Each arm
+//! is a whole-trim inequality, no sampling:
 //!
 //! - **any printed carrier on a built line**: the farthest from the
 //!   line of the printed carrier's cover over its trim
@@ -37,10 +25,8 @@
 //!   over exactly the spans the edge uses. The built circle's frame is
 //!   read as exact, as the recognizer reads its own estimate
 //!   (`docs/DESIGN.md` `[simple.conditioned]`);
-//! - **a printed spline on a spline of its own basis** (degree, knots and
-//!   weights bit for bit: a wall's column that the file repeats, exactly or
-//!   to the digits it prints): the farthest pair of their controls
-//!   ([`same_basis_gap`]);
+//! - **a printed spline on the identical spline** (a wall's column the
+//!   file repeats bit for bit): zero;
 //! - **a printed circle's arc on a built circle**: the extremes over the
 //!   trim of two sinusoids ([`arc_on_circle`]);
 //! - **any other printed conic on a built conic**: each
@@ -51,17 +37,15 @@
 //!   the distance of every printed point from the built conic, over the
 //!   whole printed conic and so over its trim. The built circle's `A₂`
 //!   is the printed seam direction projected into its plane, at the
-//!   built radius. A built ellipse's pair is the best of its principal
-//!   pairings `(±a·u, ±b·v)`, `(±b·v, ±a·u)` and of the turns
-//!   `(c·A₂ + s·B₂, ±(c·B₂ − s·A₂))`, `c² + s² = 1`, that come nearest
-//!   `(A₁, B₁)` in the least squares, one for each sense: two ellipses
-//!   near a circle can share a locus to within ε and have their axes
-//!   anywhere, so their axes say nothing of the distance. The frames'
-//!   `f64` closed forms are read as exact; the sums are outward.
+//!   built radius; a built ellipse's is the best of its eight principal
+//!   pairings `(±a·u, ±b·v)`, `(±b·v, ±a·u)`. The frames' `f64` closed
+//!   forms are read as exact; the sums are outward.
 //!
-//! A built carrier is its whole locus, a line infinite: the trim is the
-//! vertices' to keep, and the bound says how far the printed carrier
-//! stands off the locus, not where along it.
+//! A built line is the infinite line: the trim is the vertices' to keep,
+//! and the cover arm bounds how far the printed carrier stands off the
+//! line, not where along it. Only the iso rung's straight locus reads a
+//! segment ([`printed_on_segment`]), since there the carrier is the
+//! finite column.
 //!
 //! **What is exact and what is not.** The sums and roots are outward at
 //! `Interval`. Three steps are `f64` closed forms read as exact, each off
@@ -71,10 +55,24 @@
 //! coefficients' middles, with a slack derived from their widths (both
 //! values are taken where the amplitude does not read apart from zero).
 //!
-//! **Only a proved distance says the printed carrier misses**
-//! ([`StandOff::proved`]). A bound from above past the band is no evidence
-//! that it stands off, and a build reading neither one refuses as a limit
-//! of the kernel's rather than as the file's.
+//! **Tightness depends on the pair.** Each arm is sound for its pair, but
+//! the arms are not equally tight: the circle composite reads a spline's
+//! stand-off up to a few times over (28 times on a sub-span trim in a
+//! review fuzz), and the frame bound reads a near-round ellipse against a
+//! circle at the difference of its frames, not its locus. A printed
+//! spline that promotes to a circle may so certify where the same spline
+//! declined does not
+//! (`work/exch/the-printed-on-built-certificate-reads-curved-pairs-loosely.md`).
+//!
+//! Every other pair has no arm, and [`printed_on`] answers `None`: a
+//! printed spline on a built spline that is not its twin bit for bit; a
+//! spline on an ellipse or a spiric; a printed line on a built circle,
+//! ellipse or spline; a printed circle on a built spline. The build then
+//! reads the printed carrier's ends and middle
+//! (`work/exch/the-printed-on-built-certificate-has-no-arm-for-a-built-spline.md`).
+//! An arm that runs and certifies nothing (a cover that is not read, a
+//! refused composite) answers a non-finite bound, which the file's band
+//! reads as no agreement: it never falls back to the samples.
 
 // The `!(a > b)` forms are deliberate, NaN-catching negations: a NaN
 // quantity refuses, where the positive form would accept it.
@@ -82,57 +80,21 @@
 
 use geom::{Curve3, NurbsCurve3};
 use geom_core::interval::certification::Certification as _;
-use geom_core::interval::{certified_hi, max_bound, middle_of, norm_sup};
-use geom_core::scalar_map::Included as _;
+use geom_core::interval::{certified_hi, cross, max_bound, middle_of, norm_sup};
 use geom_core::{Bounds, Ends, Interval, Point3, Vec3};
 
 use crate::entities::EdgeSpec;
-use crate::interpret::FileBand;
 use crate::recognize_curve::circle_locus_within;
-use crate::stand_off::{StandOff, settled, stand_off_below};
 
-/// **How far the printed carrier stands off `built` over its trim**: the
-/// lesser of its pair's closed form ([`closed_form`]), where one serves
-/// it, and the general certificate ([`crate::stand_off`]), which serves
-/// every pair and is run where the closed form does not settle the reading
-/// alone. Both are bounds over the whole trim, so the lesser is one.
-pub(crate) fn printed_on(spec: &EdgeSpec, built: &Curve3<f64>, file: FileBand) -> StandOff {
-    printed_within(spec, built, file.band().zero())
-}
-
-/// [`printed_on`], read for a band of `zero`.
-pub(crate) fn printed_within(spec: &EdgeSpec, built: &Curve3<f64>, zero: f64) -> StandOff {
-    let closed = StandOff {
-        sup: closed_form(spec, built)
-            .filter(|sup| !sup.is_nan())
-            .unwrap_or(f64::INFINITY),
-        proved: 0.0,
-        ran_out: None,
-    };
-    // Two splines have a closed form on one basis alone. It says nothing of
-    // how loose it is, and inside the zero it decides: a search would only
-    // bring the move reported closer, at many times the import's cost.
-    let by_controls = matches!((&spec.carrier, built), (Curve3::Nurbs(_), Curve3::Nurbs(_)));
-    if settled(closed, zero) || (by_controls && closed.sup <= zero) {
-        return closed;
-    }
-    // A closed form inside the zero decides; the search says how loose it is.
-    let read = stand_off_below((&spec.carrier, (spec.t0, spec.t1)), built, closed.sup, zero);
-    StandOff {
-        sup: read.sup.min(closed.sup),
-        ..read
-    }
-}
-
-/// The pair's closed form, a certified sup of the printed carrier's
-/// distance from `built` over its trim (module docs). `None` where no arm
-/// serves the pair, and non-finite where the arm that does certifies
-/// nothing.
+/// **The certified sup of the printed carrier's distance from `built`
+/// over the printed trim** (module docs). `None` only where no arm
+/// serves the pair; an arm that runs and certifies no bound answers a
+/// non-finite one, which reads as no agreement.
 #[expect(
     clippy::disallowed_methods,
     reason = "a circle's centre frame, which a circle stores: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
 )]
-fn closed_form(spec: &EdgeSpec, built: &Curve3<f64>) -> Option<f64> {
+pub(crate) fn printed_on(spec: &EdgeSpec, built: &Curve3<f64>) -> Option<f64> {
     let trim = (spec.t0, spec.t1);
     let line = match built {
         Curve3::Line(line) => Some(*line),
@@ -148,7 +110,11 @@ fn closed_form(spec: &EdgeSpec, built: &Curve3<f64>) -> Option<f64> {
             trim,
         ),
         (Curve3::Nurbs(printed), Curve3::Nurbs(built)) => {
-            return same_basis_gap(printed, built, trim);
+            if bitwise_twin(printed, built) {
+                0.0
+            } else {
+                return None;
+            }
         }
         (Curve3::Circle(printed), Curve3::Circle(built)) => arc_on_circle(printed, trim, built),
         (printed, built) => {
@@ -164,115 +130,24 @@ fn closed_form(spec: &EdgeSpec, built: &Curve3<f64>) -> Option<f64> {
 /// Whether two splines are one bit for bit: knots, controls and weights.
 pub(crate) fn bitwise_twin(a: &NurbsCurve3<f64>, b: &NurbsCurve3<f64>) -> bool {
     let bits3 = |p: &Point3<f64>| [p.x.to_bits(), p.y.to_bits(), p.z.to_bits()];
-    same_basis(a, b)
+    let (ka, kb) = (a.knots_f64_interim(), b.knots_f64_interim());
+    ka.degree() == kb.degree()
+        && ka.knots().len() == kb.knots().len()
+        && ka
+            .knots()
+            .iter()
+            .zip(kb.knots())
+            .all(|(x, y)| x.to_bits() == y.to_bits())
+        && a.control().len() == b.control().len()
         && a.control()
             .iter()
             .zip(b.control())
             .all(|(x, y)| bits3(x) == bits3(y))
-}
-
-/// Whether two splines have one basis bit for bit: degree, knots and
-/// weights, and so as many controls.
-fn same_basis(a: &NurbsCurve3<f64>, b: &NurbsCurve3<f64>) -> bool {
-    let same = |x: &[f64], y: &[f64]| {
-        x.len() == y.len() && x.iter().zip(y).all(|(x, y)| x.to_bits() == y.to_bits())
-    };
-    let (ka, kb) = (a.knots_f64_interim(), b.knots_f64_interim());
-    ka.degree() == kb.degree()
-        && same(ka.knots(), kb.knots())
-        && same(a.weights(), b.weights())
-        && a.control().len() == b.control().len()
-}
-
-/// **How far two trims of one analytic kind stand apart, both ways**, in one
-/// evaluation: a certified bound, in metres, on the distance of every point of
-/// each from the other. `None` for any other pair. It may be loose, and it is
-/// never less than the distance, so past a band it says nothing.
-///
-/// Each point of one is paired with a point of the other, from start to end:
-///
-/// - two lines, by their share of the length: the pair's difference is linear
-///   in it, so it is greatest at an end;
-/// - two conics, by the angle `u` from the start. Each is
-///   `c + cos u·A + sin u·B` there, `A` and `B` its semi-diameters at its own
-///   start, so a pair stands within `|c₁ − c₂| + |A₁ − A₂| + |B₁ − B₂|`; and
-///   what one runs on past the other's end is no longer than the angle left
-///   by its greatest speed, `|A| + |B|` at most.
-///
-/// Two arcs of one circle between the same ends, the one way round and the
-/// other, have opposite `B`, and stand apart by the diameter here.
-pub(crate) fn one_kind_apart(
-    (printed, (t0, t1)): crate::stand_off::Trim<'_>,
-    (built, (b0, b1)): crate::stand_off::Trim<'_>,
-) -> Option<f64> {
-    let conic = |c: &Curve3<f64>| matches!(c, Curve3::Circle(_) | Curve3::Ellipse(_));
-    let lines = matches!((printed, built), (Curve3::Line(_), Curve3::Line(_)));
-    if !lines && !(conic(printed) && conic(built)) {
-        return None;
-    }
-    let (p, q) = (printed.included::<Interval>(), built.included::<Interval>());
-    let at = Interval::point;
-    let gap = |a: [Interval; 3], b: [Interval; 3]| norm_sup(&sub(a, b));
-    if lines {
-        let ends = [(t0, b0), (t1, b1)];
-        let off = ends.map(|(t, b)| gap(p.eval(at(t)).to_array(), q.eval(at(b)).to_array()));
-        return Some(max_bound(off[0], off[1]));
-    }
-    // The centre is the point and its second derivative added: `A` is that
-    // derivative turned about.
-    let start = |c: &Curve3<Interval>, t: f64| {
-        let (a, b) = (c.deriv2(at(t)), c.deriv(at(t)));
-        ((c.eval(at(t)) + a).to_array(), a.to_array(), b.to_array())
-    };
-    let ((c1, a1, d1), (c2, a2, d2)) = (start(&p, t0), start(&q, b0));
-    let left = (at(t1) - at(t0)) - (at(b1) - at(b0));
-    let speed = [norm_sup(&a1), norm_sup(&a2), norm_sup(&d1), norm_sup(&d2)];
-    let speed = at(max_bound(speed[0], speed[1])) + at(max_bound(speed[2], speed[3]));
-    let past = left * speed;
-    let past = max_bound(certified_hi(past), certified_hi(-past));
-    let sum = at(gap(c1, c2)) + at(gap(a1, a2)) + at(gap(d1, d2)) + at(past);
-    Some(certified_hi(sum))
-}
-
-/// Whether the printed carrier is the built spline to the digits printed:
-/// on its basis, its trim holding the built one, and within `zero` of it at
-/// every one parameter.
-pub(crate) fn repeats(
-    spec: &EdgeSpec,
-    (built, (b0, b1)): crate::stand_off::Trim<'_>,
-    zero: f64,
-) -> bool {
-    let (Curve3::Nurbs(printed), Curve3::Nurbs(on)) = (&spec.carrier, built) else {
-        return false;
-    };
-    let gap = same_basis_gap(printed, on, (spec.t0, spec.t1));
-    spec.t0 <= b0 && b1 <= spec.t1 && gap.is_some_and(|sup| sup <= zero)
-}
-
-/// **Two splines on one basis over a trim**: at each parameter they stand
-/// apart by at most their farthest pair of controls. With one degree, one
-/// knot vector and one set of weights (bit for bit) the two are
-/// `Σ Rᵢ(t) pᵢ` and `Σ Rᵢ(t) qᵢ` for the same functions `Rᵢ`, so
-/// `|P(t) − Q(t)| = |Σ Rᵢ(t) (pᵢ − qᵢ)| ≤ maxᵢ |pᵢ − qᵢ|`: where every weight
-/// is positive the `Rᵢ` are not negative and sum to one at every `t` of the
-/// domain. The differences and their norms are outward. `None` where the
-/// bases differ, a weight is not positive, or the trim leaves the domain.
-///
-/// It bounds each curve's distance from the other, `t` against `t`, so it
-/// serves a trim of either read on the other over the same parameters.
-pub(crate) fn same_basis_gap(
-    a: &NurbsCurve3<f64>,
-    b: &NurbsCurve3<f64>,
-    (t0, t1): (f64, f64),
-) -> Option<f64> {
-    let (lo, hi) = a.domain();
-    let inside = lo <= t0 && t0 <= t1 && t1 <= hi;
-    if !inside || !a.weights().iter().all(|&w| w > 0.0) || !same_basis(a, b) {
-        return None;
-    }
-    let gap = |(&p, &q)| norm_sup(&sub(pt(p), pt(q)));
-    let controls = a.control().iter().zip(b.control());
-    Some(controls.map(gap).fold(0.0, max_bound))
+        && a.weights().len() == b.weights().len()
+        && a.weights()
+            .iter()
+            .zip(b.weights())
+            .all(|(x, y)| x.to_bits() == y.to_bits())
 }
 
 /// **The printed carrier over its trim, read where its cover holds it**:
@@ -287,7 +162,7 @@ fn trim_cover(spec: &EdgeSpec) -> Option<geom::cover::Cover<Interval>> {
 }
 
 /// A built line at the certification scalar: its origin exact, and its
-/// direction an enclosure of the `f64` direction's normalization
+/// direction the polar enclosure of the `f64` direction's normalization
 /// (`UnitVec3`'s walk), the same point set, since a
 /// line's distance reads its direction only up to length.
 fn exact_line(origin: Point3<f64>, dir: geom_core::UnitVec3<f64>) -> geom::Line<Interval> {
@@ -306,6 +181,65 @@ fn exact_line(origin: Point3<f64>, dir: geom_core::UnitVec3<f64>) -> geom::Line<
 fn printed_off_line(spec: &EdgeSpec, line: geom::Line<f64>) -> f64 {
     let site = geom::cover::Site::Line(exact_line(line.origin, line.dir));
     trim_cover(spec).map_or(f64::NAN, |cover| certified_hi(cover.farthest_from(&site)))
+}
+
+/// **The printed carrier's farthest from the segment `[a, b]` over its
+/// trim**, certified: its trim cover read against the segment
+/// ([`segment_reach`]); every printed point lies in the cover. `NaN`
+/// where no cover is read or the segment is not certified to have a
+/// length.
+pub(crate) fn printed_on_segment(spec: &EdgeSpec, (a, b): (Point3<f64>, Point3<f64>)) -> f64 {
+    let Some(cover) = trim_cover(spec) else {
+        return f64::NAN;
+    };
+    // The segment's line at the certification scalar: the chord of its
+    // two exact ends, whose Interval normalization encloses `b − a`'s
+    // direction.
+    let at = |p: Point3<f64>| {
+        let [x, y, z] = pt(p);
+        Point3::new(x, y, z)
+    };
+    let site = geom::cover::Site::Line(geom::Line::chord(at(a), at(b)).0);
+    let across = cover.farthest_from(&site);
+    let [dx, dy, dz] = sub(pt(b), pt(a));
+    segment_reach(
+        across,
+        cover.range_along(at(a), Vec3::new(dx, dy, dz)),
+        (a, b),
+    )
+}
+
+/// A certified upper bound on the distance of the exact point `p` from
+/// the segment `[a, b]` ([`segment_reach`]); `NaN` where the segment is
+/// not certified to have a length.
+pub(crate) fn point_segment_sup(p: Point3<f64>, (a, b): (Point3<f64>, Point3<f64>)) -> f64 {
+    let d = sub(pt(b), pt(a));
+    let across = Interval::point(norm_sup(&cross(&sub(pt(p), pt(a)), &d)));
+    let along = geom_core::interval::dot(&sub(pt(p), pt(a)), &d);
+    let length = geom_core::interval::norm_sq(&d).sqrt();
+    segment_reach(across / length, (along, along), (a, b))
+}
+
+/// **The farthest a region stands from the segment `[a, b]`**: `hypot`
+/// of `across`, its farthest from the segment's line (metres), and how
+/// far its range `along` the unnormalized direction `b − a`, read from
+/// `a`, runs past either end, outward. `NaN` where the segment is not
+/// certified to have a length.
+fn segment_reach(
+    across: Interval,
+    (lo, hi): (Interval, Interval),
+    (a, b): (Point3<f64>, Point3<f64>),
+) -> f64 {
+    let d = sub(pt(b), pt(a));
+    let length2 = geom_core::interval::norm_sq(&d);
+    if !length2.ends().is_some_and(|l| l.lo() > 0.0) {
+        return f64::NAN;
+    }
+    let length = length2.sqrt();
+    let before = certified_hi((Interval::zero() - lo) / length);
+    let after = certified_hi((hi - length2) / length);
+    let past = max_bound(max_bound(before, after), 0.0);
+    certified_hi((Interval::point(certified_hi(across)).sqr() + Interval::point(past).sqr()).sqrt())
 }
 
 /// The componentwise enclosure of `p` (exact).
@@ -487,13 +421,13 @@ impl Conic {
     /// circle's plane).
     fn bound_from(&self, printed: &Self) -> f64 {
         let centre = norm_sup(&sub(pt(printed.center), pt(self.center)));
-        let gap = |a: [Interval; 3], b: [Interval; 3]| {
+        let gap = |a: Vec3<f64>, b: Vec3<f64>| {
             geom_core::interval::add_up(
-                norm_sup(&sub(vc(printed.a), a)),
-                norm_sup(&sub(vc(printed.b), b)),
+                norm_sup(&sub(vc(printed.a), vc(a))),
+                norm_sup(&sub(vc(printed.b), vc(b))),
             )
         };
-        let pairs: Vec<([Interval; 3], [Interval; 3])> = match self.radius {
+        let pairs: Vec<(Vec3<f64>, Vec3<f64>)> = match self.radius {
             Some(radius) => {
                 let n = self.normal;
                 let seam = printed.a - n * printed.a.dot(n);
@@ -505,24 +439,18 @@ impl Conic {
                 } else {
                     1.0
                 };
-                vec![(vc(u * radius), vc(n.cross(u) * (radius * turn)))]
+                vec![(u * radius, n.cross(u) * (radius * turn))]
             }
             None => {
                 let (a, b) = (self.a, self.b);
-                let mut pairs = Vec::with_capacity(10);
+                let mut pairs = Vec::with_capacity(8);
                 for (x, y) in [(a, b), (b, a)] {
                     for sx in [1.0, -1.0] {
                         for sy in [1.0, -1.0] {
-                            pairs.push((vc(x * sx), vc(y * sy)));
+                            pairs.push((x * sx, y * sy));
                         }
                     }
                 }
-                pairs.extend(
-                    [1.0, -1.0]
-                        .map(|sense| self.turned_to(printed, sense))
-                        .into_iter()
-                        .flatten(),
-                );
                 pairs
             }
         };
@@ -531,26 +459,6 @@ impl Conic {
             .map(|(a, b)| gap(a, b))
             .fold(f64::INFINITY, geom_core::interval::min_bound);
         geom_core::interval::add_up(centre, least)
-    }
-
-    /// This conic's conjugate semi-diameters turned to come nearest
-    /// `printed`'s in the least squares, `(c·A + s·B, σ(c·B − s·A))` for
-    /// the `sense` `σ`. The turn is chosen in `f64` and normalized outward,
-    /// so whichever turn it is, the pair encloses one of this conic's own.
-    /// `None` where every turn in that sense is as near, as of a circle's
-    /// against the other sense.
-    fn turned_to(&self, printed: &Self, sense: f64) -> Option<([Interval; 3], [Interval; 3])> {
-        let iv = Interval::point;
-        let along = printed.a.dot(self.a) + sense * printed.b.dot(self.b);
-        let across = printed.a.dot(self.b) - sense * printed.b.dot(self.a);
-        let size = (iv(along).sqr() + iv(across).sqr()).sqrt();
-        size.ends().filter(|size| size.lo() > 0.0)?;
-        let (c, s) = (iv(along) / size, iv(across) / size);
-        let (a, b) = (vc(self.a), vc(self.b));
-        Some((
-            [0, 1, 2].map(|i| c * a[i] + s * b[i]),
-            [0, 1, 2].map(|i| iv(sense) * (c * b[i] - s * a[i])),
-        ))
     }
 }
 
@@ -623,9 +531,9 @@ mod tests {
         let printed = bulging_line(1e-3);
         let straight = spec(printed.clone(), (0.0, 1.0));
         let whole = spec(printed, (0.0, 2.0));
-        let on = closed_form(&straight, &line).unwrap();
+        let on = printed_on(&straight, &line).unwrap();
         assert!(on <= 1e-15, "the straight span is on the line: {on:e}");
-        let bound = closed_form(&whole, &line).unwrap();
+        let bound = printed_on(&whole, &line).unwrap();
         let true_sup = dense(&whole, truth);
         assert!(true_sup > 2.5e-4, "the bulge is there: {true_sup:e}");
         assert!(bound >= true_sup, "sound: {bound:e} < {true_sup:e}");
@@ -657,10 +565,10 @@ mod tests {
             Vec3::new(1.0, 0.0, 0.0),
         );
         let first = spec(printed.clone(), (0.0, 1.0));
-        let on = closed_form(&first, &built).unwrap();
+        let on = printed_on(&first, &built).unwrap();
         assert!(on <= 1e-14, "the first quarter is on the circle: {on:e}");
         let whole = spec(printed, (0.0, 2.0));
-        let bound = closed_form(&whole, &built).unwrap();
+        let bound = printed_on(&whole, &built).unwrap();
         let true_sup = dense(&whole, |p| off_circle(p, c, n, 2.0));
         assert!(true_sup > push / 4.0, "the push shows: {true_sup:e}");
         assert!(bound >= true_sup, "sound: {bound:e} < {true_sup:e}");
@@ -675,51 +583,16 @@ mod tests {
         let built = Curve3::line(Point3::new(0.0, 0.0, 0.0), geom_core::UnitVec3::exact_x());
         let tilted = Curve3::line(
             Point3::new(0.0, 1e-6, 0.0),
-            geom_core::UnitVec3::along(Vec3::new(1.0, 1e-6, 0.0)),
+            geom_core::UnitVec3::squared(Vec3::new(1.0, 1e-6, 0.0)),
         );
         let printed = spec(tilted, (0.0, 3.0));
-        let bound = closed_form(&printed, &built).unwrap();
+        let bound = printed_on(&printed, &built).unwrap();
         let true_sup = dense(&printed, |p| p.y.hypot(p.z));
         assert!(bound >= true_sup, "sound: {bound:e} < {true_sup:e}");
         assert!(
             bound <= true_sup * (1.0 + 1e-9),
             "tight: {bound:e} vs {true_sup:e}"
         );
-    }
-
-    /// Two statements of one nearly round ellipse, or of it and the circle
-    /// it nearly is, name their axes apart, and are read by how far the
-    /// curves stand apart and not by the turn between their axes.
-    #[test]
-    fn a_nearly_round_ellipse_is_read_by_its_locus_whatever_its_axes() {
-        let (c, n) = (Point3::new(0.0, 0.0, 0.0), Vec3::new(0.0, 0.0, 1.0));
-        let size = geom_core::Size::fixture;
-        let ellipse =
-            |gap: f64, axis, u| Curve3::ellipse(c, axis, size(2.0 + gap), size(2.0), u).unwrap();
-        for gap in [1e-13, 1e-9, 1e-4] {
-            for turn in [1e-5_f64, 0.3, 0.8, 2.0, -2.5] {
-                for axis in [n, n * -1.0] {
-                    let built = ellipse(gap, axis, Vec3::new(turn.cos(), turn.sin(), 0.0));
-                    let x = Vec3::new(1.0, 0.0, 0.0);
-                    for printed in [ellipse(gap, n, x), Curve3::circle(c, n, size(2.0), x)] {
-                        let printed = spec(printed, (0.0, 3.0));
-                        let bound = closed_form(&printed, &built).unwrap();
-                        // The built ellipse's radius along an azimuth, to
-                        // first order in `gap`.
-                        let true_sup = dense(&printed, |p| {
-                            let along = (p.y.atan2(p.x) - turn).cos();
-                            (p.x.hypot(p.y) - (2.0 + gap * along.powi(2))).abs()
-                        });
-                        let slack = 1e-14 + gap * gap;
-                        assert!(bound + slack >= true_sup, "{bound:e} < {true_sup:e}");
-                        assert!(
-                            bound <= 4.0 * gap + 1e-14,
-                            "turned {turn}: {bound:e} at {gap:e} from round"
-                        );
-                    }
-                }
-            }
-        }
     }
 
     #[test]
@@ -746,7 +619,7 @@ mod tests {
         let truth = |p| off_circle(p, c, z, 1.0);
         for (trim, slack) in [((-0.01, 0.01), 4.0), ((0.5, 1.0), 1.5), ((0.0, 6.0), 1.5)] {
             let arc = spec(printed_circle.clone(), trim);
-            let bound = closed_form(&arc, &built).unwrap();
+            let bound = printed_on(&arc, &built).unwrap();
             let true_sup = dense(&arc, truth);
             assert!(
                 bound >= true_sup,
@@ -781,7 +654,7 @@ mod tests {
         )
         .unwrap();
         let printed = spec(twin, (0.0, 6.0));
-        let bound = closed_form(&printed, &built).unwrap();
+        let bound = printed_on(&printed, &built).unwrap();
         assert!(bound <= 1e-14, "one locus: {bound:e}");
         let fat = Curve3::ellipse(
             c,
@@ -792,50 +665,32 @@ mod tests {
         )
         .unwrap();
         let printed = spec(fat, (0.0, 6.0));
-        let bound = closed_form(&printed, &built).unwrap();
+        let bound = printed_on(&printed, &built).unwrap();
         assert!(bound >= 0.99e-5, "the fatter ellipse stands off: {bound:e}");
     }
 
-    /// **Two splines on one basis stand apart by their controls at most**,
-    /// a twin by nothing: the farthest pair here is half a metre, on a curve
-    /// that no point of the other comes so far from. Splines whose knots or
-    /// weights differ by a bit, and a trim past the domain, where the basis
-    /// functions change sign, have no such form.
     #[test]
-    fn splines_on_one_basis_are_read_by_their_controls_and_no_others() {
-        let line = |top: f64, last: f64, weight: f64| {
-            let knots = KnotVector::clamped(vec![0.0, 0.0, 0.0, last, last, last], 2).unwrap();
-            let control = [(0.0, 0.0), (1.0, top), (2.0, 0.0)];
-            let control = control.map(|(x, y)| Point3::new(x, y, 0.0)).to_vec();
-            NurbsCurve3::new(knots, control, vec![1.0, weight, 1.0]).unwrap()
+    fn a_spline_on_another_spline_has_no_arm_but_its_twin() {
+        let printed = bulging_line(0.0);
+        let Curve3::Nurbs(n) = &printed else {
+            unreachable!()
         };
-        let printed = line(0.0, 1.0, 1.0);
-        let trim = (0.0, 1.0);
-        let off = |other: &NurbsCurve3<f64>, trim| same_basis_gap(&printed, other, trim);
-        assert_eq!(off(&printed.clone(), trim), Some(0.0));
-        let gap = off(&line(0.5, 1.0, 1.0), trim).unwrap();
-        assert!(
-            (0.5..=0.5_f64.next_up().next_up()).contains(&gap),
-            "{gap:e}"
+        let twin = Curve3::Nurbs(std::sync::Arc::new(n.as_ref().clone()));
+        assert_eq!(
+            printed_on(&spec(printed.clone(), (0.0, 2.0)), &twin),
+            Some(0.0)
         );
-        assert!(off(&line(0.5, 1.0, 1.0), (0.2, 0.7)).is_some());
-        assert_eq!(off(&line(0.0, 1.0_f64.next_up(), 1.0), trim), None);
-        assert_eq!(off(&line(0.0, 1.0, 1.0_f64.next_up()), trim), None);
-        for past in [(-0.1, 1.0), (0.0, 1.1), (0.7, 0.2), (f64::NAN, 1.0)] {
-            assert_eq!(off(&line(0.5, 1.0, 1.0), past), None, "{past:?}");
-        }
-        let nurbs = |n: NurbsCurve3<f64>| Curve3::Nurbs(std::sync::Arc::new(n));
-        let read = closed_form(
-            &spec(nurbs(printed.clone()), trim),
-            &nurbs(line(0.5, 1.0, 1.0)),
-        );
-        assert_eq!(read, Some(gap), "the certificate reads its pair by it");
-        // The curves stand a quarter apart at most, half their controls'
-        // distance: anywhere in the zero that decides with no search.
-        let (edge, built) = (spec(nurbs(printed), trim), nurbs(line(0.5, 1.0, 1.0)));
-        assert_eq!(printed_within(&edge, &built, 0.51).sup, gap);
-        let searched = printed_within(&edge, &built, 0.3);
-        assert!(searched.sup >= 0.25 && searched.sup <= 0.3, "{searched:?}");
+        let other = bulging_line(1e-300);
+        assert_eq!(printed_on(&spec(printed, (0.0, 2.0)), &other), None);
+    }
+
+    #[test]
+    fn a_point_beyond_a_segments_end_reads_its_distance_from_that_end() {
+        let (a, b) = (Point3::new(0.0, 0.0, 0.0), Point3::new(1.0, 0.0, 0.0));
+        let past = point_segment_sup(Point3::new(1.3, 0.4, 0.0), (a, b));
+        assert!((past - 0.5).abs() <= 1e-15, "{past}");
+        let beside = point_segment_sup(Point3::new(0.5, 0.4, 0.0), (a, b));
+        assert!((beside - 0.4).abs() <= 1e-15, "{beside}");
     }
 
     /// The two rational quarter circles of radius 2 about `z`, the
@@ -867,11 +722,11 @@ mod tests {
         let truth = |p| off_circle(p, c, n, 2.0);
         let printed = two_quarters(1e-4);
         // Inside the first span, off both its knots: on the circle.
-        let inner = closed_form(&spec(printed.clone(), (0.2, 0.8)), &circle).unwrap();
+        let inner = printed_on(&spec(printed.clone(), (0.2, 0.8)), &circle).unwrap();
         assert!(inner <= 1e-14, "a trim inside the clean span: {inner:e}");
         for trim in [(0.5, 1.5), (1.2, 1.8), (0.9, 1.05), (0.0, 1.5)] {
             let s = spec(printed.clone(), trim);
-            let bound = closed_form(&s, &circle).unwrap();
+            let bound = printed_on(&s, &circle).unwrap();
             let true_sup = dense(&s, truth);
             assert!(
                 bound >= true_sup,
@@ -884,11 +739,11 @@ mod tests {
         }
         let line = Curve3::line(Point3::new(0.0, 0.0, 0.0), geom_core::UnitVec3::exact_y());
         let straight = bulging_line(1e-3);
-        let inner = closed_form(&spec(straight.clone(), (0.2, 0.8)), &line).unwrap();
+        let inner = printed_on(&spec(straight.clone(), (0.2, 0.8)), &line).unwrap();
         assert!(inner <= 1e-15, "a trim inside the straight span: {inner:e}");
         for trim in [(0.5, 1.5), (1.1, 1.3)] {
             let s = spec(straight.clone(), trim);
-            let bound = closed_form(&s, &line).unwrap();
+            let bound = printed_on(&s, &line).unwrap();
             let true_sup = dense(&s, |p| p.x.hypot(p.z));
             assert!(
                 bound >= true_sup,
@@ -929,7 +784,7 @@ mod tests {
             (0.1, tau + 0.05),
         ] {
             let s = spec(printed.clone(), trim);
-            let bound = closed_form(&s, &built).unwrap();
+            let bound = printed_on(&s, &built).unwrap();
             let true_sup = dense(&s, |p| off_circle(p, c, z, 1.0));
             assert!(
                 bound >= true_sup,
@@ -960,7 +815,7 @@ mod tests {
             Vec3::new(1.0, 0.0, 0.0),
         );
         let s = spec(printed, (1.0, 2.0));
-        let bound = closed_form(&s, &built).unwrap();
+        let bound = printed_on(&s, &built).unwrap();
         let true_sup = dense(&s, |p| off_circle(p, c, z, 1.0));
         assert!(true_sup > 0.8e-4, "the height shows: {true_sup:e}");
         assert!(bound >= true_sup, "sound: {bound:e} < {true_sup:e}");
@@ -988,10 +843,34 @@ mod tests {
             x,
         )
         .unwrap();
-        let bound = closed_form(&spec(moved, (0.0, 6.0)), &built).unwrap();
+        let bound = printed_on(&spec(moved, (0.0, 6.0)), &built).unwrap();
         assert!(
             (0.99e-5..2e-5).contains(&bound),
             "the centres' gap: {bound:e}"
         );
+    }
+
+    #[test]
+    fn a_printed_curve_past_a_segments_end_reads_the_overshoot() {
+        // Along x from 0 to 1, its controls running out to 6 and back to
+        // −5: on the line, past both ends of the segment [0, 1].
+        let knots = KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0], 3).unwrap();
+        let control = vec![
+            Point3::new(0.0, 0.0, 0.0),
+            Point3::new(6.0, 0.0, 0.0),
+            Point3::new(-5.0, 0.0, 0.0),
+            Point3::new(1.0, 0.0, 0.0),
+        ];
+        let printed = Curve3::Nurbs(std::sync::Arc::new(
+            NurbsCurve3::new(knots, control, vec![1.0; 4]).unwrap(),
+        ));
+        let s = spec(printed, (0.0, 1.0));
+        let (a, b) = (Point3::new(0.0, 0.0, 0.0), Point3::new(1.0, 0.0, 0.0));
+        let bound = printed_on_segment(&s, (a, b));
+        let true_sup = dense(&s, |p| (p.x - 1.0).max(-p.x).max(0.0).hypot(p.y));
+        assert!(true_sup > 0.5, "the overshoot is there: {true_sup}");
+        assert!(bound >= true_sup, "sound: {bound} < {true_sup}");
+        let on_line = printed_on(&s, &Curve3::line(a, geom_core::UnitVec3::exact_x())).unwrap();
+        assert!(on_line <= 1e-15, "it is on the infinite line: {on_line:e}");
     }
 }

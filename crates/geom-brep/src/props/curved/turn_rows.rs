@@ -9,7 +9,6 @@
 //! two disagree on is listed, and every listed case occurs.
 
 use crate::props::curved::ConeFaceRead;
-use crate::props::curved::FaceRead;
 use crate::props::curved::MeridianRead;
 use crate::props::curved::RimRead;
 use crate::props::curved::SphereFaceRead;
@@ -196,7 +195,10 @@ fn cone_ellipse(span: (f64, f64), band: Band) -> Outcome {
 #[test]
 fn the_cone_ellipse_door_agrees_with_the_old_pair() {
     let band = band();
-    let names = [FaceRead::EllipseSpanForward, FaceRead::EllipseSpanWinding];
+    let names = [
+        ConeFaceRead::EllipseSpanForward,
+        ConeFaceRead::EllipseSpanWinding,
+    ];
     // (side, the rate the defect is a multiple of, k)
     let escalates: [(&str, f64, f64); 6] = [
         ("fast", 1.0, 0.5),

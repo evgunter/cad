@@ -1,7 +1,7 @@
 //! **A profile side subdivided by a declared straight continuation,
 //! swept, then used as an operand.**
 //!
-//! `line(len)`, then `.tangent().line_to` off its end, authors two
+//! `line(len)` off a directed point, then `continue_to`, authors two
 //! segments the author has declared to lie on one carrier. What each
 //! sweep verb makes of that declaration, and what the boolean, the
 //! merge ladder and the fillet then do with the body:
@@ -27,7 +27,7 @@ use std::f64::consts::FRAC_PI_2;
 use sweep::ExtrudeSide;
 
 use geom_core::{Point2, Point3, Tol, Vec2};
-use profile::{ClosedLoop, Profile, ProfileLoop, RawLoop, SketchPlane, Start, start};
+use profile::{ClosedLoop, Open, Profile, ProfileLoop, RawLoop, SketchPlane, Start};
 use sweep::test_support::finished;
 use sweep::{Extrusion, Revolution, RevolveAxis, extrude, loft_body, revolve};
 use topo::{AtRestBody, Body, BooleanError, EdgeKey, FaceKey, union, validate_closed};
@@ -39,13 +39,12 @@ use crate::common::stations::{construction_state, cut_stations, joined, station_
 /// straight continuation to `(2, 0)`: five vertices, four corners, and
 /// segments 0 and 1 declared to share one carrier.
 fn subdivided_square(t: Tol) -> ClosedLoop<f64> {
-    start(Point2::new(0.0, 0.0))
+    Open.at(Point2::new(0.0, 0.0))
         .angle(0.0, t)
         .unwrap()
         .line(1.0, t)
         .unwrap()
-        .tangent()
-        .line_to(Point2::new(2.0, 0.0), t)
+        .continue_to(Point2::new(2.0, 0.0), t)
         .unwrap()
         .turn(FRAC_PI_2, t)
         .unwrap()
@@ -65,7 +64,15 @@ fn subdivided_prism(t: Tol) -> sweep::Extruded<f64> {
     let v = Profile::new(SketchPlane::xy(), vec![lp])
         .validate(t)
         .unwrap();
-    extrude(&v, Extrusion::straight(2.0, ExtrudeSide::Along), t).unwrap()
+    extrude(
+        &v,
+        Extrusion::Distance {
+            depth: 2.0,
+            side: ExtrudeSide::Along,
+        },
+        t,
+    )
+    .unwrap()
 }
 
 /// `body` with both rims of `wall`, a wall over the bottom side
@@ -103,7 +110,10 @@ fn cube_at(x0: f64, y0: f64, z0: f64, s: f64) -> AtRestBody<f64> {
         .unwrap();
     let cube = extrude(
         &v,
-        Extrusion::straight(s, ExtrudeSide::Along),
+        Extrusion::Distance {
+            depth: s,
+            side: ExtrudeSide::Along,
+        },
         Tol::witness(),
     )
     .unwrap()
@@ -224,16 +234,15 @@ fn a_stationed_prism_is_construction_state_until_joined() {
 /// with both stations cut back into both rims of the run's wall: each
 /// cap rim along the bottom side is three collinear edges.
 fn twice_stationed_prism(t: Tol) -> Body<f64> {
-    let lp: ProfileLoop<f64> = start(Point2::new(0.0, 0.0))
+    let lp: ProfileLoop<f64> = Open
+        .at(Point2::new(0.0, 0.0))
         .angle(0.0, t)
         .unwrap()
         .line(1.0, t)
         .unwrap()
-        .tangent()
-        .line_to(Point2::new(2.0, 0.0), t)
+        .continue_to(Point2::new(2.0, 0.0), t)
         .unwrap()
-        .tangent()
-        .line_to(Point2::new(3.0, 0.0), t)
+        .continue_to(Point2::new(3.0, 0.0), t)
         .unwrap()
         .turn(FRAC_PI_2, t)
         .unwrap()
@@ -250,7 +259,15 @@ fn twice_stationed_prism(t: Tol) -> Body<f64> {
     let v = Profile::new(SketchPlane::xy(), vec![lp])
         .validate(t)
         .unwrap();
-    let ex = extrude(&v, Extrusion::straight(2.0, ExtrudeSide::Along), t).unwrap();
+    let ex = extrude(
+        &v,
+        Extrusion::Distance {
+            depth: 2.0,
+            side: ExtrudeSide::Along,
+        },
+        t,
+    )
+    .unwrap();
     let wall = &ex.walls[0][0];
     assert_eq!(wall.segments, vec![0, 1, 2]);
     cut_wall(ex.body.into_body(), wall, &[1.0, 2.0], t)
@@ -308,20 +325,19 @@ fn a_rim_joined_twice_reads_through_both_joins() {
 #[test]
 fn revolved_continuation_builds_one_wall_per_run_and_unions_as_built() {
     let t = Tol::witness();
-    let lp: ProfileLoop<f64> = start(Point2::new(1.0, 0.0))
+    let lp: ProfileLoop<f64> = Open
+        .at(Point2::new(1.0, 0.0))
         .angle(0.0, t)
         .unwrap()
         .line(1.0, t)
         .unwrap()
-        .tangent()
-        .line_to(Point2::new(3.0, 0.0), t)
+        .continue_to(Point2::new(3.0, 0.0), t)
         .unwrap()
         .turn(FRAC_PI_2, t)
         .unwrap()
         .line(1.0, t)
         .unwrap()
-        .tangent()
-        .line_to(Point2::new(3.0, 2.0), t)
+        .continue_to(Point2::new(3.0, 2.0), t)
         .unwrap()
         .turn(FRAC_PI_2, t)
         .unwrap()
@@ -390,14 +406,7 @@ fn lofted_continuation_walls_carry_one_key_per_segment() {
         .iter()
         .map(|z| SketchPlane::xy_at(Point3::new(0.0, 0.0, *z)))
         .collect();
-    let l = loft_body::<f64>(
-        &[vec![lp.clone()], vec![lp]],
-        &places,
-        &sweep::LoftMatch::InOrder,
-        1,
-        t,
-    )
-    .unwrap();
+    let l = loft_body::<f64>(&[vec![lp.clone()], vec![lp]], &places, 1, t).unwrap();
     let (w0, w1) = (
         l.side_faces[0][0][0][0].unwrap(),
         l.side_faces[0][1][0][0].unwrap(),

@@ -59,13 +59,13 @@ pub(crate) enum KernelSite {
     ReDescription,
     /// A re-based run's re-certification of its edges.
     ReBasedRun,
-    /// [`crate::describe::describe_edges`]' transverse seam, described
+    /// [`crate::boolean::describe_edges`]' transverse seam, described
     /// as its pair's `Intersection` on its own curved carrier.
     SeamIntersection,
-    /// [`crate::describe::describe_edges`]' smooth seam whose surfaces
+    /// [`crate::boolean::describe_edges`]' smooth seam whose surfaces
     /// determine it, described as their `TangentIntersection`.
     SeamTangency,
-    /// [`crate::describe::describe_edges`]' smooth seam whose description
+    /// [`crate::boolean::describe_edges`]' smooth seam whose description
     /// went stale, restated where it rests.
     SeamAtRest,
     /// A split's transverse section boundary edge, described as its
@@ -223,7 +223,7 @@ mod tests {
                 pair: SurfacePair::new(s1, s2),
                 selector: geom_brep::CurveSelector::Witness(carrier.eval(T::from_f64(0.5))),
             },
-            carrier: geom_brep::StatedCurve::new(Curve3::Nurbs(Arc::new(carrier))),
+            carrier: Curve3::Nurbs(Arc::new(carrier)),
             param_start: T::zero(),
             param_end: T::one(),
         };

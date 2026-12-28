@@ -299,7 +299,10 @@ fn the_die_pips_shape_stops_typed_at_its_tangent_top() {
     ])]);
     let a = sweep::extrude(
         &slab,
-        sweep::Extrusion::straight(1.0, ExtrudeSide::Along),
+        sweep::Extrusion::Distance {
+            depth: 1.0,
+            side: ExtrudeSide::Along,
+        },
         Tol::witness(),
     )
     .unwrap()

@@ -208,14 +208,11 @@ fn the_dl3_witnesses_are_refused_by_the_closed_form_alone_at_dual64() {
 /// refusing-subject pins for every certifying arm are `topo`'s
 /// `at_rest_policy_tests`.)
 ///
-/// Every document is held to agree, `loft_prism` among them: its census
-/// looks at `Interval` as at `f64` since SHELL PR 10798 read a spline's
-/// speed and bend over the stretch in hand, where its `Interval` census had
-/// not looked since SCALAR PR 7292 built its walls at `Interval`.
-///
-/// `path_sweeps` is a pinned red at the least ε, where its `Interval` build
-/// fails at leg 2's turn and the census has no body to read
-/// (`work/pydoor/path-sweeps-leg-two-turn-escalates-its-mapped-source-at-interval-at-1e-12.md`).
+/// `loft_prism` is a pinned red at every ε: its census looks at `f64`
+/// and could not look at `Interval`
+/// (`work/scalar/main-red-dual-corpus-loft-prism-census-disagrees-f64-interval.md`).
+/// Every other document is held to agree, and `loft_prism` is no
+/// witness of the `Interval` arm while it disagrees.
 #[test]
 fn at_rest_census_verdicts_match_f64_at_interval() {
     use geom_core::Interval;
@@ -238,21 +235,21 @@ fn at_rest_census_verdicts_match_f64_at_interval() {
                 i.as_ref().err().map(ToString::to_string)
             );
         });
-        if doc.name == "path_sweeps" {
+        if doc.name == "loft_prism" {
             test_utils::pinned_red::row(
                 Tol::witness().eps(),
-                &[test_utils::least_eps()],
-                "path_sweeps's census",
+                &test_utils::pinned_red::every_row(),
+                "loft_prism's census",
                 &[
-                    "path_sweeps: the census disagreed across certifying scalars \
-                     (f64 None vs Interval Some(",
-                    "is poisoned by the failure at node",
+                    "loft_prism: the census disagreed across certifying scalars \
+                     (f64 None vs Interval None)",
+                    "left: Some(false)\n right: Some(true)",
                 ],
                 agree,
             );
-        } else {
-            agree();
+            continue;
         }
+        agree();
         if i == Ok(true) {
             blinded.push(doc.name);
         }

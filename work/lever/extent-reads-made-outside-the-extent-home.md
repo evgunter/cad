@@ -86,26 +86,3 @@ row's own differential.
 
 Of the pivot sites, `sphere_window` and `sphere_chart_trim` (2) are
 deleted.
-
-## Added 2026-12-27 (the sites that `cover-kind-match.sh` counted)
-
-Found by reading every site that the gate counted, when it was deleted. Read,
-and nothing run. Each bounds a region by hand where its cover, or
-`geom_brep::extent`, has the reading:
-
-- `geom_brep::conic_bend` `ConicBend::of`
-  (`crates/geom-brep/src/conic_bend.rs:224`, `:245`): `BendBounds::Planar`'s `reach`, how
-  far an edge's points stand from its vertex, worked out per kind for a circle
-  (`min(r·span, 2r)`) and an ellipse (`2a`). `within`, beside it, reads the
-  same reach for every other kind off the edge's cover.
-- `geom_brep::props::curved` `SphereShape::new`
-  (`crates/geom-brep/src/props/curved.rs:5135`): how far a sphere face's
-  boundary reaches from its anchor, each arc read at points plus half a
-  third's length. An arc's cover has the farthest distance. The reach only
-  picks which of two forms the face is measured by.
-- A torus's ball, `R + r`, spelled as a lever: `geom::Curve3::spiric`
-  (`crates/geom/src/curves.rs:1648`), whose comment says that `ExtentBall` is out of
-  `geom`'s reach, though `geom::cover::Cover::ball` is not;
-  `topo::release` `leanings` (`crates/topo/src/release.rs:509`, `askew`, a sine times `R + r`, outside
-  `Margin::levered` too); and sweep's `revolve::tube` (`crates/sweep/src/revolve/tube.rs:409`, `arm`, also a candidate
-  on `work/pcert/chart-arm-tables-beside-the-one-sup-door.md`).

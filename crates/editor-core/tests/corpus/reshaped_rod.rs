@@ -66,7 +66,7 @@ pub fn rod_loop(bump: bool) -> LoopProgram<Formula> {
     let c = rod_chord_at(ROD_FLAT);
     let xv = c.half;
     let mut steps = vec![
-        ProgramStep::Start(len2([-1.0, -1.0])),
+        ProgramStep::At(len2([-1.0, -1.0])),
         ProgramStep::LineTo(ProgramTarget::Point(len2([1.0, -1.0]))),
     ];
     if bump {
@@ -123,14 +123,13 @@ pub fn lateral_edge(doc: &editor_core::ProfileDoc, rod: RecipeNodeId, vertex: us
 pub fn document() -> CorpusDoc {
     let mut r = Recorder::new();
     let profile = r.insert(Node::Profile(ProfileProgram {
-        loops: vec![rod_loop(false).into()],
+        loops: vec![rod_loop(false)],
         ids: Vec::new(),
         on: None,
     }));
     let rod = r.insert(Node::Extrude {
         profile: profile.into(),
         distance: len(ROD_L),
-        slide: editor_core::straight(),
     });
     // The fillet is authored against the PLAIN program's crease, and
     // the reshaping below keeps the step whose piece the name spells,
@@ -140,7 +139,7 @@ pub fn document() -> CorpusDoc {
     let ids = bump_ids(&r.doc, profile);
     r.push(DocEdit::SetProgram {
         node: profile,
-        loops: vec![rod_loop(true).into()],
+        loops: vec![rod_loop(true)],
         ids,
         fresh: Vec::new(),
     });

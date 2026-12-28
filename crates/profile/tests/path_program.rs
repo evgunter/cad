@@ -29,8 +29,8 @@ use common::{coverage_corpus, owned_spans, pinned, pinned_constructed};
 use geom_core::Point2;
 use geom_core::Tol;
 use profile::{
-    ArcMode, ArcSweep, ClosedLoop, End, Open, PathError, ProfileLoop, RadiusRole, ReplayError,
-    ReplayErrorKind, Start, Step, Target, TipState, Verb, replay, start,
+    ArcMode, ArcSweep, ClosedLoop, Open, PathError, ProfileLoop, RadiusRole, ReplayError,
+    ReplayErrorKind, Start, Step, Target, TipState, Verb, replay,
 };
 
 /// The recorded program of a chain, kept alongside its pinned loop.
@@ -68,8 +68,7 @@ fn arc_modes(program: &[Step<f64>]) -> Vec<ArcMode> {
                 out.push(spec.mode());
                 out.push(spec2.mode());
             }
-            Step::Start(_)
-            | Step::At(_)
+            Step::At(_)
             | Step::Angle(_)
             | Step::Toward { .. }
             | Step::Tangent
@@ -77,8 +76,9 @@ fn arc_modes(program: &[Step<f64>]) -> Vec<ArcMode> {
             | Step::Turn(_)
             | Step::Line(_)
             | Step::LineTo(_)
-            | Step::LineToCoordinate { .. }
+            | Step::ContinueTo(_)
             | Step::EllipseTo { .. }
+            | Step::TangentArcTo(_)
             | Step::ArcOnto(_)
             | Step::Fillet { .. }
             | Step::FarEndTo(_)
@@ -174,7 +174,8 @@ fn the_fused_family_records_and_replays_bit_identically() {
     // interior Center arrival, and the Radius arc extension off its
     // directed point — recorded and replayed to the bit (`pinned` is
     // the assertion).
-    let walk = start(Point2::new(0.0, 0.0))
+    let walk = Open
+        .at(Point2::new(0.0, 0.0))
         .angle(0.0, Tol::witness())
         .unwrap()
         .arc_to(
@@ -186,7 +187,6 @@ fn the_fused_family_records_and_replays_bit_identically() {
             Tol::witness(),
         )
         .unwrap()
-        .tangent()
         .fillet(0.2, Tol::witness())
         .unwrap()
         .at(Point2::new(4.0, 3.0), Tol::witness())
@@ -203,7 +203,6 @@ fn the_fused_family_records_and_replays_bit_identically() {
             Tol::witness(),
         )
         .unwrap()
-        .tangent()
         .arc_fillet(
             Radius {
                 r: 3.0,
@@ -224,15 +223,13 @@ fn the_fused_family_records_and_replays_bit_identically() {
     assert_eq!(
         verbs(&program_of(&walk)),
         vec![
-            Verb::Start,
+            Verb::At,
             Verb::Angle,
             Verb::ArcTo,
-            Verb::Tangent,
             Verb::Fillet,
             Verb::At,
             Verb::Toward,
             Verb::FilletArc,
-            Verb::Tangent,
             Verb::ArcFillet,
             Verb::At,
             Verb::Toward,
@@ -244,11 +241,11 @@ fn the_fused_family_records_and_replays_bit_identically() {
 }
 
 /// **The MID-CHAIN Radius arc-extension row** (see
-/// `path::DirectedIncoming`). An entry fused verb with an interior
+/// `family::LegEndIncoming`). An entry fused verb with an interior
 /// `Center` arrival, continued off the resulting directed point by
-/// `.tangent().arc_fillet(Radius { .. })` and its binders, comes out as
-/// [`ArcFilletArc` (entry `Center`), `Tangent`, `ArcFillet` (`Radius`),
-/// binders, legs]; the `Radius` names the carrier the tip already runs on
+/// `arc_fillet(Radius { .. })` and its binders, comes out as
+/// [`ArcFilletArc` (entry `Center`), `ArcFillet` (`Radius`), binders,
+/// legs]; the `Radius` names the carrier the tip already runs on
 /// (`r = |anchor − centre| = 3`, centre right of Cw travel), so the
 /// recorded program and the typed elaboration are the same geometry and
 /// replay to the same bits (`pinned` asserts it).
@@ -271,7 +268,6 @@ fn the_mid_chain_radius_row_records_and_replays() {
             Tol::witness(),
         )
         .unwrap()
-        .tangent()
         .arc_fillet(
             Radius {
                 r: 3.0,
@@ -293,7 +289,6 @@ fn the_mid_chain_radius_row_records_and_replays() {
         verbs(&program_of(&closed)),
         vec![
             Verb::ArcFilletArc,
-            Verb::Tangent,
             Verb::ArcFillet,
             Verb::At,
             Verb::Toward,
@@ -301,7 +296,7 @@ fn the_mid_chain_radius_row_records_and_replays() {
             Verb::LineTo
         ]
     );
-    match closed.program[2] {
+    match closed.program[1] {
         Step::ArcFillet {
             spec: profile::ArcData::Radius { r, side },
             radius,
@@ -391,7 +386,7 @@ fn a_partial_path_reports_the_prefix_of_the_program_it_publishes() {
     use profile::{ArcSide, Sweep};
     let t = Tol::witness();
     let mut prefixes: Vec<Vec<String>> = Vec::new();
-    let path = start(Point2::new(0.0, 0.0));
+    let path = Open.at(Point2::new(0.0, 0.0));
     prefixes.push(rendered(path.recorded()));
     let path = path.angle(0.0, t).unwrap();
     prefixes.push(rendered(path.recorded()));
@@ -405,8 +400,6 @@ fn a_partial_path_reports_the_prefix_of_the_program_it_publishes() {
             t,
         )
         .unwrap();
-    prefixes.push(rendered(path.recorded()));
-    let path = path.tangent();
     prefixes.push(rendered(path.recorded()));
     let path = path.fillet(0.2, t).unwrap();
     prefixes.push(rendered(path.recorded()));
@@ -422,10 +415,9 @@ fn a_partial_path_reports_the_prefix_of_the_program_it_publishes() {
     assert_eq!(
         verbs(&program_of(&closed)),
         vec![
-            Verb::Start,
+            Verb::At,
             Verb::Angle,
             Verb::ArcTo,
-            Verb::Tangent,
             Verb::Fillet,
             Verb::At,
             Verb::Toward,
@@ -614,7 +606,7 @@ fn rectangle_refuses_a_nonpositive_side() {
     match profile::rectangle(o, 5.0 * eps, 1.0, Tol::witness()) {
         Err(PathError::Escalated { source, .. }) => assert_eq!(
             source.predicate,
-            profile::Gate::PathRectangleSide.erased(),
+            Some(profile::Gate::PathRectangleSide.erased()),
             "an f64 width inside the band escalates on the rectangle's row"
         ),
         other => panic!("an f64 width inside the band must escalate, got {other:?}"),
@@ -632,7 +624,7 @@ fn rectangle_refuses_a_nonpositive_side() {
     ) {
         Err(PathError::Escalated { source, .. }) => assert_eq!(
             source.predicate,
-            profile::Gate::PathRectangleSide.erased(),
+            Some(profile::Gate::PathRectangleSide.erased()),
             "a height straddling zero escalates on the rectangle's row"
         ),
         other => panic!("a height straddling zero must escalate, got {other:?}"),
@@ -645,7 +637,7 @@ fn rectangle_refuses_a_nonpositive_side() {
 /// arcs as constructed tangent joints, so no second verb and no split form
 /// is needed). Two quarter arcs on ONE carrier: the first authored
 /// (`arc_to(Bulge { .. })`, bulge tan(π/8)), the second
-/// `.tangent().arc_to(End { p })` — its joint DECLARED, its arc derived
+/// `.tangent().tangent_arc_to(p)` — its joint DECLARED, its arc derived
 /// from the inherited tangent and the authored target. The table is
 /// the one the retired verb produced, bit for bit: the equator vertex
 /// is the authored `(0.5, 0)` exactly, and the derived bulge is the
@@ -654,10 +646,11 @@ fn rectangle_refuses_a_nonpositive_side() {
 /// derivation's rounding, which both spellings share). The one
 /// difference from the retired verb is the joint: DECLARED now.
 #[test]
-fn the_equator_through_arc_to_end_is_arc_continues_table_bit_for_bit() {
+fn the_equator_through_tangent_arc_to_is_arc_continues_table_bit_for_bit() {
     use profile::Bulge;
     let q = std::f64::consts::FRAC_PI_8.tan();
-    let closed = start(Point2::new(0.0, -0.5))
+    let closed = Open
+        .at(Point2::new(0.0, -0.5))
         .arc_to(
             Bulge {
                 p: Point2::new(0.5, 0.0),
@@ -667,22 +660,17 @@ fn the_equator_through_arc_to_end_is_arc_continues_table_bit_for_bit() {
         )
         .unwrap()
         .tangent()
-        .arc_to(
-            End {
-                p: Point2::new(0.0, 0.5),
-            },
-            Tol::witness(),
-        )
+        .tangent_arc_to(Point2::new(0.0, 0.5), Tol::witness())
         .unwrap()
         .line_to(Start, Tol::witness())
         .unwrap();
     assert_eq!(
         verbs(&program_of(&closed)),
         vec![
-            Verb::Start,
+            Verb::At,
             Verb::ArcTo,
             Verb::Tangent,
-            Verb::ArcTo,
+            Verb::TangentArcTo,
             Verb::LineTo
         ],
     );
@@ -826,7 +814,7 @@ fn every_verb_says_what_it_does_in_one_sentence_and_follows_some_state() {
 /// record→replay round-trip.**
 ///
 /// The mode travels INSIDE a verb, so the verb census above cannot see
-/// it: `ArcTo` is replayed by one chain whatever the other modes
+/// it: `ArcTo` is replayed by one chain whatever the other five modes
 /// do, and a mode whose dispatcher arm goes missing or over-strict
 /// takes nothing red with it. This row is that arm's only standing
 /// pressure, anchored on [`ArcMode::ALL`] and therefore unable to fall
@@ -882,28 +870,28 @@ fn lattice_violations_refuse_as_the_transition_class() {
     );
     // A double director on a Directed tip.
     assert_transition(
-        &[Step::Start(a), Step::Angle(0.0), Step::Angle(1.0)],
+        &[Step::At(a), Step::Angle(0.0), Step::Angle(1.0)],
         2,
         TipState::DirectedPlain,
         Some(Verb::Angle),
     );
     // A leg from a half-bound tip (position without direction).
     assert_transition(
-        &[Step::Start(a), Step::Line(1.0)],
+        &[Step::At(a), Step::Line(1.0)],
         1,
         TipState::PlainPoint,
         Some(Verb::Line),
     );
     // `.tangent()` on a plain point: no incoming tangent to inherit.
     assert_transition(
-        &[Step::Start(a), Step::Tangent],
+        &[Step::At(a), Step::Tangent],
         1,
         TipState::PlainPoint,
         Some(Verb::Tangent),
     );
     // The seam close mid-chain, with no fillet open.
     assert_transition(
-        &[Step::Start(a), Step::Angle(0.0), Step::CloseTo],
+        &[Step::At(a), Step::Angle(0.0), Step::CloseTo],
         2,
         TipState::DirectedPlain,
         Some(Verb::CloseTo),
@@ -911,7 +899,7 @@ fn lattice_violations_refuse_as_the_transition_class() {
     // The one-step complete-loop form is not a chain verb.
     assert_transition(
         &[
-            Step::Start(a),
+            Step::At(a),
             Step::Circle {
                 centre: a,
                 radius: 1.0,
@@ -926,7 +914,7 @@ fn lattice_violations_refuse_as_the_transition_class() {
     // same class. Sweep needs a tangent, which a bare Point lacks …
     assert_transition(
         &[
-            Step::Start(a),
+            Step::At(a),
             Step::ArcTo(profile::ArcData::Sweep {
                 r: 1.0,
                 side: profile::ArcSide::Left,
@@ -953,7 +941,7 @@ fn lattice_violations_refuse_as_the_transition_class() {
     // … and Bulge is never an arrival (no chord exists there).
     assert_transition(
         &[
-            Step::Start(a),
+            Step::At(a),
             Step::Angle(0.0),
             Step::FilletArc {
                 radius: 0.25,
@@ -971,8 +959,7 @@ fn lattice_violations_refuse_as_the_transition_class() {
 
 /// **A verb refused on its arc spec names the specs its row admits**:
 /// the state HAS a row for the verb, so the recourse is the spec, not
-/// another verb, and a mode that takes a direction is told so. The
-/// coordinate pin below covers the verb list.
+/// another verb. The coordinate pin below covers the verb list.
 #[test]
 fn a_spec_refusal_names_the_specs_its_row_admits() {
     let a = Point2::new(0.0, 0.0);
@@ -986,7 +973,7 @@ fn a_spec_refusal_names_the_specs_its_row_admits() {
         other => panic!("expected a lattice violation, got {other:?}"),
     };
     let sweep = said(&[
-        Step::Start(a),
+        Step::At(a),
         Step::ArcTo(profile::ArcData::Sweep {
             r: 1.0,
             side: profile::ArcSide::Left,
@@ -995,12 +982,11 @@ fn a_spec_refusal_names_the_specs_its_row_admits() {
     ]);
     assert!(
         sweep.ends_with(
-            "Recourse: for an arc by \"sweep\", \"arc length\" or \"end\", first give a direction \
-             (`angle` or `toward`); otherwise write the ArcTo step's arc spec as Bulge(Point/Start/StartArriving), \
+            "Recourse: write the ArcTo step's arc spec as Bulge(Point/Start/StartArriving), \
              Via(Point/Start/StartArriving) or Center(Point/Start/StartArriving)"
         ),
-        "a verb the state has a row for was refused on its spec, and names what \
-         Sweep needs first and then the specs its row admits: {sweep}"
+        "a verb the state has a row for was refused on its spec, and names the specs its \
+         row admits, the refused Sweep not among them: {sweep}"
     );
     assert_eq!(
         TipState::Closed
@@ -1023,14 +1009,14 @@ fn unclosed_trailing_and_empty_programs_are_the_transition_class() {
     );
     assert_transition(&[], 0, TipState::Entry, None);
     assert_transition(
-        &[Step::Start(a), Step::LineTo(Target::Point(b))],
+        &[Step::At(a), Step::LineTo(Target::Point(b))],
         2,
         TipState::DirectedPoint,
         None,
     );
     assert_transition(
         &[
-            Step::Start(a),
+            Step::At(a),
             Step::LineTo(Target::Point(b)),
             Step::LineTo(Target::Point(c)),
             Step::LineTo(Target::Start),
@@ -1067,13 +1053,13 @@ fn a_lattice_refusal_names_the_table_coordinate_it_could_not_walk() {
     assert_eq!(
         unwalkable.to_string(),
         "step 0: the Fillet verb is not a legal continuation of tip state Entry. \
-         Recourse: continue with Start, ArcFillet, ArcFilletArc, Circle, CircleSplit, Ellipse or \
-         Rectangle"
+         Recourse: continue with At, Angle, Toward, ArcFillet, ArcFilletArc, Circle, CircleSplit, \
+         Ellipse or Rectangle"
     );
 
     let unclosed = replay(
         &[
-            Step::Start(Point2::new(0.0, 0.0)),
+            Step::At(Point2::new(0.0, 0.0)),
             Step::LineTo(Target::Point(Point2::new(1.0, 0.0))),
         ],
         Tol::witness(),
@@ -1082,8 +1068,8 @@ fn a_lattice_refusal_names_the_table_coordinate_it_could_not_walk() {
     assert_eq!(
         unclosed.to_string(),
         "step 2: the program ends at tip state DirectedPoint without closing the loop. \
-         Recourse: continue with Angle, Toward, Tangent, Cusp, Turn, LineTo, ArcTo, EllipseTo, ArcOnto, \
-         ArcFillet or ArcFilletArc"
+         Recourse: continue with Angle, Toward, Tangent, Cusp, Turn, Line, LineTo, ContinueTo, ArcTo, EllipseTo, ArcOnto, Fillet, \
+         FilletArc, ArcFillet or ArcFilletArc"
     );
 }
 
@@ -1095,7 +1081,7 @@ fn a_lattice_refusal_names_the_table_coordinate_it_could_not_walk() {
 fn geometry_refusals_are_the_path_class_and_are_binding_dependent() {
     let square = |r: f64| {
         vec![
-            Step::Start(Point2::new(0.0, -1.0)),
+            Step::At(Point2::new(0.0, -1.0)),
             Step::Angle(0.0),
             Step::Fillet { radius: r },
             Step::At(Point2::new(1.0, 0.0)),
@@ -1138,7 +1124,7 @@ fn geometry_refusals_are_the_path_class_and_are_binding_dependent() {
     }
     match replay(
         &[
-            Step::Start(Point2::new(0.0, 0.0)),
+            Step::At(Point2::new(0.0, 0.0)),
             Step::Angle(0.0),
             Step::Fillet { radius: -1.0 },
         ],
@@ -1193,7 +1179,8 @@ fn radii(closed: &ClosedLoop<f64>) -> Vec<(usize, RadiusRole, usize)> {
 #[test]
 fn a_fillet_arc_is_credited_to_the_step_that_binds_its_radius() {
     use profile::{ArcSide, Center, Radius, Sweep};
-    let walk = start(Point2::new(0.0, 0.0))
+    let walk = Open
+        .at(Point2::new(0.0, 0.0))
         .angle(0.0, Tol::witness())
         .unwrap()
         .arc_to(
@@ -1205,7 +1192,6 @@ fn a_fillet_arc_is_credited_to_the_step_that_binds_its_radius() {
             Tol::witness(),
         )
         .unwrap()
-        .tangent()
         .fillet(0.2, Tol::witness())
         .unwrap()
         .at(Point2::new(4.0, 3.0), Tol::witness())
@@ -1222,7 +1208,6 @@ fn a_fillet_arc_is_credited_to_the_step_that_binds_its_radius() {
             Tol::witness(),
         )
         .unwrap()
-        .tangent()
         .arc_fillet(
             Radius {
                 r: 3.0,
@@ -1244,14 +1229,14 @@ fn a_fillet_arc_is_credited_to_the_step_that_binds_its_radius() {
         radii(&walk),
         vec![
             (2, RadiusRole::Carrier, 0),
-            (4, RadiusRole::Fillet, 2),
-            (7, RadiusRole::Fillet, 4),
-            (9, RadiusRole::Carrier, 6),
-            (9, RadiusRole::Fillet, 7),
+            (3, RadiusRole::Fillet, 2),
+            (6, RadiusRole::Fillet, 4),
+            (7, RadiusRole::Carrier, 6),
+            (7, RadiusRole::Fillet, 7),
         ],
         "each radius names the segment its own arc drew"
     );
-    for (step, arc) in [(4, 2), (9, 7)] {
+    for (step, arc) in [(3, 2), (7, 7)] {
         let span = owned_spans(&walk)[step];
         assert!(
             span.start() <= arc && arc < span.end(),
@@ -1259,9 +1244,9 @@ fn a_fillet_arc_is_credited_to_the_step_that_binds_its_radius() {
         );
     }
     assert!(
-        owned_spans(&walk)[6].is_empty(),
-        "and the binder step 6 that filled segment 2 owns none of it: {}",
-        owned_spans(&walk)[6]
+        owned_spans(&walk)[5].is_empty(),
+        "and the binder step 5 that filled segment 2 owns none of it: {}",
+        owned_spans(&walk)[5]
     );
 }
 
@@ -1277,7 +1262,8 @@ fn a_fillet_arc_is_credited_to_the_step_that_binds_its_radius() {
 #[test]
 fn a_fused_step_records_one_emission_per_radius_role() {
     use profile::{ArcSide, Radius, Sweep};
-    let three = start(Point2::new(0.0, 0.0))
+    let three = Open
+        .at(Point2::new(0.0, 0.0))
         .angle(0.0, Tol::witness())
         .unwrap()
         .line(4.0, Tol::witness())
@@ -1300,7 +1286,6 @@ fn a_fused_step_records_one_emission_per_radius_role() {
         .at(Point2::new(2.0, 6.0))
         .toward(-1.0, 0.0, Tol::witness())
         .unwrap()
-        .tangent()
         .line(2.0, Tol::witness())
         .unwrap()
         .line_to(Start, Tol::witness())
@@ -1345,7 +1330,8 @@ fn a_fused_step_records_one_emission_per_radius_role() {
 #[test]
 fn an_arc_no_radius_drew_records_no_emission() {
     use profile::{Bulge, Center};
-    let bulged = start(Point2::new(0.0, 0.0))
+    let bulged = Open
+        .at(Point2::new(0.0, 0.0))
         .arc_fillet(
             Bulge {
                 p: Point2::new(3.0, 0.0),
@@ -1371,7 +1357,8 @@ fn an_arc_no_radius_drew_records_no_emission() {
         vec![(1, RadiusRole::Fillet)],
         "the bulge spec's arc names no radius; the fillet's own still does"
     );
-    let centred = start(Point2::new(0.0, 2.0))
+    let centred = Open
+        .at(Point2::new(0.0, 2.0))
         .line_to(Point2::new(0.0, 0.0), Tol::witness())
         .unwrap()
         .toward(2.0, 0.0, Tol::witness())
@@ -1433,7 +1420,8 @@ fn sweep_of(lp: &ProfileLoop<f64>, k: usize) -> f64 {
 #[test]
 fn the_exact_fit_close_records_its_fillet_on_the_closing_segment() {
     use profile::Center;
-    let exact = start(Point2::new(0.0, 2.0))
+    let exact = Open
+        .at(Point2::new(0.0, 2.0))
         .line_to(Point2::new(0.0, 0.0), Tol::witness())
         .unwrap()
         .toward(2.0, 0.0, Tol::witness())
@@ -1464,7 +1452,8 @@ fn the_exact_fit_close_records_its_fillet_on_the_closing_segment() {
         (got - 1.0).abs() < 1e-9,
         "and the segment it names is stored at the authored radius, not {got}"
     );
-    let inexact = start(Point2::new(0.0, 2.0))
+    let inexact = Open
+        .at(Point2::new(0.0, 2.0))
         .line_to(Point2::new(0.0, 0.0), Tol::witness())
         .unwrap()
         .toward(2.0, 0.0, Tol::witness())
@@ -1504,7 +1493,8 @@ fn the_exact_fit_close_records_its_fillet_on_the_closing_segment() {
 fn a_via_close_credits_its_fillet_to_the_binder_not_the_closing_step() {
     use profile::Via;
     let h = 2.0_f64.sqrt();
-    let closed = start(Point2::new(0.0, 2.0))
+    let closed = Open
+        .at(Point2::new(0.0, 2.0))
         .line_to(Point2::new(0.0, 0.0), Tol::witness())
         .unwrap()
         .toward(2.0, 0.0, Tol::witness())
@@ -1560,7 +1550,8 @@ fn a_via_close_credits_its_fillet_to_the_binder_not_the_closing_step() {
 #[test]
 fn a_radius_bearing_leg_records_its_own_step_at_every_position() {
     use profile::{ArcLen, ArcSide, Sweep};
-    let walk = start(Point2::new(0.0, 0.0))
+    let walk = Open
+        .at(Point2::new(0.0, 0.0))
         .angle(0.0, Tol::witness())
         .unwrap()
         .arc_to(
@@ -1572,7 +1563,6 @@ fn a_radius_bearing_leg_records_its_own_step_at_every_position() {
             Tol::witness(),
         )
         .unwrap()
-        .tangent()
         .line(1.0, Tol::witness())
         .unwrap()
         .tangent()
@@ -1585,7 +1575,6 @@ fn a_radius_bearing_leg_records_its_own_step_at_every_position() {
             Tol::witness(),
         )
         .unwrap()
-        .tangent()
         .line(1.0, Tol::witness())
         .unwrap()
         .tangent()
@@ -1604,8 +1593,8 @@ fn a_radius_bearing_leg_records_its_own_step_at_every_position() {
         radii(&walk),
         vec![
             (2, RadiusRole::Carrier, 0),
-            (6, RadiusRole::Carrier, 2),
-            (10, RadiusRole::Carrier, 4),
+            (5, RadiusRole::Carrier, 2),
+            (8, RadiusRole::Carrier, 4),
         ],
         "each leg's carrier radius names its own step and its own segment"
     );
@@ -1694,7 +1683,7 @@ fn authored(owner: &profile::Step<f64>, role: RadiusRole) -> Option<f64> {
     use profile::{ArcData as A, Step as S};
     let r = |spec: &A<f64>| match spec {
         A::Radius { r, .. } | A::Sweep { r, .. } | A::ArcLen { r, .. } => Some(*r),
-        A::Bulge { .. } | A::Via { .. } | A::Center { .. } | A::End { .. } => None,
+        A::Bulge { .. } | A::Via { .. } | A::Center { .. } => None,
     };
     match (owner, role) {
         (
@@ -1775,7 +1764,7 @@ fn pieces_of(closed: &ClosedLoop<f64>) -> Vec<(usize, profile::PieceRole)> {
 /// `toward(+y)`, `to (2, 2)`, `line_to(0, 2)`, `line_to(Start)`.
 fn zero_fit_chain(r: f64) -> ClosedLoop<f64> {
     let t = Tol::witness();
-    start(Point2::new(0.0, 0.0))
+    Open.at(Point2::new(0.0, 0.0))
         .toward(1.0, 0.0, t)
         .unwrap()
         .fillet(r, t)
@@ -1824,12 +1813,12 @@ fn a_zero_fit_run_is_no_piece_and_every_other_keeps_its_own() {
 fn a_leg_a_run_continues_keeps_its_own_segment() {
     use profile::PieceRole::{Arc, Leg, RunIn};
     let t = Tol::witness();
-    let closed = start(Point2::new(0.0, 0.0))
+    let closed = Open
+        .at(Point2::new(0.0, 0.0))
         .toward(1.0, 0.0, t)
         .unwrap()
         .line(1.0, t)
         .unwrap()
-        .tangent()
         .fillet(0.3, t)
         .unwrap()
         .toward(0.0, 1.0, t)
@@ -1842,7 +1831,7 @@ fn a_leg_a_run_continues_keeps_its_own_segment() {
         .unwrap();
     assert_eq!(
         pieces_of(&closed),
-        vec![(2, Leg), (4, RunIn), (4, Arc), (6, Leg), (7, Leg), (8, Leg)]
+        vec![(2, Leg), (3, RunIn), (3, Arc), (5, Leg), (6, Leg), (7, Leg)]
     );
     pinned(closed);
 }
@@ -1855,7 +1844,7 @@ fn corner_then(
     y: f64,
 ) -> profile::PartialPath<f64, profile::path::HasPos<profile::path::Plain>, profile::path::HasAng> {
     let t = Tol::witness();
-    start(Point2::new(0.0, 0.0))
+    Open.at(Point2::new(0.0, 0.0))
         .toward(1.0, 0.0, t)
         .unwrap()
         .fillet(1.0, t)
@@ -1907,7 +1896,7 @@ fn the_leg_after_a_bound_arrival_is_its_own_step_s() {
 /// lattice states the line arrival): after `fillet, …, at(p)` with the
 /// direction bound, the chain's head is the fillet's tangent point, and
 /// the straight run from there to `p` would be no piece of any step. So
-/// `arc_to` and a fused incoming arc refuse there,
+/// `arc_to`, `tangent_arc_to` and a fused incoming arc refuse there,
 /// at the replay and in the shape alike, as
 /// [`PathError::ArcLegOnBoundArrival`], at every value, the point on the
 /// tangent point included. The recourse the refusal names, the far-end
@@ -1918,7 +1907,7 @@ fn an_arc_leg_cannot_leave_a_bound_arrival() {
     use profile::{ArcData, ArcSide, Target};
     let at = |y| {
         vec![
-            Step::Start(Point2::new(0.0, 0.0)),
+            Step::At(Point2::new(0.0, 0.0)),
             Step::Toward { dx: 1.0, dy: 0.0 },
             Step::Fillet { radius: 1.0 },
             Step::At(Point2::new(2.0, y)),
@@ -1932,24 +1921,9 @@ fn an_arc_leg_cannot_leave_a_bound_arrival() {
     };
     let arcs = [
         Step::ArcTo(sweep),
-        Step::ArcTo(ArcData::End {
-            target: Target::Point(Point2::new(0.0, 3.0)),
-        }),
+        Step::TangentArcTo(Target::Point(Point2::new(0.0, 3.0))),
         Step::ArcFillet {
             spec: sweep,
-            radius: 0.2,
-        },
-        Step::ArcFillet {
-            spec: ArcData::End {
-                target: Target::Point(Point2::new(0.0, 3.0)),
-            },
-            radius: 0.2,
-        },
-        Step::ArcFillet {
-            spec: ArcData::Radius {
-                r: 0.8,
-                side: ArcSide::Left,
-            },
             radius: 0.2,
         },
     ];
@@ -1977,7 +1951,7 @@ fn an_arc_leg_cannot_leave_a_bound_arrival() {
     }
     for arc in &arcs[..2] {
         let steps = vec![
-            Step::Start(Point2::new(0.0, 0.0)),
+            Step::At(Point2::new(0.0, 0.0)),
             Step::Toward { dx: 1.0, dy: 0.0 },
             Step::Fillet { radius: 1.0 },
             Step::Angle(core::f64::consts::FRAC_PI_2),
@@ -2007,7 +1981,8 @@ fn the_side_between_two_fillets_is_the_seconds_run_in() {
     use profile::PieceRole::{Arc, Leg, RunIn};
     let t = Tol::witness();
     for r2 in [1.0, 2.0] {
-        let closed = start(Point2::new(0.0, 0.0))
+        let closed = Open
+            .at(Point2::new(0.0, 0.0))
             .toward(1.0, 0.0, t)
             .unwrap()
             .fillet(0.5, t)
@@ -2056,7 +2031,8 @@ fn a_fused_verbs_incoming_arc_is_its_run_in() {
     use profile::Bulge;
     use profile::PieceRole::{Arc, Leg, RunIn};
     let t = Tol::witness();
-    let closed = start(Point2::new(0.0, 0.0))
+    let closed = Open
+        .at(Point2::new(0.0, 0.0))
         .arc_fillet(
             Bulge {
                 p: Point2::new(3.0, 0.0),
@@ -2200,7 +2176,7 @@ fn a_fused_arrival_arc_far_from_the_origin_is_its_run_out() {
     for (scene, (ox, oy), fused, must_build) in rows {
         let p = |x: f64, y: f64| Point2::new(x + ox, y + oy);
         let built = if scene == "via" {
-            start(p(0.0, 2.0))
+            Open.at(p(0.0, 2.0))
                 .line_to(p(0.0, 0.0), t)
                 .unwrap()
                 .toward(2.0, 0.0, t)
@@ -2215,7 +2191,7 @@ fn a_fused_arrival_arc_far_from_the_origin_is_its_run_out() {
                 )
                 .and_then(|a| a.toward(-1.0, 0.0, t))
         } else {
-            start(p(0.0, 0.0))
+            Open.at(p(0.0, 0.0))
                 .angle(0.0, t)
                 .unwrap()
                 .line(4.0, t)
@@ -2235,7 +2211,7 @@ fn a_fused_arrival_arc_far_from_the_origin_is_its_run_out() {
                     t,
                 )
                 .and_then(|a| a.at(p(2.0, 6.0)).toward(-1.0, 0.0, t))
-                .and_then(|a| a.tangent().line(2.0, t))
+                .and_then(|a| a.line(2.0, t))
                 .and_then(|a| a.line_to(Start, t))
         };
         let label = format!("{scene} at ({ox}, {oy}), eps {eps:e}");

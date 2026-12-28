@@ -23,18 +23,13 @@ rather than keep the rider form, where:
   edge's walls go into two faces' material (two coincident faces);
 - `Pocket`: both ends lie on one hole of the face, so the parting cuts
   a piece of face off the hole, which needs a containment reading to
-  tell the piece from the hole. Pinned by
-  `a_closed_rider_lying_in_a_face::a_line_from_a_hole_to_itself_refuses_pocket`.
-  Whoever builds it hands `fate::home_whole_rings` the loop of the hole that
-  stays on the face, where `slit::part` hands it the outline: the other rings
-  are placed against the piece, and that loop may lie wholly on the division;
+  tell the piece from the hole;
 - `EndOnBoundary`: an end touches the face's boundary inside an edge of
   it (a vertex-on-edge record says so). An end a vertex-vertex record
   puts on a vertex of the face's loops is joined to it
   (`slit::part`'s joints, built with
-  `a-boolean-edge-running-past-the-face-it-lies-in-is-not-parted`). Reached by
-  an edge that ends in the middle of one parted before it
-  (`crates/sweep/tests/an_edges_record_follows_a_parted_face.rs`);
+  `a-boolean-edge-running-past-the-face-it-lies-in-is-not-parted`);
+- `Recorded`: a contact record names the face the parting divides;
 - `Tangent`: a wall is tangent to the face along the line, so each of
   the two edges bounds a cusp (D1's doubled cusp), and the reading of a
   cusp on a line of coincident edges is not built (PR 5357's gate
@@ -58,7 +53,7 @@ rather than keep the rider form, where:
   350°);
 - `NoNormal`: a wall has no normal at the edge's midpoint.
 
-`Shared`, `Pocket` and `NoNormal` are
+`Shared`, `Pocket`, `EndOnBoundary`, `Recorded` and `NoNormal` are
 reached by no test in the topo, sweep and editor-core suites at
 default, 1e-6 or 1e-12. Each is a configuration the ratified sentence
 decides; each is a construction gap, with no lever. An arc refuses
@@ -140,15 +135,3 @@ divided-face reading). Once the census reads the curve contact
 (`work/reachhold/census-cross-solid-curved-pairs-undecidable-on-shell-results.md`),
 this is the next gap on the both-rims poses of
 `work/heldrecords/a-ball-less-a-tube-touching-it-from-inside-refuses-parts-touch-or-pocket-at-its-rims.md`.
-
-## 2026-12-27 — `Recorded` is gone, and `Shared` is one case fewer
-
-A record naming a face that a parting divides is read on its pieces after each
-parting (`slit::over_parting`), whatever its other cell, so nothing refuses
-`Recorded`. What the reading cannot place refuses `CarryRefused`
-(`PartingReread`). The two poses of the ball and the tube above were not measured
-again.
-
-`Shared` no longer covers an edge that lies wholly in one of several faces. That
-came of a record that named the wrong half of a divided face, and is the kernel
-defect `MaterialOverlaps` now, since no result holds it.

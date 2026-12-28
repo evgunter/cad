@@ -428,7 +428,7 @@ fn walked_alike<T: geom_core::Real, U: geom_core::Real>(
         .values()
         .iter()
         .zip(image.knot_values().values())
-        .chain(source.held_weights().iter().zip(image.held_weights()));
+        .chain(source.weights().iter().zip(image.weights()));
     for (i, (&a, &b)) in pairs.enumerate() {
         assert!(
             same(a, b),
@@ -506,7 +506,7 @@ fn a_cubic_and_a_surface_read_each_held_number_as_their_walk_states() {
             assert!(point(a, b), "surface {dir} knot {a} read as {b:?}");
         }
     }
-    for (&a, &b) in surface.weights().iter().zip(lifted.held_weights()) {
+    for (&a, &b) in surface.weights().iter().zip(lifted.weights()) {
         assert!(point(a, b), "surface weight {a} read as {b:?}");
     }
     for (a, b) in surface.control().iter().zip(lifted.control()) {

@@ -187,8 +187,7 @@ pub(crate) mod tests {
                     MeetKind::Escalated(diag) | MeetKind::Touch(diag) => diag,
                     other => panic!("a plane window with no margin: {other:?}"),
                 },
-                CrossWhy::End { diag, .. } => diag,
-                why @ CrossWhy::Pose(_) => panic!("a plane window with no margin: {why:?}"),
+                why => panic!("a plane window with no margin: {why:?}"),
             })),
         }
     }
@@ -248,7 +247,7 @@ pub(crate) mod tests {
         let diag = roots_of(on_plane(&c, 0.1, 6.0, &plane_y(1.0 + 3e-9), band())).unwrap_err();
         assert_eq!(
             diag.predicate,
-            crate::curve_face::pose::EdgeFacePose::BellyGraze.erased()
+            Some(crate::curve_face::pose::EdgeFacePose::BellyGraze.erased())
         );
     }
 
@@ -305,7 +304,7 @@ pub(crate) mod tests {
         let diag = roots_of(on_plane(&c, -5e-9, 2.0, &plane_y(0.0), band())).unwrap_err();
         assert_eq!(
             diag.predicate,
-            crate::curve_pair::span::SpanRead::EndChord.erased()
+            Some(crate::curve_pair::span::SpanRead::EndChord.erased())
         );
     }
 
@@ -497,10 +496,10 @@ pub(crate) mod tests {
 
     /// **A line clear of a plane is apart whatever its drift reads.** A
     /// line a unit off the plane, tilted so its drift over the run lies in
-    /// the band's gap: both its ends stand past the band on one side, so
-    /// the pose is `Apart` and its drift is not asked. With an end within
-    /// the band of the plane, the same drift escalates on the axis-parallel
-    /// rung.
+    /// the band's gap: the drift rung cannot call it parallel or not, but
+    /// the offset at the middle less half the drift stands past the band,
+    /// so the pose is `Apart`, never an escalation. Within the band of the
+    /// plane, the same drift escalates on the axis-parallel rung.
     #[test]
     fn a_line_clear_of_a_plane_is_apart_whatever_its_drift_reads() {
         use crate::curve_face::{CrossWhy, Pose, PoseRefusal, PoseRung, cross};
@@ -509,7 +508,7 @@ pub(crate) mod tests {
         let line = |z: f64| {
             Curve3::line(
                 Point3::new(0.0, 0.0, z),
-                geom_core::UnitVec3::along(Vec3::new(1.0, 0.0, drift)),
+                geom_core::UnitVec3::squared(Vec3::new(1.0, 0.0, drift)),
             )
         };
         let plane = plane_at((Point3::origin(), Vec3::unit_z()));

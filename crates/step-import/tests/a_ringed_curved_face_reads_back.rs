@@ -524,7 +524,10 @@ fn two_united_crossing_rods_read_back() {
             }),
         )]);
         let profile = Profile::new(plane, vec![circle]).validate(tol()).unwrap();
-        let along = Extrusion::straight(h, ExtrudeSide::Along);
+        let along = Extrusion::Distance {
+            depth: h,
+            side: ExtrudeSide::Along,
+        };
         at_rest(&extrude(&profile, along, tol()).unwrap().body)
     };
     let run = SketchPlane::xy_at(Point3::new(0.0, 0.0, -0.040));
@@ -671,7 +674,7 @@ fn holds_the_volume(what: &str, read: &Body<f64>, native: &Body<f64>) {
 
 /// **A pipe pocketed at its bend**: a ring in a torus wall whose ends are
 /// the circles it shares with the straight legs' walls, tangent along them
-/// ([`geom_brep::CurveKind::Leg`]). The tool turns about the bend's
+/// ([`geom_brep::shared_section_circle`]). The tool turns about the bend's
 /// own axis, so the ring is circles.
 #[test]
 fn a_pocketed_bend_of_a_pipe_reads_back() {

@@ -24,40 +24,77 @@ fn with(text: &str, old: &str, new: &str) -> String {
     text.replace(old, new)
 }
 
-/// A surface placement's reference stated leaning toward its axis, or
-/// its axis stated twice unit: the frame is built by `build_axes`, so the
-/// cylinder imports as the one the fixture states, on the same frame bit
-/// for bit.
+/// A surface placement's reference stated leaning toward its axis: the
+/// frame is built by `build_axes` (the cylinder imports on a unit axis
+/// and a perpendicular reference), and the move is reported keyed by the
+/// `AXIS2_PLACEMENT_3D`. Its axis stated twice unit is a ratio vector,
+/// whose normalizing is its meaning: no report.
 #[test]
-fn a_surface_placement_stated_off_its_frame_is_built() {
-    let frame = |text: &str| {
+fn a_surface_placement_stated_off_its_frame_is_built_and_reported() {
+    let reports = |text: &str| -> (StepImport, Vec<(u64, f64)>) {
         let imported = import(text).unwrap_or_else(|e| panic!("imports: {}", e.render()));
-        let StepImport::Solid { body, .. } = &imported else {
-            panic!("a solid")
-        };
-        body.described_surfaces()
-            .find_map(|(_, s)| match s {
-                geom::Surface::Cylinder { frame, .. } => {
-                    Some((frame.axis().to_array(), frame.u_ref().to_array()))
-                }
+        let moved = imported
+            .normalizations()
+            .iter()
+            .filter_map(|n| match n.kind {
+                NormalizationKind::PlacementReMinted {
+                    transform,
+                    moved_by,
+                } => Some((transform, moved_by)),
                 _ => None,
             })
-            .expect("the cylinder")
+            .collect();
+        (imported, moved)
     };
-    let text = freecad_fixture("cylinder");
-    let stated = frame(&text);
     let leaning = with(
-        &text,
+        &freecad_fixture("cylinder"),
         "#49 = DIRECTION('',(1.,0.,-0.));",
         "#49 = DIRECTION('',(1.,0.,0.5));",
     );
-    assert_eq!(frame(&leaning), stated, "a leaning reference is squared");
+    let (imported, moved) = reports(&leaning);
+    let [(46, moved_by)] = moved.as_slice() else {
+        panic!("one report, keyed by the cylinder's placement #46: {moved:?}");
+    };
+    // The move is measured from the frame of the two directions
+    // normalized, not from the stated vectors: the reference normalized
+    // is (c, 0, s), s its projection on the axis, and the built one
+    // (1, 0, 0), so a box corner p moves by ((1−c)·pₓ, (1−c)·p_y, −s·pₓ),
+    // farthest at |pᵢ| = E: E·√(s² + 2(1−c)²).
+    let (c, s) = (1.0 / 1.25_f64.sqrt(), 0.5 / 1.25_f64.sqrt());
+    let want = geom_core::tolerance::SESSION_BOX_EXTENT * (s * s + 2.0 * (1.0 - c).powi(2)).sqrt();
+    assert!(
+        (moved_by - want).abs() <= 1e-12 * want,
+        "the move from the normalized frame: {moved_by:e} vs {want:e}"
+    );
+    let StepImport::Solid { body, .. } = &imported else {
+        panic!("a solid")
+    };
+    let (axis, u_ref) = body
+        .described_surfaces()
+        .find_map(|(_, s)| match s {
+            geom::Surface::Cylinder { frame, .. } => Some((frame.axis(), frame.u_ref())),
+            _ => None,
+        })
+        .expect("the cylinder");
+    assert!(
+        (axis.norm() - 1.0).abs() < 1e-15 && axis.dot(u_ref).abs() < 1e-15,
+        "the built frame is orthonormal: {axis:?} {u_ref:?}"
+    );
     let stretched = with(
-        &text,
+        &freecad_fixture("cylinder"),
         "#48 = DIRECTION('',(0.,0.,1.));",
         "#48 = DIRECTION('',(0.,0.,2.));",
     );
-    assert_eq!(frame(&stretched), stated, "a ratio vector's length");
+    assert_eq!(
+        reports(&stretched).1,
+        vec![],
+        "a ratio vector's length moves nothing"
+    );
+    assert_eq!(
+        reports(&freecad_fixture("cylinder")).1,
+        vec![],
+        "a unit placement moves nothing"
+    );
 }
 
 /// A negative radius is a root no construction takes: refused at
@@ -341,13 +378,14 @@ fn ftc11s_ambiguity_names_what_decides_it_and_following_it_imports() {
     }
 }
 
-/// **A placement pair read as the identity reports how far that moves
-/// the component.** The two-body file's first placement `#15` stated
-/// 0.01 mm off the root's origin, read at ε_in = 0.02 mm: the pair reads
-/// as the identity, and the one entry for `#194` says 1e-5 m. Its
-/// reference leaning 1e-12 toward its axis adds nothing: it is squared.
+/// **A placement pair's one ledger entry bounds all its moves.** The
+/// two-body file's first placement `#15` stated 0.01 mm off the root's
+/// origin, its reference leaning 1e-12 toward its axis, read at
+/// ε_in = 0.02 mm: the pair reads as the identity (a snap of 1e-5 m) and
+/// the leaning frame is built (a move of about 1e-9 m at the box). The
+/// one entry for `#194` is their sum, not the frame's alone.
 #[test]
-fn a_placement_pair_read_as_the_identity_reports_its_move() {
+fn a_placement_pairs_entry_bounds_its_snap_and_its_frames() {
     let text = with(
         &with(
             &freecad_fixture("twobody_importexport"),
@@ -364,7 +402,7 @@ fn a_placement_pair_read_as_the_identity_reports_its_move() {
         .normalizations()
         .iter()
         .filter_map(|n| match n.kind {
-            NormalizationKind::PlacementSnappedToIdentity {
+            NormalizationKind::PlacementReMinted {
                 transform: 194,
                 moved_by,
             } => Some(moved_by),
@@ -375,8 +413,8 @@ fn a_placement_pair_read_as_the_identity_reports_its_move() {
         panic!("one entry for the pair #194: {entries:?}")
     };
     assert!(
-        (moved_by - 1e-5).abs() <= 1e-12,
-        "the snap's own move: {moved_by:e}"
+        (1e-5..1.001e-5).contains(moved_by) && *moved_by > 1e-5,
+        "the snap and the frame's build, summed: {moved_by:e}"
     );
 }
 

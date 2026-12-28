@@ -91,12 +91,3 @@ GREEN pinned the row red at every row on that message
 (`test_utils::pinned_red::row`), so `scripts/k_probe_sweep.sh` runs
 past it; the pin goes red the day the node's logs agree or the row
 stops elsewhere.
-
-**The stop moved again (2026-12-24, `onecopy/easy-rows`).** On main `70fadc9009` at 1e-9 the row gets past `axis_projection`'s node 44 and stops on the key rule: "the content keys differ between the lanes on other nodes than those reading a profile's second pass". It no longer matches its pin, so it is red. That nightly 51517239357 (main `b5f71c32d3`) does not report it dates the move to after that commit. Unbisected.
-
-**It stops the K sweep, so the K numbers are not measured (2026-12-27, CIW).** Nightly
-52062352842 (main `654cfd53fab`) stops `scripts/k_probe_sweep.sh` here at 1e-6, on the key
-rule, before the other two ε and before the sweep's other suites. The two k-lint steps then
-do not run, so there is no large-K count and no driver count.
-The row is pinned at the key rule's stop, which the entry above read at 1e-9 and the nightly at
-1e-6; 1.37e-12 was not read. The un-pinning note above still holds.

@@ -136,36 +136,3 @@ What this one adds:
 Cluster 2, the boolean's readings at rest, is ONECOPY's `the-census-sort-of-a-boolean-refusal-has-no-legal-home-under-topo-homes`: one lane takes the two together.
 
 Band P4 → P2 (2026-12-24): the merged row was P2 and `S5` (P2) is parked here. It is the last step of a ratified layering, and not a guard alone.
-
-## Counted again (2026-12-27, main `6392ca01cdc`)
-
-1,013 sites, against 977 on 2026-12-16: 703 that name an engine (43 of them
-`lib.rs`'s own) and 310 of the other kinds, 305 of those crate-wide qualifiers
-in the engines. Of the 703, 112 name an
-engine's inside, over 42 names, against about 118 over 42; 152 spell a public
-door through its engine's path. The clusters are the ones above, so the plan holds.
-New since: `held_pair_decided`, `tangent_table_along`,
-`section_cert_rows::torus_sheet`, `zip::Roots`, `join::conic_pairs_of_sites`,
-`reassembly::reglue_pair`.
-
-`carrier_pair` no longer takes the boolean's `Operand`: the side whose faces a
-verdict moves is a `geom_brep::PairSide`.
-
-`is_conventional_vertex` and `incident`, whether one cell bounds another, are in
-`cell.rs` beside `Cell`, and root code names `Cell` through the crate root
-(2026-12-27).
-Cluster 2's readings of two faces at rest are at the crate root
-(`touch_at_rest.rs`, `carrier_pair.rs`, `contact_verify.rs`).
-
-The grafts and the void insert are the root's (`graft.rs`, `voids.rs`), with the
-union-find the Boolean joins keys through (`union_find.rs`), the zip's fusion
-order (`fuse.rs`) and the side of a plane a bound leaves into
-(`plane_side.rs`, with `PlaneSide` itself) (2026-12-27). `graft.rs` and `voids.rs` cite this row at
-each `BooleanError`: a graft refuses in the Boolean's type, which is public. The
-markers go with `engine-leaves.sh`.
-
-Cluster 6's `describe_edges` and `boundary_edges` are in `describe.rs`, and the
-join of two edges is in `edge_join.rs`, both at the root (2026-12-27). The join
-raises its own fault, which the Boolean words as its own (`From<JoinFault>`,
-`boolean/join_stage.rs`), so nothing outside the Boolean reads its refusal
-routes for it.

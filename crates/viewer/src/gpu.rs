@@ -197,9 +197,6 @@ struct Uniforms {
     outside: [f32; 4],
     /// The mark of a stand-in; see [`Uniforms::selected`].
     stand_in: [f32; 4],
-    /// What a body from before the document as it stands is mixed into,
-    /// and how far (`Theme::faded`); see [`Uniforms::selected`].
-    faded: [f32; 4],
     /// The mark of a failure's site; see [`Uniforms::selected`].
     site: [f32; 4],
     /// The held mark (`Theme::held`); see [`Uniforms::selected`]. Read
@@ -1093,7 +1090,6 @@ impl ViewportRenderer {
                 focus: [0.0; 4],
                 outside: [0.0; 4],
                 stand_in: [0.0; 4],
-                faded: [0.0; 4],
                 site: [0.0; 4],
                 held: [0.0; 4],
                 pair: Default::default(),
@@ -1711,7 +1707,6 @@ impl ViewportCallback {
             focus: mark_lane(self.theme.focus),
             outside: mark_lane(self.theme.outside),
             stand_in: mark_lane(self.theme.stand_in),
-            faded: mark_lane(self.theme.faded()),
             site: mark_lane(self.theme.site),
             held: mark_lane(self.theme.held()),
             pair: self.theme.pair.map(mark_lane),
@@ -1869,10 +1864,6 @@ fn shader_source(target_format: wgpu::TextureFormat) -> String {
             &crate::scene::SceneMesh::FLAG_STAND_IN.to_string(),
         )
         .replace(
-            "{{FLAG_FADED}}",
-            &crate::scene::SceneMesh::FLAG_FADED.to_string(),
-        )
-        .replace(
             "{{FLAG_SITE}}",
             &crate::scene::SceneMesh::FLAG_SITE.to_string(),
         )
@@ -1908,8 +1899,6 @@ struct Uniforms {
     focus: vec4<f32>,
     outside: vec4<f32>,
     stand_in: vec4<f32>,
-    // The viewport's ground, and how far a faded body is mixed into it.
-    faded: vec4<f32>,
     site: vec4<f32>,
     held: vec4<f32>,
     pair: array<vec4<f32>, 2>,
@@ -2062,12 +2051,7 @@ fn fs_main(in: VertexOut) -> @location(0) vec4<f32> {
         && held_stripe(in.clip_position.xy)) {
         base = tint(base, uniforms.held);
     }
-    var shade = base * (ambient + (1.0 - ambient) * lambert);
-    // Faded after it is lit, so that all of it recedes into the ground,
-    // its shape still to be seen.
-    if ((in.flag & {{FLAG_FADED}}u) != 0u) {
-        shade = tint(shade, uniforms.faded);
-    }
+    let shade = base * (ambient + (1.0 - ambient) * lambert);
     return vec4<f32>(to_display(shade), 1.0);
 }
 
@@ -2398,7 +2382,6 @@ mod tests {
             "{{FLAG_OUTSIDE}}",
             "{{FLAG_STAND_IN}}",
             "{{FLAG_SITE}}",
-            "{{FLAG_FADED}}",
             "{{EDGE_LANE_MASK}}",
             "{{EDGE_FLAG_PROBE}}",
             "{{EDGE_FLAG_DOT}}",
@@ -3139,7 +3122,6 @@ mod tests {
             Node::Extrude {
                 profile: profile.into(),
                 distance: len(side),
-                slide: pncad::document::straight(),
             },
             tol,
         );

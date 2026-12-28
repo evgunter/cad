@@ -340,7 +340,7 @@ impl Pair {
         }
         if let Some(fault) = &said.refused {
             let predicate = match fault {
-                MeetFault::Escalated(diag) => Some(diag.predicate),
+                MeetFault::Escalated(diag) => diag.predicate,
                 MeetFault::Unsettled(Unsettled::Exhausted) => None,
                 other => panic!("{label}: refused by {other:?}"),
             };
@@ -459,7 +459,9 @@ fn count(tally: &mut Tally, pair: &Pair, said: &Said) {
 ///   where nothing else answers;
 /// - each class refuses no more than its share ([`Class`]), so a listed
 ///   refusal that spreads to pairs it should settle shows;
-/// - two spans clear of each other never refuse.
+/// - two spans clear of each other refuse on the budget alone, one pair of a
+///   run at most: a short span against a long one can spend it
+///   (`work/cpair/the-curve-pair-walk-halves-its-two-pieces-in-turn-whichever-reach-holds-the-slack.md`).
 ///
 /// Red where the parts beside a run go unread, where a part that comes back
 /// to its cut's point is read there as the cut alone, and where the nets are
@@ -488,7 +490,7 @@ fn two_spans_of_one_net_are_read_as_the_grid_finds_them() {
     println!("{beside} meetings beside a run; read, refused: {tally:?}");
     let (read, refused) = tally[&Class::Clear];
     assert!(
-        refused == 0,
+        refused <= 2.max(read / 50),
         "{refused} of {read} clear pairs refused ({})",
         fuzz::replay()
     );
@@ -543,21 +545,4 @@ fn two_spans_of_one_net_are_read_alike_over_enclosures() {
         "{refused} of {read} refused ({}): {tally:?}",
         fuzz::replay()
     );
-}
-
-/// **Pieces cut finer are shown what whole ones are not** (`walk::strayed`): one
-/// draw of the row above, two spans of one net that abut, their copies half the
-/// zero apart. Over enclosures its polished pair stands for its pieces by no
-/// proof at the size the walk first stops at. Red where the pair of spans refuses
-/// there, which this row's kind may not.
-#[test]
-fn two_abutting_spans_are_read_at_pieces_under_the_first_stop() {
-    let mut rng = fuzz::pinned("one_spline_abutting", 0xbf9b_8161_4888_29a8);
-    for draw in 0..6 {
-        let pair = Pair::draw(&mut rng, draw);
-        let said = pair.read(draw.is_multiple_of(3), |t: Interval| {
-            0.5 * (t.lo() + t.hi())
-        });
-        pair.check(&said, "at Interval");
-    }
 }

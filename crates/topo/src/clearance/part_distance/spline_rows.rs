@@ -102,7 +102,7 @@ fn inside(chart: &NurbsSurface<f64>, poly: &[(f64, f64)]) -> (Body<f64>, FaceKey
                 surface,
                 Pcurve::iso_line_for_tests(image.0, image.1).unwrap(),
             ),
-            carrier: geom_brep::StatedCurve::new(carrier),
+            carrier,
             param_start: (from - start).abs(),
             param_end: (to - start).abs(),
         }
@@ -609,7 +609,6 @@ fn gap_of(
     let carrier: Curve3<Interval> = geom_core::scalar_map::Reads::read_brackets(curve);
     let piece = super::piece_of(&carrier, t, &lifted);
     let cell = super::Cell {
-        cuts: 0,
         u,
         v,
         enc: lifted.point_eval(u.0, v.0),

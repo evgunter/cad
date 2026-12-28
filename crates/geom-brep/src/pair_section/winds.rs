@@ -37,7 +37,7 @@
 //!
 //! A loop certified on a spline's chart is read over its chart tube's
 //! windows, each imaged on the wall
-//! (`pair_section::cells`, `Enclosure::winding`, which
+//! (`pair_section::spline_implicit::cells`, `Enclosure::winding`, which
 //! says why each box holds what a piece must). What follows is said of a
 //! marched loop, and from the walk on it is said of both; no window is a
 //! gate.
@@ -58,14 +58,13 @@
 //! reaches a centre the walk winds as the carrier does. That needs no
 //! bound on how far a point of the component lies from the carrier.
 //!
-//! **At the seam** the last box's piece and the first's share a point,
-//! as every other neighbouring pair's do. Limb 3 proves it of an ℝ³
-//! chain whose carrier's ends are not read apart and neither of which is
-//! a node, and of a chart chain whose image closes in the chart as well
-//! (`ssi::one_arc`). Of any other chain it is a premise, which nothing
-//! checks (`work/ssi/winds-presumes-a-seam-link-that-limb-three-may-not-have-made.md`).
-//! The homotopy, [`once_round`]'s wrap and [`gated`]'s
-//! neighbour rest on it.
+//! **The premise at the seam**: for a closed carrier, the last box's
+//! piece and the first's share a point, as every other neighbouring
+//! pair's do. Limb 3 links each box to the next along the chain and
+//! puts both end pieces within ε of the start, but does not link the
+//! last box to the first (`ssi::one_arc::one_arc_r3`); the homotopy,
+//! [`once_round`]'s wrap and [`gated`]'s neighbour rest on it
+//! (`work/ssiarith/limb-three-does-not-link-a-closed-chains-last-box-to-its-first.md`).
 //!
 //! **The walk winds as many times round the component as it goes
 //! round it**, a number `m` limb 3 does not fix: it puts a piece in
@@ -227,11 +226,13 @@ enum Channel {
     Core(geom::Circle<f64>),
 }
 
-/// An `f64` as its point interval.
+/// A computed value lifted to its point interval: the scalar's own lift
+/// of a computed value (`Real::from_computed`, the point itself on the
+/// interval lane).
 fn lift(v: f64) -> Interval {
-    // from_f64: concrete — a literal, a stored radius or a stored direction's component,
-    //   each the f64 it is held as
-    <Interval as geom_core::Real>::from_f64(v)
+    // from_computed: owed(constants-spelled-through-from-computed) — lift: exact f64 values lifted
+    //   to concrete Interval, a constant embed spelled as computed
+    <Interval as geom_core::Real>::from_computed(v)
 }
 
 /// Whether the interval `x` excludes zero; never where it is refused.
@@ -301,10 +302,9 @@ fn over_core(frame: &geom::Frame<f64>, b: Vec3<Interval>) -> (Interval, Interval
 /// The essential channels of `surface`.
 fn channels(surface: &Surface<f64>) -> Vec<Channel> {
     match (surface, surface.frame()) {
-        (
-            Surface::Cylinder { .. } | Surface::EllipticCylinder { .. } | Surface::Cone(_),
-            Some(frame),
-        ) => vec![Channel::Axis(frame)],
+        (Surface::Cylinder { .. } | Surface::Cone { .. }, Some(frame)) => {
+            vec![Channel::Axis(frame)]
+        }
         // The core's radius is the ring's major, a size.
         (Surface::Torus { ring, .. }, Some(frame)) => vec![
             Channel::Axis(frame),
@@ -884,25 +884,6 @@ mod tests {
             winding(&wall(), &ring, (0.0, 1.0), &p),
             Err(WindsRefusal::Unseparated),
             "a refused side"
-        );
-    }
-
-    /// **A ring round an elliptic wall winds once about it**, and is
-    /// essential.
-    ///
-    /// Mutant: the kind left without a channel, on which nothing winds.
-    #[test]
-    fn a_ring_round_an_elliptic_wall_winds() {
-        let wall = Surface::EllipticCylinder {
-            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            section: geom::SectionAxes::fixture(2.0, 0.5, geom_core::Tol::witness()),
-        };
-        let ring = polygon(64, |s| {
-            Point3::new(2.0 * s.cos(), 0.5 * s.sin(), 0.1 * s.sin())
-        });
-        assert_eq!(
-            winding(&wall, &ring, (0.0, 1.0), &pieces(&ring, 1e-9)).map(Winding::essential),
-            Ok(true)
         );
     }
 }

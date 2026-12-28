@@ -113,18 +113,13 @@ fn translated(
 
 fn extruded(r: &mut Recorder, points: &[(f64, f64)], depth: f64) -> RecipeNodeId {
     let p = r.insert(Node::Profile(ProfileProgram {
-        loops: vec![
-            LoopProgram::polygon(points.iter().copied())
-                .expect("finite corners")
-                .into(),
-        ],
+        loops: vec![LoopProgram::polygon(points.iter().copied()).expect("finite corners")],
         ids: Vec::new(),
         on: None,
     }));
     r.insert(Node::Extrude {
         profile: p.into(),
         distance: len(depth),
-        slide: editor_core::straight(),
     })
 }
 
@@ -695,9 +690,8 @@ fn self_intersection_over_a_sound_body_examines_every_face_pair() {
 /// finding.** The comb asked with no depth to split in: the first
 /// touching pair that would split refuses, naming its two faces, and
 /// the question ends there, one cell pair refused and the rest
-/// abandoned. The refusal says the depth budget stopped it. Red where the
-/// walk reads on past a refusal: every touching pair refuses in its turn
-/// and nothing is abandoned.
+/// abandoned. Red where the walk reads on past a refusal: every
+/// touching pair refuses in its turn and nothing is abandoned.
 #[test]
 fn self_intersection_ends_at_its_first_refusal() {
     let (doc, minted, _placed) = comb();
@@ -717,12 +711,9 @@ fn self_intersection_ends_at_its_first_refusal() {
     let report = clearance_at_dials(&doc, &box_of(&doc, "place"), &of, &of, &query);
     match report.verdict() {
         ClearanceVerdict::Refused(ClearanceRefusal::Engine {
-            refusal: EngineRefusal::Uncertified { a, b, spent, .. },
+            refusal: EngineRefusal::Uncertified { a, b, .. },
             ..
-        }) => {
-            assert_ne!(a, b, "two faces");
-            assert_eq!(*spent, Some(0));
-        }
+        }) => assert_ne!(a, b, "two faces"),
         other => panic!("the first touching pair refuses, got {other:?}"),
     }
     let r = report.receipt();
@@ -1260,7 +1251,7 @@ fn the_unsupported_arm_names_its_carrier_class_when_it_fires() {
     // named class and a face, and `name()` is stable for goldening —
     // the engine's, and the document door's, which forwards it.
     let refusal = EngineRefusal::Unsupported {
-        carrier: "a face whose carrier does not certify",
+        carrier: "an approximated face",
         face: topo::entity::FaceKey::default(),
         side: Which::First,
     };

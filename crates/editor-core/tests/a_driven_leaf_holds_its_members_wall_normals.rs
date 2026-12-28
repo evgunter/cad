@@ -94,22 +94,18 @@ fn slab(two: bool) -> (ProfileDoc, RecipeNodeId) {
     }
     let top = if two { named("v") } else { named("w") };
     let p = r.insert(Node::Profile(ProfileProgram {
-        loops: vec![
-            LoopProgram::polygon_expr([
-                [len(0.0), len(0.0)],
-                [named("w"), len(0.0)],
-                [top, len(1.0)],
-                [len(0.0), len(1.0)],
-            ])
-            .into(),
-        ],
+        loops: vec![LoopProgram::polygon_expr([
+            [len(0.0), len(0.0)],
+            [named("w"), len(0.0)],
+            [top, len(1.0)],
+            [len(0.0), len(1.0)],
+        ])],
         ids: Vec::new(),
         on: None,
     }));
     let e = r.insert(Node::Extrude {
         profile: p.into(),
         distance: len(1.0),
-        slide: editor_core::straight(),
     });
     (r.doc, e)
 }

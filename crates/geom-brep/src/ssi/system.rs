@@ -645,14 +645,14 @@ mod tests {
             ring: geom::RingTorus::fixture(1.0, 0.8, geom_core::Tol::witness()),
         };
         let alpha = std::f64::consts::FRAC_PI_6;
-        let cone = Surface::Cone(geom::Cone::at_apex(
-            geom::Frame::new(
+        let cone = Surface::Cone {
+            frame: geom::Frame::new(
                 Point3::new(0.0, 0.0, 0.0),
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            geom::ConeSlope::fixture_half_angle(alpha),
-        ));
+            half_angle: geom::HalfAngle::fixture(alpha),
+        };
         let plane = Surface::Plane {
             frame: geom::Frame::new(
                 Point3::new(0.0, 0.0, 0.0),

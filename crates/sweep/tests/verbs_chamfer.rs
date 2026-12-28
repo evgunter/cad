@@ -266,7 +266,7 @@ fn a_circular_prisms_rims_chamfer_as_frustums() {
     assert_eq!(out.band_faces.len(), 2, "a frustum per rim");
     for f in &out.band_faces {
         assert!(
-            matches!(out.body.face_surface(*f), Ok(Surface::Cone(_))),
+            matches!(out.body.face_surface(*f), Ok(Surface::Cone { .. })),
             "a frustum band is a cone"
         );
     }
@@ -310,7 +310,7 @@ fn a_curved_support_refuses_with_the_chamfers_own_sentence() {
     );
     let text = err.render(geom_brep::recourse::Reading::Build);
     assert!(
-        text.starts_with("chamfer:") && text.contains("between two planes"),
+        text.starts_with("chamfer:") && text.contains("both planes"),
         "the refusal speaks as the chamfer: {text}"
     );
 }
@@ -463,7 +463,10 @@ fn cylinder(r: f64, h: f64) -> Body<f64> {
         .expect("a circle is a valid profile");
     extrude(
         &profile,
-        Extrusion::straight(h, ExtrudeSide::Along),
+        Extrusion::Distance {
+            depth: h,
+            side: ExtrudeSide::Along,
+        },
         Tol::witness(),
     )
     .expect("a circular prism")
@@ -492,7 +495,10 @@ fn l_bracket() -> Body<f64> {
         .expect("the L is a valid profile");
     extrude(
         &profile,
-        Extrusion::straight(1.0, ExtrudeSide::Along),
+        Extrusion::Distance {
+            depth: 1.0,
+            side: ExtrudeSide::Along,
+        },
         Tol::witness(),
     )
     .expect("the bracket extrudes")

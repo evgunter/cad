@@ -1,7 +1,6 @@
 //! **A segment names the Zero its verb chose it on.** A fillet whose
 //! offset carriers are tangent, one that springs off its leg's end, and a
-//! tangent arc whose target is on the departure ray, sharp or rounded, are
-//! each a segment
+//! tangent arc whose target is on the departure ray are each a segment
 //! the general construction does not write, taken because a margin read
 //! Zero, and nothing in the loop states that margin. So the segment's
 //! numbers carry it (`geom_core::sym::resting`), and a proof that reads
@@ -22,7 +21,7 @@ use crate::common::tol;
 use geom_core::sym::deferred::{rests_or_why, with_deferred_session};
 use geom_core::sym::resting::Rests;
 use geom_core::{ParamSymbol, Point2, Real, Sym, SymBudget, SymRetry, SymRules};
-use profile::{ArcSweep, Center, ClosedLoop, ConstructedSegment, End, PathError, Start, start};
+use profile::{ArcSweep, Center, ClosedLoop, ConstructedSegment, Open, PathError, Start};
 
 type S = Sym<f64>;
 
@@ -77,7 +76,7 @@ fn rests_on_its_offset(drawn: impl Fn(S) -> Result<ClosedLoop<S>, PathError<S>>,
 fn a_fillet_on_touching_offsets_rests_on_the_touch() {
     rests_on_its_offset(
         |off| {
-            start(pt(lit(0.5) + off, lit(-0.5)))
+            Open.at(pt(lit(0.5) + off, lit(-0.5)))
                 .toward(lit(0.0), lit(1.0), tol())?
                 .fillet_arc(
                     lit(0.25),
@@ -101,10 +100,9 @@ fn a_fillet_on_touching_offsets_rests_on_the_touch() {
 fn a_fillet_that_springs_off_its_legs_end_rests_on_the_fit() {
     rests_on_its_offset(
         |off| {
-            start(pt(lit(0.5), lit(-0.5)))
+            Open.at(pt(lit(0.5), lit(-0.5)))
                 .toward(lit(0.0), lit(1.0), tol())?
                 .line(lit(0.5) + lit(0.375).sqrt() + off, tol())?
-                .tangent()
                 .fillet_arc(
                     lit(0.125),
                     Center {
@@ -126,40 +124,12 @@ fn a_fillet_that_springs_off_its_legs_end_rests_on_the_fit() {
 fn a_tangent_arc_drawn_as_a_line_rests_on_its_target_being_ahead() {
     rests_on_its_offset(
         |off| {
-            start(pt(lit(0.0), lit(0.0)))
+            Open.at(pt(lit(0.0), lit(0.0)))
                 .toward(lit(1.0), lit(0.0), tol())?
-                .arc_to(
-                    End {
-                        p: pt(lit(1.0), off),
-                    },
-                    tol(),
-                )?
+                .tangent_arc_to(pt(lit(1.0), off), tol())?
                 .line_to(pt(lit(1.0), lit(1.0)), tol())?
                 .line_to(Start, tol())
         },
         1,
-    );
-}
-
-/// The same arc rounded: its side is the departure ray, and the fillet's
-/// arc is tangent to that ray, only while the target is on it.
-#[test]
-fn a_fused_tangent_arc_drawn_as_a_line_rests_on_its_target_being_ahead() {
-    rests_on_its_offset(
-        |off| {
-            start(pt(lit(0.0), lit(0.0)))
-                .toward(lit(1.0), lit(0.0), tol())?
-                .arc_fillet(
-                    End {
-                        p: pt(lit(1.0), off),
-                    },
-                    lit(0.25),
-                    tol(),
-                )?
-                .toward(lit(0.0), lit(1.0), tol())?
-                .to(pt(lit(2.0), lit(1.0)), tol())?
-                .line_to(Start, tol())
-        },
-        2,
     );
 }

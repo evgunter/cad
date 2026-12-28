@@ -65,7 +65,7 @@ fn bar_cut_torus(tol: Tol) -> Option<topo::Body<f64>> {
             refused.iter().all(|e| matches!(
                 e,
                 topo::ValidationError::PastRoundingReach { past, .. }
-                    if past.what == geom_brep::session_box::Kept::Extent(geom::StoredPoint::Centre)
+                    if past.what == geom::StoredPoint::Centre
             )),
             "the torus is refused by its stored extent alone: {refused:?}"
         );
@@ -105,7 +105,10 @@ fn quarter_arc_cylinder(
         .expect("a valid circle");
     sweep::extrude(
         &pf,
-        sweep::Extrusion::straight(1.0, sweep::ExtrudeSide::Along),
+        sweep::Extrusion::Distance {
+            depth: 1.0,
+            side: sweep::ExtrudeSide::Along,
+        },
         Tol::witness(),
     )
     .map(|built| built.body.into_body())
@@ -118,9 +121,8 @@ fn quarter_arc_cylinder(
 /// origin; a brick `[0, 990]² × [0, 1 mm]` has every coordinate within
 /// 990 m and its far corner 1.4 km out. Each arc's coordinate range is
 /// its cover's, exact, and each line's is at its ends. Both pass the
-/// finished-body gate; a cylinder of radius 1001.5 about the origin does
-/// not (a radius that the sketch admits at the least ε, where it refuses
-/// one past 1,001.9 m). Red against a session box that reads a distance from the origin
+/// finished-body gate; a cylinder of radius 1010 about the origin does
+/// not. Red against a session box that reads a distance from the origin
 /// (a ball), at the vertices or on either edge kind, and against an arc
 /// or line arm read 2% looser than exact (990 m reads 1009.8).
 #[test]
@@ -144,12 +146,12 @@ fn line_and_arc_edges_in_the_box_read_their_exact_reach() {
         tol,
     );
     assert!(topo::validate_geometric(&brick, tol).is_ok());
-    match quarter_arc_cylinder((0.0, 0.0), 1001.5) {
+    match quarter_arc_cylinder((0.0, 0.0), 1010.0) {
         Err(e) if box_refusal(&e) => {}
         Err(e)
             if tol.eps() <= test_utils::least_eps()
                 && test_utils::kernel_limit::is_kernel_limit(&e) => {}
-        other => panic!("the 1001.5 m cylinder is past the box: {other:?}"),
+        other => panic!("the 1010 m cylinder is past the box: {other:?}"),
     }
 }
 
@@ -519,7 +521,10 @@ fn an_arc_whose_middle_alone_is_past_the_box_refuses_past_it() {
             .expect("a valid circle");
         sweep::extrude(
             &pf,
-            sweep::Extrusion::straight(1.0, sweep::ExtrudeSide::Along),
+            sweep::Extrusion::Distance {
+                depth: 1.0,
+                side: sweep::ExtrudeSide::Along,
+            },
             tol,
         )
     };
@@ -1203,7 +1208,10 @@ fn arc_slab(r: f64, c: f64, tol: Tol) -> Result<topo::Body<f64>, String> {
         .map_err(|e| format!("the sketch: {e:?}"))?;
     sweep::extrude(
         &pf,
-        sweep::Extrusion::straight(1.0, sweep::ExtrudeSide::Along),
+        sweep::Extrusion::Distance {
+            depth: 1.0,
+            side: sweep::ExtrudeSide::Along,
+        },
         tol,
     )
     .map(|made| made.body.into_body())
@@ -1218,12 +1226,12 @@ fn arc_slab(r: f64, c: f64, tol: Tol) -> Result<topo::Body<f64>, String> {
 /// 731 km, the slab of radius 365 km (reaching 730 km) builds and passes
 /// the finished-body gate, and the slab of radius 366 km (reaching
 /// 732 km) is refused, a limit of the kernel naming its arc edge's
-/// centre, minted before the wall; so is one of radius 700 km, whose
-/// every length the bound would hold alone, so that the sketch admits it. At 1e-6 each builds. At the least ε the sketch
+/// centre, minted before the wall; so is one of radius 2,400 km, whose every length the reach
+/// would hold alone. At 1e-6 each builds. At the least ε the sketch
 /// refuses an arc of these radii before the door is asked, and the row
 /// stands down. *Breaks if* the door's bound moves by a part in 400 at
 /// the default ε, or asks each stored length alone (the 366 km and
-/// 700 km slabs build), or reads the radius along the diagonal.
+/// 2,400 km slabs build), or reads the radius along the diagonal.
 #[test]
 fn a_round_piece_near_the_middle_is_asked_its_carriers_extent() {
     let tol = Tol::witness();
@@ -1235,7 +1243,7 @@ fn a_round_piece_near_the_middle_is_asked_its_carriers_extent() {
         return;
     }
     let b = bound(tol);
-    for r in [365e3, 366e3, 7e5] {
+    for r in [365e3, 366e3, 2.4e6] {
         let builds = extent_verdict(arc_slab(r, 300.0, tol), Centre, tol).is_ok();
         assert_eq!(
             builds,
@@ -1245,29 +1253,19 @@ fn a_round_piece_near_the_middle_is_asked_its_carriers_extent() {
     }
 }
 
-/// **A 5 km mirror and a 900 m one build at 1e-9 and are refused at the
-/// least ε** (the geom-core README, "Stored lengths"): slabs 20 m across
-/// whose one side is an arc of that radius. The 900 m arc's stored extent
-/// reaches about 1.8 km along `y`, past the session box, so the door
-/// refuses it as a limit of the kernel naming its edge's centre. The 5 km
-/// arc's radius alone is past the bound, so the sketch refuses it first.
-/// *Breaks if* the door's box at the least ε grows twofold, the sketch
-/// admits the 5 km arc there, or either stops building at the default ε.
+/// **A 5 km mirror builds at 1e-9 and is refused at the least ε** (the
+/// geom-core README, "Stored lengths"): a slab 20 m across whose one side
+/// is an arc of radius 5 km, its stored extent reaching about 10 km along
+/// `y`, inside the scaled box at the default ε and at 1e-6, past the
+/// session box itself at the least ε, where it is refused as a limit of
+/// the kernel naming its arc edge's centre. *Breaks if* the
+/// door's box at the least ε grows tenfold, or the mirror stops building
+/// at the default ε.
 #[test]
 fn a_5_km_mirror_builds_at_1e_9_and_is_refused_at_the_least_eps() {
     let tol = Tol::witness();
-    let got = extent_verdict(arc_slab(900.0, 10.0, tol), Centre, tol);
-    assert_eq!(got.is_ok(), !at_least(tol), "the 900 m mirror: {got:?}");
-    let far = arc_slab(5e3, 10.0, tol);
-    if at_least(tol) {
-        assert!(
-            matches!(&far, Err(words) if words.contains("ArcPastRoundingReach")),
-            "the 5 km mirror's sketch: {far:?}"
-        );
-    } else {
-        let got = extent_verdict(far, Centre, tol);
-        assert!(got.is_ok(), "the 5 km mirror: {got:?}");
-    }
+    let got = extent_verdict(arc_slab(5e3, 10.0, tol), Centre, tol);
+    assert_eq!(got.is_ok(), !at_least(tol), "the mirror: {got:?}");
 }
 
 /// **At the least ε the scaled box is the session box itself**: the
@@ -1344,7 +1342,7 @@ fn a_slender_tank_whose_apex_stands_past_the_reach_builds() {
             "only at the least ε, and only by its chart residual: {e:?}"
         ),
     }
-    let far = frustum(1.0, -0.5 / tol.rounding_reach().get(), 1.0)
+    let far = frustum(1.0, -0.5 / tol.rounding_reach(), 1.0)
         .expect("a frustum whose apex stands twice the reach off builds");
     assert!(
         topo::validate_geometric(&far, tol).is_ok(),

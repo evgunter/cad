@@ -33,25 +33,3 @@ hand.
 Signed: (BOXFINISH orchestrator)
 
 - 2026-12-20 — moved from BOXFINISH to READREACH by the track split (BOXFINISH log, 2026-12-20).
-
-## What the arm unit found (2026-12-26, `readreach/a-selections-arm`)
-
-- **The first mechanism is what the tree does**: the number stays a hull,
-  and the arm is read where the value is. No reader was found that needs
-  the second. Making the number with the door's arm certifies no more on
-  the tilted cut or the three-parameter plate, and costs at least a
-  quarter more time as tried.
-- **One selector the door leaves open though every member takes one arm:
-  one that is zero as an expression.** Its enclosure is `[0, tiny]`, and
-  where the other arm divides by it that arm has no value, so the
-  selection has no ends at all. The sites: `Norms::magnitude`
-  (`crates/geom-brep/src/contact.rs`; 3,311 values in geom-brep's lib
-  tests), `segment_nearest` (`crates/geom/src/cover.rs`, a chord of no
-  length) and `cylinder_shape`'s `along`
-  (`crates/geom-brep/src/props/curved.rs`).
-- **Tried, and not built.** The walk can ask the structural question
-  (`Expression::proves_zero`, which reads the expression alone) of such a
-  selector and take the arm at zero. Over sweep's boxed tests (those
-  that finished in 60 s each) it proves 122 of 138 and leaves no such selection without ends, but no test's
-  result moved: each site has another route. It is worth building when a
-  reader is refused for want of it.

@@ -105,7 +105,7 @@ fn target_world(
     let placed = solve(doc, o, Tol::witness())
         .placement(doc, instance)
         .expect("the member is placed")
-        .to_affine();
+        .affine();
     let origin = placed.transform_point(pose.origin);
     let axis = placed.transform_vec(pose.axis);
     let u = placed.transform_vec(pose.u_ref.expect("a cap fixes its reference"));
@@ -291,7 +291,6 @@ fn a_named_number_a_kept_mates_target_and_a_cut_node_read_refuses() {
         Node::Extrude {
             profile: profile.into(),
             distance: gap(),
-            slide: editor_core::straight(),
         },
     );
     let mut ids = cut(&doc, &[base, top]);
@@ -492,7 +491,7 @@ fn a_mate_reading_a_copy_in_a_space_of_its_own_refuses_at_split() {
 /// the base's bottom lands on the master's cap plane. A value on a
 /// target read off a member is charted on the target space's axes,
 /// whichever member it is (D′2,
-/// `work/msolve/a-value-on-a-placed-copy-target-is-charted-on-the-space.md`),
+/// `work/intent/a-value-on-a-placed-copy-target-is-charted-on-the-space.md`),
 /// so the seat's slide of 4 along x stands the base over member 2.
 ///
 /// *Breaks if* the strip reads another face, or the member's motion is
@@ -542,13 +541,12 @@ fn a_mate_on_a_family_member_reads_the_masters_face_at_the_member() {
     let want = [4.0, 0.0, pose.origin.z];
     assert!(
         placed
-            .origin()
-            .to_array()
+            .translation
             .iter()
             .zip(want)
             .all(|(x, y)| (x - y).abs() <= 1e-12),
         "the master's cap, moved to member 2: {:?} vs {want:?}",
-        placed.origin().to_array()
+        placed.translation
     );
 }
 
@@ -631,7 +629,6 @@ fn renamed(base: &ProfileDoc, body: RecipeNodeId, height: f64) -> (ProfileDoc, R
         Node::Extrude {
             profile: profile.into(),
             distance: len(height),
-            slide: editor_core::straight(),
         },
     );
     let mut scratch = PartStore::new();
@@ -644,8 +641,7 @@ fn origin_of(doc: &ProfileDoc, o: &EvalOptions, id: RecipeNodeId) -> [f64; 3] {
     solve(doc, o, Tol::witness())
         .placement(doc, id)
         .expect("placed")
-        .origin()
-        .to_array()
+        .translation
 }
 
 /// Whether two points agree to well inside the witness band.
@@ -783,7 +779,7 @@ fn a_head_rebound_onto_another_parts_instance_reads_the_new_heads_face() {
                 constraint: m.id,
                 side: MateSide::To,
             }),
-            value: editor_core::SlotValue::from(fixture::plane(head_at(
+            value: editor_core::SlotValue::Read(fixture::plane(head_at(
                 high,
                 in_part(high, high_body, CapEnd::End),
             ))),
@@ -912,7 +908,6 @@ fn a_selection_of_two_members_of_the_copy_refuses_at_inline() {
         Node::Extrude {
             profile: prof.into(),
             distance: len(1.0),
-            slide: editor_core::straight(),
         },
     );
     let (part, _k, pattern) = fixture::linear(part, block, [2.0, 0.0, 0.0], 2.0, 3);

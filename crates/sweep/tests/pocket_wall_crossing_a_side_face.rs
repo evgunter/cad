@@ -108,7 +108,10 @@ fn cutter(pose: &Pose) -> Body<f64> {
     let profile = Profile::new(plane, vec![lp]).validate(tol()).unwrap();
     extrude(
         &profile,
-        Extrusion::straight(pose.h, ExtrudeSide::Along),
+        Extrusion::Distance {
+            depth: pose.h,
+            side: ExtrudeSide::Along,
+        },
         tol(),
     )
     .unwrap()
@@ -129,7 +132,10 @@ fn block() -> Body<f64> {
         .unwrap();
     extrude(
         &profile,
-        Extrusion::straight(1.0, ExtrudeSide::Along),
+        Extrusion::Distance {
+            depth: 1.0,
+            side: ExtrudeSide::Along,
+        },
         tol(),
     )
     .unwrap()

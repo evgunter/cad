@@ -42,7 +42,10 @@ fn chamfered_cube() -> topo::Body<f64> {
         .expect("a square is a valid profile");
     let cube = extrude(
         &profile,
-        Extrusion::straight(L, ExtrudeSide::Along),
+        Extrusion::Distance {
+            depth: L,
+            side: ExtrudeSide::Along,
+        },
         Tol::witness(),
     )
     .expect("the cube extrudes")

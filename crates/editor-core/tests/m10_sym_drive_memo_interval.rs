@@ -48,7 +48,7 @@ use crate::m10_derived_frame_tilted_interval::boss_on_tilted;
 // The preamble below — `eps`, `slab`, `the_plate` — is copied from
 // `m10_sym_profile_interval` verbatim, so that the two suites' numbers
 // are about one document. It is one more instance of the class
-// `work/tier/interval-test-preamble-is-copied-across-the-m10-files`
+// `work/sym/interval-test-preamble-is-copied-across-the-m10-files`
 // counts, and that row records this copy and why it was taken over an
 // import (an import makes this suite's gated marker name the exporting
 // one, and couples the unit's rows to a file they do not depend on).
@@ -417,7 +417,7 @@ struct Racing {
     /// How many distinct NEEDS its leaves must show — the row's guard
     /// against a column collapsed to one value, as strong as each drive
     /// supports
-    /// (`work/boxwidth/the-memo-race-rows-slab-drive-freezes-nothing-since-7631.md`).
+    /// (`work/boxfinish/the-memo-race-rows-slab-drive-freezes-nothing-since-7631.md`).
     /// Since an edge's wedge is levered at
     /// its faces' extent (`topo::wedge_reach`), every leaf's replay
     /// reads every face's boundary, so the slab's refused leaves all
@@ -437,7 +437,7 @@ struct Racing {
 /// leaves needing 108 and the refused 60): a drive that freezes nothing
 /// has no column to race, and at 8/4 the slab freezes nothing. On main
 /// since PR 7631 they freeze nothing either
-/// (`work/boxwidth/the-memo-race-rows-slab-drive-freezes-nothing-since-7631.md`).
+/// (`work/boxfinish/the-memo-race-rows-slab-drive-freezes-nothing-since-7631.md`).
 const RACING: [Racing; 3] = [
     Racing {
         label: "race",
@@ -509,7 +509,7 @@ fn racing_config(r: &Racing, parallel: bool, memo: MemoDial) -> DriveConfig {
 fn every_leaf_reports_one_column_under_every_schedule_and_both_dials() {
     // Pinned red: the drives below freeze nothing, so their NEED column is
     // vacuous; every lane comparison still runs
-    // (`work/boxwidth/the-memo-race-rows-slab-drive-freezes-nothing-since-7631.md`).
+    // (`work/boxfinish/the-memo-race-rows-slab-drive-freezes-nothing-since-7631.md`).
     test_utils::pinned_red::row(
         eps(),
         &test_utils::pinned_red::every_row(),

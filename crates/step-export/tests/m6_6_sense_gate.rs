@@ -14,16 +14,17 @@
 //! `CurvedSenseInverted` naming the flipped face — and every HONEST
 //! body, including the S11 `sense: false` faces (a washer's bore, a
 //! die's dimples, a countersink's conical bore), still certifies
-//! green. The rimless sphere band's boundary encodes no side
-//! (`validate.rs`, `NoSide::BothPoles`), so the curved arm is silent on
-//! it: a half-flipped ball is caught at its shared edges (`LaminaWedge`)
-//! and the fully-flipped ball is check 7's `NegativeVolume`. A wall
-//! trimmed by an ellipse rim has no closed form, and the curved arm reads
-//! its side by the lane, or else at a point clear of its edges; the
-//! import rider finds no circle-rim pair. A single wall flip is also
+//! green. The rimless sphere band is pinned AS the documented
+//! residual: its boundary encodes no side, so a half-flipped ball
+//! stays exempt (V = 0, Zero-exempt posture) while the fully-flipped
+//! ball remains check 7's `NegativeVolume`. The QUADRATURE-owned
+//! conic-trimmed class is likewise pinned AS residual (adversarial
+//! review, M2): a wall trimmed by an ellipse rim slips BOTH layers —
+//! the kernel arm exempts on the boundary parse's typed refusal, the
+//! import rider finds no circle-rim pair. A single wall flip is now
 //! caught one dimension down (`LaminaWedge`), and a whole-body
-//! inversion is also refused at both planar faces — the circle-bounded
-//! bottom cap and the ellipse-bounded section face (`LoopRoleInverted` each). A wall
+//! inversion at both planar faces — the circle-bounded bottom cap and
+//! the ellipse-bounded section face (`LoopRoleInverted` each). A wall
 //! that is one face, with no second wall on its cylinder, refuses its
 //! lone flip by check 7 or at its pinch corners.
 
@@ -156,7 +157,7 @@ fn cone_lateral_flip_refuses() {
         validate_geometric(&body, Tol::witness()).is_ok(),
         "honest cone green"
     );
-    let laterals = faces_where(&body, |s| matches!(s, Surface::Cone(_)));
+    let laterals = faces_where(&body, |s| matches!(s, Surface::Cone { .. }));
     assert!(!laterals.is_empty(), "cone: lateral faces present");
     for (k, sense) in laterals {
         assert!(sense, "cone lateral is sense true");
@@ -174,7 +175,7 @@ fn countersink_cone_bore_both_directions() {
         validate_geometric(&body, Tol::witness()).is_ok(),
         "honest countersink green (S11 negative control for the cone arm)"
     );
-    let bores = faces_where(&body, |s| matches!(s, Surface::Cone(_)));
+    let bores = faces_where(&body, |s| matches!(s, Surface::Cone { .. }));
     assert!(!bores.is_empty(), "countersink: conical bore present");
     for (k, sense) in bores {
         assert!(!sense, "the conical bore is native sense false (S11)");
@@ -192,7 +193,7 @@ fn lily_lantern_zone_and_pucker_flips_refuse() {
         "honest lantern green"
     );
     let zones = faces_where(&body, |s| matches!(s, Surface::Sphere { .. }));
-    let cones = faces_where(&body, |s| matches!(s, Surface::Cone(_)));
+    let cones = faces_where(&body, |s| matches!(s, Surface::Cone { .. }));
     assert!(!zones.is_empty() && !cones.is_empty(), "zone + pucker");
     for (k, sense) in zones {
         assert!(sense, "lantern zone is sense true");

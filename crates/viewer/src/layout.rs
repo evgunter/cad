@@ -41,19 +41,6 @@
 //! hold is said by the names it last had rather than by a bare id. A free-move in flight, a
 //! hide and a show are not held: they are session state (G3).
 //!
-//! A frame is held by its `origin`, its `axis` (where it takes `z`) and
-//! its `reference` (where it takes `x`), and read through the door every
-//! stated placement is built by
-//! ([`RigidMotion::from_stated_directions`]), so whatever numbers the
-//! file holds, what is read is a rigid motion or a refusal. A layout
-//! written by the frame's columns is an older viewer's: each of its
-//! frames is skipped and reported.
-//!
-//! The two directions are the frame's own, and that door keeps a frame
-//! that squaring brings no nearer square, so a frame read from a layout is
-//! written back in the same numbers: opening and saving over and over
-//! moves nothing.
-//!
 //! # One posture with the preferences file
 //!
 //! The file is TOML, read through the same dynamic door as the
@@ -63,8 +50,8 @@
 //! posture the preferences are, for the same reason — viewers of
 //! different ages read it, and it holds no work: a key this viewer does
 //! not know is reported and the rest applies, and a frame it cannot read
-//! (a malformed id or coordinate, a frame on the world, directions
-//! that state no frame, two frames for one picture) is skipped and reported while the
+//! (a malformed id or coordinate, a frame on the world, a frame no pose
+//! admits, two frames for one picture) is skipped and reported while the
 //! others apply ([`Skipped`]). A file that is not TOML, or names no
 //! document, applies nothing and is reported ([`LayoutFault`]). None of
 //! it refuses the open: the document file never depends on its layout.
@@ -75,8 +62,7 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-use pncad::document::{DocumentId, MintId, RecipeNodeId, VarId};
-use pncad::geom_core::{Band, Point3, RigidMotion, Vec3};
+use pncad::document::{DocumentId, Frame, MintId, RecipeNodeId, VarId};
 
 use crate::display::{FrameKey, MovedBy, Unrestored};
 use crate::prefs::{PrefsStore, StoreError};
@@ -116,31 +102,18 @@ pub fn store(_doc_path: &Path) -> impl PrefsStore {
 
 /// **One saved display frame**: the picture it is keyed by, the frame,
 /// and how the saving document said the picture.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct SavedFrame {
     /// The picture the frame draws (DI5: a frame is keyed by its
     /// picture).
     pub key: SavedKey,
     /// The frame.
-    pub frame: pncad::geom_core::RigidMotion<f64>,
+    pub frame: Frame,
     /// How the saving document said the space or the profile.
     pub said: String,
     /// Who wrote it. The file marks an insert's; a frame with no mark is
     /// a person's.
     pub by: MovedBy,
-}
-
-/// Two saved frames are one where every part is, the frame bit for bit.
-impl PartialEq for SavedFrame {
-    fn eq(&self, other: &Self) -> bool {
-        let Self {
-            key,
-            frame,
-            said,
-            by,
-        } = self;
-        *key == other.key && frame.bit_eq(&other.frame) && *said == other.said && *by == other.by
-    }
 }
 
 /// **The picture a saved frame is keyed by**, with what the opened
@@ -159,8 +132,8 @@ pub enum SavedKey {
         /// How the saving document said the witness.
         witness_said: String,
     },
-    /// A free outline, by its node: its own witness (IDENTITY DI1).
-    Outline(RecipeNodeId),
+    /// A free profile, by its node: its own witness (IDENTITY DI1).
+    Profile(RecipeNodeId),
 }
 
 impl SavedKey {
@@ -168,7 +141,7 @@ impl SavedKey {
     pub fn frame_key(&self) -> FrameKey {
         match self {
             Self::Space { space, .. } => FrameKey::Space(*space),
-            Self::Outline(node) => FrameKey::Outline(*node),
+            Self::Profile(node) => FrameKey::Profile(*node),
         }
     }
 }
@@ -208,7 +181,8 @@ impl core::fmt::Display for Skipped {
             ),
             Self::Frame { index, why } => write!(
                 f,
-                "saved frame {index} is not read ({why}), so it moves nothing"
+                "saved frame {index} is not read ({why}), so what it moved is drawn at \
+                 the identity"
             ),
         }
     }
@@ -292,9 +266,9 @@ pub struct LayoutReport {
 impl Layout {
     /// The layout as the text its file holds: TOML, the document id and
     /// each id in the document format's own spelling
-    /// ([`DocumentId::hex`], `MintId`'s `Display`), each frame's
-    /// origin, axis and reference as floats, which the TOML writer spells
-    /// so they read back bit for bit.
+    /// ([`DocumentId::hex`], `MintId`'s `Display`), each frame's twelve
+    /// coordinates as floats, which the TOML writer spells so they read
+    /// back bit for bit.
     pub fn to_text(&self) -> String {
         let text = |value: String| toml::Value::String(value);
         let floats = |values: &[f64]| {
@@ -320,17 +294,16 @@ impl Layout {
                             ("witness_said", witness_said.clone()),
                         ]
                     }
-                    SavedKey::Outline(node) => {
+                    SavedKey::Profile(node) => {
                         entry.insert("profile".into(), text(node.0.to_string()));
                         vec![("profile_said", saved.said.clone())]
                     }
                 };
-                entry.insert("origin".into(), floats(&saved.frame.origin().to_array()));
-                entry.insert("axis".into(), floats(&saved.frame.w().get().to_array()));
                 entry.insert(
-                    "reference".into(),
-                    floats(&saved.frame.u().get().to_array()),
+                    "columns".into(),
+                    toml::Value::Array(saved.frame.columns.iter().map(|c| floats(c)).collect()),
                 );
+                entry.insert("translation".into(), floats(&saved.frame.translation));
                 if saved.by == MovedBy::Insert {
                     entry.insert(PLACED.into(), toml::Value::Boolean(true));
                 }
@@ -417,16 +390,7 @@ const SPACE_KEYS: [&str; 4] = ["space", "witness", "space_said", "witness_said"]
 const PROFILE_KEYS: [&str; 2] = ["profile", "profile_said"];
 
 /// The keys every saved frame is written with.
-const FRAME_KEYS: [&str; 4] = ["origin", "axis", "reference", PLACED];
-
-pncad::geom_core::decisions! {
-    /// What the reading of a saved frame decides.
-    pub enum SavedFrameRead {
-        /// Whether a saved frame's two directions have a length and span a
-        /// plane.
-        Axes,
-    }
-}
+const FRAME_KEYS: [&str; 3] = ["columns", "translation", PLACED];
 
 /// The key that marks a frame an insert wrote, `true` where it is there.
 const PLACED: &str = "placed_by_insert";
@@ -441,9 +405,6 @@ fn saved_frame(
     let toml::Value::Table(entry) = entry else {
         return Err("not a table".into());
     };
-    if entry.contains_key("columns") {
-        return Err("it is written by its columns, as an older viewer wrote it".into());
-    }
     skipped.extend(
         entry
             .keys()
@@ -454,13 +415,22 @@ fn saved_frame(
             })
             .map(|key| Skipped::UnknownKey(format!("frame.{index}.{key}"))),
     );
-    let written = |key: &'static str| {
-        let value = entry.get(key).ok_or(format!("missing `{key}`"))?;
-        floats(value, key)
+    let columns = match entry.get("columns") {
+        Some(toml::Value::Array(columns)) if columns.len() == 3 => [
+            floats(&columns[0], "columns")?,
+            floats(&columns[1], "columns")?,
+            floats(&columns[2], "columns")?,
+        ],
+        _ => return Err("`columns` is not three columns".into()),
     };
-    let origin = Point3::from_array(written("origin")?);
-    let axis = Vec3::from_array(written("axis")?);
-    let reference = Vec3::from_array(written("reference")?);
+    let translation = floats(
+        entry.get("translation").ok_or("missing `translation`")?,
+        "translation",
+    )?;
+    let frame = Frame {
+        columns,
+        translation,
+    };
     // One frame is one picture's: a key of the other arm's is a frame
     // that names two.
     let holds = |keys: &[&'static str]| keys.iter().find(|key| entry.contains_key(**key)).copied();
@@ -481,19 +451,14 @@ fn saved_frame(
             (key, string(entry, "space_said")?)
         }
         (false, true) => (
-            SavedKey::Outline(RecipeNodeId(id(entry, "profile")?)),
+            SavedKey::Profile(RecipeNodeId(id(entry, "profile")?)),
             string(entry, "profile_said")?,
         ),
         _ => return Err("it names neither one `space` nor one `profile`".into()),
     };
-    let frame = RigidMotion::from_stated_directions(
-        origin,
-        axis,
-        reference,
-        SavedFrameRead::Axes,
-        Band::least(),
-    )
-    .map_err(|error| error.to_string())?;
+    if let Some(fault) = frame.admission_fault() {
+        return Err(format!("the frame {fault}"));
+    }
     let by = match entry.get(PLACED) {
         None | Some(toml::Value::Boolean(false)) => MovedBy::Person,
         Some(toml::Value::Boolean(true)) => MovedBy::Insert,
@@ -520,7 +485,7 @@ fn id(table: &toml::Table, key: &str) -> Result<MintId, String> {
     MintId::parse(string(table, key)?).ok_or_else(|| format!("`{key}` is not an id"))
 }
 
-/// Three floats, the shape of a frame's origin or of a direction.
+/// Three floats, the shape of a frame's column or translation.
 fn floats(value: &toml::Value, key: &str) -> Result<[f64; 3], String> {
     let bad = || format!("`{key}` holds something other than three floats");
     let toml::Value::Array(values) = value else {

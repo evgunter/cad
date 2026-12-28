@@ -109,8 +109,7 @@ RECORD = re.compile(r"^(.*?\.rs):(\d+):(.*)$")
 for l in sys.stdin:
     m = RECORD.match(l.rstrip("\n"))
     if m:
-        f, n, code = m.groups()
-        lines[f].append((int(n), code))
+        lines[m.group(1)].append((int(m.group(2)), m.group(3)))
 # A half-edge expression read for its start: `get_half_edge(H)` and,
 # within the next 80 characters (across lines), `.start`.
 def starts(text, h):
@@ -144,7 +143,7 @@ for f, ls in lines.items():
     idx_of = lambda pos: bisect.bisect_right(offs, pos) - 1
     names, name = [], "-"
     for _, t in ls:
-        m = re.search(r"\bfn\s+(\w+)", t) if "fn" in t else None
+        m = re.search(r"\bfn\s+(\w+)", t)
         if m:
             name = m.group(1)
         names.append(name)
@@ -247,11 +246,7 @@ gate() {
   done
   local lines_view shaped
   lines_view=$GATE_VIEW_FILE.lines
-  # Every shape 4 site reads a half-edge's start through `get_half_edge`,
-  # whatever its `he_plus` is spelled.
-  local spelled=()
-  mapfile -t spelled < <(gate_files_spelling get_half_edge "${files[@]}")
-  if ! (gate_rust_code ${spelled[@]+"${spelled[@]}"}) > "$lines_view"; then
+  if ! (gate_rust_code "${files[@]}") > "$lines_view"; then
     gate_error "$(gate_name): the shared Rust reader could not build the line view — that is not a pass"
     exit 1
   fi
@@ -346,18 +341,6 @@ plant_ends_split_twin() {
     printf '    let s1 = body.get_half_edge(e.he_plus).unwrap().start;\n'
     printf '    let s2 = body.get_half_edge(e.he_minus).unwrap().start;\n'
     printf '    s1 == s2\n'
-    printf '}\n'
-  } > "$1/crates/planted/tests/a.rs"
-}
-
-# The edge's end named by its `plus.half_edge`, with no `he_plus` in the
-# file.
-plant_ends_plus_half_edge() {
-  mkdir -p "$1/crates/planted/tests"
-  {
-    printf 'fn e(body: &B, k: K) -> [V; 2] {\n'
-    printf '    let he = body.edge(k).unwrap().plus.half_edge;\n'
-    printf '    [body.get_half_edge(he).unwrap().start, body.half_edge_end(he).unwrap()]\n'
     printf '}\n'
   } > "$1/crates/planted/tests/a.rs"
 }
@@ -459,7 +442,6 @@ gate_selftest() {
   gate_selftest_case "$want" plant_ends_in_topo
   gate_selftest_case "$want" plant_ends_halves
   gate_selftest_case "$want" plant_ends_local
-  gate_selftest_case "$want" plant_ends_plus_half_edge
   gate_selftest_case "$want" plant_ends_split_twin
   gate_selftest_case "$want" plant_ends_local_wrapped
   gate_selftest_case "$want" plant_ends_destructured

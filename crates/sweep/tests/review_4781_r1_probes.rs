@@ -46,7 +46,10 @@ fn extruded_cyl(
         .unwrap();
     extrude(
         &profile,
-        Extrusion::straight(z1 - z0, ExtrudeSide::Along),
+        Extrusion::Distance {
+            depth: z1 - z0,
+            side: ExtrudeSide::Along,
+        },
         tol(),
     )
 }

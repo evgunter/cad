@@ -106,10 +106,10 @@ pub(crate) fn frames() -> [Frame; 3] {
 /// `z` — or along `−z` (`mirror`), so that the points of
 /// [`on_nappe`] lie on the carrier's negative nappe.
 pub(crate) fn cone(f: Frame, mirror: bool) -> geom::Surface<f64> {
-    geom::Surface::Cone(geom::Cone::at_apex(
-        geom::Frame::new(f.o, if mirror { -f.z } else { f.z }, f.x),
-        geom::ConeSlope::fixture_half_angle(FRAC_PI_6),
-    ))
+    geom::Surface::Cone {
+        frame: geom::Frame::new(f.o, if mirror { -f.z } else { f.z }, f.x),
+        half_angle: geom::HalfAngle::fixture(FRAC_PI_6),
+    }
 }
 
 /// The point of the nappe along local `+z` at height `h`, azimuth `t`.
@@ -132,10 +132,10 @@ pub(crate) fn section(
     (o, n): (Point3<f64>, Vec3<f64>),
     s: f64,
 ) -> geom::Curve3<f64> {
-    let &geom::Surface::Cone(held_cone) = cone else {
+    let &geom::Surface::Cone { frame, .. } = cone else {
         panic!("the fixture sections a cone")
     };
-    let apex = held_cone.apex();
+    let apex = frame.origin();
     let reach = {
         let lever = 4.0 * s;
         geom_brep::Reach::fixture(apex, lever)

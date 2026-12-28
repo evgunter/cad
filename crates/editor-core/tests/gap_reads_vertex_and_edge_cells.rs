@@ -14,8 +14,8 @@ use crate::corpus;
 use crate::fixture::{ename, fname, in_world, insert, len, on_frame, place, vname, vpiece};
 
 use editor_core::{
-    AssertionRelation, AssertionVerdict, CapEnd, MeasurePrimitive, Node, ProfileDoc, RecipeNodeId,
-    RoleSeg, SitedRef, StableName, ValuePayload,
+    AssertionRelation, AssertionVerdict, CapEnd, Frame, MeasurePrimitive, Node, ProfileDoc,
+    RecipeNodeId, RoleSeg, SitedRef, StableName, ValuePayload,
 };
 use geom_core::{Tol, Turns};
 
@@ -33,7 +33,6 @@ fn extrude(doc: ProfileDoc, loop_: Vec<(f64, f64)>, height: f64) -> (ProfileDoc,
         Node::Extrude {
             profile: profile.into(),
             distance: len(height),
-            slide: editor_core::straight(),
         },
     )
 }
@@ -67,7 +66,7 @@ fn resting(rest: Rest, lift: f64) -> (ProfileDoc, SitedRef, SitedRef) {
         Rest::Edge => (Turns::new(1, 4), [0.0, 0.2, 1.0 + lift]),
         Rest::Vertex => (Turns::new(1, 3), [0.0, 0.3, 1.2 + lift]),
     };
-    let frame = editor_core::rotate_by_turns_then_translate(
+    let frame = Frame::rotate_by_turns_then_translate(
         [1.0, 0.0, 0.0],
         turns.expect("a fraction of a turn"),
         at,
@@ -158,14 +157,14 @@ mod real_bodies {
     use crate::fixture::{ename, in_world, insert, len, place, vname, vpiece};
 
     use editor_core::{
-        CapEnd, LoopEntry, LoopProgram, MeasurePrimitive, Node, ProfileDoc, ProfileProgram,
+        CapEnd, Frame, LoopProgram, MeasurePrimitive, Node, ProfileDoc, ProfileProgram,
         RecipeNodeId, RoleSeg, SitedRef, ValuePayload,
     };
     use geom_core::{Tol, Turns};
 
     fn extrude(
         doc: ProfileDoc,
-        loops: Vec<LoopEntry<editor_core::Formula>>,
+        loops: Vec<LoopProgram<editor_core::Formula>>,
         h: f64,
     ) -> (ProfileDoc, RecipeNodeId) {
         let (doc, profile) = insert(
@@ -181,7 +180,6 @@ mod real_bodies {
             Node::Extrude {
                 profile: profile.into(),
                 distance: len(h),
-                slide: editor_core::straight(),
             },
         )
     }
@@ -190,8 +188,8 @@ mod real_bodies {
         LoopProgram::polygon(pts.to_vec()).expect("finite corners")
     }
 
-    fn at(v: [f64; 3]) -> geom_core::RigidMotion<f64> {
-        editor_core::test_support::shift(v)
+    fn at(v: [f64; 3]) -> Frame {
+        Frame::translation(v)
     }
 
     /// The gap's value, or the refusal's Debug text.
@@ -231,8 +229,8 @@ mod real_bodies {
         RecipeNodeId,
     ) {
         let doc = ProfileDoc::empty_derived("gap-cells-real", Tol::witness());
-        let (doc, a) = extrude(doc, vec![poly(&SQUARE).into()], 1.0);
-        let (doc, b) = extrude(doc, vec![poly(&UNIT).into()], 1.0);
+        let (doc, a) = extrude(doc, vec![poly(&SQUARE)], 1.0);
+        let (doc, b) = extrude(doc, vec![poly(&UNIT)], 1.0);
         let (doc, pa) = place(doc, a);
         let (doc, pb) = in_world(doc, b, &at(corner));
         (doc, a, b, pa, pb)
@@ -292,8 +290,8 @@ mod real_bodies {
     #[test]
     fn real_reflex_strut_and_its_saddle_vertex_read_by_their_links() {
         let doc = ProfileDoc::empty_derived("gap-cells-real-l", Tol::witness());
-        let (doc, l) = extrude(doc, vec![poly(&L).into()], 1.0);
-        let (doc, b) = extrude(doc, vec![poly(&UNIT).into()], 1.0);
+        let (doc, l) = extrude(doc, vec![poly(&L)], 1.0);
+        let (doc, b) = extrude(doc, vec![poly(&UNIT)], 1.0);
         let (doc, pl) = place(doc, l);
         for (y, want) in [(0.99, -0.01), (1.01, 0.01)] {
             let (doc, pb) = in_world(doc.clone(), b, &at([1.02, y, 0.5]));
@@ -329,14 +327,10 @@ mod real_bodies {
     fn real_crossing_ridges_read_the_sign_in_both_seats() {
         for h in [0.0, 0.01, -0.01] {
             let doc = ProfileDoc::empty_derived("gap-cells-real-x", Tol::witness());
-            let (doc, a) = extrude(doc, vec![poly(&SQUARE).into()], 1.0);
-            let (doc, w) = extrude(
-                doc,
-                vec![poly(&[(0.0, 0.0), (1.0, -0.3), (1.0, 0.3)]).into()],
-                2.0,
-            );
+            let (doc, a) = extrude(doc, vec![poly(&SQUARE)], 1.0);
+            let (doc, w) = extrude(doc, vec![poly(&[(0.0, 0.0), (1.0, -0.3), (1.0, 0.3)])], 2.0);
             let (doc, pa) = place(doc, a);
-            let frame = editor_core::rotate_by_turns_then_translate(
+            let frame = Frame::rotate_by_turns_then_translate(
                 [1.0, 0.0, 0.0],
                 Turns::new(1, 4).expect("a quarter"),
                 [1.0 + h, 2.0, 0.5],
@@ -391,7 +385,7 @@ mod real_bodies {
                     }),
                 },
             );
-            let (doc, a) = extrude(doc, vec![poly(&SQUARE).into()], 1.0);
+            let (doc, a) = extrude(doc, vec![poly(&SQUARE)], 1.0);
             let lit = |v: f64| len(v);
             let prism = LoopProgram::polygon_expr([
                 [
@@ -401,9 +395,9 @@ mod real_bodies {
                 [lit(1.0), lit(-0.3)],
                 [lit(1.0), lit(0.3)],
             ]);
-            let (doc, w) = extrude(doc, vec![prism.into()], 2.0);
+            let (doc, w) = extrude(doc, vec![prism], 2.0);
             let (doc, pa) = place(doc, a);
-            let frame = editor_core::rotate_by_turns_then_translate(
+            let frame = Frame::rotate_by_turns_then_translate(
                 [1.0, 0.0, 0.0],
                 Turns::new(1, 4).expect("a quarter"),
                 [0.9, 2.0, 0.5],
@@ -467,7 +461,7 @@ mod real_bodies {
     fn ridge_gap(
         k0: f64,
         apex: [editor_core::Formula; 2],
-        frame: &geom_core::RigidMotion<f64>,
+        frame: &Frame,
     ) -> (ProfileDoc, RecipeNodeId) {
         use editor_core::{Dimension, Distribution, DocEdit, FreeVar};
         use editor_core::{UnitSym, VarDecl, VarName};
@@ -487,9 +481,9 @@ mod real_bodies {
                 }),
             },
         );
-        let (doc, a) = extrude(doc, vec![poly(&SQUARE).into()], 1.0);
+        let (doc, a) = extrude(doc, vec![poly(&SQUARE)], 1.0);
         let prism = LoopProgram::polygon_expr([apex, [len(1.0), len(-0.3)], [len(1.0), len(0.3)]]);
-        let (doc, w) = extrude(doc, vec![prism.into()], 2.0);
+        let (doc, w) = extrude(doc, vec![prism], 2.0);
         let (doc, pa) = place(doc, a);
         let (doc, pw) = in_world(doc, w, frame);
         let ca = vpiece(&doc, a, 0, 2);
@@ -574,7 +568,7 @@ mod real_bodies {
         let k = || Formula::named(VarName::from_static("k"), Dimension::Length);
         for h in [0.01, 0.0] {
             for along_x in [true, false] {
-                let frame = editor_core::rotate_by_turns_then_translate(
+                let frame = Frame::rotate_by_turns_then_translate(
                     [1.0, 0.0, 0.0],
                     Turns::new(1, 4).expect("a quarter"),
                     [1.0 + h, 2.0, 0.5],
@@ -622,7 +616,7 @@ mod real_bodies {
     fn a_gap_in_a_ridges_bisector_plane_reads_one_sides_derivative() {
         use editor_core::stackup::SensitivityOutcome;
         use editor_core::{Dimension, Formula, VarName};
-        let frame = editor_core::rotate_by_turns_then_translate(
+        let frame = Frame::rotate_by_turns_then_translate(
             [0.0, 1.0, 0.0],
             Turns::new(1, 4).expect("a quarter"),
             [0.0, 1.0, 0.5],
@@ -668,14 +662,10 @@ mod real_bodies {
             // The quarter turn about `a` takes `+z` to `a × z + a·a_z`.
             let d = [a[1] + a[0] * a[2], -a[0] + a[1] * a[2], a[2] * a[2]];
             let doc = ProfileDoc::empty_derived("gap-cells-real-turned", Tol::witness());
-            let (doc, blk) = extrude(doc, vec![poly(&SQUARE).into()], 1.0);
-            let (doc, w) = extrude(
-                doc,
-                vec![poly(&[(0.0, 0.0), (1.0, -0.3), (1.0, 0.3)]).into()],
-                2.0,
-            );
+            let (doc, blk) = extrude(doc, vec![poly(&SQUARE)], 1.0);
+            let (doc, w) = extrude(doc, vec![poly(&[(0.0, 0.0), (1.0, -0.3), (1.0, 0.3)])], 2.0);
             let (doc, pa) = place(doc, blk);
-            let frame = editor_core::rotate_by_turns_then_translate(
+            let frame = Frame::rotate_by_turns_then_translate(
                 a,
                 Turns::new(1, 4).expect("a quarter"),
                 [1.0 - d[0], 1.0 - d[1], 0.5 - d[2]],
@@ -726,16 +716,16 @@ mod real_bodies {
             let doc = ProfileDoc::empty_derived("gap-cells-real-cyl", Tol::witness());
             let loops = if bore {
                 vec![
-                    poly(&[(-2.0, -2.0), (2.0, -2.0), (2.0, 2.0), (-2.0, 2.0)]).into(),
-                    circle().into(),
+                    poly(&[(-2.0, -2.0), (2.0, -2.0), (2.0, 2.0), (-2.0, 2.0)]),
+                    circle(),
                 ]
             } else {
-                vec![circle().into()]
+                vec![circle()]
             };
             let (doc, c) = extrude(doc, loops, 0.5);
             let (doc, b) = extrude(
                 doc,
-                vec![poly(&[(0.0, -0.1), (0.1, -0.1), (0.1, 0.1), (0.0, 0.1)]).into()],
+                vec![poly(&[(0.0, -0.1), (0.1, -0.1), (0.1, 0.1), (0.0, 0.1)])],
                 0.1,
             );
             let (doc, pc) = place(doc, c);
@@ -820,14 +810,10 @@ mod real_bodies {
         }
         for h in [0.0, 0.01, -0.01] {
             let doc = ProfileDoc::empty_derived("gap-cells-real-xi", Tol::witness());
-            let (doc, a) = extrude(doc, vec![poly(&SQUARE).into()], 1.0);
-            let (doc, w) = extrude(
-                doc,
-                vec![poly(&[(0.0, 0.0), (1.0, -0.3), (1.0, 0.3)]).into()],
-                2.0,
-            );
+            let (doc, a) = extrude(doc, vec![poly(&SQUARE)], 1.0);
+            let (doc, w) = extrude(doc, vec![poly(&[(0.0, 0.0), (1.0, -0.3), (1.0, 0.3)])], 2.0);
             let (doc, pa) = place(doc, a);
-            let frame = editor_core::rotate_by_turns_then_translate(
+            let frame = Frame::rotate_by_turns_then_translate(
                 [1.0, 0.0, 0.0],
                 Turns::new(1, 4).expect("a quarter"),
                 [1.0 + h, 2.0, 0.5],

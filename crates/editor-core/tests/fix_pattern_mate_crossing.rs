@@ -55,7 +55,6 @@ fn block(label: &str) -> (ProfileDoc, RecipeNodeId) {
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.0),
-            slide: editor_core::straight(),
         },
     )
 }
@@ -452,7 +451,6 @@ fn a_stranded_operand_over_an_instance_head_is_refused_where_it_evaluates() {
             Node::Extrude {
                 profile: profile.into(),
                 distance: len(1.0),
-                slide: editor_core::straight(),
             },
         )
     };

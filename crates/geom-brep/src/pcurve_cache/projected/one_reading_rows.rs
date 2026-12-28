@@ -39,7 +39,10 @@ fn charts() -> Vec<(&'static str, Surface<f64>)> {
     let axis = Vec3::new(0.0, 0.6, 0.8);
     let u_ref = Vec3::new(1.0, 0.0, 0.0);
     let o = Point3::new(0.2, -0.1, 0.3);
-    let cone = |slope| Surface::Cone(geom::Cone::at_apex(geom::Frame::new(o, axis, u_ref), slope));
+    let cone = |half_angle| Surface::Cone {
+        frame: geom::Frame::new(o, axis, u_ref),
+        half_angle,
+    };
     let torus = |major_radius, minor_radius| Surface::Torus {
         frame: geom::Frame::new(o, axis, u_ref),
         ring: geom::RingTorus::fixture(major_radius, minor_radius, geom_core::Tol::witness()),
@@ -59,11 +62,8 @@ fn charts() -> Vec<(&'static str, Surface<f64>)> {
                 radius: geom::Radius::fixture(0.7, geom_core::Tol::witness()),
             },
         ),
-        (
-            "narrow cone",
-            cone(geom::ConeSlope::fixture_half_angle(0.4)),
-        ),
-        ("wide cone", cone(geom::ConeSlope::fixture_half_angle(1.3))),
+        ("narrow cone", cone(geom::HalfAngle::fixture(0.4))),
+        ("wide cone", cone(geom::HalfAngle::fixture(1.3))),
         ("ring torus", torus(2.0, 0.5)),
         ("near-horn torus", torus(1.0, 0.999)),
     ]

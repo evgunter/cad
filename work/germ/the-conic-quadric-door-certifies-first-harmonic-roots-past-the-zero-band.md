@@ -126,7 +126,3 @@ This was not a door defect. The fuzz row drew ellipses with a negative semi-axis
 - certify's `SemiAxisNegative` and `SemiAxisNotFinite` retire.
 
 The constructor caught two kernel defects, both fixed: sweep's `frustum_arm` signed trim radius, and `pcurve_cache::limb2_memo` constructing at bracket ends. The full review found no MAJOR, and a sphere and wall probe of about 1.0M cases found no certified root past the band. The arm's own refusal of placeable crossings (Part 2) stays on `conic-quadric-first-harmonic-arm-refuses-crossings-the-ladder-places`. The unaudited construction sites are `conic-constructions-from-computed-sizes-unaudited`, banded P1: any of them can now panic on a verb.
-
-2026-12-26 (ONEROUND): the arm meters no root slack now, and the in-contract
-twin is answered
-(`cone_rows::the_nightly_1115_ellipse_in_contract_is_answered`).

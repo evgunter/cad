@@ -661,28 +661,3 @@ leaves is this row's, a meeting of two faces away from any recorded touch:
 
 The full census answers `CensusUndecidable` on each of these poses, the
 plug included, since the two solids' curved faces are within reach.
-
-## 2026-12-24: what it uncovers (BOXFINISH)
-
-While a pair of two solids' curved faces in reach is undecided, no gate
-passes a body whose two curved edges cross at the second of two meetings
-under a contact that holds the first. Once such a pair is read, one can:
-`work/censusread/the-census-reads-only-the-first-of-two-meetings-inside-two-curved-edges.md`
-is owed with it.
-
-## 2026-12-26: from booleans of a loft or a prism (SECTARMS)
-
-At ε 1e-9 on main `261d6812d4c` unless a head is named. Every op below builds
-with the right volume and a good mesh, gives two solids, and fails its own
-tier 3′ with `CensusUndecidable`, reason `MayOverlap` ("a curved face of one is
-within reach of the other"). None touches in fact but the last:
-
-| op | the two solids |
-|---|---|
-| a cone ∪ a prism whose edge stands 0.1 mm off its side along a generator, both orders | the operands |
-| a prism ∖ a cone it runs through | the two pieces the cone leaves |
-| a slab with an arched wall ∖ a plane-faced block, a cone or a torus that holds all but a sliver of it, the wall bowed out through the partner | the two slivers |
-| a cone or cylinder ∪ a prism whose edge lies on its generator (PR 11433's head `1ac030ef416`; an extruded prism beside a cylinder does the same on main) | the operands, touching along the line |
-
-The second, with a cylinder for the cone, passes on PR 11433, which stores the
-prism's walls as planes; with the cone it does not.

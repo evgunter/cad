@@ -2,8 +2,7 @@
 id: a-stretched-lines-dropped-row-keeps-no-joint-and-no-row-pins-it
 kind: issue
 title: A stretched line's dropped net row takes its joint elements with it, and no row pins that
-status: closed
-closed: 2026-12-26
+status: open
 opened: 2026-12-14
 priority: P3
 ---
@@ -33,11 +32,3 @@ and a diagonal edge across the seam vertex, through STEP import or the
 construction doors) and show a kept element red at tier 3 after a
 squaring move. If no derivation can change branch, say so here and
 close this row.
-
-## Closed (2026-12-26)
-
-No row is dropped by a move any more. A moved direction is
-read as the unit vector along what is stored, so a motion
-changes no line's parameter and every row on it is carried
-(`work/oneround/a-directions-image-is-kept-squared-or-refuted-on-a-rounding-charge.md`).
-`RowStretch` and the drop went with the factor.

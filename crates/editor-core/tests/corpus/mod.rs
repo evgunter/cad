@@ -177,7 +177,7 @@ pub fn revolved(
     steps: Vec<editor_core::ProgramStep<editor_core::Formula>>,
 ) -> Revolved {
     let profile = r.insert(Node::Profile(ProfileProgram {
-        loops: vec![editor_core::LoopProgram::Chain(steps).into()],
+        loops: vec![editor_core::LoopProgram::Chain(steps)],
         ids: Vec::new(),
         on: None,
     }));
@@ -419,8 +419,7 @@ pub fn documents() -> Vec<CorpusDoc> {
 /// over two equal variables) one is a variant read for the census only.
 /// `shaft_and_bearing`, its one-radius variant and `boss_tangent_by_value`
 /// are green at `f64` and their unions escalate at `Interval`;
-/// `cone_on_sphere` is green at `f64` and `Interval` at every ε and its
-/// union refuses at a dual, which certifies no tangency's witness.
+/// `cone_on_sphere`'s union refuses at `f64`.
 /// `shaft_and_bearing::with_a_ball` (green at `f64`, certifying at
 /// `Interval` at every ε) and `shaft_and_bearing::rounded_mouth` (green
 /// at every lane and ε) meet the bar and stay here by choice:

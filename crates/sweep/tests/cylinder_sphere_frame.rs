@@ -21,7 +21,7 @@
 //! faces measure through the rotational lane, the sphere's included. Two
 //! chords meeting end to end on a closed loop are two spans of its one
 //! periodic carrier, which holds no crease there
-//! (`topo::edge_join`'s `crease_at` reads the stored carrier),
+//! (`topo::boolean::edge_join`'s `crease_at` reads the stored carrier),
 //! so the edge join can take that vertex back. [`door`] is the one reading
 //! of those doors the other cylinder × sphere rows share. The turned-chart
 //! pose's ops close a carried chord's ring-lane island on the drum's wall,
@@ -697,7 +697,10 @@ fn a_rod_through_a_ball_pairs_both_loops_alike() {
             .unwrap();
         let body = sweep::extrude(
             &profile,
-            sweep::Extrusion::straight(4.0, sweep::ExtrudeSide::Along),
+            sweep::Extrusion::Distance {
+                depth: 4.0,
+                side: sweep::ExtrudeSide::Along,
+            },
             tol,
         )
         .unwrap()

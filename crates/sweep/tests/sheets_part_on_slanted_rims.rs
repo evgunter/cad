@@ -44,7 +44,10 @@ fn rod(r: f64, cx: f64) -> Body<f64> {
         .unwrap();
     let body = extrude(
         &profile,
-        Extrusion::straight(2.0 * H, ExtrudeSide::Along),
+        Extrusion::Distance {
+            depth: 2.0 * H,
+            side: ExtrudeSide::Along,
+        },
         tol(),
     )
     .unwrap()

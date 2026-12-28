@@ -99,20 +99,6 @@ pub(super) fn critical_fractions<T: SpanLocate>(
     let centre_foot = |c: Point3<f64>| (c - o).dot(u) / u.norm_squared();
     let ts = match *surface {
         Surface::Plane { .. } | Surface::Nurbs(_) | Surface::Approx(_) => Vec::new(),
-        // A place to read more, and not every one the distance peaks at:
-        // where the line passes nearest the centre in the spheroid's
-        // metric, so deepest inside. No line lies on a spheroid, so what
-        // this misses costs a line its refusal here and shows none on it.
-        Surface::Spheroid { frame, radii } => {
-            let axis = mid3(frame.axis());
-            let (a, c) = (
-                middle(radii.equatorial_radius()),
-                middle(radii.polar_radius()),
-            );
-            let under = |v: Vec3<f64>| v + axis * (v.dot(axis) * ((a / c).powi(2) - 1.0));
-            let w = under(u);
-            vec![(mid_point(frame.origin()) - o).dot(w) / u.dot(w)]
-        }
         Surface::Sphere { frame, .. } => {
             let center = frame.origin();
             vec![centre_foot(mid_point(center))]
@@ -124,28 +110,11 @@ pub(super) fn critical_fractions<T: SpanLocate>(
                 .into_iter()
                 .collect()
         }
-        // Where the line's quadric form is least: the deepest it runs
-        // inside the wall. The distance peaks there to first order in the
-        // depth, which for a line within the band of the wall is the band.
-        Surface::EllipticCylinder { frame, section } => {
-            let frame = (
-                mid_point(frame.origin()),
-                mid3(frame.u_ref()),
-                mid3(frame.v_ref()),
-            );
-            let (a, b) = (middle(section.semi_u()), middle(section.semi_v()));
-            let (q, (e_u, e_v)) = (o - frame.0, (frame.1, frame.2));
-            let (x, y) = (q.dot(e_u) / a, q.dot(e_v) / b);
-            let (dx, dy) = (u.dot(e_u) / a, u.dot(e_v) / b);
-            Some(-(x * dx + y * dy) / (dx.powi(2) + dy.powi(2)))
-                .filter(|t| t.is_finite())
-                .into_iter()
-                .collect()
-        }
-        Surface::Cone(cone) => {
-            let (apex, axis) = (cone.apex(), cone.axis());
-            let (sin, cos) = cone.slope().sin_cos();
-            Axial::of(o, u, mid_point(apex), mid3(axis)).cone((middle(sin), middle(cos)), span)
+        Surface::Cone {
+            frame, half_angle, ..
+        } => {
+            let (apex, axis) = (frame.origin(), frame.axis());
+            Axial::of(o, u, mid_point(apex), mid3(axis)).cone(middle(half_angle.get()), span)
         }
         Surface::Torus { frame, .. } | Surface::Spindle { frame, .. } => {
             let (major_radius, _) = surface.revolved_radii();
@@ -210,9 +179,9 @@ impl Axial {
         (rho, slope)
     }
 
-    /// The cone's interior parameters (module docs), for its
-    /// `(sin α, cos α)`.
-    fn cone(&self, (sin, cos): (f64, f64), span: (f64, f64)) -> Vec<f64> {
+    /// The cone's interior parameters (module docs).
+    fn cone(&self, half_angle: f64, span: (f64, f64)) -> Vec<f64> {
+        let (sin, cos) = geom_core::Real::sin_cos(half_angle);
         let t_h = Some(-self.h0 / self.w).filter(|t| t.is_finite());
         let marks: Vec<f64> = t_h.into_iter().chain(self.star).collect();
         let sigma = |t: f64| (self.h0 + self.w * t).signum();
@@ -274,11 +243,9 @@ fn monotone_roots(
 
 /// A root of `g` in `[a, b]`, across whose ends `g` changes sign
 /// (`negative_at_a` its sign at `a`), to the last bit `f64` can place,
-/// in at most `HALVINGS`.
+/// in at most 200 halvings.
 fn bisect(g: &impl Fn(f64) -> f64, mut a: f64, mut b: f64, negative_at_a: bool) -> f64 {
-    // work-bound: construction — the middle reached is the root: adjacent floats come first, save about a root at zero
-    const HALVINGS: u32 = 200;
-    for _ in 0..HALVINGS {
+    for _ in 0..200 {
         let m = geom::bracket_mid((a, b));
         if m <= a || m >= b {
             return m;

@@ -206,7 +206,7 @@ const APART: f64 = 0.35;
 fn plate() -> (ProfileDoc, RecipeNodeId, RecipeNodeId) {
     let doc = ProfileDoc::empty_derived("edit_ladder_rim", tol());
     let outline = LoopProgram::Chain(vec![
-        ProgramStep::Start([len(-PLATE), len(-PLATE)]),
+        ProgramStep::At([len(-PLATE), len(-PLATE)]),
         ProgramStep::LineTo(ProgramTarget::Point([len(PLATE), len(-PLATE)])),
         ProgramStep::LineTo(ProgramTarget::Point([len(PLATE), len(PLATE)])),
         ProgramStep::LineTo(ProgramTarget::Point([len(-PLATE), len(PLATE)])),
@@ -214,7 +214,7 @@ fn plate() -> (ProfileDoc, RecipeNodeId, RecipeNodeId) {
     ]);
     // Loop 0 is the outline and the holes follow it in order, which is
     // the correspondence `rims` states and the only place it is made.
-    let mut loops = vec![outline.into()];
+    let mut loops = vec![outline];
     for r in rims() {
         assert_eq!(
             u32::try_from(loops.len()).expect("a two-hole plate"),
@@ -225,9 +225,7 @@ fn plate() -> (ProfileDoc, RecipeNodeId, RecipeNodeId) {
             loops.len()
         );
         loops.push(
-            LoopProgram::circle(r.centre.0, r.centre.1, r.radius)
-                .expect("a finite hole circle")
-                .into(),
+            LoopProgram::circle(r.centre.0, r.centre.1, r.radius).expect("a finite hole circle"),
         );
     }
     let (doc, profile) = fixture::insert(
@@ -243,7 +241,6 @@ fn plate() -> (ProfileDoc, RecipeNodeId, RecipeNodeId) {
         Node::Extrude {
             profile: profile.into(),
             distance: len(THICK),
-            slide: editor_core::straight(),
         },
     );
     let at = &doc;
@@ -328,8 +325,15 @@ fn meridian(
 /// The carve's own survivor of the filleted cap — the HOST support face
 /// every foot has to be a vertex OF, not merely in the plane of.
 /// It is carried through the blend's target, read at the block.
-fn host_support(block: RecipeNodeId) -> StableName {
-    fixture::fname(block, RoleSeg::Cap(CapEnd::End))
+fn host_support(doc: &ProfileDoc, block: RecipeNodeId, fillet: RecipeNodeId) -> StableName {
+    minted(
+        EntityKind::Face,
+        fillet,
+        RoleSeg::From {
+            read: fixture::out(doc, block),
+            of: NameRef::new(fixture::fname(block, RoleSeg::Cap(CapEnd::End))),
+        },
+    )
 }
 
 /// Where a source name's piece sits on the profile `block` extrudes —
@@ -478,7 +482,7 @@ fn a_band_foot_is_the_host_support_vertex_retracted_from_its_source_rim_vertex()
     let ev = fixture::run(&doc, &EvalOptions::default());
     let (t, src) = (table(&ev, fillet), table(&ev, block));
     let (body, sbody) = (corpus::body_of(&ev, fillet), corpus::body_of(&ev, block));
-    let cap = face_of(t, "the host support", &host_support(block));
+    let cap = face_of(t, "the host support", &host_support(&doc, block, fillet));
     let extent = face_vertices(&body, cap);
     for rim in rims() {
         // The blend's closing join (`docs/DESIGN.md`, maximal edges)

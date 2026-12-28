@@ -14,7 +14,6 @@ use core::f64::consts::FRAC_PI_2;
 use geom_core::{Point3, Tol, Vec3};
 use topo::BooleanResult;
 
-use crate::census_asks_support::{read, unread};
 use crate::conic_edge_curved_face::{DRUM_RADIUS, TILT, drum_lower};
 use crate::reach_wall_chord_rows::cube_at;
 
@@ -29,15 +28,6 @@ fn rim_point(phi: f64) -> (Point3<f64>, Vec3<f64>) {
     (p, (wall + cut).normalize())
 }
 
-/// What tier 3′ leaves unread of the drum and what touches its rim, though the
-/// touch is on record: the rim's wall and `flat` flat faces of the drum's own
-/// against the other's faces.
-/// (`work/reachhold/census-cross-solid-curved-pairs-undecidable-on-shell-results.md`).
-fn left(flat: usize) -> Vec<&'static str> {
-    let pairs = [vec!["Cylinder-Plane"; 3], vec!["Plane-Plane"; flat]];
-    [pairs.concat(), vec!["Solid-Solid"]].concat()
-}
-
 /// The record set of `body` holding the one `(vertex, edge)` row.
 fn one_ve(
     body: &topo::Body<f64>,
@@ -50,7 +40,7 @@ fn one_ve(
 /// **A cube's corner on the drum's ellipse rim is confirmed on the
 /// ellipse arc, and a corner record on the other arc is stale.** Tier
 /// 3′ leaves only the cross-solid curved pairs it cannot decide
-/// (`work/reachhold/census-cross-solid-curved-pairs-undecidable-on-shell-results.md`).
+/// (`work/restread/census-cross-solid-curved-pairs-undecidable-on-shell-results.md`).
 /// Red when the census refuses a record on an ellipse edge, or reads
 /// the record off the arc that holds it.
 #[test]
@@ -84,11 +74,20 @@ fn a_corner_on_an_ellipse_rim_is_confirmed_on_its_arc() {
                 ellipses.contains(&arc),
                 "{at}: the record is on an ellipse arc"
             );
+            let undecided = |errors: Vec<topo::ValidationError>| {
+                errors
+                    .into_iter()
+                    .filter(|e| !matches!(e, topo::ValidationError::CensusUndecidable { .. }))
+                    .collect::<Vec<_>>()
+            };
             let found = topo::validate_pseudomanifold(&y.body, y.contacts(), tol)
                 .err()
                 .unwrap_or_default();
-            assert_eq!(unread(&y.body, &found), left(3), "{at}");
-            assert_eq!(read(found), [], "{at}: tier 3′ confirms the record");
+            assert_eq!(
+                undecided(found),
+                vec![],
+                "{at}: tier 3′ confirms the record"
+            );
             let other = ellipses
                 .iter()
                 .copied()
@@ -99,7 +98,7 @@ fn a_corner_on_an_ellipse_rim_is_confirmed_on_its_arc() {
                     .err()
                     .unwrap_or_default();
             assert!(
-                read(found).iter().any(|e| matches!(
+                undecided(found).iter().any(|e| matches!(
                     e,
                     topo::ValidationError::StaleContactDeclaration {
                         declaration: topo::StaleDeclaration::VertexOnEdge { .. }
@@ -153,7 +152,10 @@ fn a_box_edge_crossing_an_ellipse_rim_is_an_edge_edge_record() {
         let found = topo::validate_pseudomanifold(&y.body, y.contacts(), tol)
             .err()
             .unwrap_or_default();
-        assert_eq!(unread(&y.body, &found), left(2), "phi {phi}");
-        assert_eq!(read(found), [], "phi {phi}: tier 3′ confirms the crossing");
+        let found: Vec<_> = found
+            .into_iter()
+            .filter(|e| !matches!(e, topo::ValidationError::CensusUndecidable { .. }))
+            .collect();
+        assert_eq!(found, vec![], "phi {phi}: tier 3′ confirms the crossing");
     }
 }

@@ -122,7 +122,10 @@ fn shapes() -> Vec<(&'static str, Vec<MarginSample>)> {
                 ]);
                 extrude(
                     &validated(vec![lp]),
-                    Extrusion::straight(Probe(1.0), ExtrudeSide::Along),
+                    Extrusion::Distance {
+                        depth: Probe(1.0),
+                        side: ExtrudeSide::Along,
+                    },
                     Tol::witness(),
                 )
                 .unwrap()
@@ -142,7 +145,10 @@ fn shapes() -> Vec<(&'static str, Vec<MarginSample>)> {
                 let hole = bulge_loop(vec![v(1.0, 0.0, 1.0), v(-1.0, 0.0, 1.0)]);
                 extrude(
                     &validated(vec![outer, hole]),
-                    Extrusion::straight(Probe(1.0), ExtrudeSide::Along),
+                    Extrusion::Distance {
+                        depth: Probe(1.0),
+                        side: ExtrudeSide::Along,
+                    },
                     Tol::witness(),
                 )
                 .unwrap()
@@ -167,7 +173,10 @@ fn shapes() -> Vec<(&'static str, Vec<MarginSample>)> {
                 ]);
                 extrude(
                     &validated(vec![lp]),
-                    Extrusion::straight(Probe(1.0), ExtrudeSide::Along),
+                    Extrusion::Distance {
+                        depth: Probe(1.0),
+                        side: ExtrudeSide::Along,
+                    },
                     Tol::witness(),
                 )
                 .unwrap()

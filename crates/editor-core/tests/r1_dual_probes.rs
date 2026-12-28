@@ -170,7 +170,7 @@ where
         d.u64(u64::from(id.0.ordinal()));
         d.u64(id.0.digest());
         match ev.stand(id) {
-            Err(NodeStanding::NotInDocument { .. } | NodeStanding::NotAsked { .. }) => d.u64(0),
+            Err(NodeStanding::NotInDocument { .. }) => d.u64(0),
             Err(NodeStanding::Members { .. }) => unreachable!("`stand` answers a family as one"),
             Err(NodeStanding::Failed { .. }) => {
                 let e = crate::fixture::own_failure(ev, id).expect("its own error");
@@ -248,9 +248,9 @@ where
                         }
                     }
                     ValuePayload::Datum(_) => d.u64(20),
-                    ValuePayload::Path(path) => {
+                    ValuePayload::Path(chain) => {
                         d.u64(23);
-                        for leg in path.chain.legs() {
+                        for leg in chain.legs() {
                             d.sc(leg.from.x);
                             d.sc(leg.from.y);
                             d.sc(leg.to.x);
@@ -507,9 +507,7 @@ fn r1_study_document() -> (ProfileDoc, editor_core::RecipeNodeId) {
     let mut r = Recorder::new();
     let plate = r.insert(Node::Profile(ProfileProgram {
         loops: vec![
-            LoopProgram::polygon([(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)])
-                .unwrap()
-                .into(),
+            LoopProgram::polygon([(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)]).unwrap(),
         ],
         ids: Vec::new(),
         on: None,
@@ -517,19 +515,17 @@ fn r1_study_document() -> (ProfileDoc, editor_core::RecipeNodeId) {
     let slab = r.insert(Node::Extrude {
         profile: plate.into(),
         distance: len(0.25),
-        slide: editor_core::straight(),
     });
     let boss_profile = r.insert(Node::Profile(ProfileProgram {
-        loops: vec![LoopProgram::circle(0.0, 0.0, 0.5).unwrap().into()],
+        loops: vec![LoopProgram::circle(0.0, 0.0, 0.5).unwrap()],
         ids: Vec::new(),
         on: None,
     }));
     let boss = r.insert(Node::Extrude {
         profile: boss_profile.into(),
         distance: len(1.0),
-        slide: editor_core::straight(),
     });
-    let placed = r.against(slab, boss, &geom_core::RigidMotion::identity());
+    let placed = r.against(slab, boss, &editor_core::Frame::IDENTITY);
     let fused = r.insert(Node::Union {
         members: editor_core::Bodies::spelled(vec![slab.into(), placed.into()]),
     });

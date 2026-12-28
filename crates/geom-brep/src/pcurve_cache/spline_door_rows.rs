@@ -145,9 +145,7 @@ fn column_curve<T: Decide>() -> Arc<NurbsCurve2<T>> {
 }
 
 /// The doors' readings for the ruling at `place`, each named.
-// bounds: certify-half — 2026-12-03 (PR 8100), the certify half: a test row's generic caller of
-// PcurveCache::recertify, which restates the half's clause; it reads no bracket
-fn doors<T: geom_core::Certifies + geom_core::CertifiedEnclosure>(
+fn doors<T: geom_core::Certifies>(
     place: Place,
     lanes: Lanes<T>,
 ) -> Vec<(&'static str, Result<(), PcurveCertifyError>)> {
@@ -219,7 +217,7 @@ fn stated<T: geom_core::Certifies>(place: Place, lanes: Lanes<T>) -> Result<(), 
     let ends = (carrier.eval(c(0.0)), carrier.eval(c(1.0)));
     let spec = EdgeCurveSpec {
         description: EdgeDescriptionSpec::chart_image(key, column()),
-        carrier: crate::StatedCurve::new(carrier),
+        carrier,
         param_start: c(0.0),
         param_end: c(1.0),
     };
@@ -229,7 +227,7 @@ fn stated<T: geom_core::Certifies>(place: Place, lanes: Lanes<T>) -> Result<(), 
 /// The edge certificate's door at one scalar that may certify.
 macro_rules! edge_at {
     ($name:ident, $t:ty) => {
-        pub(super) fn $name(
+        fn $name(
             spec: EdgeCurveSpec<$t>,
             (start, end): (Point3<$t>, Point3<$t>),
             table: &slotmap::SlotMap<SurfaceKey, Surface<$t>>,
@@ -254,11 +252,7 @@ edge_at!(edge_interval, Interval);
 
 /// Every door's reading at every place, the misreads gathered so each
 /// door that misreads is named.
-// bounds: certify-half — 2026-12-03 (PR 8100), the certify half: a test row's generic caller of
-// PcurveCache::recertify, which restates the half's clause; it reads no bracket
-fn every_door_reads_the_wall<T: geom_core::Certifies + geom_core::CertifiedEnclosure>(
-    lanes: Lanes<T>,
-) {
+fn every_door_reads_the_wall<T: geom_core::Certifies>(lanes: Lanes<T>) {
     let mut misread = Vec::new();
     let mut check = |door: &str, place: Place, ok: bool, got: String| {
         if !ok {
@@ -420,13 +414,7 @@ fn a_defective_general_row_refuses_as_its_defect_at_f64_with_the_lane_withheld()
 /// edge** (`recertify`): the row certified over `t ∈ [0, 1]` holds, but
 /// the edge runs to `t = 1.5`, off the bounded patch past `z = 1`, which
 /// the row's certificate says nothing about.
-// bounds: certify-half — 2026-12-03 (PR 8100), the certify half: a test row's generic caller of
-// PcurveCache::recertify, which restates the half's clause; it reads no bracket
-fn a_row_shorter_than_its_edge_is_read_over_the_edge<
-    T: geom_core::Certifies + geom_core::CertifiedEnclosure,
->(
-    lane: FittedLane<T>,
-) {
+fn a_row_shorter_than_its_edge_is_read_over_the_edge<T: geom_core::Certifies>(lane: FittedLane<T>) {
     let (c, b) = (T::from_f64, band());
     let (wall, carrier) = (ring::<T>(), ruling::<T>(Place::On));
     let row = PcurveCache::certify(column(), c(0.0), c(1.0), &carrier, &wall, b)
@@ -452,11 +440,7 @@ fn a_row_shorter_than_its_edge_is_read_over_the_edge<
 /// (`covers`): the row certified over `t ∈ [0, 1]` holds no span that runs
 /// backwards, so `recertify` over `(1.5, 0)` or `(1, −0.5)`, each reaching
 /// past the patch, reads the carrier there and ends it off the chart.
-// bounds: certify-half — 2026-12-03 (PR 8100), the certify half: a test row's generic caller of
-// PcurveCache::recertify, which restates the half's clause; it reads no bracket
-fn a_reversed_edge_span_is_read<T: geom_core::Certifies + geom_core::CertifiedEnclosure>(
-    lane: FittedLane<T>,
-) {
+fn a_reversed_edge_span_is_read<T: geom_core::Certifies>(lane: FittedLane<T>) {
     let (c, b) = (T::from_f64, band());
     let (wall, carrier) = (ring::<T>(), ruling::<T>(Place::On));
     let row = PcurveCache::certify(column(), c(0.0), c(1.0), &carrier, &wall, b)
@@ -842,7 +826,7 @@ mod a_support_is_compared_by_its_numbers {
         };
         for (w, u) in candidates {
             let m = RigidMotion::squared(Point3::new(0.0, 0.0, 0.0), w, u);
-            let (v, wv) = (m.linear().c1, m.linear().c2);
+            let (v, wv) = (m.v().get(), m.w().get());
             if [wv.x, wv.y, wv.z].contains(&0.0) || ![v.x, v.y, v.z].contains(&0.0) {
                 continue;
             }

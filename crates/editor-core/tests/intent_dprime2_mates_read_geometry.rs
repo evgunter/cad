@@ -45,7 +45,6 @@ fn block(doc: ProfileDoc, x: f64, y: f64, z: f64) -> (ProfileDoc, RecipeNodeId) 
         Node::Extrude {
             profile: profile.into(),
             distance: len(z),
-            slide: editor_core::straight(),
         },
     )
 }
@@ -74,7 +73,7 @@ fn face(doc: &ProfileDoc, body: RecipeNodeId, at: [f64; 3], normal: [f64; 3]) ->
 /// on `B`'s `+x` side face — read off `B`, or off `B ∪ C` — with
 /// `Slide(X) = 10` and the spin and the other slide `0`. Returns the
 /// boss's solved placement.
-fn boss_on_the_plate(turn: f64, through_union: bool) -> geom_core::RigidMotion<f64> {
+fn boss_on_the_plate(turn: f64, through_union: bool) -> editor_core::Frame {
     let doc = ProfileDoc::empty(DocumentId::derive("dprime2-row190"), Tol::witness());
     let (doc, plate) = block(doc, 20.0, 10.0, 2.0);
     let (doc, boss) = block(doc, 1.0, 1.0, 1.0);
@@ -144,8 +143,7 @@ fn a_value_charts_on_the_target_space() {
     let at_forty = boss_on_the_plate(forty, false);
     for (got, turn) in [(&at_thirty, thirty), (&at_forty, forty)] {
         let off = got
-            .origin()
-            .to_array()
+            .translation
             .iter()
             .zip(want(turn))
             .map(|(g, w)| (g - w).abs())
@@ -153,21 +151,22 @@ fn a_value_charts_on_the_target_space() {
         assert!(
             off <= 1e-12,
             "the boss stands where the space's chart puts it at {turn}: {:?}, {off:e} off",
-            got.origin().to_array()
+            got.translation
         );
     }
     // Ridden with `B`, the boss at 40° would be its 30° place turned 10°.
     let (s, c) = (forty - thirty).sin_cos();
-    let t = at_thirty.origin().to_array();
+    let t = at_thirty.translation;
     let ridden = [c * t[0] - s * t[1], s * t[0] + c * t[1], t[2]];
     let apart = ridden
         .iter()
-        .zip(at_forty.origin().to_array())
+        .zip(at_forty.translation)
         .map(|(r, g)| (r - g).abs())
         .fold(0.0_f64, f64::max);
     assert!(apart > 1.0, "the boss does not ride with B: {apart}");
-    assert!(
-        boss_on_the_plate(thirty, true).bit_eq(&at_thirty),
+    assert_eq!(
+        boss_on_the_plate(thirty, true),
+        at_thirty,
         "the same face read off B ∪ C gives the same copy"
     );
 }
@@ -504,8 +503,8 @@ fn a_slide_value_sets_its_translation_with_no_width() {
         &editor_core::CancelToken::new(),
         Tol::witness(),
     );
-    let map = poses.relative(placement).expect("the box is placed");
-    let t = map.origin();
+    let map = poses.relative_map(placement).expect("the box is placed");
+    let t = map.translation;
     assert_eq!(
         [(t.x.lo(), t.x.hi()), (t.y.lo(), t.y.hi())],
         [(3.0, 3.0), (2.0, 2.0)],
@@ -593,13 +592,12 @@ fn removing_a_chain_link_writes_zero_in_its_place() {
         let want = solve(&written, &opts, Tol::witness())
             .placement(&written, want)
             .expect("the written chain places");
-        assert!(
-            got.bit_eq(&want),
+        assert_eq!(
+            got, want,
             "link {k}: the removal is the chain with that link written 0"
         );
         if k == 1 {
-            let turned =
-                got.linear().to_cols_array()[0][1].atan2(got.linear().to_cols_array()[0][0]);
+            let turned = got.columns[0][1].atan2(got.columns[0][0]);
             assert!(
                 (turned - 0.4).abs() < 1e-12,
                 "the middle link removed, the copy turns 0.1 + 0.3 about z: {turned}"

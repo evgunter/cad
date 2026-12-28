@@ -51,7 +51,9 @@ from the side that the old rim's midpoint is on.
   They are enclosed by certified quadrature in `v`.
 - **STEP has no such curve.** It is written as a spline certified to lie
   within a quarter of the file's stated uncertainty, and refuses where
-  that is not met. The spline is for the file and never at rest.
+  that is not met. The spline is for the file and never at rest. *Not
+  yet:* the bound is a loose one, so at a fine uncertainty the export
+  refuses (`work/export/spiric-step-spline-bound-is-second-order.md`).
 - **A crossing point asks for no new kind.** Two cylinders of one radius
   whose axes meet cross in two ellipses, which are kinds already. What
   such a point needs is its topology.

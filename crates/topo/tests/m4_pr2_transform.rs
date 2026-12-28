@@ -143,8 +143,8 @@ fn transformed_tool_subtracts_exactly() {
 #[test]
 fn non_rigid_maps_are_refused_at_the_door() {
     // Uniform scale: affinely self-consistent on planar bodies (re-
-    // certification alone would PASS it) — no construction
-    // spells it, and the suites' door refuses it.
+    // certification alone would PASS it) — the decided rigidity door
+    // is what refuses it.
     let scale = Affine3::from_parts(
         geom_core::Mat3::from_cols(
             Vec3::new(3.0, 0.0, 0.0),
@@ -172,8 +172,8 @@ fn non_rigid_maps_are_refused_at_the_door() {
         Vec3::zero(),
     );
     for (name, m) in [("scale", scale), ("shear", shear), ("mirror", mirror)] {
-        match geom_core::test_support::try_rigid(&m, Tol::witness()) {
-            Err(geom_core::test_support::NotAdmitted::NotRigid(_)) => {}
+        match geom_core::RigidMotion::check_rigid(&m) {
+            Err(geom_core::RigidMotionError::NotRigid { .. }) => {}
             other => panic!("{name}: expected NotRigid refusal, got {other:?}"),
         }
     }

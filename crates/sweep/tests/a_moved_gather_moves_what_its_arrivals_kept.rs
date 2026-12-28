@@ -60,7 +60,10 @@ fn tied<T: AtRestPolicy<Finished = AtRestBody<T>> + geom_core::Decide + Bounds>(
     .unwrap();
     let plate = extrude(
         &profile,
-        Extrusion::straight(T::from_f64(1.0), ExtrudeSide::Along),
+        Extrusion::Distance {
+            depth: T::from_f64(1.0),
+            side: ExtrudeSide::Along,
+        },
         tol(),
     )
     .unwrap()

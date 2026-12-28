@@ -2,7 +2,7 @@
 //! the corners, extent and volume of what a copy draws, read off the
 //! landed evaluation.
 
-use pncad::document::{Doc, EvalOptions, ProfileProgram, RecipeNodeId};
+use pncad::document::{Doc, EvalOptions, Frame, ProfileProgram, RecipeNodeId};
 use pncad::geom_core::Tol;
 use pncad::prelude::ValuePayload;
 use viewer::session::DocSession;
@@ -12,14 +12,17 @@ use viewer::session::DocSession;
 pub fn pinned(
     doc: Doc<ProfileProgram>,
     placement: RecipeNodeId,
-    pose: &pncad::geom_core::RigidMotion<f64>,
+    pose: &Frame,
 ) -> Doc<ProfileProgram> {
     crate::fixture::pin(doc, placement, pose, &EvalOptions::default())
 }
 
 /// The frame translated by `at`.
-pub fn translated(at: [f64; 3]) -> pncad::geom_core::RigidMotion<f64> {
-    editor_core::test_support::shift(at)
+pub fn translated(at: [f64; 3]) -> Frame {
+    Frame {
+        translation: at,
+        ..Frame::IDENTITY
+    }
 }
 
 /// **`body`'s one world copy pinned at `pose`**: a landed session over
@@ -29,7 +32,7 @@ pub fn translated(at: [f64; 3]) -> pncad::geom_core::RigidMotion<f64> {
 pub fn moved_copy(
     session: &DocSession,
     body: RecipeNodeId,
-    pose: &pncad::geom_core::RigidMotion<f64>,
+    pose: &Frame,
     tol: Tol,
 ) -> (DocSession, RecipeNodeId) {
     let (doc, copy) = super::world_copy(session.committed_doc(), body, tol);
@@ -161,7 +164,7 @@ pub fn half_placed(
     session: &DocSession,
     split: RecipeNodeId,
     half: pncad::select::SplitHalf,
-    pose: &pncad::geom_core::RigidMotion<f64>,
+    pose: &Frame,
     tol: Tol,
 ) -> (DocSession, RecipeNodeId) {
     use pncad::document::{BodyRead, Node, Operand, VarId};

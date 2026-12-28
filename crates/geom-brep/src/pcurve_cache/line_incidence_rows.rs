@@ -20,8 +20,6 @@ test_utils::gated_to![
     "crates/geom-brep/src/pcurve_cache.rs",
     "crates/geom-brep/src/pcurve_cache/line_incidence.rs",
     "crates/geom-brep/src/implicit.rs",
-    "crates/geom/src/surfaces/cone_slope.rs",
-    "crates/geom-core/src/exact.rs",
 ];
 
 use geom::{Curve3, Surface};
@@ -78,26 +76,18 @@ fn charts() -> Vec<Chart> {
         ),
         (
             "cone",
-            Surface::Cone(geom::Cone::at_apex(
-                geom::Frame::new(c, axis, u_ref),
-                geom::ConeSlope::fixture_half_angle(0.5),
-            )),
+            Surface::Cone {
+                frame: geom::Frame::new(c, axis, u_ref),
+                half_angle: geom::HalfAngle::fixture(0.5),
+            },
             vec![c],
         ),
         (
             "narrow cone",
-            Surface::Cone(geom::Cone::at_apex(
-                geom::Frame::new(c, axis, u_ref),
-                geom::ConeSlope::fixture_half_angle(0.05),
-            )),
-            vec![c],
-        ),
-        (
-            "wide cone",
-            Surface::Cone(geom::Cone::at_apex(
-                geom::Frame::new(c, axis, u_ref),
-                geom::ConeSlope::fixture(3.0),
-            )),
+            Surface::Cone {
+                frame: geom::Frame::new(c, axis, u_ref),
+                half_angle: geom::HalfAngle::fixture(0.05),
+            },
             vec![c],
         ),
         (
@@ -145,8 +135,9 @@ fn hunt(
     let surface_i = surface.fixture_at(geom_core::lift::Stated(&f));
     let line_i = Curve3::line(
         Point3::new(f(line.origin.x), f(line.origin.y), f(line.origin.z)),
-        // The direction lifted as a direction: a point box of a rounded
-        // unit vector encloses none.
+        // The direction lifted as a direction, its polar enclosure: a
+        // point box of a rounded unit vector encloses none, and `checked`
+        // would poison it.
         line.dir.fixture_at(f),
     );
     let at = |t: f64| distance(&surface_i, &line_i, t.clamp(t0, t1));
@@ -285,7 +276,7 @@ fn draw(rng: &mut fuzz::Rng, surface: &Surface<f64>, singular: &[Point3<f64>]) -
         // draw is still made so every later draw is the stream it was.
         dir: {
             let _unrepresentable_length = rng.log_uniform(0.25, 4.0);
-            geom_core::UnitVec3::along(dir + tilt)
+            geom_core::UnitVec3::squared(dir + tilt)
         },
     }
 }
@@ -358,7 +349,7 @@ fn on_unit(origin: Point3<f64>, dir: Vec3<f64>) -> UnitLine {
     (
         geom::Line {
             origin,
-            dir: geom_core::UnitVec3::along(dir),
+            dir: geom_core::UnitVec3::squared(dir),
         },
         dir.norm(),
     )
@@ -383,8 +374,8 @@ fn a_line_on_the_chart_or_inside_the_zero_band_is_not_read_off() {
         let mut lines = Vec::new();
         for u in [0.0, 1.0, -2.5, 3.1415] {
             match surface {
-                Surface::Cone(cone) => {
-                    let apex = cone.apex();
+                Surface::Cone { frame, .. } => {
+                    let apex = frame.origin();
                     for v in [0.3, -0.3] {
                         let wall = surface.eval(u, v);
                         let g = wall - apex;
@@ -427,7 +418,7 @@ fn a_line_on_the_chart_or_inside_the_zero_band_is_not_read_off() {
     }
     assert_eq!(
         read,
-        3 * 4 * 2 * 2 * 3 + 2 * 4 * 3,
+        2 * 4 * 2 * 2 * 3 + 2 * 4 * 3,
         "the table's lines are all read"
     );
 }
@@ -486,10 +477,10 @@ fn a_line_whose_candidate_forms_degenerate_is_read_off() {
     // Two points of the cone at height ±0.3, either side of the axis,
     // shifted off the apex by `30·zero`: the chord crosses the apex plane
     // `30·zero` from the apex.
-    let cone = Surface::Cone(geom::Cone::at_apex(
-        geom::Frame::new(Point3::origin(), Vec3::unit_z(), u_ref),
-        geom::ConeSlope::fixture_half_angle(0.5),
-    ));
+    let cone = Surface::Cone {
+        frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), u_ref),
+        half_angle: geom::HalfAngle::fixture(0.5),
+    };
     let r = 0.3 * 0.5f64.tan();
     let side = Vec3::new(0.0, 30.0 * zero(), 0.0);
     cases.push((
@@ -536,36 +527,5 @@ fn a_line_whose_candidate_forms_degenerate_is_read_off() {
                 mint.1
             );
         }
-    }
-}
-
-/// **A chord between two points of a cone, on two rulings at two slants,
-/// is read at its deepest point inside**, at every opening: its ends stand
-/// on the cone, so the read rests on the interior parameter alone.
-///
-/// Mutant: the cone's sine and cosine taken of its slope as of an angle.
-#[test]
-fn a_chord_across_a_cone_reads_its_deepest_point() {
-    let frame = geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x());
-    for slope in [0.05, 0.5, 1.0, 3.0, 20.0] {
-        let cone = Surface::Cone(geom::Cone::at_apex(frame, geom::ConeSlope::fixture(slope)));
-        let (a, b) = (cone.eval(1.0, 2.0), cone.eval(1.5, 1.2));
-        let (dir, length) = (b - a).direction_and_length();
-        let line = geom::Line {
-            origin: a,
-            dir: geom_core::UnitVec3::along(dir),
-        };
-        let span = (0.0, length);
-        let hunted = hunt(&cone, &[], &line, span);
-        let got = read(&cone, &line, span);
-        assert!(hunted > 1e-4, "slope {slope}: a chord off the cone");
-        assert!(
-            got >= hunted * (1.0 - 1e-9),
-            "slope {slope}: the read {got:e} is under the hunted {hunted:e}"
-        );
-        assert!(
-            read_incidence(&Curve3::Line(line), span.0, span.1, &cone, band()).is_err(),
-            "slope {slope}: a chord {hunted:e} m off the cone reads on it"
-        );
     }
 }

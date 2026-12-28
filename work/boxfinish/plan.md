@@ -8,23 +8,30 @@ The branch prefix is **`boxfinish/`**. The away-channel tag is `(BOXFINISH orche
 
 The box scalars' tier-3 readers can read a sweep leaf over a box, at a cost a replay can bear, and the switch is deleted.
 
-## Posture (2026-12-28)
+## Posture (2026-12-20)
 
-**The track lands what its lanes have begun, and starts nothing else.** It was split on 2026-12-28 (Ev, in chat). What was not begun went to five successors, each `ready`:
+**No P0.** The reader door (PR 8457), the line pair (PR 9083) and the read door (PR 8459) have landed, and the track split along their seams (log, 2026-12-20). Its successors, each `ready`:
+- **READREACH** (`work/readreach/`): the read door's reach. Validity, a selection's arm and a measure's range read through the door, bracket reads outside the decision door, and what was built for wide reads.
+- **ATTEMPTS** (`work/attempts/`): the reader door's tail. Readings tried in turn, and the escalations an answering attempt or a search leaves on a leaf's record.
+- **DUALFINISH** (`work/dualfinish/`): what a dual finish leaves once the replay-finish switch lands.
 
-- **POINTLINK** (`work/pointlink/`): what a solid holds at a point is one link.
-- **SELFTOUCH** (`work/selftouch/`): a solid that touches itself takes the next operation.
-- **NEARCOPY** (`work/nearcopy/`): two solids that coincide, or nearly, build right or refuse in band.
-- **LEAFRECORD** (`work/leafrecord/`): a box answers as its members do, and its record says so.
-- **BOXWIDTH** (`work/boxwidth/`): a document certifies over a useful width, at a bearable cost.
+### In flight
 
-Six rows each went to READREACH and DUALFINISH, whose charters hold them. **A new finding goes to the successor whose question it is**, and not here. A lane whose unit has landed stops, and takes no row from here.
+- **The replay-finish switch** (PR 9610, `a-replay-finish-admits-a-body-the-builds-own-finish-refuses`). DUALFINISH's three P1 rows are parked on it, and 9610's branch edits rows that moved there. `a-move-at-a-dual-asks-the-session-box-where-the-dual-finish-asks-none-of-tier-3` rides with it and stays here.
+- **Two-doors** (PR 9104, `a-scalar-crossing-has-three-spellings-and-method-syntax-picks-the-one-that-carries`). Its coupling notes with approx-slot are in the log (2026-12-13 22:15Z). Merged 2026-12-20 (`dd29cf80a5`); `tier-3s-lanes-lift-a-box-value-to-plain-interval-before-reading-it`, `an-incidence-certificate-lifts-an-edges-residual-to-plain-interval-over-a-box` and `chart-windows-are-bounded-by-box-values-read-operation-by-operation` moved to READREACH then.
 
-## The slate
+### The P1 slate (load 27 of 30)
 
-1. **The switch's deletion**, `delete-the-box-scalar-sweep-leaf-switch` (P0), with two pull requests ahead of it: the gate is not asked of a pair on record, and the turned cap's height. Parked on it: the moved gather leaf, and the gather's second pass.
-2. **Reds on main**: PR 11987 (a circle alone in its loop), PR 11988 (a body and its near copy), the interval sums and the bearing plate.
-3. **Open pull requests**: 11904, 11960, 11970, 11971, 11972, 11973, 11974, 11975, 11980, 11981 (after BORDERS' 11316 and 11337), 11982, 11986.
-4. **Begun, with no pull request yet**: the round shell's memory, the moving pierce, the unread tangent pair, the round edge's offset corner, the slit's tip, the null face beside a line, the paths of a ring's side (`four-drawn-booleans-…`), the readers of a record's open questions, the round boss of one solid, and the mask of the wide ring.
+Nine open rows, each `M`: the aimed face's advance, the wall's aim, the moving face, the two-parameter plate's volume, the tilted moving cap's embedding census, the ordinary documents at a box 1e-6 wide, the shell whose rays read nothing (check 10), the line edge's description lerps, and the fillet, side and centre arcs' directions.
 
-The track closes when these have landed.
+Then, in order:
+1. **`delete-the-box-scalar-sweep-leaf-switch`**, parked on the aimed face, the wall's aim, the moving face and the plate.
+2. **The moved gather leaf** (`a-moved-gather-leaf-is-finished-again-at-f64-without-its-census-so-the-lanes-part-at-its-taker`), parked on the deletion.
+
+### Tail
+
+The P2–P4 rows are open in `work/boxfinish/`; a lane picks them when it is idle. `a-leaf-refused-whole-speaks-through-its-first-node` adds a `DriveRefusal` arm, which is a design question, not a tail.
+
+## The probe
+
+`boxfinish/probe-switch-off` turns the switch's box arm off. It has env-gated traces (`BOXFINISH_TRACE=1`) and hand substitutions (`BOXFINISH_AIM`, `BOXFINISH_PLANE`), and holds M1's report (`probe/M1-REPORT.md`). It is never merged.

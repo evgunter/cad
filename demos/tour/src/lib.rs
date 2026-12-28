@@ -39,14 +39,12 @@
 //!
 //! *Not yet:* some scenes still compute a coordinate or a length at
 //! `f64` and lift the result
-//! (`work/demos/the-tour-authors-its-numbers-through-the-bare-door.md`).
+//! (`work/scalar/the-tour-authors-its-numbers-through-the-bare-door.md`).
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-pub mod adapter;
 mod assembly;
 mod az;
-pub mod bearingplate;
 mod bodies;
 pub mod bool_bodies;
 pub mod booleans;
@@ -82,8 +80,6 @@ mod rocker;
 pub mod scalar;
 pub mod skinned;
 pub mod snowman;
-pub mod soapdish;
-mod svg;
 pub mod teapot;
 #[cfg(feature = "budget")]
 mod tessbudget;
@@ -587,7 +583,8 @@ fn run_body(
     // on the plain geometric gate (on contact-free bodies the two
     // agree). The measurement continues the finish's own certificate
     // (`AtRestBody::measure`), so a body is measured by the gate it
-    // passed and not a second time after it.
+    // passed and not a second time after it
+    // (`work/perf/gate-then-measure-pays-two-quadratures.md`).
     //
     // The at-rest arm TOLERATES a 3′ refusal: the scene asserts the
     // verdict at the assembly door, so the tour narrates it and carries
@@ -686,14 +683,13 @@ fn run_body(
         // the exact one.
         pncad::topo::Stop::Floor | pncad::topo::Stop::Wall => {
             let enclosure = measured.enclosure.enclosure();
-            let enclosure_volume = enclosure.volume.expect("a certified volume");
             let slack = delta * mesh_area(&mesh);
             assert!(
-                v_mesh > enclosure_volume.lo() - slack && v_mesh < enclosure_volume.hi() + slack,
+                v_mesh > enclosure.volume_lo - slack && v_mesh < enclosure.volume_hi + slack,
                 "{label}: mesh signed volume {v_mesh} is outside the certified bracket \
                  [{}, {}] widened by the chordal slack {slack:e}",
-                enclosure_volume.lo(),
-                enclosure_volume.hi()
+                enclosure.volume_lo,
+                enclosure.volume_hi
             );
             println!(
                 "   [{label}] exact: V in [{:.6e}, {:.6e}] m^3, certified bracket \
@@ -701,8 +697,8 @@ fn run_body(
                  body's quadrature stops at, so it has no volume NUMBER to print), \
                  A = {:.6} m^2; mesh (delta = {:.0e}): {} triangles, \
                  V_mesh = {v_mesh:.6e} (inside the bracket, chordal slack ±{slack:.1e})",
-                enclosure_volume.lo(),
-                enclosure_volume.hi(),
+                enclosure.volume_lo,
+                enclosure.volume_hi,
                 enclosure.surface_area,
                 delta,
                 triangle_count(&mesh),
@@ -734,9 +730,7 @@ fn run_body(
     // The STEP lane (#88): AP214 export beside every STL. The writer's
     // analytic subset is the whole elementary-surface vocabulary
     // (plane/cylinder/cone/sphere/torus) with line/circle/ellipse/NURBS
-    // carriers, all as EXACT native AP214 entities. A spheroid (the
-    // lily's bud) has no entity of its own and leaves exact all the same,
-    // as a SURFACE_OF_REVOLUTION over its half meridian. A solid with
+    // carriers, all as EXACT native AP214 entities, and a solid with
     // cavities leaves as BREP_WITH_VOIDS, so any refusal fails the tour.
     // A body that came out of a document leaves through the document's
     // door, and the body writer, handed the same body, must write the
@@ -924,10 +918,11 @@ pub fn walk_tour(visit: &mut dyn FnMut(&TourStop), work: &std::path::Path, tol: 
         visit(&stop);
     }
 
-    println!("\n-- the Klein bottle: a non-orientable surface, one body through itself --");
+    println!("\n-- the Klein bottle: a non-orientable surface, two bodies deep --");
     for stop in klein::stops(tol) {
         visit(&stop);
     }
+    klein::wall_probes::<f64>(tol);
 
     println!("\n-- the tilted cut (an engraved cap, an exact ellipse section) --");
     for stop in curvedcut::stops(tol) {
@@ -941,7 +936,7 @@ pub fn walk_tour(visit: &mut dyn FnMut(&TourStop), work: &std::path::Path, tol: 
 
     println!(
         "\n-- the snowman (two coaxial balls under every boolean; the waist rolled into a \
-         torus band; a head moved off the axis builds too) --"
+         torus band; a head moved off the axis in the seam plane builds too) --"
     );
     for stop in snowman::stops(tol) {
         visit(&stop);
@@ -971,8 +966,8 @@ pub fn walk_tour(visit: &mut dyn FnMut(&TourStop), work: &std::path::Path, tol: 
     }
 
     println!(
-        "\n-- the teapot (a shelled pot joined to its spout and its handle, and a \
-         lifted lid) --"
+        "\n-- the teapot (VERBS-TEAPOT: shell's designated demo — a shelled pot, a \
+         lifted lid, and the two unions that refuse) --"
     );
     for stop in teapot::stops(tol) {
         visit(&stop);
@@ -1036,8 +1031,8 @@ pub fn walk_tour(visit: &mut dyn FnMut(&TourStop), work: &std::path::Path, tol: 
     }
 
     println!(
-        "\n-- the clevis (half a part authored, its ear drawn down to the foot's top, and \
-         Node::Mirror across its own mid-plane face for the rest; and its pin) --"
+        "\n-- the clevis (the recipe layer's mirror: half a part authored, Node::Mirror \
+         across its own mid-plane face for the rest) --"
     );
     visit(&clevis::stop(tol));
 
@@ -1058,28 +1053,10 @@ pub fn walk_tour(visit: &mut dyn FnMut(&TourStop), work: &std::path::Path, tol: 
     for stop in assembly::stops(work, tol) {
         visit(&stop);
     }
-
-    println!("\n-- the bearing plate (a STEP part imported, measured, drilled and fitted) --");
-    visit(&bearingplate::stop(tol));
-
-    println!(
-        "\n-- the soap dish (a loop repeated inside a profile, and a grid of bodies, on two \
-         counts) --"
-    );
-    for stop in soapdish::stops(tol) {
-        visit(&stop);
-    }
-
-    println!("\n-- the duct adapter (a loft between unlike sections, wrapped) --");
-    visit(&adapter::stop(tol));
-
-    println!("\n-- a quarter of the torus-walled vessel, hollowed (a spiric in its wall) --");
-    visit(&torusvessel::quarter_stop(tol));
 }
 
-/// The certified cells: the plate's tolerance study (M10-6 §6), the
-/// chain on the certified lane (E6/E12) and the fit of one of its joints
-/// (E3/E7). Narration only, and off
+/// The two certified cells: the plate's tolerance study (M10-6 §6) and
+/// the chain on the certified lane (E6/E12). Narration only, and off
 /// the scene walk — their subject is the certified scalar's leaves, not
 /// a body, and they cost minutes where the walk's scenes cost seconds.
 fn certified_cells(tol: Tol) {
@@ -1087,8 +1064,6 @@ fn certified_cells(tol: Tol) {
     tolerance::narration(tol);
     println!("\n-- the chain on the certified lane (E6/E12: one leaf per link count, measured) --");
     chaintol::narration(tol);
-    println!("\n-- one joint of the chain (E3/E7: a clearance, claimed and certified) --");
-    chain::fit_narration(tol);
 }
 
 /// The `demo-tour` command line: `<outdir>`, or one of the named modes below.

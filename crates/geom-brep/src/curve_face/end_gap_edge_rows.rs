@@ -1,6 +1,6 @@
 //! **An end whose `f64` distance reads in the band's gap, though the
 //! exact oracle stands it within the zero, keeps the end's meeting**
-//! (`carrier_distance::ends_then`). 140 arcs on 63 poses,
+//! (`carrier_distance::run_within_reading`). 140 arcs on 63 poses,
 //! carriers grazing or winding beside a torus at ε 1e-8 to 1e-12, each
 //! arc starting or stopping a little past a crossing: the end stands
 //! within 0.31 % of ε inside the zero by the exact distance, and its
@@ -13,11 +13,7 @@
 //!
 //! Each pose's frames are stated as their stored origin, axis and first
 //! axis and rebuilt through `Frame::new`; the row counts how many ends
-//! still read in the gap at `f64`, so it is seen to reach that edge: 126
-//! of the 140. All 140 did until PR 11713 stored a direction as the unit
-//! vector along its numbers, which can move a rebuilt frame's axes by a
-//! rounding, and 14 ends' `f64` distances by as much, to read within the
-//! zero; each still keeps its meeting, settled by the exact oracle.
+//! still read in the gap at `f64`, so it is seen to reach that edge.
 
 #![allow(clippy::unwrap_used, clippy::panic, clippy::unreadable_literal)]
 
@@ -435,12 +431,12 @@ fn reads_arc(k: usize) -> bool {
     read.abs() > eps
 }
 
-/// The row (module docs), over every arc: every end keeps its meeting,
-/// and 126 of the 140 still read in the gap at `f64`.
+/// The row (module docs), over every arc: all 140 ends still read in the
+/// gap at `f64`.
 #[test]
 fn an_end_at_the_gaps_edge_inside_the_zero_keeps_its_meeting() {
     let in_the_gap = (0..ARCS.len()).filter(|&k| reads_arc(k)).count();
-    assert_eq!(in_the_gap, 126, "ends whose f64 distance reads in the gap");
+    assert_eq!(in_the_gap, 140, "ends whose f64 distance reads in the gap");
 }
 
 /// The row (module docs), over every tenth arc: the default set's reading

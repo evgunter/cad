@@ -11,9 +11,7 @@
 
 test_utils::gated_to![
     "crates/geom-brep/src/intersect.rs",
-    "crates/geom-brep/tests/shared/",
-    "crates/geom/src/surfaces/cone_slope.rs",
-    "crates/geom-core/src/exact.rs",
+    "crates/geom-brep/tests/shared/"
 ];
 
 use crate::shared::surf::at_apex;
@@ -89,10 +87,10 @@ fn a_grazing_plane_serves_the_generator_it_grazes() {
         let (a, r) = (f.axis, f.radial);
         let ortho = a.cross(r);
         let (st, ct) = f.seam_turn.sin_cos();
-        let cone = Surface::Cone(geom::Cone::at_apex(
-            geom::Frame::new(f.apex, a, r * ct + ortho * st),
-            geom::ConeSlope::fixture_half_angle(alpha),
-        ));
+        let cone = Surface::Cone {
+            frame: geom::Frame::new(f.apex, a, r * ct + ortho * st),
+            half_angle: geom::HalfAngle::fixture(alpha),
+        };
         let grazed = a * alpha.cos() + r * alpha.sin();
         for tau in TAUS.map(|t| t * e) {
             for flip in [1.0, -1.0] {
@@ -134,14 +132,14 @@ fn a_far_stated_grazing_plane_is_served_its_generator() {
     let alpha = 1e-4_f64;
     let half = core::f64::consts::FRAC_1_SQRT_2;
     let (n, t) = (Vec3::new(half, -half, 0.0), Vec3::new(half, half, 0.0));
-    let cone = Surface::Cone(geom::Cone::at_apex(
-        geom::Frame::new(
+    let cone = Surface::Cone {
+        frame: geom::Frame::new(
             Point3::origin(),
             t * alpha.cos() - n * alpha.sin(),
             Vec3::unit_z(),
         ),
-        geom::ConeSlope::fixture_half_angle(alpha),
-    ));
+        half_angle: geom::HalfAngle::fixture(alpha),
+    };
     let stated_at = |origin: Point3<f64>| Surface::Plane {
         frame: geom::Frame::new(origin, n, Vec3::unit_z()),
     };

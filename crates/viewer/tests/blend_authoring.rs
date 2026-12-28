@@ -582,10 +582,6 @@ fn a_pattern_targets_lost_member_drops_its_picks() {
     assert_eq!(names.len(), BOX_EDGES, "the lost member's twelve edges");
     assert_eq!(*kept, 0);
     assert_eq!(blend(&tools).count(), 0, "no name no body has is held");
-    assert!(
-        blend(&tools).fillet_op(len(BLEND)).is_err(),
-        "and nothing is left to commit"
-    );
 }
 
 /// **A body with no edges loads nothing and says so**, rather than
@@ -599,7 +595,7 @@ fn the_all_edges_door_refuses_a_target_with_no_edges() {
     let profile = session_insert(
         &mut session,
         SessionOp::AddProfile {
-            loops: vec![common::rectangle_loop([0.0, 0.0], SIDE, SIDE).into()],
+            loops: vec![common::rectangle_loop([0.0, 0.0], SIDE, SIDE)],
         },
     );
     session.pump();
@@ -1533,7 +1529,7 @@ fn axis_cylinder(session: &mut DocSession) -> RecipeNodeId {
     let profile = session_insert(
         session,
         SessionOp::AddProfile {
-            loops: vec![common::rectangle_loop([0.0, 0.0], SIDE * 0.5, SIDE).into()],
+            loops: vec![common::rectangle_loop([0.0, 0.0], SIDE * 0.5, SIDE)],
         },
     );
     session_insert(

@@ -1,6 +1,7 @@
 //! **The semicircle prism and its arc wall**, shared by the rows that
-//! re-chart that wall and ask what its rows derive: the loft at any lane
-//! scalar of a profile with one semicircular edge (bulge 1), which it cuts at its sub-arc joint
+//! re-chart that wall and ask what its rows derive: the `f64` loft of a
+//! profile with one semicircular edge (bulge 1), its carriers held as
+//! points at any lane scalar, which the loft cuts at its sub-arc joint
 //! into two quarter walls. Its arc wall, the first of them, is a
 //! rational-quadratic spline chart whose two seams (one through a
 //! profile vertex, one at the joint) are described as
@@ -29,8 +30,11 @@ pub fn in_band() -> f64 {
     tol().eps() * tol().k().sqrt()
 }
 
-/// A prism with a semicircle wall lofted at `T`, its wall rows minted:
-/// a rational spline wall to read at every scalar.
+/// A prism with a semicircle wall at `T`, its wall rows minted: the
+/// `f64` prism's carriers held at `T` as points
+/// ([`sweep::test_support::f64_body_held_as_points`]), so the rows here
+/// have a rational spline wall to read at every scalar. At `f64` that is
+/// the loft's own body.
 pub fn semicircle_prism<T: AtRestPolicy + geom_core::PlaneUnitTarget>() -> Body<T> {
     let v = |x: f64, y: f64, bulge: f64| (Point2::new(x, y), bulge);
     let profile = || {
@@ -41,10 +45,9 @@ pub fn semicircle_prism<T: AtRestPolicy + geom_core::PlaneUnitTarget>() -> Body<
             v(0.0, 2.0, 0.0),
         ])]
     };
-    sweep::loft_body::<T>(
-        &sweep::test_support::lift_sections::<T>(&[profile(), profile()]),
-        &sweep::test_support::lift_places::<T>(&stacked_at(&[0.0, 1.0]), tol()),
-        &sweep::LoftMatch::InOrder,
+    sweep::test_support::f64_body_held_as_points::<T>(
+        &[profile(), profile()],
+        &stacked_at(&[0.0, 1.0]),
         1,
         tol(),
     )

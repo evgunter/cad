@@ -6,7 +6,6 @@
 #![allow(unreachable_pub)] // why: root Cargo.toml, the `unreachable_pub` stanza
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use core::f64::consts::FRAC_PI_2;
 use geom_core::Tol;
 use geom_core::{Point2, Point3, Vec3};
 use profile::RawLoop;
@@ -185,13 +184,14 @@ pub fn donut() -> Body<f64> {
 /// neck would add faces without adding that. The two bodies share a
 /// name and a globe, not a volume.
 pub fn lily_lantern() -> Body<f64> {
-    use profile::{ArcSweep, Center, Start, start};
+    use profile::{ArcSweep, Center, Open, Start};
     use sweep::{Revolution, revolve};
     let (globe, top, mouth, lip_r, lip_drop): (f64, f64, f64, f64, f64) =
         (0.44, 0.40, 0.36, 0.09, 0.16);
     let r_top = (globe.powi(2) - top.powi(2)).sqrt();
     let r_mouth = (globe.powi(2) - mouth.powi(2)).sqrt();
-    let lp = start(Point2::new(0.0, top))
+    let lp = Open
+        .at(Point2::new(0.0, top))
         .line_to(Point2::new(r_top, top), Tol::witness())
         .unwrap()
         // The belly, on the globe's own carrier: past the equator, so
@@ -259,7 +259,10 @@ pub fn cut_cylinder() -> Body<f64> {
         .unwrap();
     let cylinder = extrude(
         &profile,
-        Extrusion::straight(2.5, ExtrudeSide::Along),
+        Extrusion::Distance {
+            depth: 2.5,
+            side: ExtrudeSide::Along,
+        },
         Tol::witness(),
     )
     .unwrap()
@@ -293,7 +296,10 @@ pub fn boss_union() -> Body<f64> {
     ]);
     let plate = extrude(
         &validated(SketchPlane::xy(), plate_loop),
-        Extrusion::straight(1.0, ExtrudeSide::Along),
+        Extrusion::Distance {
+            depth: 1.0,
+            side: ExtrudeSide::Along,
+        },
         Tol::witness(),
     )
     .unwrap()
@@ -313,7 +319,10 @@ pub fn boss_union() -> Body<f64> {
         .unwrap();
     let boss = extrude(
         &boss_profile,
-        Extrusion::straight(1.2, ExtrudeSide::Along),
+        Extrusion::Distance {
+            depth: 1.2,
+            side: ExtrudeSide::Along,
+        },
         Tol::witness(),
     )
     .unwrap()
@@ -343,7 +352,10 @@ pub fn notched() -> Body<f64> {
     ]);
     extrude(
         &validated(SketchPlane::xy(), lp),
-        Extrusion::straight(1.0, ExtrudeSide::Along),
+        Extrusion::Distance {
+            depth: 1.0,
+            side: ExtrudeSide::Along,
+        },
         Tol::witness(),
     )
     .unwrap()
@@ -369,7 +381,10 @@ pub fn two_stub_complement() -> Body<f64> {
                 Point2::new(0.0, 3.0),
             ]),
         ),
-        Extrusion::straight(0.8, ExtrudeSide::Along),
+        Extrusion::Distance {
+            depth: 0.8,
+            side: ExtrudeSide::Along,
+        },
         Tol::witness(),
     )
     .unwrap()
@@ -389,7 +404,10 @@ pub fn two_stub_complement() -> Body<f64> {
         &Profile::new(sketch, vec![boss_loop])
             .validate(Tol::witness())
             .unwrap(),
-        Extrusion::straight(1.2, ExtrudeSide::Along),
+        Extrusion::Distance {
+            depth: 1.2,
+            side: ExtrudeSide::Along,
+        },
         Tol::witness(),
     )
     .unwrap()
@@ -416,7 +434,7 @@ pub fn two_stub_complement() -> Body<f64> {
 /// on simple extrusions and diverges on boolean results — a helper that
 /// used them would silently compare the wrong pairs on precisely the
 /// most interesting bodies.
-pub fn walk_order(body: &AtRestBody<f64>) -> (Vec<topo::FaceKey>, Vec<topo::EdgeKey>) {
+pub fn walk_order(body: &Body<f64>) -> (Vec<topo::FaceKey>, Vec<topo::EdgeKey>) {
     let mut faces = Vec::new();
     let mut edges = Vec::new();
     for (_, solid) in body.solids() {
@@ -444,11 +462,11 @@ pub fn walk_order(body: &AtRestBody<f64>) -> (Vec<topo::FaceKey>, Vec<topo::Edge
 
 /// A solid's `shells`, its `Outer` first and its voids after in stored
 /// order: the order the writer emits them in.
-pub fn outer_first(body: &AtRestBody<f64>, shells: &[topo::ShellKey]) -> Vec<topo::ShellKey> {
+pub fn outer_first(body: &Body<f64>, shells: &[topo::ShellKey]) -> Vec<topo::ShellKey> {
     if shells.len() < 2 {
         return shells.to_vec();
     }
-    let rows = topo::classify_shells_of(body, shells, Tol::witness())
+    let rows = topo::classify_shells_of(&at_rest(body), shells, Tol::witness())
         .expect("a multi-shell solid at rest classifies");
     let is_outer = |shell: &topo::ShellKey| {
         rows.iter()
@@ -537,35 +555,7 @@ pub fn fixture_corpus() -> Vec<(&'static str, Body<f64>)> {
         // cavity, the writer's BREP_WITH_VOIDS and its reversed void
         // shell under ORIENTED_CLOSED_SHELL(.F.).
         ("voided", voided()),
-        // The three spheroids (SURFACE_OF_REVOLUTION over a half meridian):
-        // a whole one, twice as long as it is wide, and two parts of one
-        // ten times as wide as it is long, a wedge from pole to pole and a
-        // zone.
-        ("spheroid", spheroid(2.0, WHOLE, sweep::Revolution::Full)),
-        (
-            "spheroid_wedge",
-            spheroid(0.1, WHOLE, sweep::Revolution::Partial(4.0)),
-        ),
-        (
-            "spheroid_zone",
-            spheroid(0.1, lower_zone(), sweep::Revolution::Full),
-        ),
     ]
-}
-
-/// The solid that a spheroid of radii 1 off `y` and `c` along it, centred
-/// at the origin, keeps between two of its latitudes, turned by `turn`.
-pub fn spheroid(c: f64, latitudes: (f64, f64), turn: sweep::Revolution<f64>) -> Body<f64> {
-    sweep::test_support::spheroid_zone((1.0, c), latitudes, turn, Tol::witness())
-}
-
-/// Pole to pole.
-pub const WHOLE: (f64, f64) = (-FRAC_PI_2, FRAC_PI_2);
-
-/// The latitudes from the parallel that is 0.6 of the equator's width,
-/// below it, up to the equator.
-pub fn lower_zone() -> (f64, f64) {
-    (-(0.8_f64.asin()), 0.0)
 }
 
 /// The M5 PR 12 die blank: a unit cube with every edge blended at
@@ -583,7 +573,10 @@ pub fn filleted_die() -> Body<f64> {
         .expect("the die's square");
     let body = sweep::extrude(
         &prof,
-        sweep::Extrusion::straight(1.0, ExtrudeSide::Along),
+        sweep::Extrusion::Distance {
+            depth: 1.0,
+            side: ExtrudeSide::Along,
+        },
         Tol::witness(),
     )
     .expect("the cube")
@@ -892,27 +885,14 @@ pub fn nonuniform_loft() -> Body<f64> {
     // The `t` the doc comment derives above, ASKED rather than
     // re-derived (LIB-U5 deliverable 1).
     assert_eq!(
-        sweep::loft_parameters(
-            &sections,
-            &places,
-            &sweep::LoftMatch::InOrder,
-            2,
-            Tol::witness()
-        )
-        .expect("the sections skin"),
+        sweep::loft_parameters(&sections, &places, 2, Tol::witness()).expect("the sections skin"),
         vec![0.0, NONUNIFORM_T, 1.0],
         "the derived v-parameterization is no longer what the skin chose"
     );
-    sweep::loft_body::<f64>(
-        &sections,
-        &places,
-        &sweep::LoftMatch::InOrder,
-        2,
-        Tol::witness(),
-    )
-    .expect("the non-uniform loft builds")
-    .body
-    .into_body()
+    sweep::loft_body::<f64>(&sections, &places, 2, Tol::witness())
+        .expect("the non-uniform loft builds")
+        .body
+        .into_body()
 }
 
 /// The middle section's v-parameter, `(√73 / (√73 + √265) + 1/3) / 2`

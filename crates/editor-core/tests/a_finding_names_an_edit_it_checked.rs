@@ -22,7 +22,7 @@ use topo::Relation;
 
 /// The `unproven-coincidence` findings of `doc`, whose every node
 /// evaluates.
-pub(crate) fn unproven(doc: &ProfileDoc) -> Vec<CheckFinding> {
+fn unproven(doc: &ProfileDoc) -> Vec<CheckFinding> {
     let cfg = ChecksConfig {
         connectedness: Advisory::Off,
         at_rest: Severity::Off,
@@ -75,13 +75,19 @@ fn alike(a: &NamedCoincidence, b: &NamedCoincidence) -> bool {
 fn stands(a: &ProfileDoc, b: &ProfileDoc, placement: RecipeNodeId) -> bool {
     let [a, b] = [a, b].map(|doc| {
         editor_core::SolvedPoses::of(doc, &run(doc))
-            .relative(placement)
+            .relative_map(placement)
             .unwrap_or_else(|| panic!("{placement:?} stands its copy"))
     });
     let apart = |u: geom_core::Vec3<f64>, v: geom_core::Vec3<f64>| (u - v).norm() > 1e-9;
-    let axes = [(a.u(), b.u()), (a.v(), b.v()), (a.w(), b.w())];
-    (a.origin() - b.origin()).norm() <= 1e-9
-        && !axes.into_iter().any(|(u, v)| apart(u.get(), v.get()))
+    let (l, m) = (a.linear, b.linear);
+    ![
+        (l.c0, m.c0),
+        (l.c1, m.c1),
+        (l.c2, m.c2),
+        (a.translation, b.translation),
+    ]
+    .into_iter()
+    .any(|(u, v)| apart(u, v))
 }
 
 /// **`doc` with the edit `recourse` names made** through the public
@@ -160,7 +166,7 @@ fn lost<'f>(before: &[CheckFinding], after: &'f [CheckFinding]) -> Vec<&'f Check
 /// **Whether the edit `finding` names, made, establishes what it says is
 /// missing** ([`settles`]) and unproves nothing ([`lost`]); `None` where
 /// it names no particular edit.
-pub(crate) fn settled(doc: &ProfileDoc, finding: &CheckFinding) -> Option<bool> {
+fn settled(doc: &ProfileDoc, finding: &CheckFinding) -> Option<bool> {
     let edited = made(doc, found(finding).1)?;
     let after = unproven(&edited);
     Some(settles(finding, &after) && lost(&unproven(doc), &after).is_empty())
@@ -185,7 +191,6 @@ fn slab(r: &mut Recorder, (x0, x1): (f64, f64), h: f64) -> RecipeNodeId {
     r.insert(Node::Extrude {
         profile: p.into(),
         distance: len(h),
-        slide: editor_core::straight(),
     })
 }
 
@@ -248,7 +253,7 @@ fn ring(r: &mut Recorder, (inner, outer): (f64, f64), (lo, hi): (f64, f64)) -> R
     revolved(
         r,
         vec![
-            ProgramStep::Start(len2([inner, lo])),
+            ProgramStep::At(len2([inner, lo])),
             to(outer, lo),
             to(outer, hi),
             to(inner, hi),
@@ -595,7 +600,6 @@ fn a_variable_two_slots_read_is_not_the_one_to_leave() {
             Node::Extrude {
                 profile: profile.into(),
                 distance: Formula::var(var, Dimension::Length),
-                slide: editor_core::straight(),
             },
         )
         .0
@@ -644,14 +648,15 @@ const NAMED: [(&str, [usize; 2]); 5] = [
 ];
 
 /// Whether this law leaves out the corpus document `name`:
-/// the door's replay of the two dice, `die` and the composed one's tour,
-/// costs minutes each, of which `die` is offered five variable edits.
+/// `cone_on_sphere`'s checks do not run at `f64`, and the door's replay of
+/// the two dice, `die` and the composed one's tour, costs minutes each, of
+/// which `die` is offered five variable edits.
 ///
 /// The tour is told by its ending. CI's per-PR slow set runs every row of
 /// a name that an added line spells, and two sweeps' rows of the tour's
 /// name need some 12 GB each.
 fn left_out(name: &str) -> bool {
-    name == "die" || name.ends_with("_tour")
+    ["cone_on_sphere", "die"].contains(&name) || name.ends_with("_tour")
 }
 
 /// How many tests the corpus is dealt over.
@@ -771,7 +776,6 @@ fn on_a_slope(at: [f64; 2]) -> ProfileDoc {
     let wedge = r.insert(Node::Extrude {
         profile: p.into(),
         distance: len(1.0),
-        slide: editor_core::straight(),
     });
     let block = slab(&mut r, (0.0, 1.0), 0.5);
     let mut placed = by_values([0.0, 0.0, 0.25], Formula::zero(Dimension::Angle));

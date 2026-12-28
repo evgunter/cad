@@ -432,16 +432,6 @@ impl Say for Reason<'_> {
                 "{STALL_LEVELS} halvings past a width of {} decided nothing",
                 props::shown_text(self.unit, *width)
             ),
-            Unproven::Depth {
-                max_depth,
-                stopped_on,
-            } => {
-                write!(
-                    out,
-                    "the search halved this side as finely as it may ({max_depth} halvings), and "
-                )?;
-                deciding(out, by, stopped_on)
-            }
             Unproven::Floor(floor) => match floor {
                 RefusalReason::SliverTerminal { .. } => {
                     out.write_str("a decision here sits within tolerance of its boundary")
@@ -744,7 +734,7 @@ mod tests {
                 node,
                 role: geom_core::k_stats::Role::Choice,
                 flip: editor_core::resolve::VerdictFlip {
-                    predicate: profile::Gate::PathJunctionTurn.erased(),
+                    predicate: profile::Gate::SegmentGap.erased(),
                     from: geom_core::Sign::Negative,
                     to: geom_core::Sign::Positive,
                 },
@@ -776,7 +766,7 @@ mod tests {
             ),
             (
                 Unproven::Floor(RefusalReason::SliverTerminal {
-                    predicate: profile::Gate::PathJunctionTurn.erased(),
+                    predicate: profile::Gate::SegmentGap.erased(),
                 }),
                 "a decision here sits within tolerance of its boundary",
             ),
@@ -795,13 +785,13 @@ mod tests {
                 "the solver may have no solution over part of this ground",
             ),
             (
-                Unproven::Depth {
-                    max_depth: 32,
-                    stopped_on: Deciding {
+                Unproven::Floor(RefusalReason::Budget {
+                    kind: BudgetKind::Depth { max_depth: 32 },
+                    stopped_on: Some(Deciding {
                         node,
                         unsettled: Unsettled::Undecided,
-                    },
-                },
+                    }),
+                }),
                 &format!(
                     "the search halved this side as finely as it may (32 halvings), and {called} \
                      does not settle"

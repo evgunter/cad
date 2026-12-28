@@ -94,7 +94,7 @@ impl<'r, T: Real> DoorReach<'r, T> {
                 debug_assert!(
                     [a, b].iter().all(|s| matches!(
                         s,
-                        Surface::Cone(_) | Surface::Sphere { .. } | Surface::Torus { .. }
+                        Surface::Cone { .. } | Surface::Sphere { .. } | Surface::Torus { .. }
                     )),
                     "a coaxial door reads a cone and a sphere or a torus"
                 );

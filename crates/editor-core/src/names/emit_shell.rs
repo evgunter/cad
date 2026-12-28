@@ -9,18 +9,18 @@
 //!
 //! | record row | result entity | role |
 //! |---|---|---|
-//! | `outer` (survivors keep operand keys) | outer wall face | its own name, passed on (N1) |
+//! | `outer` (survivors keep operand keys) | outer wall face | [`RoleSeg::From`] |
 //! | `inner`, `inner_edges`, `inner_vertices` | cavity twin | [`RoleSeg::Inner`] |
 //! | `rims[i].rim` | the chart's annular rim face | [`RoleSeg::Rim`] of `sources[0]`'s name — `RimNaming::sources` preserves designation order, which is what makes "the first designated face" a fact of the record |
 //! | `rims[i].sources[1..]`, where live | a seamed band's other branch faces | [`RoleSeg::Rim`] of each one's own name |
 //! | `rims[i].ring_edges` / `ring_vertices` | the rim's ring | rows of `inner_edges` / `inner_vertices` verbatim, so `Inner` of the boundary edge — no second role |
 //! | `rims[i].holes[j].face` | a promoted hole annulus, or the second band of a chart that wraps between two boundaries | [`RoleSeg::HoleRim`], `j` in pairing order |
-//! | `rims[i].seam_pieces` | the pieces a band's divided seam became | each the divided edge's own name (or its twin's `Inner` on a void) as a piece: its line + `Fragment(Ends)` (`emit_topo::name_edge_pieces`) |
+//! | `rims[i].seam_pieces` | the pieces a band's divided seam became | each the divided edge's own name (its `From`, or its twin's `Inner` on a void) as a piece: its line + `Fragment(Ends)` (`emit_topo::name_edge_pieces`) |
 //! | `dead` | nothing | nothing — a designated face's own name VANISHES |
 //! | `edge_joins` | an edge the closing join made | its input edges' names: the one it covers, or a [`RoleSeg::Merged`] set of each covered edge's name by the rows above |
 //!
-//! Every surviving edge and vertex is a source entity under its own
-//! name: the rim face keeps its designated face's
+//! Every surviving edge and vertex is a source entity carried through
+//! ([`RoleSeg::From`]): the rim face keeps its designated face's
 //! outer loop, so those edges are the operand's, and every other
 //! surviving edge or vertex is the outer wall's — save a divided seam's
 //! pieces, which its `seam_pieces` row names as pieces.
@@ -70,10 +70,10 @@ use std::sync::Arc;
 
 use topo::{Body, EdgeKey, FaceKey, ShellNaming, VertexKey};
 
-use super::defer::{Lineage, TieRows, put as put_row, upstream_name};
+use super::defer::{TieRows, put as put_row, upstream_name};
 use super::emit::{NamingError, ent, name1};
-use super::role::{EntityKind, NameRef, RoleSeg};
-use super::table::{EntityKey, NameTable, Stretch};
+use super::role::{EntityKind, RoleSeg};
+use super::table::{EntityKey, NameTable};
 use crate::node::RecipeNodeId;
 
 /// Names one shell result.
@@ -98,6 +98,7 @@ use crate::node::RecipeNodeId;
 pub(crate) fn name_shell<T: geom_core::Real>(
     node: RecipeNodeId,
     target_node: RecipeNodeId,
+    target_read: crate::VarId,
     target: &NameTable,
     body: &Body<T>,
     rec: &ShellNaming,
@@ -110,12 +111,11 @@ pub(crate) fn name_shell<T: geom_core::Real>(
     let up_v = |k: VertexKey| up(EntityKey::Vertex(k));
 
     // ---- The mints, by role. ----
-    let mut minted: BTreeMap<EntityKey, (NameRef, Lineage)> = BTreeMap::new();
+    let mut minted: BTreeMap<EntityKey, (RoleSeg, bool)> = BTreeMap::new();
     let mut put = |key: EntityKey, seg: RoleSeg, tied: bool| -> Result<(), NamingError> {
         // Two records for one key is an emission bug, not a tie: the
         // doors mint each entity once.
-        let name = NameRef::new(name1(key.kind(), node, seg));
-        if minted.insert(key, (name, Lineage::minted(tied))).is_some() {
+        if minted.insert(key, (seg, tied)).is_some() {
             unreachable!(
                 "the shell's record mints {key:?} twice, though the shell door mints each \
                  entity once and records it as it mints"
@@ -195,33 +195,24 @@ pub(crate) fn name_shell<T: geom_core::Real>(
     // in the body, so their rows are never consulted.
     let joined = super::join_names::name_joins(node, body, &rec.edge_joins, |m| {
         Ok(match minted.get(&EntityKey::Edge(m)) {
-            Some((name, lineage)) => super::join_names::Member::Image {
-                name: name.clone(),
-                lineage: *lineage,
+            Some((seg, tied)) => super::join_names::Member::Image {
+                seg: seg.clone(),
+                tied: *tied,
             },
             None => {
                 let u = up_e(m)?;
                 super::join_names::Member::Image {
-                    lineage: u.passed(),
-                    name: u.name,
+                    seg: RoleSeg::From {
+                        read: target_read,
+                        of: u.name,
+                    },
+                    tied: u.tied,
                 }
             }
         })
     })?;
     // The joined names replace whatever the rows gave the kept edge.
     minted.extend(joined);
-
-    // ---- What each edge of the target came to. ----
-    let mut edges = super::join_names::kept_edges(&rec.edge_joins, &minted, |m| {
-        target.name_ref_of(&ent(0, EntityKey::Edge(m)))
-    });
-    for rim in &rec.rims {
-        if rim.side == topo::RimShell::Outer {
-            for &(piece, source) in &rim.seam_pieces {
-                edges.push(source, Stretch::Part(piece));
-            }
-        }
-    }
 
     // ---- The table: the body row, then every output entity. ----
     let mut t = NameTable::new();
@@ -230,27 +221,37 @@ pub(crate) fn name_shell<T: geom_core::Real>(
         name1(EntityKind::Body, node, RoleSeg::OutputBody),
         ent(0, EntityKey::Body),
     )?;
-    let mut rows: Vec<EntityKey> = Vec::new();
-    rows.extend(body.faces().map(|(k, _)| EntityKey::Face(k)));
-    rows.extend(body.edges().map(|(k, _)| EntityKey::Edge(k)));
-    rows.extend(body.vertices().map(|(k, _)| EntityKey::Vertex(k)));
+    let mut rows: Vec<(EntityKind, EntityKey)> = Vec::new();
+    rows.extend(
+        body.faces()
+            .map(|(k, _)| (EntityKind::Face, EntityKey::Face(k))),
+    );
+    rows.extend(
+        body.edges()
+            .map(|(k, _)| (EntityKind::Edge, EntityKey::Edge(k))),
+    );
+    rows.extend(
+        body.vertices()
+            .map(|(k, _)| (EntityKind::Vertex, EntityKey::Vertex(k))),
+    );
     // A DIVIDED seam's pieces are named as pieces once their ends are
     // named, below; the row pass skips them. Each source seam's pieces,
     // in the record's order, and the name the divided edge carried.
-    let mut divided: BTreeMap<EdgeKey, (NameRef, bool, Vec<EdgeKey>)> = BTreeMap::new();
+    let mut divided: BTreeMap<EdgeKey, (RoleSeg, bool, Vec<EdgeKey>)> = BTreeMap::new();
     for rim in &rec.rims {
         for &(piece, source) in &rim.seam_pieces {
             let entry = match divided.entry(source) {
                 std::collections::btree_map::Entry::Occupied(o) => o.into_mut(),
                 std::collections::btree_map::Entry::Vacant(v) => {
                     let u = up_e(source)?;
-                    let name = match rim.side {
-                        topo::RimShell::Outer => u.name,
-                        topo::RimShell::Void => {
-                            NameRef::new(name1(EntityKind::Edge, node, RoleSeg::Inner(u.name)))
-                        }
+                    let seg = match rim.side {
+                        topo::RimShell::Outer => RoleSeg::From {
+                            read: target_read,
+                            of: u.name,
+                        },
+                        topo::RimShell::Void => RoleSeg::Inner(u.name),
                     };
-                    v.insert((name, u.tied, Vec::new()))
+                    v.insert((seg, u.tied, Vec::new()))
                 }
             };
             entry.2.push(piece);
@@ -265,12 +266,12 @@ pub(crate) fn name_shell<T: geom_core::Real>(
     // A surviving FACE has a row of its own to answer to: `outer`
     // lists every non-designated source face, result key first.
     let outer: BTreeSet<FaceKey> = rec.outer.iter().map(|&(result, _)| result).collect();
-    for key in rows {
+    for (kind, key) in rows {
         if matches!(key, EntityKey::Edge(e) if pieces.contains(&e)) {
             continue;
         }
-        let (name, lineage) = match minted.get(&key) {
-            Some((name, lineage)) => (name.clone(), *lineage),
+        let (seg, from_tie) = match minted.get(&key) {
+            Some((seg, tied)) => (seg.clone(), *tied),
             None => {
                 let (dead, listed) = match key {
                     EntityKey::Face(k) => (retired_f.contains(&k), outer.contains(&k)),
@@ -291,22 +292,34 @@ pub(crate) fn name_shell<T: geom_core::Real>(
                     );
                 }
                 let u = up(key)?;
-                (u.name.clone(), u.passed())
+                (
+                    RoleSeg::From {
+                        read: target_read,
+                        of: u.name,
+                    },
+                    u.tied,
+                )
             }
         };
-        put_row(&mut t, &mut tie, lineage, name, ent(0, key))?;
+        put_row(
+            &mut t,
+            &mut tie,
+            from_tie,
+            name1(kind, node, seg),
+            ent(0, key),
+        )?;
     }
     // Two stages: the pieces read their end vertices' names off the
     // table the first flush fills, and the second must precede the
     // totality check, which reads the table it drains into.
     tie.flush(&mut t)?;
     let mut named_pieces = super::emit_topo::EdgePieces::default();
-    for (name, tied, edges) in divided.into_values() {
+    for (seg, tied, edges) in divided.into_values() {
         super::emit_topo::name_edge_pieces(
             &mut named_pieces,
             &t,
             tied,
-            &name,
+            &name1(EntityKind::Edge, node, seg),
             (body, 0),
             &edges,
             super::emit_topo::Lone::Piece,
@@ -314,7 +327,6 @@ pub(crate) fn name_shell<T: geom_core::Real>(
     }
     named_pieces.mint(&mut t, &mut tie)?;
     tie.flush(&mut t)?;
-    t.keep_left(target, &edges);
     let t = super::emit::finish(t, body, 0)?;
     Ok(Arc::new(t))
 }

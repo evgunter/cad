@@ -150,7 +150,7 @@ fn in_band(result: Result<Filleted<f64>, BlendRefusal>, what: &str) -> (f64, Str
             };
             assert_eq!(
                 source.predicate,
-                geom_brep::WedgeRead::SecondOrder.erased(),
+                Some(geom_brep::WedgeRead::SecondOrder.erased()),
                 "{what}"
             );
             let ErrorTextReading::Value(m) = source.margin.diagnostic_f64_for_error_text() else {

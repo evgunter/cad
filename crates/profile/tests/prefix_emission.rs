@@ -14,7 +14,7 @@ use profile::path::program::{
     Emission, PieceCarrier, PieceEmission, PrefixEmission, prefix_emission,
 };
 use profile::{
-    ArcSide, ClosedLoop, Piece, PieceRole, ReplayStructure, Start, Step, Sweep, Target, Verb, start,
+    ArcSide, ClosedLoop, Open, Piece, PieceRole, ReplayStructure, Start, Step, Sweep, Target, Verb,
 };
 
 /// The emission at `T` of every prefix of `program`, the empty one
@@ -202,7 +202,7 @@ fn pin<T: profile::ArcCarrierScalar + Bounds>(
 /// [`Arm::Chord`] retrim, which the coverage corpus does not reach.
 fn arc_incoming_seam() -> ClosedLoop<f64> {
     let w = Tol::witness();
-    start(Point2::new(0.0, 0.0))
+    Open.at(Point2::new(0.0, 0.0))
         .angle(0.0, w)
         .unwrap()
         .line(3.0, w)
@@ -346,14 +346,13 @@ fn no_later_step_moves_an_emitted_pieces_start() {
     }
 }
 
-/// `line(2).tangent().fillet(0.5).toward(0, 1).to(…)`: the fillet rounds the
+/// `line(2).fillet(0.5).toward(0, 1).to(…)`: the fillet rounds the
 /// corner at (2, 0), its arc about (2, 0.5) from (2, 0) to (2.5, 0.5).
 fn rounded(far_end: Point2<f64>) -> Vec<Step<f64>> {
     vec![
-        Step::Start(Point2::new(0.0, 0.0)),
+        Step::At(Point2::new(0.0, 0.0)),
         Step::Angle(0.0),
         Step::Line(2.0),
-        Step::Tangent,
         Step::Fillet { radius: 0.5 },
         Step::Toward { dx: 0.0, dy: 1.0 },
         Step::FarEndTo(far_end),
@@ -395,7 +394,7 @@ fn arc(e: PieceEmission<f64>) -> (f64, f64, f64, f64) {
 #[test]
 fn a_fillets_pieces_are_emitted_where_its_arrival_is_bound() {
     let program = rounded(Point2::new(2.5, 2.0));
-    let at_fillet = prefix_emission(&program[..5], None, tol()).expect("replays");
+    let at_fillet = prefix_emission(&program[..4], None, tol()).expect("replays");
     assert_eq!(
         straight(emitted(&at_fillet, 2, PieceRole::Leg)),
         (0.0, 0.0, 1.0, 0.0),
@@ -403,15 +402,15 @@ fn a_fillets_pieces_are_emitted_where_its_arrival_is_bound() {
     );
     for piece in [
         Piece {
-            step: 4,
+            step: 3,
             role: PieceRole::RunIn,
         },
         Piece {
-            step: 4,
+            step: 3,
             role: PieceRole::Arc,
         },
         Piece {
-            step: 6,
+            step: 5,
             role: PieceRole::Leg,
         },
     ] {
@@ -420,14 +419,14 @@ fn a_fillets_pieces_are_emitted_where_its_arrival_is_bound() {
             "{piece} before its arrival is bound"
         );
     }
-    let at_far_end = prefix_emission(&program[..7], None, tol()).expect("replays");
+    let at_far_end = prefix_emission(&program[..6], None, tol()).expect("replays");
     assert_eq!(
-        arc(emitted(&at_far_end, 4, PieceRole::Arc)),
+        arc(emitted(&at_far_end, 3, PieceRole::Arc)),
         (2.0, 0.0, 2.0, 0.5),
         "the fillet arc springs off the leg's end, about its centre"
     );
     assert_eq!(
-        straight(emitted(&at_far_end, 6, PieceRole::Leg)),
+        straight(emitted(&at_far_end, 5, PieceRole::Leg)),
         (2.5, 0.5, 0.0, 1.0),
         "the far end's leg leaves the arc's end along the arrival"
     );
@@ -444,7 +443,7 @@ fn a_piece_its_fit_leaves_undrawn_is_reported_from_its_construction() {
     let whole = prefix_emission(&run_in_zero, None, tol()).expect("replays");
     let (_, structure) = profile::replay_recording(&run_in_zero, tol()).expect("closes");
     let run_in = Piece {
-        step: 4,
+        step: 3,
         role: PieceRole::RunIn,
     };
     assert!(
@@ -452,7 +451,7 @@ fn a_piece_its_fit_leaves_undrawn_is_reported_from_its_construction() {
         "the run in is no segment"
     );
     assert_eq!(
-        straight(emitted(&whole, 4, PieceRole::RunIn)),
+        straight(emitted(&whole, 3, PieceRole::RunIn)),
         (2.0, 0.0, 1.0, 0.0),
         "the undrawn run in"
     );
@@ -461,7 +460,7 @@ fn a_piece_its_fit_leaves_undrawn_is_reported_from_its_construction() {
     let whole = prefix_emission(&leg_zero, None, tol()).expect("replays");
     let (_, structure) = profile::replay_recording(&leg_zero, tol()).expect("closes");
     let leg = Piece {
-        step: 6,
+        step: 5,
         role: PieceRole::Leg,
     };
     assert!(
@@ -469,7 +468,7 @@ fn a_piece_its_fit_leaves_undrawn_is_reported_from_its_construction() {
         "the far end's leg is no segment"
     );
     assert_eq!(
-        straight(emitted(&whole, 6, PieceRole::Leg)),
+        straight(emitted(&whole, 5, PieceRole::Leg)),
         (2.5, 0.5, 0.0, 1.0),
         "the undrawn far-end leg"
     );

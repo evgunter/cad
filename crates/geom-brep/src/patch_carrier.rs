@@ -87,7 +87,7 @@ fn distance_sup_on(patch: &NurbsSurface<f64>, surface: &Surface<f64>, locus: Loc
     let Ok(data) = SurfaceCertData::new(
         patch.knots_u_f64_interim(),
         patch.knots_v_f64_interim(),
-        patch.weights(),
+        patch.weights_f64_interim(),
         &coords,
     ) else {
         return f64::NAN;
@@ -225,10 +225,12 @@ mod tests {
                 let center = frame.origin();
                 ((p - center).norm() - radius.get()).abs()
             }
-            Surface::Cone(cone) => {
-                let (apex, axis) = (cone.apex(), cone.axis());
+            Surface::Cone {
+                frame, half_angle, ..
+            } => {
+                let (apex, axis) = (frame.origin(), frame.axis());
                 let (rho, h) = rho_h(p, apex, axis);
-                let (s, c) = cone.slope().sin_cos();
+                let (s, c) = half_angle.sin_cos();
                 // The two generator rays of the meridian half-plane.
                 let ray = |dir: (f64, f64)| {
                     let t = rho * dir.0 + h * dir.1;
@@ -284,10 +286,10 @@ mod tests {
 
     fn cone(half_angle: f64, apex: Point3<f64>) -> Surface<f64> {
         let (axis, u_ref) = y_axis();
-        Surface::Cone(geom::Cone::at_apex(
-            geom::Frame::new(apex, axis, u_ref),
-            geom::ConeSlope::fixture_half_angle(half_angle),
-        ))
+        Surface::Cone {
+            frame: geom::Frame::new(apex, axis, u_ref),
+            half_angle: geom::HalfAngle::fixture(half_angle),
+        }
     }
 
     fn cylinder_z(radius: f64) -> Surface<f64> {

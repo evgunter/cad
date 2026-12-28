@@ -27,7 +27,7 @@ compounding insertion width. It fell about two orders:
 | `sweep` `m8_4_intersection_iso::seam_at_eps` | ~6.22e-12 m | **5.4680709999176037e-14 m** | attaches at ε_in ≥ 1e-9 | ε_in ≥ 1e-13 |
 | `sweep` `review_probes_m8_4::probe_e_reversed_chart_takes_the_backward_candidate` | ~6.22e-12 m | **5.472048160373179e-14 m** | ε_in ≥ 1e-9 | ε_in ≥ 1e-13 |
 | `step-import` `recognize_pins::the_integral_mixed_body_imports_first_class_with_a_charted_seam` | ~6.2e-12 m | **3.5528237131349995e-14 m** | ε_in ≥ 1e-9 | ε_in ≥ 1e-13 |
-| `step-import` `recognize_pins::the_mixed_arc_prism_imports_first_class_each_wall_edge_its_walls_iso` | ~6.3e-12 m (6.3156e-12 in the payload) | **3.5528237131349995e-14 m** | ε_in ≥ 1e-9 | ε_in ≥ 1e-13 |
+| `step-import` `recognize_pins::the_mixed_arc_prism_imports_first_class_over_the_intersection_pcurve_arm` | ~6.3e-12 m (6.3156e-12 in the payload) | **3.5528237131349995e-14 m** | ε_in ≥ 1e-9 | ε_in ≥ 1e-13 |
 
 Measured by driving each row at `CAD_TOLERANCE_EPS` 1e-12, 1e-13 and
 1e-14 in release. All six tests (the three `m8_4_intersection_iso` rows

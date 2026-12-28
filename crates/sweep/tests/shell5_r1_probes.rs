@@ -394,7 +394,10 @@ fn r1p6_open_a_void_ceiling_with_a_pillar_through_it() {
     };
     let holed = extrude(
         &profile,
-        Extrusion::straight(2.0, ExtrudeSide::Along),
+        Extrusion::Distance {
+            depth: 2.0,
+            side: ExtrudeSide::Along,
+        },
         tol(),
     )
     .expect("the holed box extrudes")

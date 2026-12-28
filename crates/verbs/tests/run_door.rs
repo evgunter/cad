@@ -193,7 +193,6 @@ fn the_boolean_dispatch_is_the_boolean_door() {
         naming,
         verdicts: _,
         holdings: _,
-        lost,
     } = via.record;
     assert_eq!(door.kind, kind, "the result classification is carried");
     assert_eq!(
@@ -201,15 +200,6 @@ fn the_boolean_dispatch_is_the_boolean_door() {
         format!("{naming:?}"),
         "the birth record is carried across, not rebuilt"
     );
-    assert!(!naming.discards.is_empty(), "the premise: it lost a face");
-    for row in &naming.discards {
-        let region = lost.of(row);
-        assert_eq!(
-            region.region().cell(),
-            topo::RegionCell::Face(row.face),
-            "the region of each discard is carried"
-        );
-    }
 }
 
 /// **The typed empty success crosses as itself** (F8: ∅ is a value,
@@ -515,13 +505,16 @@ fn the_extrude_dispatch_is_the_extrude_door() {
     let profile = disc(0.5);
     let door = sweep::extrude(
         &profile,
-        Extrusion::straight(1.0, ExtrudeSide::Along),
+        Extrusion::Distance {
+            depth: 1.0,
+            side: ExtrudeSide::Along,
+        },
         tol(),
     )
     .unwrap();
     let via = Extrude {
         distance: 1.0,
-        slide: None,
+        side: ExtrudeSide::Along,
     }
     .run_profile(&profile, tol())
     .unwrap();
@@ -581,13 +574,16 @@ fn a_sweep_refusal_crosses_the_dispatch_unaltered() {
     let profile = disc(0.5);
     let door = sweep::extrude(
         &profile,
-        Extrusion::straight(0.0, ExtrudeSide::Along),
+        Extrusion::Distance {
+            depth: 0.0,
+            side: ExtrudeSide::Along,
+        },
         tol(),
     )
     .unwrap_err();
     let via = Extrude {
         distance: 0.0,
-        slide: None,
+        side: ExtrudeSide::Along,
     }
     .run_profile(&profile, tol())
     .unwrap_err();

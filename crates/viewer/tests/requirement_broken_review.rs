@@ -116,7 +116,6 @@ fn lifted_fins(rising: bool) -> (String, &'static str, String) {
             Node::Extrude {
                 profile: profile.into(),
                 distance: len(size[2]),
-                slide: pncad::document::straight(),
             },
             tol,
         )
@@ -165,9 +164,9 @@ fn lifted_fins(rising: bool) -> (String, &'static str, String) {
     session.pump();
     session.pump();
     // Each offer is tried before it is made: asked once, then drawn.
-    let _ = viewer::test_support::finding_offers(session.whole_run());
+    let _ = viewer::test_support::finding_offers(session.current());
     session.pump();
-    let assert = viewer::test_support::finding_offers(session.whole_run())
+    let assert = viewer::test_support::finding_offers(session.current())
         .expect("checked")
         .into_iter()
         .flatten()
@@ -180,7 +179,7 @@ fn lifted_fins(rising: bool) -> (String, &'static str, String) {
         .unwrap_or_else(|| {
             panic!(
                 "the window offers it: {:?}",
-                viewer::test_support::finding_offers(session.whole_run())
+                viewer::test_support::finding_offers(session.current())
             )
         });
     performed(&mut session, assert);
@@ -432,7 +431,6 @@ fn a_broken_requirement_on_one_member_marks_that_member_alone() {
             Node::Extrude {
                 profile: profile.into(),
                 distance: len(0.01),
-                slide: pncad::document::straight(),
             },
             tol,
         )

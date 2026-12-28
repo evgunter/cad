@@ -426,7 +426,10 @@ fn the_mixed_corner_recourse_is_followable_as_written() {
         .expect("the L is a valid profile");
     let bracket = extrude(
         &profile,
-        Extrusion::straight(1.0, ExtrudeSide::Along),
+        Extrusion::Distance {
+            depth: 1.0,
+            side: ExtrudeSide::Along,
+        },
         Tol::witness(),
     )
     .expect("the bracket extrudes")

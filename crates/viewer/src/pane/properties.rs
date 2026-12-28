@@ -5,8 +5,9 @@
 
 use eframe::egui;
 use pncad::document::{
-    BoundShape, Claim, Dimension, Doc, Evaluation, Formula, FreeVar, HeldNodes, MateRef, Node,
-    OperandSlot, ProfileProgram, RecipeNodeId, Said, Sentence, SlotId, Speaker, VarId, VarName,
+    BoundShape, Claim, Dimension, Doc, Evaluation, Formula, Frame, FreeVar, HeldNodes, MateRef,
+    Node, OperandSlot, ProfileProgram, RecipeNodeId, Said, Sentence, SlotId, Speaker, VarId,
+    VarName,
 };
 use pncad::quantity::UnitDef;
 use pncad::select::Resolution;
@@ -18,11 +19,12 @@ use crate::drafts::{
 };
 use crate::forms::FieldWriting;
 use crate::frame::Tone;
+use crate::generation::{Settled, Waits};
 use crate::nodes::PickedName;
-use crate::nodes::Settled;
 use crate::props::{self, Notation, SlotDriver, SlotRow, SlotValue, VariableRow};
 use crate::session::{
-    NamingEntry, RangeTarget, Refusal, Selection, SessionOp, Standing, ValueGestureName,
+    NamingEntry, NodeKindWanted, RangeTarget, Refusal, Selection, SessionOp, Standing,
+    ValueGestureName, admits,
 };
 use crate::theme::Theme;
 use crate::tools::{Edited, ToolKind};
@@ -192,7 +194,7 @@ impl ViewerBehavior<'_> {
         // the product's door, the steps a placed copy offers. The
         // product's and the copy's each draw their sentence and their
         // act as blocks apart.
-        super::hold::block(ui, "outline_acts", |ui| self.outline_acts_ui(ui));
+        super::hold::block(ui, "sweep", |ui| self.sweep_ui(ui));
         self.product_ui(ui);
         self.placement_ui(ui);
         match selection {
@@ -336,7 +338,7 @@ impl ViewerBehavior<'_> {
     }
 
     /// **What edits `node`**, as one value ([`EditSurface`]): the
-    /// profile editor where it can hold the profile, or the path — one it
+    /// profile editor where it can hold the profile — a profile it
     /// cannot hold is edited by its slot rows, under why — else its slot
     /// rows, a placement's, or nothing. A query: it asks whether the
     /// editor could hold the profile ([`crate::sketch::held_written`])
@@ -344,14 +346,13 @@ impl ViewerBehavior<'_> {
     fn edit_surface(&self, node: RecipeNodeId) -> EditSurface {
         let doc = self.session.committed_doc();
         let rows = props::slot_rows(self.session.doc(), node);
-        if let Some((read, _)) = crate::sketch::steps_of(doc, node) {
+        if admits(doc, node, NodeKindWanted::Profile) {
             return match crate::sketch::held_written(doc, node) {
                 Ok(_) => EditSurface::Profile,
                 Err(refusal) => EditSurface::Slots {
                     rows,
                     unheld: Some(format!(
-                        "the {noun} editor cannot hold this {noun}: {refusal}",
-                        noun = read.noun()
+                        "the profile editor cannot hold this profile: {refusal}"
                     )),
                 },
             };
@@ -374,8 +375,7 @@ impl ViewerBehavior<'_> {
                 if let Some(unheld) = unheld {
                     crate::widgets::message_toned(ui, unheld, &self.theme, Tone::Actionable);
                 }
-                self.match_row_ui(ui, node);
-                let flip = (self.axis_row_ui(ui, node)).or_else(|| self.lean_row_ui(ui, node));
+                let flip = self.axis_row_ui(ui, node);
                 self.slot_rows_ui(ui, node, &rows);
                 // After the rows, whose fields enter what was typed in
                 // them as the press leaves them.
@@ -441,11 +441,8 @@ impl ViewerBehavior<'_> {
         }
         let drawn = drawn_on_ui(ui, self.session, node, tol, self.ops);
         if let Some(tool) = repick.or(drawn) {
-            // A member's names are the family's, which the last run that has
-            // the reader has too.
-            let run = (self.session.picked_in(node)).or_else(|| self.session.evaluation());
             self.tools
-                .open_repick(tool.reading(self.session.committed_doc(), run));
+                .open_repick(tool.reading(self.session.committed_doc(), self.session.evaluation()));
         }
     }
 
@@ -772,13 +769,10 @@ impl ViewerBehavior<'_> {
         }
     }
 
-    /// **The axis a node turns about, as a row above its values**: the
-    /// line in words ([`crate::axispick::axis_said`]), and, for a revolve,
-    /// the door that picks another in the picture, and **Flip**, which
-    /// turns it the other way by negating its angle. A screw's row says its
-    /// axis alone: the axis tool re-points a revolve
-    /// ([`crate::axispick::AxisTool::of`]), and a screw's hand is its
-    /// climb's sign. Nothing for a node with no such line. The
+    /// **A revolve's axis, as a row above its values**: the line it turns
+    /// about in words ([`crate::axispick::axis_said`]), the door that picks
+    /// another in the picture, and **Flip**, which turns it the other way
+    /// by negating its angle. Nothing for a node with no such line. The
     /// numbers a moved axis has are rows of their own under it. Answers a
     /// press of Flip, for the caller to push once the angle's own field is
     /// drawn.
@@ -786,13 +780,9 @@ impl ViewerBehavior<'_> {
     fn axis_row_ui(&mut self, ui: &mut egui::Ui, node: RecipeNodeId) -> Option<SessionOp> {
         let doc = self.session.committed_doc();
         let said = crate::axispick::axis_said(doc, node)?;
-        let tool = crate::axispick::AxisTool::of(doc, node);
         let (mut pick, mut flip) = (false, false);
         crate::widgets::row(ui, |ui| {
             ui.label(format!("{AXIS_ROW}: {said}"));
-            if tool.is_none() {
-                return;
-            }
             pick = (ui.small_button(PICK_AXIS))
                 .on_hover_text("click the line it turns about in the picture")
                 .clicked();
@@ -800,37 +790,12 @@ impl ViewerBehavior<'_> {
                 .on_hover_text("turn the other way about the same line: the angle is negated")
                 .clicked();
         });
-        if pick && let Some(tool) = tool {
+        if pick && let Some(tool) = crate::axispick::AxisTool::of(doc, node) {
             self.tools.open_axis(tool);
         }
         flip.then_some(SessionOp::NegateSlot {
             node,
             slot: SlotId::RevolveAngle,
-        })
-    }
-
-    /// **A draft's lean, as a row above its angle**: **Flip** leans the
-    /// walls the other way by negating the angle. Nothing for any other
-    /// node. Answers a press as [`Self::axis_row_ui`] does.
-    #[must_use = "a press of Flip does nothing until its op is pushed"]
-    fn lean_row_ui(&self, ui: &mut egui::Ui, node: RecipeNodeId) -> Option<SessionOp> {
-        let Some(Node::Draft { .. }) = self.session.committed_doc().node(node) else {
-            return None;
-        };
-        let mut flip = false;
-        crate::widgets::row(ui, |ui| {
-            ui.label("which way the walls lean")
-                .on_hover_text(crate::drafttool::FROM_THE_PULL);
-            flip = (ui.small_button(FLIP))
-                .on_hover_text(format!(
-                    "lean the walls the other way: the angle is negated; {}",
-                    crate::drafttool::FROM_THE_PULL
-                ))
-                .clicked();
-        });
-        flip.then_some(SessionOp::NegateSlot {
-            node,
-            slot: SlotId::DraftAngle,
         })
     }
 
@@ -1119,7 +1084,7 @@ impl ViewerBehavior<'_> {
             }),
             EntryField::Placed { placement, field } => {
                 let editor = self.placing(*placement)?;
-                if editor.holds_changes() || self.session.run_for_draft(editor).is_err() {
+                if self.session.busy() || editor.holds_changes() {
                     return None;
                 }
                 let by = crate::session::parse_text_naming(doc, text, (name, dimension))?;
@@ -1429,18 +1394,13 @@ impl ViewerBehavior<'_> {
                     match held.answer {
                         None => {
                             let button = egui::Button::new("Into a space of its own");
-                            let waits = held.waits.map(|waits| waits.said(doc));
-                            if crate::widgets::gated_button(ui, button, waits.as_deref(), None) {
+                            let waits = held.waits.map(Waits::words);
+                            if crate::widgets::gated_button(ui, button, waits, None) {
                                 self.ops.push(SessionOp::IntoOwnSpace { placement: node });
                             }
                         }
                         Some(steps) => {
-                            crate::widgets::trial_words(
-                                ui,
-                                &steps,
-                                held.waits.map(|waits| waits.said(doc)),
-                                &self.theme,
-                            );
+                            crate::widgets::trial_words(ui, &steps, held.waits, &self.theme);
                         }
                     }
                 }
@@ -1450,7 +1410,7 @@ impl ViewerBehavior<'_> {
                     .unseen_display
                     .moved
                     .get(key)
-                    .map_or([0.0; 3], |frame| frame.origin().to_array());
+                    .map_or([0.0; 3], |frame| frame.translation);
                 free_move_probe(ui, node, current, *self.notation, self.ops);
             }
             None => {}
@@ -1472,13 +1432,8 @@ impl ViewerBehavior<'_> {
         // changes, or an offer arriving ahead, moves no button.
         let mut seen: Vec<(String, usize)> = Vec::new();
         let offers = self.session.placement_offers(node);
-        let doc = self.session.committed_doc();
-        let waits = (offers.waits).map(|waits| waits.said(doc));
+        let waits = offers.waits.map(Waits::words);
         for offer in offers.answer {
-            // A way to a node reads the document alone, and changes nothing.
-            let leads = matches!(&offer.op, SessionOp::Follow(Selection::Node(to))
-                if doc.node(*to).is_some());
-            let waits = waits.as_deref().filter(|_| !leads);
             let count = match seen.iter_mut().find(|(label, _)| *label == offer.label) {
                 Some((_, count)) => {
                     *count += 1;
@@ -1563,13 +1518,13 @@ impl ViewerBehavior<'_> {
         let standing = self.session.run_standing();
         // Held itself, or listed by a group the product holds.
         let held = read.filter(|&var| {
-            crate::group::in_product(doc, var).is_some_and(|listed| listed.shows(doc, body))
+            crate::world::product_read_of(doc, var).is_some()
+                || crate::group::listed_in_product(doc, var).is_some()
         });
         let Settled {
             answer: act,
             waits: unread,
         } = self.session.product_act(node, body);
-        let unread = unread.map(|waits| waits.said(doc));
         // What the body's standing says and the button that changes it
         // are blocks apart (`pane::hold`): the sentence arriving moves
         // no button under the pointer.
@@ -1583,7 +1538,7 @@ impl ViewerBehavior<'_> {
         // product's own are offered it only while the door would bring
         // more in: a body mated to them since.
         let op = super::hold::block(ui, "product act", |ui| {
-            let out = held.map(|var| crate::group::take_out_label(doc, var, body));
+            let out = held.map(|var| crate::group::take_out_label(doc, var));
             let taken = out
                 .is_some_and(|label| {
                     crate::widgets::losing(ui, "take out", (node, body), |ui| {
@@ -1596,8 +1551,8 @@ impl ViewerBehavior<'_> {
             }) else {
                 return taken;
             };
-            let waits = if unread.is_some() {
-                unread.as_deref()
+            let waits = if let Some(unread) = unread {
+                Some(unread.words())
             } else if !crate::world::has_a_body_to_add(doc, &standing, node, body) {
                 Some(PRODUCT_WAITS_FOR_A_VALUE)
             } else if held.is_none() && !crate::world::is_drawn(doc, &standing, node) {
@@ -3639,10 +3594,7 @@ fn free_move_probe(
     // costs. Each preview composes the FULL frame from all three, so
     // dragging x does not zero y and z. The chrome offers the
     // translation components; the op vocabulary takes any rigid frame.
-    let frame_of = |written: [f64; 3]| {
-        let by = pncad::geom_core::Vec3::from_array(written.map(|v| field.authored(v)));
-        crate::session::ProbeFrame::from(pncad::geom_core::RigidMotion::translation(by))
-    };
+    let frame_of = |written: [f64; 3]| Frame::translation(written.map(|v| field.authored(v)));
     let ProbeOps { gesture, typed } = free_move_gesture(node, frame_of);
     // Under an id of its own, the node's, as a slot's value field is
     // (`widgets::slot_field_key`): the blocks above it come and go, and
@@ -3817,7 +3769,7 @@ mod layout_tests {
     fn distance_row(driver: SlotDriver, value: Result<SlotValue, SlotFault>) -> SlotRow {
         SlotRow {
             slot: SlotId::Distance,
-            label: SlotId::Distance.label(crate::sketch::ReadAs::Loops),
+            label: SlotId::Distance.label(),
             dimension: Dimension::Length,
             structural: false,
             driver,
@@ -3871,7 +3823,7 @@ mod layout_tests {
                 Notation::DEFAULT,
             );
         });
-        let label = SlotId::Distance.label(crate::sketch::ReadAs::Loops);
+        let label = SlotId::Distance.label();
         let values = find(&painted, &format!("{label} at each member: {spelled}"));
         assert_own_lines(region, values);
         let refusal = find(
@@ -4216,11 +4168,7 @@ mod layout_tests {
         });
         let fault = find(
             &painted,
-            &format!(
-                "{}: {}",
-                SlotId::Distance.label(crate::sketch::ReadAs::Loops),
-                SlotFault::NoExpression
-            ),
+            &format!("{}: {}", SlotId::Distance.label(), SlotFault::NoExpression),
         );
         assert_own_lines(region, fault);
     }
@@ -4593,7 +4541,7 @@ mod tests {
             .iter()
             .filter_map(|op| match op {
                 SessionOp::PreviewFreeMove { node, frame } if *node == NODE => {
-                    frame.motion().ok().map(|at| at.origin().to_array())
+                    Some(frame.translation)
                 }
                 _ => None,
             })
@@ -5162,7 +5110,7 @@ mod verdict_tests {
         let mut session = DocSession::inline(doc, tol);
         session.pump();
         let added = session.perform(SessionOp::AddProfile {
-            loops: vec![crate::test_support::rectangle_loop([0.0, 0.0], 0.01, 0.01).into()],
+            loops: vec![crate::test_support::rectangle_loop([0.0, 0.0], 0.01, 0.01)],
         });
         assert!(added.refusal.is_none(), "{:?}", added.refusal);
         let profile = *session.doc().ids().last().expect("the added profile");

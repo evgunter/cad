@@ -15,8 +15,8 @@
 
 use crate::fixture::{ang, len, len2, scl};
 use editor_core::{
-    Dimension, Formula, LoopProgram, ProfileProgram, ProgramArcData, ProgramDirectedTarget,
-    ProgramDirection, ProgramStep, ProgramTarget, VarName,
+    Dimension, Formula, LoopProgram, ProfileProgram, ProgramArcData, ProgramStep, ProgramTarget,
+    VarName,
 };
 
 fn point(x: f64, y: f64) -> ProgramTarget<Formula> {
@@ -58,7 +58,6 @@ fn every_spec() -> Vec<ProgramArcData<Formula>> {
                 target: target.clone(),
             });
         }
-        out.push(ProgramArcData::End { target });
     }
     out
 }
@@ -70,7 +69,7 @@ fn steps() -> Vec<ProgramStep<Formula>> {
     // covering it once per dimension covers it.
     let e = exprs();
     let mut steps = vec![
-        ProgramStep::Start(len2([0.0, 0.0])),
+        ProgramStep::At(len2([0.0, 0.0])),
         ProgramStep::Angle(ang(0.25)),
         ProgramStep::Toward {
             dx: scl(1.0),
@@ -97,29 +96,9 @@ fn steps() -> Vec<ProgramStep<Formula>> {
         point(3.0, 0.0),
     ] {
         steps.push(ProgramStep::LineTo(target.clone()));
-        steps.push(ProgramStep::ArcTo(ProgramArcData::End {
-            target: target.clone(),
-        }));
-    }
-    let toward = || ProgramDirection::Toward {
-        dx: scl(0.0),
-        dy: scl(1.0),
-    };
-    let angle = || ProgramDirection::Angle(ang(0.75));
-    for target in [
-        ProgramDirectedTarget::Start { dir: angle() },
-        ProgramDirectedTarget::Start { dir: toward() },
-        ProgramDirectedTarget::StartArriving,
-        ProgramDirectedTarget::Point {
-            p: len2([3.0, 0.0]),
-            dir: angle(),
-        },
-        ProgramDirectedTarget::Point {
-            p: len2([3.0, 0.0]),
-            dir: toward(),
-        },
-    ] {
-        steps.push(ProgramStep::ArcOnto(target));
+        steps.push(ProgramStep::ContinueTo(target.clone()));
+        steps.push(ProgramStep::TangentArcTo(target.clone()));
+        steps.push(ProgramStep::ArcOnto(target.clone()));
     }
     for spec in every_spec() {
         steps.push(ProgramStep::ArcTo(spec.clone()));
@@ -155,14 +134,10 @@ fn steps() -> Vec<ProgramStep<Formula>> {
 fn program() -> ProfileProgram<Formula> {
     ProfileProgram {
         loops: vec![
-            LoopProgram::Chain(steps()).into(),
-            LoopProgram::circle(1.0, 1.0, 0.5).unwrap().into(),
-            LoopProgram::circle_split(2.0, 2.0, 0.75, 5, 0.2)
-                .unwrap()
-                .into(),
-            LoopProgram::ellipse([3.0, 3.0], [3.0, 4.0], 0.25, 0.75)
-                .unwrap()
-                .into(),
+            LoopProgram::Chain(steps()),
+            LoopProgram::circle(1.0, 1.0, 0.5).unwrap(),
+            LoopProgram::circle_split(2.0, 2.0, 0.75, 5, 0.2).unwrap(),
+            LoopProgram::ellipse([3.0, 3.0], [3.0, 4.0], 0.25, 0.75).unwrap(),
         ],
         ids: Vec::new(),
         on: None,

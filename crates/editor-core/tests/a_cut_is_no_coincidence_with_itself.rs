@@ -16,7 +16,7 @@ use crate::fixture::{
 use editor_core::{
     Advisory, CheckFinding, ChecksConfig, EntityKind,
     EntityKind::{Edge, Face, Vertex},
-    Evaluation, Formula, LoopProgram, NamedCell, Node, Operand, ProfileDoc, ProfileProgram,
+    Evaluation, Formula, Frame, LoopProgram, NamedCell, Node, Operand, ProfileDoc, ProfileProgram,
     ProgramArcData, ProgramStep, ProgramTarget, RecipeNodeId, Severity, ValuePayload,
 };
 use geom_core::Tol;
@@ -27,7 +27,7 @@ fn profile(doc: ProfileDoc, outline: LoopProgram<Formula>) -> (ProfileDoc, Recip
     insert(
         doc,
         Node::Profile(ProfileProgram {
-            loops: vec![outline.into()],
+            loops: vec![outline],
             ids: Vec::new(),
             on: None,
         }),
@@ -46,7 +46,6 @@ fn extruded(
         Node::Extrude {
             profile: p.into(),
             distance: len(height),
-            slide: editor_core::straight(),
         },
     )
 }
@@ -60,7 +59,7 @@ fn half_disc() -> (ProfileDoc, RecipeNodeId) {
         b: scl(1.0),
     };
     let outline = LoopProgram::Chain(vec![
-        ProgramStep::Start(len2([0.0, -5.0])),
+        ProgramStep::At(len2([0.0, -5.0])),
         ProgramStep::ArcTo(arc),
         ProgramStep::LineTo(ProgramTarget::Start),
     ]);
@@ -76,7 +75,7 @@ fn placed(
     (axis, angle): ([f64; 3], f64),
     to: [f64; 3],
 ) -> (ProfileDoc, RecipeNodeId) {
-    let at = editor_core::rotate_then_translate(axis, angle, to, band()).unwrap();
+    let at = Frame::rotate_then_translate(axis, angle, to, band()).unwrap();
     against(doc, target, Operand::output(body, 0), &at)
 }
 

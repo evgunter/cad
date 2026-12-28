@@ -56,7 +56,10 @@ fn prism(what: &str, chain: Vec<(Point2<f64>, f64)>, pose: &Affine3<f64>) -> AtR
     let profile = Profile::new(SketchPlane::xy(), vec![bulge_loop(chain)])
         .validate(tol())
         .unwrap();
-    let depth = Extrusion::straight(1.0, ExtrudeSide::Along);
+    let depth = Extrusion::Distance {
+        depth: 1.0,
+        side: ExtrudeSide::Along,
+    };
     posed(
         what,
         extrude(&profile, depth, tol()).unwrap().body.into_body(),

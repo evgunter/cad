@@ -26,31 +26,32 @@ joint (a seam crossed whole) keeps its gap of a whole `u` range.
 `spline_gap_closes` then decides that gap a definite
 `PinMiss::Discontinuity`, i.e. `PcurveMintError::LoopDiscontinuity`,
 where the honest answer is an escalation: the net may close.
-The joint's step is measured on the chart it is given
-(`decision::JointStep`), so the step from the last `u` to the first of
-such a net runs round the whole sheet and reads as the body's gap.
 
 **The `v` channel too (PCERT unit C).** `chart_u_period` and
 `chart_v_period` now share one closure rule, `net_closes`
 (`crates/topo/src/pcurves.rs`), deciding `pcurve_chart_u_closed` or
 `pcurve_chart_v_closed`. The fold is that helper's, so a net whose `v`
 seam rows sit in band is read as open in `v`, and its seam joint keeps a
-whole `v` range as its gap. (The rule reads
+whole `v` range as its gap. The same rule also compares control points
+only, not weights, so two boundary rows with equal points and unequal
+(non-proportional) weights read as closed, in either channel. (It reads
 the first and last control rows as the boundary, which holds because
 every knot vector is clamped: `KnotVector`'s constructors, `clamped`,
 `bezier` and `unit_segment` in `crates/geom-core/src/spline/knots.rs`,
 admit no other.) The fix below covers `v` with `u`.
 
-**Rows that part by their weights** are read as the two curves they are
-(`geom_brep::spline_net_closes`), so a share of the weights in band folds to
-open as a gap of the points does. The fix below covers it too. Two things
-measured in PR 11332's review belong with it. The rule reads a bound of the
-rows' distance, 2.5 to 4.5 times the distance itself on a barrel, so walls
-whose rows part by 0.31 to 0.39 ε (a bound of 1.005 to 1.67 ε) are read as
-open and refused as `LoopDiscontinuity`, at ε 1e-9, 1e-6 and 1.37e-12. And a
-sound barrel 1 mm in size, its last column's weights the first's times √2,
-every weight rounded to 6 digits in its file (rows 0.77 ε apart, a bound of
-2.65 ε), does not import.
+**What such a net does past its seam.** A certificate reads a chart that
+closes by this rule in its cover, so a net whose boundary rows agree in
+points and not in weights reaches it. Nothing accepts on that agreement: the
+composite (`geom_core::spline::compose::tensor`) bounds a span on both
+sides of every seam its coefficients leave it on, whatever the rows' weights,
+so the bound holds the rows' own distance
+(`pcurve_cache::closed_seam_rows::a_row_along_a_seam_whose_rows_part_between_the_breaks_is_refused`).
+A point read (`eval_in_cover`) takes one side and only samples. A row that
+stays in the domain reads its own side and asks no closure. The volume lane
+refuses a face past the seam, and the wedge's stations decide their own
+distance across it. What the missing weight test costs is therefore a
+refusal later than it might be, by a bound and not by name.
 
 **Pinned** by `pcurves::net_period_rows::a_seam_a_near_band_offset_apart`
 (`crates/topo/src/pcurves.rs`): a prism net closed in `v` whose last row

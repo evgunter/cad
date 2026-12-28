@@ -16,17 +16,7 @@ Filed by SHELL's moved-region unit (`the-offset-lane-asks-the-section-value-over
 
 **The cylinder's residual under-reads the move.** `r` is the implicit residual at the old edge's middle (`geom_brep::implicit_residual`): `(ρ² − R²) / 2R` for a cylinder of radius `R`, at the point's axial distance `ρ`. A cylinder of radius `R` grown by `d`, read at its old wall `ρ = R`, gives `|r| = d(2R + d) / 2(R + d)`. That is `d` to first order for `d ≪ R`, and it tends to `d / 2` for `d ≫ R`. A large move off a thin cylinder is therefore read as about half itself, and its ball is short of the moved edge by about that much. A residual that reads the distance to the surface, not the implicit value, closes this.
 
-**This costs hit rate, not soundness.** `replace_face::inside_its_reading` holds every derived section's edge, once its ends are read, inside the ball its poses were read across (`offset_moved_edge_in_region`). An under-sized ball therefore refuses (`ReplaceFaceError::MovedEdgeOffRegion`, or `MovedCornersPass` where it cuts a loop open, below) or escalates; it never answers.
-
-**A corner past the ball is served.** Where a corner of the moved edge lands
-outside the ball, the section is read again over one that holds both corners
-(`replace_face::past_its_reading`), so a loop's tip that outruns its middle
-builds. What is left is an edge whose corners are inside the ball and that
-bows out of it between them, and a pair with no root to place a corner by
-before the section is read. A loop's tip bows out so at walls of
-0.1 mm too, and where the march is cut open there the edge refuses
-`MovedCornersPass`: cause 1 of
-`work/shell/a-thin-loop-whose-corners-keep-their-order-refuses-as-if-they-passed.md`.
+**This costs hit rate, not soundness.** `replace_face::inside_its_reading` holds every derived section's edge, once its ends are read, inside the ball its poses were read across (`offset_moved_edge_in_region`). An under-sized ball therefore refuses (`ReplaceFaceError::MovedEdgeOffRegion`) or escalates; it never answers.
 
 ## Done when
 

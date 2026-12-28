@@ -39,7 +39,6 @@ fn edge(k: u64, curve: geom::Curve3<f64>, (t0, t1): (f64, f64), forward: bool) -
         turn: crate::region::fixture_turn(t0, t1),
         forward,
         slit: false,
-        covered: Default::default(),
     }
 }
 
@@ -95,7 +94,6 @@ fn cylinder(edges: Vec<Edge<f64>>) -> RuledFaceRegion<f64> {
         radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     });
     RuledFaceRegion {
-        stretched: None,
         charted,
         surface,
         sense: geom_brep::FaceSense::ALONG,
@@ -272,12 +270,11 @@ fn reach_of(surface: &Ruled<f64>, scale: f64) -> RuledReach<f64> {
 }
 
 fn cone(edges: Vec<Edge<f64>>, scale: f64) -> RuledFaceRegion<f64> {
-    let (charted, surface) = on(&geom::Surface::Cone(geom::Cone::at_apex(
-        geom::Frame::new(Point3::origin(), z_axis(), x_axis()),
-        geom::ConeSlope::fixture_half_angle(ALPHA),
-    )));
+    let (charted, surface) = on(&geom::Surface::Cone {
+        frame: geom::Frame::new(Point3::origin(), z_axis(), x_axis()),
+        half_angle: geom::HalfAngle::fixture(ALPHA),
+    });
     RuledFaceRegion {
-        stretched: None,
         charted,
         surface,
         sense: geom_brep::FaceSense::ALONG,
@@ -437,9 +434,7 @@ fn a_built_wall_reads_its_strut_as_inside_and_its_null_edge_as_nothing() {
     // The fixture's loop bounds its window on the sense-false side.
     body.set_face_sense(face, geom_brep::FaceSense::AGAINST)
         .unwrap();
-    let region = ruled_face_region(&body, face, b())
-        .unwrap()
-        .expect("a region");
+    let region = ruled_face_region(&body, face).unwrap().expect("a region");
     for z in [0.1, 0.25, 0.4] {
         assert_eq!(
             region.contains(wall(0.8, z), b()),
@@ -537,7 +532,7 @@ fn a_cone_faces_scale_bounds_its_reach_from_the_apex() {
         geom::cover::ParamWindow::new(t0, t1),
         (arc.at(t0), arc.at(t1)),
     );
-    let scale = reach_bound(&cone_surface(), core::iter::once(cover)).scale();
+    let scale = reach_bound(&cone_surface(), &[cover]).scale();
     assert!(scale >= sampled, "scale {scale} under the reach {sampled}");
 }
 
@@ -644,11 +639,11 @@ fn cone_surface() -> Ruled<f64> {
     Ruled::Cone {
         apex: Point3::origin(),
         axis: z_axis(),
-        slope: geom::ConeSlope::fixture_half_angle(ALPHA),
+        half_angle: ALPHA,
         u_ref: x_axis(),
         frame: geom::Frame::of_motion(&geom_core::RigidMotion::squared_about_stated(
             Point3::origin(),
-            geom_core::UnitVec3::along(z_axis()),
+            geom_core::UnitVec3::checked(z_axis()),
             x_axis(),
         )),
     }
@@ -803,7 +798,6 @@ fn cone_window(
 ) -> RuledFaceRegion<f64> {
     let (charted, surface) = on(surface);
     RuledFaceRegion {
-        stretched: None,
         charted,
         surface,
         sense: geom_brep::FaceSense::ALONG,
@@ -819,10 +813,10 @@ fn cone_window(
 
 /// The cone of [`on_cone`], apex at the origin about `+z`.
 fn cone_z() -> geom::Surface<f64> {
-    geom::Surface::Cone(geom::Cone::at_apex(
-        geom::Frame::new(Point3::origin(), z_axis(), Vec3::new(1.0, 0.0, 0.0)),
-        geom::ConeSlope::fixture_half_angle(ALPHA),
-    ))
+    geom::Surface::Cone {
+        frame: geom::Frame::new(Point3::origin(), z_axis(), Vec3::new(1.0, 0.0, 0.0)),
+        half_angle: geom::HalfAngle::fixture(ALPHA),
+    }
 }
 
 /// **A ruled face's answer about the band's zero depends on no chart
@@ -847,7 +841,6 @@ fn a_ruled_faces_answer_about_the_bands_zero_depends_on_no_chart_frame() {
         .map(|surface| {
             let (charted, surface) = on(surface);
             RuledFaceRegion {
-                stretched: None,
                 charted,
                 surface,
                 sense: geom_brep::FaceSense::ALONG,
@@ -912,14 +905,35 @@ fn a_query_beside_a_cones_apex_plane_reads_the_charts_nappe() {
 /// crossing's place along them reads no chart frame in their start.**
 /// The cone window of [`a_ruled_faces_answer_about_the_bands_zero_depends_on_no_chart_frame`],
 /// on its six frames, read at the band's escalation, `±1e-8` off each
-/// edge at 60 stations (480 queries). Every answer on every frame is the
-/// window's own by its closed form. A frame may refuse where another
-/// answers, on the last bits of the rulings, whose origin is their locus,
-/// and of the frame a curve carries in its section
-/// (`work/onecopy/a-cone-or-torus-leg-carries-its-charts-frame-into-a-crossing-at-the-band.md`):
-/// about one query in ten. Where the legs start at `surface.eval(uv)`, the
-/// chart's round trip of the foot, it is three in ten, which the ceiling of
-/// one in five refuses.
+/// edge at 60 stations (480 queries). A query counts where any frame
+/// answers otherwise than the first. With the legs started at
+/// `surface.eval(uv)`, the chart's round trip of the foot, 141 do; started
+/// at the foot, 35; with the curve × face pose reading a graze past a leg's
+/// span by its reach, 24; with a plane's offset read to its own digits,
+/// 25, one rim query whose frames split between a span-end refusal and an
+/// answer at the escalation itself; with the plane door's roots posed from
+/// the belly ([`geom::ConicPoly::roots_from`]), 29, each a frame that answers
+/// where another refuses (`geom_brep::EdgeFacePose::PlaneOffset` or
+/// `geom_brep::SpanRead::EndChord` on the rim): none answers against another.
+/// Holding each leg's plane on its curve's normal (PR 7631) moves none
+/// of them: 25 on main with it, 29 here with both. That 29 was one
+/// machine's: 102 of the 480 queries enter or leave the count on one ulp
+/// of one coordinate of their point, and the count moves on an ulp of the
+/// belly's `hypot` ([`geom_core::Real::harmonic_belly`]), so the count
+/// is one number only where both are the same bits on every platform.
+/// With the fixture's points and frames built on the workspace's
+/// pure-Rust `libm` ([`sin_cos`]) and the belly's `hypot` taken from it
+/// too, 33, still none answering against another. With a line edge read
+/// for standing clear of a ruling leg ([`region::Course::clear_of`]), 44:
+/// twelve queries off a generator that every frame refused are answered in
+/// some, and one that some answered is answered in all. With a cone's
+/// rulings asked before its parallels, 46. With a ruling's direction read
+/// off the frame and the half-angle, and not off the point it starts at,
+/// 45. Every answer on every frame is also the window's own by its closed
+/// form, so a count that moves by an answer on the wrong side is red for
+/// that. What is left is the rulings, whose origin is their locus, and the
+/// frame a curve carries in its section
+/// (`work/onecopy/a-cone-or-torus-leg-carries-its-charts-frame-into-a-crossing-at-the-band.md`).
 #[test]
 fn a_cones_circle_legs_read_no_chart_frame_at_the_escalation() {
     let (us, vs) = ((0.4, 2.9), CONE_VS);
@@ -942,9 +956,10 @@ fn a_cones_circle_legs_read_no_chart_frame_at_the_escalation() {
             all.iter().any(|c| *c != all[0]).then_some((name, all))
         })
         .collect();
-    assert!(
-        by_frame.len() * 5 <= 480,
-        "queries a frame answers otherwise at the escalation: {by_frame:?}"
+    assert_eq!(
+        by_frame.len(),
+        KEPT_CONE,
+        "queries a frame answers at the escalation: {by_frame:?}"
     );
 }
 
@@ -972,6 +987,9 @@ fn cone_edge_queries(us: (f64, f64), offsets: &[f64]) -> Vec<(String, Point3<f64
     }
     queries
 }
+
+/// [`a_cones_circle_legs_read_no_chart_frame_at_the_escalation`]'s count.
+const KEPT_CONE: usize = 45;
 
 /// **A parallel from the cone's apex is set aside, not a panic**: the
 /// apex's parallel is a point ([`geom_brep::curve_pair::on_surface::FamilyRefusal::PointCircle`]),
@@ -1075,7 +1093,7 @@ fn a_spline_crossings_reach_across_a_rulings_bound_is_in_band() {
             matches!(
                 got,
                 Err(crate::ray_walk::RayFault::InBand(RegionRefusal::Escalated(d)))
-                    if d.predicate == RuledFaceRegion::<f64>::COMPONENT.erased()
+                    if d.predicate == Some(RuledFaceRegion::<f64>::COMPONENT.erased())
             ),
             "{label} sets the path aside in band on the section's row: {got:?}"
         );
@@ -1141,7 +1159,7 @@ fn placed(
         Ok(spread) => Ok(spread.map(|s| s.place)),
         Err(crate::ray_walk::RayFault::Graze) => Err("graze"),
         Err(crate::ray_walk::RayFault::InBand(RegionRefusal::Escalated(d)))
-            if d.predicate == RuledFaceRegion::<f64>::AT.erased() =>
+            if d.predicate == Some(RuledFaceRegion::<f64>::AT.erased()) =>
         {
             Err("in band")
         }
@@ -1550,7 +1568,7 @@ fn a_meeting_read_in_band_is_none_where_it_stands_off_the_leg() {
             matches!(
                 got,
                 Err(crate::ray_walk::RayFault::InBand(RegionRefusal::Escalated(d)))
-                    if d.predicate == RuledFaceRegion::<f64>::COMPONENT.erased()
+                    if d.predicate == Some(RuledFaceRegion::<f64>::COMPONENT.erased())
             ),
             "to {end:?}: {got:?}"
         );
@@ -1682,8 +1700,6 @@ fn an_unread_meeting_past_the_closest_crossing_decides_nothing() {
             geom_brep::CompositeRead::PastTheBand.erased(),
         ),
     ] {
-        // The curve stands off the wall, where its cover would clear it.
-        let spline = crate::region::uncovered(&spline);
         let reads = |rims: &[(f64, bool)], z: f64| {
             let mut edges = vec![spline.clone()];
             edges.extend(
@@ -1701,7 +1717,7 @@ fn an_unread_meeting_past_the_closest_crossing_decides_nothing() {
             matches!(
                 got,
                 Err(crate::ray_walk::RayFault::InBand(RegionRefusal::Escalated(d)))
-                    if d.predicate == row
+                    if d.predicate == Some(row)
             )
         };
         for z in [0.5, 0.799] {
@@ -1721,7 +1737,7 @@ fn an_unread_meeting_past_the_closest_crossing_decides_nothing() {
                 .ruling(foot(&region, wall(0.0, 0.3)), true, true)
                 .expect("the leg builds");
             let (landings, unread) =
-                crate::region::meetings_alone(&region, &spline, &leg, b()).expect("the edge reads");
+                crate::region::meetings(&region, &spline, &leg, b()).expect("the edge reads");
             let ([], [meeting]) = (&landings[..], &unread[..]) else {
                 panic!("{row}, one unread meeting: {landings:?} {unread:?}")
             };
@@ -1741,7 +1757,7 @@ fn an_unread_meeting_past_the_closest_crossing_decides_nothing() {
         let close = reads(&[(0.5, true), (0.5 + 5e-9, false)], 0.3);
         assert!(
             matches!(&close, Err(crate::ray_walk::RayFault::InBand(RegionRefusal::Escalated(d)))
-                if d.predicate == RuledFaceRegion::<f64>::SIDE_ROWS.0.erased()),
+                if d.predicate == Some(RuledFaceRegion::<f64>::SIDE_ROWS.0.erased())),
             "{row}, two rims in band of each other: {close:?}"
         );
         let straddled = reads(&[(1.0, true)], 0.8 - half);
@@ -1772,7 +1788,7 @@ fn two_crossings_whose_spans_overlap_on_a_path_are_in_band() {
     let overlap = read(3e-5);
     assert!(
         matches!(&overlap, Err(crate::ray_walk::RayFault::InBand(RegionRefusal::Escalated(d)))
-            if d.predicate == RuledFaceRegion::<f64>::SIDE_ROWS.0.erased()),
+            if d.predicate == Some(RuledFaceRegion::<f64>::SIDE_ROWS.0.erased())),
         "{overlap:?}"
     );
     assert!(read(1e-4).is_ok(), "clear: {:?}", read(1e-4));
@@ -2135,7 +2151,7 @@ fn a_joined_ends_section_side_is_read_with_its_reach() {
         matches!(
             &got,
             Err(crate::ray_walk::RayFault::InBand(RegionRefusal::Escalated(d)))
-                if d.predicate == RuledFaceRegion::<f64>::COMPONENT.erased()
+                if d.predicate == Some(RuledFaceRegion::<f64>::COMPONENT.erased())
         ),
         "{got:?}"
     );
@@ -2385,7 +2401,7 @@ fn a_spline_ending_at_the_apex_keeps_its_nappe_and_one_through_it_does_not() {
 
 /// **A splined ring read alone bounds the rest of the cone.** Tier 3
 /// reads a face cut to one of its cycles
-/// ([`crate::contain::CycleSides`]), which bounds no part of the surface
+/// ([`crate::contain::cycle_side`]), which bounds no part of the surface
 /// a face could be: a hole's cycle alone has every point of its nappe off
 /// the hole on its side, past its height as well as short of it. An edge
 /// short of the point still bounds it.
@@ -2451,9 +2467,9 @@ fn a_point_near_a_cones_splined_edge_is_read_by_its_distance_from_it() {
                         assert!(
                             matches!(
                                 region.contains(p, band),
-                                Err(RegionRefusal::Escalated(diag)) if splined
-                                    .iter()
-                                    .any(|r| r.erased() == diag.predicate)
+                                Err(RegionRefusal::Escalated(diag)) if diag
+                                    .predicate
+                                    .is_some_and(|row| splined.iter().any(|r| r.erased() == row))
                             ),
                             "{band:?}: in band at {p:?}: {:?}",
                             region.contains(p, band)
@@ -2508,587 +2524,4 @@ fn an_end_on_a_flattening_edge_lands_with_a_reach_that_holds_its_crossing() {
         reach.is_some_and(|reach| reach.in_space() >= apart),
         "the reach {reach:?} is short of the crossing, {apart:e} away"
     );
-}
-
-/// **A spline edge is called clear of a leg only past twice the band.** A
-/// parallel on a spline `k` tops of the band over a round leg, past the end
-/// of a ruling leg, and behind a ruling leg's start. Within the band the
-/// crossing reading sets each path aside, and an edge between one band and
-/// two is still that reading's.
-///
-/// Mutants: the clearance decided on the band itself (clear at `1.5`), or
-/// by its sign (clear at `0.5`, and the graze lost).
-#[test]
-fn a_spline_edge_is_clear_of_a_leg_only_past_twice_the_band() {
-    for band in bands() {
-        let top = band.escalate();
-        let at = |z: f64, k: f64, side: f64| {
-            let rim = rim(1, z + side * k * top, 1.0, (-0.5, 0.5), true);
-            crate::region::fixture_spline_of_arc(&rim)
-        };
-        let region = cylinder(vec![at(1.0, 0.0, 1.0)]);
-        let start = foot(&region, wall(0.0, 0.0));
-        let round = region.parallel(start, true).unwrap();
-        let up = region.ruling(start, true, true).unwrap();
-        let ended = Leg {
-            end: Some(End {
-                place: 0.7,
-                row: RuledRegionRead::End.erased(),
-                open: false,
-            }),
-            ..up
-        };
-        // The leg, the height the edge stands from, and which way off it.
-        let legs = [
-            ("over a parallel", round, 0.0, 1.0),
-            ("under a parallel", round, 0.0, -1.0),
-            ("behind a ruling's start", up, 0.0, -1.0),
-            ("past a ruling's end", ended, 0.7, 1.0),
-        ];
-        for (what, leg, z, side) in legs {
-            for (k, clear) in [
-                (0.0, false),
-                (0.05, false),
-                (0.5, false),
-                (0.95, false),
-                (1.5, false),
-                (1.95, false),
-                (2.05, true),
-                (4.0, true),
-                (1e4, true),
-            ] {
-                let edge = at(z, k, side);
-                let what = format!("{band:?}: {k} tops {what}");
-                assert_eq!(
-                    leg.clear_of(&edge, RuledRegionRead::Component, band),
-                    clear,
-                    "{what}"
-                );
-                if what.contains("parallel") && k < 1.0 {
-                    let met = crate::region::landings(&region, &edge, &leg, band);
-                    assert!(met.is_err(), "{what} the path is set aside: {met:?}");
-                }
-            }
-        }
-    }
-}
-
-/// **`region` answers `p` as `every`, the same region with no cover, does,
-/// and on the same verdicts**, and its record beside the answer is a part of
-/// `every`'s, but for what the path that answered itself read past: a path
-/// that an edge off it set aside for `every` may answer first for `region`.
-/// The side answered where `every` refuses.
-fn cleared_as_crossed<T: geom_brep::ScalarLanes + geom::StoresFoot>(
-    (region, every): (&RuledFaceRegion<T>, &RuledFaceRegion<T>),
-    p: Point3<T>,
-    here: &str,
-) -> Option<bool> {
-    let band = b();
-    let read = |region: &RuledFaceRegion<T>| {
-        let bracket = geom_core::k_stats::Bracket::open();
-        (region.contains(p, band), bracket.finish())
-    };
-    let ((got, record), (plain, plainly)) = (read(region), read(every));
-    let Ok(plain) = plain else {
-        return got.ok().flatten();
-    };
-    assert_eq!(got.ok(), Some(plain), "{here}");
-    assert_eq!(record.verdicts, plainly.verdicts, "{here}");
-    let mut left = plainly.escalations.iter();
-    let added: Vec<_> = record
-        .escalations
-        .iter()
-        .filter(|e| !left.any(|plain| plain == *e))
-        .collect();
-    if !added.is_empty() {
-        let start = QueryFoot::read(region.charted.surface(), p, band);
-        let own = crate::region::schedule(region).find_map(|path| {
-            let bracket = geom_core::k_stats::Bracket::open();
-            let read = crate::region::read_path(region, start, path, band);
-            let record = bracket.finish();
-            read.is_ok().then_some(record.escalations)
-        });
-        let own = own.unwrap_or_default();
-        assert!(
-            added.iter().all(|e| own.contains(e)),
-            "{here}: {added:?} is not the answering path's, {own:?}"
-        );
-    }
-    None
-}
-
-/// **What a cover clears of a leg, the crossing reading meets nothing of,
-/// and the door answers and records what it does with every edge crossed**:
-/// a cylinder wall and a cone face, each with four holes bounded by splines, two of them
-/// across the chart's seam and its antipode. Asked at a lattice, and at `k`
-/// tops of the band from the height where a hole starts.
-///
-/// The legs of one point meet few of the holes, so most edges are cleared.
-/// Crossing a cleared edge may still graze, where a knot of it lies on the
-/// leg's plane off the leg: that sets a path aside for nothing on it, and
-/// where it sets every path aside the door answers only with the covers.
-///
-/// Mutant: the edge's nearest place along a ruling read for its farthest
-/// (an edge the leg's start stands among is cleared).
-#[test]
-fn an_edge_cleared_by_its_cover_is_one_the_leg_does_not_meet() {
-    let band = b();
-    let top = band.escalate();
-    let hole = |k: u64, u: f64, z: f64| {
-        let (us, zs) = ((u - 0.2, u + 0.2), (z, z + 0.3));
-        let arc =
-            |k, z, forward| crate::region::fixture_spline_of_arc(&rim(k, z, 1.0, us, forward));
-        vec![
-            arc(k, zs.0, false),
-            spline_segment(k + 1, wall(us.0, zs.0), wall(us.0, zs.1)),
-            arc(k + 2, zs.1, true),
-            spline_segment(k + 3, wall(us.1, zs.1), wall(us.1, zs.0)),
-        ]
-    };
-    let mut pierced = window(1, (-3.0, 3.0), (0.0, 4.0), false);
-    for (k, u, z) in [
-        (11, 0.0, 0.5),
-        (21, 0.1, 1.5),
-        (31, PI, 2.5),
-        (41, 2.0, 0.5),
-    ] {
-        pierced.extend(hole(k, u, z));
-    }
-    let mut drilled = splined_window((-2.5, 2.5), (0.5, 4.0), false, false);
-    let holes = [(0.0, 1.0), (0.1, 2.0), (2.0, 3.0), (-1.0, 1.0)];
-    // Whether the chart's own rectangles hold a point of the drilled cone.
-    let inside = |p: Point3<f64>| {
-        let (u, v) = (p.y.atan2(p.x), p.z / sin_cos(ALPHA).1);
-        let mut holes = holes.iter();
-        u.abs() < 2.5
-            && (0.5..4.0).contains(&v)
-            && !holes.any(|(at, from)| (u - at).abs() < 0.2 && (*from..from + 0.5).contains(&v))
-    };
-    for (u, v) in holes {
-        let mut hole = splined_window((u - 0.2, u + 0.2), (v, v + 0.5), false, true);
-        hole.reverse();
-        for e in &mut hole {
-            e.forward = !e.forward;
-        }
-        drilled.extend(hole);
-    }
-    let near = [-3.0, -1.5, 0.0, 0.5, 3.0].map(|k| k * top);
-    let across = [-2.9, 0.0, 0.1, 0.8, 1.9, PI];
-    let ask = |rows: &[f64], at: fn(f64, f64) -> Point3<f64>, starts: [f64; 2]| {
-        let on: Vec<f64> = rows
-            .iter()
-            .copied()
-            .chain(starts.iter().flat_map(|s| near.map(|d| s + d)))
-            .collect();
-        across
-            .iter()
-            .flat_map(|&u| on.iter().map(move |&z| at(u, z)))
-            .collect::<Vec<_>>()
-    };
-    for (what, region, points) in [
-        (
-            "wall",
-            cylinder(pierced),
-            ask(&[0.2, 0.6, 1.1, 1.6, 3.5], wall, [0.5, 1.8]),
-        ),
-        (
-            "cone",
-            cone(drilled, 4.0),
-            ask(&[0.8, 1.2, 1.7, 2.2, 3.8], on_cone, [1.0, 2.5]),
-        ),
-    ] {
-        let every = RuledFaceRegion {
-            edges: region.edges.iter().map(crate::region::uncovered).collect(),
-            ..region.clone()
-        };
-        let (mut cleared, mut crossed, mut grazed) = (0, 0, 0);
-        for p in points {
-            let here = format!("{what} at {p:?}");
-            // Crossing every edge refuses where those grazes set aside
-            // every path, and the cleared reading may answer there: with the
-            // side the chart has.
-            if let Some(side) = cleared_as_crossed((&region, &every), p, &here) {
-                assert_eq!(side, inside(p), "{here}, which crossing every edge refuses");
-            }
-            let start = foot(&region, p);
-            let legs = [true, false].into_iter().flat_map(|forward| {
-                [
-                    region.parallel(start, forward),
-                    region.ruling(start, true, forward),
-                ]
-            });
-            for leg in legs.flatten() {
-                for (edge, plain) in region.edges.iter().zip(&every.edges) {
-                    if !leg.clear_of(edge, RuledRegionRead::Component, band) {
-                        crossed += 1;
-                        continue;
-                    }
-                    cleared += 1;
-                    let met = crate::region::landings(&every, plain, &leg, band);
-                    let on = met.map(|met| {
-                        met.into_iter()
-                            .filter(|(at, ..)| {
-                                let (y, reach) = at.into_parts();
-                                !matches!(
-                                    leg.values().place(y, reach, RuledRegionRead::At, band),
-                                    Ok(None)
-                                )
-                            })
-                            .count()
-                    });
-                    match on {
-                        // A knot on the leg's plane grazes, wherever along
-                        // the leg it stands.
-                        Err(crate::ray_walk::RayFault::Graze) => grazed += 1,
-                        on => assert_eq!(on.ok(), Some(0), "{here}: {:?}", edge.edge),
-                    }
-                }
-            }
-        }
-        assert!(
-            cleared > 4 * crossed && cleared > 10 * grazed,
-            "{what}: {cleared} cleared, {crossed} crossed, {grazed} grazed"
-        );
-    }
-}
-
-/// **A point joined to one already placed reads its own side**
-/// ([`crate::region::Path::Joined`]): a wall's splined hole read alone, one
-/// on a cone's nappe, and that nappe's points placed beside a point of the
-/// other nappe, where the face of the hole alone has none. Each point is
-/// asked beside each other, and answers as it does alone.
-///
-/// Mutants: the legs' clearance not asked (a point in the hole takes a side
-/// from past it), and the point not asked for on the parallel (a point of
-/// the opening nappe takes the mirror's side).
-#[test]
-fn a_point_joined_to_a_placed_one_reads_its_own_side() {
-    let mut hole = splined_window((0.3, 1.1), (1.0, 1.5), false, true);
-    hole.reverse();
-    for e in &mut hole {
-        e.forward = !e.forward;
-    }
-    let (us, zs) = ((0.3, 1.1), (1.0, 1.5));
-    let arc = |k, z, forward| crate::region::fixture_spline_of_arc(&rim(k, z, 1.0, us, forward));
-    let pierced = vec![
-        arc(1, zs.0, false),
-        spline_segment(2, wall(us.0, zs.0), wall(us.0, zs.1)),
-        arc(3, zs.1, true),
-        spline_segment(4, wall(us.1, zs.1), wall(us.1, zs.0)),
-    ];
-    let around = [-2.0, 0.31, 0.7, 1.09];
-    let points = |heights: &[f64], at: fn(f64, f64) -> Point3<f64>| {
-        let row = |&z: &f64| around.map(|u| at(u, z));
-        heights.iter().flat_map(row).collect::<Vec<_>>()
-    };
-    let past = [0.4, 1.01, 1.49, 1.9];
-    let mirrored = [past.as_slice(), &[-1.95]].concat();
-    for band in bands() {
-        for (what, region, points) in [
-            ("wall", cylinder(pierced.clone()), points(&past, wall)),
-            ("cone", cone(hole.clone(), 1.5), points(&mirrored, on_cone)),
-        ] {
-            let joined = crate::region::joined_as_alone(
-                &format!("{band:?}, {what}"),
-                (&region, &points),
-                |p, placed| region.contains_beside(p, placed, band),
-                band,
-            );
-            assert!(
-                joined > points.len(),
-                "{band:?}, {what}: {joined} joined of {} points",
-                points.len()
-            );
-        }
-    }
-}
-
-/// **A point already placed leaves nothing of its own on the next one's
-/// record**: a cone's splined hole, the placed point by the chart's cut or by
-/// the apex, where its azimuth is in band, which a joined path does not use
-/// ([`crate::region::level`]).
-#[test]
-fn a_placed_vertex_leaves_nothing_on_the_next_ones_record() {
-    let mut edges = splined_window((2.0, 2.3), (1.0, 1.5), false, true);
-    edges.reverse();
-    for e in &mut edges {
-        e.forward = !e.forward;
-    }
-    let region = cone(edges, 3.0);
-    let boxed = lifted(&region, 3.0);
-    fn read<T: geom_brep::ScalarLanes + geom::StoresFoot>(
-        region: &RuledFaceRegion<T>,
-        at: impl Fn(f64, f64) -> Point3<T>,
-        (u, v): (f64, f64),
-    ) -> [(Result<Option<bool>, RegionRefusal>, usize); 2] {
-        assert!(
-            matches!(region.contains(at(u, v), b()), Ok(Some(true))),
-            "the first vertex is placed"
-        );
-        [
-            vec![],
-            vec![crate::region::Placed {
-                at: at(u, v),
-                side: crate::stands::Strict::In,
-            }],
-        ]
-        .map(|placed| {
-            let bracket = geom_core::k_stats::Bracket::open();
-            let got = region.contains_beside(at(0.7, 1.6), &placed, b());
-            (got, bracket.finish().escalations.len())
-        })
-    }
-    use geom_core::Real as _;
-    let i = geom_core::Interval::from_f64;
-    let mut red = Vec::new();
-    for (what, first) in [
-        ("by the cut", (-1.0 + 4e-9 / (1.8 * ALPHA.sin()), 1.8)),
-        ("by the apex", (0.7 + 0.5, 1.2e-8 / ALPHA.sin())),
-    ] {
-        for (scalar, [alone, beside]) in [
-            ("f64", read(&region, on_cone, first)),
-            (
-                "Interval",
-                read(
-                    &boxed,
-                    |u, v| boxed.charted.surface().eval(i(u), i(v)),
-                    first,
-                ),
-            ),
-        ] {
-            if alone.0 != beside.0 || beside.1 > alone.1 {
-                red.push((what, scalar));
-            }
-        }
-    }
-    assert!(
-        red.is_empty(),
-        "the placed vertex's azimuth is on the next one's record: {red:?}"
-    );
-}
-
-/// `region` at `Interval`, every number of it a point, and a cone's reach
-/// `scale`.
-fn lifted(region: &RuledFaceRegion<f64>, scale: f64) -> RuledFaceRegion<geom_core::Interval> {
-    use geom_core::Real as _;
-    let (charted, edges) = crate::stand_rows::enclosed(&region.charted, &region.edges);
-    let surface = Ruled::of(charted.surface()).unwrap();
-    let reach = match surface {
-        Ruled::Cylinder { radius, .. } => RuledReach::Radius(radius),
-        Ruled::Cone { apex, .. } => RuledReach::Apex(geom_brep::ExtentBall::fixture(
-            apex,
-            geom_core::Interval::from_f64(scale),
-        )),
-    };
-    RuledFaceRegion {
-        charted,
-        surface,
-        sense: region.sense,
-        reach,
-        edges,
-        stretched: None,
-    }
-}
-
-/// **A box answers beside the covers what it answers with every edge
-/// crossed, on the same verdicts** ([`cleared_as_crossed`]): a cone's splined
-/// hole asked at a point and at boxes about it, in it and beside it.
-#[test]
-fn a_box_reads_beside_covers_what_it_does_with_every_edge_crossed() {
-    let mut hole = splined_window((0.3, 1.1), (1.0, 1.5), false, true);
-    hole.reverse();
-    for e in &mut hole {
-        e.forward = !e.forward;
-    }
-    let region = lifted(&cone(hole, 1.5), 1.5);
-    let every = RuledFaceRegion {
-        edges: region.edges.iter().map(crate::region::uncovered).collect(),
-        ..region.clone()
-    };
-    let mut answered = 0;
-    for (u, v, inside) in [(0.7, 1.2, false), (-2.0, 1.2, true), (0.7, 1.8, true)] {
-        for half in [0.0, 1e-6, 1e-3] {
-            let around = |x: f64| geom_core::Interval::from_bounds(x - half, x + half);
-            let p = region.charted.surface().eval(around(u), around(v));
-            let here = format!("{half} about ({u}, {v})");
-            let gained = cleared_as_crossed((&region, &every), p, &here);
-            assert!(gained.is_none_or(|side| side == inside), "{here}");
-            if let Ok(got) = region.contains(p, b()) {
-                assert_eq!(got, Some(inside), "{here}");
-                answered += usize::from(half > 0.0);
-            }
-        }
-    }
-    assert!(answered > 0, "no box is answered");
-}
-
-/// **A face's region keeps the side it answered of each point, and no other**
-/// ([`crate::contain::CycleSides`]): a splined hole's points asked in turn,
-/// in the face and in the hole, each answered as it is alone, and some of
-/// them by a path joined to one kept.
-///
-/// Mutant: the side kept turned over.
-#[test]
-fn a_faces_region_keeps_the_side_of_each_point_it_placed() {
-    use crate::contain::{CurvedPlacement, CycleSides, FaceContainment};
-    let mut hole = splined_window((0.3, 1.1), (1.0, 1.5), false, true);
-    hole.reverse();
-    for e in &mut hole {
-        e.forward = !e.forward;
-    }
-    let region = cone(hole, 1.5);
-    let mut sides = CycleSides::fixture(region.clone());
-    let mut joined = 0;
-    for (u, v, inside) in [
-        (-2.0, 1.2, true),
-        (-1.0, 1.8, true),
-        (0.7, 1.2, false),
-        (0.8, 1.3, false),
-        (2.0, 0.6, true),
-        (0.6, 1.4, false),
-        (-2.5, 1.1, true),
-    ] {
-        let p = on_cone(u, v);
-        joined += crate::region::joined(sides.placed())
-            .filter(|&path| crate::region::read_path(&region, foot(&region, p), path, b()).is_ok())
-            .count();
-        let want = if inside {
-            FaceContainment::In
-        } else {
-            FaceContainment::Out
-        };
-        let got = sides.side(p, b());
-        assert!(
-            matches!(got, Ok(CurvedPlacement::Trim(Some(side))) if side == want),
-            "({u}, {v}): {got:?}"
-        );
-    }
-    assert!(joined > 0, "no point is joined to one kept");
-}
-
-/// The patch over `(u0, u1)` of the elliptic cylinder of semi-axes `a` and
-/// `b`, between two leaned rims: the wall and its region.
-fn oval_patch(
-    (a, b): (f64, f64),
-    (u0, u1): (f64, f64),
-    band: Band,
-) -> (geom::Surface<f64>, RuledFaceRegion<f64>) {
-    let wall = geom::Surface::EllipticCylinder {
-        frame: geom::Frame::new(Point3::origin(), z_axis(), x_axis()),
-        section: geom::SectionAxes::fixture(a, b, geom_core::Tol::witness()),
-    };
-    // The rim `v = h + lean·cos u`, whose semi-diameters are its
-    // semi-axes.
-    let rim = |k, h: f64, lean: f64, forward| {
-        let long = Vec3::new(a, 0.0, lean);
-        let (x, y) = (long.normalize(), Vec3::new(0.0, 1.0, 0.0));
-        let ellipse = geom::Ellipse::new(
-            geom::Frame::new(Point3::new(0.0, 0.0, h), x.cross(y), x),
-            geom_core::Size::fixture(long.norm()),
-            geom_core::Size::fixture(b),
-        );
-        edge(k, geom::Curve3::Ellipse(ellipse), (u0, u1), forward)
-    };
-    let end = |u: f64, v: f64| wall.eval(u, v);
-    let low = |u: f64| 0.5 * u.cos();
-    let mut edges = admitted(vec![
-        rim(1, 0.0, 0.5, true),
-        segment(2, end(u1, low(u1)), end(u1, 3.0 + low(u1))),
-        rim(3, 3.0, 0.5, false),
-        segment(4, end(u0, 3.0 + low(u0)), end(u0, low(u0))),
-    ]);
-    let round = geom_brep::RoundWall::of(&wall).unwrap();
-    let (charted, surface) = on(&round.cylinder());
-    let stretched = Stretched::of(round, &mut edges, band).expect("each edge has an image");
-    let region = RuledFaceRegion {
-        reach: reach_of(&surface, a.max(b)),
-        stretched: Some(stretched),
-        charted,
-        surface,
-        sense: geom_brep::FaceSense::ALONG,
-        edges,
-    };
-    (wall, region)
-}
-
-/// **A point within the band of an elliptic wall's edge is on that edge,
-/// read on the wall**, and one past the band is on its side of it: beside
-/// each ruling and each leaned rim of a quarter patch, whichever semi-axis
-/// is ten times the other. On the round image a step across the end of the
-/// longer axis is ten times its length.
-///
-/// Mutants: the boundary read at the image point, or on the image edge.
-#[test]
-fn an_elliptic_walls_edge_is_read_on_the_wall() {
-    let band = b;
-    for (a, b) in [(2.0, 0.2), (0.2, 2.0)] {
-        let (wall, region) = oval_patch((a, b), (0.0, 0.5 * PI), band());
-        let end = |u: f64, v: f64| wall.eval(u, v);
-        // Beside the two rulings, by a length along the section, and beside
-        // the upper rim where it runs steepest, by one along the section too.
-        let steep = 0.45 * PI;
-        for (u0, v, into) in [
-            (0.0, 1.5, 1.0),
-            (0.5 * PI, 1.5, -1.0),
-            (steep, 3.0 + 0.5 * steep.cos(), -1.0),
-        ] {
-            let rate = wall.deriv_u(u0, v).norm();
-            let at = |d: f64| end(u0 + into * d / rate, v);
-            for d in [0.0, 0.5e-9, -0.5e-9] {
-                let got = region.contains(at(d), band());
-                assert!(
-                    matches!(got, Ok(None)),
-                    "({a}, {b}) at {u0}, {d:e}: {got:?}"
-                );
-            }
-            for d in [1e-3, -1e-3] {
-                let got = region.contains(at(d), band());
-                assert!(
-                    matches!(got, Ok(Some(side)) if side == (d > 0.0)),
-                    "({a}, {b}) at {u0}, {d:e}: {got:?}"
-                );
-            }
-        }
-    }
-}
-
-/// **A point beside one already placed on an elliptic wall is joined to it**:
-/// the points placed are the wall's, and the path between two runs on the
-/// round image. A point in a patch and the grid round it are asked beside each
-/// other, whichever semi-axis is ten times the other; the ones above it have a
-/// parallel clear of its edges, which a path runs. It answers its own
-/// side; and beside a point placed on the wrong side it answers that side
-/// where the path is taken, which is how this row sees that one is.
-///
-/// Mutant: a placed point read as one of the image, which is off the image's
-/// leg, so no path is taken.
-#[test]
-fn a_point_is_joined_to_a_placed_one_on_an_oval() {
-    use crate::region::Placed;
-    use crate::stands::Strict;
-    let band = b();
-    for (a, b) in [(2.0, 0.2), (0.2, 2.0)] {
-        let (wall, region) = oval_patch((a, b), (0.3, 1.2), band);
-        let points = [0.1, 0.7, 1.35].map(|u| [1.5, 4.5].map(|v| wall.eval(u, v)));
-        let sides = points.as_flattened().iter().map(|&at| {
-            let got = region.contains(at, band);
-            assert!(matches!(got, Ok(Some(_))), "({a}, {b}) {at:?}: {got:?}");
-            (at, got == Ok(Some(true)))
-        });
-        let sides: Vec<_> = sides.collect();
-        assert_eq!(sides.iter().filter(|(_, inside)| *inside).count(), 1);
-        let mut joined = 0;
-        for (i, &(p, inside)) in sides.iter().enumerate() {
-            let beside = |at, told| {
-                let side = Strict::of_inside(told);
-                region.contains_beside(p, &[Placed { at, side }], band)
-            };
-            for &(at, placed) in sides[..i].iter().chain(&sides[i + 1..]) {
-                let got = beside(at, placed);
-                assert_eq!(got, Ok(Some(inside)), "({a}, {b}) {p:?} beside {at:?}");
-                joined += usize::from(beside(at, !placed) != got);
-            }
-        }
-        assert!(joined > 0, "({a}, {b}): {joined} joined");
-    }
 }

@@ -25,10 +25,9 @@
 //!
 //! - **its value**, `φ` over the final box in metres, read on a ceiling
 //!   against the band (`NurbsSectionRead::CriticalValue`): decided zero, the point
-//!   is a tangency decided Zero; past the band, it is not shown within
-//!   it, which is no proof that it is off the partner (the ceiling is the
-//!   value's greatest magnitude over the box), so the sweep halves the
-//!   cell on; in band, it is not decided and the sweep declines;
+//!   is a tangency decided Zero; past the band, it is no section point
+//!   and the sweep reads on; in band, it is not decided and the sweep
+//!   declines;
 //! - **its Hessian's determinant** over the final box: positive, a definite
 //!   Hessian, a **touch**; negative, an indefinite one, a **node**, the
 //!   arcs of the section crossing there; straddling zero, the sweep
@@ -242,7 +241,7 @@ pub(super) enum Point {
     /// A critical point decided Zero, not yet in the sweep's list.
     Decided(Box<Critical>),
     /// Nothing decided here: no zero proved alone in the box, a zero
-    /// not shown within the band, one a region already listed holds, one
+    /// decided past the band, one a region already listed holds, one
     /// whose box was still narrowing at the operator's last round (its
     /// point and frame are read over the box it settles to, from a
     /// narrower cell), or a node whose frame does not read over that box.
@@ -270,7 +269,7 @@ pub(super) fn decide(
     known: &[Critical],
 ) -> Point {
     let d = match crate::ssi::node::isolate(jets, phi, x, band) {
-        Isolated::NoZero | Isolated::Unproved | Isolated::Unsettled(_) | Isolated::NotWithin => {
+        Isolated::NoZero | Isolated::Unproved | Isolated::Unsettled(_) | Isolated::Past => {
             return Point::Open;
         }
         Isolated::InBand(at, why) => return Point::InBand(at, why),
@@ -320,7 +319,6 @@ pub(super) fn decide(
 /// The most times the region's half-width is halved from its cap (D9, a
 /// fixed rule): enough to carry it from the cap to a box a few ulps of a
 /// unit chart wide, the width a point is contracted to at ε 1e-12.
-// work-bound: construction — the box reached is the point's region
 const REGION_ROUNDS: u32 = 64;
 
 /// The widest a region's half-width is, as a fraction of its piece's

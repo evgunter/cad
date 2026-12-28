@@ -1,7 +1,7 @@
 """Authoring a measurement, and reading the web back (LIB-B-MEASURES).
 
 The census family B-MEASURES chartered the AUTHORING half of
-ERROR-DESIGN E3/E10: `MeasurePrimitive`'s verbs and `AssertionRelation`
+ERROR-DESIGN E3/E10: `MeasurePrimitive`'s four verbs and `AssertionRelation`
 onto `Node.measure` / `Doc.measure` / `Node.assertion`, and the clearance
 requirement `Node.clearance`. Arithmetic
 over measured values is an ordinary formula over the measures' outputs:
@@ -38,7 +38,6 @@ import unittest
 import pncad
 from pncad import (
     AssertionRelation,
-    CurveKind,
     Doc,
     DocEdit,
     FreeVar,
@@ -169,7 +168,6 @@ class TestTheVerbVocabulary(unittest.TestCase):
             (MeasurePrimitive.distance(a, b), "distance", "length"),
             (MeasurePrimitive.angle(a, b), "angle", "angle"),
             (MeasurePrimitive.gap(a, b), "gap", "length"),
-            (MeasurePrimitive.diameter(a), "diameter", "length"),
         ]
         for prim, verb, dimension in rows:
             with self.subTest(verb=verb):
@@ -195,17 +193,6 @@ class TestTheVerbVocabulary(unittest.TestCase):
         self.assertNotEqual(one, MeasurePrimitive.angle(a, b))
         self.assertEqual(len({one, same, MeasurePrimitive.angle(a, b)}), 2)
         self.assertEqual(repr(one), "MeasurePrimitive.distance(…)")
-
-    def test_one_read_spelled_two_ways_is_one_key(self):
-        """A read at no index is the plain read, so the two spellings
-        are equal and must hash alike."""
-        a, b = two_faces()
-        node, name = a
-        plain = MeasurePrimitive.distance(a, b)
-        indexed = MeasurePrimitive.distance((node[()], name), b)
-        self.assertEqual(plain, indexed)
-        self.assertEqual(hash(plain), hash(indexed))
-        self.assertEqual(len({plain, indexed}), 1)
 
     def test_a_name_that_is_not_a_name_refuses_at_the_constructor(self):
         (node, _), _ = two_faces()
@@ -259,7 +246,7 @@ class TestTheArithmeticIsAFormula(unittest.TestCase):
 
 
 class TestTheClosedForms(unittest.TestCase):
-    """The verbs against oracles the authoring fixes."""
+    """The four verbs against oracles the authoring fixes."""
 
     def test_the_distance_between_two_walls_is_the_axis_separation(self):
         doc = Doc()
@@ -294,37 +281,6 @@ class TestTheClosedForms(unittest.TestCase):
         self.assertIsInstance(primitive.refs[0], PoseDef)
         node = doc.insert(Node.measure(primitive))
         self.assertAlmostEqual(measured(doc, node).value, 2 * offset, places=12)
-
-    def test_a_diameter_is_twice_the_drawn_radius(self):
-        """Read off the wall or off a rim, held by an assertion, and
-        kept through a save; a flat face has none and says so."""
-        doc = Doc()
-        rod = cylinder(doc, 0.30, 0.2)
-        ev = evaluate(doc)
-        rims = ev.select_where(
-            rod,
-            Selector.of(NamePat.of_kind(EntityKind.Edge)),
-            [GeomPred.curve_kind(CurveKind.Circle)],
-        )
-        self.assertTrue(rims)
-        for cell in [wall(ev, rod), *rims]:
-            primitive = MeasurePrimitive.diameter((rod, cell))
-            self.assertEqual(primitive.refs, ((rod, cell),))
-            node = doc.insert(Node.measure(primitive))
-            self.assertAlmostEqual(measured(doc, node).length.meters, 0.4, places=12)
-        for relation, status in (
-            (AssertionRelation.AtMost, "Holds"),
-            (AssertionRelation.AtLeast, "Violated"),
-        ):
-            held = doc.insert(Node.assertion(doc.output(node), relation, doc.parse_formula("401 mm")))
-            self.assertEqual(verdict(load(doc.save()), held).status, status)
-
-        flat = (rod, face_at_height(ev, rod, 0.5))
-        node = doc.insert(Node.measure(MeasurePrimitive.diameter(flat)))
-        with self.assertRaises(EvaluationError) as refused:
-            measured(doc, node)
-        self.assertEqual(refused.exception.kind, "measure_unsupported")
-        self.assertIn("a plane face has no diameter", str(refused.exception))
 
     def test_the_angle_between_opposed_caps_is_a_straight_angle(self):
         """An extruded prism's caps are parallel with OPPOSED chart

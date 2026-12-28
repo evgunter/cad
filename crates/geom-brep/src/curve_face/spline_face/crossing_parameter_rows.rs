@@ -14,9 +14,7 @@ use geom_core::scalar_map::Included as _;
 use geom_core::spline::KnotVector;
 use geom_core::{Band, Interval, Point3, Vec3};
 
-use super::{
-    ChartMeeting, ClosedIn, Isolated, SpanCarrier, SplineFaceRefusal, Turns, isolate, settle,
-};
+use super::{ChartMeeting, Isolated, SpanCarrier, SplineFaceRefusal, isolate, settle};
 
 const ZERO: f64 = 1e-9;
 const ESCALATE: f64 = 10.0 * ZERO;
@@ -85,7 +83,6 @@ fn settled(
 ) -> Result<Vec<ChartMeeting<f64>>, SplineFaceRefusal> {
     // The line is by arc length: its speed is one.
     let isolated = Isolated {
-        turns: Turns([None; 2]),
         span,
         speed: 1.0,
         roots,
@@ -143,13 +140,13 @@ fn settle_answers_one_way_or_refuses_on_the_boxes_that_hold_one_meeting() {
     assert!(
         got.len() == 1
             && got[0].t.to_bits() == T_STAR.to_bits()
-            && geom_core::test_support::metres_of(got[0].bound.along()) >= 2.0 * ZERO,
+            && got[0].reach.along() >= 2.0 * ZERO,
         "the narrow box about the true meeting is reported with its length: {got:?}"
     );
     for t in [early, at_end, in_gap] {
         let got = settled((a, b), vec![holding_cell(t)]);
         assert!(
-            matches!(got, Err(SplineFaceRefusal::Escalated(d)) if d.predicate == SplineFaceRead::RootAtEnd.erased()),
+            matches!(got, Err(SplineFaceRefusal::Escalated(d)) if d.predicate == Some(SplineFaceRead::RootAtEnd.erased())),
             "the end lies within the reach of the box about {t}: {got:?}"
         );
     }
@@ -190,7 +187,7 @@ fn a_box_past_the_end_refuses_wherever_its_middle_is() {
     ] {
         let got = boxed(lo, hi);
         assert!(
-            matches!(got, Err(SplineFaceRefusal::Escalated(d)) if d.predicate == SplineFaceRead::RootAtEnd.erased()),
+            matches!(got, Err(SplineFaceRefusal::Escalated(d)) if d.predicate == Some(SplineFaceRead::RootAtEnd.erased())),
             "the box ({lo}, {hi}) holds the end: {got:?}"
         );
     }
@@ -201,36 +198,28 @@ fn a_box_past_the_end_refuses_wherever_its_middle_is() {
 /// two boxes are handed in, their middles thirty zero bands apart. Each
 /// twenty zero bands long, a parameter of one lies within the band of a
 /// parameter of the other, and they refuse at the row that parts them;
-/// each a zero band long, both are reported. Forty-five zero bands apart
-/// and thirty long, neither's length reaches the other and the two together
-/// do. Red where one of the two is dropped.
+/// each a zero band long, both are reported.
 #[test]
 fn two_meetings_are_parted_with_their_boxes_lengths() {
     let level = Curve3::Line(geom::Line {
         origin: Point3::new(0.0, 0.5, 0.0),
         dir: geom_core::UnitVec3::exact_x(),
     });
-    let read = |half: f64, apart: f64| {
+    let read = |half: f64| {
         let cell = |t: f64| [(t - half, t + half), (t, t), (0.5, 0.5)];
         let isolated = Isolated {
-            turns: Turns([None; 2]),
             span: (0.0, 1.0),
             speed: 1.0,
-            roots: vec![cell(0.4), cell(0.4 + apart)],
+            roots: vec![cell(0.4), cell(0.4 + 30.0 * ZERO)],
         };
         settle(&level, &flat(), &isolated, band())
     };
-    let refused = read(10.0 * ZERO, 30.0 * ZERO);
+    let refused = read(10.0 * ZERO);
     assert!(
-        matches!(refused, Err(SplineFaceRefusal::Escalated(d)) if d.predicate == SplineFaceRead::RootsApart.erased()),
+        matches!(refused, Err(SplineFaceRefusal::Escalated(d)) if d.predicate == Some(SplineFaceRead::RootsApart.erased())),
         "the boxes' reaches overlap: {refused:?}"
     );
-    let refused = read(15.0 * ZERO, 45.0 * ZERO);
-    assert!(
-        matches!(refused, Err(SplineFaceRefusal::Escalated(d)) if d.predicate == SplineFaceRead::RootsApart.erased()),
-        "the boxes' reaches overlap together: {refused:?}"
-    );
-    let found = read(0.5 * ZERO, 30.0 * ZERO).unwrap();
+    let found = read(0.5 * ZERO).unwrap();
     assert_eq!(found.len(), 2, "apart past both reaches: {found:?}");
 }
 
@@ -274,14 +263,7 @@ fn at_f64_the_walks_box_is_far_narrower_than_the_band() {
     for size in [1.0, 1e3] {
         let chart = waved(size);
         let (line, half) = shallow_over(&chart, size);
-        let iso = isolate(
-            &SpanCarrier::of(&line),
-            (0.0, 2.0 * half),
-            &chart,
-            ClosedIn::of(&chart, band()),
-            band(),
-        )
-        .unwrap();
+        let iso = isolate(&SpanCarrier::of(&line), (0.0, 2.0 * half), &chart, band()).unwrap();
         assert_eq!(iso.roots.len(), 1, "size {size}: {iso:?}");
         let (lo, hi) = iso.roots[0][0];
         assert!(
@@ -291,8 +273,7 @@ fn at_f64_the_walks_box_is_far_narrower_than_the_band() {
         );
         let placed = settle(&line, &chart, &iso, band()).unwrap();
         assert!(
-            placed.len() == 1
-                && geom_core::test_support::metres_of(placed[0].bound.along()) < 1e-2 * ZERO,
+            placed.len() == 1 && placed[0].reach.along() < 1e-2 * ZERO,
             "size {size}: the meeting's reach is its box's length: {placed:?}"
         );
     }
@@ -315,28 +296,14 @@ fn at_f64_the_walks_box_is_far_narrower_than_the_band() {
 fn at_interval_the_leaf_places_its_meeting_as_its_witness_does_or_refuses() {
     let chart = waved(1.0);
     let (line, half) = shallow_over(&chart, 1.0);
-    let witness = isolate(
-        &SpanCarrier::of(&line),
-        (0.0, 2.0 * half),
-        &chart,
-        ClosedIn::of(&chart, band()),
-        band(),
-    )
-    .unwrap();
+    let witness = isolate(&SpanCarrier::of(&line), (0.0, 2.0 * half), &chart, band()).unwrap();
     let w = 0.1 * ZERO;
     let fat = chart
         .included::<geom_core::Interval>()
         .map_points(|q| Point3::new(q.x, q.y, q.z + Interval::from_bounds(-w, w)));
     let fat_line = line.fixture_at(geom_core::lift::Stated(Interval::point));
     let span = (Interval::point(0.0), Interval::point(2.0 * half));
-    let leaf = isolate(
-        &SpanCarrier::of(&fat_line),
-        span,
-        &fat,
-        ClosedIn::of(&fat, band()),
-        band(),
-    )
-    .unwrap();
+    let leaf = isolate(&SpanCarrier::of(&fat_line), span, &fat, band()).unwrap();
     assert!(
         witness.roots.len() == 1 && leaf.roots.len() == 1,
         "{witness:?} {leaf:?}"
@@ -363,8 +330,7 @@ fn at_interval_the_leaf_places_its_meeting_as_its_witness_does_or_refuses() {
         "both report against the far end: {of_witness:?} {of_leaf:?}"
     );
     assert!(
-        geom_core::test_support::metres_of(of_witness[0].bound.along()) < 1e-2 * ZERO
-            && geom_core::test_support::metres_of(of_leaf[0].bound.along()) >= hi - lo,
+        of_witness[0].reach.along() < 1e-2 * ZERO && of_leaf[0].reach.along() >= hi - lo,
         "the leaf's reach is its box's length: {of_witness:?} {of_leaf:?}"
     );
     let near = middle + 15.0 * ZERO;
@@ -377,7 +343,7 @@ fn at_interval_the_leaf_places_its_meeting_as_its_witness_does_or_refuses() {
     );
     let of_leaf = settle(&fat_line, &fat, &ended(&leaf, near), band());
     assert!(
-        matches!(of_leaf, Err(SplineFaceRefusal::Escalated(d)) if d.predicate == SplineFaceRead::RootAtEnd.erased()),
+        matches!(of_leaf, Err(SplineFaceRefusal::Escalated(d)) if d.predicate == Some(SplineFaceRead::RootAtEnd.erased())),
         "the near end lies within the leaf's reach: {of_leaf:?}"
     );
 }

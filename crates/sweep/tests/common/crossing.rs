@@ -14,9 +14,9 @@
 //! through the pcurve mint's own names (`pcurve_`), which every verb
 //! that mints records and so mark no crossing.
 //!
-//! Did NOT absorb: `verbs_shell`'s `SHARED_READS`, the decisions
-//! the validator's containment walk and the offset door share with the
-//! pipeline, which one suite subtracts and so keeps.
+//! Did NOT absorb: `verbs_shell`'s `VALIDATOR_SHARED`, the decisions
+//! the validator's containment walk shares with the pipeline, which one
+//! suite subtracts and so keeps.
 
 /// The families the Boolean and its containment walk decide whole.
 const FAMILIES: &[fn(geom_core::Predicate) -> bool] = &[
@@ -49,7 +49,6 @@ const FAMILIES: &[fn(geom_core::Predicate) -> bool] = &[
     of::<topo::ReclassifyRead>,
     of::<topo::SlitRead>,
     of::<topo::StretchReadingRead>,
-    of::<topo::TouchArcRead>,
     of::<topo::VertexFaceRead>,
     of::<topo::VertexGlueRead>,
     of::<topo::VertexGlueUnraisedRead>,
@@ -62,6 +61,7 @@ const SHARED: &[geom_core::Predicate] = &[
     topo::FaceNormalRead::OnChart.erased(),
     topo::FaceNormalRead::OnCone.erased(),
     topo::FaceNormalRead::OnSpline.erased(),
+    topo::LoopWindingRead::RingRun.erased(),
     topo::BoundSideRead::ChordSide.erased(),
     topo::BoundSideRead::SectorSideCurved.erased(),
     topo::ReduceUnraisedRead::InPlaneCornerSide.erased(),

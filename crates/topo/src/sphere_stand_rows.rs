@@ -65,7 +65,6 @@ fn cap(size: f64, moved: f64, spline: bool) -> SphereFaceRegion<f64> {
         turn: (!spline).then(|| fixture_turn(t0, t1)).flatten(),
         forward: true,
         slit: false,
-        covered: Default::default(),
     });
     SphereFaceRegion::on(
         Charted::record(crate::SurfaceKey::default(), &surface),

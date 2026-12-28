@@ -48,9 +48,6 @@ test modules and `*_rows.rs`:
 | `ruled_region_rows.rs` | `a_ruled_faces_answer_about_the_bands_zero_depends_on_no_chart_frame`, cylinder half: every frame answers as the first on 1440 queries within 5e-9 of an edge | `wall` (`u.cos()`, `u.sin()`) — open |
 | `sphere_region.rs` | `a_faces_answer_depends_on_no_chart_frame`: every frame answers as the first at the band's zero and escalation | `at` (`polar.sin()`, `az.cos()`, `az.sin()`) — open |
 
-The two tallies are gone since 2026-12-26: each census row holds a ceiling
-of one query in five, which no ulp reaches.
-
 The last two are universal claims, not tallies: they hold on both
 platforms today, and an ulp can only turn them red, never silently
 re-pin them.

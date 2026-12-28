@@ -393,10 +393,9 @@ mod certified {
                 None => 2.0 * PI * PI * major * ring,
             };
             let what = format!("R={major} ro={outer} w={wall} win={window:?}");
-            let held = m.enclosure.volume_bracket();
             let (lo, hi) = (
-                geom_core::interval::certified_lo(held),
-                geom_core::interval::certified_hi(held),
+                geom_core::test_support::RawEnds::lo(m.enclosure.volume) - m.enclosure.volume_pad,
+                geom_core::test_support::RawEnds::hi(m.enclosure.volume) + m.enclosure.volume_pad,
             );
             assert!(lo <= v && v <= hi, "{what}: volume {v} ∉ [{lo}, {hi}]");
             // Tightness: the pad and the interval width both small
@@ -407,7 +406,9 @@ mod certified {
                 m.enclosure.volume_pad
             );
             assert!(
-                hi - lo <= 1e-6 * v.abs(),
+                (geom_core::test_support::RawEnds::hi(m.enclosure.volume)
+                    - geom_core::test_support::RawEnds::lo(m.enclosure.volume))
+                    <= 1e-6 * v.abs(),
                 "{what}: volume interval width degraded past 1e-6 relative"
             );
         }

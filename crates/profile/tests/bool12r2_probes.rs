@@ -22,7 +22,7 @@
 
 use geom_core::{Point2, Tol};
 use profile::{
-    Bulge, ClosedLoop, End, PathError, Profile, ProfileLoop, SketchPlane, Start, start,
+    Bulge, ClosedLoop, Open, PathError, Profile, ProfileLoop, SketchPlane, Start,
     test_support::bulge_loop,
 };
 use std::f64::consts::FRAC_PI_2;
@@ -44,38 +44,30 @@ fn band() -> (f64, f64) {
 
 fn stadium(declared: bool) -> Result<ClosedLoop<f64>, PathError<f64>> {
     let t = Tol::witness();
-    let p = start(Point2::new(0.0, 0.0))
+    let p = Open
+        .at(Point2::new(0.0, 0.0))
         .angle(0.0, t)
         .unwrap()
         .line(2.0, t)
         .unwrap()
         .tangent()
-        .arc_to(
-            End {
-                p: Point2::new(2.0, 2.0),
-            },
-            t,
-        )
+        .tangent_arc_to(Point2::new(2.0, 2.0), t)
         .unwrap()
         .tangent()
         .line(2.0, t)
         .unwrap()
         .tangent();
     if declared {
-        p.arc_to(
-            End {
-                p: Start.arrives_tangent(),
-            },
-            t,
-        )
+        p.tangent_arc_to(Start.arrives_tangent(), t)
     } else {
-        p.arc_to(End { p: Start }, t)
+        p.tangent_arc_to(Start, t)
     }
 }
 
 fn d_shape_forward(declared: bool) -> Result<ClosedLoop<f64>, PathError<f64>> {
     let t = Tol::witness();
-    let p = start(Point2::new(0.0, 0.0))
+    let p = Open
+        .at(Point2::new(0.0, 0.0))
         .angle(FRAC_PI_2, t)
         .unwrap()
         .line(2.0, t)
@@ -91,9 +83,9 @@ fn d_shape_forward(declared: bool) -> Result<ClosedLoop<f64>, PathError<f64>> {
         .line_to(Point2::new(0.0, -1.0), t)
         .unwrap();
     if declared {
-        p.tangent().line_to(Start.arrives_tangent(), t)
+        p.continue_to(Start.arrives_tangent(), t)
     } else {
-        p.tangent().line_to(Start, t)
+        p.continue_to(Start, t)
     }
 }
 
@@ -156,7 +148,7 @@ fn tilted_close(off: f64, arm: f64) -> Result<ClosedLoop<f64>, PathError<f64>> {
     let t = Tol::witness();
     // The first leg outruns the closing one, so the seam's lever — the
     // shorter of its two legs' arms — is the closing leg's `arm`.
-    start(Point2::new(0.0, 0.0))
+    Open.at(Point2::new(0.0, 0.0))
         .angle(FRAC_PI_2, t)
         .unwrap()
         .line(2.0 + arm, t)
@@ -269,7 +261,8 @@ fn r2_a_degenerate_closing_leg_is_refused_for_want_of_a_lever() {
     let (eps, _) = band();
     let stub = 1e-4 * eps;
     let build = |declared: bool| {
-        let p = start(Point2::new(0.0, 0.0))
+        let p = Open
+            .at(Point2::new(0.0, 0.0))
             .angle(FRAC_PI_2, t)
             .unwrap()
             .line(1.0, t)
@@ -315,7 +308,8 @@ fn r2_a_degenerate_closing_leg_is_refused_for_want_of_a_lever() {
 #[test]
 fn r2_the_arc_lever_is_radius_min_chord() {
     let t = Tol::witness();
-    let refused = start(Point2::new(0.0, 0.0))
+    let refused = Open
+        .at(Point2::new(0.0, 0.0))
         .angle(0.0, t)
         .unwrap()
         .line(2.0, t)
@@ -325,12 +319,7 @@ fn r2_the_arc_lever_is_radius_min_chord() {
         .line(1.0, t)
         .unwrap()
         .tangent()
-        .arc_to(
-            End {
-                p: Start.arrives_tangent(),
-            },
-            t,
-        );
+        .tangent_arc_to(Start.arrives_tangent(), t);
     match refused {
         Err(PathError::SeamArrivalOffDirection { margin, arm, .. }) => {
             let (margin, arm) = (crate::common::told(&margin), crate::common::told(&arm));
@@ -402,23 +391,23 @@ fn r2_lily_lattice_table_is_bit_identical_to_the_raw_table() {
                 true
             }
         };
-        let mut path = start(Point2::new(ring[0].0, ring[0].1))
+        let mut path = Open
+            .at(Point2::new(ring[0].0, ring[0].1))
             .line_to(Point2::new(ring[1].0, ring[1].1), t)
             .expect("first side");
         for (i, v) in ring.iter().enumerate().skip(2) {
             path = if turns(i - 1) {
                 path.line_to(Point2::new(v.0, v.1), t).expect("corner")
             } else {
-                path.tangent()
-                    .line_to(Point2::new(v.0, v.1), t)
+                path.continue_to(Point2::new(v.0, v.1), t)
                     .expect("subdivision")
             };
         }
         let closed = match (turns(7), turns(0)) {
             (true, true) => path.line_to(Start, t),
             (true, false) => path.line_to(Start.arrives_tangent(), t),
-            (false, true) => path.tangent().line_to(Start, t),
-            (false, false) => path.tangent().line_to(Start.arrives_tangent(), t),
+            (false, true) => path.continue_to(Start, t),
+            (false, false) => path.continue_to(Start.arrives_tangent(), t),
         }
         .unwrap_or_else(|e| panic!("shoulder {shoulder}: {e}"));
 
@@ -457,7 +446,8 @@ fn r2_lily_near_kite_sections_are_where_the_demo_would_panic() {
     let t = Tol::witness();
     for shoulder in [1e-2_f64, 1e-4, 1e-6, 1e-8, 1e-10] {
         let ring = lily_ring(shoulder);
-        let mut cur = match start(Point2::new(ring[0].0, ring[0].1))
+        let mut cur = match Open
+            .at(Point2::new(ring[0].0, ring[0].1))
             .line_to(Point2::new(ring[1].0, ring[1].1), t)
         {
             Ok(p) => Some(p),
@@ -523,15 +513,11 @@ fn r2_a_straight_arrival_onto_an_arc_first_side_authors_but_does_not_validate() 
     // circle centred (0,1); four corners; the closing leg runs
     // (-2,0) -> (0,0), arriving EAST — the arc's own start tangent.
     let ring = |declared: bool| {
-        let p = start(Point2::new(0.0, 0.0))
+        let p = Open
+            .at(Point2::new(0.0, 0.0))
             .angle(0.0, t)
             .unwrap()
-            .arc_to(
-                End {
-                    p: Point2::new(1.0, 1.0),
-                },
-                t,
-            )
+            .tangent_arc_to(Point2::new(1.0, 1.0), t)
             .unwrap()
             .line_to(Point2::new(3.0, 3.0), t)
             .unwrap()
@@ -569,15 +555,11 @@ fn r2_a_straight_arrival_onto_an_arc_first_side_authors_but_does_not_validate() 
 
     // The RECOURSE the ruling gives: the same straight closer declaring
     // a TANGENT joint. It closes, declares joint 0, and validates.
-    let g1 = start(Point2::new(0.0, 0.0))
+    let g1 = Open
+        .at(Point2::new(0.0, 0.0))
         .angle(0.0, t)
         .unwrap()
-        .arc_to(
-            End {
-                p: Point2::new(1.0, 1.0),
-            },
-            t,
-        )
+        .tangent_arc_to(Point2::new(1.0, 1.0), t)
         .unwrap()
         .line_to(Point2::new(3.0, 3.0), t)
         .unwrap()
@@ -607,15 +589,11 @@ fn r2_a_declared_g1_seam_onto_a_cocircular_first_side() {
     // is the first side; two straights leave and come back to (0,-1);
     // the closing tangent arc is forced back onto the same circle.
     let turn_to_east = -(-3.0_f64).atan2(2.0);
-    let built = start(Point2::new(1.0, 0.0))
+    let built = Open
+        .at(Point2::new(1.0, 0.0))
         .angle(FRAC_PI_2, t)
         .unwrap()
-        .arc_to(
-            End {
-                p: Point2::new(0.0, 1.0),
-            },
-            t,
-        )
+        .tangent_arc_to(Point2::new(0.0, 1.0), t)
         .unwrap()
         .line_to(Point2::new(-2.0, 2.0), t)
         .unwrap()
@@ -623,12 +601,7 @@ fn r2_a_declared_g1_seam_onto_a_cocircular_first_side() {
         .unwrap()
         .turn(turn_to_east, t)
         .unwrap()
-        .arc_to(
-            End {
-                p: Start.arrives_tangent(),
-            },
-            t,
-        );
+        .tangent_arc_to(Start.arrives_tangent(), t);
     // AFTER THE RULING: the seam check reads NOTHING about the
     // following carrier, so this closes and the DATA gate refuses the
     // declaration the carriers contradict.

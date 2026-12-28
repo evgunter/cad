@@ -153,7 +153,7 @@ fn op_fates(op: &str, x: &AtRestBody<f64>, y: &AtRestBody<f64>) -> OpFates {
                 .bordered
                 .iter()
                 .chain(&r.bordered_through)
-                .map(|s| s.ends)
+                .copied()
                 .collect();
             (face(r.operand, r.face), live(&out, &all))
         })

@@ -179,16 +179,3 @@ and the two readings merged above. This is cluster 2 of
 `work/ciw/census-engine-items-are-private-to-their-engine.md`.
 
 **2026-12-24 (tracker clean-up):** this move is cluster 2 of `work/ciw/census-engine-items-are-private-to-their-engine.md`, whose sort of 2026-12-15 names the same items and adds `carrier_pair`, which must lose its `Operand` first. Whoever takes one takes the other.
-
-## The readings are at the crate root (2026-12-27)
-
-`touch_at_rest.rs` holds the reading itself, as it was: `RestTangent`,
-`tangent_pair_at_rest`, `rest_line_in_both_faces`, `tangent_table_at_rest`,
-`tangent_table_along`, and what they read with. `carrier_pair.rs` and
-`contact_verify.rs` stand beside it. An unread face names its side of the pair,
-and the Boolean says which operand that is.
-
-**Left**: `edge_join::is_conventional_vertex` to the root, and
-`contact_verify::tangent_locus_relation`, which takes no body, to `geom-brep`.
-`line_runs.rs` records one name of the Boolean's `BooleanSiteRead`
-(`TangentLineRun`).

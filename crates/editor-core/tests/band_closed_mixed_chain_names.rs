@@ -13,8 +13,8 @@ use crate::fixture::{insert, len, len2, slid, table};
 use editor_core::test_support::evaluate;
 use editor_core::{
     CancelToken, DocEdit, EntityKind, EvalOptions, Evaluation, LoopProgram, Node, ProfileDoc,
-    ProfileProgram, ProgramArcData, ProgramStep, ProgramTarget, RecipeNodeId, RoleSeg, SlotId,
-    StableName, apply, names::EntityKey, names::EntityRef,
+    ProfileProgram, ProgramStep, ProgramTarget, RecipeNodeId, RoleSeg, SlotId, StableName, apply,
+    names::EntityKey, names::EntityRef,
 };
 use geom_core::Tol;
 use std::f64::consts::PI;
@@ -34,30 +34,22 @@ fn rounded(x0: f64, y0: f64, w: f64, h: f64, r: f64) -> LoopProgram<editor_core:
     let p = |x: f64, y: f64| ProgramTarget::Point(len2([x, y]));
     let t = || ProgramStep::Tangent;
     LoopProgram::Chain(vec![
-        ProgramStep::Start(len2([x0 + r, y0])),
+        ProgramStep::At(len2([x0 + r, y0])),
         ProgramStep::LineTo(p(x0 + w - r, y0)),
         t(),
-        ProgramStep::ArcTo(ProgramArcData::End {
-            target: p(x0 + w, y0 + r),
-        }),
+        ProgramStep::TangentArcTo(p(x0 + w, y0 + r)),
         t(),
         ProgramStep::Line(len(h - 2.0 * r)),
         t(),
-        ProgramStep::ArcTo(ProgramArcData::End {
-            target: p(x0 + w - r, y0 + h),
-        }),
+        ProgramStep::TangentArcTo(p(x0 + w - r, y0 + h)),
         t(),
         ProgramStep::Line(len(w - 2.0 * r)),
         t(),
-        ProgramStep::ArcTo(ProgramArcData::End {
-            target: p(x0, y0 + h - r),
-        }),
+        ProgramStep::TangentArcTo(p(x0, y0 + h - r)),
         t(),
         ProgramStep::Line(len(h - 2.0 * r)),
         t(),
-        ProgramStep::ArcTo(ProgramArcData::End {
-            target: ProgramTarget::StartArriving,
-        }),
+        ProgramStep::TangentArcTo(ProgramTarget::StartArriving),
     ])
 }
 
@@ -69,7 +61,7 @@ fn prism(
     let (doc, p) = insert(
         doc,
         Node::Profile(ProfileProgram {
-            loops: vec![lp.into()],
+            loops: vec![lp],
             ids: Vec::new(),
             on: None,
         }),
@@ -79,7 +71,6 @@ fn prism(
         Node::Extrude {
             profile: p.into(),
             distance: len(d),
-            slide: editor_core::straight(),
         },
     )
 }

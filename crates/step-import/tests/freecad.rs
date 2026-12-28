@@ -778,8 +778,8 @@ fn base_placement_cone_apex_matches_the_closed_form() {
     let apexes: Vec<_> = body
         .described_surfaces()
         .filter_map(|(_, s)| match *s {
-            geom::Surface::Cone(cone) => {
-                let apex = cone.apex();
+            geom::Surface::Cone { frame, .. } => {
+                let apex = frame.origin();
                 Some(apex)
             }
             _ => None,
@@ -1433,7 +1433,7 @@ fn the_assembly_record_retains_the_occurrence_structure() {
     let source_of = [0_usize, 1, 0];
     for (r, &src) in record.iter().zip(source_of.iter()) {
         let map = r.placement.expect("a placed instance carries its map");
-        let dx = map.origin().x * 1e3;
+        let dx = map.translation.x * 1e3;
         let (lo, hi) = unplaced[src];
         let (glo, ghi) = placed[r.index];
         assert!(
@@ -1442,7 +1442,10 @@ fn the_assembly_record_retains_the_occurrence_structure() {
             r.index
         );
     }
-    assert_eq!(record[2].placement.expect("placed").origin().x * 1e3, 30.0);
+    assert_eq!(
+        record[2].placement.expect("placed").translation.x * 1e3,
+        30.0
+    );
 }
 
 /// The same record on a file that states **no assembly at all**: a

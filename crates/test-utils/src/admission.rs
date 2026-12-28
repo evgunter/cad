@@ -131,26 +131,6 @@ pub struct Draw {
     pub cs: (f64, f64),
 }
 
-impl Draw {
-    /// **This draw with its second direction leaned off its first**, either
-    /// way along it, by a sine between `least` and one, log-uniform by the
-    /// stored angle.
-    #[must_use]
-    pub fn leaned(&self, least: f64) -> Self {
-        let cross = |[a, b, c]: V, [x, y, z]: V| [b * z - c * y, c * x - a * z, a * y - b * x];
-        let along = |v: V| {
-            let length = v.iter().map(|x| x.powi(2)).sum::<f64>().sqrt();
-            v.map(|x| x / length)
-        };
-        let sine = libm::pow(least, self.cs.0.abs());
-        let off = along(cross(self.a, self.b));
-        let b = along(core::array::from_fn(|i| {
-            self.a[i] * self.cs.1.signum() + off[i] * sine
-        }));
-        Self { b, ..*self }
-    }
-}
-
 /// One reading of a draw: its `f64` value and its enclosure's ends.
 #[derive(Clone, Copy, Debug)]
 pub struct Reading {

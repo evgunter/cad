@@ -289,8 +289,7 @@ fn tilted_prism(deg: f64) -> (ProfileDoc, RecipeNodeId) {
     let p = r.insert(Node::Profile(ProfileProgram {
         loops: vec![
             LoopProgram::polygon([(0.0, 0.0), (2.0, 0.0), (2.0, 1.0), (0.0, 1.0)].into_iter())
-                .expect("finite corners")
-                .into(),
+                .expect("finite corners"),
         ],
         ids: Vec::new(),
         on: None,
@@ -298,7 +297,6 @@ fn tilted_prism(deg: f64) -> (ProfileDoc, RecipeNodeId) {
     let solid = r.insert(Node::Extrude {
         profile: p.into(),
         distance: len(0.5),
-        slide: editor_core::straight(),
     });
     let placed = r.in_world(
         solid,

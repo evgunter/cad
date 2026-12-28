@@ -14,9 +14,7 @@
 use std::fmt::Write as _;
 
 use geom_core::{Point2, Tol};
-use profile::{
-    ArcSweep, Center, ConstructedLoop, Open, PathError, Profile, SketchPlane, Start, start,
-};
+use profile::{ArcSweep, Center, ConstructedLoop, Open, PathError, Profile, SketchPlane, Start};
 
 fn tol() -> Tol {
     Tol::witness()
@@ -55,7 +53,7 @@ fn record(out: &mut String, key: &str, lp: &Result<ConstructedLoop<f64>, PathErr
 }
 
 fn line_arc(radius: f64, carrier: f64) -> Result<ConstructedLoop<f64>, PathError<f64>> {
-    start(Point2::new(0.0, carrier))
+    Open.at(Point2::new(0.0, carrier))
         .line_to(Point2::new(0.0, 0.0), tol())?
         .toward(carrier, 0.0, tol())?
         .fillet_arc(
@@ -110,7 +108,7 @@ fn mixed(r_carrier: f64, radius: f64) -> Result<ConstructedLoop<f64>, PathError<
 
 fn bend(start_x: f64, theta: f64, radius: f64) -> Result<ConstructedLoop<f64>, PathError<f64>> {
     let anchor = Point2::new(4.0 + 3.0 * theta.cos(), 3.0 * theta.sin());
-    start(Point2::new(start_x, 0.0))
+    Open.at(Point2::new(start_x, 0.0))
         .angle(0.0, tol())?
         .fillet(radius, tol())?
         .at(anchor, tol())?
@@ -128,8 +126,8 @@ fn corner_out(
 ) -> Result<ConstructedLoop<f64>, PathError<f64>> {
     let corner = Point2::new(r_carrier, 0.0);
     let dir = Point2::new(sin_turn, (1.0 - sin_turn * sin_turn).sqrt());
-    let from = Point2::new(corner.x - arm * dir.x, corner.y - arm * dir.y);
-    start(from)
+    let start = Point2::new(corner.x - arm * dir.x, corner.y - arm * dir.y);
+    Open.at(start)
         .toward(dir.x, dir.y, tol())?
         .fillet_arc(
             radius,

@@ -95,14 +95,14 @@ fn near_parabola_at(
     off: Vec3<f64>,
 ) -> Option<(Surface<f64>, Curve3<f64>, Point3<f64>)> {
     let alpha = 0.5_f64;
-    let cone = Surface::Cone(geom::Cone::at_apex(
-        Frame::new(
+    let cone = Surface::Cone {
+        frame: Frame::new(
             Point3::new(0.0, 0.0, 1.0) + off,
             Vec3::unit_z(),
             Vec3::unit_x(),
         ),
-        geom::ConeSlope::fixture_half_angle(alpha),
-    ));
+        half_angle: geom::HalfAngle::fixture(alpha),
+    };
     let q = Point3::new(alpha.sin(), 0.0, 1.0 + alpha.cos()) + off;
     let n = Vec3::new((alpha + delta).cos(), 0.0, (alpha + delta).sin());
     let plane = Surface::Plane {
@@ -161,14 +161,14 @@ fn against_moved_cone(
     let t = e.param_in(q, (-3.0, 3.0));
     let half = 0.5 / b.min(a);
     #[allow(clippy::disallowed_methods)]
-    let moved = Surface::Cone(geom::Cone::at_apex(
-        Frame::new(
+    let moved = Surface::Cone {
+        frame: Frame::new(
             Point3::new(0.0, 0.0, 1.0 + k * band().zero() / 0.5_f64.sin()),
             Vec3::unit_z(),
             Vec3::unit_x(),
         ),
-        geom::ConeSlope::fixture_half_angle(0.5),
-    ));
+        half_angle: geom::HalfAngle::fixture(0.5),
+    };
     let edge = crate::shared::topo::edge(section, t - half, t + half, 0, 1);
     Some(curved_face_loops(
         &moved,
@@ -450,17 +450,17 @@ fn miss_on(cone: &Surface<f64>, section: &Curve3<f64>, q: Point3<f64>) -> (f64, 
     let half = 0.5 / b.min(a);
     let embed = geom_core::lift::Embed;
     let iv = <geom_core::Interval as geom_core::Real>::from_f64;
-    let Surface::Cone(enclosed) = cone.fixture_at(embed) else {
+    let Surface::Cone { frame, half_angle } = cone.fixture_at(embed) else {
         unreachable!("a cone")
     };
     let curve = section.fixture_at(embed);
-    let (sin_a, cos_a) = enclosed.slope().sin_cos();
+    let (sin_a, cos_a) = half_angle.sin_cos();
     let arc: Vec<geom_core::Interval> = (0..=128)
         .map(|i| t - half + 2.0 * half * f64::from(i) / 128.0)
         .map(|s| {
-            let w = curve.eval(iv(s)) - enclosed.apex();
-            let h = w.dot(enclosed.axis());
-            let rho = (w - enclosed.axis() * h).norm();
+            let w = curve.eval(iv(s)) - frame.origin();
+            let h = w.dot(frame.axis());
+            let rho = (w - frame.axis() * h).norm();
             geom_core::Real::abs(rho * cos_a - h * sin_a)
         })
         .collect();

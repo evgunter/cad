@@ -30,18 +30,18 @@
 //! refusal there.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use crate::common::{moving_arc_sections, moving_strip_sections, quad_rounds, stacked};
+use crate::common::{arc_section, quad_rounds, stacked, strip_section};
 use geom_core::Tol;
 use sweep::loft_body;
 use topo::Body;
 
-/// A three-station arc loft at scale `s` — rational walls whose weights move
-/// both ways, so the arc's wall is a certified quadrature that takes rounds.
+/// A three-station arc loft at scale `s` — rational walls, so every
+/// wall face is a certified quadrature and none of them is a closed
+/// form.
 fn arc_loft(s: f64) -> Body<f64> {
     loft_body::<f64>(
-        &moving_arc_sections(s),
+        &[arc_section(s), arc_section(s), arc_section(s)],
         &stacked(&[0.0, 1.0, 2.0], s),
-        &sweep::LoftMatch::InOrder,
         2,
         Tol::witness(),
     )
@@ -99,16 +99,11 @@ fn unit(reach: f64) -> f64 {
     crate::common::box_unit(reach, crate::common::FAR_END, eps / 1024.0)
 }
 
-/// **The thin strip of [`an_undecided_sign_with_the_schedule_run_out_refuses`]**,
-/// as a share of its half width: its volume lies between the enclosure's width
-/// at [`STRIP_SIGN_WORK`] and at `geom_brep::props::quad::KERNEL_QUESTION_WORK`,
-/// so the first leaves its sign open and the second settles it. A strip of
-/// `1e-10` the second leaves open too, and tier 3 admits it by its aimed rays.
-const THIN: f64 = 2e-7;
-
 /// **The work the strip's sign is asked within**
-/// ([`an_undecided_sign_with_the_schedule_run_out_refuses`]): the `1e-1` strip
-/// settles within it, and the strip of [`THIN`] stays open.
+/// ([`an_undecided_sign_with_the_schedule_run_out_refuses`]). Measured
+/// at ε = 1e-9: at `2.5e5`, `1e6`, `4e6` and `14.25e6` the `1e-1` strip
+/// settles at round 0 and the `1e-10` strip's sign stays open; within
+/// `geom_brep::props::quad::KERNEL_QUESTION_WORK` it settles.
 const STRIP_SIGN_WORK: usize = 1_000_000;
 
 /// The strip's scale, in [`unit`]s: `1e14`, reaching `1e14` (its half
@@ -129,9 +124,11 @@ fn strip_unit() -> Option<f64> {
         &format!("the strip {s:e} m across"),
         s,
         loft_body::<f64>(
-            &moving_strip_sections(s, 0.1 * s, false),
+            &[
+                strip_section(s, 0.1 * s, false),
+                strip_section(s, 0.1 * s, false),
+            ],
             &stacked(&[0.0, 1.0], s),
-            &sweep::LoftMatch::InOrder,
             1,
             Tol::witness(),
         ),
@@ -154,9 +151,11 @@ fn strip_unit() -> Option<f64> {
 /// these rows read the refusal of.
 fn strip_loft(s: f64, delta: f64, reversed: bool) -> Option<Body<f64>> {
     sweep::test_support::loft_body_construction::<f64>(
-        &moving_strip_sections(s, delta, reversed),
+        &[
+            strip_section(s, delta, reversed),
+            strip_section(s, delta, reversed),
+        ],
         &stacked(&[0.0, 1.0], s),
-        &sweep::LoftMatch::InOrder,
         1,
         Tol::witness(),
     )
@@ -224,20 +223,21 @@ fn a_relation_run_out_at_the_wall_is_the_refusal_carrying_the_bracket() {
 ///
 /// **The invariant, in one line:** a body tier 3 ADMITS while a
 /// target-level reading of it is REFUSED must have had its sign
-/// decided — its volume's low end above zero. Nothing else is asserted about which
+/// decided — `volume_lo > 0`. Nothing else is asserted about which
 /// bodies land where, because that is the fixture's property and not
 /// the kernel's.
 ///
-/// **The fixture** is `common::bowed_strip_section`'s thin curved strip:
+/// **The fixture** is `common::strip_section`'s thin curved strip:
 /// two large rational walls whose fluxes nearly cancel, so the volume
 /// is `≈ 2·s·delta` per unit height while the enclosure width is the
 /// walls' own. At `s = 1e14·ε` the walls do not reach the reporting
 /// target at any ε within the pinned budget (the row asserts it of every
 /// admitted strip), so the sign walk runs the schedule out wherever the
-/// sign stays open: at `delta/s = 1e-1` it settles, and at [`THIN`] it does
-/// not. Within the kernel's own constant one
-/// budget spent widest first over both walls settles that sign
-/// too, so the run-out is asked:
+/// sign stays open: at `delta/s = 1e-1` it settles and
+/// the number is a bracket, and at `1e-10` it does not settle and check 7
+/// refuses `VolumeSignUnresolved`. Within the kernel's own constant one
+/// budget spent widest first over both walls settles the `1e-10` sign
+/// too, and the loft builds no thinner strip, so the run-out is asked:
 /// the gate's own sign predicate (`test_support::gate_sign`) as a
 /// question within [`STRIP_SIGN_WORK`], whose open sign is the door's
 /// refusal carrying the bracket check 7 reports
@@ -262,7 +262,7 @@ fn an_undecided_sign_with_the_schedule_run_out_refuses() {
     };
     let s = STRIP * unit;
     let (mut admitted, mut refused) = (0usize, 0usize);
-    for rel in [1e-1, THIN] {
+    for rel in [1e-1, 1e-10] {
         for reversed in [false, true] {
             let label = format!("strip rel={rel:e} reversed={reversed}");
             let body = strip_loft(s, rel * s, reversed)
@@ -273,13 +273,7 @@ fn an_undecided_sign_with_the_schedule_run_out_refuses() {
             // does not use, and its run-out is the measurement's own refusal.
             match topo::test_support::measure_unvalidated(&body, tol, asked) {
                 Ok(measured) => assert!(
-                    measured
-                        .enclosure
-                        .enclosure()
-                        .volume
-                        .expect("a certified volume")
-                        .lo()
-                        > 0.0,
+                    measured.enclosure.enclosure().volume_lo > 0.0,
                     "{label}: a sign the question settles is decided: {measured:?}"
                 ),
                 Err(topo::MassPropsError::Undecided {
@@ -311,7 +305,6 @@ fn an_undecided_sign_with_the_schedule_run_out_refuses() {
                 panic!("{label}: within the kernel's constant tier 3 admits the strip: {errors:?}")
             });
             let e = cert.enclosure();
-            let e_volume = e.volume.expect("a certified volume");
             let measured = cert
                 .measure(crate::common::unit_resolution(unit))
                 .unwrap_or_else(|refusal| {
@@ -327,11 +320,11 @@ fn an_undecided_sign_with_the_schedule_run_out_refuses() {
                  measured: {measured:?}"
             );
             assert!(
-                e_volume.lo() > 0.0,
+                e.volume_lo > 0.0,
                 "{label}: tier 3 admitted a body whose number is open and whose volume \
                  enclosure [{}, {}] does not exclude zero — an undecided sign is not a pass",
-                e_volume.lo(),
-                e_volume.hi()
+                e.volume_lo,
+                e.volume_hi
             );
             admitted += 1;
         }
@@ -365,19 +358,18 @@ fn the_gate_certifies_a_sign_and_the_continuation_certifies_the_number() {
         // THE LEVEL: the certificate is a BRACKET. A definite sign is
         // the claim; there is no volume field to misread as one.
         let enclosure = gated.enclosure();
-        let enclosure_volume = enclosure.volume.expect("a certified volume");
         assert!(
-            enclosure_volume.lo() <= enclosure_volume.hi(),
+            enclosure.volume_lo <= enclosure.volume_hi,
             "LEVEL {label}: a bracket runs low to high, got [{}, {}]",
-            enclosure_volume.lo(),
-            enclosure_volume.hi()
+            enclosure.volume_lo,
+            enclosure.volume_hi
         );
         assert!(
-            enclosure_volume.lo() > 0.0,
+            enclosure.volume_lo > 0.0,
             "LEVEL {label}: tier 3 admitted it, so its volume enclosure excludes zero from \
              above: [{}, {}]",
-            enclosure_volume.lo(),
-            enclosure_volume.hi()
+            enclosure.volume_lo,
+            enclosure.volume_hi
         );
 
         // The continuation, and the measurement door beside it.
@@ -477,12 +469,12 @@ fn the_gate_certifies_a_sign_and_the_continuation_certifies_the_number() {
                 // round its sign became certain, contains the value
                 // the reporting door eventually computed.
                 assert!(
-                    enclosure_volume.lo() <= m.enclosure.volume
-                        && m.enclosure.volume <= enclosure_volume.hi(),
+                    enclosure.volume_lo <= m.enclosure.volume
+                        && m.enclosure.volume <= enclosure.volume_hi,
                     "AGREEMENT {label}: the sign-level bracket [{}, {}] must contain the \
                      reported volume {}",
-                    enclosure_volume.lo(),
-                    enclosure_volume.hi(),
+                    enclosure.volume_lo,
+                    enclosure.volume_hi,
                     m.enclosure.volume
                 );
                 assert!(
@@ -586,10 +578,12 @@ fn the_sign_walks_narrower_bracket_holds_the_closed_form() {
 /// solid that shares a body with one at the origin without touching it.
 fn strip_loft_at(s: f64, delta: f64, dx: f64) -> Body<f64> {
     loft_body::<f64>(
-        &moving_strip_sections(s, delta, false),
+        &[
+            strip_section(s, delta, false),
+            strip_section(s, delta, false),
+        ],
         &[0.0, 1.0]
             .map(|h| profile::SketchPlane::xy_at(geom_core::Point3::new(dx * s, 0.0, h * s))),
-        &sweep::LoftMatch::InOrder,
         1,
         Tol::witness(),
     )
@@ -663,8 +657,8 @@ fn the_sign_walk_takes_every_open_solid_past_the_numbers_resolution() {
 
 /// **A DECIDING PREDICATE WALKS A QUADRATURE FACE PAST ROUND 0** — the
 /// measurement door (`[tolerance.measure]`, through
-/// [`topo::test_support::measure_to`]) asked a claim of the strip loft at
-/// `1e7·ε`, as thick as it is half wide, whose rational walls take rounds. The
+/// [`topo::test_support::measure_to`]) asked a claim of the two-section
+/// arc loft at `1e7·ε`, whose rational wall is a quadrature face. The
 /// posture is the scale's alone, so it holds at every ε.
 ///
 /// - A bound ten times the volume SETTLES at round 0: its enclosure is
@@ -672,7 +666,7 @@ fn the_sign_walk_takes_every_open_solid_past_the_numbers_resolution() {
 /// - A bound `1e-5` of the volume above it straddles at round 0, so the
 ///   walk REFINES, and then settles `≤` as holding on a narrower
 ///   enclosure.
-/// - The volume itself, its closed form `2·s³`, held to within
+/// - The volume itself, its closed form `(3 + π/2)·s³`, held to within
 ///   nothing, is what the model does not determine: the walk refines
 ///   while a narrower enclosure could decide the claim and refuses
 ///   `Undetermined` on a narrower one than round 0's, with what a move of
@@ -689,16 +683,15 @@ fn a_claim_refines_a_quadrature_face_and_settles_or_is_undetermined() {
     let tol = Tol::witness();
     let s = 1.0e7 * tol.get().eps;
     let body = loft_body::<f64>(
-        &moving_strip_sections(s, s, false),
+        &[arc_section(s), arc_section(s)],
         &stacked(&[0.0, 1.0], s),
-        &sweep::LoftMatch::InOrder,
         1,
         tol,
     )
-    .expect("the strip lofts")
+    .expect("the arc loft lofts")
     .body;
     let v = topo::test_support::pinned_volume(
-        "the strip measures",
+        "the arc loft measures",
         &topo::test_support::finished("the loft", body.clone(), tol),
         tol,
     )
@@ -735,8 +728,7 @@ fn a_claim_refines_a_quadrature_face_and_settles_or_is_undetermined() {
         let measured =
             measured.unwrap_or_else(|refusal| panic!("the door measures the loft: {refusal}"));
         let e = measured.enclosure.enclosure();
-        let e_volume = e.volume.expect("a certified volume");
-        (measured.stop, e_volume.hi() - e_volume.lo(), asked)
+        (measured.stop, e.volume_hi - e.volume_lo, asked)
     };
     let (stop, round_zero, asked_once) = ask(10.0 * v, 0.0);
     assert_eq!(
@@ -754,7 +746,7 @@ fn a_claim_refines_a_quadrature_face_and_settles_or_is_undetermined() {
         near < round_zero,
         "it refined past round 0: width {near:e} against round 0's {round_zero:e}"
     );
-    let truth = 2.0 * s.powi(3);
+    let truth = (3.0 + core::f64::consts::FRAC_PI_2) * s.powi(3);
     let (measured, asked_at) = count(truth, 0.0);
     let (at, least) = match measured {
         Err(topo::MassPropsError::Undetermined {
@@ -802,20 +794,20 @@ fn a_void_read_off_its_volume_is_refined_past_round_zero() {
     );
     let solid = body.solids().next().expect("one solid").0;
     let cavity = strip_loft(s, 1.0e-4 * s, false).expect("the strip lofts");
-    let evidence = topo::VoidEvidence {
+    let evidence = topo::boolean::VoidEvidence {
         shells: cavity
             .shells()
             .map(|(k, _)| {
                 (
                     k,
-                    topo::VoidContainment::Carried {
+                    topo::boolean::VoidContainment::Carried {
                         sign: geom_core::Sign::Positive,
                     },
                 )
             })
             .collect(),
     };
-    topo::insert_void(&mut body, solid, cavity, &evidence)
+    topo::boolean::insert_void(&mut body, solid, cavity, &evidence)
         .expect("the strip is strictly inside the brick");
     let finished = topo::test_support::finished("the hollowed brick", body, tol);
     let roles = topo::classify_shells(&finished, tol)

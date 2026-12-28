@@ -158,7 +158,7 @@ fn interval_the_torus_barrel_hollows_and_encloses_its_corners() {
             };
             assert_eq!(
                 cause.predicate,
-                geom_brep::WedgeRead::SecondOrder.erased(),
+                Some(geom_brep::WedgeRead::SecondOrder.erased()),
                 "the escalation at {edge:?} is not the dihedral classifier's own"
             );
             assert_eq!(
@@ -314,7 +314,7 @@ fn interval_the_sphere_lune_rim_encloses_its_corners() {
                 finding: topo::pcurves::PcurveMintError::Certify {
                     error: geom_brep::PcurveCertifyError::Escalated {
                         cause: geom_core::Indeterminate {
-                            predicate: read,
+                            predicate: Some(read),
                             ..
                         },
                         ..
@@ -348,7 +348,7 @@ fn interval_the_sphere_lune_rim_encloses_its_corners() {
 
 /// **The klein elbow at `T = Interval`**: the carried-datum arm, the
 /// kind-changing spiric mint (its six `decide` sites), both endpoint
-/// meters, the rim window's forward read (`topo::ReplaceFaceRead::MovedEdgeRun`)
+/// meters, the rim window's forward read (`topo::OffsetAxialRead::EdgeWindow`)
 /// and the equator seams' re-author — each end's out-of-plane decide
 /// and the turned start's verification — execute at the certified
 /// scalar, and the hollow passes tier 3 there: check 7 measures the
@@ -401,19 +401,19 @@ fn interval_the_klein_elbow_hollows_to_its_measured_volume() {
             let theta = core::f64::consts::FRAC_PI_2;
             let want = disc_cut_volume(theta, 0.05, 0.0, 1.2, r)
                 - disc_cut_volume(theta, 0.05, 2.0, 1.2, r - 0.05);
-            let slack = 1e-10 * want;
+            let slack = props.enclosure.volume_pad + 1e-10 * want;
             println!(
                 "[measured] the interval elbow: volume [{}, {}] ± {}, oracle {want}",
-                props.enclosure.volume_bracket().lo(),
-                props.enclosure.volume_bracket().hi(),
+                props.enclosure.volume.lo(),
+                props.enclosure.volume.hi(),
                 props.enclosure.volume_pad
             );
             assert!(
-                props.enclosure.volume_bracket().lo() - slack <= want
-                    && want <= props.enclosure.volume_bracket().hi() + slack,
+                props.enclosure.volume.lo() - slack <= want
+                    && want <= props.enclosure.volume.hi() + slack,
                 "the interval elbow's volume [{}, {}] ± {} misses the oracle {want}",
-                props.enclosure.volume_bracket().lo(),
-                props.enclosure.volume_bracket().hi(),
+                props.enclosure.volume.lo(),
+                props.enclosure.volume.hi(),
                 props.enclosure.volume_pad
             );
         }
@@ -461,6 +461,6 @@ fn envelope_escalation(finding: &topo::ValidationError) -> bool {
                 },
                 ..
             },
-        } if cause.predicate == geom_brep::EnvelopeRead::Envelope.erased()
+        } if cause.predicate == Some(geom_brep::EnvelopeRead::Envelope.erased())
     )
 }

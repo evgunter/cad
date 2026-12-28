@@ -59,7 +59,10 @@ fn l_prism_matches_closed_forms() {
     ]);
     let body = extrude(
         &validated(vec![lp]),
-        Extrusion::straight(1.0, ExtrudeSide::Along),
+        Extrusion::Distance {
+            depth: 1.0,
+            side: ExtrudeSide::Along,
+        },
         Tol::witness(),
     )
     .unwrap()
@@ -84,7 +87,10 @@ fn square_with_two_vertex_hole_matches_closed_forms() {
     ]);
     let body = extrude(
         &validated(vec![outer, hole]),
-        Extrusion::straight(1.0, ExtrudeSide::Along),
+        Extrusion::Distance {
+            depth: 1.0,
+            side: ExtrudeSide::Along,
+        },
         Tol::witness(),
     )
     .unwrap()

@@ -358,8 +358,8 @@ fn window(body: &Body<Interval>, face: FaceKey, s: &Surface<f64>) -> ((f64, f64)
                 span(pts.iter().map(|p| (*p - origin).dot(axis)).collect()),
             )
         }
-        Surface::Cone(cone) => {
-            let apex = cone.apex();
+        Surface::Cone { frame, .. } => {
+            let apex = frame.origin();
             let reach = pts.iter().map(|p| (*p - apex).norm()).fold(0.0, f64::max) + 0.3;
             ((0.0, TAU), (-reach, reach))
         }
@@ -443,7 +443,10 @@ fn run_extrude(name: &str, loops: &[Vec<((f64, f64), f64)>], h: f64) -> Vec<Grad
     let vp = profile_of(loops);
     let t = extrude(
         &vp,
-        Extrusion::straight(iv(h), ExtrudeSide::Along),
+        Extrusion::Distance {
+            depth: iv(h),
+            side: ExtrudeSide::Along,
+        },
         Tol::witness(),
     )
     .unwrap();
@@ -861,7 +864,10 @@ fn a_plate_with_a_round_hole_drops_the_cells_in_the_hole() {
     let vp = profile_of(&loops);
     let t = extrude(
         &vp,
-        Extrusion::straight(iv(0.5), ExtrudeSide::Along),
+        Extrusion::Distance {
+            depth: iv(0.5),
+            side: ExtrudeSide::Along,
+        },
         Tol::witness(),
     )
     .unwrap();
@@ -957,13 +963,13 @@ fn a_cell_reaching_a_cone_apex_is_kept() {
     let (face, _) = t
         .body
         .faces()
-        .find(|(f, _)| matches!(face_surface(&t.body, *f), Surface::Cone(_)))
+        .find(|(f, _)| matches!(face_surface(&t.body, *f), Surface::Cone { .. }))
         .expect("the frustum has a cone wall");
     let s = surface_f64(&face_surface(&t.body, face));
-    let Surface::Cone(cone) = s else {
+    let Surface::Cone { frame, .. } = s else {
         unreachable!("a cone")
     };
-    let apex = cone.apex();
+    let apex = frame.origin();
     // A cell straddling the slant origin, at the far side of the turn
     // from the wall's quarter: the apex is its only feature.
     let at_apex = cell_region(&t.body, face, (PI, PI + 0.4), (-0.2, 0.2), band());
@@ -1136,7 +1142,15 @@ fn an_oblique_cylinder_section_decides_beside_its_ellipse() {
     let vp = Profile::new(SketchPlane::<Interval>::xy(), vec![circle])
         .validate(tol)
         .unwrap();
-    let t = extrude(&vp, Extrusion::straight(iv(2.0), ExtrudeSide::Along), tol).unwrap();
+    let t = extrude(
+        &vp,
+        Extrusion::Distance {
+            depth: iv(2.0),
+            side: ExtrudeSide::Along,
+        },
+        tol,
+    )
+    .unwrap();
     let (origin, normal) = ([0.0, 0.0, 1.0], [1.0, 0.0, 2.0]);
     let mut faces = 0usize;
     for (half, side) in split_halves(t.body.into_body(), origin, normal) {

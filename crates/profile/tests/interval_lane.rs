@@ -79,7 +79,7 @@ fn near_tangency_escalates_via_an_in_band_enclosure() {
         ProfileError::Escalated { source, .. } => {
             assert_eq!(
                 source.predicate,
-                profile::Gate::CarrierCirclesInternal.erased()
+                Some(profile::Gate::CarrierCirclesInternal.erased())
             );
             match source.margin.diagnostic_f64_for_error_text() {
                 ErrorTextReading::Enclosure { lo, hi } => {
@@ -249,7 +249,8 @@ fn ip2(x: f64, y: f64) -> geom_core::Point2<Interval> {
 #[test]
 fn arc_leg_fillet_constructs_and_validates_at_interval() {
     let one = |v: f64| Interval::from_f64(v);
-    let lp = profile::start(ip2(0.0, 2.0))
+    let lp = profile::Open
+        .at(ip2(0.0, 2.0))
         .line_to(ip2(0.0, 0.0), Tol::witness())
         .expect("the straight run down to the ray's origin")
         .toward(one(1.0), one(0.0), Tol::witness())
@@ -284,7 +285,8 @@ fn arc_leg_fillet_constructs_and_validates_at_interval() {
 #[test]
 fn exact_fit_arc_fillet_decides_its_fit_at_interval() {
     let one = |v: f64| Interval::from_f64(v);
-    let closed = profile::start(ip2(0.0, 2.0))
+    let closed = profile::Open
+        .at(ip2(0.0, 2.0))
         .line_to(ip2(0.0, 0.0), Tol::witness())
         .expect("the straight run down to the ray's origin")
         .toward(one(1.0), one(0.0), Tol::witness())
@@ -518,7 +520,8 @@ fn a_chord_along_minus_x_from_a_computed_point_reads_a_narrow_turn() {
     let t = Tol::witness();
     let one = |v: f64| Interval::from_f64(v);
     let up_then_along = |from: Point2<Interval>| {
-        profile::start(from)
+        profile::Open
+            .at(from)
             .angle(one(FRAC_PI_2), t)
             .expect("the director up")
             .line(one(2.9), t)
@@ -563,7 +566,8 @@ fn a_chord_along_minus_x_from_a_computed_point_reads_a_narrow_turn() {
             "the fused centre incoming whose chord runs along -x: {e:?}"
         ));
     }
-    let closing = profile::start(ip2(0.0, 3.0))
+    let closing = profile::Open
+        .at(ip2(0.0, 3.0))
         .line_to(ip2(1.0, 0.0), t)
         .expect("the first leg")
         .line_to(ip2(1.0, 0.1), t)
@@ -580,7 +584,8 @@ fn a_chord_along_minus_x_from_a_computed_point_reads_a_narrow_turn() {
         "each chord's junction turns definitely left: {wrong:#?}"
     );
 
-    let err = profile::start(ip2(2.0, 3.0))
+    let err = profile::Open
+        .at(ip2(2.0, 3.0))
         .angle(one(PI), t)
         .expect("the director along -x")
         .line(one(1.0), t)
@@ -615,7 +620,8 @@ fn a_turn_after_a_ray_along_minus_x_turns_the_ray() {
     for b in [1.0, 0.5, 2.0] {
         let gamma = PI - 2.0 * f64::atan(b);
         let arc = || {
-            profile::start(ip2(0.0, 0.0))
+            profile::Open
+                .at(ip2(0.0, 0.0))
                 .arc_to(
                     profile::Bulge {
                         p: ip2(2.0 * gamma.cos(), 2.0 * gamma.sin()),
@@ -650,7 +656,8 @@ fn a_turn_after_a_ray_along_minus_x_turns_the_ray() {
             Err(e) => wrong.push(format!("b = {b}: the Sweep extension after the arc: {e:?}")),
         }
     }
-    let chord_then_turn = profile::start(ip2(1.0, 0.1))
+    let chord_then_turn = profile::Open
+        .at(ip2(1.0, 0.1))
         .angle(one(FRAC_PI_2), t)
         .expect("the director up")
         .line(one(2.9), t)

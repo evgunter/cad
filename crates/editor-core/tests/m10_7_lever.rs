@@ -131,7 +131,7 @@ fn measured_between(half: f64, theta: f64) -> (Evaluation<f64>, RecipeNodeId, [S
         let (next, profile) = mint(
             &doc,
             Node::Profile(ProfileProgram {
-                loops: vec![square.clone().into()],
+                loops: vec![square.clone()],
                 ids: Vec::new(),
                 on: None,
             }),
@@ -142,7 +142,6 @@ fn measured_between(half: f64, theta: f64) -> (Evaluation<f64>, RecipeNodeId, [S
             Node::Extrude {
                 profile: profile.into(),
                 distance: len(THICKNESS),
-                slide: editor_core::straight(),
             },
         );
         doc = next;
@@ -155,7 +154,7 @@ fn measured_between(half: f64, theta: f64) -> (Evaluation<f64>, RecipeNodeId, [S
     let up = editor_core::test_support::frame_on(
         &doc,
         &editor_core::Operand::from(plates[0]),
-        &editor_core::test_support::shift([0.0, 0.0, THICKNESS + SEPARATION]),
+        &editor_core::Frame::translation([0.0, 0.0, THICKNESS + SEPARATION]),
         Tol::witness(),
     );
     let tilted = editor_core::Operand::Pose(Box::new(PoseDef::Spin {
@@ -393,7 +392,7 @@ fn an_undecided_parallelism_keeps_the_measure_doors_sentence() {
     };
     assert_eq!(
         source.predicate,
-        geom_brep::PoseRead::PlanesParallel.erased()
+        Some(geom_brep::PoseRead::PlanesParallel.erased())
     );
     let shown = kind.to_string();
     assert_eq!(

@@ -23,10 +23,10 @@ use common::{
 };
 use geom_core::Point2;
 use geom_core::Tol;
+use profile::RawLoop;
 use profile::lift::{Fidelity, LiftOutcome, LiftRefusal, lift, lift_checked};
-use profile::{ArcData, End, RawLoop};
 use profile::{
-    Bulge, ProfileLoop, Segment, Start, Step, Target, Verb, circle, circle_split, replay, start,
+    Bulge, Open, ProfileLoop, Segment, Start, Step, Target, Verb, circle, circle_split, replay,
     test_support::bulge_loop,
 };
 
@@ -90,7 +90,7 @@ fn describe(outcome: &LiftOutcome) -> String {
 /// The §5-1 half-disc: two quarter arcs on one carrier and the diameter
 /// back. Its joint between the arcs is one carrier continuing, so it is
 /// tangent; the driver refuses the run's zero-turn junction as a sharp
-/// spelling, and the lift spells it `.tangent().arc_to(End { p })`.
+/// spelling, and the lift spells it `.tangent().tangent_arc_to(p)`.
 fn half_disc() -> ProfileLoop<f64> {
     let b = quarter_bulge();
     chain(&[(1.0, 0.0, b), (0.0, 1.0, b), (-1.0, 0.0, 0.0)])
@@ -365,7 +365,7 @@ fn structural_walls_are_named() {
 /// carrier continuing, so validation derives them tangent and the lift
 /// spells each with a continuation: a collinear LINE run as
 /// `.tangent().line(len)`, bit for bit, and a cocircular ARC run mid-chain
-/// (`.tangent().arc_to(End { p })`) and at the seam (the arrival
+/// (`.tangent().tangent_arc_to(p)`) and at the seam (the arrival
 /// carrying the seam's tangency) alike, value-equal, the leading arc
 /// being written about its stored centre.
 ///
@@ -401,7 +401,7 @@ fn a_same_carrier_run_lifts_wherever_it_sits() {
 /// **A cocircular run lifts with its joint constructed.** The driver
 /// refuses the raw run's zero-turn junction as a sharp spelling
 /// (`JunctionTurnWithinTolerance`), and the lift spells the tangent joint the
-/// lattice's own way — `.tangent()` then `arc_to(End { p })`, the
+/// lattice's own way — `.tangent()` then `tangent_arc_to(p)`, the
 /// tangent-chord derivation the raw carrier satisfies — which mints the
 /// raw run's vertex BITS: the vertex table replays bit for bit, the
 /// arcs agree in the last bits (the leading arc is written about its
@@ -435,17 +435,13 @@ fn a_cocircular_run_lifts_with_its_joint_constructed() {
     assert_eq!(
         verbs,
         vec![
-            Verb::Start,
+            Verb::At,
             Verb::ArcTo,
             Verb::Tangent,
-            Verb::ArcTo,
+            Verb::TangentArcTo,
             Verb::LineTo
         ],
-        "the joint is constructed"
-    );
-    assert!(
-        matches!(program[3], Step::ArcTo(ArcData::End { .. })),
-        "the arc is derived from the inherited tangent: {program:?}"
+        "the joint is constructed, the arc derived from the inherited tangent"
     );
     let replayed = replay(&program, Tol::witness()).expect("the tangent spelling replays");
     let n = raw.vertices().len();
@@ -461,7 +457,7 @@ fn a_cocircular_run_lifts_with_its_joint_constructed() {
 /// segment the bulge form says it is.
 fn zero_bulge_square(b: f64) -> ProfileLoop<f64> {
     let t = Tol::witness();
-    start(Point2::new(0.0, 0.0))
+    Open.at(Point2::new(0.0, 0.0))
         .arc_to(
             Bulge {
                 p: Point2::new(2.0, 0.0),
@@ -480,23 +476,18 @@ fn zero_bulge_square(b: f64) -> ProfileLoop<f64> {
         .into_loop()
 }
 
-/// The same square with its first side an `arc_to(End)` whose target
+/// The same square with its first side a `tangent_arc_to` whose target
 /// lies straight ahead of the incoming leg: the tangent arc through a
 /// collinear point is the straight continuation, bulge zero.
 fn collinear_tangent_arc_square() -> ProfileLoop<f64> {
     let t = Tol::witness();
-    start(Point2::new(0.0, 0.0))
+    Open.at(Point2::new(0.0, 0.0))
         .angle(0.0, t)
         .unwrap()
         .line(1.0, t)
         .unwrap()
         .tangent()
-        .arc_to(
-            End {
-                p: Point2::new(2.0, 0.0),
-            },
-            t,
-        )
+        .tangent_arc_to(Point2::new(2.0, 0.0), t)
         .unwrap()
         .line_to(Point2::new(2.0, 2.0), t)
         .unwrap()
@@ -528,10 +519,10 @@ fn zero_bulge_arc_to_lifts_as_a_line() {
     }
 }
 
-/// The collinear `arc_to(End)` sibling: its segment is stored as a
+/// The collinear `tangent_arc_to` sibling: its segment is stored as a
 /// line, and the lift spells it straight.
 #[test]
-fn collinear_arc_to_end_lifts_as_a_line() {
+fn collinear_tangent_arc_to_lifts_as_a_line() {
     let lp = collinear_tangent_arc_square();
     assert!(
         matches!(lp.segments()[1], Segment::Line),
@@ -540,7 +531,9 @@ fn collinear_arc_to_end_lifts_as_a_line() {
     );
     let program = lift(&lp, Tol::witness()).expect("the square lifts");
     assert!(
-        program.iter().all(|s| !matches!(s, Step::ArcTo(_))),
+        program
+            .iter()
+            .all(|s| !matches!(s, Step::ArcTo(_) | Step::TangentArcTo(_))),
         "{program:?}"
     );
 }

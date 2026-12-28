@@ -84,7 +84,7 @@ pub(super) const JUNCTION_UNSECTIONED: &str =
     "a chain's junction joins a link that is no plane–plane band, torus or frustum";
 /// Two consecutive links on the same two faces: a pinch.
 pub(super) const JUNCTION_PINCH: &str =
-    "two consecutive chain links lie on the same two faces, and no carve fuses them";
+    "two consecutive links of a chain lie on the same two faces, and no carve fuses them";
 /// The two links share no one face.
 pub(super) const JUNCTION_NO_HOST: &str =
     "a chain's links meet at a junction on supports that share no one face";
@@ -288,14 +288,12 @@ fn shape<T: Decide, B>(
 /// that support's loop runs along the link, and whether the band meets
 /// that support tangentially (a rolling ball's) or crosses it (a
 /// chamfer's).
-#[derive(Clone)]
 pub(super) struct MixedTrim<T: Real> {
     pub(super) curve: TrimCurve<T>,
     tangential: bool,
 }
 
 /// A [`MixedTrim`]'s carrier.
-#[derive(Clone)]
 pub(super) enum TrimCurve<T: Real> {
     /// A straight link's trim, between the feet the carve mints: the
     /// carrier is the line through them.
@@ -320,27 +318,8 @@ impl<T: Decide> MixedTrim<T> {
     pub(super) fn spec(&self, p0: Point3<T>, p1: Point3<T>) -> Option<EdgeCurveSpec<T>> {
         match &self.curve {
             TrimCurve::Line(_) => Some(EdgeCurveSpec::line_between(p0, p1)),
-            TrimCurve::Arc(c, (t0, t1)) => {
-                EdgeCurveSpec::arc_of_circle(geom_brep::StatedCurve::new(c.clone()), *t0, *t1)
-            }
+            TrimCurve::Arc(c, (t0, t1)) => EdgeCurveSpec::arc_of_circle(c.clone(), *t0, *t1),
         }
-    }
-
-    /// **This trim run on to the turns it ends at**: an arc's end at a turn
-    /// is where the two trims there cross, off the rim's own end, and is
-    /// re-read there (`at`, start first); a line's ends are its chord's.
-    pub(super) fn ending(&self, at: [Option<Point3<T>>; 2]) -> Option<Self> {
-        let TrimCurve::Arc(c, (t0, t1)) = &self.curve else {
-            return Some(self.clone());
-        };
-        let end = |p: Option<Point3<T>>, t: T| match p {
-            Some(p) => c.param_near(p, t),
-            None => Some(t),
-        };
-        Some(Self {
-            curve: TrimCurve::Arc(c.clone(), (end(at[0], *t0)?, end(at[1], *t1)?)),
-            tangential: self.tangential,
-        })
     }
 
     /// The description the pass states it as: a tangential contact on
@@ -488,10 +467,19 @@ pub(super) fn band_chart<T: Decide>(
                 ring,
             }
         }
-        (&Surface::Cone(cone), _) => {
-            let held = cone.held_point();
-            let middle = run_middle(body, run, held)?;
-            Surface::Cone(cone.placed(seamed(held, cone.axis_unit(), -middle)?))
+        (
+            &Surface::Cone {
+                frame: cone_frame,
+                half_angle,
+                ..
+            },
+            _,
+        ) => {
+            let apex = cone_frame.origin();
+            Surface::Cone {
+                frame: seamed(apex, cone_frame.axis_unit(), -run_middle(body, run, apex)?)?,
+                half_angle,
+            }
         }
         (
             &Surface::Cylinder {
@@ -874,13 +862,14 @@ fn record<T: Real>(
 /// band's face, the mitre's end, which at a mixed corner's odd edge
 /// with one other stands `s(1 + tan(φ/2))` along the pair edge, past
 /// the trimlines' crossing on the shared face. So they are read the same
-/// way. A torus or frustum link's chords run between its two ends' feet, its own
+/// way. A torus or frustum link's chords run between two junctions' feet, its own
 /// trim's window ends, so it is not read here. Nor is a turn's `Mitre`
 /// station, the trimlines' crossing on the shared face: a link too short
-/// for it at one end lands that foot past its far end, which the cut-off's
-/// foot door refuses (`UnbuiltEnd::FootInsideAFace`), and the trims that
-/// end in corners at both are read with their whole face's
-/// ([`super::closing`]), once the reach has been.
+/// for it lands that foot past its far end, which the cut-off's foot
+/// door refuses (`UnbuiltEnd::FootInsideAFace`), and a mitre chord that
+/// crosses a far foot on a long link is the strip screen's, which reads
+/// the face first (`blend_band_reach_chain_ends`'s trapezoid row refuses
+/// `FaceClearanceUncertified` there, and would refuse here instead).
 ///
 /// **It is what refuses a link too short for its ends.** Feet that
 /// cross put the far end's foot behind the junction's, so the end face's
@@ -1193,8 +1182,7 @@ mod tests {
         let [chain] = &verdict.chains[..] else {
             panic!("one chain, got {}", verdict.chains.len());
         };
-        let open = OpenBand::admit(&body, chain, &verdict.end_faces, &verdict.turns)
-            .expect("the open door admits the run");
+        let open = OpenBand::admit(&body, chain).expect("the open door admits the run");
         let opens: Vec<AdmittedOpen<'_, f64>> = open.links().collect();
         let plans: Vec<_> = open
             .junctions()
@@ -1204,8 +1192,11 @@ mod tests {
         let cuts: Vec<_> = verdict
             .end_faces
             .iter()
-            .map(|(e, v, section)| {
-                let o = *opens.iter().find(|o| o.edge() == *e).unwrap();
+            .map(|(v, section)| {
+                let o = *opens
+                    .iter()
+                    .find(|o| o.link().start() == *v || o.link().end() == *v)
+                    .unwrap();
                 let c = cut_off_plan(
                     &body,
                     o,

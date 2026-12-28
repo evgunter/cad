@@ -31,7 +31,6 @@ fn touching(tol: Tol) -> (DocSession, [RecipeNodeId; 2]) {
             Node::Extrude {
                 profile: profile.into(),
                 distance: len(0.01),
-                slide: pncad::document::straight(),
             },
             tol,
         );

@@ -61,7 +61,6 @@ fn leaf_labelled(label: &str) -> (ProfileDoc, RecipeNodeId) {
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.0),
-            slide: editor_core::straight(),
         },
     );
     let (doc, boss_profile) = insert(
@@ -73,7 +72,6 @@ fn leaf_labelled(label: &str) -> (ProfileDoc, RecipeNodeId) {
         Node::Extrude {
             profile: boss_profile.into(),
             distance: len(1.0),
-            slide: editor_core::straight(),
         },
     );
     // The boss stands halfway up the block.

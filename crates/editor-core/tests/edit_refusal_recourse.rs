@@ -32,7 +32,7 @@ fn length(mm: f64) -> FreeVar {
     FreeVar::written_length(quantity::WrittenLength::in_unit(mm, quantity::MM))
 }
 
-pub(crate) fn mm() -> UnitSym {
+fn mm() -> UnitSym {
     UnitSym::from_def(&quantity::MM.def())
 }
 

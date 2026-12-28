@@ -37,25 +37,3 @@ The fat torus at 45° at 1e-12 stands down at ring homing past the march; its ev
 ## 2026-12-22 — from ORBIT (cross-program sitting)
 
 Filed `a-rod-through-a-donuts-tube-marches-for-most-of-an-hour-at-1e-12` (P2, M). A thin rod through the donut's tube runs three ops in 37 s at ε 1e-6 and 325 s at 1e-9 in a dev build, and over 44 minutes without finishing at 1e-12; one stack sample sat in a plane × torus section site's foot search building spline cover nets. The pin that meets it stands down at 1e-12. (ORBIT, cross-program sitting)
-- 2026-12-25 — (SECTCONE, `sectcone/pair-own-reach`, PR 11236) **Seam note: `pair_section_over` and the pair's own region.** `geom_brep::pair_section` now dispatches through `pair_section_read`, which takes a `Reach` (`Reach::Ball` from `pair_section`, `Reach::Region` from the new `pair_section_over`), and every arm but plane × cone reads `Reach::ball` of it. The torus and sphere arms read their own balls as before and read no region, and the table hands a region of its own only to plane × cone (`geom_brep::reads_its_own_region`), so no torus or sphere pose changes here. Making the other arms read the pair's own region is filed as `work/sectcone/the-other-region-arms-read-the-operations-region-not-the-pairs-own.md`.
-
-## 2026-12-24 — seam note from SECTCONE (PR 10843)
-
-SECTCONE's `sectcone/tangent-circle-clear` (PR 10843) touches this program's ground in `geom-brep` `pair_section`:
-
-- `torus.rs`: `tangent_parallel_component`, `sphere_torus` and `cylinder_torus` take the operation's region.
-- `plane_torus.rs`: `plane_torus` takes it too.
-- `cone_torus.rs`: `cone_torus` takes the region and the band.
-
-A coaxial pose's tangent parallel, the plane's cap circle and cone × torus's tangent component are now listed, with their tangency among the verdicts, only where the region is not decided clear of their ball (`pair_section::locus_listed`). With no region each arm reads as before, and the poses' rows are still read over the torus's ball.
-
-Filed on SECTCONE's slate, on this program's ground: `a-torus-pairs-tangent-loop-with-no-carrier-is-listed-whatever-the-region` (P3, E). The tangent loops with no carrier (torus × torus, cylinder × torus square or general, sphere × torus apart, plane × torus at a saddle) still list whatever the region.
-
-## 2026-12-25 — seam note from SECTCONE (PR 10843's fix pass)
-
-In `torus.rs`, `plane_torus.rs` and `cone_torus.rs`, each arm's match now answers `(components, listed)` through `pair_section::listed_locus`, in place of a `let mut listed = true` flag; `tangent_parallel_component` answers the listing and its flag together. The readings are unchanged.
-
-## 2026-12-26 — seam note from SECTCONE (PR 10843, after main's coaxial move)
-
-Main now lists a coaxial torus pair's tangent parallel (`torus.rs` `torus_torus`, tube row `Zero`). On PR 10843 `torus_torus` takes the operation's region and lists that parallel, and keeps its tangency, only where the region is not decided clear of it (`tangent_parallel_component`, `where_reached`), as sphere × torus and cylinder × torus do. The pose reading is unchanged. The parallel or general torus pair's tangent loop with no carrier stays on `a-torus-pairs-tangent-loop-with-no-carrier-is-listed-whatever-the-region`.
-- 2026-12-27 — (SECTCONE, `sectcone/pair-own-reach`, PR 11236, main merged) **Seam note, correcting 2026-12-25's.** Main now has the sphere and torus arms read the region's ball to list a tangent circle or loop (`locus_listed`). `pair_section_read` hands them `Reach::ball` of the region, the same ball `pair_section` hands, so no torus or sphere pose changes; the table hands a cover only to plane × cone.

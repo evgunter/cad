@@ -49,7 +49,6 @@ fn unit_box() -> (ProfileDoc, RecipeNodeId) {
         Node::Extrude {
             profile: p.into(),
             distance: len(1.0),
-            slide: editor_core::straight(),
         },
     )
 }
@@ -286,7 +285,7 @@ fn a_self_read_through_a_role_is_one_reader() {
         &DocEdit::SetParam {
             node: split,
             slot: SlotId::Operand(OperandSlot::Tool),
-            value: SlotValue::from(slid),
+            value: SlotValue::Read(slid),
             fresh: Vec::new(),
         },
         Tol::witness(),
@@ -594,7 +593,7 @@ fn a_reads_role_is_in_the_content_key() {
         &DocEdit::SetParam {
             node: split,
             slot: SlotId::Operand(OperandSlot::Tool),
-            value: SlotValue::from(tool(PoseRole::Yz, PoseRole::X, -1.5)),
+            value: SlotValue::Read(tool(PoseRole::Yz, PoseRole::X, -1.5)),
             fresh: Vec::new(),
         },
         Tol::witness(),
@@ -653,7 +652,7 @@ fn a_repoint_replaces_the_read_and_its_role() {
             &DocEdit::SetParam {
                 node: split,
                 slot: SlotId::Operand(OperandSlot::Tool),
-                value: SlotValue::from(read),
+                value: SlotValue::Read(read),
                 fresh: Vec::new(),
             },
             Tol::witness(),

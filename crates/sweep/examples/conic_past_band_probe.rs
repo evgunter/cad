@@ -238,11 +238,16 @@ fn read(
     // The same image with its vertex azimuth read off the major axis'
     // radial direction alone, where `chart_pcurve` reads it off the
     // cancelling `r0 + ra` (`work/pcert/focal-section-vertex-azimuth-…`).
-    if let (Ok(Pcurve::FocalSection(fi)), &Surface::Cone(cone), &Curve3::Ellipse(ellipse)) =
-        (&image, quadric, e)
+    if let (
+        Ok(Pcurve::FocalSection(fi)),
+        &Surface::Cone {
+            frame: cone_frame, ..
+        },
+        &Curve3::Ellipse(ellipse),
+    ) = (&image, quadric, e)
     {
         let (e_u, center) = (ellipse.frame().u_ref(), ellipse.frame().origin());
-        let (apex, axis, u_ref) = (cone.apex(), cone.axis(), cone.u_ref());
+        let (apex, axis, u_ref) = (cone_frame.origin(), cone_frame.axis(), cone_frame.u_ref());
         let semi_u = ellipse.semi_u();
         let ra = e_u * semi_u - axis * (e_u * semi_u).dot(axis);
         let start = ra * (center - apex).dot(axis).signum();
@@ -331,10 +336,10 @@ fn cone_family(no_split: bool) {
             let m = rot();
             let apex = m.transform_point(Point3::new(0.0, h + r1 / alpha.tan(), 0.0));
             let axis = m.transform_vec(Vec3::new(0.0, -1.0, 0.0));
-            let cone = Surface::Cone(geom::Cone::at_apex(
-                geom::Frame::new(apex, axis, m.transform_vec(Vec3::unit_x())),
-                geom::ConeSlope::fixture_half_angle(alpha),
-            ));
+            let cone = Surface::Cone {
+                frame: geom::Frame::new(apex, axis, m.transform_vec(Vec3::unit_x())),
+                half_angle: geom::HalfAngle::fixture(alpha),
+            };
             let (o_frame, y_frame) = (
                 m.transform_point(Point3::new(0.0, 0.0, 0.0)),
                 m.transform_vec(Vec3::unit_y()),

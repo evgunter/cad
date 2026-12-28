@@ -106,6 +106,22 @@ fn fillet_and_target(
     panic!("the composed die has a fillet node")
 }
 
+/// The read a fillet node's target comes through.
+fn target_read(
+    doc: &editor_core::ProfileDoc,
+    fillet: editor_core::RecipeNodeId,
+) -> editor_core::VarId {
+    match doc.node(fillet) {
+        Some(Node::Fillet { selection, .. }) => {
+            doc.selection(*selection)
+                .expect("a fillet reads a selection")
+                .body
+                .read
+        }
+        other => panic!("{fillet} is a fillet, got {other:?}"),
+    }
+}
+
 /// The read a subtract node's tool comes through — the side the
 /// cavity's names arrive by.
 fn tool_read(
@@ -308,10 +324,10 @@ fn the_surgery_names_every_entity_of_the_composed_die() {
     );
     // Every fillet vocabulary segment in use is a fillet segment (no
     // leakage of another op's roles into this node's names).
-    let fillet = fillet_and_target(&doc.doc).0;
+    let survivor_read = target_read(&doc.doc, fillet_and_target(&doc.doc).0);
     let role = |n: &StableName| match n.path.first().expect("a role path") {
-        _ if n.node != fillet => "survivor",
         RoleSeg::OutputBody => "body",
+        RoleSeg::From { read, .. } if *read == survivor_read => "survivor",
         RoleSeg::BlendFace(_) => "blend",
         RoleSeg::CornerFace(_) => "octant",
         RoleSeg::TrimEdge { .. } => "trim",
@@ -327,11 +343,15 @@ fn the_surgery_names_every_entity_of_the_composed_die() {
         // edges): the set of the trims or survivors it covers.
         RoleSeg::Merged(cs)
             if cs.iter().all(|c| {
-                c.node != fillet
-                    || matches!(
-                        c.path.first(),
-                        Some(RoleSeg::BandTrim { .. } | RoleSeg::TrimEdge { .. })
+                matches!(
+                    c.path.first(),
+                    Some(
+                        RoleSeg::BandTrim { .. } | RoleSeg::TrimEdge { .. } | RoleSeg::From { .. }
                     )
+                ) && c.path.first().is_none_or(|seg| match seg {
+                    RoleSeg::From { read, .. } => *read == survivor_read,
+                    _ => true,
+                })
             }) =>
         {
             "joined"

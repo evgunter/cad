@@ -16,8 +16,3 @@ PR 8879 pins main's value unjudged and cites this row. Bisect from `6fac834e0b`'
 Supersedes `main-red-the-interval-corpus-pin-moved-again-by-fbb76b1f`, whose move was re-taken three times since.
 
 Filed by the GREEN path-sweeps lane.
-
-**2026-12-27: red again (measured, default ε, slow set).** It reads
-`(0x3f81_dd3a_9eb1_ab18, 0x467c_8a9d_e165_a3f4)` on main at `507825081ea`. The row passed
-on main at `06f873f8877`, so a merge between the two moved it. Which one, and which documents moved, was not
-looked for. PR 11227's branch reads the same value.

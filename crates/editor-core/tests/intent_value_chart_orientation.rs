@@ -14,7 +14,7 @@
 use crate::fixture;
 use editor_core::pose::PoseDef;
 use editor_core::{
-    CapEnd, Coord, DocumentId, EvalOptions, MateFault, Node, Operand, Orientation, Placed,
+    CapEnd, Coord, DocumentId, EvalOptions, Frame, MateFault, Node, Operand, Orientation, Placed,
     ProfileDoc, RecipeNodeId, RoleSeg, SignedAxis, StableName, TargetAxis,
 };
 use editor_core::{Dimension, Formula};
@@ -35,7 +35,6 @@ fn block(doc: ProfileDoc, x: f64, y: f64, z: f64) -> (ProfileDoc, RecipeNodeId) 
         Node::Extrude {
             profile: profile.into(),
             distance: len(z),
-            slide: editor_core::straight(),
         },
     )
 }
@@ -57,7 +56,7 @@ fn face(doc: &ProfileDoc, body: RecipeNodeId, at: [f64; 3], normal: [f64; 3]) ->
 }
 
 /// What placing the hung boss came to: its frame, or the fault.
-type Hung = Result<geom_core::RigidMotion<f64>, MateFault>;
+type Hung = Result<Frame, MateFault>;
 
 /// **A unit boss hung under plate copy `B`**: a 20 × 10 × 2 plate in the
 /// world turned `tilt` about the world's `about`, and a unit boss whose
@@ -130,9 +129,9 @@ fn oriented(x: SignedAxis, z: SignedAxis) -> Orientation {
 fn a_boss_hung_under_a_tilted_plate_stays_within_its_tilt_of_its_place() {
     let level = hung(0.0, TargetAxis::Y, Orientation::IDENTITY).expect("the boss hangs level");
     assert!(
-        (level.origin().to_array()[0] - 10.0).abs() < 1e-12,
+        (level.translation[0] - 10.0).abs() < 1e-12,
         "level, the boss stands at x = +10: {:?}",
-        level.origin().to_array()
+        level.translation
     );
     for about in [TargetAxis::X, TargetAxis::Y] {
         for magnitude in [1e-12, 1e-9, 1e-6, 1e-3, 0.1] {
@@ -144,12 +143,12 @@ fn a_boss_hung_under_a_tilted_plate_stays_within_its_tilt_of_its_place() {
                 // bottom along the mated direction: each moves by at most
                 // its lever times the tilt.
                 assert!(
-                    (at.origin().to_array()[0] - 10.0).abs() <= 11.0 * tilt.abs() + 1e-12,
+                    (at.translation[0] - 10.0).abs() <= 11.0 * tilt.abs() + 1e-12,
                     "{about:?} {tilt:e}: the boss stays near x = +10: {:?}",
-                    at.origin().to_array()
+                    at.translation
                 );
                 let moved = (0..3)
-                    .map(|i| (at.origin().to_array()[i] - level.origin().to_array()[i]).abs())
+                    .map(|i| (at.translation[i] - level.translation[i]).abs())
                     .fold(0.0_f64, f64::max);
                 assert!(
                     moved <= 11.0 * tilt.abs() + 1e-12,
@@ -219,7 +218,7 @@ fn the_pole_band_refuses_naming_the_orientation_to_write() {
 /// axis chosen per direction jumps where its choice changes.
 #[test]
 fn a_floor_swept_through_a_quarter_turn_moves_its_copy_continuously() {
-    let at = |degrees: f64| -> geom_core::RigidMotion<f64> {
+    let at = |degrees: f64| -> Frame {
         let doc = ProfileDoc::empty(DocumentId::derive("value-chart-sweep"), Tol::witness());
         let (doc, body) = block(doc, 1.0, 1.0, 1.0);
         let (doc, floor, _) = fixture::floor(
@@ -252,14 +251,13 @@ fn a_floor_swept_through_a_quarter_turn_moves_its_copy_continuously() {
     let mut last = at(0.0);
     for degree in 1..=90 {
         let now = at(f64::from(degree));
-        let moved = (0..3)
-            .map(|i| (now.origin().to_array()[i] - last.origin().to_array()[i]).abs())
-            .chain((0..3).flat_map(|c| {
-                (0..3).map(move |r| {
-                    (now.linear().to_cols_array()[c][r] - last.linear().to_cols_array()[c][r]).abs()
-                })
-            }))
-            .fold(0.0_f64, f64::max);
+        let moved =
+            (0..3)
+                .map(|i| (now.translation[i] - last.translation[i]).abs())
+                .chain((0..3).flat_map(|c| {
+                    (0..3).map(move |r| (now.columns[c][r] - last.columns[c][r]).abs())
+                }))
+                .fold(0.0_f64, f64::max);
         // The origin sits at most five units from the floor's axis, so a
         // degree of the floor moves it by at most 5·step, and an axis by
         // at most 2·step.
@@ -308,7 +306,7 @@ fn a_rest_spins_about_its_targets_direction_and_a_flip_on_a_side_refuses() {
     let at = solve(&rested, &EvalOptions::default(), Tol::witness())
         .placement(&rested, placement)
         .unwrap_or_else(|r| panic!("the box rests: {r:?}"));
-    let x = at.linear().to_cols_array()[0];
+    let x = at.columns[0];
     assert!(
         (x[0] - spin.cos()).abs() < 1e-12
             && (x[1] - spin.sin()).abs() < 1e-12
@@ -316,8 +314,7 @@ fn a_rest_spins_about_its_targets_direction_and_a_flip_on_a_side_refuses() {
         "a positive spin turns the box counter-clockwise seen from +z: x = {x:?}"
     );
     assert!(
-        (at.origin().to_array()[0] - 3.0).abs() < 1e-12
-            && (at.origin().to_array()[1] - 4.0).abs() < 1e-12,
+        (at.translation[0] - 3.0).abs() < 1e-12 && (at.translation[1] - 4.0).abs() < 1e-12,
         "the box stands at its slides: {at:?}"
     );
     for (side, mate) in [
@@ -334,7 +331,7 @@ fn a_rest_spins_about_its_targets_direction_and_a_flip_on_a_side_refuses() {
         assert!(
             matches!(
                 fault,
-                MateFault::Reversed { how: editor_core::mate::Reversal { side: s, write: editor_core::MateSense::Opposed, .. }, .. } if s == side
+                MateFault::Reversed { side: s, write: editor_core::MateSense::Opposed, .. } if s == side
             ),
             "a flip on the {side:?} side refuses Reversed, naming the sense opposed: {fault:?}"
         );
@@ -379,7 +376,7 @@ fn a_carried_flip_and_an_opposed_sense_spin_alike() {
         }))
     };
     let bottom = fixture::plane(head(fixture::fname(body, RoleSeg::Cap(CapEnd::Start))));
-    let at = |mate| -> geom_core::RigidMotion<f64> {
+    let at = |mate| -> Frame {
         let placed = Placed {
             mates: vec![mate],
             values: vec![
@@ -398,14 +395,12 @@ fn a_carried_flip_and_an_opposed_sense_spin_alike() {
     for c in 0..3 {
         for r in 0..3 {
             assert!(
-                (opposed.linear().to_cols_array()[c][r] - same.linear().to_cols_array()[c][r])
-                    .abs()
-                    < 1e-12,
+                (opposed.columns[c][r] - same.columns[c][r]).abs() < 1e-12,
                 "one turn: {opposed:?} vs {same:?}"
             );
         }
         assert!(
-            (opposed.origin().to_array()[c] - same.origin().to_array()[c]).abs() < 1e-12,
+            (opposed.translation[c] - same.translation[c]).abs() < 1e-12,
             "one place: {opposed:?} vs {same:?}"
         );
     }
@@ -459,7 +454,7 @@ fn a_standoff_runs_along_its_targets_own_direction() {
         .placement(&stood, placement)
         .unwrap_or_else(|r| panic!("the box stands off the floor: {r:?}"));
     assert!(
-        (at.origin().to_array()[2] - 0.5).abs() < 1e-12,
+        (at.translation[2] - 0.5).abs() < 1e-12,
         "the standoff stands the box 0.5 above the floor: {at:?}"
     );
     for (what, to) in [
@@ -472,11 +467,8 @@ fn a_standoff_runs_along_its_targets_own_direction() {
             matches!(
                 fault,
                 MateFault::Reversed {
-                    how: editor_core::mate::Reversal {
-                        side: editor_core::MateSide::To,
-                        write: editor_core::MateSense::Opposed,
-                        ..
-                    },
+                    side: editor_core::MateSide::To,
+                    write: editor_core::MateSense::Opposed,
                     ..
                 }
             ),
@@ -528,12 +520,9 @@ fn a_frames_flip_counts_through_a_plane_it_reverses() {
             matches!(
                 fault,
                 MateFault::Reversed {
-                    how: editor_core::mate::Reversal {
-                        side: editor_core::MateSide::To,
-                        other: None,
-                        write: editor_core::MateSense::Same,
-                        ..
-                    },
+                    side: editor_core::MateSide::To,
+                    both: false,
+                    write: editor_core::MateSense::Same,
                     ..
                 }
             ),
@@ -588,12 +577,9 @@ fn a_flip_on_each_side_keeps_the_sense() {
         matches!(
             fault,
             MateFault::Reversed {
-                how: editor_core::mate::Reversal {
-                    side: editor_core::MateSide::On,
-                    other: Some(_),
-                    write: editor_core::MateSense::Opposed,
-                    ..
-                },
+                side: editor_core::MateSide::On,
+                both: true,
+                write: editor_core::MateSense::Opposed,
                 ..
             }
         ),
@@ -680,7 +666,7 @@ fn a_side_a_load_hands_reversed_refuses_typed_at_evaluation() {
     };
     let flipped = tool.read;
     let text = save(&doc, Tol::witness()).expect("saves");
-    let (header, body) = crate::wire::header_and_body(&text);
+    let (header, body) = text.split_once('\n').expect("a header line");
     let mut v: serde_json::Value = serde_json::from_str(body).expect("the body is JSON");
     let swapped = swap(
         &mut v["snapshot"]["nodes"],
@@ -698,14 +684,10 @@ fn a_side_a_load_hands_reversed_refuses_typed_at_evaluation() {
     let loaded = load(&handed, Tol::witness()).expect("the load door does not walk a side");
     match standing(&loaded, placement) {
         Err(MateFault::Reversed {
-            how:
-                editor_core::mate::Reversal {
-                    side: editor_core::MateSide::To,
-                    other: None,
-                    write: editor_core::MateSense::Same,
-                    ..
-                },
+            side: editor_core::MateSide::To,
             var,
+            both: false,
+            write: editor_core::MateSense::Same,
             ..
         }) => assert_eq!(var, flipped, "the fault names the variable the side reads"),
         other => panic!("the fold refuses the reversed side typed, got {other:?}"),
@@ -745,7 +727,7 @@ fn a_mate_in_its_older_shape_refuses_at_load_naming_it() {
     }
     let (doc, _) = hung_doc(0.0, TargetAxis::Y, Orientation::IDENTITY);
     let text = save(&doc, Tol::witness()).expect("saves");
-    let (header, body) = crate::wire::header_and_body(&text);
+    let (header, body) = text.split_once('\n').expect("a header line");
     let mut v: serde_json::Value = serde_json::from_str(body).expect("the body is JSON");
     assert!(older(&mut v) > 0, "the save carries a sensed mate");
     let text = format!(
@@ -792,7 +774,7 @@ fn a_document_whose_mates_carry_no_orientation_refuses_naming_it() {
     }
     let (doc, _) = hung_doc(0.0, TargetAxis::Y, Orientation::IDENTITY);
     let text = save(&doc, Tol::witness()).expect("saves");
-    let (header, body) = crate::wire::header_and_body(&text);
+    let (header, body) = text.split_once('\n').expect("a header line");
     let mut v: serde_json::Value = serde_json::from_str(body).expect("the body is JSON");
     assert!(strip(&mut v) > 0, "the save carries the mate's orientation");
     let older = format!(
@@ -912,11 +894,7 @@ fn slides_that_do_not_span_refuse_naming_the_pair_to_write() {
         .unwrap_or_else(|f| panic!("the pair named places: {f}"));
     // The box's `−x` face passes through its own origin, so the origin
     // lies on the wall's face, at `x = 2`.
-    assert_eq!(
-        placed.origin().to_array()[0],
-        2.0,
-        "flush on the wall: {placed:?}"
-    );
+    assert_eq!(placed.translation[0], 2.0, "flush on the wall: {placed:?}");
 }
 
 /// **The structural door refuses a rest on a wall, naming the pair to
@@ -964,11 +942,7 @@ fn a_rest_on_a_wall_refuses_at_the_raw_door_and_places_through_the_gesture() {
         .expect("the gesture lands");
     let doc = action.finish().expect("one action").doc;
     let placed = standing(&doc, placement).unwrap_or_else(|f| panic!("the gesture places: {f}"));
-    assert_eq!(
-        placed.origin().to_array()[0],
-        2.0,
-        "flush on the wall: {placed:?}"
-    );
+    assert_eq!(placed.translation[0], 2.0, "flush on the wall: {placed:?}");
 }
 
 /// **Taking a constraint out, as a gesture, writes the slides the
@@ -1032,11 +1006,7 @@ fn taking_a_slide_out_as_a_gesture_writes_the_slides_the_bundle_leaves() {
         "the slides the wall leaves"
     );
     let placed = standing(&done.doc, placement).unwrap_or_else(|f| panic!("placed: {f}"));
-    assert_eq!(
-        placed.origin().to_array()[0],
-        2.0,
-        "flush on the wall: {placed:?}"
-    );
+    assert_eq!(placed.translation[0], 2.0, "flush on the wall: {placed:?}");
 }
 
 /// **The gesture writes the orientation the pole refusal names.** The
@@ -1091,7 +1061,7 @@ fn the_gesture_writes_the_orientation_the_pole_refusal_names() {
     );
     let placed = standing(&doc, placement).unwrap_or_else(|f| panic!("the gesture places: {f}"));
     assert!(
-        (placed.origin().to_array()[0] - 3.0).abs() < 1e-12,
+        (placed.translation[0] - 3.0).abs() < 1e-12,
         "the box's +x face flush on the wall, the box turned over: {placed:?}"
     );
 }
@@ -1239,7 +1209,7 @@ fn a_copy_turned_past_the_targets_axes_is_written_the_orientation_nearest_its_le
     );
     let r0 = standing(&doc, placement)
         .unwrap_or_else(|f| panic!("the box stands turned: {f}"))
-        .to_affine()
+        .affine()
         .linear;
     let x = geom_core::linalg::Vec3::new(1.0, 0.0, 0.0);
     assert_ne!(
@@ -1263,7 +1233,7 @@ fn a_copy_turned_past_the_targets_axes_is_written_the_orientation_nearest_its_le
     let placed =
         standing(&done.doc, placement).unwrap_or_else(|f| panic!("the gesture places: {f}"));
     assert!(
-        (placed.origin().to_array()[0] + 1.0).abs() < 1e-12,
+        (placed.translation[0] + 1.0).abs() < 1e-12,
         "the box's +x face flush on the wall: {placed:?}"
     );
     let (y, _) = written_number(&done.doc, placement, |c| *c == Coord::slide(TargetAxis::Y));
@@ -1318,7 +1288,7 @@ fn at_the_pole_the_gesture_writes_the_refusals_suggestion_for_where_the_copy_sta
     );
     let r0 = standing(&doc, placement)
         .unwrap_or_else(|f| panic!("the box stands turned: {f}"))
-        .to_affine()
+        .affine()
         .linear;
     let stood = Orientation::nearest(&r0);
     let raw = Placed {
@@ -1351,7 +1321,7 @@ fn at_the_pole_the_gesture_writes_the_refusals_suggestion_for_where_the_copy_sta
     let placed =
         standing(&done.doc, placement).unwrap_or_else(|f| panic!("the gesture places: {f}"));
     assert!(
-        (placed.origin().to_array()[0] + 1.0).abs() < 1e-12,
+        (placed.translation[0] + 1.0).abs() < 1e-12,
         "the box's +x face flush on the wall: {placed:?}"
     );
 }
@@ -1391,7 +1361,7 @@ fn at_the_pole_the_refusals_half_turn_is_written_not_the_seats() {
     let placed =
         standing(&done.doc, placement).unwrap_or_else(|f| panic!("the gesture places: {f}"));
     assert!(
-        (placed.origin().to_array()[1] - 11.0).abs() < 1e-12,
+        (placed.translation[1] - 11.0).abs() < 1e-12,
         "the box's +y face flush on the wall's: {placed:?}"
     );
 }

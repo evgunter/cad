@@ -232,22 +232,3 @@ at 1e-6 and 3 more `BoundaryCrossesItselfUndecided` at 1e-12.
   `CensusUnsupported` (`contact_edge_must_carry`, `curve_pair_pose_basin`),
   3 `BoundaryCrossesItselfUndecided`, 1 `CensusEscalated`
   (`bisector_nodes`). No wrong body was found in any class.
-
-## Seen from import (2026-12-26)
-
-`import_step` gates by `topo::finish_assembled`, census and all, so a body
-that a Boolean ships can be refused when its own STEP file is read back. Two
-were traced, and in each the native body gets the census's finding too when
-it is asked:
-
-- a cone less a ball: `CensusUndecidable` on a corner no ray placed, the
-  reader's own fault and cured
-  (`work/importgate/a-cone-less-a-ball-or-a-torus-builds-and-its-own-step-file-refuses-at-rest.md`);
-- a slice of a cone 13 mm thick at ε 1e-6: `CensusEscalated` on two edges
-  9.976e-6 m apart, inside the band's gap
-  (`work/importgate/a-thin-parabola-slice-builds-at-1e-6-and-its-own-step-file-refuses-at-rest.md`).
-
-A third is this row's own class, curved faces of two solids within reach of
-each other: the cone of radius 1 and height 2 less a slab over `y` in
-[0.9, 1.0] turned about z by 0.1, 0.2 or 0.3. It is refused on import, and
-the native body gets the finding too; turned by 0.01 or 0.05 it comes back.

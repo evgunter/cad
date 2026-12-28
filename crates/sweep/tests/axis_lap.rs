@@ -56,10 +56,17 @@ fn tol() -> Tol {
 
 fn extruded(plane: SketchPlane<f64>, lp: profile::ProfileLoop<f64>, h: f64) -> Body<f64> {
     let profile = Profile::new(plane, vec![lp]).validate(tol()).unwrap();
-    extrude(&profile, Extrusion::straight(h, ExtrudeSide::Along), tol())
-        .unwrap()
-        .body
-        .into_body()
+    extrude(
+        &profile,
+        Extrusion::Distance {
+            depth: h,
+            side: ExtrudeSide::Along,
+        },
+        tol(),
+    )
+    .unwrap()
+    .body
+    .into_body()
 }
 
 fn polygon(pts: &[(f64, f64)]) -> profile::ProfileLoop<f64> {

@@ -15,9 +15,10 @@
 
 use crate::fixture;
 
+use editor_core::test_support::evaluate;
 use editor_core::{
-    EntityKind, EvalOptions, Evaluation, NameTable, Node, ProfileDoc, RecipeNodeId, Resolution,
-    ResolveError, RoleSeg, RunCtx, StableName, names::Entry, names::FragmentGroups,
+    CancelToken, EntityKind, EvalOptions, Evaluation, NameTable, Node, ProfileDoc, RecipeNodeId,
+    Resolution, ResolveError, RoleSeg, RunCtx, StableName, names::Entry, names::FragmentGroups,
     names::Qualifier, resolve::Diagnosis, resolve::GroupCutters,
 };
 use fixture::{insert, len, minted};
@@ -29,6 +30,16 @@ use geom_core::{Sign, Tol};
 // descends as a multi-fragment group discriminated against the
 // bar's walls.
 // ---------------------------------------------------------------
+
+fn run(doc: &editor_core::ProfileDoc, prior: Option<&Evaluation<f64>>) -> Evaluation<f64> {
+    evaluate::<f64>(
+        doc,
+        prior,
+        &CancelToken::new(),
+        &EvalOptions::default(),
+        Tol::witness(),
+    )
+}
 
 /// A block on its own xy: a construction, the root of its own space.
 fn block(
@@ -51,7 +62,6 @@ fn block(
         Node::Extrude {
             profile: p.into(),
             distance: len(dz),
-            slide: editor_core::straight(),
         },
     )
 }
@@ -169,12 +179,13 @@ fn vanished(res: &Resolution) -> &Diagnosis {
 // ---------------------------------------------------------------
 
 #[test]
-fn a_vanished_rim_piece_whose_union_parts_at_a_pair_names_the_search() {
+fn a_vanished_rim_piece_whose_union_parts_at_its_candidates_names_the_query() {
     // The corpus's own flip-vanish row: the rim piece's group goes
     // from two to one as the slab that cut it slides clear. The
-    // union's two runs differ first at an edge that meets a face in one
-    // run alone, before any sign turns, so no flip is on the record,
-    // and the parting rung names the search that read the pair. The
+    // union's two runs part where its first box query hands on other
+    // candidates, before any choice turns, so no flip is on the record
+    // (the slab's wall is still classified against `a`, but after the
+    // runs parted), and the parting rung names that query. The
     // undivided rim edge rides in the offers.
     let rows = fixture::pr4::diagnosis_corpus::<f64>();
     let (_, res) = rows
@@ -195,8 +206,8 @@ fn a_vanished_rim_piece_whose_union_parts_at_a_pair_names_the_search() {
     assert!(
         matches!(
             vanished(res),
-            Diagnosis::Parted { node, site, .. }
-                if *node == name.node && site.name == "bool_reduce_edge_faces"
+            Diagnosis::Parted { node, site, step: 0 }
+                if *node == name.node && site.name == "bool_glue_pairs"
         ),
         "expected the parting rung at the union: {:?}",
         vanished(res)
@@ -209,11 +220,11 @@ fn a_vanished_rim_piece_whose_union_parts_at_a_pair_names_the_search() {
 /// from it, slides along x from crossing the plate's middle to eight
 /// other places: across an edge, flush with one, or clear of the plate,
 /// on either side. At each, every name the union minted and no longer holds
-/// vanishes, and the union's two runs differ first at a pair that stands
-/// in one alone, before any sign turns, so each name is diagnosed
-/// `Parted` at the union by the search that read the pair.
+/// vanishes, and the union's two runs part where its face-pair query
+/// hands on other candidates, before any choice turns, so each name is
+/// diagnosed `Parted` at the union by that query.
 #[test]
-fn a_unions_slide_sweep_names_the_search_its_runs_part_at() {
+fn a_unions_slide_sweep_names_the_query_its_runs_part_at() {
     let doc = ProfileDoc::empty_derived("bool7-sweep", Tol::witness());
     let (doc, a) = block(doc, (0.0, 3.0), (0.0, 3.0), 1.0);
     let (doc, b0) = block(doc, (1.0, 2.0), (-1.0, 4.0), 1.0);
@@ -224,7 +235,7 @@ fn a_unions_slide_sweep_names_the_search_its_runs_part_at() {
             members: editor_core::Bodies::spelled(vec![a.into(), bar.placement.into()]),
         },
     );
-    let ev1 = fixture::run_after(&doc, None, &EvalOptions::default());
+    let ev1 = run(&doc, None);
     let minted: Vec<StableName> = ev1
         .table_at(union)
         .expect("the union evaluates")
@@ -232,24 +243,11 @@ fn a_unions_slide_sweep_names_the_search_its_runs_part_at() {
         .map(|(n, _)| n.clone())
         .filter(|n| n.node == union)
         .collect();
-    // A wall of the bar on the plane of a plate's wall is a pair the glue
-    // door reads first; elsewhere an edge meets a face in one run alone.
-    let (glue, edge) = ("bool_glue_pairs", "bool_reduce_edge_faces");
-    for (to, at) in [
-        (-3.0_f64, edge),
-        (-2.0, glue),
-        (-1.5, edge),
-        (-1.0, glue),
-        (1.0, glue),
-        (1.5, edge),
-        (2.0, glue),
-        (3.0, edge),
-    ] {
+    for to in [-3.0_f64, -2.0, -1.5, -1.0, 1.0, 1.5, 2.0, 3.0] {
         let doc2 = crate::resolve_group_membership::moved(doc.clone(), &bar, [to, 0.0, 0.0]);
-        let ev2 = fixture::run_after(&doc2, Some(&ev1), &EvalOptions::default());
+        let ev2 = run(&doc2, Some(&ev1));
         let now = ev2.table_at(union).expect("the union evaluates");
-        // An edge left in one piece is still what its name denotes.
-        let gone: Vec<&StableName> = minted.iter().filter(|n| now.denotes(n).is_none()).collect();
+        let gone: Vec<&StableName> = minted.iter().filter(|n| now.lookup(n).is_none()).collect();
         assert!(
             !gone.is_empty(),
             "x {to:+}: some name the union minted vanishes"
@@ -271,7 +269,10 @@ fn a_unions_slide_sweep_names_the_search_its_runs_part_at() {
                 panic!("x {to:+}: {name:?} is diagnosed {d:?}");
             };
             assert_eq!(*node, union, "x {to:+}: the union's runs part");
-            assert_eq!(site.name, at, "x {to:+}");
+            assert_eq!(
+                site.name, "bool_glue_pairs",
+                "x {to:+}: at its face-pair query"
+            );
         }
     }
 }
@@ -413,12 +414,12 @@ fn a_withdrawn_bar_names_where_its_cuts_runs_part() {
     // parting rung names the query, above the group-size rung (two
     // pieces became one). The hand-built rows below hold the order.
     let s = slot();
-    let ev1 = fixture::run_after(&s.doc, None, &EvalOptions::default());
+    let ev1 = run(&s.doc, None);
     let frags = border_pieces(&ev1, s.cut);
     let doc2 = slide(&s, 0, 5.0);
-    let ev2 = fixture::run_after(&doc2, Some(&ev1), &EvalOptions::default());
+    let ev2 = run(&doc2, Some(&ev1));
     assert!(border_pieces(&ev2, s.cut).is_empty(), "the cap is whole");
-    let res = crate::fixture::resolve_with_prior_in(
+    let res = crate::fixture::resolve_with_prior_at_mint(
         RunCtx {
             doc: &doc2,
             eval: &ev2,
@@ -427,13 +428,12 @@ fn a_withdrawn_bar_names_where_its_cuts_runs_part() {
             doc: &s.doc,
             eval: &ev1,
         },
-        s.cut,
         &frags[0],
     );
     assert!(
         matches!(
             vanished(&res),
-            Diagnosis::Parted { node, site, .. } if *node == s.cut && site.name == "bool_reduce_edge_faces"
+            Diagnosis::Parted { node, site, .. } if *node == s.cut && site.name == "bool_glue_pairs"
         ),
         "no turn on the record, so the parting rung at the cut: {:?}",
         vanished(&res)
@@ -441,8 +441,7 @@ fn a_withdrawn_bar_names_where_its_cuts_runs_part() {
 }
 
 /// **What the real runs answer** for `name`, before a row reads them
-/// silent: the cut's runs differ first at an edge that meets a face in one
-/// run alone.
+/// silent: the cut's runs part at its first query.
 fn parted_at_the_cut(
     s: &Slot,
     (doc2, ev2): (&ProfileDoc, &Evaluation<f64>),
@@ -450,7 +449,7 @@ fn parted_at_the_cut(
     name: &StableName,
     case: &str,
 ) {
-    let res = crate::fixture::resolve_with_prior_in(
+    let res = crate::fixture::resolve_with_prior_at_mint(
         RunCtx {
             doc: doc2,
             eval: ev2,
@@ -459,13 +458,12 @@ fn parted_at_the_cut(
             doc: &s.doc,
             eval: ev1,
         },
-        s.cut,
         name,
     );
     assert!(
         matches!(
             vanished(&res),
-            Diagnosis::Parted { node, site, .. } if *node == s.cut && site.name == "bool_reduce_edge_faces"
+            Diagnosis::Parted { node, site, .. } if *node == s.cut && site.name == "bool_glue_pairs"
         ),
         "{case}: {name:?} on the real runs: {:?}",
         vanished(&res)
@@ -480,16 +478,16 @@ fn a_collapsed_borders_group_is_diagnosed_group_resized_and_offers_the_survivor(
     // offered for an explicit rebind.
     for to in [2.5_f64, 3.5] {
         let s = slot();
-        let ev1 = fixture::run_after(&s.doc, None, &EvalOptions::default());
+        let ev1 = run(&s.doc, None);
         let frags = border_pieces(&ev1, s.cut);
         let doc2 = slide(&s, 1, to);
-        let ev2 = fixture::run_after(&doc2, Some(&ev1), &EvalOptions::default());
+        let ev2 = run(&doc2, Some(&ev1));
         // The real runs part at the cut's first query, and the parting
         // rung answers above this one, so the rung is read silent.
         parted_at_the_cut(&s, (&doc2, &ev2), &ev1, &frags[0], "y = {to}");
         let (ev1, ev2) = (fixture::silent(ev1), fixture::silent(ev2));
         assert!(border_pieces(&ev2, s.cut).is_empty(), "y = {to}");
-        let res = crate::fixture::resolve_with_prior_in(
+        let res = crate::fixture::resolve_with_prior_at_mint(
             RunCtx {
                 doc: &doc2,
                 eval: &ev2,
@@ -498,7 +496,6 @@ fn a_collapsed_borders_group_is_diagnosed_group_resized_and_offers_the_survivor(
                 doc: &s.doc,
                 eval: &ev1,
             },
-            s.cut,
             &frags[0],
         );
         assert_eq!(
@@ -533,11 +530,11 @@ fn a_collapsed_edge_piece_group_at_the_cut_is_diagnosed_group_resized() {
     // `Ends` half, on a subtract rather than the corpus union.
     for to in [2.5_f64, 3.5] {
         let s = slot();
-        let ev1 = fixture::run_after(&s.doc, None, &EvalOptions::default());
+        let ev1 = run(&s.doc, None);
         let Some(Node::Subtract { from: plate, .. }) = s.doc.node(s.cut) else {
             panic!("the cut is a subtract")
         };
-        let plate = s.doc.operation_of(plate.read).expect("the plate");
+        let plate = plate.read;
         let pieces: Vec<StableName> = ev1
             .table_at(s.cut)
             .expect("the cut evaluates")
@@ -545,8 +542,10 @@ fn a_collapsed_edge_piece_group_at_the_cut_is_diagnosed_group_resized() {
             .filter_map(|(n, e)| {
                 // The plate's rim pieces: the bar's own edges are lone
                 // pieces whose ends the slide moves.
-                let hit = n.node == plate
-                    && matches!(n.path.last(), Some(RoleSeg::Fragment(Qualifier::Ends(_))));
+                let hit = matches!(
+                    n.path.first(),
+                    Some(RoleSeg::From { read, .. }) if *read == plate
+                ) && matches!(n.path.last(), Some(RoleSeg::Fragment(Qualifier::Ends(_))));
                 (hit && matches!(e, Entry::Unique(_))).then(|| n.clone())
             })
             .collect();
@@ -555,7 +554,7 @@ fn a_collapsed_edge_piece_group_at_the_cut_is_diagnosed_group_resized() {
             "the cut names some edge pieces by their ends"
         );
         let doc2 = slide(&s, 1, to);
-        let ev2 = fixture::run_after(&doc2, Some(&ev1), &EvalOptions::default());
+        let ev2 = run(&doc2, Some(&ev1));
         // The real runs part at the cut's first query; the rung is read
         // silent, as the row above.
         for name in pieces.iter().filter(|n| {
@@ -578,7 +577,7 @@ fn a_collapsed_edge_piece_group_at_the_cut_is_diagnosed_group_resized() {
             .collect();
         assert!(!gone.is_empty(), "y = {to}: some edge piece vanishes");
         for name in gone {
-            let res = crate::fixture::resolve_with_prior_in(
+            let res = crate::fixture::resolve_with_prior_at_mint(
                 RunCtx {
                     doc: &doc2,
                     eval: &ev2,
@@ -587,7 +586,6 @@ fn a_collapsed_edge_piece_group_at_the_cut_is_diagnosed_group_resized() {
                     doc: &s.doc,
                     eval: &ev1,
                 },
-                s.cut,
                 name,
             );
             assert_eq!(

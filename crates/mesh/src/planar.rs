@@ -460,8 +460,8 @@ fn chart_frame(
     let motion = RigidMotion::gram_schmidt(origin, width, far, PlanarRead::ChartFrame, band)?;
     Ok(ChartFrame {
         origin,
-        u_ref: motion.linear().c1,
-        v_ref: motion.linear().c2,
+        u_ref: motion.v().get(),
+        v_ref: motion.w().get(),
         far_at,
     })
 }

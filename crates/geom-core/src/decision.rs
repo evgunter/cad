@@ -160,15 +160,6 @@ impl<D: Decision> Escalation<D> {
     pub fn erased(self) -> Indeterminate {
         self.source
     }
-
-    /// [`Indeterminate::a_split_may_decide`], under the same decision.
-    #[must_use]
-    pub fn a_split_may_decide(self) -> Self {
-        Self {
-            source: self.source.a_split_may_decide(),
-            ..self
-        }
-    }
 }
 
 impl<D: Decision> fmt::Debug for Escalation<D> {
@@ -371,7 +362,10 @@ mod tests {
         let band = Band::linear(Tol::witness()).unwrap();
         let mid = (band.zero() + band.escalate()) / 2.0;
         let got = k_stats::decide(Handed(Row::Order.erased()), Margin::of(mid), band);
-        assert_eq!(Row::of(got.unwrap_err().predicate), Some(Row::Order));
+        assert_eq!(
+            got.unwrap_err().predicate.and_then(Row::of),
+            Some(Row::Order)
+        );
     }
 
     #[test]
@@ -435,7 +429,7 @@ mod tests {
             .expect_err("a margin between the band's edges is undecided");
         assert_eq!(escalation.decision(), Row::Order);
         let erased = escalation.erased();
-        assert_eq!(erased.predicate, Row::Order.erased());
+        assert_eq!(erased.predicate, Some(Row::Order.erased()));
         assert_eq!(
             k_stats::decide(Row::Order, Margin::of(1.0), band),
             Ok(Sign::Positive)

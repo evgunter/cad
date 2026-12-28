@@ -103,12 +103,12 @@ use pncad::document::coincidence::Relation;
 use pncad::document::pose::{PoseDef, PoseRole, RoleRead};
 use pncad::document::{
     Advisory, BodyRead, CancelToken, CheckEvidence, CheckId, ChecksConfig, Constraint, Coord,
-    Dimension, DocEdit, DocRef, DocumentId, EvalOptions, Evaluation, Formula, FreeValue, FreeVar,
-    LoopProgram, Mate, MateFault, MateRef, MateSense, Node, OVERCONSTRAINED_RECOURSE, Operand,
-    PartResolver, Placed, ProfileDoc, ProfileProgram, RecipeNodeId, Sensed, SitedFace, SolvedPoses,
-    Subject, TargetAxis, UNPINNED_RECOURSE, VarId, VarName, apply, content_pin, evaluate, flatten,
-    inline, load, mixed_pins, parse_formula, product_named, product_recorded, run_checks,
-    run_checks_on, save, split, stand,
+    Dimension, DocEdit, DocRef, DocumentId, EvalOptions, Evaluation, Formula, Frame, FreeValue,
+    FreeVar, LoopProgram, Mate, MateFault, MateRef, MateSense, Node, OVERCONSTRAINED_RECOURSE,
+    Operand, PartResolver, Placed, ProfileDoc, ProfileProgram, RecipeNodeId, Sensed, SitedFace,
+    SolvedPoses, Subject, TargetAxis, UNPINNED_RECOURSE, VarId, VarName, apply, content_pin,
+    evaluate, flatten, inline, load, mixed_pins, parse_formula, product_named, product_recorded,
+    run_checks, run_checks_on, save, split, stand,
 };
 use pncad::geom_core::Tol;
 use pncad::prelude::StableName;
@@ -456,15 +456,12 @@ fn prism_part(
     let profile = insert(
         &mut doc,
         Node::Profile(ProfileProgram {
-            loops: vec![
-                LoopProgram::polygon_expr([
-                    [zero.clone(), zero.clone()],
-                    [width.clone(), zero.clone()],
-                    [width, height.clone()],
-                    [zero.clone(), height],
-                ])
-                .into(),
-            ],
+            loops: vec![LoopProgram::polygon_expr([
+                [zero.clone(), zero.clone()],
+                [width.clone(), zero.clone()],
+                [width, height.clone()],
+                [zero.clone(), height],
+            ])],
             ids: Vec::new(),
             on: None,
         }),
@@ -475,7 +472,6 @@ fn prism_part(
         Node::Extrude {
             profile: profile.into(),
             distance: pe(length, &scope),
-            slide: pncad::document::straight(),
         },
         tol,
     );
@@ -679,7 +675,7 @@ fn layout_doc(post: DocRef, shelf: DocRef, tol: Tol) -> (ProfileDoc, RecipeNodeI
         .expect("the pitch is a length"),
         tol,
     );
-    // GAP (work/demos/the-tours-pattern-scenes-write-their-yields-by-hand.md):
+    // GAP (work/formwords/the-tours-pattern-scenes-write-their-yields-by-hand.md):
     // the yield and the splice are written by hand until the pattern
     // writers write the binder whole.
     // The posts are the binder's yield: the world reads each member.
@@ -1435,28 +1431,21 @@ fn far_post_solved(doc: &ProfileDoc, stand: &Stand, ev: &Evaluation<f64>, swing:
     ];
     let columns = [[cos, sin, 0.0], [-sin, cos, 0.0], [0.0, 0.0, 1.0]];
     let close = |a: &[f64; 3], b: &[f64; 3]| a.iter().zip(b).all(|(a, b)| (a - b).abs() < 1e-12);
-    let origin = solved.origin().to_array();
-    let turned = solved.linear().to_cols_array();
     assert!(
-        close(&origin, &translation),
+        close(&solved.translation, &translation),
         "the far post's solved translation at a swing of {swing} rad is {:?}, expected \
          {translation:?}",
-        origin
+        solved.translation
     );
     assert!(
-        turned.iter().zip(&columns).all(|(a, b)| close(a, b)),
+        solved
+            .columns
+            .iter()
+            .zip(&columns)
+            .all(|(a, b)| close(a, b)),
         "the far post turns by the swing and no more: {:?}, expected {columns:?}",
-        turned
+        solved.columns
     );
-}
-
-/// Whether two placements turn a part by the same matrix, wherever they
-/// put it.
-fn turned_alike(
-    a: &pncad::geom_core::RigidMotion<f64>,
-    b: &pncad::geom_core::RigidMotion<f64>,
-) -> bool {
-    a.linear().to_cols_array() == b.linear().to_cols_array()
 }
 
 /// The turntable turns the bench about the shelf's centre, which is
@@ -1853,15 +1842,14 @@ fn refactorings(ws: &mut Workspace, layout: &ProfileDoc, shelf_i: RecipeNodeId, 
         "the part's world is placed into the world by values alone"
     );
     let poses = SolvedPoses::of(&back.doc, &back_ev);
-    let stands_at = |node, at: pncad::geom_core::RigidMotion<f64>| {
-        poses.relative(node).is_some_and(|m| m.bit_eq(&at))
-    };
-    assert!(
-        stands_at(back.placement, pncad::geom_core::RigidMotion::identity()),
+    assert_eq!(
+        poses.relative(back.placement),
+        Some(Frame::IDENTITY),
         "the part's world stands at the world's identity"
     );
-    assert!(
-        stands_at(restored, stood),
+    assert_eq!(
+        poses.relative(restored),
+        Some(stood),
         "the round trip puts the shelf back where it stood, exactly"
     );
     println!(
@@ -2041,13 +2029,13 @@ fn update_door(ws: &mut Workspace, stand: &Stand, bench: &Bench, shelf: DocRef, 
     let crate_after = after_poses
         .placement(&updated, bench.crate_i)
         .expect("the crate is placed on the thicker shelf");
-    let risen = crate_after.origin().z - crate_before.origin().z;
+    let risen = crate_after.translation[2] - crate_before.translation[2];
     assert!(
         (risen - SHELF_THICKNESS * 0.5).abs() < 1e-12,
         "the crate rides up with the shelf's top by the thickness it gained: {risen} m"
     );
-    assert!(
-        turned_alike(&crate_before, &crate_after),
+    assert_eq!(
+        crate_before.columns, crate_after.columns,
         "the crate's orientation is untouched by a thickness edit"
     );
     // The at-rest check passes the thicker bench, the crate on its top.
@@ -2175,13 +2163,13 @@ fn update_door(ws: &mut Workspace, stand: &Stand, bench: &Bench, shelf: DocRef, 
     let shelf_after = migrated_poses
         .placement(&migrated, stand.shelf_i)
         .expect("the shelf is solved after the migration");
-    let dropped = shelf_before.origin().z - shelf_after.origin().z;
+    let dropped = shelf_before.translation[2] - shelf_after.translation[2];
     assert!(
         (dropped - 0.04).abs() < 1e-12,
         "the shelf follows the shortened posts by the height change: {dropped} m"
     );
-    assert!(
-        turned_alike(&shelf_before, &shelf_after),
+    assert_eq!(
+        shelf_before.columns, shelf_after.columns,
         "the shelf's orientation is untouched by a height edit"
     );
     // The posts' seats follow their caps, so the stand fits, and the
@@ -2191,7 +2179,7 @@ fn update_door(ws: &mut Workspace, stand: &Stand, bench: &Bench, shelf: DocRef, 
     let crate_migrated = migrated_poses
         .placement(&migrated, bench.crate_i)
         .expect("the crate is solved after the migration");
-    let crate_dropped = crate_after.origin().z - crate_migrated.origin().z;
+    let crate_dropped = crate_after.translation[2] - crate_migrated.translation[2];
     assert!(
         (crate_dropped - 0.04).abs() < 1e-12,
         "the crate comes down with the shelf by the height change: {crate_dropped} m"

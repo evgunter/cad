@@ -204,7 +204,7 @@
 //! chose ([`delta_badge`]), the product fault ([`product_badge`]) and
 //! the standing product it stands in for ([`product_entry`]), the
 //! store that keeps no preferences ([`prefs_badge`]), the profiles
-//! the view draws nothing of ([`outlines_badge`]), the held edges the index cannot
+//! the view draws nothing of ([`profiles_badge`]), the held edges the index cannot
 //! name ([`held_edges_badge`]), and the three display seams that
 //! hold a refusal — the scene ([`scene_badge`]), the pick index
 //! ([`index_badge`]) and the projection ([`projection_badge`]).
@@ -360,17 +360,9 @@ pub enum Subject {
     ///
     /// Issued by [`drag_status`], on every batch that moves one.
     Drag,
-    /// **What is drawn in the place of a node with no body yet** — retired
-    /// once the picture has the node's own.
-    ///
-    /// Issued by [`awaited_status`], once per picture.
-    Awaited {
-        /// The node.
-        node: RecipeNodeId,
-    },
 }
 
-/// **Three of the eight subjects are observationally identical on the
+/// **Three of the seven subjects are observationally identical on the
 /// LINE today**, and saying so is part of the vocabulary rather than a
 /// caveat on it. It is a statement about messages: a badge is retired
 /// by the state it reads changing and asks no issuer for anything.
@@ -394,8 +386,7 @@ pub enum Subject {
 ///
 /// **Deliberately partial, and told when [`Subject`] grows.** Nothing
 /// forces this list to be complete — completeness is what it does not
-/// claim, and the three without an issuer belong out of it, and so does
-/// [`Subject::Awaited`], whose issuer is told of one node. What the
+/// claim, and the three without an issuer belong out of it. What the
 /// `partial_mirror!` invocation below forces
 /// (`crates/viewer/src/vocab.rs` declares the macro) is that every
 /// subject is either offered at a seat of this list or named there as
@@ -428,8 +419,6 @@ partial_mirror! {
         Preferences => "its event is the next write of the preferences \
                         file, which nothing marks yet; swept only by \
                         `RankedVerdict::Clear`, for `Display`'s reason",
-        Awaited { node: _ } => "`awaited_status` retires it, for one node, \
-                                which no list can name",
     ],
 }
 
@@ -891,17 +880,15 @@ pub fn acts(op: &SessionOp) -> bool {
         | SessionOp::PlaceAndSetBundle { .. }
         | SessionOp::NewDocument { .. }
         | SessionOp::AddProfile { .. }
-        | SessionOp::AddPath { .. }
         | SessionOp::AddDatum { .. }
         | SessionOp::DrawOnFace { .. }
         | SessionOp::DrawOnDatum { .. }
-        | SessionOp::EditSteps { .. }
+        | SessionOp::EditProfile { .. }
         | SessionOp::AddExtrude { .. }
         | SessionOp::AddRevolve { .. }
         | SessionOp::AddTube { .. }
         | SessionOp::AddHollowTube { .. }
         | SessionOp::AddLoft { .. }
-        | SessionOp::AddSweep { .. }
         | SessionOp::AddBoolean { .. }
         | SessionOp::AddSplit { .. }
         | SessionOp::AddMirror { .. }
@@ -914,14 +901,12 @@ pub fn acts(op: &SessionOp) -> bool {
         | SessionOp::AddFusedPattern { .. }
         | SessionOp::AddFillet { .. }
         | SessionOp::AddShell { .. }
-        | SessionOp::AddDraft { .. }
         | SessionOp::AddChamfer { .. }
         | SessionOp::AddPart { .. }
         | SessionOp::AddInstance { .. }
         | SessionOp::AcceptPartVersion { .. }
         | SessionOp::SetLabel { .. }
         | SessionOp::SetBoundShape { .. }
-        | SessionOp::SetLoftMatch { .. }
         | SessionOp::DrawFree { .. }
         | SessionOp::Repick { .. }
         | SessionOp::SetProduct { .. }
@@ -952,19 +937,6 @@ pub fn refusal_subject(op: &SessionOp) -> Subject {
         Subject::Drag
     } else {
         Subject::Document
-    }
-}
-
-/// **What a picture retires**: the line's [`Subject::Awaited`] message
-/// about a node that it no longer `awaits`.
-#[must_use]
-pub fn awaited_status(
-    line: Option<&Message>,
-    awaits: impl FnOnce(RecipeNodeId) -> bool,
-) -> StatusUpdate {
-    match line.map(Message::subject) {
-        Some(subject @ Subject::Awaited { node }) if !awaits(node) => StatusUpdate::Expire(subject),
-        _ => StatusUpdate::Keep,
     }
 }
 
@@ -1323,7 +1295,7 @@ pub const NOTICE_MARK: char = '\u{2022}';
 /// It was [`LIST_SEPARATOR`] until this rule existed, and the two
 /// being one spelling is what made the line ambiguous at two notices
 /// — a [`Withdrawal`] joins its own causes with the same string, and
-/// a preferences notice writes one inside a single sentence,
+/// `DisplayFault::NonRigidFrame` writes one inside a single sentence,
 /// so a reader met a separator that might be a boundary or might be
 /// the notice talking. The inner level is answered by its element
 /// type rather than by a second mark
@@ -1781,9 +1753,7 @@ fn maintenance_notice(row: &Maintenance) -> Option<Message> {
         // The reading node's own row refuses `UnresolvedRead` at the
         // next evaluation, before any poison from upstream, naming the
         // operand.
-        Maintenance::StrandedRead { .. }
-        | Maintenance::StrandedAxis { .. }
-        | Maintenance::StrandedStrut { .. } => Retold::Again,
+        Maintenance::StrandedRead { .. } | Maintenance::StrandedAxis { .. } => Retold::Again,
         // The reader's own row refuses `SpaceMismatch` at the next
         // evaluation, naming both spaces.
         Maintenance::StrandedSpace { .. } => Retold::Again,
@@ -1882,9 +1852,9 @@ impl core::fmt::Display for Withdrawal<'_> {
         // hope about wording is the element type: this joins
         // [`crate::display::AdmissionFault`]s, whose sentences are the whole
         // population the claim ranges over and which cannot gain one
-        // without an arm in its `Display`. A
-        // [`crate::display::DisplayFault`] carrying the kernel's findings
-        // is outside that enum, so this join cannot reach it.
+        // without an arm in its `Display`. `DisplayFault::NonRigidFrame`
+        // writes the mark inside one sentence and is outside that
+        // enum, so this join cannot reach it.
         for (position, entry) in withdrawn.iter().enumerate() {
             if position > 0 {
                 f.write_str(LIST_SEPARATOR)?;
@@ -2491,11 +2461,7 @@ pub fn pick_refusal(
 ) -> Message {
     let (doc, evaluation) = landed;
     let by = Speaker::of(doc).within(evaluation);
-    let subject = match error {
-        PickError::NotYet { node } => Subject::Awaited { node: *node },
-        _ => Subject::Document,
-    };
-    Message::new(subject, Said(error, by).sentence(), Retold::Again)
+    Message::new(Subject::Document, Said(error, by).sentence(), Retold::Again)
 }
 
 /// **What a tool did on its own** — a survival drop or a declined pick
@@ -2534,7 +2500,6 @@ pub fn tool_notice(
         | ToolNotice::OnFace(_)
         | ToolNotice::Blend(_)
         | ToolNotice::Shell(_)
-        | ToolNotice::Draft(_)
         | ToolNotice::Mirror(_)
         | ToolNotice::Split(_)
         | ToolNotice::Assertion(_)
@@ -2565,13 +2530,7 @@ pub fn tool_notice(
             ..
         } => Retold::Never,
         ToolNotice::Blend(event) => blend_retold(event),
-        ToolNotice::Shell(event) => faces_retold(event),
-        ToolNotice::Draft(event) => match event {
-            crate::drafttool::DraftEvent::Neutral(event)
-            | crate::drafttool::DraftEvent::NeutralLost(event) => plane_retold(event),
-            crate::drafttool::DraftEvent::Walls(event) => faces_retold(event),
-            crate::drafttool::DraftEvent::Curved { .. } => Retold::Again,
-        },
+        ToolNotice::Shell(event) => shell_retold(event),
         // A declined click, like the blend tool's other-target pick:
         // the same miss says it again.
         ToolNotice::Missed { .. }
@@ -2594,7 +2553,7 @@ pub fn tool_notice(
             }
             crate::combine::RepickEvent::Plane(event) => plane_retold(event),
             crate::combine::RepickEvent::Blend(event) => blend_retold(event),
-            crate::combine::RepickEvent::Faces(event) => faces_retold(event),
+            crate::combine::RepickEvent::Shell(event) => shell_retold(event),
         },
     };
     Message::new(
@@ -2630,12 +2589,12 @@ fn blend_retold(event: &BlendEvent) -> Retold {
 
 /// A held face list's event, retold: a drop never, a declined pick
 /// again.
-fn faces_retold(event: &crate::facelist::FaceListEvent) -> Retold {
+fn shell_retold(event: &crate::shelltool::ShellEvent) -> Retold {
     match event {
-        crate::facelist::FaceListEvent::TargetLost { .. }
-        | crate::facelist::FaceListEvent::FacesLost { .. } => Retold::Never,
-        crate::facelist::FaceListEvent::OtherTarget { .. }
-        | crate::facelist::FaceListEvent::FacesHeld { .. } => Retold::Again,
+        crate::shelltool::ShellEvent::TargetLost { .. }
+        | crate::shelltool::ShellEvent::FacesLost { .. } => Retold::Never,
+        crate::shelltool::ShellEvent::OtherTarget { .. }
+        | crate::shelltool::ShellEvent::FacesHeld { .. } => Retold::Again,
     }
 }
 
@@ -2695,9 +2654,9 @@ pub fn tool_news(refusal: &PanelRefusal) -> Message {
 /// and it is [`Tone::Advisory`] whatever it counts: red is for a node
 /// that failed to evaluate, and an overlap between copies that evaluated
 /// is a finding about a document that works. A loud overlap, or a
-/// finding the check could not look at, leads the badge, because only
+/// finding the census could not look at, leads the badge, because only
 /// the reader can answer it. The badge says "clear" only
-/// where the check could look at everything, and counts what it could
+/// where the census could look at everything, and counts what it could
 /// not look at by finding: a scalar that runs no census, a `⊔` that did
 /// not gather and a malformed body are no pair.
 pub fn at_rest_badge(at_rest: Option<&AtRestBadge>) -> Option<Badge> {
@@ -2707,10 +2666,10 @@ pub fn at_rest_badge(at_rest: Option<&AtRestBadge>) -> Option<Badge> {
         could_not_look,
     } = *at_rest?;
     // A loud overlap leads: it is what the reader acts on. "Clear" is
-    // said only where nothing is open: never beside what the check
+    // said only where nothing is open: never beside what the census
     // could not look at.
     let interference = format!("interference: {loud} loud, {quiet} quiet");
-    let blind = format!("{could_not_look} finding(s) the check could not look at");
+    let blind = format!("{could_not_look} finding(s) the census could not look at");
     let text = match (loud, quiet, could_not_look) {
         (0, 0, 0) => "at rest: clear".to_owned(),
         (0, _, 0) => format!("at rest: clear ({interference})"),
@@ -3265,17 +3224,15 @@ fn overlap_bounds(
     let CheckEvidence::Interference { finding } = &finding.evidence else {
         return Vec::new();
     };
-    let faces = match &finding.overlap {
-        Overlap::Bounded { faces } => faces.clone(),
-        Overlap::Added { added, reached } => vec![added.clone(), reached.clone()],
-        Overlap::Unlocalized(_) => return Vec::new(),
+    let Overlap::Bounded { faces } = &finding.overlap else {
+        return Vec::new();
     };
     // Between a part's pieces the names are the part's: each selects the
     // instance they entered through.
     let part = CopyRef::pair_through(finding.a, finding.b);
     faces
         .iter()
-        .zip(pncad::document::faces_apart(&faces, part, by))
+        .zip(pncad::document::faces_apart(faces, part, by))
         .filter_map(|(site, label)| {
             let named = match part {
                 Some(instance) => (
@@ -4099,11 +4056,11 @@ pub fn projection_badge(error: Option<&CameraError>) -> Option<Badge> {
     })
 }
 
-/// **What the chrome badges about committed outlines the viewport draws
+/// **What the chrome badges about committed profiles the viewport draws
 /// nothing of**, and `None` when it drew every one.
 ///
-/// A profile or a path is drawn from its value at the display
-/// tolerance, or where it failed from what its evaluation kept,
+/// A profile is drawn from its validated value at the display
+/// tolerance, or where it failed from the loops its evaluation kept,
 /// and what empties it is a point the flattener cannot
 /// compute — a vertex's own position, an arc's frame, or a point along
 /// an arc (`crate::sketch::committed`) — a fact about the document at
@@ -4122,12 +4079,12 @@ pub fn projection_badge(error: Option<&CameraError>) -> Option<Badge> {
 /// viewport stops drawing this badge paints the count the previous
 /// frame made, and the zero written after that frame's panes takes it
 /// on the next.
-pub fn outlines_badge(undrawn: usize) -> Option<Badge> {
+pub fn profiles_badge(undrawn: usize) -> Option<Badge> {
     (undrawn > 0).then(|| {
-        let noun = if undrawn == 1 { "outline" } else { "outlines" };
+        let noun = if undrawn == 1 { "profile" } else { "profiles" };
         Badge::read(
             Subject::Document,
-            format!("outlines: {undrawn} {noun} with a point the viewport cannot draw"),
+            format!("profiles: {undrawn} {noun} with a point the viewport cannot draw"),
             Tone::Advisory,
         )
     })
@@ -4179,7 +4136,7 @@ impl<T> Spelled<T> {
 /// The held mark lights the drawn edges whose names a tool holds
 /// ([`crate::marks::HeldEdges::mark`]), and a drawn edge with no name
 /// cannot be told held or not, so the mark may be short by it. This is
-/// what says so. Per-frame and unlatched, for [`outlines_badge`]'s
+/// what says so. Per-frame and unlatched, for [`profiles_badge`]'s
 /// reasons: the viewport writes it from the marks it composes. The
 /// refusal is the naming layer's bug report, which no reader can act
 /// on, so [`Tone::Advisory`]; its subject is the document's
@@ -4252,8 +4209,7 @@ pub fn prefs_badge(unusable: Option<&Unusable>) -> Option<Badge> {
 ///
 /// **Two of its names are [`Outstanding`]'s, because they are the same
 /// facts.** `Progress::Evaluating` holds exactly when
-/// `Outstanding::Evaluating` does, `Progress::Canceling` exactly when
-/// `Outstanding::Canceling` does, `Progress::Canceled` exactly when
+/// `Outstanding::Evaluating` does, `Progress::Canceled` exactly when
 /// `Outstanding::Canceled` does, and `Progress::Exhausted` exactly when
 /// `Outstanding::Exhausted` does; `Current` is the one session
 /// state the index seam splits, into [`Self::Indexing`] and no state
@@ -4262,17 +4218,13 @@ pub fn prefs_badge(unusable: Option<&Unusable>) -> Option<Badge> {
 /// one; here a second spelling would be the defect, telling a reader
 /// the states differ where they do not. Nor is this [`Outstanding`]
 /// beside an [`IndexSeam`]: an evaluation outranks the index build
-/// behind it, so the ten pairs are eight states, and the two pairs the
-/// chrome does not tell apart have no variant to be drawn from.
+/// behind it, so the eight pairs are seven states, and the one pair the
+/// chrome does not tell apart has no variant to be drawn from.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Progress {
     /// A run is in flight: the picture is older than the document and
     /// someone is doing something about it.
     Evaluating,
-    /// The run was told to stop, and the operation it is in goes on to its
-    /// end ([`Outstanding::Canceling`]): work that is still being done, and
-    /// that no button stops.
-    Canceling,
     /// The picture is older than the document and **no EVALUATION is
     /// running** — what a cancel leaves behind. A spinner over that
     /// alone would be a lie about work nobody is doing.
@@ -4320,7 +4272,6 @@ pub enum Progress {
 pub fn progress(outstanding: Outstanding, index: IndexSeam) -> Option<Progress> {
     match (outstanding, index) {
         (Outstanding::Evaluating, _) => Some(Progress::Evaluating),
-        (Outstanding::Canceling, _) => Some(Progress::Canceling),
         (Outstanding::Canceled, index) => Some(Progress::Canceled { index }),
         (Outstanding::Exhausted(out), index) => Some(Progress::Exhausted { index, out }),
         (Outstanding::Current, IndexSeam::Building) => Some(Progress::Indexing),
@@ -4950,11 +4901,7 @@ mod tests {
             // left to it.
             // An outline only unfinished is no fault, and leaves the
             // product as it is.
-            // One being worked out has none yet.
-            RowStatus::Ok
-            | RowStatus::NoResult
-            | RowStatus::Underway { .. }
-            | RowStatus::Unfinished { .. } => 0_usize,
+            RowStatus::Ok | RowStatus::NoResult | RowStatus::Unfinished { .. } => 0_usize,
             RowStatus::Failed { .. } | RowStatus::Poisoned { .. } | RowStatus::Unevaluated => 1,
         };
         let states: usize = [

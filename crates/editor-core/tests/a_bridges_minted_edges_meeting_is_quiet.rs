@@ -21,11 +21,7 @@ fn rod(doc: ProfileDoc, (cx, cy): (f64, f64), r: f64, h: f64) -> (ProfileDoc, Re
     let (doc, profile) = insert(
         doc,
         Node::Profile(ProfileProgram {
-            loops: vec![
-                LoopProgram::circle_split(cx, cy, r, 2, 0.0)
-                    .expect("a finite circle")
-                    .into(),
-            ],
+            loops: vec![LoopProgram::circle_split(cx, cy, r, 2, 0.0).expect("a finite circle")],
             ids: Vec::new(),
             on: None,
         }),
@@ -35,7 +31,6 @@ fn rod(doc: ProfileDoc, (cx, cy): (f64, f64), r: f64, h: f64) -> (ProfileDoc, Re
         Node::Extrude {
             profile: profile.into(),
             distance: len(h),
-            slide: editor_core::straight(),
         },
     )
 }

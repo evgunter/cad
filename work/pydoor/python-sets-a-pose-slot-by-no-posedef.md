@@ -2,12 +2,10 @@
 id: python-sets-a-pose-slot-by-no-posedef
 kind: issue
 title: Python's DocEdit.set_param takes no PoseDef at a pose slot, so a split's tool or a draft's plane moves only to a pose already named
-status: closed
+status: open
 opened: 2026-12-24
 priority: P2
 cost: E
-closed: 2026-12-26
-pr: 11540
 ---
 
 A node's constructor takes a `PoseDef` or a `RoleRead` at a pose seat and
@@ -26,9 +24,3 @@ raises `TypeError` for a `PoseDef`. So from Python:
 Found giving Python a draft
 (`crates/pncad-py/tests/test_draft.py`,
 `test_the_plane_and_the_pull_are_slots`).
-
-## Closed
-
-By PR 11540. `DocEdit.set_param` takes a `PoseDef`, a `RoleRead`, a
-`PickRead` and a member `xs[i]`. Names at a selection slot are
-`python-sets-a-selection-slot-by-no-names`.

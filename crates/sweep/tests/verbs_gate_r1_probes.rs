@@ -455,14 +455,14 @@ fn read_off(finding: &topo::PcurveMintError, kinds: (geom::SurfaceKind, geom::Cu
 /// The tilted cone of rows 4 and 6, relabelled onto the brick's
 /// `x = 3` face.
 fn tilted_cone_brick() -> (Body<f64>, topo::FaceKey) {
-    brick_with_face(geom::Surface::Cone(geom::Cone::at_apex(
-        geom::Frame::new(
+    brick_with_face(geom::Surface::Cone {
+        frame: geom::Frame::new(
             Point3::new(2.5, 0.5, 2.0),
             Vec3::new(0.6, 0.0, 0.8),
             Vec3::new(0.8, 0.0, -0.6),
         ),
-        geom::ConeSlope::fixture_half_angle(0.4),
-    )))
+        half_angle: geom::HalfAngle::fixture(0.4),
+    })
 }
 
 /// **Row 4 — the cone at a TILTED axis**: the cone-relabelled brick

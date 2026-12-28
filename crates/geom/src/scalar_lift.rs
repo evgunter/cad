@@ -268,18 +268,13 @@ impl<T: Real> Surface<T> {
                 frame: frame_of(frame),
                 radius: radius.lifted(w),
             },
-            Surface::Cone(cone) => Surface::Cone(cone.lifted(w, frame_of)),
+            Surface::Cone { frame, half_angle } => Surface::Cone {
+                frame: frame_of(frame),
+                half_angle: half_angle.lifted(w),
+            },
             Surface::Sphere { frame, radius } => Surface::Sphere {
                 frame: frame_of(frame),
                 radius: radius.lifted(w),
-            },
-            Surface::EllipticCylinder { frame, section } => Surface::EllipticCylinder {
-                frame: frame_of(frame),
-                section: section.lifted(w),
-            },
-            Surface::Spheroid { frame, radii } => Surface::Spheroid {
-                frame: frame_of(frame),
-                radii: radii.lifted(w),
             },
             Surface::Torus { frame, ring } => Surface::Torus {
                 frame: frame_of(frame),
@@ -346,16 +341,9 @@ macro_rules! walked_by_walk_by {
 
 use crate::Frame;
 use crate::curves::{NurbsCurve2, NurbsCurve3, PeriodicNurbs3};
-use crate::surfaces::{NurbsSurface, Screw, SweptByScrew};
+use crate::surfaces::NurbsSurface;
 
-walked_by_walk_by!(
-    NurbsCurve2,
-    NurbsCurve3,
-    PeriodicNurbs3,
-    NurbsSurface,
-    Screw,
-    SweptByScrew,
-);
+walked_by_walk_by!(NurbsCurve2, NurbsCurve3, PeriodicNurbs3, NurbsSurface);
 
 /// A circle and an ellipse in a record map: each by its curve's walk, its
 /// frame by the frame's and its sizes by the walk.
@@ -386,7 +374,7 @@ macro_rules! walked_by_lifted {
     )*};
 }
 
-walked_by_lifted!(Radius, ConeSlope, RingTorus, SpindleSheet, SpheroidRadii);
+walked_by_lifted!(Radius, HalfAngle, RingTorus, SpindleSheet);
 
 /// A frame in a record map: its motion's walk ([`Frame::walk`]).
 impl<T: Real> MapScalar<T> for Frame<T> {
@@ -493,7 +481,6 @@ reads!(
     Frame
 );
 impl<T: Real> geom_core::scalar_map::Reads<T> for crate::curves::Line<T> {}
-impl<T: Real> geom_core::scalar_map::Reads<T> for SweptByScrew<T> {}
 impl<T: Real> geom_core::scalar_map::Reads<T> for crate::curves::Circle<T> {}
 impl<T: Real> geom_core::scalar_map::Reads<T> for crate::curves::Ellipse<T> {}
 macro_rules! holds_no_direction {
@@ -530,7 +517,7 @@ mod tests {
         [o.x, o.y, o.z]
             .into_iter()
             .chain(
-                [m.linear().c0, m.linear().c1, m.linear().c2]
+                [m.u().get(), m.v().get(), m.w().get()]
                     .into_iter()
                     .flat_map(|c| [c.x, c.y, c.z]),
             )

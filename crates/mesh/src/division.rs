@@ -2006,9 +2006,8 @@ pub(crate) mod tests {
                     let surface = body.face_surface(fk).ok()?;
                     let kind = match surface {
                         geom::Surface::Cylinder { .. } => "cylinder",
-                        geom::Surface::Cone(_) => "cone",
+                        geom::Surface::Cone { .. } => "cone",
                         geom::Surface::Sphere { .. } => "sphere",
-                        geom::Surface::Spheroid { .. } => "spheroid",
                         geom::Surface::Torus { .. } => "torus",
                         _ => return None,
                     };
@@ -2517,7 +2516,7 @@ pub(crate) mod tests {
         let cone = body
             .faces()
             .map(|(fk, _)| fk)
-            .find(|&fk| matches!(body.face_surface(fk), Ok(geom::Surface::Cone(_))))
+            .find(|&fk| matches!(body.face_surface(fk), Ok(geom::Surface::Cone { .. })))
             .unwrap();
         let rims = [1.0f64, 0.8].map(|rho| {
             crate::sizing::turn_count(

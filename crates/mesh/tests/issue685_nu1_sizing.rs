@@ -29,7 +29,7 @@ fn cone_patch_triangles(body: &topo::AtRestBody<f64>, delta: f64) -> usize {
     let mesh = check_mesh_acceptance(body, delta, None);
     mesh.patches
         .iter()
-        .filter(|p| matches!(body.face_surface(p.face).unwrap(), Surface::Cone(_)))
+        .filter(|p| matches!(body.face_surface(p.face).unwrap(), Surface::Cone { .. }))
         .map(|p| p.triangles.len())
         .sum()
 }

@@ -191,7 +191,7 @@ fn decide(m: Sym<f64>) -> Result<Sign, geom_core::predicate::Indeterminate> {
 
 /// The value `env` binds `var` to.
 fn bound(var: VarId, env: &editor_core::VarEnv<Sym<f64>>) -> Sym<f64> {
-    match *env.binding(var).expect("bound") {
+    match env.bindings[&var] {
         editor_core::expr::ParamValue::Continuous { value, .. } => value,
         ref other => panic!("{var}: {other:?}"),
     }

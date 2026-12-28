@@ -81,10 +81,7 @@ fn the_door_stores_what_it_was_asked_for() {
         let geom::SurfaceDescription::Offset {
             base: stored,
             d: sd,
-        } = a.description()
-        else {
-            panic!("the fixture describes an offset")
-        };
+        } = a.description();
         assert!(
             Arc::ptr_eq(stored, &base),
             "d = {d}: the base travels by Arc"
@@ -596,7 +593,7 @@ fn a_plane_section_of_a_curved_fit_certifies_as_the_fits() {
                     pair: SurfacePair::new(s1, s2),
                     selector: geom_brep::CurveSelector::Witness(m),
                 },
-                carrier: geom_brep::StatedCurve::new(carrier.clone()),
+                carrier: carrier.clone(),
                 param_start: t0,
                 param_end: t1,
             },

@@ -3,14 +3,13 @@
 //! mirrors would turn one ring clockwise in the world while its
 //! neighbour runs counterclockwise, and the stacking fold, which reads
 //! only the normals, would not see it. The placement a loft takes is a
-//! [`SketchPlane`], which is a [`geom_core::RigidMotion`], made by a
-//! construction, so the mirror cannot be spelled. The suites' own door
-//! from twelve numbers refuses it at both scalars, and a proper rotation
-//! of the same square builds.
+//! [`SketchPlane`], which is a [`RigidMotion`]; twelve numbers become
+//! one only at [`RigidMotion::check_rigid`], so the mirror refuses
+//! there, before any section exists, and a proper rotation of the same
+//! square builds.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use geom_core::test_support::{NotAdmitted, RigidCheck, try_rigid};
-use geom_core::{Affine3, Decide, Interval, Mat3, Real, Tol, Vec3};
+use geom_core::{Affine3, Decide, Interval, Mat3, Real, RigidMotion, RigidMotionError, Tol, Vec3};
 use profile::SketchPlane;
 use sweep::loft_body;
 use sweep::test_support::loft_prism_sections;
@@ -25,33 +24,45 @@ fn at_z1<T: Real>(cols: [[f64; 3]; 3]) -> Affine3<T> {
 }
 
 /// The placements that are not rigid, each with the check that must
-/// refuse it. The first is the
+/// refuse it and the defect its message must name. The first is the
 /// row's fixture: `(x, −y, z)`, whose third column is `+z` exactly as
 /// the identity's, so the normals agree and only the determinant tells.
-const NOT_RIGID: [(&str, [[f64; 3]; 3], RigidCheck); 3] = [
+const NOT_RIGID: [(&str, [[f64; 3]; 3], geom_core::RigidCheck, &str); 3] = [
     (
         "mirrored (x, -y, z)",
         [[1.0, 0.0, 0.0], [0.0, -1.0, 0.0], [0.0, 0.0, 1.0]],
-        RigidCheck::DetPlusOne,
+        geom_core::RigidCheck::DetPlusOne,
+        "it mirrors",
     ),
     (
         "scaled (2x, y, z)",
         [[2.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]],
-        RigidCheck::Col0Unit,
+        geom_core::RigidCheck::Col0Unit,
+        "it scales an axis",
     ),
     (
         "sheared, unit columns 0.6 apart",
         [[1.0, 0.0, 0.0], [0.6, 0.8, 0.0], [0.0, 0.0, 1.0]],
-        RigidCheck::Col01Orth,
+        geom_core::RigidCheck::Col01Orth,
+        "it shears",
     ),
 ];
 
-/// Every [`NOT_RIGID`] placement refused at `T`, naming its margin.
-fn refuses_at<T: Decide>(lane: &str) {
-    for (label, cols, want) in NOT_RIGID {
-        match try_rigid(&at_z1::<T>(cols), Tol::witness()) {
-            Err(NotAdmitted::NotRigid(check)) => {
+/// Every [`NOT_RIGID`] placement refused by `door` at `T`, naming its
+/// margin.
+fn refuses_at<T: Decide>(
+    lane: &str,
+    door: impl Fn(&geom_core::Affine3<T>) -> Result<RigidMotion<T>, RigidMotionError>,
+) {
+    for (label, cols, want, defect) in NOT_RIGID {
+        match door(&at_z1::<T>(cols)) {
+            Err(e @ RigidMotionError::NotRigid { check }) => {
                 assert_eq!(check, want, "{lane} {label}: the refusing check");
+                let text = e.to_string();
+                assert!(
+                    text.contains(defect),
+                    "{lane} {label}: the refusal names the defect `{defect}`, got {text}"
+                );
             }
             other => panic!("{lane} {label}: refused NotRigid {want:?}, got {other:?}"),
         }
@@ -60,8 +71,12 @@ fn refuses_at<T: Decide>(lane: &str) {
 
 #[test]
 fn a_placement_that_mirrors_scales_or_shears_never_becomes_a_frame() {
-    refuses_at::<f64>("f64");
-    refuses_at::<Interval>("Interval");
+    refuses_at::<f64>("f64", RigidMotion::check_rigid);
+    // No production door admits a frame from entries at a box scalar;
+    // the suites' own door refuses these as the `f64` one does.
+    refuses_at::<Interval>("Interval", |map| {
+        geom_core::test_support::admitted(map, Tol::witness())
+    });
 }
 
 /// The square rolled a quarter turn about `+z` at `z = 1`: proper, so
@@ -74,14 +89,13 @@ fn a_placement_that_mirrors_scales_or_shears_never_becomes_a_frame() {
 #[test]
 fn a_proper_rotation_of_the_square_lofts_its_twisted_volume() {
     let quarter = [[0.0, 1.0, 0.0], [-1.0, 0.0, 0.0], [0.0, 0.0, 1.0]];
-    let top = try_rigid(&at_z1::<f64>(quarter), Tol::witness())
+    let top = RigidMotion::check_rigid(&at_z1::<f64>(quarter))
         .expect("a quarter turn and a translation are rigid");
     let square = loft_prism_sections().swap_remove(0);
     let tol = Tol::witness();
     let lofted = loft_body::<f64>(
         &[square.clone(), square],
         &[SketchPlane::xy(), SketchPlane::from_frame(top)],
-        &sweep::LoftMatch::InOrder,
         1,
         tol,
     )

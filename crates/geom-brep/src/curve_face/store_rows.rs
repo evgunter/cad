@@ -455,11 +455,11 @@ fn a_lines_crossing_of_a_spline_chart_is_stored_on_the_chart_within_its_bracket(
             panic!("{lean:?}: a searched crossing is stored with its reach: {bounded:?}");
         };
         assert!(
-            hi - lo <= geom_core::test_support::metres_of(reach.along())
-                && geom_core::test_support::metres_of(reach.along()) <= (hi - lo).next_up()
-                && geom_core::test_support::metres_of(reach.along()) < 1e-3 * band().zero(),
+            hi - lo <= reach.along()
+                && reach.along() <= (hi - lo).next_up()
+                && reach.along() < 1e-3 * band().zero(),
             "{lean:?}: the reach is the bracket's length, far inside the zero: {} over [{lo}, {hi}]",
-            geom_core::test_support::metres_of(reach.along())
+            reach.along()
         );
     }
 }
@@ -1409,10 +1409,10 @@ fn a_circles_crossing_of_a_cone_is_stored_with_the_tangent_of_its_moving_centre(
                 u,
             ),
             span,
-            Surface::Cone(geom::Cone::at_apex(
-                geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-                geom::ConeSlope::fixture_half_angle(alpha),
-            )),
+            Surface::Cone {
+                frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+                half_angle: geom::HalfAngle::fixture(alpha),
+            },
         )
     });
     let (point, tangent) = at(height, read.base);

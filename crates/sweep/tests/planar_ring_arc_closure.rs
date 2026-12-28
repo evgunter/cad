@@ -197,7 +197,10 @@ fn prism(shape: &Shape, pose: &Affine3<f64>, stations: &[Point2<f64>]) -> AtRest
         .unwrap_or_else(|e| panic!("{}: the profile validates: {e:?}", shape.name));
     let ex = extrude(
         &profile,
-        Extrusion::straight(LENGTH, ExtrudeSide::Along),
+        Extrusion::Distance {
+            depth: LENGTH,
+            side: ExtrudeSide::Along,
+        },
         tol,
     )
     .unwrap();

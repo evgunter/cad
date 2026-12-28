@@ -102,7 +102,14 @@ fn lists(doc: &Doc<ProfileProgram>) -> Vec<(RecipeNodeId, Vec<RecipeNodeId>)> {
         .into_iter()
         .filter(|&id| Some(id) != own)
         .filter_map(|id| match doc.node(id)? {
-            Node::Assemble { .. } => Some((id, common::nodes_listed(doc, id))),
+            Node::Assemble { members } => Some((
+                id,
+                members
+                    .rows()
+                    .into_iter()
+                    .filter_map(|(_, read)| doc.operation_of(read.read))
+                    .collect(),
+            )),
             _ => None,
         })
         .collect()

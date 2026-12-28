@@ -34,7 +34,7 @@ use pncad::document::{
 };
 use pncad::geom_core::Tol;
 use pncad::workspace::Workspace;
-use viewer::evalseam::EvalSeen;
+use viewer::evalseam::EvalDone;
 use viewer::nodes::RowStatus;
 use viewer::session::{AtRestBadge, DocSession, Landing, SessionOp};
 
@@ -56,11 +56,10 @@ fn gathers_of_one_landing(session: &mut DocSession) -> u64 {
         .expect("and the session knows its generation");
     let before = gathers_on_this_thread();
     assert_eq!(
-        session.land(EvalSeen::last(
+        session.land(EvalDone {
             generation,
-            Arc::new(session.committed_doc().clone()),
-            Ok(evaluation)
-        )),
+            ran: Ok(evaluation),
+        }),
         Landing::Landed,
         "the re-land is a landing"
     );
@@ -247,7 +246,6 @@ fn a_stranded_product_lands_with_a_fault_and_no_report() {
         Node::Extrude {
             profile: profile.into(),
             distance: common::len(0.02),
-            slide: pncad::document::straight(),
         },
         tol,
     );
@@ -394,7 +392,6 @@ fn a_document_of_instances_whose_gather_refuses_takes_no_at_rest_badge() {
             profile: profile.into(),
             distance: Formula::div(common::len(0.008), common::scl(0.0))
                 .expect("length / scalar is a length"),
-            slide: pncad::document::straight(),
         },
         tol,
     );

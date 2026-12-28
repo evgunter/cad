@@ -18,7 +18,7 @@ fn band() -> Band {
 fn line(from: Point3<f64>, to: Point3<f64>, ids: (u32, u32)) -> LoopEdge<f64> {
     let dir = to - from;
     LoopEdge::hand_built(
-        Curve3::line(from, geom_core::UnitVec3::along(dir)),
+        Curve3::line(from, geom_core::UnitVec3::squared(dir)),
         0.0,
         dir.norm(),
         true,
@@ -77,10 +77,10 @@ fn a_loop_through_the_apex_reads_alike_from_every_start() {
     ];
     let axis = Vec3::new(0.0, 0.0, 1.0);
     let mut sweeps = Vec::new();
-    let cone = geom::Surface::Cone(geom::Cone::at_apex(
-        geom::Frame::new(apex, axis, Vec3::unit_x()),
-        geom::ConeSlope::fixture_half_angle(30f64.to_radians()),
-    ));
+    let cone = geom::Surface::Cone {
+        frame: geom::Frame::new(apex, axis, Vec3::unit_x()),
+        half_angle: geom::HalfAngle::fixture(30f64.to_radians()),
+    };
     for start in 0..edges.len() {
         let turned: Vec<_> = edges[start..]
             .iter()

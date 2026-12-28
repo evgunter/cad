@@ -58,8 +58,7 @@ pub fn document() -> CorpusDoc {
     let plate_profile = r.insert(Node::Profile(ProfileProgram {
         loops: vec![
             LoopProgram::polygon([(-1.0, -0.5), (1.0, -0.5), (1.0, 0.5), (-1.0, 0.5)])
-                .expect("finite plate corners")
-                .into(),
+                .expect("finite plate corners"),
         ],
         ids: Vec::new(),
         on: None,
@@ -67,18 +66,14 @@ pub fn document() -> CorpusDoc {
     let plate = r.insert(Node::Extrude {
         profile: plate_profile.into(),
         distance: len(0.1),
-        slide: editor_core::straight(),
     });
 
     let hole = |cx: f64| {
         Node::Profile(ProfileProgram {
-            loops: vec![
-                LoopProgram::Circle {
-                    centre: [len(cx), len(0.0)],
-                    radius: Formula::named(VarName::from_static(HOLE_R), Dimension::Length),
-                }
-                .into(),
-            ],
+            loops: vec![LoopProgram::Circle {
+                centre: [len(cx), len(0.0)],
+                radius: Formula::named(VarName::from_static(HOLE_R), Dimension::Length),
+            }],
             ids: Vec::new(),
             on: None,
         })
@@ -87,18 +82,16 @@ pub fn document() -> CorpusDoc {
     let hole_a = r.insert(Node::Extrude {
         profile: pa.into(),
         distance: len(0.1),
-        slide: editor_core::straight(),
     });
     let pb = r.insert(hole(HOLE_X));
     let hole_b = r.insert(Node::Extrude {
         profile: pb.into(),
         distance: len(0.1),
-        slide: editor_core::straight(),
     });
     // Each hole is a construction of its own: the second, placed
     // against the first where it was drawn, joins its space, so the
     // distance between them is a distance in one space.
-    let hole_b = r.against(hole_a, hole_b, &geom_core::RigidMotion::identity());
+    let hole_b = r.against(hole_a, hole_b, &editor_core::Frame::IDENTITY);
 
     // The wall names come from the SELECTION door, the way a user gets
     // them — evaluate what is built so far, then ask each hole for its

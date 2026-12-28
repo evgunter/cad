@@ -57,7 +57,10 @@ fn cube(l: f64) -> Body<f64> {
         .expect("the square is a valid profile");
     extrude(
         &validated,
-        Extrusion::straight(l, ExtrudeSide::Along),
+        Extrusion::Distance {
+            depth: l,
+            side: ExtrudeSide::Along,
+        },
         Tol::witness(),
     )
     .expect("the square extrudes")

@@ -2,12 +2,9 @@
 id: a-spline-walls-half-width-grows-with-its-distance-from-the-shells-reference
 kind: issue
 title: A spline wall's half-width grows with its distance from the shell's reference
-status: closed
+status: open
 priority: P1
 opened: 2026-12-24
-closed: 2026-12-26
-branch: quad/reference
-pr: 11618
 ---
 
 ## Seen (SECTARMS, 2026-12-24)
@@ -53,25 +50,3 @@ A reference near the faces that carry the width, a spline wall's own vertex
 or a point near its middle, chosen by a rule that does not follow the
 stored order, or a reason why it stays the first face's. The width at one
 round for both poles is the measure.
-
-## Closed: the reference stays (QUAD, PR 11618, 2026-12-26)
-
-The cause given above is wrong. The two walls do not stop at one round: the
-`z` pole's stops a round behind the `x` pole's, because the sphere's cap
-takes most of the budget for almost no width. That is
-`a-converged-face-takes-most-of-a-measurements-budget`.
-
-A spline wall does read wider from further off: about 1 + 0.22 k times its
-width at k ball radii along its normal. Here that is little. At one round,
-the wall about the ball's centre is 7 to 9 % narrower than about the
-reference main takes, against the factor of four of a missing round. That no
-reference would meet the resolution is inferred from this, and was not run.
-
-Nor does stored order decide who meets. Over every rotation of the stored
-faces of lofts cut by balls and rods, 240 readings at each of 1e-6, 1e-9 and
-1e-12 all met, and the budget needed moved by at most a factor of two.
-
-A region far from its shell's point already has a point of its own
-(`References`). What a shorter distance for that would save is
-`a-region-under-sixteen-extents-off-is-read-at-eight-times-the-work`. The
-thin lens is `a-thin-lens-of-a-lofted-wall-misses-its-resolution`.

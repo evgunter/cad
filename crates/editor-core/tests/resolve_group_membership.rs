@@ -29,13 +29,24 @@
 
 use crate::fixture;
 
+use editor_core::test_support::evaluate;
 use editor_core::{
-    DocEdit, EntityKind, EvalOptions, Evaluation, Node, ProfileDoc, RecipeNodeId, Resolution,
-    ResolveError, RoleSeg, RunCtx, SlotId, StableName, names::Entry, resolve::Diagnosis,
-    resolve::GroupCutters,
+    CancelToken, DocEdit, EntityKind, EvalOptions, Evaluation, Node, ProfileDoc, RecipeNodeId,
+    Resolution, ResolveError, RoleSeg, RunCtx, SlotId, StableName, names::Entry,
+    resolve::Diagnosis, resolve::GroupCutters,
 };
 use fixture::{insert, len, prism, silent, step};
 use geom_core::Tol;
+
+fn run(doc: &editor_core::ProfileDoc, prior: Option<&Evaluation<f64>>) -> Evaluation<f64> {
+    evaluate::<f64>(
+        doc,
+        prior,
+        &CancelToken::new(),
+        &EvalOptions::default(),
+        Tol::witness(),
+    )
+}
 
 fn block(
     doc: ProfileDoc,
@@ -122,7 +133,7 @@ pub(crate) fn moved_to(
         target,
         body,
         placement,
-        &editor_core::test_support::shift(at),
+        &editor_core::Frame::translation(at),
     )
 }
 
@@ -132,7 +143,7 @@ pub(crate) fn moved_to_frame(
     target: RecipeNodeId,
     body: RecipeNodeId,
     placement: RecipeNodeId,
-    at: &geom_core::RigidMotion<f64>,
+    at: &editor_core::Frame,
 ) -> ProfileDoc {
     use editor_core::pose::PoseDef;
     use editor_core::{FreeValue, Operand, VarDef};
@@ -257,7 +268,7 @@ fn vanished(
 
 /// **What the real runs answer**, before a row reads them `silent`:
 /// every fragment `pick` selects that vanished at `node` is named where
-/// the node's runs part, at the search `site`.
+/// the node's runs part, at the query `site`.
 fn parted_on_the_real_runs(
     now: (&ProfileDoc, &Evaluation<f64>),
     prior: (&ProfileDoc, &Evaluation<f64>),
@@ -316,14 +327,14 @@ fn tied_prongs_cut(cutter: &[(f64, f64)]) -> (ProfileDoc, RecipeNodeId, Placed, 
 #[test]
 fn two_tied_parents_each_cut_in_two_are_two_groups_of_two() {
     let (doc, _, tr, cut) = tied_prongs_cut(&fixture::U_CUTTER);
-    let ev1 = fixture::run_after(&doc, None, &EvalOptions::default());
+    let ev1 = run(&doc, None);
     let doc2 = moved(doc.clone(), &tr, [0.0, 0.0, 3.2]);
-    let ev2 = fixture::run_after(&doc2, Some(&ev1), &EvalOptions::default());
+    let ev2 = run(&doc2, Some(&ev1));
     parted_on_the_real_runs(
         (&doc2, &ev2),
         (&doc, &ev1),
         cut,
-        "bool_reduce_edge_faces",
+        "bool_glue_pairs",
         |_, e| matches!(e, Entry::Tied(c) if c.len() == 2),
     );
     let (ev1, ev2) = (silent(ev1), silent(ev2));
@@ -384,19 +395,22 @@ const TINED_U_CUTTER: [(f64, f64); 16] = [
 #[test]
 fn a_tied_parents_seam_group_counts_its_own_pieces() {
     let (doc, sub, tr, cut) = tied_prongs_cut(&TINED_U_CUTTER);
-    let ev1 = fixture::run_after(&doc, None, &EvalOptions::default());
+    let ev1 = run(&doc, None);
     let doc2 = moved(doc.clone(), &tr, [0.0, 0.0, 3.2]);
-    let ev2 = fixture::run_after(&doc2, Some(&ev1), &EvalOptions::default());
+    let ev2 = run(&doc2, Some(&ev1));
     parted_on_the_real_runs(
         (&doc2, &ev2),
         (&doc, &ev1),
         cut,
-        "bool_reduce_edge_faces",
+        "bool_glue_pairs",
         |n, _| n.kind == EntityKind::Edge,
     );
     let (ev1, ev2) = (silent(ev1), silent(ev2));
     let tied = ev1.table_at(sub).expect("the first cut evaluates");
-    let is_tied = |side: &StableName| matches!(tied.lookup(side), Some(Entry::Tied(_)));
+    let is_tied = |side: &StableName| match side.path.as_slice() {
+        [RoleSeg::From { of, .. }] => matches!(tied.lookup(of), Some(Entry::Tied(_))),
+        _ => false,
+    };
     let rows = vanished((&doc2, &ev2), (&doc, &ev1), cut, |n, _| {
         n.kind == EntityKind::Edge
             && matches!(n.path.first(), Some(RoleSeg::Seam { a, b }) if is_tied(a) || is_tied(b))
@@ -462,7 +476,7 @@ fn a_split_that_stops_dividing_a_face_leaves_a_group_of_one() {
             tool,
         },
     );
-    let ev1 = fixture::run_after(&doc, None, &EvalOptions::default());
+    let ev1 = run(&doc, None);
     // The plane turned level at z = 0.5: it divides no cap.
     let level = crate::fixture::start_cap_at(ext, crate::fixture::len(0.5));
     let (doc2, _) = step(
@@ -470,15 +484,11 @@ fn a_split_that_stops_dividing_a_face_leaves_a_group_of_one() {
         DocEdit::SetParam {
             node: split,
             slot: SlotId::Operand(editor_core::OperandSlot::Tool),
-            value: editor_core::SlotValue::from(level.read),
+            value: editor_core::SlotValue::Read(level.read),
             fresh: Vec::new(),
         },
     );
-    let ev2 = silent(fixture::run_after(
-        &doc2,
-        Some(&ev1),
-        &EvalOptions::default(),
-    ));
+    let ev2 = silent(run(&doc2, Some(&ev1)));
     let ev1 = silent(ev1);
     let rows = vanished((&doc, &ev2), (&doc, &ev1), split, |n, _| {
         n.kind == EntityKind::Face && matches!(n.path.first(), Some(RoleSeg::SplitFragment { .. }))
@@ -591,7 +601,7 @@ fn a_unions_group_resized_at_any_fold_step_reads_two_to_one() {
                 vec![],
             ),
         ] {
-            let ev1 = fixture::run_after(&doc, None, &EvalOptions::default());
+            let ev1 = run(&doc, None);
             let slide = if axis == "x" {
                 [by, 0.0, 0.0]
             } else {
@@ -601,11 +611,7 @@ fn a_unions_group_resized_at_any_fold_step_reads_two_to_one() {
             // The slide records a containment flip at the union, the
             // answer above this rung; read the two real runs without
             // that evidence, as the split row does.
-            let ev2 = silent(fixture::run_after(
-                &doc2,
-                Some(&ev1),
-                &EvalOptions::default(),
-            ));
+            let ev2 = silent(run(&doc2, Some(&ev1)));
             let ev1 = silent(ev1);
             let rows = vanished((&doc, &ev2), (&doc, &ev1), u, |n, e| {
                 matches!(e, Entry::Unique(_))
@@ -662,11 +668,14 @@ fn a_unions_group_resized_at_any_fold_step_reads_two_to_one() {
 #[test]
 fn a_tied_parents_seams_are_bare() {
     let (doc, sub, _, cut) = tied_prongs_cut(&fixture::U_CUTTER);
-    let ev = fixture::run_after(&doc, None, &EvalOptions::default());
-    // A seam a side of which is one of the first cut's TIED rows, whose
-    // name the second cut passes on.
+    let ev = run(&doc, None);
+    // A seam a side of which is one of the first cut's TIED rows, as the
+    // second cut carries it in.
     let tied = ev.table_at(sub).expect("the first cut evaluates");
-    let is_tied = |side: &StableName| matches!(tied.lookup(side), Some(Entry::Tied(_)));
+    let is_tied = |side: &StableName| match side.path.as_slice() {
+        [RoleSeg::From { of, .. }] => matches!(tied.lookup(of), Some(Entry::Tied(_))),
+        _ => false,
+    };
     let cites_a_tie = |n: &StableName| match n.path.first() {
         Some(RoleSeg::Seam { a, b }) => is_tied(a) || is_tied(b),
         _ => false,
@@ -719,13 +728,9 @@ fn a_union_group_a_later_step_partly_swallows_names_what_is_published() {
                 ]),
             },
         );
-        let ev1 = fixture::run_after(&doc, None, &EvalOptions::default());
+        let ev1 = run(&doc, None);
         let doc2 = moved(doc.clone(), &tr, [0.0, 2.5, 0.0]);
-        let ev2 = silent(fixture::run_after(
-            &doc2,
-            Some(&ev1),
-            &EvalOptions::default(),
-        ));
+        let ev2 = silent(run(&doc2, Some(&ev1)));
         let ev1 = silent(ev1);
         // The plate's own faces: its top's fragments. (Its rim's one
         // piece is named by its ends, and the slide moves one of them.)
@@ -775,13 +780,9 @@ fn a_tie_carried_through_a_later_fold_step_counts_one_parent() {
                 members: editor_core::Bodies::spelled(order.iter().map(|&i| m[i].into()).collect()),
             },
         );
-        let ev1 = fixture::run_after(&doc, None, &EvalOptions::default());
+        let ev1 = run(&doc, None);
         let doc2 = moved(doc.clone(), &tr, [0.0, 0.0, 3.2]);
-        let ev2 = silent(fixture::run_after(
-            &doc2,
-            Some(&ev1),
-            &EvalOptions::default(),
-        ));
+        let ev2 = silent(run(&doc2, Some(&ev1)));
         let ev1 = silent(ev1);
         let rows = vanished((&doc, &ev2), (&doc, &ev1), u, |n, e| {
             n.kind == editor_core::EntityKind::Face && matches!(e, Entry::Tied(c) if c.len() == 2)
@@ -836,13 +837,9 @@ fn a_unions_seam_of_a_tied_parent_counts_its_pieces() {
             ]),
         },
     );
-    let ev1 = fixture::run_after(&doc, None, &EvalOptions::default());
+    let ev1 = run(&doc, None);
     let doc2 = moved(doc.clone(), &post, [0.0, 0.0, 0.6]);
-    let ev2 = silent(fixture::run_after(
-        &doc2,
-        Some(&ev1),
-        &EvalOptions::default(),
-    ));
+    let ev2 = silent(run(&doc2, Some(&ev1)));
     let ev1 = silent(ev1);
     // The seams on the tied floor, as the union publishes them.
     let floor = crate::fixture::out(&doc, sub);
@@ -915,13 +912,9 @@ fn tied_groups_that_resize_unequally_decline_in_every_member_order() {
                 members: editor_core::Bodies::spelled(members),
             },
         );
-        let ev1 = fixture::run_after(&doc, None, &EvalOptions::default());
+        let ev1 = run(&doc, None);
         let doc2 = moved(doc.clone(), &bars[1], [0.0, 0.0, 0.6]);
-        let ev2 = silent(fixture::run_after(
-            &doc2,
-            Some(&ev1),
-            &EvalOptions::default(),
-        ));
+        let ev2 = silent(run(&doc2, Some(&ev1)));
         let ev1 = silent(ev1);
         let rows = vanished((&doc2, &ev2), (&doc, &ev1), u, |n, _| {
             n.kind == EntityKind::Face
@@ -1007,7 +1000,7 @@ fn a_unions_corner_held_twice_then_once_reads_two_to_one_in_every_member_order()
                 ),
             },
         );
-        let ev1 = fixture::run_after(&doc, None, &EvalOptions::default());
+        let ev1 = run(&doc, None);
         let back = [-10.0, 0.0, 0.0];
         let doc2 = moved_to_frame(doc.clone(), ell, cube_body, cube, &away);
         let doc2 = moved(
@@ -1026,11 +1019,7 @@ fn a_unions_corner_held_twice_then_once_reads_two_to_one_in_every_member_order()
             },
             back,
         );
-        let ev2 = silent(fixture::run_after(
-            &doc2,
-            Some(&ev1),
-            &EvalOptions::default(),
-        ));
+        let ev2 = silent(run(&doc2, Some(&ev1)));
         let ev1 = silent(ev1);
         let rows = vanished((&doc, &ev2), (&doc, &ev1), un, |n, _| {
             n.kind == EntityKind::Vertex
@@ -1106,13 +1095,9 @@ fn slid(
     segs: &[RoleSeg],
 ) -> (RecipeNodeId, RecipeNodeId, Vec<(StableName, Diagnosis)>) {
     let (doc, plate, bar, tr, u) = plate_and_bar();
-    let ev1 = fixture::run_after(&doc, None, &EvalOptions::default());
+    let ev1 = run(&doc, None);
     let doc2 = moved(doc.clone(), &tr, [dx, dy, 0.0]);
-    let ev2 = silent(fixture::run_after(
-        &doc2,
-        Some(&ev1),
-        &EvalOptions::default(),
-    ));
+    let ev2 = silent(run(&doc2, Some(&ev1)));
     let ev1 = silent(ev1);
     let rows = vanished((&doc, &ev2), (&doc, &ev1), u, |n, _| {
         segs.iter().any(|s| from_plate(n, plate, s))
@@ -1244,13 +1229,9 @@ fn a_cutter_a_fold_step_requalified_is_the_same_cutter() {
                 ]),
             },
         );
-        let ev1 = fixture::run_after(&doc, None, &EvalOptions::default());
+        let ev1 = run(&doc, None);
         let doc2 = moved(doc.clone(), &tr, [1.5, 0.0, 0.0]);
-        let ev2 = silent(fixture::run_after(
-            &doc2,
-            Some(&ev1),
-            &EvalOptions::default(),
-        ));
+        let ev2 = silent(run(&doc2, Some(&ev1)));
         let ev1 = silent(ev1);
         let plate_read = crate::fixture::out(&doc, plate);
         let rows = vanished((&doc, &ev2), (&doc, &ev1), u, |n, e| {
@@ -1324,7 +1305,6 @@ fn the_pieces_of_one_line_from_two_parents_are_one_group() {
         Node::Extrude {
             profile: u_profile.into(),
             distance: len(1.0),
-            slide: editor_core::straight(),
         },
     );
     let (doc, cutter) = crate::fixture::slid(doc, bar, cutter, [0.0, 0.0, 0.5]);
@@ -1347,18 +1327,15 @@ fn the_pieces_of_one_line_from_two_parents_are_one_group() {
         doc.clone(),
         DocEdit::SetProgram {
             node: u_profile,
-            loops: vec![editor_core::LoopProgram::polygon(u(-0.5)).unwrap().into()],
+            loops: vec![editor_core::LoopProgram::polygon(u(-0.5)).unwrap()],
             ids,
             fresh: Vec::new(),
         },
     );
-    let ev1 = fixture::run_after(&doc, None, &EvalOptions::default());
-    let ev2 = silent(fixture::run_after(
-        &doc2,
-        Some(&ev1),
-        &EvalOptions::default(),
-    ));
+    let ev1 = run(&doc, None);
+    let ev2 = silent(run(&doc2, Some(&ev1)));
     let ev1 = silent(ev1);
+    let from_read = crate::fixture::out(&doc, notched);
     let pieces = |ev: &Evaluation<f64>| {
         ev.table_at(cut)
             .expect("the cut evaluates")
@@ -1367,8 +1344,10 @@ fn the_pieces_of_one_line_from_two_parents_are_one_group() {
                 n.kind == EntityKind::Edge
                     && matches!(
                         n.path.as_slice(),
-                        [_, RoleSeg::Fragment(editor_core::names::Qualifier::Ends(_))]
-                            if n.node == bar
+                        [
+                            RoleSeg::From { read, .. },
+                            RoleSeg::Fragment(editor_core::names::Qualifier::Ends(_))
+                        ] if *read == from_read
                     )
             })
             .count()
@@ -1378,7 +1357,10 @@ fn the_pieces_of_one_line_from_two_parents_are_one_group() {
             && n.kind == EntityKind::Edge
             && matches!(
                 n.path.as_slice(),
-                [_, RoleSeg::Fragment(editor_core::names::Qualifier::Ends(_))] if n.node == bar
+                [
+                    RoleSeg::From { read, .. },
+                    RoleSeg::Fragment(editor_core::names::Qualifier::Ends(_))
+                ] if *read == from_read
             )
     });
     assert_eq!(

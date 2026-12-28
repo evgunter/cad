@@ -147,10 +147,11 @@ fn boss_and_pocket_on_minus_x_face() {
     assert_props(&body.body, 7.875, 25.0);
 }
 
-/// R1 witness, +x face: the identical pillar into the +x face builds
-/// ∖ and ∪, each at its exact volume and area.
+/// R1 witness, +x face, FLIPPED by PR 5.5 (the ring-lane role rule):
+/// the identical pillar into the +x face now succeeds with exact
+/// oracles for BOTH ∖ and ∪ (formerly SeamOrientation).
 #[test]
-fn plus_x_face_pocket_and_boss_build_exact() {
+fn plus_x_face_cookie_refusals_pinned() {
     let a = finished_brick::<f64>((0.0, 2.0), (0.0, 2.0), (0.0, 2.0));
     let b = finished_brick::<f64>((1.5, 2.75), (0.75, 1.25), (0.75, 1.25));
     let r = run(subtract, &a, &b);
@@ -568,7 +569,7 @@ fn a_band_elevation_refuses_only_over_the_face() {
         let got = point_in_solid(&cube, q, band, tol);
         assert!(
             matches!(&got, Err(topo::PointInSolidError::Escalated { diag, .. })
-                if diag.predicate == topo::SolidPointRead::OnPlane.erased()),
+                if diag.predicate == Some(topo::SolidPointRead::OnPlane.erased())),
             "{q:?}: a point in band over the face refuses on its elevation, got {got:?}"
         );
     }

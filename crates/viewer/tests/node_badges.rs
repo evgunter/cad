@@ -122,7 +122,6 @@ fn an_independent_subgraph_completes_beside_a_failure() {
         pncad::document::Node::Extrude {
             profile: other_profile.into(),
             distance: common::len(0.005),
-            slide: pncad::document::straight(),
         },
         tol,
     );
@@ -807,7 +806,6 @@ fn an_empty_value_reads_empty_and_the_node_refusing_it_links_nowhere() {
             Node::Extrude {
                 profile: profile.into(),
                 distance: common::len(0.02),
-                slide: pncad::document::straight(),
             },
             tol,
         )
@@ -1194,16 +1192,13 @@ fn a_held_pick_on_a_node_an_undo_took_away_reads_as_gone() {
             Node::Extrude {
                 profile: profile.into(),
                 distance: common::len(depth),
-                slide: pncad::document::straight(),
             },
             tol,
         )
     };
     let doc = Doc::empty_derived("vnews-undone-stand-in", tol);
     let (doc, plain) = block(&doc, [0.02, 0.02], 0.02);
-    // Its walls are splines, so its rim says no side of the block's face.
-    let outline = vec![(0.0, 0.0), (0.004, 0.0), (0.004, 0.004), (0.0, 0.004)];
-    let (doc, raw) = crate::fixture::spline_walled(doc, outline, 0.01);
+    let (doc, raw) = block(&doc, [0.004, 0.004], 0.01);
     let (doc, pocket) = crate::fixture::slid(doc, plain, raw, [0.001, 0.015, 0.0]);
     let (doc, kept) = common::inserted(
         &doc,

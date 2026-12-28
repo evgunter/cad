@@ -49,7 +49,6 @@ fn box_doc() -> (ProfileDoc, RecipeNodeId) {
         Node::Extrude {
             profile: p.into(),
             distance: len(1.0),
-            slide: editor_core::straight(),
         },
     )
 }
@@ -82,7 +81,7 @@ fn ball_doc() -> (ProfileDoc, RecipeNodeId) {
     let (doc, p) = fixture::insert(
         doc,
         Node::Profile(ProfileProgram {
-            loops: vec![corpus::die_pips::half_disc_program().into()],
+            loops: vec![corpus::die_pips::half_disc_program()],
             ids: Vec::new(),
             on: None,
         }),

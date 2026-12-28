@@ -146,7 +146,10 @@ fn lying_extrude(vertices: Vec<(Point2<f64>, f64)>) -> AtRestBody<f64> {
         .unwrap();
     let body = extrude(
         &profile,
-        Extrusion::straight(4.0, ExtrudeSide::Along),
+        Extrusion::Distance {
+            depth: 4.0,
+            side: ExtrudeSide::Along,
+        },
         Tol::witness(),
     )
     .unwrap()
@@ -344,7 +347,10 @@ fn wide_slab_below() -> AtRestBody<f64> {
     .unwrap();
     let slab = extrude(
         &profile,
-        Extrusion::straight(6.0, ExtrudeSide::Along),
+        Extrusion::Distance {
+            depth: 6.0,
+            side: ExtrudeSide::Along,
+        },
         Tol::witness(),
     )
     .unwrap()

@@ -35,7 +35,6 @@ fn minted_high() -> (ProfileDoc, RecipeNodeId) {
                 Node::Extrude {
                     profile: profile.into(),
                     distance: len(f64::from(d)),
-                    slide: editor_core::straight(),
                 },
             )
         })

@@ -22,11 +22,7 @@ job's two library-only passes,
 
 (the second replays the job's every-target pass from cargo's cache, whose
 arguments and dev-dependency features it repeats; the examples' own lines
-are dropped before they reach here), and from the same forced pass in the
-two jobs that check what the lint job does not: the viewer job's, of the
-viewer under its `app` feature, natively and at wasm32
-(`--scope '-p viewer'`), and `interval-transcendentals`' own
-(`--scope '--manifest-path interval-transcendentals/Cargo.toml'`),
+are dropped before they reach here),
 
 and `--scope '<scope>'` names the packages they selected (cargo's JSON
 reports a selected package and a dependency alike; only a selected
@@ -39,7 +35,8 @@ it is in and whatever attribute sits over it (`--force-warn`). No test
 harness is built, so `#[cfg(test)]` code is absent and `cfg(not(test))`
 code is present, which is the whole point.
 
-THE RULE: no such call, in any crate the passes checked, except:
+THE RULE: no such call, in any crate under `crates/` the passes
+checked, except:
 - `libm`'s trig in `<f64 as Real>`'s home, `crates/geom-core/src/real.rs`;
 - `libm`'s trig at the sites in `CERTIFICATION_SITES`, exactly: a
   certification file may not name `Real`
@@ -47,10 +44,7 @@ THE RULE: no such call, in any crate the passes checked, except:
   `f64` is `libm`'s directly, the same function
   (`real.rs`'s `libm_trig_is_reals_f64_trig` holds the bits equal).
   A count above the table is a new site and red; a count below it is a
-  site gone, and red until the table falls;
-- `libm`'s trig that the interval scalar pads, by name in the module that
-  pads it (`PADDED_TRIG`), however often: any other listed call in those
-  modules is red, whatever their file-wide `#![expect]` covers.
+  site gone, and red until the table falls.
 
 `--tests FILE` also reads the lint job's `--all-targets --all-features`
 JSON and prints how many listed calls are in test code only (reported
@@ -62,9 +56,13 @@ call in a macro defined in another crate; code under a `cfg` neither
 pass enables (`not(debug_assertions)`, a feature combination other than
 none and all, another target); a function the list does not name (a
 newly stabilised std method, or a `num_traits::Float` method, whose
-`std` feature the graph unifies on); roots outside the workspace other
-than `interval-transcendentals` (`demos/`, `tools/`, `benches/`); and a
-macro defined in a crate the scoped run did not select.
+`std` feature the graph unifies on); crates outside `crates/`
+(`interval-transcendentals` is held only by its own job's plain clippy
+and its root's deny line, which a scope over a call hides); the viewer
+on a run whose scope excludes it (the viewer job's plain clippy, which a
+scope hides likewise); and a macro defined in a crate the scoped run did
+not select. `scripts/gates/system-libm-calls.sh` says what its pin of
+the scopes holds and what it does not.
 
 `--check` exits 1 on a red; `--selftest` drives `main()` over planted
 diagnostics, the cases in `SELFTEST`.
@@ -90,24 +88,13 @@ CERTIFICATION_SITES = {
     ("crates/step-import/src/on_built.rs", "libm::cos"): 1,
     ("crates/step-import/src/recognize_curve.rs", "libm::sin"): 1,
 }
-# The interval scalar's backend, a workspace root of its own: cargo names
-# its files from that root, so a span there is `src/...`.
-INTERVAL = "interval-transcendentals/"
-# `libm`'s trig that the interval scalar pads, by name, per module.
-PADDED_TRIG = {
-    INTERVAL + "src/trig.rs": {"libm::sin", "libm::cos", "libm::tan"},
-    INTERVAL + "src/invtrig.rs": {"libm::asin", "libm::acos", "libm::atan", "libm::atan2"},
-}
 
 
 def scope_crates(scope, root="."):
     """The crate directories a cargo scope selects: `--workspace` with its
-    `--exclude`s, its `-p`s (a package's name is its directory's here;
-    `system-libm-calls.sh` holds that), or the root a `--manifest-path`
-    names."""
+    `--exclude`s, or its `-p`s (a package's name is its directory's here;
+    `system-libm-calls.sh` holds that)."""
     words = scope.split()
-    if "--manifest-path" in words:
-        return {os.path.dirname(words[words.index("--manifest-path") + 1]) + "/"}
     if "--workspace" in words:
         excluded = {words[i + 1] for i, w in enumerate(words[:-1]) if w == "--exclude"}
         return {f"crates/{d}/" for d in sorted(os.listdir(os.path.join(root, "crates")))
@@ -129,12 +116,8 @@ def read(lines):
             continue
         manifest = msg.get("manifest_path", "")
         kind = (msg.get("target") or {}).get("kind", [""])[0]
-        interval = manifest.endswith("/" + INTERVAL + "Cargo.toml")
-        if msg.get("reason") == "compiler-artifact" and kind in LIB_KINDS:
-            if interval:
-                crates.add(INTERVAL)
-            elif "/crates/" in manifest:
-                crates.add("crates/" + manifest.split("/crates/")[1].split("/")[0] + "/")
+        if msg.get("reason") == "compiler-artifact" and kind in LIB_KINDS and "/crates/" in manifest:
+            crates.add("crates/" + manifest.split("/crates/")[1].split("/")[0] + "/")
         if msg.get("reason") != "compiler-message" or kind not in LIB_KINDS:
             continue
         diag = msg["message"]
@@ -144,9 +127,8 @@ def read(lines):
         if not callee:
             continue
         for span in diag["spans"]:
-            file = INTERVAL + span["file_name"] if interval else span["file_name"]
-            if span["is_primary"] and file.startswith(("crates/", INTERVAL)):
-                spans.add((file, span["line_start"], span["column_start"], callee.group(1)))
+            if span["is_primary"] and span["file_name"].startswith("crates/"):
+                spans.add((span["file_name"], span["line_start"], span["column_start"], callee.group(1)))
     return spans, crates
 
 
@@ -156,8 +138,6 @@ def verdict(spans, crates):
     cert = collections.Counter()
     for file, line, col, callee in sorted(spans):
         if callee.startswith("libm::") and file == HOME:
-            continue
-        if callee in PADDED_TRIG.get(file, ()):
             continue
         if (file, callee) in CERTIFICATION_SITES:
             cert[(file, callee)] += 1
@@ -198,17 +178,14 @@ def main(argv, stdin):
         print("ERROR: production code calls the system libm (above), against D9: trig at f64 is geom_core::Real's (`Real::sin(x)`), every other transcendental is the `libm` crate's (`libm::hypot(a, b)`)", file=sys.stderr)
         return 1
     print(f"system_libm_census OK: no production call into the system libm in {len(crates)} crates' library and binary targets, "
-          f"and libm's trig only at its home, at the certification sites and where the interval scalar pads it")
+          f"and libm's trig at its home and at the {sum(CERTIFICATION_SITES.values())} certification sites")
     return 0
 
 
 def _message(file, line, callee, kind="lib"):
-    interval = file.startswith(INTERVAL)
-    crate = INTERVAL[:-1] if interval else "/".join(file.split("/")[:2])
-    file = file.removeprefix(INTERVAL)
     return json.dumps({
         "reason": "compiler-message",
-        "manifest_path": f"/r/{crate}/Cargo.toml",
+        "manifest_path": "/r/" + "/".join(file.split("/")[:2]) + "/Cargo.toml",
         "target": {"kind": [kind]},
         "message": {"code": {"code": LINT}, "message": f"use of a disallowed method `{callee}`", "spans": [
             {"is_primary": True, "file_name": file, "line_start": line, "column_start": 5}]},
@@ -216,8 +193,7 @@ def _message(file, line, callee, kind="lib"):
 
 
 def _artifact(crate, kind="lib"):
-    path = INTERVAL[:-1] if crate == INTERVAL else f"crates/{crate}"
-    return json.dumps({"reason": "compiler-artifact", "manifest_path": f"/r/{path}/Cargo.toml",
+    return json.dumps({"reason": "compiler-artifact", "manifest_path": f"/r/crates/{crate}/Cargo.toml",
                        "target": {"kind": [kind]}, "profile": {"test": False}})
 
 
@@ -228,7 +204,6 @@ _CLEAN = [
     *_CERT,
     _message("crates/geom/src/a.rs", 11, "geom::Conic::frame"),
 ]
-INTERVAL_SCOPE = f"--manifest-path {INTERVAL}Cargo.toml"
 # (name, extra lines, red?, `--tests` lines or None). Every case runs
 # `main()` on a real temporary input, the way the lint job does.
 SELFTEST = [
@@ -248,11 +223,6 @@ SELFTEST = [
     ("test-only calls are counted, not held", [], False, [_message("crates/stl/src/lib.rs", 70, "f64::sin")]),
     ("a scoped run that did not select the certification files", "scoped", False, None),
     ("a call in a crate the scope did not select", "unselected", False, None),
-    ("the trig the interval scalar pads, each in its module", ("interval", []), False, None),
-    ("a std exp inside a padding module's file-wide expect", ("interval", [_message(INTERVAL + "src/trig.rs", 60, "f64::exp")]), True, None),
-    ("trig a padding module does not pad", ("interval", [_message(INTERVAL + "src/trig.rs", 61, "libm::atan2")]), True, None),
-    ("padded trig in another module of the backend", ("interval", [_message(INTERVAL + "src/arith.rs", 9, "libm::sin")]), True, None),
-    ("the backend's scope with the backend not in the input", "interval-unread", True, None),
 ]
 
 
@@ -264,12 +234,6 @@ def selftest():
                 scope, lines = "-p stl", [_artifact("stl"), _artifact("step-import")]
             elif extra == "unselected":
                 scope, lines = "-p stl", [_artifact("stl"), _artifact("geom"), _message("crates/geom/src/a.rs", 4, "f64::sin")]
-            elif extra == "interval-unread":
-                scope = INTERVAL_SCOPE
-                lines = [_artifact("stl")]
-            elif isinstance(extra, tuple):
-                scope = INTERVAL_SCOPE
-                lines = [_artifact(INTERVAL), *(_message(f, 20 + i, c) for f, cs in PADDED_TRIG.items() for i, c in enumerate(sorted(cs))), *extra[1]]
             elif extra is None:
                 lines = [_message("crates/stl/src/lib.rs", 1, "f64::sin")]
             elif extra == "drop-cert":

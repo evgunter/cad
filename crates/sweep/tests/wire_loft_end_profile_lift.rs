@@ -13,7 +13,8 @@
 //! vertex each strut is wired to.
 //!
 //! At `Interval` the loft validates its sections and builds its walls
-//! at the lane scalar, and the struts' ends hold the `f64` ones. A section whose `f64` validation
+//! at the lane scalar. The cone's arc sections refuse there at the
+//! carrier's door, pinned below; and a section whose `f64` validation
 //! decides and whose `Interval` validation escalates refuses at the
 //! profile door, since every decision is certified at the lane.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
@@ -95,19 +96,12 @@ fn edge_points<T: Real>(body: &Body<T>, e: EdgeKey) -> [Point3<T>; 2] {
 #[test]
 fn each_seam_strut_joins_its_canonical_vertexs_two_world_points() {
     let (sections, places) = cone_sections();
-    let lofted = loft_body::<f64>(
-        &sections,
-        &places,
-        &sweep::LoftMatch::InOrder,
-        1,
-        Tol::witness(),
-    )
-    .expect("the loft builds");
+    let lofted = loft_body::<f64>(&sections, &places, 1, Tol::witness()).expect("the loft builds");
     let want = expected_struts();
     assert_eq!(lofted.seam_edges.len(), 1, "one loop");
     assert_eq!(lofted.seam_edges[0].len(), want.len(), "one strut a vertex");
-    for (j, e) in lofted.seam_edges[0].iter().flatten().enumerate() {
-        let mut got = edge_points(&lofted.body, e.own().unwrap().first()).map(bits);
+    for (j, &e) in lofted.seam_edges[0].iter().flatten().flatten().enumerate() {
+        let mut got = edge_points(&lofted.body, e).map(bits);
         got.sort_unstable();
         assert_eq!(got, want[j], "strut {j}");
     }
@@ -170,13 +164,7 @@ mod interval {
                     .zip(&places)
                     .all(|(sec, p)| separates(sec, p))
                 {
-                    match loft_body::<f64>(
-                        &sections,
-                        &places,
-                        &sweep::LoftMatch::InOrder,
-                        1,
-                        Tol::witness(),
-                    ) {
+                    match loft_body::<f64>(&sections, &places, 1, Tol::witness()) {
                         Ok(_) => return Some((h * s, b, sections, places)),
                         Err(e) if format!("{e:?}").contains("OutsideSessionBox") => {
                             past_box.push(format!("({h}*s, {b})"));
@@ -258,14 +246,8 @@ mod interval {
         let Some((h, b, sections, places)) = separating_pair() else {
             return;
         };
-        loft_body::<f64>(
-            &sections,
-            &places,
-            &sweep::LoftMatch::InOrder,
-            1,
-            Tol::witness(),
-        )
-        .unwrap_or_else(|e| panic!("(h = {h}, b = {b}) lofts at f64: {e:?}"));
+        loft_body::<f64>(&sections, &places, 1, Tol::witness())
+            .unwrap_or_else(|e| panic!("(h = {h}, b = {b}) lofts at f64: {e:?}"));
     }
 
     /// **A section the lane cannot decide refuses at the profile
@@ -281,7 +263,6 @@ mod interval {
         let lofted = loft_body::<Interval>(
             &sweep::test_support::lift_sections::<Interval>(&sections),
             &sweep::test_support::lift_places::<Interval>(&places, geom_core::Tol::witness()),
-            &sweep::LoftMatch::InOrder,
             1,
             Tol::witness(),
         );
@@ -299,42 +280,32 @@ mod interval {
         );
     }
 
-    /// **The cone loft's struts at `Interval` join the vertices' `f64`
-    /// points**: its sections are circles, whose arcs' weights are
-    /// enclosures there, and each strut's two ends hold the two world
-    /// points of its canonical vertex, and no more than rounding beside.
+    /// **The cone loft at `Interval` refuses at the carrier's door.**
+    /// Its sections are circles, and an arc's weight `cos(Δ/2)` built
+    /// at `Interval` is an enclosure, which a carrier does not hold yet
+    /// (`work/inlane/an-enclosure-carrier-holds-point-weights-and-knots.md`).
+    /// The refusal is pinned so the row goes red when that lands: once
+    /// the loft builds, ask here that each seam strut's two ends hold
+    /// the `f64` world points `expected_struts` lists.
     #[test]
-    fn the_cone_lofts_struts_at_interval_hold_the_f64_world_points() {
-        use geom_core::test_support::RawEnds as _;
+    fn the_cone_loft_refuses_at_the_carriers_door_at_interval() {
+        use geom_core::spline::SplineError;
         let (sections, places) = cone_sections();
-        let lofted = sweep::test_support::loft_body_construction::<Interval>(
+        match sweep::test_support::loft_body_construction::<Interval>(
             &sweep::test_support::lift_sections::<Interval>(&sections),
             &sweep::test_support::lift_places::<Interval>(&places, geom_core::Tol::witness()),
-            &sweep::LoftMatch::InOrder,
             1,
             Tol::witness(),
-        )
-        .expect("the cone lofts at Interval");
-        let world: Vec<Vec<Point3<f64>>> = (sections.iter().zip(&places))
-            .map(|(s, p)| super::canonical_world_points(s, p))
-            .collect();
-        assert_eq!(
-            lofted.seam_edges[0].len(),
-            world[0].len(),
-            "one strut a vertex"
-        );
-        let holds = |p: &Point3<Interval>, q: &Point3<f64>| {
-            [(p.x, q.x), (p.y, q.y), (p.z, q.z)]
-                .iter()
-                .all(|(p, q)| p.lo() <= *q && *q <= p.hi() && p.hi() - p.lo() < 1e-13)
-        };
-        for (j, e) in lofted.seam_edges[0].iter().flatten().enumerate() {
-            let [a, b] = super::edge_points(&lofted.body, e.own().unwrap().first());
-            let (low, high) = (&world[0][j], &world[1][j]);
-            assert!(
-                (holds(&a, low) && holds(&b, high)) || (holds(&b, low) && holds(&a, high)),
-                "strut {j} joins {a:?} and {b:?}, its vertex's points {low:?} and {high:?}"
-            );
+        ) {
+            Err(LoftError::Skin(SkinError::Section {
+                section: 0,
+                source: sweep::ProfileRefusal::Segment(sweep::SegmentError::Structure(e)),
+            })) if matches!(e.refusal(), SplineError::CarrierWeightNotAPoint { .. }) => {}
+            other => panic!(
+                "the cone loft at Interval refuses its arc weights at the carrier's door; \
+                 once it builds, ask its struts here: {:?}",
+                other.map(|_| ())
+            ),
         }
     }
 }

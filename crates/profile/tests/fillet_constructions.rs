@@ -19,12 +19,10 @@ test_utils::gated_to![
 ];
 
 use geom_core::{Point2, Tol};
-use profile::path::program::{
-    Carrier, FilletConstruction, FilletFit, replay_drawn, replay_open_drawn_recording,
-};
+use profile::path::program::{Carrier, FilletConstruction, FilletFit, replay_drawn};
 use profile::{
     ArcData, ArcSide, ArcSweep, CornerReason, PathError, ReplayErrorKind, Segment, Step, Target,
-    TipState, replay, replay_open_recording,
+    TipState, replay,
 };
 use test_utils::fuzz::Rng;
 
@@ -105,33 +103,6 @@ fn step(rng: &mut Rng) -> Step<f64> {
         10 => Step::Line(r),
         _ => Step::Turn(pick(rng, &[0.5, -1.0, 1.5])),
     }
-}
-
-/// One drawn step onto `steps`, behind a `Tangent` where it takes a bearing
-/// and they end at a leg's end, which has none until one is written. One
-/// time in eight it goes on bare, to be refused.
-fn draw_onto(steps: &mut Vec<Step<f64>>, rng: &mut Rng, tol: Tol) {
-    let step = step(rng);
-    let takes_a_bearing = match step {
-        Step::Line(_) | Step::Fillet { .. } | Step::FilletArc { .. } => true,
-        Step::ArcTo(spec) | Step::ArcFillet { spec, .. } | Step::ArcFilletArc { spec, .. } => {
-            matches!(spec, ArcData::Radius { .. } | ArcData::Sweep { .. })
-        }
-        _ => false,
-    };
-    let at_a_leg_end = || {
-        matches!(
-            replay(steps, tol),
-            Err(e) if matches!(
-                e.kind,
-                ReplayErrorKind::Transition { state: TipState::DirectedPoint, verb: None }
-            )
-        )
-    };
-    if takes_a_bearing && at_a_leg_end() && rng.below(8) > 0 {
-        steps.push(Step::Tangent);
-    }
-    steps.push(step);
 }
 
 fn is_fillet(step: &Step<f64>) -> bool {
@@ -388,8 +359,8 @@ fn check_overruns(
 }
 
 /// **Counterexample search** over generated chains: each from a prefix
-/// that puts the tip in some lattice state, then a few steps ([`draw_onto`]),
-/// half of them closed straight to the start.
+/// that puts the tip in some lattice state, then a few steps, half of
+/// them closed straight to the start.
 #[test]
 fn a_replays_drawing_agrees_with_the_replay_over_generated_chains() {
     let tol = Tol::witness();
@@ -405,7 +376,7 @@ fn a_replays_drawing_agrees_with_the_replay_over_generated_chains() {
             profile::test_support::prefix(state)
         };
         for _ in 0..=rng.below(3) {
-            draw_onto(&mut steps, &mut rng, tol);
+            steps.push(step(&mut rng));
         }
         if rng.below(2) == 0 {
             steps.push(Step::LineTo(Target::Start));
@@ -564,7 +535,7 @@ fn an_arc_fillet_a_later_step_completes_draws_its_fillet_circle() {
 /// the corner is `(3, 0)` and the arrival anchor `(3, 2)`.
 fn bare_fillet(r: f64) -> Vec<Step<f64>> {
     vec![
-        Step::Start(Point2::new(0.0, 0.0)),
+        Step::At(Point2::new(0.0, 0.0)),
         Step::Toward { dx: 1.0, dy: 0.0 },
         Step::Fillet { radius: r },
         Step::Toward { dx: 0.0, dy: 1.0 },
@@ -608,26 +579,6 @@ fn a_bare_fillet_draws_its_lines_and_its_fillet_circle() {
         on_loop(&lp, centre, radius, 1e-9),
         "and it is the loop's: {c:?}"
     );
-}
-
-/// **A path's fillet draws the construction a loop's does**, whole and
-/// refused, and the drawing changes nothing of the replay.
-///
-/// Red if the open replay records no construction, or another.
-#[test]
-fn a_paths_fillet_draws_what_the_loops_does() {
-    let tol = Tol::witness();
-    for r in [0.5, 2.5] {
-        let closed = bare_fillet(r);
-        let open = &closed[..closed.len() - 1];
-        let (replayed, built) = replay_open_drawn_recording(open, tol);
-        assert_eq!(built.len(), 1, "one fillet step, one construction");
-        let (_, of_the_loop) = replay_drawn(&closed, tol);
-        assert_eq!(format!("{built:?}"), format!("{of_the_loop:?}"), "r = {r}");
-        let plain = replay_open_recording(open, tol);
-        assert_eq!(plain.is_ok(), r == 0.5, "the premise");
-        assert_eq!(format!("{replayed:?}"), format!("{plain:?}"), "r = {r}");
-    }
 }
 
 /// **An anchor-fit refusal draws the candidate that overran**, filed

@@ -111,7 +111,7 @@ use std::time::Duration;
 
 /// An axis-aligned rectangle, authored through the PATHS lattice.
 fn rect(x: (f64, f64), y: (f64, f64)) -> ClosedLoop<f64> {
-    start(p2(x.0, y.0))
+    Open.at(p2(x.0, y.0))
         .line_to(p2(x.1, y.0), Tol::witness())
         .and_then(|t| t.line_to(p2(x.1, y.1), Tol::witness()))
         .and_then(|t| t.line_to(p2(x.0, y.1), Tol::witness()))
@@ -149,7 +149,10 @@ fn slab(x: (f64, f64), y: (f64, f64), z: (f64, f64)) -> Body<f64> {
         .expect("the slab profile validates");
     extrude(
         &profile,
-        Extrusion::straight(real(z.1 - z.0), ExtrudeSide::Along),
+        Extrusion::Distance {
+            depth: real(z.1 - z.0),
+            side: ExtrudeSide::Along,
+        },
         Tol::witness(),
     )
     .expect("the slab extrudes")

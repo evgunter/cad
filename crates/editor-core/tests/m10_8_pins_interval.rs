@@ -125,8 +125,7 @@ fn a0_alone() -> SymRules {
 /// ε row. Symbolic and frozen do not move, and neither does A0's yield.
 /// They rose by twelve (270 -> 282, 262 -> 274) when the simplicity pass
 /// began reading each line/line pair's gap along either one first
-/// (`profile::Gate::SegmentGap`, which this tally counts and the node's
-/// record does not hold).
+/// (`profile::Gate::SegmentGap`).
 ///
 /// Under limb 2 for every carrier (C2, fork row 204) the slab no longer
 /// certifies its box in one leaf: plain 456/282 → 2898/1668, shipped

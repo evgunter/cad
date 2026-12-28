@@ -498,7 +498,6 @@ fn an_unplaced_body_becomes_its_symmetric_part() {
         Node::Extrude {
             profile,
             distance: common::len(BLOCK[2]),
-            slide: pncad::document::straight(),
         },
     );
     let mut session = common::inline_without_door(doc, tol);
@@ -768,13 +767,10 @@ fn a_mirror_across_a_curved_face_refuses_typed_where_it_evaluates() {
     let profile = session_insert(
         &mut session,
         SessionOp::AddProfile {
-            loops: vec![
-                LoopProgram::Circle {
-                    centre: [common::len(0.02), Formula::zero(Dimension::Length)],
-                    radius: common::len(0.005),
-                }
-                .into(),
-            ],
+            loops: vec![LoopProgram::Circle {
+                centre: [common::len(0.02), Formula::zero(Dimension::Length)],
+                radius: common::len(0.005),
+            }],
         },
     );
     let torus = session_insert(

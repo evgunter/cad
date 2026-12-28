@@ -2,12 +2,11 @@
 id: a-face-of-iso-rows-across-its-walls-seam-measures-the-nets-extension
 kind: issue
 title: A face whose iso-row loop crosses its closed spline wall's seam finished with a wrong volume and a wrong mesh
-status: closed
+status: review
 opened: 2026-12-23
 priority: P1
 branch: sectarms/image-crosses-the-seam
 pr: 10162
-closed: 2026-12-24
 ---
 
 

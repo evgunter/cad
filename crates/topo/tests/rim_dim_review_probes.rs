@@ -4,7 +4,7 @@
 //! configurations (coverage-vacuity check), and the linearity pins
 //! for the sites the twin configs leave silent (flush-face subtract →
 //! `geom_brep::PlaneEqRead::Orient`; oblique split →
-//! `topo::SplitClassifyRead::VertexSide`). `germ_order` stays SILENT here too —
+//! `topo::SplitOrderRead::FrameArm`). `germ_order` stays SILENT here too —
 //! it is verified by code-read + suites-green only (rare germ-fan
 //! lane), stated in the audit doc's row.
 //!
@@ -35,8 +35,7 @@ const FIXED: &[geom_core::Predicate] = &[
     geom_brep::PlaneEqRead::Orient.erased(),
     topo::CensusRead::EdgesParallel.erased(),
     topo::LoopRead::PolygonArm.erased(),
-    // The oblique split's: a plane residual, never one that needed the fix.
-    topo::SplitClassifyRead::VertexSide.erased(),
+    topo::SplitOrderRead::FrameArm.erased(),
     // A CONTROL: its own samples are coincident residuals.
     geom_brep::CertifyRead::WitnessAtMid.erased(),
 ];
@@ -107,7 +106,7 @@ use topo::split;
 
 /// Linearity probe for the fixed sites the twin pin leaves SILENT:
 /// a flush-face subtract (coplanar lane -> plane_eq_orient) and an
-/// oblique plane split (split_vertex_side).
+/// oblique plane split (split_join_frame_arm).
 #[test]
 fn silent_fixed_predicates_scale_linearly() {
     let run = |scale: f64| {
@@ -164,7 +163,7 @@ fn silent_fixed_predicates_scale_linearly() {
     // silence there is a red; `germ_order` stays optional (header).
     for (pred, required) in [
         (geom_brep::PlaneEqRead::Orient.erased(), true),
-        (topo::SplitClassifyRead::VertexSide.erased(), true),
+        (topo::SplitOrderRead::FrameArm.erased(), true),
         (topo::GermOrderRead::Order.erased(), false),
     ] {
         match (mm.get(&pred), m.get(&pred)) {

@@ -27,6 +27,16 @@ fn run(doc: &ProfileDoc) -> Evaluation<f64> {
     )
 }
 
+fn rerun(doc: &editor_core::ProfileDoc, prior: &Evaluation<f64>) -> Evaluation<f64> {
+    evaluate::<f64>(
+        doc,
+        Some(prior),
+        &CancelToken::new(),
+        &EvalOptions::default(),
+        Tol::witness(),
+    )
+}
+
 fn red() -> Attr {
     Attr::Color(Rgba8::opaque(200, 30, 30))
 }
@@ -63,7 +73,6 @@ fn block(
         Node::Extrude {
             profile: p.into(),
             distance: len(dz),
-            slide: editor_core::straight(),
         },
     )
 }
@@ -250,7 +259,6 @@ fn appearance_edits_replay_bit_identically_and_diff_reports_them() {
         Node::Extrude {
             profile: p.into(),
             distance: len(1.0),
-            slide: editor_core::straight(),
         },
     );
     let cap = minted(EntityKind::Face, ext, RoleSeg::Cap(CapEnd::End));
@@ -298,12 +306,10 @@ fn attribute_survives_no_flip_parameter_motion_on_the_die() {
     let face = final_table
         .iter()
         .find_map(|(n, e)| {
-            (n.kind == EntityKind::Face
-                && n.node == d.final_node
-                && matches!(e, editor_core::names::Entry::Unique(_)))
-            .then(|| n.clone())
+            (n.kind == EntityKind::Face && matches!(e, editor_core::names::Entry::Unique(_)))
+                .then(|| n.clone())
         })
-        .expect("the final node mints a face");
+        .expect("final die table has a unique face");
     let doc = set(
         d.doc,
         body.clone(),
@@ -336,7 +342,7 @@ fn attribute_survives_no_flip_parameter_motion_on_the_die() {
             fresh: Vec::new(),
         },
     );
-    let ev2 = fixture::run_with_prior(&doc2, &ev1);
+    let ev2 = rerun(&doc2, &ev1);
     assert!(ev2.recomputed > 0, "the edit must recompute its cone");
     // The attribute rode the name: same resolution, zero losses.
     assert!(
@@ -353,7 +359,7 @@ fn appearance_only_edit_recomputes_zero_nodes() {
     let ev0 = run(&d.doc);
     let body = minted(EntityKind::Body, d.final_node, RoleSeg::OutputBody);
     let doc = set(d.doc, body.clone(), red());
-    let ev1 = fixture::run_with_prior(&doc, &ev0);
+    let ev1 = rerun(&doc, &ev0);
     // Appearance is presentation metadata: not in any content key.
     assert_eq!(ev1.recomputed, 0, "appearance edit must not recompute");
     assert!(ev1.appearance.is_lossless());
@@ -604,7 +610,6 @@ fn tie_fixture() -> (ProfileDoc, RecipeNodeId) {
         Node::Extrude {
             profile: p.into(),
             distance: len(2.0),
-            slide: editor_core::straight(),
         },
     );
     let (doc, b) = fixture::slid(doc, a, b, [0.0, 0.0, 1.0]);

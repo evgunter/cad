@@ -2,12 +2,10 @@
 id: a-cosets-angle-verdict-is-levered-at-a-bound-only-a-constant-arm-makes-safe
 kind: issue
 title: mate::coset's parallel and perpendicular margins are levered at an upper bound, which is sound for a nonzero verdict only because every arm there is one number for the run
-status: closed
+status: open
 opened: 2026-12-23
 priority: P3
 cost: E
-closed: 2026-12-25
-pr: 10934
 ---
 
 
@@ -28,10 +26,3 @@ verdict and not here, where the case can be built:
 
 **Owed:** `Arm` says that it is one number for the run, or `coset` takes the
 two arms that row settles on.
-
-## Settled, 2026-12-25
-
-`coset` takes the two arms: `parallel` and `perpendicular` read the least
-arm for a nonzero verdict and the longest for a zero one
-(`geom_core::ArmEnds`). Every arm that reaches them is still one number for
-the run, so no verdict moves.

@@ -25,7 +25,7 @@
 #     and nothing about the call sites (KNOWN GAP 7 for what that
 #     design still cannot see).
 #   * `crates/topo/src/{euler,euler_ring,euler_kill,null,split,movefac}.rs`
-#     and `crates/topo/src/voids.rs` — the arena-delta
+#     and `crates/topo/src/boolean/voids.rs` — the arena-delta
 #     mechanism, in EVERY spelling its statements name: `ArenaDelta`,
 #     the arena shift each euler operator declares;
 #     `assert_euler_postcondition`, which checks it against the counts
@@ -220,7 +220,7 @@ SUBJECTS=(
   'crates/topo/src/euler_kill.rs ArenaDelta|assert_euler_postcondition|arena_counts 29 the arena delta the kill-direction operators declare'
   'crates/topo/src/null.rs ArenaDelta|assert_euler_postcondition|arena_counts 5 the arena delta the null-entity operators declare'
   'crates/topo/src/split.rs ArenaDelta|assert_euler_postcondition|arena_counts 5 the arena delta the split operators declare'
-  'crates/topo/src/voids.rs ArenaDelta|assert_euler_postcondition|arena_counts 4 the arena delta the void transplant declares'
+  'crates/topo/src/boolean/voids.rs ArenaDelta|assert_euler_postcondition|arena_counts 4 the arena delta the void transplant declares'
   'crates/topo/src/movefac.rs ArenaDelta|assert_euler_postcondition|arena_counts 14 the arena delta the face-move, shell-move and solid-merge operators declare'
 )
 GATE_SCAN_NOUN='debug-only symbol use'

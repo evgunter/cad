@@ -6,11 +6,9 @@
 //! `DefineVar` per source, which every placement reading it follows, and
 //! the `Rebind`s it owes.
 //!
-//! A re-pointed copy reads the result's table. A result that continues
-//! the body it copied passes the body's names on, and the old name
-//! resolves there. One that gathers it carries the name in
-//! (`From { read, of }`), and either can hold it in a `Merged` set: then
-//! the old name no longer resolves. A
+//! A re-pointed copy reads the result's table, where a name of the body
+//! it copied is carried in by the result (`From { read, of }`, or a
+//! member of a `Merged` set): the old name no longer resolves there. A
 //! selection in the source itself (a mate's `on` side, `bracket.top`)
 //! reads that table too, and is rebound the same way.
 //! Resolution does not follow descent on its own (N4, `[identity]`), so
@@ -53,7 +51,7 @@ use crate::names::{Entry, StableName};
 use crate::node::RecipeNodeId;
 use crate::program::ProfileProgram;
 use crate::var::VarId;
-use crate::{Doc, EvalOptions, Evaluation, KeptResults, Maintenance, Operand};
+use crate::{Doc, EvalOptions, Evaluation, Maintenance, Operand};
 use geom_core::Tol;
 
 /// **One copy a takeover re-pointed**: the read it copied, and the one
@@ -118,30 +116,20 @@ pub struct Answered {
 }
 
 impl Answered {
-    /// **`doc` evaluated** under `opts`, over its `kept` results where the
-    /// caller holds some ([`crate::evaluate_kept`]): the one way to make an
-    /// `Answered`.
+    /// **`doc` evaluated**, from `prior` as its memo, under `opts`: the
+    /// one way to make an `Answered`.
     ///
     /// # Errors
     ///
     /// The run as far as it got, where it stopped.
     pub fn evaluate(
         doc: Arc<Doc<ProfileProgram>>,
-        kept: Option<&KeptResults<f64>>,
+        prior: Option<&dyn crate::PriorRun<f64>>,
         cancel: &crate::CancelToken,
         opts: &EvalOptions,
         tol: Tol,
     ) -> Result<Self, crate::Underway<f64>> {
-        // What an action tries is no state until it is recorded, and then a
-        // run of the state itself says so.
-        let ran = match kept {
-            Some(kept) => {
-                let over = (kept, crate::RunOf::Trial);
-                crate::evaluate_kept(&doc, over, cancel, opts, &crate::RunWatch::new(), tol)
-            }
-            None => crate::evaluate(&doc, None, cancel, opts, tol),
-        };
-        let evaluation = Arc::new(ran?);
+        let evaluation = Arc::new(crate::evaluate(&doc, prior, cancel, opts, tol)?);
         Ok(Self {
             evaluation,
             doc,
@@ -194,8 +182,8 @@ impl Recording<'_, ProfileProgram> {
     /// whose name has a successor in the result, at whatever depth the
     /// selection embeds a copy's read. `held` says which drawn copies a
     /// reader outside the document holds names on. The staged document is
-    /// evaluated under `opts` to read the result's table, over the
-    /// document's `kept` results where its caller holds some.
+    /// evaluated under `opts` to read the result's table, `prior` its
+    /// memo.
     ///
     /// **A name's successor is read among the carries of each copy's old
     /// source and of `intact`**: the reads the action wrote that hold the
@@ -229,7 +217,7 @@ impl Recording<'_, ProfileProgram> {
         result: &Operand,
         intact: &[VarId],
         (opts, cancel): (&EvalOptions, &crate::CancelToken),
-        kept: Option<&KeptResults<f64>>,
+        prior: Option<&Evaluation<f64>>,
         held: &dyn Fn(RecipeNodeId) -> bool,
     ) -> Result<TakenOver, EditError> {
         let mut taken = TakenOver::default();
@@ -296,9 +284,8 @@ impl Recording<'_, ProfileProgram> {
         // reads such a body the door evaluates once.
         // Each round takes the names it moved out of the document, so the
         // rounds end within the depth of the reads.
-        let own = KeptResults::default();
-        let kept = Some(kept.unwrap_or(&own));
-        let mut run = Answered::evaluate(Arc::new(doc.clone()), kept, cancel, opts, self.tol());
+        let prior = prior.map(|ev| ev as &dyn crate::PriorRun<f64>);
+        let mut run = Answered::evaluate(Arc::new(doc.clone()), prior, cancel, opts, self.tol());
         loop {
             let doc = self.doc();
             // Of a run that stopped, what settled: a name it did not get to
@@ -325,7 +312,16 @@ impl Recording<'_, ProfileProgram> {
                 taken.moved = round.moved;
                 break;
             }
-            run = Answered::evaluate(Arc::new(self.doc().clone()), kept, cancel, opts, self.tol());
+            run = Answered::evaluate(
+                Arc::new(self.doc().clone()),
+                Some(match &run {
+                    Ok(whole) => &**whole.evaluation() as &dyn crate::PriorRun<f64>,
+                    Err(stopped) => stopped,
+                }),
+                cancel,
+                opts,
+                self.tol(),
+            );
         }
         // The last run answers the document it ran on, which the last
         // round's rebinds, where it wrote any, have moved on from.
@@ -359,27 +355,14 @@ fn rebinds_of(
             .is_some_and(|entry| matches!(entry, Entry::Unique(_)))
     };
     let successors_of = |taken: &Taken| {
-        let reads: Vec<VarId> = core::iter::once(taken.was)
-            .chain(intact.iter().copied())
-            .collect();
-        let (Some(table), Some(op)) = (ev.table(taken.now), doc.operation_of(taken.now)) else {
-            return BTreeMap::new();
-        };
-        // The operations between the result and a body whose names it
-        // passed on.
-        let passing = doc.passing_reads(taken.now);
-        let from = passing.iter().position(|(read, _)| {
-            let held = |of: &VarId| doc.through_sources(*of).read == *read;
-            reads.iter().any(held)
-        });
-        let placed = from
-            .and_then(|from| doc.placed_part(passing[from].0, &|_| false))
-            .and_then(|(part, marked)| (!marked).then_some(part));
-        let passing: Vec<RecipeNodeId> = passing[..from.unwrap_or(0)]
-            .iter()
-            .map(|&(_, op)| op)
-            .collect();
-        crate::names::successors(table, (op, &passing, placed.as_ref()), &reads)
+        ev.table(taken.now)
+            .map(|table| {
+                let reads: Vec<VarId> = core::iter::once(taken.was)
+                    .chain(intact.iter().copied())
+                    .collect();
+                crate::names::successors(table, &reads)
+            })
+            .unwrap_or_default()
     };
     // Where each chain body's names moved, whether or not its table
     // could be asked: a name read downstream has somewhere to move by

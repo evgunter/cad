@@ -367,8 +367,7 @@ const NECK: f64 = 1.5;
 const LEAN: f64 = 30.0;
 
 /// The plate opened at its mouth with walls of `t` mm refuses, since the
-/// sides of its neck cross on the way there, and the mouth's outline with
-/// them.
+/// sides of its neck cross on the way there.
 fn neck_crosses(body: &AtRestBody<f64>, mouth: FaceKey, t: f64) {
     match topo::shell_open(
         body,
@@ -377,12 +376,8 @@ fn neck_crosses(body: &AtRestBody<f64>, mouth: FaceKey, t: f64) {
         Tol::witness(),
         geom_core::WorkAllowance::ONE,
     ) {
-        Err(ShellError::Face { face, error }) => {
-            assert!(
-                matches!(*error, topo::ReplaceFaceError::MovedEdgesMeet { .. }),
-                "t = {t} mm: {error:?}"
-            );
-            assert_eq!(face, mouth, "t = {t} mm: the outline that crosses itself");
+        Err(ShellError::OffsetsCross { overlap, .. }) => {
+            assert!(overlap > 0.0, "t = {t} mm: the overlap is {overlap}");
         }
         other => panic!("t = {t} mm: expected the walls to cross, got {other:?}"),
     }
@@ -484,9 +479,7 @@ fn a_ring_whose_round_walls_cross_refuses_at_interval() {
     let volume = topo::mass_properties(&opened, tol, topo::test_support::pinned_resolution(tol))
         .expect("the wall is measured")
         .enclosure
-        .enclosure()
-        .volume
-        .expect("a certified volume");
+        .volume;
     let want = opened_ring(1.0);
     assert!(
         volume.lo() - 1e-12 <= want && want <= volume.hi() + 1e-12,

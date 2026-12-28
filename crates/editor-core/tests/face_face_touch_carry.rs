@@ -25,15 +25,12 @@ fn a_later_op_on_a_rod_resting_on_a_plate_carries_its_cap_records() {
     let (doc, disc) = insert(
         doc,
         Node::Profile(ProfileProgram {
-            loops: vec![
-                LoopProgram::CircleSplit {
-                    centre: len2([0.0, 2.5]),
-                    radius: len(0.5),
-                    n: 2,
-                    phase: Formula::zero(Dimension::Angle),
-                }
-                .into(),
-            ],
+            loops: vec![LoopProgram::CircleSplit {
+                centre: len2([0.0, 2.5]),
+                radius: len(0.5),
+                n: 2,
+                phase: Formula::zero(Dimension::Angle),
+            }],
             ids: Vec::new(),
             on: None,
         }),
@@ -43,7 +40,6 @@ fn a_later_op_on_a_rod_resting_on_a_plate_carries_its_cap_records() {
         Node::Extrude {
             profile: disc.into(),
             distance: len(0.5),
-            slide: editor_core::straight(),
         },
     );
     let (doc, rod) = slid(doc, plate, rod, [0.0, 0.0, 0.25]);

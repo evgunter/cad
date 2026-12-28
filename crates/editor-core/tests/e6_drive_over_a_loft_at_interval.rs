@@ -2,8 +2,14 @@
 //! A loft whose sections read no boxed parameter certifies in one leaf
 //! when its sections are polygons, standing at its own frame (every
 //! value a point) or placed on a rotated one (the copy's frame a few
-//! ulps wide, which the placement moves at the lane scalar), and when they
-//! are arcs, whose weights are a few ulps wide with no box at all.
+//! ulps wide, which the placement moves at the lane scalar). An arc
+//! section is a few ulps wide with no box at all, and an arc's weight
+//! is no point at `Interval`: its sweep is certified (a full turn, four
+//! sub-arcs) and the carrier's door refuses the weight
+//! (`SplineError::CarrierWeightNotAPoint`, C6's interim until S4/S5) at
+//! every leaf, which a smaller box cannot lift: the loft reads no
+//! variable of the box, so the drive refuses the root for it
+//! (`work/inlane/an-enclosure-carrier-holds-point-weights-and-knots.md`).
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use crate::fixture;
@@ -29,7 +35,7 @@ fn rect(width: Formula) -> LoopProgram<Formula> {
         editor_core::ProgramStep::LineTo(editor_core::ProgramTarget::Point([x, len(y)]))
     };
     LoopProgram::Chain(vec![
-        editor_core::ProgramStep::Start([len(0.0), len(0.0)]),
+        editor_core::ProgramStep::At([len(0.0), len(0.0)]),
         at(width.clone(), 0.0),
         at(width, 1.0),
         at(len(0.0), 1.0),
@@ -64,7 +70,7 @@ fn loft_doc(
     let mut sections = Vec::new();
     for _ in 0..2 {
         sections.push(r.insert(Node::Profile(ProfileProgram {
-            loops: vec![section().into()],
+            loops: vec![section()],
             ids: Vec::new(),
             on: None,
         })));
@@ -79,7 +85,6 @@ fn loft_doc(
                 by: len(1.0),
             }],
         }],
-        matching: editor_core::LoftMatch::InOrder,
         v_degree: Formula::count(1),
         first_id: None,
     });
@@ -89,7 +94,10 @@ fn loft_doc(
         r.in_world(loft, &fixture::axes_at([0.0; 3], u, v))
     };
     r.insert(Node::Profile(ProfileProgram {
-        loops: vec![rect(Formula::named(VarName::from_static("w"), Dimension::Length)).into()],
+        loops: vec![rect(Formula::named(
+            VarName::from_static("w"),
+            Dimension::Length,
+        ))],
         ids: Vec::new(),
         on: None,
     }));
@@ -118,6 +126,39 @@ fn drive_loft(
     (verdict.receipt(), reasons)
 }
 
+/// The root refuses for `node`, which reads no variable of the box.
+fn assert_refused_at_the_root_for(
+    label: &str,
+    node: editor_core::RecipeNodeId,
+    (receipt, reasons): (Receipt, Vec<RefusalReason>),
+) {
+    assert_eq!(
+        receipt,
+        Receipt {
+            certified: 0,
+            refused: 1,
+            splits: 0
+        },
+        "{label}"
+    );
+    // The loft fails (`with_no_box_an_arc_section_refuses_and_a_rotated_copy_places`
+    // names the failure); the refusal says so and does not call it
+    // undecided.
+    assert!(
+        matches!(
+            reasons.as_slice(),
+            [RefusalReason::ReadsNoVariable(editor_core::Deciding {
+                node: named,
+                unsettled: editor_core::drive::Unsettled::Failed {
+                    class: editor_core::NodeErrorClass::Skin,
+                    ..
+                },
+            })] if *named == node
+        ),
+        "{label}: {reasons:?}"
+    );
+}
+
 /// One leaf certifies, nothing splits.
 fn assert_certified_in_one_leaf(label: &str, (receipt, reasons): (Receipt, Vec<RefusalReason>)) {
     assert_eq!(
@@ -138,31 +179,9 @@ fn a_point_polygon_loft_certifies_under_a_box_elsewhere() {
 }
 
 #[test]
-fn an_arc_loft_certifies_under_a_box_elsewhere() {
-    assert_certified_in_one_leaf("arc", drive_loft(circle, [1.0, 0.0, 0.0]));
-}
-
-/// **A loft whose arc is the box's certifies over it**: each section is a
-/// segment on a chord of 8, its arc through the point `w` over the
-/// chord's middle, so the arc's sweep, and the wall's weights with it, are
-/// intervals of the box's width and not of rounding's.
-#[test]
-fn a_loft_of_arcs_over_their_own_box_certifies() {
-    let segment = || {
-        let w = Formula::named(VarName::from_static("w"), Dimension::Length);
-        LoopProgram::Chain(vec![
-            editor_core::ProgramStep::Start([len(0.0), len(0.0)]),
-            editor_core::ProgramStep::LineTo(editor_core::ProgramTarget::Point([
-                len(8.0),
-                len(0.0),
-            ])),
-            editor_core::ProgramStep::ArcTo(editor_core::ProgramArcData::Via {
-                q: [len(4.0), w],
-                target: editor_core::ProgramTarget::Start,
-            }),
-        ])
-    };
-    assert_certified_in_one_leaf("own box", drive_loft(segment, [1.0, 0.0, 0.0]));
+fn an_arc_loft_refuses_the_root_under_a_box_elsewhere() {
+    let (_, loft) = loft_doc(circle, [1.0, 0.0, 0.0]);
+    assert_refused_at_the_root_for("arc", loft, drive_loft(circle, [1.0, 0.0, 0.0]));
 }
 
 #[test]
@@ -171,26 +190,43 @@ fn a_loft_placed_on_a_rotated_frame_certifies_under_a_box_elsewhere() {
 }
 
 /// What each row's loft does, one evaluation at `Interval` with no
-/// box: the profile is elaborated at the lane, so the arc section's
-/// weights and the rotated placement are a few ulps wide, and both build.
+/// box: the profile is elaborated at the lane, so the arc section and
+/// the rotated placement are a few ulps wide. The arc's weight is no
+/// point and refuses by name; the rotated copy places in `T`.
 #[test]
-fn with_no_box_an_arc_section_and_a_rotated_copy_build() {
+fn with_no_box_an_arc_section_refuses_and_a_rotated_copy_places() {
+    use editor_core::NodeErrorKind;
     use geom_core::Interval;
-    for (label, (doc, loft)) in [
-        ("arc", loft_doc(circle, [1.0, 0.0, 0.0])),
-        ("rotated", loft_doc(|| rect(len(1.0)), [0.6, 0.8, 0.0])),
-    ] {
-        let run = editor_core::test_support::evaluate::<Interval>(
-            &doc,
+    use sweep::SkinError;
+    let run = |doc: &editor_core::ProfileDoc| {
+        editor_core::test_support::evaluate::<Interval>(
+            doc,
             None,
             &editor_core::CancelToken::new(),
             &editor_core::EvalOptions::default(),
             Tol::witness(),
-        );
-        assert!(
-            run.node_error(loft).is_none(),
-            "{label}: {:?}",
-            run.node_error(loft)
-        );
+        )
+    };
+    let (arc, arc_loft) = loft_doc(circle, [1.0, 0.0, 0.0]);
+    let (rotated, rotated_loft) = loft_doc(|| rect(len(1.0)), [0.6, 0.8, 0.0]);
+    match run(&arc).node_error(arc_loft).map(|e| &e.kind) {
+        Some(NodeErrorKind::Skin { error, .. })
+            if matches!(
+                &**error,
+                SkinError::Section {
+                    section: 0,
+                    source: sweep::ProfileRefusal::Segment(sweep::SegmentError::Structure(e)),
+                } if matches!(
+                    e.refusal(),
+                    geom_core::spline::SplineError::CarrierWeightNotAPoint { .. }
+                )
+            ) => {}
+        other => panic!("the arc's weight is no point at Interval, got {other:?}"),
     }
+    let rotated_run = run(&rotated);
+    assert!(
+        rotated_run.node_error(rotated_loft).is_none(),
+        "the rotated copy places in T: {:?}",
+        rotated_run.node_error(rotated_loft)
+    );
 }

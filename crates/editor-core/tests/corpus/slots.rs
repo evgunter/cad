@@ -51,7 +51,6 @@ pub fn document() -> CorpusDoc {
     let plate = r.insert(Node::Extrude {
         profile: plate_p.into(),
         distance: len(1.0),
-        slide: editor_core::straight(),
     });
 
     // Slot 1: runs in y, placed against the plate with its floor at
@@ -65,14 +64,13 @@ pub fn document() -> CorpusDoc {
     let slot1 = r.insert(Node::Extrude {
         profile: slot1_p.into(),
         distance: len(1.0),
-        slide: editor_core::straight(),
     });
     // Nothing is coincident yet (the tool pierces the plate top and
     // overhangs both ends).
     let placed1 = r.against(
         plate,
         slot1,
-        &editor_core::test_support::shift([0.0, 0.0, 0.5]),
+        &editor_core::Frame::translation([0.0, 0.0, 0.5]),
     );
     let sub1 = r.insert(Node::Subtract {
         from: plate.into(),
@@ -90,12 +88,11 @@ pub fn document() -> CorpusDoc {
     let slot2 = r.insert(Node::Extrude {
         profile: slot2_p.into(),
         distance: len(1.0),
-        slide: editor_core::straight(),
     });
     let placed2 = r.against(
         plate,
         slot2,
-        &editor_core::test_support::shift([0.0, 0.0, 0.5]),
+        &editor_core::Frame::translation([0.0, 0.0, 0.5]),
     );
     let sub2 = r.insert(Node::Subtract {
         from: sub1.into(),

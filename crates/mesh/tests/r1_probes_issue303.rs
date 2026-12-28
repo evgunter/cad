@@ -181,7 +181,10 @@ fn r1_e2e_l_prism_near_far() {
         };
         let body = match extrude(
             &vp,
-            Extrusion::straight(0.4, ExtrudeSide::Along),
+            Extrusion::Distance {
+                depth: 0.4,
+                side: ExtrudeSide::Along,
+            },
             Tol::witness(),
         ) {
             Ok(x) => x.body,
@@ -226,7 +229,10 @@ fn r1_e2e_l_prism_near_far() {
             )
             .validate(Tol::witness())
             .expect("profile validation"),
-            Extrusion::straight(0.4, ExtrudeSide::Along),
+            Extrusion::Distance {
+                depth: 0.4,
+                side: ExtrudeSide::Along,
+            },
             Tol::witness(),
         );
         let said = format!("{e:?}");

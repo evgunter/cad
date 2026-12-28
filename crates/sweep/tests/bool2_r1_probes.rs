@@ -31,7 +31,7 @@ use profile::{Profile, ProfileLoop, SketchPlane};
 use revolve_common::*;
 use sweep::test_support::finished;
 use sweep::{Extrusion, Revolution, RevolveAxis, extrude, revolve};
-use topo::{Body, SolidContainment, point_in_solid};
+use topo::{Body, PointInSolidError, SolidContainment, point_in_solid};
 
 fn pis(body: &Body<f64>, q: Point3<f64>) -> SolidContainment {
     point_in_solid(body, q, band(), Tol::witness()).unwrap()
@@ -320,10 +320,11 @@ fn probe_a_small_cone_classifies_at_its_own_scale() {
     );
 }
 
-/// The frustum's virtual apex is outside it at a DIFFERENT body scale too:
-/// the answer is the geometry's, not the fixture's.
+/// The frustum's virtual apex still escalates typed when approached
+/// from a DIFFERENT body scale — the exhaustion is the geometry's, not
+/// the fixture's.
 #[test]
-fn probe_small_frustum_virtual_apex_is_outside() {
+fn probe_small_frustum_virtual_apex_still_exhausts() {
     let s = 0.05;
     let lp = ProfileLoop::polygon([
         Point2::new(0.0, 0.0),
@@ -339,10 +340,16 @@ fn probe_small_frustum_virtual_apex_is_outside() {
     )
     .unwrap()
     .body;
-    assert_eq!(
-        pis(&body, Point3::new(0.0, 2.0 * s, 0.0)),
-        SolidContainment::Out,
-        "the virtual apex"
+    let err = point_in_solid(
+        &body,
+        Point3::new(0.0, 2.0 * s, 0.0),
+        band(),
+        Tol::witness(),
+    )
+    .unwrap_err();
+    assert!(
+        matches!(err, PointInSolidError::RayExhausted),
+        "expected RayExhausted at the virtual apex, got {err:?}"
     );
 }
 
@@ -364,7 +371,10 @@ fn probe_e2e_revolve_union_tessellate() {
         .unwrap();
     let b = extrude(
         &profile,
-        Extrusion::straight(1.0, ExtrudeSide::Along),
+        Extrusion::Distance {
+            depth: 1.0,
+            side: ExtrudeSide::Along,
+        },
         Tol::witness(),
     )
     .unwrap()

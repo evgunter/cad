@@ -2,10 +2,8 @@
 id: circle-sphere-rows-restate-the-root-slack-by-hand
 kind: issue
 title: circle_sphere_rows' SlackTerms restates harmonic_roots_as's root-slack formula by hand
-status: closed
+status: open
 opened: 2026-12-12
-closed: 2026-12-26
-branch: oneround/conic-root-slacks
 ---
 
 
@@ -28,8 +26,3 @@ Owed: the terms read from the door (a test-support split of
 `circle_roots` (`curve_face/circle_roots.rs`'s tests, and
 `curve_face/window_rows.rs`'s first-harmonic rows) show where the door's
 own reading is already read back.
-
-## Closed
-
-The slack and the row that restated it are both gone
-(`a-conic-walks-tangent-pose-reaches-to-the-rounding-reach-handed-down-from-a-tol`).

@@ -19,9 +19,7 @@ use crate::exact_q::Q;
 
 type V = [f64; 3];
 /// A segment's start and stop.
-pub(super) type Seg = (V, V);
-/// The same, as points.
-type Ends<T> = (Point3<T>, Point3<T>);
+type Seg = (V, V);
 
 const K: f64 = 10.0;
 /// Just above the least `K` a run admits.
@@ -50,37 +48,32 @@ enum Said {
     Refused,
 }
 
-/// The segment with its line, its parameter metres from the start.
-fn carrier<T: geom_core::Decide>((p, q): Ends<T>) -> (Curve3<T>, T) {
-    let along: Vec3<T> = q - p;
-    (Curve3::line(p, UnitVec3::along(along)), along.norm())
+/// The segment's line, its parameter metres from the start.
+fn carrier<T: geom_core::Decide>((p, q): Seg) -> (Curve3<T>, T) {
+    let at = |v: V| Point3::from_array(v).map(T::from_f64);
+    let along: Vec3<T> = at(q) - at(p);
+    (Curve3::line(at(p), UnitVec3::squared(along)), along.norm())
 }
 
-/// `read` of two segments' spans.
-pub(super) fn on_spans<T: geom::StoresFoot, R>(
-    (a, b): (Ends<T>, Ends<T>),
+/// `read` of the two segments' spans.
+fn on_spans<T: geom::StoresFoot, R>(
+    (a, b): (Seg, Seg),
     read: impl FnOnce(&Span<'_, T>, &Span<'_, T>) -> R,
 ) -> R {
-    let ((ca, la), (cb, lb)) = (carrier(a), carrier(b));
+    let ((ca, la), (cb, lb)) = (carrier::<T>(a), carrier::<T>(b));
     read(
         &Span::new(&ca, (T::zero(), la)),
         &Span::new(&cb, (T::zero(), lb)),
     )
 }
 
-/// Two segments' ends, each a point at `T`.
-pub(super) fn at_points<T: geom_core::Real>((a, b): (Seg, Seg)) -> (Ends<T>, Ends<T>) {
-    let at = |v: V| Point3::from_array(v).map(T::from_f64);
-    ((at(a.0), at(a.1)), (at(b.0), at(b.1)))
-}
-
 /// [`meet`] of two segments at `f64`.
 fn met(pair: (Seg, Seg), band: Band) -> Result<Meetings<f64>, MeetRefusal<f64>> {
-    on_spans(at_points(pair), |a, b| meet(a, b, band))
+    on_spans(pair, |a, b| meet(a, b, band))
 }
 
 fn said<T: geom::StoresFoot>(a: Seg, b: Seg, band: Band) -> Said {
-    on_spans(at_points::<T>((a, b)), |a, b| {
+    on_spans::<T, _>((a, b), |a, b| {
         meet(a, b, band).map_or(Said::Refused, |m| word(&m))
     })
 }
@@ -96,15 +89,10 @@ fn word<T: geom_core::Real>(m: &Meetings<T>) -> Said {
 }
 
 /// `pair` reads as `want` in both orders, at `f64` and at `Interval`.
-fn reads(what: &str, pair: (Seg, Seg), eps: f64, want: Said) {
-    reads_in(what, pair, band(eps), want);
-}
-
-/// [`reads`], against `band`.
-fn reads_in(what: &str, (a, b): (Seg, Seg), band: Band, want: Said) {
+fn reads(what: &str, (a, b): (Seg, Seg), eps: f64, want: Said) {
     for (order, (a, b)) in [("as given", (a, b)), ("swapped", (b, a))] {
-        assert_eq!(said::<f64>(a, b, band), want, "{what}, {order}");
-        let boxed = said::<Interval>(a, b, band);
+        assert_eq!(said::<f64>(a, b, band(eps)), want, "{what}, {order}");
+        let boxed = said::<Interval>(a, b, band(eps));
         assert_eq!(boxed, want, "{what}, {order}, at Interval");
     }
 }
@@ -247,8 +235,10 @@ fn a_shallow_crossing_is_no_run() {
 /// to end are answered by their ends alone: the end reads in the band and
 /// the pair refuses.
 ///
-/// Whichever comes first: the point of the other line can stand past the zero
-/// from the end by its chord, and each line is asked with its own point.
+/// Swapped, the point is on the other line, past the zero from the end by
+/// its chord, so the pair answers only where the end itself is within the
+/// zero of that line
+/// (`work/onecopy/two-lines-meeting-beside-an-end-answer-in-one-order-and-refuse-in-the-other.md`).
 #[test]
 fn a_skew_meeting_beside_an_end_is_that_ends() {
     let eps = 1e-9;
@@ -268,7 +258,19 @@ fn a_skew_meeting_beside_an_end_is_that_ends() {
                 let along = [cos, sin, 0.0];
                 let b = (add(at, along, -0.5), add(at, along, 0.5));
                 let what = format!("{inside} ε inside, {above} ε above, {degrees}°, K {k}");
-                reads_in(&what, (a, b), band, Said::Ends);
+                let swapped = if (inside * sin).hypot(above) < 1.0 {
+                    Said::Ends
+                } else {
+                    Said::Refused
+                };
+                for (order, (x, y), want) in [
+                    ("as given", (a, b), Said::Ends),
+                    ("swapped", (b, a), swapped),
+                ] {
+                    assert_eq!(said::<f64>(x, y, band), want, "{what}, {order}");
+                    let boxed = said::<Interval>(x, y, band);
+                    assert_eq!(boxed, want, "{what}, {order}, at Interval");
+                }
             }
         }
     }
@@ -284,7 +286,7 @@ fn the_pose_offers_a_corners_crossing() {
         ("T at an end", ([1.0, -0.5, 0.0], [1.0, 0.5, 0.0])),
         ("T inside", ([0.5, 0.0, 0.0], [0.5, 1.0, 0.0])),
     ] {
-        let got = on_spans(at_points::<f64>((a, b)), |a, b| pose(a, b, band(1e-9))).unwrap();
+        let got = on_spans::<f64, _>((a, b), |a, b| pose(a, b, band(1e-9))).unwrap();
         let Pose::Generic(cs) = &got else {
             panic!("{what}: {got:?}")
         };
@@ -349,9 +351,10 @@ fn spans_of_one_line_end_to_end_are_one_curve() {
 }
 
 /// **Two lines in band of each other at one end of their overlap refuse by
-/// that end's offset**, which stands on the log as what leaves the question
-/// open: `0.5ε` apart at one end and `5ε` at the other, their tilt in band too.
-/// Red where the pair refuses by the tilt, or the log does not say so.
+/// that end's offset**, which stands on the log with the refusal: `0.5ε`
+/// apart at one end and `5ε` at the other, their tilt in band too. Red
+/// where the pair refuses by the tilt, or the offset is dropped from the
+/// log.
 #[test]
 fn a_pair_refused_by_an_offset_logs_it() {
     let eps = 1e-9;
@@ -370,24 +373,15 @@ fn a_pair_refused_by_an_offset_logs_it() {
         panic!("{got:?}")
     };
     let offset = EdgePairPose::Offset.erased();
-    assert_eq!(why.predicate, offset);
+    assert_eq!(why.predicate, Some(offset));
     assert!(
         (margin_at(why.margin) - 5.0 * eps).abs() < 1e-3 * eps,
         "{why:?}"
     );
-    let asked = EdgePairPose::LinesLie.erased();
-    let [open] = log
-        .iter()
-        .filter(|e| e.predicate() == asked)
-        .collect::<Vec<_>>()[..]
-    else {
-        panic!("{log:?}")
-    };
-    assert_eq!(margin_at(open.source.margin), margin_at(why.margin));
+    assert!(log.iter().any(|e| e.predicate() == offset), "{log:?}");
 }
 
-/// **An offset in band that the tilt answers past leaves nothing**, no
-/// escalation and no verdict of the other end's:
+/// **An offset in band that the tilt answers past leaves no escalation**:
 /// `5ε` below at one end of the overlap and `100ε` above at the other, the
 /// pose is the crossing.
 #[test]
@@ -398,7 +392,7 @@ fn an_offset_the_tilt_answers_past_is_off_the_log() {
         ([0.0, -5.0 * eps, 0.0], [1.0, 100.0 * eps, 0.0]),
     );
     let bracket = Bracket::open();
-    let got = on_spans(at_points::<f64>(pair), |a, b| pose(a, b, band(eps)));
+    let got = on_spans::<f64, _>(pair, |a, b| pose(a, b, band(eps)));
     let log = bracket.finish();
     assert!(
         matches!(&got, Ok(Pose::Generic(cs)) if cs.len() == 1),
@@ -411,8 +405,8 @@ fn an_offset_the_tilt_answers_past_is_off_the_log() {
         log.escalations
     );
     assert!(
-        log.verdicts.iter().all(|v| v.predicate != offset),
-        "the tilt crosses the pair however far off either end stands"
+        log.verdicts.iter().any(|v| v.predicate == offset),
+        "the other end's offset was decided, and stands"
     );
 }
 
@@ -610,7 +604,7 @@ fn frame(r: &mut fuzz::Rng) -> (V, V, V, V) {
 /// line, overlapping by about the band; leaving one point; or a junction,
 /// one line passing the other within about the zero of its end, at a place
 /// inside the first (a T) or as near an end of it (an L).
-pub(super) fn draw(r: &mut fuzz::Rng, eps: f64) -> (&'static str, Seg, Seg) {
+fn draw(r: &mut fuzz::Rng, eps: f64) -> (&'static str, Seg, Seg) {
     let (x, a, w, n) = frame(r);
     let (la, lb) = (r.log_uniform(1e-2, 3.0), r.log_uniform(1e-2, 3.0));
     let turned = |phi: f64| add(a.map(|c| c * phi.cos()), w, phi.sin());
@@ -749,75 +743,4 @@ fn every_reading_of_two_lines_holds_of_the_segments() {
             }
         }
     }
-}
-
-/// The second segment's `t` past the first's end along it, `length` of
-/// overlap and `off` across, as `f64` or a box.
-fn beside_by<T: geom::StoresFoot>(length: T, off: T) -> Option<super::Indeterminate> {
-    let f = T::from_f64;
-    let line = |from: Point3<T>| Curve3::line(from, UnitVec3::along(Vec3::unit_x()));
-    let (a, b) = (
-        line(Point3::new(f(0.0), f(0.0), f(0.0))),
-        line(Point3::new(f(1.0) - length, off, f(0.0))),
-    );
-    let whole = (f(0.0), f(1.0));
-    super::pose::run_left_open(&Span::new(&a, whole), &Span::new(&b, whole), band(1e-9))
-}
-
-/// **A run is open over a box that some members run in and some do not**,
-/// each reading asked at the one edge of the band that parts them, and
-/// nothing is open at a point scalar, in the gap or out of it.
-#[test]
-fn a_run_is_open_where_members_part() {
-    let on = |lo: f64, hi: f64| Interval::from_bounds(lo * 1e-9, hi * 1e-9);
-    for (length, off, open) in [
-        ((1e5, 1e5), (0.5, 1.5), true),
-        ((1e5, 1e5), (0.2, 0.8), false),
-        ((1e5, 1e5), (1.5, 20.0), false),
-        ((8.0, 12.0), (0.5, 0.5), true),
-        ((2.0, 8.0), (0.5, 0.5), false),
-    ] {
-        let read = beside_by(on(length.0, length.1), on(off.0, off.1));
-        assert_eq!(read.is_some(), open, "{length:?} {off:?}: {read:?}");
-        for (length, off) in [(length.0, off.0), (length.1, off.1)] {
-            let member = beside_by(length * 1e-9, off * 1e-9);
-            assert!(member.is_none(), "{length} {off}: {member:?}");
-        }
-    }
-}
-
-/// **An offset that no member meets leaves no run open**, past an overlap
-/// whose length is left undecided ahead of it.
-#[test]
-fn an_offset_no_member_meets_leaves_no_run_open() {
-    let length = Interval::from_bounds(8e-9, 12e-9);
-    assert!(beside_by(length, Interval::from_bounds(0.5e-9, 0.5e-9)).is_some());
-    assert!(beside_by(length, Interval::from_bounds(5e-9, 5e-9)).is_none());
-}
-
-/// **One end of the overlap off the other line at every member leaves no run
-/// open**, where the lines meet at the other end, their tilt is slighter than
-/// the one that keeps every pair from a run, and the overlap's length is open.
-#[test]
-fn an_overlap_off_the_line_at_one_end_leaves_no_run_open() {
-    let f = <Interval as geom_core::Real>::from_f64;
-    let zero = f(0.0);
-    let first = Curve3::line(
-        Point3::new(zero, zero, zero),
-        UnitVec3::along(Vec3::unit_x()),
-    );
-    let open = |tilt: f64| {
-        let start = f(1.0) - Interval::from_bounds(8e-9, 12e-9);
-        let along = UnitVec3::along(Vec3::new(f(1.0), f(tilt), zero));
-        let second = Curve3::line(Point3::new(start, zero, zero), along);
-        let whole = (zero, f(1.0));
-        super::pose::run_left_open(
-            &Span::new(&first, whole),
-            &Span::new(&second, whole),
-            band(1e-9),
-        )
-    };
-    // At the first's stop the second stands off by the tilt over 8 to 12 zeros.
-    assert!(open(0.16).is_none(), "1.3 to 1.9 zeros off");
-    assert!(open(0.01).is_some(), "within the zero at both ends");
 }

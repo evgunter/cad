@@ -19,9 +19,7 @@ use test_utils::fuzz;
 use super::super::projected::{
     FramedCarrier, SectorChannel, check_4_terms, project, projected_envelope,
 };
-use super::super::{
-    EnvelopeTerm, HeldEnds as _, Pcurve, PcurveCache, PcurveCertifyError, PcurveCheck,
-};
+use super::super::{EnvelopeTerm, Pcurve, PcurveCache, PcurveCertifyError, PcurveCheck};
 use super::{band, frame, unit};
 use crate::FittedLaneOf;
 
@@ -54,10 +52,10 @@ fn surface(chart: Chart, s: &mut fuzz::Rng) -> Surface<f64> {
             frame: geom::Frame::new(o, axis, u_ref),
             radius: geom::Radius::fixture(s.range(0.3, 2.0), geom_core::Tol::witness()),
         },
-        Chart::Cone => Surface::Cone(geom::Cone::at_apex(
-            geom::Frame::new(o, axis, u_ref),
-            geom::ConeSlope::fixture_half_angle(s.range(0.2, 1.3)),
-        )),
+        Chart::Cone => Surface::Cone {
+            frame: geom::Frame::new(o, axis, u_ref),
+            half_angle: geom::HalfAngle::fixture(s.range(0.2, 1.3)),
+        },
         Chart::Sphere => Surface::Sphere {
             frame: geom::Frame::new(o, axis, u_ref),
             radius: geom::Radius::fixture(s.range(0.3, 2.0), geom_core::Tol::witness()),
@@ -150,13 +148,12 @@ fn on_chart(surf: &Surface<f64>, s: &mut fuzz::Rng) -> Curve3<f64> {
                 segment(p + axis * h, p + axis * (h + span))
             }
         }
-        Surface::Cone(cone) => {
-            let slope = cone.slope();
-            let (apex, axis, u_ref) = (cone.apex(), cone.axis(), cone.u_ref());
+        Surface::Cone { frame, half_angle } => {
+            let (apex, axis, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
             let sign = if s.below(2) == 0 { 1.0 } else { -1.0 };
             let v = sign * s.range(0.4, 2.0);
             if s.below(2) == 0 {
-                let (sa, ca) = slope.sin_cos();
+                let (sa, ca) = half_angle.sin_cos();
                 arc(
                     apex + axis * (v * ca),
                     u_ref,
@@ -166,8 +163,9 @@ fn on_chart(surf: &Surface<f64>, s: &mut fuzz::Rng) -> Curve3<f64> {
                     span,
                 )
             } else {
-                let g =
-                    |w: f64| apex + (axis * slope.cos() + rad(axis, u_ref, a) * slope.sin()) * w;
+                let g = |w: f64| {
+                    apex + (axis * half_angle.cos() + rad(axis, u_ref, a) * half_angle.sin()) * w
+                };
                 segment(g(v), g(v + sign * span))
             }
         }
@@ -204,11 +202,7 @@ fn on_chart(surf: &Surface<f64>, s: &mut fuzz::Rng) -> Curve3<f64> {
                 arc(center + r * major_radius, r, axis, minor_radius, a, span)
             }
         }
-        Surface::EllipticCylinder { .. }
-        | Surface::Spheroid { .. }
-        | Surface::Spindle { .. }
-        | Surface::Nurbs(_)
-        | Surface::Approx(_) => {
+        Surface::Spindle { .. } | Surface::Nurbs(_) | Surface::Approx(_) => {
             unreachable!("the projected lane's charts only")
         }
     }
@@ -263,8 +257,8 @@ fn axis_clearance(c: &Curve3<f64>, surf: &Surface<f64>, t0: f64, t1: f64) -> f64
             let (center, axis) = (frame.origin(), frame.axis());
             (center, axis)
         }
-        Surface::Cone(cone) => {
-            let (apex, axis) = (cone.apex(), cone.axis());
+        Surface::Cone { frame, .. } => {
+            let (apex, axis) = (frame.origin(), frame.axis());
             (apex, axis)
         }
         _ => return f64::INFINITY,
@@ -1196,15 +1190,15 @@ fn dominance_row(chart: Chart, moved: Moved, s: &mut fuzz::Rng) -> Option<Domina
     let lemma = lemma_in(eight).ok()?;
     Some(Dominance {
         sampled: sampled(&pcurve, &carrier, &surf, t0, t1),
-        eight: read(eight).ok().map(|t| t.total().hi()),
+        eight: read(eight).ok().map(|t| t.total()),
         by_turn: read(crate::pcurve_cache::Parts::ByTurn)
             .ok()
-            .map(|t| t.total().hi()),
-        lemma: lemma.total().hi(),
+            .map(|t| t.total()),
+        lemma: lemma.total(),
         lemma_by_turn: lemma_in(crate::pcurve_cache::Parts::ByTurn)
             .ok()
-            .map(|t| t.total().hi()),
-        term: lemma.0[moved.term().slot()].hi(),
+            .map(|t| t.total()),
+        term: lemma.0[moved.term().slot()],
     })
 }
 
@@ -1300,8 +1294,8 @@ fn every_projected_term_is_load_bearing_in_a_pinned_sweep() {
     assert!(
         matches!(
             grazing_piece_refusal(false),
-            PcurveCertifyError::Escalated {
-                check: PcurveCheck::Sector,
+            PcurveCertifyError::SectorRefused {
+                channel: SectorChannel::Azimuth,
                 ..
             }
         ),
@@ -1310,11 +1304,10 @@ fn every_projected_term_is_load_bearing_in_a_pinned_sweep() {
     assert!(
         matches!(
             wrong_nappe_refusal(),
-            PcurveCertifyError::Escalated {
-                check: PcurveCheck::Sector,
-                cause,
+            PcurveCertifyError::SectorRefused {
+                channel: SectorChannel::Lever,
                 ..
-            } if cause.predicate == super::super::projected::ProjectedRead::Lever.erased()
+            }
         ),
         "the cone's lever is load-bearing"
     );
@@ -1391,10 +1384,10 @@ fn a_broken_sector_and_an_arc_through_the_pole_refuse() {
 /// on the wrong nappe.
 fn wrong_nappe_refusal() -> PcurveCertifyError {
     let b = band();
-    let cone = Surface::Cone(geom::Cone::at_apex(
-        geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        geom::ConeSlope::fixture_half_angle(0.5),
-    ));
+    let cone = Surface::Cone {
+        frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+        half_angle: geom::HalfAngle::fixture(0.5),
+    };
     let rim = arc(
         Point3::new(0.0, 0.0, 0.5_f64.cos()),
         Vec3::unit_x(),
@@ -1419,20 +1412,18 @@ fn wrong_nappe_refusal() -> PcurveCertifyError {
 
 /// **The cone's lever refuses typed, and on the lever**: a stored image
 /// on the wrong nappe with its branch centres turned to hold their
-/// sectors ([`wrong_nappe_refusal`]). The lever is a lower bound off the
-/// hull, so one below zero is undecided and shows no miss. At the interval
-/// scalar, where no schedule runs ahead of the envelope.
+/// sectors ([`wrong_nappe_refusal`]). At the interval scalar, where no
+/// schedule runs ahead of the envelope.
 #[test]
 fn the_wrong_nappe_refuses_on_the_cone_lever() {
     let err = wrong_nappe_refusal();
     assert!(
         matches!(
             err,
-            PcurveCertifyError::Escalated {
-                check: PcurveCheck::Sector,
-                cause,
+            PcurveCertifyError::SectorRefused {
+                channel: SectorChannel::Lever,
                 ..
-            } if cause.predicate == super::super::projected::ProjectedRead::Lever.erased()
+            }
         ),
         "{err:?}"
     );
@@ -1524,7 +1515,7 @@ fn line_near_a_ruling_sweep(mut s: fuzz::Rng) {
         let at_mid = origin + r * (radius.get() + off) + axis * s.range(-1.0, 1.0);
         // The same segment on its unit direction, its span in metres.
         let len = dir.norm();
-        let carrier = Curve3::line(at_mid - dir * mid, geom_core::UnitVec3::along(dir));
+        let carrier = Curve3::line(at_mid - dir * mid, geom_core::UnitVec3::squared(dir));
         let (t0, t1) = ((mid - h) * len, (mid + h) * len);
         let what = format!("{carrier:?} [{t0}, {t1}] on {surf:?} — {}", fuzz::replay());
         let image = super::super::chart_pcurve_over(&carrier, t0, t1, &surf, b)
@@ -1903,10 +1894,10 @@ fn parallel(chart: Chart, delta: f64) -> (Surface<f64>, Curve3<f64>) {
             let alpha = 0.6_f64;
             let z0 = 1.0;
             (
-                Surface::Cone(geom::Cone::at_apex(
-                    geom::Frame::new(Point3::origin(), z, x),
-                    geom::ConeSlope::fixture_half_angle(alpha),
-                )),
+                Surface::Cone {
+                    frame: geom::Frame::new(Point3::origin(), z, x),
+                    half_angle: geom::HalfAngle::fixture(alpha),
+                },
                 arc(
                     Point3::new(0.0, 0.0, z0),
                     x,
@@ -1965,16 +1956,13 @@ fn each_charts_conversion_is_tight_on_a_parallel_carrier() {
             )
             .map(|(terms, _)| terms)
             .unwrap_or_else(|e| panic!("{chart:?}: {e:?}"));
-            let incidence = terms.0[EnvelopeTerm::Incidence.slot()].hi();
+            let incidence = terms.0[EnvelopeTerm::Incidence.slot()];
             assert!(
                 incidence >= delta * (1.0 - 1e-6) && incidence <= 1.5 * delta,
                 "{chart:?} δ {delta:e}: incidence {incidence:e}"
             );
             let sup = sampled(&pcurve, &c, &surf, 0.0, 1.0);
-            assert!(
-                terms.total().hi() >= sup * (1.0 - 1e-9),
-                "{chart:?} δ {delta:e}"
-            );
+            assert!(terms.total() >= sup * (1.0 - 1e-9), "{chart:?} δ {delta:e}");
         }
     }
     let sphere = unit_sphere();
@@ -1996,7 +1984,7 @@ fn each_charts_conversion_is_tight_on_a_parallel_carrier() {
         )
         .map(|(terms, _)| terms)
         .expect("a circle reads no door");
-        let incidence = terms.0[EnvelopeTerm::Incidence.slot()].hi();
+        let incidence = terms.0[EnvelopeTerm::Incidence.slot()];
         assert!(
             incidence >= delta * (1.0 - 1e-6) && incidence <= 1.5 * delta,
             "a circle δ {delta:e} off the sphere: incidence {incidence:e}"
@@ -2027,7 +2015,6 @@ fn each_conversion_reads_its_stated_floors() {
             rho_lo,
             rho_hi: rho_lo + 0.5,
             z,
-            share: 1.0,
             meters: f64::NAN,
             floors: (0.0, 0.0),
             signed: (f64::NAN, f64::NAN),
@@ -2035,10 +2022,10 @@ fn each_conversion_reads_its_stated_floors() {
     };
     let close = |got: f64, want: f64| (got - want).abs() <= 1e-12 * want.abs();
     let alpha = 0.6_f64;
-    let cone = Surface::Cone(geom::Cone::at_apex(
-        geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        geom::ConeSlope::fixture_half_angle(alpha),
-    ));
+    let cone = Surface::Cone {
+        frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+        half_angle: geom::HalfAngle::fixture(alpha),
+    };
     let (inc, floor) = net_incidence(
         &hull(1.0, (0.5, 2.0)),
         (0.0, 1.0),
@@ -2047,7 +2034,6 @@ fn each_conversion_reads_its_stated_floors() {
         d,
         b,
     )
-    .map(|(inc, floor)| (inc.hi(), floor.hi()))
     .expect("a positive lever");
     let lever = alpha.cos() + 0.5 * alpha.sin();
     assert!(
@@ -2065,11 +2051,10 @@ fn each_conversion_reads_its_stated_floors() {
     assert!(
         matches!(
             mirror,
-            Err(PcurveCertifyError::Escalated {
-                check: PcurveCheck::Sector,
-                cause,
+            Err(PcurveCertifyError::SectorRefused {
+                channel: SectorChannel::Lever,
                 ..
-            }) if cause.predicate == super::super::projected::ProjectedRead::Lever.erased()
+            })
         ),
         "{mirror:?}"
     );
@@ -2109,7 +2094,6 @@ fn each_conversion_reads_its_stated_floors() {
             d,
             b,
         )
-        .map(|(inc, floor)| (inc.hi(), floor.hi()))
         .unwrap_or_else(|e| panic!("{surf:?}: {e:?}"));
         assert!(close(inc, want), "{surf:?}: {inc:e} against {want:e}");
         assert!(close(floor, rho - d), "{surf:?}: floor {floor}");
@@ -2131,7 +2115,7 @@ fn each_conversion_reads_its_stated_floors() {
 }
 
 /// **The stored chart scalars, frame and deck are bounded**: a row whose
-/// stored cone sine and cosine, torus major radius, circle frame or `v` offset is
+/// stored cone angle, torus major radius, circle frame or `v` offset is
 /// moved off the chart's dominates its sampled displacement, so a term
 /// that dropped any of them goes red.
 #[test]
@@ -2139,9 +2123,9 @@ fn moved_stored_scalars_are_dominated() {
     use super::super::projected::ProjectedChart;
     let b = band();
     let lane = crate::FittedLane::<f64>::certified();
-    // Turning the cone's stored sine and cosine moves its foot along the
-    // generator at second order on the cone (the slant is stationary in
-    // the angle there), so its move is the larger one.
+    // The cone's stored angle moves its foot along the generator at
+    // second order on the cone (the slant is stationary in the angle
+    // there), so its move is the larger one.
     let (eta, cone_eta) = (1e-6, 1e-3);
     let check = |what: &str,
                  image: super::super::projected::ProjectedImage<f64>,
@@ -2164,8 +2148,7 @@ fn moved_stored_scalars_are_dominated() {
         )
         .map(|(terms, _)| terms)
         .unwrap_or_else(|e| panic!("{what}: {e:?}"))
-        .total()
-        .hi();
+        .total();
         let sup = sampled(&pcurve, c, surf, t0, t1);
         assert!(sup > 1e-8, "{what}: the move is real ({sup:e})");
         assert!(
@@ -2183,14 +2166,7 @@ fn moved_stored_scalars_are_dominated() {
     {
         (*sin, *cos) = (0.6 + cone_eta).sin_cos();
     }
-    check(
-        "the cone's stored sine and cosine",
-        image,
-        &c,
-        &surf,
-        0.0,
-        1.0,
-    );
+    check("the cone's stored angle", image, &c, &surf, 0.0, 1.0);
     let (surf, c) = parallel(Chart::Torus, 0.0);
     let mut image = project(&c, None, &surf, b).unwrap();
     if let ProjectedChart::Torus { ref mut major } = image.chart {
@@ -2318,18 +2294,16 @@ fn grazing_piece_refusal(torus: bool) -> PcurveCertifyError {
         .expect_err("a piece grazing its half-plane")
 }
 
-/// **A piece grazing its half-plane is not shown in its sector**, on the
+/// **A piece grazing its half-plane refuses its sector**, on the
 /// azimuth and on a torus's tube angle: the one row only the sector
-/// condition reads (a piece across the cut is also over the period). The
-/// hull's bound is a lower one, so the row is undecided.
+/// condition reads (a piece across the cut is also over the period).
 #[test]
 fn a_piece_grazing_its_half_plane_refuses_its_sector() {
-    for torus in [false, true] {
+    for (torus, channel) in [(false, SectorChannel::Azimuth), (true, SectorChannel::Tube)] {
         let err = grazing_piece_refusal(torus);
         assert!(
-            matches!(err, PcurveCertifyError::Escalated { check: PcurveCheck::Sector, cause, .. }
-                if !cause.margin.is_invalid()),
-            "torus {torus}: {err:?}"
+            matches!(err, PcurveCertifyError::SectorRefused { channel: c, .. } if c == channel),
+            "{channel:?}: {err:?}"
         );
     }
 }
@@ -2352,8 +2326,8 @@ fn a_period_jump_inside_a_piece_or_at_a_break_refuses() {
                 err,
                 PcurveCertifyError::AzimuthPeriodExceeded
                     | PcurveCertifyError::TubePeriodExceeded
-                    | PcurveCertifyError::Escalated {
-                        check: PcurveCheck::Sector,
+                    | PcurveCertifyError::SectorRefused {
+                        channel: SectorChannel::Azimuth | SectorChannel::Tube,
                         ..
                     }
             ),
@@ -2433,8 +2407,7 @@ fn the_plane_envelope_dominates_a_carrier_off_the_plane() {
     )
     .map(|(terms, _)| terms)
     .expect("the plane reads no door")
-    .total()
-    .hi();
+    .total();
     let dense =
         super::super::harmonic_sup_rows::sampled_residual(&pcurve, (0.0, 1.0), &c, &plane, 2048);
     assert!(
@@ -2456,10 +2429,10 @@ fn a_cone_carrier_leaving_the_apex_is_dominated() {
     let b = band();
     let lane = crate::FittedLane::<f64>::certified();
     let alpha = 0.6_f64;
-    let cone = Surface::Cone(geom::Cone::at_apex(
-        geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        geom::ConeSlope::fixture_half_angle(alpha),
-    ));
+    let cone = Surface::Cone {
+        frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+        half_angle: geom::HalfAngle::fixture(alpha),
+    };
     let generator = Vec3::new(alpha.sin(), 0.0, alpha.cos());
     let normal = Vec3::new(alpha.cos(), 0.0, -alpha.sin());
     let d = 1e-3;
@@ -2488,7 +2461,7 @@ fn a_cone_carrier_leaving_the_apex_is_dominated() {
     )
     .map(|(terms, _)| terms)
     .expect("the lever is positive on the nappe");
-    let incidence = terms.0[EnvelopeTerm::Incidence.slot()].hi();
+    let incidence = terms.0[EnvelopeTerm::Incidence.slot()];
     assert!(
         incidence >= sup * (1.0 - 1e-9),
         "incidence {incidence:e} under the displacement {sup:e}"
@@ -2526,7 +2499,7 @@ fn an_uncertified_part_refuses_only_inside_the_edges_interval() {
     let read = |hull: &super::super::projected::ProjectedHull| {
         super::super::projected::net_incidence(hull, edge, image.chart.locus(), &cylinder, 0.0, b)
     };
-    let clean = read(&hull).expect("the clean hull").0.hi();
+    let (clean, _) = read(&hull).expect("the clean hull");
     assert!(clean <= b.zero(), "{clean:e}");
     let inside = hull.spans.iter().position(|s| s.range.1 <= 0.5).unwrap();
     let past = hull.spans.iter().position(|s| s.range.0 >= 0.5).unwrap();
@@ -2742,10 +2715,10 @@ fn a_spline_net_the_projected_lane_cannot_partition_ends_not_yet() {
         radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
     let half_angle = 0.5_f64;
-    let cone = Surface::Cone(geom::Cone::at_apex(
-        geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        geom::ConeSlope::fixture_half_angle(half_angle),
-    ));
+    let cone = Surface::Cone {
+        frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+        half_angle: geom::HalfAngle::fixture(half_angle),
+    };
     // The beside-the-pole arc's plane is turned `mid` off the axis, so its
     // nearest approach to the pole is `mid`.
     let beside = Vec3::new(0.0, mid.sin(), mid.cos());
@@ -3076,7 +3049,6 @@ fn two_hulls_share_parts_only_over_one_partition() {
         rho_lo: 1.0,
         rho_hi: 1.0,
         z: (0.0, 0.0),
-        share: 1.0,
         meters: 0.0,
         floors: (0.0, 0.0),
         signed: (0.0, 0.0),

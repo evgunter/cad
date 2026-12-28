@@ -259,7 +259,7 @@ fn near_coincident_knots_hold_the_oracle_and_print_their_width() {
         );
         let (cp, ws) = net(&ku, &kvv, 0.0, &|i, _| 1.0 + 0.1 * i as f64);
         hold(
-            &format!("near-coincident u knots g {g:e} w(u) strips"),
+            &format!("near-coincident u knots g {g:e} w(u) exact-v"),
             &ku,
             &kvv,
             &cp,

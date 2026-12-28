@@ -25,7 +25,6 @@ from pncad import (
     EntityKind,
     Formula,
     NamePat,
-    LoftMatch,
     Node,
     VarName,
     StationMove,
@@ -173,7 +172,7 @@ class TestTheContinuousSlotEdit(unittest.TestCase):
             for _ in range(2)
         )
         loft = doc.insert(
-            Node.loft(a, [(b, [StationMove.slide("z", Formula.length_in(1, m))])], LoftMatch.in_order(), Formula.count(1))
+            Node.loft(a, [(b, [StationMove.slide("z", Formula.length_in(1, m))])], Formula.count(1))
         )
         with self.assertRaises(EditError) as caught:
             doc.apply(DocEdit.set_param(loft, "v_degree", doc.parse_formula("1")))
@@ -221,14 +220,14 @@ class TestTheContinuousSlotEdit(unittest.TestCase):
         back: the rest of that address is a loop index, a step index
         and which argument, none of which the word carries. It refuses
         in its own sentence rather than as a misspelling; so do a
-        loft's `section`, a union's `member` and a subtract's `cut`,
-        whose position the word does not carry."""
+        loft's `section` and a union's `member`, whose position the
+        word does not carry."""
         doc = Doc()
         box = blank(doc)
         with self.assertRaises(ValueError) as caught:
             DocEdit.set_param(box, "program", doc.parse_formula("1 m"))
         self.assertIn("profile program", str(caught.exception))
-        for word in ["section", "member", "cut"]:
+        for word in ["section", "member"]:
             with self.assertRaises(ValueError) as caught:
                 DocEdit.set_param(box, word, box)
             self.assertIn("set_members", str(caught.exception))

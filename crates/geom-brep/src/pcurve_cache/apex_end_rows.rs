@@ -49,10 +49,10 @@ fn cone(alpha: f64, oblique: bool) -> Surface<f64> {
             Vec3::new(1.0, 0.0, 0.0),
         )
     };
-    Surface::Cone(geom::Cone::at_apex(
+    Surface::Cone {
         frame,
-        geom::ConeSlope::fixture_half_angle(alpha),
-    ))
+        half_angle: geom::HalfAngle::fixture(alpha),
+    }
 }
 
 /// Which ends of a carrier lie on the apex.
@@ -111,10 +111,10 @@ fn net_on(
     add: &[f64],
     (lambda, shift): (f64, f64),
 ) -> Curve3<f64> {
-    let Surface::Cone(cone) = *surface else {
+    let Surface::Cone { half_angle, .. } = *surface else {
         unreachable!("the rows' chart is a cone")
     };
-    let (sa, ca) = cone.slope().sin_cos();
+    let (sa, ca) = half_angle.sin_cos();
     let (o, e) = projected::chart_frame(surface).unwrap();
     // Power-basis coefficients of the three frame channels.
     let (x, y, z): (Vec<f64>, Vec<f64>, Vec<f64>) = match ends {
@@ -322,7 +322,7 @@ fn the_image_at_an_apex_end_is_its_limit_along_the_edge() {
         let envelope = cert.certificate().limbs().1;
         let pcurve = Pcurve::Projected(Box::new(image));
         let (_, e) = projected::chart_frame(&s).unwrap();
-        let Surface::Cone(cone) = s else {
+        let Surface::Cone { frame, .. } = s else {
             unreachable!("the rows' chart is a cone")
         };
         for (at, leaving, on) in [(0.0, true, stated.start), (1.0, false, stated.end)] {
@@ -361,7 +361,7 @@ fn the_image_at_an_apex_end_is_its_limit_along_the_edge() {
                 );
             }
             assert!(
-                cone.apex().distance(s.eval(p.x, p.y)) < 1e-12,
+                frame.origin().distance(s.eval(p.x, p.y)) < 1e-12,
                 "{name}: S(P) at the apex"
             );
         }
@@ -382,8 +382,7 @@ fn image_nappe<T: Real>(pcurve: &Pcurve<T>) -> crate::offset::Nappe {
 /// each sample its point stands off `N(ξ)`, the chart's foot of the
 /// carrier read through its own radial, by up to about `δ`. The pole
 /// term `apex_reading` charges is at least every sampled distance (red if
-/// the pole term goes, or reads the apex control's radial part as zero),
-/// and check 4's fidelity is charged it.
+/// the pole term goes, or reads the apex control's radial part as zero).
 #[test]
 fn the_pole_term_bounds_the_azimuths_move_off_the_carriers_radial() {
     let s = cone(0.5_f64.atan(), true);
@@ -429,27 +428,10 @@ fn the_pole_term_bounds_the_azimuths_move_off_the_carriers_radial() {
             .unwrap()
             .pole
             .hi();
-    let (terms, _) = projected::projected_envelope(
-        &image,
-        at(0.0),
-        at(1.0),
-        &image.chart_box(at(0.0), at(1.0)),
-        &ci,
-        &twin,
-        band(),
-        Some(crate::FittedLane::certified()),
-        Parts::Each(projected::INCIDENCE_CUTS),
-    )
-    .unwrap();
-    let fidelity = terms.0[EnvelopeTerm::Fidelity.slot()].hi();
-    assert!(
-        pole > 0.0 && fidelity >= pole,
-        "the envelope's fidelity {fidelity:e} is charged the pole term {pole:e}"
-    );
-    let Surface::Cone(cone) = s else {
+    let Surface::Cone { half_angle, .. } = s else {
         unreachable!("the rows' chart is a cone")
     };
-    let (sa, ca) = cone.slope().sin_cos();
+    let (sa, ca) = half_angle.sin_cos();
     let pcurve = Pcurve::Projected(image);
     let mut most = 0.0_f64;
     for k in 1..=200 {
@@ -727,17 +709,18 @@ fn an_apex_end_far_from_zero_cuts_distinctly_and_refuses_at_the_apex_parts_incid
 /// at a time, each read under the image's own reading (by sign,
 /// `ProjectedImage::positivity`):
 ///
-/// - a piece's sector, its `x′` lower end set to zero, is undecided at
-///   the piece (`hull_sector`), a lower bound showing no more, where
-///   `1e-300` passes by sign and not in metres;
+/// - a piece's sector, its `x′` lower end set to zero, refuses
+///   `SectorRefused { channel: Azimuth }` at the piece (`hull_sector`),
+///   where `1e-300` passes by sign and refuses in metres;
 /// - the first part off the apex, its `z` floor set to `−1` (a part
-///   reaching the other nappe), leaves its lever undecided at the part
-///   (`apex_reading`'s parts off the apex);
+///   reaching the other nappe), refuses its lever at the part
+///   (`SectorRefused { channel: Lever }`, `apex_reading`'s parts off the
+///   apex);
 /// - the same part, its radial floor set just below zero (`−1e-15`, a
 ///   bound past the axis, the lever still positive on its `z` floor),
-///   leaves its Lipschitz floor undecided at the fidelity term.
-///
-/// Each is a lower bound, so one that is not positive shows no miss.
+///   refuses its Lipschitz floor at the fidelity term. At zero itself it
+///   escalates: at `Interval` the floor less the stored net's rounding
+///   gap from its twin straddles zero.
 ///
 /// Set by hand because no carrier reaches any of them alone through the
 /// certifier: the derivation decides the sector over the same pieces
@@ -794,13 +777,12 @@ fn an_apex_images_sign_decisions_refuse_a_bound_not_positive() {
     assert!(
         matches!(
             sector(0.0, image.positivity()),
-            Err(PcurveCertifyError::Escalated {
-                check: PcurveCheck::Sector,
-                sample: 0,
-                cause,
-            }) if !cause.margin.is_invalid()
+            Err(PcurveCertifyError::SectorRefused {
+                piece: 0,
+                channel: projected::SectorChannel::Azimuth,
+            })
         ),
-        "a zero sector bound is undecided by sign, got {:?}",
+        "a zero sector bound refuses by sign, got {:?}",
         sector(0.0, image.positivity())
     );
     assert!(
@@ -826,24 +808,22 @@ fn an_apex_images_sign_decisions_refuse_a_bound_not_positive() {
     assert!(
         matches!(
             lever,
-            Err(PcurveCertifyError::Escalated {
-                check: PcurveCheck::Sector,
-                cause,
+            Err(PcurveCertifyError::SectorRefused {
+                channel: projected::SectorChannel::Lever,
                 ..
-            }) if !cause.margin.is_invalid()
+            })
         ),
-        "a part reaching the other nappe leaves its lever undecided by sign, got {lever:?}"
+        "a part reaching the other nappe refuses its lever by sign, got {lever:?}"
     );
     let floor = with(&|part| part.rho_lo = -1e-15);
     assert!(
         matches!(
             floor,
-            Err(PcurveCertifyError::Escalated {
+            Err(PcurveCertifyError::ResidualExceeded {
                 check: PcurveCheck::EnvelopeTerm(EnvelopeTerm::Fidelity),
-                cause,
                 ..
-            }) if !cause.margin.is_invalid()
+            })
         ),
-        "a part reaching the axis leaves its floor undecided by sign, got {floor:?}"
+        "a part reaching the axis refuses its floor by sign, got {floor:?}"
     );
 }

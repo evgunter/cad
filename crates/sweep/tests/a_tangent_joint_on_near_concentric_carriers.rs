@@ -121,7 +121,10 @@ fn turned(body: &topo::Body<f64>) -> topo::Body<f64> {
 }
 
 fn up<T: Real>() -> Extrusion<T> {
-    Extrusion::straight(T::from_f64(1.0), ExtrudeSide::Along)
+    Extrusion::Distance {
+        depth: T::from_f64(1.0),
+        side: ExtrudeSide::Along,
+    }
 }
 
 /// **Walls 17ε apart in curvature refuse their join, cusp or smooth.**
@@ -148,7 +151,7 @@ fn a_join_whose_walls_part_in_band_refuses_its_sliver() {
                     ..
                 }) => assert_eq!(
                     escalation.diag().predicate,
-                    geom_brep::WedgeRead::SecondOrder.erased(),
+                    Some(geom_brep::WedgeRead::SecondOrder.erased()),
                     "{what} at {lane}: the walls' second-order arm"
                 ),
                 other => panic!("{what} at {lane}: the join must refuse its sliver, got {other:?}"),

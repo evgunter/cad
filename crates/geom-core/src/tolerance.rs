@@ -99,10 +99,6 @@ pub const SESSION_BOX_EXTENT: f64 = 1e3;
 /// `√3·E` from the origin, and the point no farther than `distance`
 /// from it. The box read as a region about a point, for a reader with
 /// no geometry nearer in hand.
-///
-/// A stated `f64` bound, rounded up. [`crate::Lever::session_box_from`] is
-/// the same length as an arm, from a point held in `T`: it is computed in
-/// `T`, whose enclosure carries its rounding, and is no `f64` bound.
 #[must_use]
 pub fn session_box_reach_from(distance: f64) -> f64 {
     // Each step rounded up: `3f64.sqrt()` is below `√3`, and a rounded
@@ -195,50 +191,11 @@ pub fn admissible(eps: f64, k: f64) -> bool {
 /// the diagonal: `eps ≥ ADMISSION_FLOOR/(k − 1)` is
 /// `reach ≥ SESSION_BOX_DIAGONAL`, up to the rounding of the two
 /// spellings at the boundary itself. The formula; a decision reads it
-/// through [`Tolerance::rounding_reach`] (a run's, [`Tol::rounding_reach`];
-/// a band's, [`crate::Band::rounding_reach`]), and no site states its own.
+/// through the one `Tolerance` door, [`Tolerance::rounding_reach`] (a
+/// run's, [`Tol::rounding_reach`]), and no site states its own.
 #[must_use]
 pub fn rounding_reach(eps: f64, k: f64) -> f64 {
     SESSION_BOX_DIAGONAL * ((k - 1.0) * eps / ADMISSION_FLOOR)
-}
-
-/// **A tolerance's rounding reach, as a length** ([`rounding_reach`]): a
-/// setting of the run, moved by no value of the document, so it enters a
-/// scalar as a constant by its own type's door ([`Self::at`]; the crate
-/// README, DL5.2) and is no bound. Built only from a [`Tolerance`]
-/// or a [`crate::Band`].
-///
-/// ```compile_fail,E0423
-/// let _ = geom_core::RoundingReach(1e6);
-/// ```
-///
-/// ```
-/// use geom_core::Tol;
-/// let reach = Tol::witness().rounding_reach();
-/// assert_eq!(reach.at::<f64>(), reach.get());
-/// ```
-#[derive(Clone, Copy, Debug, PartialEq, PartialOrd)]
-pub struct RoundingReach(f64);
-
-impl RoundingReach {
-    /// The reach at a band's `(ε, K)` ([`crate::Band::rounding_reach`]).
-    pub(crate) fn of_band(band: crate::Band) -> Self {
-        Self(rounding_reach(band.zero(), band.k()))
-    }
-
-    /// The reach in metres, for what decides or reports at `f64`.
-    #[must_use]
-    pub fn get(self) -> f64 {
-        self.0
-    }
-
-    /// The reach at the scalar `T`.
-    #[must_use]
-    pub fn at<T: crate::Real>(self) -> T {
-        // from_f64: door — the rounding reach's one step: a RoundingReach, built only from a
-        //   Tolerance or a Band
-        T::from_f64(self.0)
-    }
 }
 
 /// **The half-extent of the box a carrier's stored extent is asked
@@ -805,11 +762,11 @@ impl Tolerance {
 
     /// **This tolerance's [rounding reach](rounding_reach)**, at its ε
     /// and K: the longest lever a quotient decided at this tolerance may
-    /// carry ([`crate::RigidMotion::least_turn`]'s conditioning). No
-    /// site states its own.
+    /// carry ([`crate::RigidMotion::least_turn`]'s conditioning). The one
+    /// door `R` is read through; no site states its own.
     #[must_use]
-    pub fn rounding_reach(self) -> RoundingReach {
-        RoundingReach(rounding_reach(self.eps, self.k))
+    pub fn rounding_reach(self) -> f64 {
+        rounding_reach(self.eps, self.k)
     }
 
     /// Validates the run's admission rule ([`admissible`]): `eps` finite
@@ -1078,7 +1035,7 @@ impl Tol {
     /// The run's committed [rounding reach](rounding_reach), through
     /// [`Tolerance::rounding_reach`].
     #[must_use]
-    pub fn rounding_reach(self) -> RoundingReach {
+    pub fn rounding_reach(self) -> f64 {
         self.get().rounding_reach()
     }
 }
@@ -1161,7 +1118,7 @@ mod tests {
         }
         let t = Tolerance::with_eps(DEFAULT_EPS);
         assert_eq!(
-            t.rounding_reach().get().to_bits(),
+            t.rounding_reach().to_bits(),
             rounding_reach(DEFAULT_EPS, DEFAULT_K).to_bits(),
             "the door is the formula"
         );

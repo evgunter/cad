@@ -54,9 +54,8 @@
 //! where that text is kept; [`entered`], which reads the Enter that left
 //! a one-line field; `under`, which answers the widget at a point of the
 //! last frame; `begins_at`, which reads a frame's time before it
-//! begins; `drops_driven`, which says why a choice that would drop an
-//! expression is greyed; and `closes_a_path`, which says why a choice
-//! that would close a path is.
+//! begins; and `drops_driven`, which says why a choice that would drop an
+//! expression is greyed.
 //! Every read of Escape is [`escape`]'s, the one record of the field with
 //! the keyboard is [`typing`]'s, and where the keyboard goes on from a
 //! field it left is [`tabbing`]'s.
@@ -74,17 +73,17 @@ pub(crate) mod tabbing;
 pub(crate) mod typing;
 
 use eframe::egui;
-use pncad::document::{Dimension, RecipeNodeId, StepArg};
+use pncad::document::{Dimension, Frame, RecipeNodeId, StepArg};
 use pncad::geom_core::Point2;
 use pncad::profile::{
-    ArcData, ArcMode, ArcSide, ArcSweep, CoordinateAxis, DirectedTarget, Direction, SpecForms,
-    Step, Target, TargetKind, TipState, arc_specs_at,
+    ArcData, ArcMode, ArcSide, ArcSweep, SpecForms, Step, Target, TargetKind, TipState,
+    arc_specs_at,
 };
 use pncad::quantity::{AngleUnit, LengthUnit, UnitDef};
 
 use crate::drafts::{CountOf, Refused};
 use crate::forms::{
-    FieldWriting, MAX_CIRCLE_SPLIT, MIN_CIRCLE_SPLIT, arc_mode_hover, axis_label, side_label,
+    FieldWriting, MAX_CIRCLE_SPLIT, MIN_CIRCLE_SPLIT, arc_mode_meaning, side_label,
     target_kind_meaning, winding_label,
 };
 use crate::props;
@@ -394,10 +393,15 @@ pub(crate) fn sentence_drawn(
                     Mentioned::Node(node) => crate::nodes::node_hover(node),
                     Mentioned::Var(var) => crate::nodes::var_hover(var),
                 }));
-                (
-                    crate::nodes::mention_in(on_screen, mention),
-                    crate::relations::link(on_screen, mention),
-                )
+                // An unnamed variable the document holds reads as its
+                // reader (VR2).
+                let text = match mention.var() {
+                    Some(var) if var.name().is_none() && on_screen.var(var.id()).is_some() => {
+                        crate::props::variable_label(on_screen, var.id())
+                    }
+                    _ => crate::nodes::mention_in(on_screen, mention),
+                };
+                (text, crate::relations::link(on_screen, mention))
             }
         })
         .collect();
@@ -1441,7 +1445,7 @@ type BoxedPreview<'a> = Box<dyn Fn([f64; 3]) -> SessionOp + 'a>;
 /// the only part of the probe's vocabulary that is not the name's.
 pub(crate) fn free_move_gesture<'a>(
     node: RecipeNodeId,
-    frame_of: impl Fn([f64; 3]) -> crate::session::ProbeFrame + Copy + 'a,
+    frame_of: impl Fn([f64; 3]) -> Frame + Copy + 'a,
 ) -> ProbeOps<'a> {
     let name = FreeMoveName { node };
     let gesture = GestureName::FreeMove(name);
@@ -2409,7 +2413,7 @@ fn typed_count(
     let formula =
         crate::session::parse_in(&scope(), text).map_err(|refused| words(refused.into()))?;
     // Any slot that is a count answers alike, and its words name none.
-    slot_admits(SlotId::VDegree, sketch::ReadAs::default(), &formula)
+    slot_admits(SlotId::VDegree, &formula)
         .map_err(|error| words(Refusal::Edit(Box::new(error))))?;
     let count = if formula.is_zero() {
         0
@@ -2622,11 +2626,6 @@ pub(crate) trait ArgDoors {
     fn doors(&mut self, _ui: &mut egui::Ui, _row: usize) -> bool {
         false
     }
-    /// What the steps are read as: a path takes no step that closes it
-    /// ([`closes_a_path`]).
-    fn read_as(&self) -> sketch::ReadAs {
-        sketch::ReadAs::Loops
-    }
     /// **The arguments of row `row` that an expression drives.** A
     /// choice whose step would not have one is greyed
     /// ([`drops_driven`]). None where no row is held to a document.
@@ -2641,15 +2640,6 @@ pub(crate) trait ArgDoors {
     /// What row `row`'s arguments say under the row once it is drawn:
     /// a door opened from its menu, and its notes.
     fn under(&mut self, ui: &mut egui::Ui, row: usize);
-}
-
-/// **Why a path does not take what closes a loop**, where `read` is one:
-/// what a verb or an end that closes is greyed with.
-pub(crate) fn closes_a_path(read: sketch::ReadAs) -> Option<String> {
-    match read {
-        sketch::ReadAs::Loops => None,
-        sketch::ReadAs::Path => Some("a path ends open, and this closes it".to_owned()),
-    }
 }
 
 /// **Why a step's change from the arguments `was` to `now` is refused**,
@@ -2866,16 +2856,26 @@ pub(crate) fn target_fields(
     admitted: Option<&Admitted<'_, TargetKind>>,
     target: &mut Target<f64>,
 ) {
-    let before = target.kind();
+    let mut kind = target.kind();
+    let before = kind;
     let coordinates = [
         twin(second, StepArg::TargetX, StepArg::Target2X),
         twin(second, StepArg::TargetY, StepArg::Target2Y),
     ];
-    let holds = |option: TargetKind| match option {
-        TargetKind::Point => coordinates.to_vec(),
-        TargetKind::Start | TargetKind::StartArriving => Vec::new(),
+    let driven = args.driven(row);
+    let drops = |option: TargetKind| match option {
+        TargetKind::Point => None,
+        TargetKind::Start | TargetKind::StartArriving => {
+            drops_driven(&driven, &coordinates, &[], option.phrase())
+        }
     };
-    let kind = target_kind_picker(ui, salt, (&*args, row), admitted, before, holds);
+    let least = widest(ui, TargetKind::ALL.iter().map(|kind| kind.phrase()));
+    combo(ui, ("path_target", salt), kind.phrase(), least).show_ui(ui, |ui| {
+        for &option in TargetKind::ALL {
+            let says = (option.phrase(), target_kind_meaning(option));
+            offer(ui, (admitted, &drops), &mut kind, option, says);
+        }
+    });
     if kind != before {
         *target = sketch::fresh_target(kind);
     }
@@ -2885,174 +2885,12 @@ pub(crate) fn target_fields(
     }
 }
 
-/// The picker of a target's form, and the form it now stands at. `holds`
-/// is [`arg_picker`]'s: the arguments the step has under each.
-fn target_kind_picker(
-    ui: &mut egui::Ui,
-    salt: &str,
-    (args, row): (&dyn ArgDoors, usize),
-    admitted: Option<&Admitted<'_, TargetKind>>,
-    mut kind: TargetKind,
-    holds: impl Fn(TargetKind) -> Vec<StepArg>,
-) -> TargetKind {
-    let read = args.read_as();
-    let choice = |option: TargetKind| {
-        let refused = match option {
-            TargetKind::Point => None,
-            TargetKind::Start | TargetKind::StartArriving => closes_a_path(read),
-        };
-        ArgChoice {
-            label: option.phrase(),
-            meaning: target_kind_meaning(option).to_owned(),
-            refused,
-        }
-    };
-    arg_picker(
-        ui,
-        ("path_target", salt),
-        (args, row),
-        admitted,
-        &mut kind,
-        TargetKind::ALL,
-        (choice, holds),
-    );
-    kind
-}
-
-/// **`arc_onto`'s target**: where the arc ends, as [`target_fields`] says
-/// it, then the direction it arrives along, but where the start's own is
-/// taken.
-///
-/// Switching where it ends keeps the direction where both forms write
-/// one; from the form that writes none, a fresh one is written. A profile
-/// row whose end switched is then placed again ([`sketch::replaced`]),
-/// which off a direction bound before it takes the arrival that direction
-/// asks for in its place. Switching the direction's form keeps the
-/// direction.
-fn directed_target_fields(
-    ui: &mut egui::Ui,
-    salt: &str,
-    (args, row): (&mut dyn ArgDoors, usize),
-    target: &mut DirectedTarget<f64>,
-) {
-    let (x, y) = (StepArg::TargetX, StepArg::TargetY);
-    let writes = |toward: bool| {
-        if toward {
-            vec![StepArg::DirX, StepArg::DirY]
-        } else {
-            vec![StepArg::AngleVal]
-        }
-    };
-    let before = target.kind();
-    // The form a direction is written in, or would be.
-    let form = target.dir().unwrap_or_else(sketch::fresh_direction);
-    let was = matches!(form, Direction::Toward { .. });
-    let holds = |option: TargetKind| match option {
-        TargetKind::Point => [vec![x, y], writes(was)].concat(),
-        TargetKind::Start => writes(was),
-        TargetKind::StartArriving => Vec::new(),
-    };
-    let kind = target_kind_picker(ui, salt, (&*args, row), None, before, holds);
-    if kind != before {
-        *target = sketch::re_ended(target, sketch::fresh_target(kind));
-    }
-    if let DirectedTarget::Point { p, .. } = target {
-        point_args(ui, args, row, (x, y), p);
-    }
-    let (DirectedTarget::Point { dir, .. } | DirectedTarget::Start { dir }) = target else {
-        return;
-    };
-    let mut toward = was;
-    let choice = |toward: bool| {
-        let (label, meaning) = if toward {
-            (
-                "arriving toward",
-                "the direction the arc arrives along, as exact x and y components",
-            )
-        } else {
-            (
-                "arriving at angle",
-                "the direction the arc arrives along, as an angle",
-            )
-        };
-        ArgChoice {
-            label,
-            meaning: meaning.to_owned(),
-            refused: None,
-        }
-    };
-    arg_picker(
-        ui,
-        ("path_arrival", salt),
-        (&*args, row),
-        None,
-        &mut toward,
-        &[false, true],
-        (choice, writes),
-    );
-    if toward != was {
-        *dir = sketch::in_the_other_form(*dir);
-    }
-    match dir {
-        Direction::Angle(angle) => number_arg(ui, args, row, StepArg::AngleVal, "angle", angle),
-        Direction::Toward { dx, dy } => {
-            number_arg(ui, args, row, StepArg::DirX, "dx", dx);
-            number_arg(ui, args, row, StepArg::DirY, "dy", dy);
-        }
-    }
-}
-
 /// **What the lattice takes at a tip**, for one picker: the state (the
 /// words a greyed-out choice is explained with) and the test a choice
 /// has to pass.
 pub(crate) struct Admitted<'a, V> {
     state: TipState,
     admits: Box<dyn Fn(V) -> bool + 'a>,
-}
-
-/// **One choice of a picker that changes which arguments a step has**
-/// ([`arg_picker`]).
-struct ArgChoice<'a> {
-    /// The choice as it is picked.
-    label: &'a str,
-    /// What it says on hover.
-    meaning: String,
-    /// Why it is not taken here, where something but the tip and the
-    /// step's expressions says so.
-    refused: Option<String>,
-}
-
-/// **A picker whose choice changes which arguments row `row` has**: the
-/// one door of these, so each states what the step holds under a choice,
-/// and one that would drop an expression is greyed ([`drops_driven`]).
-fn arg_picker<'a, V: Copy + PartialEq>(
-    ui: &mut egui::Ui,
-    id: impl core::hash::Hash + core::fmt::Debug,
-    (args, row): (&dyn ArgDoors, usize),
-    admitted: Option<&Admitted<'_, V>>,
-    chosen: &mut V,
-    options: &[V],
-    (choice, holds): (impl Fn(V) -> ArgChoice<'a>, impl Fn(V) -> Vec<StepArg>),
-) {
-    let (was, driven) = (*chosen, args.driven(row));
-    let least = widest(ui, options.iter().map(|&option| choice(option).label));
-    combo(ui, id, choice(was).label, least).show_ui(ui, |ui| {
-        for &option in options {
-            let ArgChoice {
-                label,
-                meaning,
-                refused,
-            } = choice(option);
-            let drops = |_| {
-                refused.clone().or_else(|| {
-                    (!driven.is_empty())
-                        .then(|| drops_driven(&driven, &holds(was), &holds(option), label))
-                        .flatten()
-                })
-            };
-            offer(ui, (admitted, &drops), chosen, option, (label, &meaning));
-        }
-    });
 }
 
 /// One picker choice: offered when the lattice takes it here (or when
@@ -3161,26 +2999,22 @@ pub(crate) fn arc_fields(
         Some((_, forms)) => sketch::fresh_arc_in(mode, forms),
         None => sketch::fresh_arc(mode),
     };
-    let read = args.read_as();
-    let choice = |option: ArcMode| ArgChoice {
-        label: option.phrase(),
-        meaning: arc_mode_hover(option, read),
-        refused: None,
+    let (driven, has) = (args.driven(row), sketch::arc_args(spec, second));
+    let drops = |mode: ArcMode| {
+        (!driven.is_empty())
+            .then(|| {
+                let now = sketch::arc_args(&fresh(mode), second);
+                drops_driven(&driven, &has, &now, mode.phrase())
+            })
+            .flatten()
     };
-    let was = &*spec;
-    let holds = |option: ArcMode| match option == before {
-        true => sketch::arc_args(was, second),
-        false => sketch::arc_args(&fresh(option), second),
-    };
-    arg_picker(
-        ui,
-        ("arc_mode", salt),
-        (&*args, row),
-        modes.as_ref(),
-        &mut mode,
-        ArcMode::ALL,
-        (choice, holds),
-    );
+    let least = widest(ui, ArcMode::ALL.iter().map(|mode| mode.phrase()));
+    combo(ui, ("arc_mode", salt), mode.phrase(), least).show_ui(ui, |ui| {
+        for &option in ArcMode::ALL {
+            let says = (option.phrase(), arc_mode_meaning(option));
+            offer(ui, (modes.as_ref(), &drops), &mut mode, option, says);
+        }
+    });
     if mode != before {
         *spec = fresh(mode);
     }
@@ -3227,9 +3061,6 @@ pub(crate) fn arc_fields(
             let len_arg = twin(second, StepArg::ArcLenVal, StepArg::ArcLenVal2);
             number_arg(ui, args, row, len_arg, "arc length", len);
         }
-        ArcData::End { target } => {
-            target_fields(ui, salt, (args, row, second), targets, target);
-        }
     }
 }
 
@@ -3275,10 +3106,6 @@ impl ArgDoors for FirstField<'_> {
 
     fn doors(&mut self, ui: &mut egui::Ui, row: usize) -> bool {
         self.doors.doors(ui, row)
-    }
-
-    fn read_as(&self) -> sketch::ReadAs {
-        self.doors.read_as()
     }
 
     fn driven(&self, row: usize) -> Vec<StepArg> {
@@ -3339,7 +3166,7 @@ pub(crate) fn path_step_fields(
     const POINT: (StepArg, StepArg) = (StepArg::PointX, StepArg::PointY);
     const CENTRE: (StepArg, StepArg) = (StepArg::CenterX, StepArg::CenterY);
     match step {
-        Step::Start(point) | Step::At(point) => point_args(ui, args, row, POINT, point),
+        Step::At(point) => point_args(ui, args, row, POINT, point),
         Step::FarEndTo(point) => {
             ui.label("far end");
             point_args(ui, args, row, POINT, point);
@@ -3351,43 +3178,13 @@ pub(crate) fn path_step_fields(
             number_arg(ui, args, row, StepArg::DirY, "dy", dy);
         }
         Step::Line(length) => number_arg(ui, args, row, StepArg::Length, "length", length),
-        Step::LineToCoordinate { axis, at } => {
-            let before = *axis;
-            // The coordinate of the leg's end that is written.
-            let written = |axis| match axis {
-                CoordinateAxis::X => StepArg::TargetX,
-                CoordinateAxis::Y => StepArg::TargetY,
-            };
-            arg_picker(
-                ui,
-                ("coordinate_axis", salt),
-                (&*args, row),
-                None,
-                axis,
-                &[CoordinateAxis::X, CoordinateAxis::Y],
-                (
-                    |axis| ArgChoice {
-                        label: axis_label(axis),
-                        meaning: format!("Runs along the heading to where {axis} is this"),
-                        refused: None,
-                    },
-                    |axis| vec![written(axis)],
-                ),
-            );
-            // The two coordinates do not share a number, as the arc modes
-            // do not ([`arc_fields`]).
-            if *axis != before
-                && let Step::LineToCoordinate { at: fresh, .. } =
-                    sketch::fresh_step(pncad::profile::Verb::LineToCoordinate)
-            {
-                *at = fresh;
-            }
-            let label = axis.to_string();
-            number_arg(ui, args, row, written(*axis), &label, at);
-        }
         Step::Fillet { radius } => number_arg(ui, args, row, StepArg::Radius, "fillet r", radius),
-        Step::LineTo(target) => target_fields(ui, salt, (args, row, false), None, target),
-        Step::ArcOnto(target) => directed_target_fields(ui, salt, (args, row), target),
+        Step::LineTo(target)
+        | Step::ContinueTo(target)
+        | Step::TangentArcTo(target)
+        | Step::ArcOnto(target) => {
+            target_fields(ui, salt, (args, row, false), None, target);
+        }
         Step::ArcTo(spec) => arc_fields(ui, salt, "", (args, row, false), at(0), spec),
         Step::EllipseTo {
             c,
@@ -3880,14 +3677,19 @@ pub(crate) fn doors_list(ui: &mut egui::Ui, doors: &ValueDoors) -> Option<DoorPi
 /// **The words a trial leaves where no one press does an act**: greyed,
 /// as [`gated_button`] is, while they are the last run's and this one's
 /// answer `waits`, which their hover says.
-pub(crate) fn trial_words(ui: &mut egui::Ui, words: &str, waits: Option<String>, theme: &Theme) {
+pub(crate) fn trial_words(
+    ui: &mut egui::Ui,
+    words: &str,
+    waits: Option<crate::generation::Waits>,
+    theme: &Theme,
+) {
     let said = ui
         .add_enabled_ui(waits.is_none(), |ui| {
             message_toned(ui, words, theme, crate::frame::Tone::Advisory)
         })
         .inner;
     if let Some(waits) = waits {
-        said.on_disabled_hover_text(waits);
+        said.on_disabled_hover_text(waits.words());
     }
 }
 
@@ -4154,7 +3956,6 @@ mod roster_tests {
             "under",
             "begins_at",
             "drops_driven",
-            "closes_a_path",
         ];
         found.sort_unstable();
         let mut named_sorted = named;
@@ -4246,7 +4047,6 @@ mod roster_tests {
                 "app.rs",
                 "app/leave.rs",
                 "pane/create.rs",
-                "pane/loft.rs",
                 "pane/profile.rs",
                 "pane/properties.rs",
                 "pane/status.rs",
@@ -4853,7 +4653,7 @@ mod tests {
     };
     use crate::session::{SessionOp, ValueGestureName};
     use eframe::egui;
-    use pncad::document::{LineMove, RecipeNodeId, SlotId};
+    use pncad::document::{Frame, LineMove, RecipeNodeId, SlotId};
 
     const NODE: RecipeNodeId = RecipeNodeId::new(0, 7);
 
@@ -5088,9 +4888,7 @@ mod tests {
             let mut output = ctx.run_ui(input, |ui| {
                 let laid_out = ui.horizontal(|ui| match vocabulary {
                     Vocabulary::FreeMove => {
-                        let frame_of = |mm: [f64; 3]| {
-                            editor_core::test_support::shift(mm.map(|v| v * 1.0e-3)).into()
-                        };
+                        let frame_of = |mm: [f64; 3]| Frame::translation(mm.map(|v| v * 1.0e-3));
                         let ProbeOps { gesture, typed } = free_move_gesture(NODE, frame_of);
                         let writing = crate::forms::FieldWriting::of(
                             pncad::document::Dimension::Length,
@@ -5224,7 +5022,7 @@ mod tests {
             .expect("the pointer drag moved the component it is holding");
 
         let mut emitted: Vec<&'static str> = Vec::new();
-        let mut steered: Option<pncad::geom_core::RigidMotion<f64>> = None;
+        let mut steered: Option<Frame> = None;
         // Tab walks the focus over the three components and the
         // surrounding chrome; the bound is a budget, not a measurement
         // of where the focus lands on any particular step.
@@ -5233,11 +5031,10 @@ mod tests {
             let bumped = probe.key(egui::Key::ArrowUp);
             emitted.extend(bumped.iter().map(kind));
             if let Some(frame) = bumped.iter().find_map(|op| match op {
-                SessionOp::PreviewFreeMove { frame, .. } => frame.motion().ok(),
+                SessionOp::PreviewFreeMove { frame, .. } => Some(*frame),
                 _ => None,
             }) && frame
-                .origin()
-                .to_array()
+                .translation
                 .iter()
                 .enumerate()
                 .any(|(axis, moved)| axis != held && *moved != 0.0)
@@ -5256,10 +5053,10 @@ mod tests {
              frames under the held drag carried {emitted:?}"
         );
         assert!(
-            steered.origin().to_array()[held] != 0.0,
+            steered.translation[held] != 0.0,
             "and what it previews is the WHOLE frame — the pointer's own component is \
              still in it, at {:?}",
-            steered.origin().to_array()
+            steered.translation
         );
     }
 
@@ -5459,12 +5256,10 @@ mod tests {
             named.windows(2).all(|pair| pair[0] == pair[1]),
             "the typed triple drove more than one gesture: {named:?}"
         );
-        let drawn = free_move_gesture(NODE, |mm: [f64; 3]| {
-            editor_core::test_support::shift(mm).into()
-        })
-        .gesture
-        .commit
-        .names_gesture();
+        let drawn = free_move_gesture(NODE, |mm: [f64; 3]| Frame::translation(mm))
+            .gesture
+            .commit
+            .names_gesture();
         assert_eq!(
             named.first(),
             drawn.as_ref(),
@@ -5486,7 +5281,7 @@ mod field_tests {
 
     use super::{install_number_formatter, number_field, number_text};
     use eframe::egui;
-    use pncad::document::RecipeNodeId;
+    use pncad::document::{Frame, RecipeNodeId};
 
     /// **Every text a frame painted** — what a person actually reads
     /// off the row.
@@ -5602,9 +5397,8 @@ mod field_tests {
                     .into_iter()
                     .fold(0.0, f32::max)
                 });
-                let frame_of = |shown: [f64; 3]| {
-                    editor_core::test_support::shift(shown.map(|v| writing.authored(v))).into()
-                };
+                let frame_of =
+                    |shown: [f64; 3]| Frame::translation(shown.map(|v| writing.authored(v)));
                 let super::ProbeOps { gesture, typed } =
                     super::free_move_gesture(RecipeNodeId::new(0, 7), frame_of);
                 let panel = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(pane, 100.0));
@@ -5687,9 +5481,7 @@ mod field_tests {
         let mut shown = over.map(crate::props::FieldNumber::shown);
         let ctx = egui::Context::default();
         let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
-            let frame_of = |shown: [f64; 3]| {
-                editor_core::test_support::shift(shown.map(|v| writing.authored(v))).into()
-            };
+            let frame_of = |shown: [f64; 3]| Frame::translation(shown.map(|v| writing.authored(v)));
             let super::ProbeOps { gesture, typed } =
                 super::free_move_gesture(RecipeNodeId::new(0, 7), frame_of);
             ui.horizontal(|ui| {
@@ -6350,7 +6142,6 @@ mod value_field_tests {
                     profile: profile.into(),
                     distance: Formula::written_length(WrittenLength::canonical_in(canonical, MM))
                         .expect("a finite written length"),
-                    slide: pncad::document::straight(),
                 },
                 tol,
             );
@@ -7891,11 +7682,7 @@ pub(crate) fn offer_controls_on_a_line(
             continue;
         };
         let room = (room - (ui.cursor().left() - begun)).max(OFFER_FLOOR);
-        let says = match offer {
-            Offer::Commit(commit) => commit.hover,
-            _ => None,
-        };
-        if cut_button(ui, (label, says), took.is_none(), room) && taken.is_none() {
+        if cut_button(ui, label, took.is_none(), room) && taken.is_none() {
             taken = took;
         }
     }
@@ -7903,14 +7690,9 @@ pub(crate) fn offer_controls_on_a_line(
 }
 
 /// A button no wider than `room`, its label whole on hover where it is
-/// cut, and what it `says` beside that; greyed with why while its act is
-/// being `checked`. Whether it was clicked.
-fn cut_button(
-    ui: &mut egui::Ui,
-    (label, says): (&str, Option<&str>),
-    checked: bool,
-    room: f32,
-) -> bool {
+/// cut; greyed with why while its act is being `checked`. Whether it was
+/// clicked.
+fn cut_button(ui: &mut egui::Ui, label: &str, checked: bool, room: f32) -> bool {
     let font = egui::TextStyle::Button.resolve(ui.style());
     let wide = ui
         .painter()
@@ -7919,15 +7701,13 @@ fn cut_button(
         .x
         + 2.0 * ui.spacing().button_padding.x;
     let cut = wide > room;
-    let why = crate::nodes::Waits::TRIAL;
+    let why = crate::generation::Waits::Trial.words();
     let blocked = match (checked, cut) {
         (false, _) => None,
         (true, false) => Some(why.to_owned()),
         (true, true) => Some(format!("{label}\n{why}")),
     };
-    let hover: Vec<&str> = cut.then_some(label).into_iter().chain(says).collect();
-    let hover = (!hover.is_empty()).then(|| hover.join("\n"));
-    let live = hover.as_deref();
+    let live = cut.then_some(label);
     if !cut {
         return gated_button(ui, egui::Button::new(label), blocked.as_deref(), live);
     }
@@ -8032,15 +7812,7 @@ fn offer_labelled(
         })
     };
     match offer {
-        Offer::Commit(commit) => {
-            let button = button(ui)?;
-            match commit.hover {
-                Some(says) => button.on_hover_text(says),
-                None => button,
-            }
-            .clicked()
-            .then(|| Taken::Op(commit.op.clone()))
-        }
+        Offer::Commit(commit) => button(ui)?.clicked().then(|| Taken::Op(commit.op.clone())),
         Offer::Lead(lead) => {
             let button = button(ui)?;
             match loses(lead) {
@@ -8052,7 +7824,12 @@ fn offer_labelled(
         }
         Offer::Checking(label) => {
             let button = egui::Button::new(label.as_str()).wrap();
-            gated_button(ui, button, Some(crate::nodes::Waits::TRIAL), None);
+            gated_button(
+                ui,
+                button,
+                Some(crate::generation::Waits::Trial.words()),
+                None,
+            );
             None
         }
         Offer::Unoffered(act) => {
@@ -8063,7 +7840,7 @@ fn offer_labelled(
             trial_words(
                 ui,
                 act.words(),
-                Some(crate::nodes::Waits::TRIAL.to_owned()),
+                Some(crate::generation::Waits::Trial),
                 theme,
             );
             None
@@ -8322,9 +8099,7 @@ mod sentence_tests {
         let mut session = DocSession::inline(doc, pncad::tolerance::witness());
         session.perform(SessionOp::AddProfile {
             loops: vec![
-                pncad::document::LoopProgram::circle(0.02, 0.0, 0.005)
-                    .expect("a finite circle")
-                    .into(),
+                pncad::document::LoopProgram::circle(0.02, 0.0, 0.005).expect("a finite circle"),
             ],
         });
         let added = *session

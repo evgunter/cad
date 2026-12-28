@@ -6,7 +6,7 @@ status: parked
 opened: 2026-12-20
 priority: P1
 cost: H
-blocked_on: [the-contact-reader-has-no-arm-at-a-pinned-corner-that-is-an-apex, rational-lens-walls-crossings-are-unread-at-interval, the-slow-sets-elbows-and-full-turn-pinned-vertex-are-refused-at-rest, an-end-on-a-collapsed-side-is-conceded-by-its-coefficients-not-its-side, a-pinned-arcs-control-points-part-by-an-ulp-beside-its-corner, 10036]
+blocked_on: [a-ruled-walls-collapsed-corner-reads-no-crossing-arm, the-contact-reader-has-no-arm-at-a-pinned-corner-that-is-an-apex, rational-lens-walls-crossings-are-unread-at-interval, a-plane-cut-near-a-cone-apex-is-refused-at-rest-at-eps-1e-6, the-slow-sets-elbows-and-full-turn-pinned-vertex-are-refused-at-rest, the-skinned-scenes-twisted-loft-is-refused-at-rest-its-arms-unread]
 ---
 
 Ev's answer to PR 9374's question 2: an edge the whole-edge contact
@@ -43,14 +43,13 @@ The refusal itself is kept as a patch,
 (the inverse of PR 9707's commit `f8b260f538`).
 
 **Blocked on** these rows, each red under the refusal:
-- `an-end-on-a-collapsed-side-is-conceded-by-its-coefficients-not-its-side`
-  (the ruled collapsed corner's end, at `f64` and at `Interval`)
-- `a-pinned-arcs-control-points-part-by-an-ulp-beside-its-corner`
+- `a-ruled-walls-collapsed-corner-reads-no-crossing-arm` (the ruled
+  collapsed corner, and the same corner at `Interval`)
 - `the-contact-reader-has-no-arm-at-a-pinned-corner-that-is-an-apex`
 - `rational-lens-walls-crossings-are-unread-at-interval`
+- `a-plane-cut-near-a-cone-apex-is-refused-at-rest-at-eps-1e-6`
 - `the-slow-sets-elbows-and-full-turn-pinned-vertex-are-refused-at-rest`
-- PR 10036, for the twisted loft's struts at `Interval`
-  (`two-walls-rows-held-in-enclosures-read-no-one-net`)
+- `the-skinned-scenes-twisted-loft-is-refused-at-rest-its-arms-unread`
 
 **A false `Intersection` under it, 2026-12-22** (the audit of LEVER's spline tube check, on `oneround/ev-definite-sign` at `b0a400f7a6`; one lane's measurement, not yet reviewed). At certification, `certify.rs`'s `edge_contact` maps `WedgeRefusal::InBand` to `Ok(())`, so an analytic pair whose whole-edge reading is in band certifies on its seven interior samples, which C7 says never establish a class between them.
 - **Witness** (`f64`, ε 1e-9, reach 1): the plane z = 0 and a unit cylinder whose axis leans γ off the plane; the ellipse built by `ellipse_anchored` at the near vertex, over ψ in (−1e-4, 1.5e-4). The faces' sine at the vertex is sin γ.
@@ -58,19 +57,3 @@ The refusal itself is kept as a patch,
 - γ = 1e-10 and 1e-12: every interior sample is definite (least about 6e-6, levered), `pair_contact_class` answers in band (`contact_crossing`), and `EdgeCurve::certify` answers `Ok`: an `Intersection` whose sine is 1e-10 at an interior point.
 - **Where it matters:** analytic pairs on a closed-form carrier have no other whole-span proof. The other lanes each run a tube or an exact row reading.
 - **Not known yet:** whether a public door can mint this edge, and which selector the witness carries (a structural one owes no transversality margin). The lane is asked both.
-
-## 2026-12-26: a plain wrapped loft is a witness
-
-Found by the review of PR 11357, which lets a selection ask which way an
-edge turns and refuses where the body keeps no class. A hexagon of radius
-1 lofted to an octagon of radius 0.8 a metre up, `LoftMatch::Wrap`,
-v-degree 1, at `f64` and the default ε, finishes with 28 edges, of which 2
-keep no class. Both are seams between two spline walls. The other 12 seams
-read convex, with the same role and the same kinds of face, so an author
-who asks for this loft's sharp edges is refused and has no predicate that
-parts the two from the rest. A circle wrapped to a square refuses too, and
-so does a square to a polygon to a circle. The first is pinned by
-`a_wrapped_lofts_unread_seams_are_like_its_read_ones`
-(`crates/editor-core/tests/an_edges_turn_is_its_angle_of_material.rs`),
-which goes red when these seams are read. What leaves them unread was not
-looked at.

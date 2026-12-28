@@ -29,7 +29,10 @@ fn extrude_on(
         .unwrap();
     let body = extrude(
         &profile,
-        Extrusion::straight(depth, ExtrudeSide::Along),
+        Extrusion::Distance {
+            depth,
+            side: ExtrudeSide::Along,
+        },
         Tol::witness(),
     )
     .unwrap()

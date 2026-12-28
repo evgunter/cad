@@ -21,7 +21,7 @@ use crate::props::AtRestPolicy;
 
 /// One loop of a face as [`loop_windings`] reads it off the walk.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct ChartWinding {
+pub struct LoopWinding {
     /// The loop.
     pub r#loop: LoopKey,
     /// Some joint of the loop lies on the chart's singular set (a
@@ -183,7 +183,7 @@ pub fn loop_windings<T: AtRestPolicy>(
     face: FaceKey,
     chart: &Surface<T>,
     band: Band,
-) -> Result<Vec<ChartWinding>, PcurveMintError> {
+) -> Result<Vec<LoopWinding>, PcurveMintError> {
     let view = body.face(face).ok_or(PcurveMintError::Stale {
         role: "face",
         key: EntityId::Face(face),
@@ -196,18 +196,14 @@ pub fn loop_windings<T: AtRestPolicy>(
         let read = read_loop(face, cycle, (chart, described), period, band)?;
         out.push(match read.singular {
             Some((half_edge, Some(cause))) => {
-                return Err(PcurveMintError::Escalated {
-                    half_edge,
-                    cause,
-                    asks: super::UndecidedPcurve::Side,
-                });
+                return Err(PcurveMintError::Escalated { half_edge, cause });
             }
-            Some((_, None)) => ChartWinding {
+            Some((_, None)) => LoopWinding {
                 r#loop: lp,
                 singular: true,
                 zero: false,
             },
-            None => ChartWinding {
+            None => LoopWinding {
                 r#loop: lp,
                 singular: false,
                 zero: Winding::of(read.elements).is_zero(),
@@ -239,12 +235,10 @@ pub fn loop_windings<T: AtRestPolicy>(
 ///    A face a null edge holds open ([`held_open`]) is not derived: the
 ///    edge has no carrier to derive from, and the scaffold is tier 2's
 ///    finding at rest.
-/// 2. **A face that stores some of its rows** says why the others are
-///    missing, once: the derivation's refusal where it refuses, and each
-///    gap ([`PcurveMintError::MissingCache`]) where the rows derive, are
-///    not owed, or are not derived at all (a face a null edge holds
-///    open). The rows it does store are measured as a complete face's are,
-///    below.
+/// 2. **A face that stores some of its rows** reports each gap
+///    ([`PcurveMintError::MissingCache`]), and the derivation's refusal
+///    where it refuses; the rows it does store are measured as a
+///    complete face's are, below.
 /// 3. **Every stored row states its edge's interval**
 ///    ([`PcurveMintError::RowInterval`] where it does not — a row left
 ///    from before a split or a carrier swap) **and is re-certified**
@@ -395,16 +389,11 @@ pub(crate) fn pcurve_pass<T: AtRestPolicy>(body: &Body<T>, band: Band) -> Pcurve
                 }
                 continue;
             }
-            // One finding a cause: rows that cannot be derived are missing
-            // for the derivation's refusal, and rows that can are the
-            // producer's own gaps.
-            match refusal.filter(|e| !not_owed::<T>(e)) {
-                Some(e) => findings.push(e),
-                None => {
-                    findings.extend(stored.gaps.iter().map(|gap| PcurveMintError::MissingCache {
-                        half_edge: gap.half_edge,
-                    }));
-                }
+            findings.extend(stored.gaps.iter().map(|gap| PcurveMintError::MissingCache {
+                half_edge: gap.half_edge,
+            }));
+            if let Some(e) = refusal.filter(|e| !not_owed::<T>(e)) {
+                findings.push(e);
             }
         }
         let cycles: Vec<Vec<HalfEdgeKey>> =

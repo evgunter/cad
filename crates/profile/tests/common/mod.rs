@@ -11,15 +11,13 @@
 #![allow(unreachable_pub)] // why: root Cargo.toml, the `unreachable_pub` stanza
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-pub mod plane_differential;
-
 use geom_core::Tol;
 use geom_core::{Arc2, Point2, Real};
 use profile::RawLoop;
 use profile::{
-    ArcData, ArcSweep, Center, ClosedLoop, ConstructedLoop, CornerReason, CornerRefusal, End,
-    FilletLeg, FilletLegCarrier, LegFit, Open, OverrunLegs, PathError, Profile, ProfileLoop,
-    Segment, SketchPlane, Start, Target, start, test_support::bulge_loop,
+    ArcSweep, Center, ClosedLoop, ConstructedLoop, CornerReason, CornerRefusal, FilletLeg,
+    FilletLegCarrier, LegFit, Open, OverrunLegs, PathError, Profile, ProfileLoop, Segment,
+    SketchPlane, Start, test_support::bulge_loop,
 };
 
 /// The quarter tangent `tan(Δθ/4)` a stored segment's sweep reads as —
@@ -488,7 +486,8 @@ pub fn bracket() -> ProfileLoop<f64> {
 
 /// [`bracket`], keeping the joints its fillet constructed.
 pub fn bracket_constructed() -> ConstructedLoop<f64> {
-    let closed = start(Point2::new(0.0, 0.0))
+    let closed = Open
+        .at(Point2::new(0.0, 0.0))
         .line_to(Point2::new(3.0, 0.0), Tol::witness())
         .expect("bottom side")
         .line_to(Point2::new(3.0, 1.0), Tol::witness())
@@ -691,15 +690,7 @@ pub fn assert_runs_ride_their_carriers(closed: &ClosedLoop<f64>) {
         };
         let what = format!("segment {k} is {p}");
         match (carrier, segs[k]) {
-            // An `End` whose target is on the heading's line authors
-            // that ray.
-            (
-                None
-                | Some(ArcData::End {
-                    target: Target::Point(_),
-                }),
-                Segment::Line,
-            ) => {
+            (None, Segment::Line) => {
                 let across = tx * (other.y - s.y) - ty * (other.x - s.x);
                 assert!(
                     across.abs() <= reach,
@@ -745,10 +736,7 @@ pub fn assert_runs_ride_their_carriers(closed: &ClosedLoop<f64>) {
                         assert_eq!(sweep > 0.0, left, "{what} but winds against {side:?}");
                         if left { r } else { -r }
                     }
-                    ArcData::Via { q, .. }
-                    | ArcData::End {
-                        target: Target::Point(q),
-                    } => through(q),
+                    ArcData::Via { q, .. } => through(q),
                     ArcData::Bulge {
                         target: Target::Point(q),
                         b,
@@ -756,8 +744,8 @@ pub fn assert_runs_ride_their_carriers(closed: &ClosedLoop<f64>) {
                         assert_eq!(sweep > 0.0, b > 0.0, "{what} but winds against b = {b}");
                         through(q)
                     }
-                    ArcData::Bulge { target, .. } | ArcData::End { target } => {
-                        panic!("{what}: {spec:?} at a {target:?} target authors no side")
+                    ArcData::Bulge { target, .. } => {
+                        panic!("{what}: a bulge spec with a {target:?} target authors no circle")
                     }
                 };
                 // A centre on the fillet arc's left winds the side's
@@ -896,7 +884,7 @@ pub fn assert_bit_identical(lowered: &ConstructedLoop<f64>, replayed: &Construct
 /// program is the table's own output.
 pub fn coverage_corpus() -> Vec<ClosedLoop<f64>> {
     use profile::{ArcLen, ArcSide, Bulge, Center, Radius, Stretched, Sweep, Via};
-    use std::f64::consts::{FRAC_1_SQRT_2, FRAC_PI_2, FRAC_PI_8, PI};
+    use std::f64::consts::{FRAC_PI_2, FRAC_PI_8, PI};
 
     // 1. The fused entry verb, the plain binders and the straight legs.
     let fused = Open
@@ -921,7 +909,8 @@ pub fn coverage_corpus() -> Vec<ClosedLoop<f64>> {
 
     // 2. An endpoint-free sharp leg, ray extension, an arc arrival and
     //    the mid-chain Radius arc extension.
-    let walk = start(Point2::new(0.0, 0.0))
+    let walk = Open
+        .at(Point2::new(0.0, 0.0))
         .angle(0.0, Tol::witness())
         .unwrap()
         .arc_to(
@@ -933,7 +922,6 @@ pub fn coverage_corpus() -> Vec<ClosedLoop<f64>> {
             Tol::witness(),
         )
         .unwrap()
-        .tangent()
         .fillet(0.2, Tol::witness())
         .unwrap()
         .at(Point2::new(4.0, 3.0), Tol::witness())
@@ -950,7 +938,6 @@ pub fn coverage_corpus() -> Vec<ClosedLoop<f64>> {
             Tol::witness(),
         )
         .unwrap()
-        .tangent()
         .arc_fillet(
             Radius {
                 r: 3.0,
@@ -973,7 +960,8 @@ pub fn coverage_corpus() -> Vec<ClosedLoop<f64>> {
     //    refuses — `.tangent()` is its recourse) and ±π (the reverse
     //    class), so substituting any other director moves real geometry
     //    and the round-trip reddens on the first vertex it reaches.
-    let turned = start(Point2::new(0.0, 0.0))
+    let turned = Open
+        .at(Point2::new(0.0, 0.0))
         .angle(0.0, Tol::witness())
         .unwrap()
         .line(3.0, Tol::witness())
@@ -992,7 +980,8 @@ pub fn coverage_corpus() -> Vec<ClosedLoop<f64>> {
     // 4. The seam-fillet close: mid-side anchors, every corner filleted
     //    including the one under the entry vertex, which `.to(Start)`
     //    retrims.
-    let seam = start(Point2::new(1.5, 0.0))
+    let seam = Open
+        .at(Point2::new(1.5, 0.0))
         .angle(0.0, Tol::witness())
         .unwrap()
         .fillet(0.5, Tol::witness())
@@ -1019,24 +1008,21 @@ pub fn coverage_corpus() -> Vec<ClosedLoop<f64>> {
         .unwrap();
 
     // 5. The constructed tangent joint and the unique tangent arc.
-    let tangent_arc = start(Point2::new(0.0, 0.0))
+    let tangent_arc = Open
+        .at(Point2::new(0.0, 0.0))
         .line_to(Point2::new(2.0, 0.0), Tol::witness())
         .unwrap()
         .tangent()
-        .arc_to(
-            End {
-                p: Point2::new(3.0, 1.0),
-            },
-            Tol::witness(),
-        )
+        .tangent_arc_to(Point2::new(3.0, 1.0), Tol::witness())
         .unwrap()
         .line_to(Start, Tol::witness())
         .unwrap();
 
     // 6. Two quarter arcs on one carrier — the half-disc equator —
     //    the second through the lattice's own constructed-joint
-    //    spelling, `.tangent().arc_to(End { p })`.
-    let subdivided = start(Point2::new(0.0, -0.5))
+    //    spelling, `.tangent().tangent_arc_to(p)`.
+    let subdivided = Open
+        .at(Point2::new(0.0, -0.5))
         .arc_to(
             Bulge {
                 p: Point2::new(0.5, 0.0),
@@ -1046,18 +1032,14 @@ pub fn coverage_corpus() -> Vec<ClosedLoop<f64>> {
         )
         .unwrap()
         .tangent()
-        .arc_to(
-            End {
-                p: Point2::new(0.0, 0.5),
-            },
-            Tol::witness(),
-        )
+        .tangent_arc_to(Point2::new(0.0, 0.5), Tol::witness())
         .unwrap()
         .line_to(Start, Tol::witness())
         .unwrap();
 
     // 7. The far-end anchor: the arrival side ENDS at its authored point.
-    let far_end = start(Point2::new(0.0, 0.0))
+    let far_end = Open
+        .at(Point2::new(0.0, 0.0))
         .line_to(Point2::new(3.0, 0.0), Tol::witness())
         .unwrap()
         .line_to(Point2::new(3.0, 1.0), Tol::witness())
@@ -1100,29 +1082,26 @@ pub fn coverage_corpus() -> Vec<ClosedLoop<f64>> {
     //    junction at the kiss is authored by `.cusp()`, which reverses
     //    the arriving ray exactly; every other corner is a right
     //    angle, so nothing but the cusp is declared.
-    let lune = start(Point2::new(0.0, 4.0))
+    let lune = Open
+        .at(Point2::new(0.0, 4.0))
         .angle(-FRAC_PI_2, Tol::witness())
         .unwrap()
         .line(2.0, Tol::witness())
         .unwrap()
         .turn(FRAC_PI_2, Tol::witness())
         .unwrap()
-        .arc_to(
-            End {
-                p: Point2::new(0.0, 0.0),
-            },
-            Tol::witness(),
-        )
+        .tangent_arc_to(Point2::new(0.0, 0.0), Tol::witness())
         .unwrap()
         .cusp()
-        .arc_to(End { p: Start }, Tol::witness())
+        .tangent_arc_to(Start, Tol::witness())
         .unwrap();
 
     // 12. The two arc modes the chains above never reach: the
     //     endpoint-free `ArcLen` leg off a directed tip (the extent
     //     authored as a length rather than a swept angle), and the
     //     three-point `Via` leg off the bare point it lands on.
-    let mode_legs = start(Point2::new(0.0, 0.0))
+    let mode_legs = Open
+        .at(Point2::new(0.0, 0.0))
         .angle(0.0, Tol::witness())
         .unwrap()
         .arc_to(
@@ -1153,34 +1132,31 @@ pub fn coverage_corpus() -> Vec<ClosedLoop<f64>> {
     //     against the ray it declared; the closer names `Start`. This
     //     is the shape the ruling was for, and the only chain here in
     //     which a straight run crosses the seam.
-    let subdivided_square = start(Point2::new(0.0, 0.0))
+    let subdivided_square = Open
+        .at(Point2::new(0.0, 0.0))
         .angle(0.0, Tol::witness())
         .unwrap()
         .line(1.0, Tol::witness())
         .unwrap()
-        .tangent()
-        .line_to(Point2::new(2.0, 0.0), Tol::witness())
+        .continue_to(Point2::new(2.0, 0.0), Tol::witness())
         .unwrap()
         .turn(FRAC_PI_2, Tol::witness())
         .unwrap()
         .line(1.0, Tol::witness())
         .unwrap()
-        .tangent()
-        .line_to(Point2::new(2.0, 2.0), Tol::witness())
+        .continue_to(Point2::new(2.0, 2.0), Tol::witness())
         .unwrap()
         .turn(FRAC_PI_2, Tol::witness())
         .unwrap()
         .line(1.0, Tol::witness())
         .unwrap()
-        .tangent()
-        .line_to(Point2::new(0.0, 2.0), Tol::witness())
+        .continue_to(Point2::new(0.0, 2.0), Tol::witness())
         .unwrap()
         .turn(FRAC_PI_2, Tol::witness())
         .unwrap()
         .line(1.0, Tol::witness())
         .unwrap()
-        .tangent()
-        .line_to(Start, Tol::witness())
+        .continue_to(Start, Tol::witness())
         .unwrap();
 
     // 14. The DECLARED STRAIGHT ARRIVAL at the seam (BOOL-12): Ev's
@@ -1188,7 +1164,8 @@ pub fn coverage_corpus() -> Vec<ClosedLoop<f64>> {
     //     straight side. The closing leg declares both facts — its own
     //     departure continues the run, and its arrival continues the
     //     entry's first side — and each is checked, never inferred.
-    let d_shape = start(Point2::new(0.0, 0.0))
+    let d_shape = Open
+        .at(Point2::new(0.0, 0.0))
         .angle(FRAC_PI_2, Tol::witness())
         .unwrap()
         .line(2.0, Tol::witness())
@@ -1203,8 +1180,7 @@ pub fn coverage_corpus() -> Vec<ClosedLoop<f64>> {
         .unwrap()
         .line_to(Point2::new(0.0, -1.0), Tol::witness())
         .unwrap()
-        .tangent()
-        .line_to(Start.arrives_tangent(), Tol::witness())
+        .continue_to(Start.arrives_tangent(), Tol::witness())
         .unwrap();
 
     // 15. The DECLARED G1 ARRIVAL at the seam (BOOL-12): a stadium,
@@ -1212,29 +1188,20 @@ pub fn coverage_corpus() -> Vec<ClosedLoop<f64>> {
     //     tangency CONSTRUCTS the arc and its arrival tangency is
     //     CHECKED, so the seam joint carries a declared flag the verify
     //     layer re-checks.
-    let stadium = start(Point2::new(0.0, 0.0))
+    let stadium = Open
+        .at(Point2::new(0.0, 0.0))
         .angle(0.0, Tol::witness())
         .unwrap()
         .line(2.0, Tol::witness())
         .unwrap()
         .tangent()
-        .arc_to(
-            End {
-                p: Point2::new(2.0, 2.0),
-            },
-            Tol::witness(),
-        )
+        .tangent_arc_to(Point2::new(2.0, 2.0), Tol::witness())
         .unwrap()
         .tangent()
         .line(2.0, Tol::witness())
         .unwrap()
         .tangent()
-        .arc_to(
-            End {
-                p: Start.arrives_tangent(),
-            },
-            Tol::witness(),
-        )
+        .tangent_arc_to(Start.arrives_tangent(), Tol::witness())
         .unwrap();
 
     // 16. The fused verb with a RADIUS ARRIVAL: the one chain here
@@ -1245,7 +1212,8 @@ pub fn coverage_corpus() -> Vec<ClosedLoop<f64>> {
     //     are not admissible arrival specs, and `Via` and `Center`
     //     carry no radius), so without it the guided fence replays
     //     every verb and two of the three roles.
-    let radius_arrival = start(Point2::new(0.0, 0.0))
+    let radius_arrival = Open
+        .at(Point2::new(0.0, 0.0))
         .angle(0.0, Tol::witness())
         .unwrap()
         .line(4.0, Tol::witness())
@@ -1268,7 +1236,6 @@ pub fn coverage_corpus() -> Vec<ClosedLoop<f64>> {
         .at(Point2::new(2.0, 6.0))
         .toward(-1.0, 0.0, Tol::witness())
         .unwrap()
-        .tangent()
         .line(2.0, Tol::witness())
         .unwrap()
         .line_to(Start, Tol::witness())
@@ -1278,26 +1245,25 @@ pub fn coverage_corpus() -> Vec<ClosedLoop<f64>> {
     //     entered at the spine's foot. The upper bump's departure is
     //     known; the lower bump's arrival is, and it closes at the
     //     sharp seam with no departure angle written.
-    let b_shape = start(Point2::new(0.0, 0.0))
+    let b_shape = Open
+        .at(Point2::new(0.0, 0.0))
         .toward(0.0, 1.0, Tol::witness())
         .unwrap()
         .line(2.0, Tol::witness())
         .unwrap()
         .toward(1.0, 0.0, Tol::witness())
         .unwrap()
-        .arc_to(
-            End {
-                p: Point2::new(0.25, 1.0),
-            },
-            Tol::witness(),
-        )
+        .tangent_arc_to(Point2::new(0.25, 1.0), Tol::witness())
         .unwrap()
-        .arc_onto(Start.arrives(profile::toward(-1.0, 0.0)), Tol::witness())
+        .arc_onto(Start, Tol::witness())
+        .unwrap()
+        .toward(-1.0, 0.0, Tol::witness())
         .unwrap();
 
     // 18. The tangent closer the token SUPPLIES: a `D` whose cap leaves
     //     a corner and arrives along the entry's own direction.
-    let d_cap = start(Point2::new(0.0, 0.0))
+    let d_cap = Open
+        .at(Point2::new(0.0, 0.0))
         .toward(0.0, 1.0, Tol::witness())
         .unwrap()
         .line(2.0, Tol::witness())
@@ -1315,7 +1281,8 @@ pub fn coverage_corpus() -> Vec<ClosedLoop<f64>> {
     // 20. An ellipse arc between sharp corners, and one closing at the
     //     entry, a turn each way.
     let along = geom_core::Vec2::new(1.0, 0.0);
-    let elliptic = start(Point2::new(-2.0, 0.0))
+    let elliptic = Open
+        .at(Point2::new(-2.0, 0.0))
         .line_to(Point2::new(2.0, 0.0), Tol::witness())
         .unwrap()
         .ellipse_to(
@@ -1355,90 +1322,6 @@ pub fn coverage_corpus() -> Vec<ClosedLoop<f64>> {
     )
     .unwrap();
 
-    // 22. A stadium whose caps are the arcs along the heading to a point
-    //     and home, and a D whose arc closes at a sharp seam.
-    let capped = start(Point2::new(0.0, 0.0))
-        .line_to(Point2::new(3.0, 0.0), Tol::witness())
-        .unwrap()
-        .tangent()
-        .arc_to(
-            End {
-                p: Point2::new(3.0, 2.0),
-            },
-            Tol::witness(),
-        )
-        .unwrap()
-        .tangent()
-        .line(3.0, Tol::witness())
-        .unwrap()
-        .tangent()
-        .arc_to(
-            End {
-                p: Start.arrives_tangent(),
-            },
-            Tol::witness(),
-        )
-        .unwrap();
-    let d_by_end = start(Point2::new(0.0, 0.0))
-        .line_to(Point2::new(0.0, -2.0), Tol::witness())
-        .unwrap()
-        .toward(1.0, 0.0, Tol::witness())
-        .unwrap()
-        .arc_to(End { p: Start }, Tol::witness())
-        .unwrap();
-
-    // 23. The stadium with its caps' arcs written by their own data, each
-    //     checked against a bound direction, to a point and home.
-    let tol = Tol::witness();
-    let capped_by_data = start(Point2::new(0.0, 0.0))
-        .line_to(Point2::new(3.0, 0.0), tol)
-        .unwrap()
-        .tangent()
-        .arc_to(
-            Center {
-                c: Point2::new(3.0, 1.0),
-                winding: ArcSweep::Ccw,
-                p: Point2::new(4.0, 1.0),
-            },
-            tol,
-        )
-        .unwrap()
-        .tangent()
-        .arc_to(
-            Via {
-                q: Point2::new(3.0 + FRAC_1_SQRT_2, 1.0 + FRAC_1_SQRT_2),
-                p: Point2::new(3.0, 2.0),
-            },
-            tol,
-        )
-        .unwrap()
-        .tangent()
-        .line(3.0, tol)
-        .unwrap()
-        .tangent()
-        .arc_to(
-            Bulge {
-                p: Start.arrives_tangent(),
-                b: 1.0,
-            },
-            tol,
-        )
-        .unwrap();
-
-    // 24. Two legs known by one coordinate of their ends, an `x` and a
-    //     `y`, on headings that lie along neither axis.
-    let by_coordinates = start(Point2::new(0.0, 0.0))
-        .toward(4.0, 1.0, Tol::witness())
-        .unwrap()
-        .line_to(profile::AtX(2.0), Tol::witness())
-        .unwrap()
-        .toward(-1.0, 4.0, Tol::witness())
-        .unwrap()
-        .line_to(profile::AtY(3.0), Tol::witness())
-        .unwrap()
-        .line_to(Start, Tol::witness())
-        .unwrap();
-
     vec![
         fused,
         walk,
@@ -1461,10 +1344,6 @@ pub fn coverage_corpus() -> Vec<ClosedLoop<f64>> {
         rectangle,
         elliptic,
         oval,
-        capped,
-        d_by_end,
-        capped_by_data,
-        by_coordinates,
     ]
 }
 
@@ -1473,41 +1352,6 @@ pub fn coverage_corpus() -> Vec<ClosedLoop<f64>> {
 // grid A and the line×arc grid, homed once so a suite that walks them
 // reads the same authorings by the same ordinals.
 // ------------------------------------------------------------------
-
-/// **The arc about `centre` from `from`, turning by `sweep`, in each of
-/// the three modes that fix their own departure**, ending at `target`,
-/// which stands where the arc does.
-pub fn self_aiming_arcs(
-    centre: Point2<f64>,
-    from: Point2<f64>,
-    sweep: f64,
-    target: Target<f64>,
-) -> [ArcData<f64>; 3] {
-    let d = from - centre;
-    let (sin, cos) = (sweep / 2.0).sin_cos();
-    [
-        ArcData::Bulge {
-            target,
-            b: (sweep / 4.0).tan(),
-        },
-        ArcData::Via {
-            q: Point2::new(
-                centre.x + cos * d.x - sin * d.y,
-                centre.y + sin * d.x + cos * d.y,
-            ),
-            target,
-        },
-        ArcData::Center {
-            c: centre,
-            winding: if sweep > 0.0 {
-                ArcSweep::Ccw
-            } else {
-                ArcSweep::Cw
-            },
-            target,
-        },
-    ]
-}
 
 /// The point `angle` radians round the circle of radius `r` about
 /// `centre`.
@@ -1619,7 +1463,7 @@ pub fn past_the_corner(e: &PathError<f64>) -> Option<&'static str> {
                 )
             ) =>
         {
-            Some(source.predicate.name())
+            source.predicate.map(|p| p.name())
         }
         PathError::JunctionTurnWithinTolerance { .. } => Some("JunctionTurnWithinTolerance"),
         _ => None,
@@ -1671,7 +1515,7 @@ pub fn grid_a_overruns_inside_the_band() -> (usize, usize, usize) {
     grid_a(|n, _, _, res| {
         if let Err(e) = res
             && let PathError::Escalated { source, .. } = e.refusal()
-            && source.predicate == profile::Gate::FilletLegFit.erased()
+            && source.predicate == Some(profile::Gate::FilletLegFit.erased())
         {
             taken.insert(n);
         }
@@ -1739,7 +1583,7 @@ pub fn line_arc(
     ang: f64,
     r: f64,
 ) -> Result<ProfileLoop<f64>, PathError<f64>> {
-    start(Point2::new(sx * big_r / 2.0, 0.0))
+    Open.at(Point2::new(sx * big_r / 2.0, 0.0))
         .toward(1.0, 0.0, Tol::witness())?
         .fillet_arc(
             r,
@@ -1840,13 +1684,3 @@ pub fn anchor_fit_payload_at(err: &PathError<f64>, at: (f64, f64)) -> AnchorFitP
 pub fn close(a: f64, b: f64) -> bool {
     (a - b).abs() < 1e-9
 }
-
-/// [`plane_differential::still_there`] on every row named, which are every test of
-/// the file `$source` is the text of.
-macro_rules! every_plane_row {
-    ($known:expr, $source:expr, $($row:ident),* $(,)?) => {
-        $crate::common::plane_differential::names_every_test($source, &[$(stringify!($row)),*]);
-        $($crate::common::plane_differential::still_there($known, stringify!($row), $row);)*
-    };
-}
-pub(crate) use every_plane_row;

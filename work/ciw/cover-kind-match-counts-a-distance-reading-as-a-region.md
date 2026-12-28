@@ -2,9 +2,8 @@
 id: cover-kind-match-counts-a-distance-reading-as-a-region
 kind: issue
 title: cover-kind-match counts a kind match whose arm names a distance reading as a region read
-status: closed
+status: open
 opened: 2026-12-18
-closed: 2026-12-27
 ---
 
 
@@ -33,10 +32,3 @@ same count. The question for the gate: should "a distance" count only
 where the arm reads a bound on a region, such as a point's distance
 range over an entity? A signed distance at one point would then not
 count. The gate is not changed here.
-
-## Closed (2026-12-27): the gate is deleted
-
-Ev, on PR 11690: "yes, and you can probably get rid of that cover-kind-match
-check, or if it's tracking things to fix in the future then just file rows
-for them instead". So no gate counts a distance reading. Of the 294 sites that
-it counted at its end, 239 were false alarms, many of them of this kind.

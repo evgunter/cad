@@ -56,15 +56,14 @@ use geom_brep::curve_face::{
     self, Boundary, BoundaryRefusal, OnBoundary, StoreRefusal, StoresCrossing, TrimMember,
     stored_beside,
 };
-use geom_brep::curve_pair::{Hit, MeetKind, Span};
+use geom_brep::curve_pair::{Hit, MeetKind, Span, SpanEnd};
 use geom_core::{Band, Decide, Point3};
 
-use super::refusal_routes::AskedReading;
-use super::{BooleanError, Operand};
+use super::{BooleanDecision, BooleanError, CrossingDecision, Operand};
 use crate::body::Body;
 use crate::contain::FaceContainment;
 use crate::entity::{EdgeKey, FaceKey};
-use crate::face_boundary::{FaceBoundary, face_boundary};
+use crate::face_boundary::{BoundaryEdge, FaceBoundary, face_boundary};
 
 /// What [`boundary_crossing`] found along an edge.
 #[derive(Debug, Clone, Copy)]
@@ -94,7 +93,7 @@ pub(super) enum BoundaryCrossing<T: geom_core::Real> {
     /// The edge and a boundary curve read in the band's gap where they
     /// can meet ([`MeetKind::Touch`]): the caller places the
     /// escalation where its frontier door stands.
-    Touch(AskedReading),
+    Touch(geom_core::Indeterminate),
 }
 
 /// A point strictly inside `carrier`'s span `(t0, t1)` where it meets
@@ -104,16 +103,13 @@ pub(super) enum BoundaryCrossing<T: geom_core::Real> {
 /// `face`'s carrier — the caller's certificate, which this function does
 /// not re-ask.
 ///
-/// `known` is [`read_boundary`]'s.
-///
 /// # Errors
 ///
 /// [`BooleanError::Escalated`] when a decision falls in band: where a
 /// boundary vertex sits against the span, or the boundary pre-pass's
 /// own rows. [`BooleanError::CurvedPierceEscalated`] at `edge` (an edge
 /// of `y_is`'s other operand) where a decision of the meeting reading
-/// does, its story [`AskedReading::of_boundary_meeting`]'s for an edge
-/// `on_carrier` or not.
+/// does, its story [`meeting`]'s for an edge `on_carrier` or not.
 /// [`BooleanError::ClassificationInvariant`] where `face`, a key the
 /// caller passed, does not resolve.
 ///
@@ -123,25 +119,22 @@ pub(super) enum BoundaryCrossing<T: geom_core::Real> {
 /// close (D2 row 4): its loops, a lone vertex's point, their members, a
 /// member's start point, edge and curve. `y` is the reduction's working copy, whose links
 /// hold mid-operation by [`crate::live::OPERATORS_KEEP_LINKS`].
-pub(super) fn boundary_crossing<T: geom_brep::ScalarLanes>(
+pub(super) fn boundary_crossing<T: geom::StoresFoot>(
     y: &Body<T>,
     (y_is, edge, on_carrier): (Operand, EdgeKey, bool),
     face: FaceKey,
     carrier: &geom::Curve3<T>,
     (t0, t1): (T, T),
-    known: &Known<'_>,
     band: Band,
 ) -> Result<BoundaryCrossing<T>, BooleanError> {
     let swept = Span::new(carrier, (t0, t1));
-    let (t, held) = match read_boundary(y, face, &swept, known, band)? {
-        Some(Ok(HeldBoundary::Meets { t, held })) => (t, held),
+    let (t, met) = match read_boundary(y, face, &swept, band)? {
+        Some(Ok(HeldBoundary::Meets { t, met })) => (t, met),
         Some(Ok(HeldBoundary::Along | HeldBoundary::Clear)) => {
             return Ok(BoundaryCrossing::Clear);
         }
-        Some(Err(BoundaryRefusal::Met(kind @ MeetKind::Touch(_))))
-            if let Some(asked) = AskedReading::of_boundary_touch(kind) =>
-        {
-            return Ok(BoundaryCrossing::Touch(asked));
+        Some(Err(BoundaryRefusal::Met(MeetKind::Touch(diag)))) => {
+            return Ok(BoundaryCrossing::Touch(diag));
         }
         Some(Err(refusal)) => {
             return boundary_refusal(refusal, (y_is.other(), face, edge), on_carrier)
@@ -159,7 +152,7 @@ pub(super) fn boundary_crossing<T: geom_brep::ScalarLanes>(
                 p,
                 at,
                 margin,
-                on_edge: held_on(at, held),
+                on_edge: held_on(at, met),
             },
             None => BoundaryCrossing::Unread,
         },
@@ -167,7 +160,7 @@ pub(super) fn boundary_crossing<T: geom_brep::ScalarLanes>(
 }
 
 /// **The boundary pass over `face`'s boundary** ([`curve_face::boundary`]),
-/// read against `swept`: its answer with the place its meeting holds
+/// read against `swept`: its answer with the member its meeting is with
 /// ([`HeldBoundary`]), or its refusal; or `None` in two cases. A face
 /// with an edge that holds no certified curve, which the pass cannot
 /// read, answers `None` before any of the pass's decisions, so it never
@@ -175,9 +168,6 @@ pub(super) fn boundary_crossing<T: geom_brep::ScalarLanes>(
 /// answers `None` as well: the pre-pass that places a meeting cannot
 /// read such a face ([`crate::contain::curved_boundary_containment`]).
 /// Its clear, its run along an edge and its refusals stand as they are.
-///
-/// An edge that is `known` is left out of the pass ([`Known`]), so the answer
-/// says nothing of it.
 ///
 /// # Errors
 ///
@@ -191,40 +181,28 @@ pub(super) fn read_boundary<T: geom::StoresFoot>(
     y: &Body<T>,
     face: FaceKey,
     swept: &Span<'_, T>,
-    known: &Known<'_>,
     band: Band,
 ) -> Result<Option<Result<HeldBoundary<T>, BoundaryRefusal>>, BooleanError> {
-    let Some(mut b) = face_boundary(y, face)? else {
-        return Ok(None);
-    };
-    b.edges.retain(|edge| !known(edge.key));
-    let held = |boundary: Boundary<T>| match boundary {
-        Boundary::Meets { t, at, .. } => HeldBoundary::Meets {
-            t,
-            held: Held::of(&b, at),
-        },
-        Boundary::Along { .. } => HeldBoundary::Along,
-        Boundary::Clear => HeldBoundary::Clear,
-    };
-    Ok(
+    Ok(face_boundary(y, face)?.and_then(|b| {
+        let held = |boundary: Boundary<T>| match boundary {
+            Boundary::Meets { t, at, .. } => HeldBoundary::Meets {
+                t,
+                met: MetMember::of(&b, at),
+            },
+            Boundary::Along { .. } => HeldBoundary::Along,
+            Boundary::Clear => HeldBoundary::Clear,
+        };
         match curve_face::boundary(swept, &b.stored_spans(), &b.lone_points(), band) {
             Ok(Boundary::Meets { .. }) if !b.lone.is_empty() => None,
             answer => Some(answer.map(held)),
-        },
-    )
+        }
+    }))
 }
-
-/// **Whether another reading of the reduction places a boundary edge's
-/// meetings with the swept curve**, so that the pass is not to: two readings
-/// of one place are two points, and each edge is split at the one that is
-/// read. The other reading may be the caller's own, or the other direction's
-/// sweep, which splits both edges where they meet.
-pub(super) type Known<'a> = dyn Fn(EdgeKey) -> bool + 'a;
 
 /// **A split parameter a meeting holds**: the parameter on a boundary
 /// edge's span where the meeting reading put the point strictly inside
 /// that edge ([`Boundary::Meets`]' `at`), and the edge it was read
-/// on. It is minted only by [`Self::of`] and kept only by
+/// on. It is minted only by [`MetMember`] and kept only by
 /// [`held_on`], and it answers its parameter only for its own edge
 /// ([`Self::on`]), so no split can take it for another.
 ///
@@ -238,20 +216,6 @@ pub(super) struct Held<T> {
     t: T,
 }
 
-impl<T: Decide> Held<T> {
-    /// The place a meeting of the boundary pass with `boundary` holds, `at`
-    /// where the pass found it: one inside an edge, and none at a vertex.
-    fn of(boundary: &FaceBoundary<'_, T>, at: OnBoundary<T>) -> Option<Self> {
-        match at {
-            OnBoundary::Edge(i, Hit::On { t, .. }) => Some(Self {
-                edge: boundary.edges[i].key,
-                t,
-            }),
-            OnBoundary::Edge(_, Hit::End(_)) | OnBoundary::Vertex(_) | OnBoundary::Lone(_) => None,
-        }
-    }
-}
-
 impl<T: Copy> Held<T> {
     /// The parameter, where `edge` is the edge it was read on.
     pub(super) fn on(self, edge: EdgeKey) -> Option<T> {
@@ -259,11 +223,43 @@ impl<T: Copy> Held<T> {
     }
 }
 
-/// The boundary pass's answer ([`Boundary`]), a meeting with the place it
-/// holds inside an edge, if it is inside one.
+/// **The boundary member a meeting is with, where the reading that found
+/// the meeting puts it**: a place inside an edge, or a vertex's point.
+#[derive(Debug, Clone, Copy)]
+pub(super) enum MetMember<T: geom_core::Real> {
+    Edge(Held<T>),
+    Vertex(Point3<T>),
+}
+
+impl<T: Decide> MetMember<T> {
+    /// The member of `boundary` the boundary pass found at `at`.
+    pub(super) fn of(boundary: &FaceBoundary<'_, T>, at: OnBoundary<T>) -> Self {
+        match at {
+            OnBoundary::Vertex(i) => Self::Vertex(boundary.edges[i].start.1),
+            OnBoundary::Lone(i) => Self::Vertex(boundary.lone[i].1),
+            OnBoundary::Edge(i, Hit::On { t, .. }) => Self::on(&boundary.edges[i], t),
+            OnBoundary::Edge(i, Hit::End(end)) => {
+                let curve = boundary.edges[i].curve;
+                let (t0, t1) = curve.params();
+                Self::Vertex(curve.carrier().eval(match end {
+                    SpanEnd::Start => t0,
+                    SpanEnd::Stop => t1,
+                }))
+            }
+        }
+    }
+
+    /// The place `t` inside `edge`.
+    pub(super) fn on(edge: &BoundaryEdge<'_, T>, t: T) -> Self {
+        Self::Edge(Held { edge: edge.key, t })
+    }
+}
+
+/// The boundary pass's answer ([`Boundary`]), a meeting with the member it
+/// is with.
 #[derive(Debug, Clone, Copy)]
 pub(super) enum HeldBoundary<T: geom_core::Real> {
-    Meets { t: T, held: Option<Held<T>> },
+    Meets { t: T, met: MetMember<T> },
     Along,
     Clear,
 }
@@ -275,18 +271,20 @@ pub(super) enum HeldBoundary<T: geom_core::Real> {
 /// splits no boundary edge.
 pub(super) fn held_on<T: geom_core::Real>(
     at: FaceContainment,
-    held: Option<Held<T>>,
+    met: MetMember<T>,
 ) -> Option<Held<T>> {
-    held.filter(|h| at == FaceContainment::OnEdge(h.edge))
+    match (at, met) {
+        (FaceContainment::OnEdge(ey), MetMember::Edge(h)) if h.edge == ey => Some(h),
+        _ => None,
+    }
 }
 
-/// **The parameter `t` of `swept` as a body stores it, where `swept` comes
-/// close to `y`'s boundary at `at`**: with the tangent of the equation it
-/// solves ([`stored_beside`]). One the pre-pass places on a vertex solves
-/// that vertex's, and any other the equation of the edge a search found it
-/// beside, `u` that edge's parameter there. A meeting of the boundary pass
-/// has its tangent already (`geom_brep::curve_pair::Meeting`); this is for a
-/// place a search ended at ([`Span::beside`]).
+/// **The parameter `t` of `swept` as a body stores it, where `swept` meets
+/// `y`'s boundary at `at`**: with the tangent of the equation it solves
+/// ([`stored_beside`]). A meeting the pre-pass places on a vertex solves
+/// that vertex's, and any other the equation of the member it was found
+/// on, `met`. A place the boundary pass met has its tangent already
+/// (`geom_brep::curve_pair::Meeting`); this is for one a search ended at.
 ///
 /// At a touch the door refuses at a dual. No crossing on a trim brings it
 /// one: the member lies in the face's surface, so a curve along the member
@@ -296,22 +294,23 @@ pub(super) fn held_on<T: geom_core::Real>(
 ///
 /// [`BooleanError::ClassificationInvariant`] where `at` is no boundary
 /// cell, or a cell with no curve or point; inside, [`stored_beside`]'s.
-pub(super) fn stored_at<T: StoresCrossing + geom::StoresFoot>(
+pub(super) fn stored_at<T: StoresCrossing>(
     y: &Body<T>,
     swept: &Span<'_, T>,
-    (t, at): (T::Value, FaceContainment),
-    (edge, u): (EdgeKey, T::Value),
+    (t, at): (T, FaceContainment),
+    met: MetMember<T>,
 ) -> Result<Result<T, StoreRefusal>, BooleanError> {
-    let held;
-    let member = match at {
-        FaceContainment::OnVertex(v) => {
+    let edge;
+    let member = match (at, met) {
+        (FaceContainment::OnVertex(v), _) => {
             TrimMember::Vertex(super::ops::vertex_point(y, v).ok_or_else(super::reduce::disagree)?)
         }
-        FaceContainment::OnEdge(_) => {
-            held = edge_span(y, edge)?;
-            TrimMember::Edge(&held, u)
+        (FaceContainment::OnEdge(_), MetMember::Vertex(point)) => TrimMember::Vertex(point),
+        (FaceContainment::OnEdge(_), MetMember::Edge(held)) => {
+            edge = edge_span(y, held.edge)?;
+            TrimMember::Edge(&edge, held.t)
         }
-        FaceContainment::In | FaceContainment::Out => return Err(super::reduce::disagree()),
+        (FaceContainment::In | FaceContainment::Out, _) => return Err(super::reduce::disagree()),
     };
     Ok(stored_beside(t, swept, member))
 }
@@ -323,7 +322,7 @@ fn edge_span<T: Decide>(y: &Body<T>, edge: EdgeKey) -> Result<Span<'_, T>, Boole
 }
 
 /// A boundary pass's refusal: an escalation is this module's, a meeting
-/// in band the meeting's ([`AskedReading::of_boundary_meeting`], as the edge is `on_carrier` or
+/// in band the meeting's ([`meeting`], as the edge is `on_carrier` or
 /// not), located at the edge the triple names (its operand, the curved
 /// face, the edge), a reading that could not run is `Ok` (nothing is
 /// known), and a misread is a kernel fault, the readings that contradict
@@ -334,14 +333,41 @@ pub(super) fn boundary_refusal(
     on_carrier: bool,
 ) -> Result<(), BooleanError> {
     match refusal {
-        BoundaryRefusal::Escalated(_) => Err(AskedReading::held(AskedReading::of_boundary_vertex(
-            &refusal,
-        ))),
+        BoundaryRefusal::Escalated(diag) => Err(escalated(diag)),
+        BoundaryRefusal::Met(MeetKind::Escalated(diag) | MeetKind::Touch(diag)) => {
+            Err(BooleanError::CurvedPierceEscalated {
+                operand,
+                face,
+                edge,
+                decision: meeting(on_carrier),
+                diag,
+            })
+        }
+        BoundaryRefusal::Met(MeetKind::Unread(_)) => Ok(()),
         BoundaryRefusal::Met(MeetKind::Fault { what }) => {
             Err(BooleanError::ClassificationInvariant { what })
         }
-        BoundaryRefusal::Met(kind) => AskedReading::of_boundary_meeting(kind, on_carrier)
-            .map_or(Ok(()), |asked| Err(asked.at(operand, face, edge))),
+    }
+}
+
+/// The decision a meeting of an edge with a curved face's boundary
+/// escalates as: an edge on the face's carrier and a boundary curve are
+/// two cuts of one surface ([`BooleanDecision::CurveMeeting`]); an edge
+/// off it only meets that curve ([`BooleanDecision::BoundaryMeeting`]).
+pub(super) fn meeting(on_carrier: bool) -> BooleanDecision {
+    if on_carrier {
+        BooleanDecision::CurveMeeting
+    } else {
+        BooleanDecision::BoundaryMeeting
+    }
+}
+
+/// An in-band decision of this module: where a crossing lands along its
+/// edge is undetermined.
+fn escalated(diag: geom_core::Indeterminate) -> BooleanError {
+    BooleanError::Escalated {
+        decision: BooleanDecision::Crossing(CrossingDecision::OnEdge),
+        diag,
     }
 }
 
@@ -409,7 +435,6 @@ mod crossing_rows {
                 face,
                 &ruling(u),
                 (0.2, 0.8),
-                &|_| false,
                 band,
             )
             .unwrap()
@@ -432,7 +457,7 @@ mod crossing_rows {
     /// it, so the split reads the point on the edge the pre-pass named.
     #[test]
     fn a_held_parameter_is_kept_only_for_its_own_edge() {
-        use super::{FaceContainment, Held, held_on};
+        use super::{FaceContainment, Held, MetMember, held_on};
         let tol = Tol::witness();
         let mut body = crate::body::Body::<f64>::new();
         cyl_wall_sheet(
@@ -445,7 +470,7 @@ mod crossing_rows {
         let mut edges = body.edges().map(|(k, _)| k);
         let (read_on, other) = (edges.next().unwrap(), edges.next().unwrap());
         let vertex = body.vertices().map(|(k, _)| k).next().unwrap();
-        let held = Some(Held {
+        let held = MetMember::Edge(Held {
             edge: read_on,
             t: 0.25,
         });
@@ -490,7 +515,6 @@ mod crossing_rows {
             face,
             &tilted,
             (-0.5, 0.5),
-            &|_| false,
             band,
         )
         .unwrap()
@@ -541,7 +565,6 @@ mod crossing_rows {
             face,
             &section,
             span,
-            &|_| false,
             band,
         )
         .unwrap()
@@ -595,11 +618,11 @@ mod crossing_rows {
         let near = Curve3::circle(centre, Vec3::unit_z(), size, out);
         let told = |on_wall: bool| {
             let edge = (Operand::B, EdgeKey::default(), on_wall);
-            match boundary_crossing(&body, edge, face, &near, (-0.3, 0.3), &|_| false, band) {
-                Err(e @ BooleanError::CurvedPierceEscalated { asked, .. }) => {
+            match boundary_crossing(&body, edge, face, &near, (-0.3, 0.3), band) {
+                Err(e @ BooleanError::CurvedPierceEscalated { decision, .. }) => {
                     let text = e.render(geom_brep::recourse::Reading::Build);
                     (
-                        asked.decision(),
+                        decision,
                         text.contains("an edge on a curved face's carrier"),
                     )
                 }
@@ -659,7 +682,6 @@ mod crossing_rows {
                 face,
                 &section,
                 (theta - gap * z, theta + 0.01),
-                &|_| false,
                 band,
             )
         };
@@ -674,7 +696,11 @@ mod crossing_rows {
         assert!(
             matches!(
                 attempt(0.8),
-                Err(BooleanError::CurvedPierceEscalated { asked: diag, .. }) if matches!(diag.decision(), BooleanDecision::CurveMeeting) && diag.predicate == geom_brep::MeetRead::Stretch.erased()
+                Err(BooleanError::CurvedPierceEscalated {
+                    decision: BooleanDecision::CurveMeeting,
+                    ref diag,
+                    ..
+                }) if diag.predicate == Some(geom_brep::MeetRead::Stretch.erased())
             ),
             "the end 0.8·z off the ruling and the crossing 16·z in, one stretch: {:?}",
             attempt(0.8)
@@ -738,7 +764,6 @@ mod crossing_rows {
                 face,
                 &section,
                 span,
-                &|_| false,
                 band,
             )
             .unwrap()
@@ -812,7 +837,6 @@ mod crossing_rows {
             face,
             &along,
             (0.25, 0.75),
-            &|_| false,
             band,
         )
         .unwrap()
@@ -863,7 +887,6 @@ mod crossing_rows {
                     face,
                     &tilted,
                     (-0.5, 0.5),
-                    &|_| false,
                     band
                 ),
                 Ok(BoundaryCrossing::At { .. })
@@ -880,7 +903,6 @@ mod crossing_rows {
                     face,
                     &tilted,
                     (-0.5, 0.5),
-                    &|_| false,
                     band
                 ),
                 Err(crate::boolean::BooleanError::ClassificationInvariant { .. })
@@ -900,7 +922,6 @@ mod crossing_rows {
                     face,
                     &tilted,
                     (-0.5, 0.5),
-                    &|_| false,
                     band,
                 )
             },
@@ -917,7 +938,6 @@ mod crossing_rows {
                     face,
                     &tilted,
                     clear,
-                    &|_| false,
                     band
                 ),
                 Ok(BoundaryCrossing::Clear)
@@ -939,7 +959,6 @@ mod crossing_rows {
                     face,
                     &tilted,
                     clear,
-                    &|_| false,
                     band,
                 )
             },
@@ -966,7 +985,6 @@ mod crossing_rows {
                     face,
                     &tilted,
                     (-0.5, 0.5),
-                    &|_| false,
                     band,
                 )
             },

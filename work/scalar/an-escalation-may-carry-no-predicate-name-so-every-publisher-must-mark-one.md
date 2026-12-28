@@ -2,11 +2,10 @@
 id: an-escalation-may-carry-no-predicate-name-so-every-publisher-must-mark-one
 kind: issue
 title: geom-core: Indeterminate::predicate is optional, so every door that publishes an escalation's name has to mark a nameless one
-status: closed
+status: open
 opened: 2026-11-06
 priority: P3
 cost: M
-closed: 2026-12-26
 ---
 
 
@@ -60,24 +59,6 @@ no longer carry a name beside their `source`, so they read
 `source.predicate` and render a `None` as `UNNAMED_DECISION`: they
 need no mark either. Were the field made total, the const and the
 fallbacks above go.
-
-**2026-12-26:** `sign_within` now answers `OpenSign`, which holds no name,
-and `Indeterminate::with_predicate` is gone (PR 11519, under 9460's
-K-stream point 4). What is left is the field: `Indeterminate::predicate`
-is still an `Option`, and test fixtures still build it with `None`.
-
-**2026-12-26, later:** the fixtures name a stand-in decision (PR 11550), and
-an answer names its decision too: `sign_within` answers `SettledSign`, a
-funnel door returns `Decided` with its `predicate`, and
-`recourse::Classified` carries it. `MarginDiag::sized_standing`, the last
-production site that built a nameless `Indeterminate`, takes the decision
-from there. Making the field a plain `Predicate` is what is left.
-
-**Closed, 2026-12-26:** `Indeterminate::predicate` is a `Predicate`. Every
-fallback listed above is gone, and so is the "unnamed decision" arm of
-`MissingRecourse`. `UNNAMED_PREDICATE` stays for the K recorder's idle slot,
-which holds no decision, and `UNNAMED_DECISION` for a decision a door has no
-words for.
 
 ## Possible shape (SCALAR's call)
 

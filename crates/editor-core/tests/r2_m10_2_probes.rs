@@ -190,7 +190,6 @@ fn boxed(
             node: Box::new(Node::Extrude {
                 profile: p.into(),
                 distance: len(h),
-                slide: editor_core::straight(),
             }),
             fresh: Vec::new(),
         },
@@ -232,7 +231,7 @@ fn sphere(
     cz: f64,
 ) -> (ProfileDoc, RecipeNodeId) {
     let half = LoopProgram::Chain(vec![
-        ProgramStep::Start([len(0.0), len(-r)]),
+        ProgramStep::At([len(0.0), len(-r)]),
         ProgramStep::ArcTo(ProgramArcData::Bulge {
             target: ProgramTarget::Point([len(0.0), len(r)]),
             b: scl(1.0),
@@ -243,7 +242,7 @@ fn sphere(
         doc,
         &DocEdit::InsertNode {
             node: Box::new(Node::Profile(ProfileProgram {
-                loops: vec![half.into()],
+                loops: vec![half],
                 ids: Vec::new(),
                 on: None,
             })),
@@ -283,13 +282,10 @@ fn cylinder(
         doc,
         &DocEdit::InsertNode {
             node: Box::new(Node::Profile(ProfileProgram {
-                loops: vec![
-                    LoopProgram::Circle {
-                        centre: [len(cx), len(cy)],
-                        radius: len(r),
-                    }
-                    .into(),
-                ],
+                loops: vec![LoopProgram::Circle {
+                    centre: [len(cx), len(cy)],
+                    radius: len(r),
+                }],
                 ids: Vec::new(),
                 on: None,
             })),
@@ -303,7 +299,6 @@ fn cylinder(
             node: Box::new(Node::Extrude {
                 profile: p.into(),
                 distance: len(h),
-                slide: editor_core::straight(),
             }),
             fresh: Vec::new(),
         },
@@ -739,13 +734,10 @@ fn r2_a_sub_epsilon_tilt_at_ten_millimetres() {
         &d1,
         &DocEdit::InsertNode {
             node: Box::new(Node::Profile(ProfileProgram {
-                loops: vec![
-                    LoopProgram::Circle {
-                        centre: [len(0.0), len(0.0)],
-                        radius: len(0.001),
-                    }
-                    .into(),
-                ],
+                loops: vec![LoopProgram::Circle {
+                    centre: [len(0.0), len(0.0)],
+                    radius: len(0.001),
+                }],
                 ids: Vec::new(),
                 on: None,
             })),
@@ -759,7 +751,6 @@ fn r2_a_sub_epsilon_tilt_at_ten_millimetres() {
             node: Box::new(Node::Extrude {
                 profile: p.into(),
                 distance: len(0.01),
-                slide: editor_core::straight(),
             }),
             fresh: Vec::new(),
         },
@@ -864,7 +855,6 @@ fn r2_no_op_consumes_a_measure_or_a_verdict() {
                 Node::Extrude {
                     profile: victim.into(),
                     distance: len(1.0),
-                    slide: editor_core::straight(),
                 },
             ),
         ];

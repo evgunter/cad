@@ -36,7 +36,6 @@ fn prism() -> (ProfileDoc, RecipeNodeId) {
     let solid = r.insert(Node::Extrude {
         profile: profile.into(),
         distance: fixture::len(1.0),
-        slide: editor_core::straight(),
     });
     (r.doc, solid)
 }

@@ -1,13 +1,18 @@
-//! **An imported loft's cap rims are its walls' own rows, and the offset
-//! door re-derives them as the walls' rows when the cap moves.**
+//! **An imported loft's cap rims adopt as `Intersection`s, and the
+//! offset door re-derives them as the walls' isos when the cap moves.**
 //!
-//! A loft's rim arrives as the line it was swept from, which is the wall's
-//! boundary row in the cap's plane, so it is stated as that row
-//! (`build::cap_row`). A cap offset of a loft whose walls the
+//! The adoption ladder offers `Intersection` before the conventional
+//! rung, and a loft's rim arrives as the line it was swept from: the
+//! plane × spline-wall certificate takes that line as its carrier, and
+//! a straight rim on a bilinear saddle wall has a straight chart image,
+//! so the rung certifies it. A cap offset of a loft whose walls the
 //! move does not carry onto themselves — a twisted one — re-derives
 //! each rim as the moved cap's section of its wall, which is the wall's
 //! row at the cap's new level (each saddle's rows are level), stated as
-//! that iso.
+//! that iso. (A rim the
+//! `Intersection` rung refuses, a curved one whose image on its wall the
+//! hull refuses, still adopts as a declared image in the cap's chart;
+//! `sweep`'s `offset_restates_a_neighbour_chart_rim` moves those.)
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -34,16 +39,10 @@ fn twisted_loft() -> topo::Body<f64> {
         )],
     ];
     let places = [0.0, 1.0].map(|z| SketchPlane::xy_at(Point3::new(0.0, 0.0, z)));
-    sweep::loft_body::<f64>(
-        &sections,
-        &places,
-        &sweep::LoftMatch::InOrder,
-        1,
-        Tol::witness(),
-    )
-    .expect("the twisted loft builds")
-    .body
-    .into_body()
+    sweep::loft_body::<f64>(&sections, &places, 1, Tol::witness())
+        .expect("the twisted loft builds")
+        .body
+        .into_body()
 }
 
 /// The `z = 1` cap.
@@ -74,17 +73,6 @@ fn rims(body: &topo::Body<f64>, face: topo::FaceKey) -> Vec<geom_brep::EdgeCurve
         .collect()
 }
 
-/// Whether `rim` is stated as a row of a spline wall, by the geometry and
-/// not by a declaration.
-fn is_a_walls_row(body: &topo::Body<f64>, rim: &geom_brep::EdgeCurve<f64>) -> bool {
-    matches!(
-        rim.description(),
-        geom_brep::EdgeDescription::Chart(c)
-            if matches!(body.get_surface(c.surface), Ok(geom::Surface::Nurbs(_)))
-                && matches!(*c.pcurve, geom_brep::Pcurve::IsoLine { .. })
-    ) && !rim.authority().is_declared()
-}
-
 #[test]
 fn an_imported_lofts_cap_rims_are_derived_when_the_cap_moves() {
     let text = step_export::step_string(
@@ -103,8 +91,11 @@ fn an_imported_lofts_cap_rims_are_derived_when_the_cap_moves() {
     assert_eq!(before.len(), 4, "the cap has four rims");
     for rim in &before {
         assert!(
-            is_a_walls_row(&body, rim),
-            "an imported rim is its wall's row: {:?}",
+            matches!(
+                rim.description(),
+                geom_brep::EdgeDescription::Intersection { pair, .. } if pair.keys().contains(&cap_surface)
+            ) && !rim.authority().is_declared(),
+            "an imported rim adopts as the cap's Intersection with its wall: {:?}",
             rim.description()
         );
     }
@@ -137,7 +128,14 @@ fn an_imported_lofts_cap_rims_are_derived_when_the_cap_moves() {
     assert_eq!(after.len(), 4, "the moved cap keeps its four rims");
     for rim in &after {
         assert!(
-            is_a_walls_row(&body, rim) && on(mid_z(rim), 0.95),
+            matches!(
+                rim.description(),
+                geom_brep::EdgeDescription::Chart(c)
+                    if c.surface != moved
+                        && matches!(body.get_surface(c.surface), Ok(geom::Surface::Nurbs(_)))
+                        && matches!(*c.pcurve, geom_brep::Pcurve::IsoLine { .. })
+            ) && !rim.authority().is_declared()
+                && on(mid_z(rim), 0.95),
             "the moved rim is its wall's iso at z = 0.95: {:?} at z = {}",
             rim.description(),
             mid_z(rim)

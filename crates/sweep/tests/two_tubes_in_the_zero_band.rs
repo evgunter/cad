@@ -328,9 +328,11 @@ fn a_rod_on_a_puck_with_its_seam_on_the_ruling() {
         (rod, PI * r * r * 3.0),
         &Want {
             records: 2,
-            // The rod's wall touches the top along its seam alone, which is
-            // on record.
-            findings: &["undecided Cylinder / Cylinder", "undecided Solid / Solid"],
+            findings: &[
+                "undecided Cylinder / Cylinder",
+                "undecided Cylinder / Plane",
+                "undecided Solid / Solid",
+            ],
         },
     );
     let in_faces: Vec<&String> = records

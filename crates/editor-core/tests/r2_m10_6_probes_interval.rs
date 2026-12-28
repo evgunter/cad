@@ -147,8 +147,7 @@ fn straddling_assertion() -> (ProfileDoc, RecipeNodeId) {
     let profile = r.insert(Node::Profile(ProfileProgram {
         loops: vec![
             LoopProgram::polygon([(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)])
-                .expect("finite corners")
-                .into(),
+                .expect("finite corners"),
         ],
         ids: Vec::new(),
         on: None,
@@ -156,10 +155,9 @@ fn straddling_assertion() -> (ProfileDoc, RecipeNodeId) {
     let solid = r.insert(Node::Extrude {
         profile: profile.into(),
         distance: len(2.0),
-        slide: editor_core::straight(),
     });
     // A copy of the block slid along its own x by `place`.
-    let placed = r.against(solid, solid, &geom_core::RigidMotion::identity());
+    let placed = r.against(solid, solid, &editor_core::Frame::IDENTITY);
     let slide_x = fixture::value_slot(
         &r.doc,
         placed,
@@ -293,20 +291,16 @@ fn pins(d: f64, r: f64) -> (ProfileDoc, RecipeNodeId, RecipeNodeId) {
     let mut r_ = Recorder::new();
     let mut pin = |cx: f64| {
         let profile = r_.insert(Node::Profile(ProfileProgram {
-            loops: vec![
-                LoopProgram::Circle {
-                    centre: [len(cx), len(0.0)],
-                    radius: len(r),
-                }
-                .into(),
-            ],
+            loops: vec![LoopProgram::Circle {
+                centre: [len(cx), len(0.0)],
+                radius: len(r),
+            }],
             ids: Vec::new(),
             on: None,
         }));
         r_.insert(Node::Extrude {
             profile: profile.into(),
             distance: len(1.0),
-            slide: editor_core::straight(),
         })
     };
     let a = pin(0.0);
@@ -409,8 +403,7 @@ fn notched_pair(bounds: editor_core::ClearanceBounds<Formula>) -> (ProfileDoc, R
                 (2.0, 2.0),
                 (0.0, 2.0),
             ])
-            .expect("finite corners")
-            .into(),
+            .expect("finite corners"),
         ],
         ids: Vec::new(),
         on: None,
@@ -418,13 +411,11 @@ fn notched_pair(bounds: editor_core::ClearanceBounds<Formula>) -> (ProfileDoc, R
     let c = r.insert(Node::Extrude {
         profile: c_profile.into(),
         distance: len(2.0),
-        slide: editor_core::straight(),
     });
     let block_profile = r.insert(Node::Profile(ProfileProgram {
         loops: vec![
             LoopProgram::polygon([(2.2, 0.1), (2.8, 0.1), (2.8, 0.7), (2.2, 0.7)])
-                .expect("finite corners")
-                .into(),
+                .expect("finite corners"),
         ],
         ids: Vec::new(),
         on: None,
@@ -432,9 +423,8 @@ fn notched_pair(bounds: editor_core::ClearanceBounds<Formula>) -> (ProfileDoc, R
     let block = r.insert(Node::Extrude {
         profile: block_profile.into(),
         distance: len(2.0),
-        slide: editor_core::straight(),
     });
-    let block = r.against(c, block, &geom_core::RigidMotion::identity());
+    let block = r.against(c, block, &editor_core::Frame::IDENTITY);
     let assertion = r.insert(Node::clearance(
         SitedRef::new(c, bname(c)),
         SitedRef::new(block, bname(block)),

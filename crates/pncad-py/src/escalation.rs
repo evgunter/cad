@@ -47,8 +47,9 @@ pub struct Escalation {
     pub zero: f64,
     /// Its escalation threshold.
     pub escalate: f64,
-    /// The predicate that was being decided.
-    pub predicate: &'static str,
+    /// The predicate that was being decided, where the kernel
+    /// attached a name.
+    pub predicate: Option<&'static str>,
 }
 
 /// Project one escalation.
@@ -72,6 +73,6 @@ pub fn escalation(diag: &Indeterminate) -> Escalation {
         margin_high,
         zero: diag.band.zero(),
         escalate: diag.band.escalate(),
-        predicate: diag.predicate.name(),
+        predicate: diag.predicate.map(|p| p.name()),
     }
 }

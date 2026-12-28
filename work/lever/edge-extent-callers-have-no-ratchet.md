@@ -10,7 +10,7 @@ priority: P3
 
 Found by `oneround/reach-from-the-read-point` while it moved point-read data off `geom_brep::edge_extent_inf` (`work/oneround/diameter-levers-of-a-datum-read-at-a-point.md`).
 
-**What a gate could hold.** A ratchet in the form of `lever-doors.sh` (`scripts/gates/census_ratchet.py`, the counter held to its own run on the merge base's tree):
+**What a gate could hold.** A ratchet in the form `lever-doors.sh` and `cover-kind-match.sh` already share (`scripts/gates/census_ratchet.py`, the counter held to its own run on the merge base's tree):
 
 - It would count the production references of `edge_extent_inf`, `edges_extent_inf` and `edge_extent_sup`, counted per file. A count only falls.
 - So a new caller reds and has to argue, at review, that its datum is one of the whole span (the doors' docs after the unit).

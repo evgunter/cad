@@ -58,8 +58,8 @@ boolean that reverses an operand run through it.
 
 What has a row now, on the swept bodies:
 
-- the rigid map:
-  `crates/sweep/tests/a_motion_changes_no_parameter.rs`;
+- the rigid map, a stretched line included:
+  `crates/sweep/tests/a_jogged_shared_row_line_is_restated.rs`;
 - the reversal, the improper map, and the graft's re-keying under a
   subtraction and a union:
   `crates/sweep/tests/a_reversed_bodys_stated_images_are_its_own.rs`.
@@ -67,13 +67,6 @@ What has a row now, on the swept bodies:
 The maps read one walk over the images a description states
 (`geom_brep::EdgeDescription::try_map_stated_images`), so a new form
 does not compile until it answers there.
-
-- the chord lane, which the list above leaves out: a segment's chord
-  copies the edge it runs along (`topo/src/chord_join.rs`
-  `along_edge_spec`), and the copy run back restates the row
-  (`geom_brep::Pcurve::run_back`):
-  `crates/sweep/tests/two_loft_walls_on_one_net_read_as_one.rs`
-  (`lofts_sharing_a_wall_unite_subtract_and_do_not_overlap`).
 
 ## What would close it
 

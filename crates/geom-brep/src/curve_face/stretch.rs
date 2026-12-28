@@ -64,7 +64,6 @@ pub struct Stretch<T> {
 
 /// The most doublings a probe takes from its first step toward an end:
 /// past any span the kernel holds at any band (`2⁶⁴` steps).
-// work-bound: unspendable — the doublings pass the span's end first
 const MAX_DOUBLINGS: u32 = 64;
 
 /// **The probe step, in escalations**, under a quarter of one. A probe
@@ -322,7 +321,7 @@ mod rows {
     fn asked<T: geom::StoresFoot>(
         (sin, cos): (f64, f64),
         to: f64,
-    ) -> (Vec<Verdict>, Vec<geom_core::Predicate>) {
+    ) -> (Vec<Verdict>, Vec<Option<geom_core::Predicate>>) {
         let line = |dir| {
             Curve3::line(Point3::origin(), geom::stated_direction(dir))
                 .fixture_at::<T>(geom_core::lift::Embed)
@@ -399,7 +398,7 @@ mod rows {
         assert!(
             undecided
                 .iter()
-                .any(|e| e.source.predicate == StretchRead::Chord.erased()),
+                .any(|e| e.source.predicate == Some(StretchRead::Chord.erased())),
             "a probe the members part over is left undecided on the record: {undecided:?}"
         );
     }

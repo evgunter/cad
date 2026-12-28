@@ -93,7 +93,7 @@ use profile::{
     FILLET_FIT_RECOURSE, FILLET_FLATTENED_RECOURSE, FILLET_LEG_EXTENT_RECOURSE,
     FILLET_NO_CORNER_RECOURSE, FILLET_SCENE_RESOLUTION_RECOURSE,
     FILLET_STORED_FORM_INBAND_RECOURSE, FILLET_TURN_INBAND_RECOURSE, Gate, Open, PathError,
-    Profile, ProfileLoop, SketchPlane, Start, start,
+    Profile, ProfileLoop, SketchPlane, Start,
 };
 
 fn tol() -> Tol {
@@ -148,7 +148,9 @@ fn carries_its_own_recourse(err: &PathError<f64>, sentence: &str, what: &str) {
 /// The escalation's predicate name, or a panic naming what came instead.
 fn escalating_predicate(err: &PathError<f64>, what: &str) -> geom_core::Predicate {
     match err.refusal() {
-        PathError::Escalated { source, .. } => source.predicate,
+        PathError::Escalated { source, .. } => source
+            .predicate
+            .unwrap_or_else(|| panic!("{what}: the escalation must name its predicate")),
         other => panic!("{what}: expected an in-band escalation, got {other:?}"),
     }
 }
@@ -170,7 +172,7 @@ fn builds_and_validates(lp: Result<ProfileLoop<f64>, PathError<f64>>, what: &str
 /// `y = r` and the offset circle of radius `2 − r` meet only while
 /// `r ≤ 1`, so a larger radius has no tangent circle at all.
 pub(crate) fn line_arc_internal(radius: f64) -> Result<ProfileLoop<f64>, PathError<f64>> {
-    start(Point2::new(0.0, 2.0))
+    Open.at(Point2::new(0.0, 2.0))
         .line_to(Point2::new(0.0, 0.0), tol())?
         .toward(2.0, 0.0, tol())?
         .fillet_arc(
@@ -189,7 +191,7 @@ pub(crate) fn line_arc_internal(radius: f64) -> Result<ProfileLoop<f64>, PathErr
 /// at `(start_x, 0)`, so the leg behind the derived corner `(2, 0)` is
 /// `2 − start_x` long and the tangent setback can outrun it.
 fn straight_leg(start_x: f64, radius: f64) -> Result<ProfileLoop<f64>, PathError<f64>> {
-    start(Point2::new(start_x, 0.0))
+    Open.at(Point2::new(start_x, 0.0))
         .toward(1.0, 0.0, tol())?
         .fillet_arc(
             radius,
@@ -262,7 +264,7 @@ pub(crate) fn short_leg_at_angle(
 ) -> Result<ProfileLoop<f64>, PathError<f64>> {
     let y = 2.0 - delta;
     let cx = -(4.0 - y * y).sqrt();
-    start(Point2::new(cx - a, y))
+    Open.at(Point2::new(cx - a, y))
         .toward(1.0, 0.0, tol())?
         .fillet_arc(
             radius,
@@ -288,7 +290,7 @@ pub(crate) fn bend(
     radius: f64,
 ) -> Result<ProfileLoop<f64>, PathError<f64>> {
     let anchor = Point2::new(4.0 + 3.0 * theta.cos(), 3.0 * theta.sin());
-    start(Point2::new(start_x, 0.0))
+    Open.at(Point2::new(start_x, 0.0))
         .angle(0.0, tol())?
         .fillet(radius, tol())?
         .at(anchor, tol())?
@@ -325,7 +327,7 @@ fn every_fillet_gate_has_its_own_sentence_and_never_the_shared_one() {
             source: geom_core::Indeterminate {
                 margin: geom_core::MarginDiag::value(-5.0 * tol().eps()),
                 band: geom_core::Band::linear(tol()).expect("the run's band forms"),
-                predicate: gate.erased(),
+                predicate: Some(gate.erased()),
                 terminal_sliver: false,
             },
         };
@@ -632,7 +634,7 @@ fn the_leg_extent_recourse_is_followed_by_giving_the_leg_an_extent() {
 /// to match — the reconstruction loss needs magnitude, not shallowness.
 fn far_bend(shift: f64, theta: f64, radius: f64) -> Result<ProfileLoop<f64>, PathError<f64>> {
     let anchor = Point2::new(shift + 4.0 + 3.0 * theta.cos(), shift + 3.0 * theta.sin());
-    start(Point2::new(shift, shift))
+    Open.at(Point2::new(shift, shift))
         .angle(0.0, tol())?
         .fillet(radius, tol())?
         .at(anchor, tol())?
@@ -715,7 +717,7 @@ fn the_flattened_recourse_is_followed_by_a_larger_turn_and_a_larger_radius() {
     // Lever 3, unconditional at every ε: the sharp corner.
     let anchor = Point2::new(4.0 + 3.0 * theta.cos(), 3.0 * theta.sin());
     builds_and_validates(
-        start(Point2::new(0.0, 0.0))
+        Open.at(Point2::new(0.0, 0.0))
             .line_to(Point2::new(4.0, 0.0), tol())
             .and_then(|p| p.line_to(anchor, tol()))
             .and_then(|p| p.line_to(Start, tol()))
@@ -821,7 +823,7 @@ fn the_stored_form_inband_recourse_is_followed_by_dropping_the_fillet() {
     );
     let anchor = Point2::new(4.0 + 3.0 * theta.cos(), 3.0 * theta.sin());
     builds_and_validates(
-        start(Point2::new(0.0, 0.0))
+        Open.at(Point2::new(0.0, 0.0))
             .line_to(Point2::new(4.0, 0.0), tol())
             .and_then(|p| p.line_to(anchor, tol()))
             .and_then(|p| p.line_to(Start, tol()))

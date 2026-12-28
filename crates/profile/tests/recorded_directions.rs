@@ -12,29 +12,22 @@
     clippy::float_cmp
 )]
 
-use super::common::plane_differential as plane;
 use geom_core::sym::with_session_rules;
 use geom_core::test_support::RawEnds as _;
 use geom_core::{
-    Arc2, Band, Bounds, Decide, Interval, ParamSymbol, Point2, Real, Sym, SymBudget, SymRules, Tol,
-    Vec2,
+    Arc2, Bounds, Decide, Interval, ParamSymbol, Point2, Real, Sym, SymBudget, SymRules, Tol, Vec2,
 };
 use profile::test_support::arc_verb_loop;
 use profile::{
-    ArcSweep, ConstructedLoop, ConstructedProfile, ConstructedSegment, End, Gate, Open, Profile,
-    ProfileError, ProfileLoop, Segment, SketchPlane, Start, ValidatedProfile, start,
+    ArcSweep, ConstructedLoop, ConstructedProfile, ConstructedSegment, Gate, Open, Profile,
+    ProfileError, ProfileLoop, Segment, SketchPlane, Start, ValidatedProfile,
 };
-
-/// Where the plane instance and `profile::seg` differ on this suite's pairs
-/// today ([`plane::Difference`], which says who is right).
-const KNOWN: plane::Known = &[];
 
 fn tol() -> Tol {
     Tol::witness()
 }
 
-fn validated<T: geom::StoresFoot>(loops: Vec<ConstructedLoop<T>>) -> ValidatedProfile<T> {
-    plane::compare_at_a_lane(&loops, KNOWN, Band::linear(tol()).expect("the run's band"));
+fn validated<T: Decide>(loops: Vec<ConstructedLoop<T>>) -> ValidatedProfile<T> {
     ConstructedProfile::new(SketchPlane::xy(), loops)
         .validate(tol())
         .expect("the profile validates")
@@ -260,7 +253,8 @@ fn a_directed_leg_records_its_director_and_a_hop_its_true_width() {
     in_session(|| {
         let t = param("t", 1.0, small());
         let (z, one) = (Lane::from_f64(0.0), Lane::from_f64(1.0));
-        let lp = start(Point2::new(t, z))
+        let lp = Open
+            .at(Point2::new(t, z))
             .toward(Lane::from_f64(1.0), z, tol())
             .unwrap()
             .line(one, tol())
@@ -326,7 +320,8 @@ fn bulge_and_tangent_arcs_record_their_centre_to_vertex_radials() {
         }
     };
     for b in [0.4, -0.3] {
-        let lp = start(Point2::new(0.0, 0.0))
+        let lp = Open
+            .at(Point2::new(0.0, 0.0))
             .line_to(Point2::new(4.0, 0.0), tol())
             .unwrap()
             .arc_to(
@@ -345,16 +340,12 @@ fn bulge_and_tangent_arcs_record_their_centre_to_vertex_radials() {
     }
     // A quarter turn each way, and turns off a right angle each way.
     for y in [1.0, -1.0, 0.4, -0.25] {
-        let lp = start(Point2::new(0.0, 0.0))
+        let lp = Open
+            .at(Point2::new(0.0, 0.0))
             .line_to(Point2::new(2.0, 0.0), tol())
             .unwrap()
             .tangent()
-            .arc_to(
-                End {
-                    p: Point2::new(3.0, y),
-                },
-                tol(),
-            )
+            .tangent_arc_to(Point2::new(3.0, y), tol())
             .unwrap()
             .line_to(Point2::new(0.0, 2.0 * y), tol())
             .unwrap()
@@ -404,7 +395,7 @@ fn a_verbs_loop_read_back_as_a_table_carries_no_directions_and_validates() {
         ),
         (
             "directed leg",
-            start(p(0.0, 0.0))
+            Open.at(p(0.0, 0.0))
                 .toward(1.0, 0.0, t)
                 .unwrap()
                 .line(2.0, t)
@@ -418,7 +409,7 @@ fn a_verbs_loop_read_back_as_a_table_carries_no_directions_and_validates() {
         ),
         (
             "bulge",
-            start(p(0.0, 0.0))
+            Open.at(p(0.0, 0.0))
                 .line_to(p(4.0, 0.0), t)
                 .unwrap()
                 .arc_to(
@@ -438,7 +429,7 @@ fn a_verbs_loop_read_back_as_a_table_carries_no_directions_and_validates() {
         ),
         (
             "via",
-            start(p(0.0, 0.0))
+            Open.at(p(0.0, 0.0))
                 .line_to(p(4.0, 0.0), t)
                 .unwrap()
                 .arc_to(
@@ -458,11 +449,11 @@ fn a_verbs_loop_read_back_as_a_table_carries_no_directions_and_validates() {
         ),
         (
             "tangent arc",
-            start(p(0.0, 0.0))
+            Open.at(p(0.0, 0.0))
                 .line_to(p(2.0, 0.0), t)
                 .unwrap()
                 .tangent()
-                .arc_to(End { p: p(3.0, 1.0) }, t)
+                .tangent_arc_to(p(3.0, 1.0), t)
                 .unwrap()
                 .line_to(p(0.0, 2.0), t)
                 .unwrap()
@@ -473,16 +464,18 @@ fn a_verbs_loop_read_back_as_a_table_carries_no_directions_and_validates() {
         ),
         (
             "the B (onto)",
-            start(p(0.0, 0.0))
+            Open.at(p(0.0, 0.0))
                 .toward(0.0, 1.0, t)
                 .unwrap()
                 .line(2.0, t)
                 .unwrap()
                 .toward(1.0, 0.0, t)
                 .unwrap()
-                .arc_to(End { p: p(0.25, 1.0) }, t)
+                .tangent_arc_to(p(0.25, 1.0), t)
                 .unwrap()
-                .arc_onto(Start.arrives(profile::toward(-1.0, 0.0)), t)
+                .arc_onto(Start, t)
+                .unwrap()
+                .toward(-1.0, 0.0, t)
                 .unwrap()
                 .loop_
                 .into_loop(),
@@ -501,7 +494,8 @@ fn a_verbs_loop_read_back_as_a_table_carries_no_directions_and_validates() {
             .loop_
             .into_loop();
         let (z, four) = (Lane::from_f64(0.0), Lane::from_f64(4.0));
-        let bulge = start(Point2::new(z, z))
+        let bulge = Open
+            .at(Point2::new(z, z))
             .line_to(Point2::new(four, z), t)
             .unwrap()
             .arc_to(
@@ -518,16 +512,12 @@ fn a_verbs_loop_read_back_as_a_table_carries_no_directions_and_validates() {
             .unwrap()
             .loop_
             .into_loop();
-        let tangent = start(Point2::new(z, z))
+        let tangent = Open
+            .at(Point2::new(z, z))
             .line_to(Point2::new(param("L", 2.0, h), z), t)
             .unwrap()
             .tangent()
-            .arc_to(
-                End {
-                    p: Point2::new(Lane::from_f64(3.0), param("Y", 1.0, h)),
-                },
-                t,
-            )
+            .tangent_arc_to(Point2::new(Lane::from_f64(3.0), param("Y", 1.0, h)), t)
             .unwrap()
             .line_to(Point2::new(z, Lane::from_f64(2.0)), t)
             .unwrap()
@@ -561,16 +551,11 @@ fn a_verbs_loop_read_back_as_a_table_carries_no_directions_and_validates() {
 fn a_tables_arcs_radials_are_minted_and_the_constructed_door_keeps_the_verbs() {
     let t = tol();
     let built = || {
-        start(Point2::new(0.0, 0.0))
+        Open.at(Point2::new(0.0, 0.0))
             .line_to(Point2::new(3.0, 1.0), t)
             .unwrap()
             .tangent()
-            .arc_to(
-                End {
-                    p: Point2::new(2.0, 3.0),
-                },
-                t,
-            )
+            .tangent_arc_to(Point2::new(2.0, 3.0), t)
             .unwrap()
             .line_to(Start, t)
             .unwrap()
@@ -624,7 +609,8 @@ fn a_hop_along_an_axis_mints_its_director_with_no_width() {
     in_session(|| {
         let w = param("W", 1.0, small());
         let (z, one) = (Lane::from_f64(0.0), Lane::from_f64(1.0));
-        let lp = start(Point2::new(z, z))
+        let lp = Open
+            .at(Point2::new(z, z))
             .line_to(Point2::new(w, z), tol())
             .unwrap()
             .line_to(Point2::new(w, one), tol())
@@ -725,13 +711,13 @@ fn each_verb_records_what_it_holds_on_the_loop() {
     );
     // A leg along a director records it, and a hop and a leg to a point
     // target continuing a director each its chord's minted director.
-    let legs = start(Point2::new(0.0, 0.0))
+    let legs = Open
+        .at(Point2::new(0.0, 0.0))
         .toward(1.0, 0.0, tol())
         .unwrap()
         .line(2.0, tol())
         .unwrap()
-        .tangent()
-        .line_to(Point2::new(3.0, 0.0), tol())
+        .continue_to(Point2::new(3.0, 0.0), tol())
         .unwrap()
         .line_to(Point2::new(3.0, 1.0), tol())
         .unwrap()
@@ -755,7 +741,8 @@ fn each_verb_records_what_it_holds_on_the_loop() {
         arc_rec(s.get(), e.get())
     };
     for bulge in [0.4, -0.3] {
-        let lp = start(Point2::new(0.0, 0.0))
+        let lp = Open
+            .at(Point2::new(0.0, 0.0))
             .line_to(a, tol())
             .unwrap()
             .arc_to(profile::Bulge { p: b, b: bulge }, tol())
@@ -776,7 +763,8 @@ fn each_verb_records_what_it_holds_on_the_loop() {
         );
     }
     let q = Point2::new(5.0, 2.0);
-    let via = start(Point2::new(0.0, 0.0))
+    let via = Open
+        .at(Point2::new(0.0, 0.0))
         .line_to(a, tol())
         .unwrap()
         .arc_to(profile::Via { q, p: b }, tol())
@@ -796,7 +784,8 @@ fn each_verb_records_what_it_holds_on_the_loop() {
         "via",
     );
     // A centred arc holds its points and its centre, not its radials.
-    let center = start(Point2::new(0.0, 0.0))
+    let center = Open
+        .at(Point2::new(0.0, 0.0))
         .line_to(a, tol())
         .unwrap()
         .arc_to(
@@ -824,16 +813,12 @@ fn each_verb_records_what_it_holds_on_the_loop() {
     );
     // Tangent arcs: σ·(t.y, −t.x) at each end, the tangent turned away
     // from the turn's centre; left from east, the end tangent north.
-    let tangent = start(Point2::new(0.0, 0.0))
+    let tangent = Open
+        .at(Point2::new(0.0, 0.0))
         .line_to(Point2::new(2.0, 0.0), tol())
         .unwrap()
         .tangent()
-        .arc_to(
-            End {
-                p: Point2::new(3.0, 1.0),
-            },
-            tol(),
-        )
+        .tangent_arc_to(Point2::new(3.0, 1.0), tol())
         .unwrap()
         .line_to(Point2::new(0.0, 2.0), tol())
         .unwrap()
@@ -852,21 +837,19 @@ fn each_verb_records_what_it_holds_on_the_loop() {
     // The B: a tangent arc then `arc_onto(Start)`, each recording its
     // radials (the onto arc's are the tangent construction's swapped);
     // checked against the vertices, not bitwise.
-    let b_loop = start(Point2::new(0.0, 0.0))
+    let b_loop = Open
+        .at(Point2::new(0.0, 0.0))
         .toward(0.0, 1.0, tol())
         .unwrap()
         .line(2.0, tol())
         .unwrap()
         .toward(1.0, 0.0, tol())
         .unwrap()
-        .arc_to(
-            End {
-                p: Point2::new(0.25, 1.0),
-            },
-            tol(),
-        )
+        .tangent_arc_to(Point2::new(0.25, 1.0), tol())
         .unwrap()
-        .arc_onto(Start.arrives(profile::toward(-1.0, 0.0)), tol())
+        .arc_onto(Start, tol())
+        .unwrap()
+        .toward(-1.0, 0.0, tol())
         .unwrap()
         .loop_;
     assert_eq!(recorded_bits(b_loop.segments()[0]), line_rec(0.0, 1.0));
@@ -896,7 +879,8 @@ fn each_verb_records_what_it_holds_on_the_loop() {
     let (east, north) = (0.0_f64, core::f64::consts::FRAC_PI_2);
     let (west, south) = (core::f64::consts::PI, -north);
     let t = tol();
-    let rounded = start(Point2::new(0.0, -1.0))
+    let rounded = Open
+        .at(Point2::new(0.0, -1.0))
         .angle(east, t)
         .unwrap()
         .fillet(0.25, t)
@@ -1015,7 +999,8 @@ fn pf(name: &str, v: f64) -> Sym<f64> {
 /// answer it.
 fn quad<T: Decide>(x1: T, x2: T, y: T) -> Result<ConstructedLoop<T>, profile::PathError<T>> {
     let z = T::from_f64(0.0);
-    Ok(start(Point2::new(z, z))
+    Ok(Open
+        .at(Point2::new(z, z))
         .line_to(Point2::new(x1, z), tol())?
         .line_to(Point2::new(x2, y), tol())?
         .line_to(Point2::new(z, y), tol())?
@@ -1036,23 +1021,13 @@ fn escalated_gate<T: Real>(
 }
 
 /// [`quad`]'s second side's stored director, the quad one unit tall.
-fn quad_director<T: geom::StoresFoot>(x1: T, x2: T) -> Vec2<T> {
+fn quad_director<T: Decide>(x1: T, x2: T) -> Vec2<T> {
     let lp = quad(x1, x2, T::from_f64(1.0)).expect("the quad builds");
     line_director(validated(vec![lp]).loops()[0].segments()[1].kind)
 }
 
-/// The same director as the verb stored it, unvalidated: at a scalar the
-/// planar reader does not read at.
-fn constructed_director<T: Decide>(x1: T, x2: T) -> Vec2<T> {
-    let lp = quad(x1, x2, T::from_f64(1.0)).expect("the quad builds");
-    match lp.segments()[1] {
-        profile::ConstructedSegment::Line { stride } => stride.director().get(),
-        ref other => panic!("a side is a line: {other:?}"),
-    }
-}
-
 /// [`quad_director`], as bounds.
-fn quad_hop<T: geom::StoresFoot + Bounds>(x1: T, x2: T) -> [(f64, f64); 2] {
+fn quad_hop<T: Decide + Bounds>(x1: T, x2: T) -> [(f64, f64); 2] {
     bounds(quad_director(x1, x2))
 }
 
@@ -1313,7 +1288,7 @@ fn a_symbolic_dual_mints_the_axis_and_a_plain_dual_the_quotient() {
             ParamSymbol::new(test_utils::symbol_id("w")),
             Dual64::variable(1.0),
         );
-        let d = constructed_director(w, w);
+        let d = quad_director(w, w);
         Vec2::new(d.x.value(), d.y.value())
     });
     assert_eq!(parts(sym), literal, "Sym<Dual64>: the axis");
@@ -1338,7 +1313,8 @@ fn a_radial_takes_one_branch_at_every_valuation() {
                 run(kind, || {
                     let (ax, cx) = (pf("ax", ax), pf("cx", 5.0));
                     let (z, two) = (Sym::from_f64(0.0), Sym::from_f64(2.0));
-                    let lp = start(Point2::new(ax, z))
+                    let lp = Open
+                        .at(Point2::new(ax, z))
                         .arc_to(
                             profile::Center {
                                 c: Point2::new(cx, two),
@@ -1433,7 +1409,7 @@ fn at_f64_a_minted_direction_is_the_quotient_with_its_zeros_sign() {
         }
     };
     let rect = |x0: f64, y0: f64, w: f64, h: f64| {
-        start(Point2::new(x0, y0))
+        Open.at(Point2::new(x0, y0))
             .line_to(Point2::new(x0 + w, y0), tol())
             .unwrap()
             .line_to(Point2::new(x0 + w, y0 + h), tol())
@@ -1475,7 +1451,8 @@ fn at_f64_a_minted_direction_is_the_quotient_with_its_zeros_sign() {
             );
         }
     }
-    let quad = start(Point2::new(-0.0, 0.0))
+    let quad = Open
+        .at(Point2::new(-0.0, 0.0))
         .line_to(Point2::new(1.0, 0.0), tol())
         .unwrap()
         .line_to(Point2::new(1.0, 1.0), tol())
@@ -1495,7 +1472,8 @@ fn at_f64_a_minted_direction_is_the_quotient_with_its_zeros_sign() {
     // Centred arcs whose radials lie on the axes, the centre on a signed
     // zero.
     for cx in [0.0, -0.0] {
-        let lp = start(Point2::new(cx, -2.0))
+        let lp = Open
+            .at(Point2::new(cx, -2.0))
             .arc_to(
                 profile::Center {
                     c: Point2::new(cx, 0.0),
@@ -1740,7 +1718,7 @@ fn the_value_channel_keeps_an_arcs_radials_at_their_own_ends() {
 
 /// What a build of [`quad`] came to: built and validated, or the head
 /// of the verb's or validation's refusal.
-fn outcome<T: geom::StoresFoot>(r: Result<ConstructedLoop<T>, profile::PathError<T>>) -> String {
+fn outcome<T: Decide>(r: Result<ConstructedLoop<T>, profile::PathError<T>>) -> String {
     let head = |s: String| s.chars().take(60).collect::<String>();
     match r {
         Ok(lp) => match ConstructedProfile::new(SketchPlane::xy(), vec![lp]).validate(tol()) {
@@ -1902,7 +1880,8 @@ fn a_graph_built_outside_its_session_stores_the_quotient() {
 #[test]
 fn a_bulge_of_zero_records_the_hops_minted_director() {
     let (a, b) = (Point2::new(4.0, 0.0), Point2::new(4.0, 4.0));
-    let lp = start(Point2::new(0.0, 0.0))
+    let lp = Open
+        .at(Point2::new(0.0, 0.0))
         .line_to(a, tol())
         .unwrap()
         .arc_to(profile::Bulge { p: b, b: 0.0 }, tol())
@@ -1925,7 +1904,8 @@ fn a_bulge_of_zero_records_the_hops_minted_director() {
         let side = run(kind, || {
             let (w, z) = (param("W", 4.0, small()), Lane::from_f64(0.0));
             let h = Lane::from_f64(4.0);
-            let lp = start(Point2::new(z, z))
+            let lp = Open
+                .at(Point2::new(z, z))
                 .line_to(Point2::new(w, z), tol())
                 .unwrap()
                 .arc_to(
@@ -1960,7 +1940,7 @@ fn enclosure_bits<T: Bounds>(v: Vec2<T>) -> [u64; 4] {
 fn clockwise<T: Decide>(l: impl Fn(f64) -> T) -> ConstructedLoop<T> {
     let p = |x: f64, y: f64| Point2::new(l(x), l(y));
     let t = tol();
-    start(p(0.0, 0.0))
+    Open.at(p(0.0, 0.0))
         .line_to(p(0.3, 2.0), t)
         .unwrap()
         .line_to(p(2.0, 2.4), t)
@@ -1988,7 +1968,7 @@ fn clockwise<T: Decide>(l: impl Fn(f64) -> T) -> ConstructedLoop<T> {
 /// segment and not its directions validates to the unturned ones.
 #[test]
 fn a_reversed_constructed_loop_validates_to_the_reversed_loops_kinds() {
-    fn check<T: geom::StoresFoot + Bounds>(c: &ConstructedLoop<T>, what: &str) {
+    fn check<T: Decide + Bounds>(c: &ConstructedLoop<T>, what: &str) {
         let n = c.vertices().len();
         let (mut directors, mut arcs) = (0, 0);
         let canonical = validated(vec![c.reversed()]);
@@ -2078,7 +2058,7 @@ fn filleted_polygon<T: Decide>(
         (mid, T::from_f64((b.1 - a.1).atan2(b.0 - a.0)))
     };
     let (m0, a0) = side(0);
-    let mut path = start(m0).angle(a0, t)?.fillet(r, t)?;
+    let mut path = Open.at(m0).angle(a0, t)?.fillet(r, t)?;
     for k in 1..n {
         let (m, a) = side(k);
         path = path.at(m, t)?.angle(a, t)?.fillet(r, t)?;
@@ -2266,7 +2246,8 @@ fn swept_leg<T: profile::ArcCarrierScalar>(
 ) -> Result<ConstructedLoop<T>, profile::PathError<T>> {
     let t = tol();
     let z = T::from_f64(0.0);
-    Ok(start(Point2::new(z, z))
+    Ok(Open
+        .at(Point2::new(z, z))
         .angle(T::from_f64(DEPARTURE), t)?
         .arc_to(profile::Sweep { r, side, angle }, t)?
         .line_to(Start, t)?
@@ -2341,41 +2322,4 @@ fn an_endpoint_free_legs_radials_are_its_tangents_turned() {
             }
         });
     }
-}
-
-/// Every pair and every ray of every row here, and every difference that a
-/// row lists still there: one that is mended comes off the list.
-#[test]
-fn every_row_shows_the_differences_it_lists() {
-    super::common::every_plane_row!(
-        KNOWN,
-        include_str!("recorded_directions.rs"),
-        a_circles_radials_are_exactly_plus_and_minus_x_over_a_box,
-        a_reversed_loop_swaps_its_radials_and_negates_its_directors,
-        a_rectangles_directors_are_the_axes_over_a_box,
-        a_directed_leg_records_its_director_and_a_hop_its_true_width,
-        bulge_and_tangent_arcs_record_their_centre_to_vertex_radials,
-        a_verbs_loop_read_back_as_a_table_carries_no_directions_and_validates,
-        a_tables_arcs_radials_are_minted_and_the_constructed_door_keeps_the_verbs,
-        a_hop_along_an_axis_mints_its_director_with_no_width,
-        each_verb_records_what_it_holds_on_the_loop,
-        a_value_coincident_hop_takes_one_branch_at_every_valuation,
-        an_identity_that_rounds_mints_its_axis_at_every_valuation,
-        the_slabs_side_is_proved_in_every_session_and_never_escalates,
-        a_max_in_a_corner_is_no_identity_the_mint_proves,
-        the_axis_is_signed_by_one_reading_and_an_undecided_sign_refuses,
-        a_symbolic_dual_mints_the_axis_and_a_plain_dual_the_quotient,
-        a_radial_takes_one_branch_at_every_valuation,
-        at_f64_a_minted_direction_is_the_quotient_with_its_zeros_sign,
-        each_arc_verbs_stored_arc_is_exact_over_a_box,
-        the_value_channel_keeps_an_arcs_radials_at_their_own_ends,
-        a_chord_with_no_length_is_refused_in_every_lane,
-        the_axis_sign_is_read_at_the_least_band,
-        an_earlier_ask_does_not_move_the_branch,
-        a_graph_built_outside_its_session_stores_the_quotient,
-        a_bulge_of_zero_records_the_hops_minted_director,
-        a_reversed_constructed_loop_validates_to_the_reversed_loops_kinds,
-        a_line_line_fillets_radials_are_its_legs_directors_turned,
-        an_endpoint_free_legs_radials_are_its_tangents_turned,
-    );
 }

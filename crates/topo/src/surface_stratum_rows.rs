@@ -195,10 +195,10 @@ impl Patch {
                 frame,
                 ring: geom::RingTorus::fixture(f(big), f(r), tol()),
             },
-            Kind::Cone(a) => Surface::Cone(geom::Cone::at_apex(
+            Kind::Cone(a) => Surface::Cone {
                 frame,
-                geom::ConeSlope::fixture_half_angle(f(a)),
-            )),
+                half_angle: geom::HalfAngle::fixture(f(a)),
+            },
             Kind::Cylinder(r) => Surface::Cylinder {
                 frame,
                 radius: geom::Radius::fixture(f(r), tol()),
@@ -378,12 +378,7 @@ impl Side {
         let (n, t0, t1) = if t0 < t1 { (n, t0, t1) } else { (-n, -t0, -t1) };
         EdgeCurveSpec {
             description,
-            carrier: geom_brep::StatedCurve::new(Curve3::circle(
-                c.map(f),
-                n.map(f),
-                geom_core::Size::fixture(f(r)),
-                u.map(f),
-            )),
+            carrier: Curve3::circle(c.map(f), n.map(f), geom_core::Size::fixture(f(r)), u.map(f)),
             param_start: f(t0),
             param_end: f(t1),
         }
@@ -423,7 +418,7 @@ impl Leaving {
         let lift = geom_core::lift::Certified;
         match self.c {
             None => {
-                let line = Curve3::line(self.p, geom_core::UnitVec3::along(self.t));
+                let line = Curve3::line(self.p, geom_core::UnitVec3::held(self.t));
                 (line.fixture_at(lift), 1.0)
             }
             Some((c, back, r)) => {

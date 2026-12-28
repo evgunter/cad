@@ -8,9 +8,7 @@
 use geom_core::ladder::{Aborts, Refusal};
 use geom_core::{Band, Indeterminate, MarginDiag};
 
-use super::{
-    BooleanError, Coincide, DeclarationRead, EdgeInBand, LineUnread, Operand, SectorRead, ShellOpen,
-};
+use super::{BooleanError, Coincide, DeclarationRead, EdgeInBand, LineUnread, Operand, SectorRead};
 use crate::entity::{EdgeKey, FaceKey, HalfEdgeKey, LoopKey, ShellKey, VertexKey};
 use crate::finish::standing_tests::{definite, in_band, narrow_zero};
 use crate::solid_contain::PointInSolidError;
@@ -23,7 +21,7 @@ fn diag() -> Indeterminate {
     Indeterminate {
         margin: MarginDiag::value(5e-9),
         band: band(),
-        predicate: geom_core::test_support::StandIn::Reading.erased(),
+        predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
         terminal_sliver: false,
     }
 }
@@ -36,13 +34,10 @@ fn each_class_and_each_delegate_reads_as_its_doc_states() {
         EdgeKey::default(),
         VertexKey::default(),
     );
-    let fixed: [(&str, BooleanError, Result<Refusal, Aborts>); 22] = [
+    let fixed: [(&str, BooleanError, Result<Refusal, Aborts>); 21] = [
         (
             "an escalation",
-            BooleanError::escalated_on(
-                super::BooleanDecision::Coincidence(Coincide::Sectors, DeclarationRead::Moot),
-                diag(),
-            ),
+            BooleanError::coincidence(Coincide::Sectors, DeclarationRead::Moot, diag()),
             Ok(Refusal::Margin(diag())),
         ),
         (
@@ -109,15 +104,15 @@ fn each_class_and_each_delegate_reads_as_its_doc_states() {
                 shell: ShellKey::default(),
                 on_boundary: 0,
                 in_band: 0,
-                open: ShellOpen::Witnesses(None),
+                first_in_band: None,
             },
             Ok(Refusal::InBand),
         ),
         (
             "a join margin",
-            BooleanError::JoinUndecided(crate::edge_join::JoinUndecided {
+            BooleanError::JoinUndecided(super::edge_join::JoinUndecided {
                 vertex,
-                reading: crate::edge_join::JoinReading::Regularity(diag()),
+                reading: super::edge_join::JoinReading::Regularity(diag()),
             }),
             Ok(Refusal::Margin(diag())),
         ),
@@ -129,11 +124,6 @@ fn each_class_and_each_delegate_reads_as_its_doc_states() {
         (
             "a line's faces unplaced",
             line(LineUnread::Unplaced),
-            Ok(Refusal::InBand),
-        ),
-        (
-            "an edge too near the line for its tangent",
-            line(LineUnread::EdgeByLine),
             Ok(Refusal::InBand),
         ),
         (
@@ -156,7 +146,10 @@ fn each_class_and_each_delegate_reads_as_its_doc_states() {
         (
             "an edge undescribed, its faces' angle in band",
             uncertified(geom_brep::CertCheck::Transversality),
-            Ok(Refusal::Margin(diag())),
+            Ok(Refusal::Margin(Indeterminate {
+                predicate: None,
+                ..diag()
+            })),
         ),
         (
             "an edge undescribed, a bound on its faces' angle not clearing",
@@ -184,11 +177,8 @@ fn each_class_and_each_delegate_reads_as_its_doc_states() {
         face_of: Operand::B,
         why,
     };
-    let out = geom_brep::SpanCap::Halvings.ran_out();
-    let spent = unsettled(geom_brep::roots::Unsettled::Spent(out)).to_string();
-    assert!(spent.contains(&out.to_string()), "the cap is said: {spent}");
     let section = |source| -> BooleanError { crate::JoinError::Section { face, source }.into() };
-    let more: [(&str, BooleanError, Result<Refusal, Aborts>); 15] = [
+    let more: [(&str, BooleanError, Result<Refusal, Aborts>); 14] = [
         (
             "a result no model represents, non-manifold",
             BooleanError::NonManifoldResult {
@@ -209,9 +199,9 @@ fn each_class_and_each_delegate_reads_as_its_doc_states() {
         ),
         (
             "a chart image that refused, not yet split",
-            BooleanError::JoinUndecided(crate::edge_join::JoinUndecided {
+            BooleanError::JoinUndecided(super::edge_join::JoinUndecided {
                 vertex,
-                reading: crate::edge_join::JoinReading::ChartClass(
+                reading: super::edge_join::JoinReading::ChartClass(
                     geom_brep::IsoFamilyRefusal::Image(
                         geom_brep::PcurveCertifyError::UnsupportedChart {
                             chart: geom::SurfaceKind::Torus,
@@ -240,11 +230,6 @@ fn each_class_and_each_delegate_reads_as_its_doc_states() {
             "a line along a cone's generator",
             unsettled(geom_brep::roots::Unsettled::Degenerate),
             Ok(Refusal::Limit),
-        ),
-        (
-            "a walk out of a cap",
-            unsettled(geom_brep::roots::Unsettled::Spent(out)),
-            Ok(Refusal::Unsettled),
         ),
         (
             "a walk past its budget",
@@ -289,41 +274,12 @@ fn each_class_and_each_delegate_reads_as_its_doc_states() {
     assert_eq!(
         BooleanError::TouchesItself {
             operand: op,
-            record: Some(0),
+            record: 0,
             faces,
         }
         .refusal(),
         Ok(Refusal::Limit),
         "an area self-touch inside one shell, not read yet"
-    );
-    assert_eq!(
-        BooleanError::SolidsOverlap {
-            operand: op,
-            solids: [crate::SolidKey::default(); 2],
-            unread: None,
-        }
-        .refusal(),
-        Ok(Refusal::Limit),
-        "a meet that holds one shell with two pieces, not built yet"
-    );
-    let touch = |finding| BooleanError::JoinedTouchUnsettled {
-        operand: op,
-        solids: [crate::SolidKey::default(); 2],
-        faces,
-        finding: Box::new(finding),
-    };
-    assert_eq!(
-        touch(crate::ValidationError::UnrecordedContact {
-            contact: crate::CensusContact::VertexVertex {
-                a: crate::VertexKey::default(),
-                b: crate::VertexKey::default(),
-            },
-            witness: String::new(),
-            margin: None,
-        })
-        .refusal(),
-        Ok(Refusal::Limit),
-        "a touch between two pieces that no Boolean records, not built yet"
     );
     assert_eq!(
         BooleanError::ToolSeatUnread {
@@ -368,7 +324,7 @@ fn each_class_and_each_delegate_reads_as_its_doc_states() {
             shell: ShellKey::default(),
             on_boundary: 0,
             in_band: 1,
-            open: ShellOpen::Witnesses(Some(solid.clone())),
+            first_in_band: Some(solid.clone()),
         }
         .refusal(),
         solid.refusal(),

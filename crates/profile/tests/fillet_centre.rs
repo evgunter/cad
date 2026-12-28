@@ -11,7 +11,7 @@ use crate::common::{arc_arc, corners, line_arc, tol};
 use geom_core::Point2;
 use profile::{
     ArcSweep, Center, CornerReason, FilletLeg, Open, PathError, ProfileLoop, Recourse, Segment,
-    Start, start,
+    Start,
 };
 
 fn on(o: Point2<f64>, r: f64, a: f64) -> Point2<f64> {
@@ -258,7 +258,7 @@ fn a_nested_run_shorter_than_its_window_ends_the_fillet_at_the_anchor() {
     );
     match nested(rho_in, rho_out, r, 2e4 * eps).built {
         Err(PathError::Escalated { source, .. }) => {
-            assert_eq!(source.predicate, profile::Gate::FilletLegFit.erased());
+            assert_eq!(source.predicate, Some(profile::Gate::FilletLegFit.erased()));
         }
         other => panic!("a run inside the window's band escalates at the fit, got {other:?}"),
     }
@@ -368,7 +368,8 @@ fn a_short_straight_leg_reads_the_same_fit_in_any_frame() {
     for shift in [p(0.0, 0.0), p(500.0, -300.0)] {
         let at = |x: f64, y: f64| p(x + shift.x, y + shift.y);
         let built = (|| {
-            Ok(start(at(0.12210609939250015, 0.018941834249286273))
+            Ok(Open
+                .at(at(0.12210609939250015, 0.018941834249286273))
                 .toward(0.3894183423086505, -0.9210609940028851, tol())?
                 .fillet_arc(
                     0.1,
@@ -583,7 +584,7 @@ fn an_offset_radius_in_its_band_escalates_and_past_it_is_decided() {
         Err(PathError::Escalated { source, .. }) => {
             assert_eq!(
                 source.predicate,
-                profile::Gate::FilletEnclosingCarrier.erased()
+                Some(profile::Gate::FilletEnclosingCarrier.erased())
             );
         }
         other => panic!("ρ = 5ε escalates its classification, got {other:?}"),
@@ -591,7 +592,7 @@ fn an_offset_radius_in_its_band_escalates_and_past_it_is_decided() {
     let past = arc_arc(case, 0.2 - 2.0 * tol().k() * eps);
     if let Err(e) = &past {
         assert!(
-            !matches!(e, PathError::Escalated { source, .. } if source.predicate == profile::Gate::FilletEnclosingCarrier.erased())
+            !matches!(e, PathError::Escalated { source, .. } if source.predicate == Some(profile::Gate::FilletEnclosingCarrier.erased()))
                 && !crate::common::any_reason(e, |r| matches!(
                     r,
                     CornerReason::CoincidesWithLegCarrier { .. }
@@ -768,7 +769,7 @@ fn a_fillet_that_turns_a_little_reads_one_verdict_in_every_frame() {
         [
             "built, 3 vertices",
             "built, 3 vertices",
-            "escalated \"profile::Gate::FilletLegFit\"",
+            "escalated Some(\"profile::Gate::FilletLegFit\")",
             "built, 4 vertices",
             "built, 4 vertices",
         ],
@@ -802,10 +803,11 @@ fn a_fillet_under_a_quarter_turn_reads_its_run_by_the_sine_of_its_sweep() {
         / r.powi(2);
     assert!((s - 0.1).abs() < 0.02, "the fillet turns about 6°: s = {s}");
     let build = |run: f64| {
-        let from = Point2::new(joint.x - dir.0 * run, joint.y - dir.1 * run);
+        let start = Point2::new(joint.x - dir.0 * run, joint.y - dir.1 * run);
         let w = tol();
         (|| {
-            Ok(start(from)
+            Ok(Open
+                .at(start)
                 .toward(dir.0, dir.1, w)?
                 .fillet_arc(
                     r,
@@ -826,7 +828,7 @@ fn a_fillet_under_a_quarter_turn_reads_its_run_by_the_sine_of_its_sweep() {
     assert_eq!(say(0.5 * eps / s), "built, 3 vertices", "ε/(2s) lands");
     assert_eq!(
         say(2.0 * k * eps),
-        "escalated \"profile::Gate::FilletLegFit\"",
+        "escalated Some(\"profile::Gate::FilletLegFit\")",
         "2Kε is inside the window K·ε/s"
     );
     assert_eq!(
@@ -925,7 +927,8 @@ fn by_the_other_crossing_a_design_reads_one_verdict_in_every_frame() {
         let point = |x: f64, y: f64| Point2::new(cos * x - sin * y + tx, sin * x + cos * y + ty);
         let w = tol();
         let built = (|| {
-            Ok(start(point(1.2210621642072776, 0.189415574514985))
+            Ok(Open
+                .at(point(1.2210621642072776, 0.189415574514985))
                 .toward(
                     cos * -0.3894183423086505 - sin * 0.9210609940028851,
                     sin * -0.3894183423086505 + cos * 0.9210609940028851,
@@ -1000,7 +1003,7 @@ fn an_undecided_candidate_the_selection_ranks_first_refuses() {
     .map_err(|e: PathError<f64>| e.refusal().clone());
     match built {
         Err(PathError::Escalated { source, .. }) => {
-            assert_eq!(source.predicate, profile::Gate::FilletLegFit.erased());
+            assert_eq!(source.predicate, Some(profile::Gate::FilletLegFit.erased()));
             let shown = format!("{source:?}");
             assert!(
                 shown.contains("-8.0867"),
@@ -1162,7 +1165,8 @@ fn cap(r_less: f64) -> Result<ProfileLoop<f64>, PathError<f64>> {
     let r = (big - h) / 2.0 - r_less;
     let w = tol();
     (|| {
-        Ok(start(Point2::new(-10.0, h))
+        Ok(Open
+            .at(Point2::new(-10.0, h))
             .toward(1.0, 0.0, w)?
             .fillet_arc(
                 r,
@@ -1303,7 +1307,8 @@ fn body_hex(line: &str, radius: Option<f64>) -> Result<ProfileLoop<f64>, PathErr
                     tol,
                 )?
                 .line_to(Start, tol)?,
-            "LA" => start(p(1))
+            "LA" => Open
+                .at(p(1))
                 .toward(f(3), f(4), tol)?
                 .fillet_arc(
                     radius.unwrap_or(f(5)),

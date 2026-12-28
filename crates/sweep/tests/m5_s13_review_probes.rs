@@ -121,7 +121,7 @@ fn probe_exact_tangency_from_inside_refuses_typed() {
     };
     assert_eq!(
         diag.predicate,
-        topo::BooleanOpsRead::SphereExtentGap.erased()
+        Some(topo::BooleanOpsRead::SphereExtentGap.erased())
     );
     assert!(
         !diag.margin.is_invalid(),
@@ -257,7 +257,7 @@ fn probe_near_parallel_axis_never_answers_wrong() {
             );
         }
         Err(
-            BooleanError::Escalated(..)
+            BooleanError::Escalated { .. }
             | BooleanError::FallbackExtentUnsupported { .. }
             | BooleanError::Join(_),
         ) => {}

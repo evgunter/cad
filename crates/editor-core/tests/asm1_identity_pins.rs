@@ -41,7 +41,6 @@ fn exemplar(
         Node::Extrude {
             profile: profile.into(),
             distance: len(0.5),
-            slide: editor_core::straight(),
         },
     );
     let (doc, _) = step(

@@ -26,7 +26,7 @@
 //! let scl = |s: f64| Formula::scalar(s).expect("a finite number");
 //! // Up from (0, -1/4) until the line leaves the traced face, then
 //! // along the trace, to x = 1, and home.
-//! let footprint = Chain::start(len(0.0), len(-0.25))
+//! let footprint = Chain::at(len(0.0), len(-0.25))
 //!     .toward(scl(0.0), scl(1.0))
 //!     .line_to(ProgramTarget::OnTrace {
 //!         face: 0,
@@ -40,9 +40,9 @@
 //! ```
 
 use editor_core::{
-    AuthoredNode, DrawnOn, EditError, Evaluation, Formula, LoopEntry, LoopProgram, Node,
-    NodeErrorKind, Operand, ProfileDoc, ProfileProgram, ProgramArcData, ProgramStep, ProgramTarget,
-    SlotId, TracePassage, TraceSense, TraceStepFault, program::SlotPayload,
+    AuthoredNode, DrawnOn, EditError, Evaluation, Formula, LoopProgram, Node, NodeErrorKind,
+    Operand, ProfileDoc, ProfileProgram, ProgramArcData, ProgramStep, ProgramTarget, SlotId,
+    TracePassage, TraceSense, TraceStepFault, program::SlotPayload,
 };
 use geom_core::{Point2, Tol};
 
@@ -123,9 +123,9 @@ pub struct Chain {
 impl Chain {
     /// A chain starting at `(x, y)`.
     #[must_use]
-    pub fn start(x: Formula, y: Formula) -> Self {
+    pub fn at(x: Formula, y: Formula) -> Self {
         Self {
-            steps: vec![ProgramStep::Start([x, y])],
+            steps: vec![ProgramStep::At([x, y])],
         }
     }
 
@@ -146,27 +146,25 @@ impl Chain {
         self.then(ProgramStep::Toward { dx, dy })
     }
 
-    /// `.tangent()`: the departure along the previous piece's end
-    /// tangent.
-    #[must_use]
-    pub fn tangent(self) -> Self {
-        self.then(ProgramStep::Tangent)
-    }
-
     /// `line(len)`: a straight leg along the heading.
     #[must_use]
     pub fn line(self, len: Formula) -> Self {
         self.then(ProgramStep::Line(len))
     }
 
-    /// `line_to(target)`: a straight leg to a point or the start, which
-    /// after a director the replay checks to lie along it, or, along a
-    /// director, to a crossing of a trace or a written coordinate.
-    /// `.tangent().line_to(target)` runs straight on from the previous
-    /// piece.
+    /// `line_to(target)`: a straight leg to a point, to the start, or,
+    /// along a director, to a crossing of a trace or a written
+    /// coordinate.
     #[must_use]
     pub fn line_to(self, target: ProgramTarget<Formula>) -> Self {
         self.then(ProgramStep::LineTo(target))
+    }
+
+    /// `continue_to(target)`: the straight continuation of the
+    /// previous piece, to a point or a crossing.
+    #[must_use]
+    pub fn continue_to(self, target: ProgramTarget<Formula>) -> Self {
+        self.then(ProgramStep::ContinueTo(target))
     }
 
     /// `arc_to(Center)`: an arc about `centre`, `winding` its sense, to
@@ -258,7 +256,7 @@ pub fn drawn_profile(
     }))
 }
 
-/// **`loops` as a profile's loops**, outer first, each argument
+/// **`loops` as a profile's loop programs**, outer first, each argument
 /// checked against its slot's dimension as [`drawn_profile`] checks it:
 /// the loops a profile drawn on a face takes
 /// ([`crate::document::draw_on_face`]), tracing its faces.
@@ -266,11 +264,9 @@ pub fn drawn_profile(
 /// # Errors
 ///
 /// As [`drawn_profile`]'s.
-pub fn chain_loops(loops: Vec<Chain>) -> Result<Vec<LoopEntry<Formula>>, EditError> {
+pub fn chain_loops(loops: Vec<Chain>) -> Result<Vec<LoopProgram<Formula>>, EditError> {
     let mut program = ProfileProgram {
-        loops: (loops.into_iter())
-            .map(|chain| chain.into_loop().into())
-            .collect(),
+        loops: loops.into_iter().map(Chain::into_loop).collect(),
         ids: Vec::new(),
         on: None,
     };
@@ -284,7 +280,6 @@ pub fn chain_loops(loops: Vec<Chain>) -> Result<Vec<LoopEntry<Formula>>, EditErr
         if !formula.is_zero() {
             return Err(EditError::SlotDimensionMismatch {
                 slot,
-                read: profile::ReadAs::Loops,
                 expected: slot.kind(),
                 found,
             });
@@ -303,9 +298,8 @@ pub enum SketchTraceError {
     /// The frame or the face does not read against the evaluation, as a
     /// profile drawn on them would refuse.
     Read(Box<NodeErrorKind>),
-    /// The trace refuses: no ray is read to cross the face's carrier and the frame's
-    /// plane is shown to miss it in the session box, or the carrier has no
-    /// closed form.
+    /// The trace refuses: the frame's plane misses the face's carrier,
+    /// or the carrier has no closed form.
     Trace(TraceStepFault),
     /// The tolerance names no band to decide the trace under.
     Band(geom_core::BandError),

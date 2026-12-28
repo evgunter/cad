@@ -233,7 +233,7 @@ fn rims_touching<T: Decide + AtRestPolicy>(p: T) -> Vec<T> {
             record.certified().unwrap(),
             &glue,
             band(),
-            (refused, &|asked| panic!("the boundary reads: {asked:?}")),
+            (refused, &|_, diag| panic!("the boundary reads: {diag:?}")),
         )
         .unwrap()
     };

@@ -32,8 +32,8 @@ use pncad::geom_core::{Point2, Point3, Tol, Vec2};
 use pncad::sweep::{Revolution, RevolveAxis, RevolveError};
 
 use crate::camera::Camera;
+use crate::generation::Waits;
 use crate::input::ViewportSize;
-use crate::nodes::Waits;
 use crate::pickindex::EDGE_PICK_RADIUS_PX;
 use crate::session::{Repicked, SessionOp};
 
@@ -82,23 +82,7 @@ impl ProfileLine {
 /// it, with its loop where the profile has several, and the profile that
 /// draws it; `profile` is the one said for a step no profile holds.
 fn piece_said(doc: &Doc<ProfileProgram>, piece: &DrawnPiece, profile: RecipeNodeId) -> String {
-    match piece_in(doc, piece) {
-        Some((id, piece)) => format!("{piece} of {}", crate::nodes::name_of(doc, id)),
-        None => format!(
-            "a step that {} no longer has",
-            crate::nodes::name_of(doc, profile)
-        ),
-    }
-}
-
-/// **The profile that draws `piece`, and the piece in words within it**
-/// ([`piece_said`], the profile left to the caller); `None` for a step
-/// that no profile holds.
-pub(crate) fn piece_in(
-    doc: &Doc<ProfileProgram>,
-    piece: &DrawnPiece,
-) -> Option<(RecipeNodeId, String)> {
-    let (id, loop_, step) = doc.ids().into_iter().find_map(|id| {
+    let drawn = doc.ids().into_iter().find_map(|id| {
         let Some(Node::Profile(program)) = doc.node(id) else {
             return None;
         };
@@ -106,9 +90,15 @@ pub(crate) fn piece_in(
             let step = steps.iter().position(|step| *step == piece.step)?;
             Some((id, (program.ids.len() > 1).then_some(loop_), step))
         })
-    })?;
+    });
+    let Some((id, loop_, step)) = drawn else {
+        return format!(
+            "a step that {} no longer has",
+            crate::nodes::name_of(doc, profile)
+        );
+    };
     let loop_ = loop_.map_or_else(String::new, |loop_| format!("loop {loop_} "));
-    let step = format!("{loop_}step {step}");
+    let step = format!("{loop_}step {step} of {}", crate::nodes::name_of(doc, id));
     let piece_of = match piece.role {
         pncad::profile::PieceRole::Leg => step,
         role @ pncad::profile::PieceRole::Piece(_) => format!("{role} of {step}"),
@@ -117,12 +107,11 @@ pub(crate) fn piece_in(
     let values: Vec<String> = (piece.member.iter())
         .map(|(_, value)| value.to_string())
         .collect();
-    let said = match values.as_slice() {
+    match values.as_slice() {
         [] => piece_of,
         [value] => format!("member {value}'s {piece_of}"),
         values => format!("member ({})'s {piece_of}", values.join(", ")),
-    };
-    Some((id, said))
+    }
 }
 
 /// **Why a profile cannot turn about one of its lines.**
@@ -237,24 +226,15 @@ pub fn same_drawing(
     let (Some(node), Some(other)) = (a.node(profile), b.node(profile)) else {
         return false;
     };
-    #[cfg(test)]
-    COMPARED.with(|compared| compared.set(compared.get() + 1));
-    if node != other {
-        return false;
-    }
-    let reads = a.slot_reads(profile);
-    let (was, is) = (a.nominal_env(), b.nominal_env());
-    reads == b.slot_reads(profile)
-        && (reads.iter()).all(|(_, var)| {
-            let value = was.binding(*var);
-            value.is_ok() && value == is.binding(*var)
+    let value = |doc: &Doc<ProfileProgram>, slot| {
+        let var = doc.slot(profile, slot)?;
+        doc.nominal_env().bindings.get(&var).copied()
+    };
+    node == other
+        && (a.slots(profile).into_iter()).all(|slot| {
+            let (was, is) = (value(a, slot), value(b, slot));
+            was.is_some() && was == is
         })
-}
-
-#[cfg(test)]
-thread_local! {
-    /// How many profiles [`same_drawing`] compared on this thread.
-    pub(crate) static COMPARED: core::cell::Cell<usize> = const { core::cell::Cell::new(0) };
 }
 
 /// **The lines of a profile whose value is `value`**: each piece in the
@@ -502,36 +482,31 @@ fn reads(doc: &Doc<ProfileProgram>, revolve: RecipeNodeId, line: &ProfileLine) -
     }
 }
 
-/// Whether the axis `turning` turns about is moved: a slide or its spin
+/// Whether the axis `revolve` turns about is moved: a slide or its spin
 /// is written as other than nothing.
-fn moved(doc: &Doc<ProfileProgram>, turning: RecipeNodeId) -> bool {
+fn moved(doc: &Doc<ProfileProgram>, revolve: RecipeNodeId) -> bool {
     pncad::document::LineMove::ALL.iter().any(|&at| {
-        doc.slot_expansion(turning, SlotId::AxisLine(at))
+        doc.slot_expansion(revolve, SlotId::AxisLine(at))
             .is_some_and(|written| !written.is_zero())
     })
 }
 
-/// **The axis `turning` turns about, in words**: `along step 4 of
+/// **The axis `revolve` turns about, in words**: `along step 4 of
 /// Profile 1`, `the y axis of Profile 1`, and `, moved` where a slide or
-/// its spin moves it. `None` for a node with no such line: a revolve and a
-/// screw whose axis is in its section's plane have one.
+/// its spin moves it. `None` for a node with no such line.
 #[must_use]
-pub fn axis_said(doc: &Doc<ProfileProgram>, turning: RecipeNodeId) -> Option<String> {
-    let node = doc.node(turning)?;
-    let (_, line) = doc.axis_line(node)?;
-    let (Node::Revolve {
-        profile: section, ..
-    }
-    | Node::Sweep { section, .. }) = node
-    else {
+pub fn axis_said(doc: &Doc<ProfileProgram>, revolve: RecipeNodeId) -> Option<String> {
+    let node = doc.node(revolve)?;
+    let Node::Revolve { profile, .. } = node else {
         return None;
     };
-    let (profile, _) = doc.defined_by(*section)?;
+    let (profile, _) = doc.defined_by(*profile)?;
+    let (_, line) = doc.axis_line(node)?;
     Some(match line {
         Pose2Def::Along { piece } => ProfileLine::Along(piece.clone()).said(doc, profile),
         Pose2Def::Moved { axis, .. } => {
             let said = ProfileLine::Axis(*axis).said(doc, profile);
-            if moved(doc, turning) {
+            if moved(doc, revolve) {
                 format!("{said}, moved")
             } else {
                 said
@@ -583,7 +558,7 @@ impl Say for AxisEvent {
                 " under the cursor — nothing picked"
             ),
             Self::Refused(said) => f.write_str(said),
-            Self::Waits(waits) => say!(f, pncad::document::Said(waits, by), " — nothing picked"),
+            Self::Waits(waits) => write!(f, "{} — nothing picked", waits.words()),
             Self::NotALine(profile) => say!(
                 f,
                 "it turns about a line of ",

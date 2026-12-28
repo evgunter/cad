@@ -16,9 +16,6 @@ use pncad::profile::{ArcData, ArcSide, SketchPlane, Step, Target};
 
 use crate::sketch::{self, LoopEnd};
 
-fn start(x: f64, y: f64) -> Step<f64> {
-    Step::Start(Point2::new(x, y))
-}
 fn at(x: f64, y: f64) -> Step<f64> {
     Step::At(Point2::new(x, y))
 }
@@ -38,7 +35,6 @@ fn read(steps: &[Step<f64>]) -> (usize, Option<[f64; 2]>, String) {
             let legs = lp.vertices.len() - usize::from(!lp.end.closes());
             let kind = match &lp.end {
                 LoopEnd::Closed => "closed",
-                LoopEnd::Open => "open",
                 LoopEnd::Unfinished(_) => "unfinished",
                 LoopEnd::Refused(_) => "refused",
             };
@@ -65,7 +61,7 @@ fn dead_ends() -> Vec<(&'static str, Vec<Step<f64>>)> {
         (
             "a cusp that doubles back over a straight leg, then a filleted side",
             vec![
-                start(0.0, 0.0),
+                at(0.0, 0.0),
                 to(0.04, 0.0),
                 Step::Cusp,
                 Step::Line(0.02),
@@ -80,7 +76,7 @@ fn dead_ends() -> Vec<(&'static str, Vec<Step<f64>>)> {
         (
             "two legs, a cusp that doubles back, then a filleted side",
             vec![
-                start(0.0, 0.0),
+                at(0.0, 0.0),
                 to(0.04, 0.0),
                 to(0.04, 0.03),
                 Step::Cusp,
@@ -95,7 +91,7 @@ fn dead_ends() -> Vec<(&'static str, Vec<Step<f64>>)> {
         (
             "a flat fillet between two written sides",
             vec![
-                start(0.0, 0.0),
+                at(0.0, 0.0),
                 Step::Angle(0.0),
                 fillet(0.001),
                 at(0.04, 1.0e-7),
@@ -110,7 +106,7 @@ fn dead_ends() -> Vec<(&'static str, Vec<Step<f64>>)> {
         (
             "a first leg back along a cusp",
             vec![
-                start(0.0, 0.0),
+                at(0.0, 0.0),
                 Step::Angle(0.0),
                 Step::Line(0.04),
                 Step::Cusp,
@@ -123,7 +119,7 @@ fn dead_ends() -> Vec<(&'static str, Vec<Step<f64>>)> {
         (
             "a fillet too big for its two written sides",
             vec![
-                start(0.0, 0.0),
+                at(0.0, 0.0),
                 Step::Angle(0.0),
                 fillet(1.0),
                 at(0.02, 0.01),
@@ -135,7 +131,7 @@ fn dead_ends() -> Vec<(&'static str, Vec<Step<f64>>)> {
         (
             "a path that crosses itself",
             vec![
-                start(0.0, 0.0),
+                at(0.0, 0.0),
                 to(0.04, 0.0),
                 to(0.04, 0.03),
                 to(0.02, -0.02),
@@ -147,7 +143,7 @@ fn dead_ends() -> Vec<(&'static str, Vec<Step<f64>>)> {
         (
             "a fillet so flat its arc is not stored as one",
             vec![
-                start(0.0, 0.0),
+                at(0.0, 0.0),
                 Step::Angle(0.0),
                 fillet(0.001),
                 at(0.04, 0.0),
@@ -167,11 +163,8 @@ fn dead_ends() -> Vec<(&'static str, Vec<Step<f64>>)> {
 /// Red if the pane asks a close nobody wrote.
 #[test]
 fn review_a_first_leg_is_only_not_closed() {
-    let turned = |leg| vec![start(0.0, 0.0), Step::Angle(0.0), leg];
-    for steps in [
-        vec![start(0.0, 0.0), to(0.04, 0.0)],
-        turned(Step::Line(0.04)),
-    ] {
+    let turned = |leg| vec![at(0.0, 0.0), Step::Angle(0.0), leg];
+    for steps in [vec![at(0.0, 0.0), to(0.04, 0.0)], turned(Step::Line(0.04))] {
         let (legs, _, said) = read(&steps);
         assert_eq!(legs, 1, "{steps:?}: the leg is drawn");
         assert!(said.contains("is not closed"), "{steps:?}: {said}");
@@ -206,10 +199,17 @@ fn polygon(sides: usize, filleted: bool) -> Vec<Step<f64>> {
     let r = 0.2;
     let ang = |k: usize| k as f64 / sides as f64 * 2.0 * PI;
     if filleted {
-        let side = |k| (r * ang(k).cos(), r * ang(k).sin(), ang(k) + FRAC_PI_2);
-        crate::test_support::filleted_sides(0.002, &(0..sides).map(side).collect::<Vec<_>>())
+        (0..sides)
+            .flat_map(|k| {
+                [
+                    at(r * ang(k).cos(), r * ang(k).sin()),
+                    Step::Angle(ang(k) + FRAC_PI_2),
+                    fillet(0.002),
+                ]
+            })
+            .collect()
     } else {
-        core::iter::once(start(r, 0.0))
+        core::iter::once(at(r, 0.0))
             .chain((1..sides).map(|k| to(r * ang(k).cos(), r * ang(k).sin())))
             .collect()
     }
@@ -233,7 +233,6 @@ fn review_time_a_long_path() {
     let mut late = round.clone();
     late[196] = Step::Angle(0.0);
     let mut fused = sharp.clone();
-    fused.push(Step::Tangent);
     fused.push(Step::ArcFillet {
         spec: ArcData::Radius {
             r: 0.1,
@@ -254,7 +253,7 @@ fn review_time_a_long_path() {
         let mut took: Vec<f64> = (0..9)
             .map(|k| {
                 let mut dragged = steps.clone();
-                if let Step::Start(p) = &mut dragged[0] {
+                if let Step::At(p) = &mut dragged[0] {
                     p.x += 1.0e-6 * f64::from(k);
                 }
                 let begun = std::time::Instant::now();
@@ -319,7 +318,7 @@ fn a_refused_step_after_a_dead_end_waits_for_it() {
     for dead in [later, closed] {
         assert_eq!(read(&dead).2, cusp, "{dead:?}");
     }
-    let back = [start(0.0, 0.0), to(0.04, 0.0), Step::LineTo(Target::Start)];
+    let back = [at(0.0, 0.0), to(0.04, 0.0), Step::LineTo(Target::Start)];
     let said = read(&back).2;
     assert!(said.starts_with("[refused] loop 0 step 2: "), "{said}");
 }

@@ -61,7 +61,10 @@ fn boxed(x: (f64, f64), y: (f64, f64), z: (f64, f64)) -> Body<f64> {
     let vp = Profile::new(plane, vec![lp]).validate(tol()).unwrap();
     sweep::extrude(
         &vp,
-        sweep::Extrusion::straight(z.1 - z.0, sweep::ExtrudeSide::Along),
+        sweep::Extrusion::Distance {
+            depth: z.1 - z.0,
+            side: sweep::ExtrudeSide::Along,
+        },
         tol(),
     )
     .unwrap()

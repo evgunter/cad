@@ -22,7 +22,7 @@ use geom_core::sym::with_session_rules;
 use geom_core::test_support::RawEnds as _;
 use geom_core::{Interval, ParamSymbol, Point2, Real, Sym, SymBudget, SymRules, Tol, Vec3};
 use profile::{
-    ArcCarrierScalar, ConstructedLoop, ConstructedProfile, PathError, SketchPlane, Start, start,
+    ArcCarrierScalar, ConstructedLoop, ConstructedProfile, Open, PathError, SketchPlane, Start,
 };
 use sweep::{ExtrudeSide, Extrusion, extrude};
 
@@ -48,7 +48,8 @@ fn width3(v: Vec3<Boxed>) -> f64 {
 /// exact axis, each corner filleted at `r`.
 fn rect<T: ArcCarrierScalar>(w: T, r: T, t: Tol) -> Result<ConstructedLoop<T>, PathError<T>> {
     let k = T::from_f64;
-    let p = start(Point2::new(k(1.0), k(0.0)))
+    let p = Open
+        .at(Point2::new(k(1.0), k(0.0)))
         .toward(k(1.0), k(0.0), t)?
         .fillet(r, t)?
         .at(Point2::new(w, k(0.5)), t)?
@@ -85,7 +86,10 @@ fn a_boxed_filleted_rectangle_keeps_its_fillet_axes() {
                 .unwrap_or_else(|e| panic!("±{h}: validation refuses {e:?}"));
             let body = extrude(
                 &profile,
-                Extrusion::straight(Boxed::from_f64(1.0), ExtrudeSide::Along),
+                Extrusion::Distance {
+                    depth: Boxed::from_f64(1.0),
+                    side: ExtrudeSide::Along,
+                },
                 tol,
             )
             .unwrap_or_else(|e| panic!("±{h}: the door refuses {e:?}"))

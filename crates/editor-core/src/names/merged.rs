@@ -31,14 +31,13 @@ pub(crate) const NESTED_MERGED: &str =
 
 /// One descent wrapper a set-holding name is read through: the `From`
 /// an operation carries an input's entity in by, with the read it
-/// names, a copy's mark, and the shell's `Inner` (a cavity twin). A face carried
+/// names, and the shell's `Inner` (a cavity twin). A face carried
 /// through any of them untouched is still that face, and a twin of a
 /// set is the set of the twins, so its set is read through them and
 /// each constituent re-wrapped by the same chain.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Wrap {
     From(crate::VarId),
-    Copy,
     Inner,
 }
 
@@ -56,7 +55,6 @@ impl Wrap {
             node,
             path: vec![match self {
                 Self::From(read) => RoleSeg::From { read, of: inner },
-                Self::Copy => RoleSeg::Copy(inner),
                 Self::Inner => RoleSeg::Inner(inner),
             }],
         }
@@ -68,7 +66,6 @@ impl Wrap {
 fn peel(name: &StableName) -> Option<(Wrap, &StableName)> {
     match name.path.as_slice() {
         [RoleSeg::From { read, of }] => Some((Wrap::From(*read), of)),
-        [RoleSeg::Copy(of)] => Some((Wrap::Copy, of)),
         [RoleSeg::Inner(inner)] => Some((Wrap::Inner, inner)),
         _ => None,
     }
@@ -351,7 +348,7 @@ mod tests {
     #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
     use super::*;
-    use crate::names::role::{CapEnd, EntityKind, LoftRim, ProfileEdgeRef};
+    use crate::names::role::{CapEnd, EntityKind, ProfileEdgeRef};
     use crate::node::RecipeNodeId;
 
     fn face(node: u64, path: Vec<RoleSeg>) -> StableName {
@@ -669,19 +666,19 @@ mod tests {
             vec![RoleSeg::LoftWall(vec![
                 (
                     crate::node::SectionId::new(3, 3),
-                    LoftRim::Side(ProfileEdgeRef::Piece {
+                    ProfileEdgeRef::Piece {
                         step: crate::node::StepId::new(0, 1),
                         role: crate::names::PieceRole::Leg,
                         member: Vec::new(),
-                    }),
+                    },
                 ),
                 (
                     crate::node::SectionId::new(4, 4),
-                    LoftRim::Side(ProfileEdgeRef::Piece {
+                    ProfileEdgeRef::Piece {
                         step: crate::node::StepId::new(0, 2),
                         role: crate::names::PieceRole::Leg,
                         member: Vec::new(),
-                    }),
+                    },
                 ),
             ])],
         );

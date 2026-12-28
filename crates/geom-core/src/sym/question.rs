@@ -37,12 +37,6 @@ use crate::real::ProvedZero;
 /// zero by identity is a difference of two short forms. No row holds
 /// the budget against the document corpus: that measurement needs the
 /// documents, which live above this crate.
-///
-/// **Part of the construction, and no cap** (`docs/DESIGN.md` `[failure]`):
-/// what it leaves unproved is spelled the other way by whoever asked (a
-/// chord's direction as a quotient and not an axis), and the body is built
-/// on that spelling. It is the question's own, and no cap of the tier's
-/// reads it.
 pub(super) const BUDGET: SymBudget = SymBudget {
     max_terms: 64,
     max_degree: 128,
@@ -60,10 +54,8 @@ const RULES: SymRules = SymRules {
     ..SymRules::shipped()
 };
 
-/// The drive's kept atoms, and not its attempt at a wider ring: that one
-/// runs under a sixteenth of the terms, which of this budget leaves four,
-/// and no construction is known to ask an identity that needs it. At this
-/// budget the shapes the kept atoms were measured on close on the first
+/// The drive's shipped ladder, as E12 states the question. At this
+/// budget the shapes the ladder was measured on close on the first
 /// attempt (a form the retry would keep as an atom is already frozen
 /// into one), and no identity is known that needs it here
 /// (`sym`'s `the_kept_atom_shapes_close_without_the_ladder_at_the_questions_budget`).

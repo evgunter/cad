@@ -58,7 +58,7 @@ use std::collections::BTreeMap;
 use pncad::authoring::p2;
 use pncad::geom::Surface;
 use pncad::geom_core::{Tol, Vec2};
-use pncad::prelude::{Start, start};
+use pncad::prelude::{Open, Start};
 use pncad::profile::{ArcSweep, Center, ConstructedLoop, SketchPlane};
 use pncad::sweep::{Revolution, RevolveAxis, revolve};
 use pncad::topo::{Body, FaceKey};
@@ -116,7 +116,7 @@ const DELTA: f64 = 1e-3;
 /// **The meridian**, authored through the PATHS lattice the way a user
 /// would: stations named, arcs given their centres.
 fn meridian(tol: Tol) -> ConstructedLoop<f64> {
-    start(p2(R_BORE, 0.0))
+    Open.at(p2(R_BORE, 0.0))
         .line_to(p2(R_RIM, 0.0), tol)
         .expect("the base annulus")
         .line_to(p2(R_RIM, Y_RIM), tol)
@@ -171,7 +171,7 @@ fn kinds(body: &Body<f64>) -> BTreeMap<&'static str, usize> {
         let name = match body.face_surface(fk) {
             Ok(Surface::Plane { .. }) => "Plane",
             Ok(Surface::Cylinder { .. }) => "Cylinder",
-            Ok(Surface::Cone(_)) => "Cone",
+            Ok(Surface::Cone { .. }) => "Cone",
             Ok(Surface::Sphere { .. }) => "Sphere",
             Ok(Surface::Torus { .. }) => "Torus",
             Ok(_) => "other",
@@ -327,12 +327,12 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
 
     assert_eq!(
         radii(&sealed, |s| match s {
-            Surface::Cone(cone) => Some(cone.slope().get()),
+            Surface::Cone { half_angle, .. } => Some(half_angle.get()),
             _ => None,
         })
         .len(),
         1,
-        "the shoulder's cavity is a cone of the SAME slope — the apex slides, the \
+        "the shoulder's cavity is a cone of the SAME half-angle — the apex slides, the \
          opening does not"
     );
     let planes = radii(&sealed, |s| match s {

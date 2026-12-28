@@ -36,7 +36,6 @@ fn block(doc: ProfileDoc, x: f64) -> (ProfileDoc, RecipeNodeId) {
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.0),
-            slide: editor_core::straight(),
         },
     )
 }
@@ -105,7 +104,7 @@ fn a_re_target_strands_the_union_and_re_targeting_back_resolves_it() {
             &DocEdit::SetParam {
                 node: copy,
                 slot: SlotId::Operand(OperandSlot::Space),
-                value: SlotValue::from(Operand::Var(space)),
+                value: SlotValue::Read(Operand::Var(space)),
                 fresh: Vec::new(),
             },
             Tol::witness(),
@@ -285,7 +284,7 @@ fn a_re_point_across_two_spaces_refuses_at_the_door() {
         DocEdit::SetParam {
             node: cut,
             slot: SlotId::Operand(OperandSlot::Cut(0)),
-            value: SlotValue::from(Operand::from(b)),
+            value: SlotValue::Read(Operand::from(b)),
             fresh: Vec::new(),
         },
         cut,

@@ -123,7 +123,6 @@ const TESSELLATE_ERROR_FIELDS: &[&str] = &[
     "note:",
     "edge:",
     "what:",
-    "kind:",
     "count:",
     "bound:",
     "requested:",
@@ -349,11 +348,6 @@ fn each_domain_unread_cause_has_its_own_sentence_and_word() {
         geom_core::Band::linear(Tol::witness()).unwrap(),
     )
     .unwrap_err();
-    let counted = &geom_core::work::Counted {
-        name: "copies",
-        unit: "copies",
-    };
-    let ran_out = geom_core::work::Allowed::fixed(geom_core::work::Cap::new(counted, 9)).ran_out(9);
     let stopped = |stop| R::Undecided {
         ring,
         cause: ChainSideUnread::Stopped(stop),
@@ -411,9 +405,9 @@ fn each_domain_unread_cause_has_its_own_sentence_and_word() {
             "or no reading parts them",
         ),
         (
-            stopped(ChainSideStop::Work(ran_out)),
+            stopped(ChainSideStop::Work),
             "undecided",
-            "stopped short, and the kernel's bound of 9 copies ran out",
+            "ran past its work bounds",
         ),
         (
             stopped(ChainSideStop::NoWindow),
@@ -450,7 +444,7 @@ fn each_domain_unread_cause_has_its_own_sentence_and_word() {
         R::Undecided { cause, .. } => match cause {
             ChainSideUnread::InBand(_) => 9,
             ChainSideUnread::Stopped(ChainSideStop::Within) => 10,
-            ChainSideUnread::Stopped(ChainSideStop::Work(_)) => 11,
+            ChainSideUnread::Stopped(ChainSideStop::Work) => 11,
             ChainSideUnread::Stopped(ChainSideStop::NoWindow) => 12,
             ChainSideUnread::Stopped(ChainSideStop::NoBracket) => 13,
         },

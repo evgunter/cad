@@ -100,7 +100,7 @@ fn at(wall: &NurbsSurface<f64>, u: f64, z: f64) -> Point3<f64> {
 
 /// The rim from `u = a` to `u = b`, `a < b`, at height `z`, stated as one
 /// edge: the wall's own arcs, joined at its knots, and the row it is.
-pub(crate) fn rim(
+fn rim(
     wall: &NurbsSurface<f64>,
     key: SurfaceKey,
     axis: ChartAxis,
@@ -145,9 +145,9 @@ pub(crate) fn rim(
     .unwrap();
     EdgeCurveSpec {
         description: EdgeDescriptionSpec::chart_image(key, Pcurve::General(Arc::new(image))),
-        carrier: geom_brep::StatedCurve::new(Curve3::Nurbs(Arc::new(
+        carrier: Curve3::Nurbs(Arc::new(
             NurbsCurve3::new(KnotVector::clamped(knots, 2).unwrap(), control, weights).unwrap(),
-        ))),
+        )),
         param_start: a,
         param_end: b,
     }
@@ -179,23 +179,21 @@ fn generator(
 ) -> EdgeCurveSpec<f64> {
     let foot = at(wall, u, 0.0);
     // The net's first column stands at `(s, 0, z)`, `s` its row's scale.
-    // One span along `v`, of whatever degree the wall is raised to.
-    let count = wall.control_counts().1;
-    let rows = &wall.control()[..count];
+    let rows = &wall.control()[..3];
     let control = rows
         .iter()
         .map(|p| Point3::new(p.x * foot.x, p.x * foot.y, p.z));
-    let knots = [vec![0.0; count], vec![1.0; count]].concat();
+    let knots = vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0];
     EdgeCurveSpec {
         description: EdgeDescriptionSpec::chart_image(key, upright(axis, u, (0.0, 1.0))),
-        carrier: geom_brep::StatedCurve::new(Curve3::Nurbs(Arc::new(
+        carrier: Curve3::Nurbs(Arc::new(
             NurbsCurve3::new(
-                KnotVector::clamped(knots, count - 1).unwrap(),
+                KnotVector::clamped(knots, 2).unwrap(),
                 control.collect(),
-                vec![1.0; count],
+                vec![1.0; 3],
             )
             .unwrap(),
-        ))),
+        )),
         param_start: 0.0,
         param_end: 1.0,
     }
@@ -380,16 +378,7 @@ fn plant_window(
 
 /// `body` with its `floor` and `top` described as the planes at `z = 0` and
 /// `z = 1`, and its rows minted.
-fn capped(body: Body<f64>, ends: [crate::FaceKey; 2], tol: Tol) -> Body<f64> {
-    try_capped(body, ends, tol).unwrap()
-}
-
-/// [`capped`], its rows' mint answered and not unwrapped.
-fn try_capped(
-    mut body: Body<f64>,
-    [floor, top]: [crate::FaceKey; 2],
-    tol: Tol,
-) -> Result<Body<f64>, crate::PcurveMintError> {
+fn capped(mut body: Body<f64>, [floor, top]: [crate::FaceKey; 2], tol: Tol) -> Body<f64> {
     let plane = |z: f64, n: Vec3<f64>| Surface::Plane {
         frame: geom::Frame::new(Point3::new(0.0, 0.0, z), n, Vec3::unit_x()),
     };
@@ -402,8 +391,8 @@ fn try_capped(
         tol,
     )
     .unwrap();
-    crate::mint_pcurves(&mut body, tol)?;
-    Ok(body)
+    crate::mint_pcurves(&mut body, tol).unwrap();
+    body
 }
 
 /// The rim over `[a, b]` in the knot domain, at `v = 0` or `1`: the wall's
@@ -432,130 +421,22 @@ fn iso_rim(
                 ChartAxis::V => Pcurve::iso_column(z, (a, b), (a, b)),
             },
         ),
-        carrier: geom_brep::StatedCurve::new(Curve3::Nurbs(Arc::new(
+        carrier: Curve3::Nurbs(Arc::new(
             NurbsCurve3::new(wall.knot_values_u().clone(), control, weights).unwrap(),
-        ))),
+        )),
         param_start: a,
         param_end: b,
     }
 }
 
 /// `wall` with its channels exchanged: closed in `v`, its normal inward.
-pub(crate) fn exchanged(wall: &NurbsSurface<f64>) -> NurbsSurface<f64> {
-    wall.transposed()
-}
-
-/// `wall` under the weights `at` gives for a control point's place `(i, j)`.
-///
-/// # Panics
-///
-/// Where a weight is not positive.
-#[must_use]
-pub fn weighted(wall: &NurbsSurface<f64>, at: impl Fn(usize, usize) -> f64) -> NurbsSurface<f64> {
-    let (nu, nv) = wall.control_counts();
-    let weights = (0..nu).flat_map(|i| (0..nv).map(move |j| (i, j)));
-    NurbsSurface::new(
-        wall.knot_values_u().clone(),
-        wall.knot_values_v().clone(),
-        wall.control().to_vec(),
-        weights.map(|(i, j)| at(i, j)).collect(),
-    )
-    .unwrap()
-}
-
-/// **The solid inside a [`barrel`] whose wall is one face**, on the wall's net
-/// with its closed channel `axis`: the seam is one edge, which the face uses
-/// twice, stated on the wall's first side or its `last`. The rows' mint's
-/// answer.
-///
-/// # Errors
-///
-/// [`crate::PcurveMintError`], of the mint.
-///
-/// # Panics
-///
-/// Where a construction operator refuses.
-pub fn barrel_solid_one_face(
-    wall: &NurbsSurface<f64>,
-    axis: ChartAxis,
-    last: bool,
-    tol: Tol,
-) -> Result<Body<f64>, crate::PcurveMintError> {
-    let (net, sense) = charted(wall, axis);
-    let stated = |curve| geom_brep::StatedCurve::new(Curve3::Nurbs(Arc::new(curve)));
-    let row = |z: f64, us: (f64, f64), ts: (f64, f64)| match axis {
-        ChartAxis::U => Pcurve::iso_row(z, us, ts),
-        ChartAxis::V => Pcurve::iso_column(z, us, ts),
-    };
-    let end = period(wall);
-    let mut body = Body::<f64>::new();
-    let seed = body.mvfs(wall.eval(0.0, 0.0), sense).unwrap();
-    let key = body
-        .set_face_surface(
-            seed.face,
-            FaceSurface::New {
-                surface: Surface::Nurbs(Arc::new(net)),
-                sense,
-            },
-        )
-        .unwrap();
-    let mut description = EdgeDescriptionSpec::chart_image(
-        key,
-        upright(axis, if last { end } else { 0.0 }, (0.0, 1.0)),
-    );
-    if let EdgeDescriptionSpec::Chart { ref mut wrap, .. } = description {
-        *wrap = true;
-    }
-    let seam = body
-        .mev(
-            MevSite::Lone {
-                r#loop: seed.r#loop,
-            },
-            wall.eval(0.0, 1.0),
-            EdgeCurveSpec {
-                description,
-                carrier: stated(geom_brep::boundary_iso_u(wall, last).unwrap()),
-                param_start: 0.0,
-                param_end: 1.0,
-            },
-            tol,
-        )
-        .unwrap();
-    // The wall's loop runs up the last side and down the first.
-    let ring = |he| MefSite::Chords { he1: he, he2: he };
-    let floor = body
-        .mef(
-            ring(seam.he_plus),
-            EdgeCurveSpec {
-                description: EdgeDescriptionSpec::chart_image(
-                    key,
-                    row(0.0, (0.0, end), (0.0, end)),
-                ),
-                carrier: stated(geom_brep::boundary_iso_v(wall, false).unwrap()),
-                param_start: 0.0,
-                param_end: end,
-            },
-            FaceSurface::Inherit,
-            tol,
-        )
-        .unwrap();
-    let top = body
-        .mef(
-            ring(seam.he_minus),
-            EdgeCurveSpec {
-                description: EdgeDescriptionSpec::chart_image(
-                    key,
-                    row(1.0, (end, 0.0), (-end, 0.0)),
-                ),
-                carrier: stated(geom_brep::boundary_iso_v(wall, true).unwrap().reversed()),
-                param_start: -end,
-                param_end: 0.0,
-            },
-            FaceSurface::Inherit,
-            tol,
-        )
-        .unwrap();
-    try_capped(body, [floor.face, top.face], tol)
+fn exchanged(wall: &NurbsSurface<f64>) -> NurbsSurface<f64> {
+    let (_, rows) = wall.control_counts();
+    let row = |r| wall.control().iter().skip(r).step_by(rows).copied();
+    let control: Vec<_> = (0..rows).flat_map(row).collect();
+    let weights = vec![1.0; control.len()];
+    let (u, v) = (wall.knot_values_v().clone(), wall.knot_values_u().clone());
+    NurbsSurface::new(u, v, control, weights).unwrap()
 }
 
 /// **[`barrel_solid`], `0 < a`, its rims split at vertices on the seam**, so
@@ -653,119 +534,4 @@ pub fn barrel_solid_split_on_the_seam(
     )
     .unwrap();
     capped(body, [floor.face, seed.face], tol)
-}
-
-/// [`barrel_solid`] with the end of each rim across the seam
-/// stated `rim_off` past its generator's `u`, and the generator at `a`
-/// stated `gen_off` short of it. The mint's answer.
-#[cfg(test)]
-pub(crate) fn barrel_solid_stated_off(
-    wall: &NurbsSurface<f64>,
-    (a, b): (f64, f64),
-    (rim_off, gen_off): (f64, f64),
-    tol: Tol,
-) -> Result<Body<f64>, crate::pcurves::PcurveMintError> {
-    let axis = ChartAxis::U;
-    let mut body = Body::<f64>::new();
-    let seed = body.mvfs(at(wall, a, 0.0), FaceSense::ALONG).unwrap();
-    let key = body
-        .set_face_surface(
-            seed.face,
-            FaceSurface::New {
-                surface: Surface::Nurbs(Arc::new(wall.clone())),
-                sense: FaceSense::ALONG,
-            },
-        )
-        .unwrap();
-    let past = |z: f64| {
-        let (c, d) = (b, a + period(wall));
-        let image = NurbsCurve2::new(
-            KnotVector::clamped(vec![c, c, d, d], 1).unwrap(),
-            vec![Point2::new(c, z), Point2::new(d + rim_off, z)],
-            vec![1.0; 2],
-        )
-        .unwrap();
-        EdgeCurveSpec {
-            description: EdgeDescriptionSpec::chart_image(key, Pcurve::General(Arc::new(image))),
-            ..rim(wall, key, axis, (c, d), z)
-        }
-    };
-    let fan = |he| MevSite::Fan { he1: he, he2: he };
-    let first = body
-        .mev(
-            MevSite::Lone {
-                r#loop: seed.r#loop,
-            },
-            at(wall, b, 0.0),
-            rim(wall, key, axis, (a, b), 0.0),
-            tol,
-        )
-        .unwrap();
-    let floor = body
-        .mef(
-            MefSite::Chords {
-                he1: first.he_minus,
-                he2: first.he_plus,
-            },
-            past(0.0),
-            FaceSurface::Inherit,
-            tol,
-        )
-        .unwrap();
-    let up_a = body
-        .mev(
-            fan(first.he_plus),
-            at(wall, a, 1.0),
-            EdgeCurveSpec {
-                description: EdgeDescriptionSpec::chart_image(
-                    key,
-                    upright(axis, a - gen_off, (0.0, 1.0)),
-                ),
-                ..generator(wall, key, axis, a)
-            },
-            tol,
-        )
-        .unwrap();
-    let up_b = body
-        .mev(
-            fan(floor.he_plus),
-            at(wall, b, 1.0),
-            generator(wall, key, axis, b),
-            tol,
-        )
-        .unwrap();
-    let wall_ab = body
-        .mef(
-            MefSite::Chords {
-                he1: up_a.he_minus,
-                he2: up_b.he_minus,
-            },
-            rim(wall, key, axis, (a, b), 1.0),
-            FaceSurface::Inherit,
-            tol,
-        )
-        .unwrap();
-    body.mef(
-        MefSite::Chords {
-            he1: up_b.he_minus,
-            he2: wall_ab.he_plus,
-        },
-        past(1.0),
-        FaceSurface::Inherit,
-        tol,
-    )
-    .unwrap();
-    let plane = |z: f64, n: Vec3<f64>| Surface::Plane {
-        frame: geom::Frame::new(Point3::new(0.0, 0.0, z), n, Vec3::unit_x()),
-    };
-    body.set_face_surfaces_describing(
-        vec![
-            Rechart::new(plane(0.0, -Vec3::unit_z()), floor.face, FaceSense::ALONG),
-            Rechart::new(plane(1.0, Vec3::unit_z()), seed.face, FaceSense::ALONG),
-        ],
-        &[],
-        tol,
-    )
-    .unwrap();
-    crate::mint_pcurves(&mut body, tol).map(|_| body)
 }

@@ -118,11 +118,6 @@ pub struct Blended<T: topo::AtRestPolicy> {
     /// ([`super::BatteryVerdict::coincidences`]) and the source body's
     /// keys ([`topo::coincidence`]).
     pub coincidences: Vec<topo::Coincidence>,
-    /// **What the blend did to the other solids of the body**: the touches
-    /// its made cells have with them, whose rows follow
-    /// [`Self::coincidences`], what the material it added overlaps, and what
-    /// did not read. None of it refuses.
-    pub made: topo::MadeRead,
 }
 
 impl<T: topo::AtRestPolicy> Blended<T> {
@@ -213,7 +208,7 @@ where
     F::Scalar: Bounds,
 {
     let meets: Vec<Meet> = meets.iter().map(|&m| m.into()).collect();
-    let across = geom_core::k_stats::trial(&[TRIAL_ACROSS], "F87", || {
+    let across = geom_core::k_stats::trial(&[TRIAL_ACROSS], || {
         super::battery::least_support_across(body, &meets).map(certified_hi)
     });
     let BlendRefusal { verb, error } = refused;
@@ -231,17 +226,14 @@ where
 
 /// The word the read of a request's faces names its mint scope by
 /// ([`what_builds`]).
-// work-bound: unspendable — no loop: the name of a mint scope
 const TRIAL_ACROSS: u64 = 0x424c_454e_445f_4143;
 
 /// The word a size's try names its mint scope by, beside the size it
 /// tries ([`answered`]).
-// work-bound: unspendable — no loop: the name of a mint scope
 const TRIAL: u64 = 0x424c_454e_445f_5452;
 
 /// The word a split's try names its mint scope by, beside its order
 /// ([`answered`]).
-// work-bound: unspendable — no loop: the name of a mint scope
 const TRIAL_APART: u64 = 0x424c_454e_445f_4150;
 
 /// Which way round a request's parts are blended
@@ -257,9 +249,6 @@ enum Order {
 /// **The most parts a request is split into for a try**
 /// ([`one_after_another`]): each is a run of the whole door over the
 /// body, and a request of many is not built that way to answer a refusal.
-///
-/// A refusal names the split as a way that builds only within it.
-// work-bound: construction — the refusal names no split
 const MOST_PARTS: usize = 4;
 
 /// **Whether the request builds as blends made one after another**: its
@@ -356,10 +345,6 @@ const STEPS_DOWN: [f64; 6] = [1.0, 0.85, 0.7, 0.5, 0.25, 0.1];
 /// How many halvings close the gap between the last size refused and
 /// the first that built ([`answered`]): the widest step, from a
 /// half to a quarter, closes to a sixteenth of it, and the others finer.
-///
-/// The size that a refusal states as one that builds is the largest these
-/// reach.
-// work-bound: construction — the largest size reached is the one that the refusal states
 const HALVINGS: usize = 3;
 
 /// **The work one answer may take, in edges blended**: every build the
@@ -375,11 +360,6 @@ const HALVINGS: usize = 3;
 /// ([`super::reach::Ask::Whether`]), and not after every pair of bands: without
 /// that, one hopeless try of a 24-gon's cap costs ten seconds and no
 /// count of edges bounds an answer.
-///
-/// A search that spends it states the best of the sizes it had tried.
-/// It is part of the construction, and no factor may reach it
-/// (`docs/DESIGN.md` `[failure]`).
-// work-bound: construction — the best size tried by then is the one that the refusal states
 pub const MOST_EDGES: usize = 24;
 
 /// **What was built in a refused request's place, and how it
@@ -521,7 +501,7 @@ fn answered<T: Decide + topo::AtRestPolicy>(
         run(body, meets, size)
     };
     let retry = |tried: ThreeFigures| {
-        geom_core::k_stats::trial(&[TRIAL, tried.metres().to_bits()], "F87", || {
+        geom_core::k_stats::trial(&[TRIAL, tried.metres().to_bits()], || {
             counted(body, meets, tried.at()).map(drop)
         })
     };
@@ -578,7 +558,7 @@ fn answered<T: Decide + topo::AtRestPolicy>(
         && may_build(2 * meets.len())
         && [Order::Asked, Order::Reversed].into_iter().all(|order| {
             let words = [TRIAL_APART, u64::from(order == Order::Asked)];
-            geom_core::k_stats::trial(&words, "F87", || {
+            geom_core::k_stats::trial(&words, || {
                 one_after_another(body, meets, order, |body, meets| {
                     may_build(meets.len()).then(|| counted(body, meets, size).ok())?
                 })
@@ -734,7 +714,9 @@ fn request_size<T: Decide>(size: T, band: Band) -> Result<Size<T>, BlendError> {
     match decided.sign {
         Sign::Positive => Ok(size),
         Sign::Zero => Err(refused(BlendSizeRefusal::Band(ClassifiedMargin::of(
-            decided, band,
+            decision.predicate(),
+            decided,
+            band,
         )))),
         Sign::Negative => unreachable!(
             "the size gate decided a minted size negative: the mint admits only a size above \
@@ -1209,7 +1191,7 @@ mod tests {
         let admitted: Vec<AdmittedOpen<'_, f64>> = chains
             .iter()
             .map(|c| {
-                OpenBand::admit(body, c, &crate::blend::band_end::CutOffs::none(), &[])
+                OpenBand::admit(body, c)
                     .expect("a cube's links are plane–plane")
                     .first()
             })

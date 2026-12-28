@@ -71,13 +71,14 @@ macro_rules! row {
                     "{what}, {order}: faces, rings, skipped merges ({:?})",
                     made.naming.merge_skipped
                 );
-                let asked = |name: geom_core::Predicate| {
-                    <topo::RingPlaceRead as geom_core::decision::Decision>::of(name).is_some()
+                let asked = |name: Option<geom_core::Predicate>| {
+                    name.and_then(<topo::RingPlaceRead as geom_core::decision::Decision>::of)
+                        .is_some()
                 };
                 let mut held: Vec<_> = log
                     .verdicts
                     .iter()
-                    .filter(|v| asked(v.predicate))
+                    .filter(|v| asked(Some(v.predicate)))
                     .map(|v| (v.predicate, v.sign == geom_core::Sign::Positive))
                     .collect();
                 held.sort_unstable();

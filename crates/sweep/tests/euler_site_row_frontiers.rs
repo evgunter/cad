@@ -64,16 +64,10 @@ fn lofted_prism() -> Body<f64> {
             v(0.0, 2.0),
         ])]
     };
-    sweep::loft_body::<f64>(
-        &[sq(), sq()],
-        &stacked_at(&[0.0, 1.0]),
-        &sweep::LoftMatch::InOrder,
-        1,
-        tol(),
-    )
-    .expect("the prism builds")
-    .body
-    .into_body()
+    sweep::loft_body::<f64>(&[sq(), sq()], &stacked_at(&[0.0, 1.0]), 1, tol())
+        .expect("the prism builds")
+        .body
+        .into_body()
 }
 
 fn start_point(body: &Body<f64>, he: HalfEdgeKey) -> Point3<f64> {
@@ -129,7 +123,7 @@ fn a_tilted_circle_strut_on_a_minted_cone_leaves_the_wall_unminted() {
         Revolution::Partial(core::f64::consts::FRAC_PI_2),
         tol(),
     );
-    let (cone, he) = minted_face(&body, |s| matches!(s, Surface::Cone(_)));
+    let (cone, he) = minted_face(&body, |s| matches!(s, Surface::Cone { .. }));
     // The revolve axis is the sketch's y-axis, world `Y`: a circle in a
     // plane normal to world `X` is not a rim of this cone.
     let p = start_point(&body, he);
@@ -141,8 +135,7 @@ fn a_tilted_circle_strut_on_a_minted_cone_leaves_the_wall_unminted() {
         Vec3::unit_y(),
     );
     let end = carrier.eval(theta);
-    let spec =
-        EdgeCurveSpec::arc_of_circle(geom_brep::StatedCurve::new(carrier), 0.0, theta).unwrap();
+    let spec = EdgeCurveSpec::arc_of_circle(carrier, 0.0, theta).unwrap();
     let made = body
         .mev(MevSite::Fan { he1: he, he2: he }, end, spec, tol())
         .unwrap();
@@ -225,21 +218,19 @@ fn a_chord_that_fails_certification_on_a_spline_wall_names_the_certification() {
     assert_eq!(format!("{body:?}"), before);
 }
 
-/// **A null edge described on a spline wall leaves every image and every
-/// joint away from it as `mev_null` left them.** A null strut on the lofted prism's minted wall
+/// **A null edge described on a spline wall leaves the wall as
+/// `mev_null` left it.** A null strut on the lofted prism's minted wall
 /// leaves it missing the strut's two rows; the edge's first description
 /// would mint them, and on a spline chart those rows derive only
 /// through the fitted lane, which `set_edge_curve` does not carry. The
-/// door describes the edge, and drops the elements of the joints into and
-/// out of its halves, which were read across a point and are the
-/// described edge's to decide. The one finding is why the two rows are
-/// missing: the refusal the wall's
+/// door describes the edge and leaves the rows as found: the two
+/// `MissingCache` findings stand, beside the refusal the wall's
 /// re-derivation meets — the circle is no arc rim of the chart, and a
 /// circle the door places at the vertex leaves the wall, so the wall's
 /// incidence read shows it off the chart and the minting pass could not
 /// state those rows either — and no other row moves.
 #[test]
-fn a_null_edge_described_on_a_spline_wall_leaves_every_other_row_as_found() {
+fn a_null_edge_described_on_a_spline_wall_leaves_its_rows_as_found() {
     let mut body = lofted_prism();
     let (_, he) = minted_face(&body, |s| s.spline_chart().is_some());
     let p = start_point(&body, he);
@@ -249,18 +240,11 @@ fn a_null_edge_described_on_a_spline_wall_leaves_every_other_row_as_found() {
             topo::construction::NewVertexSide::Above,
         )
         .unwrap();
-    let halves = [null.he_plus, null.he_minus];
-    let beside: Vec<HalfEdgeKey> = halves
-        .into_iter()
-        .chain(halves.map(|h| body.get_half_edge(h).unwrap().next))
-        .collect();
     let rows = |b: &Body<f64>| {
         format!(
             "{:?} {:?}",
             b.pcurves().collect::<Vec<_>>(),
-            b.joints()
-                .filter(|(h, _)| !beside.contains(h))
-                .collect::<Vec<_>>()
+            b.joints().collect::<Vec<_>>()
         )
     };
     let before = rows(&body);
@@ -273,22 +257,17 @@ fn a_null_edge_described_on_a_spline_wall_leaves_every_other_row_as_found() {
         ),
         geom_core::Size::one(),
     );
-    let whole = EdgeCurveSpec::arc_of_circle(
-        geom_brep::StatedCurve::new(geom::Curve3::Circle(circle)),
-        0.0,
-        circle.period().length(),
-    )
-    .unwrap();
+    let whole =
+        EdgeCurveSpec::arc_of_circle(geom::Curve3::Circle(circle), 0.0, circle.period().length())
+            .unwrap();
     body.set_edge_curve(null.edge, whole, tol()).unwrap();
-    assert_eq!(rows(&body), before, "no other row moves");
-    assert!(
-        beside.iter().all(|&h| body.joint(h).is_none()),
-        "no joint beside the described edge keeps what it was read as"
-    );
+    assert_eq!(rows(&body), before, "no row moves");
     let findings = validate_pcurves(&body, band());
+    let mut missing: Vec<HalfEdgeKey> = Vec::new();
     let mut why = Vec::new();
     for f in &findings {
         match *f {
+            topo::PcurveMintError::MissingCache { half_edge } => missing.push(half_edge),
             topo::PcurveMintError::Certify {
                 half_edge,
                 ref error,
@@ -302,10 +281,13 @@ fn a_null_edge_described_on_a_spline_wall_leaves_every_other_row_as_found() {
             {
                 why.push(half_edge);
             }
-            ref other => panic!("only why the rows are missing, got {other:?}"),
+            ref other => panic!("only the gaps and why they are gaps, got {other:?}"),
         }
     }
-    let want = [null.he_plus, null.he_minus];
+    missing.sort();
+    let mut want = vec![null.he_plus, null.he_minus];
+    want.sort();
+    assert_eq!(missing, want);
     assert!(
         matches!(why.as_slice(), [he] if want.contains(he)),
         "the wall's re-derivation reads the described circle off the chart: {findings:?}"
@@ -428,21 +410,21 @@ fn a_strut_on_a_spline_wall_a_null_edge_holds_open_leaves_its_rows_as_found() {
     assert_eq!(missing, want);
 }
 
-/// **A kill that re-describes a certified member drops that member's rows
-/// on a spline wall, and no other.** On the lofted prism, every edge with a half on a
+/// **A kill that re-describes a certified member leaves its spline
+/// wall as found.** On the lofted prism, every edge with a half on a
 /// minted wall — each rim and each vertical seam — is split at its
 /// mid-parameter, and the first piece is killed toward the split,
 /// listing the second, certified, with the line between its merged
 /// ends. The kill re-mints a listed member's faces, but the site mint
 /// derives a spline chart's rows only through the fitted lane it does
-/// not carry, so the member's halves there go rowless for the finish:
-/// the kill returns `Ok` rather than refusing `SplineChart`, all that
-/// tier 3 misses is a row of the member on a wall or the element of the
-/// joint out of it, and no image another half on a wall stores moves.
+/// not carry, so the wall is left for tier 3: the kill returns `Ok`
+/// rather than refusing `SplineChart`, every finding tier 3 reads is on
+/// a spline wall, a rim's planar cap included in none, and no image a
+/// surviving half on a spline wall stores moves.
 /// The listed member, a straight edge on the wall, derives the exact
 /// iso line it lies on: a seam its boundary column, a rim its row.
 #[test]
-fn a_kill_re_describing_a_certified_member_drops_its_rows_on_a_spline_wall() {
+fn a_kill_re_describing_a_certified_member_leaves_its_spline_wall_as_found() {
     let base = lofted_prism();
     let face_of = |b: &Body<f64>, h: HalfEdgeKey| {
         let lk = b.get_half_edge(h).unwrap().parent_loop;
@@ -497,15 +479,14 @@ fn a_kill_re_describing_a_certified_member_drops_its_rows_on_a_spline_wall() {
                 .is_some(),
             "{edge:?}: the listed member is certified"
         );
-        let m = body.get_edge(*member).unwrap();
-        let own = [kill, body.mate(kill).unwrap(), m.he_plus, m.he_minus];
-        let before = wall_images(&body, &own);
+        let killed = [kill, body.mate(kill).unwrap()];
+        let before = wall_images(&body, &killed);
         body.kev_describing(kill, &listed, tol())
             .unwrap_or_else(|e| panic!("{edge:?}: the kill refused {e:?}"));
         assert_eq!(
-            wall_images(&body, &own),
+            wall_images(&body, &killed),
             before,
-            "{edge:?}: no other image a spline wall stores moves"
+            "{edge:?}: no image a spline wall stores moves"
         );
         // The member the kill re-described with `line_between` is a
         // straight edge on the wall: a seam derives its exact boundary
@@ -515,8 +496,11 @@ fn a_kill_re_describing_a_certified_member_drops_its_rows_on_a_spline_wall() {
             if !on_spline(&body, h) {
                 continue;
             }
-            assert!(body.pcurve(h).is_none(), "{edge:?}: a stale row");
-            let derived = topo::pcurve_of(&body, h, band());
+            // The derivation, not the row the kill left stored:
+            // `pcurve_of` answers a cached image first.
+            let mut fresh = body.clone();
+            fresh.detach_pcurve(h);
+            let derived = topo::pcurve_of(&fresh, h, band());
             let Ok(Pcurve::IsoLine { line, rate, .. }) = derived else {
                 panic!("{edge:?}: the member's wall image is an iso line: {derived:?}")
             };
@@ -529,33 +513,33 @@ fn a_kill_re_describing_a_certified_member_drops_its_rows_on_a_spline_wall() {
                 if seam { "column" } else { "row" }
             );
         }
-        let own = [half.he_plus, half.he_minus];
-        let owed = own.map(|h| [h, body.get_half_edge(h).unwrap().next]);
         let findings = validate_pcurves(&body, band());
         assert!(
             findings.iter().all(|f| match *f {
-                PcurveMintError::MissingCache { half_edge } => {
-                    on_spline(&body, half_edge) && owed.as_flattened().contains(&half_edge)
+                PcurveMintError::MissingCache { half_edge }
+                | PcurveMintError::RowInterval { half_edge, .. }
+                | PcurveMintError::LoopDiscontinuity { half_edge, .. } => {
+                    on_spline(&body, half_edge)
                 }
                 _ => false,
             }),
-            "{edge:?}: only the member's rows on a wall are owed: {findings:?}"
+            "{edge:?}: tier 3 reads only the spline walls: {findings:?}"
         );
     }
     assert_eq!((rims, seams), (8, 4), "every rim and every seam is a case");
 }
 
-/// **A re-parameterization of a certified edge drops its rows on a spline
-/// wall, and no other.** On the lofted prism, every edge with a half on a minted
+/// **A re-parameterization of a certified edge leaves its spline wall
+/// as found.** On the lofted prism, every edge with a half on a minted
 /// wall — each rim and each vertical seam — is re-described by the line
 /// between its ends, its parameter shifted by one: the same points,
 /// another interval. `set_edge_curve` re-mints the faces of a certified
 /// edge it describes, but the site mint derives a spline chart's
-/// rows only through the fitted lane it does not carry, so the edge's
-/// halves there go rowless for the finish: the door returns `Ok` rather
-/// than refusing `SplineChart`, and no other image a wall stores moves.
+/// rows only through the fitted lane it does not carry, so the wall is
+/// left for tier 3: the door returns `Ok` rather than refusing
+/// `SplineChart`, and no image a spline wall stores moves.
 #[test]
-fn a_re_parameterized_certified_edge_drops_its_rows_on_a_spline_wall() {
+fn a_re_parameterized_certified_edge_leaves_its_spline_wall_as_found() {
     let base = lofted_prism();
     let on_spline = |b: &Body<f64>, h: HalfEdgeKey| {
         let lk = b.get_half_edge(h).unwrap().parent_loop;
@@ -564,11 +548,11 @@ fn a_re_parameterized_certified_edge_drops_its_rows_on_a_spline_wall() {
             .spline_chart()
             .is_some()
     };
-    let wall_images = |b: &Body<f64>, own: [HalfEdgeKey; 2]| {
+    let wall_images = |b: &Body<f64>| {
         format!(
             "{:?}",
             b.pcurves()
-                .filter(|(h, _)| !own.contains(h) && on_spline(b, *h))
+                .filter(|(h, _)| on_spline(b, *h))
                 .collect::<Vec<_>>()
         )
     };
@@ -584,24 +568,20 @@ fn a_re_parameterized_certified_edge_drops_its_rows_on_a_spline_wall() {
             start_point(&body, e.he_minus),
         );
         let mut spec = EdgeCurveSpec::line_between(p0, p1);
-        let Curve3::Line(geom::Line { origin, dir }) = *spec.carrier else {
+        let Curve3::Line(geom::Line { origin, dir }) = spec.carrier else {
             unreachable!("line_between builds a line")
         };
-        spec.carrier = geom_brep::StatedCurve::new(Curve3::line(origin - dir.get(), dir));
+        spec.carrier = Curve3::line(origin - dir.get(), dir);
         spec.param_start += 1.0;
         spec.param_end += 1.0;
-        let own = [e.he_plus, e.he_minus];
-        let before = wall_images(&body, own);
+        let before = wall_images(&body);
         body.set_edge_curve(edge, spec, tol())
             .unwrap_or_else(|e| panic!("{edge:?}: the description refused {e:?}"));
         assert_eq!(
-            wall_images(&body, own),
+            wall_images(&body),
             before,
-            "{edge:?}: no other image a spline wall stores moves"
+            "{edge:?}: no image a spline wall stores moves"
         );
-        for h in own.into_iter().filter(|&h| on_spline(&body, h)) {
-            assert!(body.pcurve(h).is_none(), "{edge:?}: a stale row");
-        }
     }
     assert_eq!(cases, 12, "every rim and every seam is a case");
 }

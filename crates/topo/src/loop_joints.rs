@@ -11,8 +11,7 @@
 //! surface record, a seam by identity (`edge_wedge`'s
 //! `one_surface_seam`), no margin read; the third edge's stored
 //! description, a transverse `Intersection` (a crease, no margin read)
-//! or a `TangentIntersection` (a tangency); and only then, a shared row
-//! among them, which states its curve and not how the walls meet, the
+//! or a `TangentIntersection` (a tangency); and only then the
 //! whole-edge fold ([`crate::edge_wedge()`]), whose class must be a
 //! decided crease or seam. A stored tangency is a seam or an end, and an
 //! end is a cusp of the loop, no tangent joint, so a stored tangency is
@@ -41,8 +40,8 @@ pub enum JointRead {
     /// The two walls lie on one surface record with one sense: a seam by
     /// identity, no margin read.
     OneSurface,
-    /// The third edge's stored description states it: a witnessed
-    /// `Intersection` a crease, no margin read; `TangentIntersection` a tangency, which
+    /// The third edge's stored description states it: `Intersection` a
+    /// crease, no margin read; `TangentIntersection` a tangency, which
     /// the fold read beside it does not refute (module docs): the kind
     /// is the store's, but the fold ran.
     Stored,
@@ -367,18 +366,9 @@ fn wedge_of<T: crate::props::AtRestPolicy>(
         .and_then(|e| e.certified())
         .ok_or(NoJoint::Unread)?;
     let stored = match curve.description() {
-        D::Intersection {
-            selector: geom_brep::CurveSelector::Witness(_),
-            ..
-        } => return Ok((LoopJointKind::Corner, JointRead::Stored)),
+        D::Intersection { .. } => return Ok((LoopJointKind::Corner, JointRead::Stored)),
         D::TangentIntersection { .. } => true,
-        D::Intersection {
-            selector: geom_brep::CurveSelector::Structural(geom_brep::Structural::SharedRow(_)),
-            ..
-        }
-        | D::OnPair { .. }
-        | D::Chart(_)
-        | D::Scaffold(_) => false,
+        D::OnPair { .. } | D::Chart(_) | D::Scaffold(_) => false,
     };
     let class =
         crate::edge_wedge::edge_wedge_fold_class(body, edge, band).ok_or(NoJoint::Unread)?;

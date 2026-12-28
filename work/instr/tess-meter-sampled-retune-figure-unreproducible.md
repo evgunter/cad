@@ -2,13 +2,10 @@
 id: tess-meter-sampled-retune-figure-unreproducible
 kind: issue
 title: tess-meter's 21-sample retune figure names a draw nothing records, and its reference moved with SPLIT_SCAN_SAMPLES
-status: closed
+status: open
 opened: 2026-09-08
 priority: P3
 cost: E
-branch: embedsmooth/quick-instrstale
-closed: 2026-12-26
-pr: 11484
 ---
 
 
@@ -86,11 +83,3 @@ walk opened the successor (`docs/METER-EXIT-WALK.md` §4, ratified by Ev on
 the claim. This row is one of the twenty on INSTR's opening slate.
 
 - 2026-12-23 — moved from BUDGET to INSTR by `git mv` when BUDGET merged into INSTR (`docs/doc-ledger/budget-merges-into-instr.md`), id and body unchanged.
-
-## Closed
-
-The second branch was taken: the average is gone from
-`best_split_scan`'s docs and the worst case stays, since it is the half
-that both draws gave and the half that the argument needs. The docs say
-that it came from two draws with unrecorded seeds, which scan counts it
-was read against, and that nothing re-takes it. Nothing was re-measured.

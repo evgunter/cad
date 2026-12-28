@@ -12,7 +12,7 @@
 use std::collections::BTreeSet;
 
 use crate::blocks::{block, block_on, failure, run};
-use crate::fixture::{insert, slid, spline_walled};
+use crate::fixture::insert;
 use editor_core::{
     Bodies, Evaluation, NaryAt, Node, NodeErrorKind, NotNamed, ProfileDoc, RecipeNodeId, SiteEntry,
     SiteName, SiteOn, SiteOperand, StableName, VarId, all_edges, all_faces,
@@ -42,14 +42,12 @@ fn faces(ev: &Evaluation<f64>, read: VarId) -> BTreeSet<StableName> {
     all_faces(ev, read).into_iter().collect()
 }
 
-/// A unit block `x`, the same block with a pocket sunk from its top by a
-/// [`spline_walled`] box, whose rim says no side of `x`'s top, and its two halves across x = 0.5, each in `x`'s space.
+/// A unit block `x`, the same block with a pocket sunk from its top,
+/// and its two halves across x = 0.5, each in `x`'s space.
 fn pocketed() -> (ProfileDoc, [RecipeNodeId; 4]) {
     let doc = ProfileDoc::empty_derived("node-failure-site", Tol::witness());
     let (doc, x) = block(doc, (0.0, 1.0), (0.0, 1.0), 1.0);
-    let outline = vec![(0.05, 0.75), (0.25, 0.75), (0.25, 0.95), (0.05, 0.95)];
-    let (doc, pocket) = spline_walled(doc, outline, 1.0);
-    let (doc, pocket) = slid(doc, x, pocket, [0.0, 0.0, 0.5]);
+    let (doc, pocket) = block_on(doc, x, (0.05, 0.25), (0.75, 0.95), 0.5, 1.5);
     let (doc, pocketed) = insert(
         doc,
         Node::Subtract {

@@ -334,9 +334,9 @@ fn a_translated_rational_c0_patch_reads_as_its_tiles() {
     whole_against_tiles("translated 1e4", &wavy(&EU, &EV, w, 1e4), 1, 1e-8, 8, true);
 }
 
-/// Weights that stand still along `v` are read along their strips.
+/// The v-uniform weights take the exact-v arm.
 #[test]
-fn a_c0_patch_read_along_strips_reads_as_its_tiles() {
+fn an_exact_v_c0_patch_reads_as_its_tiles() {
     let w = |a: usize, _: usize| 1.0 + 0.3 * (a % 3) as f64;
-    whole_against_tiles("strips", &wavy(&EU, &EV, w, 0.0), 2, 1e-8, 8, true);
+    whole_against_tiles("exact-v", &wavy(&EU, &EV, w, 0.0), 2, 1e-8, 8, true);
 }

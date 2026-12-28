@@ -82,14 +82,11 @@ pub fn len2(v: [f64; 2]) -> [Formula; 2] {
 /// If `metres` is not finite.
 pub fn straight_path(metres: f64) -> crate::AuthoredNode {
     Node::Path(ProfileProgram {
-        loops: vec![
-            LoopProgram::Chain(vec![
-                crate::ProgramStep::Start(len2([0.0, 0.0])),
-                crate::ProgramStep::Angle(ang(0.0)),
-                crate::ProgramStep::Line(len(metres)),
-            ])
-            .into(),
-        ],
+        loops: vec![LoopProgram::Chain(vec![
+            crate::ProgramStep::At(len2([0.0, 0.0])),
+            crate::ProgramStep::Angle(ang(0.0)),
+            crate::ProgramStep::Line(len(metres)),
+        ])],
         ids: Vec::new(),
         on: None,
     })
@@ -262,10 +259,7 @@ pub fn stored_reading(
                             // singleton of its names' entity kind, as a
                             // distance reference mints one.
                             let at = match pose_read {
-                                crate::pose::PoseRead::Face
-                                | crate::pose::PoseRead::Edge
-                                | crate::pose::PoseRead::Vertex
-                                | crate::pose::PoseRead::Of => {
+                                crate::pose::PoseRead::Face | crate::pose::PoseRead::Of => {
                                     crate::OperandSlot::Measured(crate::MeasureVerb::Distance, 0)
                                 }
                                 _ => slot,
@@ -397,7 +391,7 @@ pub fn body_of(doc: &ProfileDoc, node: RecipeNodeId) -> crate::Operand {
 /// exactly where the frame says, else by the angles `atan2` reads off
 /// its columns (`linear = Rz(γ)·Ry(β)·Rx(α)`), to their rounding. The
 /// constant `0` is left to [`crate::Placed::of`].
-pub fn moves_at(at: &geom_core::RigidMotion<f64>) -> Vec<(crate::Coord<crate::Operand>, Formula)> {
+pub fn moves_at(at: &crate::Frame) -> Vec<(crate::Coord<crate::Operand>, Formula)> {
     use crate::{Coord, TargetAxis};
     let quarter = |k: i32| -> [[i32; 3]; 3] {
         // The turn by `k` quarters about z, in columns.
@@ -430,7 +424,7 @@ pub fn moves_at(at: &geom_core::RigidMotion<f64>) -> Vec<(crate::Coord<crate::Op
         }
         m
     };
-    let target: Vec<[f64; 3]> = at.linear().to_cols_array().to_vec();
+    let target: Vec<[f64; 3]> = at.columns.to_vec();
     let chain = (0..64).find_map(|n| {
         let (x, y, z) = (n % 4, (n / 4) % 4, n / 16);
         let r = mul(about(2, z), mul(about(1, y), about(0, x)));
@@ -447,7 +441,7 @@ pub fn moves_at(at: &geom_core::RigidMotion<f64>) -> Vec<(crate::Coord<crate::Op
     };
     let slides = TargetAxis::ALL
         .into_iter()
-        .zip(at.origin().to_array())
+        .zip(at.translation)
         .filter(|&(_, by)| by != 0.0)
         .map(|(axis, by)| (Coord::slide(axis), len(by)));
     let spins: Vec<(Coord<crate::Operand>, Formula)> = match chain {
@@ -456,7 +450,7 @@ pub fn moves_at(at: &geom_core::RigidMotion<f64>) -> Vec<(crate::Coord<crate::Op
             .filter(|&(_, k)| k != 0)
             .map(|(axis, k)| (Coord::Spin(Some(axis)), turn(k)))
             .collect(),
-        None => euler_turns(&at.linear().to_cols_array())
+        None => euler_turns(&at.columns)
             .into_iter()
             .filter(|&(_, angle)| angle != 0.0)
             .map(|(axis, angle)| (Coord::Spin(Some(axis)), ang(angle)))
@@ -495,7 +489,7 @@ pub fn euler_turns(columns: &[[f64; 3]; 3]) -> [(crate::TargetAxis, f64); 3] {
 pub fn in_world(
     doc: ProfileDoc,
     body: impl Into<crate::Operand>,
-    at: &geom_core::RigidMotion<f64>,
+    at: &crate::Frame,
     tol: geom_core::Tol,
 ) -> (ProfileDoc, RecipeNodeId) {
     let body = body.into();
@@ -528,7 +522,7 @@ pub fn against(
     doc: ProfileDoc,
     target: impl Into<crate::Operand>,
     body: impl Into<crate::Operand>,
-    at: &geom_core::RigidMotion<f64>,
+    at: &crate::Frame,
     tol: geom_core::Tol,
 ) -> (ProfileDoc, RecipeNodeId) {
     let (target, body) = (target.into(), body.into());
@@ -550,7 +544,7 @@ pub fn placed_against(
     doc: &ProfileDoc,
     target: &crate::Operand,
     body: &crate::Operand,
-    at: &geom_core::RigidMotion<f64>,
+    at: &crate::Frame,
     tol: geom_core::Tol,
 ) -> crate::Placed {
     placed_against_in(doc, &crate::EvalOptions::default(), target, body, at, tol)
@@ -568,7 +562,7 @@ pub fn placed_against_in(
     opts: &crate::EvalOptions,
     target: &crate::Operand,
     body: &crate::Operand,
-    at: &geom_core::RigidMotion<f64>,
+    at: &crate::Frame,
     tol: geom_core::Tol,
 ) -> crate::Placed {
     use crate::pose::{PoseDef, PoseRole, RoleRead};
@@ -614,7 +608,7 @@ pub fn placed_against_in(
     else {
         return crate::Placed::of(doc, Vec::new(), moves_at(at));
     };
-    let placed = at.to_affine();
+    let placed = at.affine();
     // The copy's face's normal where `at` puts it.
     let m = placed.linear * geom_core::linalg::Vec3::new(0.0, 0.0, copy_z);
     // The target's axis its face's normal lies along, where it stands.
@@ -703,57 +697,6 @@ pub fn placed_against_in(
     }
 }
 
-/// **The translation by `v`**, the pose a suite stands a copy at.
-///
-/// # Panics
-///
-/// If a component of `v` is not a finite number.
-#[must_use]
-pub fn shift(v: [f64; 3]) -> geom_core::RigidMotion<f64> {
-    geom_core::RigidMotion::translation(geom_core::linalg::Vec3::from_array(v))
-        .expect("a suite's shift is finite")
-}
-
-/// **The motion with the columns `columns` and the origin `at`**, as a
-/// suite writes one out: built from its third and first columns
-/// ([`geom_core::RigidMotion::from_axis_and_reference`]), so columns of
-/// `0` and `±1` are kept as written.
-///
-/// # Panics
-///
-/// If `columns` is not a rotation to a few ulps.
-#[must_use]
-pub fn pose(columns: [[f64; 3]; 3], at: [f64; 3]) -> geom_core::RigidMotion<f64> {
-    use geom_core::linalg::{Point3, Vec3};
-    let motion = geom_core::RigidMotion::from_axis_and_reference(
-        Point3::from_array(at),
-        Vec3::from_array(columns[2]),
-        Vec3::from_array(columns[0]),
-        SuiteFrame::Pose,
-        geom_core::Band::least(),
-    )
-    .expect("a suite's pose has two directions");
-    for (built, written) in
-        (motion.linear().to_cols_array().iter().flatten()).zip(columns.iter().flatten())
-    {
-        assert!(
-            (built - written).abs() <= 2e-15,
-            "{columns:?} is no rotation: {built} for {written}"
-        );
-    }
-    motion
-}
-
-geom_core::decisions! {
-    /// What a suite's frame is decided by.
-    pub enum SuiteFrame {
-        /// The two directions of [`pose`].
-        Pose,
-        /// The two directions of [`axes_at`].
-        AxesAt,
-    }
-}
-
 /// **The frame at `origin` with axes `u` and `v`** (`v` made orthogonal
 /// to `u`, both normalised), the normal `u × v` — a construction's own
 /// frame where a test places it.
@@ -762,18 +705,19 @@ geom_core::decisions! {
 ///
 /// If `u` and `v` span no plane.
 #[must_use]
-pub fn axes_at(origin: [f64; 3], u: [f64; 3], v: [f64; 3]) -> geom_core::RigidMotion<f64> {
+pub fn axes_at(origin: [f64; 3], u: [f64; 3], v: [f64; 3]) -> crate::Frame {
     use geom_core::linalg::Vec3 as V;
     let u = V::new(u[0], u[1], u[2]);
     let v = V::new(v[0], v[1], v[2]);
-    geom_core::RigidMotion::from_axis_and_reference(
-        geom_core::linalg::Point3::from_array(origin),
-        u.cross(v),
-        u,
-        SuiteFrame::AxesAt,
-        geom_core::Band::least(),
-    )
-    .expect("the frame's axes span a plane")
+    let x = u.normalize();
+    let y = v - x * v.dot(x);
+    assert!(y.norm() > 0.0, "the frame's axes span a plane");
+    let y = y.normalize();
+    let z = x.cross(y);
+    crate::Frame {
+        columns: [[x.x, x.y, x.z], [y.x, y.y, y.z], [z.x, z.y, z.z]],
+        translation: origin,
+    }
 }
 
 /// **The plane through `origin` with normal `normal`, read off a face of
@@ -923,7 +867,7 @@ pub fn plane_on_frame(
 pub fn frame_on(
     doc: &ProfileDoc,
     body: &crate::Operand,
-    at: &geom_core::RigidMotion<f64>,
+    at: &crate::Frame,
     tol: geom_core::Tol,
 ) -> crate::Operand {
     frame_on_in(doc, &crate::EvalOptions::default(), body, at, tol)
@@ -940,7 +884,7 @@ pub fn frame_on_in(
     doc: &ProfileDoc,
     opts: &crate::EvalOptions,
     body: &crate::Operand,
-    at: &geom_core::RigidMotion<f64>,
+    at: &crate::Frame,
     tol: geom_core::Tol,
 ) -> crate::Operand {
     use crate::names::{EntityKey, EntityRef};
@@ -984,7 +928,7 @@ pub fn frame_on_in(
     });
     let (edge_name, vertex_name, frame) =
         picked.unwrap_or_else(|| panic!("{node} offers a frame to read"));
-    let at = at.to_affine();
+    let at = at.affine();
     let read = |def: PoseDef<crate::Operand, Formula>| {
         RoleRead::plain(crate::Operand::Pose(Box::new(def)))
     };
@@ -1014,32 +958,8 @@ pub fn frame_on_in(
     crate::moved_frame(base, &spins.chain(slides).collect::<Vec<_>>())
 }
 
-/// A plane [`plane_on`] reads, its flip taken off, and whether it had one.
-fn looking_out(
-    plane: crate::pose::RoleRead<crate::Operand>,
-) -> (crate::pose::RoleRead<crate::Operand>, bool) {
-    use crate::pose::{PoseDef, RoleRead};
-    let crate::Operand::Pose(def) = &plane.read else {
-        return (plane, false);
-    };
-    match &**def {
-        PoseDef::Flip { pose } => (pose.clone(), true),
-        PoseDef::Slide { pose, along, by } => {
-            let (pose, turned) = looking_out(pose.clone());
-            let slid = PoseDef::Slide {
-                pose,
-                along: along.clone(),
-                by: by.clone(),
-            };
-            let read = crate::Operand::Pose(Box::new(slid));
-            (RoleRead::plain(read), turned)
-        }
-        _ => (plane, false),
-    }
-}
-
 /// **The axis through `origin` along `dir`, read off two faces of
-/// `body`** (both in `body`'s own coordinates): the line of the planes
+/// `body`** (both in `body`'s own coordinates): the meet of the planes
 /// through `origin` across `dir` along the two coordinate axes it is
 /// not ([`plane_on`]), so a coordinate axis of the body is written
 /// with no turn. A pattern's axis or an axis target where a test
@@ -1057,7 +977,7 @@ pub fn axis_on(
     dir: [f64; 3],
     tol: geom_core::Tol,
 ) -> crate::pose::RoleRead<crate::Operand> {
-    use crate::pose::{PoseDef, PoseRole, RoleRead};
+    use crate::pose::{PoseDef, RoleRead};
     let body = body.into();
     // The two coordinate axes across `dir`, in the order whose cross
     // product is `dir`.
@@ -1067,14 +987,9 @@ pub fn axis_on(
         [0.0, y, 0.0] if y != 0.0 => ([0.0, 0.0, 1.0], [y.signum(), 0.0, 0.0]),
         _ => panic!("{dir:?} is a coordinate axis"),
     };
-    // Each plane as its face looks out, and the cut's two the other way
-    // round where that turned one of them: no flip is left for a mate's
-    // sense to be said twice by.
-    let (a, a_turned) = looking_out(plane_on(doc, body.clone(), origin, a, tol));
-    let (b, b_turned) = looking_out(plane_on(doc, body, origin, b, tol));
-    let (pose, by) = if a_turned == b_turned { (a, b) } else { (b, a) };
-    let cut = PoseDef::Cut { pose, by };
-    RoleRead::through(crate::Operand::Pose(Box::new(cut)), PoseRole::Line)
+    let a = plane_on(doc, body.clone(), origin, a, tol);
+    let b = plane_on(doc, body, origin, b, tol);
+    RoleRead::plain(crate::Operand::Pose(Box::new(PoseDef::Meet { a, b })))
 }
 
 // --- recipes ---------------------------------------------------------
@@ -1107,7 +1022,7 @@ pub fn clipped_cylinder(tol: geom_core::Tol) -> (ProfileDoc, [RecipeNodeId; 2]) 
     let (doc, profile) = ins(
         doc,
         Node::Profile(ProfileProgram {
-            loops: vec![LoopProgram::circle(0.0, 0.0, 0.5).expect("finite").into()],
+            loops: vec![LoopProgram::circle(0.0, 0.0, 0.5).expect("finite")],
             ids: Vec::new(),
             on: None,
         }),
@@ -1117,7 +1032,6 @@ pub fn clipped_cylinder(tol: geom_core::Tol) -> (ProfileDoc, [RecipeNodeId; 2]) 
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.0),
-            slide: crate::straight(),
         },
     );
     let tool = plane_on_frame(&doc, ext, [0.0, 0.2, 0.0], [0.0, 1.0, -1.0], tol);
@@ -1215,8 +1129,6 @@ pub enum VerbatimKind {
     Reflected,
     /// `VerbatimEdge::Drafted`: a drafted body's cells.
     Drafted,
-    /// `VerbatimEdge::Continued`: what a cut, a blend or a shell keeps.
-    Continued,
     /// `VerbatimEdge::Copied`: a placement's or an instance's copy.
     Copied,
 }
@@ -1237,7 +1149,6 @@ pub fn verbatim_kind<P>(doc: &crate::doc::Doc<P>, node: &Node<P>) -> Option<Verb
         VerbatimEdge::Intact { .. } => VerbatimKind::Intact,
         VerbatimEdge::Reflected { .. } => VerbatimKind::Reflected,
         VerbatimEdge::Drafted { .. } => VerbatimKind::Drafted,
-        VerbatimEdge::Continued { .. } => VerbatimKind::Continued,
         VerbatimEdge::Copied { .. } => VerbatimKind::Copied,
     })
 }
@@ -1697,7 +1608,7 @@ pub fn assemble_world_copies_edits(
             copies
                 .iter()
                 .map(|&copy| match entry(&doc, copy) {
-                    crate::Spell::All { .. } => crate::Spell::all(copy),
+                    crate::Spell::All(_) => crate::Spell::All(crate::BodyRead::plain(copy)),
                     crate::Spell::One(_) => crate::Spell::One(crate::BodyRead::plain(copy)),
                 })
                 .collect(),
@@ -2031,8 +1942,7 @@ pub fn measured_slab(seed: &str, depth: f64, tol: geom_core::Tol) -> MeasuredSla
             node: Box::new(Node::Profile(ProfileProgram {
                 loops: vec![
                     crate::LoopProgram::polygon([(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)])
-                        .expect("finite corners")
-                        .into(),
+                        .expect("finite corners"),
                 ],
                 ids: Vec::new(),
                 on: None,
@@ -2049,7 +1959,6 @@ pub fn measured_slab(seed: &str, depth: f64, tol: geom_core::Tol) -> MeasuredSla
                     crate::VarName::from_static("depth"),
                     crate::Dimension::Length,
                 ),
-                slide: crate::straight(),
             }),
             fresh: Vec::new(),
         },
@@ -2234,8 +2143,8 @@ pub fn lanes_at_the_nominal(
 }
 
 /// **How many times `ask` derives something of a whole document**, on
-/// this thread: builds one of the tables a document keeps, orders its
-/// definitions, or binds an environment of its variables whole. A
+/// this thread: builds one of the tables a document keeps, or binds an
+/// environment of its variables, whole or at one member of a family. A
 /// question of one node that does either makes a reader of every node
 /// cost the square of the document. A plain loop over the nodes or the
 /// variables is not counted.

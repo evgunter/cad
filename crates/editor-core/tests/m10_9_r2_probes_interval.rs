@@ -36,9 +36,8 @@ use editor_core::analysis::{AnalysisPolicy, ParamBox, analyzed_box};
 use editor_core::drive::{DriveConfig, drive};
 use editor_core::{
     Dimension, Distribution, DocEdit, EntityKind, Formula, FreeVar, GeomPred, LoopProgram,
-    MeasurePrimitive, NamePat, Node, ProfileDoc, ProfileProgram, ProgramArcData, ProgramStep,
-    ProgramTarget, RecipeNodeId, Selector, SitedRef, SurfaceKindSet, UnitSym, VarName,
-    select_where,
+    MeasurePrimitive, NamePat, Node, ProfileDoc, ProfileProgram, ProgramStep, ProgramTarget,
+    RecipeNodeId, Selector, SitedRef, SurfaceKindSet, UnitSym, VarName, select_where,
 };
 use geom_core::sym::report::ShapeOutcome;
 use geom_core::{SymRules, Tol};
@@ -80,7 +79,7 @@ const HALF_W: f64 = 1.5e-3;
 const BORE: f64 = 0.6e-3;
 
 /// **A slotted link**: an obround outline — two straight flanks joined
-/// by two SEMICIRCULAR ends authored as tangent arcs (`ArcTo(End)`,
+/// by two SEMICIRCULAR ends authored as tangent arcs (`TangentArcTo`,
 /// derived bulge 1 = `tan(π/4)`, so each carrier's `param_end = π`) — with
 /// a bore at each end. The half-width (the semicircle radius) is
 /// uniform, the bore radius normal. The study measures the wall from
@@ -125,21 +124,17 @@ pub(crate) fn link(scale: f64, tol: Tol) -> (ProfileDoc, RecipeNodeId, RecipeNod
     // leg out authored as a LENGTH since it rides the inherited
     // direction (the corpus bracket's form, `m4_pr6_golden`).
     let outline = LoopProgram::Chain(vec![
-        ProgramStep::Start([len(-HALF_L), neg_w.clone()]),
+        ProgramStep::At([len(-HALF_L), neg_w.clone()]),
         ProgramStep::LineTo(ProgramTarget::Point([len(HALF_L), neg_w])),
         ProgramStep::Tangent,
-        ProgramStep::ArcTo(ProgramArcData::End {
-            target: ProgramTarget::Point([len(HALF_L), plen("half_w")]),
-        }),
+        ProgramStep::TangentArcTo(ProgramTarget::Point([len(HALF_L), plen("half_w")])),
         ProgramStep::Tangent,
         ProgramStep::Line(len(2.0 * HALF_L)),
         ProgramStep::Tangent,
-        ProgramStep::ArcTo(ProgramArcData::End {
-            target: ProgramTarget::StartArriving,
-        }),
+        ProgramStep::TangentArcTo(ProgramTarget::StartArriving),
     ]);
     let profile = r.insert(Node::Profile(ProfileProgram {
-        loops: vec![outline.into()],
+        loops: vec![outline],
         ids: Vec::new(),
         on: None,
     }));
@@ -147,26 +142,21 @@ pub(crate) fn link(scale: f64, tol: Tol) -> (ProfileDoc, RecipeNodeId, RecipeNod
     let body = r.insert(Node::Extrude {
         profile: profile.into(),
         distance: thickness.clone(),
-        slide: editor_core::straight(),
     });
     let bore_profile = r.insert(Node::Profile(ProfileProgram {
-        loops: vec![
-            LoopProgram::Circle {
-                centre: [len(HALF_L), len(0.0)],
-                radius: plen("bore_r"),
-            }
-            .into(),
-        ],
+        loops: vec![LoopProgram::Circle {
+            centre: [len(HALF_L), len(0.0)],
+            radius: plen("bore_r"),
+        }],
         ids: Vec::new(),
         on: None,
     }));
     let bore = r.insert(Node::Extrude {
         profile: bore_profile.into(),
         distance: thickness,
-        slide: editor_core::straight(),
     });
     // The bore joins the link's space where it is drawn.
-    let bore = r.against(body, bore, &geom_core::RigidMotion::identity());
+    let bore = r.against(body, bore, &editor_core::Frame::IDENTITY);
 
     let refs = {
         let ev: editor_core::Evaluation<f64> = editor_core::test_support::evaluate(

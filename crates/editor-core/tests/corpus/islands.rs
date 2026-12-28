@@ -59,7 +59,6 @@ fn block(r: &mut Recorder, x: (f64, f64), y: (f64, f64), h: f64) -> RecipeNodeId
     r.insert(Node::Extrude {
         profile: p.into(),
         distance: len(h),
-        slide: editor_core::straight(),
     })
 }
 
@@ -69,7 +68,7 @@ fn on(r: &mut Recorder, target: RecipeNodeId, body: RecipeNodeId, z: f64) -> Rec
     r.against(
         target,
         body,
-        &editor_core::test_support::shift([0.0, 0.0, z]),
+        &editor_core::Frame::translation([0.0, 0.0, z]),
     )
 }
 

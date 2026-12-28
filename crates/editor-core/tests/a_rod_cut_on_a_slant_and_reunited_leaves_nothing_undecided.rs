@@ -22,19 +22,18 @@ use geom_core::Tol;
 fn a_rod_cut_on_a_slant_and_reunited_leaves_nothing_undecided() {
     let mut r = Recorder::new();
     let profile = r.insert(Node::Profile(ProfileProgram {
-        loops: vec![LoopProgram::circle(0.0, 0.0, 0.5).unwrap().into()],
+        loops: vec![LoopProgram::circle(0.0, 0.0, 0.5).unwrap()],
         ids: Vec::new(),
         on: None,
     }));
     let rod = r.insert(Node::Extrude {
         profile: profile.into(),
         distance: len(5.0),
-        slide: editor_core::straight(),
     });
     let own = editor_core::test_support::frame_on(
         &r.doc,
         &Operand::from(rod),
-        &geom_core::RigidMotion::identity(),
+        &editor_core::Frame::IDENTITY,
         Tol::witness(),
     );
     let pose = |def| Operand::Pose(Box::new(def));

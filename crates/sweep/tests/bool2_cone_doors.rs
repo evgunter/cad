@@ -377,24 +377,28 @@ fn a_carrier_point_beyond_the_slant_window_is_outside_the_frustum() {
     }
 }
 
-/// **The virtual apex is outside the frustum.** There the ray×cone
-/// quadratic has `B = C = 0` for every direction, so every schedule member
-/// has its double root at its own start. The face stops short of that
-/// point, so no ray crosses the face there, and the point is the free space
-/// it is, a unit above the body: neither on the boundary nor a refusal.
+/// **Grazing escalates rather than answers.** At the frustum's VIRTUAL
+/// apex the ray×cone quadratic has `B = C = 0` for every direction, so
+/// its discriminant is zero and every schedule member is tangent — the
+/// double root is the apex itself. The door exhausts the schedule and
+/// says so, typed; it does not fall back to a parity guess, and it does
+/// not report the point (which is free space, a unit above the body) as
+/// on the boundary.
+///
+/// The three-outcome reading: the discriminant is EXACTLY zero here,
+/// not merely in-band, so the row pins the same outcome in every ε
+/// lane — no band can push a zero discriminant to a definite sign.
 #[test]
-fn the_virtual_apex_is_outside_the_frustum() {
-    assert_eq!(
-        pis(&frustum(), Point3::new(0.0, 2.0, 0.0)),
-        SolidContainment::Out
-    );
-}
-
-/// **A query no ray settled says so**: free space has no coincidence to
-/// declare, so the recourse is the one without a declaration in it.
-#[test]
-fn an_exhausted_schedule_says_that_every_ray_grazed() {
-    let msg = PointInSolidError::RayExhausted.render(geom_brep::recourse::Reading::Build);
+fn every_ray_from_the_virtual_apex_grazes_and_the_door_escalates() {
+    let body = frustum();
+    let err =
+        point_in_solid(&body, Point3::new(0.0, 2.0, 0.0), band(), Tol::witness()).unwrap_err();
+    let PointInSolidError::RayExhausted = err else {
+        panic!("expected the grazing escalation, got {err:?}");
+    };
+    // Free space has no coincidence to declare: the recourse is the
+    // one without a declaration in it.
+    let msg = err.render(geom_brep::recourse::Reading::Build);
     assert!(msg.contains("off its boundary"), "{msg}");
     assert!(msg.contains("grazed"), "{msg}");
     assert!(

@@ -316,10 +316,9 @@ impl Quieting {
             value: Formula::var(value, dimension),
             bound: match self.measure() {
                 MeasureVerb::Solids => Formula::count(i64::from(self.bound)),
-                MeasureVerb::Gap
-                | MeasureVerb::Distance
-                | MeasureVerb::Angle
-                | MeasureVerb::Diameter => Formula::zero(dimension),
+                MeasureVerb::Gap | MeasureVerb::Distance | MeasureVerb::Angle => {
+                    Formula::zero(dimension)
+                }
             },
             relation: Self::RELATION,
         }
@@ -421,7 +420,6 @@ impl Quieting {
             MeasureVerb::Distance => "Distance",
             MeasureVerb::Angle => "Angle",
             MeasureVerb::Solids => "solids",
-            MeasureVerb::Diameter => "diameter",
         };
         let references = self.references().into_iter().map(reference);
         crate::sentence!(

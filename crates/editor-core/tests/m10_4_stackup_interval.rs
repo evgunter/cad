@@ -265,8 +265,7 @@ fn plate_spaced(
     let plate_profile = r.insert(Node::Profile(ProfileProgram {
         loops: vec![
             LoopProgram::polygon([(-1.0, -0.5), (1.0, -0.5), (1.0, 0.5), (-1.0, 0.5)])
-                .expect("finite plate corners")
-                .into(),
+                .expect("finite plate corners"),
         ],
         ids: Vec::new(),
         on: None,
@@ -274,29 +273,24 @@ fn plate_spaced(
     let _plate = r.insert(Node::Extrude {
         profile: plate_profile.into(),
         distance: param("depth", Dimension::Length),
-        slide: editor_core::straight(),
     });
     let mut holes = Vec::new();
     for cx in [-hole_x, hole_x] {
         let p = r.insert(Node::Profile(ProfileProgram {
-            loops: vec![
-                LoopProgram::Circle {
-                    centre: [len(cx), len(0.0)],
-                    radius: param("hole_r", Dimension::Length),
-                }
-                .into(),
-            ],
+            loops: vec![LoopProgram::Circle {
+                centre: [len(cx), len(0.0)],
+                radius: param("hole_r", Dimension::Length),
+            }],
             ids: Vec::new(),
             on: None,
         }));
         holes.push(r.insert(Node::Extrude {
             profile: p.into(),
             distance: len(0.1),
-            slide: editor_core::straight(),
         }));
     }
     // The second hole joins the first's space where it stands.
-    holes[1] = r.against(holes[0], holes[1], &geom_core::RigidMotion::identity());
+    holes[1] = r.against(holes[0], holes[1], &editor_core::Frame::IDENTITY);
     // The wall names come from the selection door, the way a user gets
     // them: evaluate what is built so far, ask each hole for its
     // cylindrical faces, read at the extrude that owns them.
@@ -356,8 +350,7 @@ fn kink(dist: Distribution) -> (ProfileDoc, VarId) {
     let p = r.insert(Node::Profile(ProfileProgram {
         loops: vec![
             LoopProgram::polygon([(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)])
-                .expect("finite corners")
-                .into(),
+                .expect("finite corners"),
         ],
         ids: Vec::new(),
         on: None,
@@ -365,7 +358,6 @@ fn kink(dist: Distribution) -> (ProfileDoc, VarId) {
     let cube = r.insert(Node::Extrude {
         profile: p.into(),
         distance: len(1.0),
-        slide: editor_core::straight(),
     });
     let copy = crate::m10_5_clearance_interval::slid_by(
         &mut r,
@@ -407,8 +399,7 @@ fn slab(half: f64) -> (ProfileDoc, VarId) {
     let p = r.insert(Node::Profile(ProfileProgram {
         loops: vec![
             LoopProgram::polygon([(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)])
-                .expect("finite corners")
-                .into(),
+                .expect("finite corners"),
         ],
         ids: Vec::new(),
         on: None,
@@ -416,7 +407,6 @@ fn slab(half: f64) -> (ProfileDoc, VarId) {
     let block = r.insert(Node::Extrude {
         profile: p.into(),
         distance: param("depth", Dimension::Length),
-        slide: editor_core::straight(),
     });
     let refs = vec![
         SitedRef::new(block, fname(block, RoleSeg::Cap(CapEnd::Start))),
@@ -924,8 +914,8 @@ fn the_binding_is_red_capable_on_a_stale_build() {
         }))
     );
     assert!(
-        got.is_some_and(|r| r.to_string().contains("with its content pin recorded")),
-        "the refusal says what to do"
+        got.is_some_and(|r| r.to_string().contains("EvalOptions::pin")),
+        "the refusal names the option that pins"
     );
 
     // Stale by a parameter edit: another revision.
@@ -1711,13 +1701,11 @@ fn the_bore_pin_gap_stackup_pins_the_lift() {
     let bore_p = r.insert(Node::Profile(ProfileProgram {
         loops: vec![
             LoopProgram::polygon([(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)])
-                .expect("finite corners")
-                .into(),
+                .expect("finite corners"),
             LoopProgram::Circle {
                 centre: [len(0.0), len(0.0)],
                 radius: len(0.5),
-            }
-            .into(),
+            },
         ],
         ids: Vec::new(),
         on: None,
@@ -1725,26 +1713,21 @@ fn the_bore_pin_gap_stackup_pins_the_lift() {
     let bore = r.insert(Node::Extrude {
         profile: bore_p.into(),
         distance: len(1.0),
-        slide: editor_core::straight(),
     });
     let pin_p = r.insert(Node::Profile(ProfileProgram {
-        loops: vec![
-            LoopProgram::Circle {
-                centre: [len(0.1), len(0.0)],
-                radius: param("r", Dimension::Length),
-            }
-            .into(),
-        ],
+        loops: vec![LoopProgram::Circle {
+            centre: [len(0.1), len(0.0)],
+            radius: param("r", Dimension::Length),
+        }],
         ids: Vec::new(),
         on: None,
     }));
     let pin = r.insert(Node::Extrude {
         profile: pin_p.into(),
         distance: len(1.0),
-        slide: editor_core::straight(),
     });
     // The pin joins the bore's space where it stands.
-    let pin = r.against(bore, pin, &geom_core::RigidMotion::identity());
+    let pin = r.against(bore, pin, &editor_core::Frame::IDENTITY);
     let ev = eval(&r.doc);
     let refs = vec![cyl_wall(&ev, &r.doc, bore), cyl_wall(&ev, &r.doc, pin)];
     let measured = r.measure(&[MeasurePrimitive::Gap { outer: 0, inner: 1 }], &refs);
@@ -1835,25 +1818,22 @@ fn a_loft_section_seed_rides_the_section_to_the_measure() {
     // it up the first's z.
     let section = || {
         Node::Profile(ProfileProgram {
-            loops: vec![
-                LoopProgram::Chain(vec![
-                    editor_core::ProgramStep::Start([len(0.0), len(0.0)]),
-                    editor_core::ProgramStep::LineTo(editor_core::ProgramTarget::Point([
-                        param("w", Dimension::Length),
-                        len(0.0),
-                    ])),
-                    editor_core::ProgramStep::LineTo(editor_core::ProgramTarget::Point([
-                        param("w", Dimension::Length),
-                        len(1.0),
-                    ])),
-                    editor_core::ProgramStep::LineTo(editor_core::ProgramTarget::Point([
-                        len(0.0),
-                        len(1.0),
-                    ])),
-                    editor_core::ProgramStep::LineTo(editor_core::ProgramTarget::Start),
-                ])
-                .into(),
-            ],
+            loops: vec![LoopProgram::Chain(vec![
+                editor_core::ProgramStep::At([len(0.0), len(0.0)]),
+                editor_core::ProgramStep::LineTo(editor_core::ProgramTarget::Point([
+                    param("w", Dimension::Length),
+                    len(0.0),
+                ])),
+                editor_core::ProgramStep::LineTo(editor_core::ProgramTarget::Point([
+                    param("w", Dimension::Length),
+                    len(1.0),
+                ])),
+                editor_core::ProgramStep::LineTo(editor_core::ProgramTarget::Point([
+                    len(0.0),
+                    len(1.0),
+                ])),
+                editor_core::ProgramStep::LineTo(editor_core::ProgramTarget::Start),
+            ])],
             ids: Vec::new(),
             on: None,
         })
@@ -1870,7 +1850,6 @@ fn a_loft_section_seed_rides_the_section_to_the_measure() {
                 by: len(1.0),
             }],
         }],
-        matching: editor_core::LoftMatch::InOrder,
         v_degree: Formula::count(1),
         first_id: None,
     });

@@ -1,0 +1,40 @@
+---
+id: the-tour-draws-no-profile-on-a-faces-trace
+kind: issue
+title: The tour draws no profile on a face's trace: pncad::trace is used by no demo
+status: open
+opened: 2026-12-10
+priority: P1
+cost: M
+---
+
+
+`pncad::trace` (`crates/pncad/src/trace.rs`; D10 "Constructing a
+coincidence", INTENT stage 6 C) landed around 2026-10-29: a profile
+drawn on a frame of a body's space, step by step, whose steps may run
+to a face's trace (`drawn_profile` at `:247`, `onto_trace` at `:198`,
+`sketch_trace` at `:330`, with `of_steps`, `then_steps`, `along_trace`,
+`arc_about`, `chain_loops` and `passage`). No demo calls any of it: a
+search of `demos/` for those names finds nothing.
+
+Every profile the tour draws is free: written in the PATHS lattice and
+lifted (`LoopProgram::from_recorded`, `demos/tour/src/bracket.rs:132`),
+or given as coordinates. None of them reads where it meets a face. Yet
+"draw up to that face" is one of the most common things a person does
+when sketching on a part. The only caller outside the crate is
+`crates/pncad/tests/all.rs` (`:7390`).
+
+**What would close it.** In order of preference:
+
+1. An existing document scene that draws a profile on a body and
+   places its ends by hand-computed coordinates where they meet a
+   face (a boss, a rib or a cut run to a wall) draws it with the trace
+   door instead. Its digest may move.
+2. Failing that, a new montage stop: a rib or a gusset drawn on a
+   face of a part and run to the trace of the next face, then
+   extruded and unioned.
+
+Rows already here say where the door refuses (tangent, bulge and via
+arcs; spline faces; indexed families). A scene that meets one of them
+gap-comments the site and cites the row; that is a finding, not a
+reason to pick a different scene.

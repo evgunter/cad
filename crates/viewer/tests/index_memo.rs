@@ -169,11 +169,9 @@ fn request_at(session: &DocSession, at: DisplayTolerance) -> IndexRequest {
             at,
             viewer::world::Shown::none(),
         ),
-        doc: Arc::new(doc.clone()),
+        doc: doc.clone(),
         evaluation: Arc::clone(session.evaluation_arc().expect("a landed run")),
         tol: session.tol(),
-        last: viewer::pickindex::LastDrawn::default(),
-        since: None,
     }
 }
 
@@ -1000,7 +998,6 @@ fn a_fixed_copy_rebuilds_alone_and_the_copy_placed_after_it_is_reused() {
         Node::Extrude {
             profile: first_profile.into(),
             distance: common::len(0.008),
-            slide: pncad::document::straight(),
         },
         tol,
     );
@@ -1010,7 +1007,6 @@ fn a_fixed_copy_rebuilds_alone_and_the_copy_placed_after_it_is_reused() {
         Node::Extrude {
             profile: second_profile.into(),
             distance: common::len(0.008),
-            slide: pncad::document::straight(),
         },
         tol,
     );

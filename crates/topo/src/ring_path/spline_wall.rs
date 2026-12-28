@@ -95,18 +95,19 @@ enum Held {
 }
 
 impl<V: Decide<Value = V>> SplineWall<V> {
-    /// The wall of `surface`, a spline or a surface held by one (a screw's
-    /// wall, whose face is its net); `None` for any other kind, and for a net
+    /// The wall of `surface`; `None` for any other kind, and for a net
     /// whose weights are constant along neither parameter, which the iso
     /// collapse does not cut
     /// ([`geom_brep::IsoRowError::WeightsNotSeparable`]): a product net
     /// `wu ⊗ wv` with both factors varying is one.
     pub(crate) fn of(surface: &geom::Surface<V>) -> Option<Self> {
-        let chart = surface.spline_chart()?;
+        let geom::Surface::Nurbs(chart) = surface else {
+            return None;
+        };
         let wall = Self {
-            chart: Arc::new(chart.clone()),
+            chart: chart.clone(),
             swapped: Arc::new(chart.transposed()),
-            shadow: Arc::new(geom_core::scalar_map::Reads::point_values(chart)),
+            shadow: Arc::new(geom_core::scalar_map::Reads::point_values(&**chart)),
         };
         let (u, v) = (
             chart.knot_values_u().domain().0,
@@ -126,18 +127,16 @@ impl<V: Decide<Value = V>> SplineWall<V> {
     }
 
     /// The chart parameters of the projection run's best iterate for `p`,
-    /// whatever stopped the run, and whether it was read for the nearest
-    /// ([`geom::SurfaceProjectionRun::nearest`]); `None` where it holds no iterate, as
+    /// whatever stopped the run; `None` where it holds no iterate, as
     /// from a point with no one value. [`Self::paths`] reads it against
     /// `p` at the band before anything is built on it.
-    fn foot(&self, p: Point3<V>) -> Option<((f64, f64), bool)> {
+    fn foot(&self, p: Point3<V>) -> Option<(f64, f64)> {
         let p = Point3::new(
             p.x.value_channel(),
             p.y.value_channel(),
             p.z.value_channel(),
         );
-        let run = self.shadow.project(p);
-        run.best.map(|foot| ((foot.u, foot.v), run.nearest))
+        self.shadow.project(p).best.map(|foot| (foot.u, foot.v))
     }
 
     /// Whether the projection run for `p` holds an iterate, which is not
@@ -176,21 +175,16 @@ impl<V: Decide<Value = V>> SplineWall<V> {
         (from, to): (Point3<V>, Point3<V>),
         band: Band,
     ) -> Result<Vec<WallPath<V>>, Indeterminate> {
-        let (Some((a, a_nearest)), Some((b, b_nearest))) = (self.foot(from), self.foot(to)) else {
+        let (Some(a), Some(b)) = (self.foot(from), self.foot(to)) else {
             return Ok(Vec::new());
         };
-        // A far foot not read for the nearest says nothing of the wall.
-        let on_wall = |p: Point3<V>, (u, v): (f64, f64), nearest: bool| {
+        let on_wall = |p: Point3<V>, (u, v): (f64, f64)| {
             let off = self.chart.eval_at(u, v) - p;
-            let read = |off: V| decide(SplineWallPathRead::Foot, Margin::of(off), band);
-            match read(off.norm())? {
-                Sign::Zero => Ok(true),
-                _ if nearest => Ok(false),
-                _ => read(V::from_f64(f64::NAN)).map(|_| false),
-            }
+            decide(SplineWallPathRead::Foot, Margin::of(off.norm()), band)
+                .map(|sign| sign == Sign::Zero)
         };
-        if !(on_wall(from, a, a_nearest).map_err(Escalation::erased)?
-            && on_wall(to, b, b_nearest).map_err(Escalation::erased)?)
+        if !(on_wall(from, a).map_err(Escalation::erased)?
+            && on_wall(to, b).map_err(Escalation::erased)?)
         {
             return Ok(Vec::new());
         }
@@ -348,8 +342,8 @@ impl<V: Decide<Value = V>> IsoPiece<V> {
     /// radius of curvature there.
     ///
     /// The lean is the cosine between the piece's direction where it
-    /// stops and the left normal of the curve it arrives on, and it says
-    /// which side of that curve the path arrives from. Moving the stop by a length
+    /// stops and the closing chord's left normal, and it says which side
+    /// of the chord the path arrives from. Moving the stop by a length
     /// `δ` along the piece turns that direction by `δ·κ`, so a cosine is
     /// decided against a displacement only at an arm of `1/κ` or less;
     /// and the piece runs on the side its stop's direction names only

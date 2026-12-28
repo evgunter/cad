@@ -40,13 +40,11 @@ const DEPTH: f64 = 0.005;
 /// to the start.
 fn letter() -> LoopProgram<Formula> {
     LoopProgram::Chain(vec![
-        ProgramStep::Start(len2([0.0, 0.02])),
+        ProgramStep::At(len2([0.0, 0.02])),
         ProgramStep::LineTo(ProgramTarget::Point(len2([0.0, -0.02]))),
         ProgramStep::LineTo(ProgramTarget::Point(len2([0.008, -0.02]))),
         ProgramStep::Tangent,
-        ProgramStep::ArcTo(ProgramArcData::End {
-            target: ProgramTarget::Point(len2([0.01, 0.0])),
-        }),
+        ProgramStep::TangentArcTo(ProgramTarget::Point(len2([0.01, 0.0]))),
         ProgramStep::ArcTo(ProgramArcData::Bulge {
             target: ProgramTarget::Start,
             b: scl(0.6),
@@ -95,25 +93,20 @@ fn engrave(tool: LoopProgram<Formula>, dx: f64) -> (Evaluation<f64>, [RecipeNode
             on: None,
         })
     };
-    let (doc, disc) = insert(
-        doc,
-        profile(LoopProgram::circle(0.0, 0.0, R).unwrap().into()),
-    );
+    let (doc, disc) = insert(doc, profile(LoopProgram::circle(0.0, 0.0, R).unwrap()));
     let (doc, cylinder) = insert(
         doc,
         Node::Extrude {
             profile: disc.into(),
             distance: len(HEIGHT),
-            slide: editor_core::straight(),
         },
     );
-    let (doc, outline) = insert(doc, profile(tool.into()));
+    let (doc, outline) = insert(doc, profile(tool));
     let (doc, prism) = insert(
         doc,
         Node::Extrude {
             profile: outline.into(),
             distance: len(2.0 * DEPTH),
-            slide: editor_core::straight(),
         },
     );
     let (doc, lifted) = slid(doc, cylinder, prism, [dx, 0.0, -DEPTH]);

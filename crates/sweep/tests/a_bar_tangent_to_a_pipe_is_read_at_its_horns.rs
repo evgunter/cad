@@ -72,7 +72,10 @@ fn pipe<T: Scalar>() -> AtRestBody<T> {
         .unwrap();
     let body = extrude(
         &profile,
-        Extrusion::straight(T::from_f64(4.0), ExtrudeSide::Along),
+        Extrusion::Distance {
+            depth: T::from_f64(4.0),
+            side: ExtrudeSide::Along,
+        },
         tol(),
     )
     .unwrap()

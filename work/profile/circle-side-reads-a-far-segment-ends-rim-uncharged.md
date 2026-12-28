@@ -34,19 +34,6 @@ reading there only moves a refusal. Measure first: no witness through
 `computed-points-read-uncharged-where-err-means-no-contact`, in the same
 regime.
 
-**The charge is gone, and the question covers the certificates too**
-(PR 11879). `end_clear_of_circle` now reads `circle_side`'s own margin with no
-charge: a circle is no longer than the kernel reads at the run's tolerance
-(`seg::length_within_reach`), and a coordinate inside the session box rounds
-inside the band's headroom. So the proposal above has no charge left to read
-through, and what is left is one question for every reading of an end against
-a circle: a segment past the session box, which validation accepts and for
-which it promises nothing (`crates/profile/README.md`). The review of PR 11879
-drew pairs about 700 km out at the least ε and found crossings deeper than 10ε
-read clear, 78 in 79,011, against 70 on main. It carried none into a whole
-profile, in 480,000 drawn. Any remedy is a bound on where a profile lies, not a
-charge.
-
 ## Re-homed at PATHS's close (2026-10-21)
 
 Filed on PATHS's slate on the day it closed (PR 5552's review) and moved to PROFILETAIL (`work/profiletail/`) with the merge that closes PATHS. PROFILEREST holds validation's other reads but was at budget. The item's id, content and history are unchanged.

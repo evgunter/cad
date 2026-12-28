@@ -101,17 +101,21 @@ fn a_member_is_selected_by_its_own_names_and_carried_as_the_familys() {
     );
     let ev = eval(&doc);
     assert_eq!(least_x(&ev, fillet), 4.0, "the fillet stands at member 2");
+    let xs_read = doc.output(xs, 0).expect("the family's read");
     let table = ev
         .table(doc.output(fillet, 0).expect("the fillet's read"))
         .expect("a table");
     let keyed: Vec<&StableName> = table
         .iter()
         .map(|(name, _)| name)
-        .filter(|name| name.node != fillet)
+        .filter_map(|name| match name.path.as_slice() {
+            [RoleSeg::From { read, of }] if *read == xs_read => Some(&**of),
+            _ => None,
+        })
         .collect();
     assert!(
         !keyed.is_empty(),
-        "the fillet passes on names of the member"
+        "the fillet carries entities keyed by `xs`"
     );
     for of in keyed {
         assert!(
@@ -119,7 +123,7 @@ fn a_member_is_selected_by_its_own_names_and_carried_as_the_familys() {
                 of.path.as_slice(),
                 [RoleSeg::Member { at, .. }] if of.node == xs && at == &[(k, 2)]
             ),
-            "a kept entity is named as the family names it, member 2's: {of:?}"
+            "a carried entity keys as the family names it, member 2's: {of:?}"
         );
     }
 }
@@ -333,7 +337,6 @@ fn side_on_member(
             Node::Extrude {
                 profile: p.into(),
                 distance: len(1.0),
-                slide: editor_core::straight(),
             },
         )
     };
@@ -591,7 +594,6 @@ fn the_edit_door_holds_a_side_read_through_a_named_pose() {
             Node::Extrude {
                 profile: p.into(),
                 distance: len(1.0),
-                slide: editor_core::straight(),
             },
         )
     };

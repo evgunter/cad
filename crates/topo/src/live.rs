@@ -2055,17 +2055,14 @@ mod tests {
 
         // 4. The compiler's half, restated over the rest of the crate.
         let mut saw_this_file = false;
-        let needles = ["Live(", "Live::new"];
         for file in crate_sources() {
             if file == path {
                 saw_this_file = true;
                 continue;
             }
-            let Some(other) = code_where(&file, |text| needles.iter().any(|n| text.contains(n)))
-            else {
-                continue;
-            };
-            for needle in needles {
+            let other =
+                CodeOnly::of(&std::fs::read_to_string(&file).expect("a readable source file"));
+            for needle in ["Live(", "Live::new"] {
                 if tokens(other.as_str(), needle).next().is_some() {
                     violations.push(format!(
                         "{} builds a `Live` (`{needle}`): construction lives in live.rs \
@@ -2461,12 +2458,6 @@ fn wrong_key(&self, he: K, other: K, from: F) -> Result<Live, E> {
     /// The crate sources outside `readers` whose code reads any of
     /// `reads`, as a method (`.read`) or by path (`::read`).
     fn read_outside(reads: &[&str], readers: &[(&str, &str)]) -> Vec<std::path::PathBuf> {
-        let reads_one = |text: &str| {
-            reads.iter().any(|read| {
-                text.match_indices(read)
-                    .any(|(at, _)| text[..at].ends_with('.') || text[..at].ends_with("::"))
-            })
-        };
         crate_sources()
             .into_iter()
             .filter(|f| {
@@ -2475,18 +2466,13 @@ fn wrong_key(&self, he: K, other: K, from: F) -> Result<Live, E> {
                 if readers.iter().any(|(r, _)| p == *r) {
                     return false;
                 }
-                code_where(f, reads_one).is_some_and(|code| reads_one(code.as_str()))
+                let code = CodeOnly::of(&std::fs::read_to_string(f).expect("a readable source"));
+                reads.iter().any(|read| {
+                    code.as_str().contains(&format!(".{read}"))
+                        || code.as_str().contains(&format!("::{read}"))
+                })
             })
             .collect()
-    }
-
-    /// The code of `file`, or `None` where `may_hold` says its text as it
-    /// stands holds none of what the caller looks for. Blanking a file
-    /// ([`CodeOnly::of`]) is nearly all of a scan's cost, and only takes text
-    /// away: a spelling that the text lacks, its code lacks.
-    fn code_where(file: &std::path::Path, may_hold: impl Fn(&str) -> bool) -> Option<CodeOnly> {
-        let text = std::fs::read_to_string(file).expect("a readable source file");
-        may_hold(&text).then(|| CodeOnly::of(&text))
     }
 
     /// A declined cube and its first face, to tear.
@@ -2596,7 +2582,7 @@ fn wrong_key(&self, he: K, other: K, from: F) -> Result<Live, E> {
     fn production_reads_an_edges_curve_only_through_the_view() {
         use crate::policy_lane::origin_census::production;
         /// `(file under crates/, fn)`: the raw curve-arena readers.
-        const RAW: [(&str, &str); 27] = [
+        const RAW: [(&str, &str); 26] = [
             ("topo/src/body.rs", "get_curve_geom"),
             ("topo/src/live.rs", "curve"),
             ("topo/src/transform.rs", "map_isometry"),
@@ -2615,7 +2601,6 @@ fn wrong_key(&self, he: K, other: K, from: F) -> Result<Live, E> {
             // re-stated, or every entry walked.
             ("topo/src/body.rs", "add_curve"),
             ("topo/src/body.rs", "add_null_curve"),
-            ("topo/src/body.rs", "add_withheld_curve"),
             ("topo/src/body.rs", "remove_curve_if_orphaned"),
             ("topo/src/body.rs", "remove_surface_if_orphaned"),
             ("topo/src/body.rs", "release_curve"),
@@ -2628,7 +2613,7 @@ fn wrong_key(&self, he: K, other: K, from: F) -> Result<Live, E> {
             // The arena rebuilt or thinned, orphans and all.
             ("topo/src/carve.rs", "carve"),
             ("topo/src/copy_out.rs", "copied_out"),
-            ("topo/src/graft.rs", "graft_solids_impl"),
+            ("topo/src/boolean/combine.rs", "graft_solids_impl"),
         ];
         const DOOR: &str = "get_curve_geom(";
         const FIELD: &str = ".curves";

@@ -36,8 +36,7 @@ that ε:
 
 - `verbs_germarms2::the_fenced_poses_keep_their_own_outcomes`, 1e-12, past 20 min;
 - `verbs_cylcyl_r1_review_probes::every_reachable_crossing_pose_refuses_typed_or_answers_correctly`, 1e-12, past 24 min;
-- `self_intersection_proves_injectivity::a_cone_cut_a_thousandth_past_a_graze_is_embedded…`, 1e-6, past 50 min in debug;
-  it finishes at opt-level 1 (2026-12-26, below).
+- `self_intersection_proves_injectivity::a_cone_cut_a_thousandth_past_a_graze_is_embedded…`, 1e-6, past 50 min.
 
 At 1e-6 the sweep also left out `cylinder_sphere_frame`, `germ_plane_torus_frame`,
 `verbs_germarms2` and `verbs_cylcyl_r1_review_probes`, and at 1e-12
@@ -52,14 +51,3 @@ At 1e-6 the sweep also left out `cylinder_sphere_frame`, `germ_plane_torus_frame
 - `self_intersection_proves_injectivity::a_narrow_sector_of_a_thin_rod_holds_cheaply_as_built_and_holds_turned`, 1e-6 (`ArcDiameterClearance`): `work/embedwalk/the-narrow-sector-rods-profile-does-not-validate-at-1e-6.md`. This one was not run against the old trig: it fails in the `profile` crate's loop validation, and `profile` depends on `geom-core` alone.
 - The others R2 named (`a_rod_glued_in_its_bore`, `a_seam_near_a_node`, `parallel_cylinder_join`, the section-end torus row) are held where R2 reported.
 
-## 2026-12-26: the cone cut a thousandth past a graze, at 1e-6
-
-`a_cone_cut_a_thousandth_past_a_graze_is_embedded_in_every_pose` is red
-at 1e-6 on main `bbff9690f1`, and takes more than ten minutes: 821 s at
-opt-level 1, and 859 s on PR 11711 beside other rows, red alike. Each of
-its ten poses reads
-`Refused(Budget { stop: Pairs { max_cell_pairs: 65536 }, a: FaceKey(1v3), b: FaceKey(4v5) })`
-where the row wants `Embedded`
-(`crates/sweep/tests/self_intersection_proves_injectivity.rs:8900`), so
-the time is ten pair budgets spent in full. At the default ε it passes
-in under 1 s. (ONEROUND)

@@ -618,7 +618,6 @@ fn block_and_cut(r: &mut Recorder) -> (RecipeNodeId, RecipeNodeId) {
     let block = r.insert(Node::Extrude {
         profile: p.into(),
         distance: len(1.0),
-        slide: editor_core::straight(),
     });
     let q = r.profile(
         [0.0; 3],
@@ -629,12 +628,11 @@ fn block_and_cut(r: &mut Recorder) -> (RecipeNodeId, RecipeNodeId) {
     let pin = r.insert(Node::Extrude {
         profile: q.into(),
         distance: len(1.0),
-        slide: editor_core::straight(),
     });
     let pin = r.against(
         block,
         pin,
-        &editor_core::test_support::shift([0.0, 0.0, -0.5]),
+        &editor_core::Frame::translation([0.0, 0.0, -0.5]),
     );
     let cut = r.insert(Node::Subtract {
         from: block.into(),
@@ -655,7 +653,6 @@ fn block_and_split(r: &mut Recorder) -> (RecipeNodeId, RecipeNodeId) {
     let block = r.insert(Node::Extrude {
         profile: p.into(),
         distance: len(1.0),
-        slide: editor_core::straight(),
     });
     let tool = fixture::plane_on(&r.doc, block, [2.0, 0.0, 0.0], [1.0, 0.0, 0.0]);
     let split = r.insert(Node::Split {
@@ -699,15 +696,16 @@ fn a_resolve_row_names_the_slot_that_failed() {
 }
 
 /// **A strand row names the node the edit deleted**: a face painted at
-/// a Subtract's output that its tool left, so its words say the tool's
-/// own face, and then the Subtract deleted. The row says the Subtract,
-/// which minted the name, not only the tool its words say.
+/// a Subtract's output, carried through its A — so its words say the
+/// block's end cap — and then the Subtract deleted. The row says the
+/// Subtract, which minted the name, not only the block its words say.
 #[test]
 fn a_strand_row_names_the_node_the_delete_took() {
     use editor_core::{DocEdit, appearance::Attr, appearance::Rgba8, apply};
     let mut r = Recorder::new();
-    let (_, cut) = block_and_cut(&mut r);
+    let (block, cut) = block_and_cut(&mut r);
     let doc = r.doc;
+    let from_read = fixture::out(&doc, block);
     let ev = fixture::run(&doc, &EvalOptions::default());
     let painted = ev
         .table_at(cut)
@@ -716,10 +714,12 @@ fn a_strand_row_names_the_node_the_delete_took() {
         .map(|(n, _)| n.clone())
         .find(|n| {
             n.kind == EntityKind::Face
-                && n.node == cut
-                && matches!(n.path.as_slice(), [RoleSeg::From { .. }])
+                && matches!(
+                    n.path.as_slice(),
+                    [RoleSeg::From { read, .. }] if *read == from_read
+                )
         })
-        .expect("a face the tool left");
+        .expect("a face carried through A");
     let tol = fixture::tol();
     let doc = apply(
         &doc,
@@ -835,12 +835,11 @@ fn a_strand_row_names_a_deleted_union() {
     let boss = r.insert(Node::Extrude {
         profile: q.into(),
         distance: len(1.0),
-        slide: editor_core::straight(),
     });
     let boss = r.against(
         block,
         boss,
-        &editor_core::test_support::shift([0.0, 0.0, 0.5]),
+        &editor_core::Frame::translation([0.0, 0.0, 0.5]),
     );
     let union = r.insert(Node::Union {
         members: editor_core::Bodies::spelled(vec![block.into(), boss.into()]),

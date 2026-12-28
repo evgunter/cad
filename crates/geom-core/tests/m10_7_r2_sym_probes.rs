@@ -538,24 +538,6 @@ fn r2_a_symbolic_zero_retags_rather_than_double_counting() {
     assert_eq!(counts.numeric, 1);
 }
 
-/// **A step of a search that settles nothing leaves a symbolic zero
-/// symbolic**, so that the count of the two routes stays whole.
-#[test]
-fn a_symbolic_zero_in_a_step_that_settles_nothing_stays_symbolic() {
-    start_recording();
-    let (step, _) = with_session(budget(), || {
-        let x = Sym::param(ParamSymbol::new(test_utils::symbol_id("x")), Probe(1.5));
-        geom_core::k_stats::search_step(Asked::Identity, || {
-            let _ = decide(Asked::Identity, Margin::of(x), band());
-            let _ = decide(Asked::Identity, Margin::of(x - x), band());
-            None::<()>
-        })
-    });
-    assert_eq!(step, None);
-    let outcomes: Vec<_> = take_samples().iter().map(|s| s.outcome).collect();
-    assert_eq!(outcomes, [SampleOutcome::NotShown, SampleOutcome::Symbolic]);
-}
-
 /// **THE RE-TAG IS ADDRESSED TO ITS OWN SAMPLE**, and this row is what
 /// says so.
 ///

@@ -121,14 +121,14 @@ fn the_frame_accessors_read_back_exactly_what_from_frame_wrote() {
 
     assert_eq!(plane.origin().x.to_bits(), (-0.0f64).to_bits());
     assert_eq!(pt(plane.origin()), (-0.0, 2.0, 3.5));
-    assert_eq!(vc(plane.frame().linear().c0), (0.0, 1.0, 0.0));
-    assert_eq!(vc(plane.frame().linear().c1), (0.0, 0.0, 1.0));
+    assert_eq!(vc(plane.u().get()), (0.0, 1.0, 0.0));
+    assert_eq!(vc(plane.v().get()), (0.0, 0.0, 1.0));
     assert_eq!(vc(plane.normal().get()), normal(&plane));
 
     // The accessors are the frame's own three axes and its origin.
-    assert!(plane.u().is_exactly(frame.u()));
-    assert!(plane.v().is_exactly(frame.v()));
-    assert!(plane.normal().is_exactly(frame.w()));
+    assert_eq!(vc(plane.u().get()), vc(frame.u().get()));
+    assert_eq!(vc(plane.v().get()), vc(frame.v().get()));
+    assert_eq!(vc(plane.normal().get()), vc(frame.w().get()));
     assert!(plane.bit_eq(&SketchPlane::from_frame(frame)));
 }
 
@@ -219,7 +219,7 @@ fn the_placement_is_the_witness_conversion_bit_for_bit() {
         let plane = SketchPlane::from_frame(frame);
         assert_eq!(bits(plane.placement()), bits(frame.to_affine()));
         let hand = Affine3::from_parts(
-            Mat3::from_cols(frame.linear().c0, frame.linear().c1, frame.linear().c2),
+            Mat3::from_cols(frame.u().get(), frame.v().get(), frame.w().get()),
             o - Point3::origin(),
         );
         assert_eq!(bits(plane.placement()), bits(hand));
@@ -229,9 +229,10 @@ fn the_placement_is_the_witness_conversion_bit_for_bit() {
 #[test]
 fn point_value_reads_a_plane_minted_at_a_lane_scalar_back_bit_for_bit() {
     // A plane exists at a lane scalar only by being minted there. Minted
-    // by the suites' door from the `f64` plane's twelve entries, it holds
-    // them at `Interval`, and in `Dual64`'s value channel the rotation the
-    // same door stores at `f64`. `point_value` returns each.
+    // by the suites' door from the `f64` plane's twelve entries as point
+    // values, it holds those entries verbatim, so `point_value` returns
+    // every bit at `Interval` and through `Dual64`'s value channel, the
+    // signed-zero frame included.
     let tol = geom_core::Tol::witness();
     for (o, u, v) in FRAMES {
         let plane = SketchPlane::from_frame(frame_of(o, u, v));
@@ -240,12 +241,7 @@ fn point_value_reads_a_plane_minted_at_a_lane_scalar_back_bit_for_bit() {
             tol,
         ));
         let back = at_interval.point_value().expect("a point plane reads back");
-        // Equal as numbers: an enclosure's entry folds a negative zero.
-        assert_eq!(
-            back.placement().components(),
-            plane.placement().components(),
-            "Interval round trip at {o:?}"
-        );
+        assert!(back.bit_eq(&plane), "Interval round trip at {o:?}");
         let at_dual = SketchPlane::from_frame(geom_core::test_support::rigid(
             &plane.placement().map(Dual64::from_f64),
             tol,
@@ -253,17 +249,15 @@ fn point_value_reads_a_plane_minted_at_a_lane_scalar_back_bit_for_bit() {
         let back = at_dual
             .point_value()
             .expect("a dual plane's value channel reads back");
-        let at_f64 =
-            SketchPlane::from_frame(geom_core::test_support::rigid(&plane.placement(), tol));
-        assert!(back.bit_eq(&at_f64), "Dual64 round trip at {o:?}");
+        assert!(back.bit_eq(&plane), "Dual64 round trip at {o:?}");
     }
 }
 
 #[test]
 fn point_value_refuses_a_plane_wider_than_a_point() {
-    // A frame minted at `Interval` from a first axis of a WIDE direction
-    // has no single `f64` frame to read: `point_value` answers `None` rather
-    // than a midpoint, which would invent a frame the enclosure does not name.
+    // A frame minted at `Interval` from a WIDE first axis has no single
+    // `f64` frame to read: `point_value` answers `None` rather than a
+    // midpoint, which would invent a frame the enclosure does not name.
     let band = geom_core::Band::linear(geom_core::Tol::witness()).unwrap();
     let wide = RigidMotion::gram_schmidt(
         Point3::new(
@@ -272,8 +266,8 @@ fn point_value_refuses_a_plane_wider_than_a_point() {
             Interval::from_f64(0.0),
         ),
         Vec3::new(
-            Interval::from_f64(1.0),
-            Interval::from_bounds(-0.1, 0.1),
+            Interval::from_bounds(0.9, 1.1),
+            Interval::from_f64(0.0),
             Interval::from_f64(0.0),
         ),
         Vec3::new(

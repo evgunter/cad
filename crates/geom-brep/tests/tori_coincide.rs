@@ -25,7 +25,7 @@ use test_utils::fuzz;
 fn data(center: Point3<f64>, axis: Vec3<f64>, big: f64, small: f64) -> TorusData<f64> {
     TorusData {
         center,
-        axis: geom_core::UnitVec3::along(axis),
+        axis: geom_core::UnitVec3::squared(axis),
         ring: geom::RingTorus::fixture(big, small, geom_core::Tol::witness()),
     }
 }
@@ -85,7 +85,10 @@ fn the_pose_reads_two_tori_one_where_the_decision_does() {
                 diag: at_pose,
             }),
         ) => {
-            assert_eq!(diag.predicate, geom_brep::TorusDatum::MinorRadius.erased());
+            assert_eq!(
+                diag.predicate,
+                Some(geom_brep::TorusDatum::MinorRadius.erased())
+            );
             assert_eq!(
                 at_pose.predicate, diag.predicate,
                 "the pose quotes the decision"
@@ -108,7 +111,6 @@ fn the_pose_reads_two_tori_one_where_the_decision_does() {
                 geom_core::Decided {
                     sign: geom_core::Sign::Positive,
                     margin: geom_core::MarginDiag::value(TorusDisplacement::of(ring, apart).upper),
-                    predicate: geom_brep::TorusCoincidenceRead::Coincident.erased()
                 },
                 "apart keeps the bound's reading, past the band with its datum"
             );
@@ -308,7 +310,7 @@ fn data_each_zero_beside_a_bound_past_the_band_straddle() {
         TorusCoincidence::Undecided(diag) => {
             assert_eq!(
                 diag.predicate,
-                geom_brep::TorusCoincidenceRead::Straddle.erased()
+                Some(geom_brep::TorusCoincidenceRead::Straddle.erased())
             );
             assert_eq!(
                 diag.margin,
@@ -388,7 +390,7 @@ fn a_poisoned_pair_is_undecided_not_decided() {
     match tori_coincide(ring, wider, b) {
         TorusCoincidence::Undecided(diag) => assert!(
             diag.margin.is_invalid()
-                && diag.predicate == geom_brep::TorusCoincidenceRead::Coincident.erased(),
+                && diag.predicate == Some(geom_brep::TorusCoincidenceRead::Coincident.erased()),
             "the bound reads the poisoned centre: {diag:?}"
         ),
         other => panic!("the poisoned centre beside a major radius decided apart: {other:?}"),

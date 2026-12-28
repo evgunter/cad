@@ -53,10 +53,6 @@ over every other one unsaid. `io1-cm-214`'s `DRAUGHTING_MODEL` (`#9170`: its
 annotation and its colours) is one. The report below cures this too, so it
 has no row of its own.
 
-PR 11529 builds that report (`StepImport`'s `passed_over`) and fills it from
-the representations that `resolve_shape` does not read. What is left here is
-the items of those that it does.
-
 ## Recommendation (EXCH lane, 2026-12-24)
 
 One unit over this row and
@@ -96,12 +92,3 @@ refusal as the review's. A report would answer the same finding.
 cannot explain". Whoever takes this decides whether an item that is passed
 over and reported is within that sentence. If it is not, the change to the
 sentence is Ev's.
-
-## Read 2026-12-26 (nothing run)
-
-Whether "a face or an edge that a solid of the file already holds" can be asked
-where the refusal stands: not yet at that point. `resolve_shape` walks `file.data`
-in id order and refuses an unknown item at once, while the solids are pushed in
-the same walk. An item can come before the representation that holds its solid. So the
-decision by the item has to be put off to after the walk, with the items kept
-aside until every solid is read. The same holds for "where the file has a solid".

@@ -49,7 +49,7 @@ fn attach<T: Decide>(cx: f64, stated: bool) -> Result<(), CertifyError> {
     };
     let spec = EdgeCurveSpec {
         description,
-        carrier: geom_brep::StatedCurve::new(carrier.clone()),
+        carrier: carrier.clone(),
         param_start: t0,
         param_end: t1,
     };

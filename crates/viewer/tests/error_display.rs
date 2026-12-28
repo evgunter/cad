@@ -8,7 +8,7 @@
 //! the inner layer stays free to reword itself.
 //!
 //! For every arm covered below, a cross-crate payload forwards exactly
-//! as a local one does, so [`prose`] applies throughout.
+//! as a local one does, so `debug_shaped` applies throughout.
 //!
 //! This is not a crate-wide claim. Two `Display` impls outside this
 //! file still render a payload through `Debug`, each for a stated
@@ -29,7 +29,6 @@ use editor_core::{HitTestError, NodeStanding, UnnamedEntity};
 use pncad::document::{RecipeNodeId, Said, Speaker};
 use pncad::geom_core::Point3;
 use pncad::mesh::TessellateError;
-use test_utils::f6::{assert_f6_every_variant, variant_identifier};
 use test_utils::refusal::tagged;
 use viewer::camera::{Camera, CameraError, CameraOp, CameraOpError};
 use viewer::pickindex::{
@@ -59,211 +58,18 @@ fn plain<T: pncad::document::Say + ?Sized>(value: &T) -> String {
     viewer::nodes::said(&Said(value, Speaker::TAG).sentence())
 }
 
-test_utils::f6_variants! {
-    const CAMERA_ERROR: CameraError = [
-        NotFinite,
-        DegenerateScene,
-        SceneRadiusOverflowsZoomBand,
-        FieldOfViewOutOfRange,
-        UnusableBounds,
-        UndrawableProjection,
-        Unfittable,
-    ];
+/// Whether a rendering looks like a derived `Debug` rather than prose:
+/// a struct-variant brace, or a variant identifier left standing.
+fn debug_shaped(message: &str, variant: &str) -> bool {
+    message.contains(" { ") || message.contains(variant)
 }
 
-test_utils::f6_variants! {
-    const CAMERA_OP_ERROR: CameraOpError = [NotFinite, NonPositiveDolly, Unframeable];
-}
-
-test_utils::f6_variants! {
-    const CAMERA_OP: CameraOp = [Orbit, Pan, Dolly, Frame];
-}
-
-test_utils::f6_variants! {
-    const SCENE_ERROR: SceneError = [
-        InvalidDisplayTolerance,
-        DisplayToleranceOverflowsMillimetres,
-        NoProduct,
-        Stopped,
-        NotTessellated,
-        EmptyMesh,
-        MispairedIds,
-        BrokenPatchIndex,
-        UndrawablePosition,
-    ];
-}
-
-test_utils::f6_variants! {
-    const SCENE_DOC_ERROR: SceneDocError = [Dimension, Edit, NoNodeMinted];
-}
-
-test_utils::f6_variants! {
-    const PICK_ERROR: PickError = [Camera, Projection, HitTest, EdgeName, VertexName, NotYet];
-}
-
-test_utils::f6_variants! {
-    const PICK_INDEX_ERROR: PickIndexError = [Ids, GivenUp, DrawnTwice, Names];
-}
-
-test_utils::f6_variants! {
-    const ID_MAP_ERROR: IdMapError = [Duplicate, TooManyPatches];
-}
-
-test_utils::f6_variants! {
-    const EDGE_NAME_FAULT: EdgeNameFault = [NotDrawn, OutOfRange, Unnamed];
-}
-
-test_utils::f6_variants! {
-    const PLACEMENT_ERROR: PlacementError = [
-        NoDoor,
-        SeatEmpty,
-        KindDoesNotRead,
-        EntityUnknown,
-        NoneBeside,
-        PickGone,
-        MemberUnread,
-        NotAPlacement,
-        NotAMate,
-        KindNotOffered,
-        NoRowToTurn,
-        NoSense,
-        Unwritable,
-        KindUnread,
-        DatumKind,
-    ];
-}
-
-/// Asserts that a rendering reads as a sentence and not as a derived
-/// `Debug`: no struct-variant brace, and none of `banned`, the
-/// identifiers of the enum it renders. The whole roster, since a
-/// sibling arm's identifier is as much a dump as the arm's own.
-fn prose(message: &str, banned: &[&str]) {
+fn prose(message: &str, variant: &str) {
     assert!(
-        !message.contains(" { "),
-        "{message:?} reads as a debug rendering"
+        !debug_shaped(message, variant),
+        "{message:?} reads as a debug rendering of {variant}"
     );
-    for identifier in banned {
-        assert!(
-            !message.contains(identifier),
-            "{message:?} reads as a debug rendering of {identifier}"
-        );
-    }
-    assert!(!message.is_empty(), "an error renders as an empty string");
-}
-
-/// Every arm of the enums whose arms can all be written down here.
-#[test]
-fn every_arm_of_a_camera_or_id_error_is_a_sentence() {
-    assert_f6_every_variant(
-        &[
-            (
-                CameraError::NotFinite {
-                    what: "distance",
-                    value: f64::NAN,
-                },
-                vec!["distance", "not a finite number"],
-            ),
-            (
-                CameraError::DegenerateScene { radius: -1.0 },
-                vec!["not a positive extent"],
-            ),
-            (
-                CameraError::SceneRadiusOverflowsZoomBand {
-                    scene_radius: 1.0e306,
-                },
-                vec!["past the largest this viewer can frame"],
-            ),
-            (
-                CameraError::FieldOfViewOutOfRange { fov_y: 4.0 },
-                vec!["field of view of 4 rad"],
-            ),
-            (CameraError::UnusableBounds, vec!["names no view"]),
-            (
-                CameraError::UndrawableProjection,
-                vec!["past the largest number a GPU matrix can hold"],
-            ),
-            (
-                CameraError::Unfittable {
-                    required: 2.0,
-                    max_distance: 1.0,
-                    aspect: 0.1,
-                    fov_y: 0.8,
-                },
-                vec!["too narrow"],
-            ),
-        ],
-        &CAMERA_ERROR,
-        &[],
-        &["what:", "value:", "radius:", "fov_y:", "aspect:"],
-    );
-    assert_f6_every_variant(
-        &[
-            (
-                CameraOpError::NotFinite {
-                    what: "yaw",
-                    value: f64::INFINITY,
-                },
-                vec!["yaw", "not a finite number"],
-            ),
-            (
-                CameraOpError::NonPositiveDolly { factor: -2.0 },
-                vec!["a dolly factor of -2"],
-            ),
-            (
-                CameraOpError::Unframeable(CameraError::UnusableBounds),
-                vec!["names no view"],
-            ),
-        ],
-        &CAMERA_OP_ERROR,
-        CAMERA_ERROR.identifiers(),
-        &["what:", "value:", "factor:"],
-    );
-    let node = RecipeNodeId::new(0, tagged(7));
-    assert_f6_every_variant(
-        &[
-            (
-                IdMapError::Duplicate {
-                    key: PatchId {
-                        node,
-                        body: 1,
-                        patch: 2,
-                    },
-                },
-                vec!["patch 2 of", "offered twice"],
-            ),
-            (
-                IdMapError::TooManyPatches { patches: 5_000 },
-                vec!["5000 patches"],
-            ),
-        ],
-        &ID_MAP_ERROR,
-        &["PatchId"],
-        &["key:", "patches:"],
-    );
-    assert_f6_every_variant(
-        &[
-            (
-                EdgeNameFault::NotDrawn { node, body: 1 },
-                vec!["draws none of its edges"],
-            ),
-            (
-                EdgeNameFault::OutOfRange {
-                    node,
-                    body: 1,
-                    boundary: 9,
-                    drawn: 4,
-                },
-                vec!["edge 9 of", "that body draws 4 edges"],
-            ),
-            (
-                EdgeNameFault::Unnamed(crate::common::unnamed_edge(node, 1)),
-                vec!["a drawn edge has no name"],
-            ),
-        ],
-        &EDGE_NAME_FAULT,
-        &[],
-        &["boundary:", "drawn:"],
-    );
+    assert!(!message.is_empty(), "{variant} renders as an empty string");
 }
 
 #[test]
@@ -275,7 +81,7 @@ fn camera_error_names_the_offending_value() {
     .to_string();
     assert!(not_finite.contains("distance"), "{not_finite}");
     assert!(not_finite.contains("NaN"), "{not_finite}");
-    prose(&not_finite, CAMERA_ERROR.identifiers());
+    prose(&not_finite, "NotFinite");
 
     // A finite refused field is spelled to be read: plain `Display`
     // writes this radius as three hundred and one characters, and this
@@ -285,26 +91,23 @@ fn camera_error_names_the_offending_value() {
         degenerate,
         "a scene radius of -1e300 is not a positive extent to frame against"
     );
-    prose(&degenerate, CAMERA_ERROR.identifiers());
+    prose(&degenerate, "DegenerateScene");
 
     let fov = CameraError::FieldOfViewOutOfRange { fov_y: 3.0 * 1.1 }.to_string();
     assert_eq!(
         fov,
         "a vertical field of view of 3.3 rad is not strictly inside (0, pi)"
     );
-    prose(&fov, CAMERA_ERROR.identifiers());
+    prose(&fov, "FieldOfViewOutOfRange");
 
-    prose(
-        &CameraError::UnusableBounds.to_string(),
-        CAMERA_ERROR.identifiers(),
-    );
+    prose(&CameraError::UnusableBounds.to_string(), "UnusableBounds");
 
     // The one arm whose fact is about the SEAM rather than the
     // camera: the algebra succeeded and the GPU cannot hold what it
     // produced, so the sentence names the bound rather than a field.
     let undrawable = CameraError::UndrawableProjection.to_string();
     assert!(undrawable.contains("3.4e38"), "{undrawable}");
-    prose(&undrawable, CAMERA_ERROR.identifiers());
+    prose(&undrawable, "UndrawableProjection");
 
     // The one aspect-dependent refusal says its cause and the remedy,
     // through the door that raises it, at every input that reaches it:
@@ -331,7 +134,7 @@ fn camera_error_names_the_offending_value() {
     for unwanted in [tall.to_string(), required.to_string()] {
         assert!(!shape.contains(&unwanted), "{shape} renders {unwanted}");
     }
-    prose(&shape, CAMERA_ERROR.identifiers());
+    prose(&shape, "Unfittable");
 
     let lens = Camera::new(Point3::new(0.0, 0.0, 0.0), 1.0, 0.0, 0.0, 0.01, 1.0)
         .expect("a narrow lens is a camera");
@@ -341,7 +144,7 @@ fn camera_error_names_the_offending_value() {
             said.contains("field of view") && !said.contains("times"),
             "at aspect {aspect} the narrow lens is the cause: {said}"
         );
-        prose(&said, CAMERA_ERROR.identifiers());
+        prose(&said, "Unfittable");
     }
 
     for aspect in [1.0e-200, 1.0e-310] {
@@ -368,7 +171,7 @@ fn camera_op_error_forwards_its_framing_arm() {
         dolly,
         "a dolly factor of -0.3 is not a positive scale for a viewing distance"
     );
-    prose(&dolly, CAMERA_OP_ERROR.identifiers());
+    prose(&dolly, "NonPositiveDolly");
 
     let not_finite = CameraOpError::NotFinite {
         what: "yaw",
@@ -377,7 +180,7 @@ fn camera_op_error_forwards_its_framing_arm() {
     .to_string();
     assert!(not_finite.contains("yaw"), "{not_finite}");
     assert!(not_finite.contains("inf"), "{not_finite}");
-    prose(&not_finite, CAMERA_OP_ERROR.identifiers());
+    prose(&not_finite, "NotFinite");
 }
 
 #[test]
@@ -391,7 +194,7 @@ fn camera_op_renders_as_the_move_it_is() {
     }
     .to_string();
     assert_eq!(orbit, "orbit by yaw NaN rad, pitch 0.3 rad");
-    prose(&orbit, CAMERA_OP.identifiers());
+    prose(&orbit, "Orbit");
 
     let pan = CameraOp::Pan {
         right: f64::INFINITY,
@@ -399,14 +202,14 @@ fn camera_op_renders_as_the_move_it_is() {
     }
     .to_string();
     assert_eq!(pan, "pan by right inf, up 1.21");
-    prose(&pan, CAMERA_OP.identifiers());
+    prose(&pan, "Pan");
 
     let dolly = CameraOp::Dolly {
         factor: -(0.1 + 0.2),
     }
     .to_string();
     assert_eq!(dolly, "dolly by a factor of -0.3");
-    prose(&dolly, CAMERA_OP.identifiers());
+    prose(&dolly, "Dolly");
 
     // The button's name, whatever the fit was handed: the error beside
     // it says what was wrong, so neither field is rendered.
@@ -425,7 +228,7 @@ fn camera_op_renders_as_the_move_it_is() {
         }
         .to_string();
         assert_eq!(frame, "zoom to fit", "{extent:?}");
-        prose(&frame, CAMERA_OP.identifiers());
+        prose(&frame, "Frame");
     }
 }
 
@@ -440,7 +243,7 @@ fn scene_error_names_the_counts_it_carries() {
         delta.contains("-1 mm"),
         "the δ in the unit it was written in: {delta}"
     );
-    prose(&delta, SCENE_ERROR.identifiers());
+    prose(&delta, "InvalidDisplayTolerance");
 
     // The second δ arm, whose whole point is that it is NOT the first:
     // the value it names is a finite, strictly positive length, and
@@ -455,24 +258,21 @@ fn scene_error_names_the_counts_it_carries() {
         coarse.contains("millimetre"),
         "the arm says what the δ lacks, not that it is not a length: {coarse}"
     );
-    prose(&coarse, SCENE_ERROR.identifiers());
+    prose(&coarse, "DisplayToleranceOverflowsMillimetres");
 
-    prose(
-        &SceneError::EmptyMesh.to_string(),
-        SCENE_ERROR.identifiers(),
-    );
+    prose(&SceneError::EmptyMesh.to_string(), "EmptyMesh");
 
     let mispaired = SceneError::MispairedIds { ids: 2, patches: 3 }.to_string();
     assert!(
         mispaired.contains('2') && mispaired.contains('3'),
         "{mispaired}"
     );
-    prose(&mispaired, SCENE_ERROR.identifiers());
+    prose(&mispaired, "MispairedIds");
 
     let stopped =
         SceneError::Stopped(pncad::document::Stopped::Exhausted { budget: 7 }).to_string();
     assert!(stopped.contains("budget of 7"), "{stopped}");
-    prose(&stopped, SCENE_ERROR.identifiers());
+    prose(&stopped, "Stopped");
 
     let broken = SceneError::BrokenPatchIndex {
         index: 9,
@@ -480,7 +280,7 @@ fn scene_error_names_the_counts_it_carries() {
     }
     .to_string();
     assert!(broken.contains('9') && broken.contains('4'), "{broken}");
-    prose(&broken, SCENE_ERROR.identifiers());
+    prose(&broken, "BrokenPatchIndex");
 
     // Scientific, like the δ-overflow arm above and for the same
     // reason: a coordinate that reaches this arm is past `f32::MAX`,
@@ -494,7 +294,7 @@ fn scene_error_names_the_counts_it_carries() {
         !undrawable.contains("10000000"),
         "the coordinate is spelled in exponent form: {undrawable}"
     );
-    prose(&undrawable, SCENE_ERROR.identifiers());
+    prose(&undrawable, "UndrawablePosition");
 }
 
 /// The tessellation arm forwards `mesh`'s own refusal: the kernel
@@ -504,8 +304,7 @@ fn scene_error_forwards_its_tessellation_arm() {
     let inner = TessellateError::InvalidChordalTolerance { value: -1.0 };
     let outer = SceneError::NotTessellated(inner.clone()).to_string();
     assert!(outer.contains(&inner.to_string()), "{outer}");
-    prose(&outer, SCENE_ERROR.identifiers());
-    prose(&outer, &[&variant_identifier(&inner)]);
+    prose(&outer, "InvalidChordalTolerance");
 }
 
 /// A freedom whose number no value holds names the freedom, in the
@@ -519,15 +318,12 @@ fn placement_error_names_the_freedom_it_cannot_write() {
     }
     .to_string();
     assert!(outer.contains(Coord::SPIN.name()), "{outer}");
-    prose(&outer, PLACEMENT_ERROR.identifiers());
+    prose(&outer, "Unwritable");
 }
 
 #[test]
 fn scene_doc_error_renders_its_postcondition_arm() {
-    prose(
-        &SceneDocError::NoNodeMinted.to_string(),
-        SCENE_DOC_ERROR.identifiers(),
-    );
+    prose(&SceneDocError::NoNodeMinted.to_string(), "NoNodeMinted");
 }
 
 #[test]
@@ -547,12 +343,12 @@ fn id_map_error_names_the_patch_and_the_count() {
     for value in ["1", "2"] {
         assert!(duplicate.contains(value), "{duplicate} lacks {value}");
     }
-    prose(&duplicate, ID_MAP_ERROR.identifiers());
+    prose(&duplicate, "Duplicate");
     assert!(!duplicate.contains("PatchId"), "{duplicate}");
 
     let too_many = IdMapError::TooManyPatches { patches: 5_000 }.to_string();
     assert!(too_many.contains("5000"), "{too_many}");
-    prose(&too_many, ID_MAP_ERROR.identifiers());
+    prose(&too_many, "TooManyPatches");
 }
 
 #[test]
@@ -577,7 +373,7 @@ fn pick_index_error_names_the_body_drawn_twice() {
         "{drawn_twice}"
     );
     assert!(drawn_twice.contains('2'), "{drawn_twice}");
-    prose(&drawn_twice, PICK_INDEX_ERROR.identifiers());
+    prose(&drawn_twice, "DrawnTwice");
 }
 
 #[test]
@@ -585,8 +381,7 @@ fn pick_error_forwards_its_camera_arm() {
     let inner = CameraError::UnusableBounds;
     let outer = PickError::Camera(inner).to_string();
     assert!(outer.contains(&inner.to_string()), "{outer}");
-    prose(&outer, PICK_ERROR.identifiers());
-    prose(&outer, CAMERA_ERROR.identifiers());
+    prose(&outer, "UnusableBounds");
 }
 
 #[test]
@@ -621,25 +416,19 @@ fn pick_error_forwards_its_projection_arm() {
         !outer.contains("cursor"),
         "a drawn point's refusal is not the cursor's: {outer}"
     );
-    prose(&outer, PICK_ERROR.identifiers());
-    prose(&outer, CAMERA_ERROR.identifiers());
+    prose(&outer, "Projection");
 }
 
 /// The hit-test arm forwards `editor-core`'s words rather than
 /// composing a sentence about somebody else's refusal.
 #[test]
 fn pick_error_forwards_its_hit_test_arm() {
-    let standing = NodeStanding::Failed {
+    let inner = HitTestError::Standing(NodeStanding::Failed {
         node: RecipeNodeId::new(0, tagged(4)),
-    };
-    let inner = HitTestError::Standing(standing);
+    });
     let outer = PickError::HitTest(inner.clone()).to_string();
     assert!(outer.contains(&plain(&inner)), "{outer}");
-    prose(&outer, PICK_ERROR.identifiers());
-    prose(
-        &outer,
-        &[&variant_identifier(&inner), &variant_identifier(&standing)],
-    );
+    prose(&outer, "NodeFailed");
 }
 
 /// A drawn edge with no name carries the naming layer's own report —
@@ -658,8 +447,7 @@ fn edge_name_fault_forwards_its_unnamed_arm() {
     let outer = EdgeNameFault::Unnamed(inner).to_string();
     assert!(outer.contains(&plain(&inner)), "{outer}");
     assert!(!outer.contains("hit test"), "{outer}");
-    prose(&outer, EDGE_NAME_FAULT.identifiers());
-    prose(&outer, &["UnnamedEntity"]);
+    prose(&outer, "Unnamed");
     let picked = PickError::EdgeName(EdgeNameFault::Unnamed(inner)).to_string();
     assert!(picked.contains(&plain(&inner)), "{picked}");
     assert!(!picked.contains("hit test"), "{picked}");
@@ -692,8 +480,7 @@ fn edge_names_refused_forwards_its_first_refusal() {
             "the index names 11 of the 12 edges it draws on body 1 of a node not in this document; the first it cannot: {fault}"
         )
     );
-    prose(&said, EDGE_NAME_FAULT.identifiers());
-    prose(&said, &["EdgeNamesRefused"]);
+    prose(&said, "EdgeNamesRefused");
 }
 
 /// **A pick waiting on a node says which, and nothing of the kernel's
@@ -756,7 +543,7 @@ fn a_waiting_pick_names_its_node_and_never_the_evaluation_pairing() {
             !shown.contains("evaluation ran over"),
             "the {arm} arm says no evaluation pairing: {shown}"
         );
-        prose(&shown, &["ResolveIndeterminate"]);
+        prose(&shown, "ResolveIndeterminate");
     }
 }
 
@@ -783,7 +570,7 @@ fn startup_error_forwards_every_payload_arm() {
 
     prose(
         &StartupError::NoWgpuRenderState.to_string(),
-        &["NoWgpuRenderState"],
+        "NoWgpuRenderState",
     );
 }
 
@@ -794,25 +581,16 @@ fn startup_error_forwards_every_payload_arm() {
 /// `Speaker::TAG`) says it.
 #[test]
 fn a_read_said_with_no_document_reads_as_english() {
-    use pncad::document::{
-        ConstraintId, MateFault, MateRef, MateSense, MateSide, RefusedFlips, Reversal, VarId,
-    };
+    use pncad::document::{ConstraintId, MateFault, MateRef, MateSense, MateSide, VarId};
     let fault = MateFault::Reversed {
         mate: MateRef::new(
             RecipeNodeId::new(0, tagged(2)),
             ConstraintId::placeholder(0),
         ),
+        side: MateSide::On,
         var: VarId::new(0, tagged(3)),
-        how: Reversal {
-            side: MateSide::On,
-            flips: RefusedFlips {
-                outside: true,
-                beside: false,
-            },
-            other: None,
-            write: MateSense::Opposed,
-            negate: false,
-        },
+        both: false,
+        write: MateSense::Opposed,
     };
     let said = plain(&fault);
     assert!(

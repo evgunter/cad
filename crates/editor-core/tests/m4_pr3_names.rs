@@ -52,7 +52,6 @@ fn cube(doc: ProfileDoc, x0: f64, side: f64) -> (ProfileDoc, RecipeNodeId) {
         Node::Extrude {
             profile: p.into(),
             distance: len(side),
-            slide: editor_core::straight(),
         },
     )
 }
@@ -147,7 +146,7 @@ fn revolve_doc(pts: Vec<(f64, f64)>, angle: f64) -> (ProfileDoc, RecipeNodeId) {
 fn ball_doc(angle: f64) -> (ProfileDoc, RecipeNodeId) {
     let doc = ProfileDoc::empty_derived("m4_pr3_names", Tol::witness());
     let meridian = LoopProgram::Chain(vec![
-        ProgramStep::Start(len2([0.0, -1.0])),
+        ProgramStep::At(len2([0.0, -1.0])),
         ProgramStep::ArcTo(ProgramArcData::Bulge {
             target: ProgramTarget::Point(len2([0.0, 1.0])),
             b: fixture::scl(1.0),
@@ -157,7 +156,7 @@ fn ball_doc(angle: f64) -> (ProfileDoc, RecipeNodeId) {
     let (doc, p) = insert(
         doc,
         Node::Profile(ProfileProgram {
-            loops: vec![meridian.into()],
+            loops: vec![meridian],
             ids: Vec::new(),
             on: None,
         }),

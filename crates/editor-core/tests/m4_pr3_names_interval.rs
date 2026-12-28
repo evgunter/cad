@@ -37,7 +37,6 @@ fn block(
         Node::Extrude {
             profile: p.into(),
             distance: len(dz),
-            slide: editor_core::straight(),
         },
     )
 }
@@ -113,7 +112,6 @@ fn corpus() -> ProfileDoc {
         Node::Extrude {
             profile: u.into(),
             distance: len(2.0),
-            slide: editor_core::straight(),
         },
     );
     let (doc, u) = slid(doc, e, u, [0.0, 0.0, 1.0]);

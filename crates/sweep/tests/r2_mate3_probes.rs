@@ -14,7 +14,7 @@
 
 use geom_core::Point3;
 use geom_core::{Point2, Tol};
-use profile::{End, Profile, SketchPlane, Start, start};
+use profile::{Open, Profile, SketchPlane, Start};
 use sweep::ExtrudeSide;
 use sweep::{Extrusion, extrude};
 
@@ -23,22 +23,17 @@ use sweep::{Extrusion, extrude};
 /// internally tangent at the origin; the region kept is the x ≥ 0 lip.
 fn lune() -> profile::ClosedLoop<f64> {
     let tol = Tol::witness();
-    start(Point2::new(0.0, 4.0))
+    Open.at(Point2::new(0.0, 4.0))
         .angle(-std::f64::consts::FRAC_PI_2, tol)
         .unwrap()
         .line(2.0, tol)
         .unwrap()
         .turn(std::f64::consts::FRAC_PI_2, tol)
         .unwrap()
-        .arc_to(
-            End {
-                p: Point2::new(0.0, 0.0),
-            },
-            tol,
-        )
+        .tangent_arc_to(Point2::new(0.0, 0.0), tol)
         .unwrap()
         .cusp()
-        .arc_to(End { p: Start }, tol)
+        .tangent_arc_to(Start, tol)
         .unwrap()
 }
 
@@ -55,7 +50,10 @@ fn r2_cusp_profile_extrudes_and_passes_at_rest() {
         .expect("the .cusp() profile validates: the joint is DECLARED");
     let ext = extrude(
         &validated,
-        Extrusion::straight(1.0, ExtrudeSide::Along),
+        Extrusion::Distance {
+            depth: 1.0,
+            side: ExtrudeSide::Along,
+        },
         tol,
     )
     .expect("extrude BUILDS the cusp solid");

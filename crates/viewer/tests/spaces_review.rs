@@ -21,7 +21,6 @@ fn block(doc: &D, at: [f64; 2], size: [f64; 3], tol: Tol) -> (D, RecipeNodeId) {
         Node::Extrude {
             profile: profile.into(),
             distance: len(size[2]),
-            slide: pncad::document::straight(),
         },
         tol,
     )
@@ -468,10 +467,10 @@ mod driven {
         let space = doc.node_space(own).expect("a body's space");
         let (doc, _) = copy(&doc, right.into(), space, tol);
         let (doc, middle) = copy(&doc, middle.into(), VarId::WORLD, tol);
-        let pose = editor_core::test_support::pose(
-            [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]],
-            [0.0, 0.0, -down],
-        );
+        let pose = pncad::document::Frame {
+            columns: [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]],
+            translation: [0.0, 0.0, -down],
+        };
         let opts = pncad::document::EvalOptions::default();
         viewer::test_support::pin(&doc, middle, &pose, &opts, tol)
     }
@@ -559,11 +558,7 @@ mod driven {
         let (doc, profile) = inserted(
             &Doc::empty_derived("hollow", tol),
             Node::Profile(ProfileProgram {
-                loops: vec![
-                    LoopProgram::polygon(corners)
-                        .expect("finite corners")
-                        .into(),
-                ],
+                loops: vec![LoopProgram::polygon(corners).expect("finite corners")],
                 ids: Vec::new(),
                 on: None,
             }),
@@ -574,7 +569,6 @@ mod driven {
             Node::Extrude {
                 profile: profile.into(),
                 distance: len(0.006),
-                slide: pncad::document::straight(),
             },
             tol,
         );

@@ -31,7 +31,7 @@ use crate::booleans::{check, expect_seamed, finished, try_subtract, try_union};
 use crate::scalar::{Scalar, frame_across};
 use crate::{SceneBody, TourStop, View};
 use pncad::authoring::{p2, p3, polygon, validated};
-use pncad::geom_core::Tol;
+use pncad::geom_core::{RigidMotion, Tol};
 use pncad::profile::SketchPlane;
 use pncad::sweep::{Extrusion, LoftError, extrude, sweep_body};
 
@@ -308,16 +308,16 @@ fn rod<S: Scalar>(cx: f64, cy: f64, r: f64, z: (f64, f64), tol: Tol) -> AtRestBo
     let circle = pncad::profile::circle(p2(cx, cy), S::from_f64(r), tol)
         .expect("the rod radius is positive")
         .into();
-    let plane = SketchPlane::xy_at(p3(0.0, 0.0, z.0));
+    let plane = SketchPlane::from_frame(RigidMotion::axes_xy(p3(0.0, 0.0, z.0)));
     let profile = validated(plane, vec![circle], tol).expect("the rod profile validates");
     let body = extrude(
         &profile,
-        Extrusion::straight(
+        Extrusion::Distance {
             // from_f64: owed(the-tour-authors-its-numbers-through-the-bare-door) — a number the
             //   demo's program wrote or computed at f64, entered at the scene's scalar
-            S::from_f64(z.1 - z.0),
-            ExtrudeSide::Along,
-        ),
+            depth: S::from_f64(z.1 - z.0),
+            side: ExtrudeSide::Along,
+        },
         tol,
     )
     .expect("extrude the rod")

@@ -48,14 +48,9 @@ fn spacing(kind: &str, n: usize) -> Vec<f64> {
 /// Lofts at `z` and v-degree `deg`: the walls skin, and every seam
 /// mints its pcurve.
 fn lofts(what: &str, z: &[f64], deg: usize) -> sweep::Lofted<f64> {
-    loft_body::<f64>(
-        &sections(z.len()),
-        &stacked(z, 1.0),
-        &sweep::LoftMatch::InOrder,
-        deg,
-        Tol::witness(),
+    loft_body::<f64>(&sections(z.len()), &stacked(z, 1.0), deg, Tol::witness()).unwrap_or_else(
+        |e| panic!("{what}: the arc loft at z = {z:?}, degree {deg} refuses: {e:?}"),
     )
-    .unwrap_or_else(|e| panic!("{what}: the arc loft at z = {z:?}, degree {deg} refuses: {e:?}"))
 }
 
 /// The spacings the defect was found at — two that refused, one that
@@ -99,45 +94,36 @@ fn every_spacing_lofts_at_degree_two_and_three() {
     }
 }
 
-/// **Stacked arc sections at `Interval` loft where no knot is averaged.**
-/// Evenly stacked at heights `0, 1, …, n − 1`: two and three sections at
-/// v-degree 2 at most, and 8, 16 and 40 at v-degree 1. The arc's weight
-/// `cos(Δ/2)` is an enclosure, and the corner rows hold the line walls'
-/// `1.0` exactly, so every seam mints. At v-degree 2 and 3 more sections
-/// put a mean of their parameters in the wall's knots, which a carrier
-/// holds as points alone
-/// (`work/inlane/an-enclosure-carrier-holds-point-weights-and-knots.md`).
-/// That refusal is pinned so the row goes red when it lands: ask then that
-/// these build too, since an even spacing is where a weight solved at an
-/// enclosure scalar lands off `1.0`.
+/// **Stacked arc sections at `Interval` refuse at the carrier's door.**
+/// Evenly stacked at heights `0, 1, …, n − 1`, v-degree 2 and 3, at 8,
+/// 16 and 40 sections: the loft is built at `Interval`, where an arc's
+/// weight `cos(Δ/2)` is an enclosure, and a carrier does not hold one
+/// yet (`work/inlane/an-enclosure-carrier-holds-point-weights-and-knots.md`).
+/// The refusal is pinned so the row goes red when that lands. Once the
+/// loft builds, ask here that it builds at each of these counts: an
+/// even spacing is where a weight solved at an enclosure scalar lands
+/// off `1.0`.
 #[test]
-fn stacked_arc_sections_loft_at_interval_where_no_knot_is_averaged() {
+fn stacked_arc_sections_refuse_at_the_carriers_door_at_interval() {
     use geom_core::spline::SplineError;
     use sweep::{LoftError, SkinError};
-    let loft = |n: usize, deg: usize| {
+    for (n, deg) in [(8, 2), (8, 3), (16, 2), (40, 2), (40, 3)] {
         #[allow(clippy::cast_precision_loss)]
         let z: Vec<f64> = (0..n).map(|k| k as f64).collect();
         let places = lift_places::<Interval>(&stacked(&z, 1.0), Tol::witness());
-        sweep::test_support::loft_body_construction::<Interval>(
+        match sweep::test_support::loft_body_construction::<Interval>(
             &lift_sections::<Interval>(&sections(n)),
             &places,
-            &sweep::LoftMatch::InOrder,
             deg,
             Tol::witness(),
-        )
-    };
-    for (n, deg) in [(2, 1), (3, 2), (8, 1), (16, 1), (40, 1)] {
-        let lofted = loft(n, deg).unwrap_or_else(|e| panic!("{n} sections at degree {deg}: {e:?}"));
-        topo::validate_closed(&lofted.body)
-            .unwrap_or_else(|e| panic!("{n} sections at degree {deg}: tiers 1/2: {e:?}"));
-    }
-    for (n, deg) in [(8, 2), (8, 3), (16, 2), (40, 2), (40, 3)] {
-        match loft(n, deg) {
-            Err(LoftError::Skin(SkinError::Structure(e)))
-                if matches!(e.refusal(), SplineError::CarrierKnotNotAPoint { .. }) => {}
+        ) {
+            Err(LoftError::Skin(SkinError::Section {
+                section: 0,
+                source: sweep::ProfileRefusal::Segment(sweep::SegmentError::Structure(e)),
+            })) if matches!(e.refusal(), SplineError::CarrierWeightNotAPoint { .. }) => {}
             other => panic!(
-                "{n} evenly stacked arc sections at degree {deg} at Interval refuse their \
-                 averaged knot at the carrier's door; once they loft, ask that here: {:?}",
+                "{n} evenly stacked arc sections at degree {deg} at Interval refuse their arc \
+                 weights at the carrier's door; once they loft, ask that here: {:?}",
                 other.map(|_| ())
             ),
         }

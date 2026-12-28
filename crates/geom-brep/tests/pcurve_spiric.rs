@@ -516,10 +516,10 @@ fn the_mint_refuses_every_chart_a_spiric_does_not_lie_on() {
         ),
         (
             "cone",
-            Surface::Cone(geom::Cone::at_apex(
-                geom::Frame::new(Point3::origin(), Vec3::unit_y(), Vec3::unit_x()),
-                geom::ConeSlope::fixture_half_angle(0.5),
-            )),
+            Surface::Cone {
+                frame: geom::Frame::new(Point3::origin(), Vec3::unit_y(), Vec3::unit_x()),
+                half_angle: geom::HalfAngle::fixture(0.5),
+            },
         ),
         (
             "sphere",
@@ -786,7 +786,7 @@ fn a_chart_with_a_datum_apart_is_read_off_before_its_ladder() {
         got.as_ref().err().and_then(geom_brep::IncidenceRead::of),
         Some(geom_brep::IncidenceRead::Undecided(
             geom_core::Indeterminate {
-                predicate: read,
+                predicate: Some(read),
                 ..
             }
         )) if read == geom_brep::ChartIncidence::Torus.erased())

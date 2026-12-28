@@ -103,17 +103,5 @@ PR 8706 reads coplanar sectors' overlap off their bounds' walls, whatever the fa
 - `sweep` `a_closed_conic_in_the_partners_face::a_boss_over_a_hole_by_pose`, aligned (the boss `r = 0.3` beside a plate `z ∈ [0, 0.5]` holed by `r = 0.1` about `(0.2, 0)`), `A ∩ B` and `B ∩ A` in both rim forms. Before, the one-segment form refused `MixedSeam` and the two-arc form `Join(UnpairedLooseEnds { 4 })`. Now the cells are `OK SOUND` at `0.04π`. In the one-segment form the records are `EdgeEdge(2v3, 4v1)` (`A ∩ B`) and `EdgeEdge(6v1, 16v5)` (`B ∩ A`), `2v3`, `4v1` and `6v1` each a wall's own seam (both halves in one face; `16v5` was not read). The mesher welds the two into one edge four triangles use (`NonManifoldEdge { count: 4 }`), pinned as the symptom.
 - `sweep` `review_4831_probes::p1_a_bore_inside_a_disc_touching_its_wall`, `A ∩ B` (a disc `r 2` less a bore `r 1` about `(1, 0)`, caps aligned). Before: `REFUSED Join`. Now: `3π`, record `EdgeEdge(3v1, 12v3)`, each operand's own edge on the line.
 
-## 2026-12-28 — leaned posts as round ones (LATHE, PR 10976)
-
-Two discs extruded along one lean, so both walls elliptic: the unit disc over
-heights 0 to 2, less a disc of radius 0.5 about `(0.5, 0)` that touches it from
-inside where both seams run, over −0.5 to 2.5. The body holds `EdgeKey(3v1)` and
-`EdgeKey(7v7)` on the line and one edge–edge record of the two, each operand's own
-edge, as in "What it builds". Over 0.6 to 1.4 it does the same, with a vertex–edge
-record at each end of the second's. Volumes right. With the touch turned to 0.3, 1,
-2 or 4 rad off the seams the subtract refuses: `CarryRefused` over the first
-heights, `CuspEdgesMissing` over the second. Pinned as it stands in `sweep`
-`two_walls_leaned_one_way_combine::two_leaned_posts_that_touch_combine`.
-
 Tier 3′'s side of the gap is filed as CENSUSREAD's `tier-3-prime-reads-two-coincident-pi-seams-on-a-material-crescent-ruling-as-disjoint`.
 

@@ -278,7 +278,7 @@ fn r2_escalation_from_a_wall_predicate_reports_the_hollow_doors_name() {
         (*decision, source.predicate),
         (
             sweep::TubeDecision::Wall,
-            sweep::TubeDecision::Wall.erased()
+            Some(sweep::TubeDecision::Wall.erased())
         ),
         "the poisoned wall escalates at sweep::TubeDecision::Wall"
     );
@@ -769,9 +769,9 @@ mod certified {
         )
     }
 
-    fn encloses(v: Interval, exact: f64, what: &str) {
-        let lo = geom_core::test_support::RawEnds::lo(v);
-        let hi = geom_core::test_support::RawEnds::hi(v);
+    fn encloses(v: Interval, pad: f64, exact: f64, what: &str) {
+        let lo = geom_core::test_support::RawEnds::lo(v) - pad;
+        let hi = geom_core::test_support::RawEnds::hi(v) + pad;
         assert!(
             lo <= exact && exact <= hi,
             "{what}: {exact} not in [{lo}, {hi}]"
@@ -822,17 +822,20 @@ mod certified {
             )
             .expect("props");
             encloses(
-                m.enclosure.volume_bracket(),
+                m.enclosure.volume,
+                m.enclosure.volume_pad,
                 theta * major * area_sec,
                 &what,
             );
             encloses(
-                m.enclosure.volume_bracket(),
+                m.enclosure.volume,
+                m.enclosure.volume_pad,
                 theta * major * area_sec,
                 &what,
             );
             encloses(
-                m.enclosure.area_bracket(),
+                m.enclosure.surface_area,
+                m.enclosure.area_pad,
                 theta * major * 2.0 * PI * (minor + inner) + caps,
                 &what,
             );

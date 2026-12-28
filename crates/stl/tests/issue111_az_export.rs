@@ -52,7 +52,10 @@ fn az_counter() -> Body<f64> {
             SketchPlane::from_frame(RigidMotion::axes_xy(Point3::new(0.0, 0.0, -0.0625))),
             vec![lp(&A_OUTLINE), lp(&A_COUNTER)],
         ),
-        Extrusion::straight(2.125, ExtrudeSide::Along),
+        Extrusion::Distance {
+            depth: 2.125,
+            side: ExtrudeSide::Along,
+        },
         Tol::witness(),
     )
     .unwrap()
@@ -73,7 +76,10 @@ fn az_counter() -> Body<f64> {
                 (-0.0625, 0.4375),
             ])],
         ),
-        Extrusion::straight(2.125, ExtrudeSide::Along),
+        Extrusion::Distance {
+            depth: 2.125,
+            side: ExtrudeSide::Along,
+        },
         Tol::witness(),
     )
     .unwrap()

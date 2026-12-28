@@ -106,12 +106,6 @@ fn a_registration_is_read_by_the_nodes_it_feeds() {
     assert_eq!(fed, [1, 0, 0], "the fed node proves it through the door");
 }
 
-/// [`decide`] by a caller that keeps the proof of a zero, which the ring's
-/// attempt is made for.
-fn keep<T: geom_core::Decide>(m: Sym<T>) {
-    let _ = geom_core::k_stats::decide_keeping_proof(Asked::ANodesAnswer, Margin::of(m), band());
-}
-
 /// **The retry ladder's growth guard is a node's own.** Each node
 /// decides a margin only a 512-bit retry closes, under a guard of one
 /// form: `A`'s retry fills its memos past the guard.
@@ -132,8 +126,8 @@ fn the_retry_guard_counts_a_nodes_own_forms() {
     };
     let (alone, after) = alone_and_after(
         guarded,
-        || keep(two_spellings(5, 2)),
-        || keep(two_spellings(6, 2)),
+        || decide(two_spellings(5, 2)),
+        || decide(two_spellings(6, 2)),
     );
     assert_eq!(alone, [1, 0, 1], "alone, the retry closes it");
     assert_eq!(after, alone, "after a node whose retry passed the guard");

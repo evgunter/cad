@@ -62,7 +62,7 @@ use pncad::geom_core::Tol;
 use crate::evalseam::{FitService, IndexDone, IndexRequest, IndexService, InlineIndexer};
 use crate::generation::Generation;
 use crate::input::PickAction;
-use crate::pickindex::{LastDrawn, PickIndex, PickIndexError, PictureKey};
+use crate::pickindex::{PickIndex, PickIndexError, PictureKey};
 use crate::scene::DisplayTolerance;
 use crate::world::Shown;
 
@@ -88,16 +88,10 @@ use crate::world::Shown;
 /// handed*.
 pub struct IndexInputs<'a> {
     generation: Generation,
-    doc: &'a Arc<Doc<ProfileProgram>>,
+    doc: &'a Doc<ProfileProgram>,
     evaluation: &'a Arc<Evaluation<f64>>,
     tol: Tol,
     shown: Shown,
-    /// Which landing of the generation this is, and what is drawn of a node
-    /// that its run has no result for yet.
-    part: u32,
-    last: LastDrawn,
-    /// Where it may be a newer body than `last`'s ([`IndexRequest::since`]).
-    since: Option<Generation>,
 }
 
 impl<'a> IndexInputs<'a> {
@@ -110,7 +104,7 @@ impl<'a> IndexInputs<'a> {
     #[must_use]
     pub fn of(
         generation: Generation,
-        doc: &'a Arc<Doc<ProfileProgram>>,
+        doc: &'a Doc<ProfileProgram>,
         evaluation: &'a Arc<Evaluation<f64>>,
         tol: Tol,
         shown: Shown,
@@ -121,22 +115,6 @@ impl<'a> IndexInputs<'a> {
             evaluation,
             tol,
             shown,
-            part: 0,
-            last: LastDrawn::default(),
-            since: None,
-        }
-    }
-
-    /// These, of landing `part` of a run that is shown as it goes, `last`
-    /// what is drawn of a node that it has no result for yet, or a newer
-    /// body where one of a run from `since` on was built.
-    #[must_use]
-    pub fn in_part(self, part: u32, last: &LastDrawn, since: Option<Generation>) -> Self {
-        Self {
-            part,
-            last: last.clone(),
-            since,
-            ..self
         }
     }
 }
@@ -173,8 +151,7 @@ impl<'a> IndexInputs<'a> {
 /// staleness rule and it is deliberate — an index that is never READ
 /// while stale is not derived data that can be wrong, so nothing here
 /// has to reason about how far behind it is. What the window costs is
-/// carried elsewhere (an index of the same run as far as that had got is
-/// no older document's, and stays until the next is in): the viewport keeps drawing the mesh it last got
+/// carried elsewhere: the viewport keeps drawing the mesh it last got
 /// (an older picture), the chrome says a build is under way
 /// (`crate::frame::progress`), and a pick made meanwhile is refused
 /// typed ([`NotIndexed`]) rather than answered from something older.
@@ -382,9 +359,6 @@ impl PickCache {
                 evaluation,
                 tol,
                 shown,
-                part,
-                last,
-                since,
             }),
             Some(delta),
         ) = (landed, delta)
@@ -392,7 +366,7 @@ impl PickCache {
             self.forget();
             return CacheStep::Nothing;
         };
-        let wanted = PictureKey::of(generation, delta, shown).in_part(part);
+        let wanted = PictureKey::of(generation, delta, shown);
         if self
             .index
             .as_ref()
@@ -416,10 +390,8 @@ impl PickCache {
         // **Dropped before the answer, not after it.** What is held
         // from here describes a run nobody is looking at any more, and
         // the one thing this cache must never do is answer a pick from
-        // it. An index of the same run, as far as that had got, is of the
-        // document as it stands and of the picture on screen, so it goes on
-        // answering until the next is in.
-        self.index.take_if(|index| !index.key().same_run(&wanted));
+        // it.
+        self.index = None;
         // The refusal on the cache is a statement about the attempt
         // that produced it, and this is a different attempt.
         //
@@ -436,22 +408,11 @@ impl PickCache {
         self.error = None;
         self.seam.submit(IndexRequest {
             key: wanted,
-            doc: Arc::clone(doc),
+            doc: doc.clone(),
             evaluation: Arc::clone(evaluation),
             tol,
-            last,
-            since,
         });
         CacheStep::Submitted
-    }
-
-    /// Whether the picture asked for last is one of `run`'s.
-    pub(crate) fn asks_of(&self, run: Option<Generation>) -> bool {
-        let asked = self
-            .attempt
-            .as_ref()
-            .map(|attempt| attempt.key().generation());
-        asked.is_some() && asked == run
     }
 
     /// Whether an index of `run` may still come in
@@ -463,10 +424,10 @@ impl PickCache {
     /// Keep `index` to be drawn, where it is the picture `wanted` of an
     /// earlier run of this document. The newest is kept.
     fn supersede(&mut self, index: PickIndex, wanted: &PictureKey) -> IndexLanding {
-        let (of, turn) = (index.generation(), index.key().turn());
+        let of = index.generation();
         let drawable = index.key().is_before(wanted)
             && self.since.is_some_and(|since| since <= of)
-            && (self.arrived.as_ref()).is_none_or(|kept| kept.key().turn() < turn);
+            && (self.arrived.as_ref()).is_none_or(|kept| kept.generation() < of);
         if !drawable {
             return IndexLanding::Stale;
         }
@@ -545,17 +506,6 @@ impl PickCache {
     /// the tessellation is not.
     pub fn land(&mut self, done: IndexDone) -> IndexLanding {
         let wanted = self.attempt.as_ref().map(Attempt::key).cloned();
-        // On the way to the picture asked for: what there is of it, to be
-        // drawn and picked while the rest is built.
-        if done.key != done.key.wanted() && wanted.as_ref() == Some(&done.key.wanted()) {
-            let Ok(index) = done.index else {
-                return IndexLanding::Stale;
-            };
-            let index = Arc::new(index);
-            self.arrived = Some(Arc::clone(&index));
-            self.index = Some(index);
-            return IndexLanding::Built;
-        }
         if wanted.as_ref() != Some(&done.key) {
             return match (done.index, wanted) {
                 (Ok(index), Some(wanted)) => self.supersede(index, &wanted),
@@ -572,7 +522,6 @@ impl PickCache {
                 IndexLanding::Built
             }
             Err(error) => {
-                self.index = None;
                 self.error = Some(error);
                 IndexLanding::Refused
             }

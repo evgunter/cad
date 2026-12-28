@@ -261,7 +261,7 @@ impl<T: Real> SketchSegment<T> {
     /// [`Ellipse2::point_from`]. Those are the AUTHORED
     /// ends: a split edge evaluates this at its range's `u`
     /// ([`MappedCurve::eval`]), so its own ends carry that parameter's
-    /// rounding (`work/curve/revolved-point-eval-levers-angle-width-by-the-coordinates.md`).
+    /// rounding (`work/nurbs/revolved-point-eval-levers-angle-width-by-the-coordinates.md`).
     /// Endpoint authority is held elsewhere: the topology's endpoints
     /// are the vertices, never this evaluation, and certification
     /// meters the evaluation against the carrier at every sample,
@@ -405,8 +405,9 @@ pub enum MappedSource<T: Real> {
         /// The placement of the sketch plane in 3-space: an isometry,
         /// proper or improper (a mirrored body's is improper).
         place: Affine3<T>,
-        /// The revolution axis, turned about as it is stored
-        /// ([`Affine3::rotate_point_about_unit_axis`]).
+        /// The revolution axis; its direction is normalized internally by
+        /// the rotation (`Affine3::rotate_point_about_axis`'s documented
+        /// posture).
         axis: geom::Line<T>,
         /// The **full** signed revolve angle of the whole sweep
         /// (radians, right-hand rule about `axis.dir`): its normalized
@@ -599,7 +600,7 @@ impl<T: Real> MappedSource<T> {
                 angle,
             } => {
                 let p = place_point(place, point);
-                Affine3::rotate_point_about_unit_axis(axis.origin, axis.dir, u * angle, p)
+                Affine3::rotate_point_about_axis(axis.origin, axis.dir.get(), u * angle, p)
             }
         }
     }

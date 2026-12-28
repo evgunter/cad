@@ -53,7 +53,10 @@ fn filleted_block(h: f64) -> Result<Body<f64>, ExtrudeError> {
         .expect("the filleted block is a valid profile");
     extrude(
         &profile,
-        Extrusion::straight(h, ExtrudeSide::Along),
+        Extrusion::Distance {
+            depth: h,
+            side: ExtrudeSide::Along,
+        },
         Tol::witness(),
     )
     .map(|e| e.body.into_body())
@@ -121,7 +124,7 @@ fn ladder() -> Vec<(f64, Answer)> {
 fn check_payload(source: &geom_core::Indeterminate, margin: f64) {
     assert_eq!(
         source.predicate,
-        geom_brep::WedgeRead::SecondOrder.erased(),
+        Some(geom_brep::WedgeRead::SecondOrder.erased()),
         "the refusal names the rule's one metered predicate"
     );
     let b = band();
@@ -198,11 +201,7 @@ fn the_lane_census_is_exhaustive_over_surface_kind() {
         match kind {
             SurfaceKind::Plane | SurfaceKind::Cylinder | SurfaceKind::Sphere => (true, true),
             SurfaceKind::Cone | SurfaceKind::Torus => (false, true),
-            SurfaceKind::EllipticCylinder => (true, false),
-            SurfaceKind::Spheroid
-            | SurfaceKind::Spindle
-            | SurfaceKind::Nurbs
-            | SurfaceKind::Approx => (false, false),
+            SurfaceKind::Spindle | SurfaceKind::Nurbs | SurfaceKind::Approx => (false, false),
         }
     }
     let p = Point3::new(0.0, 0.0, 0.0);
@@ -221,21 +220,13 @@ fn the_lane_census_is_exhaustive_over_surface_kind() {
             frame: geom::Frame::new(p, axis, u_ref),
             radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
         },
-        Surface::Cone(geom::Cone::at_apex(
-            geom::Frame::new(p, axis, u_ref),
-            geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
-        )),
+        Surface::Cone {
+            frame: geom::Frame::new(p, axis, u_ref),
+            half_angle: geom::HalfAngle::fixture(core::f64::consts::FRAC_PI_4),
+        },
         Surface::Sphere {
             frame: geom::Frame::new(p, axis, u_ref),
             radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
-        },
-        Surface::EllipticCylinder {
-            frame: geom::Frame::new(p, axis, u_ref),
-            section: geom::SectionAxes::fixture(1.0, 1.5, geom_core::Tol::witness()),
-        },
-        Surface::Spheroid {
-            frame: geom::Frame::new(p, axis, u_ref),
-            radii: geom::SpheroidRadii::fixture(1.0, 1.5, geom_core::Tol::witness()),
         },
         Surface::Torus {
             frame: geom::Frame::new(p, axis, u_ref),

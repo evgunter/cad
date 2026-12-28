@@ -21,7 +21,8 @@ bound on it, which the cover has no reading of. `geom_brep::extent`'s
 `cover_is_exact` answers the same question by its own kind match. A
 `Cover` reading of it would retire both matches; the row names are
 recorded verdict names, so merging or renaming them is its own move.
-(boxes-cover7 lane)
+`scripts/gates/cover-kind-match.sh` pins the match (`arm`,
+`splitting/containment.rs`). (boxes-cover7 lane)
 
 **The walk's half moved (2026-12-03, PR 8075, `embedcorner/past-corner`).**
 The piece walk now follows every cover whose nearest distance is not

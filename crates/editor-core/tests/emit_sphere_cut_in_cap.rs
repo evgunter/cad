@@ -25,7 +25,7 @@ use geom_core::Tol;
 /// revolved a full turn about y.
 pub(crate) fn ball(doc: ProfileDoc, r: f64, c: f64) -> (ProfileDoc, RecipeNodeId) {
     let meridian = LoopProgram::Chain(vec![
-        ProgramStep::Start(len2([0.0, c - r])),
+        ProgramStep::At(len2([0.0, c - r])),
         ProgramStep::ArcTo(ProgramArcData::Bulge {
             target: ProgramTarget::Point(len2([0.0, c + r])),
             b: scl(1.0),
@@ -35,7 +35,7 @@ pub(crate) fn ball(doc: ProfileDoc, r: f64, c: f64) -> (ProfileDoc, RecipeNodeId
     let (doc, p) = insert(
         doc,
         Node::Profile(ProfileProgram {
-            loops: vec![meridian.into()],
+            loops: vec![meridian],
             ids: Vec::new(),
             on: None,
         }),
@@ -79,7 +79,7 @@ pub(crate) fn brick_toward(
     s: f64,
     w: f64,
     t: f64,
-) -> (ProfileDoc, RecipeNodeId, geom_core::RigidMotion<f64>) {
+) -> (ProfileDoc, RecipeNodeId, editor_core::Frame) {
     let k = cross([0.0, 1.0, 0.0], n);
     let kn = k.iter().map(|x| x * x).sum::<f64>().sqrt();
     let k = k.map(|x| x / kn);
@@ -103,7 +103,6 @@ pub(crate) fn brick_toward(
         Node::Extrude {
             profile: p.into(),
             distance: len(t),
-            slide: editor_core::straight(),
         },
     );
     (doc, brick, axes_at(n.map(|x| x * s), u, v))
@@ -114,10 +113,10 @@ pub(crate) fn brick_toward(
 pub(crate) fn world_in_brick(
     doc: ProfileDoc,
     brick: RecipeNodeId,
-    stands: &geom_core::RigidMotion<f64>,
+    stands: &editor_core::Frame,
     body: editor_core::Operand,
 ) -> (ProfileDoc, RecipeNodeId) {
-    let at = stands.inverse().expect("a motion a suite states inverts");
+    let at = editor_core::Frame::from_affine(stands.affine().inverse());
     against(doc, brick, body, &at)
 }
 

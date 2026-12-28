@@ -85,7 +85,6 @@ fn rich() -> Rich {
         Node::Extrude {
             profile: outline.into(),
             distance: len(1.0),
-            slide: editor_core::straight(),
         },
     );
     let (doc, block_copy) = fixture::insert(
@@ -97,8 +96,7 @@ fn rich() -> Rich {
         Node::Profile(ProfileProgram {
             loops: vec![
                 LoopProgram::polygon([(0.5, 0.5), (1.0, 0.5), (1.0, 1.0), (0.5, 1.0)])
-                    .expect("finite corners")
-                    .into(),
+                    .expect("finite corners"),
             ],
             ids: Vec::new(),
             on: None,
@@ -109,7 +107,6 @@ fn rich() -> Rich {
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.0),
-            slide: editor_core::straight(),
         },
     );
     let (doc, revolve) = fixture::insert(
@@ -256,7 +253,7 @@ fn a_traced_profile_re_pointed_onto_a_datum_in_its_bodys_space_builds() {
     let frame = editor_core::test_support::frame_on(
         &doc,
         &Operand::output(cyl, 0),
-        &geom_core::RigidMotion::identity(),
+        &editor_core::Frame::IDENTITY,
         Tol::witness(),
     );
     let scene = boss_on(doc, cyl, frame, boss_steps());
@@ -271,7 +268,7 @@ fn a_traced_profile_re_pointed_onto_a_datum_in_its_bodys_space_builds() {
         DocEdit::SetParam {
             node: scene.footprint,
             slot: SlotId::Operand(editor_core::OperandSlot::Frame),
-            value: SlotValue::from(Operand::Var(datum_frame)),
+            value: SlotValue::Read(Operand::Var(datum_frame)),
             fresh: Vec::new(),
         },
     )
@@ -323,7 +320,7 @@ fn a_traced_profile_re_pointed_onto_a_world_datum_is_refused() {
     let frame = editor_core::test_support::frame_on(
         &doc,
         &Operand::output(cyl, 0),
-        &geom_core::RigidMotion::identity(),
+        &editor_core::Frame::IDENTITY,
         Tol::witness(),
     );
     let scene = boss_on(doc, cyl, frame, boss_steps());
@@ -333,7 +330,7 @@ fn a_traced_profile_re_pointed_onto_a_world_datum_is_refused() {
         DocEdit::SetParam {
             node: scene.footprint,
             slot: SlotId::Operand(editor_core::OperandSlot::Frame),
-            value: SlotValue::from(Operand::Var(datum_frame)),
+            value: SlotValue::Read(Operand::Var(datum_frame)),
             fresh: Vec::new(),
         },
     );
@@ -351,7 +348,7 @@ fn draw_free_on_a_traced_profile_is_refused() {
     let frame = editor_core::test_support::frame_on(
         &doc,
         &Operand::output(cyl, 0),
-        &geom_core::RigidMotion::identity(),
+        &editor_core::Frame::IDENTITY,
         Tol::witness(),
     );
     let scene = boss_on(doc, cyl, frame, boss_steps());
@@ -382,7 +379,7 @@ fn draw_free_on_a_traced_profile_is_refused() {
         &scene.doc,
         &DocEdit::InsertNode {
             node: Box::new(Node::Profile(ProfileProgram {
-                loops: vec![LoopProgram::Chain(boss_steps()).into()],
+                loops: vec![LoopProgram::Chain(boss_steps())],
                 ids: Vec::new(),
                 on: None,
             })),

@@ -59,7 +59,10 @@ fn cyl(cx: f64, cy: f64, r: f64, z0: f64, z1: f64) -> Body<f64> {
     let profile = Profile::new(plane, vec![lp.into()]).validate(tol).unwrap();
     extrude(
         &profile,
-        Extrusion::straight(z1 - z0, ExtrudeSide::Along),
+        Extrusion::Distance {
+            depth: z1 - z0,
+            side: ExtrudeSide::Along,
+        },
         tol,
     )
     .unwrap()
@@ -76,7 +79,10 @@ fn d_prism(d: f64, r: f64, z0: f64, z1: f64) -> Body<f64> {
     let profile = Profile::new(plane, vec![lp]).validate(tol).unwrap();
     extrude(
         &profile,
-        Extrusion::straight(z1 - z0, ExtrudeSide::Along),
+        Extrusion::Distance {
+            depth: z1 - z0,
+            side: ExtrudeSide::Along,
+        },
         tol,
     )
     .unwrap()

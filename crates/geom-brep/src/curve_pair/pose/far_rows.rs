@@ -72,8 +72,11 @@ fn the_parallel_screen_clears_a_far_centred_conic_only_where_it_is_clear() {
                 far,
                 sweep(far, "curve_pair::far_rows::screen", |height, belly| {
                     let ends = super::nearer_by_belly(height.extremes(), belly);
-                    (super::all_on_one_side(EdgePairPose::PlaneApart, ends, band()) == Ok(true))
-                        .then_some(false)
+                    matches!(
+                        super::extremes_as(EdgePairPose::PlaneApart, ends, band()),
+                        Ok(true)
+                    )
+                    .then_some(false)
                 }),
             )
         })

@@ -111,7 +111,10 @@ fn the_die_octants_carry_stored_sphere_pcurves_at_rest() {
     ]);
     let blank = extrude(
         &validated(lp),
-        Extrusion::straight(1.0, ExtrudeSide::Along),
+        Extrusion::Distance {
+            depth: 1.0,
+            side: ExtrudeSide::Along,
+        },
         Tol::witness(),
     )
     .unwrap()

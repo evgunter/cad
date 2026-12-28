@@ -166,9 +166,9 @@ mod driven {
         assert_eq!(ok(&d), [true, true], "{}", d.dump());
 
         click(&mut d, "line to", 3);
-        click(&mut d, "continue smoothly", 0);
+        click(&mut d, "head toward", 0);
         assert_eq!(steps(&d), closed, "the verb is in the document");
-        let refused = "loop 0 refused at step 5: ";
+        let refused = "loop 0 refused at step 5: \"line to\" cannot come after";
         assert_eq!(says(&d, refused), 2, "once each: {}", d.dump());
         let said = |words: &str| {
             let landed = (d.screen().iter())

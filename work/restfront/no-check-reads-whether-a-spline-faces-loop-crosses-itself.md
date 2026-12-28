@@ -2,8 +2,7 @@
 id: no-check-reads-whether-a-spline-faces-loop-crosses-itself
 kind: issue
 title: No check reads whether a spline face's loop crosses itself, and the measure answers
-status: closed
-closed: 2026-12-24
+status: open
 priority: P1
 opened: 2026-12-24
 ---
@@ -51,9 +50,3 @@ other; a loop against itself is the same walk with each pair of neighbours
 read at the corner they share.
 
 - The block above is the row, for a ring and for the outer loop.
-
-## Closed (2026-12-24)
-
-One defect with `a-curved-faces-loop-that-crosses-itself-passes-tier-3`,
-which holds this row's evidence and what is owed.
-What check 6 reads of such a loop (SCALAR, PR 10817) is on that row too.

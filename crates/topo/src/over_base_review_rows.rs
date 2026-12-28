@@ -155,6 +155,7 @@ fn carried_far<T: Decide + AtRestPolicy>() -> Body<T> {
         &crate::Isometry::Proper(out),
     )
     .expect("the map")
+    .body
 }
 
 /// **A body past the session box, handed to a finish, refuses in the
@@ -292,7 +293,6 @@ fn a_duals_finish_keeps_the_records_it_was_handed() {
                 .unwrap_or_default()
         },
         &|s| groups.get(&s).copied(),
-        geom_core::Band::linear(geom_core::Tol::witness()).expect("the witness band"),
     );
     assert!(
         recorded.findings.is_empty() && !recorded.records.is_empty(),
@@ -336,7 +336,6 @@ fn seat_records() -> crate::ContactRecords {
                 .unwrap_or_default()
         },
         &|s| groups.get(&s).copied(),
-        geom_core::Band::linear(geom_core::Tol::witness()).expect("the witness band"),
     );
     assert!(
         recorded.findings.is_empty() && !recorded.records.is_empty(),

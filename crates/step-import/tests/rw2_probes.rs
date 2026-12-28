@@ -62,7 +62,6 @@ fn native_arc_loft() -> topo::AtRestBody<f64> {
     loft_body::<f64>(
         &[arc_section(1.0), arc_section(1.25), arc_section(1.0)],
         &stacked(&[0.0, 1.0, 2.0], 1.0),
-        &sweep::LoftMatch::InOrder,
         2,
         Tol::witness(),
     )
@@ -84,7 +83,6 @@ fn probe_dense_isoarc_residuals_at_joins() {
             loft_body::<f64>(
                 &[arc_section(1.0), arc_section(1.0), arc_section(1.0)],
                 &stacked(&[0.0, 1.0, 2.0], 1.0),
-                &sweep::LoftMatch::InOrder,
                 2,
                 Tol::witness(),
             )
@@ -97,7 +95,6 @@ fn probe_dense_isoarc_residuals_at_joins() {
             loft_body::<f64>(
                 &[half_circle_section(1.0), half_circle_section(1.0)],
                 &stacked(&[0.0, 1.0], 1.0),
-                &sweep::LoftMatch::InOrder,
                 1,
                 Tol::witness(),
             )

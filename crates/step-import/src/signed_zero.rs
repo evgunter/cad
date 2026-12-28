@@ -25,7 +25,7 @@
 //! since that arithmetic can negate or cancel an exact zero. The
 //! crate's references to `signed_zero` lead to every call site.
 //!
-//! `Within::placement` and `Within::direction` DO arithmetic —
+//! `Resolver::placement` and `Resolver::direction` DO arithmetic —
 //! `candidate - axis * along`, then `perpendicular / norm` and
 //! `ratios / norm` — and still do not call it, for a stronger reason
 //! than "they only copy". Under round-to-nearest a difference of zeros
@@ -107,7 +107,7 @@ mod tests {
         [o.x, o.y, o.z]
             .into_iter()
             .chain(
-                [m.linear().c0, m.linear().c1, m.linear().c2]
+                [m.u().get(), m.v().get(), m.w().get()]
                     .into_iter()
                     .flat_map(|c| [c.x, c.y, c.z]),
             )

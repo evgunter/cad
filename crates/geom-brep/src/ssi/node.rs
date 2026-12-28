@@ -24,10 +24,8 @@ use crate::pair_section::spline_implicit::NurbsSectionRead;
 use geom::SurfaceJet;
 use geom_core::interval::certification::Certification;
 use geom_core::interval::{certified_hi, certified_lo};
-use geom_core::k_stats::{Apart, Magnitude, decide_apart, decide_magnitude_reported};
-use geom_core::{
-    Band, Bounds, CertifiedBounds, DistanceFloor, Ends, Indeterminate, Interval, Margin, Vec3,
-};
+use geom_core::k_stats::{Magnitude, decide_magnitude_reported};
+use geom_core::{Band, Bounds, CertifiedBounds, Ends, Indeterminate, Interval, Margin, Vec3};
 
 use super::enclose::{Box3, JetOrder, NurbsBoxes, Seat, UvWindow};
 use super::exhaust::UvRect;
@@ -36,16 +34,15 @@ use super::residual::{ImplicitForm, Turns};
 /// The most times a box `K` does not fit is cut to `K ∩ X` and read
 /// again (D9, a fixed rule).
 ///
-/// Each route that spends it with the zero proved alone goes on from the box
-/// it has:
+/// **Part of the construction, and no cap** (`docs/DESIGN.md` `[failure]`),
+/// on each route that spends it with the zero proved alone:
 /// - the regularity sweep takes nothing from the box ([`Isolated::Unsettled`]):
 ///   it halves the cell, and the point is placed from a smaller one;
 /// - a point asked for by itself ([`decide`]) is placed at the centre of the
 ///   box the last round leaves, where that box decides it, and the carriers
 ///   that end there with it;
-/// - a node at a side ([`located`]) and a tangency of two analytic surfaces
+/// - a node at a side ([`located`]) and a tangency of two quadrics
 ///   ([`super::crossing`]) are read over that box as it stands.
-// work-bound: construction — the point is placed from the box reached, or from a smaller cell's
 pub(crate) const KRAWCZYK_ROUNDS: u32 = 12;
 
 /// The wall's chart as the node reading reads it: its jet over a closed
@@ -489,11 +486,8 @@ pub(crate) enum Isolated {
     /// No zero proved alone: `K` never fitted inside its box, or a
     /// reading did not certify.
     Unproved,
-    /// The box's one zero of `∇φ`, its value's greatest magnitude over
-    /// the box it contracted to past the band. That does not decide it
-    /// Zero, and does not put the point off the partner either: over a
-    /// box that stopped contracting wide, the value may straddle zero.
-    NotWithin,
+    /// The box's one zero of `∇φ`, its value decided past the band.
+    Past,
     /// The box's one zero of `∇φ`, read over the box `K` contracted to
     /// while a round still narrowed it, at the operator's round limit:
     /// where that box decides the point Zero, the decision (sound, but
@@ -587,16 +581,12 @@ fn isolate_split(
 }
 
 /// **The lone zero of `∇φ` in the box `b` decided** against `band`
-/// ([`isolate`]): decided Zero as a touch or a node, not shown within
-/// the band, or not decided.
+/// ([`isolate`]): past the band, decided Zero as a touch or a node, or
+/// not decided.
 fn read_point(jets: &Jets<'_>, phi: &ImplicitForm, b: [Interval; 2], band: Band) -> Isolated {
-    decide_read(&read(jets, phi, (b[0], b[1]), JetOrder::Second), b, band)
-}
-
-/// [`read_point`] of `at`, what is read over `b`.
-fn decide_read(at: &Read, b: [Interval; 2], band: Band) -> Isolated {
     let at_mid = (mid(b[0]), mid(b[1]));
     let undecided = Isolated::Undecided(at_mid);
+    let at = read(jets, phi, (b[0], b[1]), JetOrder::Second);
     if !at.value.is_certified() {
         return undecided;
     }
@@ -606,7 +596,7 @@ fn decide_read(at: &Read, b: [Interval; 2], band: Band) -> Isolated {
         band,
     ) {
         Ok((Magnitude::Zero, margin)) => margin,
-        Ok((Magnitude::Positive, _)) => return Isolated::NotWithin,
+        Ok((Magnitude::Positive, _)) => return Isolated::Past,
         Err(why) => return Isolated::InBand(at_mid, why.erased()),
     };
     let det = at.hessian[0][0] * at.hessian[1][1] - at.hessian[0][1] * at.hessian[1][0];
@@ -640,7 +630,6 @@ pub(crate) const NODE_END_SEED: f64 = 4.0;
 /// 1e-12, which runs past 900 s there as it does at eight parts, so
 /// whether the parts earn their reads is
 /// `work/sectarms/the-node-boxs-hessian-splits-no-longer-earn-their-reads`.
-// work-bound: unspendable — every part is read, and how wide the second derivatives are turns on how many
 pub(crate) const NODE_BOX_SPLITS: u32 = 8;
 
 /// **Whether every point of `node` stands within ε of every point of
@@ -702,10 +691,6 @@ pub(crate) fn node_end(
     (end, unit, domain): ((f64, f64), (f64, f64), UvRect),
     band: Band,
 ) -> Option<NodeEnd> {
-    #[cfg(test)]
-    if crate::pcurve_cache::mutants::node_end_unread() {
-        return None;
-    }
     let seed = NODE_END_SEED * band.escalate();
     let seeded = about(end, (seed * unit.0, seed * unit.1));
     let inside = strictly_inside(seeded, domain);
@@ -783,15 +768,6 @@ pub(crate) struct SideEnd {
 /// reading here is over a box, so a rigid map of the pair moves the
 /// step by its rounding alone.
 ///
-/// Where the step is shown past the band at every member
-/// ([`NurbsSectionRead::NodeApart`]) `φ` is not asked: the end has no node
-/// whatever it reads, and over a box its ceiling may stand past the band
-/// beside a member's Zero. A step open between the two leaves its
-/// escalation beside what `φ` reads, since some members ask and some do
-/// not.
-/// Its one caller ([`node_end`]) takes a step within ε alone, so an end
-/// answered `None` here is one that it would leave.
-///
 /// This places no node: how far the wall runs to `∇φ`'s zero is not read
 /// at the end, where the wall may be slow and fast beside it
 /// ([`located`]).
@@ -806,56 +782,13 @@ pub(crate) fn end_at_side(
         return None;
     }
     let b = [Interval::point(end.0), Interval::point(end.1)];
-    let at = read(jets, phi, (b[0], b[1]), JetOrder::Second);
-    let apart = step_floor(jets, &at, b)
-        .map(|floor| decide_apart(NurbsSectionRead::NodeApart, DistanceFloor::of(floor), band));
-    let shown = matches!(apart, Some(Ok(Apart::Shown(_))));
-    #[cfg(test)]
-    let shown = shown && !crate::pcurve_cache::mutants::node_end_value_first();
-    if shown {
-        return None;
-    }
-    let at = decide_read(&at, b, band)
+    let at = read_point(jets, phi, b, band)
         .decided()
         .filter(|d| d.kind == Kind::Node)?;
     let gradient = read(jets, phi, (b[0], b[1]), JetOrder::First).gradient;
     let y = inverse2(at.hessian.map(|row| row.map(mid)))?;
     let step = moved(jets, b, newton(y, gradient))?;
     Some(SideEnd { at, gradient, step })
-}
-
-/// **The least that each member's Newton step at `b` moves the wall's
-/// point**, in metres, `at` what is read there. The step `δ` has
-/// `H·δ = ∇φ`, so `‖δ‖ ≥ ‖∇φ‖/‖H‖`, and the wall's Jacobian `J` moves its
-/// point by at least `σ‖δ‖`, its least singular value `σ` at least
-/// `|S_u × S_v|/‖J‖` (Frobenius norms). No inverse is read, so a wall whose
-/// Hessian vanishes has one too: past every length beside a gradient, and
-/// zero without.
-fn step_floor(jets: &Jets<'_>, at: &Read, b: [Interval; 2]) -> Option<Interval> {
-    let norm = |x: &[Interval]| {
-        let squares = x.iter().map(|&x| Certification::powi(x, 2));
-        Certification::sqrt(squares.fold(Interval::point(0.0), |sum, x| sum + x))
-    };
-    let wall = jet(jets, b[0], b[1], JetOrder::First);
-    let (du, dv, area) = (wall.du, wall.dv, wall.du.cross(wall.dv));
-    let tilt = norm(&at.gradient) * norm(&[area.x, area.y, area.z]);
-    let turn = norm(&at.hessian.concat()) * norm(&[du.x, du.y, du.z, dv.x, dv.y, dv.z]);
-    let (tilt, turn) = (tilt.ends()?, turn.ends()?);
-    // An end over a divisor that vanishes: no length bounds it.
-    let over = |tilt: f64, turn: f64| {
-        if tilt <= 0.0 {
-            Interval::point(0.0)
-        } else if turn <= 0.0 {
-            Interval::from_bounds(f64::MAX, f64::INFINITY)
-        } else {
-            Interval::point(tilt) / Interval::point(turn)
-        }
-    };
-    let (least, most) = (over(tilt.lo(), turn.hi()), over(tilt.hi(), turn.lo()));
-    Some(Interval::from_bounds(
-        certified_lo(least),
-        certified_hi(most),
-    ))
 }
 
 /// `Y·g`, `y` a point matrix.
@@ -1104,10 +1037,6 @@ fn settle_reach(
     let reach = (super::ends::NODE_SETTLE_FLOOR * band.escalate() / sigma).sqrt();
     (reach.is_finite() && reach > 0.0).then_some(reach)
 }
-
-#[cfg(test)]
-#[allow(clippy::unwrap_used, clippy::expect_used)]
-mod member_rows;
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used)]

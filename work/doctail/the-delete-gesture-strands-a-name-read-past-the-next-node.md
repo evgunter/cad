@@ -2,11 +2,10 @@
 id: the-delete-gesture-strands-a-name-read-past-the-next-node
 kind: issue
 title: The delete gesture returns a carried name only through placements: a later feature that names an entity past a mirror, a draft or a second blend is stranded
-status: dispatched
+status: open
 opened: 2026-12-24
 priority: P1
 cost: M
-branch: doctail/delete-hands-over
 ---
 
 Found building the draft's document tests (PR 10322). Measured, with the

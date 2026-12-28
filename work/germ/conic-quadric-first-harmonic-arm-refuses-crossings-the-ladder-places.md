@@ -2,9 +2,8 @@
 id: conic-quadric-first-harmonic-arm-refuses-crossings-the-ladder-places
 kind: issue
 title: The conic x quadric first-harmonic arm charges the dropped second harmonic to definite crossings the ladder places
-status: closed
+status: open
 opened: 2026-10-04
-closed: 2026-12-26
 priority: P2
 cost: M
 refs: [circle-cylinder-square-arm-root-slack-charges-the-whole-term-bound, 4042]
@@ -115,12 +114,3 @@ changes, so it self-ratifies under the orchestration model.
 ## Evidence: the arm's slack is realised to within 0.6% (2026-11-20, PR 7183's review)
 
 A local sphere and wall fuzz, about 1.0M cases over 8 runs at ε 1e-6 and 1e-9. Its shape was small conics with A₂ in 0.2 to 3 bands, grazing and transverse, against spheres and walls of radius 0.05 to 2. It found no certified root past the band. But the worst certified root sat at 0.9936–0.99999 bands in every run: the first-order slack `speed·(noise + A₂)/√(−lo·hi)` is realised almost exactly, leaving no room for the second-order error it does not charge. Part 2 of this row's decided design, placing each root on the full residual and metering it without A₂, removes the A₂ term from the slack. Until it lands, a pose a hair past those draws could certify outside the band. Part 2's lane should pin the worst such pose as a row first.
-
-## Closed 2026-12-26 (ONEROUND, `oneround/conic-root-slacks`)
-
-Built as decided on 2026-11-20, without the slack: the arm decides on the
-extremes, and each root is bisected on the surface's own residual between
-them (`circle_roots::roots_between_extremes`). DL5.2 has since settled that
-the band meters no root's place, so no slack is asked. Rows:
-`conic_quadric::ellipse_rows::the_first_harmonic_arm_places_its_roots_along_the_arc`
-(every depth certified) and `bracket_rows`.

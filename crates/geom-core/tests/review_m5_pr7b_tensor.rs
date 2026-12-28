@@ -14,9 +14,8 @@
 //!   constructed adversarial geometries. A finite `bound < truth` is an
 //!   automatic MAJOR; a NaN bound is a sound refusal and is
 //!   recorded as such.
-//! - G. Degree: (9,8), (9,9) and (13,9) × cubic, composite degrees 54,
-//!   57 and 69, either side of the last binomials an `f64` holds, each
-//!   complete finite and sound.
+//! - G. Degree-budget boundary: (9,8)×cubic = 54 exactly completes
+//!   finite and sound; (9,9)×cubic = 57 is refused.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -457,10 +456,10 @@ fn falsification_battery_no_finite_bound_undercuts_truth() {
     );
 }
 
-// ---- G. the last binomials an f64 holds, and past them ----------------
+// ---- G. the degree-budget boundary ------------------------------------
 
 #[test]
-fn degrees_54_57_and_69_complete_soundly() {
+fn the_budget_boundary_54_completes_and_57_is_refused() {
     let patch = |du: usize, dv: usize| -> Surf {
         let clamp = |d: usize| {
             let mut k = vec![0.0; d + 1];
@@ -483,17 +482,18 @@ fn degrees_54_57_and_69_complete_soundly() {
         (clamp(du), clamp(dv), vec![1.0; nu * nv], vec![x, y, z])
     };
     let (p, c) = (gnarl_pcurve(), gnarl_carrier());
-    // 3·(9+8+1) = 54 reads binomials an f64 holds; 3·(9+9+1) = 57 and
-    // 3·(13+9+1) = 69 read ones none does, which enter as enclosures.
-    for (du, dv) in [(9, 8), (9, 9), (13, 9)] {
-        let s = patch(du, dv);
-        let sup = sup_of(&s, &p, &c, &[]);
-        let max = scan_max(&s, &p, &c, 30_000);
-        assert!(
-            sup.is_finite() && sup >= max,
-            "({du}, {dv}) must serve soundly: sup {sup:e}, truth {max:e}"
-        );
-    }
+    // 3·(9+8+1) = 54: under the cap (56) — must complete finite + sound.
+    let s54 = patch(9, 8);
+    let sup = sup_of(&s54, &p, &c, &[]);
+    let max = scan_max(&s54, &p, &c, 100_000);
+    assert!(
+        sup.is_finite() && sup >= max,
+        "the 54-exact case must serve soundly: sup {sup:e}, truth {max:e}"
+    );
+    // 3·(9+9+1) = 57: beyond — refused, not a panic, not a rounded weight.
+    let s57 = patch(9, 9);
+    let sup57 = sup_of(&s57, &p, &c, &[]);
+    assert!(sup57.is_nan(), "expected the budget refusal, got {sup57:e}");
 }
 
 #[test]

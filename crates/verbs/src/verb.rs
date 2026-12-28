@@ -104,24 +104,21 @@ pub struct Members {
     pub apart: topo::Apart,
 }
 
-/// **Extrudes the operand profile to a parallel plane** — the verb
+/// **Extrudes the operand profile along its sketch normal** — the verb
 /// [`Extrude::run_profile`] answers.
 ///
-/// The payload is the depth and how far the far end stands sideways, in
-/// the profile's own coordinates (`sweep::Extrusion::Distance`), always
-/// along the profile's normal: a sweep the other way is one back from its
-/// far end, which its caller places. The door's extrusion by an explicit
-/// world VECTOR is deliberately absent: no recipe spells
+/// The payload is the door's parameter list minus the operand: the
+/// depth and the side it goes toward. The door's second extrusion form —
+/// an explicit world VECTOR — is deliberately absent: no recipe spells
 /// one, so a payload for it would be a row every commitment on this
 /// vocabulary (content tag, wire spelling, Python constructor, viewer
 /// label) had to name and no document could ever reach.
 #[derive(Clone, Debug)]
 pub struct Extrude<T: Real> {
-    /// The depth, a size: the distance between the end planes.
+    /// The depth, a size (`sweep::Extrusion::Distance`).
     pub distance: T,
-    /// The far end's offset along the profile's own axes; `None` where the
-    /// extrude states none, which runs straight by construction.
-    pub slide: Option<geom_core::Vec2<T>>,
+    /// Which side of the profile plane the depth goes toward.
+    pub side: sweep::ExtrudeSide,
 }
 
 /// **Revolves the operand profile about an axis written in its own

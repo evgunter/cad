@@ -234,19 +234,25 @@ impl<T: Decide> Radius<T> {
     /// or the run's tolerance has no band.
     #[cfg(any(test, feature = "test-support"))]
     #[must_use]
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "reader door, dropped: a fixture states its surface, so the mint's run is no kernel decision"
-    )]
     #[allow(clippy::panic)]
     pub fn fixture(radius: T, tol: geom_core::Tol) -> Self {
         let band = match Band::linear(tol) {
             Ok(band) => band,
             Err(e) => panic!("the run's tolerance has no linear band: {e:?}"),
         };
-        match geom_core::k_stats::sealed(|| Self::given(radius, band)).dropped_under("F83") {
-            Ok(minted) => minted,
-            Err(e) => panic!("a fixture's radius: {e}"),
+        let size = match Size::given(radius) {
+            Ok(size) => size,
+            Err(e) => panic!("a fixture's radius is no size: {e}"),
+        };
+        // NO-DECISION: a fixture states its surface; no reader decides on this reading.
+        match radius.sign_within(band) {
+            Ok(Decided {
+                sign: Sign::Positive,
+                ..
+            }) => Self(size),
+            verdict => {
+                panic!("a fixture's radius is not decided positive on the run's band: {verdict:?}")
+            }
         }
     }
 }
@@ -264,28 +270,10 @@ impl<T: Real> Radius<T> {
         Radius::<f64>::fixture(radius, tol).lifted(&geom_core::lift::Embed)
     }
 
-    /// A size decided positive as part of another convention, its caller's
-    /// ([`crate::SpheroidRadii::least_radius`]).
-    pub(crate) fn decided(size: Size<T>) -> Self {
-        Self(size)
-    }
-
     /// The radius, a size.
     #[must_use]
     pub fn size(self) -> Size<T> {
         self.0
-    }
-
-    /// The greater of two radii, decided positive as each is.
-    #[must_use]
-    pub fn greater(self, other: Self) -> Self {
-        Self(self.0.greater(other.0))
-    }
-
-    /// The smaller of two radii, told by the value they read.
-    #[must_use]
-    pub fn lesser(self, other: Self) -> Self {
-        Self(self.0.lesser(other.0))
     }
 
     /// The radius, in meters.
@@ -359,7 +347,7 @@ mod tests {
             b.zero() + 0.9 * (b.escalate() - b.zero()),
         ] {
             let undecided = read(in_band).expect_err("a radius in the band is undecided");
-            assert_eq!(undecided.predicate, row.erased(), "{in_band:e}");
+            assert_eq!(undecided.predicate, Some(row.erased()), "{in_band:e}");
             assert!(!undecided.margin.is_invalid(), "{in_band:e}: {undecided:?}");
         }
         let poisoned = read(f64::NAN).expect_err("NaN is undecided");

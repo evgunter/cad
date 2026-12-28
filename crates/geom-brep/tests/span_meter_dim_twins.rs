@@ -108,7 +108,7 @@ fn span_meter_sample(
             pair: SurfacePair::new(s1, s2),
             selector: geom_brep::CurveSelector::Witness(witness),
         },
-        carrier: geom_brep::StatedCurve::new(carrier),
+        carrier,
         param_start: Probe(0.0),
         param_end: Probe(domain),
     };
@@ -233,7 +233,7 @@ fn a_sub_band_carrier_escalates_on_its_meter_not_its_span() {
         Err(CertifyError::Escalated { cause, .. }) => {
             assert_eq!(
                 cause.predicate,
-                geom_brep::CertifyRead::NurbsSpanMeter.erased(),
+                Some(geom_brep::CertifyRead::NurbsSpanMeter.erased()),
                 "the escalation must name the METER: {cause:?}"
             );
             assert!(

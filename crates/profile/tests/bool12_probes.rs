@@ -8,7 +8,7 @@
 //! to the TARGET, and these rows pin what that buys and what it costs:
 //!
 //! - the canonical D-shape closes in BOTH directions, one rotation per
-//!   straight closer (`.tangent().line_to` where the closing leg also
+//!   straight closer (`continue_to` where the closing leg also
 //!   continues its own run, `line_to` where it departs a corner);
 //! - the stadium closes on the tangent member, and its seam joint
 //!   carries the declared flag the verify layer re-checks;
@@ -26,7 +26,7 @@ use crate::common;
 
 use common::pinned_constructed;
 use geom_core::{Point2, Tol};
-use profile::{Bulge, ClosedLoop, End, PathError, Profile, ProfileLoop, SketchPlane, Start, start};
+use profile::{Bulge, ClosedLoop, Open, PathError, Profile, ProfileLoop, SketchPlane, Start};
 use std::f64::consts::FRAC_PI_2;
 
 fn validate_ok(l: &ProfileLoop<f64>) {
@@ -54,7 +54,8 @@ fn band() -> (f64, f64) {
 /// arrival). Two independent facts, one leg.
 fn d_shape_forward(closer: Closer) -> Result<ClosedLoop<f64>, PathError<f64>> {
     let t = Tol::witness();
-    let p = start(Point2::new(0.0, 0.0))
+    let p = Open
+        .at(Point2::new(0.0, 0.0))
         .angle(FRAC_PI_2, t)
         .unwrap()
         .line(2.0, t)
@@ -70,8 +71,8 @@ fn d_shape_forward(closer: Closer) -> Result<ClosedLoop<f64>, PathError<f64>> {
         .line_to(Point2::new(0.0, -1.0), t)
         .unwrap();
     match closer {
-        Closer::Declared => p.tangent().line_to(Start.arrives_tangent(), t),
-        Closer::Undeclared => p.tangent().line_to(Start, t),
+        Closer::Declared => p.continue_to(Start.arrives_tangent(), t),
+        Closer::Undeclared => p.continue_to(Start, t),
         Closer::UndeclaredLineTo => p.line_to(Start, t),
     }
 }
@@ -81,16 +82,16 @@ fn d_shape_forward(closer: Closer) -> Result<ClosedLoop<f64>, PathError<f64>> {
 /// arc back up, and the closing leg departing the arc's end at a CORNER
 /// while arriving straight into the entry's first side. This rotation
 /// declares the arrival ONLY — there is no departure to declare — and it
-/// is why the arrival declaration cannot be folded into `.tangent()`.
+/// is why the arrival declaration cannot be folded into `continue_to`.
 fn d_shape_reverse(closer: Closer) -> Result<ClosedLoop<f64>, PathError<f64>> {
     let t = Tol::witness();
-    let p = start(Point2::new(0.0, 0.0))
+    let p = Open
+        .at(Point2::new(0.0, 0.0))
         .angle(-FRAC_PI_2, t)
         .unwrap()
         .line(1.0, t)
         .unwrap()
-        .tangent()
-        .line_to(Point2::new(0.0, -2.0), t)
+        .continue_to(Point2::new(0.0, -2.0), t)
         .unwrap()
         .arc_to(
             Bulge {
@@ -140,7 +141,7 @@ fn the_d_shape_closes_with_the_declared_straight_arrival() {
 
 #[test]
 fn the_undeclared_d_shape_seams_keep_refusing() {
-    // FORWARD, `.tangent().line_to(Start)`: the departure is declared, so the
+    // FORWARD, `continue_to(Start)`: the departure is declared, so the
     // classification reaches the SEAM and refuses there.
     assert!(
         matches!(
@@ -187,32 +188,23 @@ fn the_undeclared_d_shape_seams_keep_refusing() {
 /// single circular arc CAN serve at both ends.
 fn stadium(declared: bool) -> Result<ClosedLoop<f64>, PathError<f64>> {
     let t = Tol::witness();
-    let p = start(Point2::new(0.0, 0.0))
+    let p = Open
+        .at(Point2::new(0.0, 0.0))
         .angle(0.0, t)
         .unwrap()
         .line(2.0, t)
         .unwrap()
         .tangent()
-        .arc_to(
-            End {
-                p: Point2::new(2.0, 2.0),
-            },
-            t,
-        )
+        .tangent_arc_to(Point2::new(2.0, 2.0), t)
         .unwrap()
         .tangent()
         .line(2.0, t)
         .unwrap()
         .tangent();
     if declared {
-        p.arc_to(
-            End {
-                p: Start.arrives_tangent(),
-            },
-            t,
-        )
+        p.tangent_arc_to(Start.arrives_tangent(), t)
     } else {
-        p.arc_to(End { p: Start }, t)
+        p.tangent_arc_to(Start, t)
     }
 }
 
@@ -257,29 +249,20 @@ fn the_undeclared_stadium_seam_keeps_refusing() {
 #[test]
 fn the_stadium_closes_in_the_other_direction_too() {
     let t = Tol::witness();
-    let closed = start(Point2::new(0.0, 0.0))
+    let closed = Open
+        .at(Point2::new(0.0, 0.0))
         .angle(0.0, t)
         .unwrap()
         .line(2.0, t)
         .unwrap()
         .tangent()
-        .arc_to(
-            End {
-                p: Point2::new(2.0, -2.0),
-            },
-            t,
-        )
+        .tangent_arc_to(Point2::new(2.0, -2.0), t)
         .unwrap()
         .tangent()
         .line(2.0, t)
         .unwrap()
         .tangent()
-        .arc_to(
-            End {
-                p: Start.arrives_tangent(),
-            },
-            t,
-        )
+        .tangent_arc_to(Start.arrives_tangent(), t)
         .expect("the mirrored stadium closes too");
     let closed = pinned_constructed(closed);
     validate_ok(&closed.clone().into_loop());
@@ -294,7 +277,8 @@ fn the_stadium_closes_in_the_other_direction_too() {
 #[test]
 fn a_both_ends_tangent_seam_no_arc_can_serve_names_the_fillet() {
     let t = Tol::witness();
-    let refused = start(Point2::new(0.0, 0.0))
+    let refused = Open
+        .at(Point2::new(0.0, 0.0))
         .angle(0.0, t)
         .unwrap()
         .line(2.0, t)
@@ -304,29 +288,14 @@ fn a_both_ends_tangent_seam_no_arc_can_serve_names_the_fillet() {
         .line(1.0, t)
         .unwrap()
         .tangent()
-        .arc_to(
-            End {
-                p: Start.arrives_tangent(),
-            },
-            t,
-        );
+        .tangent_arc_to(Start.arrives_tangent(), t);
     assert!(
         matches!(refused, Err(PathError::SeamArrivalOffDirection { .. })),
         "{refused:?}"
     );
     let msg = refused.unwrap_err().to_string();
-    assert!(msg.contains("\"fillet corner\" (`fillet`)"), "{msg}");
-    assert!(msg.contains("`arrives_tangent`"), "{msg}");
-    // The seam fillet, followed: a heading to the entry's line, rounded.
-    start(Point2::new(0.0, 0.0))
-        .angle(0.0, t)
-        .and_then(|tip| tip.line(2.0, t))
-        .and_then(|tip| tip.turn(FRAC_PI_2, t))
-        .and_then(|tip| tip.line(1.0, t))
-        .and_then(|tip| tip.toward(-3.0, -1.0, t))
-        .and_then(|tip| tip.fillet(0.05, t))
-        .and_then(|tip| tip.to(Start, t))
-        .expect("the seam fillet closes tangent at both its ends");
+    assert!(msg.contains("fillet(r)"), "{msg}");
+    assert!(msg.contains("arrives_tangent"), "{msg}");
 }
 
 // ------------------------------------------------------------------
@@ -344,7 +313,7 @@ fn tilted_close(off: f64, arm: f64) -> Result<ClosedLoop<f64>, PathError<f64>> {
     let t = Tol::witness();
     // The first leg outruns the closing one, so the seam's lever — the
     // shorter of its two legs' arms — is the closing leg's `arm`.
-    start(Point2::new(0.0, 0.0))
+    Open.at(Point2::new(0.0, 0.0))
         .angle(FRAC_PI_2, t)
         .unwrap()
         .line(2.0 + arm, t)
@@ -470,7 +439,8 @@ fn the_levered_threshold_does_not_drift_with_leg_length() {
 #[test]
 fn a_reversed_declared_arrival_is_a_cusp() {
     let t = Tol::witness();
-    let refused = start(Point2::new(0.0, 0.0))
+    let refused = Open
+        .at(Point2::new(0.0, 0.0))
         .angle(FRAC_PI_2, t)
         .unwrap()
         .line(2.0, t)
@@ -491,8 +461,7 @@ fn a_reversed_declared_arrival_is_a_cusp() {
         .unwrap()
         .line(2.0, t)
         .unwrap()
-        .tangent()
-        .line_to(Start.arrives_tangent(), t);
+        .continue_to(Start.arrives_tangent(), t);
     assert!(
         matches!(refused, Err(PathError::JunctionCusp { .. })),
         "{refused:?}"
@@ -527,7 +496,7 @@ fn the_declaration_is_what_separates_the_two_seam_spellings() {
 fn a_sharp_arc_seam_that_arrives_tangent_refuses_as_a_seam() {
     let t = Tol::witness();
     let close = |b: f64| {
-        start(Point2::new(0.0, 0.0))
+        Open.at(Point2::new(0.0, 0.0))
             .angle(0.0, t)
             .unwrap()
             .line(2.0, t)
@@ -568,7 +537,7 @@ fn a_sharp_arc_seam_that_arrives_tangent_refuses_as_a_seam() {
 fn every_zero_turn_joint_is_a_tangent_joint() {
     let t = Tol::witness();
     // The D-shape: the seam joint (0) declared by the target, the
-    // interior subdivision (3) declared by `.tangent()`.
+    // interior subdivision (3) declared by `continue_to`.
     let straight = pinned_constructed(d_shape_forward(Closer::Declared).unwrap());
     assert_eq!(straight.constructed_joints(), &[0, 3]);
     validate_ok(&straight.clone().into_loop());
@@ -579,7 +548,8 @@ fn every_zero_turn_joint_is_a_tangent_joint() {
     assert_eq!(g1.loop_.constructed_joints().len(), 4);
 
     // The sharp arc closer takes the same token.
-    let sharp = start(Point2::new(0.0, 0.0))
+    let sharp = Open
+        .at(Point2::new(0.0, 0.0))
         .angle(0.0, t)
         .unwrap()
         .line(2.0, t)
@@ -608,7 +578,8 @@ fn every_zero_turn_joint_is_a_tangent_joint() {
 
     // A STRAIGHT leg declares it exactly as an arc does: what the token
     // classifies is the joint, not the leg.
-    let by_line = start(Point2::new(0.0, 0.0))
+    let by_line = Open
+        .at(Point2::new(0.0, 0.0))
         .angle(FRAC_PI_2, t)
         .unwrap()
         .line(2.0, t)

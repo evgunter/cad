@@ -37,37 +37,3 @@ A line and an arc do it at ordinary sizes too. The review of PR 10043
 found that 309 of 12,000 triangles with one shallow arc side refuse at
 `f64` as a `NonSimple` crossing and validate at `Interval`. The cause was
 not traced; the shape is this row's.
-
-## Up to the longest radius that a profile admits (2026-12-27, ONEROUND)
-
-A profile's arc is refused past the radius that the run reads
-(`seg::length_within_reach`: 1.0 km at the least ε, 731 km at 1e-9), so
-this row's ground ends there. Inside it:
-
-- **A lens of an arc and its own chord**, 10.5 to 11.9ε wide at 0.5 to 0.9 of
-  the bound: four were drawn, and at each of ε 1.37e-12, 1e-9 and 1e-6 one
-  at least was refused `NonSimple`, `Crossing` (the run stopped at the first).
-  With the radius `f` of the bound, a distance off the circle rounds to about
-  `0.08·f·ε`, and a crossing at an angle `θ/2` to that over the angle: a chord
-  under about a fifth of the radius places its crossings coarser than ε.
-- **Pairs of a loop that share a corner**, drawn hard (angles down to
-  1e-7, radii to the bound), judged at 40 digits: of
-  6,000 at each ε, about 800 clear ones were refused as a meeting at 1.37e-12,
-  1,000 at 1e-9 and 1,560 at 1e-6.
-- **No crossing deeper than 10ε was read clear**, in 400,000 pairs, nor in
-  2.2 million certified crossings of 5.2 million pairs drawn by
-  `profile::bound_radius_fuzz`.
-
-**At everyday sizes, at ε = 1e-9, no clear pair is called a meeting.** 60,000
-pairs that share a corner exactly, a line and an arc or two arcs, with radii
-of 1 mm to 10 m, lines as long, and angles from 1e-6 up: 38,098 are clear by a
-40-digit reading, and none was refused as a crossing, a touch, a tangency or an
-overlap. 2,348 were refused undecided, each a corner within 0.25° of smooth at a
-radius near 1 mm, and nearer yet at larger ones (0.01° at 10 m). The two curves
-part there by a lobe about `r·θ²/2` deep, which is inside the band. The plainest
-such pair is a line and a 1 mm arc whose corner is 0.23° off tangent. So the
-wrong refusals are of long radii and of the least ε.
-
-The corners at ordinary sizes that a person's rounded decimals leave undecided are
-[`an-adjacent-pairs-shared-vertex-is-recomputed-as-a-root`](an-adjacent-pairs-shared-vertex-is-recomputed-as-a-root.md)'s.
-This row keeps the long radii and the least ε.

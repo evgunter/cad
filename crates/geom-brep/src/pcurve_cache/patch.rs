@@ -105,7 +105,7 @@ impl PatchClass {
     fn along<T: Real>(surface: &Surface<T>, on_ruling: impl FnOnce() -> bool) -> Option<Self> {
         match surface {
             Surface::Plane { .. } => Some(Self::Plane),
-            Surface::Cylinder { .. } | Surface::Cone(_) => Some(if on_ruling() {
+            Surface::Cylinder { .. } | Surface::Cone { .. } => Some(if on_ruling() {
                 Self::Ruling
             } else {
                 Self::Enclosed
@@ -113,11 +113,7 @@ impl PatchClass {
             Surface::Sphere { .. } | Surface::Torus { .. } | Surface::Spindle { .. } => {
                 Some(Self::Enclosed)
             }
-            // A spheroid's enclosing patch is not built.
-            Surface::EllipticCylinder { .. }
-            | Surface::Spheroid { .. }
-            | Surface::Nurbs(_)
-            | Surface::Approx(_) => None,
+            Surface::Nurbs(_) | Surface::Approx(_) => None,
         }
     }
 }
@@ -125,7 +121,7 @@ impl PatchClass {
 /// A spline chart operand of limb 2's composite, owned: its two knot
 /// vectors, weights and certified control coordinates
 /// (`ssi::certify::ChartOperand`).
-pub(crate) type Patch = (KnotVector, KnotVector, Vec<Interval>, Vec<Vec<Interval>>);
+pub(crate) type Patch = (KnotVector, KnotVector, Vec<f64>, Vec<Vec<Interval>>);
 
 /// Why no patch was formed over a window.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -177,20 +173,17 @@ pub(crate) fn patch(
             }
         }
     }
-    Ok((ku, kv, vec![Interval::from_bounds(1.0, 1.0); 4], coords))
+    Ok((ku, kv, vec![1.0; 4], coords))
 }
 
 /// The degree an enclosing patch reads each angle at.
-// work-bound: unspendable — no loop: a degree
 pub(crate) const DEGREE: usize = 6;
 
 /// The degree a window too wide for [`DEGREE`] in [`MAX_PIECES`] is read
 /// at.
-// work-bound: unspendable — no loop: a degree
 pub(crate) const WIDE_DEGREE: usize = 10;
 
 /// The most pieces an enclosing patch cuts one angle's window into.
-// work-bound: construction — the window is read at `WIDE_DEGREE`; one too wide for that as well refuses as `PatchRefusal::Pieces`
 pub(crate) const MAX_PIECES: usize = 256;
 
 /// One angle's window cut into pieces, with the cosine and sine of the
@@ -428,19 +421,26 @@ fn enclosed(
                 .collect();
             (ka, kv, controls)
         }
-        Surface::Cone(cone) => {
-            let (axis, u_ref) = (cone.axis(), cone.u_ref());
+        Surface::Cone {
+            frame: carrier_frame,
+            half_angle,
+        } => {
+            let (apex, axis, u_ref) = (
+                carrier_frame.origin(),
+                carrier_frame.axis(),
+                carrier_frame.u_ref(),
+            );
             let (kv, vs) = linear(v)?;
-            let (sa, ca) = cone.slope().sin_cos();
+            let (sa, ca) = half_angle.sin_cos();
             let reach = vs[0].abs().max(vs[1].abs());
-            let (ka, a) = Angle::over(u, mag(cone.radius()) + reach * mag(sa), target)?;
+            let (ka, a) = Angle::over(u, reach * mag(sa), target)?;
             let rad = radial(&a, frame(axis, u_ref));
             let controls: Vec<Point3<Interval>> = rad
                 .iter()
                 .flat_map(|&r| {
                     vs.map(|w| {
                         let w = Interval::from_bounds(w, w);
-                        cone.ruling_base(r) + (axis * ca + r * sa) * w
+                        apex + (axis * ca + r * sa) * w
                     })
                 })
                 .collect();
@@ -509,11 +509,7 @@ fn enclosed(
                 .collect();
             (ka, kb, controls)
         }
-        Surface::Plane { .. }
-        | Surface::EllipticCylinder { .. }
-        | Surface::Spheroid { .. }
-        | Surface::Nurbs(_)
-        | Surface::Approx(_) => {
+        Surface::Plane { .. } | Surface::Nurbs(_) | Surface::Approx(_) => {
             unreachable!("an enclosing patch is a curved analytic chart's (`PatchClass::along`)")
         }
     };
@@ -523,5 +519,5 @@ fn enclosed(
         controls.iter().map(|p| p.y).collect(),
         controls.iter().map(|p| p.z).collect(),
     ];
-    Ok((ku, kv, vec![Interval::from_bounds(1.0, 1.0); count], coords))
+    Ok((ku, kv, vec![1.0; count], coords))
 }

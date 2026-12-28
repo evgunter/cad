@@ -39,7 +39,7 @@ fn param_rect_doc(x0: f64) -> ProfileDoc {
         .unwrap()
         .doc;
     let loop_ = LoopProgram::Chain(vec![
-        ProgramStep::Start([len(1.0), len(0.0)]),
+        ProgramStep::At([len(1.0), len(0.0)]),
         ProgramStep::LineTo(ProgramTarget::Point([len(2.0), len(0.0)])),
         ProgramStep::LineTo(ProgramTarget::Point([len(2.0), len(1.0)])),
         ProgramStep::LineTo(ProgramTarget::Point([x0e(), len(1.0)])),
@@ -49,7 +49,7 @@ fn param_rect_doc(x0: f64) -> ProfileDoc {
         .apply(
             &DocEdit::InsertNode {
                 node: Box::new(Node::Profile(ProfileProgram {
-                    loops: vec![loop_.into()],
+                    loops: vec![loop_],
                     ids: Vec::new(),
                     on: None,
                 })),
@@ -64,7 +64,6 @@ fn param_rect_doc(x0: f64) -> ProfileDoc {
             node: Box::new(Node::Extrude {
                 profile: crate::fixture::newest(&doc).into(),
                 distance: len(1.0),
-                slide: editor_core::straight(),
             }),
             fresh: Vec::new(),
         },
@@ -178,7 +177,7 @@ fn circle_radius_edit_keeps_names() {
             .apply(
                 &DocEdit::InsertNode {
                     node: Box::new(Node::Profile(ProfileProgram {
-                        loops: vec![LoopProgram::circle(0.0, 0.0, r).unwrap().into()],
+                        loops: vec![LoopProgram::circle(0.0, 0.0, r).unwrap()],
                         ids: Vec::new(),
                         on: None,
                     })),
@@ -193,7 +192,6 @@ fn circle_radius_edit_keeps_names() {
                 node: Box::new(Node::Extrude {
                     profile: crate::fixture::newest(&doc).into(),
                     distance: len(1.0),
-                    slide: editor_core::straight(),
                 }),
                 fresh: Vec::new(),
             },
@@ -317,7 +315,7 @@ fn hole_circle_anchor_recovers_reversal() {
         .apply(
             &DocEdit::InsertNode {
                 node: Box::new(Node::Profile(ProfileProgram {
-                    loops: vec![outer.into(), hole.into()],
+                    loops: vec![outer, hole],
                     ids: Vec::new(),
                     on: None,
                 })),
@@ -333,7 +331,6 @@ fn hole_circle_anchor_recovers_reversal() {
                 node: Box::new(Node::Extrude {
                     profile: crate::fixture::newest(&doc).into(),
                     distance: len(1.0),
-                    slide: editor_core::straight(),
                 }),
                 fresh: Vec::new(),
             },

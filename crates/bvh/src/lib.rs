@@ -5,9 +5,7 @@
 //! below are the roster, and LIVE/INTENDED is the truth of each):
 //!
 //! - **Boolean edge×face sweep** candidate generation — LIVE since
-//!   M5 PR 8 (`topo::boolean::reduce`). The boolean's searches for face
-//!   pairs ask two operands' trees together
-//!   ([`Bvh::searched_pairs`]).
+//!   M5 PR 8 (`topo::boolean::reduce`).
 //! - **At-rest census pre-filter** — LIVE (`topo::census`): one tree
 //!   per entity class over a body's vertices, `Line` edges and planar
 //!   faces, and the five vertex-granular coincidence sweeps examine
@@ -131,5 +129,5 @@ pub mod tree;
 pub mod test_support;
 
 pub use aabb::{Aabb, Axis};
-pub use ray::{Beam, Ray, RayCandidate};
+pub use ray::{Ray, RayCandidate};
 pub use tree::{Bvh, LEAF_SIZE};

@@ -53,7 +53,6 @@ fn plate() -> (ProfileDoc, RecipeNodeId) {
         Node::Extrude {
             profile: p.into(),
             distance: len(0.5),
-            slide: editor_core::straight(),
         },
     )
 }
@@ -271,7 +270,6 @@ fn a_mirror_plane_off_another_construction_refuses_at_the_door() {
         Node::Extrude {
             profile,
             distance: len(1.0),
-            slide: editor_core::straight(),
         },
     );
     let (space_a, space_b) = (fixture::space(&doc, plate), fixture::space(&doc, other));
@@ -315,7 +313,6 @@ fn a_re_target_strands_a_mirror_and_it_refuses_at_evaluation() {
         Node::Extrude {
             profile: other.into(),
             distance: len(1.0),
-            slide: editor_core::straight(),
         },
     );
     let (doc, block) = fixture::on_frame(
@@ -330,7 +327,6 @@ fn a_re_target_strands_a_mirror_and_it_refuses_at_evaluation() {
         Node::Extrude {
             profile: block.into(),
             distance: len(1.0),
-            slide: editor_core::straight(),
         },
     );
     let (doc, copy) = fixture::stood_in(doc, block, plate);
@@ -351,7 +347,7 @@ fn a_re_target_strands_a_mirror_and_it_refuses_at_evaluation() {
         &editor_core::DocEdit::SetParam {
             node: copy,
             slot: editor_core::SlotId::Operand(OperandSlot::Space),
-            value: editor_core::SlotValue::from(Operand::Var(fixture::space(&doc, other))),
+            value: editor_core::SlotValue::Read(Operand::Var(fixture::space(&doc, other))),
             fresh: Vec::new(),
         },
         Tol::witness(),
@@ -669,7 +665,6 @@ fn c_shape() -> (ProfileDoc, RecipeNodeId) {
         Node::Extrude {
             profile: p.into(),
             distance: len(0.5),
-            slide: editor_core::straight(),
         },
     )
 }
@@ -834,7 +829,6 @@ fn extruded_profile(profile: ProfileProgram<Formula>) -> (ProfileDoc, RecipeNode
         Node::Extrude {
             profile: p.into(),
             distance: len(0.5),
-            slide: editor_core::straight(),
         },
     )
 }
@@ -1162,7 +1156,7 @@ fn wall_on(ev: &Evaluation<f64>, slab: RecipeNodeId, y: f64) -> StableName {
 fn a_rectangles_mirror_across_its_wall_proves_every_row() {
     for x in [0.5, 2.0] {
         let (doc, plate) = extruded_profile(ProfileProgram {
-            loops: vec![LoopProgram::rectangle(1.25, 0.5, 1.5, 1.0).unwrap().into()],
+            loops: vec![LoopProgram::rectangle(1.25, 0.5, 1.5, 1.0).unwrap()],
             ids: Vec::new(),
             on: None,
         });

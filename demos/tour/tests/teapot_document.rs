@@ -70,7 +70,7 @@ fn line_to(x: f64, y: f64) -> ProgramStep<Formula> {
 /// solid lid, [`R_VENT`] its annular twin.
 fn lid_meridian(bore: f64) -> LoopProgram<Formula> {
     LoopProgram::Chain(vec![
-        ProgramStep::Start(lpt(bore, LID_BASE)),
+        ProgramStep::At(lpt(bore, LID_BASE)),
         line_to(R_FLANGE, LID_BASE),
         line_to(R_NECK, Y_FLANGE),
         ProgramStep::ArcTo(ProgramArcData::Center {
@@ -127,7 +127,7 @@ fn sharp_lid_in(
     let profile = insert(
         &mut doc,
         Node::Profile(ProfileProgram {
-            loops: vec![lid_meridian(bore).into()],
+            loops: vec![lid_meridian(bore)],
             ids: Vec::new(),
             on: None,
         }),
@@ -138,12 +138,12 @@ fn sharp_lid_in(
         Node::Revolve {
             profile: profile.into(),
             axis: pncad::document::Pose2Def::moved(
-                pncad::document::SketchAxis::Y,
+                pncad::document::SketchAxis::X,
                 [
                     Formula::zero(Dimension::Length),
                     Formula::zero(Dimension::Length),
                 ],
-                Formula::zero(Dimension::Angle),
+                Formula::turn_over(4).expect("a quarter turn"),
             )
             .into(),
             angle: ang(TAU),
@@ -428,7 +428,7 @@ fn one_request_builds_the_kernels_body() {
                 }
                 Ok(Surface::Plane { .. }) => "plane".to_owned(),
                 Ok(Surface::Cylinder { .. }) => "cylinder".to_owned(),
-                Ok(Surface::Cone(_)) => "cone".to_owned(),
+                Ok(Surface::Cone { .. }) => "cone".to_owned(),
                 Ok(Surface::Sphere { .. }) => "sphere".to_owned(),
                 _ => "?".to_owned(),
             })
@@ -681,8 +681,7 @@ fn a_split_carries_a_held_slits_band() {
         Node::Profile(ProfileProgram {
             loops: vec![
                 LoopProgram::polygon([(1.0, 0.0), (2.0, 0.0), (2.0, 1.0), (1.0, 1.0)])
-                    .expect("finite corners")
-                    .into(),
+                    .expect("finite corners"),
             ],
             ids: Vec::new(),
             on: None,

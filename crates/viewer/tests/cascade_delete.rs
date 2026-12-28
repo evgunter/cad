@@ -51,7 +51,6 @@ fn die_shaped(tol: Tol) -> Die {
         Node::Extrude {
             profile: blank_profile.into(),
             distance: common::len(0.04),
-            slide: pncad::document::straight(),
         },
         tol,
     );
@@ -61,7 +60,6 @@ fn die_shaped(tol: Tol) -> Die {
         Node::Extrude {
             profile: pip_profile.into(),
             distance: common::len(0.004),
-            slide: pncad::document::straight(),
         },
         tol,
     );

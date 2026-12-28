@@ -311,7 +311,8 @@ fn a_ball_against_a_cone_face_is_the_section_passs() {
             "the ball inside is apart"
         );
     }
-    let cone_face = |f: topo::FaceKey| matches!(cone.face_surface(f), Ok(geom::Surface::Cone(_)));
+    let cone_face =
+        |f: topo::FaceKey| matches!(cone.face_surface(f), Ok(geom::Surface::Cone { .. }));
     let pairs: Vec<String> = topo::test_support::no_crossings_section_report(
         BooleanOp::Union,
         &cone,

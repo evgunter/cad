@@ -12,10 +12,6 @@
 
 mod common;
 
-#[path = "adapter.rs"]
-mod adapter;
-#[path = "bearingplate.rs"]
-mod bearingplate;
 #[path = "blend1_r1_wall6_probes.rs"]
 mod blend1_r1_wall6_probes;
 #[path = "bracket.rs"]
@@ -46,6 +42,8 @@ mod lanes_at_the_nominal;
 mod lily;
 #[path = "loft_junctions.rs"]
 mod loft_junctions;
+#[path = "mate7a_r2_probes.rs"]
+mod mate7a_r2_probes;
 #[path = "mcplate.rs"]
 mod mcplate;
 #[path = "projectbox.rs"]
@@ -60,8 +58,6 @@ mod scene_body_delta;
 mod skinned;
 #[path = "snowman.rs"]
 mod snowman;
-#[path = "soapdish.rs"]
-mod soapdish;
 #[path = "teapot.rs"]
 mod teapot;
 #[path = "teapot_document.rs"]
@@ -84,5 +80,7 @@ mod verbs_teapot_r2_probes;
 mod verbs_torus_vessel;
 #[path = "wall_jets.rs"]
 mod wall_jets;
+#[path = "walls.rs"]
+mod walls;
 
 test_utils::every_suite_file_is_aggregated!();

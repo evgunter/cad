@@ -2,12 +2,12 @@
 id: censusread
 kind: program
 title: CENSUSREAD — the census's own reads at rest: the confirm passes and screens, the edge-in-face and curve-touch lanes, the self-touch links, and the material sides a record cites
-status: active
+status: ready
 opened: 2026-11-25
 group: kernel/boolean/contact
 prefix: censusread/
 tag: (CENSUSREAD orchestrator)
-paths: [crates/topo/src/census.rs, crates/topo/src/census/*, crates/topo/src/link.rs, crates/topo/src/link/*, crates/topo/src/contact_verify.rs]
+paths: [crates/topo/src/census.rs, crates/topo/src/census/*, crates/topo/src/link.rs, crates/topo/src/link/*, crates/topo/src/boolean/contact_verify.rs]
 keep_out: [opened 2026-11-25 when CONTACTHOLD closed (docs/doc-ledger/contacthold-leaves-the-tracker.md) - its census and link rows moved here by git mv with ids unchanged, ATREST owns what a contact record is and the stage 4 I and stage 5 C closers on the same census.rs - this track owns how the census reads the cells a record or a sweep hands it, HELDRECORDS owns which records a finished body holds and carries - a row here that turns out to need a record a producer does not mint belongs there, census.rs and census/* are shared with ATREST and HELDRECORDS - run scripts/work.py territory on your branch and announce the seam in the PR where the changes are coupled]
 ---
 
@@ -28,5 +28,6 @@ reads are wrong, too wide or silent:
   records whose confirms read no side.
 
 Opened 2026-11-25 from CONTACTHOLD's census rows
-(`docs/doc-ledger/contacthold-leaves-the-tracker.md`). Slate and order: `work/censusread/plan.md`; narrative in
+(`docs/doc-ledger/contacthold-leaves-the-tracker.md`). No P0 or P1 is on
+the slate. Slate and order: `work/censusread/plan.md`; narrative in
 `work/censusread/log.md`.

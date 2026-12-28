@@ -17,7 +17,7 @@
 //! cell asserts what its captions claim inside its own narration — the
 //! tour's usual posture: a cell panics when the kernel stops doing
 //! what it narrates — so the exit-0 contract here carries those
-//! findings, and no unit row drives the same study again.
+//! findings, and no unit row drives the same 512-leaf study again.
 //!
 //! The tour has no clean-refusal exit. Every typed refusal it can meet
 //! on the scene path is a panic by construction (`run_body` panics on

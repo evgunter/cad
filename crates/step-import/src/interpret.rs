@@ -58,7 +58,7 @@ geom_core::decisions! {
         /// the side's first: Zero makes the side that one point.
         CollapsedSide,
         /// Whether a printed carrier lies on the description built for it: how
-        /// far it stands off the built carrier over its trim (`on_built::printed_on`),
+        /// far it stands off the built carrier over its trim (`build::description_gap`),
         /// read at the file's band.
         EdgeOnDescription,
         /// What the section of an edge's two surfaces decides on (how they
@@ -92,11 +92,6 @@ geom_core::decisions! {
         /// farthest a point of the session box moves under its motion, read at
         /// the file's band (Zero takes the identity).
         PlacementIdentity,
-        /// Whether the two ways to read a pair of placements that the
-        /// representations list crosswise place a part alike: the farthest a
-        /// point of the session box stands between them, read at the file's
-        /// band (only Zero is alike).
-        PlacementReadings,
         /// Whether two planes an edge lies on cross: the sine of their normals'
         /// angle levered at the faces' run from below, read at the file's band.
         PlanesCross,
@@ -110,18 +105,6 @@ geom_core::decisions! {
         /// a chord): Zero determines no candidate; in band and apart go on to
         /// the certificate, which does not rest on the answer.
         RecognizedConditioning,
-        /// How far an edge runs round a recognized kind past one whole turn, in
-        /// metres along it: Zero keeps the kind, whose chart has one period to
-        /// image the edge on.
-        RecognizedPeriod,
-        /// Whether an edge's printed points fix a plane: the farthest that any
-        /// stands off the line from its start to the farthest,
-        /// read at the file's band. Only apart fixes one.
-        PrintedPlane,
-        /// Whether an edge's printed plane, put through its built start, holds
-        /// its built end: the end's distance off it, read at the run's band.
-        /// Zero keeps the plane; otherwise it is leaned to hold both.
-        PrintedPlaneAtTheEnd,
         /// A recognized kind's certified residual against the file's statement
         /// (a NURBS patch or carrier promoted to an analytic one): Zero promotes.
         RecognizedResidual,
@@ -179,7 +162,7 @@ geom_core::decisions! {
         /// read for unit length within its rounding.
         LineDirectionUnit,
         /// The K row a placement frame's two directions are decided under where
-        /// `build_axes` mints it.
+        /// `build_axes` mints it ([`crate::NormalizationKind::PlacementReMinted`]).
         PlacementAxes,
         /// A recognized circle's frame: its plane's normal, a direction already,
         /// and its seam radial's part square to it, each length read at the
@@ -336,13 +319,6 @@ impl FileBand {
         self.run_eps
     }
 
-    /// Whether healing that moved a surface by at most `by` metres may have
-    /// moved it past the run's ε, so that the surface no longer reads at the
-    /// run's band as the file's own numbers do.
-    pub(crate) fn moves(self, by: f64) -> bool {
-        by.is_nan() || by > self.run_eps
-    }
-
     /// The band itself, for a kernel reading that takes one.
     pub(crate) fn band(self) -> Band {
         self.band
@@ -352,13 +328,7 @@ impl FileBand {
     /// decision `name`. A gap the band cannot read (a non-finite gap) is
     /// [`Read::InBand`]: nothing is decided from it.
     pub(crate) fn read(self, name: Reading, gap: f64) -> Read {
-        Self::read_at(name, gap, self.band)
-    }
-
-    /// [`Self::read`] at `band`: the run's own, for a reading that chooses
-    /// a form by whether it holds as it will be built.
-    pub(crate) fn read_at(name: Reading, gap: f64, band: Band) -> Read {
-        match k_stats::decide(name, Margin::of(gap.abs()), band) {
+        match k_stats::decide(name, Margin::of(gap.abs()), self.band) {
             Ok(sign) if sign.is_zero() => Read::Zero,
             Ok(_) => Read::Apart,
             Err(_) => Read::InBand,
@@ -467,60 +437,6 @@ impl FileBand {
                 },
             )
         })
-    }
-
-    /// **The cylinder a conic sweeps**, stated by the file at `id`: minted
-    /// by the kernel's door for a cylinder over a conic on the file's band.
-    ///
-    /// **A circle, written as one or as an ellipse whose semi-axes the file
-    /// states equal**, sweeps a wall that is circular or elliptic as that
-    /// door reads it ([`geom::Surface::swept_from_conic`]): square to its
-    /// plane it is a circular cylinder, and leaned by so little that the
-    /// circle still rises by at most half of ε along it, one that the wall
-    /// leaves by the square of that rise over four radii.
-    ///
-    /// **Any other ellipse's is elliptic**, however nearly round
-    /// ([`geom::Surface::elliptic_from_conic`]). A circular stand-in may
-    /// leave it by up to a quarter of ε, and the edges of the faces on it
-    /// are not read here, so nothing shows that the stand-in holds them.
-    ///
-    /// The file may draw the conic anywhere along the wall, so the point that
-    /// its axis is held at is brought into the session box, as a stated
-    /// cylinder's is ([`geom_core::stored_point`]).
-    ///
-    /// # Errors
-    ///
-    /// [`Refusal::LengthUnread`] where the vector runs in the conic's
-    /// plane, as far as the band tells: the swept strip has no width there.
-    pub(crate) fn swept_wall(
-        self,
-        id: u64,
-        conic: &dyn geom::Conic<f64>,
-        along: geom_core::UnitVec3<f64>,
-    ) -> Result<geom::Surface<f64>, crate::StepImportError> {
-        const WHAT: &str = "the narrow half-width of an extruded conic's wall, which must be \
-                            positive: the extrusion runs along the conic's own plane";
-        let (a, b) = conic.semi_axes();
-        // The file's own two numbers, compared as it states them.
-        let door = if a == b {
-            geom::Surface::swept_from_conic
-        } else {
-            geom::Surface::elliptic_from_conic
-        };
-        let swept = door(conic, along, geom_core::SizeRole::Computed, self.band);
-        let mut wall = swept.map_err(|_| {
-            let lean = conic.axis().dot(along.get()).abs();
-            self.refused(id, self.length_unread(WHAT, a.min(b) * lean))
-        })?;
-        if let geom::Surface::Cylinder { frame, .. }
-        | geom::Surface::EllipticCylinder { frame, .. } = &mut wall
-        {
-            *frame = frame.with_origin(geom_core::stored_point::of_line(
-                frame.origin(),
-                frame.axis(),
-            ));
-        }
-        Ok(wall)
     }
 
     /// **A torus's radii**, the file's numbers at `id` in metres, minted as the
@@ -650,29 +566,16 @@ impl FileBand {
     /// ([`Refusal::EvidenceMiss`]) or in it ([`Refusal::MissInBand`]),
     /// and none offers a finer ε_in.
     pub(crate) fn agree(self, name: Reading, gap: f64) -> Result<(), Refusal> {
-        self.agree_within(name, gap, || AgreesAt::TheMiss)
-    }
-
-    /// [`Self::agree`] of a gap proved to be `gap` at least, which reads as
-    /// one as `agrees_at` says, asked only of a miss.
-    pub(crate) fn agree_within(
-        self,
-        name: Reading,
-        gap: f64,
-        agrees_at: impl FnOnce() -> AgreesAt,
-    ) -> Result<(), Refusal> {
-        let (reading, miss) = (name, gap.abs());
+        let miss = gap.abs();
         match self.read(name, gap) {
             Read::Zero => Ok(()),
             Read::InBand => Err(Refusal::MissInBand {
-                reading,
+                reading: name,
                 miss,
-                agrees_at: agrees_at(),
             }),
             Read::Apart => Err(Refusal::EvidenceMiss {
-                reading,
+                reading: name,
                 miss,
-                agrees_at: agrees_at(),
             }),
         }
     }
@@ -732,50 +635,6 @@ pub(crate) fn ambiguous_ending(
     )
 }
 
-/// **What is known of the ε_in that reads a miss as one.** It is said of
-/// the misses found and of nothing else: a file that is read at it may still
-/// refuse, at an edge no reading came to or on another question.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub enum AgreesAt {
-    /// The miss itself, which is computed.
-    TheMiss,
-    /// The miss is what is proved of the distance, so an ε_in at it need not
-    /// read the two as one: `eps_in` does.
-    Found {
-        /// Past a certified bound of every miss found of a printed curve
-        /// from its edge's description, over the edges of the file, in
-        /// metres.
-        eps_in: f64,
-        /// What this refusal stands before, where another edge of the file
-        /// refused too.
-        rest: Rest,
-    },
-    /// The miss is what is proved of the distance, and no ε_in is offered:
-    /// the escalation of a band that reads the two as one would reach the
-    /// edge's own length, so it is no want of exactness.
-    AsLongAsTheEdge,
-    /// The miss is what is proved of the distance, and no ε_in is offered:
-    /// none is known, or the built edge runs out behind the printed one,
-    /// which is its shape.
-    NotOffered,
-    /// The miss is what is proved of the distance, and no ε_in is offered:
-    /// the printed curve leaves the edge that its two vertices bound, past one
-    /// of them or the other way round a loop.
-    LeavesItsEnds,
-}
-
-/// **What a miss with an ε_in is told in place of**, the edges read after it
-/// ([`AgreesAt::Found`]): the later of these where there are several.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-pub enum Rest {
-    /// No other refusal, of the edges read.
-    Nothing,
-    /// A refusal on something else than such a miss.
-    Refusal,
-    /// Another such miss, for which no ε_in is offered.
-    Miss,
-}
-
 /// **An interpretation refusal** (D7): the file's evidence read at its
 /// band says no description, or more than one. Each names the reading,
 /// the distance in metres, and (with the file's ε_in the error carries)
@@ -789,11 +648,8 @@ pub enum Refusal {
     EvidenceMiss {
         /// The reading (its decision).
         reading: Reading,
-        /// The miss, in metres: where it is enclosed and not computed, what
-        /// is proved of it.
+        /// The miss, in metres.
         miss: f64,
-        /// The ε_in at which it reads as one, where one is known.
-        agrees_at: AgreesAt,
     },
     /// **A miss in band**: two of the file's statements that must agree
     /// for its reading to hold lie in the band the file is read at, so
@@ -802,11 +658,8 @@ pub enum Refusal {
     MissInBand {
         /// The reading (its decision).
         reading: Reading,
-        /// The miss, in metres: where it is enclosed and not computed, what
-        /// is proved of it.
+        /// The miss, in metres.
         miss: f64,
-        /// The ε_in at which it reads as one, where one is known.
-        agrees_at: AgreesAt,
     },
     /// **An in-band ambiguity**: the distance lies in the band the file
     /// is read at, `(e, K·e)` for `e` the larger of ε_in and the run's ε,
@@ -851,11 +704,11 @@ pub enum Refusal {
     },
     /// **A cone's semi-angle no surface holds**, whatever ε_in is: the
     /// file's number in radians (its plane-angle unit applied), read by
-    /// [`geom::ConeSlope::from_half_angle`], whose refusal tells that value
-    /// exactly and says which end of the range it fails, so the range is the
+    /// [`geom::HalfAngle`]'s mint, whose refusal tells that value exactly
+    /// and says which end of the range it fails, so the range is the
     /// type's and is stated nowhere else.
     HalfAngle {
-        /// The door's refusal.
+        /// The mint's refusal.
         refusal: geom::HalfAngleRefusal,
     },
     /// **Two statements that read as one where the act needs them
@@ -925,63 +778,7 @@ pub enum Refusal {
     },
 }
 
-/// How a miss is said: a proved one, which reads as one only past it, as
-/// what it is at least.
-fn at_least(agrees_at: AgreesAt) -> &'static str {
-    match agrees_at {
-        AgreesAt::TheMiss => "",
-        AgreesAt::Found { .. }
-        | AgreesAt::AsLongAsTheEdge
-        | AgreesAt::NotOffered
-        | AgreesAt::LeavesItsEnds => "at least ",
-    }
-}
-
 impl Refusal {
-    /// Whether this is a printed curve's miss of its edge's description.
-    pub(crate) fn is_printed_miss(&self) -> bool {
-        matches!(
-            self,
-            Self::EvidenceMiss {
-                reading: Reading::EdgeOnDescription,
-                ..
-            } | Self::MissInBand {
-                reading: Reading::EdgeOnDescription,
-                ..
-            }
-        )
-    }
-
-    /// The distance of such a miss, and what is said of the ε_in that reads
-    /// it as one.
-    pub(crate) fn printed_miss(&self) -> Option<(f64, AgreesAt)> {
-        match *self {
-            Self::EvidenceMiss {
-                miss, agrees_at, ..
-            }
-            | Self::MissInBand {
-                miss, agrees_at, ..
-            } if self.is_printed_miss() => Some((miss, agrees_at)),
-            _ => None,
-        }
-    }
-
-    /// The ε_in found for a miss, and what it stands before
-    /// ([`AgreesAt::Found`]).
-    pub(crate) fn found(&mut self) -> Option<(&mut f64, &mut Rest)> {
-        match self {
-            Self::EvidenceMiss {
-                agrees_at: AgreesAt::Found { eps_in, rest },
-                ..
-            }
-            | Self::MissInBand {
-                agrees_at: AgreesAt::Found { eps_in, rest },
-                ..
-            } => Some((eps_in, rest)),
-            _ => None,
-        }
-    }
-
     /// The refusal of an edge whose section escalated at the file's band
     /// with `cause` under a run of ε `run_eps`, where the margin is a point
     /// value.
@@ -1000,7 +797,7 @@ impl Refusal {
     /// refusal quotes none and offers neither.
     fn unmeasured(&self) -> Option<Reading> {
         let (reading, finite) = match *self {
-            Self::EvidenceMiss { reading, miss, .. } | Self::MissInBand { reading, miss, .. } => {
+            Self::EvidenceMiss { reading, miss } | Self::MissInBand { reading, miss } => {
                 (reading, miss.is_finite())
             }
             Self::Ambiguous { reading, gap, .. }
@@ -1033,26 +830,16 @@ impl Refusal {
             );
         }
         match *self {
-            Self::EvidenceMiss {
-                reading,
-                miss,
-                agrees_at,
-            } => format!(
-                "the file's statements miss each other by {}{} m ({reading}), past the band it is \
+            Self::EvidenceMiss { reading, miss } => format!(
+                "the file's statements miss each other by {} m ({reading}), past the band it is \
                  read at (its declared coincidence distance ε_in = {} m)",
-                at_least(agrees_at),
                 Readable(miss),
                 Readable(eps_in)
             ),
-            Self::MissInBand {
-                reading,
-                miss,
-                agrees_at,
-            } => format!(
-                "the file's statements miss each other by {}{} m ({reading}), in the band it is \
+            Self::MissInBand { reading, miss } => format!(
+                "the file's statements miss each other by {} m ({reading}), in the band it is \
                  read at (its declared coincidence distance ε_in = {} m), where whether they \
                  agree is undecided",
-                at_least(agrees_at),
                 Readable(miss),
                 Readable(eps_in)
             ),
@@ -1159,50 +946,11 @@ impl Refusal {
             return format!("Recourse: {lever} from a valid model");
         }
         match *self {
-            Self::EvidenceMiss {
-                miss, agrees_at, ..
-            }
-            | Self::MissInBand {
-                miss, agrees_at, ..
-            } => {
-                let wider = |eps_in: f64| {
-                    format!(
-                        "Recourse: {lever}, or, if the file is less exact than it declares, \
-                         import with ε_in ≥ {} m",
-                        Readable(eps_in)
-                    )
-                };
-                match agrees_at {
-                    AgreesAt::TheMiss => wider(miss),
-                    AgreesAt::Found { eps_in, rest } => {
-                        let rest = match rest {
-                            Rest::Nothing => {
-                                "which reads every such miss found as one (the file may still \
-                                 refuse on something else)"
-                            }
-                            Rest::Refusal => {
-                                "which reads every such miss found as one (another edge of the \
-                                 file refuses on something else)"
-                            }
-                            Rest::Miss => {
-                                "which does not read the whole file: another edge misses, and no \
-                                 ε_in is offered for it"
-                            }
-                        };
-                        format!("{}, {rest}", wider(eps_in))
-                    }
-                    AgreesAt::AsLongAsTheEdge => format!(
-                        "Recourse: {lever}; no ε_in is offered, since the band of one that read \
-                         the miss as one would reach the edge's own length"
-                    ),
-                    AgreesAt::NotOffered => format!("Recourse: {lever}"),
-                    AgreesAt::LeavesItsEnds => format!(
-                        "The printed curve runs past one of the edge's two vertices, or the other \
-                         way round between them. Recourse: {lever} with a curve that stays between \
-                         them"
-                    ),
-                }
-            }
+            Self::EvidenceMiss { miss, .. } | Self::MissInBand { miss, .. } => format!(
+                "Recourse: {lever}, or, if the file is less exact than it declares, import with \
+                 ε_in ≥ {} m",
+                Readable(miss)
+            ),
             Self::Ambiguous {
                 gap, k, run_eps, ..
             } => ambiguous_ending(lever, (gap, k), run_eps, eps_in),
@@ -1297,16 +1045,8 @@ mod tests {
         let (k, run_eps) = (10.0, 1e-9);
         for bad in [f64::NAN, f64::INFINITY] {
             for refusal in [
-                Refusal::EvidenceMiss {
-                    reading,
-                    miss: bad,
-                    agrees_at: crate::AgreesAt::TheMiss,
-                },
-                Refusal::MissInBand {
-                    reading,
-                    miss: bad,
-                    agrees_at: crate::AgreesAt::TheMiss,
-                },
+                Refusal::EvidenceMiss { reading, miss: bad },
+                Refusal::MissInBand { reading, miss: bad },
                 Refusal::Ambiguous {
                     reading,
                     gap: bad,

@@ -34,13 +34,7 @@ bracket is now a theorem (`decide_3_split_rows_interval.rs`).
    at the three ε rows, and name what is over the band at each.
 2. Store the new brackets (below), and correct `m10_10_pins_interval`'s
    header, which still gives the plate's old ceiling (0.2631) and three
-   ε-relative documents. The same old plate figure stands in
-   `crates/geom-core/src/sym.rs`'s module header (its M10-10 table and the
-   paragraphs under it), in `crates/geom-core/src/k_stats.rs`'s account of
-   that walk, as "the plate certifies 0.24–0.26" in `sym.rs`'s table of
-   mechanisms (the row for rule D with A/B per node), and as `plate_s` in `decide_6_read_cost_interval.rs`. The drive
-   puts it at 0.625, between 0.625008 and 0.625009 at the default ε (DEMOS,
-   2026-12-26).
+   ε-relative documents.
 3. If an identity still bounds one, file that identity by name. If none
    does, close this and the clause in ERROR-DESIGN E12.
 
@@ -49,18 +43,3 @@ bracket is now a theorem (`decide_3_split_rows_interval.rs`).
 ## Merged from `the-pads-and-the-brackets-stored-ceilings-are-stale`
 
 `m10_9_pins_interval`'s `measured_studies` stores `certifies_at` / `refuses_at` for the pad (3.151e3 / 3.152e3) and the bracket (3.870e2 / 7.624e2) that the drive does not agree with: measured 2026-11, the pad's ceiling was 1.114e3 and the bracket's 6.02e2. No row caught it because the gating rows ask a replay for its refusal, and a replay settles by recourse what a drive refuses. Store the re-measured brackets, and make one gating row drive each study in one leaf: certified at `certifies_at`, not certified at `refuses_at`.
-
-## Read 2026-12-26 (nothing run)
-
-- `m10_9_pins_interval`'s `measured_studies` now names a bound beside each stored end: the link by `CertifyRead::MappedSource` (4.395e2; see the next section), the bracket and the pad both by `profile::Gate::ArcSpan`, in the profile's validation. These are comments and were not checked against a drive.
-- If they hold, the bracket and the pad share one bound. That gate is decided in `profile`'s `seg.rs`, on the `ArcSpan::Chord { apex, span_chord }` arm, so a re-measure can start there for both.
-- Items 2 and 3 are still owed: the stored ends are unchanged (link 3.029e2 / 4.395e2, bracket 3.870e2 / 7.624e2, pad 3.151e3 / 3.152e3), and `m10_10_pins_interval`'s header still gives 0.2631.
-- That header also cites `m10_10_the_plates_ceiling_is_dependency_widening_not_a_flip`, while the file's test is `m10_10_the_plates_ceiling_is_the_flip`.
-
-## The link's stored end is stale (2026-12-26)
-
-The drive certifies the link's study whole at 1e6·ε, the widest tried, at ε 1e-9:
-with the shipped rules alone and with the drive's own dials, with the tangent arc's
-split read as main reads it and on its decided side (PR 11301). So
-`refuses_at: 4.395e2` is no bound, and its comment in `measured_studies` names none
-now. Item 1 asks for its ceiling past 1e6·ε, if it has one.

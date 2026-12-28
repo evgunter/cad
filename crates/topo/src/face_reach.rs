@@ -2,7 +2,7 @@
 //! reading over a face divides its angular residuals by ([`face_extent`]),
 //! its cover's far distance ([`crate::cover::face_reach_from`]). The
 //! reaches along an axis and against a cone's axis are the cover's too
-//! ([`crate::cover::axial_range`], [`crate::cover::cone_region_reach`]).
+//! ([`crate::cover::face_axial_range`], [`crate::cover::cone_face_reach`]).
 
 use geom_core::{Band, Lever};
 
@@ -90,8 +90,9 @@ mod tests {
         for phi in [0.2, core::f64::consts::FRAC_PI_4, 1.2, -0.2, -1.2] {
             let (body, face, vertex) = crate::test_support_fixtures::oblique_rim_wall(phi);
             let at = body.resolve_vertex_point(vertex, Proven);
-            let cover = crate::cover::face_cover(&body, face, wband()).unwrap();
-            let (below, above) = crate::cover::axial_range(&cover, at, geom_core::Vec3::unit_z());
+            let (below, above) =
+                crate::cover::face_axial_range(&body, face, at, geom_core::Vec3::unit_z(), wband())
+                    .unwrap();
             let euclid = face_extent(&body, vertex, face, wband()).unwrap().length();
             let bulge = 2.0 * phi.tan().abs();
             let (far, near) = if phi > 0.0 {
@@ -171,7 +172,7 @@ mod tests {
                         pair: geom_brep::SurfacePair::new(wall, rim_plane),
                         selector: geom_brep::CurveSelector::Witness(carrier.mid_point(0.0, t1)),
                     },
-                    carrier: geom_brep::StatedCurve::new(carrier.clone()),
+                    carrier: carrier.clone(),
                     param_start: 0.0,
                     param_end: t1,
                 },

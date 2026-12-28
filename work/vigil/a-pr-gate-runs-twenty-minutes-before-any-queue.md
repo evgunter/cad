@@ -3,12 +3,11 @@ id: a-pr-gate-runs-twenty-minutes-before-any-queue
 kind: issue
 title: A PR's gate takes twenty minutes of running time with no queue at all, so the latency alarm cannot be reliably green
 opened: 2026-12-23
-status: closed
+status: review
 priority: P0
 cost: H
 branch: vigil/gate-long-pole
 pr: 9964
-closed: 2026-12-26
 ---
 
 The nightly's `PR CI latency (alarm)` reads the median wall-clock of a day's
@@ -137,36 +136,3 @@ included): median 10.1 minutes, p90 43.6, 357 runs; over the last four hours
 6.2 and 25.7. A PR job waited 1 minute at the median over the last two. Merged
 by then: the probe and closure caps (9834, 9864), a day of busy mode, PRs 9985
 and 10037; not yet 9964. It closes when the scheduled nightly's alarm is green.
-
-## Corrected: 2026-12-24
-
-The alarm was green on 12-24, at 5.5 minutes, and does not close this row. It
-counted the runs of draft PRs, which end in a minute having run nothing, and it
-read only the newest 1,000 runs, about nine hours. The figure above has the
-same faults. Runs that did work, minutes from creation to their last update:
-
-| window | median | p90 | runs |
-|---|---|---|---|
-| the 24 hours to 12-23 13:46Z | 42.6 | | |
-| the 24 hours before the 12-24 nightly | 28.3 | | 300 |
-| 12-24 00:00Z to 18:25Z | 22.1 | 56.7 | 281 |
-| 12-25 00:30Z to 18:25Z | 16.3 | 26.1 | 145 |
-
-PR 10839 mends both: `scripts/ci-busy.py latency --limit 20` gives the figure at
-any time. The first night to go by is one whose 24 hours all follow its merge,
-since earlier drafts carry no label. The last window is that day's, short of
-its first hours, and a quiet one: half the runs of the window above.
-
-## Closed: 2026-12-26
-
-The scheduled nightly's alarm (run 51902506956) read 16.4 minutes at the median,
-p90 32.5, over 199 runs that did work in 24 hours. That is under its 20, on the
-first night whose 24 hours all follow the draft label. The 24 hours to 12-26
-18:28Z, a busier day, read 19.3 (p90 53.3, 288 runs), so the margin is thin: the
-alarm says when it is gone, and the repo's own 15-minute bar is not met by this.
-
-Four draft runs of the 24 hours carried no label (51876342191, 51761289927,
-51855069172, 51758213219). They ended in about a minute having run nothing, and
-a second reading of those hours gives a median of 16.6 with them and 16.7
-without. Why they had none was not
-looked for.

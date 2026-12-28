@@ -314,8 +314,6 @@ fn a_box(rng: &mut Rng, np: usize) -> Vec<(f64, f64)> {
 
 #[derive(Default, Debug)]
 struct Counts {
-    /// Signs the early form settled: below the threshold, and above.
-    early_decided: [u64; 2],
     graphs: u64,
     nodes: u64,
     held_read: u64,
@@ -491,39 +489,6 @@ fn review_a_decision_through_a_place_is_every_members_at_that_place() {
     );
 }
 
-/// The root of `g` in two spellings, one less the other, and a small
-/// moving term: `√(root²) − |root| + 100·ε·x`. The rules make the first two
-/// one, so only the early form reads the small term from under the root's
-/// width.
-fn in_two_spellings(_: &mut Rng, g: &mut Vec<Op>) {
-    let root = g.len() - 1;
-    g.extend([
-        Op::Powi(root, 2),
-        Op::Sqrt(root + 1),
-        Op::Abs(root),
-        Op::Sub(root + 2, root + 3),
-        Op::L(100.0 * Tol::witness().eps()),
-        Op::Mul(0, root + 5),
-        Op::Add(root + 4, root + 6),
-    ]);
-}
-
-/// **What the early form settles is each member's own**: the rows above
-/// over margins that hold their root in two spellings, which the door's
-/// other two methods mostly leave open. Red where an early form is
-/// another real than its expression, and where the door settles a sign
-/// that some member has not. The run at a fixed seed holds the floors: the early
-/// form settles both signs there.
-#[test]
-fn a_sign_settled_on_the_early_form_is_every_members() {
-    decisions_over_the_box_are_every_members(0xEA12, in_two_spellings);
-    let k = decisions_drawn_from(0x5EED | 1, 100, in_two_spellings);
-    assert!(
-        k.early_decided.iter().all(|&n| n > 0),
-        "the early form settled no margin of one of the signs: {k:?}"
-    );
-}
-
 /// Whether the last node of `g` reads a place.
 fn reaches_a_place(g: &[Op]) -> bool {
     let mut seen = vec![false; g.len()];
@@ -561,20 +526,14 @@ fn reaches_a_place(g: &[Op]) -> bool {
     false
 }
 
-/// The body of the rows above: `over` rewrites each drawn graph
+/// The body of the two rows above: `over` rewrites each drawn graph
 /// before it is read.
 fn decisions_over_the_box_are_every_members(
     salt: u64,
     over: impl Fn(&mut Rng, &mut Vec<Op>),
 ) -> Counts {
     let (seed, n) = seeds();
-    decisions_drawn_from(seed ^ salt, n, over)
-}
-
-/// [`decisions_over_the_box_are_every_members`] over `n` graphs drawn from
-/// `seed`.
-fn decisions_drawn_from(seed: u64, n: u64, over: impl Fn(&mut Rng, &mut Vec<Op>)) -> Counts {
-    let mut rng = Rng(seed);
+    let mut rng = Rng(seed ^ salt);
     let mut k = Counts::default();
     let mut fails: Vec<String> = Vec::new();
     for gi in 0..n {
@@ -623,18 +582,10 @@ fn decisions_drawn_from(seed: u64, n: u64, over: impl Fn(&mut Rng, &mut Vec<Op>)
                 let v = eval::<S>(&g, &params(&bx));
                 let m = v[root + 2];
                 let alone = m.own_number().sign_within(band());
-                let read = m.sign_within(band());
-                (alone, read, read_counts().expect("a session").by_early)
+                (alone, m.sign_within(band()))
             });
             k.asks += 1;
-            let (alone, Ok(d), by_early) = out else {
-                continue;
-            };
-            match d.sign {
-                Sign::Negative => k.early_decided[0] += by_early,
-                Sign::Positive => k.early_decided[1] += by_early,
-                Sign::Zero => {}
-            }
+            let (alone, Ok(d)) = out else { continue };
             if alone.is_err() {
                 k.door_decided += 1;
                 k.door_decided_through_a_place += u64::from(reaches_a_place(&g));
@@ -992,7 +943,3 @@ fn review_the_read_one_chosen_band_lost_stays_settled() {
     });
     assert_eq!(out.ok(), Some(Sign::Positive));
 }
-
-#[cfg(test)]
-#[path = "early_form_rows.rs"]
-mod early_form;

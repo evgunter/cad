@@ -15,7 +15,7 @@ use std::collections::BTreeSet;
 
 use crate::common;
 use pncad::document::{
-    Bodies, BodyRead, Doc, Node, NodeErrorKind, Operand, ProfileProgram, RecipeNodeId,
+    Bodies, BodyRead, Doc, Frame, Node, NodeErrorKind, Operand, ProfileProgram, RecipeNodeId,
 };
 use pncad::geom_core::Tol;
 use viewer::nodes::RowStatus;
@@ -38,31 +38,21 @@ fn world_block(
         Node::Extrude {
             profile: profile.into(),
             distance: common::len(depth),
-            slide: pncad::document::straight(),
         },
         tol,
     );
     common::world_copy(&doc, body, tol)
 }
 
-/// The side of [`pocketed`]'s block.
+/// The block side, and a block `SIDE` square and `SIDE` tall at the
+/// origin, with a pocket sunk up into it from its bottom face: the
+/// document, the block and the pocketed block.
 const SIDE: f64 = 0.02;
 
-/// A block [`SIDE`] square and [`SIDE`] tall at the origin, with a pocket
-/// sunk up into it from its bottom face by a box whose walls are splines,
-/// so that its rim says no side of that face: the document, the block and
-/// the pocketed block.
 fn pocketed(name: &str, tol: Tol) -> (Doc<ProfileProgram>, RecipeNodeId, RecipeNodeId) {
     let doc = Doc::empty_derived(name, tol);
     let (doc, block) = world_block(&doc, [0.0, 0.0], [SIDE, SIDE], SIDE, tol);
-    let outline = vec![
-        (0.001, 0.015),
-        (0.005, 0.015),
-        (0.005, 0.019),
-        (0.001, 0.019),
-    ];
-    let (doc, pocket) = crate::fixture::spline_walled(doc, outline, SIDE / 2.0);
-    let (doc, pocket) = common::world_copy(&doc, pocket, tol);
+    let (doc, pocket) = world_block(&doc, [0.001, 0.015], [0.004, 0.004], SIDE / 2.0, tol);
     let (doc, pocketed) = common::inserted(
         &doc,
         Node::Subtract {
@@ -160,12 +150,7 @@ fn a_pair_cut_lights_its_tools_faces_on_its_stand_in() {
     );
 
     let scene = index
-        .scene_marked(
-            &session.display_view(),
-            &BTreeSet::new(),
-            &mark.faces,
-            &std::collections::BTreeMap::new(),
-        )
+        .scene_marked(&session.display_view(), &BTreeSet::new(), &mark.faces)
         .expect("a scene");
     let flagged: BTreeSet<u32> = scene
         .flags()
@@ -426,7 +411,7 @@ fn the_site_follows_a_free_moved_stand_in() {
         SessionOp::BeginFreeMove { node: body },
         SessionOp::PreviewFreeMove {
             node: body,
-            frame: editor_core::test_support::shift([0.0, 0.0, lift]).into(),
+            frame: Frame::translation([0.0, 0.0, lift]),
         },
     ] {
         let outcome = session.perform(op.clone());
@@ -587,7 +572,6 @@ fn a_site_on_one_copy_is_lit_on_that_copy_alone() {
         Node::Extrude {
             profile: profile.into(),
             distance: common::len(SIDE),
-            slide: pncad::document::straight(),
         },
         tol,
     );
@@ -679,8 +663,8 @@ fn a_failed_profiles_callout_stands_on_its_lit_place_and_moves_with_it() {
         &mut session,
         SessionOp::AddProfile {
             loops: vec![
-                common::rectangle_at([0.0, 0.0], 0.08, 0.05).into(),
-                common::circle_at([0.04, 0.0], 0.0125).into(),
+                common::rectangle_at([0.0, 0.0], 0.08, 0.05),
+                common::circle_at([0.04, 0.0], 0.0125),
             ],
         },
     );
@@ -705,7 +689,7 @@ fn a_failed_profiles_callout_stands_on_its_lit_place_and_moves_with_it() {
         "the right side's middle: {anchor:?}"
     );
     let (doc, _) = session.landed_pair().expect("landed");
-    let said = viewer::marks::site_said(&mark, doc, Some(&Hovered::Outline(profile)))
+    let said = viewer::marks::site_said(&mark, doc, Some(&Hovered::Profile(profile)))
         .expect("a hover on the outline says where it failed");
     assert!(said.contains("failed"), "{said}");
 
@@ -743,7 +727,7 @@ fn a_failed_profiles_callout_stands_on_its_lit_place_and_moves_with_it() {
         SessionOp::BeginFreeMove { node: cube },
         SessionOp::PreviewFreeMove {
             node: cube,
-            frame: editor_core::test_support::shift([0.0, 0.0, lift]).into(),
+            frame: Frame::translation([0.0, 0.0, lift]),
         },
     ] {
         let outcome = session.perform(op.clone());
@@ -856,8 +840,8 @@ fn driven_a_selected_failed_profile_shows_its_site_beside_the_pick() {
         &mut session,
         SessionOp::AddProfile {
             loops: vec![
-                common::rectangle_at([0.12, 0.0], 0.08, 0.05).into(),
-                common::circle_at([0.16, 0.0], 0.0125).into(),
+                common::rectangle_at([0.12, 0.0], 0.08, 0.05),
+                common::circle_at([0.16, 0.0], 0.0125),
             ],
         },
     );
@@ -983,7 +967,7 @@ fn a_stand_in_that_is_only_its_lit_point_has_an_outline_to_pick() {
     let profile = common::session_insert(
         &mut session,
         SessionOp::AddProfile {
-            loops: vec![common::circle_at([0.03, 0.0], 0.0).into()],
+            loops: vec![common::circle_at([0.03, 0.0], 0.0)],
         },
     );
     session.pump();

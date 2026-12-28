@@ -3,8 +3,8 @@
 //!
 //! Each mate pins a copy's relative pose to a COSET: a representative
 //! pose times a residual SE(3) subgroup, the target pose's symmetry.
-//! The subgroups are the closure of the pose kinds' symmetries (D10: a
-//! point, a direction, an axis, a plane, a pivot, a flag, a frame) under
+//! The subgroups are the closure of the five pose kinds' symmetries
+//! (D10: a point, a direction, an axis, a plane, a frame) under
 //! intersection, ten families — [`Subgroup::Se3`],
 //! [`Subgroup::Planar`], [`Subgroup::Cylindrical`],
 //! [`Subgroup::Prismatic`], [`Subgroup::Revolute`],
@@ -38,7 +38,6 @@ use geom_core::k_stats::decide;
 use geom_core::linalg::{Point3, UnitVec3, UnitVec3Error};
 use geom_core::predicate::{Band, Indeterminate, Margin, Sign};
 
-use super::reach::Reached;
 use super::solve::SolveScalar;
 use super::{LeverRefusal, TargetAxis};
 use crate::pose::PoseValue;
@@ -253,12 +252,6 @@ impl SubgroupFamily {
         }
     }
 
-    /// How many turns it leaves beside its slides.
-    #[must_use]
-    pub fn turns(self) -> usize {
-        usize::from(self.dimension()) - self.slides()
-    }
-
     /// **Whether a residual of this family leaves `coord`** (D10
     /// `[placement.values]`): the one question a value is asked of its
     /// bundle, the solve's own ([`super::solve`]). Where no direction is
@@ -270,13 +263,12 @@ impl SubgroupFamily {
     }
 
     /// **Whether a mate of this family fixes one direction** — a plane,
-    /// an axis, a pivot or a direction, each leaving the one turn about
-    /// it: the families whose mate a bundle's value chart is read on
-    /// ([`super::read_back`]). A point fixes none, a flag and a frame
-    /// every one.
+    /// an axis or a direction: the families whose mate a bundle's value
+    /// chart is read on ([`super::read_back`]). A point fixes none, a
+    /// frame every one.
     #[must_use]
     pub fn fixes_one_direction(self) -> bool {
-        self.turns() == 1
+        matches!(self, Self::Planar | Self::Cylindrical | Self::Parallel)
     }
 
     /// The family's name, for messages and table rows.
@@ -375,8 +367,7 @@ impl SubgroupFamily {
 /// motions the value is a frame known up to, the one a mate on it
 /// folds. A point forgets rotation about itself, a direction
 /// translation and spin about itself, an axis slide and spin along its
-/// line, a plane in-plane motion about its normal, a pivot spin about
-/// its axis, a flag slide along its line, and a frame nothing
+/// line, a plane in-plane motion about its normal, and a frame nothing
 /// ([`crate::PoseValue`]'s arms; [`crate::VarKind::symmetry`] names
 /// their families, read off the same table).
 pub trait PoseSymmetry<T: Real> {
@@ -502,12 +493,7 @@ impl<T: Real> Coset<T> {
 /// finite, so such a margin is never infinite for want of range, which
 /// `Decide` would read as maximally definite.
 #[derive(Debug, Clone, Copy, PartialEq, PartialOrd)]
-pub struct Arm {
-    /// The least arm of any member of the box that it speaks for.
-    least: f64,
-    /// The longest; the same number where the arm is one for the run.
-    longest: f64,
-}
+pub struct Arm(f64);
 
 impl Arm {
     /// **The one door a lever is formed through**: the copy's reach
@@ -520,56 +506,27 @@ impl Arm {
     /// is not a number, or is a length whose sixteenfold square
     /// overflows the format.
     pub fn of(parts: f64, datum: f64) -> Result<Self, LeverRefusal> {
-        Self::over(Reached::exactly(parts), Reached::exactly(datum))
-    }
-
-    /// [`Self::of`] over a box, each half read at its two ends.
-    ///
-    /// # Errors
-    ///
-    /// As [`Self::of`], of the longest arm.
-    pub(crate) fn over(parts: Reached, datum: Reached) -> Result<Self, LeverRefusal> {
         let arm = parts + datum;
-        if (arm.farthest.powi(2) * 16.0).is_finite() {
-            Ok(Self {
-                least: arm.least,
-                longest: arm.farthest,
-            })
+        if (arm.powi(2) * 16.0).is_finite() {
+            Ok(Self(arm))
         } else {
-            Err(LeverRefusal::OutOfRange {
-                parts: parts.farthest,
-                datum: datum.farthest,
-            })
+            Err(LeverRefusal::OutOfRange { parts, datum })
         }
     }
 
-    /// The arm, in metres: over a box its longest member's.
+    /// The arm, in metres.
     pub fn get(self) -> f64 {
-        self.longest
-    }
-
-    /// The arm taken `times` over.
-    ///
-    /// # Errors
-    ///
-    /// As [`Self::of`].
-    pub(crate) fn times(self, times: f64) -> Result<Self, LeverRefusal> {
-        let once = Reached {
-            least: self.least,
-            farthest: self.longest,
-        };
-        Self::over(once.map(|arm| times * arm), Reached::NOWHERE)
+        self.0
     }
 
     /// **The arm as a lever**: a bound read off the resolved origins, so
     /// it stays `f64` and a margin levered at it carries it as its
-    /// allowance ([`geom_core::Margin::levered_between`]); it never becomes
-    /// a `T`. Unsourced: an `f64` sum no extent read spells.
-    pub fn lever(self) -> geom_core::ArmEnds {
+    /// allowance ([`geom_core::Margin::levered_at`]); it never becomes a
+    /// `T`. Unsourced: an `f64` sum no extent read spells.
+    pub fn lever(self) -> geom_core::Lever<f64> {
         // Unsourced lever: the copy's reach plus the poses' distances from their
         // origins, an `f64` sum no extent read spells.
-        let [least, longest] = [self.least, self.longest].map(geom_core::Lever::unsourced);
-        geom_core::ArmEnds::new(least, longest)
+        geom_core::Lever::unsourced(self.0)
     }
 
     /// **The session box's diameter, `times` over** (the geom-core
@@ -596,12 +553,9 @@ impl Arm {
         Self::of(times * reach(reach(0.0)), 0.0)
     }
 
-    /// The longer of two arms at each member.
+    /// The longer of two arms, which is one of them.
     pub fn max(self, other: Self) -> Self {
-        Self {
-            least: self.least.max(other.least),
-            longest: self.longest.max(other.longest),
-        }
+        Self(self.0.max(other.0))
     }
 
     /// **Whether an angle can be decided over this arm at `band`.** A
@@ -616,22 +570,16 @@ impl Arm {
     /// turn moves no point it reads past the band
     /// (`mate::value::DatumChart::decided`, `mate::value::FaceChart::decided`).
     ///
-    /// Over a box the longest arm is asked, so a refusal holds for every
-    /// member. A box that passes may have a member whose own arm is within
-    /// the threshold, which alone would refuse here, and a decision over
-    /// the box may still answer `Zero`: at the longest arm, so for that
-    /// member too, whose turn moves no point past the band.
-    ///
     /// # Errors
     ///
     /// [`LeverRefusal::BelowZeroBand`], carrying the arm and the
     /// threshold, when the arm is at or below `band.zero()`.
     pub fn decides_over(self, band: Band) -> Result<Self, LeverRefusal> {
-        if self.longest > band.zero() {
+        if self.0 > band.zero() {
             Ok(self)
         } else {
             Err(LeverRefusal::BelowZeroBand {
-                arm: self.longest,
+                arm: self.0,
                 zero: band.zero(),
             })
         }
@@ -663,7 +611,7 @@ fn parallel<T: SolveScalar>(
     u: UnitVec3<T>,
     v: UnitVec3<T>,
     band: Band,
-    lever: geom_core::ArmEnds,
+    lever: geom_core::Lever<f64>,
 ) -> Result<Option<UnitVec3<T>>, Indeterminate> {
     match UnitVec3::new_scaled(u.get().cross(v.get()), lever, MateRead::AxesParallel, band) {
         Ok(line) => Ok(Some(line)),
@@ -685,13 +633,13 @@ fn perpendicular<T: SolveScalar>(
     u: UnitVec3<T>,
     n: UnitVec3<T>,
     band: Band,
-    lever: geom_core::ArmEnds,
+    lever: geom_core::Lever<f64>,
 ) -> Result<Option<T>, Indeterminate> {
     let cosine = u.get().dot(n.get());
     Ok(
         match decide(
             MateRead::AxisNormalPerpendicular,
-            Margin::levered_between(cosine, lever),
+            Margin::levered_at(cosine, lever),
             band,
         )
         .map_err(Escalation::erased)?
@@ -991,19 +939,6 @@ pub(crate) fn stands_on(
         ) => {
             let v = off(PoseValue::plane_foot(*n, *c), PoseValue::plane_foot(*m, *d));
             every([along(*n, *m), zero(Margin::of(v.dot(m.get())))])
-        }
-        (PoseValue::Pivot { point: p, dir: d }, PoseValue::Pivot { point: q, dir: e }) => {
-            every([along(*d, *e), zero(Margin::norm3(off(*p, *q)))])
-        }
-        // The line's direction and the normal kept keep the side.
-        (PoseValue::Flag(f), PoseValue::Flag(g)) => {
-            let (l, m) = (f.line(), g.line());
-            let (v, e) = (off(l.foot(), m.foot()), m.dir().get());
-            every([
-                along(l.dir(), m.dir()),
-                along(f.normal(), g.normal()),
-                zero(Margin::norm3(v - e * v.dot(e))),
-            ])
         }
         // Two axes kept keep the third.
         (PoseValue::Frame(f), PoseValue::Frame(g)) => every([

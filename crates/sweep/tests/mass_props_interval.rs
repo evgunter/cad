@@ -53,16 +53,8 @@ fn check(body: &Body<Interval>, what: &str, volume: f64, area: f64) {
         topo::test_support::pinned_resolution(Tol::witness()),
     )
     .expect("interval mass properties must compute");
-    assert_encloses(
-        &format!("{what} volume"),
-        props.enclosure.volume_bracket(),
-        volume,
-    );
-    assert_encloses(
-        &format!("{what} area"),
-        props.enclosure.area_bracket(),
-        area,
-    );
+    assert_encloses(&format!("{what} volume"), props.enclosure.volume, volume);
+    assert_encloses(&format!("{what} area"), props.enclosure.surface_area, area);
 }
 
 #[test]
@@ -77,7 +69,10 @@ fn l_prism_interval_encloses_closed_forms() {
     ]);
     let body = extrude(
         &validated(vec![lp]),
-        Extrusion::straight(Interval::from_f64(1.0), ExtrudeSide::Along),
+        Extrusion::Distance {
+            depth: Interval::from_f64(1.0),
+            side: ExtrudeSide::Along,
+        },
         Tol::witness(),
     )
     .unwrap()
@@ -168,7 +163,7 @@ fn f64_value_within_interval_enclosure() {
     .expect("the measured body")
     .met()
     .expect("the measured body")
-    .volume_bracket();
+    .volume;
 
     let lp_f = bulge_loop(vec![
         (Point2::new(0.0, -1.0), 1.0),

@@ -410,7 +410,6 @@ fn rules_named(name: &str) -> SymRules {
         // The cost breakdown: rule D alone, and rules A/B per node alone.
         "d_only" => SymRules {
             trig_of_atan: true,
-            root_angles: true,
             ..SymRules::without_the_algebra()
         },
         "ab_only" => SymRules {
@@ -437,7 +436,6 @@ fn rules_named(name: &str) -> SymRules {
         // `d_top_only` (rule D with the top site, no per-node walk).
         "d_top_only" => SymRules {
             trig_of_atan: true,
-            root_angles: true,
             sqrt_square: true,
             pythagoras: true,
             ..SymRules::without_the_algebra()
@@ -830,9 +828,8 @@ fn m10_10_leaf_cost_with_and_without_the_algebra() {
         // so the cost of each rule alone is one env var away. The two
         // rules columns run one attempt per rung (`m10_8_harness::dials`,
         // `SymRetry::none()`); the LADDER columns run the "on" rules with
-        // the kept-atom ladder (`SymRetry::kept_atom`), with the drive's
-        // (that and its ring attempt), and with the two masks in the
-        // other order, so what the ladder costs a
+        // the measured retry ladder (`SymRetry::kept_atom`) and with
+        // its two masks in the other order, so what the ladder costs a
         // leaf is its own differential. `CAD_M10_10_TAKES` (default 1)
         // times each column that many times and prints the fastest.
         let takes: usize = std::env::var("CAD_M10_10_TAKES")
@@ -855,13 +852,6 @@ fn m10_10_leaf_cost_with_and_without_the_algebra() {
                 "ON + the ladder     ",
                 editor_core::drive::SymbolicDials {
                     retry: ladder,
-                    ..crate::m10_8_harness::dials(on)
-                },
-            ),
-            (
-                "ON + the drive's    ",
-                editor_core::drive::SymbolicDials {
-                    retry: editor_core::drive::DEFAULT_SYM_RETRY,
                     ..crate::m10_8_harness::dials(on)
                 },
             ),

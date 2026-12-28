@@ -34,7 +34,6 @@ use super::profile;
 /// square factors a kernel's coefficients actually carry (dimensions,
 /// small integer ratios, the squares a norm leaves) without a
 /// factorisation at every mint.
-// work-bound: unspendable — every prime is tried, and the square of one past them stays under its root
 const SMALL_PRIMES: &[u32] = &[
     3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47, 53, 59, 61, 67, 71, 73, 79, 83, 89, 97,
 ];
@@ -312,9 +311,7 @@ fn isqrt_u128(n: u128) -> Option<u128> {
     if x == 0 {
         x = 1;
     }
-    // work-bound: unspendable — every step runs, and the two loops below end at the root from anywhere
-    const STEPS: u32 = 8;
-    for _ in 0..STEPS {
+    for _ in 0..8 {
         x = (x + n / x) / 2;
     }
     while x.checked_mul(x).is_none_or(|s| s > n) {
@@ -365,7 +362,6 @@ pub(super) struct Rat {
 /// (degree 12 in a 53-bit nominal, ~640 bits) does NOT fit: that is
 /// the measured trade, recorded on M10's closed
 /// `plate-rim-residual-needs-the-wide-coefficient-ring`.
-// work-bound: construction — a form with a wider coefficient is frozen; the symbolic question reads it, and what it leaves unproved is built by its other spelling
 pub(super) const COEFF_BITS: u64 = 256;
 
 // **The bound the ring is actually checked against on this thread** —
@@ -449,19 +445,6 @@ impl Rat {
         if num.is_zero() {
             return Some(Self::zero());
         }
-        let bound = coeff_bound();
-        if bound > COEFF_BITS {
-            // The dear step is the gcd below: a step for some bits of either
-            // half, over the words of the longer.
-            let words = |half: &Int| half.bits().div_ceil(64);
-            let (n, d) = (words(&num), words(&den));
-            let gcd = !den.is_one();
-            super::form::spend(if gcd { (n + d) * n.max(d) } else { 1 });
-            if gcd && super::form::spent_out() {
-                super::form::refused(super::form::Refusal::Budget);
-                return None;
-            }
-        }
         let (num, den) = if den.is_negative() {
             (num.neg(), den.neg())
         } else {
@@ -489,6 +472,7 @@ impl Rat {
             super::form::refused(super::form::Refusal::Ring);
             return None;
         };
+        let bound = coeff_bound();
         if num.bits() > bound || den.bits() > bound {
             #[cfg(feature = "sym-profile-testing")]
             {
@@ -496,7 +480,6 @@ impl Rat {
                 profile::note(profile::FreezeCause::Coefficient);
             }
             super::form::refused(super::form::Refusal::Ring);
-            super::form::ring_stopped();
             return None;
         }
         #[cfg(feature = "sym-profile-testing")]
@@ -558,7 +541,6 @@ impl Rat {
                 #[cfg(feature = "sym-profile-testing")]
                 profile::note(profile::FreezeCause::Coefficient);
                 super::form::refused(super::form::Refusal::Ring);
-                super::form::ring_stopped();
                 return None;
             }
             Some(r.num.shl(k))
@@ -723,9 +705,7 @@ impl Rat {
             return None;
         }
         let (mut lo, mut hi) = (v, v);
-        // work-bound: unspendable — every step runs, and each opens the bracket further
-        const OPENED: u32 = 4;
-        for _ in 0..OPENED {
+        for _ in 0..4 {
             lo = lo.next_down();
             hi = hi.next_up();
         }

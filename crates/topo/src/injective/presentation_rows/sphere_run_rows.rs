@@ -101,7 +101,6 @@ impl Arcs {
             extent: None,
             walk: None,
             facts: None,
-            posed: false,
         }
         .with_tier_3_read()
     }
@@ -328,7 +327,6 @@ fn a_run_a_turn_long_in_the_cell_is_not_read() {
         extent: None,
         walk: None,
         facts: None,
-        posed: false,
     }
     .with_tier_3_read();
     let local = both_arcs();

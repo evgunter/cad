@@ -24,6 +24,7 @@ it, so a grep for the frontier misses them:
 - `SharedRim`
 - `ChordOffRim`
 - `MemberEdgeTied`
+- `ClosedCarrierUnread`
 - `CarrierUnplaced`
 
 ## Next

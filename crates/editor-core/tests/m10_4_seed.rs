@@ -187,21 +187,20 @@ fn width_slab(w: f64) -> (ProfileDoc, editor_core::VarId) {
         def: editor_core::VarDecl::Free(continuous(w)),
     });
     let chain = LoopProgram::Chain(vec![
-        ProgramStep::Start([len(0.0), len(0.0)]),
+        ProgramStep::At([len(0.0), len(0.0)]),
         ProgramStep::LineTo(ProgramTarget::Point([param("w"), len(0.0)])),
         ProgramStep::LineTo(ProgramTarget::Point([param("w"), len(1.0)])),
         ProgramStep::LineTo(ProgramTarget::Point([len(0.0), len(1.0)])),
         ProgramStep::LineTo(ProgramTarget::Start),
     ]);
     let p = r.insert(Node::Profile(ProfileProgram {
-        loops: vec![chain.into()],
+        loops: vec![chain],
         ids: Vec::new(),
         on: None,
     }));
     let slab = r.insert(Node::Extrude {
         profile: p.into(),
         distance: len(1.0),
-        slide: editor_core::straight(),
     });
     // Segment 3 is the x = 0 wall, segment 1 the x = w wall (chain
     // order: bottom, right, top, left).
@@ -404,7 +403,7 @@ fn the_seed_is_exactly_one_and_zero_by_construction() {
         &editor_core::Seeding::one(var(&doc, "hole_r")),
     )
     .expect("hole_r is continuous");
-    let binding = |n: &'static str| match *env.binding(var(&doc, n)).expect("bound") {
+    let binding = |n: &'static str| match env.bindings[&var(&doc, n)] {
         ParamValue::Continuous { value, .. } => value,
         ParamValue::Count(_) => panic!("{n} is continuous"),
     };

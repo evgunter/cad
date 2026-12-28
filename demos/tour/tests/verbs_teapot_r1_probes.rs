@@ -15,7 +15,7 @@ use pncad::sweep::ExtrudeSide;
 use pncad::authoring::{p2, validated};
 use pncad::geom::{Curve3, Surface};
 use pncad::geom_core::{Point2, Point3, Tol, Vec2};
-use pncad::prelude::{Start, start};
+use pncad::prelude::{Open, Start};
 use pncad::profile::{ConstructedLoop, SketchPlane};
 use pncad::sweep::{Extrusion, Revolution, RevolveAxis, extrude, revolve};
 use pncad::topo::readback::euler_counts;
@@ -39,7 +39,10 @@ fn revolved(lp: ConstructedLoop<f64>, tol: Tol) -> Body<f64> {
 fn extruded(lp: ConstructedLoop<f64>, h: f64, tol: Tol) -> Body<f64> {
     extrude(
         &validated(SketchPlane::xy(), vec![lp], tol).expect("the footprint validates"),
-        Extrusion::straight(h, ExtrudeSide::Along),
+        Extrusion::Distance {
+            depth: h,
+            side: ExtrudeSide::Along,
+        },
         tol,
     )
     .expect("the footprint extrudes")
@@ -54,7 +57,7 @@ const VASE_TOP: f64 = 0.1;
 const VASE_NECK: f64 = 0.03;
 fn vase(tol: Tol) -> Body<f64> {
     revolved(
-        start(Point2::new(0.0, 0.0))
+        Open.at(Point2::new(0.0, 0.0))
             .line_to(Point2::new(0.05, 0.0), tol)
             .expect("base")
             .line_to(Point2::new(0.05, 0.04), tol)
@@ -298,7 +301,7 @@ fn p2_the_oblique_class_hollows_outside_the_enumeration() {
     let t = 0.02;
     let s3 = 3.0_f64.sqrt();
     let hexagon = extruded(
-        start(Point2::new(0.2, 0.0))
+        Open.at(Point2::new(0.2, 0.0))
             .line_to(Point2::new(0.1, 0.1 * s3), tol)
             .expect("a")
             .line_to(Point2::new(-0.1, 0.1 * s3), tol)
@@ -316,7 +319,7 @@ fn p2_the_oblique_class_hollows_outside_the_enumeration() {
         tol,
     );
     let beveled_box = extruded(
-        start(Point2::new(0.0, 0.0))
+        Open.at(Point2::new(0.0, 0.0))
             .line_to(Point2::new(0.4, 0.0), tol)
             .expect("a")
             .line_to(Point2::new(0.3, 0.3), tol)
@@ -383,7 +386,7 @@ fn p2_the_oblique_class_hollows_outside_the_enumeration() {
 fn p2b_an_all_square_plus_prism_still_hollows() {
     let tol = Tol::witness();
     let plus = extruded(
-        start(Point2::new(0.1, 0.0))
+        Open.at(Point2::new(0.1, 0.0))
             .line_to(Point2::new(0.2, 0.0), tol)
             .expect("a")
             .line_to(Point2::new(0.2, 0.1), tol)
@@ -451,7 +454,7 @@ fn p3_wall1_hollows_to_its_closed_form() {
     let (r_foot, r_belly, r_neck) = (4.0 / 64.0, 5.0 / 64.0, 3.0 / 64.0);
     let (y_foot, y_c, y_mouth) = (1.0 / 64.0, 4.0 / 64.0, 8.0 / 64.0);
     let bellied = revolved(
-        start(Point2::new(0.0, 0.0))
+        Open.at(Point2::new(0.0, 0.0))
             .line_to(Point2::new(r_foot, 0.0), tol)
             .expect("base")
             .line_to(Point2::new(r_foot, y_foot), tol)

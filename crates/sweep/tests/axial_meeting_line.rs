@@ -267,7 +267,10 @@ fn plate(lp: ProfileLoop<f64>) -> Body<f64> {
         .expect("the profile validates");
     extrude(
         &profile,
-        Extrusion::straight(0.25, ExtrudeSide::Along),
+        Extrusion::Distance {
+            depth: 0.25,
+            side: ExtrudeSide::Along,
+        },
         tol(),
     )
     .expect("the profile extrudes")

@@ -31,8 +31,7 @@ the edge. Three shapes are not read, and refuse `Uncertified` with
   meeting there. The quadric would have to follow both edges at once.
 
 No body is known to reach any of them. The lofts that reach the arm meet the
-seam along a side of both walls, with square corners at its ends, or a corner
-leaning by up to 0.3 rad where a cut makes the end.
+seam along a side of both walls, with square corners at its ends.
 
 ## The separator's own limit
 

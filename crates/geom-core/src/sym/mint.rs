@@ -74,24 +74,15 @@ use core::cell::Cell;
 use core::marker::PhantomData;
 use core::sync::atomic::{AtomicU64, Ordering};
 
-use std::sync::Arc;
-
-use super::{Hash128, Leaves, NodeRecord, SESSION};
+use super::{Hash128, NodeRecord, SESSION};
 
 /// The scope [`MintScope::current`] answers where none is open: the
 /// empty child slot's bits, which [`Hash128::finish`] never answers, so
 /// no child scope has it. Nothing is minted under it.
-// work-bound: unspendable — no loop: a name
 const NONE: u128 = 0;
 
 /// A session's root scope: a fixed name, the same in every session.
-// work-bound: unspendable — no loop: a name
 const SESSION_ROOT: u128 = 0x5345_5353_494f_4e5f_524f_4f54_5f5f_5f5f;
-
-/// The word that keeps [`MintScope::owed`]'s names off every other
-/// child's.
-// work-bound: unspendable — no loop: a word in a name
-const OWED: u64 = u64::from_be_bytes(*b"owed run");
 
 /// The next thread token: a thread takes one at its first mint outside
 /// a session.
@@ -137,17 +128,6 @@ impl MintScope {
         Self(named.finish())
     }
 
-    /// **A scope of its own inside the one open on this thread**, named by
-    /// the open one and the ordinal its next mint would take, which it
-    /// takes: two asked for in turn are two scopes. For work that is
-    /// named where it is owed and run later, wherever it is first asked
-    /// for: what it mints is named by its owner and not by its asker.
-    #[must_use]
-    pub fn owed() -> Self {
-        let (scope, ordinal) = take();
-        Self(scope).child(&[OWED, ordinal])
-    }
-
     /// **Runs `work` as the node this scope names**: the scope open
     /// for its mints, and in the installed session a node state of its
     /// own (the registry, the counts, the retry memos and their guard),
@@ -166,30 +146,7 @@ impl MintScope {
         work: impl FnOnce() -> R,
     ) -> (R, NodeRecord) {
         let _named = self.enter();
-        super::node_scope(upstream, Leaves::Its, work)
-    }
-
-    /// **[`Self::node`] over no identity, for a result that is kept** for
-    /// every reader that asks for it: the scope it is made in is left
-    /// nothing of its record, which goes with the result. Each reader,
-    /// the first as any other, then rests on the record
-    /// ([`super::rest_on`]) or reads it ([`super::reads`]), so what a
-    /// reader leaves does not say who made the result.
-    pub fn kept<R>(self, work: impl FnOnce() -> R) -> (R, Arc<NodeRecord>) {
-        let _named = self.enter();
-        let (out, record) = super::node_scope([], Leaves::Nothing, work);
-        (out, Arc::new(record))
-    }
-
-    /// **The scope a check of a value about to be derived runs in**
-    /// ([`super::trial_anew`]): under the open one, named by `word` and the
-    /// ordinal the next mint would take, which it does not take, so that a
-    /// build with the check names what one without it names. `None` outside a
-    /// session, whose names are what this is for.
-    #[cfg(any(test, feature = "read-pins-testing"))]
-    pub(crate) fn checking(word: u64) -> Option<Self> {
-        let (scope, ordinal) = OPEN.get();
-        (SESSIONS.get().1 != 0).then(|| Self(scope).child(&[word, ordinal]))
+        super::node_scope(upstream, work)
     }
 
     /// Opens this scope on the calling thread until the guard drops,
@@ -233,30 +190,6 @@ impl Drop for MintGuard {
             let next = parked(open, self.outer.0).unwrap_or(self.outer.1);
             OPEN.set((self.outer.0, next));
         }
-    }
-}
-
-/// **The counts of the installed session's closed scopes as they stood**, put
-/// back when this drops ([`super::trial_anew`]).
-#[cfg(any(test, feature = "read-pins-testing"))]
-pub(super) struct GivenBack(Option<super::IndetMap<u64>>);
-
-#[cfg(any(test, feature = "read-pins-testing"))]
-impl GivenBack {
-    /// The counts now.
-    pub(super) fn taken() -> Self {
-        Self(SESSION.with(|s| s.borrow().as_ref().map(|sess| sess.mints.clone())))
-    }
-}
-
-#[cfg(any(test, feature = "read-pins-testing"))]
-impl Drop for GivenBack {
-    fn drop(&mut self) {
-        SESSION.with(|s| {
-            if let (Some(sess), Some(closed)) = (s.borrow_mut().as_mut(), self.0.take()) {
-                sess.mints = closed;
-            }
-        });
     }
 }
 

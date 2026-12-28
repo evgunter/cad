@@ -29,10 +29,10 @@ fn the_sheet_has_a_singular_set_its_tips_are_read_against() {
             true,
         ),
         (
-            Surface::Cone(geom::Cone::at_apex(
-                geom::Frame::new(o, z, x),
-                geom::ConeSlope::fixture_half_angle(0.4),
-            )),
+            Surface::Cone {
+                frame: geom::Frame::new(o, z, x),
+                half_angle: geom::HalfAngle::fixture(0.4),
+            },
             true,
         ),
         (

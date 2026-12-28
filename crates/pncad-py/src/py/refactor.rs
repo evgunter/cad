@@ -55,7 +55,7 @@ use pncad::document as d;
 use pncad::tolerance::Tol;
 
 use super::doc::{Doc, DocEdit, NodeId, name_text};
-use super::step::{SectionId, StepId, StrutId};
+use super::step::{SectionId, StepId};
 use super::store::{ContentPin, document_id};
 
 // ---- The split seam's record ----
@@ -247,13 +247,11 @@ fn split_err(py: Python<'_>, err: &d::SplitError) -> PyErr {
         E::PartNameReachesRemainder { node: n, name, .. } => {
             (id(n), none(), none(), none(), named(name), none())
         }
-        E::LoftOnDroppedStep { node: n, .. } => (id(n), none(), none(), none(), none(), none()),
         E::NameStraddlesCut { name, .. }
         | E::BodyNameCrossesCut { name }
         | E::NameOutsidePartWorld { name }
         | E::NameOnDroppedStep { name, .. }
-        | E::NameOnDroppedSection { name, .. }
-        | E::NameOnDroppedStrut { name, .. } => {
+        | E::NameOnDroppedSection { name, .. } => {
             (none(), none(), none(), none(), named(name), none())
         }
         E::Pin { .. } | E::PartEdit { .. } | E::RemainderEdit { .. } => {
@@ -320,17 +318,6 @@ fn section_dict<'py>(
     Ok(dict)
 }
 
-fn strut_dict<'py>(
-    py: Python<'py>,
-    map: &std::collections::BTreeMap<d::StrutId, d::StrutId>,
-) -> PyResult<Bound<'py, PyDict>> {
-    let dict = PyDict::new(py);
-    for (from, to) in map {
-        dict.set_item(StrutId(*from), StrutId(*to))?;
-    }
-    Ok(dict)
-}
-
 /// What a split produced: the two document VALUES and the recorded
 /// edits that make each.
 ///
@@ -349,7 +336,6 @@ pub(crate) struct SplitOutcome {
     node_map: Vec<(NodeId, NodeId)>,
     step_map: std::collections::BTreeMap<d::StepId, d::StepId>,
     section_map: std::collections::BTreeMap<d::SectionId, d::SectionId>,
-    strut_map: std::collections::BTreeMap<d::StrutId, d::StrutId>,
 }
 
 #[pymethods]
@@ -434,12 +420,6 @@ impl SplitOutcome {
         section_dict(py, &self.section_map)
     }
 
-    /// The same for each strut of a carried loft's match.
-    #[getter]
-    fn strut_map<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyDict>> {
-        strut_dict(py, &self.strut_map)
-    }
-
     fn __repr__(&self) -> String {
         format!("SplitOutcome(instance={})", self.instance.0.full())
     }
@@ -501,7 +481,6 @@ pub(crate) fn split(
         node_map,
         step_map: out.step_map,
         section_map: out.section_map,
-        strut_map: out.strut_map,
     })
 }
 
@@ -568,13 +547,11 @@ fn inline_err(py: Python<'_>, err: &d::InlineError) -> PyErr {
             none(),
             none(),
         ),
-        E::LoftOnDroppedStep { node: n, .. } => (id(n), none(), none(), none(), none(), none()),
         E::InstanceBodyNameReferenced { name }
         | E::StrandedPartName { name, .. }
         | E::StrandedPartRead { name, .. }
         | E::NameOnDroppedStep { name, .. }
-        | E::NameOnDroppedSection { name, .. }
-        | E::NameOnDroppedStrut { name, .. } => {
+        | E::NameOnDroppedSection { name, .. } => {
             (none(), named(name), none(), none(), none(), none())
         }
         E::Edit { .. } => (none(), none(), none(), none(), none(), none()),
@@ -608,7 +585,6 @@ pub(crate) struct InlineOutcome {
     node_map: Vec<(NodeId, NodeId)>,
     step_map: std::collections::BTreeMap<d::StepId, d::StepId>,
     section_map: std::collections::BTreeMap<d::SectionId, d::SectionId>,
-    strut_map: std::collections::BTreeMap<d::StrutId, d::StrutId>,
     placement: d::RecipeNodeId,
     space: d::VarId,
 }
@@ -677,12 +653,6 @@ impl InlineOutcome {
         section_dict(py, &self.section_map)
     }
 
-    /// The same for each strut of a carried loft's match.
-    #[getter]
-    fn strut_map<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyDict>> {
-        strut_dict(py, &self.strut_map)
-    }
-
     fn __repr__(&self) -> String {
         format!("InlineOutcome({} edit(s))", self.edits.len())
     }
@@ -734,7 +704,6 @@ pub(crate) fn inline(
         node_map,
         step_map: out.step_map,
         section_map: out.section_map,
-        strut_map: out.strut_map,
         placement: out.placement,
         space: out.space,
     })

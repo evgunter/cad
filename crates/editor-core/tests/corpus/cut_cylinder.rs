@@ -45,14 +45,13 @@ pub fn document() -> CorpusDoc {
     // with the same two arcs).
     let disc = LoopProgram::circle(0.0, 0.0, 0.5).unwrap();
     let profile = r.insert(Node::Profile(ProfileProgram {
-        loops: vec![disc.into()],
+        loops: vec![disc],
         ids: Vec::new(),
         on: None,
     }));
     let cylinder = r.insert(Node::Extrude {
         profile: profile.into(),
         distance: len(1.0),
-        slide: editor_core::straight(),
     });
 
     // The tilted tool plane through mid-height: the cylinder's own
@@ -62,7 +61,7 @@ pub fn document() -> CorpusDoc {
     let own = editor_core::test_support::frame_on(
         &r.doc,
         &Operand::from(cylinder),
-        &geom_core::RigidMotion::identity(),
+        &editor_core::Frame::IDENTITY,
         Tol::witness(),
     );
     let pose = |def| Operand::Pose(Box::new(def));

@@ -31,7 +31,7 @@ hand it a closure (tests and rows aside):
 - `geom_core::RigidMotion::map_scalar`
   (`crates/geom-core/src/linalg/rigid_motion.rs`), which within one
   `Witness` kind carries every axis as
-  the image of its three numbers, `f` any closure, and
+  `UnitVec3::by_construction(d.get().map(&f))`, `f` any closure, and
   its public wrapper `geom::Frame::map_scalar`
   (`crates/geom/src/frame.rs`): the same hole for a whole frame;
 - `geom_core::rigid_motion`'s `d.map_scalar(Interval::from_f64)`.

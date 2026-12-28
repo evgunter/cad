@@ -73,7 +73,7 @@ def footprint(passage="leave", nth=1):
     the trace (its tangent there runs along the frame's x) to `x = 1`,
     down and home."""
     return (
-        Chain.start(0 * m, -0.25 * m)
+        Chain.at(0 * m, -0.25 * m)
         .toward(0.0, 1.0)
         .line_to(TraceTarget.on_trace(0, passage, nth))
         .along_trace("against")
@@ -84,37 +84,6 @@ def footprint(passage="leave", nth=1):
 
 
 class TracedProfileTest(unittest.TestCase):
-    def test_a_chains_tangent_leaves_along_the_piece_before(self):
-        """`Chain.tangent` heads the leg after it on, to a point or a
-        crossing: the boss is as tall as the one drawn in one side."""
-        boxes = []
-        for up in (
-            lambda c: c.line_to(TraceTarget.on_trace(0, "leave")),
-            lambda c: c.line(0.1 * m).tangent().line_to(TraceTarget.on_trace(0, "leave")),
-            lambda c: c.line(0.1 * m)
-            .tangent()
-            .line_to((0 * m, 0 * m))
-            .tangent()
-            .line_to(TraceTarget.on_trace(0, "leave")),
-        ):
-            doc = Doc()
-            cyl = cylinder(doc)
-            frame, wall = frame_and_wall(doc, cyl)
-            chain = (
-                up(Chain.start(0 * m, -0.25 * m).toward(0.0, 1.0))
-                .along_trace("against")
-                .line_to(TraceTarget.at_x(1.0 * m))
-                .line_to((1.0 * m, -0.25 * m))
-                .line_to(Start)
-            )
-            sketch = doc.insert(Node.drawn_profile(frame, [(cyl, wall)], chain))
-            boss = doc.insert(Node.extrude(sketch, 0.5 * m))
-            ev = evaluate(doc)
-            ev.value(boss).body().validate()
-            boxes.append(max(ev.vertex_position(boss, v)[1].meters for v in ev.all_vertices(boss)))
-        for high in boxes[1:]:
-            self.assertAlmostEqual(high, boxes[0], delta=1e-12)
-
     def test_the_boss_runs_tangent_to_the_cylinders_wall(self):
         doc = Doc()
         cyl = cylinder(doc)
@@ -192,7 +161,7 @@ class TracedProfileTest(unittest.TestCase):
         doc = Doc()
         cyl = cylinder(doc)
         frame, wall = frame_and_wall(doc, cyl)
-        hole = Chain.start(0 * m, 1 * deg).line_to(Start)
+        hole = Chain.at(0 * m, 1 * deg).line_to(Start)
         with self.assertRaises(EditError) as caught:
             Node.drawn_profile(frame, [(cyl, wall)], [footprint(), hole])
         refusal = caught.exception
@@ -206,7 +175,7 @@ class TracedProfileTest(unittest.TestCase):
         each chain's arguments at its own place in it: an angle written
         for a chain's start refuses naming that loop, first, middle or
         last, and nothing lands."""
-        hole = Chain.start(0 * m, 1 * deg).line_to(Start)
+        hole = Chain.at(0 * m, 1 * deg).line_to(Start)
         for at in range(3):
             with self.subTest(at=at):
                 doc = Doc()
@@ -230,7 +199,7 @@ class TracedProfileTest(unittest.TestCase):
         doc = Doc()
         cyl = cylinder(doc)
         frame, wall = frame_and_wall(doc, cyl)
-        half = Chain.start(0 * m, 0 * m).line_to((1 * m, 0 * m)).line_to((1 * m, 1 * m))
+        half = Chain.at(0 * m, 0 * m).line_to((1 * m, 0 * m)).line_to((1 * m, 1 * m))
         sketch = doc.insert(Node.drawn_profile(frame, [(cyl, wall)], half))
         ev = evaluate(doc)
         self.assertTrue(ev.unfinished(sketch))
@@ -249,7 +218,7 @@ class TracedProfileTest(unittest.TestCase):
             ev.value(boss)
         self.assertEqual((caught.exception.reason, caught.exception.through), ("poisoned", sketch))
 
-        wrong = Chain.start(0 * m, 0 * m).line(1 * m)
+        wrong = Chain.at(0 * m, 0 * m).line(1 * m)
         sketch = doc.insert(Node.drawn_profile(frame, [(cyl, wall)], wrong))
         ev = evaluate(doc)
         self.assertFalse(ev.unfinished(sketch), "a length needs a heading first")
@@ -268,7 +237,7 @@ class TracedProfileTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             TraceTarget.on_trace(0, "across")
         with self.assertRaises(ValueError):
-            Chain.start(0 * m, 0 * m).along_trace("sideways")
+            Chain.at(0 * m, 0 * m).along_trace("sideways")
         self.assertEqual(len(footprint()), 7)
 
 

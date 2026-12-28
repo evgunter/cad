@@ -19,8 +19,8 @@ use super::closed_seam_rows::{
 };
 use super::{Pcurve, PcurveCache, PcurveCertifyError};
 use crate::FittedLane;
-use crate::carrier_image::{ImageRefusal, alone::carrier_image};
-use crate::chart_cover::laps::{NetClosure, between_seams};
+use crate::carrier_image::{ImageRefusal, carrier_image};
+use crate::chart_cover::laps::between_seams;
 use crate::edge_nurbs::{
     PlaneNurbsLimbs, PlaneNurbsRefusal, chart_image, nurbs_pair_limbs, plane_nurbs_limbs,
 };
@@ -162,9 +162,7 @@ fn an_image_breaks_on_the_seam_and_is_placed_by_its_middle() {
                     "{name}, {tilt:?}: the break at {t}, u = {u}, is where the carrier crosses"
                 );
             }
-            let rest = chart_image(&carrier, span, (&wall, None), band())
-                .map(crate::carrier_image::alone::image)
-                .unwrap();
+            let rest = chart_image(&carrier, span, (&wall, None), band(), |_, _| Ok(())).unwrap();
             assert!(
                 rest.control().len() == image.control().len()
                     && (rest.control().iter().zip(image.control())).all(|(a, b)| a.same_bits(*b)),
@@ -529,7 +527,7 @@ fn an_image_is_cut_at_its_seams_and_laid_in_the_rectangle() {
         ("v too, at one point", &both, (0.9, 0.9), (1.1, 1.1), 2),
     ] {
         let image = line(a, b);
-        let laid = between_seams([(wall, &image, NetClosure::of(wall, band()))], band()).unwrap();
+        let laid = between_seams([(wall, &image)], band()).unwrap();
         let out = [a.0, a.1, b.0, b.1]
             .iter()
             .any(|x| !(0.0..=1.0).contains(x));
@@ -556,14 +554,7 @@ fn an_image_is_cut_at_its_seams_and_laid_in_the_rectangle() {
         assert_eq!(from, 1.0, "{name}: to the image's end");
     }
     let (over, inside) = (line((0.6, 0.2), (1.1, 0.8)), line((0.1, 0.1), (0.9, 0.9)));
-    let laid = between_seams(
-        [
-            (&wall, &over, NetClosure::of(&wall, band())),
-            (&both, &inside, NetClosure::of(&both, band())),
-        ],
-        band(),
-    )
-    .unwrap();
+    let laid = between_seams([(&wall, &over), (&both, &inside)], band()).unwrap();
     let laid = laid.unwrap();
     assert!(laid.len() == 2 && laid.iter().all(|[a, b]| a.domain() == b.domain()));
 }

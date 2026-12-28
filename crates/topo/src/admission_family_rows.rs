@@ -1,18 +1,12 @@
-//! **The admission floor's families at two sites**: how far two skew
-//! walls' axes stand apart ([`crate::census::point::Skew`]), against
-//! exact arithmetic, and the ray's reach. The first holds the gap alone,
-//! and not where the walls touch; the same gap of two crossing
-//! cylinders, nested ones among them, is held in `geom-brep`, by its
-//! `crossing_gap` family and its nest row. The reach's row calls
-//! [`crate::solid_contain::reach_reading`], the formula `reach_margin`
-//! decides on, at `f64` and at `Interval`, for a ray from a corner of
-//! the session box to a sphere through it, and holds each length it
-//! reads (the incidence, the rise, the passage's clearance and the
-//! lengths its rounding is read at) within the admission floor of both
-//! ends of the enclosure (the geom-core README, "Float rounding"). The
-//! harness is shared ([`test_utils::admission`]), and its draws pass
-//! the session-box door's own predicate
-//! ([`geom_brep::session_box::admits_stored`]).
+//! **The admission floor's family at the ray's reach site**: the row
+//! calls [`crate::solid_contain::reach_reading`], the formula
+//! `reach_margin` decides on, at `f64` and at `Interval`, for a ray from
+//! a corner of the session box to a sphere through it, and holds each length it reads (the incidence, the
+//! rise, the passage's clearance and the lengths its rounding is read
+//! at) within the admission floor of both ends of the enclosure (the
+//! geom-core README, "Float rounding"). The harness is shared
+//! ([`test_utils::admission`]), and its draws pass the session-box door's
+//! own predicate ([`geom_brep::session_box::admits_stored`]).
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -35,7 +29,7 @@ fn band() -> geom_core::Band {
 
 /// The box the session-box door reads at the run's tolerance, and the
 /// floor read at it ([`Floor`]).
-pub(crate) fn floor() -> Floor {
+fn floor() -> Floor {
     let b = band();
     let reach = rounding_reach(b.zero(), b.k());
     Floor {
@@ -48,15 +42,15 @@ pub(crate) fn floor() -> Floor {
 
 /// The session-box door's own predicate, at the run's band: the draws'
 /// stored points pass it ([`test_utils::admission::Admits`]).
-pub(crate) fn admits(p: [f64; 3], radii: f64) -> bool {
+fn admits(p: [f64; 3], radii: f64) -> bool {
     geom_brep::session_box::admits_stored(geom_core::Point3::new(p[0], p[1], p[2]), radii, band())
 }
 
-pub(crate) fn point<T: Real>(v: V) -> Point3<T> {
+fn point<T: Real>(v: V) -> Point3<T> {
     Point3::new(T::from_f64(v[0]), T::from_f64(v[1]), T::from_f64(v[2]))
 }
 
-pub(crate) fn vector<T: Real>(v: V) -> Vec3<T> {
+fn vector<T: Real>(v: V) -> Vec3<T> {
     Vec3::new(T::from_f64(v[0]), T::from_f64(v[1]), T::from_f64(v[2]))
 }
 
@@ -151,66 +145,6 @@ fn the_ray_reach_family_holds_its_reading_within_the_floor_at_the_diagonal() {
         |rng, l| in_the_box(&f, &admits, rng, l, radii(l)),
         held,
     );
-}
-
-/// **How far two skew walls' axes stand apart**
-/// ([`crate::census::point::Skew::gap`], of walls of no radius): the lines
-/// through `p` along `a` and `q` along `b`, against the stored lines' own in
-/// exact arithmetic.
-fn skew_axes(d: &Draw) -> Vec<Reading> {
-    let axis = |at: V, along: V| {
-        let along = geom_core::UnitVec3::along(vector::<f64>(along));
-        (point::<f64>(at), along, 0.0)
-    };
-    let (one, two) = (axis(d.p, d.a), axis(d.q, d.b));
-    let value = crate::census::point::Skew::of(one, two).gap();
-    let [a, b] = [one.1, two.1].map(|u| [u.get().x, u.get().y, u.get().z]);
-    let [(lo, hi), ..] = geom_core::test_support::exact_pass((d.p, a), (d.q, b), 0.0);
-    let (lo, hi) = if hi < 0.0 { (-hi, -lo) } else { (lo, hi) };
-    vec![Reading { value, lo, hi }]
-}
-
-/// **How far two skew walls' axes stand apart is read within the floor at any
-/// angle**, by the touch's own formula, at the corners of the box the
-/// session-box door admits and anywhere in it: with the directions drawn
-/// apart, and with one leaned off the other by a sine down to the band's
-/// over the box. Red where the lines' normal is the plain cross product's.
-#[test]
-fn two_skew_axes_stand_apart_within_the_floor_at_any_angle() {
-    let f = floor();
-    let least = band().escalate() / f.diagonal;
-    let lengths = |_: &mut test_utils::fuzz::Rng| [0.0; 3];
-    let radii = |_: [f64; 3]| [0.0; 2];
-    for near in [false, true] {
-        let label = if near {
-            "skew_axes near parallel"
-        } else {
-            "skew_axes"
-        };
-        let read = |d: &Draw| {
-            if near {
-                skew_axes(&d.leaned(least))
-            } else {
-                skew_axes(d)
-            }
-        };
-        family(
-            &f,
-            label,
-            Held::ToTheBudget,
-            lengths,
-            |rng, l| at_corners(&f, &admits, rng, l, radii(l)),
-            read,
-        );
-        family(
-            &f,
-            &format!("{label} in the box"),
-            Held::ToTheBudget,
-            up_to_the_box(lengths),
-            |rng, l| in_the_box(&f, &admits, rng, l, radii(l)),
-            read,
-        );
-    }
 }
 
 /// **The ray's reach reads its exact pose** at both scalars: a sphere of

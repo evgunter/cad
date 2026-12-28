@@ -56,10 +56,10 @@ fn wall(origin: Point3<S>, axis: Vec3<S>, r: f64) -> Surface<S> {
 
 /// Apex at the origin, about `z`, of tangent one.
 fn cone() -> Surface<S> {
-    Surface::Cone(geom::Cone::at_apex(
-        frame(Point3::origin(), v([0.0, 0.0, 1.0]), [1.0, 0.0, 0.0]),
-        geom::ConeSlope::fixture_half_angle(lit(core::f64::consts::FRAC_PI_4)),
-    ))
+    Surface::Cone {
+        frame: frame(Point3::origin(), v([0.0, 0.0, 1.0]), [1.0, 0.0, 0.0]),
+        half_angle: geom::HalfAngle::fixture(lit(core::f64::consts::FRAC_PI_4)),
+    }
 }
 
 fn region() -> ExtentBall<S> {

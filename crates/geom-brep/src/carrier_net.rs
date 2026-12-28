@@ -58,15 +58,14 @@
 //! degree ([`crate::memo`]). [`has_span_nets`] names the kinds that have
 //! span nets: the curved closed forms.
 
-use geom::{Curve3, NurbsCurve2};
+use geom::Curve3;
 use geom_core::interval::Interval;
 use geom_core::scalar_map::Included;
 use geom_core::spline::{KnotVector, SpanLocate};
-use geom_core::{Bounds, CertifiedBounds, Ends, Point2, Point3, Real, Vec3};
+use geom_core::{Bounds, CertifiedBounds, Ends, Point3, Real, Vec3};
 
 /// The Taylor degree of each span's polynomial in the net limb 2's
 /// rounds read; the remainder is the next coefficient.
-// work-bound: unspendable — no loop: a degree
 pub(crate) const ORDER: usize = 6;
 
 /// A truncated Taylor series in interval arithmetic: a degree-`n`
@@ -232,16 +231,6 @@ impl Frame {
         }
     }
 
-    /// Its enclosures, the origin's then each axis's: all of the frame a
-    /// net written in it reads, for a memo's key.
-    pub(crate) fn numbers(&self) -> [Interval; 12] {
-        let [a, b, c] = self.axes;
-        let [o, a, b, c] = [self.origin, a, b, c].map(Vec3::to_array);
-        [
-            o[0], o[1], o[2], a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2],
-        ]
-    }
-
     fn vector(&self, v: Vec3<Interval>) -> Vec3<Interval> {
         Vec3::new(
             v.dot(self.axes[0]),
@@ -334,28 +323,6 @@ fn channel(p0: Interval, u: Interval, v: Interval, a: &Series, b: &Series) -> Se
     out
 }
 
-/// **A spiric's Taylor coefficient over a window**: an enclosure of
-/// `C⁽ᵏ⁾(v)/k!` for every `v` in `window`, uncertified where the window
-/// leaves the regime. The bound on an interpolant's distance reads it
-/// (STEP export's certificate). `None` for a carrier of another kind.
-pub fn spiric_taylor_over<T: CertifiedBounds>(
-    carrier: &Curve3<T>,
-    window: Interval,
-    k: usize,
-) -> Option<Vec3<Interval>> {
-    let Some(Harmonic::Spiric(placed)) = harmonic(carrier, None) else {
-        return None;
-    };
-    let Placed { p0, u, v, alpha } = *placed;
-    let (a, b) = alpha_beta(&alpha, window, k + 1);
-    let at = |p0, u, v| channel(p0, u, v, &a, &b)[k];
-    Some(Vec3::new(
-        at(p0.x, u.x, v.x),
-        at(p0.y, u.y, v.y),
-        at(p0.z, u.z, v.z),
-    ))
-}
-
 /// **The frame-free half of a span's expansion**: `α` and `β`'s Taylor
 /// series at the node and over the span, the remainder's reach
 /// `(t − m)^{n+1}` over the span, the binomial expansion's terms
@@ -399,12 +366,10 @@ fn span_basis_of(alpha: &Alpha, a: f64, b: f64, n: usize) -> SpanBasis {
     // `t − m = (a − m) + (b − a)·s`, so `(t − m)^j`'s coefficients in
     // `s` are the binomial expansion.
     let w = ib - ia;
+    let binom = geom_core::spline::pieces::binomial;
+    // from_f64: concrete — a binomial coefficient, an exact small integer
     let choose: Vec<Vec<Interval>> = (0..=n)
-        .map(|i| {
-            (0..=i)
-                .map(|k| geom_core::spline::pieces::binomial_at(i, k))
-                .collect()
-        })
+        .map(|i| (0..=i).map(|k| Interval::from_f64(binom(i, k))).collect())
         .collect();
     let terms = (0..=n)
         .map(|j| {
@@ -596,14 +561,14 @@ impl core::fmt::Display for CarrierEnclosureRefusal {
 /// certified controls, with the breaks the composite still inserts.
 pub(crate) struct CarrierNet {
     knots: KnotVector,
-    weights: Vec<Interval>,
+    weights: Vec<f64>,
     coords: Vec<Vec<Interval>>,
     cuts: Vec<f64>,
 }
 
 impl CarrierNet {
     /// The net as the composite's curve operand.
-    pub(crate) fn operand(&self) -> (&KnotVector, &[Interval], &[Vec<Interval>]) {
+    pub(crate) fn operand(&self) -> (&KnotVector, &[f64], &[Vec<Interval>]) {
         (&self.knots, &self.weights, &self.coords)
     }
 
@@ -650,7 +615,7 @@ impl CarrierNet {
     }
 
     /// The net as a curve over certification enclosures: its knots and
-    /// weights and controls as held.
+    /// weights as point enclosures, its controls as held.
     ///
     /// # Errors
     ///
@@ -662,7 +627,10 @@ impl CarrierNet {
         geom::NurbsCurve3::new(
             geom_core::spline::Knots::from(self.knots.clone()).included::<Interval>(),
             control,
-            self.weights.clone(),
+            self.weights
+                .iter()
+                .map(|&w| Interval::from_bounds(w, w))
+                .collect(),
         )
         .ok()
     }
@@ -678,7 +646,7 @@ fn spline_net<T: CertifiedBounds>(
 ) -> CarrierNet {
     CarrierNet {
         knots: net.knots_f64_interim().clone(),
-        weights: net.certified_weights(),
+        weights: net.weights_f64_interim().to_vec(),
         coords,
         cuts: breaks.to_vec(),
     }
@@ -717,7 +685,7 @@ pub(crate) fn carrier_net<T: CertifiedBounds>(
     all.dedup();
     let net = enclosing_net(carrier, &all, None, ORDER)?;
     Ok(CarrierNet {
-        weights: vec![Interval::from_bounds(1.0, 1.0); net.knots.control_count()],
+        weights: vec![1.0; net.knots.control_count()],
         knots: net.knots,
         coords: net.coords,
         cuts: Vec::new(),
@@ -761,7 +729,7 @@ pub(crate) fn framed_carrier_net<T: CertifiedBounds>(
     all.dedup();
     let net = enclosing_net(carrier, &all, Some(frame), ORDER)?;
     Ok(CarrierNet {
-        weights: vec![Interval::from_bounds(1.0, 1.0); net.knots.control_count()],
+        weights: vec![1.0; net.knots.control_count()],
         knots: net.knots,
         coords: net.coords,
         cuts: Vec::new(),
@@ -800,7 +768,7 @@ pub(crate) fn framed_span_net<T: CertifiedBounds>(
     knots.extend(core::iter::repeat_n(b, order + 1));
     let knots = KnotVector::clamped(knots, order).map_err(|_| refuse())?;
     Ok(CarrierNet {
-        weights: vec![Interval::from_bounds(1.0, 1.0); knots.control_count()],
+        weights: vec![1.0; knots.control_count()],
         knots,
         coords: coords.into(),
         cuts: Vec::new(),
@@ -885,81 +853,25 @@ fn factored_bernstein(h: &Harmonic, a: f64, b: f64, n: usize) -> [Vec<Interval>;
 }
 
 /// **The interval a carrier's certificate spans**: the `f64` domain
-/// the schedules and the composite cut, and where its two ends are read.
-/// A spline spans its own knot domain, which its pcurves are fitted on,
-/// and holds its ends; any other carrier spans the outer ends of `params`
-/// (its bracket's, so the span covers the edge's interval at every
-/// scalar), and those are places. The edge certificate and the mint's
-/// image read this one rule, so the image one certifies is the image the
-/// other stores. Both certify, and the bound says so: the span is no
-/// reading a dual build takes.
+/// the schedules and the composite cut, and its ends as the carrier
+/// holds them. A spline spans its own knot domain, which its pcurves
+/// are fitted on; any other carrier the outer ends of `params` (its
+/// bracket's, so the span covers the edge's interval at every scalar),
+/// held there. The edge certificate and the mint's image read this one
+/// rule, so the image one certifies is the image the other stores.
+/// Both certify, and the bound says so: the span is no reading a dual
+/// build takes.
 pub(crate) fn carrier_span<T: CertifiedBounds>(
     carrier: &Curve3<T>,
     params: (T, T),
-) -> CarrierSpan<T> {
+) -> ((f64, f64), (T, T)) {
     if let Curve3::Nurbs(net) = carrier {
-        let (t0, t1) = net.knot_values().domain();
-        return CarrierSpan {
-            domain: net.domain(),
-            ends: [SpanParam::InT(t0), SpanParam::InT(t1)],
-        };
+        return (net.domain(), net.knot_values().domain());
     }
     let (lo, hi) = outer_ends(params);
-    CarrierSpan {
-        domain: (lo, hi),
-        ends: [SpanParam::Place(lo), SpanParam::Place(hi)],
-    }
-}
-
-/// [`carrier_span`]'s answer.
-#[derive(Clone, Copy, Debug)]
-pub(crate) struct CarrierSpan<T> {
-    /// The span, on the value channel.
-    pub(crate) domain: (f64, f64),
-    /// Where its start and its end are read.
-    pub(crate) ends: [SpanParam<T>; 2],
-}
-
-impl<T: Real> CarrierSpan<T> {
-    /// Station `i` of a uniform `samples`-point schedule over the span
-    /// ([`crate::certify::station_between`]).
-    pub(crate) fn station(&self, i: u32, samples: u32) -> SpanParam<T> {
-        crate::certify::station_between(self.ends, i, samples, || {
-            SpanParam::InT(crate::certify::chosen_station(self.domain, i, samples))
-        })
-    }
-}
-
-/// **A parameter a certificate evaluates at**, by how it is held: as a
-/// value of `T`, or as the `f64` place it is (`geom-core` README, DL5.2).
-/// A place never leaves as a `T`: what is evaluated there does, at a
-/// scalar that carries no tangent.
-#[derive(Clone, Copy, Debug)]
-pub(crate) enum SpanParam<T> {
-    /// Held in `T`: the carrier's own end, or a point a schedule chose
-    /// that still enters `T` as a constant
-    /// ([`crate::certify::chosen_station`]'s owed marker).
-    InT(T),
-    /// A place.
-    Place(f64),
-}
-
-impl<T: SpanLocate<Value = T>> SpanParam<T> {
-    /// The carrier's point here.
-    pub(crate) fn on(self, carrier: &Curve3<T>) -> Point3<T> {
-        match self {
-            Self::InT(t) => carrier.eval(t),
-            Self::Place(t) => carrier.eval_at(t),
-        }
-    }
-
-    /// The image's chart point here.
-    pub(crate) fn on_image(self, image: &NurbsCurve2<T>) -> Point2<T> {
-        match self {
-            Self::InT(t) => image.eval(t),
-            Self::Place(t) => image.eval_at(t),
-        }
-    }
+    // from_computed: owed(census-rows-whose-bracket-read-re-enters-the-scalar-are-filed-as-payload-or-selection) — carrier_span:
+    //   a bracket read re-entered, filed Payload
+    ((lo, hi), (T::from_computed(lo), T::from_computed(hi)))
 }
 
 /// **An edge interval's outer ends**: the lowest point of either end's
@@ -1159,7 +1071,7 @@ mod tests {
             let over_span = alpha_beta(&h.alpha, ia.enclosure_hull(ib) - shift, terms);
             let reach = am.enclosure_hull(bm).powi(7);
             let w = ib - ia;
-            let binom = geom_core::spline::pieces::binomial_rounded;
+            let binom = geom_core::spline::pieces::binomial;
             let chan = |p0: Interval, u: Interval, v: Interval, x: &Series, y: &Series| {
                 let mut out = x.clone();
                 for k in 0..out.len() {
@@ -1264,7 +1176,7 @@ mod tests {
                     let ctl = &net.coords[d][k * p..=k * p + p];
                     let si = Interval::from_f64(s);
                     let one = Interval::one();
-                    let binom = |i: usize| geom_core::spline::pieces::binomial_rounded(p, i);
+                    let binom = |i: usize| geom_core::spline::pieces::binomial(p, i);
                     let val = ctl
                         .iter()
                         .enumerate()
@@ -1312,7 +1224,7 @@ mod tests {
                 "line",
                 Curve3::line(
                     center,
-                    geom_core::UnitVec3::along(Vec3::new(0.2, 0.7, -0.1)),
+                    geom_core::UnitVec3::squared(Vec3::new(0.2, 0.7, -0.1)),
                 ),
             ),
             (
@@ -1350,58 +1262,6 @@ mod tests {
                 Ok(()),
                 "the {name} carrier's net encloses it on coarse spans"
             );
-        }
-    }
-
-    /// **A spiric's coefficient over a window holds the derivative's at
-    /// the window's points**, and at a point is that derivative: its second
-    /// derivative's fourth difference, over a turn of an oval well clear of
-    /// its pinch and one near it, on a frame off the axes.
-    #[test]
-    fn a_spirics_sixth_coefficient_is_its_seconds_fourth_difference() {
-        use geom_core::Bounds as _;
-        let frame = geom::Frame::new(
-            Point3::new(1.0, 2.0, 3.0),
-            Vec3::new(0.6, 0.0, 0.8),
-            Vec3::new(0.0, 1.0, 0.0),
-        );
-        for offset in [0.5, -1.5] {
-            let carrier = Curve3::Spiric {
-                frame,
-                ring: geom::RingTorus::fixture(3.0, 1.0, geom_core::Tol::witness()),
-                offset,
-            };
-            for step in 0..24 {
-                let t = f64::from(step) * core::f64::consts::TAU / 24.0;
-                let h = 0.01;
-                let ends = |lo: f64, hi: f64| {
-                    let c = super::spiric_taylor_over(&carrier, Interval::from_bounds(lo, hi), 6)
-                        .unwrap();
-                    [c.x, c.y, c.z].map(|c| {
-                        let c = c.ends().unwrap();
-                        (c.lo() * 720.0, c.hi() * 720.0)
-                    })
-                };
-                let at = |k: f64| carrier.deriv2(t + k * h);
-                let differenced = (at(2.0) - at(1.0) * 4.0 + at(0.0) * 6.0 - at(-1.0) * 4.0
-                    + at(-2.0))
-                    * h.powi(-4);
-                let point = ends(t, t);
-                let closed = Vec3::new(point[0].0, point[1].0, point[2].0);
-                let gap = (closed - differenced).norm();
-                assert!(
-                    gap <= 0.02 * (1.0 + closed.norm()),
-                    "d = {offset}, v = {t}: {closed:?} against {differenced:?}"
-                );
-                for inside in [-h, 0.0, h] {
-                    for (over, at) in ends(t - h, t + h)
-                        .into_iter()
-                        .zip(ends(t + inside, t + inside))
-                    {
-                        assert!(over.0 <= at.0 && at.1 <= over.1, "d = {offset}, v = {t}");
-                    }
-                }
-            }
         }
     }
 
@@ -1460,9 +1320,7 @@ mod tests {
                                     .fold(Interval::zero(), |acc, (i, c)| {
                                         acc + *c
                                             * Interval::from_f64(
-                                                geom_core::spline::pieces::binomial_rounded(
-                                                    order, i,
-                                                ),
+                                                geom_core::spline::pieces::binomial(order, i),
                                             )
                                             * si.powi(i32::try_from(i).unwrap())
                                             * (one - si).powi(i32::try_from(order - i).unwrap())
@@ -1622,13 +1480,7 @@ mod tests {
             spline.knots_f64_interim(),
             "a spline's knots are its own"
         );
-        let ends =
-            |w: &[Interval]| -> Vec<(f64, f64)> { w.iter().map(|i| (i.lo(), i.hi())).collect() };
-        assert_eq!(
-            ends(weights),
-            ends(&spline.certified_weights()),
-            "and its weights"
-        );
+        assert_eq!(weights, spline.weights_f64_interim(), "and its weights");
         let bits = |c: &[Vec<Interval>]| -> Vec<(f64, f64)> {
             c.iter().flatten().map(|i| (i.lo(), i.hi())).collect()
         };
@@ -1898,11 +1750,7 @@ mod stored_curve_rows {
                                             Interval::zero(),
                                             |acc, (i, bz)| {
                                                 acc + *bz
-                                                    * fi(
-                                                        geom_core::spline::pieces::binomial_rounded(
-                                                            p, i,
-                                                        ),
-                                                    )
+                                                    * fi(geom_core::spline::pieces::binomial(p, i))
                                                     * si.powi(i32::try_from(i).unwrap())
                                                     * (Interval::one() - si)
                                                         .powi(i32::try_from(p - i).unwrap())

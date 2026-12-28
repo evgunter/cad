@@ -170,7 +170,7 @@ whole enclosure, where the dependency problem widens it by `|∇F|·ρ`
 rather than the slope along the carrier; filed as
 `work/germ/root-slack-meter-reads-an-interval-root-at-its-whole-width.md`.
 
-Rows: `circle_torus::tests::a_shallow_crossings_root_is_answered_within_the_band`
+Rows: `circle_torus::tests::a_shallow_crossings_root_is_within_the_band_or_refused`
 (the three poses below, pinned truths), the gated sweep
 `circle_torus::shallow_sweep::no_certified_root_of_a_shallow_crossing_is_placed_past_the_band`
 (three families, three ε, both lanes, the exact oracle) and

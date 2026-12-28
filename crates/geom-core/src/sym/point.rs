@@ -398,7 +398,7 @@ mod tests {
     /// normal form of its own where its first-order read leaves a valid
     /// value unsettled (`sym::read`), refuted or not. What the door
     /// builds on these rows' refuted margins is pinned with it open
-    /// (`with_the_door_open_a_refuted_margin_is_read_on_its_forms`).
+    /// (`with_the_door_open_a_refuted_margin_is_read_on_its_normal_form`).
     fn rules() -> SymRules {
         SymRules {
             read_door: false,
@@ -692,7 +692,7 @@ mod tests {
             fn(S, S) -> S,
             fn(Interval, Interval) -> Interval,
         );
-        let rows: [Row; 34] = [
+        let rows: [Row; 32] = [
             ("tau", r::tau, r::tau),
             ("sin_of_a_twelfth", r::sin_of_a_twelfth, r::sin_of_a_twelfth),
             ("difference_dot", r::difference_dot, r::difference_dot),
@@ -701,12 +701,6 @@ mod tests {
             ("quartic_depth", r::quartic_depth, r::quartic_depth),
             ("nearest_rotation", r::read_rotation, r::read_rotation),
             ("nearest_unit", r::read_unit, r::read_unit),
-            ("unit_along", r::read_unit_along, r::read_unit_along),
-            (
-                "cross_of_units",
-                r::read_cross_of_units,
-                r::read_cross_of_units,
-            ),
             ("lit", |_, _| lit(0.3), |_, _| Interval::from_f64(0.3)),
             ("pi", |_, _| S::pi(), |_, _| Interval::pi()),
             ("add", |x, y| x + y, |x, y| x + y),
@@ -792,8 +786,8 @@ mod tests {
     /// for it (it builds the plain and early forms of what it renders)
     /// and its record has no form. With the read door shut nothing builds
     /// a form; with it open the door reads the margin on its normal form
-    /// and on its early one (four nodes in each, the door's own reads, the
-    /// same as with no report), and the record still has none. Red under the mutant that renders
+    /// (four forms, the door's own read, the same as with no report), and
+    /// the record still has none. Red under the mutant that renders
     /// before the refutation.
     #[test]
     fn a_refuted_decision_renders_no_form_for_the_shape_report() {
@@ -810,7 +804,7 @@ mod tests {
                 shipped(run).0
             }
         };
-        for (open, built) in [(false, 0), (true, 8)] {
+        for (open, built) in [(false, 0), (true, 4)] {
             let (forms, shapes) = reported(open);
             assert_eq!(
                 forms, built,
@@ -823,25 +817,23 @@ mod tests {
             let x = param("x", -1.0, 1.0);
             asked(x * x - lit(0.01))
         });
-        assert_eq!(unreported, 8, "the door builds as many with no report");
+        assert_eq!(unreported, 4, "the door builds as many with no report");
     }
 
-    /// **With the read door open, a refuted margin is read on its two
-    /// forms** (C1 of the read door's review: the door keeps them
-    /// for a refuted margin, a non-identity whose sign is to be
+    /// **With the read door open, a refuted margin is read on its normal
+    /// form** (C1 of the read door's review: the door keeps the normal
+    /// form for a refuted margin, a non-identity whose sign is to be
     /// had). The refuter's rows above run with the door shut and build no
     /// form; with it open the door builds the margin's forms where its
-    /// first-order read leaves the value unsettled, the normal form's and
-    /// then the early form's, over the same nodes: 4 and 4 for `x² − 0.01`,
-    /// 4 and 4 for `max(x, −x) − x`, 5 and 5, and 10 and 10, for the refuted
-    /// selects. Every
+    /// first-order read leaves the value unsettled: 4 for `x² − 0.01`, 4
+    /// for `max(x, −x) − x`, 5 and 10 for the refuted selects. Every
     /// decision's sign and the session's counts (the tier's symbolic and
     /// numeric decisions, its retries and its frozen walks) are the
     /// same open and shut: the door's forms are its own read, not the
     /// identity test's. Red where the door stops reading a refuted
-    /// margin's normal form or its early one, or where it changes what the tier is asked.
+    /// margin's normal form, or where it changes what the tier is asked.
     #[test]
-    fn with_the_door_open_a_refuted_margin_is_read_on_its_forms() {
+    fn with_the_door_open_a_refuted_margin_is_read_on_its_normal_form() {
         let (name, p) = below_centre();
         type Row = (&'static str, Box<dyn Fn() -> S>, usize);
         let margins: [Row; 4] = [
@@ -851,7 +843,7 @@ mod tests {
                     let x = param("x", -1.0, 1.0);
                     x * x - lit(0.01)
                 }),
-                8,
+                4,
             ),
             (
                 "max(x, −x) − x",
@@ -862,7 +854,7 @@ mod tests {
                         Real::max(x, -x) - x
                     }
                 }),
-                8,
+                4,
             ),
             (
                 "select(x, 1, x − p)",
@@ -873,7 +865,7 @@ mod tests {
                         x.select_le_zero(lit(1.0), x - lit(p))
                     }
                 }),
-                10,
+                5,
             ),
             (
                 "select(π − fl(π), x − p + 0.05, 0.5)",
@@ -885,7 +877,7 @@ mod tests {
                         d.select_le_zero(x - lit(p) + lit(0.05), lit(0.5))
                     }
                 }),
-                20,
+                10,
             ),
         ];
         for (label, m, built) in &margins {
@@ -937,7 +929,7 @@ mod tests {
     fn a_margin_another_leaf_recorded_is_read() {
         // The read door shut, then open: it builds the margin's forms of
         // its own over the drive's table (C1).
-        for (rules, built) in [(rules(), 0), (SymRules::shipped(), 8)] {
+        for (rules, built) in [(rules(), 0), (SymRules::shipped(), 4)] {
             read_across_leaves(rules, built);
         }
     }
@@ -1002,7 +994,7 @@ mod tests {
     /// only towards a proof** (one reviewer's row): the growth guard
     /// (`SymRetry::max_forms`, per node) withholds a retry attempt from a
     /// node whose attempt memos are at the cap, and a refuted ask builds
-    /// no retry forms. At a cap of one form, `x² − (1/3)⁵` climbed first
+    /// no retry forms. At a cap of one form, `x² − 0.01` climbed first
     /// (main's behaviour) fills the cap, and the identity after it is
     /// left to the numeric channel's in-band `Zero`; refuted first, the
     /// identity is proven on the retry. Same sign either way; the
@@ -1022,21 +1014,13 @@ mod tests {
         let run = |climb_first: bool| {
             with_session_retry(budget(), SymRules::shipped(), capped, || {
                 let x = param("x", -1.0, 1.0);
-                // Past the ring's bound, so that the ring's attempt has
-                // something to ask (`rungs`), and nonzero at the point.
-                let m1 = x * x - chain(5);
+                let m1 = x * x - lit(0.01);
                 if climb_first {
                     let _ = discharge_in(m1.node(), Path::Decision);
                 } else {
                     let _ = crate::k_stats::decide(PointAsked::ProbeM1, Margin::of(m1), band());
                 }
-                // Its proof is kept, so the ring is asked of its zero.
-                crate::k_stats::decide_keeping_proof(
-                    PointAsked::ProbeId,
-                    Margin::of(identity()),
-                    band(),
-                )
-                .map(|sought| sought.decided().sign)
+                crate::k_stats::decide(PointAsked::ProbeId, Margin::of(identity()), band())
             })
         };
         let (head, hc) = run(false);

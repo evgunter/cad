@@ -330,10 +330,10 @@ fn surfaces() -> Vec<(&'static str, Surface<f64>)> {
         ),
         (
             "cone",
-            Surface::Cone(geom::Cone::at_apex(
-                geom::Frame::new(c, axis, uref),
-                geom::ConeSlope::fixture_half_angle(FRAC_PI_6),
-            )),
+            Surface::Cone {
+                frame: geom::Frame::new(c, axis, uref),
+                half_angle: geom::HalfAngle::fixture(FRAC_PI_6),
+            },
         ),
         (
             "sphere",

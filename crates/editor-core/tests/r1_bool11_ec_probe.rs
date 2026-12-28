@@ -1,26 +1,29 @@
-//! A declared straight continuation, `.tangent().line_to(t)`, lifts from
-//! the kernel's record into a document's program, to a point and to the
-//! start.
+//! R1's BOOL-11 review probe, FLIPPED: the two chains it built to prove
+//! the lifting door refused `continue_to` typed now prove the door lifts
+//! them. The gap the probe pinned was a deferral, not a rule, and this
+//! is the row that says it closed — the shape R1 chose is kept exactly
+//! so the flip is legible against the original.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use editor_core::Formula;
 use editor_core::{LoopProgram, ProgramStep, ProgramTarget};
 use geom_core::{Point2, Tol};
-use profile::{Start, start};
+use profile::{Open, Start};
 
-/// Both continuations, the interior point target and the closer, arrive
-/// in the document program as `Tangent` then `LineTo`.
+/// The chain R1 built to reach the vocabulary gap now LIFTS: both
+/// `continue_to` arms — the interior point target and the closer —
+/// arrive in the document program as `ProgramStep::ContinueTo`.
 #[test]
-fn r1_lifting_door_lifts_a_declared_continuation() {
+fn r1_lifting_door_lifts_continue_to() {
     use std::f64::consts::FRAC_PI_2;
     let t = Tol::witness();
-    let closed = start(Point2::new(0.0, 0.0))
+    let closed = Open
+        .at(Point2::new(0.0, 0.0))
         .angle(0.0, t)
         .unwrap()
         .line(1.0, t)
         .unwrap()
-        .tangent()
-        .line_to(Point2::new(2.0, 0.0), t)
+        .continue_to(Point2::new(2.0, 0.0), t)
         .unwrap()
         .turn(FRAC_PI_2, t)
         .unwrap()
@@ -34,25 +37,26 @@ fn r1_lifting_door_lifts_a_declared_continuation() {
         .unwrap()
         .line(1.0, t)
         .unwrap()
-        .tangent()
-        .line_to(Start, t)
+        .continue_to(Start, t)
         .unwrap();
-    let prog = LoopProgram::from_recorded(&closed.program)
-        .expect("a declared continuation has a document spelling");
+    let prog =
+        LoopProgram::from_recorded(&closed.program).expect("continue_to has a document spelling");
     let LoopProgram::Chain(steps) = &prog else {
         panic!("a chain program: {prog:?}")
     };
     let arms: Vec<&ProgramStep<Formula>> = steps
-        .windows(2)
-        .filter(|w| matches!(w, [ProgramStep::Tangent, ProgramStep::LineTo(_)]))
-        .map(|w| &w[1])
+        .iter()
+        .filter(|s| matches!(s, ProgramStep::ContinueTo(_)))
         .collect();
     assert_eq!(arms.len(), 2, "{steps:?}");
     assert!(matches!(
         arms[0],
-        ProgramStep::LineTo(ProgramTarget::Point(_))
+        ProgramStep::ContinueTo(ProgramTarget::Point(_))
     ));
-    assert!(matches!(arms[1], ProgramStep::LineTo(ProgramTarget::Start)));
+    assert!(matches!(
+        arms[1],
+        ProgramStep::ContinueTo(ProgramTarget::Start)
+    ));
 }
 
 /// And the `Start` arm alone lifts too (the closer, with no interior
@@ -61,7 +65,8 @@ fn r1_lifting_door_lifts_a_declared_continuation() {
 fn r1_lifting_door_lifts_the_closer_too() {
     use std::f64::consts::FRAC_PI_2;
     let t = Tol::witness();
-    let closed = start(Point2::new(0.0, 0.0))
+    let closed = Open
+        .at(Point2::new(0.0, 0.0))
         .angle(0.0, t)
         .unwrap()
         .line(1.0, t)
@@ -78,22 +83,16 @@ fn r1_lifting_door_lifts_the_closer_too() {
         .unwrap()
         .line(0.5, t)
         .unwrap()
-        .tangent()
-        .line_to(Start, t)
+        .continue_to(Start, t)
         .unwrap();
     let prog = LoopProgram::from_recorded(&closed.program).expect("the closer has a spelling");
     let LoopProgram::Chain(steps) = &prog else {
         panic!("a chain program: {prog:?}")
     };
     assert!(
-        matches!(
-            steps.as_slice(),
-            [
-                ..,
-                ProgramStep::Tangent,
-                ProgramStep::LineTo(ProgramTarget::Start)
-            ]
-        ),
+        steps
+            .iter()
+            .any(|s| matches!(s, ProgramStep::ContinueTo(ProgramTarget::Start))),
         "{steps:?}"
     );
 }

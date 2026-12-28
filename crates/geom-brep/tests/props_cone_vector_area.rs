@@ -32,14 +32,14 @@ const PI: f64 = core::f64::consts::PI;
 const TAU: f64 = core::f64::consts::TAU;
 
 fn cone() -> Surface<f64> {
-    Surface::Cone(geom::Cone::at_apex(
-        geom::Frame::new(
+    Surface::Cone {
+        frame: geom::Frame::new(
             p3(APEX.0, APEX.1, APEX.2),
             v3(0.0, 0.0, 1.0),
             v3(1.0, 0.0, 0.0),
         ),
-        geom::ConeSlope::fixture_half_angle(ALPHA),
-    ))
+        half_angle: geom::HalfAngle::fixture(ALPHA),
+    }
 }
 
 /// The chart `p(u, v) = apex + v·(sin α cos u, sin α sin u, cos α)`, `v`
@@ -876,14 +876,14 @@ fn wall_on<T: geom_core::Real>(
             j,
         )
     };
-    let surface = Surface::Cone(geom::Cone::at_apex(
-        geom::Frame::new(
+    let surface = Surface::Cone {
+        frame: geom::Frame::new(
             p3(a[0], a[1], a[2]),
             v3(k[0], k[1], k[2]),
             v3(e1[0], e1[1], e1[2]),
         ),
-        geom::ConeSlope::fixture_half_angle(T::from_f64(alpha)),
-    ));
+        half_angle: geom::HalfAngle::fixture(T::from_f64(alpha)),
+    };
     let edges = vec![
         rim(v0, 0.0, 1.0, 0, 1),
         generator(1.0, v0, v1, 1, 2),
@@ -975,13 +975,13 @@ fn a_wall_on_a_near_flat_or_needle_cone_measures() {
 /// loses nothing, and its slant is read by height on a cone no flatter than
 /// 45° and by radius on a flatter one, as a face's is.
 fn stored_wall_area(cone: &Surface<f64>, edges: &[LoopEdge<f64>]) -> f64 {
-    let Surface::Cone(cone) = cone else {
+    let Surface::Cone { frame, half_angle } = cone else {
         unreachable!("a wall's surface is a cone")
     };
-    let (s, c) = cone.slope().sin_cos();
+    let (s, c) = half_angle.get().sin_cos();
     let mut slants = edges.iter().filter_map(|e| match &e.carrier {
         Curve3::Circle(rim) if s <= c => {
-            Some((rim.frame().origin() - cone.apex()).dot(cone.axis()) / c)
+            Some((rim.frame().origin() - frame.origin()).dot(frame.axis()) / c)
         }
         Curve3::Circle(rim) => Some(rim.radius() / s),
         _ => None,

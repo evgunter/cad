@@ -21,5 +21,4 @@ Nobody is known to need it yet, which is why this ranks below P1.
 ## Done when
 
 A volume, an area and a centroid are primitives, evaluated at every
-scalar as the others are. An amount is the sum over the body's
-solids (`[topology.amounts]`).
+scalar as the others are.

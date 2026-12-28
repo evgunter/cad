@@ -122,7 +122,7 @@ where
                     pair: SurfacePair::new(sph_key, pl_key),
                     selector: geom_brep::CurveSelector::Witness(carrier.eval(mid)),
                 },
-                carrier: geom_brep::StatedCurve::new(carrier.clone()),
+                carrier: carrier.clone(),
                 param_start: t0,
                 param_end: t1,
             },

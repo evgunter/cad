@@ -36,7 +36,10 @@ fn face_pose_reads_an_extruded_cap_plane() {
         .expect("the unit square validates");
     let block = extrude::<f64>(
         &profile,
-        Extrusion::straight(1.0, ExtrudeSide::Along),
+        Extrusion::Distance {
+            depth: 1.0,
+            side: ExtrudeSide::Along,
+        },
         Tol::witness(),
     )
     .expect("it extrudes");
@@ -60,7 +63,10 @@ fn vertex_point_reads_every_corner_of_a_block() {
         .expect("the unit square validates");
     let block = extrude::<f64>(
         &profile,
-        Extrusion::straight(1.0, ExtrudeSide::Along),
+        Extrusion::Distance {
+            depth: 1.0,
+            side: ExtrudeSide::Along,
+        },
         Tol::witness(),
     )
     .expect("it extrudes");
@@ -81,7 +87,10 @@ fn edge_pose_reads_a_line_without_inventing_a_perpendicular() {
         .expect("the unit square validates");
     let block = extrude::<f64>(
         &profile,
-        Extrusion::straight(1.0, ExtrudeSide::Along),
+        Extrusion::Distance {
+            depth: 1.0,
+            side: ExtrudeSide::Along,
+        },
         Tol::witness(),
     )
     .expect("it extrudes");
@@ -102,7 +111,10 @@ fn both_extrusion_caps_read_off_the_result_s_own_handles() {
         .expect("the unit square validates");
     let block = extrude::<f64>(
         &profile,
-        Extrusion::straight(2.0, ExtrudeSide::Along),
+        Extrusion::Distance {
+            depth: 2.0,
+            side: ExtrudeSide::Along,
+        },
         Tol::witness(),
     )
     .expect("it extrudes");
@@ -131,14 +143,7 @@ fn both_loft_caps_read_off_the_result_s_own_handles() {
         .iter()
         .map(|z| SketchPlane::xy_at(Point3::new(0.0, 0.0, *z)))
         .collect();
-    let loft = loft_body::<f64>(
-        &sections,
-        &places,
-        &sweep::LoftMatch::InOrder,
-        2,
-        Tol::witness(),
-    )
-    .expect("it lofts");
+    let loft = loft_body::<f64>(&sections, &places, 2, Tol::witness()).expect("it lofts");
 
     let bottom = face_pose(&loft.body, loft.bottom).expect("a planar cap");
     let top = face_pose(&loft.body, loft.top).expect("a planar cap");

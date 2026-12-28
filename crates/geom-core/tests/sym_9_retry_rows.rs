@@ -35,14 +35,6 @@ fn p(name: &str, v: f64) -> Sym<f64> {
     Sym::param(ParamSymbol::new(test_utils::symbol_id(name)), v)
 }
 
-/// `margin`'s decision by a caller that keeps the proof of its zero: at a
-/// point scalar the number of a zero is one already, and the ring's attempt is
-/// made only where the proof is kept (`geom_core::sym::Asks::KeptProof`).
-fn decide(margin: Margin<Sym<f64>>) -> Result<Sign, geom_core::Escalation<Asked>> {
-    geom_core::k_stats::decide_keeping_proof(Asked::Sym9Retry, margin, band())
-        .map(|sought| sought.decided().sign)
-}
-
 fn label(out: Result<Sign, geom_core::Escalation<Asked>>, c: &SymCounts) -> String {
     match out {
         Ok(Sign::Zero) if c.symbolic == 1 => "proven".to_owned(),
@@ -54,7 +46,7 @@ fn label(out: Result<Sign, geom_core::Escalation<Asked>>, c: &SymCounts) -> Stri
 /// One decision through the ladder `retry`, answering `(label, counts)`.
 fn through(retry: SymRetry, build: impl FnOnce() -> Sym<f64>) -> (String, SymCounts) {
     let (out, counts) = with_session_retry(budget(), SymRules::shipped(), retry, || {
-        decide(Margin::of(build()))
+        geom_core::k_stats::decide(Asked::Sym9Retry, Margin::of(build()), band())
     });
     (label(out, &counts), counts)
 }
@@ -137,8 +129,10 @@ fn a_retrys_wider_ring_does_not_leak_into_the_next_decision() {
         ..SymRetry::none()
     };
     let (_, counts) = with_session_retry(budget(), SymRules::shipped(), retry, || {
-        let a = decide(Margin::of(two_spellings(5, 2)));
-        let b = decide(Margin::of(two_spellings(6, 2)));
+        let a =
+            geom_core::k_stats::decide(Asked::Sym9Retry, Margin::of(two_spellings(5, 2)), band());
+        let b =
+            geom_core::k_stats::decide(Asked::Sym9Retry, Margin::of(two_spellings(6, 2)), band());
         (a, b)
     });
     println!("two decisions under a 512 ladder: {counts:?}");
@@ -180,8 +174,10 @@ fn a_retrys_form_never_serves_the_first_attempt() {
         ..SymRetry::none()
     };
     let (_, counts) = with_session_retry(budget(), SymRules::shipped(), retry, || {
-        let a = decide(Margin::of(two_spellings(5, 2)));
-        let b = decide(Margin::of(two_spellings(5, 2)));
+        let a =
+            geom_core::k_stats::decide(Asked::Sym9Retry, Margin::of(two_spellings(5, 2)), band());
+        let b =
+            geom_core::k_stats::decide(Asked::Sym9Retry, Margin::of(two_spellings(5, 2)), band());
         (a, b)
     });
     println!("the same margin twice under a 512 ladder: {counts:?}");
@@ -241,7 +237,7 @@ fn a_plain_theorem_is_the_same_receipt_at_every_shape() {
         x + Sym::from_f64(2.0) * x - Sym::from_f64(3.0) * x
     };
     let (_, base) = with_session_rules(budget(), SymRules::shipped(), || {
-        decide(Margin::of(margin()))
+        geom_core::k_stats::decide(Asked::Sym9Retry, Margin::of(margin()), band())
     });
     for (name, retry) in [
         ("none", SymRetry::none()),
@@ -268,14 +264,12 @@ fn a_plain_theorem_is_the_same_receipt_at_every_shape() {
 }
 
 /// **The measured ladder's masks, applied to the shipped set, are the
-/// shipped set minus one rule each, and minus rule D's folds of a root's
-/// angle in both** (`SymRules::root_angles`, whose doc
-/// says why) — and the rule-G attempt is otherwise
-/// `SymRules::without_canonical_root()`, rule G's two
+/// shipped set minus one rule each** — and the rule-G attempt is ONE
+/// `SymRules` value, `SymRules::without_canonical_root()`, rule G's two
 /// halves shut with it as every constructor that shuts rule G spells
 /// them.
 #[test]
-fn the_measured_ladders_masks_shut_one_rule_each_and_the_new_folds() {
+fn the_measured_ladders_masks_are_the_shipped_set_minus_one_rule() {
     let s = SymRules::shipped();
     let [g, a] = SymRetry::kept_atom().without;
     let g = s.masked_by(g.unwrap());
@@ -285,23 +279,16 @@ fn the_measured_ladders_masks_shut_one_rule_each_and_the_new_folds() {
     println!("A shut    : {a:?}");
     assert_eq!(
         g,
-        SymRules {
-            root_angles: false,
-            ..SymRules::without_canonical_root()
-        },
-        "the rule-G attempt shuts rule G and the new folds"
+        SymRules::without_canonical_root(),
+        "the rule-G attempt is the shipped set with rule G shut, as one value"
     );
     assert_eq!(
         SymRules {
             sqrt_square: true,
-            root_angles: true,
             ..a
         },
         s,
-        "the rule-A mask took away more than rule A and the new folds"
+        "the rule-A mask took away more than rule A"
     );
-    assert!(
-        !a.sqrt_square && !a.root_angles,
-        "the rule-A attempt shuts rule A and the new folds"
-    );
+    assert!(!a.sqrt_square, "the rule-A attempt shuts rule A");
 }

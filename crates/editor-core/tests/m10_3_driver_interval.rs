@@ -117,14 +117,13 @@ pub(crate) fn slab(nominal: f64, half: f64) -> ProfileDoc {
         }),
     });
     let p = r.insert(Node::Profile(ProfileProgram {
-        loops: vec![unit_square().into()],
+        loops: vec![unit_square()],
         ids: Vec::new(),
         on: None,
     }));
     r.insert(Node::Extrude {
         profile: p.into(),
         distance: param("depth"),
-        slide: editor_core::straight(),
     });
     r.doc
 }
@@ -163,23 +162,19 @@ pub(crate) fn notch_with(nominal: f64, dist: Distribution, height: Formula) -> P
         }),
     });
     let p = r.insert(Node::Profile(ProfileProgram {
-        loops: vec![
-            LoopProgram::polygon_expr([
-                [len(0.0), len(0.0)],
-                [len(0.5), height],
-                [len(1.0), len(0.0)],
-                [len(1.0), len(1.0)],
-                [len(0.0), len(1.0)],
-            ])
-            .into(),
-        ],
+        loops: vec![LoopProgram::polygon_expr([
+            [len(0.0), len(0.0)],
+            [len(0.5), height],
+            [len(1.0), len(0.0)],
+            [len(1.0), len(1.0)],
+            [len(0.0), len(1.0)],
+        ])],
         ids: Vec::new(),
         on: None,
     }));
     r.insert(Node::Extrude {
         profile: p.into(),
         distance: len(1.0),
-        slide: editor_core::straight(),
     });
     r.doc
 }
@@ -215,13 +210,11 @@ fn two_param_plate(radius: Distribution, depth: Distribution) -> ProfileDoc {
     let p = r.insert(Node::Profile(ProfileProgram {
         loops: vec![
             LoopProgram::polygon([(0.0, 0.0), (2.0, 0.0), (2.0, 2.0), (0.0, 2.0)])
-                .expect("finite plate corners")
-                .into(),
+                .expect("finite plate corners"),
             LoopProgram::Circle {
                 centre: [len(1.0), len(1.0)],
                 radius: param("hole_r"),
-            }
-            .into(),
+            },
         ],
         ids: Vec::new(),
         on: None,
@@ -229,7 +222,6 @@ fn two_param_plate(radius: Distribution, depth: Distribution) -> ProfileDoc {
     r.insert(Node::Extrude {
         profile: p.into(),
         distance: param("depth"),
-        slide: editor_core::straight(),
     });
     r.doc
 }
@@ -249,7 +241,7 @@ fn two_param_plate(radius: Distribution, depth: Distribution) -> ProfileDoc {
 /// Crate-visible for the same reason [`slab`] is.
 pub(crate) fn sliver_axis() -> ProfileDoc {
     use editor_core::Operand;
-    use editor_core::pose::{PoseDef, PoseRole, RoleRead};
+    use editor_core::pose::{PoseDef, RoleRead};
     let mut r = Recorder::new();
     r.push(DocEdit::DeclareVar {
         name: name("axis"),
@@ -261,14 +253,13 @@ pub(crate) fn sliver_axis() -> ProfileDoc {
         }),
     });
     let p = r.insert(Node::Profile(ProfileProgram {
-        loops: vec![unit_square().into()],
+        loops: vec![unit_square()],
         ids: Vec::new(),
         on: None,
     }));
     let block = r.insert(Node::Extrude {
         profile: p.into(),
         distance: len(1.0),
-        slide: editor_core::straight(),
     });
     let top = fixture::plane_on(&r.doc, block, [0.0, 0.0, 1.0], [0.0, 0.0, 1.0]);
     let edge = fixture::axis_on(&r.doc, block, [0.0, 0.0, 1.0], [1.0, 0.0, 0.0]);
@@ -277,21 +268,13 @@ pub(crate) fn sliver_axis() -> ProfileDoc {
         about: edge.clone(),
         by: Formula::named(name("axis"), Dimension::Angle),
     })));
-    let cut = PoseDef::Cut {
-        pose: top,
-        by: spun,
-    };
-    let meet = RoleRead::through(Operand::Pose(Box::new(cut)), PoseRole::Line);
-    // The same edge off the two faces as they look out, which runs down x.
-    let wall = fixture::plane_on(&r.doc, block, [0.0, 0.0, 1.0], [0.0, -1.0, 0.0]);
-    let lid = fixture::plane_on(&r.doc, block, [0.0, 0.0, 1.0], [0.0, 0.0, 1.0]);
-    let own = PoseDef::Cut {
-        pose: wall,
-        by: lid,
-    };
-    let own = RoleRead::through(Operand::Pose(Box::new(own)), PoseRole::Line);
+    let meet = Operand::Pose(Box::new(PoseDef::Meet { a: top, b: spun }));
     let target = fixture::space(&r.doc, block);
-    let placed = editor_core::Placed::of(&r.doc, vec![fixture::opposed(own, meet)], Vec::new());
+    let placed = editor_core::Placed::of(
+        &r.doc,
+        vec![fixture::same(edge.read.clone(), meet)],
+        Vec::new(),
+    );
     r.insert(Node::place(
         editor_core::BodyRead::plain(Operand::Node(block)),
         Operand::Var(target),
@@ -321,10 +304,7 @@ fn the_parameter_door_widens_exactly_the_declared_axes() {
     let (radius, depth) = fixture::in_session(|| {
         let env =
             var_env_over::<Sym<Interval>, _>(&doc, &box_).expect("the box binds at Sym<Interval>");
-        let value = |name: &str| match *env
-            .binding(doc.var_named(name).expect("declared"))
-            .expect("bound")
-        {
+        let value = |name: &str| match env.bindings[&doc.var_named(name).expect("declared")] {
             ParamValue::Continuous { value, .. } => value.value(),
             ParamValue::Count(_) => panic!("{name} is continuous"),
         };
@@ -1188,7 +1168,9 @@ fn a_planted_flip_refuses_flip_crossing_and_names_what_flipped() {
 /// profile's direction mint stores the axis `(0, ±1)` and signs it by
 /// one reading of `height`; below zero the side points down and the
 /// corner at `(1, 0)` turns the other way, a different, perfectly good
-/// outline.
+/// outline. No two sides are parallel, so no pair's gap reading bounds
+/// the leaves
+/// (`work/cpair/a-line-pairs-gap-reading-is-a-range-boundary-where-no-contact-changes.md`).
 fn riser(nominal: f64, half: f64) -> ProfileDoc {
     let mut r = Recorder::new();
     r.push(DocEdit::DeclareVar {
@@ -1201,22 +1183,18 @@ fn riser(nominal: f64, half: f64) -> ProfileDoc {
         }),
     });
     let p = r.insert(Node::Profile(ProfileProgram {
-        loops: vec![
-            LoopProgram::polygon_expr([
-                [len(0.0), len(0.0)],
-                [len(1.0), len(0.0)],
-                [len(1.0), param("height")],
-                [len(-1.0), len(2.0)],
-            ])
-            .into(),
-        ],
+        loops: vec![LoopProgram::polygon_expr([
+            [len(0.0), len(0.0)],
+            [len(1.0), len(0.0)],
+            [len(1.0), param("height")],
+            [len(-1.0), len(2.0)],
+        ])],
         ids: Vec::new(),
         on: None,
     }));
     r.insert(Node::Extrude {
         profile: p.into(),
         distance: len(1.0),
-        slide: editor_core::straight(),
     });
     r.doc
 }
@@ -1238,7 +1216,7 @@ fn riser(nominal: f64, half: f64) -> ProfileDoc {
 /// other way and fails on it, so it is a flip naming that decision at
 /// the profile; and a leaf that reaches zero, or the band about it, is
 /// refused for the leaf BUDGET, spent bisecting toward zero
-/// (`work/leafrecord/a-hop-whose-axis-changes-sign-inside-the-box-gets-no-flip-verdict.md`).
+/// (`work/boxfinish/a-hop-whose-axis-changes-sign-inside-the-box-gets-no-flip-verdict.md`).
 /// The flips this fixture carries above `height = 0.5` are another
 /// reading's, a pair gap.
 ///
@@ -1910,7 +1888,7 @@ fn a_witness_that_does_not_build_refuses_up_front() {
     );
     assert!(
         err.to_string().starts_with(&format!(
-            "the witness build gives no answer at {node}: {cause} — ",
+            "the witness build refuses at {node}: {cause} — ",
             node = editor_core::test_support::node_text(node)
         )),
         "{err}"

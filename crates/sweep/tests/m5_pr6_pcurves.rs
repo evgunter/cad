@@ -58,7 +58,10 @@ fn revolved_tube() -> Body<f64> {
 fn cylinder_body() -> Body<f64> {
     extrude(
         &disc(),
-        Extrusion::straight(1.0, ExtrudeSide::Along),
+        Extrusion::Distance {
+            depth: 1.0,
+            side: ExtrudeSide::Along,
+        },
         Tol::witness(),
     )
     .unwrap()
@@ -252,7 +255,10 @@ fn planar_bodies_carry_zero_stored_pcurves() {
         .unwrap();
     let mut prism = extrude(
         &profile,
-        Extrusion::straight(1.0, ExtrudeSide::Along),
+        Extrusion::Distance {
+            depth: 1.0,
+            side: ExtrudeSide::Along,
+        },
         Tol::witness(),
     )
     .unwrap()
@@ -462,7 +468,10 @@ fn caches_certify_on_the_interval_lane() {
         .unwrap();
     let body = extrude(
         &profile,
-        Extrusion::straight(Interval::from_f64(1.0), ExtrudeSide::Along),
+        Extrusion::Distance {
+            depth: Interval::from_f64(1.0),
+            side: ExtrudeSide::Along,
+        },
         Tol::witness(),
     )
     .unwrap()

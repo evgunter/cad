@@ -133,10 +133,17 @@ impl Shape {
         let profile = Profile::new(sketch_at(z0), vec![lp])
             .validate(tol())
             .unwrap();
-        extrude(&profile, Extrusion::straight(h, ExtrudeSide::Along), tol())
-            .unwrap()
-            .body
-            .into_body()
+        extrude(
+            &profile,
+            Extrusion::Distance {
+                depth: h,
+                side: ExtrudeSide::Along,
+            },
+            tol(),
+        )
+        .unwrap()
+        .body
+        .into_body()
     }
 }
 

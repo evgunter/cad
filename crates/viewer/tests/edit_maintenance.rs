@@ -27,8 +27,8 @@ use test_utils::refusal::tagged;
 
 use editor_core::{appearance::Attr, appearance::Rgba8};
 use pncad::document::{
-    Dimension, Doc, DocEdit, FreeVar, LoopEntry, LoopProgram, Maintenance, Node, ProfileProgram,
-    ProgramStep, ProgramTarget, RecipeNodeId, SlotId, SpokenName, SpokenNode, StepArg, VarName,
+    Dimension, Doc, DocEdit, FreeVar, LoopProgram, Maintenance, Node, ProfileProgram, ProgramStep,
+    ProgramTarget, RecipeNodeId, SlotId, SpokenName, SpokenNode, StepArg, VarName,
 };
 use pncad::geom_core::Tol;
 use pncad::prelude::{EntityKind, RoleSeg, StableName};
@@ -72,7 +72,7 @@ fn wall(
 /// extrude)`.
 fn extruded(
     doc: &Doc<ProfileProgram>,
-    loops: Vec<LoopEntry<Formula>>,
+    loops: Vec<LoopProgram<Formula>>,
 ) -> (Doc<ProfileProgram>, RecipeNodeId, RecipeNodeId) {
     let tol = Tol::witness();
     let (doc, profile) = common::inserted(
@@ -89,7 +89,6 @@ fn extruded(
         Node::Extrude {
             profile: profile.into(),
             distance: common::len(1.0),
-            slide: pncad::document::straight(),
         },
         tol,
     );
@@ -98,10 +97,7 @@ fn extruded(
 
 /// A unit square at `(x0, 0)`, extruded; `(doc, extrude)`.
 fn block(doc: &Doc<ProfileProgram>, x0: f64) -> (Doc<ProfileProgram>, RecipeNodeId) {
-    let (doc, _, extrude) = extruded(
-        doc,
-        vec![common::rectangle_loop([x0, 0.0], 1.0, 1.0).into()],
-    );
+    let (doc, _, extrude) = extruded(doc, vec![common::rectangle_loop([x0, 0.0], 1.0, 1.0)]);
     (doc, extrude)
 }
 
@@ -296,13 +292,13 @@ fn a_delete_that_strands_an_appearance_key_reaches_the_line() {
 /// a frame on each of its first two walls; `(doc, profile, extrude)`.
 fn framed_triangle(label: &str) -> (Doc<ProfileProgram>, RecipeNodeId, RecipeNodeId) {
     let triangle = LoopProgram::Chain(vec![
-        ProgramStep::Start(common::len2([0.0, 0.0])),
+        ProgramStep::At(common::len2([0.0, 0.0])),
         ProgramStep::LineTo(ProgramTarget::Point(common::len2([2.0, 0.0]))),
         ProgramStep::LineTo(ProgramTarget::Point(common::len2([1.0, 1.0]))),
         ProgramStep::LineTo(ProgramTarget::Start),
     ]);
     let doc: Doc<ProfileProgram> = Doc::empty_derived(label, Tol::witness());
-    let (doc, profile, extrude) = extruded(&doc, vec![triangle.into()]);
+    let (doc, profile, extrude) = extruded(&doc, vec![triangle]);
     let (doc, _) = shell_on(&doc, extrude, wall(&doc, extrude, 0, 0));
     let (doc, _) = shell_on(&doc, extrude, wall(&doc, extrude, 0, 1));
     (doc, profile, extrude)
@@ -394,7 +390,7 @@ fn a_dragged_flip_reports_nothing_at_the_release_or_before() {
 }
 
 /// **The path editor's door moves no name either** when it keeps
-/// every step: `EditSteps` lands its program as one `SetProgram`,
+/// every step: `EditProfile` lands its program as one `SetProgram`,
 /// and a program that keeps every step and still draws every piece
 /// strands nothing, whichever way its numbers turn it.
 #[test]
@@ -404,17 +400,14 @@ fn a_profile_edit_that_flips_the_sense_reports_nothing() {
         panic!("the fixture's profile")
     };
     let base = viewer::sketch::written_program(&doc, base);
-    let loops = vec![
-        LoopProgram::Chain(vec![
-            ProgramStep::Start(common::len2([0.0, 0.0])),
-            ProgramStep::LineTo(ProgramTarget::Point(common::len2([2.0, 0.0]))),
-            ProgramStep::LineTo(ProgramTarget::Point(common::len2([1.0, -1.0]))),
-            ProgramStep::LineTo(ProgramTarget::Start),
-        ])
-        .into(),
-    ];
+    let loops = vec![LoopProgram::Chain(vec![
+        ProgramStep::At(common::len2([0.0, 0.0])),
+        ProgramStep::LineTo(ProgramTarget::Point(common::len2([2.0, 0.0]))),
+        ProgramStep::LineTo(ProgramTarget::Point(common::len2([1.0, -1.0]))),
+        ProgramStep::LineTo(ProgramTarget::Start),
+    ])];
     let mut session = DocSession::inline(doc, Tol::witness());
-    let op = SessionOp::EditSteps {
+    let op = SessionOp::EditProfile {
         node: profile,
         ids: base.kept_in_place(),
         base,
@@ -439,14 +432,10 @@ fn corner(filleted: bool) -> LoopProgram<Formula> {
         dx: common::scl(dx),
         dy: common::scl(dy),
     };
-    let mut steps = vec![
-        ProgramStep::Start(common::len2([0.0, 0.0])),
-        toward(1.0, 0.0),
-    ];
+    let mut steps = vec![ProgramStep::At(common::len2([0.0, 0.0])), toward(1.0, 0.0)];
     if filleted {
         steps.extend([
             ProgramStep::Line(common::len(1.0)),
-            ProgramStep::Tangent,
             ProgramStep::Fillet(common::len(0.5)),
             toward(0.0, 1.0),
             ProgramStep::At(common::len2([2.0, 0.5])),
@@ -477,7 +466,7 @@ fn corner(filleted: bool) -> LoopProgram<Formula> {
 #[test]
 fn a_fillet_inserted_before_a_framed_leg_reports_nothing() {
     let doc: Doc<ProfileProgram> = Doc::empty_derived("maint-profile-shadow", Tol::witness());
-    let (doc, profile, extrude) = extruded(&doc, vec![corner(false).into()]);
+    let (doc, profile, extrude) = extruded(&doc, vec![corner(false)]);
     let right = wall(&doc, extrude, 0, 1);
     let (doc, _carrier) = shell_on(&doc, extrude, right);
     let Some(Node::Profile(base)) = doc.node(profile) else {
@@ -485,17 +474,16 @@ fn a_fillet_inserted_before_a_framed_leg_reports_nothing() {
     };
     let base = viewer::sketch::written_program(&doc, base);
     let mut ids = base.kept_in_place();
-    // The `tangent`, the fillet and its arrival `at`.
-    ids[0].splice(3..3, [None, None]);
-    ids[0].insert(6, None);
+    ids[0].insert(3, None);
+    ids[0].insert(5, None);
     let mut session = DocSession::inline(doc, Tol::witness());
     let counted = session
-        .edit_profile_report(profile, &base, vec![corner(true).into()], ids.clone())
+        .edit_profile_report(profile, &base, vec![corner(true)], ids.clone())
         .expect("the reshaping is legal");
-    let outcome = session.perform(SessionOp::EditSteps {
+    let outcome = session.perform(SessionOp::EditProfile {
         node: profile,
         base,
-        loops: vec![corner(true).into()],
+        loops: vec![corner(true)],
         ids,
     });
     assert_eq!(counted, Vec::new(), "the report before the change lands");
@@ -525,7 +513,7 @@ fn a_count_cut_under_a_framed_piece_is_counted_and_reported() {
     };
     let square = || common::rectangle_loop([0.0, 0.0], 2.0, 2.0);
     let doc: Doc<ProfileProgram> = Doc::empty_derived("maint-profile-count", Tol::witness());
-    let (doc, profile, extrude) = extruded(&doc, vec![square().into(), split(4).into()]);
+    let (doc, profile, extrude) = extruded(&doc, vec![square(), split(4)]);
     let Some(Node::Profile(base)) = doc.node(profile) else {
         panic!("the fixture's profile")
     };
@@ -548,17 +536,12 @@ fn a_count_cut_under_a_framed_piece_is_counted_and_reported() {
     let before = doc.clone();
     let mut session = DocSession::inline(doc, Tol::witness());
     let counted = session
-        .edit_profile_report(
-            profile,
-            &base,
-            vec![square().into(), split(3).into()],
-            ids.clone(),
-        )
+        .edit_profile_report(profile, &base, vec![square(), split(3)], ids.clone())
         .expect("the reshaping is legal");
-    let op = SessionOp::EditSteps {
+    let op = SessionOp::EditProfile {
         node: profile,
         base,
-        loops: vec![square().into(), split(3).into()],
+        loops: vec![square(), split(3)],
         ids,
     };
     let outcome = session.perform(op.clone());
@@ -599,7 +582,7 @@ fn a_parameter_edit_through_a_degenerate_hole_reports_nothing() {
         centre: [common::len(1.0), common::len(1.0)],
         radius: pncad::document::Formula::named(hole_r.clone(), Dimension::Length),
     };
-    let (doc, _, extrude) = extruded(&doc, vec![square.into(), hole.into()]);
+    let (doc, _, extrude) = extruded(&doc, vec![square, hole]);
     let (doc, _) = shell_on(&doc, extrude, wall(&doc, extrude, 1, 0));
 
     let mut session = DocSession::inline(doc, tol);
@@ -1204,7 +1187,7 @@ fn the_delete_button_is_never_a_document_behind() {
 #[test]
 fn an_edit_that_breaks_an_outline_undoes_and_redoes_whole() {
     let doc: Doc<ProfileProgram> = Doc::empty_derived("maint-broken-middle", Tol::witness());
-    let (doc, profile, extrude) = extruded(&doc, vec![corner(false).into()]);
+    let (doc, profile, extrude) = extruded(&doc, vec![corner(false)]);
     let right = wall(&doc, extrude, 0, 1);
     let (doc, carrier) = shell_on(&doc, extrude, right);
     let Some(Node::Profile(base)) = doc.node(profile) else {
@@ -1212,7 +1195,7 @@ fn an_edit_that_breaks_an_outline_undoes_and_redoes_whole() {
     };
     let base = viewer::sketch::written_program(&doc, base);
     let (mut loops, mut ids) = (base.loops.clone(), base.kept_in_place());
-    let LoopEntry::Drawn(LoopProgram::Chain(steps)) = &mut loops[0] else {
+    let LoopProgram::Chain(steps) = &mut loops[0] else {
         panic!("a chain")
     };
     // `turn by` after `head toward`, with the right wall's two steps gone.
@@ -1229,7 +1212,7 @@ fn an_edit_that_breaks_an_outline_undoes_and_redoes_whole() {
         (doc, rows, name)
     };
     let whole = stood(&mut session);
-    let outcome = session.perform(SessionOp::EditSteps {
+    let outcome = session.perform(SessionOp::EditProfile {
         node: profile,
         base,
         loops,

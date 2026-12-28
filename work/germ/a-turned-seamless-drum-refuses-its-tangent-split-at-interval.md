@@ -40,27 +40,3 @@ which may have none), or the refusal is the right answer and the as-built
 `Interval` split is deciding a length it cannot see; one of the two poses'
 answers is wrong. The body row pins the refusal at this exit and cites
 this file; when it moves, the suite's `sliver` loses its `None` arm.
-
-## Two pocketed drums that refuse in the same reader (PR 10929)
-
-The seamless drum of radius 1 and height 2, split level at `Interval`.
-`topo::split` refuses `Join(Escalated(..))` in the ring path, where `f64`
-splits:
-
-- a pocket `x ∈ [−3, −0.5]`, `y ∈ [−0.2, 0.2]`, `z ∈ [0.7, 1.3]`, cut at its
-  roof `z = 1.3`, facing either way: `RingPathRead::LineAcross`, read
-  `[−1, 1]`. Cut at its floor it splits.
-- two pockets, `x ∈ [−0.2, 0.2]`, `y ∈ [−3, −0.5]`, `z ∈ [0.7, 1.3]` and
-  `x ∈ [−0.2, 0.2]`, `y ∈ [0.5, 3]`, `z ∈ [0.7, 1.1]`, cut at `z = 0.7`
-  facing down: `RingPathRead::Turn`, read `[0, π]`. Facing up it splits.
-
-A third such pose is pinned:
-`an_undecided_side_of_a_divided_ring_escalates_at_interval`
-(`crates/topo/tests/a_band_cut_at_its_hole_alone.rs`).
-
-**Since PR 11053** (GREEN, lane A, 2026-12-26): the drum as built and a
-hundred units out refuse the same split at `Interval` too, at every ε, at
-the ring path's turn (margin `[0, 1.665]`, no terminal sliver), which an
-agreeing ladder no longer passes over a box. So no pose splits at
-`Interval` on main now; the row's second answer ("the as-built split is
-deciding a length it cannot see") is where main stands.

@@ -132,11 +132,19 @@ pub fn selection(
         path: vec![seg],
     };
     let lower = crate::fixture::piece(doc, ball, 0, 0);
-    let mut out: Vec<StableName> = prism_edges(doc, cube, 4).into_iter().collect();
+    let mut out: Vec<StableName> = prism_edges(doc, cube, 4)
+        .into_iter()
+        .map(|e| {
+            at(RoleSeg::From {
+                read: crate::fixture::out(doc, cube),
+                of: e.into(),
+            })
+        })
+        .collect();
     // A seam's sides are the faces' parents as the subtract's own table
-    // names them, the cube's by its own name and the tool's carried in
-    // through its read, in name order (N3).
-    let Some(Node::Subtract { tool, .. }) = doc.node(pipped) else {
+    // names them, each carried in through the read its seat holds, in
+    // name order (N3).
+    let Some(Node::Subtract { from, tool }) = doc.node(pipped) else {
         panic!("the pipped cube is a subtract");
     };
     let carried = |read: editor_core::VarId, f: StableName| StableName {
@@ -145,7 +153,7 @@ pub fn selection(
         path: vec![RoleSeg::From { read, of: f.into() }],
     };
     let (x, y) = (
-        cap_top,
+        carried(from.read, cap_top),
         carried(
             tool.reads().next().expect("a subtract with one tool").read,
             ball_face(RoleSeg::Band(lower.into())),
@@ -166,15 +174,15 @@ pub fn selection(
 ///
 /// Two alternatives, one per row of `selection`'s table:
 ///
-/// 1. `RimEdge | LateralEdge` — every box edge the subtraction kept,
-///    i.e. the cube's twelve box edges (eight cap rims and four struts),
-///    whose names it passes on. Saying "a box edge" is exactly the
+/// 1. `From(RimEdge | LateralEdge)` — every box edge the subtraction
+///    carried in, i.e. the cube's twelve box edges (eight cap rims and
+///    four struts). Saying "a box edge carried through" is exactly the
 ///    intent; enumerating twelve `RimEdge`/`LateralEdge` names was the
 ///    P10 relocation.
-/// 2. `Seam { a: Cap(End), b: From(Band) }` — the pip
+/// 2. `Seam { a: From(Cap(End)), b: From(Placed(Band)) }` — the pip
 ///    rim, the circle the zip minted where the cube's end cap crosses
 ///    the ball's one band, which the pip's placement copies with its
-///    names as they are, carried in through the tool's read. A
+///    names as they are, each side carried in through its read. A
 ///    seam's sides are a set, so the pattern holds whichever side names
 ///    first.
 ///
@@ -196,12 +204,13 @@ pub fn selector() -> Selector {
     let from =
         |p: NamePat| NamePat::of_kind(EntityKind::Face).seg(SegPat::tag(SegTag::From).of([p]));
     let pip_rim = |band: SegTag| {
-        edge().seg(SegPat::tag(SegTag::Seam).of([cap_top.clone(), from(face(band))]))
+        edge().seg(SegPat::tag(SegTag::Seam).of([from(cap_top.clone()), from(face(band))]))
     };
-    let kept = |tag: SegTag| edge().seg(SegPat::tag(tag));
+    let carried =
+        |tag: SegTag| edge().seg(SegPat::tag(SegTag::From).of([edge().seg(SegPat::tag(tag))]));
     Selector::any_of([
-        kept(SegTag::RimEdge),
-        kept(SegTag::LateralEdge),
+        carried(SegTag::RimEdge),
+        carried(SegTag::LateralEdge),
         pip_rim(SegTag::Band),
     ])
 }
@@ -263,14 +272,13 @@ pub fn document() -> CorpusDoc {
     let square =
         LoopProgram::polygon([(0.0, 0.0), (DIE_L, 0.0), (DIE_L, DIE_L), (0.0, DIE_L)]).unwrap();
     let cube_p = r.insert(Node::Profile(ProfileProgram {
-        loops: vec![square.into()],
+        loops: vec![square],
         ids: Vec::new(),
         on: None,
     }));
     let cube = r.insert(Node::Extrude {
         profile: cube_p.into(),
         distance: len(DIE_L),
-        slide: editor_core::straight(),
     });
 
     // ---- the master ball, poled along the +Z face normal ----
@@ -278,7 +286,7 @@ pub fn document() -> CorpusDoc {
     let half_disc = half_disc_program();
     // The pole axis is the meridian's own +y through (0, 0).
     let ball_p = r.insert(Node::Profile(ProfileProgram {
-        loops: vec![half_disc.into()],
+        loops: vec![half_disc],
         ids: Vec::new(),
         on: None,
     }));
@@ -353,7 +361,7 @@ pub fn document() -> CorpusDoc {
 /// The half-disc loop PROGRAM (die_pips' twin).
 fn half_disc_program() -> LoopProgram<Formula> {
     LoopProgram::Chain(vec![
-        ProgramStep::Start(len2([0.0, -PIP_R])),
+        ProgramStep::At(len2([0.0, -PIP_R])),
         ProgramStep::ArcTo(ProgramArcData::Bulge {
             target: ProgramTarget::Point(len2([0.0, PIP_R])),
             b: scl(1.0),

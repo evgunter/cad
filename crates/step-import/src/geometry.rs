@@ -62,50 +62,6 @@ pub(crate) fn trim_within(
     Ok((t0, t1))
 }
 
-/// **The stretch of its carrier that an edge takes from `start` to `end`**:
-/// the shortest run of a spline from a foot of the one to a foot of the
-/// other, and on any other carrier `(t0, t1)`, which is that run already.
-/// [`endpoint_params`] answers a spline's whole domain, which an edge
-/// trimmed out of a longer spline does not run over; and one that goes over
-/// itself is run over once. The whole domain where a vertex has no foot on
-/// the spline at the file's band, or none in order. `closed` says whether
-/// the two are one vertex.
-pub(crate) fn taken(
-    carrier: &Curve3<f64>,
-    (t0, t1): (f64, f64),
-    (start, end, closed): (Point3<f64>, Point3<f64>, bool),
-    file: crate::interpret::FileBand,
-) -> (f64, f64) {
-    let Curve3::Nurbs(net) = carrier else {
-        return (t0, t1);
-    };
-    let walk = crate::chart::walk(carrier, (t0, t1));
-    let feet = |p: Point3<f64>| -> Vec<(usize, f64)> {
-        let off: Vec<f64> = walk.iter().map(|&t| (net.eval(t) - p).norm()).collect();
-        (0..walk.len())
-            .filter(|&k| {
-                let beside = [k.checked_sub(1), Some(k + 1)];
-                let beside = beside.into_iter().flatten().filter_map(|k| off.get(k));
-                beside.into_iter().all(|&other| off[k] <= other)
-            })
-            .filter_map(|k| {
-                let foot = net.project_from_seed(p, walk[k]);
-                let foot = geom_brep::stopped_foot::foot_on(foot, file.band(), Reading::SplineFoot);
-                Some((k, foot.ok()?.iterate().t))
-            })
-            .collect()
-    };
-    let (starts, ends) = (feet(start), feet(end));
-    starts
-        .iter()
-        .flat_map(|&(i, a)| ends.iter().map(move |&(j, b)| ((i, j), (a, b))))
-        // One foot read from two neighbours is no run of a closed edge.
-        .filter(|&((i, j), (a, b))| a < b && (!closed || j > i + 1))
-        .map(|(_, run)| run)
-        .min_by(|x, y| (x.1 - x.0).total_cmp(&(y.1 - y.0)))
-        .unwrap_or((t0, t1))
-}
-
 /// The carrier parameters of `p_start` / `p_end` (module docs).
 ///
 /// # Errors
@@ -230,65 +186,12 @@ pub(crate) fn endpoint_params(
 }
 
 #[cfg(test)]
-#[allow(clippy::panic, clippy::unwrap_used)]
+#[allow(clippy::panic)]
 mod tests {
-    use super::{endpoint_params, taken};
+    use super::endpoint_params;
     use crate::error::StepImportError;
     use geom::Curve3;
     use geom_core::{Point3, Vec3};
-
-    /// **An edge takes the shortest run of its spline between its vertices.**
-    /// A helix of two turns takes one from either end to the other, and from
-    /// any point to a later one; a circle gone round twice takes no more than
-    /// one turn, from a point to itself or to another. Vertices off the
-    /// spline, or the wrong way round, leave the whole of it.
-    #[test]
-    fn an_edge_takes_the_shortest_run_between_its_vertices() {
-        let wound = |climb: f64| {
-            let half = core::f64::consts::FRAC_PI_4;
-            let (mut control, mut weights) = (Vec::new(), Vec::new());
-            for i in 0..17_i32 {
-                let (s, c) = (half * f64::from(i)).sin_cos();
-                let w = if i % 2 == 1 { half.cos() } else { 1.0 };
-                control.push(Point3::new(c / w, s / w, climb * f64::from(i)));
-                weights.push(w);
-            }
-            let inner = (1..8_i32).flat_map(|k| [f64::from(k); 2]);
-            let knots = [0.0; 3].into_iter().chain(inner).chain([8.0; 3]).collect();
-            let knots = geom_core::spline::KnotVector::clamped(knots, 2).unwrap();
-            let net = geom::NurbsCurve3::new(knots, control, weights).unwrap();
-            Curve3::Nurbs(std::sync::Arc::new(net))
-        };
-        let file = crate::interpret::FileBand::test(1e-9);
-        let (helix, ring) = (wound(0.1), wound(0.0));
-        let run = |carrier: &Curve3<f64>, from: f64, to: f64, closed: bool| {
-            let ends = (carrier.eval(from), carrier.eval(to), closed);
-            taken(carrier, (0.0, 8.0), ends, file)
-        };
-        for (carrier, (from, to), closed, want) in [
-            (&helix, (0.0, 8.0), false, (0.0, 8.0)),
-            (&helix, (0.5, 7.25), false, (0.5, 7.25)),
-            (&helix, (3.0, 3.01), false, (3.0, 3.01)),
-            (&helix, (5.0, 2.0), false, (0.0, 8.0)),
-            (&ring, (0.0, 8.0), true, (0.0, 4.0)),
-            (&ring, (1.0, 6.5), false, (1.0, 2.5)),
-            (&ring, (3.0, 1.0), false, (3.0, 5.0)),
-        ] {
-            let got = run(carrier, from, to, closed);
-            let off = (got.0 - want.0).abs().max((got.1 - want.1).abs());
-            // The ring has the same run a turn on.
-            let turned = (got.0 - want.0 - 4.0)
-                .abs()
-                .max((got.1 - want.1 - 4.0).abs());
-            assert!(
-                off < 1e-7 || turned < 1e-7,
-                "{from} to {to}: {got:?} for {want:?}"
-            );
-        }
-        let far = Point3::new(3.0, 0.0, 0.0);
-        let got = taken(&helix, (0.0, 8.0), (far, helix.eval(2.0), false), file);
-        assert_eq!(got, (0.0, 8.0));
-    }
 
     /// The refusals' text says "a coordinate, or its DIFFERENCE from
     /// the centre/origin, that overflows". The second half is what the

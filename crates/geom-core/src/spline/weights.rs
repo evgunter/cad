@@ -10,14 +10,15 @@
 //! ([`SplineError::WeightSignUndecided`]).
 //!
 //! Where every weight is a point, the `f64` vector read off them is
-//! beside them ([`Weights::as_points`]). The knot algebra's plans at a
-//! projective scalar are made on that vector; the certificates and the
-//! readers take an enclosure as it is held
-//! (`scripts/gates/wide-weight-readers.counts`).
+//! still reachable, as C6's interim: [`Weights::weights_f64_interim`],
+//! which refuses loud on weights wider than a point. A carrier's door
+//! admits only point weights for now
+//! ([`SplineError::CarrierWeightNotAPoint`]): its knot algebra and
+//! certificates read that vector.
 //!
 //! **Every door that mints weights certifies them or keeps a
-//! certification**: [`Weights::new`]
-//! checks each weight; a selection ([`Weights::selected`]) and the
+//! certification**: [`Weights::new`] and [`Weights::points`]
+//! check each weight; a selection ([`Weights::selected`]) and the
 //! sealed crossings keep one. The crossings are the knots' (the
 //! [`super::Knots`] module docs, which hold the `compile_fail` pins for
 //! both): the record walk, the inclusion, the named reads and a fitted
@@ -71,6 +72,37 @@ impl<T: SpanLocate> Weights<T> {
             }
         }
         Ok(Self { values, point })
+    }
+
+    /// **Weights that are all points**: a carrier's door, or a
+    /// knot-algebra plan's weights at a projective scalar. Each is
+    /// certified as [`Self::new`] certifies it, and the `f64` vector is
+    /// read off the held values ([`SpanLocate::point_value`]), so the
+    /// channel is the held values' value channel by construction.
+    ///
+    /// # Errors
+    ///
+    /// [`SplineError::CarrierWeightNotAPoint`] at the first weight wider
+    /// than a point; otherwise [`check_weight_value`]'s refusal at the
+    /// first point not a positive finite weight.
+    pub fn points(values: Vec<T>) -> Result<Self, SplineError> {
+        let mut channel = Vec::with_capacity(values.len());
+        for (index, &w) in values.iter().enumerate() {
+            let v = w
+                .point_value()
+                .ok_or(SplineError::CarrierWeightNotAPoint { index })?;
+            check_weight_value(index, v)?;
+            channel.push(v);
+        }
+        Ok(Self {
+            values,
+            point: Some(channel),
+        })
+    }
+
+    /// The first weight wider than a point, where there is one.
+    pub fn first_wide(&self) -> Option<usize> {
+        self.values.iter().position(|w| w.point_value().is_none())
     }
 
     /// The one plain constant every weight is ([`constant_weight`] over
@@ -146,16 +178,33 @@ impl<T> Weights<T> {
         self.values.is_empty()
     }
 
-    /// Whether every weight is a point, so that [`Self::as_points`]
-    /// answers.
+    /// Whether every weight is a point, so that
+    /// [`Self::weights_f64_interim`] answers.
     pub fn is_point(&self) -> bool {
         self.point.is_some()
     }
 
-    /// The weights as numbers, where every one is; `None` where one stands
-    /// for more than one.
-    pub fn as_points(&self) -> Option<&[f64]> {
-        self.point.as_deref()
+    /// **C6's interim**: the `f64` vector read off these weights, where
+    /// every one is a point. Weights wider than a point have none, and a
+    /// reader reaching for it there is a kernel bug, refused loud with
+    /// its location. Counted by `scripts/gates/knots-f64-interim.sh`.
+    ///
+    /// # Panics
+    ///
+    /// On weights that are not all points.
+    #[track_caller]
+    #[allow(clippy::panic)]
+    pub fn weights_f64_interim(&self) -> &[f64] {
+        // A `match`, not `unwrap_or_else`: `Location::caller()` inside a
+        // closure names this file, not the reader.
+        match &self.point {
+            Some(p) => p,
+            None => panic!(
+                "a reader at {} took the f64 vector of weights that are not all points \
+                 (C6: weights are their held values)",
+                core::panic::Location::caller()
+            ),
+        }
     }
 
     /// The parts: the held values and, where every one is a point,
@@ -239,6 +288,53 @@ impl<T: Real> Reads<T> for Weights<T> {}
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
     use super::{Weights, constant_weight};
+
+    /// **The point door certifies what it is handed and reads its own
+    /// channel**: weights taken apart ([`Weights::into_parts`]) and
+    /// re-minted with each held value negated, a dual carrying a tangent,
+    /// refuse as [`Weights::new`] refuses them; a weight wider than a
+    /// point refuses as a carrier's door does; the weights as they were
+    /// re-mint, their channel the held values' own. Red where `points`
+    /// mints a weight `new` refuses, or a channel its values do not hold.
+    #[test]
+    fn the_point_door_refuses_a_weight_new_refuses_and_reads_its_own_channel() {
+        use crate::spline::SplineError;
+        use crate::{Dual64, Interval};
+        let w = Weights::new(vec![Dual64::new(1.0, 1.0), Dual64::new(2.0, 1.0)]).unwrap();
+        let (held, channel) = w.clone().into_parts();
+        let negated: Vec<Dual64> = held
+            .iter()
+            .map(|x| Dual64::new(-x.value, x.deriv))
+            .collect();
+        assert!(
+            matches!(
+                Weights::points(negated),
+                Err(SplineError::NonPositiveWeight { index: 0, .. })
+            ),
+            "a negated held weight"
+        );
+        let wide = vec![
+            Interval::from_bounds(1.0, 1.0),
+            Interval::from_bounds(1.0, 2.0),
+        ];
+        assert!(
+            matches!(
+                Weights::points(wide),
+                Err(SplineError::CarrierWeightNotAPoint { index: 1 })
+            ),
+            "a weight wider than a point"
+        );
+        let again = Weights::points(held).expect("its own values re-mint");
+        let (values, read) = again.into_parts();
+        assert_eq!(read, channel, "the channel read off the held values");
+        assert!(
+            values
+                .iter()
+                .zip(w.values())
+                .all(|(a, b)| (a.value, a.deriv) == (b.value, b.deriv)),
+            "the held values kept"
+        );
+    }
 
     /// **A selection re-indexes the held values and the channel alike,
     /// and refuses an index out of range.**
@@ -335,10 +431,11 @@ mod tests {
     /// zero, negative and NaN refuse as not positive and `+∞` as not
     /// finite (at `Interval` a point `+∞` is poison, which refuses as not
     /// positive); a wide weight positive for every member and reaching
-    /// `+∞` refuses as not finite. Point weights read as their
-    /// numbers, and wide ones as none.
+    /// `+∞` refuses as not finite. Point weights read through their `f64`
+    /// vector; wide ones refuse the read loud, naming the reader.
     #[test]
-    fn point_weights_keep_the_f64_rules_and_wide_ones_are_no_numbers() {
+    fn point_weights_keep_the_f64_rules_and_wide_ones_refuse_the_f64_read() {
+        use test_utils::panic_capture::caught;
         for (w, want) in [
             (0.0, "positive"),
             (-1.0, "positive"),
@@ -363,8 +460,14 @@ mod tests {
             other => panic!("an unbounded weight: {other:?}"),
         }
         let point = Weights::new(vec![0.5, 2.0]).unwrap();
-        assert_eq!(point.as_points(), Some(&[0.5, 2.0][..]));
+        assert_eq!(point.weights_f64_interim(), &[0.5, 2.0]);
         let wide = Weights::new(vec![Interval::from_bounds(0.5, 2.0)]).unwrap();
-        assert_eq!(wide.as_points(), None, "a wide weight is no number");
+        let line = line!() + 2;
+        let read = caught(|| {
+            wide.weights_f64_interim();
+        });
+        let message = read.expect("a wide carrier's f64 weights were read");
+        let at = format!("a reader at {}:{line}:", file!());
+        assert!(message.contains(&at), "{message:?} does not name {at}");
     }
 }

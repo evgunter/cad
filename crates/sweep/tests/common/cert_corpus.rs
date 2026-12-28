@@ -34,7 +34,7 @@ fn v<T: Real>(x: f64, y: f64, b: f64) -> (Point2<T>, T) {
     (Point2::new(x, y).map(T::from_f64), T::from_f64(b))
 }
 
-fn profile<T: geom::StoresFoot>(lp: ProfileLoop<T>) -> profile::ValidatedProfile<T> {
+fn profile<T: geom_core::Decide>(lp: ProfileLoop<T>) -> profile::ValidatedProfile<T> {
     Profile::new(SketchPlane::<T>::xy(), vec![lp])
         .validate(Tol::witness())
         .unwrap()
@@ -56,7 +56,10 @@ pub fn corpus<T: topo::AtRestPolicy>() -> Vec<(String, Body<T>)> {
     ]);
     let l_prism = extrude(
         &profile(l),
-        Extrusion::straight(T::from_f64(1.0), ExtrudeSide::Along),
+        Extrusion::Distance {
+            depth: T::from_f64(1.0),
+            side: ExtrudeSide::Along,
+        },
         tol,
     )
     .unwrap()
@@ -66,7 +69,10 @@ pub fn corpus<T: topo::AtRestPolicy>() -> Vec<(String, Body<T>)> {
     let c = bulge_loop(vec![v(-1.0, 0.0, 1.0), v(1.0, 0.0, 1.0)]);
     let cyl = extrude(
         &profile(c),
-        Extrusion::straight(T::from_f64(2.0), ExtrudeSide::Along),
+        Extrusion::Distance {
+            depth: T::from_f64(2.0),
+            side: ExtrudeSide::Along,
+        },
         tol,
     )
     .unwrap()

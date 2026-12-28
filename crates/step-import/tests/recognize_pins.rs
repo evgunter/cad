@@ -165,16 +165,10 @@ fn straight_arc_prism() -> topo::Body<f64> {
         SketchPlane::xy_at(Point3::new(0.0, 0.0, 1.0)),
         SketchPlane::xy_at(Point3::new(0.0, 0.0, 2.0)),
     ];
-    sweep::loft_body::<f64>(
-        &sections,
-        &places,
-        &sweep::LoftMatch::InOrder,
-        2,
-        Tol::witness(),
-    )
-    .expect("the straight arc prism builds")
-    .body
-    .into_body()
+    sweep::loft_body::<f64>(&sections, &places, 2, Tol::witness())
+        .expect("the straight arc prism builds")
+        .body
+        .into_body()
 }
 
 /// The arc prism lofted through a middle place offset `+x`: its arc wall
@@ -198,16 +192,10 @@ fn offset_arc_prism() -> topo::Body<f64> {
         SketchPlane::xy_at(Point3::new(0.5, 0.0, 1.0)),
         SketchPlane::xy_at(Point3::new(0.0, 0.0, 2.0)),
     ];
-    sweep::loft_body::<f64>(
-        &sections,
-        &places,
-        &sweep::LoftMatch::InOrder,
-        2,
-        Tol::witness(),
-    )
-    .expect("the offset arc prism builds")
-    .body
-    .into_body()
+    sweep::loft_body::<f64>(&sections, &places, 2, Tol::witness())
+        .expect("the offset arc prism builds")
+        .body
+        .into_body()
 }
 
 /// The **INTEGRAL** mixed prism (M7-8 union ruling, option (c)): the
@@ -238,16 +226,10 @@ fn offset_square_prism() -> topo::Body<f64> {
         SketchPlane::xy_at(Point3::new(0.5, 0.0, 1.0)),
         SketchPlane::xy_at(Point3::new(0.0, 0.0, 2.0)),
     ];
-    sweep::loft_body::<f64>(
-        &sections,
-        &places,
-        &sweep::LoftMatch::InOrder,
-        2,
-        Tol::witness(),
-    )
-    .expect("the offset square prism builds")
-    .body
-    .into_body()
+    sweep::loft_body::<f64>(&sections, &places, 2, Tol::witness())
+        .expect("the offset square prism builds")
+        .body
+        .into_body()
 }
 
 /// **The integral twin, first-class end to end** (M7-8 union ruling,
@@ -263,9 +245,9 @@ fn offset_square_prism() -> topo::Body<f64> {
 /// * **the seam** — our own writer emits every seam carrier
 ///   bit-identical to the wall's boundary column, so the bitwise
 ///   `IsoCurve` rung answers first and declare-and-check is never
-///   reached (measured here: with our own bytes NO edge of a bowed wall
-///   takes the `Intersection` rung; its four straight cap rims are its
-///   own rows). State the same seam in a foreign form —
+///   reached for a seam (measured here: with our own bytes NO seam
+///   takes the `Intersection` rung; the bowed walls' four straight cap
+///   rims do, the plane × NURBS certificate taking their line). State the same seam in a foreign form —
 ///   this restates one control point one ULP up in `z`, the smallest
 ///   difference a decimal round-trip can make — and the seam, which
 ///   the plane meets on a level row of the wall, is stated as the
@@ -319,21 +301,21 @@ fn the_integral_mixed_body_imports_first_class_with_a_charted_seam() {
 
     // With OUR bytes the bitwise rung answers, so declare-and-check is
     // never reached — the measurement behind the finding above.
-    // The cap rims of the two bowed walls are their boundary rows.
-    let found = plane_nurbs_intersections(own_body);
     assert!(
-        found.is_empty(),
+        plane_nurbs_seams(own_body).is_empty(),
         "our own writer's carriers are bit-identical to the walls' columns, \
-         so every seam takes the IsoCurve rung, and every cap rim is its wall's row: \
-         {found:?}"
+         so every seam takes the IsoCurve rung"
     );
-    let rows = |body: &topo::Body<f64>| {
-        wall_charted(body)
-            .iter()
-            .filter(|(image, _)| held(image) == geom_brep::ChartAxis::V)
-            .count()
-    };
-    assert_eq!(rows(own_body), 4, "the bowed walls' four cap rims are rows");
+    // The cap rims of the two bowed walls are straight, and the plane ×
+    // NURBS certificate takes their line carrier: they adopt at the
+    // `Intersection` rung, which the ladder offers before the
+    // conventional one.
+    let rims = plane_nurbs_intersections(own_body);
+    assert!(
+        rims.len() == 4 && rims.iter().all(|(_, plane, _)| is_cap(plane)),
+        "the plane × NURBS Intersections with our own bytes are the bowed walls' four \
+         cap rims: {rims:?}"
+    );
 
     // ---- The half the Intersection arm opened: a foreign
     // restatement, first-class and charted. ----
@@ -352,23 +334,29 @@ fn the_integral_mixed_body_imports_first_class_with_a_charted_seam() {
             // wall's iso at import, exactly as our own bytes' seams are:
             // no seam takes the declare-and-check rung.
             assert!(
-                plane_nurbs_intersections(&body).is_empty(),
+                plane_nurbs_seams(&body).is_empty(),
                 "the restated seam is stated as its wall's iso, like our own bytes'"
             );
-            assert_eq!(rows(&body), 4, "the same four cap rims as our own bytes");
+            assert_eq!(
+                plane_nurbs_intersections(&body).len(),
+                4,
+                "the same four cap rims as our own bytes"
+            );
             let charted = wall_charted(&body);
             assert_eq!(
                 charted.len(),
                 wall_charted(own_body).len(),
-                "every edge our own bytes chart on a wall, the restatement charts there too"
+                "every seam our own bytes chart on a wall, the restatement charts there too"
             );
-            let seams = charted
-                .iter()
-                .filter(|(image, _)| held(image) == geom_brep::ChartAxis::U);
-            for (pcurve, wall) in seams {
+            for (pcurve, wall) in &charted {
                 let topo::Pcurve::IsoLine { line, at0, .. } = pcurve else {
                     panic!("a seam's chart image is the wall's boundary iso line: {pcurve:?}");
                 };
+                assert_eq!(
+                    line.axis,
+                    geom_brep::ChartAxis::U,
+                    "a seam image holds u constant: {line:?}"
+                );
                 let p0 = line.point(*at0);
                 let (du0, du1) = wall.knots_u_f64_interim().domain();
                 assert!(
@@ -379,7 +367,7 @@ fn the_integral_mixed_body_imports_first_class_with_a_charted_seam() {
                 );
             }
             println!(
-                "M8-4 integral twin @ eps={eps:e}: first-class; {} edges charted as their walls' isos",
+                "M8-4 integral twin @ eps={eps:e}: first-class; {} seams charted as their walls' isos",
                 charted.len()
             );
         }
@@ -420,16 +408,16 @@ fn the_straight_arc_prisms_arc_wall_promotes_to_a_cylinder() {
 /// boundary columns in their bits: the skin's `segment_curve` places the
 /// first column at the vertex the section stores and the last at
 /// `eval(1)`, so each seam's carrier IS the wall's boundary column and
-/// the bitwise `IsoCurve` rung answers. The bowed walls' cap rims are
-/// their boundary rows, arcs and lines alike, so no edge of a bowed wall
-/// is a plane × NURBS intersection.
+/// the bitwise `IsoCurve` rung answers. The bowed walls' cap rims are no
+/// iso row a cap states, so they take the certified plane × NURBS
+/// intersection.
 ///
 /// The RATIONAL wall completes the picture the integral twin starts:
 /// its arc rims and its seams chart, so the whole mixed body imports
 /// first-class — rational patch flux and all — or, at the fixed
 /// schedule's quadrature-budget frontier, refuses typed at the wall.
 #[test]
-fn the_mixed_arc_prism_imports_first_class_each_wall_edge_its_walls_iso() {
+fn the_mixed_arc_prism_imports_first_class_over_the_intersection_pcurve_arm() {
     let native = offset_arc_prism();
     let text = step_export::step_string(
         &crate::common::at_rest(&native),
@@ -447,12 +435,21 @@ fn the_mixed_arc_prism_imports_first_class_each_wall_edge_its_walls_iso() {
         Ok(StepImport::Solid { body, .. }) => {
             topo::validate_geometric(&*body, Tol::witness())
                 .expect("first-class at rest: the rational wall's flux reaches its target");
-            // Each edge of a bowed wall is that wall's own column or row.
+            // The bowed walls' cap rims are no iso row of a cap, so they
+            // take the plane × NURBS intersection; no seam does.
             let taken = plane_nurbs_intersections(&body);
+            let seams: Vec<_> = taken
+                .iter()
+                .filter(|(_, plane, _)| !is_cap(plane))
+                .collect();
             assert!(
-                taken.is_empty(),
-                "both seams are the arc wall's own columns, bit for bit, and each cap \
-                 rim is its wall's row: {taken:?}"
+                seams.is_empty(),
+                "both seams are the arc wall's own columns, bit for bit; the \
+                 declare-and-check rung has no seam takers: {seams:?}"
+            );
+            assert!(
+                !taken.is_empty(),
+                "the bowed walls' cap rims take the plane × NURBS intersection arm"
             );
             // The arc wall is the rational one; the bowed `x = −1`
             // wall is integral.
@@ -557,7 +554,7 @@ fn a_displaced_seam_carrier_refuses_with_the_measured_residual() {
 
     let Err(StepImportError::Interpretation {
         id,
-        refusal: step_import::InterpretationRefusal::EvidenceMiss { reading, miss, .. },
+        refusal: step_import::InterpretationRefusal::EvidenceMiss { reading, miss },
         ..
     }) = import_step(&doctored, &ImportOptions::default(), Tol::witness())
     else {
@@ -576,8 +573,25 @@ fn a_displaced_seam_carrier_refuses_with_the_measured_residual() {
     );
 }
 
+/// Every `Intersection` edge in `body` whose operands are one PLANE
+/// and one described NURBS wall, as `(curve, plane, wall)` — the
+/// M7-8 class, located by DESCRIPTION rather than by key so the pin
+/// survives arena renumbering.
+fn plane_nurbs_seams(
+    body: &topo::Body<f64>,
+) -> Vec<(
+    geom_brep::keys::CurveKey,
+    geom::Surface<f64>,
+    geom::NurbsSurface<f64>,
+)> {
+    plane_nurbs_intersections(body)
+        .into_iter()
+        .filter(|(_, plane, _)| !is_cap(plane))
+        .collect()
+}
+
 /// Every edge described in a NURBS wall's chart, with its image there
-/// and the wall: a seam or a rim stated as its wall's boundary iso.
+/// and the wall: a seam stated as its wall's boundary iso.
 fn wall_charted(body: &topo::Body<f64>) -> Vec<(topo::Pcurve<f64>, geom::NurbsSurface<f64>)> {
     let surfaces: std::collections::BTreeMap<_, _> = body.described_surfaces().collect();
     body.curves()
@@ -596,18 +610,15 @@ fn wall_charted(body: &topo::Body<f64>) -> Vec<(topo::Pcurve<f64>, geom::NurbsSu
         .collect()
 }
 
-/// The chart coordinate that a wall's iso image holds.
-fn held(image: &topo::Pcurve<f64>) -> geom_brep::ChartAxis {
-    match image {
-        topo::Pcurve::IsoLine { line, .. } => line.axis,
-        other => panic!("an integral wall's edge is its iso line: {other:?}"),
-    }
+/// Whether a plane is one of the prisms' two caps, `z` constant: a
+/// plane × NURBS `Intersection` on a cap is a cap RIM, which the plane ×
+/// NURBS certificate takes for the line it is, not a wall–wall seam.
+fn is_cap(plane: &geom::Surface<f64>) -> bool {
+    matches!(plane, geom::Surface::Plane { frame, .. } if frame.axis().z.abs() > 0.5)
 }
 
-/// Every `Intersection` edge in `body` whose operands are one PLANE
-/// and one described NURBS wall, as `(curve, plane, wall)` — the
-/// M7-8 class, located by DESCRIPTION rather than by key so the pin
-/// survives arena renumbering.
+/// Every plane × described-NURBS `Intersection` edge: the seams of
+/// [`plane_nurbs_seams`] and the cap rims beside them.
 fn plane_nurbs_intersections(
     body: &topo::Body<f64>,
 ) -> Vec<(

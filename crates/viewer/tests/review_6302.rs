@@ -3,7 +3,7 @@
 //! corpus, through the public half of the edit door's write-back
 //! (`sketch::held_loops`, `HeldStep::step`, `HeldStep::written`,
 //! `HeldStep::program`) with the readings and units the door takes
-//! from the slot rows (`StepsEdit::reading`, `edit_door_ui`'s
+//! from the slot rows (`ProfileEdit::reading`, `edit_door_ui`'s
 //! `noted`).
 
 // Panicking is a test's failure mechanism (workspace lint note).
@@ -13,7 +13,7 @@
 
 use crate::corpus;
 use pncad::document::{
-    Doc, Formula, LoopEntry, Node, ProfileProgram, RecipeNodeId, SlotId, StepArg,
+    Doc, Formula, LoopProgram, Node, ProfileProgram, RecipeNodeId, SlotId, StepArg,
 };
 use pncad::geom_core::{Point2, Tol};
 use pncad::profile::{Step, Target};
@@ -46,7 +46,7 @@ fn slot(loop_: usize, step: usize, arg: StepArg) -> SlotId {
 }
 
 /// The written program as a unit-aware, bit-aware string.
-fn spelled(loops: &[LoopEntry<Formula>]) -> String {
+fn spelled(loops: &[LoopProgram<Formula>]) -> String {
     format!("{loops:?}")
 }
 
@@ -90,7 +90,7 @@ fn written_back(
     (back, unviewed, changed)
 }
 
-fn programs(held: &[Vec<HeldStep>]) -> Vec<LoopEntry<Formula>> {
+fn programs(held: &[Vec<HeldStep>]) -> Vec<LoopProgram<Formula>> {
     held.iter()
         .map(|s| HeldStep::program(s).expect("shape"))
         .collect()
@@ -133,7 +133,7 @@ fn review_6302_every_corpus_profile_round_trips_unmoved_unit_for_unit() {
             rows_total += held.iter().map(Vec::len).sum::<usize>();
             let mut session = DocSession::inline(doc.doc.clone(), Tol::witness());
             let before = session.committed_doc().clone();
-            let out = session.perform(SessionOp::EditSteps {
+            let out = session.perform(SessionOp::EditProfile {
                 node,
                 ids: base.kept_in_place(),
                 base: base.clone(),
@@ -201,7 +201,7 @@ fn review_6302_a_moved_corner_keeps_every_neighbour_as_written() {
                     .expect("finite");
             }
             let mut session = DocSession::inline(doc.doc.clone(), Tol::witness());
-            let out = session.perform(SessionOp::EditSteps {
+            let out = session.perform(SessionOp::EditProfile {
                 node,
                 ids: base.kept_in_place(),
                 base: base.clone(),
@@ -224,7 +224,7 @@ fn review_6302_a_moved_corner_keeps_every_neighbour_as_written() {
                     a.unit,
                     "{}: node {node}: {} changed unit (moved {tl},{tr})",
                     doc.name,
-                    b.slot.label(viewer::sketch::ReadAs::Loops)
+                    b.slot.label()
                 );
                 if b.slot != slot(tl, tr, StepArg::TargetX) {
                     assert_eq!(
@@ -232,7 +232,7 @@ fn review_6302_a_moved_corner_keeps_every_neighbour_as_written() {
                         a.source,
                         "{}: node {node}: {} changed source",
                         doc.name,
-                        b.slot.label(viewer::sketch::ReadAs::Loops)
+                        b.slot.label()
                     );
                 }
             }

@@ -12,13 +12,6 @@ use crate::euler::{EulerOpError, FaceSurface, MefSite, NewCurve};
 use crate::euler_ring::MekrSite;
 use crate::unresolved::Unresolved;
 
-/// The order the loopglue zip fuses a seam's `n` vertex pairs in:
-/// pair 0 first (its `mekr` joins the two loops), then `n − 1` down to
-/// 1 (each a `mef` and the `kef` of the strip behind it).
-pub(crate) fn fusion_order(n: usize) -> impl Iterator<Item = usize> {
-    core::iter::once(0).chain((1..n).rev())
-}
-
 /// Where a null joint runs between two vertices of one face: from the
 /// first half-edge's start to the second's.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

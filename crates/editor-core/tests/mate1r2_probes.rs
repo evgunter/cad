@@ -19,7 +19,7 @@ use crate::fixture;
 use editor_core::Dimension;
 
 use editor_core::{
-    CapEnd, Coord, DocumentId, EvalOptions, Formula, MateRef, MateSide, Node, NodeErrorKind,
+    CapEnd, Coord, DocumentId, EvalOptions, Formula, Frame, MateRef, MateSide, Node, NodeErrorKind,
     ProfileDoc, RecipeNodeId, TargetAxis, VarId,
 };
 use fixture::resolver::{PartStore, in_part, with_resolver};
@@ -48,7 +48,6 @@ fn block_part(
         Node::Extrude {
             profile: p.into(),
             distance: len(dz),
-            slide: editor_core::straight(),
         },
     )
 }
@@ -109,7 +108,7 @@ fn seat(
 fn instance_at(
     doc: ProfileDoc,
     part: editor_core::DocRef,
-    pose: geom_core::RigidMotion<f64>,
+    pose: Frame,
     o: &EvalOptions,
 ) -> (ProfileDoc, RecipeNodeId) {
     let (doc, inst) = insert(doc, fixture::mated_instance(part));
@@ -188,24 +187,20 @@ impl Rigid {
         }
     }
     /// As the editor's column-major `Frame`.
-    fn as_frame(self) -> geom_core::RigidMotion<f64> {
-        editor_core::test_support::pose(
-            [
+    fn as_frame(self) -> Frame {
+        Frame {
+            columns: [
                 [self.r[0][0], self.r[1][0], self.r[2][0]],
                 [self.r[0][1], self.r[1][1], self.r[2][1]],
                 [self.r[0][2], self.r[1][2], self.r[2][2]],
             ],
-            self.t,
-        )
+            translation: self.t,
+        }
     }
-    fn from_frame(f: geom_core::RigidMotion<f64>) -> Rigid {
+    fn from_frame(f: Frame) -> Rigid {
         Rigid {
-            r: transpose([
-                f.linear().to_cols_array()[0],
-                f.linear().to_cols_array()[1],
-                f.linear().to_cols_array()[2],
-            ]),
-            t: f.origin().to_array(),
+            r: transpose([f.columns[0], f.columns[1], f.columns[2]]),
+            t: f.translation,
         }
     }
 }
@@ -213,7 +208,7 @@ impl Rigid {
 /// The leg's world pose in the pinned probes: a quarter turn about z
 /// plus a translation — rotation AND translation, so a conjugation
 /// written in either direction (or skipped) computes a DIFFERENT pose.
-fn leg_frame() -> geom_core::RigidMotion<f64> {
+fn leg_frame() -> Frame {
     Rigid {
         r: [[0.0, -1.0, 0.0], [1.0, 0.0, 0.0], [0.0, 0.0, 1.0]],
         t: [1.0, 2.0, 3.0],
@@ -500,11 +495,10 @@ fn r2_plain_document_pose_bits() {
             .relative(id)
             .unwrap_or_else(|| panic!("a pose: {:?}", poses.fault(id)));
         let bits: Vec<u64> = f
-            .linear()
-            .to_cols_array()
+            .columns
             .iter()
             .flatten()
-            .chain(f.origin().to_array().iter())
+            .chain(f.translation.iter())
             .map(|v| v.to_bits())
             .collect();
         eprintln!("P6 bits {}: {bits:x?}", id.0);

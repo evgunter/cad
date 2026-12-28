@@ -35,14 +35,13 @@ fn slab(half: f64, taken: bool) -> editor_core::ProfileDoc {
         }),
     });
     let p = r.insert(Node::Profile(ProfileProgram {
-        loops: vec![unit_square().into()],
+        loops: vec![unit_square()],
         ids: Vec::new(),
         on: None,
     }));
     let body = r.insert(Node::Extrude {
         profile: p.into(),
         distance: param("depth"),
-        slide: editor_core::straight(),
     });
     if taken {
         r.insert(Node::Union {

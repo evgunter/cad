@@ -36,7 +36,7 @@ fn revolved(session: &mut DocSession, x0: f64, w: f64, h: f64, angle: f64) -> Re
     let profile = session_insert(
         session,
         SessionOp::AddProfile {
-            loops: vec![common::rectangle_loop([x0, 0.0], w, h).into()],
+            loops: vec![common::rectangle_loop([x0, 0.0], w, h)],
         },
     );
     session_insert(
@@ -63,7 +63,7 @@ fn extruded_disc(session: &mut DocSession) -> RecipeNodeId {
     let profile = session_insert(
         session,
         SessionOp::AddProfile {
-            loops: vec![common::circle_at([0.0, 0.0], SIDE * 0.5).into()],
+            loops: vec![common::circle_at([0.0, 0.0], SIDE * 0.5)],
         },
     );
     session_insert(
@@ -460,7 +460,7 @@ fn the_teapot_lids_three_rims_roll_from_one_click_each() {
     let p = |x: f64, y: f64| [len(x), len(y)];
     let line = |x: f64, y: f64| ProgramStep::LineTo(ProgramTarget::Point(p(x, y)));
     let meridian = LoopProgram::Chain(vec![
-        ProgramStep::Start(p(0.0, LID_BASE)),
+        ProgramStep::At(p(0.0, LID_BASE)),
         line(R_FLANGE, LID_BASE),
         line(R_NECK, Y_FLANGE),
         ProgramStep::ArcTo(ProgramArcData::Center {
@@ -477,7 +477,7 @@ fn the_teapot_lids_three_rims_roll_from_one_click_each() {
     let profile = session_insert(
         &mut session,
         SessionOp::AddProfile {
-            loops: vec![meridian.into()],
+            loops: vec![meridian],
         },
     );
     let lid = session_insert(

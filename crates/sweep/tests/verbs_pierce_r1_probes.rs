@@ -29,7 +29,10 @@ fn body_of(loops: Vec<ProfileLoop<f64>>, z0: f64, z1: f64) -> AtRestBody<f64> {
     let profile = Profile::new(plane, loops).validate(tol).unwrap();
     let body = extrude(
         &profile,
-        Extrusion::straight(z1 - z0, ExtrudeSide::Along),
+        Extrusion::Distance {
+            depth: z1 - z0,
+            side: ExtrudeSide::Along,
+        },
         tol,
     )
     .unwrap()

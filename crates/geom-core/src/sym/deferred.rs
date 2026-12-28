@@ -25,7 +25,7 @@ use std::collections::HashMap;
 
 use super::resting::{Rests, Zero};
 use super::{Beside, SESSION, SymBudget, SymCounts, SymId, SymRetry, SymRules};
-use crate::predicate::{MarginDiag, OpenSign, SettledSign, Sign};
+use crate::predicate::{Decided, Indeterminate, MarginDiag, Sign};
 
 /// One entry of a deferring session's list: a Zero's margin, a proof
 /// already in hand, or two entries a decision stands on together
@@ -97,24 +97,24 @@ pub fn with_deferred_session<R>(
 /// The hook `Sym`'s decisions call with the numeric channel's answer
 /// and what the margin's number says of its node: `None` outside a deferring session, where
 /// the decision goes on to the tier; inside one, that answer, a `Zero`'s
-/// margin stamped with its place on the list. The `Zero` of a reading that
-/// asks for no sign ([`Against`](crate::predicate::Against)) is listed as
-/// any other and asked for by no one: its door hands out no margin to ask
-/// by.
+/// margin stamped with its place on the list. A claim's `Zero`
+/// ([`Against`](crate::predicate::Against)) is listed as any other and
+/// asked for by no one: its door answers without the margin, so there is
+/// nothing to ask by.
 pub(super) fn defer(
     node: SymId,
     rests: Rests,
-    numeric: Result<SettledSign, OpenSign>,
+    numeric: Result<Decided, Indeterminate>,
     beside: Beside,
-) -> Option<Result<SettledSign, OpenSign>> {
+) -> Option<Result<Decided, Indeterminate>> {
     SESSION.with(|s| {
         let mut slot = s.borrow_mut();
         let list = slot.as_mut()?.deferred.as_mut()?;
         Some(match numeric {
-            Ok(SettledSign {
+            Ok(Decided {
                 sign: Sign::Zero,
                 margin,
-            }) => Ok(SettledSign {
+            }) => Ok(Decided {
                 sign: Sign::Zero,
                 margin: match push(&mut list.entries, Pending::Zero(node, beside, rests)) {
                     Some(index) => margin.deferred_at(index),
@@ -144,7 +144,6 @@ static NEXT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0)
 
 /// The last number an entry can carry: the margin's word spends three
 /// values on "none", "proven" and "unasked".
-// work-bound: cap — a zero past it gets no entry, and its margin reads as unproven
 const LAST: u32 = u32::MAX - 3;
 
 fn push(list: &mut HashMap<u32, Pending>, entry: Pending) -> Option<u32> {
@@ -224,7 +223,7 @@ pub fn rests_or_why(rests: Rests) -> Result<(), Undischarged> {
 
 /// Whether a Zero does not discharge.
 fn open(&(node, beside): &Zero) -> bool {
-    super::discharge_checked(node, beside, super::Path::Decision).is_none()
+    super::discharge_checked(node, beside).is_none()
 }
 
 /// The first Zero `margin` stands on that does not discharge; `Err`
@@ -295,64 +294,6 @@ pub(crate) fn entry(index: u32) -> Option<Pending> {
             .get(&index)
             .copied()
     })
-}
-
-#[cfg(any(test, feature = "read-pins-testing"))]
-thread_local! {
-    /// Whether a margin's text says what it defers ([`spelling_entries`]).
-    static SPELLING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
-}
-
-/// **`compare` run with every deferred Zero written as what it defers**: for a
-/// comparison by text of one derivation's margins with another's, which their
-/// entries' numbers would part and which leaving the number out would pass
-/// over.
-#[cfg(any(test, feature = "read-pins-testing"))]
-pub(crate) fn spelling_entries<R>(compare: impl FnOnce() -> R) -> R {
-    struct Restore(bool);
-    impl Drop for Restore {
-        fn drop(&mut self) {
-            SPELLING.set(self.0);
-        }
-    }
-    let _restore = Restore(SPELLING.replace(true));
-    compare()
-}
-
-/// Whether this is inside [`spelling_entries`].
-#[cfg(any(test, feature = "read-pins-testing"))]
-pub(crate) fn spelling() -> bool {
-    SPELLING.get()
-}
-
-/// The entry at `index` in words: each Zero by its node, what its number says
-/// of that, and the nodes its value rests on, which every set holds in one
-/// order, and the two halves of a joined one after it, in theirs. An entry that
-/// the installed session does not hold is its number, and so equals no other.
-#[cfg(any(test, feature = "read-pins-testing"))]
-pub(crate) fn spelled(index: u32) -> String {
-    use core::fmt::Write as _;
-    let mut text = String::from("deferred");
-    let mut stack = vec![index];
-    while let Some(next) = stack.pop() {
-        match entry(next) {
-            None => {
-                let _ = write!(text, " unheld {next}");
-            }
-            Some(Pending::Proven) => text.push_str(" proven"),
-            Some(Pending::Zero(node, beside, rests)) => {
-                let on: Option<Vec<SymId>> = rests
-                    .zeros()
-                    .map(|zeros| zeros.into_iter().map(|(node, _)| node).collect());
-                let _ = write!(text, " zero({node:?}, {beside:?}, {on:?})");
-            }
-            Some(Pending::Both(a, b)) => {
-                text.push_str(" both");
-                stack.extend([b, a]);
-            }
-        }
-    }
-    text
 }
 
 /// **How large the expressions behind `margin`'s Zeros are**: the

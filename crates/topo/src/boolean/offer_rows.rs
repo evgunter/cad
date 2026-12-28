@@ -69,13 +69,6 @@ const Z: f64 = 5e-10;
 /// `1 ∓ D` ([`circle_roots`]): `sin(1)·D`, in the band's gap.
 const STOP_OFF: f64 = D * 0.841_470_984_807_896_5;
 
-/// An edge's end off a wall: in the band's gap at [`DESIGN_EPS`].
-const END: f64 = 1.8e-9;
-
-/// That end's vertex off it, towards the wall: within the zero band of the
-/// end, and of the wall.
-const STOOD: f64 = 0.9e-9;
-
 fn band() -> Band {
     Band::linear(Tol::witness()).unwrap()
 }
@@ -247,12 +240,6 @@ cases! {
         line_drifting_off_a_walls_axis(D);
     endpoint_inside_a_wall: "Coincidence(VertexOnCurvedFace)", -D, CURVED_ARM_SITE, Valued =>
         line_run([(1.0 - D, 0.0), (2.0, 0.0), (2.0, 2.0), (1.0 - D, 2.0)]);
-    // The edge's end in the gap, its vertex in the zero band: below the
-    // value the vertex is asked the same question, and its own offer passes.
-    edge_end_clear_of_a_wall: "EdgeEnd(VertexOnCurvedFace)", END, CURVED_ARM_SITE, Valued =>
-        end_against_a_wall(END, -STOOD, (1.1, 1.0));
-    edge_end_inside_a_wall: "EdgeEnd(VertexOnCurvedFace)", -END, CURVED_ARM_SITE, Valued =>
-        end_against_a_wall(-END, STOOD, (0.99, 0.1));
     thin_wedge_on_a_block: "Coincidence(CornerBound)", D * sin_deg(5.0), Public, Valued =>
         wedge_on_a_block(super::super::BooleanOp::Union, 5.0, D);
     thin_wedge_cut_from_a_block: "Coincidence(CornerBound)", D * sin_deg(5.0), Public, Valued =>
@@ -585,7 +572,7 @@ fn conic_bend(margin: f64) -> Result<(), BooleanError> {
         },
         n,
         crate::bound_side::FaceBend::Plane,
-        crate::bound_side::ChargeLever::Read(NO_CURVATURE()),
+        NO_CURVATURE(),
         crate::link::metric::Reading::plain(band()),
     )
     .map(|_| ())
@@ -621,7 +608,7 @@ fn vertex_off_a_pole(rho: f64) -> Result<(), BooleanError> {
         radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
     let p = Point3::new(rho, 0.0, (1.0 - rho * rho).sqrt());
-    crate::edge_join::singular_at(&sphere, p, band())
+    super::super::edge_join::singular_at(&sphere, p, band())
         .map(|_| ())
         .map_err(|diag| {
             BooleanError::JoinUndecided(crate::JoinUndecided {
@@ -721,33 +708,17 @@ fn line_drifting_off_a_walls_axis(drift: f64) -> Result<(), BooleanError> {
     };
     let line = geom::Curve3::Line(geom::Line {
         origin: Point3::new(1.0, 0.0, 0.0),
-        dir: geom_core::UnitVec3::along(Vec3::new(drift, 0.0, 1.0)),
+        dir: geom_core::UnitVec3::squared(Vec3::new(drift, 0.0, 1.0)),
     });
     crate::boolean::reduce::crossing_mapped(&line, (0.0, 1.0), &wall, band()).map(|_| ())
 }
 
-/// A line from `off` past the unit wall to `far`, its vertex at the wall
-/// stored `stood` farther from the axis than the line's end. It leaves the
-/// end at a tenth, so its crossing stands past the band's escalation from
-/// there.
-fn end_against_a_wall(off: f64, stood: f64, (x, y): (f64, f64)) -> Result<(), BooleanError> {
-    line_run_stood([(1.0 + off, 0.0), (2.0, 0.0), (2.0, y), (x, y)], stood)
-}
-
 fn line_run(profile: [(f64, f64); 4]) -> Result<(), BooleanError> {
-    line_run_stood(profile, 0.0)
-}
-
-/// [`line_run`], the vertex at the profile's first corner stored `stood`
-/// along `x` from its edges' ends.
-fn line_run_stood(profile: [(f64, f64); 4], stood: f64) -> Result<(), BooleanError> {
     let tol = Tol::witness();
     let prism = prism_z::<f64>(&profile, 0.25, 0.75, tol);
-    let mut x = prism.body;
-    let at = x.vertices[prism.bottom[0]].point;
-    let corner = x.points[at];
-    x.points[at] = corner + Vec3::unit_x() * stood;
+    let x = prism.body;
     let (u, v) = (prism.bottom[3], prism.bottom[0]);
+    let pt = |k: VertexKey| *x.get_point(x.get_vertex(k).unwrap().point).unwrap();
     let (edge_key, _) = x
         .edges()
         .find(|&(k, _)| {
@@ -756,6 +727,7 @@ fn line_run_stood(profile: [(f64, f64); 4], stood: f64) -> Result<(), BooleanErr
         })
         .map(|(k, e)| (k, e.clone()))
         .unwrap();
+    let (a, c) = crate::query::edge_ends(&x, edge_key);
     let mut y: crate::body::Body<f64> = crate::body::Body::new();
     let wall = cyl_wall_sheet(
         &mut y,
@@ -764,8 +736,6 @@ fn line_run_stood(profile: [(f64, f64); 4], stood: f64) -> Result<(), BooleanErr
         (0.0, 1.0),
         tol,
     );
-    // The face is the strip its loop bounds, and not the wall around it.
-    crate::test_support_fixtures::set_sheet_sense(&mut y, wall, geom_brep::FaceSense::AGAINST, tol);
     let declared = GluedPairs::<f64>::of_one_carrier(&Glue::none(), Default::default());
     let mut acc = ContactAcc::default();
     curved_face_arm(
@@ -773,7 +743,11 @@ fn line_run_stood(profile: [(f64, f64); 4], stood: f64) -> Result<(), BooleanErr
         &mut y,
         Operand::A,
         x.proven_edge(edge_key),
+        a,
+        c,
         wall,
+        pt(a),
+        pt(c),
         &declared,
         &mut acc,
         band(),
@@ -821,13 +795,19 @@ fn arc_on_its_glued_wall() -> Result<(), BooleanError> {
             )
         })
         .unwrap();
+    let (a, c) = crate::query::edge_ends(&x, edge_key);
+    let pt = |k: VertexKey| *x.get_point(x.get_vertex(k).unwrap().point).unwrap();
     let mut acc = ContactAcc::default();
     curved_face_arm(
         &x,
         &mut y,
         Operand::A,
         x.proven_edge(edge_key),
+        a,
+        c,
         yw,
+        pt(a),
+        pt(c),
         &declared,
         &mut acc,
         band(),
@@ -1218,9 +1198,10 @@ fn corner(own: Vec3<f64>, next: Vec3<f64>, full_circle: bool) -> Result<(), Bool
     sector_shape(dirs, arm, n, full_circle, band())
         .map(|_| ())
         .map_err(|fault| match fault {
-            SectorFault::Rung { rung, diag } => {
-                BooleanError::escalated_on(BooleanDecision::Corner(rung), diag)
-            }
+            SectorFault::Rung { rung, diag } => BooleanError::Escalated {
+                decision: BooleanDecision::Corner(rung),
+                diag,
+            },
             other => panic!("the corner's chords are finite: {other:?}"),
         })
 }
@@ -1336,8 +1317,10 @@ fn conic_roots(carrier: &geom::Curve3<f64>, span: (f64, f64), x0: f64) -> Result
         Ok(_) => Ok(()),
         Err(refused) => super::super::reduce::plane_refused::<f64>(
             refused.leading().why,
-            super::super::reduce::EdgeEnds::unnamed(),
-            |margin| super::AskedReading::of_plane_pose(margin, DeclarationRead::Moot),
+            |diag| BooleanError::Escalated {
+                decision: BooleanDecision::of_plane_coincidence(DeclarationRead::Moot),
+                diag,
+            },
             || panic!("a conic's plane window with no margin: {carrier:?}"),
         )
         .map(|_| ()),
@@ -1419,10 +1402,10 @@ fn seam_bend(sagitta: f64) -> Result<(), BooleanError> {
     )
     .map(|_| ())
     .map_err(|refusal| match refusal {
-        crate::describe::SeamRefusal::Undecided(escalation) => {
+        super::super::ops::SeamRefusal::Undecided(escalation) => {
             super::super::ops::seam_refusal(escalation)
         }
-        mixed @ crate::describe::SeamRefusal::Mixed(_) => {
+        mixed @ super::super::ops::SeamRefusal::Mixed(_) => {
             panic!("a resting cylinder reads smooth at every station, got {mixed:?}")
         }
     })
@@ -2071,7 +2054,6 @@ fn quoting(kind: BooleanErrorKind, diag: Indeterminate) -> Vec<BooleanError> {
     let zero = || Classified {
         margin: diag.margin,
         band: diag.band,
-        predicate: geom_core::test_support::StandIn::Reading.erased(),
     };
     let refused = || {
         [
@@ -2085,16 +2067,16 @@ fn quoting(kind: BooleanErrorKind, diag: Indeterminate) -> Vec<BooleanError> {
     match kind {
         BooleanErrorKind::Escalated => every_decision()
             .into_iter()
-            .map(|decision| BooleanError::escalated_on(decision, diag))
+            .map(|decision| BooleanError::Escalated { decision, diag })
             .collect(),
         BooleanErrorKind::CurvedPierceEscalated => every_decision()
             .into_iter()
-            .map(|decision| {
-                super::AskedReading::fixture(decision, diag).at(
-                    operand,
-                    face,
-                    crate::entity::EdgeKey::default(),
-                )
+            .map(|decision| BooleanError::CurvedPierceEscalated {
+                operand,
+                face,
+                edge: crate::entity::EdgeKey::default(),
+                decision,
+                diag,
             })
             .collect(),
         // The plane ladder's offset is the larger of two mirror offsets'
@@ -2169,9 +2151,6 @@ fn quoting(kind: BooleanErrorKind, diag: Indeterminate) -> Vec<BooleanError> {
         | BooleanErrorKind::VertexReadTwice
         | BooleanErrorKind::PartnerAlongFace
         | BooleanErrorKind::TouchesItself
-        | BooleanErrorKind::SolidsOverlap
-        | BooleanErrorKind::JoinedRestUnread
-        | BooleanErrorKind::JoinedTouchUnsettled
         | BooleanErrorKind::ToolSeatUnread
         | BooleanErrorKind::ToolFuseRefused
         | BooleanErrorKind::ClassificationInvariant
@@ -2198,8 +2177,6 @@ fn quoting(kind: BooleanErrorKind, diag: Indeterminate) -> Vec<BooleanError> {
         | BooleanErrorKind::PoisonedCarrierDatum
         | BooleanErrorKind::UnrepresentableResult
         | BooleanErrorKind::NonManifoldResult
-        | BooleanErrorKind::RunBetweenVertices
-        | BooleanErrorKind::SelfTouchUnread
         // Nest another module's refusal, whose offers are that module's
         // to execute: this census does not reach them.
         | BooleanErrorKind::CrossingInsertion
@@ -2237,7 +2214,7 @@ fn offering_arms() -> std::collections::BTreeSet<(String, bool)> {
             let diag = Indeterminate {
                 margin: MarginDiag::value(m),
                 band,
-                predicate: geom_core::test_support::StandIn::Reading.erased(),
+                predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
                 terminal_sliver: false,
             };
             for err in quoting(kind, diag) {

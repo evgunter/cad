@@ -167,7 +167,7 @@ fn drum(
         SessionOp::AddProfile {
             // A positive placeholder radius; the expression takes
             // over before anything downstream consumes it.
-            loops: vec![circle_at([0.0, 0.0], 0.01).into()],
+            loops: vec![circle_at([0.0, 0.0], 0.01)],
         },
     );
     let radius = radius_slot(session.committed_doc(), profile);

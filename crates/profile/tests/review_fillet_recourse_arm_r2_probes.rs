@@ -25,7 +25,7 @@
 use geom_core::{Point2, Tol};
 use profile::{
     ArcSweep, Center, FILLET_ENCLOSING_RECOURSE, FILLET_NO_CORNER_RECOURSE,
-    FILLET_TURN_INBAND_RECOURSE, Open, PathError, Profile, ProfileLoop, SketchPlane, Start, start,
+    FILLET_TURN_INBAND_RECOURSE, Open, PathError, Profile, ProfileLoop, SketchPlane, Start,
 };
 
 fn tol() -> Tol {
@@ -34,7 +34,7 @@ fn tol() -> Tol {
 
 fn predicate_of(err: &PathError<f64>) -> Option<geom_core::Predicate> {
     match err {
-        PathError::Escalated { source, .. } => Some(source.predicate),
+        PathError::Escalated { source, .. } => source.predicate,
         _ => None,
     }
 }
@@ -74,7 +74,7 @@ fn builds_and_validates(lp: Result<ProfileLoop<f64>, PathError<f64>>, what: &str
 /// the origin. Offset line `y = r` against offset circle `3 - r`: the
 /// clearance `3 - 2r` closes at `r = 1.5`.
 fn line_arc_3(radius: f64) -> Result<ProfileLoop<f64>, PathError<f64>> {
-    start(Point2::new(0.0, 3.0))
+    Open.at(Point2::new(0.0, 3.0))
         .line_to(Point2::new(0.0, 0.0), tol())?
         .toward(3.0, 0.0, tol())?
         .fillet_arc(
@@ -149,9 +149,9 @@ fn corner_out(
 ) -> Result<ProfileLoop<f64>, PathError<f64>> {
     let corner = Point2::new(r_carrier, 0.0);
     let d = Point2::new(sin_turn, (1.0 - sin_turn * sin_turn).sqrt());
-    let from = Point2::new(corner.x - arm * d.x, corner.y - arm * d.y);
+    let start = Point2::new(corner.x - arm * d.x, corner.y - arm * d.y);
     let ang = sweep_frac * core::f64::consts::TAU;
-    start(from)
+    Open.at(start)
         .toward(d.x, d.y, tol())?
         .fillet_arc(
             radius,

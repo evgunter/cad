@@ -12,7 +12,7 @@
 //! class is the one reading of the faces' contact over the whole edge
 //! ([`crate::contact`]), the identity of two analytic charts' gradients
 //! along a line or conic row, or the angle two spline charts leave the
-//! edge at along a row of both.
+//! edge at along a row of both, or of their own copies of an arc rim.
 //!
 //! An analytic row is read clear of its chart's singular points first
 //! (`row_clear_of_singularities`): a cone's normal flips across its apex,
@@ -70,44 +70,13 @@ pub fn analytic_shared_row<T: Decide>(
     ))
 }
 
-/// **Whether `carrier` over `(t0, t1)` is a row that reaches a singular
-/// point of either wall's chart**: a cone's ruling to its apex. The shared
-/// row's certificate refuses such a row ([`RowRefusal::Singular`]). False
-/// for a wall whose chart gives the carrier no image, or one that is no
-/// analytic row.
-///
-/// # Errors
-///
-/// As `row_clear_of_singularities`, where a wall's reading is undecided.
-pub fn row_reaches_a_singularity<T: Decide>(
-    walls: [(SurfaceKey, &Surface<T>); 2],
-    carrier: &Curve3<T>,
-    (t0, t1): (T, T),
-    band: Band,
-) -> Result<bool, CertifyError> {
-    for (key, wall) in walls {
-        let Ok(image) = crate::pcurve_cache::chart_pcurve_over(carrier, t0, t1, wall, band) else {
-            continue;
-        };
-        match row_clear_of_singularities(key, wall, &image, (t0, t1), band) {
-            Ok(()) | Err(CertifyError::Unimplemented) => {}
-            Err(CertifyError::Row {
-                refusal: RowRefusal::Singular,
-                ..
-            }) => return Ok(true),
-            Err(undecided) => return Err(undecided),
-        }
-    }
-    Ok(false)
-}
-
 /// **A row of `wall` keeps clear of its chart's singular points over
 /// `(t0, t1)`**, where its normal is smooth. A cone's row
 /// must not reach its apex (`v = 0`): a parallel's `v` is decided nonzero,
 /// and a generator's `v` at both ends is decided nonzero and of one sign
 /// (it is linear in `t`). A torus holds a ring ([`geom::RingTorus`],
 /// `R > r > 0` decided where it was minted), whose chart has no singular
-/// point, as planes, cylinders, round or elliptic, and spheres have none on their normals.
+/// point, as planes, cylinders and spheres have none on their normals.
 ///
 /// # Errors
 ///
@@ -151,7 +120,7 @@ pub(crate) fn row_clear_of_singularities<T: Decide>(
     };
     let side = |name, x: T| crate::dihedral::decide_reported(name, Margin::of(x), band);
     match *wall {
-        Surface::Cone(_) => {
+        Surface::Cone { .. } => {
             let v = |t: T| -> Result<Sign, CertifyError> {
                 Ok(side(crate::certify::SharedRowRead::Apex, image.eval(t).y)
                     .map_err(|e| escalated(e.erased()))?

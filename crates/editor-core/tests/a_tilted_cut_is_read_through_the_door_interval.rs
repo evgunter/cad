@@ -12,10 +12,10 @@ use crate::m10_3_driver_interval::uniform;
 use editor_core::analysis::{AnalysisPolicy, analyzed_box};
 use editor_core::drive::{DriveConfig, ParamBoxVerdict, certifying_vector, drive};
 use editor_core::{
-    Bodies, BodyRead, BooleanValue, Dimension, DocEdit, Formula, FreeVar, LoopProgram, Node,
-    NodeStanding, Operand, ProfileDoc, ProfileProgram, UnitSym, ValuePayload, VarName,
+    Bodies, BodyRead, Dimension, DocEdit, Formula, FreeVar, LoopProgram, Node, NodeStanding,
+    Operand, ProfileDoc, ProfileProgram, UnitSym, VarName,
 };
-use geom_core::{Bounds as _, Tol};
+use geom_core::Tol;
 
 /// The cut, its pivot at `lift` and the pivot's distribution `± half`.
 pub(crate) fn tilted_cut(lift: f64, half: f64) -> ProfileDoc {
@@ -47,21 +47,17 @@ pub(crate) fn tilted_cut(lift: f64, half: f64) -> ProfileDoc {
         Node::Extrude {
             profile: p.into(),
             distance: len(1.0),
-            slide: editor_core::straight(),
         },
     );
     let (doc, q) = insert(
         doc,
         Node::Profile(ProfileProgram {
-            loops: vec![
-                LoopProgram::polygon_expr([
-                    [len(-1.0), lift()],
-                    [len(2.0), len(0.9)],
-                    [len(2.0), len(3.0)],
-                    [len(-1.0), len(3.0)],
-                ])
-                .into(),
-            ],
+            loops: vec![LoopProgram::polygon_expr([
+                [len(-1.0), lift()],
+                [len(2.0), len(0.9)],
+                [len(2.0), len(3.0)],
+                [len(-1.0), len(3.0)],
+            ])],
             ids: Vec::new(),
             on: None,
         }),
@@ -71,7 +67,6 @@ pub(crate) fn tilted_cut(lift: f64, half: f64) -> ProfileDoc {
         Node::Extrude {
             profile: q.into(),
             distance: len(3.0),
-            slide: editor_core::straight(),
         },
     );
     let (doc, placed) = slid(doc, stock, tool, [0.0, 0.0, -1.0]);
@@ -148,7 +143,9 @@ fn members_agree(v: &ParamBoxVerdict, half: f64) {
 }
 
 /// **The cut certifies whole at ± 0.025, through the door**, and every
-/// certified leaf's members rebuild the witness's decisions.
+/// certified leaf's members rebuild the witness's decisions. (At ± 0.05
+/// its root leaf parts from the witness with no decision turned:
+/// `work/boxfinish/an-undecided-unlogged-check-sets-a-ray-aside-and-leaves-nothing-on-the-leafs-log.md`.)
 #[test]
 fn the_tilted_cut_certifies_whole_through_the_door() {
     let half = 0.025;
@@ -180,8 +177,12 @@ fn the_tilted_cut_certifies_whole_through_the_door() {
 /// were refused naming a turn at node 57, where every member builds the
 /// witness's decisions.
 ///
-/// No leaf is refused `Parted`: a pair that a leaf's boxes hand its
-/// subtract's searches and its witness's do not is decided clear.
+/// Four leaves (five at ε 1e-6) are refused `Parted` at the subtract, no
+/// decision turned: the pair walk's parting, shown since check 7 decides
+/// the subtract's volume over a box
+/// (`work/attempts/the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door.md`);
+/// while that check was undecided none parted. The pin moves back to none
+/// when that row closes.
 #[test]
 fn the_tilted_cuts_certified_set_ends_short_of_its_real_change() {
     let at = |offset: f64| {
@@ -224,7 +225,29 @@ fn the_tilted_cuts_certified_set_ends_short_of_its_real_change() {
             );
         }
     }
-    assert_none_parts(&v, 0.4);
+    let mut parted = parted_at_the_subtract(&v, 0.4);
+    parted.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let pinned: Vec<(f64, f64)> = if eps.to_bits() == 1e-6f64.to_bits() {
+        vec![
+            (-0.4, -0.3),
+            (-0.1, 0.0),
+            (0.0, 0.1),
+            (0.1, 0.2),
+            (0.2, 0.3),
+        ]
+    } else {
+        vec![(-0.4, -0.3), (-0.1, 0.0), (0.0, 0.2), (0.2, 0.3)]
+    };
+    let close = |a: &[(f64, f64)], b: &[(f64, f64)]| {
+        a.len() == b.len()
+            && a.iter()
+                .zip(b)
+                .all(|(x, y)| (x.0 - y.0).abs() < 1e-12 && (x.1 - y.1).abs() < 1e-12)
+    };
+    assert!(
+        close(&parted, &pinned),
+        "± 0.4: the leaves that part at the subtract (the pair walk's): {parted:?}, pinned {pinned:?}"
+    );
     let reach = v
         .certified()
         .iter()
@@ -237,38 +260,69 @@ fn the_tilted_cuts_certified_set_ends_short_of_its_real_change() {
     members_agree(&v, 0.4);
 }
 
-/// No leaf of `v` is refused `Parted`.
-fn assert_none_parts(v: &ParamBoxVerdict, half: f64) {
-    for l in v.refused() {
-        assert!(
-            !matches!(l.reason, editor_core::drive::RefusalReason::Parted { .. }),
-            "± {half}: the leaf {:?} parts: {:?}",
-            span(&l.box_),
-            l.reason
-        );
-    }
+/// The boxes of `v`'s leaves refused `Parted` at the cut's subtract (its
+/// last node), in order; any other `Parted` leaf is a panic here.
+fn parted_at_the_subtract(v: &ParamBoxVerdict, half: f64) -> Vec<(f64, f64)> {
+    let subtract = *crate::blocks::run(&tilted_cut(0.5, half))
+        .order
+        .last()
+        .expect("the cut has nodes");
+    v.refused()
+        .iter()
+        .filter_map(|l| match &l.reason {
+            editor_core::drive::RefusalReason::Parted { node, .. } => {
+                assert_eq!(
+                    *node, subtract,
+                    "± {half}: a leaf parts elsewhere: {:?}",
+                    l.reason
+                );
+                Some(span(&l.box_))
+            }
+            _ => None,
+        })
+        .collect()
 }
 
-/// **Where the read door carries the cut's leaves to the subtract, they
-/// certify, and the cut certifies whole**: at ± 0.05 and ± 0.1 in 1 leaf
-/// and ± 0.2 in 2, every member of each building the witness's decisions. A face pair that a
-/// leaf's boxes hand the subtract's searches and the witness's point does
-/// not is decided clear there, which leaves nothing on the record
-/// (`geom_core::k_stats::read_candidate`). Red where a clear pair's
-/// decisions are kept: the leaf is then refused `Parted`. Red too where a
-/// ray asks an edge's gap before where along the edge it passes (2 leaves at
-/// ± 0.1).
+/// **Where the read door carries the cut's leaves to the subtract, each
+/// leaf certifies or parts there, and none flips.** The door decides a
+/// leaf's earlier margins and the leaf builds to the subtract, whose glue
+/// query (`bool_glue_pairs`) hands on one face pair more over the leaf's
+/// box than at the witness's point. Check 7 now decides that subtract's
+/// volume over the box (the walk's own sum at an enclosing scalar), so the
+/// drive compares such a leaf with the witness and refuses it `Parted`:
+/// the pair walk's parting, owned by
+/// `work/attempts/the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door.md`.
+/// Per width, (certified, parted): ± 0.05 (0, 1), ± 0.1 (0, 2), ± 0.2
+/// (3, 2), and (3, 3) at ε 1e-6. While check 7 left that volume
+/// undecided, the drive bisected these leaves and certified the cut whole
+/// in 3, 6 and 12; the counts go back there when the pair walk's row
+/// closes. Red where a leaf parts anywhere but the subtract, is refused
+/// for any other reason, or the counts move.
 #[test]
-fn where_the_door_carries_the_cut_to_the_subtract_it_certifies_whole() {
-    for (half, certified) in [(0.05, 1), (0.1, 1), (0.2, 2)] {
+fn where_the_door_carries_the_cut_to_the_subtract_each_leaf_certifies_or_parts_there() {
+    let at_1e_6 = Tol::witness().eps().to_bits() == 1e-6f64.to_bits();
+    for (half, certified, parted) in [
+        (0.05, 0, 1),
+        (0.1, 0, 2),
+        (0.2, 3, if at_1e_6 { 3 } else { 2 }),
+    ] {
         let v = driven(half, 256);
-        let refused: Vec<String> = v
+        let at_the_subtract = parted_at_the_subtract(&v, half);
+        let other: Vec<String> = v
             .refused()
             .iter()
+            .filter(|l| !matches!(l.reason, editor_core::drive::RefusalReason::Parted { .. }))
             .map(|l| format!("{:?}: {:?}", span(&l.box_), l.reason))
             .collect();
-        assert!(refused.is_empty(), "± {half}: refused {refused:?}");
-        assert_eq!(v.certified().len(), certified, "± {half}: certified leaves");
+        assert!(
+            other.is_empty(),
+            "± {half}: refused but not parted {other:?}"
+        );
+        assert_eq!(
+            (v.certified().len(), at_the_subtract.len()),
+            (certified, parted),
+            "± {half}: certified and parted leaves, parted at {at_the_subtract:?}"
+        );
         members_agree(&v, half);
     }
 }
@@ -477,41 +531,21 @@ fn review_where_the_cuts_whole_box_leaf_stops() {
     }
 }
 
-/// The last node's body, its vertices in the body's order, each
-/// coordinate by `read`. One document's members and its leaf build one
-/// topology by the same steps, so the order pairs them.
-fn vertices<T: topo::AtRestPolicy + geom_core::Decide, R>(
-    ev: &editor_core::Evaluation<T>,
-    read: impl Fn(T) -> R,
-) -> Vec<[R; 3]> {
-    let last = *ev.order.last().expect("the cut has nodes");
-    let Some(ValuePayload::Boolean(BooleanValue::Body { body, .. })) =
-        ev.value(last).map(|v| &v.payload)
-    else {
-        panic!("the cut is not one body: {:?}", ev.stand(last));
-    };
-    let body = body.body();
-    body.vertices()
-        .map(|(v, _)| {
-            let p = topo::readback::vertex_point(body, v).expect("a live vertex");
-            [read(p.x), read(p.y), read(p.z)]
-        })
-        .collect()
-}
-
-/// **Reviewer row: the cut's ± 0.05 root leaf holds its witness's
-/// subtract, volume check and all.** The cut evaluated once over its whole
-/// ± 0.05 box builds every node, decides the subtract's
-/// `topo::AtRestRead::VolumeExact` check (check 7 reads the walk's own sum
-/// at an enclosing scalar), and leaves the witness's rows.
-///
-/// **And the leaf holds its members.** Nine members, built at `f64`, have
-/// every vertex inside the leaf's ends for it, and between them they come
-/// to both of those ends, so the row is red where an enclosure leaves out
-/// members and where it is wider than they are: where a moving value's
-/// ends are its own number's.
+/// **Reviewer row: the cut's ± 0.05 root leaf parts at the subtract, its
+/// volume check decided.** The cut evaluated once over its whole ± 0.05
+/// box builds every node; the subtract's row holds the decisions of one
+/// face pair more than the witness's (more `topo::VertexFaceRead::Plane` and
+/// `geom_brep::PlaneEqRead::Parallel` choices), which is the parting of 2026-12-13; and
+/// the subtract's `topo::AtRestRead::VolumeExact` check is decided over the box
+/// (check 7 reads the walk's own sum at an enclosing scalar). So the
+/// drive compares this leaf with the witness and refuses it `Parted` at
+/// the subtract. While that check was undecided the drive bisected the
+/// leaf first and certified the cut whole in three leaves, the parting
+/// latent. It is the pair walk's
+/// (`work/attempts/the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door.md`),
+/// and this row goes red when that row closes (the extra pair gone).
 #[test]
-fn review_the_cuts_root_leaf_holds_its_witnesss_subtract() {
+fn review_the_cuts_root_leaf_parts_at_the_subtract_its_volume_check_decided() {
     use editor_core::analysis::ParamBox;
     use editor_core::test_support::evaluate;
     use editor_core::{CancelToken, EvalOptions, Evaluation};
@@ -529,7 +563,7 @@ fn review_the_cuts_root_leaf_holds_its_witnesss_subtract() {
     };
     let witness = certifying_vector(&doc, &crate::blocks::run(&doc))
         .expect("the evaluation is of the document");
-    let (leaf, undecided, over_the_leaf) = geom_core::sym::with_session(budget, || {
+    let (leaf, undecided) = geom_core::sym::with_session(budget, || {
         let ev: Evaluation<geom_core::Sym<geom_core::Interval>> =
             evaluate(&doc, None, &CancelToken::new(), &opts, Tol::witness());
         let last = *ev.order.last().expect("the cut has nodes");
@@ -540,8 +574,6 @@ fn review_the_cuts_root_leaf_holds_its_witnesss_subtract() {
         (
             certifying_vector(&doc, &ev).expect("the evaluation is of the document"),
             undecided,
-            // Read here: outside its session a value has no box.
-            vertices(&ev, |x| x.ends().expect("a corner certifies").pair()),
         )
     })
     .0;
@@ -549,36 +581,32 @@ fn review_the_cuts_root_leaf_holds_its_witnesss_subtract() {
         !undecided.contains(topo::AtRestRead::VolumeExact.key()),
         "the subtract's volume check is decided over the box: {undecided}"
     );
-    assert_eq!(
-        witness.differing(&leaf),
-        [],
-        "the nodes whose rows differ from the witness's"
-    );
-    let mut reached = vec![[(false, false); 3]; over_the_leaf.len()];
-    for k in 0..=8 {
-        let offset = half * (f64::from(k) / 4.0 - 1.0);
-        let ev = crate::blocks::run(&tilted_cut(0.5 + offset, half));
-        let member = vertices(&ev, |x| x);
-        assert_eq!(member.len(), over_the_leaf.len(), "the member at {offset}");
-        for (v, (at, held)) in member.iter().zip(&over_the_leaf).enumerate() {
-            for axis in 0..3 {
-                let (x, (lo, hi)) = (at[axis], held[axis]);
-                // A member's own rounding, at the body's size.
-                let slack = 8.0 * f64::EPSILON;
-                assert!(
-                    lo - slack <= x && x <= hi + slack,
-                    "vertex {v}, axis {axis}, of the member at {offset}: {x} outside [{lo}, {hi}]"
-                );
-                // Within a twentieth of the leaf's width of each end: the
-                // enclosure is of the first order, and a little wider.
-                let near = 0.05 * (hi - lo) + slack;
-                reached[v][axis].0 |= x - lo <= near;
-                reached[v][axis].1 |= hi - x <= near;
-            }
-        }
+    let count = |row: &editor_core::drive::VerdictVector, name: geom_core::Predicate| {
+        row.rows
+            .last()
+            .expect("a row")
+            .verdicts
+            .iter()
+            .filter(|v| v.predicate == name)
+            .count()
+    };
+    for name in [
+        topo::VertexFaceRead::Plane.erased(),
+        geom_brep::PlaneEqRead::Parallel.erased(),
+    ] {
+        assert!(
+            count(&leaf, name) > count(&witness, name),
+            "{name}: the leaf's subtract decides {} against the witness's {}",
+            count(&leaf, name),
+            count(&witness, name)
+        );
     }
-    assert!(
-        reached.iter().flatten().all(|&r| r == (true, true)),
-        "the leaf's ends are its members' spread: {reached:?}, {over_the_leaf:?}"
+    // And the drive compares the root leaf, which parts at the subtract.
+    let v = driven(half, 64);
+    assert_eq!(v.certified().len(), 0, "no leaf certifies");
+    assert_eq!(
+        parted_at_the_subtract(&v, half),
+        [(-half, half)],
+        "the root leaf parts"
     );
 }

@@ -49,9 +49,9 @@ use super::doc::NodeId;
 
 /// **Which measurement a measure computes**, and of which references.
 ///
-/// Five verbs. `distance` and `angle` are the two geometric readings,
-/// `gap` is C5's SIGNED mating gap, `diameter` is how wide one round face
-/// or edge is, and `solids` counts a body's solids.
+/// Four verbs. `distance` and `angle` are the two geometric
+/// readings, `gap` is C5's SIGNED mating gap, and `solids` counts a
+/// body's solids.
 ///
 /// The shape is `StationMove`'s: a frozen value class of static
 /// constructors, one per kernel arm, spelled in snake case. Each reference is a `(node, name)` pair: the entity's stable
@@ -66,13 +66,12 @@ pub(crate) struct MeasurePrimitive {
     refs: Refs,
 }
 
-/// A primitive's references as they were passed: two cells or poses, the
-/// one body a count reads, or the one cell a diameter does.
+/// A primitive's references as they were passed: two cells or poses, or
+/// the one body a count reads.
 #[derive(Clone)]
 enum Refs {
     Two([MeasureRef; 2]),
     Body(super::doc::SelectAt),
-    Cell(MeasureRef),
 }
 
 /// **Where a cell is read**: a node, or one member of a family read by
@@ -217,21 +216,8 @@ impl MeasurePrimitive {
         }
     }
 
-    /// **The diameter of what is round** — a `Length`: twice the radius
-    /// of a cylinder's or a sphere's face, or of a circular edge, whole
-    /// or a part of its turn, as a pair `(node, name)`. A face or an edge
-    /// that is not round refuses at `evaluate` (`measure_unsupported`),
-    /// naming what it is.
-    #[staticmethod]
-    fn diameter(of: MeasureRef) -> PyResult<Self> {
-        Ok(Self {
-            inner: d::MeasurePrimitive::Diameter { of: of.operand()? },
-            refs: Refs::Cell(of),
-        })
-    }
-
     /// The verb, as the one stable word: `"distance"`, `"angle"`,
-    /// `"gap"`, `"solids"` or `"diameter"` — the kernel's own `verb()`, which
+    /// `"gap"` or `"solids"` — the kernel's own `verb()`, which
     /// is also what its refusals name themselves with.
     #[getter]
     fn verb(&self) -> &'static str {
@@ -248,8 +234,8 @@ impl MeasurePrimitive {
 
     /// The references, in ARGUMENT order, as they were passed (a
     /// `(node, name)` pair, a `PoseDef` or a `Var`): a `gap`'s pair
-    /// reads `(outer, inner)` and not a re-sorted one, a `solids` reads
-    /// its one body, and a `diameter` its one cell.
+    /// reads `(outer, inner)` and not a re-sorted one, and a `solids`
+    /// reads its one body.
     #[getter]
     fn refs<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, pyo3::types::PyTuple>> {
         let objects = match &self.refs {
@@ -258,7 +244,6 @@ impl MeasurePrimitive {
                 .map(|r| r.object(py))
                 .collect::<PyResult<Vec<_>>>()?,
             Refs::Body(of) => vec![body_object(py, of)?],
-            Refs::Cell(of) => vec![of.object(py)?],
         };
         pyo3::types::PyTuple::new(py, objects)
     }
@@ -267,43 +252,45 @@ impl MeasurePrimitive {
         self.inner == other.inner
     }
 
-    /// A hash of the verb and each reference's [`hash_read`]: read off
-    /// `inner`, the operands `==` compares, and never off `refs`, which
-    /// keeps the spelling. `(op, name)` and `(op[()], name)` are one
-    /// read written twice.
+    /// A hash of what equal primitives share: the verb, and each
+    /// reference's kind and, for a cell, the node it is read at, or for
+    /// a member's cell the family's read. Coarser
+    /// than `==`, never finer, so equal primitives hash alike.
     fn __hash__(&self) -> u64 {
         use std::hash::{Hash, Hasher};
         let mut hasher = std::collections::hash_map::DefaultHasher::new();
         self.inner.verb().hash(&mut hasher);
-        for read in self.inner.refs() {
-            hash_read(read, &mut hasher);
+        let refs = match &self.refs {
+            Refs::Two(refs) => refs.as_slice(),
+            Refs::Body(of) => {
+                use super::doc::{AtArg, MemberOr};
+                match of {
+                    MemberOr::Plain(AtArg::Node(node)) => (0u8, node.0).hash(&mut hasher),
+                    MemberOr::Plain(AtArg::Var(var)) => (2u8, var.0).hash(&mut hasher),
+                    MemberOr::Member(read) => match read.family() {
+                        AtArg::Node(node) => (3u8, 0u8, node.0).hash(&mut hasher),
+                        AtArg::Var(var) => (3u8, 1u8, var.0).hash(&mut hasher),
+                    },
+                }
+                &[]
+            }
+        };
+        for r in refs {
+            match r {
+                MeasureRef::Cell((CellAt::Plain(node), _)) => (0u8, node.0).hash(&mut hasher),
+                MeasureRef::Cell((CellAt::Member(read), _)) => match read.family() {
+                    super::doc::AtArg::Node(node) => (3u8, 0u8, node.0).hash(&mut hasher),
+                    super::doc::AtArg::Var(var) => (3u8, 1u8, var.0).hash(&mut hasher),
+                },
+                MeasureRef::Pose(_) => 1u8.hash(&mut hasher),
+                MeasureRef::Var(var) => (2u8, var.0).hash(&mut hasher),
+            }
         }
         hasher.finish()
     }
 
     fn __repr__(&self) -> String {
         format!("MeasurePrimitive.{}(…)", self.inner.verb())
-    }
-}
-
-/// Hashes the node or variable `read` reads at. Coarser than `==`,
-/// never finer: a formula in a read (a member's index, a pose's
-/// distance) is left out, since formulas written differently can be
-/// equal.
-fn hash_read(read: &d::Operand, hasher: &mut std::collections::hash_map::DefaultHasher) {
-    use std::hash::Hash;
-    match read {
-        d::Operand::Node(node) => (0u8, node).hash(hasher),
-        d::Operand::Var(var) => (1u8, var).hash(hasher),
-        d::Operand::Select { body, .. } => {
-            2u8.hash(hasher);
-            hash_read(&body.read, hasher);
-        }
-        d::Operand::Source(body) => {
-            3u8.hash(hasher);
-            hash_read(&body.read, hasher);
-        }
-        _ => 4u8.hash(hasher),
     }
 }
 

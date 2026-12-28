@@ -24,6 +24,3 @@ the test takes another door or moves under `tests/`, or the census reads
 past test modules.
 
 Done when the row passes on main.
-
-**It names a second file since** (2026-12-27, main at `bc19e36a7bc` with four PRs of other files merged in):
-`crates/geom-brep/src/curve_face/line_patch/region_rows.rs`. That is a test module too.

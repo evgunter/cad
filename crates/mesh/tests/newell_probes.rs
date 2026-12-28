@@ -157,7 +157,10 @@ fn probe_c_needle_extent_ratio() {
         };
         let body = match extrude(
             &vp,
-            Extrusion::straight(1.0, ExtrudeSide::Along),
+            Extrusion::Distance {
+                depth: 1.0,
+                side: ExtrudeSide::Along,
+            },
             Tol::witness(),
         ) {
             Ok(built) => built.body,
@@ -193,7 +196,10 @@ fn probe_d_huge_offset_tiny_face() {
         .expect("a valid square");
     let got = extrude(
         &vp,
-        Extrusion::straight(1.0e-3, ExtrudeSide::Along),
+        Extrusion::Distance {
+            depth: 1.0e-3,
+            side: ExtrudeSide::Along,
+        },
         Tol::witness(),
     );
     // Past the session box, the body refuses with the box's story at the

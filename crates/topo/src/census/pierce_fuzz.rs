@@ -125,10 +125,10 @@ impl<'b, T: crate::props::AtRestPolicy> Pair<'b, T> {
         T: geom_brep::ScalarLanes,
     {
         let declared = Declared::index(&self.geo, &ContactRecords::default());
-        let mut errors = PairFindings::stand_in();
+        let mut errors = Vec::new();
         let (e, f) = (&self.e, self.f());
         let _ = pair_edge_face(self.body, &self.geo, &declared, band, e, f, &mut errors);
-        errors.into_iter().collect()
+        errors
     }
 
     /// Where [`pierce_span`] places the crossing, as the parameter `t`
@@ -136,7 +136,7 @@ impl<'b, T: crate::props::AtRestPolicy> Pair<'b, T> {
     fn span(&self, band: Band) -> Option<T> {
         let f = self.f();
         let r = [self.e.p0, self.e.p1].map(|p| (p - f.origin).dot(f.normal));
-        pierce_span(&self.e, f, r, band, &mut Vec::<Indeterminate>::new())?
+        pierce_span(&self.e, f, r, band, &mut Vec::new())
     }
 }
 
@@ -186,10 +186,9 @@ fn the_crossing_is_placed_only_on_the_levers_definite_arm() {
         let pair = Pair::new(&prism.body, prism.top_face, ends);
         let f = pair.f();
         let r = [pair.e.p0, pair.e.p1].map(|p| (p - f.origin).dot(f.normal));
-        let mut undecided: Vec<Indeterminate> = Vec::new();
-        let t = pierce_span(&pair.e, f, r, band, &mut undecided).flatten();
-        let rows: Vec<_> = undecided.iter().map(|cause| cause.predicate).collect();
-        (t, rows)
+        let mut errors = Vec::new();
+        let t = pierce_span(&pair.e, f, r, band, &mut errors);
+        (t, escalated(&errors))
     };
     let place = |h: f64| through((h, -h));
     assert_eq!(place(5e-14), (None, vec![]), "a lever at most ε");
@@ -525,8 +524,7 @@ fn the_pierces_readings_fit_under_the_admission_floor() {
                     bad.push(format!("ε {eps:e} {pose:?}: {what} off by {got:e}"));
                 }
             }
-            let Some(Some(t)) = pierce_span(&e, &f, read, band, &mut Vec::<Indeterminate>::new())
-            else {
+            let Some(t) = pierce_span(&e, &f, read, band, &mut Vec::new()) else {
                 continue;
             };
             placed += 1;

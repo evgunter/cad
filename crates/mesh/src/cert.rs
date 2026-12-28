@@ -16,9 +16,6 @@
 //!   of the triangle's circumcircle or of its longest side
 //!   ([`cert_sphere`]). Handles pole-fan triangles with no UV
 //!   involvement.
-//! - **Spheroid** (radii a, c): the sphere's, in the unit sphere it is a
-//!   stretch of, times the distance from the centre to the tangent plane
-//!   over the triangle's nearest point there ([`cert_spheroid`]).
 //! - **Cone** (half-angle α): the flat triangle's own deviation, in
 //!   closed form: the largest sag of its three chords, or its height
 //!   over the axis where the axis passes through it ([`cert_cone`]
@@ -126,74 +123,6 @@ pub fn cert_cylinder(origin: Point3<f64>, axis: Vec3<f64>, r: f64, tri: [Point3<
     })
 }
 
-/// **Elliptic cylinder certificate: a bound on the deviation of a flat
-/// triangle with its corners on the wall** over the ellipse of semi-axes
-/// `(a, b)` along `frame`'s `u_ref` and `axis × u_ref`, attained by a
-/// triangle whose shadow across the axis is a chord.
-///
-/// **A chord.** The section is the unit circle under the map `(x, y) ↦
-/// (a·x, b·y)`. A chord of it is the image of a chord of the circle that
-/// spans `2h` about the direction `m`, and the arc's farthest point from it
-/// is where the tangent runs along the chord, the image of `m`. Read across
-/// the chord, that is `(1 − cos h)·(E(m)·n)` for `E(m) = (a·m_x, b·m_y)` and
-/// the section's normal `n` there, and `E(m)·n = ab/√(a²m_y² + b²m_x²)`:
-/// the circular sagitta by the support of the tangent, never more than the
-/// longer semi-axis's.
-///
-/// **A triangle.** Where the axis is outside the shadow, the shadow is
-/// between its widest side and that side's arc, so every point of it is as
-/// near the wall, read across that side, as the arc's farthest is to the
-/// side. Where it is inside, no point of the section's inside is farther
-/// from the wall than the shorter semi-axis. The two are told apart in the
-/// circle, as [`cert_cylinder`] tells them.
-///
-/// It assumes the corners are on the wall, as [`cert_cylinder`] does. NaN
-/// as [`cert_cylinder`]'s.
-pub fn cert_elliptic_cylinder(
-    frame: &geom::Frame<f64>,
-    section: geom::SectionAxes<f64>,
-    tri: [Point3<f64>; 3],
-) -> f64 {
-    let (a, b) = (section.semi_u(), section.semi_v());
-    let (origin, axis) = (frame.origin(), frame.axis());
-    let points = tri.iter().chain([&origin]).flat_map(|p| [p.x, p.y, p.z]);
-    if !all_finite(points.chain([axis.x, axis.y, axis.z, a, b])) {
-        return f64::NAN;
-    }
-    let (foot, across) = axis_beside(origin, axis, tri);
-    // The corners' images on the unit circle.
-    let shadow = in_one_order(tri).map(|p| {
-        let (x, y) = section.unit_of(frame, across(p - foot));
-        [x, y]
-    });
-    if !all_finite(shadow.iter().flatten().copied()) {
-        return f64::NAN;
-    }
-    let (mut widest, mut round): (f64, f64) = (0.0, 0.0);
-    for i in 0..3 {
-        let ([x0, y0], [x1, y1]) = (shadow[i], shadow[(i + 1) % 3]);
-        let (mx, my) = (geom_core::mid_param(x0, x1), geom_core::mid_param(y0, y1));
-        let half = 0.5 * libm::hypot(x1 - x0, y1 - y0);
-        let apothem = libm::hypot(mx, my);
-        let sagitta = crate::sizing::sagitta(1.0, half, apothem);
-        // The chord's middle direction, square to the chord: where the
-        // chord is near a diameter its middle has none.
-        let (nx, ny) = ((y0 - y1) / (2.0 * half), (x1 - x0) / (2.0 * half));
-        if half > 0.0 {
-            widest = worse(widest, sagitta * (a / libm::hypot(a * ny, b * nx)) * b);
-            round = worse(round, sagitta);
-        }
-    }
-    let turn = |i: usize, j: usize| shadow[i][0] * shadow[j][1] - shadow[i][1] * shadow[j][0];
-    let turns = [turn(0, 1), turn(1, 2), turn(2, 0)];
-    let one_sign = turns.iter().all(|&t| t > 0.0) || turns.iter().all(|&t| t < 0.0);
-    finite_or_nan(if one_sign && 2.0 * round >= 1.0 {
-        a.min(b)
-    } else {
-        widest
-    })
-}
-
 /// **Sphere certificate: the deviation of a flat triangle with its
 /// corners on the sphere**, `r − dist(center, T)`, read as a chord's
 /// sagitta ([`crate::sizing::sagitta`]). The triangle is inscribed in
@@ -215,16 +144,7 @@ pub fn cert_sphere(center: Point3<f64>, r: f64, tri: [Point3<f64>; 3]) -> f64 {
     if !all_finite(points.chain([r])) {
         return f64::NAN;
     }
-    sphere_sag(r, in_one_order(tri).map(|p| p - center)).0
-}
-
-/// **How far a flat triangle with `corners` on the sphere of radius `r`
-/// about the origin stands inside it** ([`cert_sphere`]), and how the
-/// triangle's nearest point to the origin lies from it, as a vector whose
-/// length and sense say nothing. `None` where that point is the origin and
-/// on the triangle's longest side, so that no direction is singled out.
-fn sphere_sag(r: f64, corners: [Vec3<f64>; 3]) -> (f64, Option<Vec3<f64>>) {
-    let line = |v: Vec3<f64>| (v.norm() > 0.0).then_some(v);
+    let corners = in_one_order(tri).map(|p| p - center);
     let i = longest_side(corners);
     let (from, end, apex) = (corners[i], corners[(i + 1) % 3], corners[(i + 2) % 3]);
     let side = end - from;
@@ -235,64 +155,12 @@ fn sphere_sag(r: f64, corners: [Vec3<f64>; 3]) -> (f64, Option<Vec3<f64>>) {
         (corners[(i + 1) % 3] - p).dot(corners[(i + 2) % 3] - p) > 0.0
     });
     if !acute {
-        return (finite_or_nan(widest_chord(r, corners)), line(from + end));
+        return finite_or_nan(widest_chord(r, corners));
     }
     let normal = to_from.cross(to_end);
     let circumradius = side.norm() * to_from.norm() * to_end.norm() / (2.0 * normal.norm());
     let plane = (apex.dot(normal) / normal.norm()).abs();
-    (
-        finite_or_nan(crate::sizing::sagitta(r, circumradius, plane)),
-        line(normal),
-    )
-}
-
-/// **Spheroid certificate**: how far a flat triangle with its corners on
-/// the spheroid of `frame` and `radii` stands inside it, at most.
-///
-/// The spheroid is the unit sphere under the stretch `diag(a, a, c)`, and
-/// the triangle a triangle `T` of the sphere's under it. Let `q` be `T`'s
-/// nearest point to the centre and `w = q/|q|`, of latitude `t`. `T` is
-/// convex, so every point `x` of it has `x·w ≥ |q|`: it stands at most
-/// `s(t)·(1 − |q|)` inside the one tangent plane whose foot is `w`'s image
-/// (`sizing::spheroid_grid_steps`, step 1, with `s` its
-/// [`crate::sizing::tangent_distance`]), and so at most that far from the
-/// surface. `1 − |q|` is the unit sphere's certificate ([`cert_sphere`]),
-/// so at equal radii this is the sphere's own, exact; at others it is
-/// attained as the triangle shrinks. Where `q` is the centre no direction
-/// is singled out, and `s` is read at the greater radius.
-///
-/// On a triangle that is not small beside the spheroid it is loose, and can
-/// be past the lesser radius, which nothing inside is further than from
-/// the surface: 68 times that on one across a spheroid of 90:1. It is over
-/// the distance there and never under it, so a δ near the body's own
-/// thickness can ask a correction, or refuse, where the mesh was within δ.
-///
-/// It assumes the corners are on the spheroid, as [`cert_cylinder`] does.
-/// NaN as [`cert_cylinder`]'s.
-pub fn cert_spheroid(
-    frame: geom::Frame<f64>,
-    radii: geom::SpheroidRadii<f64>,
-    tri: [Point3<f64>; 3],
-) -> f64 {
-    let center = frame.origin();
-    if !all_finite(tri.iter().chain([&center]).flat_map(|p| [p.x, p.y, p.z])) {
-        return f64::NAN;
-    }
-    let (a, c) = (radii.equatorial_radius(), radii.polar_radius());
-    let on_the_sphere = |p: Point3<f64>| {
-        let d = p - center;
-        Vec3::new(
-            d.dot(frame.u_ref()) / a,
-            d.dot(frame.v_ref()) / a,
-            d.dot(frame.axis()) / c,
-        )
-    };
-    let (sag, toward) = sphere_sag(1.0, in_one_order(tri).map(on_the_sphere));
-    let scale = toward.map_or(radii.greatest(), |w| {
-        let across = (w.x.powi(2) + w.y.powi(2)).sqrt();
-        crate::sizing::tangent_distance(radii, across / w.norm(), w.z / w.norm())
-    });
-    finite_or_nan(scale * sag)
+    finite_or_nan(crate::sizing::sagitta(r, circumradius, plane))
 }
 
 /// The corners in one order, so every order of them reads the same.
@@ -427,16 +295,15 @@ fn finite_or_nan(value: f64) -> f64 {
 /// nappe: non-apex corners with `v` of both signs are no triangle of one
 /// nappe, and certify nothing (`+∞`). An input that is not finite, or
 /// slants whose product is past `f64`'s range, answers NaN.
-pub fn cert_cone(slope: geom::ConeSlope<f64>, uv: [[f64; 2]; 3], pole: [bool; 3]) -> f64 {
-    if !all_finite(uv.iter().flatten().copied()) {
+pub fn cert_cone(half_angle: f64, uv: [[f64; 2]; 3], pole: [bool; 3]) -> f64 {
+    if !all_finite(uv.iter().flatten().copied().chain([half_angle])) {
         return f64::NAN;
     }
     let off = |i: usize| !pole[i];
     if (0..3).any(|i| off(i) && uv[i][1] > 0.0) && (0..3).any(|i| off(i) && uv[i][1] < 0.0) {
         return f64::INFINITY;
     }
-    let (sin, cos) = slope.sin_cos();
-    let k = sin * cos;
+    let k = geom_core::Real::sin(half_angle) * geom_core::Real::cos(half_angle);
     // Slants off the apex; an apex corner's is zero.
     let v = [0, 1, 2].map(|i| if off(i) { uv[i][1].abs() } else { 0.0 });
     let mut bound: f64 = 0.0;
@@ -694,14 +561,8 @@ impl FaceVerdict {
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
-pub(crate) mod tests {
+mod tests {
     use super::*;
-    use crate::spheroid_distance::distance_to_a_spheroid;
-
-    /// The slope of the half-angle `alpha`.
-    fn slope(alpha: f64) -> geom::ConeSlope<f64> {
-        geom::ConeSlope::fixture_half_angle(alpha)
-    }
 
     /// **The verdict's edges** ([`verdict`]): δ itself certifies, the
     /// next bound up is exceeded at every magnitude of δ, and NaN and
@@ -1055,95 +916,6 @@ pub(crate) mod tests {
             .fold(f64::INFINITY, f64::min)
     }
 
-    /// The distance from `(x, y)` to the ellipse of semi-axes `(a, b)`, by
-    /// a bracketed search of its nearest point's anomaly in the quadrant.
-    fn ellipse_dist((a, b): (f64, f64), (x, y): (f64, f64)) -> f64 {
-        let (x, y) = (x.abs(), y.abs());
-        let at = |t: f64| (a * t.cos() - x).hypot(b * t.sin() - y);
-        let steps = 64;
-        let step = core::f64::consts::FRAC_PI_2 / f64::from(steps);
-        let best = (0..=steps)
-            .min_by(|&i, &j| at(f64::from(i) * step).total_cmp(&at(f64::from(j) * step)))
-            .unwrap();
-        let (mut lo, mut hi) = (f64::from(best) * step - step, f64::from(best) * step + step);
-        for _ in 0..60 {
-            let (l, r) = (lo + (hi - lo) / 3.0, hi - (hi - lo) / 3.0);
-            if at(l) < at(r) { hi = r } else { lo = l }
-        }
-        at(0.5 * (lo + hi))
-    }
-
-    /// **[`cert_elliptic_cylinder`] bounds the true deviation, and a chord's
-    /// exactly**: triangles on walls either side of round and far from it,
-    /// any three points of the wall, slivers and triangles about the axis,
-    /// each sampled at its own distance from the wall. A triangle across
-    /// one chord attains the bound; a circle's reads as [`cert_cylinder`]'s.
-    ///
-    /// Mutants: the support dropped (the longer semi-axis's circle), which
-    /// a chord no longer attains; the shorter's, which it passes.
-    #[test]
-    fn cert_elliptic_cylinder_bounds_the_true_deviation() {
-        let mut rng = test_utils::fuzz::start("cert_elliptic_break");
-        let frame = geom::Frame::new(
-            Point3::new(3.0, -2.0, 1.0),
-            Vec3::new(2.0 / 3.0, 2.0 / 3.0, 1.0 / 3.0),
-            Vec3::new(1.0 / 3.0, -2.0 / 3.0, 2.0 / 3.0),
-        );
-        for k in 0..test_utils::fuzz::scaled(240) {
-            let (a, b) = [(1.0, 1.0), (2.0, 1.25), (0.3, 1.0), (4.0, 0.1)][k % 4];
-            let at = |u: f64, v: f64| {
-                frame.origin()
-                    + frame.u_ref() * (a * u.cos())
-                    + frame.v_ref() * (b * u.sin())
-                    + frame.axis() * v
-            };
-            let u = rng.range(0.0, core::f64::consts::TAU);
-            let wide = [3.0, 1.0, 0.05][(k / 4) % 3];
-            let one_chord = (k / 12) % 2 == 0;
-            let us = if one_chord {
-                [u, u + wide, u]
-            } else if wide == 3.0 {
-                [u, u + 2.0, u + rng.range(3.2, 4.2)]
-            } else {
-                [u, u + wide * rng.range(0.1, 0.9), u + wide]
-            };
-            let tri = us.map(|u| at(u, rng.range(-1.0, 1.0)));
-            let got = cert_elliptic_cylinder(
-                &frame,
-                geom::SectionAxes::fixture(a, b, geom_core::Tol::witness()),
-                tri,
-            );
-            let mut worst: f64 = 0.0;
-            for i in 0..=10 {
-                for j in 0..=(10 - i) {
-                    let (wi, wj) = (f64::from(i) / 10.0, f64::from(j) / 10.0);
-                    let p = tri[0] + (tri[1] - tri[0]) * wi + (tri[2] - tri[0]) * wj;
-                    let q = p - frame.origin();
-                    let shadow = (q.dot(frame.u_ref()), q.dot(frame.v_ref()));
-                    worst = worst.max(ellipse_dist((a, b), shadow));
-                }
-            }
-            assert!(
-                worst <= got * (1.0 + 1e-6) + 1e-12,
-                "{worst} over {got}: {a} {b} {us:?}"
-            );
-            if one_chord && wide < 0.1 {
-                assert!(
-                    got <= worst * 1.02 + 1e-12,
-                    "{got} far over {worst}: {a} {b} {us:?}"
-                );
-            }
-            if !one_chord && wide == 3.0 {
-                // About the axis, no point is farther in than the axis.
-                assert!(got <= a.min(b), "{got}: {a} {b} {us:?}");
-            }
-            if a == b {
-                let round = cert_cylinder(frame.origin(), frame.axis(), a, tri);
-                assert!((round - got).abs() < 1e-12, "{round} {got}");
-            }
-        }
-    }
-
     /// The largest [`cone_dist`] over a barycentric grid of `n` steps a
     /// side on the flat triangle over the chart corners `uv`.
     fn cone_sampled(alpha: f64, uv: [[f64; 2]; 3], n: u32) -> f64 {
@@ -1242,7 +1014,7 @@ pub(crate) mod tests {
                     corner[1] = -corner[1];
                 }
             }
-            let cert = cert_cone(slope(alpha), uv, pole);
+            let cert = cert_cone(alpha, uv, pole);
             let dev = cone_sampled(alpha, uv, 24);
             assert!(
                 dev <= cert * (1.0 + 1e-9) + 1e-13 * big,
@@ -1298,7 +1070,7 @@ pub(crate) mod tests {
                     );
                     // The apex in the third slot adds two rulings.
                     let uv = [[0.2, va], [0.2 + du, vb], [1.0, 0.0]];
-                    let fan = cert_cone(slope(alpha), uv, [false, false, true]);
+                    let fan = cert_cone(alpha, uv, [false, false, true]);
                     assert!(
                         (fan - sag).abs() <= 1e-12 * vb,
                         "with the apex its third corner the triangle certifies at {fan:e}, \
@@ -1308,7 +1080,7 @@ pub(crate) mod tests {
             }
         }
         let (alpha, uv) = (0.4_f64, [[0.0, 1.0], [2.2, 0.5], [4.3, 2.0]]);
-        let cert = cert_cone(slope(alpha), uv, [false; 3]);
+        let cert = cert_cone(alpha, uv, [false; 3]);
         // Where the triangle's plane meets the axis, by its own linear
         // solve: the barycentric point whose `x` and `y` vanish.
         let c = uv.map(|[u, v]| cone_point(alpha, u, v));
@@ -1458,7 +1230,7 @@ pub(crate) mod tests {
             ),
         ];
         for (alpha, uv, exact) in pinned {
-            let cert = cert_cone(slope(alpha), uv, [false; 3]);
+            let cert = cert_cone(alpha, uv, [false; 3]);
             assert!(
                 ((cert - exact) / exact).abs() <= 1e-12,
                 "α {alpha} uv {uv:?}: {cert:e} against the 300-bit value {exact:e}"
@@ -1495,7 +1267,7 @@ pub(crate) mod tests {
                     corner[1] = -corner[1];
                 }
             }
-            let cert = cert_cone(slope(alpha), uv, [false; 3]);
+            let cert = cert_cone(alpha, uv, [false; 3]);
             let found = cone_deviation_by_geometry(alpha, uv);
             assert!(
                 (cert - found).abs() <= 1e-9 * found,
@@ -1521,7 +1293,7 @@ pub(crate) mod tests {
     /// answer for all five** ([`all_finite`]), which the verdict reads as
     /// exceeded and a face's worst bound keeps ([`worse`]). A NaN or an
     /// infinity in any corner, an apex corner's unread azimuth included,
-    /// in the torus's and spindle's radii, the
+    /// in the cone's half-angle, the torus's and spindle's radii, the
     /// cylinder's and sphere's anchor, axis and radius. And what is past
     /// `f64`'s range on the way: the cone's slant product, a zero axis,
     /// and two points whose difference overflows.
@@ -1539,6 +1311,8 @@ pub(crate) mod tests {
             (0.5, [[0.3, inf], [0.0, 1.0], [0.1, 1.0]], off),
             (0.5, [[0.0, inf], [0.0, 1.0], [0.1, 1.0]], off),
             (0.5, [[0.0, inf], [0.2, inf], [0.1, inf]], off),
+            (nan, [[0.0, 1.0], [0.2, 1.0], [0.1, 0.5]], off),
+            (inf, [[0.0, 1.0], [0.2, 1.0], [0.1, 0.5]], off),
             (0.5, [[0.0, 1e200], [0.2, 1e200], [0.1, 1e200]], off),
             // A slant product past the range under a small `sin α·cos α`.
             (0.05, [[0.0, 1.4e154], [0.2, 1.4e154], [0.1, 1.4e154]], off),
@@ -1559,7 +1333,7 @@ pub(crate) mod tests {
         };
         for (alpha, uv, pole) in cases {
             poisoned(
-                cert_cone(slope(alpha), uv, pole),
+                cert_cone(alpha, uv, pole),
                 &format!("cone, α {alpha} uv {uv:?} apex {pole:?}"),
             );
         }
@@ -1991,105 +1765,6 @@ pub(crate) mod tests {
         );
     }
 
-    /// How far the farthest point of `tri` stands from the spheroid of
-    /// radii `a` and `c` about the origin and `z`, which holds it: concave
-    /// over the triangle, so searched for ([`deepest`]).
-    pub(crate) fn farthest_inside_a_spheroid(a: f64, c: f64, tri: [Point3<f64>; 3]) -> f64 {
-        deepest(tri, &|p| distance_to_a_spheroid(a, c, p))
-    }
-
-    /// The oracle against a scan of the meridian, inside the spheroid, on
-    /// it and outside.
-    #[test]
-    fn a_spheroids_distance_is_its_nearest_points() {
-        for (l, m) in [(1.0, 1.0), (2.0, 1.0), (10.0, 1.0), (0.1, 1.0)] {
-            for i in 0..=10 {
-                for j in 0..=8 {
-                    let (r, t) = (f64::from(i) / 8.0, 0.5 * PI * f64::from(j) / 8.0);
-                    let (x, y) = (r * l * t.cos(), r * m * t.sin());
-                    let n = 20_000;
-                    let nearest = (0..=n)
-                        .map(|k| 0.5 * PI * f64::from(k) / f64::from(n))
-                        .map(|t| (l * t.cos() - x).hypot(m * t.sin() - y))
-                        .fold(f64::INFINITY, f64::min);
-                    let found = distance_to_a_spheroid(l, m, Point3::new(x, 0.0, y));
-                    assert!(
-                        found <= nearest + 1e-14 && nearest - found < 1e-3,
-                        "({l}, {m}) at ({x}, {y}): {found} against {nearest}"
-                    );
-                }
-            }
-        }
-    }
-
-    /// **[`cert_spheroid`] bounds a triangle's distance from its spheroid**,
-    /// prolate and oblate to 10:1 and round, at any pose: three corners in a
-    /// cap from `10⁻³` of the sphere to all of it, one of them a pole in a
-    /// third of the draws. On a cap a hundredth of the sphere wide or less
-    /// it is that distance to a part in a hundred, and on a round spheroid it is
-    /// [`cert_sphere`].
-    ///
-    /// Mutants: the scale read at the lesser radius, or at a corner's
-    /// latitude past the cap's (unsound); at the greater (not attained).
-    #[test]
-    fn the_spheroids_certificate_bounds_the_distance_and_attains_it() {
-        let mut rng = test_utils::fuzz::start("cert_spheroid");
-        let mut attained = 0usize;
-        let draws = test_utils::fuzz::scaled(600);
-        for k in 0..draws {
-            let size = rng.log_uniform(1e-2, 1e2);
-            let aspect = [1.0, 0.1, 10.0, 0.5, 2.0, rng.log_uniform(0.1, 10.0)][k % 6];
-            let (a, c) = (size, size * aspect);
-            let radii = geom::SpheroidRadii::fixture(a, c, geom_core::Tol::witness());
-            let mut any = || {
-                let v = Vec3::new(
-                    rng.range(-1.0, 1.0),
-                    rng.range(-1.0, 1.0),
-                    rng.range(-1.0, 1.0),
-                );
-                v * (1.0 / v.norm())
-            };
-            let (first, p, q) = (any(), any(), any());
-            let first = if k % 3 == 0 { Vec3::unit_z() } else { first };
-            let cap = rng.log_uniform(1e-3, 3.0);
-            let units = [Vec3::zero(), p, q].map(|by| {
-                let v = first + by * cap;
-                v * (1.0 / v.norm())
-            });
-            let on = |v: Vec3<f64>| Point3::new(a * v.x, a * v.y, c * v.z);
-            let off = farthest_inside_a_spheroid(a, c, units.map(on));
-            let pose = if k % 2 == 0 {
-                Frame::identity()
-            } else {
-                Frame::random(&mut rng, 10.0 * size)
-            };
-            let tri = units.map(on).map(|p| pose.at(p.x, p.y, p.z));
-            let frame = geom::Frame::new(pose.o, pose.e[2], pose.e[0]);
-            let cert = cert_spheroid(frame, radii, tri);
-            let tol = oracle_rounding(position_scale(pose.o, tri)) * aspect.max(1.0 / aspect);
-            let what = format!(
-                "a {a} c {c}, cap {cap}, {units:?}: certificate {cert:e}, found {off:e} ({})",
-                test_utils::fuzz::replay()
-            );
-            assert!(off <= cert * (1.0 + 1e-9) + tol, "{what}");
-            if k % 6 == 0 {
-                let sphere = cert_sphere(pose.o, a, tri);
-                assert!(
-                    (cert - sphere).abs() <= tol + 1e-9 * sphere,
-                    "{what}: {sphere:e}"
-                );
-            }
-            if cap <= 1e-2 {
-                assert!(cert <= off * 1.01 + tol, "{what}");
-                attained += usize::from(off > 100.0 * tol);
-            }
-        }
-        assert!(
-            8 * attained > draws,
-            "{attained} of {draws} small triangles measured"
-        );
-    }
-
     /// **A chord's sag is at most its larger radius's sagitta across the
     /// same `Δu`**, with equality at one radius: the statement
     /// `sizing::cone_grid_step`'s theorem and the walk's no-rows argument
@@ -2126,30 +1801,23 @@ pub(crate) mod tests {
             );
         }
         let across = [[0.0, 1.0], [0.3, -1.0], [0.1, 0.5]];
-        assert_eq!(cert_cone(slope(0.5), across, [false; 3]), f64::INFINITY);
-        assert!(cert_cone(slope(0.5), across, [false, true, false]).is_finite());
+        assert_eq!(cert_cone(0.5, across, [false; 3]), f64::INFINITY);
+        assert!(cert_cone(0.5, across, [false, true, false]).is_finite());
+        assert!(cert_cone(0.5, [[0.0, 1.0], [f64::NAN, 1.0], [0.1, 0.5]], [false; 3]).is_nan());
         assert!(
             cert_cone(
-                slope(0.5),
-                [[0.0, 1.0], [f64::NAN, 1.0], [0.1, 0.5]],
-                [false; 3]
-            )
-            .is_nan()
-        );
-        assert!(
-            cert_cone(
-                slope(0.5),
+                0.5,
                 [[0.0, 1.0], [0.1, f64::NAN], [0.1, 0.5]],
                 [false, true, false]
             )
             .is_nan()
         );
         assert_eq!(
-            cert_cone(slope(0.5), [[1.0, 0.2], [1.0, 3.0], [1.0, 1.0]], [false; 3]),
+            cert_cone(0.5, [[1.0, 0.2], [1.0, 3.0], [1.0, 1.0]], [false; 3]),
             0.0
         );
         assert_eq!(
-            cert_cone(slope(0.5), [[1.0, 0.0], [2.0, 0.0], [3.0, 0.0]], [true; 3]),
+            cert_cone(0.5, [[1.0, 0.0], [2.0, 0.0], [3.0, 0.0]], [true; 3]),
             0.0
         );
     }

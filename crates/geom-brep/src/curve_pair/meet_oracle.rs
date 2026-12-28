@@ -100,7 +100,7 @@ fn about(rng: &mut fuzz::Rng, conic: bool, t: f64) -> (f64, f64) {
 
 /// The least of `f` over `[lo, hi]` by golden-section search: its
 /// argument and value.
-pub(super) fn golden(mut lo: f64, mut hi: f64, f: impl Fn(f64) -> f64) -> (f64, f64) {
+fn golden(mut lo: f64, mut hi: f64, f: impl Fn(f64) -> f64) -> (f64, f64) {
     let g = geom_core::GOLDEN_SECTION;
     for _ in 0..80 {
         let (x1, x2) = (hi - g * (hi - lo), lo + g * (hi - lo));
@@ -152,7 +152,7 @@ struct Drawn {
     meets: bool,
 }
 
-/// Whether `t` lies inside `(t0, t1)` by `margin`, on the turn about
+/// Whether `t` lies inside `(t0, t1)` by `margin`, on the branch about
 /// its middle.
 fn inside(t: f64, (t0, t1): (f64, f64), margin: f64) -> bool {
     let mid = (t0 + t1) / 2.0;

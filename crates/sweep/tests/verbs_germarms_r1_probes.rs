@@ -22,7 +22,10 @@ fn cyl(cx: f64, cy: f64, r: f64, z0: f64, z1: f64) -> AtRestBody<f64> {
     let profile = Profile::new(plane, vec![lp.into()]).validate(tol).unwrap();
     let cyl = extrude(
         &profile,
-        Extrusion::straight(z1 - z0, ExtrudeSide::Along),
+        Extrusion::Distance {
+            depth: z1 - z0,
+            side: ExtrudeSide::Along,
+        },
         tol,
     )
     .unwrap()
@@ -230,7 +233,7 @@ fn r1_the_grazing_red_refuses_on_a_line_carrier() {
     };
     assert!(
         text.starts_with(&format!(
-            "an edge of the {which} operand touches or crosses a face"
+            "an edge of the {which} operand touches or crosses a curved face"
         )) && text.ends_with(&format!("Recourse: {}", geom_core::COINCIDENCE_RECOURSE)),
         "{text}"
     );

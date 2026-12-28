@@ -200,10 +200,10 @@ mod tests {
                 frame: geom::Frame::new(o, z, x),
                 radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
             },
-            Surface::Cone(geom::Cone::at_apex(
-                geom::Frame::new(o, z, x),
-                geom::ConeSlope::fixture_half_angle(0.5),
-            )),
+            Surface::Cone {
+                frame: geom::Frame::new(o, z, x),
+                half_angle: geom::HalfAngle::fixture(0.5),
+            },
         ];
         for s in &open {
             assert!(

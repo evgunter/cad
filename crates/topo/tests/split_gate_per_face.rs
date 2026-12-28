@@ -148,12 +148,12 @@ fn an_unarmed_face_refuses_only_where_the_plane_may_meet_it() {
     }
 }
 
-/// The ball's reach is read less the face's own error, `2·zero`. A plane
-/// `escalate + 1.5·zero` below the ball is a definite distance from the
-/// reach and not from the reach less its error, so it refuses only through
-/// the error. One `escalate + 3·zero` below passes.
+/// The box is padded by the boolean sweep's pad, `escalate + 2·zero`. A
+/// plane `escalate + 1.5·zero` below the ball is a definite distance
+/// from the bare box and inside the padded one, so it refuses only
+/// through the pad. One a whole pad further down reduces.
 #[test]
-fn the_reach_is_read_less_the_faces_own_error() {
+fn the_box_is_read_with_its_pad() {
     let band = Band::linear(Tol::witness()).unwrap();
     let (escalate, zero) = (band.escalate(), band.zero());
     let ball = Surface::Sphere {
@@ -173,8 +173,12 @@ fn the_reach_is_read_less_the_faces_own_error() {
                 ..
             })
         ),
-        "a plane under the band and the error refuses"
+        "a plane inside the pad and definitely clear of the bare box refuses"
     );
-    split_carrier_gate(&body, &level(0.9 - (escalate + 3.0 * zero)), Tol::witness())
-        .expect("a plane past the band and the error passes the gate");
+    split_carrier_gate(
+        &body,
+        &level(0.9 - 2.0 * (escalate + 2.0 * zero)),
+        Tol::witness(),
+    )
+    .expect("a plane clear of the padded ball passes the gate");
 }

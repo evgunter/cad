@@ -55,10 +55,9 @@ pub(crate) enum Behind<T: Real> {
 
 impl<T: Decide> Departure<T> {
     /// **The one door**: how orbit half-edge `he` leaves `vertex`, its
-    /// start. A line by its course ([`crate::straight_edge`]); a curved
-    /// edge by its walk tangent there, its bend and its arc; either's reach
-    /// read off its cover from the vertex
-    /// ([`crate::cover::departure_reach`]).
+    /// start. A line by its chord to its far vertex; a curved edge by its
+    /// walk tangent there, its bend and its arc; either's reach read off
+    /// its cover from the vertex ([`crate::cover::departure_reach`]).
     ///
     /// # Errors
     ///
@@ -79,8 +78,7 @@ impl<T: Decide> Departure<T> {
             .unwrap_or_else(|| unreachable!("{he:?}'s edge is certified, so its reach is read"));
         let (dir, behind) = if curve.carrier().as_line().is_some() {
             (
-                crate::straight_edge::heading(body, he)
-                    .unwrap_or_else(|| unreachable!("{he:?}'s edge is certified and straight")),
+                UnitVec3::chord(p_far - base).0,
                 Behind::LineEdge { base, far: p_far },
             )
         } else {
@@ -117,14 +115,14 @@ impl<T: Real> Departure<T> {
 
     /// The edge's curvature vector where its departure is its tangent:
     /// a line's zero, a circle's or an ellipse's; `None` for a spiric or a
-    /// spline, whose curvature carries no bound
-    /// ([`geom_brep::BendBounds`]).
+    /// spline, whose bend carries no bound
+    /// ([`geom_brep::BendBounds::Unbounded`]).
     pub(crate) fn bend(&self) -> Option<Vec3<T>> {
         match self.behind {
             Behind::LineEdge { .. } => Some(Vec3::zero()),
             Behind::CurvedEdge { bend, .. } => match bend.bounds {
                 geom_brep::BendBounds::Planar { .. } => Some(bend.curvature),
-                geom_brep::BendBounds::Unbounded | geom_brep::BendBounds::Within { .. } => None,
+                geom_brep::BendBounds::Unbounded => None,
             },
         }
     }

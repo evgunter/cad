@@ -58,7 +58,10 @@ fn cyl(r: f64, h: f64) -> Body<Interval> {
     let vp = Profile::new(plane, vec![lp.into()]).validate(tol).unwrap();
     extrude(
         &vp,
-        Extrusion::straight(iv(2.0 * h), ExtrudeSide::Along),
+        Extrusion::Distance {
+            depth: iv(2.0 * h),
+            side: ExtrudeSide::Along,
+        },
         tol,
     )
     .unwrap()
@@ -127,7 +130,7 @@ fn union_err(a: &Body<Interval>, b: &Body<Interval>) -> BooleanError {
 ///   check: EndpointStart, sample: 0, cause: Indeterminate {
 ///     margin: Enclosure { lo: 0.0, hi: 1.5324803774465046e-12 },
 ///     band: Band { zero: 1e-12, escalate: 1e-11 },
-///     predicate: "carrier_endpoint_start" } } })))
+///     predicate: Some("carrier_endpoint_start") } } })))
 /// ```
 ///
 /// **Both narrowings matter, and neither is cosmetic.**
@@ -181,7 +184,7 @@ fn assert_the_fixture_escape(d: &str, reposed: &BooleanError, what: &str) {
     {
         assert_eq!(
             diag.predicate,
-            geom_brep::EntersRead::Enters.erased(),
+            Some(geom_brep::EntersRead::Enters.erased()),
             "{what}: the escape admits its site's measured predicate alone; direct {d}, re-posed {r}"
         );
         let text = format!("{:?}", diag.margin);
@@ -231,7 +234,7 @@ fn assert_the_fixture_escape(d: &str, reposed: &BooleanError, what: &str) {
         assert!(
             site_predicate == geom_brep::CertifyRead::MappedSource.erased()
                 && r.contains("Incidence(IncidenceRefusal(Undecided")
-                && r.contains("predicate: \"geom_brep::ChartIncidence::Line\""),
+                && r.contains("predicate: Some(\"geom_brep::ChartIncidence::Line\")"),
             "{what}: the only admitted incidence escape is the crossing insertion's line \
              chart, undecided; direct {d}, re-posed {r}"
         );
@@ -245,14 +248,15 @@ fn assert_the_fixture_escape(d: &str, reposed: &BooleanError, what: &str) {
             cause.decided::<geom_brep::CcDecision>(),
             // The frame asks the section table's own rows,
             // `geom_brep::CcDecision::AxesMeet` and `geom_brep::CcDecision::Parallel`
-            // (`geom_brep::CylinderCylinderPose`).
+            // (`geom_brep::cylinder_axes_coplanar` / `_parallel`).
             Some(geom_brep::CcDecision::AxesMeet | geom_brep::CcDecision::Parallel)
         ),
         "{what}: a germ-frame predicate going indeterminate is the defect this unit \
          pins, never an accepted escape; direct {d}, re-posed {r}"
     );
     assert_eq!(
-        cause.predicate, site_predicate,
+        cause.predicate,
+        Some(site_predicate),
         "{what}: the escape admits its site's measured predicate alone; direct {d}, re-posed {r}"
     );
 }
@@ -291,22 +295,16 @@ fn the_meeting_axes_pose_builds_at_the_certified_scalar() {
     let assert_union = |out: &topo::BooleanBody<Interval>, nodes: [Point3<f64>; 2], what: &str| {
         let m = topo::mass_properties(&out.body, tol, topo::test_support::pinned_resolution(tol))
             .expect("interval props");
-        let bracket = m.enclosure.volume_bracket();
-        let (lo, hi) = (bracket.lo(), bracket.hi());
-        // The closed-form faces' sum to rounding. The quadrature's share is
-        // allowed what the question allows: a resolution is a length, the
-        // mean displacement of the surface that the volume may be out by,
-        // so its half-width is that length times the area. A walk that
-        // stops short of its resolution is red here.
-        let closed = m.enclosure.closed.volume;
-        let asked = topo::test_support::pinned_len(tol) * m.enclosure.surface_area;
+        let (lo, hi) = (
+            m.enclosure.volume.lo() - m.enclosure.volume_pad,
+            m.enclosure.volume.hi() + m.enclosure.volume_pad,
+        );
         assert!(
             lo <= want
                 && want <= hi
-                && closed.hi() - closed.lo() <= 1e-9 * want.abs().max(1.0)
-                && m.enclosure.volume_pad <= asked,
-            "{what}: volume [{lo}, {hi}] brackets {want}, its closed sum {closed:?} no wider than \
-             1e-9 of it and its quadrature's ± {} within {asked:e}",
+                && m.enclosure.volume.hi() - m.enclosure.volume.lo() <= 1e-9 * want.abs().max(1.0),
+            "{what}: volume {:?} ± {} brackets {want}, its enclosure (less the pad) no wider than 1e-9 of it",
+            m.enclosure.volume,
             m.enclosure.volume_pad
         );
         for node in nodes {
@@ -415,8 +413,10 @@ fn the_steinmetz_pose_builds_at_the_certified_scalar() {
     let assert_union = |out: &topo::BooleanBody<Interval>, what: &str| {
         let m = topo::mass_properties(&out.body, tol, topo::test_support::pinned_resolution(tol))
             .expect("interval props");
-        let bracket = m.enclosure.volume_bracket();
-        let (lo, hi) = (bracket.lo(), bracket.hi());
+        let (lo, hi) = (
+            m.enclosure.volume.lo() - m.enclosure.volume_pad,
+            m.enclosure.volume.hi() + m.enclosure.volume_pad,
+        );
         assert!(
             lo <= want && want <= hi,
             "{what}: volume {:?} ± {} brackets {want}",

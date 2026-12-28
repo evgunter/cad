@@ -201,10 +201,7 @@ fn main() {
             {
                 session.perform(viewer::session::SessionOp::PreviewFreeMove {
                     node: row.id,
-                    frame: pncad::geom_core::RigidMotion::translation(pncad::geom_core::Vec3::new(
-                        0.5, 0.0, 0.0,
-                    ))
-                    .into(),
+                    frame: pncad::document::Frame::translation([0.5, 0.0, 0.0]),
                 });
                 session.perform(viewer::session::SessionOp::CommitFreeMove { node: row.id });
                 let marked = probe_parts(&session);
@@ -223,7 +220,7 @@ fn main() {
                 session.perform(viewer::session::SessionOp::BeginFreeMove { node: row.id });
                 session.perform(viewer::session::SessionOp::PreviewFreeMove {
                     node: row.id,
-                    frame: pncad::geom_core::RigidMotion::identity().into(),
+                    frame: pncad::document::Frame::IDENTITY,
                 });
                 session.perform(viewer::session::SessionOp::CommitFreeMove { node: row.id });
             } else {

@@ -246,16 +246,31 @@ fn assert_fixed_point(what: &str, text: &str, tol: Tol) {
 }
 
 /// **A cylinder whose file places its axis point 5 km down its axis
-/// imports at every ε, and its second round trip prints what its first
-/// did**: 1 m in radius and 10 m tall at the origin, on an axis tilted off
-/// every coordinate direction, so its axis and the seam's line are each held
-/// at the point nearest the world's origin and every coordinate of that
-/// point is rounded. *Breaks if* a far axis point makes either move from
-/// trip to trip, or if the wall is stored at the file's point, which the
-/// box at the least ε does not hold.
+/// imports, and its second round trip prints what its first did**: 1 m in
+/// radius and 10 m tall at the origin, on an axis tilted off every
+/// coordinate direction, so the seam's line is held at its point nearest
+/// the world's origin and every coordinate of that point is rounded. At the least
+/// ε the box itself is the bound on a stored point, and the cylinder is
+/// refused for its own axis point. *Breaks if* a far axis point makes the
+/// anchor move from trip to trip, or at the least ε the seam's line is
+/// asked at that point before the wall is.
 #[test]
 fn a_seamed_cylinder_on_a_far_axis_point_is_a_fixed_point() {
-    assert_fixed_point("the cylinder", &far_axis_cylinder(), Tol::witness());
+    let tol = Tol::witness();
+    let text = far_axis_cylinder();
+    if tol.eps() <= test_utils::least_eps() {
+        let refused = import_step(&text, &ImportOptions::default(), tol)
+            .err()
+            .map(|e| e.render());
+        assert!(
+            refused
+                .as_ref()
+                .is_some_and(|e| e.contains("stores an axis point")),
+            "the least ε: refused for the axis point: {refused:?}"
+        );
+        return;
+    }
+    assert_fixed_point("the cylinder", &text, tol);
 }
 
 /// [`seamed_frustum`] of one radius, 1 m, over 10 m, turned onto the axis

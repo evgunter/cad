@@ -96,7 +96,10 @@ pub fn tiltedcut() -> (Body<f64>, Body<f64>) {
     ]);
     let cylinder = extrude(
         &validated(vec![lp]),
-        Extrusion::straight(2.5, ExtrudeSide::Along),
+        Extrusion::Distance {
+            depth: 2.5,
+            side: ExtrudeSide::Along,
+        },
         Tol::witness(),
     )
     .unwrap()
@@ -127,7 +130,10 @@ pub fn boss_plate() -> Body<f64> {
     ]);
     let plate = extrude(
         &validated(vec![plate_loop]),
-        Extrusion::straight(1.0, ExtrudeSide::Along),
+        Extrusion::Distance {
+            depth: 1.0,
+            side: ExtrudeSide::Along,
+        },
         Tol::witness(),
     )
     .unwrap()
@@ -144,7 +150,10 @@ pub fn boss_plate() -> Body<f64> {
         .unwrap();
     let boss = extrude(
         &boss_profile,
-        Extrusion::straight(1.2, ExtrudeSide::Along),
+        Extrusion::Distance {
+            depth: 1.2,
+            side: ExtrudeSide::Along,
+        },
         Tol::witness(),
     )
     .unwrap()
@@ -181,7 +190,10 @@ pub fn az_intersect() -> Body<f64> {
         &Profile::new(xy(-0.0625), vec![a_outline, a_counter])
             .validate(Tol::witness())
             .unwrap(),
-        Extrusion::straight(2.125, ExtrudeSide::Along),
+        Extrusion::Distance {
+            depth: 2.125,
+            side: ExtrudeSide::Along,
+        },
         Tol::witness(),
     )
     .unwrap()
@@ -206,7 +218,10 @@ pub fn az_intersect() -> Body<f64> {
         )
         .validate(Tol::witness())
         .unwrap(),
-        Extrusion::straight(2.125, ExtrudeSide::Along),
+        Extrusion::Distance {
+            depth: 2.125,
+            side: ExtrudeSide::Along,
+        },
         Tol::witness(),
     )
     .unwrap()
@@ -230,7 +245,10 @@ pub fn l_prism() -> Body<f64> {
     ]);
     extrude(
         &validated(vec![lp]),
-        Extrusion::straight(1.0, ExtrudeSide::Along),
+        Extrusion::Distance {
+            depth: 1.0,
+            side: ExtrudeSide::Along,
+        },
         Tol::witness(),
     )
     .unwrap()
@@ -253,7 +271,10 @@ pub fn holed_prism() -> Body<f64> {
     ]);
     extrude(
         &validated(vec![outer, hole]),
-        Extrusion::straight(1.0, ExtrudeSide::Along),
+        Extrusion::Distance {
+            depth: 1.0,
+            side: ExtrudeSide::Along,
+        },
         Tol::witness(),
     )
     .unwrap()

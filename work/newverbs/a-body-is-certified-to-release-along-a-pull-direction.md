@@ -9,28 +9,13 @@ cost: H
 parent: a-mould-draft-cannot-be-applied
 ---
 
-DR6 of `docs/DRAFT-DESIGN.md`: that a part leaves its mould is two claims
-that its author makes, and the kernel answers each of a body.
+DR6 of `docs/DRAFT-DESIGN.md`: from bounds on its surfaces' normals, that
+a body is one-to-one along the pull direction. Not limited to planes, nor
+to drafted bodies. A drafted box should certify at its own angle.
 
-Built, in `crates/topo/src/`:
+What the checker returns, and where it sits among the document's checks
+and assertions, is to be read off DESIGN `[assertions]` and `[open.lint-output]`
+before it is built. If that leaves several good answers, it is a fork.
 
-- `topo::releases_along` (`release.rs`): whether every line along the pull
-  meets the material in one stretch.
-- `topo::least_draft` (`least_draft.rs`): whether each of a set of faces
-  leans by at least an angle at every point.
-
-Each answers that it holds, that it does not and where, or that it was not
-decided and why. The arguments are in the module docs.
-
-## Owed
-
-- The bodies whose release is not decided
-  (`a-body-releases-by-the-outline-of-its-shadows.md`).
-- The two claims as assertions of a document, in Python and in the viewer
-  (DR6; DESIGN `[assertions]`).
-- Spindle and spline faces, whose lean nothing bounds
-  (`a-spline-or-spindle-faces-lean-is-not-bounded.md`).
-- A round face that leans by barely less than was asked over a small part
-  of it (`a-round-face-short-of-its-draft-by-a-hair-is-not-decided.md`).
-- A refutation that a move of the body can lose
-  (`a-moved-body-can-lose-its-refutation.md`).
+Not dispatched with the first lanes: they already queue for the one build
+slot of the box.

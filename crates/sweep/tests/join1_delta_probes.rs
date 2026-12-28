@@ -41,7 +41,10 @@ fn zprism(pts: &[(f64, f64, f64)], d: (f64, f64), z: (f64, f64)) -> AtRestBody<f
     let p = Profile::new(plane, vec![lp]).validate(tol()).unwrap();
     let prism = extrude(
         &p,
-        Extrusion::straight(z.1 - z.0, ExtrudeSide::Along),
+        Extrusion::Distance {
+            depth: z.1 - z.0,
+            side: ExtrudeSide::Along,
+        },
         tol(),
     )
     .unwrap()

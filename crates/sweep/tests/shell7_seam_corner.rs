@@ -592,7 +592,7 @@ fn a_collinear_generator_vertex_frustum_shells_through_the_generator_arm() {
         &[(0.0, 0.0), (r0, 0.0), (r1, h), (0.0, h)],
         Revolution::Full,
     );
-    let wall = wall_key(&body, |s| matches!(s, Surface::Cone(_)));
+    let wall = wall_key(&body, |s| matches!(s, Surface::Cone { .. }));
     ring_on_wall(&mut body, wall);
     // The cavity: the frustum's own closed form at the inset radii.
     let tan_a = (r0 - r1) / h;
@@ -792,7 +792,7 @@ fn a_line_profile_beside_one_meridian_cap_refuses_at_the_direct_door() {
 /// has a [torus, meridian cap] corner whose azimuth the MOVED cap fixes
 /// — off the sketch plane — and the rim edge between the torus and the
 /// cap is minted as the spiric it is, its window read forward of its
-/// start (`topo::ReplaceFaceRead::MovedEdgeRun`). Its two equator seams are
+/// start (`topo::OffsetAxialRead::EdgeWindow`). Its two equator seams are
 /// `RevolvedPoint` declarations whose ends the moved caps turn about
 /// the axis, and they re-author onto the moved corners. The hollow
 /// passes tier 3, check 7 measuring its spiric-bounded faces, and its
@@ -803,7 +803,7 @@ fn a_line_profile_beside_one_meridian_cap_refuses_at_the_direct_door() {
 /// edge: None, error: DescriptionUncertified { edge: Keyed(EdgeKey(1v1)), error:
 /// IntervalNotForward { margin: −1.413716694115407 } } } }` — the rim
 /// window read backwards by `π·r′` on `atan2`'s branch cut; before it
-/// the seams' re-author (`topo::OffsetRestateRead::ReauthorPlane`), and before
+/// the seams' re-author (`topo::OffsetAxialRead::ReauthorPlane`), and before
 /// that the latitude mint's `topo::OffsetAxialRead::Centre`.
 #[test]
 fn a_partial_two_arc_torus_hollows_to_its_measured_volume() {
@@ -926,8 +926,8 @@ fn a_partial_frustum_moving_only_its_cone_keeps_its_generators() {
                 .map(|faces| {
                     let face = body.get_face(faces[0]).expect("a live face");
                     let distance = match body.face_surface(faces[0]) {
-                        Ok(Surface::Cone(_)) if face.sense.same_sense() => d,
-                        Ok(Surface::Cone(_)) => -d,
+                        Ok(Surface::Cone { .. }) if face.sense.same_sense() => d,
+                        Ok(Surface::Cone { .. }) => -d,
                         _ => 0.0,
                     };
                     topo::ChartMove { faces, distance }
@@ -955,8 +955,8 @@ fn a_partial_frustum_moving_only_its_cone_keeps_its_generators() {
                 let [f, g] = topo::edge_faces(&body, edge);
                 let (sf, sg) = (surface(&body, f), surface(&body, g));
                 let meridian = |s: &Surface<f64>| matches!(s, Surface::Plane { frame, .. } if frame.axis().y.abs() <= 1e-12);
-                let cone_cap = (matches!(sf, Surface::Cone(_)) && meridian(&sg))
-                    || (matches!(sg, Surface::Cone(_)) && meridian(&sf));
+                let cone_cap = (matches!(sf, Surface::Cone { .. }) && meridian(&sg))
+                    || (matches!(sg, Surface::Cone { .. }) && meridian(&sf));
                 if cone_cap {
                     generators += 1;
                     let carrier = body

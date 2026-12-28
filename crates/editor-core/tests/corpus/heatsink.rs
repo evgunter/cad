@@ -54,7 +54,6 @@ pub fn document() -> CorpusDoc {
     let base = r.insert(Node::Extrude {
         profile: base_p.into(),
         distance: len(0.25),
-        slide: editor_core::straight(),
     });
     let fin_p = r.profile(
         [0.0, 0.0, 0.0],
@@ -70,7 +69,6 @@ pub fn document() -> CorpusDoc {
     let fin = r.insert(Node::Extrude {
         profile: fin_p.into(),
         distance: len(0.8125),
-        slide: editor_core::straight(),
     });
     // One fin per value of the index, its count the parameter.
     let k = r.index(
@@ -93,7 +91,7 @@ pub fn document() -> CorpusDoc {
     let acc = r.insert(Node::Union {
         members: editor_core::Bodies::Spelled(vec![
             editor_core::Spell::One(base.into()),
-            editor_core::Spell::all(fins),
+            editor_core::Spell::All(fins.into()),
         ]),
     });
     r.place_part(acc);
@@ -138,7 +136,6 @@ pub fn placed_fins(fins: i64) -> editor_core::ProfileDoc {
     let base = r.insert(Node::Extrude {
         profile: base_p.into(),
         distance: len(0.25),
-        slide: editor_core::straight(),
     });
     let fin_p = r.profile(
         [0.0, 0.0, 0.0],
@@ -154,7 +151,6 @@ pub fn placed_fins(fins: i64) -> editor_core::ProfileDoc {
     let fin = r.insert(Node::Extrude {
         profile: fin_p.into(),
         distance: len(0.8125),
-        slide: editor_core::straight(),
     });
     r.place_part(base);
     let k = r.index("k", Formula::count(fins));

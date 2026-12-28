@@ -25,8 +25,8 @@
 # what it mints for.
 #
 # THE CURABILITY VERDICT IS HELD HERE TOO, rather than by the type.
-# `Indeterminate::terminal_sliver`, and `OpenSign`'s, tells the
-# subdivision driver that subdividing is futile; the fields are public, so a production literal
+# `Indeterminate::terminal_sliver` tells the subdivision driver that
+# subdividing is futile; its fields are public, so a production literal
 # `terminal_sliver: true` is pinned to no site at all.
 #
 # THE SENTENCE IS A THIRD ROUTE, and it is counted too.
@@ -123,7 +123,7 @@ DEFINITION_HOMES=(
 # number of calls it makes.
 DOOR_ALLOWLIST=(
   'crates/pncad-py/src/escalation.rs 1 the Python escalation payload: the numbers become the exception fields margin, margin_low and margin_high'
-  'crates/geom-brep/src/session_box.rs 2 the reach refusal: the number becomes the length past the reach, and from it the least ε whose reach holds it, printed in the refusal (admitted from eps = …); and the numbers of what the piece is read by say whether that ε would still read it, so whether the refusal names one. Never what the door decides'
+  'crates/geom-brep/src/session_box.rs 1 the reach refusal: the number becomes the length past the reach, and from it the least ε whose reach holds it, printed in the refusal (admitted from eps = …), never what the door decides'
   'crates/geom-brep/src/edge_nurbs.rs 1 a line end undecided at a point scalar: the numbers become the bound and the width that the kernel limit prints, never which refusal it is'
   'crates/step-import/src/interpret.rs 1 the import door ambiguity sentence: the number becomes the distance and the ε_in that would decide it, printed in the refusal, and chooses only which levers the ending names (its text), never what the import does'
 )
@@ -183,21 +183,23 @@ FORGE_RE='terminal_sliver[[:space:]]*:[[:space:]]*true'
 # attribute, any further attributes, then `mod name;`, resolved beside
 # the declaring file as `name.rs` or `name/mod.rs`.
 test_support_mounts() {
-  awk '
-      FNR == 1 { armed = 0 }
+  local f
+  for f in "$@"; do
+    awk -v F="$f" '
       /^[[:space:]]*#\[cfg\(any\(test, feature = "test-support"\)\)\]/ { armed = 1; next }
       armed && /^[[:space:]]*#\[/ { next }
       armed && match($0, /^[[:space:]]*(pub(\([a-z]+\))? )?mod [a-z_][a-z0-9_]*;/) {
         name = $0; sub(/^.*mod /, "", name); sub(/;.*$/, "", name)
-        dir = FILENAME; sub(/[^\/]*$/, "", dir)
-        base = FILENAME; sub(/^.*\//, "", base)
+        dir = F; sub(/[^\/]*$/, "", dir)
+        base = F; sub(/^.*\//, "", base)
         if (base != "lib.rs" && base != "mod.rs" && base != "main.rs") {
           stem = base; sub(/\.rs$/, "", stem); dir = dir stem "/"
         }
         print dir name ".rs"; print dir name "/mod.rs"
       }
       { armed = 0 }
-    ' "$@"
+    ' "$f"
+  done
 }
 
 # check_list WHAT RE ENTRY... — the hits of RE over production code,
@@ -211,7 +213,8 @@ check_list() {
   local what=$1 re=$2
   shift 2
   local full hits
-  full=$(gate_grep -E "$re" < "$GATE_VIEW_FILE.view" \
+  full=$(gate_rust_code --skip-cfg-test "${GATE_SCAN[@]}" \
+    | gate_grep -E "$re" \
     | gate_grep -vE "$(gate_record_anchor_any "${DEFINITION_HOMES[@]}")")
   hits=$(printf '%s\n' "$full" | cut -c1-200)
   CHECK_LIST_FIRED=
@@ -261,8 +264,6 @@ gate() {
     done
     [ "$skip" = true ] || GATE_SCAN+=("$f")
   done
-  # One view, asked every list below.
-  gate_rust_code --skip-cfg-test "${GATE_SCAN[@]}" > "$GATE_VIEW_FILE.view"
   local rc=0
   check_list call "$DOOR_RE" "${DOOR_ALLOWLIST[@]}" || rc=$?
   case $rc in
@@ -502,7 +503,7 @@ plant_sign_certain_outside() {
 # classifier.
 plant_forged_sliver() {
   mkdir -p "$1/crates/topo/src"
-  printf 'fn f(b: Band, p: Predicate) -> Indeterminate { Indeterminate { margin: MarginDiag::INVALID, band: b, predicate: p, terminal_sliver: true } }\n' \
+  printf 'fn f(b: Band) -> Indeterminate { Indeterminate { margin: MarginDiag::INVALID, band: b, predicate: None, terminal_sliver: true } }\n' \
     > "$1/crates/topo/src/props.rs"
 }
 

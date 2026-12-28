@@ -69,16 +69,10 @@ fn native_arc_loft() -> topo::Body<f64> {
         SketchPlane::xy_at(Point3::new(0.0, 0.0, 1.0)),
         SketchPlane::xy_at(Point3::new(0.0, 0.0, 2.0)),
     ];
-    loft_body::<f64>(
-        &sections,
-        &places,
-        &sweep::LoftMatch::InOrder,
-        2,
-        Tol::witness(),
-    )
-    .expect("the uniformly-spaced arc loft builds natively")
-    .body
-    .into_body()
+    loft_body::<f64>(&sections, &places, 2, Tol::witness())
+        .expect("the uniformly-spaced arc loft builds natively")
+        .body
+        .into_body()
 }
 
 /// RW2 probe 1's reorder (adopted verbatim): reverse every
@@ -308,7 +302,7 @@ fn arc_loft_natively_computes_its_rational_volume() {
                 );
                 let bracket = measured.enclosure.enclosure();
                 assert!(
-                    bracket.volume.expect("a certified volume").lo() > 0.0,
+                    bracket.volume_lo > 0.0,
                     "the bracket is definitely positive: {bracket:?}"
                 );
                 return;
@@ -546,22 +540,31 @@ fn loft_prism_walls_get_distinct_surface_keys() {
 ///   its carrier bitwise-matches that wall's boundary column (the
 ///   native at-rest preference, undisturbed by the neighbour's
 ///   promotion).
-/// - The four rims on the stays-NURBS walls are images in the spline
-///   wall's own chart too, but as its ROWS: each is the wall's boundary
-///   row in the cap's plane, known in advance (`build::cap_row`).
+/// - The four rims on the stays-NURBS walls are cap-plane × spline-wall
+///   `Intersection`s: the plane × NURBS certificate takes their line
+///   carriers, and the ladder offers that rung first. They were images
+///   in the cap PLANE while that certificate took a spline carrier
+///   only, and the conventional rung took them.
 /// - The four rims on the PROMOTED walls are honest cap-plane ×
 ///   wall-plane `Intersection`s — a strictly stronger description
 ///   (certified against both surfaces) that promotion unlocked; the
 ///   ruling accepts the divergence and this row still enumerates it.
 ///
-/// So the split is 4 / 4 / 4 by which of the wall's coordinates an
-/// image holds or the PAIR a rim is certified against, and a regression
-/// that merged two of the populations would still be caught.
+/// So the split is 4 / 4 / 4 by the chart each seam is drawn in or
+/// the PAIR each rim is certified against, and a regression that
+/// merged two of the populations would still be caught.
+///
+/// **The principle, because the alternative was available and worse.**
+/// Re-baselining this row to `(8, 0, 4)` would have kept its SHAPE and
+/// thrown away its TEETH: every body in which the cap rims stopped
+/// being described in the cap plane would still read `(8, 0, 4)` and
+/// pass. A re-baseline over a retired taxonomy should re-express what
+/// the row was actually discriminating, not adjust the number until
+/// it matches.
 #[test]
 fn loft_prism_descriptions_land_in_the_native_classes() {
     let (body, _) = import_body("loft_prism");
-    let mut on_wall_column = 0;
-    let mut on_wall_row = 0;
+    let mut on_wall_chart = 0;
     let mut on_cap_plane = 0;
     let mut on_spline_wall = 0;
     let mut on_promoted_wall = 0;
@@ -569,13 +572,7 @@ fn loft_prism_descriptions_land_in_the_native_classes() {
         match body.get_curve_geom(edge.curve) {
             Some(topo::CurveGeom::Certified(curve)) => match curve.description() {
                 geom_brep::EdgeDescription::Chart(chart) => match body.get_surface(chart.surface) {
-                    Ok(topo::Surface::Nurbs(_)) => match *chart.pcurve {
-                        geom_brep::Pcurve::IsoLine { line, .. } => match line.axis {
-                            geom_brep::ChartAxis::U => on_wall_column += 1,
-                            geom_brep::ChartAxis::V => on_wall_row += 1,
-                        },
-                        ref other => panic!("a wall's edge is its iso line: {other:?}"),
-                    },
+                    Ok(topo::Surface::Nurbs(_)) => on_wall_chart += 1,
                     Ok(topo::Surface::Plane { .. }) => on_cap_plane += 1,
                     other => panic!("a chart image on neither wall nor cap: {other:?}"),
                 },
@@ -597,15 +594,15 @@ fn loft_prism_descriptions_land_in_the_native_classes() {
     }
     assert_eq!(
         (
-            on_wall_column,
-            on_wall_row,
+            on_wall_chart,
             on_cap_plane,
             on_spline_wall,
             on_promoted_wall
         ),
-        (4, 4, 0, 0, 4),
-        "4 wall–wall seams as columns of a spline wall, 4 stays-NURBS-wall cap rims as \
-         its rows, 4 promoted-wall cap rims as plane × plane Intersections"
+        (4, 0, 4, 4),
+        "4 wall–wall seams as images in a spline wall's chart, 4 stays-NURBS-wall cap \
+         rims as plane × spline Intersections, 4 promoted-wall cap rims as plane × plane \
+         Intersections"
     );
 }
 
@@ -654,11 +651,7 @@ fn an_adopted_iso_column_is_a_knot_domain_end() {
         .filter_map(|(_, geom)| match geom {
             topo::CurveGeom::Certified(c) => match c.description() {
                 geom_brep::EdgeDescription::Chart(cc) if cc.surface == wall => match *cc.pcurve {
-                    geom_brep::Pcurve::IsoLine { line, at0, .. }
-                        if line.axis == geom_brep::ChartAxis::U =>
-                    {
-                        Some(line.point(at0).x)
-                    }
+                    geom_brep::Pcurve::IsoLine { line, at0, .. } => Some(line.point(at0).x),
                     _ => None,
                 },
                 _ => None,
@@ -694,7 +687,6 @@ fn promoted_ruling_seams_reexport_as_line() {
     let native = loft_body::<f64>(
         &[common::arc_section(s), common::arc_section(s)],
         &common::stacked(&[0.0, 1.0], s),
-        &sweep::LoftMatch::InOrder,
         1,
         tol,
     )

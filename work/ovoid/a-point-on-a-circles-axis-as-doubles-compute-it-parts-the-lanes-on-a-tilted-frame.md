@@ -74,8 +74,8 @@ says nothing about a tilted frame. Two examples:
 - `a_point_on_a_circles_axis_names_no_nearest_parameter_at_every_scalar`
   (PR 9222).
 
-`geom-brep` `chart_singularity::axis_rows::a_point_on_a_tilted_circles_axis_reads_alike_at_both_lanes`
-holds the record too, at the one reader that is cured.
+`geom-brep` `chart_singularity::axis_rows::a_point_on_a_tilted_circles_axis_answers_alike_at_both_lanes`
+holds what does hold there: the answer.
 
 **The question for OVOID.** Does parity at a direction's rounding shell
 need a change to C6? For example, `f64` would read a rounding band at
@@ -83,10 +83,3 @@ a structure decision, where it now reads the exact value. That would be
 a change to a ratified decision, so it goes to Ev. Until then the
 parity test cannot hold a document whose circles are tilted and whose
 points lie on their axes.
-
-## 2026-12-27: a document that it refuses (BOXFINISH)
-
-A half ball on a rod, turned about (1, 2, 3), is refused at every width by the first reader above.
-BOXFINISH takes that reader:
-`work/boxfinish/a-ball-on-a-rod-turned-off-the-axes-is-refused-for-where-its-pole-stands-against-the-rim.md`.
-The question of C6 and `foot_on` stay here.

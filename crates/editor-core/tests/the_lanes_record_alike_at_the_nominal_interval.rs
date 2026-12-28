@@ -33,6 +33,10 @@ use geom_core::Tol;
 
 use crate::corpus::{self, CorpusDoc};
 
+/// The row that holds the shell's cavity gate, asked at the box lane
+/// alone.
+const CAVITY: &str = "work/embedgate/the-f64-cavity-gate-refuses-thirty-two-valid-shells.md";
+
 /// The first difference a witness records, as `(the f64 lane's entry,
 /// the box lane's)`, and the row that holds its cause.
 type Listed = Option<(&'static str, &'static str, &'static str)>;
@@ -169,8 +173,12 @@ witnesses! {
     blocks_on_one_floor: corpus::blocks_on_one_floor::document() => None;
     path_sweeps: corpus::path_sweeps::document() => None;
     revolves_on_one_axis: corpus::revolves_on_one_axis::document() => None;
-    cup: corpus::cup::document() => None;
-    vessel: corpus::vessel::document() => None;
+    cup: corpus::cup::document() => Some((
+        "topo::AtRestRead::RingVertexGap:Positive:Choice", "geom_brep::SessionBoxRead::Reach:Positive:Choice", CAVITY,
+    ));
+    vessel: corpus::vessel::document() => Some((
+        "topo::AtRestRead::RingVertexGap:Positive:Choice", "geom_brep::SessionBoxRead::Reach:Positive:Choice", CAVITY,
+    ));
     drafted_box: corpus::drafted_box::document() => None;
 }
 

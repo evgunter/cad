@@ -43,7 +43,10 @@ fn rod(r: f64, cx: f64, below: bool) -> AtRestBody<f64> {
     let profile = Profile::new(SketchPlane::<f64>::xy(), vec![rim])
         .validate(tol())
         .unwrap();
-    let extent = Extrusion::straight(6.0, ExtrudeSide::Along);
+    let extent = Extrusion::Distance {
+        depth: 6.0,
+        side: ExtrudeSide::Along,
+    };
     let rigid = |m: Affine3<f64>| geom_core::test_support::rigid(&m, tol());
     let tall = topo::transform_rigid(
         &extrude(&profile, extent, tol()).unwrap().body,

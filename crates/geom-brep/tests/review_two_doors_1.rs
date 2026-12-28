@@ -121,10 +121,7 @@ fn an_approximating_surfaces_projection_keeps_its_description() {
     let SurfaceDescription::Offset {
         base: image_base,
         d,
-    } = image.description()
-    else {
-        panic!("the fixture describes an offset")
-    };
+    } = image.description();
     assert_eq!(d.to_bits(), 0.25f64.to_bits(), "the intent's distance");
     assert_eq!(bits(image_base), bits(&base), "the intent's base");
     assert_eq!(bits(image.fit()), bits(&fit), "the fit");
@@ -178,7 +175,7 @@ fn the_wrapped_proofs_widened(w: &Wrapped<f64>) -> Wrapped<Interval> {
 /// `Along` derives the map, names itself to `Reads`, and its bracket
 /// read hands back each proof at `Interval`. It stops compiling when a
 /// derived record's read asks each field for the read too, the bound
-/// `work/readreach/a-wrapper-record-carries-a-proof-type-through-the-named-reads.md`
+/// `work/boxfinish/a-wrapper-record-carries-a-proof-type-through-the-named-reads.md`
 /// asks for. Kept as a pin of today's behaviour: when it stops
 /// compiling, its three functions become `compile_fail` pins.
 #[test]

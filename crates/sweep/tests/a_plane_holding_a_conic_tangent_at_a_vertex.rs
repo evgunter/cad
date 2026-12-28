@@ -27,7 +27,10 @@ fn cylinder(points: &[Point2<f64>], bulge: f64, tol: Tol) -> AtRestBody<f64> {
         .unwrap();
     let body = extrude(
         &profile,
-        Extrusion::straight(DEPTH, ExtrudeSide::Along),
+        Extrusion::Distance {
+            depth: DEPTH,
+            side: ExtrudeSide::Along,
+        },
         tol,
     )
     .unwrap()

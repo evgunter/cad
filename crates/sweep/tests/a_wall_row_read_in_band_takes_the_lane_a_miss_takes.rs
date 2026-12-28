@@ -2,9 +2,10 @@
 //! takes** (D3: a lane choice records nothing, and in band takes the
 //! lane definite takes).
 //!
-//! The fixture is the loft of a profile with one semicircular
-//! edge, at `f64` and at `Interval`
-//! (`common::semicircle_wall`), which the loft cuts into two quarter walls: the first, its
+//! The fixture is the `f64` loft of a profile with one semicircular
+//! edge, its carriers held as points at `f64` and at `Interval`
+//! (`common::semicircle_wall`; at `Interval` it is not the loft built
+//! there), which the loft cuts into two quarter walls: the first, its
 //! arc wall, a rational-quadratic spline
 //! chart whose seams are described as `IsoLine` images on the
 //! neighbouring walls and whose rims are its `IsoArc` rows. The wall is
@@ -78,10 +79,7 @@ fn edge_on_wall<T: AtRestPolicy>(
 /// columns and the column the foot names are undecided too, and the
 /// seam takes the general lane. At the sub-arc joint, the arc's apex at
 /// `x = 3`, the normal is `x`: the move slides the seam along the wall,
-/// the column its foot names holds, and the seam takes that `IsoLine`. At
-/// `Interval` that column is not read: the two sections' weights are equal
-/// brackets, which do not show the wall's to be one column, so an inner
-/// column of it is no row, and this seam too takes a fitted image.
+/// the column its foot names holds, and the seam takes that `IsoLine`.
 fn a_seam_in_the_band_takes_its_general_image<
     T: AtRestPolicy + Bounds + geom_core::PlaneUnitTarget,
 >() {
@@ -108,11 +106,7 @@ fn a_seam_in_the_band_takes_its_general_image<
         let at_joint = carrier.eval(t0).x.lo() > 2.5;
         let got = derived(&lifted, h);
         let general = topo::test_support::refused_in_band(&got);
-        let foot = if T::NAME == "f64" {
-            matches!(got, Ok(Pcurve::IsoLine { .. }))
-        } else {
-            matches!(got, Ok(Pcurve::Fitted(_)))
-        };
+        let foot = matches!(got, Ok(Pcurve::IsoLine { .. }));
         assert!(
             if at_joint { foot } else { general },
             "{h:?} (at the joint: {at_joint}): at {}: {got:?}",

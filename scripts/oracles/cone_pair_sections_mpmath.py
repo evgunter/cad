@@ -87,9 +87,7 @@ class Carrier:
         if self.kind == "cone":
             self.apex = vec(d["apex"])
             self.a, self.e1, self.e2 = frame(vec(d["axis"]))
-            k = mpf(d["slope"])
-            self.c = 1 / mp.sqrt(1 + k * k)
-            self.s = k * self.c
+            self.s, self.c = mp.sin(mpf(d["half_angle"])), mp.cos(mpf(d["half_angle"]))
         else:
             self.o = vec(d["origin"])
             self.a, self.e1, self.e2 = frame(vec(d["axis"]))

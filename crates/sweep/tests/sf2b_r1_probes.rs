@@ -62,7 +62,10 @@ fn bulged_box() -> Body<f64> {
         .expect("the bulged profile validates");
     extrude(
         &profile,
-        Extrusion::straight(DEPTH, ExtrudeSide::Along),
+        Extrusion::Distance {
+            depth: DEPTH,
+            side: ExtrudeSide::Along,
+        },
         Tol::witness(),
     )
     .expect("the bulged box extrudes")
@@ -238,19 +241,23 @@ fn r1p3_the_cone_mint_is_nappe_blind_and_the_door_corrects_it() {
     let tan_a = (r0 - r1) / h;
     let alpha = tan_a.atan();
     let apex_y = r0 / tan_a;
-    let cone: Surface<f64> = Surface::Cone(geom::Cone::at_apex(
-        geom::Frame::new(
+    let cone: Surface<f64> = Surface::Cone {
+        frame: geom::Frame::new(
             geom_core::Point3::new(0.0, apex_y, 0.0),
             geom_core::Vec3::new(0.0, 1.0, 0.0),
             geom_core::Vec3::new(1.0, 0.0, 0.0),
         ),
-        geom::ConeSlope::fixture(tan_a),
-    ));
+        half_angle: geom::HalfAngle::fixture(alpha),
+    };
     let moved = geom_brep::offset_surface(&cone, -T, band).expect("the cone offsets");
-    let Surface::Cone(held_cone) = moved else {
+    let Surface::Cone {
+        frame: carrier_frame,
+        ..
+    } = moved
+    else {
         panic!("a cone's offset is a cone");
     };
-    let apex = held_cone.apex();
+    let apex = carrier_frame.origin();
     // The raw mint slides the apex UP for d = −t, so the radius at any
     // station below it GROWS: the mint answered the OPPOSITE nappe.
     let grown = (apex.y - 0.0) * tan_a;
@@ -272,10 +279,14 @@ fn r1p3_the_cone_mint_is_nappe_blind_and_the_door_corrects_it() {
         "the mirror nappe's turn is a negation"
     );
     let corrected = geom_brep::offset_surface(&cone, turned, band).expect("the cone offsets");
-    let Surface::Cone(cone) = corrected else {
+    let Surface::Cone {
+        frame: carrier_frame,
+        ..
+    } = corrected
+    else {
         panic!("a cone's offset is a cone");
     };
-    let apex_c = cone.apex();
+    let apex_c = carrier_frame.origin();
     let shrunk = apex_c.y * tan_a;
     println!("[r1p3] corrected sign: base radius {r0} -> {shrunk}");
     assert!(

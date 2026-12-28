@@ -16,7 +16,7 @@ use std::collections::BTreeSet;
 
 use crate::common;
 use pncad::document::{
-    Bodies, BodyRead, Dimension, Doc, Formula, LoopProgram, Node, Operand, ProfileProgram,
+    Bodies, BodyRead, Dimension, Doc, Formula, Frame, LoopProgram, Node, Operand, ProfileProgram,
     RecipeNodeId, SlotId,
 };
 use pncad::geom_core::Tol;
@@ -41,7 +41,6 @@ fn extrude_at(
         Node::Extrude {
             profile: profile.into(),
             distance: common::len(depth),
-            slide: pncad::document::straight(),
         },
         tol,
     )
@@ -66,13 +65,10 @@ fn world_torus(doc: Doc<ProfileProgram>, tol: Tol) -> (Doc<ProfileProgram>, Reci
     let profile = common::session_insert(
         &mut session,
         SessionOp::AddProfile {
-            loops: vec![
-                LoopProgram::Circle {
-                    centre: [common::len(0.02), Formula::zero(Dimension::Length)],
-                    radius: common::len(0.005),
-                }
-                .into(),
-            ],
+            loops: vec![LoopProgram::Circle {
+                centre: [common::len(0.02), Formula::zero(Dimension::Length)],
+                radius: common::len(0.005),
+            }],
         },
     );
     let torus = common::session_insert(
@@ -101,7 +97,7 @@ fn world_torus(doc: Doc<ProfileProgram>, tol: Tol) -> (Doc<ProfileProgram>, Reci
 }
 
 /// `members`, each read whole.
-fn reads(members: &[RecipeNodeId]) -> Bodies<Formula> {
+fn reads(members: &[RecipeNodeId]) -> Bodies<BodyRead<Formula>> {
     Bodies::spelled(
         members
             .iter()
@@ -582,23 +578,17 @@ fn a_frame_on_a_space_only_a_stand_in_shows_is_restored_on_reopen() {
     let mut session = landed(doc, tol);
     assert!(!has_value(&session, a), "the premise: the placement fails");
     assert_eq!(picture(&session).stands_in_for(e, 0), [a]);
-    let frame = editor_core::test_support::shift([0.0, 0.0, 0.05]);
+    let frame = Frame::translation([0.0, 0.0, 0.05]);
     for op in [
         SessionOp::BeginFreeMove { node: e },
-        SessionOp::PreviewFreeMove {
-            node: e,
-            frame: frame.into(),
-        },
+        SessionOp::PreviewFreeMove { node: e, frame },
         SessionOp::CommitFreeMove { node: e },
         SessionOp::Save(path.clone()),
     ] {
         let outcome = session.perform(op.clone());
         assert!(outcome.refusal.is_none(), "{op:?}: {:?}", outcome.refusal);
     }
-    assert_eq!(
-        viewer::test_support::held_frame(session.display().free_move_of(space).copied()),
-        viewer::test_support::held_frame(Some(frame))
-    );
+    assert_eq!(session.display().free_move_of(space).copied(), Some(frame));
 
     let mut reopened = DocSession::inline(Doc::empty_derived("stand-ins-boot", tol), tol);
     let opened = reopened.perform(SessionOp::Open(path));
@@ -610,8 +600,8 @@ fn a_frame_on_a_space_only_a_stand_in_shows_is_restored_on_reopen() {
         "the landing restores the frame and drops nothing"
     );
     assert_eq!(
-        viewer::test_support::held_frame(reopened.display().free_move_of(space).copied()),
-        viewer::test_support::held_frame(Some(frame)),
+        reopened.display().free_move_of(space).copied(),
+        Some(frame),
         "the frame is where it was saved"
     );
     std::fs::remove_dir_all(&dir).expect("clean the fixture directory");

@@ -14,7 +14,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use crate::fixture::{self, insert, len};
 use editor_core::{
-    Dimension, DocEdit, EditError, Evaluation, FreeValue, FreeVar, LoopEntry, LoopProgram, Node,
+    Dimension, DocEdit, EditError, Evaluation, FreeValue, FreeVar, LoopProgram, Node,
     NodeErrorKind, ProfileDoc, ProfileEdgeRef, ProfileProgram, ProgramRefusal, RecipeNodeId,
     Resolution, ResolveError, RoleSeg, RunCtx, SlotId, StableName, StepArg, StraySeat,
     ValuePayload, VarDecl, VarId, VarName, resolve,
@@ -99,10 +99,10 @@ fn plate(count: i64) -> Plate {
         doc,
         Node::Profile(ProfileProgram {
             loops: vec![
-                LoopProgram::rectangle(0.0, 0.0, 8.0, 8.0).unwrap().into(),
-                LoopEntry::Each {
+                LoopProgram::rectangle(0.0, 0.0, 8.0, 8.0).unwrap(),
+                LoopProgram::Each {
                     index: editor_core::Formula::var(k, Dimension::Count),
-                    body,
+                    body: Box::new(body),
                 },
             ],
             ids: Vec::new(),
@@ -114,7 +114,6 @@ fn plate(count: i64) -> Plate {
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.0),
-            slide: editor_core::straight(),
         },
     );
     Plate {
@@ -341,7 +340,7 @@ fn a_bolt_reading_the_same_index_is_a_family_on_the_holes() {
     let (doc, bolt) = insert(
         p.doc.clone(),
         Node::Profile(ProfileProgram {
-            loops: vec![bolt_loop.into()],
+            loops: vec![bolt_loop],
             ids: Vec::new(),
             on: None,
         }),
@@ -351,7 +350,6 @@ fn a_bolt_reading_the_same_index_is_a_family_on_the_holes() {
         Node::Extrude {
             profile: bolt.into(),
             distance: len(2.0),
-            slide: editor_core::straight(),
         },
     );
     let doc = fixture::yielded(doc, pin);
@@ -442,7 +440,6 @@ fn a_family_over_the_index_reads_every_hole_at_each_member() {
         Node::Extrude {
             profile: p.profile.into(),
             distance: depth,
-            slide: editor_core::straight(),
         },
     );
     let doc = fixture::yielded(doc, deep);
@@ -517,9 +514,9 @@ fn a_step_outside_the_braces_reading_the_index_refuses_at_the_load_door() {
     let key = p.profile.0.to_string();
     let doctored = crate::wire::doctored(&text, |v| {
         let loops = &mut v["snapshot"]["nodes"][key.as_str()]["Profile"]["loops"];
-        let square = loops[0]["Drawn"]["Rectangle"]["centre"][0].clone();
+        let square = loops[0]["Rectangle"]["centre"][0].clone();
         let hole = loops[1]["Each"]["body"]["Circle"]["centre"][0].clone();
-        loops[0]["Drawn"]["Rectangle"]["centre"][0] = hole;
+        loops[0]["Rectangle"]["centre"][0] = hole;
         loops[1]["Each"]["body"]["Circle"]["centre"][0] = square;
     });
     match editor_core::load(&doctored, Tol::witness()) {
@@ -566,10 +563,10 @@ fn a_frame_reaching_the_index_refuses_as_a_stray_read() {
         &DocEdit::InsertNode {
             node: Box::new(Node::Profile(ProfileProgram {
                 loops: vec![
-                    LoopProgram::rectangle(0.0, 0.0, 8.0, 8.0).unwrap().into(),
-                    LoopEntry::Each {
+                    LoopProgram::rectangle(0.0, 0.0, 8.0, 8.0).unwrap(),
+                    LoopProgram::Each {
                         index: editor_core::Formula::var(k, Dimension::Count),
-                        body,
+                        body: Box::new(body),
                     },
                 ],
                 ids: Vec::new(),
@@ -606,7 +603,7 @@ fn a_profile_with_no_block_reading_the_index_is_a_family() {
     let (doc, profile) = insert(
         doc,
         Node::Profile(ProfileProgram {
-            loops: vec![body.into()],
+            loops: vec![body],
             ids: Vec::new(),
             on: None,
         }),
@@ -616,7 +613,6 @@ fn a_profile_with_no_block_reading_the_index_is_a_family() {
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.0),
-            slide: editor_core::straight(),
         },
     );
     let doc = fixture::yielded(doc, ext);
@@ -631,6 +627,42 @@ fn a_profile_with_no_block_reading_the_index_is_a_family() {
     );
 }
 
+/// **A block inside a block refuses at the door, typed**: a grid of
+/// holes waits on the nesting question. Red if it is admitted.
+#[test]
+fn a_block_inside_a_block_refuses_at_the_door() {
+    let (doc, _, k) = indexed("repeat-nested", 2);
+    let body = hole(&doc);
+    let refused = editor_core::apply(
+        &doc,
+        &DocEdit::InsertNode {
+            node: Box::new(Node::Profile(ProfileProgram {
+                loops: vec![
+                    LoopProgram::rectangle(0.0, 0.0, 8.0, 8.0).unwrap(),
+                    LoopProgram::Each {
+                        index: editor_core::Formula::var(k, Dimension::Count),
+                        body: Box::new(LoopProgram::Each {
+                            index: editor_core::Formula::var(k, Dimension::Count),
+                            body: Box::new(body),
+                        }),
+                    },
+                ],
+                ids: Vec::new(),
+                on: None,
+            })),
+            fresh: Vec::new(),
+        },
+        Tol::witness(),
+    )
+    .expect_err("a nested block refuses");
+    match refused {
+        EditError::ProfileProgramRefused { refusal, .. } => {
+            assert_eq!(*refusal, ProgramRefusal::NestedBlock { loop_: 1 });
+        }
+        other => panic!("refused as the program's: {other:?}"),
+    }
+}
+
 /// **A path holds no block**: a path is one chain of legs, and a block
 /// draws a loop per member, so the path door refuses it as its own
 /// fault. Red if it is admitted, or refused as a closed loop.
@@ -642,9 +674,9 @@ fn a_path_holding_a_block_refuses_at_the_door() {
         &doc,
         &DocEdit::InsertNode {
             node: Box::new(Node::Path(ProfileProgram {
-                loops: vec![LoopEntry::Each {
+                loops: vec![LoopProgram::Each {
                     index: editor_core::Formula::var(k, Dimension::Count),
-                    body,
+                    body: Box::new(body),
                 }],
                 ids: Vec::new(),
                 on: None,
@@ -740,17 +772,17 @@ fn two_programs_drawing_alike_from_different_blocks_key_apart() {
     let (doc, _, k) = indexed("repeat-key", 1);
     let c1 = LoopProgram::circle(-2.0, 0.0, HOLE).unwrap();
     let c2 = LoopProgram::circle(2.0, 0.0, HOLE).unwrap();
-    let each = |lp: &LoopProgram<editor_core::Formula>| LoopEntry::Each {
+    let each = |lp: &LoopProgram<editor_core::Formula>| LoopProgram::Each {
         index: editor_core::Formula::var(k, Dimension::Count),
-        body: lp.clone(),
+        body: Box::new(lp.clone()),
     };
     let (doc, profile) = insert(
         doc,
         Node::Profile(ProfileProgram {
             loops: vec![
-                LoopProgram::rectangle(0.0, 0.0, 8.0, 8.0).unwrap().into(),
+                LoopProgram::rectangle(0.0, 0.0, 8.0, 8.0).unwrap(),
                 each(&c1),
-                c2.clone().into(),
+                c2.clone(),
             ],
             ids: Vec::new(),
             on: None,
@@ -765,8 +797,8 @@ fn two_programs_drawing_alike_from_different_blocks_key_apart() {
         DocEdit::SetProgram {
             node: profile,
             loops: vec![
-                LoopProgram::rectangle(0.0, 0.0, 8.0, 8.0).unwrap().into(),
-                c1.into(),
+                LoopProgram::rectangle(0.0, 0.0, 8.0, 8.0).unwrap(),
+                c1,
                 each(&c2),
             ],
             ids: kept,
@@ -796,10 +828,10 @@ fn plate_of(
         doc,
         Node::Profile(ProfileProgram {
             loops: vec![
-                LoopProgram::rectangle(0.0, 0.0, 8.0, 8.0).unwrap().into(),
-                LoopEntry::Each {
+                LoopProgram::rectangle(0.0, 0.0, 8.0, 8.0).unwrap(),
+                LoopProgram::Each {
                     index: editor_core::Formula::var(k, Dimension::Count),
-                    body,
+                    body: Box::new(body),
                 },
             ],
             ids: Vec::new(),
@@ -811,7 +843,6 @@ fn plate_of(
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.0),
-            slide: editor_core::straight(),
         },
     );
     Plate {
@@ -922,10 +953,10 @@ fn a_block_over_no_index_refuses_at_the_door() {
         &DocEdit::InsertNode {
             node: Box::new(Node::Profile(ProfileProgram {
                 loops: vec![
-                    LoopProgram::rectangle(0.0, 0.0, 8.0, 8.0).unwrap().into(),
-                    LoopEntry::Each {
+                    LoopProgram::rectangle(0.0, 0.0, 8.0, 8.0).unwrap(),
+                    LoopProgram::Each {
                         index: editor_core::Formula::var(n, Dimension::Count),
-                        body: LoopProgram::circle(3.0, 3.0, HOLE).unwrap(),
+                        body: Box::new(LoopProgram::circle(3.0, 3.0, HOLE).unwrap()),
                     },
                 ],
                 ids: Vec::new(),
@@ -953,8 +984,7 @@ fn a_handle_on_a_block_is_refused_as_repeated() {
     let Some(Node::Profile(program)) = p.doc.node(p.profile) else {
         panic!("a profile")
     };
-    let (_, body) = program.loops[1].block().expect("a block");
-    let h = editor_core::AuthoredStep::of_program(body, 0).unwrap();
+    let h = editor_core::AuthoredStep::of_program(&program.loops[1], 0).unwrap();
     assert_eq!(
         program.piece(1, &h, profile::PieceRole::Piece(0)),
         Err(editor_core::StepHandleRefusal::Repeated {
@@ -1021,10 +1051,10 @@ fn a_reshaping_reports_a_blocks_piece_it_takes() {
         &DocEdit::SetProgram {
             node: p.profile,
             loops: vec![
-                LoopProgram::rectangle(0.0, 0.0, 8.0, 8.0).unwrap().into(),
-                LoopEntry::Each {
+                LoopProgram::rectangle(0.0, 0.0, 8.0, 8.0).unwrap(),
+                LoopProgram::Each {
                     index: editor_core::Formula::var(p.k, Dimension::Count),
-                    body: split(&painted, 2),
+                    body: Box::new(split(&painted, 2)),
                 },
             ],
             ids: program.kept_in_place(),

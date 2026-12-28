@@ -32,4 +32,4 @@ It is a reading's answer. No body is known whose result it moves: a touch that a
 
 **It moves Booleans, against what is said above.** An end joined to its crossing by a run is read through the face's boundary along that run (`topo::boolean::face_reading::joined_on_face`), and that reading had no foot and no reach on a cone, so it refused wherever a joined end now stood. `carrier_distance::foot` and `carrier_distance::reach_over` give it both, the reach being read over the run, since a cone's shrinks to nothing at its apex. A run whose boundary meeting lies between the root and the end refuses, as on every other surface: `work/splice/a-joined-runs-boundary-meeting-is-not-read-as-its-event.md`.
 
-A conic's or a spline's run on a cone was unread then; it is read since `a-conics-run-on-a-cone-is-read-by-its-chord-alone` closed (2026-12-26).
+A conic's or a spline's run on a cone is still unread: `a-conics-run-on-a-cone-is-read-by-its-chord-alone`.

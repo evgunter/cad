@@ -84,9 +84,11 @@ fn my_dist(surface: &Surface<f64>, p: Point3<f64>) -> f64 {
             let center = frame.origin();
             my_dist_sphere(center, radius.get(), p)
         }
-        Surface::Cone(cone) => {
-            let (apex, axis) = (cone.apex(), cone.axis());
-            my_dist_cone(apex, axis, cone.slope().half_angle(), p)
+        Surface::Cone {
+            frame, half_angle, ..
+        } => {
+            let (apex, axis) = (frame.origin(), frame.axis());
+            my_dist_cone(apex, axis, half_angle.get(), p)
         }
         Surface::Torus {
             frame,
@@ -98,13 +100,8 @@ fn my_dist(surface: &Surface<f64>, p: Point3<f64>) -> f64 {
             let (center, axis) = (frame.origin(), frame.axis());
             my_dist_torus(center, axis, major_radius, minor_radius, p)
         }
-        // No closed-form distance oracle for a spheroid, a spline locus or
-        // a fit.
-        Surface::EllipticCylinder { .. }
-        | Surface::Spheroid { .. }
-        | Surface::Spindle { .. }
-        | Surface::Nurbs(_)
-        | Surface::Approx(_) => f64::NAN,
+        // No closed-form distance oracle for a spline locus or a fit.
+        Surface::Spindle { .. } | Surface::Nurbs(_) | Surface::Approx(_) => f64::NAN,
     }
 }
 
@@ -169,7 +166,10 @@ fn tall_thin_bar() -> topo::AtRestBody<f64> {
     ]);
     extrude(
         &validated(vec![lp]),
-        Extrusion::straight(25.0, ExtrudeSide::Along),
+        Extrusion::Distance {
+            depth: 25.0,
+            side: ExtrudeSide::Along,
+        },
         Tol::witness(),
     )
     .unwrap()

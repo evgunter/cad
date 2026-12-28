@@ -1,7 +1,7 @@
 ---
 id: a-spline-faces-trim-reads-nothing-at-a-closed-seam-or-a-pole
 kind: issue
-title: The spline point-in-face door reads a point near a pole of the chart as unsettled
+title: The spline point-in-face door reads a cell touching a closed chart's seam, or a point near a pole of the chart, as unsettled
 status: open
 opened: 2026-10-27
 priority: P2
@@ -42,8 +42,3 @@ or meter by a pole-aware arm. Witness rows would be a face across
 Moved from SPLICE to SPLICEFACE on 2026-10-28, by `git mv` in SPLICE's split along its seams (Track size; Ev, in chat, 2026-10-28).
 
 Moved from SPLICEFACE to SPLICE on 2026-11-02, by `git mv`, when SPLICEFACE merged back into SPLICE: the track budget now counts only the P0, P1 and unbanded rows a sitting dispatches (Ev, in chat, 2026-11-02), so the four tracks of SPLICE's 2026-10-28 split came in under one budget.
-
-**The seam half is done**: `Trim::windows` reads a window in the cover, past a
-closed channel's seam, and a point on the seam is placed
-(`spline_region_rows::a_point_on_a_closed_charts_seam_is_placed`). The pole
-half stands.

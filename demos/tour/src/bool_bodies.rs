@@ -1,5 +1,6 @@
 //! The classic boolean leg (M3 PR 5 heritage): the die and the table.
-//! Every operand is a box, so every op runs the planar lanes.
+//! Planar-only (F5) — every operand is a box, so every op runs the
+//! planar lanes; curved-operand booleans are M5.
 //!
 //! Every scene carries an EXACT expected volume (box arithmetic) via
 //! `booleans::check`. This oracle first caught (pre-PR-5-fix-pass) a
@@ -26,7 +27,7 @@ use pncad::topo::{AtRestBody, BooleanResultKind};
 use crate::booleans::{Verdict, check, describe, expect_seamed, finished};
 use crate::scalar::Scalar;
 use crate::{SceneBody, TourStop, View};
-use pncad::geom_core::Tol;
+use pncad::geom_core::{RigidMotion, Tol};
 
 /// The one box builder: axis-aligned `[x0,x1] x [y0,y1] x [z0,z1]`,
 /// a rectangle on a z-offset xy sketch plane extruded up, finished as
@@ -34,16 +35,16 @@ use pncad::geom_core::Tol;
 pub fn slab<S: Scalar>(x: (f64, f64), y: (f64, f64), z: (f64, f64), tol: Tol) -> AtRestBody<S> {
     let lp =
         polygon(&[(x.0, y.0), (x.1, y.0), (x.1, y.1), (x.0, y.1)], tol).expect("slab rectangle");
-    let plane = SketchPlane::xy_at(p3(0.0, 0.0, z.0));
+    let plane = SketchPlane::from_frame(RigidMotion::axes_xy(p3(0.0, 0.0, z.0)));
     let profile = validated(plane, vec![lp], tol).expect("slab profile validation");
     let body = extrude(
         &profile,
-        Extrusion::straight(
+        Extrusion::Distance {
             // from_f64: owed(the-tour-authors-its-numbers-through-the-bare-door) — a number the
             //   demo's program wrote or computed at f64, entered at the scene's scalar
-            S::from_f64(z.1 - z.0),
-            ExtrudeSide::Along,
-        ),
+            depth: S::from_f64(z.1 - z.0),
+            side: ExtrudeSide::Along,
+        },
         tol,
     )
     .expect("extrude slab")
@@ -59,8 +60,9 @@ pub fn slab<S: Scalar>(x: (f64, f64), y: (f64, f64), z: (f64, f64), tol: Tol) ->
 /// 0.125 deep, centers on the {−0.5, 0, 0.5} face grid, opposite faces
 /// summing to 7), one sequential subtract per pip with the exact
 /// dyadic volume oracle asserted after every op (pip volume 1/128).
-/// Pips are straight square pockets; [`crate::diefillet`]'s die has the
-/// spherical ones. Stays translation-authored by ruling.
+/// Pips are straight square pockets (extrude is straight-only;
+/// spherical pips await M5 curved booleans — the ratified OQ6
+/// acceptance target). Stays translation-authored by ruling.
 pub(crate) fn die<S: Scalar>(tol: Tol) -> (pncad::topo::BooleanBody<S>, String) {
     const H: f64 = 0.125; // pip half-span; pocket 0.25 square, 0.125 deep
     const IN: (f64, f64) = (0.875, 1.5); // pocket span outward through +face
@@ -224,7 +226,8 @@ pub(crate) fn table<S: Scalar>(tol: Tol) -> (pncad::topo::BooleanBody<S>, String
         "variants narrated live — (1) leg EXACTLY coplanar-touching the underside, \
          (shared value {}): {}; (2) leg inset, overlapping 0.05 into the \
          top: {}; (3) the pre-PR 5 straddle workaround: {}; (4) SHIPPED: TRUE \
-         corner-ALIGNED legs, flush side planes glued per union",
+         corner-ALIGNED legs, flush side planes glued per union — the \
+         straddle narration is retired",
         TOP_Z.0,
         describe(&coplanar, top_vol() + leg_vol(TOP_Z.0)),
         describe(&overlap, top_vol() + leg_vol(TOP_Z.0)),
@@ -329,7 +332,7 @@ pub fn stops(tol: Tol) -> Vec<TourStop> {
             // flush-aligned legs) — narration,
             // which the standalone render keeps.
             montage: false,
-            story: "a table: tabletop unioned with four corner-aligned legs",
+            story: "a table: tabletop unioned with four corner-straddling legs",
             ops: "extrude 5 boxes (one shared builder) -> 4 sequential union nodes (Seamed)",
             delta: 1e-2,
             note: Some(table_note),

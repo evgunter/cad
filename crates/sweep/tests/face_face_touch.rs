@@ -31,10 +31,17 @@ fn circle(cx: f64, cy: f64, r: f64, phase: f64) -> ProfileLoop<f64> {
 
 fn ext(what: &str, loops: Vec<ProfileLoop<f64>>, z0: f64, h: f64) -> AtRestBody<f64> {
     let profile = Profile::new(sketch_at(z0), loops).validate(tol()).unwrap();
-    let body: Body<f64> = extrude(&profile, Extrusion::straight(h, ExtrudeSide::Along), tol())
-        .unwrap()
-        .body
-        .into_body();
+    let body: Body<f64> = extrude(
+        &profile,
+        Extrusion::Distance {
+            depth: h,
+            side: ExtrudeSide::Along,
+        },
+        tol(),
+    )
+    .unwrap()
+    .body
+    .into_body();
     finished(what, body, tol())
 }
 
@@ -1221,7 +1228,7 @@ fn bore_refusal(
 /// (`CensusUndecidable { MayOverlap }`).
 #[test]
 fn a_solid_missing_its_cusp_edges_leaves_its_other_solid_pairs_read() {
-    use topo::{VoidContainment, VoidEvidence, insert_void};
+    use topo::boolean::{VoidContainment, VoidEvidence, insert_void};
     let mut body = brick::<f64>((-2.0, 2.0), (-2.0, 2.0), (0.0, 1.0), tol());
     let (solid, _) = body.solids().next().unwrap();
     let rod = ext("rod", vec![circle(0.0, 1.5, 0.5, 0.0)], 0.25, 0.5).into_body();

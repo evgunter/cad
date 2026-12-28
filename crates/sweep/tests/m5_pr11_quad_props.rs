@@ -38,7 +38,10 @@ fn disc() -> ValidatedProfile<f64> {
 fn halves() -> (Body<f64>, Body<f64>) {
     let cylinder = extrude(
         &disc(),
-        Extrusion::straight(H, ExtrudeSide::Along),
+        Extrusion::Distance {
+            depth: H,
+            side: ExtrudeSide::Along,
+        },
         Tol::witness(),
     )
     .unwrap()
@@ -299,7 +302,10 @@ fn dual_lane_keeps_the_closed_form_refusal() {
         .unwrap();
     let cylinder = extrude(
         &profile,
-        Extrusion::straight(d(H), ExtrudeSide::Along),
+        Extrusion::Distance {
+            depth: d(H),
+            side: ExtrudeSide::Along,
+        },
         Tol::witness(),
     )
     .unwrap()

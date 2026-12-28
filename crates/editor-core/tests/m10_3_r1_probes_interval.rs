@@ -89,14 +89,13 @@ fn slab_with(dist: Distribution, nominal: f64) -> ProfileDoc {
         }),
     });
     let p = r.insert(Node::Profile(ProfileProgram {
-        loops: vec![unit_square().into()],
+        loops: vec![unit_square()],
         ids: Vec::new(),
         on: None,
     }));
     r.insert(Node::Extrude {
         profile: p.into(),
         distance: Formula::named(name("q"), Dimension::Length),
-        slide: editor_core::straight(),
     });
     r.doc
 }
@@ -122,17 +121,16 @@ pub(crate) fn bounded_chamber(c: f64, nominal: f64, half: f64) -> ProfileDoc {
         }),
     });
     let p = r.insert(Node::Profile(ProfileProgram {
-        loops: vec![unit_square().into()],
+        loops: vec![unit_square()],
         ids: Vec::new(),
         on: None,
     }));
     r.insert(Node::Extrude {
         profile: p.into(),
         distance: Formula::named(name("q"), Dimension::Length),
-        slide: editor_core::straight(),
     });
     let p2 = r.insert(Node::Profile(ProfileProgram {
-        loops: vec![unit_square().into()],
+        loops: vec![unit_square()],
         ids: Vec::new(),
         on: None,
     }));
@@ -140,7 +138,6 @@ pub(crate) fn bounded_chamber(c: f64, nominal: f64, half: f64) -> ProfileDoc {
         profile: p2.into(),
         distance: Formula::sub(len(c), Formula::named(name("q"), Dimension::Length))
             .expect("length minus length"),
-        slide: editor_core::straight(),
     });
     r.doc
 }
@@ -479,13 +476,11 @@ fn evidence_only_e2e_consumer_walk() {
         let p = r.insert(Node::Profile(ProfileProgram {
             loops: vec![
                 LoopProgram::polygon([(0.0, 0.0), (2.0, 0.0), (2.0, 2.0), (0.0, 2.0)])
-                    .expect("finite plate corners")
-                    .into(),
+                    .expect("finite plate corners"),
                 LoopProgram::Circle {
                     centre: [len(1.0), len(1.0)],
                     radius: Formula::named(name("hole_r"), Dimension::Length),
-                }
-                .into(),
+                },
             ],
             ids: Vec::new(),
             on: None,
@@ -493,7 +488,6 @@ fn evidence_only_e2e_consumer_walk() {
         r.insert(Node::Extrude {
             profile: p.into(),
             distance: Formula::named(name("depth"), Dimension::Length),
-            slide: editor_core::straight(),
         });
         r.doc
     };

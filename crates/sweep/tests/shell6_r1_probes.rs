@@ -67,7 +67,7 @@ fn frustum(r0: f64, r1: f64) -> Body<f64> {
 
 fn cone_faces(body: &Body<f64>) -> Vec<FaceKey> {
     body.faces()
-        .filter(|(fk, _)| matches!(body.face_surface(*fk), Ok(Surface::Cone(_))))
+        .filter(|(fk, _)| matches!(body.face_surface(*fk), Ok(Surface::Cone { .. })))
         .map(|(k, _)| k)
         .collect()
 }
@@ -268,15 +268,19 @@ fn r1_e2e_hollow_both_frustums_from_the_consumers_seat() {
 /// Re-attach a body's cone chart to the same cone with its apex moved
 /// to `apex_y` on the axis; every face of the old chart shares the key.
 fn reanchor_cone(body: &mut Body<f64>, group: &[FaceKey], apex_y: f64) -> Surface<f64> {
-    let Surface::Cone(cone) = cone_of(body, group[0]) else {
+    let Surface::Cone {
+        frame: carrier_frame,
+        half_angle,
+        ..
+    } = cone_of(body, group[0])
+    else {
         panic!("a cone chart");
     };
-    let slope = cone.slope();
-    let (axis, u_ref) = (cone.axis(), cone.u_ref());
-    let surface = Surface::Cone(geom::Cone::at_apex(
-        geom::Frame::new(Point3::new(0.0, apex_y, 0.0), axis, u_ref),
-        slope,
-    ));
+    let (axis, u_ref) = (carrier_frame.axis(), carrier_frame.u_ref());
+    let surface = Surface::Cone {
+        frame: geom::Frame::new(Point3::new(0.0, apex_y, 0.0), axis, u_ref),
+        half_angle,
+    };
     let key = body
         .set_face_surface(
             group[0],

@@ -440,7 +440,7 @@ fn a_loop_on_the_edge_is_the_edges_to_answer_across_the_band() {
 
 /// The stage and the edge's read of a loop `d` ε under the end, for each `d`.
 fn stage_beside_the_edge(depths: &[f64]) {
-    use crate::curve_face::spline_face::{ClosedIn, SpanCarrier, isolate};
+    use crate::curve_face::spline_face::{SpanCarrier, isolate};
     let e = band().zero();
     for &d in depths {
         let wall = pocket(d * e);
@@ -455,13 +455,7 @@ fn stage_beside_the_edge(depths: &[f64]) {
             origin: Point3::new(0.0, 0.0, 0.0),
             dir: geom_core::UnitVec3::exact_y(),
         });
-        let met = isolate(
-            &SpanCarrier::of(&edge),
-            (-1.0, 1.0),
-            &net,
-            ClosedIn::of(&net, band()),
-            band(),
-        );
+        let met = isolate(&SpanCarrier::of(&edge), (-1.0, 1.0), &net, band());
         assert_eq!(met.is_err(), d < 100.0, "{d}: {met:?}");
     }
 }
@@ -565,11 +559,9 @@ fn a_loop_past_an_end_of_the_partners_face_clears() {
     let half = 0.5_f64;
     let (sin, cos) = half.sin_cos();
     ends_of(
-        |frame| {
-            Surface::Cone(geom::Cone::at_apex(
-                frame,
-                geom::ConeSlope::fixture_half_angle(half),
-            ))
+        |frame| Surface::Cone {
+            frame,
+            half_angle: geom::HalfAngle::new(half).unwrap(),
         },
         (
             [half.tan(), 0.0, 1.0],
@@ -818,10 +810,10 @@ fn a_loop_at_a_pole_a_crown_or_an_apex_declines() {
         &ring((-1.0, 1.0), (0.6, 2.5), 0.0),
     );
     assert!(declines(on_torus), "{on_torus:?}");
-    let cone = Surface::Cone(geom::Cone::at_apex(
+    let cone = Surface::Cone {
         frame,
-        geom::ConeSlope::fixture_half_angle(0.5),
-    ));
+        half_angle: geom::HalfAngle::new(0.5).unwrap(),
+    };
     let on_cone = read(
         &cone,
         &wall([0.0, 0.0, 0.0], -1.0),
@@ -908,10 +900,10 @@ fn a_loop_near_a_flat_end_in_height_alone_declines() {
     let (sin, cos) = half.sin_cos();
     let along = 1.0;
     let on_cone = read(
-        &Surface::Cone(geom::Cone::at_apex(
+        &Surface::Cone {
             frame,
-            geom::ConeSlope::fixture_half_angle(half),
-        )),
+            half_angle: geom::HalfAngle::new(half).unwrap(),
+        },
         &dip(
             [along * sin, 0.0, along * cos],
             [-cos, 0.0, sin],

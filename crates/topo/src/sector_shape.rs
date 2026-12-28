@@ -53,8 +53,6 @@ geom_core::decisions! {
         PartnerTiltStraddle,
         /// A direction is within the corner.
         Within,
-        /// A ray lies within every one of the corners it is read against.
-        RayWithin,
         /// That reading's two readings disagree.
         WithinStraddle,
     }
@@ -188,7 +186,7 @@ fn ruling_chord<T: Decide>(
     arm: CornerArm<T>,
     band: Band,
 ) -> Result<Decided, geom_core::Escalation<ApexSectorRead>> {
-    let x = (angle * T::from_f64(0.5)).sin() * apex.slope.sin() * T::from_f64(2.0);
+    let x = (angle * T::from_f64(0.5)).sin() * apex.half_angle.sin() * T::from_f64(2.0);
     arm.decide_levered_reading(
         (ApexSectorRead::Window, ApexSectorRead::WindowStraddle),
         x,
@@ -322,7 +320,7 @@ pub(crate) fn apex_extrema_inside<T: Decide>(
     if arm
         .decide_levered(
             (ApexSectorRead::Tilt, ApexSectorRead::TiltStraddle),
-            n_r.norm() * apex.slope.sin(),
+            n_r.norm() * apex.half_angle.sin(),
             band,
         )
         .map_err(rung)?
@@ -545,7 +543,7 @@ mod tests {
             below: geom_core::test_support::fixture_lever(1.0),
             above: geom_core::test_support::fixture_lever(10.0),
         });
-        let ruling = |u: f64| UnitVec3::along(Vec3::new(u.cos(), u.sin(), 1.0));
+        let ruling = |u: f64| UnitVec3::squared(Vec3::new(u.cos(), u.sin(), 1.0));
         // The chord `2·sin(w/2)·sin α ≈ w/√2`: 7e-10 at 1, 7e-9 at 10.
         let w = 1e-9;
         let straddle = apex_corner_shape(
@@ -557,7 +555,7 @@ mod tests {
         )
         .expect_err("a straddle is no whole turn");
         assert!(
-            matches!(straddle, SectorFault::Rung { rung: SectorRung::Straight { .. }, diag } if diag.predicate == ApexSectorRead::WindowStraddle.erased()),
+            matches!(straddle, SectorFault::Rung { rung: SectorRung::Straight { .. }, diag } if diag.predicate == Some(ApexSectorRead::WindowStraddle.erased())),
             "refused as the window's straddle: {straddle:?}"
         );
         let turn = apex_corner_shape(
@@ -582,7 +580,7 @@ mod tests {
         )
         .expect_err("the tilt straddles");
         assert!(
-            matches!(refused, SectorFault::Rung { diag, .. } if diag.predicate == ApexSectorRead::TiltStraddle.erased()),
+            matches!(refused, SectorFault::Rung { diag, .. } if diag.predicate == Some(ApexSectorRead::TiltStraddle.erased())),
             "{refused:?}"
         );
     }

@@ -14,8 +14,8 @@
 
 use crate::common;
 use pncad::document::{
-    AuthoredNode, Bodies, BodyRead, Doc, Maintenance, Node, Operand, ProfileProgram, RecipeNodeId,
-    SolvedPoses, VarId, stand,
+    AuthoredNode, Bodies, BodyRead, Doc, Frame, Maintenance, Node, Operand, ProfileProgram,
+    RecipeNodeId, SolvedPoses, VarId, stand,
 };
 use pncad::geom_core::Tol;
 use pncad::prelude::{CapEnd, EntityKind, RoleSeg, StableName};
@@ -85,28 +85,18 @@ fn offered(session: &DocSession, tool: &mut PlacementEditor) -> Option<SessionOp
 }
 
 /// Where `placement`'s copy stands in its space.
-fn stands(
-    session: &DocSession,
-    placement: RecipeNodeId,
-) -> Option<pncad::geom_core::RigidMotion<f64>> {
+fn stands(session: &DocSession, placement: RecipeNodeId) -> Option<Frame> {
     let (doc, ev) = session.landed_pair().expect("landed");
     SolvedPoses::of(doc, ev).relative(placement)
 }
 
 /// Whether two frames agree to well inside the witness tolerance.
-fn near(a: &pncad::geom_core::RigidMotion<f64>, b: &pncad::geom_core::RigidMotion<f64>) -> bool {
-    a.linear()
-        .to_cols_array()
+fn near(a: &Frame, b: &Frame) -> bool {
+    a.columns
         .iter()
         .flatten()
-        .chain(&a.origin().to_array())
-        .zip(
-            b.linear()
-                .to_cols_array()
-                .iter()
-                .flatten()
-                .chain(&b.origin().to_array()),
-        )
+        .chain(&a.translation)
+        .zip(b.columns.iter().flatten().chain(&b.translation))
         .all(|(x, y)| (x - y).abs() < 1e-9)
 }
 
@@ -573,10 +563,10 @@ fn mated_outside_the_world(
 /// no fault; undone, the document is as it was. The labels, in order.
 fn every_offer_lands(session: &mut DocSession) -> Vec<String> {
     let offers =
-        session.tried_out(|session| viewer::test_support::product_commits(session.whole_run()));
+        session.tried_out(|session| viewer::test_support::product_commits(session.current()));
     offers
         .into_iter()
-        .map(|viewer::recourse::Commit { label, op, .. }| {
+        .map(|viewer::recourse::Commit { label, op }| {
             let before = session.committed_doc().clone();
             let steps = session.history().len();
             let pressed = session.perform(op);
@@ -635,11 +625,11 @@ fn the_faults_offer_on_a_mated_copy_lands_and_keeps_its_mate() {
     let kept = [c1, c2].map(|copy| bundle(session.committed_doc(), copy));
     let stood = stands(&session, c2).expect("copy 2 stands");
     assert!(
-        (stood.origin().to_array()[2] - BOLT[2]).abs() < 1e-9,
+        (stood.translation[2] - BOLT[2]).abs() < 1e-9,
         "the premise: the mate stands copy 2 on copy 1: {stood:?}"
     );
-    let [press] = &session
-        .tried_out(|session| viewer::test_support::product_commits(session.whole_run()))[..]
+    let [press] =
+        &session.tried_out(|session| viewer::test_support::product_commits(session.current()))[..]
     else {
         panic!("one offer")
     };
@@ -655,7 +645,7 @@ fn the_faults_offer_on_a_mated_copy_lands_and_keeps_its_mate() {
     assert_eq!(doc.node_space(group), Some(VarId::WORLD));
     let identity = stands(&session, group).expect("the group stands");
     assert!(
-        near(&identity, &pncad::geom_core::RigidMotion::identity()),
+        near(&identity, &Frame::IDENTITY),
         "by the identity: {identity:?}"
     );
     assert!(doc.placements_of(bolt).len() == 2, "no further bolt");
@@ -713,8 +703,8 @@ fn the_faults_offer_keeps_what_the_product_reads_in_the_world() {
     let in_world = viewer::world::product_reads(session.committed_doc())[1];
     mated_away(&mut session, bolt, [c2, c1], home);
     outside_the_world(&session);
-    let [press] = &session
-        .tried_out(|session| viewer::test_support::product_commits(session.whole_run()))[..]
+    let [press] =
+        &session.tried_out(|session| viewer::test_support::product_commits(session.current()))[..]
     else {
         panic!("one offer")
     };
@@ -798,7 +788,7 @@ fn an_unused_mated_copys_offer_lands() {
     let (mut session, _, _, c2) = mated_bolts("target-unused", tol);
     let kept = bundle(session.committed_doc(), c2);
     let offers = session
-        .tried_out(|session| viewer::test_support::finding_offers(session.whole_run()))
+        .tried_out(|session| viewer::test_support::finding_offers(session.current()))
         .expect("a current run");
     let commits: Vec<_> = session
         .checks()
@@ -965,11 +955,10 @@ fn a_retarget_and_a_struck_value_each_derive_a_fresh_proposal() {
 /// (PLACING's probe, filed as
 /// `work/placing/a-combine-re-targets-a-copy-another-copy-is-mated-to.md`):
 /// a plate copy in a space of its own, and copy 1 of the bolt, which
-/// copy 2 rests on. Copy 1 taken from the plate refuses with no relation
-/// named, naming copy 1, and with the move named, naming copy 2 and pointing
-/// at copy 1's "into" row; nothing is recorded, so copy 2 is not stranded.
-/// (A cut, since a union of the two would stand in copy 1's space, the plate
-/// brought there.) A body nothing places is placed where the combine stands.
+/// copy 2 rests on. Their union refuses with no relation named, naming
+/// copy 1, and with the move named, naming copy 2 and pointing at copy
+/// 1's "into" row; nothing is recorded, so copy 2 is not stranded. A
+/// body nothing places is placed into the first operand's space.
 #[test]
 fn the_combine_moves_no_copy_another_reads() {
     let tol = Tol::witness();
@@ -989,10 +978,7 @@ fn the_combine_moves_no_copy_another_reads() {
     );
     let before = session.committed_doc().clone();
     let refused = session.perform(SessionOp::AddBoolean {
-        spec: BooleanSpec::Subtract {
-            from: plate.into(),
-            tool: vec![c1.into()],
-        },
+        spec: BooleanSpec::Union(vec![plate.into(), c1.into()]),
         relates: Vec::new(),
     });
     assert!(
@@ -1002,10 +988,7 @@ fn the_combine_moves_no_copy_another_reads() {
         refused.refusal
     );
     let refused = session.perform(SessionOp::AddBoolean {
-        spec: BooleanSpec::Subtract {
-            from: plate.into(),
-            tool: vec![c1.into()],
-        },
+        spec: BooleanSpec::Union(vec![plate.into(), c1.into()]),
         relates: vec![viewer::session::Relation::Move {
             placement: c1,
             into: room,
@@ -1050,7 +1033,7 @@ fn the_combine_moves_no_copy_another_reads() {
             .map(|s| doc.through_sources(s).read)
             == doc.read_of_node(loose)
             && doc.node_space(p) == Some(room)),
-        "the body nothing placed is placed into the union's space"
+        "the body nothing placed is placed into the first operand's space"
     );
 }
 

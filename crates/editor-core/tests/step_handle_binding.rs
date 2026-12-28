@@ -4,7 +4,7 @@
 //! values erased, and a profile's program binds it to the id that
 //! placement minted, against the loop the author states.
 //!
-//! The chain is the README's own: `start`, `toward(+x)`, `fillet(r)`,
+//! The chain is the README's own: `at`, `toward(+x)`, `fillet(r)`,
 //! `toward(+y)`, `to (2, 2)`, `line_to(0, 2)`, `line_to(Start)`, whose
 //! right wall is the far end's `Leg`.
 
@@ -24,7 +24,7 @@ use editor_core::{
     ProfileProgram, RecipeNodeId, StepHandleRefusal, StepIdFault, keep_grid,
 };
 use geom_core::{Point2, Tol};
-use profile::{Start, Step, Verb, start};
+use profile::{Open, Start, Step, Verb};
 
 /// The handles an author holds after writing the chain, beside the
 /// recording it closes to.
@@ -40,7 +40,8 @@ struct Authored {
 /// where the author writes each verb.
 fn authored(s: f64) -> Authored {
     let t = Tol::witness();
-    let filleted = start(Point2::new(0.0, 0.0))
+    let filleted = Open
+        .at(Point2::new(0.0, 0.0))
         .toward(1.0, 0.0, t)
         .unwrap()
         .fillet(0.5, t)
@@ -76,7 +77,7 @@ fn placed_twice(loop_: &LoopProgram<Formula>) -> (ProfileDoc, RecipeNodeId, Reci
         insert(
             doc,
             Node::Profile(ProfileProgram {
-                loops: vec![loop_.clone().into()],
+                loops: vec![loop_.clone()],
                 ids: Vec::new(),
                 on: None,
             }),
@@ -148,7 +149,8 @@ fn a_value_edit_leaves_a_handle_valid_and_a_reshape_refuses_it() {
     // The same chain with its first direction bound by `angle`: a
     // different prefix, so every handle past step 0 is off it.
     let t = Tol::witness();
-    let reshaped = start(Point2::new(0.0, 0.0))
+    let reshaped = Open
+        .at(Point2::new(0.0, 0.0))
         .angle(0.0, t)
         .unwrap()
         .fillet(0.5, t)
@@ -164,11 +166,11 @@ fn a_value_edit_leaves_a_handle_valid_and_a_reshape_refuses_it() {
         .program;
     let lp = lifted(&reshaped);
     assert!(
-        !small.top.is_in(&lp.clone().into()),
+        !small.top.is_in(&lp),
         "a reshaped prefix is not the handle's"
     );
     assert!(
-        AuthoredStep::of_program(&lp, 0).is_some_and(|h| h.is_in(&lifted(&small.program).into())),
+        AuthoredStep::of_program(&lp, 0).is_some_and(|h| h.is_in(&lifted(&small.program))),
         "the shared first step is"
     );
     assert_eq!(
@@ -200,7 +202,7 @@ fn a_piece_door_refuses_a_role_its_verb_never_draws() {
             "a fillet draws no {role}"
         );
     }
-    let bind = AuthoredStep::of_program(&lifted(&a.program), 1).unwrap();
+    let bind = AuthoredStep::of_program(&p.loops[0], 1).unwrap();
     assert!(
         matches!(
             p.piece(0, &bind, PieceRole::Leg),
@@ -229,7 +231,8 @@ fn a_keep_map_lowers_to_the_grid_the_door_stores() {
 
     // The reshaped chain: one more leg before the close.
     let t = Tol::witness();
-    let base = start(Point2::new(0.0, 0.0))
+    let base = Open
+        .at(Point2::new(0.0, 0.0))
         .toward(1.0, 0.0, t)
         .unwrap()
         .fillet(0.5, t)
@@ -249,7 +252,7 @@ fn a_keep_map_lowers_to_the_grid_the_door_stores() {
         .line_to(Start, t)
         .unwrap()
         .program;
-    let loops = vec![lifted(&program).into()];
+    let loops = vec![lifted(&program)];
 
     let grid = keep_grid(&loops, &[vec![(fillet, fillet_id), (top.clone(), top_id)]]).unwrap();
     assert_eq!(

@@ -13,11 +13,11 @@
 //!
 //! # The null-edge representation (ratified shape)
 //!
-//! An edge the body holds no curve for has **no carrier**: a distinct
+//! An edge with no locus of its own has **no carrier**: a distinct
 //! scaffolding representation, not a relaxed certification. Its
 //! curve-arena entry is [`CurveGeom::NoCarrier`], *no carrier at
 //! all*, rather than a certified [`geom_brep::EdgeCurve`] on a
-//! degenerate interval or on a made-up curve. Four edges are of this
+//! degenerate interval or on a made-up curve. Three edges are of this
 //! kind:
 //!
 //! - a **null edge** of the splitting and Boolean pipelines, which
@@ -28,18 +28,11 @@
 //!   its mint refuses two vertices on two stored points, and its kill
 //!   moves nothing;
 //! - a **self-loop whose curve has not arrived**, which takes its
-//!   first description later;
-//! - an edge whose curve is **withheld**: it has a locus, and the merge
-//!   holds its curve outside the body while the surgery deletes it, so
-//!   that no step reads how it was described.
+//!   first description later.
 //!
-//! A joint, a self-loop and a withheld edge carry no side attribute.
-//! Certification, and the session box with it, is never asked of any of
-//! the four while it stands. A null edge and a joint have no locus, and a
-//! self-loop awaiting its curve has none stated yet, so nothing is decided
-//! on a region no body occupies. A withheld edge has one
-//! ([`CurveGeom::stands_at_no_locus`] tells it apart), so no reader takes
-//! it for a point: it is certified where it rests, or is gone.
+//! A joint and a self-loop carry no side attribute. Certification, and
+//! the session box with it, is asked of an edge that has a locus and
+//! never of these: nothing is decided on a region no body occupies.
 //!
 //! Two vertices on two stored points are never joined by a null joint.
 //! That they are one point is a coincidence, which its margin decides
@@ -197,7 +190,7 @@ pub enum NewVertexSide {
 pub enum CurveGeom<T: Real> {
     /// A certified edge carrier (the only at-rest state; D4 ¶2).
     Certified(EdgeCurve<T>),
-    /// An edge the body holds no curve for: no carrier **by type**.
+    /// An edge with no locus of its own: no carrier **by type**.
     /// Transient — tier 2 refuses it at rest.
     NoCarrier(NoCarrier),
 }
@@ -214,9 +207,6 @@ pub enum NoCarrier {
     Joint,
     /// A self-loop whose curve has not been described.
     SelfLoop,
-    /// An edge whose curve the merge's act holds
-    /// (`crate::one_record::Withheld`) while the surgery deletes it.
-    Withheld,
 }
 
 impl<T: Real> CurveGeom<T> {
@@ -235,23 +225,18 @@ impl<T: Real> CurveGeom<T> {
     pub fn null_scaffold(&self) -> Option<&NullEdge> {
         match self {
             Self::NoCarrier(NoCarrier::Null(attr)) => Some(attr),
-            Self::Certified(_)
-            | Self::NoCarrier(NoCarrier::Joint | NoCarrier::SelfLoop | NoCarrier::Withheld) => None,
+            Self::Certified(_) | Self::NoCarrier(NoCarrier::Joint | NoCarrier::SelfLoop) => None,
         }
     }
 
     /// **What an edge on this entry is to a boundary that runs along
     /// it** ([`EdgeExtent`]), `one_point` whether its two ends sit on one
-    /// point: read by [`crate::live`]'s classification of a loop and by
-    /// [`is_placeholder`]. [`Self::stands_at_no_locus`] asks another
-    /// question, whether an edge has a curve anywhere, for a kill or a
-    /// carry that would otherwise move one.
+    /// point: the one predicate, read by [`crate::live`]'s classification
+    /// of a loop and by [`is_placeholder`].
     pub(crate) fn extent(&self, one_point: impl FnOnce() -> bool) -> EdgeExtent {
         match self {
             Self::Certified(_) => EdgeExtent::Extent,
             Self::NoCarrier(NoCarrier::SelfLoop) => EdgeExtent::Undescribed,
-            // It has a locus, which the merge holds the curve of.
-            Self::NoCarrier(NoCarrier::Withheld) => EdgeExtent::Extent,
             Self::NoCarrier(NoCarrier::Null(_) | NoCarrier::Joint) => {
                 if one_point() {
                     EdgeExtent::Placeholder
@@ -266,28 +251,14 @@ impl<T: Real> CurveGeom<T> {
     pub fn has_no_carrier(&self) -> bool {
         matches!(self, Self::NoCarrier(_))
     }
-
-    /// Whether this entry has no carrier because no curve is stated for its
-    /// edge: a null edge or a null joint, which have no locus, or a
-    /// self-loop, whose locus is not described yet. Not a
-    /// withheld edge, whose curve the merge holds: a reader that takes an
-    /// edge with no carrier for a point asks this.
-    pub(crate) fn stands_at_no_locus(&self) -> bool {
-        match self {
-            Self::NoCarrier(NoCarrier::Null(_) | NoCarrier::Joint | NoCarrier::SelfLoop) => true,
-            Self::NoCarrier(NoCarrier::Withheld) | Self::Certified(_) => false,
-        }
-    }
 }
 
 /// What an edge is to a boundary that runs along it
 /// ([`CurveGeom::extent`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum EdgeExtent {
-    /// It goes somewhere: a carrier, a withheld edge, or a null edge or
-    /// joint whose ends have parted. A parted null edge or joint is a gap in
-    /// the boundary, which a winding reads as its chord. A withheld edge is
-    /// not, and [`crate::loop_winding`] refuses it.
+    /// It goes somewhere: a carrier, or a null edge or joint whose ends
+    /// have parted, which is a gap in the boundary.
     Extent,
     /// A null edge or a null joint whose two ends sit on one point: a
     /// zero-length copy of a vertex.
@@ -315,8 +286,7 @@ pub(crate) enum Scaffolding {
 /// ([`EdgeExtent::Placeholder`]). Every boundary reader that skips one
 /// asks here (the region gather, `region::boundary`, always; the loop
 /// lift under [`Scaffolding::Skipped`]). A loop of placeholders alone is
-/// a point loop ([`crate::live`]). A withheld edge is none, closed or not:
-/// a round island's rim ends where it starts, and bounds the island.
+/// a point loop ([`crate::live`]).
 ///
 /// # Panics
 ///
@@ -1026,12 +996,8 @@ mod tests {
             frame.u_ref,
         );
         let spec = || {
-            geom_brep::EdgeCurveSpec::arc_of_circle(
-                geom_brep::StatedCurve::new(circle.clone()),
-                t0,
-                t0 + core::f64::consts::TAU,
-            )
-            .unwrap()
+            geom_brep::EdgeCurveSpec::arc_of_circle(circle.clone(), t0, t0 + core::f64::consts::TAU)
+                .unwrap()
         };
         // The control: on the intact body the description mints.
         let mut control = body.clone();
@@ -1128,12 +1094,8 @@ mod tests {
             geom_core::Size::fixture(frame.radius),
             frame.u_ref,
         );
-        let spec = geom_brep::EdgeCurveSpec::arc_of_circle(
-            geom_brep::StatedCurve::new(circle),
-            t0,
-            t0 + core::f64::consts::TAU,
-        )
-        .unwrap();
+        let spec = geom_brep::EdgeCurveSpec::arc_of_circle(circle, t0, t0 + core::f64::consts::TAU)
+            .unwrap();
         TwoFaced {
             body,
             wall,

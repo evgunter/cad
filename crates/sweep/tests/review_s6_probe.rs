@@ -51,7 +51,10 @@ fn probe_extrusion_pair_e2e() {
     let eps = Tol::witness().get().eps;
     let err = extrude(
         &vp,
-        Extrusion::straight(3.0 * eps, ExtrudeSide::Along),
+        Extrusion::Distance {
+            depth: 3.0 * eps,
+            side: ExtrudeSide::Along,
+        },
         Tol::witness(),
     )
     .unwrap_err();

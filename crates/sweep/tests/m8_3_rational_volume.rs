@@ -125,7 +125,6 @@ fn tier3_admits_the_rational_wall_body_and_its_volume_brackets_the_extrusion() {
     let loft = loft_body::<f64>(
         &[arc_section(1.0), arc_section(1.0), arc_section(1.0)],
         &stacked(&[0.0, 1.0, 2.0], 1.0),
-        &sweep::LoftMatch::InOrder,
         2,
         Tol::witness(),
     )
@@ -182,7 +181,10 @@ fn tier3_admits_the_rational_wall_body_and_its_volume_brackets_the_extrusion() {
         .expect("the profile validates");
     let oracle = sweep::extrude::<f64>(
         &prof,
-        sweep::Extrusion::straight(2.0, ExtrudeSide::Along),
+        sweep::Extrusion::Distance {
+            depth: 2.0,
+            side: ExtrudeSide::Along,
+        },
         Tol::witness(),
     )
     .expect("extrude");

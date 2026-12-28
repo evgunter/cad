@@ -21,22 +21,10 @@ fn ribbon() -> (Surface<f64>, Vec<Vec<LoopEdge<f64>>>) {
     let a = Vec3::new(0.36, 0.48, 0.8);
     let x = Vec3::new(0.8, -0.6, 0.0);
     let radial = |u: f64| x * u.cos() + a.cross(x) * u.sin();
+    let (u, v) = ((0.4 - 7e-4, 0.4 + 7e-4), (0.7, 0.7 + 2e-8));
     let c = Point3::new(600.0, 0.0, 0.0)
         - radial(0.4) * (major + minor * f64::cos(0.7))
         - a * (minor * f64::sin(0.7));
-    let (u, v) = ((0.4 - 7e-4, 0.4 + 7e-4), (0.7, 0.7 + 2e-8));
-    patch((c, a, x), (major, minor), u, v)
-}
-
-/// The torus of this centre, axis and seam, and these radii, between two
-/// rims and two meridians.
-fn patch(
-    (c, a, x): (Point3<f64>, Vec3<f64>, Vec3<f64>),
-    (major, minor): (f64, f64),
-    u: (f64, f64),
-    v: (f64, f64),
-) -> (Surface<f64>, Vec<Vec<LoopEdge<f64>>>) {
-    let radial = |u: f64| x * u.cos() + a.cross(x) * u.sin();
     let edge = |carrier, (from, to): (f64, f64), i: u32| {
         let (t0, t1) = (from.min(to), from.max(to));
         LoopEdge::hand_built(carrier, t0, t1, from < to, i, (i + 1) % 4)
@@ -109,32 +97,4 @@ fn a_ribbon_far_from_its_torus_centre_is_read_about_its_vertex_as_stored() {
         "{:e}",
         (hi - lo) / stored.area
     );
-}
-
-/// **A torus face's claim is an enclosure at a scalar that rounds**: it has
-/// width, and holds the area. The face is the quarter turn of the quarter tube
-/// at a ring's outer top, over the parameters its edges store. Red where the
-/// walk's own area, one number, is taken for the claim.
-#[test]
-fn a_torus_faces_claim_has_width_and_holds_its_area() {
-    let (turn, quarter) = (
-        core::f64::consts::FRAC_PI_2,
-        (0.0, core::f64::consts::FRAC_PI_2),
-    );
-    let axes = (Point3::origin(), Vec3::unit_z(), Vec3::unit_x());
-    let (surface, loops) = patch(axes, (2.0, 1.0), quarter, quarter);
-    let loops: Vec<FlatLoop<f64>> = loops
-        .into_iter()
-        .map(|edges| (edges, vec![HalfEdgeKey::default(); 4]))
-        .collect();
-    let sense = geom_brep::FaceSense::ALONG;
-    let claim = quad_lane::closed_claim(&surface, &loops, &[], sense, band());
-    let Some(geom_brep::props::quad::RegionClaimQ::Measured { area, .. }) = claim else {
-        panic!("a face of arcs is read by its closed form");
-    };
-    let (lo, hi) = (area.lo(), area.hi());
-    // `r·Δu·(R·Δv + r·(sin v₁ − sin v₀))`.
-    let known = turn * (2.0 * turn + 1.0);
-    assert!(lo < hi && hi - lo <= 1e-12, "[{lo:e}, {hi:e}]");
-    assert!(lo <= known && known <= hi, "{known:e} in [{lo:e}, {hi:e}]");
 }

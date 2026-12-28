@@ -240,12 +240,9 @@ pub fn halfcap_with_its_arc_through_the_pole(tol: Tol) -> Body<f64> {
     };
     let tau = core::f64::consts::TAU;
     let shift = ((ending.2.1 - leaving.2.0) / tau).round() * tau;
-    let whole = geom_brep::EdgeCurveSpec::arc_of_circle(
-        geom_brep::StatedCurve::new(ending.1.clone()),
-        ending.2.0,
-        leaving.2.1 + shift,
-    )
-    .expect("a circle arc");
+    let whole =
+        geom_brep::EdgeCurveSpec::arc_of_circle(ending.1.clone(), ending.2.0, leaving.2.1 + shift)
+            .expect("a circle arc");
     body.kev_describing(leaving.4, &[(ending.0, whole)], tol)
         .expect("the pole vertex is killed and the arc runs across it");
     body
@@ -396,7 +393,7 @@ pub fn assert_singular_points_are_vertices(name: &str, b: &Body<f64>) {
                 let (center, axis) = (frame.origin(), frame.axis());
                 vec![center + axis * radius.get(), center - axis * radius.get()]
             }
-            geom::Surface::Cone(cone) => vec![cone.apex()],
+            geom::Surface::Cone { frame, .. } => vec![frame.origin()],
             _ => continue,
         };
         for s in singular {

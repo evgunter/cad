@@ -34,6 +34,16 @@ fn run(doc: &ProfileDoc) -> Evaluation<f64> {
     )
 }
 
+fn rerun(doc: &editor_core::ProfileDoc, prior: &Evaluation<f64>) -> Evaluation<f64> {
+    evaluate::<f64>(
+        doc,
+        Some(prior),
+        &CancelToken::new(),
+        &EvalOptions::default(),
+        Tol::witness(),
+    )
+}
+
 fn red() -> Attr {
     Attr::Color(Rgba8::opaque(200, 30, 30))
 }
@@ -70,7 +80,6 @@ fn block(
         Node::Extrude {
             profile: p.into(),
             distance: len(dz),
-            slide: editor_core::straight(),
         },
     )
 }
@@ -115,7 +124,6 @@ fn tie_fixture() -> (ProfileDoc, RecipeNodeId) {
         Node::Extrude {
             profile: p.into(),
             distance: len(2.0),
-            slide: editor_core::straight(),
         },
     );
     let (doc, b) = crate::fixture::slid(doc, a, b, [0.0, 0.0, 1.0]);
@@ -329,7 +337,7 @@ fn vanished_loss_with_prior_enriches_diagnosis_and_tombstone() {
 
     let edit = crate::fixture::recount_edit(&doc, k, editor_core::Formula::count(2));
     let (doc, _) = step(doc, edit);
-    let ev = fixture::run_with_prior(&doc, &prior_ev);
+    let ev = rerun(&doc, &prior_ev);
     assert_eq!(ev.appearance.losses.len(), 1);
     let loss = &ev.appearance.losses[0];
     assert_eq!(
@@ -702,7 +710,7 @@ fn a_named_count_shrinking_is_the_indexs_count() {
     let prior_doc = doc.clone();
     let prior_ev = run(&prior_doc);
     let doc = declare(doc, 2);
-    let ev = fixture::run_with_prior(&doc, &prior_ev);
+    let ev = rerun(&doc, &prior_ev);
     assert_eq!(ev.appearance.losses.len(), 1);
     let r = enrich_appearance_loss_with_prior(
         RunCtx {

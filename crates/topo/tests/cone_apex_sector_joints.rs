@@ -33,10 +33,10 @@ fn sector<T: Real + AtRestPolicy>(alpha: f64) -> Result<Body<T>, String> {
     body.set_face_surface(
         seed.face,
         FaceSurface::New {
-            surface: Surface::Cone(geom::Cone::at_apex(
-                geom::Frame::new(apex, v(0.0, 0.0, 1.0), v(1.0, 0.0, 0.0)),
-                geom::ConeSlope::fixture_half_angle(f(alpha)),
-            )),
+            surface: Surface::Cone {
+                frame: geom::Frame::new(apex, v(0.0, 0.0, 1.0), v(1.0, 0.0, 0.0)),
+                half_angle: geom::HalfAngle::fixture(f(alpha)),
+            },
             sense: geom_brep::FaceSense::ALONG,
         },
     )
@@ -66,12 +66,7 @@ fn sector<T: Real + AtRestPolicy>(alpha: f64) -> Result<Body<T>, String> {
                 he2: ruling_a.he_minus,
             },
             b,
-            EdgeCurveSpec::arc_of_circle(
-                geom_brep::StatedCurve::new(rim),
-                f(0.0),
-                T::pi() * f(0.5),
-            )
-            .ok_or("arc")?,
+            EdgeCurveSpec::arc_of_circle(rim, f(0.0), T::pi() * f(0.5)).ok_or("arc")?,
             tol,
         )
         .map_err(|e| format!("mev arc {e:?}"))?;
@@ -188,10 +183,10 @@ fn truncated<T: Real + AtRestPolicy>(alpha: f64, inner: f64) -> Result<Body<T>, 
     body.set_face_surface(
         seed.face,
         FaceSurface::New {
-            surface: Surface::Cone(geom::Cone::at_apex(
-                geom::Frame::new(p(0.0, 0.0, 0.0), v(0.0, 0.0, 1.0), v(1.0, 0.0, 0.0)),
-                geom::ConeSlope::fixture_half_angle(f(alpha)),
-            )),
+            surface: Surface::Cone {
+                frame: geom::Frame::new(p(0.0, 0.0, 0.0), v(0.0, 0.0, 1.0), v(1.0, 0.0, 0.0)),
+                half_angle: geom::HalfAngle::fixture(f(alpha)),
+            },
             sense: geom_brep::FaceSense::ALONG,
         },
     )
@@ -213,12 +208,7 @@ fn truncated<T: Real + AtRestPolicy>(alpha: f64, inner: f64) -> Result<Body<T>, 
                 he2: e1.he_minus,
             },
             b2,
-            EdgeCurveSpec::arc_of_circle(
-                geom_brep::StatedCurve::new(rim(h_out, r_out)),
-                f(0.0),
-                T::pi(),
-            )
-            .ok_or("outer arc")?,
+            EdgeCurveSpec::arc_of_circle(rim(h_out, r_out), f(0.0), T::pi()).ok_or("outer arc")?,
             tol,
         )
         .map_err(|e| format!("mev outer arc {e:?}"))?;
@@ -238,12 +228,7 @@ fn truncated<T: Real + AtRestPolicy>(alpha: f64, inner: f64) -> Result<Body<T>, 
             he1: e3.he_minus,
             he2: e1.he_plus,
         },
-        EdgeCurveSpec::arc_of_circle(
-            geom_brep::StatedCurve::new(rim(h_in, r_in)),
-            T::pi(),
-            T::tau(),
-        )
-        .ok_or("inner arc")?,
+        EdgeCurveSpec::arc_of_circle(rim(h_in, r_in), T::pi(), T::tau()).ok_or("inner arc")?,
         FaceSurface::Inherit,
         tol,
     )

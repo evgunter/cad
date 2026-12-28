@@ -51,22 +51,6 @@ pub const STORED_POINT_RECOURSE: &str = concat!(
     geom_core::kernel_limit_last_resort!()
 );
 
-/// What to do about an arc whose radius or semi-axis is past by itself
-/// ([`Kept`]): no placement shortens it, and that so flat an arc is refused is
-/// the bound at work, so no bug is suspected.
-const FLAT_ARC_RECOURSE: [&str; 2] = [
-    "Recourse: draw the arc with a shorter radius, or as a straight line",
-    "Recourse: draw the arc with shorter semi-axes, or as a straight line",
-];
-
-/// [`FLAT_ARC_RECOURSE`], where a looser tolerance would read the arc.
-const FLAT_ARC_OR_TOLERANCE_RECOURSE: [&str; 2] = [
-    "Recourse: draw the arc with a shorter radius, or as a straight line; or loosen the \
-     tolerance, as a last resort",
-    "Recourse: draw the arc with shorter semi-axes, or as a straight line; or loosen the \
-     tolerance, as a last resort",
-];
-
 /// The box's one recourse: the box bounds the model, not the tolerance,
 /// so the geometry moves.
 pub const SESSION_BOX_RECOURSE: &str =
@@ -142,7 +126,6 @@ fn against<N: geom_core::decision::Names, T: Decide, A: geom_core::MarginTerms>(
         Ok(geom_core::Decided {
             sign: Sign::Negative,
             margin,
-            ..
         }) => Against::Past(margin),
         Ok(_) => Against::Within,
         Err(undecided) => {
@@ -156,91 +139,42 @@ fn against<N: geom_core::decision::Names, T: Decide, A: geom_core::MarginTerms>(
     }
 }
 
-/// **What a carrier keeps that is asked against the scaled box**: a stored
-/// point with the radii about it, wherever that stands, or a length by itself,
-/// where the carrier has no place in space yet.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Kept {
-    /// A stored point, out to its radii.
-    Extent(geom::StoredPoint),
-    /// A circle's radius.
-    Radius,
-    /// An ellipse's longer semi-axis.
-    SemiAxis,
-}
-
-impl core::fmt::Display for Kept {
-    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        match self {
-            Self::Extent(point) => point.fmt(f),
-            Self::Radius => f.write_str("a radius"),
-            Self::SemiAxis => f.write_str("a semi-axis"),
-        }
-    }
-}
-
-/// **What a carrier keeps, past the box the run's rounding reach
-/// reads** (the geom-core README, "Stored lengths"): which stored point or
-/// length, the scaled box's half-extent less how far it
+/// **A carrier's stored extent past the box the run's rounding reach
+/// reads** (the geom-core README, "Stored lengths"): which stored point,
+/// the scaled box's half-extent less how far the point with its radii
 /// reaches along an axis (negative), that half-extent, and the least ε
 /// whose box holds it.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct PastReach {
-    /// What is past.
-    pub what: Kept,
+    /// The stored point whose extent is past.
+    pub what: geom::StoredPoint,
     /// The scaled box's half-extent less the point's reach along an axis
-    /// with its radii, or less the length, metres (negative).
+    /// with its radii, metres (negative).
     pub margin: MarginDiag,
     /// The scaled box's half-extent, metres
     /// ([`geom_core::tolerance::stored_extent_bound`]).
     pub bound: f64,
     /// The least tolerance whose scaled box holds the extent, at the
-    /// band's `K` ([`geom_core::tolerance::eps_admitting_extent`]). `None`
-    /// where the piece itself is no longer read at that tolerance
-    /// ([`PastReach::beside`]).
-    pub admitted_from: Option<f64>,
+    /// band's `K` ([`geom_core::tolerance::eps_admitting_extent`]).
+    pub admitted_from: f64,
 }
 
 impl PastReach {
     /// **The ε the sentence names**, to three digits rounded up, so that
     /// a run at the ε as printed reads the extent: a three-digit rounding
     /// moves a number by at most a part in 200.
-    fn eps_named(from: f64) -> String {
-        format!("{:.2e}", 1.005 * from)
+    fn eps_named(&self) -> String {
+        format!("{:.2e}", 1.005 * self.admitted_from)
     }
 
-    /// **This refusal of a piece whose own shape is read off `margins`**, each
-    /// definite at the run's tolerance, at the band's `k`: the tolerance that
-    /// holds the extent is named only where every one of them is still
-    /// definite there.
-    #[must_use]
-    pub fn beside(self, margins: impl IntoIterator<Item = MarginDiag>, k: f64) -> Self {
-        // One part in a hundred past the ε as printed, which is rounded up.
-        let still = |from: &f64| {
-            let edge = 1.01 * k * from;
-            margins.into_iter().all(|m| least_size(m) > edge)
-        };
-        Self {
-            admitted_from: self.admitted_from.filter(still),
-            ..self
-        }
-    }
-
-    /// **What to do about it**, by what is past: radii are named only
-    /// where the point keeps some, and a looser tolerance only where one
-    /// would read the piece.
+    /// **What to do about it**, by the point refused: radii are named only
+    /// where the point keeps some.
     #[must_use]
     pub const fn recourse(&self) -> &'static str {
         use geom::StoredPoint::{Anchor, AxisPoint, Centre, LineOrigin, PlaneOrigin, SpiricPlane};
-        let flat = match self.admitted_from {
-            Some(_) => FLAT_ARC_OR_TOLERANCE_RECOURSE,
-            None => FLAT_ARC_RECOURSE,
-        };
         match self.what {
-            Kept::Radius => flat[0],
-            Kept::SemiAxis => flat[1],
-            Kept::Extent(Centre | AxisPoint) => STORED_REACH_RECOURSE,
-            Kept::Extent(PlaneOrigin | LineOrigin | Anchor | SpiricPlane) => STORED_POINT_RECOURSE,
+            Centre | AxisPoint => STORED_REACH_RECOURSE,
+            PlaneOrigin | LineOrigin | Anchor | SpiricPlane => STORED_POINT_RECOURSE,
         }
     }
 }
@@ -251,19 +185,16 @@ impl core::fmt::Display for PastReach {
         // One number format for the sentence: the overshoot as the bound.
         match past_the_bound(self.margin) {
             Some((near, far)) if near == far => write!(f, "{far:.4e}")?,
-            // A box that the bound cuts: some of it is within.
-            Some((near, far)) if near <= 0.0 => write!(f, "up to {far:.4e}")?,
             Some((near, far)) => write!(f, "[{near:.4e}, {far:.4e}]")?,
             None => write!(f, "{}", self.margin.readable_below_zero())?,
         }
         write!(
             f,
-            " m past the {:.4e} m the kernel reads at this tolerance, a limit of the kernel",
+            " m past the {:.4e} m the kernel reads at this tolerance, a limit of the kernel; \
+             eps = {} would read it",
             self.bound,
-        )?;
-        self.admitted_from.map_or(Ok(()), |from| {
-            write!(f, "; eps = {} would read it", Self::eps_named(from))
-        })
+            self.eps_named()
+        )
     }
 }
 
@@ -276,17 +207,6 @@ fn past_the_bound(margin: MarginDiag) -> Option<(f64, f64)> {
         ErrorTextReading::Value(m) => Some((-m, -m)),
         ErrorTextReading::Enclosure { lo, hi } => Some((-hi, -lo)),
         ErrorTextReading::Invalid => None,
-    }
-}
-
-/// **The least size that a decided `margin` reads**, metres, for the
-/// refusal's text: not a number where the margin holds none.
-fn least_size(margin: MarginDiag) -> f64 {
-    use geom_core::ErrorTextReading;
-    match margin.diagnostic_f64_for_error_text() {
-        ErrorTextReading::Value(m) => m.abs(),
-        ErrorTextReading::Enclosure { lo, hi } => lo.max(-hi),
-        ErrorTextReading::Invalid => f64::NAN,
     }
 }
 
@@ -317,39 +237,32 @@ pub fn stored_past_reach<T: Decide>(
     extent: geom::StoredExtent<T>,
     band: Band,
 ) -> Option<PastReach> {
-    extent
-        .iter()
-        .find_map(|stored| kept_past_reach(Kept::Extent(stored.what), stored.reach(), band))
-}
-
-/// **Whether what a carrier keeps reaches definitely past that box**
-/// ([`stored_past_reach`]), of one stored length: `reach` is how far a stored
-/// point's extent goes along an axis, or a radius or semi-axis by itself.
-pub fn kept_past_reach<T: Decide>(what: Kept, reach: T, band: Band) -> Option<PastReach> {
-    // A length that is no finite number is left to the checks that name
-    // it. A body's: tier 3's check 1 refuses a poisoned datum
-    // (`ValidationError::PoisonedSurfaceDatum`), and the box's cover a
-    // carrier it cannot read (`geom::cover::Unknown::NonFinite`). A
-    // profile's: the arc's consistency checks and its diameter's, none of
-    // which reads one as definite.
-    if !geom_core::is_finite_length(reach) {
-        return None;
-    }
     let width = band.stored_extent_width();
     let bound = width.get();
-    // The bound is the band's own width, so it enters as the session
-    // box does in `past_the_box_as`: a literal at `Sym`, where the
-    // margin is a function of the extent and re-values with it.
-    let margin = Margin::of(width.at::<T::Value>() - reach.without_tangent());
-    match against(SessionBoxRead::StoredReach, margin, band) {
-        Against::Within => None,
-        Against::Past(margin) | Against::Unshown(margin) => Some(PastReach {
-            what,
-            margin,
-            bound,
-            admitted_from: Some(admitting(margin, bound, band.k())),
-        }),
-    }
+    let past = |what, margin| PastReach {
+        what,
+        margin,
+        bound,
+        admitted_from: admitting(margin, bound, band.k()),
+    };
+    extent
+        .iter()
+        .map(|stored| (stored.what, stored.reach()))
+        // An extent that is no finite number is left to the checks that
+        // name it: tier 3's check 1 refuses a poisoned datum
+        // (`ValidationError::PoisonedSurfaceDatum`), and the box's cover a
+        // carrier it cannot read (`geom::cover::Unknown::NonFinite`).
+        .filter(|&(_, reach)| geom_core::is_finite_length(reach))
+        .find_map(|(what, reach)| {
+            // The bound is the band's own width, so it enters as the session
+            // box does in `past_the_box_as`: a literal at `Sym`, where the
+            // margin is a function of the extent and re-values with it.
+            let margin = Margin::of(width.at::<T::Value>() - reach.without_tangent());
+            match against(SessionBoxRead::StoredReach, margin, band) {
+                Against::Within => None,
+                Against::Past(margin) | Against::Unshown(margin) => Some(past(what, margin)),
+            }
+        })
 }
 
 /// **Whether the door admits one stored point with the radii it keeps
@@ -700,18 +613,15 @@ mod tests {
     }
 
     /// What the door refuses of `extent`, by which stored point.
-    fn past<T: Decide>(extent: geom::StoredExtent<T>) -> Option<geom::StoredPoint> {
-        stored_past_reach(extent, band()).map(|p| match p.what {
-            Kept::Extent(what) => what,
-            what @ (Kept::Radius | Kept::SemiAxis) => panic!("an extent, not {what:?}"),
-        })
+    fn past(extent: geom::StoredExtent<f64>) -> Option<geom::StoredPoint> {
+        stored_past_reach(extent, band()).map(|p| p.what)
     }
 
     /// **Every carrier kind's stored extent is asked against the scaled
     /// box** (the geom-core README, "Stored lengths"): each kind whose
     /// stored point, out to its radii along an axis, reaches 1% past the
     /// bound is refused, naming that point, and at 1% inside it is not;
-    /// the radii are each kind's own (a cylinder's, a spheroid's greater, a torus's major and
+    /// the radii are each kind's own (a cylinder's, a torus's major and
     /// minor summed, a spindle's, an ellipse's larger semi-axis, a
     /// spiric's torus's), and a spiric's plane is asked at its stand-off.
     /// A line's origin is stood farthest out along each axis in turn, either
@@ -789,28 +699,6 @@ mod tests {
                     geom::Surface::Sphere {
                         frame: at(0.75 * d),
                         radius: r(0.25 * d),
-                    }
-                    .stored_extent()
-                }),
-            ),
-            (
-                "spheroid centre with its equatorial radius",
-                Centre,
-                Box::new(move |d| {
-                    geom::Surface::Spheroid {
-                        frame: at(0.5 * d),
-                        radii: geom::SpheroidRadii::fixture(0.5 * d, 1.0, tol),
-                    }
-                    .stored_extent()
-                }),
-            ),
-            (
-                "spheroid centre with its polar radius",
-                Centre,
-                Box::new(move |d| {
-                    geom::Surface::Spheroid {
-                        frame: at(0.5 * d),
-                        radii: geom::SpheroidRadii::fixture(1.0, 0.5 * d, tol),
                     }
                     .stored_extent()
                 }),
@@ -942,10 +830,10 @@ mod tests {
     /// read. *Breaks if* the door asks the apex.
     #[test]
     fn a_cones_apex_is_not_asked() {
-        let cone = geom::Surface::Cone(geom::Cone::at_apex(
-            frame(out(10.0 * bound())),
-            geom::ConeSlope::fixture_half_angle(0.3),
-        ));
+        let cone = geom::Surface::Cone {
+            frame: frame(out(10.0 * bound())),
+            half_angle: geom::HalfAngle::fixture(0.3),
+        };
         assert_eq!(past(cone.stored_extent()), None);
     }
 
@@ -998,26 +886,20 @@ mod tests {
     }
 
     /// **A straight edge's cover is no wider than its vertices**: an edge a
-    /// metre and a half long, along no axis, whose far end is a box 1e-4 wide,
-    /// read at a point 3e-5 past that box, is clear of the point. Red with the
-    /// stored line's own far end in the cover, twice as wide as the vertex.
+    /// metre and a half long whose far end is a box 1e-4 wide along it, read at
+    /// a point 7e-5 past that box, is clear of the point. Red with the stored
+    /// line's own far end in the cover, three times as wide as the vertex.
     /// `kitchen_sink#v18` is the document that needs it.
     #[test]
     fn a_straight_edges_cover_is_no_wider_than_its_vertices() {
         use geom_core::{Interval, Real as _, test_support::RawEnds as _};
-        let at = |x, y| Point3::new(x, y, Interval::from_f64(0.0));
+        let at = |x| Point3::new(x, Interval::from_f64(0.0), Interval::from_f64(0.0));
         let ends = (
-            at(Interval::from_f64(0.0), Interval::from_f64(0.0)),
-            at(
-                Interval::from_bounds(0.9 - 3e-5, 0.9 + 3e-5),
-                Interval::from_bounds(1.2 - 4e-5, 1.2 + 4e-5),
-            ),
+            at(Interval::from_f64(0.0)),
+            at(Interval::from_bounds(1.5 - 5e-5, 1.5 + 5e-5)),
         );
         let (line, length) = geom::Line::chord(ends.0, ends.1);
-        let past = at(
-            Interval::from_f64(0.9 + 5.5e-5),
-            Interval::from_f64(1.2 + 6e-5),
-        );
+        let past = at(Interval::from_f64(1.5 + 1.2e-4));
         assert!(
             (line.at(length) - past).norm().lo() == 0.0,
             "the premise: the line's own far end reaches the point"
@@ -1029,7 +911,7 @@ mod tests {
         )
         .unwrap();
         let (near, _) = cover.distance_range(&geom::cover::Site::Point(past));
-        assert!(near.lo() > 3e-5, "{near:?}");
+        assert!(near.lo() > 6e-5, "{near:?}");
     }
 
     /// **An edge is read with its ends, its carrier over its span, and
@@ -1227,10 +1109,8 @@ mod tests {
         )
         .unwrap();
         let far = home.carried(
-            crate::StatedCurve::new(Curve3::line(
-                Point3::new(2e3, 0.0, 0.0),
-                geom_core::UnitVec3::exact_x(),
-            )),
+            Curve3::line(Point3::new(2e3, 0.0, 0.0), geom_core::UnitVec3::exact_x()),
+            1.0,
             home.description().clone(),
             home.authority(),
         );
@@ -1404,7 +1284,7 @@ mod tests {
         let (t0, t1) = (0.0, 0.9);
         let (a, b) = (carrier.eval(t0), carrier.eval(t1));
         let spec = EdgeCurveSpec {
-            carrier: crate::StatedCurve::new(carrier.clone()),
+            carrier: carrier.clone(),
             param_start: t0,
             param_end: t1,
             ..EdgeCurveSpec::line_between(a, b)
@@ -1497,7 +1377,7 @@ mod tests {
         let lifted: geom::Surface<geom_core::Interval> =
             sphere.fixture_at(geom_core::lift::Stated(wide));
         assert_eq!(
-            past(lifted.stored_extent()),
+            stored_past_reach(lifted.stored_extent(), band()).map(|p| p.what),
             Some(geom::StoredPoint::Centre),
             "a radius enclosing the bound ±2 band widths"
         );
@@ -1522,8 +1402,8 @@ mod tests {
         };
         let refused = |stored: &dyn Fn(Band) -> Option<PastReach>, want: f64| {
             let past = stored(band()).unwrap();
-            let named = past.admitted_from.unwrap();
-            let printed = PastReach::eps_named(named).parse().unwrap();
+            let named = past.admitted_from;
+            let printed = past.eps_named().parse().unwrap();
             assert_eq!(stored(at(printed)), None, "admitted at {printed:e}");
             assert!(
                 stored(at(0.9 * named)).is_some(),
@@ -1559,8 +1439,10 @@ mod tests {
         let text = format!("{p}. {STORED_REACH_RECOURSE}");
         assert!(text.contains("a centre"), "{text}");
         assert!(text.contains("a limit of the kernel"), "{text}");
-        let named = PastReach::eps_named(p.admitted_from.unwrap());
-        assert!(text.contains(&format!("eps = {named} would")), "{text}");
+        assert!(
+            text.contains(&format!("eps = {} would", p.eps_named())),
+            "{text}"
+        );
         let lever = text.find("nearer the origin").unwrap();
         let loosen = text.find("loosen the tolerance").unwrap();
         assert!(lever < loosen, "the geometry's lever first: {text}");
@@ -1583,7 +1465,7 @@ mod tests {
         let radius = 2.0 * bound();
         let centre = Point3::new(0.0, -radius, 0.0);
         // The circle's parameter 0 at the origin, so the arc (0, 1/radius)
-        // is the held edge's own span.
+        // is the held edge's span `(0, 1)` stretched by `1/radius`.
         let circle = Curve3::Circle(geom::Circle::new(
             geom::Frame::new(centre, Vec3::unit_z(), Vec3::unit_y()),
             size(radius),
@@ -1592,25 +1474,24 @@ mod tests {
         let turn = 1.0 / radius;
         let (t0, t1) = (0.0, turn);
         let (a, b) = (circle.eval(t0), circle.eval(t1));
-        // Certified at a band of its own: at a coarse ε the arc's span, read
-        // as this line's length, is within the run's band of zero.
         let home = EdgeCurve::certify(
-            EdgeCurveSpec::line_between(o, Point3::new(turn, 0.0, 0.0)),
+            EdgeCurveSpec::line_between(o, Point3::new(1.0, 0.0, 0.0)),
             o,
-            Point3::new(turn, 0.0, 0.0),
+            Point3::new(1.0, 0.0, 0.0),
             |_| Err(crate::SurfaceMiss::Stale),
             crate::ReachBounds::exact(geom_core::test_support::fixture_lever(1.0)),
-            geom_core::test_support::default_k_band(turn / 100.0),
+            band(),
             crate::NurbsLane::certified(),
         )
         .unwrap();
         let held = home.carried(
-            crate::StatedCurve::new(circle.clone()),
+            circle.clone(),
+            turn,
             home.description().clone(),
             home.authority(),
         );
         let spec = |end: Point3<f64>| EdgeCurveSpec {
-            carrier: crate::StatedCurve::new(circle.clone()),
+            carrier: circle.clone(),
             param_start: t0,
             param_end: t1,
             ..EdgeCurveSpec::line_between(a, end)
@@ -1625,7 +1506,7 @@ mod tests {
                     got,
                     Err(CertifyError::PastRoundingReach {
                         past: PastReach {
-                            what: Kept::Extent(geom::StoredPoint::Centre),
+                            what: geom::StoredPoint::Centre,
                             ..
                         }
                     })

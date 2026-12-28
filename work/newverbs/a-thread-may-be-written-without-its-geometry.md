@@ -2,12 +2,13 @@
 id: a-thread-may-be-written-without-its-geometry
 kind: issue
 title: Whether a thread can also be written without its geometry
-status: open
+status: parked
 opened: 2026-12-24
 parent: a-thread-cannot-be-authored
 priority: P1
 cost: M
 design: true
+blocked_on: [a-screw-wall-cut-square-keeps-its-screw]
 ---
 
 Ev, PR 10203 (2026-12-24): "you can proceed, but i don't want to commit to

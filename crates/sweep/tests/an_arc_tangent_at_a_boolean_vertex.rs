@@ -43,7 +43,10 @@ pub(crate) fn lying_extrude(
         .unwrap();
     let body = extrude(
         &profile,
-        Extrusion::straight(depth, ExtrudeSide::Along),
+        Extrusion::Distance {
+            depth,
+            side: ExtrudeSide::Along,
+        },
         Tol::witness(),
     )
     .unwrap()
@@ -105,7 +108,10 @@ fn tilted_dipping_round(alpha: f64) -> AtRestBody<f64> {
     .unwrap();
     let body = extrude(
         &profile,
-        Extrusion::straight(4.0, ExtrudeSide::Along),
+        Extrusion::Distance {
+            depth: 4.0,
+            side: ExtrudeSide::Along,
+        },
         Tol::witness(),
     )
     .unwrap()
@@ -562,7 +568,10 @@ fn tilted_round(alpha: f64) -> AtRestBody<f64> {
     .unwrap();
     let body = extrude(
         &profile,
-        Extrusion::straight(4.0, ExtrudeSide::Along),
+        Extrusion::Distance {
+            depth: 4.0,
+            side: ExtrudeSide::Along,
+        },
         Tol::witness(),
     )
     .unwrap()

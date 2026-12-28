@@ -72,7 +72,7 @@ pub(super) struct ConeFace<'a, T: Real> {
     pub(super) apex: Point3<T>,
     /// The stored axis.
     pub(super) axis: Vec3<T>,
-    pub(super) slope: geom::ConeSlope<T>,
+    pub(super) half_angle: T,
     /// `±1`: whether the face's nappe is the one the axis points into.
     pub(super) nappe: T,
     pub(super) anchor: FaceAnchor<T>,
@@ -153,7 +153,7 @@ impl<T: Decide> Frame<T> {
         });
         let base = centre_of(&rim.map_or(first, |(_, e)| e).carrier)?;
 
-        let (sin_a, cos_a) = face.slope.sin_cos();
+        let (sin_a, cos_a) = face.half_angle.sin_cos();
         let k = face.axis * face.nappe;
         let own = foot_of(face, anchor.lever, anchor.offset);
         let bases = foot_of(face, base, Vec3::zero());
@@ -180,7 +180,7 @@ impl<T: Decide> Frame<T> {
             None => {
                 // `ρ − H·tan α`, `H` the centre's height: the anchor's
                 // standing, and what its height past the centre's is worth.
-                let tan = face.slope.get();
+                let tan = sin_a / cos_a;
                 (bases.height * tan, stand / cos_a + rise * tan)
             }
         };
@@ -274,16 +274,20 @@ struct Foot<T: Real> {
     stand: T,
 }
 
-/// The foot of `at + by` ([`geom::ConeSlope::foot`]). The door reads the
+/// The foot of `at + by` ([`Real::cone_foot`]). The door reads the
 /// standing off the generator on the point's own side of the apex, and
 /// here it is off the one on the face's nappe, which a point rounded past
 /// the apex stands on the other side of.
 fn foot_of<T: Decide>(face: &ConeFace<'_, T>, at: Point3<T>, by: Vec3<T>) -> Foot<T> {
-    let foot = face
-        .slope
-        .foot((pt(at), arr(by)), pt(face.apex), arr(face.axis));
+    let foot = T::cone_foot(
+        pt(at),
+        arr(by),
+        pt(face.apex),
+        arr(face.axis),
+        face.half_angle,
+    );
     let height = foot.height * face.nappe;
-    let past = height.select_le_zero(height * face.slope.sin() * T::integer(2), T::zero());
+    let past = height.select_le_zero(height * face.half_angle.sin() * T::integer(2), T::zero());
     let [x, y, z] = foot.radial;
     Foot {
         radial: Vec3::new(x, y, z),
@@ -575,7 +579,6 @@ const RULE: [(Lit, Lit); 5] = [
 ];
 
 /// The equal pieces of its parameter an arc is read in.
-// work-bound: unspendable — every piece is read, and how tight the arc's bound is turns on how many
 const PIECES: u16 = 8;
 
 /// How far past a piece, in its half-widths about its middle, the
@@ -758,15 +761,11 @@ mod tests {
     }
 
     /// The face on the cone of [`cut`] whose one curved edge is `arc`.
-    fn face<T: Decide>(
-        slope: geom::ConeSlope<T>,
-        anchor: Vec3<T>,
-        arc: &LoopEdge<T>,
-    ) -> ConeFace<'_, T> {
+    fn face<T: Decide>(alpha: T, anchor: Vec3<T>, arc: &LoopEdge<T>) -> ConeFace<'_, T> {
         ConeFace {
             apex: Point3::origin(),
             axis: Vec3::unit_z(),
-            slope,
+            half_angle: alpha,
             nappe: T::one(),
             anchor: FaceAnchor {
                 lever: Point3::origin() + anchor,
@@ -812,7 +811,7 @@ mod tests {
             for steepness in [0.01, 0.05, 0.12, 0.6, 0.9] {
                 for span in [0.01, 0.4, 1.5, PI] {
                     let (at, arc) = cut(alpha, 1.0, steepness / Real::tan(alpha), span);
-                    let face = face(geom::ConeSlope::fixture_half_angle(alpha), at, &arc);
+                    let face = face(alpha, at, &arc);
                     let frame = Frame::of(&face).unwrap();
                     let far = ellipse_far(&frame, &face, &arc);
                     let what = format!("α {alpha}, steepness {steepness}, span {span}");
@@ -858,7 +857,7 @@ mod tests {
         for alpha in [0.05, 0.785, 1.4] {
             for steepness in [0.9, 0.999] {
                 let (at, arc) = cut(alpha, 1.0, -steepness / Real::tan(alpha), PI);
-                let face = face(geom::ConeSlope::fixture_half_angle(alpha), at, &arc);
+                let face = face(alpha, at, &arc);
                 let frame = Frame::of(&face).unwrap();
                 let what = format!("α {alpha}, steepness {steepness}");
                 let whole = ellipse_far(&frame, &face, &arc);
@@ -928,7 +927,7 @@ mod tests {
         for alpha in [0.05, 0.4, 0.79, 1.4] {
             for (steepness, span) in [(0.01, PI), (0.1, PI), (0.1, 0.4), (0.6, 0.4), (0.6, 0.01)] {
                 let (at, arc) = cut(alpha, 1.0, steepness / Real::tan(alpha), span);
-                let face = face(geom::ConeSlope::fixture_half_angle(alpha), at, &arc);
+                let face = face(alpha, at, &arc);
                 let frame = Frame::of(&face).unwrap();
                 let far = ellipse_far(&frame, &face, &arc);
                 if far.proved <= 0.0 {
@@ -996,7 +995,7 @@ mod tests {
         for alpha in [0.05, 0.4, 1.1] {
             for (steepness, proved) in [(0.05, true), (0.107, true), (0.108, false), (0.3, false)] {
                 let (at, arc) = cut(alpha, 1.0, steepness / Real::tan(alpha), PI);
-                let face = face(geom::ConeSlope::fixture_half_angle(alpha), at, &arc);
+                let face = face(alpha, at, &arc);
                 let frame = Frame::of(&face).unwrap();
                 let far = ellipse_far(&frame, &face, &arc);
                 assert_eq!(
@@ -1008,7 +1007,7 @@ mod tests {
             }
             // More than a turn, on discs the bounds on `sin` do not reach.
             let (at, arc) = cut(alpha, 1.0, 0.0, 1.3 * PI);
-            let face = face(geom::ConeSlope::fixture_half_angle(alpha), at, &arc);
+            let face = face(alpha, at, &arc);
             let frame = Frame::of(&face).unwrap();
             assert!(ellipse_far(&frame, &face, &arc).proved <= 0.0, "α {alpha}");
         }
@@ -1023,16 +1022,12 @@ mod tests {
             for off in [-1e-6, 1e-6] {
                 for lean in [0.02, 0.6] {
                     let (at, arc) = cut(alpha, 1.0, lean / Real::tan(alpha), 0.4);
-                    let stored = face(geom::ConeSlope::fixture_half_angle(alpha + off), at, &arc);
+                    let stored = face(alpha + off, at, &arc);
                     let far = ellipse_far(&Frame::of(&stored).unwrap(), &stored, &arc);
                     assert!(far.proved > 0.0, "α {alpha}: the quadrature reads it");
 
                     let (at, wide) = enclosed(at, &arc);
-                    let held = face(
-                        geom::ConeSlope::fixture_half_angle_at(alpha + off),
-                        at,
-                        &wide,
-                    );
+                    let held = face(Interval::from_f64(alpha + off), at, &wide);
                     let du = Interval::from_f64(turn(&arc, 0.4));
                     let near = ellipse_near(&Frame::of(&held).unwrap(), &held, &wide, du);
                     for (name, near, far) in
@@ -1066,22 +1061,19 @@ mod tests {
                     Real::atan2(p.y, p.x)
                 };
                 let du = azimuth(arc.t1) - azimuth(arc.t0);
-                let mut stored = face(geom::ConeSlope::fixture_half_angle(alpha), at, &arc);
+                let mut stored = face(alpha, at, &arc);
                 stored.apex = Point3::new(0.0, 0.0, off);
                 let (area, bend) = in_parts(&Frame::of(&stored).unwrap(), &stored, &arc);
 
                 let (at, wide) = enclosed(at, &arc);
-                let mut held = face(geom::ConeSlope::fixture_half_angle_at(alpha), at, &wide);
+                let mut held = face(Interval::from_f64(alpha), at, &wide);
                 held.apex =
                     Point3::new(Interval::zero(), Interval::zero(), Interval::from_f64(off));
                 let frame = Frame::of(&held).unwrap();
                 let near = ellipse_near(&frame, &held, &wide, Interval::from_f64(du));
                 for (name, near, parts) in [("area", near.0, area), ("bend", near.1, bend)] {
-                    // The reference is an `f64` reading, a rounding or two
-                    // off what the enclosure holds.
-                    let slack = 4.0 * f64::EPSILON * parts.abs();
                     assert!(
-                        near.lo() <= parts + slack && parts - slack <= near.hi(),
+                        near.lo() <= parts && parts <= near.hi(),
                         "α {alpha} {off:+e}: {name} {near:?} misses {parts:e}"
                     );
                 }
@@ -1096,7 +1088,7 @@ mod tests {
         for alpha in [0.05, 0.4, 1.4] {
             let (at, arc) = cut(alpha, 1.0, 0.05 / Real::tan(alpha), 0.4);
             let (at, arc) = enclosed(at, &arc);
-            let face = face(geom::ConeSlope::fixture_half_angle_at(alpha), at, &arc);
+            let face = face(Interval::from_f64(alpha), at, &arc);
             let frame = Frame::of(&face).unwrap();
             let far = ellipse_far(&frame, &face, &arc);
             let read = ellipse(&frame, &face, &arc, Interval::one());
@@ -1128,7 +1120,7 @@ mod tests {
                     let slope = -(1.0 - near) / (1.0 + near) / Real::tan(alpha);
                     let (at, arc) = cut(alpha, near, slope, span);
                     let what = format!("α {alpha}, near end {near:e}, span {span}");
-                    let mut stored = face(geom::ConeSlope::fixture_half_angle(alpha), at, &arc);
+                    let mut stored = face(alpha, at, &arc);
                     stored.holds_apex = true;
                     let frame = Frame::of(&stored).unwrap();
                     let du = turn(&arc, span);
@@ -1140,7 +1132,7 @@ mod tests {
                     let far = ellipse_far(&frame, &stored, &arc);
 
                     let (at, wide) = enclosed(at, &arc);
-                    let mut held = face(geom::ConeSlope::fixture_half_angle_at(alpha), at, &wide);
+                    let mut held = face(Interval::from_f64(alpha), at, &wide);
                     held.holds_apex = true;
                     let frame = Frame::of(&held).unwrap();
                     let near = ellipse_near(&frame, &held, &wide, Interval::from_f64(du));

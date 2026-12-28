@@ -2,11 +2,9 @@
 id: a-closed-rider-in-a-face-with-rings-keeps-its-zero-area-ring
 kind: issue
 title: A closed rider inside a face with rings keeps the zero-area ring rather than divide the face, which would move the rings inside the disc to the new piece
-status: closed
+status: open
 opened: 2026-11-25
-closed: 2026-12-27
-pr: 11920
-priority: P0
+priority: P3
 cost: M
 ---
 
@@ -54,23 +52,3 @@ The row is re-pinned and renamed
 `a_closed_rim_in_a_holed_plane_face_keeps_its_ring_recorded`; the
 section above cites it under its new name. This row's question (divide a
 ringed face too) stands.
-
-## 2026-12-27 — one operation, two bodies; the disc is divided off
-
-Found by the review of PR 11874 and run on plain main. A plate less a V-ring from
-below whose circle lies in its top, and a short V-groove whose apex lies in the top
-inside the circle: where the groove is parted first the face holds its slit as a
-ring, so the circle kept the zero-area ring, and the block and the disc under the
-circle were one solid that touches itself along it. By `[topology.conventions]`
-they are two. With PR 11874 the other orders of the join build, and build the two, so
-the body turned on the order. Two V-rings about one centre gave 2 solids for 3.
-
-The parting divides a closed edge's disc off a face whatever rings the face has,
-and every face that it divides, along a closed edge or a line, has its rings
-homed by the reader that a fate cut uses (`fate::home_whole_rings`). So a V-ring with a
-straight groove beside it builds too, which refused `Pieces(Overlapping)`: the
-groove divided the face and left the ring on the piece without it.
-
-The rows are `a_closed_rider_lying_in_a_face`'s
-`a_closed_rim_divides_a_face_with_holes_and_each_goes_to_its_piece` and
-`a_closed_rim_parted_second_divides_its_face`.

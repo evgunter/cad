@@ -67,7 +67,7 @@
 //! `app`-only crate (`crates/viewer/README.md`, Module boundaries).
 
 use std::collections::{BTreeMap, HashMap};
-use std::sync::{Arc, OnceLock};
+use std::sync::OnceLock;
 
 use pncad::document::{ContentPin, Doc, DocumentId, ProfileProgram};
 use pncad::geom_core::Tol;
@@ -136,7 +136,7 @@ pub struct Entry {
     node: HistoryNode,
     name: NodeId,
     parent: Option<HistoryId>,
-    doc: OnceLock<Arc<Doc<ProfileProgram>>>,
+    doc: OnceLock<Doc<ProfileProgram>>,
     children: Vec<HistoryId>,
     active_child: Option<HistoryId>,
 }
@@ -145,7 +145,7 @@ impl Entry {
     /// The document this state holds, where it is loaded
     /// ([`History::doc_at`] loads it).
     pub fn doc(&self) -> Option<&Doc<ProfileProgram>> {
-        self.doc.get().map(Arc::as_ref)
+        self.doc.get()
     }
 
     /// The store's node this state is.
@@ -262,7 +262,7 @@ impl History {
                 let current = history.by_name[&at];
                 history.entries[current.0]
                     .doc
-                    .set(Arc::new(head))
+                    .set(head)
                     .unwrap_or_else(|_| unreachable!("no state is loaded yet"));
                 current
             }
@@ -323,7 +323,7 @@ impl History {
             pin,
         };
         let at = self.push(node, node.name(), None);
-        let _ = self.entries[at.0].doc.set(Arc::new(doc));
+        let _ = self.entries[at.0].doc.set(doc);
         at
     }
 
@@ -367,12 +367,6 @@ impl History {
 
     /// The document the cursor is on.
     pub fn doc(&self) -> &Doc<ProfileProgram> {
-        self.doc_shared()
-    }
-
-    /// [`Self::doc`], to share: what is worked out of it and kept in it is
-    /// there for whoever else holds it.
-    pub fn doc_shared(&self) -> &Arc<Doc<ProfileProgram>> {
         self.entry(self.current)
             .doc
             .get()
@@ -392,7 +386,7 @@ impl History {
             return Ok(doc);
         }
         let doc = self.store.state(self.id, entry.node.pin, self.tol)?;
-        Ok(entry.doc.get_or_init(|| Arc::new(doc)))
+        Ok(entry.doc.get_or_init(|| doc))
     }
 
     /// The root of the tree the cursor is in.
@@ -460,7 +454,7 @@ impl History {
             pin: version.pin(),
         };
         let at = self.push(node, node.name(), Some(parent));
-        let _ = self.entries[at.0].doc.set(Arc::new(doc));
+        let _ = self.entries[at.0].doc.set(doc);
         self.entries[parent.0].active_child = Some(at);
         self.current = at;
         let notice = self
@@ -567,8 +561,7 @@ impl History {
             entry.node = node;
             entry.name = name;
             if forked && let Some(doc) = entry.doc.take() {
-                let doc = Arc::unwrap_or_clone(doc).under_identity(id);
-                let _ = entry.doc.set(Arc::new(doc));
+                let _ = entry.doc.set(doc.under_identity(id));
             }
             self.by_name.insert(name, HistoryId(at));
         }

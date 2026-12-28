@@ -1,5 +1,5 @@
 //! CERT-5 R2 adversarial probes: knot-aligned composite cells and the
-//! strips of a wall whose weights stand still along `v`.
+//! `w`-uniform-in-v exact arm.
 //!
 //! **Adopted into the unit by merge, authorship kept.** The sliver
 //! rows that aimed a knot an ulp from a hull-block edge are gone: the

@@ -1,7 +1,6 @@
 //! **The walk and the one joint decision**: [`walk_cycle`] visits a
 //! cycle's joints and [`decide_joint`] decides each one's element.
 
-use crate::wedge_reach::KeptBound;
 use geom::Surface;
 use geom_brep::ChartAxis;
 use geom_brep::{
@@ -10,12 +9,11 @@ use geom_brep::{
 };
 use geom_core::k_stats::decide;
 use geom_core::predicate::Band;
-use geom_core::{Decide, Held, Indeterminate, Margin, Real, Sign, SupSpeed};
+use geom_core::{Decide, Indeterminate, Margin, Real, Sign, SupSpeed};
 
 use super::{
-    ChartPeriods, DescribedChart, NetChannel, PcurveMintError, UndecidedPcurve, VPeriod,
-    chart_u_arm, derive_image, entry_vertex, half_edge_record, is_plus, loop_rows, net_reach,
-    sphere_twin, v_meter,
+    ChartPeriods, DescribedChart, NetChannel, PcurveMintError, VPeriod, chart_u_arm, derive_image,
+    entry_vertex, half_edge_record, is_plus, loop_rows, net_reach, sphere_twin, v_meter,
 };
 use crate::body::Body;
 use crate::entity::{EdgeKey, EntityId, FaceKey, HalfEdgeKey, LoopKey};
@@ -243,13 +241,11 @@ pub(super) type MintedFace<'f, T> = (&'f geom::Surface<T>, &'f [(geom::Curve3<T>
 /// **An edge's reach at a joint** ([`edge_reach`]): its bound from below,
 /// and its bound from above where one is read ([`geom_brep::ReachBounds`]),
 /// both read when a joint on the singular set asks for the edge's reach,
-/// not only on a Zero: a joint asks for it only there. What the bound from
-/// above left undecided is on the record of a turn that uses it, and of no
-/// other.
-#[derive(Clone)]
+/// not only on a Zero: a joint asks for it only there.
+#[derive(Clone, Copy)]
 pub(crate) struct TurnReach<T: Decide> {
     below: geom_core::Lever<T>,
-    above: KeptBound<geom_core::Lever<T>>,
+    above: Option<geom_core::Lever<T>>,
 }
 
 impl<T: Decide> TurnReach<T> {
@@ -258,7 +254,7 @@ impl<T: Decide> TurnReach<T> {
     pub(crate) fn exact(length: geom_core::Lever<T>) -> Self {
         Self {
             below: length,
-            above: KeptBound::apart(|| Some(length)),
+            above: Some(length),
         }
     }
 
@@ -269,7 +265,7 @@ impl<T: Decide> TurnReach<T> {
     {
         Self {
             below: read.below(),
-            above: KeptBound::apart(|| read.above_now()),
+            above: read.above_now(),
         }
     }
 }
@@ -283,7 +279,7 @@ pub(crate) struct Nearer<T: Decide>([TurnReach<T>; 2]);
 impl<T: Decide> Nearer<T> {
     /// The nearer bound from below.
     pub(crate) fn below(&self) -> geom_core::Lever<T> {
-        let [a, b] = &self.0;
+        let [a, b] = self.0;
         a.below.min(b.below)
     }
 
@@ -295,8 +291,8 @@ impl<T: Decide> Nearer<T> {
 
 impl<T: Decide> geom_brep::ReadAbove<T> for Nearer<T> {
     fn above(&self) -> Option<geom_core::Lever<T>> {
-        let [a, b] = &self.0;
-        match (a.above.read(), b.above.read()) {
+        let [a, b] = self.0;
+        match (a.above, b.above) {
             (Some(a), Some(b)) => Some(a.min(b)),
             (Some(one), None) | (None, Some(one)) => Some(one),
             (None, None) => None,
@@ -383,9 +379,7 @@ impl<'a, T: Decide> JointSides<'a, T> {
 ///   only the split vertex, a child's own end), and a neighbour as the
 ///   body holds it, whose faces only gain that vertex;
 /// - a site mint reads the face it mints as the door leaves it, alone:
-///   the vertices of its loops, less those of a loop that a null edge
-///   holds open, whose section's chord may yet part them from the edge
-///   ([`site_rows`]).
+///   the vertices of its loops ([`site_rows`]).
 ///
 /// So a door's bound from below is the finished edge's or shorter, and a
 /// turn a door decides on it is one tier 3 decides the same way: a
@@ -406,11 +400,9 @@ pub(super) fn edge_reach<T: Decide>(
     let points: Vec<_> = points.into_iter().collect();
     let below = crate::wedge_reach::reach_over(carrier, (t0, t1), points.iter().copied());
     let at = carrier.mid_point(t0, t1);
-    let above = KeptBound::apart(|| {
-        // cover-reader: refuses — the cover is the reach's bound from above (geom_brep::ReachBounds), read where the bound from below reads a Zero, and for a turn's reach wherever a joint on the singular set asks for it; the door reads it only on a Zero, and a reading's sign does not move with its lever, so a looser cover turns that Zero into a definite sign at the bound from above, a straddle the door refuses, never a different granted sign
-        crate::cover::minted_face_cover(face.0, face.1, &points, band)
-            .map(|cover| geom_brep::ExtentBall::of_cover_from(Some(&cover), at).lever())
-    });
+    // cover-reader: refuses — the cover is the reach's bound from above (geom_brep::ReachBounds), read where the bound from below reads a Zero, and for a turn's reach wherever a joint on the singular set asks for it; the door reads it only on a Zero, and a reading's sign does not move with its lever, so a looser cover turns that Zero into a definite sign at the bound from above, a straddle the door refuses, never a different granted sign
+    let above = crate::cover::minted_face_cover(face.0, face.1, &points, band)
+        .map(|cover| geom_brep::ExtentBall::of_cover_from(Some(&cover), at).lever());
     TurnReach { below, above }
 }
 
@@ -522,7 +514,7 @@ pub enum SingularMiss {
     /// stays itself): the turn about that point and the face's side of it
     /// have no reading on a spline chart yet, so the case refuses as
     /// unbuilt
-    /// (`work/splinewall/a-closed-collapsed-side-has-no-turn-or-side-reading.md`).
+    /// (`work/charttail/a-closed-collapsed-side-has-no-turn-or-side-reading.md`).
     ClosedSide,
 }
 
@@ -595,15 +587,15 @@ pub(crate) enum PinMiss {
     /// The image meets the predecessor's exit on no lift: its gap sits
     /// on a mark, or a spline chart's gap is definite.
     Discontinuity,
-    /// A spline chart's gap is not shown closed where an image the joint joins is
+    /// A spline chart's gap is definite where an image the joint joins is
     /// a fit ([`Pcurve::Fitted`]), and within what the fits' checks
-    /// bounded ([`spline_gap_closes`]): another fit its check
+    /// bounded ([`fit_gap_within_allowance`]): another fit its check
     /// admits could close it, so the gap is the drawn fits' and not shown
     /// the model's (DL5.2). The lane's frontier. A gap past that allowance
     /// is [`PinMiss::Discontinuity`].
     FitGap,
-    /// A decision escalated, and what it passes on.
-    Escalated(Indeterminate, UndecidedPcurve),
+    /// A decision escalated.
+    Escalated(Indeterminate),
     /// The joint is on a spline net closed in `v` whose whole `v` sweep
     /// moves a point within the band (`PcurveJointRead::VStretch` undecided,
     /// [`net_reach`]), or whose `u` sweep does on a net closed in `u`
@@ -977,11 +969,7 @@ pub(super) fn joint_refusal(half_edge: HalfEdgeKey, miss: PinMiss) -> PcurveMint
     match miss {
         PinMiss::Discontinuity => PcurveMintError::LoopDiscontinuity { half_edge },
         PinMiss::FitGap => PcurveMintError::FitGap { half_edge },
-        PinMiss::Escalated(cause, asks) => PcurveMintError::Escalated {
-            half_edge,
-            cause,
-            asks,
-        },
+        PinMiss::Escalated(cause) => PcurveMintError::Escalated { half_edge, cause },
         PinMiss::NetStretchUndecided(cause) => {
             PcurveMintError::NetStretchUndecided { half_edge, cause }
         }
@@ -1174,7 +1162,7 @@ pub(super) fn singular_at<T: Decide>(
     }
     match decide(
         PcurveJointRead::PoleJoint,
-        net_reach(chart.surface(), payload, NetChannel::U),
+        net_reach(chart, payload, NetChannel::U),
         band,
     ) {
         Ok(Sign::Zero) => Singular::Collapsed,
@@ -1223,16 +1211,13 @@ fn side_walked<T: Decide>(
     entry: geom_core::Point2<T>,
     band: Band,
 ) -> Result<SideWalk, PinMiss> {
-    let (Some(net), Some((sup_u, sup_v))) = (
-        chart.surface().spline_chart(),
-        geom_brep::chart_stretch_ends(chart.surface()),
-    ) else {
+    let Some(net) = chart.surface().spline_chart() else {
         return Ok(SideWalk::Off);
     };
     let held = |side: geom_brep::ChartSide, p: geom_core::Point2<T>| {
         let (domain, at, arm) = match side.fixed {
-            ChartAxis::U => (net.knot_values_u().domain(), p.x, sup_u),
-            ChartAxis::V => (net.knot_values_v().domain(), p.y, sup_v),
+            ChartAxis::U => (net.knot_values_u().domain(), p.x, chart_u_arm(chart)),
+            ChartAxis::V => (net.knot_values_v().domain(), p.y, v_meter(chart)),
         };
         let value = match side.end {
             geom_brep::ChartEnd::Low => domain.0,
@@ -1240,11 +1225,11 @@ fn side_walked<T: Decide>(
         };
         match decide(
             PcurveJointRead::SideEnd,
-            Margin::metered_sup_between(at - value, arm),
+            Margin::metered_sup(at - value, arm),
             band,
         ) {
             Ok(sign) => Ok(sign == Sign::Zero),
-            Err(cause) => Err(PinMiss::Escalated(cause.erased(), UndecidedPcurve::Side)),
+            Err(cause) => Err(PinMiss::Escalated(cause.erased())),
         }
     };
     let sides: Vec<geom_brep::ChartSide> = geom_brep::ssi::boundary::SIDES
@@ -1294,23 +1279,10 @@ pub(crate) fn singular_ends<T: Decide>(
     surface: &Surface<T>,
     band: Band,
 ) -> geom_brep::SingularEnds {
-    let ends = || super::mint::edge_vertex_points(body, half_edge);
-    singular_ends_at(ends, carrier, surface, band)
-}
-
-/// [`singular_ends`] of an edge whose vertices' points are `ends`, in its
-/// `he_plus` order, read only where the pair reads a stated end: for a
-/// door that moves an end before the image is written.
-pub(super) fn singular_ends_at<T: Decide>(
-    ends: impl FnOnce() -> (geom_core::Point3<T>, geom_core::Point3<T>),
-    carrier: &geom::Curve3<T>,
-    surface: &Surface<T>,
-    band: Band,
-) -> geom_brep::SingularEnds {
     if !geom_brep::reads_singular_ends(carrier, surface) {
         return geom_brep::SingularEnds::default();
     }
-    let (start, end) = ends();
+    let (start, end) = super::mint::edge_vertex_points(body, half_edge);
     geom_brep::SingularEnds {
         start: on_a_pole(carrier, surface, start, band),
         end: on_a_pole(carrier, surface, end, band),
@@ -1350,43 +1322,35 @@ pub(crate) fn has_singular_set<T: geom_core::Real>(surface: &Surface<T>) -> bool
 }
 
 /// The first channel's lever **at a joint**, read off the joint's
-/// vertex: on an azimuth chart, the azimuth's rate at the vertex
-/// ([`azimuth_rate_at`]), exact there and so a sup; on
+/// vertex: on an azimuth chart, the vertex's distance from the chart's
+/// axis ([`axis_distance`]), exact at the vertex and so a sup there; on
 /// a plane or a spline chart, [`chart_u_arm`]'s rate.
-pub(crate) fn joint_arm<T: geom_core::SpanLocate>(
+pub(crate) fn joint_arm<T: Real>(
     chart: DescribedChart<'_, T>,
     vertex: geom_core::Point3<T>,
 ) -> SupSpeed<T> {
-    azimuth_rate_at(chart, vertex).map_or_else(|| chart_u_arm(chart), SupSpeed::new)
+    axis_distance(chart, vertex).map_or_else(|| chart_u_arm(chart), SupSpeed::new)
 }
 
-/// The rate of an azimuth chart's `u` at a vertex, in metres per radian:
-/// the vertex's distance from the chart's axis — cylinder `r`, sphere `r·|cos v|`, spheroid `a·|cos v|`, torus `R + r·cos v`, cone `|v·sin α|`, each at
+/// A vertex's distance from an azimuth chart's axis — cylinder `r`,
+/// sphere `r·|cos v|`, torus `R + r·cos v`, cone `|v·sin α|`, each at
 /// the vertex, but computed from the vertex point rather than from a
-/// stored latitude — and on an elliptic cylinder, which turns about no
-/// axis, the length of the section's semi-diameter conjugate to the one at
-/// the vertex. `None` on a plane or a spline chart, which has no azimuth.
-fn azimuth_rate_at<T: Real>(
-    chart: DescribedChart<'_, T>,
-    vertex: geom_core::Point3<T>,
-) -> Option<T> {
+/// stored latitude. `None` on a plane or a spline chart, which has no
+/// axis.
+fn axis_distance<T: Real>(chart: DescribedChart<'_, T>, vertex: geom_core::Point3<T>) -> Option<T> {
     let off_axis = |origin: geom_core::Point3<T>, axis: geom_core::UnitVec3<T>| {
         geom::Line { origin, dir: axis }.distance(vertex)
     };
     match *chart.surface() {
         Surface::Cylinder { radius, .. } => Some(radius.get()),
-        Surface::EllipticCylinder { .. } => {
-            Some(geom_brep::curvature_lever_arm(chart.surface(), vertex).length())
-        }
         Surface::Sphere { frame, .. }
-        | Surface::Spheroid { frame, .. }
         | Surface::Torus { frame, .. }
         | Surface::Spindle { frame, .. } => {
             let (center, axis) = (frame.origin(), frame.axis_unit());
             Some(off_axis(center, axis))
         }
-        Surface::Cone(cone) => {
-            let (apex, axis) = (cone.apex(), cone.axis_unit());
+        Surface::Cone { frame, .. } => {
+            let (apex, axis) = (frame.origin(), frame.axis_unit());
             Some(off_axis(apex, axis))
         }
         Surface::Plane { .. } | Surface::Nurbs(_) | Surface::Approx(_) => None,
@@ -1546,7 +1510,7 @@ fn singular_turn<T: Decide>(
     match turn_at_reach(shifted, &nearer, band) {
         Ok(k) => Ok((k, twin)),
         Err(stop) => match stop.miss {
-            BranchMiss::Undecided(cause) => Err(PinMiss::Escalated(cause, UndecidedPcurve::Side)),
+            BranchMiss::Undecided(cause) => Err(PinMiss::Escalated(cause)),
             BranchMiss::OnMark(_) => {
                 let wraps = Deck {
                     u: -step,
@@ -1626,7 +1590,7 @@ fn apex_side<T: Decide>(
         Ok(Some(geom_core::NonzeroSign::Positive)) => Ok(false),
         Ok(Some(geom_core::NonzeroSign::Negative)) => Ok(true),
         Ok(None) => Err(PinMiss::Singular(SingularMiss::CuspUnsided)),
-        Err(cause) => Err(PinMiss::Escalated(cause, UndecidedPcurve::Side)),
+        Err(cause) => Err(PinMiss::Escalated(cause)),
     }
 }
 
@@ -1669,8 +1633,16 @@ fn half_turn_off<T: Decide>(
         Ok(Sign::Positive) => Ok(false),
         Ok(Sign::Negative) => Ok(true),
         Ok(Sign::Zero) => Err(PinMiss::Singular(SingularMiss::NoLever)),
-        Err(cause) => Err(PinMiss::Escalated(cause.erased(), UndecidedPcurve::Side)),
+        Err(cause) => Err(PinMiss::Escalated(cause.erased())),
     }
+}
+
+/// A chart's axis, as a line: the axis its azimuth turns about. `None`
+/// on a chart with no azimuth.
+fn chart_axis<T: Real>(chart: DescribedChart<'_, T>) -> Option<geom::Line<T>> {
+    geom::ChartInverse::of(chart.surface())
+        .ok()
+        .map(|inverse| inverse.frame().axis_line())
 }
 
 /// **Which nappe of a cone an edge leaves its apex on**: `true` for
@@ -1685,10 +1657,9 @@ fn apex_nappe<T: Decide>(
     edge: EdgeEnd<'_, T>,
     band: Band,
 ) -> Result<bool, PinMiss> {
-    let Some(cone) = chart.surface().cone() else {
-        unreachable!("only a cone's chart has an apex of two nappes")
+    let Some(axis) = chart_axis(chart) else {
+        unreachable!("a cone's chart has an axis")
     };
-    let axis = cone.apex_frame().axis_line();
     let far = axis.height(edge.carrier.eval(edge.far));
     let mid = axis.height(edge.carrier.mid_point(edge.at, edge.far));
     let height = (mid.abs() - far.abs()).select_le_zero(far, mid);
@@ -1696,7 +1667,7 @@ fn apex_nappe<T: Decide>(
         Ok(Sign::Positive) => Ok(true),
         Ok(Sign::Negative) => Ok(false),
         Ok(Sign::Zero) => Err(PinMiss::Singular(SingularMiss::NoNappe)),
-        Err(cause) => Err(PinMiss::Escalated(cause.erased(), UndecidedPcurve::Side)),
+        Err(cause) => Err(PinMiss::Escalated(cause.erased())),
     }
 }
 
@@ -1900,7 +1871,7 @@ pub(super) fn decide_joint<T: Decide>(
         // A decided refusal stays itself; only a reading the marks leave
         // undecided is the side's unbuilt turn.
         return by(ordinary).map_err(|miss| match miss {
-            PinMiss::Escalated(..) => PinMiss::Singular(SingularMiss::ClosedSide),
+            PinMiss::Escalated(_) => PinMiss::Singular(SingularMiss::ClosedSide),
             decided => decided,
         });
     }
@@ -1936,7 +1907,7 @@ fn decide_joint_by<T: Decide>(
     let m = match (rule, u_period) {
         (AzimuthRule::Marks, Some(p)) => marks(p).map_err(PinMiss::from)?,
         (AzimuthRule::MarksNearPole(cause), Some(p)) => {
-            marks(p).map_err(|_| PinMiss::Escalated(cause, UndecidedPcurve::Side))?
+            marks(p).map_err(|_| PinMiss::Escalated(cause))?
         }
         // The turn's periods, and its twin bit as an odd step.
         (AzimuthRule::OnSingularSet(which), _) => {
@@ -1995,7 +1966,7 @@ fn decide_joint_by<T: Decide>(
             };
             match decide(
                 PcurveJointRead::VStretch,
-                net_reach(surface, payload, NetChannel::V),
+                net_reach(chart, payload, NetChannel::V),
                 band,
             ) {
                 Ok(Sign::Positive) => period
@@ -2040,18 +2011,12 @@ fn decide_joint_by<T: Decide>(
             arrived_fit.then(|| geom_brep::FitAllowance::of(band)),
             geom_brep::FitAllowance::of_image(image, band),
         ]);
-        let Some(net) = surface.spline_chart() else {
-            unreachable!("a chart-space gap is a spline chart's")
-        };
-        let step = JointStep {
-            chart,
-            net,
-            exit: prev,
-            entry,
-            closed: [u_period.is_some(), periods.v.is_some()],
-            free,
-        };
-        spline_gap_closes(&step, fits.map(|fits| (fits, rounding)), band)?;
+        spline_gap_closes(chart, entry, prev, free, band).or_else(|miss| match (miss, fits) {
+            (PinMiss::Discontinuity, Some(fits)) => {
+                fit_gap_within_allowance(chart, entry, prev, free, (fits, rounding), band)
+            }
+            (other, _) => Err(other),
+        })?;
     }
     Ok(Deck {
         u: ku,
@@ -2108,10 +2073,10 @@ pub(super) fn decide_plain_joint_from<T: Decide>(
     };
     // `u_ref·cos + v_ref·sin` over the chart's orthonormal frame, or `x̂`:
     // unit over the reals.
-    let arrived = geom::Curve3::line(vertex, geom_core::UnitVec3::along(along(prev.x)));
+    let arrived = geom::Curve3::line(vertex, geom_core::UnitVec3::checked(along(prev.x)));
     let leaving = geom::Curve3::line(
         vertex,
-        geom_core::UnitVec3::along(along(image.eval(entry_t).x)),
+        geom_core::UnitVec3::checked(along(image.eval(entry_t).x)),
     );
     let reach = || {
         Some(TurnReach::exact(geom_core::Lever::curvature_radius(
@@ -2159,7 +2124,7 @@ pub(super) fn entry_exit<T: Copy>(plus: bool, t0: T, t1: T) -> (T, T) {
 impl From<BranchMiss> for PinMiss {
     fn from(miss: BranchMiss) -> Self {
         match miss {
-            BranchMiss::Undecided(cause) => Self::Escalated(cause, UndecidedPcurve::Side),
+            BranchMiss::Undecided(cause) => Self::Escalated(cause),
             BranchMiss::OnMark(_) => Self::Discontinuity,
         }
     }
@@ -2378,279 +2343,99 @@ pub(crate) fn branches_astride_as<N: geom_core::decision::Names, T: Decide>(
     Ok([j, j + 1])
 }
 
-/// **The straight chart step of a spline chart's joint**, from the
-/// predecessor's exit to the entry. The joint meets where the step is
-/// short in the model.
-///
-/// **Its length is held from both sides.** The chart's sup stretch times
-/// the gap on a channel bounds that channel's share from above, and can
-/// show it within ε, never past it: where the chart is slow beside the
-/// joint, or its channels run nearly along each other, a gap past the band
-/// there can be a step far within it. The distance between two points of the
-/// step, evaluated on the chart, bounds the length from below, as a path is
-/// no shorter than its chord. The two are one decision
-/// ([`geom_core::k_stats::decide_measured`]).
-///
-/// A free channel is held at the exit's value: its share is not asked, and
-/// its gap does not enter the length measured.
-pub(super) struct JointStep<'c, T: Real> {
-    pub(super) chart: DescribedChart<'c, T>,
-    /// The chart's net.
-    pub(super) net: &'c geom::NurbsSurface<T>,
-    pub(super) exit: geom_core::Point2<T>,
-    pub(super) entry: geom_core::Point2<T>,
-    /// The channels (`[u, v]`) that the net closes in.
-    pub(super) closed: [bool; 2],
-    /// The channels along the collapsed sides that the joint walks
-    /// ([`side_walked`]), where every value names the one point.
-    pub(super) free: [bool; 2],
-}
-
-/// The least share of the whole net's stretch that a step's own box is read
-/// at ([`JointStep::near`]). **A loop's step may stand open in the chart by
-/// no more than 16 times what the whole chart's stretch allows**, because the
-/// chart's readers (the winding, a point's side, the trim, the area) take the
-/// loop as closed. It is a choice about the chart's shape, below which the
-/// chart is nearer to collapsing there than to being uneven, and pads no
-/// rounding. What those readers make of a loop open by the most it lets
-/// through is held by `spline_region_rows`.
-const LEAST_OF_WHOLE: f64 = 1.0 / 16.0;
-
-impl<T: Decide> JointStep<'_, T> {
-    /// The gap on each channel.
-    fn gaps(&self) -> [T; 2] {
-        [self.entry.x - self.exit.x, self.entry.y - self.exit.y]
-    }
-
-    /// A lower bound on the step's length: the greatest distance between
-    /// two of its points on one lap of the chart ([`geom_brep::by_lap`]).
-    /// The step's ends are points of it like the others, so an exit past a
-    /// seam is read past it, and the parts between show a step that comes
-    /// back to where it began. Where no two points are on one lap nothing is
-    /// measured, and the gap stays open.
-    pub(super) fn reach(&self) -> T {
-        let from = self.exit;
-        #[cfg(test)]
-        let from = if super::mint::mutants::joint_exit_held() {
-            let (u, v) = (
-                self.net.knot_values_u().domain(),
-                self.net.knot_values_v().domain(),
-            );
-            geom_core::Point2::new(from.x.max(u.0).min(u.1), from.y.max(v.0).min(v.1))
-        } else {
-            from
-        };
-        let to = geom_core::Point2::new(
-            if self.free[0] { from.x } else { self.entry.x },
-            if self.free[1] { from.y } else { self.entry.y },
-        );
-        // The step's ends as they are stated: a sum could carry one a
-        // rounding past a seam.
-        let path: Vec<_> = (0..=geom_brep::MEASURED_PARTS)
-            .map(|k| {
-                if k == geom_brep::MEASURED_PARTS {
-                    return to;
-                }
-                let share = T::integer(k) / T::integer(geom_brep::MEASURED_PARTS);
-                from + (to - from) * share
-            })
-            .collect();
-        let mut reach = T::zero();
-        for points in geom_brep::by_lap(self.net, self.closed, &path) {
-            for (i, p) in points.iter().enumerate() {
-                for q in &points[i + 1..] {
-                    reach = reach.max(p.distance(*q));
-                }
-            }
-        }
-        reach
-    }
-
-    /// Whether the step is within `band`, each gap less the `rounding` it
-    /// may hold, a chart length: `Zero` where every channel's share is
-    /// shown so, `Positive` where the step is measured past it.
-    ///
-    /// **One decision a channel, over two quantities**: from above the
-    /// channel's own share of the step, from below the whole step. A share
-    /// alone is never measured, and the whole step past the band is a gap
-    /// whichever channel makes it. The shares are not summed, so a step
-    /// closes where each is within the band. A margin printed can so be less
-    /// than the step, where the step is longer than the share.
-    ///
-    /// **The chart's stretch is read over the whole net first, and over the
-    /// step's own box where that leaves the step open** ([`Self::near`]).
-    /// Both are upper bounds, and a definite gap is measured without either,
-    /// so the second read can only close a step that the first left open:
-    /// which is read first changes no answer.
-    pub(super) fn decide(
-        &self,
-        name: PcurveJointRead,
-        rounding: T,
-        band: Band,
-    ) -> Result<Sign, Indeterminate> {
-        let Some(whole) = geom_brep::chart_stretch_ends(self.chart.surface()) else {
-            unreachable!("a net's step is on a spline chart")
-        };
-        let read = self.decide_by(name, rounding, band, whole);
-        #[cfg(test)]
-        if super::mint::mutants::joint_box_unread() {
-            return read;
-        }
-        match read {
-            Ok(sign) => Ok(sign),
-            Err(open) => match self.near(whole) {
-                Some(near) => self.decide_by(name, rounding, band, near),
-                None => Err(open),
-            },
-        }
-    }
-
-    /// The chart's stretch over the box that the exit and the entry span,
-    /// which holds the way between them, `whole` being the net's.
-    ///
-    /// **No less than [`LEAST_OF_WHOLE`] of the whole net's on a channel**,
-    /// so the gap that closes in the chart is at most so many times the one
-    /// that the whole net's stretch closes. Beside a side that has nearly
-    /// collapsed the chart has next to no speed, and a step across all of it
-    /// is within the band in the model while the loop stands open in the
-    /// chart, where its readers walk it: that joint stays undecided.
-    ///
-    /// A channel the net does not close in is held to the net's side, as an
-    /// evaluation past it is. `None`, and the whole net's stretch stands, for
-    /// a step past a seam, which runs on more than one lap of the chart, and
-    /// where a bound is not read over the net or over the box
-    /// ([`geom::NurbsSurface::stretch_sup_over`]).
-    fn near(
-        &self,
-        whole: (geom_core::SupSpeedEnds, geom_core::SupSpeedEnds),
-    ) -> Option<(geom_core::SupSpeedEnds, geom_core::SupSpeedEnds)> {
-        let side = |axis: usize, (exit, entry): (T, T), (lo, hi): (T, T)| {
-            let ends = |x: T| x.structure_ends().map(geom_core::Ends::pair);
-            let ((a0, a1), (b0, b1)) = (ends(exit)?, ends(entry)?);
-            let ((_, lo), (hi, _)) = (ends(lo)?, ends(hi)?);
-            let (from, to) = (a0.min(b0), a1.max(b1));
-            if self.closed[axis] && !(lo <= from && to <= hi) {
-                return None;
-            }
-            #[cfg(test)]
-            let to = if super::mint::mutants::joint_box_at_its_foot() {
-                from
-            } else {
-                to
-            };
-            Some((from.clamp(lo, hi), to.clamp(lo, hi)))
-        };
-        let (exit, entry) = (self.exit, self.entry);
-        let u = side(0, (exit.x, entry.x), self.net.knot_values_u().domain())?;
-        let v = side(1, (exit.y, entry.y), self.net.knot_values_v().domain())?;
-        let (near_u, near_v) = self.net.stretch_sup_over(u, v)?;
-        let held = |near: geom_core::SupSpeedEnds, whole: geom_core::SupSpeedEnds| {
-            let least = whole.greatest().get() * LEAST_OF_WHOLE;
-            least
-                .is_finite()
-                .then(|| geom_core::SupSpeed::new(near.greatest().get().max(least)).into())
-        };
-        Some((held(near_u, whole.0)?, held(near_v, whole.1)?))
-    }
-
-    /// [`Self::decide`] at one pair of upper bounds on the chart's stretch
-    /// along the step.
-    fn decide_by(
-        &self,
-        name: PcurveJointRead,
-        rounding: T,
-        band: Band,
-        (sup_u, sup_v): (geom_core::SupSpeedEnds, geom_core::SupSpeedEnds),
-    ) -> Result<Sign, Indeterminate> {
-        let mut open = None;
-        for (axis, sup) in [sup_u, sup_v].into_iter().enumerate() {
-            if self.free[axis] {
-                continue;
-            }
-            let metres = |span: T| Held::read(span) * Held::bound(sup.greatest().get());
-            let within = metres((self.gaps()[axis].abs() - rounding).max(T::zero()));
-            let decided = geom_core::k_stats::decide_measured(
-                name,
-                Margin::held(within).upper_bound(),
-                || {
-                    #[cfg(test)]
-                    if super::mint::mutants::joint_step_unmeasured() {
-                        return T::zero().without_tangent();
-                    }
-                    // Both channels' roundings move an end of the step.
-                    let moved = [chart_u_arm(self.chart), v_meter(self.chart)]
-                        .into_iter()
-                        .fold(T::zero(), |moved, sup| moved + sup.to_meters(rounding));
-                    (self.reach() - moved).without_tangent()
-                },
-                band,
-            );
-            match decided {
-                Ok(read) if read.sign == Sign::Zero => {}
-                Ok(_) => return Ok(Sign::Positive),
-                Err(cause) => {
-                    open.get_or_insert(cause.erased());
-                }
-            }
-        }
-        open.map_or(Ok(Sign::Zero), Err)
-    }
-}
-
-/// **A spline chart's joint gap**: the entry and the predecessor's exit
-/// agree within ε along the joint's step ([`JointStep`]). A net
-/// can fold, so on a spline chart a 3-D coincidence does not name the
-/// sheet, and the joint states its chart-space gap ([`decide_joint`]).
-///
-/// **Where a fit stands on the joint** (`fits`, the allowance of the ones
-/// on it, [`geom_brep::FitAllowance::together`], beside the `rounding` of
-/// the sums the gap was read at) a gap not shown closed is read again
-/// against what the fits' checks bounded (DL5.2): each fit's end is within
-/// its envelope of its carrier's, and its check decided that envelope
-/// within the stored band's zero threshold. A step shown past that and the
-/// band is the body's gap ([`PinMiss::Discontinuity`]); one shown within it
-/// is the drawn fits', the lane's frontier ([`PinMiss::FitGap`]).
-///
-/// The fits' answer stands wherever they give one. Where they give none, the
-/// refusal carries the first question left open: the joint's own, or, where
-/// that one showed a gap, the fits'.
+/// **A spline chart's joint gap**: the entry `entry` and the
+/// predecessor's exit `prev` agree within ε through the chart's sup
+/// stretch on each channel ([`chart_u_arm`], [`v_meter`]) but those
+/// `free` (`[u, v]`), the channels along the collapsed sides the joint
+/// walks ([`side_walked`]), where every value names the one point. A net can fold, so on a spline chart a 3-D
+/// coincidence does not name the sheet, and the joint states its
+/// chart-space gap ([`decide_joint`]).
 ///
 /// # Errors
 ///
-/// [`PinMiss::Discontinuity`] and [`PinMiss::FitGap`] as above,
-/// [`PinMiss::Escalated`] for a gap shown neither way.
+/// [`PinMiss::Discontinuity`] for a definite gap,
+/// [`PinMiss::Escalated`] for an undecided one.
 fn spline_gap_closes<T: Decide>(
-    step: &JointStep<'_, T>,
-    fits: Option<(geom_brep::FitAllowance, T)>,
+    chart: DescribedChart<'_, T>,
+    entry: geom_core::Point2<T>,
+    prev: geom_core::Point2<T>,
+    free: [bool; 2],
     band: Band,
 ) -> Result<(), PinMiss> {
-    let open = |cause| PinMiss::Escalated(cause, UndecidedPcurve::Gap);
-    let own = match step.decide(PcurveJointRead::Continuity, T::zero(), band) {
-        Ok(Sign::Zero) => return Ok(()),
-        Ok(_) => None,
-        Err(cause) => Some(cause),
-    };
-    #[cfg(test)]
-    let fits = fits.filter(|_| own.is_none() || !super::mint::mutants::open_gap_skips_the_fits());
-    let Some((fits, rounding)) = fits else {
-        return Err(own.map_or(PinMiss::Discontinuity, open));
-    };
+    let arm = chart_u_arm(chart);
+    for (free, margin) in free.into_iter().zip([
+        Margin::metered_sup(entry.x - prev.x, arm),
+        Margin::metered_sup(entry.y - prev.y, v_meter(chart)),
+    ]) {
+        if free {
+            continue;
+        }
+        match decide(PcurveJointRead::Continuity, margin, band) {
+            Ok(Sign::Zero) => {}
+            Ok(Sign::Positive | Sign::Negative) => return Err(PinMiss::Discontinuity),
+            Err(cause) => return Err(PinMiss::Escalated(cause.erased())),
+        }
+    }
+    Ok(())
+}
+
+/// **A definite spline joint gap where a fit stands on the joint**
+/// ([`spline_gap_closes`] answered [`PinMiss::Discontinuity`]), read
+/// again against what the fits' checks bounded (DL5.2): each fit's end is
+/// within its envelope of its carrier's, and its check decided that
+/// envelope within the stored band's zero threshold, and `fits` is the
+/// allowance of the ones on this joint
+/// ([`geom_brep::FitAllowance::together`]). A gap past that and the band
+/// reads as the body's ([`PinMiss::Discontinuity`]); one within it as the
+/// drawn fits', the lane's frontier ([`PinMiss::FitGap`]); an undecided
+/// read escalates.
+///
+/// **The allowance is how far another admitted fit could move the gap on
+/// an isometric chart alone.** It is a length in the model, and the gap
+/// is a chart displacement metered by the chart's largest stretch, so
+/// where the chart stretches unevenly a fit moves the metered gap by its
+/// allowance times the largest stretch over the least. A gap one fit
+/// could close can read as the body's there, a refusal that names the
+/// wrong cause
+/// (`work/scalar/a-joint-gap-at-a-fit-is-padded-as-if-the-chart-were-isometric.md`).
+fn fit_gap_within_allowance<T: Decide>(
+    chart: DescribedChart<'_, T>,
+    entry: geom_core::Point2<T>,
+    prev: geom_core::Point2<T>,
+    free: [bool; 2],
+    (fits, rounding): (geom_brep::FitAllowance, T),
+    band: Band,
+) -> Result<(), PinMiss> {
+    // The band moved out by the fits' allowance: a gap is the body's only
+    // past both.
+    let padded = fits.clearance_band(band);
     #[cfg(test)]
     if super::mint::mutants::every_fit_gap_is_fit_gap() {
         return Err(PinMiss::FitGap);
     }
-    // The band moved out by the fits' allowance: a gap is the body's only
-    // past both, and past the sums' rounding.
-    let padded = fits.clearance_band(band);
-    Err(
-        match step.decide(PcurveJointRead::FitGap, rounding, padded) {
-            #[cfg(test)]
-            Ok(Sign::Zero) if super::mint::mutants::fit_gap_as_defect() => PinMiss::Discontinuity,
-            Ok(Sign::Zero) => PinMiss::FitGap,
-            Ok(_) => PinMiss::Discontinuity,
-            Err(cause) => open(own.unwrap_or(cause)),
-        },
-    )
+    let arm = chart_u_arm(chart);
+    // The gap less the sums' rounding: a defect is claimed only where
+    // the gap is past the band, the allowance and the rounding. A gap
+    // the rounding could hold within the allowance reads as the lane's
+    // frontier, a refusal either way.
+    for (free, gap) in free.into_iter().zip([
+        Margin::metered_sup((entry.x - prev.x).abs() - rounding, arm),
+        Margin::metered_sup((entry.y - prev.y).abs() - rounding, v_meter(chart)),
+    ]) {
+        if free {
+            continue;
+        }
+        let sign = decide(PcurveJointRead::FitGap, gap, padded)
+            .map_err(|e| PinMiss::Escalated(e.erased()))?;
+        if sign == Sign::Positive {
+            return Err(PinMiss::Discontinuity);
+        }
+    }
+    #[cfg(test)]
+    if super::mint::mutants::fit_gap_as_defect() {
+        return Err(PinMiss::Discontinuity);
+    }
+    Err(PinMiss::FitGap)
 }
 
 /// **Whether a joint's azimuth integer was decided with room** past the
@@ -2673,8 +2458,7 @@ fn spline_gap_closes<T: Decide>(
 /// the quarter chord, whose factor is at most `1/2`, by at most `ε`: the
 /// band is read padded by that `ε`. Anything else refuses — the
 /// conservative side. On a sphere that admits `d > 2√2·(K + 1)·ε`; on a
-/// cylinder, cone or torus, `d > 2·(K + 1)·ε`, `d` an elliptic cylinder's
-/// shorter semi-axis.
+/// cylinder, cone or torus, `d > 2·(K + 1)·ε`.
 ///
 /// A chart with no period decides no integer. A spline chart is exempt:
 /// each of its joints already decided its lifted chart-space gap within
@@ -2692,15 +2476,9 @@ pub(super) fn joint_has_room<T: Decide>(
     let Some(period) = u_period else {
         return true;
     };
-    // A periodic chart with no azimuth is a spline chart, exempt above.
-    let distance = match *chart.surface() {
-        // Two points of an ellipse a quarter or half turn apart are at
-        // least the chord apart that its shorter semi-axis's circle has.
-        Surface::EllipticCylinder { section, .. } => section.least(),
-        _ => match azimuth_rate_at(chart, vertex) {
-            Some(distance) => distance,
-            None => return true,
-        },
+    // A periodic chart with no axis is a spline chart, exempt above.
+    let Some(distance) = axis_distance(chart, vertex) else {
+        return true;
     };
     // The step the walk decided this joint's integer in.
     let step = orbit.step(period).length();
@@ -2714,39 +2492,6 @@ pub(super) fn joint_has_room<T: Decide>(
     )
 }
 
-#[cfg(test)]
-mod azimuth_rate_rows {
-    use super::{DescribedChart, azimuth_rate_at};
-    use geom_core::{Point3, Tol, Vec3};
-
-    /// **A vertex's azimuth rate is its chart's `|∂S/∂u|` there**: on a
-    /// spheroid its parallel's radius, and not its equator's; on an elliptic
-    /// cylinder neither semi-axis nor its distance from the axis.
-    #[test]
-    fn a_vertex_reads_its_charts_azimuth_rate() {
-        let frame = geom::Frame::new(Point3::new(1.0, 0.0, 2.0), Vec3::unit_z(), Vec3::unit_x());
-        let spheroid: geom::Surface<f64> = geom::Surface::Spheroid {
-            frame,
-            radii: geom::SpheroidRadii::fixture(2.0, 0.5, Tol::witness()),
-        };
-        let oval = geom::Surface::EllipticCylinder {
-            frame,
-            section: geom::SectionAxes::fixture(2.0, 0.2, Tol::witness()),
-        };
-        for s in [spheroid, oval] {
-            for (u, v) in [(0.0, 0.0), (0.6, 0.8), (1.5, -1.4)] {
-                let got = azimuth_rate_at(DescribedChart::of(&s), s.eval(u, v));
-                let want = s.deriv_u(u, v).norm();
-                assert!(
-                    got.is_some_and(|d| (d - want).abs() < 1e-14),
-                    "{:?} at ({u}, {v}): {got:?}, {want}",
-                    s.kind()
-                );
-            }
-        }
-    }
-}
-
 /// **The turn's reach, between its two edges' reaches**: the rows that
 /// hold the turn on the mark to both bounds, and the nearer of two
 /// reaches to the nearer of the two bounds from above.
@@ -2757,7 +2502,7 @@ mod turn_reach_rows {
     use geom_core::test_support::fixture_lever;
     use geom_core::{Band, Lever, Tol};
 
-    use super::{BranchMiss, KeptBound, Nearer, TurnReach, turn_at_reach};
+    use super::{BranchMiss, Nearer, TurnReach, turn_at_reach};
 
     fn band() -> Band {
         Band::linear(Tol::witness()).unwrap()
@@ -2766,7 +2511,7 @@ mod turn_reach_rows {
     fn reach(below: f64, above: Option<f64>) -> TurnReach<f64> {
         TurnReach {
             below: fixture_lever(below),
-            above: KeptBound::apart(|| above.map(fixture_lever)),
+            above: above.map(fixture_lever),
         }
     }
 
@@ -2782,32 +2527,6 @@ mod turn_reach_rows {
         assert_eq!(one.above().map(Lever::length), Some(10.0));
         let none = Nearer([reach(1.0, None), reach(3.0, None)]);
         assert_eq!(none.above().map(Lever::length), None);
-    }
-
-    /// **What a bound from above left undecided is on the record of a turn
-    /// that uses it**, and of no other: a definite turn is decided at the bound
-    /// from below. Red where the bound records as it is read, and where it is
-    /// used in silence.
-    #[test]
-    fn an_open_bound_from_above_stands_on_the_turn_that_uses_it() {
-        use geom_core::k_stats::{decide, detached};
-        let open = || {
-            let gap = f64::midpoint(band().zero(), band().escalate());
-            let holds = crate::cover::CoverRead::HoldsPoint;
-            decide(holds, geom_core::Margin::of(gap), band()).unwrap_err();
-            Some(fixture_lever(2.0))
-        };
-        for (off, left) in [(1.0, 0), (0.0, 2)] {
-            let (_, log) = detached(|| {
-                let [a, b] = [1.0, 1.0].map(|below| TurnReach {
-                    below: fixture_lever(below),
-                    above: KeptBound::apart(open),
-                });
-                let turn = turn_at_reach(core::f64::consts::PI + off, &Nearer([a, b]), band());
-                assert_eq!(turn.is_ok(), off != 0.0, "{off}");
-            });
-            assert_eq!(log.recorded().escalations.len(), left, "{off}");
-        }
     }
 
     /// **A turn on the mark stands only where the bound from above reads
@@ -2835,7 +2554,7 @@ mod turn_reach_rows {
                 ..
             }) => assert_eq!(
                 cause.predicate,
-                crate::pcurves::decision::PcurveJointRead::SingularTurnStraddle.erased()
+                Some(crate::pcurves::decision::PcurveJointRead::SingularTurnStraddle.erased())
             ),
             other => panic!("a straddle of the mark, got {other:?}"),
         }
@@ -2846,7 +2565,7 @@ mod turn_reach_rows {
                 ..
             }) => assert_eq!(
                 cause.predicate,
-                crate::pcurves::decision::PcurveJointRead::SingularTurn.erased()
+                Some(crate::pcurves::decision::PcurveJointRead::SingularTurn.erased())
             ),
             other => panic!("a Zero no bound from above stands behind, got {other:?}"),
         }

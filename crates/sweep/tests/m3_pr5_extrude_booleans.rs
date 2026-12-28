@@ -34,7 +34,10 @@ fn slab(x0: f64, y0: f64, side: f64, z0: f64, height: f64) -> AtRestBody<f64> {
         .unwrap();
     let slab = extrude(
         &validated,
-        Extrusion::straight(height, ExtrudeSide::Along),
+        Extrusion::Distance {
+            depth: height,
+            side: ExtrudeSide::Along,
+        },
         Tol::witness(),
     )
     .unwrap()

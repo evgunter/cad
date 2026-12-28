@@ -27,7 +27,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use geom_core::{Point2, Tol};
-use profile::{PathError, Profile, ProfileLoop, SketchPlane, Start, start};
+use profile::{Open, PathError, Profile, ProfileLoop, SketchPlane, Start};
 
 fn tol() -> Tol {
     Tol::witness()
@@ -38,7 +38,7 @@ fn tol() -> Tol {
 /// arrival leaves it at `theta`, anchored three units along.
 fn bend(theta: f64, radius: f64) -> Result<ProfileLoop<f64>, PathError<f64>> {
     let anchor = Point2::new(4.0 + 3.0 * theta.cos(), 3.0 * theta.sin());
-    start(Point2::new(0.0, 0.0))
+    Open.at(Point2::new(0.0, 0.0))
         .angle(0.0, tol())?
         .fillet(radius, tol())?
         .at(anchor, tol())?

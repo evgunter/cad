@@ -98,8 +98,7 @@ fn cut_ball(z: f64, seed_surface: Surface<f64>, made_surface: Option<Surface<f64
                 r#loop: seed.r#loop,
             },
             b,
-            EdgeCurveSpec::arc_of_circle(geom_brep::StatedCurve::new(cut_circle(z)), 0.0, pi)
-                .unwrap(),
+            EdgeCurveSpec::arc_of_circle(cut_circle(z), 0.0, pi).unwrap(),
             tol,
         )
         .unwrap();
@@ -110,12 +109,7 @@ fn cut_ball(z: f64, seed_surface: Surface<f64>, made_surface: Option<Surface<f64
                 he1: e_rim.he_minus,
                 he2: e_rim.he_plus,
             },
-            EdgeCurveSpec::arc_of_circle(
-                geom_brep::StatedCurve::new(cut_circle(z)),
-                pi,
-                core::f64::consts::TAU,
-            )
-            .unwrap(),
+            EdgeCurveSpec::arc_of_circle(cut_circle(z), pi, core::f64::consts::TAU).unwrap(),
             made_surface.map_or(FaceSurface::Inherit, |surface| FaceSurface::New {
                 surface,
                 sense: geom_brep::FaceSense::ALONG,
@@ -315,8 +309,7 @@ fn a_pole_in_band_of_a_great_circle_cut_is_undecided_on_both_faces() {
                 r#loop: seed.r#loop,
             },
             b,
-            EdgeCurveSpec::arc_of_circle(geom_brep::StatedCurve::new(rim.clone()), 0.0, pi)
-                .unwrap(),
+            EdgeCurveSpec::arc_of_circle(rim.clone(), 0.0, pi).unwrap(),
             tol,
         )
         .unwrap();
@@ -326,12 +319,7 @@ fn a_pole_in_band_of_a_great_circle_cut_is_undecided_on_both_faces() {
                 he1: first.he_minus,
                 he2: first.he_plus,
             },
-            EdgeCurveSpec::arc_of_circle(
-                geom_brep::StatedCurve::new(rim),
-                pi,
-                core::f64::consts::TAU,
-            )
-            .unwrap(),
+            EdgeCurveSpec::arc_of_circle(rim, pi, core::f64::consts::TAU).unwrap(),
             FaceSurface::Inherit,
             tol,
         )
@@ -438,12 +426,7 @@ where
                 r#loop: seed.r#loop,
             },
             point(b),
-            EdgeCurveSpec::arc_of_circle(
-                geom_brep::StatedCurve::new(rim.clone()),
-                lift(0.0),
-                lift(pi),
-            )
-            .unwrap(),
+            EdgeCurveSpec::arc_of_circle(rim.clone(), lift(0.0), lift(pi)).unwrap(),
             tol,
         )
         .unwrap();
@@ -453,8 +436,7 @@ where
                 he1: e_rim.he_minus,
                 he2: e_rim.he_plus,
             },
-            EdgeCurveSpec::arc_of_circle(geom_brep::StatedCurve::new(rim), lift(pi), lift(tau))
-                .unwrap(),
+            EdgeCurveSpec::arc_of_circle(rim, lift(pi), lift(tau)).unwrap(),
             FaceSurface::New {
                 surface: cut_plane(z, false).fixture_at(geom_core::lift::Stated(&lift)),
                 sense: geom_brep::FaceSense::ALONG,

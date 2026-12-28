@@ -18,7 +18,7 @@ use crate::common;
 use pncad::document::Bodies;
 
 use common::asm;
-use pncad::document::{RecipeNodeId, VarId, product};
+use pncad::document::{Frame, RecipeNodeId, VarId, product};
 use pncad::geom_core::Tol;
 use viewer::display::{self, AdmissionFault, DisplayFault};
 use viewer::frame;
@@ -625,12 +625,12 @@ fn two_copies_in_one_space_free_move_as_one() {
         "the shelf it is mated onto is in the same space"
     );
 
-    let probe = editor_core::test_support::shift([0.0, 0.0, 0.05]);
+    let probe = Frame::translation([0.0, 0.0, 0.05]);
     for op in [
         SessionOp::BeginFreeMove { node: bench.post_b },
         SessionOp::PreviewFreeMove {
             node: bench.post_b,
-            frame: probe.into(),
+            frame: probe,
         },
         SessionOp::CommitFreeMove { node: bench.post_b },
     ] {
@@ -639,15 +639,15 @@ fn two_copies_in_one_space_free_move_as_one() {
         assert!(outcome.committed.is_empty(), "a probe commits no edit");
     }
     assert_eq!(
-        viewer::test_support::held_frame(session.display().free_move_of(space)),
-        viewer::test_support::held_frame(Some(&probe)),
+        session.display().free_move_of(space),
+        Some(&probe),
         "the frame is the space's, keyed by it"
     );
     let view = session.display_view();
     for copy in [bench.post_b, bench.shelf_i] {
         assert_eq!(
-            viewer::test_support::held_frame(view.moved_nodes.get(&copy)),
-            viewer::test_support::held_frame(Some(&probe)),
+            view.moved_nodes.get(&copy),
+            Some(&probe),
             "the one frame moves every copy in the space"
         );
     }
@@ -658,14 +658,14 @@ fn two_copies_in_one_space_free_move_as_one() {
 
     // Driven from the other copy, the probe is the same space's: its
     // commit replaces the frame rather than adding a second.
-    let again = editor_core::test_support::shift([0.0, 0.0, 0.07]);
+    let again = Frame::translation([0.0, 0.0, 0.07]);
     for op in [
         SessionOp::BeginFreeMove {
             node: bench.shelf_i,
         },
         SessionOp::PreviewFreeMove {
             node: bench.shelf_i,
-            frame: again.into(),
+            frame: again,
         },
         SessionOp::CommitFreeMove {
             node: bench.shelf_i,
@@ -674,13 +674,10 @@ fn two_copies_in_one_space_free_move_as_one() {
         let outcome = session.perform(op.clone());
         assert!(outcome.refusal.is_none(), "{op:?}: {:?}", outcome.refusal);
     }
+    assert_eq!(session.display().free_move_of(space), Some(&again));
     assert_eq!(
-        viewer::test_support::held_frame(session.display().free_move_of(space)),
-        viewer::test_support::held_frame(Some(&again))
-    );
-    assert_eq!(
-        viewer::test_support::held_frame(session.display_view().moved_nodes.get(&bench.post_b)),
-        viewer::test_support::held_frame(Some(&again)),
+        session.display_view().moved_nodes.get(&bench.post_b),
+        Some(&again),
         "one space, one frame"
     );
 
@@ -734,7 +731,7 @@ fn a_frame_whose_space_empties_into_another_goes_saying_so() {
         SessionOp::BeginFreeMove { node: bench.post_b },
         SessionOp::PreviewFreeMove {
             node: bench.post_b,
-            frame: editor_core::test_support::shift([0.0, 0.0, 0.05]).into(),
+            frame: Frame::translation([0.0, 0.0, 0.05]),
         },
         SessionOp::CommitFreeMove { node: bench.post_b },
     ] {
@@ -838,7 +835,7 @@ fn a_gesture_whose_copy_leaves_the_space_dies_at_the_edit() {
         session
             .perform(SessionOp::PreviewFreeMove {
                 node: bench.post_b,
-                frame: editor_core::test_support::shift([0.0, 0.0, 0.01]).into(),
+                frame: Frame::translation([0.0, 0.0, 0.01]),
             })
             .refusal,
         Some(Refusal::Display(DisplayFault::NoFreeMove))
@@ -938,7 +935,7 @@ fn commit_frame(session: &mut DocSession, instance: RecipeNodeId) {
         SessionOp::BeginFreeMove { node: instance },
         SessionOp::PreviewFreeMove {
             node: instance,
-            frame: editor_core::test_support::shift([0.0, 0.0, 0.05]).into(),
+            frame: Frame::translation([0.0, 0.0, 0.05]),
         },
         SessionOp::CommitFreeMove { node: instance },
     ] {
@@ -1196,7 +1193,7 @@ fn the_probe_gesture_previews_commits_and_draws_visibly_distinct() {
     for dx in [0.02, 0.05] {
         let outcome = session.perform(SessionOp::PreviewFreeMove {
             node: bench.post_b,
-            frame: asm::where_b_stood(editor_core::test_support::shift([dx, 0.0, 0.0])).into(),
+            frame: asm::where_b_stood(Frame::translation([dx, 0.0, 0.0])),
         });
         assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
     }
@@ -1205,10 +1202,8 @@ fn the_probe_gesture_previews_commits_and_draws_visibly_distinct() {
     let committed =
         crate::common::asm::frame_of(&session, bench.post_b).expect("the probe committed");
     assert_eq!(
-        viewer::test_support::held_frame(Some(*committed)),
-        viewer::test_support::held_frame(Some(asm::where_b_stood(
-            editor_core::test_support::shift([0.05, 0.0, 0.0])
-        ))),
+        *committed,
+        asm::where_b_stood(Frame::translation([0.05, 0.0, 0.0])),
         "the commit lands the LAST previewed frame"
     );
 
@@ -1279,14 +1274,14 @@ fn the_probe_gesture_previews_commits_and_draws_visibly_distinct() {
     session.perform(SessionOp::BeginFreeMove { node: bench.post_b });
     session.perform(SessionOp::PreviewFreeMove {
         node: bench.post_b,
-        frame: editor_core::test_support::shift([0.0, 0.0, 0.3]).into(),
+        frame: Frame::translation([0.0, 0.0, 0.3]),
     });
     session.perform(SessionOp::CancelFreeMove);
-    let stands = crate::common::asm::frame_of(&session, bench.post_b).expect("still committed");
-    let stood = asm::where_b_stood(editor_core::test_support::shift([0.05, 0.0, 0.0]));
-    assert!(
-        stands.origin().equals_exactly(stood.origin()),
-        "{stands:?} for {stood:?}"
+    assert_eq!(
+        crate::common::asm::frame_of(&session, bench.post_b)
+            .expect("still committed")
+            .translation,
+        asm::where_b_stood(Frame::translation([0.05, 0.0, 0.0])).translation
     );
 
     // Kept beside the document (IDENTITY DI5, `viewer::layout`): save
@@ -1295,35 +1290,41 @@ fn the_probe_gesture_previews_commits_and_draws_visibly_distinct() {
     session.perform(SessionOp::Save(bench.asm_path.clone()));
     let reopened = asm::open_bench(&bench, tol);
     assert_eq!(
-        viewer::test_support::held_frame(
-            crate::common::asm::frame_of(&reopened, bench.post_b).copied()
-        ),
-        viewer::test_support::held_frame(Some(committed)),
+        crate::common::asm::frame_of(&reopened, bench.post_b).copied(),
+        Some(committed),
         "the committed probe reopens"
     );
 }
 
-/// **A free move written with a number that is not finite refuses, and
-/// one written with a turn is admitted**: the probe is any rigid motion,
-/// and a field a person types `inf` into states none. *Breaks if* the
-/// operation drops what was written, or draws under it.
 #[test]
-fn a_preview_written_with_no_finite_number_refuses_typed() {
+fn a_non_rigid_preview_refuses_typed() {
     let tol = Tol::witness();
     let bench = asm::bench("fmrigid", tol);
     let mut session = asm::open_bench(&bench, tol);
     asm::unpin(&mut session, bench.post_b);
     session.perform(SessionOp::BeginFreeMove { node: bench.post_b });
-    for bad in [f64::NAN, f64::INFINITY] {
-        let by = pncad::geom_core::Vec3::new(bad, 0.0, 0.0);
+    for bad in [
+        // A scale: lengths not preserved.
+        Frame {
+            columns: [[2.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]],
+            translation: [0.0; 3],
+        },
+        // A mirror: improper.
+        Frame {
+            columns: [[-1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]],
+            translation: [0.0; 3],
+        },
+        // Non-finite.
+        Frame::translation([f64::NAN, 0.0, 0.0]),
+    ] {
         let outcome = session.perform(SessionOp::PreviewFreeMove {
             node: bench.post_b,
-            frame: pncad::geom_core::RigidMotion::translation(by).into(),
+            frame: bad,
         });
         assert!(
             matches!(
                 outcome.refusal,
-                Some(Refusal::Display(DisplayFault::FrameNotFinite { .. }))
+                Some(Refusal::Display(DisplayFault::NonRigidFrame { .. }))
             ),
             "{:?}",
             outcome.refusal
@@ -1332,14 +1333,8 @@ fn a_preview_written_with_no_finite_number_refuses_typed() {
     // A rotation IS admitted (the probe is any rigid motion).
     let outcome = session.perform(SessionOp::PreviewFreeMove {
         node: bench.post_b,
-        frame: pncad::document::rotate_then_translate(
-            [0.0, 0.0, 1.0],
-            0.5,
-            [0.01, 0.0, 0.0],
-            common::band(),
-        )
-        .expect("a literal axis has a definite direction")
-        .into(),
+        frame: Frame::rotate_then_translate([0.0, 0.0, 1.0], 0.5, [0.01, 0.0, 0.0], common::band())
+            .expect("a literal axis has a definite direction"),
     });
     assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
 }
@@ -1362,7 +1357,7 @@ fn a_mate_that_moves_the_copy_discards_the_probe_value() {
         SessionOp::BeginFreeMove { node: bench.post_b },
         SessionOp::PreviewFreeMove {
             node: bench.post_b,
-            frame: editor_core::test_support::shift([0.04, 0.0, 0.0]).into(),
+            frame: Frame::translation([0.04, 0.0, 0.0]),
         },
         SessionOp::CommitFreeMove { node: bench.post_b },
     ] {
@@ -1519,7 +1514,7 @@ fn a_document_replacement_takes_all_display_state_and_reports_none_of_it() {
         SessionOp::BeginFreeMove { node: bench.post_b },
         SessionOp::PreviewFreeMove {
             node: bench.post_b,
-            frame: editor_core::test_support::shift([0.02, 0.0, 0.0]).into(),
+            frame: Frame::translation([0.02, 0.0, 0.0]),
         },
         SessionOp::CommitFreeMove { node: bench.post_b },
         SessionOp::BeginFreeMove {
@@ -1527,7 +1522,7 @@ fn a_document_replacement_takes_all_display_state_and_reports_none_of_it() {
         },
         SessionOp::PreviewFreeMove {
             node: bench.shelf_i,
-            frame: editor_core::test_support::shift([0.0, 0.03, 0.0]).into(),
+            frame: Frame::translation([0.0, 0.03, 0.0]),
         },
     ] {
         let outcome = session.perform(op.clone());

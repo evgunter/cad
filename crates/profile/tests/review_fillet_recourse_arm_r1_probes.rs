@@ -16,7 +16,7 @@ use profile::path::PathNoCornerReason;
 use profile::{
     ArcSweep, Center, FILLET_ENCLOSING_RECOURSE, FILLET_NO_CORNER_RECOURSE,
     FILLET_TURN_INBAND_RECOURSE, Open, PathError, Profile, ProfileLoop, SketchPlane, Start, Step,
-    TurnLever, replay_guided, replay_recording, start,
+    TurnLever, replay_guided, replay_recording,
 };
 
 fn tol() -> Tol {
@@ -28,7 +28,7 @@ type Built = Result<ProfileLoop<f64>, PathError<f64>>;
 /// The escalation's predicate, or a panic naming what came instead.
 fn escalates_under(err: &PathError<f64>, what: &str) -> geom_core::Predicate {
     match err {
-        PathError::Escalated { source, .. } => source.predicate,
+        PathError::Escalated { source, .. } => source.predicate.expect("a named predicate"),
         other => panic!("{what}: expected an in-band escalation, got {other:?}"),
     }
 }
@@ -76,7 +76,7 @@ fn rendered_after(shown: &str, label: &str) -> f64 {
 /// **line × circle**, radius-3 carrier: the offset line `y = r` and the
 /// offset circle `3 − r` touch at `r = 1.5`; the margin is `3 − 2r`.
 fn line_arc_r3(radius: f64) -> Built {
-    start(Point2::new(0.0, 3.0))
+    Open.at(Point2::new(0.0, 3.0))
         .line_to(Point2::new(0.0, 0.0), tol())?
         .toward(1.0, 0.0, tol())?
         .fillet_arc(
@@ -143,7 +143,7 @@ fn mixed_08(radius: f64) -> Built {
 fn short_leg_at_angle(a: f64, delta: f64, radius: f64) -> Built {
     let y = 2.0 - delta;
     let cx = -(4.0 - y * y).sqrt();
-    start(Point2::new(cx - a, y))
+    Open.at(Point2::new(cx - a, y))
         .toward(1.0, 0.0, tol())?
         .fillet_arc(
             radius,
@@ -338,7 +338,8 @@ fn a_guided_replay_ends_the_fillet_gate_as_the_gate_ends() {
         "a_guided_replay_ends_the_fillet_gate_as_the_gate_ends",
     );
     let eps = tol().eps();
-    let closed = start(Point2::new(0.0, 3.0))
+    let closed = Open
+        .at(Point2::new(0.0, 3.0))
         .line_to(Point2::new(0.0, 0.0), tol())
         .unwrap()
         .toward(1.0, 0.0, tol())

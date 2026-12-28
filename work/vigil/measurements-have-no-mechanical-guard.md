@@ -104,7 +104,7 @@ crate's own `every_suite_file_is_aggregated`. No new test binary — it is a
 
 Every one of the ten carrier rows in that table is a named `const` in
 `crates/geom-brep/tests/review_r1_rational_probes.rs:74-91`
-(`QUARTER_TORUS_FLOOR`, `HALF_CYLINDER_FLOOR`, …), and
+(`MOEBIUS_FLOOR`, `QUARTER_TORUS_FLOOR`, `HALF_CYLINDER_FLOOR`, …), and
 `pin_floor` (`:134`) asserts each **two-sidedly** at 0.1 % relative — *"a
 moved floor is a changed enclosure — re-measure and re-pin deliberately,
 never widen this bound"*. The degenerate row is pinned separately by

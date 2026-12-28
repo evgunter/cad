@@ -120,15 +120,15 @@
 //! loop order it recorded, so reordering loops is a *different*
 //! recipe, deliberately.
 //!
-//! **An arc's radius is bounded; where a profile lies is not (D4 ¶4).** An
-//! arc whose radius, or longer semi-axis, is past what the kernel reads at the
-//! run's tolerance is refused ([`ProfileError::ArcPastRoundingReach`]), since
-//! no placement of it builds: it is the bound that a body's carriers are held
-//! to, asked by the one predicate that asks it of them. Coordinates past the
-//! session box are not asked here: a sketch plane may bring them inside, and
-//! the box is asked of the body. **What validation promises, it promises
-//! inside the box**: past it a reading's rounding may pass the band, and a
-//! profile that crosses itself by a few ε may validate there.
+//! **Deferred (named): session-box enforcement (D4 ¶4).** Nothing in
+//! this crate rejects geometry outside the documented model size range
+//! — construction sugar can mint absurd carriers from near-degenerate
+//! input (e.g. [`bulge_from_via`] with a collinear-ish through-point
+//! yields a ~1e15 m radius arc that validates if simple). D4 ¶4 wants
+//! out-of-range geometry rejected at construction; that check is a
+//! kernel-wide boundary (shared with `topo`/`geom`), not a
+//! per-crate ad-hoc test, and lands as its own design item — this is
+//! the first site where innocent input reaches the gap.
 //!
 //! # Totality
 //!
@@ -154,31 +154,13 @@ mod fillet_recourse;
 mod fillet_select;
 pub mod gate;
 pub mod lift;
-mod meeting;
 pub mod path;
-mod round_leg;
 mod seg;
 mod stride;
 // `seg`'s randomized pair sweep, in a module of its own so the per-file test
 // gate can skip it without skipping that file's deterministic pair rows.
 #[cfg(test)]
 mod seg_reach_fuzz;
-// `seg`'s pair and ray readers against the plane instance. The comparison is
-// a file that the integration suites share, so it names this crate as they do.
-#[cfg(test)]
-extern crate self as profile;
-#[cfg(test)]
-mod plane_differential;
-// The pairs' question over a box against its members, in a module of its own
-// for the same reason.
-#[cfg(test)]
-mod pair_question_fuzz;
-// The pairs at the longest radius that a profile admits, likewise.
-#[cfg(test)]
-mod bound_radius_fuzz;
-// The pairs that the planar reader is spared, against what it would say.
-#[cfg(test)]
-mod passed_over_rows;
 pub mod structure;
 mod sugar;
 #[cfg(any(test, feature = "test-support"))]
@@ -204,27 +186,27 @@ pub use fillet_recourse::{
 };
 pub use gate::Gate;
 pub use lift::{Fidelity, LiftOutcome, LiftRefusal, lift, lift_checked};
-pub use meeting::PairUnread;
 pub use path::program::{
-    ArcData, ArcMode, ClosedLoop, ConstructedLoop, DirectedTarget, Direction, PenAt, Refused,
-    ReplayError, ReplayErrorKind, SpecForms, Step, Takes, Target, TargetKind, TipState, Verb,
-    Vocabulary, angle, arc_specs_at, replay, replay_guided, replay_open,
-    replay_open_drawn_recording, replay_open_guided, replay_open_recording, replay_recording,
-    toward,
+    ArcData, ArcMode, ClosedLoop, ConstructedLoop, PenAt, Refused, ReplayError, ReplayErrorKind,
+    SpecForms, Step, Takes, Target, TargetKind, TipState, Verb, Vocabulary, arc_specs_at, replay,
+    replay_guided, replay_open, replay_open_guided, replay_open_recording, replay_recording,
 };
-pub use path::words::ReadAs;
 pub use path::{
-    ArcCarrierScalar, ArcForm, ArcLeg, ArcLen, ArcSide, ArrivesTangent, AtX, AtY, Bulge, Center,
-    ChainShape, Closer, CoordinateAxis, CoordinateMissed, CornerReason, CornerRefusal,
-    CornerWindow, Course, Deferral, DirectionBoundBy, EllipseLeg, End, EscalatedAt, FormLowered,
-    FormTarget, HalfTurnRadius, Joint, JointKind, Leg, LegFit, LeveredTurn, LineTarget, OntoTarget,
-    Open, OpenPath, OrderFault, PartialPath, PathError, PathErrorKind, PathLever,
-    PathNoCornerReason, PlanarChain, Radius, Recourse, Schedule, Scheduled, Settles, ShapeFault,
-    ShapeFaultKind, Start, StartArrives, StepForm, StraightTarget, Stretched, Sweep, TurnLever,
-    Via, chain_shape, chain_so_far, chain_states, circle, circle_split, ellipse, path_shape,
-    rectangle, start,
+    ArcCarrierScalar, ArcForm, ArcLen, ArcSide, ArrivesTangent, Bulge, Center, ChainShape, Closer,
+    ContinueTarget, CornerReason, CornerRefusal, CornerWindow, Deferral, DirectionBoundBy,
+    EllipseLeg, EscalatedAt, FormLowered, FormTarget, HalfTurnRadius, Joint, JointKind, Leg,
+    LegFit, LeveredTurn, LineTarget, OntoTarget, Open, OpenPath, OrderFault, PartialPath,
+    PathError, PathErrorKind, PathLever, PathNoCornerReason, PlanarChain, PointLeg, Radius,
+    Recourse, Schedule, Scheduled, Settles, ShapeFault, ShapeFaultKind, Start, StepForm, Stretched,
+    Sweep, TangentArcTarget, TurnLever, Via, chain_shape, chain_so_far, chain_states, circle,
+    circle_split, ellipse, path_shape, rectangle,
 };
 pub use seg::ArcRead;
+/// The path door's read-back rounding bounds and its magnitude
+/// headroom (`seg::read_back_arc`), for the suites that hold a scene's
+/// answer against them rather than restating them.
+#[cfg(any(test, feature = "test-support"))]
+pub use seg::{LANDING_ULPS as READ_BACK_LANDING_ULPS, READ_BACK_RIM_ULPS, resolution_headroom};
 pub use stride::Stride;
 pub use structure::{
     CIRCLE_PIECES, CanonicalStructure, CornerGate, Decision, DecisionValue, FilletDecision,
@@ -500,10 +482,10 @@ pub(crate) fn retraced_chain<T: Real, S: StoredSegment<T>>(
 /// segment leaving `start` with `bulge` and ending at `end` lowers to —
 /// a [`Segment::Line`] exactly when the bulge is exactly zero (either
 /// sign), and otherwise the arc [`bulge_leg`] stores, its turn read
-/// off the bulge as the `Bulge` leg reads it ([`seg::turn_of_bulge`]).
+/// off the bulge as the `Bulge` leg reads it ([`seg::literal_sign`]).
 ///
-/// A bulge whose sign does not read ([`seg::turn_of_bulge`]: one boxed
-/// across zero, or poison) names no arc. The fixture door is
+/// A bulge whose sign does not read ([`seg::literal_sign`]'s tie: one
+/// boxed across zero, or poison) names no arc. The fixture door is
 /// total, so it stores the chord's carrier with a poisoned radius,
 /// which validation refuses typed; the path door refuses the same
 /// bulge itself ([`path::PathError`]).
@@ -516,10 +498,10 @@ pub(crate) fn lower_to<T: geom_core::Decide>(
     if is_exact_zero(bulge) {
         return Segment::Line;
     }
-    match seg::turn_of_bulge(bulge) {
-        Ok(Some(turn)) => bulge_leg(start, end, bulge, turn)
+    match seg::literal_sign(bulge) {
+        Some(turn) => bulge_leg(start, end, bulge, turn)
             .map_or(Segment::Line, |built| Segment::Arc(built.arc)),
-        Ok(None) | Err(_) => Segment::Arc(Arc2 {
+        None => Segment::Arc(Arc2 {
             radius: geom_core::poison(),
             ..lower_arc(start, end, bulge, ArcSweep::Ccw)
         }),
@@ -697,11 +679,6 @@ pub(crate) struct BuiltArc<T: Real> {
     /// stored arc that reads as a line is a line as authored, and the
     /// door does not read it back.
     pub(crate) bulge_authored: bool,
-    /// The arc's own data fix its tangents, and a check held them to a
-    /// direction already bound, so the turn between the directions of its
-    /// joints is its sweep only to the tolerance over its arm
-    /// ([`path::Course`]). Otherwise the two are equal over the reals.
-    pub(crate) turn_checked: bool,
 }
 
 impl<T: Real> BuiltArc<T> {
@@ -714,7 +691,6 @@ impl<T: Real> BuiltArc<T> {
             through: None,
             sense: None,
             bulge_authored: false,
-            turn_checked: false,
         }
     }
 
@@ -755,14 +731,6 @@ impl<T: Real> BuiltArc<T> {
     pub(crate) fn authored_as_bulge(self) -> Self {
         Self {
             bulge_authored: true,
-            ..self
-        }
-    }
-
-    /// The same arc, its tangents held to a joint's direction by a check.
-    pub(crate) fn turn_checked(self) -> Self {
-        Self {
-            turn_checked: true,
             ..self
         }
     }
@@ -922,10 +890,11 @@ fn is_exact_zero<T: Real>(b: T) -> bool {
 ///
 /// ```
 /// use geom_core::{Point2, Tol};
-/// use profile::{ProfileLoop, Start, start};
+/// use profile::{Open, ProfileLoop, Start};
 ///
 /// let tol = Tol::witness();
-/// let square: ProfileLoop<f64> = start(Point2::new(0.0, 0.0))
+/// let square: ProfileLoop<f64> = Open
+///     .at(Point2::new(0.0, 0.0))
 ///     .line_to(Point2::new(1.0, 0.0), tol)?
 ///     .line_to(Point2::new(1.0, 1.0), tol)?
 ///     .line_to(Point2::new(0.0, 1.0), tol)?
@@ -1138,7 +1107,8 @@ impl<T: Real> ProfileLoop<T> {
 /// right-handed as a property of the TYPE: every door that makes one
 /// goes through a frame mint, and the placement map is derived from
 /// the frame ([`Self::placement`]), never stored. No door takes a bare
-/// [`Affine3`], and none makes a frame of twelve numbers.
+/// [`Affine3`]; a caller holding twelve numbers admits them as a frame
+/// at [`RigidMotion::check_rigid`] first.
 #[derive(Clone, Copy, Debug)]
 pub struct SketchPlane<T: Real> {
     frame: RigidMotion<T>,
@@ -1211,13 +1181,6 @@ impl<T: Real> SketchPlane<T> {
     pub fn to_world(&self, p: Point2<T>) -> Point3<T> {
         self.placement()
             .transform_point(Point3::new(p.x, p.y, T::zero()))
-    }
-
-    /// Whether every component of the placement is finite for every value
-    /// it stands for ([`Real::is_bounded`]): not poison, an infinity, or
-    /// an enclosure reaching one.
-    pub fn is_finite(&self) -> bool {
-        self.placement().components().iter().all(|c| c.is_bounded())
     }
 
     /// The plane's origin — sketch (0, 0) in world space.

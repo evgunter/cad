@@ -95,7 +95,6 @@ fn block(doc: ProfileDoc, cx: f64, depth: Formula) -> (ProfileDoc, [RecipeNodeId
         Node::Extrude {
             profile: profile.into(),
             distance: depth,
-            slide: editor_core::straight(),
         },
     );
     (doc, [profile, extrude])
@@ -208,26 +207,6 @@ fn a_file_holding_a_definition_cycle_refuses_at_load() {
         through.iter().map(|v| v.id()).collect::<Vec<_>>(),
         vec![w, h]
     );
-}
-
-/// A file whose index counts by a length refuses at load, as a defined
-/// variable reading one at the wrong kind does.
-#[test]
-fn a_file_whose_index_counts_by_a_length_refuses_at_load() {
-    let doc = w_and_h("intent-literals-a-index-count-kind");
-    let def = VarDecl::Index {
-        count: Formula::count(3),
-        after: None,
-    };
-    let doc = declare(&doc, "k", def);
-    let (w, k) = (id(&doc, "w"), id(&doc, "k"));
-    let err = load_doctored(&doc, |snap| {
-        snap["vars"][k.0.to_string()]["def"]["Index"]["count"] = wire_var(w, "Count");
-    });
-    let PersistError::Snapshot(SnapshotError::DefinitionVarKind { var, read, .. }) = err else {
-        panic!("not DefinitionVarKind: {err:?}")
-    };
-    assert_eq!((var.id(), read.id()), (k, w));
 }
 
 // --------------------------------------------------------------- row 2
@@ -373,13 +352,10 @@ fn a_respelled_definition_reruns_the_profile_whose_radius_reads_it() {
         let (doc, profile) = insert(
             doc,
             Node::Profile(ProfileProgram {
-                loops: vec![
-                    editor_core::LoopProgram::Circle {
-                        centre: [len(0.0), len(0.0)],
-                        radius,
-                    }
-                    .into(),
-                ],
+                loops: vec![editor_core::LoopProgram::Circle {
+                    centre: [len(0.0), len(0.0)],
+                    radius,
+                }],
                 ids: Vec::new(),
                 on: None,
             }),
@@ -389,7 +365,6 @@ fn a_respelled_definition_reruns_the_profile_whose_radius_reads_it() {
             Node::Extrude {
                 profile: profile.into(),
                 distance: len(1.0),
-                slide: editor_core::straight(),
             },
         )
     };
@@ -677,8 +652,8 @@ fn definitions_bind_after_what_they_read() {
     assert_eq!(doc.definition_order(), vec![w, h]);
     let env = doc.var_env::<f64>();
     assert_eq!(
-        env.binding(h),
-        Ok(&ParamValue::Continuous {
+        env.bindings.get(&h),
+        Some(&ParamValue::Continuous {
             dim: Dimension::Length,
             value: 2.0 * W,
         })
@@ -712,8 +687,8 @@ fn a_defined_variable_carries_its_inputs_enclosure() {
     // plain `Interval`).
     let ((wl, wh), (hl, hh)) = crate::fixture::in_session(|| {
         let env = var_env_over::<geom_core::Sym<Interval>, _>(&doc, &boxed).expect("the box binds");
-        let span = |var| match env.binding(var) {
-            Ok(ParamValue::Continuous { value, .. }) => (value.value().lo(), value.value().hi()),
+        let span = |var| match env.bindings.get(&var) {
+            Some(ParamValue::Continuous { value, .. }) => (value.value().lo(), value.value().hi()),
             other => panic!("{other:?}"),
         };
         (span(w), span(h))
@@ -1012,13 +987,10 @@ fn a_refusal_through_a_dead_read_names_the_definition_it_came_through() {
     let doc = step(&doc, DocEdit::DeleteVar { var: n("w").into() }).doc;
     assert_eq!(doc.definition_order(), vec![h, g]);
     assert_eq!(
-        doc.var_env::<f64>().binding(g),
-        Err(EvalError::DefinitionRefused {
-            var: g,
-            source: Box::new(EvalError::DefinitionRefused {
-                var: h,
-                source: Box::new(EvalError::UnresolvedVar { var: w }),
-            }),
+        doc.var_env::<f64>().refused.get(&g),
+        Some(&EvalError::DefinitionRefused {
+            var: h,
+            source: Box::new(EvalError::UnresolvedVar { var: w }),
         })
     );
 }
@@ -1131,7 +1103,6 @@ fn measure_of_translation(r: &mut Recorder, param: &str) -> RecipeNodeId {
     let cube = r.insert(Node::Extrude {
         profile: profile.into(),
         distance: len(1.0),
-        slide: editor_core::straight(),
     });
     let cap = || {
         crate::fixture::plane(editor_core::Operand::select(
@@ -1250,7 +1221,7 @@ fn the_symbolic_tier_reads_a_definition_through_its_inputs_symbols() {
             SymRules::shipped(),
             || {
                 let env = var_env_over::<Sym<f64>, _>(&doc, &leaf).unwrap();
-                let bound = |var| match *env.binding(var).unwrap() {
+                let bound = |var| match env.bindings[&var] {
                     ParamValue::Continuous { value, .. } => value,
                     ref other => panic!("{var}: {other:?}"),
                 };

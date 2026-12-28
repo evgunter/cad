@@ -102,7 +102,7 @@ pub(crate) fn bracket(scale: f64, tol: Tol) -> (ProfileDoc, editor_core::VarId, 
     // The L, with a PARAMETRIC fillet at its inner corner — the arc.
     let pt = |x: Formula, y: Formula| ProgramTarget::Point([x, y]);
     let bracket_loop = LoopProgram::Chain(vec![
-        ProgramStep::Start([len(0.0), len(0.0)]),
+        ProgramStep::At([len(0.0), len(0.0)]),
         ProgramStep::LineTo(pt(plen("arm"), len(0.0))),
         ProgramStep::LineTo(pt(plen("arm"), len(1.0e-3))),
         ProgramStep::Toward {
@@ -119,7 +119,7 @@ pub(crate) fn bracket(scale: f64, tol: Tol) -> (ProfileDoc, editor_core::VarId, 
         ProgramStep::LineTo(ProgramTarget::Start),
     ]);
     let profile = r.insert(Node::Profile(ProfileProgram {
-        loops: vec![bracket_loop.into()],
+        loops: vec![bracket_loop],
         ids: Vec::new(),
         on: None,
     }));
@@ -128,33 +128,28 @@ pub(crate) fn bracket(scale: f64, tol: Tol) -> (ProfileDoc, editor_core::VarId, 
     let body = r.insert(Node::Extrude {
         profile: profile.into(),
         distance: thickness.clone(),
-        slide: editor_core::straight(),
     });
 
     let bore = |r: &mut Recorder, x: f64, radius: &'static str| {
         let profile = r.insert(Node::Profile(ProfileProgram {
-            loops: vec![
-                LoopProgram::Circle {
-                    centre: [len(x), len(0.5e-3)],
-                    radius: plen(radius),
-                }
-                .into(),
-            ],
+            loops: vec![LoopProgram::Circle {
+                centre: [len(x), len(0.5e-3)],
+                radius: plen(radius),
+            }],
             ids: Vec::new(),
             on: None,
         }));
         r.insert(Node::Extrude {
             profile: profile.into(),
             distance: thickness.clone(),
-            slide: editor_core::straight(),
         })
     };
     let bore_a = bore(&mut r, BORE_A_X, "bore_a");
     let bore_b = bore(&mut r, BORE_B_X, "bore_b");
 
     // Each hole joins the body's space where it is drawn.
-    let bore_a = r.against(body, bore_a, &geom_core::RigidMotion::identity());
-    let bore_b = r.against(body, bore_b, &geom_core::RigidMotion::identity());
+    let bore_a = r.against(body, bore_a, &editor_core::Frame::IDENTITY);
+    let bore_b = r.against(body, bore_b, &editor_core::Frame::IDENTITY);
     let refs = {
         let ev: editor_core::Evaluation<f64> = editor_core::test_support::evaluate(
             &r.doc,
@@ -446,32 +441,27 @@ fn collinear_walls() -> ProfileDoc {
     // not a coincidence at the nominal.
     let w = || Formula::named(VarName::from_static("w"), Dimension::Length);
     let profile = r.insert(Node::Profile(ProfileProgram {
-        loops: vec![
-            LoopProgram::Chain(vec![
-                ProgramStep::Start([len(0.0), len(0.0)]),
-                // The DECLARED straight continuation: `LineTo` at a zero-turn
-                // junction is refused by the profile door (`JunctionTurnWithinTolerance`
-                // — an undeclared zero-turn joint), so the split vertex is
-                // authored the way the vocabulary spells it.
-                ProgramStep::LineTo(ProgramTarget::Point([
-                    Formula::div(w(), scl(2.0)).expect("Length / Scalar"),
-                    len(0.0),
-                ])),
-                ProgramStep::Tangent,
-                ProgramStep::LineTo(ProgramTarget::Point([w(), len(0.0)])),
-                ProgramStep::LineTo(ProgramTarget::Point([w(), len(2.0e-3)])),
-                ProgramStep::LineTo(ProgramTarget::Point([len(0.0), len(2.0e-3)])),
-                ProgramStep::LineTo(ProgramTarget::Start),
-            ])
-            .into(),
-        ],
+        loops: vec![LoopProgram::Chain(vec![
+            ProgramStep::At([len(0.0), len(0.0)]),
+            // The DECLARED straight continuation: `LineTo` at a zero-turn
+            // junction is refused by the profile door (`JunctionTurnWithinTolerance`
+            // — an undeclared zero-turn joint), so the split vertex is
+            // authored the way the vocabulary spells it.
+            ProgramStep::LineTo(ProgramTarget::Point([
+                Formula::div(w(), scl(2.0)).expect("Length / Scalar"),
+                len(0.0),
+            ])),
+            ProgramStep::ContinueTo(ProgramTarget::Point([w(), len(0.0)])),
+            ProgramStep::LineTo(ProgramTarget::Point([w(), len(2.0e-3)])),
+            ProgramStep::LineTo(ProgramTarget::Point([len(0.0), len(2.0e-3)])),
+            ProgramStep::LineTo(ProgramTarget::Start),
+        ])],
         ids: Vec::new(),
         on: None,
     }));
     r.insert(Node::Extrude {
         profile: profile.into(),
         distance: len(1.0e-3),
-        slide: editor_core::straight(),
     });
     r.doc
 }

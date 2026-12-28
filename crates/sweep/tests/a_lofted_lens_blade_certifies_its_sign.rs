@@ -76,23 +76,22 @@ fn blade(tol: Tol) -> topo::Body<f64> {
             .expect("the station's two directions span a plane"),
         ));
     }
-    loft_body::<f64>(&sections, &places, &sweep::LoftMatch::InOrder, 3, tol)
+    loft_body::<f64>(&sections, &places, 3, tol)
         .expect("the lens blade lofts")
         .body
         .into_body()
 }
 
 /// **A round tube big enough, against its resolution, that its number
-/// stays open**: a circle of radius `23.4·s`, as two arcs, and above it two
-/// flatter arcs on a chord of `23.4·s`, lofted
-/// `125·s` apart. The arcs' bulges differ, so the walls' weights move along
-/// `v` and the walls take rounds: between two circles each is read once.
-/// Here `s = 4.096e12` units (`common::box_unit`) measured at
+/// stays open**: two circles (two semicircular arcs each, so every wall
+/// is a rational quarter turn) of radii `23.4·s` and `11.7·s`, lofted
+/// `125·s` apart, `s = 4.096e12` units (`common::box_unit`) measured at
 /// `1024` units, so the tube stands `4e9` resolutions across. The width a wall reaches at
 /// the budget is a length that grows with the part, so that ratio
 /// puts the same crossing at every ε row. Measured at ε = 1e-9 and the
 /// pinned `1024·ε`: the tube certifies its number at `s = 512` and stops
-/// each wall at the budget at 4096.
+/// each wall at the budget at 4096, with its bracket holding the
+/// frustum.
 ///
 /// The unit is ε where the tube, `125·s` high, fits the far end of the
 /// session box (ε = 1e-12: 64 m), and less where it does not (1e-9: 900
@@ -102,19 +101,18 @@ fn blade(tol: Tol) -> topo::Body<f64> {
 /// is `None`. Its 64 km form at 1e-9 is `pncad-py`'s
 /// `oversized_round_loft_refusal`, refused by the box.
 fn round_tube(tol: Tol) -> Option<(topo::Body<f64>, topo::Question<f64>)> {
-    let arcs = |r: f64, bulge: f64| {
+    let circle = |r: f64| {
         vec![bulge_loop(vec![
-            (Point2::new(r, 0.0), bulge),
-            (Point2::new(-r, 0.0), bulge),
+            (Point2::new(r, 0.0), -1.0),
+            (Point2::new(-r, 0.0), -1.0),
         ])]
     };
     let reach = 125.0 * TUBE;
     let unit = crate::common::box_unit(reach, crate::common::FAR_END, tol.eps() / 1024.0);
     let s = TUBE * unit;
     let tube = loft_body::<f64>(
-        &[arcs(23.4 * s, -1.0), arcs(11.7 * s, -0.8)],
+        &[circle(23.4 * s), circle(11.7 * s)],
         &sweep::test_support::stacked_at(&[0.0, 125.0 * s]),
-        &sweep::LoftMatch::InOrder,
         1,
         tol,
     );
@@ -165,9 +163,8 @@ fn a_lofted_lens_blade_certifies_its_sign_and_its_number() {
         )
     });
     let enclosure = certificate.enclosure();
-    let enclosure_volume = enclosure.volume.expect("a certified volume");
     assert!(
-        enclosure_volume.lo() > 0.0,
+        enclosure.volume_lo > 0.0,
         "the admitted blade's volume enclosure is positive: {enclosure:?}"
     );
     // At ε = 1e-12 the resolution is a thousand times tighter and the
@@ -177,8 +174,8 @@ fn a_lofted_lens_blade_certifies_its_sign_and_its_number() {
     match measured.stop {
         topo::Stop::Met => {
             assert!(
-                enclosure_volume.lo() <= measured.enclosure.volume
-                    && measured.enclosure.volume <= enclosure_volume.hi(),
+                enclosure.volume_lo <= measured.enclosure.volume
+                    && measured.enclosure.volume <= enclosure.volume_hi,
                 "the blade's number {} sits in the gate's bracket {enclosure:?}",
                 measured.enclosure.volume
             );
@@ -223,9 +220,8 @@ fn a_round_tube_certifies_its_sign_while_its_number_is_open() {
     let certificate = topo::validate_geometric_certificate(&body, tol)
         .unwrap_or_else(|e| panic!("check 7 refuses the tube at ε = {:e}: {e:?}", tol.eps()));
     let enclosure = certificate.enclosure();
-    let enclosure_volume = enclosure.volume.expect("a certified volume");
     assert!(
-        enclosure_volume.lo() > 0.0,
+        enclosure.volume_lo > 0.0,
         "the admitted tube's volume enclosure is positive: {enclosure:?}"
     );
     let door = topo::mass_properties(&body, tol, resolution)
@@ -250,14 +246,12 @@ fn a_round_tube_certifies_its_sign_while_its_number_is_open() {
     // sign settled: strictly narrower than the gate's, so a tighter ε
     // never reads a wider answer.
     let b = continued.enclosure.enclosure();
-    let b_volume = b.volume.expect("a certified volume");
     assert!(
-        b_volume.lo() > 0.0
-            && b_volume.hi() - b_volume.lo() < enclosure_volume.hi() - enclosure_volume.lo(),
+        b.volume_lo > 0.0 && b.volume_hi - b.volume_lo < enclosure.volume_hi - enclosure.volume_lo,
         "the continuation's bracket [{}, {}] is narrower than the gate's [{}, {}]",
-        b_volume.lo(),
-        b_volume.hi(),
-        enclosure_volume.lo(),
-        enclosure_volume.hi()
+        b.volume_lo,
+        b.volume_hi,
+        enclosure.volume_lo,
+        enclosure.volume_hi
     );
 }

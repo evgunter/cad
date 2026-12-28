@@ -126,14 +126,13 @@ fn pipped(mut r: Recorder, along_y: Formula) -> CorpusDoc {
     let square =
         LoopProgram::polygon([(0.0, 0.0), (DIE_L, 0.0), (DIE_L, DIE_L), (0.0, DIE_L)]).unwrap();
     let cube_p = r.insert(Node::Profile(ProfileProgram {
-        loops: vec![square.into()],
+        loops: vec![square],
         ids: Vec::new(),
         on: None,
     }));
     let cube = r.insert(Node::Extrude {
         profile: cube_p.into(),
         distance: len(DIE_L),
-        slide: editor_core::straight(),
     });
 
     // ---- the master ball, poled along the +Z face normal ----
@@ -145,7 +144,7 @@ fn pipped(mut r: Recorder, along_y: Formula) -> CorpusDoc {
     let half_disc = half_disc_program();
     // The pole axis is the meridian's own +y through (0, 0).
     let ball_p = r.insert(Node::Profile(ProfileProgram {
-        loops: vec![half_disc.into()],
+        loops: vec![half_disc],
         ids: Vec::new(),
         on: None,
     }));
@@ -199,7 +198,7 @@ fn pipped(mut r: Recorder, along_y: Formula) -> CorpusDoc {
 /// revolve axis.
 pub fn half_disc_program() -> LoopProgram<Formula> {
     LoopProgram::Chain(vec![
-        ProgramStep::Start(len2([0.0, -PIP_R])),
+        ProgramStep::At(len2([0.0, -PIP_R])),
         ProgramStep::ArcTo(ProgramArcData::Bulge {
             target: ProgramTarget::Point(len2([0.0, PIP_R])),
             b: scl(1.0),

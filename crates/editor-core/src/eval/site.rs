@@ -184,24 +184,11 @@ pub(crate) enum Side<'a, T: geom_core::Real> {
         table: &'a NameTable,
         /// The fold's body.
         body: &'a Body<T>,
-        /// Every member, in list order.
-        members: &'a [FoldMember],
+        /// Every member's read and place, in list order.
+        members: &'a [(crate::VarId, u32)],
     },
     /// A body the node was building.
     Built,
-}
-
-/// One member of a fold, as a refusal's site reads the fold's names back
-/// to it.
-#[derive(Clone, Copy, Debug)]
-pub(crate) struct FoldMember {
-    /// What the fold keys its names by: its read, or
-    /// [`names::FOLD_KEPT`].
-    pub keyed: crate::VarId,
-    /// Its read.
-    pub read: crate::VarId,
-    /// Its place as spelled.
-    pub place: u32,
 }
 
 impl<T: geom_core::Real> Clone for Side<'_, T> {
@@ -304,12 +291,11 @@ fn entries<T: geom_core::Real>(
             let on = SiteOn::Accumulated { before };
             // A fold name's member cells carry their reads; a read one
             // member alone is read through is that member's place.
-            let operand = |keyed: crate::VarId| {
-                let mut at = members.iter().filter(|m| m.keyed == keyed);
-                let first = at.next();
-                SiteOperand {
-                    read: first.map_or(keyed, |m| m.read),
-                    member: first.filter(|_| at.next().is_none()).map(|m| m.place),
+            let place = |read: crate::VarId| {
+                let mut at = members.iter().filter(|(r, _)| *r == read);
+                match (at.next(), at.next()) {
+                    (Some(&(_, place)), None) => Some(place),
+                    _ => None,
                 }
             };
             let keys = match named_keys(body, key) {
@@ -329,8 +315,11 @@ fn entries<T: geom_core::Real>(
                     };
                     cells
                         .into_iter()
-                        .map(|(keyed, name)| SiteEntry {
-                            on: SiteOn::Operand(operand(keyed)),
+                        .map(|(read, name)| SiteEntry {
+                            on: SiteOn::Operand(SiteOperand {
+                                read,
+                                member: place(read),
+                            }),
                             cited: SiteName::Named(name),
                             point,
                         })
@@ -585,12 +574,7 @@ mod tests {
             (crate::VarId::new(1, 1), 0),
             (crate::VarId::new(1, 2), 1),
             (crate::VarId::new(1, 3), 2),
-        ]
-        .map(|(read, place)| FoldMember {
-            keyed: read,
-            read,
-            place,
-        });
+        ];
         let side = Side::Accumulated {
             node: union,
             before: 2,
@@ -610,8 +594,8 @@ mod tests {
             places,
             [0, 1].map(|i| (
                 SiteOn::Operand(SiteOperand {
-                    read: members[i].read,
-                    member: Some(members[i].place)
+                    read: members[i].0,
+                    member: Some(members[i].1)
                 }),
                 EntityKind::Face
             )),

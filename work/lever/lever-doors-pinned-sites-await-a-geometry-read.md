@@ -99,7 +99,7 @@ grep -vE 'fn NAME\b' /tmp/prod.txt | grep -oE 'PATTERN' | wc -l
 
 **A caller's point.** `lever_from(p)` and `lever_from_either(p, q)` read from any pivot. The curvature home's `curvature_lever_arm(cone, p)` and `parallel_curvature_arm(s, p)` read `p`'s distance from the surface's axis, so a far point is a long arm; its `chart_curvature_arm(lane, chart, p, reach)` is `pub` and reads a chart at any point.
 
-**Doors this family's conversions newly use, each fed by something a caller could have made up.** A review plant (one production function handing made-up numbers and points to them) passes `lever-doors.sh` and `lever-sources.sh` silently on all five:
+**Doors this family's conversions newly use, each fed by something a caller could have made up.** A review plant (one production function handing made-up numbers and points to them) passes `lever-doors.sh` and `lever-sources.sh` silently on all five. `cover-kind-match.sh` asks only for a reader line for the fourth:
 - `ExtentBall::of_cover(&Cover::points(..))` over the caller's points;
 - `edge_extent_inf` of a line built from the caller's points, or over a span the caller made up;
 - `ExtentBall::of_cover_from(Cover::points(..), pivot)` from the caller's pivot;

@@ -22,8 +22,7 @@ use sweep::test_support::{
     CircleAt, Within, assert_circle_census, assert_closed_circle, face_edges,
 };
 use sweep::{Extrusion, extrude};
-use topo::PlaneSide;
-use topo::splitting::{SplitPart, split};
+use topo::splitting::{PlaneSide, SplitPart, split};
 use topo::{Body, validate, validate_closed, validate_geometric};
 
 /// The disc profile: two half-circle arcs (bulge 1), radius 0.5 about
@@ -42,7 +41,10 @@ fn disc() -> ValidatedProfile<f64> {
 fn cylinder_body() -> Body<f64> {
     extrude(
         &disc(),
-        Extrusion::straight(1.0, ExtrudeSide::Along),
+        Extrusion::Distance {
+            depth: 1.0,
+            side: ExtrudeSide::Along,
+        },
         Tol::witness(),
     )
     .unwrap()
@@ -316,7 +318,10 @@ mod interval {
             .unwrap();
         let body = extrude(
             &vp,
-            Extrusion::straight(iv(1.0), ExtrudeSide::Along),
+            Extrusion::Distance {
+                depth: iv(1.0),
+                side: ExtrudeSide::Along,
+            },
             Tol::witness(),
         )
         .unwrap()
@@ -715,15 +720,23 @@ fn even_crossing_belly_cut_at_interval() {
         .unwrap();
     let body = extrude(
         &vp,
-        Extrusion::straight(iv(1.0), ExtrudeSide::Along),
+        Extrusion::Distance {
+            depth: iv(1.0),
+            side: ExtrudeSide::Along,
+        },
         Tol::witness(),
     )
     .unwrap()
     .body;
     let body = sweep::test_support::finished("the body", body, Tol::witness());
     // The tilted-belly even-crossing configuration (both rims crossed
-    // twice + both seams once), all six section vertices apart in every
-    // coordinate.
+    // twice + both seams once). Axis-parallel even-crossing planes put
+    // crossing-vertex PAIRS at equal in-plane u (vertically aligned),
+    // and at Interval the join's exact-band order comparator then
+    // escalates typed (`topo::SplitOrderRead::OrderU` — the honest
+    // subdivision-refusal posture for enclosure-width ties), so the
+    // interval row uses the tilted variant, the same belly class with
+    // all six section vertices order-distinct.
     let nv = Vec3::new(0.3, 2.0, 1.0).normalize();
     let plane = topo::test_support::split_plane(
         p3(0.03, 0.11, 0.47),

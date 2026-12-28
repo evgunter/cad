@@ -10,15 +10,26 @@ use crate::resolve_group_membership::Placed;
 
 use std::collections::BTreeSet;
 
+use editor_core::test_support::evaluate;
 use editor_core::{
-    DocEdit, EntityKind, EvalOptions, Evaluation, NameTable, Node, ProfileDoc, RecipeNodeId,
-    Resolution, ResolveError, RoleSeg, RunCtx, SlotId, StableName, names::Entry, names::Qualifier,
-    resolve::Diagnosis, resolve::RecipeEditRef, resolve::UpstreamCause,
+    CancelToken, DocEdit, EntityKind, EvalOptions, Evaluation, NameTable, Node, ProfileDoc,
+    RecipeNodeId, Resolution, ResolveError, RoleSeg, RunCtx, SlotId, StableName, names::Entry,
+    names::Qualifier, resolve::Diagnosis, resolve::RecipeEditRef, resolve::UpstreamCause,
 };
 use fixture::{insert, len, step};
 use geom_core::Sign;
 use geom_core::Tol;
 use geom_core::k_stats::{Role, Verdict};
+
+fn run(doc: &editor_core::ProfileDoc, prior: Option<&Evaluation<f64>>) -> Evaluation<f64> {
+    evaluate::<f64>(
+        doc,
+        prior,
+        &CancelToken::new(),
+        &EvalOptions::default(),
+        Tol::witness(),
+    )
+}
 
 /// A block on its own xy: a construction, the root of its own space.
 fn block(
@@ -41,7 +52,6 @@ fn block(
         Node::Extrude {
             profile: p.into(),
             distance: len(dz),
-            slide: editor_core::straight(),
         },
     )
 }
@@ -114,9 +124,9 @@ fn fragments(ev: &Evaluation<f64>, node: RecipeNodeId) -> Vec<StableName> {
 fn diagnosis(
     (doc2, ev2): (&ProfileDoc, &Evaluation<f64>),
     (doc1, ev1): (&ProfileDoc, &Evaluation<f64>),
-    (at, name): (RecipeNodeId, &StableName),
+    name: &StableName,
 ) -> Diagnosis {
-    let res = crate::fixture::resolve_with_prior_in(
+    let res = crate::fixture::resolve_with_prior_at_mint(
         RunCtx {
             doc: doc2,
             eval: ev2,
@@ -125,7 +135,6 @@ fn diagnosis(
             doc: doc1,
             eval: ev1,
         },
-        at,
         name,
     );
     let Resolution::Failed(f) = res else {
@@ -167,11 +176,11 @@ fn a_flip_at_a_node_the_name_does_not_depend_on_is_not_its_cause() {
     let doc = ProfileDoc::empty_derived("upstream-scope", Tol::witness());
     let (doc, tr1, cut1) = slot(doc, 0.0);
     let (doc, tr2, cut2) = slot(doc, 100.0);
-    let ev1 = fixture::run_after(&doc, None, &EvalOptions::default());
+    let ev1 = run(&doc, None);
     let names = fragments(&ev1, cut1);
     assert!(!names.is_empty(), "the first cut mints fragments");
     let doc2 = slide(slide(doc.clone(), &tr1, 1, 2.5), &tr2, 0, 5.0);
-    let ev2 = fixture::run_after(&doc2, Some(&ev1), &EvalOptions::default());
+    let ev2 = run(&doc2, Some(&ev1));
     let (ev1, ev2) = (
         with_turn(ev1, cut2, Sign::Negative),
         with_turn(ev2, cut2, Sign::Positive),
@@ -200,12 +209,12 @@ fn a_flip_at_a_node_the_name_does_not_depend_on_is_not_its_cause() {
             continue;
         }
         vanished += 1;
-        // The first cut's own runs differ first at an edge that meets a
-        // face in one run alone, and that is named at the first cut.
+        // The first cut's own runs part where its box query hands on
+        // other candidates, and that is named at the first cut.
         assert!(
             matches!(
-                diagnosis((&doc2, &ev2), (&doc, &ev1), (cut1, name)),
-                Diagnosis::Parted { node, site, .. } if node == cut1 && site.name == "bool_reduce_edge_faces"
+                diagnosis((&doc2, &ev2), (&doc, &ev1), name),
+                Diagnosis::Parted { node, site, .. } if node == cut1 && site.name == "bool_glue_pairs"
             ),
             "{name:?}"
         );
@@ -245,19 +254,22 @@ fn a_flip_upstream_of_the_minting_node_is_reported_as_upstream() {
             tool: cutter.into(),
         },
     );
-    let ev1 = fixture::run_after(&doc, None, &EvalOptions::default());
+    let ev1 = run(&doc, None);
     let doc2 = slide(doc.clone(), &tr, 1, 5.0);
-    let ev2 = fixture::run_after(&doc2, Some(&ev1), &EvalOptions::default());
+    let ev2 = run(&doc2, Some(&ev1));
     let (ev1, ev2) = (
         with_turn(ev1, cutter, Sign::Negative),
         with_turn(ev2, cutter, Sign::Positive),
     );
+    let from_read = crate::fixture::out(&doc, a);
     let pieces: Vec<StableName> = fragments(&ev1, cut)
         .into_iter()
         .filter(|n| {
-            n.node == a
-                && matches!(n.path.last(), Some(RoleSeg::Fragment(Qualifier::Ends(_))))
-                    & ev2.table_at(cut).unwrap().lookup(n).is_none()
+            matches!(
+                n.path.first(),
+                Some(RoleSeg::From { read, .. }) if *read == from_read
+            ) && matches!(n.path.last(), Some(RoleSeg::Fragment(Qualifier::Ends(_))))
+                & ev2.table_at(cut).unwrap().lookup(n).is_none()
         })
         .collect();
     assert!(!pieces.is_empty(), "some rim piece vanishes");
@@ -270,7 +282,7 @@ fn a_flip_upstream_of_the_minting_node_is_reported_as_upstream() {
             predicate,
             from,
             to,
-        } = diagnosis((&doc2, &ev2), (&doc, &ev1), (cut, name))
+        } = diagnosis((&doc2, &ev2), (&doc, &ev1), name)
         else {
             panic!("{name:?}: expected the flip on its path");
         };
@@ -293,7 +305,7 @@ fn a_flip_upstream_of_the_minting_node_is_reported_as_upstream() {
     let now = two_node_eval(&doc2, (cutter, vec![verdict(Sign::Positive)]), (cut, after));
     assert!(!editor_core::test_support::derivation_nodes(&name).contains(&cutter));
     assert_eq!(
-        diagnosis((&doc2, &now), (&doc, &prior), (cut, &name)),
+        diagnosis((&doc2, &now), (&doc, &prior), &name),
         Diagnosis::Upstream {
             node: cut,
             cause: UpstreamCause::PredicateFlip {
@@ -425,7 +437,7 @@ fn an_ancestor_is_one_in_either_run_walked_within_that_run() {
         ],
         (cut, after),
     );
-    match diagnosis((&doc2, &now), (&doc, &prior), (cut, &name)) {
+    match diagnosis((&doc2, &now), (&doc, &prior), &name) {
         Diagnosis::Upstream {
             node,
             cause: UpstreamCause::PredicateFlip { at, .. },
@@ -469,7 +481,7 @@ fn a_node_that_feeds_the_name_only_now_is_upstream_too() {
     let prior = two_node_eval(&doc, (w, vec![verdict(Sign::Negative)]), (n, before));
     let now = two_node_eval(&doc2, (w, vec![verdict(Sign::Positive)]), (n, after));
     assert_eq!(
-        diagnosis((&doc2, &now), (&doc, &prior), (n, &name)),
+        diagnosis((&doc2, &now), (&doc, &prior), &name),
         Diagnosis::Upstream {
             node: n,
             cause: UpstreamCause::PredicateFlip {
@@ -520,7 +532,7 @@ fn a_recipe_edit_upstream_is_reported_as_upstream() {
     let now = hand_eval(&doc2, vec![], (cut, after));
     assert!(!editor_core::test_support::derivation_nodes(&name).contains(&u));
     assert_eq!(
-        diagnosis((&doc2, &now), (&doc, &prior), (cut, &name)),
+        diagnosis((&doc2, &now), (&doc, &prior), &name),
         Diagnosis::Upstream {
             node: cut,
             cause: UpstreamCause::RecipeEdit {
@@ -555,7 +567,7 @@ fn a_structural_parameter_upstream_is_reported_as_upstream() {
             tool: part.into(),
         },
     );
-    let ev1 = fixture::run_after(&doc, None, &EvalOptions::default());
+    let ev1 = run(&doc, None);
     let doc2 = step(
         doc.clone(),
         DocEdit::SetStructuralParam {
@@ -566,10 +578,10 @@ fn a_structural_parameter_upstream_is_reported_as_upstream() {
         },
     )
     .0;
-    let ev2 = fixture::run_after(&doc2, Some(&ev1), &EvalOptions::default());
+    let ev2 = run(&doc2, Some(&ev1));
     let name = vanished_piece(&ev1, &ev2, cut);
     assert_eq!(
-        diagnosis((&doc2, &ev2), (&doc, &ev1), (cut, &name)),
+        diagnosis((&doc2, &ev2), (&doc, &ev1), &name),
         Diagnosis::Upstream {
             node: cut,
             cause: UpstreamCause::StructuralParam {
@@ -644,7 +656,7 @@ fn the_border_delta_outranks_an_upstream_flip() {
         "the upstream node flips"
     );
     assert_eq!(
-        diagnosis((&doc, &now), (&doc, &prior), (n, &old)),
+        diagnosis((&doc, &now), (&doc, &prior), &old),
         Diagnosis::BorderDelta {
             node: n,
             gone: vec![],

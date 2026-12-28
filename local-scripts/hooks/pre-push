@@ -38,16 +38,11 @@
 # Unbounded ranges (new branch, stale remote sha) diff against the
 # origin/main merge-base; a commit with no history in common with main
 # (an orphan analysis branch) is gated on every `.rs` blob in its own tree.
-# A file that reads the same on origin/main is not checked: a push that
-# carries a merge of main would otherwise run rustfmt on every file main
-# changed since the last push, one by one, for minutes.
 set -euo pipefail
 zero=0000000000000000000000000000000000000000
 # Resolve the toolchain's rustfmt ONCE (repo root cwd → respects
 # rust-toolchain.toml); skipping the rustup shim halves per-file cost.
 rustfmt_bin=$(rustup which rustfmt 2>/dev/null) || rustfmt_bin=rustfmt
-
-sort_c() { LC_ALL=C sort; }
 
 fail=0
 checked=0
@@ -64,14 +59,7 @@ while read -r _local_ref local_sha _remote_ref remote_sha; do
     base=$(git hash-object -t tree /dev/null) # orphan: the whole tree is new
   fi
 
-  changed=$(git diff --name-only --no-renames --diff-filter=d "$base" "$local_sha" -- '*.rs')
-  if git rev-parse -q --verify "origin/main^{commit}" >/dev/null; then
-    not_mains=$(git diff --name-only --no-renames --diff-filter=d origin/main "$local_sha" -- '*.rs')
-    changed=$(LC_ALL=C comm -12 <(sort_c <<<"$changed") <(sort_c <<<"$not_mains"))
-  fi
-
   while IFS= read -r f; do
-    [ -n "$f" ] || continue
     checked=$((checked + 1))
     rc=0
     out=$(git show "$local_sha:$f" | "$rustfmt_bin" --edition 2024 --check 2>&1) ||
@@ -80,7 +68,7 @@ while read -r _local_ref local_sha _remote_ref remote_sha; do
       echo "pre-push: UNFORMATTED: $f (at ${local_sha:0:12})" >&2
       fail=1
     fi
-  done <<<"$changed"
+  done < <(git diff --name-only --diff-filter=d "$base" "$local_sha" -- '*.rs')
 done
 
 if [ "$fail" -ne 0 ]; then

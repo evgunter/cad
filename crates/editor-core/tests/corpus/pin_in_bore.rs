@@ -60,7 +60,7 @@ fn at(rho: Formula, y: f64) -> [Formula; 2] {
 fn revolved(r: &mut Recorder, points: Vec<[Formula; 2]>) -> Revolved {
     let mut points = points.into_iter();
     let first = points.next().expect("a meridian has a start");
-    let chain = std::iter::once(ProgramStep::Start(first))
+    let chain = std::iter::once(ProgramStep::At(first))
         .chain(points.map(|p| ProgramStep::LineTo(ProgramTarget::Point(p))))
         .chain([ProgramStep::LineTo(ProgramTarget::Start)])
         .collect();
@@ -206,7 +206,7 @@ fn scene((name, about): (&'static str, &'static str), shank: &'static str) -> Co
     );
     let loose_seat = r.in_world(
         loose_housing.body(),
-        &editor_core::test_support::shift([LOOSE_AT, 0.0, 0.0]),
+        &editor_core::Frame::translation([LOOSE_AT, 0.0, 0.0]),
     );
     seated(&mut r, loose_pin, loose_housing, loose_seat);
 
@@ -225,44 +225,4 @@ fn scene((name, about): (&'static str, &'static str), shank: &'static str) -> Co
         },
         bump_root: loose_pin.profile,
     }
-}
-
-/// **One fit alone, taken by a union**: a housing and a pin whose shank is
-/// `clear` under the bore, both read off [`BORE`], assembled, and the assembly
-/// in a union with a block that stands clear of it. Beside the registry.
-pub fn taken(clear: f64) -> editor_core::ProfileDoc {
-    use editor_core::{Bodies, LoopProgram, ProfileProgram};
-    let mut r = Recorder::new();
-    r.push(DocEdit::DeclareVar {
-        name: VarName::from_static(BORE),
-        def: VarDecl::Free(FreeVar::continuous(Dimension::Length, BORE_R)),
-    });
-    let housing = housing(&mut r, bore());
-    let shank = Formula::sub(bore(), len(clear)).expect("two lengths");
-    let pin = pin(&mut r, shank);
-    let top = editor_core::test_support::shift([0.0, HOUSING_H, 0.0]);
-    let housing = r.place_part(housing.body());
-    let pin = r.in_world(pin.body(), &top);
-    let both = r.insert(Node::Assemble {
-        members: Bodies::spelled(vec![housing.into(), pin.into()]),
-    });
-    let corners = crate::fixture::square(0.0, 0.0, 0.1);
-    let profile = r.insert(Node::Profile(ProfileProgram {
-        loops: vec![LoopProgram::polygon(corners).expect("finite").into()],
-        ids: Vec::new(),
-        on: None,
-    }));
-    let block = r.insert(Node::Extrude {
-        profile: profile.into(),
-        distance: len(0.1),
-        slide: editor_core::straight(),
-    });
-    let block = r.in_world(
-        block,
-        &editor_core::test_support::shift([LOOSE_AT, 0.0, 0.0]),
-    );
-    r.insert(Node::Union {
-        members: Bodies::spelled(vec![both.into(), block.into()]),
-    });
-    r.doc
 }

@@ -4,7 +4,7 @@ kind: issue
 title: A section leaves out a wall's side within ε of a cone or torus, whose distance the boundary pass reads 2 to 14 times too long
 status: open
 opened: 2026-12-23
-priority: P2
+priority: P1
 ---
 
 
@@ -130,39 +130,3 @@ went from 51 s to 2.0 s with it.
 Read the rim within ε of a cone or torus as on it, and then either still
 answer where the wall's other crossing stands just past ε of the rim, or
 refuse there on purpose and say that the three ops are given up.
-
-## 2026-12-26: no body wrong, so P2
-
-Measured on main `d6e51437fa5`, nothing built. The sections answer as in the
-table above, at ε 1e-9, 1e-6 and 1.37e-12 wherever they were compared.
-
-**One more pose is left out in silence:** a lofted prism's straight edge along
-a cone's generator, at ±0.9 ε, on the solids' own faces.
-
-**Bodies.** A quarter-sector loft, its arched or leaning wall's rim `k` ε off a
-cone or a torus, through both unions, both intersections and both differences:
-26 poses from ±0.4 to ±3 ε at 1e-9, eight of them again at 1e-6 and 1.37e-12.
-Every op refuses. No wrong body is known.
-
-**A smaller cure, tried and taken out again.** The bound that `Pieces::metres`
-divides by, taken over each of 64 stretches of the side (`metres_over`) and not
-over its whole net. At 1e-9 the cone's grid is then the plane's, and so is the
-torus's but for `Pinched` at ±9.9 ε. In the eight body poses run with it no op
-builds. What stops them:
-
-| pose, ε 1e-9 | with the rim read | main |
-|---|---|---|
-| torus, arched, +0.4 and +0.6 ε | the row's carry, `Carry(SideRow(CertificateEscalated { limb: Tube }))` | the same, and at 0 |
-| torus, arched, +0.9 ε | the same carry | the join, `DescriptionUncertified` |
-| cone, arched, +0.4 and +0.6 ε | `EdgeCarrierUnsupported` at `RingRun` | the same, and at 0 |
-| cone, arched, +0.9 ε | the join, `DescriptionUncertified` | the same |
-| torus, arched, −0.4 and −0.6 ε | the section | the same |
-
-So the next readers do not take a rim on a cone or torus even at 0, and
-reading more rims as rows gains nothing before they do. The three ops that PR
-10279 lost at −0.5 ε are lost in the section itself: the arc stands 1.03 to
-1.04 ε from the rim, in band of it, and a wall off a plane escalates in the
-same way at −0.6 ε. That fixture was not run again.
-
-**No code until a reader past the section gains by it.** Then the stretches
-above are the cheap form of the cure.

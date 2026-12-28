@@ -186,7 +186,7 @@ mod driven {
             }),
             ("a verb chosen", 1, |d| {
                 let at = verb_of(d, 5);
-                pick(d, at, "head at angle");
+                pick(d, at, "line of length");
             }),
             ("a target changed", 1, |d| {
                 let at = *places(d, "point").last().expect("a target");
@@ -300,7 +300,7 @@ mod driven {
         let low = egui::vec2(1280.0, 560.0);
         let mut d = begun("rv10160-lead", CORNERS.len());
         let at = verb_of(&d, 5);
-        pick(&mut d, at, "continue smoothly");
+        pick(&mut d, at, "head toward");
         let away = |d: &mut Driver| {
             d.resize(low);
             d.settle().expect("settles");
@@ -462,7 +462,7 @@ mod driven {
     fn every_choice_lands_or_says_why_it_is_greyed() {
         let mut d = begun("rv10160-choices", 4);
         let verbs: Vec<&str> = (pncad::profile::Verb::ALL.iter())
-            .map(|verb| verb.phrase())
+            .map(|verb| verb.phrase_at(Some(pncad::profile::TipState::DirectedPoint)))
             .collect();
         let targets = ["Start (close)", "Start, arriving tangent"];
         let last_target = |d: &Driver| *places(d, "point").last().expect("the last row's target");
@@ -502,17 +502,16 @@ mod driven {
     }
 
     /// **No button of the editor is cut at 360, 480 and 760 points wide**
-    /// over an outline that is unfinished, one with a refused step, and
-    /// one with a row that has no verb.
+    /// over an outline that is unfinished, one with a step that cannot
+    /// follow, and one with a row that has no verb.
     #[test]
     fn no_button_is_cut_over_an_outline_that_is_held() {
         type State = (&'static str, fn(&mut Driver));
         let states: [State; 3] = [
             ("unfinished", |_| {}),
-            ("a refused step", |d| {
+            ("a step that cannot follow", |d| {
                 let at = verb_of(d, 2);
-                pick(d, at, "continue smoothly");
-                assert!(d.shows("FAILED"), "premise: {}", d.dump());
+                pick(d, at, "head toward");
             }),
             ("a row with no verb", |d| {
                 let at = handle(d, 2);

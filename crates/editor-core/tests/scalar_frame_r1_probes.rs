@@ -34,20 +34,25 @@ fn bits12(a: &Affine3<f64>) -> [u64; 12] {
 // The aiming door against the arithmetic it replaced
 // ---------------------------------------------------------------
 
-/// The aiming frame's arithmetic, spelled out: `x₀` along `perp`
+/// The aiming frame's arithmetic, spelled out: `x₀ = perp / |perp|`
 /// (`perp = reference × aim`), then its part square to the aim,
 /// `x = (aim × (x₀ × aim)) / |…|`, then `y = aim × x`, columns
 /// `(x, y, aim)`, translation `origin − O`. The retired recipe stopped at
 /// `x₀`, whose cross with the aim stands off square by its rounding over
-/// the roll's sine. Every column is made unit as a direction is.
+/// the roll's sine. Every column is taken over its own length.
 fn recipe(origin: Point3<f64>, aim: Vec3<f64>, reference: Vec3<f64>) -> Affine3<f64> {
-    let unit = |v: Vec3<f64>| geom_core::UnitVec3::along(v).get();
-    let w = unit(aim);
-    let perp = reference.cross(w);
-    let x0 = unit(perp);
-    let x = unit(w.cross(x0.cross(w)) + Vec3::zero());
-    let y = unit(w.cross(x));
-    Affine3::from_parts(Mat3::from_cols(x, y, w), origin - Point3::origin())
+    let unit = aim / aim.norm();
+    let perp = reference.cross(unit);
+    let x0 = perp / perp.norm();
+    // The frame takes the decided aim over its length, as every column.
+    let w = unit / unit.norm();
+    let x = w.cross(x0.cross(w)) + Vec3::zero();
+    let x = x / x.norm();
+    let y = w.cross(x);
+    Affine3::from_parts(
+        Mat3::from_cols(x, y / y.norm(), w),
+        origin - Point3::origin(),
+    )
 }
 
 /// **The aiming door returns its recipe bit for bit.** It is
@@ -91,8 +96,8 @@ fn a_tube_from_a_minted_frame_stores_the_frames_axes_verbatim() {
         band(),
     )
     .unwrap();
-    assert_eq!(bits3(frame.linear().c2), bits3(Vec3::unit_y()));
-    assert_eq!(bits3(frame.linear().c0), bits3(Vec3::unit_x()));
+    assert_eq!(bits3(frame.w().get()), bits3(Vec3::unit_y()));
+    assert_eq!(bits3(frame.u().get()), bits3(Vec3::unit_x()));
     let solid = tube_along_arc::<f64>(frame, 2.0, TubeWindow::Full, 0.5, Tol::witness())
         .expect("the solid ring builds");
     let hollow = tube_along_arc_hollow::<f64>(
@@ -116,13 +121,13 @@ fn a_tube_from_a_minted_frame_stores_the_frames_axes_verbatim() {
                 tori += 1;
                 assert_eq!(
                     bits3(a),
-                    bits3(frame.linear().c2),
+                    bits3(frame.w().get()),
                     "{what}: the torus axis is w"
                 );
                 // `u_ref` for the full ring is the frame's `u`
                 // verbatim; a window rotates it by `t0` first.
                 if what == "solid" {
-                    assert_eq!(bits3(u_ref), bits3(frame.linear().c0), "{what}: u_ref is u");
+                    assert_eq!(bits3(u_ref), bits3(frame.u().get()), "{what}: u_ref is u");
                 }
             }
         }
@@ -167,8 +172,8 @@ fn a_skewed_pair_is_repaired_at_the_sketch_plane_door() {
         band(),
     )
     .expect("a skewed pair spans a plane and builds");
-    assert_eq!(bits3(skewed.linear().c0), bits3(Vec3::unit_x()));
-    assert_eq!(bits3(skewed.linear().c1), bits3(Vec3::unit_y()));
+    assert_eq!(bits3(skewed.u().get()), bits3(Vec3::unit_x()));
+    assert_eq!(bits3(skewed.v().get()), bits3(Vec3::unit_y()));
     let plane = SketchPlane::from_frame(skewed);
     assert_eq!(bits3(plane.normal().get()), bits3(Vec3::unit_z()));
 }

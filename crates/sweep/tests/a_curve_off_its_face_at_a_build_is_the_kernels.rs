@@ -113,10 +113,7 @@ fn refused<T: Decide + AtRestPolicy + Bounds>(declared: bool) -> CertifyError {
         } else {
             description
         },
-        carrier: geom_brep::StatedCurve::new(Curve3::line(
-            start,
-            geom_core::UnitVec3::chord(end - start).0,
-        )),
+        carrier: Curve3::line(start, geom_core::UnitVec3::chord(end - start).0),
         param_start: T::zero(),
         param_end: len,
     };

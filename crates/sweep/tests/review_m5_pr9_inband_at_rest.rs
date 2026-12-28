@@ -47,7 +47,10 @@ fn an_in_band_second_order_margin_at_rest_escalates_somewhere_loud() {
     };
     match extrude(
         &profile,
-        Extrusion::straight(h, ExtrudeSide::Along),
+        Extrusion::Distance {
+            depth: h,
+            side: ExtrudeSide::Along,
+        },
         Tol::witness(),
     ) {
         Err(e) => {

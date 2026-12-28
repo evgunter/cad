@@ -2,11 +2,10 @@
 id: rate-reads-an-axis-length-the-unit-axis-type-retired
 kind: issue
 title: Psi::rate divides by an axis's length and square_to takes any length, though since PR 7349 a carrier's axis is a UnitVec3
-status: closed
+status: open
 opened: 2026-11-23
 priority: P2
 cost: E
-closed: 2026-12-26
 ---
 
 Found by EMBED's one-plane lane merging main `9f2ed1df15` into the first
@@ -15,8 +14,10 @@ landing (`embed/wave3-a-main2`, PR 7491).
 ## What
 
 PR 7349 (`onehome/carrier-directions`) made `Implicit::{Cylinder, Cone}`'s
-`axis` a `UnitVec3<Interval>`. The one read of a `UnitVec3` is the unit
-vector along what it holds. So no non-unit axis reaches `Psi::rate` (`crates/topo/src/injective.rs`).
+`axis` a `UnitVec3<Interval>`. At `Interval` no door of `UnitVec3` admits
+a vector off unit: `UnitVec3::checked` keeps a box only where its bracket of
+`v·v − 1` holds zero and refutes it otherwise, and `squared` and `new`
+renormalise. So no non-unit axis reaches `Psi::rate` (`crates/topo/src/injective.rs`).
 
 `Psi::rate` still reads as if one could: the cone's axial term divides by
 the axis's length (`axis.get().dot(v) / axis.get().norm()`), and `square_to`
@@ -40,11 +41,5 @@ where it stood:
 
 Either remove the division by the length and `square_to`'s any-length
 form, with a mutant run first to show nothing reads them, or pin them with
-a wide axis: the read of a box of vectors.
-
-## Closed: folded into a wider row (2026-12-26)
-
-`Psi::rate` and `square_to` are two of about twenty formulas that measure
-a unit direction's length again.
-`work/oneround/formulas-measure-a-unit-directions-length-again.md` lists
-them all, these two included, and carries what is owed here.
+the widest axis the type admits: a bracket that holds a unit vector and
+is as wide as `checked` keeps.

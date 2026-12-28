@@ -9,23 +9,16 @@
 //! knows: its construction put it there, the caller decided it, or a
 //! reading leaves it not definitely off. Each constructor names that
 //! premise, and the placement checks it where debug assertions are on
-//! (this workspace's release profile included).
-//!
-//! **What is settled is not measured again**: a point its construction or a
-//! decision put on the carrier is placed on a curved face by the face's
-//! region alone ([`Held::settled`], [`Held::is_settled`]). Its offset is
-//! asked only whether the premise is broken, the point definitely off
-//! ([`Held::is_off`]): that finds a defect and decides nothing. A point whose
-//! own offset is all that speaks for it, and did not decide, is not settled
-//! ([`Held::in_band`]): a curved face reads its carrier, and refuses in
-//! band. A plane reads no offset of either
-//! (`work/onecopy/a-point-held-on-a-carrier-is-placed-without-reading-its-offset.md`).
+//! (this workspace's release profile included) rather than deciding it
+//! again. Deciding it moves outcomes, and is
+//! `work/onecopy/a-point-held-on-a-carrier-is-placed-without-reading-its-offset.md`'s
+//! question.
 //!
 //! A premise with a margin has a second reader, in every build: the
 //! record of the point on the face stores that margin ([`Held::cited`]).
 
 use geom::Surface;
-use geom_core::{Band, Decide, Escalation, Margin, MarginDiag, MarginKind, Point3, Sign};
+use geom_core::{Band, Decide, Margin, MarginDiag, MarginKind, Point3, Sign};
 
 geom_core::decisions! {
     /// Whether a face held in place is still on its carrier.
@@ -36,8 +29,7 @@ geom_core::decisions! {
 }
 
 /// **A point held on a face's carrier**, with the premise that holds it
-/// ([`Held::constructed`], [`Held::decided`], [`Held::settled`],
-/// [`Held::in_band`]).
+/// ([`Held::constructed`], [`Held::decided`], [`Held::in_band`]).
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Held<T: geom_core::Real> {
     at: Point3<T>,
@@ -51,11 +43,9 @@ enum Premise {
     Constructed(&'static str),
     /// The caller decided the point's margin from the carrier `Zero`.
     Decided(MarginDiag),
-    /// The caller decided another quantity, or reads a record that did: its
-    /// margin, where a record of the point cites one.
-    Settled(Option<MarginDiag>),
-    /// The point's own offset, read, did not decide.
-    InBand,
+    /// A reading of the caller's leaves the point not definitely off: the
+    /// margin of the quantity it decided, where a record cites one.
+    InBand(Option<MarginDiag>),
 }
 
 impl<T: Decide> Held<T> {
@@ -65,7 +55,7 @@ impl<T: Decide> Held<T> {
     /// near the face, which is not held, nor for a point of another cell
     /// that touches it, or of a curve read lying on it, or a stored vertex
     /// of the face, each on the carrier only as closely as a reading put it
-    /// ([`Held::settled`]).
+    /// ([`Held::in_band`]).
     pub(crate) fn constructed(at: Point3<T>, by: &'static str) -> Self {
         Self {
             at,
@@ -77,7 +67,7 @@ impl<T: Decide> Held<T> {
     /// one [`Held::check`] reads, the caller decided `Zero` at `margin`,
     /// which the point's record stores ([`Held::cited`]) and the check's
     /// message names. Not for a margin decided on another quantity, a
-    /// levered offset or another face's plane ([`Held::settled_by`]).
+    /// levered offset or another face's plane ([`Held::in_band_by`]).
     pub(crate) fn decided(at: Point3<T>, margin: MarginDiag) -> Self {
         Self {
             at,
@@ -85,59 +75,37 @@ impl<T: Decide> Held<T> {
         }
     }
 
-    /// A point put on the face's carrier by another quantity than the
-    /// implicit residual [`Held::check`] reads, decided `Zero` by the caller
-    /// or by a record it reads: the gap to another cell, one carrier against
-    /// another, a glue, a curve's pose on the carrier, a root's slack along
-    /// its curve.
+    /// A point not definitely off the face's carrier, by a reading that
+    /// says so of the implicit residual [`Held::check`] reads:
     ///
-    /// At the zero edge the two part on their last bits or by the residual's
-    /// curvature (`g² / 2r` at a gap `g` off a wall of radius `r`), so the
-    /// residual need not read `Zero`; it stands a few `ε` off at most, short
-    /// of the escalate edge `k·ε` where `k` is well above those few, as at
-    /// the ratified `K = 10`. So a placement does not ask it
-    /// ([`Held::is_settled`]).
+    /// - that residual itself, read in band; or
+    /// - another quantity, decided `Zero`: the gap to another cell, one
+    ///   carrier against another, a curve's pose on the carrier, a root's
+    ///   slack along its curve. At the zero edge the two part on their
+    ///   last bits or by the residual's curvature (`g² / 2r` at a gap `g`
+    ///   off a wall of radius `r`), so the residual need not read `Zero`;
+    ///   it stands a few `ε` off at most, short of the escalate edge `k·ε`
+    ///   where `k` is well above those few, as at the ratified `K = 10`.
     ///
     /// Not for a point whose other quantity was only read in band: at the
     /// escalate edge the same excess carries the residual definitely off.
     /// Such a point is placed unheld, its `OffCarrier` a reading.
     ///
     /// The point's record on the face stores no margin: for a point whose
-    /// decision left one, [`Held::settled_by`] keeps it.
-    pub(crate) fn settled(at: Point3<T>) -> Self {
-        Self {
-            at,
-            premise: Premise::Settled(None),
-        }
-    }
-
-    /// [`Held::settled`], by a quantity decided `Zero` at `margin`, which
-    /// the point's record on the face stores ([`Held::cited`]).
-    pub(crate) fn settled_by(at: Point3<T>, margin: MarginDiag) -> Self {
-        Self {
-            at,
-            premise: Premise::Settled(Some(margin)),
-        }
-    }
-
-    /// A point held only because its own implicit residual, the one
-    /// [`Held::check`] reads, is not definitely off: the caller read it in
-    /// band, or built the point to within the band and no closer. That
-    /// settles nothing, so a curved face reads its carrier
-    /// ([`Held::is_settled`]), and its record stores no margin.
+    /// reading left one, [`Held::in_band_by`] keeps it.
     pub(crate) fn in_band(at: Point3<T>) -> Self {
         Self {
             at,
-            premise: Premise::InBand,
+            premise: Premise::InBand(None),
         }
     }
 
-    /// Whether a construction or a decision put the point on the carrier,
-    /// so that a placement does not measure it again.
-    pub(crate) const fn is_settled(&self) -> bool {
-        match self.premise {
-            Premise::Constructed(_) | Premise::Decided(_) | Premise::Settled(_) => true,
-            Premise::InBand => false,
+    /// [`Held::in_band`], by a quantity decided `Zero` at `margin`, which
+    /// the point's record on the face stores ([`Held::cited`]).
+    pub(crate) fn in_band_by(at: Point3<T>, margin: MarginDiag) -> Self {
+        Self {
+            at,
+            premise: Premise::InBand(Some(margin)),
         }
     }
 
@@ -145,9 +113,9 @@ impl<T: Decide> Held<T> {
     /// caller decided, where the premise carries one.
     pub(crate) fn cited(self) -> Option<MarginDiag> {
         match self.premise {
-            Premise::Constructed(_) | Premise::InBand => None,
+            Premise::Constructed(_) => None,
             Premise::Decided(margin) => Some(margin),
-            Premise::Settled(margin) => margin,
+            Premise::InBand(margin) => margin,
         }
     }
 
@@ -156,21 +124,15 @@ impl<T: Decide> Held<T> {
         self.at
     }
 
-    /// The point on the value channel, its premise kept.
-    pub(crate) fn value(self) -> Held<T::Value> {
-        Held {
-            at: self.at.map(T::without_tangent),
-            premise: self.premise,
-        }
-    }
-
     /// **The premise, checked where debug assertions are on**: the point's
     /// implicit residual against `surface`
     /// ([`geom_brep::implicit_residual`]), classified at `band` outside the
     /// log (F38), places the point within the zero band of the carrier for
     /// a constructed or decided point, and never definitely off it for one
-    /// settled by another decision or held in band. Skipped only where there is
-    /// no residual to read ([`Held::read`]).
+    /// held in band. Skipped only where the residual is honestly
+    /// unavailable: a carrier with no implicit form, a spline or an
+    /// approximated one (not [`geom_brep::is_analytic`]), or a poison
+    /// residual.
     ///
     /// **What each read can show.** The residual is a length, the point's
     /// offset from the carrier (linearized on a curved one), read against
@@ -201,7 +163,7 @@ impl<T: Decide> Held<T> {
     /// An uncertified read ([`geom_core::MarginKind::Invalid`] on a residual
     /// that is not poison, a domain violation in its evaluation) does not
     /// hold a constructed or decided premise, which its point should meet
-    /// exactly; the other two only ask not to be definitely off,
+    /// exactly; a point held in band only asks not to be definitely off,
     /// and an uncertified read is not.
     ///
     /// # Panics
@@ -209,16 +171,27 @@ impl<T: Decide> Held<T> {
     /// With debug assertions on, where the premise does not hold: a
     /// construction that no longer puts its point on the carrier, a defect.
     #[track_caller]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "reader door, assertion (ledger row F38): a debug assertion on a held point's premise, no decision of the build's"
+    )]
     pub(crate) fn check(self, surface: &Surface<T>, band: Band) {
-        if !cfg!(debug_assertions) {
+        if !cfg!(debug_assertions) || !geom_brep::is_analytic(surface) {
             return;
         }
-        let Some(read) = self.read(surface, band) else {
+        let residual = geom_brep::implicit_residual(surface, self.at);
+        if residual.is_poison() {
             return;
-        };
+        }
+        let read = geom_core::k_stats::check_unlogged(
+            HeldRead::OnCarrier,
+            Margin::of(residual).value(),
+            band,
+            "F38",
+        );
         let holds = match (self.premise, &read) {
             (_, Ok(Sign::Positive | Sign::Negative)) => false,
-            (_, Ok(Sign::Zero)) | (Premise::Settled(_) | Premise::InBand, Err(_)) => true,
+            (_, Ok(Sign::Zero)) | (Premise::InBand(_), Err(_)) => true,
             (Premise::Constructed(_) | Premise::Decided(_), Err(undecided)) => {
                 // The kind stands for what the read's distance from the
                 // true offset is: a rounding bound below the zero band
@@ -226,8 +199,13 @@ impl<T: Decide> Held<T> {
                 // any width holding it, which holds where it meets the band.
                 match undecided.source().margin.kind() {
                     MarginKind::Enclosure => !matches!(
-                        self.read(surface, zero_edge(band)),
-                        Some(Ok(Sign::Positive | Sign::Negative))
+                        geom_core::k_stats::check_unlogged(
+                            HeldRead::OnCarrier,
+                            Margin::of(residual).value(),
+                            zero_edge(band),
+                            "F38",
+                        ),
+                        Ok(Sign::Positive | Sign::Negative)
                     ),
                     MarginKind::Value | MarginKind::Invalid => false,
                 }
@@ -237,55 +215,13 @@ impl<T: Decide> Held<T> {
             let premise = match self.premise {
                 Premise::Constructed(by) => format!("constructed as {by}"),
                 Premise::Decided(margin) => format!("decided Zero at {margin:?}"),
-                Premise::Settled(_) => "settled by another decision".to_string(),
-                Premise::InBand => "read in band".to_string(),
+                Premise::InBand(_) => "read in band".to_string(),
             };
             debug_assert!(
                 holds,
                 "a point held on its face's carrier ({premise}) reads {read:?} against it"
             );
         }
-    }
-
-    /// Whether the point reads definitely off `surface`, which no premise
-    /// allows ([`Held::check`]). A placement asks it of a settled point in
-    /// every build, before the check and by its reading, so that a broken
-    /// premise is a fault and not a place. It finds a defect and decides nothing: a
-    /// reading short of that says nothing against what settled the point.
-    pub(crate) fn is_off(self, surface: &Surface<T>, band: Band) -> bool {
-        matches!(
-            self.read(surface, band),
-            Some(Ok(Sign::Positive | Sign::Negative))
-        )
-    }
-
-    /// The point's implicit residual against `surface`, classified at
-    /// `band` outside the log; `None` where there is none to read: a carrier
-    /// with no implicit form, a spline or an approximated one (not
-    /// [`geom_brep::is_analytic`]), or a poison residual.
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "reader door, assertion (ledger row F38): a held point's premise, which only a defect fails; what it reads in band decides nothing"
-    )]
-    fn read(self, surface: &Surface<T>, band: Band) -> Option<Result<Sign, Escalation<HeldRead>>> {
-        if !geom_brep::is_analytic(surface) {
-            return None;
-        }
-        let residual = geom_brep::implicit_residual(surface, self.at);
-        if residual.is_poison() {
-            return None;
-        }
-        // Under a frame of its own: inside an attempt of the reader door an
-        // undecided check goes to the frame around it, and a build with this
-        // reading would refuse a leaf that one without it certifies.
-        Some(geom_core::k_stats::unlogged("F38", || {
-            geom_core::k_stats::check_unlogged(
-                HeldRead::OnCarrier,
-                Margin::of(residual).value(),
-                band,
-                "F38",
-            )
-        }))
     }
 }
 

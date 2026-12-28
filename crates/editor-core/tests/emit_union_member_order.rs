@@ -104,7 +104,6 @@ fn slab_rib(doc: ProfileDoc) -> (ProfileDoc, RecipeNodeId, RecipeNodeId) {
         Node::Extrude {
             profile: p.into(),
             distance: len(1.0),
-            slide: editor_core::straight(),
         },
     );
     let (doc, rib) = crate::fixture::against(doc, slab, rib, &rib_frame());
@@ -112,7 +111,7 @@ fn slab_rib(doc: ProfileDoc) -> (ProfileDoc, RecipeNodeId, RecipeNodeId) {
 }
 
 /// The rib's own frame in the slab's coordinates.
-fn rib_frame() -> geom_core::RigidMotion<f64> {
+fn rib_frame() -> editor_core::Frame {
     crate::fixture::axes_at([0.0, 1.5, 0.0], [1.0, 0.0, 0.0], [0.0, 0.0, 1.0])
 }
 

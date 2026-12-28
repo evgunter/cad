@@ -45,7 +45,6 @@ fn block(doc: ProfileDoc, x: (f64, f64), y: (f64, f64), dz: f64) -> (ProfileDoc,
         Node::Extrude {
             profile: p.into(),
             distance: len(dz),
-            slide: editor_core::straight(),
         },
     )
 }
@@ -233,7 +232,7 @@ fn pinned_with(
 /// value names its mate — and replaced by one pin at the solved pose.
 fn pinned_where_solved(doc: ProfileDoc, o: &EvalOptions) -> ProfileDoc {
     let poses = solve(&doc, o, Tol::witness());
-    let placed: Vec<(RecipeNodeId, geom_core::RigidMotion<f64>)> = doc
+    let placed: Vec<(RecipeNodeId, editor_core::Frame)> = doc
         .placements()
         .into_iter()
         .filter(|&p| !fixture::bundle(&doc, p).is_empty() && !fixture::on_world(&doc, p))
@@ -862,13 +861,12 @@ fn row5_e_a_pin_move_that_moves_the_contact_face_carries_the_seat_with_it() {
         .expect("the seated cube places");
     assert!(
         seated
-            .origin()
-            .to_array()
+            .translation
             .iter()
             .zip([0.0, 0.0, 0.5])
             .all(|(got, want)| (got - want).abs() <= 1e-12),
         "the seated cube's bottom follows the base's top down to z = 0.5: {:?}",
-        seated.origin().to_array()
+        seated.translation
     );
     let ev2 = run(&moved, &o);
     let after = findings(&at_rest(&moved, &ev2));
@@ -1693,7 +1691,7 @@ fn cylinder_part(label: &str) -> (ProfileDoc, RecipeNodeId) {
 /// or if the undecidable pairs stop riding the decided pair.
 #[test]
 fn copies_of_one_cylinder_filling_one_volume_are_one_interference() {
-    let tilted = editor_core::rotate_then_translate(
+    let tilted = editor_core::Frame::rotate_then_translate(
         [0.3, 0.2, 1.0],
         0.7,
         [0.31, -0.17, 0.42],
@@ -1701,7 +1699,7 @@ fn copies_of_one_cylinder_filling_one_volume_are_one_interference() {
     )
     .unwrap();
     for (label, pose) in [
-        ("identity", geom_core::RigidMotion::identity()),
+        ("identity", editor_core::Frame::IDENTITY),
         ("tilted", tilted),
     ] {
         let mut store = PartStore::default();

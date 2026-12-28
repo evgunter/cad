@@ -58,7 +58,7 @@
 //! a downstream witness was weighed and declined as not worth its CI
 //! cost (`work/ciw/raw-door-compile-proof-needs-a-gate.md`, closed).
 //!
-//! Authoring goes through the lattice: [`start`], [`Start`], the
+//! Authoring goes through the lattice: [`Open`], [`Start`], the
 //! binders, [`circle`], [`circle_split`], [`ellipse`],
 //! [`rectangle`].
 
@@ -70,32 +70,32 @@ pub use ::profile::{lift, path};
 
 // The lattice: authoring states, targets, the closed-carrier verbs.
 pub use ::profile::{
-    ArcCarrierScalar, ArcData, ArcForm, ArcLeg, ArcLen, ArcMode, ArcSide, ArrivesTangent, AtX, AtY,
-    Bulge, Center, ChainShape, ClosedLoop, Closer, CoordinateAxis, CoordinateMissed, CornerReason,
-    CornerRefusal, CornerWindow, Deferral, DirectionBoundBy, EllipseLeg, End, FormLowered,
-    FormTarget, HalfTurnRadius, LegFit, LeveredTurn, LineTarget, OntoTarget, Open, OrderFault,
-    PartialPath, PathError, PathErrorKind, PathLever, PathNoCornerReason, PenAt, Radius, ReadAs,
-    Recourse, Refused, ReplayError, ReplayErrorKind, Schedule, Scheduled, Settles, ShapeFault,
-    ShapeFaultKind, SpecForms, Start, Step, StepForm, StraightTarget, Stretched, Sweep, Takes,
-    Target, TargetKind, TipState, TurnLever, Verb, Via, Vocabulary, arc_specs_at, chain_shape,
-    chain_so_far, chain_states, circle, circle_split, ellipse, path_shape, rectangle, replay,
-    start,
+    ArcCarrierScalar, ArcData, ArcForm, ArcLen, ArcMode, ArcSide, ArrivesTangent, Bulge, Center,
+    ChainShape, ClosedLoop, Closer, ContinueTarget, CornerReason, CornerRefusal, CornerWindow,
+    Deferral, DirectionBoundBy, EllipseLeg, FormLowered, FormTarget, HalfTurnRadius, LegFit,
+    LeveredTurn, LineTarget, OntoTarget, Open, OrderFault, PartialPath, PathError, PathErrorKind,
+    PathLever, PathNoCornerReason, PenAt, PointLeg, Radius, Recourse, Refused, ReplayError,
+    ReplayErrorKind, Schedule, Scheduled, Settles, ShapeFault, ShapeFaultKind, SpecForms, Start,
+    Step, StepForm, Stretched, Sweep, Takes, TangentArcTarget, Target, TargetKind, TipState,
+    TurnLever, Verb, Via, Vocabulary, arc_specs_at, chain_shape, chain_so_far, chain_states,
+    circle, circle_split, ellipse, path_shape, rectangle, replay,
 };
-// A direction as `arc_onto`'s target writes it, and the target.
-pub use ::profile::{DirectedTarget, Direction, StartArrives, angle, toward};
 // The §2c family's traits and arrival builders: the admissibility
 // matrix (one impl per admissible (state, mode) pair) and the states a
 // spec that leaves binders free completes through.
 pub use ::profile::path::{
-    ArrivalSpec, DirectedIncoming, PointIncoming, RadiusArrival, RadiusArrivalAt, RadiusArrivalDir,
+    ArrivalSpec, LegEndIncoming, PointIncoming, RadiusArrival, RadiusArrivalAt, RadiusArrivalDir,
     TangentIncoming, ViaArrival, ViaArrivalStart,
 };
+// `arc_onto`'s pending states: the target bound, its one director
+// pending.
+pub use ::profile::path::{ArcOnto, ArcOntoStart};
 // A path: a chain that ends open at a leg end (`PartialPath::end`),
 // the chain it lowers to and what that chain reads as, and its replay
 // doors, plain, recording and guided as a loop's are.
 pub use ::profile::{
-    Course, Joint, JointKind, Leg, OpenPath, PlanarChain, replay_open, replay_open_drawn_recording,
-    replay_open_guided, replay_open_recording,
+    Joint, JointKind, Leg, OpenPath, PlanarChain, replay_open, replay_open_guided,
+    replay_open_recording,
 };
 
 // The data types (nameable, not mintable) and the bulge sugar that
@@ -116,9 +116,8 @@ pub use ::profile::{
 // types a caller must be able to name.
 pub use ::profile::{
     ArcCheck, BlendArc, ContactKind, DecidedJoint, EllipseCheck, EscalationSite, FilletLeg,
-    FilletLegCarrier, JointCarriers, LoopRole, NoCornerReason, OverrunLegs, PairUnread,
-    ProfileError, SegmentKind, SegmentRef, ValidatedLoop, ValidatedProfile, ValidatedSegment,
-    ValueNotAPoint,
+    FilletLegCarrier, JointCarriers, LoopRole, NoCornerReason, OverrunLegs, ProfileError,
+    SegmentKind, SegmentRef, ValidatedLoop, ValidatedProfile, ValidatedSegment, ValueNotAPoint,
 };
 // A line's director and signed length, which `SegmentKind::Line` and
 // `ConstructedSegment::Line` hold: a caller reading a validated or a

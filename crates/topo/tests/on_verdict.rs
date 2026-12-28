@@ -15,8 +15,8 @@ use crate::common;
 use common::{brick, finished};
 use geom_core::Tol;
 use topo::{
-    AtRestBody, Body, BooleanError, BooleanResult, BooleanResultKind, intersect, mass_properties,
-    subtract, union,
+    AtRestBody, Body, BooleanError, BooleanResult, BooleanResultKind, Operand, ShellOrientation,
+    intersect, mass_properties, subtract, union,
 };
 
 /// `b`, finished.
@@ -167,13 +167,12 @@ fn a_lump_filling_a_void_lies_on_it_opposed() {
 /// top face's witness points. Under ∪ no crossing is found, every
 /// witness of X's shell lies on the pocketed body's boundary, and each
 /// of X's faces is settled with that body's matching face, but the
-/// pocket's faces pair with none of X's, so X's shell is not `On` that
-/// body's. The pocket's rim says where it is: from the rim X's top runs
-/// out of the pocketed body, and the union is X. With the pocketed body
-/// written first, and under ∩ and −, the rim is a seam, and the answers are
-/// X, the pocketed body and the pocket.
+/// pocket's faces pair with none of X's, so no shell covers X's back:
+/// a per-face check would call X `On` and keep one copy, where this
+/// refuses. Under ∩ and − the pocket's rim is a seam, and the answer
+/// is the pocketed body and the pocket.
 #[test]
-fn a_shell_its_partner_does_not_cover_back_is_not_on_it() {
+fn a_shell_its_partner_does_not_cover_back_refuses() {
     let tol = Tol::witness();
     let x = unit_block();
     let pocket = finished(
@@ -185,29 +184,25 @@ fn a_shell_its_partner_does_not_cover_back_is_not_on_it() {
         panic!("X − pocket is not empty");
     };
     let pocketed = pocketed.body;
+    match union(&x, &pocketed, tol) {
+        Err(BooleanError::CoincidentShell {
+            operand: Operand::A,
+            orientation: ShellOrientation::Same,
+            ..
+        }) => {}
+        other => panic!("X ∪ pocketed: expected CoincidentShell on A's shell, got {other:?}"),
+    }
     let rim = 0.2 * 0.2 * 0.5;
-    let seamed = BooleanResultKind::Seamed;
     for (label, result, want) in [
-        (
-            "X ∪ pocketed",
-            union(&x, &pocketed, tol),
-            (1.0, BooleanResultKind::OperandA),
-        ),
-        ("pocketed ∪ X", union(&pocketed, &x, tol), (1.0, seamed)),
-        (
-            "X ∩ pocketed",
-            intersect(&x, &pocketed, tol),
-            (1.0 - rim, seamed),
-        ),
-        ("X − pocketed", subtract(&x, &pocketed, tol), (rim, seamed)),
+        ("X ∩ pocketed", intersect(&x, &pocketed, tol), 1.0 - rim),
+        ("X − pocketed", subtract(&x, &pocketed, tol), rim),
     ] {
         let (volume, shells, kind) = read(label, result);
         assert!(
-            (volume - want.0).abs() < 1e-12,
-            "{label}: volume {volume}, want {}",
-            want.0
+            (volume - want).abs() < 1e-12,
+            "{label}: volume {volume}, want {want}"
         );
-        assert_eq!((shells, kind), (1, want.1), "{label}");
+        assert_eq!((shells, kind), (1, BooleanResultKind::Seamed), "{label}");
     }
 }
 
@@ -256,61 +251,5 @@ fn an_uncut_component_of_a_seamed_boolean_lies_on_its_twin() {
             (want.1, BooleanResultKind::Seamed),
             "{label}"
         );
-    }
-}
-
-/// **A shell on one of the other's, with faces beside it on the same planes
-/// that only touch it**, lies on that one: a frame that touches itself along a
-/// line, met with itself, and a block met with its union with a clasp that
-/// touches it along two of its edges. Red where a pair of faces that only
-/// touch covers: the frame then reads two orientations, and the block two
-/// partners.
-#[test]
-fn a_shell_beside_faces_that_only_touch_it_lies_on_its_twin() {
-    let tol = Tol::witness();
-    let prism = |corners: &[(f64, f64)]| {
-        let made = topo::test_support::prism_z::<f64>(corners, 0.0, 1.0, tol);
-        finished("a prism", made.body, tol)
-    };
-    let body = |label, out: Result<BooleanResult<f64>, BooleanError>| match out {
-        Ok(BooleanResult::Body(out)) => out.body,
-        other => panic!("{label}: {other:?}"),
-    };
-    let one = [(-1., 0.), (1., 0.), (1., 1.), (0., 1.), (0., 3.), (-1., 3.)];
-    let other = [(0., 2.), (1., 2.), (1., 1.), (2., 1.), (2., 3.), (0., 3.)];
-    let frame = body("the frame", union(&prism(&one), &prism(&other), tol));
-    assert_eq!(frame.shells().count(), 1, "the frame is one shell");
-    let (lower, upper) = (
-        [(-1., 0.), (-1., -2.), (3., -2.), (3., 2.), (1., 2.)],
-        [(1., 1.), (2., 1.), (2., -1.), (0., -1.), (0., 0.)],
-    );
-    let clasp = prism(&[lower, upper].concat());
-    let x = unit_block();
-    let held = body("the block in its clasp", union(&x, &clasp, tol));
-    for (label, a, b, [either, both, first]) in [
-        ("the frame, twice", &frame, &frame, [7.0, 7.0, 0.0]),
-        ("the block, then in its clasp", &x, &held, [10.0, 1.0, 0.0]),
-        (
-            "the block in its clasp, then alone",
-            &held,
-            &x,
-            [10.0, 1.0, 9.0],
-        ),
-    ] {
-        for (out, want) in [
-            (union(a, b, tol), either),
-            (intersect(a, b, tol), both),
-            (subtract(a, b, tol), first),
-        ] {
-            let got = match out.unwrap_or_else(|e| panic!("{label}: {e:?}")) {
-                BooleanResult::Empty => 0.0,
-                BooleanResult::Body(out) => {
-                    topo::mass_properties_structural(&out.body, tol)
-                        .unwrap()
-                        .volume
-                }
-            };
-            assert!((got - want).abs() < 1e-9, "{label}: {got} for {want}");
-        }
     }
 }

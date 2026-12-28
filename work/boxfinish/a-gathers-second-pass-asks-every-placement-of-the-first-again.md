@@ -6,7 +6,7 @@ status: parked
 opened: 2026-12-24
 priority: P2
 cost: M
-blocked_on: [delete-the-box-scalar-sweep-leaf-switch, 10503]
+blocked_on: [10267]
 ---
 
 **What repeats.** `record_at_rest` (`crates/topo/src/census.rs:15603`)

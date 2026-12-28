@@ -35,7 +35,7 @@ fn roots(q: Point3<f64>, d: Vec3<f64>) -> Result<QuarticRoots<f64>, RootRefusal>
     line_torus_roots(
         geom::Line {
             origin: q,
-            dir: geom_core::UnitVec3::along(d),
+            dir: geom_core::UnitVec3::squared(d),
         },
         geom::Line {
             origin: centre(),
@@ -55,7 +55,7 @@ fn q_hat(q: Point3<f64>, d: Vec3<f64>) -> f64 {
     geom_brep::curve_face::line_quadric::line_torus_quartic(
         geom::Line {
             origin: q,
-            dir: geom_core::UnitVec3::along(d),
+            dir: geom_core::UnitVec3::squared(d),
         },
         geom::Line {
             origin: centre(),
@@ -331,7 +331,7 @@ fn a_far_rays_in_band_discriminant_escalates() {
         matches!(
             &answer,
             Err(RootRefusal::Escalated(diag))
-                if diag.predicate == geom_brep::LineQuadricRead::TorusDisc.erased()
+                if diag.predicate == Some(geom_brep::LineQuadricRead::TorusDisc.erased())
         ),
         "{answer:?}"
     );

@@ -231,8 +231,8 @@ no edge-on-face record and no crossing (`Names { ends: true, record:
 false }`). The edge and the face are both the leaf's (the stem has no
 spline face), so this is the same-operand case this row's exemption
 would read, the lofted cylinder's shape before LATHE cut its walls at
-the sub-arc joints. The wall's pin now names this row.
-At 1e-6 the union stops before here, in the join
+the sub-arc joints. The wall's pin now names this row
+(`walls::CURVED_JOIN_STOPS`). At 1e-6 the union stops before here, in the join
 (`ssiedge/a-tube-whose-graph-margin-straddles-zero-refuses-as-a-decided-zero`).
 
 ## Lily wall 8 no longer reaches it (2026-12-11, SECTARMS `sectarms/join-spline-edge-in-face`)
@@ -248,7 +248,7 @@ embedding. Lily wall 8's rim arc meets the leaf's other wall's chart at
 its two ends alone, so it reads `Off`. The union builds and stops at
 its result's volume
 (`quad/a-rational-chart-whose-weights-vary-along-v-has-no-trimmed-lane`);
-the probe is re-pinned there. The
+the probe and `walls::CURVED_JOIN_STOPS` are re-pinned there. The
 same reading covers a NURBS span against a plane it ends on: the
 composite door reads such a plane too, past the net's hull. The rows
 left here are the ones an `Unread` carrier still reaches: a spiric

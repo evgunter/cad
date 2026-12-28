@@ -17,7 +17,7 @@ fn band() -> Band {
     Band::linear(Tol::witness()).unwrap()
 }
 
-fn frame<T: Decide<Value = T>>() -> geom::Frame<T> {
+fn frame<T: Decide>() -> geom::Frame<T> {
     let x = T::from_f64;
     geom::Frame::new(
         Point3::new(x(0.0), x(0.0), x(0.0)),
@@ -26,11 +26,11 @@ fn frame<T: Decide<Value = T>>() -> geom::Frame<T> {
     )
 }
 
-fn plane<T: Decide<Value = T>>() -> Surface<T> {
+fn plane<T: Decide>() -> Surface<T> {
     Surface::Plane { frame: frame() }
 }
 
-fn torus<T: Decide<Value = T>>() -> Surface<T> {
+fn torus<T: Decide>() -> Surface<T> {
     let x = T::from_f64;
     Surface::Torus {
         frame: frame(),
@@ -38,16 +38,12 @@ fn torus<T: Decide<Value = T>>() -> Surface<T> {
     }
 }
 
-fn chain<'a, T: Decide<Value = T>>(
-    s: &'a Surface<T>,
-    c: &[Point2<T>],
-    v: Option<Period<T>>,
-) -> Outer<'a, T> {
+fn chain<'a, T: Decide>(s: &'a Surface<T>, c: &[Point2<T>], v: Option<Period<T>>) -> Outer<'a, T> {
     let n = c.len();
     let pieces = (0..n)
         .map(|i| Piece::Segment(c[i], c[(i + 1) % n]))
         .collect();
-    Outer::<T>::from_pieces(pieces, s, v)
+    Outer::from_pieces(pieces, s, v)
 }
 
 fn kind(s: &Side) -> &'static str {
@@ -56,14 +52,14 @@ fn kind(s: &Side) -> &'static str {
         Side::Out => "out",
         Side::Near(ChainSideUnread::InBand(_)) => "in band",
         Side::Near(ChainSideUnread::Stopped(ChainSideStop::Within)) => "within",
-        Side::Near(ChainSideUnread::Stopped(ChainSideStop::Work(_))) => "work",
+        Side::Near(ChainSideUnread::Stopped(ChainSideStop::Work)) => "work",
         Side::Near(ChainSideUnread::Stopped(ChainSideStop::NoWindow)) => "no window",
         Side::Near(ChainSideUnread::Stopped(ChainSideStop::NoBracket)) => "no bracket",
     }
 }
 
 /// The side as read, and the side through the door with its record.
-fn both<T: Decide<Value = T>>(o: &Outer<'_, T>, q: Point2<T>) -> (Side, Side, usize, usize) {
+fn both<T: Decide>(o: &Outer<'_, T>, q: Point2<T>) -> (Side, Side, usize, usize) {
     let bare = Bracket::open();
     let raw = o.side(q, band());
     drop(bare.finish());
@@ -95,7 +91,7 @@ fn a_side_stopped_at_its_work_bound_keeps_its_cause_through_the_door() {
 
 /// **A decision in band that nothing decided past stands beside the
 /// answer**, and names a stop undecided: a reading that meets one outside
-/// its own steps ([`geom_core::k_stats::OpenRuns`]). Red where the door's
+/// its own steps ([`crate::chain_parity::Pending`]). Red where the door's
 /// reading drops every escalation of a reading that answers.
 #[test]
 fn an_escalation_nothing_decided_past_stands_beside_the_answer() {
@@ -119,7 +115,7 @@ fn an_escalation_nothing_decided_past_stands_beside_the_answer() {
         (
             "in",
             1,
-            vec![geom_core::test_support::StandIn::Reading.erased()]
+            vec![Some(geom_core::test_support::StandIn::Reading.erased())]
         )
     );
     assert_eq!(
@@ -127,13 +123,13 @@ fn an_escalation_nothing_decided_past_stands_beside_the_answer() {
         (
             "out",
             1,
-            vec![geom_core::test_support::StandIn::Reading.erased()]
+            vec![Some(geom_core::test_support::StandIn::Reading.erased())]
         )
     );
-    let stopped = Side::Near(ChainSideUnread::Stopped(ChainSideStop::Within));
+    let stopped = Side::Near(ChainSideUnread::Stopped(ChainSideStop::Work));
     assert_eq!(
         read(stopped),
-        ("in band", 0, vec![RingPlaceRead::Side.erased()])
+        ("in band", 0, vec![Some(RingPlaceRead::Side.erased())])
     );
 }
 
@@ -258,7 +254,7 @@ fn the_door_moves_no_side_and_no_cause_on_a_random_search() {
 
 type Rec = Vec<(geom_core::Predicate, Sign)>;
 
-fn placed<T: Decide<Value = T>>(
+fn placed<T: Decide>(
     s: &Surface<T>,
     c: &[Point2<T>],
     at: Point2<T>,
@@ -288,7 +284,7 @@ fn placed<T: Decide<Value = T>>(
 /// past one period (its far edge moves with the parameter), and one within
 /// a period.
 #[test]
-#[ignore = "red: a box asks more shifts than its members (work/pointlink/a-box-asks-more-shifts-of-a-ring-than-its-members-where-an-outline-spans-past-a-period.md)"]
+#[ignore = "red: a box asks more shifts than its members (work/boxfinish/a-box-asks-more-shifts-of-a-ring-than-its-members-where-an-outline-spans-past-a-period.md)"]
 fn a_box_asks_the_shifts_its_members_ask() {
     use core::f64::consts::TAU;
     let read = |len: f64, x0: f64, w: f64| {

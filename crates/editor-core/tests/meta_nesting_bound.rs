@@ -228,7 +228,6 @@ fn extrude_body() -> (Recorder, StableName) {
     let extrude = r.insert(Node::Extrude {
         profile: profile.into(),
         distance: len(0.5),
-        slide: editor_core::straight(),
     });
     let body = StableName {
         kind: EntityKind::Body,

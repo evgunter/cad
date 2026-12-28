@@ -777,7 +777,10 @@ fn holed_plate() -> Body<f64> {
     .expect("the holed plate validates");
     let body = sweep::extrude(
         &profile,
-        sweep::Extrusion::straight(1.0, ExtrudeSide::Along),
+        sweep::Extrusion::Distance {
+            depth: 1.0,
+            side: ExtrudeSide::Along,
+        },
         tol(),
     )
     .expect("the plate extrudes")

@@ -94,7 +94,10 @@ fn slab_below_y(y0: f64) -> AtRestBody<f64> {
     ]);
     let block = extrude(
         &validated(vec![lp]),
-        Extrusion::straight(4.0, ExtrudeSide::Along),
+        Extrusion::Distance {
+            depth: 4.0,
+            side: ExtrudeSide::Along,
+        },
         Tol::witness(),
     )
     .unwrap()

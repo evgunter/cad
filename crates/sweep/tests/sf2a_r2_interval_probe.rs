@@ -6,14 +6,35 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+use crate::common::interval::p2;
 use geom::Surface;
 use geom_core::test_support::RawEnds as _;
 use geom_core::{Band, Interval, Real, Tol};
-use sweep::test_support::corners;
+use profile::{Profile, SketchPlane, test_support::bulge_loop};
+use sweep::ExtrudeSide;
+use sweep::{Extrusion, extrude};
 use topo::{Body, ChartMove};
 
 fn prism(pts: &[(f64, f64)], h: f64) -> Body<Interval> {
-    sweep::test_support::prism(corners(pts), Interval::from_f64(h), Tol::witness())
+    let lp = bulge_loop(
+        pts.iter()
+            .map(|&(x, y)| (p2(x, y), Interval::from_f64(0.0)))
+            .collect(),
+    );
+    let profile = Profile::new(SketchPlane::<Interval>::xy(), vec![lp])
+        .validate(Tol::witness())
+        .expect("a polygon is a valid profile");
+    extrude(
+        &profile,
+        Extrusion::Distance {
+            depth: Interval::from_f64(h),
+            side: ExtrudeSide::Along,
+        },
+        Tol::witness(),
+    )
+    .expect("a polygon extrudes")
+    .body
+    .into_body()
 }
 
 /// The door at `T = Interval`, on a box: every corner solve, every
@@ -49,10 +70,7 @@ fn interval_offset_planes_together_box() {
         topo::test_support::pinned_resolution(tol),
     )
     .expect("interval props");
-    let (lo, hi) = (
-        props.enclosure.volume_bracket().lo(),
-        props.enclosure.volume_bracket().hi(),
-    );
+    let (lo, hi) = (props.enclosure.volume.lo(), props.enclosure.volume.hi());
     println!("[r2a-interval] box inset volume enclosure [{lo}, {hi}]");
     assert!(
         lo <= 13.125 && 13.125 <= hi,
@@ -102,10 +120,7 @@ fn interval_offset_planes_together_hexagon() {
                 topo::test_support::pinned_resolution(tol),
             )
             .expect("interval props");
-            let (lo, hi) = (
-                props.enclosure.volume_bracket().lo(),
-                props.enclosure.volume_bracket().hi(),
-            );
+            let (lo, hi) = (props.enclosure.volume.lo(), props.enclosure.volume.hi());
             println!("[r2a-interval] hexagon inset volume enclosure [{lo}, {hi}]");
             // The inset solid: hexagon of circumradius r − 2t/√3 over
             // height 0.25 − 2t (the acceptance's own closed form, seen

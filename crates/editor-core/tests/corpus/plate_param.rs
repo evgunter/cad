@@ -72,7 +72,7 @@ pub fn hole_loop(centre: (f64, f64)) -> LoopProgram<Formula> {
 pub fn outline() -> LoopProgram<Formula> {
     let (x0, x1, y0, y1) = PLATE;
     LoopProgram::Chain(vec![
-        ProgramStep::Start([len(x0), len(y0)]),
+        ProgramStep::At([len(x0), len(y0)]),
         ProgramStep::LineTo(ProgramTarget::Point([len(x1), len(y0)])),
         ProgramStep::LineTo(ProgramTarget::Point([len(x1), len(y1)])),
         ProgramStep::LineTo(ProgramTarget::Point([len(x0), len(y1)])),
@@ -84,9 +84,9 @@ pub fn outline() -> LoopProgram<Formula> {
 pub fn plate_profile() -> ProfileProgram<Formula> {
     ProfileProgram {
         loops: vec![
-            outline().into(),
-            hole_loop(HOLE_CENTRES[0]).into(),
-            hole_loop(HOLE_CENTRES[1]).into(),
+            outline(),
+            hole_loop(HOLE_CENTRES[0]),
+            hole_loop(HOLE_CENTRES[1]),
         ],
         ids: Vec::new(),
         on: None,
@@ -104,7 +104,6 @@ pub fn document() -> CorpusDoc {
     let plate = r.insert(Node::Extrude {
         profile: plate_p.into(),
         distance: len(PLATE_DEPTH),
-        slide: editor_core::straight(),
     });
 
     // A plain tab on its own branch: the incremental probe bumps this
@@ -115,8 +114,7 @@ pub fn document() -> CorpusDoc {
     let tab_p = r.insert(Node::Profile(ProfileProgram {
         loops: vec![
             LoopProgram::polygon([(3.5, 1.75), (4.5, 1.75), (4.5, 2.5), (3.5, 2.5)])
-                .expect("finite tab corners")
-                .into(),
+                .expect("finite tab corners"),
         ],
         ids: Vec::new(),
         on: None,
@@ -124,13 +122,12 @@ pub fn document() -> CorpusDoc {
     let tab = r.insert(Node::Extrude {
         profile: tab_p.into(),
         distance: len(0.25),
-        slide: editor_core::straight(),
     });
 
     let placed_tab = r.against(
         plate,
         tab,
-        &editor_core::test_support::shift([0.0, 0.0, 0.125]),
+        &editor_core::Frame::translation([0.0, 0.0, 0.125]),
     );
     let union = r.insert(Node::Union {
         members: editor_core::Bodies::spelled(vec![plate.into(), placed_tab.into()]),

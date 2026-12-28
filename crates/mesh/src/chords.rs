@@ -387,20 +387,29 @@ fn nurbs_chord_count(
 /// point, so the bound's upper end is certified. `C″ = M/W³` on each
 /// dyadic piece of each span (halved from `M` and `W³` formed once over
 /// the span), and the bound is the largest
-/// `‖m_k‖/b_k` over them. A poisoned piece refuses typed.
+/// `‖m_k‖/b_k` over them. A refusal (a degree above the statement's
+/// ceiling, a poisoned piece) refuses typed.
 ///
 /// # Errors
 ///
-/// [`TessellateError::UnsupportedCurve`] — a bound that does not certify:
-/// a degree whose products pass the greatest `f64`, or
-/// a weight spread wide enough at a high enough degree lets the weight
-/// power's coefficient enclosures reach zero
-/// (`geom_core::spline::derivative`'s module docs, "Binomials, and what
-/// refuses").
+/// [`TessellateError::UnsupportedCurve`] — a degree above 18 (`C″`'s
+/// quotient sits at `3p`, past [`geom_core::spline::QUOTIENT_MAX_DEGREE`]),
+/// or a bound that does not certify: a weight spread wide enough at a
+/// high enough degree lets the weight power's coefficient enclosures
+/// reach zero (`geom_core::spline::derivative`'s module docs, "The
+/// practical ceiling").
 fn rational_carrier_m_bound(
     n: &geom::NurbsCurve3<f64>,
     ek: EdgeKey,
 ) -> Result<f64, TessellateError> {
+    if 3 * n.knots_f64_interim().degree() > geom_core::spline::QUOTIENT_MAX_DEGREE {
+        return Err(TessellateError::UnsupportedCurve {
+            edge: ek,
+            note: "rational B-spline carrier of degree above 18, past the degree its \
+                   second-derivative bound reaches (three times the degree, at most 56); \
+                   describe the edge at degree 18 or below",
+        });
+    }
     let bound =
         geom_core::scalar_map::Included::included::<geom_core::Interval>(n).accel_upper_bound();
     bound
@@ -410,9 +419,8 @@ fn rational_carrier_m_bound(
         .ok_or(TessellateError::UnsupportedCurve {
             edge: ek,
             note: "rational B-spline carrier whose second-derivative bound does not certify: \
-                   its degree takes the bound's terms past the range of the numbers, or at \
-                   high degree a wide weight spread lets the weight power reach zero within \
-                   its rounding — outside the certified chord inventory",
+                   at high degree a wide weight spread lets the weight power reach zero \
+                   within its rounding — outside the certified chord inventory",
         })
 }
 
@@ -863,7 +871,7 @@ impl FaceLattice {
     ///
     /// Every lattice is sized at δ.
     ///
-    /// - **Chart lane's cone, sphere, spheroid, torus and spindle arms**:
+    /// - **Chart lane's cone, sphere, torus and spindle arms**:
     ///   [`crate::trimmed::arm_steps`].
     /// - **Spline arm** (a described NURBS face or an approximating
     ///   surface's fit): the face's whole-patch certificate steps at the
@@ -880,7 +888,7 @@ impl FaceLattice {
         // The spline row borrows the face's cell table, which this pass is
         // the one to assemble (`face_bound`).
         if let Some(payload) = surface.spline_chart() {
-            face_bound(bounds, (surface, payload), fk)?;
+            face_bound(bounds, payload, fk)?;
         }
         Ok(match ChartRow::of(body, fk, surface, bounds)? {
             row @ ChartRow::Spline { .. } => {
@@ -1252,7 +1260,7 @@ pub(crate) mod tests {
     use crate::nurbs_cert::tests::Domination;
     use crate::sizing::{
         cone_face_rho_max, cone_grid_step, sphere_face_widest_cos, sphere_grid_steps,
-        spheroid_face_latitudes, spheroid_grid_steps, torus_grid_steps, turn_step,
+        torus_grid_steps, turn_step,
     };
     use geom::NurbsCurve3;
     use geom_core::Point3;
@@ -1441,7 +1449,7 @@ pub(crate) mod tests {
         let tilt = (0.2 * eps).sqrt() / 0.2;
         let skew = Curve3::line(
             Point3::new(1.0, 0.0, 0.0),
-            geom_core::UnitVec3::along(geom_core::Vec3::new(0.0, tilt, 1.0)),
+            geom_core::UnitVec3::squared(geom_core::Vec3::new(0.0, tilt, 1.0)),
         );
         let image = geom_brep::chart_pcurve_over(&skew, -0.2, 0.2, &cylinder, band)
             .expect("a line off a ruling has a projected image");
@@ -1547,11 +1555,6 @@ pub(crate) mod tests {
                         let widest = sphere_face_widest_cos(body, s.face, surface).unwrap();
                         capped(sphere_grid_steps(delta, radius.get(), widest))
                     }
-                    (Reads::ChartRows { .. }, geom::Surface::Spheroid { frame, radii }) => {
-                        let latitudes =
-                            spheroid_face_latitudes(body, s.face, *frame, *radii).unwrap();
-                        capped(spheroid_grid_steps(delta, *radii, latitudes))
-                    }
                     (
                         Reads::ChartRows { .. },
                         geom::Surface::Torus { .. } | geom::Surface::Spindle { .. },
@@ -1559,23 +1562,20 @@ pub(crate) mod tests {
                         let (major_radius, minor_radius) = surface.revolved_radii();
                         capped(torus_grid_steps(delta, major_radius, minor_radius))
                     }
-                    (Reads::ChartRows { .. }, geom::Surface::Cone(cone)) => {
-                        let slope = cone.slope();
-                        (
-                            turn_step(cone_grid_step(
-                                delta,
-                                slope,
-                                cone_face_rho_max(body, s.face, slope).unwrap(),
-                            )),
-                            f64::INFINITY,
-                        )
-                    }
+                    (Reads::ChartRows { .. }, geom::Surface::Cone { half_angle, .. }) => (
+                        turn_step(cone_grid_step(
+                            delta,
+                            half_angle.get(),
+                            cone_face_rho_max(body, s.face, half_angle.get()).unwrap(),
+                        )),
+                        f64::INFINITY,
+                    ),
                     (Reads::ChartRows { .. }, _) => {
                         panic!("{ek:?}: an analytic chart the row has no step for")
                     }
                     (Reads::SplineRows, _) => {
                         let payload = surface.spline_chart().unwrap();
-                        face_bound(&mut bounds, (surface, payload), s.face)
+                        face_bound(&mut bounds, payload, s.face)
                             .unwrap()
                             .grid_steps(crate::nurbs_cert::lattice_budget(delta))
                     }
@@ -1704,7 +1704,7 @@ pub(crate) mod tests {
     /// between the centres before it is placed: the same circle, its
     /// carrier's parameter starting elsewhere on it.
     ///
-    /// The union is the kernel's at the run's ε, and two poses do not
+    /// The union is the kernel's at the run's ε, and three poses do not
     /// answer at an ε row, each pinned to refuse there with its own
     /// escalation and said loudly, `None` for the row to pass over: at
     /// ε `10⁻⁶` a circle `d = 10⁻⁶` from the pole puts the second ball's
@@ -1712,7 +1712,10 @@ pub(crate) mod tests {
     /// (`topo::VertexFaceRead::Curved`); at ε `10⁻¹²`, `d = 10⁻⁴` unspun reads an
     /// edge's azimuth period `1.25·10⁻¹²` from a full turn, inside the
     /// band (`geom_brep::ProjectedRead::AzimuthPeriod`,
-    /// `work/pcert/projected-period-gate-stands-in-for-a-winding-bound-a-spline-carrier-has-none.md`).
+    /// `work/pcert/projected-period-gate-stands-in-for-a-winding-bound-a-spline-carrier-has-none.md`);
+    /// at ε `10⁻⁹`, `d = 10⁻⁴` unspun reads a section edge inside the band
+    /// of its partner over its whole span (`topo::SectorPairRead::FaceDeparture`,
+    /// `work/splice/a-sphere-section-edge-within-the-band-of-its-partner-refuses-its-departure.md`).
     fn spun_pair(d: f64, spin: f64) -> Option<Body<f64>> {
         use test_utils::kernel_limit::at_row;
         let tol = geom_core::Tol::witness();
@@ -1738,6 +1741,8 @@ pub(crate) mod tests {
             Some(topo::VertexFaceRead::Curved.erased())
         } else if d == 1e-5 && spin == 0.0 && at_row(eps, &[test_utils::least_eps()]) {
             Some(geom_brep::ProjectedRead::AzimuthPeriod.erased())
+        } else if d == 1e-4 && spin == 0.0 && at_row(eps, &[1e-9]) {
+            Some(topo::SectorPairRead::FaceDeparture.erased())
         } else {
             None
         };
@@ -1987,7 +1992,7 @@ pub(crate) mod tests {
     /// (its centre `0.05 + d` down a meridian turned 0.7 off the seam),
     /// unioned at `d` of `10⁻²` and `10⁻⁵`, δ `10⁻²` (at `10⁻⁶` the
     /// boolean's march trips its coverage check,
-    /// `work/ssi/a-ball-beside-a-cone-apex-misses-a-march-component.md`). The cone's azimuth
+    /// `work/ssiarith/a-ball-beside-a-cone-apex-misses-a-march-component.md`). The cone's azimuth
     /// speed grows as `1/ρ` toward its apex as a sphere's does toward its
     /// pole, and the same halving closes in on it: the busiest edge's count
     /// at `10⁻⁵` is under twice its count at `10⁻²`, where a schedule
@@ -1995,12 +2000,10 @@ pub(crate) mod tests {
     /// chords keep the rule's premise, sampled densely ([`premise_holds`]).
     ///
     /// At ε `10⁻⁶` the far pose meshes and keeps the premise, and the
-    /// comparison stands down, saying so: the near pose's union refuses a
-    /// curved pierce escalated on `EndRunRead::Off`, an end of a run read in
-    /// the band's gap, which owns no meeting since PR 9793 (C5's end rule;
-    /// before it, the union refused `VertexNearConeAxis`). It is pinned to
-    /// that refusal by its type and predicate, so the stand-down goes red
-    /// once it builds.
+    /// comparison stands down, saying so: the near pose's union refuses
+    /// `VertexNearConeAxis` (a vertex of its section inside the band about
+    /// the cone's axis), and it is pinned to that refusal, so the
+    /// stand-down goes red once it builds.
     #[test]
     fn near_a_cones_apex_the_count_does_not_grow_as_the_distance_shrinks() {
         use geom_core::Point2;
@@ -2048,11 +2051,7 @@ pub(crate) mod tests {
         if test_utils::kernel_limit::at_row(tol.get().eps, &[1e-6]) {
             let refused = union(1e-5);
             assert!(
-                matches!(
-                    &refused,
-                    Err(topo::boolean::BooleanError::CurvedPierceEscalated { asked: diag, .. })
-                        if diag.predicate == geom_brep::EndRunRead::Off.erased()
-                ),
+                matches!(&refused, Err(e) if format!("{e:?}").contains("VertexNearConeAxis")),
                 "d 1e-5 pinned to refuse at ε 1e-6: {:?}",
                 refused.map(|_| "a body")
             );
@@ -2743,43 +2742,29 @@ pub(crate) mod tests {
         NurbsCurve3::new(kv, pts, w).expect("legal rational cubic")
     }
 
-    /// **A rational carrier's second-order bound is read past the
-    /// binomials an `f64` holds.** A rational Bézier of degree 19 reads
-    /// `C″` at `3 · 19 = 57`. It is a circle's quarter times a positive
-    /// factor of degree 17, which moves no point, so the count the
-    /// quarter asks for is the count in closed form of its parameter's
-    /// speed: at least the unit circle's own `θ/√(8δ)`, and within a
-    /// small multiple of the degree-2 carrier's.
+    /// **A rational carrier past the second-order ceiling refuses
+    /// typed.** A rational Bézier of degree 19 reads `C″` at
+    /// `3 · 19 = 57`, past the statement's `56`: the chord pass names the
+    /// ceiling rather than sizing a count from a `NaN` bound.
     #[test]
-    fn a_rational_carrier_of_high_degree_is_counted() {
-        let w = core::f64::consts::FRAC_1_SQRT_2;
-        let raised = |extra: usize| {
-            let mut rows = [vec![1.0, w, 0.0], vec![0.0, w, 1.0], vec![1.0, w, 1.0]];
-            for _ in 0..extra {
-                rows = rows
-                    .map(|r| geom_core::spline::derivative::row_product(&r, &[1.0, 1.02]).unwrap());
-            }
-            let [x, y, w] = rows;
-            let p = w.len() - 1;
-            let kv = KnotVector::bezier(p, (0.0, 1.0)).unwrap();
-            let pts = (0..=p)
-                .map(|i| Point3::new(x[i] / w[i], y[i] / w[i], 0.0))
-                .collect();
-            NurbsCurve3::new(kv, pts, w).unwrap()
-        };
-        let count = |n: &NurbsCurve3<f64>| {
-            nurbs_chord_count(n, 1.0, 1e-3, EdgeKey::default()).expect("a certified bound")
-        };
-        let (low, high) = (count(&raised(0)), count(&raised(17)));
-        #[allow(clippy::cast_precision_loss)]
-        let least = core::f64::consts::FRAC_PI_2 / (8.0f64 * 1e-3).sqrt();
-        #[allow(clippy::cast_precision_loss)]
-        let high_f = high as f64;
-        assert!(
-            high_f >= least.floor(),
-            "{high} chords, {least} at the least"
-        );
-        assert!(high <= 4 * low, "{high} chords at degree 19, {low} at 2");
+    fn a_rational_carrier_past_the_ceiling_refuses_typed() {
+        let kv = KnotVector::clamped([vec![0.0; 20], vec![1.0; 20]].concat(), 19).unwrap();
+        let pts = (0..20)
+            .map(|i| {
+                let t = f64::from(i) / 19.0;
+                Point3::new(t, t * t, 0.0)
+            })
+            .collect();
+        let mut w = vec![1.0; 20];
+        w[3] = 2.0;
+        let n = NurbsCurve3::new(kv, pts, w).unwrap();
+        match nurbs_chord_count(&n, 1.0, 1e-3, EdgeKey::default()) {
+            Err(TessellateError::UnsupportedCurve { note, .. }) => assert!(
+                note.contains("degree above 18") && note.contains("56"),
+                "{note}"
+            ),
+            other => panic!("a degree-19 rational carrier was not refused typed: {other:?}"),
+        }
     }
 
     /// **A rational carrier with an empty span is bounded.** The

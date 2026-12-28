@@ -45,14 +45,13 @@ pub fn document() -> CorpusDoc {
 
     let square = LoopProgram::polygon([(0.0, 0.0), (L, 0.0), (L, L), (0.0, L)]).unwrap();
     let profile = r.insert(Node::Profile(ProfileProgram {
-        loops: vec![square.into()],
+        loops: vec![square],
         ids: Vec::new(),
         on: None,
     }));
     let cube = r.insert(Node::Extrude {
         profile: profile.into(),
         distance: len(L),
-        slide: editor_core::straight(),
     });
     let blank = r.insert(Node::chamfer(cube, len(D), prism_edges(&r.doc, cube, 4)));
 

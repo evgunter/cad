@@ -327,7 +327,7 @@ pub(crate) fn d_tab_at(
         scl(bulge_nominal)
     };
     let outline = LoopProgram::Chain(vec![
-        ProgramStep::Start([len(-4.0e-3), len(-2.0e-3)]),
+        ProgramStep::At([len(-4.0e-3), len(-2.0e-3)]),
         ProgramStep::LineTo(ProgramTarget::Point([len(4.0e-3), len(-2.0e-3)])),
         ProgramStep::ArcTo(ProgramArcData::Bulge {
             target: ProgramTarget::Point([len(4.0e-3), len(2.0e-3)]),
@@ -337,7 +337,7 @@ pub(crate) fn d_tab_at(
         ProgramStep::LineTo(ProgramTarget::Start),
     ]);
     let profile = r.insert(Node::Profile(ProfileProgram {
-        loops: vec![outline.into()],
+        loops: vec![outline],
         ids: Vec::new(),
         on: None,
     }));
@@ -345,29 +345,24 @@ pub(crate) fn d_tab_at(
     let tab = r.insert(Node::Extrude {
         profile: profile.into(),
         distance: thickness.clone(),
-        slide: editor_core::straight(),
     });
     let hole_profile = r.insert(Node::Profile(ProfileProgram {
-        loops: vec![
-            LoopProgram::Circle {
-                centre: [
-                    Formula::named(VarName::from_static("hole_x"), Dimension::Length),
-                    len(0.0),
-                ],
-                radius: Formula::named(VarName::from_static("hole_r"), Dimension::Length),
-            }
-            .into(),
-        ],
+        loops: vec![LoopProgram::Circle {
+            centre: [
+                Formula::named(VarName::from_static("hole_x"), Dimension::Length),
+                len(0.0),
+            ],
+            radius: Formula::named(VarName::from_static("hole_r"), Dimension::Length),
+        }],
         ids: Vec::new(),
         on: None,
     }));
     let hole = r.insert(Node::Extrude {
         profile: hole_profile.into(),
         distance: thickness,
-        slide: editor_core::straight(),
     });
     // The hole joins the tab's space where it is drawn.
-    let hole = r.against(tab, hole, &geom_core::RigidMotion::identity());
+    let hole = r.against(tab, hole, &editor_core::Frame::IDENTITY);
     let refs = {
         let ev: editor_core::Evaluation<f64> = editor_core::test_support::evaluate(
             &r.doc,

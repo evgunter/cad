@@ -2,12 +2,10 @@
 id: a-fillet-over-a-box-on-its-radius-escalates-its-contact-edge-on-the-touch-hull-at-1e-12
 kind: issue
 title: editor-core: the lantern's fillet over a box on its radius escalates its contact edge on tangent_gap_hull_sup at 1e-12, where its row wants pcurve_map_residual (red since PR 8496 landed it)
-status: closed
+status: open
 opened: 2026-12-23
-closed: 2026-12-26
 priority: P2
 cost: M
-pr: 11740
 ---
 
 
@@ -51,10 +49,3 @@ Reproduce:
 
     CAD_TOLERANCE_EPS=1e-12 cargo nextest run --profile ci -p editor-core --ignore-default-filter \
       -E 'test(=a_fillets_spine_token_reads_alike_at_every_scalar::a_fillet_over_a_box_on_its_radius_passes_the_mint_at_the_pair)'
-
-## Answered
-
-It was not the honest answer. The contact edge's touch is now shown by its circle's two distances
-where the enclosure is as wide as the box
-(`a-flares-rim-over-a-boxed-radius-refuses-its-touch-hull-though-its-gap-is-an-identity`), and at
-ε 1.37e-12 the row no longer stops there. The pin is off.

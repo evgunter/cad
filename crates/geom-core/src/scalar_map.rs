@@ -235,7 +235,7 @@ impl Included for crate::RigidMotion<f64> {}
 /// one out (a record that derives the map over a proof type and names
 /// itself here) is only that none exists today. The bound that would
 /// close it is filed
-/// (`work/readreach/a-wrapper-record-carries-a-proof-type-through-the-named-reads.md`).
+/// (`work/boxfinish/a-wrapper-record-carries-a-proof-type-through-the-named-reads.md`).
 /// The `f64` shadows ([`Reads::point_values`],
 /// [`Reads::bracket_middles`], [`Reads::lower_ends`],
 /// [`Reads::certified_points`]) ask the record to be
@@ -364,20 +364,6 @@ pub trait Reads<T: Real>: MapScalar<T> {
         let uncertified = core::cell::Cell::new(false);
         let read = self.read_brackets_noting(&uncertified);
         (!uncertified.get()).then_some(read)
-    }
-
-    /// **Each number's certified ends, read as an `Interval`**
-    /// ([`crate::SpanLocate::structure_ends`]), and `None` where one has
-    /// none: [`Reads::read_brackets_whole`] for a body that decides. At a
-    /// dual it is the value part's, so what is read of it is a bound on the
-    /// value and never a quantity that a caller differentiates.
-    fn structure_brackets(&self) -> Option<Self::At<crate::Interval>>
-    where
-        T: crate::SpanLocate,
-    {
-        let missing = core::cell::Cell::new(false);
-        let read = self.walked(&crate::lift::StructureBrackets::new(&missing));
-        (!missing.get()).then_some(read)
     }
 
     /// **[`Reads::read_brackets`], noting in `uncertified` any bracket
@@ -575,14 +561,6 @@ pub fn resting_on<T: crate::Decide, X: MapScalar<T, At<T> = X>>(
     zero: crate::MarginDiag,
 ) -> X {
     x.walked(&crate::lift::Resting(zero))
-}
-
-/// **`x` as the data of a form that holds while `gap` stays zero**: every
-/// number it holds with its slope unknown where `gap` leaves zero
-/// ([`crate::Decide::slope_resting_on`]), and no value moved.
-#[must_use]
-pub fn slope_resting_on<T: crate::Decide, X: MapScalar<T, At<T> = X>>(x: &X, gap: T) -> X {
-    x.walked(&crate::lift::SlopeResting(gap))
 }
 
 /// **Every scalar `x` holds, in its map's order, each as its `Debug`**

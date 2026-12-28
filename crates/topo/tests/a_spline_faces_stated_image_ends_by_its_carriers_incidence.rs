@@ -147,7 +147,7 @@ fn stated<T: AtRestPolicy + Bounds>(
     let key = body.get_face(face).unwrap().surface;
     let spec = EdgeCurveSpec {
         description: EdgeDescriptionSpec::chart_image(key, image),
-        carrier: geom_brep::StatedCurve::new(carrier.clone()),
+        carrier: carrier.clone(),
         param_start: t0,
         param_end: t1,
     };

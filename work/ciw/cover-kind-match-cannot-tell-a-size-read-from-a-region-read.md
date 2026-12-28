@@ -2,11 +2,10 @@
 id: cover-kind-match-cannot-tell-a-size-read-from-a-region-read
 kind: issue
 title: cover-kind-match counts a conic's semi_axes() read as a region read, and its no-raise-above-base rule has no way to re-baseline a field read that became an accessor
-status: closed
+status: open
 opened: 2026-11-20
 priority: P4
 cost: E
-closed: 2026-12-27
 ---
 
 
@@ -47,10 +46,3 @@ Two limits:
 One incident: PR 7183 (2026-11-20) added `semi_u()`/`semi_v()` "only to keep cover-kind-match's lexical count".
 GERM's review called that API shaped to a gate. GERM kept the accessors (`work/germ/log.md`, 7183 merge entry), so no pending change will hit this again.
 The band-log 7078 entry is the gate being met by re-spelling, not friction.
-
-## Closed (2026-12-27): the gate is deleted
-
-Ev, on PR 11690: "yes, and you can probably get rid of that cover-kind-match
-check, or if it's tracking things to fix in the future then just file rows
-for them instead". Both limits above went with the gate. What it counted was
-read site by site, and the real ones are on rows of their own.

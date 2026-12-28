@@ -40,7 +40,7 @@ fn direction(key: u64, at: [f64; 3]) -> UnitVec3<S> {
 /// Whether `x` decides Zero as a theorem.
 fn identically_zero(x: S) -> bool {
     let decided = x.sign_within(band()).expect("decides");
-    decided.sign == geom_core::Sign::Zero && decided.margin.marked_proven()
+    decided.sign == geom_core::Sign::Zero && decided.margin.proven()
 }
 
 /// Each defect of `m`'s orthonormality, by name, that the tier does not

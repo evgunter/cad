@@ -140,7 +140,7 @@ impl Fnv {
                 for p in n.control() {
                     self.p3(p);
                 }
-                for w in n.point_weights().unwrap() {
+                for w in n.weights_f64_interim() {
                     self.u64(w.to_bits());
                 }
                 for k in n.knots_f64_interim().knots() {
@@ -177,12 +177,12 @@ impl Fnv {
                 self.s(radius.get());
                 self.v3(&u_ref);
             }
-            Surface::Cone(cone) => {
-                let (apex, axis, u_ref) = (cone.apex(), cone.axis(), cone.u_ref());
+            Surface::Cone { frame, half_angle } => {
+                let (apex, axis, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
                 self.u64(62);
                 self.p3(&apex);
                 self.v3(&axis);
-                self.s(cone.slope().get());
+                self.s(half_angle.get());
                 self.v3(&u_ref);
             }
             Surface::Sphere { frame, radius } => {
@@ -204,24 +204,6 @@ impl Fnv {
                 self.s(minor_radius);
                 self.v3(&u_ref);
             }
-            Surface::EllipticCylinder { frame, section } => {
-                let (origin, axis, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
-                self.u64(69);
-                self.p3(&origin);
-                self.v3(&axis);
-                self.s(section.semi_u());
-                self.s(section.semi_v());
-                self.v3(&u_ref);
-            }
-            Surface::Spheroid { frame, radii } => {
-                let (center, axis, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
-                self.u64(68);
-                self.p3(&center);
-                self.v3(&axis);
-                self.s(radii.equatorial_radius());
-                self.s(radii.polar_radius());
-                self.v3(&u_ref);
-            }
             Surface::Spindle { frame, sheet, .. } => {
                 let (major_radius, minor_radius) = sheet.radii();
                 let (center, axis, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
@@ -240,7 +222,7 @@ impl Fnv {
                 for p in n.control() {
                     self.p3(p);
                 }
-                for w in n.point_weights().unwrap() {
+                for w in n.weights_f64_interim() {
                     self.u64(w.to_bits());
                 }
                 for k in n.knots_u_f64_interim().knots() {
@@ -289,7 +271,7 @@ fn deep_digest<T: topo::AtRestPolicy + Decide + Bounds>(ev: &Evaluation<T>) -> u
         d.u64(u64::from(id.0.ordinal()));
         d.u64(id.0.digest());
         match ev.stand(id) {
-            Err(NodeStanding::NotInDocument { .. } | NodeStanding::NotAsked { .. }) => {
+            Err(NodeStanding::NotInDocument { .. }) => {
                 d.u64(0);
             }
             Err(NodeStanding::Members { .. }) => unreachable!("`stand` answers a family as one"),
@@ -362,9 +344,9 @@ fn deep_digest<T: topo::AtRestPolicy + Decide + Bounds>(ev: &Evaluation<T>) -> u
                         }
                     }
                     ValuePayload::Datum(_) => d.u64(20),
-                    ValuePayload::Path(path) => {
+                    ValuePayload::Path(chain) => {
                         d.u64(23);
-                        for leg in path.chain.legs() {
+                        for leg in chain.legs() {
                             d.s(leg.from.x);
                             d.s(leg.from.y);
                             d.s(leg.to.x);
@@ -556,14 +538,13 @@ fn own_document_builds_at_dual64_with_f64_value_channel() {
     let mut r = fixture::Recorder::new();
     let disc = LoopProgram::circle(0.0, 0.0, 0.75).unwrap();
     let profile = r.insert(Node::Profile(ProfileProgram {
-        loops: vec![disc.into()],
+        loops: vec![disc],
         ids: Vec::new(),
         on: None,
     }));
     let puck = r.insert(Node::Extrude {
         profile: profile.into(),
         distance: fixture::len(0.5),
-        slide: editor_core::straight(),
     });
     let tool = fixture::plane_on_frame(
         &r.doc,

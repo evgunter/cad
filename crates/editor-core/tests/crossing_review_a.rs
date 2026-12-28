@@ -6,7 +6,7 @@
 use crate::blocks::{block, block_on, failure, run};
 use crate::fixture::{against, band, insert, len, len2, scl};
 use editor_core::{
-    Advisory, ChecksConfig, Formula, LoopProgram, Node, Operand, ProfileDoc, ProfileProgram,
+    Advisory, ChecksConfig, Formula, Frame, LoopProgram, Node, Operand, ProfileDoc, ProfileProgram,
     ProgramArcData, ProgramStep, ProgramTarget, RecipeNodeId, Severity,
 };
 use geom_core::Tol;
@@ -21,7 +21,7 @@ fn arc_to(p: [f64; 2], b: f64) -> ProgramStep<Formula> {
 /// The half disc of radius 5 on `x ≥ 0`.
 fn half_disc() -> Vec<ProgramStep<Formula>> {
     vec![
-        ProgramStep::Start(len2([0.0, -5.0])),
+        ProgramStep::At(len2([0.0, -5.0])),
         arc_to([0.0, 5.0], 1.0),
         ProgramStep::LineTo(ProgramTarget::Start),
     ]
@@ -35,7 +35,7 @@ fn filleted() -> Vec<ProgramStep<Formula>> {
         dy: scl(dy),
     };
     vec![
-        ProgramStep::Start(len2([-5.0, -5.0])),
+        ProgramStep::At(len2([-5.0, -5.0])),
         toward(1.0, 0.0),
         ProgramStep::Fillet(len(3.0)),
         toward(0.0, 1.0),
@@ -50,7 +50,7 @@ fn part(outline: Vec<ProgramStep<Formula>>) -> (ProfileDoc, RecipeNodeId) {
     let (doc, p) = insert(
         doc,
         Node::Profile(ProfileProgram {
-            loops: vec![LoopProgram::Chain(outline).into()],
+            loops: vec![LoopProgram::Chain(outline)],
             ids: Vec::new(),
             on: None,
         }),
@@ -60,7 +60,6 @@ fn part(outline: Vec<ProgramStep<Formula>>) -> (ProfileDoc, RecipeNodeId) {
         Node::Extrude {
             profile: p.into(),
             distance: len(4.0),
-            slide: editor_core::straight(),
         },
     )
 }
@@ -71,7 +70,7 @@ fn part(outline: Vec<ProgramStep<Formula>>) -> (ProfileDoc, RecipeNodeId) {
 fn tool(doc: ProfileDoc, on: RecipeNodeId, which: usize) -> (ProfileDoc, RecipeNodeId) {
     let turned = |doc, size: [(f64, f64); 2], h, axis, angle: f64, to| {
         let (doc, b) = block(doc, size[0], size[1], h);
-        let at = editor_core::rotate_then_translate(axis, angle, to, band()).unwrap();
+        let at = Frame::rotate_then_translate(axis, angle, to, band()).unwrap();
         against(doc, on, Operand::output(b, 0), &at)
     };
     match which {

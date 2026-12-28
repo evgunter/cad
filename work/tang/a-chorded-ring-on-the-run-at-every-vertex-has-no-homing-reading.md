@@ -2,29 +2,15 @@
 id: a-chorded-ring-on-the-run-at-every-vertex-has-no-homing-reading
 kind: issue
 title: A ring already chorded with every vertex on the run, or a chart ring every vertex of which has a degenerate ray, refuses RingHomingAmbiguous though a point of it decides
-status: closed
-closed: 2026-12-25
+status: open
 opened: 2026-10-03
 priority: P3
 cost: M
 refs: [a-pierce-strut-at-a-pinch-has-no-vertex-off-the-run]
 ---
 
-**Closed** (2026-12-25, BOXFINISH). `ChordJoiner::rehome_rings`
-(`crates/topo/src/chord_join.rs`) reads a ring at its vertices and then at the
-middles of its own edges: against the run on a plane, and by a path to the new
-face's boundary on a curved face. One that neither places goes with the rings
-that the segments still to be joined connect it to. A ring whose middles all
-lie on the run too, with no such segment, still refuses.
 
-Two of its lines are of their dates. A body does reach it: a plug in a
-square frame's hole, its corners on the hole's sides, flush with a plate's
-top (`a_ring_joined_along_its_face_goes_with_its_partner::a_plug_in_a_frames_hole_meets_the_plate_they_are_flush_with`).
-And a polygon of struts that are all on the run is placed where the middle of
-a straight segment of it says its side; the curved case is
-`boxfinish/a-polygon-of-curved-segments-with-every-site-on-a-run-is-placed-by-nothing`.
-
-## What it was filed as
+## What
 
 `ChordJoiner::rehome_rings` (`crates/topo/src/chord_join.rs`) defers a
 ring every vertex of which lands `OnBoundary` only when the ring is still

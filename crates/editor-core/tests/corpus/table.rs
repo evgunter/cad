@@ -62,7 +62,6 @@ pub fn document() -> CorpusDoc {
     let top = r.insert(Node::Extrude {
         profile: top_profile.into(),
         distance: len(0.25),
-        slide: editor_core::straight(),
     });
 
     let mut acc = top;
@@ -77,22 +76,17 @@ pub fn document() -> CorpusDoc {
         let ext = r.insert(Node::Extrude {
             profile: prof.into(),
             distance: len(1.125),
-            slide: editor_core::straight(),
         });
         if i == 0 {
             first_leg = ext;
         }
-        let leg = r.against(
-            top,
-            ext,
-            &editor_core::test_support::shift([0.0, 0.0, -1.0]),
-        );
+        let leg = r.against(top, ext, &editor_core::Frame::translation([0.0, 0.0, -1.0]));
         let uni = r.insert(Node::Union {
             members: editor_core::Bodies::spelled(vec![acc.into(), leg.into()]),
         });
         acc = uni;
     }
-    r.in_world(acc, &editor_core::test_support::shift([0.0, 0.0, 1.0]));
+    r.in_world(acc, &editor_core::Frame::translation([0.0, 0.0, 1.0]));
 
     CorpusDoc {
         name: "corner_table",

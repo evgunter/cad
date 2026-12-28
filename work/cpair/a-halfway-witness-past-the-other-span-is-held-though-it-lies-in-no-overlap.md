@@ -2,9 +2,8 @@
 id: a-halfway-witness-past-the-other-span-is-held-though-it-lies-in-no-overlap
 kind: issue
 title: A witness halfway to a foot can lie past the other span, in no overlap, and its undecided reading refuses the pair in one order
-status: closed
+status: open
 opened: 2026-12-23
-closed: 2026-12-24
 priority: P3
 cost: M
 ---
@@ -41,11 +40,3 @@ It costs answers and never gives a wrong one: each answering order was right
 against the true overlap.
 
 **Closes when** the pose above reads one meeting in both orders.
-
-## 2026-12-24: two arcs of one conic ask no witness (BOXFINISH)
-
-They are read by the length of their overlap (`curve_pair::runs_along`), and the
-measured pose reads one meeting in both orders
-(`two_arc_rows::a_short_arc_inside_another_is_one_meeting_in_either_order`).
-Two lines are read so too
-(`two-lines-over-a-short-overlap-refuse-on-a-point-past-the-short-one`).

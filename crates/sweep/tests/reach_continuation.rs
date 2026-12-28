@@ -17,7 +17,7 @@
 use geom_core::{Point2, Tol};
 use geom_core::{RigidMotion, Turns, UnitVec3};
 use profile::SketchPlane;
-use profile::{ProfileLoop, RawLoop, Start, start};
+use profile::{Open, ProfileLoop, RawLoop, Start};
 use sweep::test_support::{extruded, finished, sketch_at};
 use topo::{AtRestBody, Body, BooleanBody, BooleanError, BooleanOp, BooleanResult};
 
@@ -33,7 +33,7 @@ fn tol() -> Tol {
 /// fillet door.
 fn rounded(r: f64) -> ProfileLoop<f64> {
     let t = tol();
-    start(Point2::new(W / 2.0, 0.0))
+    Open.at(Point2::new(W / 2.0, 0.0))
         .toward(1.0, 0.0, t)
         .expect("south runs east")
         .fillet(r, t)
@@ -66,7 +66,7 @@ fn rounded(r: f64) -> ProfileLoop<f64> {
 /// the tangent points of the full outline's east fillets.
 fn rounded_west(r: f64) -> ProfileLoop<f64> {
     let t = tol();
-    start(Point2::new(W / 2.0, 0.0))
+    Open.at(Point2::new(W / 2.0, 0.0))
         .line_to(Point2::new(W - r, 0.0), t)
         .expect("south runs east")
         .line_to(Point2::new(W - r, H), t)
@@ -209,7 +209,8 @@ fn the_tangent_edge_cover_holds_with_the_fillet_on_either_operand() {
 /// corner — the concave one included — rounded by `r`.
 fn ell_rounded(r: f64) -> ProfileLoop<f64> {
     let t = tol();
-    let mut path = start(Point2::new(3.0, 0.0))
+    let mut path = Open
+        .at(Point2::new(3.0, 0.0))
         .toward(1.0, 0.0, t)
         .expect("south runs east");
     for (corner, (dx, dy)) in [
@@ -450,7 +451,8 @@ fn comb() -> AtRestBody<f64> {
     // The tip corner sits r(√2 − 1) below y = 0, so the fillet's lowest
     // point (azimuth −90°, mid-arc) is on it; each side rises 1.5 − tip.
     let side = 1.5 - r * (1.0 - core::f64::consts::SQRT_2);
-    let outline: ProfileLoop<f64> = start(Point2::new(0.0, 0.0))
+    let outline: ProfileLoop<f64> = Open
+        .at(Point2::new(0.0, 0.0))
         .line_to(Point2::new(2.0, 0.0), t)
         .expect("the west block's foot")
         .line_to(Point2::new(2.0, 1.5), t)
@@ -982,7 +984,7 @@ fn a_sharp_plate_offset_over_a_rounded_one_unions_in_either_order() {
                 && let Err(e) = topo::union(a, b, tol())
             {
                 assert!(
-                    matches!(e, BooleanError::Escalated(..)),
+                    matches!(e, BooleanError::Escalated { .. }),
                     "{label}: a near pose refuses only in band: {e:?}"
                 );
                 continue;

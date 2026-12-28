@@ -362,9 +362,7 @@ fn a_degraded_curved_fit_goes_red_at_tier_three() {
     let Ok(Surface::Approx(live)) = body.face_surface(face) else {
         panic!("the wall carries an approximating surface")
     };
-    let geom::SurfaceDescription::Offset { base, .. } = live.description() else {
-        panic!("the fixture describes an offset")
-    };
+    let geom::SurfaceDescription::Offset { base, .. } = live.description();
     let base = Arc::clone(base);
     let honest =
         geom_brep::approx_offset_surface_at(Arc::clone(&base), D, ENGINE_FIT_TARGET, band())
@@ -572,11 +570,6 @@ fn a_skinned_base_approx_face_earns_the_germ_pair_refusal() {
                     check: topo::WedgeCheck::Image,
                     ..
                 }
-        ) || matches!(
-            // With no image the cap's loop has no lift, so check 6
-            // cannot read its side.
-            e,
-            topo::ValidationError::CurvedSideUnread { face: unread, .. } if *unread == face
         )),
         "every finding is the stranded cap's: {errors:?}"
     );

@@ -2,13 +2,11 @@
 id: main-red-dual-corpus-loft-prism-census-disagrees-f64-interval
 kind: issue
 title: m10_di_dual_corpus at_rest_census_verdicts_match_f64_at_interval is red on main: loft_prism's census could not look at Interval and could at f64
-status: closed
+status: open
 opened: 2026-12-03
 priority: P2
 cost: M
 refs: [7292]
-closed: 2026-12-28
-pr: 11976
 ---
 
 
@@ -86,20 +84,3 @@ on main before the pin, or with the pin taken out (any ε row).
 
 
 **Band (GREEN orchestrator, 2026-12-05):** P2. The census refuses to look at `Interval` where `f64` looks: a loud refusal under interval propagation, which is P2's standing example in `work/README.md`'s Priority, not a wrong answer. The row is pinned on main (PR 8401), so it no longer hides other documents.
-
-## The pin is red on main (2026-12-25)
-
-At `9b37f8498b` and the default ε, `loft_prism`'s at-rest check finds
-nothing at `f64` and nothing at `Interval`: the two agree, and the test is
-red with "pinned to stop on …, and it passed". The pin can come out once
-the `1e-6` and `1e-12` rows are read too, which they were not here. Which
-merge made them agree was not looked for. (CENSUSREAD,
-`censusread/a-finding-names-its-pair`)
-
-## Closed 2026-12-28 (GREEN, lane C, PR 11976)
-
-`loft_prism`'s census agrees at `Interval` and `f64` since SHELL PR 10798
-(`45ca89f55de`), which reads a spline's speed and bend over the stretch in hand:
-its first parent `3b6f038bceb` stops as pinned, the merge passes the pin. The
-same on main `070f3ba4009` at 1e-9, 1e-6 and 1.37e-12. The pin in
-`m10_di_dual_corpus` comes off.

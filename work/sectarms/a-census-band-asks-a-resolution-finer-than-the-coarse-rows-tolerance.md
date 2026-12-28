@@ -65,14 +65,6 @@ row:
 | wavy loft × a slab through every wall / B∖O | 2.24e-6 | 1e-6 |
 | wavy loft × a slab through every wall / O∩B, B∩O | stops at its floor short of the resolution | |
 
-The slab's cells read again on main at 4ac905217d9 (2026-12-26, the every-wall
-census): O∪B and B∪O ± 1.113e-5 in a band of 7.29e-6, O∩B ± 1.390e-6 and
-B∩O ± 1.357e-6 in 1e-6, B∖O ± 4.087e-6, all pinned wide; O∖B ± 1.633e-6 in
-5.79e-6, pinned in its band. Each meets the resolution asked for. Where in
-the range below it a reading lands moves with any change to how a trim is
-cut, so these pins move with such changes and say nothing of the bracket's
-truth.
-
 At 1e-12 the rod's three results were refused by the mass-property
 door on a non-finite area enclosure, each after some twenty minutes:
 the lofted cylinder's trim held a near-vertical chord (`1.1e-28` wide,
@@ -81,20 +73,3 @@ end, and the rational chart's hull refused there
 (`props::quad::trimmed::chord_polygon_area`). PR 7537 reads such a
 chord inside its own ends; the rod union at 1e-12 now measures
 6.3224860940 ± 1.74e-6 at 3e-7 m against the closed form 6.3224860242.
-
-## Another cell stops so since 2026-12-24 (SECT, 2026-12-25)
-
-`spline_subtract_intersect_census` at ε 1e-6: wavy loft × a cone frustum,
-B∖O, panics stopped at `floor`, and no pin of `UNMEASURED` names it. It is
-one of the reds of the nightly of 2026-12-25 (run 51731502766, head
-`977a256b551`).
-
-- It passes at `160b738d1bd` (PR 10303's merge, a hosted run) and fails at
-  `73e81dadd26` (the parent of PR 10297's merge, a local run). So the merge
-  that turned it is between those two on main. Not bisected further.
-- Not looked at: whether the body changed, or only how it is measured.
-- **A lead, by reading only:** PR 10281 (`3e5f2978695`) is in that interval,
-  and gives a closed loop on a spline wall's chart a carrier where the
-  section refused `NoCarrier::ChartLoop`. So the pose may have refused before
-  and build since, with a result that the 1e-6 row cannot measure. The test
-  is this row at `3e5f2978695` and at its first parent.

@@ -30,7 +30,7 @@
 use geom_core::{Point2, Tol};
 use profile::{Profile, SketchPlane, test_support::bulge_loop};
 use sweep::ExtrudeSide;
-use sweep::test_support::{brick, corners, finished};
+use sweep::test_support::{brick, finished};
 use sweep::{Extrusion, extrude};
 use topo::AtRestBody;
 
@@ -43,11 +43,21 @@ fn tol() -> Tol {
 }
 
 fn prism(pts: &[(f64, f64)], h: f64) -> AtRestBody<f64> {
-    finished(
-        "the prism",
-        sweep::test_support::prism(corners(pts), h, tol()),
+    let lp = bulge_loop(pts.iter().map(|&(x, y)| (Point2::new(x, y), 0.0)).collect());
+    let profile = Profile::new(SketchPlane::xy(), vec![lp])
+        .validate(tol())
+        .unwrap();
+    let prism = extrude(
+        &profile,
+        Extrusion::Distance {
+            depth: h,
+            side: ExtrudeSide::Along,
+        },
         tol(),
     )
+    .unwrap()
+    .body;
+    finished("the prism", prism, tol())
 }
 
 fn rod(h: f64) -> AtRestBody<f64> {
@@ -55,9 +65,16 @@ fn rod(h: f64) -> AtRestBody<f64> {
     let profile = Profile::new(SketchPlane::xy(), vec![disc.into()])
         .validate(tol())
         .unwrap();
-    let rod = extrude(&profile, Extrusion::straight(h, ExtrudeSide::Along), tol())
-        .unwrap()
-        .body;
+    let rod = extrude(
+        &profile,
+        Extrusion::Distance {
+            depth: h,
+            side: ExtrudeSide::Along,
+        },
+        tol(),
+    )
+    .unwrap()
+    .body;
     finished("the rod", rod, tol())
 }
 
@@ -283,7 +300,10 @@ fn y_prism(xz: &[(f64, f64)], y: (f64, f64)) -> AtRestBody<f64> {
         .unwrap();
     let body = extrude(
         &profile,
-        Extrusion::straight(y.1 - y.0, ExtrudeSide::Along),
+        Extrusion::Distance {
+            depth: y.1 - y.0,
+            side: ExtrudeSide::Along,
+        },
         tol(),
     )
     .unwrap()

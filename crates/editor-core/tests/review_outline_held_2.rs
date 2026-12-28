@@ -6,9 +6,9 @@ use crate::corpus::eval;
 use crate::fixture::{self, insert, len, len2};
 use editor_core::analysis::{AnalysisPolicy, analyzed_box};
 use editor_core::{
-    Dimension, Distribution, DocEdit, Formula, FreeVar, LoopEntry, LoopProgram, Node,
-    NodeErrorKind, ProfileDoc, ProfileProgram, ProgramStep, ProgramTarget, RecipeNodeId, UnitSym,
-    VarDecl, VarId, VarName, apply, load, save,
+    Dimension, Distribution, DocEdit, Formula, FreeVar, LoopProgram, Node, NodeErrorKind,
+    ProfileDoc, ProfileProgram, ProgramStep, ProgramTarget, RecipeNodeId, UnitSym, VarDecl, VarId,
+    VarName, apply, load, save,
 };
 use geom_core::Tol;
 use profile::ProfileError;
@@ -19,18 +19,17 @@ fn to(x: f64, y: f64) -> Step {
     ProgramStep::LineTo(ProgramTarget::Point(len2([x, y])))
 }
 
-fn start(x: f64, y: f64) -> Step {
-    ProgramStep::Start(len2([x, y]))
+fn at(x: f64, y: f64) -> Step {
+    ProgramStep::At(len2([x, y]))
 }
+
 fn home() -> Step {
     ProgramStep::LineTo(ProgramTarget::Start)
 }
 
 fn of(loops: Vec<Vec<Step>>) -> editor_core::AuthoredNode {
     Node::Profile(ProfileProgram {
-        loops: (loops.into_iter())
-            .map(|steps| LoopProgram::Chain(steps).into())
-            .collect(),
+        loops: loops.into_iter().map(LoopProgram::Chain).collect(),
         ids: Vec::new(),
         on: None,
     })
@@ -65,7 +64,7 @@ fn crossing_said_at_the_close(mut loops: Vec<Vec<Step>>) {
 #[test]
 fn an_open_chain_that_crosses_itself_is_refused_at_its_close() {
     let crossed = vec![
-        start(0.0, 0.0),
+        at(0.0, 0.0),
         to(4.0, 0.0),
         to(4.0, 2.0),
         to(2.0, 2.0),
@@ -79,13 +78,13 @@ fn an_open_chain_that_crosses_itself_is_refused_at_its_close() {
 #[test]
 fn an_open_chain_that_crosses_a_closed_loop_is_refused_at_its_close() {
     let square = vec![
-        start(0.0, 0.0),
+        at(0.0, 0.0),
         to(2.0, 0.0),
         to(2.0, 2.0),
         to(0.0, 2.0),
         home(),
     ];
-    let through = vec![start(-3.0, 4.0), to(-3.0, 1.0), to(5.0, 1.0), to(5.0, 4.0)];
+    let through = vec![at(-3.0, 4.0), to(-3.0, 1.0), to(5.0, 1.0), to(5.0, 4.0)];
     crossing_said_at_the_close(vec![square, through]);
 }
 
@@ -103,7 +102,7 @@ fn reads_a_deleted() -> (ProfileDoc, RecipeNodeId, VarId) {
         Formula::var(w, Dimension::Length),
         len(0.0),
     ]));
-    let (doc, id) = insert(doc, of(vec![vec![start(0.0, 0.0), corner, to(2.0, 2.0)]]));
+    let (doc, id) = insert(doc, of(vec![vec![at(0.0, 0.0), corner, to(2.0, 2.0)]]));
     let (doc, _) = fixture::step(doc, DocEdit::DeleteVar { var: w.into() });
     (doc, id, w)
 }
@@ -125,7 +124,12 @@ fn pushed(
         Formula::var(w, Dimension::Length),
         len(0.0),
     ]));
-    let loops = vec![LoopProgram::Chain(vec![start(0.0, 0.0), corner, to(2.0, 2.0), step]).into()];
+    let loops = vec![LoopProgram::Chain(vec![
+        at(0.0, 0.0),
+        corner,
+        to(2.0, 2.0),
+        step,
+    ])];
     apply(
         doc,
         &DocEdit::SetProgram {
@@ -161,10 +165,7 @@ fn a_write_beside_a_deleted_read_loads() {
     for step in [
         to(0.0, 2.0),
         ProgramStep::Angle(Formula::var(w, Dimension::Angle)),
-        ProgramStep::LineTo(ProgramTarget::Point([
-            len(0.0),
-            Formula::var(w, Dimension::Length),
-        ])),
+        ProgramStep::Line(Formula::var(w, Dimension::Length)),
     ] {
         let Ok(applied) = pushed(&doc, id, w, step) else {
             continue;
@@ -180,11 +181,11 @@ fn a_write_beside_a_deleted_read_loads() {
 #[test]
 fn a_block_of_a_deleted_index_is_still_written_to() {
     let (doc, k) = fixture::index(empty(), "k", 2);
-    let block = |steps| LoopEntry::Each {
+    let block = |steps| LoopProgram::Each {
         index: Formula::var(k, Dimension::Count),
-        body: LoopProgram::Chain(steps),
+        body: Box::new(LoopProgram::Chain(steps)),
     };
-    let steps = vec![start(0.0, 0.0), to(1.0, 0.0), to(1.0, 1.0)];
+    let steps = vec![at(0.0, 0.0), to(1.0, 0.0), to(1.0, 1.0)];
     let program = ProfileProgram {
         loops: vec![block(steps.clone())],
         ids: Vec::new(),
@@ -269,7 +270,7 @@ fn an_outline_wrong_at_a_sample_changes_no_answer() {
     )
     .unwrap();
     let steps = vec![
-        start(0.0, 0.0),
+        at(0.0, 0.0),
         ProgramStep::Angle(fixture::ang(0.0)),
         ProgramStep::Line(side),
     ];
@@ -285,7 +286,7 @@ fn an_outline_wrong_at_a_sample_changes_no_answer() {
 fn nesting_too_deep_is_said_before_several_outer_loops() {
     let square = |x: f64, r: f64| {
         vec![
-            start(x - r, -r),
+            at(x - r, -r),
             to(x + r, -r),
             to(x + r, r),
             to(x - r, r),

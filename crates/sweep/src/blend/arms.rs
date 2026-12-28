@@ -198,8 +198,8 @@ pub enum BandRecord<T: Real> {
     Frustum {
         /// Its frame: the apex and the axis.
         frame: geom::Frame<T>,
-        /// Its slope, a number until the mint.
-        slope: T,
+        /// Its half-angle.
+        half_angle: T,
     },
 }
 
@@ -310,9 +310,9 @@ pub(crate) fn ball_radius<T: geom_core::Decide>(
     })
 }
 
-/// **The premise a frustum's mint stands on** ([`Unminted::Slope`]).
-pub(crate) const FRUSTUM_OFF_ITS_EIGHTH_TURN: &str = "a chamfer frustum's generator, which equal \
-     setbacks on coaxial supports put an eighth turn off the axis, runs along it or square to it";
+/// **The premise a frustum's mint stands on** ([`Unminted::HalfAngle`]).
+pub(crate) const FRUSTUM_OFF_ITS_EIGHTH_TURN: &str = "a chamfer frustum's half-angle, which equal \
+     setbacks on coaxial supports put an eighth turn off the axis, is no half-angle";
 
 /// **A mixed corner's torus's ring**: the tube `r`, the ball's radius,
 /// and the ring half, which is that radius again: `R = r + r`, then the
@@ -410,13 +410,13 @@ pub enum Unminted {
     /// A size the battery passed is no size: a trim circle's radius past
     /// the float range, or exactly zero.
     Size(ArmRefusal),
-    /// A frustum's slope is none ([`geom::ConeSlope::new`]): its
+    /// A frustum's half-angle is none ([`geom::HalfAngle::new`]): its
     /// generator runs along the axis or square to it. The chamfer's
     /// feet stand at equal setbacks on a plane and a cylinder the
     /// battery decided coaxial, a generator an eighth turn off the axis,
     /// so only a record no battery passed reaches the mint with one: a
     /// kernel defect ([`FRUSTUM_OFF_ITS_EIGHTH_TURN`]).
-    Slope(geom::ConeSlopeRefusal),
+    HalfAngle(geom::HalfAngleRefusal),
 }
 
 /// **A link's arm once predicate 3 has decided it**. Its band holds
@@ -483,8 +483,8 @@ pub enum RegularBand<T: Real> {
     Frustum {
         /// The cone's frame.
         frame: geom::Frame<T>,
-        /// The generator's slope off the axis.
-        slope: T,
+        /// The generator's angle from the axis.
+        half_angle: T,
     },
 }
 
@@ -610,7 +610,7 @@ impl<T: Real> ArmRecord<T> {
     pub fn ruled(self) -> Option<Regulated<T>> {
         let regular = match self.band {
             BandRecord::Strip { frame } => RegularBand::Strip { frame },
-            BandRecord::Frustum { frame, slope } => RegularBand::Frustum { frame, slope },
+            BandRecord::Frustum { frame, half_angle } => RegularBand::Frustum { frame, half_angle },
             BandRecord::Torus { .. } | BandRecord::Cylinder { .. } => return None,
         };
         Some(Regulated {
@@ -634,9 +634,9 @@ impl<T: Real> Banded<T> for Regulated<T> {
                 tube: ring.tube(),
             },
             RegularBand::Strip { frame } => BandRecord::Strip { frame: *frame },
-            RegularBand::Frustum { frame, slope } => BandRecord::Frustum {
+            RegularBand::Frustum { frame, half_angle } => BandRecord::Frustum {
                 frame: *frame,
-                slope: *slope,
+                half_angle: *half_angle,
             },
         }
     }
@@ -654,7 +654,7 @@ impl<T: Real> Regulated<T> {
     /// # Errors
     ///
     /// [`Unminted::Size`] for a trim circle whose radius is no size;
-    /// [`Unminted::Slope`] for a frustum whose slope is none.
+    /// [`Unminted::HalfAngle`] for a frustum whose half-angle is none.
     pub fn mint(self) -> Result<EdgeBlend<T>, Unminted> {
         let record = ArmRecord {
             band: self.band(),
@@ -668,10 +668,10 @@ impl<T: Real> Regulated<T> {
             },
             RegularBand::Cylinder { frame, radius } => Surface::Cylinder { frame, radius },
             RegularBand::Strip { frame } => Surface::Plane { frame },
-            RegularBand::Frustum { frame, slope } => Surface::Cone(geom::Cone::at_apex(
+            RegularBand::Frustum { frame, half_angle } => Surface::Cone {
                 frame,
-                geom::ConeSlope::new(slope).map_err(Unminted::Slope)?,
-            )),
+                half_angle: geom::HalfAngle::new(half_angle).map_err(Unminted::HalfAngle)?,
+            },
         };
         let trim = |t: TrimRecord<T>| t.curve.mint().map(|c| (c, t.setback));
         Ok(EdgeBlend {
@@ -746,36 +746,12 @@ impl<T: Real> BallSection<T> {
                 let radial = perp_unit(p - center, frame.axis_unit());
                 Some(Self {
                     centre: center + radial * spine,
-                    normal: geom_core::UnitVec3::along(axis.cross(radial)),
+                    normal: geom_core::UnitVec3::squared(axis.cross(radial)),
                     radius: tube.get(),
                 })
             }
             BandRecord::Strip { .. } | BandRecord::Frustum { .. } => None,
         }
-    }
-}
-
-/// **How a band about a circular rim stands at a point `p` of the rim**:
-/// the rim's unit tangent there, normal to the plane through `p` and the
-/// axis, and the ball's circle in that plane, `None` for a frustum, whose
-/// section there is a generator.
-#[derive(Clone, Copy, Debug)]
-pub(crate) struct RimStation<T: Real> {
-    pub(crate) tangent: geom_core::UnitVec3<T>,
-    pub(crate) ball: Option<BallSection<T>>,
-}
-
-impl<T: Real> RimStation<T> {
-    /// `None` for a band about a straight spine.
-    pub(crate) fn of(band: &BandRecord<T>, p: Point3<T>) -> Option<Self> {
-        let (BandRecord::Torus { frame, .. } | BandRecord::Frustum { frame, .. }) = band else {
-            return None;
-        };
-        let radial = perp_unit(p - frame.origin(), frame.axis_unit());
-        Some(Self {
-            tangent: geom_core::UnitVec3::along(frame.axis().cross(radial)),
-            ball: BallSection::of(band, p),
-        })
     }
 }
 
@@ -1757,7 +1733,7 @@ impl<T: Real> Meridian<T> {
     /// The sheet's radial unit at the rim.
     #[must_use]
     pub fn radial(&self) -> Vec3<T> {
-        self.frame.linear().c0
+        self.frame.u().get()
     }
 
     /// The sheet's frame placed at `origin`: a surface of revolution
@@ -1824,9 +1800,11 @@ impl<T: Real> Meridian<T> {
             // ω — which nappe the rim sits on, read off the apex by sign
             // alone (a sign the apex's own placement round-off cannot
             // move).
-            Surface::Cone(cone) => {
-                let (apex, axis) = (cone.apex(), cone.axis());
-                let (sin_a, cos_a) = cone.slope().sin_cos();
+            Surface::Cone {
+                frame, half_angle, ..
+            } => {
+                let (apex, axis) = (frame.origin(), frame.axis());
+                let (sin_a, cos_a) = half_angle.sin_cos();
                 let nappe =
                     // copysign-mint: asked — the cone nappe the rim sits on, read off the apex by
                     // sign alone
@@ -2274,8 +2252,8 @@ pub fn chamfer_strip<T: Decide>(
 /// each trimline is the circle about the axis through its foot. The band
 /// is the cone through the two circles: its generator is the segment
 /// between the feet, its apex where that segment's line meets the axis,
-/// its slope the generator's run off the axis over its rise along it
-/// (one at equal setbacks). The axis is signed so the feet lie on the
+/// its half-angle the generator's angle to the axis (a quarter turn's
+/// half at equal setbacks). The axis is signed so the feet lie on the
 /// `v > 0` nappe. Exact, nothing fitted.
 ///
 /// Each trim circle's radius is its foot's distance from the axis, riding
@@ -2322,7 +2300,7 @@ pub fn chamfer_frustum<T: Real>(
     ArmRecord {
         band: BandRecord::Frustum {
             frame: geom::Frame::of_motion(&frame),
-            slope: g_r.abs() / g.dot(k.get()).abs(),
+            half_angle: (g_r.abs() / g.norm()).asin(),
         },
         trim_a: trim(foot_a),
         trim_b: trim(foot_b),
@@ -2347,15 +2325,20 @@ pub fn chamfer_frustum<T: Real>(
     reason = "a circle's centre frame, which a circle stores: owed a reading through the conic (work/oneround/one-stored-form-waits-on-the-readers-of-a-conics-centre.md)"
 )]
 pub fn frustum_rim_side<T: Real>(blend: &EdgeBlend<T>, rim: Point3<T>) -> Option<T> {
-    let Surface::Cone(cone) = blend.surface else {
+    let Surface::Cone {
+        frame: carrier_frame,
+        half_angle,
+        ..
+    } = blend.surface
+    else {
         return None;
     };
-    let axis = cone.axis();
+    let axis = carrier_frame.axis();
     let (a, b) = (blend.trim_a.0.as_circle()?, blend.trim_b.0.as_circle()?);
-    let radial = perp_unit(rim - a.frame().origin(), cone.axis_unit());
+    let radial = perp_unit(rim - a.frame().origin(), carrier_frame.axis_unit());
     let fa = a.frame().origin() + radial * a.radius();
     let fb = b.frame().origin() + radial * b.radius();
-    let (sin_a, cos_a) = cone.slope().sin_cos();
+    let (sin_a, cos_a) = half_angle.sin_cos();
     Some((radial * cos_a - axis * sin_a).dot(rim - fa.mid(fb)))
 }
 

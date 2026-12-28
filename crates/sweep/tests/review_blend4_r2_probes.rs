@@ -317,7 +317,10 @@ fn r2_the_mixed_corner_refusal_names_the_concave_odd_edge() {
         .expect("the L is a valid profile");
     let bracket = extrude(
         &profile,
-        Extrusion::straight(1.0, ExtrudeSide::Along),
+        Extrusion::Distance {
+            depth: 1.0,
+            side: ExtrudeSide::Along,
+        },
         Tol::witness(),
     )
     .expect("the bracket extrudes")
@@ -386,7 +389,10 @@ fn r2_no_sliver_wedge_pose_is_silently_wrong_on_the_corner_path() {
                 .expect("a triangle is a valid profile");
             let prism = extrude(
                 &profile,
-                Extrusion::straight(1.0, ExtrudeSide::Along),
+                Extrusion::Distance {
+                    depth: 1.0,
+                    side: ExtrudeSide::Along,
+                },
                 Tol::witness(),
             )
             .expect("the wedge prism extrudes")

@@ -41,7 +41,10 @@ fn disc() -> topo::Body<Interval> {
         .expect("the rim is a profile");
     extrude(
         &profile,
-        Extrusion::straight(c(RADIUS), ExtrudeSide::Along),
+        Extrusion::Distance {
+            depth: c(RADIUS),
+            side: ExtrudeSide::Along,
+        },
         tol,
     )
     .expect("the disc extrudes")

@@ -52,17 +52,6 @@ So the row's closing reading has to meet these pairs before the
 section lane does, or the lane they name is the one that would recover
 them.
 
-- **Two records of one ring torus facing opposite ways** do not reach it
-  where the edge between them is a circle of the tube and the run reads the
-  two to touch along it: the edge is built, as a row of both, and the at-rest
-  gate refuses the body, which has two faces flat against each other from
-  opposite sides. Where the run leaves the touch undecided and the file reads
-  one torus, the refusal is this lane's. Pinned by
-  `crates/step-import/tests/a_bent_pipe_round_trips.rs`,
-  `a_rod_whose_wall_folds_back_on_itself_is_refused_at_rest` and
-  `a_torus_stated_twice_and_facing_both_ways_is_said_to_be_one`. That no such
-  body imports rests on the gate, not on the reading of the edge.
-
 ## Undecided pairs refuse on their own reading (2026-12-23)
 
 Two records of one plane or round kind whose faces face one way, share an edge

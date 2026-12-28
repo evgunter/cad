@@ -15,7 +15,10 @@
 
 use crate::common;
 
-use pncad::analysis::{CertifiedRange, RangeRefusal, RangeSeed, Unproven, range::STALL_LEVELS};
+use pncad::analysis::{
+    BudgetKind, CertifiedRange, RangeRefusal, RangeSeed, RefusalReason, Unproven,
+    range::STALL_LEVELS,
+};
 use pncad::document::{
     Dimension, Distribution, Doc, DocEdit, Formula, FreeVar, LoopProgram, Node, ProfileProgram,
     RecipeNodeId, SlotId, VarDecl, VarName,
@@ -60,7 +63,7 @@ fn extruded<const N: usize>(
     let (doc, profile) = common::inserted(
         doc,
         Node::Profile(ProfileProgram {
-            loops: vec![LoopProgram::polygon_expr(points).into()],
+            loops: vec![LoopProgram::polygon_expr(points)],
             ids: Vec::new(),
             on: None,
         }),
@@ -71,7 +74,6 @@ fn extruded<const N: usize>(
         Node::Extrude {
             profile: profile.into(),
             distance: common::len(1.0),
-            slide: pncad::document::straight(),
         },
         tol(),
     )
@@ -126,7 +128,6 @@ fn slab(d: f64) -> Doc<ProfileProgram> {
         Node::Extrude {
             profile: profile.into(),
             distance: param("d"),
-            slide: pncad::document::straight(),
         },
         tol(),
     )
@@ -333,7 +334,10 @@ fn a_settled_side_says_more_time_will_not_help() {
     let gap = r.lo().not_decided().expect("the low side is not decided");
     assert!(!gap.more_time_helps(), "{gap:?}");
     let (why, end_of_it) = match gap.reason() {
-        Unproven::Depth { .. } => (
+        Unproven::Floor(RefusalReason::Budget {
+            kind: BudgetKind::Depth { .. },
+            ..
+        }) => (
             "the search halved this side as finely as it may (".to_owned(),
             " halvings), and Extrude does not settle",
         ),

@@ -89,7 +89,7 @@ fn the_door_builds_the_inverted_body_and_the_gate_refuses_it() {
         (
             "the frustum's cone at −0.3",
             frustum(),
-            (|s: &Surface<f64>| matches!(s, Surface::Cone(_))) as fn(&Surface<f64>) -> bool,
+            (|s: &Surface<f64>| matches!(s, Surface::Cone { .. })) as fn(&Surface<f64>) -> bool,
             -0.3,
             frustum_v,
             1,

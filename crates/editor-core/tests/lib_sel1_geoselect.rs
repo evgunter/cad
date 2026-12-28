@@ -60,7 +60,6 @@ fn box_doc() -> (ProfileDoc, RecipeNodeId, editor_core::StableName) {
         Node::Extrude {
             profile: p.into(),
             distance: len(1.0),
-            slide: editor_core::straight(),
         },
     );
     let floor = fixture::fname(cube, editor_core::RoleSeg::Cap(CapEnd::Start));
@@ -426,11 +425,7 @@ fn a_face_that_is_no_plane_refuses() {
     let (doc, p) = insert(
         ProfileDoc::empty_derived("lib_sel1_geoselect_cylinder", Tol::witness()),
         Node::Profile(editor_core::ProfileProgram {
-            loops: vec![
-                editor_core::LoopProgram::circle(0.0, 0.0, 0.5)
-                    .expect("finite")
-                    .into(),
-            ],
+            loops: vec![editor_core::LoopProgram::circle(0.0, 0.0, 0.5).expect("finite")],
             ids: Vec::new(),
             on: None,
         }),
@@ -440,7 +435,6 @@ fn a_face_that_is_no_plane_refuses() {
         Node::Extrude {
             profile: p.into(),
             distance: len(1.0),
-            slide: editor_core::straight(),
         },
     );
     let ev = eval(&doc);
@@ -811,10 +805,10 @@ fn a_tied_name_meets_geometry_as_a_trilean() {
 fn a_turned_copys_caps_corners_are_selected_on_their_planes() {
     let (doc, cube, floor) = box_doc();
     let (c, s) = (0.6_f64, 0.8_f64);
-    let far = editor_core::test_support::pose(
-        [[1.0, 0.0, 0.0], [0.0, c, s], [0.0, -s, c]],
-        [9.0e2 + 0.3, -3.0e2 - 0.7, 2.0e2 + 0.1],
-    );
+    let far = editor_core::Frame {
+        columns: [[1.0, 0.0, 0.0], [0.0, c, s], [0.0, -s, c]],
+        translation: [9.0e2 + 0.3, -3.0e2 - 0.7, 2.0e2 + 0.1],
+    };
     let (doc, copy) = fixture::in_world(doc, cube, &far);
     let ev = eval(&doc);
     let on = select_where(

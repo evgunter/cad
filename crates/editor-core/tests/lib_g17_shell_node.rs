@@ -54,7 +54,7 @@ fn shelled(shell: RecipeNodeId, kind: EntityKind, seg: RoleSeg) -> StableName {
 }
 
 /// The three names the cup's rows read: the rim of the top, the cavity
-/// twin of the bottom, the outer wall's own.
+/// twin of the bottom, the outer wall carried through.
 fn cup_names(doc: &ProfileDoc, blank: RecipeNodeId, shell: RecipeNodeId) -> [StableName; 3] {
     [
         shelled(
@@ -67,7 +67,11 @@ fn cup_names(doc: &ProfileDoc, blank: RecipeNodeId, shell: RecipeNodeId) -> [Sta
             EntityKind::Face,
             RoleSeg::Inner(cup::bottom(blank).into()),
         ),
-        fixture::fname(blank, fixture::wall(doc, blank, 0)),
+        editor_core::carried(
+            shell,
+            fixture::out(doc, blank),
+            fixture::fname(blank, fixture::wall(doc, blank, 0)),
+        ),
     ]
 }
 
@@ -195,7 +199,7 @@ fn an_empty_open_list_is_the_sealed_hollow() {
 }
 
 /// **The naming row**: `Rim(top)`, `Inner(bottom)` and
-/// the side's own name each resolve to exactly one face of the cup, the
+/// `FromTarget(side)` each resolve to exactly one face of the cup, the
 /// designated face's own name VANISHES, and the table is total.
 #[test]
 fn the_rim_inner_and_outer_names_resolve() {
@@ -214,17 +218,18 @@ fn the_rim_inner_and_outer_names_resolve() {
         );
     }
     // The designated face's own name is gone: what a selector says for
-    // the mouth is `Rim(top)`, never `top`.
+    // the mouth is `Rim(top)`, never `From(top)`.
+    let carried_top = editor_core::carried(shell, fixture::out(&d.doc, blank), cup::top(blank));
     assert!(
-        table.lookup(&cup::top(blank)).is_none(),
+        table.lookup(&carried_top).is_none(),
         "the opened face's own name must vanish"
     );
     // Every role the cup can produce is produced, and nothing else.
     let mut roles: Vec<&'static str> = table
         .iter()
         .map(|(n, _)| match n.path.first().expect("a role path") {
-            _ if n.node == blank => "survivor",
             RoleSeg::OutputBody => "body",
+            RoleSeg::From { .. } => "survivor",
             RoleSeg::Inner(_) => "inner",
             RoleSeg::Rim(_) => "rim",
             RoleSeg::HoleRim { .. } => "hole rim",
@@ -545,11 +550,7 @@ fn the_refusals_are_typed_and_their_texts_pinned() {
     let (doc, profile) = fixture::insert(
         ProfileDoc::empty_derived("lib_g17_half_chart", Tol::witness()),
         Node::Profile(editor_core::ProfileProgram {
-            loops: vec![
-                editor_core::LoopProgram::circle(0.0, 0.0, 1.0)
-                    .expect("a finite circle")
-                    .into(),
-            ],
+            loops: vec![editor_core::LoopProgram::circle(0.0, 0.0, 1.0).expect("a finite circle")],
             ids: Vec::new(),
             on: None,
         }),
@@ -559,7 +560,6 @@ fn the_refusals_are_typed_and_their_texts_pinned() {
         Node::Extrude {
             profile: profile.into(),
             distance: fixture::len(1.0),
-            slide: editor_core::straight(),
         },
     );
     let wall = fixture::fname(
@@ -621,10 +621,7 @@ fn the_shell_door_keeps_designation_order_and_drops_repeats() {
         SlotId::ShellThickness.dimension(),
         Some(editor_core::Dimension::Length)
     );
-    assert_eq!(
-        SlotId::ShellThickness.label(profile::ReadAs::Loops),
-        "shell thickness"
-    );
+    assert_eq!(SlotId::ShellThickness.label(), "shell thickness");
     assert!(!SlotId::ShellThickness.is_structural());
 }
 
@@ -808,14 +805,14 @@ fn a_tubes_wall_opens_into_two_bands_and_its_seam_pieces_are_named() {
     use editor_core::{LoopProgram, ProfileProgram, ProgramStep, ProgramTarget, names::Qualifier};
     let mut r = corpus::Recorder::new();
     let meridian = LoopProgram::Chain(vec![
-        ProgramStep::Start(fixture::len2([0.25, 0.0])),
+        ProgramStep::At(fixture::len2([0.25, 0.0])),
         ProgramStep::LineTo(ProgramTarget::Point(fixture::len2([0.5, 0.0]))),
         ProgramStep::LineTo(ProgramTarget::Point(fixture::len2([0.5, 0.375]))),
         ProgramStep::LineTo(ProgramTarget::Point(fixture::len2([0.25, 0.375]))),
         ProgramStep::LineTo(ProgramTarget::Start),
     ]);
     let profile = r.insert(Node::Profile(ProfileProgram {
-        loops: vec![meridian.into()],
+        loops: vec![meridian],
         ids: Vec::new(),
         on: None,
     }));
@@ -881,8 +878,11 @@ fn a_tubes_wall_opens_into_two_bands_and_its_seam_pieces_are_named() {
     };
     for (name, _) in &pieces {
         assert_eq!(
-            (name.node, &name.path[0]),
-            (wall_seam.node, &wall_seam.path[0]),
+            name.path[0],
+            RoleSeg::From {
+                read: fixture::out(&r.doc, tube),
+                of: wall_seam.clone().into()
+            },
             "each is a piece of the wall's own seam: {name:?}"
         );
     }

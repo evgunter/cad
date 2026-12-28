@@ -53,14 +53,3 @@ MSOLVE's `a-box-over-a-solved-clocking-widens-thirty-thousandfold` is
 the measurement to re-take then: the transpose inverse does not reach
 it until this lands.
 
-## What is left (2026-12-26)
-
-The solve's poses, representatives, meetings and inverses are
-`RigidMotion`s now (`mate/solve.rs`, `mate/coset.rs`, `mate/seat.rs`), and
-`Motion::rigid` and `RigidMotion::check_rigid` are gone, so no mated pose is
-decided at a door. Two things remain: `mate::read_back` takes the pose a
-gesture stands a copy at as an `Affine3` (`mate/value.rs`; `chain_turns`
-beside it is ONEHOME's
-`chain-turns-projects-a-matrix-that-is-no-rotation-silently`), and
-`a-box-over-a-solved-clocking-widens-thirty-thousandfold` is owed its
-measurement again.

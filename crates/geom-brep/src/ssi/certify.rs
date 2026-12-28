@@ -138,22 +138,19 @@ use geom::{NurbsSurface, Surface};
 use geom_core::decision::{Decision, Escalation};
 use geom_core::descent::{Descent, Stop};
 use geom_core::interval::{certified_hi, certified_lo, max_bound};
-use geom_core::spline::algebra::{dehomogenize, range_grid_points};
+use geom_core::spline::algebra::{dehomogenize, domain_grid_points, range_grid_points};
 use geom_core::spline::compose::{CurveCertData, tensor};
 use geom_core::spline::{KnotVector, RingRefinement, restrict_segment};
 use geom_core::work::{Allowed, Cap, Counted, Counter};
 use geom_core::{
-    Band, Bounds, CertifiedBounds, CertifiedEnclosure, Decide, Decided, DistanceFloor, Ends,
-    Indeterminate, Interval, Margin, MarginDiag, Real, SettledSign, Sign, SpanLocate as _, Vec3,
+    Band, Bounds, CertifiedBounds, CertifiedEnclosure, Decide, Decided, Ends, Indeterminate,
+    Interval, Margin, Real, Sign, SpanLocate as _, Vec3,
 };
 
-use crate::carrier_net::SpanParam;
 use crate::certify::CertCheck;
 use crate::certify::{CERT_SAMPLES, sample_param};
 use crate::dihedral::{decide_positive, decide_reported};
-use geom_core::k_stats::{Apart, decide_apart, straddle};
-
-use crate::chart_cover::laps::NetClosure;
+use geom_core::k_stats::straddle;
 
 use super::enclose::{
     Box3, ChartMargin, ChartPhi, Clearance, NurbsBoxes, UvWindow, chart_transverse_margin,
@@ -223,13 +220,6 @@ pub const SSI_TUBE_RADIUS_MAX: f64 = 1.0 / 8.0;
 
 /// How many halvings the ladder tries before giving up. The last rung
 /// is `SSI_TUBE_RADIUS_MAX · 2^−(SSI_TUBE_RUNGS−1)` of the extent.
-///
-/// It is part of the construction, and no factor may reach it
-/// (`docs/DESIGN.md` `[failure]`):
-/// a ladder that spends them gives way to another layout of the tube or a
-/// finer grade at a node, and in the boundary pass to another reading of a
-/// side's stretch (`super::boundary`).
-// work-bound: construction — another layout of the tube, a finer grade or another reading of a side's stretch is taken
 pub const SSI_TUBE_RUNGS: usize = 20;
 
 /// The absolute floor on the tube radius, as a multiple of ε: below
@@ -274,7 +264,6 @@ pub(crate) fn tube_ladder(extent: f64, band: Band) -> impl Iterator<Item = f64> 
 /// refinement they schedule is made inside the certificate, so it is
 /// held as homogeneous enclosures in the ring (C6: [`refined_net`],
 /// `CurveCertData::with_breaks`).
-// work-bound: unspendable — every span is read, and the tube and the hulls turn on how many
 pub const SSI_CERT_SPANS: usize = 32;
 
 /// **How a chart tube's chain is laid over its pcurve's spans**
@@ -362,32 +351,6 @@ pub enum SsiTube {
         /// The second chart's pads along `u` and `v`, in its units.
         pad_b: (f64, f64),
     },
-    /// The wall's whole chart, for a line of it that is known before any search
-    /// (`ssi::known_line`): a row in a plane that the wall climbs
-    /// through at every point, or a column on a cylinder that the wall's
-    /// section passes through once there. Across the line the wall meets the
-    /// partner once at most, so its arc is the only one there is.
-    WholeChart,
-}
-
-impl SsiTube {
-    /// The one radius, metres, that the tube holds about every point of its
-    /// carrier; `None` beside a node, where it is narrower, and for a tube
-    /// in a chart, whose pads are no metres.
-    #[must_use]
-    pub fn radius(&self) -> Option<f64> {
-        match *self {
-            Self::Spatial {
-                radius,
-                nodes: [None, None],
-                ..
-            } => Some(radius),
-            Self::Spatial { .. }
-            | Self::Chart { .. }
-            | Self::TwoChart { .. }
-            | Self::WholeChart => None,
-        }
-    }
 }
 
 /// **The narrowest rung of the ladder whose own cover of a carrier,
@@ -416,9 +379,7 @@ impl geom_core::solved::net_certificate_roster::Listed for SsiCertificate {}
 /// operand of the scalar's arithmetic (`geom-core` README, DL5.2).
 #[derive(Clone, Copy, Debug)]
 pub struct SsiCertificate {
-    /// The fixed sample count of limb 1 ([`CERT_SAMPLES`]); zero where
-    /// limb 2 alone bounds the residual, off a known line's own numbers
-    /// ([`SsiTube::WholeChart`]).
+    /// The fixed sample count of limb 1 ([`CERT_SAMPLES`]).
     pub samples: u32,
     /// Limb 1: the largest on-locus residual over the schedule, in
     /// meters (the sampled max — it steers, it does not certify), the
@@ -526,23 +487,8 @@ impl SsiLimb {
     }
 }
 
-/// **The certificate's grid over a domain**: its [`SSI_CERT_SPANS`] equal
-/// spans' breaks, less each one on or near an interior knot of a curve in
-/// `clear_of` ([`geom_core::spline::algebra::GRID_CLEARANCE`] of the
-/// spacing), where it would raise the knot's multiplicity or open a
-/// narrow span beside it. Each caller names the curves its reading merges
-/// the grid with, and whether it needs one at all.
-fn spans_grid((lo, hi): (f64, f64), clear_of: &[&KnotVector]) -> Vec<f64> {
-    let knots: Vec<f64> = clear_of
-        .iter()
-        .flat_map(|kv| kv.interior_knots())
-        .map(|(k, _)| k)
-        .collect();
-    range_grid_points(lo, hi, SSI_CERT_SPANS, &knots)
-}
-
 /// The breaks limb 3's box chain cuts a spline carrier at so it has
-/// small spans to work with: the domain's grid ([`spans_grid`]). It
+/// small spans to work with: the domain's `SSI_CERT_SPANS` grid. It
 /// reads the DESCRIBED carrier with these breaks taken in the
 /// certification ring ([`refined_net`]), never a refined curve with
 /// `f64` weights.
@@ -552,7 +498,9 @@ fn cert_grid(kv: &KnotVector) -> Vec<f64> {
     if kv.control_count() >= SSI_CERT_SPANS + kv.degree() {
         return Vec::new();
     }
-    spans_grid(kv.domain(), &[kv])
+    // A grid point on or near a knot is skipped: on it, refinement
+    // would raise multiplicity; beside it, it would open a narrow span.
+    domain_grid_points(kv, SSI_CERT_SPANS)
 }
 
 /// What [`refined_net`] reads of a carrier: the refined vector, the
@@ -574,14 +522,18 @@ type RefinedNet = (
 /// that is not one entry per weight comes back refused entry by entry
 /// ([`RingRefinement::refine`]'s extent guard), which every hull read
 /// off it refuses.
-fn refined_net(kv: &KnotVector, w: &[Interval], coords: &[Vec<Interval>]) -> Option<RefinedNet> {
+fn refined_net(kv: &KnotVector, weights: &[f64], coords: &[Vec<Interval>]) -> Option<RefinedNet> {
     let refinement = RingRefinement::new(kv, &cert_grid(kv)).ok()?;
     let [cx, cy, cz] = coords else {
         return None;
     };
-    let rw = refinement.refine(w);
+    let w: Vec<Interval> = weights
+        .iter()
+        .map(|w| Interval::from_bounds(*w, *w))
+        .collect();
+    let rw = refinement.refine(&w);
     let homogeneous = [cx, cy, cz].map(|c| {
-        let homogeneous: Vec<Interval> = c.iter().zip(w).map(|(x, w)| *x * *w).collect();
+        let homogeneous: Vec<Interval> = c.iter().zip(&w).map(|(x, w)| *x * *w).collect();
         refinement.refine(&homogeneous)
     });
     let [x, y, z] = &homogeneous;
@@ -657,8 +609,7 @@ fn analytic_limbs<T: Decide + Bounds + CertifiedEnclosure>(
     at: &mut Refused,
 ) -> Result<(f64, f64), SsiError> {
     use crate::pcurve_cache::projected::Offset;
-    let span = crate::carrier_net::carrier_span(carrier, params);
-    let (t0, t1) = span.domain;
+    let ((t0, t1), (h0, h1)) = crate::carrier_net::carrier_span(carrier, params);
     // The reader runs once, when limb 1 refuses (to locate its uncleared
     // parts) or for limb 2: limb 1's samples are the cheaper check and go
     // first.
@@ -673,12 +624,13 @@ fn analytic_limbs<T: Decide + Bounds + CertifiedEnclosure>(
     };
     let mut read = None;
     // ---- limb 1: the fixed schedule ----
-    // The schedule on the carrier's held span (its own ends, its
+    // The schedule on the carrier's held span (its ends held, its
     // interior stations chosen points); the value channel names a
     // refused sample. Limb 1 is owed by every carrier (C2), so an operand
     // the meter cannot read refuses it by name rather than passing
     // unread. A station's floor is never `None` on geometry: a point is a
-    // degree-0 piece, whose rows' products are never empty, and no form but the torus
+    // degree-0 piece, whose rows' products are degree 0, under
+    // `QUOTIENT_MAX_DEGREE`, and never empty, and no form but the torus
     // reads a pose, which is a choice of expansion and not a branch. A
     // point where the form degenerates (a cone's apex, an uncertified
     // lift) reads a floor of zero, no miss, and limb 2 decides there. So
@@ -692,21 +644,23 @@ fn analytic_limbs<T: Decide + Bounds + CertifiedEnclosure>(
     let mut worst = 0.0_f64;
     for i in 0..CERT_SAMPLES {
         let t = sample_param(t0, t1, i);
-        let station = span.station(i, CERT_SAMPLES).on(carrier);
-        let floor = meter.floor(station).ok_or_else(unread)?;
+        let station = crate::certify::held_station((t0, t1), (h0, h1), i, CERT_SAMPLES);
+        let floor = meter.floor(carrier.eval(station)).ok_or_else(unread)?;
         worst = worst.max(floor);
-        let missed = floor_read(crate::within_band::MissMeter::<T>::decide(
-            SectionLimbRead::OnLocus,
-            floor,
-            band,
-        ));
-        if miss_locatable(&missed) {
+        let decided =
+            crate::within_band::MissMeter::<T>::decide(SectionLimbRead::OnLocus, floor, band);
+        if locatable(&decided) {
             at.spans.push(RefusedSpan { lo: t, hi: t });
             if let Ok(read) = read.get_or_insert_with(reader) {
                 at.spans.extend(read.uncleared.iter().copied());
             }
         }
-        miss_verdict(SsiLimb::OnLocus, missed, floor, at)?;
+        limb_verdict(
+            SsiLimb::OnLocus,
+            decided.map_err(Escalation::erased),
+            || RefusedResidual::Floor(floor),
+            at,
+        )?;
     }
     // ---- limb 2: the reader's distance bound ----
     // A measured miss at a break is decided first, at the value's
@@ -718,17 +672,27 @@ fn analytic_limbs<T: Decide + Bounds + CertifiedEnclosure>(
     let sup = match read.offset {
         Offset::Bound(sup, _) => sup,
         Offset::Miss { floor, bound } => {
-            let missed = decide_apart(arm.value, DistanceFloor::<T, _>::bound(floor), band);
+            let decided = decide_reported(arm.value, Margin::<T>::bound(floor), band);
             at.spans.extend(read.uncleared.iter().copied());
-            miss_verdict(arm.value_limb, floor_read(missed), floor, at)?;
+            limb_verdict(
+                arm.value_limb,
+                decided.map_err(Escalation::erased),
+                || RefusedResidual::Floor(floor),
+                at,
+            )?;
             bound.map_err(offset_refusal)?
         }
     };
-    let decided = decide_reported(arm.sup, Margin::<T>::at_most(sup), band);
+    let decided = decide_reported(arm.sup, Margin::<T>::bound(sup), band);
     if locatable(&decided) {
         at.spans.extend(read.uncleared.iter().copied());
     }
-    bound_verdict(arm.sup_limb, decided.map_err(Escalation::erased), upper, at)?;
+    limb_verdict(
+        arm.sup_limb,
+        decided.map_err(Escalation::erased),
+        || RefusedResidual::Over(upper),
+        at,
+    )?;
     Ok((worst, sup))
 }
 
@@ -776,45 +740,37 @@ fn nurbs_limbs<T: Decide + Bounds + CertifiedEnclosure>(
     carrier: &Curve3<T>,
     params: (T, T),
     pcurve: &NurbsCurve2<T>,
-    (surface, closure): (&NurbsSurface<T>, NetClosure),
+    surface: &NurbsSurface<T>,
     band: Band,
     at: &mut Refused,
 ) -> Result<(f64, f64), SsiError> {
     // The carrier's held span, whose parameter the pcurve shares.
-    let span = crate::carrier_net::carrier_span(carrier, params);
-    let (t0, t1) = span.domain;
+    let ((t0, t1), (h0, h1)) = crate::carrier_net::carrier_span(carrier, params);
     // Limb 2's hull: `S(P(t)) − C(t)` enclosed as one composite, cut
     // at `cuts` besides the round's grid, in metres.
-    let (pknots, pweights) = (pcurve.knots_f64_interim(), &pcurve.certified_weights()[..]);
+    let (pknots, pweights) = (pcurve.knots_f64_interim(), pcurve.weights_f64_interim());
     let (sknots_u, sknots_v) = (surface.knots_u_f64_interim(), surface.knots_v_f64_interim());
     let grid = chart_grid(carrier, pknots);
     let (pcoords, scoords) = (pcurve.certified_coords(), surface.certified_coords());
-    let sweights = surface.certified_weights();
-    let escape = chart_escape::<T>(
-        (pknots, pweights, &pcoords),
-        (t0, t1),
-        (surface, closure),
-        band,
-    )?;
-    closure.stand(surface, pcurve, (t0, t1));
+    let escape = chart_escape::<T>((pknots, pweights, &pcoords), (t0, t1), surface, band)?;
     let hull = |cuts: &[f64]| -> Result<Hull, SsiError> {
         carrier_chart_round(
             carrier,
             (pknots, pweights, &pcoords),
-            (sknots_u, sknots_v, &sweights, &scoords),
+            (sknots_u, sknots_v, surface.weights_f64_interim(), &scoords),
             escape.closed,
             &grid,
             cuts,
         )
     };
     // ---- limb 1: the fixed schedule, through certified foot points --
-    // The schedule on the held span (its own ends, its interior
+    // The schedule on the held span (its ends held, its interior
     // stations chosen points); the value channel names a refused sample.
     let mut worst = 0.0_f64;
     for i in 0..CERT_SAMPLES {
         let t = sample_param(t0, t1, i);
-        let station = span.station(i, CERT_SAMPLES);
-        let c = station.on(carrier);
+        let th = crate::certify::held_station((t0, t1), (h0, h1), i, CERT_SAMPLES);
+        let c = carrier.eval(th);
         // Warm-start from the trace's own pcurve: the projection is a
         // *check*, and starting it where the trace says the foot is
         // makes a disagreement visible rather than hidden by a global
@@ -824,11 +780,7 @@ fn nurbs_limbs<T: Decide + Bounds + CertifiedEnclosure>(
         // a foot's distance is the sample's, decided either way; a best
         // iterate that is no foot can show the sample on the surface and
         // nothing else, so it is undecided otherwise, never a miss.
-        let [u, v] = escape.seed(
-            station
-                .on_image(pcurve)
-                .map(|x| x.middle().unwrap_or(f64::NAN)),
-        );
+        let [u, v] = escape.seed(pcurve.eval(th).map(|x| x.middle().unwrap_or(f64::NAN)));
         let (proj, short) = match crate::stopped_foot::foot(
             surface.project_from_seed(c, u, v),
             band,
@@ -895,22 +847,18 @@ fn nurbs_limbs<T: Decide + Bounds + CertifiedEnclosure>(
     // names the refusal; it is not part of what the certificate states,
     // so it is decided outside the verdict log (ledger row F21).
     let carrier_on_surface = |tb: f64| {
-        let station = if tb == t0 {
-            span.ends[0]
+        let th = if tb == t0 {
+            h0
         } else if tb == t1 {
-            span.ends[1]
+            h1
         } else {
             // from_f64: owed(a-place-entered-through-from-f64-reads-as-a-constant-at-sym) — a
             //   place: the image-miss tell's break: an interior point limb 2's subdivision chose,
-            //   where the carrier's foot is read (the ends are the span's own)
-            SpanParam::InT(T::from_f64(tb))
+            //   where the carrier's foot is read (the ends are the carrier's held ends)
+            T::from_f64(tb)
         };
-        let [u, v] = escape.seed(
-            station
-                .on_image(pcurve)
-                .map(|x| x.middle().unwrap_or(f64::NAN)),
-        );
-        let c = station.on(carrier);
+        let [u, v] = escape.seed(pcurve.eval(th).map(|x| x.middle().unwrap_or(f64::NAN)));
+        let c = carrier.eval(th);
         // The run's best iterate, whatever stopped it: its distance can
         // show the carrier on the surface and nothing else.
         let foot = surface.project_from_seed(c, u, v).best;
@@ -937,14 +885,16 @@ fn nurbs_limbs<T: Decide + Bounds + CertifiedEnclosure>(
 
 /// The breaks a chart round cuts `carrier` at besides its own `cuts`,
 /// against a pcurve on `image`: a spline's [`chart_breaks`]; any other
-/// carrier the image's interior knots and the image domain's grid clear
-/// of them ([`spans_grid`]).
+/// carrier the image's interior knots and the image domain's
+/// [`SSI_CERT_SPANS`] grid clear of them.
 pub(crate) fn chart_grid<T: Real>(carrier: &Curve3<T>, image: &KnotVector) -> Vec<f64> {
     if let Curve3::Nurbs(net) = carrier {
         return chart_breaks(net.knots_f64_interim(), image);
     }
-    let mut grid = spans_grid(image.domain(), &[image]);
-    grid.extend(image.interior_knots().map(|(k, _)| k));
+    let (lo, hi) = image.domain();
+    let knots: Vec<f64> = image.interior_knots().map(|(k, _)| k).collect();
+    let mut grid = range_grid_points(lo, hi, SSI_CERT_SPANS, &knots);
+    grid.extend(knots);
     grid
 }
 
@@ -970,14 +920,14 @@ pub(crate) fn carrier_chart_round<T: geom_core::CertifiedBounds>(
 
 /// A curve operand of limb 2's composite as certification data: its
 /// knots, weights and certified control coordinates.
-pub(crate) type CurveOperand<'a> = (&'a KnotVector, &'a [Interval], &'a [Vec<Interval>]);
+pub(crate) type CurveOperand<'a> = (&'a KnotVector, &'a [f64], &'a [Vec<Interval>]);
 
 /// A spline chart operand of limb 2's composite as certification data:
 /// its two knot vectors, weights and certified control coordinates.
 pub(crate) type ChartOperand<'a> = (
     &'a KnotVector,
     &'a KnotVector,
-    &'a [Interval],
+    &'a [f64],
     &'a [Vec<Interval>],
 );
 
@@ -995,12 +945,12 @@ pub(crate) fn chart_round(
     breaks: &[f64],
 ) -> Result<Hull, SsiError> {
     let malformed = |what| move |_| SsiError::UnsupportedCertificate { what };
-    let cdata = CurveCertData::enclosed(ck, cw, cc).map_err(malformed(
+    let cdata = CurveCertData::new(ck, cw, cc).map_err(malformed(
         "the fitted carrier's enclosure data is malformed",
     ))?;
-    let pdata = CurveCertData::enclosed(pk, pw, pc)
+    let pdata = CurveCertData::new(pk, pw, pc)
         .map_err(malformed("the traced pcurve's enclosure data is malformed"))?;
-    let sdata = tensor::SurfaceCertData::enclosed(su, sv, sw, sc)
+    let sdata = tensor::SurfaceCertData::new(su, sv, sw, sc)
         .map_err(malformed("the NURBS operand's enclosure data is malformed"))?
         .closed_in(closed);
     chart_composite(&cdata, &pdata, &sdata, breaks)
@@ -1053,15 +1003,15 @@ fn chart_composite(
 /// answers it.
 fn limb_verdict(
     limb: SsiLimb,
-    decided: Result<impl Into<SettledSign>, Indeterminate>,
+    decided: Result<Decided, Indeterminate>,
     definite: impl FnOnce() -> RefusedResidual,
     at: &mut Refused,
 ) -> Result<(), SsiError> {
-    match decided.map(Into::into) {
-        Ok(SettledSign {
+    match decided {
+        Ok(Decided {
             sign: Sign::Zero, ..
         }) => Ok(()),
-        Ok(SettledSign { margin, .. }) => {
+        Ok(Decided { margin, .. }) => {
             at.refusal = Some(LimbRefusal {
                 limb,
                 margin,
@@ -1081,66 +1031,6 @@ fn limb_verdict(
             }
             Err(SsiError::CertificateEscalated { limb, cause })
         }
-    }
-}
-
-/// What a floor under a limb's residual says of it: the margin of a shown miss,
-/// `None` where it shows none, and the escalation of one that shows none and
-/// lies past ε, which no upper bound can answer
-/// ([`geom_core::k_stats::ShortFloor::escalate_past_zero`]).
-fn floor_read<D: Decision>(
-    decided: Result<Apart, Escalation<D>>,
-) -> Result<Option<MarginDiag>, Indeterminate> {
-    match decided.map_err(Escalation::erased)? {
-        Apart::Shown(margin) => Ok(Some(margin)),
-        Apart::NotShown(short) => short.escalate_past_zero().map_or(Ok(None), Err),
-    }
-}
-
-/// A limb's verdict on a floor under its residual ([`floor_read`]): the refusal
-/// that a shown miss is ([`RefusedResidual::Floor`]), and none where the floor
-/// shows none.
-fn miss_verdict(
-    limb: SsiLimb,
-    read: Result<Option<MarginDiag>, Indeterminate>,
-    floor: f64,
-    at: &mut Refused,
-) -> Result<(), SsiError> {
-    let decided = match read {
-        Ok(None) => return Ok(()),
-        Ok(Some(margin)) => Ok(SettledSign {
-            sign: Sign::Positive,
-            margin,
-        }),
-        Err(cause) => Err(cause),
-    };
-    limb_verdict(limb, decided, || RefusedResidual::Floor(floor), at)
-}
-
-/// A limb's verdict on an upper bound on its residual
-/// ([`Margin::at_most`]), which shows no miss: `Ok` where it is zero to
-/// tolerance, and otherwise undecided. Past the band, what refinement
-/// drives down is the bound ([`RefusedResidual::Over`]).
-fn bound_verdict(
-    limb: SsiLimb,
-    decided: Result<Decided, Indeterminate>,
-    bound: f64,
-    at: &mut Refused,
-) -> Result<(), SsiError> {
-    let past = matches!(&decided, Err(cause) if cause.edge_reach().above);
-    let verdict = limb_verdict(limb, decided, || RefusedResidual::Over(bound), at);
-    if past && let Some(refusal) = at.refusal.as_mut() {
-        refusal.residual = RefusedResidual::Over(bound);
-    }
-    verdict
-}
-
-/// Whether a floor's answer is a refusal refinement can locate, as
-/// [`locatable`] says of a limb's residual.
-fn miss_locatable(read: &Result<Option<MarginDiag>, Indeterminate>) -> bool {
-    match read {
-        Ok(miss) => miss.is_some(),
-        Err(cause) => !cause.margin.is_invalid(),
     }
 }
 
@@ -1285,13 +1175,11 @@ impl Halved {
 /// same four ci profiles: 94 calls, all deciding on their first hull (89
 /// cleared, 5 on a break's value), the largest costing 4080 parts.
 ///
-/// It is part of the construction, and no factor may reach it
-/// (`docs/DESIGN.md` `[failure]`):
+/// **Part of the construction, and no cap** (`docs/DESIGN.md` `[failure]`):
 /// a limb refused on a bound that spent it is refitted on more samples
 /// ([`super::refine`]), and an open branch's cubic is marched in its place
 /// ([`super::ends`]). So the bound picks which carrier is certified, and a
 /// certificate at rest is asked under the same one.
-// work-bound: construction — the carrier is refitted on more samples, or its branch marched in its place
 pub const SSI_HULL_WORK: usize = 4096;
 
 /// The most breaks limb 2's rounds add to its composite in all. A
@@ -1304,12 +1192,10 @@ pub const SSI_HULL_WORK: usize = 4096;
 /// [`SSI_HULL_WORK`]'s figures): this many clear every m = 64 row and
 /// are spent on m = 1024, and on the steepest m = 256 rows at 1e-6.
 ///
-/// It is part of the construction, and no factor may reach it
-/// (`docs/DESIGN.md` `[failure]`):
+/// **Part of the construction, and no cap** (`docs/DESIGN.md` `[failure]`):
 /// a limb refused with these spent is refitted, or its branch marched, as
 /// one that spent [`SSI_HULL_WORK`] is, so the number picks which carrier
 /// is certified.
-// work-bound: construction — as `SSI_HULL_WORK`: a refitted carrier or a marched branch
 pub const SSI_HULL_CUTS: usize = 1024;
 
 /// Where a hull limb's subdivision stopped.
@@ -1495,7 +1381,7 @@ pub(crate) fn image_miss(miss: f64, band: Band) -> SsiError {
     match geom_core::k_stats::check_unlogged(SectionLimbRead::WallImageMiss, miss, band, "F56") {
         Ok(_) => SsiError::CertificateLimb {
             limb,
-            margin: MarginDiag::value(miss),
+            margin: geom_core::MarginDiag::value(miss),
         },
         Err(cause) => SsiError::CertificateEscalated {
             limb,
@@ -1545,7 +1431,7 @@ pub(crate) fn off_wall(distance: f64, band: Band) -> Option<SsiError> {
 /// Limb 2's verdict on where [`subdivide`] stopped, and its bound: the
 /// bound or the break's value, each decided at `arm`'s predicate.
 /// The bounds are `f64`s, decided at the caller's scalar as bounds
-/// ([`Margin::at_most`], [`DistanceFloor::bound`]).
+/// ([`Margin::bound`]).
 pub(crate) fn hull_limb<T: Decide>(
     arm: &HullArm,
     stopped: Subdivided,
@@ -1556,10 +1442,15 @@ pub(crate) fn hull_limb<T: Decide>(
     let hull = match stopped {
         Subdivided::Bound(hull, _) => hull,
         Subdivided::Value { hull, at: t, floor } => {
-            let missed = decide_apart(arm.value, DistanceFloor::<T, _>::bound(floor), band);
+            let decided = decide_reported(arm.value, Margin::<T>::bound(floor), band);
             at.spans.push(RefusedSpan { lo: t, hi: t });
             hull.uncleared(band, &mut at.spans);
-            miss_verdict(arm.value_limb, floor_read(missed), floor, at)?;
+            limb_verdict(
+                arm.value_limb,
+                decided.map_err(Escalation::erased),
+                || RefusedResidual::Floor(floor),
+                at,
+            )?;
             hull
         }
     };
@@ -1570,11 +1461,16 @@ pub(crate) fn hull_limb<T: Decide>(
             Interval::from_bounds(hull.sup, hull.sup) + Interval::from_bounds(reach, reach),
         )
     };
-    let decided = decide_reported(arm.sup, Margin::<T>::at_most(bound), band);
+    let decided = decide_reported(arm.sup, Margin::<T>::bound(bound), band);
     if locatable(&decided) {
         hull.uncleared(band, &mut at.spans);
     }
-    bound_verdict(arm.sup_limb, decided.map_err(Escalation::erased), bound, at)?;
+    limb_verdict(
+        arm.sup_limb,
+        decided.map_err(Escalation::erased),
+        || RefusedResidual::Over(bound),
+        at,
+    )?;
     Ok(bound)
 }
 
@@ -1582,8 +1478,8 @@ pub(crate) fn hull_limb<T: Decide>(
 /// ([`chart_escape`]): what the composite must be told before it reads
 /// the chart, and what [`chart_domain_limb`] decides.
 pub(crate) struct ChartEscape {
-    /// The channels `[u, v]` the net closes in ([`NetClosure`]) and the image
-    /// leaves the rectangle in: there the chart is the net
+    /// The channels `[u, v]` the image leaves the rectangle in and the net
+    /// closes in ([`crate::spline_net_closes`]): there the chart is the net
     /// a whole number of domain lengths back, and the composite reads it so
     /// ([`tensor::SurfaceCertData::closed_in`]).
     pub(crate) closed: [bool; 2],
@@ -1645,10 +1541,11 @@ fn rectangle<T: Decide + Bounds>(chart: &NurbsSurface<T>) -> [(f64, f64); 2] {
 }
 
 /// **Where `image` leaves `chart`'s knot rectangle over `span`**: the one
-/// reading of it for limb 2 and the fitted pcurve door. The chart comes with
-/// the channels it closes in: a closed channel's window past the rectangle is
-/// no escape, and the image is cut no further for it. The reach in the other
-/// channels is `span`'s alone.
+/// reading of it for limb 2 and the fitted pcurve door. Whether a channel
+/// closes is asked once, and only where an enclosure of the image, over
+/// its whole domain, leaves the rectangle in it; a closed channel's window
+/// past the rectangle is no escape, and the image is cut no further for it.
+/// The reach in the other channels is `span`'s alone.
 ///
 /// # Errors
 ///
@@ -1659,31 +1556,32 @@ fn rectangle<T: Decide + Bounds>(chart: &NurbsSurface<T>) -> [(f64, f64); 2] {
 pub(crate) fn chart_escape<T: Decide + Bounds + CertifiedEnclosure>(
     image: CurveOperand<'_>,
     span: (f64, f64),
-    (chart, closure): (&NurbsSurface<T>, NetClosure),
+    chart: &NurbsSurface<T>,
     band: Band,
 ) -> Result<ChartEscape, SsiError> {
     let metered = escape_meter(chart);
+    let closes = [crate::ChartAxis::U, crate::ChartAxis::V]
+        .map(|axis| core::cell::LazyCell::new(move || crate::spline_net_closes(chart, axis, band)));
     let domain = rectangle(chart);
     // The composite reads the image's whole net, which an edge cut from a
-    // longer one shares, so a channel is left by any of it and not by the
+    // longer one shares, so a channel is asked of all of it and not of the
     // span alone.
-    let whole = CurveCertData::enclosed(image.0, image.1, image.2);
-    let leaves = |channel: usize| {
-        let (d0, d1) = domain[channel];
+    let whole = CurveCertData::new(image.0, image.1, image.2);
+    for (channel, (d0, d1)) in domain.into_iter().enumerate() {
         let (_, spans) = whole.as_ref().map_or_else(
             |_| Default::default(),
             |whole| whole.coordinate_spans(channel),
         );
         let held = |x: &Interval| x.ends().is_some_and(|x| d0 <= x.lo() && x.hi() <= d1);
-        !spans.iter().all(held)
-    };
-    let closed = [(0, crate::ChartAxis::U), (1, crate::ChartAxis::V)]
-        .map(|(channel, axis)| closure.along(axis) && leaves(channel));
+        if !spans.iter().all(held) {
+            core::cell::LazyCell::force(&closes[channel]);
+        }
+    }
     let (over, escaped) = image_escape(
         image,
         span,
         domain,
-        |channel| closed[channel],
+        |channel| *closes[channel],
         |past| clears(metered(past), band),
     )
     .ok_or(SsiError::UnsupportedCertificate {
@@ -1691,9 +1589,9 @@ pub(crate) fn chart_escape<T: Decide + Bounds + CertifiedEnclosure>(
                interval, so nothing holds it to its chart's knot rectangle",
     })?;
     Ok(ChartEscape {
-        // A channel the image nowhere leaves is read on the rectangle, where
-        // the two readings are one and no seam's gap is charged.
-        closed,
+        // A channel the image nowhere leaves was never asked, and is read
+        // on the rectangle, where the two readings are one.
+        closed: closes.map(|closes| core::cell::LazyCell::get(&closes).copied().unwrap_or(false)),
         reach: metered(over),
         escaped,
         domain,
@@ -1749,8 +1647,8 @@ pub(crate) fn past_the_seams<T: Decide + Bounds + CertifiedEnclosure>(
 ///
 /// # Errors
 ///
-/// [`SsiError::CertificateEscalated`] for an escape that is not zero to
-/// tolerance: the bound does not show that the image leaves the rectangle.
+/// [`SsiError::CertificateLimb`] for an escape past the band, and its
+/// escalation for one in it.
 pub(crate) fn chart_domain_limb<T: Decide>(
     escape: &ChartEscape,
     arm: &HullArm,
@@ -1763,7 +1661,7 @@ pub(crate) fn chart_domain_limb<T: Decide>(
     }
     let decided = decide_reported(
         SectionLimbRead::ChartDomain,
-        Margin::<T>::at_most(reach),
+        Margin::<T>::bound(reach),
         band,
     );
     if locatable(&decided) {
@@ -1774,22 +1672,22 @@ pub(crate) fn chart_domain_limb<T: Decide>(
                 .map(|e| RefusedSpan { lo: e.lo, hi: e.hi }),
         );
     }
-    bound_verdict(arm.sup_limb, decided.map_err(Escalation::erased), reach, at).inspect_err(
-        |_| {
-            if let Some(refusal) = at.refusal.as_mut() {
-                refusal.rectangle = true;
-            }
-        },
-    )?;
+    limb_verdict(
+        arm.sup_limb,
+        decided.map_err(Escalation::erased),
+        || RefusedResidual::Over(reach),
+        at,
+    )
+    .inspect_err(|_| {
+        if let Some(refusal) = at.refusal.as_mut() {
+            refusal.rectangle = true;
+        }
+    })?;
     Ok(reach)
 }
 
 /// The halvings [`image_escape`] cuts a piece by while its enclosure
 /// leaves the rectangle.
-///
-/// An escape read past the band refuses the carrier's image, and the branch is
-/// refitted on more samples, or marched where the candidate was the Hermite's.
-// work-bound: construction — the branch is refitted on more samples, or marched in the candidate's place
 const ESCAPE_ROUNDS: usize = 16;
 
 /// A piece of an image whose enclosure leaves the rectangle: its
@@ -1822,7 +1720,7 @@ struct Escaped {
 /// Beside the bounds, the last round's pieces that leave it. `None`
 /// where an enclosure refuses.
 fn image_escape(
-    (knots, weights, coords): CurveOperand<'_>,
+    (knots, weights, coords): (&KnotVector, &[f64], &[Vec<Interval>]),
     (lo, hi): (f64, f64),
     domain: [(f64, f64); 2],
     exempt: impl Fn(usize) -> bool,
@@ -1845,7 +1743,7 @@ fn image_escape(
     let mut escaped: Vec<Escaped> = Vec::new();
     let mut parents: Vec<Escaped> = Vec::new();
     for round in 0..=ESCAPE_ROUNDS {
-        let data = CurveCertData::enclosed(knots, weights, coords)
+        let data = CurveCertData::new(knots, weights, coords)
             .ok()?
             .with_breaks(&cuts);
         let (breaks, us) = data.coordinate_spans(0);
@@ -1907,11 +1805,20 @@ fn image_escape(
     Some((over, escaped))
 }
 
-/// The uniform breaks limb 2's composite is cut at: the carrier domain's
-/// grid ([`spans_grid`]) clear of the interior knots of EITHER curve,
-/// since the composite merges both curves' knots into its break list.
+/// The uniform breaks limb 2's composite is cut at: the carrier
+/// domain's `SSI_CERT_SPANS` grid, minus every point within the grid's
+/// clearance ([`geom_core::spline::algebra::GRID_CLEARANCE`] of the
+/// spacing) of an interior knot of EITHER curve. The composite merges
+/// both curves' knots into its break list, so a grid point near either
+/// one's knot would open a narrow span beside it.
 pub(crate) fn chart_breaks(carrier: &KnotVector, pcurve: &KnotVector) -> Vec<f64> {
-    spans_grid(carrier.domain(), &[carrier, pcurve])
+    let (lo, hi) = carrier.domain();
+    let knots: Vec<f64> = carrier
+        .interior_knots()
+        .chain(pcurve.interior_knots())
+        .map(|(k, _)| k)
+        .collect();
+    range_grid_points(lo, hi, SSI_CERT_SPANS, &knots)
 }
 
 /// One link of limb 3's cover of a carrier: an enclosure of the carrier
@@ -1958,25 +1865,25 @@ impl SpanRows {
     }
 }
 
-/// **How much limb 3's cover may halve, per box of the carrier's first
+/// **The work bound of limb 3's cover, per box of the carrier's first
 /// reading** (`geom_core::descent`'s cumulative budget, in boxes halved over
 /// every round of one rung's cover). A box all of whose parts stay no
 /// graph is halved `1 + 2 + 4 + 8 = 15` times before its parts are a
 /// sixteenth of it, so sixteen a box lets every box of a chain be cut
 /// that far, and the bound grows with the chain.
 ///
-/// A rung whose cover spends it is not proved, and the climb goes on to a
+/// **Part of the construction, and no cap** (`docs/DESIGN.md` `[failure]`):
+/// a rung whose cover spends it is not proved, and the climb goes on to a
 /// narrower tube, so it picks the tube that a certificate records.
-// work-bound: construction — the climb goes on to a narrower tube, which the certificate records
 const COVER_PER_BOX: usize = 16;
 
-/// The least that the cover may halve, in boxes: a short chain
+/// The least the cover's work bound is, in boxes halved: a short chain
 /// follows one near-tangent box down as far as a long one does.
 ///
-/// A short chain that spends it leaves its rung unproved, and the climb
+/// **Part of the construction, and no cap** (`docs/DESIGN.md` `[failure]`):
+/// a short chain that spends it leaves its rung unproved, and the climb
 /// goes on to a narrower tube, so it picks the tube that a certificate
 /// records.
-// work-bound: construction — the climb goes on to a narrower tube, which the certificate records
 const COVER_FLOOR: usize = 1 << 11;
 
 /// **Why limb 3 stopped halving a rung's cover short of a graph**
@@ -2089,7 +1996,7 @@ impl<'a, T: Decide + Bounds + CertifiedEnclosure> CoverBase<'a, T> {
         };
         let Some((kv, coords, homogeneous, weights)) = refined_net(
             carrier.knots_f64_interim(),
-            &carrier.certified_weights(),
+            carrier.weights_f64_interim(),
             &carrier.certified_coords(),
         ) else {
             return out;
@@ -2609,16 +2516,6 @@ fn box_graph_margin<T: CertifiedBounds>(
     tube_margin(graph_quantity(s1, s2, bx, e))
 }
 
-/// **Enclosures of a carrier's two ends**, off the carrier's own
-/// enclosure (`enclosed`), so each holds the end the carrier has and not
-/// its rounding.
-fn enclosed_ends<T: CertifiedBounds>(enclosed: &Curve3<Interval>, params: (T, T)) -> [Box3; 2] {
-    let params = geom_core::scalar_map::Reads::read_brackets(&params);
-    crate::carrier_net::carrier_span(enclosed, params)
-        .ends
-        .map(|end| Box3::point_of(end.on(enclosed)))
-}
-
 /// Limb 3's **enclosure probe** for an analytic pair: the graph
 /// criterion in ℝ³ over the carrier's cover at the given radius
 /// ([`CoverBase::at`]), each box padded by it (or less beside a node),
@@ -3000,10 +2897,6 @@ fn span_hulls<T: geom_core::CertifiedBounds>(
 /// The most halvings a chain takes about one node end ([`chain_hulls`]):
 /// a few for each of the twenty or so times an end span is halved to
 /// reach a box at the finest band the kernel runs, with room.
-///
-/// A rung that spends them is not read, and the tube's next rung is the one
-/// that a branch then stores.
-// work-bound: construction — the tube's next rung is the one that a branch stores
 const NODE_END_HALVINGS: usize = 128;
 
 /// `span`'s two halves at its parameter's midpoint, the one nearer the
@@ -3025,7 +2918,7 @@ fn halved_toward<T: geom_core::CertifiedBounds>(
         .find(|&i| kv.knots()[i] <= lo && hi <= kv.knots()[i + 1])?;
     let coords = pcurve.certified_coords();
     let weights: Vec<Interval> = pcurve
-        .held_weights()
+        .weights()
         .iter()
         .map(|&w| Interval::from_certified(w))
         .collect();
@@ -3354,7 +3247,6 @@ fn probe_tube_chart<'p, T: Decide + Bounds + CertifiedEnclosure>(
 /// choice (C6's `f64` lane): the one-arc proof walks every box's eight
 /// faces, so its cost grows with the count, and a box over several
 /// spans proves the same theorem over a wider region.
-// work-bound: unspendable — no loop: divides a chain into runs, and the boxes that the proof walks turn on it
 pub(crate) const PAIR_TUBE_BOXES: usize = 16;
 
 /// **The two-chart tube's chain**: each box the product of the two
@@ -3367,23 +3259,9 @@ pub(crate) const PAIR_TUBE_BOXES: usize = 16;
 /// spans: both are fitted on the carrier's own parameter, so their spans
 /// are one list.
 pub(crate) fn pair_tube_chain<T: geom_core::CertifiedBounds>(
-    pcurves: (&NurbsCurve2<T>, &NurbsCurve2<T>),
-    pads: PairPads,
-) -> Option<Vec<(super::four::Box4, f64)>> {
-    Some(
-        pair_tube_windows(pcurves, pads)?
-            .into_iter()
-            .map(|(x, (from, to))| (x, geom::mid_param(from, to)))
-            .collect(),
-    )
-}
-
-/// [`pair_tube_chain`]'s boxes, each with the parameter range of its run.
-#[allow(clippy::type_complexity)] // (box, range)
-pub(crate) fn pair_tube_windows<T: geom_core::CertifiedBounds>(
     (pa, pb): (&NurbsCurve2<T>, &NurbsCurve2<T>),
     (pad_a, pad_b): PairPads,
-) -> Option<Vec<(super::four::Box4, (f64, f64))>> {
+) -> Option<Vec<(super::four::Box4, f64)>> {
     let wa = span_windows(pa, pad_a)?;
     let wb = span_windows(pb, pad_b)?;
     if wa.len() != wb.len() || wa.is_empty() || wa.iter().zip(&wb).any(|(a, b)| a.ends != b.ends) {
@@ -3404,8 +3282,8 @@ pub(crate) fn pair_tube_windows<T: geom_core::CertifiedBounds>(
                         })
                 };
                 let (ra, rb) = (side(ca), side(cb));
-                let ends = (ca[0].ends.0, ca[ca.len() - 1].ends.1);
-                (super::four::Box4([ra.u, ra.v, rb.u, rb.v]), ends)
+                let mid = geom::mid_param(ca[0].ends.0, ca[ca.len() - 1].ends.1);
+                (super::four::Box4([ra.u, ra.v, rb.u, rb.v]), mid)
             })
             .collect(),
     )
@@ -3562,7 +3440,7 @@ pub(crate) const CHART_TUBE_PARTNER_INEXACT: &str = "the chart uniqueness tube r
 /// does not carry. A frame wider than rounding still refuses.
 ///
 /// **What the midpoint surface is read for**: the partner's kind (which
-/// form), its radii or slope (exact), and the `f64` residual the
+/// form), its radii or half-angle (exact), and the `f64` residual the
 /// boundary pass's settling reads: that pass re-poses the midpoint surface
 /// about its crossing's anchor and reads [`crate::implicit_residual`] on
 /// it, for a seed it then holds to a tolerance.
@@ -3621,9 +3499,9 @@ pub(crate) fn chart_partner_form<T: CertifiedEnclosure>(
         }
     } else {
         // The midpoints of a frame's enclosures each within rounding of
-        // the frame's own axis ([`frame_direction`]): square to
-        // rounding, the seam squared about the axis.
-        let axis = geom_core::UnitVec3::along(Vec3::new(axis_mid[0], axis_mid[1], axis_mid[2]));
+        // the frame's own axis ([`frame_direction`]): unit and square to
+        // rounding, so held as they are, the seam squared about the axis.
+        let axis = geom_core::UnitVec3::checked(Vec3::new(axis_mid[0], axis_mid[1], axis_mid[2]));
         let u = Vec3::new(u_mid[0], u_mid[1], u_mid[2]);
         debug_assert!(
             geom_core::RigidMotion::square_to_rounding(axis, u),
@@ -3641,10 +3519,12 @@ pub(crate) fn chart_partner_form<T: CertifiedEnclosure>(
                 .try_lifted(&geom_core::lift::CertifiedPoint)
                 .ok_or_else(inexact)?,
         },
-        Surface::Cone(cone) => Surface::Cone(
-            cone.try_lifted(&geom_core::lift::CertifiedPoint, mid)
+        Surface::Cone { half_angle, .. } => Surface::Cone {
+            frame: mid,
+            half_angle: half_angle
+                .try_lifted(&geom_core::lift::CertifiedPoint)
                 .ok_or_else(inexact)?,
-        ),
+        },
         Surface::Sphere { radius, .. } => Surface::Sphere {
             frame: mid,
             radius: radius
@@ -3731,11 +3611,11 @@ pub(crate) fn narrow_rung(
     tube: (f64, u32),
     nodes: CubeHalves,
 ) -> NarrowRung {
-    let enclosed = geom_core::scalar_map::Reads::read_brackets(carrier);
-    let ends = enclosed_ends(
-        &Curve3::Nurbs(std::sync::Arc::new(enclosed)),
-        carrier.domain(),
-    );
+    let (t0, t1) = carrier.domain();
+    let ends = [t0, t1].map(|t| {
+        let p = carrier.eval(t);
+        Box3::between(p, p)
+    });
     let base = CoverBase::of(carrier);
     narrowest_proving((extent, band), tube, |radius| {
         probe_tube_analytic(
@@ -3836,8 +3716,7 @@ pub enum OneArcRefusal {
         half: f64,
         /// The node the end is at: a cone's apex, or a crossing tangency,
         /// whose cube's claim is the Krawczyk operator's on the pair's
-        /// tangency system (`super::crossing`), or one that it could not
-        /// say was there.
+        /// tangency system (`super::crossing`).
         node: CubeNode,
     },
 }
@@ -3876,18 +3755,13 @@ impl core::fmt::Display for OneArcRefusal {
                 );
             }
             Self::NodeUnclaimed { end, half, node } => {
-                let end = if *end == 0 { "start" } else { "end" };
-                let node = match node {
-                    CubeNode::Apex => "a cone's apex on the partner",
-                    CubeNode::Crossing => "a crossing tangency of the pair",
-                    CubeNode::CrossingUnread => {
-                        return write!(
-                            f,
-                            "whether the pair has a crossing tangency at the chain's {end} is not \
-                             read, so no cube about it, up to {half:e} m across half, ends the tube"
-                        );
-                    }
-                };
+                let (end, node) = (
+                    if *end == 0 { "start" } else { "end" },
+                    match node {
+                        CubeNode::Apex => "a cone's apex on the partner",
+                        CubeNode::Crossing => "a crossing tangency of the pair",
+                    },
+                );
                 return write!(
                     f,
                     "the chain's {end} is at {node}, and no cube about it up to {half:e} m \
@@ -4485,9 +4359,8 @@ fn certificate<T: geom_core::CertifiedBounds>(
 pub(crate) enum IncidenceOperand<'a, T: geom_core::CertifiedBounds> {
     /// An analytic surface, read through its implicit form.
     Analytic(&'a Surface<T>),
-    /// A spline chart with the channels it closes in, read through the
-    /// carrier's image on it.
-    Chart(&'a NurbsSurface<T>, NetClosure, &'a NurbsCurve2<T>),
+    /// A spline chart, read through the carrier's image on it.
+    Chart(&'a NurbsSurface<T>, &'a NurbsCurve2<T>),
 }
 
 /// **Limbs 1 and 2 against each of `operands`**: the carrier's largest
@@ -4514,9 +4387,7 @@ pub(crate) fn incidence_limbs<T: Decide + Bounds + CertifiedEnclosure>(
     for op in operands {
         let (l1, l2) = match *op {
             IncidenceOperand::Analytic(s) => analytic_limbs(carrier, params, s, band, at)?,
-            IncidenceOperand::Chart(s, closure, p) => {
-                nurbs_limbs(carrier, params, p, (s, closure), band, at)?
-            }
+            IncidenceOperand::Chart(s, p) => nurbs_limbs(carrier, params, p, s, band, at)?,
         };
         on_locus = crate::carrier_net::widest(on_locus, l1);
         hull_sup = crate::carrier_net::widest(hull_sup, l2);
@@ -4902,37 +4773,37 @@ pub(crate) fn certify_branch<T: Decide + Bounds + CertifiedEnclosure>(
             (&first, &second, None, None)
         }
     };
-    // Each chart's closure, read once for the three limbs.
-    let closure = |op: &SsiOperand<'_, T>| match op {
-        SsiOperand::Analytic(_) => None,
-        SsiOperand::Nurbs(s) => Some(NetClosure::of(s.surface(), band)),
-    };
-    let closures = [closure(a), closure(b)];
     let asked: &[_] = match limbs {
-        Limbs::All => &[(a, closures[0], pcurve_a), (b, closures[1], pcurve_b)],
+        Limbs::All => &[(a, pcurve_a), (b, pcurve_b)],
         Limbs::Tube => &[],
     };
     let operands = asked
         .iter()
-        .map(|&(op, closure, pc)| match (op, closure) {
-            (SsiOperand::Analytic(s), _) => Ok(IncidenceOperand::Analytic(s)),
-            (SsiOperand::Nurbs(s), Some(closure)) => pc
-                .map(|p| IncidenceOperand::Chart(s.surface(), closure, p))
-                .ok_or(SsiError::UnsupportedCertificate {
+        .map(|&(op, pc)| match op {
+            SsiOperand::Analytic(s) => Ok(IncidenceOperand::Analytic(s)),
+            SsiOperand::Nurbs(s) => pc.map(|p| IncidenceOperand::Chart(s.surface(), p)).ok_or(
+                SsiError::UnsupportedCertificate {
                     what: NURBS_LIMBS_NEED_PCURVE,
-                }),
-            (SsiOperand::Nurbs(_), None) => unreachable!("a chart's closure is read above"),
+                },
+            ),
         })
         .collect::<Result<Vec<_>, _>>()?;
     let (on_locus, hull_sup) = incidence_limbs(carrier, params, &operands, band, at)?;
-    let enclosed = geom_core::scalar_map::Reads::read_brackets(carrier);
-    let ends = enclosed_ends(&enclosed, params);
+    // The carrier's two ends, as the carrier's scalar evaluates them: on
+    // the f64 lane a point, not an enclosure of the exact end, which the
+    // end checks then read within ε of
+    // (`work/ssiarith/limb3-carrier-ends-read-at-f64-points.md`).
+    let (_, (t0, t1)) = crate::carrier_net::carrier_span(carrier, params);
+    let ends = [t0, t1].map(|t| Box3::point_of(carrier.eval(t)));
     // The extent levers the clearance; its upper end is the ladder's
     // widest rung.
     let widest = extent.ends().map_or(f64::NAN, Ends::hi);
-    // The carrier's point where an image is cut at a seam: an end both
-    // pieces' tubes are held to, wherever the cut had been.
-    let at_cut = |t: f64| Box3::point_of(enclosed.eval_at(t));
+    // The carrier's point where an image is cut at a seam.
+    let at_cut = |t: f64| {
+        // from_computed: owed(places-held-at-t-re-enter-through-from-computed) — certify_branch: a
+        //   parameter the image was cut at, read as a place of the carrier
+        Box3::point_of(carrier.eval(T::from_computed(t)))
+    };
     let tube = |a: &SsiOperand<'_, T>, b: &SsiOperand<'_, T>| -> Result<_, SsiError> {
         Ok(match (a, b) {
             (SsiOperand::Analytic(s1), SsiOperand::Analytic(s2)) => {
@@ -4965,11 +4836,7 @@ pub(crate) fn certify_branch<T: Decide + Bounds + CertifiedEnclosure>(
                 };
                 let form = chart_partner_form(partner)?;
                 let phi = ChartPhi(&form);
-                let Some(closure) = closures[0].or(closures[1]) else {
-                    unreachable!("a chart's closure is read above")
-                };
-                let laid =
-                    crate::chart_cover::laps::between_seams([(n.surface(), p, closure)], band)?;
+                let laid = crate::chart_cover::laps::between_seams([(n.surface(), p)], band)?;
                 let pieces: Vec<&NurbsCurve2<T>> = match &laid {
                     None => vec![p],
                     Some(pieces) => pieces.iter().map(|[p]| p).collect(),
@@ -5021,11 +4888,8 @@ pub(crate) fn certify_branch<T: Decide + Bounds + CertifiedEnclosure>(
                         what: "the two-chart uniqueness tube needs both traced pcurves",
                     });
                 };
-                let [Some(closes_a), Some(closes_b)] = closures else {
-                    unreachable!("a chart's closure is read above")
-                };
                 let laid = crate::chart_cover::laps::between_seams(
-                    [(na.surface(), pa, closes_a), (nb.surface(), pb, closes_b)],
+                    [(na.surface(), pa), (nb.surface(), pb)],
                     band,
                 )?;
                 let pieces: Vec<_> = match &laid {
@@ -5085,61 +4949,6 @@ pub(crate) fn certify_branch<T: Decide + Bounds + CertifiedEnclosure>(
         }
     };
     Ok(certificate((on_locus, hull_sup), three, extent))
-}
-
-/// **Whether limb 3 holds of `form`'s surface at the rung `tube`**: the chain
-/// a chart certificate records, laid again over `pcurve` on `wall` at the
-/// recorded pads, is a graph and one arc of that surface's section between
-/// the carrier's ends, read on the wall's own cells and, where that does not
-/// show it, on the certificate's grid, as [`certify_branch`] reads it. It
-/// takes the rung that is recorded and climbs to no other, and the pads hold
-/// what the chart's speeds are read for, so it asks for none.
-///
-/// `false` for a tube that is no chart's, and for one that ends at a node: a
-/// node is one plane's, and the plane beside it has none there.
-pub(crate) fn chart_tube_holds(
-    carrier: &NurbsCurve3<f64>,
-    (wall, pcurve): (&NurbsSurface<f64>, &NurbsCurve2<f64>),
-    form: &super::residual::ImplicitForm,
-    tube: &SsiTube,
-    band: Band,
-) -> bool {
-    let &SsiTube::Chart {
-        rung,
-        pad_u,
-        pad_v,
-        nodes: nodes @ [None, None],
-        layout,
-    } = tube
-    else {
-        return false;
-    };
-    let closure = NetClosure::of(wall, band);
-    let Ok(laid) = crate::chart_cover::laps::between_seams([(wall, pcurve, closure)], band) else {
-        return false;
-    };
-    let pieces: Vec<&NurbsCurve2<f64>> = match &laid {
-        None => vec![pcurve],
-        Some(pieces) => pieces.iter().map(|[p]| p).collect(),
-    };
-    let (t0, t1) = carrier.domain();
-    let at = |t: f64| Box3::point_of(carrier.eval(t));
-    let holds = |boxes: &NurbsBoxes<'_, f64>| {
-        let probed = one_rung(pieces.iter().enumerate(), |(k, p)| {
-            probe_tube_chart(
-                p,
-                boxes,
-                form,
-                (rung, (pad_u, pad_v), nodes, layout),
-                (piece_ends(&pieces, k, [at(t0), at(t1)], at), band),
-                ChainRead::ToRefusal,
-            )
-        });
-        matches!(probed, Ok(Some(rung)) if rung.proved())
-    };
-    holds(&NurbsBoxes::new(wall))
-        || crate::edge_nurbs::wall_grid(wall)
-            .is_some_and(|grid| holds(&NurbsBoxes::on_grid(wall, &grid)))
 }
 
 /// **Limb 3 over an image cut at its chart's seams**, one rung of it: the
@@ -5289,9 +5098,6 @@ pub enum CubeNode {
     /// A crossing tangency: the two surfaces tangent at a point where the
     /// section's arcs cross.
     Crossing,
-    /// Where the pair may have a crossing tangency: the reading of the box
-    /// about the end neither proves one nor excludes it.
-    CrossingUnread,
 }
 
 /// **What an ℝ³ chain's end reads at a node** ([`cube_ends`]).
@@ -5327,10 +5133,9 @@ impl CubeEnd {
 ///   how far a node is looked for, and measure nothing. The node is a cone
 ///   operand's apex where the partner's value there is decided zero in
 ///   metres (`SectionLimbRead::ApexOnPartner`): the apex lies on both
-///   surfaces. Or, of two surfaces the tangency system reads, one of them a
-///   cone or a torus, it is the pair's one tangency in the cube of that
-///   reach about the end, on the partner and a node
-///   ([`super::crossing::tangency_in`], `PartnerZeroRead::On`): a
+///   surfaces. Or, of two quadrics one of them a cone, it is the pair's one
+///   tangency in the cube of that reach about the end, on the partner and a
+///   node ([`super::crossing::tangency_in`], `PartnerZeroRead::On`): a
 ///   crossing tangency, the Krawczyk zero of the pair's tangency system,
 ///   read at the farthest of the box it is contracted to. The box counts
 ///   against ε (at 1e-12 it takes 0.19 ε at unit size, and more than ε at a
@@ -5342,7 +5147,7 @@ impl CubeEnd {
 ///   that near the apex is not told apart from it. Where that cube's
 ///   reading is not made (no zero isolated, or one whose partner value or
 ///   kind is not decided) the end may be at a crossing the reading cannot
-///   claim, and it is [`CubeEnd::Unclaimed`], naming a crossing unread; where it
+///   claim, and it is [`CubeEnd::Unclaimed`], naming the crossing; where it
 ///   is decided no node (no tangency, a critical point decided off the
 ///   partner, a touch) or a gradient vanishes there, the end is an arc's.
 /// - **The cube is the node's:** the cube about the end holds the end
@@ -5417,21 +5222,20 @@ fn cube_ends<T: Decide + Bounds + CertifiedEnclosure>(
             .fold(0.0_f64, max_bound)
     };
     let on_partner = |partner: &Surface<T>, apex: Box3| {
-        super::enclose::implicit_reach(partner, apex).is_some_and(|reach| {
+        let value = super::enclose::implicit_enclosure(partner, apex);
+        value.ends().is_some_and(|value| {
             matches!(
                 crate::dihedral::decide_magnitude(
                     SectionLimbRead::ApexOnPartner,
-                    Margin::of(reach),
+                    Margin::of(value.mag()),
                     band,
                 ),
                 Ok(geom_core::k_stats::Magnitude::Zero)
             )
         })
     };
-    let crossings = [s1, s2].iter().all(|s| super::crossing::has_form(*s))
-        && [s1, s2]
-            .iter()
-            .any(|s| matches!(s, Surface::Cone(_) | Surface::Torus { .. }));
+    let crossings = [s1, s2].iter().all(|s| super::crossing::is_quadric(*s))
+        && [s1, s2].iter().any(|s| matches!(s, Surface::Cone { .. }));
     let crossing = |cube: Box3| super::crossing::tangency_in(s1, s2, cube, band);
     core::array::from_fn(|k| {
         let Some((link, end)) = base.end(k) else {
@@ -5465,14 +5269,13 @@ fn cube_ends<T: Decide + Bounds + CertifiedEnclosure>(
                         (CubeNode::Crossing, Some(zero))
                     }
                     Reading::Refused(R::NotIsolated | R::PartnerUndecided | R::KindUndecided) => {
-                        (CubeNode::CrossingUnread, None)
+                        (CubeNode::Crossing, None)
                     }
                     Reading::Node(_)
                     | Reading::Touch
-                    | Reading::Refused(R::NoForm | R::NoGradient | R::NoTangency | R::OffPartner) =>
-                    {
-                        return CubeEnd::Arc;
-                    }
+                    | Reading::Refused(
+                        R::NotQuadric | R::NoGradient | R::NoTangency | R::OffPartner,
+                    ) => return CubeEnd::Arc,
                 }
             }
         };
@@ -5554,7 +5357,7 @@ fn tube_transversality<T: Decide>(
         if x.is_infinite() {
             decide_reported(
                 SectionLimbRead::TubeTransversalityStraddleEnd,
-                Margin::<f64>::of(x),
+                Margin::<f64>::bound(x),
                 band,
             )
         } else {
@@ -5764,13 +5567,7 @@ mod tests {
             Ok(()) => None,
             Err(other) => panic!("not the tube's refusal: {other}"),
         };
-        let zero = |margin| {
-            Some(Refused::Zero(Classified {
-                margin,
-                band,
-                predicate: super::SectionLimbRead::TubeTransversalityStraddleEnd.erased(),
-            }))
-        };
+        let zero = |margin| Some(Refused::Zero(Classified { margin, band }));
         let clear = |lo, hi| Clearance::Clear(Interval::from_bounds(lo, hi));
         let sliver = Clearance::Straddles(Interval::from_bounds(-1e-10, 2.5e-10));
         for (clearance, arm, levered) in [
@@ -5862,7 +5659,7 @@ mod tests {
             else {
                 panic!("{clearance:?}: not the tube's escalation: {got:?}");
             };
-            assert_eq!(cause.predicate, predicate, "{clearance:?}");
+            assert_eq!(cause.predicate, Some(predicate), "{clearance:?}");
             if let Some(margin) = margin {
                 assert_eq!(cause.margin, margin, "{clearance:?}");
             }
@@ -5909,7 +5706,7 @@ mod tests {
             assert_eq!(at_interval, at_f64, "{clearance:?}");
             assert_eq!(
                 at_interval.predicate,
-                crate::ssi::certify::SectionLimbRead::TubeTransversalityStraddle.erased(),
+                Some(crate::ssi::certify::SectionLimbRead::TubeTransversalityStraddle.erased()),
                 "{clearance:?}"
             );
             assert_eq!(
@@ -6771,8 +6568,7 @@ mod tests {
         let coords: Vec<Vec<Interval>> = (0..3)
             .map(|d| ctl.iter().map(|p| thin(p[d])).collect())
             .collect();
-        let held: Vec<Interval> = weights.iter().map(|&w| thin(w)).collect();
-        let (fine, net, _, _) = super::refined_net(&kv, &held, &coords).unwrap();
+        let (fine, net, _, _) = super::refined_net(&kv, &weights, &coords).unwrap();
         let breaks = super::cert_grid(&kv);
         let exact: Vec<[Q; 4]> = ctl
             .iter()
@@ -6818,15 +6614,15 @@ mod tests {
             "the f64-refined net must miss the exact one somewhere, or this row cannot tell \
              the two apart"
         );
-        assert!(super::refined_net(&kv, &held, &coords[..2]).is_none());
+        assert!(super::refined_net(&kv, &weights, &coords[..2]).is_none());
         // A refined weight not certainly positive refuses the net.
-        let mut zero = held.clone();
-        zero[0] = thin(0.0);
+        let mut zero = weights.clone();
+        zero[0] = 0.0;
         assert!(super::refined_net(&kv, &zero, &coords).is_none());
         // A channel of the wrong length comes back refused, entry by entry.
         let mut short = coords.clone();
         short[1].pop();
-        let (_, net, _, _) = super::refined_net(&kv, &held, &short).unwrap();
+        let (_, net, _, _) = super::refined_net(&kv, &weights, &short).unwrap();
         assert!(net[1].iter().all(|x| !x.is_certified()));
         assert!(net[0].iter().all(|x| x.is_certified()));
     }
@@ -7732,7 +7528,7 @@ mod tests {
             (cause.margin, cause.predicate, cause.terminal_sliver),
             (
                 MarginDiag::enclosure(-0.5, 0.5),
-                crate::ssi::certify::SectionLimbRead::TubeTransversalityStraddle.erased(),
+                Some(crate::ssi::certify::SectionLimbRead::TubeTransversalityStraddle.erased()),
                 false
             ),
             "the escalation carries the straddling enclosure: {cause:?}"
@@ -8311,14 +8107,14 @@ mod tests {
                 Vec3::new(1.0, 0.0, 0.0),
             ),
         };
-        let cone = Surface::Cone(geom::Cone::at_apex(
-            geom::Frame::new(
+        let cone = Surface::Cone {
+            frame: geom::Frame::new(
                 Point3::new(0.0, 0.0, 0.0),
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
-        ));
+            half_angle: geom::HalfAngle::fixture(core::f64::consts::FRAC_PI_4),
+        };
         let carrier = NurbsCurve3::new(
             KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap(),
             vec![Point3::new(0.1, 0.0, 0.1), Point3::new(0.0, 0.0, 0.0)],
@@ -8812,20 +8608,16 @@ mod tests {
         let band = Band::new(1.0e-10, 1.0e-8).unwrap();
         let mut at = super::Refused::default();
         let escape = super::chart_escape::<f64>(
-            (
-                &knots,
-                &image.certified_weights(),
-                &image.certified_coords(),
-            ),
+            (&knots, &[1.0; 3], &image.certified_coords()),
             (0.0, 1.0),
-            (&chart, super::NetClosure::of(&chart, band)),
+            &chart,
             band,
         )
         .unwrap();
         let err = chart_domain_limb::<f64>(&escape, &CHART_HULL, band, &mut at)
             .expect_err("an escape past the band refuses");
         assert!(
-            matches!(&err, SsiError::CertificateEscalated { cause, .. } if cause.edge_reach().above),
+            matches!(err, SsiError::CertificateLimb { .. }),
             "past the band: {err:?}"
         );
         assert!(
@@ -8890,31 +8682,40 @@ mod tests {
     }
 
     /// The polyline image through `points` at uniform knots on `[0, 1]`,
-    /// with its knots.
+    /// with its knots and weights.
     #[allow(clippy::unwrap_used, clippy::cast_precision_loss)]
     fn polyline_image(
         points: &[(f64, f64)],
-    ) -> (geom::NurbsCurve2<f64>, geom_core::spline::KnotVector) {
+    ) -> (
+        geom::NurbsCurve2<f64>,
+        geom_core::spline::KnotVector,
+        Vec<f64>,
+    ) {
         use geom_core::Point2;
         let n = points.len() - 1;
         let mut knots = vec![0.0, 0.0];
         knots.extend((1..n).map(|i| i as f64 / n as f64));
         knots.extend([1.0, 1.0]);
         let knots = geom_core::spline::KnotVector::clamped(knots, 1).unwrap();
+        let weights = vec![1.0; points.len()];
         let image = geom::NurbsCurve2::new(
             knots.clone(),
             points.iter().map(|&(u, v)| Point2::new(u, v)).collect(),
-            vec![1.0; points.len()],
+            weights.clone(),
         )
         .unwrap();
-        (image, knots)
+        (image, knots, weights)
     }
 
     /// Limb 2's hold of `image` to `chart`'s knot rectangle over `span`
     /// on the band `(1e-10, 1e-8)`, with what it left refinement.
     #[allow(clippy::unwrap_used)]
     fn hold_to_rectangle(
-        (image, knots): &(geom::NurbsCurve2<f64>, geom_core::spline::KnotVector),
+        (image, knots, weights): &(
+            geom::NurbsCurve2<f64>,
+            geom_core::spline::KnotVector,
+            Vec<f64>,
+        ),
         span: (f64, f64),
         (chart, ..): &(
             geom::NurbsSurface<f64>,
@@ -8925,9 +8726,9 @@ mod tests {
         let band = geom_core::Band::new(1.0e-10, 1.0e-8).unwrap();
         let mut at = super::Refused::default();
         let read = super::chart_escape::<f64>(
-            (knots, &image.certified_weights(), &image.certified_coords()),
+            (knots, weights, &image.certified_coords()),
             span,
-            (chart, super::NetClosure::of(chart, band)),
+            chart,
             band,
         )
         .and_then(|escape| {
@@ -8961,7 +8762,7 @@ mod tests {
         ]);
         let (read, at) = hold_to_rectangle(&both, (0.0, 1.0), &tube);
         assert!(
-            matches!(&read, Err(SsiError::CertificateEscalated { cause, .. }) if cause.edge_reach().above),
+            matches!(read, Err(SsiError::CertificateLimb { .. })),
             "the open channel's escape refuses: {read:?}"
         );
         assert!(at.refusal.is_some(), "the refusal is recorded");
@@ -9009,14 +8810,7 @@ mod tests {
         let wall = tube();
         let read = |carrier: &geom::Curve3<f64>, image: &geom::NurbsCurve2<f64>| {
             let mut at = super::Refused::default();
-            let read = super::nurbs_limbs(
-                carrier,
-                (0.0, 1.0),
-                image,
-                (&wall, super::NetClosure::of(&wall, band())),
-                band(),
-                &mut at,
-            );
+            let read = super::nurbs_limbs(carrier, (0.0, 1.0), image, &wall, band(), &mut at);
             (read, at)
         };
         let (a, b) = ((0.88, 0.2), (1.1, 0.8));
@@ -9061,7 +8855,7 @@ mod tests {
         };
         assert_eq!(
             cause.predicate,
-            crate::ssi::certify::SectionLimbRead::ChartDomain.erased()
+            Some(crate::ssi::certify::SectionLimbRead::ChartDomain.erased())
         );
         assert!(
             matches!(
@@ -9159,12 +8953,14 @@ mod tests {
             );
             let held = match &got {
                 Err(SsiError::CertificateEscalated { limb, cause }) => {
-                    let ends = MarginDiag::diagnostic_f64_for_error_text(cause.margin);
                     *limb == SsiLimb::HullSupChart
                         && cause.predicate
-                            == crate::ssi::certify::SectionLimbRead::ChartDomain.erased()
-                        && matches!(ends, ErrorTextReading::Enclosure { hi, .. }
-                            if hi >= d && hi < 1.01 * d)
+                            == Some(crate::ssi::certify::SectionLimbRead::ChartDomain.erased())
+                }
+                Err(SsiError::CertificateLimb { limb, margin }) => {
+                    let reach = MarginDiag::diagnostic_f64_for_error_text(*margin);
+                    *limb == SsiLimb::HullSupChart
+                        && matches!(reach, ErrorTextReading::Value(r) if r >= d && r < 1.01 * d)
                 }
                 _ => false,
             };
@@ -9181,8 +8977,8 @@ mod tests {
 
     /// **Limb 2's bound escalates at `Interval` with its margin as an
     /// enclosure** (4553's second review, MINOR-B): in band, the
-    /// escalation names the arm's bound predicate and carries the two ends
-    /// of what the bound shows, zero and the bound's own bits, and the error
+    /// escalation names the arm's bound predicate and carries the bound
+    /// as an `Interval`, both ends the bound's own bits, and the error
     /// text renders an enclosure. Red if the margin is flattened to one
     /// `f64` (`Margin::of(hull.sup)`), which reads and renders as a
     /// value. Driven at `hull_limb` itself: on the analytic pair the
@@ -9217,7 +9013,7 @@ mod tests {
             let SsiError::CertificateEscalated { ref cause, .. } = err else {
                 panic!("{}: not the escalation: {err:?}", arm.sup.erased());
             };
-            assert_eq!(cause.predicate, arm.sup.erased());
+            assert_eq!(cause.predicate, Some(arm.sup.erased()));
             let ErrorTextReading::Enclosure { lo, hi } =
                 MarginDiag::diagnostic_f64_for_error_text(cause.margin)
             else {
@@ -9229,8 +9025,8 @@ mod tests {
             };
             assert_eq!(
                 (lo.to_bits(), hi.to_bits()),
-                (0.0_f64.to_bits(), sup.to_bits()),
-                "{}: the escalation must carry the bound's two ends",
+                (sup.to_bits(), sup.to_bits()),
+                "{}: the escalation must carry the bound's own ends",
                 arm.sup.erased()
             );
             let shown = err.to_string();
@@ -9392,14 +9188,13 @@ mod tests {
         v: &[geom_core::Interval],
     ) -> (
         geom_core::spline::KnotVector,
-        Vec<geom_core::Interval>,
+        Vec<f64>,
         Vec<Vec<geom_core::Interval>>,
     ) {
         let degree = u.len() - 1;
         let knots = [vec![0.0; degree + 1], vec![1.0; degree + 1]].concat();
         let kv = geom_core::spline::KnotVector::clamped(knots, degree).expect("valid knots");
-        let one = geom_core::Interval::from_bounds(1.0, 1.0);
-        (kv, vec![one; u.len()], vec![u.to_vec(), v.to_vec()])
+        (kv, vec![1.0; u.len()], vec![u.to_vec(), v.to_vec()])
     }
 
     /// An image along the rectangle's bottom edge whose every enclosure
@@ -9709,10 +9504,10 @@ mod one_reader_rows {
     fn a_search_reads_a_cone_as_the_double_cone() {
         let band = Band::new(1e-6, 1e-5).unwrap();
         let half_angle: f64 = 0.5;
-        let cone = Surface::Cone(geom::Cone::at_apex(
-            Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            geom::ConeSlope::fixture_half_angle(half_angle),
-        ));
+        let cone = Surface::Cone {
+            frame: Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            half_angle: geom::HalfAngle::fixture(half_angle),
+        };
         let on = |z: f64| Point3::new(z * half_angle.tan(), 0.0, z);
         let ruling = segment(on(-1.0), on(1.0));
         let carrier =
@@ -9739,10 +9534,10 @@ mod one_reader_rows {
     fn the_double_cones_lever_reads_the_mirror_nappe() {
         let band = Band::new(1e-6, 1e-5).unwrap();
         let half_angle: f64 = 0.5;
-        let cone = Surface::Cone(geom::Cone::at_apex(
-            Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            geom::ConeSlope::fixture_half_angle(half_angle),
-        ));
+        let cone = Surface::Cone {
+            frame: Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            half_angle: geom::HalfAngle::fixture(half_angle),
+        };
         let delta = 1e-7;
         let off = |z: f64| Point3::new(z * half_angle.tan() - delta, 0.0, z);
         let segment = segment(off(-1.5), off(-0.5));
@@ -9856,10 +9651,7 @@ mod limb_one_rows {
     use geom_core::test_support::RawEnds as _;
     use geom_core::{Band, Decide, Interval, Point3, Real, Tol, Vec3};
 
-    use super::{
-        CHART_HULL, Hull, Refused, RefusedResidual, SectionLimbRead, SsiError, SsiLimb, Subdivided,
-        analytic_limbs, hull_limb,
-    };
+    use super::{Refused, RefusedResidual, SsiError, SsiLimb, analytic_limbs};
     use crate::pcurve_cache::Limb2Locus;
     use crate::within_band::BandReading;
 
@@ -9962,141 +9754,6 @@ mod limb_one_rows {
         );
         near_passes_far_refuses!(f64, "f64");
         near_passes_far_refuses!(Interval, "Interval");
-    }
-
-    /// What a floor in the band's gap must refuse as, `at` metres off: the
-    /// escalation of `limb`'s own reading, recorded once and kept for the
-    /// refinement as one in band.
-    fn assert_refuses_in_gap<R: core::fmt::Debug>(
-        what: &str,
-        (limb, predicate): (SsiLimb, SectionLimbRead),
-        (got, at, off): (Result<R, SsiError>, &Refused, f64),
-        recorded: &geom_core::k_stats::Recorded,
-    ) {
-        let Err(SsiError::CertificateEscalated { limb: said, cause }) = got else {
-            panic!("{what}: not the floor's escalation: {got:?}");
-        };
-        assert_eq!(
-            (said, cause.predicate),
-            (limb, predicate.erased()),
-            "{what}"
-        );
-        assert!(cause.in_band() && !cause.may_be_zero(), "{what}: {cause:?}");
-        // Limb 1 holds its floor at the enclosure scalar, whatever the caller's.
-        assert_eq!(cause.terminal_sliver, limb == SsiLimb::OnLocus, "{what}");
-        let (lo, hi) = match cause.margin.diagnostic_f64_for_error_text() {
-            geom_core::ErrorTextReading::Value(at) => (at, at),
-            geom_core::ErrorTextReading::Enclosure { lo, hi } => (lo, hi),
-            geom_core::ErrorTextReading::Invalid => (f64::NAN, f64::NAN),
-        };
-        assert!(
-            lo > 0.99 * off && hi <= 1.000_001 * off,
-            "{what}: [{lo:e}, {hi:e}] reads {off:e}"
-        );
-        assert!(
-            at.refusal
-                .is_some_and(|r| r.limb == limb && matches!(r.residual, RefusedResidual::InBand)),
-            "{what}: {:?}",
-            at.refusal
-        );
-        assert!(!at.spans.is_empty(), "{what}: located");
-        let open: Vec<_> = (recorded.escalations.iter().map(|e| e.predicate())).collect();
-        assert_eq!(open, [predicate.erased()], "{what}: recorded once");
-    }
-
-    /// **A floor past ε that shows no miss refuses on itself, at each of the
-    /// search's three floors**: a station of limb 1, a break of limb 2 against
-    /// an analytic operand, and a break of a chart's hull. The distance is past
-    /// ε there, so no nearer bound could clear it, and the refusal is the
-    /// measured value's. Red where such a floor is read as no miss alone, which
-    /// refuses on the bound over it.
-    #[test]
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "reader door, assertion: the row reads the log a reading leaves, held as a value"
-    )]
-    fn a_floor_in_the_gap_refuses_on_itself_at_each_floor() {
-        // A macro, so the row is spelled once at two scalars and names no bound.
-        macro_rules! rows {
-            ($T:ty) => {{
-                type T = $T;
-                let eps = 1e-6;
-                let band = Band::new(eps, 10.0 * eps).unwrap();
-                let off = 5.0 * eps;
-
-                let (sphere, circle) = pushed_equator::<T>(1.0, off);
-                let mut at = Refused::default();
-                let whole = (T::zero(), T::from_f64(TAU));
-                let (got, log) = geom_core::k_stats::detached(|| {
-                    analytic_limbs(&circle, whole, &sphere, band, &mut at)
-                });
-                assert_refuses_in_gap(
-                    "limb 1",
-                    (SsiLimb::OnLocus, SectionLimbRead::OnLocus),
-                    (got, &at, off),
-                    log.recorded(),
-                );
-
-                // On the plane at each of limb 1's stations, off it at one break
-                // between two of them.
-                let knots = vec![0.0, 0.0, 0.25, 0.3125, 0.375, 1.0, 1.0];
-                let bent = geom::NurbsCurve3::new(
-                    geom_core::spline::KnotVector::clamped(knots, 1).unwrap(),
-                    [
-                        (0.0, 0.0),
-                        (0.25, 0.0),
-                        (0.3125, off),
-                        (0.375, 0.0),
-                        (1.0, 0.0),
-                    ]
-                    .map(|(x, z)| Point3::new(x, 0.0, z))
-                    .to_vec(),
-                    vec![1.0; 5],
-                )
-                .unwrap();
-                let bent = Curve3::Nurbs(std::sync::Arc::new(bent))
-                    .fixture_at(geom_core::lift::Stated(T::from_f64));
-                let plane = Surface::Plane {
-                    frame: frame::<T>(),
-                };
-                let mut at = Refused::default();
-                let (got, log) = geom_core::k_stats::detached(|| {
-                    analytic_limbs(&bent, (T::zero(), T::one()), &plane, band, &mut at)
-                });
-                assert_refuses_in_gap(
-                    "limb 2",
-                    (SsiLimb::HullValue, SectionLimbRead::HullValue),
-                    (got, &at, off),
-                    log.recorded(),
-                );
-
-                let hull = Hull {
-                    sup: 2.0 * off,
-                    breaks: vec![0.0, 0.5, 1.0],
-                    spans: vec![2.0 * off; 2],
-                    floors: vec![0.0, off, 0.0],
-                    work: 2,
-                    data: (),
-                };
-                let stopped = Subdivided::Value {
-                    hull,
-                    at: 0.5,
-                    floor: off,
-                };
-                let mut at = Refused::default();
-                let (got, log) = geom_core::k_stats::detached(|| {
-                    hull_limb::<T>(&CHART_HULL, stopped, 0.0, band, &mut at)
-                });
-                assert_refuses_in_gap(
-                    "a chart's break",
-                    (SsiLimb::HullValueChart, SectionLimbRead::HullValueChart),
-                    (got, &at, off),
-                    log.recorded(),
-                );
-            }};
-        }
-        rows!(f64);
-        rows!(Interval);
     }
 
     /// **Limb 1 refuses by name an operand its meter does not read**: a
@@ -10212,10 +9869,10 @@ mod node_cube_rows {
         use geom_core::spline::KnotVector;
         use geom_core::{Band, Point3};
         let band = Band::new(1e-9, 1e-8).unwrap();
-        let cone = Surface::Cone(geom::Cone::at_apex(
-            geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
-        ));
+        let cone = Surface::Cone {
+            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            half_angle: geom::HalfAngle::fixture(core::f64::consts::FRAC_PI_4),
+        };
         let plane = |x: f64| Surface::Plane {
             frame: geom::Frame::new(Point3::new(x, 0.0, 0.0), Vec3::unit_x(), Vec3::unit_y()),
         };
@@ -10288,10 +9945,10 @@ mod node_cube_rows {
         use geom_core::spline::KnotVector;
         use geom_core::{Band, Point3};
         let band = Band::new(1e-9, 1e-8).unwrap();
-        let cone = Surface::Cone(geom::Cone::at_apex(
-            geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            geom::ConeSlope::fixture_half_angle(FRAC_PI_4),
-        ));
+        let cone = Surface::Cone {
+            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            half_angle: geom::HalfAngle::fixture(FRAC_PI_4),
+        };
         let rod = |origin: Point3<f64>, r: f64| Surface::Cylinder {
             frame: geom::Frame::new(origin, Vec3::unit_x(), Vec3::unit_y()),
             radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
@@ -10345,7 +10002,7 @@ mod node_cube_rows {
             cube_ends(&base, (&cone, &near), (band, 1.0)),
             [
                 CubeEnd::Arc,
-                CubeEnd::Unclaimed(super::CubeNode::CrossingUnread, widest)
+                CubeEnd::Unclaimed(super::CubeNode::Crossing, widest)
             ],
             "against a rod whose crossing stands in the band off the cone"
         );
@@ -10385,10 +10042,10 @@ mod node_cube_rows {
         use geom_core::spline::KnotVector;
         use geom_core::{Band, Point3};
         let band = Band::new(1e-9, 1e-8).unwrap();
-        let cone = Surface::Cone(geom::Cone::at_apex(
-            geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            geom::ConeSlope::fixture_half_angle(FRAC_PI_4),
-        ));
+        let cone = Surface::Cone {
+            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            half_angle: geom::HalfAngle::fixture(FRAC_PI_4),
+        };
         let round = |origin: Point3<f64>, axis: Vec3<f64>, r: f64| Surface::Cylinder {
             frame: geom::Frame::new(origin, axis, Vec3::unit_y()),
             radius: geom::Radius::fixture(r, geom_core::Tol::witness()),

@@ -6,9 +6,9 @@
 //! convexity facts (`geom_core::spline::hull`). This lane has **no
 //! at-rest consumer**: the NURBS-patch flux lanes beside it are separate
 //! engines — `patch_flux_exact` with its composite
-//! rounds for a polynomial patch, and for a patch whose weights are not one
-//! constant `rational_patch`'s strips, where the weights stand still along
-//! `v`, and its quotient composite, where they do not — not this Green-form boundary
+//! rounds for a polynomial patch, and `rational_patch`'s
+//! quotient composite (with the `w`-uniform-in-v exact arm) for a
+//! patch whose weights are not one constant — not this Green-form boundary
 //! integral. The consumer that would use it is
 //! the fitted-boundary Green lane, blocked on a construction that
 //! mints a fitted pcurve on an analytic chart at rest — the blocker

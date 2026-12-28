@@ -62,7 +62,10 @@ mod certified {
         ]);
         extrude(
             &validated(vec![lp]),
-            Extrusion::straight(iv(1.0), ExtrudeSide::Along),
+            Extrusion::Distance {
+                depth: iv(1.0),
+                side: ExtrudeSide::Along,
+            },
             Tol::witness(),
         )
         .unwrap()
@@ -140,7 +143,7 @@ mod certified {
             .unwrap()
             .met()
             .expect("the pinned resolution is met")
-            .volume_bracket(),
+            .volume,
             3.0 * 3.0 * 0.8 - PI * R * R * 0.5,
             "blind hole",
         );
@@ -158,7 +161,7 @@ mod certified {
             .unwrap()
             .met()
             .expect("the pinned resolution is met")
-            .volume_bracket(),
+            .volume,
             PI * R * R * 0.5,
             "the plug",
         );
@@ -182,7 +185,10 @@ mod certified {
             .unwrap();
         let b = extrude(
             &vp,
-            Extrusion::straight(iv(0.4), ExtrudeSide::Along),
+            Extrusion::Distance {
+                depth: iv(0.4),
+                side: ExtrudeSide::Along,
+            },
             Tol::witness(),
         )
         .unwrap()
@@ -202,7 +208,7 @@ mod certified {
             .unwrap()
             .met()
             .expect("the pinned resolution is met")
-            .volume_bracket(),
+            .volume,
             (2.0 - notch) * 0.4,
             "the meet across the reversed wall",
         );
@@ -265,7 +271,7 @@ mod certified {
             assert_eq!(check, geom_brep::CertCheck::MappedSource);
             assert_eq!(
                 cause.predicate,
-                geom_brep::CertifyRead::MappedSource.erased()
+                Some(geom_brep::CertifyRead::MappedSource.erased())
             );
             let geom_core::ErrorTextReading::Enclosure { lo, hi } =
                 cause.margin.diagnostic_f64_for_error_text()
@@ -328,7 +334,7 @@ mod certified {
         .unwrap()
         .met()
         .expect("the pinned resolution is met")
-        .volume_bracket();
+        .volume;
         assert!(
             vol.lo() <= 7.2 - zone && 7.2 - zone <= vol.hi(),
             "enclosure [{}, {}] must contain {}",

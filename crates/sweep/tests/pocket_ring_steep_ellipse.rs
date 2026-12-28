@@ -52,10 +52,17 @@ fn cylinder(r: f64, z0: f64, h: f64) -> Body<f64> {
     ]);
     let plane = SketchPlane::xy_at(Point3::new(0.0, 0.0, z0));
     let profile = Profile::new(plane, vec![lp]).validate(tol()).unwrap();
-    extrude(&profile, Extrusion::straight(h, ExtrudeSide::Along), tol())
-        .unwrap()
-        .body
-        .into_body()
+    extrude(
+        &profile,
+        Extrusion::Distance {
+            depth: h,
+            side: ExtrudeSide::Along,
+        },
+        tol(),
+    )
+    .unwrap()
+    .body
+    .into_body()
 }
 
 /// The ellipse point at azimuth `deg` in the sketch plane's own (u, v).
@@ -116,7 +123,7 @@ fn prism_turned(
     )
     .validate(tol())
     .unwrap();
-    extrude(&profile, Extrusion::straight(h, side), tol())
+    extrude(&profile, Extrusion::Distance { depth: h, side }, tol())
         .unwrap()
         .body
         .into_body()
@@ -399,10 +406,17 @@ fn plate(x: (f64, f64), t: f64) -> Body<f64> {
     let p = Profile::new(SketchPlane::xy(), vec![lp])
         .validate(tol())
         .unwrap();
-    extrude(&p, Extrusion::straight(t, ExtrudeSide::Along), tol())
-        .unwrap()
-        .body
-        .into_body()
+    extrude(
+        &p,
+        Extrusion::Distance {
+            depth: t,
+            side: ExtrudeSide::Along,
+        },
+        tol(),
+    )
+    .unwrap()
+    .body
+    .into_body()
 }
 
 /// The rod: a disc of radius `R` (its two vertices at sketch angle
@@ -427,10 +441,17 @@ fn rod(theta: f64, phi: f64, t: f64, len: f64) -> Body<f64> {
     )
     .validate(tol())
     .unwrap();
-    extrude(&p, Extrusion::straight(len, ExtrudeSide::Along), tol())
-        .unwrap()
-        .body
-        .into_body()
+    extrude(
+        &p,
+        Extrusion::Distance {
+            depth: len,
+            side: ExtrudeSide::Along,
+        },
+        tol(),
+    )
+    .unwrap()
+    .body
+    .into_body()
 }
 
 /// The rod ∩ plate volume: slices are ellipses (semi-axes `R/cos θ`
@@ -533,9 +554,16 @@ fn u_plate(c: f64, w: f64, t: f64) -> (Body<f64>, Vec<(f64, f64)>) {
     let p = Profile::new(SketchPlane::xy(), vec![lp])
         .validate(tol())
         .unwrap();
-    let body = extrude(&p, Extrusion::straight(t, ExtrudeSide::Along), tol())
-        .unwrap()
-        .body;
+    let body = extrude(
+        &p,
+        Extrusion::Distance {
+            depth: t,
+            side: ExtrudeSide::Along,
+        },
+        tol(),
+    )
+    .unwrap()
+    .body;
     (body.into_body(), poly)
 }
 

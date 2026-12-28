@@ -15,7 +15,7 @@ reads less than the home already knows.
 ## Order
 
 The home is named (`[one-way.places]`, "The region a carrier, an edge or a
-face can occupy": its cover), and review holds readers to it.
+face can occupy": its cover) and gated (`scripts/gates/cover-kind-match.sh`).
 The units of 2026-12-23 and 2026-12-24 landed (PRs 10001, 10046, 10081,
 10437, 10726; `log.md`), and no P0 or P1 row is left. In order of worth:
 

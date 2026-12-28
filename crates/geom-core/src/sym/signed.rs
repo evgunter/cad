@@ -64,7 +64,6 @@ use crate::interval::certification::Certification;
 /// The most terms a candidate root may grow to before `poly_sqrt` gives
 /// up: a real residual's root is a handful of terms, and the bound keeps
 /// a non-square polynomial from being chased term by term.
-// work-bound: construction — a polynomial whose root has more terms stays under its `sqrt`; the symbolic question reads it, and what it leaves unproved is built by its other spelling
 const ROOT_TERMS: usize = 64;
 
 /// Every indeterminate id of `p`, sorted.
@@ -218,7 +217,6 @@ fn pi_bracket() -> Interval {
 /// candidate norms of a tilted frame add two more; past that the cost
 /// of one node's read is the cost of a sub-tree, and declining is the
 /// conservative direction.
-// work-bound: unsettled — a sign nested deeper is left unread, and whether reading it can lose a proof is not known (work/scalar/a-reached-cap-has-no-typed-refusal-of-its-own)
 const ENCLOSE_DEPTH: usize = 8;
 
 fn ring_abs(x: Interval) -> Interval {
@@ -364,9 +362,8 @@ fn enclose_form_deep(
     q.is_certified().then_some(q)
 }
 
-/// **A form's enclosure** over the session's brackets, through its atoms:
-/// the read door's methods past its first-order one, which ask it of a
-/// margin's normal form and of its early one (`sym::read`). The same
+/// **The normal form's enclosure** over the session's brackets, through
+/// its atoms: the read door's second method (`sym::read`). The same
 /// enclosure the decision read takes of a `select`'s decision, of a
 /// whole form, but that a place reads as its point here (the door
 /// reads over the box that chose it), where the decision read, which
@@ -490,8 +487,7 @@ fn square_tightened(p: &Poly, e: Interval, sess: &Session) -> Interval {
 /// **The certified ORDER read** at `min`/`max` — `max(A, B)` IS
 /// `select(B − A, A, B)`, so the arm is the same read: the one the
 /// comparison `A ≤ B` picks wherever that comparison is certified over
-/// the box. `None` where it is not. The read door takes the arm by the same
-/// rule, off its first-order forms (`read::node`, at `Min` and `Max`).
+/// the box. `None` where it is not.
 pub(super) fn order(op: SymOp, a: &Form, b: &Form, sess: &Session) -> Option<Form> {
     #[cfg(feature = "sym-profile-testing")]
     let t0 = super::profile::clock();

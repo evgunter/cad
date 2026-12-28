@@ -26,7 +26,7 @@ use std::path::PathBuf;
 
 use editor_core::test_support::evaluate;
 use pncad::document::{
-    CancelToken, Coord, DocRef, DocumentId, EvalOptions, Evaluation, Node, ProfileDoc,
+    CancelToken, Coord, DocRef, DocumentId, EvalOptions, Evaluation, Frame, Node, ProfileDoc,
     RecipeNodeId, TargetAxis,
 };
 use pncad::geom_core::Tol;
@@ -87,7 +87,6 @@ pub fn box_part(label: &str, width: f64, depth: f64, height: f64, tol: Tol) -> P
         Node::Extrude {
             profile: profile.into(),
             distance: len(height),
-            slide: pncad::document::straight(),
         },
         tol,
     );
@@ -178,7 +177,7 @@ pub fn instance_at(
     opts: &EvalOptions,
     tol: Tol,
 ) -> RecipeNodeId {
-    instance_posed(asm, part, &editor_core::test_support::shift(at), opts, tol)
+    instance_posed(asm, part, &Frame::translation(at), opts, tol)
 }
 
 /// [`instance_at`] at any pose: the pin is values on the world's axes
@@ -186,7 +185,7 @@ pub fn instance_at(
 pub fn instance_posed(
     asm: &mut ProfileDoc,
     part: DocRef,
-    pose: &pncad::geom_core::RigidMotion<f64>,
+    pose: &Frame,
     opts: &EvalOptions,
     tol: Tol,
 ) -> RecipeNodeId {
@@ -242,12 +241,8 @@ pub fn unpin(session: &mut DocSession, instance: RecipeNodeId) -> pncad::documen
 /// where the pinned post stood, displaced by `frame` as the display
 /// frame displaced the pinned copy, composes the pin's translation in
 /// first. A row asserting a drawn position keeps its numbers.
-pub fn where_b_stood(
-    frame: pncad::geom_core::RigidMotion<f64>,
-) -> pncad::geom_core::RigidMotion<f64> {
-    frame
-        .compose(editor_core::test_support::shift(POST_B_AT))
-        .expect("a frame in the box composes")
+pub fn where_b_stood(frame: Frame) -> Frame {
+    frame.compose(&Frame::translation(POST_B_AT))
 }
 
 /// **The read of `instance`'s copy**, as a seat that reads one body
@@ -433,8 +428,8 @@ pub fn own_space_seat_values() -> Vec<(Coord<pncad::document::Operand>, pncad::d
 /// **Where [`seat_values`] puts a post under the bench shelf**: the
 /// post unturned, its top cap on the shelf's underside, its middle at
 /// `b_x` along the shelf and midway across it.
-pub fn seated_at(b_x: f64) -> pncad::geom_core::RigidMotion<f64> {
-    editor_core::test_support::shift([
+pub fn seated_at(b_x: f64) -> Frame {
+    Frame::translation([
         SHELF_AT[0] + b_x - POST_SECTION / 2.0,
         SHELF_AT[1] + SHELF_DEPTH / 2.0 - POST_SECTION / 2.0,
         SHELF_AT[2] - POST_HEIGHT,
@@ -443,29 +438,17 @@ pub fn seated_at(b_x: f64) -> pncad::geom_core::RigidMotion<f64> {
 
 /// **Asserts `placement` solves to `want`** in the session's landed
 /// document, each entry of the rigid motion within `1e-9`.
-pub fn assert_solved_at(
-    session: &DocSession,
-    placement: RecipeNodeId,
-    want: &pncad::geom_core::RigidMotion<f64>,
-    what: &str,
-) {
+pub fn assert_solved_at(session: &DocSession, placement: RecipeNodeId, want: &Frame, what: &str) {
     let (doc, _) = session.landed_pair().expect("landed");
     let got = super::solve(session, doc, Tol::witness())
         .placement(doc, placement)
         .unwrap_or_else(|refusal| panic!("{what}: {placement:?} has no pose: {refusal}"));
     let close = got
-        .linear()
-        .to_cols_array()
+        .columns
         .iter()
         .flatten()
-        .chain(&got.origin().to_array())
-        .zip(
-            want.linear()
-                .to_cols_array()
-                .iter()
-                .flatten()
-                .chain(&want.origin().to_array()),
-        )
+        .chain(&got.translation)
+        .zip(want.columns.iter().flatten().chain(&want.translation))
         .all(|(g, w)| (g - w).abs() < 1e-9);
     assert!(close, "{what}: {got:?} vs {want:?}");
 }
@@ -687,10 +670,7 @@ pub fn instance_rows(session: &DocSession) -> Vec<viewer::nodes::NodeRow> {
 /// **The committed free-move frame over the space `instance`'s copy is
 /// placed into now**, if any: frames are keyed by space (DI5), and a
 /// row asks after the instance it probed.
-pub fn frame_of(
-    session: &DocSession,
-    instance: RecipeNodeId,
-) -> Option<&pncad::geom_core::RigidMotion<f64>> {
+pub fn frame_of(session: &DocSession, instance: RecipeNodeId) -> Option<&Frame> {
     let space = session.committed_doc().node_space(instance)?;
     session.display().free_move_of(space)
 }

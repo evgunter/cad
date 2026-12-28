@@ -335,8 +335,15 @@ pub fn face_pose<T: Real>(body: &Body<T>, face: FaceKey) -> Result<Pose<T>, Read
             );
             Ok(frame(origin, axis, u_ref))
         }
-        Surface::Cone(cone) => {
-            let (apex, axis, u_ref) = (cone.apex(), cone.axis(), cone.u_ref());
+        Surface::Cone {
+            frame: carrier_frame,
+            ..
+        } => {
+            let (apex, axis, u_ref) = (
+                carrier_frame.origin(),
+                carrier_frame.axis(),
+                carrier_frame.u_ref(),
+            );
             Ok(frame(apex, axis, u_ref))
         }
         Surface::Sphere {
@@ -350,15 +357,7 @@ pub fn face_pose<T: Real>(body: &Body<T>, face: FaceKey) -> Result<Pose<T>, Read
             );
             Ok(frame(center, axis, u_ref))
         }
-        Surface::EllipticCylinder {
-            frame: carrier_frame,
-            ..
-        }
-        | Surface::Spheroid {
-            frame: carrier_frame,
-            ..
-        }
-        | Surface::Torus {
+        Surface::Torus {
             frame: carrier_frame,
             ..
         }

@@ -53,7 +53,6 @@ fn strands(applied: &[Maintenance]) -> Vec<(RecipeNodeId, StableName)> {
             Maintenance::StrandedAppearance { .. }
             | Maintenance::StrandedRead { .. }
             | Maintenance::StrandedAxis { .. }
-            | Maintenance::StrandedStrut { .. }
             | Maintenance::StrandedSpace { .. }
             | Maintenance::ProductOutsideWorld { .. }
             | Maintenance::ValueDropped { .. }
@@ -84,7 +83,6 @@ fn appearance_strands(applied: &[Maintenance]) -> Vec<StableName> {
             | Maintenance::StrandedSelection { .. }
             | Maintenance::StrandedRead { .. }
             | Maintenance::StrandedAxis { .. }
-            | Maintenance::StrandedStrut { .. }
             | Maintenance::StrandedSpace { .. }
             | Maintenance::ProductOutsideWorld { .. }
             | Maintenance::ValueDropped { .. }

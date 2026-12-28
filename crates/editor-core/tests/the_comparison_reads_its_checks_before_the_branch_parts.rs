@@ -512,7 +512,7 @@ fn a_candidate_left_unread_is_a_turn_only_where_the_new_run_answers_it() {
         let c = compared(old, new);
         assert_eq!(c.branch, stood(p, from, to, 1));
         let answered = to != Unread;
-        assert_eq!(c.turned(), answered, "{c:?}");
+        assert_eq!((c.turned(), c.unread()), (answered, !answered), "{c:?}");
         assert_eq!(c.parted(), None, "{c:?}");
     }
     assert_eq!(compared(&unread(), &unread()).branch, FirstTurn::Agree);

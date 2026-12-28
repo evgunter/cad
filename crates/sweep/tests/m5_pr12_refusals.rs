@@ -375,7 +375,7 @@ fn trio_hostless_annulus_ring_containment() {
     let escalated = refuse(0.9 - 0.16 + in_band());
     assert!(
         matches!(&escalated, BlendError::Escalated { source, .. }
-            if source.predicate == sweep::blend::BlendDecision::RingClearance.erased()),
+            if source.predicate == Some(sweep::blend::BlendDecision::RingClearance.erased())),
         "the in-band arm escalates under the ring predicate: {escalated_at}",
         escalated_at = escalated.render(geom_brep::recourse::Reading::Build)
     );
@@ -470,7 +470,7 @@ fn trio_chain_g1() {
             source,
         } => assert_eq!(
             source.predicate,
-            sweep::blend::BlendDecision::ChainArm.erased()
+            Some(sweep::blend::BlendDecision::ChainArm.erased())
         ),
         other => panic!("an arm decided zero must refuse as the arm gate, got {other:?}"),
     }
@@ -632,7 +632,7 @@ fn trio_corner_independence() {
         BlendError::Escalated { source, .. } => {
             assert_eq!(
                 source.predicate,
-                sweep::blend::BlendDecision::CornerIndependence.erased()
+                Some(sweep::blend::BlendDecision::CornerIndependence.erased())
             );
         }
         other => panic!("an in-band determinant must escalate, got {other:?}"),
@@ -728,7 +728,10 @@ fn tilted_rim(departure: f64) -> (Body<f64>, Vec<EdgeKey>) {
         .unwrap();
     let mut body = extrude(
         &profile,
-        Extrusion::straight(1.0, ExtrudeSide::Along),
+        Extrusion::Distance {
+            depth: 1.0,
+            side: ExtrudeSide::Along,
+        },
         tol(),
     )
     .unwrap()
@@ -876,7 +879,7 @@ fn trio_support_coaxiality() {
             source,
         } => assert_eq!(
             source.predicate,
-            sweep::blend::BlendDecision::SupportCoaxiality.erased()
+            Some(sweep::blend::BlendDecision::SupportCoaxiality.erased())
         ),
         other => panic!("an in-band departure must escalate at the chain, got {other:?}"),
     }

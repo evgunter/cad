@@ -34,7 +34,7 @@
 //!   angle outside the sector at its arm, so neither ray read within.
 //!   The ray is the transition's own, and [`GERM_WITNESSES`] build.
 //! - **A section edge read in band of a face it bounds**
-//!   (`topo`'s `describe_edges`): the cube's near face lies
+//!   (`boolean/ops.rs` `describe_edges`): the cube's near face lies
 //!   `d` rad off the prism's vertical edge, so at `|d| = ε` the edge's
 //!   far vertex lies on the zero band's edge. Certification reads the
 //!   section chord's carrier, its ends included: a run whose chord starts
@@ -534,8 +534,8 @@ const BAND_EDGE_RUNS: &[(f64, Pose, &[&str])] = &[
 /// decided by a line's end against a plane (`geom_brep::WithinBandRead::LineEnd`) — the section
 /// edge's end measured in the ambiguity band or straddling its edge.
 fn measured_in_band(refusal: &str) -> bool {
-    refusal.contains("Escalated(AskedReading { decision: EdgeOnFaces")
-        && refusal.contains("predicate: \"geom_brep::WithinBandRead::LineEnd\"")
+    refusal.contains("Escalated { decision: EdgeOnFaces")
+        && refusal.contains("predicate: Some(\"geom_brep::WithinBandRead::LineEnd\")")
 }
 
 /// **The band-edge runs escalate on the measured value**
@@ -598,6 +598,29 @@ fn the_pierce_germs_witnesses_build_every_run() {
 
 #[test]
 fn the_edge_and_twin_witnesses_build() {
+    // Pinned red at 1e-6: since PR 10097 (a stretch's probe step taken to
+    // 29/128 of the escalation) the `d = -1e-7` witness builds three of
+    // its six runs, where its parent built all six. The three prism-first
+    // runs refuse: at PR 10097 a curved pierce as unsupported, on main an
+    // escalated vertex crossing read 9.6e-6 m off, in band. The PR names
+    // no such move (`work/scalar/the-345-wedges-edge-witness-refuses-three-runs-since-pr-10097.md`).
+    test_utils::pinned_red::row(
+        Tol::witness().eps(),
+        &[1e-6],
+        "the edge and twin witnesses",
+        &[
+            "w345 nt e1 a11.7 d-1e-7: 3 of 6 built, 5 wanted",
+            "prism ∪ cube: Escalated { decision: Crossing(OnEdge)",
+            "prism ∩ cube: Escalated { decision: Crossing(OnEdge)",
+            "prism ∖ cube: Escalated { decision: Crossing(OnEdge)",
+            "predicate: Some(\"topo::ContainRead::Vertex\")",
+        ],
+        the_edge_and_twin_witnesses_build_row,
+    );
+}
+
+/// The row [`the_edge_and_twin_witnesses_build`] runs, under its pin.
+fn the_edge_and_twin_witnesses_build_row() {
     let tol = Tol::witness();
     let row: Vec<_> = EDGE_WITNESSES
         .iter()

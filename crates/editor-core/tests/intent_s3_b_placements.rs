@@ -18,9 +18,9 @@ use editor_core::Dimension;
 use editor_core::eval::bound_pose;
 use editor_core::pose::PoseDef;
 use editor_core::{
-    BodyRead, CapEnd, DocEdit, DocumentId, EditError, EvalOptions, Formula, MateFault, MateRef,
-    Node, NodeErrorKind, Operand, OperandSlot, PoseValue, ProductError, ProfileDoc, RecipeNodeId,
-    RoleSeg, VarId,
+    BodyRead, CapEnd, DocEdit, DocumentId, EditError, EvalOptions, Formula, Frame, MateFault,
+    MateRef, Node, NodeErrorKind, Operand, OperandSlot, PoseValue, ProductError, ProfileDoc,
+    RecipeNodeId, RoleSeg, VarId,
 };
 use geom_core::Tol;
 use geom_core::UnitVec3;
@@ -43,7 +43,6 @@ fn block(label: &str) -> (ProfileDoc, RecipeNodeId) {
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.0),
-            slide: editor_core::straight(),
         },
     )
 }
@@ -90,7 +89,7 @@ fn stack(
 fn place_by_values(
     doc: ProfileDoc,
     body: RecipeNodeId,
-    pose: &geom_core::RigidMotion<f64>,
+    pose: &Frame,
 ) -> (ProfileDoc, RecipeNodeId) {
     let (doc, placement) = insert(doc, crate::fixture::stood(body));
     (
@@ -147,11 +146,7 @@ fn product_solids(doc: &ProfileDoc, ev: &editor_core::Evaluation<f64>) -> usize 
 fn two_placements_of_one_body_are_two_copies() {
     let (doc, body) = block("s3b-two-copies");
     let (doc, first) = fixture::place(doc, body);
-    let (doc, second) = place_by_values(
-        doc,
-        body,
-        &editor_core::test_support::shift([3.0, 0.0, 0.0]),
-    );
+    let (doc, second) = place_by_values(doc, body, &Frame::translation([3.0, 0.0, 0.0]));
     assert_ne!(
         doc.output(first, 0),
         doc.output(second, 0),
@@ -334,7 +329,6 @@ fn block_at(doc: ProfileDoc, half: f64) -> (ProfileDoc, RecipeNodeId) {
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.0),
-            slide: editor_core::straight(),
         },
     )
 }
@@ -499,7 +493,6 @@ fn a_mate_beyond_the_pin_refuses_at_the_door() {
             placement,
             constraints,
             free,
-            ..
         } => {
             assert_eq!(placement, b);
             assert!(constraints.contains(&rest.id), "{constraints:?}");
@@ -699,15 +692,8 @@ fn a_mate_on_a_copy_pinned_by_values_takes_the_freedoms_it_fixes() {
     let (doc, a) = fixture::insert_pinned(doc, crate::fixture::mated_instance(doc_ref), &o);
     // `b` pinned where the rest puts it, on `a`'s top.
     let (doc, b) = insert(doc, crate::fixture::mated_instance(doc_ref));
-    let doc = fixture::pin(
-        doc,
-        b,
-        &editor_core::test_support::shift([0.0, 0.0, 1.0]),
-        &o,
-    );
-    let before = fixture::solve(&doc, &o, Tol::witness())
-        .placement(&doc, b)
-        .expect("the copy stands");
+    let doc = fixture::pin(doc, b, &Frame::translation([0.0, 0.0, 1.0]), &o);
+    let before = fixture::solve(&doc, &o, Tol::witness()).placement(&doc, b);
     let (doc, rest) = fixture::at_the_door(&doc, rest_on(body, a, b))
         .unwrap_or_else(|(_, fault)| panic!("the rest is admitted: {fault}"));
     let bundle = fixture::bundle(&doc, b);
@@ -725,10 +711,11 @@ fn a_mate_on_a_copy_pinned_by_values_takes_the_freedoms_it_fixes() {
         ],
         "the values the rest leaves, and none it fixes"
     );
-    let after = fixture::solve(&doc, &o, Tol::witness())
-        .placement(&doc, b)
-        .expect("the copy stands");
-    assert!(after.bit_eq(&before), "the copy stands where it stood");
+    assert_eq!(
+        fixture::solve(&doc, &o, Tol::witness()).placement(&doc, b),
+        before,
+        "the copy stands where it stood"
+    );
 }
 
 /// **A constraint has its `on` on its copy**: one relating two other
@@ -771,13 +758,12 @@ fn a_union_of_an_instances_copy_and_a_block_evaluates() {
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.0),
-            slide: editor_core::straight(),
         },
     );
     let (doc, other) = fixture::in_world(
         doc,
         other,
-        &editor_core::test_support::shift([3.0, 0.0, 0.0]),
+        &editor_core::Frame::translation([3.0, 0.0, 0.0]),
     );
     let (doc, union) = insert(
         doc,
@@ -847,7 +833,7 @@ fn a_nested_instances_copy_is_placed_outer_after_inner() {
     let mid = fixture::pin(
         mid,
         inner,
-        &editor_core::test_support::shift([5.0, 0.0, 0.0]),
+        &Frame::translation([5.0, 0.0, 0.0]),
         &with_resolver(store.clone()),
     );
     let mid = crate::fixture::assemble_world_copies(mid);
@@ -862,10 +848,10 @@ fn a_nested_instances_copy_is_placed_outer_after_inner() {
             editor_core::stand().bundle(),
         ),
     );
-    let quarter_turn = editor_core::test_support::pose(
-        [[0.0, 1.0, 0.0], [-1.0, 0.0, 0.0], [0.0, 0.0, 1.0]],
-        [0.0, 0.0, 0.0],
-    );
+    let quarter_turn = Frame {
+        columns: [[0.0, 1.0, 0.0], [-1.0, 0.0, 0.0], [0.0, 0.0, 1.0]],
+        translation: [0.0, 0.0, 0.0],
+    };
     // The reader copies the one copy where the outer instance puts it:
     // values hold the instance at the quarter turn and the reader where
     // it reads.
@@ -914,7 +900,6 @@ fn a_place_of_an_assemble_picks_its_pieces() {
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.0),
-            slide: editor_core::straight(),
         },
     );
     // Both shapes in `first`'s space, so one `⊔` holds them both.
@@ -972,11 +957,7 @@ fn a_place_of_an_assemble_picks_its_pieces() {
 #[test]
 fn a_carried_pose_moves_with_its_copy() {
     let (doc, body) = block("s3b-carried");
-    let (doc, placement) = place_by_values(
-        doc,
-        body,
-        &editor_core::test_support::shift([3.0, 0.0, 2.0]),
-    );
+    let (doc, placement) = place_by_values(doc, body, &Frame::translation([3.0, 0.0, 2.0]));
     let top = fixture::fname(body, RoleSeg::Cap(CapEnd::End));
     let plane = |carried: bool| {
         let face = Operand::Pose(Box::new(PoseDef::Plane {

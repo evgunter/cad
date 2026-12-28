@@ -6,10 +6,11 @@
 //! The rule they are read under is DESIGN `[simple.conditioned]`: at
 //! `f64` nothing charges, pads or estimates float rounding, and what
 //! must account for it is evaluated at `Interval`, whose enclosure is the
-//! bound. Each production use of this module outside `geom-core` carries a
-//! `// bare-rounding:` marker with its class and reason, which
-//! `scripts/gates/bare-rounding-allowlist.sh` requires (its header names
-//! what it cannot see); this module is no home for a new charge.
+//! bound. Uses of this module outside `geom-core` are counted by
+//! `scripts/gates/bare-rounding-allowlist.sh` (its header names what it
+//! cannot see) and listed with their reasons in
+//! `scripts/gates/bare-rounding-sites.tsv`; this module is no home for a
+//! new charge.
 //!
 //! Each correctly rounded operation adds `u·|result|`, `u` the unit
 //! roundoff ([`UNIT_ROUNDOFF`]), and carries its operands' bounds
@@ -51,7 +52,7 @@ pub const SHORT_CHAIN_ULPS: f64 = 16.0;
 /// ([`direction_rounding`]): its evaluation and normalization, a few
 /// correctly rounded operations each. A ROUNDING estimate, as
 /// [`SHORT_CHAIN_ULPS`] is; its guard measures it against exact
-/// arithmetic (`the_direction_charge_holds_a_made_directions_rounding`).
+/// arithmetic (`the_direction_charge_holds_a_normalized_directions_rounding`).
 pub const DIRECTION_UNITS: f64 = 4.0;
 
 /// **The rounding a computed direction or point carries at `scale`**:
@@ -383,9 +384,8 @@ mod tests {
         }
     }
 
-    /// **[`DIRECTION_UNITS`]'s guard.** A direction made along exact
-    /// numbers ([`UnitVec3::along`](crate::UnitVec3::along)), and one
-    /// computed by `Vec3::normalize`, is off the true one by at most
+    /// **[`DIRECTION_UNITS`]'s guard.** A unit direction computed by
+    /// `Vec3::normalize` from exact inputs is off the true one by at most
     /// `DIRECTION_UNITS·u` in each component: its norm (three squares, two
     /// sums, a root) and its division round a few times each. Read
     /// exactly, `c² · Σ vⱼ² − vᵢ²` for each computed component `c` is the
@@ -394,7 +394,7 @@ mod tests {
     /// every octant and scale, the worst stays under the charge, and is
     /// more than one `u`: the charge is neither short nor vacuous.
     #[test]
-    fn the_direction_charge_holds_a_made_directions_rounding() {
+    fn the_direction_charge_holds_a_normalized_directions_rounding() {
         use crate::exact::Expansion;
         let mut seed = 0x9e37_79b9_7f4a_7c15u64;
         let mut next = || {
@@ -412,12 +412,9 @@ mod tests {
             if v.norm() < 1e-2 * scale {
                 continue;
             }
+            let c = v.normalize();
             let sum = [v.x, v.y, v.z].iter().fold(0.0, |s, &x| s + x * x);
-            let both = [crate::UnitVec3::along(v).get(), v.normalize()];
-            for (ci, vi) in both
-                .iter()
-                .flat_map(|c| [(c.x, v.x), (c.y, v.y), (c.z, v.z)])
-            {
+            for (ci, vi) in [(c.x, v.x), (c.y, v.y), (c.z, v.z)] {
                 if ci.abs() < 1e-3 {
                     continue;
                 }

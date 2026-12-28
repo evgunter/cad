@@ -318,12 +318,12 @@ fn meridian(
         let circle = Curve3::circle(c, axis, geom_core::Size::fixture(r), a / r);
         let end = circle.eval(theta);
         (
-            EdgeCurveSpec::arc_of_circle(geom_brep::StatedCurve::new(circle), 0.0, theta).unwrap(),
+            EdgeCurveSpec::arc_of_circle(circle, 0.0, theta).unwrap(),
             end,
         )
     };
     match s {
-        Surface::Cylinder { .. } | Surface::Cone(_) => {
+        Surface::Cylinder { .. } | Surface::Cone { .. } => {
             let end = p0 + (p1 - p0) * frac;
             (EdgeCurveSpec::line_between(p0, end), end)
         }
@@ -398,7 +398,9 @@ fn the_site_rows_are_the_passs_on_every_revolved_chart() {
     let trapezoid = vec![v(1.0, 0.0), v(2.0, 0.0), v(1.5, 1.0), v(1.0, 1.0)];
     let circle = vec![(Point2::new(1.5, 0.0), 1.0), (Point2::new(2.5, 0.0), 1.0)];
     let kinds: [(&str, Profile, OnChart); 4] = [
-        ("cone", trapezoid.clone(), |s| matches!(s, Surface::Cone(_))),
+        ("cone", trapezoid.clone(), |s| {
+            matches!(s, Surface::Cone { .. })
+        }),
         ("cylinder", trapezoid, |s| {
             matches!(s, Surface::Cylinder { .. })
         }),

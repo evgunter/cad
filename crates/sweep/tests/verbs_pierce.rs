@@ -28,7 +28,10 @@ fn cyl(r: f64, z0: f64, z1: f64) -> AtRestBody<f64> {
     let profile = Profile::new(plane, vec![lp.into()]).validate(tol).unwrap();
     let cyl = extrude(
         &profile,
-        Extrusion::straight(z1 - z0, ExtrudeSide::Along),
+        Extrusion::Distance {
+            depth: z1 - z0,
+            side: ExtrudeSide::Along,
+        },
         tol,
     )
     .unwrap()
@@ -154,9 +157,16 @@ fn a_box_down_a_circular_hole_in_a_square_plate_sees_the_hole() {
         let profile = Profile::new(plane, vec![outer, hole.into()])
             .validate(tol)
             .unwrap();
-        extrude(&profile, Extrusion::straight(1.0, ExtrudeSide::Along), tol)
-            .unwrap()
-            .body
+        extrude(
+            &profile,
+            Extrusion::Distance {
+                depth: 1.0,
+                side: ExtrudeSide::Along,
+            },
+            tol,
+        )
+        .unwrap()
+        .body
     };
     let plate = finished("the holed plate", plate, tol);
     let boss = finished(

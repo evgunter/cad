@@ -2,14 +2,11 @@
 id: k-lint-csv-header-unpinned-against-five-producers
 kind: issue
 title: k-lint's EXPECTED_HEADER is hand-copied at five producer sites with no pin in either direction
-status: closed
+status: open
 opened: 2026-09-07
 refs: [2115, 1642]
 priority: P4
 cost: E
-branch: embedsmooth/quick-instrtools
-closed: 2026-12-26
-pr: 11451
 ---
 
 
@@ -99,11 +96,3 @@ METER closed and its item files left the tracker (`docs/DOC-LEDGER.md`, sweep 10
 `work/code-quality/` left the tracker (`docs/DOC-LEDGER.md`, sweep 11)
 and its closed rows went with it. `D204` is now cited by its closing PR
 1642.
-
-## Closed
-
-`tools/k-lint/tests/header_producers.rs` reads each writer's source and
-holds its header literal to `EXPECTED_HEADER`, which is now `pub` and
-which k-lint's own suite imports. The writers are four today:
-`scripts/rundump-guard-selftest.sh` left the tree. Their paths are in
-the `tools` row's filter in `ci.yml`, so an edit to one runs the pin.

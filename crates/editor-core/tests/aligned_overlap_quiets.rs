@@ -26,7 +26,6 @@ fn block(doc: ProfileDoc, (cx, cy): (f64, f64), h: f64, height: f64) -> (Profile
         Node::Extrude {
             profile: profile.into(),
             distance: len(height),
-            slide: editor_core::straight(),
         },
     )
 }

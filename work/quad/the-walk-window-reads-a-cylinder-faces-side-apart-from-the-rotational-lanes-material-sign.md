@@ -60,35 +60,3 @@ would take it at the walk's certifying scalars, and keep the whole turn
 where it refuses. This row is the decision on whether that is worth the
 bound and the cost of a quadrature in the walk's window. EMBED's window
 keeps its own reading until then.
-
-## Decided (Ev, PR 11504, 2026-12-26)
-
-**One reading on the lift says which side of its loops a face lies on, and
-every reader asks it** (DESIGN `[topology.operators]`, `[one-way.places]`).
-The one home sketched above, in `props`, is not taken: it makes a quick
-search run an integration, by another rule than PR 10034's, and it cannot
-answer for a torus. The designers' reports are on
-`analysis/design-fork/a-loops-place-and-side`. To build:
-
-1. **First, PR 11362** (SCALAR): a face with one edge on both sides. In the
-   designers' probe `spline_trim::chart_side` refused 208 sphere faces that
-   the older rules read, 202 of them `BothPoles`, which that PR is about, and
-   6 `Unlifted`. After it, the same count again. It has to be zero before an
-   older rule goes.
-2. **The one reading**: `chart_side`, with the torus. The window,
-   `chart_boundary` and `poles_held` ask it on a surface that is closed (a
-   sphere, a torus, a spindle's sheet). On one with an open end they need
-   only that every loop is read to close.
-3. **Check 6 and `seam_refusals` ask it alone**, and the older readings go.
-
-Two things that the designers found, each easy to get wrong:
-
-- **All of a face's loops count**, and not its `outer` one, since a hole may
-  sit in that slot. A winding that cannot be read gives the looser window,
-  and is never taken for zero.
-- **The reading costs more than the area rule**: 0.80 ms against 0.32 in the
-  median over sphere faces, 205 ms at worst. So a face is read once and the
-  answer kept, or the area is a first stage where it proves the same rule.
-
-What the quadrature is handed is
-`props-and-tier-3-each-derive-a-loops-chart-position-again`.

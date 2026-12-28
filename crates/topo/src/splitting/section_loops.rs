@@ -16,7 +16,7 @@
 use geom_brep::curve_pair::Span;
 use geom_core::{Decide, Point3, Real, RigidMotion, UnitVec3, Vec3};
 
-use crate::PlaneSide;
+use super::PlaneSide;
 use crate::body::Body;
 use crate::chord_join::ring_representative;
 use crate::containment::{LoopContainment, point_in_loop};
@@ -87,7 +87,7 @@ pub(super) fn chord_u_ref<T: Decide>(
     points: &[Point3<T>],
     n: UnitVec3<T>,
 ) -> Vec3<T> {
-    chord_frame(body, l, points, n).linear().c0
+    chord_frame(body, l, points, n).u().get()
 }
 
 /// **The section plane's frame**, standing at the world origin: `w` the
@@ -732,7 +732,7 @@ mod far_clear_rows {
     /// - **`placed`.** Among the wrong clears, `placed` counts those whose
     ///   exact belly lies within the band's zero: there the touch is
     ///   dropped by the carrier walk
-    ///   (`work/curve/a-centre-held-far-conics-touch-is-dropped-by-a-carrier-walk-on-points-evaluated-about-its-centre.md`),
+    ///   (`work/conic/a-centre-held-far-conics-touch-is-dropped-by-a-carrier-walk-on-points-evaluated-about-its-centre.md`),
     ///   not by the belly.
     fn far_segment_clears(far: f64) -> (usize, usize, usize) {
         let band = Band::linear_at(geom_core::Tol::witness(), 1e-12).unwrap();

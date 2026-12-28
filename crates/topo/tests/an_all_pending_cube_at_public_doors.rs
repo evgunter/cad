@@ -179,9 +179,13 @@ fn no_public_door_panics_on_an_all_pending_cube() {
     run(
         "validate_pseudomanifold",
         panicked(|| {
-            topo::validate::validate_pseudomanifold(&body, &topo::ContactRecords::default(), tol)
-                .map(|_| ())
-                .map_err(|v| format!("{v:?}").chars().take(200).collect::<String>())
+            topo::validate::validate_pseudomanifold(
+                &body,
+                &topo::boolean::ContactRecords::default(),
+                tol,
+            )
+            .map(|_| ())
+            .map_err(|v| format!("{v:?}").chars().take(200).collect::<String>())
         }),
     );
     run(

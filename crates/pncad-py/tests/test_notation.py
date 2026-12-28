@@ -62,7 +62,6 @@ from pncad import (
     Length,
     LengthUnit,
     LiteralError,
-    LoftMatch,
     Node,
     VarName,
     StationMove,
@@ -471,7 +470,6 @@ class TestANodeSlotRecordsTheAuthoredNotation(unittest.TestCase):
             Node.loft(
                 self.square(doc),
                 [(self.square(doc), [StationMove.slide("z", Formula.length_in(5, mm))])],
-                LoftMatch.in_order(),
                 Formula.literal(2),
             )
         self.assertEqual(raised.exception.variant, "slot_dimension_mismatch")

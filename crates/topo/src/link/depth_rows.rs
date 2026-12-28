@@ -1,12 +1,12 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use super::{ArcEnd, Cone, Dir, Reading, Sector, Sign};
+use super::{Cone, Dir, Reading, Sector, Sign};
 use geom_brep::LeverBounds;
 use geom_core::test_support::fixture_lever;
 use geom_core::{Band, Point3, UnitVec3, Vec3};
 
 fn dir(v: Vec3<f64>, arm: f64) -> Dir<f64> {
-    Dir::at(UnitVec3::along(v), LeverBounds::Exact(fixture_lever(arm)))
+    Dir::at(UnitVec3::squared(v), LeverBounds::Exact(fixture_lever(arm)))
 }
 
 /// **A query's arm is the stretch it is read over, and a parity arc's
@@ -58,7 +58,7 @@ fn a_meet_in_band_at_the_shallower_arm_places_at_the_nappes() {
             &wall,
             Some(Sign::Negative),
             dir(Vec3::new(0.0, 0.0, 1.0), arm),
-            ArcEnd::at(dir(Vec3::new(1.0, 1.0, 0.0), arm)),
+            dir(Vec3::new(1.0, 1.0, 0.0), arm),
             None,
             rd.into(),
         )

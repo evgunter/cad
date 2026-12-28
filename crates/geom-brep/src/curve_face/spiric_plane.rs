@@ -107,7 +107,7 @@ pub(super) fn spiric_plane_method<T: Decide>(
 ) -> Result<super::cross::Walked<T>, &'static str> {
     use super::cross::Walked;
     match spiric_roots(span, (line, across, sine), band) {
-        Ok(found) => Ok(Walked::closed(found)),
+        Ok(found) => Ok(Walked::found(found)),
         Err(MeetFault::Contradiction { readings }) => Err(readings),
         Err(MeetFault::Desync) => {
             Err("the spiric × plane method was handed a carrier that is not a spiric")
@@ -381,37 +381,17 @@ mod tests {
 
     /// **The oval's side**: the line `P ∩ Q` meets the torus on the
     /// other oval, across the axis's projection, at roots that are no
-    /// meeting of this one. Each plane passes through the span's cover ball,
-    /// so that the section is not shown clear by it: across the mirror
-    /// oval's middle, and over both ovals.
+    /// meeting of this one.
     #[test]
     fn a_line_across_the_mirror_oval_alone_meets_none_of_this_one() {
-        let (centre, radius) = ball();
-        let past = 0.5 * (farthest() + radius);
-        let mirror = Point3::new(0.0, -centre.y, 0.0);
+        let pose = meets_as_oracle("y = −5", (Point3::new(0.0, -5.0, 0.0), Vec3::unit_y()), 0);
+        assert!(matches!(pose, Pose::Isolated(_)), "y = −5: {pose:?}");
         let pose = meets_as_oracle(
-            "the mirror's middle",
-            (mirror, leaning(0.5 * past / centre.y)),
+            "past the tube",
+            (Point3::new(0.0, 0.0, 2.0), Vec3::unit_z()),
             0,
         );
-        assert!(
-            matches!(pose, Pose::Isolated(_)),
-            "the mirror's middle: {pose:?}"
-        );
-        let over = Point3::new(0.0, 0.0, 0.5 * (MINOR + radius));
-        let pose = meets_as_oracle("past the tube", (over, Vec3::unit_z()), 0);
         assert!(matches!(pose, Pose::Isolated(_)), "past the tube: {pose:?}");
-    }
-
-    /// **A plane clear of the section's ball is apart, whatever its line does
-    /// elsewhere**: across the mirror oval, and grazing it, where the method
-    /// refuses the line.
-    #[test]
-    fn a_plane_clear_of_the_oval_is_apart_whatever_the_mirror_reads() {
-        for y in [-5.0, -((R + MINOR).powi(2) - OFFSET.powi(2)).sqrt()] {
-            let pose = meets_as_oracle("clear", (Point3::new(0.0, y, 0.0), Vec3::unit_y()), 0);
-            assert!(matches!(pose, Pose::Apart), "y = {y}: {pose:?}");
-        }
     }
 
     /// **Lies and Apart**: the spiric's own plane in either sense, and a
@@ -448,30 +428,13 @@ mod tests {
         );
     }
 
-    /// The span's cover ball.
-    fn ball() -> (Point3<f64>, f64) {
+    /// The radius of the span's cover ball: the parallel rung's lever.
+    fn lever() -> f64 {
         oval()
             .cover_over(geom::cover::ParamWindow::new(SPAN.0, SPAN.1))
             .unwrap()
             .ball()
-    }
-
-    /// Its radius: the parallel rung's lever.
-    fn lever() -> f64 {
-        ball().1
-    }
-
-    /// How far the oval reaches from its ball's centre.
-    fn farthest() -> f64 {
-        let (centre, _) = ball();
-        let off = |v: f64| (oval_at((R, MINOR, OFFSET), v) - centre).norm();
-        turn_extremes(off).into_iter().map(off).fold(0.0, f64::max)
-    }
-
-    /// The unit normal of a plane whose trace on the oval's plane climbs
-    /// toward it by the sine `s`.
-    fn leaning(s: f64) -> Vec3<f64> {
-        Vec3::new(0.0, -s, (1.0 - s * s).sqrt())
+            .1
     }
 
     /// **A tilt in the parallel rung's gap**: levered over the span to
@@ -835,7 +798,7 @@ mod tests {
         h: f64,
     ) -> bool {
         let normal = normal.normalize();
-        let dir = geom_core::UnitVec3::along(Vec3::unit_x().cross(normal));
+        let dir = geom_core::UnitVec3::squared(Vec3::unit_x().cross(normal));
         let a = normal - Vec3::unit_x() * normal.x;
         let foot = Point3::new(offset, 0.0, 0.0);
         let to = (h - (foot - origin).dot(normal)) / a.norm_squared();
@@ -1005,28 +968,18 @@ mod tests {
         assert!(wrong.is_empty(), "{} wrong: {wrong:#?}", wrong.len());
     }
 
-    /// **A graze of the other oval refuses**: a plane that touches the
-    /// mirror oval from above and climbs past this one, through its cover
-    /// ball. It misses this oval, but the line × torus ladder reads the whole
-    /// line, which grazes the torus there, so the reading refuses rather than
-    /// answer a count it cannot certify.
+    /// **A graze of the other oval refuses**: the plane square to the
+    /// oval's plane through the mirror oval's outermost point misses this
+    /// oval, but the line × torus ladder reads the whole line, which
+    /// grazes the torus there, so the reading refuses rather than answer
+    /// a count it cannot certify.
     #[test]
     fn a_line_grazing_the_mirror_oval_refuses() {
         let curve = oval();
-        let (centre, radius) = ball();
-        let normal = leaning(0.25 * (radius - MINOR) / centre.y);
-        let mirror = |v: f64| {
-            let p = oval_at((R, MINOR, OFFSET), v);
-            Point3::new(p.x, -p.y, p.z)
-        };
-        let height = |v: f64| (mirror(v) - Point3::origin()).dot(normal);
-        let top = turn_extremes(height)
-            .into_iter()
-            .max_by(|&a, &b| height(a).total_cmp(&height(b)))
-            .unwrap();
+        let far = ((R + MINOR).powi(2) - OFFSET.powi(2)).sqrt();
         let got = cross(
             &Span::new(&curve, SPAN),
-            &plane(mirror(top), normal),
+            &plane(Point3::new(0.0, -far, 0.0), Vec3::unit_y()),
             band(),
         );
         assert!(got.is_err(), "{got:?}");

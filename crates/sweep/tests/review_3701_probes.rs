@@ -5,7 +5,7 @@ use std::f64::consts::{FRAC_PI_2, PI};
 use sweep::ExtrudeSide;
 
 use geom_core::{Point2, Point3, Tol};
-use profile::{Profile, ProfileLoop, SketchPlane, Start, start};
+use profile::{Open, Profile, ProfileLoop, SketchPlane, Start};
 use sweep::{Extrusion, extrude};
 use topo::{Body, EdgeKey};
 
@@ -18,13 +18,14 @@ use crate::common::stations::{construction_state, cut_stations, joined};
 /// (`common::stations`).
 fn prism(w: f64, bottom: &[f64], top: &[f64], t: Tol) -> Body<f64> {
     let xs: Vec<f64> = bottom.iter().copied().chain([w]).collect();
-    let mut b = start(Point2::new(0.0, 0.0))
+    let mut b = Open
+        .at(Point2::new(0.0, 0.0))
         .angle(0.0, t)
         .unwrap()
         .line(xs[0], t)
         .unwrap();
     for &x in &xs[1..] {
-        b = b.tangent().line_to(Point2::new(x, 0.0), t).unwrap();
+        b = b.continue_to(Point2::new(x, 0.0), t).unwrap();
     }
     let txs: Vec<f64> = top.iter().copied().chain([0.0]).collect();
     let mut b = b
@@ -37,13 +38,21 @@ fn prism(w: f64, bottom: &[f64], top: &[f64], t: Tol) -> Body<f64> {
         .line(w - txs[0], t)
         .unwrap();
     for &x in &txs[1..] {
-        b = b.tangent().line_to(Point2::new(x, 2.0), t).unwrap();
+        b = b.continue_to(Point2::new(x, 2.0), t).unwrap();
     }
     let lp: ProfileLoop<f64> = b.line_to(Start, t).unwrap().into();
     let v = Profile::new(SketchPlane::xy(), vec![lp])
         .validate(t)
         .unwrap();
-    let ex = extrude(&v, Extrusion::straight(2.0, ExtrudeSide::Along), t).unwrap();
+    let ex = extrude(
+        &v,
+        Extrusion::Distance {
+            depth: 2.0,
+            side: ExtrudeSide::Along,
+        },
+        t,
+    )
+    .unwrap();
     let mut body = ex.body.into_body();
     for wall in &ex.walls[0] {
         let (y, xs) = match wall.segments[0] {

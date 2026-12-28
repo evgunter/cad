@@ -2,11 +2,8 @@
 id: a-retimed-straight-row-in-a-cap-plane-refuses-at-the-section
 kind: issue
 title: a spline wall's re-timed straight boundary row in a cap plane refuses at the plane x wall section's limb 2
-status: closed
+status: open
 opened: 2026-11-20
-closed: 2026-12-27
-pr: 11760
-branch: importgate/two-bands
 priority: P3
 cost: M
 ---
@@ -24,8 +21,9 @@ carrier misses the carrier's foot path there"). The untransposed file
 (`tests/fixtures/retimed-rim/side_column.step`) imports, carried on the
 wall's column.
 
-On main at `7a5b67afd` the transposed cube imports, so the section no longer
-refuses it. The row's question was whether a wall's own boundary row in a cap
-plane should be read as that row before the section, as a rational row was. It
-is now (`build::cap_row`), so no section is asked for these rims at all, and
-the transposed cube is a test (`a_retimed_straight_rim_imports_on_its_wall`).
+The row is a polynomial boundary of the wall, so `build::cap_row` (its
+straight arm, `line_on_column`) is tried only where the section does
+not build; the section builds and then refuses. Whether a wall's own
+boundary row in a cap plane should be read as that row before the
+section, as a rational row is (`cap_row`'s `rational_only` pass), is
+this row's question.

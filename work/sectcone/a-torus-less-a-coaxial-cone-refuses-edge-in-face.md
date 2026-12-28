@@ -50,14 +50,3 @@ and its twin), so it is a parting not built, refused typed. Taking it
 further without that guard tripped `floors`' "edge of a parting bounds
 no face of its floor" (an `unreachable!`), so the guard stays until a
 lane reads what this pose's rim is to the torus face.
-
-## 2026-12-28 — why the ring held one copy (BOXFINISH)
-
-The cone's base rim is alone in its loop on the base disk. There the parting took the outline of
-its two-edge face from a run that leaves the rim out, so the torus's face got one copy of the two
-(`work/boxfinish/a-circle-alone-in-its-loop-is-parted-with-one-edge-left-out.md`). With both, the
-face divides along the rim, and the gap is `PartsTouch`: the torus less the cone is two pieces, the
-half of the tube below the equator plane and what is left of the upper half outside the cone, which
-touch along the rim. That is the census's limit
-(`work/atrest/the-census-cannot-record-a-curved-seat-between-two-solids.md`), and the parting itself
-builds here.

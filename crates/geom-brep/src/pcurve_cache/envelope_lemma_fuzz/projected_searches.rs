@@ -6,7 +6,6 @@
 //! displacement at the interval scalar. Each asserts the envelope
 //! dominates.
 
-use crate::pcurve_cache::HeldEnds as _;
 use geom_core::test_support::RawEnds as _;
 use std::f64::consts::{FRAC_PI_2, PI, TAU};
 use std::sync::Arc;
@@ -63,10 +62,10 @@ fn surface(chart: Chart, s: &mut fuzz::Rng) -> Surface<f64> {
             frame: geom::Frame::new(o, axis, u_ref),
             radius: geom::Radius::fixture(s.range(0.3, 2.0), geom_core::Tol::witness()),
         },
-        Chart::Cone => Surface::Cone(geom::Cone::at_apex(
-            geom::Frame::new(o, axis, u_ref),
-            geom::ConeSlope::fixture_half_angle(s.range(0.1, 1.4)),
-        )),
+        Chart::Cone => Surface::Cone {
+            frame: geom::Frame::new(o, axis, u_ref),
+            half_angle: geom::HalfAngle::fixture(s.range(0.1, 1.4)),
+        },
         Chart::Sphere => Surface::Sphere {
             frame: geom::Frame::new(o, axis, u_ref),
             radius: geom::Radius::fixture(s.range(0.3, 2.0), geom_core::Tol::witness()),
@@ -197,9 +196,19 @@ fn the_envelope_dominates_a_certified_lower_bound_at_interval() {
                             radius,
                         }
                     }
-                    Surface::Cone(cone) => {
-                        let (held, axis, u_ref) = (cone.held_point(), cone.axis(), cone.u_ref());
-                        Surface::Cone(cone.placed(geom::Frame::new(held, t(axis), t(u_ref))))
+                    Surface::Cone {
+                        frame: carrier_frame,
+                        half_angle,
+                    } => {
+                        let (apex, axis, u_ref) = (
+                            carrier_frame.origin(),
+                            carrier_frame.axis(),
+                            carrier_frame.u_ref(),
+                        );
+                        Surface::Cone {
+                            frame: geom::Frame::new(apex, t(axis), t(u_ref)),
+                            half_angle,
+                        }
                     }
                     Surface::Sphere {
                         frame: carrier_frame,
@@ -259,8 +268,7 @@ fn the_envelope_dominates_a_certified_lower_bound_at_interval() {
                     })
                     .collect();
                 image.carrier = FramedCarrier::Net(Arc::new(
-                    NurbsCurve3::new(sn.knot_values().clone(), ctl, sn.held_weights().to_vec())
-                        .unwrap(),
+                    NurbsCurve3::new(sn.knot_values().clone(), ctl, sn.weights().to_vec()).unwrap(),
                 ));
             }
             if s.below(4) == 0 {
@@ -329,10 +337,10 @@ fn the_envelope_dominates_pushed_nets_and_corners() {
                 let sign = if s.below(2) == 0 { 1.0 } else { -1.0 };
                 let a = s.range(0.0, TAU);
                 (
-                    Surface::Cone(geom::Cone::at_apex(
-                        geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-                        geom::ConeSlope::fixture_half_angle(ha),
-                    )),
+                    Surface::Cone {
+                        frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+                        half_angle: geom::HalfAngle::fixture(ha),
+                    },
                     arc(
                         Point3::new(0.0, 0.0, sign * delta * ha.cos()),
                         Vec3::unit_x(),

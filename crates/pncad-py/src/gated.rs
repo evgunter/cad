@@ -47,7 +47,8 @@ mod tests {
     #[test]
     fn the_budget_is_refused_before_the_gate_reads_the_body() {
         let tol = Tol::witness();
-        let rect: ClosedLoop<f64> = start(p2(0.0, 0.0))
+        let rect: ClosedLoop<f64> = Open
+            .at(p2(0.0, 0.0))
             .line_to(p2(2.0, 0.0), tol)
             .and_then(|l| l.line_to(p2(2.0, 1.0), tol))
             .and_then(|l| l.line_to(p2(0.0, 1.0), tol))
@@ -57,7 +58,10 @@ mod tests {
             validated(SketchPlane::<f64>::xy(), vec![rect.into()], tol).expect("it validates");
         let plate = extrude(
             &profile,
-            Extrusion::straight(real(0.5), ExtrudeSide::Along),
+            Extrusion::Distance {
+                depth: real(0.5),
+                side: ExtrudeSide::Along,
+            },
             tol,
         )
         .expect("the plate extrudes")

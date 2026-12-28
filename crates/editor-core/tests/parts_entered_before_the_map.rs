@@ -18,7 +18,7 @@
 use crate::fixture;
 use editor_core::test_support::evaluate;
 use editor_core::{
-    CancelToken, CapEnd, DocRef, DocumentId, EvalOptions, Evaluation, Node, ProfileDoc,
+    CancelToken, CapEnd, DocRef, DocumentId, EvalOptions, Evaluation, Frame, Node, ProfileDoc,
     RecipeNodeId,
 };
 use fixture::resolver::{PartStore, in_part, with_resolver};
@@ -59,7 +59,6 @@ fn block(
         Node::Extrude {
             profile: profile.into(),
             distance: len(height),
-            slide: editor_core::straight(),
         },
     )
 }
@@ -231,7 +230,7 @@ fn a_nested_assembly_records_the_serial_walks_sequence_under_the_parallel_map() 
     let mid = fixture::pin(
         mid,
         apart,
-        &editor_core::test_support::shift([9.0, 0.0, 0.0]),
+        &Frame::translation([9.0, 0.0, 0.0]),
         &with_resolver(store.clone()),
     );
     let mid = crate::fixture::assemble_world_copies(mid);

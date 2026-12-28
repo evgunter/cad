@@ -47,7 +47,7 @@ fn profile(tag: &str, one: LoopProgram<Formula>) -> (ProfileDoc, RecipeNodeId) {
     mint(
         &ProfileDoc::empty(DocumentId::derive(tag), Tol::witness()),
         Node::Profile(ProfileProgram {
-            loops: vec![one.into()],
+            loops: vec![one],
             ids: Vec::new(),
             on: None,
         }),
@@ -67,7 +67,6 @@ fn prism(
         Node::Extrude {
             profile: section.into(),
             distance: mm(height),
-            slide: editor_core::straight(),
         },
     );
     let edges = editor_core::all_edges(&eval(&doc), solid)

@@ -24,16 +24,13 @@ use geom_core::Tol;
 /// A square profile `[o,s]²` on its own xy, as a loop program.
 fn square(o: f64, s: f64) -> AuthoredNode {
     Node::Profile(ProfileProgram {
-        loops: vec![
-            LoopProgram::Chain(vec![
-                ProgramStep::Start([len(o), len(o)]),
-                ProgramStep::LineTo(ProgramTarget::Point([len(s), len(o)])),
-                ProgramStep::LineTo(ProgramTarget::Point([len(s), len(s)])),
-                ProgramStep::LineTo(ProgramTarget::Point([len(o), len(s)])),
-                ProgramStep::LineTo(ProgramTarget::Start),
-            ])
-            .into(),
-        ],
+        loops: vec![LoopProgram::Chain(vec![
+            ProgramStep::At([len(o), len(o)]),
+            ProgramStep::LineTo(ProgramTarget::Point([len(s), len(o)])),
+            ProgramStep::LineTo(ProgramTarget::Point([len(s), len(s)])),
+            ProgramStep::LineTo(ProgramTarget::Point([len(o), len(s)])),
+            ProgramStep::LineTo(ProgramTarget::Start),
+        ])],
         ids: Vec::new(),
         on: None,
     })
@@ -69,7 +66,6 @@ fn doc_with_failure() -> (ProfileDoc, RecipeNodeId, RecipeNodeId) {
         Box::new(Node::Extrude {
             profile: outer_profile.into(),
             distance: len(2.0),
-            slide: editor_core::straight(),
         }),
     );
     let inner_profile = insert(&mut doc, Box::new(square(gap, 1.0)));
@@ -78,7 +74,6 @@ fn doc_with_failure() -> (ProfileDoc, RecipeNodeId, RecipeNodeId) {
         Box::new(Node::Extrude {
             profile: inner_profile.into(),
             distance: len(1.0),
-            slide: editor_core::straight(),
         }),
     );
     // Both boxes stand on the same plane — that is the whole point of
@@ -332,18 +327,25 @@ fn forwarding_cases() -> Vec<editor_core::NodeErrorKind> {
                 at_solve: vec![],
             },
         }),
-        K::Extrude(sweep::ExtrudeError::DegenerateExtrusion),
+        K::Extrude(sweep::ExtrudeError::ObliqueExtrusion),
         K::Revolve(sweep::RevolveError::DegenerateAxis),
         K::Skin {
             error: Box::new(sweep::SkinError::TooFewSections { have: 1, need: 2 }),
             sections: Vec::new(),
         },
-        K::Loft(sweep::LoftError::Skin(sweep::SkinError::Structure(
-            geom_core::spline::Built::new(geom_core::spline::SplineError::ControlCountMismatch {
-                control: 3,
-                expected: 4,
-            }),
-        ))),
+        // The seam arm carries the iso-extraction refusal itself. A
+        // control-count mismatch is the invariant
+        // `geom_brep::boundary_iso_u` can break, and carrying it is
+        // what lets a kernel-bug report name WHICH structure the
+        // corrupt wall broke rather than only that one did.
+        K::Loft(sweep::LoftError::SeamStructure {
+            source: geom_core::spline::Built::new(
+                geom_core::spline::SplineError::ControlCountMismatch {
+                    control: 3,
+                    expected: 4,
+                },
+            ),
+        }),
         K::Blend {
             verb: sweep::blend::BlendKind::Chamfer,
             error: sweep::blend::BlendError::Repeated {
@@ -422,8 +424,10 @@ fn a_kernel_payload_arm_forwards_the_payloads_own_message() {
 /// interpolation from any arm below reddens this immediately.
 ///
 /// The three cases are the workspace's source-carrying nestings:
-/// `LoftError`'s two (its skin's built `SplineError`, and
-/// `StackingEscalated`'s `Indeterminate`), plus the three-layer `Split` chain the roster
+/// `LoftError`'s two (`SeamStructure`'s built `SplineError` — the
+/// `boundary_iso_u` refusal whose own `# Errors` section promises it is
+/// *surfaced rather than swallowed* — and `StackingEscalated`'s
+/// `Indeterminate`), plus the three-layer `Split` chain the roster
 /// already carries and was equally vacuous about.
 #[test]
 fn a_nested_source_under_a_payload_arm_survives_into_the_message() {
@@ -438,7 +442,7 @@ fn a_nested_source_under_a_payload_arm_survives_into_the_message() {
     let escalation = geom_core::Indeterminate {
         margin: geom_core::MarginDiag::value(2e-10),
         band: geom_core::Band::linear(geom_core::Tol::witness()).expect("a witness band forms"),
-        predicate: sweep::LoftRead::Stacking.erased(),
+        predicate: Some(sweep::LoftRead::Stacking.erased()),
         terminal_sliver: false,
     };
     let band = geom_core::BandError::Empty {
@@ -448,9 +452,9 @@ fn a_nested_source_under_a_payload_arm_survives_into_the_message() {
 
     let cases: Vec<(K, String)> = vec![
         (
-            K::Loft(sweep::LoftError::Skin(sweep::SkinError::Structure(
-                geom_core::spline::Built::new(spline.clone()),
-            ))),
+            K::Loft(sweep::LoftError::SeamStructure {
+                source: geom_core::spline::Built::new(spline.clone()),
+            }),
             geom_core::spline::Built::new(spline.clone()).to_string(),
         ),
         (

@@ -19,7 +19,7 @@
 //! one is a per-kind rule (a conic's axis, a plane's outward normal),
 //! stated where the map is applied.
 
-use geom_core::{Point3, Real, RigidMotion, SwingPlane, UnitVec2, UnitVec3, Vec3};
+use geom_core::{Point3, Real, RigidMotion, UnitVec3, Vec3};
 
 use crate::Line;
 
@@ -83,7 +83,7 @@ impl<T: Real> Frame<T> {
     /// The third axis.
     #[must_use]
     pub fn axis(&self) -> Vec3<T> {
-        self.motion.linear().c2
+        self.motion.w().get()
     }
 
     /// The third axis, as the witness it is.
@@ -95,7 +95,7 @@ impl<T: Real> Frame<T> {
     /// The first axis, square to [`Self::axis`].
     #[must_use]
     pub fn u_ref(&self) -> Vec3<T> {
-        self.motion.linear().c0
+        self.motion.u().get()
     }
 
     /// The first axis, as the witness it is.
@@ -110,20 +110,20 @@ impl<T: Real> Frame<T> {
         Self::of_motion(&self.motion.with_origin(origin))
     }
 
-    /// **The radial direction at azimuth `u`**, `u_ref·cos u +
-    /// v_ref·sin u` ([`RigidMotion::swing`]).
+    /// **The unit radial direction at azimuth `u`**, `u_ref·cos u +
+    /// v_ref·sin u`: the azimuthal frame's own reading
+    /// ([`crate::azimuth`]'s `Radial`), for a caller outside the crate.
     #[must_use]
-    pub fn radial(&self, u: T) -> UnitVec3<T> {
-        self.motion
-            .swing(SwingPlane::Azimuth, UnitVec2::of_angle(u))
+    pub fn radial(&self, u: T) -> Vec3<T> {
+        crate::azimuth::frame(self, u).radial.0
     }
 
     /// **The radial direction's derivative in the azimuth**, `u_ref·(−sin
-    /// u) + v_ref·cos u`: [`Self::radial`] a quarter turn on.
+    /// u) + v_ref·cos u`: the azimuthal frame's `Tangential`, beside
+    /// [`Self::radial`].
     #[must_use]
-    pub fn tangential(&self, u: T) -> UnitVec3<T> {
-        let quarter_on = UnitVec2::of_angle(u).quarter_turn();
-        self.motion.swing(SwingPlane::Azimuth, quarter_on)
+    pub fn tangential(&self, u: T) -> Vec3<T> {
+        crate::azimuth::frame(self, u).tangential.0
     }
 
     /// `axis × u_ref`, the second axis.
@@ -298,20 +298,21 @@ impl Frame<f64> {
 
 #[cfg(any(test, feature = "test-support"))]
 impl Frame<f64> {
-    /// **A stored frame of these very bits, at `f64`**: `axis` and `u_ref`
-    /// kept bit for bit where the basis `(u_ref, axis × u_ref, axis)`
-    /// stands within the mint invariant
-    /// ([`geom_core::test_support::stated`]), and `None` where it does
-    /// not. The door for a row whose readings are pinned to those bits (an
-    /// oracle computed off them); [`Frame::new`] squares instead. Test
-    /// builds only: a production frame is minted by its construction.
+    /// **A stated frame admitted as it is, at `f64`**: `axis` and `u_ref`
+    /// kept bit for bit where the basis `(u_ref, axis × u_ref, axis)` is
+    /// rigid within its own rounding ([`RigidMotion::check_rigid`]), and
+    /// `None` where it is not. The door for a caller whose `f64` entries
+    /// are a frame already, and whose readings are pinned to those very
+    /// bits (an oracle computed off them); [`Frame::new`] squares instead.
+    /// Test builds only: a production frame is minted by its construction.
     #[must_use]
     pub fn admitted(origin: Point3<f64>, axis: Vec3<f64>, u_ref: Vec3<f64>) -> Option<Self> {
         let map = geom_core::Affine3 {
             linear: geom_core::Mat3::from_cols(u_ref, axis.cross(u_ref), axis),
             translation: origin - Point3::origin(),
         };
-        geom_core::test_support::stated(&map).map(|motion| Self::of_motion(&motion))
+        geom_core::test_support::admitted_within_its_rounding(&map)
+            .map(|motion| Self::of_motion(&motion))
     }
 }
 
@@ -391,7 +392,7 @@ mod tests {
         );
         let placed = Frame::of_motion(&m);
         assert!(
-            (placed.v_ref() - m.linear().c1).norm() < 1e-15,
+            (placed.v_ref() - m.v().get()).norm() < 1e-15,
             "the frame a motion places derives the motion's own v"
         );
     }
@@ -490,7 +491,7 @@ mod tests {
                     .all(|(a, b)| a.to_bits() == b.to_bits()),
                 "step {k}: v_ref {v_ref:?} is axis × u_ref {cross:?}"
             );
-            let stored = m.linear().c1;
+            let stored = m.v().get();
             if [stored.x, stored.y, stored.z]
                 .iter()
                 .zip([cross.x, cross.y, cross.z])

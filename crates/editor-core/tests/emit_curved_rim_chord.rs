@@ -43,7 +43,7 @@ enum Rim {
 fn prism(doc: ProfileDoc, rim: Rim) -> (ProfileDoc, RecipeNodeId) {
     let steps = match rim {
         Rim::Arc => vec![
-            ProgramStep::Start(len2([0.0, 0.0])),
+            ProgramStep::At(len2([0.0, 0.0])),
             ProgramStep::LineTo(to(1.0, 0.0)),
             ProgramStep::ArcTo(ProgramArcData::Via {
                 q: len2([-1.0, 0.0]),
@@ -52,21 +52,19 @@ fn prism(doc: ProfileDoc, rim: Rim) -> (ProfileDoc, RecipeNodeId) {
             ProgramStep::LineTo(ProgramTarget::Start),
         ],
         Rim::Circle => vec![
-            ProgramStep::Start(len2([1.0, 0.0])),
+            ProgramStep::At(len2([1.0, 0.0])),
             ProgramStep::ArcTo(ProgramArcData::Via {
                 q: len2([0.0, 1.0]),
                 target: to(-1.0, 0.0),
             }),
             ProgramStep::Tangent,
-            ProgramStep::ArcTo(ProgramArcData::End {
-                target: ProgramTarget::StartArriving,
-            }),
+            ProgramStep::TangentArcTo(ProgramTarget::StartArriving),
         ],
     };
     let (doc, p) = insert(
         doc,
         Node::Profile(ProfileProgram {
-            loops: vec![LoopProgram::Chain(steps).into()],
+            loops: vec![LoopProgram::Chain(steps)],
             ids: Vec::new(),
             on: None,
         }),
@@ -76,7 +74,6 @@ fn prism(doc: ProfileDoc, rim: Rim) -> (ProfileDoc, RecipeNodeId) {
         Node::Extrude {
             profile: p.into(),
             distance: len(1.0),
-            slide: editor_core::straight(),
         },
     )
 }

@@ -183,14 +183,12 @@ pub(crate) fn uv_of(
 
 /// Whether the chart wraps in u / v — where a wrapping ring image is
 /// seam-dependent (module docs).
-pub(crate) fn periodic(surface: &Surface<f64>) -> (bool, bool) {
+fn periodic(surface: &Surface<f64>) -> (bool, bool) {
     match surface {
         Surface::Plane { .. } => (false, false),
         Surface::Cylinder { .. }
-        | Surface::Cone(_)
+        | Surface::Cone { .. }
         | Surface::Sphere { .. }
-        | Surface::EllipticCylinder { .. }
-        | Surface::Spheroid { .. }
         | Surface::Spindle { .. } => (true, false),
         Surface::Torus { .. } => (true, true),
         // The conservative answer for a chart this module cannot
@@ -235,8 +233,17 @@ pub(crate) fn image(
     ring: &[Point3<f64>],
     band: Band,
 ) -> Result<Image, OuternessRefusal> {
+    let (per_u, per_v) = periodic(surface);
     let mut poly: Vec<Point2<f64>> = Vec::with_capacity(ring.len());
-    let lifted = |prev, uv| lifted(surface, prev, uv);
+    let lifted = |prev: Point2<f64>, mut uv: Point2<f64>| {
+        if per_u {
+            uv.x = unwrap(prev.x, uv.x)?;
+        }
+        if per_v {
+            uv.y = unwrap(prev.y, uv.y)?;
+        }
+        Ok(uv)
+    };
     for &p in ring {
         let uv = uv_of(surface, p, Some(band)).ok_or(OuternessRefusal::NotOnChart)?;
         poly.push(match poly.last() {
@@ -258,87 +265,6 @@ pub(crate) fn image(
     let turns = |d: f64| (d / turn).round() as i32;
     let winding = (turns(closed.x - first.x), turns(closed.y - first.y));
     Ok(Image { poly, winding })
-}
-
-/// `uv` on the branch of each of `surface`'s angles that is continuous with
-/// `prev` ([`unwrap`]).
-fn lifted(
-    surface: &Surface<f64>,
-    prev: Point2<f64>,
-    mut uv: Point2<f64>,
-) -> Result<Point2<f64>, OuternessRefusal> {
-    let (per_u, per_v) = periodic(surface);
-    if per_u {
-        uv.x = unwrap(prev.x, uv.x)?;
-    }
-    if per_v {
-        uv.y = unwrap(prev.y, uv.y)?;
-    }
-    Ok(uv)
-}
-
-/// **The parameters that a walk of `carrier` over `(t0, t1)` stops at**,
-/// ascending, both ends among them. A rational curve of degree `p` meets a
-/// plane at most `p` times in a knot span, so it goes at most `p + 1` half
-/// turns round any axis there, and the walk steps `8(p + 1)` times a span.
-pub(crate) fn walk(carrier: &Curve3<f64>, (t0, t1): (f64, f64)) -> Vec<f64> {
-    let (inner, degree): (Vec<f64>, usize) = match carrier {
-        Curve3::Nurbs(net) => {
-            let knots = net.knot_values();
-            let inner = knots.breakpoints().filter(|&t| t0 < t && t < t1);
-            (inner.collect(), knots.degree())
-        }
-        _ => (Vec::new(), 2),
-    };
-    let breaks: Vec<f64> = [t0].into_iter().chain(inner).chain([t1]).collect();
-    let steps = u32::try_from(8 * (degree + 1)).unwrap_or(u32::MAX);
-    let within = |span: &[f64]| {
-        let (from, step) = (span[0], (span[1] - span[0]) / f64::from(steps));
-        (0..steps).map(move |k| from + step * f64::from(k))
-    };
-    breaks.windows(2).flat_map(within).chain([t1]).collect()
-}
-
-/// **The chart samples of `carrier` over `(t0, t1)`, lifted in runs**, each
-/// run continuous in every angle. A curve through a pole or an apex has no
-/// azimuth there, and its runs are the stretches beside it.
-///
-/// Where a step of the [`walk`] is too long to lift it is halved, down to
-/// `2⁻³⁰` of itself, which only a curve through a pole outlasts.
-pub(crate) fn lifted_runs(
-    surface: &Surface<f64>,
-    carrier: &Curve3<f64>,
-    trim: (f64, f64),
-    band: Band,
-) -> Vec<Vec<Point2<f64>>> {
-    let mut runs: Vec<Vec<Point2<f64>>> = Vec::new();
-    // The run being walked, and the parameter it has reached.
-    let mut run: Vec<Point2<f64>> = Vec::new();
-    let mut from = trim.0;
-    for next in walk(carrier, trim) {
-        let least = (next - from) * geom_core::pow2(-30);
-        let mut ahead = vec![next];
-        while let Some(&t) = ahead.last() {
-            let read = uv_of(surface, carrier.eval(t), Some(band));
-            let lift = read.map(|uv| run.last().map_or(Ok(uv), |&prev| lifted(surface, prev, uv)));
-            match (lift, read) {
-                (Some(Ok(uv)), _) => run.push(uv),
-                (Some(Err(_)), _) if t - from > least => {
-                    ahead.push(geom::mid_param(from, t));
-                    continue;
-                }
-                (_, beyond) => {
-                    runs.push(core::mem::take(&mut run));
-                    run.extend(beyond);
-                }
-            }
-            from = t;
-            ahead.pop();
-        }
-    }
-    runs.push(run);
-    runs.retain(|run| !run.is_empty());
-    runs
 }
 
 /// **A piece of a ring as it is met turning about an axis**: a ball that
@@ -378,11 +304,6 @@ const SWEPT_HALF: f64 = 0.01;
 
 /// How often an edge is halved for [`swept`]: past it a piece is as good as
 /// it gets.
-///
-/// **Part of the construction, and no cap** (`docs/DESIGN.md` `[failure]`):
-/// a piece left wider narrows the gaps between the rings, and so can move
-/// the azimuth a chart's seam is laid at ([`clear_azimuth`]). A piece still
-/// not shown clear of the axis there answers `None`, which refuses the face.
 const SWEPT_DEPTH: u32 = 12;
 
 /// **What the edge `carrier` over `span` sweeps about the axis of
@@ -763,14 +684,14 @@ mod tests {
                 ),
                 radius: geom::Radius::fixture(0.5, geom_core::Tol::witness()),
             },
-            Surface::Cone(geom::Cone::at_apex(
-                geom::Frame::new(
+            Surface::Cone {
+                frame: geom::Frame::new(
                     Point3::new(0.0, 0.0, 1.0),
                     Vec3::new(0.0, 0.0, -1.0),
                     Vec3::new(1.0, 0.0, 0.0),
                 ),
-                geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
-            )),
+                half_angle: geom::HalfAngle::fixture(core::f64::consts::FRAC_PI_4),
+            },
             Surface::Sphere {
                 frame: geom::Frame::new(
                     Point3::new(-1.0, 0.0, 0.5),

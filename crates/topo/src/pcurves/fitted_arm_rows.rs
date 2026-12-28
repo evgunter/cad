@@ -110,9 +110,7 @@ fn a_split_child_of_a_fit_is_checked_over_its_own_span() {
 }
 
 /// The same net read as a fit and as a stated net, decided at a joint
-/// whose predecessor exits at `entry + offset`: the two verdicts. The entry
-/// is the chart's corner `(1, 1)`, so an offset runs inward: a step off the
-/// chart is measured nowhere.
+/// whose predecessor exits at `entry + offset`: the two verdicts.
 fn joint_gap_reads(
     at: Band,
     offset: impl Fn(Point2<f64>, Band) -> Point2<f64>,
@@ -158,7 +156,7 @@ fn joint_gap_reads(
 fn a_joint_gap_at_a_fit_is_the_lanes_frontier() {
     let narrow = Band::new(band().zero(), 1.5 * band().zero()).unwrap();
     let (fit, stated) = joint_gap_reads(narrow, |entry, b| {
-        Point2::new(entry.x - b.escalate() - 0.25 * b.zero(), entry.y)
+        Point2::new(entry.x + b.escalate() + 0.25 * b.zero(), entry.y)
     });
     assert!(
         matches!(fit, Err(super::decision::PinMiss::FitGap)),
@@ -169,10 +167,10 @@ fn a_joint_gap_at_a_fit_is_the_lanes_frontier() {
         "the same gap at a stated net is the body's: {stated:?}"
     );
     let (fit, stated) = joint_gap_reads(band(), |entry, b| {
-        Point2::new(entry.x - b.escalate() - 0.5 * b.zero(), entry.y)
+        Point2::new(entry.x + b.escalate() + 0.5 * b.zero(), entry.y)
     });
     assert!(
-        matches!(fit, Err(super::decision::PinMiss::Escalated(..))),
+        matches!(fit, Err(super::decision::PinMiss::Escalated(_))),
         "a gap whose allowance leaves it in the sliver is undecided: {fit:?}"
     );
     assert!(
@@ -339,14 +337,8 @@ fn a_stored_fits_refusal_is_the_lanes_gap_under_either_label() {
         "one fit, one refusal"
     );
     assert!(
-        matches!(
-            as_stated,
-            PcurveCertifyError::Escalated {
-                check: geom_brep::PcurveCheck::GeneralLane,
-                ..
-            }
-        ),
-        "undecided at the lane: {as_stated:?}"
+        matches!(as_stated, PcurveCertifyError::NoGeneralLane { .. }),
+        "the lane's gap: {as_stated:?}"
     );
 }
 
@@ -391,7 +383,7 @@ fn a_fit_arriving_at_a_joint_is_charged_its_allowance() {
     let narrow = Band::new(band().zero(), 1.5 * band().zero()).unwrap();
     let d = narrow.escalate() + 0.25 * narrow.zero();
     let entering = Pcurve::General(Arc::new(
-        fit.net().unwrap().map_points(|p| Point2::new(p.x - d, p.y)),
+        fit.net().unwrap().map_points(|p| Point2::new(p.x + d, p.y)),
     ));
     let read = |arrived| {
         super::decision::decide_plain_joint_from(
@@ -559,7 +551,7 @@ fn a_described_fit_is_refused_at_the_description_door() {
     let (carrier, t0, t1) = super::half_edge_carrier(&body, diagonal).unwrap();
     let spec = geom_brep::EdgeCurveSpec {
         description: geom_brep::EdgeDescriptionSpec::chart_image(surface, row.pcurve().clone()),
-        carrier: geom_brep::StatedCurve::new(carrier),
+        carrier,
         param_start: t0,
         param_end: t1,
     };

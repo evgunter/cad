@@ -39,7 +39,6 @@ fn cube(r: &mut Recorder) -> editor_core::RecipeNodeId {
     r.insert(Node::Extrude {
         profile: p.into(),
         distance: len(1.0),
-        slide: editor_core::straight(),
     })
 }
 
@@ -67,7 +66,6 @@ fn scene(exchanged: bool) -> CorpusDoc {
     let floor = r.insert(Node::Extrude {
         profile: floor_p.into(),
         distance: len(FLOOR_H),
-        slide: editor_core::straight(),
     });
     let top = || Operand::select(floor, vec![fname(floor, RoleSeg::Cap(CapEnd::End))]);
 

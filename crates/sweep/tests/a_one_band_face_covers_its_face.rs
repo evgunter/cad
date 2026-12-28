@@ -172,7 +172,7 @@ fn a_one_band_frustum_covers_short_of_its_apex() {
         Revolution::Full,
         Tol::witness(),
     );
-    let (lo, hi) = cover_y("frustum", &frustum, |s| matches!(s, Surface::Cone(_)));
+    let (lo, hi) = cover_y("frustum", &frustum, |s| matches!(s, Surface::Cone { .. }));
     assert!(
         lo >= -SLACK && hi <= 1.0 + SLACK,
         "frustum's cover y ∈ [{lo}, {hi}], its rims at 0 and 1, its apex at 2"

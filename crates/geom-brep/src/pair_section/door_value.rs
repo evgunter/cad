@@ -13,24 +13,18 @@
 //!   meet the double cone in circles about the common axis, each one
 //!   loop, the whole circle ([`ClassCarrier::Closed`]), winding about the
 //!   cone (it meets every generator once) and, for a torus, about the
-//!   torus too, as a coaxial cylinder's parallels do. The closed form
-//!   reads its rows at the bounded side's ball levered from the apex,
-//!   which holds every circle, whatever the region. A crossing circle is
-//!   listed whatever the region. A tangent circle is classification data
-//!   ([`ClassCarrier::Tangent`]), and it is listed, and the reach row that
-//!   decided it stands among the section's verdicts, only where the
-//!   region is not decided clear of the circle's own ball
-//!   ([`super::locus_listed`]), each circle with its own row: one past
-//!   the region lies past every face the operation holds. A partner
-//!   through the apex (a root station at it, decided `Zero`) is an apex
-//!   touch, the cone's form definite on the partner's tangent plane there
-//!   (a sphere centred on the axis is square to it at the apex): a point
-//!   with no carrier ([`NoCarrier::ApexTouch`]), its station's margin the
-//!   apex coincidence, named by that row
-//!   ([`Coincident::SphereThroughApex`],
-//!   `SectionPoseRead::ConeSphereStation`;
-//!   [`Coincident::TorusThroughApex`],
-//!   `SectionPoseRead::ConeTorusStation`), listed whatever the region.
+//!   torus too, as a coaxial cylinder's parallels do. Every circle lies
+//!   on the bounded side, so all are listed whatever the region. The
+//!   closed form reads its rows at that side's ball levered from the
+//!   apex, the reach of every circle. A tangent circle is classification
+//!   data ([`ClassCarrier::Tangent`]), its reach row among the section's
+//!   verdicts. A partner through the apex (a root station at it, decided
+//!   `Zero`) is an apex touch, the cone's form definite on the partner's
+//!   tangent plane there (a sphere centred on the axis is square to it at
+//!   the apex): a point with no carrier ([`NoCarrier::ApexTouch`]), its
+//!   station's margin the apex coincidence, named by that row
+//!   ([`Coincident::SphereThroughApex`], `SectionPoseRead::ConeSphereStation`;
+//!   [`Coincident::TorusThroughApex`], `SectionPoseRead::ConeTorusStation`).
 //! - **Two cones of one aperture on parallel axes**
 //!   ([`ClosedDoor::ConeConeParallel`]) meet in one plane's conic on
 //!   either ([`super::cones::parallel_plane`]: the plane computed, its
@@ -53,7 +47,7 @@
 use geom::{Curve3, Surface};
 use geom_core::{Band, Decide, Point3, Real, Sign};
 
-use super::cylinders::closed_form_ball;
+use super::cylinders::{Occupant, RegionPlacement, closed_form_ball, placement};
 use super::{
     ClassCarrier, ClosedDoor, Coincident, ComponentEnds, ComponentShape, Components, NoCarrier,
     PairPose, PairSection, PairSide, SectionComponent, SectionDecision, ZeroVerdict, side_ball,
@@ -61,8 +55,8 @@ use super::{
 use crate::ExtentBall;
 use crate::extent::Reach;
 use crate::intersect::{
-    BOTH_NAPPES, CoaxialConeRows, ConeSphereSection, OpenConic, PlaneConeSection, SectionError,
-    SectionPoseRead, cone_sphere_section_read, cone_torus_section_read, plane_cone_section_read,
+    CoaxialConeRows, ConeSphereSection, OpenConic, PlaneConeSection, SectionError, SectionPoseRead,
+    cone_sphere_section_read, cone_torus_section_read, plane_cone_section_read,
 };
 
 /// **What a pair the value reads elsewhere was listed from**: the
@@ -117,9 +111,8 @@ impl ClosedDoor {
     /// asked of: `None` for a door that lists no components (two planes,
     /// and a pair no reading classifies), which stay read elsewhere.
     /// `region` is the operation's: the parallel cones' conic is read over
-    /// it; the coaxial doors read their rows at their bounded side's
-    /// ball, and `region` only to list a tangent circle where it is not
-    /// decided clear of it (module docs).
+    /// it; the coaxial doors read their bounded side's ball and do not
+    /// read it.
     ///
     /// # Errors
     ///
@@ -136,10 +129,10 @@ impl ClosedDoor {
     ) -> Option<Result<PairSection<T>, SectionError>> {
         match *self {
             Self::ConeSphereCoaxial { cone } => {
-                Some(coaxial(self, (a, b), cone, Partner::Sphere, region, band))
+                Some(coaxial(self, (a, b), cone, Partner::Sphere, band))
             }
             Self::ConeTorusCoaxial { cone } => {
-                Some(coaxial(self, (a, b), cone, Partner::Torus, region, band))
+                Some(coaxial(self, (a, b), cone, Partner::Torus, band))
             }
             Self::ConeConeParallel => Some(
                 region
@@ -166,13 +159,12 @@ fn coaxial<T: Decide>(
     (a, b): (&Surface<T>, &Surface<T>),
     cone_side: PairSide,
     partner: Partner,
-    region: Option<ExtentBall<T>>,
     band: Band,
 ) -> Result<PairSection<T>, SectionError> {
     let (cone, other) = (cone_side.of([a, b]), cone_side.other().of([a, b]));
-    let apex = cone.cone().map_or_else(
+    let apex = cone.frame().map_or_else(
         || unreachable!("a coaxial door reads its cone"),
-        geom::Cone::apex,
+        |f| f.origin(),
     );
     let ball = side_ball(other);
     let lever = ball.lever_from(apex);
@@ -200,8 +192,7 @@ fn coaxial<T: Decide>(
                 )
             }
             Partner::Torus => {
-                let (section, rows) =
-                    cone_torus_section_read(cone, other, &BOTH_NAPPES, lever, band)?;
+                let (section, rows) = cone_torus_section_read(cone, other, lever, band)?;
                 (
                     section.crossing,
                     section.tangent,
@@ -210,23 +201,14 @@ fn coaxial<T: Decide>(
                 )
             }
         };
-    // Each tangent circle beside the row that decided it, one per circle
-    // in the same order (`CoaxialConeRows::tangent`): a circle the region
-    // is decided clear of is not listed, and its tangency goes with it.
-    // The rows stay read at the side's ball.
-    debug_assert_eq!(
-        tangent.len(),
-        rows.tangent.len(),
-        "the closed form decides one reach row per tangent circle"
-    );
-    let (tangent, mut decided): (Vec<_>, Vec<ZeroVerdict>) = tangent
-        .into_iter()
-        .zip(rows.tangent.iter().map(|&margin| ZeroVerdict {
+    let mut decided: Vec<ZeroVerdict> = rows
+        .tangent
+        .iter()
+        .map(|&margin| ZeroVerdict {
             decision: SectionDecision::Tangency(row),
             margin,
-        }))
-        .filter(|(c, _)| super::locus_listed(region, closed_form_ball(c), band))
-        .unzip();
+        })
+        .collect();
     let mut components: Vec<SectionComponent<T>> = crossing
         .into_iter()
         .map(|c| ring(ClassCarrier::Closed(c)))
@@ -281,9 +263,9 @@ fn parallel<T: Decide>(
     }
     let (section, _) = plane_cone_section_read(&plane.site, a, &Reach::Ball(region), band)?;
     let apex = |s: &Surface<T>| {
-        s.cone().map_or_else(
+        s.frame().map_or_else(
             || unreachable!("two cones read their apexes"),
-            geom::Cone::apex,
+            |f| f.origin(),
         )
     };
     let lever = region.lever_from(apex(a)).max(region.lever_from(apex(b)));
@@ -306,7 +288,8 @@ fn parallel<T: Decide>(
         (
             PlaneConeSection::TiltedEllipse(c) | PlaneConeSection::AxisNormalCircle(c),
             Sign::Negative,
-        ) => super::locus_listed(Some(region), closed_form_ball(c), band)
+        ) => (placement(Occupant::ball(closed_form_ball(c)), region, band)
+            != RegionPlacement::Outside)
             .then(|| {
                 SectionComponent::closed_form(
                     ComponentShape::Loop,

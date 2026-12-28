@@ -45,7 +45,10 @@ fn cyl(r: f64, z0: f64, z1: f64) -> Body<f64> {
     let profile = Profile::new(plane, vec![lp.into()]).validate(tol).unwrap();
     extrude(
         &profile,
-        Extrusion::straight(z1 - z0, ExtrudeSide::Along),
+        Extrusion::Distance {
+            depth: z1 - z0,
+            side: ExtrudeSide::Along,
+        },
         tol,
     )
     .unwrap()
@@ -620,8 +623,8 @@ fn the_join_dispatchs_refusal_says_what_it_actually_wires() {
     // face where the plane holds its axis or stands square to it — so
     // the sentence does not claim the wider SECTION-FRAME dispatch's
     // pairs as join arms.
-    let wired = "every meeting is a plane against a plane, cylinder, elliptic cylinder, \
-                 sphere, cone, or torus whose axis it holds or is square to";
+    let wired = "every meeting is a plane against a plane, cylinder, sphere, cone, or torus \
+                 whose axis it holds or is square to";
     assert!(
         msg.contains(wired),
         "the refusal does not state what that dispatch wires: {msg}"

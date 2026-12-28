@@ -470,7 +470,6 @@ fn per_member_assembles(reversed: bool) -> (ProfileDoc, RecipeNodeId, RecipeNode
         Node::Extrude {
             profile: profile.into(),
             distance: depth,
-            slide: editor_core::straight(),
         },
     );
     let (doc, slab) = insert(
@@ -478,7 +477,6 @@ fn per_member_assembles(reversed: bool) -> (ProfileDoc, RecipeNodeId, RecipeNode
         Node::Extrude {
             profile: profile.into(),
             distance: fixture::len(0.25),
-            slide: editor_core::straight(),
         },
     );
     let (doc, lid) = fixture::copy_of(
@@ -562,7 +560,6 @@ fn a_count_edit_serves_the_first_members_from_the_memo() {
         Node::Extrude {
             profile: profile.into(),
             distance: depth,
-            slide: editor_core::straight(),
         },
     );
     let doc = fixture::yielded(doc, tall);

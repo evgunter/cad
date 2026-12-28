@@ -387,7 +387,6 @@ fn free_form(r: &mut Recorder, side: f64) -> RecipeNodeId {
                 }],
             })
             .collect(),
-        matching: editor_core::LoftMatch::InOrder,
         v_degree: Formula::count(2),
         first_id: None,
     })

@@ -84,7 +84,10 @@ fn extruded(
     tol: Tol,
 ) -> Body<f64> {
     let profile = Profile::new(plane, loops).validate(tol).unwrap();
-    let along = Extrusion::straight(depth, ExtrudeSide::Along);
+    let along = Extrusion::Distance {
+        depth,
+        side: ExtrudeSide::Along,
+    };
     extrude(&profile, along, tol).unwrap().body.into_body()
 }
 

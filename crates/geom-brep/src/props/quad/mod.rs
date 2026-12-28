@@ -7,11 +7,10 @@
 //!
 //! # The lanes
 //!
-//! Six engines; each one's docs carry its rule and its honesty pads:
+//! Five engines; each one's docs carry its rule and its honesty pads:
 //!
 //! - [`rotational`]: [`rotational_cut_face_rounds`], a face on a chart
-//!   of revolution (the cylinder, the sphere, the torus, and the elliptic
-//!   cylinder, a cylinder stretched) with a curved
+//!   of revolution (the cylinder, the sphere, the torus) with a curved
 //!   trim, by the Green form
 //!   on its harmonic pcurves (on the transcendental-free trig enclosures,
 //!   `props::trig`) and its projected ones (on the curved rims' Taylor
@@ -25,18 +24,12 @@
 //!   per-span Newton–Cotes, with composite rounds behind it;
 //! - [`rational`]: `rational_patch`, the same rectangle through the
 //!   quotient statement;
-//! - [`patch`]: [`ScrewPatch`], the same rectangle on a wall that a screw
-//!   sweeps, from its flat section and one span of its turn;
 //! - [`trimmed`]: [`trimmed_patch_face_rounds`], whose region is what a
 //!   face's chart IMAGE bounds rather than a rectangle of its chart: a
 //!   second Green-form boundary integral, on the image's chord polygon,
 //!   on a polynomial chart or on a rational one: exactly in `v` where
 //!   its weights are constant along `v` (or, transposed, along `u`), by
 //!   a composite inner rule where they vary both ways.
-//!
-//! A spheroid's face takes none of them: it is read on its sphere
-//! ([`super::spheroid_face_rounds`]), and `spheroid_rim` is what an edge
-//! of it adds to its area.
 //!
 //! What they share has its own homes: [`run`] (the rounds, the stop and
 //! the answer, [`Run`]), [`net`] (the patch substrate, [`PatchNet`]),
@@ -82,11 +75,7 @@ mod rational;
 mod rotational;
 mod run;
 pub use run::QuadRead;
-mod series;
-pub(super) mod spheroid_rim;
-mod strip;
 mod trimmed;
-mod wall;
 
 pub use area::boundary_chord_perimeter_lo;
 
@@ -96,19 +85,18 @@ pub use green::bspline_green_integral;
 pub use net::{PatchNet, RVec3};
 #[cfg(any(test, feature = "test-support"))]
 pub use patch::nurbs_patch_face;
-pub use patch::{ScrewPatch, nurbs_patch_face_cells, nurbs_patch_face_rounds};
+pub use patch::{nurbs_patch_face_cells, nurbs_patch_face_rounds};
 pub use rotational::{
     ChartPlaceQ, ChartTermQ, EdgeTermQ, EnteredFaceQ, FramedQ, HarmChan, ProjectedEdgeQ,
-    RegionClaimQ, RegionMemberQ, RotationalChartQ, RotationalFaceQ, SpiricWallQ, TrimEdgeQ,
-    UnplacedFaceQ, region_cover_by_area, region_cover_by_count, rotational_cut_face_rounds,
-    rotational_material_sign,
+    RotationalChartQ, RotationalFaceQ, SpiricWallQ, TrimEdgeQ, UnplacedFaceQ,
+    rotational_cut_face_rounds, rotational_material_sign,
 };
 #[cfg(any(test, feature = "test-support"))]
 pub use rotational::{LaneWork, lane_work_by};
 #[cfg(any(test, feature = "test-support"))]
 pub use run::rounds_run_by;
 pub use run::{
-    Accept, CellRead, CellRounds, CellsRun, FLOOR_SHARE, FaceCutBounds, HeldFace,
+    Accept, CellRead, CellRounds, CellsRun, FLOOR_SHARE, FaceCutBounds, HeldArea,
     KERNEL_QUESTION_WORK, LaneEnd, LaneRun, LaneStop, RoundWindow, batch_end, cell_face_extent,
     mean_boundary_displacement, narrower, work_spent_by, yield_rank,
 };

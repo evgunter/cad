@@ -9,10 +9,10 @@ use crate::blocks::{block, block_on};
 use crate::fixture::{self, ang, insert, len};
 use editor_core::{
     Bodies, BodyRead, BooleanValue, CancelToken, EntityKind, EvalOptions, Evaluation, Formula,
-    GeomPred, Lean, LeanSet, LeanUnread, LoopEntry, LoopProgram, NamePat, Node, Operand,
-    ProfileDoc, ProfileProgram, ProgramArcData, ProgramStep, ProgramTarget, RecipeNodeId,
-    SelectRefusal, SelectionRead, Selector, StableName, SurfaceKindSet, ValuePayload, all_edges,
-    all_faces, evaluate, face_carrier_kind, face_frame, select_where,
+    GeomPred, Lean, LeanSet, LeanUnread, LoopProgram, NamePat, Node, Operand, ProfileDoc,
+    ProfileProgram, ProgramArcData, ProgramStep, ProgramTarget, RecipeNodeId, SelectRefusal,
+    SelectionRead, Selector, StableName, SurfaceKindSet, ValuePayload, all_edges, all_faces,
+    evaluate, face_carrier_kind, face_frame, select_where,
 };
 use geom::{Surface, SurfaceKind};
 use geom_core::{Band, Interval, Point3, Tol, UnitVec3, Vec3};
@@ -47,7 +47,7 @@ fn faces() -> Selector {
 }
 
 /// `loops` as a profile, extruded `by`.
-fn extruded(loops: Vec<LoopEntry<Formula>>, by: f64) -> (ProfileDoc, RecipeNodeId) {
+fn extruded(loops: Vec<LoopProgram<Formula>>, by: f64) -> (ProfileDoc, RecipeNodeId) {
     let (doc, profile) = insert(
         doc(),
         Node::Profile(ProfileProgram {
@@ -61,7 +61,6 @@ fn extruded(loops: Vec<LoopEntry<Formula>>, by: f64) -> (ProfileDoc, RecipeNodeI
         Node::Extrude {
             profile: profile.into(),
             distance: len(by),
-            slide: editor_core::straight(),
         },
     )
 }
@@ -147,7 +146,7 @@ fn counts(ev: &Evaluation<f64>, at: RecipeNodeId, pull: &StableName) -> [usize; 
 #[test]
 fn a_boxs_walls_are_parallel_and_its_caps_are_not() {
     let (doc, cube) = extruded(
-        vec![polygon(&[(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)]).into()],
+        vec![polygon(&[(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)])],
         1.0,
     );
     let ev = eval(&doc);
@@ -186,7 +185,12 @@ fn a_boxs_walls_are_parallel_and_its_caps_are_not() {
 /// A block 1 m high whose right wall runs in by `draft` over that height.
 fn drafted(draft: f64) -> (ProfileDoc, RecipeNodeId) {
     extruded(
-        vec![polygon(&[(0.0, 0.0), (1.0, 0.0), (1.0 - draft, 1.0), (0.0, 1.0)]).into()],
+        vec![polygon(&[
+            (0.0, 0.0),
+            (1.0, 0.0),
+            (1.0 - draft, 1.0),
+            (0.0, 1.0),
+        ])],
         0.5,
     )
 }
@@ -249,7 +253,7 @@ fn leaning_back_is_certain_as_soon_as_against_is() {
     let t = Tol::witness().get();
     // The strip runs `1 − cos` of the angle it overruns by.
     let overrun = (t.eps * (1.0 + t.k)).sqrt();
-    let (doc, rod) = extruded(vec![keyhole(overrun.cos(), overrun.sin()).into()], 2.0);
+    let (doc, rod) = extruded(vec![keyhole(overrun.cos(), overrun.sin())], 2.0);
     let ev = eval(&doc);
     let flat = facing(&ev, rod, [0.0, -1.0, 0.0]);
     let round = |leans: &[Lean]| {
@@ -277,19 +281,16 @@ fn leaning_back_is_certain_as_soon_as_against_is() {
 fn a_pockets_walls_lean_by_the_material_normal() {
     let notch = |mouth: f64| {
         let (doc, body) = extruded(
-            vec![
-                polygon(&[
-                    (0.0, 0.0),
-                    (4.0, 0.0),
-                    (4.0, 3.0),
-                    (2.0 + mouth, 3.0),
-                    (2.5, 1.0),
-                    (1.5, 1.0),
-                    (2.0 - mouth, 3.0),
-                    (0.0, 3.0),
-                ])
-                .into(),
-            ],
+            vec![polygon(&[
+                (0.0, 0.0),
+                (4.0, 0.0),
+                (4.0, 3.0),
+                (2.0 + mouth, 3.0),
+                (2.5, 1.0),
+                (1.5, 1.0),
+                (2.0 - mouth, 3.0),
+                (0.0, 3.0),
+            ])],
             1.0,
         );
         let ev = eval(&doc);
@@ -330,7 +331,7 @@ fn a_pockets_walls_lean_by_the_material_normal() {
 #[test]
 fn a_pull_is_the_way_its_face_faces() {
     let (doc, ring) = revolved(
-        vec![polygon(&[(1.0, 0.0), (2.0, 0.0), (2.0, 1.0), (1.0, 1.0)]).into()],
+        vec![polygon(&[(1.0, 0.0), (2.0, 0.0), (2.0, 1.0), (1.0, 1.0)])],
         core::f64::consts::TAU,
     );
     let ev = eval(&doc);
@@ -361,7 +362,7 @@ fn a_pull_is_the_way_its_face_faces() {
 fn keyhole(half: f64, below: f64) -> LoopProgram<Formula> {
     let pt = |x: f64, y: f64| [len(x), len(y)];
     LoopProgram::Chain(vec![
-        ProgramStep::Start(pt(-half, -below)),
+        ProgramStep::At(pt(-half, -below)),
         ProgramStep::LineTo(ProgramTarget::Point(pt(half, -below))),
         ProgramStep::ArcTo(ProgramArcData::Center {
             c: pt(0.0, 0.0),
@@ -382,7 +383,7 @@ fn a_round_wall_answers_for_its_face_alone() {
         (0.75_f64.sqrt(), 0.5, [1, 0, 2, 1]),
         (0.75_f64.sqrt(), -0.5, [1, 1, 2, 0]),
     ] {
-        let (doc, rod) = extruded(vec![keyhole(half, below).into()], 2.0);
+        let (doc, rod) = extruded(vec![keyhole(half, below)], 2.0);
         let ev = eval(&doc);
         let flat = facing(&ev, rod, [0.0, -1.0, 0.0]);
         let mut got = counts(&ev, rod, &flat);
@@ -410,7 +411,7 @@ fn a_round_wall_answers_for_its_face_alone() {
 fn an_overrun_silhouette_is_read_to_second_order() {
     let eps = Tol::witness().get().eps;
     for (overrun, both) in [((0.5 * eps).sqrt(), false), (10.0 * eps.sqrt(), true)] {
-        let (doc, rod) = extruded(vec![keyhole(overrun.cos(), overrun.sin()).into()], 2.0);
+        let (doc, rod) = extruded(vec![keyhole(overrun.cos(), overrun.sin())], 2.0);
         let ev = eval(&doc);
         let flat = facing(&ev, rod, [0.0, -1.0, 0.0]);
         let found = ask(&ev, rod, &flat, Lean::Both).unwrap();
@@ -422,7 +423,7 @@ fn an_overrun_silhouette_is_read_to_second_order() {
 /// runs between.
 fn rounded(of: impl Fn([f64; 3], [f64; 3]) -> bool) -> (ProfileDoc, RecipeNodeId) {
     let (doc, cube) = extruded(
-        vec![polygon(&[(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)]).into()],
+        vec![polygon(&[(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)])],
         1.0,
     );
     let ev = eval(&doc);
@@ -452,11 +453,11 @@ fn rounded(of: impl Fn([f64; 3], [f64; 3]) -> bool) -> (ProfileDoc, RecipeNodeId
 }
 
 /// A turn about no axis of the world's, and a step away.
-fn turn() -> geom_core::RigidMotion<f64> {
-    editor_core::test_support::pose(
-        [[0.36, 0.48, -0.8], [-0.8, 0.6, 0.0], [0.48, 0.64, 0.6]],
-        [310.3, -120.7, 77.1],
-    )
+fn turn() -> editor_core::Frame {
+    editor_core::Frame {
+        columns: [[0.36, 0.48, -0.8], [-0.8, 0.6, 0.0], [0.48, 0.64, 0.6]],
+        translation: [310.3, -120.7, 77.1],
+    }
 }
 
 /// **A blend tangent to a wall leans one way**: a roll along a top edge
@@ -502,7 +503,7 @@ fn a_spline_wall_refuses_by_kind() {
         insert(
             doc,
             Node::Profile(ProfileProgram {
-                loops: vec![LoopProgram::rectangle(0.0, 0.0, s, s).unwrap().into()],
+                loops: vec![LoopProgram::rectangle(0.0, 0.0, s, s).unwrap()],
                 ids: Vec::new(),
                 on: None,
             }),
@@ -522,7 +523,6 @@ fn a_spline_wall_refuses_by_kind() {
                     by: len(1.0),
                 }],
             }],
-            matching: editor_core::LoftMatch::InOrder,
             v_degree: Formula::count(1),
             first_id: None,
         },
@@ -570,7 +570,7 @@ fn body(ev: &Evaluation<f64>, at: RecipeNodeId) -> &topo::Body<f64> {
 }
 
 /// `loops` revolved `angle` about the upright axis.
-fn revolved(loops: Vec<LoopEntry<Formula>>, angle: f64) -> (ProfileDoc, RecipeNodeId) {
+fn revolved(loops: Vec<LoopProgram<Formula>>, angle: f64) -> (ProfileDoc, RecipeNodeId) {
     let (doc, profile) = insert(
         doc(),
         Node::Profile(ProfileProgram {
@@ -599,13 +599,13 @@ fn chart(surface: &Surface<f64>, x: Point3<f64>) -> (f64, f64) {
     let (h, p, q) = (d.dot(a), d.dot(u), d.dot(a.cross(u)));
     let v = match surface {
         Surface::Cylinder { .. } => h,
-        Surface::Cone(cone) => h / cone.slope().cos(),
+        Surface::Cone { half_angle, .. } => h / half_angle.cos(),
         Surface::Sphere { radius, .. } => (h / radius.get()).clamp(-1.0, 1.0).asin(),
         Surface::Torus { ring, .. } => h.atan2(p.hypot(q) - ring.major_radius()),
         _ => panic!("not a surface of revolution"),
     };
     // A cone's `v < 0` nappe is charted from the other side of its axis.
-    let round = if matches!(surface, Surface::Cone(_)) && h < 0.0 {
+    let round = if matches!(surface, Surface::Cone { .. }) && h < 0.0 {
         (-q).atan2(-p)
     } else {
         q.atan2(p)
@@ -721,25 +721,20 @@ fn the_bounds_hold_the_marched_run() {
     let (doc, profile) = insert(
         doc(),
         Node::Profile(ProfileProgram {
-            loops: vec![
-                LoopProgram::Chain(vec![
-                    ProgramStep::Start(pt(1.0, 0.0)),
-                    line(3.0, 0.0),
-                    // A cylinder, a torus bulging, a cone, a torus hollow and
-                    // a sphere about the axis.
-                    line(3.0, 1.0),
-                    ProgramStep::Tangent,
-                    ProgramStep::ArcTo(ProgramArcData::End {
-                        target: ProgramTarget::Point(pt(2.5, 1.5)),
-                    }),
-                    line(2.0, 2.5),
-                    arc((2.0, 2.8), (1.7, 2.8)),
-                    line(1.0, 2.8),
-                    arc((0.0, 2.8), (0.96, 2.52)),
-                    ProgramStep::LineTo(ProgramTarget::Start),
-                ])
-                .into(),
-            ],
+            loops: vec![LoopProgram::Chain(vec![
+                ProgramStep::At(pt(1.0, 0.0)),
+                line(3.0, 0.0),
+                // A cylinder, a torus bulging, a cone, a torus hollow and
+                // a sphere about the axis.
+                line(3.0, 1.0),
+                ProgramStep::Tangent,
+                ProgramStep::TangentArcTo(ProgramTarget::Point(pt(2.5, 1.5))),
+                line(2.0, 2.5),
+                arc((2.0, 2.8), (1.7, 2.8)),
+                line(1.0, 2.8),
+                arc((0.0, 2.8), (0.96, 2.52)),
+                ProgramStep::LineTo(ProgramTarget::Start),
+            ])],
             ids: Vec::new(),
             on: None,
         }),
@@ -824,7 +819,7 @@ fn the_bounds_hold_the_marched_run() {
 #[test]
 fn a_pull_turns_into_each_copys_own_frame() {
     let (doc, cube) = extruded(
-        vec![polygon(&[(1.0, 0.0), (2.0, 0.0), (2.0, 1.0), (1.0, 1.0)]).into()],
+        vec![polygon(&[(1.0, 0.0), (2.0, 0.0), (2.0, 1.0), (1.0, 1.0)])],
         1.0,
     );
     let (doc, _, ring) = fixture::ring(doc, cube, ("k", 3), editor_core::TargetAxis::Z);
@@ -840,7 +835,7 @@ fn a_pull_turns_into_each_copys_own_frame() {
 /// as the pull at both scalars: how the curved faces lean against it, by
 /// kind, or that one of them refuses.
 fn curved_leans_at_both_scalars(
-    loops: Vec<LoopEntry<Formula>>,
+    loops: Vec<LoopProgram<Formula>>,
     angle: f64,
 ) -> Vec<Vec<(SurfaceKind, Lean)>> {
     let (doc, solid) = revolved(loops, angle);
@@ -877,7 +872,7 @@ fn cones_and_tori_answer_alike_at_the_interval_scalar() {
     use SurfaceKind::{Cone, Torus};
     // Short of half a turn the wall leans away from either cut, and it
     // leans away from its cap whatever the turn.
-    let cone = || vec![polygon(&[(0.0, 0.0), (1.0, 2.0), (0.0, 2.0)]).into()];
+    let cone = || vec![polygon(&[(0.0, 0.0), (1.0, 2.0), (0.0, 2.0)])];
     for turned in [0.5, 2.0] {
         assert_eq!(
             curved_leans_at_both_scalars(cone(), turned),
@@ -899,17 +894,14 @@ fn cones_and_tori_answer_alike_at_the_interval_scalar() {
         );
     }
     // Two cones that meet at their rims, each with its apex on the axis.
-    let double = vec![polygon(&[(0.0, 0.0), (1.0, 1.0), (0.0, 2.0)]).into()];
+    let double = vec![polygon(&[(0.0, 0.0), (1.0, 1.0), (0.0, 2.0)])];
     assert_eq!(
         curved_leans_at_both_scalars(double, 2.0),
         vec![vec![(Cone, Against); 2]; 2]
     );
     // A tube bent two radians leans both ways from either end.
     assert_eq!(
-        curved_leans_at_both_scalars(
-            vec![LoopProgram::circle(3.0, 0.0, 0.75).unwrap().into()],
-            2.0
-        ),
+        curved_leans_at_both_scalars(vec![LoopProgram::circle(3.0, 0.0, 0.75).unwrap()], 2.0),
         vec![vec![(Torus, Both); 2]; 2]
     );
 }
@@ -924,7 +916,7 @@ fn a_run_its_bounds_do_not_settle_refuses_as_a_straddle() {
     let past = 0.1 * Tol::witness().get().eps.sqrt();
     let pt = |x: f64, y: f64| [len(x), len(y)];
     let half = LoopProgram::Chain(vec![
-        ProgramStep::Start(pt(3.0, -0.75)),
+        ProgramStep::At(pt(3.0, -0.75)),
         ProgramStep::ArcTo(ProgramArcData::Center {
             c: pt(3.0, 0.0),
             winding: profile::ArcSweep::Ccw,
@@ -932,7 +924,7 @@ fn a_run_its_bounds_do_not_settle_refuses_as_a_straddle() {
         }),
         ProgramStep::LineTo(ProgramTarget::Start),
     ]);
-    let (doc, tube) = revolved(vec![half.into()], core::f64::consts::PI + past);
+    let (doc, tube) = revolved(vec![half], core::f64::consts::PI + past);
     let ev = eval(&doc);
     let ends: Vec<StableName> = all_faces(&ev, tube)
         .into_iter()
@@ -974,7 +966,7 @@ fn runs(body: &topo::Body<f64>, kind: SurfaceKind, pull: [f64; 3]) -> Vec<FaceLe
 fn a_strip_pulled_askew_is_as_short_as_it_is_narrow() {
     let eps = Tol::witness().get().eps;
     let (doc, block) = extruded(
-        vec![polygon(&[(0.0, 0.0), (2.0, 0.0), (2.0, 1.0), (0.0, 1.0)]).into()],
+        vec![polygon(&[(0.0, 0.0), (2.0, 0.0), (2.0, 1.0), (0.0, 1.0)])],
         5e3 * eps,
     );
     let ev = eval(&doc);
@@ -1039,7 +1031,7 @@ fn a_planes_bounds_hold_its_longest_steepest_line() {
         ],
     ];
     for loops in &plates {
-        let (doc, plate) = extruded(loops.iter().map(|ring| polygon(ring).into()).collect(), 0.5);
+        let (doc, plate) = extruded(loops.iter().map(|ring| polygon(ring)).collect(), 0.5);
         let ev = eval(&doc);
         for k in 0..12 {
             let (y, x) = (0.1 + f64::from(k) * core::f64::consts::TAU / 12.0).sin_cos();
@@ -1090,7 +1082,7 @@ fn a_long_strip_is_read_to_its_ends() {
         })
     };
     let slot = LoopProgram::Chain(vec![
-        ProgramStep::Start(pt(0.0, half)),
+        ProgramStep::At(pt(0.0, half)),
         round(half / 2.0, -half),
         ProgramStep::LineTo(ProgramTarget::Point(pt(long, -half))),
         round(long - half / 2.0, half),
@@ -1099,7 +1091,7 @@ fn a_long_strip_is_read_to_its_ends() {
     let square = polygon(&[(0.0, 0.0), (long, 0.0), (long, wide), (0.0, wide)]);
     let spike = polygon(&[(0.0, 0.0), (long, 0.0), (0.0, wide)]);
     for (strip, part) in [(square, 0.9), (slot, 0.9), (spike, 0.4)] {
-        let (doc, strip) = extruded(vec![strip.into()], 0.5);
+        let (doc, strip) = extruded(vec![strip], 0.5);
         let ev = eval(&doc);
         let read = runs(body(&ev, strip), SurfaceKind::Plane, [1.0, 0.0, sine]);
         let run = sine * long;
@@ -1123,7 +1115,7 @@ fn a_long_strip_is_read_to_its_ends() {
 fn a_ball_runs_its_radius() {
     let pt = |x: f64, y: f64| [len(x), len(y)];
     let quarter = LoopProgram::Chain(vec![
-        ProgramStep::Start(pt(0.0, 0.0)),
+        ProgramStep::At(pt(0.0, 0.0)),
         ProgramStep::LineTo(ProgramTarget::Point(pt(1.0, 0.0))),
         ProgramStep::ArcTo(ProgramArcData::Center {
             c: pt(0.0, 0.0),
@@ -1132,7 +1124,7 @@ fn a_ball_runs_its_radius() {
         }),
         ProgramStep::LineTo(ProgramTarget::Start),
     ]);
-    let (doc, dome) = revolved(vec![quarter.into()], core::f64::consts::TAU);
+    let (doc, dome) = revolved(vec![quarter], core::f64::consts::TAU);
     let ev = eval(&doc);
     for read in runs(body(&ev, dome), SurfaceKind::Sphere, [0.0, 1.0, 0.0]) {
         assert!((0.1..=1.0 + 1e-12).contains(&read.with.below), "{read:?}");
@@ -1144,7 +1136,7 @@ fn a_ball_runs_its_radius() {
     }
 
     let half = LoopProgram::Chain(vec![
-        ProgramStep::Start(pt(0.0, -1.0)),
+        ProgramStep::At(pt(0.0, -1.0)),
         ProgramStep::ArcTo(ProgramArcData::Center {
             c: pt(0.0, 0.0),
             winding: profile::ArcSweep::Ccw,
@@ -1152,7 +1144,7 @@ fn a_ball_runs_its_radius() {
         }),
         ProgramStep::LineTo(ProgramTarget::Start),
     ]);
-    let (doc, ball) = revolved(vec![half.into()], core::f64::consts::TAU);
+    let (doc, ball) = revolved(vec![half], core::f64::consts::TAU);
     let ev = eval(&doc);
     for pull in [
         [1.0, 0.0, 0.0],
@@ -1183,7 +1175,7 @@ fn a_ball_runs_its_radius() {
 fn a_narrow_round_wall_is_left_by_its_side() {
     let eps = Tol::witness().get().eps;
     let (doc, sliver) = revolved(
-        vec![polygon(&[(1.0, 0.0), (2.0, 0.0), (2.0, 2.0), (1.0, 2.0)]).into()],
+        vec![polygon(&[(1.0, 0.0), (2.0, 0.0), (2.0, 2.0), (1.0, 2.0)])],
         2.0 * eps.sqrt(),
     );
     let ev = eval(&doc);
@@ -1200,7 +1192,7 @@ fn a_narrow_round_wall_is_left_by_its_side() {
 #[test]
 fn a_cone_pulled_along_a_ruling_leans_in_a_sliver() {
     let k_eps = Tol::witness().get().k * Tol::witness().get().eps;
-    let cone = || vec![polygon(&[(0.0, 0.0), (1.0, 1.0), (0.0, 1.0)]).into()];
+    let cone = || vec![polygon(&[(0.0, 0.0), (1.0, 1.0), (0.0, 1.0)])];
     for (angle, pull) in [
         (core::f64::consts::TAU, [0.727_998_629, -0.685_578_585, 0.0]),
         (2.0, [0.0, -0.706_219_459, 0.707_992_991]),
@@ -1211,46 +1203,6 @@ fn a_cone_pulled_along_a_ruling_leans_in_a_sliver() {
         assert_eq!(read.len(), 1);
         assert!(read[0].with.below > k_eps, "{angle}: {read:?}");
         assert!(read[0].against.below > k_eps, "{angle}: {read:?}");
-    }
-}
-
-/// **A whole cone's sliver is found at every opening**, beside the ruling
-/// it is pulled nearly along, which no boundary point stands by and no
-/// line across the face passes: on a cone, and on the bore of the same
-/// cone in a block, whose outward normal points at the axis and which
-/// leans the other way on the same ruling. Red where the ruling that
-/// leans the most is not sought, which openings are then read turning on
-/// how the apex rounds; and where the one across the axis from it is.
-#[test]
-fn a_whole_cones_sliver_is_found_at_every_opening() {
-    let k_eps = Tol::witness().get().k * Tol::witness().get().eps;
-    let (s, c) = 0.03_f64.sin_cos();
-    for i in 0..10 {
-        let r = 0.5 + 0.2 * f64::from(i);
-        let long = r.hypot(1.0);
-        let pull = [(c * r + s) / long, (s * r - c) / long, 0.0];
-        let whole = [(0.0, 0.0), (r, 1.0), (0.0, 1.0)];
-        let bored = [
-            (0.0, -1.0),
-            (r + 1.0, -1.0),
-            (r + 1.0, 1.0),
-            (r, 1.0),
-            (0.0, 0.0),
-        ];
-        let lean = |section: &[(f64, f64)]| {
-            let (doc, solid) = revolved(vec![polygon(section).into()], core::f64::consts::TAU);
-            let ev = eval(&doc);
-            let read = runs(body(&ev, solid), SurfaceKind::Cone, pull);
-            assert_eq!(read.len(), 1, "{r}: {read:?}");
-            assert!(read[0].with.below > k_eps, "{r}: {read:?}");
-            assert!(read[0].against.below > k_eps, "{r}: {read:?}");
-            read[0]
-        };
-        let (cone, bore) = (lean(&whole), lean(&bored));
-        for (one, other) in [(cone.with, bore.against), (cone.against, bore.with)] {
-            assert!(one.below <= other.above, "{r}: {one:?} {other:?}");
-            assert!(other.below <= one.above, "{r}: {one:?} {other:?}");
-        }
     }
 }
 
@@ -1266,7 +1218,7 @@ fn a_tubes_overrun_is_read_to_second_order_along_its_axis() {
     for (past, leans_back) in [(0.5 * eps.sqrt(), false), (10.0 * eps.sqrt(), true)] {
         let from = pt(2.0 + past.cos(), -past.sin());
         let bull = LoopProgram::Chain(vec![
-            ProgramStep::Start(pt(1.0, -past.sin())),
+            ProgramStep::At(pt(1.0, -past.sin())),
             ProgramStep::LineTo(ProgramTarget::Point(from)),
             ProgramStep::ArcTo(ProgramArcData::Center {
                 c: pt(2.0, 0.0),
@@ -1276,7 +1228,7 @@ fn a_tubes_overrun_is_read_to_second_order_along_its_axis() {
             ProgramStep::LineTo(ProgramTarget::Point(pt(1.0, 1.0_f64.sin()))),
             ProgramStep::LineTo(ProgramTarget::Start),
         ]);
-        let (doc, ring) = revolved(vec![bull.into()], 2.0);
+        let (doc, ring) = revolved(vec![bull], 2.0);
         let ev = eval(&doc);
         for read in runs(body(&ev, ring), SurfaceKind::Torus, [0.0, 1.0, 0.0]) {
             assert!(read.with.below > Tol::witness().get().k * eps);
@@ -1301,7 +1253,7 @@ fn a_low_wall_metres_round_is_as_short_as_it_is_tall() {
     let eps = Tol::witness().get().eps;
     let tall = 5e3 * eps;
     let (doc, ring) = revolved(
-        vec![polygon(&[(1.0, 0.0), (2.0, 0.0), (2.0, tall), (1.0, tall)]).into()],
+        vec![polygon(&[(1.0, 0.0), (2.0, 0.0), (2.0, tall), (1.0, tall)])],
         core::f64::consts::TAU,
     );
     let ev = eval(&doc);
@@ -1321,7 +1273,7 @@ fn a_low_wall_metres_round_is_as_short_as_it_is_tall() {
 /// **A round wall that leans both ways answers so at the interval scalar**.
 #[test]
 fn a_round_wall_answers_alike_at_the_interval_scalar() {
-    let (doc, rod) = extruded(vec![keyhole(0.75_f64.sqrt(), 0.5).into()], 2.0);
+    let (doc, rod) = extruded(vec![keyhole(0.75_f64.sqrt(), 0.5)], 2.0);
     let (plain, boxed) = (eval(&doc), eval_boxed(&doc));
     let flat = facing(&plain, rod, [0.0, -1.0, 0.0]);
     for lean in WAYS {

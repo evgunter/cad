@@ -68,37 +68,3 @@ The same corner refuses at rest, asked whole, at 20 mm:
 
 On the rods the partner is the rod's own wall, and the spiric is its flat end's;
 the torus turns by about 277 degrees at the first.
-
-## Six notched bends that refuse at an edge of this shape (2026-12-26)
-
-Found by ONEROUND's corner-readings unit, on main `8199263fc2`, f64, ε 1e-9. A
-tube of `R` = 2, `r` = 0.5 (metres) is bent through 1, 2 or 3 radians, its
-profile split at 0 or at 0.3 radians, and the block `x` 2.2 to 3, `y` −1 to 1,
-`z` −0.1 to 0.1 is subtracted at the middle of the bend. All six refuse,
-`Uncertified`, `Departure`, at Edge 17v1: a section spline between the torus
-`4v1` and a plane of the notch (`5v9` or `7v5`). A spiric leaves each end of
-it, and the torus face turns there by about 270 degrees.
-
-The corner is this row's. Whether the exit is the same is not shown: the search
-ran out (`spent: Some(40)`) where the bodies above are stuck together with no
-lens.
-
-## Read 2026-12-26 (nothing run)
-
-- Question: can the notch (`present_notch`, `crates/topo/src/injective.rs`)
-  be the fix? Not by widening its gate `is_notch`, which today takes a
-  torus's two wall images, or a cylinder's shared conic.
-- Its argument needs the shared edge's own curve continued past the vertex,
-  as one graph with the edge (`present_notch`'s docs, "`E` and `Econt`").
-  Here the shared edge is the section spline. `is_notch`'s docs say that an
-  edge "whose row has no form past the vertex gives the second piece no leg"
-  (`notch_wedge`).
-- The other edge, the spiric, is no obstacle there: it is only the
-  quadrant's leg, "and may be any curve".
-- So a notch here first needs a stand-in for the continuation, for example
-  a chart line or a tangent leg past the vertex, with the first piece's zero
-  still ending at the vertex. Whether the graph separator then has a carrier
-  to follow there was not read.
-- The exit is, by reading, `graph_read`'s `!runs_on` branch: a decided
-  `Leaves::Reflex` on a chart with a periodic axis returns
-  `Structural(Stuck::at(vertex))`. That agrees with the `Structural` reported.

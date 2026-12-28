@@ -6,7 +6,7 @@
 //! one surface pair (the walls' tangent rulings a `TangentIntersection`,
 //! the sides' corners an `Intersection`), so the joined edge is that
 //! pair's locus read twice, and no row records it. What a class reading's
-//! join records is `topo`'s row (`edge_join::class_zero_rows`,
+//! join records is `topo`'s row (`boolean::edge_join::class_zero_rows`,
 //! `boolean::ops::join_row_rows`).
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -29,7 +29,10 @@ fn d_rod(z0: f64, z1: f64) -> topo::Body<f64> {
     let profile = Profile::new(SketchPlane::xy_at(Point3::new(0.0, 0.0, z0)), vec![lp])
         .validate(tol)
         .unwrap();
-    let depth = Extrusion::straight(z1 - z0, ExtrudeSide::Along);
+    let depth = Extrusion::Distance {
+        depth: z1 - z0,
+        side: ExtrudeSide::Along,
+    };
     extrude(&profile, depth, tol).unwrap().body.into_body()
 }
 

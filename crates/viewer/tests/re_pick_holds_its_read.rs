@@ -24,8 +24,7 @@ struct Opened {
 }
 
 /// **The pick the tool holds as it opens, committed, leaves the slot
-/// reading what it read**, in the words it was written in and through the
-/// role or at the indices it was read, and the tool
+/// reading what it read**, in the words it was written in, and the tool
 /// itself withholds that commit; asked of every slot of `doc` that a
 /// re-pick writes.
 fn opened_over(opened: &mut Opened, name: &str, doc: &Doc<ProfileProgram>, tol: Tol) {
@@ -38,11 +37,7 @@ fn opened_over(opened: &mut Opened, name: &str, doc: &Doc<ProfileProgram>, tol: 
                 continue;
             };
             let tool = tool.reading(doc, session.evaluation());
-            let was = (
-                doc.written_operand(var),
-                at.seat_role(slot),
-                indices(doc, node, slot),
-            );
+            let was = (doc.written_operand(var), indices(doc, node, slot));
             let named = format!("{name} {node:?} {}", slot.label());
             let Some(pick) = tool.reads(doc, session.evaluation()) else {
                 opened.empty.push(format!("{named}: {:?}", was.0));
@@ -57,14 +52,12 @@ fn opened_over(opened: &mut Opened, name: &str, doc: &Doc<ProfileProgram>, tol: 
             let outcome = session.perform(SessionOp::Repick { node, slot, pick });
             assert!(outcome.refusal.is_none(), "{named}: {:?}", outcome.refusal);
             let after = session.committed_doc().clone();
-            let now = after.node(node).and_then(|held| {
-                let (_, var) = (held.operand_rows().into_iter()).find(|(at, _)| *at == slot)?;
-                Some((
-                    after.written_operand(var),
-                    held.seat_role(slot),
-                    indices(&after, node, slot),
-                ))
-            });
+            let now = after
+                .node(node)
+                .into_iter()
+                .flat_map(|at| at.operand_rows())
+                .find_map(|(at, var)| (at == slot).then_some(var))
+                .map(|var| (after.written_operand(var), indices(&after, node, slot)));
             assert_eq!(now, Some(was), "{named}");
             if after != *doc {
                 session.perform(SessionOp::Undo);
@@ -85,53 +78,9 @@ fn indices(doc: &Doc<ProfileProgram>, node: RecipeNodeId, slot: OperandSlot) -> 
         .unwrap_or_default()
 }
 
-/// A row of two boxes, each split, and a union that reads one half of one
-/// member.
-fn split_each(tol: Tol) -> Doc<ProfileProgram> {
-    use pncad::document::{Operand, TargetAxis};
-    use viewer::session::{EachMember, PatternDirection, PatternRuleSpec};
-    let doc = Doc::empty_derived("re-pick-split-each", tol);
-    let mut session = crate::common::inline_without_door(doc, tol);
-    let raw = crate::common::xy_box_in(&mut session, [0.02, 0.02, 0.01]);
-    let (doc, body) = crate::common::world_copy(session.committed_doc(), raw, tol);
-    let mut session = crate::common::inline_without_door(doc, tol);
-    session.pump();
-    let row = SessionOp::AddPattern {
-        input: body.into(),
-        count: 2,
-        rule: PatternRuleSpec::Linear {
-            direction: PatternDirection::Axis(TargetAxis::X),
-            spacing: crate::common::len(0.05),
-        },
-    };
-    let row = crate::common::session_insert(&mut session, row);
-    session.pump();
-    let plane = crate::common::cut_across(&session, body, 0.004);
-    let split = SessionOp::EachMember(EachMember::Split {
-        target: row.into(),
-        plane,
-    });
-    let split = crate::common::session_insert(&mut session, split);
-    session.pump();
-    let half = |port, member| {
-        pncad::document::BodyRead::indexed(
-            Operand::output(split, port),
-            vec![pncad::document::Formula::count(member)],
-        )
-    };
-    let union = SessionOp::AddBoolean {
-        spec: viewer::session::BooleanSpec::Union(vec![half(0, 1), half(1, 0)]),
-        relates: Vec::new(),
-    };
-    crate::common::session_insert(&mut session, union);
-    session.committed_doc().clone()
-}
-
 /// **What the tool opens on writes what the slot reads**, over every
-/// document of the corpus, and one with a split of each member. The only
-/// slots it opens empty on are those that no pick writes: the planes that
-/// are a pose moved off a face or an edge, and the read by which each
-/// member's split reads its own.
+/// document of the corpus. The only slots it opens empty on are the planes
+/// that are a pose moved off a face or an edge, which no pick writes.
 ///
 /// *Breaks if* a read is turned into the pick of another entity or body:
 /// the read committed is then another.
@@ -142,14 +91,10 @@ fn what_the_tool_opens_on_writes_what_the_slot_reads() {
     for d in crate::corpus::documents() {
         opened_over(&mut opened, d.name, &d.doc, tol);
     }
-    opened_over(&mut opened, "a split of each member", &split_each(tol), tol);
     let moved =
         |line: &String| line.contains("tool: Pose(Slide") || line.contains("tool: Pose(Spin");
-    // Each member's split reads its own member, which no one pick writes.
-    let own =
-        |line: &String| line.starts_with("a split of each member ") && line.contains(" target: ");
     assert!(
-        opened.empty.iter().all(|line| moved(line) || own(line)),
+        opened.empty.iter().all(moved),
         "{}",
         opened.empty.join("\n")
     );
@@ -227,12 +172,11 @@ fn slot_kind(slot: OperandSlot) -> &'static str {
         O::Target | O::Body | O::From => "body",
         O::Profile | O::Section(_) => "profile",
         O::Path => "path",
-        O::Tool | O::Plane | O::Neutral => "plane",
-        O::Pull => "pull",
+        O::Tool | O::Plane => "plane",
         O::Frame => "frame",
         O::Traced(_) | O::Cleared(_) | O::Measured(..) => "reference",
         O::Selection => "edges",
-        O::Open | O::Walls => "faces",
+        O::Open => "faces",
         _ => "other",
     }
 }

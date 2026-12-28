@@ -50,7 +50,7 @@ fn planted(selection: impl FnOnce(&ProfileDoc) -> Vec<StableName>) -> (ProfileDo
     let (doc, profile) = fixture::insert(
         doc,
         Node::Profile(ProfileProgram {
-            loops: vec![square.into()],
+            loops: vec![square],
             ids: Vec::new(),
             on: None,
         }),
@@ -60,7 +60,6 @@ fn planted(selection: impl FnOnce(&ProfileDoc) -> Vec<StableName>) -> (ProfileDo
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.0),
-            slide: editor_core::straight(),
         },
     );
     let applied = apply(
@@ -109,7 +108,6 @@ fn symmetric_u() -> (ProfileDoc, RecipeNodeId) {
         Node::Extrude {
             profile: bp.into(),
             distance: len(4.0),
-            slide: editor_core::straight(),
         },
     );
     let (d, up) = on_frame(
@@ -133,7 +131,6 @@ fn symmetric_u() -> (ProfileDoc, RecipeNodeId) {
         Node::Extrude {
             profile: up.into(),
             distance: len(2.0),
-            slide: editor_core::straight(),
         },
     );
     let (d, ub) = crate::fixture::slid(d, ua, ub, [0.0, 0.0, 1.0]);
@@ -218,7 +215,6 @@ fn a_selection_naming_a_deleted_node_is_node_gone() {
             node: Box::new(Node::Extrude {
                 profile: doc.ids()[0].into(),
                 distance: len(2.0),
-                slide: editor_core::straight(),
             }),
             fresh: Vec::new(),
         },

@@ -10,8 +10,8 @@ use common::{brick, finished};
 use geom_brep::{CarrierDesc, CarrierRelation, carrier_eq};
 use geom_core::Tol;
 use geom_core::{Band, Point3, Vec3};
+use topo::boolean::contact_verify::tangent_locus_relation;
 use topo::contact::{TangentRuling, TangentVerdict};
-use topo::contact_verify::tangent_locus_relation;
 use topo::{BooleanResult, Surface, ValidationError, union};
 
 fn band() -> Band {
@@ -142,7 +142,7 @@ fn probe_cylinder_axis_near_tie_three_outcomes() {
     };
     let tilt = |t: f64| CarrierDesc::Cylinder {
         origin: Point3::new(0.0, 0.0, 0.0),
-        axis: geom_core::UnitVec3::along(Vec3::new(t, 0.0, 1.0)),
+        axis: geom_core::UnitVec3::squared(Vec3::new(t, 0.0, 1.0)),
         radius: 3.0,
         outward: false,
     };

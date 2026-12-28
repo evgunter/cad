@@ -319,15 +319,16 @@ fn the_oblique_fillet_carves_at_the_certified_scalar() {
         )
         .expect("interval props"),
     );
-    let removed = p0.enclosure.volume_bracket() - p1.enclosure.volume_bracket();
+    let removed = p0.enclosure.volume - p1.enclosure.volume;
+    let pad = p0.enclosure.volume_pad + p1.enclosure.volume_pad;
     let truth = Verb::Fillet.section() * 2.0;
     assert!(
-        removed.lo() <= truth && truth <= removed.hi(),
-        "ΔV {removed:?} brackets {truth}"
+        removed.lo() - pad <= truth && truth <= removed.hi() + pad,
+        "ΔV {removed:?} ± {pad} brackets {truth}"
     );
     assert!(
-        removed.hi() - removed.lo() < 1e-6,
-        "the enclosure is a claim: {removed:?}"
+        removed.hi() - removed.lo() + 2.0 * pad < 1e-6,
+        "the enclosure is a claim: {removed:?} ± {pad}"
     );
 }
 

@@ -6,7 +6,7 @@ status: parked
 opened: 2026-10-25
 priority: P1
 cost: M
-blocked_on: [the-egg-and-the-elliptic-prism-meet-the-bar]
+blocked_on: [the-lily-bud-is-an-ovoid-and-wall-4-is-deleted, the-egg-and-the-elliptic-prism-meet-the-bar]
 ---
 
 
@@ -123,8 +123,7 @@ and 2, SPLINEWALL part 3. Each unit's body is its spec.
 7. `a-spheroid-face-measures-its-closed-form-volume-and-area` (M, on 5)
 8. `a-spheroid-writes-exact-step-as-a-surface-of-revolution` (E, on 5)
 9. `a-plane-cuts-a-spheroid-by-pulling-the-plane-back-through-the-stretch`
-   (H, on 5), then `a-plane-cut-aslant-on-a-spheroid-builds-with-its-ellipse-rim`
-   (H) and `a-spheroid-meets-a-plane-wherever-a-sphere-does` (H)
+   (H, on 5)
 10. `the-lily-bud-is-an-ovoid-and-wall-4-is-deleted` (M, on 3, 6 and 8)
 
 **SPLINEWALL** (`work/splinewall/plan.md`):

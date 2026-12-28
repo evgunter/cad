@@ -414,48 +414,34 @@ fn near_limit_radii_refuse_typed() {
 }
 
 /// **The differential pair on the reviewer's own profile.** The zone
-/// revolved partially leaves open plane–sphere arcs. Its latitude arcs
-/// end at the cut faces, which hold their axis, and build; its meridian
-/// arcs, about an axis through the sphere's centre square to a cut face,
-/// end at the zone's planes, which do not.
+/// revolved partially leaves open plane–sphere arcs; they refuse
+/// through the open-chain gates, not through the annulus door.
 #[test]
-fn the_partial_zone_rolls_its_latitudes_and_refuses_its_meridians() {
+fn the_partial_zone_refuses_through_its_own_gates() {
     let body = zone(0.6, Revolution::Partial(2.0));
-    let arcs: Vec<_> = query::all_edges(&body)
+    let open_arc = query::all_edges(&body)
         .into_iter()
-        .filter(|&k| {
-            query::edge_adjacent_matches(
-                &body,
-                k,
-                SurfaceKindSet::just(SurfaceKind::Plane),
-                SurfaceKindSet::just(SurfaceKind::Sphere),
-            )
+        .find(|&k| {
+            let (start, end) = body.edge_vertices(k).unwrap();
+            let closed = start == end;
+            !closed
+                && query::edge_adjacent_matches(
+                    &body,
+                    k,
+                    SurfaceKindSet::just(SurfaceKind::Plane),
+                    SurfaceKindSet::just(SurfaceKind::Sphere),
+                )
         })
-        .collect();
-    assert_eq!(arcs.len(), 4, "two latitudes and two meridians");
-    let height = |v| {
-        let p = body.get_vertex(v).unwrap().point;
-        body.get_point(p).unwrap().y
-    };
-    for arc in arcs {
-        let (start, end) = body.edge_vertices(arc).unwrap();
-        let latitude = (height(start) - height(end)).abs() < 1e-9;
-        let got = fillet_edges(
-            &sweep::test_support::at_rest(&body.body, tol()),
-            &[arc],
-            0.08,
-            tol(),
-        )
-        .map_err(|r| r.error);
-        assert!(
-            match &got {
-                Ok(_) => latitude,
-                Err(BlendError::UnbuiltEnd(sweep::blend::UnbuiltEnd::ObliqueEndFace {
-                    ..
-                })) => !latitude,
-                Err(_) => false,
-            },
-            "latitude = {latitude}: got {got:?}"
-        );
+        .expect("an open plane–sphere arc");
+    match fillet_edges(
+        &sweep::test_support::at_rest(&body.body, tol()),
+        &[open_arc],
+        0.08,
+        tol(),
+    )
+    .map_err(|r| r.error)
+    {
+        Err(BlendError::UnsupportedChain { .. } | BlendError::UnbuiltEnd(_)) => {}
+        other => panic!("the open arc refuses through its own gates, got {other:?}"),
     }
 }

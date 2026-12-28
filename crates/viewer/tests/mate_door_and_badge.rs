@@ -210,7 +210,6 @@ fn plate_and_bolt(tol: Tol) -> Doc<ProfileProgram> {
         Node::Extrude {
             profile: plate_profile.into(),
             distance: common::len(0.01),
-            slide: pncad::document::straight(),
         },
         tol,
     );
@@ -220,7 +219,6 @@ fn plate_and_bolt(tol: Tol) -> Doc<ProfileProgram> {
         Node::Extrude {
             profile: bolt_profile.into(),
             distance: common::len(0.04),
-            slide: pncad::document::straight(),
         },
         tol,
     );
@@ -266,7 +264,6 @@ fn blocks(mut doc: Doc<ProfileProgram>, xs: &[f64], y: f64, tol: Tol) -> Doc<Pro
             Node::Extrude {
                 profile: profile.into(),
                 distance: common::len(0.01),
-                slide: pncad::document::straight(),
             },
             tol,
         );

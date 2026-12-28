@@ -77,36 +77,15 @@
 //! past an end of the partner's face is no contact of the faces, and the
 //! wall about it is split until it is set aside.
 //!
-//! # Two implicit faces
-//!
-//! A cylinder, cone, sphere or torus is, over a rectangle of its chart, a
-//! rational patch exactly, so two implicit faces are read by the same rule
-//! ([`read_implicit`]): one of the two is the wall, its patch over the
-//! rectangle that holds its face ([`patch`]), and then the other where the
-//! first says nothing. Two things differ.
-//!
-//! - **Nothing is taken at an end**, only past one, so no loop, touch or
-//!   tangency is left to an edge's own reading, and S′ is not leaned on. Two
-//!   faces that share a rim they are tangent along decline here.
-//! - **The rectangle's sides are the reading's to judge**
-//!   ([`Patch::bounds`]): one bounds the face unless the face is held a whole
-//!   turn there, to within the band, or runs to a pole or an apex.
-//!
 //! # The budget
 //!
 //! The stage runs before a reading that may need no such work, so it
 //! declines once it has spent [`WORK`], counted in control points read
 //! ([`NurbsBoxes::read_so_far`]) and not in cells: a cell of a fine net of
 //! high degree costs a hundred times one of a bilinear patch.
-//!
-//! A pair that touches, or lies on one surface, would spend most of that to
-//! decline, so a point that no cell about it settles is looked for before
-//! the sweep ([`open`]). It only ever declines sooner, and what it reads is
-//! not counted.
 
 use core::cell::Cell;
 use core::convert::Infallible;
-use std::sync::Arc;
 
 use geom::{NurbsSurface, Surface};
 use geom_core::interval::certification::Certification;
@@ -117,7 +96,6 @@ use super::super::ChartReach;
 use super::sweep::{self, Declined, Faces, Stands, Sweep};
 use super::{Hull, SplineImplicitPose, curved};
 use crate::intersect::SectionError;
-use crate::screw_stand::{ScrewStand, screw_stand};
 use crate::ssi::boundary::{ChartEnd, SIDES};
 use crate::ssi::enclose::{NurbsBoxes, refused_box};
 use crate::ssi::exhaust::UvRect;
@@ -125,19 +103,15 @@ use crate::ssi::residual::ImplicitForm;
 use crate::ssi::{ChartAxis, ChartSide};
 
 mod ends;
-mod open;
-mod patch;
-pub use ends::{FaceChart, FaceEnds, ImplicitFace, RingAngles};
-use patch::Patch;
+pub use ends::{FaceEnds, RingAngles};
 
 /// **What the two faces say of a loop inside both** (module docs).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum FacesRead {
-    /// No closed loop of the section lies inside both faces, with two
-    /// exceptions left to the reader: one that crosses a side named here,
-    /// where that side does not bound the wall's face; and, of a spline
-    /// wall alone, one that lies whole within the band of an edge of the
-    /// partner's face. Read of two implicit faces it names no side.
+    /// No closed loop of the section lies inside both faces, but one that
+    /// crosses a side named here, where that side does not bound the
+    /// wall's face, and one that lies whole within the band of an edge of
+    /// the partner's face.
     Clear(ChartReach),
     /// Nothing is proved.
     Declined(FacesDeclined),
@@ -156,22 +130,18 @@ pub enum FacesDeclined {
     AtEnd,
     /// A critical point a loop may enclose.
     Enclosed,
-    /// A touch or a node of the surfaces, not off the partner's face, or a
-    /// point there decided neither off the partner nor of a slope off zero.
+    /// A touch or a node of the surfaces, not off the partner's face.
     Touch,
     /// A critical point not decided, or a cell not settled at the floor.
     Undecided,
     /// The work budget ([`WORK`]).
     Budget,
-    /// Two implicit faces' alone: the sweep finds no loop, but a live cell
-    /// touches a side of the wall's rectangle that does not bound its face
-    /// (a seam, a pole or an apex), and a loop could cross there.
-    Crosses,
 }
 
 /// **The most control points the stage reads** (module docs).
 ///
-/// A stage that spends it hands the pair to the reading of the whole
+/// **Part of the construction, and no cap** (`docs/DESIGN.md` `[failure]`):
+/// a stage that spends it hands the pair to the reading of the whole
 /// surfaces, so the count picks which of the two answers.
 ///
 /// Measured on 2026-12-24, and re-taken by no row: the
@@ -179,7 +149,6 @@ pub enum FacesDeclined {
 /// costliest wall of `faces/cases.txt` with no loop that clears reads
 /// 85 992. The loops there that no width of cell settles run on past a
 /// million.
-// work-bound: construction — the reading of the whole surfaces answers in the stage's place
 const WORK: usize = 100_000;
 
 /// The widest a cell is taken at an end, as a fraction of the rectangle, on
@@ -201,16 +170,6 @@ geom_core::decisions! {
         /// The decision each attempt of [`Self::Past`] takes: how far past
         /// one end.
         PastOne,
-    }
-}
-
-geom_core::decisions! {
-    /// What the patch that an implicit face is read by is decided on, in
-    /// metres.
-    pub enum ImplicitPatch {
-        /// The gap an angle that holds the face leaves of a whole turn, past
-        /// which the patch's sides there bound the face.
-        Gap,
     }
 }
 
@@ -302,11 +261,11 @@ impl Ends {
             },
             // Along a ruling, away from the apex or toward it, a face ends
             // at an edge unless it ends at the apex.
-            (Surface::Cone(cone), FaceEnds::Axial(z)) => Self {
-                origin: cone.apex(),
-                dirs: [cone.axis(), zero, zero],
+            (Surface::Cone { frame, half_angle }, FaceEnds::Axial(z)) => Self {
+                origin: frame.origin(),
+                dirs: [frame.axis(), zero, zero],
                 ends: both(0, z, 0.0, &|h| {
-                    Ok(positive(h.abs())?.then(|| 1.0 / cone.slope().cos()))
+                    Ok(positive(h.abs())?.then(|| 1.0 / half_angle.cos()))
                 })?
                 .into(),
             },
@@ -375,8 +334,8 @@ impl Ends {
                 // wider one leaves the wedge that is past both. The face
                 // reaches farthest past an image on the ring's outside.
                 if turn_ends {
-                    dirs[1] = frame.tangential(edges.turn.0).get();
-                    dirs[2] = frame.tangential(edges.turn.1).get();
+                    dirs[1] = frame.tangential(edges.turn.0);
+                    dirs[2] = frame.tangential(edges.turn.1);
                     let slack = apart([(edges.turn.0, 0.0), (holds.turn.0, 0.0)])
                         .max(apart([(edges.turn.1, 0.0), (holds.turn.1, 0.0)]));
                     let [mut low, mut high] = [(1, false), (2, true)].map(|(dir, above)| {
@@ -403,13 +362,6 @@ impl Ends {
             }
             _ => return Err(FacesDeclined::Unread),
         })
-    }
-
-    /// These ends with no cell read *at* one, only past it.
-    fn past_alone(&mut self) {
-        for beyond in self.ends.iter_mut().flatten() {
-            beyond.edge = None;
-        }
     }
 
     /// The wall read in the ends' directions: its net with each point's
@@ -498,78 +450,16 @@ pub(in crate::pair_section) fn read(
     face: &FaceEnds<f64>,
     band: Band,
 ) -> FacesRead {
-    match screw_stand(&pose.wall, &pose.partner, band) {
-        Some(Ok(ScrewStand::Clear)) => return FacesRead::Clear(ChartReach::default()),
-        // The section is one row of the chart, which closes nowhere in it.
-        Some(Ok(ScrewStand::Row { end, .. })) => {
-            return FacesRead::Clear(super::known_lines::rims(ChartAxis::V, end));
-        }
-        // Nor does a column.
-        Some(Ok(ScrewStand::Columns(columns))) => {
-            let rims = (columns.iter()).map(|c| super::known_lines::rims(ChartAxis::U, c.end));
-            return FacesRead::Clear(rims.fold(ChartReach::default(), ChartReach::or));
-        }
-        Some(_) => {
-            geom::surfaces::screw::screw_took_general_route(&pose.wall, "a loop inside two faces");
-        }
-        None => {}
-    }
-    swept(pose, face, true, band).unwrap_or_else(FacesRead::Declined)
+    swept(pose, face, band).unwrap_or_else(FacesRead::Declined)
 }
 
-/// **[`read`] of two implicit faces**: either surface read as the spline
-/// wall it is over its face's rectangle ([`patch`]), against the other
-/// face's ends. It clears where one of the two readings does and the loop
-/// crosses no side of that rectangle inside the face, and otherwise answers
-/// the last one's decline. No part of a wall is set aside *at* an end here,
-/// only past one, so no loop is left to an edge's own reading.
-pub(in crate::pair_section) fn read_implicit(
-    pair: [(&Surface<f64>, &ImplicitFace<f64>); 2],
-    band: Band,
-) -> FacesRead {
-    let [a, b] = pair;
-    let mut read = FacesRead::Declined(FacesDeclined::Unread);
-    for ((wall, face), (partner, other)) in [(a, b), (b, a)] {
-        read = patched((wall, &face.chart), (partner, &other.ends), band)
-            .unwrap_or_else(FacesRead::Declined);
-        if let FacesRead::Clear(_) = read {
-            break;
-        }
-    }
-    read
-}
-
-/// [`read_implicit`] with one of the two read as the wall.
-fn patched(
-    (wall, chart): (&Surface<f64>, &FaceChart<f64>),
-    (partner, ends): (&Surface<f64>, &FaceEnds<f64>),
-    band: Band,
-) -> Result<FacesRead, FacesDeclined> {
-    let patch = Patch::of(wall, chart, band).ok_or(FacesDeclined::Unread)?;
-    let spline = Surface::Nurbs(Arc::new(patch.wall.clone()));
-    let pose = SplineImplicitPose::of(partner, &spline).ok_or(FacesDeclined::Unread)?;
-    match swept(&pose, ends, false, band)? {
-        FacesRead::Clear(reach) if patch.holds(reach) => {
-            Ok(FacesRead::Clear(ChartReach::default()))
-        }
-        FacesRead::Clear(_) => Err(FacesDeclined::Crosses),
-        declined @ FacesRead::Declined(_) => Ok(declined),
-    }
-}
-
-/// [`read`], a pair that does not read as an error; `edged` whether a cell
-/// is taken at an end as well as past one.
+/// [`read`], a pair that does not read as an error.
 fn swept(
     pose: &SplineImplicitPose<f64>,
     face: &FaceEnds<f64>,
-    edged: bool,
     band: Band,
 ) -> Result<FacesRead, FacesDeclined> {
     let unread = |_| FacesDeclined::Unread;
-    let mut ends = Ends::of(pose.partner(), face, band)?;
-    if !edged {
-        ends.past_alone();
-    }
     // Whether the surfaces are decided apart somewhere, so that a regular
     // cell says something of their section.
     let part = |hull: Result<Hull, SectionError>| match hull {
@@ -581,13 +471,13 @@ fn swept(
         let part = part(pose.hull(band))?;
         let pivot = pose.pivot();
         let (reading, band) = pivot.reading(pose, band).map_err(unread)?;
-        return over(pose, &reading, part, (&ends, edged), band);
+        return over(pose, &reading, part, face, band);
     }
     let form = ImplicitForm::of(pose.partner()).map_err(|_| FacesDeclined::Unread)?;
     let part = part(curved::hull(&form, pose.net(), band))?;
     let reading = crate::ImplicitSection::of(pose.partner(), pose.net(), pose.domain(), band)
         .map_err(|_| FacesDeclined::Unread)?;
-    over(pose, &reading, part, (&ends, edged), band)
+    over(pose, &reading, part, face, band)
 }
 
 /// The sweep over the wall read for the two faces, its cells at an end
@@ -596,9 +486,10 @@ fn over(
     pose: &SplineImplicitPose<f64>,
     reading: &crate::ImplicitSection<'_>,
     part: bool,
-    (ends, edged): (&Ends, bool),
+    face: &FaceEnds<f64>,
     band: Band,
 ) -> Result<FacesRead, FacesDeclined> {
+    let ends = Ends::of(pose.partner(), face, band)?;
     let (net, pad) = ends.coordinates(pose.net()).ok_or(FacesDeclined::Unread)?;
     let coordinates = NurbsBoxes::new(&net);
     let boxes = reading.boxes();
@@ -608,33 +499,7 @@ fn over(
             .map_or_else(refused_box, |w| coordinates.points_box(w));
         ends.stands(Vec3::new(b.x, b.y, b.z), pad, band)
     };
-    // A point the sweep cannot settle is looked for first: a touch on a
-    // joint of the wall's arcs, or two faces of one surface, would
-    // otherwise be halved to the floor. Not where cells are read at an end,
-    // which settles a cell the point alone would not.
-    if !edged
-        && open::point(pose, |at| {
-            sweep::holds_open(
-                boxes,
-                reading.form(),
-                at,
-                &stands,
-                band,
-                pose.ball().certified_diameter(),
-            )
-        })
-    {
-        return Err(if part {
-            FacesDeclined::Touch
-        } else {
-            FacesDeclined::Coincident
-        });
-    }
-    // The budget is the sweep's alone: the search has its own bound, in its
-    // starts and steps, and costs no pair near the limit its answer.
-    let read = || boxes.read_so_far() + coordinates.read_so_far();
-    let searched = read();
-    let spent = || read() - searched > WORK;
+    let spent = || boxes.read_so_far() + coordinates.read_so_far() > WORK;
     let mut declined = FacesDeclined::Unread;
     for at_most in AT_MOST {
         let faces = Faces {
@@ -705,9 +570,5 @@ fn sides(live: &[UvRect], root: UvRect, barred: &dyn Fn(UvRect) -> bool) -> Char
     reach
 }
 
-#[cfg(test)]
-mod implicit_fuzz;
-#[cfg(test)]
-mod implicit_rows;
 #[cfg(test)]
 mod rows;

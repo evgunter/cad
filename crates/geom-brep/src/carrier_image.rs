@@ -116,11 +116,10 @@
 //! `sup_t |S(P(t)) − C(t)|` over the whole span.
 
 use geom::{Curve3, NurbsCurve2, NurbsSurface};
-use geom_core::spline::{KnotVector, SpanLocate};
+use geom_core::spline::KnotVector;
 use geom_core::work::{Allowed, Cap, Counted, Counter, RanOut};
 use geom_core::{Band, Bounds, Decide, Point2, Point3};
 
-use crate::carrier_net::{CarrierSpan, SpanParam};
 use crate::chart_cover::laps::{Laps, laps};
 use crate::edge_nurbs::CarrierDomainRefusal;
 use crate::ssi::ChartAxis;
@@ -138,12 +137,10 @@ geom_core::decisions! {
 
 /// The image's least degree. A carrier of a higher degree is imaged at
 /// its own.
-// work-bound: unspendable — no loop: a degree
 pub(crate) const IMAGE_DEGREE: usize = 3;
 
 /// The spans of a carrier that has no knots (a line, a conic, a spiric):
 /// its chain before any miss asks for more (D9).
-// work-bound: unspendable — no loop: the spans that a chain starts with, and the image turns on how many
 pub(crate) const CLOSED_FORM_SPANS: usize = 8;
 
 /// The share of `band.zero()` a chain's miss of the foot path, read
@@ -170,34 +167,31 @@ const KNOTS: Counted = Counted {
 /// **What spending it does is the path's to say**, and
 /// [`UNBROKEN_KNOTS`]'s alike (`docs/DESIGN.md` `[failure]`):
 ///
-/// - Where the path lands on a side, it picks the image that breaks
-///   at its landings, built under [`IMAGE_ROUNDS`]. That one waits because a
-///   break at every landing makes edges refuse that certify: limb 3 links no
-///   tube along a side of the wall
+/// - Where the path lands on a side, it is part of the construction, and no
+///   cap: it picks the image that breaks at its landings, built under
+///   [`IMAGE_ROUNDS`]. That one waits because a break at every landing makes
+///   edges refuse that certify: limb 3 links no tube along a side of the
+///   wall
 ///   (`work/sectarms/a-rim-arc-standing-off-its-wall-misses-its-own-corner-at-1e-12.md`).
-/// - Where the path lands nowhere, there is no second build, and it ends
-///   as [`IMAGE_ROUNDS`] does.
-// work-bound: construction — the image that breaks at the path's landings is built in this one's place; where the path lands nowhere it refuses
+/// - Where the path lands nowhere, there is no second build: it is a cap,
+///   and refuses as [`IMAGE_ROUNDS`] does.
+///
+/// So a factor may raise it on a path of the second kind alone
+/// (`work/scalar/a-reached-cap-has-no-typed-refusal-of-its-own.md`).
 pub(crate) const UNBROKEN_ROUNDS: Cap = Cap::new(&ROUNDS, 24);
 
-/// The most knots the first build adds to its chain's (D9): spending
-/// it does what spending [`UNBROKEN_ROUNDS`] does.
-// work-bound: construction — as `UNBROKEN_ROUNDS`: the image that breaks at the landings, or a refusal where there are none
+/// The most knots the first build adds to its chain's (D9): a
+/// construction's bound or a cap, by the path, as [`UNBROKEN_ROUNDS`] is.
 pub(crate) const UNBROKEN_KNOTS: Cap = Cap::new(&KNOTS, 4096);
 
 /// The most rounds of knot insertion (D9) in the second build, which
-/// breaks at the path's landings. Each halves the spans that miss, so the
-/// last round's are `2⁻²⁴` of the chain's.
-///
-/// Spending it refuses the image. Where the carrier was a candidate for a
-/// section's branch between known ends, the branch is then marched and that
-/// carrier is stored (`ssi::ends`), so the count can pick the carrier.
-// work-bound: construction — a branch between known ends is marched in place of the carrier that has no image (`ssi::ends`), and everywhere else it refuses as `WallImageStop::Spent`
+/// breaks at the path's landings: a cap, since spending it refuses. Each
+/// halves the spans that miss, so the last round's are `2⁻²⁴` of the
+/// chain's.
 pub(crate) const IMAGE_ROUNDS: Cap = Cap::new(&ROUNDS, 24);
 
-/// The most knots the second build adds to its chain's (D9): spending
-/// it does what spending [`IMAGE_ROUNDS`] does.
-// work-bound: construction — as `IMAGE_ROUNDS`: the marched branch in the carrier's place, or a refusal as `WallImageStop::Spent`
+/// The most knots the second build adds to its chain's (D9): a cap, as
+/// [`IMAGE_ROUNDS`] is.
 pub(crate) const IMAGE_KNOTS: Cap = Cap::new(&KNOTS, 4096);
 
 /// The unit fraction of the carrier's own extent the foot path is
@@ -214,12 +208,6 @@ const ENTRY: f64 = 0.5;
 /// the band, which is what keeps the path on its own sheet where a
 /// whole step would land on another, or where the projection does not
 /// settle.
-///
-/// Spent short of a break ([`crossing`], [`landing`]), it leaves the span
-/// its middle knot in the break's place, and spent on the path itself the
-/// refusal can be one that a trace answers with a finer fit
-/// (`ssi::certify::located_image_refusal`).
-// work-bound: construction — a span takes its middle knot in the place of a break not found; spent on the path itself, it refuses
 const FOLLOW_HALVINGS: u32 = 16;
 
 /// How many halvings place a path's crossing of a wall's knot line
@@ -227,8 +215,8 @@ const FOLLOW_HALVINGS: u32 = 16;
 /// resolution a break is placed to: `2⁻⁶⁰` of the span between the two
 /// feet, or adjacent floats where those come first (D9).
 ///
-/// The count is that resolution, and the end reached is the break.
-// work-bound: construction — the end reached is the break
+/// **Part of the construction, and no cap** (`docs/DESIGN.md` `[failure]`):
+/// the count is that resolution, and the end reached is the break.
 const CROSSING_HALVINGS: u32 = 60;
 
 /// How near a chain's knot, on the unit interval, a break of the path
@@ -460,33 +448,34 @@ impl ImageRefusal {
     }
 }
 
-/// A carrier read for its image, over its certificate's span
-/// ([`crate::carrier_net::carrier_span`]).
+/// A carrier read for its image: the evaluator, the `f64` span and its
+/// ends as the carrier holds them ([`crate::carrier_net::carrier_span`]).
 struct Read<'a, T: geom_core::Real> {
-    carrier: &'a Curve3<T>,
-    span: CarrierSpan<T>,
+    eval: &'a dyn Fn(T) -> Point3<T>,
+    domain: (f64, f64),
+    ends: (T, T),
 }
 
-impl<T: SpanLocate<Value = T>> Read<'_, T> {
-    /// The carrier's point at the unit fraction `at` of its span: at the
-    /// span's own ends, and elsewhere at the place `at` names (a foot
-    /// path's fraction, a Greville station, a halving iterate of a
-    /// crossing or a landing). A fraction past the span (a periodic
-    /// carrier's entry, [`entry_fraction`]) is read where it is.
+impl<T: geom_core::Real> Read<'_, T> {
+    /// The carrier's point at the unit fraction `at` of its span, the
+    /// ends read where the carrier holds them. A fraction past the span
+    /// (a periodic carrier's entry, [`entry_fraction`]) is read where it
+    /// is.
     fn point(&self, at: f64) -> Point3<T> {
-        let station = if at == 0.0 {
-            self.span.ends[0]
+        (self.eval)(if at == 0.0 {
+            self.ends.0
         } else if at == 1.0 {
-            self.span.ends[1]
+            self.ends.1
         } else {
-            SpanParam::Place(self.param(at))
-        };
-        station.on(self.carrier)
+            // from_computed: found — Read::point: a foot path's fraction, a Greville station or
+            //   a halving iterate of a crossing or a landing, read at and never held
+            T::from_computed(self.param(at))
+        })
     }
 
     /// The carrier's parameter at the unit fraction `at` of its span.
     fn param(&self, at: f64) -> f64 {
-        let (t0, t1) = self.span.domain;
+        let (t0, t1) = self.domain;
         t0 + (t1 - t0) * at
     }
 }
@@ -534,16 +523,14 @@ impl<'a, T: Decide + Bounds> Wall<'a, T> {
         core::array::from_fn(|k| self.laps[k].map_or(uv[k], |l| l.lifted(uv[k], n[k])))
     }
 
-    /// The wall's point at a chart point of the path, a foot or a foot put
-    /// on a seam's line: read for how far apart two such points stand, in
-    /// `f64`, to place the image its certificate then decides.
-    fn point(&self, uv: Point2<f64>) -> Point3<T>
-    where
-        T: geom_core::CertifiedEnclosure,
-    {
+    /// The wall's point at a chart point of the path.
+    fn point(&self, uv: Point2<f64>) -> Point3<T> {
         let uv = [uv.x, uv.y];
         let [u, v] = self.base(uv, self.lap(uv));
-        self.net.eval_at(u, v)
+        // from_computed: owed(places-held-at-t-re-enter-through-from-computed) — Wall::point: a
+        //   chart point of the wall image's foot path, read as a place of the wall; the image is
+        //   evidence its certificate decides
+        self.net.eval(T::from_computed(u), T::from_computed(v))
     }
 
     /// The sides the path is held to: the wall's rectangle, less the sides
@@ -664,10 +651,14 @@ fn resolution<T: Decide + Bounds>(p: Point3<T>) -> f64 {
 }
 
 /// **The wall's foot of the carrier's point at `at`, from the seed `uv`**:
-/// Newton's run in the seed's lap, carried past the seams the wall closes at
-/// into the next one ([`NurbsSurface::project_across`]), its best iterate
-/// read as a foot at the band ([`wall_foot`]). A carrier on the seam is as
-/// near from both sides, and keeps the seam line it was reached at.
+/// Newton's run ([`NurbsSurface::project_from_seed`]) in the seed's lap, its
+/// best iterate read as a foot at the band ([`wall_foot`]).
+///
+/// Newton's steps are clamped to the knot rectangle, so in the cover a run
+/// that ends pressed against a seam is run again from the same point of the
+/// seam's other side, in the next lap, and the nearer foot is the wall's. A
+/// carrier on the seam is as near from both, and keeps the seam line it was
+/// reached at.
 ///
 /// # Errors
 ///
@@ -686,21 +677,55 @@ fn settle<T>(
 where
     T: Decide + Bounds + geom_core::CertifiedEnclosure,
 {
+    let p = read.point(at);
+    // A run's last iterate in the domain, whether or not it is a foot, and
+    // the foot it is.
+    let run = |[u, v]: [f64; 2]| {
+        let run = wall.net.project_from_seed(p, u, v);
+        let last = run.best.map(|best| ([best.u, best.v], mid(best.distance)));
+        (
+            last,
+            wall_foot(band, WallFoot::Image)(run).map(|f| mid(f.distance)),
+        )
+    };
     let mut lap = wall.lap([seed.x, seed.y]);
-    let [u, v] = wall.base([seed.x, seed.y], lap);
-    let closed = wall.laps.map(|laps| laps.is_some());
-    let (run, carried) = wall.net.project_across(read.point(at), (u, v), closed);
-    for (lap, carried) in lap.iter_mut().zip(carried) {
-        *lap += carried;
+    let mut here = run(wall.base([seed.x, seed.y], lap));
+    for axis in 0..2 {
+        let (Some(_), Some((uv, _))) = (wall.laps[axis], here.0) else {
+            continue;
+        };
+        let (lo, hi) = rectangle(wall.net)[axis];
+        let (far, step) = if uv[axis] == lo {
+            (hi, -1)
+        } else if uv[axis] == hi {
+            (lo, 1)
+        } else {
+            continue;
+        };
+        let mut across = uv;
+        across[axis] = far;
+        let there = run(across);
+        let nearer = match (here.1, there.1) {
+            (Some(here), Some(there)) => there < here,
+            (None, Some(_)) => true,
+            (_, None) => false,
+        };
+        if nearer && there.0.is_some_and(|(uv, _)| uv[axis] != far) {
+            here = there;
+            lap[axis] += step;
+        }
     }
-    let reached = run.best.map_or(f64::NAN, |best| mid(best.distance));
-    let foot = wall_foot(band, WallFoot::Image)(run).ok_or(reached)?;
-    let [u, v] = wall.lifted([foot.u, foot.v], lap);
-    Ok(Foot {
-        at,
-        uv: Point2::new(u, v),
-        standoff: mid(foot.distance),
-    })
+    match here {
+        (Some((uv, _)), Some(standoff)) => {
+            let [u, v] = wall.lifted(uv, lap);
+            Ok(Foot {
+                at,
+                uv: Point2::new(u, v),
+                standoff,
+            })
+        }
+        (last, _) => Err(last.map_or(f64::NAN, |(_, distance)| distance)),
+    }
 }
 
 /// **A Newton run on the wall read as a foot at `band`**: the one reading
@@ -733,161 +758,6 @@ fn mid<T: Decide>(x: T) -> f64 {
     x.middle().unwrap_or(f64::NAN)
 }
 
-/// **An image proposed, sealed with the readings that placed it**: the feet
-/// that a search came to on the wall ([`WallFoot::Image`]), and whether the
-/// wall closes where its path came to a side. How many it reads is its route,
-/// and differs between a box and a member, so by ERROR-DESIGN E6 ("a reader
-/// that tries several sufficient readings owns its attempts") they leave
-/// nothing where the image's certificate holds (ledger row F100 has the
-/// argument). Two things that the search chose by are the certificate's to
-/// say, at every member (`chart_cover::laps::NetClosure`): whether the wall
-/// closes, in each channel, and in a closed one which end of it the image
-/// stands at, since along a seam there are two images a lap apart. Where the
-/// certificate refuses, all that the search read stands. A search that
-/// proposes no image has left it already ([`Self::of`]), being all that its
-/// refusal rests on.
-///
-/// **The image comes out by [`Self::settle`]**, with its certificate, or by
-/// [`Self::uncertified`], what placed it on the record. Dropped with neither,
-/// that stands too, as `geom_core::k_stats::OpenRuns` does; it is not that
-/// holder, whose runs that are passed leave their verdicts.
-#[must_use = "an image and what placed it reach no caller until its certificate settles them"]
-#[derive(Debug)]
-pub(crate) struct Proposed<I> {
-    image: I,
-    placed: Placed,
-}
-
-/// The run that placed an image, `None` once it is settled. Dropped before
-/// that, it stands, as `k_stats::OpenRuns` does.
-#[derive(Debug)]
-struct Placed(Option<geom_core::k_stats::Sealed<()>>);
-
-impl Placed {
-    /// The image's certificate holds at every member: what placed it leaves.
-    fn left(mut self) {
-        if let Some(run) = self.0.take() {
-            run.dropped_under("F100");
-        }
-    }
-}
-
-impl Drop for Placed {
-    fn drop(&mut self) {
-        if let Some(run) = self.0.take() {
-            run.splice();
-        }
-    }
-}
-
-impl<I> Proposed<I> {
-    /// The image that `search` finds, sealed with what the search read.
-    ///
-    /// # Errors
-    ///
-    /// `search`'s refusal, its readings on the record.
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "reader door: a refused search's readings are spliced whole, and a found image's leave with its certificate (`Proposed::settle`)"
-    )]
-    fn of(search: impl FnOnce() -> Result<I, ImageRefusal>) -> Result<Self, ImageRefusal> {
-        let mut found = None;
-        let placed = geom_core::k_stats::sealed(|| found = Some(search()));
-        match found {
-            Some(Ok(image)) => Ok(Self {
-                image,
-                placed: Placed(Some(placed)),
-            }),
-            Some(Err(refusal)) => {
-                placed.splice();
-                Err(refusal)
-            }
-            None => unreachable!("a sealed run has run"),
-        }
-    }
-
-    /// An image that no search placed, or none at all: it has no readings.
-    pub(crate) fn unsearched(image: I) -> Self {
-        Self {
-            image,
-            placed: Placed(None),
-        }
-    }
-
-    /// The image in another form, with the readings that placed it.
-    pub(crate) fn map<J>(self, f: impl FnOnce(I) -> J) -> Proposed<J> {
-        Proposed {
-            image: f(self.image),
-            placed: self.placed,
-        }
-    }
-
-    /// The image alone, for a door that hands it on with no certificate:
-    /// what placed it is on the record.
-    pub(crate) fn uncertified(self) -> I {
-        self.image
-    }
-
-    /// **The image with the certificate that `certify` gives it**, what
-    /// placed it dropped where that holds (ledger row F100) and on the record,
-    /// ahead of what the certificate read, where it refuses.
-    ///
-    /// # Errors
-    ///
-    /// `certify`'s refusal.
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "reader door: the certificate's run, held until what placed the image has gone before it or left, and spliced whole"
-    )]
-    pub(crate) fn settle<R, E>(
-        self,
-        certify: impl FnOnce(&I) -> Result<R, E>,
-    ) -> Result<(I, R), E> {
-        let Self { image, placed } = self;
-        let certified = geom_core::k_stats::sealed(|| certify(&image));
-        let holds = certified.look().is_ok();
-        #[cfg(test)]
-        let holds = crate::pcurve_cache::mutants::feet_leave(holds);
-        if holds {
-            placed.left();
-        } else {
-            drop(placed);
-        }
-        certified.splice().map(|r| (image, r))
-    }
-}
-
-/// The images alone, for rows that read their structure and certify nothing.
-#[cfg(test)]
-pub(crate) mod alone {
-    use super::{Band, Curve3, ImageRefusal, Images, NurbsCurve2, NurbsSurface, Proposed};
-
-    /// [`super::carrier_image`]'s image.
-    pub(crate) fn carrier_image(
-        carrier: &Curve3<f64>,
-        params: (f64, f64),
-        wall: &NurbsSurface<f64>,
-        band: Band,
-    ) -> Result<NurbsCurve2<f64>, ImageRefusal> {
-        super::carrier_image(carrier, params, wall, band).map(image)
-    }
-
-    /// [`super::carrier_images`]' images.
-    pub(crate) fn carrier_images(
-        carrier: &Curve3<f64>,
-        params: (f64, f64),
-        walls: (&NurbsSurface<f64>, &NurbsSurface<f64>),
-        band: Band,
-    ) -> Result<Images, ImageRefusal> {
-        super::carrier_images(carrier, params, walls, band).map(image)
-    }
-
-    /// The image of a proposal, its readings on the record.
-    pub(crate) fn image<I>(proposed: Proposed<I>) -> I {
-        proposed.image
-    }
-}
-
 /// **The image of `carrier` on `wall`** (module docs), on the carrier's
 /// certificate span ([`crate::carrier_net::carrier_span`]). It is `f64`:
 /// a proposal, which its consumer enters at its own scalar through the
@@ -905,20 +775,15 @@ pub(crate) fn carrier_image<T>(
     params: (T, T),
     wall: &NurbsSurface<T>,
     band: Band,
-) -> Result<Proposed<NurbsCurve2<f64>>, ImageRefusal>
+) -> Result<NurbsCurve2<f64>, ImageRefusal>
 where
     T: Decide + Bounds + geom_core::CertifiedEnclosure,
 {
-    Proposed::of(|| {
-        let (image, (t0, t1)) = on_unit(carrier, params, wall, band)?;
-        image
-            .on_domain(t0, t1)
-            .map_err(|e| domain_refusal(t0, t1, &e))
-    })
+    let (image, (t0, t1)) = on_unit(carrier, params, wall, band)?;
+    image
+        .on_domain(t0, t1)
+        .map_err(|e| domain_refusal(t0, t1, &e))
 }
-
-/// A curve's images on two walls, in the walls' order.
-type Images = (NurbsCurve2<f64>, NurbsCurve2<f64>);
 
 /// **The images of `carrier` on two walls**, each [`carrier_image`]'s
 /// and then written on the union of the two's knots (evaluation-invariant
@@ -935,19 +800,16 @@ pub(crate) fn carrier_images<T>(
     params: (T, T),
     (a, b): (&NurbsSurface<T>, &NurbsSurface<T>),
     band: Band,
-) -> Result<Proposed<Images>, ImageRefusal>
+) -> Result<(NurbsCurve2<f64>, NurbsCurve2<f64>), ImageRefusal>
 where
     T: Decide + Bounds + geom_core::CertifiedEnclosure,
 {
-    Proposed::of(|| {
-        let (pa, (t0, t1)) = on_unit(carrier, params, a, band)?;
-        let (pb, _) = on_unit(carrier, params, b, band)?;
-        let both = NurbsCurve2::refine_to_union([&pa, &pb]).map_err(|_| ImageRefusal::Fit)?;
-        let [pa, pb] = <[_; 2]>::try_from(both).map_err(|_| ImageRefusal::Fit)?;
-        let lift =
-            |p: NurbsCurve2<f64>| p.on_domain(t0, t1).map_err(|e| domain_refusal(t0, t1, &e));
-        Ok((lift(pa)?, lift(pb)?))
-    })
+    let (pa, (t0, t1)) = on_unit(carrier, params, a, band)?;
+    let (pb, _) = on_unit(carrier, params, b, band)?;
+    let both = NurbsCurve2::refine_to_union([&pa, &pb]).map_err(|_| ImageRefusal::Fit)?;
+    let [pa, pb] = <[_; 2]>::try_from(both).map_err(|_| ImageRefusal::Fit)?;
+    let lift = |p: NurbsCurve2<f64>| p.on_domain(t0, t1).map_err(|e| domain_refusal(t0, t1, &e));
+    Ok((lift(pa)?, lift(pb)?))
 }
 
 fn domain_refusal(t0: f64, t1: f64, e: &geom_core::spline::SplineError) -> ImageRefusal {
@@ -970,8 +832,7 @@ fn on_unit<T>(
 where
     T: Decide + Bounds + geom_core::CertifiedEnclosure,
 {
-    let span = crate::carrier_net::carrier_span(carrier, params);
-    let domain = span.domain;
+    let (domain, ends) = crate::carrier_net::carrier_span(carrier, params);
     let (t0, t1) = domain;
     // The domain door, asked before any foot: a width that overflows
     // would otherwise reach the path as NaN parameters and refuse as a
@@ -979,7 +840,12 @@ where
     KnotVector::unit_segment(core::num::NonZeroUsize::MIN)
         .on_domain(t0, t1)
         .map_err(|e| domain_refusal(t0, t1, &e))?;
-    let read = Read { carrier, span };
+    let eval = |t| carrier.eval(t);
+    let read = Read {
+        eval: &eval,
+        domain,
+        ends,
+    };
     let refused = |halt| match halt {
         Halt::Refused(refusal) => refusal,
         // In the cover no seam is a side, so no path halts at one.
@@ -1046,7 +912,7 @@ fn build<T>(
 where
     T: Decide + Bounds + geom_core::CertifiedEnclosure,
 {
-    let domain = read.span.domain;
+    let domain = read.domain;
     let (t0, t1) = domain;
     let degree = chain_degree(carrier);
     let spans = chain(carrier, params, domain).ok_or(ImageRefusal::Fit)?;
@@ -1244,11 +1110,7 @@ where
 // bounds: edge-lane — PR 6532 and PR 7032 under the M7-8 / C2 precedent, retroactive Ev review: the
 // path's stretches within the image's share of a seam, the wall read at middles, at carrier_image's
 // bound; decides on no bracket
-fn settled_on_seams<T: Decide + Bounds + geom_core::CertifiedEnclosure>(
-    wall: &Wall<'_, T>,
-    feet: &mut [Foot],
-    within: f64,
-) {
+fn settled_on_seams<T: Decide + Bounds>(wall: &Wall<'_, T>, feet: &mut [Foot], within: f64) {
     for axis in 0..2 {
         let Some(laps) = wall.laps[axis] else {
             continue;

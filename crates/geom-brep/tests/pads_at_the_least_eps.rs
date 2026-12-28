@@ -19,9 +19,7 @@ test_utils::gated_to![
     "crates/geom-brep/src/pair_section/cylinders.rs",
     "crates/geom-brep/src/pair_section/cones.rs",
     "crates/geom-brep/src/pair_section/torus.rs",
-    "crates/geom-brep/src/pair_section/cone_torus.rs",
-    "crates/geom/src/surfaces/cone_slope.rs",
-    "crates/geom-core/src/exact.rs",
+    "crates/geom-brep/src/pair_section/cone_torus.rs"
 ];
 
 use geom::Surface;
@@ -186,10 +184,10 @@ fn crossing_cylinders_at_the_nest_levels_escalation_edge_refuse() {
 }
 
 fn cone(apex: Point3<f64>, axis: Vec3<f64>, u: Vec3<f64>, alpha: f64) -> Surface<f64> {
-    Surface::Cone(geom::Cone::at_apex(
-        frame(apex, axis, u),
-        geom::ConeSlope::fixture_half_angle(alpha),
-    ))
+    Surface::Cone {
+        frame: frame(apex, axis, u),
+        half_angle: geom::HalfAngle::fixture(alpha),
+    }
 }
 
 fn torus(c: Point3<f64>, big: f64, small: f64) -> Surface<f64> {

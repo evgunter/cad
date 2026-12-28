@@ -150,7 +150,10 @@ fn conic_trimmed_flip_slips_both_gates() {
         .unwrap();
     let cylinder = extrude(
         &profile,
-        Extrusion::straight(2.5, ExtrudeSide::Along),
+        Extrusion::Distance {
+            depth: 2.5,
+            side: ExtrudeSide::Along,
+        },
         Tol::witness(),
     )
     .unwrap()

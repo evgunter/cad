@@ -147,10 +147,10 @@ fn pose(g: &mut fuzz::Rng, kind: usize, far: f64, off: f64) -> Option<Pose> {
             // The offset is the cone's normal at the foot, out of either
             // side of the wall.
             let out = if g.unit() < 0.5 { offset } else { -offset };
-            let partner = Surface::Cone(geom::Cone::at_apex(
-                seat(g, foot - along * slant, along * c - out * s),
-                geom::ConeSlope::fixture_half_angle(half_angle),
-            ));
+            let partner = Surface::Cone {
+                frame: seat(g, foot - along * slant, along * c - out * s),
+                half_angle: geom::HalfAngle::fixture(half_angle),
+            };
             (level, partner)
         }
     };
@@ -174,8 +174,7 @@ fn read(pose: &Pose, band: Band) -> Option<Option<bool>> {
         TorusPoseRefusal::Undecided {
             question: TorusQuestion::Gap,
             ..
-        }
-        | TorusPoseRefusal::Spent(_) => Some(None),
+        } => Some(None),
         // Refused before the gap is asked.
         _ => None,
     };
@@ -189,10 +188,11 @@ fn read(pose: &Pose, band: Band) -> Option<Option<bool>> {
             .map_or_else(refused, |x| of(x.gap())),
         _ => ConeTorusPose::decide(p, t, band).unwrap().map_or_else(
             |e| match e {
-                ConeTorusRefusal::Spent(_) => Some(None),
                 ConeTorusRefusal::Undecided { diag, .. }
-                    if <ConeTorusRead as geom_core::Decision>::of(diag.predicate).is_some_and(
-                        |read| {
+                    if diag
+                        .predicate
+                        .and_then(<ConeTorusRead as geom_core::Decision>::of)
+                        .is_some_and(|read| {
                             matches!(
                                 read,
                                 ConeTorusRead::Gap
@@ -200,9 +200,9 @@ fn read(pose: &Pose, band: Band) -> Option<Option<bool>> {
                                     | ConeTorusRead::GapSmooth
                                     | ConeTorusRead::GapFloor
                                     | ConeTorusRead::GapStraddle
+                                    | ConeTorusRead::GapBudget
                             )
-                        },
-                    ) =>
+                        }) =>
                 {
                     Some(None)
                 }
@@ -277,14 +277,14 @@ fn a_gap_on_the_bands_outer_edge_refuses_with_a_type() {
     let tol = Tol::witness();
     let band = Band::linear_at(tol, 1e-9).unwrap();
     let axis = Vec3::new(0.8138934148296133, -0.4961363650076479, 0.3023676844737036);
-    let partner = Surface::Cone(geom::Cone::at_apex(
-        geom::Frame::new(
+    let partner = Surface::Cone {
+        frame: geom::Frame::new(
             Point3::new(-34.576807309761094, -2.644545764057532, -12.78611031458336),
             axis,
             axis.orthonormal_basis().0,
         ),
-        geom::ConeSlope::fixture_half_angle(0.5933400026550779),
-    ));
+        half_angle: geom::HalfAngle::fixture(0.5933400026550779),
+    };
     let at = |minor: f64| Pose {
         torus: Surface::Torus {
             frame: geom::Frame::new(
@@ -426,14 +426,14 @@ fn the_reference_finds_a_critical_value_beside_another() {
         ),
         ring: geom::RingTorus::fixture(2.138432417468996, 0.7627856009559921, tol),
     };
-    let cone = Surface::Cone(geom::Cone::at_apex(
-        geom::Frame::new(
+    let cone = Surface::Cone {
+        frame: geom::Frame::new(
             Point3::new(-0.3108530493752435, 2.289840117478417, 1.2613337522794095),
             axis,
             axis.orthonormal_basis().0,
         ),
-        geom::ConeSlope::fixture_half_angle(0.548326578657956),
-    ));
+        half_angle: geom::HalfAngle::fixture(0.548326578657956),
+    };
     let gap = Truth::of(&torus, &cone).gap();
     assert!(
         (gap - 1.00012e-12).abs() < rounding(&torus, &cone),
@@ -715,10 +715,13 @@ fn pose_by_the_axis(g: &mut fuzz::Rng, cone: bool, k: f64, off: f64) -> Option<P
     let ring = |big: f64, r: f64| geom::RingTorus::fixture(big, r, tol);
     let (minor, partner) = if cone {
         let half_angle = g.range(0.15, 1.4);
-        let half_angle_of = geom::ConeSlope::fixture_half_angle(half_angle);
+        let half_angle_of = geom::HalfAngle::fixture(half_angle);
         (
             up.abs() * half_angle.sin() + off,
-            Surface::Cone(geom::Cone::at_apex(frame, half_angle_of)),
+            Surface::Cone {
+                frame,
+                half_angle: half_angle_of,
+            },
         )
     } else {
         let big2 = big * g.log_uniform(0.3, 3.0);
@@ -827,13 +830,9 @@ fn a_core_by_the_partners_axis_reads_no_side_its_gap_contradicts() {
 fn reseated(s: &Surface<f64>, to: impl Fn(Point3<f64>) -> Point3<f64>) -> Surface<f64> {
     let mut s = s.clone();
     match &mut s {
-        Surface::Torus { frame, .. } | Surface::Cylinder { frame, .. } => {
-            *frame = frame.with_origin(to(frame.origin()));
-        }
-        Surface::Cone(cone) => {
-            let frame = cone.held_frame_mut();
-            *frame = frame.with_origin(to(frame.origin()));
-        }
+        Surface::Torus { frame, .. }
+        | Surface::Cylinder { frame, .. }
+        | Surface::Cone { frame, .. } => *frame = frame.with_origin(to(frame.origin())),
         _ => unreachable!("a torus, a cylinder or a cone"),
     }
     s
@@ -855,7 +854,7 @@ fn relevelled(pose: &Pose, by: f64) -> Option<Pose> {
         }
         _ => unreachable!("a cylinder or a torus"),
     };
-    if matches!(partner, Surface::Cone(_)) {
+    if matches!(partner, Surface::Cone { .. }) {
         grow(&mut torus)?;
     } else {
         grow(&mut partner)?;
@@ -973,10 +972,10 @@ fn at<T: geom_brep::ScalarLanes>(s: &Surface<f64>, lift: &impl Fn(f64) -> T) -> 
             frame: seat(frame),
             radius: geom::Radius::fixture(lift(radius.get()), tol),
         },
-        Surface::Cone(cone) => Surface::Cone(geom::Cone::at_apex(
-            seat(&cone.apex_frame()),
-            geom::ConeSlope::fixture(lift(cone.slope().get())),
-        )),
+        Surface::Cone { frame, half_angle } => Surface::Cone {
+            frame: seat(frame),
+            half_angle: geom::HalfAngle::fixture(lift(half_angle.get())),
+        },
         _ => unreachable!("a torus, a cylinder or a cone"),
     }
 }

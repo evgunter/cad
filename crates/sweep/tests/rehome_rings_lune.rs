@@ -59,10 +59,17 @@ fn extruded(plane: SketchPlane<f64>, loops: &[&[(f64, f64, f64)]], h: f64) -> Bo
     let profile = Profile::new(plane, loops)
         .validate(tol())
         .expect("a valid profile");
-    extrude(&profile, Extrusion::straight(h, ExtrudeSide::Along), tol())
-        .expect("the profile extrudes")
-        .body
-        .into_body()
+    extrude(
+        &profile,
+        Extrusion::Distance {
+            depth: h,
+            side: ExtrudeSide::Along,
+        },
+        tol(),
+    )
+    .expect("the profile extrudes")
+    .body
+    .into_body()
 }
 
 fn bored_disc(outer: &[(f64, f64, f64)], (cx, cy): (f64, f64)) -> Body<f64> {

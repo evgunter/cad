@@ -44,7 +44,7 @@ use crate::common;
 use common::{pinned, pinned_constructed};
 use geom_core::Point2;
 use profile::path::{CornerReason, CornerWindow, HasAng, HasPos, WithIncoming};
-use profile::{End, Open, PartialPath, PathError, Profile, ProfileLoop, SketchPlane, Start, start};
+use profile::{Open, PartialPath, PathError, Profile, ProfileLoop, SketchPlane, Start};
 use proptest::prelude::*;
 
 /// One home for "this lowered loop passes the data gate" — the suite
@@ -192,7 +192,7 @@ proptest! {
             );
         }
 
-        let mut path = start(pts[0]).line_to(pts[1], Tol::witness()).unwrap();
+        let mut path = Open.at(pts[0]).line_to(pts[1], Tol::witness()).unwrap();
         for q in &pts[2..] {
             path = path.line_to(*q, Tol::witness()).unwrap();
         }
@@ -236,7 +236,8 @@ proptest! {
         let anchor = Point2::new(w, anchor_y);
         let north = std::f64::consts::FRAC_PI_2;
         let top_len = h - anchor_y;
-        let algebra = start(Point2::new(0.0, 0.0))
+        let algebra = Open
+            .at(Point2::new(0.0, 0.0))
             .angle(0.0, Tol::witness()).unwrap()
             .fillet(r, Tol::witness()).unwrap()
             .at(anchor, Tol::witness()).unwrap()
@@ -268,7 +269,7 @@ proptest! {
         dtheta in -1e-7f64..1e-7,
         flip in proptest::bool::ANY,
     ) {
-        let leg = start(Point2::new(0.0, 0.0)).line_to(Point2::new(2.0, 0.0), Tol::witness()).unwrap();
+        let leg = Open.at(Point2::new(0.0, 0.0)).line_to(Point2::new(2.0, 0.0), Tol::witness()).unwrap();
         let dep = if flip { std::f64::consts::PI + dtheta } else { dtheta };
         let tol = Tol::witness().get();
         // margin = sin(dtheta)·arm, arm = 2 (the leg length).
@@ -295,7 +296,7 @@ proptest! {
 
 /// A directed tip two legs in (east then north-east), for refusal rows.
 fn bent_tip() -> PartialPath<f64, HasPos<WithIncoming>, HasAng> {
-    start(Point2::new(0.0, 0.0))
+    Open.at(Point2::new(0.0, 0.0))
         .line_to(Point2::new(2.0, 0.0), Tol::witness())
         .unwrap()
         .angle(std::f64::consts::FRAC_PI_2, Tol::witness())
@@ -304,7 +305,8 @@ fn bent_tip() -> PartialPath<f64, HasPos<WithIncoming>, HasAng> {
 
 #[test]
 fn turn_zero_refuses_toward_tangent() {
-    let leg = start(Point2::new(0.0, 0.0))
+    let leg = Open
+        .at(Point2::new(0.0, 0.0))
         .line_to(Point2::new(2.0, 0.0), Tol::witness())
         .unwrap();
     assert!(matches!(
@@ -321,7 +323,8 @@ fn turn_zero_refuses_toward_tangent() {
 /// and emits the declaration the kernel's wedge arm asks for.
 #[test]
 fn turn_pi_refuses_as_cusp_naming_the_declaration_door() {
-    let leg = start(Point2::new(0.0, 0.0))
+    let leg = Open
+        .at(Point2::new(0.0, 0.0))
         .line_to(Point2::new(2.0, 0.0), Tol::witness())
         .unwrap();
     let err = leg.turn(std::f64::consts::PI, Tol::witness()).unwrap_err();
@@ -339,16 +342,12 @@ fn turn_pi_refuses_as_cusp_naming_the_declaration_door() {
     );
     // Declaring it is a different spelling, not a looser tolerance:
     // the same junction authored through the verb is exact.
-    let declared = start(Point2::new(0.0, 0.0))
+    let declared = Open
+        .at(Point2::new(0.0, 0.0))
         .line_to(Point2::new(2.0, 0.0), Tol::witness())
         .unwrap()
         .cusp()
-        .arc_to(
-            End {
-                p: Point2::new(1.0, 1.0),
-            },
-            Tol::witness(),
-        )
+        .tangent_arc_to(Point2::new(1.0, 1.0), Tol::witness())
         .unwrap()
         .line_to(Start, Tol::witness())
         .unwrap();
@@ -364,7 +363,8 @@ fn declared_straight_continuation_of_a_line_is_a_constructed_tangent_joint() {
     // RULED (Ev, in-chat, 2026-09-02): every zero-turn joint is a
     // tangent joint, and the lattice never asks whether the
     // carriers are the same. This used to refuse `SameCarrierJunction`.
-    let leg = start(Point2::new(0.0, 0.0))
+    let leg = Open
+        .at(Point2::new(0.0, 0.0))
         .line_to(Point2::new(2.0, 0.0), Tol::witness())
         .unwrap();
     leg.tangent()
@@ -377,7 +377,8 @@ fn cocircular_tangent_arc_is_same_carrier() {
     // Lower unit semicircle from (−1, 0) to (1, 0) (bulge +1), then a
     // tangent arc to (0, 1) — a point on the SAME unit circle: the
     // constructed arc is the incoming carrier itself.
-    let arc_end = start(Point2::new(-1.0, 0.0))
+    let arc_end = Open
+        .at(Point2::new(-1.0, 0.0))
         .arc_to(
             Bulge {
                 p: Point2::new(1.0, 0.0),
@@ -391,12 +392,7 @@ fn cocircular_tangent_arc_is_same_carrier() {
     // constructed tangent joint, not a refusal.
     assert!(
         arc_end
-            .arc_to(
-                End {
-                    p: Point2::new(0.0, 1.0)
-                },
-                Tol::witness()
-            )
+            .tangent_arc_to(Point2::new(0.0, 1.0), Tol::witness())
             .is_ok(),
         "a declared cocircular joint is a tangent joint"
     );
@@ -481,8 +477,7 @@ fn an_arc_leg_on_an_open_fillet_names_the_fused_verbs() {
         .unwrap_err();
     assert!(matches!(err, PathError::ArcLegOnOpenFillet { .. }));
     assert!(
-        err.to_string()
-            .contains("\"fillet corner onto arc\" (`fillet_arc`)"),
+        err.to_string().contains("fillet_arc(r, spec)"),
         "the refusal must name the verbs that author an arc arrival: {err}"
     );
 }
@@ -498,7 +493,8 @@ fn an_arc_leg_on_an_open_fillet_names_the_fused_verbs() {
 fn a_seam_fillet_onto_an_arc_first_side_names_the_closing_door() {
     // Side 1 is an arc leg — retrimming the entry would slide it off
     // its own carrier.
-    let tip = start(Point2::new(0.0, 0.0))
+    let tip = Open
+        .at(Point2::new(0.0, 0.0))
         .arc_to(
             Bulge {
                 p: Point2::new(4.0, 0.0),
@@ -517,8 +513,7 @@ fn a_seam_fillet_onto_an_arc_first_side_names_the_closing_door() {
     let err = arrival.to(Start, Tol::witness()).unwrap_err();
     assert!(matches!(err, PathError::SeamRetrimsArcFirstSide));
     assert!(
-        err.to_string()
-            .contains("(`fillet_arc`) with the arc by its centre and ending at Start"),
+        err.to_string().contains("Center { c, winding, p: Start }"),
         "the refusal must name the close that KEEPS the entry vertex: {err}"
     );
 }
@@ -530,7 +525,8 @@ fn a_seam_fillet_onto_an_arc_first_side_names_the_closing_door() {
 #[test]
 fn a_seam_fillet_onto_a_zero_bulge_first_side_refuses_as_on_an_arc() {
     for b in [0.0, -0.0] {
-        let tip = start(Point2::new(0.0, 0.0))
+        let tip = Open
+            .at(Point2::new(0.0, 0.0))
             .arc_to(
                 Bulge {
                     p: Point2::new(4.0, 0.0),
@@ -560,7 +556,8 @@ fn the_seam_tangent_close_refuses_always() {
     // the closing line arrives at Start along the entry departure —
     // the PQ4 mid-side seam, refused with the two structural
     // spellings named.
-    let refused = start(Point2::new(0.0, 0.0))
+    let refused = Open
+        .at(Point2::new(0.0, 0.0))
         .line_to(Point2::new(2.0, 0.0), Tol::witness())
         .unwrap()
         .line_to(Point2::new(2.0, 2.0), Tol::witness())
@@ -578,27 +575,23 @@ fn the_seam_tangent_close_refuses_always() {
 
 #[test]
 fn tangent_seam_closes_via_tangent_arc() {
-    // The tangent seam (`.tangent().arc_to(End { p: Start })`): the
+    // The tangent seam (`.tangent().tangent_arc_to(Start)`): the
     // closing arc inherits the tip direction (declared) and meets the
     // entry SHARPLY at Start — one-sided tangency, exactly the doc's
     // seam. (A loop tangent on BOTH sides of its closer — the stadium
     // cap — is the seam fillet's territory, and with parallel side
     // carriers it refuses NoCornerForFillet: a reported finding.)
-    let loop_ = start(Point2::new(0.0, 0.0))
+    let loop_ = Open
+        .at(Point2::new(0.0, 0.0))
         .line_to(Point2::new(3.0, 0.0), Tol::witness())
         .unwrap()
         .tangent()
-        .arc_to(
-            End {
-                p: Point2::new(4.0, 1.0),
-            },
-            Tol::witness(),
-        )
+        .tangent_arc_to(Point2::new(4.0, 1.0), Tol::witness())
         .unwrap()
         .line_to(Point2::new(0.5, 2.0), Tol::witness())
         .unwrap()
         .tangent()
-        .arc_to(End { p: Start }, Tol::witness())
+        .tangent_arc_to(Start, Tol::witness())
         .unwrap();
     let loop_ = pinned_constructed(loop_);
     validate_ok(&loop_.clone().into_loop());
@@ -622,7 +615,8 @@ fn tangent_seam_closes_via_tangent_arc() {
 #[test]
 fn negative_leg_length_refuses_typed_r6() {
     let north = std::f64::consts::FRAC_PI_2;
-    let refused = start(Point2::new(0.0, -1.0))
+    let refused = Open
+        .at(Point2::new(0.0, -1.0))
         .angle(0.0, Tol::witness())
         .unwrap()
         .fillet(0.25, Tol::witness())
@@ -639,7 +633,8 @@ fn negative_leg_length_refuses_typed_r6() {
 /// refused at authoring, not left for the verify layer.
 #[test]
 fn zero_leg_length_refuses_typed() {
-    let leg = start(Point2::new(0.0, 0.0))
+    let leg = Open
+        .at(Point2::new(0.0, 0.0))
         .line_to(Point2::new(2.0, 0.0), Tol::witness())
         .unwrap()
         .angle(std::f64::consts::FRAC_PI_2, Tol::witness())
@@ -656,7 +651,8 @@ fn zero_leg_length_refuses_typed() {
 #[test]
 fn nonpositive_fillet_radius_refuses_typed_r7() {
     for r in [-0.5, 0.0] {
-        let refused = start(Point2::new(0.0, 0.0))
+        let refused = Open
+            .at(Point2::new(0.0, 0.0))
             .angle(0.0, Tol::witness())
             .unwrap()
             .fillet(r, Tol::witness());
@@ -705,7 +701,8 @@ fn circle_primitive_leaves_pq4_refusing_for_chains() {
     // A tangent-arc close onto the same carrier the tip arrived on is
     // the closed-carrier split said as a chain: carrier identity, and
     // still refused.
-    let refused = start(Point2::new(1.0, 0.0))
+    let refused = Open
+        .at(Point2::new(1.0, 0.0))
         .arc_to(
             Bulge {
                 p: Point2::new(-1.0, 0.0),
@@ -715,7 +712,7 @@ fn circle_primitive_leaves_pq4_refusing_for_chains() {
         )
         .unwrap()
         .tangent()
-        .arc_to(End { p: Start }, Tol::witness());
+        .tangent_arc_to(Start, Tol::witness());
     // The seam's own junction is UNDECLARED here, and that is what
     // still refuses: `Start` alone declares nothing, so a zero-turn
     // seam is `SeamTurnWithinTolerance`. Carrier identity is no longer a reason for
@@ -738,7 +735,7 @@ fn the_via_mode_refuses_the_whole_collinear_class() {
         Point2::new(-1.0, 0.0),
         Point2::new(0.0, 0.0),
     ] {
-        let refused = start(a).arc_to(Via { q: via, p: b }, Tol::witness());
+        let refused = Open.at(a).arc_to(Via { q: via, p: b }, Tol::witness());
         assert!(
             matches!(refused, Err(PathError::ArcViaCollinear { .. })),
             "via {via:?} on the chord line must refuse"
@@ -752,7 +749,7 @@ fn the_via_mode_refuses_the_whole_collinear_class() {
 fn arc_modes_refuse_a_degenerate_chord() {
     let a = Point2::new(1.0, 0.0);
     assert!(matches!(
-        start(a).arc_to(
+        Open.at(a).arc_to(
             Via {
                 q: Point2::new(0.0, 1.0),
                 p: a
@@ -762,7 +759,7 @@ fn arc_modes_refuse_a_degenerate_chord() {
         Err(PathError::DegenerateArcChord { .. })
     ));
     assert!(matches!(
-        start(a).arc_to(
+        Open.at(a).arc_to(
             Center {
                 c: Point2::new(0.0, 0.0),
                 winding: profile::ArcSweep::Ccw,
@@ -779,7 +776,7 @@ fn arc_modes_refuse_a_degenerate_chord() {
 /// leaves all three authored points where the author put them.
 #[test]
 fn the_center_mode_refuses_a_definite_equidistance_mismatch() {
-    let refused = start(Point2::new(1.0, 0.0)).arc_to(
+    let refused = Open.at(Point2::new(1.0, 0.0)).arc_to(
         Center {
             c: Point2::new(0.0, 0.0),
             winding: profile::ArcSweep::Ccw,
@@ -803,7 +800,7 @@ fn the_center_mode_refuses_a_definite_equidistance_mismatch() {
     }
     // A centre on an endpoint has no radius for the winding to select.
     assert!(matches!(
-        start(Point2::new(1.0, 0.0)).arc_to(
+        Open.at(Point2::new(1.0, 0.0)).arc_to(
             Center {
                 c: Point2::new(1.0, 0.0),
                 winding: profile::ArcSweep::Ccw,
@@ -825,7 +822,8 @@ fn the_center_mode_stores_its_authored_endpoints_verbatim() {
         Point2::new(0.0, 0.0),
         Point2::new(0.0, 3.0),
     );
-    let lowered = start(a)
+    let lowered = Open
+        .at(a)
         .arc_to(
             Center {
                 c,
@@ -850,7 +848,12 @@ fn the_center_mode_stores_its_authored_endpoints_verbatim() {
 #[test]
 fn toward_refuses_a_zero_direction() {
     assert!(matches!(
-        start(Point2::new(0.0, 0.0)).toward(0.0, 0.0_f64, Tol::witness()),
+        Open.toward(0.0, 0.0_f64, Tol::witness()),
+        Err(PathError::ZeroDirection { .. })
+    ));
+    assert!(matches!(
+        Open.at(Point2::new(0.0, 0.0))
+            .toward(0.0, 0.0_f64, Tol::witness()),
         Err(PathError::ZeroDirection { .. })
     ));
 }
@@ -860,7 +863,8 @@ fn toward_refuses_a_zero_direction() {
 /// tangent continuation refuses exactly as an angle-spelled one does.
 #[test]
 fn toward_runs_the_same_junction_check_as_angle() {
-    let leg = start(Point2::new(0.0, 0.0))
+    let leg = Open
+        .at(Point2::new(0.0, 0.0))
         .line_to(Point2::new(2.0, 0.0), Tol::witness())
         .unwrap();
     assert!(matches!(
@@ -879,7 +883,8 @@ fn toward_runs_the_same_junction_check_as_angle() {
 #[test]
 fn far_end_anchor_makes_its_authored_point_a_vertex() {
     let far = Point2::new(1.0, 3.0);
-    let lowered = start(Point2::new(0.0, 0.0))
+    let lowered = Open
+        .at(Point2::new(0.0, 0.0))
         .line_to(Point2::new(3.0, 0.0), Tol::witness())
         .unwrap()
         .line_to(Point2::new(3.0, 1.0), Tol::witness())
@@ -904,6 +909,24 @@ fn far_end_anchor_makes_its_authored_point_a_vertex() {
     );
 }
 
+/// G1-4 — at the ENTRY there is no arrival side to end, so the far-end
+/// form refuses typed rather than silently meaning something else
+/// (PATHS-DESIGN §2's entry rule).
+#[test]
+fn far_end_anchor_refuses_at_the_entry() {
+    assert!(matches!(
+        Open.angle(0.0_f64)
+            .to(Point2::new(1.0, 0.0), Tol::witness()),
+        Err(PathError::FarEndAnchorWithoutFillet)
+    ));
+    assert!(matches!(
+        Open.toward(1.0, 0.0_f64, Tol::witness())
+            .unwrap()
+            .to(Point2::new(1.0, 0.0), Tol::witness()),
+        Err(PathError::FarEndAnchorWithoutFillet)
+    ));
+}
+
 // ------------------------------------------------------------------
 // LIB-G1 fix pass: the far-end anchor's EXACT-FIT branch (both
 // reviewers' MAJOR-1). When the fillet trim reaches the authored
@@ -915,7 +938,7 @@ fn far_end_anchor_makes_its_authored_point_a_vertex() {
 /// r, so an anchor at (1, 1.5) is the outgoing tangent point and the
 /// fit classifies Zero. Returns the path sitting on that exact fit.
 fn exact_fit_far_end() -> PartialPath<f64, HasPos<WithIncoming>, profile::path::NoAng> {
-    start(Point2::new(0.0, 0.0))
+    Open.at(Point2::new(0.0, 0.0))
         .line_to(Point2::new(3.0, 0.0), Tol::witness())
         .unwrap()
         .line_to(Point2::new(3.0, 1.0), Tol::witness())
@@ -1007,14 +1030,14 @@ fn the_new_funnel_gates_escalate_in_band() {
     // toward: a norm in the band names no decidable direction.
     assert!(
         matches!(
-            start(Point2::new(0.0, 0.0)).toward(band, 0.0, Tol::witness()),
+            Open.toward(band, 0.0, Tol::witness()),
             Err(PathError::Escalated { .. })
         ),
         "sub-band director norm must escalate"
     );
 
     // arc_to(Center { .. }): an equidistance mismatch in the band.
-    let refused = start(Point2::new(1.0, 0.0)).arc_to(
+    let refused = Open.at(Point2::new(1.0, 0.0)).arc_to(
         Center {
             c: Point2::new(0.0, 0.0),
             winding: profile::ArcSweep::Ccw,
@@ -1028,7 +1051,7 @@ fn the_new_funnel_gates_escalate_in_band() {
     );
 
     // arc_to(Via { .. }): a through-point in the band off the chord line.
-    let refused = start(Point2::new(0.0, 0.0)).arc_to(
+    let refused = Open.at(Point2::new(0.0, 0.0)).arc_to(
         Via {
             q: Point2::new(1.0, band),
             p: Point2::new(2.0, 0.0),
@@ -1050,15 +1073,14 @@ fn the_new_funnel_gates_decide_outside_the_band() {
     let big = tol.eps * tol.k * 1000.0;
     let tiny = tol.eps / 1000.0;
 
-    let from = start(Point2::new(0.0, 0.0));
-    assert!(from.clone().toward(big, 0.0_f64, Tol::witness()).is_ok());
+    assert!(Open.toward(big, 0.0_f64, Tol::witness()).is_ok());
     assert!(matches!(
-        from.toward(tiny, 0.0_f64, Tol::witness()),
+        Open.toward(tiny, 0.0_f64, Tol::witness()),
         Err(PathError::ZeroDirection { .. })
     ));
 
     assert!(matches!(
-        start(Point2::new(1.0, 0.0)).arc_to(
+        Open.at(Point2::new(1.0, 0.0)).arc_to(
             Center {
                 c: Point2::new(0.0, 0.0),
                 winding: profile::ArcSweep::Ccw,
@@ -1069,7 +1091,7 @@ fn the_new_funnel_gates_decide_outside_the_band() {
         Err(PathError::ArcCenterNotEquidistant { .. })
     ));
     assert!(
-        start(Point2::new(1.0, 0.0))
+        Open.at(Point2::new(1.0, 0.0))
             .arc_to(
                 Center {
                     c: Point2::new(0.0, 0.0),
@@ -1083,7 +1105,7 @@ fn the_new_funnel_gates_decide_outside_the_band() {
     );
 
     assert!(
-        start(Point2::new(0.0, 0.0))
+        Open.at(Point2::new(0.0, 0.0))
             .arc_to(
                 Via {
                     q: Point2::new(1.0, big),
@@ -1094,7 +1116,7 @@ fn the_new_funnel_gates_decide_outside_the_band() {
             .is_ok()
     );
     assert!(matches!(
-        start(Point2::new(0.0, 0.0)).arc_to(
+        Open.at(Point2::new(0.0, 0.0)).arc_to(
             Via {
                 q: Point2::new(1.0, tiny),
                 p: Point2::new(2.0, 0.0),
@@ -1313,7 +1335,10 @@ fn the_new_arc_carrier_gates_escalate_in_band() {
     let Err(PathError::Escalated { source, .. }) = refused else {
         panic!("in-band carrier separation must escalate, got {refused:?}");
     };
-    assert_eq!(source.predicate, profile::Gate::PathCarrierMeet.erased());
+    assert_eq!(
+        source.predicate,
+        Some(profile::Gate::PathCarrierMeet.erased())
+    );
 
     // path_corner_reach_arc: the ray y = 0 meets the circle about
     // (2, −2) through the origin at (0,0) and (4,0). Put the ARRIVAL
@@ -1324,7 +1349,8 @@ fn the_new_arc_carrier_gates_escalate_in_band() {
     let r = 8.0f64.sqrt();
     let theta = std::f64::consts::FRAC_PI_4 + band / r;
     let anchor = Point2::new(centre.x + r * theta.cos(), centre.y + r * theta.sin());
-    let refused = start(Point2::new(0.0, 0.0))
+    let refused = Open
+        .at(Point2::new(0.0, 0.0))
         .toward(1.0, 0.0, Tol::witness())
         .unwrap()
         .fillet_arc(
@@ -1339,7 +1365,10 @@ fn the_new_arc_carrier_gates_escalate_in_band() {
     let Err(PathError::Escalated { source, .. }) = refused else {
         panic!("an in-band angular reach must escalate, got {refused:?}");
     };
-    assert_eq!(source.predicate, profile::Gate::PathCornerReachArc.erased());
+    assert_eq!(
+        source.predicate,
+        Some(profile::Gate::PathCornerReachArc.erased())
+    );
 }
 
 /// The DECIDED sides of the same gates, for contrast: a margin
@@ -1352,7 +1381,8 @@ fn the_new_arc_carrier_gates_decide_outside_the_band() {
     // Well ahead of the corner: decided, and the fillet resolves.
     let theta = std::f64::consts::FRAC_PI_4 + 0.9;
     let anchor = Point2::new(centre.x + r * theta.cos(), centre.y + r * theta.sin());
-    let ahead = start(Point2::new(0.0, 0.0))
+    let ahead = Open
+        .at(Point2::new(0.0, 0.0))
         .toward(1.0, 0.0, Tol::witness())
         .unwrap()
         .fillet_arc(
@@ -1379,7 +1409,8 @@ fn the_new_arc_carrier_gates_decide_outside_the_band() {
     // Well BEHIND the corner: decided the other way, typed refusal.
     let theta = std::f64::consts::FRAC_PI_4 - 0.4;
     let anchor = Point2::new(centre.x + r * theta.cos(), centre.y + r * theta.sin());
-    let refused = start(Point2::new(0.0, 0.0))
+    let refused = Open
+        .at(Point2::new(0.0, 0.0))
         .toward(1.0, 0.0, Tol::witness())
         .unwrap()
         .fillet_arc(
@@ -1464,7 +1495,7 @@ fn the_angular_advance_gate_escalates_in_band() {
     };
     assert_eq!(
         source.predicate,
-        profile::Gate::PathCornerAdvanceArc.erased(),
+        Some(profile::Gate::PathCornerAdvanceArc.erased()),
         "the escalation must come from the angular advance gate"
     );
 }
@@ -1577,7 +1608,8 @@ use profile::{ArcLen, ArcSide, Bulge, Center, Radius, Sweep, Via};
 /// `Sweep { angle: len / r }`, bit for bit.
 #[test]
 fn sweep_and_arclen_legs_agree_bitwise() {
-    let by_sweep = start(Point2::new(0.0, 0.0))
+    let by_sweep = Open
+        .at(Point2::new(0.0, 0.0))
         .angle(0.0, Tol::witness())
         .unwrap()
         .arc_to(
@@ -1592,7 +1624,8 @@ fn sweep_and_arclen_legs_agree_bitwise() {
         .line_to(Start, Tol::witness())
         .map(pinned)
         .unwrap();
-    let by_len = start(Point2::new(0.0, 0.0))
+    let by_len = Open
+        .at(Point2::new(0.0, 0.0))
         .angle(0.0, Tol::witness())
         .unwrap()
         .arc_to(
@@ -1619,14 +1652,15 @@ fn sweep_and_arclen_legs_agree_bitwise() {
 }
 
 /// FUSED-INCOMING rows `Bulge@Point`, `Via@Point`, `Center@Point`: the
-/// self-aiming modes author the incoming side and its anchor in one
+/// endpoint-full modes author the incoming side and its anchor in one
 /// act; the anchor is a real on-path point INSIDE the emitted run (the
 /// trim extends past it into the corner), never a vertex.
 #[test]
 fn fused_point_incomings_author_their_anchor_on_path() {
     // Bulge: the sagging arc (0,0)→(4,0), b = +0.25 (Ccw), filleted
     // onto the northbound line x = 6 anchored at (6,3).
-    let bulge = start(Point2::new(0.0, 0.0))
+    let bulge = Open
+        .at(Point2::new(0.0, 0.0))
         .arc_fillet(
             Bulge {
                 p: Point2::new(4.0, 0.0),
@@ -1652,7 +1686,8 @@ fn fused_point_incomings_author_their_anchor_on_path() {
 
     // Via and Center naming the SAME carrier (centre (2, 1.5) exact):
     // the circle through (0,0), (2,−1), (4,0).
-    let via = start(Point2::new(0.0, 0.0))
+    let via = Open
+        .at(Point2::new(0.0, 0.0))
         .arc_fillet(
             Via {
                 q: Point2::new(2.0, -1.0),
@@ -1672,7 +1707,8 @@ fn fused_point_incomings_author_their_anchor_on_path() {
         .map(pinned)
         .unwrap();
     validate_ok(&via);
-    let center = start(Point2::new(0.0, 0.0))
+    let center = Open
+        .at(Point2::new(0.0, 0.0))
         .arc_fillet(
             Center {
                 c: Point2::new(2.0, 1.5),
@@ -1701,7 +1737,8 @@ fn fused_point_incomings_author_their_anchor_on_path() {
 #[test]
 fn fused_tangent_incomings_and_the_far_end_arrival() {
     let chain = |by_len: bool| {
-        let dir = start(Point2::new(0.0, 0.0))
+        let dir = Open
+            .at(Point2::new(0.0, 0.0))
             .angle(0.0, Tol::witness())
             .unwrap();
         let opened = if by_len {
@@ -1755,7 +1792,6 @@ fn radius_and_via_arrivals_complete_via_their_binders() {
         PartialPath<f64, profile::path::HasPos<profile::path::WithIncoming>, profile::path::NoAng>;
     let close_from = |arrival: ArrivalTip| {
         arrival
-            .tangent()
             .arc_fillet(
                 Radius {
                     r: 1.0,
@@ -1776,7 +1812,7 @@ fn radius_and_via_arrivals_complete_via_their_binders() {
             .unwrap()
     };
     let entry = || {
-        start(Point2::new(0.0, 0.0))
+        Open.at(Point2::new(0.0, 0.0))
             .toward(1.0, 0.0, Tol::witness())
             .unwrap()
     };
@@ -1843,12 +1879,12 @@ fn radius_and_via_arrivals_complete_via_their_binders() {
 /// first side) — the two Start-targeting completions the family adds.
 #[test]
 fn via_start_close_and_the_arc_incoming_seam() {
-    let via_close = start(Point2::new(0.0, 0.0))
+    let via_close = Open
+        .at(Point2::new(0.0, 0.0))
         .toward(1.0, 0.0, Tol::witness())
         .unwrap()
         .line(3.0, Tol::witness())
         .unwrap()
-        .tangent()
         .fillet_arc(
             0.25,
             Via {
@@ -1863,7 +1899,8 @@ fn via_start_close_and_the_arc_incoming_seam() {
     let via_close = pinned(via_close);
     validate_ok(&via_close);
 
-    let seam = start(Point2::new(0.0, 0.0))
+    let seam = Open
+        .at(Point2::new(0.0, 0.0))
         .angle(0.0, Tol::witness())
         .unwrap()
         .line(3.0, Tol::witness())
@@ -1888,11 +1925,52 @@ fn via_start_close_and_the_arc_incoming_seam() {
     assert!(seam.constructed_joints().contains(&0));
 }
 
+/// RAY EXTENSION (§2c round 10): bare `fillet(r)` directly on a leg
+/// end is `.tangent().fillet(r)`, bit for bit — the surviving ray
+/// piece is a genuine line leg, whatever leg came before.
+#[test]
+fn ray_extension_is_tangent_fillet_bitwise() {
+    let chain = |extend: bool| {
+        let leg = Open
+            .at(Point2::new(0.0, 0.0))
+            .line_to(Point2::new(3.0, 0.0), Tol::witness())
+            .unwrap();
+        let opened = if extend {
+            leg.fillet(0.5, Tol::witness())
+        } else {
+            leg.tangent().fillet(0.5, Tol::witness())
+        };
+        opened
+            .unwrap()
+            .at(Point2::new(5.0, 3.0), Tol::witness())
+            .unwrap()
+            .toward(0.0, 1.0, Tol::witness())
+            .unwrap()
+            .line(1.0, Tol::witness())
+            .unwrap()
+            .line_to(Start, Tol::witness())
+            .map(pinned_constructed)
+            .unwrap()
+    };
+    let extended = chain(true);
+    let spelled = chain(false);
+    for (a, b) in extended.vertices().iter().zip(spelled.vertices().iter()) {
+        assert_eq!(a.x.to_bits(), b.x.to_bits());
+        assert_eq!(a.y.to_bits(), b.y.to_bits());
+    }
+    for (a, b) in extended.segments().iter().zip(spelled.segments().iter()) {
+        assert_eq!(format!("{a:?}"), format!("{b:?}"));
+    }
+    assert_eq!(extended.constructed_joints(), spelled.constructed_joints());
+    validate_ok(&extended.clone().into_loop());
+}
+
 // ------------------------------------------------------------------
-// The straight continuation: `.tangent().line(len)` off a leg end. A
-// straight run subdivided at an interior vertex is one carrier said on
-// extra vertices, which the data gate accepts undeclared. These rows
-// pin where the authoring door agrees with it, and where it refuses.
+// The straight continuation: `line(len)` off a DIRECTED POINT (issue
+// 433 half (i)). A straight run subdivided at an interior vertex is
+// one carrier said on extra vertices — carrier IDENTITY, which the
+// data gate already accepts undeclared. These rows pin where the
+// authoring door now agrees with it, and where it still refuses.
 // ------------------------------------------------------------------
 
 /// The continuation chain, end to end: a straight run subdivided at an
@@ -1902,12 +1980,14 @@ fn via_start_close_and_the_arc_incoming_seam() {
 /// that issue 433 found disagreeing now agree on this shape.
 #[test]
 fn straight_continuation_subdivides_a_run_and_validates() {
-    let lp = start(Point2::new(0.0, 0.0))
+    let lp = Open
+        .at(Point2::new(0.0, 0.0))
         .toward(1.0, 0.0, Tol::witness())
         .unwrap()
         .line(2.0, Tol::witness())
         .unwrap()
-        .tangent()
+        // No director bound here: the leg departs along the directed
+        // point's own tangent. This is the row under test.
         .line(2.0, Tol::witness())
         .unwrap()
         .line_to(Point2::new(4.0, 3.0), Tol::witness())
@@ -1941,12 +2021,12 @@ fn straight_continuation_subdivides_a_run_and_validates() {
 /// moves the endpoint.
 #[test]
 fn straight_continuation_inherits_the_tangent_bitwise() {
-    let lp = start(Point2::new(0.0, 0.0))
+    let lp = Open
+        .at(Point2::new(0.0, 0.0))
         .toward(3.0, 7.0, Tol::witness())
         .unwrap()
         .line(2.0, Tol::witness())
         .unwrap()
-        .tangent()
         .line(2.0, Tol::witness())
         .unwrap()
         .line_to(Point2::new(-4.0, 3.0), Tol::witness())
@@ -1973,13 +2053,14 @@ fn straight_continuation_inherits_the_tangent_bitwise() {
 /// directed row.
 #[test]
 fn straight_continuation_gates_its_length() {
-    let tip = start(Point2::new(0.0, 0.0))
+    let tip = Open
+        .at(Point2::new(0.0, 0.0))
         .toward(1.0, 0.0, Tol::witness())
         .unwrap()
         .line(2.0, Tol::witness())
         .unwrap();
     assert!(matches!(
-        tip.tangent().line(-1.0, Tol::witness()),
+        tip.line(-1.0, Tol::witness()),
         Err(PathError::NonpositiveLeg { .. })
     ));
 }
@@ -1990,7 +2071,8 @@ fn straight_continuation_gates_its_length() {
 /// the structural spelling that exists for the case it was missing.
 #[test]
 fn authored_collinear_target_refuses_naming_the_structural_spelling() {
-    let err = start(Point2::new(0.0, 0.0))
+    let err = Open
+        .at(Point2::new(0.0, 0.0))
         .line_to(Point2::new(2.0, 0.0), Tol::witness())
         .unwrap()
         .line_to(Point2::new(4.0, 0.0), Tol::witness())
@@ -1998,11 +2080,11 @@ fn authored_collinear_target_refuses_naming_the_structural_spelling() {
     assert!(matches!(err, PathError::JunctionTurnWithinTolerance { .. }));
     let text = err.to_string();
     assert!(
-        text.contains("a line of length (`line`)"),
+        text.contains("line(len)"),
         "the tangent refusal must name the straight continuation: {text}"
     );
     assert!(
-        text.contains("continue smoothly (`tangent`) instead of a direction, into"),
+        text.contains(".tangent()"),
         "and still name the declaration door: {text}"
     );
 }
@@ -2012,7 +2094,8 @@ fn authored_collinear_target_refuses_naming_the_structural_spelling() {
 /// DISTINCT carrier — the lattice's tangent-junction refusal, untouched.
 #[test]
 fn curved_zero_turn_still_refuses() {
-    let arc_end = start(Point2::new(-1.0, 0.0))
+    let arc_end = Open
+        .at(Point2::new(-1.0, 0.0))
         .arc_to(
             Bulge {
                 p: Point2::new(1.0, 0.0),
@@ -2036,7 +2119,7 @@ fn curved_zero_turn_still_refuses() {
 #[test]
 fn continuation_off_an_arc_is_a_constructed_tangency() {
     let semicircle = || {
-        start(Point2::new(-1.0, 0.0))
+        Open.at(Point2::new(-1.0, 0.0))
             .arc_to(
                 Bulge {
                     p: Point2::new(1.0, 0.0),
@@ -2047,7 +2130,6 @@ fn continuation_off_an_arc_is_a_constructed_tangency() {
             .unwrap()
     };
     let undeclared = semicircle()
-        .tangent()
         .line(1.0, Tol::witness())
         .expect("the door cannot see the carrier, so it cannot refuse here")
         .line_to(Start, Tol::witness())
@@ -2085,7 +2167,7 @@ fn continuation_off_an_arc_is_a_constructed_tangency() {
 ///   (now an ordinary `JunctionTurnWithinTolerance`): `line_to(Start)` computed
 ///   a direction and found it collinear, and reading intent off that is
 ///   the inference the ladder refuses. DECLARED, it closes —
-///   `.tangent().line_to(Start)` takes the departing point's own ray and
+///   `continue_to(Start)` takes the departing point's own ray and
 ///   checks `Start` against it. This half of the wall is over.
 /// - **Rotation 2 — seam at the SUBDIVISION vertex.** The closer
 ///   departs the corner asserted below, and the junction in band is the
@@ -2142,7 +2224,6 @@ fn the_seam_wall_ends_at_the_departure_and_stands_at_the_seam() {
             .unwrap()
             .line(half(from, to), t)
             .unwrap()
-            .tangent()
             .line(half(from, to), t)
             .unwrap()
     };
@@ -2150,12 +2231,12 @@ fn the_seam_wall_ends_at_the_departure_and_stands_at_the_seam() {
     // the closer departs the fourth side's subdivision vertex.
     let at_m3 = || {
         let d0 = ridge - right;
-        let first = start(right)
+        let first = Open
+            .at(right)
             .toward(d0.x, d0.y, t)
             .unwrap()
             .line(half(right, ridge), t)
             .unwrap()
-            .tangent()
             .line(half(right, ridge), t)
             .unwrap();
         side(side(first, ridge, left), left, keel)
@@ -2170,8 +2251,7 @@ fn the_seam_wall_ends_at_the_departure_and_stands_at_the_seam() {
     ));
     let closed = pinned_constructed(
         at_m3()
-            .tangent()
-            .line_to(Start, t)
+            .continue_to(Start, t)
             .expect("the declared closer ends the run that crosses the seam"),
     );
     assert_eq!(closed.vertices().len(), 8);
@@ -2183,7 +2263,7 @@ fn the_seam_wall_ends_at_the_departure_and_stands_at_the_seam() {
     // junction is the straight one. PQ4, unmoved by either spelling.
     let d = right - m3;
     let round = || {
-        start(m3)
+        Open.at(m3)
             .toward(d.x, d.y, t)
             .unwrap()
             .line(half(m3, right), t)
@@ -2204,7 +2284,7 @@ fn the_seam_wall_ends_at_the_departure_and_stands_at_the_seam() {
     // subdivisions on one side, which strict alternation forbids;
     // `bool11_probes` builds one and pins `site: Seam` from this verb.)
     assert!(matches!(
-        back_at_keel().tangent().line_to(Start, t),
+        back_at_keel().continue_to(Start, t),
         Err(PathError::ContinuationTargetOffRay { .. })
     ));
     // THE FLIP. The declaration the seam wanted rides the ARRIVAL, not
@@ -2245,7 +2325,7 @@ fn the_seam_wall_ends_at_the_departure_and_stands_at_the_seam() {
 fn r2_probe_authored_spellings_cannot_sneak_the_continuation() {
     let t = Tol::witness();
     let tip = || {
-        start(Point2::new(0.0, 0.0))
+        Open.at(Point2::new(0.0, 0.0))
             .toward(3.0, 7.0, t)
             .unwrap()
             .line(2.0, t)
@@ -2281,7 +2361,8 @@ fn r2_probe_authored_spellings_cannot_sneak_the_continuation() {
 #[test]
 fn r2_probe_arc_continuations_never_pass_validate() {
     let t = Tol::witness();
-    let undeclared = start(Point2::new(-1.0, 0.0))
+    let undeclared = Open
+        .at(Point2::new(-1.0, 0.0))
         .arc_to(
             Bulge {
                 p: Point2::new(1.0, 0.0),
@@ -2290,10 +2371,8 @@ fn r2_probe_arc_continuations_never_pass_validate() {
             t,
         )
         .unwrap()
-        .tangent()
         .line(0.5, t)
         .unwrap()
-        .tangent()
         .line(0.5, t)
         .unwrap()
         .line_to(Start, t)
@@ -2340,18 +2419,17 @@ fn r2_probe_lily_seam_third_spellings_all_refuse() {
             .unwrap()
             .line(half(from, to), t)
             .unwrap()
-            .tangent()
             .line(half(from, to), t)
             .unwrap()
     };
     let at_m3 = || {
         let d0 = ridge - right;
-        let first = start(right)
+        let first = Open
+            .at(right)
             .toward(d0.x, d0.y, t)
             .unwrap()
             .line(half(right, ridge), t)
             .unwrap()
-            .tangent()
             .line(half(right, ridge), t)
             .unwrap();
         side(side(first, ridge, left), left, keel)
@@ -2369,7 +2447,7 @@ fn r2_probe_lily_seam_third_spellings_all_refuse() {
     // seam at `right` is a corner, so nothing else objects. The probe's
     // subject was the seam WALL, which BOOL-11 and BOOL-12 removed; this
     // is one more spelling that now crosses it.
-    let spelling_a = at_m3().tangent().arc_to(End { p: Start }, t);
+    let spelling_a = at_m3().tangent().tangent_arc_to(Start, t);
     assert!(
         spelling_a.is_ok(),
         "the degenerate tangent arc is the straight continuation: {spelling_a:?}"
@@ -2377,12 +2455,12 @@ fn r2_probe_lily_seam_third_spellings_all_refuse() {
     // (b) reversed traversal (right -> keel -> left -> ridge -> right):
     // the closer still departs a subdivision vertex.
     let db = keel - right;
-    let rev_first = start(right)
+    let rev_first = Open
+        .at(right)
         .toward(db.x, db.y, t)
         .unwrap()
         .line(half(right, keel), t)
         .unwrap()
-        .tangent()
         .line(half(right, keel), t)
         .unwrap();
     let rev_at_last_mid = side(side(rev_first, keel, left), left, ridge)
@@ -2398,7 +2476,7 @@ fn r2_probe_lily_seam_third_spellings_all_refuse() {
     // directed point, not a closure; the leftover closer is
     // zero-length and refuses. (NonpositiveLeg via line_to's sugar, or
     // whatever typed refusal the door gives — the point is Err.)
-    let parked_on_start = at_m3().tangent().line(half(keel, right), t).unwrap();
+    let parked_on_start = at_m3().line(half(keel, right), t).unwrap();
     assert!(parked_on_start.line_to(Start, t).is_err());
 }
 
@@ -2413,15 +2491,14 @@ fn r2_probe_lily_seam_third_spellings_all_refuse() {
 #[test]
 fn r2_probe_bitwise_inheritance_is_transitive() {
     let t = Tol::witness();
-    let lp = start(Point2::new(0.0, 0.0))
+    let lp = Open
+        .at(Point2::new(0.0, 0.0))
         .toward(0.1, 0.3, t)
         .unwrap()
         .line(0.7, t)
         .unwrap()
-        .tangent()
         .line(0.7, t)
         .unwrap()
-        .tangent()
         .line(0.7, t)
         .unwrap()
         .line_to(Point2::new(-5.0, 1.0), t)

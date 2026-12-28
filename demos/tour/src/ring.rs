@@ -8,12 +8,20 @@
 //! void-insertion door. One `revolve` call, no boolean, no assembly of
 //! halves.
 //!
-//! `tubewall::hollowtorus` puts the SAME shape on the tour through
-//! another door, `tube_along_arc_hollow`: this one is the profile
-//! door's answer (a holed profile, fully revolved), that one the
-//! parameter door's (an outer radius and a wall, stored), and they come
-//! out with the same census, the same two shells and the same closed
-//! forms, and both round-trip through STEP.
+//! This is the shape the Klein bottle scene wanted and could not have.
+//! Its findings entry 7 is what this scene renders: the ring BUILDS,
+//! and it leaves as STEP and comes back (below).
+//!
+//! Its entry 6 — that `tube_along_arc`, the door storing a torus's
+//! INTENT parameters bit-exactly, was solid-only — **no longer
+//! stands**: VERBS-TUBEWALL gave that door the hollow sibling
+//! `tube_along_arc_hollow`, and `tubewall::hollowtorus` puts its full
+//! period on the tour beside this ring. So the two panels are now the
+//! SAME shape through two doors rather than a shape and a gap: this
+//! one is the profile door's answer (a holed profile, fully revolved),
+//! that one the parameter door's (an outer radius and a wall, stored),
+//! and they come out with the same census, the same two shells and the
+//! same closed forms, and both round-trip through STEP.
 //!
 //! # Why it is drawn see-through
 //!
@@ -55,13 +63,26 @@
 //!
 //! # Findings this scene records (the demo-purpose rule)
 //!
-//! 1. **The ring is the same ring through the document.** A profile's
-//!    loops are a list read outer-then-holes, and `Node::Revolve`
-//!    wires the holed profile through and names the cavity shells. So
-//!    [`through_the_document`] builds it as a two-node recipe and the
-//!    scene asserts that the two doors agree: same shell count, same
-//!    census, same volume. The rendered body comes off the plain sweep
-//!    door, where the tour's other revolves are authored.
+//! 1. **The ring KEEPS its document, and this scene proves it rather
+//!    than assuming it.** The obvious guess — that a hole cannot reach
+//!    `Node::Revolve`, the way a chamfer cannot reach any node at all
+//!    (`diechamfer` finding 1) — is FALSE, and it is false in a way
+//!    only execution settles: `ProfileProgram::loops` is a list read
+//!    outer-then-holes, `LoopProgram::Circle` is a loop form, and the
+//!    revolve wires the holed profile through and names the cavity
+//!    shells. So [`through_the_document`] builds this same ring as a
+//!    two-node recipe and the scene ASSERTS the two doors agree —
+//!    same shell count, same census, same volume. The rendered body
+//!    comes off the plain sweep door because that is where the tour's
+//!    other revolves are authored and where the verb lives; the
+//!    document path is not a workaround for anything.
+//!
+//!    What this leaves standing is `diechamfer`'s finding on its own
+//!    scene: the kernel verb takes arena KEYS, so a document's own
+//!    selection cannot be handed to it, and THAT die has no document
+//!    because the scene calls the verb directly. The two verbs are not
+//!    in the same position, and saying they were would have been a
+//!    finding invented from symmetry.
 //! 2. **The cavity's props door is [`pncad::topo::classify_shells`]**
 //!    (this finding used to record its absence; the checks unit built
 //!    it). A consumer wanting the bore's own volume or area (a coolant
@@ -78,8 +99,8 @@ use pncad::authoring::{p2, validated};
 use pncad::document::Operand;
 use pncad::geom_core::{Tol, Vec2};
 use pncad::prelude::{
-    Dimension, Doc, DocEdit, Formula, LoopProgram, MM, Node, PI as HALF_TURN, ProfileProgram,
-    RecipeNodeId, apply,
+    CancelToken, Dimension, Doc, DocEdit, EvalOptions, Formula, LoopProgram, MM, Node,
+    PI as HALF_TURN, ProfileProgram, RecipeNodeId, apply, evaluate,
 };
 use pncad::profile::{ConstructedLoop, SketchPlane};
 use pncad::sweep::{CavityOrigin, Revolution, RevolveAxis, revolve};
@@ -96,9 +117,9 @@ use crate::{SceneBody, TourStop, View};
 // then REMEMBER `mm`, so the panel opens on `300`, `70`, `50` rather
 // than on `0.3`, `0.07`, `0.05`.
 //
-// `checks` is the other half of this exhibit: it authors canonically,
-// so the gallery carries a document written in a chosen unit and a
-// document written in the kernel's own.
+// `heatsink` and `checks` are the other half of this exhibit: they
+// author canonically, so the gallery carries a document written in a
+// chosen unit and a document written in the kernel's own.
 
 /// The ring's mean radius: axis to tube centre.
 const R_MM: f64 = 300.0;
@@ -128,10 +149,26 @@ fn section(radius: f64, tol: Tol) -> ConstructedLoop<f64> {
 /// loop list is `[Circle(rₒ), Circle(rᵢ)]` (outer first, then holes),
 /// and `Node::Revolve` at a full turn about an axis in its own plane.
 ///
-/// `stops` asserts its body against the plain door's (finding 1).
+/// It exists to settle finding 1 by execution rather than by reading
+/// signatures, so `stops` asserts its answer against the plain door's
+/// body. If the recipe layer ever stops carrying a hole through to the
+/// verb, this stops agreeing and the finding is rewritten from what
+/// the assertion says — not the other way round.
 fn through_the_document(tol: Tol) -> Body<f64> {
     let (doc, revolved) = document(tol);
-    crate::world::body_of(&crate::world::evaluated(&doc, tol), revolved, tol)
+    let ev = evaluate::<f64>(
+        &doc,
+        None,
+        &CancelToken::new(),
+        &EvalOptions::default(),
+        tol,
+    )
+    .expect("nothing stops the run");
+    let payload = &ev.value(revolved).expect("the revolve evaluated").payload;
+    match payload.one_body() {
+        Some(Some(b)) => pncad::topo::Body::clone(&crate::world::in_its_space(b, tol)),
+        _ => panic!("expected a body, got {payload:?}"),
+    }
 }
 
 /// This scene's recipe, as a document the GUI can open: the revolve,
@@ -173,7 +210,7 @@ fn document(tol: Tol) -> (Doc<ProfileProgram>, RecipeNodeId) {
         Box::new(Node::Profile(ProfileProgram {
             // Outer first, then the holes: the list IS the hole
             // vocabulary, and nothing else here mentions one.
-            loops: vec![circle(RO_MM).into(), circle(RI_MM).into()],
+            loops: vec![circle(RO_MM), circle(RI_MM)],
             ids: Vec::new(),
             on: None,
         })),
@@ -183,11 +220,10 @@ fn document(tol: Tol) -> (Doc<ProfileProgram>, RecipeNodeId) {
         Box::new(Node::Revolve {
             profile: profile.into(),
             // The axis of revolution, written in the sketch it turns:
-            // its own +y through (0, 0), a quarter turn from its x. Two
-            // lengths and an angle in the sketch's coordinates, with no
-            // way to write one that leaves its plane. `SketchAxis::Y`
-            // says it, and would move the viewer's committed copy
-            // (`work/demos/the-die-and-the-ring-spell-their-axis-as-x-turned-a-quarter.md`).
+            // its own +y through
+            // (0, 0), a quarter turn from its x. Two lengths and an
+            // angle in the sketch's coordinates, with no way to write
+            // one that leaves its plane.
             axis: pncad::document::Pose2Def::moved(
                 pncad::document::SketchAxis::X,
                 [

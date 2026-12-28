@@ -40,7 +40,10 @@ fn hinged_walls(k: f64, height: f64, tol: Tol) -> topo::AtRestBody<f64> {
         .unwrap();
     let body = sweep::extrude(
         &vp,
-        sweep::Extrusion::straight(height, sweep::ExtrudeSide::Along),
+        sweep::Extrusion::Distance {
+            depth: height,
+            side: sweep::ExtrudeSide::Along,
+        },
         tol,
     )
     .unwrap()

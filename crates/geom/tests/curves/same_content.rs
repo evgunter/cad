@@ -120,12 +120,9 @@ fn net(knots: &[f64], control: &[[f64; 3]], weights: &[f64]) -> Curve3<f64> {
 /// ulp off.
 fn kinds() -> Vec<Kind> {
     let mut line_twins = Vec::new();
-    for (i, along) in X.into_iter().enumerate() {
+    for i in 0..3 {
         line_twins.push((format!("origin[{i}]"), line(nudged(O, i), X)));
-        // Off along itself, a direction is made unit again.
-        if along == 0.0 {
-            line_twins.push((format!("dir[{i}]"), line(O, nudged(X, i))));
-        }
+        line_twins.push((format!("dir[{i}]"), line(O, nudged(X, i))));
     }
     let frames = frame_twins();
     let base = frame(O, Z, X);
@@ -199,7 +196,7 @@ fn a_twin_one_ulp_off_in_any_stated_value_is_another_carrier() {
     }
     assert_eq!(
         kinds.iter().map(|(_, _, t)| t.len()).collect::<Vec<_>>(),
-        [5, 7, 8, 9, 19],
+        [6, 7, 8, 9, 19],
         "one twin per stated value (a net's knots by run)"
     );
     for (a, ca, _) in &kinds {

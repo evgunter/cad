@@ -47,7 +47,7 @@ fn half_disc(doc: ProfileDoc, a0: f64, am: f64, a1: f64) -> (ProfileDoc, RecipeN
         len2([p.x, p.y])
     };
     let steps: Vec<ProgramStep<Formula>> = vec![
-        ProgramStep::Start(pt(a0)),
+        ProgramStep::At(pt(a0)),
         ProgramStep::ArcTo(ProgramArcData::Via {
             q: pt(am),
             target: ProgramTarget::Point(pt(a1)),
@@ -57,7 +57,7 @@ fn half_disc(doc: ProfileDoc, a0: f64, am: f64, a1: f64) -> (ProfileDoc, RecipeN
     let (doc, p) = insert(
         doc,
         Node::Profile(ProfileProgram {
-            loops: vec![LoopProgram::Chain(steps).into()],
+            loops: vec![LoopProgram::Chain(steps)],
             ids: Vec::new(),
             on: None,
         }),
@@ -67,7 +67,6 @@ fn half_disc(doc: ProfileDoc, a0: f64, am: f64, a1: f64) -> (ProfileDoc, RecipeN
         Node::Extrude {
             profile: p.into(),
             distance: len(1.0),
-            slide: editor_core::straight(),
         },
     )
 }

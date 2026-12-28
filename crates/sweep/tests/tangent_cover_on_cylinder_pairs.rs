@@ -29,7 +29,7 @@
 use core::f64::consts::PI;
 use geom::SurfaceKind;
 use geom_core::{Affine3, Point2, Point3, Tol, Vec3};
-use profile::{ArcSweep, Center, End, ProfileLoop, Start, start};
+use profile::{ArcSweep, Center, Open, ProfileLoop, Start};
 use sweep::test_support::{extruded, finished, sketch_at};
 use sweep::{ExtrudeSide, Extrusion, Revolution, extrude};
 use topo::{AtRestBody, Body, BooleanError, BooleanResult};
@@ -95,7 +95,8 @@ fn outline(outline: Outline) -> ProfileLoop<f64> {
     let t = tol();
     let l = legs(outline);
     let pt = |i: usize| Point2::new(l[i].0.0, l[i].0.1);
-    let mut path = start(pt(0))
+    let mut path = Open
+        .at(pt(0))
         .arc_to(
             Center {
                 c: Point2::new(0.0, 0.0),
@@ -108,7 +109,7 @@ fn outline(outline: Outline) -> ProfileLoop<f64> {
     path = match l[1].1 {
         Some(_) => path
             .tangent()
-            .arc_to(End { p: pt(2) }, t)
+            .tangent_arc_to(pt(2), t)
             .expect("the small arc continues it tangent"),
         None => path.line_to(pt(2), t).expect("the cut back"),
     };
@@ -397,18 +398,14 @@ const H: f64 = 2.0;
 /// `TangentIntersection` (one closed circle).
 fn capsule() -> AtRestBody<f64> {
     let t = tol();
-    let lp: ProfileLoop<f64> = start(Point2::new(0.0, 0.0))
+    let lp: ProfileLoop<f64> = Open
+        .at(Point2::new(0.0, 0.0))
         .line_to(Point2::new(R, 0.0), t)
         .expect("the floor")
         .line_to(Point2::new(R, H), t)
         .expect("the side")
         .tangent()
-        .arc_to(
-            End {
-                p: Point2::new(0.0, H + R),
-            },
-            t,
-        )
+        .tangent_arc_to(Point2::new(0.0, H + R), t)
         .expect("the quarter arc continues the side tangent")
         .line_to(Start, t)
         .expect("down the axis")
@@ -435,9 +432,16 @@ fn rod(z0: f64, len: f64) -> AtRestBody<f64> {
     let p = profile::Profile::new(plane, vec![lp.into()])
         .validate(t)
         .unwrap();
-    let rod = extrude(&p, Extrusion::straight(len, ExtrudeSide::Along), t)
-        .unwrap()
-        .body;
+    let rod = extrude(
+        &p,
+        Extrusion::Distance {
+            depth: len,
+            side: ExtrudeSide::Along,
+        },
+        t,
+    )
+    .unwrap()
+    .body;
     finished("the rod", rod, t)
 }
 
@@ -499,12 +503,14 @@ fn a_rod_continuing_the_capsules_wall_past_its_joint_builds_but_from_it() {
             let got = topo::union(a, b, tol());
             if pose == "from the joint" || pose == "into the half ball" {
                 assert!(
-                    matches!(got, Err(BooleanError::CurvedPierceUnsupported { .. }))
-                        || matches!(
-                            got,
-                            Err(BooleanError::CurvedPierceEscalated { asked, .. })
-                                if matches!(asked.decision(), topo::BooleanDecision::ArcCylinderRoots)
-                        ),
+                    matches!(
+                        got,
+                        Err(BooleanError::CurvedPierceUnsupported { .. }
+                            | BooleanError::CurvedPierceEscalated {
+                                decision: topo::BooleanDecision::ArcCylinderRoots,
+                                ..
+                            })
+                    ),
                     "{label}: refuses at the crossing layer, got {got:?}"
                 );
                 continue;

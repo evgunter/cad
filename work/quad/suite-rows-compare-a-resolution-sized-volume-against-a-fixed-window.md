@@ -103,14 +103,3 @@ and enclosure widths `hi − lo` compared against a ceiling.
 spell none of `pad`, `ceiling` or `volume_pad`, such as a bracket
 returned by a test-local reader and compared under another name. These
 patterns cannot see it.
-
-## 2026-12-26: how far a midpoint stands at ε 1e-6 (ONEROUND)
-
-A review found a ball × frustum union that misses `|A| + |B| − |A ∩ B|` by
-6.4e-4 at ε 1e-6, and asked whether the body is wrong. It is the quadrature.
-Of the general-pose balls and frusta drawn from three seeds, 27 measured with
-a pad, and each missed within its pads, 19 of them pads past 1e-3 (a miss of
-6.4e-4 in a pad of 1.1e-2; the widest miss 5.8e-3 in 1.0e-2). Ten of them
-measured again at a resolution of 2e-5 m in place of 1.024e-3 miss by at most
-6.1e-5, again each within its pad. A row that asks the sum of midpoints at
-1e-6 for more than its pads asks for what was not measured.

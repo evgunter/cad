@@ -32,7 +32,6 @@ use geom_core::{Band, Decide, Margin, Point3, Sign};
 
 use super::{CurvedEvent, Landing, Placement, edge_face_read, landing, vertex_on_curved_face_at};
 use crate::body::Body;
-use crate::boolean::refusal_routes::AskedReading;
 use crate::boolean::{BooleanDecision, BooleanError, Coincide, Operand, node};
 use crate::entity::{Edge, EdgeKey, FaceKey, VertexKey};
 use crate::validate::decide;
@@ -159,8 +158,13 @@ pub(super) fn factored_crossing<T: Decide + crate::props::AtRestPolicy>(
         Some(
             super::plane_refused::<T>(
                 why,
-                super::EdgeEnds::of(x_is, (face, super::VertexFaceRead::Curved), [u, v]),
-                |margin| AskedReading::of_node_plane_pose(margin, read(Coincide::EdgeOnCurvedFace)),
+                |diag| BooleanError::Escalated {
+                    decision: BooleanDecision::Coincidence(
+                        Coincide::EdgeOnCurvedFace,
+                        read(Coincide::EdgeOnCurvedFace),
+                    ),
+                    diag,
+                },
                 &frontier,
             )
             .err()
@@ -224,7 +228,7 @@ pub(super) fn factored_crossing<T: Decide + crate::props::AtRestPolicy>(
         let landed = match node {
             // question-mark: not-a-search — both parameters' landings are needed, a crossing's at a
             // node or off one.
-            Some(_) => node_landing((&*y, x_is.other(), face), wall, p, planes, band)?,
+            Some(_) => node_landing((&*y, x_is.other(), face), p, planes, band)?,
             // question-mark: not-a-search — both parameters' landings are needed, a crossing's at a
             // node or off one.
             None => landing(y, face, p, band)?,
@@ -287,7 +291,7 @@ pub(super) fn factored_crossing<T: Decide + crate::props::AtRestPolicy>(
             // question-mark: not-a-search — each end's node landing and posture; both ends are
             // read.
             placed[k] = Some(
-                match node_landing((&*y, x_is.other(), face), wall, pw, planes, band)? {
+                match node_landing((&*y, x_is.other(), face), pw, planes, band)? {
                     Landing::At(at, landed) => {
                         let tags = node_at(y, pw)?.0;
                         let partner = match at {
@@ -325,7 +329,7 @@ pub(super) fn factored_crossing<T: Decide + crate::props::AtRestPolicy>(
         }
         // The margin decided the end's levered distance from the plane, not
         // its offset from the wall.
-        let held = crate::held::Held::settled_by(pw, on.margin);
+        let held = crate::held::Held::in_band_by(pw, on.margin);
         // question-mark: not-a-search — each end's node landing and posture; both ends are read.
         let (placement, _) = vertex_on_curved_face_at(x_is, y, w, held, face, contacts, band, tol)?;
         placed[k] = Some(placement);
@@ -414,7 +418,7 @@ fn plane_reads<T: geom_brep::ScalarLanes>(
         let plane = geom::Surface::Plane {
             frame: geom::Frame::of_motion(&geom_core::RigidMotion::squared_about_stated(
                 centre,
-                geom_core::UnitVec3::along(normal),
+                geom_core::UnitVec3::held(normal),
                 axis - normal * axis.dot(normal),
             )),
         };
@@ -423,13 +427,17 @@ fn plane_reads<T: geom_brep::ScalarLanes>(
         // off the plane is `ends`' reading: a meeting at an end stands on
         // a vertex not decided off, or the read refuses.
         let vertex_off = |end: usize| ends[end][i].sign != Sign::Zero;
-        if let Err(why) = geom_brep::curve_face::ends_agree(
+        if let Err(fault) = geom_brep::curve_face::ends_agree(
             &span,
             &plane,
             &answer,
             ([vertex_off(0), vertex_off(1)], false),
             band,
         ) {
+            let why = geom_brep::curve_face::CrossWhy::Method {
+                door: geom_brep::curve_face::Door::PlaneCrossing,
+                fault,
+            };
             return match refused(why) {
                 Some(e) => Err(e),
                 None => Ok(None),
@@ -532,7 +540,7 @@ fn plane_side<T: Decide>(
 }
 
 /// How an edge of the partner wall stands to a node ([`passes`]).
-pub(super) enum Pass {
+enum Pass {
     /// It passes through the node strictly inside its span: two of its
     /// plane crossings are one, at the node.
     Through,
@@ -543,16 +551,15 @@ pub(super) enum Pass {
 }
 
 /// **`edge` of the partner wall, read against the pair's planes at the
-/// node `p`** ([`Pass`]); `None` where no planar lane reads it. `wall` is
-/// the pair's other wall, which an end of the edge on a plane lies on.
+/// node `p`** ([`Pass`]); `None` where no planar lane reads it.
 ///
 /// # Errors
 ///
 /// [`plane_reads`]'s, among them `VertexOnVertex` for crossings in band
 /// of each other; `VertexOnVertex` for a node crossing, or an end on
 /// both planes, in band of `p`.
-pub(super) fn passes<T: geom_brep::ScalarLanes>(
-    (y, y_is, wall): (&Body<T>, Operand, FaceKey),
+fn passes<T: geom_brep::ScalarLanes>(
+    y: &Body<T>,
     edge: crate::entity::EdgeKey,
     p: Point3<T>,
     (planes, face_axis): ([node::Bisector<T>; 2], Vec3<T>),
@@ -561,15 +568,18 @@ pub(super) fn passes<T: geom_brep::ScalarLanes>(
     let curve = super::certified(y.edge(edge).ok_or(BooleanError::ClassificationInvariant {
         what: "an edge a node lands on does not resolve",
     })?)?;
-    let ((u, pu), (v, pv)) = super::edge_ends(y, edge)?;
+    let ((_, pu), (_, pv)) = super::edge_ends(y, edge)?;
     let carrier = curve.carrier();
     // A window of a plane's answer: a rung or a root in band refuses as the
     // planar lane reads one, reading no declaration; what the band cannot
     // part leaves the edge unread.
     let refused = |why| {
-        let named = super::EdgeEnds::of(y_is, (wall, super::VertexFaceRead::Curved), [u, v]);
-        super::plane_refusal(why, named, |margin| {
-            AskedReading::of_node_plane_pose(margin, crate::boolean::DeclarationRead::Moot)
+        super::plane_refusal(why, |diag| BooleanError::Escalated {
+            decision: BooleanDecision::Coincidence(
+                Coincide::EdgeOnCurvedFace,
+                crate::boolean::DeclarationRead::Moot,
+            ),
+            diag,
         })
     };
     let Some(reads) = plane_reads(
@@ -612,8 +622,8 @@ pub(super) fn passes<T: geom_brep::ScalarLanes>(
 }
 
 /// **Where a point `p` at a node lands in `face`**, a wall of the pair
-/// whose planes are `planes`, `wall` the pair's other: within the band of
-/// the wall by those planes' reading.
+/// whose planes are `planes`: within the band of the wall by those planes'
+/// reading.
 ///
 /// Whether an edge of the face passes through the node is the edge's
 /// own reading, the separation of its two plane crossings
@@ -640,7 +650,6 @@ pub(super) fn passes<T: geom_brep::ScalarLanes>(
 /// the door's refusals where no edge's reading answers them.
 fn node_landing<T: Decide + crate::props::AtRestPolicy>(
     (y, y_is, face): (&Body<T>, Operand, FaceKey),
-    wall: FaceKey,
     p: Point3<T>,
     planes: [node::Bisector<T>; 2],
     band: Band,
@@ -651,7 +660,7 @@ fn node_landing<T: Decide + crate::props::AtRestPolicy>(
         let at = crate::contain::interior_placement_on_carrier(
             y,
             face,
-            crate::held::Held::settled(p),
+            crate::held::Held::in_band(p),
             band,
         )
         .map_err(|e| super::esc(e, y_is, face))?;
@@ -665,7 +674,7 @@ fn node_landing<T: Decide + crate::props::AtRestPolicy>(
     };
     match landing(y, face, p, band) {
         Ok(Landing::At(FaceContainment::OnEdge(edge), on)) => {
-            match passes((y, y_is, wall), edge, p, (planes, face_axis), band)? {
+            match passes(y, edge, p, (planes, face_axis), band)? {
                 Some(Pass::Clear) => interior(),
                 Some(Pass::Through | Pass::End) | None => {
                     Ok(Landing::At(FaceContainment::OnEdge(edge), on))
@@ -686,12 +695,10 @@ fn node_landing<T: Decide + crate::props::AtRestPolicy>(
             }
             Ok(Landing::At(FaceContainment::OnVertex(vertex), on))
         }
-        Err(in_band)
-            if matches!(
-                in_band.escalated(),
-                Some((BooleanDecision::Containment { .. }, _))
-            ) =>
-        {
+        Err(BooleanError::Escalated {
+            decision: decision @ BooleanDecision::Containment { .. },
+            diag,
+        }) => {
             let view = y.face(face).ok_or(BooleanError::ClassificationInvariant {
                 what: "a face a node lands in does not resolve",
             })?;
@@ -704,7 +711,7 @@ fn node_landing<T: Decide + crate::props::AtRestPolicy>(
                 // question-mark: not-a-search — the pass leaves at the first edge through the node,
                 // but an edge in band there refuses the Boolean in its own sweep whichever is read
                 // first: a premise of every later reading.
-                match passes((y, y_is, wall), edge, p, (planes, face_axis), band)? {
+                match passes(y, edge, p, (planes, face_axis), band)? {
                     Some(Pass::Through) => {
                         return Ok(Landing::At(FaceContainment::OnEdge(edge), None));
                     }
@@ -715,7 +722,7 @@ fn node_landing<T: Decide + crate::props::AtRestPolicy>(
             // An edge no planar lane reads, or one ending at the node, may
             // be what the door stands in band of: its escalation is kept.
             if unread {
-                return Err(in_band);
+                return Err(BooleanError::Escalated { decision, diag });
             }
             interior()
         }
