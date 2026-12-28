@@ -228,6 +228,15 @@ pub struct Tier3Facts<T: geom_core::Real> {
     /// its span, at every member at the body's scalar, with the residual
     /// the check decided where the scalar certifies ([`HeldResidual`]).
     on_plane: SecondaryMap<FaceKey, BTreeMap<EdgeKey, HeldResidual<T>>>,
+    /// **How far each plane face's other edges stand from its plane**, over
+    /// the span, where check 5 held it: a conic's, at an enclosure scalar.
+    /// The check itself decides samples, so an edge here with nothing held
+    /// says no more than that they are on it.
+    off_plane: SecondaryMap<FaceKey, BTreeMap<EdgeKey, HeldResidual<T>>>,
+    /// **Each face's images of its edges as check 8 certified them**
+    /// ([`geom_brep::RowCertificate`]), at an enclosure scalar: how far each
+    /// stands from its edge over the edge's span. A slit's edge has two.
+    images: SecondaryMap<FaceKey, BTreeMap<EdgeKey, Vec<crate::pcurves::HeldImage<T>>>>,
     /// **Each plane face's vertices check 3 read on its plane**
     /// (`crate::validate::vertex_on_plane`): each within ε of the plane, at
     /// every member at the body's scalar, with the residual the check
@@ -307,6 +316,8 @@ impl<T: geom_core::Real> Default for Tier3Facts<T> {
             singular: SecondaryMap::new(),
             ties: SecondaryMap::new(),
             on_plane: SecondaryMap::new(),
+            off_plane: SecondaryMap::new(),
+            images: SecondaryMap::new(),
             vertices_on_plane: SecondaryMap::new(),
             end_pins: SecondaryMap::new(),
             closes: SecondaryMap::new(),
@@ -337,6 +348,22 @@ impl<T: geom_core::Real> Tier3Facts<T> {
 
     pub(crate) fn keep_on_plane(&mut self, face: FaceKey, edge: EdgeKey, held: HeldResidual<T>) {
         keep_first(&mut self.on_plane, face, edge, held);
+    }
+
+    pub(crate) fn keep_off_plane(&mut self, face: FaceKey, edge: EdgeKey, held: HeldResidual<T>) {
+        keep_first(&mut self.off_plane, face, edge, held);
+    }
+
+    pub(crate) fn keep_image(
+        &mut self,
+        face: FaceKey,
+        edge: EdgeKey,
+        held: crate::pcurves::HeldImage<T>,
+    ) {
+        if !self.images.contains_key(face) {
+            self.images.insert(face, BTreeMap::new());
+        }
+        self.images[face].entry(edge).or_default().push(held);
     }
 
     pub(crate) fn keep_vertex_on_plane(
@@ -423,6 +450,8 @@ impl<T: geom_core::Real> Tier3Facts<T> {
             singular,
             ties,
             on_plane,
+            off_plane,
+            images,
             vertices_on_plane,
             end_pins,
             closes,
@@ -440,6 +469,26 @@ impl<T: geom_core::Real> Tier3Facts<T> {
         for (f, edges) in on_plane {
             keep_fresh(
                 &mut self.on_plane,
+                face(f),
+                edges
+                    .iter()
+                    .map(|(&e, held)| (edge(e), held.clone()))
+                    .collect(),
+            );
+        }
+        for (f, edges) in off_plane {
+            keep_fresh(
+                &mut self.off_plane,
+                face(f),
+                edges
+                    .iter()
+                    .map(|(&e, held)| (edge(e), held.clone()))
+                    .collect(),
+            );
+        }
+        for (f, edges) in images {
+            keep_fresh(
+                &mut self.images,
                 face(f),
                 edges
                     .iter()
@@ -572,6 +621,27 @@ impl<T: geom_core::Real> Tier3Facts<T> {
             .get(face)
             .into_iter()
             .flat_map(|edges| edges.iter().map(|(&e, held)| (e, held)))
+    }
+
+    /// The edges of `face`, a plane, that are no lines, each with its
+    /// distance from the plane where check 5 held one.
+    pub fn off_plane(&self, face: FaceKey) -> impl Iterator<Item = (EdgeKey, &HeldResidual<T>)> {
+        self.off_plane
+            .get(face)
+            .into_iter()
+            .flat_map(|edges| edges.iter().map(|(&e, held)| (e, held)))
+    }
+
+    /// The certificates of `face`'s images of its edges, as check 8 held
+    /// them; empty at a point scalar and for a face that stores no row.
+    pub(crate) fn images(
+        &self,
+        face: FaceKey,
+    ) -> impl Iterator<Item = (EdgeKey, &[crate::pcurves::HeldImage<T>])> {
+        self.images
+            .get(face)
+            .into_iter()
+            .flat_map(|edges| edges.iter().map(|(&e, held)| (e, held.as_slice())))
     }
 
     /// The vertices check 3 read within ε of `face`'s plane, each with its

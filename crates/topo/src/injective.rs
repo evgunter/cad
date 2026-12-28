@@ -1414,6 +1414,16 @@ pub(crate) struct Facts {
     /// where it holds one. Empty off a plane and in a fixture's facts that
     /// read no check.
     vertices_on_plane: BTreeMap<VertexKey, Option<geom_brep::Recorded<Interval>>>,
+    /// **How far tier 3 holds each edge from the face, over its span**: from
+    /// a plane its check 5's supremum ([`crate::Tier3Facts::on_plane`],
+    /// [`crate::Tier3Facts::off_plane`]). Read by [`Rests`] alone. Empty off a
+    /// plane and in a fixture's facts that read no check.
+    off_plane: BTreeMap<EdgeKey, geom_brep::Recorded<Interval>>,
+    /// **How far the face's image of each edge stands from it, at most**, over
+    /// its span ([`crate::Tier3Facts::images`]): nothing where check 8 proved
+    /// it zero, and the greater of a slit's two. Empty at a point scalar and in
+    /// a fixture's facts that read no check.
+    images: BTreeMap<EdgeKey, f64>,
     /// **The face's edges' end pins** ([`crate::Tier3Facts::end_pins`]):
     /// each carrier's distance from its vertex at its start and its end,
     /// as its re-certification decided it. Empty in a fixture's facts that
@@ -1517,6 +1527,20 @@ impl Facts {
             on_plane: kept
                 .on_plane(face)
                 .map(|(e, held)| (e, crossed::<T>(held)))
+                .collect(),
+            off_plane: kept
+                .on_plane(face)
+                .chain(kept.off_plane(face))
+                .filter_map(|(e, held)| Some((e, crossed::<T>(held)?)))
+                .collect(),
+            images: kept
+                .images(face)
+                .filter_map(|(e, rows)| {
+                    rows.iter()
+                        .map(|row| <T as geom_core::CertifiedEnclosure>::held(row).envelope())
+                        .reduce(f64::max)
+                        .map(|off| (e, off))
+                })
                 .collect(),
             vertices_on_plane: kept
                 .vertices_on_plane(face)
@@ -4610,7 +4634,7 @@ fn tied_flat(
     if !chart_c1(p.surface, (u.ends()?.pair(), w.ends()?.pair())) {
         return None;
     }
-    let on = |side: Side| side_at(psi, p, side, band, false);
+    let on = |side: Side| side_at(psi, p, side, band, false, None);
     match p.zero {
         Zero::Point(s, t, w) if w == v => {
             let (side, other, level) = match (on(s), on(t)) {
@@ -4964,15 +4988,80 @@ fn lean(f: Vec3<Interval>, tie: &Tie) -> Interval {
 /// of a zero side's membership, for [`sign_on`] and the second-order arm
 /// alike.
 fn side_on(psi: &Psi, p: &Presented<'_>, s: Side, band: Band, distance: bool) -> bool {
-    side_at(psi, p, s, band, distance).is_some()
+    side_at(psi, p, s, band, distance, None).is_some()
 }
 
-/// [`side_on`], and where the side lies: `ψ` over it.
-fn side_at(psi: &Psi, p: &Presented<'_>, s: Side, band: Band, distance: bool) -> Option<Interval> {
+/// [`side_on`], and where the side lies: `ψ` over it. A value decided off
+/// `ψ` stands. Where it decides neither way and tier 3 holds the side's
+/// edges to the separator (`rests`), within what it holds of zero: there the
+/// edges lie, and not the side ([`Rests`]).
+fn side_at(
+    psi: &Psi,
+    p: &Presented<'_>,
+    s: Side,
+    band: Band,
+    distance: bool,
+    rests: Option<Rests<'_>>,
+) -> Option<Interval> {
     let (x, y) = p.side_box(s, p.span(s));
     let v = on_side(psi, p, x, y)?;
     let v = if distance { v / psi.gradient_norm() } else { v };
-    is_zero(v, band).then_some(v)
+    match decide(InjectiveRead::OnShared, Margin::of(v), band) {
+        Ok(Sign::Zero) => Some(v),
+        // Decided off the separator: nothing held turns that round.
+        Ok(_) => None,
+        Err(_) => {
+            let off = rests?.off(p, s, band)?;
+            is_zero(off, band).then(|| hull(-off, off))
+        }
+    }
+}
+
+/// **What tier 3 holds between one face's edges and another's plane**: the
+/// facts of the face whose carrier, a plane, is the separator, and of the
+/// face read off it.
+///
+/// **What the sum bounds.** Over a family the value of `ψ` along a side is
+/// as wide as the family's motion, though at each member the edge lies on
+/// the plane. At each member the face's image of the edge stands from the
+/// edge by at most the image's envelope ([`Facts::images`]), and the edge
+/// from the plane by at most check 5's supremum ([`Facts::off_plane`]). So
+/// the image is within the two's sum of the plane, at every member. Each is
+/// counted by how its zero was decided: one proved counts nothing, and two
+/// passes at the band never decide.
+///
+/// **The image is not the side.** The rectangle's side is a number past the
+/// image's line at every member, and the line moves with the member. What is
+/// read across the side is `ψ`'s rate over the whole rectangle, one sign
+/// ([`leaves_by`]). At each member the line through a point of the face
+/// across the side meets the image inside the rectangle, where `ψ` is
+/// within the sum, and is strictly to one side from there on. So the reading
+/// is asked where that rate is all that follows it, in [`sign_on_or_held`]'s
+/// carrier arm, and of a side on its edges alone.
+#[derive(Clone, Copy, Debug)]
+struct Rests<'a> {
+    /// The separator's face.
+    plane: &'a Facts,
+    /// The face read off it.
+    face: &'a Facts,
+}
+
+impl Rests<'_> {
+    /// How far `p`'s side `s` stands from the plane at most, where it is the
+    /// chart's own and lies on its edges; the greatest of them.
+    fn off(&self, p: &Presented<'_>, s: Side, band: Band) -> Option<Interval> {
+        let (Map::Chart, Zero::Side(side, along)) = (&p.map, &p.zero) else {
+            return None;
+        };
+        if *side != s || !along.on_edges || along.edges.is_empty() {
+            return None;
+        }
+        along
+            .edges
+            .iter()
+            .map(|e| Some(self.plane.off_plane.get(e)?.count(band) + at(*self.face.images.get(e)?)))
+            .reduce(|a, b| Some(a?.max(b?)))?
+    }
 }
 
 fn is_zero(x: Interval, band: Band) -> bool {
@@ -25499,7 +25588,20 @@ fn sign_on(
     against: Option<&Presented<'_>>,
     band: Band,
 ) -> Option<Departs> {
-    let read = |s: Side| side_on(psi, p, s, band, false);
+    sign_on_or_held(psi, on, p, against, band, None)
+}
+
+/// [`sign_on`], a zero side that its value does not decide on the separator
+/// read there by what tier 3 holds of its edges ([`Rests`]).
+fn sign_on_or_held(
+    psi: &Psi,
+    on: Option<&On>,
+    p: &Presented<'_>,
+    against: Option<&Presented<'_>>,
+    band: Band,
+    rests: Option<Rests<'_>>,
+) -> Option<Departs> {
+    let read = |s: Side| side_at(psi, p, s, band, false, rests).is_some();
     let piece = match *psi {
         Psi::Graph { piece, .. } => Some(piece),
         _ => None,
@@ -26608,8 +26710,12 @@ fn first_order(
             // ([`Form::Row`]), which `sign_on` reads no carrier along: there
             // a carrier that is a plane is held to the wall's image of the
             // edge by a bound on it ([`wall_row`]).
+            let rests = match (sep.surface, &sep.boundary.facts, &of.boundary.facts) {
+                (Surface::Plane { .. }, Some(plane), Some(face)) => Some(Rests { plane, face }),
+                _ => None,
+            };
             let signed = |p: &Presented<'_>| {
-                sign_on(&psi, None, p, None, band)
+                sign_on_or_held(&psi, None, p, None, band, rests)
                     .or_else(|| wall_row::departs(&psi, p, of.boundary, band))
             };
             let pieces = other.pieces();
@@ -70948,6 +71054,8 @@ mod presentation_rows {
     mod cut_corner_rows;
     #[cfg(test)]
     mod cylinder_notch_rows;
+    #[cfg(test)]
+    mod held_edge_rows;
     #[cfg(test)]
     mod presented_face_rows;
     #[cfg(test)]

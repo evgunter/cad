@@ -321,7 +321,7 @@ pub(crate) enum TipReading {
 
 /// **A stored row certified at rest**, where the scalar certifies
 /// ([`geom_core::Real::certified`]): the finding is the row's, named by
-/// its half-edge. The record is not kept: the row holds its own.
+/// its half-edge.
 ///
 /// This helper exists to name the half-edge on the finding. Its one
 /// caller reports the refusal and builds nothing on it; it is not a
@@ -330,16 +330,23 @@ pub(crate) enum TipReading {
 fn row_at_rest<T: geom_core::Real>(
     half_edge: HalfEdgeKey,
     at_rest: geom_brep::RowAtRest<'_, T>,
-) -> Result<(), PcurveMintError> {
-    T::certified(at_rest).map_err(|error| PcurveMintError::Certify { half_edge, error })?;
-    Ok(())
+) -> Result<HeldImage<T>, PcurveMintError> {
+    T::certified(at_rest).map_err(|error| PcurveMintError::Certify { half_edge, error })
 }
 
-/// [`validate_pcurves`]' findings, and the wrap tips its joint reading
-/// places off their face's chart singularity.
-pub(crate) struct PcurvePass {
+/// A row's certificate at rest, held where the scalar certifies
+/// ([`geom_brep::RowAtRest`]).
+pub(crate) type HeldImage<T> = <T as geom_core::Real>::Carries<geom_brep::RowCertificate<T>>;
+
+/// [`validate_pcurves`]' findings, the wrap tips its joint reading
+/// places off their face's chart singularity, and each row's certificate.
+pub(crate) struct PcurvePass<T: geom_core::Real> {
     pub(crate) findings: Vec<PcurveMintError>,
     pub(crate) tips: Vec<TipOff>,
+    /// Each stored row's certificate, by its face and edge, at an enclosure
+    /// scalar: a point scalar's envelope is a rounded reading, and is not
+    /// handed on. A slit's edge has two.
+    pub(crate) images: Vec<(crate::entity::FaceKey, crate::entity::EdgeKey, HeldImage<T>)>,
 }
 
 /// **[`validate_pcurves`], with tier 3's wrap-tip rule read off the same
@@ -357,13 +364,14 @@ pub(crate) struct PcurvePass {
 /// escalation) is that finding's, and reports nothing here, so one joint
 /// is never refused twice.
 #[track_caller]
-pub(crate) fn pcurve_pass<T: AtRestPolicy>(body: &Body<T>, band: Band) -> PcurvePass {
+pub(crate) fn pcurve_pass<T: AtRestPolicy>(body: &Body<T>, band: Band) -> PcurvePass<T> {
     let tips_at = crate::validate::wrap_tips(body);
     let tip_at = |he: HalfEdgeKey| {
         let h = body.get_half_edge(he)?;
         (tips_at.get(h.start) == Some(&he)).then_some((h.edge, h.start))
     };
     let mut tips = Vec::new();
+    let mut images = Vec::new();
     let mut findings = Vec::new();
     for face in body.face_views() {
         let face_key = face.key();
@@ -432,8 +440,12 @@ pub(crate) fn pcurve_pass<T: AtRestPolicy>(body: &Body<T>, band: Band) -> Pcurve
                 // skipped on it (DL5.3), which is what lets a reporting
                 // pass hold it one level above `row_at_rest`'s `?`; a
                 // door that builds may not copy this shape.
-                if let Err(e) = row_at_rest(he, at_rest) {
-                    findings.push(e);
+                match (row_at_rest(he, at_rest), T::WITNESS) {
+                    (Err(e), _) => findings.push(e),
+                    (Ok(held), geom_core::Witness::Exact) => {
+                        images.extend(body.get_half_edge(he).map(|h| (face_key, h.edge, held)));
+                    }
+                    (Ok(_), geom_core::Witness::Inexact) => {}
                 }
             }
         }
@@ -616,5 +628,9 @@ pub(crate) fn pcurve_pass<T: AtRestPolicy>(body: &Body<T>, band: Band) -> Pcurve
             }
         }
     }
-    PcurvePass { findings, tips }
+    PcurvePass {
+        findings,
+        tips,
+        images,
+    }
 }

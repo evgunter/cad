@@ -6918,6 +6918,13 @@ impl<T: CertifiedEnclosure> PcurveCache<T> {
 }
 
 impl<T: Real> RowCertificate<T> {
+    /// How far the row's image stands from its edge, at most, over the
+    /// edge's span ([`PcurveCertificate::envelope`]).
+    #[must_use]
+    pub fn envelope(&self) -> f64 {
+        self.certificate.envelope
+    }
+
     /// This record with its support dropped: the certificate a door
     /// keeps across a move that changes what the checks read.
     fn unsupported(&self) -> Self {
@@ -14179,9 +14186,10 @@ impl<T: geom_core::Real> geom_core::CertifyHalf<T> for Mint<T> {
 /// **[`read_edge_incidence`], its residual held where the scalar
 /// certifies**: the one read, its verdict, and on a certifying scalar the
 /// record of what it decided ([`Mint`]): for a line read on an analytic
-/// chart, the supremum of its distance from the chart over the span with
-/// how its zero was decided ([`crate::Recorded`]); `None` for every other
-/// read.
+/// chart, and at an enclosure scalar a conic on a plane
+/// ([`conic_off_plane`]), the supremum of its distance from the chart over
+/// the span with how its zero was decided ([`crate::Recorded`]); `None` for
+/// every other read.
 ///
 /// # Errors
 ///
@@ -14193,9 +14201,40 @@ pub fn read_edge_incidence_held<T: Decide>(
     surface: &Surface<T>,
     band: Band,
 ) -> Result<T::Carries<Option<crate::Recorded<T>>>, PcurveCertifyError> {
-    let held = edge_incidence(carrier, t0, t1, surface, band)?;
+    let held = edge_incidence(carrier, t0, t1, surface, band)?
+        .or_else(|| conic_off_plane(carrier, (t0, t1), surface, band));
     let record = T::certified(Mint(held))?;
     Ok(record)
+}
+
+/// **A conic's farthest distance from a plane over `span`, where that is
+/// decided zero**, at an enclosure scalar ([`crate::Recorded`]): its height
+/// along the plane's normal is a first-degree trigonometric function, whose
+/// sup over the span is a closed form ([`first_degree_sup`]). The incidence
+/// read decides the conic's samples, which is no bound between them, so the
+/// record takes a decision of its own. `None` where the sup is not decided
+/// zero: the read's verdict stands, and nothing is held. `None` at a point
+/// scalar, whose pass would count the whole band ([`crate::DecidedBy::Band`]).
+fn conic_off_plane<T: Decide>(
+    carrier: &Curve3<T>,
+    (t0, t1): (T, T),
+    surface: &Surface<T>,
+    band: Band,
+) -> Option<(T, ProofSought)> {
+    let (Surface::Plane { frame }, Some(conic), geom_core::Witness::Exact) =
+        (surface, carrier.conic(), T::WITNESS)
+    else {
+        return None;
+    };
+    let half = T::from_f64(0.5);
+    let height = conic.position().height(frame.origin(), frame.axis());
+    let [value, first, second, _] = height.jet_at((t0 + t1) * half).map(|d| d.value);
+    let sup = first_degree_sup([value, first, second], (t1 - t0).abs() * half);
+    let margin = Margin::held(Held::read(sup)).upper_bound();
+    geom_core::k_stats::decide_keeping_proof(ChartIncidence::Plane, margin, band)
+        .ok()
+        .filter(|sought| sought.decided().sign == Sign::Zero)
+        .map(|sought| (sup, sought))
 }
 
 /// **[`read_point_incidence`], its residual held where the scalar
