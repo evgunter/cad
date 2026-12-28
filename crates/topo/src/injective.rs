@@ -13936,7 +13936,9 @@ impl Trig {
 /// plane holds the curve continued past the edge too. `past`, the vertex
 /// it runs on through, where the side runs on past that edge over the
 /// face's next arc of the same conic ([`Reading::Conic`]) or along its
-/// next edge (`run`), so the face has points on it off the shared cell:
+/// next edge (`run`), so the face has points on it off the shared cell, or,
+/// of a plane's rim ([`rim_read_on`]), over its own continuation, which is no
+/// edge and holds no point of the face but the vertex:
 /// read only where [`sign_on`] admits it, as [`Zero::Past`] is; no
 /// `past` where that next arc or edge is shared too ([`OnShared::Both`]),
 /// and `along` then names the arc read alone. With `run`, `t` stops at
@@ -14919,6 +14921,7 @@ fn through_of(
             stops: false,
             notch: false,
             one_run: None,
+            strict: false,
             far: None,
         }));
     }
@@ -14955,6 +14958,7 @@ fn through_of(
         stops,
         notch: false,
         one_run: None,
+        strict: false,
         far: None,
     }))
 }
@@ -15238,6 +15242,9 @@ enum As {
     /// The curve, over this column axis alone ([`across_the_line`],
     /// [`halves_part`]).
     Over(Axis),
+    /// The curve run on past a vertex the pair shares alone, its straight
+    /// other edge decided strictly on the face's side ([`rim_read_on`]).
+    Past,
 }
 
 /// [`present_curved`], its corner read as `how` says.
@@ -15253,7 +15260,7 @@ fn present_curved_as<'a>(
     let notch = matches!(how, As::Notch);
     let one_run = match how {
         As::Run(run) => Some(run),
-        As::Curve | As::Notch | As::Over(_) => None,
+        As::Curve | As::Notch | As::Over(_) | As::Past => None,
     };
     let e = piece
         .boundary
@@ -15296,9 +15303,15 @@ fn present_curved_as<'a>(
     .map(|th| Through {
         notch,
         one_run,
+        strict: matches!(how, As::Past),
         ..th
     });
     if notch && (through.is_none() || !zeroed) {
+        return Err(Unpresented::Local(None));
+    }
+    // Read past the vertex by its own form, or not at all.
+    let read_on = matches!(how, As::Past);
+    if read_on && through.as_ref().is_none_or(|th| th.stops) {
         return Err(Unpresented::Local(None));
     }
     let read = |through: Option<Through>| -> Result<Presentation<'a>, Unpresented> {
@@ -15337,7 +15350,9 @@ fn present_curved_as<'a>(
                 }
                 Err(e) => return Err(e),
             };
-            if notch && !matches!(run, GraphRun::Notch) {
+            if notch && !matches!(run, GraphRun::Notch)
+                || read_on && !matches!(run, GraphRun::Alone)
+            {
                 unread = Some(Unpresented::Local(None));
                 continue;
             }
@@ -15427,7 +15442,9 @@ fn present_curved_as<'a>(
             // read only past the vertex.
             let past = through
                 .as_ref()
-                .filter(|th| (th.conic || run.is_some()) && th.corner.on != OnShared::Both)
+                .filter(|th| {
+                    (th.conic || run.is_some() || read_on) && th.corner.on != OnShared::Both
+                })
                 .map(|th| th.corner.vertex);
             if corner.is_some_and(|c| c.on == OnShared::Alone) && past.is_none() {
                 return Err(Unpresented::Local(None));
@@ -17202,7 +17219,7 @@ enum OnShared {
     Read,
     /// Neither: the shared cell is the vertex alone. `read` is the
     /// straight wall where one of the two is straight, else the wall of
-    /// lower key.
+    /// lower key; [`rim_read_on`] hands the curve beside a straight wall.
     Alone,
     /// Neither, and the pair shares no edge or vertex in reach: both near
     /// sets are empty. The region is read with no zero. `read` is chosen
@@ -17239,6 +17256,11 @@ struct Through {
     notch: bool,
     /// The curve and its next edge are one run ([`Reading::Run`]).
     one_run: Option<StraightRun>,
+    /// The other edge is read alone, off the curve continued, only where it
+    /// leaves strictly at order one ([`rim_read_on`]): neither at order two
+    /// ([`leaving`]) nor as a horn ([`horn_graph`]), which each concede a
+    /// depth of their own.
+    strict: bool,
     /// The curve's other end read as a second corner
     /// ([`far_through`]): `span` is then continued past both ends.
     far: Option<FarEnd>,
@@ -23326,7 +23348,7 @@ fn graph_read(
                     th,
                     column,
                     tau,
-                    Some((curve_jet, toward(onward))),
+                    (!th.strict).then_some((curve_jet, toward(onward))),
                     rising,
                     above,
                     vertex,
@@ -23382,6 +23404,7 @@ fn graph_read(
                 let horn = l.leaves == Leaves::Undecided
                     && th.corner.on != OnShared::Run
                     && !th.stops
+                    && !th.strict
                     && th.far.is_none()
                     && horn_graph(piece, th, p.chart, column, onward, &l, vertex, (x, y), band);
                 if th.corner.on == OnShared::Run || th.stops || !(l.leaves == Leaves::Face || horn)
@@ -26194,6 +26217,65 @@ fn leaves_across(psi: &Psi, p: &Presented<'_>, s: Side) -> Option<(Sign, Interva
     enclosure_sign_as(sine, InjectiveRead::DepartureSide).map(|side| (side, sine.abs()))
 }
 
+/// **A plane face's corner of a straight edge and a curved rim, at the vertex
+/// `v` the pair shares alone, read as the rim's side**: the rim `E` run on past
+/// `v` by its own form, the straight edge `O` leaving onto the face's side of
+/// it. `None` where the cell holds no such corner, or it is not read so.
+///
+/// **What it is for.** [`present`] reads such a corner as a quadrant, whose
+/// axis beside a curved edge leans past the edge's tangent ([`LEANS`]). Where
+/// that tangent lies in the other face's surface and the rim bends away from
+/// it, the leaned axis leaves the surface on the far side, by the same angle
+/// in every cell, and no reading of the quadrant parts the pair at any depth.
+/// Read on, the rim is one curve through `v`, which [`tangent_at`] reads at
+/// order two along the curve itself.
+///
+/// **Why it holds the face's part of the cell.** [`graph_read`]'s argument, as
+/// for a corner whose curve is shared: in `R` the curve and its continuation
+/// are one graph `g`, no other edge is there but `O`, and `O` is decided
+/// strictly onto the face's side of `g` wherever it is in `R`
+/// ([`leaving`]'s [`Leaves::Face`]). Beside `E` the face is on that side. So
+/// is all of it in `R`: a point of the face on the other side, joined to `g`
+/// down its column, would reach either `E` from the side the face is not on,
+/// or the continuation, beside which only `O` could bring the face, and `O` is
+/// not on that side. So the presentation holds more than the face, the part
+/// between `O` and the continuation, and what is proved of it is proved of the
+/// face.
+///
+/// **What that costs.** A partner that comes into that part and not into the
+/// face is not parted here, though it is off the face. It splits, as before.
+///
+/// **Its zero is read in the carrier arm alone** ([`first_order`]), where
+/// [`tangent_at`] puts all of it but `v` off the other surface, by the
+/// curve's bend on both sides of `v`. The continuation is no edge of the face,
+/// so tier 3 keeps no fact of it, and [`held_to_facts`] asks for the rim's own.
+fn rim_read_on<'a>(piece: &Piece<'a>, v: VertexKey, band: Band) -> Option<Presented<'a>> {
+    let Surface::Plane { .. } = piece.surface else {
+        return None;
+    };
+    let walls = chart_walls(piece);
+    let corner = corner_of(piece.boundary, &walls, &[], &[v], &piece.local.vertices)
+        .filter(|c| c.on == OnShared::Alone && c.vertex == v && !c.lens)?;
+    let curved = |i: usize| {
+        let e = piece.boundary.edges.get(i);
+        e.map(|r| is_curved(piece.surface, r))
+    };
+    let (read, other) = match (curved(corner.read)?, curved(corner.other)?) {
+        (true, false) => (corner.read, corner.other),
+        (false, true) => (corner.other, corner.read),
+        _ => return None,
+    };
+    let corner = Corner {
+        read,
+        other,
+        ..corner
+    };
+    match present_curved_as(piece, read, Some(corner), &[], &[v], band, As::Past) {
+        Ok(Presentation::Of(p)) => Some(*p),
+        _ => None,
+    }
+}
+
 /// **Whether `q` lies on `psi` within the band**: `ψ` there over its
 /// gradient's norm, which is the distance off it. A carrier's `ψ` is a
 /// distance only where its stored normal is exactly unit.
@@ -26379,7 +26461,9 @@ fn bends_to(
 /// bends off it to `side` along each of its arcs** ([`tangent_at`], [`bent`]):
 /// the arc it is read by, over its parameters in the rectangle, and where
 /// the face's side runs on along the next edge, that edge's own image. `q`
-/// is the vertex's point.
+/// is the vertex's point. A rim read on past the vertex by its own form
+/// ([`rim_read_on`]) is one arc through it, and its parameters in the rectangle
+/// lie on both sides of the vertex's: the bend is read over them all.
 ///
 /// **The next arc is read over what of it the rectangle can hold.** Every
 /// point of the face in the rectangle stands on a column whose foot is on
@@ -27217,6 +27301,8 @@ fn corner_on_its_anchor(psi: &Psi, p: &Presented<'_>, (s, t): (Side, Side), band
 ///   less than a turn and ending at `V` ([`curve_onward`]); a conic over
 ///   less than a turn meets each point once. This rests on the
 ///   reading's checks, not on the face's injectivity;
+/// - **a plane's rim read on past a corner** ([`rim_read_on`]): never here. It
+///   is read in the carrier arm alone;
 /// - **a curve run on along the next edge** ([`RunOn`]): the point is
 ///   on the run in `R`, and its image is the shared cell's, so on the
 ///   shared edge of the run's two. Were it on the run's other part, some
@@ -28434,6 +28520,7 @@ fn first_order(
                 continue;
             };
             let psi = &on.psi;
+            let at = node.zip(extent);
             // Every piece of the other face, each signed and parted, read
             // once. The pieces need not agree in side: each is off the
             // carrier but on its own zero set, which is all the arm
@@ -28443,16 +28530,23 @@ fn first_order(
                     // Where order one does not certify, order two: across the
                     // tangent side the two part by the sine, along it by tier
                     // 3's fact.
-                    .or_else(|| {
-                        let at = node.zip(extent);
-                        at.and_then(|at| tangent_side(of, &on, p, None, at, band))
-                    })
+                    .or_else(|| at.and_then(|at| tangent_side(of, &on, p, None, at, band)))
                     // A sheet from its apex alone, its radius cancelled, held
                     // to tier 3's facts alike.
                     .or_else(|| signed_from_apex(of, sep, psi, p, band))
             };
             let pieces = other.pieces();
             let Some(sides) = each_piece(&pieces, side_of) else {
+                // The whole of the face's part of the cell again, on the
+                // face's side of its corner's rim read on. The pair shares
+                // the vertex alone, so there is no crease to hold it to.
+                let parted = |at: ((VertexKey, _), _)| {
+                    rim_read_on(of, at.0.0, band)
+                        .is_some_and(|p| tangent_side(of, &on, &p, None, at, band).is_some())
+                };
+                if at.is_some_and(parted) {
+                    return Outcome::Certified { corner: true };
+                }
                 continue;
             };
             for (p, &side) in pieces.iter().zip(&sides) {
@@ -48362,6 +48456,7 @@ mod presentation_rows {
             stops: false,
             notch: false,
             one_run: None,
+            strict: false,
             far: None,
         };
         let past = PastVertex {
@@ -77443,6 +77538,8 @@ mod presentation_rows {
     mod cylinder_notch_rows;
     #[cfg(test)]
     mod filled_corner_rows;
+    #[cfg(test)]
+    mod rim_read_on_rows;
     #[cfg(test)]
     mod seam_rows;
     #[cfg(test)]

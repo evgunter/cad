@@ -57,7 +57,7 @@ fn wall_face() -> Boundary {
 /// The ellipse about `c` with half-axes `major` and `minor`, square to one
 /// another, at `c + minor` at the parameter `−π/2` and going on toward
 /// `major`.
-fn ellipse(c: Vec3<f64>, major: Vec3<f64>, minor: Vec3<f64>) -> Curve3<Interval> {
+pub(super) fn ellipse(c: Vec3<f64>, major: Vec3<f64>, minor: Vec3<f64>) -> Curve3<Interval> {
     let (a, b) = (major.norm(), minor.norm());
     let u = major * (1.0 / a);
     let e = geom::Ellipse::new(
