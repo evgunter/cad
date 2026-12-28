@@ -158,3 +158,7 @@ The inflection ruling was already re-measured, by that unit's lane with `embedwa
 - 434 `Embedded`, and 20 `Uncertified Departure` at the vertex: `6v1` against `4v3`, `9v3`, `10v5`, `12v3` and `14v5`, 4 each;
 - no `Crosses` at ε 1e-9 or 1e-12;
 - each of those asks costs about 74 s at 1e-9 and 5 s at 1e-12.
+
+## Form 3 on the gate's branch (2026-12-28, EMBEDGATE)
+
+PR 12034 reads form 3 on `embedgate/gate` where the other face lies along the corner's **line**: the corner is cut in two, the line's half is read off the cylinder and held to tier 3's fact of the line, and a plane parts the other. `a_box_along_an_inflection_ruling` builds all of its results there at the three ε. Where the cylinder lies along the **arc** the pair still refuses: `work/embedgate/a-cut-corners-curved-half-is-not-read-off-the-other-faces-carrier.md`, P1, which has a body.
