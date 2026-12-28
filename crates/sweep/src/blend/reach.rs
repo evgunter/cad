@@ -1029,13 +1029,14 @@ struct Stretch<T: Real> {
     /// the torus, the strip, the corner ball, the patch plane).
     surface: Surface<T>,
     /// Per support, the region whose points of that support the band
-    /// replaces: for a straight link, within the chord from the edge to
-    /// the support's trimline of the edge itself, over the edge's own
-    /// extent, and on the trimline's side of it where the face comes back
-    /// across — that is the support's strip where [`screened`] reads
-    /// no other vertex of the face there, a reading of vertices and not
-    /// edges (`work/band/the-strip-screen-reads-a-supports-vertices-not-its-edges.md`); for a
-    /// circular link, the disk of that chord about the edge in the
+    /// replaces. For a straight link: within the chord from the edge to
+    /// the support's trimline of the edge itself, between the planes and
+    /// stations the band ends at, and on the trimline's side of the edge
+    /// where the face comes back across it. That is the support's strip
+    /// where [`screened`] reads no other vertex of the face there, a
+    /// reading of vertices and not edges
+    /// (`work/band/the-strip-screen-reads-a-supports-vertices-not-its-edges.md`).
+    /// For a circular link, the disk of that chord about the edge in the
     /// meridian sheet; for a uniform corner patch, its bounds but the
     /// supports' sides, and for a mixed one its bounds but that
     /// support's own side.
@@ -1582,8 +1583,12 @@ fn straight_reach<T: Decide + Bounds, S: LinkSite>(
     };
     let w_lo = ends[0].2.min(ends[1].2);
     let w_hi = ends[0].3.max(ends[1].3);
-    let core_window = window(ends[0].0.min(ends[1].0), ends[0].1.max(ends[1].1));
-    core.extend(core_window.iter().map(|(_, b)| b.clone()));
+    // Each end at its own station: at a corner patch the core stops where
+    // the patch's material may start, however far the other end's plane
+    // leans past it.
+    let within = window(ends[0].0, ends[1].1);
+    let mixed = window(ends[0].0.min(ends[1].0), ends[0].1.max(ends[1].1));
+    core.extend(mixed.iter().map(|(_, b)| b.clone()));
     // The core opens with the cross-section's bounds, in `cross`'s order.
     let mut strips = Vec::new();
     let pairs = [(link.face_a, st.fa), (link.face_b, st.fb)];
@@ -1619,12 +1624,12 @@ fn straight_reach<T: Decide + Bounds, S: LinkSite>(
         });
     }
     let mut bounds = cross;
-    bounds.extend(caps);
+    bounds.extend(caps.iter().cloned());
     bounds.extend(window(w_lo, w_hi));
-    // Per support, the strip over the edge's own extent: past an end
-    // the face may go on (beyond a reflex end) where no band replaces
-    // it. The slab of twice the boxes' pad past each end takes no more
-    // of the face than a sliver below the meter's reach, and holds a
+    // Per support, the strip as far as the band runs: past the plane it
+    // ends in, or the station where a patch takes over, the face may go
+    // on (across a slot) where no band replaces it. The slab of twice the
+    // boxes' pad past each end takes no more of the face than a sliver below the meter's reach, and holds a
     // cell straddling an end only where the edge runs along an axis.
     // Across the edge's line the face may come back (a peninsula of
     // its own cycle) where no band replaces it either: where `screened`
@@ -1638,7 +1643,6 @@ fn straight_reach<T: Decide + Bounds, S: LinkSite>(
         let slab = FaceBoxes::pad_width(band)
             .times(geom_core::lit!(2.0))
             .at::<T>();
-        let (lo, hi) = (ends[0].0.min(ends[1].0), ends[0].0.max(ends[1].0));
         let tube = Bound::Tube {
             axis: geom::Line {
                 origin: st.p,
@@ -1647,9 +1651,18 @@ fn straight_reach<T: Decide + Bounds, S: LinkSite>(
             r: chord,
             inside: true,
         };
-        let mut b: Vec<Bound<T>> = window(lo - slab, hi + slab)
-            .into_iter()
-            .map(|(_, b)| b)
+        let mut b: Vec<Bound<T>> = caps
+            .iter()
+            .chain(&within)
+            .map(|(_, end)| match end {
+                Bound::Affine { n, d } => Bound::Affine {
+                    n: *n,
+                    d: *d + slab,
+                },
+                _ => unreachable!(
+                    "a band's ends are planes: `half_space` and `window` build them all"
+                ),
+            })
             .collect();
         b.push(tube.clone());
         let n = geom::Line {
@@ -3968,13 +3981,16 @@ fn metered<T: geom_brep::ScalarLanes + Bounds>(
 /// Where a point stands to a request's reaches ([`reach_depths_for_tests`]):
 /// each the least over them, negative inside.
 #[cfg(any(test, feature = "test-support"))]
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 pub struct ReachDepth {
     /// How far outside every region, or outside its box, the point is.
     pub region: f64,
     /// How far outside every region read as a band's exact material;
     /// infinite where the request has none.
     pub core: f64,
+    /// Per support, how far outside every region of it read as replaced
+    /// by a band; of a point on the support alone.
+    pub replaced: std::collections::BTreeMap<FaceKey, f64>,
 }
 
 /// The test-support door to the regions themselves: the battery's verdict
@@ -4016,6 +4032,18 @@ pub fn reach_depths_for_tests(
                 outside.chain(bounds).reduce(f64::max)
             }),
             core: least(&|r| r.core.iter().map(|b| b.at(x)).reduce(f64::max)),
+            replaced: all.iter().flat_map(|r| &r.replaces).fold(
+                std::collections::BTreeMap::new(),
+                |mut per, (f, region)| {
+                    let depth = region
+                        .iter()
+                        .map(|b| b.at(x))
+                        .fold(f64::NEG_INFINITY, f64::max);
+                    let least = per.entry(*f).or_insert(f64::INFINITY);
+                    *least = depth.min(*least);
+                    per
+                },
+            ),
         })
         .collect())
 }

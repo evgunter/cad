@@ -5600,8 +5600,7 @@ fn rim_phase_annulus<T: Decide + Bounds + topo::AtRestPolicy>(
                  site: &'static str|
      -> Result<SplitFragments, BlendError> {
         let vertex = ann.crossings[ix].vertex;
-        crossing_seam(body, vertex, &link_edges, supports)?;
-        let seam = plan;
+        let seam = crossing_seam(body, vertex, &link_edges, supports)?;
         let named = feet_targets[ix].named;
         let expected = Some(ExpectedSource {
             source: plan,

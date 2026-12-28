@@ -5,11 +5,12 @@
 //! through. Each row here builds blends and holds to the regions the carve
 //! metered, box and all, every edge of a face the blend made, which lies
 //! on the border of what changed, and every sampled point the two bodies
-//! read on different sides. It holds the exact core to the converse: a point well inside it
-//! has changed side.
+//! read on different sides. It holds two readings to the converse: a point well inside the
+//! exact core has changed side, and one well inside what a planar support
+//! reads as replaced is on that support no more.
 //!
 //! The rows take the shapes whose regions close in different ways: a ruling
-//! between leaning ends, an edge shorter than its band, a corner patch, a
+//! between leaning ends, an edge shorter than its band, a slot across it, a corner patch, a
 //! turn, a mixed corner, a run over arcs, and a rim about an axis.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
@@ -38,7 +39,10 @@ struct Tally {
     outcomes: BTreeMap<String, u32>,
     /// Points that changed side.
     changed: u32,
-    /// Changed points in no region, and unchanged ones in a core.
+    /// Points of a support read as replaced.
+    replaced: u32,
+    /// Changed points in no region, unchanged ones in a core, and ones of
+    /// a support read as replaced that are there still.
     bad: Vec<String>,
 }
 
@@ -190,8 +194,7 @@ impl Tally {
                 Ok(SolidContainment::Out) => Some(false),
                 _ => None,
             };
-        let (mut out, mut idle): (Vec<(f64, Point3<f64>)>, Vec<(f64, Point3<f64>)>) =
-            Default::default();
+        let (mut out, mut idle) = (Vec::new(), Vec::new());
         for (x, d) in points.into_iter().zip(depths) {
             let (Some(a), Some(b)) = (side(&was, x), side(&is, x)) else {
                 continue;
@@ -205,9 +208,29 @@ impl Tally {
                 idle.push((d.core, x));
             }
         }
+        let mut kept = Vec::new();
+        for (face, at, n) in Self::strip_points(body, edges, size, (rng, count / 4)) {
+            let depths = reach_depths(body, edges, (kind, size), &at, tol())
+                .expect("the reach of a built blend");
+            for (x, d) in at.into_iter().zip(depths) {
+                let deep = d.replaced.get(&face).is_some_and(|d| *d < -0.1 * size);
+                let on = |faces| {
+                    let step = n * (1e-3 * size);
+                    let sides = (side(faces, x + step), side(faces, x - step));
+                    matches!(sides, (Some(a), Some(b)) if a != b)
+                };
+                if deep && on(&was) {
+                    self.replaced += 1;
+                    if on(&is) {
+                        kept.push((d.replaced[&face], x));
+                    }
+                }
+            }
+        }
         for (what_of, mut found) in [
             ("changed outside its reach", out),
             ("in a core, unchanged", idle),
+            ("read as replaced, there still", kept),
         ] {
             found.sort_by(|a, b| b.0.abs().total_cmp(&a.0.abs()));
             if let Some((d, x)) = found.first() {
@@ -219,10 +242,48 @@ impl Tally {
         }
     }
 
+    /// Points of the plane of each planar support of each straight edge,
+    /// about the strip along the edge and past both its ends.
+    fn strip_points(
+        body: &Body<f64>,
+        edges: &[EdgeKey],
+        size: f64,
+        (rng, count): (&mut Rng, usize),
+    ) -> Vec<(topo::FaceKey, Vec<Point3<f64>>, Vec3<f64>)> {
+        let mut strips = Vec::new();
+        for &e in edges {
+            if !matches!(
+                body.stored_curve(e).unwrap().carrier(),
+                geom::Curve3::Line(_)
+            ) {
+                continue;
+            }
+            let ends = along(body, e);
+            let (a, b) = (ends[0], ends[4]);
+            let long = a.distance(b);
+            let tau = (b - a) / long;
+            for f in topo::edge_faces(body, e) {
+                let Ok(geom::Surface::Plane { frame, .. }) = body.face_surface(f) else {
+                    continue;
+                };
+                let n = frame.axis();
+                let across = n.cross(tau);
+                let at = (0..count)
+                    .map(|_| {
+                        let t = rng.range(-2.0 * size, long + 2.0 * size);
+                        a + tau * t + across * rng.range(-1.5 * size, 1.5 * size)
+                    })
+                    .collect();
+                strips.push((f, at, n));
+            }
+        }
+        strips
+    }
+
     fn close(self, what: &str) {
         eprintln!(
-            "{what}: {:?}, {} points changed",
-            self.outcomes, self.changed
+            "{what}: {:?}, {} points changed, {} replaced",
+            self.outcomes, self.changed, self.replaced
         );
         assert!(
             self.bad.is_empty(),
@@ -339,6 +400,116 @@ fn a_far_foot_at_a_leaning_end() {
     t.close("a far foot at a leaning end");
 }
 
+/// A rod of any height, its fillet near the largest it takes, so the far
+/// foot stands well round the wall, and both ends leaning about toward it.
+#[test]
+fn a_rod_of_any_height() {
+    let mut rng = fuzz::start("a rod of any height");
+    let mut t = Tally::default();
+    for _ in 0..fuzz::scaled(6) {
+        // The flat at height `-h`, its ends at `±x` on the unit circle.
+        let h = rng.range(-0.7, 0.8);
+        let x = (1.0f64 - h * h).sqrt();
+        let r = (1.0 + h) / 2.0 * rng.range(0.7, 0.98);
+        // The ball's centre, and the wall's foot from the edge.
+        let cy = r - h;
+        let cx = -((1.0 - r).powi(2) - cy * cy).max(0.0).sqrt();
+        let m = cx.hypot(cy).max(1e-9);
+        let far = (cx / m + x, cy / m + h);
+        let turn = core::f64::consts::PI + 2.0 * h.asin();
+        let ring = vec![(-x, -h, 0.0), (x, -h, (turn / 4.0).tan())];
+        let mut rod = slab(ring, -12.0, 24.0).expect("a rod");
+        let long = rng.range(0.3, 4.0);
+        let mut leans = Vec::new();
+        for (z, up) in [(0.0, -1.0), (long, 1.0)] {
+            let (way, k) = (
+                far.1.atan2(far.0) + rng.range(-0.6, 0.6),
+                rng.range(-2.5, 2.5),
+            );
+            let lean = (k * way.cos(), k * way.sin());
+            leans.push(lean);
+            rod = cut(
+                &rod,
+                Point3::new(-x, -h, z),
+                Vec3::new(-lean.0, -lean.1, 1.0) * up,
+            );
+        }
+        if rng.below(3) == 0 {
+            rod = pocket(&rod);
+        }
+        let edges = edges_on(&rod, |p| (p.x + x).abs() < 1e-9 && (p.y + h).abs() < 1e-9);
+        let what = format!("height {h}, {long} long, ends {leans:?}");
+        let about = (&mut rng, 400);
+        t.case(&what, (&rod, &edges), (BlendKind::Fillet, r), about);
+    }
+    t.close("a rod of any height");
+}
+
+/// A square bar whose crest a slot crosses, one wall of the slot square to
+/// the crest and the other leaning by 2, `up` or down the bar; the crest
+/// past the square wall stands `step` proud of the other. The two pieces
+/// of crest, the one at the leaning wall first.
+fn slotted(up: bool, step: f64) -> (Body<f64>, [Vec<EdgeKey>; 2]) {
+    let s = if up { 1.0 } else { -1.0 };
+    let block = |(x0, x1): (f64, f64), (y0, y1): (f64, f64), (z0, z1): (f64, f64)| {
+        let square = vec![(x0, y0, 0.0), (x1, y0, 0.0), (x1, y1, 0.0), (x0, y1, 0.0)];
+        slab(square, if up { z0 } else { -z1 }, z1 - z0).expect("a block")
+    };
+    let mut bar = block((-step, 2.0), (0.0, 2.0), (-4.0, 4.0));
+    if step > 0.0 {
+        let proud = block((-1.0, 0.0), (-1.0, 3.0), (0.1, 5.0));
+        bar = realized(BooleanOp::Subtract, &bar, &proud, tol());
+    }
+    let slot = block((-1.0, 0.8), (-1.0, 0.8), (0.0, 3.0));
+    let slot = cut(
+        &slot,
+        Point3::new(0.0, 0.0, 0.3 * s),
+        Vec3::new(-2.0, 0.0, s),
+    );
+    let bar = realized(BooleanOp::Subtract, &bar, &slot, tol());
+    let crest = |x: f64, far: bool| {
+        edges_on(&bar, |p| {
+            (p.x - x).abs() < 1e-9 && p.y.abs() < 1e-9 && (p.z * s > 0.2) == far
+        })
+    };
+    let pieces = [crest(0.0, true), crest(-step, false)];
+    assert_eq!(
+        pieces.each_ref().map(Vec::len),
+        [1, 1],
+        "the crest's pieces"
+    );
+    (bar, pieces)
+}
+
+/// **A band replaces its support as far as the plane it ends in.** The
+/// support runs on round a slot to the crest's other piece, nearer than
+/// the band's window reaches: that piece is no part of the strip, so
+/// either piece blends alone; and where it stands proud, with both blended,
+/// what is left of the support beside it is not read as replaced.
+#[test]
+fn a_support_that_goes_on_across_a_slot() {
+    let mut rng = fuzz::start("a support that goes on across a slot");
+    let mut t = Tally::default();
+    let mut cases = 0;
+    for up in [true, false] {
+        for step in [0.0, 0.2] {
+            let (bar, [leaning, square]) = slotted(up, step);
+            let both = [leaning.clone(), square.clone()].concat();
+            for (which, edges) in [("leaning", leaning), ("square", square), ("both", both)] {
+                for kind in [BlendKind::Fillet, BlendKind::Chamfer] {
+                    cases += 1;
+                    let what = format!("up {up}, step {step}, {which}");
+                    t.case(&what, (&bar, &edges), (kind, 0.3), (&mut rng, 1200));
+                }
+            }
+        }
+    }
+    let built = t.outcomes.get("built").copied().unwrap_or(0);
+    let outcomes = format!("{:?}", t.outcomes);
+    t.close("a support that goes on across a slot");
+    assert_eq!(built, cases, "each builds: {outcomes}");
+}
+
 /// The corner of three planes at any angles, blended along one, two or all
 /// three of its edges: the patch, the mitre, the overrun and the cut-off.
 #[test]
@@ -385,6 +556,40 @@ fn a_corner_of_three_planes() {
     t.close("a corner of three planes");
 }
 
+/// A corner where convex and concave edges meet at the origin, `flush` or
+/// inset, at the plan angle `phi`, one of its pair cut `short`; and its
+/// edges, the odd one first.
+fn mixed(flush: bool, phi: f64, short: f64) -> (Body<f64>, Vec<EdgeKey>) {
+    let (body, edges) = if flush {
+        flush_at::<f64>(phi)
+    } else {
+        inset_at::<f64>(phi)
+    };
+    let rays = edges.map(|e| {
+        let (a, b) = body.edge_vertices(e).unwrap();
+        let far = [a, b].map(|v| vertex(&body, v) - Point3::origin());
+        if far[0].norm() > far[1].norm() {
+            far[0]
+        } else {
+            far[1]
+        }
+    });
+    let end = Point3::origin() + rays[1] * short;
+    let body = if short < 0.9 {
+        cut(&body, end, rays[1])
+    } else {
+        body
+    };
+    let mut edges = Vec::new();
+    for ray in rays {
+        edges.extend(edges_on(&body, |p| {
+            let v = p - Point3::origin();
+            v.cross(ray).norm() < 1e-9 && v.dot(ray) > -1e-9
+        }));
+    }
+    (body, edges)
+}
+
 /// A corner where convex and concave edges meet, all three blended or the
 /// odd one with one of the pair.
 #[test]
@@ -398,36 +603,8 @@ fn a_corner_that_mixes() {
         } else {
             rng.range(1.1, 2.0)
         };
-        let (body, edges) = if flush {
-            flush_at::<f64>(phi)
-        } else {
-            inset_at::<f64>(phi)
-        };
-        // The corner's rays, and the body cut short across one of the pair.
-        let rays = edges.map(|e| {
-            let (a, b) = body.edge_vertices(e).unwrap();
-            let far = [a, b].map(|v| vertex(&body, v) - Point3::origin());
-            if far[0].norm() > far[1].norm() {
-                far[0]
-            } else {
-                far[1]
-            }
-        });
         let short = rng.log_uniform(0.05, 1.0);
-        let end = Point3::origin() + rays[1] * short;
-        let body = if short < 0.9 {
-            cut(&body, end, rays[1])
-        } else {
-            body
-        };
-        let mut edges = Vec::new();
-        for ray in rays {
-            let on = |p: Point3<f64>| {
-                let v = p - Point3::origin();
-                v.cross(ray).norm() < 1e-9 && v.dot(ray) > -1e-9
-            };
-            edges.extend(edges_on(&body, on));
-        }
+        let (body, mut edges) = mixed(flush, phi, short);
         if edges.len() != 3 {
             continue;
         }
@@ -446,6 +623,20 @@ fn a_corner_that_mixes() {
         t.case(&what, (&body, &edges), (kind, size), (&mut rng, 600));
     }
     t.close("a corner that mixes");
+}
+
+/// **A band is its own material only up to its corner's patch**, where its
+/// other end's plane leans past the patch's station: a core read from the
+/// two ends together ran on into the patch.
+#[test]
+fn a_mixed_corner_beside_a_leaning_end() {
+    let mut rng = fuzz::start("a mixed corner beside a leaning end");
+    let mut t = Tally::default();
+    let (body, edges) = mixed(false, 1.289_517_958_092_106, 0.082_001_688_213_272_89);
+    let sized = (BlendKind::Chamfer, 0.072_134_329_308_207_14);
+    t.case("the corner", (&body, &edges), sized, (&mut rng, 6000));
+    assert_eq!(t.outcomes.get("built"), Some(&1), "{:?}", t.outcomes);
+    t.close("a mixed corner beside a leaning end");
 }
 
 /// The top edges of a plate round a corner of one arc, the two flats
@@ -481,6 +672,9 @@ fn a_run_over_an_arc() {
 }
 
 /// A rim about an axis between lines and arcs, on both material sides.
+/// These poses hardly ever put anything past a cone's apex or behind a
+/// chamfer's chord: `a_thin_curved_wedge_meets_what_stands_in_its_band`
+/// holds the reach there.
 #[test]
 fn a_rim_about_an_axis() {
     let mut rng = fuzz::start("a rim about an axis");
