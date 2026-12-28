@@ -10,7 +10,7 @@
 //! cover (`crate::cover`, read through `Curve3::cover_over`), and every
 //! box, reach and extent a consumer takes is a method on the cover.
 //! These doors remain as the closed-form references the cover's rows
-//! and the bounds census check against; [`ArcWindow`], the extremum of
+//! check against; [`ArcWindow`], the extremum of
 //! a harmonic over a span, is the one body both read.
 //!
 //! **A wider box is a weaker answer, not a cheaper one**: a consumer
@@ -463,8 +463,10 @@ where
 /// arithmetic — brackets only — so no rounding to pad.
 ///
 /// **A net that is not finite yields the poison box**, which overlaps
-/// everything ([`NurbsCurve3::is_finite`]; the surface box's docs say
-/// why).
+/// everything ([`NurbsCurve3::is_finite`]). A NaN coordinate would
+/// poison the fold's box whole anyway ([`Aabb::from_points`]); the
+/// screen is what catches a `±∞` coordinate, which folds to a box with
+/// an infinite end rather than one that bounds nothing.
 // sole-bounds: payload — bracket reads only, no arithmetic on the bracket
 pub fn nurbs_curve_aabb<T: Bounds>(curve: &NurbsCurve3<T>) -> Aabb {
     if !curve.is_finite() {

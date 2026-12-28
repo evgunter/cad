@@ -21,33 +21,38 @@
 //! carried to the nearest stop found and halved where it is not, so what is
 //! left says how near to that stop every station comes.
 
+use core::f64::consts::{FRAC_PI_2, PI};
 use std::collections::BinaryHeap;
 
 use geom_core::interval::certification::Certification;
 use geom_core::interval::middle_of;
-use geom_core::{Interval, bracket_mid};
+use geom_core::{Bounds, Interval, bracket_mid};
 
 use super::read::{Stations, bends_along, larger, least_over};
 use super::support::{Support, length};
 use super::tube::{Cell, Layer, Track, jets};
 use super::{
     AGREE, Ceiling, Growth, GrowthEnd, GrowthRefusal, Run, Section, V3, Work, boxed, greatest,
-    least, middle, point_at, within,
+    least, middle, point_at, step_end, within,
 };
+use crate::props::quad::trig_at_limit;
 
 /// How often a flat's decided margin is halved again.
+// work-bound: cap — the margin is told as wide as it then stands, on the side of the band it is shown to be
 const NARROWING: u32 = 1_000;
 /// How often a station range is halved.
+// work-bound: cap — the growth is told undecided at the range, or its stop as a ceiling and not the first
 const HALVINGS: u32 = 24;
 /// The farthest a foot is followed from its face's own direction at the
 /// edge, in radians: short of a right angle past it either way, and past
 /// any foot whose support bends away by less than a half turn.
 const WIDEST: f64 = 3.0;
-/// The first step of the setback, as a share of the goal, and how much
-/// longer one that passed is followed by.
+/// The first step of the setback, as a share of the goal or of the edge's
+/// length where that is less ([`Run::scale`]), and how much longer one that
+/// passed is followed by.
 const FIRST_STEP: f64 = 0.25;
 const LONGER: f64 = 1.6;
-/// The least step tried, as a share of the goal: over a range of stations,
+/// The least step tried, as a share of the same: over a range of stations,
 /// which is cut shorter instead, and at one station.
 const LEAST_STEP: f64 = 1.0 / 1024.0;
 const LEAST_STEP_ALONE: f64 = 1e-5;
@@ -57,24 +62,39 @@ const LEAST_STEP_ALONE: f64 = 1e-5;
 const ROOMIER: f64 = 1.5;
 const BRACKET: f64 = 1e-9;
 const WIDER: f64 = 2.0;
+// work-bound: construction — the step is tried again shorter, and the growth is undecided where none is left
 const WIDENINGS: u32 = 10;
 /// A search for where a foot runs out follows the least of `|h|` by at most
 /// this many steps, none longer than this, and takes the slope's own slope
 /// over this difference, in radians.
+// work-bound: construction — the walls are set about the angle reached, which is only a proposal
 const FOLLOWING: u32 = 40;
 const LONGEST_TURN: f64 = 0.2;
+/// A turn shorter than this has come to the least, in radians.
+const TURNED: f64 = 1e-12;
 const DIFFERENCE: f64 = 1e-5;
 /// It looks past the setback the foot is carried to by a gap that starts at
-/// the first of these shares of the goal, doubles, and stays under the
-/// second.
+/// the first of these shares of the same, grows by this many times, and
+/// stays under the second.
 const GAP: (f64, f64) = (1e-7, 0.1);
-/// The walls stand off the foot by four times how far it turns, within these
-/// bounds, in radians.
+const GAP_GROWS: f64 = 2.0;
+/// The walls stand off the foot by this many times how far it turns, within
+/// these bounds, in radians; where they do not serve they are tried again
+/// this many times as far off.
+const OFF: f64 = 4.0;
 const WALL: (f64, f64) = (0.02, 0.5);
+const FARTHER: [f64; 3] = [1.0, 2.0, 4.0];
 /// How often the span between the walls is halved.
+// work-bound: construction — walls farther off or a longer gap are tried, and the foot is not told to run out where none serves
 const SPAN_HALVINGS: u32 = 16;
+/// How often a foot's angle is narrowed at most, once it is bracketed.
+// work-bound: construction — the foot goes on in the bracket reached, which holds it as a narrower one would
+const SETTLINGS: u32 = 12;
 /// A narrowing that leaves more than this share of a width is the last.
 const NO_NARROWER: f64 = 0.7;
+/// How often a square's directions are narrowed by how they change.
+// work-bound: unspendable — every narrowing is made unless the edge is not shown to go forward, and how narrow the directions come turns on how many
+const DIRECTIONS: u32 = 3;
 
 /// **The plane square to the edge over a range of stations**: the edge's
 /// points, the supports' slopes there, and the way along the edge.
@@ -123,7 +143,7 @@ impl Square {
         let mid = Interval::point(middle_of(s));
         let from = jets(&run.pair, cell.over(&run.pair, mid, Interval::zero())).map(|j| j.m);
         let set_out = way(&from);
-        for _ in 0..3 {
+        for _ in 0..DIRECTIONS {
             let pace = cell.pace(now.along);
             if least(pace) <= 0.0 {
                 break;
@@ -307,9 +327,37 @@ impl Sheet {
     }
 }
 
-/// The sine and cosine over an enclosure of angles.
+/// The sine and cosine over an enclosure of angles: the hull of what they
+/// are at its two ends and of the turning points between them. A range that
+/// goes past a half turn either way reads as the whole circle.
 fn sin_cos(psi: Interval) -> (Interval, Interval) {
-    crate::implicit::cone_sin_cos(psi, |x| x)
+    let Some((lo, hi)) = psi.ends().map(|e| (e.lo(), e.hi())) else {
+        let refused = <Interval as Certification>::refused();
+        return (refused, refused);
+    };
+    let at = |x: f64| trig_at_limit(Interval::point(x));
+    let (cos, sin) = at(lo);
+    if lo >= hi {
+        return (sin, cos);
+    }
+    if !(lo >= -PI && hi <= PI) {
+        let circle = Interval::from_bounds(-1.0, 1.0);
+        return (circle, circle);
+    }
+    let (cos_hi, sin_hi) = at(hi);
+    let (mut sin, mut cos) = (Interval::hull(sin, sin_hi), Interval::hull(cos, cos_hi));
+    if lo <= 0.0 && hi >= 0.0 {
+        cos = Interval::hull(cos, Interval::one());
+    }
+    // A quarter turn lies between this number and the next one up.
+    let quarter = (FRAC_PI_2, FRAC_PI_2.next_up());
+    if lo <= quarter.1 && hi >= quarter.0 {
+        sin = Interval::hull(sin, Interval::one());
+    }
+    if lo <= -quarter.0 && hi >= -quarter.1 {
+        sin = Interval::hull(sin, -Interval::one());
+    }
+    (sin, cos)
 }
 
 /// **Both feet over the setbacks up to `goal`**, for the stations of
@@ -327,20 +375,17 @@ fn carry(
 ) -> Result<Option<[Interval; 2]>, Lost> {
     let (square, sheets) = (&feet.square, &feet.sheets);
     let asked = (least(run.size), greatest(run.size));
-    let least_step = goal * if alone { LEAST_STEP_ALONE } else { LEAST_STEP };
+    let scale = run.scale(goal);
+    let least_step = scale * if alone { LEAST_STEP_ALONE } else { LEAST_STEP };
     let mut now = Carried {
         psi: feet.settled(from.psi, Interval::point(from.at)),
         ..from
     };
-    let mut step = FIRST_STEP * (goal - from.at);
+    let mut step = FIRST_STEP * run.scale(goal - from.at);
     // A setback at which the feet are proved to have passed each other.
     let mut crossed = None;
     loop {
-        let to = if goal - now.at < 1.25 * step {
-            goal
-        } else {
-            now.at + step
-        };
+        let to = step_end(now.at, goal, step);
         // One bracket holds the feet at every size asked for, so no step
         // ends among them.
         let to = if asked.0 <= to && to < asked.1 && asked.1 <= goal {
@@ -380,7 +425,7 @@ fn carry(
             }
             let out = lost.filter(|_| alone).and_then(|i| {
                 let from = (now.psi[i], now.at);
-                let limit = runs_out(&run.pair[i], &sheets[i], from, goal, work)?;
+                let limit = runs_out(&run.pair[i], &sheets[i], from, (goal, scale), work)?;
                 Some(Lost::Stops(GrowthEnd::FootRunsOut { support: i }, limit))
             });
             return Err(out.unwrap_or(Lost::At(now)));
@@ -429,7 +474,7 @@ fn bracket(
 /// The foot's angle at the setback `d`, narrowed within a bracket that
 /// holds it alone.
 fn settle(s: &Support, sheet: &Sheet, mut psi: Interval, d: Interval) -> Interval {
-    for _ in 0..12 {
+    for _ in 0..SETTLINGS {
         let mid = Interval::point(middle_of(psi));
         let step = sheet.miss(s, mid, d).0 / sheet.miss(s, psi, d).1;
         let next = psi.meet_sound(mid - step);
@@ -453,7 +498,7 @@ fn runs_out(
     s: &Support,
     sheet: &Sheet,
     (psi, at): (Interval, f64),
-    limit: f64,
+    (limit, scale): (f64, f64),
     work: &mut Work,
 ) -> Option<f64> {
     let start = middle_of(psi);
@@ -473,20 +518,20 @@ fn runs_out(
                 break;
             }
             p -= step;
-            if step.abs() < 1e-12 {
+            if step.abs() < TURNED {
                 break;
             }
         }
         p
     };
-    let mut gap = GAP.0 * limit;
+    let mut gap = GAP.0 * scale;
     let mut p = start;
-    while at + gap <= limit && gap < GAP.1 * limit {
+    while at + gap <= limit && gap < GAP.1 * scale {
         let to = at + gap;
-        gap *= 2.0;
+        gap *= GAP_GROWS;
         p = turning(to, p);
-        let reach = (4.0 * (start - p).abs()).clamp(WALL.0, WALL.1);
-        for wide in [reach, 2.0 * reach, 4.0 * reach] {
+        let reach = (OFF * (start - p).abs()).clamp(WALL.0, WALL.1);
+        for wide in FARTHER.map(|times| times * reach) {
             let (a, b) = (p.min(start) - wide, p.max(start) + wide);
             if !(a > -WIDEST && b < WIDEST) || !within(psi - Interval::point(start), wide) {
                 continue;
@@ -735,5 +780,90 @@ impl Run {
                 known,
             )
         })
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::panic)]
+mod rows {
+    use super::super::{lift, tube::settled};
+    use super::*;
+    use crate::SurfaceSide::Inner;
+    use geom::Surface;
+
+    /// The sine and cosine over a range hold what they are at each angle in
+    /// it, and are no wider than that by more than a rounding.
+    #[test]
+    fn the_sine_and_cosine_of_a_range_are_the_hull_of_their_values() {
+        let ends: Vec<f64> = (-20..=20)
+            .map(|k| f64::from(k) * 0.15)
+            .chain([-PI, -FRAC_PI_2, 0.0, 1e-9, FRAC_PI_2, PI])
+            .collect();
+        for (&a, &b) in ends.iter().flat_map(|a| ends.iter().map(move |b| (a, b))) {
+            if a > b {
+                continue;
+            }
+            let read = sin_cos(Interval::from_bounds(a, b));
+            let mut angles: Vec<f64> = (0..=100)
+                .map(|i| a + (b - a) * f64::from(i) / 100.0)
+                .collect();
+            angles.extend(
+                [-FRAC_PI_2, 0.0, FRAC_PI_2]
+                    .into_iter()
+                    .filter(|x| a <= *x && *x <= b),
+            );
+            for (range, of) in [(read.0, f64::sin as fn(f64) -> f64), (read.1, f64::cos)] {
+                let (low, high) = angles
+                    .iter()
+                    .map(|x| of(*x))
+                    .fold((1.0f64, -1.0f64), |(l, h), y| (l.min(y), h.max(y)));
+                let (lo, hi) = (least(range), greatest(range));
+                assert!(
+                    lo <= low + 1e-15 && hi >= high - 1e-15,
+                    "{a}..{b}: {range:?}"
+                );
+                assert!(low - lo < 1e-14 && hi - high < 1e-14, "{a}..{b}: {range:?}");
+            }
+        }
+    }
+    use geom_core::{Band, Point3, Tol, Vec3};
+
+    /// **A foot that turns fast is not told to have run out.** A plane cuts a
+    /// ring aslant, and in the plane square to the edge at this station the
+    /// ring's section reaches 7.198 from the edge. At 6.77 the section runs for
+    /// a while at almost one distance, so the foot goes along it at once, from
+    /// 0.56 to 0.73 rad: `h` is off zero where its least is looked for and at
+    /// both walls, and is zero between them still.
+    #[test]
+    fn a_foot_runs_out_no_sooner_than_it_is_carried() {
+        let v = |[x, y, z]: [f64; 3]| Vec3::new(x, y, z);
+        let frame =
+            |[x, y, z]: [f64; 3], axis, u| geom::Frame::new(Point3::new(x, y, z), v(axis), v(u));
+        let (x, h, tilt) = (11.7535, -1.0817, 0.5138f64);
+        let (sin, cos) = tilt.sin_cos();
+        let ring = Surface::Torus {
+            frame: frame([0.0; 3], [0.0, 0.0, 1.0], [1.0, 0.0, 0.0]),
+            ring: geom::RingTorus::fixture(8.3208, 3.5991, Tol::witness()),
+        };
+        let cut = Surface::Plane {
+            frame: frame([x, 0.0, h], [sin, 0.0, cos], [cos, 0.0, -sin]),
+        };
+        let near = v([3.9108, -5.7960, h - (3.9108 - x) * tilt.tan()]);
+        let pair = [&ring, &cut].map(|s| Support::of::<f64>(s, Inner, lift(near)).unwrap());
+        let e = settled(&pair, near, 0.0).unwrap();
+        let run = Run {
+            pair,
+            turn: 1.0,
+            extent: 10.0,
+            size: Interval::point(7.0),
+            band: Band::linear(Tol::witness()).unwrap(),
+        };
+        let cell = Cell::new(&run.pair, e, run.turn, 0.1, (0.0, 0.0)).unwrap();
+        let feet = Feet::new(&run, &cell, (0.0, 0.0));
+        let work = &mut Work(super::super::FLAT_WORK);
+        let nowhere = Carried::nowhere();
+        if let Err(Lost::Stops(end, limit)) = carry(&run, &feet, nowhere, 7.0, true, work) {
+            panic!("{end:?} at {limit}, and the section reaches 7.198");
+        }
     }
 }

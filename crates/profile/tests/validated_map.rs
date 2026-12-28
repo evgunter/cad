@@ -18,7 +18,7 @@
 use crate::common;
 
 use common::{annulus, bracket, chain, l_profile, lens, lift, profile, rounded_rect, tol};
-use geom_core::{ArcSweep, Decide, Dual64, Point2, Point3, Real};
+use geom_core::{ArcSweep, Dual64, Point2, Point3, Real};
 use profile::test_support::stored_scalars;
 use profile::{LoopRole, Profile, SegmentKind, SketchPlane, ValidatedProfile};
 
@@ -141,7 +141,7 @@ fn blends<T: Real>(arcs: Vec<profile::BlendArc<T>>) -> Vec<(usize, char)> {
 /// lifted raw profile: every value channel the same bits (`channels`
 /// projects each of them to `f64`), and every canonical-form accessor
 /// answering as the `f64` form does.
-fn lift_equals_revalidation<U: Real + Decide + geom_core::PlaneUnitTarget>(
+fn lift_equals_revalidation<U: geom::StoresFoot + geom_core::PlaneUnitTarget>(
     channels: &[Channel<U>],
 ) {
     let scalar = U::NAME;

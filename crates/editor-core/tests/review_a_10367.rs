@@ -61,6 +61,7 @@ fn block(doc: ProfileDoc) -> (ProfileDoc, RecipeNodeId) {
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     (place(doc, body).0, body)
@@ -194,7 +195,7 @@ fn a_copy_rounded_through_a_union_is_deleted(apart: bool) {
     let mut store = PartStore::new();
     let part = store.insert(block(empty("pin", false)).0, Tol::witness());
     let (doc, plate) = block(empty("host", apart));
-    let at = editor_core::Frame::translation([4.0, 0.0, 0.0]);
+    let at = editor_core::test_support::shift([4.0, 0.0, 0.0]);
     let (doc, stood) = fixture::in_world(doc, plate, &at);
     let (doc, copy) = insert(doc, fixture::mated_instance(part));
     let (doc, union) = insert(
@@ -338,7 +339,7 @@ fn a_repoint_is_said(
             &DocEdit::SetParam {
                 node: stood,
                 slot: SlotId::Operand(OperandSlot::Source),
-                value: SlotValue::Read(Operand::source(BodyRead::plain(Operand::output(to, 0)))),
+                value: SlotValue::from(Operand::source(BodyRead::plain(Operand::output(to, 0)))),
                 fresh: Vec::new(),
             },
             Tol::witness(),

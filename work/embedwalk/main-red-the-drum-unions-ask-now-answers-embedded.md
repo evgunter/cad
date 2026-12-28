@@ -26,6 +26,11 @@ not list it, so a merge between the two moved it. The merges to
 a row are PRs 9990 (a tied proof before a stuck side) and 10029; neither has
 been tried alone, and no bisection was run.
 
+**Narrowed** (PR 9031's slow run, 2026-12-24). Still red on main at
+`c2bc46108a`, the same line, in a debug build. Green on the admission
+floor's branch at `738dd97d0c`, whose main is `d110898afe` (the merge base
+of the two). So the move is in `d110898afe..c2bc46108a`.
+
 **What is to settle.** The row pins a refusal, and an answer of `Embedded`
 may simply be the kernel deciding a body it could not. If the union is a
 simple body, as the file's other rows build it, the row should ask for

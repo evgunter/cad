@@ -234,6 +234,27 @@ fn the_band_at_a_holes_rim_folds_before_the_ball_is_caught() {
     }
 }
 
+/// The band's fold is told to a width a hair short of where the ball is caught,
+/// where the path turns on itself.
+#[test]
+fn a_fold_beside_the_stop_is_told_to_a_width() {
+    let hole = HOLE_IN_SHAFT;
+    for r in [3.495 * MM, 3.4989 * MM] {
+        let growth = hole.grow::<f64>(HOLE, (0.3, None), (Grown::Ball, r));
+        // A tolerance this coarse has the stop within its band.
+        if 3.5 * MM - r <= band().escalate() {
+            stops_at(growth, GrowthEnd::BallDoesNotFit, 3.5 * MM);
+            continue;
+        }
+        let fold = growth.unwrap().fold().least;
+        let (_, sampled) = hole.least(HOLE, r, (0.0, TAU));
+        assert!(
+            fold.lo() <= sampled && sampled <= fold.hi() + 1e-3 * r && fold.hi() - fold.lo() < r,
+            "{fold:?} against {sampled}"
+        );
+    }
+}
+
 /// **A 1 mm fillet where a 6 mm branch meets a 10 mm pipe is valid.**
 #[test]
 fn a_fillet_at_a_tee_is_valid() {
@@ -294,6 +315,31 @@ fn the_witness_holds_every_ball_of_the_edge_and_no_other() {
             assert!(held(&part), "no section holds the ball at {th}");
         } else if th < half.0 - 0.15 || half.1 + 0.15 < th {
             assert!(!held(&part), "a section goes past the end to {th}");
+        }
+    }
+}
+
+/// **No station is left out where a round edge closes**: the first cell is read
+/// from where the last one runs into it, which is before the place that the walk
+/// set out from.
+#[test]
+fn the_witness_holds_the_balls_beside_a_round_edges_start() {
+    let hole = Crossing {
+        big: 10.0 * MM,
+        small: 2.0 * MM,
+    };
+    let r = 1.6 * MM;
+    for from in [0.05, 1.1, 2.15] {
+        let growth = hole.grow::<f64>(HOLE, (from, None), (Grown::Ball, r));
+        let growth = growth.unwrap();
+        for i in 0..400 {
+            let th = from - 5e-4 * f64::from(i);
+            let (y, z) = ((hole.small + r) * th.cos(), (hole.small + r) * th.sin());
+            let centre = [((hole.big - r).powi(2) - y * y).sqrt(), y, z];
+            assert!(
+                growth.sections().iter().any(|s| inside(s.center, centre)),
+                "from {from}: no section holds the ball at {th}"
+            );
         }
     }
 }
@@ -526,15 +572,23 @@ fn a_flat_on_a_bored_ball_stops_at_the_other_rim() {
     }
 }
 
+/// The cone of half angle 45 degrees on the floor's circle of 10, held at its
+/// apex and at that circle.
+fn cones() -> [Surface<f64>; 2] {
+    let (down, slope) = ([0.0, 0.0, -1.0], geom::ConeSlope::fixture(1.0));
+    let radius = geom::Radius::fixture(10.0 * MM, Tol::witness());
+    [
+        geom::Cone::at_apex(frame([0.0, 0.0, 10.0 * MM], down, X), slope),
+        geom::Cone::at_circle(frame([0.0; 3], down, X), radius, slope),
+    ]
+    .map(Surface::Cone)
+}
+
 /// A ball outside a cone and on the floor it stands on rests on the cone as
 /// far up as its apex and no farther.
 #[test]
 fn a_ball_beside_a_cone_rests_on_it_short_of_its_apex() {
-    let cone = Surface::Cone {
-        frame: frame([0.0, 0.0, 10.0 * MM], [0.0, 0.0, -1.0], X),
-        half_angle: geom::HalfAngle::fixture(FRAC_PI_4),
-    };
-    let ask = |r: f64| {
+    let ask = |cone: &Surface<f64>, r: f64| {
         about_z(
             [cone.clone(), plane(0.0)],
             TEE,
@@ -544,8 +598,10 @@ fn a_ball_beside_a_cone_rests_on_it_short_of_its_apex() {
     };
     // The contact is `r·tan(22.5°)` up a side of `10·√2`.
     let last = 10.0 * SQRT_2 * MM / (0.5 * FRAC_PI_4).tan();
-    ask(0.9 * last).unwrap();
-    assert!(ask(1.1 * last).is_err());
+    for cone in &cones() {
+        ask(cone, 0.9 * last).unwrap();
+        assert!(ask(cone, 1.1 * last).is_err());
+    }
 }
 
 /// **A support's own radius is told as a size that no ball goes past, and
@@ -563,6 +619,120 @@ fn a_bore_is_told_as_a_ceiling() {
         "{stop:?}"
     );
     assert!(stop.grown <= 2.0 * MM && stop.grown > 1.9 * MM, "{stop:?}");
+}
+
+/// **A support's own radius a little past the size asked for is told**, where the
+/// growth is asked to go on past it: a pin of 1.542 in a ring, whose ball fills
+/// it at once along its whole axis.
+#[test]
+fn a_bore_within_the_band_past_the_size_is_the_stop() {
+    let (ring, tube, pin) = (8.44 * MM, 3.376 * MM, 1.54218 * MM);
+    let round = Surface::Torus {
+        frame: frame([0.0; 3], Z, X),
+        ring: geom::RingTorus::fixture(ring, tube, Tol::witness()),
+    };
+    let at = |th: f64| {
+        let (y, z) = (pin * th.cos(), pin * th.sin());
+        let out = ring + (tube * tube - z * z).sqrt();
+        let x = (out * out - y * y).sqrt();
+        let out_z = -z / (tube * tube - z * z).sqrt();
+        // How it moves for each unit of `th`.
+        let (dy, dz) = (-z, y);
+        [[x, y, z], [(out * out_z * dz - y * dy) / x, dy, dz]]
+    };
+    let [p, v] = at(0.3);
+    let edge = Stretch {
+        from: Point3::new(p[0], p[1], p[2]),
+        toward: Vec3::new(v[0], v[1], v[2]),
+        to: None,
+    };
+    let asked = pin - 0.5 * band().escalate();
+    let answer = grow::<f64>(
+        [&round, &cylinder(X, Z, pin)],
+        [Outer, Inner],
+        edge,
+        TAU * pin,
+        (Grown::Ball, asked),
+        band(),
+    );
+    let stop = stops_at(answer, GrowthEnd::Headroom { support: 1 }, pin);
+    assert!(
+        stop.margin(Interval::from_bounds(asked, asked)).lo() > 0.0,
+        "{stop:?}"
+    );
+}
+
+/// **Asking for more proves no less.** Past the shaft's own radius, a ceiling far
+/// over what this slanted hole's rim is proved to, the growth is followed as far
+/// as it is for a size under it.
+#[test]
+fn a_far_ceiling_does_not_cut_the_growth_short() {
+    let (big, small) = (10.0 * MM, 3.0 * MM);
+    let (sin, cos) = 69.0f64.to_radians().sin_cos();
+    let bore = Surface::Cylinder {
+        frame: frame([0.0; 3], [cos, 0.0, sin], [-sin, 0.0, cos]),
+        radius: geom::Radius::fixture(small, Tol::witness()),
+    };
+    // On the bore at `th` round it, where it leaves the shaft.
+    let (s, c) = 0.3f64.sin_cos();
+    let (y, up) = (small * c, small * s);
+    let x = (big * big - y * y).sqrt();
+    let along = (x + up * sin) / cos;
+    let (dy, dup) = (-up, y);
+    let dx = -y * dy / x;
+    let edge = Stretch {
+        from: Point3::new(x, y, along * sin + up * cos),
+        toward: Vec3::new(dx, dy, (dx + dup * sin) / cos * sin + dup * cos),
+        to: None,
+    };
+    let answer = grow::<f64>(
+        [&cylinder(Z, X, big), &bore],
+        HOLE,
+        edge,
+        TAU * small / cos,
+        (Grown::Ball, 10.5 * MM),
+        band(),
+    );
+    let stop = stop(answer);
+    assert!(!stop.is_first() && stop.grown > 1.4 * MM, "{stop:?}");
+}
+
+/// Sizes far past the hole's rim, in multiples of its length, and two that no
+/// multiple of it reaches.
+fn far_sizes() -> impl Iterator<Item = f64> {
+    let rim = TAU * 3.0 * MM;
+    [10.0, 1e3, 1e6, 1e12, 1e200]
+        .map(|times| times * rim)
+        .into_iter()
+        .chain([1.5e308, f64::MAX])
+}
+
+/// **However large the ball asked for, it is told the stop that one just too
+/// large is.** The growth sets out in steps of the edge's length, and not of a
+/// size that nothing about the edge has.
+#[test]
+fn a_ball_far_past_the_edge_is_told_where_it_stops() {
+    let hole = Crossing {
+        big: 10.0 * MM,
+        small: 3.0 * MM,
+    };
+    for size in far_sizes() {
+        let answer = hole.grow::<f64>(HOLE, (0.3, None), (Grown::Ball, size));
+        stops_at(answer, GrowthEnd::BallDoesNotFit, 3.5 * MM);
+    }
+}
+
+/// The same of a flat, whose feet meet at the hole's far mouth.
+#[test]
+fn a_flat_far_past_the_edge_is_told_where_it_stops() {
+    let hole = Crossing {
+        big: 10.0 * MM,
+        small: 3.0 * MM,
+    };
+    for size in far_sizes() {
+        let answer = hole.grow::<f64>(HOLE, (0.3, None), (Grown::Flat, size));
+        stops_at(answer, GrowthEnd::ContactsMeet, 2.0 * 91.0f64.sqrt() * MM);
+    }
 }
 
 /// A round edge's last cell is not cut to meet its first: these come round
@@ -797,11 +967,7 @@ fn a_cap_and_a_cone_stop_the_ball_at_their_closed_forms() {
     };
     cap(3.0).unwrap();
     stops_at(cap(4.5), GrowthEnd::BallDoesNotFit, 4.0 * MM);
-    let cone = Surface::Cone {
-        frame: frame([0.0, 0.0, 10.0 * MM], [0.0, 0.0, -1.0], X),
-        half_angle: geom::HalfAngle::fixture(FRAC_PI_4),
-    };
-    let in_cone = |r: f64| {
+    let in_cone = |cone: &Surface<f64>, r: f64| {
         about_z(
             [cone.clone(), plane(0.0)],
             HOLE,
@@ -809,14 +975,16 @@ fn a_cap_and_a_cone_stop_the_ball_at_their_closed_forms() {
             (Grown::Ball, r * MM),
         )
     };
-    in_cone(4.0).unwrap();
-    // Within a hundredth of the stop, whatever the tolerance.
-    in_cone(4.1).unwrap();
-    stops_at(
-        in_cone(4.5),
-        GrowthEnd::Headroom { support: 0 },
-        10.0 * MM / (1.0 + SQRT_2),
-    );
+    for cone in &cones() {
+        in_cone(cone, 4.0).unwrap();
+        // Within a hundredth of the stop, whatever the tolerance.
+        in_cone(cone, 4.1).unwrap();
+        stops_at(
+            in_cone(cone, 4.5),
+            GrowthEnd::Headroom { support: 0 },
+            10.0 * MM / (1.0 + SQRT_2),
+        );
+    }
 }
 
 /// A flat at the hole's rim is judged by its feet, square to the edge. At

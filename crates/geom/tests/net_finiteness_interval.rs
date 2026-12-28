@@ -12,9 +12,8 @@
 use geom_core::spline::Knots;
 use std::sync::Arc;
 
-use bvh::{Aabb, Axis};
-use geom::surfaces::boxes::nurbs_surface_aabb;
-use geom::{Curve3, NurbsCurve3, NurbsSurface};
+use geom::cover::{Entity, Uncovered, Unknown};
+use geom::{Curve3, NurbsCurve3, NurbsSurface, Surface, SurfaceKind};
 use geom_core::spline::KnotVector;
 use geom_core::{Interval, Point3, Real};
 
@@ -84,11 +83,11 @@ fn the_masquerade_lifts_to_the_interval_scalar_channel_by_channel() {
     );
 }
 
-/// The box doors at the interval scalar: the same screen, and the same
-/// consequence to rule out — a box poisoned on one axis and finite on
-/// the others would prune on the finite ones.
+/// A surface's cover at the interval scalar: the same screen, and the
+/// same consequence to rule out — a box poisoned on one axis and finite
+/// on the others would prune on the finite ones.
 #[test]
-fn a_net_poisoned_in_one_channel_yields_the_poison_box_at_interval() {
+fn a_net_poisoned_in_one_channel_has_no_cover_at_interval() {
     let control: Vec<Point3<Interval>> = (0..4)
         .map(|i| {
             Point3::new(
@@ -105,16 +104,10 @@ fn a_net_poisoned_in_one_channel_yields_the_poison_box_at_interval() {
         vec![Real::one(); 4],
     )
     .unwrap();
-    let b = nurbs_surface_aabb(&s);
-    for axis in [Axis::X, Axis::Y, Axis::Z] {
-        assert!(b.min(axis).is_nan() && b.max(axis).is_nan());
-    }
-    let elsewhere = Aabb::from_points([
-        Point3::new(0.0, 500.0, 500.0),
-        Point3::new(1.0, 501.0, 501.0),
-    ])
-    .unwrap();
-    assert!(b.overlaps(&elsewhere), "the poison box never prunes");
+    assert_eq!(
+        Surface::Nurbs(Arc::new(s)).cover().unwrap_err(),
+        Uncovered::new(Entity::Surface(SurfaceKind::Nurbs), Unknown::PoisonedNet)
+    );
 }
 
 /// The interval scalar's poison is NaI **or** the empty interval, and a

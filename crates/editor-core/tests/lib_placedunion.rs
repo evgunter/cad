@@ -37,6 +37,7 @@ fn fin_only() -> (ProfileDoc, RecipeNodeId) {
     let fin = r.insert(Node::Extrude {
         profile: p.into(),
         distance: len(0.8125),
+        slide: editor_core::straight(),
     });
     (r.doc, fin)
 }
@@ -65,7 +66,7 @@ fn unions_and_places(doc: &ProfileDoc) -> (usize, usize) {
 /// The union of `members`, inserted.
 fn union_of(
     doc: ProfileDoc,
-    members: editor_core::Bodies<editor_core::BodyRead<editor_core::Formula>>,
+    members: editor_core::Bodies<editor_core::Formula>,
 ) -> (ProfileDoc, RecipeNodeId) {
     let applied = apply(
         &doc,
@@ -294,6 +295,7 @@ fn overlapping_copies_fuse_rather_than_refuse() {
     let cube = r.insert(Node::Extrude {
         profile: p.into(),
         distance: len(1.0),
+        slide: editor_core::straight(),
     });
     let (doc, _, row) = fixture::row(r.doc, cube, ("k", 2), TargetAxis::X, 0.5);
     let (doc, fused) = union_of(doc, editor_core::Bodies::Family(row.into()));

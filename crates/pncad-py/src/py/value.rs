@@ -32,7 +32,7 @@ use crate::py::{
     typed_err,
 };
 use crate::tags::{
-    export_error_tag, node_error_tag, node_inner_kind_tag, normalization_kind_tag,
+    export_error_tag, node_error_tag, node_inner_kind_tag, normalization_kind_tag, passed_over_tag,
     promoted_curve_kind_tag, promoted_kind_tag, singularity_found_tag, snap_relation_tag,
     step_import_error_tag,
 };
@@ -70,7 +70,8 @@ fn capped_attr(py: Python<'_>, kind: &d::NodeErrorKind) -> PyResult<Py<PyAny>> {
     }
 }
 
-/// **A cap a refused node reached** (`EvaluationError.capped`): the
+/// **A cap a refused node reached** (`EvaluationError.capped`, and
+/// `AtRestEvidence.capped` for a node of a part): the
 /// search was still narrowing its answer when the work it was allowed ran
 /// out, so allowing more may answer it.
 ///
@@ -80,7 +81,7 @@ fn capped_attr(py: Python<'_>, kind: &d::NodeErrorKind) -> PyResult<Py<PyAny>> {
 /// `work_factor=` was, and a retry passes a larger one.
 #[pyclass(frozen, eq, hash, module = "pncad", skip_from_py_object)]
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
-pub(crate) struct ReachedCap(pncad::geom_core::descent::Capped);
+pub(crate) struct ReachedCap(pub(crate) pncad::geom_core::descent::Capped);
 
 #[pymethods]
 impl ReachedCap {
@@ -245,6 +246,7 @@ fn standing_raise(
         (
             d::NodeStanding::Failed { .. }
             | d::NodeStanding::NotInDocument { .. }
+            | d::NodeStanding::NotAsked { .. }
             | d::NodeStanding::Members { .. },
             _,
         ) => eval_err(
@@ -467,16 +469,16 @@ pub(crate) struct MassProperties {
     /// Total surface area, m².
     #[pyo3(get)]
     surface_area: f64,
-    /// Certified half-width of the volume enclosure.
+    /// Half-width of the quadrature faces' certified volume enclosure.
     #[pyo3(get)]
     volume_pad: f64,
-    /// Certified half-width of the area enclosure.
+    /// Half-width of the quadrature faces' certified area enclosure.
     #[pyo3(get)]
     area_pad: f64,
 }
 
 impl From<topo::MassProperties<f64>> for MassProperties {
-    /// The kernel's four fields, unchanged and unrounded — one
+    /// The kernel's four reported numbers, unchanged and unrounded — one
     /// crossing point, so the two measurement doors cannot answer
     /// differently shaped values.
     fn from(props: topo::MassProperties<f64>) -> Self {
@@ -549,8 +551,8 @@ fn measurement_err(py: Python<'_>, err: &topo::MassPropsError) -> PyErr {
 impl MassProperties {
     fn __repr__(&self) -> String {
         format!(
-            "MassProperties(volume={} m^3, surface_area={} m^2)",
-            self.volume, self.surface_area
+            "MassProperties(volume={:?} ± {:?} m^3, surface_area={:?} ± {:?} m^2)",
+            self.volume, self.volume_pad, self.surface_area, self.area_pad
         )
     }
 }
@@ -825,7 +827,7 @@ impl MassMeasurement {
 
     fn __repr__(&self) -> String {
         format!(
-            "MassMeasurement(stop={}, volume={} ± {} m^3)",
+            "MassMeasurement(stop={}, volume={:?} ± {:?} m^3)",
             self.measured.stop.word(),
             self.measured.enclosure.volume,
             self.measured.enclosure.volume_pad
@@ -1107,10 +1109,8 @@ impl Body {
         // for `door`, read from the same map rather than restated.
         let door_word = crate::tags::validation_refusal_tag(door);
         let count = failures.len().into_pyobject(py)?.unbind().into_any();
-        let findings: Vec<ValidationFinding> = failures
-            .iter()
-            .map(|failure| ValidationFinding(validation::project(failure)))
-            .collect();
+        let findings: Vec<ValidationFinding> =
+            failures.iter().map(ValidationFinding::refused).collect();
         let findings = findings.into_pyobject(py)?.unbind().into_any();
         Ok(typed_err(
             py,
@@ -1135,25 +1135,33 @@ impl Body {
 /// The value class behind `ValidationError.findings`, and **the single
 /// place on this surface where a refusal's discriminant crosses in a
 /// SEQUENCE rather than as a scalar attribute**. That is argued by this
-/// door's own shape and by nothing else: `validate*` is the one door
-/// that reports MANY refusals at once — `failure_count` has said so
+/// door's own shape and by nothing else: `validate*` is the one refusal
+/// that reports MANY faults at once — `failure_count` has said so
 /// since it was bound — so one `variant` string could only name one of
 /// them. Everywhere else a refusal reports a single fault and its word
 /// is a plain attribute; read this as the exception it is, not as a
 /// second convention.
 ///
+/// `ImportReport.findings` holds the same values where nothing is raised:
+/// what the at-rest census found between two solids of an imported body.
+///
 /// Frozen, constructed only by the binding, and compared by value: two
 /// findings that say the same thing are `==`.
 ///
-/// `variant` is which `ValidationError` arm refused. The other five
+/// `variant` is which `ValidationError` arm refused. The others
 /// are its payload, `None` on an arm that carries none, so `getattr`
 /// never raises and a caller never has to branch on `variant` first:
 ///
 /// * `subject_kind` — what a census refusal is ABOUT: `"entity"` (one
-///   carrier outside the certifiable inventory) or `"face_pair"` (a
-///   candidate contact). The two are two different repairs.
-/// * `entity_kind` — that entity's kind (`"face"`, `"edge"`,
-///   `"vertex"`, …); `None` for a pair, whose sides are faces.
+///   carrier outside the certifiable inventory), `"cell_of_pair"` (one
+///   carrier again, read to decide a pair) or `"face_pair"` (a candidate
+///   contact).
+/// * `entity_kind` — the kind of the entity that did not read (`"face"`,
+///   `"edge"`, `"vertex"`, …); `None` for a `"face_pair"`.
+/// * `pair_kinds` — the kinds of the two cells of the pair the census was
+///   deciding, on each arm that names one it could not decide
+///   (`"census_escalated"`, `"census_undecidable"`, and the
+///   `"cell_of_pair"` and `"face_pair"` subjects). The two are unordered.
 /// * `contact_kind` — which coincidence the tier-3′ census found
 ///   (`"vertex_on_face"`, `"edge_edge_cross"`, …). The branch that
 ///   matters: an `"edge_face_pierce"` is interpenetration and cannot
@@ -1170,18 +1178,39 @@ impl Body {
 ///   one is the op's defect, with nothing to withdraw.
 /// * `ring_contact_kind` — how a ring meets its face's own outer loop,
 ///   or another ring of that face (`"vertex_vertex"`, `"vertex_on_edge"`, `"vertex_on_ring_edge"`,
-///   `"edge_along_edge"`, `"edge_edge_point"`, `"circle_circle"`).
+///   `"edge_along_edge"`, `"edge_edge_point"`).
 ///   The word says where the ring has to move: a shared position one
 ///   vertex clears, a shared arc no single move separates, or a
 ///   crossing or touching point no vertex carries.
 ///
+/// * `solids` — which two solids of an imported body the finding is
+///   between, as their places in `ImportReport.instances`, smaller first;
+///   `None` on a finding that a refusal carries.
+///
 /// **No arena key crosses**, here as everywhere: a `Body` is an opaque
-/// handle, so WHICH face or vertex a finding names stays in the
-/// kernel's own prose on the message, and these words are what a
-/// caller acts on.
+/// handle. WHICH face or vertex a refusal's finding names stays in the
+/// kernel's own prose on the exception's message, and an import's finding
+/// says its two solids; these words are what a caller acts on.
 #[pyclass(frozen, module = "pncad", skip_from_py_object)]
-#[derive(Clone, Copy)]
-pub(crate) struct ValidationFinding(validation::Finding);
+#[derive(Clone, Copy, PartialEq)]
+pub(crate) struct ValidationFinding(validation::Finding, Option<(usize, usize)>);
+
+impl ValidationFinding {
+    /// A finding that a refusal carries.
+    fn refused(finding: &topo::ValidationError) -> Self {
+        Self(validation::project(finding), None)
+    }
+
+    /// A finding that an import reports, with the places of its two solids
+    /// in `body`, which are those of their rows in `instances`.
+    fn reported(body: &topo::Body<f64>, finding: &topo::ValidationError) -> Self {
+        let place = |of| body.solids().position(|(solid, _)| solid == of);
+        let solids = topo::census_finding_solids(body, finding)
+            .and_then(|(x, y)| Some((place(x)?, place(y)?)))
+            .map(|(x, y)| (x.min(y), x.max(y)));
+        Self(validation::project(finding), solids)
+    }
+}
 
 #[pymethods]
 impl ValidationFinding {
@@ -1191,16 +1220,23 @@ impl ValidationFinding {
         self.0.variant
     }
 
-    /// What a census refusal is about: `"entity"` or `"face_pair"`.
+    /// What a census refusal is about: `"entity"`, `"cell_of_pair"` or
+    /// `"face_pair"`.
     #[getter]
     fn subject_kind(&self) -> Option<&'static str> {
         self.0.subject_kind
     }
 
-    /// The entity kind of an `"entity"` subject.
+    /// The kind of the one entity that did not read.
     #[getter]
     fn entity_kind(&self) -> Option<&'static str> {
         self.0.entity_kind
+    }
+
+    /// The kinds of the two cells of a pair the census could not decide.
+    #[getter]
+    fn pair_kinds(&self) -> Option<(&'static str, &'static str)> {
+        self.0.pair_kinds
     }
 
     /// Which coincidence the census found.
@@ -1237,6 +1273,13 @@ impl ValidationFinding {
             .map(|[lo, hi]| (f64::from_bits(lo), f64::from_bits(hi)))
     }
 
+    /// The two solids an import's finding is between, as their places in
+    /// `ImportReport.instances`.
+    #[getter]
+    fn solids(&self) -> Option<(usize, usize)> {
+        self.1
+    }
+
     fn __repr__(&self) -> String {
         // Python's own spelling of an absent word, not Rust's: a repr
         // a reader can paste back is the whole point of one.
@@ -1245,20 +1288,25 @@ impl ValidationFinding {
         }
         format!(
             "ValidationFinding(variant='{}', subject_kind={}, \
-             entity_kind={}, contact_kind={}, crossing_side={}, \
-             stale_kind={}, ring_contact_kind={})",
+             entity_kind={}, pair_kinds={}, contact_kind={}, crossing_side={}, \
+             stale_kind={}, ring_contact_kind={}, solids={})",
             self.0.variant,
             word(self.0.subject_kind),
             word(self.0.entity_kind),
+            self.0
+                .pair_kinds
+                .map_or_else(|| "None".to_owned(), |(a, b)| format!("('{a}', '{b}')")),
             word(self.0.contact_kind),
             word(self.0.crossing_side),
             word(self.0.stale_kind),
-            word(self.0.ring_contact_kind)
+            word(self.0.ring_contact_kind),
+            self.1
+                .map_or_else(|| "None".to_owned(), |(a, b)| format!("({a}, {b})"))
         )
     }
 
     fn __eq__(&self, other: &Self) -> bool {
-        self.0 == other.0
+        self == other
     }
 }
 
@@ -1882,6 +1930,29 @@ impl Evaluation {
         }
     }
 
+    /// What stands for `node`, a family among it, or its refusal.
+    fn stand(&self, py: Python<'_>, node: NodeId) -> PyResult<d::Stand<'_, f64>> {
+        match &self.ran {
+            Ok(ev) => ev.stand(node.0).map_err(|standing| {
+                standing_raise(py, &self.doc, ev, ev.node_error(node.0), node, standing)
+            }),
+            Err(run) => match (run.stand(node.0), run.reads(&[node.0])) {
+                (Ok(stand), _) => Ok(stand),
+                (Err(d::NotStanding::Settled(standing)), Ok(read)) => Err(standing_raise(
+                    py,
+                    &self.doc,
+                    &read,
+                    read.node_error(node.0),
+                    node,
+                    standing,
+                )),
+                (Err(d::NotStanding::Owed { owed, .. }), _) | (_, Err((_, owed))) => {
+                    Err(owed_err(py, &self.doc, node, owed))
+                }
+            },
+        }
+    }
+
     /// The run at every node it settled: what a refusal is spoken off.
     fn settled(&self) -> Read<'_> {
         match &self.ran {
@@ -2031,28 +2102,7 @@ impl Evaluation {
     /// of anything else (a split's, a measure's), no one value, which
     /// raises `node_members`.
     fn value(&self, py: Python<'_>, node: &NodeId) -> PyResult<Value> {
-        let stand = match &self.ran {
-            Ok(ev) => ev.stand(node.0).map_err(|standing| {
-                standing_raise(py, &self.doc, ev, ev.node_error(node.0), *node, standing)
-            })?,
-            Err(run) => match (run.stand(node.0), run.reads(&[node.0])) {
-                (Ok(stand), _) => stand,
-                (Err(d::NotStanding::Settled(standing)), Ok(read)) => {
-                    return Err(standing_raise(
-                        py,
-                        &self.doc,
-                        &read,
-                        read.node_error(node.0),
-                        *node,
-                        standing,
-                    ));
-                }
-                (Err(d::NotStanding::Owed { owed, .. }), _) | (_, Err((_, owed))) => {
-                    return Err(owed_err(py, &self.doc, *node, owed));
-                }
-            },
-        };
-        let read = match stand {
+        let read = match self.stand(py, *node)? {
             d::Stand::Value(value) => Some(Value::of(value, *node)),
             d::Stand::Family(family) => Value::family(family, *node),
         };
@@ -2113,26 +2163,24 @@ impl Evaluation {
     /// **The coincidences `node` decided from values** (D10), in
     /// decision order, a `⊔`'s census's rows between its members among
     /// them, each with what the coincidence door decided about it. A
-    /// node with no value raises as [`Self::value`] does; a door the
+    /// family answers its members' rows, whatever they yield; a node
+    /// that did not build raises as [`Self::value`] does; a door the
     /// run's `cancel=` token stopped raises `ChecksError` `canceled`, as
     /// `run_checks` does.
     fn coincidences(&self, py: Python<'_>, node: &NodeId) -> PyResult<Vec<Coincidence>> {
-        self.value(py, node)?;
+        // The stand, not the value: a family may be no one value, and
+        // its rows are its members'.
+        let rows = self.stand(py, *node)?.coincidences();
         let ev = self.at(py, node.0.into())?;
-        let Some(value) = ev.value(node.0) else {
-            return Ok(Vec::new());
-        };
         let proofs = d::coincide::prove(
             &self.doc,
-            &[(node.0, &*value.coincidences)],
+            &[(node.0, &**rows)],
             ev.parts_as_read().as_ref(),
             Tol::witness(),
             &self.stop,
         )
         .map_err(|canceled| super::checks::checks_err(py, &d::ChecksError::Canceled(canceled)))?;
-        value
-            .coincidences
-            .iter()
+        rows.iter()
             .zip(proofs.into_iter().flatten())
             .map(|(row, proof)| Coincidence::new(py, row, &proof, &self.doc))
             .collect()
@@ -2265,8 +2313,9 @@ impl Evaluation {
     /// exact atoms are total and cannot refuse, but a DECIDED atom's
     /// in-band margin (`reason="in_band"`), a tied name whose
     /// candidates disagree (`"tied_disagrees"`), an unreadable
-    /// candidate (`"unreadable"`), a distance measured from a face that
-    /// is not planar (`"not_a_plane"`) or that the body does not hold
+    /// candidate (`"unreadable"`), a face whose lean nothing bounds
+    /// (`"lean_unread"`), a distance or a pull read off a face that is
+    /// not planar (`"not_a_plane"`) or that the body does not hold
     /// (`"face_unresolved"`) all refuse rather than silently including or
     /// dropping a candidate. The band this query classifies against is
     /// built before any candidate is read, so an ambient tolerance that
@@ -2561,6 +2610,26 @@ impl Evaluation {
         super::pick::pick_face(py, self, targets, ray)
     }
 
+    /// **The least `work_factor=` at which the answers held here would
+    /// have been given** (the kernel's `Evaluation::work_need`): what to
+    /// open the document at again, since it records no factor. `node`'s
+    /// own where one is named, which raises as [`Self::value`] does where
+    /// the node has no value.
+    ///
+    /// It is of answers alone: a node that refused adds nothing, and says
+    /// on `EvaluationError.capped` whether a larger factor may answer it.
+    /// So the whole's turns on the run's factor and its prior, and a node's
+    /// own on neither, but for an instance's (`NodeValue::need`).
+    #[pyo3(signature = (node=None))]
+    fn needed_work_factor(&self, py: Python<'_>, node: Option<&NodeId>) -> PyResult<u32> {
+        let need = match (node, &self.ran) {
+            (Some(node), _) => self.stand(py, *node)?.need(),
+            (None, Ok(ev)) => ev.work_need(),
+            (None, Err(run)) => run.work_need(),
+        };
+        Ok(need.factor().get())
+    }
+
     /// How many nodes ran their op this evaluation.
     ///
     /// With no `prior=`, this is every node that ran. With one, it is
@@ -2807,10 +2876,12 @@ impl FaceCensus {
 /// `residual` is the certified deviation that let it
 /// (`surface_promotion`), `singularity` is where the file put the
 /// pole or apex import made a vertex (`chart_singularity_vertex`), and
-/// `transform` and `moved_by` are the assembly placement whose frames the
-/// import built by their axes and how far that moved a point of the
-/// session box (`placement_re_minted`, whose `face` is the
-/// transformation's entity id).
+/// `transform` and `moved_by` are the assembly placement the import read
+/// as the identity and how far that moved a point of the session box
+/// (`placement_snapped_to_identity`, whose `face` is the
+/// transformation's entity id), or the one whose pair the file lists the
+/// other way round and how far the two readings stand apart
+/// (`placement_read_as_stated`, its `face` likewise).
 /// Present on every row, so a read never raises and a caller never has
 /// to branch on `kind` first.
 #[pyclass(frozen, module = "pncad", skip_from_py_object)]
@@ -2820,7 +2891,8 @@ pub(crate) struct StructureNormalization(pncad::step_import::StructureNormalizat
 #[pymethods]
 impl StructureNormalization {
     /// The `ADVANCED_FACE` entity instance the file states, or on
-    /// `placement_re_minted` the `ITEM_DEFINED_TRANSFORMATION`'s, the row
+    /// `placement_snapped_to_identity` and `placement_read_as_stated` the
+    /// `ITEM_DEFINED_TRANSFORMATION`'s, the row
     /// naming no face.
     #[getter]
     fn face(&self) -> u64 {
@@ -2905,30 +2977,42 @@ impl StructureNormalization {
         }
     }
 
-    /// The `ITEM_DEFINED_TRANSFORMATION` whose frames the import built by
-    /// their axes — on `placement_re_minted` alone.
+    /// The `ITEM_DEFINED_TRANSFORMATION` the row is about — on
+    /// `placement_snapped_to_identity` and `placement_read_as_stated` alone.
     #[getter]
     fn transform(&self) -> Option<u64> {
         match &self.0.kind {
-            pncad::step_import::NormalizationKind::PlacementReMinted { transform, .. } => {
+            pncad::step_import::NormalizationKind::PlacementSnappedToIdentity {
+                transform, ..
+            }
+            | pncad::step_import::NormalizationKind::PlacementReadAsStated { transform, .. } => {
                 Some(*transform)
             }
             _ => None,
         }
     }
 
-    /// The move's bound (metres): how far building the frames moved a
-    /// point of the session box on `placement_re_minted`, how far a face
+    /// The move's bound (metres): how far reading the pair as the
+    /// identity moved a point of the session box on
+    /// `placement_snapped_to_identity`, how far apart the two readings of
+    /// the pair put one on `placement_read_as_stated`, how far a face
     /// of the joined record lies from the kept one's surface on `one_record`,
     /// how far the snap moved a point of the surface's faces on `snapped`,
     /// how far the build moved a vertex from its printed point on
-    /// `vertex_built`, how far the printed carrier stands off the built one
-    /// on `carrier_built`, how far a control point of the side moved on
+    /// `vertex_built`, how far apart the printed carrier and
+    /// the built edge stand on `carrier_built` (a bound on how far the
+    /// printed one stands off the built, or a distance the built edge is
+    /// proved to run off the printed, whichever is more, so it says no
+    /// direction; the bound may overstate by up to the file's uncertainty,
+    /// or the run's tolerance where that is more), how far a control point of the side moved on
     /// `collapsed_side_made_one`.
     #[getter]
     fn moved_by(&self) -> Option<f64> {
         match &self.0.kind {
-            pncad::step_import::NormalizationKind::PlacementReMinted { moved_by, .. }
+            pncad::step_import::NormalizationKind::PlacementSnappedToIdentity {
+                moved_by, ..
+            }
+            | pncad::step_import::NormalizationKind::PlacementReadAsStated { moved_by, .. }
             | pncad::step_import::NormalizationKind::OneRecord { moved_by, .. }
             | pncad::step_import::NormalizationKind::Snapped { moved_by, .. }
             | pncad::step_import::NormalizationKind::VertexBuilt { moved_by }
@@ -3022,7 +3106,7 @@ impl CurvePromotion {
 /// vocabulary still gets one row per solid, so a caller never has to
 /// ask whether the record exists.
 #[pyclass(frozen, module = "pncad", skip_from_py_object)]
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 pub(crate) struct PlacedInstance(pncad::step_import::PlacedInstance);
 
 #[pymethods]
@@ -3067,6 +3151,14 @@ impl PlacedInstance {
         self.0.transform
     }
 
+    /// The placements of the assemblies that hold this occurrence, the
+    /// nearest first; empty where nothing holds it. Two copies of one
+    /// sub-assembly hold the one occurrence, and differ here.
+    #[getter]
+    fn within(&self) -> Vec<HeldBy> {
+        self.0.within.iter().copied().map(HeldBy).collect()
+    }
+
     /// The rigid map actually APPLIED to this copy, as the placement
     /// value the rest of this surface uses.
     ///
@@ -3077,9 +3169,7 @@ impl PlacedInstance {
     /// the file chose.
     #[getter]
     fn placement(&self) -> Option<super::place::Frame> {
-        self.0
-            .placement
-            .map(|a| super::place::Frame(d::Frame::from_affine(a)))
+        self.0.placement.map(super::place::Frame)
     }
 
     /// The input tolerance this solid was read at, in metres: the call's
@@ -3090,11 +3180,101 @@ impl PlacedInstance {
     }
 
     fn __repr__(&self) -> String {
+        let copy = self.0.copy();
         format!(
-            "PlacedInstance(index={}, solid={}, component={})",
-            self.0.index, self.0.solid, self.0.component
+            "PlacedInstance(index={}, solid={}, component={}, relationship={}, within={:?})",
+            self.0.index,
+            copy.solid,
+            self.0.component,
+            or_none(copy.relationship),
+            copy.within,
         )
     }
+}
+
+/// **One thing that a STEP file states and the import did not read.** What
+/// is known to make the body returned wrong refuses instead.
+#[pyclass(frozen, module = "pncad", skip_from_py_object)]
+#[derive(Clone)]
+pub(crate) struct PassedOver(pncad::step_import::PassedOver);
+
+#[pymethods]
+impl PassedOver {
+    /// The record passed over.
+    #[getter]
+    fn id(&self) -> u64 {
+        self.0.id
+    }
+
+    /// Its type, as the file spells it.
+    #[getter]
+    fn keyword(&self) -> &str {
+        &self.0.keyword
+    }
+
+    /// The representation that holds it, for an item of one.
+    #[getter]
+    fn representation(&self) -> Option<u64> {
+        self.0.representation
+    }
+
+    /// Why the body was returned without it, as a stable word.
+    #[getter]
+    fn why(&self) -> &'static str {
+        passed_over_tag(self.0.why)
+    }
+
+    fn __repr__(&self) -> String {
+        format!(
+            "PassedOver(id={}, keyword={}, why={})",
+            self.0.id,
+            self.0.keyword,
+            passed_over_tag(self.0.why)
+        )
+    }
+}
+
+/// One placement of an assembly that holds an instance
+/// (`PlacedInstance.within`): the file's own records of it.
+#[pyclass(frozen, module = "pncad", skip_from_py_object)]
+#[derive(Clone, Copy)]
+pub(crate) struct HeldBy(pncad::step_import::HeldBy);
+
+#[pymethods]
+impl HeldBy {
+    /// The `REPRESENTATION_RELATIONSHIP` complex that places the assembly
+    /// in the one that holds it.
+    #[getter]
+    fn relationship(&self) -> u64 {
+        self.0.relationship
+    }
+
+    /// The `ITEM_DEFINED_TRANSFORMATION` the placement was read from.
+    #[getter]
+    fn transform(&self) -> u64 {
+        self.0.transform
+    }
+
+    /// The `NEXT_ASSEMBLY_USAGE_OCCURRENCE` it is, where the file links
+    /// one.
+    #[getter]
+    fn occurrence(&self) -> Option<u64> {
+        self.0.occurrence
+    }
+
+    fn __repr__(&self) -> String {
+        format!(
+            "HeldBy(relationship={}, transform={}, occurrence={})",
+            self.0.relationship,
+            self.0.transform,
+            or_none(self.0.occurrence),
+        )
+    }
+}
+
+/// An entity id as Python prints it, `None` where the file states none.
+fn or_none(id: Option<u64>) -> String {
+    id.map_or_else(|| "None".to_owned(), |id| id.to_string())
 }
 
 fn census(c: pncad::step_import::FaceCensus) -> FaceCensus {
@@ -3117,11 +3297,13 @@ fn census(c: pncad::step_import::FaceCensus) -> FaceCensus {
 /// `report.body.mass_properties(question)` gates the body again and runs
 /// its certified quadrature from round 0.
 ///
-/// The three record lists are the adoption's own report, "as data,
+/// The five lists are the adoption's own report, "as data,
 /// never silently": `normalizations` is every boundary graph the
 /// kernel re-minted, `promotions` every NURBS curve carrier adopted as
-/// an analytic one, and `instances` the assembly record — one row per
-/// solid, kept whether or not the file states an assembly.
+/// an analytic one, `instances` the assembly record — one row per
+/// solid, kept whether or not the file states an assembly —
+/// `passed_over` what the file states beside its shape that was not read,
+/// and `findings` what lies between two of its solids and is on no record.
 #[pyclass(frozen, module = "pncad")]
 pub(crate) struct ImportReport {
     /// The adopted body — Euler-built, certified, and tier-valid at
@@ -3141,6 +3323,8 @@ pub(crate) struct ImportReport {
     normalizations: Vec<StructureNormalization>,
     promotions: Vec<CurvePromotion>,
     instances: Vec<PlacedInstance>,
+    passed_over: Vec<PassedOver>,
+    findings: Vec<ValidationFinding>,
 }
 
 #[pymethods]
@@ -3182,12 +3366,31 @@ impl ImportReport {
         self.instances.clone()
     }
 
+    /// What the file states beside its shape that the import did not
+    /// read, and that changes nothing in `body`: empty where it was all
+    /// read.
+    #[getter]
+    fn passed_over(&self) -> Vec<PassedOver> {
+        self.passed_over.clone()
+    }
+
+    /// What the at-rest census found between two solids of `body` and did
+    /// not record: an overlap, or a pair it could not read, with every
+    /// touch between those two. Each says which two in its `solids`.
+    /// Reported and never raised; empty where each meeting of two solids
+    /// is recorded.
+    #[getter]
+    fn findings(&self) -> Vec<ValidationFinding> {
+        self.findings.clone()
+    }
+
     fn __repr__(&self) -> String {
         format!(
-            "ImportReport({} normalization(s), {} promotion(s), {} instance(s))",
+            "ImportReport({} normalization(s), {} promotion(s), {} instance(s), {} finding(s))",
             self.normalizations.len(),
             self.promotions.len(),
-            self.instances.len()
+            self.instances.len(),
+            self.findings.len()
         )
     }
 }
@@ -3272,10 +3475,19 @@ pub(crate) fn import_step(
             eps_in,
             normalizations,
             instances,
+            // What each cell is of the file, by arena key, and no key
+            // crosses.
+            origins: _,
             // The rows the body's records cite: the import's own
             // decisions, which no document reads through this door.
             coincidences: _,
+            passed_over,
+            findings,
         }) => Ok(ImportReport {
+            findings: findings
+                .iter()
+                .map(|finding| ValidationFinding::reported(&body, finding))
+                .collect(),
             body: Body::plain(Body::host(pncad::document::Held::Finished(Arc::new(
                 body.clone(),
             )))),
@@ -3287,6 +3499,7 @@ pub(crate) fn import_step(
                 .collect(),
             promotions: curve_promotions.into_iter().map(CurvePromotion).collect(),
             instances: instances.into_iter().map(PlacedInstance).collect(),
+            passed_over: passed_over.into_iter().map(PassedOver).collect(),
         }),
         // Not a refusal variant: the import SUCCEEDED and produced
         // the other arm of `StepImport`, which this door does not
@@ -3543,6 +3756,8 @@ pub(crate) fn evaluate(
         pin: defaults.pin,
         #[cfg(feature = "test-support")]
         computing_twist: defaults.computing_twist,
+        #[cfg(feature = "test-support")]
+        rehearsal: defaults.rehearsal,
         member_budget: member_budget.unwrap_or(defaults.member_budget),
         allowance: work_factor.map_or(defaults.allowance, pncad::geom_core::WorkAllowance::times),
         remedies: defaults.remedies,
@@ -3721,7 +3936,7 @@ impl Coincidence {
     /// `coaxial_cylinder_torus`, `coaxial_tori`, `crossing_cylinders`,
     /// `split_on`, `battery_turn`, `battery_joint`, `battery_support_axis`,
     /// `profile_junction`, `vertex_fusion`, `minted_edges_meet`, `carrier_join`,
-    /// `census_at_rest`, `smooth_join`, `arc_on_face` or `line_on_curved_face`.
+    /// `census_at_rest`, `smooth_join`, `arc_on_face` or `line_on_face`.
     #[getter]
     fn site(&self) -> &'static str {
         self.site
@@ -3765,8 +3980,10 @@ pub(crate) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<MassMeasurement>()?;
     m.add_class::<ImportReport>()?;
     m.add_class::<StructureNormalization>()?;
+    m.add_class::<PassedOver>()?;
     m.add_class::<CurvePromotion>()?;
     m.add_class::<PlacedInstance>()?;
+    m.add_class::<HeldBy>()?;
     m.add_class::<FaceCensus>()?;
     m.add_class::<ValidationFinding>()?;
     m.add_class::<Measurement>()?;

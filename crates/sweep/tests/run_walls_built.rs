@@ -48,29 +48,22 @@ fn cube(x0: f64, y0: f64, z0: f64, sx: f64, sy: f64, sz: f64) -> AtRestBody<f64>
     ]);
     let plane = SketchPlane::xy_at(Point3::new(0.0, 0.0, z0));
     let v = Profile::new(plane, vec![lp]).validate(tol()).unwrap();
-    let cube = extrude(
-        &v,
-        Extrusion::Distance {
-            depth: sz,
-            side: ExtrudeSide::Along,
-        },
-        tol(),
-    )
-    .unwrap()
-    .body;
+    let cube = extrude(&v, Extrusion::straight(sz, ExtrudeSide::Along), tol())
+        .unwrap()
+        .body;
     finished("the tool cube", cube, tol())
 }
 
 /// An extrusion by `d` along the sketch normal, `−d` against it.
 fn by(d: f64) -> Extrusion<f64> {
-    Extrusion::Distance {
-        depth: d.abs(),
-        side: if d > 0.0 {
+    Extrusion::straight(
+        d.abs(),
+        if d > 0.0 {
             ExtrudeSide::Along
         } else {
             ExtrudeSide::Against
         },
-    }
+    )
 }
 
 fn pts(p: &[(f64, f64)]) -> ProfileLoop<f64> {
@@ -199,29 +192,12 @@ fn extruded_runs_build_one_wall_each() {
             let mut q = p.clone();
             q.rotate_left(start);
             let v = prof(vec![pts(&q)]);
-            for ext in [
-                Extrusion::Distance {
-                    depth: 2.0,
-                    side: ExtrudeSide::Along,
-                },
-                Extrusion::Distance {
-                    depth: 2.0,
-                    side: ExtrudeSide::Against,
-                },
-                Extrusion::Vector(Vec3::new(0.0, 0.0, 2.0)),
-                Extrusion::Vector(Vec3::new(0.0, 0.0, -2.0)),
+            for (s, ext) in [
+                (2.0, Extrusion::straight(2.0, ExtrudeSide::Along)),
+                (-2.0, Extrusion::straight(2.0, ExtrudeSide::Against)),
+                (2.0, Extrusion::Vector(Vec3::new(0.0, 0.0, 2.0))),
+                (-2.0, Extrusion::Vector(Vec3::new(0.0, 0.0, -2.0))),
             ] {
-                let s = match ext {
-                    Extrusion::Distance {
-                        depth: d,
-                        side: ExtrudeSide::Along,
-                    } => d,
-                    Extrusion::Distance {
-                        depth: d,
-                        side: ExtrudeSide::Against,
-                    } => -d,
-                    Extrusion::Vector(w) => w.z,
-                };
                 let e = extrude(&v, ext, tol()).unwrap();
                 assert_eq!(e.walls[0].len(), 4, "k={k} start={start}: four walls");
                 assert_eq!(
@@ -775,10 +751,7 @@ fn arc_runs_build_one_wall_at_interval() {
             let label = format!("D of {k} arcs start={start}");
             let e = extrude(
                 &at(d_chain(0.0, k, start)),
-                Extrusion::Distance {
-                    depth: Interval::from_f64(2.0),
-                    side: ExtrudeSide::Along,
-                },
+                Extrusion::straight(Interval::from_f64(2.0), ExtrudeSide::Along),
                 t,
             )
             .unwrap_or_else(|e| panic!("{label}: {e:?}"));

@@ -19,6 +19,7 @@ pub(super) type Stations<K> = (usize, (f64, f64), K);
 const NARROW: f64 = 1.0 / 64.0;
 /// How often a ball's decided margin is halved again: its readings are a
 /// few products each.
+// work-bound: cap — the margin is told as wide as it then stands, on the side of the band it is shown to be
 const NARROWING: u32 = 4_000;
 
 /// A part of the edge still in the running for the least: ordered so that
@@ -160,7 +161,8 @@ pub(super) fn bend_toward_the_arc(jets: &[Jet; 2]) -> Interval {
     if greatest(from_a) < 0.0 || greatest(from_b) < 0.0 {
         return ends;
     }
-    let whole = (ha.sqr() + hb.sqr() - Interval::point(2.0) * d * ha * hb).sqrt() / sin;
+    // Its square is a sum of two, and so is never read as less than nothing.
+    let whole = ((from_a / sin).sqr() + hb.sqr()).sqrt();
     if least(from_a) > 0.0 && least(from_b) > 0.0 {
         whole
     } else {

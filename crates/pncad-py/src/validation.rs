@@ -39,13 +39,16 @@ use crate::tags::{
 pub struct Finding {
     /// Which `ValidationError` arm refused.
     pub variant: &'static str,
-    /// What a census refusal was ABOUT: `"entity"` or `"face_pair"`.
-    /// `None` on every arm that carries no census subject.
+    /// What a census refusal was ABOUT: `"entity"`, `"cell_of_pair"` or
+    /// `"face_pair"`. `None` on every arm that carries no census subject.
     pub subject_kind: Option<&'static str>,
-    /// The entity kind of an `"entity"` subject. `None` for a
-    /// `"face_pair"` subject — whose two sides are faces by
-    /// construction — and for every arm with no subject.
+    /// The entity kind of what did not read, for an `"entity"` or a
+    /// `"cell_of_pair"` subject. `None` for a `"face_pair"` subject, which
+    /// is no one entity, and for every arm with no subject.
     pub entity_kind: Option<&'static str>,
+    /// The kinds of the two cells of the pair the census was deciding, on
+    /// each arm that names one it could not decide. `None` on every other.
+    pub pair_kinds: Option<(&'static str, &'static str)>,
     /// Which coincidence the tier-3′ census found. `None` on every arm
     /// that reports no census contact.
     pub contact_kind: Option<&'static str>,
@@ -73,6 +76,7 @@ pub fn project(err: &ValidationError) -> Finding {
         variant: validation_error_tag(err),
         subject_kind: subject.map(census_subject_tag),
         entity_kind: subject.and_then(subject_entity).map(entity_id_tag),
+        pair_kinds: undecided_pair(err).map(|(a, b)| (entity_id_tag(&a), entity_id_tag(&b))),
         contact_kind: census_contact(err).map(census_contact_tag),
         crossing_side: census_contact(err).and_then(|contact| match contact {
             CensusContact::EdgeEdgeCross { side, .. } => side.as_ref().map(crossing_side_tag),
@@ -107,11 +111,29 @@ fn census_subject(err: &ValidationError) -> Option<&CensusSubject> {
     }
 }
 
-/// The entity a subject names, when the subject is one entity.
+/// The entity a subject names, when what did not read is one entity: the
+/// cell alone, or the cell of a pair it was read for.
 fn subject_entity(subject: &CensusSubject) -> Option<&EntityId> {
     match subject {
-        CensusSubject::Entity(entity) => Some(entity),
+        CensusSubject::Entity(entity) | CensusSubject::CellOfPair { cell: entity, .. } => {
+            Some(entity)
+        }
         CensusSubject::FacePair(_, _) => None,
+    }
+}
+
+/// The two cells of the pair an arm says the census could not decide, if
+/// it says so of a pair.
+fn undecided_pair(err: &ValidationError) -> Option<(EntityId, EntityId)> {
+    if let ValidationError::CensusEscalated { a, b, .. }
+    | ValidationError::CensusUndecidable { a, b, .. } = err
+    {
+        return Some((*a, *b));
+    }
+    match *census_subject(err)? {
+        CensusSubject::CellOfPair { a, b, .. } => Some((a, b)),
+        CensusSubject::FacePair(a, b) => Some((EntityId::Face(a), EntityId::Face(b))),
+        CensusSubject::Entity(_) => None,
     }
 }
 

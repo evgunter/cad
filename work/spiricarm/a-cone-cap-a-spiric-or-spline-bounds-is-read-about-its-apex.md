@@ -36,3 +36,10 @@ The same split: `S(a)` and the area by Green on the cone's chart, a
 slant counted from the boundary's own, with the spiric's and the spline's
 edge integrals read by the Taylor rule the lane already has.
 `cone_shape`'s module docs give the integrands.
+
+## Read 2026-12-26 (nothing run)
+
+Question: does the row still hold, and what of the cure is there already? It holds: `spiric::cone_cap_rounds` still takes a face read about the apex, and `face_bounds` (`props/spiric.rs`) still gives a cone's area as `|â·A⃗|/sin α`.
+- The plane cap has moved off that shape: `plane_cap` (`crates/topo/src/props/quad_lane.rs`) reads its loops about a corner of the face (`loops_anchor`).
+- Both caps go through one helper, `cap_about(loops, anchor, lever)`, which takes any anchor. Over closed loops `½∮(x − a) × dx` does not depend on `a`, so the cone's `A⃗` could be summed about a corner too, with the lever still the apex less the centre.
+- That would remove only the rounding inside `A⃗`. The flux's product with the apex lever and the area's division by `sin α` both stay, so it is a part of the cure and not a replacement for the chart integrals.

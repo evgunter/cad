@@ -736,7 +736,7 @@ in `docs/DESIGN.md` `[topology.tiers]`.
     today for the same reason, which is a kernel limit and not a rule:
     Ev, PR 7068, "the same as cutting by one of the interfering parts
     and then the other";
-    `work/seal/a-cut-by-a-tool-whose-pieces-overlap-is-cut-as-it-stands.md`.)
+    `work/bypiece/a-cut-by-a-tool-whose-pieces-overlap-is-cut-as-it-stands.md`.)
   - **A fillet whose added material reaches the neighbouring piece is
     a new interference finding at the fillet, never a refusal** (Ev,
     PR 7068, 2026-11-18). `[operations.operators]` and
@@ -1529,3 +1529,241 @@ Where the crossing reaches a planar cap along lines, circles and
 ellipses, check 9 refuses it; along a spline it still finishes, until
 `work/restfront/a-ring-that-crosses-its-outer-loop-on-a-spline-side-passes-tier-3.md`
 (`work/sectarms/a-ring-that-crosses-its-outer-loop-on-an-ellipse-or-spline-side-passes-tier-3.md`).
+
+## From SECT, 2026-12-25: plain blocks, a wrong volume
+
+A planar pose that finishes on main at a wrong volume, found while testing
+PR 11177 (merge base `66cac6143`, default ε, the second derivation of held
+values switched off). It is not that PR's.
+
+The body is the leg `[0,1]³` joined to a C-shaped hook, `[0,3]×[0.1,3]×[0.2,0.8]`
+less `[0.3,2]×[-1,2]×[-1,2]`. `replace_face_offset` moves the leg's end `x = 1`
+out to `x = 2.5`, through the hook's far leg. It returns `Ok`, and the body
+finishes with volume 5.62. The union of its two parts there is 5.35: the
+overlap, 0.27, is counted twice. At `x = 1.7`, short of the hook, both are 4.82.
+
+The door promises tier 2 and no more, so what should refuse is this gate. The
+embedding question was not run on the body, so **whether the gate as built
+refuses it is not shown.** It costs little to ask, all its faces being planes,
+and would do as a pin.
+
+## 2026-12-25 (from SCALAR): a torus face with its bit wrong
+
+A ring torus's loops say no side, so a face with its bit wrong is all of the
+torus less its patch, and only a check of the whole face sees where it runs
+(`crates/geom-brep/README.md`, C12). Three cases, at ε 1e-9:
+
+- **Loops of arcs** (a fillet on part of a turn): tier 3 refuses these by name
+  until this gate lands
+  (`work/scalar/a-torus-face-outside-its-loops-is-refused-until-the-at-rest-gate.md`,
+  with nine bodies). `clearance::embedded` answers `Crosses` on one, and refuses
+  four as uncertified (second order): a round, whose turned face crosses its
+  end caps, and three fillets, whose turned face runs through the air and
+  touches the body along its two tangent rims.
+- **A loop with a plane's section in it finishes on main, at a wrong volume**
+  (run at `ffac6a6fd97`). One end of each body is cut by a plane parallel to
+  the axis and off it, and its torus face's bit is turned. Tiers 3 and 3′ pass:
+
+  | body, turned 1.5 rad and cut | volume, sound → turned |
+  |---|---|
+  | a fillet of a post on a plate 3 wide | 3.0654 → 4.0128 |
+  | a crowned rim over a step 20 wide, whose turned face crosses the step | 1492.125 → 1490.203 |
+  | a round groove in a rim, a sound body turned as well | 0.3628 → 8.2622 |
+
+  A round on a post, one on a thin disc and a bead are `NegativeVolume`. A donut
+  with a flat is such a face and is sound, so tier 3 does not refuse one by its
+  shape.
+- **A band between two rims with no seam**, `same_sense` turned in the STEP file,
+  imports and passes tiers 3 and 3′ on main and after PR 11230 alike (its
+  review, ε 1e-9). With its seam such a band is refused as `CurvedSenseInverted`.
+  Without one the bit is the file's only statement of which of the two bands is
+  meant, so what is wrong with the other is where it runs:
+
+  | profile, whole turn | volume, right → turned |
+  |---|---|
+  | a round | 3.0901 → 2.4584 |
+  | a fillet | 18.9059 → 19.8534 |
+  | a fillet and a round | 18.8544 → 18.2227 |
+  | a groove | 3.0751 → 10.9746 |
+  | a deep groove | 2.7803 → 3.5699 |
+  | a bead | 3.3671 → 2.4611 |
+
+  Whether each crosses itself was not checked: the groove's may be a sound body,
+  as on part of a turn.
+
+## 2026-12-26 (from CENSUSREAD): a hole's end through a round wall
+
+A blind hole whose end stands out through a curved wall of its own solid
+passes `finish` and, for 93 of 101 bodies tried, tier 3′ as well: the census
+reads no edge against a curved face of its own solid. `clearance::embedded` on
+main (`0eb957ea38a`) answers `Crosses` on each through a cylinder, cone, sphere
+or torus, and `Embedded` on their sound twins, at ε 1e-6, 1e-9 and 1.37e-12.
+The bodies are `crates/sweep/examples/pierced_wall_probe.rs`'s, and the table
+is in
+`work/censusread/tier-3-prime-passes-a-blind-holes-end-that-stands-through-a-blends-cylinder-wall.md`
+(P0). They would do as pins. `embedgate/gate` was not asked.
+
+## A pin from PARTING (2026-12-26): an imported solid resting on itself
+
+`import_step` finishes a solid one of whose edges lies in another of its
+own faces, with no record, where the edge's ends lie on that face's own
+loops: a prism across a notch, its lower edge along the notch's floor. The
+body is `step-import`'s
+`an_imported_solid_resting_on_itself_is_parted_as_the_one_that_was_built`.
+The gate that this row builds should refuse it as the unrecorded touch
+that it is. That test then changes, and PARTING's
+`an-edge-lying-in-its-own-operands-face-reaches-the-parting-unrecorded`
+and `the-parting-reads-no-edge-lying-in-a-face-no-record-names` can move.
+
+## 2026-12-26 (from SECTARMS): one smooth wall that comes back on itself
+
+**At honest gaps the certificate gives out on its budget**, so a gate that
+asked it as it stands would refuse sound bodies: `clearance::embedded` on the
+plain bar below, 1e-3 m and 100 ε apart, answers
+`Refused(Budget { Pairs { max_cell_pairs: 65536 } })`.
+
+The body is a loft, a 0.4 m square bar that goes up one leg, over the top and
+down the other, with the legs leaning in to a waist. The wall inside the bend is
+one spline face with both legs on it. A slot through both legs leaves two rings
+on that face, whose sides run through the line where the legs are nearest. The
+gap is measured on the built wall. On main (`6530dffcc5b`), ε 1e-9, v-degree 2:
+
+| gap | bar, tier 3 | bar, `embedded` | slotted, tier 3 |
+|---|---|---|---|
+| 100 ε | passes | refused, 65,536 pairs | passes |
+| 5 ε | passes | refused, 65,536 pairs | passes |
+| 0.5 ε | passes | `Crosses(Coincidence)`, the wall and itself | passes |
+| 0 | passes | `Crosses(Coincidence)`, the wall and itself | passes |
+
+The 1e-3 m readings are from PR 10992's tree, which leaves the certificate as it is.
+`embedded` on the slotted bar at 1e-3 m gives out on its pairs too, and was not
+answered at the other gaps. Check 9 is right to pass the rings: it asks for
+loops apart along the wall. With the waist's stations 0 to 100 ε apart in place
+of the wall, the spline overshoots, the legs pass 20 mm through each other, tier
+3 passes that as well, and `embedded` says `Crosses`.
+
+`a_bar_whose_legs_touch_passes_at_rest` and
+`two_rings_that_touch_in_space_pass_at_rest`
+(`crates/sweep/tests/a_lofts_wall_that_comes_back_on_itself.rs`) pin that the bar
+passes at the four gaps and the slotted bar at 0, as what happens and not as
+right. They change with this gate.
+
+## 2026-12-26 — a cut by an assembly whose pieces touch builds a solid that touches itself, with nothing on record (IMPORTGATE)
+
+Measured on main `dff6e10e1` through the Python API, the same at ε 1e-9,
+1e-6 and 1.37e-12. Two rods of radius 0.5 stand side by side, on the axes
+`x = 0` and `x = 1`, `z` in `[-1.5, 1.5]`, and touch along the line
+`x = 0.5`. A block `[0.2, 2] × [-2, 2] × [-2, 2]` is cut by both.
+
+| the cut | answer |
+|---|---|
+| `block − (rod ⊔ rod)` (`Doc.assemble`) | builds, tier 3 passes, **tier 3′ refuses with 5 findings**, the first a vertex on an edge at `(0.5, 0, -1.5)` |
+| `block − [rod, rod]` | refuses: "the parting is not built" |
+| `block − (rod ∪ rod)` | refuses the same (`edge_in_face`) |
+
+The shape is the right one: its volume is 25.84930, which is the closed form.
+What is wrong is that one solid touches itself along the line, no record says
+so, and the body is handed on as finished. The same happens to
+`[-3, 4] × [-3, 3] × [-3, 3]` less the assembly of the first rod and a block
+`[0.5, 1.5] × [-1, 1] × [-1.5, 1.5]` that it rests on (5 findings).
+
+**Who is told.** Neither the evaluation nor the STEP export says anything, and
+our own import then refuses the file (`tier_invalid`). `run_checks` does
+report the 5 on the cut when it is the document's product, beside the
+assembly's own 18, but as "the check could not look", and `enforce_checks`
+passes at its defaults.
+
+**How it gets through.** The `⊔` finds the touch and records nothing of it,
+since it cannot clear two curved faces in reach of each other
+(`work/reachhold/census-cross-solid-curved-pairs-undecidable-on-shell-results.md`);
+the `∪` of the same two rods reports 8 coincidences there. The cut then reads
+the pair as touching and no more (`tool_parts`,
+`crates/topo/src/boolean/nary.rs`), and lets the two stand without asking for a
+record. The gate confirms records and searches for nothing.
+
+**What it breaks.** `[topology.tiers]`: a finished body's boundary is embedded
+off its ties. The gap is disclosed in general, there (*Not yet*, under "The
+embedding question") and in the topo README ("A finished body"). It is not
+marked at `[topo.cut-material]`, whose "a touch that is on no record of the
+tool refuses" is not so here.
+
+**How far it reaches.** Only where the touch line's ends lie clear of the
+target's faces did a cut build. Where the line runs through a face of the
+target (two such holes through a plate) every cut tried refused. Two blocks
+that touch along an edge are recorded by the `⊔`, and their cuts and unions
+pass tier 3′ or refuse. Unions along such a line refused, or the block
+swallowed the touch and the result passed. A plate and a rod on it, assembled
+and then bridged, refuse too (`result_invalid`, an unrecorded edge crossing);
+so do pieces that overlap and a block that joins them (`join_desync`).
+
+**A union does it where the pieces touch at points** (ε 1e-9). `p` is a rod
+of radius 0.5 along `z`, `z` in `[0, 1.5]`, less an equal rod along `y`; `q` is
+the same over `[-1.5, 0]`. They touch at `(±0.5, 0, 0)`.
+
+| the union | answer |
+|---|---|
+| `(p ⊔ q) ∪ bar`, the bar `[-0.1, 0.1]² × [-1, 1]` | one solid, tier 3 passes, **tier 3′ refuses with 2 findings**, two vertices at one position each |
+| `(p ⊔ q) ∪ block`, the block `[0.2, 2] × [-2, 2]²` | one solid, tier 3′ refuses with 1, at `(-0.5, 0, 0)` |
+| either, with the rod cut in one go in place of `p ⊔ q` | the same volume, tier 3′ passes |
+| `∪ [p, q, bar]` | refuses (`node_unbuilt`) |
+
+**Pins for this row:** `block − (rod ⊔ rod)` and `(p ⊔ q) ∪ bar` each refuse at
+the gate, or carry a record of the touch and pass tier 3′. Whether branch
+`embedgate/gate` already refuses them was not run.
+
+**A cavity out through its own outer wall** (measured 2026-12-27 in the review
+of PR 11690, `f64`, ε 1e-9). A cylinder of radius 1 m and height 4 m holds a
+sphere's cavity about its centre, whose stored radius is grown past the wall;
+the poles stay well inside. The crossing is made by restating stored numbers,
+since the profile refuses to draw it. An import could carry one, by reading
+only.
+
+| how far out | tier 3 and the finish | `validate_pseudomanifold` with no contact records | the embedding question, asked by hand |
+|---|---|---|---|
+| 0 to 1e-3 m (eight depths) | pass, and `subtract` takes the finished body, cuts it and finishes the result | refuses, on an unrecorded edge crossing (in band at 2 ε) | `Crosses`, asked at 1e-4 m |
+| 2e-3 to 0.1 m | refuse, `NegativeVolume` | refuses | not asked |
+
+The refusal past 2e-3 m is luck of the ray that reads the solid's sign, which
+meets the cavity first there. With a spheroid's cavity half as high as wide the
+body passes to 0.13 m. Both walls' seams stood at one azimuth; seams turned
+apart were not run. The probe is `probe_w5_2`,
+`cavity_through_a_wall_at_every_door`, on branch
+`ovoid/review-spheroid-readers-w5-2`.
+
+## 2026-12-28: a body of two solids that overlap finishes, on main and on the gate
+
+**The gate asks each solid alone**, a marked *Not yet* in DESIGN on
+`embedgate/gate` ("The embedding question"), so nothing at the finish places one
+solid outside another. These eight bodies are its rows: each must refuse once the
+question between solids is asked. In each, a square peg 0.1 m across, a second
+solid, runs through a wall of the first.
+
+Asked on main `d07c30b2d78` at ε 1e-9, 1e-6 and 1.37e-12, and on the gate
+`83a80833290` at 1e-9, 1e-6 and 1e-12. The answers are the same at every one:
+
+| the wall that the peg runs through | volume finished | finish: main, gate | tier 3′ with no records, on both | `clearance::embedded` over all the faces, on both |
+|---|---|---|---|---|
+| plane (a chamfer) | 3.763500 | 0.01 s, 0.04 s | 5 `UnrecordedContact`, the first an `EdgeFacePierce` | `Crosses` |
+| cylinder, convex | 3.907199 | 0.02 s, 0.07 s | 5 `CensusUndecidable` | `Crosses` |
+| cylinder, concave | 3.620010 | 0.02 s, 0.07 s | 5 `CensusUndecidable` | `Crosses` |
+| cone | 11.139974 | 0.03 s, 0.07 s | 5 `CensusUndecidable` | `Crosses` |
+| sphere, convex | 16.769520 | 0.02 s, 0.11 s | 5 `CensusUndecidable` | `Crosses` |
+| torus, convex | 11.944327 | 0.07 s, 0.47 s | 5 `CensusUndecidable` | `Crosses` |
+| torus, concave | 10.373478 | 0.02 s, 0.19 s | 5 `CensusUndecidable` | `Crosses` |
+| sphere, concave (a bowl) | 18.078568 | 0.02 s, 0.17 s | 5 `CensusUndecidable` | `Crosses` |
+
+The volume counts the overlap twice. The times are the slowest of the three, in
+a debug build on a busy machine.
+
+**The gate takes nothing back here**, since main finishes all eight too.
+
+**Who is told.** A caller who asks tier 3′ is refused, and `finish_assembled` on
+the same two solids as parts reports 5 findings and still hands the body on. For
+the chamfer the finding is the crossing itself. For the seven curved walls it
+says only that the kernel cannot tell whether the two touch
+(`work/reachhold/census-cross-solid-curved-pairs-undecidable-on-shell-results.md`),
+which is also what it says of two parts that stand near each other and are sound.
+
+**The bodies** are the last eight of `crates/sweep/examples/pierced_wall_probe.rs`:
+`cargo run -p sweep --example pierced_wall_probe -- "second solid"`. The gate has
+no copy of the file, and main's needs three small changes to compile there.

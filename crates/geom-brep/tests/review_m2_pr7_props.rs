@@ -78,16 +78,9 @@ fn chart(s: &Surface<f64>, u: f64, v: f64) -> (Point3<f64>, Vec3<f64>, f64) {
                 radius.get(),
             )
         }
-        Surface::Cone {
-            frame: carrier_frame,
-            half_angle,
-        } => {
-            let (apex, axis, u_ref) = (
-                carrier_frame.origin(),
-                carrier_frame.axis(),
-                carrier_frame.u_ref(),
-            );
-            let (sa, ca) = half_angle.sin_cos();
+        Surface::Cone(cone) => {
+            let (apex, axis, u_ref) = (cone.apex(), cone.axis(), cone.u_ref());
+            let (sa, ca) = cone.slope().sin_cos();
             let (radial, _) = frame(axis, u_ref, u);
             let p = apex + axis * (v * ca) + radial * (v * sa);
             // ∂u×∂v = v·sinα·(radial·cosα − axis·sinα): normal flips
@@ -208,19 +201,13 @@ fn rim_edge(
             let (origin, axis, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
             (origin + axis * v, axis, radius.get(), u_ref)
         }
-        Surface::Cone {
-            frame: carrier_frame,
-            half_angle,
-        } => {
-            let (apex, axis, u_ref) = (
-                carrier_frame.origin(),
-                carrier_frame.axis(),
-                carrier_frame.u_ref(),
-            );
+        Surface::Cone(cone) => {
+            let slope = cone.slope();
+            let (apex, axis, u_ref) = (cone.apex(), cone.axis(), cone.u_ref());
             (
-                apex + axis * (v * half_angle.cos()),
+                apex + axis * (v * slope.cos()),
                 axis,
-                (v * half_angle.sin()).abs(),
+                (v * slope.sin()).abs(),
                 // Lower nappe: the chart point at azimuth u lies along
                 // −radial(u) from the axis (v·sinα < 0), so the carrier's
                 // seam frame is negated to keep carrier param t ≡ chart u.
@@ -307,16 +294,9 @@ fn meridian_edge(
                 v1,
             )
         }
-        Surface::Cone {
-            frame: carrier_frame,
-            half_angle,
-        } => {
-            let (apex, axis, u_ref) = (
-                carrier_frame.origin(),
-                carrier_frame.axis(),
-                carrier_frame.u_ref(),
-            );
-            let (sa, ca) = half_angle.sin_cos();
+        Surface::Cone(cone) => {
+            let (apex, axis, u_ref) = (cone.apex(), cone.axis(), cone.u_ref());
+            let (sa, ca) = cone.slope().sin_cos();
             let (radial, _) = frame(axis, u_ref);
             let dir = axis * ca + radial * sa; // unit generator; p(v) = apex + dir·v
             (
@@ -429,10 +409,10 @@ fn cyl() -> Surface<f64> {
 
 fn cone_s() -> Surface<f64> {
     let (axis, u_ref) = tilted_frame();
-    Surface::Cone {
-        frame: geom::Frame::new(Point3::new(-0.4, 0.9, 0.2), axis, u_ref),
-        half_angle: geom::HalfAngle::fixture(FRAC_PI_3 * 0.7),
-    }
+    Surface::Cone(geom::Cone::at_apex(
+        geom::Frame::new(Point3::new(-0.4, 0.9, 0.2), axis, u_ref),
+        geom::ConeSlope::fixture_half_angle(FRAC_PI_3 * 0.7),
+    ))
 }
 
 fn sph() -> Surface<f64> {
@@ -689,7 +669,7 @@ fn out_of_inventory_boundaries_refuse_typed() {
     // (c) non-axial line on a cylinder.
     let mut lp = patch_loop(&s, [0.0, 1.0, 0.0, 1.0], 1.0, false);
     if let Curve3::Line(geom::Line { dir, .. }) = &mut lp.edges[1].carrier {
-        *dir = geom_core::UnitVec3::squared(dir.get() + u_ref * 0.2);
+        *dir = geom_core::UnitVec3::along(dir.get() + u_ref * 0.2);
     }
     assert!(
         matches!(

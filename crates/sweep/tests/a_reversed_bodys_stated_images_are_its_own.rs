@@ -229,7 +229,7 @@ fn drawn_ball<T: Decide + Bounds + AtRestPolicy>() -> Body<T> {
             let mut drawn = body.clone();
             let spec = EdgeCurveSpec {
                 description: EdgeDescriptionSpec::chart(sphere),
-                carrier: circle(axis),
+                carrier: geom_brep::StatedCurve::new(circle(axis)),
                 param_start: T::zero(),
                 param_end: T::tau(),
             };

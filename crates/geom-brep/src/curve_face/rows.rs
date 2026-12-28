@@ -25,7 +25,7 @@ fn line(origin: [f64; 3], dir: [f64; 3]) -> Curve3<f64> {
     let [x, y, z] = dir;
     Curve3::line(
         Point3::new(origin[0], origin[1], origin[2]),
-        geom_core::UnitVec3::squared(Vec3::new(x, y, z)),
+        geom_core::UnitVec3::along(Vec3::new(x, y, z)),
     )
 }
 
@@ -66,13 +66,21 @@ fn read(carrier: &Curve3<f64>, params: (f64, f64)) -> Result<Boundary<f64>, Boun
 #[test]
 fn every_kind_pair_routes_to_its_door() {
     use CurveKind::{Circle, Ellipse, Line, Nurbs, Spiric};
-    use SurfaceKind::{Approx, Cone, Cylinder, Plane, Sphere, Spindle, Torus};
+    use SurfaceKind::{
+        Approx, Cone, Cylinder, EllipticCylinder, Plane, Sphere, Spheroid, Spindle, Torus,
+    };
     let curves = [Line, Circle, Ellipse, Spiric, Nurbs];
     let surfaces = SurfaceKind::ALL;
     for c in curves {
         for s in surfaces {
             let want = match (c, s) {
                 (_, Spindle) => (Door::Sheet, false),
+                (Line, EllipticCylinder) => (Door::LineRoots, true),
+                (Circle | Ellipse, EllipticCylinder) => (Door::ConicQuadric, true),
+                (_, EllipticCylinder) => (Door::EllipticCylinder, false),
+                (Circle | Ellipse | Spiric | Nurbs | CurveKind::Periodic, Spheroid) => {
+                    (Door::Spheroid, false)
+                }
                 (Spiric, SurfaceKind::Nurbs | Approx) => (Door::SplineFace, false),
                 (_, SurfaceKind::Nurbs | Approx) => (Door::SplineFace, true),
                 (Spiric, Plane) => (Door::SpiricPlane, true),
@@ -207,7 +215,7 @@ fn a_corner_in_the_gap_escalates() {
     let grazing = line([-off, 1.0 + off, 0.0], [1.0, 1.0, 0.0]);
     match read(&grazing, (-1.0, 1.0)) {
         Err(BoundaryRefusal::Met(crate::curve_pair::MeetKind::Escalated(diag))) => {
-            assert_eq!(diag.predicate, Some(geom::CarrierRead::Gap.erased()));
+            assert_eq!(diag.predicate, geom::CarrierRead::Gap.erased());
         }
         other => panic!("a corner in the gap: {other:?}"),
     }
@@ -312,8 +320,8 @@ fn a_vertex_in_the_band_of_a_thin_ellipse_is_on_it() {
 /// 1000.2 m from the origin, so its foot, on the pass's band-only path,
 /// is posed against the box standing in for the run's rounding reach
 /// `R`, and shallow (`geom::one_foot`): its reach is about twice the
-/// escalation, and the vertex half a zero off is read as the straddle of
-/// gap and reach, not met. Posed against `R` it is steep and met; `R` is
+/// escalation, and the vertex half a zero off is undecided over it, not
+/// met. Posed against `R` it is steep and met; `R` is
 /// owed to this path
 /// (`work/scalar/the-run-s-rounding-reach-reaches-the-band-only-foot-readers.md`).
 #[test]
@@ -507,7 +515,7 @@ fn a_joint_between_two_runs_meets_the_span() {
 }
 
 /// **Choosing how much of a span to read about a crossing leaves no record
-/// at all** ([`super::Stored::part_about`], ledger row F60): a line crosses
+/// at all** ([`super::Stored::part_about`], ledger row F77): a line crosses
 /// `z = 0` at a sine of `3/5`, and the points asked halve toward the
 /// crossing, so some of them stand in the band's gap whatever the band. No
 /// verdict, escalation or mark reaches the node's frame, and no decision the

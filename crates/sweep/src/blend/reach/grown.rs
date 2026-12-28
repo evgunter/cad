@@ -44,7 +44,9 @@
 //! **Each reading is clear, or refuses as a bound; none is too close to
 //! call.** What crosses the band at a point is cut down to boxes as small as
 //! the tolerance, and a bound over those is as near nought as that of
-//! something that only touches ([`or_a_bound`]).
+//! something that only touches ([`or_a_bound`]). A refusal over a face or
+//! another band says whether more work might have cleared it, as the exact
+//! reach's does ([`Stop`](super::Stop)).
 //!
 //! *Not yet*: an open run, and a chain that changes its supports, whose
 //! bands each meet the next one's supports, refuse as a bound; a chamfer's
@@ -58,6 +60,7 @@ use geom::Surface;
 use geom_brep::Convexity;
 use geom_brep::growth::{Growth, Piece, Region, Stretch};
 use geom_core::k_stats::TestSite;
+use geom_core::work::{Allowed, Cap, Counted};
 use geom_core::{Band, Bounds, Interval, Margin, Point3, Sign, Vec3};
 use topo::{Body, EdgeKey, EntityId, FaceBoxes, FaceKey, VertexKey};
 
@@ -68,8 +71,8 @@ use super::super::surgery::{ring_clearance, unbuilt_geometry, unresolved, unwalk
 use super::super::trihedron::faces_of;
 use super::super::{BlendDecision, BlendError, BlendSite, classify};
 use super::{
-    CELL_BUDGET, Cell, FACE_CELL_FINE, Least, STRIP_FACES, Unclear, carrier_of, certified_hi,
-    classified, fine, off_surface, surface_key, surface_of,
+    CELL_BUDGET, Cell, Cleared, FACE_CELL_FINE, Reading, STRIP_FACES, Unclear, carrier_of,
+    certified_hi, clearance, fine, off_surface, surface_key, surface_of, uncertified,
 };
 
 const PAST_THE_TRIM: TestSite = TestSite::new(
@@ -193,12 +196,19 @@ impl<'a> GrownBand<'a> {
 /// near all along it, and each stretch of it is cut as far as a short
 /// band's. And room to go down once to each of `pieces`, since a growth is
 /// cut finely where its supports are close, whatever stands beside it.
-fn budget(region: &Region, pieces: usize) -> usize {
+fn budget(region: &Region, pieces: usize) -> Allowed {
     let share = (region.slenderness() / SLENDER).clamp(1.0, MOST);
     // cast: a small count times at most `MOST`; a length that is no number
     // gives nought, and what is not read refuses
-    (CELL_BUDGET as f64 * share) as usize + 2 * pieces
+    let cells = (CELL_BUDGET.size() as f64 * share) as usize + 2 * pieces;
+    Allowed::fixed(Cap::new(&PIECES, cells))
 }
+
+/// What [`budget`] counts.
+const PIECES: Counted = Counted {
+    name: "blend_grown_reach_pieces",
+    unit: "pieces of a band beside an obstacle",
+};
 
 /// An edge this many radii long is read within one [`CELL_BUDGET`].
 const SLENDER: f64 = 32.0;
@@ -244,7 +254,7 @@ struct Swept<'a> {
 }
 
 impl Swept<'_> {
-    fn budget(&self) -> usize {
+    fn budget(&self) -> Allowed {
         budget(self.region, self.run.pieces)
     }
 }
@@ -320,25 +330,40 @@ fn about(a: &Bounding, b: &Bounding) -> Bounding {
     )
 }
 
-/// **Read a run against one obstacle** into `least`, `gap` a lower bound of
-/// their distance over a cell. Readings that settle one refusal share a
-/// `least`, and with it a budget: once it is spent the refusal is certain,
-/// and what is left is read without being cut.
+/// **A run read against one obstacle**, `gap` a lower bound of their
+/// distance over a cell.
 // bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: the reach
 // meter, deciding only the meter's own question
-fn least_gap<T: geom_core::Decide + Bounds>(
-    Swept { region, run }: Swept<'_>,
-    gap: &dyn Fn(&Bounding, &Cell<T>) -> T,
-    least: &mut Least<T>,
+fn least_gap<'a, T: geom_core::Decide + Bounds>(
+    swept: Swept<'a>,
+    gap: impl Fn(&Bounding, &Cell<T>) -> T + 'a,
     band: Band,
-) {
-    let read = |part: &Part<'_>| {
+) -> Cleared<'a, T> {
+    let Swept { region, run } = swept;
+    let read = move |part: &Part<'a>| {
         let hull = part.hull(region);
         let cell = Cell::<T>::new(hull.0, hull.1);
-        let small = fine(FACE_CELL_FINE, certified_hi(cell.lever), band);
-        (gap(&hull, &cell), None, small)
+        reading(
+            gap(&hull, &cell),
+            certified_hi(cell.lever),
+            part.halves(region),
+        )
     };
-    least.search(Part::Run(run), read, |part| part.halves(region), band);
+    let all = Part::Run(run);
+    clearance(all, FACE_CELL_FINE, Part::clone, read, swept.budget(), band)
+}
+
+/// What the walk takes of a cell `gap` away from the obstacle. A piece is cut
+/// below any band's width long before the `f64` grid gives it back.
+fn reading<T: Copy, P>(gap: T, width: f64, halves: [P; 2]) -> Reading<T, P> {
+    Reading {
+        inner: gap,
+        off: None,
+        clear: gap,
+        width,
+        halves,
+        narrower: true,
+    }
 }
 
 /// **The windows of an edge of `support` not shown past the trim** by
@@ -385,7 +410,7 @@ fn beside_the_trim<T: geom_brep::ScalarLanes + Bounds>(
         }
         spent += 1;
         let short = reads.is_some_and(|m| m.ends().is_some_and(|m| m.hi() < 0.0));
-        if short || fine_here || spent >= CELL_BUDGET {
+        if short || fine_here || spent >= CELL_BUDGET.size() {
             left.push((a, b));
             continue;
         }
@@ -393,7 +418,7 @@ fn beside_the_trim<T: geom_brep::ScalarLanes + Bounds>(
         stack.push((mid, b));
         stack.push((a, mid));
     }
-    if spent < CELL_BUDGET
+    if spent < CELL_BUDGET.size()
         && let (Some(&first), Some(&last)) = (past.first(), past.last())
     {
         let to = if leaves[1] { last } else { left.len() };
@@ -439,16 +464,17 @@ fn strips<T: geom_brep::ScalarLanes + Bounds>(
             let f = body
                 .face(face)
                 .ok_or_else(|| unresolved(EntityId::Face(face), "a band's support"))?;
-            let mut least = Least::within(strip.budget());
-            let mut read = |gap: &dyn Fn(&Cell<T>) -> T| {
-                least_gap(strip, &|_, cell| gap(cell), &mut least, band);
+            let read = |gap: &dyn Fn(&Cell<T>) -> T| {
+                let clear = least_gap(strip, |_: &Bounding, cell: &Cell<T>| gap(cell), band);
+                let bound = or_a_bound(clear.bound, band);
+                ring_clearance(face, b.convexity, bound, true, band)
             };
             for (lp, l, _) in f.loops() {
                 let first = match l.boundary {
                     topo::LoopBoundary::Cycle { first } => first,
                     topo::LoopBoundary::Empty { vertex } => {
                         let p = super::point_of(body, vertex)?;
-                        read(&|cell| super::nearest(p, cell));
+                        read(&|cell| super::nearest(p, cell))?;
                         continue;
                     }
                 };
@@ -483,12 +509,10 @@ fn strips<T: geom_brep::ScalarLanes + Bounds>(
                                         - cell.lever
                                 },
                             )
-                        });
+                        })?;
                     }
                 }
             }
-            let bound = or_a_bound(least.done(band), band);
-            ring_clearance(face, b.convexity, bound, true, band)?;
         }
     }
     Ok(())
@@ -508,28 +532,24 @@ fn or_a_bound<T: geom_core::Decide + Bounds>(bound: T, band: Band) -> T {
     bound.min(-(width + width))
 }
 
-/// `bound` is a region's distance from `at`, from below.
+/// A region's distance from `at`, from below, joins the request's verdict.
 // bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: the reach
 // meter, deciding only the meter's own question
 fn settle<T: geom_core::Decide + Bounds>(
     unclear: &mut Unclear<T>,
-    bound: T,
+    clear: Cleared<'_, T>,
     (at, chain): (EntityId, Convexity),
     band: Band,
 ) -> Result<(), BlendError> {
-    let decision = BlendDecision::FaceClearance;
-    let bound = or_a_bound(bound, band);
-    let sign = classify(BlendSite::Chain, decision, Margin::of(bound), band)?;
+    let reached = clear.bound;
+    let bound = or_a_bound(reached, band);
+    let margin = Margin::of(bound);
+    let sign = classify(BlendSite::Chain, BlendDecision::FaceClearance, margin, band)?;
     if sign != Sign::Positive {
-        unclear.bound(
-            bound,
-            BlendError::FaceClearance {
-                at,
-                chain,
-                margin: classified(decision, bound, band, sign),
-                bounded: true,
-            },
-        );
+        let out = unclear.told(clear.open);
+        // Out of work, what is told is where the work stopped.
+        let told = if out.is_some() { reached } else { bound };
+        unclear.bound(bound, uncertified(told, sign, out, (at, chain), band));
     }
     Ok(())
 }
@@ -542,7 +562,8 @@ fn settle<T: geom_core::Decide + Bounds>(
 ///
 /// [`BlendError::RingClearance`] for a support without shown room for its
 /// trim; [`BlendError::FaceClearance`] for a face, or another band, not
-/// shown clear of the region; each as a bound. [`BlendError::Escalated`]
+/// shown clear of the region, and [`BlendError::ReachSpent`] for one that
+/// more work might have cleared; each as a bound. [`BlendError::Escalated`]
 /// for a reading that is no number, and [`BlendError::BodyNotIntact`] for a
 /// body the reach cannot read.
 // bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: the reach
@@ -589,8 +610,8 @@ pub fn grown_reach<T: geom_brep::ScalarLanes + Bounds>(
             band,
         )?;
         for (other, &theirs) in bands.iter().zip(&swept).skip(k + 1) {
-            let bound = regions_gap(mine, theirs, band);
-            settle(&mut unclear, bound, (other.at(), b.convexity), band)?;
+            let clear = regions_gap(mine, theirs, band);
+            settle(&mut unclear, clear, (other.at(), b.convexity), band)?;
         }
     }
     unclear.verdict().map(|_| ())
@@ -639,8 +660,7 @@ fn faces<T: geom_brep::ScalarLanes + Bounds>(
         if left_out(face)? {
             continue;
         }
-        let bound = face_gap(body, swept, face, fbox, band)?;
-        settle(unclear, bound, (EntityId::Face(face), chain), band)?;
+        read_face(body, swept, (face, fbox), (unclear, chain), band)?;
     }
     Ok(())
 }
@@ -656,18 +676,18 @@ fn spoken_for<T: geom_core::Real>(s: &Surface<T>) -> bool {
     !matches!(s, Surface::Cone { .. })
 }
 
-/// **The least bound of the distance between a region and one face**, over
+/// **One face joins the verdict** by its least distance from a region, over
 /// each cell the greatest of three: how far the face's box is from it, how
 /// far its surface is, and how far its cover is.
 // bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: the reach
 // meter, deciding only the meter's own question
-fn face_gap<T: geom_brep::ScalarLanes + Bounds>(
+fn read_face<T: geom_brep::ScalarLanes + Bounds>(
     body: &Body<T>,
     swept: Swept<'_>,
-    face: FaceKey,
-    fbox: topo::FaceBox,
+    (face, fbox): (FaceKey, topo::FaceBox),
+    (unclear, chain): (&mut Unclear<T>, Convexity),
     band: Band,
-) -> Result<T, BlendError> {
+) -> Result<(), BlendError> {
     let surface = surface_of(body, face)?;
     // cover-reader: refuses — a face against a band's region: a looser cover stands nearer and refuses as a bound
     let cover = topo::face_cover(body, face, band).ok();
@@ -683,9 +703,8 @@ fn face_gap<T: geom_brep::ScalarLanes + Bounds>(
             near.max(from - cell.lever)
         })
     };
-    let mut least = Least::within(swept.budget());
-    least_gap(swept, &gap, &mut least, band);
-    Ok(least.done(band))
+    let clear = least_gap(swept, gap, band);
+    settle(unclear, clear, (EntityId::Face(face), chain), band)
 }
 
 /// **The least bound of the distance between two regions**, over pairs of
@@ -696,22 +715,19 @@ fn regions_gap<'a, T: geom_brep::ScalarLanes + Bounds>(
     a: Swept<'a>,
     b: Swept<'a>,
     band: Band,
-) -> T {
+) -> Cleared<'a, T> {
     let long = |x: &Bounding| (0..3).map(|k| x.1[k] - x.0[k]).fold(0.0, f64::max);
-    let read = |(p, q): &(Part<'a>, Part<'a>)| {
+    let read = move |(p, q): &(Part<'a>, Part<'a>)| {
         let (x, y) = (p.hull(a.region), q.hull(b.region));
-        let small = fine(FACE_CELL_FINE, long(&x).max(long(&y)), band);
-        (apart(&x, &y), None, small)
-    };
-    let halves = |(p, q): &(Part<'a>, Part<'a>)| {
-        if long(&q.hull(b.region)) > long(&p.hull(a.region)) {
+        let halves = if long(&y) > long(&x) {
             q.halves(b.region).map(|q| (p.clone(), q))
         } else {
             p.halves(a.region).map(|p| (p, q.clone()))
-        }
+        };
+        reading(apart(&x, &y), long(&x).max(long(&y)), halves)
     };
-    let mut least = Least::within(a.budget() + b.budget());
+    let cells = a.budget().limit() + b.budget().limit();
+    let cells = Allowed::fixed(Cap::new(&PIECES, cells));
     let all = (Part::Run(a.run), Part::Run(b.run));
-    least.search(all, read, halves, band);
-    least.done(band)
+    clearance(all, FACE_CELL_FINE, Clone::clone, read, cells, band)
 }

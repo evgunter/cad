@@ -60,14 +60,31 @@
 //! and no farther. A stop within that much is handed on with its margin,
 //! which the caller classifies as it does any length. A stop past that is
 //! not reported, and the layers go on in ordinary steps, so that the size
-//! asked for is not reached for in one with what lies past it. But layers
-//! thin towards a stop, and one that is very near can leave the growth
-//! *undecided* short of the size asked for, though the blend is sound. At a
-//! fine tolerance that was seen with the stop a ten-thousandth of the size
-//! away, and not with it three ten-thousandths away. Within a hundredth the
-//! rows `a_cap_and_a_cone_stop_the_ball_at_their_closed_forms` and
-//! `crossing_cylinders_are_decided_down_to_a_shallow_angle` hold that the
-//! blend grows.
+//! asked for is not reached for in one with what lies past it.
+//!
+//! **A sound blend near its stop may be left *undecided***, since the layers
+//! thin towards a stop, and give out short of it. How near depends on the
+//! edge, as reviewers' samples had it at 1e-9:
+//!
+//! - *A ball at a rim that is square or leans gently* is decided to within
+//!   a few thousandths of its stop. At a tolerance of 1e-6 it is a
+//!   hundredth.
+//! - *A ball at a hole that leans 45 degrees or more* may be undecided from
+//!   1 % away at 45, 5 % at 50 and 11 % at 55.
+//! - *A ball in a rod that a plane cuts aslant* is undecided from 0.8 % away
+//!   at 45 degrees from square, from 12 to 14 % at 60, and from 41 to 46 %
+//!   at 70.
+//! - *A flat* may be undecided from 2 to 4 % away, at a square rim as
+//!   well.
+//! - *An arc that ends beside its rim's thin place* may be undecided well
+//!   before any stop.
+//!
+//! `work/canal/a-slanted-holes-growth-is-mostly-undecided.md` has the poses.
+//!
+//! **Past an open edge's end** the fold is read as far as the end's line is
+//! enclosed to. Near a saddle of the size that is a little past it: in one
+//! pose the least room was told 3 % of the size too small. So
+//! [`Growth::fold`] may say less there than the edge has, and never more.
 //!
 //! **A flat** fills the same strip by its setback, station by station, with
 //! its two feet for the ball's two contacts. It stops where a support
@@ -99,22 +116,29 @@ type V3 = Vec3<Interval>;
 
 /// How many cells a ball's growth may try, its readings among them. A plain
 /// edge takes a few hundred.
+// work-bound: cap — the growth is told undecided, or its stop as a ceiling and not the first
 const BALL_WORK: u32 = 60_000;
 /// How many brackets a flat's feet may take, its readings among them.
+// work-bound: cap — as `BALL_WORK`
 const FLAT_WORK: u32 = 200_000;
-/// The first layer is this share of the size asked for.
+/// The first layer is this share of the size asked for, or of the edge's
+/// length where that is less ([`Run::scale`]).
 const FIRST_LAYER: f64 = 1.0 / 8.0;
 /// A layer that passed is followed by one this much thicker.
 const THICKER: f64 = 1.5;
-/// A layer thinner than this share of the size is not tried.
+/// A layer thinner than this share of the same is not tried.
 const THINNEST: f64 = 1.0 / (1u64 << 18) as f64;
-/// With a size known to be refuted, a layer thinner than this share of what
-/// is left to it is not tried: the first stop is not to be had, and the
-/// refusal says so.
+/// With a size known to be refuted, a layer thinner than this share is not
+/// tried, of the size reached or of what is left to the refuted one,
+/// whichever is less: the first stop is not to be had, and the refusal says
+/// so.
 const THIN_UNDER_A_CEILING: f64 = 1.0 / 256.0;
 /// The size a growth is proved to and the one it is refuted past are one
 /// where they differ by no more than this share.
 pub(super) const AGREE: f64 = 1.0 / 256.0;
+/// A step that would leave less than this share of itself to its goal takes
+/// it too.
+const REMNANT: f64 = 0.25;
 /// The longest cell tried, as a share of the edge.
 const LONGEST: f64 = 1.0 / 8.0;
 
@@ -212,8 +236,8 @@ impl Ceiling {
 /// Why no growth is handed on.
 #[derive(Clone, Copy, Debug)]
 pub enum GrowthRefusal {
-    /// A support has no distance in closed form: a spindle sheet, a spline
-    /// or a fit.
+    /// A support has no distance in closed form: an elliptic cylinder, a
+    /// spheroid, a spindle sheet, a spline or a fit.
     NoDistance,
     /// The supports are not shown to cross at an angle clear of zero at
     /// this end of the edge, or to cross along the way it is said to run, or
@@ -335,6 +359,16 @@ fn spread(v: V3) -> f64 {
     }
 }
 
+/// **Where a step of `step` from `at` toward `goal` ends**: at the goal
+/// itself where it would leave less than [`REMNANT`] of a step.
+fn step_end(at: f64, goal: f64, step: f64) -> f64 {
+    if goal - at < (1.0 + REMNANT) * step {
+        goal
+    } else {
+        at + step
+    }
+}
+
 /// Whether `x` is certified and lies strictly within `±r`.
 fn within(x: Interval, r: f64) -> bool {
     Certification::mag(x) < r
@@ -429,6 +463,13 @@ impl Run {
         (greatest(self.size) + self.band.escalate()).next_up()
     }
 
+    /// The length that a step toward `goal` is a share of: the edge's own
+    /// where the goal is longer, since what stops a blend is about as far off
+    /// as the edge is long, however large a size is asked for.
+    fn scale(&self, goal: f64) -> f64 {
+        goal.min(self.extent)
+    }
+
     /// Whether the size asked for is one.
     fn asks_a_size(&self) -> bool {
         least(self.size) > 0.0 && greatest(self.size).is_finite()
@@ -455,7 +496,8 @@ impl Run {
         // The edge's path at the least size asked for, once a layer that
         // covers every one of them has passed.
         let mut asked: Option<Track> = None;
-        let mut thick = FIRST_LAYER * size;
+        let scale = self.scale(size);
+        let mut thick = FIRST_LAYER * scale;
         let mut reached = 0.0;
         // The layer under the one being tried, and everywhere the ends have
         // been taken: what a stop is joined to.
@@ -470,11 +512,7 @@ impl Run {
         loop {
             // Half way to a ceiling, so that the growth comes to it.
             let until = ceiling.map_or(goal, |c| 0.5 * (reached + c.limit));
-            let to = if until - reached < 1.25 * thick {
-                until
-            } else {
-                reached + thick
-            };
+            let to = step_end(reached, until, thick);
             // No layer ends among the sizes asked for.
             let to = if low <= to && to < size { size } else { to };
             match self.layer(&track, (reached, to), work) {
@@ -524,8 +562,11 @@ impl Run {
                     }
                     thick = 0.5 * thick.min(to - reached);
                     let floor = match ceiling {
-                        Some(known) => THIN_UNDER_A_CEILING * (known.limit - reached),
-                        None => THINNEST * size,
+                        Some(known) => {
+                            let left = known.limit - reached;
+                            (THIN_UNDER_A_CEILING * left.min(reached)).max(THINNEST * scale)
+                        }
+                        None => THINNEST * scale,
                     };
                     if thick < floor || work.0 == 0 {
                         return Err(match ceiling {
@@ -611,14 +652,14 @@ impl Run {
     }
 
     /// The ceiling a support's own radius is to every ball inside it, where
-    /// the size asked for is past it. The growth is still followed as far as
-    /// it goes, since most stop sooner.
+    /// the growth is asked to go past it. It is still followed as far as it
+    /// goes, since most stop sooner.
     fn bore(&self, at: V3) -> Option<Ceiling> {
         let (support, limit) = [0, 1]
             .into_iter()
             .filter_map(|i| Some((i, greatest(self.pair[i].bore()?))))
             .min_by(|a, b| a.1.total_cmp(&b.1))?;
-        (limit < least(self.size)).then(|| Ceiling {
+        (limit <= self.furthest()).then(|| Ceiling {
             kind: GrowthEnd::Headroom { support },
             limit,
             at: point_at(middle(at)),

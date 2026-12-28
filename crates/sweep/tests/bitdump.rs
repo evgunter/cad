@@ -331,10 +331,7 @@ fn bitdump_shell_open_box_corpus() {
         .unwrap();
     let body = sweep::extrude(
         &profile,
-        sweep::Extrusion::Distance {
-            depth: 4.0,
-            side: ExtrudeSide::Along,
-        },
+        sweep::Extrusion::straight(4.0, ExtrudeSide::Along),
         tol,
     )
     .unwrap()
@@ -468,10 +465,7 @@ fn bitdump_extrude_revolve_corpus() {
         extruded_by(
             name,
             loops,
-            sweep::Extrusion::Distance {
-                depth: h,
-                side: ExtrudeSide::Along,
-            },
+            sweep::Extrusion::straight(h, ExtrudeSide::Along),
         )
     };
     let circle = |cx: f64, cy: f64, r: f64| {
@@ -565,10 +559,7 @@ fn bitdump_extrude_revolve_corpus() {
             (Point2::new(0.0, 0.75), 0.0),
             (Point2::new(0.0, 0.25), b),
         ])],
-        sweep::Extrusion::Distance {
-            depth: 0.5,
-            side: ExtrudeSide::Against,
-        },
+        sweep::Extrusion::straight(0.5, ExtrudeSide::Against),
     ));
     rows.push(("dome (plane-sphere equator)".to_owned(), dome(1.0, tol)));
     rows.push(("waisted (cone-plane rims)".to_owned(), waisted(tol)));

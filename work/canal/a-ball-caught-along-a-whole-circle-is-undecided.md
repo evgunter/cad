@@ -23,6 +23,12 @@ the work allowed. The case is held by
 `crates/geom-brep/tests/growth.rs`,
 `a_ball_caught_along_a_whole_circle_is_undecided_past_it`.
 
+A flat round a cone's rim is left open too: at the 10 mm circle of a cone of
+half angle 45 degrees on a plane, a setback of 1 m is told undecided, proved
+to 13.5 mm, and takes about 12 s (optimised). The lantern's lip is such a rim
+(`crates/sweep/tests/conic_sizes_are_decided.rs`,
+`a_chamfer_past_half_the_float_range_is_judged_by_its_growth`).
+
 A cap of a sphere on a plane is read, though its circle is as whole: there
 the ball is caught on the sphere's axis, at one point.
 

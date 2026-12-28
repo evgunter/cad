@@ -2,10 +2,11 @@
 id: a-bent-rails-abutting-spans-over-a-box-leave-the-walks-window-undecided
 kind: issue
 title: Two end-to-end spans of one bent spline over a box leave the walk's window undecided, so the pair refuses
-status: open
+status: closed
 opened: 2026-12-22
 priority: P3
 cost: M
+closed: 2026-12-25
 ---
 
 Found by BOXFINISH on PR 9750; the probes are `p13` and `p11` of
@@ -38,3 +39,9 @@ were this one.
 
 **What done is.** The two spans at `p = 0.5 +- 0.01` read their one meeting.
 The cause inside the window was not traced.
+
+## Closed (2026-12-25)
+
+Cured by the unit of `beside-a-corner-found-first-the-walk-refuses-where-the-corner-is-the-answer`:
+a meeting already found answers for its own stretch (`curve_pair::walk`, "A found meeting answers for its stretch"). The two spans at `p = 0.5 ± 0.01` read their one meeting at `Sym<Interval>`, by
+`answered_rows::abutting_spans_of_a_bent_rail_meet_once_over_a_box`.

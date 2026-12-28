@@ -57,10 +57,10 @@ use geom_core::test_support::twins::{Pairing, Streams, Twins, streams};
 fn cone_interior_rim(scale: f64, vm_frac: f64) -> (Surface<Probe>, Vec<LoopEdge<Probe>>) {
     let half_angle = 0.5_f64.atan();
     let (sin_a, cos_a) = half_angle.sin_cos();
-    let surface = Surface::Cone {
-        frame: geom::Frame::new(p(0.0, 0.0, 0.0), v3(0.0, 0.0, 1.0), v3(1.0, 0.0, 0.0)),
-        half_angle: geom::HalfAngle::fixture(Probe(half_angle)),
-    };
+    let surface = Surface::Cone(geom::Cone::at_apex(
+        geom::Frame::new(p(0.0, 0.0, 0.0), v3(0.0, 0.0, 1.0), v3(1.0, 0.0, 0.0)),
+        geom::ConeSlope::fixture_half_angle(Probe(half_angle)),
+    ));
     let (va, vb) = (scale / cos_a, 2.0 * scale / cos_a);
     let vm = va + vm_frac * (vb - va);
     let (u1, u2) = (0.6_f64, 1.2_f64);

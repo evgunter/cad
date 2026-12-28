@@ -2,9 +2,11 @@
 id: the-planar-face-reading-is-two-formulas-at-two-scalars
 kind: issue
 title: a plane face is read by the fan at f64 and by plane distance plus a tilt slack at Interval: two formulas for one flux
-status: open
+status: closed
 opened: 2026-11-11
 priority: P2
+closed: 2026-12-25
+pr: 11180
 ---
 
 
@@ -54,3 +56,19 @@ about the face's anchor. Whether that term is what carries the error
 was not measured; the reads, the bisect and the pin are on their own
 row,
 `work/onedoor/a-needle-channels-f64-shell-volume-rounds-by-up-to-8-6-percent-at-eps-1e-9-since-pr-6505.md`.
+
+## Closed (PR 11180, 2026-12-25)
+
+One generic function, `geom_brep::props::planar_face_about`, reads a plane face
+at every scalar, and the polygon and curved-rim readings of `topo` sum the same
+terms (`props::planar::PlaneRecord`). `plane_flux` and `tilt_slack` are gone.
+
+- **(a)** is not how it was met. A face standing off its record now reads the
+  record and the strip between the two (`[geom-brep.face-anchored.strip]`),
+  so its volume is the solid its stored surfaces bound.
+- **(b)** holds in most poses and not in all. The flux is
+  `(l − c)·A⃗` less the record's terms, `l` the face's least corner, so it
+  still rounds `A⃗` at the lever `l − c`. A needle box turned off the axes and
+  read about its far vertex has an interval about 1.5 times as wide as the
+  plane-distance form gave, by the measurement of PR 11180's review; in other
+  poses it is far tighter.

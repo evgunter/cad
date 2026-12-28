@@ -98,7 +98,7 @@ fn whole_seats(doc: ProfileDoc, family: RecipeNodeId) -> (ProfileDoc, [RecipeNod
     let (doc, spelled) = insert(
         doc,
         Node::Union {
-            members: Bodies::Spelled(vec![editor_core::Spell::All(BodyRead::plain(
+            members: Bodies::Spelled(vec![editor_core::Spell::all(BodyRead::plain(
                 Operand::Node(family),
             ))]),
         },
@@ -298,7 +298,7 @@ fn an_intersect_over_a_family_with_an_empty_member_is_empty_though_the_rest_over
     let (doc, spliced) = insert(
         doc,
         Node::Intersect {
-            members: Bodies::Spelled(vec![editor_core::Spell::All(BodyRead::plain(
+            members: Bodies::Spelled(vec![editor_core::Spell::all(BodyRead::plain(
                 Operand::Node(cut),
             ))]),
         },

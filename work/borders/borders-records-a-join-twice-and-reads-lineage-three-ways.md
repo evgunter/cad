@@ -2,11 +2,12 @@
 id: borders-records-a-join-twice-and-reads-lineage-three-ways
 kind: issue
 title: borders.rs spells a join's seam handover twice (eager seams extension and lazy joined_from chase) and reads split lineage from three sources
-status: open
+status: closed
 opened: 2026-10-13
+closed: 2026-12-24
+pr: 10872
 priority: P1
-cost: M
-design: true
+cost: H
 ---
 
 
@@ -150,3 +151,64 @@ So option 3 leaves a P1 standing against N2. That row carries
 `design: true` until this question is decided.
 
 Re-banded P1 (2026-12-24, tracker clean-up): a blocker takes the band of what waits on it, and `a-union-over-a-stepped-plate-refuses-in-the-orders-that-fold-the-plate-early` (P1) waits on the question above.
+
+## Decided, and the unit (2026-12-24)
+
+Three designers weighed the question over four rounds and four scratch builds
+(`analysis/design-fork/borders-joined-edge`), and Ev approved the sentence of N2
+that it needs (PR 10768): what a name says is defined by the finished body and
+the members, and a fold record may supply it and never decide it. The question
+above is answered by neither of its first two options alone. **On plane
+carriers, this unit builds:**
+
+1. **The record.** Every boundary stretch of a lost region (a `Discard`), the
+   ones that died with it as well as the ones along kept faces, with its two end
+   points noted when the step makes it, before the step's zip and join can delete
+   them, and with its member edge reachable. Dead stretches have no reader in this
+   unit. They are recorded now because the next one needs them
+   (`a-piece-that-arrives-after-the-region-beside-it-was-lost-misses-its-wall`).
+2. **Borders.** A piece borders a lost region where one of its edges descends from
+   a stretch of it **and** their extents along the edge meet over more than the
+   band. The extent is asked at every ancestor, joined or not. That also closes
+   `a-direct-operands-own-split-lineage-climbs-to-a-live-sibling-seam` (P2).
+3. **Links.** Two lost regions of one parent face are one obstacle where the
+   regions themselves meet, read by the kernel's overlap door between all the
+   steps' discards. Definite answers link first, and an undecided one refuses only
+   if it would change a wall. This replaces `touches`, `meets`, `bounds` and the
+   seam grouping on planes, and closes
+   `two-lost-regions-that-meet-under-a-third-member-are-two-obstacles` (P1).
+
+Other carriers keep today's channels until the unit after (a *Not yet*): a split
+by the kind of carrier is the same in every order. `split_corner` is a later one
+still, and `Obstacles` goes only with it.
+
+**Measured in scratch** (`probe-n/probe-n.patch`, column N+): right in all 1,710
+orders of shapes 1 to 5 that reach the faces, and right wherever it differs from
+main over `emit_union_borders`. The patch is evidence and not a base: it reads
+beside main's reader and holds two abandoned designs.
+
+**Closes when** shapes 1 to 5 of `probe-n/report-n.md` are pinned in every order at
+one table, the rows that pin main's wrong tables (near half, beside) are turned
+over, and the four rows named here and
+`a-union-over-a-stepped-plate-refuses-in-the-orders-that-fold-the-plate-early` are
+closed or say what is left.
+
+**Review**: single, FULL. A wrong wall is silent.
+
+## Closed (2026-12-24, PR 10872)
+
+Built as decided, on planes. The kernel keeps each region that a step lost
+(`topo::LostRegion`, `BooleanBody::lost`), standing in the operand's clone, so
+the ends of every stretch of its boundary, dead ones included, are points of
+that body, and a dead edge's member edge is up its split lineage there.
+`Obstacles::plane_walls` links lost regions where `topo::region_meeting` says that they
+touch, and takes a border only where the extents overlap.
+
+Pinned in every order in `emit_union_borders`: shapes 1 to 5 of
+`probe-n/report-n.md`, with the near half and the divider beside turned over to
+their right tables, and a subtract and an intersect on a joined edge.
+
+What is left has rows of its own: other carriers and corners
+(`off-a-plane-lost-regions-are-linked-by-the-cells-they-share`, which holds the
+two spellings of a join's handover until its reader goes), and the late piece
+(`a-piece-that-arrives-after-the-region-beside-it-was-lost-misses-its-wall`).

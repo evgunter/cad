@@ -9,7 +9,7 @@
 //! and shape report — at an EXPLICIT one and four threads.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use crate::common::{arc_section, on_pool, stacked};
+use crate::common::{moving_arc_sections, on_pool, stacked};
 use geom_core::sym::{SymBudget, SymCounts, with_session};
 use geom_core::{Sym, Tol};
 use sweep::loft_body;
@@ -31,15 +31,12 @@ fn budget() -> SymBudget {
 
 fn sym_arc_loft(s: f64) -> Body<Sym<f64>> {
     loft_body::<Sym<f64>>(
-        &sweep::test_support::lift_sections::<Sym<f64>>(&[
-            arc_section(s),
-            arc_section(s),
-            arc_section(s),
-        ]),
+        &sweep::test_support::lift_sections::<Sym<f64>>(&moving_arc_sections(s)),
         &sweep::test_support::lift_places::<Sym<f64>>(
             &stacked(&[0.0, 1.0, 2.0], s),
             geom_core::Tol::witness(),
         ),
+        &sweep::LoftMatch::InOrder,
         2,
         Tol::witness(),
     )

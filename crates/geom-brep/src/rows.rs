@@ -23,7 +23,7 @@
 use crate::curve_face::{CircleTorusRead, ConicQuadricRead, EllipseTorusRead, LineQuadricRead};
 use crate::curve_pair::{EdgePairPose, SpanRead};
 use crate::pair_section::{ConeTorusRead, TorusPairRead};
-use crate::props::ConeFaceRead;
+use crate::props::FaceRead;
 
 /// The predicate names one caller of [`crate::quartic::depressed_quartic_roots`] meters
 /// its ladder under, so each lane's rows stay its own in the verdict
@@ -222,8 +222,6 @@ pub(crate) struct GapRows<N> {
     floor: N,
     /// The floor's two bounds on the gap straddling the band.
     straddle: N,
-    /// The cells spent before any came to the floor.
-    budget: N,
 }
 
 impl<N: Copy> GapRows<N> {
@@ -255,12 +253,6 @@ impl<N: Copy> GapRows<N> {
     #[must_use]
     pub(crate) const fn straddle(&self) -> N {
         self.straddle
-    }
-
-    /// The `budget` row.
-    #[must_use]
-    pub(crate) const fn budget(&self) -> N {
-        self.budget
     }
 }
 
@@ -304,7 +296,6 @@ pub(crate) const CT_GAP: GapRows<TorusPairRead> = GapRows {
     smooth: TorusPairRead::CylinderGapSmooth,
     floor: TorusPairRead::CylinderGapFloor,
     straddle: TorusPairRead::CylinderGapStraddle,
-    budget: TorusPairRead::CylinderGapBudget,
 };
 
 /// The torus × torus gap's rows (`pair_section::torus`).
@@ -314,7 +305,6 @@ pub(crate) const TT_GAP: GapRows<TorusPairRead> = GapRows {
     smooth: TorusPairRead::ToriGapSmooth,
     floor: TorusPairRead::ToriGapFloor,
     straddle: TorusPairRead::ToriGapStraddle,
-    budget: TorusPairRead::ToriGapBudget,
 };
 
 /// The cone × torus gap's rows (`pair_section::cone_torus`).
@@ -324,7 +314,6 @@ pub(crate) const KT_GAP: GapRows<ConeTorusRead> = GapRows {
     smooth: ConeTorusRead::GapSmooth,
     floor: ConeTorusRead::GapFloor,
     straddle: ConeTorusRead::GapStraddle,
-    budget: ConeTorusRead::GapBudget,
 };
 
 /// A span's whole turn, as the end rule reads it (`curve_pair::Span`'s
@@ -333,11 +322,12 @@ pub(crate) const KT_GAP: GapRows<ConeTorusRead> = GapRows {
 pub const CURVE_PAIR_SPAN_WHOLE_TURN: geom_core::period::TurnRows<SpanRead, SpanRead> =
     geom_core::period::TurnRows::straddling(SpanRead::WholeTurn, SpanRead::WholeTurnStraddle);
 
-/// A cone face's ellipse rim's span winding (`props::curved`).
-pub const PROPS_CONE_ELLIPSE_SPAN_WINDING: geom_core::period::TurnRows<ConeFaceRead, ConeFaceRead> =
+/// The span winding of an ellipse arc that bounds a cone's or an elliptic
+/// cylinder's face (`props::curved`).
+pub const PROPS_ELLIPSE_SPAN_WINDING: geom_core::period::TurnRows<FaceRead, FaceRead> =
     geom_core::period::TurnRows::straddling(
-        ConeFaceRead::EllipseSpanWinding,
-        ConeFaceRead::EllipseSpanWindingStraddle,
+        FaceRead::EllipseSpanWinding,
+        FaceRead::EllipseSpanWindingStraddle,
     );
 
 // ------------------------------------------------- topo's readers

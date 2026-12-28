@@ -18,11 +18,11 @@
 #![allow(clippy::approx_constant)]
 
 use crate::blocks::{block, failure, run};
-use crate::fixture::digest::{KeyFree, fnv, id_free};
+use crate::fixture::digest::{IdFree, KeyFree, fnv};
 use crate::fixture::{against, along_x, ang, band, insert, len, len2, revolve_about, scl};
 use editor_core::{
-    Advisory, Bodies, ChecksConfig, Evaluation, Formula, Frame, LoopProgram, Node, Operand,
-    ProfileDoc, ProfileProgram, ProgramArcData, ProgramStep, ProgramTarget, RecipeNodeId, Severity,
+    Advisory, Bodies, ChecksConfig, Evaluation, Formula, LoopProgram, Node, Operand, ProfileDoc,
+    ProfileProgram, ProgramArcData, ProgramStep, ProgramTarget, RecipeNodeId, Severity,
     ValuePayload,
 };
 use geom_core::Tol;
@@ -35,7 +35,7 @@ fn profile(doc: ProfileDoc, outline: LoopProgram<Formula>) -> Built {
     insert(
         doc,
         Node::Profile(ProfileProgram {
-            loops: vec![outline],
+            loops: vec![outline.into()],
             ids: Vec::new(),
             on: None,
         }),
@@ -49,6 +49,7 @@ fn extruded(doc: ProfileDoc, outline: LoopProgram<Formula>, height: f64) -> Buil
         Node::Extrude {
             profile: p.into(),
             distance: len(height),
+            slide: editor_core::straight(),
         },
     )
 }
@@ -96,7 +97,7 @@ fn part(doc: ProfileDoc, part: Part) -> Built {
     };
     let half = |r: f64| {
         LoopProgram::Chain(vec![
-            ProgramStep::At(len2([0.0, -r])),
+            ProgramStep::Start(len2([0.0, -r])),
             bulge(pt(0.0, r), 1.0),
             ProgramStep::LineTo(ProgramTarget::Start),
         ])
@@ -106,7 +107,7 @@ fn part(doc: ProfileDoc, part: Part) -> Built {
         Part::Filleted => extruded(
             doc,
             LoopProgram::Chain(vec![
-                ProgramStep::At(len2([0.0, 0.0])),
+                ProgramStep::Start(len2([0.0, 0.0])),
                 ProgramStep::Toward {
                     dx: scl(1.0),
                     dy: scl(0.0),
@@ -174,7 +175,7 @@ struct Read {
 
 fn posed(doc: ProfileDoc, base: RecipeNodeId, tool: RecipeNodeId, pose: Pose) -> Built {
     let ((axis, angle), to) = pose;
-    let at = Frame::rotate_then_translate(axis, angle, to, band()).unwrap();
+    let at = editor_core::rotate_then_translate(axis, angle, to, band()).unwrap();
     against(doc, Operand::output(base, 0), Operand::output(tool, 0), &at)
 }
 
@@ -299,9 +300,10 @@ fn read(
         .coincidences
         .iter()
         .partition(|row| row.site == DecisionSite::VertexFusion);
+    let ids = IdFree::of(ev);
     let spell = |rows: Vec<&editor_core::NamedCoincidence>| -> Vec<String> {
         rows.iter()
-            .map(|row| id_free(ev, &format!("{row:?}")))
+            .map(|row| ids.spell(&format!("{row:?}")))
             .collect()
     };
     let here = format!("{id:?}");
@@ -643,35 +645,39 @@ fn a_real_coincidence_is_said_and_a_slide_takes_it_away() {
 }
 
 /// **Near a coincidence, by how much**: the slab's side slid `d` off the
-/// joint of two arcs, and `d` inside the tangent plane of the wall. A name
+/// joint of two arcs, and `d` inside the tangent plane of the wall, `d`
+/// being so many ε. A name
 /// beginning `said` decides a coincidence, one beginning `quiet` decides
 /// none, and one beginning `band` is only written down.
 #[test]
 fn a_side_near_a_joint_and_near_a_tangent_plane() {
+    let eps = Tol::witness().eps();
     let mut scenes = Vec::new();
-    for (word, d) in [
+    for (word, n) in [
         ("said", 0.0),
-        ("said", 3e-10),
-        ("band", 3e-9),
-        ("quiet", 3e-8),
-        ("quiet", 1e-6),
+        ("said", 0.3),
+        ("band", 3.0),
+        ("quiet", 30.0),
+        ("quiet", 1e3),
     ] {
+        let d = n * eps;
         scenes.push(Scene {
-            name: Box::leak(format!("{word}: a side {d:e} past the joint").into_boxed_str()),
+            name: Box::leak(format!("{word}: a side {n} ε past the joint").into_boxed_str()),
             base: Part::TwoArcDisc(60f64.to_radians()),
             tool: Part::Slab,
             pose: (([0.0, 0.0, 1.0], 0.0), [22.5 + d, 0.0, -1.0]),
         });
     }
-    for (word, d) in [
-        ("said", 3e-10),
-        ("band", 3e-9),
-        ("quiet", 3e-8),
-        ("quiet", 1e-6),
-        ("quiet", 1e-4),
+    for (word, n) in [
+        ("said", 0.3),
+        ("band", 3.0),
+        ("quiet", 30.0),
+        ("quiet", 1e3),
+        ("quiet", 1e5),
     ] {
+        let d = n * eps;
         scenes.push(Scene {
-            name: Box::leak(format!("{word}: a side {d:e} inside the tangent").into_boxed_str()),
+            name: Box::leak(format!("{word}: a side {n} ε inside the tangent").into_boxed_str()),
             base: Part::HalfDisc,
             tool: Part::Slab,
             pose: (([0.0, 0.0, 1.0], 0.0), [25.0 - d, 0.0, -1.0]),
