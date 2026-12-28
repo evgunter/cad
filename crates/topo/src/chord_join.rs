@@ -4949,7 +4949,9 @@ fn arc_curve<T: Real>(body: &Body<T>, he: HalfEdgeKey) -> Option<&geom_brep::Edg
 /// ([`JoinError::RingIslandUnread`]). On a spline wall every edge, and on
 /// the rest a spline edge, is read where the body records that it lies on the
 /// face's surface ([`CertifiedArc::of_side`]), and is unread where it
-/// does not.
+/// does not. A chord just minted along a screw's column is described in the
+/// screw's chart alone and has no row on the face yet, so it is read by how that
+/// column stands to the face's surface ([`CertifiedArc::of_column`]).
 fn run_loop_arcs<T: Decide>(
     body: &Body<T>,
     face: FaceKey,

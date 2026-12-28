@@ -305,8 +305,8 @@ fn image(body: &Body<f64>, edge: EdgeKey) -> Pcurve<f64> {
 /// **A block that notches the wall beside its seam is cut**: the seam
 /// crosses the notch, or stands in it, and a piece that a chord walls off
 /// is bounded by a stretch of the seam. The seam is described on its own wall
-/// and is no section of it, and a ring is homed beside it by the wall's own
-/// chart row. Both hands of the seam and two heights build every operation,
+/// and is no section of it, and a ring is homed beside it by that
+/// description. Both hands of the seam and two heights build every operation,
 /// at the closed form.
 ///
 /// Red against: a reader that takes of a round wall's spline edges only its

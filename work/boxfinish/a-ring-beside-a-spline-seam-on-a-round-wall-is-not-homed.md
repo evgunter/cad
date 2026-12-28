@@ -5,6 +5,7 @@ title: A block's notch that a spline seam crosses on a round wall refuses RingIs
 status: closed
 opened: 2026-12-27
 closed: 2026-12-27
+pr: 11577
 priority: P1
 cost: M
 refs: [a-split-spline-edges-image-stands-a-turn-from-its-pieces]
@@ -51,8 +52,12 @@ intersection's does is not weighed.
 
 ## What reads it
 
-The seam's own chart row, which certifies it on the wall
-(`CertifiedArc::of_side`, `crates/topo/src/ring_path.rs`). The reader asks of an
-arc only that it lies on the face's surface within the band, and the row says
-that of a seam as an intersection's certificate does of a section. All eight
-poses of the table build every operation in every order of the join.
+**PR 11577 cured it on main** (merge fff221fe307): the ring's reader takes a spline edge that is
+described on its own wall (`EdgeDescription::Chart` on the face's surface, `CertifiedArc::of_side`,
+`crates/topo/src/ring_path.rs`). The edge door certified it there, and the reader asks of an
+arc only that it lies on the face's surface within the band.
+
+Run again on main at 19373003e00, all eight poses of the table build all four operations in every
+order of the join (352 of 352), and the volumes add up. Four of the poses, both hands at two
+heights, are held by
+`a_spline_seam_on_a_round_wall_is_cut::a_notch_beside_a_turning_seam_homes_its_rings`.

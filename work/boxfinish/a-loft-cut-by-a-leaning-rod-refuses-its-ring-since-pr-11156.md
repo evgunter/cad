@@ -100,7 +100,7 @@ orders of 19 and built in 11, and the rod's seam turned about did as much. So
 no order is the cure.
 
 `CertifiedArc::of_side` (`crates/topo/src/ring_path.rs`) takes an edge that lies
-on the wall by what the body records of it: a section's description, or the
-side's own chart row. Every operation then builds in every order, with the same
+on the wall by what the body records of it: its description, as a section of
+the wall or in the wall's own chart, or the side's own chart row. Every operation then builds in every order, with the same
 cells and volumes that add up. The three-rectangle loft, `pair-sweep` 50 of
 seed 1 and `pair-sweep` 2 of seed 2 build too.
