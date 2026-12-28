@@ -1,0 +1,32 @@
+# The gate's tip b8ae9aee7e3 (before merge 6), read 2026-12-28: the boss file whole, and TIPS. "refused inside" does not say that a body is valid. Seconds are of a machine that was also compiling.
+test	eps	verdict	seconds	refused inside	bodies asked	seconds in the question	at be8ea023f5	refused inside there
+sweep::all a_closed_conic_in_the_partners_face::a_boss_beside_a_ring_and_over_a_hole	1e-9	pass	0.386		42	0	not in that read (the slow set)	
+sweep::all a_closed_conic_in_the_partners_face::a_boss_inside_a_hole_sharing_a_vertex_beside_the_tip	1e-9	pass	1.751		144	1	red	Budget/Pairs Plane/Cylinder x1
+sweep::all a_closed_conic_in_the_partners_face::a_boss_on_a_plate	1e-9	pass	0.497		91	0	pass	
+sweep::all a_closed_conic_in_the_partners_face::a_boss_on_a_plate_at_interval	1e-9	pass	0.297		11	0	pass	
+sweep::all a_closed_conic_in_the_partners_face::a_boss_over_a_hole_by_pose	1e-9	red	57.129	SecondOrder at Edge Cylinder/Cylinder x2	1456	46	red	Departure at Vertex Plane/Plane x2
+sweep::all a_closed_conic_in_the_partners_face::a_boss_over_a_hole_tangent_to_it_turned	1e-9	pass	51.629		1048	43	red	Departure at Vertex Plane/Plane x2
+sweep::all a_closed_conic_in_the_partners_face::a_boss_over_two_holes_tangent_outside_with_no_vertex_at_either_touch	1e-9	pass	2.602		80	2	pass	
+sweep::all a_closed_conic_in_the_partners_face::a_boss_rim_tangent_to_a_beads_wrap_edge_escalates_before_the_join	1e-9	pass	0.255		4	0	not in that read (the slow set)	
+sweep::all a_closed_conic_in_the_partners_face::a_closed_edge_in_a_cylinder_or_cone_face_holds_every_op	1e-9	pass	0.995		54	0	pass	
+sweep::all a_closed_conic_in_the_partners_face::a_closed_edge_on_a_torus_parallel_holds_every_op	1e-9	pass	20.257		272	16	pass	
+sweep::all a_closed_conic_in_the_partners_face::a_closed_edge_on_a_walls_wrap_edge_holds_every_op	1e-9	pass	3.926		183	2	pass	
+sweep::all a_closed_conic_in_the_partners_face::a_crescents_bodies_read_right_and_pinch_at_one_vertex_pair	1e-9	pass	71.811		516	42	red	Departure at Vertex Plane/Plane x2
+sweep::all a_closed_conic_in_the_partners_face::a_hole_sharing_the_rim_along_an_arc_then_leaving_it_tangent	1e-9	pass	1.582		96	1	pass	
+sweep::all a_closed_conic_in_the_partners_face::a_kept_rim_leaving_along_the_dropped_faces_boundary_cuts_where_it_bends	1e-9	red	0.603	SecondOrder at Edge Cylinder/Cylinder x1	29	0	red	SecondOrder at Edge Cylinder/Cylinder x1
+sweep::all a_closed_conic_in_the_partners_face::a_peg_in_a_pocket_tangent_to_its_rim_builds_its_unions_and_intersections	1e-9	pass	0.931		70	0	pass	
+sweep::all a_closed_conic_in_the_partners_face::a_plug_in_an_annulus_bore	1e-9	pass	0.290		44	0	pass	
+sweep::all a_closed_conic_in_the_partners_face::a_puck_and_its_rounding_ring_unite	1e-9	pass	1.042		12	1	not in that read (the slow set)	
+sweep::all a_closed_conic_in_the_partners_face::a_puck_on_a_torus_parallel_holds_every_op	1e-9	pass	1.688		55	1	pass	
+sweep::all a_closed_conic_in_the_partners_face::a_rim_flush_in_its_partners_top_tangent_inside_builds_or_meets_a_pinned_limit	1e-9	red	0.127	SelfContactUnread EdgeSpanOffPlanes x1	20	0	red	SelfContactUnread  x1
+sweep::all a_closed_conic_in_the_partners_face::a_rim_inside_a_ball_face	1e-9	pass	1.040		106	1	pass	
+sweep::all a_closed_conic_in_the_partners_face::a_tube_through_a_ball_across_its_wrap_edge_builds_every_op	1e-9	no verdict	3600.032	Budget/Decisions Cylinder/Sphere, 3 faces, one body, 2018 s	7	2075	red	Budget/Decisions Cylinder/Sphere x3; Budget/Decisions Sphere/Cylinder x1
+sweep::all a_closed_conic_in_the_partners_face::a_tube_through_a_balls_centre_closes_both_sections_at_its_wrap_edge	1e-9	pass	0.994		30	1	pass	
+sweep::all a_closed_conic_in_the_partners_face::coaxial_equal_cylinders_build_every_op	1e-9	pass	0.224		38	0	not in that read (the slow set)	
+sweep::all a_closed_conic_in_the_partners_face::ellipse_rims_tangent_inside_build_every_op	1e-9	red	0.528	Departure at Vertex Plane/Plane x2	12	0	red	Departure at Vertex Plane/Plane x1; Departure at Vertex Plane/Cylinder x1
+sweep::all a_closed_conic_in_the_partners_face::ellipse_rims_tangent_outside_build_every_op	1e-9	red	89.616	Departure at Vertex Cylinder/Cylinder x2	176	66	red	Departure at Vertex Cylinder/Cylinder x2
+sweep::all a_closed_conic_in_the_partners_face::review3_a_meeting_off_the_carrier_says_so	1e-9	pass	0.080		4	0	not in that read (the slow set)	
+sweep::all a_closed_conic_in_the_partners_face::short_arcs_at_a_crescents_tip	1e-9	red	35.748	Departure at Edge Plane/Plane x2	8	36	red	Budget/Pairs Plane/Cylinder x1
+sweep::all a_closed_conic_in_the_partners_face::short_arcs_at_a_turned_tip_at_the_finest_band	1e-9	red	35.052	Departure at Edge Plane/Plane x2	8	35	red	Budget/Pairs Plane/Cylinder x1
+sweep::all a_closed_conic_in_the_partners_face::the_fallback_cuts_a_closed_rim_beside_a_ring	1e-9	pass	0.090		14	0	not in that read (the slow set)	
+editor-core::all intent_s6_e_traced_on_a_face::a_boss_traced_on_a_hole_drilled_through_the_same_chart_proves	1e-9, 1e-6, 1e-12	red at each	3; 17; 2	Departure at Vertex Plane/Plane x1 at each			red	Departure at Vertex Plane/Plane x1
