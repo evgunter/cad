@@ -5716,6 +5716,10 @@ failure-output = "immediate-final"
 #    0.81 s  sweep::all an_edges_record_follows_a_parted_face::each_half_of_a_parted_edge_cites_its_own_decisions_in_every_order (hosted gate, alone)
 #    0.27 s  topo boolean::solid_pairs::solid_pairs_rows::a_later_pair_holds_the_census_that_a_clear_one_read_first (hosted gate, alone)
 #    0.25 s  sweep::all an_edges_record_follows_a_parted_face::a_plate_cut_at_two_corners_on_its_side_is_one_body_in_every_order (hosted gate, alone)
+# A cone face's window (this box, dev, alone; the sweep row at opt 1, beside another build):
+#    2.0 s  topo clearance::cone_window_rows::a_cone_window_holds_its_face_and_ends_where_it_does
+#    0.27 s  topo clearance::cone_window_rows::a_brick_at_either_end_of_a_cones_window_is_never_read_clear
+#    0.32 s  sweep::all band_closed_mixed_chain_shapes::two_quarter_cones_a_thin_strip_apart_are_embedded
 # A wall's slab against a face, on every closed channel at three ε and on a donut in 72 poses (this box, dev, beside another lane's build):
 #    5.1 s  topo chart_region::inf_arms::a_face_on_a_walls_seam_is_read_against_the_wall_as_a_slab_at_every_eps
 #   10.2 s  sweep::all a_loop_round_its_wall_bounds_no_chart_region::every_pose_of_a_quadrant_pad_from_a_donuts_seam_answers_right

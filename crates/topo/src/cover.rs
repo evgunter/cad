@@ -3909,7 +3909,7 @@ mod chart_window_slack_rows {
                     for a in [0.0, 1e-9, 0.5 * last, 0.99 * last] {
                         let what =
                             format!("alpha {alpha}, held {from} up, slants {v:?}, allowance {a}");
-                        let w = window(v, a).unwrap_or_else(|| panic!("{what}: inside the guards"));
+                        let w = window(v, a).expect(&what);
                         let u = w.u.expect("a cone reads its u").turn.window();
                         assert!(w.v.is_none() && u.lo <= 1.0 && 2.0 <= u.hi, "{what}: {u:?}");
                         let at = |u: f64, v: f64| [v * sin * u.cos(), v * sin * u.sin(), v * cos];
