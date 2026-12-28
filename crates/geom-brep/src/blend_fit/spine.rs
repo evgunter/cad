@@ -267,7 +267,7 @@ impl Band {
             (k.powi(2) + l.powi(2)).sqrt()
         };
         let cos = self.supports[0].normal(s).dot(self.supports[1].normal(s));
-        let sigma = (1.0 - cos.abs()).sqrt() - curving(room) * away;
+        let sigma = (1.0 - cos.abs()).sqrt() - curving(0.0) * away;
         let near = 2.0 * core::f64::consts::SQRT_2 * away / sigma;
         sigma > 0.0 && near <= room && curving(near) * near / sigma <= 0.5
     }

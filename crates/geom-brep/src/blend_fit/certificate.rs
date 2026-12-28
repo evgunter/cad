@@ -95,14 +95,15 @@
 //! square to `nᵢ`, on the side described, `(p − s)·z > 0` with room for
 //! every difference above, and the plane square to the edge crosses the
 //! support at distance `d` from `s` once on each side, which is asked in
-//! every cell ([`super::support::Support::one_foot_each_side`]). The section and
-//! the described segment are both straight, so the fit is within
-//! `max aᵢ` of the band and the band of the fit.
+//! every cell ([`super::support::Support::one_foot_each_side`]). The
+//! section and the described segment are both straight, so the fit is
+//! within `max aᵢ` of the band and the band of the fit.
 //!
 //! # Once along the band
 //!
-//! With `T = n₁ × n₂`, `(s − c)·T(c) = 0`, so `s'·T = c'·T − (s − c)·T'`, and `s'` is a
-//! multiple of the spine's tangent, on each cell. Where `|c'·T| > η|T'|`
+//! With `T = n₁ × n₂`, `(s − c)·T(c) = 0`, so
+//! `s'·T = c'·T − (s − c)·T'`, and `s'` is a multiple of the spine's
+//! tangent, on each cell. Where `|c'·T| > η|T'|`
 //! on every cell, with one sign for all of them, `s` runs one way along
 //! its branch and never stops. The sign is asked of every cell because
 //! `c'` may jump at a triple knot, which a fit may have: there `s` is
@@ -119,11 +120,11 @@
 //!
 //! Along the straight line from a point of `c` to the witness, `τ` long,
 //! each `|fᵢ|` grows by at most `τ` and each gradient turns by at most
-//! `κᵢτ`, which `σ` is charged beside `βᵢ`. Where the contraction still holds with that much more to
-//! absorb, its fixed point goes continuously from `s` to the spine point
-//! beside the witness, so the two are on one branch. The witness has to
-//! stand beside the stretch that was fitted: the certificate reads no
-//! more of the branch than that.
+//! `κᵢτ`, which `σ` is charged beside `βᵢ`. Where the contraction still
+//! holds with that much more to absorb, its fixed point goes continuously
+//! from `s` to the spine point beside the witness, so the two are on one
+//! branch. The witness has to stand beside the stretch that was fitted: the
+//! certificate reads no more of the branch than that.
 //!
 //! # What it does not say
 //!
