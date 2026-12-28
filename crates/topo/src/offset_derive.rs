@@ -1704,6 +1704,8 @@ pub(crate) fn continuing_at<T: geom::StoresFoot>(
             };
             let back = its_back != old_back;
             let cosine = along(if back { -tangent } else { tangent }, d);
+            // question-mark: not-a-search — it ends this component's own reading, which is kept
+            // beside it, and every component is read; shown_nearest takes one from them all.
             let sense = decide(OffsetDeriveRead::SectionSense, Margin::of(cosine), band)
                 .map_err(Escalation::erased)?;
             Ok(Ok((sense == Sign::Positive).then_some(back)))
