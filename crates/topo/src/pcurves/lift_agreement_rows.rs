@@ -46,7 +46,9 @@ fn equator_from_b() -> Curve3<f64> {
 fn quarter(vertex_at_pole: bool) -> Body<f64> {
     let tol = Tol::witness();
     let g = great_xz();
-    let arc = |from: f64, to: f64| EdgeCurveSpec::arc_of_circle(g.clone(), from, to).unwrap();
+    let arc = |from: f64, to: f64| {
+        EdgeCurveSpec::arc_of_circle(geom_brep::StatedCurve::new(g.clone()), from, to).unwrap()
+    };
     let mut body = Body::<f64>::new();
     let start = body.mvfs(g.eval(0.0), geom_brep::FaceSense::ALONG).unwrap();
     body.set_face_surface(
@@ -92,7 +94,8 @@ fn quarter(vertex_at_pole: bool) -> Body<f64> {
             he1: last_minus,
             he2: first_plus,
         },
-        EdgeCurveSpec::arc_of_circle(equator_from_b(), 0.0, PI).unwrap(),
+        EdgeCurveSpec::arc_of_circle(geom_brep::StatedCurve::new(equator_from_b()), 0.0, PI)
+            .unwrap(),
         FaceSurface::Inherit,
         tol,
     )
@@ -271,7 +274,7 @@ fn pole_cap() -> Body<f64> {
         MefSite::Lone {
             r#loop: start.r#loop,
         },
-        EdgeCurveSpec::arc_of_circle(circle, PI, 3.0 * PI).unwrap(),
+        EdgeCurveSpec::arc_of_circle(geom_brep::StatedCurve::new(circle), PI, 3.0 * PI).unwrap(),
         FaceSurface::Inherit,
         tol,
     )
@@ -347,7 +350,7 @@ fn a_spur_leaving_the_pole_mints_its_rows() {
         .mev(
             MevSite::Fan { he1: he, he2: he },
             spur.eval(PI + 1.0),
-            EdgeCurveSpec::arc_of_circle(spur, PI, PI + 1.0).unwrap(),
+            EdgeCurveSpec::arc_of_circle(geom_brep::StatedCurve::new(spur), PI, PI + 1.0).unwrap(),
             tol,
         )
         .unwrap_or_else(|e| panic!("the spur from the pole: {e:?}"));

@@ -17,38 +17,21 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use crate::common::germ_pair::{cyl, spin};
-use sweep::ExtrudeSide;
 
-use geom_core::{Band, Point2, Point3, Tol, Vec3};
-use profile::{ProfileLoop, RawLoop};
-use sweep::test_support::finished;
+use geom_core::{Band, Point3, Tol, Vec3};
+use sweep::test_support::{corners, finished};
 use topo::{AtRestBody, Body, SolidContainment};
 
 /// The spins at which the rim arc meets the outside root first.
 const SPINS: [f64; 3] = [0.0, 0.3, 3.0];
 
 fn boxed(x: (f64, f64), y: (f64, f64), z: (f64, f64)) -> Body<f64> {
-    let lp = ProfileLoop::polygon([
-        Point2::new(x.0, y.0),
-        Point2::new(x.1, y.0),
-        Point2::new(x.1, y.1),
-        Point2::new(x.0, y.1),
-    ]);
-    let plane = profile::SketchPlane::xy_at(Point3::new(0.0, 0.0, z.0));
-    let vp = profile::Profile::new(plane, vec![lp])
-        .validate(Tol::witness())
-        .expect("the box profile validates");
-    sweep::extrude(
-        &vp,
-        sweep::Extrusion::Distance {
-            depth: z.1 - z.0,
-            side: ExtrudeSide::Along,
-        },
+    sweep::test_support::prism_at(
+        corners(&[(x.0, y.0), (x.1, y.0), (x.1, y.1), (x.0, y.1)]),
+        z.0,
+        z.1 - z.0,
         Tol::witness(),
     )
-    .expect("the box extrudes")
-    .body
-    .into_body()
 }
 
 fn volume(b: &topo::AtRestBody<f64>) -> f64 {

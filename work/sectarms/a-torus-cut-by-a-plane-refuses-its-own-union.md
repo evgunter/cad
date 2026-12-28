@@ -30,3 +30,19 @@ Built in part (ii) of the lane for a ball cut by a rod
 Done when the section reads the glue's record as the vertex-pair reader
 does, and the torus's union builds at the torus's own volume at ε 1e-6,
 1e-9 and 1e-12.
+
+## Read 2026-12-26 (nothing run)
+
+Does the vertex-on-plane section still measure an edge the glue decided? By
+reading, not at this reader: `vertex_on_plane`
+(`crates/topo/src/boolean/reduce.rs`), which `read_on_plane` calls, asks
+`vertex_on_shared_carrier` first and answers `Zero` by the glue
+(`OnFace::Glue`) before any section or bend is read.
+
+- That agrees with
+  `work/splice/a-cut-torus-united-with-its-other-half-finds-no-ray-to-read-its-face.md`,
+  which says that the stop at `ConicBendRead::Bend` went with PR 10706 and
+  records the later ones, at `x = 1.5` too (`SeamUnspanned`).
+- So the first half of "Done when" is likely met. The second, the union
+  building at three ε, is that row's own "Done when", and the two rows likely
+  track one remaining defect. The later stop is in `describe_edges`.

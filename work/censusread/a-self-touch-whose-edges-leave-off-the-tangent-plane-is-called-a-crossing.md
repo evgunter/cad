@@ -140,3 +140,23 @@ it, so it lies within ε of both floors.
 
 PRs 10301 and 10384 edit `link.rs` too, and neither covers this (their lane,
 from the code).
+
+## Read 2026-12-26 (nothing run)
+
+Is the order of reading above still the code? On main today, yes, though the
+lines have moved (`crates/topo/src/link.rs`, `link/second_order.rs`):
+
+- `rest::first_order` still passes a bound at `Some(Positive | Negative)` from
+  `link.cone.side`, before `place` and `kept_bound` run. No edge key is
+  compared before that `continue`.
+- The structure is at hand. Each `Bound` has its `edge`, and
+  `Bound::kept_with` says "one edge, or two lines on one line". But `pair` in
+  `second_order.rs` calls it only in `close`, after `held` has already asked
+  `on_ray` of the two rays, so a shared edge whose rays read off the plane
+  never gets there.
+- `rest::sectors_material` reads `link.cone.side` of raw rays and pieces, and
+  uses no `Bound` at all in its crossing and through-ray loops.
+
+So the shared edge has to be known in three places: before the `side` read in
+`first_order`, before `on_ray` in `held`, and in `sectors_material`, whose
+sectors would need their bounds handed in from `link.faces`.

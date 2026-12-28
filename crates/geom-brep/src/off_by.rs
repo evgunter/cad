@@ -106,7 +106,10 @@ pub fn image_off<T: geom_core::Certifies + geom_core::CertifiedBounds>(
     let (distance, _) = geom_core::k_stats::detached(|| {
         crate::pcurve_cache::projected_image_distance(&image, span, &carrier, &surface, band, lane)
     });
-    distance.map_or(OffBy::Pass, OffBy::enclosed)
+    let ends = distance.ok().and_then(geom_core::Held::ends);
+    ends.map_or(OffBy::Pass, |d| {
+        OffBy::enclosed(Interval::from_bounds(d.lo(), d.hi()))
+    })
 }
 
 #[cfg(test)]

@@ -2,11 +2,11 @@
 id: a-mould-draft-cannot-be-applied
 kind: issue
 title: no draft: a part's walls cannot be tilted for a mould
-status: parked
+status: closed
 opened: 2026-12-23
 priority: P0
 cost: H
-blocked_on: [the-viewer-has-a-draft-tool]
+closed: 2026-12-24
 ---
 
 Draft tilts selected walls a small angle away from a pull direction, so a
@@ -27,3 +27,10 @@ one lands.
 
 A box, and a box with a pocket, draft at 2° from a chosen neutral plane,
 match their closed-form volumes, and can be filleted afterwards.
+
+## Closed
+
+By its three units: `the-kernel-tilts-plane-walls-about-a-neutral-plane`,
+`a-document-and-python-draft-a-parts-walls` and
+`the-viewer-has-a-draft-tool`. What DR1 to DR6 ask for beyond them is the
+table at the top of `docs/DRAFT-DESIGN.md`.

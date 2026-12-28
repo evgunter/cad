@@ -23,3 +23,8 @@ it, is then not tested.
 
 The cause is unknown and the row is not bisected. If the wall now keeps its
 expressions, the row needs another document that mints.
+
+## 2026-12-25 (GREEN, lane B, PR 11220)
+
+The same red as BOXFINISH's `main-red-the-holed-slabs-wall-mints-no-value-without-an-expression`,
+which holds the pin: it turns at PR 10346's merge `d87b4626929` (bisected).

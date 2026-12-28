@@ -92,7 +92,7 @@ fn row_doc_with(label: &str, with_union: bool) -> Row {
         Node::Union {
             members: Bodies::Spelled(vec![
                 Spell::One(BodyRead::plain(Operand::Node(plate))),
-                Spell::All(BodyRead::plain(Operand::Node(row))),
+                Spell::all(BodyRead::plain(Operand::Node(row))),
             ]),
         },
     );
@@ -113,7 +113,7 @@ fn load_edited(
     f: impl FnOnce(&mut serde_json::Value),
 ) -> Result<ProfileDoc, editor_core::persist::PersistError> {
     let text = editor_core::persist::save(doc, Tol::witness()).unwrap();
-    let (head, body) = text.split_once('\n').unwrap();
+    let (head, body) = crate::wire::header_and_body(&text);
     let mut v: serde_json::Value = serde_json::from_str(body).unwrap();
     f(&mut v);
     editor_core::persist::load(

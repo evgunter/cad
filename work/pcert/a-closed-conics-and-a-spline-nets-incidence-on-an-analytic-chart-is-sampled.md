@@ -142,3 +142,25 @@ So C2's "limbs 1 and 2 are owed by every carrier" (`crates/geom-brep/README.md`)
 does not hold on this arm, and tier 3 keeps an edge as on both its faces'
 surfaces only where it is described as an `Intersection`
 (`Tier3Facts::on_surface`).
+
+**How far such a conic can pass** (2026-12-26, computed, no body built). On the
+`OnPair` arm the nine samples of a full turn are 45° apart. A deviation of ε at
+the worst sample can then reach `1/cos(π/8)`, 1.08ε, between them where it goes
+once round the turn, and `√2`, 1.41ε, where it goes twice. A shorter arc is
+sampled closer. Tier 3 reads it again, on a plane by check 5 and on a curved face
+by its row's envelope, so this is a body before its finish.
+`topo::SolidSeparation::of` states tier 3 as its precondition for this reason
+(PR 11734).
+
+## Read 2026-12-26 (nothing run)
+
+Can the net's bounded read serve a conic or a spiric as it stands? Half of it.
+`limb2_offset_sup` (`pcurve_cache.rs`) takes every carrier kind, a closed form
+through its certified enclosing net, and `within_band::stages` already calls it
+for the edge certificate's analytic operands (`edge_nurbs.rs`). `read_net_bound`
+does not: it asserts `CurveKind::Nurbs`, and its caller
+`certify::analytic_chart_bound` answers `None` for any other class.
+`within_band::stages` also reads the cheap closed forms first
+(`closed_form_lies`: a coaxial or meridian circle on a torus, a conic on a
+quadric or a parallel plane) and takes the enclosure only past them. So the cost
+left unmeasured above falls likely on the poses outside those shapes alone.

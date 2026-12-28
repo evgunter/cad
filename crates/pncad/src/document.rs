@@ -88,7 +88,8 @@
 // arm can name what it caught; `LoftFault` is the same for
 // `EditError::LoftShape`. `SectionId` and `SectionIdFault` are the same
 // pair for `DocEdit::SetLoftSections` and
-// `EditError::SectionIdsRefused`; `BoundShapeFault` for
+// `EditError::SectionIdsRefused`, and `StrutId` and `StrutIdFault` for
+// its match's struts; `BoundShapeFault` for
 // `EditError::BoundShape`.
 // `AuthoredStep` is how an author who recorded a step reaches its id
 // and its pieces (`ProfileProgram::step`, `ProfileProgram::piece`) and
@@ -99,7 +100,8 @@ pub use editor_core::{
     Applied, AttrKind, BoundShapeFault, CarryForwardDoor, Doc, DocEdit, EditError, EditRecord,
     LoftFault, Maintenance, MaintenanceNet, MetaVersionError, NameCarrier, PathFault,
     ProductReadFault, ProgramRefusal, Recorded, Recording, SectionId, SectionIdFault, SlotValue,
-    StepId, StepIdFault, StraySeat, Took, apply, apply_replayed, slot_admits,
+    StepId, StepIdFault, StraySeat, StrutId, StrutIdFault, Took, apply, apply_replayed,
+    slot_admits,
 };
 // `OperandRead` is the element of `Doc::operand_reads`, and `ReadIndex`
 // what `Doc::read_index` answers: what a node reads, and what reads it.
@@ -137,6 +139,9 @@ pub use editor_core::{Answered, Moved, TakeOverOutcome, Taken, TakenOver, take_o
 // field is an
 // `Operand` read, written at an `OperandSlot` (a `SlotId::Operand`)
 // that admits a `SlotKind`; `DocEdit::SetParam` writes a `SlotValue`.
+// `straight` is the slide of an extrude that does not lean, and
+// `extrude_translation` where an extrude's far end stands, however its
+// depth and slant were written.
 // A placement copies one source; a read of one member of a `⊔` (an
 // instance's copy of a part's product, say) is a pick of it. A
 // placement's constraints are addressed by their `ConstraintId`.
@@ -145,14 +150,15 @@ pub use editor_core::{Answered, Moved, TakeOverOutcome, Taken, TakenOver, take_o
 // the indices an expression reaches (`Doc::expr_reach`) and each member's
 // environment (`Doc::member_envs`) are what a reader of one evaluates in.
 pub use editor_core::{
-    Axis3, Binders, Bodies, BodyRead, ConstraintId, InputFault, ListFault, LoftSection, MintId,
-    Node, Operand, OperandSlot, OutputPort, PortKind, RecipeNodeId, SlotDimension, SlotId,
-    SlotKind, Spell, StationMove, TubeWindow,
+    Axis3, Binders, Bodies, BodyRead, ConstraintId, InputFault, ListFault, LoftMatch, LoftSection,
+    LoftStrut, LoftStrutEnd, MintId, Node, Operand, OperandSlot, OutputPort, PortKind,
+    RecipeNodeId, ScrewExtent, ScrewStance, SeatRead, SlotDimension, SlotId, SlotKind, Spell,
+    StationMove, SweepMotion, TubeWindow, extrude_translation, key_covers, straight,
 };
 // The line of its profile a revolve turns about (`Operand::Pose2`): along
 // a straight piece, or the x or y axis moved, its numbers addressed by
 // `SlotId::AxisLine`.
-pub use editor_core::{DrawnPiece, LineFault, LineMove, Pose2Def, SketchAxis};
+pub use editor_core::{DrawnPiece, LineFault, LineMove, LineReader, Pose2Def, SketchAxis};
 pub use editor_core::{
     Index, IndexFault, IndexSeat, KeptMember, MemberAt, MemberCountFault, MemberEnv, Reached,
     SourceFault, YieldsFault,
@@ -323,6 +329,8 @@ pub use editor_core::DocParamField;
 // is no `Evaluation`: it is `Underway`, in which a node has its result or
 // is `Owed` it, and `Halted` says what stopped it. `PriorRun` is what
 // `evaluate` takes results over from: either of the two.
+// `evaluate_seen` keeps the `Underway` in a `RunWatch`, to be looked at
+// from another thread as the run goes.
 // `Stand`/`NodeValue` complete
 // the result vocabulary: `Evaluation::stand`, `Evaluation::stands` and
 // `Evaluation::node_error` answer in these types, so failed and
@@ -343,13 +351,15 @@ pub use editor_core::DocParamField;
 // there too) is the only way a pose direction is rejected.
 // `PathSweepRefusal` rides with `NodeErrorKind`: it is the payload of
 // its `PathSweep` arm, and `PathPlace` is where along the path its
-// `Build` arm refused.
+// `Build` arm refused. `ScrewSweepRefusal` is the `ScrewSweep` arm's.
 // `NodeRefusal` rides with `NodeErrorKind` for the same reason: it is
 // what `MateFault::PlacerRefused` and `EditError::PlacementAxis` carry
 // an evaluation refusal in, so a consumer can match either variant but
 // not read the cause out of it without naming the wrapper (the
 // prelude's `BlendKind` rule — the discriminant crosses with the
 // refusal).
+// `StrutFault` and `SkinSection` ride with `NodeErrorKind`: the payloads of
+// its `LoftStrut` and `Skin` arms.
 // `CarriedChain`, `CarriedLevel` and `CarriedIn` ride with it: they are
 // `NodeErrorKind::carried_chain`'s answer, the one reading of which
 // refusal a failure carries and which document its node is in.
@@ -369,6 +379,8 @@ pub use editor_core::DocParamField;
 // `NodeErrorClass` rides with `NodeErrorKind`: it is `NodeErrorKind::class`'s
 // answer, the refusal's class a consumer can clone, compare and hash where
 // the refusal itself cannot be.
+// `LeftOutFault` rides with `NodeErrorKind`: it is `MemberLeftOut`'s
+// `fault`, why a list cannot leave a member out.
 // `StepTurns` rides with `NodeErrorKind`: it is `FullRangeStep`'s
 // `turns`, how the copies of a step a turn or more would land.
 // `Site`, `SiteEntry`, `SiteOn`, `SiteOperand`, `SiteName`, `NotNamed` and `NaryAt`
@@ -387,16 +399,18 @@ pub use editor_core::{
     BooleanValue, CancelToken, CarriedChain, CarriedIn, CarriedLevel, DECLARE_A_CUSP,
     DEFAULT_MEMBER_BUDGET, DirectionRefusal, EvalCounters, EvalOptions, Evaluation, Failure,
     FailureLever, FamilyBodies, FamilyPlace, FamilyResult, Framed, Halted, Held, HeldVersion,
-    Mispaired, NodeError, NodeErrorClass, NodeErrorKind, NodeRefusal, NodeStanding, NodeValue,
-    NotStanding, Owed, PathPlace, PathSweepRefusal, PoseValue, PriorRefusal, PriorRun, SplitSide,
-    Stand, StoodBy, Stop, Stopped, Underway, ValuePayload, WrittenUnits, evaluate,
-    failure_notation,
+    KeptResults, LeftOutFault, Mispaired, NodeError, NodeErrorClass, NodeErrorKind, NodeRefusal,
+    NodeStanding, NodeValue, NotStanding, Owed, PathPlace, PathSweepRefusal, PathValue, PoseValue,
+    PriorRefusal, PriorRun, RunOf, RunWatch, ScrewSweepRefusal, SkinSection, SplitSide, Stand,
+    StoodBy, Stop, Stopped, StrutFault, Underway, ValuePayload, WrittenUnits, evaluate,
+    evaluate_kept, evaluate_seen, failure_notation,
 };
 // `WorkAllowance` is `EvalOptions::allowance`'s type, and `Capped` what
 // `NodeErrorKind::capped` answers: a run that ran out at one allowance
-// and the one that asks again are both stated with these.
+// and the one that asks again are both stated with these. `WorkNeed` is
+// what `Evaluation::work_need` answers.
 pub use editor_core::{NaryAt, NotNamed, Site, SiteEntry, SiteName, SiteOn, SiteOperand};
-pub use geom_core::{WorkAllowance, descent::Capped};
+pub use geom_core::{WorkAllowance, WorkNeed, descent::Capped};
 // What a failed profile wrote, kept beside its refusal (`Evaluation::written`).
 pub use editor_core::{WrittenLoop, WrittenLoops, WrittenPlace};
 // `ComputingTwist` is `EvalOptions::computing_twist`'s type, the second
@@ -428,7 +442,7 @@ pub use editor_core::{Carry, Citing, Piece, Pieces};
 // version constant to carry either.
 pub use editor_core::{
     NonFiniteSite, OutputFault, PersistError, REGENERATE_RECOURSE, SectionIdBreak,
-    SelectionBodyFault, SnapshotError, load, load_refusal_said, save,
+    SelectionBodyFault, SnapshotError, StrutIdBreak, load, load_refusal_said, save,
 };
 
 // A refusal's two renderings: under its stage word (`Display`), and as
@@ -475,17 +489,16 @@ pub use editor_core::{
 #[cfg(debug_assertions)]
 pub use editor_core::gathers_on_this_thread;
 
-// Instantiated parts. `Frame` is the rigid motion a placement solves
-// to;
-// `PartResolver` is the document seam evaluation crosses to reach a
+// Instantiated parts. `rotate_then_translate` and its twin by a fraction
+// of a turn write a rigid motion as an author does; `PartResolver` is the document seam evaluation crosses to reach a
 // referenced document, `ResolveFailure`/`ResolveFault` its classified
 // refusal, and `PartFault` the evaluation-side cause an
 // `InstantiatePart` node reports. `product_named` is the gather that
 // carries the product's stable names — what an instance's own names
 // are minted from.
 pub use editor_core::{
-    AxisRefusal, Frame, FrameFault, PartFault, PartResolver, ResolveFailure, ResolveFault,
-    product_named,
+    AxisRefusal, PartFault, PartResolver, PlacementRefusal, ResolveFailure, ResolveFault,
+    product_named, rotate_by_turns_then_translate, rotate_then_translate,
 };
 
 // Mates: a placement's constraints (`Constraint`, addressed by a
@@ -542,6 +555,11 @@ pub use editor_core::LeverRefusal;
 /// beside slides along picked directions: what a row along a read
 /// direction is written across ([`crate::pattern::linear_pattern`]).
 pub use editor_core::mate::slides_across;
+/// The one mate that says what several say together, and the finer pose
+/// two reads make (D10 `[variables.poses]`).
+pub use editor_core::mate::{FinerOrder, NoFinerMate, Paired, finer_mate, finer_pose};
+/// How a sensed mate reads its sides reversed ([`MateFault::Reversed`]).
+pub use editor_core::mate::{RefusedFlips, Reversal};
 pub use editor_core::{
     Composing, Constraint, ConstraintKind, Coord, FrameMove, Mate, MateFault, MateRef, MateSense,
     MateSide, Mating, Member, NoChartWhy, OVERCONSTRAINED_RECOURSE, Orientation, PinRefusal,
@@ -598,8 +616,8 @@ pub use editor_core::{
 // `InterfaceCrossing::Mate`.
 pub use editor_core::{
     FlattenError, FlattenOutcome, InlineError, InlineOutcome, InterfaceCrossing, InterfaceRecord,
-    NamedUncarried, NodeMap, SectionMap, SplitError, SplitOutcome, StepMap, Uncarried, flatten,
-    inline, split,
+    NamedUncarried, NodeMap, SectionMap, SplitError, SplitOutcome, StepMap, StrutMap, Uncarried,
+    flatten, inline, split,
 };
 
 // The pin-update door. `DocEdit`'s
@@ -672,9 +690,9 @@ pub use topo::coincidence;
 // `LoopWrittenAt`; `WrittenAtFault` refuses a map built by hand), which
 // the step-edges door reads its records through.
 pub use editor_core::{
-    CanonicalSegment, DrawnOn, LoopProgram, LoopWrittenAt, ProfileDoc, ProfileProgram,
-    ProgramArcData, ProgramResolveFault, ProgramStep, ProgramTarget, RecordedNotation,
-    RecordedProgramError, ResolvedProgram, StepArg, StepSegmentsError, TraceCrossing, TracePassage,
-    TraceRefusal, TraceSense, TraceStepFault, WrittenAt, WrittenAtFault, WrittenLoopFault,
-    resolve_loops, resolve_written_loops,
+    CanonicalSegment, DrawnOn, LoopEntry, LoopProgram, LoopWrittenAt, ProfileDoc, ProfileProgram,
+    ProgramArcData, ProgramDirectedTarget, ProgramDirection, ProgramResolveFault, ProgramStep,
+    ProgramTarget, RecordedNotation, RecordedProgramError, ResolvedProgram, StepArg,
+    StepSegmentsError, TraceCrossing, TracePassage, TraceRefusal, TraceSense, TraceStepFault,
+    WrittenAt, WrittenAtFault, WrittenLoopFault, resolve_loops, resolve_written_loops,
 };

@@ -531,7 +531,7 @@ fn a_cusp_corner_is_read_one_order_down() {
                         circle.eval(core::f64::consts::FRAC_PI_4),
                     ),
                 },
-                carrier: circle,
+                carrier: geom_brep::StatedCurve::new(circle),
                 param_start: 0.0,
                 param_end: core::f64::consts::FRAC_PI_2,
             },
@@ -661,7 +661,7 @@ fn pinched_lamina() -> (Body<f64>, [FaceKey; 2], [EdgeKey; 2]) {
             after(right.he_minus),
             d,
             geom_brep::EdgeCurveSpec::arc_of_circle(
-                circle,
+                geom_brep::StatedCurve::new(circle),
                 core::f64::consts::FRAC_PI_6,
                 2.0 * core::f64::consts::FRAC_PI_3,
             )
@@ -780,7 +780,7 @@ fn a_face_left_of_an_edge_ends_at_the_first_edge_back() {
     let (x, y, z) = (Vec3::unit_x(), Vec3::unit_y(), Vec3::unit_z());
     let way = |u: Vec3<f64>| {
         let reach = geom_brep::LeverBounds::Exact(geom_core::test_support::fixture_lever(1.0));
-        Dir::at(geom_core::UnitVec3::squared(u), reach)
+        Dir::at(geom_core::UnitVec3::along(u), reach)
     };
     let none = Vec3::zero();
     let read = |back: Vec3<f64>, bend| {
@@ -871,7 +871,12 @@ fn arc_on(
     };
     let axis = if turn(axis) < 0.0 { -axis } else { axis };
     geom_brep::EdgeCurveSpec::arc_of_circle(
-        geom::Curve3::circle(center, axis, geom_core::Size::fixture(radius), u),
+        geom_brep::StatedCurve::new(geom::Curve3::circle(
+            center,
+            axis,
+            geom_core::Size::fixture(radius),
+            u,
+        )),
         0.0,
         turn(axis),
     )

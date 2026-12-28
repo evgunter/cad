@@ -57,14 +57,14 @@ fn framed_circle(
 }
 
 pub(super) fn cone(half_angle: f64) -> Surface<f64> {
-    Surface::Cone {
-        frame: geom::Frame::new(
+    Surface::Cone(geom::Cone::at_apex(
+        geom::Frame::new(
             Point3::new(0.3, -0.2, 0.5),
             Vec3::new(0.2, 0.1, 1.0).normalize(),
             Vec3::new(1.0, 0.0, -0.2).normalize(),
         ),
-        half_angle: geom::HalfAngle::fixture(half_angle),
-    }
+        geom::ConeSlope::fixture_half_angle(half_angle),
+    ))
 }
 
 pub(super) fn torus(major: f64, minor: f64) -> Surface<f64> {
@@ -296,10 +296,10 @@ fn a_cone_circle_that_is_no_rim_certifies_through_the_projected_lane() {
             let Some(form) = carrier_harmonic(&carrier) else {
                 unreachable!("a circle has a harmonic form")
             };
-            let Surface::Cone { frame, .. } = surface else {
+            let Surface::Cone(cone) = surface else {
                 unreachable!("a cone")
             };
-            let axis = frame.axis();
+            let axis = cone.axis();
             assert!(
                 harmonic_sup_scalar(form.a.dot(axis), form.b.dot(axis)) > band().escalate(),
                 "{what}: the tilt reads definite"
@@ -496,7 +496,7 @@ pub(super) fn lemma_envelopes(
         None::<geom_core::NoLane>,
         crate::pcurve_cache::Parts::Each(crate::pcurve_cache::projected::INCIDENCE_CUTS),
     )?;
-    Ok((terms.total(), terms_i.total().hi()))
+    Ok((terms.total().hi(), terms_i.total().hi()))
 }
 
 /// A circle definitely off its chart ends as its incidence read before
@@ -558,12 +558,10 @@ fn form_at<T: Real>(surface: &Surface<T>, p: Point3<T>) -> T {
             let (_, rho, _) = split(origin, axis);
             (rho - radius.get()) * (rho + radius.get())
         }
-        Surface::Cone {
-            frame, half_angle, ..
-        } => {
-            let (apex, axis) = (frame.origin(), frame.axis());
+        Surface::Cone(cone) => {
+            let (apex, axis) = (cone.apex(), cone.axis());
             let (_, rho, h) = split(apex, axis);
-            let (sa, ca) = half_angle.sin_cos();
+            let (sa, ca) = cone.slope().sin_cos();
             (rho * ca - h * sa) * (rho * ca + h * sa)
         }
         Surface::Sphere { frame, radius, .. } => {
@@ -634,10 +632,10 @@ fn the_form_bound_covers_the_form_enclosed_at_interval() {
             }
         }
         for (alpha, h) in [(0.003, 1e-4), (1.567, 1e-4), (0.6, 2.0)] {
-            let surface = Surface::Cone {
-                frame: geom::Frame::new(at, axis, u_ref),
-                half_angle: geom::HalfAngle::fixture(alpha),
-            };
+            let surface = Surface::Cone(geom::Cone::at_apex(
+                geom::Frame::new(at, axis, u_ref),
+                geom::ConeSlope::fixture_half_angle(alpha),
+            ));
             rows.push((
                 format!("cone α {alpha}, h {h:e}, far {far}"),
                 surface.clone(),
@@ -705,21 +703,16 @@ fn the_form_bound_covers_the_form_enclosed_at_interval() {
 /// value times its `per`, against the exact rational
 /// `cos²α·|⊥q|² − sin²α·(q·â)²` of the stored inputs, `q = C(θ) − apex`
 /// summed from the stored centre with the scalar's own `(cos θ, sin θ)`
-/// read as exact (`v = n × u` exactly), and `cos²α`, `sin²α` of the
-/// stored half-angle itself (`exact_q::sin_cos`): an enclosure's ends
-/// would demand of the bound the enclosure's own width. Returned with
+/// read as exact (`v = n × u` exactly), and `cos²α = 1/(1 + k²)`,
+/// `sin²α = k²·cos²α` of the stored slope `k`, rational in it. Returned with
 /// the widest bound read.
 pub(super) fn cone_form_within(surface: &Surface<f64>, carrier: &Curve3<f64>) -> (bool, f64) {
     use crate::exact_q::Q;
-    let Surface::Cone {
-        frame: carrier_frame,
-        half_angle,
-        ..
-    } = *surface
-    else {
+    let Surface::Cone(cone) = *surface else {
         unreachable!("a cone row")
     };
-    let (apex, axis) = (carrier_frame.origin(), carrier_frame.axis());
+    let slope = cone.slope();
+    let (apex, axis) = (cone.apex(), cone.axis());
     let Some(conic) = carrier.conic() else {
         unreachable!("a circle row")
     };
@@ -729,7 +722,7 @@ pub(super) fn cone_form_within(surface: &Surface<f64>, carrier: &Curve3<f64>) ->
             origin: apex,
             dir: geom::stated_direction(axis),
         },
-        half_angle.get(),
+        slope,
     );
     let frame = conic.frame();
     let (a, b) = conic.semi_axes();
@@ -748,8 +741,10 @@ pub(super) fn cone_form_within(surface: &Surface<f64>, carrier: &Curve3<f64>) ->
     );
     let u = q3(frame.u_ref());
     let v = q_cross(&q3(frame.axis()), &u);
-    let (sin_a, cos_a) = crate::exact_q::sin_cos(half_angle.get());
-    let (cc, ss) = (cos_a.mul(&cos_a), sin_a.mul(&sin_a));
+    let k = Q::of(slope.get());
+    let k2 = k.mul(&k);
+    let cc = Q::of(1.0).div(&Q::of(1.0).add(&k2));
+    let ss = k2.mul(&cc);
     form_values_within(&h, |c, s| {
         let q: Q3 = core::array::from_fn(|i| {
             d[i].add(&Q::of(a).mul(&u[i]).mul(&c))
@@ -801,13 +796,15 @@ fn form_values_within(
 #[test]
 fn a_cone_sections_form_stays_within_its_bound() {
     let mut rows: Vec<(String, Surface<f64>, Curve3<f64>)> = Vec::new();
-    let needle = |far: f64, axis: Vec3<f64>, u_ref: Vec3<f64>, alpha: f64| Surface::Cone {
-        frame: geom::Frame::new(
-            Point3::new(0.3 + far, -0.7 - 0.6 * far, 0.2 + 0.5 * far),
-            axis,
-            u_ref,
-        ),
-        half_angle: geom::HalfAngle::fixture(alpha),
+    let needle = |far: f64, axis: Vec3<f64>, u_ref: Vec3<f64>, alpha: f64| {
+        Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(
+                Point3::new(0.3 + far, -0.7 - 0.6 * far, 0.2 + 0.5 * far),
+                axis,
+                u_ref,
+            ),
+            geom::ConeSlope::fixture_half_angle(alpha),
+        ))
     };
     let axis = Vec3::new(0.2, -0.4, 1.0).normalize();
     let surface = needle(1e5, axis, axis.cross(Vec3::unit_x()).normalize(), 0.003);
@@ -863,14 +860,14 @@ fn a_cone_sections_form_stays_within_its_bound() {
 fn a_needle_cones_far_section_is_covered_at_its_50_digit_distance() {
     let far = 1e5;
     let axis = Vec3::new(0.2, -0.4, 1.0).normalize();
-    let surface = Surface::Cone {
-        frame: geom::Frame::new(
+    let surface = Surface::Cone(geom::Cone::at_apex(
+        geom::Frame::new(
             Point3::new(0.3 + far, -0.7 - 0.6 * far, 0.2 + 0.5 * far),
             axis,
             axis.cross(Vec3::unit_x()).normalize(),
         ),
-        half_angle: geom::HalfAngle::fixture(0.003),
-    };
+        geom::ConeSlope::fixture_half_angle(0.003),
+    ));
     let carrier = cone_section_circle(&surface, 0.003, 1.0, 1e-7);
     let exact = 2.723_422_719_786_418_5e-12;
     let b = band();
@@ -889,9 +886,9 @@ fn a_needle_cones_far_section_is_covered_at_its_50_digit_distance() {
     )
     .unwrap_or_else(|e| panic!("the envelope reads: {e:?}"));
     assert!(
-        t.total() >= exact,
+        t.total().hi() >= exact,
         "f64 envelope {:e} under the 50-digit distance {exact:e}",
-        t.total()
+        t.total().hi()
     );
     let f = Interval::from_f64;
     let (ci, si) = (
@@ -1079,10 +1076,10 @@ fn a_circles_projected_envelope_covers_its_residual() {
         let (surface, carrier) = match chart {
             0 => {
                 let alpha = s.log_uniform(0.003, 1.567);
-                let surface = Surface::Cone {
-                    frame: geom::Frame::new(place, axis, u_ref),
-                    half_angle: geom::HalfAngle::fixture(alpha),
-                };
+                let surface = Surface::Cone(geom::Cone::at_apex(
+                    geom::Frame::new(place, axis, u_ref),
+                    geom::ConeSlope::fixture_half_angle(alpha),
+                ));
                 let h = s.log_uniform(1e-4, 2.0) * scale * sign(&mut s);
                 let tau = if s.below(2) == 0 {
                     cone_tilt_for(&surface, alpha, h, off(&mut s))
@@ -1166,10 +1163,10 @@ fn a_circles_projected_envelope_covers_its_residual() {
             }
             _ => {
                 let alpha = s.log_uniform(0.003, 1.567);
-                let surface = Surface::Cone {
-                    frame: geom::Frame::new(place, axis, u_ref),
-                    half_angle: geom::HalfAngle::fixture(alpha),
-                };
+                let surface = Surface::Cone(geom::Cone::at_apex(
+                    geom::Frame::new(place, axis, u_ref),
+                    geom::ConeSlope::fixture_half_angle(alpha),
+                ));
                 let (sa, ca) = alpha.sin_cos();
                 let phi = s.range(-3.1, 3.1);
                 let g = Vec3::new(sa * phi.cos(), sa * phi.sin(), ca) * sign(&mut s);
@@ -1179,10 +1176,10 @@ fn a_circles_projected_envelope_covers_its_residual() {
                     off(&mut s)
                 } * sign(&mut s);
                 // `world_dir` is a difference of two placed points, unit
-                // only to their rounding: squared, not stated.
+                // only to their rounding.
                 let carrier = Curve3::line(
                     world(&surface, g * (h / ca)),
-                    geom_core::UnitVec3::squared(world_dir(&surface, g)),
+                    geom_core::UnitVec3::along(world_dir(&surface, g)),
                 );
                 (surface, carrier)
             }
@@ -1328,8 +1325,8 @@ fn a_lane_choices_envelope_refusal_ends_not_yet() {
     // at the apex's height within the band and standing `0.13·zero` off
     // (their pose stood a fixed `1.298e-10` off, at 60 digits: past the
     // band at a smaller ε, where its incidence read ends it first).
-    let apex = Surface::Cone {
-        frame: geom::Frame::new(
+    let apex = Surface::Cone(geom::Cone::at_apex(
+        geom::Frame::new(
             Point3::origin(),
             Vec3::new(
                 0.036582851423955946,
@@ -1338,8 +1335,8 @@ fn a_lane_choices_envelope_refusal_ends_not_yet() {
             ),
             Vec3::new(-0.7808453755737287, -0.590498825246728, 0.203940277599489),
         ),
-        half_angle: geom::HalfAngle::fixture(0.016142392389299435),
-    };
+        geom::ConeSlope::fixture_half_angle(0.016142392389299435),
+    ));
     let (sa, ca) = 0.016142392389299435_f64.sin_cos();
     let phi = 1.9_f64;
     let g = Vec3::new(sa * phi.cos(), sa * phi.sin(), ca);

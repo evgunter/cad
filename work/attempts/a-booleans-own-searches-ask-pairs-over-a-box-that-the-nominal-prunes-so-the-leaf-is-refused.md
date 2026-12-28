@@ -2,8 +2,10 @@
 id: a-booleans-own-searches-ask-pairs-over-a-box-that-the-nominal-prunes-so-the-leaf-is-refused
 kind: issue
 title: A boolean's own searches ask pairs over a box that the nominal's bounding boxes prune, so the records part and the leaf is refused at once, though both answer rightly
-status: dispatched
+status: closed
 opened: 2026-12-24
+closed: 2026-12-24
+pr: 10503
 priority: P1
 cost: M
 refs: [10267, the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door]

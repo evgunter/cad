@@ -80,3 +80,19 @@ The margin is first order in the box, about `3.9·r·δ`, and reads the
 same where the plane's frame is a boxed `RigidMotion` (PR 7131). No
 document reaches this door (`eval::wire` extrudes on `SketchPlane::xy()`
 and moves the body); it is reached by the API.
+
+## Read 2026-12-26 (nothing run)
+
+Which of the two keeps the symbolic lane from closing (left as "inferred, not
+traced" above): likely the end parameter, not the square root. In
+`crates/geom-brep/src/certify.rs`, check 3 runs
+`spec.carrier.eval(t0).distance(start)` first and
+`spec.carrier.eval(t1).distance(end)` second, each through `end_residual`,
+and the first refusal returns. The pinned row refuses at `EndpointStart` at
+`Interval` and at `EndpointEnd` at `Sym<Interval>`, so at `Sym` the start pin
+passed. It is the same `distance`, over the same frame, on a disc whose start
+and end are one vertex. The root therefore folds at `t0`, and what differs at
+`t1` is the full turn's `cos` and `sin`.
+Next: look at how a closed circle's end parameter is stated at `Sym`. That
+could close the `Sym` half; the `Interval` half still needs the frame's width
+out of the pin.

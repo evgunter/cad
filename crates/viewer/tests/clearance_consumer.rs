@@ -266,9 +266,12 @@ fn a_cancelled_evaluation_leaves_its_row_saying_certifying_stopped() {
         requirement(left, right, ClearanceBounds::AtLeast(len(0.005))),
     );
     session.pump();
-    let outcome = session.perform(SessionOp::SetLabel {
-        node: id,
-        label: Some(pncad::document::Label::new("gap").expect("a label")),
+    // An edit that leaves something to work out: a run that finds all it needs
+    // held is whole, canceled or not.
+    let outcome = session.perform(SessionOp::SetSlotExpression {
+        node: left,
+        slot: pncad::document::SlotId::Distance,
+        text: "7 mm".to_owned(),
     });
     assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
     let cancelled = session.perform(SessionOp::CancelEvaluation);
@@ -1034,6 +1037,7 @@ fn member_scene(
             Node::Extrude {
                 profile: profile.into(),
                 distance: len(0.01),
+                slide: pncad::document::straight(),
             },
             tol,
         )
