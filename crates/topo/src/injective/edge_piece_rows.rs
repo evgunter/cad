@@ -120,41 +120,42 @@ fn the_piece_holds_every_parameter_whose_point_is_in_a_box() {
     }
 }
 
-/// **A cell on one leg of a bend is given that leg's piece alone**, though the
-/// other leg stands nearer than a sixty-fourth of the edge bulges, for as long as
-/// the cell is short against the gap. As a point and as a box.
+/// **A cell on one leg of a bend is given that leg's piece alone**, though a
+/// sixty-fourth of the other leg bulges over it. As a point and as a box.
+///
+/// The legs are a millimetre apart at their waist, and each bends there by
+/// more than that over a sixty-fourth of the edge.
 ///
 /// Red if a piece is kept for its own box: the far leg's then puts the whole
 /// bend in the hull.
 #[test]
 fn a_cell_on_one_leg_is_not_given_the_bend() {
-    // Two legs that lean in to a waist `gap` apart at height 1.
-    let gap = 1e-3;
-    let ctrl = |side: f64| {
-        [(0.7, 0.0), (-0.2, 1.0), (0.7, 2.0)].map(|(x, z)| [side * (x + gap / 2.0), 0.0, z])
-    };
-    let down = ctrl(-1.0);
-    let bend: Vec<[f64; 3]> = ctrl(1.0)
-        .into_iter()
-        .chain([[0.0, 0.0, 3.2]])
-        .chain([down[2], down[1], down[0]])
-        .collect();
-    for wide in [0.0, 1e-7] {
+    // Puts the waist 5e-4 either side of the mirror `x = 0`.
+    let lean = -0.349_250_110_827_028_95;
+    let bend = [
+        [0.7, 0.0, 0.0],
+        [lean, 0.0, 1.0],
+        [0.7, 0.0, 2.0],
+        [-0.7, 0.0, 2.0],
+        [-lean, 0.0, 1.0],
+        [-0.7, 0.0, 0.0],
+    ];
+    let waist = 0.166_612_5;
+    for wide in [0.0, 1e-6] {
         let c = spline(&bend, 2, (0.0, 1.0), wide);
         let laps = CarrierLaps::of(&c, (0.0, 1.0), false);
-        // The two legs' nearest points, by the bend's mirror.
-        let x = |t: f64| mid(c.eval(at(t)).x);
-        #[allow(clippy::cast_precision_loss)]
-        let waist = (0..500)
-            .map(|i| 0.4 * i as f64 / 500.0)
-            .min_by(|&s, &t| x(s).total_cmp(&x(t)))
-            .unwrap();
         let p = c.eval(at(waist)).map(mid);
-        let (lo, hi) = edge_piece(&laps, &[about(p, p.x.abs() / 2.0)]).unwrap();
+        assert!((p.x - 5e-4).abs() < 1e-6, "the waist: {p:?}");
+        let cell = about(p, 1e-4);
+        let over = cuts_of((0.0, 1.0), PIECES)
+            .into_iter()
+            .filter(|t| t.0 > 0.5)
+            .any(|t| laps.enclosure(t).is_some_and(|b| overlap(b, cell)));
+        assert!(over, "no piece of the far leg bulges over the cell");
+        let (lo, hi) = edge_piece(&laps, &[cell]).unwrap();
         assert!(
             lo <= waist && waist <= hi && hi - lo < 0.1,
-            "wide {wide:e}: ({lo}, {hi}) about {waist}, legs {} apart",
-            2.0 * p.x
+            "wide {wide:e}: ({lo}, {hi}) about {waist}"
         );
     }
 }
