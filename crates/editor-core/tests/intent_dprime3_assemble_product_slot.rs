@@ -1140,7 +1140,7 @@ fn an_edge_the_fusing_joined_builds_or_refuses_by_name_in_every_order() {
             let why = refused.kind.to_string();
             assert!(
                 why.ends_with(
-                    "where parts of the cutting tool meet. Recourse: unite the tool's parts \
+                    "runs where parts of the cutting tool meet. Recourse: unite the tool's parts \
                      first, and cut with the union"
                 ),
                 "{label} {i}{j}{k}: {why}"

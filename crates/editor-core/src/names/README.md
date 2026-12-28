@@ -415,7 +415,9 @@ lines.
   meets it, and where several members have a vertex there it is the
   `Merged` of them. So it is where one operand holds several vertices at a
   point and the result one: two parts of a tool that touch at a corner. The
-  set is a corner of its own, whatever else the result holds of either.
+  set is a corner of its own, whatever else the result holds of either. Where
+  a corner of the other operand is there too, the vertex is named for one
+  operand's alone.
 - **Where one face meets one line, it is a `Crossing`** with its
   *sense*: where the crossed edge lies, on each side, against the closed
   body the face belongs to (`Enters`, `Leaves`, `Outside`, `Inside`). A
@@ -469,7 +471,11 @@ share, is named from its two faces, as a seam is**, whatever the operation.
 At a union the other operand filled the gap between the two and was
 consumed. A lump whose parts touch along a line holds two edges there and
 shares neither, so where it is cut from a slab, the walls left on either side
-of the line meet in such an edge.
+of the line meet in such an edge. Nothing in the names asks why an edge lies
+past the end of the one that its faces share: that the body is right is the
+kernel's to say. *Not yet:* an edge that a cut joined from an
+edge of its tool and a seam between the tool's parts refuses
+(`work/borders/a-cut-names-an-edge-its-tools-parts-join-in-some-orders-only.md`).
 
 **An edge made by a closing join** is read the same way in every other
 operation. A subtract reads it along the carrier, and off the join's

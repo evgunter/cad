@@ -1932,7 +1932,8 @@ const PINCH_UNSAID: &str = "a member of a union is pinched at a point, and the f
 /// a finished vertex there is: all of them where they share a name, and else
 /// those among `said`, the member vertices its fold name descends from. One that
 /// is a set of corners in its own table is said by them, since a set cites what a
-/// set holds and never the set (N3).
+/// set holds and never the set (N3). Beside it another vertex that is one of those
+/// corners alone is said too, and adds nothing to the name.
 ///
 /// # Errors
 ///

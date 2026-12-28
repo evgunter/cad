@@ -1562,7 +1562,7 @@ impl OpSide<EntityKey> {
     /// or the B operand's, which no later step carries.
     fn parent(self) -> Parent {
         match self {
-            OpSide::A(k) => Parent::AOperand(ent(0, k)),
+            OpSide::A(k) => Parent::AOperand(vec![ent(0, k)]),
             OpSide::B(_) => Parent::Elsewhere,
         }
     }
@@ -2110,8 +2110,8 @@ fn name_boolean_edges<T: Decide>(
     // When it shares SEVERAL — pieces of one rim an earlier step cut, or
     // separate curves such as a half-cylinder's two lines between its
     // flat and curved faces — the chord's geometry picks the one it lies
-    // within (`rim_holding`); when nothing picks one,
-    // `NamingError::SharedRim` is what the arm below says. ----
+    // within (`rim_holding`). One that lies along no edge they share is
+    // their seam ([`one_operand_chord`]). ----
     /// One side of a seam: the parent of the face beside it as this
     /// node's table names it (N3) — a merged face's `Merged` set, an
     /// unmerged face's `From` its operand's read came in through —
@@ -2907,7 +2907,7 @@ fn name_boolean_vertices<T: Decide>(
     let identity_of = |side: OpSide<VertexKey>, u: Upstream| {
         let parent = side.map(EntityKey::Vertex).parent();
         let (name, lineage) = side.cite_whole(node, a, b, &u);
-        (name, lineage, parent, side)
+        (name, lineage, parent)
     };
     // Candidate seam-vertex names, grouped for multiplicity: the key
     // is the (A, B) parent pair, the value (descends-from-a-tie,
@@ -2931,61 +2931,76 @@ fn name_boolean_vertices<T: Decide>(
         // vertex (N2), read at every operand key the boolean leaves at
         // the point: the kept key, then its fusion partners nearest
         // first (`fused_partners`; A's where both operands fused here,
-        // as `zip_seam` keeps the outer cycle's vertex, and every one of
-        // that operand's that fused in), each a copy per
+        // as `zip_seam` keeps the outer cycle's vertex), each a copy per
         // cone read as the vertex it copies (`Fused::origin`), then the rest
         // A's first (`operand_vertex_keys`), then the vertex the
         // reduction's contact rows pair one of them with
         // (`contact_identity`).
         let keys = operand_vertex_keys(naming, inv_vertices, &fused, v)?;
-        let mut identity = None;
-        let kept = core::iter::once(&v).chain(fused.partners.get(&v).into_iter().flatten());
-        let mut order = Vec::new();
-        for &k in kept {
-            order.push(operand_key(naming, inv_vertices, fused.origin(k)).0);
-        }
-        let own = order.len();
-        order.extend(keys.iter().map(|&(o, k)| OpSide::on(o, k)));
-        let named_in = |side| named_in_at(v, side);
-        for (i, &side) in order.iter().enumerate() {
-            if let Some(u) = named_in(side)? {
-                identity = Some(identity_of(side, u));
-                // A key of the vertex's own before one a null edge joins to it.
-                if i < own {
-                    order.truncate(own);
+        // The first of `among` that its operand names, and with it every other
+        // of that operand's. The other operand's corner there is not said.
+        let corners_among =
+            |among: &[OpSide<VertexKey>]| -> Result<Vec<(OpSide<VertexKey>, Upstream)>, NamingError> {
+                let mut found: Vec<(OpSide<VertexKey>, Upstream)> = Vec::new();
+                for &side in among {
+                    let first = found.first().map(|(first, _)| first.operand());
+                    if first.is_some_and(|o| o != side.operand())
+                        || found.iter().any(|(held, _)| *held == side)
+                    {
+                        continue;
+                    }
+                    if let Some(u) = named_in_at(v, side)? {
+                        found.push((side, u));
+                    }
                 }
-                break;
-            }
+                Ok(found)
+            };
+        let kept = core::iter::once(&v).chain(fused.partners.get(&v).into_iter().flatten());
+        let own: Vec<_> = kept
+            .map(|&k| operand_key(naming, inv_vertices, fused.origin(k)).0)
+            .collect();
+        let mut held = corners_among(&own)?;
+        if held.is_empty() {
+            let joined: Vec<_> = keys.iter().map(|&(o, k)| OpSide::on(o, k)).collect();
+            held = corners_among(&joined)?;
         }
-        if identity.is_none()
-            && let Some((side, u)) =
-                contact_identity(v, &keys, &naming.reduction_contacts, named_in)?
-        {
-            identity = Some(identity_of(side, u));
+        if held.is_empty() {
+            let named_in = |side| named_in_at(v, side);
+            held.extend(contact_identity(
+                v,
+                &keys,
+                &naming.reduction_contacts,
+                named_in,
+            )?);
         }
-        if let Some((mut name, mut lineage, mut parent, side)) = identity {
+        if !held.is_empty() {
+            let sides: BTreeSet<_> = held.iter().map(|&(side, _)| side).collect();
+            let mut said: Vec<_> = held
+                .into_iter()
+                .map(|(side, u)| identity_of(side, u))
+                .collect();
             // **Several corners of that operand that fused into one vertex are
             // one set** (N2), as several members' are at a union: no one of
             // them is chosen by which the join kept.
-            let mut sides = BTreeSet::from([side]);
-            let mut corner = vec![((*name).clone(), lineage.tied())];
-            for other in order {
-                if other.operand() == side.operand()
-                    && !sides.contains(&other)
-                    && let Some(u) = named_in(other)?
-                {
-                    let (name, lineage, ..) = identity_of(other, u);
-                    sides.insert(other);
-                    corner.push(((*name).clone(), lineage.tied()));
-                }
-            }
-            if sides.len() > 1 {
-                let tied = corner.iter().any(|(_, tied)| *tied);
-                let names = corner.into_iter().map(|(name, _)| name);
-                name = NameRef::new(merged::entity_set(EntityKind::Vertex, node, names));
-                lineage = Lineage::minted(tied);
-                parent = Parent::Elsewhere;
-            }
+            let one = if said.len() == 1 { said.pop() } else { None };
+            let (name, lineage, parent) = one.unwrap_or_else(|| {
+                let tied = said.iter().any(|(_, lineage, _)| lineage.tied());
+                let names = said.iter().map(|(name, ..)| (**name).clone());
+                let set = merged::entity_set(EntityKind::Vertex, node, names);
+                let of_a: Vec<_> = sides
+                    .iter()
+                    .filter_map(|side| match side {
+                        OpSide::A(k) => Some(ent(0, EntityKey::Vertex(*k))),
+                        OpSide::B(_) => None,
+                    })
+                    .collect();
+                let parent = if of_a.is_empty() {
+                    Parent::Elsewhere
+                } else {
+                    Parent::AOperand(of_a)
+                };
+                (NameRef::new(set), Lineage::minted(tied), parent)
+            });
             let at = corners
                 .entry((name.clone(), BTreeSet::from([sides])))
                 .or_insert_with(|| Corner {
@@ -3090,43 +3105,49 @@ fn name_boolean_vertices<T: Decide>(
         // crossed as any edge is, with its sense read off its two sides.
         // **Any other seam of one operand stands for the edges it runs
         // along**: those that its faces bound and the boolean classified
-        // here, which lie flush on its line. One of which none was
-        // classified is no crossed line. At a union it lies along the other
+        // here. That such an edge lies on the seam's line is not asked: a
+        // face's other edges meet the inside of that line nowhere, unless a
+        // curved one touches it. A seam of whose edges none was classified
+        // is no crossed line. At a union it lies along the other
         // operand's edge that filled the gap between its faces, so it ends
         // at operand vertices; at a cut the fusing made the point.
         let mut fused_lines: Vec<RunLine> = Vec::new();
         if !one_operand.is_empty() {
             let bounded = bounded_by(edge_keys.iter().copied(), a, b);
             for (&name, &(s0, s1)) in &one_operand {
-                let Some(sense) = fused_sense(v, &fused_at_v, [s0, s1], side_holds)? else {
-                    let mut along = false;
-                    for r in at_v.iter().map(|s| s.edge) {
-                        let ends = bounded_by([r], a, b);
-                        if [s0, s1].iter().all(|s| {
-                            let held = held_by_side(side_holds, s);
-                            !held.iter().any(|d| ends.contains(d))
-                        }) {
+                let point = |shape| NamingError::UnsupportedSeamVertex { vertex: v, shape };
+                let sense = match fused_sense(v, &fused_at_v, [s0, s1], side_holds)? {
+                    FusedLine::Runs(sense) => sense,
+                    FusedLine::Ends => return Err(point(SeamVertexShape::FusedToolPoint)),
+                    FusedLine::Unclassed => {
+                        let mut along = false;
+                        for r in at_v.iter().map(|s| s.edge) {
+                            let ends = bounded_by([r], a, b);
+                            if [s0, s1].iter().all(|s| {
+                                let held = held_by_side(side_holds, s);
+                                !held.iter().any(|d| ends.contains(d))
+                            }) {
+                                continue;
+                            }
+                            along = true;
+                            let (op, k) = r.of(a, b);
+                            let up = upstream_name(op.table, op.node, ent(0, EntityKey::Edge(k)))?;
+                            from_tie |= up.tied;
+                            edge_keys.insert(r);
+                            match r.operand() {
+                                topo::Operand::A => a_edges.push(up.name),
+                                topo::Operand::B => b_edges.push(up.name),
+                            }
+                        }
+                        if along {
                             continue;
                         }
-                        along = true;
-                        let (op, k) = r.of(a, b);
-                        let up = upstream_name(op.table, op.node, ent(0, EntityKey::Edge(k)))?;
-                        from_tie |= up.tied;
-                        edge_keys.insert(r);
-                        match r.operand() {
-                            topo::Operand::A => a_edges.push(up.name),
-                            topo::Operand::B => b_edges.push(up.name),
-                        }
+                        return Err(point(if naming.fused_tool.is_none() {
+                            SeamVertexShape::OneOperandSeam
+                        } else {
+                            SeamVertexShape::FusedToolPoint
+                        }));
                     }
-                    if along {
-                        continue;
-                    }
-                    let shape = if naming.fused_tool.is_none() {
-                        SeamVertexShape::OneOperandSeam
-                    } else {
-                        SeamVertexShape::FusedToolPoint
-                    };
-                    return Err(NamingError::UnsupportedSeamVertex { vertex: v, shape });
                 };
                 let bounds = |s: &NameRef| {
                     held_by_side(side_holds, s)
@@ -3840,12 +3861,20 @@ fn stored_sense(
     )
 }
 
+/// What a fused seam does at a vertex ([`fused_sense`]).
+enum FusedLine {
+    /// It runs through, with this sense.
+    Runs(Sense),
+    /// It ends there: a point that the fusing made.
+    Ends,
+    /// None that lies between the two sides was classified there.
+    Unclassed,
+}
+
 /// **The sense at `vertex` of the seam between `sides`**, along which a
 /// cut fused its tool, among the vertex's [`senses_at`]: which of the
 /// sides each fused seam classified there has its loop run along, read by
-/// the tool's faces they hold, as [`EdgeReading::Sides`] reads it. `None`
-/// where none classified there lies between the two, or one ends there: a
-/// point that the fusing made.
+/// the tool's faces they hold, as [`EdgeReading::Sides`] reads it.
 ///
 /// # Errors
 ///
@@ -3857,7 +3886,7 @@ fn fused_sense(
     senses: &[FusedSense<'_>],
     sides: [&NameRef; 2],
     side_holds: &SideHolds,
-) -> Result<Option<Sense>, NamingError> {
+) -> Result<FusedLine, NamingError> {
     let mut found: Option<Sense> = None;
     for FusedSense { faces, of } in senses {
         let holds = |s: usize, f: usize| {
@@ -3872,7 +3901,7 @@ fn fused_sense(
             (true, true) => return Err(NamingError::Emission { what: UNSIDED }),
         };
         if of.iter().any(BTreeSet::is_empty) {
-            return Ok(None);
+            return Ok(FusedLine::Ends);
         }
         let reading = EdgeReading::Sides {
             with: with.name().clone(),
@@ -3889,7 +3918,7 @@ fn fused_sense(
         }
         found = Some(sense);
     }
-    Ok(found)
+    Ok(found.map_or(FusedLine::Unclassed, FusedLine::Runs))
 }
 
 /// The operand faces seam side `side` holds.
@@ -5181,9 +5210,8 @@ fn rim_among<T: Decide>(
 /// cannot say which one a chord derived on them belongs to; its
 /// geometry can. The shared edges are disjoint but for their shared
 /// ends, so a chord strictly inside one lies within no other, and the
-/// answer is one edge or none. None, or more than one, and the caller
-/// refuses the pair: the chord does not pick an edge, and no other rule
-/// does.
+/// answer is one edge or none. None, or more than one, and the chord picks
+/// no edge of the pair's; what it is then is [`one_operand_chord`]'s to say.
 fn rim_holding<T: Decide>(
     body: &Body<T>,
     chord: EdgeKey,

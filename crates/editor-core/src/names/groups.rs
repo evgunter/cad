@@ -48,13 +48,13 @@ use crate::node::RecipeNodeId;
 
 /// Where a group's members descend from, as the emitter that formed it
 /// knows it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Parent {
-    /// The A operand's entity: every member descends from that one
-    /// operand entity. A union's fold reads it — each step's A operand
+    /// The A operand's entities: every member descends from each of them,
+    /// one but for corners that fused into one vertex. A union's fold reads it — each step's A operand
     /// is the previous step's output, so this is a key of that output —
     /// to carry a group's members forward ([`FragmentGroups::folded`]).
-    AOperand(EntityRef),
+    AOperand(Vec<EntityRef>),
     /// Anything else: a B-operand entity, a seam the op itself formed,
     /// a split's target face. No later fold step carries it.
     Elsewhere,
@@ -251,7 +251,7 @@ impl FragmentGroups {
     ///
     /// The descent is followed HERE, by entity: step `k + 1`'s A operand
     /// is step `k`'s output, so a group of step `k + 1` whose parent is
-    /// [`Parent::AOperand`]`(e)` holds what step `k + 1` made of step
+    /// [`Parent::AOperand`] of `e` holds what step `k + 1` made of step
     /// `k`'s entity `e`. Walking back from the last step, whose output is
     /// the published body, each entity of each step gets the SET of
     /// published entities it descends to, and each group counts the
@@ -307,8 +307,10 @@ impl FragmentGroups {
                         .iter()
                         .flat_map(|m| published(m, &reach))
                         .collect();
-                    if let Parent::AOperand(e) = g.parent {
-                        carried.entry(e).or_default().extend(set.iter().copied());
+                    if let Parent::AOperand(from) = &g.parent {
+                        for &e in from {
+                            carried.entry(e).or_default().extend(set.iter().copied());
+                        }
                     }
                     sets.push(set);
                 }
@@ -460,5 +462,32 @@ mod tests {
         published.by_fold.insert(base.clone());
         let read = FragmentGroups::folded(union, &spelled, &published);
         assert_eq!(read.sizes(&base), Some(vec![2]), "left to the fold");
+    }
+
+    /// **A corner that the next step fuses with another is carried to the vertex that
+    /// the two became.** The first step holds the corner as two vertices, and the
+    /// second fuses one of them with a corner of its own.
+    ///
+    /// Red where a set of corners says nothing of where it came from.
+    #[test]
+    fn a_corner_fused_with_another_counts_among_its_own_copies() {
+        let union = RecipeNodeId::new(0, 9);
+        let base = corner(union);
+        let mut first = GroupRecord::new();
+        first.record(&base, vec![vertex(1), vertex(2)], Parent::Elsewhere);
+        let mut second = GroupRecord::new();
+        let set = StableName {
+            path: vec![RoleSeg::Merged(vec![base.clone()])],
+            ..base.clone()
+        };
+        let fused = Parent::AOperand(vec![vertex(1), vertex(3)]);
+        second.record(&set, vec![vertex(4)], fused);
+        let kept = Parent::AOperand(vec![vertex(2)]);
+        second.record(&base, vec![vertex(5)], kept);
+        let steps = [Arc::new(first), Arc::new(second)];
+        let mut published = Rederived::default();
+        published.by_fold.insert(base.clone());
+        let read = FragmentGroups::folded(union, &steps, &published);
+        assert_eq!(read.sizes(&base), Some(vec![2, 1]), "both copies, then one");
     }
 }
