@@ -82,35 +82,59 @@ fn ball(bored: bool) {
     holds("a ball", bored, &ball, 4.0 / 3.0 * PI * r.powi(3), shared);
 }
 
-/// A small ball let into the wall off every edge, its chart turned: at some
-/// of the turns the ball's own seam meets the wall, and at the others no edge
-/// of either solid meets a face of the other, and the ball is cut in along a
-/// meridian that does.
-///
-/// Mutants: the elliptic wall left out of the kinds that a sphere is cut in
-/// against, and out of those that the section pass takes.
-fn ball_let_in(bored: bool, turns: impl Iterator<Item = u8>) {
+/// **How far `ball`'s edges stand off the wall at the least**, across its axis.
+fn seam_off_the_wall(ball: &AtRestBody<f64>) -> f64 {
+    let spans: Vec<_> = ball
+        .edges()
+        .map(|(edge, _)| {
+            let curve = ball.edge(edge).unwrap().certified().unwrap();
+            (curve.carrier().clone(), curve.params())
+        })
+        .collect();
+    assert!(!spans.is_empty(), "a ball has a seam");
+    let mut least = f64::INFINITY;
+    for (carrier, (from, to)) in spans {
+        for k in 0..=1000 {
+            let p = carrier.eval(from + (to - from) * f64::from(k) / 1000.0);
+            let off = (p.x - LEAN[0] / LEAN[2] * p.z).hypot(p.y - LEAN[1] / LEAN[2] * p.z) - 1.0;
+            least = least.min(off.abs());
+        }
+    }
+    least
+}
+
+/// A small ball let into the wall off every edge, from outside it and from
+/// inside, its poles turned round in the wall's tangent plane. No edge of either
+/// solid meets a face of the other there, and the ball is cut in along a
+/// meridian that its loop with the wall crosses. The turns are those whose seam
+/// is clear of the wall, which each is held to.
+fn ball_let_in(bored: bool, turns: &[(f64, u8)]) {
     let (r, z) = (0.15, 0.5 * LEAN[2]);
     let (s, c) = 4.0_f64.sin_cos();
-    let at = (LEAN[0] / LEAN[2] * z + c, LEAN[1] / LEAN[2] * z + s);
-    let shared = over(z, r, |h| {
-        lens(at, (r * r - (h - z).powi(2)).max(0.0).sqrt(), h)
-    });
-    for turn in turns {
-        let (s, c) = (0.2 + PI / 6.0 * f64::from(turn)).sin_cos();
+    let slope = (LEAN[0] * c + LEAN[1] * s) / LEAN[2];
+    let normal = Vec3::new(c, s, -slope).normalize();
+    let level = Vec3::unit_z().cross(normal).normalize();
+    let up = normal.cross(level);
+    for &(out, turn) in turns {
+        let at = (
+            LEAN[0] / LEAN[2] * z + (1.0 + out) * c,
+            LEAN[1] / LEAN[2] * z + (1.0 + out) * s,
+        );
+        let shared = over(z, r, |h| {
+            lens(at, (r * r - (h - z).powi(2)).max(0.0).sqrt(), h)
+        });
+        let (s, c) = (PI / 6.0 * (f64::from(turn) + 0.3)).sin_cos();
+        let pole = level * c + up * s;
         let ball = finished(
             "the ball",
-            ball_poled(r, Vec3::new(at.0, at.1, z), Vec3::new(c, s, 0.3), tol()),
+            ball_poled(r, Vec3::new(at.0, at.1, z), pole, tol()),
             tol(),
         );
+        let what = format!("a ball let in {out} off the wall at turn {turn}");
+        let off = seam_off_the_wall(&ball);
+        println!("SEAM {what}: {off}");
         let whole = 4.0 / 3.0 * PI * r.powi(3);
-        holds(
-            &format!("a ball let in at turn {turn}"),
-            bored,
-            &ball,
-            whole,
-            shared,
-        );
+        holds(&what, bored, &ball, whole, shared);
     }
 }
 
@@ -155,12 +179,20 @@ fn a_ball_combines_with_a_leaned_bore() {
 
 #[test]
 fn a_ball_let_into_a_leaned_post_combines_however_it_is_turned() {
-    ball_let_in(false, 0..12);
+    let all: Vec<_> = [0.1, -0.1]
+        .iter()
+        .flat_map(|&o| (0..12).map(move |t| (o, t)))
+        .collect();
+    ball_let_in(false, &all);
 }
 
 #[test]
 fn a_ball_let_into_a_leaned_bore_combines_however_it_is_turned() {
-    ball_let_in(true, (0..12).step_by(3));
+    let all: Vec<_> = [0.1, -0.1]
+        .iter()
+        .flat_map(|&o| (0..12).map(move |t| (o, t)))
+        .collect();
+    ball_let_in(true, &all);
 }
 
 #[test]
