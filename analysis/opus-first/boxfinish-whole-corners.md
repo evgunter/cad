@@ -1,0 +1,9 @@
+# Draw: BOXFINISH, a split reads a corner whole
+
+- PR 11970, branch: `boxfinish/probe-whole-corners`
+- date: 2026-12-28T01:28:14Z (the pair's dispatch)
+- protocol: 1a8bbd36424
+- letter H, tier DUAL (concurrent pair), logged in `work/boxfinish/log.md` (branch boxfinish/orchestrator) before this draw
+- byte: 239 -> arm OF (second reviewer: a Fable)
+- frozen head: 28a61885dc55974513e37aaba3209d32e07ee32e
+- brief, the same for both: 8a5c83d07785c3fa9e65317410b79d960cff1051:probe/briefs/11970/review.md
