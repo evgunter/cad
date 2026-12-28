@@ -290,3 +290,45 @@ impl Region {
         self.pair[1 - support].value(x + m * self.size) - self.size
     }
 }
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used, clippy::expect_used)]
+
+    use geom_core::{Band, Tol};
+
+    use super::*;
+    use crate::growth::{Grown, grow};
+
+    /// **The region ends at the size asked for**, read on two pipes of the
+    /// radii 10 and 6 that cross. The band is coarse, so that how far the
+    /// growth goes on past the size is far more than any rounding.
+    #[test]
+    fn no_piece_is_of_a_larger_ball_than_was_asked_for() {
+        let (x, z) = (Vec3::new(1.0, 0.0, 0.0), Vec3::new(0.0, 0.0, 1.0));
+        let pipe = |axis, u, r| Surface::Cylinder {
+            frame: geom::Frame::new(Point3::origin(), axis, u),
+            radius: geom::Radius::fixture(r, Tol::witness()),
+        };
+        let growth = grow(
+            [&pipe(z, x, 10.0), &pipe(x, z, 6.0)],
+            [SurfaceSide::Outer; 2],
+            Stretch {
+                from: Point3::new(8.0, 6.0, 0.0),
+                toward: z,
+                to: None,
+            },
+            39.0,
+            (Grown::Ball, 1.0),
+            Band::new(1e-3, 1e-2).unwrap(),
+        )
+        .expect("the seam takes the ball");
+        let region = growth.region().unwrap();
+        let largest = region
+            .pieces()
+            .iter()
+            .map(|p| greatest(region.radii(p)))
+            .fold(0.0, f64::max);
+        assert!((largest - 1.0).abs() < 1e-9, "{largest}");
+    }
+}
