@@ -44940,7 +44940,9 @@ mod presentation_rows {
             let b = corner_at_vertex_1([1.0, 0.0, 0.0], [0.0, 0.0, 1.0], [2, 3]);
             let mut b = tied_at_1(b, own);
             let brought = BTreeMap::from([(vertex(1), brought.to_vec())]);
-            b.facts = b.facts.map(|f| f.recording(&brought, &RecordedSides::new()));
+            b.facts = b
+                .facts
+                .map(|f| f.recording(&brought, &RecordedSides::new()));
             let of = about_vertex_1(&wall, &b, &local, 0.5);
             let kept = b.facts.as_ref().map_or(0, |f| f.ties_at(vertex(1)));
             let held = held_to_facts(
