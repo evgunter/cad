@@ -496,8 +496,11 @@ pub(super) fn short_side<T: crate::props::AtRestPolicy>(
         if !on(vertex) || !on(far) {
             return None;
         }
-        let edge = body.proven_edge(half.edge);
-        let line = edge.certified()?.carrier().as_line()?.dir.get();
+        body.proven_edge(half.edge)
+            .certified()?
+            .carrier()
+            .as_line()?;
+        let leaves = crate::star::Departure::of(body, vertex, he).ok()?;
         let faces = [
             body.face_of_half_edge(he)?,
             body.face_of_half_edge(body.mate(he)?)?,
@@ -505,12 +508,12 @@ pub(super) fn short_side<T: crate::props::AtRestPolicy>(
         if among.is_some_and(|face| !faces.contains(&face)) {
             return None;
         }
+        let rise = leaves.dir().get().dot(normal);
         let read = |lever| {
             let name = crate::rows::SplitRuleRead::Bearing;
-            crate::validate::decide_reported(name, Margin::levered(line.dot(normal), lever), band)
+            crate::validate::decide_reported(name, Margin::levered(rise, lever), band)
         };
-        let at = |v| body.resolve_vertex_point(v, crate::live::Proven);
-        let short = read(geom_brep::ExtentBall::point(at(far)).lever_from(at(vertex))).ok()?;
+        let short = read(leaves.reach().outside_the_arm().below()).ok()?;
         if short.sign != geom_core::Sign::Zero {
             return None;
         }

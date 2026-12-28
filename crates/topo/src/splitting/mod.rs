@@ -1358,7 +1358,9 @@ pub(in crate::splitting) fn split_scratch<T: geom_core::Decide + crate::props::A
             _ => return refused.into(),
         };
         neighborhood::short_side(operand, plane, &red.sides, among, band)
-            .or_else(|| classify::bent_back(operand, plane, &red.sides, among?, band))
+            .or_else(|| {
+                classify::leaves_past_the_band(operand, plane, &red.sides, among?, band).err()
+            })
             .map_or_else(|| refused.into(), SplitError::Reduce)
     });
     let (completed, rows) = connected?;

@@ -12,7 +12,6 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use geom_core::k_stats::Recorded;
-use geom_core::test_support::RawEnds as _;
 use geom_core::{Decide, Interval, Point3, Tol, Vec3};
 use topo::splitting::{SplitError, SplitPart, SplitReduceError};
 use topo::test_support as fx;
@@ -118,7 +117,7 @@ const POSES: [Pose; 5] = [
             [0.0, -0.1],
         ],
         [-3.0, 3.0],
-        [true, true],
+        [true, false],
     ),
 ];
 
@@ -162,9 +161,8 @@ fn a_short_side_in_the_plane_says_nothing_of_its_corner() {
 /// The volume of a side of a split.
 fn volume(part: &SplitPart<f64>) -> f64 {
     part.body().map_or(0.0, |body| {
-        let read = topo::mass_properties(body, Tol::witness(), fx::resolution(1e-7)).unwrap();
-        let bracket = read.met().unwrap().volume_bracket();
-        (bracket.lo() + bracket.hi()) / 2.0
+        let read = topo::mass_properties_structural(body, Tol::witness());
+        read.expect("a side of a prism").volume
     })
 }
 

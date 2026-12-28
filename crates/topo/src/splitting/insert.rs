@@ -536,6 +536,74 @@ pub(super) fn insert_null_edges<T: geom_brep::ScalarLanes>(
 mod tests {
     use crate::live::Proven;
 
+    /// **A cut between two arcs of one corner is read at the face's reach.** The
+    /// top of a slab some 40 across has an inner corner between two sides 0.1 long, and
+    /// the plane, tilted by 3 of the band's zeros a metre, goes on past it both ways.
+    /// Both sides are in the plane to the band and off its line, so the corner's two
+    /// cuts each lie between arcs with no edge beside them, and leave along the line's
+    /// two rays. Red where the line is levered at the sides' own length, which reads
+    /// the top along the plane.
+    #[test]
+    fn a_cut_between_two_arcs_is_read_at_the_faces_reach() {
+        use crate::test_support_fixtures::{prism, split_plane};
+        use geom_core::{Band, Point3, Tol, Vec3};
+        let tol = Tol::witness();
+        let band = Band::linear(tol).unwrap();
+        let profile = [
+            (0.0, 0.0),
+            (0.1, 0.0),
+            (20.0, -1.0),
+            (20.0, 30.0),
+            (-20.0, 20.0),
+            (-30.0, -20.0),
+            (1.0, -20.0),
+            (0.0, -0.1),
+        ];
+        let built = prism::<f64>(&profile, 1.0, tol);
+        let tilt = 3.0 * band.zero();
+        let plane = split_plane(
+            Point3::new(0.0, 0.0, 1.0),
+            Vec3::new(-tilt, tilt, 1.0).normalize(),
+            tol,
+        );
+        let vertex = built.top[0];
+        let operand = crate::test_support::finished("the slab", built.body.clone(), tol);
+        let (sides, _) = crate::vertex_sides(&operand, &plane, tol).unwrap();
+        let tips = crate::sector_shape::SlitTips::of(&built.body);
+        let hood = crate::splitting::neighborhood::classify(
+            &built.body,
+            &plane,
+            &sides,
+            vertex,
+            &tips,
+            band,
+        )
+        .unwrap();
+        let classes = &hood.classes;
+        let hood = super::Neighborhood {
+            vertex,
+            star: &hood.star,
+            entries: &hood.entries,
+            classes,
+            in_plane: &hood.in_plane,
+            reaches: &hood.reaches,
+        };
+        let cuts = crate::star::cuts(classes.len(), |k| classes[k] == crate::PlaneSide::Above);
+        let mut leaves: Vec<_> = cuts
+            .iter()
+            .map(|cut| {
+                let germ = super::section_germ(&built.body, &plane, &hood, cut, band);
+                let germ = germ.unwrap_or_else(|e| panic!("{cut:?}: {e:?}"));
+                germ.dot(Vec3::new(1.0, 1.0, 0.0).normalize())
+            })
+            .collect();
+        leaves.sort_by(f64::total_cmp);
+        assert!(
+            leaves.len() == 2 && leaves[0] < -0.999 && leaves[1] > 0.999,
+            "along the line both ways: {leaves:?}"
+        );
+    }
+
     /// **A reflex corner whose two Below edges bound different pieces
     /// hangs its corners as a path.** A plane through the L-prism's
     /// reflex corner, leaning across it, leaves Above the arc that the reflex

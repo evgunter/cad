@@ -203,8 +203,7 @@ pub(super) fn apply_rule_a<T: geom_brep::ScalarLanes>(
     // The edges lying in the plane, as classified before this rule
     // rewrites any entry: where a knife edge's contact runs.
     let in_plane: Vec<bool> = classes.iter().map(|&c| c == PlaneSide::On).collect();
-    for k in 0..n {
-        let sector = &star.sectors[k];
+    for (k, sector) in star.sectors.iter().enumerate() {
         let (face, is_plane) = (sector.face, sector.carrier == SectorCarrier::Plane);
         let refuse = |reading| SplitReduceError::SliverSector {
             vertex,
