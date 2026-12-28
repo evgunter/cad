@@ -18130,7 +18130,8 @@ fn leaner_corner<'a>(
 ///
 /// **Nor where the ends' error decides the angle**: an edge ends within the
 /// band's zero of `v`, so two faces that come apart by no more than two of
-/// those over the cell may as well meet all over it. `None` there.
+/// those over the smaller cell's ball may as well meet all over it. `None`
+/// there.
 fn lean_between(
     (x, px): (&Piece<'_>, &Presentation<'_>),
     (y, py): (&Piece<'_>, &Presentation<'_>),
@@ -18146,7 +18147,7 @@ fn lean_between(
         LeavesVertex::Half(..) => f64::INFINITY,
     };
     let angle = from(&a, &b).min(from(&b, &a));
-    let reach = min_bound(x.ball.reach().ends()?.lo(), y.ball.reach().ends()?.lo());
+    let reach = min_bound(x.ball.reach().ends()?.hi(), y.ball.reach().ends()?.hi());
     let lean = angle / 4.0;
     (angle * reach > 2.0 * band.zero() && lean < LEANS[0]).then_some(lean)
 }

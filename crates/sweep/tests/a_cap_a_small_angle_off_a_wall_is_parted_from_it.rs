@@ -91,7 +91,7 @@ fn tangent_rods(inner: f64, outer: f64, turned: bool) -> Body<f64> {
     if !turned {
         return both.into_body();
     }
-    let axis = geom_core::UnitVec3::along(Vec3::new(0.48, 0.6, 0.64)).unwrap();
+    let axis = Vec3::new(0.48, 0.6, 0.64);
     let turn = Affine3::rotation_about_axis(Point3::new(0.3, -0.7, 0.2), axis, 0.9);
     moved(&both, &turn).into_body()
 }
