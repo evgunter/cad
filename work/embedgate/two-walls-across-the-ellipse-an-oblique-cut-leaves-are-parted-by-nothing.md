@@ -49,3 +49,28 @@ the shared arc.
 
 **Done when**, at both ε, this body, its seam at the node, ends embedded, or
 refused within seconds.
+
+## On main, each pair alone (2026-12-28)
+
+The body of `less_a_rod_cut_off_at`, built on main `d050351e01` (PRs 10264, 10464
+and 11495 in it) and each of its 15 pairs of faces asked alone within 4,096 pairs
+of cells. Three are refused at every ε and angle that builds, and the other
+twelve are embedded. The keys are main's, where the walls the second rod leaves
+are 4v5 and 7v1:
+
+| ε | `ω` | 2v1/4v5 across edge 5v5, and 2v1/7v1 across edge 11v1 | 2v1 and the floor 8v1, at vertex 3v1 |
+|---|---|---|---|
+| 1e-9 | 5°, 2.8°, 0.5° | `Uncertified { Edge, Departure }`, 17 to 31 s a pair | `Uncertified { Vertex, Departure }`, at once |
+| 1.37e-12 | 5°, 2.8°, 0.5° | the same, 12 to 50 s a pair | the same |
+| 1e-6 | 5°, 2.8° | `Budget::Pairs`, 15 to 17 s a pair | the same |
+
+At 0.5° and 1e-6 the boolean refuses first, as above. Asked whole, the body is
+refused at the floor on main, the pair PR 10363 parts on the gate.
+
+**PR 10264 is no cure for this.** It asks a pair near two shared edges again near
+each edge alone (`injective::parted_at_one_edge`). With that reading on or off
+every pair answers the same.
+
+**The body is valid as far as checked**: tier 3 passes wherever it builds, and
+the volume is within 4e-11 of an integral taken apart from the kernel, over a
+part taken out of 9.2e-5 at 5°, 9.1e-6 at 2.8° and 9.3e-9 at 0.5°.

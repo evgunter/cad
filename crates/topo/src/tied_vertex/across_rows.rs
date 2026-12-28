@@ -108,8 +108,9 @@ fn side<T: Decide>(body: &Body<T>, v: VertexKey) -> Leaving<T> {
 /// inside, where the second bends a metre's curvature further inward, and
 /// outside, where it bends three the other way. Each rim is closed, so two
 /// ties are kept, one along each ray, each under both vertices, its parting
-/// from the first vertex's edge to the second's. At both scalars. Red if a
-/// ray is lost, a vertex left out, or the parting's order turned.
+/// from the first vertex's edge to the second's, and each edge's end the one it
+/// leaves along the ray. At both scalars. Red if a ray is lost, a vertex left
+/// out, the parting's order turned, or an end taken for the other.
 #[test]
 fn two_rims_tangent_at_a_recorded_pair_are_tied() {
     fn at<T: Decide + crate::AtRestPolicy>(what: &str) {
@@ -126,6 +127,18 @@ fn two_rims_tangent_at_a_recorded_pair_are_tied() {
                 }
                 for t in ties {
                     assert_eq!(t.edges(), rims, "{what}, {outside}: the first's edge first");
+                    for (edge, start) in t.edges().into_iter().zip(t.from_start()) {
+                        let leaves = body.half_edges.keys().find_map(|he| {
+                            leaving(&body, he).filter(|s| s.edge == edge && s.plus == start)
+                        });
+                        let along = leaves.unwrap().dir.dot(t.ray());
+                        let ahead = crate::validate::decide(
+                            super::TiedVertexRead::Ray,
+                            geom_core::Margin::of(along),
+                            band(),
+                        );
+                        assert_eq!(ahead, Ok(geom_core::Sign::Positive), "{what}: its end");
+                    }
                     assert!(
                         about(t.parting().x, parts),
                         "{what}, {outside}: {:?}",
@@ -395,9 +408,24 @@ fn walked(
     body: &Body<f64>,
     pairs: &[[VertexKey; 2]],
     read: bool,
-    (a, b): (FaceKey, FaceKey),
+    faces: (FaceKey, FaceKey),
 ) -> crate::clearance::EmbeddingReport {
-    let of = crate::Geometric::new(body, std::sync::Arc::new(facts(body, pairs, read)));
+    let budgets = if read {
+        crate::clearance::GATE_BUDGETS
+    } else {
+        CONTROL
+    };
+    walked_over(body, facts(body, pairs, read), faces, budgets)
+}
+
+/// [`walked`] over the facts and on the budgets given.
+fn walked_over(
+    body: &Body<f64>,
+    facts: crate::Tier3Facts<f64>,
+    (a, b): (FaceKey, FaceKey),
+    budgets: crate::clearance::Budgets,
+) -> crate::clearance::EmbeddingReport {
+    let of = crate::Geometric::new(body, std::sync::Arc::new(facts));
     let solid = body.solids().map(|(s, _)| s).next().unwrap();
     let faces = body.faces_of_solid(solid).unwrap();
     crate::clearance::embedded_at_rest(
@@ -405,11 +433,7 @@ fn walked(
         faces,
         crate::clearance::Asked::These([(a.min(b), a.max(b))].into()),
         band(),
-        if read {
-            crate::clearance::GATE_BUDGETS
-        } else {
-            CONTROL
-        },
+        budgets,
     )
 }
 
@@ -490,9 +514,10 @@ fn a_tie_across_a_record_moves_with_the_body() {
     }
 }
 
-/// **The ties across a pair are its record's**: tier 3′ reads them of a
-/// confirmed vertex pair, and none where the record is gone or held on its
-/// citation. Red if the reading is of the body and not of its records.
+/// **The ties across a pair with a point key each are its record's**: tier 3′
+/// reads them of a confirmed vertex pair, and none where the record is gone or
+/// held on its citation. Red if two such vertices are read as one by their
+/// place alone.
 #[test]
 fn a_record_dropped_drops_its_ties() {
     let (body, [v, w]) = drums::<f64>(0.5, false, HERE);
@@ -1475,6 +1500,121 @@ fn a_tie_at_a_foot_between_a_faces_own_edges_is_not_brought() {
     }
 }
 
+/// `body` with `w` moved onto `v`'s point key, and its own point gone.
+fn on_one_key(mut body: Body<f64>, v: VertexKey, w: VertexKey) -> Body<f64> {
+    let onto = body.vertices[v].point;
+    let left = core::mem::replace(&mut body.vertices[w].point, onto);
+    body.points.remove(left);
+    body
+}
+
+/// Tier 3′'s ties of `body` with no record.
+fn unrecorded(body: &Body<f64>) -> crate::rest_facts::RecordTies<f64> {
+    crate::census::self_ties(body, &Default::default(), false, band()).ties
+}
+
+/// The unit drum, one of radius a half standing on it inside its rim, and a
+/// third of radius `r` standing beside that one, inside the rim or `outside`
+/// it: three rims touching at `(1, 0, 1)`, their vertices, in that order, on
+/// one point key.
+fn three_drums(r: f64, outside: bool) -> (Body<f64>, [VertexKey; 3]) {
+    let (two, [v, w]) = drums::<f64>(0.5, false, HERE);
+    let before: Vec<VertexKey> = two.vertices.keys().collect();
+    let (turn, x) = if outside {
+        (core::f64::consts::PI, 1.0 + r)
+    } else {
+        (0.0, 1.0 - r)
+    };
+    let turned = Affine3::rotation_about_axis(Point3::origin(), Vec3::unit_z(), turn);
+    let to = Affine3::translation(Vec3::new(x, 0.0, 1.0));
+    let part = placed(&placed(&seamless_drum::<f64>(r, 1.0, tol()), &turned), &to);
+    let three = joined(two, &part);
+    let new = |&(u, p): &(VertexKey, Point3<f64>)| !before.contains(&u) && about(p.z, 1.0);
+    let (x, _) = three.vertex_points().find(new).unwrap();
+    (on_one_key(on_one_key(three, v, w), v, x), [v, w, x])
+}
+
+/// **Two vertices of one solid on one point key are tied as a recorded pair
+/// is**, with no record: two drums touching inside, the second's vertex on
+/// the first's key, keep the two ties the record's pair keeps, and no tie
+/// where each has its own key. With a third drum outside on the same key,
+/// each two of the three rims keep their own two ties: the unit rim and the
+/// inner part by a metre's curvature, the outer from each the other way. Two
+/// solids on one key keep none. Red if a pair is missed or taken twice, a rim
+/// is tied to the wrong one, or a pair across two solids is read.
+#[test]
+fn vertices_on_one_point_key_are_tied_pair_by_pair() {
+    let (body, [v, w]) = drums::<f64>(0.5, false, HERE);
+    assert!(unrecorded(&body).across.is_empty(), "two keys, no record");
+    let body = on_one_key(body, v, w);
+    let kept = unrecorded(&body);
+    assert!(kept.vertices.is_empty(), "no record is made of it");
+    for at in [v, w] {
+        assert_eq!(kept.across[at].len(), 2, "one tie a ray");
+    }
+
+    let (three, [v, w, x]) = three_drums(0.5, true);
+    let kept = unrecorded(&three).across;
+    let rim = |u| side(&three, u).edge;
+    for (a, b, apart) in [(v, w, -1.0), (v, x, 3.0), (w, x, 4.0)] {
+        let of: Vec<f64> = kept[a]
+            .iter()
+            .filter_map(|t| match t.edges() {
+                e if e == [rim(a), rim(b)] => Some(t.parting().x),
+                e if e == [rim(b), rim(a)] => Some(-t.parting().x),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(of.len(), 2, "one tie a ray: {of:?}");
+        assert!(
+            of.iter().all(|&x| about(x, apart)),
+            "{of:?} against {apart}"
+        );
+    }
+
+    let mut apart = seamless_drum::<f64>(1.0, 1.0, tol());
+    crate::instance::graft_disjoint(
+        &mut apart,
+        &placed(
+            &seamless_drum::<f64>(0.5, 1.0, tol()),
+            &Affine3::translation(Vec3::new(0.5, 0.0, 1.0)),
+        ),
+    )
+    .unwrap();
+    let [v, w] = at_touch(&apart, [1.0, 0.0, 1.0]);
+    let apart = on_one_key(apart, v, w);
+    assert!(unrecorded(&apart).across.is_empty(), "two solids");
+}
+
+/// **Faces lying on one another at vertices on one point key are not
+/// embedded, though every two rims are tied**, on the gate's budgets: a drum of
+/// half the unit drum's radius standing on it, whose floor lies on the unit
+/// drum's top and whose ties say it lies inside; and, with a third drum of
+/// radius `0.8` inside the rim, the two parts' floors. Red if either pair of
+/// faces certifies.
+#[test]
+fn faces_lying_on_one_another_at_one_point_key_are_not_embedded() {
+    let (two, [v, w]) = drums::<f64>(0.5, false, HERE);
+    let two = on_one_key(two, v, w);
+    let (three, [_, a, b]) = three_drums(0.8, false);
+    for (what, body, at, ties_each) in [("inside", two, [v, w], 2), ("three", three, [a, b], 4)] {
+        let ties = unrecorded(&body);
+        for v in at {
+            let kept = ties.across.get(v).map_or(0, Vec::len);
+            assert_eq!(kept, ties_each, "{what}: ties");
+        }
+        let mut facts = crate::Geometric::fixture(&body).facts().clone();
+        facts.keep_record_ties(&body, ties, band());
+        let [a, b] = at.map(|v| beside(&body, v)[0]);
+        let gate = crate::clearance::GATE_BUDGETS;
+        let got = walked_over(&body, facts, (a, b), gate).verdict;
+        assert!(
+            !matches!(got, crate::clearance::Embedding::Embedded),
+            "{what}: {got:?}"
+        );
+    }
+}
+
 /// **A block with the circle of radius 1 about `(0, 0, 0)` imprinted on its
 /// top `z = 0`, and a drum of radius `boss` standing on that plane, the two
 /// rims touching at `(1, 0, 0)`**: inside, on the circle's side of it, or
@@ -1609,4 +1749,100 @@ fn a_disc_a_little_narrower_than_its_hole_costs_the_walk_no_more() {
         );
         assert!(got.receipt.splits < 300, "{boss}, arcs {arcs}: {got:?}");
     }
+}
+
+/// A drum of radius `r` whose rim passes `(1, 0, 1)` at its vertex: from there
+/// its disc lies along the direction at `disc` degrees in the plane `y = 0`,
+/// from `+x` toward `+z`, and its axis a quarter turn on from that, or back
+/// where `back`.
+fn drum_at_the_touch<T: Decide + crate::AtRestPolicy>(r: f64, disc: f64, back: bool) -> Body<T> {
+    let c = T::from_f64;
+    let turned = |b: &Body<T>, axis: Vec3<T>, by: f64| {
+        placed(
+            b,
+            &Affine3::rotation_about_axis(Point3::origin(), axis, c(by)),
+        )
+    };
+    // As made: the vertex at `(r, 0, 0)`, the disc along `−x`, the axis `+z`.
+    let mut part = seamless_drum::<T>(r, 1.0, tol());
+    if !back {
+        part = turned(&part, Vec3::unit_x(), core::f64::consts::PI);
+    }
+    part = placed(
+        &part,
+        &Affine3::translation(Vec3::new(c(-r), c(0.0), c(0.0))),
+    );
+    part = turned(&part, Vec3::unit_y(), (180.0 - disc).to_radians());
+    placed(
+        &part,
+        &Affine3::translation(Vec3::new(c(1.0), c(0.0), c(1.0))),
+    )
+}
+
+/// **A pinch whose two vertices are on one point key is told by its tie**: the
+/// unit drum and one of half its radius whose rims are tangent at the vertices,
+/// the second's disc lying 7° above the first's plane, away from it. The two
+/// are embedded by the tie they keep, and refused at the pinch with its parting
+/// reversed or with no tie; a block with the two as cavities, which no record
+/// says anything of, finishes. With the second's disc turned back over the
+/// first, the two overlap and are not embedded, whatever the tie says. Red if a
+/// tie on one point key is not kept or not read, by the question or by the
+/// gate, or is read without its sign.
+#[test]
+fn a_pinch_on_one_point_key_is_told_by_its_tie() {
+    let unit = || seamless_drum::<f64>(1.0, 1.0, tol());
+    let part = |disc| drum_at_the_touch::<f64>(0.5, disc, false);
+    let keyed = |body: Body<f64>| {
+        let [v, w] = at_touch(&body, [1.0, 0.0, 1.0]);
+        (on_one_key(body, v, w), v)
+    };
+    let asked = |disc, turn: Option<f64>| {
+        let (body, v) = keyed(joined(unit(), &part(disc)));
+        let mut ties = unrecorded(&body);
+        assert_eq!(ties.across[v].len(), 2, "one tie a ray");
+        match turn {
+            Some(turn) => ties.across.values_mut().flatten().for_each(|t| {
+                t.parting = t.parting * turn;
+                t.parting_dir = t.parting_dir * turn;
+            }),
+            None => ties.across = Default::default(),
+        }
+        let mut facts = crate::Geometric::fixture(&body).facts().clone();
+        facts.keep_record_ties(&body, ties, band());
+        let of = crate::Geometric::new(&body, std::sync::Arc::new(facts));
+        let solid = body.solids().map(|(s, _)| s).next().unwrap();
+        let faces = body.faces_of_solid(solid).unwrap();
+        let every = crate::clearance::Asked::Every;
+        crate::clearance::embedded_at_rest(&of, faces, every, band(), CONTROL).verdict
+    };
+    use crate::clearance::{Embedding, EngineRefusal, SharedCell};
+    let got = asked(7.0, Some(1.0));
+    assert!(matches!(got, Embedding::Embedded), "by its tie: {got:?}");
+    for (what, turn) in [("reversed", Some(-1.0)), ("no tie", None)] {
+        let got = asked(7.0, turn);
+        assert!(
+            matches!(
+                got,
+                Embedding::Refused(EngineRefusal::Uncertified {
+                    shared: SharedCell::Vertex(_),
+                    ..
+                })
+            ),
+            "{what}: {got:?}"
+        );
+    }
+    for turn in [1.0, -1.0] {
+        let got = asked(142.0, Some(turn));
+        assert!(
+            matches!(got, Embedding::Crosses(_)),
+            "overlapping, {turn}: {got:?}"
+        );
+    }
+
+    let block =
+        crate::test_support_fixtures::brick::<f64>((-4.0, 5.0), (-4.0, 4.0), (-4.0, 5.0), tol());
+    let hollow = joined(block, &unit().revert().unwrap());
+    let (hollow, _) = keyed(joined(hollow, &part(7.0).revert().unwrap()));
+    let got = crate::finish(crate::Built::of(hollow), tol());
+    assert!(got.is_ok(), "the block: {:?}", got.err());
 }

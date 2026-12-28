@@ -90,8 +90,8 @@ fn edge_across_a_rim(ends: Ends) -> TouchVerdict {
         frame: geom::Frame::new(Point3::new(-1.0, 0.0, 0.0), z, x),
         radius: geom::Radius::fixture(1.0, Tol::witness()),
     };
-    let arc = bound(rim, false, -x);
-    let line = bound(edge, true, Vec3::zero());
+    let arc = bound(rim.into(), false, -x);
+    let line = bound(edge.into(), true, Vec3::zero());
     let to = |ahead, behind| ends.held.then_some(LineEnds { ahead, behind });
     let (up, down) = (to(ends.above, ends.below), to(ends.below, ends.above));
     let (one, two) = ((y - x).normalize(), (-y - x).normalize());

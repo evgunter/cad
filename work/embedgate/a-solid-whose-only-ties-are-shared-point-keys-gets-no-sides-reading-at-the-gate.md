@@ -2,11 +2,12 @@
 id: a-solid-whose-only-ties-are-shared-point-keys-gets-no-sides-reading-at-the-gate
 kind: issue
 title: census::confirm_only reads nothing when a solid holds no record, so a solid whose only in-solid ties are shared point keys gets no sides reading at the gate
-status: open
+status: closed
 opened: 2026-12-06
 priority: P1
 cost: E
 refs: [a-planar-slit-keel-or-pinch-inside-one-solid-reads-as-a-crossing-at-the-gate]
+closed: 2026-12-28
 ---
 
 
@@ -27,3 +28,8 @@ crossing anyway.
 - 2026-12-23 — P1, from P2: a design page marks this as *Not yet*, and
   the gate would pass a wrong-sided pinch unread, and DESIGN carries the
   exception.
+- 2026-12-28 — closed: the gate reads them. `census::ties::tied_point_sides`, called
+  by the gate, reads the sides at every point where two vertices of one solid
+  share a key, with a record or without (9bb5ee9885, PR 8650). The row
+  `the_gate_reads_the_sides_at_every_tied_point` holds it. DESIGN's *Not yet* went
+  with this row.
