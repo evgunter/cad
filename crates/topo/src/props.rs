@@ -2657,7 +2657,7 @@ fn rederive_faces<T: geom_core::Certifies>(
                             &flat,
                             band,
                             tol,
-                            CellRounds::Each(&rounds),
+                            CellRounds::Again(&rounds),
                             about,
                         )
                         .and_then(|read| {
@@ -5344,6 +5344,39 @@ pub fn mass_properties_with_face_terms(
     tol: Tol,
     question: Question<f64>,
 ) -> Result<(MassMeasurement<f64>, Vec<FaceTerm>), MassPropsError> {
+    measured_by_face(body, tol, question, |run| {
+        let told = run.terms().told();
+        (run.face, told.flux, told.flux_pad)
+    })
+}
+
+/// [`mass_properties`] with each face's area and its half-width, keyed by the
+/// face as a [`FaceTerm`] is.
+///
+/// # Errors
+///
+/// As [`mass_properties`].
+#[cfg(any(test, feature = "test-support"))]
+#[doc(hidden)]
+pub fn mass_properties_with_face_areas(
+    body: &Body<f64>,
+    tol: Tol,
+    question: Question<f64>,
+) -> Result<(MassMeasurement<f64>, Vec<FaceTerm>), MassPropsError> {
+    measured_by_face(body, tol, question, |run| {
+        let told = run.terms().told();
+        (run.face, told.area, told.area_pad)
+    })
+}
+
+/// [`mass_properties`] and what `read` takes of each face's run.
+#[cfg(any(test, feature = "test-support"))]
+fn measured_by_face(
+    body: &Body<f64>,
+    tol: Tol,
+    question: Question<f64>,
+    read: impl Fn(&FaceRun<f64>) -> FaceTerm,
+) -> Result<(MassMeasurement<f64>, Vec<FaceTerm>), MassPropsError> {
     let band = Band::linear(tol).map_err(|error| MassPropsError::Band { error })?;
     let faces = crate::query::all_faces(body);
     let (stop, certificate) = measure_to(body, &faces, band, tol, question)?;
@@ -5351,14 +5384,7 @@ pub fn mass_properties_with_face_terms(
         enclosure: certificate.props(),
         stop,
     };
-    let terms = certificate
-        .runs
-        .iter()
-        .map(|run| {
-            let told = run.terms().told();
-            (run.face, told.flux, told.flux_pad)
-        })
-        .collect();
+    let terms = certificate.runs.iter().map(read).collect();
     Ok((props, terms))
 }
 

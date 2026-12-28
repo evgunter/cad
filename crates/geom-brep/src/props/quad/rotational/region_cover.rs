@@ -317,7 +317,8 @@ pub fn region_cover_by_area<T: Decide>(
                             radius,
                             turns,
                         },
-                        RotationalChartQ::Cylinder { .. } => {
+                        RotationalChartQ::Cylinder { .. }
+                        | RotationalChartQ::EllipticCylinder { .. } => {
                             return Err(PropsError::QuadratureUnsupported {
                                 what: "a cover census asked of a face on a chart that does not close",
                             });
