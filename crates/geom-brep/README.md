@@ -1087,11 +1087,13 @@ validates. *Not yet*: the intersection search (C3;
 - It inserts, refines and removes knots, raises degrees, projects points
   with a certified residual, and fits: interpolation, skinning by
   columns, and the bounded approximation loop.
-- **A loft or a sweep defines its surface.** A NURBS that holds it exactly
-  *is* the wall and approximates nothing, so it owes no residual. Only what
-  is derived from it carries a certificate. A loft's wall whose exact form
-  the kernel cannot read is an `Approx` of the surface that its sections
-  define (`crates/sweep/README.md`, "What a loft's wall is"). A wall that has a kind of its own is
+- **A loft's surface is defined by its sections, and a sweep's by its
+  section and its motion.** A NURBS that holds that surface exactly *is*
+  the wall and approximates nothing, so it owes no residual. Only what is
+  derived from it carries a certificate. A wall whose exact form the
+  kernel does not have, or cannot read, is an `Approx` of the surface so
+  defined (`crates/sweep/README.md`, "What a loft's wall is" and
+  `[sweep.frame]`). A wall that has a kind of its own is
   stored as that kind (DESIGN [surfaces]), which the verb that builds it
   reads off its own inputs, by a margin. *Not yet*: a loft stores every
   wall as a NURBS, a flat one
@@ -1565,18 +1567,31 @@ two fits, which no test measures. `topo/src/offset_together.rs` has the
 cases.
 
 **O5 — A certificate is read only for what it proves.** It is a fact
-about exact data, its *support*, and one about a curve is proved over a
-span of it. One that the kernel derived in this process is read wherever
-its support is bit for bit the same, and for any piece of that span,
-since what holds at every point of a curve holds at every point of a
-piece of it. So it may stand where proving the piece alone would stop at
-a limit of the kernel, and it never claims more than was proved. What is
-about the piece's own ends or size is asked of the piece. Everywhere
-else a certificate is derived again, by the routine that first made it
+about exact data, its *support*, and it never claims more than was
+proved. One that the kernel derived in this process is read where it is
+shown to hold of what is asked. Where nothing shows that, a certificate
+is derived again, by the routine that first made it
 (`OffsetFitLane::recertify`). None is read from outside the process: a
 document stores its recipe, and an import derives its own. This is the
 rule for faces and for edges alike. A scalar with no fitting lane
 refuses `ApproxLaneUnsupported`.
+
+What shows it is an argument about the stored numbers, written where the
+code decides it, and never that two supports are near each other. Today's
+means are such as these:
+
+- **The same support, bit for bit** (`LocusCertificate::covers`).
+- **A piece of the span** that a curve was proved over: what holds at
+  every point of a curve holds at every point of a piece of it. So a
+  proof may stand where proving the piece alone would stop at a limit of
+  the kernel. What is about the piece's own ends or size is asked of the
+  piece.
+- **A plane and its reverse, on a spline wall**: the two frames are one
+  set of points, and nothing that such a proof holds has a sign of the
+  normal.
+- **The plane as it is stated, where a search read it a rounding off**:
+  the shift is added to the distances, and the tube is read again of the
+  stated plane (`LocusCertificate::naming`).
 
 - *Not yet*: an edge between a cone and another analytic surface does not
   read the proof its curve was found with
