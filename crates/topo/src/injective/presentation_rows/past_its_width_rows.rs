@@ -1,6 +1,6 @@
 //! **A cell further from a shared edge than its own width, and in band of it, is
-//! read to that edge** ([`present_chart`]): halving such a cell leaves the gap,
-//! so read as its own rectangle it names no zero at any depth.
+//! read to that edge** ([`parted_past_a_width`]): halving such a cell leaves the
+//! gap, so read as its own rectangle it names no zero at any depth.
 //!
 //! The faces are a unit cylinder's wall above its circle `v = 0`, and a ball's
 //! band above the same circle, `(u, v)` their charts.
@@ -40,38 +40,59 @@ fn holed(u: (f64, f64), v: (f64, f64)) -> Boundary {
 /// A cell three times its width above the circle.
 const CELL: ChartRect = ((0.4, 0.5), (0.3, 0.4));
 
-/// **The rectangle is widened only to an edge that the cell holds and the pair
-/// shares.** *Breaks if* a gap wider than the cell is left, which is then read
-/// with no zero at any depth; if an edge out of the cell's reach is widened to,
-/// as one is that a strip is presented toward; or if an edge is that the pair
-/// does not share.
-#[test]
-fn a_cell_past_its_width_is_widened_to_the_edge_it_holds_and_shares() {
-    let (s, b) = (cylinder(), wall());
-    let to_the_edge = Read::Of(CELL.0, (0.0, CELL.1.1));
-    let as_it_is = Read::Of(CELL.0, CELL.1);
-    assert_eq!(chart_near(&s, &b, &[0], &[0], CELL), to_the_edge);
-    assert!(
-        matches!(
-            zero_near(&s, &b, &[0], &[0], CELL),
-            Some(Zero::Side(Side::YLo, _))
-        ),
-        "the circle is the zero"
-    );
-    assert_eq!(chart_near(&s, &b, &[], &[0], CELL), as_it_is, "not held");
-    assert_eq!(chart_near(&s, &b, &[0], &[], CELL), as_it_is, "not shared");
+/// `b`'s face on the cylinder in [`CELL`], the edges `local` in reach and edge 0
+/// shared, presented toward `toward`.
+fn presented(b: &Boundary, local: &[usize], toward: Option<usize>) -> (Read, bool) {
+    let s = cylinder();
+    let local = Local {
+        edges: local.to_vec(),
+        vertices: Vec::new(),
+    };
+    let piece = Piece {
+        toward,
+        face: FaceKey::default(),
+        surface: &s,
+        whole: false,
+        boundary: b,
+        u: CELL.0,
+        v: CELL.1,
+        local: &local,
+        ball: Ball::holding(origin(), origin()),
+    };
+    let got = present_chart(&piece, &[0], &[], band());
+    let zeroed =
+        matches!(&got, Ok(Presentation::Of(p)) if matches!(p.zero, Zero::Side(Side::YLo, _)));
+    (read(got), zeroed)
 }
 
-/// **And past no other edge of the face**: a hole on the way leaves the cell as
-/// it is, one side of it across the way alone, and so does an edge on no chart
-/// line. A hole beside the way, or past the cell, does not. *Breaks if* the way
-/// is not read, or is read over more than the cell's own span.
+/// **The rectangle is widened past the cell's width only to the edge that it is
+/// presented toward and the cell holds**, which is then its zero. *Breaks if* it
+/// is not; if a cell is widened to an edge it is not presented toward, whose
+/// reading the pair may be certified by; or if one is widened to an edge out of
+/// its reach, as a strip's is.
+#[test]
+fn a_cell_past_its_width_is_widened_to_the_edge_it_holds_and_is_presented_toward() {
+    let b = wall();
+    let as_it_is = (Read::Of(CELL.0, CELL.1), false);
+    assert_eq!(
+        presented(&b, &[0], Some(0)),
+        (Read::Of(CELL.0, (0.0, CELL.1.1)), true)
+    );
+    assert_eq!(presented(&b, &[0], None), as_it_is, "not toward it");
+    assert_eq!(presented(&b, &[], Some(0)), as_it_is, "not held");
+}
+
+/// **And past no other edge of the face**: with a hole on the way, or one side of
+/// it across the way, or an edge on no chart line, the cell is not presented
+/// toward the edge. A hole beside the way, or past the cell, does not stand on
+/// it. *Breaks if* the way is not read, or is read over more than the cell's own
+/// span.
 #[test]
 fn a_cell_past_its_width_is_widened_past_no_other_edge() {
-    let s = cylinder();
-    let widened = |b: &Boundary| match chart_near(&s, b, &[0], &[0], CELL) {
-        Read::Of(u, v) if u == CELL.0 && v.1 == CELL.1.1 => v.0 == 0.0,
-        other => panic!("one rectangle over the cell's columns: {other:?}"),
+    let widened = |b: &Boundary| match presented(b, &[0], Some(0)) {
+        (Read::Of(u, v), true) => u == CELL.0 && v == (0.0, CELL.1.1),
+        (Read::Local, _) => false,
+        other => panic!("widened, or a smaller cell: {other:?}"),
     };
     for (u, v, clear, what) in [
         ((0.42, 0.48), (0.1, 0.2), false, "on the way"),
@@ -167,21 +188,29 @@ fn parted((c, off): (f64, f64), z: (f64, f64)) -> (bool, bool) {
 }
 
 /// **The wall and a ball leaving it at the circle are told apart from cells past
-/// their widths**, and a ball that comes back across the wall just past the
-/// circle is not, whichever face is asked first, from a cell the crossing is in
-/// or one it lies under. The ball about `(0, 0, c)` crosses the wall again at the height `2c`.
+/// their widths**, and a ball that comes back across the wall in the cell is not,
+/// whichever face is asked first. The ball about `(0, 0, c)` crosses the wall
+/// again at the height `2c`.
 ///
-/// *Breaks if* the widened cell is read by less than the whole of what it was
-/// widened over: the crossing under the cell is then in no reading of it.
+/// Where it crosses back in the gap, the two cells do not meet, and their own
+/// rectangles say so by the separator's value: the widened ones, which the
+/// crossing is in, take nothing from that.
+///
+/// *Breaks if* the widened cell is read by less than the whole of what it holds,
+/// or in place of the cell's own rectangle.
 #[test]
 fn a_ball_back_across_the_wall_past_the_circle_is_not_told_apart() {
     assert!(
         parted((2.0, 0.0), CELL.1).0,
         "a ball that does not come back"
     );
-    for (crossing, what) in [(0.35, "in the cell"), (0.1, "under the cell")] {
-        assert!(!parted((crossing / 2.0, 0.0), CELL.1).1, "crossed {what}");
+    for crossing in [0.31, 0.35, 0.39] {
+        assert!(
+            !parted((crossing / 2.0, 0.0), CELL.1).1,
+            "crossed at {crossing}, in the cell"
+        );
     }
+    assert!(parted((0.05, 0.0), CELL.1).0, "crossed at 0.1, in the gap");
 }
 
 /// **A gap to the shared edge is no depth, and none is added to it.** The wall

@@ -650,7 +650,7 @@ fn a_contact_in_the_bands_octave_refuses_typed_with_the_predicate_and_the_lever(
 /// *Breaks if* the question may take too few splits past the floor
 /// (`topo::clearance`'s `FINE_SPLITS`); or, at an ε near the least, if a cell
 /// further from a shared arc than its own width is read with no zero
-/// (`topo::injective`'s `present_chart`).
+/// (`topo::injective`'s `parted_past_a_width`).
 #[test]
 fn a_flat_and_a_tiny_corner_ball_are_told_apart_past_the_depth_floor() {
     let die = sweep::test_support::finished("die", cube::<f64>(1.0, tol()), tol());

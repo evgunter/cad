@@ -2070,7 +2070,9 @@ pub(crate) struct Piece<'a> {
     pub(crate) ball: Ball,
     /// A shared edge the presentation is asked to read, as an index
     /// into `boundary`, though the cell does not reach it ([`strip`]):
-    /// a wall of the piece besides its local boundary's ([`Piece::walls`]).
+    /// a wall of the piece besides its local boundary's ([`Piece::walls`]);
+    /// or though it stands off it by more than its own width
+    /// ([`parted_past_a_width`]).
     pub(crate) toward: Option<usize>,
 }
 
@@ -10794,19 +10796,11 @@ fn whole_space() -> Vec3<Interval> {
 ///   one is a face that re-enters the cell (a slot), which a rectangle
 ///   does not present.
 /// - A line the cell stops short of bounds nothing in it, and the rectangle
-///   is widened to it only across a gap no wider than the cell, or, where
-///   that rectangle has no zero, across any gap to an edge the pair shares
-///   and the cell holds: one its ball is not decided clear of at the band.
-///   A cell that holds the edge from further off than its own width is read
-///   by no zero at any depth otherwise, as halving it leaves the gap.
-///   The widened rectangle holds the cell, so what a separator says of it
-///   is said of the cell: off the shared edge the faces part, by its one
-///   strict sign over the whole rectangle, the gap in it. **Nothing is
-///   conceded for the gap.** What is conceded is the edge's own, once: how
-///   far its side stands off the separator, within the band ([`sign_on`]),
-///   as at a cell the edge clips. A depth past the band there is refused
-///   however far off the cell is. No other edge of the face may stand on the
-///   way ([`way_is_clear`]).
+///   is widened to it across a gap no wider than the cell. Across a wider
+///   one it is widened only to the edge the piece is presented toward
+///   ([`Piece::toward`]), and only where the cell holds that edge, its ball
+///   not decided clear of it at the band ([`parted_past_a_width`]). No other
+///   edge of the face may then stand on the way ([`way_is_clear`]).
 /// - A cell holds none of the face ([`Presentation::Vacuous`]) only
 ///   when it misses the face's extent ([`sheets`]), or every near line
 ///   whose edges reach it ([`reach_into`]) puts it on its non-face side and
@@ -10822,39 +10816,6 @@ fn present_chart<'a>(
     near_edges: &[usize],
     near_vertices: &[VertexKey],
     band: Band,
-) -> Result<Presentation<'a>, Unpresented> {
-    let read = present_rectangle(piece, near_edges, near_vertices, band, None);
-    let unzeroed = matches!(&read, Ok(p) if {
-        let pieces = p.pieces();
-        !pieces.is_empty() && pieces.iter().all(|q| matches!(q.zero, Zero::None))
-    });
-    if !unzeroed || piece.whole {
-        return read;
-    }
-    // A reading that has a zero is kept, so what it certifies stays certified.
-    let far = std::cell::Cell::new(false);
-    match present_rectangle(piece, near_edges, near_vertices, band, Some(&far)) {
-        Ok(wide)
-            if far.get()
-                && !wide.pieces().is_empty()
-                && wide.pieces().iter().all(|q| !matches!(q.zero, Zero::None)) =>
-        {
-            Ok(wide)
-        }
-        _ => read,
-    }
-}
-
-/// [`present_chart`]'s one reading of the rectangle. Where `gap` is given, a
-/// side is widened to a shared edge the cell holds however far off, and `gap`
-/// is set where a gap wider than the cell was crossed so. `Local` where
-/// another edge of the face stands on the way ([`way_is_clear`]).
-fn present_rectangle<'a>(
-    piece: &Piece<'a>,
-    near_edges: &[usize],
-    near_vertices: &[VertexKey],
-    band: Band,
-    gap: Option<&std::cell::Cell<bool>>,
 ) -> Result<Presentation<'a>, Unpresented> {
     let b = piece.boundary;
     let posed = b.posed;
@@ -10992,11 +10953,7 @@ fn present_rectangle<'a>(
             let width = hi - lo;
             let clips_it = !((sigma > 0.0 && certified_hi(line) < lo - width)
                 || (sigma < 0.0 && certified_lo(line) > hi + width));
-            let crosses = !clips_it
-                && gap.is_some()
-                && near_edges.contains(&ei)
-                && piece.local.edges.contains(&ei);
-            if crosses {
+            if !clips_it && piece.toward == Some(ei) && piece.local.edges.contains(&ei) {
                 crossed.push((side, ei));
             }
             beside.push((side, line, ei, clips_it));
@@ -11236,13 +11193,11 @@ fn present_rectangle<'a>(
             c.open = open;
         }
     }
-    if let Some(gap) = gap {
-        for &(side, _) in &crossed {
-            if !way_is_clear(piece, lines, &merged, side, rect, (x, y)) {
-                return Err(Unpresented::Local(None));
-            }
-            gap.set(true);
-        }
+    if !crossed
+        .iter()
+        .all(|&(side, _)| way_is_clear(piece, lines, &merged, side, rect, (x, y)))
+    {
+        return Err(Unpresented::Local(None));
     }
     let at_corners = rect_corners(piece.surface, b, sheet, near_vertices, (x, y), band);
     // A side lies on its edges only where they cover it without the
@@ -27569,6 +27524,12 @@ fn departure_of(
     {
         return certified;
     }
+    if let Some(certified) = two
+        .then(|| parted_past_a_width(x, y, near, band, faces))
+        .flatten()
+    {
+        return certified;
+    }
     let tied = |v: &VertexKey| {
         [x, y].iter().any(|p| {
             p.boundary
@@ -27640,6 +27601,67 @@ fn parted_at_one_edge(
             first_order(x, y, &alone, band, true, faces, kept)
         })
         .find(|read| matches!(read, Outcome::Certified { .. }))
+}
+
+/// **A pair near a shared edge that a cell of it stands off by more than its own
+/// width, certified toward that edge**: each face is presented toward it
+/// ([`Piece::presented_toward`]), near all that the pair is near.
+///
+/// **What it is for.** Such a cell holds the edge, its ball not decided clear of
+/// it at the band, but its rectangle stops short of the edge's line and so has no
+/// zero ([`present_chart`]). No separator that vanishes on the edge signs it but
+/// by its value, which is within the band there, and a smaller cell is no better:
+/// halving a cell leaves the gap. So beside an edge in the band of cells as wide
+/// as the faces' own size, as on a ball of a few bands' radius, the pair splits to
+/// the depth floor.
+///
+/// **Why it proves the pair.** The widened rectangle holds the cell, so what a
+/// separator says of it is said of the cell: off the shared edge the faces part,
+/// by one strict sign over the whole rectangle, the gap in it. A cell the partner
+/// crosses, or crosses back over in the gap, is on no one side and is not
+/// certified.
+///
+/// **Nothing is conceded for the gap.** What is conceded is the edge's own, once:
+/// how far its side stands off the separator, decided within the band
+/// ([`sign_on`]), as at a cell that the edge clips. The faces standing past each
+/// other by more than that at the edge are refused, however far off it the cell is
+/// and however little of that depth is in the cell.
+///
+/// **Only a certificate is taken**, for [`parted_at_one_edge`]'s reason, and only
+/// where the pair splits without: a pair that its own rectangles certify stays so.
+fn parted_past_a_width(
+    x: &Piece<'_>,
+    y: &Piece<'_>,
+    near: &Near,
+    band: Band,
+    faces: (&FacePoses, &FacePoses),
+) -> Option<Outcome> {
+    near.edges
+        .iter()
+        .filter(|&&(i, j)| stands_past_its_width(x, i) || stands_past_its_width(y, j))
+        .map(|&(i, j)| {
+            let (tx, ty) = (x.presented_toward(i), y.presented_toward(j));
+            first_order(&tx, &ty, near, band, true, faces, None)
+        })
+        .find(|read| matches!(read, Outcome::Certified { .. }))
+}
+
+/// Whether `piece`'s cell stands off a chart line of its edge `i` by more than
+/// the cell's own width across it, on every copy of the line. It chooses which
+/// pairs are asked again, no verdict.
+fn stands_past_its_width(piece: &Piece<'_>, i: usize) -> bool {
+    piece.boundary.edges.get(i).is_some_and(|e| {
+        e.uses.iter().filter_map(|u| u.iso).any(|iso| {
+            let (lo, hi) = iso.held.of(piece.rect());
+            let width = hi - lo;
+            copies_near(
+                span_of(iso.at),
+                geom::mid_param(lo, hi),
+                periodic(piece.surface, iso.held),
+            )
+            .all(|c| c.possible.1 < lo - width || c.possible.0 > hi + width)
+        })
+    })
 }
 
 /// The pair whose faces meet, if at all, inside one joint: certified by the
