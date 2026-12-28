@@ -4,6 +4,8 @@ kind: issue
 title: A reader that reaches a line description only through eval may lean on s = 1 landing on the far vertex exactly, which no grep finds
 status: open
 opened: 2026-12-20
+priority: P3
+cost: M
 ---
 
 

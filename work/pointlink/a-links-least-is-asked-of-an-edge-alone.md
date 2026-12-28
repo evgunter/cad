@@ -53,3 +53,21 @@ one. `atrest/gap-reads-no-curved-cell-below-a-face` wants curved edges and cells
 Branches with no pull request were not looked at. If there is a reader, the cure is instead one value for each line,
 with its halves and whether it is a seam, and the gathering of lost places in a home of its own: both are built, on
 `boxfinish/a-lost-root-probe-fix` (d97b56020c49), with the first fault cured.
+
+## Who asks, and what is wrong today (2026-12-28, by run; no code)
+
+- **One place reads the least**: `link_reads` (`crates/editor-core/src/eval/measure.rs:1513`), for a cell that is an
+  edge. A vertex against an edge is asked the other way round. All other callers are test rows.
+- **At a vertex's link it is wrong.** A block below z = s without its quarter x, y > 0, s in [0, 5.778e-3] at
+  `Sym<Interval>`, its inner corner's link: of 1,500 drawn segments, 2 miss a member and none refuses. From
+  (-0.4907, -0.3165, -0.2132) to (-0.1944, -0.2351, -0.3025) the box says [-0.305105, -0.302481], and a member reads
+  -0.305300. No document shows it, since none asks a vertex's link. At an edge's link none is wrong in 285,700 members at
+  `Interval` and 9,300 at `Sym`.
+- **At an edge it costs reach**: of 360 boxes drawn at an edge, 80 and 78 stay open for the readings that serve rays. None
+  of nine documents changed its leaves by it.
+
+**Proposed**: the least is a door that only an edge's link has. `Link::on_edge` gives a type of its own that has
+`lowest_on`, and `Link` loses it. The ties of rays, seams, half lines and the apex go, with `meets`, the joining of near
+roots and `past_lost_roots`' terms for them. Two planes, one line and their nearest points stay. The risk is the
+derivative at an end where the segment starts on the edge, which the same candidates feed: hold it by a draw of old against
+new at an edge, by values, records and slopes.

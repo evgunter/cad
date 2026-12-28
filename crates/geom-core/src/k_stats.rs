@@ -1798,7 +1798,7 @@ pub fn rests_undecided<R>(work: impl FnOnce() -> R) -> (R, bool) {
 /// open is final only where both are, as [`read_in_turn`] has it of several
 /// attempts. A test that is a sliver stands ahead of a run that a smaller box may
 /// settle, and the leaf is refused whole
-/// (`work/boxfinish/a-sliver-asked-first-refuses-a-leaf-that-the-reading-behind-it-would-settle.md`).
+/// (`work/leafrecord/a-sliver-asked-first-refuses-a-leaf-that-the-reading-behind-it-would-settle.md`).
 ///
 /// The run is read in the frame open now and not in one of its own, which would
 /// leave a reading that two such runs share once for each ([`leave_once`]). With
@@ -5289,7 +5289,7 @@ pub fn read_or_derive<H, R>(
 ///
 /// *Not yet* the one door: three holders keep a raw [`Recorded`] and
 /// [`relog`] it, asking nothing of the scope
-/// (`work/boxfinish/three-holders-relog-a-kept-record-without-asking-whether-it-is-exact-here.md`).
+/// (`work/leafrecord/three-holders-relog-a-kept-record-without-asking-whether-it-is-exact-here.md`).
 ///
 /// Where nothing is `held`, or its record is not what deriving would
 /// record in this scope ([`Replayable::here`]), `derive` runs under its

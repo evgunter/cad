@@ -4,6 +4,8 @@ kind: issue
 title: segment_curve's line gate reads the stride's length only, so a poisoned start beside a positive length is no refusal there
 status: open
 opened: 2026-12-20
+priority: P3
+cost: M
 ---
 
 

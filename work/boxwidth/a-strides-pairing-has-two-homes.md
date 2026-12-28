@@ -4,6 +4,8 @@ kind: issue
 title: A line's director and length are paired by two types: profile::Stride, and geom_brep::SketchLine, whose along maker takes the bare pair
 status: open
 opened: 2026-12-20
+priority: P3
+cost: M
 ---
 
 
