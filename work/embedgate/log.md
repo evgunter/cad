@@ -2777,3 +2777,5 @@ Since main asks an edge's rest at `f64` (PR 10220), bodies that finish on the ga
 2026-12-28 11:25Z **PR 12020 merged. Can a whole body pass by the strip's gap? Argued not** (JUNCTION lane, on paper): the crossing's end lies on an edge, so a third face holds two edges that cross, and that face refuses. So P1 stands and no body is searched for. The doors that act on a pair's verdict: `draft.rs`'s `faces_stand_apart` on main asks one pair at a time and is being checked; the shell and the gate's finish ask whole solids.
 
 2026-12-28 11:26Z **PR 10475 frozen at 5c4a54b59af** (merge base 2cf65631c64). Letter **H**, tier **dual**, as logged on 2026-12-24: a wrong region in the turned chart would certify a crossing. Drawn next, before dispatch.
+
+2026-12-28 11:27Z **PR 10475 drawn and out**: byte and arm on the draws branch (529eeb9393f), both reviewers started together on the orchestrator's machine, one brief. The host's places are kept for PR 10438's pair.
