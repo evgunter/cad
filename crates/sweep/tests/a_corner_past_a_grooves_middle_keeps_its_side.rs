@@ -167,6 +167,9 @@ fn a_corner_that_slides_off_its_edge_refuses() {
 /// the rod cut afresh would leave the block there. The volume is the block's,
 /// and the wall's height over the face, `r - depth - √(r² - u²)` from the
 /// groove's near rim on, over the end face's rectangle.
+///
+/// Each corner's search lands on its own crossing here: what the row holds is
+/// that none is moved to the other.
 #[test]
 fn a_groove_over_the_blocks_corner_runs_on_as_the_side_moves_out() {
     let block = Grooved {

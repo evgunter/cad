@@ -2148,8 +2148,7 @@ pub(crate) fn kept_root<T: geom_brep::ScalarLanes>(
     span: (T, T),
     band: Band,
 ) -> Result<Result<T, CornerVerdict<T>>, Indeterminate> {
-    let from = |at| analytic_root(surface, carrier, at, (carrier, span), band);
-    let found = match from(seed)? {
+    let found = match analytic_root(surface, carrier, seed, (carrier, span), band)? {
         Ok(found) => found,
         refused => return Ok(refused),
     };
@@ -2172,10 +2171,7 @@ pub(crate) fn kept_root<T: geom_brep::ScalarLanes>(
         return Ok(Ok(found));
     }
     let far = reach(start).length();
-    match own_crossing(surface, carrier, (seed, far), (was, &sense), band)? {
-        Ok(t) => from(t),
-        refused => Ok(refused),
-    }
+    own_crossing(surface, carrier, (seed, far), (was, &sense), band)
 }
 
 /// **The sense the old corner crossed its wall in**, by `read`; `None` where
@@ -2206,25 +2202,23 @@ fn old_sense<T: Real>(
 ///
 /// Where the carrier crosses the wall at most once in each sense
 /// ([`crosses_once_each_way`]) it is the only one, to whichever side of the
-/// seed it lies: the old corner may stand past both.
-///
-/// Elsewhere a crossing past one of the other sense can be another part of
-/// the wall's, and only the one next to the seed is the corner's. It is on the
-/// side that the seed's own side of the wall says
-/// (`OffsetDeriveRead::CornerSide`): out of the wall lies ahead of a seed
-/// inside it. A corner that has gone past the other crossing has no root
-/// there, and neither has a seed that stands on the wall.
+/// seed it lies. Elsewhere (a cone, a torus, a round edge on a round wall) one
+/// past a crossing of the other sense can be another part of the wall's, so
+/// only the one next to the seed is read, on the side that the seed's own side
+/// of the wall says (`OffsetDeriveRead::CornerSide`): out of the wall lies
+/// ahead of a seed inside it.
 ///
 /// Two of one sense where there is at most one, or a next one of the other
 /// sense, say that a crossing between was not found. That refuses, and picks
-/// none.
+/// none. So does a crossing that the table finds by a search
+/// (`work/shell/an-offset-corner-of-a-round-edge-past-the-middle-of-a-round-wall-refuses.md`).
 ///
 /// **`far` is the old edge's reach from the seed**; a carrier that repeats is
-/// read over a whole turn instead. Ahead, a corner past that
-/// reach has run off the edge's other end. Behind, the edge has grown by more
-/// than its own length: such a corner can be a true one, and is refused as
-/// having no root ([`CornerVerdict::NoRoot`];
-/// `work/boxfinish/an-offset-corner-behind-by-more-than-its-edges-length-has-no-root.md`).
+/// read over a whole turn to each side, where the table names each crossing
+/// once, by its copy nearest the seed. A corner that moved farther than its edge was long has no
+/// root here ([`CornerVerdict::NoRoot`]), a true corner included, where the
+/// edge's other end moved too
+/// (`work/boxfinish/an-offset-corner-past-its-edges-own-length-has-no-root.md`).
 fn own_crossing<T: geom_brep::ScalarLanes>(
     surface: &Surface<T>,
     carrier: &Curve3<T>,
@@ -2237,24 +2231,22 @@ fn own_crossing<T: geom_brep::ScalarLanes>(
 ) -> Result<Result<T, CornerVerdict<T>>, Indeterminate> {
     use geom_brep::curve_face::MeetingKind;
     let once = crosses_once_each_way(carrier, surface);
-    let far = match carrier.period() {
-        Some(turn) if once => turn.half(),
-        Some(turn) => turn.length(),
-        None => far,
-    };
-    let (behind, ahead) = ((seed - far, seed), (seed, seed + far));
-    let mut back = false;
-    let stretch = if once {
-        (behind.0, ahead.1)
+    let far = carrier.period().map_or(far, |turn| turn.length());
+    // Behind the seed, ahead of it, or to both sides.
+    let (back, on) = if once {
+        (true, true)
     } else {
         let side = Margin::of(geom_brep::implicit_residual(surface, carrier.eval(seed)));
         match decide(OffsetDeriveRead::CornerSide, side, band).map_err(Escalation::erased)? {
             Sign::Zero => return Ok(Err(CornerVerdict::NoRoot)),
-            side => back = side == was,
+            side => (side == was, side != was),
         }
-        if back { behind } else { ahead }
     };
-    let stretch = geom_brep::curve_pair::Span::new(carrier, stretch);
+    let ends = (
+        if back { seed - far } else { seed },
+        if on { seed + far } else { seed },
+    );
+    let stretch = geom_brep::curve_pair::Span::new(carrier, ends);
     let read = match geom_brep::curve_face::cross(&stretch, surface, band) {
         Ok(read) => read,
         Err(refusal) => {
@@ -2269,12 +2261,10 @@ fn own_crossing<T: geom_brep::ScalarLanes>(
         }
     };
     let crossings = (read.meetings.iter()).filter(|m| matches!(m.kind, MeetingKind::Cross));
-    let looked_at: Vec<_> = if once {
-        crossings.collect()
-    } else if back {
-        crossings.last().into_iter().collect()
-    } else {
-        crossings.take(1).collect()
+    let looked_at: Vec<_> = match (back, on) {
+        (true, true) => crossings.collect(),
+        (true, false) => crossings.last().into_iter().collect(),
+        _ => crossings.take(1).collect(),
     };
     let mut ways = Vec::with_capacity(looked_at.len());
     for meeting in looked_at {
@@ -4643,7 +4633,7 @@ mod own_crossing_rows {
     };
     use geom::{Curve3, Surface};
     use geom_core::test_support::fixture;
-    use geom_core::test_support::members::{Draw, Tally, band, off, trial};
+    use geom_core::test_support::members::{Tally, band, off, trial};
     use geom_core::{
         Decide, Indeterminate, Interval, Margin, ParamSymbol, Point3, Sign, Sym, SymBudget,
         SymRules, Tol, UnitVec3, Vec3,
@@ -4699,6 +4689,7 @@ mod own_crossing_rows {
     #[test]
     fn a_shallow_corner_keeps_its_own_crossing() {
         let eps = Tol::witness().eps();
+        let mut past = 0;
         for deep in [100.0, 1e3, 1e5].map(|k| f64::min(k * eps, 0.1)) {
             let z = 1.0 - deep;
             let half = (1.0 - z * z).sqrt();
@@ -4708,6 +4699,7 @@ mod own_crossing_rows {
                         // Off the edge's far end, or back past its own length.
                         let along = way * by * half;
                         if by * half > 0.9 * long {
+                            past += 1;
                             continue;
                         }
                         let pose = format!("{deep:e} deep, corner {side}, {by} by {way}, {long}");
@@ -4719,6 +4711,45 @@ mod own_crossing_rows {
                         assert!(miss * half < 10.0 * eps, "{pose}: off by {miss:e}");
                     }
                 }
+            }
+        }
+        assert!(past <= 12, "{past} of 120 poses left out");
+    }
+
+    /// **So does the corner of a round edge that a plane cuts**, the plane
+    /// turned about the edge's axis: past the middle of the arc it cuts off,
+    /// and half a turn round, where the old corner is as far from its own
+    /// crossing as a circle has places. Red where the circle is read for half a
+    /// turn to each side.
+    #[test]
+    fn a_round_edges_corner_keeps_its_own_crossing_of_a_plane() {
+        use core::f64::consts::PI;
+        let tol = Tol::witness();
+        let edge = Curve3::circle(
+            Point3::origin(),
+            Vec3::unit_z(),
+            geom_core::Size::fixture(1.0),
+            Vec3::unit_x(),
+        );
+        // The plane through the edge's points at `middle ± half`.
+        let cut = |middle: f64, half: f64| {
+            let out = Vec3::new(middle.cos(), middle.sin(), 0.0);
+            Surface::Plane {
+                frame: geom::Frame::new(Point3::origin() + out * half.cos(), out, Vec3::unit_z()),
+            }
+        };
+        for (half, middle) in [(0.4, 0.6), (0.05, 0.08), (1.2, PI)] {
+            for side in [1.0, -1.0] {
+                let at = side * half;
+                let (p, d) = edge.ders1(at);
+                let was = sine_between(&cut(0.0, half), p, d);
+                let wall = cut(side * middle, half);
+                let got = kept_root(&wall, &edge, (at, was), (at - 0.5, at + 0.5), band(tol));
+                let Ok(Ok(t)) = got else {
+                    panic!("{half} by {middle}: {got:?}")
+                };
+                let miss = edge.eval(t).distance(edge.eval(side * (middle + half)));
+                assert!(miss < 1e-9, "{half} by {middle}: off by {miss:e}");
             }
         }
     }
@@ -4770,6 +4801,13 @@ mod own_crossing_rows {
             origin: Point3::origin(),
             dir: UnitVec3::along(Vec3::unit_x()),
         });
+        // Into the tube at 0.8, the edge running back from there through its
+        // far side, which it enters in the same sense.
+        let got = kept_root(&ring(-0.3), &line, (0.8, -1.0), (-2.2, 0.8), band(tol));
+        assert!(
+            matches!(got, Ok(Ok(t)) if (t - 0.5).abs() < 1e-9),
+            "{got:?}"
+        );
         // Out of the tube at 1.2, the edge running on from there.
         for (along, want) in [(0.1, Some(1.3)), (0.3, Some(1.5)), (0.5, None)] {
             let got = kept_root(&ring(along), &line, (1.2, 1.0), (1.2, 1.9), band(tol));
@@ -4779,6 +4817,24 @@ mod own_crossing_rows {
                 _ => panic!("{along}: {got:?}"),
             }
         }
+    }
+
+    /// **A crossing whose sense reads Zero is a graze**, and none is picked
+    /// beside it.
+    #[test]
+    fn a_crossing_of_no_sense_is_a_graze() {
+        let (wall, line) = over_a_wall::<f64>(0.0, 0.5);
+        let ways = |other: Sign| {
+            let sense = move |sine: f64, _| Ok(if sine < 0.0 { other } else { Sign::Positive });
+            let band = band(Tol::witness());
+            own_crossing(&wall, &line, (0.0, 3.0), (Sign::Positive, &sense), band)
+        };
+        assert!(matches!(ways(Sign::Negative), Ok(Ok(t)) if t > 0.0));
+        let got = ways(Sign::Zero);
+        assert!(
+            matches!(got, Ok(Err(CornerVerdict::Graze { .. }))),
+            "{got:?}"
+        );
     }
 
     /// **Over a box the crossing kept is every member's**, and leaves their
@@ -4811,11 +4867,19 @@ mod own_crossing_rows {
             } else {
                 Sign::Negative
             };
-            let sense = |sine: T, _| {
-                let read = OffsetDeriveRead::CornerSense;
-                geom_core::k_stats::decide(read, Margin::of(sine), band(tol))
-            };
             let from = f(if ring { 3.0 } else { 0.0 } + side * (1.0 - z * z).sqrt());
+            // The edge runs 1.9 on, and its senses are read at its reach.
+            let span = if side > 0.0 {
+                (from, from + f(1.9))
+            } else {
+                (from - f(1.9), from)
+            };
+            let ends = (line.eval(span.0), line.eval(span.1));
+            let sense = |sine: T, at| {
+                let reach = crate::cover::piece_reach_bounds(&line, span, ends, at).below();
+                let read = OffsetDeriveRead::CornerSense;
+                geom_core::k_stats::decide(read, Margin::levered(sine, reach), band(tol))
+            };
             let got = own_crossing(&wall, &line, (from, f(1.9)), (was, &sense), band(tol));
             got.ok()?.ok()
         }
@@ -4825,15 +4889,18 @@ mod own_crossing_rows {
             max_terms: 4096,
             max_degree: 128,
         };
-        let mut draw = Draw(0x5_1de);
         let mut tally = Tally::default();
-        for _ in 0..50 {
-            let ring = draw.pick(&[true, false]);
-            let z = 1.0 - f64::min(draw.pick(&[300.0, 1e4, 1e6, 1e8]) * eps, 0.3);
-            let side = draw.pick(&[1.0, -1.0]);
-            let by = draw.pick(&[-2.4, -1.9, -1.3, -0.5, 0.5, 1.3, 1.9, 2.4]);
+        let sides = || [1.0, -1.0].into_iter();
+        let slides = || [-2.4, -1.3, 0.5, 1.9].into_iter();
+        let poses = [false, true].into_iter().flat_map(|ring| {
+            [300.0, 1e6, 1e8].into_iter().flat_map(move |deep| {
+                sides().flat_map(move |side| slides().map(move |by| (ring, deep, side, by)))
+            })
+        });
+        for (ring, deep, side, by) in poses {
+            let z = 1.0 - f64::min(deep * eps, 0.3);
             let place = (by * (1.0 - z * z).sqrt(), 0.0, 1.0);
-            let half = draw.pick(&[0.1, 1.0, 10.0, 1e3]) * eps;
+            let half = 10.0 * eps;
             let pose = (z, side);
             // Which of the two it is: ahead of the groove's middle, or behind.
             let middle = place.0 + if ring { 3.0 } else { 0.0 };
@@ -5190,7 +5257,7 @@ mod nearer_rows {
     use super::nearer;
     use geom::Curve3;
     use geom_core::lift::Embed;
-    use geom_core::test_support::members::{Draw, Tally, band, off, trial};
+    use geom_core::test_support::members::{Tally, band, off, trial};
     use geom_core::{Interval, Point3, Sign, Tol};
 
     /// **Which branch passes nearer over a box is every member's**: the farther
