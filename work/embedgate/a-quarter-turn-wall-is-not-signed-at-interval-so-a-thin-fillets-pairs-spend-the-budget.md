@@ -2,9 +2,10 @@
 id: a-quarter-turn-wall-is-not-signed-at-interval-so-a-thin-fillets-pairs-spend-the-budget
 kind: issue
 title: At Interval a quarter turn of a wall gets no sign beside a plane, so a cube with 1 mm fillets spends the pair budget
-status: open
+status: closed
 opened: 2026-12-28
 priority: P2
+closed: 2026-12-28
 ---
 
 
@@ -37,3 +38,13 @@ is `[0, 1.4·r]`. At `f64` its lower end is a rounding, about `1e-17`, and the
 sign is read by luck. Halving the wall's cell does not help: while its other
 edge is in reach its rectangle is grown back to the whole quarter turn
 (`present_chart`), and that ends only where the cell is about `2r` long.
+
+## Closed (2026-12-28): fixed
+
+The rate is read for its sign alone and divided by nothing: a product of two
+lengths is never negative, so the division could only lose the sign. At
+`Interval` the cube then takes 795, 1,371, 1,778 and 1,913 splits at the four
+radii above (trial on main `405b44efc9d`). Pinned by `sweep`'s
+`a_cube_with_millimetre_fillets_is_embedded_cheaply_at_both_scalars` and, at the
+reader, `injective`'s
+`a_quarter_turn_of_a_wall_is_signed_where_it_leaves_to_one_side_all_along`.
