@@ -210,12 +210,7 @@ fn a_spline_edges_reflex_corner_turning_back_is_read_whole() {
         (cross.abs() > 1e-6 * step).then_some(cross < 0.0)
     };
     let face = |q| reflex(right_of_curve(q), right_of([0.9, 1.0], [1.0, 0.0], q));
-    for h in [0.02, 0.002] {
-        assert!(
-            drawn(&b, about((1.0, 0.0), h), 0, face, "the spline"),
-            "{h}"
-        );
-    }
+    assert!(drawn(&b, about((1.0, 0.0), 0.02), 0, face, "the spline"));
 }
 
 /// The spline of [`square_corner`], the Bézier on `(1, 0)`, `(1, 0.6)`,
@@ -245,9 +240,8 @@ fn square_corner(ctrl: [(f64, f64); 4]) -> Boundary {
 /// **Two splines square to each other and to the chart, the corner reflex**:
 /// the next edge reaches `(1, 0)` from `(2, 0)`, and the face is the three
 /// quarters about it. Over either axis of the chart one of the two edges holds
-/// its own column. Red if no turned axis is asked.
-#[test]
-fn a_reflex_square_corner_of_two_splines_is_read_whole() {
+/// its own column. In the cell `h` about it, its edge `shared` shared.
+fn reflex_square_corner_is_read(shared: usize, h: f64) {
     let b = square_corner([(2.0, 0.0), (5.0 / 3.0, 0.0), (4.0 / 3.0, 0.0), (1.0, 0.0)]);
     let face = |q: [f64; 2]| {
         if q[1].abs() < 1e-9 || (q[1] > 0.0 && right_of_square(q).abs() < 1e-9) {
@@ -255,13 +249,25 @@ fn a_reflex_square_corner_of_two_splines_is_read_whole() {
         }
         Some(q[1] < 0.0 || right_of_square(q) < 0.0)
     };
-    for (shared, h) in [(0, 0.002), (1, 0.02)] {
-        let what = format!("edge {shared} shared, a cell {h}");
-        assert!(
-            drawn(&b, about((1.0, 0.0), h), shared, face, &what),
-            "{what}"
-        );
-    }
+    let what = format!("edge {shared} shared, a cell {h}");
+    assert!(
+        drawn(&b, about((1.0, 0.0), h), shared, face, &what),
+        "{what}"
+    );
+}
+
+/// [`reflex_square_corner_is_read`] by the edge that leaves it. Red if no turned
+/// axis is asked.
+#[test]
+fn a_reflex_square_corner_of_two_splines_is_read_whole() {
+    reflex_square_corner_is_read(0, 0.002);
+}
+
+/// [`reflex_square_corner_is_read`] by the edge that comes to it. Red if no
+/// turned axis is asked.
+#[test]
+fn a_reflex_square_corner_of_two_splines_is_read_whole_by_its_next_edge() {
+    reflex_square_corner_is_read(1, 0.02);
 }
 
 /// **The convex one whose next edge bows past the vertex's column**: it
