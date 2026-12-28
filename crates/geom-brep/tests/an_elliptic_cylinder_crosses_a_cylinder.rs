@@ -329,26 +329,16 @@ fn walls_that_touch_name_the_point() {
     assert!(section.tangency().is_none() && section.counted().unwrap().is_empty());
 }
 
-/// **The pose with no reading refuses by name**: axes that meet with the walls
-/// as wide as each other across them.
-#[test]
-fn the_pose_with_no_reading_refuses() {
-    let axis = Vec3::new(0.3, 1.0, 0.2);
-    let (_, half) = at_gap(axis, 0.1, |_| 0.0);
-    let (level, _) = at_gap(axis, half, |_| 0.0);
-    let got = read(&level, &post(), whole());
-    assert!(
-        matches!(got, Err(SectionError::RoutesToGeneralRung { .. })),
-        "{got:?}"
-    );
-}
-
 /// **A rod nearly as wide as the post, its axis nearly meeting the post's, is
 /// told by the band**, at any ε: where the widths and the axes both agree to it
-/// the pose has no section, where either is in the band's gap the margin
+/// the walls cross in the four arcs of two conics, where either is in the band's gap the margin
 /// escalates, and once one is past the gap the loops are counted, two where the
 /// widths differ by more than the axes miss and one where by less. As much as
 /// each other, a pinch.
+///
+/// The widths are told at the post's farthest reach over its half-width there,
+/// 1.12 to 1: that is how far a wall whose width is off stands from the conics. So
+/// widths `0.9 ε` apart are undecided, which two round walls' are not.
 #[test]
 fn a_rod_nearly_as_wide_as_the_post_is_told_by_the_band() {
     let post = post();
@@ -363,19 +353,20 @@ fn a_rod_nearly_as_wide_as_the_post_is_told_by_the_band() {
                     matches!(section.pose(), PairPose::CylinderCylinder(pose) if pose.pinched());
                 Ok((section.counted().map(<[_]>::len), pinched))
             }
-            Err(SectionError::RoutesToGeneralRung { .. }) => Err("no section"),
             Err(SectionError::Escalated(_)) => Err("escalates"),
             Err(e) => panic!("{wider}, {miss}: {e:?}"),
         }
     };
+    let conics = Ok((Some(4), false));
     let (two, one, pinch) = (
         Ok((Some(2), false)),
         Ok((Some(1), false)),
         Ok((Some(2), true)),
     );
     for (wider, miss, want) in [
-        (0.0, 0.0, Err("no section")),
-        (0.5, 0.5, Err("no section")),
+        (0.0, 0.0, conics),
+        (0.5, 0.5, conics),
+        (0.9, 0.0, Err("escalates")),
         (0.0, 3.0, Err("escalates")),
         (3.0, 0.0, Err("escalates")),
         (3.0, 5.0, Err("escalates")),
@@ -389,6 +380,28 @@ fn a_rod_nearly_as_wide_as_the_post_is_told_by_the_band() {
     ] {
         for side in [1.0, -1.0] {
             assert_eq!(told(side * wider, miss), want, "{side} {wider}, {miss}");
+        }
+    }
+}
+
+/// **Widths that agree as lengths and not on a flat wall refuse as a pinch**,
+/// never one count or the other: a wall fifty times as wide as thick, seen along
+/// its thickness, and a rod `0.5 ε` off its half-width, which leaves the flat
+/// ends 25 ε off the two conics.
+#[test]
+fn a_flat_wall_nearly_as_wide_as_a_rod_refuses() {
+    let flat = oval(
+        Point3::origin(),
+        Vec3::unit_z(),
+        Vec3::unit_x(),
+        [1.0, 0.02],
+    );
+    let eps = Tol::witness().eps();
+    for off in [0.5, -0.5] {
+        let rod = rod(Point3::origin(), Vec3::unit_x(), 0.02 + off * eps);
+        for (x, y) in [(&flat, &rod), (&rod, &flat)] {
+            let got = read(x, y, whole());
+            assert!(matches!(got, Err(SectionError::Pinched { .. })), "{got:?}");
         }
     }
 }
@@ -488,8 +501,9 @@ fn equally_wide() -> Vec<(&'static str, Surface<f64>, Surface<f64>)> {
 /// arcs' own, each at the partner's distance that its lever bounds.
 ///
 /// Mutants, each red: the second conic taken as the first's mirror in the axes,
-/// as round walls' is; the wall's lean `p` dropped from the node; and the lever
-/// read off an axis, `2|a × n|`, which is nothing where the circle is shared.
+/// as round walls' is; the wall's lean `p` dropped from the node; the lever
+/// read off an axis, `2|a × n|`, which is nothing where the circle is shared; and
+/// the axis given for a direction along the plane, which it is square to there.
 #[test]
 fn walls_as_wide_as_each_other_cross_in_two_plane_conics() {
     use geom_brep::{PairSide, SectionNode};
@@ -561,6 +575,8 @@ fn walls_as_wide_as_each_other_cross_in_two_plane_conics() {
                     };
                     let most = (0..=64).map(off).fold(0.0, f64::max);
                     let lever = plane.lever[on];
+                    let along = plane.along[on].normalize();
+                    assert!(along.cross(plane.normal).norm() > 0.1, "{what}: {along:?}");
                     assert!(most <= lever * (1.0 + 1e-6), "{what}: {most} past {lever}");
                     assert!(most >= lever / 8.0, "{what}: {most} far under {lever}");
                 }

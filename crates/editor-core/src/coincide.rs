@@ -1097,6 +1097,7 @@ pub(crate) const fn relation_words(relation: topo::Relation) -> &'static str {
         topo::Relation::RimJunction => "joins smoothly on a rim both end on with",
         topo::Relation::Coaxial => "shares an axis with",
         topo::Relation::SameRadius => "shares a radius with",
+        topo::Relation::SameWidth => "is as wide as",
         topo::Relation::AxesMeet => "has an axis meeting the axis of",
         topo::Relation::CoRuled => "is ruled along one direction with",
         topo::Relation::Meet => "shares one point with",
@@ -1262,7 +1263,7 @@ pub(crate) const fn site_words(site: topo::DecisionSite) -> &'static str {
         topo::DecisionSite::CoaxialCylinderTorus => "a cylinder read coaxial with a torus",
         topo::DecisionSite::CoaxialTori => "two tori read on one axis",
         topo::DecisionSite::CrossingCylinders => {
-            "two cylinders read as one radius with meeting axes"
+            "two cylinders read as one radius or width with meeting axes"
         }
         topo::DecisionSite::SplitOn => "a split's on-plane verdict where its pieces touch",
         topo::DecisionSite::BatteryTurn => "a blend turn's two feet read as one point",

@@ -639,6 +639,9 @@ pub enum Coincident {
     /// `CcDecision::RadiusEquality`: two cylinders of one radius, at the node
     /// pose.
     CylinderRadii,
+    /// The same decision with an elliptic cylinder among the two, whose
+    /// half-width along the axes' common perpendicular stands for a radius.
+    CylinderWidths,
     /// `CcDecision::AxesMeet`: two cylinders' axes meeting, at the node pose.
     CylinderAxesMeet,
     /// `ConeDecision::ApexOnPartner`: a cone's apex on the other surface, a node
@@ -661,7 +664,7 @@ impl Coincident {
             Self::CylinderSphere => CsDecision::Coaxial.erased(),
             Self::SphereTorus => TorusPairRead::SphereCoaxial.erased(),
             Self::CylinderTorus | Self::TorusTorus => TorusPairRead::AxesOffset.erased(),
-            Self::CylinderRadii => CcDecision::RadiusEquality.erased(),
+            Self::CylinderRadii | Self::CylinderWidths => CcDecision::RadiusEquality.erased(),
             Self::CylinderAxesMeet => CcDecision::AxesMeet.erased(),
             Self::ConeApex => ConeDecision::ApexOnPartner.erased(),
             Self::SphereThroughApex => {

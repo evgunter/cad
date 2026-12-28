@@ -1027,7 +1027,7 @@ fn measure_sign_as<T: geom_brep::ScalarLanes>(
 /// | `CoaxialSphere`, `SphereOnTorusAxis` | `OnCarrier` | `Distance` between the poses read off the two cells |
 /// | `CoaxialCylinderTorus`, `CoaxialTori`, `BatterySupportAxis` | `Coaxial` | `Distance` between the poses, two axes read parallel (a sphere's support its centre) |
 /// | `CrossingCylinders` | `AxesMeet` | `Distance` between the two axes |
-/// | `CrossingCylinders` | `SameRadius` | nothing: two radii written apart |
+/// | `CrossingCylinders` | `SameRadius`, `SameWidth` | nothing: two sizes written apart |
 /// | `SplitOn` | `OnCarrier`, over the tool | `Gap` or `Distance` between the tool and the vertex, or the line edge lying on it |
 /// | `BatteryTurn` | `CommonFoot` | nothing: two feet only the blend computes |
 /// | `BatteryJoint` | `Tangent` | nothing |

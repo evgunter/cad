@@ -3920,7 +3920,8 @@ impl Coincidence {
 
     /// What was decided between them: `same_oriented`,
     /// `same_opposite`, `on_carrier`, `common_foot`, `tangent`, `cusp`,
-    /// `surface_tangent`, `coaxial`, `same_radius`, `axes_meet`,
+    /// `surface_tangent`, `coaxial`, `same_radius`,
+    /// `same_width`, `axes_meet`,
     /// `co_ruled`, or `meet`, the cells sharing one point. A
     /// `profile_junction` row is `tangent` or `cusp` between two carriers
     /// and `same_oriented` where its pieces continue one; a

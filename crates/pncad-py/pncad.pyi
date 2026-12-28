@@ -9079,7 +9079,7 @@ class Coincidence:
     is `(profile, piece)`, the profile's `NodeId`. `relation` is
     `same_oriented`, `same_opposite`, `on_carrier`, `common_foot`,
     `tangent`, `cusp`, `surface_tangent`, `rim_junction`, `coaxial`,
-    `same_radius`, `axes_meet`, `co_ruled` or `meet`; `site` is
+    `same_radius`, `same_width`, `axes_meet`, `co_ruled` or `meet`; `site` is
     `plane_ladder`, `carrier_ladder`, `tangent_witness`, `rim_junction`,
     `coaxial_sphere`, `sphere_on_torus_axis`,
     `coaxial_cylinder_torus`, `coaxial_tori`, `crossing_cylinders`, `split_on`,

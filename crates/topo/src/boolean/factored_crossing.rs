@@ -194,7 +194,7 @@ pub(super) fn factored_crossing<T: Decide + crate::props::AtRestPolicy>(
             (x, x_is, edge_key, edge, carrier),
             [(u, pu), (v, pv)],
             (y, face),
-            planes[i],
+            (planes[i], [Some(wall), other_wall]),
             (&|which| read(which), &frontier),
             contacts,
             band,
@@ -751,7 +751,8 @@ fn node_landing<T: Decide + crate::props::AtRestPolicy>(
 /// the conic lies on the partner wall, and is answered as the curved lane
 /// answers an arc lying on a face's carrier ([`super::lying_on`]), its
 /// parents decided distinct
-/// from the face first ([`super::parents_distinct_from`]); its ends lie on
+/// from the face first ([`super::parents_distinct_from`]; `walls` are the
+/// edge's faces that the pair was read on); its ends lie on
 /// the plane by the span's verdict, and carry no margin of their own. In
 /// the gap the edge's coincidence with the curved face escalates; past the
 /// band the plane's pose and the partner disagree, and the frontier stands.
@@ -768,7 +769,7 @@ fn lying_in_bisector<T: Decide + crate::props::AtRestPolicy>(
     (x, x_is, edge_key, edge, carrier): (&Body<T>, Operand, EdgeKey, &Edge, &geom::Curve3<T>),
     [(u, pu), (v, pv)]: [(VertexKey, Point3<T>); 2],
     (y, face): (&mut Body<T>, FaceKey),
-    plane: node::Bisector<T>,
+    (plane, walls): (node::Bisector<T>, [Option<FaceKey>; 2]),
     (read, frontier): (
         &dyn Fn(Coincide) -> crate::boolean::DeclarationRead,
         &impl Fn() -> BooleanError,
@@ -805,7 +806,16 @@ fn lying_in_bisector<T: Decide + crate::props::AtRestPolicy>(
             ));
         }
     }
-    if !super::parents_distinct_from(x, edge, y, face, band) {
+    // The ladder has no description of an elliptic wall. The pair's own walls
+    // are two surfaces by the pose that gave the plane, and a plane is no wall.
+    let known = |parent| {
+        walls.contains(&Some(parent))
+            || matches!(
+                x.proven_face(parent).expect_described(),
+                geom::Surface::Plane { .. }
+            )
+    };
+    if !super::parents_distinct_from(x, edge, y, face, &known, band) {
         return Err(frontier());
     }
     let arc = super::ArcOnCarrier {

@@ -109,6 +109,10 @@ pub enum Relation {
     Coaxial,
     /// The two cells' carriers have one radius.
     SameRadius,
+    /// The two cells' carriers are cylinders, one of them elliptic, that
+    /// reach as far from their axes as each other along the axes' common
+    /// perpendicular.
+    SameWidth,
     /// The two cells' carriers' axes of revolution meet in one point.
     AxesMeet,
     /// The two cells' carriers are ruled along one direction, so one
@@ -139,6 +143,7 @@ impl Relation {
             Self::RimJunction => "two faces joined smoothly on a rim both end on",
             Self::Coaxial => "one axis of revolution",
             Self::SameRadius => "one radius",
+            Self::SameWidth => "one width square to both axes",
             Self::AxesMeet => "axes meeting in a point",
             Self::CoRuled => "carriers ruled along one direction",
             Self::Meet => "a point the cells share",
@@ -197,7 +202,8 @@ pub enum DecisionSite {
     CoaxialTori,
     /// The cylinder pair's crossing classification: two walls of one
     /// radius whose axes meet, cut by each other in the two
-    /// bisector-plane ellipses.
+    /// bisector-plane ellipses, or with an elliptic wall among them two of
+    /// one width square to both axes, cut in two plane curves.
     CrossingCylinders,
     /// A split's ON verdict: at a vertex whose neighbourhood leaves it
     /// with two or more runs on one side, so pieces of one side touch

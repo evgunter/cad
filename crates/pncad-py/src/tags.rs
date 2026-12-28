@@ -3552,6 +3552,7 @@ pub fn coincidence_relation_tag(relation: pncad::document::coincidence::Relation
         R::RimJunction => "rim_junction",
         R::Coaxial => "coaxial",
         R::SameRadius => "same_radius",
+        R::SameWidth => "same_width",
         R::AxesMeet => "axes_meet",
         R::CoRuled => "co_ruled",
         R::Meet => "meet",

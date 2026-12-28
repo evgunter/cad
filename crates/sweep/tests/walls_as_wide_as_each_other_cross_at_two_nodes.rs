@@ -1,96 +1,203 @@
+//! **Posts of one circle leaned different ways combine** where they pass
+//! through each other: an upright one and a leaned one, and two leaned ones. As
+//! wide as each other across the plane that holds both axes, their walls cross
+//! in two plane curves through two points where they touch.
+//!
+//! The oracle is the common area of two discs, integrated over the height.
+
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
-use crate::a_box_and_a_leaned_wall_combine_as_their_twins::{OPS, combine, held};
-use crate::a_round_wall_clear_of_a_leaned_one_combines::{Loop, solid};
+
 use core::f64::consts::PI;
 
-/// A disc of two arcs, its seams at `turn`.
-fn disc(x: f64, y: f64, r: f64, turn: f64) -> Loop {
+use crate::a_box_and_a_leaned_wall_combine_as_their_twins::{OPS, combine, encloses, four, same};
+use crate::a_plane_splits_a_leaned_wall::{tol, volume};
+use crate::a_round_wall_clear_of_a_leaned_one_combines::{Loop, slab, solid};
+use crate::common::germ_pair::{cyl, spin};
+use geom_core::{Interval, Vec3};
+use topo::BooleanError;
+
+/// The unit circle about `(x, y)` as two arcs, its seams at `turn`.
+fn disc(x: f64, y: f64, turn: f64) -> Loop {
     let (s, c) = turn.sin_cos();
-    vec![(x + r * c, y + r * s, 1.0), (x - r * c, y - r * s, 1.0)]
+    vec![(x + c, y + s, 1.0), (x - c, y - s, 1.0)]
 }
 
-#[test]
-fn zz_probe() {
-    let lens = |d: f64| {
-        if d >= 2.0 {
-            0.0
-        } else {
-            2.0 * (d / 2.0).acos() - d / 2.0 * (4.0 - d * d).sqrt()
-        }
+/// The unit circle of the plane `z = 0`, carried along `(lean, 1)` from the
+/// height `lo` to 2: its body, and the slab that it bores.
+fn posts<T: geom_core::Decide + topo::AtRestPolicy>(
+    lean: [f64; 2],
+    turn: f64,
+    lo: f64,
+) -> [std::sync::Arc<T::Finished>; 2] {
+    let circle = disc(lean[0] * lo, lean[1] * lo, turn);
+    let v = [lean[0] * (2.0 - lo), lean[1] * (2.0 - lo), 2.0 - lo];
+    let around = slab()
+        .into_iter()
+        .map(|(x, y, b)| (x + lean[0] * lo, y + lean[1] * lo, b))
+        .collect();
+    [
+        solid::<T>(core::slice::from_ref(&circle), lo, v),
+        solid::<T>(&[around, circle], lo, v),
+    ]
+}
+
+/// What the two unit discs `apart · |z|` apart at each height share, from `lo`
+/// to 2: Simpson's rule either side of `z = 0`.
+fn shared(apart: f64, lo: f64) -> f64 {
+    let lens = |z: f64| {
+        let half = 0.5 * apart * z.abs();
+        2.0 * (half.acos() - half * (1.0 - half * half).sqrt())
     };
-    for (what, l1, l2, z0) in [
-        ("foot shared", [0.0, 0.0], [0.5, 0.0], 0.0),
-        ("foot shared, turned", [0.0, 0.0], [0.3, 0.4], 0.0),
-        ("through", [0.0, 0.0], [0.5, 0.0], -1.5),
-        ("through, turned", [0.0, 0.0], [0.3, 0.4], -1.5),
-        ("both leaned", [-0.3, 0.2], [0.5, 0.1], -1.5),
-        ("both leaned, foot", [-0.3, 0.2], [0.5, 0.1], 0.0),
-    ] {
+    let over = |from: f64, to: f64| {
+        let n = 400;
+        let h = (to - from) / f64::from(n);
+        let weight = |k| match k {
+            0 => 1.0,
+            k if k == n => 1.0,
+            k if k % 2 == 1 => 4.0,
+            _ => 2.0,
+        };
+        (0..=n)
+            .map(|k| weight(k) * lens(from + h * f64::from(k)))
+            .sum::<f64>()
+            * h
+            / 3.0
+    };
+    over(lo, 0.0) + over(0.0, 2.0)
+}
+
+/// The two leans of each pair: one of them upright, along an axis of the drawing
+/// and off it, then two leaned.
+const LEANS: [[[f64; 2]; 2]; 4] = [
+    [[0.0, 0.0], [0.5, 0.0]],
+    [[0.0, 0.0], [0.3, 0.4]],
+    [[-0.3, 0.2], [0.5, 0.1]],
+    [[0.2, 0.0], [0.7, 0.0]],
+];
+
+/// **Two posts through one circle, and a post in the other's bore, combine in
+/// all four ways**, in either order, no seam through a node.
+///
+/// Mutant, red: the section's second curve taken as the first's mirror in the
+/// axes, as it is for round walls.
+#[test]
+fn posts_of_one_circle_leaned_apart_combine() {
+    let lo = -1.5;
+    let whole = PI * (2.0 - lo);
+    for [one, two] in LEANS {
         for (t1, t2) in [(0.7, 1.1), (0.2, 2.0)] {
-            let h = 2.0 - z0;
-            let post = |l: [f64; 2], t| {
-                solid::<f64>(
-                    &[disc(l[0] * z0, l[1] * z0, 1.0, t)],
-                    z0,
-                    [l[0] * h, l[1] * h, h],
-                )
-            };
-            let (a, b) = (post(l1, t1), post(l2, t2));
-            let d = f64::hypot(l1[0] - l2[0], l1[1] - l2[1]);
-            let n = 20_000;
-            let shared: f64 = (0..n)
-                .map(|k| lens(d * (z0 + h * (k as f64 + 0.5) / n as f64).abs()) * h / n as f64)
-                .sum();
-            let whole = PI * h;
-            for (op, want) in [2.0 * whole - shared, shared, whole - shared, whole - shared]
-                .into_iter()
-                .enumerate()
-            {
-                let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                    match combine(op, &a, &b) {
-                        Ok(g) => {
-                            let v = held(what, g).volume.0;
-                            format!("ok off {:.1e}", v - want)
-                        }
-                        Err(e) => format!("{e:?}").chars().take(260).collect::<String>(),
-                    }
-                }));
-                println!(
-                    "PROBE {what} seams {t1} {t2} {}: {}",
-                    OPS[op],
-                    r.unwrap_or_else(|p| format!(
-                        "PANIC {}",
-                        p.downcast_ref::<String>()
-                            .map(|s| s.chars().take(200).collect::<String>())
-                            .unwrap_or_default()
-                    ))
-                );
+            let what = format!("{one:?} and {two:?}, seams at {t1} and {t2}");
+            let ([a, bored], [b, _]) = (posts::<f64>(one, t1, lo), posts::<f64>(two, t2, lo));
+            let both = shared(f64::hypot(one[0] - two[0], one[1] - two[1]), lo);
+            for (which, x, y, common) in [
+                ("post, post", &a, &b, both),
+                ("the other way", &b, &a, both),
+                ("the bore, post", &bored, &b, whole - both),
+            ] {
+                let of = volume("an operand", x).0;
+                let want = [of + whole - common, common, of - common, whole - common];
+                for (op, (got, want)) in four(&what, x, y).iter().zip(want).enumerate() {
+                    let what = format!("{what}: {which}, {}", OPS[op]);
+                    same(&what, got.volume, (want, 1e-10));
+                }
             }
         }
     }
 }
 
-/// Two round rods mitred at the plane that bisects them, on its one side.
+/// **At the enclosure scalar the results hold the ones at `f64`**, from ε 1e-11
+/// up. *Not yet*: under it a rim's end, split where it crosses the section, reads
+/// off its vertex by about the band, and refuses:
+/// `work/lathe/equally-wide-leaned-posts-refuse-at-interval-under-1e-11.md`.
 #[test]
-fn zz_round_foot() {
-    use geom_core::Vec3;
-    let tol = crate::a_plane_splits_a_leaned_wall::tol();
-    let half = 0.4f64;
-    let rod = |sign: f64, turn: f64| {
-        let r = crate::common::germ_pair::spin(&crate::common::germ_pair::cyl(1.0, 4.0), Vec3::unit_z(), turn);
-        let r = crate::common::germ_pair::spin(&r, Vec3::unit_y(), sign * half);
-        let r = sweep::test_support::finished("r", r, tol);
-        let b = sweep::test_support::finished("b", sweep::test_support::brick::<f64>((-9.0, 9.0), (-9.0, 9.0), (0.0, 2.0), tol), tol);
-        match topo::intersect(&r, &b, tol) { Ok(topo::BooleanResult::Body(b)) => b.body, other => panic!("{other:?}") }
+fn posts_of_one_circle_combine_at_the_enclosure_scalar() {
+    let [one, two] = LEANS[1];
+    let at = four(
+        "at f64",
+        &posts::<f64>(one, 0.7, -1.5)[0],
+        &posts::<f64>(two, 1.1, -1.5)[0],
+    );
+    let (a, b) = (
+        &posts::<Interval>(one, 0.7, -1.5)[0],
+        &posts::<Interval>(two, 1.1, -1.5)[0],
+    );
+    for (op, at) in at.iter().enumerate() {
+        let wide = combine(op, a, b);
+        if tol().eps() < 1e-11 {
+            let named = matches!(wide, Err(BooleanError::CrossingInsertion { .. }));
+            assert!(named, "{}: {wide:?}", OPS[op]);
+            continue;
+        }
+        let wide = wide.unwrap_or_else(|e| panic!("{}: {e}", OPS[op]));
+        encloses(OPS[op], &wide, at);
+    }
+}
+
+/// **A seam through a node builds too**: the first post's alone, and both, each
+/// seam splitting its wall in two at the node, so that the arcs leave it
+/// between other pairs of faces.
+///
+/// Mutants, each red: an edge that crosses an elliptic wall read against its
+/// quadric, not the section's two planes; and one pair's rays told from
+/// another's by which way they lean, as rays square to each other can be.
+#[test]
+fn a_seam_through_a_node_builds() {
+    let lo = -1.5;
+    let whole = PI * (2.0 - lo);
+    for [one, two] in LEANS {
+        // The nodes stand on the drawn circle, square to the way that the
+        // posts part.
+        let node = f64::atan2(two[1] - one[1], two[0] - one[0]) + 0.5 * PI;
+        let common = shared(f64::hypot(one[0] - two[0], one[1] - two[1]), lo);
+        let want = [2.0 * whole - common, common, whole - common, whole - common];
+        for turn in [0.3, node] {
+            let what = format!("{one:?} and {two:?}, seams at {node} and {turn}");
+            let ([a, _], [b, _]) = (posts::<f64>(one, node, lo), posts::<f64>(two, turn, lo));
+            for (op, (got, want)) in four(&what, &a, &b).iter().zip(want).enumerate() {
+                same(&format!("{what}, {}", OPS[op]), got.volume, (want, 1e-10));
+            }
+        }
+    }
+}
+
+/// **Posts that end in their circle refuse by name, as round rods mitred
+/// together do.** *Not yet*: both rims run along one of the two curves through
+/// the nodes, where the caps are one plane:
+/// `work/tang/posts-that-share-their-foots-curve-refuse-at-its-nodes.md`.
+#[test]
+fn posts_that_stand_on_one_circle_refuse() {
+    let tol = tol();
+    // Two unit rods 0.4 rad either side of upright, above the plane that
+    // bisects their axes, which cuts both in one ellipse.
+    let mitred = |side: f64, turn: f64| {
+        let rod = spin(&cyl(1.0, 4.0), Vec3::unit_z(), turn);
+        let rod = spin(&rod, Vec3::unit_y(), side * 0.4);
+        let above = topo::test_support::brick((-9.0, 9.0), (-9.0, 9.0), (0.0, 2.0), tol);
+        let [rod, above] =
+            [rod, above].map(|b| sweep::test_support::finished("an operand", b, tol));
+        topo::intersect(&rod, &above, tol)
+            .unwrap()
+            .body()
+            .unwrap()
+            .body
+            .clone()
     };
-    for (t1, t2) in [(0.7, 1.1), (0.0, 0.0)] {
-        let (a, b) = (rod(1.0, t1), rod(-1.0, t2));
-        for op in 0..4 {
-            let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| match combine(op, &a, &b) {
-                Ok(g) => format!("ok {:?}", held("round", g).volume),
-                Err(e) => format!("{e:?}").chars().take(260).collect::<String>(),
-            }));
-            println!("ROUND seams {t1} {t2} {}: {}", OPS[op], r.unwrap_or("PANIC".into()));
+    let mut pairs = vec![(
+        "round".to_string(),
+        std::sync::Arc::new(mitred(1.0, 0.7)),
+        std::sync::Arc::new(mitred(-1.0, 1.1)),
+    )];
+    for [one, two] in LEANS {
+        let ([a, _], [b, _]) = (posts::<f64>(one, 0.7, 0.0), posts::<f64>(two, 1.1, 0.0));
+        pairs.push((format!("{one:?} and {two:?}"), a, b));
+    }
+    for (what, a, b) in &pairs {
+        for (op, name) in OPS.iter().enumerate() {
+            let got = combine(op, a, b);
+            assert!(
+                matches!(got, Err(BooleanError::NodeUnbuilt { .. })),
+                "{what}, {name}: {got:?}"
+            );
         }
     }
 }

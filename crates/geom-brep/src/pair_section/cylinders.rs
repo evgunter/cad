@@ -1409,10 +1409,11 @@ pub(super) fn cylinder_cylinder<T: Decide>(
             }
             (Sign::Negative, Some(Sign::Zero)) => match node {
                 Some(CcNode::Bisector { radii, meet }) => {
-                    for (c, margin) in [
-                        (Coincident::CylinderRadii, radii),
-                        (Coincident::CylinderAxesMeet, meet),
-                    ] {
+                    let sizes = match pose.sizes() {
+                        Some(_) => Coincident::CylinderRadii,
+                        None => Coincident::CylinderWidths,
+                    };
+                    for (c, margin) in [(sizes, radii), (Coincident::CylinderAxesMeet, meet)] {
                         decided.push(ZeroVerdict {
                             decision: SectionDecision::Coincidence(c),
                             margin,
