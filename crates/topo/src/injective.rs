@@ -1674,6 +1674,12 @@ pub(crate) type Owns<K> = BTreeMap<K, BTreeSet<K>>;
 /// edge's wedge. A slit, on no loop, has no entry.
 pub(crate) type Sides = BTreeMap<(EdgeKey, bool), EdgeKey>;
 
+/// **The name an edge's end is read under, where it is not the body's own**:
+/// by the body's edge and whether the end is its start, the name and whether
+/// the end is that name's start (`clearance::Named`). Tier 3 keeps what it reads
+/// at a vertex by the body's edges, and a rim is held under the name.
+pub(crate) type EndNames = BTreeMap<(EdgeKey, bool), (EdgeKey, bool)>;
+
 /// **The face's own edges the name `e` stands for**: those `owns` lists
 /// under it, or `e` itself where it lists none (the name is the edge's
 /// own). The one reading of a face's owned edges, for its facts
@@ -1685,7 +1691,7 @@ fn own_edges(owns: &Owns<EdgeKey>, e: EdgeKey) -> Vec<EdgeKey> {
 }
 
 /// **A tie kept at a vertex of the face, or brought by a record at a point
-/// that is none** ([`crate::TiedVertex`], [`RecordedTies`]),
+/// inside an edge** ([`crate::TiedVertex`], [`RecordedTies`]),
 /// as the question reads it: the two edges leaving the vertex along one
 /// ray, the direction the second stands past the first, and the arm the
 /// parting was decided at. The direction is the whole parting's
@@ -1749,7 +1755,9 @@ pub(crate) struct TieSide {
 
 /// **The ties the face's record ties bring**, by the name of the point:
 /// where a record ties two edges tangent at a point inside both, one each
-/// way along their tangent, between the pieces they are cut into there
+/// way along their tangent, between the pieces they are cut into there; and
+/// where it ties a vertex inside an edge, one for each side there and each
+/// piece of that edge along one ray, under the vertex's class
 /// (`clearance::boundary_of`).
 pub(crate) type RecordedTies = BTreeMap<VertexKey, Vec<Tie>>;
 
@@ -1794,6 +1802,53 @@ fn crossed<T: geom_core::CertifiedBounds>(
     <T as geom_core::CertifiedEnclosure>::held(held).map(|r| r.crossed(Interval::from_certified))
 }
 
+/// **Every tie the boundaries `all` hold leaves its vertex by the pieces it
+/// names**, for a row, `all` being every face of a body: each side's rim is held
+/// by some face, its end there is at the tie's vertex and leaves along the
+/// tie's ray, and the two part as the tie says. How many ties, or what fails.
+#[cfg(test)]
+pub(crate) fn ties_on_their_pieces(all: &[(crate::FaceKey, Boundary)]) -> Result<usize, String> {
+    let mut leaves: BTreeMap<(EdgeKey, bool), _> = BTreeMap::new();
+    for rim in all.iter().flat_map(|(_, b)| &b.edges) {
+        let Some((carrier, span)) = rim.arc.as_ref().map(|a| a.parts()) else {
+            continue;
+        };
+        for (start, t, v) in [(true, span.0, rim.ends[0]), (false, span.1, rim.ends[1])] {
+            let (d, d2) = (vmid(carrier.deriv(t)), vmid(carrier.deriv2(t)));
+            let away = d.normalize() * if start { 1.0 } else { -1.0 };
+            leaves.insert(
+                (rim.key, start),
+                (v, away, geom_brep::curvature_vector(d, d2)),
+            );
+        }
+    }
+    let mut n = 0;
+    for (face, b) in all {
+        for (&v, ties) in b.facts.iter().flat_map(|f| &f.ties) {
+            for t in ties {
+                let ray = vmid(t.ray);
+                let side = |i: usize| {
+                    let name = (t.edges[i], matches!(t.ends[i], End::Start));
+                    let held = leaves.get(&name).copied();
+                    let &(at, away, bend) = held.as_ref()?;
+                    (at == v && away.dot(ray) > 1.0 - 1e-6).then_some(bend)
+                };
+                let (Some(x), Some(y)) = (side(0), side(1)) else {
+                    return Err(format!(
+                        "{face:?}: a side is no piece that leaves {v:?}: {t:?}"
+                    ));
+                };
+                let parting = (y - x) - ray * (y - x).dot(ray);
+                if (parting - vmid(t.parting)).norm() > 1e-6 {
+                    return Err(format!("{face:?}: parted by {parting:?}: {t:?}"));
+                }
+                n += 1;
+            }
+        }
+    }
+    Ok(n)
+}
+
 #[cfg(any(test, feature = "test-support"))]
 impl Facts {
     /// Tier 3's class of the edge named `edge`, `None` where it kept none.
@@ -1820,14 +1875,19 @@ impl Facts {
         kept: &crate::rest_facts::FaceFacts<'_, T>,
         edges: &[Rim],
         vertices: &BTreeMap<VertexKey, Point3<Interval>>,
-        (named, owns, slits, sides, tied): (
-            &Owns<VertexKey>,
-            &Owns<EdgeKey>,
-            &BTreeSet<EdgeKey>,
-            &Sides,
-            &BTreeSet<VertexKey>,
-        ),
+        names: &crate::clearance::Named,
     ) -> Self {
+        let crate::clearance::Named {
+            vertices: named,
+            edges: owns,
+            slits,
+            sides,
+            tied,
+            ends,
+            // Brought after ([`Self::recording`]).
+            ties: _,
+        } = names;
+        let end = |own: (EdgeKey, bool)| ends.get(&own).copied().unwrap_or(own);
         let rim = Boundary::rim(edges);
         let own_edges = |e: EdgeKey| own_edges(owns, e);
         // The face's own vertices a class name stands for: tier 3 keeps
@@ -1897,7 +1957,7 @@ impl Facts {
                         .flat_map(ties)
                         .filter_map(|t| {
                             let ([a, b], [x, y]) = (t.edges(), t.from_start());
-                            Tie::crossed(t, [(a, x), (b, y)])
+                            Tie::crossed(t, [end((a, x)), end((b, y))])
                         })
                         .collect();
                     (v, ties)
@@ -1909,11 +1969,14 @@ impl Facts {
                     let along = own(v)
                         .into_iter()
                         .flat_map(|o| kept.edges_along(o))
-                        .map(|a| KeptAlong {
-                            edge: a.edge(),
-                            end: End::leaving(a.from_start()),
-                            face: a.face(),
-                            outward: a.outward(),
+                        .map(|a| {
+                            let (edge, from_start) = end((a.edge(), a.from_start()));
+                            KeptAlong {
+                                edge,
+                                end: End::leaving(from_start),
+                                face: a.face(),
+                                outward: a.outward(),
+                            }
                         })
                         .collect::<Vec<_>>();
                     (v, along)
@@ -1941,11 +2004,14 @@ impl Facts {
         }
     }
 
-    /// These facts with the ties the face's record ties bring. Each is
-    /// under a name that is no vertex of the body's, so tier 3 keeps none
-    /// there.
+    /// These facts with the ties the face's record ties bring, beside the
+    /// ones tier 3 keeps under the same name. A side is held only where every
+    /// tie of it agrees ([`held_to_facts`]), so two that put one side apart
+    /// two ways hold nothing, and neither stands in for the other.
     pub(crate) fn recording(mut self, ties: &RecordedTies) -> Self {
-        self.ties.extend(ties.iter().map(|(&v, t)| (v, t.clone())));
+        for (&v, brought) in ties {
+            self.ties.entry(v).or_default().extend(brought);
+        }
         self
     }
 
@@ -26745,8 +26811,8 @@ fn tangent_side<'a>(
 /// **A face proved on `side` of another's surface, tangent to it at the
 /// vertex `v`, held to the facts kept there** (DESIGN `[topology.tiers]`:
 /// where two leave along a common tangent direction, "tier 3 reads one order
-/// down", "and the side is kept as a fact"): tier 3's, or, at a point a
-/// record ties two edges tangent at, the ones the record's tie brings
+/// down", "and the side is kept as a fact"): tier 3's, and, at a point a
+/// record ties inside an edge, the ones the record's tie brings
 /// ([`RecordedTies`]). Where none is kept, the face is not held.
 ///
 /// The proof reads the sign of the bend and what it concedes, never how far
@@ -44291,6 +44357,49 @@ mod presentation_rows {
         b.facts.get_or_insert_with(Facts::default).ties =
             BTreeMap::from([(vertex(1), ties.to_vec())]);
         b
+    }
+
+    /// **A tie a record brings stands beside tier 3's own at the same vertex**
+    /// ([`Facts::recording`]), and a side the two part two ways is held by
+    /// neither: a face in `y = 0` whose edge 3 is tied above the floor's edge 5.
+    /// A brought tie of another edge leaves that one there, and one of the same
+    /// edge that agrees leaves the side held. One that disagrees takes it,
+    /// whichever of the two was tier 3's. Red if a brought tie replaces tier
+    /// 3's, or is dropped where tier 3 keeps one.
+    #[test]
+    fn a_brought_tie_stands_beside_tier_3s_own() {
+        let floor = plane_through_origin([0.0, 0.0, 1.0], [1.0, 0.0, 0.0]);
+        let wall = plane_through_origin([0.0, -1.0, 0.0], [1.0, 0.0, 0.0]);
+        let sep_b = corner_at_vertex_1([1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [4, 5]);
+        let local = two_edges_and_vertex_1();
+        let sep = about_vertex_1(&floor, &sep_b, &local, 0.5);
+        let on = OnCarrier::of(&sep, band()).unwrap();
+        let extent = geom_core::test_support::fixture_lever(iv0(1.0));
+        let at = (vertex(1), origin());
+        let read = |own: &[Tie], brought: &[Tie]| {
+            let b = corner_at_vertex_1([1.0, 0.0, 0.0], [0.0, 0.0, 1.0], [2, 3]);
+            let mut b = tied_at_1(b, own);
+            let brought = BTreeMap::from([(vertex(1), brought.to_vec())]);
+            b.facts = b.facts.map(|f| f.recording(&brought));
+            let of = about_vertex_1(&wall, &b, &local, 0.5);
+            let kept = b.facts.as_ref().map_or(0, |f| f.ties_at(vertex(1)));
+            let held = held_to_facts(
+                &of,
+                &on,
+                at,
+                &read_on(Sign::Positive, None),
+                (extent, band()),
+            );
+            (kept, held)
+        };
+        let (above, below) = (tie_up([3, 5], -1.0), tie_up([3, 5], 1.0));
+        let other = tie_up([2, 9], -1.0);
+        assert_eq!(read(&[above], &[]), (1, true), "tier 3's alone");
+        assert_eq!(read(&[], &[above]), (1, true), "the record's alone");
+        assert_eq!(read(&[above], &[other]), (2, true), "of another edge");
+        assert_eq!(read(&[above], &[above]), (2, true), "the two agree");
+        assert_eq!(read(&[above], &[below]), (2, false), "tier 3's above");
+        assert_eq!(read(&[below], &[above]), (2, false), "the record's above");
     }
 
     /// **The angle a kept tie admits is read as depth**, not passed over
@@ -88422,13 +88531,7 @@ mod lens_reading_rows {
             ),
             &edges,
             &points,
-            (
-                &Default::default(),
-                &Default::default(),
-                &Default::default(),
-                &Default::default(),
-                &Default::default(),
-            ),
+            &Default::default(),
         );
         let ends = facts
             .ties

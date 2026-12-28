@@ -1,10 +1,10 @@
 ---
 id: a-vertex-tied-inside-an-edge-or-a-face-keeps-no-tie-with-it
 kind: issue
-title: A vertex a record ties inside an edge or a face keeps no tie with that edge or face
+title: A vertex a record ties inside a face keeps no tie with that face
 status: open
 opened: 2026-12-24
-priority: P1
+priority: P2
 ---
 
 
@@ -18,14 +18,8 @@ It is fail-closed: no body is certified wrongly.
 
 Read the two ways along the edge from the vertex's foot as sides of their own, against each side at the vertex. For a face, read the side as `edge_in_corner` reads an edge along a face at one vertex.
 
-## Measured (2026-12-24)
+## The edge half is read (2026-12-24)
 
-It holds two tests: `sweep::all a_closed_conic_in_the_partners_face::{a_boss_over_a_hole_by_pose, a_boss_over_a_hole_tangent_to_it_turned}`, with PR 10468 and PR 10640 in. In six poses (the boss's or the hole's rim vertex away from the touch, the hole a pocket), both unions build, and the test's union of the result with a brick far off is refused, `Uncertified { shared: Vertex(_), arm: Departure }`, between the plate's top and the boss's foot. The first finish holds two ties at the touch. In the second body the plate's rim is one arc that passes the touch, so the record ties the foot's vertex inside it, and neither face holds a tie there.
+`tied_vertex::ties_at_feet` reads the edge's two ways from the vertex's foot against every side at the vertex's class, and against the ways along any other edge the class rests inside. Each way runs to the next cut on its edge. The foot is a point of the edge, the distance to it is measured by value and counted once against the parting, and an undecided reading keeps no tie. The question names the ways by the pieces it cuts the edge into (`clearance::boundary_of`), and a tie brought at a vertex stands beside the ones tier 3 keeps there (`injective::Facts::recording`).
 
-**What the three boss tests of that file need, in all**:
-
-| test | needs |
-|---|---|
-| `a_crescents_bodies_read_right_and_pinch_at_one_vertex_pair` | PR 10468 and PR 10640: with both it passes at 1e-9, 1e-6 and 1e-12 |
-| `a_boss_over_a_hole_tangent_to_it_turned` | those two, and this row |
-| `a_boss_over_a_hole_by_pose` | those two, this row, and its "aligned" `A ∩ B` pin turned to a refusal: that body is malformed (`work/tang/a-nested-internal-kiss-subtracts-as-two-pi-seams-and-a-record-where-its-crescents-are-material.md`) |
+**What is left is the face half**: a side that leaves the vertex along a face it rests inside. No body is known to need it.
