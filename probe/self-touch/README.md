@@ -14,3 +14,8 @@ directory into a checkout of the tree to measure, copy that tree's
 - `boxes`: review A's boxes of poses against their members.
 - `mut.py`, `dump.py`: the mutants (`PINCH_MUTANT`) and a trace of the pairs (`RUNDUMP`) that the rows and `spin2.py` were run with; both edit the tree in place, by path.
 - `spin2.py`: the crossings recorded at the point against those of the two solids.
+- `CLS=1` before `subst_hunt six`, `hunt` or `curved`: each edge that the
+  reduction classes, with where the other solid holds it.
+- `pieces <family> <seed>..` writes documents for `editor_names.rs`, a test of
+  `editor-core` that prints every name of each (`PIECES=<file>`); `seeds.txt`
+  holds those with an edge read inside for outside, or the other way.

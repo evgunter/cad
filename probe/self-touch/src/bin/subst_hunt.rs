@@ -547,6 +547,7 @@ fn doc(fam: &str, seed: u64, orders: usize) -> String {
             let un = |a: B, b: B| match topo::union(&a, &b, tol()) { Ok(BooleanResult::Body(b)) => Some(b.body), _ => None };
             let Some(a) = un(ks[0].clone(), ks[1].clone()).and_then(|x| un(x, ks[2].clone())) else { writeln!(out, "S noa").unwrap(); return out };
             let b = &ks[3];
+            if std::env::var_os("CLS").is_some() { for l in hunt::classes(&a, b) { writeln!(out, "{l} {seed}").unwrap(); } return out; }
             let st = if self_touch(&a).is_empty() { "-" } else { "SELF" };
             let (va, vb, vi) = sampled(&ps);
             if (vol(&a) - va).abs() > 5e-6 { writeln!(out, "S {st} WRONGA {seed} {} {va}", vol(&a)).unwrap(); }

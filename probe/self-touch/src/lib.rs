@@ -231,3 +231,31 @@ pub fn crossings_at_p(a: &Solid, b: &Solid) -> Option<usize> {
     }
     Some(count)
 }
+
+/// Each edge that the reduction classes beside a vertex, in the six orders and
+/// operations: its class, where the other solid holds a point just along it,
+/// and whether the other solid has several vertices at the point.
+pub fn classes(a: &AtRestBody<f64>, b: &AtRestBody<f64>) -> Vec<String> {
+    use topo::BooleanOp::{Intersect, Subtract, Union};
+    let mut out = Vec::new();
+    let band = geom_core::Band::linear(tol()).unwrap();
+    for k in 0..6 {
+        let (x, y) = if k % 2 == 1 { (b, a) } else { (a, b) };
+        let Ok(Ok(red)) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| topo::boolean_reduce([Union, Intersect, Subtract][k / 2], x, y, tol()))) else { out.push(format!("C {} REFUSED", NAMES[k])); continue };
+        let point = |body: &Body<f64>, v| *body.get_point(body.get_vertex(v).unwrap().point).unwrap();
+        for row in &red.edge_classes {
+            let (own, clone, other, theirs) = match row.operand { topo::Operand::A => (x, &red.a, y, &red.b), topo::Operand::B => (y, &red.b, x, &red.a) };
+            let p = point(clone, row.vertex);
+            // The row's edge is its crate's own; its `Debug` names the key.
+            let said = format!("{row:?}");
+            let (_, edge) = own.edges().find(|(k, _)| said.contains(&format!("edge: {k:?}"))).unwrap();
+            let start = |he| own.get_half_edge(he).unwrap().start;
+            let (from, to) = (point(own, start(edge.he_plus)), point(own, start(edge.he_minus)));
+            let q = p + (to - from).normalize() * if row.starts { 1e-3 } else { -1e-3 };
+            let several = theirs.vertices().filter(|(_, v)| (*theirs.get_point(v.point).unwrap() - p).norm() < 1e-8).count() > 1;
+            let held = topo::solid_contain::point_in_solid(other, q, band, tol());
+            out.push(format!("C {:?} {} several={several} {}", row.class, held.map_or("unread".into(), |h| format!("{h:?}")), NAMES[k]));
+        }
+    }
+    out
+}

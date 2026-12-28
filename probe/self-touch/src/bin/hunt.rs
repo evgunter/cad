@@ -13,6 +13,7 @@ fn main() {
             let Some((a, b)) = case(&fam, seed) else { continue };
             let build = |s: &Solid| std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| s.body())).ok().flatten();
             let (Some(x), Some(y)) = (build(&a), build(&b)) else { println!("{fam} {seed} | unbuilt"); continue };
+            if std::env::var_os("CLS").is_some() { for l in classes(&x, &y) { println!("{l} {fam} {seed}"); } continue; }
             let got = six(&x, &y, (a.vol(), b.vol(), a.meet(&b)));
             if let Some(n) = crossings_at_p(&a, &b) { println!("LINK {fam} {seed} {n}"); }
             println!("{fam} {seed} | {}{}", got.iter().zip(NAMES).map(|(g,n)| format!("{n}={g}")).collect::<Vec<_>>().join(" | "), logged(&format!("{fam} {seed}")));

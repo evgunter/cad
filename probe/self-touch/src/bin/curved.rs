@@ -18,6 +18,7 @@ fn main() {
                 let (a, b, parts, what) = case(&fam, seed)?;
                 if parts.iter().map(vol).sum::<f64>() - vol(&a) > 1e-9 { return None; }
                 let meet = parts.iter().map(|p| bod(topo::intersect(p, &b, tol())).map(|r| r.map_or(0., |r| vol(&r)))).sum::<Option<f64>>();
+                if std::env::var_os("CLS").is_some() { return Some(hunt::classes(&a, &b).iter().map(|l| format!("\n{l} {fam} {seed}")).collect::<String>()); }
                 let out = six(&a, &b, (vol(&a), vol(&b), meet.unwrap_or(f64::NAN)));
                 Some(format!("{} | #{what} parts {meet:?}", out.iter().zip(NAMES).map(|(g,n)| format!("{n}={g}")).collect::<Vec<_>>().join(" | ")))
             });
