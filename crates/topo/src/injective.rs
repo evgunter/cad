@@ -10510,6 +10510,74 @@ enum OnSide {
     Around,
 }
 
+/// **No other edge of the face stands between the cell and the line its
+/// `side` was widened to**: `cell` is the cell, `rect` the widened rectangle
+/// and `sides` its clips, whose own edges are its sides and stand on no way.
+/// The way is what lies between the cell's side and the rectangle's, over the
+/// rectangle's span along it. An edge on a chart line stands there where some
+/// copy of the line meets the way inside its ends and the edge reaches into it
+/// ([`reach_into`]) by more than the enclosure of an end; one on no chart line
+/// wherever the way's ball does not clear it.
+///
+/// Not what makes the widened rectangle sound, which is that it holds the
+/// cell: what keeps a reading at an edge beside the cell from being one across
+/// another part of the face. No singular point is asked for: widened along
+/// `u` the rectangle keeps the cell's `v`, and along `v` it ends on a line of
+/// the face, which passes no pole.
+fn way_is_clear(
+    piece: &Piece<'_>,
+    lines: Lines<'_>,
+    sides: &[Clip],
+    side: Side,
+    cell: ChartRect,
+    rect: ChartRect,
+) -> bool {
+    let b = piece.boundary;
+    let gap = {
+        let (was, now) = (side.axis().of(cell), side.axis().of(rect));
+        if side.low() {
+            (now.0, was.0)
+        } else {
+            (was.1, now.1)
+        }
+    };
+    let way = match side.axis() {
+        Axis::U => (gap, rect.1),
+        Axis::V => (rect.0, gap),
+    };
+    let ball = std::cell::OnceCell::new();
+    b.edges.iter().enumerate().all(|(ei, e)| {
+        let Some(arc) = &e.arc else {
+            return true;
+        };
+        if analytic_seam(piece, e) || sides.iter().any(|c| c.edges.contains(&ei)) {
+            return true;
+        }
+        e.uses.iter().all(|on| {
+            let Some(iso) = on.iso else {
+                return ball
+                    .get_or_init(|| chart_ball(piece.surface, way.0, way.1))
+                    .clear_of_edge(arc, StopError::Band, lines.band);
+            };
+            if !iso.at.is_certified() {
+                return false;
+            }
+            let (lo, hi) = iso.held.of(way);
+            let across = copies_near(
+                span_of(iso.at),
+                geom::mid_param(lo, hi),
+                lines.periodic[iso.held.index()],
+            )
+            .any(|c| c.possible.0 > lo && c.possible.1 < hi);
+            !across
+                || matches!(
+                    reach_into(b, lines, &[ei], iso.held, ei, way),
+                    Some(Reach::Nowhere | Reach::Joint(_))
+                )
+        })
+    })
+}
+
 /// What a clip on `side` cuts off `whole`, `rect` what the clips leave of it:
 /// its range across the line, with no width where the clip cuts nothing.
 fn cut_off(side: Side, whole: ChartRect, rect: ChartRect) -> (f64, f64) {
@@ -10725,6 +10793,17 @@ fn whole_space() -> Vec3<Interval> {
 ///   side must be one line, and a low bound above a high
 ///   one is a face that re-enters the cell (a slot), which a rectangle
 ///   does not present.
+/// - A line the cell stops short of bounds nothing in it, and the rectangle
+///   is widened to it only across a gap no wider than the cell, or, where
+///   that rectangle has no zero, across any gap to an edge the pair shares
+///   and the cell holds: one its ball is not decided clear of at the band.
+///   A cell that holds the edge from further off than its own width is read
+///   by no zero at any depth otherwise, as halving it leaves the gap.
+///   Nothing is conceded for the gap: the claim made on the widened
+///   rectangle is departure's own, that the faces meet there on the shared
+///   edge alone and part off it by what the separator reads, and the cell is
+///   inside it. No other edge of the face may stand on the way
+///   ([`way_is_clear`]).
 /// - A cell holds none of the face ([`Presentation::Vacuous`]) only
 ///   when it misses the face's extent ([`sheets`]), or every near line
 ///   whose edges reach it ([`reach_into`]) puts it on its non-face side and
@@ -10740,6 +10819,38 @@ fn present_chart<'a>(
     near_edges: &[usize],
     near_vertices: &[VertexKey],
     band: Band,
+) -> Result<Presentation<'a>, Unpresented> {
+    let read = present_rectangle(piece, near_edges, near_vertices, band, None);
+    let unzeroed = matches!(&read, Ok(p) if {
+        let pieces = p.pieces();
+        !pieces.is_empty() && pieces.iter().all(|q| matches!(q.zero, Zero::None))
+    });
+    if !unzeroed || piece.whole {
+        return read;
+    }
+    let far = std::cell::Cell::new(false);
+    match present_rectangle(piece, near_edges, near_vertices, band, Some(&far)) {
+        Ok(wide)
+            if far.get()
+                && !wide.pieces().is_empty()
+                && wide.pieces().iter().all(|q| !matches!(q.zero, Zero::None)) =>
+        {
+            Ok(wide)
+        }
+        _ => read,
+    }
+}
+
+/// [`present_chart`]'s one reading of the rectangle. Where `gap` is given, a
+/// side is widened to a shared edge the cell holds however far off, and `gap`
+/// is set where a gap wider than the cell was crossed so. `Local` where
+/// another edge of the face stands on the way ([`way_is_clear`]).
+fn present_rectangle<'a>(
+    piece: &Piece<'a>,
+    near_edges: &[usize],
+    near_vertices: &[VertexKey],
+    band: Band,
+    gap: Option<&std::cell::Cell<bool>>,
 ) -> Result<Presentation<'a>, Unpresented> {
     let b = piece.boundary;
     let posed = b.posed;
@@ -10805,6 +10916,8 @@ fn present_chart<'a>(
     // none of the face.
     let mut inside = false;
     let mut beside: Vec<(Side, Interval, usize, bool)> = Vec::new();
+    // The sides widened across a gap wider than the cell.
+    let mut crossed: Vec<Side> = Vec::new();
     // A whole patch keeps its cell, so a side its chart collapses to a
     // vertex in reach is a side of the rectangle, which no reading here
     // reads as the vertex: a null edge's, or one tier 3 placed with no
@@ -10873,7 +10986,14 @@ fn present_chart<'a>(
             let width = hi - lo;
             let clips_it = !((sigma > 0.0 && certified_hi(line) < lo - width)
                 || (sigma < 0.0 && certified_lo(line) > hi + width));
-            beside.push((side, line, ei, clips_it));
+            let crosses = !clips_it
+                && gap.is_some()
+                && near_edges.contains(&ei)
+                && piece.local.edges.contains(&ei);
+            if crosses {
+                crossed.push(side);
+            }
+            beside.push((side, line, ei, clips_it || crosses));
         }
     }
     // A line bounds the cell, or has it on its face side, only along its
@@ -11108,6 +11228,14 @@ fn present_chart<'a>(
         };
         for (c, open) in merged.iter_mut().zip(open) {
             c.open = open;
+        }
+    }
+    if let Some(gap) = gap {
+        for &side in &crossed {
+            if !way_is_clear(piece, lines, &merged, side, rect, (x, y)) {
+                return Err(Unpresented::Local(None));
+            }
+            gap.set(true);
         }
     }
     let at_corners = rect_corners(piece.surface, b, sheet, near_vertices, (x, y), band);
