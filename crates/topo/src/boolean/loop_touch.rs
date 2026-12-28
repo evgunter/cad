@@ -36,8 +36,9 @@
 //! same pieces are left.
 //!
 //! **What is left as it stands**, for the gate to refuse where it is no body: a
-//! touch on a curved face, one of a loop whose turn has no reader or is in the band, and one of
-//! several corners no two of which are read to overlap. A slit that hangs on a
+//! touch on a curved face, one of a loop whose turn has no reader or is in the band, one of
+//! several corners no two of which are read to overlap, and one of a vertex on an edge where
+//! another vertex rests at that point, until the two vertices are linked. A slit that hangs on a
 //! corner stands too: it bounds no area ([`is_a_slit`]).
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -54,7 +55,7 @@ use crate::entity::{EdgeKey, FaceKey, HalfEdgeKey, VertexKey};
 use crate::euler::MevSite;
 use crate::fuse::Joint;
 use crate::lineage::{Fusions, LineageRows};
-use crate::loop_winding::{LoopWinding, RunClosing};
+use crate::loop_winding::{LoopWinding, RunClosing, RunMissesEnd};
 use crate::star::corner::Holds;
 
 #[cfg(feature = "sweep-testing")]
@@ -200,9 +201,10 @@ enum Vertices {
 ///
 /// # Errors
 ///
-/// [`BooleanError::Escalated`] where the pass of a loop that a corner stands in is
-/// in band; [`super::slit::rest_on_boundary`]'s, the
-/// Euler operators', the rehoming's ([`super::fate::rehome`]) and the carry's.
+/// What [`super::slit::rest_on_boundary`] and [`comes_to`] refuse past what leaves
+/// a touch as it stands ([`unless_open`]); past the readings, where the loops are
+/// linked, the Euler operators', the rehoming's ([`super::fate::rehome`]) and the
+/// carry's.
 pub(super) fn divide_at_touches<T: Decide + crate::props::AtRestPolicy>(
     body: &mut Body<T>,
     contacts: ContactRecords,
@@ -233,14 +235,19 @@ pub(super) fn divide_at_touches<T: Decide + crate::props::AtRestPolicy>(
                 // rest.
                 let (mut tried, mut read) = (body.clone(), records.clone());
                 let site = (v, face);
-                rest_on_boundary(&mut tried, &mut read, site, &none, refused, band, tol)?;
+                let rests =
+                    rest_on_boundary(&mut tried, &mut read, site, &none, refused, band, tol);
+                if unless_open(rests)?.is_none() {
+                    stands.insert(touch);
+                    continue;
+                }
                 let before: BTreeSet<VertexKey> = partners(&records, v).collect();
                 let on_edge = partners(&read, v).find(|w| !before.contains(w));
                 let comes = match on_edge {
-                    Some(w) => comes_to(&tried, &read, face, [v, w], band)?,
-                    None => Comes::Stands,
+                    Some(w) => unless_open(comes_to(&tried, &read, face, [v, w], band))?,
+                    None => None,
                 };
-                let (Some(w), Comes::Linked(_)) = (on_edge, comes) else {
+                let (Some(w), Some(Comes::Linked(_))) = (on_edge, comes) else {
                     stands.insert(touch);
                     continue;
                 };
@@ -254,7 +261,8 @@ pub(super) fn divide_at_touches<T: Decide + crate::props::AtRestPolicy>(
             }
             _ => unreachable!("a touch is of two vertices, or of a vertex and an edge"),
         };
-        let Comes::Linked(joint) = comes_to(body, &records, face, [v, w], band)? else {
+        let comes = unless_open(comes_to(body, &records, face, [v, w], band))?;
+        let Some(Comes::Linked(joint)) = comes else {
             stands.insert(touch);
             continue;
         };
@@ -294,6 +302,23 @@ pub(super) fn divide_at_touches<T: Decide + crate::props::AtRestPolicy>(
         }
     }
     Ok((all, records))
+}
+
+/// **A reading of a touch, `None` where it leaves the touch as it stands**: an
+/// edge that is not divided at the vertex ([`BooleanError::EdgeInFace`]: another
+/// vertex rests at that point of it, or it has no one place for this one), and a
+/// question in the band, whose escalation stays on the node. A body whose loops
+/// only touch may be a body, so neither refuses the operation.
+///
+/// # Errors
+///
+/// Any other: a defect.
+fn unless_open<R>(read: Result<R, BooleanError>) -> Result<Option<R>, BooleanError> {
+    match read {
+        Ok(read) => Ok(Some(read)),
+        Err(BooleanError::EdgeInFace { .. } | BooleanError::Escalated(_)) => Ok(None),
+        Err(why) => Err(why),
+    }
 }
 
 /// **Links the two corners at `joint`'s ends across it**: each then runs from
@@ -458,7 +483,9 @@ fn comes_to<T: Decide + crate::props::AtRestPolicy>(
             return Ok(None);
         }
         let read = body.planar_run_winding((from, last), RunClosing::Straight, normal.vec(), band);
-        match read.map_err(|_| desync())? {
+        // A chord's two halves are on one cycle, so the run from the one reaches the
+        // other: a run that misses its end is a torn loop.
+        match read.map_err(|RunMissesEnd| desync())? {
             LoopWinding::Wound(Ok(turn)) => Ok(Some(turn == NonzeroSign::Positive)),
             // Left as it stands, for the gate. The turn's escalation is on the node, so a
             // box is not certified by it.

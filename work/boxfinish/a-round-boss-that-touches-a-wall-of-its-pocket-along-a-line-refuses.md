@@ -6,7 +6,7 @@ status: open
 opened: 2026-12-27
 priority: P1
 cost: H
-refs: [a-face-between-a-hole-and-a-plug-that-touches-its-sides-is-refused-for-a-ring-that-meets-its-outline]
+refs: [a-material-crescent-tangent-line-builds-two-coincident-cusp-edges, a-face-between-a-hole-and-a-plug-that-touches-its-sides-is-refused-for-a-ring-that-meets-its-outline]
 ---
 
 **What stays refused** of the lumps whose parts touch along a line, now that a planar floor is joined and divided
@@ -18,13 +18,13 @@ where its loops touch (`crates/topo/src/boolean/loop_touch.rs`).
    | | refuses | with |
    |---|---|---|
    | the two united, then stood on a plate, either order | 73 of 73 | `ResultInvalid { RingMeetsOuter }` |
-   | the two united, then cut from a plate or through it | 73 of 73 | `ToolSeatUnread` |
-   | the plug cut from a plate that the frame was cut from, or through it | 73 of 73 | `ResultInvalid` |
    | the plug set in a pocket that the frame makes on the plate | builds, 73 of 73 | |
 
    The circle and the side touch inside both, at no vertex, and no record names the point as one of a vertex, so the step
-   has none to join. A plug whose own seam is the line of touch refuses `EdgeInFace { gap: Tangent }` where it is cut: a
-   wall tangent to the face that it lies in leaves a cusp each side, whose parting is not built (`boolean/slit.rs`).
+   has none to join.
+
+   Cut from a plate, the two leave material in the crescents beside the line, and wait for
+   `work/tang/a-material-crescent-tangent-line-builds-two-coincident-cusp-edges.md`.
 2. **Flat parts on a round floor, where the touch lies on the floor's seam.** A rod of radius 3 along `x`, a square
    frame about its top and a square plug that touches the frame's sides on the line `y = 0`, where the rod's two arcs
    end: `VertexReadTwice`, united and subtracted. Moved off the seam by 0.37 both build, at each number of touches from 0 to 4.

@@ -348,6 +348,63 @@ fn a_faces_touches_are_taken_in_any_order() {
     }
 }
 
+/// **Corners of one part that meet at one point of an edge**: prongs that rise
+/// from a bar to one point of another's side. Joined to the bar by an arm, the
+/// two bound pockets that only touch, each a face of its own floor, so nothing is
+/// divided; in a frame they divide the floor round them. Red where an edge that is
+/// not divided for the second corner refuses the operation.
+#[test]
+fn prongs_that_meet_at_one_point_of_an_edge_stand_on_a_plate() {
+    let pose = Pose { turned: true };
+    let bar = |x: At, y: At| vec![(x.0, y.0), (x.1, y.0), (x.1, y.1), (x.0, y.1)];
+    let prong = |from: f64, to: f64| vec![(from, -1.0), (to, -1.0), (0.0, 1.0)];
+    let prongs = [prong(-1.2, -0.7), prong(0.7, 1.2), prong(-0.2, 0.2)];
+    for count in [2, 3] {
+        let framed = Lump {
+            name: "prongs in a frame",
+            framed: false,
+            parts: vec![
+                bar((-3.0, 3.0), (1.0, 2.0)),
+                bar((-3.0, 3.0), (-3.0, -2.0)),
+                bar((-3.0, -2.0), (-2.0, 1.0)),
+                bar((2.0, 3.0), (-2.0, 1.0)),
+                bar((-1.5, 1.5), (-1.5, -1.0)),
+            ],
+            regions: 1 + count,
+        };
+        let armed = Lump {
+            name: "prongs on an arm",
+            framed: false,
+            parts: vec![
+                bar((-3.0, 2.0), (1.0, 2.0)),
+                bar((-3.0, 2.0), (-2.0, -1.0)),
+                bar((-3.0, -2.0), (-1.0, 1.0)),
+            ],
+            regions: 1 + count,
+        };
+        for mut lump in [framed, armed] {
+            let name = lump.name;
+            lump.parts.extend(prongs[..count].iter().cloned());
+            // Each part last, and first.
+            for turn in 0..lump.parts.len() {
+                lump.parts.rotate_left(1);
+                let solid = lump.build(pose);
+                let [all, _] = lump.areas();
+                let got = pinned_volume("the solid", &solid, tol()).volume;
+                assert!((got - all).abs() < 1e-9, "{name} {turn}: {got} not {all}");
+                let low = pose.prism(&bar((-4.0, 4.0), (-4.0, 4.0)), (0.0, 1.0));
+                for (a, b) in [(&solid, &low), (&low, &solid)] {
+                    let on = made(BooleanOp::Union, a, b, name).body;
+                    let got = pinned_volume("the solid", &on, tol()).volume;
+                    let want = 64.0 + all;
+                    assert!((got - want).abs() < 1e-9, "{name} {turn}: {got} not {want}");
+                    assert_eq!(faces_up_at(&on, 1.0), lump.regions, "{name} {turn}");
+                }
+            }
+        }
+    }
+}
+
 /// A plug set in a frame's square hole and both on a plate, the corners that
 /// face the hole's two upright sides at `x = 1 + out` and `x = −1`, at the
 /// height `along`: the verdicts, the records and how many faces, or `None` where

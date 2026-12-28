@@ -132,3 +132,20 @@ common with a box whose face is `x = 0.6`, refuses `CarryRefused { row: Found,
 refusal: Unread }`, and builds for the bar less the box and for the union.
 The same with the face within 0.3 ε of 0.6. It is the common part of this
 row's *Owed* 1, with a plane and a cylinder wall.
+
+## 2026-12-28: a part cut out with a round part of it on a flat one (BOXFINISH)
+
+A frame with four flat sides about a round plug that touches the nearest one, 73 drawn at random. Each of these leaves
+material in both crescents beside the line, and each refuses:
+
+| | refuses | with |
+|---|---|---|
+| the frame and the plug united, then cut from a plate, or through it | 73 of 73 | `ToolSeatUnread` |
+| the plug cut from a plate that the frame was cut from, or through it | 73 of 73 | `ResultInvalid { RingMeetsOuter }` |
+| the same, the plug's own seam on the line of touch | each tried | `EdgeInFace { gap: Tangent }` |
+
+By Ev's decision an owner gets one body: the plate with a groove round the plug, and a rib each side of the line that
+runs out to nothing at it, the line held by two coincident edges, one of each rib.
+
+`ToolSeatUnread` and `RingMeetsOuter` do not tell the user what is wrong. Neither names the two walls that touch, or the
+line. Until the form builds, the refusal owes both.

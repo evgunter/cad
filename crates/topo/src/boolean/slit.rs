@@ -4414,7 +4414,7 @@ pub(super) fn loop_leaving<T: Decide>(
 /// ([`BooleanDecision::RiderPass`]) where a sign is in band;
 /// [`BooleanError::JoinDesync`] where a half-edge does not resolve; the
 /// normal's reading otherwise ([`normal_read`]).
-pub(super) fn pass_into<T: Decide>(
+fn pass_into<T: Decide>(
     body: &Body<T>,
     face: FaceKey,
     x: VertexKey,
