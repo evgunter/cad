@@ -8673,3 +8673,10 @@ are inside, now none.
   about a line that `star::place` draws through a wide corner, and the box and the member draw it elsewhere.
   The bodies are the same. So it gets no cure of its own: the drawn line goes with step 3 of the points' plan,
   and the six are run on that step's last part. Its lane takes the red curved unions now. (BOXFINISH)
+
+**2026-12-28T05:30Z.**
+
+- **Main's red curved union: the first merge is ONEROUND's PR 9588** (3b289eb4f8c), whose merge also turned the
+  tour's bearing plate red. The merge before it is green here. Both rows are claimed on main and one lane traces them.
+- **PR 11982 is open** (draft, 6ba8b882678): a line parallel to a cone's generator has its root, so a funnel of
+  one thickness and a tapered tube build. I read the whole of it, in two parts. One reviewer, on its lane's box.
