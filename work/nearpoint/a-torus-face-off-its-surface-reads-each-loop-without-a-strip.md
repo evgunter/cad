@@ -13,6 +13,12 @@ cost: M
 
 `torus_loop` reads each loop about a point `q` of the torus beside one of its own stored points `p`, with `(q − p)·A⃗` read error-free. On loops on the torus the choice of `p` is the same number. On loops standing ±2e-10 off, flipping the pick moves the flux by 4e-10 of the area, and the two enclosures are disjoint (PR 10189's review).
 
+**A box and its members can take different points.** The pick is
+`first_by_coordinates`, off the record (ledger row F73), and a box that leaves
+the order open keeps the loop's first point. So a leaf can enclose a volume
+that a member's own reading is outside of, with nothing open. No certificate
+wrong by it has been shown.
+
 Under the ruling, the dependence on `p` is `(p₁ − p₂)·A⃗_strip`, which vanishes identically once the strip is read. Read the chart angles at the feet and add the strip.
 
 

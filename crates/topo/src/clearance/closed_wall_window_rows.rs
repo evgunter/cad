@@ -160,7 +160,7 @@ fn a_seamless_wall_closed_in_v_is_refused_typed() {
 fn a_seamless_wall_is_refused(axis: ChartAxis) {
     let body = barrel_solid_wrapped_once(&barrel(1.0, 0.0), axis, 0.3, true, Tol::witness());
     let why = refusal(&body, walls(&body)[0]);
-    assert!(why.starts_with("a face that winds a closed"), "{why}");
+    assert!(why.starts_with("a face that winds a spline chart"), "{why}");
 }
 
 /// **A solid asked at a finer band than its wall closes in has its face across

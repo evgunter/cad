@@ -355,7 +355,7 @@ pub enum TangentRuling {
         /// The row.
         row: TangentRow,
         /// The reading that decided it.
-        by: geom_core::Decided,
+        by: geom_core::SettledSign,
     },
     /// Two samples each read tangent, the outward normals agreeing at one
     /// and opposing at the other: a definite crossing between them.
@@ -449,7 +449,7 @@ impl Uncertified {
     /// witness's between samples) is a reading that ran. So is the
     /// drift gate: it is raised after the sample loop ran and after
     /// both witnesses and the touch were read
-    /// (`boolean::contact_verify`), for the same drift bound
+    /// (`contact_verify`), for the same drift bound
     /// [`Self::SagUnreached`] is; and the Boolean refuses to decide such
     /// a pair (`TangencyUnsupported`), so no door writes a record on
     /// one and a gate holding one would hold what its deciding door
@@ -742,9 +742,12 @@ mod tests {
         let by = |sign| geom_core::Decided {
             sign,
             margin: geom_core::MarginDiag::value(3e-6),
+            predicate: geom_core::test_support::StandIn::Reading.erased(),
         };
         let (pos, neg) = (by(geom_core::Sign::Positive), by(geom_core::Sign::Negative));
-        let row = |row, by| ContactVerdict::Tangent(TangentRuling::Row { row, by });
+        let row = |row, by: geom_core::Decided| {
+            ContactVerdict::Tangent(TangentRuling::Row { row, by: by.into() })
+        };
         let line = "along their tangent line";
         let cases = [
             (

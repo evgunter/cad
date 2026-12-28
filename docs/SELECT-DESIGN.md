@@ -11,7 +11,7 @@ evaluation and returns names, and the caller stores them: there is no
 live query in a recipe (DESIGN `[identity]`). Everything below follows
 from that and from the rule that a numeric decision has a margin.
 
-## §1 — Predicates are exact or decided
+## §1 — Predicates are exact, decided or kept
 
 - **Exact**: a curve's kind, a surface's kind, the pair of kinds across
   an edge. The stored tag is the semantic kind, since analytic geometry
@@ -41,9 +41,11 @@ the normal that points out of the material, against the pull:
   the pull is named by, a boss's wall that narrows the boss toward the
   pull, a pocket's wall that widens the pocket toward it, and the
   pocket's floor. These come free as the part is pulled.
-- **Against** it where they make more: the cap at the other end, which
-  is no undercut, and a wall that is one: a boss's that widens toward
-  the pull, or a pocket's that narrows.
+- **Against** it where they make more: the cap at the other end, a boss's
+  wall that widens the boss toward the pull, and a pocket's that narrows
+  the pocket. Such a wall is not freed by the half that is drawn along the
+  pull. Whether the part leaves its mould is a question of the whole body
+  (DRAFT-DESIGN DR6).
 - **Parallel**, a wall that runs along the pull. An undrafted wall is a
   definite answer and never a refusal.
 - **Both**, a face that leans each way in different parts, as a rod lying
@@ -79,11 +81,26 @@ every face
 (`work/newverbs/some-faces-leans-are-bounded-loosely-and-refuse.md`), so
 some of them refuse that lean one way beyond doubt.
 
-**Convexity is reserved, not built (GS-Q2).** An edge's wedge
-(`topo::edge_wedge`) is read at stations along it. A finished body has no
-edge that changes sign (DESIGN [topology.conventions]), so each has one
-class, and an atom owes a reading of the whole edge to say which
-(`work/refs/selector-has-no-sharp-edge-atom-so-a-kind-pair-takes-tangent-seams.md`).
+**Which way an edge turns** is read from the angle of material at it:
+*convex* below a half turn, as at the outside of a box; *concave* above
+one, as at the foot of a boss; and *smooth* at a half turn, where the two
+faces share a tangent plane and carry on past each other, as a fillet does
+into the wall beside it. An edge of a finished body has one answer along
+its whole length (DESIGN `[topology.conventions]`). The word is about the
+angle and not about contact, so an edge where the material thins to
+nothing is convex, though its faces are tangent there, and one where the
+gap thins to nothing is concave. The atom takes a set of these: the sharp
+edges are *convex* or *concave*.
+
+**An atom that asks what the kernel has already decided of the body reads
+that decision**, and only a comparison that the selection itself makes is
+a decision of its own. So an edge's turn has no margin here. It is the
+class that the body was accepted with (DESIGN `[topology.tiers]`), and an
+edge that was accepted with none refuses (§2), naming it. Today that is an
+edge beside a spline face whose reading does not carry along its whole
+length, and it is ordinary: a loft that wraps one outline onto another has
+such seams
+(`work/embedsmooth/an-unread-edge-is-left-unmarked-not-refused-at-rest.md`).
 
 ## §2 — Geometry filters what structure selected
 
@@ -93,8 +110,9 @@ it is a second stage, `select_where`, not a field of the pattern: the
 pattern narrows the names, and each survivor is resolved and tested
 against the conjunction of the atoms. A union is two calls.
 
-A decided atom may have no answer, and neither silence is honest, so
-`select_where` can refuse where `select` cannot:
+A decided atom may have no answer, and a kept one may find none kept.
+Neither silence is honest, so `select_where` can refuse where `select`
+cannot:
 
 - **A margin in the band refuses, naming the candidate.** Including it
   or dropping it would each be a guess.
@@ -105,6 +123,12 @@ A decided atom may have no answer, and neither silence is honest, so
   of the answer, unread: they are the caller's to look at. *Not yet:* a
   lean over a spline or a spindle face
   (`work/newverbs/a-spline-or-spindle-faces-lean-is-not-bounded.md`).
+- **An edge that the body keeps no turn for refuses, naming it**, under
+  any set of turns, and counting the others asked about that are the same.
+  An earlier atom that tells such edges from the rest leaves them out in
+  the same way, but there may be none: a wrapped loft's unread seams share
+  their role and their kinds with seams that are read. A query that asks
+  for no turn at all refuses too.
 - **A tied name is asked of every candidate (GS-Q4).** All match and the
   name is in, still tied; none match and it is out; a mixture refuses.
   Leaving tied names out altogether would shrink the result silently.

@@ -20,28 +20,17 @@ use std::sync::Arc;
 use crate::corpus;
 use crate::fixture::{Recorder, len};
 
-use editor_core::test_support::evaluate;
 use editor_core::{
-    CancelToken, Denotation, DocEdit, EditError, EntityKind, EvalOptions, Evaluation, Formula,
-    Node, NodeError, NodeErrorKind, Operand, ProfileDoc, RecipeNodeId, ResolveError, RoleSeg,
-    SlotId, SplitHalf, SplitSide, StableName, ValuePayload, VarId, all_edges, apply, denotation,
-    names::EntityKey, names::Entry, product,
+    Denotation, DocEdit, EditError, EntityKind, EvalOptions, Evaluation, Formula, Node, NodeError,
+    NodeErrorKind, Operand, ProfileDoc, RecipeNodeId, ResolveError, RoleSeg, SlotId, SplitHalf,
+    SplitSide, StableName, ValuePayload, VarId, all_edges, apply, denotation, names::EntityKey,
+    names::Entry, product,
 };
 use geom_core::{Dual, Tol};
 use topo::{Body, BooleanResult, transform_rigid};
 
 fn eval(doc: &ProfileDoc) -> Evaluation<f64> {
-    eval_after(doc, None)
-}
-
-fn eval_after(doc: &editor_core::ProfileDoc, prior: Option<&Evaluation<f64>>) -> Evaluation<f64> {
-    evaluate::<f64>(
-        doc,
-        prior,
-        &CancelToken::new(),
-        &EvalOptions::default(),
-        Tol::witness(),
-    )
+    crate::fixture::run_after(doc, None, &EvalOptions::default())
 }
 
 /// The unit box `[0, 1]³`.
@@ -55,6 +44,7 @@ fn unit_box(r: &mut Recorder) -> RecipeNodeId {
     r.insert(Node::Extrude {
         profile: p.into(),
         distance: len(1.0),
+        slide: editor_core::straight(),
     })
 }
 
@@ -62,7 +52,7 @@ fn unit_box(r: &mut Recorder) -> RecipeNodeId {
 /// placement.
 fn unit_box_at(r: &mut Recorder, root: RecipeNodeId, x0: f64) -> RecipeNodeId {
     let b = unit_box(r);
-    r.against(root, b, &editor_core::Frame::translation([x0, 0.0, 0.0]))
+    r.against(root, b, &editor_core::test_support::shift([x0, 0.0, 0.0]))
 }
 
 /// A horizontal tool plane at height `z`, normal +z, read off `body`.
@@ -89,7 +79,7 @@ fn is_member(seg: Option<&RoleSeg>, k: VarId, i: u32) -> bool {
 /// A copy of `input` in the world, `dz` up: the placement, a reader of
 /// `input`.
 fn lift(r: &mut Recorder, input: impl Into<Operand>, dz: f64) -> RecipeNodeId {
-    r.in_world(input, &editor_core::Frame::translation([0.0, 0.0, dz]))
+    r.in_world(input, &editor_core::test_support::shift([0.0, 0.0, dz]))
 }
 
 /// The `Body` value of a node — a member's, a placement's one copy — as
@@ -262,7 +252,7 @@ fn a1_the_half_is_the_half_through_a_placement_a_boolean_and_a_fillet() {
             members: editor_core::Bodies::spelled(vec![port(split, h).into(), other.into()]),
         });
         let rounded = r.insert(Node::fillet(port(split, h), len(RADIUS), selection.clone()));
-        let ev = eval_after(&r.doc, Some(&first));
+        let ev = crate::fixture::run_after(&r.doc, Some(&first), &EvalOptions::default());
         assert!(
             corpus::failures(&ev).is_empty(),
             "{h:?}: {:?}",
@@ -286,13 +276,21 @@ fn a1_the_half_is_the_half_through_a_placement_a_boolean_and_a_fillet() {
         let pose = crate::fixture::solve(&r.doc, &EvalOptions::default(), Tol::witness())
             .placement(&r.doc, moved)
             .expect("the lift solves");
-        let lifted = editor_core::Frame::translation([0.0, 0.0, LIFT]);
+        let lifted = editor_core::test_support::shift([0.0, 0.0, LIFT]);
         let near = pose
-            .columns
+            .linear()
+            .to_cols_array()
             .iter()
             .flatten()
-            .chain(&pose.translation)
-            .zip(lifted.columns.iter().flatten().chain(&lifted.translation))
+            .chain(&pose.origin().to_array())
+            .zip(
+                lifted
+                    .linear()
+                    .to_cols_array()
+                    .iter()
+                    .flatten()
+                    .chain(&lifted.origin().to_array()),
+            )
             .all(|(a, b)| (a - b).abs() <= 1e-12);
         assert!(near, "{h:?}: the lift is {LIFT} up z: {pose:?}");
         // The copy is the half itself: its body is the half's `Arc`,
@@ -583,7 +581,7 @@ fn a4_every_refusal_is_typed() {
     )
     .expect("an index's count edit")
     .doc;
-    let ev = eval_after(&lowered, Some(&ev));
+    let ev = crate::fixture::run_after(&lowered, Some(&ev), &EvalOptions::default());
     assert!(ev.built(pat).is_ok(), "the family is Ok at two");
     assert!(
         matches!(
@@ -619,7 +617,7 @@ fn a4_every_refusal_is_typed() {
     assert!(
         matches!(
             refused,
-            Err(EditError::StructuralSlotNeedsStructuralEdit { slot: s }) if s == slot
+            Err(EditError::StructuralSlotNeedsStructuralEdit { slot: s, read: profile::ReadAs::Loops }) if s == slot
         ),
         "{refused:?}"
     );
@@ -672,7 +670,7 @@ fn a5_the_content_key_separates_the_halves_and_the_instances() {
     )
     .expect("a structural edit")
     .doc;
-    let again = eval_after(&edited, Some(&ev));
+    let again = crate::fixture::run_after(&edited, Some(&ev), &EvalOptions::default());
     assert_eq!(again.recomputed, 1, "the read alone");
     assert_eq!(again.reused, r.doc.len() - 1, "nothing upstream moves");
     let framed = |ev: &Evaluation<f64>, id| match &ev.value(id).expect("a value").payload {
@@ -788,6 +786,7 @@ fn prism(r: &mut Recorder, pts: Vec<(f64, f64)>, dz: f64) -> RecipeNodeId {
     r.insert(Node::Extrude {
         profile: p.into(),
         distance: len(dz),
+        slide: editor_core::straight(),
     })
 }
 
@@ -811,7 +810,7 @@ fn u_cutter_tie(r: &mut Recorder) -> (RecipeNodeId, RecipeNodeId) {
         ],
         2.0,
     );
-    let b = r.against(a, b, &editor_core::Frame::translation([0.0, 0.0, 1.0]));
+    let b = r.against(a, b, &editor_core::test_support::shift([0.0, 0.0, 1.0]));
     let sub = r.insert(Node::Subtract {
         from: a.into(),
         tool: b.into(),

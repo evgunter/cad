@@ -24,17 +24,26 @@
 //!   domain, and the normal's turn across the seams between them.
 //! - [`laps`]: a closed channel's laps numbered, for a reader that follows
 //!   an image across its seams or cuts it there.
+//! - [`by_lap`]: the points of a path grouped by the lap each lies on, for
+//!   a reader that measures between them. [`laps`] numbers a coordinate at
+//!   its middle, and [`eval_in_cover`] answers one copy of it or both
+//!   hulled; a distance is the path's own only between two points that every
+//!   member has on one lap.
 //! - [`repeated`]: the net repeated over the laps a face touches, for a
 //!   reader of one net over one domain.
 //! - [`placed_on_net`] and [`off_placement`]: the placed copy of an image,
 //!   and how far a stored one is from it, which refuses a lifted copy as a
 //!   row.
 //!
-//! Whether a channel closes is asked only of a coordinate that is not in
-//! its domain.
+//! A reader of one coordinate asks whether a channel closes only where the
+//! coordinate is not in its domain. A certificate of an image asks it of both
+//! channels, wherever the image lies ([`laps::NetClosure`]).
 //!
-//! **Two more places take a coordinate back a whole number of lengths,
-//! and neither is this reading.** The composite
+//! **Three more places take a coordinate back a whole number of lengths.**
+//! The spline arm's walk reads a box of the state across a seam by its own
+//! cover (`curve_face::spline_face`), which is to be this one
+//! (`work/sectarms/the-spline-arms-cover-is-a-second-chart-cover.md`). The
+//! other two are not this reading. The composite
 //! (`geom_core::spline::compose::tensor`) counts the copies a span may
 //! meet so as to miss none, and moves the net's cells, not the coordinate.
 //! [`search_start`] is a number to start a search from, which decides
@@ -69,11 +78,22 @@ pub(crate) fn inside<T: Decide>(x: T, (lo, hi): (T, T)) -> bool {
 /// The channel `axis` of `chart` at `at`, where it is past the domain of a
 /// channel the net closes in.
 fn past<T: Decide>(chart: &NurbsSurface<T>, axis: ChartAxis, at: T, band: Band) -> Option<Past<T>> {
+    past_where(chart, axis, at, || spline_net_closes(chart, axis, band))
+}
+
+/// [`past`], whether the channel closes told by `closes` where the
+/// coordinate leaves the domain.
+fn past_where<T: Decide>(
+    chart: &NurbsSurface<T>,
+    axis: ChartAxis,
+    at: T,
+    closes: impl FnOnce() -> bool,
+) -> Option<Past<T>> {
     let domain = match axis {
         ChartAxis::U => chart.knot_values_u().domain(),
         ChartAxis::V => chart.knot_values_v().domain(),
     };
-    if inside(at, domain) || !spline_net_closes(chart, axis, band) {
+    if inside(at, domain) || !closes() {
         return None;
     }
     let (arm_u, arm_v) = chart.stretch_sup();
@@ -217,6 +237,7 @@ pub(crate) fn window_beside<T: Decide>(
 
 /// The copies of a closed channel a window over them may meet, more than
 /// which is no window an edge's span has.
+// work-bound: unsettled — the wall's turn is not bounded, and a body at rest stands on the edge left unread (work/scalar/a-body-stands-whose-edge-check-4-ran-out-of-work-on)
 const WINDOW_COPIES: i32 = 4;
 
 /// The first and the last copy of the domain of `chart`'s channel `axis`
@@ -286,6 +307,11 @@ fn split<T: Decide>(
 /// How far `chart`'s unit normal turns across the seam of its closed
 /// channel `axis` at `beside` of the other, in radians: an angle `θ` whose
 /// unit normals' chord is `2 sin(θ/2)` is at most a right angle times it.
+///
+/// `dihedral_side`'s `one_normal` reads the same chord at one point and
+/// decides whether the seam is smooth there. This is a length to add to other
+/// turns, so it is an angle and not decided, and a side with no normal is
+/// poison in the sum, where `one_normal` refuses it by name.
 fn turn_across<T: Decide>(chart: &NurbsSurface<T>, axis: ChartAxis, beside: T) -> T {
     use geom::RunSide;
     let knots = match axis {
@@ -366,10 +392,31 @@ pub(crate) fn windows_in_domain<T: Decide>(
 /// enclosure across a seam on both sides of it, hulled. Every other chart,
 /// and a channel the net does not close in, is [`Surface::eval`]'s.
 pub fn eval_in_cover<T: Decide>(surface: &Surface<T>, at: Point2<T>, band: Band) -> Point3<T> {
+    let closes = |chart: &_, axis| spline_net_closes(chart, axis, band);
+    eval_where(surface, at, band, closes)
+}
+
+/// [`eval_in_cover`] by a reader that has asked which channels close.
+pub(crate) fn eval_closed<T: Decide>(
+    surface: &Surface<T>,
+    at: Point2<T>,
+    closure: laps::NetClosure,
+    band: Band,
+) -> Point3<T> {
+    eval_where(surface, at, band, |_, axis| closure.along(axis))
+}
+
+fn eval_where<T: Decide>(
+    surface: &Surface<T>,
+    at: Point2<T>,
+    band: Band,
+    closes: impl Fn(&NurbsSurface<T>, ChartAxis) -> bool,
+) -> Point3<T> {
     let Some(chart) = surface.spline_chart() else {
         return surface.eval(at.x, at.y);
     };
-    let read = |axis, x: T| past(chart, axis, x, band).map(|p| p.wrapped(band));
+    let read =
+        |axis, x: T| past_where(chart, axis, x, || closes(chart, axis)).map(|p| p.wrapped(band));
     let (us, vs) = (read(ChartAxis::U, at.x), read(ChartAxis::V, at.y));
     let (us, vs) = (us.unwrap_or([at.x; 2]), vs.unwrap_or([at.y; 2]));
     let one = |pair: &[T; 2]| is_exact_zero(pair[0] - pair[1]);
@@ -412,6 +459,89 @@ pub fn eval_at_in_cover<T: Decide<Value = T> + Bounds>(
     named.map_or_else(|| surface.eval_at(u, v), |p| surface.eval_at(p.x, p.y))
 }
 
+/// How many parts a path along a chart is measured in, at even parameters,
+/// by a reader that asks whether two places of the chart are shown apart.
+///
+/// **Five, so that a step shorter than a lap in each channel always leaves
+/// [`by_lap`] two points on one lap.** Over a box a point on a seam line is
+/// on no lap. Such a step crosses at most one line of each channel, so of its
+/// six points at most two are lost, and the four left stand on at most three
+/// laps. A step that ends on lines crosses fewer: with both ends on one
+/// channel's and a crossing of the other's, three points are left on two
+/// laps. Of five points, three could stand on three.
+// work-bound: unspendable — every part is measured, and which places are shown apart turns on how many
+pub const MEASURED_PARTS: u32 = 5;
+
+/// **`path`, points of one straight segment of `chart`'s cover, evaluated
+/// and grouped by lap**: each group the points that lie on one lap, in the
+/// path's order. `closed` says which channels (`[u, v]`) the reader has
+/// decided closed.
+///
+/// **Between two points of one group the segment stays on their lap**, which
+/// is a rectangle, so their distance is no longer than the segment is in the
+/// model. Of a path that is not straight that would not hold.
+///
+/// Of two groups nothing is said. The two sides of a seam are one curve within
+/// the band ([`crate::spline_net_closes`]) and not to the bit, so the same
+/// point of two sides can stand apart by a jump that is no part of the path.
+///
+/// A coordinate on a seam is on the laps both sides of it, on each as that
+/// lap's own end. A point that some member has past a seam and another short
+/// of it is in no group, and so is one that is no number.
+///
+/// In a channel that is open the chart ends at its domain, and a coordinate
+/// past it is held to the end. That brings no two points of the path farther
+/// apart in the channel.
+pub fn by_lap<T: Decide>(
+    chart: &NurbsSurface<T>,
+    closed: [bool; 2],
+    path: &[Point2<T>],
+) -> Vec<Vec<Point3<T>>> {
+    let domains = [
+        chart.knot_values_u().domain(),
+        chart.knot_values_v().domain(),
+    ];
+    let along = |p: Point2<T>, axis: usize| [p.x, p.y][axis];
+    // The laps a point of the path can be on: a schedule, read off the ends
+    // of its coordinate. A seam line is numbered in the lap above it and is
+    // on the one below as well. [`inside`] decides which it is on.
+    let laps = |axis: usize| -> std::collections::BTreeSet<i32> {
+        let ends = |x: T| x.structure_ends().map(geom_core::Ends::pair);
+        let (lo, hi) = domains[axis];
+        let (true, Some((lo, _)), Some((_, hi))) = (closed[axis], ends(lo), ends(hi)) else {
+            return [0].into();
+        };
+        path.iter()
+            .filter_map(|&p| ends(along(p, axis)))
+            .flat_map(|(a, b)| [a, b])
+            .map(|x| laps::lap((lo, hi), x))
+            .flat_map(|lap| [lap.saturating_sub(1), lap])
+            .collect()
+    };
+    let on_lap = |axis: usize, x: T, lap: i32| {
+        let (lo, hi) = domains[axis];
+        if !closed[axis] {
+            return Some(x.max(lo).min(hi));
+        }
+        let x = if lap == 0 {
+            x
+        } else {
+            Period::of_domain(lo, hi).moved(x, lap.saturating_neg())
+        };
+        inside(x, (lo, hi)).then_some(x)
+    };
+    let (us, vs) = (laps(0), laps(1));
+    us.iter()
+        .flat_map(|&u| vs.iter().map(move |&v| [u, v]))
+        .map(|[lap_u, lap_v]| {
+            path.iter()
+                .filter_map(|&p| Some(chart.eval(on_lap(0, p.x, lap_u)?, on_lap(1, p.y, lap_v)?)))
+                .collect::<Vec<_>>()
+        })
+        .filter(|group| !group.is_empty())
+        .collect()
+}
+
 /// The channel of a net `image` over `span` whose midpoint is past the
 /// domain of a closed channel. `None` on a chart that is no spline's.
 fn midpoint_past<T: Decide>(
@@ -419,14 +549,14 @@ fn midpoint_past<T: Decide>(
     (t0, t1): (T, T),
     surface: &Surface<T>,
     axis: ChartAxis,
-    band: Band,
+    closes: impl Fn(ChartAxis) -> bool,
 ) -> Option<Past<T>> {
     let mid = image.eval(geom::mid_param(t0, t1));
     let at = match axis {
         ChartAxis::U => mid.x,
         ChartAxis::V => mid.y,
     };
-    past(surface.spline_chart()?, axis, at, band)
+    past_where(surface.spline_chart()?, axis, at, || closes(axis))
 }
 
 /// **How far a net's image is from its placed copy**, `[u, v]` in metres:
@@ -438,10 +568,11 @@ pub(crate) fn off_placement<T: Decide>(
     image: &NurbsCurve2<T>,
     span: (T, T),
     surface: &Surface<T>,
-    band: Band,
+    closure: laps::NetClosure,
 ) -> [T; 2] {
     [ChartAxis::U, ChartAxis::V].map(|axis| {
-        midpoint_past(image, span, surface, axis, band).map_or_else(T::zero, |p| p.over())
+        midpoint_past(image, span, surface, axis, |axis| closure.along(axis))
+            .map_or_else(T::zero, |p| p.over())
     })
 }
 
@@ -468,10 +599,13 @@ pub fn placed_on_net<T: Decide>(
 ) -> Result<Option<Pcurve<T>>, PcurveCertifyError> {
     let mut placed = None;
     for axis in [ChartAxis::U, ChartAxis::V] {
-        let Some(past) = pcurve
-            .net()
-            .and_then(|image| midpoint_past(image, span, surface, axis, band))
-        else {
+        let Some(past) = pcurve.net().and_then(|image| {
+            midpoint_past(image, span, surface, axis, |axis| {
+                surface
+                    .spline_chart()
+                    .is_some_and(|net| spline_net_closes(net, axis, band))
+            })
+        }) else {
             continue;
         };
         // On or in the band of the domain's own end the image is placed,

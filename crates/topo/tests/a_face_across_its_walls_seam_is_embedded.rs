@@ -20,9 +20,9 @@ use topo::clearance::{
     embedded,
 };
 use topo::test_support::{
-    barrel, barrel_moved, barrel_solid_closed_in, barrel_solid_split_on_the_seam,
-    barrel_solid_with_a_pocket, barrel_solid_wrapped_once, barrel_weighted, read_from_another_edge,
-    straight_barrel,
+    barrel, barrel_moved, barrel_solid_closed_in, barrel_solid_one_face,
+    barrel_solid_split_on_the_seam, barrel_solid_with_a_pocket, barrel_solid_wrapped_once,
+    barrel_weighted, read_from_another_edge, straight_barrel,
 };
 use topo::{Body, FaceKey};
 
@@ -314,6 +314,21 @@ fn a_face_wrapped_once_is_refused_at_its_cut() {
             panic!("{axis:?}: {read:?}");
         };
         assert_eq!((a, b, arm), (wall, wall, CertificateArm::Departure));
+    }
+}
+
+/// **A face wrapped once round its wall and cut on the seam is embedded**,
+/// where its rims are the wall's own iso rows: the face is the whole patch.
+#[test]
+fn a_face_wrapped_once_and_cut_on_the_seam_is_embedded() {
+    for axis in AXES {
+        for last in [false, true] {
+            let body = barrel_solid_one_face(&barrel(1.0, 0.0), axis, last, tol()).unwrap();
+            let on_net = |k: &FaceKey| body.face_surface(*k).unwrap().spline_chart().is_some();
+            let wall = body.faces().map(|(k, _)| k).filter(on_net).collect();
+            let read = asked("one face", &body, wall);
+            assert_eq!(read, Embedding::Embedded, "{axis:?}, stated last: {last}");
+        }
     }
 }
 

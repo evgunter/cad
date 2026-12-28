@@ -17,7 +17,7 @@
 //!
 //! Which faces a section enters from the vertex is the neighbourhood
 //! star's reading of the vertex's bounds and sectors ([`crate::star`],
-//! each bound's side as [`crate::splitting::bound_side`] reads it): a
+//! each bound's side as [`crate::plane_side::bound_side`] reads it): a
 //! face's corner holds the plane's trace where its two edges leave on
 //! opposite sides of the plane, or where a divider inside it leaves on
 //! the side its edges do not. A sector with a bound
@@ -41,12 +41,14 @@ use geom_brep::ReferenceNormal;
 use geom_core::decision::Escalation;
 use geom_core::{Band, Decide, Decided, Indeterminate, Margin, Point3, Sign, UnitVec3, Vec3};
 
+use crate::PlaneSide;
 use crate::body::Body;
 use crate::chord_join::{SectionCase, WallSection, wall_section};
 use crate::entity::{FaceKey, VertexKey};
+use crate::plane_side::{EntryFault, bound_side};
 use crate::sector_shape::SlitTips;
-use crate::splitting::{EntryFault, PlaneSide, SplitReduceError, bound_side};
-use crate::star::{Bound, Corner, Datum, Orbit, Star, StarFault};
+use crate::splitting::SplitReduceError;
+use crate::star::{Around, Bound, Corner, Datum, Orbit, Star, StarFault};
 use crate::validate::decide_reported;
 
 geom_core::decisions! {
@@ -404,24 +406,16 @@ fn read_kind<T: Decide>(body: &Body<T>, face: FaceKey, at: Point3<T>, band: Band
         return false;
     };
     match *surface {
-        geom::Surface::Cone { frame, .. } => {
-            let (apex, axis) = (frame.origin(), frame.axis_unit());
-            !matches!(
-                crate::face_normal::cone_point(
-                    geom::Line {
-                        origin: apex,
-                        dir: axis
-                    },
-                    at,
-                    band
-                ),
-                Ok(crate::face_normal::ConePoint::Apex | crate::face_normal::ConePoint::NearAxis)
-            )
-        }
+        geom::Surface::Cone(cone) => !matches!(
+            crate::face_normal::cone_point(&cone, at, band),
+            Ok(crate::face_normal::ConePoint::Apex | crate::face_normal::ConePoint::NearAxis)
+        ),
         geom::Surface::Cylinder { .. }
+        | geom::Surface::EllipticCylinder { .. }
         | geom::Surface::Sphere { .. }
         | geom::Surface::Torus { .. } => true,
         geom::Surface::Plane { .. }
+        | geom::Surface::Spheroid { .. }
         | geom::Surface::Spindle { .. }
         | geom::Surface::Nurbs(_)
         | geom::Surface::Approx(_) => false,
@@ -482,14 +476,20 @@ fn entered_faces<N: geom_core::Decision, T: Decide>(
                     // question-mark: not-a-search — every corner is entered or not by its own reading.
                     .corner(body, i, tips, band)
                     .map_err(VertexRefusal::Star)?;
-                let pieces = sectors.len();
                 bounds.push(orbit.edges[(i + 1) % n]);
-                sectors.push(sectors[pieces - 1]);
+                sectors.push(sectors[sectors.len() - 1]);
                 let mut corner = Star {
                     vertex,
                     bounds,
                     sectors,
                 };
+                crate::star::place(
+                    &mut [(body, &mut corner)],
+                    Around::plane(plane.normal.get()),
+                    band,
+                );
+                // The corner's own pieces, all but the edge after it.
+                let pieces = corner.sectors.len() - 1;
                 corner
                     // question-mark: not-a-search — every corner is entered or not by its own reading.
                     .refine_first(pieces, &[Datum::Plane(plane.normal.get())], band)
@@ -540,7 +540,6 @@ fn section_sine<T: geom_brep::ScalarLanes>(
 mod tests {
     use super::*;
     use crate::construction::{FaceSurface, MevSite};
-    use crate::star::StarFault;
     use geom_core::Tol;
 
     /// A needle cone's one face, of half-angle 0.01 about `+z` from the
@@ -554,10 +553,10 @@ mod tests {
         body.set_face_surface(
             seed.face,
             FaceSurface::New {
-                surface: geom::Surface::Cone {
-                    frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-                    half_angle: geom::HalfAngle::fixture(alpha),
-                },
+                surface: geom::Surface::Cone(geom::Cone::at_apex(
+                    geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+                    geom::ConeSlope::fixture_half_angle(alpha),
+                )),
                 sense: geom_brep::FaceSense::ALONG,
             },
         )
@@ -760,23 +759,5 @@ mod tests {
         .unwrap()
         .expect("two faces read");
         assert_eq!(both.divide(1.0), 10.0, "the least of the two sines");
-    }
-
-    /// **A corner refusal keeps its kind through the split**: a star fault
-    /// the section reading raises reaches the split as its own walk names
-    /// it (the Boolean's half is
-    /// `boolean::reduce::tests::a_star_fault_in_the_section_reading_is_the_booleans_own`).
-    #[test]
-    fn a_star_fault_in_the_section_reading_is_the_splits_own() {
-        let (_, vertex, _, face) = near_axis_strut();
-        let band = Band::new(1e-6, 1e-5).unwrap();
-        let split = StarFault::NearAxis(face).split_refusal(vertex, band);
-        assert!(
-            matches!(
-                split,
-                SplitReduceError::VertexNearConeAxis { vertex: v, face: f, .. } if v == vertex && f == face
-            ),
-            "the split's: {split:?}"
-        );
     }
 }

@@ -270,13 +270,9 @@ fn drawn(rng: &mut fuzz::Rng) -> Approach {
     }
 }
 
-/// Whether the reading stopped on the shared recursion's cell budget
-/// ([`crate::ssi::SsiError::CellBudget`]).
+/// Whether the reading stopped on a cap of the kernel's.
 fn budget_spent(got: &Result<Components<f64>, SectionError>) -> bool {
-    let spent = super::super::whole_reading_refused(crate::ssi::SsiError::CellBudget {
-        budget: crate::ssi::exhaust::SSI_MAX_CELLS,
-    });
-    matches!(got, Err(e) if format!("{e:?}") == format!("{spent:?}"))
+    matches!(got, Err(SectionError::Spent(_)))
 }
 
 /// **An approach at a side or corner within the band escalates**, over

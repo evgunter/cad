@@ -567,20 +567,93 @@ fn through_a_tie_the_derivative_is_the_total_one() {
     assert!(bad.is_empty(), "{}", bad.join("\n"));
 }
 
-/// **A grafted tangent keeps its value's bits, a `−0` too**: the graft
-/// [`Link::lowest_on`] puts a pair's or a piece's tangent onto a
-/// candidate's value, at `Dual` and at `f64`, onto `−0`, `+0` and a
-/// plain value. Red if a value's bits change (a `−0` read as `+0`), or
-/// the tangent is not `w`'s.
+/// **The least's value is the base scalar's bit for bit, a `−0` too, and
+/// its tangent its own**: segments whose least is `±0`, a tie and a piece
+/// alone, at `f64` and at `Dual` from the one reading. Red if a dual's
+/// value differs from `f64`'s in a bit, or its tangent is not between the
+/// one-sided differences of `f64`'s value.
+///
+/// The differences step past the band, `1e-6` or ten times the width at
+/// which it decides. A segment on the boundary moved by less still reads as
+/// on it, so its least does not move at all or takes either sign, and the
+/// difference is the band's and not the least's rate.
 #[test]
-fn a_grafted_tangent_keeps_its_values_bits() {
-    let w = Dual::new(0.3, -1.25);
-    let still_w = Dual::new(0.3, 0.0);
-    for base in [-0.0f64, 0.0, -0.1] {
-        let got = grafted(Dual::new(base, 0.0), w, still_w);
-        assert_eq!(got.value.to_bits(), base.to_bits(), "Dual onto {base:e}");
-        assert_eq!(got.deriv, -1.25, "w's tangent onto {base:e}");
-        let flat = grafted(base, 0.3, 0.3);
-        assert_eq!(flat.to_bits(), base.to_bits(), "f64 onto {base:e}");
+fn a_least_keeps_its_values_bits_at_a_dual() {
+    let b = band();
+    let cases = |z: f64| {
+        [
+            ((-0.5, -0.4, z), (-0.3, -0.6, z)),
+            ((-0.4, 0.1, 0.4), (0.4, 0.2, -0.4)),
+            ((-1.0, -0.9, -0.2), (-0.2, -0.9, -1.0)),
+            ((-0.5, -0.5, -0.5), (0.5, 0.5, 0.5)),
+        ]
+    };
+    let d = Vec3::new(0.3, -0.2, 0.7);
+    let past_band = (10.0 * b.escalate()).max(1e-6);
+    let mut zeros = 0;
+    for z in [0.0, -0.0] {
+        for (a, c) in cases(z) {
+            for trough in [false, true] {
+                let at = |(x, y, z): (f64, f64, f64)| Point3::new(x, y, z);
+                let dual = |(x, y, z): (f64, f64, f64)| {
+                    Point3::new(Dual::new(x, d.x), Dual::new(y, d.y), Dual::new(z, d.z))
+                };
+                let plain = edge::<f64>(trough, 0.0).lowest_on((at(a), at(c)), b);
+                let moved = edge::<Dual<f64>>(trough, 0.0).lowest_on((dual(a), dual(c)), b);
+                let (plain, moved) = (plain.expect("reads"), moved.expect("reads"));
+                assert_eq!(
+                    moved.value.to_bits(),
+                    plain.to_bits(),
+                    "{a:?}\u{2013}{c:?}, trough {trough}: {} at a dual, {plain} at f64",
+                    moved.value
+                );
+                let step = |h: f64| {
+                    let to = |q| at(q) + d * h;
+                    let link = edge::<f64>(trough, 0.0);
+                    let next = link.lowest_on((to(a), to(c)), b).expect("reads");
+                    (next - plain) / h
+                };
+                let (fore, back) = (step(past_band), step(-past_band));
+                assert!(
+                    fore.min(back) - 1e-6 <= moved.deriv && moved.deriv <= fore.max(back) + 1e-6,
+                    "{a:?}\u{2013}{c:?}, trough {trough}: tangent {}, differences {fore} and {back}",
+                    moved.deriv
+                );
+                zeros += usize::from(plain == 0.0);
+            }
+        }
+    }
+    assert!(zeros >= 4, "{zeros} leasts of zero");
+}
+
+/// **At `Sym` a least is an expression of its root**: two readings of one
+/// segment over a box differ by a theorem, though each reads an interval
+/// of width past the band. Red if a candidate's root enters as an unknown
+/// of its own, which is another unknown at each reading.
+#[test]
+fn a_least_read_twice_at_sym_is_one_expression() {
+    use geom_core::sym::{ParamSymbol, SymBudget, with_session};
+    type S = geom_core::Sym<Interval>;
+    let budget = SymBudget {
+        max_terms: 256,
+        max_degree: 16,
+    };
+    let segments = [
+        ("off a face", (-0.5, -0.4, 0.2), (-0.3, -0.6, 0.5)),
+        ("a tie inside", (-1.0, 0.1, -0.2), (-0.2, 0.3, -1.0)),
+        ("across the edge", (-0.4, 0.1, 0.4), (0.4, 0.2, -0.4)),
+    ];
+    for (what, a, c) in segments {
+        let (apart, _) = with_session(budget, || {
+            let (lo, hi) = (-1e-3, 1e-3);
+            let h = S::param_over(ParamSymbol::new(7), Interval::from_bounds(lo, hi), lo, hi);
+            let at = |(x, y, z): (f64, f64, f64)| pt::<S>(x, y, z) + vv(0.1, 0.0, 0.3) * h;
+            let link = edge::<S>(false, 0.0);
+            let read = || link.lowest_on((at(a), at(c)), band()).expect("reads");
+            let between = Point3::new(read() - read(), S::zero(), S::zero());
+            let apart = Distance::of(between, pt(0.0, 0.0, 0.0), vv(1.0, 0.0, 0.0));
+            metric::sign_as(LinkRead::OffsetTie, apart, band())
+        });
+        assert_eq!(apart, Some(Sign::Zero), "{what}");
     }
 }
