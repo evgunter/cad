@@ -211,16 +211,53 @@ impl<T: Real> CurveSelector<T> {
         };
         Ok((new, selector))
     }
+
+    /// This selector, one of `pair`'s, with each image it states replaced
+    /// by `f`'s, in the pair's key order; a witness states none and stands.
+    ///
+    /// **The one walk for a selector whose surfaces' charts or whose
+    /// carrier's parameter changed**: an image is a function of both, so
+    /// a door that changes either restates each image by its rule for the
+    /// change ([`Pcurve::run_back`]).
+    ///
+    /// # Errors
+    ///
+    /// `f`'s, and `no_row`'s where a shared row's new image is no row
+    /// ([`SharedRow::new`]).
+    pub fn try_map_images<E>(
+        &self,
+        pair: SurfacePair,
+        mut f: impl FnMut(SurfaceKey, &Pcurve<T>) -> Result<Pcurve<T>, E>,
+        no_row: impl FnOnce() -> E,
+    ) -> Result<Self, E> {
+        Ok(match self {
+            CurveSelector::Witness(p) => CurveSelector::Witness(*p),
+            CurveSelector::Structural(Structural::SharedRow(row)) => {
+                let ([lo, hi], [a, b]) = (pair.keys(), row.images());
+                let (a, b) = (f(lo, a)?, f(hi, b)?);
+                let row = SharedRow::new(pair, (lo, a), (hi, b)).ok_or_else(no_row)?;
+                CurveSelector::Structural(Structural::SharedRow(row))
+            }
+            // It names its row by the band's own description, and states no
+            // image.
+            CurveSelector::Structural(Structural::BandRow(row)) => {
+                CurveSelector::Structural(Structural::BandRow(*row))
+            }
+        })
+    }
 }
 
 impl<T: geom_core::SpanLocate> CurveSelector<T> {
     /// **This selector over `carrier`'s interval `(t0, t1)`**: the one door
-    /// for an edge whose interval moved (a split child, a join, a
-    /// re-anchored end, a mapped carrier). A witness is re-pinned at the
+    /// for an edge whose interval moved along its carrier's own parameter (a
+    /// split child, a join, a re-anchored end, a mapped carrier). A witness is re-pinned at the
     /// carrier's mid-parameter point, the point its certificate's
     /// mid-parameter pin reads. A structural selector is kept: its images
-    /// are functions of the carrier's own parameter, and its certificate
-    /// decides that the new interval still lies in each wall's row.
+    /// are functions of the carrier's own parameter, up to whole turns of
+    /// their charts, which a door that moved the interval settles with
+    /// [`crate::EdgeCurveSpec::placed`]; its certificate decides that the
+    /// interval still lies in each wall's row. Where the parameter itself
+    /// changed, [`CurveSelector::try_map_images`].
     #[must_use]
     pub fn repinned(&self, carrier: &geom::Curve3<T>, t0: T, t1: T) -> Self {
         match self {
@@ -406,6 +443,39 @@ impl<T: Real> SharedRow<T> {
     pub fn images(&self) -> &[Pcurve<T>; 2] {
         &self.images
     }
+
+    /// **The iso family this row runs along on `surface`**, a member of
+    /// `pair`, over the edge's interval `span`: the coordinate its image
+    /// there holds, read as the row's certificate reads it. `None` for a key
+    /// not in the pair, and for an image that is no row over `span`.
+    ///
+    /// Two rows of one family through a regular point of the chart lie on
+    /// one iso curve, whatever the other wall is and however the two meet.
+    ///
+    /// # Errors
+    ///
+    /// The [`Indeterminate`](geom_core::Indeterminate) of an analytic
+    /// image's coefficient in the band.
+    pub fn family_on(
+        &self,
+        pair: SurfacePair,
+        surface: SurfaceKey,
+        span: (T, T),
+        band: geom_core::Band,
+    ) -> Result<Option<crate::pcurve_cache::IsoFamily>, geom_core::Indeterminate>
+    where
+        T: geom_core::Decide,
+    {
+        use crate::pcurve_cache::IsoFamily;
+        let Some(image) = self.image_on(pair, surface) else {
+            return Ok(None);
+        };
+        let along_u = match row_of(image) {
+            Some((along_u, _)) => Some(along_u),
+            None => harmonic_row(image, span, band)?.map(|row| row.along_u),
+        };
+        Ok(along_u.map(|along_u| if along_u { IsoFamily::V } else { IsoFamily::U }))
+    }
 }
 
 /// A boxed pair of rows: each walked as a row ([`Pcurve::walk`]),
@@ -482,7 +552,7 @@ pub(crate) struct HarmonicRow {
 /// scalar alike; the row's own certificate then verifies the image
 /// (`PcurveCache::certify`). What rests on the reading is the contact
 /// reading's premise (`row_contact`), and a free coordinate carries none
-/// of it: on a plane, cylinder or cone the normal depends on the azimuth
+/// of it: on a plane, cylinder (round or elliptic) or cone the normal depends on the azimuth
 /// alone, never on a free coordinate.
 ///
 /// # Errors
@@ -579,8 +649,8 @@ pub(crate) enum NotARow {
 
 /// **The shared row's admission rule, per wall, by structure**: on a
 /// spline chart, an iso row along a domain side ([`on_domain_side`]); on a
-/// plane's, cylinder's, cone's, sphere's or torus's chart, a closed-form
-/// image, whose row the band then reads ([`harmonic_row`]). Read by the
+/// plane's, cylinder's (round or elliptic), cone's, sphere's or torus's
+/// chart, a closed-form image, whose row the band then reads ([`harmonic_row`]). Read by the
 /// certificate, the drafts' readers and the constructor alike.
 pub(crate) fn wall_row<T: Real>(
     wall: &geom::Surface<T>,
@@ -594,7 +664,8 @@ pub(crate) fn wall_row<T: Real>(
             (
                 Surface::Plane { .. }
                 | Surface::Cylinder { .. }
-                | Surface::Cone { .. }
+                | Surface::EllipticCylinder { .. }
+                | Surface::Cone(_)
                 | Surface::Sphere { .. }
                 | Surface::Torus { .. },
                 Pcurve::Harmonic { .. },
@@ -787,29 +858,16 @@ impl<T: Real> EdgeDescription<T> {
         no_row: impl FnOnce() -> E,
     ) -> Result<Self, E> {
         Ok(match self {
-            EdgeDescription::Intersection {
-                pair,
-                selector: CurveSelector::Structural(Structural::SharedRow(row)),
-            } => {
-                let ([lo, hi], [a, b]) = (pair.keys(), row.images());
-                let (a, b) = (f(lo, a)?, f(hi, b)?);
-                let row = SharedRow::new(*pair, (lo, a), (hi, b)).ok_or_else(no_row)?;
-                EdgeDescription::Intersection {
-                    pair: *pair,
-                    selector: CurveSelector::Structural(Structural::SharedRow(row)),
-                }
-            }
+            EdgeDescription::Intersection { pair, selector } => EdgeDescription::Intersection {
+                pair: *pair,
+                selector: selector.try_map_images(*pair, f, no_row)?,
+            },
             EdgeDescription::Chart(c) => EdgeDescription::Chart(ChartCurve {
                 surface: c.surface,
                 pcurve: Box::new(f(c.surface, &c.pcurve)?),
                 wrap: c.wrap,
             }),
-            EdgeDescription::Intersection {
-                selector:
-                    CurveSelector::Witness(_) | CurveSelector::Structural(Structural::BandRow(_)),
-                ..
-            }
-            | EdgeDescription::TangentIntersection { .. }
+            EdgeDescription::TangentIntersection { .. }
             | EdgeDescription::OnPair { .. }
             | EdgeDescription::Scaffold(_) => self.clone(),
         })

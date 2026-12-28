@@ -123,7 +123,8 @@ fn axial(x: V3, origin: V3, axis: V3) -> Axial {
 impl Support {
     /// `s` with the ball on `side`, read beside `near`, a point of it,
     /// which says the nappe of a cone. `None` for a kind that has no
-    /// distance in closed form here (a spindle sheet, a spline, a fit).
+    /// distance in closed form here (a stretched quadric, a spindle sheet, a
+    /// spline, a fit).
     pub(super) fn of<T: CertifiedBounds>(
         s: &Surface<T>,
         side: SurfaceSide,
@@ -143,13 +144,12 @@ impl Support {
                 axis: vector(frame.axis()).normalize(),
                 radius: Interval::from_certified(radius.get()),
             },
-            Surface::Cone {
-                frame, half_angle, ..
-            } => {
-                let apex = position(frame.origin());
-                let axis = vector(frame.axis()).normalize();
+            Surface::Cone(cone) => {
+                let axis = vector(cone.axis()).normalize();
                 let (sin, cos) =
-                    crate::implicit::cone_sin_cos(half_angle.get(), Interval::from_certified);
+                    crate::implicit::cone_sin_cos(cone.slope(), Interval::from_certified);
+                let rise = Interval::from_certified(cone.radius()) * cos / sin;
+                let apex = position(cone.held_point()) - axis * rise;
                 // The nappe is a choice, and every reading of the cone is
                 // of the one chosen: a point beside the apex picks one
                 // whose distance the edge is then not at, and refuses.
@@ -167,7 +167,11 @@ impl Support {
                 major: Interval::from_certified(ring.major_radius()),
                 minor: Interval::from_certified(ring.minor_radius()),
             },
-            Surface::Spindle { .. } | Surface::Nurbs(_) | Surface::Approx(_) => return None,
+            Surface::EllipticCylinder { .. }
+            | Surface::Spheroid { .. }
+            | Surface::Spindle { .. }
+            | Surface::Nurbs(_)
+            | Surface::Approx(_) => return None,
         };
         Some(Self {
             shape,

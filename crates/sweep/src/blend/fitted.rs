@@ -36,6 +36,12 @@
 //! trim of a chain's on a shared support is an edge there. The chains' own
 //! reach, read on the operand, never sees a grown band; this reading is
 //! the one between them.
+//!
+//! **A run's carve changes what a rim's does** ([`super::surgery`], "Rims
+//! of one call share faces freely"), the moves being the same: its own edges
+//! and vertices, the cycles that held them, and the seams that run off its
+//! vertices, each cut through [`super::surgery::split_fragment`]. So a run
+//! carved after another finds the piece of a seam that is left.
 
 use std::sync::Arc;
 
@@ -44,8 +50,7 @@ use geom_brep::curve_face::{MeetingKind, OnSpan, Pose, cross};
 use geom_brep::curve_pair::{Span, SpanEnd};
 use geom_brep::nurbs_iso::boundary_iso_v;
 use geom_brep::{
-    BlendFitError, BlendFoot, FaceSense, OffsetFitError, OffsetFitLaneOf, SpineStretch, StretchEnd,
-    SurfaceSide,
+    BlendFitError, BlendFoot, FaceSense, OffsetFitLaneOf, SpineStretch, StretchEnd, SurfaceSide,
 };
 use geom_core::interval::{certified_hi, certified_lo, middle_of};
 use geom_core::{Band, Bounds, Decide, Point3, Tol, Vec3};
@@ -61,8 +66,9 @@ use super::grown::{GrownRun, Part};
 use super::naming::BlendNaming;
 use super::reach::{GrownBand, grown_reach};
 use super::surgery::{
-    ContactCarrier, SourceFaces, attach_contact, disagrees, halves_of, op, point_of,
-    split_param_in_span, surface_missed, unbuilt_chain, unbuilt_geometry, unresolved, unwalked,
+    ContactCarrier, SourceFaces, attach_contact, disagrees, halves_of, invariant_broken, op,
+    point_of, split_param_in_span, surface_missed, unbuilt_chain, unbuilt_geometry, unresolved,
+    unwalked,
 };
 use super::{BlendError, BlendKind, BlendSite, carrier_frame_refused};
 
@@ -295,7 +301,7 @@ fn plan<T: Decide + Bounds + topo::AtRestPolicy>(
         unreachable!("a grown run has at least the edge it was grown from")
     };
     let named = first.edge;
-    let unfitted = |refusal: OffsetFitError| BlendError::Unfitted {
+    let unfitted = |refusal: BlendFitError| BlendError::Unfitted {
         edge: named,
         refusal: Box::new(refusal),
     };
@@ -354,17 +360,14 @@ fn plan<T: Decide + Bounds + topo::AtRestPolicy>(
             near,
             (plane.frame.origin(), plane.frame.axis()),
         )
-        .map_err(|e| unfitted(e.into()))?;
+        .map_err(unfitted)?;
     let witness = description.witness;
     // The witness is on the edge's own branch where it lies on the path
     // through one of the growth's sections.
     if !in_a_section(run, witness) {
-        return Err(unfitted(
-            BlendFitError::SpineLost {
-                at: near.to_array(),
-            }
-            .into(),
-        ));
+        return Err(unfitted(BlendFitError::SpineLost {
+            at: near.to_array(),
+        }));
     }
 
     // ---- The fit, once round from there. ----
@@ -381,11 +384,16 @@ fn plan<T: Decide + Bounds + topo::AtRestPolicy>(
     };
     let spec = lane
         .fit_blend_spec(Arc::new(description), stretch, tol)
-        .map_err(|e| unfitted(e.into()))?;
+        .map_err(unfitted)?;
     let fit = spec.fit.clone();
     let slot = SurfaceSlot::certify_where_held(spec, Some(lane), tol)
         .ok_or_else(no_fit)?
-        .map_err(unfitted)?;
+        .map_err(|_| {
+            invariant_broken(
+                EntityId::Edge(named),
+                "a band's fit does not certify, though the fit ends only where it does",
+            )
+        })?;
     let row = |i: usize| -> Result<Curve3<T>, BlendError> {
         boundary_iso_v(&fit, i == 1)
             .map(|c| Curve3::Nurbs(Arc::new(c)))

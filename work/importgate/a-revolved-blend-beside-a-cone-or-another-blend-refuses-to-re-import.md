@@ -2,11 +2,13 @@
 id: a-revolved-blend-beside-a-cone-or-another-blend-refuses-to-re-import
 kind: issue
 title: A turned part with a fillet beside a cone, or two arcs in a row, refuses to re-import: coaxial_tangent has no cone × torus or torus × torus arm
-status: dispatched
+status: closed
 opened: 2026-12-23
 priority: P0
 cost: E
 branch: importgate/coaxial-blends
+closed: 2026-12-24
+pr: 10471
 ---
 
 Found by the lane that put the Klein bottle's loop on `path_sweep` (PR 10224).
@@ -69,3 +71,29 @@ whose pairs share no axis.
 
 Both profiles and the Klein bottle's bulb re-import, each with its volume
 and its faces' kinds unchanged.
+
+## The joined Klein bottle (2026-12-24, PR 10298)
+
+The tour now draws the bottle as one body, the union of its bulb and its
+loop. Since PR 10467 its re-import (ε 1e-9) passes the loop's bends and
+stops here: `NotYetSupported { entity: Edge, what: "a tangency of its torus
+and its cone with no closed-form locus" }`, the bulb's own blend beside its
+cone. The tour's run writes the file and does not read it back.
+
+## Closed
+
+`geom_brep::coaxial_tangent` reads cone × torus, cone × sphere and
+torus × torus, and still promises that the pair meets on the one circle
+and nowhere else: a torus that touches one nappe and meets the other
+answers `Unread` there. `geom_brep::shared_curves` lists the circle that
+the two touch along on each nappe and promises nothing of the other,
+and import reads those, so a dish whose cone's other nappe crosses
+its rim's torus comes back too. Both profiles above, the bulb, and four more parts
+re-import at ε 1e-6, 1e-9 and 1.37e-12 at their closed forms, with their face
+kinds unchanged
+(`crates/step-import/tests/a_turned_blend_beside_a_cone_or_another_blend_imports_as_built.rs`).
+A spindle torus has no section arm and no STEP export
+(`work/export/a-spindle-sheet-exports-as-degenerate-toroidal-surface.md`).
+The joined Klein bottle's file has not been read back since: the bulb's
+blend, where it stopped, is what `the_klein_bottles_bulb_imports_as_built`
+holds.

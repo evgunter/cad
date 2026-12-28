@@ -12,7 +12,7 @@
 //! cosine/sine (the audited class
 //! (c) defects fixed in this unit: `topo::GermJoinRead::Facing`,
 //! `germ_order`, `geom_brep::PlaneEqRead::Orient`, `topo::CensusRead::EdgesParallel`,
-//! `topo::LoopRead::PolygonArm`, `topo::SplitOrderRead::FrameArm`) is scale-INVARIANT
+//! `topo::LoopRead::PolygonArm`) is scale-INVARIANT
 //! and an area/volume is scale-QUADRATIC/CUBIC — both break the
 //! elementwise ratio this suite asserts.
 //!
@@ -61,9 +61,11 @@ use topo::{BooleanResult, subtract};
 /// until they were levered by the selection's reach. These bricks have no curved wall, so the wall arm's two rungs
 /// are pinned by `sweep`'s `ray_wall_margin_twins`, on a pipe.
 const KNOWN_NONLINEAR: &[&str] = &[
-    // A length against the fixed session-box extent, not the model's
-    // geometry (`docs/predicate-dimension-audit.md` note N10).
+    // Lengths against a fixed extent, the session box's and the scaled
+    // box's that a stored carrier is held to, not the model's geometry
+    // (`docs/predicate-dimension-audit.md` note N10).
     geom_brep::SessionBoxRead::Reach.key(),
+    geom_brep::SessionBoxRead::StoredReach.key(),
     // A known defect, listed until its fix: the cosine of two unit
     // directions (a carrier's normal at a vertex and the face's outward
     // normal), read against the length band unlevered, 1 at both scales

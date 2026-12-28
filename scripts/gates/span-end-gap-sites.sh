@@ -51,7 +51,7 @@
 #   own-meter     a lane that levers the gap by a slope of its own (its
 #                 doc says why), not by the carrier's speed
 #
-# WHAT IS READ: `Margin::metered(`, `Margin::metered_sup(` and
+# WHAT IS READ: `Margin::metered(`, `Margin::metered_sup(`, its `_between` and
 # `Margin::metered_inf(` whose first argument, read to its own comma with
 # brackets balanced, is a difference at its own depth (`a − b`, outer
 # parentheses off) of which EXACTLY ONE side holds exactly one span end's
@@ -78,13 +78,12 @@ gate() {
   local sites=$GATE_VIEW_FILE.gap-sites lines=$GATE_VIEW_FILE.gap-lines files=$GATE_VIEW_FILE.gap-files
   local total
   if ! total=$(python3 - "$sites" "$lines" "$files" <<'PY'
-import glob, os, re, sys
+import os, re, sys
 
 sys.path.insert(0, os.environ["GATE_LIB_DIR"])
-import rust_strip  # noqa: E402
+import site_scan  # noqa: E402
 
-sites_path, lines_path, files_path = sys.argv[1:4]
-CALL = re.compile(r"Margin::(metered(?:_sup|_inf)?)\(")
+CALL = re.compile(r"Margin::(metered(?:_sup(?:_between)?|_inf)?)\(")
 END = re.compile(r"(?<![\w.])(?:self\.)?(?:t0|t1|lo|hi|t_lo|t_hi|start|end|span\.0|span\.1|u0|u1|v0|v1|w0|w1|tau)(?![\w(])")
 
 
@@ -122,87 +121,26 @@ def operands(arg):
         if not c.isspace():
             prev = c
     return None
+
+
 EXEMPT = {"crates/geom-brep/src/curve_pair/span.rs"}
-TEST_NAME = re.compile(r"(?:_rows|_fuzz)\.rs$|^test_support")
 
 
-def strip(text):
-    return rust_strip.strip(text, literal_newlines=True)
-
-
-def matching(text, at):
-    depth = 0
-    for i in range(at, len(text)):
-        if text[i] == "{":
-            depth += 1
-        elif text[i] == "}":
-            depth -= 1
-            if depth == 0:
-                return i
-    return len(text) - 1
-
-
-CFG_TEST = r"#\[cfg\(test\)\]\s*(?:#\[[^\]]*\]\s*)*(?:pub(?:\([^)]*\))?\s+)?mod\s+(\w+)\s*"
-
-
-def without_test_mods(text):
-    """The text with every `#[cfg(test)] mod NAME { .. }` blanked, its
-    newlines kept, so a line keeps its number."""
-    out, at = [], 0
-    for m in re.finditer(CFG_TEST + r"\{", text):
-        if m.start() < at:
+def sites(text):
+    for m in CALL.finditer(text):
+        pair = operands(first_argument(text, m.end()))
+        # An operand names an end where it holds exactly one end's name;
+        # two (`t1 − t0`) make it an extent, which names no place.
+        names = [len(END.findall(side)) == 1 for side in pair] if pair else None
+        if names is None or names[0] == names[1]:
             continue
-        out.append(text[at:m.start()])
-        end = matching(text, m.end() - 1) + 1
-        out.append("\n" * text.count("\n", m.start(), end))
-        at = end
-    out.append(text[at:])
-    return "".join(out)
+        word = m.group(1)
+        row_start = text.rfind("\n", 0, m.start()) + 1
+        ordinal = len(re.findall(r"(?<![A-Za-z0-9_])" + word + r"(?![A-Za-z0-9_])", text[row_start:m.end()]))
+        yield text.count("\n", 0, m.start()) + 1, word, ordinal
 
 
-files = sorted(glob.glob("crates/*/src/**/*.rs", recursive=True))
-code = {p: strip(open(p, encoding="utf-8").read()) for p in files}
-test_only = set()
-test_dirs = set()
-for path, text in code.items():
-    d, stem = os.path.dirname(path), os.path.basename(path)[:-3]
-    base = d if stem in ("lib", "mod", "main") else os.path.join(d, stem)
-    for m in re.finditer(CFG_TEST + ";", text):
-        test_only.add(os.path.join(base, m.group(1) + ".rs"))
-        test_dirs.add(os.path.join(base, m.group(1)) + os.sep)
-
-total = 0
-read = []
-with open(sites_path, "w", encoding="utf-8") as sites, open(lines_path, "w", encoding="utf-8") as view:
-    for path in files:
-        if (path in EXEMPT or path in test_only or TEST_NAME.search(os.path.basename(path))
-                or any(path.startswith(d) for d in test_dirs)):
-            continue
-        read.append(path)
-        text = without_test_mods(code[path])
-        rows = text.split("\n")
-        for n, row in enumerate(rows, 1):
-            if row.strip():
-                view.write(f"{path}:{n}:{row}\n")
-        for m in CALL.finditer(text):
-            pair = operands(first_argument(text, m.end()))
-            # An operand names an end where it holds exactly one end's name;
-            # two (`t1 − t0`) make it an extent, which names no place.
-            names = [len(END.findall(side)) == 1 for side in pair] if pair else None
-            if names is None or names[0] == names[1]:
-                continue
-            # A site as `site_markers.py` reads it: the file, its line, the
-            # meter's name, its ordinal among that name's calls on the
-            # line, and the line's text.
-            word = m.group(1)
-            n = text.count("\n", 0, m.start()) + 1
-            row_start = text.rfind("\n", 0, m.start()) + 1
-            ordinal = len(re.findall(r"(?<![A-Za-z0-9_])" + word + r"(?![A-Za-z0-9_])", text[row_start:m.end()]))
-            sites.write(f"{path}\t{n}\t{word}\t{ordinal}\t{rows[n - 1].replace(chr(9), ' ')}\n")
-            total += 1
-with open(files_path, "w", encoding="utf-8") as fh:
-    fh.write("\n".join(read) + "\n")
-print(total)
+site_scan.scan(sys.argv[1:4], "crates/*/src/**/*.rs", sites, lambda path, _: path in EXEMPT)
 PY
   ); then
     gate_error "$(gate_name): the counter failed under $PWD (its own message is above, if it had one) — the gate could not read its subject, which is not a pass"
@@ -261,7 +199,7 @@ plant_marked() {
 # argument still covers it, and a second call under the next statement
 # does not.
 plant_marked_split() {
-  printf 'pub fn gap(t: f64, t0: f64) -> Sign {\n    decide(\n        "gap",\n        // span-end-gap: sup — at the sup speed\n        Margin::metered_sup(\n            t - t0,\n            s,\n        ),\n        band,\n    )\n}\n' >> "$1/crates/clean/src/lib.rs"
+  printf 'pub fn gap(t: f64, t0: f64) -> Sign {\n    decide(\n        "gap",\n        // span-end-gap: sup — at the sup speed\n        Margin::metered_sup_between(\n            t - t0,\n            s,\n        ),\n        band,\n    )\n}\n' >> "$1/crates/clean/src/lib.rs"
 }
 
 plant_second_unmarked() {

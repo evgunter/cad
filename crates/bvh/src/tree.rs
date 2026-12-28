@@ -7,8 +7,8 @@
 //! entry parameter with index tie-breaks (each method's docs).
 
 use crate::aabb::{Aabb, Axis};
-use crate::ray::{Ray, RayCandidate};
-use geom_core::k_stats::QuerySite;
+use crate::ray::{Beam, Ray, RayCandidate};
+use geom_core::k_stats::{QuerySite, SearchSite};
 
 /// The fixed leaf-size constant (C10: named, fixed, not tuned): a
 /// range of at most this many items becomes a leaf.
@@ -37,6 +37,15 @@ enum Node {
     },
 }
 
+impl Node {
+    /// The hull of the subtree's item boxes.
+    fn hull(&self) -> &Aabb {
+        match self {
+            Self::Leaf { aabb, .. } | Self::Inner { aabb, .. } => aabb,
+        }
+    }
+}
+
 /// A deterministic AABB tree over `n` items, addressed by their input
 /// (arena) index `0..n`. Payloads live caller-side in parallel arrays
 /// (crate docs: the SSI-cell seam).
@@ -48,6 +57,16 @@ pub struct Bvh {
     /// The item boxes, in input order (leaf hits re-test against the
     /// exact per-item box, not just the leaf hull).
     boxes: Vec<Aabb>,
+}
+
+/// A proximity query's pad: a negative or NaN one makes every item a
+/// candidate ([`Bvh::within`]).
+fn fail_safe(pad: f64) -> f64 {
+    if pad.is_nan() || pad < 0.0 {
+        f64::INFINITY
+    } else {
+        pad
+    }
 }
 
 impl Bvh {
@@ -154,6 +173,44 @@ impl Bvh {
     /// verdict log can tell which query handed them on. Every query
     /// below takes one alike.
     pub fn overlapping(&self, site: QuerySite, query: &Aabb) -> Vec<usize> {
+        let out = self.hits(query);
+        geom_core::k_stats::mark_candidates(site, out.iter().copied());
+        out
+    }
+
+    /// [`Self::overlapping`] for a **search**: a caller that asks of each
+    /// candidate whether it stands, and reads each through
+    /// [`geom_core::k_stats::read_candidate`] under the same `site`. The
+    /// query marks that it ran ([`geom_core::k_stats::mark_search`]) and no
+    /// candidate: which ones it hands on depends on the boxes' widths, and
+    /// the record's list is the ones not found clear.
+    pub fn searched(&self, site: SearchSite, query: &Aabb) -> Vec<usize> {
+        geom_core::k_stats::mark_search(site);
+        self.hits(query)
+    }
+
+    /// [`Self::overlapping`] for a tree whose items each stand for a group
+    /// of the caller's own members, the item's box holding every member's:
+    /// `members` names the ones of a hit group the caller hands on, in the
+    /// caller's indices, and those are the candidates answered and marked.
+    /// The groups are not. `members` may leave out only a member whose own
+    /// box misses `query` ([`Aabb::overlaps`]), so that the answer is the
+    /// superset the crate promises. Groups come in ascending input order,
+    /// so the answer is ascending where the members of each group are and
+    /// the groups are consecutive.
+    pub fn overlapping_members<I: IntoIterator<Item = usize>>(
+        &self,
+        site: QuerySite,
+        query: &Aabb,
+        members: impl FnMut(usize) -> I,
+    ) -> Vec<usize> {
+        let out: Vec<usize> = self.hits(query).into_iter().flat_map(members).collect();
+        geom_core::k_stats::mark_candidates(site, out.iter().copied());
+        out
+    }
+
+    /// The indices whose item box overlaps `query`, ascending.
+    fn hits(&self, query: &Aabb) -> Vec<usize> {
         let mut out = Vec::new();
         // Explicit stack, fixed order (right pushed first, left
         // visited first); order is irrelevant to the sorted result but
@@ -190,7 +247,6 @@ impl Bvh {
         // Each item lives in exactly one leaf, so this is a
         // permutation sort, never a dedup.
         out.sort_unstable();
-        geom_core::k_stats::mark_candidates(site, out.iter().copied());
         out
     }
 
@@ -216,11 +272,7 @@ impl Bvh {
     /// input order, poison never pruned (a poison box separates from
     /// nothing).
     pub fn within(&self, site: QuerySite, query: &Aabb, pad: f64) -> Vec<usize> {
-        let pad = if pad.is_nan() || pad < 0.0 {
-            f64::INFINITY
-        } else {
-            pad
-        };
+        let pad = fail_safe(pad);
         let mut out = Vec::new();
         // Same fixed traversal shape as `overlapping` (D9 discipline).
         let mut stack = Vec::new();
@@ -267,21 +319,111 @@ impl Bvh {
     /// `other` — whose boxes come within `pad` metres, in ascending
     /// `(i, j)` order.
     ///
-    /// The walk is [`Bvh::within`]'s, once per item of `self`, so there
-    /// is no second traversal to keep conservative in step with the
-    /// first. The cost of that choice is a descent per item where a dual
-    /// descent would prune both sides at once; a profile, not a
-    /// preference, is the reason to change it.
-    ///
-    /// Deterministic (D9): the outer loop is input order and each inner
-    /// answer is already ascending, so the result is sorted by
-    /// construction.
+    /// The pairs, and the marks, of asking `other` for what is
+    /// [`Bvh::within`] `pad` of each item of `self` in turn; both trees
+    /// are descended together ([`Self::searched_pairs`]' walk).
     pub fn pairs_within(&self, site: QuerySite, other: &Self, pad: f64) -> Vec<(usize, usize)> {
-        let mut out = Vec::new();
-        for (i, b) in self.boxes.iter().enumerate() {
-            out.extend(other.within(site, b, pad).into_iter().map(|j| (i, j)));
+        let pad = fail_safe(pad);
+        let out = self.pairs_where(other, |a, b| a.separation_lo(b) <= pad, |_, _| true);
+        let mut rest = out.as_slice();
+        for i in 0..self.boxes.len() {
+            let (own, after) = rest.split_at(rest.partition_point(|&(x, _)| x == i));
+            geom_core::k_stats::mark_candidates(site, own.iter().map(|&(_, j)| j));
+            rest = after;
         }
         out
+    }
+
+    /// **Every cross pair `(i, j)` that `keep` takes, `i` an item of `self`
+    /// and `j` one of `other`, whose boxes overlap** ([`Aabb::overlaps`]),
+    /// in ascending `(i, j)` order. Both trees are descended together, so
+    /// a subtree of either that meets nothing of the other is left whole,
+    /// and the cost is that of what meets. A poison box pairs with every
+    /// box.
+    ///
+    /// `keep` is the caller's own rule of which pairs it reads at all. It is
+    /// a **search** ([`Self::searched`]): the caller reads each pair through
+    /// [`geom_core::k_stats::read_candidate`] under the same `site`, and
+    /// the query marks that it ran and no pair.
+    pub fn searched_pairs(
+        &self,
+        site: SearchSite,
+        other: &Self,
+        keep: impl Fn(usize, usize) -> bool,
+    ) -> Vec<(usize, usize)> {
+        geom_core::k_stats::mark_search(site);
+        self.pairs_where(other, Aabb::overlaps, keep)
+    }
+
+    /// **Every cross pair `(i, j)` that `keep` takes and whose boxes
+    /// `near` takes**, in ascending `(i, j)` order: the one walk of two
+    /// trees. A pair of subtrees is left whole where `near` refuses their
+    /// hulls, so `near` must take two boxes wherever it takes a box inside
+    /// each.
+    fn pairs_where(
+        &self,
+        other: &Self,
+        near: impl Fn(&Aabb, &Aabb) -> bool,
+        keep: impl Fn(usize, usize) -> bool,
+    ) -> Vec<(usize, usize)> {
+        let mut out = Vec::new();
+        let mut stack = Vec::new();
+        if !self.nodes.is_empty() && !other.nodes.is_empty() {
+            stack.push((0usize, 0usize));
+        }
+        while let Some((x, y)) = stack.pop() {
+            let (Some(a), Some(b)) = (self.nodes.get(x), other.nodes.get(y)) else {
+                // Unreachable: child indices are minted by the build.
+                continue;
+            };
+            if !near(a.hull(), b.hull()) {
+                continue;
+            }
+            match (a, b) {
+                (Node::Inner { right: r, .. }, Node::Inner { right: s, .. }) => {
+                    stack.extend([(*r, *s), (*r, y + 1), (x + 1, *s), (x + 1, y + 1)]);
+                }
+                (Node::Inner { right, .. }, Node::Leaf { .. }) => {
+                    stack.extend([(*right, y), (x + 1, y)]);
+                }
+                (Node::Leaf { .. }, Node::Inner { right, .. }) => {
+                    stack.extend([(x, *right), (x, y + 1)]);
+                }
+                (Node::Leaf { .. }, Node::Leaf { .. }) => {
+                    for (i, p) in self.held(a) {
+                        out.extend(
+                            other
+                                .held(b)
+                                .filter(|&(j, q)| near(p, q) && keep(i, j))
+                                .map(|(j, _)| (i, j)),
+                        );
+                    }
+                }
+            }
+        }
+        // Each item lives in exactly one leaf, so no pair comes twice.
+        out.sort_unstable();
+        out
+    }
+
+    /// The items of the leaf `node` with their boxes, none of an inner
+    /// node's.
+    fn held(&self, node: &Node) -> impl Iterator<Item = (usize, &Aabb)> {
+        let (start, count) = match node {
+            Node::Leaf { start, count, .. } => (*start, *count),
+            Node::Inner { .. } => (0, 0),
+        };
+        self.items
+            .iter()
+            .skip(start)
+            .take(count)
+            .filter_map(|&i| Some((i, self.boxes.get(i)?)))
+    }
+
+    /// The hull of every item's box: poison where one is, `None` of no
+    /// item.
+    pub fn hull(&self) -> Option<&Aabb> {
+        self.nodes.first().map(Node::hull)
     }
 
     /// All input indices whose item box the ray may intersect over
@@ -311,6 +453,26 @@ impl Bvh {
     /// keep the sort total by construction. Same query, same tree ⇒
     /// bit-identical output (the crate's determinism posture).
     pub fn ray(&self, site: QuerySite, ray: &Ray) -> Vec<RayCandidate> {
+        let mut out = self.reached(&ray.beam());
+        out.sort_unstable_by(|a, b| a.t_enter.total_cmp(&b.t_enter).then(a.item.cmp(&b.item)));
+        geom_core::k_stats::mark_candidates(site, out.iter().map(|c| c.item));
+        out
+    }
+
+    /// All input indices whose item box some member of `beam` may reach,
+    /// in **ascending input order** ([`Bvh::overlapping`]'s contract):
+    /// [`Bvh::ray`]'s prune for a ray held by its brackets, for a caller
+    /// that reads its candidates in arena order. A poison box is always a
+    /// candidate, and a poison beam reaches every box.
+    pub fn along(&self, site: QuerySite, beam: &Beam) -> Vec<usize> {
+        let mut out: Vec<usize> = self.reached(beam).into_iter().map(|c| c.item).collect();
+        out.sort_unstable();
+        geom_core::k_stats::mark_candidates(site, out.iter().copied());
+        out
+    }
+
+    /// Every item whose box some member of `beam` may reach, in no order.
+    fn reached(&self, beam: &Beam) -> Vec<RayCandidate> {
         let mut out = Vec::new();
         // Same fixed traversal shape as `overlapping`; order is
         // irrelevant to the sorted result but fixed anyway (D9
@@ -326,18 +488,18 @@ impl Bvh {
             };
             match node {
                 Node::Leaf { start, count, aabb } => {
-                    if !ray.slab_enter_hull(aabb) {
+                    if !beam.slab_enter_hull(aabb) {
                         continue;
                     }
                     for &item in self.items.iter().skip(*start).take(*count) {
-                        if let Some(t_enter) = self.boxes.get(item).and_then(|b| ray.slab_enter(b))
+                        if let Some(t_enter) = self.boxes.get(item).and_then(|b| beam.slab_enter(b))
                         {
                             out.push(RayCandidate { item, t_enter });
                         }
                     }
                 }
                 Node::Inner { right, aabb } => {
-                    if !ray.slab_enter_hull(aabb) {
+                    if !beam.slab_enter_hull(aabb) {
                         continue;
                     }
                     stack.push(*right);
@@ -345,8 +507,6 @@ impl Bvh {
                 }
             }
         }
-        out.sort_unstable_by(|a, b| a.t_enter.total_cmp(&b.t_enter).then(a.item.cmp(&b.item)));
-        geom_core::k_stats::mark_candidates(site, out.iter().map(|c| c.item));
         out
     }
 }

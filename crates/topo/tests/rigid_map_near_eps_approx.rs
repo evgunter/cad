@@ -150,7 +150,7 @@ fn image(
     map: &Affine3<f64>,
 ) -> (geom::SurfaceDescription<f64>, NurbsSurface<f64>) {
     let geom::SurfaceDescription::Offset { base, d } = face.description() else {
-        panic!("an offset describes this surface")
+        panic!("the fixture describes an offset")
     };
     (
         geom::SurfaceDescription::Offset {
@@ -308,14 +308,14 @@ fn a_rigid_map_moves_a_face_minted_near_eps() {
                 d: want_d,
             } = &description
             else {
-                panic!("an offset describes this surface")
+                panic!("the fixture describes an offset")
             };
             let geom::SurfaceDescription::Offset {
                 base: got,
                 d: got_d,
             } = after.description()
             else {
-                panic!("an offset describes this surface")
+                panic!("the fixture describes an offset")
             };
             assert!(
                 same_net(got, want) && got_d.to_bits() == want_d.to_bits(),
@@ -328,7 +328,10 @@ fn a_rigid_map_moves_a_face_minted_near_eps() {
             let record = moved.get_face(key).unwrap().surface;
             assert_eq!(
                 format!("{:?}", moved.surface_slot(record).unwrap().certificate()),
-                format!("{:?}", Some(face.certificate())),
+                format!(
+                    "{:?}",
+                    Some(geom::FitCertificate::Offset(*face.certificate()))
+                ),
                 "d = {d}, {name}: the certificate is carried"
             );
             lane.recertify(&after, tol).unwrap_or_else(|e| {

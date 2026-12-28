@@ -45,10 +45,7 @@ fn notched() -> Body<Interval> {
     ]);
     extrude(
         &validated(vec![lp]),
-        Extrusion::Distance {
-            depth: iv(1.0),
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(iv(1.0), ExtrudeSide::Along),
         Tol::witness(),
     )
     .unwrap()
@@ -92,7 +89,7 @@ fn interval_union_keeps_the_pellet() {
     .unwrap()
     .met()
     .expect("the pinned resolution is met")
-    .volume;
+    .volume_bracket();
     let analytic = 3.008;
     assert!(
         vol.lo() <= analytic && analytic <= vol.hi(),
@@ -126,7 +123,7 @@ fn interval_washer_props_and_bore_door() {
     .expect("the measured body")
     .met()
     .expect("the measured body")
-    .volume;
+    .volume_bracket();
     let analytic = 3.0 * PI;
     assert!(
         vol.lo() <= analytic && analytic <= vol.hi(),

@@ -18,13 +18,13 @@ fn legs_off_an_odd_start_are_square() {
     let tol = Tol::witness();
     for (x, y, long) in [(0.01234, 0.00567, 0.05), (0.0125, 0.0025, 0.0101)] {
         let mut steps = vec![
-            Step::At(Point2::new(x, y)),
+            Step::Start(Point2::new(x, y)),
             Step::LineTo(Target::Point(Point2::new(x + long, y))),
         ];
         let mut last = [x + long, y];
         for along_y in [true, false] {
             let step = viewer::sketch::placed_step(
-                (Verb::LineTo, None),
+                (Verb::LineTo, None, viewer::sketch::ReadAs::Loops),
                 None,
                 (&steps, &[]),
                 None,
@@ -199,7 +199,7 @@ mod driven {
 
     /// **An extrude made by the press that lands a number is as deep as
     /// the new profile asks**: a quarter of 20 mm, not of the 10 mm it
-    /// was.
+    /// was, whether or not the profile's run is in by the press.
     #[test]
     fn an_extrude_made_by_the_landing_press_reads_the_new_profile() {
         let depth = |held| {
@@ -208,7 +208,9 @@ mod driven {
             let made = selected(&d);
             viewer::props::slot_literal(d.session().doc(), made, SlotId::Distance).ok()
         };
-        assert_eq!(depth(true), depth(false));
+        for held in [true, false] {
+            assert_eq!(depth(held), Some(0.005), "held {held}");
+        }
     }
 
     /// **A second press on a loop's remove takes no other loop**, where
@@ -294,8 +296,8 @@ mod driven {
         let tol = Tol::witness();
         let bored = |wide: f64, radius: f64| {
             vec![
-                common::rectangle_at([0.0, 0.0], wide, wide),
-                common::circle_at([0.0, 0.0], radius),
+                common::rectangle_at([0.0, 0.0], wide, wide).into(),
+                common::circle_at([0.0, 0.0], radius).into(),
             ]
         };
         let mut failed = Vec::new();

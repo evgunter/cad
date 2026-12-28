@@ -168,7 +168,7 @@ fn an_end_with_no_side<T: Decide>(lane: &str) {
     ] {
         let got = joint(&flat, prev, entry, apex);
         assert!(
-            matches!(got, Err(PinMiss::Escalated(_))),
+            matches!(got, Err(PinMiss::Escalated(..))),
             "{lane} {what} at v = 3ε: {:?}",
             got.as_ref().ok()
         );

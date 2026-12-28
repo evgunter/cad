@@ -385,14 +385,26 @@ fn the_odd_edge_with_one_other_refuses_the_fillet_and_an_oblique_shared_face() {
 /// supports the chamfer's arm does not cover, refuses
 /// `ChamferArmUnsupported` before the corner is read; the curved link
 /// (a frustum's arc, which the chamfer admits inside a chain over other
-/// supports) with the straight one refuses `ChainNotG1`, the two meeting
-/// at an angle. On the quarter-disc boss the curved link is the odd
-/// edge; on the bowed one a pair edge.
+/// supports) with the straight one turns at the corner. On the
+/// quarter-disc boss the curved link is the odd edge, the two round
+/// opposite ways, and the turn refuses `ChainNotG1`; on the bowed one it
+/// is a pair edge, the turn is one that builds, and what refuses is the
+/// bowed edge's other end, at a wall that does not hold its axis.
 #[test]
 fn a_curved_link_at_the_corner_refuses_the_chamfer_arm() {
-    for (what, body, o) in [
-        ("the curved odd link", disc_corner(), (0.0, -1.0, 0.0)),
-        ("the curved pair link", bowed_corner(), (0.0, 0.0, 0.0)),
+    for (what, body, o, turns) in [
+        (
+            "the curved odd link",
+            disc_corner(),
+            (0.0, -1.0, 0.0),
+            false,
+        ),
+        (
+            "the curved pair link",
+            bowed_corner(),
+            (0.0, 0.0, 0.0),
+            true,
+        ),
     ] {
         let es = at(&body, o);
         assert_eq!(es.len(), 3, "{what}: the corner's three edges");
@@ -400,6 +412,12 @@ fn a_curved_link_at_the_corner_refuses_the_chamfer_arm() {
             let got = chamfer(&body, &[es[i], es[j]], S);
             let typed = if j == 2 {
                 matches!(got, Err(BlendError::ChamferArmUnsupported { meet, .. }) if meet == sweep::blend::Meet::Edge(es[2]))
+            } else if turns {
+                let far = |v| {
+                    let p = body.get_point(body.get_vertex(v).unwrap().point).unwrap();
+                    (p.x, p.y, p.z) == (-1.0, 0.0, 0.0)
+                };
+                matches!(got, Err(BlendError::UnbuiltEnd(UnbuiltEnd::ObliqueEndFace { vertex, .. })) if far(vertex))
             } else {
                 matches!(got, Err(BlendError::ChainNotG1 { .. }))
             };

@@ -47,6 +47,7 @@ pub(crate) fn fold_draft_error_at<T: Bounds>(error: DraftError<T>) -> DraftError
         E::WallStale { wall } => E::WallStale { wall },
         E::WallRepeated { wall } => E::WallRepeated { wall },
         E::NotPlanar { wall, kind } => E::NotPlanar { wall, kind },
+        E::BlendSupport { wall, band } => E::BlendSupport { wall, band },
         E::NeighbourNotPlanar {
             wall,
             neighbour,
@@ -100,6 +101,7 @@ pub(crate) fn fold_draft_error_at<T: Bounds>(error: DraftError<T>) -> DraftError
         },
         E::Interfere { wall, other } => E::Interfere { wall, other },
         E::Passes { wall, feature } => E::Passes { wall, feature },
+        E::PassEachOther { shell, other } => E::PassEachOther { shell, other },
         E::InterferenceUncertified {
             wall,
             other,

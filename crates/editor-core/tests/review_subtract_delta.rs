@@ -51,7 +51,11 @@ fn disc(
     let (doc, p) = insert(
         doc,
         Node::Profile(ProfileProgram {
-            loops: vec![LoopProgram::circle(cx, cy, r).expect("a finite circle")],
+            loops: vec![
+                LoopProgram::circle(cx, cy, r)
+                    .expect("a finite circle")
+                    .into(),
+            ],
             ids: Vec::new(),
             on: None,
         }),
@@ -61,6 +65,7 @@ fn disc(
         Node::Extrude {
             profile: p.into(),
             distance: len(dz),
+            slide: editor_core::straight(),
         },
     );
     slid(doc, plate, d, [0.0, 0.0, z0])

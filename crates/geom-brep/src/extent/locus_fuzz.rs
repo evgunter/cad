@@ -5,7 +5,7 @@
 //! past it, across zero, a point, reversed) only places two of the
 //! stations, the run
 //! [`BoundaryStations::run_from_edge`] reads from one station is
-//! the one [`BoundaryStations::run_from_edge_by_covers`] reads against
+//! the one [`run_by_covers`] reads against
 //! each piece's whole cover, bit for bit at `f64` and end for end, with
 //! the certification flag, at `Interval` from a point and from a box.
 //!
@@ -31,6 +31,40 @@ use test_utils::fuzz::{self, Rng};
 fn band() -> geom_core::Band {
     geom_core::Band::linear(geom_core::Tol::witness())
         .unwrap_or_else(|e| panic!("the witness band: {e:?}"))
+}
+
+/// **The run from a pieced locus with every station read against each
+/// piece's whole cover** ([`Cover::nearest_from`]), the reading
+/// [`Pieced`] shares the work of: a reference held to the run value for
+/// value.
+///
+/// # Panics
+///
+/// Where `carrier` is read whole and in no pieces.
+pub(super) fn run_by_covers<T: SpanLocate>(
+    stations: &BoundaryStations<T>,
+    carrier: &Curve3<T>,
+) -> T {
+    let Locus::Pieces { on, .. } = Locus::of(carrier) else {
+        panic!("a {:?} is read in no pieces", carrier.kind())
+    };
+    let covers: Vec<_> = span_pieces(carrier, on.span)
+        .into_iter()
+        .map(|(_, cover)| cover)
+        .collect();
+    let below = |p: Point3<T>| {
+        covers
+            .iter()
+            .map(|cover| {
+                cover
+                    .as_ref()
+                    .map_or_else(T::zero, |c| c.nearest_from(&Site::Point(p)))
+            })
+            .reduce(T::min)
+            .unwrap_or_else(T::zero)
+    };
+    let all = stations.points().iter();
+    all.fold(T::zero(), |far, &p| far.max(below(p)))
 }
 
 /// A carrier of `kind` (an ellipse held at its centre, one held on its
@@ -168,7 +202,7 @@ fn a_pieced_locus_reads_random_stations_as_its_covers_do() {
             let one = BoundaryStations(FarPoints::of(vec![*at]));
             let (run, reference) = (
                 one.run_from_edge(&c, span).length(),
-                one.run_from_edge_by_covers(&c, span).length(),
+                run_by_covers(&one, &c),
             );
             assert_eq!(
                 run.to_bits(),
@@ -191,7 +225,7 @@ fn a_pieced_locus_reads_random_stations_as_its_covers_do() {
                     BoundaryStations(FarPoints::of(vec![Point3::new(b(at.x), b(at.y), b(at.z))]));
                 let (run, reference) = (
                     one.run_from_edge(&lifted, ispan).length(),
-                    one.run_from_edge_by_covers(&lifted, ispan).length(),
+                    run_by_covers(&one, &lifted),
                 );
                 assert_eq!(
                     ends(run),

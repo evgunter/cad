@@ -94,10 +94,7 @@ fn extruded(loops: Vec<ProfileLoop<f64>>, h: f64) -> Option<Body<f64>> {
     Some(
         extrude(
             &profile,
-            Extrusion::Distance {
-                depth: h,
-                side: ExtrudeSide::Along,
-            },
+            Extrusion::straight(h, ExtrudeSide::Along),
             Tol::witness(),
         )
         .ok()?
@@ -201,7 +198,6 @@ fn r2_partial_revolve_axis_touching_cap() {
                     opened,
                     Err(ShellError::OpenFaceRimNotExpressible { .. })
                         | Err(ShellError::Rim { .. })
-                        | Err(ShellError::Lift { .. })
                         | Err(ShellError::Face { .. })
                         | Err(ShellError::WallClearance { .. })
                 ),
@@ -325,13 +321,7 @@ fn r2_stepped_meridian_vase_mints_one_annular_rim() {
     .expect("the stepped vase's SEALED hollow is inside the axial door");
 
     // **And the OPENED arm succeeds too**, which this row asserts
-    // rather than tolerating. An earlier cut of this change carried an
-    // early-return arm for `ShellError::Lift { ReanchorOffCarrier }` —
-    // the boundary the sealed fix moved the refusal TO — and then the
-    // same PR routed the rim lift through the simultaneous door as
-    // well, which retired it. A skipping arm that can no longer fire is
-    // worse than none: it would `return` past every assertion below and
-    // report green for a body it never looked at.
+    // rather than tolerating.
     let cup = opened.unwrap_or_else(|e| {
         panic!("the vase's stepped meridian must open (claim 3's MINT): {e:?}")
     });

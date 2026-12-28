@@ -28,6 +28,8 @@
 //! - [`operands`] — the plain named bodies a boolean row puts
 //!   something else against: the shared boxes and the conic corpus's
 //!   rounded plate (body authoring, same routing);
+//! - [`beside`] — what a blend says of the solids beside the one it
+//!   blends: a check of what a door hands back, beside [`census`];
 //! - [`approx`] — the `Surface::Approx` surgery vocabulary (body
 //!   authoring, so it routes to this module rather than to a suite);
 //! - [`cavity`] — the vented-cavity fixture vocabulary (body
@@ -175,10 +177,15 @@ pub mod census;
 /// corpus cuts against. Body authoring, so it routes here.
 pub mod operands;
 
+/// Two bars at rest across each other whose seat holds an arc, and the
+/// prism they are made of. Body authoring, so it routes here.
+pub mod arc_seats;
+
 /// The `Surface::Approx` surgery vocabulary — the pulled-back base,
 /// the fixtures the OFF-C rows convert, and the surface + carrier +
 /// pcurve surgery itself. Body authoring, so it routes here.
 pub mod approx;
+pub mod beside;
 
 /// The vented-cavity fixture vocabulary the concave blend suites
 /// carve — brick, rod, prism, the vented cavity itself and the
@@ -320,6 +327,9 @@ pub mod touch_union;
 /// The 7–15 Gauss–Kronrod panel the volume oracles integrate with.
 pub mod quadrature;
 
+/// What a rod or a second donut in general pose adds to a donut, read
+/// line by line: a truth that reads no kernel code.
+pub mod donut_lines;
 /// The volume of a boolean of the donut and a straight rod, sliced along
 /// the donut's axis: a truth that reads no kernel code.
 pub mod donut_slices;
@@ -369,7 +379,7 @@ pub mod rolling;
 
 use geom::NurbsCurve3;
 use geom_core::{Affine3, Band, Mat3, Point2, Point3, RigidMotion, Tol, UnitVec3, Vec3};
-use profile::{Open, Profile, SketchPlane, Start};
+use profile::{Profile, SketchPlane, Start, start};
 use profile::{RawLoop, test_support::bulge_loop};
 use sweep::ExtrudeSide;
 use sweep::{ProfileLoop, Section};
@@ -480,11 +490,17 @@ pub fn chain(s: f64) -> Section {
 /// cross-crate constant deduplication is LIB-U6's territory, which
 /// this module's routing rule says is deliberately not built here.
 pub fn arc_section(s: f64) -> Section {
+    // tan(π/8): a quarter-circle bulge-out.
+    bulged_section(s, 0.4142135623730951)
+}
+
+/// [`arc_section`] with its one arc of bulge `b`: lofted between two bulges
+/// its wall's weights move along `v`, and its measure takes rounds.
+pub fn bulged_section(s: f64, b: f64) -> Section {
     let v = |x: f64, y: f64, bulge: f64| (Point2::new(x, y), bulge);
     vec![bulge_loop(vec![
         v(-s, -s, 0.0),
-        // tan(π/8): a quarter-circle bulge-out.
-        v(s, -s, 0.4142135623730951),
+        v(s, -s, b),
         v(s, s, 0.0),
         v(-s, s, 0.0),
     ])]
@@ -520,7 +536,7 @@ pub fn three_arc(centre: Point2<f64>, radius: f64, first: f64) -> ProfileLoop<f6
 /// the join refuses when another solid's wall lies on that line.
 pub fn rounded(w: f64, h: f64, r: f64) -> ProfileLoop<f64> {
     let t = Tol::witness();
-    Open.at(Point2::new(w / 2.0, 0.0))
+    start(Point2::new(w / 2.0, 0.0))
         .toward(1.0, 0.0, t)
         .unwrap()
         .fillet(r, t)
@@ -607,6 +623,7 @@ pub fn quintic_prism() -> Body<f64> {
     sweep::loft_body::<f64>(
         &[sq(1.0), sq(1.05), sq(1.15), sq(1.3), sq(1.5), sq(1.75)],
         &stacked(&[0.0, 0.4, 0.8, 1.2, 1.6, 2.0], s),
+        &sweep::LoftMatch::InOrder,
         5,
         Tol::witness(),
     )
@@ -625,10 +642,16 @@ pub fn quintic_prism() -> Body<f64> {
 /// isolates the CARRIER and nothing else.
 pub fn square_prism() -> Body<f64> {
     let sq = || quad([(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)]);
-    sweep::loft_body::<f64>(&[sq(), sq()], &stacked(&[0.0, 2.0], 1.0), 1, Tol::witness())
-        .expect("the square prism lofts")
-        .body
-        .into_body()
+    sweep::loft_body::<f64>(
+        &[sq(), sq()],
+        &stacked(&[0.0, 2.0], 1.0),
+        &sweep::LoftMatch::InOrder,
+        1,
+        Tol::witness(),
+    )
+    .expect("the square prism lofts")
+    .body
+    .into_body()
 }
 
 /// **The arc prism**: three identical [`arc_section`]s stacked one
@@ -645,6 +668,7 @@ pub fn arc_prism() -> Body<f64> {
     sweep::loft_body::<f64>(
         &[arc_section(1.0), arc_section(1.0), arc_section(1.0)],
         &stacked(&[0.0, 1.0, 2.0], 1.0),
+        &sweep::LoftMatch::InOrder,
         2,
         Tol::witness(),
     )
@@ -668,10 +692,7 @@ pub fn tilted_cut_upper() -> Body<f64> {
         .expect("the disc profile validates");
     let cylinder = sweep::extrude::<f64>(
         &disc,
-        sweep::Extrusion::Distance {
-            depth: 1.0,
-            side: ExtrudeSide::Along,
-        },
+        sweep::Extrusion::straight(1.0, ExtrudeSide::Along),
         Tol::witness(),
     )
     .expect("the cylinder extrudes")
@@ -784,10 +805,7 @@ pub fn bulged_extrusion() -> Body<f64> {
         .expect("the profile validates");
     sweep::extrude::<f64>(
         &prof,
-        sweep::Extrusion::Distance {
-            depth: 2.0,
-            side: ExtrudeSide::Along,
-        },
+        sweep::Extrusion::straight(2.0, ExtrudeSide::Along),
         Tol::witness(),
     )
     .expect("extrude")
@@ -903,7 +921,17 @@ pub fn channels(r: &geom_core::k_stats::Recorded) -> String {
 /// inside-out twin — the body an orientation check exists to catch.
 pub fn strip_section(s: f64, delta: f64, reversed: bool) -> Section {
     // tan(π/8): a quarter-circle bulge-out, as `arc_section` uses.
-    let b = 0.414_213_562_373_095_1;
+    bowed_strip_section(s, delta, reversed, 0.414_213_562_373_095_1)
+}
+
+/// [`strip_section`] with its long sides of bulge `b`. One long side is the
+/// other moved by `delta` at any bulge, so the section's area is
+/// `2·s·delta` whatever `b` is. A loft between two of them keeps that at every
+/// height, since the two long walls have the same weights and their points
+/// stay that move apart: its volume is `2·s·delta` by its height. Between two
+/// bulges a wall's weights move along `v`, so its measure takes rounds, where
+/// a wall of one bulge is read once.
+pub fn bowed_strip_section(s: f64, delta: f64, reversed: bool, b: f64) -> Section {
     let v = |x: f64, y: f64, bulge: f64| (Point2::new(x, y), bulge);
     if reversed {
         return vec![bulge_loop(vec![
@@ -921,6 +949,32 @@ pub fn strip_section(s: f64, delta: f64, reversed: bool) -> Section {
     ])]
 }
 
+/// The bulge that [`moving_arc_sections`] and [`moving_strip_sections`]
+/// change to: other than the quarter circle's beside it.
+const OTHER_BULGE: f64 = 0.3;
+
+/// Three [`arc_section`]s to loft, the middle one's arc flatter, so that its
+/// wall's weights move along `v` and its measure takes rounds. A wall of
+/// weights along `u` alone is read once, to its rounding, and shows nothing of
+/// a walk.
+pub fn moving_arc_sections(s: f64) -> [Section; 3] {
+    [
+        arc_section(s),
+        bulged_section(s, OTHER_BULGE),
+        arc_section(s),
+    ]
+}
+
+/// The two ends of a [`strip_section`]'s loft whose walls take rounds, the
+/// far end's bows flatter: its volume is `2·s·delta` by its height
+/// ([`bowed_strip_section`]).
+pub fn moving_strip_sections(s: f64, delta: f64, reversed: bool) -> [Section; 2] {
+    [
+        strip_section(s, delta, reversed),
+        bowed_strip_section(s, delta, reversed, OTHER_BULGE),
+    ]
+}
+
 /// Loft placements: the given heights, each scaled by `s`, as pure
 /// `+z` translations — the stacking that makes a loft of identical
 /// sections reproduce the EXTRUSION of that section exactly.
@@ -934,14 +988,14 @@ pub fn stacked(z: &[f64], s: f64) -> Vec<SketchPlane<f64>> {
 /// at the door, which takes the pair. What a suite drives a door WITH,
 /// so it routes here.
 pub fn to_offset(d: f64) -> sweep::Extrusion<f64> {
-    sweep::Extrusion::Distance {
-        depth: d.abs(),
-        side: if d < 0.0 {
+    sweep::Extrusion::straight(
+        d.abs(),
+        if d < 0.0 {
             sweep::ExtrudeSide::Against
         } else {
             sweep::ExtrudeSide::Along
         },
-    }
+    )
 }
 
 /// **The session box's recourse** where the body or its cover reaches

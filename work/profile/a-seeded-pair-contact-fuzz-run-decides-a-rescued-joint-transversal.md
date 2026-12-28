@@ -85,3 +85,12 @@ escalated. That is either a soundness question for the rescue rule or
 a gap in the row's own model of the joint's lever. Undiagnosed. The
 first step is to replay the seed and pin it as a deterministic row
 beside the fix (discipline §8).
+
+## Another seed (2026-12-27)
+
+At ε = 1e-6 the joint decides `Tangent` on `PathJunctionTurn`, two lines, with
+`CAD_TOLERANCE_EPS=1e-6 CAD_FUZZ_SEED=0xbe93401452ef6c27 CAD_FUZZ_EFFORT=1`.
+Replayed on main the same day: the same pair, the same verdict.
+`plane_differential::every_row_shows_the_differences_it_lists`, which runs this
+row, fails with it.
+(ONEROUND, the profile's far arcs)

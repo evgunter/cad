@@ -202,9 +202,12 @@ fn every_tool_opens_on_the_selection_as_a_click_on_it_would_be_held() {
         // The pattern alone is several.
         (ToolKind::Part, 1),
         (ToolKind::Loft, 2),
+        (ToolKind::Sweep, 2),
         (ToolKind::Blend, 1),
         // Three nodes with a body, and the face, which opens it.
         (ToolKind::Shell, 4),
+        // The face, the datum and its frame, each a plane.
+        (ToolKind::Draft, 3),
     ] {
         assert_eq!(took(kind), Some(takes), "{kind:?}: {seeded:?}");
     }
@@ -220,9 +223,11 @@ fn a_tool_with_nothing_it_takes_selected_opens_holding_nothing() {
         (ToolKind::Boolean, "a free profile"),
         (ToolKind::Boolean, "a datum"),
         (ToolKind::Loft, "the boss"),
+        (ToolKind::Sweep, "the boss"),
         (ToolKind::Blend, "a face"),
         (ToolKind::Part, "the boss"),
         (ToolKind::Shell, "a free profile"),
+        (ToolKind::Draft, "the boss"),
     ] {
         let tools = bench.opened(kind, &bench.pick(called));
         assert_eq!(tools.open_kind(), Some(kind));

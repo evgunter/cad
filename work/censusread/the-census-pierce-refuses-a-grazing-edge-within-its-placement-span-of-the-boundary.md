@@ -1,12 +1,46 @@
 ---
 id: the-census-pierce-refuses-a-grazing-edge-within-its-placement-span-of-the-boundary
 kind: issue
-title: "The census's edge–face pierce refuses a grazing edge whose crossing lies within its placement's span of the face's boundary, at f64 and at Interval alike: residuals read off a far origin place it no closer than their rounding over the lever"
+title: "The census's edge–face pierce refuses a grazing edge whose crossing lies near the face's boundary at Interval: the containment door reads the placed crossing as a box as wide as the fraction's enclosure along the chord"
 status: open
 opened: 2026-10-20
 priority: P2
 cost: M
 ---
+
+## Narrowed by the span-projection unit (2026-12-19)
+
+What remains is the `Interval` half. At `f64` the pierce no longer reads
+a span: `pierce_span` (`crates/topo/src/census.rs`) places the crossing at
+`t = r₀/ℓ`, the lever `ℓ = (p₀ − p₁)·n` read as the chord's own dot and the
+fraction read only on its definite arm, and `pierce_inside` reads the face
+once at that point. `residual_charge`, the span clearance (`span_clear_as`,
+`span_reach`) and their rows are gone. The placed point stands off the
+plane by no more than the residuals' rounding, which fits main's
+admission floor across the box
+(`census::pierce_fuzz::the_pierces_readings_fit_under_the_admission_floor`),
+so a verdict read there is the edge's contact within rounding, and a
+crossing read `Out` while the real one is `In` passes the boundary within
+that rounding: the edge–edge pass's contact. A wrong `f64` verdict is
+admitted only where the edge's exact height at the placed crossing is
+within the floor (`a_grazing_edge_through_a_far_origined_face_is_read_at_its_placed_crossing`).
+
+`census::pierce_fuzz::probe::probe_grid`, refused of 200 per cell at
+ε = 1e-12 (origin 3, 30, 300 and 1 000 m off). The two runs drew their own
+seeds, so the cells are not paired:
+
+| | main | branch |
+| --- | --- | --- |
+| f64 | 55, 73, 84, 99 | 0, 0, 0, 0 (1 wrong, its placed crossing within the floor of the plane) |
+| Interval | 59, 77, 90, 114 | 43, 57, 82, 94 |
+
+At `Interval` the fraction's enclosure is a box along the chord about the
+residuals' width over the lever, and `contain` answers for the whole box
+or refuses, so a grazing crossing within that box of the boundary still
+refuses. The merged-in half below (residual signs read uncharged off a
+stored origin) is closed by Ev's ruling on PR 8299, that nothing at `f64`
+carries a rounding bound, and by the same fit row: each residual is
+within the floor of its exact value with the stored origin up to 1 km off.
 
 Found by review 1 of `restread/ef-pierce-charge` (m3), measured by its
 fix pass.
