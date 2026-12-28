@@ -68,6 +68,12 @@ const CORPUS_EPS: f64 = 1e-9;
 // under the run's target certifies instead, and the pin stands down
 // (see `pin_floor`).
 //
+// The number is the flux enclosure's width over three times the area
+// enclosure's LOWER end (`mean_boundary_displacement`), so it bounds
+// the true length whatever the true area. The two widest carriers were
+// once pinned over the middle of the area, at 2.47e-6 and 1.59e5, and
+// neither was a bound: the square's own area of 1 m² gives 9.9e15.
+//
 // They are pinned because "it refused, typed" is a contract a broken
 // engine also satisfies: without a number, a refusal that got 10×
 // worse still reads as green.
@@ -79,32 +85,25 @@ const CORPUS_EPS: f64 = 1e-9;
 // kernel's budget stops a lane at (`props::quad`'s
 // `KERNEL_QUESTION_WORK`) where no floor stops it first.
 
-/// Möbius-reparameterized quarter cylinder (weight ratio 100), exact-v: its
-/// one cell takes more readings than the grid's round costs, so the
-/// high-order rule leaves it to the grid.
-const MOEBIUS_FLOOR: f64 = 1.451_877_376_029e-8;
-/// Warped bilinear with 1e-1/1e1 weights. Round 8's own width, read
-/// against the area pass's 32 cells a span: the meter divides the flux
-/// width by the area's midpoint, which that pass sets.
-const HYPAR_FLOOR: f64 = 2.470_462_025_577e-6;
+/// Warped bilinear with 1e-1/1e1 weights. Round 8's own width, 4.36e-5 m³
+/// of flux, at the least area that the area pass's 32 cells a span enclose:
+/// `[0.238, 11.5]` m².
+const HYPAR_FLOOR: f64 = 6.104_244_289_052e-5;
 /// Bilinear unit square with a 1e-3/1e3 weight spread: the enclosure
 /// is uselessly wide, but it is a WIDTH rather than a degeneracy (see
-/// the row for why). Round 8's own width.
-const SQUARE_FLOOR: f64 = 1.589_454_812_150e5;
+/// the row for why). Round 8's own width, 2.98e16 m³ of flux, at the least
+/// area enclosed: `[3.98e-6, 1.25e11]` m².
+const SQUARE_FLOOR: f64 = 2.493_670_766_062e21;
 
-// The carriers that meet the target at every ε the repo runs have no
-// refusal to pin: each is pinned at the width of its first answer, round 0
-// read alone, which no ε moves either (`pin_first`). A rule that got ten
-// times worse would still certify them.
+// The carriers whose weights move both ways and that meet the target at every
+// ε the repo runs have no refusal to pin: each is pinned at the width of its
+// first answer, round 0 read alone, which no ε moves either (`pin_first`). A
+// rule that got ten times worse would still certify them.
 
 /// Quarter torus, R = 2 m, r = 0.5 m.
-const QUARTER_TORUS_FIRST: f64 = 4.504_177_165_219e-8;
+const QUARTER_TORUS_FIRST: f64 = 4.522_501_372_547e-8;
 /// Unit sphere octant (degenerate pole row).
-const SPHERE_OCTANT_FIRST: f64 = 2.893_854_853_445e-8;
-/// Quarter cylinder at r = 1 km: the width is a LENGTH, so it scales with
-/// the part.
-const HUGE_CYLINDER_FIRST: f64 = 3.624_652_116_300e-6;
-
+const SPHERE_OCTANT_FIRST: f64 = 2.925_041_262_341e-8;
 /// The outcomes a probe is allowed to have on the run's ε — two
 /// honest postures plus the degenerate-face refusal, which is sound
 /// but is a capability gap and so is pinned per carrier.
@@ -659,7 +658,8 @@ fn probe_moebius_quarter_cylinder() {
         Some(PI),
         Some(PI),
     );
-    pin_floor("moebius-quarter-cylinder", posture, MOEBIUS_FLOOR);
+    // Its weights stand still along `v`, so it is read once, by its strips.
+    assert_eq!(posture, Posture::Certified, "at every ε");
 }
 
 /// Bilinear rational reparameterized unit square at z=1 with EXTREME
@@ -727,8 +727,10 @@ fn probe_extreme_weight_hypar() {
     pin_floor("extreme-weight-hypar", posture, HYPAR_FLOOR);
 }
 
-/// The quarter cylinder of radius `r` and height `h`.
-fn quarter_cylinder(r: f64, h: f64) -> (KnotVector, KnotVector, [[Interval; 3]; 6], [f64; 6]) {
+/// The quarter-cylinder carrier at radius `r`, height `h` (the scale
+/// row's shape; shared with the anti-vacuity test below).
+/// Closed forms: flux = (pi/2) r^2 h, area = (pi/2) r h.
+fn quarter_cylinder_probe(name: &str, r: f64, h: f64) -> Posture {
     let ku = KnotVector::unit_segment(const { NonZeroUsize::new(2).unwrap() });
     let kv = KnotVector::unit_segment(NonZeroUsize::MIN);
     let net = [
@@ -739,14 +741,7 @@ fn quarter_cylinder(r: f64, h: f64) -> (KnotVector, KnotVector, [[Interval; 3]; 
         p(0.0, r, 0.0),
         p(0.0, r, h),
     ];
-    (ku, kv, net, [1.0, 1.0, W2, W2, 1.0, 1.0])
-}
-
-/// The quarter-cylinder carrier at radius `r`, height `h` (the scale
-/// row's shape; shared with the anti-vacuity test below).
-/// Closed forms: flux = (pi/2) r^2 h, area = (pi/2) r h.
-fn quarter_cylinder_probe(name: &str, r: f64, h: f64) -> Posture {
-    let (ku, kv, net, weights) = quarter_cylinder(r, h);
+    let weights = [1.0, 1.0, W2, W2, 1.0, 1.0];
     probe(
         name,
         &ku,
@@ -762,9 +757,8 @@ fn quarter_cylinder_probe(name: &str, r: f64, h: f64) -> Posture {
 /// Scale extremes: quarter cylinders at r = 1e-6 and r = 1e3 — the two
 /// ends of the LENGTH meter.
 ///
-/// The 1 µm carrier's convergence floor scales with the part (1e-9× the
-/// metre-scale quarter cylinder's), so convergence is never its
-/// problem. What it runs into instead is the FACE-EXTENT gate, whose
+/// The 1 µm carrier's width scales with the part, so convergence is never
+/// its problem. What it runs into instead is the FACE-EXTENT gate, whose
 /// lever is also a length: the face's mean width is `area/perimeter` ≈
 /// 0.22 µm, which is above ε = 1e-9 but BELOW ε = 1e-6 — so at the
 /// coarse row the run's own tolerance says this face is degenerate,
@@ -772,8 +766,8 @@ fn quarter_cylinder_probe(name: &str, r: f64, h: f64) -> Posture {
 /// ε-keyed rather than waived here, and it predates the meter guard
 /// (verified: the pre-guard engine refuses the same row identically).
 ///
-/// The 1 km carrier's width is 1e3× the metre-scale one's, and it
-/// certifies at every ε the repo runs.
+/// The 1 km carrier's width is 1e3× the metre-scale one's, which is a
+/// few roundings: it certifies on every ε row.
 #[test]
 fn probe_scale_extremes() {
     let tiny = quarter_cylinder_probe("tiny-cylinder", 1e-6, 2e-6);
@@ -790,19 +784,8 @@ fn probe_scale_extremes() {
          own tolerance there) — got {tiny:?} at ε = {:e}",
         Tol::witness().get().eps
     );
-    assert_eq!(
-        quarter_cylinder_probe("huge-cylinder", 1e3, 2e3),
-        Posture::Certified
-    );
-    let (ku, kv, net, weights) = quarter_cylinder(1e3, 2e3);
-    pin_first(
-        "huge-cylinder",
-        (&ku, &kv),
-        &net,
-        &weights,
-        4e3 + PI * 1e3,
-        HUGE_CYLINDER_FIRST,
-    );
+    let huge = quarter_cylinder_probe("huge-cylinder", 1e3, 2e3);
+    assert_eq!(huge, Posture::Certified, "at every ε");
 }
 
 /// ANTI-VACUITY: a probe in this suite must still CERTIFY on the run's
@@ -820,11 +803,9 @@ fn probe_scale_extremes() {
 ///   ε in the matrix; if it ever refuses, the engine has stopped being
 ///   able to answer at all.
 /// - **At the corpus ε and coarser**: the rational quarter cylinder
-///   must certify, so the rational lane is covered too. Below the
-///   corpus ε this is not available and pretending otherwise would be
-///   the ε-blindness the [`Posture`] docs describe: the rational
-///   target is ε-coupled against a stop that is not, so at ε = 1e-12
-///   a rational carrier here may honestly stop short.
+///   must certify, so the rational lane is covered too. (It is read by its
+///   strips to its rounding, so it does below the corpus ε as well; the
+///   carriers whose weights vary along `v` may stop short there.)
 ///
 /// (Containment is checked inside [`probe`]: certifying with a bracket
 /// that excluded the truth fails there, not here.)
@@ -896,8 +877,8 @@ fn probe_half_cylinder_interior_knot() {
         Some(2.0 * PI),
         Some(2.0 * PI),
     );
-    // Its exact-v arm reaches 4.27e-10 m at the budget, under the
-    // tightest row's 1.024e-9 m target, so it certifies on every row.
+    // Its weights stand still along `v`, so it is read once along its
+    // strips, to its rounding, and certifies on every row.
     assert_eq!(posture, Posture::Certified, "half-cylinder-2span");
 }
 

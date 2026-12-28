@@ -145,6 +145,7 @@ pub(crate) fn snap(
                 unreachable!("a node is a record of the shell")
             };
             record.surface = m.surface.clone();
+            record.healed |= file.moves(m.moved_by);
         }
         for &r in &class {
             let rel = &relations[r];
@@ -333,13 +334,13 @@ fn candidates(
 /// ([`Surface::axis_line`]); a sphere's centre has no axis of its own.
 fn axis(s: &Surface<f64>) -> Option<Line<f64>> {
     match s {
-        Surface::Cylinder { .. } | Surface::Cone { .. } | Surface::Torus { .. } => s.axis_line(),
+        Surface::Cylinder { .. } | Surface::Cone(_) | Surface::Torus { .. } => s.axis_line(),
         _ => None,
     }
 }
 
-/// A round surface's datum point, as its axis line places it: an axis
-/// point, an apex, a centre.
+/// A round surface's datum point, as its axis line places it: a point of its
+/// axis (a cone's held point) or a centre.
 fn datum(s: &Surface<f64>) -> Option<Point3<f64>> {
     match s {
         Surface::Sphere { frame, .. } => Some(frame.origin()),
@@ -374,9 +375,24 @@ fn meets(line: Line<f64>, (p, n): (Point3<f64>, Vec3<f64>)) -> Option<Point3<f64
         .then(|| line.at(n.dot(p - line.origin) / across))
 }
 
+/// **How far a cylinder of radius `radius` stands off tangency to a
+/// plane** along a stretch of its axis whose ends stand at the signed
+/// `heights` over the plane: the greatest `||h| − radius|` between them.
+/// `h` is affine along the axis, so that is at an end, or, where the axis
+/// crosses the plane, at the crossing, where it is the radius.
+fn tangency_gap(heights: [f64; 2], radius: f64) -> f64 {
+    let [a, b] = heights;
+    let ends = max_bound((a.abs() - radius).abs(), (b.abs() - radius).abs());
+    if a * b < 0.0 {
+        max_bound(ends, radius)
+    } else {
+        ends
+    }
+}
+
 /// **A relation's gap, in metres**, read where the faces are (`reach`):
-/// a tangency's offset from the radius at the ends of the faces' extent
-/// along the axis; an axis's tilt off a plane's normal levered at the
+/// a tangency's greatest offset from the radius over the faces' extent
+/// along the axis ([`tangency_gap`]); an axis's tilt off a plane's normal levered at the
 /// faces' reach from where the axis meets the plane; two axes'
 /// separation at the ends of the faces' extent along one of them. The
 /// pair is in the relation's order. Infinite for a pair the relation does
@@ -390,11 +406,8 @@ fn gap(kind: SnapRelation, a: &Surface<f64>, b: &Surface<f64>, reach: &Reach) ->
             else {
                 return far;
             };
-            reach
-                .ends_on(line)
-                .into_iter()
-                .map(|q| (n.dot(q - p).abs() - radius).abs())
-                .fold(0.0, max_bound)
+            let [a, b] = reach.ends_on(line).map(|q| n.dot(q - p));
+            tangency_gap([a, b], radius)
         }
         SnapRelation::AxisNormal => {
             let (Some(plane), Some(line)) = (plane_of(a), axis(b)) else {
@@ -818,9 +831,8 @@ fn axis_normal(kept: &Surface<f64>, moved: &Surface<f64>, faces: &Reach) -> (Sur
     } else {
         let dir = if line.dir.get().dot(n) < 0.0 { -n } else { n };
         let mut out = moved.clone();
-        // `dir` is the plane's unit normal, either way round: checked,
-        // its bits kept, so the carry squares it once, as it did.
-        if carry(&mut out, line, (pivot, pivot), UnitVec3::checked(dir)).is_none() {
+        // `dir` is the plane's normal, either way round.
+        if carry(&mut out, line, (pivot, pivot), UnitVec3::along(dir)).is_none() {
             return (moved.clone(), f64::INFINITY);
         }
         (out, (dir - line.dir.get()).norm() * faces.from(pivot))
@@ -839,38 +851,38 @@ fn carry(
     (pivot, to): (Point3<f64>, Point3<f64>),
     dir: UnitVec3<f64>,
 ) -> Option<()> {
-    match s {
-        Surface::Cylinder { frame, .. }
-        | Surface::Torus { frame, .. }
-        | Surface::Cone { frame, .. } => {
-            let along = from.dir.get().dot(frame.origin() - pivot);
-            let at = to + dir.get() * along;
-            *frame = snapped_frame(at, dir, frame.u_ref())?;
-        }
+    // The datum: a cone's is its held point, beside which its radius
+    // stays as it is.
+    let frame = match s {
+        Surface::Cylinder { frame, .. } | Surface::Torus { frame, .. } => frame,
+        Surface::Cone(cone) => cone.held_frame_mut(),
         Surface::Sphere { frame, .. } => {
             *frame = frame.with_origin(frame.origin() + (to - pivot));
+            return Some(());
         }
-        _ => {}
-    }
+        _ => return Some(()),
+    };
+    let along = from.dir.get().dot(frame.origin() - pivot);
+    let at = to + dir.get() * along;
+    *frame = snapped_frame(at, dir, frame.u_ref())?;
     Some(())
 }
 
-/// **A snapped carrier's frame, minted decided**: the new axis `dir`
-/// squared as the frame door squares it, and the part of the `seam` it
-/// keeps square to it decided at the least band
-/// ([`RigidMotion::from_aim_and_reference`](geom_core::RigidMotion::from_aim_and_reference), under
-/// [`Frame::Snap`]). It is
-/// [`geom::Frame::new`]'s arithmetic step for step, so the bits are the
-/// squared frame's; a seam along the axis is `None`, where the undecided
-/// square would have poisoned the frame.
+/// **A snapped carrier's frame, minted decided**: the new axis `dir`'s
+/// length and the part of the `seam` it keeps square to it decided at the
+/// least band under [`Frame::Snap`], then the frame [`geom::Frame::new`]
+/// builds from the two, bit for bit
+/// ([`RigidMotion::from_axis_and_reference`](geom_core::RigidMotion::from_axis_and_reference)).
+/// A seam along the axis is `None`, where the undecided square would have
+/// poisoned the frame.
 fn snapped_frame(
     origin: Point3<f64>,
     dir: UnitVec3<f64>,
     seam: Vec3<f64>,
 ) -> Option<geom::Frame<f64>> {
-    geom_core::RigidMotion::from_aim_and_reference(
+    geom_core::RigidMotion::from_axis_and_reference(
         origin,
-        UnitVec3::squared(dir.get()),
+        dir.get(),
         seam,
         Frame::Snap,
         geom_core::Band::least(),
@@ -942,6 +954,15 @@ mod tests {
             }) => assert_eq!((id, reading), (7, Reading::SnapSide)),
             other => panic!("a side in the file's band is its ambiguity: {other:?}"),
         }
+    }
+
+    /// **An axis that crosses the plane is no tangency**, though it stands
+    /// a radius off at both ends of its stretch: the crossing is read.
+    #[test]
+    fn an_axis_crossing_the_plane_between_two_tangent_ends_is_apart() {
+        assert_eq!(tangency_gap([0.5, 0.5], 0.5), 0.0);
+        assert_eq!(tangency_gap([-0.5, -0.25], 0.5), 0.25);
+        assert_eq!(tangency_gap([-0.5, 0.5], 0.5), 0.5);
     }
 
     /// **Two planes a cylinder is tangent to**: crossing, the axis moves to
@@ -1034,7 +1055,7 @@ mod tests {
             edges: [(10, rim(0.0)), (11, rim(1.0))].into_iter().collect(),
             vertices: [(1, Point3::new(1.0, 0.0, 0.0))].into_iter().collect(),
             surfaces: crate::entities::records_of([(20, surface.clone())]),
-            band_seams: std::collections::BTreeSet::new(),
+            made: crate::origin::Made::default(),
         };
         (solid, surface)
     }
@@ -1099,7 +1120,7 @@ mod tests {
             .collect(),
             vertices: [(1, Point3::new(1.0, 0.0, 0.0))].into_iter().collect(),
             surfaces: crate::entities::records_of([(21, cylinder.clone()), (20, plane.clone())]),
-            band_seams: std::collections::BTreeSet::new(),
+            made: crate::origin::Made::default(),
         };
         let nodes = nodes(&solid);
         assert_eq!(
@@ -1230,14 +1251,14 @@ mod snapped_frame_rows {
             dir: UnitVec3::exact_z(),
         };
         let pivot = Point3::new(1.0, 2.0, 0.0);
-        let dir = Vec3::new(0.1, -0.2, 1.0).normalize();
+        let dir = UnitVec3::along(Vec3::new(0.1, -0.2, 1.0));
         let mut carried = cylinder.clone();
-        carry(&mut carried, from, (pivot, pivot), UnitVec3::checked(dir)).unwrap();
+        carry(&mut carried, from, (pivot, pivot), dir).unwrap();
         let Surface::Cylinder { frame, .. } = carried else {
             panic!("a cylinder stays one")
         };
-        let at = pivot + dir * 3.0;
-        let squared = geom::Frame::new(at, dir, Vec3::unit_x());
+        let at = pivot + dir.get() * 3.0;
+        let squared = geom::Frame::new(at, dir.get(), Vec3::unit_x());
         let bits = |f: &geom::Frame<f64>| {
             [f.origin() - Point3::origin(), f.axis(), f.u_ref()]
                 .map(|e| [e.x, e.y, e.z].map(f64::to_bits))

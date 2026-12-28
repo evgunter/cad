@@ -13,6 +13,7 @@ use super::{BlendDescriptionError, BlendFitError, SpineStretch, StretchEnd};
 
 /// The most Newton steps a solve takes. From a guess a step of the march
 /// away it takes four.
+// work-bound: construction — the march halves its step and goes by other points; a section refuses
 const NEWTON_STEPS: usize = 64;
 
 /// How short a step has to be, as a share of the length solved in, for a
@@ -26,15 +27,18 @@ const MARCH_TURN: f64 = 0.15;
 const MARCH_GROW: f64 = 0.06;
 
 /// How many times in a row a step of the march is halved.
+// work-bound: cap — refuses as `BlendFitError::SpineLost`
 const MARCH_HALVINGS: usize = 24;
 
 /// How many places along a stretch are tried for the one nearest the
 /// witness, and how finely that one is then placed: it says only how far
 /// the witness is.
+// work-bound: unspendable — always all of them; it picks where the closest place is sought
 const WITNESS_CELLS: usize = 1024;
 const WITNESS_STEP: f64 = 1e-12;
 
 /// The most points a march takes: some hundred turns.
+// work-bound: cap — refuses as `BlendFitError::SpineLost`
 const MARCH_POINTS: usize = 8192;
 
 /// A blend's description, read: its supports, and the level of each that
@@ -54,8 +58,8 @@ pub(super) struct Band {
 
 /// One section of the band, by its spine point.
 #[derive(Clone, Copy, Debug)]
-struct Station {
-    feet: [Point3<f64>; 2],
+pub(super) struct Station {
+    pub(super) feet: [Point3<f64>; 2],
     /// A ball's middle control point, homogeneous, and its weight.
     middle: Option<(Point3<f64>, f64)>,
 }
@@ -66,13 +70,28 @@ fn cross_solve(rows: [Vec3<f64>; 3], rhs: [f64; 3]) -> Vec3<f64> {
     (bc * rhs[0] + ca * rhs[1] + ab * rhs[2]) * (1.0 / a.dot(bc))
 }
 
-/// `step` iterated on `x` until a step is no shorter than the one before
-/// it, which is when rounding is all that is left. `None` where that
-/// happens while the steps are still longer than [`SETTLED`] of `length`,
-/// the size of what is solved, or not at all.
-fn newton(
+/// `step` iterated on `x` until a step does no more: it is no shorter
+/// than the one before it, or it moves nothing of the size of `reach`,
+/// the longest length that the solve reads. The second is needed near a
+/// coordinate plane, where that one coordinate goes on closing in, by
+/// steps that each still shrink, after the lengths of the solve have
+/// stopped changing.
+///
+/// `reach` is taken where the solve starts, since `x` moves by no more
+/// than some `length` from there. A lost step is under half the spacing
+/// of the numbers at `reach`, which is as closely as a point so far out,
+/// or its offset from a support so far off, is held at all: far from the
+/// origin the solve ends no coarser than the points it is given, and
+/// [`SETTLED`] still holds the step to `length` for a small feature
+/// there. The certificate takes neither on trust: it bounds how far the
+/// fit is from the spine itself.
+///
+/// `None` where neither happens while the steps are
+/// shorter than [`SETTLED`] of `length`, the size of what is solved.
+pub(super) fn newton(
     mut x: Point3<f64>,
     length: f64,
+    reach: f64,
     step: impl Fn(Point3<f64>) -> Vec3<f64>,
 ) -> Option<Point3<f64>> {
     let mut before = f64::INFINITY;
@@ -83,7 +102,8 @@ fn newton(
             return None;
         }
         x = x + d;
-        if size >= before && size <= SETTLED * length {
+        let lost = d.to_array().iter().all(|d| reach + d.abs() <= reach);
+        if size <= SETTLED * length && (size >= before || lost) {
             return Some(x);
         }
         before = size;
@@ -128,6 +148,17 @@ impl Band {
         self.supports[0].normal(x).cross(self.supports[1].normal(x))
     }
 
+    /// The longest length that a solve near `x` reads: that of `x`, its
+    /// offset from a support's origin, or the band's own.
+    fn reach(&self, x: Point3<f64>) -> f64 {
+        let from = |p: Point3<f64>| (x - p).norm();
+        self.supports
+            .iter()
+            .fold(from(Point3::origin()).max(self.length), |reach, s| {
+                reach.max(from(s.origin()))
+            })
+    }
+
     fn residuals(&self, x: Point3<f64>) -> [f64; 2] {
         [0, 1].map(|i| self.supports[i].distance(x) - self.levels[i])
     }
@@ -140,7 +171,7 @@ impl Band {
         x: Point3<f64>,
         third: impl Fn(Point3<f64>) -> (Vec3<f64>, f64),
     ) -> Option<Point3<f64>> {
-        newton(x, self.length, |x| {
+        newton(x, self.length, self.reach(x), |x| {
             let [f, g] = self.residuals(x);
             let normals = self.supports.map(|s| s.normal(x));
             let (row, short) = third(x);
@@ -228,7 +259,7 @@ impl Band {
                     let (n, o) = (normals[i], normals[1 - i]);
                     let toward = (o - n * o.dot(n)) * self.signs[1 - i];
                     let guess = x + toward * (r / toward.norm());
-                    newton(guess, r, |p| {
+                    newton(guess, r, self.reach(guess), |p| {
                         let a = p - x;
                         let (toward, away) = a.direction_and_length();
                         cross_solve(
@@ -363,7 +394,7 @@ impl Guide {
         matches!(self, Self::Closed(_))
     }
 
-    fn at(&self, u: f64) -> (Point3<f64>, Vec3<f64>) {
+    pub(super) fn at(&self, u: f64) -> (Point3<f64>, Vec3<f64>) {
         match self {
             Self::Open(c) => (c.eval(u), c.deriv(u)),
             Self::Closed(c) => (c.eval(u), c.deriv(u)),
@@ -393,7 +424,7 @@ impl Guide {
     }
 
     /// The section at `u`.
-    fn station(&self, band: &Band, u: f64) -> Result<Station, BlendFitError> {
+    pub(super) fn station(&self, band: &Band, u: f64) -> Result<Station, BlendFitError> {
         let (p, n) = self.at(u);
         band.in_plane(p, p, n)
             .and_then(|x| band.station(x))
@@ -487,7 +518,7 @@ mod tests {
     fn a_solve_ends_at_rounding_or_not_at_all() {
         let from = Point3::new(1e-3, 0.0, 0.0);
         let closing = |share: f64| {
-            newton(from, 1e-3, |x| {
+            newton(from, 1e-3, from.x, |x| {
                 Vec3::new(-x.x * (1.0 - share), 1.0 - (1.0 + x.y), 0.0)
             })
         };

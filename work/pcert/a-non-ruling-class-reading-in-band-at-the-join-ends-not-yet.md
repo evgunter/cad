@@ -54,3 +54,17 @@ the class question and gives a lever alone, which is right
 the two edges are one edge, names a pole, an apex or a tangency, and
 offers a tolerance, though the reading is on no size that the user chose
 (`[tolerance.recourse]`). Give the join door the boolean's ending.
+
+## Read 2026-12-26 (nothing run)
+
+Both halves still hold. `chart_iso_family` (`geom-brep/src/pcurve_cache.rs`)
+returns `IsoFamilyRefusal::Undecided` only where the cause is
+`ChartClass::RadialMoving` or `ChartClass::ConeRuling`. The general-lane
+arm after it takes only `undecided: None`, so every other in-band cause
+falls to `IsoFamilyRefusal::Image(harmonic_refusal(..))`.
+
+In `topo/src/boolean/edge_join.rs` the `JoinUndecided` text gives a
+class reading `ISO_FAMILY_CLAUSE` with its own lever ending, while
+`JoinRefusal`'s text gives it `JOIN_SUBJECT` and `JOIN_LEVER`. The first
+half likely starts at the `matches!` guard in `chart_iso_family`; whether
+every other `ChartClass` cause is a class gate was not checked.

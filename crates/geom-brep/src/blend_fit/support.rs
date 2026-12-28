@@ -60,7 +60,9 @@ impl Shape {
                     radius: radius.get(),
                 },
             ),
-            Surface::Cone { .. }
+            Surface::Cone(_)
+            | Surface::EllipticCylinder { .. }
+            | Surface::Spheroid { .. }
             | Surface::Torus { .. }
             | Surface::Spindle { .. }
             | Surface::Nurbs(_)
@@ -90,6 +92,11 @@ impl Support {
             Shape::Flat { .. } => None,
             Shape::Round { radius, .. } => Some(radius),
         }
+    }
+
+    /// The point that its distances are taken from.
+    pub(super) fn origin(&self) -> Point3<f64> {
+        self.origin
     }
 
     /// The offset square to the support's axis, or from its centre.

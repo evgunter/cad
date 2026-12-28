@@ -17,7 +17,7 @@ use super::super::net::{PatchNet, PatchRect, RVec3, lines_collapsed_by};
 use super::super::rational::{grid_patch, grids_set_up_by, rational_patch};
 use super::super::run::{CellLane, CellRounds, CellsRun};
 use super::super::test_target::patch;
-use super::{Axis, READINGS, Rule, Tensor, grid_width, square_gap};
+use super::{Asked, Axis, READINGS, Rule, Tensor, grid_width, square_gap};
 use crate::props::PropsError;
 use crate::props::bracket::pt;
 use crate::{SpineStretch, StretchEnd};
@@ -271,7 +271,11 @@ fn a_folded_strips_area_is_held() {
         };
         let rule = Rule::of(&net).unwrap();
         if step % 10 == 1 {
-            let whole = rule.cell(&net, unit, unit, true).area.unwrap();
+            let asked = Asked {
+                flux: true,
+                area: true,
+            };
+            let whole = rule.cell(&net, unit, unit, asked).area.unwrap();
             assert!(holds(whole), "folded at {t}: {whole:?} misses {truth}");
         }
         let (frame, piece) = Rule::piece(&net, unit, unit).unwrap();

@@ -39,8 +39,8 @@
 //! `Unleverable`.
 
 use pncad::document::{
-    ConstraintId, DocumentId, LeverRefusal, MateFault, MateRef, MateSense, MateSide, NoChartWhy,
-    Orientation, ReachRefusal, RecipeNodeId, VarId, VarKind,
+    ConstraintId, DocumentId, FinerOrder, LeverRefusal, MateFault, MateRef, MateSense, MateSide,
+    NoChartWhy, Orientation, ReachRefusal, RecipeNodeId, VarId, VarKind,
 };
 
 use crate::tags::{lever_refusal_tag, node_error_tag};
@@ -74,6 +74,9 @@ pub struct MateFaultPayload<'a> {
     /// How many of the copy's six freedoms an over-constrained bundle
     /// leaves.
     pub free: Option<u8>,
+    /// **The one mate that says what [`Self::constraints`] say together**,
+    /// by kind and the order they are taken in, where one does.
+    pub finer: Option<&'a FinerOrder>,
     /// What a lever's unbounded face is, in its own words.
     pub what: Option<&'static str>,
     /// The document whose placement was asked for.
@@ -110,7 +113,7 @@ impl<'a> MateFaultPayload<'a> {
     /// The destructuring is exhaustive with no `..`, so a field added
     /// to the record and not answered here fails to compile — the
     /// same alarm the match over [`MateFault`] is, one level in.
-    pub fn presence(&self) -> [(&'static str, bool); 20] {
+    pub fn presence(&self) -> [(&'static str, bool); 21] {
         let Self {
             mate,
             side,
@@ -120,6 +123,7 @@ impl<'a> MateFaultPayload<'a> {
             placement,
             constraints,
             free,
+            finer,
             what,
             expected_document,
             found_document,
@@ -142,6 +146,7 @@ impl<'a> MateFaultPayload<'a> {
             ("placement", placement.is_some()),
             ("constraints", constraints.is_some()),
             ("free", free.is_some()),
+            ("finer", finer.is_some()),
             ("what", what.is_some()),
             ("expected_document", expected_document.is_some()),
             ("found_document", found_document.is_some()),
@@ -176,6 +181,7 @@ impl<'a> MateFaultPayload<'a> {
         placement: None,
         constraints: None,
         free: None,
+        finer: None,
         what: None,
         expected_document: None,
         found_document: None,
@@ -232,16 +238,10 @@ pub fn mate_payload(fault: &MateFault) -> MateFaultPayload<'_> {
         },
         // A side reversed under a sensed mate, the variable it reads,
         // and the sense to write.
-        MateFault::Reversed {
-            mate,
-            side,
-            var,
-            write,
-            ..
-        } => MateFaultPayload {
+        MateFault::Reversed { mate, var, how } => MateFaultPayload {
             mate: Some(*mate),
-            side: Some(*side),
-            sense: Some(*write),
+            side: Some(how.side),
+            sense: Some(how.write),
             var: Some(*var),
             ..none
         },
@@ -277,10 +277,12 @@ pub fn mate_payload(fault: &MateFault) -> MateFaultPayload<'_> {
         MateFault::Overconstrained {
             placement,
             constraints,
+            finer,
             free,
         } => MateFaultPayload {
             placement: Some(*placement),
             constraints: Some(constraints),
+            finer: finer.as_ref(),
             free: Some(*free),
             ..none
         },

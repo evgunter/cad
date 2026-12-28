@@ -340,12 +340,31 @@ pub(super) struct Rule {
 pub(super) struct Cell {
     /// What its pieces are read about.
     frame: RVec3,
-    /// Its flux, `None` where the rule declines it.
+    /// Its flux, `None` where the rule declines it or was not asked.
     pub(super) flux: Option<Flux>,
     /// The readings that its flux took, served or declined.
     pub(super) flux_reads: usize,
     /// Its area, `None` where the rule declines it or was not asked.
     pub(super) area: Option<Interval>,
+}
+
+impl Cell {
+    /// The reading of a cell that the rule answers nothing of.
+    pub(super) fn declined() -> Self {
+        Self {
+            frame: [Interval::zero(); 3],
+            flux: None,
+            flux_reads: 0,
+            area: None,
+        }
+    }
+}
+
+/// Which of a cell's two quantities a reading asks ([`Rule::cell`]).
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Asked {
+    pub(super) flux: bool,
+    pub(super) area: bool,
 }
 
 /// A cell's flux at round 0: the pieces it was read on, which its later
@@ -665,7 +684,6 @@ impl Rule {
                     .window()
                     .map(|j| {
                         let (p, w) = net.at(i, j);
-                        let w = pt(w);
                         if k < 3 { w * (p[k] - frame[k]) } else { w }
                     })
                     .collect();
@@ -993,8 +1011,8 @@ impl Rule {
         reads.saturating_mul(W_READING * nodes / 81)
     }
 
-    /// **The knot-span cell `su × sv` of `net` at round 0**, its area where
-    /// `area` asks: for each quantity the cell, halved until every piece
+    /// **The knot-span cell `su × sv` of `net` at round 0**: for each quantity
+    /// asked the cell, halved until every piece
     /// serves. A piece serves the flux where its remainder is
     /// [`FLUX_SHARE`] of its size, and the area where it is no wider than
     /// its share of the grid rule's ([`grid_width`]). Each quantity is
@@ -1004,15 +1022,13 @@ impl Rule {
         net: &PatchNet<'_>,
         su: (f64, f64),
         sv: (f64, f64),
-        area: bool,
+        asked: Asked,
     ) -> Cell {
+        if !(asked.flux || asked.area) {
+            return Cell::declined();
+        }
         let Some((frame, piece)) = Self::piece(net, su, sv) else {
-            return Cell {
-                frame: [Interval::zero(); 3],
-                flux: None,
-                flux_reads: 0,
-                area: None,
-            };
+            return Cell::declined();
         };
         let mut pieces = Pieces {
             rule: self,
@@ -1020,15 +1036,19 @@ impl Rule {
             held: vec![HeldPiece::of(piece)],
         };
         let (for_flux, for_area) = self.budget;
-        let (tiles, flux_reads) = pieces.tile(for_flux, |rule, nodes, _| {
-            let read = rule.flux(nodes);
-            let rest = read.rest[0] + read.rest[1];
-            if certified_hi(rest) <= FLUX_SHARE * read.size || rest.mag() == 0.0 {
-                Ok(read)
-            } else {
-                Err(greater(read.rest))
-            }
-        });
+        let (tiles, flux_reads) = if asked.flux {
+            pieces.tile(for_flux, |rule, nodes, _| {
+                let read = rule.flux(nodes);
+                let rest = read.rest[0] + read.rest[1];
+                if certified_hi(rest) <= FLUX_SHARE * read.size || rest.mag() == 0.0 {
+                    Ok(read)
+                } else {
+                    Err(greater(read.rest))
+                }
+            })
+        } else {
+            (None, 0)
+        };
         let flux = tiles.map(|tiles| {
             let sum = |of: &dyn Fn(&FluxReading) -> Interval| {
                 tiles
@@ -1045,7 +1065,7 @@ impl Rule {
                     .collect(),
             }
         });
-        let area = if area {
+        let area = if asked.area {
             let width = self.width_of_grid(pieces.nodes(0));
             let (tiles, _) = pieces.tile(for_area, |rule, nodes, share| {
                 let read = rule.area(nodes);

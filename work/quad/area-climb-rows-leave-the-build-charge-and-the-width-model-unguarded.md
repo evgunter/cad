@@ -31,7 +31,7 @@ row, or only a pinned count, going red. All in
 - **The shift by a held area's level** (`IMAGE_INIT_PIECES << level` in
   `climb_area`) is unchecked, where `level_pieces` beside it is checked.
   No area the lane itself holds reaches it: an unsettled one is handed
-  back only where the next level's count exists. `HeldArea`'s fields are
+  back only where the next level's count exists. `HeldFace`'s fields are
   public, so a caller could.
 
 ## What would close it

@@ -190,6 +190,13 @@ pub enum BlendFitError {
         /// The last point it was followed to, in metres.
         at: [f64; 3],
     },
+    /// Two rounds running, the certificate read nothing of the fit at one
+    /// place, with the sections there closer together than the tolerance
+    /// and nearly parallel. A band that folds over itself can do this.
+    Unreadable {
+        /// A point of the spine at that place, in metres.
+        at: [f64; 3],
+    },
     /// The interpolation refused samples that the fit itself chose.
     Fit(FitError),
     /// The fitted knots and points make no spline.
@@ -267,6 +274,13 @@ impl core::fmt::Display for BlendFitError {
                 f,
                 "the blend could not be followed along its edge past ({}, {}, {}). \
                  {KERNEL_LIMIT_RECOURSE}",
+                at[0], at[1], at[2]
+            ),
+            Self::Unreadable { at } => write!(
+                f,
+                "the blend could not be checked near ({}, {}, {}), however closely it was fitted \
+                 there, which can happen where a blend folds over itself. Recourse: use a smaller \
+                 blend",
                 at[0], at[1], at[2]
             ),
             Self::Fit(_) => write!(
@@ -392,10 +406,12 @@ impl core::fmt::Display for BlendCertError {
 impl std::error::Error for BlendCertError {}
 
 /// How many cells the first round has.
+// work-bound: unspendable — always all of them; it picks the first round's sections
 const SEED_CELLS: usize = 16;
 
 /// The most stations one round may have. No call hands the fit an
 /// allowance, so no factor reaches this or [`BLEND_FIT_WORK`].
+// work-bound: cap — refuses as `BlendFitError::WallReached`
 pub const BLEND_FIT_STATION_CAP: Cap = Cap::new(
     &Counted {
         name: "blend_fit_station_cap",
@@ -405,6 +421,7 @@ pub const BLEND_FIT_STATION_CAP: Cap = Cap::new(
 );
 
 /// The most stations all the rounds of a fit may have between them.
+// work-bound: cap — refuses as `BlendFitError::WallReached`
 pub const BLEND_FIT_WORK: Cap = Cap::new(
     &Counted {
         name: "blend_fit_work",
@@ -432,7 +449,9 @@ pub const BLEND_FIT_WORK: Cap = Cap::new(
 /// to no weight between its sections, or a stretch of it with no spine
 /// beside it) is halved there, and one within the tolerance that leaves a
 /// claim unproved is halved everywhere: none of these is an answer while
-/// a finer round is to be had.
+/// a finer round is to be had. A place that two rounds running cannot
+/// read, with its stations close and nearly parallel in both, ends the
+/// fit.
 ///
 /// # Errors
 ///
@@ -478,21 +497,28 @@ pub(crate) fn fit_to(
         .collect();
     let mut work = Counter::new(Allowed::fixed(BLEND_FIT_WORK));
     let mut descent = None;
+    // The cells that the last round could not read, and whose two sections
+    // are close and nearly parallel.
+    let mut close_before: Vec<(f64, f64)> = Vec::new();
     loop {
         // question-mark: not-a-search — a station of the guide with no section has none
         // in any later round, whose stations hold this one's.
         let round = Round::of(&band, guide.fit(&band, &params)?);
         work.spend(params.len());
-        let unread = matches!(round, Round::Unread(_));
-        let (achieved, unproved, coarse) = match round {
-            Round::Unread(cells) => (f64::INFINITY, None, cells),
+        let (achieved, unproved, unread, coarse) = match round {
+            Round::Unread(cells) => (f64::INFINITY, None, cells.clone(), cells),
             Round::Read(fit, report) => {
                 let achieved = report.certificate.hull_sup;
                 let within = achieved <= tolerance;
                 match report.unproved {
                     None if within => return Ok(*fit),
-                    Some(limb) if within => (achieved, Some(limb), vec![WHOLE]),
-                    _ => (achieved, None, report.over(0.5 * tolerance)),
+                    Some(limb) if within => (achieved, Some(limb), Vec::new(), vec![WHOLE]),
+                    _ => (
+                        achieved,
+                        None,
+                        report.over(f64::MAX),
+                        report.over(0.5 * tolerance),
+                    ),
                 }
             }
         };
@@ -500,9 +526,31 @@ pub(crate) fn fit_to(
             geom::BlendForm::Ball => 3,
             geom::BlendForm::Chamfer => 2,
         };
-        // A round that could not be read says nothing of whether refining pays.
+        // A round is unread for want of stations as well, which the next one
+        // cures. So a place is given up only where two rounds running fail,
+        // both with sections so close that they say what the band does there:
+        // within the tolerance of each other, and nearly parallel. On a part
+        // of a few tolerances the first alone holds of any two sections.
+        let close: Vec<(f64, f64)> = params
+            .windows(2)
+            .zip(mark(&params, unread.iter().copied()))
+            .filter(|&(w, unread)| {
+                let [(p, t), (q, s)] = [guide.at(w[0]), guide.at(w[1])];
+                unread
+                    && (q - p).norm() <= tolerance
+                    && t.cross(s).norm() <= RESOLVED_TURN * t.dot(s)
+            })
+            .map(|(w, _)| (w[0], w[1]))
+            .collect();
+        let again = |&&(a, b): &&(f64, f64)| close_before.iter().any(|&(c, d)| c <= a && b <= d);
+        if let Some(&(u, _)) = close.iter().find(again) {
+            let at = guide.at(u).0.to_array();
+            return Err(BlendFitError::Unreadable { at });
+        }
+        close_before = close;
+        // A round with no bound says nothing of whether refining pays.
         let rounds = match descent.take() {
-            Some(rounds) if unread => rounds,
+            Some(rounds) if !unread.is_empty() => rounds,
             before => Descent::after(before, achieved, (params.len(), across)),
         };
         let best = Some(rounds.lowest())
@@ -534,6 +582,12 @@ pub(crate) fn fit_to(
         params = next;
     }
 }
+
+/// The turn of the spine across a cell, as a tangent, under which the cell
+/// is read as finely as the band allows. A cubic over a turn `τ` has the
+/// band's bend to about `τ²/12`, here a thousandth, so a cell that still
+/// cannot be read lies that near to a band that cannot be.
+const RESOLVED_TURN: f64 = 0.125;
 
 /// The whole of a fit's `u`.
 const WHOLE: (f64, f64) = (0.0, 1.0);

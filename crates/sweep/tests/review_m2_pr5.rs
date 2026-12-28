@@ -114,8 +114,8 @@ fn azimuth_about(surface: &Surface<f64>, p: Point3<f64>) -> f64 {
             let (origin, axis, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
             (origin, axis, u_ref)
         }
-        Surface::Cone { frame, .. } => {
-            let (apex, axis, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
+        Surface::Cone(cone) => {
+            let (apex, axis, u_ref) = (cone.apex(), cone.axis(), cone.u_ref());
             (apex, axis, u_ref)
         }
         Surface::Sphere { frame, .. } => {
@@ -294,15 +294,12 @@ fn survives_wire_four_segment_dome_one_band_structure() {
         kind_of(t.walls()[0][1].unwrap()),
         Surface::Cylinder { .. }
     ));
-    let Surface::Cone {
-        frame, half_angle, ..
-    } = kind_of(t.walls()[0][2].unwrap())
-    else {
+    let Surface::Cone(cone) = kind_of(t.walls()[0][2].unwrap()) else {
         panic!("cone wall");
     };
-    let apex = frame.origin();
+    let apex = cone.apex();
     assert!(apex.distance(Point3::new(0.0, 2.0, 0.0)) < 1e-12);
-    assert!((half_angle.get() - FRAC_PI_2 / 2.0).abs() < 1e-12);
+    assert!((cone.slope().get() - 1.0).abs() < 1e-12);
     assert!(matches!(
         kind_of(t.walls()[0][3].unwrap()),
         Surface::Plane { .. }
@@ -645,7 +642,7 @@ fn survives_forged_seam_on_a_rim_is_refused() {
     let (carrier, (t0, t1)) = (c.carrier().clone(), c.params());
     let forged = geom_brep::EdgeCurveSpec {
         description: EdgeDescriptionSpec::wrap(cone_key),
-        carrier,
+        carrier: geom_brep::StatedCurve::new(carrier),
         param_start: t0,
         param_end: t1,
     };
@@ -814,7 +811,7 @@ fn survives_start_point_witness_on_full_rim_is_refused() {
             pair,
             selector: geom_brep::CurveSelector::Witness(start),
         },
-        carrier,
+        carrier: geom_brep::StatedCurve::new(carrier),
         param_start: t0,
         param_end: t1,
     };
@@ -1065,12 +1062,12 @@ fn survives_near_full_period_rim_span_escalates() {
                 angle: span,
             },
         )),
-        carrier: Curve3::circle(
+        carrier: geom_brep::StatedCurve::new(Curve3::circle(
             center,
             Vec3::new(0.0, 1.0, 0.0),
             geom_core::Size::fixture(radius),
             Vec3::new(1.0, 0.0, 0.0),
-        ),
+        )),
         param_start: 0.0,
         param_end: span,
     };
@@ -1209,10 +1206,7 @@ fn survives_near_tangent_arc_join_classification() {
                 (0, 1),
                 "the wall-arc join"
             );
-            assert_eq!(
-                source.predicate,
-                Some(profile::Gate::PathJunctionTurn.erased())
-            );
+            assert_eq!(source.predicate, profile::Gate::PathJunctionTurn.erased());
         }
         other => panic!("the join's turn must escalate at validation, got {other:?}"),
     }
@@ -1365,7 +1359,7 @@ fn survives_forged_seam_on_a_plane_annulus_edge_is_refused() {
     let (carrier, (t0, t1)) = (c.carrier().clone(), c.params());
     let forged = geom_brep::EdgeCurveSpec {
         description: EdgeDescriptionSpec::wrap(plane_key),
-        carrier,
+        carrier: geom_brep::StatedCurve::new(carrier),
         param_start: t0,
         param_end: t1,
     };
@@ -1409,7 +1403,7 @@ fn survives_wire_cosurface_pair_at_segment_zero() {
     let walls = t.walls();
     assert_eq!(walls[0][0], walls[0][1], "one wall over the run");
     let k0 = wall_key(&t.body, walls[0][0].unwrap());
-    assert!(matches!(t.body.get_surface(k0), Ok(Surface::Cone { .. })));
+    assert!(matches!(t.body.get_surface(k0), Ok(Surface::Cone(_))));
     assert!(t.rims[0][1].is_none(), "the split vertex has no rim");
     // The run's one meridian is the cone's seam, its apex end a tip.
     let seam = meridians[0][0].unwrap();

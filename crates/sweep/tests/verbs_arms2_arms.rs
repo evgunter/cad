@@ -65,14 +65,13 @@ fn signed_dist(s: &Surface<f64>, p: Point3<f64>) -> f64 {
             let center = frame.origin();
             (p - center).norm() - radius.get()
         }
-        Surface::Cone {
-            frame, half_angle, ..
-        } => {
-            let (apex, axis) = (frame.origin(), frame.axis());
+        Surface::Cone(cone) => {
+            let slope = cone.slope();
+            let (apex, axis) = (cone.apex(), cone.axis());
             let d = p - apex;
             let v = d.dot(axis);
             let rho = (d - axis * v).norm();
-            rho * half_angle.cos() - v.abs() * half_angle.sin()
+            rho * slope.cos() - v.abs() * slope.sin()
         }
         _ => panic!("no closed form for this support kind"),
     }
@@ -92,14 +91,14 @@ struct Row {
 }
 
 fn cone(apex_y: f64, half_angle: f64) -> Surface<f64> {
-    Surface::Cone {
-        frame: geom::Frame::new(
+    Surface::Cone(geom::Cone::at_apex(
+        geom::Frame::new(
             Point3::new(0.0, apex_y, 0.0),
             Vec3::new(0.0, 1.0, 0.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        half_angle: geom::HalfAngle::fixture(half_angle),
-    }
+        geom::ConeSlope::fixture_half_angle(half_angle),
+    ))
 }
 
 fn cyl(origin: Point3<f64>, axis: Vec3<f64>, radius: f64, u_ref: Vec3<f64>) -> Surface<f64> {
@@ -277,9 +276,7 @@ impl Row {
             (b, center)
         } else {
             let sheet = Ruling {
-                tau: geom_core::UnitVec3::checked(
-                    self.tau.expect("a ruled row carries its ruling"),
-                ),
+                tau: geom_core::UnitVec3::along(self.tau.expect("a ruled row carries its ruling")),
                 rim: self.rim,
                 lever: 1.0,
             };

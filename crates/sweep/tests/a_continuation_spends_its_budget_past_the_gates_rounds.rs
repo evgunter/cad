@@ -1,36 +1,42 @@
 //! **A continuation is a new question on a surface already read**
 //! (`[tolerance.measure]`, `topo::Budget`): its budget is a multiple of
 //! the reading, and the rounds the validity gate already ran cost it
-//! nothing. So a budget that holds a round, and not the reading beside it,
-//! buys that round through the continuation (`AtRestBody::measure`, which
-//! every Python door is), and nothing past the reading at the door that
-//! reads the surface fresh (`topo::mass_properties`).
+//! nothing. So one reading's budget buys nothing past the reading at the
+//! door that reads the surface fresh (`topo::mass_properties`), and a
+//! reading's worth of refinement past the gate's rounds through the
+//! continuation (`AtRestBody::measure`, which every Python door is).
 
-#![allow(clippy::expect_used, clippy::panic)]
+#![allow(clippy::panic)]
 
-use core::f64::consts::PI;
-
+use crate::common::{bowed_strip_section, stacked};
 use geom_core::Tol;
 use sweep::test_support::finished;
 
-use crate::common::try_disc_at;
-
-/// **At `readings(2.5)` the continuation refines past the reading and the
-/// fresh door does not.** The disc of radius and height 1, its walls read
-/// on the grid, asked a resolution of ε, which no budget here reaches:
-/// round 1 costs about two readings, so fresh the reading leaves too
-/// little and the walk stops at it, and continued it fits, so the bracket
-/// is narrower. Both hold `π`.
+/// **At `readings(1)` the continuation refines past the reading and the
+/// fresh door does not.** A bar 2 wide, 1 thick and 2 long, bowed one way
+/// across and lofted through five bows of two bulges by turns, so that its
+/// walls' weights move along `v` and its measure takes rounds, and so that a
+/// reading's worth buys a round of some of its walls' cells. It is asked
+/// a resolution of ε, which no budget here reaches: fresh, the budget is
+/// spent on the reading and the walk stops at it; continued, it is spent
+/// past the gate's rounds, so the bracket is narrower. Both hold its volume,
+/// 4 ([`bowed_strip_section`]).
 #[test]
-fn one_budget_refines_a_continuation_and_not_a_fresh_measurement() {
+fn one_readings_budget_refines_a_continuation_and_not_a_fresh_measurement() {
     let t = Tol::witness();
-    let body = finished(
-        "the disc",
-        try_disc_at(1.0, 0.0).expect("the disc lofts"),
+    let bar = sweep::loft_body::<f64>(
+        &[0.4, 0.3, 0.4, 0.3, 0.4].map(|bulge| bowed_strip_section(1.0, 1.0, false, bulge)),
+        &stacked(&[0.0, 0.5, 1.0, 1.5, 2.0], 1.0),
+        &sweep::LoftMatch::InOrder,
+        2,
         t,
-    );
+    )
+    .unwrap_or_else(|e| panic!("the bar lofts: {e:?}"))
+    .body
+    .into_body();
+    let body = finished("the bar", bar, t);
     let ask = || topo::Question {
-        budget: topo::Budget::readings(2.5),
+        budget: topo::Budget::readings(1.0),
         ..topo::test_support::resolution(t.eps())
     };
     let fresh = topo::mass_properties(&body, t, ask())
@@ -38,10 +44,10 @@ fn one_budget_refines_a_continuation_and_not_a_fresh_measurement() {
     let continued = body
         .measure(ask())
         .unwrap_or_else(|e| panic!("the continuation measures: {e}"));
-    let truth = PI;
+    let truth = 4.0;
     for (what, m) in [("fresh", &fresh), ("continued", &continued)] {
         let (v, pad) = (m.enclosure.volume, m.enclosure.volume_pad);
-        assert!((v - truth).abs() <= pad, "{what}: {v} ± {pad:e} holds π");
+        assert!((v - truth).abs() <= pad, "{what}: {v} ± {pad:e} holds 4");
         assert_eq!(
             m.stop,
             topo::Stop::Wall,
@@ -50,7 +56,7 @@ fn one_budget_refines_a_continuation_and_not_a_fresh_measurement() {
     }
     assert!(
         continued.enclosure.volume_pad < fresh.enclosure.volume_pad,
-        "one budget refines past the gate's rounds and not past a fresh reading: \
+        "one reading's budget refines past the gate's rounds and not past a fresh reading: \
          continued ±{:e}, fresh ±{:e}",
         continued.enclosure.volume_pad,
         fresh.enclosure.volume_pad

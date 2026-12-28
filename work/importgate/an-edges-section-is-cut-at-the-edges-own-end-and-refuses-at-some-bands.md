@@ -34,6 +34,11 @@ here):
 | `odri/motor_antigravity_4004_custom_shaft.step`, a hole of radius 0.1 mm | 1.2e-9 and 1e-8 (`#33`), 2e-9 and 1e-7 (`#43`) | 1e-6 (`#33`, pinned in `tier_gate.rs`) | 1e-10, 5e-10, 1e-9, 1.1e-9, 1.3e-9, 1.5e-9, 1.7e-9, 1.9e-9, 2.1e-9, 2.6e-9, 3e-9, 5e-9, 7e-9 |
 | `low_cost_robot/gripper_trigger.step` | 1.1e-9 and 1e-7 (`#345`), 1e-6 (`#351`, pinned) | none | the other 15 |
 
+Since PR 10536 the shaft is refused at the 1e-8 m it declares, for how far its
+printed edges stand off its surfaces, so its row above was taken before that.
+At an ε_in from 1.8e-7 to 2.2e-7 m it imports, and from 2.3e-7 m on it refuses at
+`ruling_cut` (`#33`): this row leaves the file a window that narrow.
+
 At 1.2e-9 the shaft's hole is over 80,000 ε across. The two files' pins at
 1e-9 stand 10 to 20% of ε from a value that refuses, so a change to a march's
 steps can move them.
@@ -52,3 +57,9 @@ refuses at the march's exit.
 
 Both files get past these edges at each ε above, with the pose levers still
 read off the edge's own region.
+
+`shell/drilled-rod-vertex` met the march's exit on an ordinary part, at the
+default band: a run of radius 10 mm less a through hole of radius 1.5 mm
+crossing it at 25 degrees, both seams at 0, written to STEP and read back,
+refuses on one edge with a margin of -9.5e-9 inside (1e-9, 1e-8). The same
+part at 28 and at 30 degrees, and with a hole of 3 mm at 25, reads back.

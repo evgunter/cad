@@ -147,3 +147,10 @@ cross holes, tees and donuts with a rod refuse the same way at 2 to 20 mm, in 3
 to 80 s, and are traced to the search for the graph's piece:
 `embedchart/a-section-a-picometre-off-its-faces-misses-their-cells-boxes-so-its-pair-has-no-graph`.
 The bucket's own test was not asked again.
+
+## Read 2026-12-26 (nothing run)
+
+How do the four causes stand? By their rows, A, C and D are closed (2026-12-07); B,
+`a-plane-face-whose-every-vertex-lies-in-one-cell-is-read-by-no-presentation`, is still open. On main the
+refusal itself does not exist: no `EmbeddingUncertified` is found under `crates/`, so the counts here can
+only be taken on the gate's branch. The title's 320 was counted before those three closed.

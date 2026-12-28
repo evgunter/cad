@@ -46,8 +46,8 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use crate::common::{
-    arc_section, bulged_extrusion, channels, on_pool, quintic_prism, stacked, strip_section,
-    tilted_cut_upper,
+    PATH, PATH_DEGREE, bulged_extrusion, channels, moving_arc_sections, moving_strip_sections,
+    on_pool, quintic_prism, stacked, tilted_cut_upper,
 };
 use geom_core::k_stats::Bracket;
 use geom_core::sym::{SymBudget, SymCounts, with_session};
@@ -56,13 +56,14 @@ use sweep::loft_body;
 use sweep::test_support::loft_prism;
 use topo::Body;
 
-/// A three-station arc loft at scale `s` — rational walls, so every
-/// wall face is a certified quadrature and none of them is a closed
-/// form.
+/// A three-station arc loft at scale `s` — rational walls whose weights
+/// move both ways, so the arc's wall is a certified quadrature that takes
+/// rounds.
 fn arc_loft(s: f64) -> Body<f64> {
     loft_body::<f64>(
-        &[arc_section(s), arc_section(s), arc_section(s)],
+        &moving_arc_sections(s),
         &stacked(&[0.0, 1.0, 2.0], s),
+        &sweep::LoftMatch::InOrder,
         2,
         Tol::witness(),
     )
@@ -71,19 +72,17 @@ fn arc_loft(s: f64) -> Body<f64> {
     .into_body()
 }
 
-/// The thin curved strip, two stations high: two large rational walls
+/// The thin curved strip over `common::PATH`: two large rational walls
 /// whose fluxes nearly cancel. It refused its number at round 0 while
 /// a lane refused on a predicted last round; its walls now refine past
 /// that, and at `1e12·ε` its number certifies (`sign_walk_plus_v`
 /// carries the strip that still refuses, at `1e14·ε`).
 fn strip_loft(s: f64, delta: f64) -> Body<f64> {
     loft_body::<f64>(
-        &[
-            strip_section(s, delta, false),
-            strip_section(s, delta, false),
-        ],
-        &stacked(&[0.0, 1.0], s),
-        1,
+        &moving_strip_sections(s, delta, false),
+        &stacked(&PATH, s),
+        &sweep::LoftMatch::InOrder,
+        PATH_DEGREE,
         Tol::witness(),
     )
     .expect("the strip lofts")
@@ -221,15 +220,12 @@ fn sym_bodies() -> [(&'static str, SymBody); 2] {
 fn sym_arc_loft() -> Body<Sym<f64>> {
     let s = 1.0e9 * unit();
     loft_body::<Sym<f64>>(
-        &sweep::test_support::lift_sections::<Sym<f64>>(&[
-            arc_section(s),
-            arc_section(s),
-            arc_section(s),
-        ]),
+        &sweep::test_support::lift_sections::<Sym<f64>>(&moving_arc_sections(s)),
         &sweep::test_support::lift_places::<Sym<f64>>(
             &stacked(&[0.0, 1.0, 2.0], s),
             geom_core::Tol::witness(),
         ),
+        &sweep::LoftMatch::InOrder,
         2,
         Tol::witness(),
     )
@@ -242,15 +238,17 @@ fn sym_arc_loft() -> Body<Sym<f64>> {
 fn sym_thin_strip() -> Body<Sym<f64>> {
     let unit = unit();
     loft_body::<Sym<f64>>(
-        &sweep::test_support::lift_sections::<Sym<f64>>(&[
-            strip_section(1.0e12 * unit, 1.0e9 * unit, false),
-            strip_section(1.0e12 * unit, 1.0e9 * unit, false),
-        ]),
+        &sweep::test_support::lift_sections::<Sym<f64>>(&moving_strip_sections(
+            1.0e12 * unit,
+            1.0e9 * unit,
+            false,
+        )),
         &sweep::test_support::lift_places::<Sym<f64>>(
-            &stacked(&[0.0, 1.0], 1.0e12 * unit),
+            &stacked(&PATH, 1.0e12 * unit),
             geom_core::Tol::witness(),
         ),
-        1,
+        &sweep::LoftMatch::InOrder,
+        PATH_DEGREE,
         Tol::witness(),
     )
     .expect("the strip lofts at Sym")
