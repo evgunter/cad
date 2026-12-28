@@ -580,8 +580,9 @@ struct LeftOnce {
     rests: Rests<bool>,
 }
 
-/// What a stretch of a frame rests on undecided: an escalation, or a
-/// candidate left unread. With `usize`, how many asks for a held reading
+/// What a stretch of a frame rests on undecided: an escalation, or what
+/// [`LeftOpen`] holds beside one (a candidate or a question without an
+/// answer). With `usize`, how many asks for a held reading
 /// rested on each.
 #[derive(Clone, Copy, Default)]
 struct Rests<N> {
@@ -591,6 +592,7 @@ struct Rests<N> {
 
 /// Where a stretch of a frame begins ([`Frame::rests_since`]).
 struct Since {
+    verdicts: usize,
     escalations: usize,
     marks: usize,
     again: Rests<usize>,
@@ -599,6 +601,7 @@ struct Since {
 impl Frame {
     fn here(&self) -> Since {
         Since {
+            verdicts: self.recorded.verdicts.len(),
             escalations: self.recorded.escalations.len(),
             marks: self.recorded.marks.len(),
             again: self.again,
@@ -609,12 +612,22 @@ impl Frame {
     /// the held readings asked for again, whose record stands with their
     /// first asker.
     fn rests_since(&self, since: &Since) -> Rests<bool> {
-        let unread = |m: &Mark| m.candidate().is_some_and(|(read, _)| !read.answered());
-        let marks = self.recorded.marks.get(since.marks..).unwrap_or_default();
+        let Recorded {
+            verdicts,
+            escalations,
+            marks,
+        } = &self.recorded;
+        let open = LeftOpen::over(
+            verdicts.get(since.verdicts..).unwrap_or_default(),
+            escalations.get(since.escalations..).unwrap_or_default(),
+            marks.get(since.marks..).unwrap_or_default(),
+        );
         Rests {
-            escalated: self.recorded.escalations.len() != since.escalations
-                || self.again.escalated != since.again.escalated,
-            unread: marks.iter().any(unread) || self.again.unread != since.again.unread,
+            escalated: open.escalated.is_some() || self.again.escalated != since.again.escalated,
+            unread: open.unread.is_some()
+                || open.undecided.is_some()
+                || open.unanswered
+                || self.again.unread != since.again.unread,
         }
     }
 }
@@ -1480,6 +1493,9 @@ fn push_mark(site: Site, item: MarkItem) {
 /// there. "Not certainly clear" is no yes, and a search that can say no
 /// more answers through [`screen_candidate`].
 ///
+/// A question inside `work` that ended without an answer on no margin
+/// ([`unanswered`]) counts as such a candidate does.
+///
 /// An unread candidate is a question left undecided with no escalation to
 /// say so. Handed on by a wide leaf's boxes alone, its name is what says the
 /// leaf did not decide it, and the leaf is split (`editor_core::drive`).
@@ -1743,8 +1759,8 @@ pub fn undecided_in<R>(work: impl FnOnce() -> R) -> (R, Option<Undecided>) {
     (out, (!left.is_empty()).then_some(Undecided(left)))
 }
 
-/// **Whether a run rests on anything undecided**, beside its value: an
-/// escalation, or a candidate left unread. The run records in the frame open
+/// **Whether a run rests on anything undecided**, beside its value: any of what
+/// [`LeftOpen`] holds. The run records in the frame open
 /// now as it would by itself, so a reading that several runs share is left
 /// once ([`leave_once`]), and each run that asks for it rests on what it left
 /// undecided, whichever asked first.
@@ -3891,7 +3907,59 @@ impl Mark {
     }
 }
 
+/// **What a record leaves open** ([`Recorded::left_open`]): the three ways
+/// that a question ends without an answer. ERROR-DESIGN E6 certifies over
+/// none of them.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+#[must_use = "a record that leaves something open certifies nothing"]
+pub struct LeftOpen {
+    /// The first margin that no sign was read of.
+    pub escalated: Option<Indeterminate>,
+    /// The search of the first candidate left with no answer on no
+    /// escalation ([`CandidateRead::Unread`]).
+    pub unread: Option<Site>,
+    /// The search of the first candidate left on an escalation
+    /// ([`CandidateRead::Undecided`]). The escalation may have been
+    /// superseded since, and the candidate's name is left.
+    pub undecided: Option<Site>,
+    /// Whether a question ended without an answer on no margin
+    /// ([`unanswered`]).
+    pub unanswered: bool,
+}
+
+impl LeftOpen {
+    /// Whether anything is left open.
+    #[must_use]
+    pub const fn any(&self) -> bool {
+        self.escalated.is_some()
+            || self.unread.is_some()
+            || self.undecided.is_some()
+            || self.unanswered
+    }
+
+    /// What a record leaves open, by its channels, for one that is not held
+    /// as a [`Recorded`]: a stretch of a frame, or a node's log.
+    pub fn over(verdicts: &[Verdict], escalations: &[Escalation], marks: &[Mark]) -> Self {
+        let left = |read| {
+            let of = |m: &&Mark| m.candidate().is_some_and(|(came, _)| came == read);
+            marks.iter().find(of).map(|m| m.site)
+        };
+        let unanswered = DoorRead::Unanswered.erased();
+        Self {
+            escalated: escalations.first().map(|e| e.source),
+            unread: left(CandidateRead::Unread),
+            undecided: left(CandidateRead::Undecided),
+            unanswered: verdicts.iter().any(|v| v.predicate == unanswered),
+        }
+    }
+}
+
 impl Recorded {
+    /// **What this record leaves open**: the one reading of it, whoever asks.
+    pub fn left_open(&self) -> LeftOpen {
+        LeftOpen::over(&self.verdicts, &self.escalations, &self.marks)
+    }
+
     /// Appends `other`'s channels after this record's, its marks placed
     /// after this record's verdicts.
     pub fn extend(&mut self, other: &Self) {
@@ -6756,6 +6824,57 @@ mod tests {
                 (end, MarkItem::Closed),
             ];
             assert_eq!(marks, standing[..if kept { 5 } else { 1 }], "{read:?}");
+        }
+    }
+
+    /// **A record is open in each of the three ways, alone and together**
+    /// ([`Recorded::left_open`]), and a candidate read clear over any one of
+    /// them is kept, with no answer ([`read_candidate`]). Red with any way
+    /// left out of the reading.
+    #[test]
+    fn a_record_says_each_way_that_it_is_open() {
+        const OUTER: SearchSite = SearchSite::new("outer_search", "the test's outer search");
+        const INNER: SearchSite = SearchSite::new("inner_search", "the test's inner search");
+        let b = band();
+        let mid = f64::midpoint(b.zero(), b.escalate());
+        for ways in 0..8u8 {
+            let [margin, candidate, question] = [1, 2, 4].map(|way| ways & way != 0);
+            let run = || {
+                decide(CandidateRow::First, Margin::of(1.0f64), b).unwrap();
+                if margin {
+                    decide(CandidateRow::Second, Margin::of(mid), b).unwrap_err();
+                }
+                if candidate {
+                    read_candidate(INNER, [0, 1], || (CandidateRead::Unread, ()));
+                }
+                if question {
+                    unanswered();
+                }
+            };
+            let bracket = Bracket::open();
+            run();
+            let log = bracket.finish();
+            let open = log.left_open();
+            assert_eq!(open.any(), ways != 0, "{ways}");
+            assert_eq!(open.escalated, log.escalations.first().map(|e| e.source));
+            assert_eq!(open.unread, candidate.then_some(INNER.0), "{ways}");
+            assert_eq!(
+                (open.undecided, open.unanswered),
+                (None, question),
+                "{ways}"
+            );
+
+            let bracket = Bracket::open();
+            read_candidate(OUTER, [2, 3], || (CandidateRead::Clear, run()));
+            let log = bracket.finish();
+            let named = log.marks.first().and_then(Mark::candidate);
+            let want = match (margin, candidate || question) {
+                (true, _) => Some(CandidateRead::Undecided),
+                (false, true) => Some(CandidateRead::Unread),
+                (false, false) => None,
+            };
+            assert_eq!(named.map(|(read, _)| read), want, "{ways}");
+            assert_eq!(log.left_open().any(), ways != 0, "{ways}");
         }
     }
 
