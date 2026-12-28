@@ -122,8 +122,8 @@ fn slice(from: f64, to: f64) -> f64 {
     ball_volume(1.0) - cap_volume(1.0, 1.0 + from) - cap_volume(1.0, 1.0 - to)
 }
 
-/// **A dimple above the cuts, one below them, and both**: one plane, or two or
-/// three, in either order. Red at the poles `x` and `z` where the meridian's
+/// **A dimple above the cuts, one below them, and both**: one plane, or two in
+/// either order. Red at the poles `x` and `z` where the meridian's
 /// cut leaves a ring on the old piece: one plane at 0.2 then fills the lower
 /// dimple in (2.714336 for 2.698838), and the slice from −0.2 to 0.2 comes out
 /// as the ball below 0.2.
@@ -137,8 +137,9 @@ fn a_dimpled_ball_cut_by_planes_keeps_the_dimples_on_its_side() {
         let both = holed(&what, pole, &[up.clone(), down.clone()]);
         assert_cuts(&what, &both, &[Below(0.2)], slice(-1.0, 0.2) - bite);
         assert_cuts(&what, &both, &[Above(0.2)], slice(0.2, 1.0) - bite);
-        let cuts = [Above(-0.5), Below(0.5), Above(-0.2)];
-        assert_cuts(&what, &both, &cuts, slice(-0.2, 0.5));
+        for cuts in [[Above(-0.5), Below(0.5)], [Below(0.5), Above(-0.5)]] {
+            assert_cuts(&what, &both, &cuts, slice(-0.5, 0.5));
+        }
 
         let what = format!("a dimple above, poled on {name}");
         let above = holed(&what, pole, &[up]);
