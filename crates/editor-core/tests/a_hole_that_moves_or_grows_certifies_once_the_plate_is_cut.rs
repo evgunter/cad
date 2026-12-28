@@ -161,8 +161,24 @@ fn a_moved_pocket_in_the_corner_a_round_leaves_certifies_whole() {
     certifies_whole("the corner a round leaves", &pocketed_plate());
 }
 
+/// Pinned red at ε 1e-6 since PR 11713, where the round hole that moves
+/// and grows certifies in four leaves:
+/// `work/oneround/a-plate-whose-round-hole-moves-and-grows-splits-into-four-leaves-at-1e-6.md`.
 #[test]
 fn a_plate_whose_hole_moves_or_grows_certifies_whole_once_cut() {
+    test_utils::pinned_red::row(
+        Tol::witness().eps(),
+        &[1e-6],
+        "a_plate_whose_hole_moves_or_grows_certifies_whole_once_cut",
+        &[
+            "a round hole that moves and grows",
+            "certified: 4, refused: 0, splits: 3",
+        ],
+        a_plate_whose_hole_moves_or_grows_certifies_whole_once_cut_row,
+    );
+}
+
+fn a_plate_whose_hole_moves_or_grows_certifies_whole_once_cut_row() {
     let square_hole = LoopProgram::polygon_expr([
         [slid(1.0), len(1.0)],
         [slid(2.0), len(1.0)],

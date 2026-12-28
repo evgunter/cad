@@ -7,7 +7,9 @@ opened: 2026-12-26
 closed: 2026-12-28
 priority: P0
 cost: M
+pr: 12076
 refs: [offset-axial-meters-a-tangent-planes-separation-whose-rounding-grows-like-a-root]
+branch: shell/smooth-joint-corner
 ---
 
 Found by DEMOS, from the tour's Klein bottle (`demos/tour/src/klein.rs`).
@@ -62,6 +64,13 @@ at the middle of the wall, in metres):
 
 Moving the flare or the wide rim's radius rolls the rounding again, and
 most cells tried here refuse.
+
+## Its band
+
+P0, raised from P2 by SHELL on 2026-12-26: a body turned from a profile
+with smooth joints is ordinary, shell is a normal verb, and whether it
+answers turns on how one rounding falls. No dimension that a user could
+name gets past it.
 
 ## Traced, and closed
 
