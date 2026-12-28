@@ -2992,3 +2992,5 @@ Since main asks an edge's rest at `f64` (PR 10220), bodies that finish on the ga
 2026-12-28 17:31Z **The cover at a reflex corner** (pole lane): both bodies pass at all three ε with no slack. A convex square corner's second line is a clip; a joint moves whole under a turn and is measured again; a vertex met on two lifts across a seam is one joint. Suites building; H.
 
 2026-12-28 17:38Z **Tier 3′ refuses an edge lying in a face at two tied vertices** (carry lane; a brick on its edge on a block's top, 8 of 8 poses at three ε, by `census::self_ties`'s sides; a drum as tangent outside the rim rests). So merge 6 lifts its refusal of a tie across two vertices, not of a vertex inside an edge, with that row on its own tree; the P1 row closes there.
+
+2026-12-28 17:40Z **Main's kernel job is red for any PR that edits geom-brep** (ac81a5ccb30): four new rows over the 1 s bar (10.2, 3.3, 2.0, 1.8 s hosted; slow on plain main here too) and one renamed row still named in the slow set. No test fails. PR 12049 mends the list. **PR 12046** had only those reds and is being compiled with main to merge.
