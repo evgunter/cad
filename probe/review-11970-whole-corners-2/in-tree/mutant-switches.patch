@@ -1,0 +1,100 @@
+diff --git a/crates/topo/src/corner_pass.rs b/crates/topo/src/corner_pass.rs
+index 49748121e76..943e23e54a4 100644
+--- a/crates/topo/src/corner_pass.rs
++++ b/crates/topo/src/corner_pass.rs
+@@ -84,7 +84,7 @@ pub(crate) fn sides_passed<E>(
+             let mut side = match ends[0] {
+                 Sign::Positive => PlaneSide::Above,
+                 Sign::Negative => PlaneSide::Below,
+-                Sign::Zero if from(rays.falls) => PlaneSide::Below,
++                Sign::Zero if from(rays.falls) != crate::probe_mut(2) => PlaneSide::Below,
+                 Sign::Zero => PlaneSide::Above,
+             };
+             // A horn between two edges along one ray holds no direction to
+@@ -140,7 +140,7 @@ pub(crate) fn left_between(
+             last = side;
+         }
+     }
+-    if kept.last() == Some(&next) {
++    if kept.last() == Some(&next) && !crate::probe_mut(1) {
+         kept.pop();
+     }
+     kept
+diff --git a/crates/topo/src/lib.rs b/crates/topo/src/lib.rs
+index ba1c328f495..32d5cae0bc6 100644
+--- a/crates/topo/src/lib.rs
++++ b/crates/topo/src/lib.rs
+@@ -2316,3 +2316,8 @@ mod revolved_notch_bodies;
+ mod share_nothing_rows;
+ #[cfg(test)]
+ mod stand_rows;
++
++/// Reviewer's switch: mutant `n` is on.
++pub(crate) fn probe_mut(n: u8) -> bool {
++    std::env::var("PROBE_MUT").is_ok_and(|v| v == n.to_string())
++}
+diff --git a/crates/topo/src/link.rs b/crates/topo/src/link.rs
+index 30e934d4968..abe4e07cdba 100644
+--- a/crates/topo/src/link.rs
++++ b/crates/topo/src/link.rs
+@@ -6735,6 +6735,8 @@ mod cone_oracle;
+ #[cfg(test)]
+ mod dir_fuzz;
+ #[cfg(test)]
++mod forms_probe;
++#[cfg(test)]
+ mod forms_rows;
+ #[cfg(test)]
+ mod oracle_rows;
+diff --git a/crates/topo/src/link/forms.rs b/crates/topo/src/link/forms.rs
+index e2614c33f5b..e22c83fcbbc 100644
+--- a/crates/topo/src/link/forms.rs
++++ b/crates/topo/src/link/forms.rs
+@@ -106,7 +106,7 @@ pub(crate) fn parting<T: Decide>(
+     // of its matrix: one that is zero by the matrices alone is so whatever the
+     // factors are.
+     let product = a_by.powi(2) * polar(a_cols, a_cols, normal)
+-        - (a_by * b_by) * polar(a_cols, b_cols, normal) * T::from_f64(2.0)
++        - (a_by * b_by) * polar(a_cols, b_cols, normal) * T::from_f64(if crate::probe_mut(3) { 1.0 } else { 2.0 })
+         + b_by.powi(2) * polar(b_cols, b_cols, normal);
+     // Half how far apart the extremes are: a sum of squares, and not the root of
+     // the mean's square less the determinant, which a wide box takes below zero.
+diff --git a/crates/topo/src/splitting/neighborhood.rs b/crates/topo/src/splitting/neighborhood.rs
+index 198914a40bd..377fd8de497 100644
+--- a/crates/topo/src/splitting/neighborhood.rs
++++ b/crates/topo/src/splitting/neighborhood.rs
+@@ -410,7 +410,7 @@ fn corner_passes<T: Decide>(
+         };
+         let on = normal.vec().cross(edge.get()).dot(plane.normal.get());
+         let lever = match reading {
+-            WallReading::Clear { reach, .. } => *reach,
++            WallReading::Clear { reach, .. } if !crate::probe_mut(6) => *reach,
+             _ => sector.seam,
+         };
+         geom_core::k_stats::decide_nonzero(
+diff --git a/crates/topo/src/splitting/rules.rs b/crates/topo/src/splitting/rules.rs
+index e608759d8e3..85a6abaa815 100644
+--- a/crates/topo/src/splitting/rules.rs
++++ b/crates/topo/src/splitting/rules.rs
+@@ -250,7 +250,7 @@ pub(super) fn apply_rule_a<T: geom_brep::ScalarLanes>(
+                 // Only a ruling that the plane holds can be the one it grazes.
+                 let inside = inside
+                     .iter()
+-                    .filter(|&&(_, side)| side == PlaneSide::On)
++                    .filter(|&&(_, side)| side == PlaneSide::On && !crate::probe_mut(4))
+                     .map(|&(ruling, _)| (ruling, sector.seam));
+                 let along = edges.into_iter().chain(inside);
+                 let reading = apex_reading(plane, &apex, along, extent, band).map_err(sliver)?;
+diff --git a/crates/topo/src/vertex_section.rs b/crates/topo/src/vertex_section.rs
+index 3384a4166c2..27b940053a4 100644
+--- a/crates/topo/src/vertex_section.rs
++++ b/crates/topo/src/vertex_section.rs
+@@ -589,7 +589,7 @@ impl<T: Decide> CornerAt<'_, T> {
+                             // plane is tangent to the face, and the entered
+                             // face's sine refuses the vertex as that.
+                             let on = place_in(p, outward.vec(), arc, at(ray), band);
+-                            crossed |= !matches!(on, Ok(On::Off | On::Out | On::Back | On::Ends));
++                            crossed |= if crate::probe_mut(5) { matches!(on, Ok(On::Inside)) } else { !matches!(on, Ok(On::Off | On::Out | On::Back | On::Ends)) };
+                         }
+                         PlaneSide::On
+                     }
