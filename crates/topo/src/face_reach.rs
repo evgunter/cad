@@ -2,7 +2,7 @@
 //! reading over a face divides its angular residuals by ([`face_extent`]),
 //! its cover's far distance ([`crate::cover::face_reach_from`]). The
 //! reaches along an axis and against a cone's axis are the cover's too
-//! ([`crate::cover::axial_range`], [`crate::cover::cone_face_reach`]).
+//! ([`crate::cover::axial_range`], [`crate::cover::cone_region_reach`]).
 
 use geom_core::{Band, Lever};
 
