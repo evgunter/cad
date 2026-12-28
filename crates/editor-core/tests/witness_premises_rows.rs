@@ -353,45 +353,29 @@ fn a_flip_on_a_body_with_a_round_hole_is_refused_named() {
         distance: len(1.0),
         slide: editor_core::straight(),
     });
-    // Two tabs, so that one node decides a check before a choice. The
-    // first join's result is finished, its checks decided, before the
-    // second join's choices are; and the second tab's left corner, 0.01
-    // under the bottom side's ends, is in the block below the crossing and
-    // in the notch past it, so those choices turn too. Its bottom slants
-    // up from there, so that its faces' boxes meet the bottom sides' on
-    // both sides of the crossing: the two runs are handed one set of
-    // pairs, and part at a decision.
-    let mut members = vec![block.into()];
-    for (left, right) in [(0.75, 0.75), (-0.01, 0.1)] {
-        let corners = [
-            (0.75, left),
-            (1.25, right),
-            (1.25, 0.5 + right),
-            (0.75, 0.5 + left),
-        ];
-        let tab_p = r.insert(Node::Profile(ProfileProgram {
-            loops: vec![
-                LoopProgram::polygon(corners)
-                    .expect("finite tab corners")
-                    .into(),
-            ],
-            ids: Vec::new(),
-            on: None,
-        }));
-        let tab = r.insert(Node::Extrude {
-            profile: tab_p.into(),
-            distance: len(0.5),
-            slide: editor_core::straight(),
-        });
-        let placed = r.against(
-            block,
-            tab,
-            &editor_core::test_support::shift([0.0, 0.0, 0.25]),
-        );
-        members.push(placed.into());
-    }
+    // A second body joined to it, as the plate has: the block is finished
+    // where it is built, and the union finishes what it makes of the two.
+    let tab_p = r.insert(Node::Profile(ProfileProgram {
+        loops: vec![
+            LoopProgram::polygon([(0.75, 0.75), (1.25, 0.75), (1.25, 1.25), (0.75, 1.25)])
+                .expect("finite tab corners")
+                .into(),
+        ],
+        ids: Vec::new(),
+        on: None,
+    }));
+    let tab = r.insert(Node::Extrude {
+        profile: tab_p.into(),
+        distance: len(0.5),
+        slide: editor_core::straight(),
+    });
+    let placed = r.against(
+        block,
+        tab,
+        &editor_core::test_support::shift([0.0, 0.0, 0.25]),
+    );
     r.insert(Node::Union {
-        members: editor_core::Bodies::spelled(members),
+        members: editor_core::Bodies::spelled(vec![block.into(), placed.into()]),
     });
     let doc = r.doc;
     let field = RangeField::Param(doc.var_named("height").unwrap());

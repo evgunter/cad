@@ -1248,12 +1248,30 @@ fn revalue_boss_union() {
 /// in each build: at the nominal one wall bulges within a plane, bends
 /// nowhere, and leaves the reach as the arm. Moved off that plane it is read
 /// by a bound of its bend, and the arm is a sixth of the reach.
+///
+/// The loft's finish adds three questions' steps, and twelve crossings more:
+///
+/// - **which control point of a net bounds a direction** (`OneNetRead::Pair`,
+///   its `Support` steps): the points tie at the nominal and part under the
+///   move, so the two builds compare other pairs from there on. Each step's
+///   own number moves, and none left unread stands in the moved build at the
+///   number that it had at the nominal;
+/// - **which end of an edge comes first** (`F73`), as `measured_web`'s
+///   ([`revalue_measured_web`]), on two edges;
+/// - **how far a sheet's piece is from a point** (`F74`,
+///   `topo::CurvedSideRead::Piece`): a distance found by a search has no form
+///   to re-value, so its steps are opaque.
 #[test]
 fn revalue_loft_prism() {
     let at_every = |count| PerRow {
         at_1e6: count,
         at_1e9: count,
         at_least: count,
+    };
+    let nets = PerRow {
+        at_1e6: 234,
+        at_1e9: 192,
+        at_least: 135,
     };
     holds(
         "loft_prism",
@@ -1265,8 +1283,11 @@ fn revalue_loft_prism() {
                 (
                     "geom_brep::ContactRead::Crossing",
                     PerRow::default(),
-                    at_every(8),
+                    at_every(20),
                 ),
+                ("geom_brep::OneNetRead::Pair", nets, PerRow::default()),
+                ("F73", at_every(2), PerRow::default()),
+                ("F74", PerRow::default(), at_every(52)),
             ],
             ..Owes::default()
         },

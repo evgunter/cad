@@ -118,5 +118,8 @@ fn the_corpus_runs_its_pinned_count_of_finishes() {
 /// in each of eleven more, and one more in kitchen_sink, axis_projection
 /// and blocks_on_one_floor, whose checks build at `Sym<f64>` a sweep that
 /// no node there takes.
+/// The checks of pin_in_bore then ask its pin and its housing where they
+/// stand, and build both at `Sym<f64>` for it: 314 -> 316. Main builds the
+/// two alike and finishes neither, so its own count did not move.
 #[cfg(debug_assertions)]
-const PINNED: u64 = 314;
+const PINNED: u64 = 316;

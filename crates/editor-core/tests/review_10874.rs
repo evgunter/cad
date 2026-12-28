@@ -356,11 +356,14 @@ fn answered(counts: geom_core::sym::SymCounts) -> [u64; 2] {
 ///
 /// The union's gate runs at its own node and is in that node's record, so a
 /// taker enters none of it. The counting is counted by hand, as its verdict on
-/// its own does. A union of the one body leaves the counting and nothing else;
-/// an intersect of it takes the union's pieces, which came finished, and leaves
-/// the same. And each leaf, no box of which moves the union, decides what the
-/// same leaf does with no reader, and what the two readers' records hold. Red
-/// where a taker enters the gate.
+/// its own does: it places the pieces, and all that it logs is what each move
+/// asks of the session box. A union of the one body leaves the counting and
+/// nothing else, and so does an intersect of the mirror. An intersect of the
+/// union itself takes its two pieces, so it reads how they stand as well, and
+/// places them once more; no check of a finish is on its log. And each leaf, no
+/// box of which moves the union, decides what the same leaf does with no
+/// reader, and what the two readers' records hold. Red where a taker enters the
+/// gate.
 #[test]
 fn a_drives_leaves_count_a_gate_once_at_its_union() {
     use editor_core::drive::MemoDial;
@@ -397,13 +400,30 @@ fn a_drives_leaves_count_a_gate_once_at_its_union() {
             });
             (readers, counting)
         });
-        assert!(counting.1.is_empty(), "a counting logs no gate");
+        let asked = |v: &geom_core::k_stats::Verdict| {
+            let box_ = [
+                geom_brep::SessionBoxRead::Reach.erased(),
+                geom_brep::SessionBoxRead::StoredReach.erased(),
+            ];
+            box_.contains(&v.predicate)
+        };
+        assert!(
+            counting.1.iter().all(asked),
+            "a counting logs no gate: {:?}",
+            counting.1
+        );
         let said = format!("mirrored {mirror}, the intersect first {intersect_first}");
-        for (left, log) in &readers {
-            assert_eq!(*left, counting.0, "{said}: the counting alone");
-            assert!(log.is_empty(), "{said}: a reader logs {}", log.len());
-        }
         let [union, intersect] = &readers;
+        assert_eq!(*union, counting, "{said}: the union leaves the counting");
+        if mirror {
+            assert_eq!(*intersect, counting, "{said}: so does the intersect");
+        } else {
+            let twice = [&counting.1[..], &counting.1].concat();
+            assert_eq!(intersect.1, twice, "{said}: it places the pieces again");
+            for (got, least) in intersect.0.into_iter().zip(counting.0) {
+                assert!(got > least, "{said}: {:?}", intersect.0);
+            }
+        }
         let (with, without) = (leaves(&doc), leaves(&bare));
         assert_eq!((with.len(), without.len()), (4, 4));
         for (with, without) in with.into_iter().zip(without) {
