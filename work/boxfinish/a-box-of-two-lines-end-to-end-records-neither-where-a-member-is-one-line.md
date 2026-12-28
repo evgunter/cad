@@ -45,6 +45,23 @@ answers. The record is what has to say one thing: that the two are one line, end
 to end, is of use only to a reader of the pose, and could be left off the record
 where no run is at stake, or be asked by a question of its own.
 
+## No document found that meets it (2026-12-27)
+
+Driven on dbc66e7f8f7 and 1737161dc4e at ε 1e-9, 8 or 16 leaves. None refuses a leaf as parted.
+
+- Two blocks end to end, unioned, and the union cut across: the joint moving along the line by ±1e-8, 1e-6 and 1e-3
+  certifies in one leaf.
+- The second block's side tilting or stepping off the first's line by the same amounts, this row's own pose: out of
+  leaves, a sliver (`PlaneEqRead::Parallel`, `PlaneEqRead::Offset`) or a flip at `bool_glue_pairs`. The boolean
+  compares the two faces' planes before the edges.
+- A slab sliding past another's corner, from 0.5, 1e-3 and 1e-6 m short of it, and cut across: certifies short of the
+  touch, and is out of leaves or flips across it.
+- A sketch with a vertex on a straight side is refused by the profile (`JunctionTurnWithinTolerance`).
+
+By reading, `topo`'s census and its check 9 ask `curve_pair::meet` off the log. The callers that log it are
+`splitting/section_loops.rs` `edges_clear`, `boolean/overlap.rs` `touches`, `face_boundary.rs`, `sweep`'s
+`loft/stacking.rs` and the profile's `meeting.rs`. No document was aimed at each.
+
 ## Done when
 
 The box of the least pair records what its members do or is left to a split, by
