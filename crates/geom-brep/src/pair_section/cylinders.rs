@@ -275,15 +275,6 @@ impl<T: Real> Section<T> {
             }
         }
     }
-
-    /// The lever a turn of the wall's rulings is read at: the least its
-    /// chart moves, a round wall's radius.
-    fn lever(self) -> geom_core::Lever<T> {
-        match self {
-            Self::Round(r) => geom_core::Lever::curvature_radius(r.get()),
-            Self::Oval(_, section) => crate::curvature_arm::section_arm(section),
-        }
-    }
 }
 
 /// The refusal of a pose with an elliptic wall that no reading here has.
@@ -598,10 +589,11 @@ impl<T: Decide> CylinderCylinderPose<T> {
         self.sizes().map(|sizes| sizes.map(geom_core::Size::get))
     }
 
-    /// The pair's curvature arm: the lesser of the walls' ([`Section::lever`]).
+    /// The pair's curvature arm: the lesser of the walls'
+    /// ([`crate::curvature_arm::cylinder_arm`]).
     fn lever(&self) -> geom_core::Lever<T> {
-        let [first, second] = self.sections.map(Section::lever);
-        first.min(second)
+        let arm = crate::curvature_arm::cylinder_arm;
+        arm(&self.first).min(arm(&self.second))
     }
 
     /// The axes as the operands store them (unit only to their
