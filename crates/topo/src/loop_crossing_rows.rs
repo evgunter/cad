@@ -1481,7 +1481,15 @@ fn a_spline_edge_touching_itself() {
     let (body, e) = lobes(2.0);
     let in_band = |why: &SelfMeetingUnread| matches!(why, SelfMeetingUnread::Escalated(_));
     undecided("the kiss", &body, &[Cell::Edge(e)], in_band);
-    a_door_leaves_it_open("the kiss", &body, e, in_band);
+    // A touch is a meeting to a door, where its place is decided.
+    let door = a_door_reads(&body, e);
+    let itself = crate::edges_apart::Met::Itself(e);
+    let refused = match &door {
+        Err(crate::edges_apart::HowEdgesMeet::Meet(met)) => *met == itself,
+        Err(crate::edges_apart::HowEdgesMeet::ItselfUnread(of, why)) => *of == e && in_band(why),
+        _ => false,
+    };
+    assert!(refused, "the kiss: {door:?}");
     let (body, e) = lobes(2.1);
     crosses("past it", &body, &[Cell::Edge(e)]);
     a_door_finds_it_across_itself("past it", &body, e);
