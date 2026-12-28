@@ -2,11 +2,12 @@
 id: a-walls-corner-of-two-arcs-at-a-tied-vertex-is-read-from-neither
 kind: issue
 title: A wall's corner of two arcs at a tied vertex is read from neither, so two rods whose slanted rims cross on their common ruling are refused
-status: open
+status: closed
 opened: 2026-12-28
 priority: P2
 cost: E
 branch: embedgate/rim-corner-of-two-arcs
+closed: 2026-12-28
 ---
 
 ## Finding
