@@ -508,13 +508,7 @@ impl<T: Real> PeriodicNurbs3<T> {
     fn writes(&self) -> impl FnOnce(&mut Content) {
         |to| {
             to.scalars(self.knots.iter().copied());
-            to.scalars(
-                self.control
-                    .iter()
-                    .flat_map(|p| [p.x, p.y, p.z])
-                    .collect::<Vec<_>>()
-                    .into_iter(),
-            );
+            to.scalars(self.control.iter().flat_map(|p| [p.x, p.y, p.z]));
             self.period.write_content(to);
             to.word(u64::from(self.flipped));
         }

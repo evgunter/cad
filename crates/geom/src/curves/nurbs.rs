@@ -730,13 +730,11 @@ macro_rules! nurbs_curve {
             /// points and its weights.
             pub(crate) fn content(&self) -> u128 {
                 *self.memo.content.get_or_init(|| {
-                    Content::digest::<Self>("a spline", |to| {
+                    Content::digest(concat!("a spline, ", stringify!($dim)), |to| {
                         self.knots.structure().hash(to);
                         to.scalars(self.knots.values().iter().copied());
                         to.scalars(self.weights.values().iter().copied());
-                        for p in &self.control {
-                            $(p.$c.write_content(to);)+
-                        }
+                        to.scalars(self.control.iter().flat_map(|p| [$(p.$c),+]));
                     })
                 })
             }
@@ -1644,8 +1642,8 @@ macro_rules! nurbs_curve {
             /// ([`Self::span_sups`], [`Self::span_infs`]).
             fn span_speeds(&self, (index, cell): &(usize, SpeedCell<T>)) -> Option<SpanSpeeds<T>> {
                 let of = |to: &mut Content| {
-                    to.word(u64::from(self.speed_spans().rational));
-                    self.window_values(*index).into_iter().flatten().for_each(|x| x.write_content(to));
+                    (self.speed_spans().rational, self.knots.degree()).hash(to);
+                    to.scalars(self.window_values(*index).into_iter().flatten());
                 };
                 session_memo(cell, "span_speeds", of, || {
                     let pieces = self.cut_span(*index)?;

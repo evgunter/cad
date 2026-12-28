@@ -392,7 +392,7 @@ impl Cost {
 /// An identity that no other entry has: a cell's.
 pub(crate) fn fresh_id() -> u128 {
     static NEXT: AtomicU64 = AtomicU64::new(0);
-    let mut cell = Content::of::<()>("a cell");
+    let mut cell = Content::of("a cell");
     cell.word(NEXT.fetch_add(1, Ordering::Relaxed));
     cell.bits()
 }
@@ -426,7 +426,7 @@ impl<V> Held<V> {
         content: impl FnOnce(&mut Content),
         work: impl FnOnce() -> V,
     ) -> Self {
-        let (value, cost) = Cost::of(work, || Content::digest::<V>(what, content));
+        let (value, cost) = Cost::of(work, || Content::digest(what, content));
         Self { value, cost }
     }
 

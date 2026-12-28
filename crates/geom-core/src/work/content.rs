@@ -24,22 +24,24 @@ impl Content {
     // work-bound: unspendable — no loop: a digest's factor, odd so that a step loses nothing
     const FACTOR: u128 = 0x9e37_79b9_7f4a_7c15_f39c_c060_5ced_c835;
 
-    /// The input of the function `what` at the type `V`.
-    pub(super) fn of<V>(what: &str) -> Self {
+    /// The input of the function `what`.
+    pub(super) fn of(what: &str) -> Self {
         let mut c = Self(Self::START);
-        for part in [what, core::any::type_name::<V>()] {
-            c.write_usize(part.len());
-            c.write(part.as_bytes());
-        }
+        c.text(what);
         c
     }
 
-    /// **The digest of what `write` writes**, for the function `what` at
-    /// the type `V`: for an input that many kept results share (a spline's
+    /// A text, behind its length.
+    fn text(&mut self, text: &str) {
+        self.write_usize(text.len());
+        self.write(text.as_bytes());
+    }
+
+    /// **The digest of what `write` writes**, for the function `what`: for an input that many kept results share (a spline's
     /// net), which each then writes as these two words.
     #[must_use]
-    pub fn digest<V>(what: &str, write: impl FnOnce(&mut Self)) -> u128 {
-        let mut c = Self::of::<V>(what);
+    pub fn digest(what: &str, write: impl FnOnce(&mut Self)) -> u128 {
+        let mut c = Self::of(what);
         write(&mut c);
         c.bits()
     }
@@ -51,10 +53,15 @@ impl Content {
         self.0 = mixed ^ (mixed >> 71);
     }
 
-    /// A list of scalars, behind its length.
-    pub fn scalars<T: Real>(&mut self, xs: impl ExactSizeIterator<Item = T>) {
-        self.write_usize(xs.len());
-        xs.for_each(|x| x.write_content(self));
+    /// A list of scalars, behind their scalar's name and before its length.
+    pub fn scalars<T: Real>(&mut self, xs: impl Iterator<Item = T>) {
+        self.text(T::NAME);
+        let mut n = 0;
+        for x in xs {
+            x.write_content(self);
+            n += 1;
+        }
+        self.write_usize(n);
     }
 
     /// The 128 bits.
@@ -109,29 +116,35 @@ mod tests {
     use std::collections::BTreeSet;
 
     /// Every input here writes a digest of its own: the function's name,
-    /// the type, a word's place, a list's end, the sign of a zero and an
+    /// the scalar, a word's place, a list's end, the sign of a zero and an
     /// enclosure's decoration are all in it. Red where one is left out.
     #[test]
     fn inputs_that_differ_write_digests_that_differ() {
         let lists = |a: &[f64], b: &[f64]| {
-            let mut c = Content::of::<f64>("f");
+            let mut c = Content::of("f");
             c.scalars(a.iter().copied());
             c.scalars(b.iter().copied());
             c.bits()
         };
+        let interval = |x: f64| {
+            let mut c = Content::of("f");
+            c.scalars([Interval::from_f64(x)].into_iter());
+            c.bits()
+        };
         let point = |x: Interval| {
-            let mut c = Content::of::<f64>("f");
+            let mut c = Content::of("f");
             x.write_content(&mut c);
             c.bits()
         };
         let all = [
-            Content::of::<f64>("f").bits(),
-            Content::of::<f64>("g").bits(),
-            Content::of::<f32>("f").bits(),
+            Content::of("f").bits(),
+            Content::of("g").bits(),
+            interval(1.0),
             lists(&[], &[1.0, 2.0]),
             lists(&[1.0], &[2.0]),
             lists(&[1.0, 2.0], &[]),
             lists(&[2.0], &[1.0]),
+            lists(&[1.0], &[]),
             lists(&[0.0], &[]),
             lists(&[-0.0], &[]),
             point(Interval::from_f64(4.0).sqrt()),

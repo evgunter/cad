@@ -726,18 +726,14 @@ impl<T: Real> NurbsSurface<T> {
     /// weights.
     pub(crate) fn content(&self) -> u128 {
         *self.content.get_or_init(|| {
-            Content::digest::<Self>("a spline surface", |to| {
+            Content::digest("a spline surface", |to| {
                 for knots in [&self.knots_u, &self.knots_v] {
                     knots.structure().hash(to);
                     to.scalars(knots.values().iter().copied());
                 }
                 to.scalars(self.weights.values().iter().copied());
                 [self.written.u, self.written.v].hash(to);
-                for p in &self.control {
-                    [p.x, p.y, p.z]
-                        .into_iter()
-                        .for_each(|x| x.write_content(to));
-                }
+                to.scalars(self.control.iter().flat_map(|p| [p.x, p.y, p.z]));
             })
         })
     }

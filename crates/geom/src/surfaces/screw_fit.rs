@@ -994,9 +994,7 @@ pub(super) fn write_motion<T: Real>(s: &SweptByScrew<T>, to: &mut Content) {
     let frame = &s.screw.frame;
     let (o, a, u, v) = (frame.origin(), frame.axis(), frame.u_ref(), frame.v_ref());
     let turned = [a.x, a.y, a.z, u.x, u.y, u.z, v.x, v.y, v.z];
-    ([o.x, o.y, o.z, s.screw.climb, s.rise].into_iter())
-        .chain(turned)
-        .for_each(|x| x.write_content(to));
+    to.scalars(([o.x, o.y, o.z, s.screw.climb, s.rise].into_iter()).chain(turned));
 }
 
 impl ScrewNet {
@@ -1010,13 +1008,7 @@ impl ScrewNet {
         let of = |to: &mut Content| {
             let (a, b) = self.slack;
             write_motion(&self.of, to);
-            to.scalars(
-                self.section
-                    .iter()
-                    .flat_map(|&(x, y)| [x, y])
-                    .collect::<Vec<_>>()
-                    .into_iter(),
-            );
+            to.scalars(self.section.iter().flat_map(|&(x, y)| [x, y]));
             to.word(self.spans as u64);
             to.scalars([self.theta, self.centre].into_iter());
             to.scalars([self.net_sup, self.skew, a, b].into_iter());
