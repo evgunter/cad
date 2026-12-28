@@ -908,13 +908,13 @@ fn a_plate_opens_beside_a_tower_at_its_hole() {
         &block(wide, deep, (0., 10.)),
         &block((20., 40.), (10., 30.), (-5., 40.)),
     );
-    let body = with(&plate, &block((12., 20.), (12., 28.), (5., 30.)));
+    let body = with(&plate, &block((12., 20.), (15., 25.), (5., 30.)));
     let top = face(&body, [3., 3., 10.], [0., 0., 1.]);
     for t in WALLS {
         let round_the_hole = (20. + 2. * t).powi(2);
         let low = ((60. - 2. * t) * (40. - 2. * t) - round_the_hole) * (10. - t);
-        let tower = (8. - 2. * t) * (16. - 2. * t) * (20. - t);
-        let want = (60. * 40. - 400.) * 10. + 8. * 16. * 20. - low - tower;
+        let tower = (8. - 2. * t) * (10. - 2. * t) * (20. - t);
+        let want = (60. * 40. - 400.) * 10. + 8. * 10. * 20. - low - tower;
         let made = opens("a tower at a hole", &body, &[top], t, want);
         let found = kinds(&made);
         assert_eq!(found.len(), 3, "at {t}: {found:?}");

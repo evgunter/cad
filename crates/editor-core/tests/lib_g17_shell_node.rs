@@ -1094,7 +1094,8 @@ fn a_pocket_broken_out_keeps_its_walls_end_apart_from_the_rim() {
         };
         let block = prism(&mut r, rect((0.0, 6.0), (0.0, 4.0)), 3.0);
         let tool = prism(&mut r, rect((2.0, 4.0), (from, 3.0)), 1.5);
-        let down = editor_core::Frame::translation([0.0, 0.0, -0.5]);
+        let down =
+            geom_core::RigidMotion::translation(geom_core::Vec3::new(0.0, 0.0, -0.5)).unwrap();
         let tool = r.against(block, tool, &down);
         let cut = r.insert(Node::Subtract {
             from: block.into(),
