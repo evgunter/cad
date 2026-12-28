@@ -3232,10 +3232,10 @@ impl OpeningMode {
 
 /// The faces a shell opens, by name, and how its walls end beside them:
 /// what `Node.shell` takes. A closed shell takes `None`.
-#[pyclass(eq, frozen, module = "pncad")]
-#[derive(Clone, PartialEq)]
+#[pyclass(eq, hash, frozen, module = "pncad", from_py_object)]
+#[derive(Clone, PartialEq, Hash)]
 pub(crate) struct Opening {
-    inner: pncad::topo::Opening<pncad::topo::OpenFaces<d::StableName>>,
+    inner: pncad::topo::Opening<pncad::topo::OpenFaces<pncad::prelude::StableName>>,
 }
 
 #[pymethods]

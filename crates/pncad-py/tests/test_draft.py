@@ -249,7 +249,6 @@ class TestDraft(unittest.TestCase):
             box, Selector.of(FACES.seg(SegPat.tag(SegTag.Cap).side(CapEnd.End)))
         )
         for name, faces, z0, degrees, said in [
-            ("no_walls", [], 1.0, 2, "no wall was selected to draft"),
             ("pivot_misses_wall", walls[:1], 2.5, 2, "the neutral plane does not cross the side wall"),
             ("parallel_to_neutral", top, 1.0, 2, "the end cap"),
             ("angle", walls[:1], 1.0, 90, "is not below 90 degrees"),
@@ -259,6 +258,14 @@ class TestDraft(unittest.TestCase):
                 self.assertEqual((refusal.kind, refusal.inner_kind), ("draft", name))
                 self.assertIn(said, str(refusal))
                 self.assertIn("Recourse: ", str(refusal))
+
+    def test_a_draft_of_no_walls_is_not_written(self):
+        doc = Doc()
+        box = block(doc)
+        with self.assertRaises(EditError) as caught:
+            draft(doc, box, [], 1.0, 2 * deg)
+        self.assertEqual(caught.exception.variant, "selection_shape")
+        self.assertIn("Recourse: name at least one face", str(caught.exception))
 
     def test_a_stale_wall_and_a_name_of_no_face_refuse_as_for_any_verb(self):
         doc = Doc()

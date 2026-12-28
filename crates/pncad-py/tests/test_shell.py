@@ -327,7 +327,7 @@ class TestRefusals(unittest.TestCase):
         box = blank(doc, L, H)
         with self.assertRaises(EditError) as caught:
             doc.apply(DocEdit.set_shell_open(box, box, None))
-        self.assertEqual(caught.exception.kind, "set_shell_open_on_non_shell")
+        self.assertEqual(caught.exception.variant, "set_shell_open_on_non_shell")
 
 
 if __name__ == "__main__":

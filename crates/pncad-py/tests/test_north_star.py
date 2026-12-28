@@ -4523,7 +4523,7 @@ class TestNamedGapsAreStillGaps(unittest.TestCase):
                 "set_constraints", "set_drawn_on", "set_label", "set_loft_sections",
                 "set_members",
                 "set_param", "set_program",
-                "set_tolerance", "set_var_distribution", "set_var_unit",
+                "set_shell_open", "set_tolerance", "set_var_distribution", "set_var_unit",
                 "set_var_value", "set_yields", "update_reference",
             ],
         )

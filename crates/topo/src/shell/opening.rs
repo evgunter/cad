@@ -64,7 +64,7 @@ impl core::fmt::Display for OpeningMode {
 ///
 /// `F` is how a layer holds the faces, and holds at least one: keys or
 /// names in [`OpenFaces`], or a document's read of a selection.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Opening<F = OpenFaces<FaceKey>> {
     /// The faces opened.
     pub faces: F,
@@ -98,7 +98,7 @@ impl<K> Opening<OpenFaces<K>> {
 /// use topo::{FaceKey, OpenFaces};
 /// let none: OpenFaces<FaceKey> = OpenFaces::from([]);
 /// ```
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct OpenFaces<K>(Vec<K>);
 
 impl<K> OpenFaces<K> {
