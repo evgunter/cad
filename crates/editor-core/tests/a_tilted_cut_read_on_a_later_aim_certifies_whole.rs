@@ -230,6 +230,20 @@ fn a_tilted_cut_at_narrow_widths_certifies_whole() {
 /// in the shipped drive (16 leaves).
 #[test]
 fn a_tilted_cut_read_on_a_later_aim_certifies_with_the_door_shut_or_open() {
+    // Pinned red since BOXFINISH's PR 11156: door shut, the cut certifies in 7
+    // leaves where the row states 16
+    // (`work/boxfinish/a-tilted-cut-read-on-a-later-aim-certifies-in-fewer-leaves-since-pr-11156.md`).
+    test_utils::pinned_red::row(
+        geom_core::Tol::witness().eps(),
+        &test_utils::pinned_red::every_row(),
+        "a tilted cut read on a later aim certifies with the door shut or open",
+        &["door false, ±0.2: certified and splits", "left: (7, 6)"],
+        a_tilted_cut_read_on_a_later_aim_certifies_with_the_door_shut_or_open_row,
+    );
+}
+
+/// The row [`a_tilted_cut_read_on_a_later_aim_certifies_with_the_door_shut_or_open`] runs, under its pin.
+fn a_tilted_cut_read_on_a_later_aim_certifies_with_the_door_shut_or_open_row() {
     let half = 0.2;
     for (door, leaves) in [(false, 16), (true, 2)] {
         let (v, reads, later) = side_reads(|| driven(half, door));

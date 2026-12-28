@@ -1,42 +1,51 @@
 ---
 id: a-cut-by-a-tool-of-two-solids-that-touch-short-of-the-target-parts-over-a-box
 kind: issue
-title: A cut by a tool of two solids that touch just short of the target refuses a box as parted where the box is wider than the gap, though no member differs
-status: dispatched
+title: The names of a cut by a tool of overlapping solids move as the target does, since the tool is joined only where the target's box reaches the overlap
+status: open
 opened: 2026-12-27
 priority: P1
 cost: M
 ---
 
-**Found** driving poses for `tool_parts` (`crates/topo/src/boolean/nary.rs`), the twin of what
-`two-solids-reach-for-each-other-is-parted-where-the-line-they-touch-on-moves` closed.
+**Two faults were found here.** The box that parts though no member differs is
+`a-cuts-tool-is-joined-by-boxes-so-a-box-parts-where-no-member-differs` now. This row keeps the names.
 
-**The document.** Two wedges, (1.25, 1), (1.5, 0.5), (2, 1) and (1.25, 1.2), (2, 1), (1.5, 1.5), each 1 m long, touch along a
-line at `x = 2`, and are united. They are cut from a slab over `x` in [2 + gap, 5], `y` in [-0.5, 2], 6 m long. Every
-corner moves along `x` by `s`, so the two stand short of the slab by the gap at every member, and the cut removes nothing.
+**The document** (main f17056fb340). A bar over `x` in [0, 3], `y` in [0, 1], `z` in [0, 1], and a prism (2, 3), (2.6, 0), (4, 0),
+(4, 3) over `z` in [0.25, 1] overlap, and are assembled. They are cut from a block over `x` in [-1, end], `y` in [-0.5, 0.5],
+`z` in [-0.5, 1.5], which is 0.4 clear of the prism. With the end at 2.001 the block's box meets the prism's, the two are
+joined, and 2 of the cut's 51 names are for the prism's edge, where the bar's is meant. At 1.999 they are not joined, and the
+names are right. With the prism over `z` in [0, 1], 4 are. `tool_parts` (`crates/topo/src/boolean/nary.rs`) joins two solids
+only where their boxes meet in the target's.
 
-| gap | `s` ± 1e-6 | ± 1e-5 | ± 1e-3 |
-|---|---|---|---|
-| 1e-7 | parted | parted | parted |
-| 1e-5 | certifies | parted | parted |
-| 1e-4 | certifies | certifies | parted |
+**Before PR 11914** (main c5a3ad92638) 9 of the 51 moved, and a drive over the block's end at 2.0001 ± 1e-3 certified one leaf
+over members with other names. On main since, none of 120 documents of this kind certifies over such a member.
 
-In one leaf, at the default ε. Each parted leaf names `solid_pair_meets_at`.
+## Joining them wherever the target is was tried, and does not pay (PR 11981, closed unmerged)
 
-**Why, by reading.** `tool_parts` asks whether the boxes of two of the tool's solids meet in the target's
-(`SolidPairs::meet_at`). The nominal's do not, and the box's do, so the box alone reads how the two stand and leaves what it
-decided.
+Near and far agreed then, on the wrong names, and cuts were lost. A joined solid's face has a new outline, and the cut may not
+be able to read it, though the target meets only the part that it could read before. A ball of radius 1 at the origin with
+something through one side, 7 tools, 2 orders, 7 targets each: **main builds 90 of 98, and the PR 62**. None was gained, and the
+62 have the same volumes. Lost of 7 targets, in each order:
 
-**What a cure owes.** The pair read as a candidate, clear where it is apart or touches, as in `refuse_overlaps`. Two things
-differ here. An overlap does not refuse: it joins the two solids, and the fold unites them. A pair that cannot meet in the
-target overlaps nowhere in it, so a member that never asks cuts by each of the two and removes the same material. That is
-the argument for the material, and the names and records of the two roads are not compared. And a pair that is not decided
-is let go where the two share no more than a sheet of the target (`SolidPairs::within`), so its name stays and splits the
-leaf.
+| Second solid | Lost | Word |
+|---|---|---|
+| a rod along `x`, its axis at `y` = 0.1 | 4 | `FallbackExtentUnsupported` |
+| a rod along `x`, its axis at `y` = 0.2, `z` = 0.1 | 4 | the same |
+| a rod along `z`, its axis at `x` = 0.1 | 3 | the same |
+| a wedge | 3 | `SectionLoopMixed` |
 
-**Beside it, not driven to a parting.** A group's pair that does not overlap skips its own union where the two boxes are
-apart (`SolidPairs::apart_by_boxes`). Tried: three bars over `x` in [0, 1], [0.5, 1.5] and [1 + gap, 2], the middle one
-through both, assembled and cut from a slab. The nominal does not build: no naming rule covers the seam where parts of a
-tool meet. A pose needs a tool of three solids whose cut is named.
+Main has the same limit once the target's box reaches the overlap
+(`a-cut-by-joined-solids-refuses-on-a-face-of-theirs-that-it-could-read-before`).
 
-**Done when** the table certifies in each cell, and the skip has a pose or an argument.
+Drawn tools of 3 to 5 solids, as the PR's review counted them: with rods and balls on whole and half numbers 185 of 4,639 cuts
+were lost, nearly all because the union itself refuses. One cut took 13.9 s where main takes no time.
+
+## What cures the names
+
+PRs 11316 and 11337 name each edge that a cut keeps of a joined tool by where it lies. On a trial merge of the two with main,
+the names of the document above and of three like it, in both orders of the solids, are right near and far, and the same: 0 of
+51 differ in all eight.
+
+**Done when** the two are on main, and a wider draw of such documents, near and far, finds no name that turns on where the
+target stands.
