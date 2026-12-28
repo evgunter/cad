@@ -398,9 +398,9 @@ embeds the `f64` geometry instead.
   reads its profile. The skin's structure is chosen on their value
   channel where they are points, and over a range is what every value
   shares, or a refusal. The walls are computed from the values, so a
-  seed rides to them. An arc section refuses at `Interval`
-  (`SplineError::CarrierWeightNotAPoint`), because an arc's weight is no
-  point there and the nominal may not stand for the box.
+  seed rides to them, and an arc's weight is an interval at `Interval`.
+  A wall's knots are points, so sections whose averaged knots are not
+  refuse there (`SplineError::CarrierKnotNotAPoint`).
 - **The sketch plane is exact**: a profile's placed coordinates are its
   own with `z = 0` (DESIGN `[variables.kinds]`), and a loft's later
   sections are carried by slides and spins at the scalar.
