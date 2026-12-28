@@ -2902,3 +2902,5 @@ Since main asks an edge's rest at `f64` (PR 10220), bodies that finish on the ga
 2026-12-28 14:26Z **PR 12034 frozen** at 623e2139b62 into the gate: `cut_apart` sets a half aside off the other face's own carrier, held to that half's fact (the ten of EMBEDCORNER's 108 results the gate refused). **Letter H, dual**, logged before the draw.
 
 2026-12-28 14:26Z **12034 drawn and with its two reviewers**, brief 12034.txt. Its author's question ruled: `tangent_side` and `halves_part` hold an uncut piece's place and depth within ε each and should sum them, the README's one distance; a P1 row, mended after 12034 in the form 12028 or 10599 gives it.
+
+2026-12-28 14:28Z **Drum ∪ the ring at its corner: main lost it, not 10438's merge.** The pair sharing vertex 11v3 alone was `Embedded` in 1,393 splits on main b077d375014 and is refused, `Departure`, at d07c30b2d78. The merge that lost it is being looked for, PR 9588 first; P1 row coming on its own tracker PR. 10438's reviews go on.
