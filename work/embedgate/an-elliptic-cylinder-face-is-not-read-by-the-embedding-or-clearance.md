@@ -4,7 +4,7 @@ kind: issue
 title: The embedding certificate and the clearance do not read an elliptic cylinder's face
 status: open
 opened: 2026-12-24
-priority: P2
+priority: P1
 cost: M
 ---
 
