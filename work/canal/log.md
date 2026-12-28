@@ -456,3 +456,10 @@ author's last runs are out.
 cures it if the cure is small. The other two reds are main's and filed under
 `work/green/`. The slow set passed. Hosted probes with `slow=true` wait for
 hours today (one of 07:46Z is queued still): run locally, or leave it to a gate.
+
+10:47Z. PR 10442 (band-fit) is in its gate at c4f4a58cb51: run 52277933235. (A
+push and a ready mark in one breath left the draft's run in place of the gate's;
+back to draft and ready again started it.) Its delta since 56fb816cd0a is read,
+`transform.rs`'s hand merge with it. PR 10408 (contact) is ready at 380a23c5d4c;
+its two merges and last commits are read, and its protocol row is drafted. It
+goes to main once 10442 is in.
