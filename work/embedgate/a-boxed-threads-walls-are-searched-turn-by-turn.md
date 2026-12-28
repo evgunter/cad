@@ -14,7 +14,7 @@ cost: M
 stored nets: both hold the strut as one column, equal pole for pole
 (`Wall::holds_column`). On a body held in ranges (`Interval`) two equal
 enclosures do not say that the numbers in them are equal, so it answers nothing
-of such a body (`ScrewNet::is_stated_in_points`), and its walls are searched turn
+of such a body (`one_number`), and its walls are searched turn
 by turn, as they were.
 
 What is known of such a strut is tier 3's certificate: it lies within ε of both

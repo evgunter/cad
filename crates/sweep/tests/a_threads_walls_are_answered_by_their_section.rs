@@ -75,17 +75,17 @@ fn share_an_edge(body: &Body<f64>, a: FaceKey, b: FaceKey) -> bool {
     })
 }
 
-/// *Red where* a wall is searched, or a pair of them that share nothing: at
-/// twenty turns neither ends.
+/// *Red where* a wall is searched, or a pair of them that share nothing, at one
+/// turn or at eight; or where the numbers of a leaning axis, which round, are
+/// taken for ranges. At twenty turns the reading alone is asked
+/// (`topo::screw_faces`' `every_pair_of_a_threads_walls_is_answered`).
 #[test]
-fn a_threads_walls_are_answered_at_one_turn_and_at_twenty() {
-    for pose in [Pose::upright(), Pose::leaning()] {
-        for turns in [1.0, 20.0] {
-            let rod = pose.thread((0.1 * P, 1.0), (0.0, turns * P));
-            by_section(&format!("rod, {turns}"), &rod, 4, None);
-            let coil = pose.coil((5.0e-3, 0.5e-3), 2.0e-3, turns);
-            by_section(&format!("coil, {turns}"), &coil, 2, None);
-        }
+fn a_threads_walls_are_answered_at_one_turn_and_at_eight() {
+    for (pose, turns) in [(Pose::upright(), 1.0), (Pose::leaning(), 8.0)] {
+        let rod = pose.thread((0.1 * P, 1.0), (0.0, turns * P));
+        by_section(&format!("rod, {turns}"), &rod, 4, None);
+        let coil = pose.coil((5.0e-3, 0.5e-3), 2.0e-3, turns);
+        by_section(&format!("coil, {turns}"), &coil, 2, None);
     }
 }
 

@@ -35,9 +35,26 @@ A round wire's one pair of walls takes 40 s of asks in one turn, and its flat en
 So a flat end against a wall costs about 3 s for each turn. A rod has eight such
 pairs.
 
+**The whole body, once the walls are answered by their section**
+(`topo::screw_faces`), optimised, one probe at a time but beside other builds:
+
+| body | turns | splits | seconds | of them in the asks |
+| --- | --- | --- | --- | --- |
+| rod | 1 | 0 | 13 | 12 |
+| rod | 6 | 0 | 125 | 120 |
+| rod | 20 | 0 | 892 | 875 |
+| spring of square wire | 1 | 0 | 35 | 33 |
+| spring of square wire | 6 | 0 | 271 | 261 |
+| spring of square wire | 20 | 0 | 1,344 | 1,313 |
+
+So the asks are all but a few per cent of what a thread costs, and from 6 turns to 20
+the rod's grow by seven times and the spring's by five, where the turns grow by a
+little over three. The 6 turns may have been
+slowed by what ran beside them, so no power is read off this.
+
 ## Next
 
 Trace where the time goes. First: whether a long edge is held against a long wall
 by boxes before anything is measured, or every span against every span; and
-whether one edge is asked again for each pair of faces that holds it. Then the
-whole body's time at 1, 6 and 20 turns, and whether main pays any of it today.
+whether one edge is asked again for each pair of faces that holds it. Then
+whether main pays any of it today.

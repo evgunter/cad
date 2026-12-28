@@ -52,6 +52,36 @@ fn m6() -> Vec<Piece> {
     outline(&at.map(|(r, h)| (r, h * P)))
 }
 
+/// `section`'s walls moved to a frame that is no coordinate one, off the
+/// origin: its numbers round, and its vectors are square only as far as they do.
+fn leaning(section: &[Piece]) -> (Frame<f64>, Vec<Piece>) {
+    let (u, w) = (
+        Vec3::new(2.0, 1.0, -2.0) / 3.0,
+        Vec3::new(2.0, -2.0, 1.0) / 3.0,
+    );
+    let frame = Frame::new(Point3::new(0.11, -0.07, 0.05), w, u);
+    let motion = frame.motion();
+    let moved = section.iter().map(|(curve, span)| {
+        let curve = match curve {
+            Curve3::Line(line) => {
+                let way = UnitVec3::new(
+                    motion.transform_vec(line.dir.get()),
+                    geom_core::test_support::StandIn::Reading,
+                    band(),
+                );
+                Curve3::line(motion.transform_point(line.origin), way.unwrap())
+            }
+            Curve3::Circle(circle) => {
+                let at = circle.frame().moved(&motion);
+                Curve3::Circle(geom::Circle::new(at, Size::fixture(circle.radius())))
+            }
+            _ => panic!("a section of lines and arcs"),
+        };
+        (curve, *span)
+    });
+    (frame, moved.collect())
+}
+
 /// Which curves of a section are held to the next in one point.
 #[derive(Clone, Copy, PartialEq)]
 enum Joined {
@@ -62,12 +92,21 @@ enum Joined {
     Round,
 }
 
-/// The walls that `climb` sweeps from `section` through `turns`.
+/// The walls that `climb` sweeps from `section` through `turns`, about the
+/// world's own `z`.
 fn swept(section: &[Piece], climb: f64, turns: f64, joined: Joined) -> Vec<ApproxSurface<f64>> {
-    let screw = Screw {
-        frame: Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        climb,
-    };
+    let upright = Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x());
+    swept_about((upright, section), climb, turns, joined)
+}
+
+/// The walls that `climb` sweeps from a section about `frame`'s axis.
+fn swept_about(
+    (frame, section): (Frame<f64>, &[Piece]),
+    climb: f64,
+    turns: f64,
+    joined: Joined,
+) -> Vec<ApproxSurface<f64>> {
+    let screw = Screw { frame, climb };
     let rise = climb.abs() * turns;
     let stated: Vec<_> = section
         .iter()
@@ -140,17 +179,27 @@ fn asked_at(r: f64, climb: f64) -> f64 {
 }
 
 /// **Every pair of a thread's walls, and each against itself, is answered**, at
-/// 1 turn and at 20, right-handed and left. Red where the climb at which the
-/// last wall runs on into the first is not found, or a strut is not read.
+/// 1 turn and at 20, right-handed and left, about a coordinate axis and about
+/// none. Red where the climb at which the last wall runs on into the first is
+/// not found, a strut is not read, or what the numbers of a leaning frame round
+/// to is taken for a stray.
 #[test]
 fn every_pair_of_a_threads_walls_is_answered() {
-    for (climb, turns) in [(P, 1.0), (P, 20.0), (-P, 1.0)] {
-        let walls = swept(&m6(), climb, turns, Joined::Round);
-        for (i, a) in walls.iter().enumerate() {
-            assert!(one_to_one(a), "{climb:e}, {turns} turns: wall {i}");
-            for (j, b) in walls.iter().enumerate().skip(i + 1) {
-                assert!(apart(a, b), "{climb:e}, {turns} turns: {i} and {j}");
-                assert!(apart(b, a), "{climb:e}, {turns} turns: {j} and {i}");
+    let upright = Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x());
+    let (frame, leant) = leaning(&m6());
+    for (what, about) in [
+        ("upright", (upright, &m6()[..])),
+        ("leaning", (frame, &leant[..])),
+    ] {
+        for (climb, turns) in [(P, 1.0), (P, 20.0), (-P, 1.0)] {
+            let what = format!("{what}, {climb:e}, {turns} turns");
+            let walls = swept_about(about, climb, turns, Joined::Round);
+            for (i, a) in walls.iter().enumerate() {
+                assert!(one_to_one(a), "{what}: wall {i}");
+                for (j, b) in walls.iter().enumerate().skip(i + 1) {
+                    assert!(apart(a, b), "{what}: {i} and {j}");
+                    assert!(apart(b, a), "{what}: {j} and {i}");
+                }
             }
         }
     }
@@ -326,6 +375,49 @@ fn an_arc_whose_ends_come_together_is_not_one_to_one() {
     assert!(one_to_one(&short(2.0 * far)[0]));
     assert!(!one_to_one(&short(0.5 * far)[0]));
     assert!(!one_to_one(&short(-0.1 * radius)[0]));
+}
+
+/// **A wall that a turn brings onto itself is not one-to-one**: an arc taller
+/// than the climb, which the next turn's copy of it crosses, and a line along
+/// the axis longer than the climb, which the copy runs over. On a climb that
+/// clears each, it is. Red where the copies are not asked.
+#[test]
+fn a_wall_that_meets_its_own_next_turn_is_not_one_to_one() {
+    let radius = 0.6 * P;
+    let bow = arc((5.0e-3, 0.0), radius, (-2.5, 2.5));
+    let up = line((5.0e-3, 0.0), (5.0e-3, 1.2 * P));
+    for section in [bow, up] {
+        for (climb, answered) in [(P, false), (-P, false), (1.5 * P, true)] {
+            let wall = &swept(core::slice::from_ref(&section), climb, 3.0, Joined::None)[0];
+            assert_eq!(one_to_one(wall), answered, "{climb:e}: {:?}", section.0);
+        }
+    }
+}
+
+/// **A wall held in ranges is not answered**: its climb is one of two
+/// neighbouring numbers, and what is equal to it is not known to be it. Red
+/// where the numbers are compared by their ends.
+#[test]
+fn a_wall_held_in_ranges_is_not_answered() {
+    let (curve, span) = &m6()[0];
+    let boxed = |climb: Interval| {
+        let lift = geom_core::lift::Stated(Interval::from_f64);
+        let stated = SweptByScrew {
+            screw: Screw {
+                frame: Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+                climb,
+            },
+            curve: curve.fixture_at(lift),
+            span: (point(span.0), point(span.1)),
+            rise: point(P),
+        };
+        let fit = screw_fit::fit_section(&stated, tol()).unwrap();
+        let spans = screw_fit::turn_spans(&stated.screw, stated.rise, fit.reach(), tol()).unwrap();
+        ApproxSurface::new(screw_fit::wall(&stated, &fit, spans).unwrap())
+    };
+    assert!(wall_of(&boxed(point(P))).is_some());
+    let range = Interval::from_bounds(P, P.next_up());
+    assert!(wall_of(&boxed(range)).is_none());
 }
 
 /// **A strut that the two faces do not share all of is not read**, where a

@@ -91,6 +91,10 @@ pub(crate) struct Asked<'a, T: Real> {
 
 /// A stored wall that states its screw.
 struct Wall<'a, T: Real> {
+    /// What the body states of it, whose numbers say whether the body is held in
+    /// points: lifted, the frame is squared again, and its vectors are ranges
+    /// about any axis but a coordinate one.
+    stated: &'a geom::SweptByScrew<T>,
     net: Arc<ScrewNet>,
     fit: &'a geom::NurbsSurface<T>,
 }
@@ -115,11 +119,19 @@ fn wall<'a, T: geom_brep::ScalarLanes>(of: Asked<'a, T>) -> Option<Wall<'a, T>> 
 }
 
 fn wall_of<T: geom_brep::ScalarLanes>(approx: &geom::ApproxSurface<T>) -> Option<Wall<'_, T>> {
-    let net = approx.screw_net()?;
-    net.is_stated_in_points().then_some(Wall {
+    let (stated, net) = (approx.screw()?, approx.screw_net()?);
+    // A range is not known to be the number that another is, nor its own copy.
+    let held_in_points = stated.same_motion(stated, one_number);
+    held_in_points.then_some(Wall {
+        stated,
         net,
         fit: approx.fit(),
     })
+}
+
+/// Whether both are one number, and that a point.
+fn one_number<T: geom_brep::ScalarLanes>(a: T, b: T) -> bool {
+    a.point_value().is_some_and(|a| b.point_value() == Some(a))
 }
 
 impl<T: geom_brep::ScalarLanes> Wall<'_, T> {
@@ -193,7 +205,7 @@ impl<T: geom_brep::ScalarLanes> Wall<'_, T> {
 
     /// Whether the column at `mine` is `other`'s at `theirs`, pole for pole.
     fn holds_column(&self, mine: SectionEnd, other: &Self, theirs: SectionEnd) -> bool {
-        let same = |a: T, b: T| a.point_value().is_some_and(|a| b.point_value() == Some(a));
+        let same = one_number::<T>;
         self.fit.control_counts().1 == other.fit.control_counts().1
             && self
                 .column(mine)
@@ -356,12 +368,10 @@ fn two<T: geom_brep::ScalarLanes>(
     strut: impl Fn(SectionEnd, SectionEnd) -> bool,
     band: Band,
 ) -> Option<bool> {
-    let same =
-        |a: Interval, b: Interval| a.point_value().is_some_and(|a| b.point_value() == Some(a));
-    let (stated, theirs) = (a.net.stated(), b.net.stated());
-    if !stated.same_motion(theirs, same) {
+    if !a.stated.same_motion(b.stated, one_number) {
         return None;
     }
+    let stated = a.net.stated();
     let (laid, near) = asked_for(a, b, band)?;
     let climb = stated.screw.climb;
     let ends = [SectionEnd::Start, SectionEnd::Stop];

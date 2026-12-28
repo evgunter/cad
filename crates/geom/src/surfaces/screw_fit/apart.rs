@@ -178,26 +178,6 @@ impl ScrewNet {
         })
     }
 
-    /// Whether every number that the net was read from is one number and no
-    /// range: two that are equal are then the same.
-    #[must_use]
-    pub fn is_stated_in_points(&self) -> bool {
-        let one = |x: Interval| x.point_value().is_some();
-        let v = |v: geom_core::Vec3<Interval>| one(v.x) && one(v.y) && one(v.z);
-        let (s, f) = (&self.of, &self.of.screw.frame);
-        let o = f.origin();
-        one(o.x)
-            && one(o.y)
-            && one(o.z)
-            && v(f.axis())
-            && v(f.u_ref())
-            && v(f.v_ref())
-            && one(s.screw.climb)
-            && one(s.rise)
-            && one(s.span.0)
-            && one(s.span.1)
-    }
-
     /// The curve and the screw that the wall is of, as enclosures.
     #[must_use]
     pub fn stated(&self) -> &super::SweptByScrew<Interval> {
