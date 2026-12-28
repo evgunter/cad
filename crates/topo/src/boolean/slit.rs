@@ -118,7 +118,8 @@
 //! name, whatever piece holds its midpoint. Where the carrier's place on
 //! the face is not read (a carrier against a spline face, or a spline or
 //! spiric carrier, that the face's surface neither clears along its
-//! whole length nor meets at isolated points only), an edge anything
+//! whole length nor meets at isolated points only, and that is not shown
+//! to meet a spline chart along one end at most), an edge anything
 //! relates to the face (an end on it, a crossing of its loops, a record
 //! of the pair) is taken to lie in it, and refuses where both its faces
 //! go into the face's material ([`EdgeInFaceGap::SplineFace`],
@@ -271,8 +272,9 @@ pub enum EdgeInFaceGap {
     /// (`work/atrest/the-census-cannot-record-a-curved-seat-between-two-solids.md`).
     PartsTouch,
     /// The face is a spline whose chart the curve × face table's arm does
-    /// not read meeting the edge's carrier at isolated points only: whether
-    /// the chart holds a piece of the carrier is not read
+    /// not read meeting the edge's carrier at isolated points only, nor is
+    /// it shown to meet it along one end at most: whether the chart holds a
+    /// piece of the carrier is not read
     /// ([`carrier_on_surface`]).
     SplineFace,
     /// The edge's carrier is not certified off the face's surface over its
@@ -2529,7 +2531,9 @@ fn chart_crosses<T: crate::props::AtRestPolicy>(
 /// and the one tried stands square between the outermost two ways from the
 /// line to the points off the end and to those of the end that are clear of
 /// the line. A plane that parts them from the line exists where the ways fit
-/// in half a turn, and then this one does. No other carrier is read.
+/// in half a turn, and then this one does, up to the band: where the points
+/// stand within some bands of every plane that would do, this one can read
+/// in the band, and the answer is no. No other carrier is read.
 fn chart_beside<T: Decide>(
     carrier: &geom::Curve3<T>,
     chart: &geom::NurbsSurface<T>,
@@ -6168,8 +6172,12 @@ mod beside_rows {
             (2.0, 2.0),
             (0.0, 3.0),
         ];
-        let net = crossed.map(|(x, z)| Point3::new(x, x, z)).to_vec();
-        assert!(beside(&foot, &chart(net)));
+        // Its outermost ways are half a turn apart, so the plane is square
+        // to them, on whichever side the chart stands.
+        for side in [1.0, -1.0] {
+            let net = crossed.map(|(x, z)| Point3::new(x, x, side * z)).to_vec();
+            assert!(beside(&foot, &chart(net)), "side {side}");
+        }
     }
 
     /// **Nothing is beside on a reading in the band**: a row off the end

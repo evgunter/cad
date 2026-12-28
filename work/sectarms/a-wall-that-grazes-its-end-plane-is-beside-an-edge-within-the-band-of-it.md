@@ -19,8 +19,14 @@ Measured on the function alone by the review of PR 11583: row heights
 (0, 11ε, 1 m), a metre apart along the plane, stay within ε of a circle's plane
 for 6.2e-5 m at ε 1e-9 and 2.0e-3 m at 1e-6; (−ε, 11ε, 11ε) for 0.17 m.
 
-No body reaches it. A loft that leaves its foot so flatly, with a cylinder or a
-block set in the foot's plane, refuses `SplineCrossingUnsettled`
+The same holds for a line within ε of the wall, past the end. At ε 1e-9, rows a
+metre apart at (0, 11ε, 1 m) keep within ε for 0.06 mm, and at
+(0, 11ε, 11ε, 11ε, 1 m) for 21 mm; the answer was yes for a line about 1 cm in.
+
+No body is known to reach it: the review drove 162 operations on lofts with flat
+feet, and at 1e-9 all refused, by one reader or another, with the rule or
+without it. A loft that leaves its foot so flatly, with a cylinder or a block set
+in the foot's plane, refuses `SplineCrossingUnsettled`
 before the parting is asked: `Floor` at eps 1e-7 and 1e-9, `Spent` (the
 `span_chart_boxes` cap) at 1e-6, 1e-11 and 1.37e-12. The row
 `a_loft_that_leaves_its_foot_flat_refuses_before_the_parting`

@@ -334,7 +334,8 @@ fn a_block_whose_edge_lies_inside_the_wall_refuses() {
 
 /// **A loft that leaves its bottom plane flat refuses a rod set in that
 /// plane at the crossing reader**, its walk at its floor or its cap by ε,
-/// before its rim's place on the wall is asked: within the band of the plane the wall runs a stretch past its end
+/// before its rim's place on the wall is asked: within the band of the
+/// plane the wall runs a stretch past its end
 /// (`work/sectarms/a-wall-that-grazes-its-end-plane-is-beside-an-edge-within-the-band-of-it.md`).
 #[test]
 fn a_loft_that_leaves_its_foot_flat_refuses_before_the_parting() {

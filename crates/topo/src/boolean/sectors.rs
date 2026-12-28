@@ -2938,7 +2938,8 @@ fn closed_reach<T: crate::props::AtRestPolicy>(
     for &face in faces {
         // question-mark: which — closed_reach names which face holds the reach.
         match super::slit::carrier_on_surface(body, curve.carrier(), curve.params(), face, band)? {
-            // On the chart's end or clear of it is not told apart.
+            // On the chart's end or clear of it is not told apart. No
+            // operation is known to reach an `EndOnly` here.
             super::slit::Placed::Unread(_) | super::slit::Placed::EndOnly => unread = true,
             super::slit::Placed::Off => {}
             // question-mark: which — closed_reach names which face holds the reach.
