@@ -94,6 +94,21 @@ pub(super) struct MeasureCells {
     cells: Vec<((usize, usize), CellMeasureQuotients<Interval>)>,
 }
 
+#[cfg(test)]
+std::thread_local! {
+    /// How often this thread read a face's area bounds ([`areas_bounded_by`]).
+    static AREAS_BOUNDED: core::cell::Cell<usize> = const { core::cell::Cell::new(0) };
+}
+
+/// How often `run` reads a rational face's area bounds
+/// ([`MeasureCells::area_bounds`]), which is once for each area it reads.
+#[cfg(test)]
+pub(super) fn areas_bounded_by(run: impl FnOnce()) -> usize {
+    let before = AREAS_BOUNDED.with(core::cell::Cell::get);
+    run();
+    AREAS_BOUNDED.with(core::cell::Cell::get) - before
+}
+
 impl MeasureCells {
     /// A restriction or a ratio that does not certify, or is not finite.
     const REFUSED_CUT: PropsError = PropsError::QuadratureUnsupported {
@@ -133,7 +148,7 @@ impl MeasureCells {
                     for iv in sv.window() {
                         let (c, w) = net.at(iu, iv);
                         points.push(c);
-                        ws.push(pt(w));
+                        ws.push(w);
                     }
                 }
                 let q = cell_measure_quotients(
@@ -202,6 +217,8 @@ impl MeasureCells {
         cells_u: &[SpanCell],
         cells_v: &[SpanCell],
     ) -> Result<Vec<(f64, f64, Interval)>, PropsError> {
+        #[cfg(test)]
+        AREAS_BOUNDED.with(|read| read.set(read.get() + 1));
         self.over(
             cells_u,
             cells_v,
@@ -407,29 +424,19 @@ pub(super) fn advance_block(b: &mut usize, cell_lo: f64, edges: &[f64]) {
     }
 }
 
-/// Cuts per axis in v under the rational lane's exact-v arm — one,
-/// the whole v extent being integrated exactly per column — and the
-/// round's `pieces` otherwise. One home for the loop's cut list and
-/// its cost.
-fn v_pieces(exact_v: bool, pieces: usize) -> usize {
-    if exact_v { 1 } else { pieces }
-}
-
 /// **A rectangle lane's cut lists at `round`**, per axis: the round's
-/// `pieces` in `u`, and in `v` the same or the exact-v arm's one
-/// ([`v_pieces`]), each knot-aligned ([`knot_aligned_cuts`]). The loop
-/// cuts on them and the round's cost counts their cells.
+/// `pieces` in `u` and in `v`, each knot-aligned ([`knot_aligned_cuts`]).
+/// The loop cuts on them and the round's cost counts their cells.
 pub(super) fn round_cuts(
     rect: PatchRect,
     knots: (&[f64], &[f64]),
-    exact_v: bool,
     round: usize,
 ) -> (Vec<f64>, Vec<f64>) {
     let (u0, u1, v0, v1) = rect.corners();
     let pieces = SPAN_INIT_PIECES << round;
     (
         block_aligned_cuts(u0, u1, pieces, knots.0),
-        block_aligned_cuts(v0, v1, v_pieces(exact_v, pieces), knots.1),
+        block_aligned_cuts(v0, v1, pieces, knots.1),
     )
 }
 
@@ -441,13 +448,12 @@ pub(super) fn round_cuts(
 pub(super) fn span_cell_cuts(
     (su, sv): ((f64, f64), (f64, f64)),
     knots: (&[f64], &[f64]),
-    exact_v: bool,
     round: usize,
 ) -> (Vec<f64>, Vec<f64>) {
     let pieces = SPAN_INIT_PIECES << round;
     (
         block_aligned_cuts(su.0, su.1, pieces, knots.0),
-        block_aligned_cuts(sv.0, sv.1, v_pieces(exact_v, pieces), knots.1),
+        block_aligned_cuts(sv.0, sv.1, pieces, knots.1),
     )
 }
 

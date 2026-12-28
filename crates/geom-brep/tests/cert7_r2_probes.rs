@@ -92,6 +92,7 @@ fn r2_ellipse_of_revolution_wall_through_the_storage_door() {
     });
     let approx = s;
     let cert = recertify_approx_at(&approx, tol, band()).unwrap();
+    let cert = cert.offset().unwrap();
     let worst = sampled_residual(&wall, approx.fit(), d);
     assert!(
         worst <= cert.hull_sup,

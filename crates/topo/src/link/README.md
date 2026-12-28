@@ -8,6 +8,83 @@ question is whether those sheets bound one material.
 Throughout, `l` is the *arm*, the length that a sign is read over in
 metres. `z` is the band's zero, and `K·z` its escalation.
 
+## A face's arcs (`arc`)
+
+A face's boundary passes `p` once or more: at one vertex or at several,
+or along an edge that holds `p` inside it. Each pass leaves `p` along one
+ray, with the face on its left about the outward normal, and comes back
+along another. The face's directions at `p` are *arcs* between those rays.
+
+> From each leaving ray an arc runs counterclockwise about the outward
+> normal to the first ray by which any pass comes back, at whichever
+> vertex.
+
+`arc::first_back` reads that end, for the faces of a link of real points
+(`face_piece`) and for a face held inside two edges (`ends_at_other`). What
+a corner spans between its own two edges is more than the face where
+another pass comes between them.
+
+**A ray that comes back along the leaving one is not ordered by its angle.**
+Two sides of one edge, and a slit's two edges round its tip, end the arc a
+full turn on. A cusp ends it there or at its start, by its bends (below).
+
+*Not yet*: two line edges on one segment are always read as a slit's, a
+full turn on. What orders them is the material about their line
+(`work/pointlink/two-line-edges-on-one-segment-are-always-read-as-a-slits.md`).
+
+**All of a face's arcs** (`arc::arcs`): one from each leaving ray. Each ray
+back ends exactly one, or the site refuses: two arcs that end at one ray
+would cover the directions before it twice. A face that holds `p` inside it
+has no arc and holds every direction. At a cone's apex the rays are rulings,
+taken by their parts square to the axis and turned about it.
+
+## How two arcs meet (`arc::line_on`)
+
+The tangent planes of two faces meet in a line. Where its two rays stand on
+an arc follows from the arc's two real ends, by the side of the other plane
+that each lies on (`arc::ends_by`):
+
+| The two ends | On the arc |
+|---|---|
+| On opposite sides | One ray, whatever the arc's width |
+| On one side | Neither ray under half a turn, both over it |
+| One in the plane | That end's own ray, and the other where the sweep goes past it |
+| Both in the plane | Both rays, as its ends; or, where the two ends are one ray, that ray, and the other inside a whole turn |
+
+The width is asked only where the ends do not say. So an arc in band of half
+a turn reads wherever its ends lie on opposite sides. The faces meet along a
+ray that stands on both arcs.
+
+*Why it holds.* A direction that turns through the plane goes from its
+positive side to its negative one along one ray, `m × n`, and back along the
+other, half a turn on. So an arc from the positive side to the negative one
+passes the first ray once more than the second, and with a width of at most
+one turn that is once and never.
+
+**First order only.** Two tangent planes that are one to the band have no
+line, and the caller reads that before it asks. An apex has no tangent plane,
+and the table does not read it.
+
+**The Boolean's pair search** (`boolean::pinch`) holds each pair of an
+operand's vertices to the arcs of a face that passes the point at both: it
+keeps a crossing where its ray is on an arc, and a coincidence where the two
+faces' arcs overlap, at the vertex that the arc ends at. A kept edge cuts the
+dropped face only where it runs inside an arc of it.
+
+*Not yet*:
+
+- a corner that spans more than its face is held to its arcs at first order
+  alone, and a plane face not at all against a cone's apex
+  (`boolean::pinch`);
+- a crossing that runs from an edge at one vertex to an edge at the other is
+  refused, `RunBetweenVertices`
+  ([row](../../../../work/pointlink/a-run-between-two-vertices-at-one-point-is-refused.md));
+- an edge's class beside such a face is read by the whole corner
+  (`vtxfac::cone_classes`,
+  [row](../../../../work/boxfinish/a-boolean-at-a-point-where-a-face-touches-itself-refuses-most-operations.md));
+- the check cuts its sectors at every ray of the link, and reads two of the
+  pieces at a time (`rest::crosses`).
+
 ## First order: the tangent cone (`rest::first_order`)
 
 Blow the point up: `q ↦ p + (q − p)/t`. As `t → 0` the faces tend to
@@ -242,9 +319,9 @@ at the first edge back that it meets (`ends_at_other`). Where the two edges
 are tangent it is the horn between them, read as a cusp corner's is.
 
 **A ring of horns** is a polygon in the cut. The other sectors by
-themselves have to bound one material. It must be convex, with its faces' normals
-all out of it (a *thorn* of material) or all into it (a *needle* of
-void).
+themselves have to bound one material. The polygon must be convex, with
+its faces' normals all out of it (a *thorn* of material) or all into it
+(a *needle* of void).
 
 - *At rest*: the other sectors read the ray decidedly outside their
   material for a thorn, and inside for a needle. The windings inside and
@@ -407,10 +484,9 @@ scale that its corner reaches.
   that plane only at `p`.
 - **`C` then lies in one region of the rest**, which has to be one
   material. The axis has to be outside it for a thorn, and inside for a
-  needle. With no other sector, a thorn rests and a needle refuses. With
-  no other sector, a thorn rests and a needle refuses. Decidedly the
-  other way is a crossing, as for a horn, and so is a whole plane with
-  rulings on both sides of it.
+  needle. With no other sector, a thorn rests and a needle refuses. Decidedly
+  the other way is a crossing, as for a horn, and so is a whole plane
+  with rulings on both sides of it.
 
 **Several nappes** are read two by two (`rest::rulings_against`). A
 point at angle `ψ` from the axis of `Cᵢ` is `l·sin(αᵢ − ψ)` inside it.
@@ -434,7 +510,7 @@ it.
 
 ## The chord reading: a curved face as its chord (`FaceSector::chord`)
 
-A cylinder or cone face lies along a line edge, and that edge lies in a
+A cylinder face, round or elliptic, or a cone face lies along a line edge, and that edge lies in a
 planar face `F`. Cut at `p`, the middle of the piece of edge being read,
 square to the axis. The face is an arc of radius `ρ` from `p` to a real
 point `q` of it, a distance `ℓ` away. Reading the side at `p` by the
@@ -448,6 +524,15 @@ starts the wrong way dips by at most `ρτ²/(2β)`, with `β` the slope of
 the radius. `q` is decided at `K·z`, which gives `β ≥ 2ρKz/ℓ²`, and so a
 dip of at most `z/(4K)`: inside the band. No other sheet of the edge may
 be between the arc and its chord (`chords_clear`).
+
+*An elliptic cylinder* is cut in an ellipse, which is convex, and no more
+of the circle is needed. Between `p` and `q` the arc is on one side of its
+tangent at `p`. So where the tangent reads zero, `|τ|·ℓ ≤ z`, the arc dips
+by at most `z`, inside the band. `ρ` is there the section's sharpest radius
+of curvature, and the arc covers half of it at the section's speed at `p`. That speed
+grows by an eighth at most along the arc, which so turns by nine sixteenths of
+a radian at most and does not come back, and `q` is a point of the wall about `ℓ` away
+(`geom_brep::round_section`).
 
 A cylinder is the same all along its ruling. A cone's sections scale
 about its apex, which `F` holds. So the reading holds where the apex is

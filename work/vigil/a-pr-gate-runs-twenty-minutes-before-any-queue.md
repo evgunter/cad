@@ -3,11 +3,12 @@ id: a-pr-gate-runs-twenty-minutes-before-any-queue
 kind: issue
 title: A PR's gate takes twenty minutes of running time with no queue at all, so the latency alarm cannot be reliably green
 opened: 2026-12-23
-status: review
+status: closed
 priority: P0
 cost: H
 branch: vigil/gate-long-pole
 pr: 9964
+closed: 2026-12-26
 ---
 
 The nightly's `PR CI latency (alarm)` reads the median wall-clock of a day's
@@ -156,15 +157,16 @@ any time. The first night to go by is one whose 24 hours all follow its merge,
 since earlier drafts carry no label. The last window is that day's, short of
 its first hours, and a quiet one: half the runs of the window above.
 
-## Where a run that did work spends it (2026-12-24)
+## Closed: 2026-12-26
 
-The 98 created between 12:50Z and 18:25Z that did work: 22.2 minutes at the
-median. 31 ran only `lint` (10.1), and the other 67 take
-26.0. Medians, minutes: 1.5 waiting for the filter's runner, 0.7 in the filter,
-18.4 from there to the last job's end (1.4 of it before the first job starts),
-1.1 waiting for `gate ok`'s runner.
+The scheduled nightly's alarm (run 51902506956) read 16.4 minutes at the median,
+p90 32.5, over 199 runs that did work in 24 hours. That is under its 20, on the
+first night whose 24 hours all follow the draft label. The 24 hours to 12-26
+18:28Z, a busier day, read 19.3 (p90 53.3, 288 runs), so the margin is thin: the
+alarm says when it is gone, and the repo's own 15-minute bar is not met by this.
 
-The job that ends last is `lint` in 47 of them (5.8 minutes, nearly all of it
-the gates step), `slow set` in 22 (20.3), `test (kernel)` in 16 (12.2) and the
-mesh budget meter in 5, which waits 12.5 for a runner. By runner minutes: slow
-set 22%, lint 19%, kernel tests 18%, mesh budget 13%.
+Four draft runs of the 24 hours carried no label (51876342191, 51761289927,
+51855069172, 51758213219). They ended in about a minute having run nothing, and
+a second reading of those hours gives a median of 16.6 with them and 16.7
+without. Why they had none was not
+looked for.

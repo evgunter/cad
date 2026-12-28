@@ -14,7 +14,7 @@ two cannot drift.
 Refusals are typed: every exception below carries its payload as
 ATTRIBUTES, never as prose to be parsed.
 
-Profile authoring is the PATHS lattice (`Open`, `PathOpen`,
+Profile authoring is the PATHS lattice (`start`, `Open`, `PathOpen`,
 `PathPoint`, `PathDirectedPoint`, `PathAngle`, `PathDirected`,
 the arrival builders, `Start`, `circle`,
 `circle_split`, `ellipse`, `rectangle`) plus the straight-segment shortcut
@@ -331,13 +331,17 @@ class ValidationFinding:
     PLACE ON THIS SURFACE WHERE A REFUSAL'S DISCRIMINANT CROSSES IN A
     SEQUENCE rather than as a scalar attribute. That is argued by the
     door's own shape and by nothing else: `Body.validate*` is the one
-    door that reports MANY refusals at once — `failure_count` has said
+    refusal that reports MANY faults at once — `failure_count` has said
     so since it was bound — so one `variant` string could only name one
     of them. Everywhere else a refusal reports a single fault and its
     word is a plain attribute. Read this as the exception it is, not as
     a second convention.
 
-    A frozen value with no constructor: findings come off a refusal.
+    `ImportReport.findings` holds the same values where nothing is
+    raised: what lies between two solids of an imported body.
+
+    A frozen value with no constructor: findings come off a refusal, or
+    off an import's report.
     Two that say the same thing compare equal; it does not hash.
 
     `variant` is which validator arm refused (`unrecorded_contact`,
@@ -385,10 +389,15 @@ class ValidationFinding:
       `(lo, hi)` in m³, read outward: the walk ran every face to its
       own stop and the bracket still holds zero, and the true volume
       lies in it. `None` on every other finding.
+    - `solids` — which two solids of an imported body the finding is
+      between: their places in `ImportReport.instances`, smaller first,
+      so `report.instances[finding.solids[0]].solid` is the file's
+      record of one. `None` on a finding that a refusal carries.
 
     No arena key crosses. A `Body` is an opaque handle, so WHICH face
-    or vertex a finding names stays in the kernel's own prose on the
-    exception's message; these words are what a caller acts on.
+    or vertex a refusal's finding names stays in the kernel's own prose
+    on the exception's message, and an import's finding says its two
+    solids; these words are what a caller acts on.
     """
 
     @property
@@ -409,6 +418,8 @@ class ValidationFinding:
     def ring_contact_kind(self) -> Optional[str]: ...
     @property
     def volume(self) -> Optional[tuple[float, float]]: ...
+    @property
+    def solids(self) -> Optional[tuple[int, int]]: ...
     def __eq__(self, other: object) -> bool: ...
 
 class ValidationError(PncadError):
@@ -601,7 +612,7 @@ class TessellateError(PncadError):
 
     `variant` is the refusing arm's tag —
     `invalid_chordal_tolerance`, `unsupported_nurbs_face`,
-    `unsupported_surface`, `unsupported_curve`, `domain_unread`, `missing_entity`,
+    `unsupported_curve`, `domain_unread`, `missing_entity`,
     `resolution_overflow`, `step_not_positive`, `certificate_exceeded`,
     `triangulation`, `self_touching_trim_loop` or `unresolved_winding`.
 
@@ -687,7 +698,7 @@ class StepImportError(PncadError):
     `unbanded_uncertainty`,
     `malformed_real`, `topology`,
     `assembly`, `adoption`, `not_yet_supported`, `build_escalated`,
-    `build_spent`, `assembly_spent`,
+    `build_spent`, `placements_crossed`, `uses_unplaced`, `assembly_spent`,
     `wall_column_structure`, `recognition_ambiguous`,
     `join`, `singularity_undecided`, `singularity_side_undecided`,
     `singularity_meet_unread`, `interpretation`, `placement`,
@@ -737,7 +748,9 @@ class SelectRefusal(PncadError):
     own typed refusal, crossing under its own name.
 
     `reason` is `in_band`, `tied_disagrees`, `unreadable`, `lean_unread`
-    (a face whose lean nothing bounds), `frame_refused` (a candidate's body could not be read into the
+    (a face whose lean nothing bounds), `turn_unread` (an edge whose turn
+    its body keeps no answer to), `no_turn_asked` (`GeomPred.edge_turn`
+    given an empty list), `frame_refused` (a candidate's body could not be read into the
     frame of the plane it is measured from), `not_a_plane`,
     `face_unresolved`, `not_a_length`, `bad_value`,
     `band`, `family` (`select` or `select_where` asked of a family
@@ -1084,7 +1097,8 @@ class FrameError(PncadError):
 
     `variant` is `degenerate_aim`, `degenerate_roll_reference`,
     `non_finite_aim`, `non_finite_roll_reference`, `underflowed_aim`,
-    `underflowed_roll_reference`, or `band`. WHICH input was refused is
+    `underflowed_roll_reference`, `band`, or `non_finite`, a number
+    that states no motion. WHICH input was refused is
     that word and nothing else: the tag is minted per input, so there
     is no second attribute spelling the same fact.
 
@@ -1298,9 +1312,10 @@ class RangeRefusal(PncadError):
     `evaluation_of_another_document` at the kernel's door; this door
     raises ValueError for it first.
 
-    From the nominal build: a node does not build, so there is no
-    build to prove an interval the same as (`witness_does_not_build`,
-    `node` and `cause`), or the build was stopped (`stopped`).
+    From the nominal build: a node does not build, or builds past a
+    question that no reading answers, so there is no build to prove an
+    interval the same as (`witness_does_not_build`, `node` and
+    `cause`), or the build was stopped (`stopped`).
 
     `derivation` (`cause`), `seed_is_not_the_analyzed_axis` (`lo`,
     `hi` and `analyzed`), `more_than_one_axis_varies` (`varying`) and
@@ -1524,6 +1539,9 @@ pi_rad: Final[AngleUnit]  # the half-turn, symbol `pi rad`: a NOTATION carried a
 class StartToken:
     """The type of `Start`, the bound entry as a value."""
 
+    def __call__(self, direction: Direction) -> StartArrives:
+        """`Start` with the direction `arc_onto` arrives along; the seam
+        is classified as every seam is."""
     def arrives_tangent(self) -> ArrivesTangentToken:
         """`Start` with the seam's tangent joint DECLARED: the kernel
         checks the arriving direction against `Start`'s own."""
@@ -1533,6 +1551,22 @@ class ArrivesTangentToken:
     tangent arrival. Every closer takes it: where the leg's data fix its
     end direction it is checked; `arc_onto` and the `Via` arrival take
     `Start`'s direction from it and close at the verb."""
+
+class Direction:
+    """A written direction: `toward(dx, dy)` or `angle(theta)`."""
+
+def angle(theta: Angle) -> Direction:
+    """The direction at `theta` from the profile's +x."""
+
+def toward(dx: float, dy: float) -> Direction:
+    """The direction of the ray `(dx, dy)`, kept exactly; only its ratio
+    is read."""
+
+class StartArrives:
+    """The type of `Start(direction)`, a closing target of `arc_onto`."""
+
+# A target of `arc_onto` that closes the loop.
+_OntoClose: TypeAlias = StartArrives | ArrivesTangentToken
 
 # A closing target: `Start`, with or without the seam's declaration.
 _Close: TypeAlias = StartToken | ArrivesTangentToken
@@ -1622,8 +1656,9 @@ class Stretched(Generic[_T]):
     """`Stretched(c, along, factor, winding, p)` — `ellipse_to`'s spec:
     the circle about `c` through the tip, stretched by `factor` along
     `along`, a direction of any length, ending at `p`. `p` must lie on that ellipse, and
-    is checked, never moved. A factor whose ellipse the tolerance reads
-    as a circle refuses: `arc_to` writes one."""
+    is checked, never moved. One that passes slightly off it can still
+    refuse at validation, where the next leg leaves at a shallow angle. A
+    factor may be as near 1 as you like, and 1 draws a circle's arc."""
 
     def __init__(
         self,
@@ -1679,14 +1714,10 @@ _Tangent: TypeAlias = Sweep | ArcLen
 _DirectedIncoming: TypeAlias = _Tangent | End[_Pt] | Radius
 
 class Open:
-    """The entry: nothing bound. A token, not a value you construct."""
+    """The entry of a chain whose first side is an arc that a fillet
+    trims, which names the chain's first point itself. Every other
+    chain begins with `start(p)`. A token, not a value you construct."""
 
-    @staticmethod
-    def at(p: tuple[Length, Length]) -> PathPoint: ...
-    @staticmethod
-    def angle(theta: Angle) -> PathAngle: ...
-    @staticmethod
-    def toward(dx: float, dy: float) -> PathAngle: ...
     @staticmethod
     def arc_fillet(spec: Center[_Pt], radius: Length) -> PathOpen: ...
     @overload
@@ -1789,27 +1820,6 @@ class PathViaArrivalStart:
     def angle(self, theta: Angle) -> ClosedLoop: ...
     def toward(self, dx: float, dy: float) -> ClosedLoop: ...
 
-class PathArcOnto:
-    """`arc_onto(p)`: the target bound, ONE director pending — it names
-    the arc's END tangent, and the departure is derived."""
-
-    @property
-    def step(self) -> AuthoredStep:
-        """The handle of the step the verb that produced this state
-        recorded: what `Doc.step` and `Doc.piece` bind."""
-    def angle(self, theta: Angle) -> PathDirectedPoint: ...
-    def toward(self, dx: float, dy: float) -> PathDirectedPoint: ...
-
-class PathArcOntoStart:
-    """`arc_onto(Start)`: the sharp seam, ONE director pending."""
-
-    @property
-    def step(self) -> AuthoredStep:
-        """The handle of the step the verb that produced this state
-        recorded: what `Doc.step` and `Doc.piece` bind."""
-    def angle(self, theta: Angle) -> ClosedLoop: ...
-    def toward(self, dx: float, dy: float) -> ClosedLoop: ...
-
 class PathPoint:
     """A plain point: position bound, no incoming carrier. There is
     nothing to inherit here, so `tangent` and `turn` are absent."""
@@ -1835,11 +1845,9 @@ class PathPoint:
         self, spec: Stretched[StartToken] | Stretched[ArrivesTangentToken]
     ) -> ClosedLoop: ...
     @overload
-    def arc_onto(self, target: tuple[Length, Length]) -> PathArcOnto: ...
+    def arc_onto(self, target: tuple[_Pt, Direction]) -> PathDirectedPoint: ...
     @overload
-    def arc_onto(self, target: StartToken) -> PathArcOntoStart: ...
-    @overload
-    def arc_onto(self, target: ArrivesTangentToken) -> ClosedLoop: ...
+    def arc_onto(self, target: _OntoClose) -> ClosedLoop: ...
     def arc_fillet(self, spec: _PointLeg, radius: Length) -> PathOpen: ...
     @overload
     def arc_fillet_arc(
@@ -1890,11 +1898,9 @@ class PathDirectedPoint:
         self, spec: Stretched[StartToken] | Stretched[ArrivesTangentToken]
     ) -> ClosedLoop: ...
     @overload
-    def arc_onto(self, target: tuple[Length, Length]) -> PathArcOnto: ...
+    def arc_onto(self, target: tuple[_Pt, Direction]) -> PathDirectedPoint: ...
     @overload
-    def arc_onto(self, target: StartToken) -> PathArcOntoStart: ...
-    @overload
-    def arc_onto(self, target: ArrivesTangentToken) -> ClosedLoop: ...
+    def arc_onto(self, target: _OntoClose) -> ClosedLoop: ...
     def arc_fillet(self, spec: _PointLeg, radius: Length) -> PathOpen: ...
     @overload
     def arc_fillet_arc(
@@ -1956,6 +1962,12 @@ class PathDirected:
     def arc_to(
         self, spec: End[StartToken] | End[ArrivesTangentToken] | _PointClose
     ) -> ClosedLoop: ...
+    @overload
+    def arc_onto(self, target: tuple[_Pt, Direction]) -> PathDirectedPoint:
+        """The arc to a point and the direction it arrives along, its
+        derived departure CHECKED against the bound direction."""
+    @overload
+    def arc_onto(self, target: _OntoClose) -> ClosedLoop: ...
     def arc_fillet(self, spec: _DirectedIncoming, radius: Length) -> PathOpen: ...
     @overload
     def arc_fillet_arc(
@@ -1985,6 +1997,11 @@ class PathDirected:
     ) -> ClosedLoop: ...
 
 Start: Final[StartToken]
+
+def start(p: tuple[Length, Length]) -> PathPoint:
+    """Starts a chain at `p`, its first vertex. Its first direction
+    follows it (`.angle`, `.toward`), or is the one a self-aiming leg
+    leaves along."""
 
 def circle(centre: tuple[_LengthArg, _LengthArg], radius: _LengthArg) -> ClosedLoop:
     """The whole circle as one step. Written in `Length`s it is drawn
@@ -2016,10 +2033,10 @@ def ellipse(
     `along`, and `b` across it, either the longer. Only the ratio of
     `along` is read, but its length is checked as a length in metres is:
     one within the tolerance of zero refuses, so write it near 1. It is one turn counterclockwise from the end of `a`, its
-    `Role.piece(0)`. Two semi-axes that the tolerance reads as equal
-    refuse, naming `circle`. Its arguments are read as `circle`'s are.
-    Not yet: a profile of an ellipse and another loop refuses, and so
-    does an `extrude`, a `revolve`, a `loft` or a `sweep` of one."""
+    `Role.piece(0)`. The two may be equal, and then it is a circle. Its arguments are read as `circle`'s are.
+    Not yet, unless the tolerance reads it as a circle: a profile of an
+    ellipse and another loop refuses, and so does an `extrude`, a
+    `revolve`, a `loft` or a `sweep` of one."""
 def rectangle(
     centre: tuple[_LengthArg, _LengthArg],
     width: _LengthArg,
@@ -2050,23 +2067,26 @@ class TraceTarget:
 
     @staticmethod
     def at_x(x: _LengthArg) -> TraceTarget:
-        """The point along the heading whose sketch `x` is `x`."""
+        """The point along the heading whose sketch `x` is `x`, for a
+        `line_to` alone. The piece's end has that `x`, to the bit. A
+        heading that meets it behind the pen, or outside the session box,
+        or never, refuses at `evaluate`, as does a pen standing on it."""
 
     @staticmethod
     def at_y(y: _LengthArg) -> TraceTarget:
-        """The point along the heading whose sketch `y` is `y`."""
+        """The same for the sketch's `y`."""
 
 _ChainTarget: TypeAlias = TraceTarget | StartToken | tuple[_LengthArg, _LengthArg]
 
 class Chain:
-    """A chain written step by step: start it with `Chain.at`; each
+    """A chain written step by step: start it with `Chain.start`; each
     method answers the chain with one more step. The document holds the
     steps as they are written, and checks them at `evaluate`: a step
     that cannot follow the one before it refuses there, and a chain
     that has not closed yet is unfinished (`Evaluation.unfinished`)."""
 
     @staticmethod
-    def at(x: _LengthArg, y: _LengthArg) -> Chain:
+    def start(x: _LengthArg, y: _LengthArg) -> Chain:
         """A chain starting at `(x, y)`."""
 
     def angle(self, theta: _AngleArg) -> Chain:
@@ -2281,6 +2301,78 @@ class TubeWindow:
     def arc(t0: _AngleArg, t1: _AngleArg) -> TubeWindow: ...
     def __repr__(self) -> str: ...
 
+class ScrewStance:
+    """The axis a screw sweep turns about, and how its section stands to
+    it."""
+
+    @staticmethod
+    def beside(axis: Pose2Def) -> ScrewStance:
+        """A closed profile beside the axis, in a plane that holds it: a
+        spring's wire. `axis` is a line in the profile's own coordinates,
+        as `Node.revolve`'s is, and never a piece of the profile itself,
+        which would touch it."""
+    @staticmethod
+    def around(axis: Pose2Def) -> ScrewStance:
+        """An open outline, a `Node.path`, in a plane that holds the
+        axis, whose end is its start moved along the axis by one climb:
+        the screw closes it about the axis into a threaded rod. `axis` is
+        a line in the path's own coordinates: its x or y axis, moved, and
+        never a piece of it."""
+    @staticmethod
+    def across(at: tuple[_LengthArg, _LengthArg]) -> ScrewStance:
+        """A closed profile in the plane square to the axis: a twisted
+        bar. `at` is where the axis crosses that plane, in the profile's
+        coordinates; the slots `across_x` and `across_y`."""
+    def __repr__(self) -> str: ...
+
+class SweepMotion:
+    """How a sweep's section moves (`Node.sweep`)."""
+
+    @staticmethod
+    def path(path: _Operand, heading: _AngleArg) -> SweepMotion:
+        """Along a path, carried rigidly without turning about it.
+
+        The path's start frame stands on the profile: its start at the
+        profile's origin, its start tangent along the profile's +z, and
+        its left, the side a counterclockwise turn bends toward, along
+        `heading` in the profile's plane (`Formula.zero("angle")` along
+        x, `Formula.turn_over(4)` along y). Each line leg extrudes the
+        section, each arc leg revolves it, and a corner turns it about
+        the corner.
+
+        A cusp, a section reaching across a turn's axis or not wholly
+        outside a corner's bend, and the chain sweep's other refusals
+        arrive as `kind` `path_sweep`, `place` naming the leg or
+        corner."""
+    @overload
+    @staticmethod
+    def screw(
+        stance: ScrewStance, climb: _LengthArg, turns: _ScalarArg, *, length: None = None
+    ) -> SweepMotion:
+        """Along a screw: turned about an axis as it rises along it, by
+        `climb` for each turn, over `turns` turns or until the body is
+        `length` long along the axis.
+
+        `stance` is the axis and how the section stands to it: a profile
+        beside the axis (`ScrewStance.beside`, a spring) or across it
+        (`ScrewStance.across`, a twisted bar), or a path around it
+        (`ScrewStance.around`, a threaded rod). `climb` is a signed
+        length: positive turns right-handed, negative left-handed.
+        `turns` is a positive number, whole or not, and `length` a
+        positive length; exactly one is given, and the document keeps
+        that one, so a change of the climb changes the other. Each is a
+        slot by its name. The flat ends are square to the axis.
+
+        A section that reaches the axis, a turn that meets the next, an
+        outline that does not close onto itself and the screw's other
+        refusals arrive as `kind` `screw_sweep`."""
+    @overload
+    @staticmethod
+    def screw(
+        stance: ScrewStance, climb: _LengthArg, turns: None = None, *, length: _LengthArg
+    ) -> SweepMotion: ...
+    def __repr__(self) -> str: ...
+
 class StationMove:
     """One move of a loft section's station: a slide along, or a spin
     about, one of the first section's own axes (`"x"`, `"y"` or `"z"`)
@@ -2347,19 +2439,21 @@ class LoftMatch:
     def __eq__(self, other: object) -> bool: ...
 
 class Frame:
-    """An ABSOLUTE placement: a linear part and a translation.
+    """An ABSOLUTE placement: a rotation and a translation.
 
     What a placement's pose reads back as (`SolvedPoses.pose`,
     `SolvedPoses.placement`, `PlacedInstance.placement`). No edit door takes one: a placement is
     written as its bundle of mates and values (`Placed`). The
-    constructors build a frame from its meaning rather than field by
-    field — a linear part is a MATRIX, and that is how a mirror or a
-    shear arrives by accident — to compare a read-back against. A
-    mirror is a construction (`Node.mirror`), never a frame.
+    constructors build a frame from its meaning, to compare a read-back
+    against, and each builds a rigid motion or refuses; its matrix is
+    read (`columns`) and never written. A mirror is a construction
+    (`Node.mirror`), never a frame.
     """
 
     @staticmethod
-    def translation(v: tuple[Length, Length, Length]) -> Frame: ...
+    def translation(v: tuple[Length, Length, Length]) -> Frame:
+        """The pure translation by `v`. A component that is not a
+        finite number raises FrameError, variant `non_finite`."""
     @staticmethod
     def rotate_then_translate(
         axis: tuple[float, float, float],
@@ -2372,8 +2466,10 @@ class Frame:
         The axis is DECIDED here: an axis of no definite direction raises EditError with tag
         `placement_axis`, naming the axis and its role, rather than
         building a frame that is refused later for not being
-        finite. A run whose tolerance forms no band to decide it in
-        raises FrameError with `variant` `band`."""
+        finite. An angle or a translation that is not finite raises
+        FrameError, variant `non_finite`. A run whose
+        tolerance forms no band to decide it in raises FrameError with
+        `variant` `band`."""
 
     @staticmethod
     def rotate_by_turns_then_translate(
@@ -2408,28 +2504,28 @@ class Frame:
     @property
     def origin(self) -> tuple[Length, Length, Length]:
         """The image of the coordinate origin — the Rust value's
-        `translation` field. Spelled `origin` because `translation` is
-        already this class's pure-translation constructor."""
+        own `origin`. `translation` is this class's pure-translation
+        constructor."""
 
     @property
     def determinant(self) -> float: ...
     def __eq__(self, other: object) -> bool: ...
 
-    # Equality is BIT-exact — Rust's `Frame::bit_eq`, crossing
+    # Equality is BIT-exact — Rust's `RigidMotion::bit_eq`, crossing
     # unchanged: a frame carries no epsilon, so `-0.0` keeps its own
     # identity rather than being folded into `0.0`. No `__hash__`: the
-    # kernel's `Frame` derives `PartialEq` and no `Hash`, and this
-    # class mirrors its derives.
+    # kernel's `RigidMotion` has no `Hash`.
 
 _MeasureRef: TypeAlias = tuple[NodeId | IndexedRead, str] | PoseDef | Var
 
 class MeasurePrimitive:
     """Which closed-form measurement a measure computes, and of which
-    two references.
+    references.
 
-    Four verbs: `distance` and `angle` are the geometric readings,
-    `gap` is CONTACT-DESIGN C5's signed mating gap, and `solids` counts
-    a body's solids. A clearance is not a measure but a requirement,
+    Five verbs: `distance` and `angle` are the geometric readings,
+    `gap` is CONTACT-DESIGN C5's signed mating gap, `diameter` is how
+    wide one round face or edge is, and `solids` counts a body's
+    solids. A clearance is not a measure but a requirement,
     `Node.clearance`.
 
     Each reference is a `(node, name)` pair: the entity's stable name
@@ -2485,10 +2581,19 @@ class MeasurePrimitive:
         inside a binder `solids(xs[k])` counts each member in turn. A
         reference that is no body refuses `slot_var_kind` at insert."""
 
+    @staticmethod
+    def diameter(of: tuple[NodeId | IndexedRead, str] | Var) -> MeasurePrimitive:
+        """The diameter of what is round — a `Length`: twice the radius
+        of a cylinder's or a sphere's face, or of a circular edge, whole
+        or a part of its turn. A face or an edge that is not round
+        refuses at `evaluate` (`measure_unsupported`), naming what it
+        is; a reference of another kind refuses `slot_var_kind` at
+        insert."""
+
     @property
     def verb(self) -> str:
-        """`distance`, `angle`, `gap` or `solids` — the same word this
-        primitive's refusals name themselves with."""
+        """`distance`, `angle`, `gap`, `solids` or `diameter` — the same
+        word this primitive's refusals name themselves with."""
 
     @property
     def dimension(self) -> str:
@@ -2497,10 +2602,14 @@ class MeasurePrimitive:
     @property
     def refs(
         self,
-    ) -> tuple[_MeasureRef, _MeasureRef] | tuple[NodeId | Var | IndexedRead]:
+    ) -> (
+        tuple[_MeasureRef, _MeasureRef]
+        | tuple[NodeId | Var | IndexedRead]
+        | tuple[tuple[NodeId | IndexedRead, str] | Var]
+    ):
         """The references, in ARGUMENT order and as they were passed
-        — a gap's pair reads `(outer, inner)` and is not re-sorted, and
-        a `solids` its one body."""
+        — a gap's pair reads `(outer, inner)` and is not re-sorted, a
+        `solids` its one body, and a `diameter` its one cell."""
 
     def __eq__(self, other: object) -> bool: ...
     def __hash__(self) -> int: ...
@@ -2540,22 +2649,15 @@ class Node:
         chain's RECORDED program, as `Node.profile` is from a closed loop's. A
         path builds no body; `Node.sweep` reads it."""
     @staticmethod
-    def sweep(profile: _Operand, path: _Operand, heading: _AngleArg) -> Node:
-        """Sweep a profile along a path, carried rigidly without turning
-        about the path.
+    def sweep(section: _Operand, motion: SweepMotion) -> Node:
+        """Sweep a section by one motion: along a path
+        (`SweepMotion.path`), or along a screw (`SweepMotion.screw`),
+        which makes a spring, a threaded rod or a twisted bar. The
+        section is a profile, or, for a screw it stands around, a path.
+        The body lies in the section's coordinates.
 
-        The path's start frame stands on the profile: its start at the
-        profile's origin, its start tangent along the profile's +z, and
-        its left, the side a counterclockwise turn bends toward, along
-        `heading` in the profile's plane (`Formula.zero("angle")` along
-        x, `Formula.turn_over(4)` along y). Each line leg extrudes the
-        section, each arc leg revolves it, and a corner turns it about
-        the corner. The body lies in the profile's coordinates.
-
-        A cusp, a section reaching across a turn's axis or not wholly
-        outside a corner's bend, and the chain sweep's other refusals
-        arrive at `evaluate` as `EvaluationError` `kind` `path_sweep`,
-        `place` naming the leg or corner."""
+        The motion's refusals arrive at `evaluate` as `EvaluationError`
+        `kind` `path_sweep` or `screw_sweep`."""
     @staticmethod
     def extrude(
         profile: _Operand,
@@ -2574,9 +2676,7 @@ class Node:
         along the profile's x and along its y, the node's `slide_x` and
         `slide_y` slots; left out, the extrude is straight. The depth
         stays the distance between the two end planes. A lean by an
-        angle is a formula, `depth * tan(lean)`. A leaning extrude
-        takes a profile of straight segments only: one holding an arc is
-        refused at `evaluate`.
+        angle is a formula, `depth * tan(lean)`.
 
         `DocEdit.set_param(node, "distance", expr)` moves the depth,
         and makes it a named, editable number: a literal is a new
@@ -3161,8 +3261,8 @@ class RoleRead:
         """The role, as its word."""
 
 class Pose2Def:
-    """The line a revolve turns its profile about, in the profile's own
-    coordinates. Every form lies in the profile's plane and has a
+    """The line a revolve or a screw turns its section about, in the
+    section's own coordinates. Every form lies in the profile's plane and has a
     direction."""
 
     @staticmethod
@@ -4096,8 +4196,9 @@ def admit_range(
     no geometry run.
 
     `built` is the caller's finished evaluation of this same document,
-    where it holds one: a node that did not build there refuses as the
-    nominal build would (`witness_does_not_build`) without building it
+    where it holds one: a node that did not build there, or left a
+    question that no reading answers, refuses as the nominal build
+    would (`witness_does_not_build`) without building it
     again. An evaluation of another document is a ValueError.
 
     Raises RangeRefusal: a seed that does not bracket the field's
@@ -4400,7 +4501,9 @@ class DocEdit:
         `strut_ids_refused`."""
 
     @staticmethod
-    def set_param(node: NodeId, slot: str, value: _SlotArg | NodeId | Pose2Def) -> DocEdit:
+    def set_param(
+        node: NodeId, slot: str, value: _SlotArg | _PoseRead | IndexedRead | Pose2Def
+    ) -> DocEdit:
         """Replace a CONTINUOUS slot's expression on a live node — an
         extrude's `distance`, a fillet's `radius`, a revolve's
         `revolve_angle`, an assertion's `bound` — after the constructor that minted it.
@@ -4419,15 +4522,20 @@ class DocEdit:
         here; the `bind_*_param` trio is where they are edited.
 
         An operand is a slot too: at an operand's word (`profile`,
-        `target`, `from`, `cut`, `input`, ...) the value is a read — a
-        `NodeId`, read at its output in that seat, or a `Var` — and the
-        node reads it from then on. A subtract's `tool` is the slot word
-        `cut` (`tool` is a split's plane). A placement's target is the
+        `target`, `from`, `source`, ...) the value is the read that the
+        node's constructor takes there: a `NodeId`, read at
+        its output in that seat, a `Var`, a `PoseDef`, a `RoleRead`, a
+        `PickRead` or a member `xs[i]`. The node reads it from then on,
+        in place of what it read, the role and the indices of that read
+        included. The names that a blend's `selection`, a shell's `open`
+        and a draft's `walls` take in their constructors are not taken
+        here. The word `tool` is a split's plane. A placement's target is the
         word `target_space`: re-targeting it is admitted, and a read it
         leaves across two spaces is reported (`stranded_space`) and
-        refuses `space_mismatch` at evaluation. A loft's `section` and a
-        union's or an intersect's `member` carry a position the word
-        does not; `set_members` writes those lists whole. The line a
+        refuses `space_mismatch` at evaluation. A loft's `section`, a
+        union's or an intersect's `member` and a subtract's `cut` carry a
+        position the word does not; `set_members` writes those lists
+        whole. The line a
         revolve turns about is the word `axis_line`, and its value a
         `Pose2Def`.
 
@@ -5336,7 +5444,8 @@ class Doc:
         written there is its own anonymous variable, and passing the
         handle to another slot is how two slots share it."""
     def axis_line(self, node: NodeId) -> Pose2Def | None:
-        """The line a revolve turns its profile about, as it was written,
+        """The line a revolve or a screw turns its section about, as it was
+        written,
         or None for a node that turns about none."""
     def recognise(self, placement: NodeId) -> Recognised | None:
         """What pattern `placement` is, for display: a row where it is
@@ -5982,6 +6091,7 @@ class SurfaceKind:
 
     Plane: Final[SurfaceKind]
     Cylinder: Final[SurfaceKind]
+    EllipticCylinder: Final[SurfaceKind]
     Cone: Final[SurfaceKind]
     Sphere: Final[SurfaceKind]
     Spheroid: Final[SurfaceKind]
@@ -6013,6 +6123,22 @@ class Lean:
     Parallel: Final[Lean]
     Both: Final[Lean]
 
+class EdgeTurn:
+    """Which way an edge turns, by the angle its material fills there
+    (`GeomPred.edge_turn`). `Convex` is less than a half turn (the
+    outside of a box, the rim of a drilled hole), `Concave` more than one
+    (the foot of a boss, the floor of a pocket), and `Smooth` a half turn:
+    the two faces share a tangent plane and carry on past each other, as a
+    fillet does into the wall beside it.
+
+    The word is about the angle and not about contact: an edge where the
+    material thins to nothing is `Convex`, though its faces are tangent
+    there, and one where the gap thins to nothing is `Concave`."""
+
+    Convex: Final[EdgeTurn]
+    Smooth: Final[EdgeTurn]
+    Concave: Final[EdgeTurn]
+
 class SegPat:
     """A pattern over ONE role segment: which variant, which side,
     what its sub-name arguments look like."""
@@ -6032,15 +6158,27 @@ class SegPat:
 
 class NamePat:
     """A pattern over a whole stable name: entity kind, minting node,
-    and the exact shape of the role path."""
+    and the shape of the role path."""
 
     @staticmethod
     def any() -> NamePat: ...
     @staticmethod
     def of_kind(kind: EntityKind) -> NamePat: ...
     def node(self, node: NodeId) -> NamePat: ...
-    def path(self, path: list[SegPat]) -> NamePat: ...
-    def seg(self, seg: SegPat) -> NamePat: ...
+    def path(self, path: list[SegPat]) -> NamePat:
+        """Constrain the role path, segment for segment. Which piece of
+        a thing a name is may be left out: `[LoftWall]` matches every
+        piece of a loft's wall, so one drawn side may answer with several
+        names, and `[LoftWall, SubArc]` the pieces of the cut arcs alone.
+        Not yet: a rim or a seam cut where its crease turns is
+        `[RimEdge, Fragment]`, which `[RimEdge]` misses
+        (`work/refs/a-pattern-of-a-loft-edge-misses-its-pieces-where-it-turns.md`).
+        A seam junction's lines, a set, come in any order."""
+
+    def seg(self, seg: SegPat) -> NamePat:
+        """Constrain the role path to ONE segment, or to the pieces of
+        what that segment names."""
+
     def matches(self, name: str) -> bool:
         """Whether a materialized name matches. `name` is the opaque
         text a materializer answered with — the BINDING reads it (the
@@ -6073,7 +6211,7 @@ class GeomPred:
     total, cannot refuse — while `plane_distance` and `face_lean` are
     real length comparisons through the margin funnel, whose in-band
     candidates refuse as `SelectRefusal` rather than being silently included or
-    dropped."""
+    dropped. `edge_turn` is neither: see it."""
 
     @staticmethod
     def curve_kind(kinds: CurveKind | list[CurveKind]) -> GeomPred:
@@ -6136,6 +6274,24 @@ class GeomPred:
         `lean_unread` on a spline or a spindle face. Putting `surface_kind` ahead of this atom
         leaves the faces of the other kinds out of the answer, so look at
         them by themselves."""
+
+    @staticmethod
+    def edge_turn(turns: EdgeTurn | list[EdgeTurn]) -> GeomPred:
+        """KEPT: the edge turns one of these ways, by the angle its
+        material fills there. A list is a set:
+        `[EdgeTurn.Convex, EdgeTurn.Concave]` is the sharp edges.
+
+        It reads what the kernel decided when it accepted the body, so it
+        has no margin. It refuses `SelectRefusal`: `no_turn_asked` on an
+        empty list, and `turn_unread` where the body keeps no answer to
+        an edge. That is ordinary beside a spline face: a loft that wraps
+        one outline onto another has such seams. The message names the
+        first and counts the others. An atom earlier in the list that
+        tells such edges from the rest, where there is one, leaves them
+        unread and out of the answer, so look at them by themselves.
+        Often there is none: the other seams of that loft have the same
+        role and the same kinds, and do have an answer. Non-edge names
+        never match."""
 
 
 # Minting a revolve's role name: the four doors that ANSWER a name
@@ -6423,9 +6579,11 @@ class StructureNormalization:
     and `joined` are `one_record`'s (the surface record kept and the one
     its faces left), `singularity` is `chart_singularity_vertex`'s
     (`interior` or `inside_edge`), and `transform`
-    and `moved_by` are `placement_re_minted`'s (the placement whose
-    frames the import built by their axes, and the farthest a point of
-    the session box moved, in metres; `moved_by` also `one_record`'s,
+    and `moved_by` are `placement_snapped_to_identity`'s (the placement
+    the import read as the identity, and the farthest a point of the
+    session box moved, in metres) and `placement_read_as_stated`'s (the
+    placement whose pair the file lists the other way round, and the
+    farthest its two readings put a point apart; `moved_by` also `one_record`'s,
     the farthest a face on either of two records of one surface lies
     from the other's, `snapped`'s, how far the snap catalogue moved a
     point of a surface's faces (`relation` is which construction moved
@@ -6440,7 +6598,8 @@ class StructureNormalization:
     by up to the file's uncertainty, or the run's tolerance where that is
     more), each `None` on the other arms —
     present on every row, so a read never raises and a caller never has
-    to branch on `kind` first. On `placement_re_minted`, `face` is the
+    to branch on `kind` first. On `placement_snapped_to_identity` and
+    `placement_read_as_stated`, `face` is the
     transformation's entity id, the row naming no face."""
 
     @property
@@ -6506,11 +6665,56 @@ class PlacedInstance:
     @property
     def transform(self) -> Optional[int]: ...
     @property
+    def within(self) -> list[HeldBy]:
+        """The placements of the assemblies that hold this occurrence,
+        the nearest first; empty where nothing holds it. Two copies of
+        one sub-assembly hold the one `occurrence`, and differ here."""
+    @property
     def placement(self) -> Optional[Frame]: ...
     @property
     def eps_in(self) -> float:
         """The input tolerance this solid was read at, in metres: the
         call's `eps_in`, or the uncertainty the solid's own part declares."""
+
+class PassedOver:
+    """One thing that a STEP file states and the import did not read.
+    What is known to make the body returned wrong refuses instead."""
+
+    @property
+    def id(self) -> int:
+        """The record passed over."""
+    @property
+    def keyword(self) -> str:
+        """Its type, as the file spells it."""
+    @property
+    def representation(self) -> int | None:
+        """The representation that holds it, for an item of one."""
+    @property
+    def why(self) -> str:
+        """`restated` (a shape that was read, stated over again where it
+        stands), `linked` (a tessellation that the file links to one),
+        `no_material` (a curve, a point or an annotation),
+        `not_the_parts_shape` (its representation is of something else),
+        `unheld` (a surface or a face that no representation holds),
+        `states_no_place` (the one use of a part, with no placement
+        stated), `no_shape_read` (a use of a part that no shape read is
+        known to be of: `body` is without it, or may have fewer copies of
+        it than the file uses), `placed_more_often` (a use that more
+        placements are linked to than it is uses: `body` has a copy for
+        each), or `unknown` (a kind that
+        the importer does not know, so it cannot say that `body` is
+        right without it)."""
+
+class HeldBy:
+    """One placement of an assembly that holds an instance
+    (`PlacedInstance.within`), as the file's own records of it."""
+
+    @property
+    def relationship(self) -> int: ...
+    @property
+    def transform(self) -> int: ...
+    @property
+    def occurrence(self) -> Optional[int]: ...
 
 class ImportReport:
     """What a successful STEP import produced: the body, the gate's own
@@ -6523,10 +6727,12 @@ class ImportReport:
     again from round 0. The import itself measures nothing: it has no
     purpose to state.
 
-    The three record lists are the adoption's own report, as data
+    The five lists are the adoption's own report, as data
     rather than prose: every boundary graph re-minted, every NURBS
-    curve carrier adopted as an analytic one, and one assembly row per
-    solid — kept whether or not the file states an assembly."""
+    curve carrier adopted as an analytic one, one assembly row per
+    solid — kept whether or not the file states an assembly — what the
+    file states beside its shape that was not read, and what lies
+    between two of its solids and is on no record."""
 
     @property
     def body(self) -> Body: ...
@@ -6546,6 +6752,17 @@ class ImportReport:
     def promotions(self) -> list[CurvePromotion]: ...
     @property
     def instances(self) -> list[PlacedInstance]: ...
+    @property
+    def passed_over(self) -> list[PassedOver]:
+        """What the file states beside its shape that the import did not
+        read, and why `body` was returned without it."""
+    @property
+    def findings(self) -> list[ValidationFinding]:
+        """What the at-rest census found between two solids of `body` and
+        did not record: an overlap, or a pair it could not read, with
+        every touch between those two. Each says which two in its
+        `solids`. Reported and never raised; empty where each meeting of
+        two solids is recorded."""
 
 class Mesh:
     """A tessellated body: one shared position buffer, and one
@@ -8868,7 +9085,7 @@ class Coincidence:
     `coaxial_cylinder_torus`, `coaxial_tori`, `crossing_cylinders`, `split_on`,
     `battery_turn`, `battery_joint`, `battery_support_axis`,
     `profile_junction`, `vertex_fusion`, `minted_edges_meet`, `carrier_join`,
-    `census_at_rest`, `smooth_join`, `arc_on_face` or `line_on_curved_face`. A `profile_junction` row is `tangent` or `cusp`
+    `census_at_rest`, `smooth_join`, `arc_on_face` or `line_on_face`. A `profile_junction` row is `tangent` or `cusp`
     between two carriers and `same_oriented` where its two pieces
     continue one carrier; a `tangent_witness` row is `surface_tangent`,
     claiming nothing of the materials, and a `rim_junction` row is

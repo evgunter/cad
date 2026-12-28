@@ -516,7 +516,7 @@ fn a_fork_inside_a_lofted_walls_face_closes_two_rings_on_the_wall() {
 /// inside prong's rings against that face reads a rim edge, which is no
 /// certified section of the wall. `RingIslandUnread` naming a spline
 /// face, in `prism ∪ fork` and `prism ∖ fork`
-/// (`work/sectarms/re-homing-a-ring-on-a-spline-wall-refuses-where-the-new-face-holds-a-rim-edge.md`).
+/// (`work/boxfinish/re-homing-a-ring-on-a-spline-wall-refuses-where-the-new-face-holds-a-rim-edge.md`).
 #[test]
 fn a_fork_inside_and_across_the_rim_of_a_lofted_wall_refuses_its_re_homing_by_name() {
     let t = Tol::witness();

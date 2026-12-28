@@ -16,8 +16,9 @@ A cut of `the-walk-carries-only-what-is-known-and-fillet-takes-from-and-to`. The
 **It does not land alone.** Rust has no overloading, so the new verb takes
 the name `fillet` only when the old one goes. This unit builds it in
 `crates/profile` under the working name `fillet_one`, and
-`the-four-fillet-verbs-and-their-arrival-states-retire` stacks on it, renames it and deletes the four old verbs. The two
-merge to main together. This PR stays open until then.
+`the-four-fillet-verbs-and-their-arrival-states-retire` stacks on it, renames it and deletes the four old verbs. This unit
+lands first, with the written turn of PR 11492 in it; no document,
+viewer row or Python call can write the working name meanwhile.
 
 - `from` is `Ahead` or an arc spec, admitted where `arc_to` of that spec
   is. `to` is `Line::along`, `Line::ends_at`, `Arc::Center`,

@@ -1190,7 +1190,7 @@ fn a_nearly_osculating_node_is_carried_to_and_certified_at_rest() {
     if eps >= 1e-6 {
         assert!(
             matches!(&read, Err(SectionError::Escalated(e))
-                if e.predicate == Some(crate::SectionLimbRead::TubeTransversality.erased())),
+                if e.predicate == crate::SectionLimbRead::TubeTransversality.erased()),
             "at {eps:e} the arcs cross within the band: {read:?}"
         );
         return;
@@ -1517,7 +1517,7 @@ fn a_nearly_osculating_node_against_a_side_refuses_at_a_bounded_cost() {
                 "a crossing"
             }
             Err(SectionError::Escalated(e))
-                if e.predicate == Some(crate::SectionLimbRead::TubeTransversality.erased()) =>
+                if e.predicate == crate::SectionLimbRead::TubeTransversality.erased() =>
             {
                 "the margin"
             }
