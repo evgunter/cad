@@ -349,6 +349,10 @@ fn normal_at<T: Real>(ruled: &RuledCone<T>) -> Vec3<T> {
 /// margin.
 type RuledSide<T> = (bool, RuledCone<T>, Decided);
 
+/// Two cones' ruled side, and the circles two apertures on one axis meet
+/// in ([`coaxial_cone_circles`]).
+type ConeSide<T> = (RuledSide<T>, Option<Vec<geom::Curve3<T>>>);
+
 /// **The plane two cones of one aperture on parallel axes meet in**
 /// ([`super::ClosedDoor::ConeConeParallel`]), and where it stands.
 #[derive(Clone, Copy, Debug)]
@@ -718,8 +722,7 @@ impl<T: Decide> ConeRuledPose<T> {
         (one, two): (Carrier<T>, Carrier<T>),
         region: ExtentBall<T>,
         band: Band,
-    ) -> Result<Result<(RuledSide<T>, Option<Vec<geom::Curve3<T>>>), super::ClosedDoor>, SectionError>
-    {
+    ) -> Result<Result<ConeSide<T>, super::ClosedDoor>, SectionError> {
         let apart = (one.apex - two.apex).norm();
         if read(ConeDecision::ApexesApart, Margin::of(apart), band)?.sign == Sign::Zero {
             return Ok(Err(super::ClosedDoor::Unclassified {
@@ -997,7 +1000,7 @@ fn coaxial_cone_circles<T: Decide>(
     let ((s1, c1), (s2, c2)) = (one.sc, two.sc);
     let (lo, hi) = region.range_along(one.apex, one.axis);
     let zero = band.zero_width().at::<T>();
-    let mut circles = Vec::new();
+    let (mut circles, mut reaches) = (Vec::new(), Vec::new());
     let mut shrunk = false;
     // Each station with the sine of the angle its meridians cross at: the
     // same way round, `α₁ − α₂`; opposite, `α₁ + α₂`.
@@ -1030,15 +1033,11 @@ fn coaxial_cone_circles<T: Decide>(
             band,
         ) {
             circles.push(circle);
+            reaches.push((one.apex + one.axis * h - two.apex).norm() + m1 * h.abs());
         }
     }
-    let reach = circles
-        .iter()
-        .filter_map(|c| match c {
-            geom::Curve3::Circle(k) => Some((k.frame().origin() - two.apex).norm() + k.radius()),
-            _ => None,
-        })
-        .fold(T::zero(), T::max);
+    // The farthest a listed circle's point stands from the second apex.
+    let reach = reaches.into_iter().fold(T::zero(), T::max);
     let coaxial = read_across(ConeDecision::ConesCoaxial, off, tilt * reach, band)?;
     if coaxial.sign != Sign::Zero {
         return Ok(None);
