@@ -5061,6 +5061,9 @@ pub struct Replayable {
     /// Whether it was taken inside an attempt of [`read_in_turn`], where
     /// [`check_unlogged`] hands its escalation to the frame.
     in_attempt: bool,
+    /// What the derivation cost, which a reader of the held value is charged
+    /// ([`Self::charge`]).
+    cost: crate::work::Cost,
     /// Whether the derivation left a sample.
     #[cfg(feature = "probe")]
     sampled: bool,
@@ -5091,8 +5094,18 @@ struct Reference {
 /// thread's decisions go, and handed back with the scope it was taken in
 /// for a holder to keep and replay in place of deriving again
 /// ([`replay_or_derive`]).
+///
+/// What it cost is an entry of its own ([`crate::work::Held`]), charged here
+/// and to each question that a replay serves.
 pub fn run_replayable<R>(work: impl FnOnce() -> R) -> (R, Replayable) {
-    let (out, recording, record) = held_replayable(work);
+    run_replayable_as(None, work)
+}
+
+/// [`run_replayable`], the entry of what it cost being `known`'s: a
+/// derivation taken again, where the record held does not stand, is the
+/// held one's.
+fn run_replayable_as<R>(known: Option<&Replayable>, work: impl FnOnce() -> R) -> (R, Replayable) {
+    let (out, recording, record) = held_replayable(known, work);
     splice(recording);
     (out, record)
 }
@@ -5103,13 +5116,25 @@ pub fn run_replayable<R>(work: impl FnOnce() -> R) -> (R, Replayable) {
     clippy::disallowed_methods,
     reason = "reader door, home: a derivation's record, kept to replay; its run is spliced by the door that enters it, or left off the log of a reader that only builds on it"
 )]
-fn held_replayable<R>(work: impl FnOnce() -> R) -> (R, Detached, Replayable) {
+fn held_replayable<R>(
+    known: Option<&Replayable>,
+    work: impl FnOnce() -> R,
+) -> (R, Detached, Replayable) {
     let taken_as = current_role();
-    let (out, recording) = detached(work);
+    let ((out, recording), cost) = crate::work::Cost::of(
+        || detached(work),
+        || {
+            known
+                .and_then(|record| record.cost.id())
+                .unwrap_or_else(crate::work::fresh_id)
+        },
+    );
+    cost.charge();
     let record = Replayable {
         recorded: std::sync::Arc::new(recording.recorded().clone()),
         taken_as,
         in_attempt: in_attempt(),
+        cost,
         #[cfg(feature = "probe")]
         sampled: !recording.samples().is_empty(),
         #[cfg(any(test, feature = "read-pins-testing"))]
@@ -5196,6 +5221,13 @@ impl Replayable {
         }
     }
 
+    /// Charges what the derivation cost to the question open here
+    /// ([`crate::work::Held::read`]). A replay does, so this is for a reader
+    /// of the held value that replays nothing.
+    pub fn charge(&self) {
+        self.cost.charge();
+    }
+
     /// **This record, relogged in place of the derivation it stands for,
     /// where that is exact** ([`Self::here`]), and whether it was. It is
     /// copied into the frame that is open and nowhere else, so where none
@@ -5204,6 +5236,7 @@ impl Replayable {
         let Some(role) = self.role_here() else {
             return false;
         };
+        self.charge();
         FRAMES.with(|f| {
             if let Some(top) = f.borrow_mut().last_mut() {
                 top.recorded.extend_as(&self.recorded, role);
@@ -5240,9 +5273,9 @@ fn serve<H, R, D: FnOnce() -> R>(
     held: Option<(H, &Replayable)>,
     derive: D,
 ) -> Result<(H, &Replayable, D), (R, Replayable)> {
-    match held.filter(|(_, record)| record.replay()) {
-        Some((held, record)) => Ok((held, record, derive)),
-        None => Err(run_replayable(derive)),
+    match held {
+        Some((held, record)) if record.replay() => Ok((held, record, derive)),
+        held => Err(run_replayable_as(held.map(|(_, record)| record), derive)),
     }
 }
 
@@ -5268,11 +5301,14 @@ pub fn serve_or_derive<H, R>(
     mints: crate::sym::MintScope,
     derive: impl FnOnce() -> R,
 ) -> Got<H, R, Left> {
-    if let Some((held, left)) = held.filter(|(_, left)| left.log.replay()) {
-        crate::sym::rest_on(&left.sym);
-        return Got::Held(held);
-    }
-    let ((derived, sym), log) = run_replayable(|| mints.kept(derive));
+    let known = match held {
+        Some((held, left)) if left.log.replay() => {
+            crate::sym::rest_on(&left.sym);
+            return Got::Held(held);
+        }
+        held => held.map(|(_, left)| &left.log),
+    };
+    let ((derived, sym), log) = run_replayable_as(known, || mints.kept(derive));
     crate::sym::rest_on(&sym);
     Got::Derived(derived, Left { log, sym })
 }
@@ -5289,10 +5325,11 @@ pub fn read_or_derive<H, R>(
     derive: impl FnOnce() -> R,
 ) -> Got<H, R, Left> {
     if let Some((held, left)) = held {
+        left.log.charge();
         crate::sym::reads([&left.sym]);
         return Got::Held(held);
     }
-    let ((derived, sym), _, log) = held_replayable(|| mints.kept(derive));
+    let ((derived, sym), _, log) = held_replayable(None, || mints.kept(derive));
     crate::sym::reads([&sym]);
     Got::Derived(derived, Left { log, sym })
 }
@@ -5357,7 +5394,7 @@ pub fn replay_or_derive<H: core::fmt::Debug, R: core::fmt::Debug>(
     match serve(held, &derive) {
         Ok((held, record, _)) => {
             #[cfg(any(test, feature = "read-pins-testing"))]
-            check_held(&held, record, &derive);
+            crate::work::uncounted(|| check_held(&held, record, &derive));
             #[cfg(not(any(test, feature = "read-pins-testing")))]
             let _ = record;
             Got::Held(held)
@@ -5365,7 +5402,9 @@ pub fn replay_or_derive<H: core::fmt::Debug, R: core::fmt::Debug>(
         Err((derived, record)) => {
             #[cfg(any(test, feature = "read-pins-testing"))]
             let record = Replayable {
-                reference: scope.map(|s| std::sync::Arc::new(Reference::made(s, &derive))),
+                reference: scope.map(|s| {
+                    std::sync::Arc::new(crate::work::uncounted(|| Reference::made(s, &derive)))
+                }),
                 ..record
             };
             Got::Derived(derived, record)
@@ -5383,7 +5422,7 @@ impl Reference {
         #[cfg(feature = "test-support")]
         let _unwatched = Watches::NONE.carry();
         let (text, _, record) = crate::sym::trial_anew(scope, || {
-            let (value, recording, record) = held_replayable(derive);
+            let (value, recording, record) = held_replayable(None, derive);
             (text_of(&value), recording, record)
         });
         Self {
@@ -5414,7 +5453,7 @@ fn check_held<R: core::fmt::Debug>(
     let _unwatched = Watches::NONE.carry();
     let Some(reference) = &record.reference else {
         let again = crate::sym::trial(&[PIN], || {
-            let (value, recording, record) = held_replayable(derive);
+            let (value, recording, record) = held_replayable(None, derive);
             (text_of(&value), recording, record)
         });
         check_recorded(record, &again.2.recorded, text_of);
@@ -5476,7 +5515,8 @@ pub fn replay_or_prove<R>(
     #[cfg(any(test, feature = "read-pins-testing"))]
     {
         let _check = held_check::enter();
-        let (again, _, proved) = crate::sym::trial(&[PIN], || held_replayable(derive));
+        let (again, _, proved) =
+            crate::work::uncounted(|| crate::sym::trial(&[PIN], || held_replayable(None, derive)));
         check_recorded(record, &proved.recorded, text_of);
         assert!(
             agree(&held, &again),

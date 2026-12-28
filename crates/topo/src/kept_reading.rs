@@ -3,7 +3,7 @@
 use std::cell::{Cell, OnceCell};
 
 use geom_core::k_stats::{
-    Got, HeldReading, Replayable, leave_once, relog, replay_or_derive, run_replayable,
+    Got, HeldReading, Replayable, leave_once, relog, replay_or_derive,
 };
 
 /// **A reading held from its first ask, with the decisions it stands
@@ -64,6 +64,9 @@ impl<V: core::fmt::Debug> Kept<V> {
     pub(crate) fn get(&self, derive: impl Fn() -> V) -> &V {
         if let Some(held) = self.0.get() {
             leave_once(held.reading, || held.leave(derive));
+            // A frame holds once what the reading decided, and a question is
+            // charged once for what it cost: they are two stretches of work.
+            held.record.charge();
             return &held.value;
         }
         let reading = HeldReading::mint();
@@ -90,7 +93,7 @@ impl<V: core::fmt::Debug> Held<V> {
         let Some(here) = self.record.here() else {
             // The record does not stand for a derivation in this scope: the
             // reading is taken again for what it records, and nothing is checked.
-            run_replayable(derive);
+            replay_or_derive(Some((&self.value, &self.record)), derive);
             return;
         };
         if self.checked.get() {

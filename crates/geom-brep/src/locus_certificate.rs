@@ -1210,6 +1210,7 @@ pub(crate) fn read_or_derive<'a, R: 'a, E>(
     #[cfg(any(test, feature = "read-pins-testing"))]
     if held.proved_again.is_some_and(|once| once.0.get().is_some()) {
         k_stats::relog(&here);
+        held.recorded.charge();
         return Ok(held.certificate);
     }
     // What is held of the proof is that nothing is amiss with it.

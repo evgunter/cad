@@ -326,17 +326,93 @@ impl Drop for Search {
     }
 }
 
+/// **What a kept result cost from nothing**, held beside it: `None` where
+/// working it out counted nothing.
+///
+/// It says nothing of the result, so two are always equal and a text does
+/// not show it: kept results are compared by both.
+#[derive(Clone)]
+pub(crate) struct Cost(Option<Arc<Entry>>);
+
+impl PartialEq for Cost {
+    fn eq(&self, _: &Self) -> bool {
+        true
+    }
+}
+
+impl core::fmt::Debug for Cost {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.write_str("_")
+    }
+}
+
+impl Default for Cost {
+    fn default() -> Self {
+        Self::NOTHING
+    }
+}
+
+impl Cost {
+    pub(crate) const NOTHING: Self = Self(None);
+
+    /// `work()`, and its cost, not charged yet: the entry is `id`'s, which
+    /// is asked only where the work counted something.
+    pub(crate) fn of<V>(work: impl FnOnce() -> V, id: impl FnOnce() -> u128) -> (V, Self) {
+        let (value, told) = tallied(false, work);
+        let nothing = told.work == 0 && told.reads.is_empty() && told.asked.is_empty();
+        let entry = (!nothing).then(|| {
+            // Only a miss writes its input, so that is no part of what the
+            // question costs.
+            let id = uncounted(id);
+            Arc::new(Entry {
+                id,
+                work: told.work,
+                reads: told.reads.into_boxed_slice(),
+                asked: told.asked.into_boxed_slice(),
+            })
+        });
+        (value, Self(entry))
+    }
+
+    /// The entry's identity.
+    pub(crate) fn id(&self) -> Option<u128> {
+        self.0.as_ref().map(|entry| entry.id)
+    }
+
+    /// Charges it to the question open here, where that has not been
+    /// charged for it.
+    pub(crate) fn charge(&self) {
+        if let Some(entry) = &self.0 {
+            TALLY.with(|t| t.borrow_mut().read(entry));
+        }
+    }
+}
+
+/// An identity that no other entry has: a cell's.
+pub(crate) fn fresh_id() -> u128 {
+    static NEXT: AtomicU64 = AtomicU64::new(0);
+    let mut cell = Content::of::<()>("a cell");
+    cell.word(NEXT.fetch_add(1, Ordering::Relaxed));
+    cell.bits()
+}
+
+/// `f`, which no tally counts: an instrument's own work, or a check's.
+pub(crate) fn uncounted<R>(f: impl FnOnce() -> R) -> R {
+    tallied(true, f).0
+}
+
 /// **A kept result, with what it cost**: the one door between a store and
 /// whoever reads from it. The value is reached by [`Self::read`] alone,
 /// which charges it, so a store of these cannot hand one out for nothing.
+/// (A derivation kept with its decisions is charged where they are
+/// replayed: `k_stats::Replayable`.)
 ///
 /// `scripts/gates/kept-results-are-charged.sh` finds a store that holds
 /// something else.
 #[derive(Clone, Debug)]
 pub struct Held<V> {
     value: V,
-    /// `None` where working it out counted nothing.
-    entry: Option<Arc<Entry>>,
+    cost: Cost,
 }
 
 impl<V> Held<V> {
@@ -349,11 +425,8 @@ impl<V> Held<V> {
         content: impl FnOnce(&mut Content),
         work: impl FnOnce() -> V,
     ) -> Self {
-        Self::known(work, || {
-            let mut input = Content::of::<V>(what);
-            content(&mut input);
-            input.bits()
-        })
+        let (value, cost) = Cost::of(work, || Content::digest::<V>(what, content));
+        Self { value, cost }
     }
 
     /// **`work()`, known by the cell that keeps it**: for one that lives
@@ -361,39 +434,14 @@ impl<V> Held<V> {
     /// two readers share it, and whose input would be dear to write out (a
     /// body). A result that outlives its operation is [`Self::of`]'s.
     pub fn here(work: impl FnOnce() -> V) -> Self {
-        static NEXT: AtomicU64 = AtomicU64::new(0);
-        Self::known(work, || {
-            let mut cell = Content::of::<V>("a cell");
-            cell.word(NEXT.fetch_add(1, Ordering::Relaxed));
-            cell.bits()
-        })
-    }
-
-    fn known(work: impl FnOnce() -> V, id: impl FnOnce() -> u128) -> Self {
-        let (value, told) = tallied(false, work);
-        let nothing = told.work == 0 && told.reads.is_empty() && told.asked.is_empty();
-        let entry = (!nothing).then(|| {
-            // Only a miss writes its input, so that is no part of what the
-            // question costs.
-            let before = done();
-            let id = id();
-            add(before.wrapping_sub(done()));
-            Arc::new(Entry {
-                id,
-                work: told.work,
-                reads: told.reads.into_boxed_slice(),
-                asked: told.asked.into_boxed_slice(),
-            })
-        });
-        Self { value, entry }
+        let (value, cost) = Cost::of(work, fresh_id);
+        Self { value, cost }
     }
 
     /// The value, charged to the question open here where it has not been
     /// charged for it.
     pub fn read(&self) -> &V {
-        if let Some(entry) = &self.entry {
-            TALLY.with(|t| t.borrow_mut().read(entry));
-        }
+        self.cost.charge();
         &self.value
     }
 }
