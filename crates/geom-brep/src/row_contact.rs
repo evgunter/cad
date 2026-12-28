@@ -36,6 +36,12 @@ pub enum RowContact {
     Crossing,
     /// The surfaces touch along the whole row: their normals agree, up
     /// to orientation, within the band over all of it.
+    ///
+    /// Which way the two leave the row is not read: a surface folded back
+    /// over the other touches it as one that goes on across it does, and so
+    /// does one that turns over along the row
+    /// (`crate::contact::sides_along` reads it). The row's certificate takes
+    /// either class and asks no side of it.
     Touching,
 }
 

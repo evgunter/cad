@@ -934,6 +934,20 @@ reader.
   that stretch runs from an end and the faces are decided to open steadily
   from it, and refuses any other
   (`work/restfront/check-4-refuses-a-fold-that-thins-into-the-band-between-an-edges-ends.md`).
+- **Two sides that are smooth on one stretch and folded on another are not
+  one edge.** A tangency says that the faces' tangent planes agree, and not
+  which way each face leaves the edge, so a face that turns over inside the
+  edge touches its neighbour on both sides of the place. Whether the faces go
+  on across the edge or lie folded back is therefore read over the whole
+  edge, as the class is, and the stations' reading of it is taken only where
+  that agrees. Today's means, beside a row of a spline chart: each chart's
+  normal about the edge is bounded off zero on every piece and then the two
+  compared (`contact::sides_along`), and an edge where they turn refuses
+  (`MixedStations::Fold`). At an end where a chart comes to a point, the
+  order that its normal vanishes to is divided out. *Not yet*: a chart whose
+  degree along the edge is past the reader's is unread, and check 4 lets the
+  edge stand
+  (`work/scalar/a-body-stands-whose-edge-check-4-ran-out-of-work-on.md`).
 - **A crease changes sign at a vertex, and only where the faces lie
   flat.** The sine of the dihedral is also zero where they fold back on
   each other, and it changes sign without a tangency where one face has

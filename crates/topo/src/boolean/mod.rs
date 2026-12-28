@@ -693,6 +693,11 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
             R::ScrewCrossing => {
                 "whether a screw's wall crosses its neighbour one way along an edge"
             }
+            R::RowLeaves => "whether a face leaves its edge at every point of it",
+            R::RowSide => {
+                "whether two faces that are flush along an edge go on across it, or fold back, \
+                 all along it"
+            }
             R::ChangeNormal => {
                 "whether a face leaves its edge where the edge turns from convex to concave"
             }

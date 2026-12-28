@@ -4,7 +4,7 @@ kind: issue
 title: A body stands whose edge check 4 ran out of work on, and the check says nothing
 status: open
 opened: 2026-12-24
-priority: P2
+priority: P0
 cost: M
 ---
 
@@ -51,9 +51,37 @@ of a bound that ran out:
 of degree 16 along its row on a plane is unread. The same floor against an
 upright plane reads a crease at degree (1, 14) and is at `Span` at (1, 16).
 
-## Why P2
+## Why P0
 
-Its effect was measured and is small: the bodies that the shipped depth passes
+**A wrong body stands on it, wrong by far more than ε.** The slab of
+`crates/topo/src/turning_wall_rows.rs` has a face folded back over its neighbour
+along their flush edge. With its chart cubic along the edge it refuses
+`MixedDihedral`. The same surface written at degree 15 along the edge (`ALONG` there
+set to 15) is past what `Coeffs::times` multiplies, so the cover decides nothing
+(`ContactRead::Crossing`, with no margin), neither the class nor which way the
+faces leave the edge is read, and `validate_geometric` answers `Ok(())`. Run at ε 1e-6, 1e-9 and
+1.37e-12, each with a dip of 0.02 and of 0.3 (the chart leaves the edge the wrong
+way by that slope, and overlaps its neighbour by some 1e-4 and 0.017 of the unit
+square's side):
+
+| Degree along the edge | Dip 0.02 | Dip 0.3 |
+|---|---|---|
+| 3, 8, 13, 14 | refused | refused |
+| 15, 16, 18, 20 | `Ok(())` | `Ok(())` |
+
+**No larger bound cures it**: a reader that could not finish refuses as undecided,
+and says so. An honest face of degree 15 (the slab unfolded, dip −0.5) is refused by
+that too, until the product is formed or bounded another way.
+
+**Fine knots do not hide a fold.** The reader's first cut is the walls' own knots,
+so a fold within one of 10, 40, 100, 200, 300 or 400 spans was refused at ε 1e-9. A
+fold too narrow for a halved piece is still passed as unread: on a quadratic chart
+at ε 1e-6, one 4e-6 deep in slope, whose overlap is far below ε. Whether a wall of a
+degree below 15 can hold one that narrow and deep is not known.
+
+## The first evidence, which was small
+
+The bodies that the shipped depth passes
 and a deeper one refuses lie in a window about 7e-7 m high, 700ε at ε 1e-9.
 
 The loft family of the test above, the tilted D with its arc side down and its

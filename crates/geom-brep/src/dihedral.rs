@@ -2418,6 +2418,16 @@ pub enum MixedStations {
         /// crossing beside a touch.
         sign: bool,
     },
+    /// Two faces that touch along the edge go on across it on one side of a
+    /// stretch of it, and lie folded back on each other on the other side: a
+    /// face turns over inside it, at a point no station need have read
+    /// (`crate::contact::sides_along`).
+    Fold {
+        /// Where the stretch starts on the reader's cover.
+        from: crate::contact::CoverPoint,
+        /// Where it ends.
+        to: crate::contact::CoverPoint,
+    },
     /// The contact reader ([`crate::contact`]) decided over the whole
     /// edge a class its stations do not read: a definite disagreement of
     /// two readings C7 makes one, not an edge either leaves undecided.
@@ -2563,6 +2573,12 @@ impl core::fmt::Display for MixedStations {
                 f,
                 "the edge's contact reading decides its faces touch along all of it, where its \
                  samples read a corner: the two readings disagree"
+            ),
+            Self::Fold { from, to } => write!(
+                f,
+                "the faces go on across the edge on one side of the stretch of it from {from} \
+                 to {to} of its contact reading, and are folded back on each other on the other: \
+                 a face turns over inside it"
             ),
             Self::Turn { from, to, sign } => {
                 let sides = if sign {

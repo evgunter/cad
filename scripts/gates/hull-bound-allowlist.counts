@@ -15,7 +15,12 @@
 #     out; a positive sign.
 #   the edge on its plane: the greatest magnitude of its height over the
 #     least weight, bounded from above; a zero.
-crates/geom-brep/src/contact.rs 5
+#   which way the faces leave: how far a chart goes from the edge, the root of
+#     its normal's least squared length over the edge's greatest speed and the
+#     square of the greatest weight, and the cosine, the least signed coefficient
+#     over the root of the greatest squared lengths; each bounded from below, and
+#     a positive sign. Over several pieces, the least of theirs.
+crates/geom-brep/src/contact.rs 6
 # reach.rs: a `Levered` its caller made with `first_hull_bound`, at the
 # lever; the bound is the caller's, registered there.
 crates/geom-brep/src/reach.rs 1
