@@ -27751,7 +27751,9 @@ fn first_order(
     let creased = classes.iter().all(|(_, class)| {
         matches!(
             class,
-            None | Some(crate::EdgeClass::Crease(_) | crate::EdgeClass::Open)
+            None | Some(
+                crate::EdgeClass::Crease(_) | crate::EdgeClass::Open | crate::EdgeClass::Folded(_)
+            )
         )
     });
     let corner = |ps: &[&Presented<'_>]| ps.iter().any(|p| p.corner);
@@ -28723,11 +28725,17 @@ fn held_to_turns(
 ) -> Result<(), Held> {
     let along = || classes.iter().filter(|&&(edge, _)| along(edge));
     for &(edge, class) in along() {
-        let Some(crate::EdgeClass::Crease(turn)) = class else {
-            continue;
+        let turn = match class {
+            Some(crate::EdgeClass::Crease(turn) | crate::EdgeClass::Folded(Some(turn))) => turn,
+            _ => continue,
         };
         match turn_read(psi, sep, side) {
             Some(read) if read == turn => {}
+            // Within ε a folded edge's sheets may lean past each other before
+            // they part, so the other side refutes nothing.
+            Some(_) if matches!(class, Some(crate::EdgeClass::Folded(_))) => {
+                return Err(Held::Unread);
+            }
             Some(_) if along().all(|&(_, other)| other == class) => {
                 return Err(Held::Contradicted(edge));
             }

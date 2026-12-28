@@ -44,8 +44,8 @@
 //!    rests as an image in that one chart
 //!    ([`topo::Body::describe_at_rest`]). Across two surfaces a strut
 //!    that is a row of both walls' charts is stated as that row
-//!    (`swept::rest_shared_row`). Where the walls run on to opposite sides
-//!    of it ([`topo::edge_faces_run_on`]) they may meet at any angle, and
+//!    (`swept::rest_shared_row`). Where the walls part along
+//!    it ([`topo::edge_faces_part`]) they may meet at any angle, and
 //!    whether it is a corner is asked by whoever needs it. Of any other
 //!    strut the whole wedge decides ([`topo::edge_wedge_description`], the
 //!    fold tier 3 reads at every station, levered at the walls' extent;
@@ -462,8 +462,8 @@ pub enum ExtrudeError {
         /// The predicate-layer escalation.
         source: Indeterminate,
     },
-    /// The wedge of a profile-corner join whose walls are not read to run
-    /// on to opposite sides of it ([`topo::edge_faces_run_on`]) escalated at
+    /// The wedge of a profile-corner join whose walls are not read to part
+    /// along it ([`topo::edge_faces_part`]) escalated at
     /// a station of its whole-edge fold ([`topo::edge_wedge`]): a sliver
     /// dihedral,
     /// certifiable as neither a corner nor a smooth join (D2's ratified

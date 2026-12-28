@@ -742,16 +742,14 @@ promises. Here is how each is checked.
   band by that length. An edge that is not, and has no certificate as a
   tangency (`crates/geom-brep/README.md`, C7), is undecided, and the
   reader refuses.
-- Where the normals agree and the class is undecided, check 4 keeps for
-  the edge that its faces run on and that its turn is not told
-  (`EdgeClass::Open`). It is no tangency, and the embedding question
-  concedes no zero rate beside it. *Not yet* where one station reads a
+- **An edge whose faces part and whose class is undecided is kept as what
+  it is**, and it is no tangency: the embedding question concedes no zero
+  rate beside it. Where the normals agree check 4 keeps that the faces run
+  on and that the turn is not told (`EdgeClass::Open`). Where one face
+  stands over the other it keeps that, and the turn, which is the side
+  that the material is on (`EdgeClass::Folded`). *Not yet* where one station reads a
   corner and another a tangency, which refuses
   (`work/restfront/an-edge-whose-class-varies-along-it-refuses-though-its-faces-run-on.md`).
-- *Not yet*: the class, and the thickness of a blade or a slit, are read
-  at the farther face's run and by the angle alone
-  (`work/restfront/check-4-levers-a-wedge-at-the-farther-faces-run-so-a-narrow-face-inside-the-band-reads-a-crease.md`,
-  `work/restfront/check-4s-fold-reads-a-crease-where-a-face-curves-back-inside-the-band.md`).
 - **A wedge of zero or of a whole turn is legal** where curvature parts
   the two sheets: a cusp, and the slit that it is seen from inside. It
   is legal only if `κ_rel` is clear of zero. It is stored as the row of

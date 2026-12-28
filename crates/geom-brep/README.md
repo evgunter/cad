@@ -920,9 +920,9 @@ reader.
   *Not yet*: a stretch short of the band between the ends still leaves the
   class unread, and one beside an end is read by its order
   (`work/embedsmooth/a-margin-that-dips-into-the-band-between-an-edges-ends-is-refused-though-it-is-a-crease.md`).
-  *Not yet*: the angle is levered over the faces' whole reach, so a wall
-  that bends back within the band can read as a crease
-  (`work/restfront/a-curved-wall-whose-first-row-strays-by-less-than-eps-reads-a-crease.md`).
+  How far the faces part is read over the shorter one's run, less what they
+  bend back by (`crates/topo/README.md`, "How the wedge at an edge is
+  read").
 - **An edge's ends are its vertices, and not part of it.** What of the
   edge is decided to lie within ε of an end, measured along the edge from
   that end, is the vertex's: a wall's breakpoint there cuts off nothing
@@ -934,11 +934,8 @@ reader.
   other) and close, whether they part is the wedge's question
   (`crates/topo/README.md`, "How the wedge at an edge is read"), and at a
   vertex the tied vertex's ([topology.tiers]), and no crease's sign answers
-  either. *Not yet*: check 4 does not read the thickness between folded
-  faces, so it takes a folded edge that comes short of the band only where
-  that stretch runs from an end and the faces are decided to open steadily
-  from it, and refuses any other
-  (`work/restfront/check-4-refuses-a-fold-that-thins-into-the-band-between-an-edges-ends.md`).
+  either. So where no class is read over a fold, check 4 asks how thick it
+  is, at every point that the normals are not decided to agree at.
 - **A crease changes sign at a vertex, and only where the faces lie
   flat.** The sine of the dihedral is also zero where they fold back on
   each other, and it changes sign without a tangency where one face has

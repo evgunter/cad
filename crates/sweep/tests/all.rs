@@ -163,6 +163,8 @@ mod a_cut_by_a_seated_tool_cuts_its_ball_in;
 mod a_cylinder_split_just_off_its_rim_vertex;
 #[path = "a_described_edge_leaves_no_stale_row.rs"]
 mod a_described_edge_leaves_no_stale_row;
+#[path = "a_discs_run_is_its_radius.rs"]
+mod a_discs_run_is_its_radius;
 #[path = "a_donut_and_a_prism_unite_in_either_order.rs"]
 mod a_donut_and_a_prism_unite_in_either_order;
 #[path = "a_drafted_edge_trimmed_past_its_touch.rs"]
@@ -547,6 +549,8 @@ mod an_arc_tangent_at_a_boolean_vertex;
 mod an_arcs_sweep_structure_is_certified_for_every_member;
 #[path = "an_edge_into_a_corner_is_kept_as_a_fact.rs"]
 mod an_edge_into_a_corner_is_kept_as_a_fact;
+#[path = "an_edge_is_legal_where_its_faces_part.rs"]
+mod an_edge_is_legal_where_its_faces_part;
 #[path = "an_edge_join_over_a_box_joins_by_what_its_witness_joins_by.rs"]
 mod an_edge_join_over_a_box_joins_by_what_its_witness_joins_by;
 #[path = "an_edge_on_a_ruling_lying_in_its_own_face.rs"]

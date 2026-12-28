@@ -465,7 +465,7 @@ impl<T: Real> EdgeLevers<T> {
     }
 
     /// The lever over a piece whose analytic faces are `faces`.
-    fn over(self, faces: Option<&FacesArms<T>>) -> Lever<Held<T>> {
+    pub(crate) fn over(self, faces: Option<&FacesArms<T>>) -> Lever<Held<T>> {
         let bend = faces.and_then(|f| f.bend);
         match self {
             Self::Least(arm) => faces
@@ -480,7 +480,7 @@ impl<T: Real> EdgeLevers<T> {
 
 /// What a piece's analytic faces bring to a crossing's lever.
 #[derive(Clone, Copy, Debug)]
-struct FacesArms<T> {
+pub(crate) struct FacesArms<T> {
     /// The least of their arms, from below; `None` where none is read.
     least: Option<Lever<T>>,
     /// Their sharpest bends together, from above; `None` where neither bends.
@@ -5425,7 +5425,9 @@ mod tests {
             } else {
                 one.held_read()
             };
-            let (cell, get) = (core::cell::OnceCell::new(), || Some(held));
+            let (cell, get) = (core::cell::OnceCell::new(), || {
+                Some(EdgeLevers::Least(held))
+            });
             let factor = |ends: (f64, f64)| Factor {
                 form: Bern::line(ends.0, ends.1),
                 crossing: CrossingArm::Folded(LazyArm::new(&cell, &get), None),
@@ -5467,7 +5469,9 @@ mod tests {
         span: (f64, f64),
         arm: Option<f64>,
     ) -> (Result<Contact<T>, Indeterminate>, Vec<Indeterminate>) {
-        let arm = arm.map(|a| geom_core::test_support::fixture_lever(c::<T>(a)).held_read());
+        let arm = arm.map(|a| {
+            EdgeLevers::Least(geom_core::test_support::fixture_lever(c::<T>(a)).held_read())
+        });
         let (cell, get) = (core::cell::OnceCell::new(), || arm);
         let bracket = geom_core::k_stats::Bracket::open();
         let got = contact_over(
@@ -6526,7 +6530,7 @@ mod tests {
             carrier: &carrier,
             span: (0.0, 1.0),
         };
-        let arm = |piece: &Piece<f64>| along.over(piece).unwrap().0.unwrap().length();
+        let arm = |piece: &Piece<f64>| along.over(piece).unwrap().0.least.unwrap().length();
         let [whole] = cover.as_slice() else {
             panic!("one knot span, one piece: {}", cover.len())
         };

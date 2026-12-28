@@ -2,11 +2,13 @@
 id: check-4-refuses-a-fold-that-thins-into-the-band-between-an-edges-ends
 kind: issue
 title: Check 4 refuses an edge whose folded faces come short of the band between its ends, without reading the thickness between them
-status: open
+status: closed
 opened: 2026-12-25
 priority: P1
 cost: M
 refs: [a-joint-a-hair-off-tangent-refuses-the-body, a-margin-that-dips-into-the-band-between-an-edges-ends-is-refused-though-it-is-a-crease]
+closed: 2026-12-28
+branch: restfront/shorter-run
 ---
 
 **The rule.** An edge's crease class says to which side its faces part, and

@@ -1,0 +1,163 @@
+//! **An edge is legal where its faces part over the shorter one's run, and
+//! a crease where they do so however they bend** (`crates/topo/README.md`,
+//! "How the wedge at an edge is read"), on whole bodies through the doors
+//! that build them.
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+use core::f64::consts::{FRAC_PI_2, PI};
+use geom_brep::Convexity::{Concave, Convex};
+use geom_core::{Point2, Point3, Tol};
+use profile::{Profile, SketchPlane, test_support::bulge_loop};
+use sweep::{ExtrudeError, ExtrudeSide, Extrusion, extrude};
+use topo::{AtRestBody, EdgeClass, FinishedBody as _};
+
+/// The outline `(x, y, bulge)` extruded to a unit.
+fn swept(outline: &[(f64, f64, f64)]) -> Result<AtRestBody<f64>, ExtrudeError> {
+    let chain = outline
+        .iter()
+        .map(|&(x, y, bulge)| (Point2::new(x, y), bulge))
+        .collect();
+    let tol = Tol::witness();
+    let profile = Profile::new(SketchPlane::xy(), vec![bulge_loop(chain)])
+        .validate(tol)
+        .expect("the outline is a valid profile");
+    let up = Extrusion::Distance {
+        depth: 1.0,
+        side: ExtrudeSide::Along,
+    };
+    extrude(&profile, up, tol).map(|built| built.body)
+}
+
+/// The class kept of the upright edge over `(x, y)`.
+fn class_over(body: &AtRestBody<f64>, (x, y): (f64, f64)) -> EdgeClass {
+    let over = |v| {
+        let p: Point3<f64> = topo::readback::vertex_point(body, v).unwrap();
+        (p.x - x).hypot(p.y - y) < 1e-12
+    };
+    let edge = body
+        .edges()
+        .map(|(edge, _)| edge)
+        .find(|&edge| {
+            let (a, b) = body.edge_vertices(edge).unwrap();
+            over(a) && over(b)
+        })
+        .expect("an upright edge over the point");
+    body.edge_class(edge).expect("a finished body's class")
+}
+
+/// A unit wall and one `width` wide that leaves it at `slope`.
+fn beside_a_strip(width: f64, slope: f64) -> AtRestBody<f64> {
+    swept(&[
+        (-1.0, 0.0, 0.0),
+        (0.0, 0.0, 0.0),
+        (width, width * slope, 0.0),
+        (width, 1.0, 0.0),
+        (-1.0, 1.0, 0.0),
+    ])
+    .expect("the walls run on")
+}
+
+/// **A strip inside the band is no crease**: `100ε` wide at `sin θ = 5e-5`
+/// it parts from its neighbour by `ε/200`, where over the unit wall it would
+/// by `5e-5`. The walls run on, so the body stands and the turn is not told.
+/// The strip at a slope its width shows, and one a millimetre wide at
+/// `1e5·ε`, part by `45ε` and `100ε`, and are creases.
+#[test]
+fn a_strip_is_a_crease_by_its_own_width() {
+    let eps = Tol::witness().eps();
+    let at = |width, slope| class_over(&beside_a_strip(width, slope), (0.0, 0.0));
+    assert_eq!(at(100.0 * eps, 5e-5), EdgeClass::Open);
+    for (width, slope) in [(100.0 * eps, 0.5), (1e-3, 1e5 * eps)] {
+        assert!(
+            matches!(at(width, slope), EdgeClass::Crease(_)),
+            "{width} {slope}"
+        );
+    }
+}
+
+/// **A wall that bends back within the band is no crease**: a millimetre's
+/// round wall that leaves the flat at `1e-4` parts from it by
+/// `sin²θ·r/2 = ε/200` and no more, where `sin θ·r` is `100ε`. It stands, its
+/// turn not told; and at a right angle, by half the radius, it is a corner.
+#[test]
+fn a_round_wall_is_a_crease_by_what_its_bend_leaves() {
+    let r = 1e6 * Tol::witness().eps();
+    let off: f64 = 1e-4;
+    let (cx, cy) = (-r * off.sin(), r * off.cos());
+    let bulge = ((FRAC_PI_2 - off) / 4.0).tan();
+    let body = swept(&[
+        (-1.0, 0.0, 0.0),
+        (0.0, 0.0, bulge),
+        (cx + r, cy, 0.0),
+        (cx + r + 1.0, cy, 0.0),
+        (cx + r + 1.0, cy + 1.0, 0.0),
+        (-1.0, cy + 1.0, 0.0),
+    ])
+    .expect("the walls run on");
+    assert_eq!(class_over(&body, (0.0, 0.0)), EdgeClass::Open);
+    let square = swept(&[
+        (-r - 1.0, 0.0, 0.0),
+        (0.0, 0.0, (PI / 8.0).tan()),
+        (-r, r, 0.0),
+        (-r, r + 1.0, 0.0),
+        (-r - 1.0, r + 1.0, 0.0),
+    ])
+    .expect("the joint is a corner");
+    assert_eq!(class_over(&square, (0.0, 0.0)), EdgeClass::Crease(Convex));
+}
+
+/// The blade between a wall of radius 1 and one of radius ½ inside it, which
+/// leave the origin at `lean` past tangent and are cut off `width` along; or,
+/// `slit`, the block that such a blade is cut out of.
+fn blade(width: f64, lean: f64, slit: bool) -> Result<AtRestBody<f64>, ExtrudeError> {
+    let turn = |r: f64| (width / r).asin();
+    // Where a wall of radius `r` stands at `width`, and its bulge.
+    let wall = |r: f64| {
+        (
+            2.0 * r * (turn(r) / 2.0).sin().powi(2),
+            (turn(r) / 4.0).tan(),
+        )
+    };
+    let ((low, outer), (high, inner)) = (wall(1.0), wall(0.5));
+    // An arc of bulge `b` leaves its chord at `2·atan b`.
+    let inner = inner + lean / 2.0;
+    if slit {
+        swept(&[
+            (0.0, 0.0, inner),
+            (width, high, 0.0),
+            (width, 1.0, 0.0),
+            (-1.0, 1.0, 0.0),
+            (-1.0, -1.0, 0.0),
+            (width, -1.0, 0.0),
+            (width, low, -outer),
+        ])
+    } else {
+        swept(&[(0.0, 0.0, outer), (width, low, 0.0), (width, high, -inner)])
+    }
+}
+
+/// **A blade stands by its thickness, and so does its slit**, tangent at its
+/// edge or a few ε of angle off: at a tenth wide, and so narrow that it is
+/// `50ε` thick at its thickest. The turn is the material's, whether or not a
+/// class is read.
+#[test]
+fn a_blade_and_its_slit_stand_where_they_are_thick() {
+    let eps = Tol::witness().eps();
+    let narrow = (100.0 * eps).sqrt();
+    for width in [0.1, narrow] {
+        for lean in [0.0, 30.0 * eps, -30.0 * eps] {
+            for (slit, side) in [(false, Convex), (true, Concave)] {
+                let what = format!("{width} wide, {lean} off, slit {slit}");
+                let body = blade(width, lean, slit).unwrap_or_else(|e| panic!("{what}: {e}"));
+                let class = class_over(&body, (0.0, 0.0));
+                let turn = class.turn().unwrap_or_else(|| panic!("{what}: {class:?}"));
+                let want = if side == Convex {
+                    topo::EdgeTurn::Convex
+                } else {
+                    topo::EdgeTurn::Concave
+                };
+                assert_eq!(turn, want, "{what}: {class:?}");
+            }
+        }
+    }
+}

@@ -811,7 +811,7 @@ pub enum RevolveError {
         source: Indeterminate,
     },
     /// The wedge of a latitude (wall–wall) join whose walls are not read to
-    /// run on to opposite sides of it ([`topo::edge_faces_run_on`])
+    /// part along it ([`topo::edge_faces_part`])
     /// escalated at a station of its whole-edge fold
     /// ([`topo::edge_wedge`]): a sliver dihedral,
     /// certifiable as neither a corner nor a smooth join (D2's ratified

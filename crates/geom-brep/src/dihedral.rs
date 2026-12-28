@@ -253,6 +253,14 @@ geom_core::decisions! {
         /// The faces' outward normals agree along the edge, so that the
         /// faces run on to opposite sides of it.
         RunsOn,
+        /// The outward normals oppose along the edge, so that one face
+        /// stands over the other beside it.
+        Folded,
+        /// What is between two faces, one over the other, is thicker than
+        /// the band somewhere within the shorter one's run.
+        Thickness,
+        /// How deep the two faces pass each other before they part.
+        SheetsPass,
     }
 }
 

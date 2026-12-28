@@ -10118,8 +10118,8 @@ pub(crate) fn tier3_local_checks_marked<
     // Tier 3, checks 4–5 (one edge sweep, samples shared):
     //
     // 4. The edge's wedge at interior samples (edge-arena order; the
-    //    first escalating sample, one error per edge), levered at the
-    //    faces' extent (`crate::wedge_reach`). Beside a spline face the
+    //    first escalating sample, one error per edge), read over the run
+    //    that both faces have (`crate::wedge_reach`). Beside a spline face the
     //    wedge is read off the chart's jet at the edge's image: what the
     //    stations prove is found, what they only agree on keeps no class
     //    (see the in-loop note). A wrap edge and an edge beside a spline
@@ -10165,8 +10165,8 @@ pub(crate) fn tier3_local_checks_marked<
             continue;
         };
         let (t0, t1) = curve.params();
-        // The wedge is levered at the farther face's extent, never the
-        // edge's own (`crate::wedge_reach`), read once by check 2 under
+        // The wedge is read over the shorter face's run, never the
+        // edge's own length (`crate::wedge_reach`), read once by check 2 under
         // the same three guards as this loop's.
         let reach = reaches
             .get(edge_key)
@@ -10225,8 +10225,8 @@ pub(crate) fn tier3_local_checks_marked<
                 wedge_reading(verdict, edge_key, wrap, conventional)
             }
             // The faces part, and nothing more is asked of the edge.
-            EdgeAtRest::Open => {
-                facts.keep_open(edge_key);
+            EdgeAtRest::Open(parts) => {
+                facts.keep_open(edge_key, parts);
                 (ContactMark::Unmarked, None)
             }
         };

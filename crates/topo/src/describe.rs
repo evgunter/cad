@@ -158,8 +158,8 @@ fn home_of<T: Decide>(
 /// rule over the edge ([`must_carry_reading`]) — the intrinsic
 /// `TangentIntersection` where the surfaces determine the locus, else the
 /// conventional description (D2's split); an undecided reading is stated as
-/// the row the two charts share, where they share one and the faces run on
-/// to opposite sides of it, and refuses typed elsewhere, as does a seam a
+/// the row the two charts share, where they share one and the faces part
+/// along it, and refuses typed elsewhere, as does a seam a
 /// corner at one station and smooth at another. `skipped` is the merge
 /// stage's record of the groups it left unglued. The boolean's minted edges
 /// and the merge door's kept boundaries are both described here, and each
@@ -252,11 +252,11 @@ pub(crate) fn describe_edges<T: Decide + crate::props::AtRestPolicy>(
         };
         let faces = [face(sides.plus, surf1)?, face(sides.minus, surf2)?];
         // An edge whose class is undecided is stated as the row that its
-        // two faces' charts share, where they do and the faces run on: it
+        // two faces' charts share, where they do and the faces part: it
         // is certified by incidence alone, and nothing rests on its class.
         let row = || {
             existing.as_ref()?;
-            (s1 != s2 && crate::edge_wedge::edge_faces_run_on(body, edge, band)).then_some(())?;
+            (s1 != s2 && crate::edge_wedge::edge_faces_part(body, edge, band)).then_some(())?;
             let pair = geom_brep::SurfacePair::new(s1, s2);
             let walls = [(s1, surf1), (s2, surf2)];
             let selector = geom_brep::analytic_shared_row(pair, walls, carrier, interval, band)?;

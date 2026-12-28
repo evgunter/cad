@@ -296,17 +296,20 @@ pub fn edge_wedge<T: crate::props::AtRestPolicy>(
 pub(crate) enum EdgeAtRest {
     /// The wedge, as [`edge_wedge`] reads it.
     Read(geom_brep::WedgeVerdict),
-    /// The faces run on to opposite sides of the edge
-    /// ([`geom_brep::WedgeWalk::runs_on`]), and whether they meet at a
+    /// The faces part along the whole edge
+    /// ([`geom_brep::WedgeWalk::parts`]), and whether they meet at a
     /// crease or a tangency is undecided.
-    Open,
+    Open(geom_brep::Parts),
 }
 
 /// **An edge at rest**, levered at a `reach` the caller has read for the
 /// edge already (check 4 reads every edge's once): its [`edge_wedge`],
 /// or, where the class is undecided
-/// ([`geom_brep::WedgeVerdict::is_undecided`]) and the faces run on along
-/// the whole edge, [`EdgeAtRest::Open`]. A class or sign that changes along
+/// ([`geom_brep::WedgeVerdict::is_undecided`]) and the faces part along
+/// the whole edge, [`EdgeAtRest::Open`]. A cusp or a slit is asked besides
+/// whether what is between its faces is thick
+/// ([`geom_brep::WedgeWalk::end_is_thick`]): that they are tangent says
+/// nothing of it. A class or sign that changes along
 /// the edge is decided on both sides of the change, and refuses, whether the
 /// stations read past the change or one lands on it
 /// ([`geom_brep::WedgeWalk::stations_differ`]).
@@ -326,38 +329,51 @@ pub(crate) fn edge_at_rest<T: crate::props::AtRestPolicy>(
     use geom_core::k_stats::{Role, sealed};
     let read = walk_of(body, edge, band, is_arc_rim)?;
     let verdict = sealed(|| verdict_of(body, &read, reach, band, Role::Choice));
-    let open = verdict.look().is_undecided()
-        && sealed(|| read.walk.runs_on(reach, band) && !read.walk.stations_differ(reach, band))
-            .superseded();
-    let verdict = verdict.splice_where(|_| !open);
-    Some(if open {
-        EdgeAtRest::Open
+    let open = if verdict.look().is_undecided() {
+        sealed(|| {
+            read.walk
+                .parts(reach, band)
+                .filter(|_| !read.walk.stations_differ(reach, band))
+        })
+        .superseded()
     } else {
-        EdgeAtRest::Read(verdict)
+        None
+    };
+    let verdict = verdict.splice_where(|_| open.is_none());
+    Some(match (open, verdict) {
+        (Some(parts), _) => EdgeAtRest::Open(parts),
+        (None, geom_brep::WedgeVerdict::End { end, .. }) => {
+            EdgeAtRest::Read(match read.walk.end_is_thick(end, reach, band) {
+                Ok(()) => verdict,
+                Err(thin) => geom_brep::WedgeVerdict::InBand(thin),
+            })
+        }
+        (None, verdict) => EdgeAtRest::Read(verdict),
     })
 }
 
-/// **Whether an edge's two faces run on to opposite sides of it**, along
-/// all of it ([`geom_brep::WedgeWalk::runs_on`]), levered at their extent.
+/// **Whether an edge's two faces part along all of it**
+/// ([`geom_brep::WedgeWalk::parts`]), whether or not they are read to meet at
+/// a crease or a tangency: tier 3 then asks nothing more of the edge.
 /// `false` where they do not, are not read to, or the edge has no wedge. It
 /// is asked to choose a description, so what it reads is superseded.
 #[must_use]
 #[expect(
     clippy::disallowed_methods,
-    reason = "reader door, home: faces not read to run on are asked their wedge"
+    reason = "reader door, home: faces not read to part are asked their wedge"
 )]
-pub fn edge_faces_run_on<T: crate::props::AtRestPolicy>(
+pub fn edge_faces_part<T: crate::props::AtRestPolicy>(
     body: &Body<T>,
     edge: EdgeKey,
     band: Band,
 ) -> bool {
     geom_core::k_stats::sealed(|| {
         levered(&FacePoints::of(body), edge, band, |read, reach| {
-            read.walk.runs_on(reach, band)
+            read.walk.parts(reach, band).is_some()
         })
     })
     .superseded()
-    .is_some_and(|(_, runs_on)| runs_on)
+    .is_some_and(|(_, part)| part)
 }
 
 /// **Whether an edge's two surfaces touch along it**: it states a tangency
@@ -515,7 +531,7 @@ mod tests {
             let key = body.get_face(face).unwrap().surface;
             assert!(body.describe_slot_for_tests(key, surface));
         }
-        assert!(super::edge_faces_run_on(&body, edge, band));
+        assert!(super::edge_faces_part(&body, edge, band));
         let points = super::FacePoints::of(&body);
         let reach = points.edge(edge, band).unwrap();
         let read = super::edge_at_rest(&body, edge, reach.bounds(), band).unwrap();
