@@ -14239,7 +14239,13 @@ pub fn read_edge_incidence_held<T: Decide>(
 /// read decides the conic's samples, which is no bound between them, so the
 /// record takes a decision of its own. `None` where the sup is not decided
 /// zero: the read's verdict stands, and nothing is held. `None` at a point
-/// scalar, whose pass would count the whole band ([`crate::DecidedBy::Band`]).
+/// scalar, whose pass would count the whole band ([`crate::DecidedBy::Band`]);
+/// so the decision is kept out of the verdict log (ledger row F104), which
+/// holds the same readings at every scalar.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, dropped (ledger row F104): a bound held for a later reader, taken at an enclosure scalar alone; check 5's verdict does not read it, and an open one holds nothing"
+)]
 fn conic_off_plane<T: Decide>(
     carrier: &Curve3<T>,
     (t0, t1): (T, T),
@@ -14256,7 +14262,8 @@ fn conic_off_plane<T: Decide>(
     let [value, first, second, _] = height.jet_at((t0 + t1) * half).map(|d| d.value);
     let sup = first_degree_sup([value, first, second], (t1 - t0).abs() * half);
     let margin = Margin::held(Held::read(sup)).upper_bound();
-    geom_core::k_stats::decide_keeping_proof(ChartIncidence::Plane, margin, band)
+    let read = || geom_core::k_stats::decide_keeping_proof(ChartIncidence::Plane, margin, band);
+    geom_core::k_stats::unlogged("F104", read)
         .ok()
         .filter(|sought| sought.decided().sign == Sign::Zero)
         .map(|sought| (sup, sought))
