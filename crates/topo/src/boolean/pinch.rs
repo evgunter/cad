@@ -36,7 +36,11 @@
 //!
 //! - a crossing along the ray of two edges that bend apart, at two corners, is
 //!   refused ([`BooleanError::SelfTouchUnread`]): whether it passes between
-//!   them is read one order down;
+//!   them is read one order down. So is a kept edge there that does not bend in
+//!   between the two;
+//! - an overlap over such a horn is read as over the whole corner: whether the
+//!   other solid's face reaches between its two edges is read one order down
+//!   too (`work/boxfinish/some-operations-at-a-self-touching-face-refuse-for-causes-not-traced.md`);
 //! - a crossing inside an arc whose two ends are at two vertices belongs to
 //!   neither, and refuses ([`BooleanError::RunBetweenVertices`]): the null
 //!   edge there needs the two joined first
@@ -116,6 +120,22 @@ impl<T: geom_core::Real> PassEnd<T> {
     fn kept_with(&self, other: &Self) -> bool {
         crate::link::kept_along((self.edge, self.line), (other.edge, other.line))
     }
+}
+
+/// Where a ray stands on an arc, to one of the corners that the arc's ends are
+/// at ([`Pinched::stands`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Stands {
+    /// Off the arc.
+    Off,
+    /// Inside it.
+    Inside,
+    /// Along the corner's own edge.
+    Own,
+    /// Along the other corner's.
+    Other,
+    /// Along both, which bend apart off it: at first order, nowhere.
+    Tied,
 }
 
 /// A face with an arc between edges of two passes.
@@ -282,12 +302,28 @@ impl<T: Decide> Pinched<T> {
         }))
     }
 
-    /// Whether the arc's two edges are two that bend apart off one ray: a
-    /// direction along that ray is on both to first order, and what the other
-    /// solid has there may pass between them.
-    fn bends_apart(&self, arc: &Arc) -> bool {
-        let (leaves, comes) = (self.passes[arc.out].ends[0], self.passes[arc.back].ends[1]);
-        arc.out != arc.back && arc.tie.is_some() && !leaves.kept_with(&comes)
+    /// **What a ray's place on `arc` is to its corner `k`**, one of the two
+    /// that its ends are at: the one reading of it, whatever the ray is asked
+    /// for. Where the arc's two edges lie along each other and bend apart, a
+    /// ray along both ([`On::Ends`]) is placed by neither: what the other solid
+    /// has there may pass between them. Two that lie there by structure do not
+    /// bend apart, and such a ray runs along the corner's own.
+    fn stands(&self, arc: &Arc, k: usize, on: On) -> Stands {
+        let own = |end: usize| if end == k { Stands::Own } else { Stands::Other };
+        match on {
+            On::Off => Stands::Off,
+            On::Inside => Stands::Inside,
+            On::Out => own(arc.out),
+            On::Back => own(arc.back),
+            On::Ends => {
+                let (leaves, comes) = (self.passes[arc.out].ends[0], self.passes[arc.back].ends[1]);
+                if arc.out == arc.back || leaves.kept_with(&comes) {
+                    Stands::Own
+                } else {
+                    Stands::Tied
+                }
+            }
+        }
     }
 
     /// The arcs with an end that is corner `k`'s own edge, where that corner
@@ -582,14 +618,14 @@ impl<T: Decide> Pinches<T> {
             // question-mark: which — the arc that the ray lies on names whose vertex the crossing is.
             let rays = arc::line_on(pinched.passes[arc.out].at, &cell, n, band)
                 .map_err(|why| unread(TouchUnread::InBand, why.predicate()))?;
-            let held = match if falls { rays.falls } else { rays.rises } {
-                On::Off => continue,
-                On::Inside if ends[0] != ends[1] => return Ok(unplaced(false)),
+            let on = if falls { rays.falls } else { rays.rises };
+            let held = match pinched.stands(arc, k, on) {
+                Stands::Off | Stands::Other => false,
+                Stands::Own => true,
+                Stands::Inside if ends[0] != ends[1] => return Ok(unplaced(false)),
                 // Between two corners of one vertex: the first's.
-                On::Inside | On::Out => arc.out == k,
-                On::Back => arc.back == k,
-                On::Ends if pinched.bends_apart(arc) => return Ok(unplaced(true)),
-                On::Ends => true,
+                Stands::Inside => arc.out == k,
+                Stands::Tied => return Ok(unplaced(true)),
             };
             if held {
                 return Ok(Holds::Here);
@@ -602,7 +638,9 @@ impl<T: Decide> Pinches<T> {
     /// at `vertex`, runs into its face**, as far as the first order says:
     /// inside an arc that the corner starts or ends, or along the corner's own
     /// edge there, where the caller has read which way it bends off that edge
-    /// ([`super::sectors::runs_into`]). `true` of a corner that is an arc by
+    /// ([`super::sectors::runs_into`]). Along a ray that the corner's edge and
+    /// another's bend apart off, it does where it bends in between the two, and
+    /// refuses where it does not. `true` of a corner that is an arc by
     /// itself, which the caller has read whole.
     ///
     /// # Errors
@@ -626,20 +664,45 @@ impl<T: Decide> Pinches<T> {
                 why,
                 predicate: None,
             };
-            let ray = dir(ray).map_err(unread)?;
+            let (support, ray) = (ray.1, dir(ray).map_err(unread)?);
             let Some(ends) = pinched.cell(arc).map_err(unread)?.arc else {
                 continue;
             };
             let (p, m) = (pinched.passes[arc.out].at, pinched.normal.get());
             // question-mark: which — one arc of the face holds the ray, and names itself.
-            let held = match arc::place_in(p, m, ends, ray, band).map_err(unread)? {
-                On::Off => false,
-                On::Inside | On::Ends => true,
-                On::Out => arc.out == k,
-                On::Back => arc.back == k,
-            };
-            if held {
-                return Ok(true);
+            let on = arc::place_in(p, m, ends, ray, band).map_err(unread)?;
+            match pinched.stands(arc, k, on) {
+                Stands::Off | Stands::Other => {}
+                Stands::Inside | Stands::Own => return Ok(true),
+                // The caller has read it bend in off the corner's own edge. It
+                // runs in where it bends in off the other's too; where it does
+                // not, the kept piece beside it lies over the horn or clear of
+                // it, which is not read.
+                Stands::Tied => {
+                    let off = TouchUnread::Curved(CurvedUnread::Unreadable);
+                    let bend = super::sectors::bound_bend(support).ok_or_else(|| unread(off))?;
+                    let own = (ray, bend.0);
+                    let edge = if arc.out == k {
+                        pinched.passes[arc.back].ends[1]
+                    } else {
+                        pinched.passes[arc.out].ends[0]
+                    };
+                    let other = (
+                        dir(edge.ray).map_err(unread)?,
+                        edge.bend.ok_or_else(|| unread(off))?,
+                    );
+                    let (leaves, comes) = if arc.out == k {
+                        (own, other)
+                    } else {
+                        (other, own)
+                    };
+                    // question-mark: which — as the arc's ends above.
+                    let between = crate::link::tied(m, leaves, comes, band).map_err(unread)?;
+                    if between != Tie::AtStart {
+                        return Err(unread(off));
+                    }
+                    return Ok(true);
+                }
             }
         }
         Ok(false)

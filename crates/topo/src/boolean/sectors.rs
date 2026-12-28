@@ -3425,7 +3425,7 @@ fn bound_curves<T: geom_core::Real>(s: &BoolSector<T>) -> [Option<&BoundCurve<T,
 /// edge whose bend is uncertified (a spiric section's, a spline's). A one-order-down
 /// reading of a bound with none reads nothing, so the first-order
 /// reading stands.
-fn bound_bend<T: Decide>(reach: BoundSupport<T>) -> Option<(Vec3<T>, Lever<T>)> {
+pub(super) fn bound_bend<T: Decide>(reach: BoundSupport<T>) -> Option<(Vec3<T>, Lever<T>)> {
     match reach {
         BoundSupport::Conic { bend, .. }
             if !matches!(bend.bounds, geom_brep::BendBounds::Planar { .. }) =>

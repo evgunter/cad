@@ -277,6 +277,8 @@ pub use slit::EdgeInFaceGap;
 mod standing_rows;
 pub mod tables;
 #[cfg(test)]
+mod tool_region_rows;
+#[cfg(test)]
 mod torn_hop_rows;
 pub mod trace;
 pub(crate) mod vtxfac;
