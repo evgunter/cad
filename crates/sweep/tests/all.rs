@@ -1987,6 +1987,8 @@ mod a_curved_pinned_wall_cut_at_its_rim_holds_its_volume;
 mod a_cut_spheroids_body_is_measured;
 #[path = "a_finished_body_reads_no_cover_short_of_its_points.rs"]
 mod a_finished_body_reads_no_cover_short_of_its_points;
+#[path = "a_general_edge_is_judged_by_its_growth.rs"]
+mod a_general_edge_is_judged_by_its_growth;
 #[path = "a_loop_round_its_wall_bounds_no_chart_region.rs"]
 mod a_loop_round_its_wall_bounds_no_chart_region;
 #[path = "a_loops_lift_runs_through_its_poles.rs"]
