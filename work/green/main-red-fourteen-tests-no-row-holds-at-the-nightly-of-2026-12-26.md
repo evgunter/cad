@@ -28,3 +28,7 @@ no open row that a search for the test's name finds. The rest have one. "Newly" 
 - `union_fold_face_face_touch::a_tall_rod_leaning_on_a_plate_is_read_where_both_faces_are` (eps 1E-06): `crates/editor-core/tests/union_fold_face_face_touch.rs:160:5`
 
 Neither the cause nor the commit of any was looked for.
+
+**`a_corner_in_band_far_off_leaves_the_walls_side_read` is red at the default ε as well** (2026-12-26, local,
+on the branch of PR 11614, which merges main `9916f45400a`): an escalation of `topo::LinkRead::Wedge` is left
+open, margin 2.36e-9 at ε 1e-9. The row holds a rod and a bell and no spline face, which is all that PR reads.

@@ -3058,7 +3058,11 @@ fn pair_verdict<T: Decide + Bounds + crate::props::AtRestPolicy>(
     let clears = || super::faces_first::clears((a, fa), (b, fb), band);
     let faces = || Ok(Ok(vec![super::section_cert::Cleared::Faces]));
     if fa.surface.spline_chart().is_some() || fb.surface.spline_chart().is_some() {
-        if clears() {
+        // A wall that stands on one side of the plane has no loop but its
+        // edges' own meetings (`section_cert`, "The two faces asked first").
+        let stands =
+            sections.stands(fa.face, fb.face).is_some() && super::section_cert::way_is_read(band);
+        if stands || clears() {
             return faces();
         }
         return surfaces_verdict((a, fa), (b, fb), held, band, evented, charts, &|| false);

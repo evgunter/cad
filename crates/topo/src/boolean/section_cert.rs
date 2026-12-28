@@ -56,6 +56,16 @@
 //! leaves one face across an edge that crosses the other (S), or it is
 //! within the band of an edge (S′).
 //!
+//! **A spline wall that stands on one side of the plane**, touching it only
+//! along its own edges, is asked before either
+//! ([`super::section_table::SectionTable::stands`]). A loop inside both
+//! faces is then that edge's own meeting, or the way that joins it to the
+//! edge ([`crate::census::stands_on::stands_beside`]) leaves the planar face
+//! across an edge as near the wall as the way is to the plane, and the sweep
+//! records or refuses either (S′: its doors go silent from `Kε` on). That
+//! needs the way inside `Kε`, and a run's `K` may be under 3 ([`geom_core::tolerance::K_FLOOR`]):
+//! there the side clears nothing ([`way_is_read`]).
+//!
 //! **Two implicit faces**, neither a plane's, are asked the same question
 //! by the same rule (`geom_brep`'s `faces::read_implicit`), and it leaves no
 //! loop to an edge, so S′ is not leaned on there. The surfaces' closed forms
@@ -656,6 +666,13 @@ pub(crate) struct Touch<T: Real> {
     /// Whether it is two cones' touch at their common apex, which
     /// [`certify_section_pair`] clears as the vertex pair's ([`Cleared::TouchAtVertex`]).
     pub apex: bool,
+}
+
+/// **Whether a way within three zeros of a carrier is one the sweep reads
+/// along its length**: three zeros are inside `Kε`, past which its doors go
+/// silent (S′).
+pub(super) fn way_is_read(band: Band) -> bool {
+    3.0 * band.zero() < band.escalate()
 }
 
 /// Why a component was cleared.

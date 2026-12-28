@@ -135,6 +135,12 @@
 //!   on the same wall) and refuses as a sliver
 //!   ([`SectorReading::GrazeAgainstNeighbours`]); a wall that osculates
 //!   its tangent plane is [`SplitReduceError::TangencyUnsupported`].
+//! - A spline wall has no closed form to read a bend off. It is read whole
+//!   instead ([`super::wall_runs::WallStands`]): one that stands on one side
+//!   of the plane, touching it only along its own edges, is a convex graze
+//!   where its material lies on that side and a concave one where it lies
+//!   across, and any other is
+//!   [`SplitReduceError::TangencyUnsupported`].
 //! - At a smooth edge each face's parallelism is read over its own face
 //!   extent, so one tilt of the plane can read tangent over one face and
 //!   clear over the other; the two decided readings disagree and refuse
@@ -193,6 +199,7 @@ pub(super) fn apply_rule_a<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     plane: &SplitPlane<T>,
     star: &Star<T>,
+    stands: &super::wall_runs::WallStands,
     classes: &mut [PlaneSide],
     band: Band,
 ) -> Result<Vec<WallReading<T>>, SplitReduceError> {
@@ -287,10 +294,21 @@ pub(super) fn apply_rule_a<T: geom_brep::ScalarLanes>(
                     // refusal (the surfaces under-determine the
                     // contact — never guess); in-band escalates (F6:
                     // an osculating pair is a sliver at this ε).
-                    // A spline wall has no implicit form to read the bend
-                    // off, so its contact is under-determined here.
+                    // A spline wall is read by the side it stands on
+                    // (module docs, the smooth edges).
                     if matches!(sector.carrier, SectorCarrier::Spline(_)) {
-                        return Err(SplitReduceError::TangencyUnsupported { face, vertex });
+                        let Some(&side) = stands.get(face) else {
+                            return Err(SplitReduceError::TangencyUnsupported { face, vertex });
+                        };
+                        let (material, _) = parallel.material_side().map_err(sliver)?;
+                        if material != side {
+                            return Err(SplitReduceError::KnifeEdge(KnifeEdge {
+                                wall: face,
+                                at: knife_at(),
+                            }));
+                        }
+                        readings.push(WallReading::Grazed(Graze::Wall(parallel)));
+                        continue;
                     }
                     let surface = body.proven_face(face).expect_described();
                     let p_base = body.resolve_vertex_point(vertex, Proven);
@@ -894,9 +912,15 @@ mod tests {
         let band = Band::linear(tol).unwrap();
         let (sides, _) = crate::vertex_sides(&operand, &plane, tol).unwrap();
         let tips = crate::sector_shape::SlitTips::of(&fx.body);
-        let hood =
-            super::super::neighborhood::classify(&fx.body, &plane, &sides, base, &tips, band)
-                .unwrap();
+        let hood = super::super::neighborhood::classify(
+            &fx.body,
+            &plane,
+            &sides,
+            base,
+            (&tips, &Default::default()),
+            band,
+        )
+        .unwrap();
         let n = hood.classes.len();
         let k = hood
             .star
@@ -1195,6 +1219,7 @@ mod tests {
             &body,
             &corner_plane((0.0, 0.0, 1.0)),
             &star,
+            &Default::default(),
             &mut [PlaneSide::On; 3],
             band,
         );
@@ -1269,6 +1294,7 @@ mod tests {
                 &body,
                 &corner_plane(n),
                 &star,
+                &Default::default(),
                 &mut [PlaneSide::On; 3],
                 band,
             ) {

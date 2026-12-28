@@ -3708,3 +3708,16 @@ fn cones_through_one_apex_too_near_coaxial_to_pair_are_r_tan_by_their_axes() {
         );
     }
 }
+
+/// **The side a wall stands on clears the guard only where the sweep reads
+/// the strip beside the edge**: three zeros of it, which `Kε` holds at the
+/// default `K` and does not at the least a run admits. Red where the side
+/// clears it at every `K`.
+#[test]
+fn a_way_within_three_zeros_is_read_only_past_k_three() {
+    let at = |k: f64| super::way_is_read(Band::new(1e-9, k * 1e-9).unwrap());
+    assert!(at(geom_core::tolerance::DEFAULT_K));
+    assert!(at(3.5));
+    assert!(!at(3.0));
+    assert!(!at(geom_core::tolerance::K_FLOOR.next_up()));
+}
