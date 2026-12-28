@@ -174,12 +174,14 @@ fn pinch(run: &Run, x: Vec3<f64>) -> Option<Critical> {
         if !size.is_finite() {
             return None;
         }
-        if size < SETTLED * greatest(run.size) {
+        if size < SETTLED * run.scale(greatest(run.size)) {
             break;
         }
     }
     // Enclose: a cube about the proposal that its own image lies inside.
-    let scale = z.iter().fold(greatest(run.size), |m, c| m.max(c.abs()));
+    let scale = z
+        .iter()
+        .fold(run.scale(greatest(run.size)), |m, c| m.max(c.abs()));
     let mut r = FIRST_CUBE * scale;
     for _ in 0..CUBES {
         let (p, rho) = at(&z);
@@ -226,11 +228,11 @@ fn on_the_axis(run: &Run, i: usize, near: Vec3<f64>) -> Option<Critical> {
             return None;
         }
         a -= step;
-        if step.abs() < SETTLED * greatest(run.size) {
+        if step.abs() < SETTLED * run.scale(greatest(run.size)) {
             break;
         }
     }
-    let mut r = FIRST_CUBE * greatest(run.size).max(a.abs());
+    let mut r = FIRST_CUBE * run.scale(greatest(run.size)).max(a.abs());
     for _ in 0..CUBES {
         let whole = Interval::point(a) + Interval::from_bounds(-r, r);
         let step = miss(Interval::point(a)) / slope(whole);

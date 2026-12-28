@@ -47,11 +47,12 @@ const HALVINGS: u32 = 24;
 /// edge, in radians: short of a right angle past it either way, and past
 /// any foot whose support bends away by less than a half turn.
 const WIDEST: f64 = 3.0;
-/// The first step of the setback, as a share of the goal, and how much
-/// longer one that passed is followed by.
+/// The first step of the setback, as a share of the goal or of the edge's
+/// length where that is less ([`Run::scale`]), and how much longer one that
+/// passed is followed by.
 const FIRST_STEP: f64 = 0.25;
 const LONGER: f64 = 1.6;
-/// The least step tried, as a share of the goal: over a range of stations,
+/// The least step tried, as a share of the same: over a range of stations,
 /// which is cut shorter instead, and at one station.
 const LEAST_STEP: f64 = 1.0 / 1024.0;
 const LEAST_STEP_ALONE: f64 = 1e-5;
@@ -73,7 +74,7 @@ const LONGEST_TURN: f64 = 0.2;
 const TURNED: f64 = 1e-12;
 const DIFFERENCE: f64 = 1e-5;
 /// It looks past the setback the foot is carried to by a gap that starts at
-/// the first of these shares of the goal, grows by this many times, and
+/// the first of these shares of the same, grows by this many times, and
 /// stays under the second.
 const GAP: (f64, f64) = (1e-7, 0.1);
 const GAP_GROWS: f64 = 2.0;
@@ -374,12 +375,13 @@ fn carry(
 ) -> Result<Option<[Interval; 2]>, Lost> {
     let (square, sheets) = (&feet.square, &feet.sheets);
     let asked = (least(run.size), greatest(run.size));
-    let least_step = goal * if alone { LEAST_STEP_ALONE } else { LEAST_STEP };
+    let scale = run.scale(goal);
+    let least_step = scale * if alone { LEAST_STEP_ALONE } else { LEAST_STEP };
     let mut now = Carried {
         psi: feet.settled(from.psi, Interval::point(from.at)),
         ..from
     };
-    let mut step = FIRST_STEP * (goal - from.at);
+    let mut step = FIRST_STEP * run.scale(goal - from.at);
     // A setback at which the feet are proved to have passed each other.
     let mut crossed = None;
     loop {
@@ -423,7 +425,7 @@ fn carry(
             }
             let out = lost.filter(|_| alone).and_then(|i| {
                 let from = (now.psi[i], now.at);
-                let limit = runs_out(&run.pair[i], &sheets[i], from, goal, work)?;
+                let limit = runs_out(&run.pair[i], &sheets[i], from, (goal, scale), work)?;
                 Some(Lost::Stops(GrowthEnd::FootRunsOut { support: i }, limit))
             });
             return Err(out.unwrap_or(Lost::At(now)));
@@ -496,7 +498,7 @@ fn runs_out(
     s: &Support,
     sheet: &Sheet,
     (psi, at): (Interval, f64),
-    limit: f64,
+    (limit, scale): (f64, f64),
     work: &mut Work,
 ) -> Option<f64> {
     let start = middle_of(psi);
@@ -522,9 +524,9 @@ fn runs_out(
         }
         p
     };
-    let mut gap = GAP.0 * limit;
+    let mut gap = GAP.0 * scale;
     let mut p = start;
-    while at + gap <= limit && gap < GAP.1 * limit {
+    while at + gap <= limit && gap < GAP.1 * scale {
         let to = at + gap;
         gap *= GAP_GROWS;
         p = turning(to, p);

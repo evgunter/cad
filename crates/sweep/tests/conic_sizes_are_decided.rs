@@ -6,6 +6,8 @@
 
 test_utils::gated_to![
     "crates/sweep/src/blend/",
+    "crates/geom-brep/src/growth.rs",
+    "crates/geom-brep/src/growth/",
     "crates/topo/src/replace_face.rs",
     "crates/topo/src/offset_axial.rs",
     "crates/geom-brep/src/intersect.rs",
@@ -80,8 +82,7 @@ fn a_blend_of_infinite_size_is_refused_at_the_door() {
 /// predicate that refuses it at `1e200`.** The door passes it (it is
 /// positive and finite); the lip's arm records its overflowed centre as
 /// numbers, and predicate 1 reads the supports' curvature against the
-/// radius first, as it does at any size: `RadiusHeadroom`. The chamfer's
-/// table has no cone × cap row. On the base this fillet panicked in
+/// radius first, as it does at any size: `RadiusHeadroom`. On the base this fillet panicked in
 /// `Circle::new: radius NaN`.
 ///
 /// Mutant: an arm minting its spine or trims as it computes them refuses
@@ -103,10 +104,30 @@ fn a_blend_past_half_the_float_range_refuses_typed() {
             matches!(f.error, BlendError::RadiusHeadroom { radius, .. } if radius == size),
             "{size:e}: predicate 1 answers, as at 1e200: {f:?}"
         );
+    }
+}
+
+/// **A setback past half the float range is judged as one a little too large
+/// is**: the chamfer has no cone × cap arm, so its edge's growth is read, and
+/// is proved some of the way. That it stops there is left open, since every
+/// place of a round lip stops at once.
+#[test]
+fn a_chamfer_past_half_the_float_range_is_judged_by_its_growth() {
+    use geom_core::{Dimension, Told};
+    use sweep::blend::UngrownWhy;
+    let t = Tol::witness();
+    let made = keyed::lantern(t);
+    let body = finished("the lantern", made.body.clone(), t);
+    let lip = made.rim_in(&body, 0, lantern_rims::LIP);
+    for size in [1.5e308, f64::MAX] {
         let c = chamfer_edges(&body, &lip, size, t).expect_err("no setback this large is built");
+        let BlendError::Ungrown(ungrown) = &c.error else {
+            panic!("{size:e}: the growth answers: {c:?}");
+        };
         assert!(
-            matches!(c.error, BlendError::ChamferArmUnsupported { .. }),
-            "{size:e}: the chamfer has no cone × cap arm: {c:?}"
+            matches!(&ungrown.why, UngrownWhy::Undecided { proved }
+                if *proved != Told::computed(&0.0, Dimension::Length)),
+            "{size:e}: proved some of the way: {c:?}"
         );
     }
 }

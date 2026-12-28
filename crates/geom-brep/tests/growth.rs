@@ -697,6 +697,44 @@ fn a_far_ceiling_does_not_cut_the_growth_short() {
     assert!(!stop.is_first() && stop.grown > 1.4 * MM, "{stop:?}");
 }
 
+/// Sizes far past the hole's rim, in multiples of its length, and two that no
+/// multiple of it reaches.
+fn far_sizes() -> impl Iterator<Item = f64> {
+    let rim = TAU * 3.0 * MM;
+    [10.0, 1e3, 1e6, 1e12, 1e200]
+        .map(|times| times * rim)
+        .into_iter()
+        .chain([1.5e308, f64::MAX])
+}
+
+/// **However large the ball asked for, it is told the stop that one just too
+/// large is.** The growth sets out in steps of the edge's length, and not of a
+/// size that nothing about the edge has.
+#[test]
+fn a_ball_far_past_the_edge_is_told_where_it_stops() {
+    let hole = Crossing {
+        big: 10.0 * MM,
+        small: 3.0 * MM,
+    };
+    for size in far_sizes() {
+        let answer = hole.grow::<f64>(HOLE, (0.3, None), (Grown::Ball, size));
+        stops_at(answer, GrowthEnd::BallDoesNotFit, 3.5 * MM);
+    }
+}
+
+/// The same of a flat, whose feet meet at the hole's far mouth.
+#[test]
+fn a_flat_far_past_the_edge_is_told_where_it_stops() {
+    let hole = Crossing {
+        big: 10.0 * MM,
+        small: 3.0 * MM,
+    };
+    for size in far_sizes() {
+        let answer = hole.grow::<f64>(HOLE, (0.3, None), (Grown::Flat, size));
+        stops_at(answer, GrowthEnd::ContactsMeet, 2.0 * 91.0f64.sqrt() * MM);
+    }
+}
+
 /// A round edge's last cell is not cut to meet its first: these come round
 /// with one cell many times the other, at exactly the size asked for.
 #[test]

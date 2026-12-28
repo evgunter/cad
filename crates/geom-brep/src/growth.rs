@@ -118,11 +118,12 @@ const BALL_WORK: u32 = 60_000;
 /// How many brackets a flat's feet may take, its readings among them.
 // work-bound: cap — as `BALL_WORK`
 const FLAT_WORK: u32 = 200_000;
-/// The first layer is this share of the size asked for.
+/// The first layer is this share of the size asked for, or of the edge's
+/// length where that is less ([`Run::scale`]).
 const FIRST_LAYER: f64 = 1.0 / 8.0;
 /// A layer that passed is followed by one this much thicker.
 const THICKER: f64 = 1.5;
-/// A layer thinner than this share of the size is not tried.
+/// A layer thinner than this share of the same is not tried.
 const THINNEST: f64 = 1.0 / (1u64 << 18) as f64;
 /// With a size known to be refuted, a layer thinner than this share is not
 /// tried, of the size reached or of what is left to the refuted one,
@@ -444,6 +445,13 @@ impl Run {
         (greatest(self.size) + self.band.escalate()).next_up()
     }
 
+    /// The length that a step toward `goal` is a share of: the edge's own
+    /// where the goal is longer, since what stops a blend is about as far off
+    /// as the edge is long, however large a size is asked for.
+    fn scale(&self, goal: f64) -> f64 {
+        goal.min(self.extent)
+    }
+
     /// Whether the size asked for is one.
     fn asks_a_size(&self) -> bool {
         least(self.size) > 0.0 && greatest(self.size).is_finite()
@@ -470,7 +478,8 @@ impl Run {
         // The edge's path at the least size asked for, once a layer that
         // covers every one of them has passed.
         let mut asked: Option<Track> = None;
-        let mut thick = FIRST_LAYER * size;
+        let scale = self.scale(size);
+        let mut thick = FIRST_LAYER * scale;
         let mut reached = 0.0;
         // The layer under the one being tried, and everywhere the ends have
         // been taken: what a stop is joined to.
@@ -534,9 +543,9 @@ impl Run {
                     let floor = match ceiling {
                         Some(known) => {
                             let left = known.limit - reached;
-                            (THIN_UNDER_A_CEILING * left.min(reached)).max(THINNEST * size)
+                            (THIN_UNDER_A_CEILING * left.min(reached)).max(THINNEST * scale)
                         }
-                        None => THINNEST * size,
+                        None => THINNEST * scale,
                     };
                     if thick < floor || work.0 == 0 {
                         return Err(match ceiling {
