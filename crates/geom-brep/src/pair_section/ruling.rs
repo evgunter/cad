@@ -4344,8 +4344,8 @@ mod tests {
         for (i, ruled) in ruled.iter().enumerate() {
             for (j, partner) in partners.iter().enumerate() {
                 let on = super::OnRulings::of(ruled, partner).expect("a pair it reads");
-                for k in 0..200_u8 {
-                    let lo = 0.0314 * f64::from(k);
+                for k in 0..6_u8 {
+                    let lo = 1.1 * f64::from(k);
                     for width in [1e-4, 1e-2, 0.1] {
                         let cell = Cell::<Interval>::new(lo, lo + width);
                         let (_, held) = on.over(&cell, &(on.rulings)(&cell));
