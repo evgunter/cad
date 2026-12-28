@@ -625,6 +625,32 @@
 //! sine between the tangents, which divides by nothing: at an exact touch
 //! `g` is zero, and it is decided that there is no bound.
 //!
+//! **Across a full knot.** Where a spline's knot has full multiplicity its
+//! tangent may turn there at once, by a jump `J`, the length of the difference of
+//! its two one-sided unit tangents, summed over the two carriers. An arc that
+//! passes the knot turns by at most its curvature on each side times its length,
+//! and `J`. So `|R| ≤ K·|x|²/2 + J·|x|` and `|E·x| ≤ K·|x|² + J·|x|`, `K` the
+//! greater bound of the two sides, and the same steps end at
+//!
+//! > `|x| ≤ (σ_w + G·J/μ) / (μ − K·ρ/√2 − J − G·K/μ)`.
+//!
+//! The second step holds from the side that the way to `0` leaves along, where the
+//! closest pair is at the knot itself. The seam of an endless clamped spline is
+//! such a knot. Its two ends lie `δ` apart, at most the two zeros that an edge's
+//! certificate leaves them (each is within the zero of one vertex), and a span whose
+//! ends are shown farther apart is refused (`PairWalkRead::SeamGap`): `R` takes `δ`
+//! too, so it adds to the slack. **Whether the knot is smooth is not asked**: at a
+//! smooth one `J` is rounding, and a corner's jump leaves no divisor where it is not
+//! short of the sine (`super::polish::Turns`).
+//!
+//! *The angle is either side's.* The proof takes `u` for the direction that the
+//! first carrier's tangents are read from, and needs only how far they stand from it.
+//! Read from one of the knot's own tangents, `c` metres off along the carrier, they
+//! stand off by at most `K·c` more. So `φ` may be read from the pair's own tangents
+//! or the knot's on either side, with `J + K·c` for `J`, and the one that bears most
+//! is taken: which side of the knot a pair stands on is rounding's to say, and a box
+//! and its member may stand on two.
+//!
 //! **Two readings.** Let `P₁` and `P₂` be two readings of one meeting, as
 //! pairs on the same two carriers, with bounds `r₁` and `r₂` over boxes of
 //! `ρ = 2e`, and within `ρ − r₁` of each other. The closest pair in the box
@@ -647,9 +673,9 @@
 //! divisor is proved and the touch refuses, as it should, for no one point
 //! of its arc is nearer than the next. Two crossings of one lens nearer
 //! than the box are not told apart by the angle at either, and the term
-//! `K·ρ` refuses them. A spline with a crease in the box has no curvature
-//! bound, and refuses though it may cross there at a wide angle; no edge of
-//! a finished body holds one
+//! `K·ρ` refuses them. A spline whose tangent jumps in the box by more than the
+//! angle bears refuses though it may cross there on both sides; no edge of
+//! a finished body holds such a crease
 //! (`work/onecopy/a-crossing-at-a-splines-crease-refuses-on-its-spread.md`).
 //!
 //! **What the touch of a plane is.** It is a double root of the first
@@ -813,6 +839,13 @@
 //! `sin φ − K·span`, so the basin reads `sin φ − 2K·span > 0`, the
 //! tangents keeping at least half their angle; the travel the polish
 //! made is folded into `span` rather than metered on its own.
+//!
+//! **Across a full knot** (above, "Where the closest pair is") the tangents turn
+//! by the jump `J` as well, so `s ≤ sin φ − K·span − J`, and `|r| ≤ K·m²/2 + J·m`
+//! and the ends' `δ` at a seam. The term `J·m` goes to the left of `f`, so the move
+//! and the basin are read with `s − J` for `s`, the reach with `σ_w + δ` for `σ_w`,
+//! and the bend is `K·m₋²/2 + J·m₋ + δ`. A basin so proved keeps the two at an angle
+//! on both sides of the knot, so the window holds one stretch and not two.
 //!
 //! **The floor and the reach.** Such a pair is at least
 //! `floor = |w·n̂| − K·m₋²/2` apart, the gap across less the *bend* over
@@ -2127,10 +2160,11 @@ impl<T: geom::StoresFoot> Polish<'_, T> {
         if let Some(side) = held_a {
             along = along.held_across(p - q, db, into(da, side));
         }
+        let turns = super::polish::Turns::smooth(curvature);
         let two_sided = super::polish::bound(
             (EdgePairPose::Basin, Some(self.lever)),
             along,
-            curvature,
+            turns,
             (e, span),
         );
         // The walk's fallback (`polish::two_or_one_sided`), differing from
@@ -2145,7 +2179,7 @@ impl<T: geom::StoresFoot> Polish<'_, T> {
             super::polish::bound(
                 (EdgePairPose::BasinHeld, None),
                 super::polish::Along::one_sided((p, into(da, side_a)), (q, into(db, side_b))),
-                curvature,
+                turns,
                 (e, span),
             )
         };
@@ -2156,7 +2190,7 @@ impl<T: geom::StoresFoot> Polish<'_, T> {
         };
         let bound = WindowBound {
             spans: WindowSpans::Held,
-            ..bound.over_members(along.members((q - p).norm(), curvature, span))
+            ..bound.over_members(along.members((q - p).norm(), turns, span))
         };
         // Named on each span's own turn, which the travel above is not
         // measured on: a pair found past a whole turn's seam is a turn off it.

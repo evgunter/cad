@@ -1,6 +1,6 @@
 //! **A circle's or an ellipse's span against an elliptic cylinder's wall**
-//! ([`Door::EllipticCylinder`]): the span lying on the wall, or shown clear of
-//! it, or the stretch of it that is not.
+//! ([`Door::ConicQuadric`](super::Door::ConicQuadric)): the span lying on the wall, or shown clear of
+//! it, or handed to the walk that finds where it meets it.
 //!
 //! With `x` and `y` a point's components along the section's axes, the wall
 //! is the zero set of `G = (x²/a² + y²/b² − 1)/2`, and along a conic both
@@ -13,8 +13,10 @@
 //! `|G|` and the greatest `|∇G|` bound the distance of every point of it,
 //! and halving the piece brings the bound to the distance.
 //!
-//! *Not yet*: the roots of a span that meets the wall, or touches it
-//! (`work/lathe/a-round-edge-that-meets-an-elliptic-cylinder-has-no-roots.md`).
+//! **A span that is not shown clear is the walk's** (`crate::conic_distance`,
+//! "The step on an elliptic wall"): the certified subdivision on `G` along the
+//! conic, whose roots are the span's meetings with the wall, and which leaves
+//! a touch unread as it does against a round wall.
 
 use geom::{Conic, ConicPoly, Frame, SectionAxes, Surface};
 use geom_core::k_stats::{OneSided, Wanting, one_sided};
@@ -22,26 +24,15 @@ use geom_core::work::{Allowed, Cap, Counted};
 use geom_core::{Band, Decide, Indeterminate, Margin, MarginDiag, Sign, SizedPass};
 
 use super::pose::{EdgeFacePose, Pose, PoseRefusal, PoseRung, Refused};
-use super::{Door, Route};
 use crate::ScalarLanes;
 use crate::curve_pair::Span;
 use crate::implicit::elliptic_reach;
-
-/// **A round span that is not shown clear of an elliptic wall**: its roots
-/// are not built.
-pub const ROUND_SPAN_NOT_CLEAR_OF_AN_ELLIPTIC_WALL: Route = Route {
-    door: Door::EllipticCylinder,
-    implemented: false,
-    note: "a circle's or an ellipse's span that meets an elliptic cylinder's wall, or touches \
-           it, whose roots are not built \
-           (work/lathe/a-round-edge-that-meets-an-elliptic-cylinder-has-no-roots)",
-};
 
 /// The most pieces of one span that [`clear`] reads. A span clear of the
 /// wall settles in a few, and one that crosses it leaves two or three a
 /// level about each crossing. What spends the budget is a span that keeps
 /// within the band of the wall along a run, no piece of which is clear.
-// work-bound: cap — the span is not shown clear, and refuses as one whose roots are not built or by the point left undecided
+// work-bound: cap — the span is not shown clear of the wall, and the walk reads it
 const CLEAR_BUDGET: Cap = Cap::new(
     &Counted {
         name: "clear_of_an_elliptic_wall",
@@ -160,7 +151,9 @@ fn pair<'s, T: Decide>(span: &Span<'s, T>, wall: &Surface<T>) -> Result<Pair<'s,
 }
 
 /// **A round span against an elliptic wall** ([`super::pose()`]): lying on it
-/// ([`rides`]), or clear of it, or refused ([`clear`]).
+/// ([`rides`]), clear of it ([`clear`]), or met at the roots of its form
+/// along the conic, which the walk finds (`crate::conic_distance`, "The step
+/// on an elliptic wall").
 pub(super) fn read<T: ScalarLanes>(
     span: &Span<'_, T>,
     wall: &Surface<T>,
@@ -181,12 +174,11 @@ pub(super) fn read<T: ScalarLanes>(
 ///
 /// # Errors
 ///
-/// The stretch from the first piece that is not clear to the last, and why:
-/// - points on both sides of the wall, or one in the band's zero:
-///   [`ROUND_SPAN_NOT_CLEAR_OF_AN_ELLIPTIC_WALL`];
-/// - otherwise a point whose distance is undecided, in the band's gap:
-///   [`PoseRung::Extreme`];
-/// - neither found: the route again.
+/// The stretch from the first piece that is not clear to the last, where a
+/// point's distance is undecided in the band's gap ([`PoseRung::Extreme`]) and
+/// no point is found on the wall or on both its sides. A span with such a
+/// point, or none of the three, is the walk's
+/// ([`Formed::Ladder`](super::pose::Formed)).
 fn clear<T: Decide>(
     span: &Span<'_, T>,
     (conic, frame, section): Pair<'_, T>,
@@ -226,6 +218,9 @@ fn clear<T: Decide>(
         if level.is_empty() {
             return Ok(Pose::Apart);
         }
+        if on || (outside && inside) {
+            break;
+        }
         if read + level.len() > most {
             break;
         }
@@ -242,11 +237,10 @@ fn clear<T: Decide>(
         let _ = wanting.rests();
         None
     };
-    Err(Refused::over(
-        undecided.map_or(
-            PoseRefusal::Unbuilt(ROUND_SPAN_NOT_CLEAR_OF_AN_ELLIPTIC_WALL),
-            PoseRefusal::in_band(PoseRung::Extreme),
-        ),
-        window,
-    ))
+    undecided.map_or(Ok(super::pose::ladder()), |gap| {
+        Err(Refused::over(
+            PoseRefusal::in_band(PoseRung::Extreme)(gap),
+            window,
+        ))
+    })
 }

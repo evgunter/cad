@@ -9,7 +9,7 @@
 //! The solids are held to each other by volume and by their counts of cells,
 //! and not by their edges: which of two equal pieces of the seam an annulus on
 //! the ball keeps follows the order
-//! (`work/boxfinish/which-of-two-seam-pieces-a-spheres-annulus-keeps-follows-how-the-sketch-was-started.md`).
+//! (`work/selftouch/which-of-two-seam-pieces-a-spheres-annulus-keeps-follows-how-the-sketch-was-started.md`).
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 

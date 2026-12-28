@@ -146,8 +146,8 @@ use geom_core::{Band, Decide, Indeterminate, Margin, Real, Sign, Tol};
 
 use crate::body::Body;
 use crate::cell::Cell;
-use crate::describe::describe_edges;
-use crate::entity::{EdgeKey, EntityId, FaceKey, HalfEdgeKey, VertexKey};
+use crate::describe::{complete_faces_beside, describe_edges};
+use crate::entity::{EdgeKey, EntityId, HalfEdgeKey, VertexKey};
 use crate::euler::EulerOpError;
 use crate::geometry::PointKey;
 use crate::live::proven;
@@ -1858,22 +1858,12 @@ pub(crate) fn join_all<T: Decide + crate::props::AtRestPolicy>(
 /// the Boolean carries its operands' contact records over the join, and a
 /// record on a face with a gap reads as unread
 /// (`a_blend_names_a_line_contact_as_its_site::bridged_tubes_lose_their_self_contact`).
-/// The rows the faces hold are current and stand.
 fn complete_kept_faces<T: Decide + crate::props::AtRestPolicy>(
     body: &mut Body<T>,
     kept: EdgeKey,
     tol: Tol,
 ) {
-    let faces: BTreeSet<FaceKey> = body
-        .get_edge(kept)
-        .into_iter()
-        .flat_map(|edge| [edge.he_plus, edge.he_minus])
-        .filter_map(|he| body.face_of_half_edge(he))
-        .collect();
-    let faces: Vec<FaceKey> = faces.into_iter().collect();
-    // A face whose derivation refuses keeps its gaps, which the finish
-    // completes or refuses with every other finding.
-    let _gaps = crate::pcurves::complete_faces(body, &faces, tol).err();
+    complete_faces_beside(body, &[kept], |_| true, tol);
 }
 
 /// **`gone`'s far parameter, carried**: where the two edges are pieces of
@@ -1899,7 +1889,7 @@ fn complete_kept_faces<T: Decide + crate::props::AtRestPolicy>(
 ///   `Intersection` is certified transverse at a margin that is that radius
 ///   at the tip, so none there is so thin. One described `OnPair` is not
 ///   asked that (*Not yet* excluded:
-///   `work/boxfinish/an-on-pair-ellipse-as-thin-as-the-band-joins-across-its-tip.md`).
+///   `work/nearcopy/an-on-pair-ellipse-as-thin-as-the-band-joins-across-its-tip.md`).
 /// - **a spline** can pass a point twice, with a loop between. So it is
 ///   asked whether the arc between the two parameters is within the band
 ///   ([`EdgeJoinRead::OnePlace`]), metered at the greatest speed there, so

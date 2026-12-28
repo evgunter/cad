@@ -1288,7 +1288,7 @@ fn a_rod_in_a_bore_answers_by_the_turn_of_its_touching_ruling() {
             };
             // The census leaves pairs of the walls' halves undecided, and
             // contradicts nothing
-            // (`work/boxfinish/the-census-leaves-a-rod-resting-in-a-bore-undecided-at-every-turn.md`).
+            // (`work/nearcopy/the-census-leaves-a-rod-resting-in-a-bore-undecided-at-every-turn.md`).
             let at_rest = topo::validate_pseudomanifold(&r.body, r.contacts(), tol);
             let left = at_rest.expect_err("the walls' halves are read, so ask that it pass");
             let undecided = |e: &topo::ValidationError| {

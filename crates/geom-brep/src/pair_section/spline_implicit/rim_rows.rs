@@ -580,6 +580,8 @@ fn a_rim_within_eps_of_its_partner_certifies_on_either_side() {
         }
         for k in [1.5, -1.5] {
             let got = read_wall(&c, &off(lean, [k * eps; 3]), &at_rest);
+            // Since CURVE's PR 11579 a read that shows the rim in the band
+            // of its wall outranks limb 2's escalation, which proves nothing.
             assert!(
                 matches!(
                     got,
@@ -587,7 +589,7 @@ fn a_rim_within_eps_of_its_partner_certifies_on_either_side() {
                         check: CertCheck::PlaneNurbsOnLocus,
                         ..
                     })
-                ),
+                ) || matches!(&got, Err(CertifyError::Incidence(r)) if r.shown_in_band()),
                 "lean {far}, {k} ε off: {got:?}"
             );
         }

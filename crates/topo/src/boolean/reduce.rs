@@ -728,13 +728,12 @@ pub(super) fn pend(pending: &mut Vec<PendingRow>, row: PendingRow) -> usize {
 /// approximating surface (an offset's wall) has none, and the refusal that
 /// it earns is pair-scoped like every other kind's.
 ///
-/// **An elliptic cylinder is armed against a plane alone.** Its section
-/// with a plane is a section value and a straight edge meets it by
-/// certified roots; its section with a curved surface
+/// **An elliptic cylinder is armed against a plane, a cylinder of either
+/// kind, a cone, a sphere and a torus.** Those sections are section values, and a straight edge
+/// meets the wall by certified roots. Its section with any other
+/// curved surface
 /// (`work/lathe/an-elliptic-cylinder-has-no-section-with-a-curved-surface.md`)
-/// and with another elliptic one
-/// (`work/lathe/two-elliptic-cylinders-on-parallel-axes-have-no-section.md`)
-/// is not built, so the pair refuses here and no later door is asked of
+/// is not built, so that pair refuses here and no later door is asked of
 /// it.
 ///
 /// The answer is the pair's, whichever kind is named first. Which of the two
@@ -749,7 +748,10 @@ pub(super) fn wants_an_arm(kind: geom::SurfaceKind, other: geom::SurfaceKind) ->
     use geom::SurfaceKind as K;
     match kind {
         K::Plane | K::Cylinder | K::Sphere | K::Spheroid | K::Torus | K::Cone | K::Nurbs => false,
-        K::EllipticCylinder => other != K::Plane,
+        K::EllipticCylinder => !matches!(
+            other,
+            K::Plane | K::Cylinder | K::EllipticCylinder | K::Cone | K::Sphere | K::Torus
+        ),
         K::Spindle | K::Approx => true,
     }
 }
@@ -820,8 +822,8 @@ pub(super) enum PairGap {
 /// the pair's own directions is not parted there: an edge of it reaches
 /// the curve × face table's door for the face, which reads a NURBS or an
 /// `Approx` face through its boundary pass ([`spline_face`]) and refuses
-/// a spindle face, a curved edge against a spheroid's, and any but a line or a
-/// conic clear of it against an elliptic cylinder's, typed (no lane yet). The
+/// a spindle face, a curved edge against a spheroid's, and a spiric or a spline
+/// against an elliptic cylinder's, typed (no lane yet). The
 /// converse does not hold
 /// either. The sweep also skips an edge whose own reach is apart from
 /// the face though its faces' reaches are not, so a pair the gate
@@ -5235,7 +5237,7 @@ pub(super) fn curved_face_arm<T: Decide + Bounds + crate::props::AtRestPolicy>(
         // CONTRADICTS the straddle and fails loud ([`straddle_event`]).
         (Sign::Positive, Sign::Negative) | (Sign::Negative, Sign::Positive) => {
             let (t0, t1) = curve.params();
-            let verdict = wall_crossing(
+            let verdict = straddled_crossing(
                 y,
                 face,
                 x_is.other(),
@@ -7942,6 +7944,18 @@ pub(super) fn place_crossing<T: geom_brep::ScalarLanes>(
 /// the SAME face, so the rest are found on later passes — the shape the
 /// conic × plane lane already uses, and the reason this function does
 /// not return a set.
+///
+/// **No crossing on the face is one answer on the record**
+/// (`FaceReadingRead::WindowHeld`, negative), for a caller that goes on alike
+/// from every way there is to have none. A member places a crossing and reads
+/// the point against the trim, where a box whose members' crossings lie apart
+/// holds them in a window and reads that off the face. The record says what both
+/// say, and not which way it was read. Where anything was left undecided the
+/// whole reading stays. A caller that tells no crossing at all from one off the
+/// face asks [`straddled_crossing`].
+///
+/// It is another question than [`super::carrier_touch::off_face`]'s, which is
+/// asked of one window and says that no meeting in it is on the face.
 // bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: rides the sweep's seam to
 // face_reading::face_crossings; reads no bracket of its own
 #[allow(clippy::too_many_arguments)]
@@ -7957,23 +7971,125 @@ fn wall_crossing<T: geom_brep::ScalarLanes + geom_brep::curve_face::StoresCrossi
     band: Band,
     escalate: &impl Fn(AskedReading) -> Result<SpanVerdict<T>, BooleanError>,
 ) -> Result<SpanVerdict<T>, BooleanError> {
-    let span = geom_brep::curve_pair::Span::new(carrier, (t0, t1));
-    let answer = geom_brep::curve_face::cross(&span, surface, band);
-    span_verdict(
-        (y, operand, face),
+    let (verdict, none) = geom_core::k_stats::step(
+        "the face holds no crossing strictly inside the span, however each was found and read off it",
+        || {
+            let (verdict, undecided) = geom_core::k_stats::rests_undecided(|| {
+                wall_reading(
+                    y,
+                    face,
+                    operand,
+                    surface,
+                    carrier,
+                    t0,
+                    t1,
+                    named,
+                    band,
+                    escalate,
+                    no_crossing_here,
+                )
+            });
+            let none = no_crossing_here(&verdict) && !undecided;
+            (verdict, none)
+        },
+        |(_, none)| *none,
+    );
+    if none {
+        geom_core::k_stats::answered(
+            super::face_reading::FaceReadingRead::WindowHeld,
+            Sign::Negative,
+        );
+    }
+    verdict
+}
+
+/// **[`wall_crossing`]'s verdict of a span whose ends straddle the wall**, whose
+/// readings all stay. No crossing at all contradicts such ends, and refuses
+/// ([`straddle_event`]), where a crossing off the face is no event. So here the
+/// two are two answers, and the record says how the crossing was read.
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: rides the sweep's seam to
+// face_reading::face_crossings; reads no bracket of its own
+#[allow(clippy::too_many_arguments)]
+fn straddled_crossing<
+    T: geom_brep::ScalarLanes + geom_brep::curve_face::StoresCrossing + Bounds,
+>(
+    y: &Body<T>,
+    face: FaceKey,
+    operand: Operand,
+    surface: &geom::Surface<T>,
+    carrier: &geom::Curve3<T>,
+    t0: T,
+    t1: T,
+    named: EdgeEnds,
+    band: Band,
+    escalate: &impl Fn(AskedReading) -> Result<SpanVerdict<T>, BooleanError>,
+) -> Result<SpanVerdict<T>, BooleanError> {
+    wall_reading(
+        y,
+        face,
+        operand,
         surface,
-        &span,
-        answer,
+        carrier,
+        t0,
+        t1,
+        named,
         band,
-        (
-            &|nappe| escalate(AskedReading::of_wall_nappe(nappe, !carrier.is_curved())),
-            &|why| crossing_refused(why, (carrier, named), surface, escalate),
-            &|why| crossing_unstored(why, (operand, face), escalate),
-            &|why| match AskedReading::of_wall_trim(why, named) {
-                Ok(asked) => escalate(asked),
-                Err(trim) => Ok(SpanVerdict::BesideTrim(trim)),
-            },
-        ),
+        escalate,
+        |_| false,
+    )
+}
+
+/// The reading of [`wall_crossing`] and [`straddled_crossing`]. Where
+/// `of_whole_windows` says so of the verdict, it rests on nothing that a
+/// bracketed crossing left undecided
+/// ([`geom_brep::curve_face::cross_read_of_windows`]).
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: rides the sweep's seam to
+// face_reading::face_crossings; reads no bracket of its own
+#[allow(clippy::too_many_arguments)]
+fn wall_reading<T: geom_brep::ScalarLanes + geom_brep::curve_face::StoresCrossing + Bounds>(
+    y: &Body<T>,
+    face: FaceKey,
+    operand: Operand,
+    surface: &geom::Surface<T>,
+    carrier: &geom::Curve3<T>,
+    t0: T,
+    t1: T,
+    named: EdgeEnds,
+    band: Band,
+    escalate: &impl Fn(AskedReading) -> Result<SpanVerdict<T>, BooleanError>,
+    of_whole_windows: impl FnOnce(&Result<SpanVerdict<T>, BooleanError>) -> bool,
+) -> Result<SpanVerdict<T>, BooleanError> {
+    let span = geom_brep::curve_pair::Span::new(carrier, (t0, t1));
+    let of_answer = |answer| {
+        span_verdict(
+            (y, operand, face),
+            surface,
+            &span,
+            answer,
+            band,
+            (
+                &|nappe| escalate(AskedReading::of_wall_nappe(nappe, !carrier.is_curved())),
+                &|why| crossing_refused(why, (carrier, named), surface, escalate),
+                &|why| crossing_unstored(why, (operand, face), escalate),
+                &|why| match AskedReading::of_wall_trim(why, named) {
+                    Ok(asked) => escalate(asked),
+                    Err(trim) => Ok(SpanVerdict::BesideTrim(trim)),
+                },
+            ),
+        )
+    };
+    geom_brep::curve_face::cross_read_of_windows(&span, surface, band, of_answer, of_whole_windows)
+}
+
+/// Whether the span's crossings were all read, and the face holds none of them
+/// strictly inside it. Every window is off the face whole then. A pierce is not
+/// among them, whatever its windows: a member says of the far crossing how it was
+/// placed, so the records part, and what the box left undecided is what says that
+/// a smaller one may leave the same.
+fn no_crossing_here<T: geom_core::Real>(verdict: &Result<SpanVerdict<T>, BooleanError>) -> bool {
+    matches!(
+        verdict,
+        Ok(SpanVerdict::NoInterior | SpanVerdict::Elsewhere | SpanVerdict::OffFace)
     )
 }
 
@@ -8532,14 +8648,14 @@ fn straddle_event<T: geom_core::Real>(
         // cannot all hold: both endpoint residuals decided definitely past
         // the band on OPPOSITE sides (the caller's match), so the residual,
         // continuous along the span, has a zero strictly inside it; and
-        // `cross` answered with no window at all (`wall_crossing` turns a
+        // `cross` answered with no window at all (`span_verdict` turns a
         // windowed `NoInterior` into `OffFace`), so its meetings are the
         // whole of its claim, and they place no crossing strictly inside
         // the span (`NoInterior`: none, or only one at an end the endpoint
         // signs put past the band), or none at all (`Miss`, `Apart`), or the
         // span on the carrier (`LiesOn`, `Lies`, which the definite
         // endpoint residuals rule out). An uncertain reading never reaches
-        // here: it is a window (`OffFace` above, or a refusal `wall_crossing`
+        // here: it is a window (`OffFace` above, or a refusal the reading
         // returned as `Err`) or `Unsettled`, which keeps the door below. So
         // this is a contradiction between certified predicates, which must
         // not be resolved by picking one.
@@ -10117,6 +10233,9 @@ mod curved_lane_spline_rows;
 #[cfg(test)]
 #[path = "gap_end_lever_rows.rs"]
 mod gap_end_lever_rows;
+#[cfg(test)]
+#[path = "off_face_crossing_rows.rs"]
+mod off_face_crossing_rows;
 #[cfg(test)]
 #[path = "planar_lane_carrier_rows.rs"]
 mod planar_lane_carrier_rows;

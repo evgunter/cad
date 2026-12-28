@@ -256,9 +256,9 @@ impl<T: Copy> Sought<T> {
 ///
 /// *Not yet* of a member whose own search starts elsewhere than the box's and
 /// leads to another branch within the zero of this one
-/// (`work/boxfinish/a-search-over-a-box-starts-at-one-place-and-a-members-can-lead-to-another-branch.md`).
+/// (`work/leafrecord/a-search-over-a-box-starts-at-one-place-and-a-members-can-lead-to-another-branch.md`).
 /// *Not yet* said beside a search that did not settle over the box
-/// (`work/boxfinish/a-search-left-open-over-a-box-costs-a-foot-that-every-member-has.md`).
+/// (`work/leafrecord/a-search-left-open-over-a-box-costs-a-foot-that-every-member-has.md`).
 ///
 /// The bounds are asked only whether one gap is decided under another
 /// ([`under`]). Over expressions the `min` of two, or a reach taken off, may

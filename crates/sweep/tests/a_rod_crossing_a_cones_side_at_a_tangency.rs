@@ -770,6 +770,38 @@ fn off_frame() -> Affine3<f64> {
         * Affine3::rotation_about_axis(Point3::origin(), Vec3::new(1.0, 0.4, -0.7), 0.9)
 }
 
+/// **A thin rod thirty `ε` off the tangency, turned in the tangent plane,
+/// builds every op**, each body past tier 3 and of the oracle's volume.
+#[test]
+fn a_thin_rod_beside_the_tangency_builds() {
+    let tol = Tol::witness();
+    let (q, n, g) = tangency();
+    let (theta, r) = (0.6_f64, 0.05);
+    let axis = Vec3::unit_z() * theta.cos() + g * theta.sin();
+    let (kb, kc) = k(tol);
+    let (rb, rc) = rod(q - n * (r + 30.0 * tol.eps()), axis, 1.0, r, 2.5, tol);
+    let fine = meet_volume(&kc, &rc, axis, 400);
+    let error = (fine - meet_volume(&kc, &rc, axis, 200)).abs();
+    for (op, run, want) in [
+        (
+            "∪",
+            topo::union(&kb, &rb, tol),
+            kc.volume() + rc.volume() - fine,
+        ),
+        ("∩", topo::intersect(&kb, &rb, tol), fine),
+        ("∖", topo::subtract(&kb, &rb, tol), kc.volume() - fine),
+    ] {
+        let made = run.unwrap_or_else(|e| panic!("{op}: {e:?}"));
+        let body = &made.body().unwrap_or_else(|| panic!("{op}: empty")).body;
+        topo::validate_geometric(body, tol).unwrap_or_else(|e| panic!("{op}: tier 3: {e:?}"));
+        let (v, pad) = measure(op, body);
+        assert!(
+            (v - want).abs() <= pad + 4.0 * error,
+            "{op}: {v} ± {pad:e} against {want} ± {error:e}"
+        );
+    }
+}
+
 /// **A rod crossing `K`'s side along `z` builds every op in either
 /// order**, held to the oracle. Was `NodeUnbuilt { ConeCrossing }` in
 /// every run.

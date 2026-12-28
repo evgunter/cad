@@ -145,7 +145,7 @@ pub fn route(curve: CurveKind, surface: SurfaceKind) -> Route {
             Door::LineRoots,
             "the certified roots of the surface's residual along the line",
         ),
-        (Circle | Ellipse, Cylinder | Cone | Sphere) => built(
+        (Circle | Ellipse, Cylinder | EllipticCylinder | Cone | Sphere) => built(
             Door::ConicQuadric,
             "the residual's trigonometric polynomial in the conic's angle",
         ),
@@ -183,10 +183,6 @@ pub fn route(curve: CurveKind, surface: SurfaceKind) -> Route {
         (Line | Circle | Ellipse | Spiric | Nurbs | Periodic, Spindle) => unbuilt(
             Door::Sheet,
             "a span against a spindle sheet's face, which has no lane yet",
-        ),
-        (Circle | Ellipse, EllipticCylinder) => built(
-            Door::EllipticCylinder,
-            "a floor on the conic's distance from the wall, off the wall's form along it",
         ),
         (Spiric | Nurbs | Periodic, EllipticCylinder) => unbuilt(
             Door::EllipticCylinder,
@@ -932,7 +928,7 @@ pub fn cross<T: crate::ScalarLanes>(
 pub(crate) use cross::Held;
 pub use cross::{
     Along, BesideEnd, CrossRefusal, CrossWhy, Crossings, Each, Meeting, MeetingKind, OnChart,
-    OnSpan, Place, Proposal, Selection, ends_agree,
+    OnSpan, Place, Proposal, Selection, cross_read_of_windows, ends_agree,
 };
 pub use pose::{Form, Pose, PoseMargin, PoseRefusal, PoseRung, Singular, Touch};
 pub use store::{
@@ -965,6 +961,8 @@ mod conic_elliptic_rows;
 )]
 pub mod conic_oracle;
 pub mod conic_quadric;
+#[cfg(test)]
+mod crest_box_rows;
 pub mod cross;
 #[cfg(test)]
 mod cull_rows;
@@ -988,6 +986,8 @@ mod line_run_rows;
 mod one_form_rows;
 #[cfg(test)]
 pub(crate) mod plane_crossing;
+#[cfg(test)]
+mod plane_run_rows;
 pub mod pose;
 #[cfg(test)]
 mod pose_rows;

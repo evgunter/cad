@@ -232,7 +232,8 @@ fn poses<const N: usize>(
 /// `united` is `shape`: the volume its integral has, within the reading's
 /// own proven pad and what the band moves ([`Shape::joined_within`]), the pad
 /// no wider than a reading met at [`READ_AT`] may have
-/// ([`widest_met_pad`]); as many solids; and each of its points in or out. The points find a region that is wrong; a
+/// ([`widest_met_pad`]); as many solids; and each of its points in or out.
+/// The points find a region that is wrong; a
 /// face a little off is the volume's to find.
 ///
 /// # Errors

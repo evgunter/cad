@@ -1598,23 +1598,117 @@ fn overlap_of_uv<T: Decide + Bounds>(
         };
         let a = ScaledFace::build(face_a, uv_a, arms, sides, band)?;
         let b = ScaledFace::build(face_b, uv_b, arms, sides, band)?;
-        if a.ccw && b.ccw {
-            let sup = geom_brep::chart_sup_arms_at(surface, &window);
-            if let Some(read) = as_bands(&periods, uv_a, uv_b, arms, sup, band) {
-                return read;
-            }
-        }
         // The witness reads the pair as drawn.
         let witness = witness.filter(|_| shift == [0, 0]);
+        if a.ccw && b.ccw {
+            let sup = geom_brep::chart_sup_arms_at(surface, &window);
+            let walls = [uv_a, uv_b].map(|uv| walls_of(&periods, uv, arms, sup, band));
+            if let Some(read) = as_bands(&periods, (uv_a, uv_b), walls, arms, band) {
+                return read;
+            }
+            let slabs = [
+                as_slab(&periods, uv_a, walls[0], uv_b),
+                as_slab(&periods, uv_b, walls[1], uv_a),
+            ];
+            if slabs.iter().any(Option::is_some) {
+                let wide_a = match &slabs[0] {
+                    Some(uv) => Some(ScaledFace::build(face_a, uv, arms, sides, band)?),
+                    None => None,
+                };
+                let wide_b = match &slabs[1] {
+                    Some(uv) => Some(ScaledFace::build(face_b, uv, arms, sides, band)?),
+                    None => None,
+                };
+                let wide = (wide_a.as_ref().unwrap_or(&a), wide_b.as_ref().unwrap_or(&b));
+                return slab_or_drawn(wide, (&a, &b), same_face, witness, band);
+            }
+        }
         shared_area(&a, &b, same_face, witness, band)
     };
     across_copies(copies.into_iter().map(read))
 }
 
+/// **Where a face is a band round each closed channel** ([`wrap_band`]), its
+/// span decided a whole period at `sup`, the copy's greatest arm over the
+/// pair's window ([`whole_wall`]), and read forward at `inf`, its least.
+///
+/// Only a decided whole period is a band: a span the turn rule leaves
+/// undecided is no band here, and its escalation is superseded by whatever
+/// reads the pair as drawn, since nothing that reading reads rests on it.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, superseded: a face read as a band: spliced where it is decided a band or not, superseded where the turn rule leaves it undecided and the pair is read as drawn"
+)]
+fn walls_of<T: Decide>(
+    periods: &[Option<(SeamChannel, Period<T>)>; 2],
+    uv: &FaceUv<T>,
+    inf: (InfSpeed<T>, InfSpeed<T>),
+    sup: (SupSpeed<T>, SupSpeed<T>),
+    band: Band,
+) -> [Option<Wall<T>>; 2] {
+    let arms = [(inf.0, sup.0), (inf.1, sup.1)];
+    [0, 1].map(|channel| {
+        let (_, period) = periods[channel]?;
+        geom_core::k_stats::sealed(|| wrap_band(uv, channel, period, arms[channel], band))
+            .splice_where(Result::is_ok)
+            .ok()
+            .flatten()
+    })
+}
+
+/// **A pair read with each wall as its slab** ([`as_slab`]), `wide`, and
+/// as drawn where that refuses: the first of the two that answers, and the
+/// slab's refusal where neither does.
+///
+/// On one copy the two may answer differently, and each answer taken is
+/// still sound for the pair ([`across_copies`]):
+///
+/// - The slab and the wall are one set over the copy's hull ([`as_slab`]),
+///   so the slab's answer is true of the copy.
+/// - An area as drawn is an overlap of the two faces' own drawings, so the
+///   two share it on the surface.
+/// - `Empty` as drawn is true of that copy alone, and the pair answers
+///   `Empty` only where every copy does. A whole wall's drawing spans a
+///   period, so a face that shares an area with it or touches it has a copy
+///   whose hull meets the drawing there; [`copies_near`] lists that copy, and its reading as
+///   drawn is not `Empty`.
+///
+/// The slab is read first, since it is the reading a face on the wall's
+/// seam needs. As drawn, a pair may still answer where the slab leaves a
+/// reading undecided: on a net at an enclosure, where the slab drawn longer
+/// widens what the walk reads, or where the other face's rims lie on the
+/// slab's. The reading whose answer is not taken is superseded, since
+/// nothing the taken one reads rests on it.
+// bounds: chart-region — M9-2 PR-1, carries the bound to the chart-region overlap predicate
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, superseded: a pair read as slabs and as drawn: the reading taken is spliced, the other superseded"
+)]
+fn slab_or_drawn<T: Decide + Bounds>(
+    wide: (&ScaledFace<T>, &ScaledFace<T>),
+    drawn: (&ScaledFace<T>, &ScaledFace<T>),
+    same_face: bool,
+    witness: Option<&dyn Fn() -> WitnessOutcome>,
+    band: Band,
+) -> Result<ChartOverlap, ChartRegionError> {
+    let slab = geom_core::k_stats::sealed(|| shared_area(wide.0, wide.1, same_face, witness, band));
+    if slab.look().is_ok() {
+        return slab.splice();
+    }
+    let as_drawn =
+        geom_core::k_stats::sealed(|| shared_area(drawn.0, drawn.1, same_face, witness, band));
+    if as_drawn.look().is_ok() {
+        let _refused = slab.superseded();
+        as_drawn.splice()
+    } else {
+        let _refused = as_drawn.superseded();
+        slab.splice()
+    }
+}
+
 /// **Two faces that each wrap a whole period of one channel, read as bands
-/// round it** ([`wrap_band`], [`band_overlap`]), as the cylinder arm reads
-/// two full-period walls: `None` where no closed channel has both, and the
-/// pair is the general walk's.
+/// round it** ([`band_overlap`]), as the cylinder arm reads two full-period
+/// walls: `None` where no closed channel has both ([`walls_of`]).
 ///
 /// A face whose outer is exactly a period wide in a channel has its two
 /// sides along it on the one seam, which on the surface is no boundary at
@@ -1623,49 +1717,95 @@ fn overlap_of_uv<T: Decide + Bounds>(
 /// as bands, neither has a side along the channel, and the pair is read
 /// across it. Each copy of the pair ([`seam_gate`]) is read so, and in a
 /// second channel that closes too the copies a period apart across it are
-/// the copies' own.
-///
-/// Only a decided whole period is read as a band: a span the turn rule
-/// leaves undecided ([`wrap_band`]'s escalation) is the general walk's, as
-/// it was, and the band's escalation is superseded by whatever the walk
-/// answers, since nothing the walk reads rests on it. The arms are the
-/// copy's: `inf` its least over the pair's window ([`certified_arms`]),
-/// which meters the reading, and `sup` its greatest, which decides the
-/// period ([`whole_wall`]).
+/// the copies' own. The reading is metred by `inf`, the copy's least arms
+/// over the pair's window ([`certified_arms`]).
 // bounds: chart-region — M9-2 PR-1, carries the bound to the chart-region overlap predicate
-#[expect(
-    clippy::disallowed_methods,
-    reason = "reader door, two-faces-that-each-wrap-a-whole-period-share-their-seam-edges-and-refuse-as-touching: a face read as a band: spliced where it is decided a band or not, superseded where the turn rule leaves it undecided and the general walk reads the pair"
-)]
 fn as_bands<T: Decide + Bounds>(
     periods: &[Option<(SeamChannel, Period<T>)>; 2],
-    a: &FaceUv<T>,
-    b: &FaceUv<T>,
+    (a, b): (&FaceUv<T>, &FaceUv<T>),
+    [walls_a, walls_b]: [[Option<Wall<T>>; 2]; 2],
     inf: (InfSpeed<T>, InfSpeed<T>),
-    sup: (SupSpeed<T>, SupSpeed<T>),
     band: Band,
 ) -> Option<Result<ChartOverlap, ChartRegionError>> {
-    for (channel, arms) in [(0, (inf.0, sup.0)), (1, (inf.1, sup.1))] {
-        let Some((_, period)) = periods[channel] else {
-            continue;
-        };
-        let wall = |uv| {
-            geom_core::k_stats::sealed(|| wrap_band(uv, channel, period, arms, band))
-                .splice_where(Result::is_ok)
-                .ok()
-                .flatten()
-        };
-        let Some(band_a) = wall(a) else {
-            continue;
-        };
-        let Some(band_b) = wall(b) else {
-            continue;
-        };
-        return Some(band_overlap(
-            a, b, band_a, band_b, channel, period, inf, band,
-        ));
+    (0..2).find_map(|channel| {
+        let (_, period) = periods[channel]?;
+        let (band_a, band_b) = (walls_a[channel]?, walls_b[channel]?);
+        Some(band_overlap(
+            a,
+            b,
+            band_a.sides,
+            band_b.sides,
+            channel,
+            period,
+            inf,
+            band,
+        ))
+    })
+}
+
+/// **A wall read as the slab it is, against one copy of `other`**: where
+/// `uv` is a band round a closed channel ([`walls_of`]), its rectangle drawn
+/// along that channel from half a period short of `other`'s hull to half a
+/// period past it, in each channel where it is one; `None` where it is a
+/// band round none. Its sides across, its sense and its order are kept.
+///
+/// On the surface the wall is the slab between its sides across the
+/// channel, less its rings, and its sides along it are no boundary. `other`
+/// fits a period ([`seam_gate`]), so where the slab is drawn over its hull
+/// the two share in the chart what they share on the surface. The slab's
+/// sides along the channel stand half a period clear of `other`, so
+/// wherever half a period at the window's least arm is over the band the
+/// walk never reads the seam as a side; where it is not (a cone window
+/// near its apex), the walk may read one and refuse. Its rings are read by
+/// their areas alone ([`ScaledFace`]), wherever they are drawn, so they are
+/// deducted as they were. The arms hold where its rectangle is drawn past
+/// the pair's window: they are certified over every `u` and the window's
+/// span of `v` ([`certified_arms`]), and a wall widened along `v` is a whole
+/// period of it, which the window already holds.
+// bounds: chart-region — M9-2 PR-1, the chart-region overlap predicate
+fn as_slab<T: Decide + Bounds>(
+    periods: &[Option<(SeamChannel, Period<T>)>; 2],
+    uv: &FaceUv<T>,
+    walls: [Option<Wall<T>>; 2],
+    other: &FaceUv<T>,
+) -> Option<FaceUv<T>> {
+    let row = uv.first_row?;
+    if walls.iter().all(Option::is_none) {
+        return None;
     }
-    None
+    let hull = window_of(other.outer.iter())?;
+    let mut outer = uv.outer.clone();
+    for (channel, wall) in walls.into_iter().enumerate() {
+        let (Some(wall), Some((_, period))) = (wall, periods[channel]) else {
+            continue;
+        };
+        let (lo, hi) = match channel {
+            0 => (hull.u_min, hull.u_max),
+            _ => (hull.v_min, hull.v_max),
+        };
+        let (start, end) = (lo - period.half(), hi + period.half());
+        let (first, last) = if wall.forward {
+            (start, end)
+        } else {
+            (end, start)
+        };
+        // The corners as `wrap_band` names them: the first and the fourth
+        // at the span's first end, the second and the third at its last.
+        for k in 0..4 {
+            let corner = &mut outer[(row + channel + k) % 4];
+            let at = if k == 0 || k == 3 { first } else { last };
+            match channel {
+                0 => corner.x = at,
+                _ => corner.y = at,
+            }
+        }
+    }
+    Some(FaceUv {
+        outer,
+        first_row: uv.first_row,
+        rings: uv.rings.clone(),
+        sense: uv.sense,
+    })
 }
 
 /// **A pair's answer from its copies' answers** ([`seam_gate`]): an area
@@ -2112,7 +2252,8 @@ fn cyl_frame<T: Decide>(
 /// lie alternately on rows and columns of the chart, by their kinds
 /// ([`FaceUv::first_row`]) — anything else falls through to the general
 /// walk, which reads two faces a whole period wide in any channel that
-/// closes as bands the same way ([`as_bands`]). The transfer moves rows to rows and columns to columns, so a
+/// closes as bands the same way ([`as_bands`]), and one such face against
+/// any other as its slab ([`as_slab`]). The transfer moves rows to rows and columns to columns, so a
 /// transferred trim keeps its reading, at every scalar alike.
 ///
 /// # Frame invariance (the lemma, cylinder form)
@@ -2268,7 +2409,16 @@ fn cylinder_pair_overlap<T: geom_brep::ScalarLanes + Bounds>(
         wrap_band(&uv_a, channel, period, wall, band)?,
         wrap_band(&uv_b, channel, period, wall, band)?,
     ) {
-        return band_overlap(&uv_a, &uv_b, band_a, band_b, channel, period, arms, band);
+        return band_overlap(
+            &uv_a,
+            &uv_b,
+            band_a.sides,
+            band_b.sides,
+            channel,
+            period,
+            arms,
+            band,
+        );
     }
 
     // --- The fold: one whole period, pinned per pair as structure
@@ -2402,12 +2552,22 @@ fn window_mid<T: Decide + Bounds>(uv: &FaceUv<T>) -> T {
     }
 }
 
-/// Reads one face's outer loop as a **band round `channel`**: the two
-/// values its sides across the channel lie at, unordered, where the loop is
-/// a rectangle of the chart ([`FaceUv::first_row`]) whose span along the
-/// channel is decidedly one `period`; `None` otherwise — the general walk's
-/// ground. Along `u` the span is a row's, and its sides are the rows' `v`;
-/// along `v` it is a column's, and its sides are the columns' `u`.
+/// A face read as a **band round one channel** ([`wrap_band`]).
+#[derive(Clone, Copy)]
+struct Wall<T> {
+    /// The values its two sides across the channel lie at, unordered.
+    sides: (T, T),
+    /// Whether its span along the channel runs forward from its first row's
+    /// (or column's) first corner.
+    forward: bool,
+}
+
+/// Reads one face's outer loop as a **band round `channel`** ([`Wall`])
+/// where the loop is a rectangle of the chart ([`FaceUv::first_row`])
+/// whose span along the channel is decidedly one `period`; `None`
+/// otherwise — the general walk's ground. Along `u` the span is a row's,
+/// and its sides are the rows' `v`; along `v` it is a column's, and its
+/// sides are the columns' `u`.
 ///
 /// The span is the first such edge's, read the way that edge runs, and the
 /// other way where that is backwards: every scalar reads the same corners
@@ -2431,7 +2591,7 @@ fn wrap_band<T: Decide>(
     period: Period<T>,
     (inf, sup): (InfSpeed<T>, SupSpeed<T>),
     band: Band,
-) -> Result<Option<(T, T)>, ChartRegionError> {
+) -> Result<Option<Wall<T>>, ChartRegionError> {
     let Some(row) = uv.first_row else {
         return Ok(None);
     };
@@ -2444,13 +2604,16 @@ fn wrap_band<T: Decide>(
     // escalation is superseded by that answer.
     let fwd = ChartRegionRead::CylinderWrapForward;
     let mut span = None;
-    for (t0, t1) in [(along(from), along(to)), (along(to), along(from))] {
+    for (forward, (t0, t1)) in [
+        (true, (along(from), along(to))),
+        (false, (along(to), along(from))),
+    ] {
         let (read, recording) =
             geom_core::k_stats::detached(|| Extent::forward(fwd, t0, t1, inf, band));
         match read {
             Ok(read) => {
                 geom_core::k_stats::splice(recording);
-                span = Some(read);
+                span = Some((read, forward));
                 break;
             }
             Err(NotForward::Reversed(_)) => geom_core::k_stats::splice(recording),
@@ -2464,10 +2627,13 @@ fn wrap_band<T: Decide>(
             }
         }
     }
-    let Some(span) = span else {
+    let Some((span, forward)) = span else {
         return Ok(None);
     };
-    Ok(whole_wall(period, span, sup, band)?.then_some((side(from), side(across))))
+    Ok(whole_wall(period, span, sup, band)?.then_some(Wall {
+        sides: (side(from), side(across)),
+        forward,
+    }))
 }
 
 /// The face whose outer loop is the rectangle `corners`, its first edge on
@@ -2486,7 +2652,8 @@ pub(crate) fn full_wrap<T: Decide>(
         sense: geom_brep::FaceSense::ALONG,
     };
     let (channel, period, (inf, _)) = round_cylinder(radius);
-    wrap_band(&uv, channel, period, (inf, SupSpeed::new(radius)), band)
+    let wall = wrap_band(&uv, channel, period, (inf, SupSpeed::new(radius)), band)?;
+    Ok(wall.map(|wall| wall.sides))
 }
 
 /// A cylinder of `radius`: the channel it closes in, its period, and its
@@ -4915,7 +5082,7 @@ impl AreaReport {
 /// caught and did not report is recorded beside a shared boundary, and is not
 /// the refusal: a census caller goes on from a shared boundary to the faces'
 /// own reading, and from an undecided one it does not
-/// (`work/boxfinish/the-census-reads-whether-two-planar-faces-interiors-meet-beside-the-outline-rule.md`).
+/// (`work/leafrecord/the-census-reads-whether-two-planar-faces-interiors-meet-beside-the-outline-rule.md`).
 // bounds: chart-region — M9-2 PR-1, the chart-region overlap predicate
 fn shared_area<T: Decide + Bounds>(
     a: &ScaledFace<T>,
@@ -5770,7 +5937,8 @@ mod tests {
         band: Band,
     ) -> Result<Option<(f64, f64)>, ChartRegionError> {
         let (channel, period, (inf, _)) = round_cylinder(r);
-        wrap_band(face, channel, period, (inf, SupSpeed::new(r)), band)
+        let wall = wrap_band(face, channel, period, (inf, SupSpeed::new(r)), band)?;
+        Ok(wall.map(|wall| wall.sides))
     }
 
     /// [`band_overlap`] round a cylinder of radius `r`.
@@ -7442,6 +7610,16 @@ mod inf_arms {
         a: &super::FaceUv<f64>,
         b: &super::FaceUv<f64>,
     ) -> Result<ChartOverlap, ChartRegionError> {
+        read_at(surface, a, b, band())
+    }
+
+    /// [`read_in`] at `band`.
+    fn read_at(
+        surface: &Surface<f64>,
+        a: &super::FaceUv<f64>,
+        b: &super::FaceUv<f64>,
+        band: geom_core::Band,
+    ) -> Result<ChartOverlap, ChartRegionError> {
         let carrier = || FaceSurface::New {
             surface: xy_plane(),
             sense: geom_brep::FaceSense::ALONG,
@@ -7449,7 +7627,7 @@ mod inf_arms {
         let (mut ba, mut bb) = (Body::<f64>::new(), Body::<f64>::new());
         let fa = sheet(&mut ba, 0.0, 0.0, 1.0, 1.0, carrier());
         let fb = sheet(&mut bb, 0.0, 0.0, 1.0, 1.0, carrier());
-        overlap_of_uv(&ba, fa, &bb, fb, surface, a, b, None, band())
+        overlap_of_uv(&ba, fa, &bb, fb, surface, a, b, None, band)
     }
 
     /// **The seam gate asks every channel its chart closes in, and no
@@ -7614,6 +7792,16 @@ mod inf_arms {
         a: &super::FaceUv<f64>,
         b: &super::FaceUv<f64>,
     ) -> Result<ChartOverlap, ChartRegionError> {
+        enclosed_at(surface, a, b, band())
+    }
+
+    /// [`enclosed`] at `band`.
+    fn enclosed_at(
+        surface: &Surface<f64>,
+        a: &super::FaceUv<f64>,
+        b: &super::FaceUv<f64>,
+        band: geom_core::Band,
+    ) -> Result<ChartOverlap, ChartRegionError> {
         use geom_core::{Interval, Point2, Real};
         let lift = |uv: &super::FaceUv<f64>| {
             let lift = |poly: &Vec<Point2<f64>>| {
@@ -7640,7 +7828,7 @@ mod inf_arms {
             &lift(a),
             &lift(b),
             None,
-            band(),
+            band,
         )
     }
 
@@ -7678,7 +7866,8 @@ mod inf_arms {
                     }
                 }
             }
-            // Short by a few ε at the channel's greatest arm: in the band.
+            // Short by a few ε at the channel's greatest arm: in the band, so
+            // no band, and read against the whole wall's slab.
             let (sup_u, sup_v) =
                 geom_brep::chart_sup_arms_at(surface, &super::window_of(a.outer.iter()).unwrap());
             let hair = 4e-9 / if channel == 0 { sup_u } else { sup_v }.get();
@@ -7690,12 +7879,100 @@ mod inf_arms {
                 },
                 vec![],
             );
-            let read = read_in(surface, &a, &short);
-            let band_row = super::ChartRegionRead::CylinderWrap.erased();
-            assert!(
-                matches!(read, Err(ChartRegionError::Escalated(diag)) if diag.predicate != band_row),
-                "{name}, channel {channel}, a hair short of a wall: {read:?}"
+            for (x, y) in [(&a, &short), (&short, &a)] {
+                assert_eq!(
+                    read_in(surface, x, y),
+                    Ok(ChartOverlap::PositiveArea),
+                    "{name}, channel {channel}, a hair short of a wall"
+                );
+            }
+        }
+    }
+
+    /// [`a_face_on_a_walls_seam_is_read_against_the_wall_as_a_slab`]'s rows
+    /// on `surface`, in each channel that closes with its period, at each of
+    /// `eps`, at `f64` and at an enclosure.
+    fn faces_read_against_a_slab(
+        name: &str,
+        surface: &Surface<f64>,
+        periods: [Option<f64>; 2],
+        eps: &[f64],
+    ) {
+        let tol = geom_core::Tol::witness();
+        let bands = eps
+            .iter()
+            .map(|&eps| geom_core::Band::linear_at(tol, eps).unwrap());
+        for (channel, period) in periods.into_iter().enumerate() {
+            let Some(p) = period else {
+                continue;
+            };
+            let at = |(lo, hi): (f64, f64), (across_lo, across_hi): (f64, f64)| {
+                let r = if channel == 0 {
+                    rect(lo, across_lo, hi, across_hi)
+                } else {
+                    rect(across_lo, lo, across_hi, hi)
+                };
+                uv(r, vec![])
+            };
+            let wall = at((0.0, p), (0.2, 0.6));
+            // A real gap of 1e-4 m, at the greatest of the channel's arms
+            // over the wall.
+            let (sup_u, sup_v) = geom_brep::chart_sup_arms_at(
+                surface,
+                &super::window_of(wall.outer.iter()).unwrap(),
             );
+            let gap = 1e-4 / if channel == 0 { sup_u } else { sup_v }.get();
+            let alongs = [
+                ("from the seam", (0.0, 0.25 * p)),
+                ("to the seam", (0.75 * p, p)),
+                ("astride the seam", (-0.1 * p, 0.1 * p)),
+                ("a period on, from the seam", (p, 1.25 * p)),
+                ("a wall short by 1e-4 m", (0.0, p - gap)),
+            ];
+            let acrosses = [
+                ((0.3, 0.5), Ok(ChartOverlap::PositiveArea)),
+                ((0.1, 0.2), Err(ChartRegionError::TouchingBoundary)),
+                ((0.6, 0.7), Err(ChartRegionError::TouchingBoundary)),
+                ((0.65, 0.7), Ok(ChartOverlap::Empty)),
+            ];
+            let mut rows = vec![];
+            for (what, along) in alongs {
+                for (across, want) in acrosses.clone() {
+                    rows.push((
+                        format!("{what}, {across:?}"),
+                        at((0.0, p), (0.2, 0.6)),
+                        at(along, across),
+                        want,
+                    ));
+                }
+            }
+            // Two faces that are no bands, one each side of the seam: each
+            // side is a boundary there, and they touch.
+            rows.push((
+                "two pads each side of the seam".to_owned(),
+                at((-0.25 * p, 0.0), (0.2, 0.6)),
+                at((0.0, 0.25 * p), (0.3, 0.5)),
+                Err(ChartRegionError::TouchingBoundary),
+            ));
+            for (what, a, b, want) in rows {
+                for (k, band) in bands.clone().enumerate() {
+                    for (x, y) in [(&a, &b), (&b, &a)] {
+                        let what = format!("{name}, channel {channel}, {what}, ε {}", band.zero());
+                        assert_eq!(read_at(surface, x, y, band), want, "{what}, f64");
+                        // At an enclosure a touch may escalate on its width,
+                        // and so may any pair on a net at a tight ε
+                        // (`work/charttail/a-pair-off-a-nets-first-period-escalates-parallel-at-an-enclosure-at-a-tight-eps.md`):
+                        // a refusal, and never a wrong answer.
+                        let enclosed = enclosed_at(surface, x, y, band);
+                        let net = name.contains("net");
+                        let refused = enclosed.is_err() && (want.is_err() || net && k > 0);
+                        assert!(
+                            enclosed == want || refused,
+                            "{what}, Interval: {enclosed:?}"
+                        );
+                    }
+                }
+            }
         }
     }
 
@@ -7718,16 +7995,193 @@ mod inf_arms {
         walls_read_as_bands("cylinder", &cylinder(), [Some(tau), None]);
         walls_read_as_bands("cone", &cone(0.5), [Some(tau), None]);
         walls_read_as_bands("sphere", &sphere(2.0), [Some(tau), None]);
-        // A face whose own side lies on a wall's seam is no band, and the
-        // general walk reads that side against the wall's: *Not yet* read,
-        // `work/charttail/a-face-whose-side-lies-on-a-whole-walls-seam-refuses-as-touching.md`.
+        // A face whose own side lies on a wall's seam is no band, and is read
+        // against the wall's slab
+        // ([`a_face_on_a_walls_seam_is_read_against_the_wall_as_a_slab`]).
         let on_its_seam = uv(rect(0.0, 0.3, 1.0, 0.5), vec![]);
         let wall = uv(rect(0.0, 0.2, tau, 0.6), vec![]);
         assert_eq!(
             read_in(&cylinder(), &wall, &on_its_seam),
-            Err(ChartRegionError::TouchingBoundary),
+            Ok(ChartOverlap::PositiveArea),
             "a face on a wall's seam"
         );
+    }
+
+    /// **A wall a whole period wide is read as the slab it is against a face
+    /// that is no band**, so a side of the face on the wall's seam is read
+    /// against no side of the wall. On every kind that closes, in each
+    /// channel it closes in, a face drawn from the seam, to it, astride it
+    /// or a period on, and a wall short of a period by a real gap of 1e-4 m
+    /// drawn from the same seam, share an area with the wall where they
+    /// overlap it across the channel, touch it at its rims, and are apart
+    /// where they are; both orders, at `f64` and at an enclosure. Two faces
+    /// that are no bands, each side of the seam, still touch there. Red where
+    /// the seam sides are read as a touch, as they were before a wall was
+    /// read as a slab. Here round a cylinder's axis and a torus's tube at ε
+    /// default; on every kind at 1e-6 and 1e-12 too in the slow set
+    /// ([`a_face_on_a_walls_seam_is_read_against_the_wall_as_a_slab_at_every_eps`]).
+    #[test]
+    fn a_face_on_a_walls_seam_is_read_against_the_wall_as_a_slab() {
+        let eps = [geom_core::Tol::witness().eps()];
+        for (name, surface, periods) in slab_kinds().into_iter().take(1) {
+            faces_read_against_a_slab(name, &surface, periods, &eps);
+        }
+        let torus_tube = [None, Some(core::f64::consts::TAU)];
+        faces_read_against_a_slab("torus", &torus(3.0, 1.0), torus_tube, &eps);
+    }
+
+    /// [`a_face_on_a_walls_seam_is_read_against_the_wall_as_a_slab`] on every
+    /// kind that closes, at ε default, 1e-6 and 1e-12.
+    #[test]
+    fn a_face_on_a_walls_seam_is_read_against_the_wall_as_a_slab_at_every_eps() {
+        let eps = [geom_core::Tol::witness().eps(), 1e-6, 1e-12];
+        for (name, surface, periods) in slab_kinds() {
+            faces_read_against_a_slab(name, &surface, periods, &eps);
+        }
+    }
+
+    /// **A wall is read as its slab however it is drawn**: from each of its
+    /// four corners, along its sense and against it (its outer then running
+    /// clockwise), round a cylinder's axis and a torus's tube. Against a pad
+    /// from the seam and one astride it, the pair shares an area where the
+    /// two overlap across the channel, touches at a rim and is apart where
+    /// it is; both orders, at `f64` and at an enclosure, where a touch may
+    /// escalate instead. Red where the slab's span is drawn one way whatever
+    /// way the wall's runs ([`super::Wall::forward`]), or its ends are put
+    /// on corners of another row or column.
+    #[test]
+    fn a_wall_drawn_from_any_corner_either_way_is_read_as_its_slab() {
+        let tau = core::f64::consts::TAU;
+        for (name, surface, channel) in [("cylinder", cylinder(), 0), ("torus", torus(3.0, 1.0), 1)]
+        {
+            let at = |(lo, hi): (f64, f64), (across_lo, across_hi): (f64, f64)| {
+                if channel == 0 {
+                    rect(lo, across_lo, hi, across_hi)
+                } else {
+                    rect(across_lo, lo, across_hi, hi)
+                }
+            };
+            let rows = [
+                (
+                    "from the seam",
+                    (0.0, 0.25 * tau),
+                    (0.3, 0.5),
+                    Ok(ChartOverlap::PositiveArea),
+                ),
+                (
+                    "astride the seam",
+                    (-0.1 * tau, 0.1 * tau),
+                    (0.3, 0.5),
+                    Ok(ChartOverlap::PositiveArea),
+                ),
+                (
+                    "from the seam",
+                    (0.0, 0.25 * tau),
+                    (0.6, 0.7),
+                    Err(ChartRegionError::TouchingBoundary),
+                ),
+                (
+                    "from the seam",
+                    (0.0, 0.25 * tau),
+                    (0.65, 0.7),
+                    Ok(ChartOverlap::Empty),
+                ),
+            ];
+            let corners = at((0.0, tau), (0.2, 0.6));
+            for start in 0..4 {
+                for along in [true, false] {
+                    let mut outer = corners.clone();
+                    if !along {
+                        outer.reverse();
+                    }
+                    outer.rotate_left(start);
+                    let mut wall = uv(outer, vec![]);
+                    if !along {
+                        wall.sense = geom_brep::FaceSense::AGAINST;
+                    }
+                    for (what, pad_along, across, want) in rows.clone() {
+                        let pad = uv(at(pad_along, across), vec![]);
+                        for (x, y) in [(&wall, &pad), (&pad, &wall)] {
+                            let what = format!(
+                                "{name}, a wall from corner {start}, along its sense {along}, \
+                                 a pad {what} {across:?}"
+                            );
+                            assert_eq!(read_in(&surface, x, y), want, "{what}, f64");
+                            let enclosed = enclosed(&surface, x, y);
+                            assert!(
+                                enclosed == want || enclosed.is_err() && want.is_err(),
+                                "{what}, Interval: {enclosed:?}"
+                            );
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /// **A pair the slab leaves undecided is read as drawn**
+    /// ([`super::slab_or_drawn`]). A face short of a period by 1.5ε at the
+    /// channel's greatest arm, its rims those of a whole wall, is no wall:
+    /// read against the whole wall's slab its rims lie on the slab's, and the
+    /// walk refuses `TouchingBoundary`; read as drawn, the two share an area.
+    /// Both orders, at `f64`, on the kinds where the reading as drawn
+    /// answers (elsewhere, or at another ε, it may refuse the touch too). A
+    /// witness, so read at ε default whatever ε the run is at. Red where only
+    /// the slab's reading is taken.
+    #[test]
+    fn a_pair_the_slab_leaves_undecided_is_read_as_drawn() {
+        let eps = geom_core::tolerance::DEFAULT_EPS;
+        let band = geom_core::Band::linear_at(geom_core::Tol::witness(), eps).unwrap();
+        let tau = core::f64::consts::TAU;
+        for (name, surface, channel, p) in [
+            ("cone", cone(0.5), 0, tau),
+            ("torus", torus(3.0, 1.0), 0, tau),
+            ("a net closed both ways", closed_both_ways(), 0, 1.0),
+            ("a net closed both ways", closed_both_ways(), 1, 1.0),
+        ] {
+            let at = |(lo, hi): (f64, f64)| {
+                let r = if channel == 0 {
+                    rect(lo, 0.2, hi, 0.6)
+                } else {
+                    rect(0.2, lo, 0.6, hi)
+                };
+                uv(r, vec![])
+            };
+            let whole = at((0.0, p));
+            let (sup_u, sup_v) = geom_brep::chart_sup_arms_at(
+                &surface,
+                &super::window_of(whole.outer.iter()).unwrap(),
+            );
+            let short = at((
+                0.0,
+                p - 1.5 * eps / if channel == 0 { sup_u } else { sup_v }.get(),
+            ));
+            for (x, y) in [(&whole, &short), (&short, &whole)] {
+                assert_eq!(
+                    read_at(&surface, x, y, band),
+                    Ok(ChartOverlap::PositiveArea),
+                    "{name}, channel {channel}, a face short by 1.5ε against a whole wall"
+                );
+            }
+        }
+    }
+
+    /// A kind that closes, named, with the periods of the channels it closes
+    /// in.
+    type Closing = (&'static str, Surface<f64>, [Option<f64>; 2]);
+
+    /// Every kind that closes.
+    fn slab_kinds() -> Vec<Closing> {
+        let tau = core::f64::consts::TAU;
+        vec![
+            ("cylinder", cylinder(), [Some(tau), None]),
+            ("cone", cone(0.5), [Some(tau), None]),
+            ("sphere", sphere(2.0), [Some(tau), None]),
+            ("torus", torus(3.0, 1.0), [Some(tau), Some(tau)]),
+            ("a net closed in u", closed_net(true), [Some(1.0), None]),
+            ("a net closed in v", closed_net(false), [None, Some(1.0)]),
+            ("a net closed both ways", closed_both_ways(), [Some(1.0); 2]),
+        ]
     }
 
     /// [`two_walls_a_whole_period_wide_are_read_as_bands_round_an_axis`] on
