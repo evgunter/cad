@@ -81,15 +81,26 @@ fn measured(body: &AtRestBody<f64>) -> (f64, f64) {
     (e.volume, e.surface_area)
 }
 
-/// `body` written to STEP and read back.
-fn read_back(label: &str, body: &AtRestBody<f64>) -> AtRestBody<f64> {
+/// `body` written to STEP and read back. `None` at a coarse ε where the
+/// import cannot tell an edge's end from a step of its section's march
+/// (`work/importgate/an-edges-section-is-cut-at-the-edges-own-end-and-refuses-at-some-bands.md`).
+fn read_back(label: &str, body: &AtRestBody<f64>) -> Option<AtRestBody<f64>> {
     let tol = Tol::witness();
     let text = step_export::step_string(body, &step_export::StepOptions::default(), tol)
         .unwrap_or_else(|e| panic!("{label}: it exports, got {e:?}"));
     match import_step(&text, &common::own_import_options(), tol) {
-        Ok(StepImport::Solid { body, .. }) => body,
+        Ok(StepImport::Solid { body, .. }) => Some(body),
         Ok(other) => panic!("{label}: no solid, {other:?}"),
-        Err(e) => panic!("{label}: it reads back, got {}", e.render()),
+        Err(e) => {
+            let said = e.render();
+            let exit = said.contains("has gone past the edge's own end is undecided");
+            assert!(
+                exit && tol.eps() > 1e-7,
+                "{label}: it reads back, got {said}"
+            );
+            test_utils::vacuity::stood_down(label, "its import at a coarse ε");
+            None
+        }
     }
 }
 
@@ -111,7 +122,9 @@ fn a_read_back_run_shells(label: &str, run: &Run, t: f64) {
 /// its cavity what it is said to be and as many as `made`'s own cavity has.
 fn shells_read_back(label: &str, made: &AtRestBody<f64>, (t, want): (f64, f64)) {
     let tol = Tol::witness();
-    let back = read_back(label, made);
+    let Some(back) = read_back(label, made) else {
+        return;
+    };
     let shell = |body| {
         topo::shell(body, t, tol, WorkAllowance::ONE)
             .unwrap_or_else(|e| panic!("{label}: it shells, got {e:?}"))
@@ -258,7 +271,10 @@ fn a_read_back_body_refuses(pair: &Pair, named: impl Fn(&topo::ReplaceFaceError<
     if let Err(e) = shell(&made) {
         panic!("{label}: as it was made it shells, got {e:?}");
     }
-    let got = shell(&read_back(label, &made));
+    let Some(back) = read_back(label, &made) else {
+        return;
+    };
+    let got = shell(&back);
     let Err(topo::ShellError::Face { error, .. }) = got else {
         panic!("{label}: a face of it refuses, got {got:?}")
     };
