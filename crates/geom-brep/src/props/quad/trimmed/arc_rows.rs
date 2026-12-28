@@ -284,28 +284,70 @@ fn a_cut_along_a_knot_line_is_read_once() {
     }
 }
 
-/// **A piece is charged for what reads it**: along an arc no less than the
-/// arc's weight, along a chord no less than the chord's where its degree has no
-/// arc, and both the try and the chord where its arc has no answer. Such an
-/// image's shorter pieces settle in a later round. Red where any of them costs
-/// nothing, and where one is priced as another.
-#[test]
-fn a_piece_is_charged_for_what_reads_it() {
-    let (name, chart) = charts().into_iter().next().unwrap();
-    let (ku, kv, control) = net_of(&chart);
+/// How the arcs beside `top`'s `m` pieces were read on `chart`, with a chord
+/// said to weigh `chord`; and an arc's weight there.
+fn arcs_beside(chart: &reference::Chart, top: TrimChord, m: usize, chord: usize) -> (Arcs, usize) {
+    let (ku, kv, control) = net_of(chart);
     let net = patch(&ku, &kv, &control, &chart.weights);
     let columns = Columns::of(&net).unwrap();
-    let chord = w_trimmed_rational(3, 2);
-    let pieces = IMAGE_INIT_PIECES + 2 * IMAGE_INIT_PIECES;
-    let many = (0..43).map(|i| 0.55 + 0.3 * (f64::from(i) / 6.0).sin());
-    let (.., by_arcs) = read_under(name, &chart, top(3, many.collect()), 2);
-    assert!(by_arcs >= pieces * columns.w_arc(), "{by_arcs}");
+    let chords = [top];
+    let chart = Chart::of(&net, trim_box(&chords), AreaReads::Asked).unwrap();
+    let cells = trim_cells(&chords, m).unwrap();
+    let by = ByArcs::of(&chords, Some(&columns));
+    let arc = columns.w_arc();
+    let read = Arcs::of(&columns, &chart, &cells, &by, PieceWeights { arc, chord });
+    (read, arc)
+}
+
+/// **An arc starts and ends where the walk does**, and what it moved for that
+/// is charged: a top whose walk starts a thousandth over its image, which is
+/// one polynomial, so that nothing else lies beside its arcs. Red where the
+/// arc is read between its image's own ends.
+#[test]
+fn an_arc_is_read_between_the_walks_ends() {
+    let chart = curved_rational((2, 1), (&[], &[]), &|i, _| [1.0, 1.2, 1.1][i % 3]);
+    let beside = |up: f64| {
+        let mut top = top(3, vec![0.4, 0.9, 0.3, 0.6]).0;
+        top.a.1 = top.a.1 + pt(up);
+        arcs_beside(&chart, top, 1, 0).0.beside
+    };
+    let (own, moved) = (beside(0.0), beside(1e-3));
+    assert!(own < 1e-12 && moved > 1e-5, "{own:e} and {moved:e}");
+}
+
+/// **A piece is charged for what reads it**: along an arc the arc's weight and
+/// what its panels take past it, along a chord the chord's where its degree has no arc, and both the try and
+/// the chord where its arc has no answer. Such an image's shorter pieces settle
+/// in a later round. An arc's weight grows with the wall's degrees. Red where
+/// any of them costs nothing, and where one is priced as another.
+#[test]
+fn a_piece_is_charged_for_what_reads_it() {
+    let still = |i: usize, _: usize| [1.0, 1.2, 1.1, 1.3, 1.2][i % 5];
+    let plain = |degrees| curved_rational(degrees, (&[], &[]), &still);
+    let chart = plain((3, 2));
+    // The third round's own work: the call reads the rest on entering.
+    let third = |top: &dyn Fn() -> TrimChord, height: &dyn Fn(f64) -> f64| {
+        let spent = |rounds| read_under("plain", &chart, (top(), height), rounds).2;
+        spent(3) - spent(2)
+    };
+    let pieces = IMAGE_INIT_PIECES << 2;
+    let many: Vec<f64> = (0..43)
+        .map(|i| 0.55 + 0.3 * (f64::from(i) / 6.0).sin())
+        .collect();
+    let height = top(3, many.clone()).1;
+    let by_arcs = third(&|| top(3, many.clone()).0, &height);
+    let (arcs, w_arc) = arcs_beside(&chart, top(3, many).0, pieces, 0);
+    assert!(arcs.read.iter().all(Option::is_some), "FIXTURE");
+    assert_eq!(by_arcs, pieces * w_arc + arcs.past, "along arcs");
     let mut high = vec![0.3, 1.1, 0.4];
     while high.len() < 11 {
         high = elevated(&high);
     }
-    let (.., by_chords) = read_under(name, &chart, top(10, high), 2);
-    assert!(by_chords >= pieces * chord, "{by_chords}");
+    let height = top(10, high.clone()).1;
+    let by_chords = third(&|| top(10, high.clone()).0, &height);
+    assert_eq!(by_chords, pieces * w_trimmed_rational(3, 2), "along chords");
+    let weight = |degrees| arcs_beside(&plain(degrees), top(1, vec![0.4, 0.6]).0, 1, 0).1;
+    assert!(weight((4, 4)) > 4 * weight((2, 1)), "the degrees");
 
     // Forty lines of the chart: a piece of the first round crosses five, which
     // is more than its panels settle, and a later round's crosses fewer.
@@ -313,15 +355,15 @@ fn a_piece_is_charged_for_what_reads_it() {
     let lines: Vec<f64> = (1..=40).map(|i| i as f64 / 41.0).collect();
     let w = |i: usize, _: usize| [1.0, 2.2, 0.8, 1.5][i % 4];
     let ruled = curved_rational((2, 1), (&lines, &[]), &w);
-    let (ku, kv, control) = net_of(&ruled);
-    let net = patch(&ku, &kv, &control, &ruled.weights);
-    let columns = Columns::of(&net).unwrap();
     let lid = || top(3, vec![0.4, 0.9, 0.3, 0.6]);
-    let (.., tried) = read_under("ruled", &ruled, lid(), 1);
-    let least = IMAGE_INIT_PIECES * (50 * columns.w_arc() + w_trimmed_rational(2, 1));
-    assert!(tried >= least, "{tried} under {least}");
     let (read, end, _) = read_under("ruled", &ruled, lid(), 6);
     assert_eq!(end, LaneEnd::Floor, "{read:?}");
+    let first = |chord| arcs_beside(&ruled, lid().0, IMAGE_INIT_PIECES, chord);
+    let (tried, w_arc) = first(0);
+    let unread = tried.read.iter().filter(|r| r.is_none()).count();
+    assert!(unread > 0, "FIXTURE: every piece settles");
+    assert!(tried.past >= unread * 100 * w_arc, "the try");
+    assert_eq!(first(1000).0.past - tried.past, 1000 * unread, "the chord");
 }
 
 /// **An image that no arc is put beside takes its chords**, and holds the
