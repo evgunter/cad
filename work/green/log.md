@@ -1002,3 +1002,4 @@ Ev asked in chat today that every program with an orchestrator and a load over 8
 
 (BOXFINISH orchestrator)
 - 2026-12-28: read the 12-28 nightly (189 failing, 23 new); filed main-red-twenty-three-new-nightly-rows-at-2d867c8eb8 (P1).
+- 2026-12-28 — (GREEN, lane C, PR 12054) Round 14: thirteen of the 12-28 nightly's reds. The two test-utils censuses fixed at their sites (NEWVERBS PR 11899's inert deny_unknown_fields, ONEROUND PR 11785's and SECT PR 11224's Debug walks). Pinned with P2s: the three sunk-ball rows (born red in BOXFINISH PR 11896), the gap of two edges at 1e-6 (BOXFINISH PR 11942), the screw-line seed at 1e-6 as a deterministic row (born red in NEWVERBS PR 10761), the four twenty-turns quarters at 1e-6 (born red in NEWVERBS PR 11577). The ring cap's time-out held on BORDERS' P1. Large turned balls settled by EMBEDGATE PR 12026. The P1 row's close left to the orchestrator. None traces to nearpoint.
