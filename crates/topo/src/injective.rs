@@ -27610,9 +27610,10 @@ fn bowed_across(psi: &Psi, sep: &Piece<'_>, face: &Piece<'_>, across: Axis, band
 }
 
 /// **Whether an edge of `b` reaches each end of `(lo, hi)`, the face's extent
-/// along `across`**, to a rounding ([`chart_slack`]), or the end is a point
-/// the chart collapses to. A line of the chart then leaves the face at or
-/// before an edge that is there to be looked at. Every face of a body has it;
+/// along `across`**, to a rounding ([`chart_slack`]). Not asked of a face that
+/// holds a point its chart collapses to, since no edge need reach that end; it
+/// is not said which end that is. A line of the chart then leaves the face at
+/// or before an edge that is there to be looked at. Every face of a body has it;
 /// a boundary with an edge missing does not, and a line that runs out where
 /// the edge should be leaves by nothing [`bows_off`] reads. That the edges
 /// between the two ends close is the loop's own
