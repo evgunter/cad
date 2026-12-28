@@ -543,12 +543,11 @@ fn two_facing_cones_on_parallel_axes_build_every_op_in_either_order() {
         };
         part(r, s) + part(s, r)
     };
-    let n = 2000;
-    let step = PI / f64::from(n);
-    let middle: f64 = (0..n)
-        .map(|k| {
-            let turn = (f64::from(k) + 0.5) * step;
-            lens(1.0 - 0.5 * by * turn.cos()) * 0.5 * by * turn.sin() * step
+    let middle: f64 = gauss(64)
+        .into_iter()
+        .map(|(x, w)| {
+            let turn = 0.5 * PI * (x + 1.0);
+            lens(1.0 - 0.5 * by * turn.cos()) * 0.5 * by * turn.sin() * 0.5 * PI * w
         })
         .sum();
     let whole = PI * top.powi(3) / 3.0;
