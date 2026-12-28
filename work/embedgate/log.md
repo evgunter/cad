@@ -3072,3 +3072,5 @@ Since main asks an edge's rest at `f64` (PR 10220), bodies that finish on the ga
 2026-12-28 20:05Z **PR 12038 merged into main** (eefb0a76628), with its experiment row. Hosted kernel green, compiled with main cf3e1aa75a3. After it in the lane: slow refusal rows at 1e-9, then the 120,000 pairs again with the rim's true nearest point (walls meeting under 4e-4 rad are the case the tangent line doesn't settle).
 
 2026-12-28 20:10Z **Boxed conic: not frozen yet, head expected ~22:15Z.** A row that passed 1,000 ε where it meant zero, and a second reading outside the reader door (gate `reader-door-catches`); no answer changes. The mutants and long runs are redone. Told to take main with 12037 and 12038 first.
+
+2026-12-28 20:19Z **PR 12044 reworked and pushed** (2774c330252): a curved edge's fact certifies and never refuses; the 370 lost cells are back, main's slow red is cured. Same reviewer reads it (brief `12044-fix.txt` at 1a659046b53) after the cone apex P0's pair starts. **PR 12061 (leaner corner) frozen at 15af22d12c7**, M, single, no draw; its review started here at 20:19Z. It parts two faces that leave a shared vertex under the lean of 1/16.
