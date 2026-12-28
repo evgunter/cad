@@ -948,9 +948,11 @@ fn a_wall_on_the_cones_axis_is_two_closed_circles_either_way_round() {
 /// lower circle's (about `(0, 0, −1)`, radius 1) is clear of both, so it
 /// is dropped. Over the ball about `(0, 0, 0.3)` of radius 0.9 the lower
 /// circle's ball meets the region, but the plane it lies in, `z = −1`,
-/// does not, so it is dropped there too. A value that admits a circle by
-/// its station's distance from the apex (both listed), or drops one its
-/// region reaches: red.
+/// does not, so it is dropped there too. Over a ball about `(3, 0, 1)` of
+/// radius 0.4 the upper circle's plane is in the window, but its ball is
+/// clear of the region, so neither is listed. A value that admits a circle
+/// by its station's distance from the apex (both listed), lists one by its
+/// plane alone, or drops one its region reaches: red.
 #[test]
 fn a_coaxial_walls_circles_are_listed_where_the_region_reaches_them() {
     let cone = unit_cone();
@@ -988,6 +990,12 @@ fn a_coaxial_walls_circles_are_listed_where_the_region_reaches_them() {
                 "{what}: the upper circle, whole: {c:?}"
             );
         }
+    }
+    let beside = ExtentBall::fixture(p(3.0, 0.0, 1.0), 0.4);
+    for (a, b) in [(&cone, &wall), (&wall, &cone)] {
+        let section = built(a, b, beside);
+        let listed = section.counted().expect("counted");
+        assert!(listed.is_empty(), "a ball beside the axis: {listed:?}");
     }
 }
 

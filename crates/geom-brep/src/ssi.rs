@@ -4141,11 +4141,8 @@ fn march_decided_cone_torus(
 /// # Errors
 ///
 /// As [`sphere_torus_ssi`], the pair's tangency being
-/// [`TangentPair::ConeRuled`]'s; a pose the value reads elsewhere (a
-/// sphere centred on the cone's axis, two cones through one apex, two of
-/// one aperture on parallel axes) is [`SsiError::WrongLane`], while a
-/// coaxial wall's or cone's pose, whose circles are its own closed form,
-/// is read here as any other; an apex on the partner (a
+/// [`TangentPair::ConeRuled`]'s; a coaxial or common-apex pose, the
+/// closed forms', is [`SsiError::WrongLane`]; an apex on the partner (a
 /// node or a touch) or a pose pinched there or along a generator,
 /// [`SsiError::UnsupportedCertificate`]; a cone at an end
 /// of its convention, [`SsiError::DegenerateCone`].

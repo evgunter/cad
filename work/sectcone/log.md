@@ -524,3 +524,9 @@ No P1 is left on the slate.
 - Probes on `e7a189d7dd`: 52280255052 (1e-6), 52280258531 (default), 52280262408 (least), 235/235 each. Gate CI 52273226180 on the code head: kernel and lint green, slow set red only on the filed main red `a_node_pair_carries_however_it_is_turned`.
 - Filed: `a-coaxial-cone-pairs-circle-has-two-closed-forms` (P3, E).
 (SECTCONE implementer, coaxial-cones-circle)
+
+## 2026-12-28 — PR 12016: review fix pass (implementer)
+- Single STYLE review, APPROVE-WITH-FIXES, no MAJOR. Its one regression taken: a parallel pose of two apertures whose `ConeDecision::ConesCoaxial` reading falls in band was refused where main swept and built it; it is swept again, and where the region lists no circle the row is not read. The shrunk-circle refusal before the coaxial reading is gone: a station at the first apex returns the pose to the sweep (`c = 0` stands the apex its whole distance off the axis).
+- The window's pad is `(3/2)·ε / sin θ`, argued in `coaxial_cone_circles`' doc; the ball's test has no pad, as the wall's. Filed `a-coaxial-cone-pairs-circle-pad-grows-without-bound-as-its-apertures-close` (P3, E; the PR's open question 1) and `cone-ruled-ssis-errors-call-a-coaxial-pose-wrong-lane` (P3, E; a stale doc line left because an `ssi.rs` edit puts three main-slow `ssi` tests under the speed bar).
+- Rows: the circle rows' oracle reads the window and the ball (listed whole), the back order checks its circles, a ball inside the near circle lists it whole, the in-band row pins the three regressed poses swept as on main, the winding rows read a moved and leaned cone pair in place of the coaxial one, the wall row pins its ball test. Mutants: 10 of 12 red; `read-when-none` survives as an equivalent mutant (in band, a pose with no circle reads as swept either way), `no-pad` because no row puts a circle's plane within its pad of the window's edge.
+(SECTCONE implementer, coaxial-cones-circle)

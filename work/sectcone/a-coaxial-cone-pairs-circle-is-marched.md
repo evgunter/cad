@@ -28,8 +28,12 @@ The cone pair's pose reads two apertures on one axis
 circles) and lists both circles of `tan α₁|h| = tan α₂|h − c|` in closed
 form, as it lists a coaxial wall's: `ClassCarrier::Closed` loops winding
 about both cones, each radius decided off the band of a point
-(`ConeDecision::CoaxialCircleRadius`). `verbs_offd::a_cone_moves_along_its_cone_neighbour`
+(`ConeDecision::CoaxialCircleRadius`). A pose whose coaxial reading is in
+band, or whose region lists no circle, is swept as on main (the review's
+fix pass). `verbs_offd::a_cone_moves_along_its_cone_neighbour`
 stores its rim as a circle and left the slow set. Two cones through one
 apex on one axis stay `Unclassified`, as on main
 (`three-cone-poses-have-no-section`); the circle's second closed form
-(step import's) is `a-coaxial-cone-pairs-circle-has-two-closed-forms`.
+(step import's) is `a-coaxial-cone-pairs-circle-has-two-closed-forms`; the
+window's unbounded pad near one aperture is
+`a-coaxial-cone-pairs-circle-pad-grows-without-bound-as-its-apertures-close`.
