@@ -226,7 +226,9 @@ impl FarArc {
     /// which bends away from the plane by a few bands, its crest or its trough
     /// within the run or beside it, and one point of it set off the plane.
     fn drawn(rng: &mut Rng) -> Self {
-        let a = rng.log_uniform(1e2, 1e9);
+        // Half of them where a rounding of the radius is the band's size.
+        let least = [1e2, 1e7][rng.below(2)];
+        let a = rng.log_uniform(least, 1e9);
         let b = a * [1.0, rng.range(0.1, 1.0)][rng.below(2)];
         let phase = [0.0, rng.range(-3.0, 3.0)][rng.below(2)];
         let (s0, c0) = f64::sin_cos(phase);

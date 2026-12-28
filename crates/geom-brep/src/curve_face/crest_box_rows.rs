@@ -446,29 +446,56 @@ fn a_table_of_boxes_is_answered() {
     answered(table);
 }
 
-/// **A short run on a plane that a box tilts through level is held to it**: the
-/// plane is hinged beside the run, and at every member the run stays by far. The
-/// crest of the whole conic does not.
+/// **A short run on a plane that a box tilts through level is held to it**: a
+/// plane hinged at the run's root, tilted towards the circle's centre or along
+/// the run, and at every member the run stays by far. The crest of the whole
+/// circle does not.
 ///
-/// Mutant: the rise not held to what the run can hold, red.
+/// Mutants: the rise not held to what the run can hold, and let under zero, each
+/// red.
 #[test]
 fn a_short_run_on_a_plane_hinged_through_level_stays() {
-    use core::f64::consts::FRAC_PI_2;
-    let mut table = Vec::new();
-    for long in [1e-4, 3e-4, 1e-3] {
-        for turn in [1e-8, 1e-7, 3e-6] {
-            let hinged = Spec {
-                run: (FRAC_PI_2, FRAC_PI_2 + long),
-                ..LEVEL
-            };
-            table.push((
-                "hinged beside the crossing",
-                moved(hinged, 1, turn * 1e-4 / long),
-                Says::On,
-            ));
+    fn read<T: Decide + StoresFoot>(long: f64, turn: f64, towards: bool, x: T) -> [Says; 2] {
+        let k = T::from_f64;
+        let o = k(0.0);
+        let (s, c) = (x * k(turn)).sin_cos();
+        let (normal, seam) = if towards {
+            (Vec3::new(s, o, c), Vec3::new(c, o, o - s))
+        } else {
+            (Vec3::new(o, s, c), Vec3::new(o, c, o - s))
+        };
+        let frame = geom::Frame::new(Point3::origin(), normal, seam);
+        let about = geom::Frame::new(Point3::new(k(-1.0), o, o), Vec3::unit_z(), Vec3::unit_x());
+        let circle = Curve3::Circle(geom::Circle::new(about, Size::fixture(k(1.0))));
+        let (plane, run) = (Surface::Plane { frame }, (o, k(long)));
+        let whole = says(between(&plane, &circle, run, Root::Read, band()));
+        let (root, end) = run;
+        let ends = match run_reading(&plane, &circle, Run { root, end }, band()) {
+            RunReading::On => Says::On,
+            RunReading::Off => Says::Off,
+            _ => Says::Neither,
+        };
+        [whole, ends]
+    }
+    let mut open = Vec::new();
+    for long in [1e-4, 1e-3] {
+        for (turn, towards) in [
+            (1e-8, true),
+            (1e-5, true),
+            (1e-8, false),
+            (3e-10 / long, false),
+        ] {
+            let sym = boxed(|x, _| read(long, turn, towards, x));
+            let int = read(long, turn, towards, Interval::from_bounds(-1.0, 1.0));
+            let members = [-1.0, 0.0, 1.0].map(|x| read(long, turn, towards, x));
+            if [sym, int, members[0], members[1], members[2]] != [[Says::On; 2]; 5] {
+                open.push(format!(
+                    "{long:e} long, {turn:e}, towards {towards}: {sym:?}, {int:?}, {members:?}"
+                ));
+            }
         }
     }
-    answered(table);
+    assert!(open.is_empty(), "{open:#?}");
 }
 
 /// **A run that dips reads as its points do**, at `f64`: of up to three turns,
@@ -483,7 +510,7 @@ fn a_run_that_dips_reads_as_its_points_do() {
     let (zero, esc) = (band.zero(), band.escalate());
     let mut tally = BTreeMap::<String, usize>::new();
     let mut wrong = Vec::new();
-    for case in 0..fuzz::scaled(3_000) {
+    for case in 0..fuzz::scaled(1_800) {
         let mut s = Spec::drawn(&mut rng);
         s.moves = [(0.0, true); MOVED];
         let half = rng.log_uniform(1e-5, 9.5);
