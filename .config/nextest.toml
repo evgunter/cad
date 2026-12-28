@@ -3427,8 +3427,8 @@ failure-output = "immediate-final"
 #    1.9 s  topo injective::presentation_rows::wall_corner_alone_rows::a_line_and_a_wall_at_a_vertex_alone_are_a_quadrant_where_convex
 #    1.3 s  topo injective::presentation_rows::wall_corner_alone_rows::two_wall_corners_at_a_vertex_alone_certify_only_where_apart
 # A pipe cut across its elbow's joint, a torus's corner of a meridian and a spiric (this box, a debug build, beside other work):
-#   T1 s     sweep::all a_pipe_cut_across_its_elbows_joint::a_pipe_cut_across_its_elbows_joint_is_embedded
-#   T2 s     sweep::all a_pipe_cut_across_its_elbows_joint::a_turned_pipe_cut_across_its_elbows_joint_is_embedded
+#    9.7 s  sweep::all a_pipe_cut_across_its_elbows_joint::a_pipe_cut_across_its_elbows_joint_is_embedded
+#   16   s  sweep::all a_pipe_cut_across_its_elbows_joint::a_turned_pipe_cut_across_its_elbows_joint_is_embedded
 # What a cell of a random face is read as, against the face (this box, topo at opt 1, alone):
 #   64    s  topo injective::presentation_rows::presented_face_rows::every_point_of_many_faces_is_in_what_presents_its_cell
 # A loft's cap moved, a rim split and the body finished (this box, dev, alone):
