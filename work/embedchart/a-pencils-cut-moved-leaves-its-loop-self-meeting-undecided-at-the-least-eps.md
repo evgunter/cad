@@ -64,7 +64,8 @@ The fix here unpins all three.
 
 ## Closed (RESTFRONT, PR 11603)
 
-The two edges leave their corner nearly along one ray, which main's tier 3 reads
-by which side of the one the other keeps to. PR 11603 reads that side about the
-surface's own normal along the edge (`crates/geom-brep/src/curve_pair/on_face.rs`),
-and all three rows pass at 1.37e-12. Their pins are out.
+The two edges share a corner. On a curved face main shows two such edges apart
+by distance alone; PR 11603 reads as well which side of the one the other keeps
+to, about the surface's own normal along the edge
+(`crates/geom-brep/src/curve_pair/on_face.rs`). With it all three rows pass at
+1.37e-12, and their pins are out.
