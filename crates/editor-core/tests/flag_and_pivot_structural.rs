@@ -429,11 +429,8 @@ fn a_part_split_or_rounded_later_keeps_what_its_flag_states() {
     let (doc, stand) = stood(doc, base);
     let [on, to] = front_flags(&doc, base, stand, body);
     let doc = seated(&doc, copy, on, to, 0.3);
-    // The seat has no row, a defect with one of its own
-    // (`work/atrest/one-rounded-corner-leaves-a-parts-flat-seat-undecided.md`):
-    // mending it turns this line red, to read `[SEAT, FLUSH]`.
     let rows = at_rest(&doc);
-    assert_eq!(rows, [FLUSH], "a rounded corner");
+    assert_eq!(rows, [SEAT, FLUSH], "a rounded corner");
 }
 
 /// **Two blocks flagged on one edge are level with each other wherever one

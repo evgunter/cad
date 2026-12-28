@@ -247,11 +247,7 @@ pub(super) fn read<T: Decide + crate::props::AtRestPolicy>(
         let reached: Vec<FaceKey> = faces
             .into_iter()
             .filter(|&f| {
-                on_walls.contains_key(f)
-                    || !super::classify::reach_clears(
-                        crate::census::face_reach_toward(body, f, plane.origin, plane.normal, band),
-                        band,
-                    )
+                on_walls.contains_key(f) || !super::classify::reach_clears(body, f, plane, band)
             })
             .collect();
         if !reached.is_empty() {

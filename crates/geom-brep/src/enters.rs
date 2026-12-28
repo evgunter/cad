@@ -805,9 +805,6 @@ pub enum WallBendError {
     /// The surface's principal curvatures can disagree in sign (a
     /// torus's inner half is a saddle), so their sum certifies no side.
     Indefinite(geom::SurfaceKind),
-    /// The surface's curvature has no reading yet, so no bend is read of
-    /// it: a spheroid's.
-    Unread(geom::SurfaceKind),
     /// The arm or the metered reading escalated.
     Lever(LeverEscalation),
 }
@@ -833,12 +830,11 @@ pub enum WallBendError {
 /// The sum is a certificate only where the principal curvatures cannot
 /// disagree in sign, so the kinds are matched rather than assumed:
 /// - `Plane`: no curvature, [`WallBend::Flat`].
-/// - `Cylinder`, `Cone`: developable — the curvature along the ruling
+/// - `Cylinder`, `EllipticCylinder`, `Cone`: developable — the curvature along the ruling
 ///   is structurally zero, so the sum IS the one bend.
 /// - `Sphere`: umbilic, both curvatures equal.
+/// - `Spheroid`: both curvatures turn inward, unequal off its poles.
 /// - `Torus`, `Spindle`, `Nurbs`, `Approx`: [`WallBendError::Indefinite`].
-/// - `Spheroid`: both curvatures turn inward, and neither is read yet,
-///   [`WallBendError::Unread`].
 ///
 /// The margin is the displacement half the sum induces at `arm`
 /// (`Margin::sagitta` of the mean curvature, D4 ¶1): the mean is never
@@ -850,8 +846,7 @@ pub enum WallBendError {
 /// # Errors
 ///
 /// [`WallBendError::Indefinite`] for a kind whose curvature sum
-/// certifies nothing; [`WallBendError::Unread`] for one whose curvature
-/// is not read yet; [`WallBendError::Lever`] with predicate
+/// certifies nothing; [`WallBendError::Lever`] with predicate
 /// `geom_brep::EntersRead::WallBendArm` (the collapsed-arm gate) or
 /// `geom_brep::EntersRead::WallBend` (in-band or poisoned margin, e.g. on a cone's
 /// axis).
@@ -864,15 +859,16 @@ pub fn bends_into_material<T: Decide>(
 ) -> Result<WallBend, WallBendError> {
     match surface.kind() {
         geom::SurfaceKind::Plane => return Ok(WallBend::Flat),
-        geom::SurfaceKind::Cylinder | geom::SurfaceKind::Cone | geom::SurfaceKind::Sphere => {}
+        geom::SurfaceKind::Cylinder
+        | geom::SurfaceKind::EllipticCylinder
+        | geom::SurfaceKind::Cone
+        | geom::SurfaceKind::Sphere
+        | geom::SurfaceKind::Spheroid => {}
         kind @ (geom::SurfaceKind::Torus
         | geom::SurfaceKind::Spindle
         | geom::SurfaceKind::Nurbs
         | geom::SurfaceKind::Approx) => {
             return Err(WallBendError::Indefinite(kind));
-        }
-        kind @ geom::SurfaceKind::Spheroid => {
-            return Err(WallBendError::Unread(kind));
         }
     }
     crate::dihedral::decide_positive(EntersRead::WallBendArm, Margin::of(arm.length()), band)
@@ -906,10 +902,10 @@ mod tests {
 
     use geom_core::test_support::fixture_lever;
 
-    /// **A spheroid's wall is refused as unread**, on either side of it,
-    /// and not as flat, as bending or as a kind that bends both ways.
+    /// **A spheroid's wall bends into the material it bounds and out of the
+    /// material round it**, as a sphere's does.
     #[test]
-    fn a_spheroids_wall_bend_is_unread() {
+    fn a_spheroids_wall_bends_as_a_spheres() {
         let tol = Tol::witness();
         let s: geom::Surface<f64> = geom::Surface::Spheroid {
             frame: geom::Frame::new(
@@ -920,7 +916,10 @@ mod tests {
             radii: geom::SpheroidRadii::fixture(2.0, 1.0, tol),
         };
         let p = s.eval(0.3, 0.4);
-        for sense in [crate::FaceSense::ALONG, crate::FaceSense::AGAINST] {
+        for (sense, bend) in [
+            (crate::FaceSense::ALONG, WallBend::IntoMaterial),
+            (crate::FaceSense::AGAINST, WallBend::OutOfMaterial),
+        ] {
             let outward = crate::implicit::implicit_outward_normal(&s, sense, p);
             let got = bends_into_material(
                 &s,
@@ -929,10 +928,7 @@ mod tests {
                 geom_core::Lever::session_box(),
                 Band::linear(tol).unwrap(),
             );
-            assert!(
-                matches!(got, Err(WallBendError::Unread(geom::SurfaceKind::Spheroid))),
-                "{got:?}"
-            );
+            assert!(matches!(got, Ok(b) if b == bend), "{got:?}");
         }
     }
 
@@ -1120,18 +1116,18 @@ mod tests {
             ),
             (
                 "cone, the apex below",
-                Surface::Cone {
-                    frame: geom::Frame::new(o, z, x),
-                    slope: geom::ConeSlope::fixture(0.5f64),
-                },
+                Surface::Cone(geom::Cone::at_apex(
+                    geom::Frame::new(o, z, x),
+                    geom::ConeSlope::fixture(0.5f64),
+                )),
                 Point3::new(0.0, 0.5, 1.0),
             ),
             (
                 "cone, the mirror nappe",
-                Surface::Cone {
-                    frame: geom::Frame::new(o, z, x),
-                    slope: geom::ConeSlope::fixture_half_angle(half),
-                },
+                Surface::Cone(geom::Cone::at_apex(
+                    geom::Frame::new(o, z, x),
+                    geom::ConeSlope::fixture_half_angle(half),
+                )),
                 Point3::new(0.5, 0.0, -1.0),
             ),
             (
@@ -1229,10 +1225,10 @@ mod tests {
             ),
             (
                 "cone, the mirror nappe",
-                Surface::Cone {
-                    frame: geom::Frame::new(o, z, x),
-                    slope: geom::ConeSlope::fixture(i(0.5)),
-                },
+                Surface::Cone(geom::Cone::at_apex(
+                    geom::Frame::new(o, z, x),
+                    geom::ConeSlope::fixture(i(0.5)),
+                )),
                 Point3::new(i(0.5), i(0.0), i(-1.0)),
             ),
         ];

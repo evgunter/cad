@@ -95,7 +95,7 @@ fn a_side_stopped_at_its_work_bound_keeps_its_cause_through_the_door() {
 
 /// **A decision in band that nothing decided past stands beside the
 /// answer**, and names a stop undecided: a reading that meets one outside
-/// its own steps ([`crate::chain_parity::Pending`]). Red where the door's
+/// its own steps ([`geom_core::k_stats::OpenRuns`]). Red where the door's
 /// reading drops every escalation of a reading that answers.
 #[test]
 fn an_escalation_nothing_decided_past_stands_beside_the_answer() {
@@ -288,7 +288,7 @@ fn placed<T: Decide<Value = T>>(
 /// past one period (its far edge moves with the parameter), and one within
 /// a period.
 #[test]
-#[ignore = "red: a box asks more shifts than its members (work/boxfinish/a-box-asks-more-shifts-of-a-ring-than-its-members-where-an-outline-spans-past-a-period.md)"]
+#[ignore = "red: a box asks more shifts than its members (work/pointlink/a-box-asks-more-shifts-of-a-ring-than-its-members-where-an-outline-spans-past-a-period.md)"]
 fn a_box_asks_the_shifts_its_members_ask() {
     use core::f64::consts::TAU;
     let read = |len: f64, x0: f64, w: f64| {

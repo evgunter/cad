@@ -52,7 +52,7 @@ fn two_crossing_rods_are_cut_over_a_box_with_the_check_on() {
     let own = editor_core::test_support::frame_on(
         &r.doc,
         &Operand::from(rod),
-        &editor_core::Frame::IDENTITY,
+        &geom_core::RigidMotion::identity(),
         Tol::witness(),
     );
     let pose = |def| Operand::Pose(Box::new(def));

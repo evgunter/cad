@@ -82,7 +82,7 @@ fn a_flat_rings_least_from_its_axis_is_its_bores_radius_over_a_box() {
             let read = past.sign_within(band);
             assert!(
                 read.as_ref()
-                    .is_ok_and(|read| read.sign == Sign::Zero && read.margin.proven()),
+                    .is_ok_and(|read| read.sign == Sign::Zero && read.margin.marked_proven()),
                 "boxed: {read:?}"
             );
         }

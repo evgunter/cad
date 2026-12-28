@@ -529,8 +529,8 @@ fn the_refusal_names_the_class_it_needs() {
     }
     .render(geom_brep::recourse::Reading::Build);
     for want in [
-        "sphere face",
-        "Recourse: bound the sphere face only with edges that lie on the sphere",
+        "one of its sphere or spheroid faces",
+        "Recourse: bound the face only with edges that lie on its surface",
     ] {
         assert!(msg.contains(want), "missing {want:?}: {msg}");
     }
@@ -856,7 +856,7 @@ fn a_sphere_face_with_a_straight_edge_refuses_at_both_doors() {
     );
     assert!(
         err.render(geom_brep::recourse::Reading::Build)
-            .contains("edges that lie on the sphere"),
+            .contains("edges that lie on its surface"),
         "{err_at}",
         err_at = err.render(geom_brep::recourse::Reading::Build)
     );

@@ -2,11 +2,13 @@
 id: two-lines-tilted-over-an-overlap-of-about-the-escalation-meet-over-a-box-where-a-member-runs
 kind: issue
 title: Two lines tilted over an overlap of about the escalation: a box says that they cross where a member says that they run, and the two orders part
-status: open
+status: closed
 opened: 2026-12-25
 priority: P1
 cost: M
 refs: [a-meeting-over-a-box-decides-no-run-where-a-member-shares-one]
+closed: 2026-12-26
+pr: 11827
 ---
 
 Found by the review of PR 11235, whose two readers of the overlap leave it

@@ -53,7 +53,8 @@ geom_core::decisions! {
 /// **Reads a reach's bound from above** for [`ReachBounds::lazy`]: the
 /// farthest of what holds the faces, or `None` where nothing does.
 pub trait ReadAbove<T: Real> {
-    /// The bound from above.
+    /// The bound from above, to be handed on and not decided at: no definite
+    /// sign is taken at it (`ReachBounds::above`).
     fn above(&self) -> Option<Lever<T>>;
 }
 
@@ -218,15 +219,17 @@ impl<T: Decide> ReachBounds<'_, T> {
     /// (`ReachRead::FoldBinds`) the arm is the reach and no cover is read.
     /// `None` where neither bounds the reach.
     ///
+    /// **A Zero may be taken at it, and a definite sign only to refuse**: how long it is
+    /// depends on what its cover decided, which need not be on the record, and a
+    /// sign definite at a longer bound may be in band at a member's. A sign is
+    /// taken at the bound from below ([`decide_at_reach`], [`gate_at_reach`]).
+    /// So it is read in this crate alone, and a caller outside it has those doors.
+    ///
     /// Only a definite `FoldBinds` is used, and any other reading reads the
     /// cover, so at `Sym` no proof of a zero is asked
     /// ([`Margin::zero_as_read`]).
     #[must_use]
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "reader door, a-ladder-that-answers-past-a-kept-rung-leaves-the-kept-rungs-verdicts-on-the-node: a bound from above decides nothing: its escalation is not a cause, its verdicts are kept"
-    )]
-    pub fn above(self, band: Band) -> Option<Lever<T>> {
+    pub(crate) fn above(self, band: Band) -> Option<Lever<T>> {
         let cover = |above| match above {
             Above::Exact => Some(self.points),
             Above::Lazy(read) => read.above(),
@@ -235,19 +238,23 @@ impl<T: Decide> ReachBounds<'_, T> {
         let Some(cap) = self.cap else {
             return cover(self.above);
         };
-        // An undecided reading reads the cover, and the nearer of the two
-        // bounds from above stands: it decides nothing, so its escalation
-        // is not logged as a cause; its verdicts are.
-        let binds = geom_core::k_stats::sealed(|| {
-            geom_core::k_stats::decide_reported(
-                ReachRead::FoldBinds,
-                Margin::of(self.points.length() - cap.length()).zero_as_read(),
-                band,
-            )
-        })
-        // This verdict is the answer's only record: a splice that dropped
-        // it would let two runs answer differently unseen.
-        .superseded();
+        // Both are sound bounds from above, and what is decided at the one taken
+        // is on the record, so the weighing leaves nothing there, decided or not.
+        // A run that weighs the arm open reads the cover where another does not,
+        // so whoever reads the cover for a reach owes that it leaves nothing
+        // decided there either (`topo`'s `WedgeReach`).
+        let binds = geom_core::k_stats::step(
+            "the nearer of two sound bounds is taken either way, and its reader's decision is on \
+             the record",
+            || {
+                geom_core::k_stats::decide_reported(
+                    ReachRead::FoldBinds,
+                    Margin::of(self.points.length() - cap.length()).zero_as_read(),
+                    band,
+                )
+            },
+            |_| true,
+        );
         if matches!(
             binds,
             Ok(Decided {
@@ -258,6 +265,13 @@ impl<T: Decide> ReachBounds<'_, T> {
             return Some(cap);
         }
         Some(cover(self.above).map_or(cap, |read| read.min(cap)))
+    }
+
+    /// The bound from above, for a row that reads how long it is.
+    #[cfg(any(test, feature = "test-support"))]
+    #[must_use]
+    pub fn above_for_tests(self, band: Band) -> Option<Lever<T>> {
+        self.above(band)
     }
 
     fn is_exact(self) -> bool {
@@ -603,6 +617,23 @@ mod reach_rows {
             .map(|d| (d.sign == Some(Sign::Positive), d.asks))
             .collect();
         assert_eq!(read, [(true, Asks::ZeroAsRead), (false, Asks::ZeroAsRead)]);
+    }
+
+    /// **Weighing the arm leaves nothing on the record**, short of the
+    /// points' reach, at it, past it, and where the band leaves it open. Red
+    /// with its verdict left there, and with its escalation.
+    #[test]
+    fn a_folds_arm_is_weighed_off_the_record() {
+        use geom_core::k_stats::{Recorded, detached};
+        let gap = f64::midpoint(band().zero(), band().escalate());
+        let above = cover(5.0);
+        for (arm, want) in [(1.0, 1.0), (2.0 - gap, 2.0 - gap), (2.0, 2.0), (3.0, 3.0)] {
+            let of = ReachBounds::lazy(fixture_lever(2.0), &above).folded(fixture_lever(arm));
+            let (read, log) = detached(|| of.above(band()));
+            assert_eq!(read.map(Lever::length), Some(want));
+            assert_eq!(*log.recorded(), Recorded::default(), "{arm}");
+        }
+        assert_eq!(above.1.get(), 3, "open, the arm is met with the cover");
     }
 
     /// **The greater of two folds holds each of them**: two caps give the

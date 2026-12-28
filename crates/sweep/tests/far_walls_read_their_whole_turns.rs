@@ -98,9 +98,10 @@ fn a_tilted_hollow_tube_measures() {
         if major + outer > geom_core::tolerance::stored_extent_bound(tol.eps(), tol.k()) {
             let refused = got.err().map(|e| format!("{e:?}"));
             assert!(
-                refused.as_ref().is_some_and(
-                    |e| e.contains("PastRoundingReach { past: PastReach { what: Centre")
-                ),
+                refused
+                    .as_ref()
+                    .is_some_and(|e| e
+                        .contains("PastRoundingReach { past: PastReach { what: Extent(Centre)")),
                 "major {major}: refused by its circles' extent: {refused:?}"
             );
             continue;
