@@ -18304,11 +18304,6 @@ fn next_edges_columns<'a>(
     if enclosure_sign_as(turn, InjectiveRead::CornerDeparts) != Some(Sign::Positive) {
         return Err(Declined::Always);
     }
-    // The two edges part by more than the band before either turns back.
-    let straight_next = straight(surface, o, v).is_some();
-    if !legs_part(surface, vc, (&shared, de), (&next, d), straight_next, band) {
-        return Err(Declined::Always);
-    }
     let read = |axes, straight| {
         in_columns(
             piece,
@@ -18322,7 +18317,7 @@ fn next_edges_columns<'a>(
             band,
         )
     };
-    if straight_next {
+    if straight(surface, o, v).is_some() {
         return read((de.map(|x| at(mid(x))), d), true);
     }
     let axes = leaned_axes(surface, vc, de, d).ok_or_else(always)?;
@@ -21330,11 +21325,13 @@ fn vertex_corner_in(
     if !quadrant_chart(surface, whole) {
         line_leans(surface, b, v, (rl, ro), &h, band)?;
     }
-    // Nor is one whose curve never gets clear of the line ([`stands_clear`]).
+    // Nor is one whose curve never gets clear of the line ([`stands_clear`]), but
+    // where tier 3 tied the two: the tie has the side.
+    let tied = tie_between(b, v, |e| e == rl.key, |e| e == ro.key).is_some();
     let (away, _) = straight(surface, rl, v)?;
     let (end, _, span) = end_param(ro, v)?;
     let on_chart = Presented::corner_rect(surface, Map::Chart, ((0.0, 0.0), (0.0, 0.0)));
-    if !stands_clear(&on_chart, away, &h, span, end, band) {
+    if !tied && !stands_clear(&on_chart, away, &h, span, end, band) {
         return None;
     }
     Some((v, line, other, h))
@@ -23331,34 +23328,6 @@ fn grows_off_line(
     }
 }
 
-/// **Whether a corner's two edges get clear of each other** ([`stands_clear`]),
-/// each given with its chart tangent away from the vertex `vc`: the first off the
-/// next where that is `straight`, or each off the line halfway between them. Two
-/// decided to leave at more than a right angle run apart and are not asked.
-fn legs_part(
-    surface: &Surface<Interval>,
-    vc: [Interval; 2],
-    (one, d1): (&Leg, [Interval; 2]),
-    (next, d2): (&Leg, [Interval; 2]),
-    straight: bool,
-    band: Band,
-) -> bool {
-    let on_chart = Presented::corner_rect(surface, Map::Chart, ((0.0, 0.0), (0.0, 0.0)));
-    let clear = |l: &Leg, line| stands_clear(&on_chart, line, &l.chart, l.span, l.end, band);
-    if straight {
-        return clear(one, d2);
-    }
-    let jet = surface.jet(vc[0], vc[1]);
-    let along = |d: [Interval; 2]| jet.du * d[0] + jet.dv * d[1];
-    let (s1, s2) = (along(d1), along(d2));
-    if enclosure_sign_as(s1.dot(s2), InjectiveRead::CornerStraight) == Some(Sign::Negative) {
-        return true;
-    }
-    let (l1, l2) = (s1.norm(), s2.norm());
-    let halfway = [0, 1].map(|i| d1[i] / l1 + d2[i] / l2);
-    clear(one, halfway) && clear(next, halfway)
-}
-
 /// How many halvings [`stands_clear`] gives a stretch it cannot yet sign, and
 /// how many steps it then takes along the curve.
 // work-bound: cap — the curve is read as not standing clear, and the corner refused
@@ -23385,7 +23354,7 @@ const CLEARS: i32 = 48;
 /// that crosses back past the band crosses the line by more than the band, which
 /// no valid loop does.
 ///
-/// **Asked only of a curve that leaves along the line's own way.** One decided to
+/// **A curve that leaves the line's other way needs no gap.** One decided to
 /// leave the other way runs apart from the edge at once, however near its height
 /// stays to the line's continuation, which bounds nothing: a corner a hair short
 /// of straight is read. One leaving square to the line is asked, and is clear as
@@ -23410,19 +23379,20 @@ fn stands_clear(
     let from = h.at(at(start));
     let jet = |t: Interval| {
         // A spline's jet over a rectangle with no extent bounds nothing.
-        let [x, y] = reach_of([h.at(t), from].into_iter())
-            .map(|(lo, hi)| hair((lo, hi), (lo - 1.0, hi + 1.0)));
+        let over = if certified_lo(t) == certified_hi(t) {
+            from
+        } else {
+            h.at(t)
+        };
+        let [x, y] =
+            reach_of([over, from].into_iter()).map(|(lo, hi)| hair((lo, hi), (lo - 1.0, hi + 1.0)));
         Presented::corner_rect(reach.surface, reach.map, (x, y)).jet()
     };
     let along = |(fx, fy, _): RectJet, d: [Interval; 2]| fx * d[0] + fy * d[1];
-    let at_v = jet(at(start));
-    let onward = along(at_v, line).dot(along(at_v, rate(at(start))));
-    if enclosure_sign_as(onward, InjectiveRead::CornerStraight) == Some(Sign::Negative) {
-        return true;
-    }
-    let Some(side) = enclosure_sign_as(height(rate(at(start))), InjectiveRead::CornerDeparts)
-    else {
-        return false;
+    let runs_apart = || {
+        let at_v = jet(at(start));
+        let onward = along(at_v, line).dot(along(at_v, rate(at(start))));
+        enclosure_sign_as(onward, InjectiveRead::CornerStraight) == Some(Sign::Negative)
     };
     let place = |s: f64| {
         if s < 1.0 {
@@ -23435,34 +23405,43 @@ fn stands_clear(
         let (a, z) = (place(a), place(z));
         Interval::from_bounds(a.min(z), a.max(z))
     };
-    let grows = |a: f64, z: f64| {
-        enclosure_sign_as(height(rate(piece(a, z))), InjectiveRead::CornerDeparts) == Some(side)
+    let side_of = |t| enclosure_sign_as(height(rate(t)), InjectiveRead::CornerDeparts);
+    // The longest halving of the curve from the vertex that is signed, and its side.
+    let mut s = 1.0;
+    let mut first = side_of(piece(0.0, s));
+    if first.is_none() && side_of(at(start)).is_some() {
+        for _ in 0..CLEARS {
+            s *= 0.5;
+            first = side_of(piece(0.0, s));
+            if first.is_some() {
+                break;
+            }
+        }
+    }
+    let Some(side) = first else {
+        return runs_apart();
     };
     let clear = |s: f64| {
         let to = h.at(at(place(s)));
         let up = height([to[0] - from[0], to[1] - from[1]]);
         let up = if side == Sign::Positive { up } else { -up };
-        let off = jet(piece(0.0, s));
+        // A plane's metric is one over any box.
+        let off = jet(match reach.surface {
+            Surface::Plane { .. } => at(start),
+            _ => piece(0.0, s),
+        });
         let gap = up * off.0.cross(off.1).norm() / along(off, line).norm();
         interval_sign_as(gap, InjectiveRead::CornerClears, band) == Some(Sign::Positive)
     };
-    let mut s = 1.0;
-    let mut halvings = 0;
-    while !grows(0.0, s) {
-        if halvings == CLEARS {
-            return false;
-        }
-        (s, halvings) = (0.5 * s, halvings + 1);
-    }
     // A stretch that runs into a collapsed row has no metric over all of it: a
     // shorter one may.
-    if (0..4).any(|k| clear(s * 0.5_f64.powi(k))) {
+    if (0..4).any(|k| clear(s * 0.5_f64.powi(k))) || runs_apart() {
         return true;
     }
     let mut step = s;
     for _ in 0..CLEARS {
         let next = (s + step).min(1.0);
-        if s < 1.0 && grows(s, next) {
+        if s < 1.0 && side_of(piece(s, next)) == Some(side) {
             s = next;
             if clear(s) {
                 return true;
@@ -47288,6 +47267,39 @@ mod presentation_rows {
     fn a_shared_curve_past_the_next_edges_line_nowhere_is_not_split() {
         let net = [(1.0, 0.0), (1.0, 1e-4), (1.2, -0.5), (1.4, -0.9)];
         assert_eq!(cubic_along_the_line(net, 0.05), Err(Declined::Always));
+    }
+
+    /// **A shared curve that never leaves the band of the next edge is refused at
+    /// once** ([`along_the_next_edge`]'s finest cell): it leaves the corner `0.04` rad
+    /// off the next edge's own line and is back on the line a hundred bands on, no
+    /// farther off it than half of one. A shared edge read there passes the far
+    /// column of a cell eight bands either side of the vertex, so it stands as far
+    /// off the next edge's line, and [`stands_clear`] has nothing left to ask. Two
+    /// hundred thousand bands long it is a thousand off, and is read. Red if the
+    /// angle at the vertex is enough.
+    #[test]
+    fn a_shared_curve_that_never_leaves_the_next_edges_band_is_refused_at_once() {
+        let eps = band().zero();
+        for (long, reads) in [(1e2 * eps, false), (2e5 * eps, true)] {
+            let net = [
+                (1.0, 0.0),
+                (1.0 - 0.5 * long, 0.02 * long),
+                (1.0 - long, 0.0),
+            ];
+            let line = segment(20, [3, 1], (0.0, 0.0), (1.0, 0.0));
+            let b = spline_corner(&net, line, Vec::new());
+            let (s, local) = (floor(), at_the_corner());
+            for h in [2.0 * eps, 8.0 * eps] {
+                let piece = Piece {
+                    u: (1.0 - h, 1.0 + h),
+                    v: (-h, h),
+                    ..piece_on(&s, &b, &local, 1)
+                };
+                let got = along_the_next_edge(&piece, 0, 1, vertex(1), band()).map(|_| ());
+                let want = if reads { Ok(()) } else { Err(Declined::Always) };
+                assert_eq!(got, want, "{long:e} long, a cell of {h:e}");
+            }
+        }
     }
 
     /// **The next edge's end is held to the vertex on the chart, however near
