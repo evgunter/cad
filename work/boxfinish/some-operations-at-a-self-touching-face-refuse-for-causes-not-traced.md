@@ -60,3 +60,9 @@ it already.
 
 **To take the counts again**: the branch `probe/self-touching-faces` holds the
 drawn families and the comparison (`probe/self-touch/README.md`).
+
+**Lumps of triangles that touch at corners** (review of PR 11960): of its lumps, drawn as triangles of a random
+triangulation and united one by one, about a quarter to a half refuse `SharedVertexCrossings` in the lump's own union,
+where three or more parts meet at one point. The generator is `tri` in the review's probes. The closed
+`work/cleavetail/three-corners-alternating-round-a-corner-refuse-at-the-join.md` cured one pose of that refusal. None of
+these is traced.
