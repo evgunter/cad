@@ -370,7 +370,9 @@ fn touches<T: Decide>(section: &PairSection<T>) -> (Vec<[T; 2]>, usize) {
 /// An oval along the first direction, and a round one slid along the line of
 /// their centres: how they touch, where, its centre and radius there, and how
 /// many rulings they cross along at the touch, with it slid back, and slid on.
-fn touching() -> [(&'static str, f64, f64, Vec<f64>, [usize; 3]); 4] {
+type Touching = (&'static str, f64, f64, Vec<f64>, [usize; 3]);
+
+fn touching() -> [Touching; 4] {
     [
         ("from outside", 0.7, 0.2, vec![0.5], [0, 2, 0]),
         ("from inside", 0.45, 0.05, vec![0.5], [0, 0, 2]),
