@@ -3452,15 +3452,7 @@ fn part<T: Decide + crate::props::AtRestPolicy>(
     // How the edge leaves each end into the face: from its start along
     // its plus half, from its end along its minus half.
     let aims = [h, h_minus].map(|he| super::fate::departure(body, he).map(|d| d.ray()));
-    let next = proven(&body.half_edges, h, EntityId::HalfEdge).next;
-    let made = body.mef(
-        MefSite::Chords { he1: h, he2: next },
-        spec,
-        FaceSurface::Inherit,
-        tol,
-    )?;
-    // The two-edge face: `h` from `start` to `end`, the minted minus half
-    // back.
+    let made = two_edge_face(body, h, spec, tol)?;
     let gusset = made.face;
     let tip_out = |v: VertexKey| if v == start { h } else { made.he_minus };
     let pass = |body: &Body<T>, x: VertexKey, at: usize| {
@@ -3619,6 +3611,46 @@ fn part<T: Decide + crate::props::AtRestPolicy>(
             fused,
         },
     })
+}
+
+/// **Parts the face of two edges off beside `h`'s edge**: a second edge of `spec`
+/// is minted in the face that `h` bounds, `h` from its start to its end and the minted
+/// minus half back are the new face's outline, and the minted plus half stands where
+/// `h` stood. The face `h` bounded keeps its key and its other loops.
+///
+/// A closed edge may be alone in its loop, a disc's rim or a rim that is a ring:
+/// no half comes after `h` for the run from it to end at, and `mef` from `h` to itself
+/// walls off an empty run, with `h` left out. A null strut at the edge's vertex
+/// stands after it while the face is parted off.
+///
+/// # Errors
+///
+/// The Euler operators'.
+fn two_edge_face<T: Decide + crate::props::AtRestPolicy>(
+    body: &mut Body<T>,
+    h: HalfEdgeKey,
+    spec: geom_brep::EdgeCurveSpec<T>,
+    tol: Tol,
+) -> Result<crate::euler::MefCreated, BooleanError> {
+    let next = proven(&body.half_edges, h, EntityId::HalfEdge).next;
+    let strut = if next == h {
+        let fan = MevSite::Fan { he1: h, he2: h };
+        Some(
+            body.mev_null(fan, crate::null::NewVertexSide::Above)?
+                .he_plus,
+        )
+    } else {
+        None
+    };
+    let run = MefSite::Chords {
+        he1: h,
+        he2: strut.unwrap_or(next),
+    };
+    let made = body.mef(run, spec, FaceSurface::Inherit, tol)?;
+    if let Some(strut) = strut {
+        body.kev_describing(strut, &[], tol)?;
+    }
+    Ok(made)
 }
 
 /// **Divides face `face` along two coincident closed edges `(kept,
@@ -6875,6 +6907,86 @@ mod piece_rung_rows {
                 }))
             ),
             "one piece, not placed: {got:?}"
+        );
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod lone_rim_rows {
+    use super::*;
+    use crate::test_support_fixtures::{plant_disc_face, prism_z};
+
+    /// **A circle alone in its loop on both its faces is parted whole**: a disc
+    /// planted in a block's top, its rim a ring of the top and the disc's whole
+    /// outline, parted off another face that lies on the same plane. Each of the two
+    /// circles bounds one side with one half-edge: the face divided holds one as a
+    /// ring, the disc parted off it holds the other, and the rim's own two faces
+    /// keep their keys, each with one of the two where the rim was. Whichever
+    /// half of the rim is its plus half.
+    ///
+    /// *Breaks if* the two-edge face is taken from a run that leaves the rim out,
+    /// where the parting's ring holds one half-edge and does not part.
+    #[test]
+    fn a_circle_alone_in_its_loops_is_parted_into_two() {
+        let tol = Tol::witness();
+        let square = [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)];
+        let block = prism_z::<f64>(&square, 0.0, 1.0, tol);
+        let (mut body, top) = (block.body, block.top_face);
+        let first = |body: &Body<f64>, l| body.loop_halves(l).unwrap()[0];
+        let at = first(&body, body.get_face(top).unwrap().outer);
+        let centre = Point3::new(0.0, 0.0, 1.0);
+        let disc = plant_disc_face(&mut body, at, centre, 0.3, tol);
+        // A side of the block laid on the top's plane, which the rim lies in.
+        let floor = body
+            .faces()
+            .map(|(f, _)| f)
+            .find(|&f| f != top && f != disc.face)
+            .unwrap();
+        body.set_face_surface(
+            floor,
+            FaceSurface::New {
+                surface: geom::Surface::Plane {
+                    frame: geom::Frame::new(centre, Vec3::unit_z(), Vec3::unit_x()),
+                },
+                sense: geom_brep::FaceSense::ALONG,
+            },
+        )
+        .unwrap();
+        let vertices = body.vertices().count();
+        let band = Band::linear(tol).unwrap();
+        let made = part(&mut body, disc.edge, floor, &[], band, tol)
+            .unwrap()
+            .parted;
+        let piece = made.divided.unwrap();
+        // Which of the two circles a loop is, where it is one half-edge.
+        let circle = |l| match body.loop_halves(l).unwrap()[..] {
+            [he] => body.get_half_edge(he).unwrap().edge,
+            ref more => panic!("{more:?}: one circle"),
+        };
+        let rings = |f| body.get_face(f).unwrap().rings.clone();
+        let outline = |f| body.get_face(f).unwrap().outer;
+        let both = |mut two: [EdgeKey; 2]| {
+            two.sort();
+            two
+        };
+        let want = both([made.kept, made.minted]);
+        assert_eq!(rings(floor).len(), 1, "the divided face's one ring");
+        assert_eq!(
+            both([circle(rings(floor)[0]), circle(outline(piece))]),
+            want,
+            "the two sides of the divided face"
+        );
+        assert_eq!(rings(top).len(), 1, "the rim is still the top's ring");
+        assert_eq!(
+            both([circle(rings(top)[0]), circle(outline(disc.face))]),
+            want,
+            "the rim's own two faces"
+        );
+        assert_eq!(
+            body.vertices().count(),
+            vertices + 1,
+            "a vertex to each circle, and none of the strut"
         );
     }
 }
