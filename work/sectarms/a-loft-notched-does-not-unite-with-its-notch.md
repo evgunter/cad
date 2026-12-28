@@ -48,3 +48,8 @@ top cap and leaves no such rim, so what it shows is not about this one.
 The three notched lofts unite with their pieces in both orders at 1e-6, 1e-9
 and 1.37e-12, to the loft's volume, area and cells, with a row that holds
 them.
+
+- 2026-12-28 — on main at 0a429e6f53 all 18 refuse alike, one step further:
+  `Join(BooleanJoin(SectionLoopUndecided))`, on the first operand's wall. The
+  `CurvedBooleanUnsupported` of the table and the turned loft's two other
+  refusals at 1.37e-12 are gone.
