@@ -243,12 +243,12 @@ fn a_crest_longer_than_the_edge_its_walls_share_is_their_seam() {
 }
 
 /// **A crest is a piece of the edge that its walls share for as long as it lies within
-/// it, and their seam once it runs past its end**, by a micron here. Nothing in the
-/// naming asks why it does: a body that held the first crest a micron too long would
-/// be named as the second.
+/// it, and their seam once it runs past its end**, by a tenth of a millimetre here: past
+/// the band at every ε that the suite runs at. Nothing in the naming asks why it does: a
+/// body that held the first crest too long would be named as the second.
 #[test]
 fn a_crest_is_a_piece_of_the_edge_its_walls_share_up_to_its_end() {
-    const PAST: f64 = 2.0 + 1e-6;
+    const PAST: f64 = 2.0 + 1e-4;
     let around = (AROUND, (1.0, 2.0));
     let within = cut(ONE_SLAB, &[around], Op::Less, 1e-3);
     let ev = run(&within.doc, &EvalOptions::default());
