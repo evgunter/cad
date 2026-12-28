@@ -4,7 +4,7 @@ kind: issue
 title: Two coincident splines on different nets (reversed, or with a knot inserted) walk to the piece budget and are not read as one run
 status: open
 opened: 2026-12-22
-priority: P1
+priority: P3
 cost: M
 refs: [a-boxed-lofts-census-walks-its-spline-edge-pairs-past-any-practical-memory]
 ---
