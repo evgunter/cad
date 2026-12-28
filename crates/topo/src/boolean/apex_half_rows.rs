@@ -100,21 +100,55 @@ fn alike(what: &str, other: &AtRestBody<f64>) -> Vec<(f64, Given)> {
     all
 }
 
-/// **A cube's edges at the apex are recorded inside the cone they are in.** A
-/// cube of side 0.03 stands wholly inside the cone, one corner at the apex and
-/// its diagonal up the axis. Red where the half is taken off the seam: every
-/// operation builds as before, with the three edges recorded `Out`.
+/// A cube of side 0.03, one corner at the apex and its diagonal up the axis.
+fn cube() -> AtRestBody<f64> {
+    let side = (0.0, 0.03);
+    let up = (Vec3::new(1.0, -1.0, 0.0), (1.0 / 3_f64.sqrt()).acos());
+    turned(&brick(side, side, side, tol()), &[up])
+}
+
+/// The classes of `operand`'s edges.
+fn classes(given: &Given, operand: Operand) -> Vec<SideCode> {
+    let rows = given.classes.iter().filter(|row| row.operand == operand);
+    rows.map(|row| row.class).collect()
+}
+
+/// **A cube's edges at the apex are recorded inside the cone they are in**, the
+/// cube wholly inside it. Red where the half is taken off the seam: the
+/// intersection builds as before, with the three edges recorded `Out`.
 #[test]
 fn a_cubes_edges_at_an_apex_are_in_the_cone_it_stands_in() {
-    let up = (Vec3::new(1.0, -1.0, 0.0), (1.0 / 3_f64.sqrt()).acos());
-    let cube = turned(&brick((0.0, 0.03), (0.0, 0.03), (0.0, 0.03), tol()), &[up]);
-    for (volume, given) in alike("a cube in the cone", &cube) {
-        let cubes: Vec<_> = (given.classes.iter())
-            .filter(|row| row.operand == Operand::B)
-            .map(|row| row.class)
-            .collect();
+    let leaning = tol().eps() >= LEAST;
+    let off = if leaning { 14_f64.to_radians() } else { 0.0 };
+    let cone = turned(&cone(off, Nappe::Opening), &[]);
+    let (_, given) = given("a cube in the cone", intersect(&cone, &cube(), tol()));
+    assert_eq!(classes(&given, Operand::B), [SideCode::In; 3], "{given:?}");
+}
+
+/// The same in every operation, on either half, and the results alike.
+#[test]
+fn a_cube_in_a_cone_at_its_apex_is_read_alike_in_every_operation() {
+    for (volume, given) in alike("a cube in the cone", &cube()) {
+        let cubes = classes(&given, Operand::B);
         assert_eq!(cubes, [SideCode::In; 3], "{volume}: {given:?}");
     }
+}
+
+/// **A block with the cone's axis in its face holds half the cone.** Red where
+/// the half is taken off the seam: it refuses.
+#[test]
+fn a_block_with_the_axis_in_its_face_holds_half_the_cone() {
+    let leaning = tol().eps() >= LEAST;
+    let off = if leaning { 14_f64.to_radians() } else { 0.0 };
+    let cone = turned(&cone(off, Nappe::Opening), &[]);
+    let about = (Vec3::unit_z(), 1.0);
+    let block = turned(
+        &brick((-1.0, 1.0), (0.0, 1.0), (-1.0, 1.0), tol()),
+        &[about],
+    );
+    let (held, _) = given("half", intersect(&cone, &block, tol()));
+    let half = 0.5 * volume(&cone);
+    assert!((held - half).abs() <= 1e-9, "{held} of {half}");
 }
 
 /// **A body that the cone crosses at its apex gives one result, whichever way
@@ -158,7 +192,8 @@ fn split(cone: &AtRestBody<f64>, normal: Vec3<f64>) -> [Option<(f64, usize)>; 2]
 }
 
 /// **A plane through the apex splits the cone alike, whichever way the seam
-/// leaves.** Red where the half is taken off the seam.
+/// leaves.** It did so with the half taken off the seam too: this holds the
+/// answer, and no reading of the splitter's is known to turn on it.
 #[test]
 fn a_plane_through_an_apex_splits_alike() {
     for normal in [Vec3::new(1.0, 0.4, 0.3), Vec3::new(0.1, 1.0, 0.2)] {
