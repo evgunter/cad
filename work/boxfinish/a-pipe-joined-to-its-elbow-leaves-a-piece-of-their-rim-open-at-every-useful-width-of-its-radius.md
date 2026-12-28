@@ -42,6 +42,16 @@ it left undecided beside the refusal, and it goes where every window is off the 
 the record, however it was read (`wall_crossing`), and so is the side that an edge leaves a surface to
 (`carrier_distance::departure`).
 
+**What it does not reach**:
+
+- An edge whose ends straddle the wall. There no crossing at all is a refusal and one off the face is no event,
+  so its readings stay (`straddled_crossing`).
+- A face that the edge pierces elsewhere. What the far crossing's bracket left undecided stays, and a split may
+  decide it.
+- A cone's face, but for a few poses: `off_face` shows no window off one, since a cone has no single reach. In the
+  review's draws 6 of 421 boxes against a cone closed on no crossing, and 159 of 399 against a cylinder.
+- A plane's face and a spline's, which were not looked at.
+
 | `h` | leaves that certify |
 |---|---|
 | 1e-10, 1e-8, 1e-6 | 1 |
