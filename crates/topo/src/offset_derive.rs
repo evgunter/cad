@@ -5262,7 +5262,7 @@ mod nearer_rows {
     use super::nearer;
     use geom::Curve3;
     use geom_core::lift::Embed;
-    use geom_core::test_support::members::{Tally, band, off, trial};
+    use geom_core::test_support::members::{Draw, Tally, band, off, trial};
     use geom_core::{Interval, Point3, Sign, Tol};
 
     /// **Which branch passes nearer over a box is every member's**: the farther
