@@ -3218,3 +3218,5 @@ Since main asks an edge's rest at `f64` (PR 10220), bodies that finish on the ga
 2026-12-28 23:28Z **PR 12004 merged into the gate** (compiled with its tip; its lane runs the tie rows and topo's fast set there now).
 
 2026-12-28 23:32Z **PR 12063:** every hosted test passed at the three ε; the kernel job was red on the cost bar alone, two older sampled rows at 0.27 and 0.26 s in files it edits. They draw a fifth fewer now; pushed, waiting for the run.
+
+2026-12-28 23:37Z **PR 10576 after its merge:** topo and geom-brep fast 12,400 at 1e-6 and at 1.37e-12, sweep fast 3,403 at 1e-9, all pass. **Seven of the gate's slow reds, each alone on the gate and on its merge base:** one is the gate's (the barrel mesh, the false crossing 10576 cures), four are main's, two aren't red. The face at both ends of its lap (P2) needs the clearance read in the chart's cover: not small, left. The gate lane takes the gate's own time next (median 5.9 times main); the cost lane keeps the section memo.
