@@ -711,3 +711,157 @@ fn a_thin_blade_in_the_band_still_refuses() {
     }
     got(1e4).expect("a blade past the band");
 }
+
+#[test]
+fn zz_rejoin_scan() {
+    let tol = Tol::witness();
+    let band = Band::linear(tol).unwrap();
+    let mut t =
+        std::collections::BTreeMap::<(&str, bool), (usize, usize, BTreeMap<String, usize>)>::new();
+    over((&scan(), &quanta(tol)), tol, |sketch, q, body| {
+        let at = sketch.joint(q);
+        let joint = joints(&body, at)[0];
+        let v = topo::edge_wedge(&body, joint, band).unwrap();
+        let open = v.is_undecided();
+        let lift = |z: f64| {
+            let m = geom_core::RigidMotion::translation(Vec3::new(0.0, 0.0, z)).unwrap();
+            topo::finish(
+                topo::Built::of(topo::transform_rigid(&body, &m).unwrap()),
+                tol,
+            )
+            .unwrap()
+        };
+        let mut tally = |name, r: Result<(), String>| {
+            let e = t.entry((name, open)).or_default();
+            e.1 += 1;
+            if let Err(why) = r {
+                e.0 += 1;
+                let why: String = why
+                    .chars()
+                    .filter(|c| !c.is_ascii_digit())
+                    .take(150)
+                    .collect();
+                *e.2.entry(why).or_default() += 1;
+            }
+        };
+        tally("rejoin", rejoins(&body, at, tol));
+        fn on<B>(r: Result<B, topo::BooleanError>) -> Result<(), String> {
+            r.map(|_| ()).map_err(|e| format!("{e:?}"))
+        }
+        if sketch.turn == 0.0 || sketch.turn == 0.7 {
+            let (stacked, half) = (lift(DEPTH), lift(DEPTH / 2.0));
+            tally("stacked", on(topo::union(&body, &stacked, tol)));
+            tally(
+                "half",
+                on(topo::union(&body, &half, tol)).and(on(topo::subtract(&body, &half, tol))),
+            );
+        }
+        Ok(())
+    });
+    let mut out = String::new();
+    for ((name, open), (refused, tried, why)) in t {
+        out += &format!("SCAN {name} open={open} {refused}/{tried}\n");
+        for (w, n) in why {
+            out += &format!("    {n} {w}\n");
+        }
+    }
+    panic!("{out}");
+}
+
+#[test]
+fn zz_shell_scan() {
+    let tol = Tol::witness();
+    let band = Band::linear(tol).unwrap();
+    let mut t = std::collections::BTreeMap::<
+        (&str, bool),
+        (usize, usize, BTreeMap<String, (usize, String)>),
+    >::new();
+    over((&scan(), &quanta(tol)), tol, |sketch, q, body| {
+        if sketch.turn != 0.0 && sketch.turn != 0.7 {
+            return Ok(());
+        }
+        let at = sketch.joint(q);
+        let joint = joints(&body, at)[0];
+        let v = topo::edge_wedge(&body, joint, band).unwrap();
+        let open = matches!(v, geom_brep::WedgeVerdict::InBand(_));
+        let m = geom_core::RigidMotion::translation(Vec3::new(0.0, 0.0, DEPTH / 2.0)).unwrap();
+        let half = topo::finish(
+            topo::Built::of(topo::transform_rigid(&body, &m).unwrap()),
+            tol,
+        )
+        .unwrap();
+        for (name, r) in [
+            (
+                "shell",
+                topo::shell(&body, 0.002, tol, geom_core::WorkAllowance::default())
+                    .map(|_| ())
+                    .map_err(|e| format!("{e:?}")),
+            ),
+            (
+                "half",
+                topo::union(&body, &half, tol)
+                    .map(|_| ())
+                    .map_err(|e| format!("{e:?}")),
+            ),
+        ] {
+            let e = t.entry((name, open)).or_default();
+            e.1 += 1;
+            if let Err(why) = r {
+                e.0 += 1;
+                let key: String = why
+                    .chars()
+                    .filter(|c| !c.is_ascii_digit())
+                    .take(170)
+                    .collect();
+                let e = e.2.entry(key).or_insert((
+                    0,
+                    format!(
+                        "{sketch:?} at {q:e}: {}",
+                        why.chars().take(900).collect::<String>()
+                    ),
+                ));
+                e.0 += 1;
+            }
+        }
+        Ok(())
+    });
+    let mut out = String::new();
+    for ((name, open), (refused, tried, why)) in t {
+        out += &format!("SHL {name} open={open} {refused}/{tried}\n");
+        for (_, (n, w)) in why {
+            out += &format!("SHL    {n} {w}\n");
+        }
+    }
+    panic!("{out}");
+}
+
+#[test]
+fn zz_cube() {
+    let tol = Tol::witness();
+    let cube = topo::finish(
+        topo::Built::of(topo::test_support::brick::<f64>(
+            (0.0, 1.0),
+            (0.0, 1.0),
+            (0.0, 1.0),
+            tol,
+        )),
+        tol,
+    )
+    .unwrap();
+    let mut out = String::new();
+    for k in [1.0, 3.0, 5.0, 10.0, 15.0, 30.0, 100.0] {
+        let t = k * tol.eps();
+        for n in [Vec3::new(t, 0.0, 1.0), Vec3::new(t, t, 1.0)] {
+            let r = topo::split(&cube, &split_plane(Point3::new(0.5, 0.5, 0.4), n, tol), tol);
+            out += &format!(
+                "SCAN cube {k} {}: {}\n",
+                n.y != 0.0,
+                format!("{:?}", r.map(|_| ()))
+                    .chars()
+                    .take(200)
+                    .collect::<String>()
+            );
+        }
+    }
+    panic!("{out}");
+}
