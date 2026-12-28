@@ -10,7 +10,7 @@
 use std::sync::Arc;
 
 use crate::clearance::{Embedding, GATE_BUDGETS, embedded};
-use crate::rest_facts::RecordTies;
+use crate::rest_facts::{RecordTies, TiePoint};
 // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
 use crate::{AtRestBody, Body, BooleanResult, VertexKey};
 use geom_core::{Band, Point3, Tol};
@@ -2171,7 +2171,7 @@ fn a_line_edge_tied_along_a_faces_interior_is_a_slit_of_it_and_nothing_else() {
             ties.slits = vec![SlitTie {
                 edge,
                 face: floor,
-                ends,
+                ends: ends.map(TiePoint::Vertex),
             }];
         }
         let got = verdict_tied(&body, ties);
@@ -2614,10 +2614,10 @@ fn a_slit_reads_as_its_records_say() {
             })
             .expect("the part's edge in the floor");
         let floor = cube_floor(&body, &corners);
-        let slit = |ends| SlitTie {
+        let slit = |ends: [VertexKey; 2]| SlitTie {
             edge,
             face: floor,
-            ends,
+            ends: ends.map(TiePoint::Vertex),
         };
         let mut ties = RecordTies::default();
         match tied {
@@ -2982,7 +2982,7 @@ fn a_piece_in_a_slit_and_a_span_both_refuses() {
     handed.slits.push(crate::rest_facts::SlitTie {
         edge: first,
         face: floor,
-        ends: [start.expect("the slit's start in the floor"), corner],
+        ends: [start.expect("the slit's start in the floor"), corner].map(TiePoint::Vertex),
     });
     let verdict = verdict_tied(&body, handed);
     assert!(
@@ -3093,7 +3093,7 @@ fn an_edge_across_a_notch_is_no_slit() {
         slits: vec![crate::rest_facts::SlitTie {
             edge,
             face: floor,
-            ends: [start, far],
+            ends: [start, far].map(TiePoint::Vertex),
         }],
         ..RecordTies::default()
     };
@@ -3206,7 +3206,7 @@ fn a_slit_starts_where_its_edge_enters_not_where_it_first_touches_the_rim() {
             );
             let mut ends = got.ties.slits[0].ends;
             ends.sort();
-            let mut want = [entry, far];
+            let mut want = [entry, far].map(TiePoint::Vertex);
             want.sort();
             assert_eq!(ends, want, "from {o:?}: the slit's ends");
             let verdict = verdict_tied(&body, got.ties);
@@ -3340,6 +3340,368 @@ fn a_slit_ends_inside_an_edge_of_its_faces_rim() {
     );
 }
 
+/// **A slit ends where its edge crosses an edge of its face's rim, at the
+/// two edges' recorded meeting.** The unit cube and a part below its floor
+/// whose edge lies in the floor's plane, with an edge–face record, asked over
+/// its records' ties:
+///
+/// - from inside the floor across the edge `y = 1`, and from outside it
+///   across `y = 0` and `y = 1`, each crossing recorded: one slit ending at
+///   each crossing, its sides clear, embedded; crossing with a block through
+///   the floor beside it, or through the part past the crossing;
+/// - with a crossing unrecorded, or a record of the edge and an edge of the
+///   roof in its place: `EdgeFaceAcrossRim`;
+/// - the first with a second part's edge crossing its edge inside the
+///   floor, recorded first: `EdgeMeetingOnTiedEdge`, a meeting on a slit's
+///   edge that is not where the slit ends, and the slit still names the
+///   crossing it ends at among the meetings kept;
+/// - the first reaching up into the cube: the slit is read, and its sides
+///   cross.
+#[test]
+fn a_slit_ends_where_its_edge_crosses_its_faces_rim() {
+    use crate::UnreadTie as U;
+    // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
+    use crate::Cell::{Edge, Face, Vertex};
+    let below = ([0.2, 0.0, -0.1], [0.0, 0.0, -0.3]);
+    let above = ([0.0, 0.0, 0.3], [0.2, 0.0, 0.1]);
+    let part = |from: f64, (b, c): ([f64; 3], [f64; 3])| -> Part {
+        let to = 1.4;
+        let x = |y: f64| 0.2f64.mul_add(y, 0.22);
+        (
+            [x(from), from, 0.0],
+            [x(to) - x(from), to - from, 0.0],
+            b,
+            c,
+        )
+    };
+    let beside: Part = (
+        [0.1, 0.5, -0.1],
+        [0.1, 0.0, 0.0],
+        [0.0, 0.1, 0.0],
+        [0.0, 0.0, 0.2],
+    );
+    let past: Part = (
+        [0.4, 1.15, -0.05],
+        [0.1, 0.0, 0.0],
+        [0.0, 0.1, 0.0],
+        [0.0, 0.0, 0.1],
+    );
+    // Its edge from `(0.2, 0.7, 0)` to `(0.7, 0.7, 0)`, below the floor.
+    let across: Part = (
+        [0.2, 0.7, 0.0],
+        [0.5, 0.0, 0.0],
+        [0.0, 0.0, -0.3],
+        [0.0, 0.1, -0.1],
+    );
+    /// Which of the cube's edges the slit's edge is recorded meeting.
+    #[derive(Clone, Copy, Debug, PartialEq)]
+    enum Met {
+        Near,
+        Far,
+        Roof,
+    }
+    use Met::{Far, Near, Roof};
+    let read = |parts: &[Part], met: &[Met]| {
+        let (body, corners, _) = cube_and_parts(parts);
+        let floor = cube_floor(&body, &corners);
+        let point = |v| {
+            let mut all = body.vertex_points();
+            all.find(|&(w, _)| w == v)
+                .map(|(_, p)| p)
+                .expect("a live vertex")
+        };
+        let from = |k: usize| {
+            body.edges()
+                .map(|(e, _)| e)
+                .find(|&e| {
+                    let (s, t) = crate::query::edge_ends(&body, e);
+                    let far = if s == corners[k] { t } else { s };
+                    (s == corners[k] || t == corners[k]) && point(far).z == 0.0
+                })
+                .expect("the part's edge in the floor's plane")
+        };
+        let of_cube = |y: f64, z: f64| {
+            let on = |v| point(v).y == y && point(v).z == z && point(v).x.fract() == 0.0;
+            body.edges()
+                .map(|(e, _)| e)
+                .find(|&e| {
+                    let (s, t) = crate::query::edge_ends(&body, e);
+                    on(s) && on(t)
+                })
+                .expect("the cube's edge")
+        };
+        let slit = from(0);
+        let mut pairs = vec![(Edge(slit), Face(floor))];
+        if point(corners[0]).y > 0.0 {
+            pairs.push((Vertex(corners[0]), Face(floor)));
+        }
+        pairs.extend(met.iter().map(|m| {
+            let other = match m {
+                Near => of_cube(0.0, 0.0),
+                Far => of_cube(1.0, 0.0),
+                Roof => of_cube(1.0, 1.0),
+            };
+            (Edge(slit), Edge(other))
+        }));
+        if parts.contains(&across) {
+            pairs.insert(0, (Edge(slit), Edge(from(1))));
+        }
+        let ties = crate::census::self_ties(&body, &decided(&pairs), false, band());
+        (body, ties)
+    };
+    let (inside, outside) = (part(0.4, below), part(-0.4, below));
+    for (parts, met, crosses) in [
+        (vec![inside], vec![Far], false),
+        (vec![outside], vec![Near, Far], false),
+        (vec![inside, beside], vec![Far], true),
+        (vec![inside, past], vec![Far], true),
+    ] {
+        let (body, got) = read(&parts, &met);
+        let ends = |s: &crate::rest_facts::SlitTie| {
+            let meets = |end: &&TiePoint| matches!(end, TiePoint::Meeting(_));
+            s.ends.iter().filter(meets).count()
+        };
+        assert!(
+            got.unread.is_empty()
+                && got.sides.is_empty()
+                && got.ties.slits.iter().map(ends).collect::<Vec<_>>() == [met.len()],
+            "{met:?}: one slit, ending at each crossing: {got:?}"
+        );
+        let verdict = verdict_tied(&body, got.ties);
+        assert!(
+            match verdict {
+                Embedding::Embedded => !crosses,
+                Embedding::Crosses(_) => crosses,
+                Embedding::Refused(_) => false,
+            },
+            "{met:?}, a block through {crosses}: {verdict:?}"
+        );
+    }
+    for (parts, met, kind) in [
+        (vec![inside], vec![], U::EdgeFaceAcrossRim),
+        (vec![inside], vec![Roof], U::EdgeFaceAcrossRim),
+        (vec![outside], vec![Near], U::EdgeFaceAcrossRim),
+        (vec![inside, across], vec![Far], U::EdgeMeetingOnTiedEdge),
+    ] {
+        let (_, got) = read(&parts, &met);
+        if kind == U::EdgeMeetingOnTiedEdge {
+            assert!(
+                got.ties.meetings.len() == 1
+                    && matches!(got.ties.slits[..], [ref s] if s.ends.contains(&TiePoint::Meeting(0))),
+                "the slit names the one meeting kept: {got:?}"
+            );
+        }
+        assert!(
+            got.unread.iter().any(|u| u.2 == kind),
+            "{} parts, {met:?}: refused {kind:?}: {got:?}",
+            parts.len()
+        );
+    }
+    let (_, got) = read(&[part(0.4, above)], &[Far]);
+    assert!(
+        got.unread.is_empty()
+            && got.ties.slits.len() == 1
+            && got
+                .sides
+                .iter()
+                .any(|f| matches!(f, crate::ValidationError::FaceThroughEdgeWedge { .. })),
+        "reaching up into the cube, the slit's sides cross: {got:?}"
+    );
+}
+
+/// **An edge over a gap between two faces of one plane is a slit of each**,
+/// from inside the cube's floor, across its edge `y = 1`, to inside the floor
+/// of a second block, everything recorded. Each crossing ends one slit and
+/// lies off the other:
+///
+/// - the second block from `y = 1.2` on, a gap between: two slits, no record
+///   refuses, embedded; crossing with a block through the part in the gap;
+/// - the second block from `y = 0.8` on, over the cube: each crossing ends
+///   one slit inside the other. Both refuse `EdgeMeetingOnTiedEdge`, and no
+///   slit is read.
+#[test]
+fn an_edge_over_a_gap_between_two_coplanar_faces_is_a_slit_of_each() {
+    // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
+    use crate::Cell::{Edge, Face, Vertex};
+    let part: Part = (
+        [0.3, 0.4, 0.0],
+        [0.22, 1.1, 0.0],
+        [0.2, 0.0, -0.1],
+        [0.0, 0.0, -0.3],
+    );
+    let second = |from: f64| -> Part {
+        (
+            [0.0, from, 0.0],
+            [1.0, 0.0, 0.0],
+            [0.0, 1.8 - from, 0.0],
+            [0.0, 0.0, 0.5],
+        )
+    };
+    let through: Part = (
+        [0.4, 1.05, -0.05],
+        [0.1, 0.0, 0.0],
+        [0.0, 0.1, 0.0],
+        [0.0, 0.0, 0.1],
+    );
+    for (from, blocked) in [(1.2, false), (1.2, true), (0.8, false)] {
+        let mut parts = vec![part, second(from)];
+        parts.extend(blocked.then_some(through));
+        let (body, corners, _) = cube_and_parts(&parts);
+        let at: std::collections::BTreeMap<_, _> = body.vertex_points().collect();
+        let end = Point3::new(part.0[0] + part.1[0], part.0[1] + part.1[1], 0.0);
+        let far = *(at.iter().find(|(_, p)| p.equals_exactly(end)))
+            .expect("the edge's far end")
+            .0;
+        let edge = edge_between(&body, corners[0], far);
+        let floors = [cube_floor(&body, &corners), {
+            let on = |f: &crate::FaceKey| {
+                let mut rim = body.face(*f).into_iter().flat_map(|f| f.boundary());
+                rim.all(|m| at[&m.vertex()].z == 0.0 && at[&m.vertex()].y >= from)
+            };
+            let mut faces = body.faces().map(|(f, _)| f);
+            faces.find(on).expect("the second block's floor")
+        }];
+        let across = |y: f64| {
+            let on = |v| at[&v].z == 0.0 && at[&v].y == y && [0.0, 1.0].contains(&at[&v].x);
+            let mut edges = body.edges().map(|(e, _)| e);
+            edges
+                .find(|&e| {
+                    let (s, t) = crate::query::edge_ends(&body, e);
+                    on(s) && on(t)
+                })
+                .expect("the floor's edge")
+        };
+        let records = decided(&[
+            (Edge(edge), Face(floors[0])),
+            (Edge(edge), Face(floors[1])),
+            (Vertex(corners[0]), Face(floors[0])),
+            (Vertex(far), Face(floors[1])),
+            (Edge(edge), Edge(across(1.0))),
+            (Edge(edge), Edge(across(from))),
+        ]);
+        let got = crate::census::self_ties(&body, &records, false, band());
+        if from < 1.0 {
+            let kinds: Vec<_> = got.unread.iter().map(|u| u.2).collect();
+            assert!(
+                got.ties.slits.is_empty() && kinds == [crate::UnreadTie::EdgeMeetingOnTiedEdge; 2],
+                "from {from}, each crossing inside the other slit: {got:?}"
+            );
+            continue;
+        }
+        assert!(
+            got.unread.is_empty() && got.sides.is_empty() && got.ties.slits.len() == 2,
+            "from {from}, two slits: {got:?}"
+        );
+        let verdict = verdict_tied(&body, got.ties);
+        assert!(
+            match verdict {
+                Embedding::Embedded => !blocked,
+                Embedding::Crosses(_) => blocked,
+                Embedding::Refused(_) => false,
+            },
+            "from {from}, blocked {blocked}: {verdict:?}"
+        );
+    }
+}
+
+/// **The sides are read where a slit ends at a crossing.** The L-shaped
+/// prism's face `y = 1` and a part standing off it, whose edge runs along the
+/// face and on across its reflex rim, the edge along `z` at `(1, 1)`, into the
+/// prism's material. The slit's own sides are clear, and those at the
+/// crossing cross.
+#[test]
+fn a_slit_leaving_its_face_across_a_reflex_rim_crosses_there() {
+    // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
+    use crate::Cell::{Edge, Face, Vertex};
+    let mut body = crate::test_support::prism_z::<f64>(&L, 0.0, 1.0, tol()).body;
+    let part: Part = (
+        [1.6, 1.0, 0.5],
+        [-1.1, 0.0, 0.0],
+        [0.0, 0.2, 0.1],
+        [0.0, 0.3, -0.1],
+    );
+    let start = graft_into_the_solid(&mut body, &part_body(part), part.0);
+    let at: std::collections::BTreeMap<_, _> = body.vertex_points().collect();
+    let vertex = |x, y, z| {
+        let mut all = at.iter();
+        *all.find(|(_, p)| p.equals_exactly(Point3::new(x, y, z)))
+            .expect("a vertex there")
+            .0
+    };
+    let edge = edge_between(&body, start, vertex(part.0[0] + part.1[0], 1.0, 0.5));
+    let rim = edge_between(&body, vertex(1.0, 1.0, 0.0), vertex(1.0, 1.0, 1.0));
+    let on = |f: &crate::FaceKey| {
+        let mut rim = body.face(*f).into_iter().flat_map(|f| f.boundary());
+        rim.all(|m| at[&m.vertex()].y == 1.0)
+    };
+    let face = body.faces().map(|(f, _)| f).find(on).expect("the face");
+    let records = decided(&[
+        (Edge(edge), Face(face)),
+        (Vertex(start), Face(face)),
+        (Edge(edge), Edge(rim)),
+    ]);
+    let got = crate::census::self_ties(&body, &records, false, band());
+    assert!(
+        got.unread.is_empty()
+            && got.ties.slits.len() == 1
+            && matches!(
+                got.sides[..],
+                [crate::ValidationError::BoundaryCrossesItself { .. }]
+            ),
+        "one slit, crossing where it ends: {got:?}"
+    );
+}
+
+/// **A slit that enters its face at a recorded crossing and leaves it at one
+/// no record names is refused.** The L-shaped prism and a part whose edge
+/// runs from inside one arm's rim edge, over the notch, across `x = 1` into
+/// the other arm and out across `y = 2`: the start resting on the rim and
+/// the crossing of `x = 1` are recorded, two names, and the crossing of
+/// `y = 2` is not. `EdgeFaceAcrossRim`; with it recorded, one slit.
+#[test]
+fn a_slit_leaving_its_face_at_an_unnamed_crossing_is_refused() {
+    // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
+    use crate::Cell::{Edge, Face, Vertex};
+    let (body, [start, _], edge, floor) = prism_and_part(&L, [1.25, 1.0, 0.0], [-1.5, 1.5, 0.0]);
+    let point = |v| {
+        let mut all = body.vertex_points();
+        all.find(|&(w, _)| w == v)
+            .map(|(_, p)| p)
+            .expect("a live vertex")
+    };
+    let rim = |on: &dyn Fn(Point3<f64>) -> bool| {
+        body.edges()
+            .map(|(e, _)| e)
+            .find(|&e| {
+                let (s, t) = crate::query::edge_ends(&body, e);
+                point(s).z == 0.0 && point(t).z == 0.0 && on(point(s)) && on(point(t))
+            })
+            .expect("the floor's edge")
+    };
+    let (rest, enter, leave) = (
+        rim(&|p| p.y == 1.0),
+        rim(&|p| p.x == 1.0),
+        rim(&|p| p.y == 2.0),
+    );
+    let named = [
+        (Edge(edge), Face(floor)),
+        (Vertex(start), Edge(rest)),
+        (Edge(edge), Edge(enter)),
+    ];
+    let read = |pairs: &[_]| crate::census::self_ties(&body, &decided(pairs), false, band());
+    let got = read(&named);
+    let kinds: Vec<_> = got.unread.iter().map(|u| u.2).collect();
+    assert!(
+        got.ties.slits.is_empty() && kinds.contains(&crate::UnreadTie::EdgeFaceAcrossRim),
+        "leaving across y = 2, unrecorded: {got:?}"
+    );
+    let got = read(&[&named[..], &[(Edge(edge), Edge(leave))]].concat());
+    assert!(
+        got.unread.is_empty() && got.ties.slits.len() == 1,
+        "every crossing recorded: {got:?}"
+    );
+}
+
 /// **A slit reads alike whichever of its pair's faces is keyed first.**
 /// The question asks a pair as (lesser key, greater key), and reads a
 /// shared edge's class from the first face's facts
@@ -3391,7 +3753,7 @@ fn a_slit_reads_alike_on_a_face_keyed_after_its_edges_faces() {
         slits: vec![SlitTie {
             edge,
             face: floor,
-            ends: [start, far],
+            ends: [start, far].map(TiePoint::Vertex),
         }],
         ..RecordTies::default()
     };
@@ -3539,7 +3901,7 @@ fn a_cusp_is_read_only_on_an_edge_both_faces_hold() {
             slits: vec![crate::rest_facts::SlitTie {
                 edge,
                 face: floor,
-                ends: [c, far],
+                ends: [c, far].map(TiePoint::Vertex),
             }],
             ..RecordTies::default()
         },
@@ -3918,7 +4280,12 @@ fn drum_and_shells(parts: &[Part], cavities: bool) -> (Body<f64>, Vec<VertexKey>
 fn drum_wall(body: &Body<f64>) -> crate::FaceKey {
     body.faces()
         .map(|(f, _)| f)
-        .find(|&f| matches!(body.face_surface(f), Ok(geom::Surface::Cylinder { .. })))
+        .find(|&f| {
+            matches!(
+                body.proven_face(f).surface(),
+                Ok(geom::Surface::Cylinder { .. })
+            )
+        })
         .expect("the drum's wall")
 }
 
@@ -4177,7 +4544,11 @@ fn a_vertex_inside_a_sphere_a_cone_or_a_torus_is_no_tie() {
             [cos, sin, 0.0],
         ),
     ] {
-        let on = body.face_surface(face).expect("the face's surface").kind();
+        let on = body
+            .proven_face(face)
+            .surface()
+            .expect("the face's surface")
+            .kind();
         assert_eq!(on, kind);
         // Three edges out, turned about the normal by thirds.
         let across = [-out[1], out[0], 0.0];
@@ -4217,6 +4588,97 @@ fn a_vertex_inside_a_sphere_a_cone_or_a_torus_is_no_tie() {
                     if on == face
             ),
             "{kind:?}, the question: {got:?}"
+        );
+    }
+}
+
+/// **The seamed drum and a part with an edge along its seam**, one solid:
+/// the drum's wall lies on both sides of its seam, the ruling at angle 0,
+/// and the part's edge lies along the whole of it, its other two edges `b`
+/// and `c` from the foot. The two edges are tied end to end, and the vertices
+/// there. `beside` is grafted in too. Asked of the question.
+fn part_on_a_drums_seam([b, c]: [[f64; 3]; 2], beside: Option<Part>) -> Embedding {
+    let mut body = crate::test_support_fixtures::seamed_drum::<f64>(1.0, 1.0, tol());
+    let ends = |body: &Body<f64>, among: &dyn Fn(VertexKey) -> bool| {
+        [0.0, 1.0].map(|z| {
+            body.vertex_points()
+                .find(|&(v, p)| among(v) && p.equals_exactly(Point3::new(1.0, 0.0, z)))
+                .map(|(v, _)| v)
+                .expect("a vertex at the ruling's end")
+        })
+    };
+    let of_drum: Vec<VertexKey> = body.vertices.keys().collect();
+    let part = ([1.0, 0.0, 0.0], [0.0, 0.0, 1.0], b, c);
+    graft_into_the_solid(&mut body, &part_body(part), part.0);
+    let held = [
+        ends(&body, &|v| of_drum.contains(&v)),
+        ends(&body, &|v| !of_drum.contains(&v)),
+    ];
+    if let Some(beside) = beside {
+        graft_into_the_solid(&mut body, &part_body(beside), beside.0);
+    }
+    let [seam, edge] = held.map(|[foot, top]| edge_between(&body, foot, top));
+    let runs_up = |e, foot| crate::query::edge_ends(&body, e).0 == foot;
+    let turned = runs_up(seam, held[0][0]) != runs_up(edge, held[1][0]);
+    let ties = RecordTies {
+        vertices: [0, 1].map(|k| [held[0][k], held[1][k]]).to_vec(),
+        edges: vec![vec![(seam, false), (edge, turned)]],
+        ..RecordTies::default()
+    };
+    verdict_tied(&body, ties)
+}
+
+/// **A part tied to a cylinder wall's own seam is read by the wall's
+/// carrier**, which signs the part's faces off it, at the seam's ends too:
+/// the seam is one edge used twice, and both the wall's rims are full circles
+/// that start and end there. These rows hold the verdicts, and pass with
+/// `injective::present_two_sides` taken out. A part standing off the wall:
+/// embedded. Then what must not pass:
+///
+/// - a part one of whose faces stands off and whose other cuts a chord of
+///   the drum, so that it crosses the wall on one side of the ruling only,
+///   on either side, at 0.3 or at 0.02 from it;
+/// - a block through the wall beside the ruling, which shares no edge with
+///   it, on either side.
+#[test]
+fn a_wall_on_both_sides_of_a_shared_ruling_is_read_on_each() {
+    // Each edge dips, so that no face lies in the plane of a cap.
+    let off = [[0.3, -0.2, -0.1], [0.3, 0.2, -0.1]];
+    let got = part_on_a_drums_seam(off, None);
+    assert!(matches!(got, Embedding::Embedded), "standing off: {got:?}");
+    for at in [0.3_f64, 0.02, -0.02, -0.3] {
+        // Along the chord to the angle `at`, twice as far.
+        let chord = [2.0 * (at.cos() - 1.0), 2.0 * at.sin(), -0.1];
+        let legs = if at > 0.0 {
+            [off[0], chord]
+        } else {
+            [chord, off[1]]
+        };
+        let got = part_on_a_drums_seam(legs, None);
+        assert!(
+            matches!(got, Embedding::Crosses(_)),
+            "a face through the wall at {at}: {got:?}"
+        );
+    }
+    for (at, legs) in [
+        (0.1_f64, [[0.3, -0.4, -0.1], [0.3, -0.2, -0.1]]),
+        (-0.1, [[0.3, 0.2, -0.1], [0.3, 0.4, -0.1]]),
+    ] {
+        let through = (
+            [0.9 * at.cos(), 0.9 * at.sin() - 0.025, 0.4],
+            [0.2, 0.0, 0.0],
+            [0.0, 0.05, 0.0],
+            [0.0, 0.0, 0.1],
+        );
+        let got = part_on_a_drums_seam(legs, Some(through));
+        assert!(
+            matches!(got, Embedding::Crosses(_)),
+            "a block through the wall at {at}: {got:?}"
+        );
+        let got = part_on_a_drums_seam(legs, None);
+        assert!(
+            matches!(got, Embedding::Embedded),
+            "without the block at {at}: {got:?}"
         );
     }
 }
@@ -4271,62 +4733,139 @@ fn crossing_wedge() -> Part {
     )
 }
 
+/// A drum and `part`, a wedge whose edge crosses the drum's top rim at
+/// `(0, −1, 1)` as [`crossing_wedge`]'s does, asked with that meeting tied
+/// and with nothing tied.
+fn crossed_drum(part: Part) -> (Embedding, Embedding) {
+    let at = Point3::new(0.0, -1.0, 1.0);
+    let (body, corners, top) = drum_and_parts(&[part]);
+    let end = body
+        .vertex_points()
+        .find(|(_, p)| p.equals_exactly(Point3::new(0.0, -0.5, 1.5)))
+        .map(|(v, _)| v)
+        .expect("the wedge edge's far end");
+    let edge = edge_between(&body, corners[0], end);
+    let ties = RecordTies {
+        meetings: vec![crate::rest_facts::MeetingTie {
+            edges: [top, edge],
+            at,
+            params: [param_of(&body, top, at), param_of(&body, edge, at)],
+            part: crate::rest_facts::MeetingPart::Crossing,
+        }],
+        ..RecordTies::default()
+    };
+    (
+        verdict_tied(&body, ties),
+        verdict_tied(&body, RecordTies::default()),
+    )
+}
+
 /// **A line crossing a drum's rim circle, decided, is cut there on all
-/// four faces, and the question refuses it typed at the shared vertex.**
-/// The unit drum and [`crossing_wedge`], one solid, the meeting kept by
-/// hand as tier 3′ keeps a decided record's, asked of the question
-/// directly: the wedge's edge is cut on its two planar faces, the circle
-/// on the drum's top (a plane) and on its wall (a cylinder, on which the
-/// circle is a coordinate line), under one name. Tied, it refuses
-/// `Uncertified` at the shared vertex (`Departure`): the departure has
-/// no separator through a line and an arc
-/// (`work/embedgate/the-shared-vertex-departure-has-no-plane-through-a-line-and-an-arc.md`),
-/// the unit's known refusal, never `Embedded`. Untied: `Crosses`. With a
+/// four faces, and the two solids are embedded.** The unit drum and
+/// [`crossing_wedge`], one solid, the meeting kept by hand as tier 3′ keeps
+/// a decided record's, asked of the question directly: the wedge's edge is
+/// cut on its two planar faces, the circle on the drum's top (a plane) and
+/// on its wall (a cylinder, on which the circle is a coordinate line), under
+/// one name. The body is valid: a point `m` off the wedge's edge has
+/// `y = z − 2 − 0.4·m`, so `y ≤ −1` where `z ≤ 1`, and the drum has the one
+/// point `(0, −1, 1)` there. Tied: `Embedded`. Untied: `Crosses`. With a
 /// block through the wall beside it:
 /// [`a_block_through_a_drums_wall_crosses_there_beside_a_tied_rim`].
 #[test]
-fn a_line_crossing_a_drums_rim_is_cut_there_and_refused_typed_at_the_shared_vertex() {
-    let at = Point3::new(0.0, -1.0, 1.0);
-    let tied = |extra: &[Part]| {
-        let mut parts = vec![crossing_wedge()];
-        parts.extend_from_slice(extra);
-        let (body, corners, top) = drum_and_parts(&parts);
-        let end = body
-            .vertex_points()
-            .find(|(_, p)| p.equals_exactly(Point3::new(0.0, -0.5, 1.5)))
-            .map(|(v, _)| v)
-            .expect("the wedge edge's far end");
-        let edge = edge_between(&body, corners[0], end);
-        let ties = RecordTies {
-            meetings: vec![crate::rest_facts::MeetingTie {
-                edges: [top, edge],
-                at,
-                params: [param_of(&body, top, at), param_of(&body, edge, at)],
-                part: crate::rest_facts::MeetingPart::Crossing,
-            }],
-            ..RecordTies::default()
-        };
-        (
-            verdict_tied(&body, ties),
-            verdict_tied(&body, RecordTies::default()),
-        )
-    };
-    let (got, untied) = tied(&[]);
-    assert!(
-        matches!(
-            got,
-            Embedding::Refused(crate::clearance::EngineRefusal::Uncertified {
-                shared: crate::clearance::SharedCell::Vertex(_),
-                arm: crate::clearance::CertificateArm::Departure,
-                ..
-            })
-        ),
-        "tied: {got:?}"
-    );
+fn a_line_crossing_a_drums_rim_is_cut_there_and_embedded() {
+    let (got, untied) = crossed_drum(crossing_wedge());
+    assert!(matches!(got, Embedding::Embedded), "tied: {got:?}");
     assert!(
         matches!(untied, Embedding::Crosses(_)),
         "untied: {untied:?}"
     );
+}
+
+/// **A meeting on an arc tied end to end to another is refused**: the
+/// question reads the two arcs as one edge and cuts neither. Two drums on one
+/// place, their top rims and the rims' vertices recorded, and
+/// [`crossing_wedge`]'s edge recorded where it crosses the first's rim. The
+/// crossing refuses `EdgeMeetingOnTiedEdge`; with the rims not recorded it
+/// ties. Red if an arc's class is not asked where a line's is.
+#[test]
+fn a_meeting_on_a_tied_arc_is_refused() {
+    let (body, corners, top) = drum_and_parts(&[crossing_wedge()]);
+    let drum = crate::test_support_fixtures::seamless_drum::<f64>(1.0, 1.0, tol());
+    let solid = body.solids().next().expect("the one solid").0;
+    let body = crate::test_support::grafted_unrefused(
+        &body,
+        solid,
+        &drum,
+        crate::test_support::Grafted::AsItStands,
+    );
+    let at = |v| {
+        let mut points = body.vertex_points();
+        points.find(|&(w, _)| w == v).expect("a live vertex").1
+    };
+    let ends = |e| <[VertexKey; 2]>::from(crate::query::edge_ends(&body, e));
+    let [rim] = ends(top).map(at)[..1] else {
+        unreachable!("one end");
+    };
+    let other = body
+        .edges()
+        .map(|(e, _)| e)
+        .find(|&e| e != top && ends(e)[0] == ends(e)[1] && at(ends(e)[0]).distance(rim) < 1e-12)
+        .expect("the second drum's top rim");
+    let far = body
+        .vertex_points()
+        .find(|(_, p)| p.equals_exactly(Point3::new(0.0, -0.5, 1.5)))
+        .expect("the wedge edge's far end")
+        .0;
+    let edge = edge_between(&body, corners[0], far);
+    let unread = |tied: bool| {
+        // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
+        let mut cells = vec![(crate::Cell::Edge(top), crate::Cell::Edge(edge))];
+        if tied {
+            cells.extend([
+                // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
+                (crate::Cell::Edge(top), crate::Cell::Edge(other)),
+                (
+                    // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
+                    crate::Cell::Vertex(ends(top)[0]),
+                    // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
+                    crate::Cell::Vertex(ends(other)[0]),
+                ),
+            ]);
+        }
+        let records = crate::test_support::records(&body, cells);
+        let read = crate::census::self_ties(&body, &records, false, band());
+        assert_eq!(
+            read.ties.edges.len(),
+            usize::from(tied),
+            "the rims one edge"
+        );
+        assert_eq!(read.ties.meetings.len(), usize::from(!tied), "the crossing");
+        read.unread
+            .into_iter()
+            .map(|(_, _, why)| why)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(unread(false), [], "the crossing alone");
+    assert_eq!(unread(true), [crate::UnreadTie::EdgeMeetingOnTiedEdge]);
+}
+
+/// **A wedge that leans into the drum past the tied crossing is never
+/// embedded.** One side of [`crossing_wedge`] is turned past the plane
+/// `z = y + 2`, which the drum lies under and touches at the tie alone. The
+/// drum's rim leaves that plane by `x²/2`, so a lean of `κ` in 0.3 m of `x`
+/// cuts `κ²/0.045` into the drum: 0.2 m, 2e-5 m and 2e-9 m here. Red if the
+/// tie, or the sphere through the rim that parts [`crossing_wedge`] from the
+/// drum's top, answers for the side that leans.
+#[test]
+fn a_wedge_leaning_into_the_drum_past_a_tied_crossing_is_never_embedded() {
+    for lean in [1e-1, 1e-3, 1e-5] {
+        let (o, along, _, other) = crossing_wedge();
+        let (got, _) = crossed_drum((o, along, [-0.3, lean, -lean], other));
+        assert!(
+            !matches!(got, Embedding::Embedded),
+            "a lean of {lean:e}: {got:?}"
+        );
+    }
 }
 
 /// A block through the drum's wall at `x ∈ [0.9, 1.2]`, `y ∈ [0.3,
@@ -4426,9 +4965,9 @@ fn resting_part(theta: f64) -> Part {
 /// `(0, −1, 1)` kept (the crossing of [`crossing_wedge`], or the corner
 /// resting there), a block through the drum's wall away from it
 /// ([`THROUGH_WALL`]) is found: `Crosses` on the wall where the block
-/// goes through it. The crossing's own reading at the tie refuses
-/// `Departure` ([`a_line_crossing_a_drums_rim_is_cut_there_and_refused_typed_at_the_shared_vertex`]),
-/// so this tells the block's crossing apart from it.
+/// goes through it. Without the block each is embedded
+/// ([`a_line_crossing_a_drums_rim_is_cut_there_and_embedded`],
+/// [`a_vertex_resting_on_a_drums_rim_is_shared_and_only_there`]).
 #[test]
 fn a_block_through_a_drums_wall_crosses_there_beside_a_tied_rim() {
     let at = Point3::new(0.0, -1.0, 1.0);
@@ -4887,7 +5426,8 @@ fn a_tangent_tie_moves_with_its_body() {
 }
 
 /// A drum of radius `r` standing on the plane of the unit-high drum of radius
-/// `low`'s top, beside it: their two rims in `z = 1` are tangent at the angle
+/// `low`'s top, beside it where `beside`, and else over it: their two rims in
+/// `z = 1` are tangent at the angle
 /// `phi` round the lower one, whose vertex is at the angle 0, and the upper
 /// one's vertex is a quarter turn from the touch. One solid, the two rims,
 /// and a decided record of them as tier 3′ reads it.
@@ -4895,6 +5435,7 @@ fn two_rims_of_one_plane(
     low: f64,
     r: f64,
     phi: f64,
+    beside: bool,
 ) -> (Body<f64>, [crate::EdgeKey; 2], crate::census::SelfTies<f64>) {
     let drum = |r| crate::test_support_fixtures::seamless_drum::<f64>(r, 1.0, tol());
     let mut body = drum(low);
@@ -4908,7 +5449,8 @@ fn two_rims_of_one_plane(
     let turn =
         geom_core::RigidMotion::rotation_about_axis(Point3::origin(), up, quarter).expect("a turn");
     let (s, c) = phi.sin_cos();
-    let centre = geom_core::Vec3::new((low + r) * c, (low + r) * s, 1.0);
+    let off = if beside { low + r } else { low - r };
+    let centre = geom_core::Vec3::new(off * c, off * s, 1.0);
     let shift = geom_core::RigidMotion::translation(centre).expect("a shift");
     let beside = crate::transform_rigid(&drum(r), &turn)
         .and_then(|b| crate::transform_rigid(&b, &shift))
@@ -4938,7 +5480,7 @@ fn two_rims_of_one_plane(
 fn a_tangent_meeting_undecided_one_way_refuses_by_its_name() {
     // The rims' curvatures add to 2, so over an arc `h` they part by `h²`.
     let phi = (9.2 * band().zero()).sqrt();
-    let (_, _, read) = two_rims_of_one_plane(1.0, 1.0, phi);
+    let (_, _, read) = two_rims_of_one_plane(1.0, 1.0, phi, true);
     assert!(
         read.ties.meetings.is_empty()
             && matches!(
@@ -4949,23 +5491,29 @@ fn a_tangent_meeting_undecided_one_way_refuses_by_its_name() {
     );
 }
 
-/// **Two tangent rims of one plane tie, and the question refuses the valid
-/// body**, at radii 1 and 1 and at 0.3 and 3: the drums' two faces in
-/// `z = 1` touch at a point and bend apart there, and no separator the
-/// question tries parts two faces of one plane
-/// (`work/embedgate/two-faces-tangent-to-a-plane-through-their-vertex-have-no-separator.md`).
-/// Red if the tie is lost, or the body is told to cross. Retire the refusal
-/// with that row.
+/// **Two tangent rims of one plane tie, and the faces they bound are embedded
+/// where they lie beside each other and not where one lies over the other**,
+/// at radii 1 and 1, 0.3 and 3, 1 and 100, and 1 and 0.5. The drums' two faces in
+/// `z = 1` touch at a point inside both rims. Beside each other they bend
+/// apart there, and the cylinder one rim sweeps parts them
+/// (`injective::rim_cylinder_read`), held to the meeting's two ties. Over each
+/// other the rims part as decidedly, and the faces overlap: refused at the
+/// touch, at once. Red if the tie is lost, or the cylinder's reading is not held
+/// to it.
 #[test]
-fn two_tangent_rims_of_one_plane_tie_and_are_refused_by_the_question() {
-    for (low, r) in [(1.0, 1.0), (0.3, 3.0), (3.0, 0.3)] {
-        let (body, _, read) = two_rims_of_one_plane(low, r, 2.0);
-        assert!(
-            read.unread.is_empty() && read.sides.is_empty(),
-            "{low}, {r}: {read:?}"
-        );
+fn two_tangent_rims_of_one_plane_tie_and_part_the_faces_beside_each_other() {
+    for (low, r, phi, beside) in [
+        (1.0, 1.0, 2.0, true),
+        (0.3, 3.0, 2.0, true),
+        (3.0, 0.3, 2.0, true),
+        (1.0, 100.0, 0.3, true),
+        (1.0, 0.5, 2.0, false),
+        (0.5, 1.0, 2.0, false),
+    ] {
+        let (body, _, read) = two_rims_of_one_plane(low, r, phi, beside);
         let (_, ties) = the_tangency(&read);
-        let kappa = 1.0 / low + 1.0 / r;
+        let of_r = if beside { 1.0 / r } else { -1.0 / r };
+        let kappa = (1.0 / low + of_r).abs();
         for tie in ties {
             let parting = tie.parting().norm();
             assert!(
@@ -4973,17 +5521,27 @@ fn two_tangent_rims_of_one_plane_tie_and_are_refused_by_the_question() {
                 "{low}, {r}: bending apart: {tie:?}"
             );
         }
+        if beside {
+            assert!(
+                read.unread.is_empty() && read.sides.is_empty(),
+                "{low}, {r}: {read:?}"
+            );
+        }
         let got = verdict_tied(&body, read.ties);
-        assert!(
-            matches!(
-                got,
-                Embedding::Refused(crate::clearance::EngineRefusal::Uncertified {
-                    arm: crate::clearance::CertificateArm::Departure,
-                    ..
-                })
-            ),
-            "{low}, {r}: {got:?}"
-        );
+        if beside {
+            assert!(matches!(got, Embedding::Embedded), "{low}, {r}: {got:?}");
+        } else {
+            use crate::clearance::{EngineRefusal, SharedCell};
+            let shared = match &got {
+                Embedding::Refused(EngineRefusal::Uncertified { shared, .. }) => Some(*shared),
+                Embedding::Refused(EngineRefusal::Sliver { near, .. }) => {
+                    near.as_ref().map(|part| part.shared)
+                }
+                _ => None,
+            };
+            let at_the_touch = matches!(shared, Some(SharedCell::Vertex(_)));
+            assert!(at_the_touch, "{low}, {r}: {got:?}");
+        }
     }
 }
 
@@ -5362,7 +5920,7 @@ fn every_kind_of_tie_names_the_faces_that_read_it() {
                 slits: vec![SlitTie {
                     edge: a,
                     face: floor,
-                    ends: [v, w],
+                    ends: [v, w].map(TiePoint::Vertex),
                 }],
                 ..none()
             },
@@ -5418,4 +5976,298 @@ fn a_tie_reaches_the_faces_on_its_vertexs_point_key() {
         read.len() < body.faces().count(),
         "not every face: {read:?}"
     );
+}
+
+/// **Two blocks meeting along edges of one plane, one solid**: the prism
+/// over the loop `block` for `0 ≤ z ≤ 1`, and the one over `filler` for
+/// `−1 ≤ z ≤ 0`, turned by `tilt` first, its shell grafted into the first's
+/// solid. The points `met` of `block` are met by `filler`'s first ones, in
+/// order, the corner second. A far point more than a tenth of a metre from the
+/// one it answers is met short or past: the nearer the corner of the two
+/// rests inside the other's edge. Returns the body and a record of each
+/// meeting, of the vertices and of the edges between them, stated wherever
+/// the filler's own lie.
+fn a_filled_notch(
+    block: &[(f64, f64)],
+    met: &[(f64, f64)],
+    filler: &[(f64, f64)],
+    tilt: Option<&geom_core::RigidMotion<f64>>,
+) -> (
+    Body<f64>,
+    // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
+    crate::ContactRecords,
+) {
+    let mut body = crate::test_support::prism_z::<f64>(block, 0.0, 1.0, tol()).body;
+    let near = |body: &Body<f64>, at: (f64, f64)| {
+        let off = |p: Point3<f64>| (p.x - at.0).hypot(p.y - at.1).hypot(p.z);
+        body.vertex_points()
+            .map(|(v, p)| (v, off(p)))
+            .min_by(|a, b| a.1.total_cmp(&b.1))
+            .map(|(v, _)| v)
+            .expect("a vertex")
+    };
+    let on_block: Vec<_> = met.iter().map(|&at| near(&body, at)).collect();
+    // A prism's loop runs counter-clockwise; `filler` may be listed either way.
+    let twice: f64 = (0..filler.len())
+        .map(|i| (filler[i], filler[(i + 1) % filler.len()]))
+        .map(|(p, q)| p.0 * q.1 - q.0 * p.1)
+        .sum();
+    let mut own = filler.to_vec();
+    if twice < 0.0 {
+        own.reverse();
+    }
+    let part = crate::test_support::prism_z::<f64>(&own, -1.0, 0.0, tol()).body;
+    let part = match tilt {
+        Some(m) => crate::transform::transform_rigid(&part, m).expect("it turns"),
+        None => part,
+    };
+    let there: Vec<_> = part.vertex_points().collect();
+    let on_part: Vec<Point3<f64>> = filler[..met.len()]
+        .iter()
+        .map(|&at| {
+            let v = near(&part, at);
+            there.iter().find(|(w, _)| *w == v).expect("live").1
+        })
+        .collect();
+    let first = graft_into_the_solid(&mut body, &part, [on_part[1].x, on_part[1].y, on_part[1].z]);
+    let on_part: Vec<VertexKey> = on_part
+        .iter()
+        .map(|at| {
+            body.vertex_points()
+                .filter(|(v, _)| !on_block.contains(v))
+                .find(|(_, p)| p.equals_exactly(*at))
+                .expect("grafted")
+                .0
+        })
+        .collect();
+    assert_eq!(on_part[1], first, "the corner");
+    let point = |v: VertexKey| {
+        let live = body.vertex_points().find(|&(w, _)| w == v);
+        live.expect("live").1
+    };
+    let mut pairs: Vec<_> = on_block
+        .iter()
+        .zip(&on_part)
+        .map(|(&a, &b)| {
+            if (point(a) - point(b)).norm() < 0.1 {
+                return (crate::Cell::Vertex(a), crate::Cell::Vertex(b));
+            }
+            let from_the_corner = |v: VertexKey| (point(v) - point(first)).norm();
+            let (resting, on) = if from_the_corner(a) < from_the_corner(b) {
+                (a, edge_between(&body, first, b))
+            } else {
+                (b, edge_between(&body, on_block[1], a))
+            };
+            (crate::Cell::Vertex(resting), crate::Cell::Edge(on))
+        })
+        .collect();
+    for i in 0..met.len() - 1 {
+        pairs.push((
+            crate::Cell::Edge(edge_between(&body, on_block[i], on_block[i + 1])),
+            crate::Cell::Edge(edge_between(&body, on_part[i], on_part[i + 1])),
+        ));
+    }
+    (body, decided(&pairs))
+}
+
+/// The notched block's loop, its corner filled from `x = −1.3` on and up
+/// to `(lean, 1)`: the last three points are the notch's.
+fn notched(lean: f64) -> [(f64, f64); 6] {
+    [
+        (-1.3, -1.0),
+        (1.7, -1.0),
+        (1.7, 1.0),
+        (lean, 1.0),
+        (0.0, 0.0),
+        (-1.3, 0.0),
+    ]
+}
+
+/// The turn by `by` about the line through `at` along `axis`.
+fn turn_about(
+    axis: geom_core::UnitVec3<f64>,
+    at: [f64; 3],
+    by: f64,
+) -> geom_core::RigidMotion<f64> {
+    geom_core::RigidMotion::rotation_about_axis(Point3::from_array(at), axis, by).expect("a turn")
+}
+
+/// `body` in a general pose.
+fn turned(body: &Body<f64>) -> Body<f64> {
+    let z = turn_about(geom_core::UnitVec3::exact_z(), [0.1, 0.2, 0.3], 0.7);
+    let x = turn_about(geom_core::UnitVec3::exact_x(), [0.3, 0.1, 0.0], 1.4);
+    let once = crate::transform::transform_rigid(body, &z).expect("it moves");
+    crate::transform::transform_rigid(&once, &x).expect("it moves")
+}
+
+/// **What the gate makes of `body` over `records`**: whether the ties the
+/// census reads of them refuse, by a record unread or its sides; and the
+/// question over the ties it kept, asked whichever they do, within `pairs`
+/// cell pairs.
+fn told_over(
+    body: &Body<f64>,
+    pairs: usize,
+    // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
+    records: &crate::ContactRecords,
+) -> (bool, Embedding) {
+    let read = crate::census::self_ties(body, records, false, band());
+    let refused = !(read.unread.is_empty() && read.sides.is_empty());
+    let budgets = crate::clearance::Budgets {
+        max_cell_pairs: pairs,
+        ..GATE_BUDGETS
+    };
+    (refused, verdict_within(body, read.ties, budgets))
+}
+
+/// **A notch's corner filled by a face in the notched face's plane is
+/// embedded, the two meeting along both the corner's edges**: at a right
+/// angle, leaning either way and in a general pose, the meetings recorded.
+/// The filler moved over the notched face is not, whatever its records say:
+/// along one edge, along the other, at the corner alone, turned through the
+/// face about either edge, by 3ε, 30ε and `1e4ε`; nor laid on the face from
+/// the same two edges. There the records' sides refuse too, so the gate
+/// never asks; the question is asked here all the same.
+///
+/// Red where two faces are parted only by what holds both their edges
+/// (`injective::parted_edge_by_edge`), or where that reads two tied edges
+/// as one without asking where each lies: the corner over by 30ε is then
+/// embedded.
+#[test]
+fn a_corner_filled_in_the_faces_plane_is_shared_along_both_its_edges_and_only_there() {
+    let quadrant = |[a, c, b]: [(f64, f64); 3]| vec![a, c, b, (-1.3, 1.0)];
+    for lean in [0.0, 0.4, -0.4, 1.0, -1.0] {
+        let block = notched(lean);
+        let fills = quadrant([(lean, 1.0), (0.0, 0.0), (-1.3, 0.0)]);
+        let (body, records) = a_filled_notch(&block, &block[3..], &fills, None);
+        for (body, pose) in [(turned(&body), "turned"), (body, "as built")] {
+            let (refused, got) = told_over(&body, GATE_BUDGETS.max_cell_pairs, &records);
+            assert!(
+                !refused && matches!(got, Embedding::Embedded),
+                "lean {lean}, {pose}: {refused} {got:?}"
+            );
+        }
+    }
+    let exact = [(0.0, 1.0), (0.0, 0.0), (-1.3, 0.0)];
+    /// What a filler moved over the face is called, its loop and its tilt.
+    type Moved = (String, Vec<(f64, f64)>, Option<geom_core::RigidMotion<f64>>);
+    let mut over: Vec<Moved> = Vec::new();
+    for by in [3.0, 30.0, 1e4] {
+        let d = by * tol().eps();
+        let rows = [
+            ("the upright edge", [(d, 1.0), (d, 0.0), (-1.3, 0.0)]),
+            (
+                "the upright edge's far end",
+                [(d, 1.0), (0.0, 0.0), (-1.3, 0.0)],
+            ),
+            ("the flat edge", [(0.0, 1.0), (0.0, -d), (-1.3, -d)]),
+            ("the corner alone", [(0.0, 1.0), (d, -d), (-1.3, 0.0)]),
+        ];
+        for (what, met) in rows {
+            over.push((format!("over {what} by {by}ε"), quadrant(met), None));
+        }
+        for (what, axis) in [
+            ("flat", geom_core::UnitVec3::exact_x()),
+            ("upright", geom_core::UnitVec3::exact_y()),
+        ] {
+            let through = turn_about(axis, [0.0; 3], d);
+            over.push((
+                format!("through the face about the {what} edge by {by}ε"),
+                quadrant(exact),
+                Some(through),
+            ));
+        }
+    }
+    let laid = [(-1.3, -0.5), (0.7, -0.5), (0.7, 1.0)];
+    over.push((
+        "laid on the face".to_owned(),
+        exact.into_iter().chain(laid).collect(),
+        None,
+    ));
+    let block = notched(0.0);
+    for (what, filler, tilt) in over {
+        let (body, records) = a_filled_notch(&block, &block[3..], &filler, tilt.as_ref());
+        for (body, pose) in [(turned(&body), "turned"), (body, "as built")] {
+            let (refused, got) = told_over(&body, 4096, &records);
+            assert!(refused, "{what}, {pose}: the records' sides refuse it");
+            assert!(
+                !matches!(got, Embedding::Embedded),
+                "{what}, {pose}: the question embeds it"
+            );
+        }
+    }
+}
+
+/// **A filler tied along part of the notch's edge is embedded, and moved
+/// over the notched face it is refused by the span's own reading**: its
+/// upright edge half the notch's and half as long again, so that the shorter
+/// edge's end rests inside the longer, at rest and in a general pose. Over
+/// the face at that end by 1.1ε, the first offset past the band, by 3ε, 30ε
+/// and `1e4ε`, the census keeps no span ([`crate::census::self_ties`]), and
+/// the question over the ties it kept does not embed the body.
+///
+/// The question decides nothing at that end: both faces' boundaries hold the
+/// resting vertex's own point there (`injective::near_one_edge`), and the two
+/// faces in the plane are parted whatever the offset. Red where the census
+/// keeps a span whose end lies off the other edge. The longer filler over by
+/// 1.1ε is then embedded by the question, and at the other offsets another
+/// pair of the body's faces refuses.
+#[test]
+fn a_filler_tied_along_part_of_a_notchs_edge_is_held_there_by_the_span() {
+    let block = notched(0.0);
+    for long in [0.5, 1.5_f64] {
+        for by in [0.0, 1.1, 3.0, 30.0, 1e4] {
+            let over = by * tol().eps() * long.max(1.0);
+            let filler = [(over, long), (0.0, 0.0), (-1.3, 0.0), (-1.3, 1.0)];
+            let (body, records) = a_filled_notch(&block, &block[3..], &filler, None);
+            for (body, pose) in [(turned(&body), "turned"), (body, "as built")] {
+                let what = format!("{long} m along, over by {by}ε, {pose}");
+                let spans = crate::census::self_ties(&body, &records, false, band())
+                    .ties
+                    .spans;
+                assert_eq!(
+                    spans.len(),
+                    usize::from(by == 0.0),
+                    "{what}: the spans kept"
+                );
+                let (refused, got) = told_over(&body, 4096, &records);
+                assert_eq!(refused, by != 0.0, "{what}: the records refuse it");
+                assert_eq!(
+                    matches!(got, Embedding::Embedded),
+                    by == 0.0,
+                    "{what}: the question, {got:?}"
+                );
+            }
+        }
+    }
+}
+
+/// **A union that fills a notch's corner in its face's plane finishes**,
+/// in either order: a block with a notch in its lower face, and one laid
+/// against that face beside the notch and over it, past the notch's far
+/// corner, one edge of it tied whole and the other over a part of the
+/// second block's. At rest and in a general pose. Red where the question
+/// parts the two faces only by what holds both their edges.
+#[test]
+fn a_union_filling_a_notchs_corner_in_its_faces_plane_finishes() {
+    let prism = |points: &[(f64, f64)], z: (f64, f64)| {
+        crate::test_support::prism_z::<f64>(points, z.0, z.1, tol()).body
+    };
+    for lean in [0.0, 0.3] {
+        let mut notched = notched(lean).to_vec();
+        notched[0].0 = -3.0;
+        notched.extend([(-1.3, 1.0), (-3.0, 1.0)]);
+        let block = prism(&notched, (0.0, 1.0));
+        let past = [(0.0, 0.0), (1.5 * lean, 1.5), (-2.4, 1.5), (-2.4, 0.0)];
+        let filler = prism(&past, (-1.0, 0.0));
+        for posed in [false, true] {
+            let [a, b] = [&block, &filler].map(|b| {
+                let b = if posed { turned(b) } else { b.clone() };
+                crate::finish(crate::Built::of(b), tol()).expect("an operand finishes")
+            });
+            for (a, b) in [(&a, &b), (&b, &a)] {
+                let whole = united(a, b);
+                assert_eq!(whole.solids().count(), 1, "one solid");
+            }
+        }
+    }
 }

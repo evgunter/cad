@@ -2,8 +2,9 @@
 id: orient-module-prose-accumulation
 kind: issue
 title: `sweep`'s orient.rs has no governor on prose accumulation
-status: open
+status: closed
 opened: 2026-09-15
+closed: 2026-12-24
 priority: P4
 cost: E
 ---
@@ -92,3 +93,7 @@ What this adds to the fix above: whatever governor is written for
 harder one, because it is `src/` and its header is the one document
 that tells a crate outside `sweep` how to join the fixture home — so
 "split the module" costs more here than it does in `tests/common`.
+
+## Closed (2026-12-24, tracker clean-up): not wanted
+
+It names no wrong sentence and no defect, only that a test module's docs grew, and asks for a rule about prose. `orient.rs` is 837 lines today against 824 when filed, so it has not kept growing. The `_at` half is in `test-support-has-become-four-modules`.

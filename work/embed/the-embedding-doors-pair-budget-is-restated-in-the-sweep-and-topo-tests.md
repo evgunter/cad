@@ -5,6 +5,7 @@ title: The embedding doors' pair budget, 65,536, is restated in the sweep and to
 status: open
 opened: 2026-12-22
 priority: P3
+cost: E
 ---
 
 ## Finding

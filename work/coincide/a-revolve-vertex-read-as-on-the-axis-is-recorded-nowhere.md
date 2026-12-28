@@ -1,7 +1,7 @@
 ---
 id: a-revolve-vertex-read-as-on-the-axis-is-recorded-nowhere
 kind: issue
-title: A revolve reads a profile vertex as on the axis from its values, which changes the cells, and nothing records it
+title: A revolve reads a vertex as on the axis, and a loft a corner or side as fixed between sections, from values; this changes the cells and nothing records it
 status: open
 opened: 2026-12-23
 priority: P2
@@ -42,3 +42,20 @@ walls' surfaces are the same either way; what depends on it is that the
 walls close on themselves and there are no caps. A document that means
 "all the way round" at a typed 2π is told nothing. Settle the two
 together.
+
+## Merged from a-lofts-pinned-corner-is-read-from-values-and-recorded-nowhere
+
+`crates/sweep/src/loft/stacking.rs` decides from values whether a corner
+is one world point in two adjacent sections (`corner_pinned`) and whether
+a whole side is one curve in both (`rim_pinned`). A pinned corner is one
+vertex where a moving one sweeps an edge, and a held side sweeps no wall,
+so this too changes which cells the body has, and nothing records it.
+The noise question is the same one, and one answer should serve both.
+
+A false proof is possible on paper here: two sections sharing a corner at
+`(0, k)` and `(0, h)` with `k = h` at the numbers keep the first
+section's point, so a row that reads it as the second's would prove for
+every `h`. No such row could be built, since every union tried at the
+loft's caps refuses at the spline wall's corner (`NormalAtSplineCrease`,
+`SplineCrossingUnsettled`). The mark is owed with the first boolean that
+builds there.

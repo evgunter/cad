@@ -5,6 +5,7 @@ title: ssi: the boundary strip's sine divides by the whole wall's sup speed, not
 status: open
 opened: 2026-10-06
 priority: P3
+cost: M
 ---
 
 

@@ -104,7 +104,7 @@
 #
 # WHY `crates/viewer/tests/` IS NOT SCANNED, which is a decision and not
 # an oversight. The suites hold hand-written complete variant lists of
-# their own — `work/view/viewer-suites-hold-hand-written-complete-variant-
+# their own — `work/chrome/viewer-suites-hold-hand-written-complete-variant-
 # lists.md` names four — and this scan sees NONE of them, because they
 # are a different shape: inline arrays in a `for … in [ … ]` row, not
 # `const` items. Widening the scan to `tests/` on the tree this gate was

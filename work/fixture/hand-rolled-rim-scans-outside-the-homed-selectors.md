@@ -4,7 +4,7 @@ kind: issue
 title: suites that select a rim by a hand-rolled coordinate scan, outside the six homed selectors
 status: open
 opened: 2026-11-29
-priority: P2
+priority: P4
 cost: M
 ---
 
@@ -101,3 +101,5 @@ vertices sit rather than by a record:
   read as covering every selected edge.
 
 - 2026-12-23 — moved from STRUT to FIXTURE by `git mv` when STRUT closed (`docs/doc-ledger/strut-leaves-the-tracker.md`), id and body unchanged.
+
+- 2026-12-24 — P4, from P2: it is duplication in test helpers, with no wrong answer behind it (`work/README.md`, Priority: P4).

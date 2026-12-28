@@ -4,6 +4,8 @@ kind: issue
 title: The far-brick cover-hold row's rounding witness (offsets 1e3 to 1e8) stands past the session box and can no longer be built
 status: open
 opened: 2026-12-05
+priority: P4
+cost: E
 ---
 
 
@@ -18,3 +20,5 @@ Once each edge's certification asks the session box (1 km per coordinate), every
 ## Owed
 
 Whether the rounding charge still has a row that would red without it inside the box: at 800 m the nearest distance's rounding is about a thousandth of what it was at 1e6, so the uncharged read may no longer miss a vertex at any ε. A row that places the brick where the charge decides (near 1 km at ε 1e-12, or a cover read in a frame whose coordinates are large though the body is in the box), or a measurement that the 800 m row reds with the charge removed, closes this. Nothing in PR 7272 depends on it.
+
+**2026-12-24, tracker clean-up:** banded P4, E: a test witness, with no defect behind it.

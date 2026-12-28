@@ -2,8 +2,9 @@
 id: offset-axial-decides-alignment-and-centre-one-at-a-time
 kind: issue
 title: offset_axial decides the axis alignment and the centre-on-axis one at a time, not their sum
-status: open
+status: closed
 opened: 2026-10-07
+closed: 2026-12-24
 priority: P2
 cost: M
 ---
@@ -33,3 +34,8 @@ the zero side on `|datum| + tilt·lever`, a definite side on the datum
 shrunk toward zero by the tilt, the tilt row kept only to route.
 
 - 2026-11-02 — moved from OFFSET to SHELL by `git mv` when OFFSET merged into SHELL, id and body unchanged (the track budget now counts only P0, P1 and unbanded rows, and OFFSET had fallen far under it).
+
+## Closed (2026-12-24, tracker clean-up): merged into `offset-axial-classify-reads-a-stored-origin-against-the-body-axis`
+
+Both are about what `classify` accepts as coaxial, in one function, and
+one margin carrying both terms answers both.

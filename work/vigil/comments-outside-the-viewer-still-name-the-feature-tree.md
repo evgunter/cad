@@ -4,7 +4,7 @@ kind: issue
 title: Comments outside the viewer still name the retired feature tree as where a refusal renders
 status: open
 opened: 2026-12-06
-priority: P3
+priority: P4
 cost: E
 ---
 
@@ -33,7 +33,7 @@ as where a refusal is drawn:
 
 The paths outside ciw's fence that have an owner are filed on their
 programs: `crates/editor-core/src/product.rs` on borders
-(`borders/product-rs-names-the-retired-feature-tree`) and
+(`borders/the-empty-product-is-still-described-as-an-empty-world`) and
 `crates/topo/src/boolean/refusal_routes.rs` on cleavetail
 (`cleavetail/refusal-routes-names-the-retired-feature-tree`).
 
@@ -42,3 +42,9 @@ those paths. This is wording only. The sentences the census measures
 are the same ones the status draws, so what the tests assert still
 holds. Only the place named is stale: "the node's status" (or "the
 status line") replaces "the feature tree's fault line".
+
+- 2026-12-24: re-banded P3 to P4: it is wording in comments, with no reader misled about behaviour.
+
+## Merged from `refusal-routes-names-the-retired-feature-tree` (2026-12-24, tracker clean-up)
+
+`crates/topo/src/boolean/refusal_routes.rs` ("wrapped as the feature tree's" line) is this row's now. `crates/editor-core/src/product.rs` stays with BORDERS, on `the-empty-product-is-still-described-as-an-empty-world`.

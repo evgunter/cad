@@ -2,8 +2,9 @@
 id: a-small-cone-tips-apex-end-may-round-past-the-nappe-slack
 kind: issue
 title: face_extent compares a cone face's extent with the apex at chart_slack of the extent, while a meridian's end at the apex is rounded at the edge's own parameter, so a small tip of a large cone may refuse Structural in every cell
-status: open
+status: closed
 opened: 2026-11-18
+closed: 2026-12-24
 priority: P3
 cost: M
 ---
@@ -112,3 +113,10 @@ low end that rounds past zero is read by the band, as it was. U13's
 battery (base `0b4ea1f793` against head, ε 1e-9 and 1e-12, `f64`): cone
 tips of slope `0.3/1`, `20/50` and `200/450`, `0.05` and `0.5` tall, apex at
 `y = 1.7`, `−2.7` and `300`, all embedded on both.
+
+## Closed (2026-12-24, tracker clean-up): fixed
+
+`face_extent` no longer reads the apex at `chart_slack`: `injective::on_nappe` takes an
+end at `v = 0`, on the nappe's side of it, or at the apex by the band (`parallel_at`), and
+reads the far end exactly. PR 7115 and ONEROUND's U13 landed it, and the body above records
+nothing measured left.

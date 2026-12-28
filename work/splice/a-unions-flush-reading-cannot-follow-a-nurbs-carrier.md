@@ -1,12 +1,11 @@
 ---
 id: a-unions-flush-reading-cannot-follow-a-nurbs-carrier
 kind: issue
-title: A union's flush reading cannot follow a NURBS carrier: such an edge is a line of its own and covers nothing, whatever lies flush with it
+title: The flush reading cannot follow a NURBS carrier: such a member edge is a line of its own, covers nothing and holds no point
 status: open
 opened: 2026-10-14
 priority: P3
 cost: M
-refs: [a-flush-reading-finds-no-point-on-a-nurbs-member-edge]
 ---
 
 
@@ -37,8 +36,8 @@ that gate opens.
 
 When the gate admits a NURBS edge, place a point on it by a certified
 projection (or a certified distance to the piece), as
-`a-flush-reading-finds-no-point-on-a-nurbs-member-edge` needs for the
-subtract, and read it as `EdgeCarrier::Curved`. A fixture: two lofts
+`a-flush-reading-finds-no-point-on-a-nurbs-member-edge` (merged below)
+needs for the subtract, and read it as `EdgeCarrier::Curved`. A fixture: two lofts
 sharing a wavy edge, crossed by a plate through it, in every member
 order.
 
@@ -59,3 +58,11 @@ still builds the graft, but it stops at its rim's tangency, before any
 flush reading. No other live demo or row reaches this reading.
 
 Moved from SPLICECARRIER to SPLICE on 2026-11-02, by `git mv`, when SPLICECARRIER merged back into SPLICE: the track budget now counts only the P0, P1 and unbanded rows a sitting dispatches (Ev, in chat, 2026-11-02), so the four tracks of SPLICE's 2026-10-28 split came in under one budget.
+
+## Reachable by the gate (2026-12-24, tracker clean-up)
+
+The operand gate this row calls the reason it is unreachable (`gate_operand_edges`) was deleted by PR 5723, so a NURBS edge now enters a boolean. Whether a body reaches this reading was not measured. `EdgeCarrier::Unread` still answers as described.
+
+## Merged from `a-flush-reading-finds-no-point-on-a-nurbs-member-edge` (2026-12-24, tracker clean-up)
+
+The same want of a parameter in the subtract's and the union's point reading: `emit_topo::Track::offset` places a point by `Curve3::param_near`, which has none for a NURBS carrier, and `None` there means "off the carrier". So every point reads as off a NURBS member edge, and an edge running flush along one is not cited as a piece of it. A certified distance to the piece answers this as well as a parameter would.

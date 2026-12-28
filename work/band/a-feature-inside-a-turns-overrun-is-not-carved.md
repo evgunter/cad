@@ -2,8 +2,9 @@
 id: a-feature-inside-a-turns-overrun-is-not-carved
 kind: issue
 title: blend: a bore or bar wholly inside a turn's overrun refuses, since the overrun's sliver carries no crease, and no item schedules its carve
-status: open
+status: closed
 opened: 2026-10-14
+closed: 2026-12-24
 priority: P3
 cost: M
 ---
@@ -41,3 +42,7 @@ carve's prism reading holds over the mitre-cut prism. See also
 same bound's cost on the refusal side.
 
 - 2026-11-02 — moved from BANDRULE to BAND by `git mv` when BANDRULE merged into BAND, id and body unchanged (the track budget now counts only P0, P1 and unbanded rows, and BANDRULE had fallen far under it).
+
+## Closed (2026-12-24, tracker clean-up): merged into `a-turns-overrun-meters-the-whole-cut-off-sliver`
+
+All three need the same thing: the overrun read as its own region instead of the far band's whole sliver.

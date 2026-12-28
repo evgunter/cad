@@ -14,10 +14,8 @@
 //!   so a site can pass an escalation on but cannot re-key it. It is
 //!   erased into an [`Indeterminate`] by [`Escalation::erased`], where it
 //!   leaves the family.
-//! - [`Names`] is what a decide door takes: a decision, or, while the
-//!   crates migrate, a `&'static str` (whose escalation is the bare
-//!   [`Indeterminate`] it always was). The string arm goes when the last
-//!   crate has converted, so that the compiler proves no string reaches
+//! - [`Names`] is what a decide door takes: a [`Decision`], or a
+//!   [`Handed`] one of any family. Nothing else is, so no string reaches
 //!   a door.
 
 use core::fmt;
@@ -49,25 +47,82 @@ pub trait Decision: Copy + Eq + fmt::Debug + 'static {
     fn of(predicate: Predicate) -> Option<Self> {
         Self::ALL.iter().copied().find(|d| d.erased() == predicate)
     }
-
-    /// The decision whose key `key` is, `None` where another family's.
-    /// [`Decision::of`] reads an escalation's; this goes when the last
-    /// reader of a key's text does.
-    #[must_use]
-    fn of_key(key: &str) -> Option<Self> {
-        Self::ALL.iter().copied().find(|d| d.key() == key)
-    }
 }
 
 /// **The erased decision**: what an escalation holds once it leaves the
-/// family that decided it. Two decisions are one `Predicate` exactly when
-/// they are one variant of one enum.
-///
-/// It is the decision's key as text while the crates' readers move off
-/// text, and becomes a token of its own when they have. So a field that
-/// holds one is typed `Predicate` and a reader compares it with
-/// [`Decision::erased`]; neither changes then.
-pub type Predicate = &'static str;
+/// family that decided it. Two decisions are one token exactly when they
+/// are one variant of one enum: it compares by the key and by the module
+/// that declares the enum, so two enums of one name in one crate do not
+/// alias. It orders by the key first. It is one pointer wide, so an
+/// error that holds it stays small.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct Predicate(&'static Token);
+
+/// What a [`Predicate`] points at: a variant's key and the module that
+/// declares its enum.
+#[doc(hidden)]
+#[derive(PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct Token {
+    key: &'static str,
+    module: &'static str,
+}
+
+impl Token {
+    /// The token of a variant with this key, of an enum `module` declares:
+    /// [`decisions!`](crate::decisions)'s, which derives both. Public because
+    /// the macro expands in other crates; nothing else calls it.
+    #[must_use]
+    pub const fn of_variant(key: &'static str, module: &'static str) -> Self {
+        Self { key, module }
+    }
+}
+
+impl Predicate {
+    /// **What a reading taken outside every decide door is recorded
+    /// under**: no decision, so [`Decision::of`] is `None` in every
+    /// family.
+    pub const UNNAMED: Self = Self(&Token {
+        key: "<unnamed>",
+        module: "",
+    });
+
+    /// The erased decision of a variant's token:
+    /// [`decisions!`](crate::decisions)'s, public as [`Token::of_variant`] is.
+    #[doc(hidden)]
+    #[must_use]
+    pub const fn of_token(token: &'static Token) -> Self {
+        Self(token)
+    }
+
+    /// The decision's text key ([`Decision::key`]), for a reader at the
+    /// edge of the process.
+    #[must_use]
+    pub const fn name(self) -> &'static str {
+        self.0.key
+    }
+}
+
+/// [`Predicate::UNNAMED`]: what a roster that fills a refusal's fields by
+/// default (`strum::EnumIter`) holds.
+impl Default for Predicate {
+    fn default() -> Self {
+        Self::UNNAMED
+    }
+}
+
+impl crate::scalar_map::HoldsNoScalar for Predicate {}
+
+impl fmt::Debug for Predicate {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        fmt::Debug::fmt(self.name(), f)
+    }
+}
+
+impl fmt::Display for Predicate {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.pad(self.name())
+    }
+}
 
 /// **An undecided reading, keyed by the decision it was decided under.**
 ///
@@ -128,9 +183,13 @@ mod sealed {
 pub(crate) use sealed::Mint;
 
 /// **What a decide door takes**: a [`Decision`], whose undecided reading
-/// comes back as its [`Escalation`], or, while the crates migrate, a
-/// `&'static str`, whose reading comes back as the bare
-/// [`Indeterminate`].
+/// comes back as its [`Escalation`], or a [`Handed`] one, whose reading
+/// comes back as the bare [`Indeterminate`]. Text is neither.
+///
+/// ```compile_fail,E0277
+/// let band = geom_core::Band::linear(geom_core::Tol::witness()).unwrap();
+/// let _ = geom_core::k_stats::decide("a_name", geom_core::Margin::of(1.0), band);
+/// ```
 pub trait Names: Copy {
     /// What the door returns for an undecided reading.
     type Escalation: Copy;
@@ -198,22 +257,6 @@ impl<D: Decision> Names for D {
     }
 }
 
-impl Names for &'static str {
-    type Escalation = Indeterminate;
-
-    fn predicate(self) -> Predicate {
-        self
-    }
-
-    fn escalation(self, source: Indeterminate, _: Mint) -> Indeterminate {
-        source
-    }
-
-    fn erase(escalation: Indeterminate) -> Indeterminate {
-        escalation
-    }
-}
-
 /// **Declares a closed decision enum** and implements [`Decision`] for
 /// it: each variant's key is `<crate>::<Enum>::<Variant>`, derived from
 /// the declaration, so no variant carries a hand-written name.
@@ -269,7 +312,14 @@ macro_rules! decisions {
             #[must_use]
             #[allow(dead_code)]
             $vis const fn erased(self) -> $crate::decision::Predicate {
-                <$enum>::key(self)
+                match self {
+                    $(Self::$variant => $crate::decision::Predicate::of_token(const {
+                        &$crate::decision::Token::of_variant(
+                            <$enum>::key(<$enum>::$variant),
+                            module_path!(),
+                        )
+                    }),)*
+                }
             }
         }
 
@@ -343,6 +393,33 @@ mod tests {
         assert_eq!(Other::of(Row::Order.erased()), None);
         assert_eq!(Row::of(crate::UNNAMED_PREDICATE), None);
     }
+
+    #[test]
+    fn two_enums_of_one_name_are_two_decisions() {
+        let shadow = elsewhere::Row::Order.erased();
+        assert_eq!(shadow.name(), Row::Order.key());
+        assert_ne!(shadow, Row::Order.erased());
+        assert_eq!(Row::of(shadow), None);
+    }
+
+    /// Declares the name it is handed, in a module of its own, which is how
+    /// one crate comes to hold two of one name:
+    /// `scripts/gates/decision-enums-named-once.sh` refuses two that are
+    /// spelled out.
+    macro_rules! declared_elsewhere {
+        ($name:ident) => {
+            mod elsewhere {
+                crate::decisions! {
+                    /// Another module's family.
+                    pub(super) enum $name {
+                        /// `Row`'s variant's name again.
+                        Order,
+                    }
+                }
+            }
+        };
+    }
+    declared_elsewhere!(Row);
 
     #[test]
     fn a_door_handed_a_decision_returns_its_escalation() {

@@ -2,8 +2,9 @@
 id: a-split-reduce-on-a-torn-body-panics-at-pcurves-unreachable-own-loop
 kind: issue
 title: split_reduce on a torn body panics at pcurves.rs's unreachable! ("a member of its own loop") instead of a row-four premise
-status: open
+status: closed
 opened: 2026-11-14
+closed: 2026-12-24
 priority: P2
 ---
 
@@ -129,3 +130,10 @@ own loop").
 - 2026-12-08 — **another seed, from HELDRECORDS' PR 8744** (a diff in the Boolean's parting, no `splitting` or `pcurves` source): the PR gate's `corrupt input (release profile)` job drew `0x9d72a71c62840150` and panicked at `crates/topo/src/pcurves/site.rs:407:36`, "HalfEdgeKey(3v1) is a member of its own loop" (run 47949830109).
 - 2026-12-08 — **another seed, from EMBEDCHART's PR 8747** (its diff touches only `injective.rs` under `topo/src`): the same job drew `0x81ae87d67932acfe` on head `d4415263c4` (run 47948414257) and panicked on `HalfEdgeKey(4v1)` at `crates/topo/src/pcurves/site.rs:407`. Not replayed on main by this lane.
 - 2026-12-08 — **and a seventh, from the same PR's next run**: `0x71c5ed4f0dc0a150` (run 47950524467), on `HalfEdgeKey(3v1)` at `crates/topo/src/pcurves/site.rs:407`. It **reproduces on main** (`86287c5b25`), dev profile at opt-level 1 with debug assertions off: `CAD_FUZZ_SEED=0x71c5ed4f0dc0a150 cargo test -p topo --lib -- review_d18::torn_bodies_fail_reads_only_on_a_row_four_premise`.
+
+## Closed (2026-12-24, tracker clean-up): fixed
+
+The own-loop lookup in `crates/topo/src/pcurves/site.rs` now panics naming
+`CYCLES_ARE_CLAIMANTS`, the row-four premise. The deterministic row is
+`review_d18::a_claimant_its_loops_walk_skips_fails_the_split_on_its_premise`.
+The recorded seeds were not replayed for this close.

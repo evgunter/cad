@@ -1,7 +1,7 @@
 ---
 id: topo-tests-straddle-seat-hand-copies
 kind: issue
-title: common::straddle_seat claims one shared builder and at least two suites hand-copy it, plus a five-way crossing-post profile
+title: topo tests hand-copy straddle_seat and the crossing post beside the shared builder, and six more fixture copies say so in their own docs
 status: open
 opened: 2026-09-16
 priority: P4
@@ -63,3 +63,19 @@ and `grep -c '(0.40, 0.30)' crates/topo/tests/*.rs`, both at
 a copy that rounded a corner, reordered the profile cyclically, or built
 the same seat from a transform of another body does not appear in
 either count.
+
+## State (2026-12-24, tracker clean-up)
+
+`straddle_seat` is now in `crates/topo/src/test_support_fixtures.rs`. The hand copies are still there: `mate9_crossing_rung` (5), `review_mate9_r1_probes` and `review_mate9_r2_probes` (2 each), and the crossing post in the five suites named above.
+
+## Merged from `topo-tests-self-declared-fixture-copies-census`
+
+That row listed fixture copies that say in their own doc that they are copies. Three of its sites are this row's (`m9_c1_r1_probes`, and two in `mate8_witness_schedule`). The others, each to be read first, since a review probe may hold its own copy on purpose:
+
+- `r1_mate5_probe.rs`: verbatim from `mate5_cyl_eps_rung.rs`;
+- `r2_probes.rs`: the mate5 suite's `wall_sheet`;
+- `review_m3_pr3_bob.rs` (two);
+- `issue93_nested_islands.rs`: constructions adopted from a review;
+- `r1_mate8_decomp_probe.rs`: a port of `chart_region`'s private decomposition schedule, a copy of `src` in a test.
+
+`cube_by_hand.rs` and `box_with_hole.rs` are by-hand constructions by design and stay.

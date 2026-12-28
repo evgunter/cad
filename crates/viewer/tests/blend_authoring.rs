@@ -391,7 +391,7 @@ fn the_chamfer_twin_authors_the_other_node_from_the_same_picks() {
             .committed_doc()
             .node(chamfer)
             .expect("the node is there")
-            .slots(),
+            .own_slots(),
         vec![SlotId::ChamferDistance]
     );
 
@@ -1021,14 +1021,15 @@ fn the_blend_tool_takes_its_place_among_the_modal_tools() {
     assert_eq!(tools.pick_kinds(), PickKinds::EdgesOnly);
     for kind in ToolKind::ALL {
         tools.open(kind);
-        if kind == ToolKind::Repick {
+        if matches!(kind, ToolKind::Repick | ToolKind::RevolveAxis) {
             // The re-pick tool opens aimed at a node's slot
-            // (`Tools::open_repick`); opened by kind it is nothing, and
+            // (`Tools::open_repick`), and the axis tool on a node
+            // (`Tools::open_axis`); opened by kind each is nothing, and
             // still closes whatever was open.
             assert_eq!(
                 tools.open_kind(),
                 None,
-                "a re-pick with no slot opens nothing"
+                "{kind:?} with no aim opens nothing"
             );
             continue;
         }
@@ -1535,11 +1536,14 @@ fn axis_cylinder(session: &mut DocSession) -> RecipeNodeId {
         session,
         SessionOp::AddRevolve {
             profile,
-            axis_through: [
-                Formula::zero(Dimension::Length),
-                Formula::zero(Dimension::Length),
-            ],
-            axis_heading: Formula::turn_over(4).expect("a quarter turn"),
+            axis: pncad::document::Pose2Def::moved(
+                pncad::document::SketchAxis::X,
+                [
+                    Formula::zero(Dimension::Length),
+                    Formula::zero(Dimension::Length),
+                ],
+                Formula::turn_over(4).expect("a quarter turn"),
+            ),
             angle: common::ang(core::f64::consts::TAU),
         },
     )

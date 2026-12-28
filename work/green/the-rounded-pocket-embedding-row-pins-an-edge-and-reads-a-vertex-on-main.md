@@ -2,8 +2,9 @@
 id: the-rounded-pocket-embedding-row-pins-an-edge-and-reads-a-vertex-on-main
 kind: issue
 title: the rounded pocket's every-edge embedding row pins a refusal at an edge and reads one at a vertex on main
-status: open
+status: closed
 opened: 2026-12-04
+closed: 2026-12-24
 priority: P2
 cost: E
 ---
@@ -41,3 +42,7 @@ The row is re-pinned by
 pocket's pinned legs to `Embedded`. On main `139954ba57` the as-built
 leg refuses `Budget { Depth 40 }` across `3v1 × 39v3`, not at the
 vertex above. This row closes when that PR lands.
+
+## Closed (2026-12-24, tracker clean-up): fixed
+
+PR 8266, which this row waited on, is in: the row in `band_closed_mixed_chain.rs` asserts `Embedded` in every pose, and the EMBEDCHART row closed on 2026-12-05.

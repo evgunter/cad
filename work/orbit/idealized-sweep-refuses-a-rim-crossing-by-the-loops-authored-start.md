@@ -4,8 +4,8 @@ kind: issue
 title: The Idealized sweep refuses a plate crossing a cylinder's rim with CurvedPierceUnsupported or accepts it, depending only on which vertex the cylinder's loop was authored from
 status: open
 opened: 2026-09-24
+cost: M
 priority: P3
-cost: D
 ---
 
 
@@ -46,3 +46,5 @@ the fixture is `crates/sweep/tests/s16_box_soundness.rs`,
 `cylinder_from`.
 
 Moved from `work/issues/` to `work/orbit/` on 2026-11-03, when the `work/issues/` bucket was retired (Ev's direction, in chat); id and body unchanged.
+
+- 2026-12-24 — cost M (it carried the old letter D). The fixture is now `three_arc_cylinder` in the same file, and its test still records the 0° pair as a refusal. (Tracker clean-up)

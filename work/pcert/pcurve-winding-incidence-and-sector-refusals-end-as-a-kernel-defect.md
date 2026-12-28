@@ -2,8 +2,9 @@
 id: pcurve-winding-incidence-and-sector-refusals-end-as-a-kernel-defect
 kind: issue
 title: geom-brep: pcurve certification's winding, incidence and sector refusals end as a kernel defect at a build, over carriers a caller may supply
-status: open
+status: closed
 opened: 2026-10-21
+closed: 2026-12-24
 parent: a-typed-kernel-defect-ending-may-launder-a-bug-d2-forbids
 priority: P3
 cost: E
@@ -51,3 +52,6 @@ defect or the carrier's parameterization. If the latter, give the arm the
 carrier-domain lever (`Lever::CarrierDomain` in `PcurveCertifyError::decision`)
 and say why the routing of `ChartWinding`'s other arms stays a defect.
 
+## Closed (2026-12-24, tracker clean-up): merged into `an-undecided-reading-at-rest-ends-as-a-defect`
+
+Incidence is settled (it ends in the lever). What is left is the same routing arm that that row questions, at a build instead of at rest.

@@ -37,3 +37,5 @@ composite resolves at that end), with a query whose closest crossing is
 that end, so that dropping the landing reads the next crossing's side. Or,
 if that arm cannot be reached by any spline the boolean mints, say so
 and drop it.
+
+- 2026-12-24 — `region::spline_landings`, `at_end` and `EndReading` are gone. The arm is now `OnEdge::End(..)` in `region::meetings` (`crates/topo/src/region.rs`), for every edge kind. Re-run the mutant there (drop the two end landings) before building a fixture. Close the row if one goes red.

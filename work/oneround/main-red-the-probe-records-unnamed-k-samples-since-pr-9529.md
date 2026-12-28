@@ -2,8 +2,9 @@
 id: main-red-the-probe-records-unnamed-k-samples-since-pr-9529
 kind: issue
 title: Main red (k-lint dev-probe): the tour's k_probe_brackets and k_report record unnamed samples at Probe since PR 9529
-status: open
+status: closed
 opened: 2026-12-22
+closed: 2026-12-24
 priority: P2
 cost: E
 ---
@@ -31,3 +32,7 @@ callers are a test module (PR 9083) and the Sym scalar (PR 8459).
 ## Reproduce
 
 The k-lint dev-probe job of `.github/workflows/nightly.yml`.
+
+## Closed (2026-12-24, tracker clean-up): merged into `the-pair-section-placement-records-unnamed-samples-at-probe`
+
+One cause: at `Probe`, `sign_within` records a sample under a `NO-DECISION` marker. PR 9529 added a second such read, and the survivor's fix covers both.

@@ -14,4 +14,4 @@ for what must not be published). What it leaves out:
   the stacked PR, and it can never be reopened. Retarget it to main
   first, or keep the branch.
 - **main has no branch protection**, so `gh pr merge --auto` merges at
-  once. Check the runs yourself ([[agent-lane-operations]]).
+  once. Check the runs yourself (`docs/prompts/ci-and-merging.md`).

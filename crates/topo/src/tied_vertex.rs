@@ -36,6 +36,13 @@
 //! the decided ones with the record's own ties
 //! (`rest_facts::RecordTies::across`), re-read at every finish.
 //!
+//! **At a vertex inside an edge** ([`ties_at_feet`]). Where a record ties a
+//! vertex inside an edge, the edge has a side each way from the vertex's foot
+//! on it, and each is read against the sides at the vertex's class, and against
+//! those of any other edge the class rests inside. Each runs to the next point
+//! the question cuts the edge at. Tier 3′ keeps the decided ones with the
+//! record's ties (`rest_facts::RecordTies::feet`).
+//!
 //! **At a point inside both edges** ([`read_meeting`]). Where a record ties
 //! two edges that meet inside both and are not shown to cross there, no
 //! vertex holds a tie. The same reading is made of the two sides each way
@@ -58,7 +65,7 @@
 //! as one curve ([`crate::census::curved_overlap`]), are one locus over
 //! the shorter.
 //! Tier 3 keeps no fact of the pair and refuses nothing for it: it hands
-//! the pair on ([`crate::rest_facts::Coincident`]), and the at-rest gate
+//! the pair on ([`crate::rest_facts::SelfTouch`]), and the at-rest gate
 //! refuses it where no record backs it, and reads the sides of one a
 //! record backs as it confirms the record. Two arcs that curve alike on
 //! two curves refuse [`TieRefused::CurveAlike`].
@@ -69,12 +76,14 @@
 //! ([`crate::edge_in_corner`]).
 
 use geom_core::decision::Escalation;
-use geom_core::{Band, Decide, Indeterminate, Lever, Margin, Sign, Vec3};
+use geom_core::ladder::{FreeOf, Undecided, argmin_decided};
+use geom_core::{Band, Decide, Indeterminate, Lever, Margin, Point3, Sign, Vec3};
 use slotmap::SecondaryMap;
 
 use crate::body::Body;
-use crate::entity::{EdgeKey, FaceKey, HalfEdgeKey, VertexKey};
-use crate::rest_facts::{TiedVertex, Tier3Facts};
+use crate::entity::{EdgeKey, EntityId, FaceKey, HalfEdgeKey, VertexKey};
+use crate::rest_facts::{TiePoint, TiedVertex, Tier3Facts};
+use std::collections::BTreeSet;
 
 geom_core::decisions! {
     /// Whether two edges leave a vertex along one direction, and part one
@@ -104,6 +113,11 @@ geom_core::decisions! {
         Normal,
         /// Two vertices a record makes one lie at one place.
         Gap,
+        /// Which of two points of one edge comes first along it.
+        ///
+        /// How far one stands past the other along the edge, by its speed at
+        /// a tied vertex's foot ([`ties_at_feet`]), metres.
+        Order,
     }
 }
 
@@ -130,41 +144,71 @@ impl<T: geom_core::Real> Leaving<T> {
     pub(crate) fn leaves_edge_start(&self) -> bool {
         self.plus
     }
+
+    /// Its curvature vector where it leaves.
+    pub(crate) fn bend(&self) -> Vec3<T> {
+        self.bend
+    }
 }
 
 /// `he`'s side out of its start; `None` where a key does not resolve or
 /// the edge's carrier is not certified.
 pub(crate) fn leaving<T: Decide>(body: &Body<T>, he: HalfEdgeKey) -> Option<Leaving<T>> {
-    leaving_from(body, he, None)
+    leaving_from(body, he, None, None)
 }
 
 /// The side that leaves a point along `he`'s walk: its start's, or, at
-/// `inside`, the point's at that parameter inside the edge, the side then
-/// running to the end `he` walks to and no further.
+/// `inside`, the point's at that parameter inside the edge. It runs to the end
+/// `he` walks to, or, at `to`, to the point at that parameter, and no further.
 fn leaving_from<T: Decide>(
     body: &Body<T>,
     he: HalfEdgeKey,
     inside: Option<T>,
+    to: Option<T>,
 ) -> Option<Leaving<T>> {
     let h = body.half_edges.get(he)?;
     let view = body.edge(h.edge)?;
     let (record, curve) = (view.record(), view.certified()?);
     let plus = record.he_plus == he;
-    let carrier = curve.carrier();
-    let (t0, t1) = curve.params();
+    let (carrier, (t0, t1)) = (curve.carrier(), curve.params());
+    let [deriv, deriv2] = match inside {
+        Some(t) if plus => [carrier.deriv(t), carrier.deriv2(t)],
+        Some(t) => [-carrier.deriv(t), carrier.deriv2(t)],
+        None => [
+            curve.walk_tangents(plus).0,
+            curve.walk_departure_deriv2(plus),
+        ],
+    };
     let at = inside.unwrap_or(if plus { t0 } else { t1 });
-    let span = if plus { (at, t1) } else { (t0, at) };
-    let deriv = curve.walk_tangent_at(plus, at);
+    let to = to.unwrap_or(if plus { t1 } else { t0 });
+    let over = if plus { (at, to) } else { (to, at) };
     Some(Leaving {
         he,
         edge: h.edge,
         plus,
         dir: deriv.normalize(),
-        bend: geom_brep::curvature_vector(deriv, curve.walk_deriv2_at(at)),
-        extent: geom_brep::edge_extent_inf(carrier, span.0, span.1),
-        reach: geom_brep::edge_extent_sup(carrier, span.0, span.1),
+        bend: geom_brep::curvature_vector(deriv, deriv2),
+        extent: geom_brep::edge_extent_inf(carrier, over.0, over.1),
+        reach: geom_brep::edge_extent_sup(carrier, over.0, over.1),
         straight: matches!(carrier, geom::Curve3::Line(_)),
     })
+}
+
+/// The two sides out of a point inside `he`'s edge, at the carrier's
+/// parameter `t`: `he`'s, the way it runs, and its mate's, each as
+/// [`leaving`] reads one out of its start, over the part of the edge ahead
+/// of it; with the carrier's derivative there along `he`. `None` as there.
+pub(crate) fn leaving_inside<T: Decide>(
+    body: &Body<T>,
+    he: HalfEdgeKey,
+    t: T,
+) -> Option<([Leaving<T>; 2], Vec3<T>)> {
+    let mate = crate::validate::mate(body, he)?;
+    let ahead = leaving_from(body, he, Some(t), None)?;
+    let behind = leaving_from(body, mate, Some(t), None)?;
+    let along = body.edge(ahead.edge)?.certified()?.carrier().deriv(t);
+    let deriv = if ahead.plus { along } else { -along };
+    Some(([ahead, behind], deriv))
 }
 
 /// **How two edges that meet at one point inside both, not shown to cross
@@ -194,25 +238,22 @@ pub(crate) fn read_meeting<T: Decide>(
     params: [T; 2],
     band: Band,
 ) -> Option<[TiedVertex<T>; 2]> {
-    let side = |k: usize, up: bool| {
-        let edge = body.edges.get(edges[k])?;
-        let he = if up { edge.he_plus } else { edge.he_minus };
-        leaving_from(body, he, Some(params[k]))
+    let sides = |k: usize| {
+        let up = body.edges.get(edges[k])?.he_plus;
+        Some(leaving_inside(body, up, params[k])?.0)
     };
     let at = |k: usize| {
         let edge = body.edge(edges[k])?;
         Some(edge.certified()?.carrier().eval(params[k]))
     };
     let gap = (at(1)? - at(0)?).norm();
-    let way = |up: bool| {
-        let x = side(0, up)?;
-        let y = [true, false]
-            .into_iter()
-            .filter_map(|up| side(1, up))
-            .find(|y| same_way(&x, y, band))?;
-        read_tie_off(&x, &y, Some(gap), None, band).ok()
+    let (first, second) = (sides(0)?, sides(1)?);
+    let way = |x: &Leaving<T>| {
+        let y = second.iter().find(|y| same_way(x, y, band))?;
+        read_tie_off(x, y, Some(gap), None, band).ok()
     };
-    Some([way(true)?, way(false)?])
+    let [up, down] = &first;
+    Some([way(up)?, way(down)?])
 }
 
 /// Whether `x` and `y` leave their vertex along one ray: `false` only
@@ -252,7 +293,7 @@ fn sense<T: Decide>(x: &Leaving<T>, y: &Leaving<T>, band: Band) -> Result<Sign, 
 /// rung; the disposition table cites this paragraph), as `WedgeCheck` is
 /// not: `pncad` re-exports `topo` whole, so a Rust caller can match it,
 /// and the prelude row and the Python word are the façade crate's to
-/// write (`work/bind/tie-refused-is-a-rung-under-tied-vertex-unread.md`).
+/// write (`work/bind/payload-rungs-behind-struct-payloads.md`).
 ///
 /// **The falsifier is a Python caller who must tell apart an in-band
 /// tie, a curvature that did not read, two sides that curve alike, and
@@ -398,6 +439,11 @@ fn zero_cause<T: Decide>(x: &Leaving<T>, y: &Leaving<T>, size: T, band: Band) ->
     }
 }
 
+/// Whether `x` and `y` are both straight.
+pub(crate) fn both_straight<T: geom_core::Real>(x: &Leaving<T>, y: &Leaving<T>) -> bool {
+    x.straight && y.straight
+}
+
 /// Whether `x` and `y` leave their vertex the same way ([`sense`]
 /// decided Positive).
 fn same_way<T: Decide>(x: &Leaving<T>, y: &Leaving<T>, band: Band) -> bool {
@@ -447,10 +493,7 @@ fn lune<T: Decide>(
     })?;
     Some(
         match geom_brep::extent::decide_between(
-            (
-                TiedVertexRead::LuneWidth.key(),
-                TiedVertexRead::LuneWidthStraddle.key(),
-            ),
+            (TiedVertexRead::LuneWidth, TiedVertexRead::LuneWidthStraddle),
             height.lower,
             height.upper,
             band,
@@ -487,7 +530,8 @@ pub(crate) fn read_tie<T: Decide>(
 }
 
 /// [`read_tie`] of two sides whose starts stand up to `gap` apart (two
-/// vertices a record ties, [`ties_across`], or the two edges' points at a
+/// vertices a record ties, [`ties_across`], a vertex and its foot on an edge or
+/// two such feet, [`ties_at_feet`], or the two edges' points at a
 /// meeting, [`read_meeting`]): the parting's sagitta stands
 /// only where it is decided the same way less the gap and with it, at each
 /// bound of the arm ([`geom_brep::extent::decide_at_lever_off`]).
@@ -518,10 +562,7 @@ fn read_tie_off<T: Decide>(
     let (direction, size) = square.direction_and_length();
     let (arm, reach) = (x.extent.min(y.extent), x.reach.min(y.reach));
     match geom_brep::extent::decide_at_lever_off(
-        (
-            TiedVertexRead::Parting.key(),
-            TiedVertexRead::PartingStraddle.key(),
-        ),
+        (TiedVertexRead::Parting, TiedVertexRead::PartingStraddle),
         geom_brep::LeverBounds::Between {
             below: arm,
             above: reach,
@@ -777,7 +818,7 @@ pub(crate) fn tied_vertex_errors<T: geom::StoresFoot>(
                 let one_carrier = || {
                     if x.straight {
                         same_way(x, y, band)
-                            && crate::census::line_overlap(body, x.edge, y.edge, band)
+                            && crate::census::line_overlap(body, x.edge, y.edge, band).is_some()
                     } else {
                         crate::census::curved_overlap(body, x.edge, y.edge, band).is_some()
                     }
@@ -785,10 +826,14 @@ pub(crate) fn tied_vertex_errors<T: geom::StoresFoot>(
                 match settle(x, y, decided, one_carrier) {
                     Settled::Kept(tie) => facts.keep_tie(vertex, tie),
                     Settled::StraightNotOneLine => {}
-                    Settled::Coincident => handed.hand_on(crate::rest_facts::Coincident {
-                        vertex,
-                        edges: crate::census::ordered(x.edge, y.edge),
-                    }),
+                    Settled::Coincident => {
+                        let [a, b] = crate::census::ordered(x.edge, y.edge);
+                        let at = body.linked_vertex_point(vertex, EntityId::Edge(a), "end");
+                        handed.hand_on(crate::rest_facts::SelfTouch {
+                            contact: crate::CensusContact::EdgeEdgeOverlap { a, b },
+                            witness: crate::census::witness(at),
+                        });
+                    }
                     Settled::Refused(cause) => {
                         errors.push(crate::ValidationError::TiedVertexUnread {
                             vertex,
@@ -814,9 +859,9 @@ pub(crate) fn tied_vertex_errors<T: geom::StoresFoot>(
 /// two of a class that holds a recorded vertex are read. Two on one point key
 /// that no record reaches are not
 /// (`work/embedgate/two-vertices-on-one-point-key-keep-no-tie-between-their-sides.md`),
-/// nor a vertex a record ties inside an edge or a face, against that edge or
-/// that face's
+/// nor a vertex a record ties inside a face, against that face
 /// (`work/embedgate/a-vertex-tied-inside-an-edge-or-a-face-keeps-no-tie-with-it.md`).
+/// One tied inside an edge is read against that edge by [`ties_at_feet`].
 ///
 /// **The two vertices' distance** is decided zero at the band, as a record's
 /// is ([`one_place`]): a chain may stand further apart than any record of it.
@@ -826,7 +871,7 @@ pub(crate) fn tied_vertex_errors<T: geom::StoresFoot>(
 /// leaves undecided, or whose sides coincide, is no fact, and a reading of
 /// the question that must be held to one refuses for want of it. The sides
 /// at the point are the census's to refuse
-/// ([`crate::census::sweep_self_touch_points`]), as without this.
+/// (`census::sweep_self_touch_points`), as without this.
 ///
 /// **A lune is not kept**: two open edges whose far ends are one vertex, or
 /// two of one class, are owed their width and not the sagitta at the arm
@@ -871,15 +916,15 @@ pub(crate) fn ties_across<T: Decide>(
                 };
                 for x in &sides[v] {
                     for y in &sides[w] {
-                        // A closed edge's far end is its own near one, and it
-                        // closes no lune.
                         let lune = far(x)
                             .zip(far(y))
-                            .is_none_or(|(a, b)| a != v && b != w && one(a, b));
-                        if lune || !tied(x, y, band) {
-                            continue;
-                        }
-                        let Ok(tie) = read_tie_off(x, y, Some(gap), None, band) else {
+                            .is_none_or(|(a, b)| close_a_lune(v, [a, b], one));
+                        let tie = if lune {
+                            None
+                        } else {
+                            kept_tie(x, y, gap, band)
+                        };
+                        let Some(tie) = tie else {
                             continue;
                         };
                         for at in [v, w] {
@@ -896,6 +941,217 @@ pub(crate) fn ties_across<T: Decide>(
     kept
 }
 
+/// **A tie at a point a record puts inside an edge** ([`ties_at_feet`]): a
+/// vertex of the class the point is one with, the tie, and which of its two
+/// sides leave a point inside their edge, each then a piece of that edge and
+/// not the edge.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct FootTie<T: geom_core::Real> {
+    pub(crate) at: VertexKey,
+    pub(crate) tie: TiedVertex<T>,
+    pub(crate) inside: [bool; 2],
+}
+
+/// One point of a class, with the sides that leave it: a vertex, or a
+/// vertex's foot inside an edge.
+struct Stand<T: geom_core::Real> {
+    at: Point3<T>,
+    foot: bool,
+    sides: Vec<(Leaving<T>, TiePoint)>,
+}
+
+/// **Whether two sides that leave `here` close a lune**: they run to one point,
+/// `one`'s reading, that is not this one. Two that both come back here, as a
+/// closed edge does, close none.
+fn close_a_lune<P: Copy>(here: P, far: [P; 2], one: impl Fn(P, P) -> bool) -> bool {
+    one(far[0], far[1]) && !one(far[0], here)
+}
+
+/// **Every tie between a side at a vertex and a way along an edge a record
+/// ties that vertex inside**, and between the ways along two edges tied so at
+/// one point. An edge has two ways there, each a side as a vertex's are, with
+/// its own tangent, curvature and arm. They are read against every side at
+/// every vertex of the class, as [`ties_across`] reads two vertices': one ray
+/// ([`tied`]), then the parting at the shorter arm less the distance between
+/// the two points ([`read_tie_off`]). Nothing refuses here, and a tie not
+/// decided is not kept.
+///
+/// **The foot is a point of the edge, and the tie is read at that point.** It
+/// is the edge's point nearest the vertex as it is computed, and the side is
+/// the edge's own there. The distance to the vertex is measured from it by
+/// value, decided zero at the band, and counted once against the parting. So
+/// whatever a foot is off by is in the distance: no rate stands in for it.
+/// The side's ray, curvature and arm are all the edge's at that one point, and
+/// a tie carries those alone and no point: its reader stands at the vertex, as
+/// it does at either vertex of a tie across two.
+///
+/// **The angle between the two rays is the reader's**, not given up by the
+/// sagitta here and not decided zero. A vertex `δ` along the edge from where
+/// the two truly touch leaves its foot's ray turned off its own by `δ` times
+/// their relative curvature, `2δ/arm` of the sagitta at the arm, which
+/// [`tied`] admits as it admits any angle below the band there. The question
+/// takes the first derivative it finds at the vertex as a depth and holds that
+/// within ε (`injective::bent`), at a foot as at a vertex.
+///
+/// Between the feet on two edges the distance is foot to foot, so two that
+/// stand within the band of the vertex on two sides of it are read at the
+/// sum. A foot's own two ways leave opposite ways and are no pair.
+///
+/// **A side runs to the next cut**, as the question reads the edge in pieces
+/// ([`crate::clearance::PointTies::cut_points`], which both ask): the next tied
+/// vertex's foot or meeting on it, or its end, at a vertex of the class as at a foot. Which cut
+/// is next is decided at the band along the edge ([`TiedVertexRead::Order`]),
+/// and where it is not, no tie is read of that side. An edge two vertices of
+/// one class rest inside is cut there once, at the first one's foot.
+///
+/// **A lune is not kept** ([`ties_across`]): two sides whose far ends are one
+/// point other than this one. The two ways along a closed edge end at one
+/// vertex. Each is held to its own pair's far ends, so one way may close a
+/// lune with a side and the other not ([`close_a_lune`]).
+pub(crate) fn ties_at_feet<T: Decide>(
+    body: &Body<T>,
+    records: &crate::rest_facts::RecordTies<T>,
+    band: Band,
+) -> Vec<FootTie<T>> {
+    let mut kept = Vec::new();
+    if records.on_edges.is_empty() {
+        return kept;
+    }
+    let ties = crate::clearance::PointTies::of_tied(body, records);
+    let point = |v: VertexKey| body.points.get(body.vertices.get(v)?.point).copied();
+    let foot = |v: VertexKey, e: EdgeKey| {
+        let curve = body.edge(e)?.certified()?;
+        let (t0, t1) = curve.params();
+        curve
+            .carrier()
+            .param_near(point(v)?, geom_core::mid_param(t0, t1))
+    };
+    // Each edge's cuts as the question takes them, each with its parameter;
+    // `None` for an edge one of whose feet does not read.
+    let cuts = |e: EdgeKey| -> Option<Vec<(TiePoint, T)>> {
+        let read = |(at, t): (TiePoint, Option<T>)| {
+            let t = match at {
+                TiePoint::Vertex(v) => foot(v, e)?,
+                TiePoint::Meeting(_) => t?,
+            };
+            Some((at, t))
+        };
+        ties.cut_points(e).into_iter().map(read).collect()
+    };
+    // The side along `he` from its start, or from the cut `from` inside its
+    // edge, to the next cut or the end.
+    let side = |he: HalfEdgeKey, from: Option<TiePoint>| -> Option<(Leaving<T>, TiePoint)> {
+        let e = body.half_edges.get(he)?.edge;
+        let view = body.edge(e)?;
+        let (plus, curve) = (view.record().he_plus == he, view.certified()?);
+        let (t0, t1) = curve.params();
+        let mate = crate::validate::mate(body, he)?;
+        let end = TiePoint::Vertex(body.half_edges.get(mate)?.start);
+        let cuts = cuts(e)?;
+        if cuts.is_empty() {
+            return Some((leaving(body, he)?, end));
+        }
+        let at = match from {
+            Some(from) => cuts.iter().find(|&&(c, _)| ties.one_point(c, from))?.1,
+            None if plus => t0,
+            None => t1,
+        };
+        let speed = curve.carrier().deriv(at).norm();
+        // How `t` lies past `from` the way `he` runs.
+        let order = |t: T, from: T| {
+            let on = if plus { t - from } else { from - t };
+            crate::validate::decide(TiedVertexRead::Order, Margin::of(on * speed), band)
+                .map_err(|e| Undecided::of(e.erased()))
+        };
+        // The points past this one that way, and the nearest of them. A side
+        // whose cuts are not decided in order is not read: no tie of it is kept,
+        // and the question refuses for want of one.
+        let mut ahead = Vec::new();
+        for (to, t) in core::iter::once((end, if plus { t1 } else { t0 })).chain(cuts) {
+            if from.is_some_and(|from| to != end && ties.one_point(to, from)) {
+                continue;
+            }
+            match order(t, at).ok()? {
+                Sign::Positive => ahead.push((to, t)),
+                Sign::Negative => {}
+                Sign::Zero => return None,
+            }
+        }
+        let next = argmin_decided(ahead, |a, b| order(a.1, b.1), FreeOf::Nothing).ok()?;
+        let to = next?;
+        let inside = from.is_some().then_some(at);
+        Some((leaving_from(body, he, inside, Some(to.1))?, to.0))
+    };
+    let tied_inside: BTreeSet<VertexKey> = (records.on_edges.iter())
+        .map(|&(v, _)| ties.class(v))
+        .collect();
+    for at in tied_inside {
+        let here = TiePoint::Vertex(at);
+        let of_class = |v: &VertexKey| ties.class(*v) == at;
+        let mut stands: Vec<Stand<T>> = Vec::new();
+        for v in body.vertices.keys().filter(of_class) {
+            let sides = body.half_edges.iter().filter(|(_, h)| h.start == v);
+            stands.extend(point(v).map(|at| Stand {
+                at,
+                foot: false,
+                sides: sides.filter_map(|(he, _)| side(he, None)).collect(),
+            }));
+        }
+        // Each edge the class rests inside, once: at the point it is cut.
+        let edges: BTreeSet<EdgeKey> = (records.on_edges.iter())
+            .filter(|(v, _)| of_class(v))
+            .map(|&(_, e)| e)
+            .collect();
+        let feet = edges.into_iter().filter_map(|e| {
+            let mut cuts = ties.cut_points(e).into_iter().map(|(at, _)| at);
+            match cuts.find(|&cut| ties.one_point(cut, here))? {
+                TiePoint::Vertex(v) => Some((v, e)),
+                TiePoint::Meeting(_) => None,
+            }
+        });
+        for (v, e) in feet {
+            let read = || {
+                let edge = body.edges.get(e)?;
+                let from = TiePoint::Vertex(v);
+                Some(Stand {
+                    at: body.edge(e)?.certified()?.carrier().eval(foot(v, e)?),
+                    foot: true,
+                    sides: [edge.he_plus, edge.he_minus]
+                        .into_iter()
+                        .filter_map(|he| side(he, Some(from)))
+                        .collect(),
+                })
+            };
+            stands.extend(read());
+        }
+        for (i, a) in stands.iter().enumerate() {
+            // Two vertices' sides are [`ties_across`]'s.
+            for b in stands[i + 1..].iter().filter(|b| a.foot || b.foot) {
+                let Some(gap) = apart(a.at, b.at, band) else {
+                    continue;
+                };
+                for (x, x_far) in &a.sides {
+                    for (y, y_far) in &b.sides {
+                        let far = [*x_far, *y_far];
+                        let lune = close_a_lune(here, far, |a, b| ties.one_point(a, b));
+                        if lune {
+                            continue;
+                        }
+                        if let Some(tie) = kept_tie(x, y, gap, band) {
+                            kept.push(FootTie {
+                                at,
+                                tie,
+                                inside: [a.foot, b.foot],
+                            });
+                        }
+                    }
+                }
+            }
+        }
+    }
+    kept
+}
+
 /// The distance between `v` and `w` where it is decided zero at the band, as
 /// the census decides a recorded pair's; `None` otherwise.
 fn one_place<T: Decide>(body: &Body<T>, v: VertexKey, w: VertexKey, band: Band) -> Option<T> {
@@ -903,9 +1159,30 @@ fn one_place<T: Decide>(body: &Body<T>, v: VertexKey, w: VertexKey, band: Band) 
         let record = body.vertices.get(v)?;
         body.points.get(record.point).copied()
     };
-    let gap = (at(w)? - at(v)?).norm();
+    apart(at(v)?, at(w)?, band)
+}
+
+/// The distance between two points a record puts at one place, where it is
+/// decided zero at the band; `None` otherwise.
+fn apart<T: Decide>(p: Point3<T>, q: Point3<T>, band: Band) -> Option<T> {
+    let gap = (q - p).norm();
     let decided = crate::validate::decide(TiedVertexRead::Gap, Margin::of(gap), band);
     (decided == Ok(Sign::Zero)).then_some(gap)
+}
+
+/// **The tie of two sides whose starts stand `gap` apart**, where they leave
+/// along one ray ([`tied`]) and part decidedly ([`read_tie_off`]); `None`
+/// where they do not, or that is not decided.
+fn kept_tie<T: Decide>(
+    x: &Leaving<T>,
+    y: &Leaving<T>,
+    gap: T,
+    band: Band,
+) -> Option<TiedVertex<T>> {
+    if !tied(x, y, band) {
+        return None;
+    }
+    read_tie_off(x, y, Some(gap), None, band).ok()
 }
 
 #[cfg(test)]
@@ -914,7 +1191,10 @@ mod across_rows;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used)]
 mod rows {
-    use super::{Leaving, Settled, TieGap, TieRefused, read_at_corner, read_tie, settle, tied};
+    use super::{
+        Leaving, Settled, TieGap, TieRefused, leaving_inside, read_at_corner, read_tie, settle,
+        tied,
+    };
     use crate::entity::FaceKey;
     use geom_brep::WedgeEnd;
     use geom_core::interval::Interval;
@@ -966,6 +1246,52 @@ mod rows {
     /// margin there is in band.
     fn in_band() -> f64 {
         0.5 * (band().zero() + band().escalate())
+    }
+
+    /// **At a point inside an edge each half's side runs to the end that
+    /// half walks to**, the half asked for first and the rest of the edge
+    /// behind it, whichever of the two is asked: a point a short way on
+    /// lies along the side's direction, and its extent is that part's, a
+    /// third of the edge or the two thirds left. On a brick's lines and a
+    /// sphere cap's rim. Red if a side of the reversed half runs the
+    /// carrier's way, or is levered over the other part.
+    #[test]
+    fn a_point_inside_an_edge_has_a_side_out_to_each_end_whichever_half_is_asked() {
+        use crate::test_support_fixtures::{brick, sphere_cap};
+        let one = (0.0, 1.0);
+        let block: crate::Body<f64> = brick(one, one, one, Tol::witness());
+        let (cap, _) = sphere_cap(0.5, Tol::witness());
+        let mut kinds = [0, 0];
+        for body in [&block, &cap] {
+            for (key, edge) in body.edges() {
+                let view = body.edge(key).unwrap();
+                let curve = view.certified().unwrap();
+                let (carrier, (t0, t1)) = (curve.carrier(), curve.params());
+                kinds[usize::from(carrier.is_curved())] += 1;
+                let t = t0 + (t1 - t0) / 3.0;
+                let halves = [(edge.he_plus, t1), (edge.he_minus, t0)];
+                for [asked, other] in [halves, [halves[1], halves[0]]] {
+                    let (sides, deriv) = leaving_inside(body, asked.0, t).unwrap();
+                    assert!(
+                        sides[0].dir.dot(deriv) > 0.0,
+                        "{key:?}: along the half asked"
+                    );
+                    for (side, (he, end)) in sides.iter().zip([asked, other]) {
+                        assert_eq!((side.he, side.edge), (he, key));
+                        assert_eq!(side.leaves_edge_start(), he == edge.he_plus);
+                        let on = carrier.eval(t + (end - t) * 1e-3) - carrier.eval(t);
+                        assert!(
+                            on.dot(side.dir) > 0.999 * on.norm(),
+                            "{key:?}, {he:?}: runs to its own end"
+                        );
+                        let part = geom_brep::edge_extent_inf(carrier, t.min(end), t.max(end));
+                        assert_eq!(side.extent.length(), part.length(), "{key:?}, {he:?}");
+                    }
+                    assert_ne!(sides[0].extent.length(), sides[1].extent.length());
+                }
+            }
+        }
+        assert!(kinds[0] > 0 && kinds[1] > 0, "lines and arcs: {kinds:?}");
     }
 
     /// **A small decided angle is no tie; one inside the band is.** Two

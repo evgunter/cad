@@ -2,8 +2,9 @@
 id: step-export-refusals-say-metres-and-carry-their-lever-as-prose
 kind: issue
 title: step-export's refusals format metres themselves and carry their lever as prose: the census after the failure value's first unit
-status: open
+status: closed
 opened: 2026-12-13
+closed: 2026-12-24
 priority: P2
 cost: M
 refs: [a-failure-reads-in-kernel-vocabulary]
@@ -52,3 +53,7 @@ decision's closed lever set), and have `editor-core` resolve the levers
 (`NodeError::failure`). `scripts/gates/told-quantity-fields.uncovered`
 lists the crate until its number arms are done (TOLD's
 `patherror-display-renders-float-noise`, step 3, is the number half).
+
+## Closed (2026-12-24, tracker clean-up): merged into `step-import-refusals-say-metres-and-carry-their-lever-as-prose`
+
+One production line, which goes with the reader's four.

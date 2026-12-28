@@ -2,8 +2,8 @@
 //! coaxial by reading one pair of variables.
 //!
 //! Two rings, each a rectangle revolved a full turn about the profile's
-//! `y` heading through the point `(ax, ay)`, both revolves' `axis_through`
-//! slots reading the document variables `ax` and `ay`. The first ring is
+//! `y` axis slid by `(ax, ay)`, both revolves' axis lines reading the
+//! document variables `ax` and `ay`. The first ring is
 //! `ρ ∈ [1/4, 1/2]`, `y ∈ [0, 1]`; the second, the same radii over
 //! `y ∈ [1, 3/2]`, stands where it is in the first's space, on its top.
 //! The two are unioned: the union glues the second's base to the first's
@@ -53,8 +53,12 @@ fn ring(r: &mut Recorder, [lo, hi]: [[Formula; 2]; 2]) -> RecipeNodeId {
     let var = |name| Formula::named(VarName::from_static(name), Dimension::Length);
     r.insert(Node::Revolve {
         profile: profile.into(),
-        axis_through: [var("ax"), var("ay")],
-        axis_heading: crate::fixture::along_y(),
+        axis: editor_core::Pose2Def::moved(
+            editor_core::SketchAxis::X,
+            [var("ax"), var("ay")],
+            crate::fixture::along_y(),
+        )
+        .into(),
         angle: ang(std::f64::consts::TAU),
     })
 }

@@ -182,7 +182,7 @@ fn a_turn_across_two_points_is_right_at_the_end_of_the_common_run() {
             wrong += usize::from(wrong_side(got));
         }
         if let Ok(got) = ray.turn(
-            (LinkRead::Wedge.key(), LinkRead::WedgeStraddle.key()),
+            (LinkRead::Wedge, LinkRead::WedgeStraddle),
             m,
             probe,
             Reading::apart(band, 0.5 * g),

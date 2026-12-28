@@ -6,6 +6,7 @@ status: open
 opened: 2026-10-06
 priority: P3
 refs: [limb3-carrier-ends-read-at-f64-points]
+cost: M
 ---
 
 

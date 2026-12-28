@@ -4,6 +4,8 @@ kind: issue
 title: A flush union of two cubes built 700 units out does not build at Interval at eps 1e-12: the Boolean escalates at bool_contact_edge on an enclosure 1.5e-12 wide
 status: open
 opened: 2026-11-23
+priority: P2
+cost: M
 ---
 
 
@@ -111,3 +113,5 @@ It is still a refusal and closer to building: its enclosure narrowed
 from 1.36e-12 to 1.02e-12 against a zero band of 1e-12. Why the
 insertion passes was inferred from the planes, not traced. The row's
 pin now names the check and its predicate, not the stage or the digits.
+
+- 2026-12-24 — P2, cost M, where it had no band: a plain union that builds at `f64` refuses at `Interval` at the tightest ε, and a sweep row is pinned red on it.
