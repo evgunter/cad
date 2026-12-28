@@ -536,3 +536,10 @@ withdraws them: 18 s and 9 s were read at opt 2 and ε 1e-6, 368 s and 507 s at
 opt 0 and ε 1e-9. Like for like (opt 0, 1e-9, local), PR 10641 takes the tee
 from 366 s to 129 s and the shaft from 495 s to 242 s. A hosted probe of
 1a2657b75ab at opt 1 is out, to set against 91 s and 126 s on 6a622d532e2.
+
+14:39Z. Closure, not the gate, found a red of reach's own on 409a6dbcbdb:
+`refusal_concision_chains::every_blend_detail_renders_within_the_budget` reads
+the blend's source for each refusal's words, and `GrownBand::of` raised three
+through a closure. Written out at their raise sites, on top of the merge with
+main 57dae86f478. The gate runs no `editor-core` row for a diff of `sweep`
+and `geom-brep` alone, so a blend PR runs `refusal_concision` by hand.
