@@ -390,12 +390,19 @@ fn parts() -> Vec<Part> {
 }
 
 fn body<T: Decide + topo::AtRestPolicy>(profile: &[(f64, f64, f64)]) -> RevolvedBody<T> {
+    turned(profile, sweep::Revolution::Full)
+}
+
+fn turned<T: Decide + topo::AtRestPolicy>(
+    profile: &[(f64, f64, f64)],
+    turn: sweep::Revolution<T>,
+) -> RevolvedBody<T> {
     keyed::revolved_about_y_at(
         profile
             .iter()
             .map(|&(x, y, b)| (Point2::new(T::from_f64(x), T::from_f64(y)), T::from_f64(b)))
             .collect(),
-        sweep::Revolution::Full,
+        turn,
         tol(),
     )
 }
@@ -589,6 +596,24 @@ fn too_wide(e: &BlendError) -> Option<Vec<Indeterminate>> {
     causes.filter(|causes| causes.iter().all(narrow))
 }
 
+/// Whether a part stands down at `Interval`: below `ε = 1e-11` its blend
+/// `got` may refuse on enclosures alone ([`too_wide`]), which are named.
+fn stands_down(name: &str, verb: Verb, got: Result<Blended<Interval>, BlendError>) -> bool {
+    let causes = match got {
+        Err(e) if tol().eps() < 1e-11 => too_wide(&e),
+        _ => None,
+    };
+    let Some(causes) = causes else {
+        return false;
+    };
+    let read: Vec<_> = causes.iter().map(|c| c.margin).collect();
+    test_utils::vacuity::stood_down(
+        &format!("{name}, {verb:?} at Interval, eps {}", tol().eps()),
+        &format!("that its rims blend in one call: enclosures too wide, {read:?}"),
+    );
+    true
+}
+
 /// Every part at `Interval`. Below `ε = 1e-11` an enclosure can be wider
 /// than the band's zero threshold. The blend then refuses, typed, on what
 /// it cannot decide, and that part stands down, named with the enclosures
@@ -602,15 +627,8 @@ fn each_part_at_interval(verb: Verb) {
             .iter()
             .map(|&(i, _)| source.one_edge_rim(0, i))
             .collect();
-        if tol().eps() < 1e-11
-            && let Err(e) = blended(&source.body, &rims, verb, 0.04)
-            && let Some(causes) = too_wide(&e)
-        {
-            let read: Vec<_> = causes.iter().map(|c| c.margin).collect();
-            test_utils::vacuity::stood_down(
-                &format!("{}, {verb:?} at Interval, eps {}", part.name, tol().eps()),
-                &format!("that its rims blend in one call: enclosures too wide, {read:?}"),
-            );
+        let got = blended(&source.body, &rims, verb, 0.04);
+        if stands_down(part.name, verb, got) {
             continue;
         }
         builds::<Interval>(&part, &part.corners, verb, 0.04);
@@ -767,14 +785,22 @@ fn a_flattened_chamfer_builds_at_interval() {
     flattened_builds::<Interval>(|_| ());
 }
 
+/// The size an open rim is blended at.
+fn open_size(verb: Verb) -> f64 {
+    match verb {
+        Verb::Fillet => 0.08,
+        Verb::Chamfer => 0.07,
+    }
+}
+
 /// The rims of `part` in one call, on the full revolve and on the partial
 /// one through each of `sweeps`, where each is cut off at two flat faces
 /// through its axis: the partial holds its share of the full.
 fn cut_off<T: crate::blend_partial_revolve_rims::Scalar>(part: &Part, verb: Verb, sweeps: &[f64]) {
     use crate::blend_partial_revolve_rims::{Verb as Open, row};
     let (open, size) = match verb {
-        Verb::Fillet => (Open::Fillet, 0.08),
-        Verb::Chamfer => (Open::Chamfer, 0.07),
+        Verb::Fillet => (Open::Fillet, open_size(verb)),
+        Verb::Chamfer => (Open::Chamfer, open_size(verb)),
     };
     let corners: Vec<usize> = part.corners.iter().map(|&(i, _)| i).collect();
     row::<T>(part.name, open, &part.profile, &corners, size, sweeps);
@@ -812,16 +838,36 @@ fn a_flattened_chamfers_open_rim_holds_its_share() {
     }
 }
 
-/// One torus part each verb, and one plane and one cylinder band.
+/// One torus part each verb, and one plane and one cylinder band, where
+/// neither the whole rims nor the open ones stand down ([`stands_down`]).
 #[test]
 fn an_open_rim_holds_its_share_at_interval() {
-    let groove = &parts()[3];
-    for verb in VERBS {
-        cut_off::<Interval>(groove, verb, &[0.5]);
+    use sweep::Revolution::{Full, Partial};
+    let groove = || parts().swap_remove(3);
+    let flat = |k| flattened().swap_remove(k).0;
+    let mut built = [0, 0];
+    for (part, verb, sweep) in [
+        (groove(), Verb::Fillet, 0.5),
+        (groove(), Verb::Chamfer, 0.5),
+        (flat(0), Verb::Chamfer, 4.0),
+        (flat(3), Verb::Chamfer, 4.0),
+    ] {
+        let size = open_size(verb);
+        let down = [Full, Partial(geom_core::Real::from_f64(sweep))].map(|turn| {
+            let source = turned::<Interval>(&part.profile, turn);
+            let rims: Vec<EdgeKey> = part
+                .corners
+                .iter()
+                .map(|&(i, _)| source.rim_seed(0, i))
+                .collect();
+            stands_down(part.name, verb, blended(&source.body, &rims, verb, size))
+        });
+        if down == [false, false] {
+            cut_off::<Interval>(&part, verb, &[sweep]);
+            built[usize::from(matches!(verb, Verb::Chamfer))] += 1;
+        }
     }
-    for k in [0, 3] {
-        cut_off::<Interval>(&flattened()[k].0, Verb::Chamfer, &[4.0]);
-    }
+    assert!(built[0] > 0 && built[1] > 0, "each verb builds: {built:?}");
 }
 
 /// A quarter turn of a solid whose flat top meets, at the radius 1.5, the

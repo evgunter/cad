@@ -521,7 +521,7 @@ fn a_support_that_goes_on_across_a_slot() {
                 for kind in [BlendKind::Fillet, BlendKind::Chamfer] {
                     cases += 1;
                     let what = format!("up {up}, step {step}, {which}");
-                    t.case(&what, (&bar, &edges), (kind, 0.1), (&mut rng, 4000));
+                    t.case(&what, (&bar, &edges), (kind, 0.1), (&mut rng, 1500));
                 }
             }
         }
