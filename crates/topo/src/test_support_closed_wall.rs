@@ -683,11 +683,6 @@ pub fn barrel_solid_with_a_pocket(
     body
 }
 
-/// `wall` with its channels exchanged: closed in `v`, its normal inward.
-pub(crate) fn exchanged(wall: &NurbsSurface<f64>) -> NurbsSurface<f64> {
-    wall.transposed()
-}
-
 /// `wall` under the weights `at` gives for a control point's place `(i, j)`.
 ///
 /// # Panics
