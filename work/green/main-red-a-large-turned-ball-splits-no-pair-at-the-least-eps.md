@@ -5,7 +5,7 @@ title: main red: large_turned_balls_are_read_at_their_own_radius finds no ball t
 status: closed
 opened: 2026-12-27
 closed: 2026-12-28
-pr: 0
+pr: 12026
 priority: P1
 cost: E
 ---
@@ -36,7 +36,7 @@ The row has a ball that splits at the least ε, or shows by other means that the
 reading is given the ball's own radius; and it turns red when the reading is
 given the radius 1.
 
-## Closed (PR 0)
+## Closed (PR 12026)
 
 The gap is stated and no longer left to rounding.
 `topo`'s `clearance::one_chart_rows::a_meridians_rows_are_conceded_at_the_spheres_own_radius`

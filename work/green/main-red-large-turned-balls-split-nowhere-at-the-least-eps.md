@@ -5,7 +5,7 @@ title: main red: at the least ε no large turned ball splits a pair, and the row
 status: closed
 opened: 2026-12-27
 closed: 2026-12-28
-pr: 0
+pr: 12026
 priority: P1
 cost: E
 ---
@@ -21,7 +21,7 @@ wrong in the reading.
 
 **Closes when** the row finds a split at the least ε again, or asks for the radius in a way that rounding does not move.
 
-## Closed (PR 0)
+## Closed (PR 12026)
 
 The gap is stated and no longer left to rounding.
 `topo`'s `clearance::one_chart_rows::a_meridians_rows_are_conceded_at_the_spheres_own_radius`
