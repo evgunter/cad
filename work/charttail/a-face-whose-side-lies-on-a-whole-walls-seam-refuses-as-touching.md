@@ -24,3 +24,5 @@ It is a refusal, never a wrong answer. P1 as verb breadth past the everyday shap
 - The wall read as the band it is against any other face: in the chart, the slab between its sides across the channel, which against one copy of the other face is the wall's rectangle widened along the channel past that copy's hull. The region walk then never meets the wall's seam sides. Rings are read by their areas, wherever drawn, so widening the outer moves nothing else. This is a reading of its own beside `band_overlap`, which needs both faces to be bands.
 - The topology: an edge both of whose uses are the face is a seam (`cell_region.rs`, `region.rs`, `torus_region.rs` read it so), and the walk could leave such an edge out of the face's outline. The chart polygon then no longer closes, so this is the larger change.
 
+
+The same class holds for a wall short of a period by a real gap (1e-4 m) drawn from the same seam as a whole wall and overlapping it across: it refuses `TouchingBoundary` too (found by the review of PR 11831).
