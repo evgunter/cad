@@ -258,8 +258,8 @@ fn divide_asked<T: Decide + crate::props::AtRestPolicy>(
         edges: Vec::new(),
     };
     let mut records = contacts;
-    // The touches read since the last link: a link moves the passes that a
-    // reading reads.
+    // The touches read since the last link. A link moves the passes that a reading reads,
+    // so what stood before it is read again: its answer was of loops that are gone.
     let mut stands: BTreeSet<Touch> = BTreeSet::new();
     while let Some(touch) = next_touch(body, &records, &asked, &stands) {
         let Touch { face, cells } = touch;

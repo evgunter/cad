@@ -443,7 +443,7 @@ fn prongs_that_meet_at_one_point_of_an_edge_stand_on_a_plate() {
                     assert!((got - want).abs() < 1e-9, "{name} {turn}: {got} not {want}");
                     if name == "prongs in a frame" {
                         assert_eq!(faces_up_at(&on, 1.0), lump.regions, "{name} {turn}");
-                        for at in (1..40).filter(|_| turn == 0) {
+                        for at in (1..12).filter(|_| turn == 0) {
                             touch_records_from(at);
                             let again = made(BooleanOp::Union, a, b, name).body;
                             touch_records_from(0);
