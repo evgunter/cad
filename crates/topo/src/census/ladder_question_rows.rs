@@ -288,12 +288,14 @@ fn two_edges_wedges_record_what_every_member_records() {
         let [next, own] = turns.map(ray);
         let middle = 0.5 * (turns[0].0 + turns[1].0);
         Wedge {
+            key: EdgeKey::default(),
             axis: Vec3::unit_z(),
             own,
             next,
             inside: ray((middle, (0.0, 0.0, 0.0))),
             length,
             arm: T::one(),
+            error: None,
         }
     }
     fn read<T: AtRestPolicy>(p: T, pairs: &[[Turns; 2]]) -> Option<bool> {
