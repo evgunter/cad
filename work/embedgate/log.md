@@ -2970,3 +2970,5 @@ Since main asks an edge's rest at `f64` (PR 10220), bodies that finish on the ga
 2026-12-28 16:58Z **PR 12044, main's red slow row** (a rim's fact read off the axis its corner leans on; M, head c7e1312c34a, main d050351e01e): read, single review sent to the host, ahead of PR 12043's at the lock. PR 12043's review runs since 16:51Z.
 
 2026-12-28 17:00Z **PR 10500 is in the gate** (b0a9fb2fceb): two vertices on one point key are tied as a recorded pair is; DESIGN's *Not yet* on shared keys goes with its row. **PR 10438's MAJOR** is mended by reading a declined corner once more in the finest cell the walk cuts, and refusing for good where that declines too. The lost drum and ring pair: certified at 453e3d8af17, refused at 5963d208006, 26 merges between.
+
+2026-12-28 17:01Z **The point-key tie unit is done by PR 10500**; what's left is rows only (four unions tangent to a steep hole's rim, freed), one small PR into the gate, own read. **Tier 3′ and an edge lying in a face:** a half-radius drum inside the rim refuses `Degenerate` all 16 ways, but its floor lies on the face too; the blade decides. **PR 10175** builds since 16:38Z, no results yet.
