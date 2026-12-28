@@ -220,7 +220,7 @@ fn walls_either_side_of_bs_cut(body: &Body<f64>, t_b: f64) -> bool {
             let Ok(geom::Surface::Cylinder { radius, .. }) = body.get_surface(surface) else {
                 continue;
             };
-            let inner = *radius < 1.5;
+            let inner = radius.get() < 1.5;
             for k in 0..=200 {
                 let p = c.carrier().eval(t0 + (t1 - t0) * f64::from(k) / 200.0);
                 let over = p.z - p.y * t_b.tan();

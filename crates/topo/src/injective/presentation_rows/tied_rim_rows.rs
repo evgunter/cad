@@ -247,15 +247,16 @@ fn two_walls_touching_along_the_ruling_are_never_parted_at_the_tie() {
     }
 }
 
-/// **With no tie, with a tie that puts the rims the other way, and with the
-/// rims within the band of each other, nothing is parted.** Red if the rims'
-/// bends are read against no fact, or not decided past the band.
+/// **With no tie, with a tie that puts the rims the other way, and with rims
+/// that bend alike, nothing is parted.** Red if the rims' bends are read
+/// against no fact, or a bend of no sign is taken for one.
+///
+/// How little the rims bend apart is no matter: their bends' difference is
+/// read for its sign alone ([`sides_parted`]). Rims a ten-thousandth apart in
+/// radius are parted under the tie that has their way and not under the other,
+/// and rims half of ε apart are not parted under the other either.
 #[test]
 fn a_rim_corner_is_parted_by_no_tie_but_its_own() {
-    let near = Second {
-        radius: 1.0 + 0.5 * band().zero(),
-        past: -1.0,
-    };
     let [wide, small] = SIZES;
     for (second, s) in [(OUTSIDE, wide), (ROUND, small), (INSIDE, wide)] {
         let made = || pair(second, 1.0, APART, Ruling::Onto);
@@ -263,9 +264,23 @@ fn a_rim_corner_is_parted_by_no_tie_but_its_own() {
         let turned = made().tied(RIMS, -second.parting());
         assert_eq!(turned.certified(s), [false; 2], "{second:?}, {s}: turned");
     }
-    for s in SIZES {
-        let p = pair(near, 1.0, APART, Ruling::Onto).tied(RIMS, 1.0);
-        assert_eq!(p.certified(s), [false; 2], "{s}: within the band");
+    // The first's own radius but for `by`: past it the second's rim stands
+    // along `+x` of the first's, and short of it along `−x`.
+    let by = |by: f64, tie: f64| {
+        let second = Second {
+            radius: 1.0 + by,
+            past: -1.0,
+        };
+        let p = pair(second, 1.0, APART, Ruling::Onto).tied(RIMS, tie);
+        SIZES.map(|s| p.certified(s))
+    };
+    for way in [1.0, -1.0] {
+        assert_eq!(by(way * 1e-4, way)[1], [true; 2], "{way}: its own way");
+        for apart in [1e-4, 0.5 * band().zero()] {
+            let read = by(way * apart, -way);
+            assert_eq!(read, [[false; 2]; 2], "{way}, {apart}: the other way");
+        }
+        assert_eq!(by(0.0, way), [[false; 2]; 2], "{way}: alike");
     }
 }
 
