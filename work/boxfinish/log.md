@@ -8795,7 +8795,7 @@ Nothing new is begun. What the lanes hold lands, and then the track closes.
 - **PRs 11316 and 11337 (BORDERS):** all 135 names that change are right now, at most 2 were before, and none is lost. BORDERS has not answered. They land as ours at 12:00Z.
 - The P0 of an edge's pieces: it is the rims' arm that misses in use, and not the helix as first said. Twelve more places that form a bound to nearest are one row for BOXWIDTH, read and not run.
 
-## 2026-12-28 08:45Z — the gate, a review, and BORDERS' pair
+## 2026-12-28 08:36Z — the gate, a review, and BORDERS' pair
 
 - **Landed: PR 12002.** Two solids that touch on record are no longer asked whose extents reach further, so a block that slides past the end of the part it rests on certifies in one leaf. First of the three that lead to the switch's deletion.
 - **PR 11988 (main's red ball, ours) has a MAJOR.** The least bend at a point is taken over every face whose *box* holds the point. A cone that touches nothing there, with its axis through the point, takes the reach to zero, and three of six operations that main builds refuse. Only the faces that the point is placed on count, from here on. The reviewer drew 1,808 poses for wrong bodies and found none.

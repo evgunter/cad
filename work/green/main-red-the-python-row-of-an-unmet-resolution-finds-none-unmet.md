@@ -9,6 +9,7 @@ cost: E
 ---
 
 
+
 `crates/pncad-py/tests/test_validate.py`,
 `TestGateAndMeasureInOneQuadrature::test_an_unmet_resolution_answers_its_bracket_inside_the_box`.
 The child process ends in `AttributeError: 'ValidationError' object has no attribute 'stop'`,
