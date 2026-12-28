@@ -147,7 +147,7 @@ impl Behind {
     /// whatever the two values are. `None` else.
     ///
     /// That `line`'s enclosure reaches across `rect`, and so cuts nothing off
-    /// it ([`Uncut`]), is not enough: some of the cell is behind the line
+    /// it ([`CutsNothing`]), is not enough: some of the cell is behind the line
     /// at the values inside, and a part of the face past a line facing it may be
     /// there.
     pub(super) fn of(
@@ -191,12 +191,12 @@ impl Behind {
 /// only [`Behind`] tells. So such a side names nothing that the pair shares, and no
 /// other side is run on to it.
 #[derive(Clone, Copy, Debug)]
-pub(super) struct Uncut {
+pub(super) struct CutsNothing {
     side: Side,
     line: Interval,
 }
 
-impl Uncut {
+impl CutsNothing {
     /// The one door: `line`, with the face on `side` of it, in the cell `rect`.
     pub(super) fn of(side: Side, line: Interval, rect: ChartRect) -> Option<Self> {
         let (lo, hi) = side.axis().of(rect);

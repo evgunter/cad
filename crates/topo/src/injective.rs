@@ -1255,7 +1255,7 @@ pub(crate) mod near_run;
 mod one_run;
 mod quadric;
 mod wall_row;
-use joint::{Behind, CornerAt, Cover, EmptyCell, JointEnd, Stretch, Uncut};
+use joint::{Behind, CornerAt, Cover, CutsNothing, EmptyCell, JointEnd, Stretch};
 use one_run::{StraightRun, straight_run};
 
 /// **A loop's row**: an index into [`Boundary::edges`], and whether the
@@ -10075,13 +10075,13 @@ fn present_chart<'a>(
         }
         c.behind = behind(c.side, c.at);
         // Without that proof the line may still bound the rectangle where it cuts
-        // nothing off the cell ([`Uncut`]), and nothing the pair shares is on it.
+        // nothing off the cell ([`CutsNothing`]), and nothing the pair shares is on it.
         let shared = c.edges.iter().any(|&ei| {
             let ends = b.edges.get(ei).map(|e| e.ends);
             near_edges.contains(&ei)
                 || ends.is_none_or(|ends| ends.iter().any(|v| near_vertices.contains(v)))
         });
-        match (c.behind, Uncut::of(c.side, c.at, rect)) {
+        match (c.behind, CutsNothing::of(c.side, c.at, rect)) {
             (Some(behind), _) => behind.clip(&mut x, &mut y),
             (None, Some(uncut)) if !shared => uncut.widen(&mut x, &mut y),
             _ => return Err(Unpresented::Local(None)),
@@ -32724,7 +32724,7 @@ mod presentation_rows {
     }
 
     /// **A line that cuts nothing off a cell needs nothing of the line facing
-    /// it, unless the pair shares it** ([`Uncut`], [`Behind`]): a rectangle a tenth
+    /// it, unless the pair shares it** ([`CutsNothing`], [`Behind`]): a rectangle a tenth
     /// high, its low side enclosed `0..0.2` and its high one `0..0.3`, in a cell
     /// inside both. Neither can be told to lie past the other, and the whole cell is
     /// presented. With either shared it is not: which side of that edge the cell's
