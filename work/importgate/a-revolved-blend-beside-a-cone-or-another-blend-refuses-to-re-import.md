@@ -35,6 +35,12 @@ The Klein bottle's bulb is the first: edge #74 of its file, the circle at
 z = 2.4429 of radius 0.3118 between the flare's cone and the neck blend's
 torus (ring 0.55, tube 0.275).
 
+A fillet against a torus wall is the second too (PR 10369): a half-round
+groove of tube 0.3 in a flat, its rim filleted at 0.05, touches the groove's
+wall along a circle.
+`crates/step-import/tests/verbs_chamfer_roundtrip.rs`
+(`a_grooves_blends_round_trip_through_step`) holds its round trip.
+
 ## Why
 
 `coaxial_arm` in `crates/geom-brep/src/pair_section.rs` names the kinds that

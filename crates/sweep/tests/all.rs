@@ -69,6 +69,8 @@ mod a_ball_beside_a_lemon_unites;
 mod a_ball_cut_from_a_cone_beside_its_apex;
 #[path = "a_ball_resting_at_a_point_builds_its_closed_forms.rs"]
 mod a_ball_resting_at_a_point_builds_its_closed_forms;
+#[path = "a_bands_edges_read_as_its_description_says.rs"]
+mod a_bands_edges_read_as_its_description_says;
 #[path = "a_bar_tangent_to_a_pipe_is_read_at_its_horns.rs"]
 mod a_bar_tangent_to_a_pipe_is_read_at_its_horns;
 #[path = "a_barrel_standing_on_a_slanted_plane.rs"]
@@ -339,6 +341,8 @@ mod a_ray_beside_a_shallow_spiric_edge_is_read_by_the_span_walk;
 mod a_ray_meets_a_curved_edge_once_for_both_faces;
 #[path = "a_ray_past_an_arc_leaves_no_belly_open.rs"]
 mod a_ray_past_an_arc_leaves_no_belly_open;
+#[path = "a_reach_holds_every_point_its_blend_changes.rs"]
+mod a_reach_holds_every_point_its_blend_changes;
 #[path = "a_recorded_line_in_a_face_is_confirmed_with_its_sides.rs"]
 mod a_recorded_line_in_a_face_is_confirmed_with_its_sides;
 #[path = "a_reflex_corner_on_a_cells_side.rs"]
@@ -433,6 +437,8 @@ mod a_split_operand_does_not_finish;
 mod a_split_reads_which_piece_of_a_ring_holds_the_outer_loop;
 #[path = "a_split_through_a_wrap_edges_vertex.rs"]
 mod a_split_through_a_wrap_edges_vertex;
+#[path = "a_square_cornered_loft_is_read_at_its_corners.rs"]
+mod a_square_cornered_loft_is_read_at_its_corners;
 #[path = "a_swaying_loft_corner_meters.rs"]
 mod a_swaying_loft_corner_meters;
 #[path = "a_sweep_keeps_the_frame_it_is_handed.rs"]
@@ -447,6 +453,8 @@ mod a_tangent_arc_at_other_boolean_vertices;
 mod a_tangent_joint_on_near_concentric_carriers;
 #[path = "a_thin_cap_keeps_its_digits.rs"]
 mod a_thin_cap_keeps_its_digits;
+#[path = "a_thin_curved_wedge_meets_what_stands_in_its_band.rs"]
+mod a_thin_curved_wedge_meets_what_stands_in_its_band;
 #[path = "a_thin_plate_off_a_lofted_wall_settles_its_questions.rs"]
 mod a_thin_plate_off_a_lofted_wall_settles_its_questions;
 #[path = "a_thin_plug_in_a_pipes_wall_is_read.rs"]
@@ -531,6 +539,8 @@ mod an_arc_rim_picks_the_row_it_lies_on;
 mod an_arc_tangent_at_a_boolean_vertex;
 #[path = "an_arcs_sweep_structure_is_certified_for_every_member.rs"]
 mod an_arcs_sweep_structure_is_certified_for_every_member;
+#[path = "an_edge_into_a_corner_is_kept_as_a_fact.rs"]
+mod an_edge_into_a_corner_is_kept_as_a_fact;
 #[path = "an_edge_join_over_a_box_joins_by_what_its_witness_joins_by.rs"]
 mod an_edge_join_over_a_box_joins_by_what_its_witness_joins_by;
 #[path = "an_edge_on_a_ruling_lying_in_its_own_face.rs"]
@@ -617,6 +627,8 @@ mod carved_sphere_operand;
 mod cell_region_bodies;
 #[path = "clearance_reads_an_iso_bounded_wall.rs"]
 mod clearance_reads_an_iso_bounded_wall;
+#[path = "coaxial_blends.rs"]
+mod coaxial_blends;
 #[path = "coaxial_cylinders_end_to_end_off_axis.rs"]
 mod coaxial_cylinders_end_to_end_off_axis;
 #[path = "cone_join_lane.rs"]
@@ -1884,8 +1896,8 @@ mod a_moved_body_keeps_its_verdict;
 mod a_moved_gather_moves_what_its_arrivals_kept;
 #[path = "a_near_right_angle_drum_pair.rs"]
 mod a_near_right_angle_drum_pair;
-#[path = "a_notched_plate_over_a_family_ends_at_its_pairs.rs"]
-mod a_notched_plate_over_a_family_ends_at_its_pairs;
+#[path = "a_notched_plate_over_a_wide_family_is_embedded.rs"]
+mod a_notched_plate_over_a_wide_family_is_embedded;
 #[path = "a_revolved_wall_arc_join_reads_its_reach.rs"]
 mod a_revolved_wall_arc_join_reads_its_reach;
 #[path = "a_seam_inside_a_face_is_no_boundary_of_it.rs"]
@@ -1981,6 +1993,8 @@ mod a_curved_pinned_wall_cut_at_its_rim_holds_its_volume;
 mod a_cut_spheroids_body_is_measured;
 #[path = "a_finished_body_reads_no_cover_short_of_its_points.rs"]
 mod a_finished_body_reads_no_cover_short_of_its_points;
+#[path = "a_general_edge_is_judged_by_its_growth.rs"]
+mod a_general_edge_is_judged_by_its_growth;
 #[path = "a_loop_round_its_wall_bounds_no_chart_region.rs"]
 mod a_loop_round_its_wall_bounds_no_chart_region;
 #[path = "a_loops_lift_runs_through_its_poles.rs"]
