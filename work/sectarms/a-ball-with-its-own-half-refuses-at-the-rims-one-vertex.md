@@ -53,3 +53,11 @@ without that PR:
 A quarter of a torus with the rest of that torus (the bite of
 `a_bite_out_of_a_torus_unites_again`) refuses its difference and its meet
 as `CoincidentShell` too.
+
+## On main at 17b15543f9c, 2026-12-28
+
+At c = −0.4, poled on y or on z, at the three ε, six of the twelve refuse, all
+`CurvedBooleanUnsupported`: those of the first list above. The three that
+refused `CoincidentShell` now answer: the ball united with its far half is the
+ball, the far half less the ball is empty, and the two meet in the far half. At
+c = 0 and 0.3 all twelve build at the right volume.
