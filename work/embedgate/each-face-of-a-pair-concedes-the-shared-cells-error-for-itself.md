@@ -2,9 +2,10 @@
 id: each-face-of-a-pair-concedes-the-shared-cells-error-for-itself
 kind: issue
 title: Each face of a pair concedes the shared vertex's or edge's error for itself, where the text holds it once
-status: open
+status: closed
 opened: 2026-12-24
 priority: P2
+closed: 2026-12-28
 ---
 
 
@@ -39,6 +40,12 @@ So holding the two as one spread within ε changes no pair and no body there.
 
 **A side on a shared edge is not read by value**: it is zero because the plane is built through that edge (`On::holds`). Its value was read here all the same. It passes ε in four fast tests at 1e-12, in enclosures widened by coordinates far from the origin, and in one slow test at 1e-9, where the side's line is read on past the edge's end (0.9 ε at the end itself). So the one spread has to be asked of the zeros that are read by value, and not of these.
 
-## Next
+## Fixed
 
-Hold the two faces' zeros at one spread within ε, across the separator, where both are read by value. It is a tightening that changes no body counted.
+2026-12-28. A side on an edge that the plane is built through is read by value after all. The paragraph above held against it that four fast tests and a slow one pass ε so. In the four the enclosure is wide, and what tier 3 recorded of the two sides decides them; and pairs that main parts another way first are not asked.
+
+- **Every zero under a separator is read by its value**, whatever it was taken for zero by, and the spread of the two is held to one ε (`one_spread`). Where the values do not decide, the sum of tier 3's recorded residuals does. This refuses two planes each slipped 0.95 ε off their shared edge into each other, which the separator's membership passed: a wedge of any slope, and a groove's leaning end wall. They are refused at once (`slipped_apart`).
+- **At a tied vertex**, how far the two sides miss the vertex toward each other along the parting is added to the two distances already summed (`TiedSide::short`).
+- **Beside a tangent contact**, the side's own place off the carrier is added to the depth (`contact_depth`, `corner_depth`).
+
+*Not covered*: a curved edge's graph (`two-faces-off-a-curved-edges-graph-concede-its-error-each`), and a spline wall's own row, where `wall_row` concedes ε for the row beside what a corner of the wall concedes at order two. The cylinder a rim sweeps (`rim_cylinder_read`, on the gate, PR 10468) concedes each rim's place at the vertex for itself, up to 1.98 ε, and is owed this rule when the two branches meet.

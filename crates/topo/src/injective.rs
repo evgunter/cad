@@ -394,15 +394,21 @@
 //! carrier arm reads every zero side ([`sign_on`]): so beside that side
 //! the sign proved is the departure's. The concession is relative to the
 //! carrier arm's: there one face is the separator, and a point within
-//! `zero` of it goes unread; here the edge may lie up to `zero` off the
-//! plane on either face's side, so the two faces may meet unread within
-//! up to `2·zero` over the sum of the sines they leave the plane at.
+//! `zero` of it goes unread; here each face's image of the edge may lie up
+//! to `zero` off the plane, either way, and the two are one of the other
+//! within `zero` across it (below).
+//!
+//! **Whatever a zero is read by, the two faces' images of what they share are
+//! held to one `zero` of each other** across the separator ([`one_spread`]).
+//! So two faces that meet unread do so within `zero` over the sum of the sines
+//! they leave the separator at, and not twice that. *Not yet*: under a curved
+//! edge's graph, where no such spread is read.
 //!
 //! The second-order arm reads the zero on the separator, or the two tied
 //! curves meeting, to the band ([`curving`], [`tied_parted`] with
 //! [`tied_curve`], [`lens_parts`]); the first-order rate the faces leave
 //! at is not conceded but read, and what it lets the two cross beside the
-//! contact is the depth below. On one side of the tie's plane
+//! contact is the depth below, to which the zero's own place is added. On one side of the tie's plane
 //! ([`tied_parted`]'s crease), which reads no separator, the two tied
 //! sides' places at the bridge's slice `s*` are ordered by the same two
 //! readings (steps 3 and 4). The bridge holds for any run of the faces'
@@ -412,7 +418,8 @@
 //! difference at a tied vertex, the sine along a wedge-0/2π edge) and
 //! the relative curvature over the cell, decided one sign, and bound the
 //! crossing they concede as a depth, `rate² / (2·κ_least)` metres,
-//! decided within ε ([`contact_depth`], [`tied_parted`],
+//! decided within ε together with how far the two images of what is shared lie
+//! past each other there ([`contact_depth`], [`tied_parted`],
 //! [`crate::order_two::depth_within`]). At a wedge-0/2π edge or a seam
 //! (tier 3's `End` or `Seam`) the rate is enclosed along the contact
 //! itself, never over the cell's box; at a corner the arm presents at
