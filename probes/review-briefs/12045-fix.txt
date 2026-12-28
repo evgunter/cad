@@ -1,0 +1,14 @@
+You reviewed evgunter/cad PR 12045 (your report is headed "PR 12045 (2)"). The author has answered in one push: frozen head 6c45030471ffc007441d38c5db0945da182eeb06 (`git fetch origin refs/pull/12045/head`), merge base with `main` bfff8ab3167a4abdfc127d0d5122445a6218b9d8 (main was merged in between). **Your unit is the PR as it now stands**, `git diff bfff8ab3167a4abdfc127d0d5122445a6218b9d8 6c45030471ffc007441d38c5db0945da182eeb06`. Same rules as before (build lock, read-only on GitHub, scratch named `r12045-*`, no model named, no `Co-Authored-By`).
+
+Check:
+1. **Your MAJOR 1.** The nappe is now read once, of the query's own point (`crates/topo/src/ruled_region.rs`), and a height that does not decide it refuses; where the chart's foot is on the other nappe it refuses too. Rerun your failing sample (ε 1.37e-12, origins to 900 m, half-angle 1.45, the face on the mirror nappe, heights within a few roundings of the trim's error): is any `Outside` or `Inside` still wrong, within the band or past it?
+2. **The refusal's cost.** The author finds nothing lost at any ε. Look for a point on the cone, off the apex, that main placed rightly and that is now refused: a flat cone (1.5 and more), a far origin, a query that is not quite on the carrier. A pinned row, `a_query_beside_a_cones_apex_plane_…`, changed from the chart's answer to a refusal. Is that right for every caller?
+3. **The callers.** The body names three, and says that each passes points on the cone, `contain::CycleSides::side` among them. Is the list whole? What does each do with the refusal?
+4. **The random row** has an exact check now, puts the face on either nappe, reaches a kilometre off, and passes over patches whose edges do not certify. How many does it pass over, at each ε? Does it go red with main's reading and with your three mutants?
+5. **Your other findings**, one by one: answered, or not. `off_the_apex` uses `clear_of_point` with an error of zero now, and the reason for `Inside` staying undecided is in the caller's match.
+6. **The comment at `min_separation`'s panic** says why these cells cannot reach it. Is it right?
+7. Rows, docs, and the tracker's text.
+
+These claims are what the dispatcher believes; correct them where the tree says otherwise. Compare any red with the merge base before you count it.
+
+The report is under 900 words, headed "Review report, PR 12045 (fix)": the verdict on the same ladder, what became of each earlier finding, new findings as before, the three ratings again, and what you did not check.
