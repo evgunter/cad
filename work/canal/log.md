@@ -430,3 +430,7 @@ more merge. **Ruling:** that a grown band is not read against a closed-form
 band of the same request harms nothing until something is carved from a growth,
 so it does not hold reach. It does hold the carve (PR 10424), which carves both
 kinds at once.
+
+09:05Z. PR 10641 (measure) is read at 3716464f49c, with nothing against it. Its
+suites ran in the cloud session; the three reds are main's of 24 December and
+main has cured them. It takes main once more when PR 10442 is in, then lands.
