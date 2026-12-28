@@ -2,10 +2,13 @@
 id: a-meetings-point-over-a-box-is-not-where-each-member-meets
 kind: issue
 title: Over a box a meeting's point is the curve at one parameter, and a member's own crossing can lie outside it
-status: open
+status: closed
 opened: 2026-12-25
 priority: P1
 cost: M
+closed: 2026-12-27
+branch: boxfinish/a-meetings-point-is-a-place-in-the-band
+pr: 11671
 refs: [a-crossing-read-beside-its-root-lies-past-the-band-from-it, which-conic-is-read-across-the-other-parts-a-box-from-its-members]
 ---
 
@@ -49,7 +52,7 @@ second curve over the box, and otherwise asks it of the whole stretch (`curve_pa
 | reader | the third thing | who settles it |
 |---|---|---|
 | `census::point::edge_on_tangent_line` | the boundary of the touched face | nobody did: in 17 of 26 closed boxes of a drive a member answered otherwise. It asks the whole stretch now |
-| `boolean::reduce::first_landing`, for `touch_on_glued_locus` and `touch_inside` | the same boundary | the log, and not the answer: the arm reads the face's boundary first, and one that it leaves open leaves its escalation, so the box does not close. Where that reading leaves none it is not held: `a-landing-off-the-glued-locus-reads-past-a-boundary-that-logged-nothing` |
+| `boolean::reduce::first_landing`, for `touch_on_glued_locus` and `touch_inside` | the same boundary | nobody did where the edge passes a vertex of it: `a-landing-off-the-glued-locus-reads-past-a-boundary-that-logged-nothing`. It asks the whole stretch now |
 | `boolean::slit::divide` | a vertex resting on the divided edge | by reading: an operand's own gate, or the sweep of vertices against edges, has decided it clear of the crossed edge |
 | `loop_crossing`, a crossing with a decided angle | the two curves' sides | the crossing's window, which keeps the sine's sign over the stretch |
 | `loop_crossing`, no decided angle | the same | not shown: `a-loops-side-at-a-meeting-of-no-decided-angle-is-read-at-the-boxs-place` |

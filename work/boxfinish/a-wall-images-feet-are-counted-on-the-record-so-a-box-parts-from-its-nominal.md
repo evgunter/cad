@@ -2,8 +2,10 @@
 id: a-wall-images-feet-are-counted-on-the-record-so-a-box-parts-from-its-nominal
 kind: issue
 title: The feet a carrier's image on a spline wall is fitted at are counted on the record, so a box that fits at more of them parts from its nominal
-status: dispatched
+status: closed
 opened: 2026-12-27
+closed: 2026-12-27
+pr: 11845
 priority: P1
 cost: M
 ---
@@ -27,3 +29,9 @@ their readings are a route. Not checked: whether any reader rests on a foot wher
 **Done** when an image fitted at more feet leaves the same record.
 
 **P1**: it stands between PR 11433, which opens six of the cut frustums, and a document that main certifies (the loft of three slabs).
+
+**Closed.** The feet leave the record where the image's certificate holds, and stand where it or the search refuses
+(`carrier_image::Proposed`, ledger row F100). Whether the wall closes, which the search asks too, chooses the image's lap and stands: the
+certificate asks it once, at every member. Two rows hold what is left:
+`a-wall-images-search-over-a-box-refines-to-its-cap-on-the-middle-of-a-distance`, a search that reads far more feet over a box, and
+`an-edge-on-a-spline-walls-side-is-named-in-the-domain-only-where-an-enclosure-leaves-it`, an edge on a closed wall's seam.

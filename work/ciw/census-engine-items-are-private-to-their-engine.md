@@ -150,3 +150,22 @@ New since: `held_pair_decided`, `tangent_table_along`,
 
 `carrier_pair` no longer takes the boolean's `Operand`: the side whose faces a
 verdict moves is a `geom_brep::PairSide`.
+
+`is_conventional_vertex` and `incident`, whether one cell bounds another, are in
+`cell.rs` beside `Cell`, and root code names `Cell` through the crate root
+(2026-12-27).
+Cluster 2's readings of two faces at rest are at the crate root
+(`touch_at_rest.rs`, `carrier_pair.rs`, `contact_verify.rs`).
+
+The grafts and the void insert are the root's (`graft.rs`, `voids.rs`), with the
+union-find the Boolean joins keys through (`union_find.rs`), the zip's fusion
+order (`fuse.rs`) and the side of a plane a bound leaves into
+(`plane_side.rs`, with `PlaneSide` itself) (2026-12-27). `graft.rs` and `voids.rs` cite this row at
+each `BooleanError`: a graft refuses in the Boolean's type, which is public. The
+markers go with `engine-leaves.sh`.
+
+Cluster 6's `describe_edges` and `boundary_edges` are in `describe.rs`, and the
+join of two edges is in `edge_join.rs`, both at the root (2026-12-27). The join
+raises its own fault, which the Boolean words as its own (`From<JoinFault>`,
+`boolean/join_stage.rs`), so nothing outside the Boolean reads its refusal
+routes for it.

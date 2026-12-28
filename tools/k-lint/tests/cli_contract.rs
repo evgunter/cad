@@ -289,6 +289,30 @@ fn the_zero_arm_is_tallied_and_does_not_gate() {
     );
 }
 
+/// A `not_shown` sample answers to no rule, whatever its margin, and is
+/// tallied by decision, the most first, so nobody sweeps again to see what
+/// was set aside.
+#[test]
+fn what_was_not_shown_is_tallied_by_decision_and_does_not_gate() {
+    let path = csv(
+        "not-shown.csv",
+        &format!(
+            "{HEADER}\n\
+             demo/lily,EndRunRead::Run,3e-8,1e-9,1e-8,not_shown\n\
+             demo/lily,LinePatchRead::Winding,5e-9,1e-9,1e-8,not_shown\n\
+             demo/lily,LinePatchRead::Winding,-2e-8,1e-9,1e-8,not_shown\n\
+             demo/lily,LinePatchRead::Winding,2.0,1e-9,1e-8,positive\n"
+        ),
+    );
+    let out = run(&[&path]);
+    let so = stdout(&out);
+    assert_eq!(out.status.code(), Some(0), "{so}");
+    assert!(so.contains("4 classified), 0 flagged"), "{so}");
+    let tally = "  not shown (tallied, no rule reads them): 3 sample(s) that settled nothing, by \
+                 decision:\n    LinePatchRead::Winding: 2\n    EndRunRead::Run: 1\n";
+    assert!(so.contains(tally), "{so}");
+}
+
 /// Rule (2)'s DEFINITE arm still gates beside a zero-arm tally: the
 /// tally neither fails the run nor hides the finding next to it.
 #[test]

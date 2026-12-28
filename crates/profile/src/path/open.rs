@@ -414,8 +414,9 @@ impl<T: Decide> PlanarChain<T> {
     /// what follows it, and one ellipse arc is enough that the path is not
     /// swept.
     ///
-    /// Undecided, or beside a leg that is no segment at this band, the
-    /// ellipse arc stays.
+    /// Undecided, or where the leg or one beside it is no segment at this band
+    /// (its own longer semi-axis past what the kernel reads among the causes),
+    /// the ellipse arc stays.
     #[must_use]
     pub fn legs_in_form(&self, reach: T, band: Band) -> Vec<Leg<T>> {
         use crate::round_leg::{Meets, circle_for, joints_of};

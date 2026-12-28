@@ -695,6 +695,11 @@ const ROOT_LANE: &str = "a root of a spline wall along a carrier, or of any surf
 const ONE_SURFACE_LANE: &str = "a construction of a curve inside one surface \
                                 (`work/importgate/a-curve-inside-one-wall-that-no-plane-cuts-refuses-at-import.md`)";
 
+/// The lane a rim that its cap holds at the file's band alone waits on.
+const RIM_LANE: &str = "an edge that is a wall's own end row, off its cap by less than ε_in and \
+                        more than ε \
+                        (`work/importgate/a-rounded-rim-that-crosses-its-cap-is-refused-as-a-file-that-misses-by-the-edges-length.md`)";
+
 /// The lane a tangency with no closed-form locus waits on.
 const TANGENT_LANE: &str = "a C7 tangent-locus construction for this pose \
                             (`work/importgate/an-imported-tangency-with-no-closed-form-locus-refuses.md`)";
@@ -1146,7 +1151,8 @@ fn spline_pair(
         }
         _ => carrier,
     };
-    let off = on_description(id, spec, &carrier, file)?;
+    let off = on_description(id, spec, &carrier, file)
+        .map_err(|refused| rim_off_its_cap((id, spec), (sa, sb), refused, file))?;
     // A spline section the recognition does not certify straight at the
     // band (a marched branch's fit) is the segment between its built ends
     // where the section holds that chord ([`rebuilt_in_surface`]).
@@ -3158,107 +3164,216 @@ fn cap_row(
     unread: &mut Unread,
 ) -> Result<Option<Chosen>, StepImportError> {
     let (id, file) = (unread.id, unread.file);
-    let walls: Vec<(Side, &geom::NurbsSurface<f64>)> = [(Side::Plus, sa), (Side::Minus, sb)]
-        .into_iter()
-        .filter_map(|(side, s)| match s {
-            Surface::Nurbs(p) => Some((side, p.as_ref())),
-            _ => None,
-        })
-        .collect();
-    let structure = |source| StepImportError::WallColumnStructure { id, source };
     let chosen = Chosen::wall_iso;
-    for &(wall, net) in &walls {
-        let cap = match (wall, sa, sb) {
-            (
-                Side::Plus,
-                _,
-                Surface::Plane {
-                    frame: plane_frame, ..
-                },
-            )
-            | (
-                Side::Minus,
-                Surface::Plane {
-                    frame: plane_frame, ..
-                },
-                _,
-            ) => {
-                let (origin, normal) = (plane_frame.origin(), plane_frame.axis());
-                (origin, normal)
-            }
-            _ => continue,
+    for row in cap_rows(id, sa, sb) {
+        let CapRow {
+            wall,
+            net,
+            column,
+            end,
+            iso,
+            off_cap,
+        } = row?;
+        if FileBand::read_at(Reading::IsoInPlane, off_cap, held) != Read::Zero {
+            continue;
+        }
+        let (fixed_domain, running_domain) = if column {
+            (net.knot_values_u().domain(), net.knot_values_v().domain())
+        } else {
+            (net.knot_values_v().domain(), net.knot_values_u().domain())
         };
-        let Ok((normal, _)) = cap.1.checked_direction() else {
+        let fixed = if end { fixed_domain.1 } else { fixed_domain.0 };
+        // A straight rim (the iso straight at the band, its ends the
+        // edge's) is the line its ends span, on the chord's arc
+        // length, as a straight column is: read off the iso, not
+        // the printed carrier's type, which only has to lie on it.
+        // The chord's affine image holds only where the iso reads as
+        // the straight MAP (INV-C5, [`line_on_column`]); a re-timed
+        // straight row is carried on itself, below.
+        let straight = line_on_column(&iso, (p_start, p_end), file);
+        if let Some(LineOnColumn::Chord {
+            origin,
+            chord,
+            forward,
+        }) = straight
+        {
+            let (dir, len) = chord.direction_and_length();
+            let line = Curve3::line(origin, unit_direction(id, dir)?);
+            if unread.lies_on(spec, &line).is_none() {
+                continue;
+            }
+            let (r0, r1) = running_domain;
+            let (from, to) = if forward { (r0, r1) } else { (r1, r0) };
+            let map = IsoMap {
+                fixed,
+                column,
+                running: Running::Chord { from, to, len },
+            };
+            return Ok(Some(chosen(wall, line, map)));
+        }
+        let whole = Curve3::Nurbs(std::sync::Arc::new(iso.clone()));
+        let Some(off) = unread.lies_on(spec, &whole) else {
             continue;
         };
-        for column in [true, false] {
-            for end in [false, true] {
+        let Some((carrier, running)) = column_carrier(iso, spec, unread) else {
+            continue;
+        };
+        let map = IsoMap {
+            fixed,
+            column,
+            running,
+        };
+        let carrier = Curve3::Nurbs(std::sync::Arc::new(carrier));
+        return Ok(Some(chosen(wall, carrier, map).standing(off)));
+    }
+    Ok(None)
+}
+
+/// An end row or column of a spline wall whose edge's other surface is a
+/// plane, its cap.
+struct CapRow<'a> {
+    wall: Side,
+    net: &'a geom::NurbsSurface<f64>,
+    /// Whether it is the wall's `u` that is fixed on it, and whether at the
+    /// domain's far end.
+    column: bool,
+    end: bool,
+    iso: geom::NurbsCurve3<f64>,
+    /// How far its control points stand off the cap at most, which bounds
+    /// how far it does.
+    off_cap: f64,
+}
+
+/// Every end row and column of the wall that a plane caps: none where
+/// neither surface is a plane, or neither a spline wall.
+fn cap_rows<'a>(
+    id: u64,
+    sa: &'a Surface<f64>,
+    sb: &'a Surface<f64>,
+) -> impl Iterator<Item = Result<CapRow<'a>, StepImportError>> {
+    let capped = match (sa, sb) {
+        (Surface::Nurbs(net), Surface::Plane { frame, .. }) => Some((Side::Plus, net, frame)),
+        (Surface::Plane { frame, .. }, Surface::Nurbs(net)) => Some((Side::Minus, net, frame)),
+        _ => None,
+    };
+    let capped = capped.and_then(|(wall, net, frame)| {
+        let (normal, _) = frame.axis().checked_direction().ok()?;
+        Some((wall, net.as_ref(), frame.origin(), normal))
+    });
+    capped
+        .into_iter()
+        .flat_map(move |(wall, net, origin, normal)| {
+            let ends = [(true, false), (true, true), (false, false), (false, true)];
+            ends.map(move |(column, end)| {
                 let iso = if column {
                     geom_brep::boundary_iso_u(net, end)
                 } else {
                     geom_brep::boundary_iso_v(net, end)
                 }
-                .map_err(structure)?;
-                let off_plane = iso
+                .map_err(|source| StepImportError::WallColumnStructure { id, source })?;
+                let off_cap = iso
                     .control()
                     .iter()
-                    .map(|q| (*q - cap.0).dot(normal).abs())
+                    .map(|q| (*q - origin).dot(normal).abs())
                     .fold(0.0_f64, max_bound);
-                if FileBand::read_at(Reading::IsoInPlane, off_plane, held) != Read::Zero {
-                    continue;
-                }
-                let (fixed_domain, running_domain) = if column {
-                    (net.knot_values_u().domain(), net.knot_values_v().domain())
-                } else {
-                    (net.knot_values_v().domain(), net.knot_values_u().domain())
-                };
-                let fixed = if end { fixed_domain.1 } else { fixed_domain.0 };
-                // A straight rim (the iso straight at the band, its ends the
-                // edge's) is the line its ends span, on the chord's arc
-                // length, as a straight column is: read off the iso, not
-                // the printed carrier's type, which only has to lie on it.
-                // The chord's affine image holds only where the iso reads as
-                // the straight MAP (INV-C5, [`line_on_column`]); a re-timed
-                // straight row is carried on itself, below.
-                let straight = line_on_column(&iso, (p_start, p_end), file);
-                if let Some(LineOnColumn::Chord {
-                    origin,
-                    chord,
-                    forward,
-                }) = straight
-                {
-                    let (dir, len) = chord.direction_and_length();
-                    let line = Curve3::line(origin, unit_direction(id, dir)?);
-                    if unread.lies_on(spec, &line).is_none() {
-                        continue;
-                    }
-                    let (r0, r1) = running_domain;
-                    let (from, to) = if forward { (r0, r1) } else { (r1, r0) };
-                    let map = IsoMap {
-                        fixed,
-                        column,
-                        running: Running::Chord { from, to, len },
-                    };
-                    return Ok(Some(chosen(wall, line, map)));
-                }
-                let whole = Curve3::Nurbs(std::sync::Arc::new(iso.clone()));
-                let Some(off) = unread.lies_on(spec, &whole) else {
-                    continue;
-                };
-                let Some((carrier, running)) = column_carrier(iso, spec, unread) else {
-                    continue;
-                };
-                let map = IsoMap {
-                    fixed,
+                Ok(CapRow {
+                    wall,
+                    net,
                     column,
-                    running,
-                };
-                let carrier = Curve3::Nurbs(std::sync::Arc::new(carrier));
-                return Ok(Some(chosen(wall, carrier, map).standing(off)));
-            }
-        }
+                    end,
+                    iso,
+                    off_cap,
+                })
+            })
+        })
+}
+
+/// **What is said of a rim that the wall and its cap do not meet along**,
+/// where it is `refused` as a miss from their section. A wall that stops short
+/// of its cap along a part of the rim has a section along the rest alone, and
+/// how far the rim stands from *that* is no distance between two of the file's
+/// statements. Those are the rim's from the wall's end row and from the cap.
+///
+/// Where both are within the file's band the file is sound, and the edge is
+/// one that this run does not build. Otherwise the file misses, by the less of
+/// what is proved of the two readings: `refused` keeps its own where the rim
+/// is no nearer an end row, as an edge that is none is not.
+fn rim_off_its_cap(
+    (id, spec): (u64, &EdgeSpec),
+    (sa, sb): (&Surface<f64>, &Surface<f64>),
+    refused: StepImportError,
+    file: FileBand,
+) -> StepImportError {
+    let StepImportError::Interpretation { refusal, .. } = &refused else {
+        return refused;
+    };
+    let (Some((miss, agrees_at)), Some(off_cap)) =
+        (refusal.printed_miss(), printed_off_plane(spec, sa, sb))
+    else {
+        return refused;
+    };
+    // The end row that the rim is proved least far from.
+    let near = cap_rows(id, sa, sb)
+        .filter_map(Result::ok)
+        .map(|row| {
+            let iso = Curve3::Nurbs(std::sync::Arc::new(row.iso));
+            (printed_on(spec, &iso, file), row.off_cap)
+        })
+        .min_by(|(a, _), (b, _)| a.proved.total_cmp(&b.proved));
+    let Some((off_row, row_off_cap)) = near else {
+        return refused;
+    };
+    let least = max_bound(off_row.proved, off_cap);
+    if least >= miss {
+        return refused;
     }
-    Ok(None)
+    // A miss this near is no longer the edge's own length.
+    let agrees_at = match agrees_at {
+        AgreesAt::AsLongAsTheEdge => AgreesAt::NotOffered,
+        other => other,
+    };
+    if let Err(nearer) = file.agree_within(Reading::EdgeOnDescription, least, || agrees_at) {
+        return file.refused(id, nearer);
+    }
+    if file.read(Reading::EdgeOnDescription, off_row.sup) != Read::Zero {
+        return unsettled(
+            file,
+            id,
+            "the printed curve from the wall's end row",
+            off_row,
+        );
+    }
+    unbuilt(
+        file,
+        id,
+        format!(
+            "an edge between {} that is the wall's own end row, within {:e} m, where that row is \
+             within {row_off_cap:e} m of the plane and not within the run's ε, and the section \
+             of the two surfaces does not run along all of it",
+            pair_names(sa, sb),
+            off_row.sup
+        ),
+        RIM_LANE,
+    )
+}
+
+/// The farthest that the printed edge is seen to stand off the plane of
+/// `sa` and `sb`, of points spread evenly over its trim: proved of the edge,
+/// and no bound on it. `None` where neither is a plane.
+fn printed_off_plane(spec: &EdgeSpec, sa: &Surface<f64>, sb: &Surface<f64>) -> Option<f64> {
+    /// How many stretches of the trim the points part. More would only bring
+    /// the distance said nearer to the greatest.
+    const STRETCHES: u32 = 16;
+    let ((Surface::Plane { frame, .. }, _) | (_, Surface::Plane { frame, .. })) = (sa, sb) else {
+        return None;
+    };
+    let (normal, _) = frame.axis().checked_direction().ok()?;
+    let off = |i: u32| {
+        let share = f64::from(i) / f64::from(STRETCHES);
+        let at = spec.carrier.eval(spec.t0 + share * (spec.t1 - spec.t0));
+        (at - frame.origin()).dot(normal).abs()
+    };
+    Some((0..=STRETCHES).map(off).fold(0.0, max_bound))
 }
 
 /// **A wall's boundary column or row as the edge's carrier**, on the

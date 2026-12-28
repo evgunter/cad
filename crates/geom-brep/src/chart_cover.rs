@@ -34,8 +34,9 @@
 //!   and how far a stored one is from it, which refuses a lifted copy as a
 //!   row.
 //!
-//! Whether a channel closes is asked only of a coordinate that is not in
-//! its domain.
+//! A reader of one coordinate asks whether a channel closes only where the
+//! coordinate is not in its domain. A certificate of an image asks it of both
+//! channels, wherever the image lies ([`laps::NetClosure`]).
 //!
 //! **Three more places take a coordinate back a whole number of lengths.**
 //! The spline arm's walk reads a box of the state across a seam by its own
@@ -76,11 +77,22 @@ pub(crate) fn inside<T: Decide>(x: T, (lo, hi): (T, T)) -> bool {
 /// The channel `axis` of `chart` at `at`, where it is past the domain of a
 /// channel the net closes in.
 fn past<T: Decide>(chart: &NurbsSurface<T>, axis: ChartAxis, at: T, band: Band) -> Option<Past<T>> {
+    past_where(chart, axis, at, || spline_net_closes(chart, axis, band))
+}
+
+/// [`past`], whether the channel closes told by `closes` where the
+/// coordinate leaves the domain.
+fn past_where<T: Decide>(
+    chart: &NurbsSurface<T>,
+    axis: ChartAxis,
+    at: T,
+    closes: impl FnOnce() -> bool,
+) -> Option<Past<T>> {
     let domain = match axis {
         ChartAxis::U => chart.knot_values_u().domain(),
         ChartAxis::V => chart.knot_values_v().domain(),
     };
-    if inside(at, domain) || !spline_net_closes(chart, axis, band) {
+    if inside(at, domain) || !closes() {
         return None;
     }
     let (arm_u, arm_v) = chart.stretch_sup();
@@ -379,10 +391,31 @@ pub(crate) fn windows_in_domain<T: Decide>(
 /// enclosure across a seam on both sides of it, hulled. Every other chart,
 /// and a channel the net does not close in, is [`Surface::eval`]'s.
 pub fn eval_in_cover<T: Decide>(surface: &Surface<T>, at: Point2<T>, band: Band) -> Point3<T> {
+    let closes = |chart: &_, axis| spline_net_closes(chart, axis, band);
+    eval_where(surface, at, band, closes)
+}
+
+/// [`eval_in_cover`] by a reader that has asked which channels close.
+pub(crate) fn eval_closed<T: Decide>(
+    surface: &Surface<T>,
+    at: Point2<T>,
+    closure: laps::NetClosure,
+    band: Band,
+) -> Point3<T> {
+    eval_where(surface, at, band, |_, axis| closure.along(axis))
+}
+
+fn eval_where<T: Decide>(
+    surface: &Surface<T>,
+    at: Point2<T>,
+    band: Band,
+    closes: impl Fn(&NurbsSurface<T>, ChartAxis) -> bool,
+) -> Point3<T> {
     let Some(chart) = surface.spline_chart() else {
         return surface.eval(at.x, at.y);
     };
-    let read = |axis, x: T| past(chart, axis, x, band).map(|p| p.wrapped(band));
+    let read =
+        |axis, x: T| past_where(chart, axis, x, || closes(chart, axis)).map(|p| p.wrapped(band));
     let (us, vs) = (read(ChartAxis::U, at.x), read(ChartAxis::V, at.y));
     let (us, vs) = (us.unwrap_or([at.x; 2]), vs.unwrap_or([at.y; 2]));
     let one = |pair: &[T; 2]| is_exact_zero(pair[0] - pair[1]);
@@ -498,14 +531,14 @@ fn midpoint_past<T: Decide>(
     (t0, t1): (T, T),
     surface: &Surface<T>,
     axis: ChartAxis,
-    band: Band,
+    closes: impl Fn(ChartAxis) -> bool,
 ) -> Option<Past<T>> {
     let mid = image.eval(geom::mid_param(t0, t1));
     let at = match axis {
         ChartAxis::U => mid.x,
         ChartAxis::V => mid.y,
     };
-    past(surface.spline_chart()?, axis, at, band)
+    past_where(surface.spline_chart()?, axis, at, || closes(axis))
 }
 
 /// **How far a net's image is from its placed copy**, `[u, v]` in metres:
@@ -517,10 +550,11 @@ pub(crate) fn off_placement<T: Decide>(
     image: &NurbsCurve2<T>,
     span: (T, T),
     surface: &Surface<T>,
-    band: Band,
+    closure: laps::NetClosure,
 ) -> [T; 2] {
     [ChartAxis::U, ChartAxis::V].map(|axis| {
-        midpoint_past(image, span, surface, axis, band).map_or_else(T::zero, |p| p.over())
+        midpoint_past(image, span, surface, axis, |axis| closure.along(axis))
+            .map_or_else(T::zero, |p| p.over())
     })
 }
 
@@ -547,10 +581,13 @@ pub fn placed_on_net<T: Decide>(
 ) -> Result<Option<Pcurve<T>>, PcurveCertifyError> {
     let mut placed = None;
     for axis in [ChartAxis::U, ChartAxis::V] {
-        let Some(past) = pcurve
-            .net()
-            .and_then(|image| midpoint_past(image, span, surface, axis, band))
-        else {
+        let Some(past) = pcurve.net().and_then(|image| {
+            midpoint_past(image, span, surface, axis, |axis| {
+                surface
+                    .spline_chart()
+                    .is_some_and(|net| spline_net_closes(net, axis, band))
+            })
+        }) else {
             continue;
         };
         // On or in the band of the domain's own end the image is placed,

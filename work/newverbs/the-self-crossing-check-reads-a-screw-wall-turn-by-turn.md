@@ -60,3 +60,13 @@ it reports that it gave up, and no contact. It has to answer these too. At
 ε 1e-6 it also escalates (`CensusEscalated`, the pair's gap) for a rim and a
 strut that leave one corner: they part by no more than the screw climbs, 2°
 on that bar, so the first stretch from the corner is within the band.
+
+**It is also undecided on a short thread turned or bored within a hair of its
+crest or its root.** Of 525 random cuts by a cylinder about the axis, 15 made
+a body whose volume, count and mesh were right and whose census answered
+`Exhausted` (a radius within about 0.1 µm of the crest's or the root's, the tool
+ending inside the thread) or `CensusUndecidable` (a cylinder 0.05 to 2 µm clear
+of a round wire, or a twisted bar left in several pieces). What is left of the
+flank there is a strip as thin as the hair, all the way round, beside a
+cylinder that it leaves at no angle to speak of. The section answers these as it
+does the rest.

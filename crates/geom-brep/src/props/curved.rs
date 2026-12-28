@@ -49,6 +49,10 @@ use geom_core::NonzeroSign;
 
 mod spheroid;
 use geom_core::ladder::{Answering, Climb, Rung, climb, climb_agreeing};
+pub(super) use spheroid::{
+    mean_to_the_pole as spheroid_mean_to_the_pole, whole_mean as spheroid_whole_mean,
+};
+pub use spheroid::{reads_by_quadrature, spheroid_face_rounds};
 
 geom_core::decisions! {
     /// What a torus face's closed form reads of its boundary.
@@ -123,6 +127,8 @@ geom_core::decisions! {
         PoleTurning,
         /// An arc is a whole circle.
         PoleArcFull,
+        /// Two arcs of a spheroid face that share no vertex stand apart.
+        EdgesApart,
     }
 }
 
@@ -4990,6 +4996,8 @@ struct SphereRegion<T: Real> {
     vector_area: Vec3<T>,
     /// Its loops' length.
     length: T,
+    /// The straight pieces that close its loops ([`SphereLoop::gaps`]).
+    gaps: Vec<(Point3<T>, Point3<T>)>,
 }
 
 /// **A sphere face's area and its shape term about its anchor**, under
@@ -5060,6 +5068,7 @@ fn sphere_region<T: Decide>(
         anchor,
         vector_area: shape.vector_area,
         length: gauss.iter().fold(T::zero(), |sum, lp| sum + lp.length()),
+        gaps: gauss.iter().flat_map(SphereLoop::gaps).collect(),
     })
 }
 
@@ -5324,13 +5333,15 @@ fn sphere_curvature<T: Decide>(
             let (d, fit) = arc.plane(center);
             // `(A − e)·n̂`, one number along the arc.
             let lean = points[0].dot(arc.axis);
-            let segment = segment_curvature(fit / (T::one() + d.abs()), third);
+            // Odd in `d`, in two forms that are each smooth through the
+            // centre's own plane, where a dual reads the slope of either.
+            let segment = |d: T| segment_curvature(fit / (T::one() + d), third);
             let stored = points
                 .windows(2)
                 .fold(T::zero(), |k, ab| k + triangle_curvature(e, ab[0], ab[1]))
                 + T::from_f64(3.0)
                     * (lean * fit * T::from_f64(0.5) * third.less_sin()
-                        + d.select_le_zero(-segment, segment));
+                        + d.select_le_zero(-segment(-d), segment(d)));
             sum = if arc.forward {
                 sum + stored
             } else {
@@ -5483,11 +5494,11 @@ fn solid_angle<T: Decide>(center: Point3<T>, lp: &SphereLoop<T>, left: bool) -> 
     for (arc, ends) in lp.arcs.iter().zip(&thirds) {
         let delta = arc.third();
         let (d, fit) = arc.plane(center);
-        // `1 − d`, accurate for either sign of `d`.
-        let one_less = |d: T| {
-            let below = d.min(T::zero());
-            fit / (T::one() + d.max(T::zero())) + below.powi(2) - below
-        };
+        // `1 − d`, accurate for either sign of `d`, and in two forms that
+        // are each smooth through zero. No row would show a wrong slope
+        // there: `segment` takes this times `g`, and `f` times `d`, and
+        // each of those is nothing where `d` is.
+        let one_less = |d: T| d.select_le_zero(fit + d.powi(2) - d, fit / (T::one() + d));
         // The side the stored axis points into is left of the stored
         // direction; the region's side of a traversed arc is that one
         // when its traversal and the region's side agree.

@@ -1,10 +1,12 @@
 ---
 id: a-difference-taken-in-another-order-meets-its-own-operand-as-a-coincident-shell
 kind: issue
-title: A Boolean of a difference with its own operand refuses CoincidentShell under some orders of the difference's join
-status: open
+title: The result of a Boolean refuses CoincidentShell when it meets one of its operands again, two unit squares half a side apart included
+status: closed
 opened: 2026-12-26
-priority: P1
+closed: 2026-12-27
+pr: 11872
+priority: P0
 cost: M
 ---
 
@@ -41,3 +43,29 @@ its cells, or which surface records its faces share
 holds two such differences).
 
 **Done when** the three operations build in every turn of every step's list.
+
+## Found and closed (2026-12-27)
+
+**It needs no difference and no order.** Two unit squares side by side, one half a side up: `x = a ∪ b`, then `x ∪ a`,
+`a ∩ x` and `a − x` refuse. Met with their operands again in all three operations and both ways round, the results of
+every pair of two small convex prisms on a grid (1,296 pairs, 34,944 operations) refused so 1,428 times on main at
+`8acf6b67f9`.
+
+**The cause.** The operand's shell is uncut there, and it was asked for its side at one point of each vertex, edge and
+planar face (`crate::stands::ladder`). The middle of a square's side is a corner of the union, so each point lay on
+the boundary, though half of the side is inside. **The order of a join** says where a face's cycle starts, and so
+which of the face's points is asked first: this row's pose is one where some starts give a point on the boundary.
+
+**Round shapes refuse so more often.** A square plate with a disc, a half disc or a rounded block, met with its own
+operands: 3,237 of 38,808 operations.
+**No earlier result is needed**: a unit block united with the cylinder inscribed in it refused.
+
+**The cure.** Where no point finds a side, the shell is asked beside the lines along which it can leave the other
+boundary: the edges of the other's faces that rest on the shell's, and the shell's own (`boolean::shell_witness`,
+`beside_edges`). From such a line a face runs into the other's material, out of it, or along its boundary. The pose of
+this row builds in every turn of the list of `a - a0` (`a_result_meets_its_own_operand_again`).
+
+**What it does not read**: a face that leaves the boundary tangent to it, and a spline face
+(`a-shell-that-leaves-the-other-boundary-tangent-to-it-refuses-coincident-shell`). A shell that is the other's, beside
+faces on its own planes that only touch it, still refuses, for another cause
+(`a-body-met-with-itself-refuses-coincident-shell-where-two-of-its-faces-only-touch`).

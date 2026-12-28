@@ -261,24 +261,14 @@ fn halves_that_stand_off_the_rim_share_nothing() {
     }
 }
 
-/// The ball's halves whose shells every vertex and edge of the other's
-/// touches: the difference and the meet refuse as a shell the other's
-/// boundary coincides with, never a wrong body
-/// (`work/sectarms/a-balls-two-halves-refuse-their-difference-and-their-meet.md`).
+/// The ball's halves whose every vertex and edge lies on the other's
+/// boundary: their one flat face and their round one meet at the rim alone,
+/// and the round one leaves the other half there.
 #[test]
-fn halves_with_the_rim_alone_refuse_their_difference_typed() {
-    let pose = "the ball poled on y, cut at x = 0.3";
-    let [(near, _), (far, _)] = halves(pose, ball(Y), beyond_x(0.3), cap(0.3));
-    for out in [
-        topo::subtract(&near, &far, tol()),
-        topo::subtract(&far, &near, tol()),
-        topo::intersect(&near, &far, tol()),
-        topo::intersect(&far, &near, tol()),
-    ] {
-        assert!(
-            matches!(out, Err(BooleanError::CoincidentShell { .. })),
-            "{out:?}"
-        );
+fn halves_with_the_rim_alone_share_nothing() {
+    for c in [-0.999, -0.4, 0.0, 0.3, 0.9] {
+        let pose = format!("the ball poled on y, cut at x = {c}");
+        assert_apart(&pose, &halves(&pose, ball(Y), beyond_x(c), cap(c)));
     }
 }
 

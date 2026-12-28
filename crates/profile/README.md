@@ -194,10 +194,8 @@ own closed forms, until
   (`Gate::ContactAtSharedVertex`).
 
 *Not yet:* whether a loop lies inside one with an ellipse arc is not read,
-so such a profile has one loop, and no sweep builds an ellipse arc's wall.
-A revolve about one of the ellipse's own axes picks a spheroid for it, and
-no body with one
-[is finished yet](../../work/ovoid/a-spheroid-face-is-read-by-every-reader-at-rest.md).
+so such a profile has one loop. A revolve about one of the ellipse's own
+axes sweeps a spheroid, and no other sweep builds an ellipse arc's wall.
 Each refuses by name as unbuilt. An arc that is flat to the band is a line, one
 that is nearly round is a circle's arc, and either loop is read as any
 other. The rows are
@@ -266,13 +264,14 @@ on which way the loop is walked
   apart, one stands to one side of the other, their carriers miss) turns
   as two walls draw level, with nothing meeting. The readings that may
   show a pair clear are asked first, and where they show nothing the pair is
-  read in full. Those that the full reading does not ask, the gap between two
-  projections and one segment's clearance of the other's whole carrier, are
-  each charged for their rounding. Whether two carriers miss is not: the full
-  reading asks the same margin and decides by it alike. A box that answers clear
+  read in full. None is charged for its rounding, which the bound on an arc's
+  radius (below) and the session box keep inside the band. A box that answers clear
   does so for every member, of two lines or circular arcs
   (`validate::judge_pair`). An undecided reading
-  that an arc's pair answers past stays beside the answer.
+  that an arc's pair answers past stays beside the answer. **With an ellipse
+  arc among the two, a pair is a search's candidate** (`meeting::Regions`):
+  two whose boxes stand apart by more than the escalation are clear unasked,
+  and the record names only the pairs not found clear.
 - **A loop's orientation is the sign of its area**, held against no
   tolerance (DESIGN `[tolerance.margins]`). How thin a loop may be is the
   simplicity pass's question, and a loop that passes it is real however
@@ -304,10 +303,44 @@ where the loop came from, and its type says that.
     the carrier it is, since the other lands exactly as well.
 
   A miss is called a kernel defect (`ArcMissesAuthoredPoint`) only where
-  the data's magnitude resolves the read and the miss clears the read's
-  own rounding. Any other is `ArcMissBelowSceneResolution`, with its
-  recourse, so a sound arc is never called a defect. Where an inline
+  the magnitude it was read at, the data's or the stored carrier's, is
+  inside the run's rounding reach (`geom_core::Tol::rounding_reach`, 2,533 km
+  at 1e-9, a longer length than the bound on a radius below). Any other is
+  `ArcMissBelowSceneResolution`, with its recourse, so a sound arc is never
+  called a defect. Where an inline
   decision already admitted a distance, the read-back leaves it out.
+
+**An arc's radius is one that the kernel reads at this tolerance**, or
+validation refuses it by name (`ArcPastRoundingReach`). It is asked where a
+segment is made an arc (`seg::length_within_reach`), so wherever the loop
+came from, a nearly round ellipse arc stored as a circle's included, and
+before anything reads its circle. An ellipse arc's longer semi-axis is asked
+the same, and is the refusal's cause where the arc's own facts are not met
+past it either. The bound is the
+half-extent that the body's own carriers are held to (`crates/geom-core`'s
+README, "Stored lengths"), asked of the radius alone: no placement mends a
+radius, and nothing builds from one past it. It is 1.0 km at the least ε
+and 731 km at 1e-9. So at 1e-9 a 1 m chord is past it with a bow under
+0.2 µm, a 10 m one under 17 µm and a 100 m one under 1.7 mm. An arc whose
+bow is within ε is read as a line first.
+
+- **Within the bound a circle is read from its centre**, and a distance
+  off it rounds inside the band's headroom, so no reading here charges for
+  its size.
+- **Where a shallow crossing lies is not so well read.** A line or an arc
+  that meets a circle at a small angle crosses it at a place that rounds to
+  the distance's rounding over that angle. So validation may refuse, as
+  crossing its own neighbour, a loop that does not
+  ([the row](../../work/profile/a-line-arc-near-tangent-crossing-resolves-coarser-than-eps.md)).
+  Inside the session box it never admits one that crosses itself by more
+  than the band for it. Past the box, where a sketch may still lie, nothing
+  here is promised (`crates/geom-core`'s README, "Float rounding").
+- **Which side of an arc's end a nearest point lies on is read from the way
+  the arc heads at its two ends** (`seg::misses_nearest`), as a length along
+  the arc, and not from the arc's middle, which is read ever worse from its
+  chord as the arc nears a full turn. So two arcs drawn on one circle, whose
+  centres rounding their points moved some tens of ε apart, are read clear of
+  one another where they stand apart round it.
 
 **An ellipse arc's facts are decided all at once, before anything reads
 its shape** (`seg::check_ellipse`): how flat it is says nothing of where
@@ -392,7 +425,9 @@ turn over a lever of its own.
   they are the circle's. The leg's vertices keep the slopes they were
   drawn with.
 - **A replay takes the form from the record.** A recorded ellipse arc is
-  kept with nothing asked. A recorded circle's arc has to stand in over the
+  kept with nothing asked. So the choice that kept it leaves nothing on the
+  log either (audit row F103), and a box is compared with its witness by
+  what both decide. A recorded circle's arc has to stand in over the
   whole box, or the replay refuses at the segment's shape. *Not yet:* a body
   built where the ellipse is a circle cannot have its slider's whole range
   checked
