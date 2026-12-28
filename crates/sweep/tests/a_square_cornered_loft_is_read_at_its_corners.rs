@@ -385,11 +385,13 @@ fn a_plate_less_or_with_a_square_cornered_loft_drafts() {
     }
 }
 
-/// **At `Interval` each boolean refuses at its own door.** The plate's and
-/// the cuts' sections of a plane across a spline wall are marched, which no
-/// enclosure scalar does (`GermSectionUnbuilt`, `NoMarch`); the bite's box
-/// pierces the loft's curved wall with a straight edge
-/// (`CurvedPierceUnsupported`). No body is built, so none reaches the gate.
+/// **At `Interval` each boolean refuses at its own door.** The plate's, the
+/// cuts' and the bite's sections of a plane across a spline wall are
+/// marched, which no enclosure scalar does (`GermSectionUnbuilt`,
+/// `NoMarch`). The bite's box also pierces the loft's curved wall with a
+/// straight edge, which refused it first on main `c10d6c7bd07`
+/// (`CurvedPierceUnsupported`); on main `d07c30b2d78` the section refuses
+/// first. No body is built, so none reaches the gate.
 #[test]
 fn a_square_cornered_loft_refuses_each_boolean_at_its_door_at_interval() {
     let mut wrong = Vec::new();
@@ -398,8 +400,7 @@ fn a_square_cornered_loft_refuses_each_boolean_at_its_door_at_interval() {
             Err(BooleanError::GermSectionUnbuilt {
                 why: topo::SectionUnbuilt::Refused(geom_brep::SectionError::NoMarch { scalar }),
                 ..
-            }) => !what.contains("bitten") && *scalar == "interval",
-            Err(BooleanError::CurvedPierceUnsupported { .. }) => what.contains("bitten"),
+            }) => *scalar == "interval",
             _ => false,
         };
         if !right {
