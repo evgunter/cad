@@ -2,9 +2,10 @@
 id: main-red-closure-yml-is-red-after-pr-10780-merged
 kind: issue
 title: main red: closure.yml is red after PR 10780 merged (editor-core::all a_wide_leaf_keeps_the_witness_record_past_the_pairs_its_boxes_let_through)
-status: open
+status: dispatched
 opened: 2026-12-24
 priority: P1
+branch: boxfinish/what-10267-moved-in-editor-core
 ---
 
 
@@ -19,3 +20,5 @@ Failing tests:
 
 Done when: each is green on main, or pinned on a row that owns it, and
 the cause is traced to PR 10780 or to a merge beside it.
+
+**2026-12-24 (BOXFINISH): the cause is PR 10267, not PR 10780.** Both rows were red on main once PR 10267 (`b3a1eff4112`) was in, before PR 10780 merged. BOXFINISH has them, on `boxfinish/what-10267-moved-in-editor-core`, with five more editor-core rows that the same PR moved; each move's cause is named before its pin changes. (BOXFINISH orchestrator)

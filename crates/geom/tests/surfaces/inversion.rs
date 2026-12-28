@@ -30,8 +30,9 @@ fn foot(run: SurfaceProjectionRun<f64>) -> Option<SurfaceProjection<f64>> {
 
 /// **On a folded wall the door answers the sheet the point is on, and
 /// both sheets once the radius reaches the other.** A point of the upper
-/// sheet at `u = 0.8`: the one-seed projection reads the lower sheet
-/// (the row's own check). Within a hundredth of the gap the door answers
+/// sheet at `u = 0.8`: the run from the nearest place of the seed
+/// grid reads the lower sheet (the row's own check), and the projection,
+/// which asks this door, the point's own. Within a hundredth of the gap the door answers
 /// one foot, the point's own chart point. Within twice the gap it
 /// answers two, the second on the lower sheet. The same holds with the
 /// lower sheet's chart cut into 400 cells, which moves the seed grid and
@@ -55,11 +56,17 @@ fn a_folded_walls_point_is_answered_on_its_own_sheet() {
         };
         let (u, v) = (0.8, 0.3);
         let p = wall.eval(u, v);
-        let seeded = wall.project(p).best.unwrap();
+        let (su, sv) = wall.project_seed(p);
+        let seeded = wall.project_from_seed(p, su, sv).best.unwrap();
         assert!(
             seeded.distance > 0.5 * gap,
             "the fixture ({dense} cuts): the seed grid's foot is on the far sheet, {:e} m off",
             seeded.distance
+        );
+        let projected = wall.project(p).best.unwrap();
+        assert!(
+            (projected.u - u).abs() <= 1e-9 && (projected.v - v).abs() <= 1e-9,
+            "{dense} cuts: the projection is on the point's own sheet: {projected:?}"
         );
         let near = wall.invert_within(p, 0.01 * gap, foot).unwrap();
         assert!(near.unsettled.is_empty(), "every leaf settles");

@@ -6040,7 +6040,7 @@ impl<T: SpanLocate> SpanLocate for Sym<T> {
 }
 
 /// **What a margin's number and its node say of each other**
-/// ([`scalar::NumberOf`]), for a zero of the node ([`discharge_checked`]).
+/// (`scalar::NumberOf`), for a zero of the node ([`discharge_checked`]).
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum Beside {
     /// The node's own value, enclosed where the lane reads an enclosure

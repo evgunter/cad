@@ -85,7 +85,7 @@ cross or touch along it is no part of that (DESIGN `[edges]`). C7 reads
 that about the edge, and does not compare the walls' own copies of it
 with each other. *Not yet* for an arc rim of two walls: C7 reads it off
 their copies, which have to be one row number for number
-([row](../../work/embedsmooth/an-arc-rim-of-two-walls-is-read-off-their-copies-and-not-the-edge.md)).
+([row](../../work/boxfinish/an-arc-rim-of-two-walls-is-read-off-their-copies-and-not-the-edge.md)).
 A row that reaches a cone's apex refuses. *Not yet*: a row whose walls
 are not decided to do one or the other refuses too
 (`work/restfront/a-joint-a-hair-off-tangent-refuses-the-body.md`).
@@ -697,7 +697,7 @@ reader.
   *Not yet*: over the whole of an arc rim two walls are
   read off their own copies of it, which have to be one row number for
   number
-  (`work/embedsmooth/an-arc-rim-of-two-walls-is-read-off-their-copies-and-not-the-edge.md`).
+  (`work/boxfinish/an-arc-rim-of-two-walls-is-read-off-their-copies-and-not-the-edge.md`).
   *Not yet*: the turn
   bound, the last of the methods below, carries the sign of the stored
   charts' normals between the stations
