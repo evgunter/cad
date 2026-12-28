@@ -5448,7 +5448,12 @@ fn cut_pair<T: crate::props::AtRestPolicy>(
 /// point of its inside may lie past a section loop that the join left
 /// uncut (the premise below), so it never goes ahead of the seam, and
 /// where it puts both loops on one side it has found such a loop, or read
-/// nothing, and the loops stay undecided.
+/// nothing, and the loops stay undecided. A role read off such a point
+/// builds no body: the guard on uncut section loops has refused by then,
+/// and its refusal is returned once the join is done. Asked ahead of the
+/// seam, the point turns that refusal into a kernel fault on
+/// `the_die_slab_cutting_the_ball_in_its_top_builds_where_its_closing_reads_a_pole`
+/// (`crates/sweep/tests/m5_pr9c_sphere_doors.rs`).
 fn resolve_roles_geometric<T: Decide + crate::props::AtRestPolicy>(
     red: &BooleanReduction<T>,
     side: Operand,
