@@ -566,7 +566,7 @@ fn nurbs_patch<T: Decide, R>(
     // the rule window (> 4 per direction). ----
     let gate = |area: Interval| {
         face_extent::<T>(area, perimeter, band)?;
-        debug_assert_area_gauge(area, perimeter, &perimeter_lo);
+        debug_assert_area_gauge(net, area, perimeter, &perimeter_lo);
         Ok(())
     };
     if let Some(exact) =

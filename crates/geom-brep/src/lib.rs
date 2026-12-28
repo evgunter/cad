@@ -176,6 +176,8 @@ pub mod stated_curve;
 pub mod tangent;
 pub mod variety;
 pub mod wall_touch;
+#[cfg(test)]
+mod wide_weight_rows;
 pub mod within_band;
 
 pub use carrier_eq::CarrierEqRead;

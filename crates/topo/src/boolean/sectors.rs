@@ -670,18 +670,25 @@ impl<T: geom_core::Real> PartnerGlue<T> {
 /// refines a copy.
 pub(super) struct PairStars<T: geom_core::Real>(
     BTreeMap<(Operand, VertexKey), Result<Star<T>, StarFault>>,
+    /// The faces that pass one of the points more than once.
+    pub(super) super::pinch::Pinches<T>,
 );
 
 impl<T: crate::props::AtRestPolicy> PairStars<T> {
     /// The stars of `pairs`' vertices, each an A vertex and a B vertex of
     /// `bodies`. A vertex whose walk refuses is kept as its refusal, which
     /// the first pair to read it hands on.
+    ///
+    /// # Errors
+    ///
+    /// [`super::pinch::Pinches::read_point`]'s, a kernel's fault.
     pub(super) fn of(
         bodies: [(&Body<T>, &SlitTips); 2],
         pairs: &[(VertexKey, VertexKey)],
         band: Band,
-    ) -> Self {
+    ) -> Result<Self, BooleanError> {
         let mut stars = BTreeMap::new();
+        let mut pinches = super::pinch::Pinches::default();
         // The points: the vertices joined by pairs, in the pairs' order.
         let mut points: Vec<BTreeSet<(Operand, VertexKey)>> = Vec::new();
         for &(a, b) in pairs {
@@ -708,9 +715,10 @@ impl<T: crate::props::AtRestPolicy> PairStars<T> {
                 })
                 .collect();
             crate::star::place(&mut read, Around::default(), band);
+            pinches.read_point(bodies, &walked, band)?;
             stars.extend(walked);
         }
-        Self(stars)
+        Ok(Self(stars, pinches))
     }
 
     /// **A vertex–vertex pair's sectors**: each vertex's star refined
@@ -1948,6 +1956,9 @@ pub(super) struct PairRecord {
     /// germ read from the record's codes after reclassification is held
     /// to it (`insert::germ_dir`). `None` for any other record.
     pub ray: Option<bool>,
+    /// Where that ray is at no one vertex of an operand whose face passes the
+    /// point at two ([`super::pinch`]): a crossing that survives so refuses.
+    pub unplaced: Option<super::pinch::Unplaced>,
 }
 
 impl PairRecord {
@@ -1967,6 +1978,7 @@ impl PairRecord {
             intersect: true,
             coincident: Some(by),
             ray: None,
+            unplaced: None,
         }
     }
 
@@ -3413,7 +3425,7 @@ fn bound_curves<T: geom_core::Real>(s: &BoolSector<T>) -> [Option<&BoundCurve<T,
 /// edge whose bend is uncertified (a spiric section's, a spline's). A one-order-down
 /// reading of a bound with none reads nothing, so the first-order
 /// reading stands.
-fn bound_bend<T: Decide>(reach: BoundSupport<T>) -> Option<(Vec3<T>, Lever<T>)> {
+pub(super) fn bound_bend<T: Decide>(reach: BoundSupport<T>) -> Option<(Vec3<T>, Lever<T>)> {
     match reach {
         BoundSupport::Conic { bend, .. }
             if !matches!(bend.bounds, geom_brep::BendBounds::Planar { .. }) =>
@@ -4518,12 +4530,18 @@ pub(super) type PairSites<'a, T> = ([&'a Body<T>; 2], [VertexKey; 2]);
 /// or only touches ([`sector_overlap`], [`super::fan::fans_overlap`]).
 /// A pair's codes read each bound across `touch(a face, b face)`, the
 /// glued tangency between them where there is one ([`side_read`]).
+///
+/// A face that passes the point at another vertex of its operand too holds
+/// less than its corner here spans. A pair's record is kept only where its
+/// ray or its overlap is on an arc of each such face that ends at the pair's
+/// vertex (`pinches`, [`super::pinch`]).
 pub(super) fn pair_search<T: geom_brep::ScalarLanes>(
     (bodies, vertices): PairSites<'_, T>,
     sectors: [&[BoolSector<T>]; 2],
     contacts: &super::ReductionContacts,
     glued: impl Fn(FaceKey, FaceKey) -> Option<super::CarrierUse>,
     touch: impl Fn(FaceKey, FaceKey) -> Option<TangentTouch<T>>,
+    pinches: &super::pinch::Pinches<T>,
     band: Band,
 ) -> Result<Vec<PairRecord>, BooleanError> {
     let mut records = Vec::new();
@@ -4559,7 +4577,16 @@ pub(super) fn pair_search<T: geom_brep::ScalarLanes>(
                     } else {
                         sector_overlap(corner(0, sa), corner(1, sb), contacts, band)?
                     };
-                    if overlap {
+                    // Over directions that both faces hold, and not over
+                    // what a corner spans past its face.
+                    let part = match by {
+                        super::fan::Coincident::Glued(verdict) if overlap => {
+                            let aligned = verdict.on(sa.face, sb.face).aligned();
+                            pinches.overlap(vertices, [sa, sb], aligned, band)?
+                        }
+                        _ => super::pinch::Overlap::AsRead,
+                    };
+                    if overlap && !matches!(part, super::pinch::Overlap::None) {
                         records.push(PairRecord::coincident(i, j, by));
                     }
                     continue;
@@ -4608,6 +4635,25 @@ pub(super) fn pair_search<T: geom_brep::ScalarLanes>(
             } else {
                 None
             };
+            let mut unplaced = None;
+            if let Some(along) = ray {
+                use super::pinch::{Holds, falls};
+                let mut elsewhere = false;
+                for (operand, s, other) in [(Operand::A, sa, sb), (Operand::B, sb, sa)] {
+                    let site = (operand, vertices[operand.index()]);
+                    let n = other.tangent().vec();
+                    match pinches.crossing(site, s, n, falls(operand, along), band)? {
+                        Holds::Here => {}
+                        Holds::Elsewhere => elsewhere = true,
+                        Holds::Unplaced(why) => {
+                            unplaced.get_or_insert(why);
+                        }
+                    }
+                }
+                if elsewhere {
+                    continue;
+                }
+            }
             records.push(PairRecord {
                 a: i,
                 b: j,
@@ -4616,6 +4662,7 @@ pub(super) fn pair_search<T: geom_brep::ScalarLanes>(
                 intersect: true,
                 coincident: None,
                 ray,
+                unplaced,
             });
         }
     }
@@ -5098,6 +5145,7 @@ mod tests {
             &contacts,
             glued,
             |_, _| None,
+            &super::super::pinch::Pinches::default(),
             band,
         )
     }
@@ -5135,6 +5183,7 @@ mod tests {
                 &contacts,
                 |_, _| None,
                 |_, _| None,
+                &super::super::pinch::Pinches::default(),
                 band(),
             )
         };
@@ -9130,6 +9179,7 @@ mod edge_on_carrier_rows {
         let read = |one: &dyn Fn(FaceKey, FaceKey) -> bool| {
             let pair = (corner(&lower), corner(&upper));
             PairStars::of([(&lower, &tips), (&upper, &tips)], &[pair], band())
+                .unwrap()
                 .sectors([&lower, &upper], pair, one, |_, _, _| None, band())
                 .unwrap()
         };
@@ -9205,7 +9255,7 @@ mod edge_on_carrier_rows {
         let tips = SlitTips::of_pairs([]);
         let read = |glued: Option<(FaceKey, FaceKey)>| {
             let pair = (corner(&lower), corner(&upper));
-            let stars = PairStars::of([(&lower, &tips), (&upper, &tips)], &[pair], band());
+            let stars = PairStars::of([(&lower, &tips), (&upper, &tips)], &[pair], band()).unwrap();
             let beside = |whose, own, partner| {
                 (whose == Operand::A && Some((own, partner)) == glued)
                     .then(|| (rim_at(0.0), Sign::Positive))
@@ -9266,6 +9316,7 @@ mod edge_on_carrier_rows {
                 &super::super::ReductionContacts::default(),
                 |_, _| None,
                 |_, _| None,
+                &super::super::pinch::Pinches::default(),
                 b,
             )
         };
