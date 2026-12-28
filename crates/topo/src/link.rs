@@ -2427,7 +2427,7 @@ impl<T: Decide> Cone<T, Dir<T>> {
     /// of the point keeps its own apex, and each of its rays leaves it
     /// ([`Dir::leaving`]), so a decision charges the distance between the
     /// two points it compares ([`metric::ConeReading::ByApexes`]). Such a
-    /// cone closes by construction, so [`Cone::reads_tied`] does not hold
+    /// cone closes by construction ([`Cone::reads_tied`] says why), so [`Cone::reads_tied`] does not hold
     /// it to close.
     pub(crate) fn gathered(
         p: Point3<T>,
@@ -2476,10 +2476,12 @@ impl<T: Decide> Cone<T, Dir<T>> {
     /// point stands up to the tie off `p`. [`Unread`] where a reading the
     /// answer needs is in band.
     ///
-    /// The cone is not held to close ([`Cone::held_closed`]): its
-    /// corners are whole orbits of vertices, each edge the bound of the
-    /// corners either side of it at one point, the same point each side,
-    /// and a whole plane has no bound, so it closes by construction. A
+    /// The cone is not held to close ([`Cone::held_closed`]): it closes by
+    /// construction. Its corners are whole orbits of vertices, or a face's
+    /// corners cut where its arcs end (`boolean::pinch`'s `held`). Either way
+    /// each edge at the point starts one sector and ends one, at the same point
+    /// both times, over all of the point's vertices together; and a whole plane
+    /// has no bound. A
     /// reading of it in band (two bounds of one orbit a hair apart) would
     /// refuse a cone the parity reads. A debug build checks it: a cone
     /// [`Cone::closes`] decides open panics there.
@@ -4505,7 +4507,7 @@ impl<T: Decide> Link<T> {
     /// link nothing asks. *Not yet* for that one: an edge that a seam runs on
     /// from is left out with the seam, and over a box of the link two places
     /// far apart can be read as one (`joins`):
-    /// `work/boxfinish/a-links-least-is-asked-of-an-edge-alone.md`.
+    /// `work/pointlink/a-links-least-is-asked-of-an-edge-alone.md`.
     ///
     /// **Its record is empty where it read nothing in band**
     /// ([`geom_core::k_stats::step`]): the least is the answer, and the places

@@ -527,9 +527,10 @@ impl geom_core::k_stats::Answer for PartnerSaid {
 /// read on it, on its cone's boundary; [`cone_classes`] reads it in one
 /// cone with the face.
 ///
-/// Each bound departs from the partner's own point, `partner.at`, which
-/// stands off the touch point `own_at` by up to the pair's tie, so each
-/// is read over that offset ([`crate::link::metric::Reading::apart`]): a
+/// Each bound departs from the partner's own point, `partner.at`, or, the
+/// last of a corner that `pinch` cut where its face ends, from another
+/// vertex of the point. Either stands off the touch point `own_at` by up to
+/// the pair's tie, so each is read over the partner's offset ([`crate::link::metric::Reading::apart`]): a
 /// side the band decides but the offset could move is the slack's tie,
 /// read to the order that clears it ([`crate::bound_side::read`]).
 ///
@@ -627,7 +628,9 @@ fn read_partner_side<T: Decide>(
 }
 
 /// **One partner of a vertex**: the other operand's vertex at its point,
-/// where that vertex stands, and its sectors.
+/// where that vertex stands, and its sectors: its orbit's, a corner of a face
+/// that touches itself there cut short where the face ends
+/// (`Pinches::held`).
 #[derive(Debug, Clone)]
 pub(crate) struct Partner<T: geom_core::Real> {
     pub vertex: VertexKey,

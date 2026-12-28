@@ -97,10 +97,10 @@ The design is decided: `probe/briefs/design/what-a-point-holds-decision.md` on
 
 This row is its steps 1 and 2: the arc, the table by which two arcs meet, and
 those arcs in `recl`, `cone_classes` and `pair_search`. The rest has rows:
-[corners that the kernel cuts](a-corner-is-divided-by-a-direction-that-the-kernel-draws.md),
-[a run between two vertices](a-run-between-two-vertices-at-one-point-is-refused.md),
-[the check at rest](the-check-at-rest-cuts-a-point-by-directions-of-its-own.md),
-[the record](what-two-solids-share-at-a-point-is-recorded-sign-by-sign.md).
+[corners that the kernel cuts](../pointlink/a-corner-is-divided-by-a-direction-that-the-kernel-draws.md),
+[a run between two vertices](../pointlink/a-run-between-two-vertices-at-one-point-is-refused.md),
+[the check at rest](../pointlink/the-check-at-rest-cuts-a-point-by-directions-of-its-own.md),
+[the record](../pointlink/what-two-solids-share-at-a-point-is-recorded-sign-by-sign.md).
 
 ## The pair search and its fates read by arcs (2026-12-27)
 
@@ -118,8 +118,8 @@ the same to the byte. What still refuses:
 
 - 88 `a − b`: [four sheets on a line](../cleavetail/a-difference-whose-partner-ends-inside-a-slit-overlaps-its-wedges.md);
 - 21 `a − b`, and 19 documents in three operations each:
-  [a run between two vertices](a-run-between-two-vertices-at-one-point-is-refused.md);
-- 30 in all six: [not traced](some-operations-at-a-self-touching-face-refuse-for-causes-not-traced.md).
+  [a run between two vertices](../pointlink/a-run-between-two-vertices-at-one-point-is-refused.md);
+- 30 in all six: [not traced](../pointlink/some-operations-at-a-self-touching-face-refuse-for-causes-not-traced.md).
 
 The counts can be taken again from the branch `probe/self-touching-faces`
 (`probe/self-touch/README.md`: family `six`, seeds 0 to 4000).

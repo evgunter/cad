@@ -611,26 +611,3 @@ fn common_from<T: Decide>(
         Back::FullTurn => (from, from, Some(Tie::FullTurn)),
     }))
 }
-
-/// **Whether the ray `end` lies past `out` and no farther than `back`**, on
-/// the arc between them about `m`: where a face that starts at `out` ends
-/// there.
-///
-/// # Errors
-///
-/// [`TouchUnread::PieceInBand`], where the order of the rays is in band.
-pub(crate) fn ends_in<T: Decide>(
-    p: Point3<T>,
-    m: Vec3<T>,
-    (out, back): (Dir<T>, Dir<T>),
-    end: Dir<T>,
-    band: Band,
-) -> Result<bool, TouchUnread> {
-    let rd = Reading::plain(band).into();
-    let at = turn_from(p, m, out, end, rd)?;
-    let last = turn_from(p, m, out, back, rd)?;
-    Ok(at != Turn::Ahead
-        && turn_order(p, m, rd, (at, end), (last, back))
-            .map_err(|_| TouchUnread::PieceInBand)?
-            .is_le())
-}

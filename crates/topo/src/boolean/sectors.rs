@@ -4673,7 +4673,9 @@ pub(super) fn pair_search<T: geom_brep::ScalarLanes>(
 /// ([`crate::link::Fan`]): each orbit corner one fan about `apex`, its
 /// rays its bounds and any subdivision bisectors, each a direction read
 /// over its extent at both bounds ([`crate::link::Dir::of_bound`]): an
-/// edge's reach from the vertex, a divider's as the walk drew it.
+/// edge's reach from the vertex, a divider's as the walk drew it. A corner
+/// that ends at another vertex's edge (`Pinches::held`) has that bound about
+/// `apex` too, off its own point by no more than the two vertices' tie.
 /// [`build_sectors`] pushes a corner's pieces one after another, the
 /// end-sharing piece first, so the fan's rays run from the last piece's
 /// start to the first piece's end. Nothing is decided here: the

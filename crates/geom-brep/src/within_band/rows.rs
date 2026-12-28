@@ -403,12 +403,18 @@ fn the_closed_forms_answer_where_the_enclosure_alone_refuses() {
             [&[], &[]],
         ),
         // Three kilometres out, the ring's meridian is under the
-        // carrier's own width there and above the band, and neither
-        // stage reads it; at `Interval` neither reads its outer equator.
+        // carrier's own width there and above the band, so its enclosure
+        // alone refuses (below). The closed form keeps it, at `f64` and at
+        // `Interval`, since ONEROUND PR 11570 took the meridian deviation's
+        // hand rounding charge off (it holds the admission floor, at 2.3 of
+        // its 32·u·D); at `Interval` neither stage reads the outer equator.
         (
             (Vec3::new(3000.0, -3000.0, 3000.0), 450.0, 0.3),
-            [&[OUT, IN, SMALL, SPHERE], &[IN, SMALL, SPHERE]],
-            [&[MERIDIAN], &[OUT, MERIDIAN]],
+            [
+                &[OUT, IN, MERIDIAN, SMALL, SPHERE],
+                &[IN, MERIDIAN, SMALL, SPHERE],
+            ],
+            [&[], &[OUT]],
         ),
         (
             (Vec3::new(700.0, 700.0, -700.0), 200.0, 0.005),
@@ -491,8 +497,9 @@ fn the_closed_forms_answer_where_the_enclosure_alone_refuses() {
             assert_eq!(found[1][at], neither[at], "{tag}: read by neither");
         }
     }
-    // The 450 m ring's meridian three kilometres out, read by neither:
-    // limb 2's bound there is under the carrier's own width.
+    // The 450 m ring's meridian three kilometres out, which the enclosure
+    // alone does not read: limb 2's bound there is under the carrier's own
+    // width.
     let far = needed(Vec3::new(3000.0, -3000.0, 3000.0), 450.0, 0.3);
     let (_, c, s, p) = far.iter().find(|row| row.0 == "torus × meridian").unwrap();
     let alone = enclosure(c, *p, s, band);

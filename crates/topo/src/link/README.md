@@ -30,7 +30,7 @@ full turn on. A cusp ends it there or at its start, by its bends (below).
 
 *Not yet*: two line edges on one segment are always read as a slit's, a
 full turn on. What orders them is the material about their line
-(`work/boxfinish/two-line-edges-on-one-segment-are-always-read-as-a-slits.md`).
+(`work/pointlink/two-line-edges-on-one-segment-are-always-read-as-a-slits.md`).
 
 **All of a face's arcs** (`arc::arcs`): one from each leaving ray. Each ray
 back ends exactly one, or the site refuses: two arcs that end at one ray
@@ -70,7 +70,8 @@ operand's vertices to the arcs of a face that passes the point at both: it
 keeps a crossing where its ray is on an arc, and a coincidence where the two
 faces' arcs overlap, at the vertex that the arc ends at. A kept edge cuts the
 dropped face only where it runs inside an arc of it. The cone that an edge is
-classed by ends each corner where its arc does (`vtxfac::cone_classes`).
+classed by ends each corner where its arc does (`vtxfac::cone_classes`), but at
+a face with a horn there.
 
 *Not yet*:
 
@@ -79,7 +80,11 @@ classed by ends each corner where its arc does (`vtxfac::cone_classes`).
   (`boolean::pinch`);
 - a crossing that runs from an edge at one vertex to an edge at the other is
   refused, `RunBetweenVertices`
-  ([row](../../../../work/boxfinish/a-run-between-two-vertices-at-one-point-is-refused.md));
+  ([row](../../../../work/pointlink/a-run-between-two-vertices-at-one-point-is-refused.md));
+- a face with a horn at the point is handed to that cone by its whole corners, so
+  an edge beside it can be classed wrong, along the horn's ray or clear of it
+  (`Pinches::held`,
+  [row](../../../../work/pointlink/an-edge-beside-a-face-with-a-horn-is-classed-by-its-whole-corners.md));
 - the check cuts its sectors at every ray of the link, and reads two of the
   pieces at a time (`rest::crosses`).
 

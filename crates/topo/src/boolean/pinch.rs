@@ -44,19 +44,21 @@
 //!   between the two;
 //! - an overlap over such a horn is read as over the whole corner: whether the
 //!   other solid's face reaches between its two edges is read one order down
-//!   too (`work/boxfinish/some-operations-at-a-self-touching-face-refuse-for-causes-not-traced.md`);
+//!   too (`work/pointlink/some-operations-at-a-self-touching-face-refuse-for-causes-not-traced.md`);
 //! - a crossing inside an arc whose two ends are at two vertices belongs to
 //!   neither, and refuses ([`BooleanError::RunBetweenVertices`]): the null
 //!   edge there needs the two joined first
-//!   (`work/boxfinish/a-run-between-two-vertices-at-one-point-is-refused.md`);
+//!   (`work/pointlink/a-run-between-two-vertices-at-one-point-is-refused.md`);
 //! - an edge is classed by the whole corners of a face with such a horn
-//!   ([`Pinches::held`]), since one along its ray is placed one order down;
+//!   ([`Pinches::held`]), and can be classed wrong beside it, along its ray or
+//!   clear of it
+//!   (`work/pointlink/an-edge-beside-a-face-with-a-horn-is-classed-by-its-whole-corners.md`);
 //! - a corner is held to its arcs at first order: two corners that overlap
 //!   over directions one of the faces does not hold, and beside a tied edge
 //!   one order down as well, are read apart;
 //! - a face at a cone's apex is not read, nor is such a plane face held to its
 //!   arcs against a cone's apex
-//!   (`work/boxfinish/a-corner-is-divided-by-a-direction-that-the-kernel-draws.md`).
+//!   (`work/pointlink/a-corner-is-divided-by-a-direction-that-the-kernel-draws.md`).
 
 use std::collections::BTreeMap;
 
@@ -757,7 +759,9 @@ impl<T: Decide> Pinches<T> {
     /// at the point holds each face once. *Not yet* where one of the face's arcs
     /// is a horn: it holds no direction at first order, and an edge along its
     /// ray is placed one order down. Such a face's corners are all handed on
-    /// whole, since a cone of some cut and some whole does not close.
+    /// whole, since a cone of some cut and some whole does not close, and an
+    /// edge beside it, along the ray or clear of it, can be classed wrong
+    /// (`work/pointlink/an-edge-beside-a-face-with-a-horn-is-classed-by-its-whole-corners.md`).
     ///
     /// # Errors
     ///
@@ -796,7 +800,11 @@ impl<T: Decide> Pinches<T> {
             let ends_in = |s: &BoolSector<T>| {
                 let piece = (dir((s.start, s.start_reach))?, dir((s.end, s.end_reach))?);
                 // question-mark: which — the piece that the edge back lies in ends the arc.
-                arc::ends_in(p, m, piece, dir(back)?, band)
+                let ends = (piece.0, piece.1, None);
+                Ok(matches!(
+                    arc::place_in(p, m, ends, dir(back)?, band)?,
+                    On::Inside | On::Back
+                ))
             };
             let mut ends = None;
             for k in (1..corner.len()).rev() {
@@ -818,6 +826,7 @@ impl<T: Decide> Pinches<T> {
             out.push(BoolSector {
                 end: back.0,
                 end_reach: back.1,
+                arm: last.start_reach.lever().min(back.1.lever()),
                 carried: carried.map(std::sync::Arc::new),
                 ..last.clone()
             });
@@ -852,42 +861,71 @@ mod tests {
     use crate::test_support::{self as fx, finished};
     use crate::{AtRestBody, Body};
 
-    /// A prism along `x` over a `(y, z)` profile, all in quarters.
-    fn along_x(profile: &[(f64, f64)], x: (f64, f64)) -> AtRestBody<f64> {
+    /// A prism in quarters over the points `base`, counterclockwise seen from
+    /// where `along`, its other edge, comes from.
+    fn prism(base: &[[f64; 3]], along: [f64; 3]) -> AtRestBody<f64> {
         let tol = Tol::witness();
         let mut body = Body::new();
-        let at = |y, z, x| Point3::new(x / 4.0, y / 4.0, z / 4.0);
-        fx::prism_ops(&mut body, profile, x, at, fx::FaceGeometry::Certified, tol);
+        let corners: Vec<_> = (0..base.len()).map(|k| (k as f64, 0.0)).collect();
+        let at = |k: f64, _, end| {
+            let quarter = |axis: usize| (base[k as usize][axis] + end * along[axis]) / 4.0;
+            Point3::new(quarter(0), quarter(1), quarter(2))
+        };
+        let faces = fx::FaceGeometry::Certified;
+        fx::prism_ops(&mut body, &corners, (0.0, 1.0), at, faces, tol);
         fx::describe_as_intersections(&mut body, tol);
-        finished("a prism along x", body, tol)
+        finished("a prism", body, tol)
+    }
+
+    /// A prism along `x` over a `(y, z)` profile, all in quarters.
+    fn along_x(profile: &[(f64, f64)], x: (f64, f64)) -> AtRestBody<f64> {
+        let base: Vec<_> = profile.iter().map(|&(y, z)| [x.0, y, z]).collect();
+        prism(&base, [x.1 - x.0, 0.0, 0.0])
+    }
+
+    /// The union of two solids that touch, an operand of a row.
+    fn united(x: &AtRestBody<f64>, y: &AtRestBody<f64>) -> AtRestBody<f64> {
+        match crate::union(x, y, Tol::witness()) {
+            Ok(BooleanResult::Body(r)) => r.body,
+            other => panic!("the operand builds: {other:?}"),
+        }
     }
 
     fn boxed(x: (f64, f64), (y0, y1): (f64, f64), (z0, z1): (f64, f64)) -> AtRestBody<f64> {
         along_x(&[(y0, z0), (y1, z0), (y1, z1), (y0, z1)], x)
     }
 
-    /// Each edge that the reduction of a union classes beside a vertex: its
-    /// class, and where the other operand holds a point just along it.
-    fn classed(x: &AtRestBody<f64>, y: &AtRestBody<f64>) -> Vec<(SideCode, SolidContainment)> {
+    /// How many edges the reduction of `x ∪ y` classes `In` beside a vertex, each
+    /// edge classed as the other operand holds a point just along it; `None`
+    /// where a run between two vertices refuses.
+    fn read_inside(x: &AtRestBody<f64>, y: &AtRestBody<f64>) -> Option<usize> {
         let tol = Tol::witness();
-        let red = crate::boolean_reduce(BooleanOp::Union, x, y, tol).expect("the pair reduces");
+        let red = match crate::boolean_reduce(BooleanOp::Union, x, y, tol) {
+            Ok(red) => red,
+            Err(crate::BooleanError::RunBetweenVertices { .. }) => return None,
+            Err(why) => panic!("{why:?}"),
+        };
         let point =
             |body: &Body<f64>, v| *body.get_point(body.get_vertex(v).unwrap().point).unwrap();
-        red.edge_classes
-            .iter()
-            .map(|row| {
-                let (own, clone, other) = match row.operand {
-                    Operand::A => (x, &red.a, y),
-                    Operand::B => (y, &red.b, x),
-                };
-                let (from, to) = crate::query::edge_ends(own, row.edge);
-                let (from, to) = (point(own, from), point(own, to));
-                let along = (to - from).normalize() * if row.starts { 1e-3 } else { -1e-3 };
-                let q = point(clone, row.vertex) + along;
-                let band = Band::linear(tol).unwrap();
-                (row.class, point_in_solid(other, q, band, tol).unwrap())
-            })
-            .collect()
+        let mut inside = 0;
+        for row in &red.edge_classes {
+            let (own, clone, other) = match row.operand {
+                Operand::A => (x, &red.a, y),
+                Operand::B => (y, &red.b, x),
+            };
+            let (from, to) = crate::query::edge_ends(own, row.edge);
+            let (from, to) = (point(own, from), point(own, to));
+            let along = (to - from).normalize() * if row.starts { 1e-3 } else { -1e-3 };
+            let q = point(clone, row.vertex) + along;
+            let want = match point_in_solid(other, q, Band::linear(tol).unwrap(), tol).unwrap() {
+                SolidContainment::In => SideCode::In,
+                SolidContainment::Out => SideCode::Out,
+                SolidContainment::OnBoundary => SideCode::On,
+            };
+            assert_eq!(row.class, want, "{row:?}");
+            inside += usize::from(row.class == SideCode::In);
+        }
+        Some(inside)
     }
 
     /// **An edge beside a point where a face of the other solid touches itself
@@ -895,45 +933,59 @@ mod tests {
     /// the narrow one's top edge comes up to the box's bottom edge at
     /// `(1, 1.25, 0.75)`, on the face `x = 1` of both. `b` is a box with a
     /// corner there, whose edge up runs inside `a`'s material in that face's
-    /// plane; and one with an edge through the point. In both orders. Red
-    /// where a corner's whole span is taken for its face: the edge up is then
-    /// read on the boundary.
+    /// plane; and one with an edge through the point, which `a` first alone
+    /// reads (the other order's run goes between the two vertices). Red where a
+    /// corner's whole span is taken for its face: the edge up is then read on
+    /// the boundary.
     #[test]
     fn an_edge_beside_the_touching_point_is_classed_by_what_the_face_holds() {
-        let unite =
-            |x: &AtRestBody<f64>, y: &AtRestBody<f64>| match crate::union(x, y, Tol::witness()) {
-                Ok(BooleanResult::Body(r)) => r.body,
-                other => panic!("the operand builds: {other:?}"),
-            };
         let narrow = along_x(&[(3.0, 2.0), (5.0, 2.0), (5.0, 3.0)], (4.0, 5.0));
         let wide = along_x(&[(1.0, 0.0), (6.0, 0.0), (6.0, 4.0)], (3.0, 4.0));
-        let a = unite(
-            &unite(&boxed((4.0, 5.0), (4.0, 6.0), (3.0, 4.0)), &narrow),
+        let a = united(
+            &united(&boxed((4.0, 5.0), (4.0, 6.0), (3.0, 4.0)), &narrow),
             &wide,
         );
-        let mut inside = 0;
-        for b in [
-            boxed((3.0, 4.0), (5.0, 6.0), (3.0, 4.0)),
-            boxed((2.0, 4.0), (5.0, 6.0), (2.0, 5.0)),
+        let corner = boxed((3.0, 4.0), (5.0, 6.0), (3.0, 4.0));
+        let through = boxed((2.0, 4.0), (5.0, 6.0), (2.0, 5.0));
+        for (name, x, y) in [
+            ("a, corner", &a, &corner),
+            ("corner, a", &corner, &a),
+            ("a, through", &a, &through),
         ] {
-            for (x, y) in [(&a, &b), (&b, &a)] {
-                let read = match crate::boolean_reduce(BooleanOp::Union, x, y, Tol::witness()) {
-                    Ok(_) => classed(x, y),
-                    // The second box's run between the two vertices.
-                    Err(crate::BooleanError::RunBetweenVertices { .. }) => continue,
-                    Err(why) => panic!("{why:?}"),
-                };
-                for (class, held) in read {
-                    let want = match held {
-                        SolidContainment::In => SideCode::In,
-                        SolidContainment::Out => SideCode::Out,
-                        SolidContainment::OnBoundary => SideCode::On,
-                    };
-                    assert_eq!(class, want);
-                    inside += usize::from(class == SideCode::In);
-                }
-            }
+            assert!(read_inside(x, y).is_some_and(|n| n > 0), "{name}");
         }
-        assert!(inside >= 4, "{inside} edges are read inside");
+    }
+
+    /// **A corner is cut where its face ends past a drawn divider**, and the
+    /// pieces before that one are the face's too: the corner that starts the arc
+    /// is drawn in more pieces than the first, and the arc ends beyond it. Red
+    /// where those pieces are left out: the cone does not close.
+    #[test]
+    fn a_corner_whose_face_ends_past_a_divider_keeps_the_pieces_before_it() {
+        let slant = [3.0, 0.5, -0.5];
+        let a = united(
+            &united(
+                &prism(&[[0.0, 0.0, 0.0], [0.0, 1.0, 2.0], [0.0, 0.0, 2.0]], slant),
+                &prism(
+                    &[
+                        [0.0, 2.0, -2.0],
+                        [0.0, -2.0, 2.0],
+                        [0.0, -4.0, 0.0],
+                        [0.0, 0.0, -4.0],
+                    ],
+                    slant,
+                ),
+            ),
+            &boxed((-2.0, 0.0), (-0.4, 2.5), (-0.4, 0.4)),
+        );
+        let b = prism(
+            &[[0.0, 2.0, 2.0], [0.0, 2.0, -1.0], [0.0, 0.0, 0.0]],
+            [-2.0, -0.5, 0.0],
+        );
+        let inside: Vec<_> = [(&a, &b), (&b, &a)]
+            .into_iter()
+            .filter_map(|(x, y)| read_inside(x, y))
+            .collect();
+        assert!(inside.iter().any(|&n| n > 0), "{inside:?}");
     }
 }

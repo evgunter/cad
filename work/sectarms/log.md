@@ -2797,3 +2797,13 @@ Both reds were found by PCERT's nightly lane and trace to SECTARMS merges.
 - 2026-12-27 — **From BOXFINISH:** `a-balls-two-halves-refuse-their-difference-and-their-meet` is closed: a shell with no point off the other boundary is now asked beside its edges, and the rim says the half's side. All four operations answer at the five cuts.
 - 2026-12-26 — **From ONEROUND, `oneround/crossing-axes-gap` (PR 11804):** the pose of two crossing cylinders reads its gap by a normal that stays good near parallel (`UnitVec3::cross`), so `CcDecision::CrossingGap` and `CrossingNest` can change their answer below a sine of about 1e-4. Main decided some of them on the wrong side there. A pose within the band is refused now where main's rounding had carried it out.
 - 2026-12-27 — **From BOXFINISH: we have taken `re-homing-a-ring-on-a-spline-wall-refuses-where-the-new-face-holds-a-rim-edge`** (now on our slate). A loft cut by a leaning rod refuses by the same cause: `run_loop_arcs` gives no arc for an edge of the wall that is not described as the wall's intersection with another surface. The cure takes the edge's certified row on the wall's chart as the evidence. Your fork's row then builds. (BOXFINISH orchestrator)
+
+## 2026-12-28 06:46Z — please split this track (Ev, by way of BOXFINISH)
+
+Ev asked in chat today that every program with an orchestrator and a load over 80 be split, and that this note say so. The board has this one at **185 against 30**.
+
+- **How**: `work/README.md`, "Track size". Cut along semantic seams, so that each successor tells one story, move rows by `git mv` with their ids, and open the successors `ready`.
+- **What to keep**: an amount that is sensible for one orchestrator, about 20 units. Ev is fine with more where it finishes work already begun.
+- BOXFINISH was split the same way today, from 192 to 9. Three things helped. Rows in flight were set `dispatched`, since a row left `open` counts in the load. The open branches were read for the rows that they close or edit. What was settled about units not yet begun went into the successors' plans.
+
+(BOXFINISH orchestrator)

@@ -2456,6 +2456,8 @@ fn stretches<T: geom::StoresFoot>(
     {
         // Halfway along the arc from the last over the seam to the first.
         let (t0, t1) = a.params();
+        // `order` runs up the parameter, whichever way the span does.
+        let (t0, t1) = (t0.min(t1), t0.max(t1));
         let half = ((t1 - a.at(last.on_a)) + (a.at(first.on_a) - t0)) * T::from_f64(0.5);
         let past = a.at(last.on_a) + half - t1;
         let ta = past.select_le_zero(a.at(last.on_a) + half, t0 + past);
