@@ -42,7 +42,8 @@ vertex along its conic, where the ruling leaves onto the arc's face side
 - The crossing rims (`sheets_part_on_slanted_rims`), but where the lower rod is
   cut flat: its rim is then straight in the wall's chart, and `A ∪ B` is
   embedded at the three such tilts of nine. At the others the wall's corner is of
-  two curves. `B ∖ A` is refused at all nine. A verdict names one pair, and the
+  two curves. `B ∖ A` is refused at all nine, since PR 11495 by its arm
+  (`injective::into_corner_apart`). A verdict names one pair, and the
   walls are not the only one: traced on main `534aedfdb4` at 1e-9, `A ∪ B` at
   (0.45, 0.5) and `B ∖ A` at (0.2, 0.5) and (0.45, 0.5) are refused at a flat cap
   against a wall, where tier 3 keeps no tie between the two faces. No reading of

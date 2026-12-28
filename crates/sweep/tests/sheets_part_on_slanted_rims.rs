@@ -249,8 +249,9 @@ fn walls_either_side_of_bs_cut(body: &Body<f64>, t_b: f64) -> bool {
 /// each other out to about `√(4·K·ε)`, where they are apart. Beside what
 /// two faces share distance does not decide, so a pair of cells there is
 /// the certificate's. `A ∖ B` and `A ∩ B` are `Embedded`, and so is `A ∪ B`
-/// where `A` is cut flat; every other such body is refused at that
-/// vertex (`Uncertified`, `Departure`).
+/// where `A` is cut flat. Every other such body is refused at that
+/// vertex: `A ∪ B` as `Uncertified`, `Departure`, and `B ∖ A` as a
+/// `TangentContact` read against the side tier 3 kept.
 ///
 /// `A ∪ B` is valid at every tilt, apart from the question: `A`'s wall ends
 /// on the lower of the two cuts, so it lies nowhere over `B`'s, and `B`'s
@@ -268,7 +269,7 @@ fn walls_either_side_of_bs_cut(body: &Body<f64>, t_b: f64) -> bool {
 /// tilt.
 #[test]
 fn no_body_at_the_crossing_rims_is_told_it_crosses() {
-    // Pinned red at ε 1e-6: `B ∖ A` at tilts (0, 0.3) spends the pair
+    // Pinned red at ε 1e-6: `A ∪ B` at tilts (0.2, 0.5) spends the pair
     // budget beside the shared vertex rather than refusing there
     // (`work/embedchart/two-faces-that-share-a-vertex-alone-and-touch-anywhere-in-the-band-spend-the-pair-budget.md`).
     test_utils::pinned_red::row(
@@ -276,8 +277,8 @@ fn no_body_at_the_crossing_rims_is_told_it_crosses() {
         &[1e-6],
         "the crossing rims at ε 1e-6",
         &[
-            "tilts (0, 0.3) B−A: Refused(Budget { stop: Pairs { max_cell_pairs: 65536 }",
-            "a: FaceKey(4v1), b: FaceKey(6v7)",
+            "tilts (0.2, 0.5) A∪B: Refused(Budget { stop: Pairs { max_cell_pairs: 65536 }",
+            "a: FaceKey(5v1), b: FaceKey(8v7)",
         ],
         no_body_at_the_crossing_rims_is_told_it_crosses_as_written,
     );
