@@ -1130,7 +1130,7 @@ impl<T: Decide> Decide for Sym<T> {
     where
         F: FnOnce(&dyn Fn(Self) -> Self) -> Self,
     {
-        self.identity_over_free(identity)
+        self.identity_over_free(|free| { let r = identity(free); PROBE_LAST.with(|c| c.set(Some(r.node))); r })
     }
 
     /// The same value, marked ([`Rests`]).
@@ -1314,3 +1314,8 @@ pub(super) mod readings {
         T::tau() * x
     }
 }
+
+thread_local! { static PROBE_LAST: std::cell::Cell<Option<SymId>> = const { std::cell::Cell::new(None) }; }
+/// PROBE
+#[must_use]
+pub fn probe_last_identity() -> String { PROBE_LAST.with(|c| c.get()).map_or(String::new(), |n| { let cut = |s: Option<String>| s.unwrap_or_default().chars().take(3000).collect::<String>(); format!("PLAIN {}\n   EARLY {}\n   FROZEN {:?}", cut(super::report::render_of(n)), cut(super::report::render_early_of(n)), super::report::explain_frozen(n, 3).iter().map(|s| s.chars().take(500).collect::<String>()).take(6).collect::<Vec<_>>()) }) }

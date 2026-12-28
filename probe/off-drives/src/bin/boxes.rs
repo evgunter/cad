@@ -34,8 +34,8 @@ fn main() {
     std::panic::set_hook(Box::new(|p| eprintln!("PANIC {}", p.to_string().chars().take(600).collect::<String>())));
     let tol = Tol::witness();
     let budget = SymBudget { max_terms: 4096, max_degree: 128 };
-    for which in ["pocket", "shallow", "aslant", "ring", "conering", "bulge", "groove"] {
-        for w in [0.0, 1e-9, 1e-6, 1e-3] {
+    for which in ["shallow", "aslant"] {
+        for w in [1e-7] {
             println!("== {which} ±{w:e}"); eprintln!("== {which} ±{w:e}");
             let run = || std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                 let notch = |b: f64| verts(&[(-0.5, 0.0, 0.0), (0.5, 0.0, 0.0), (0.5, 0.5, 0.0), (0.2, 0.5, b), (-0.2, 0.5, 0.0), (-0.5, 0.5, 0.0)]);

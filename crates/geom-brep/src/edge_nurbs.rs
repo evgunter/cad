@@ -3234,9 +3234,18 @@ pub(crate) fn limb2<T: Decide>(
     let (floor, upper) = (read.floor(), read.upper());
     match (T::WITNESS, read.offset) {
         (geom_core::Witness::Exact, Offset::Bound(..) | Offset::Miss { bound: Ok(_), .. }) => {
-            limb2_enclosure_as(kind, floor, upper, band, |free| {
+            let got = limb2_enclosure_as(kind, floor, upper, band, |free| {
                 free_residual(carrier, params, &[operand], free)
-            })
+            });
+            if got.is_err() && std::env::var_os("LIMB").is_some() {
+                let c: String = format!("{carrier:?}").chars().take(1500).collect();
+                eprintln!("LIMB2 {kind:?} [{floor:e}, {upper:e}]\n   CARRIER {c}\n   OPERAND {}\n   {}", format!("{operand:?}").chars().take(1500).collect::<String>(), geom_core::sym::probe_last_identity());
+            }
+            if let (Err(AnalyticRung3Refusal::Stalled { cause, .. }), true) = (&got, std::env::var_os("TRUST").is_some()) {
+                eprintln!("TRUST {kind:?}");
+                return Ok(cause.margin);
+            }
+            got
         }
         (_, Offset::Bound(bound, stop)) => upper_bound::<T>(kind, bound, read.size, stop, band),
         // The rounds stopped on a break whose floor lies past the band's

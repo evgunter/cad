@@ -1020,7 +1020,7 @@ pub use memo::{DriveMemo, MemoSize};
 pub use mint::{MintGuard, MintScope};
 use rational::Rat;
 pub use read::{LaneBox, ReadCounts, read_counts};
-pub use scalar::Sym;
+pub use scalar::{Sym, probe_last_identity};
 
 // ---------------------------------------------------------------- ids
 
