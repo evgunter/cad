@@ -1195,7 +1195,7 @@ impl<T: Decide> Tie<T> {
     /// together ([`Departure::Jet`]), its point's displacement to second
     /// order, and rides nothing, its first order being the band's side.
     /// The certified lift takes the slack off the height that it shows
-    /// ([`geom_brep::conic_bend_over`]): a side the slack hides is
+    /// ([`geom_brep::conic_bend_over`]): a side not shown past the slack is
     /// [`Unresolved::Slack`]. That is asked of the band's tie alone, since a
     /// slack's tie reads no side whatever the lift. A tie the charge
     /// made ([`TiedBy::Charge`]) descends by the same jet: its first
@@ -1271,25 +1271,21 @@ impl<T: Decide> Tie<T> {
                 return uncertified;
             }
             (FaceBend::Plane, BoundSupport::Conic { extent, bend, .. }) => {
-                // A tie that is not the band's reads no side whatever the
-                // lift, so what the slack hides of it is not asked.
-                let slack_over = rd.slack.filter(|_| !jet);
-                return match geom_brep::conic_bend_over(
-                    self.dir,
-                    extent.length(),
-                    bend,
-                    face.reference,
-                    slack_over,
-                    band,
-                ) {
-                    Ok(BendOver::Hidden) => Ok(slack),
-                    Ok(BendOver::Side(verdict)) => Ok(match Side::of(verdict) {
-                        None => flat,
-                        Some(_) if jet => flat,
-                        Some(side) => Descent::Leaves(side),
-                    }),
-                    Err(escalation) => Err(ReadFault::Bend(escalation)),
+                let (dir, extent, n) = (self.dir, extent.length(), face.reference);
+                let side = || geom_brep::conic_bend_side(dir, extent, bend, n, band);
+                // A tie that is not the band's reads no side whatever the lift,
+                // and refuses where the lift does.
+                if jet {
+                    return side().map(|_| flat).map_err(ReadFault::Bend);
+                }
+                let over = match rd.slack {
+                    None => side().map(BendOver::Side),
+                    Some(by) => geom_brep::conic_bend_over(dir, extent, bend, n, by, band),
                 };
+                return Ok(match over.map_err(ReadFault::Bend)? {
+                    BendOver::WithinSlack => slack,
+                    BendOver::Side(side) => Side::of(side).map_or(flat, Descent::Leaves),
+                });
             }
             (FaceBend::Plane, BoundSupport::Chord { .. } | BoundSupport::Extent(_)) => {
                 return Ok(flat);

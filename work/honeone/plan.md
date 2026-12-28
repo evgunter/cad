@@ -135,7 +135,6 @@ Handed back 2026-11-03 with no P0/P1 row open. The material-reader arc is done: 
 | P2 | open | `the-census-reads-a-wall-tangent-to-a-curved-face-as-undecided-where-the-parting-reads-its-bend` | M |
 | P3 | open | `a-cones-parity-reference-is-off-its-sectors-plane-by-the-tie` | E |
 | P3 | open | `a-touched-faces-side-is-read-about-a-vertex-up-to-zero-off-the-face` | E |
-| P3 | open | `conic-bend-side-reads-no-slack` | E |
 | P3 | open | `edge-classes-mixes-decided-and-measured-rows` | M |
 | P3 | open | `into-a-face-is-spelled-n-cross-t-four-times` | E |
 | P3 | open | `the-split-rule-b-reads-an-in-plane-edges-material-by-convexity` | M |
