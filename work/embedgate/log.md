@@ -3144,3 +3144,5 @@ Since main asks an edge's rest at `f64` (PR 10220), bodies that finish on the ga
 2026-12-28 21:30Z **PR 10175's hosted kernel job:** all 20,734 tests pass in each of three passes; red for the cost bar alone, five rows over 0.25 s. The lane lists or trims them and pushes once, with today's main in. Its python red is main's own (`main-red-the-python-row-of-an-unmet-resolution-finds-none-unmet`).
 
 2026-12-28 21:34Z **PR 12036 merged into main** (0501866b37ad): cells are cut to the face before the finer reading. Owed after the merge: the 1,134 solids again and the slow refusal rows at 1e-9.
+
+2026-12-28 21:35Z **10586's three fixtures on plain main, measured:** main misreads a torus corner that never leaves the band as a sliver, at 1e-9 in a few of the deepest cells, and certified no crossing pair by it; at 1e-6 the search was cut at 12,000 pairs. P2, filed on 10686's branch, closed by 10438. No body has the corner.
