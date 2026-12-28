@@ -572,3 +572,7 @@ with its concurrent pair, on this machine: the account's session limit refused
 two cloud sessions. Its row for a grown band beside an exact one builds at
 0.02 mm clear and refuses 0.02 mm past touching. PR 10641 found in its last run
 that one planted fault no longer turned a row red, and is adding one.
+
+19:24Z. PR 10641 (measure) is read whole at c96f45bba5e and in its gate
+at f47b6c8f69b (main merged). All fifteen planted faults turn a row red. What it
+leaves: up to 2.0 times slower on 600 random nets, tracked in `work/quad/`.
