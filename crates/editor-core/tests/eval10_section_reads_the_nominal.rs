@@ -84,7 +84,7 @@ pub(crate) fn twisted_loft_doc(nominal: f64) -> (ProfileDoc, RecipeNodeId) {
             .into_iter()
             .enumerate()
             .map(|(k, at)| match k {
-                0 => editor_core::ProgramStep::At(at),
+                0 => editor_core::ProgramStep::Start(at),
                 _ => editor_core::ProgramStep::LineTo(editor_core::ProgramTarget::Point(at)),
             })
             .collect();

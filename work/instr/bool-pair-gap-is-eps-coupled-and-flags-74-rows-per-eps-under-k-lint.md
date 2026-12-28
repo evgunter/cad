@@ -94,7 +94,8 @@ invalid rows per row, `volume_backstop` reads 1.5e-5 m on demo/table,
 and `props_quad_last_round` now has draws.
 
 **Sibling with the same shape.** `split_gate_box_side`
-(`splitting/classify.rs`, `reach_clears`) decides on `gap − sweep_pad`.
+(`splitting/classify.rs`, `reach_clears`) decides on `gap − sweep_pad`,
+and on `gap − 2ε` for a sphere or a torus face.
 It records no row in this sweep.
 
 ## Re-homed to INSTR (CLEAVE, 2026-10-11)

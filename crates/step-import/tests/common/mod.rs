@@ -411,7 +411,7 @@ pub fn assert_singular_points_are_vertices(name: &str, b: &Body<f64>) {
                 let (center, axis) = (frame.origin(), frame.axis());
                 vec![center + axis * radius.get(), center - axis * radius.get()]
             }
-            geom::Surface::Cone { frame, .. } => vec![frame.origin()],
+            geom::Surface::Cone(cone) => vec![cone.apex()],
             _ => continue,
         };
         for s in singular {

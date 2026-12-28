@@ -6,14 +6,23 @@
 //! the pieces could skin to is read off their segments' classes, and
 //! whether they do is a margin per kind.
 //!
-//! **The verdict chooses a form, never the locus** (`[verdicts.consumers]`):
-//! only a decided yes takes the closed form. A reading in the band, like a
-//! decided no, keeps the net, which is the wall whichever way the reading
-//! would have gone, so nothing here refuses. Whether the planes then join
-//! is another question, the closing merge's, and that one can refuse. The readings are taken in turn
-//! ([`read_in_turn`]), the net's last, which needs none: the record holds
-//! which form the wall took ([`LoftRead::WallKind`]) and no reading that
-//! led there.
+//! **The verdict chooses a form, never the wall's locus**
+//! (`[verdicts.consumers]`): only a decided yes takes the closed form. A
+//! reading in the band, like a decided no, keeps the net, which is the wall
+//! whichever way the reading would have gone, so at one loft nothing here
+//! refuses. What the form does decide is what the closing merge can read:
+//! it tells whether two planes are one, and leaves two nets apart. The
+//! readings are taken in turn ([`read_in_turn_after`]), the net's last: the
+//! record holds which form the wall took ([`LoftRead::WallKind`]) and no
+//! reading that led there.
+//!
+//! **Over a box of lofts the form is one that every member stores.** A
+//! reading that no split decides ([`Indeterminate::terminal_sliver`]) lies
+//! in the band at every member, and each keeps its net. One that a narrower
+//! box may decide holds members of both forms for all that is known, so
+//! neither form is an answer, and the reading refuses
+//! ([`super::LoftError::WallKindUndecided`]): a box that took the net there
+//! would certify members that store a plane.
 //!
 //! **The plane** ([`is_plane`]) is the kind of a wall whose every piece is a
 //! line. A slab from a line to a corner is the triangle of its three
@@ -42,9 +51,9 @@ use super::LoftRead;
 use crate::strut::RimPiece;
 use crate::swept::{SweptKind, Unit3, decide};
 use geom::{NurbsSurface, Surface};
-use geom_core::k_stats::{AttemptEnd, Ended, read_in_turn};
+use geom_core::k_stats::{AttemptEnd, Ended, Unanswered, read_in_turn_after};
 use geom_core::linalg::{UnitVec3, UnitVec3Error};
-use geom_core::{Band, Decide, Margin, Point3, RigidMotion, Sign, Vec3};
+use geom_core::{Band, Decide, Indeterminate, Margin, MarginKind, Point3, RigidMotion, Sign, Vec3};
 
 /// **One section's piece of a wall**, as [`wall_kind`] reads it.
 pub(super) struct SectionPiece<'a, T: Decide> {
@@ -57,22 +66,38 @@ pub(super) struct SectionPiece<'a, T: Decide> {
     pub(super) run: Option<Unit3<T>>,
 }
 
+/// **A wall whose kind a narrower box may decide**: the reading that left
+/// it open, `None` where that has no margin.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(super) struct KindOpen(pub(super) Option<Indeterminate>);
+
 /// **The analytic surface the wall over `pieces` is**, or `None` where its
-/// net is its only form or no kind is decided. `pieces` are the wall's, in
+/// net is its only form or the reading lies in the band. `pieces` are the wall's, in
 /// stacking order, and `net` the skin through them. The surface's normal
 /// runs as the net's does, out of the material.
 pub(super) fn wall_kind<T: Decide>(
     pieces: &[SectionPiece<'_, T>],
     net: &NurbsSurface<T>,
     band: Band,
-) -> Option<Surface<T>> {
+) -> Result<Option<Surface<T>>, KindOpen> {
     // A corner is a rim of a slab alone (`CornerRimDegree`): a wall ruled
     // from a line to it.
     if pieces.len() != 2 && pieces.iter().any(|p| p.rim.side().is_none()) {
-        return None;
+        return Ok(None);
     }
     let lines: Option<Vec<Line<T>>> = pieces.iter().map(Line::of).collect();
-    plane_or_net(&lines?, net, band)
+    lines.map_or(Ok(None), |lines| plane_or_net(&lines, net, band))
+}
+
+/// Whether `ending` leaves the question to a narrower box: not where the
+/// reading lies in the band at every loft that is read, one loft's point
+/// margin or an enclosure in one sliver.
+fn is_open(ending: &AttemptEnd) -> bool {
+    match ending {
+        AttemptEnd::Undecided(d) => !(d.terminal_sliver || d.margin.kind() == MarginKind::Value),
+        AttemptEnd::Unsettled => true,
+        AttemptEnd::Unread => false,
+    }
 }
 
 /// The plane the wall over `lines` is, `None` for the net, the form chosen
@@ -81,12 +106,15 @@ fn plane_or_net<T: Decide>(
     lines: &[Line<T>],
     net: &NurbsSurface<T>,
     band: Band,
-) -> Option<Surface<T>> {
+) -> Result<Option<Surface<T>>, KindOpen> {
     let forms = [Form::Plane, Form::Net];
     let read: Result<_, core::convert::Infallible> =
-        read_in_turn(LoftRead::WallKind, forms, |form| {
+        read_in_turn_after(LoftRead::WallKind, forms, |form, earlier| {
             let read = match form {
                 Form::Plane => is_plane(lines, net, band),
+                Form::Net if earlier.any(|ending, ()| is_open(ending)) => {
+                    Err(AttemptEnd::Unsettled)
+                }
                 Form::Net => Ok(false),
             };
             Ok(read
@@ -100,13 +128,16 @@ fn plane_or_net<T: Decide>(
                 .map_err(|ending| Ended { ending, report: () }))
         });
     let Ok(read) = read;
-    if read != Ok(Sign::Positive) {
-        return None;
+    match read {
+        Ok(Sign::Positive) => {}
+        Ok(_) => return Ok(None),
+        Err(Unanswered::Escalated { escalation, .. }) => return Err(KindOpen(Some(escalation))),
+        Err(Unanswered::Unrecorded { .. }) => return Err(KindOpen(None)),
     }
     match the_plane(lines, band) {
-        Ok(plane) => Some(Surface::Plane {
+        Ok(plane) => Ok(Some(Surface::Plane {
             frame: geom::Frame::of_motion(&plane),
-        }),
+        })),
         Err(e) => unreachable!("the reading that answered minted this plane: {e:?}"),
     }
 }
@@ -174,6 +205,39 @@ fn the_plane<T: Decide>(lines: &[Line<T>], band: Band) -> Result<RigidMotion<T>,
         .map_err(|e| e.error)
 }
 
+/// **Every reading that a plane needs, as one answer**: a decided no among
+/// them answers for the rest, at every member of a box; then one in the
+/// band at every member, which leaves no member a yes; then one left open.
+#[derive(Default)]
+struct Readings {
+    no: bool,
+    undecided: Option<AttemptEnd>,
+}
+
+impl Readings {
+    fn take(&mut self, read: Result<bool, AttemptEnd>) {
+        match read {
+            Ok(holds) => self.no |= !holds,
+            Err(end) => {
+                if self
+                    .undecided
+                    .is_none_or(|had| is_open(&had) && !is_open(&end))
+                {
+                    self.undecided = Some(end);
+                }
+            }
+        }
+    }
+
+    fn answer(self) -> Result<bool, AttemptEnd> {
+        match (self.no, self.undecided) {
+            (true, _) => Ok(false),
+            (false, None) => Ok(true),
+            (false, Some(end)) => Err(end),
+        }
+    }
+}
+
 /// Whether the wall over `lines` is the plane through it (module docs), or
 /// how the reading ended undecided.
 fn is_plane<T: Decide>(
@@ -184,12 +248,18 @@ fn is_plane<T: Decide>(
     let motion = match the_plane(lines, band) {
         Ok(motion) => motion,
         Err(UnitVec3Error::Escalated(margin)) => return Err(margin.into()),
-        // A wall too thin to have a normal, or past what `T` measures.
-        Err(_) => return Ok(false),
+        // A wall too thin to have a normal, at every member.
+        Err(UnitVec3Error::Degenerate | UnitVec3Error::UnderflowedLength) => return Ok(false),
+        Err(UnitVec3Error::NonFiniteLength) => return Err(AttemptEnd::Unsettled),
     };
     let (origin, n) = (motion.origin(), motion.w().get());
 
-    let flat = |margin| decide(LoftRead::WallFlat, margin, band).map(|s| s == Sign::Zero);
+    let mut readings = Readings::default();
+    let flat = |margin| {
+        decide(LoftRead::WallFlat, margin, band)
+            .map(|s| s == Sign::Zero)
+            .map_err(AttemptEnd::from)
+    };
     // The control rows the wall's two sides run on, each side's points in
     // stacking order: through two sections, the sections' own ends.
     let sides: [Vec<Point3<T>>; 2] = match lines {
@@ -202,16 +272,12 @@ fn is_plane<T: Decide>(
                 return Ok(true);
             };
             let area = (d0 - d1).dot(n) * l0 * l1 * T::integer(2);
-            if !flat(Margin::over_lever(area, l0 + l1))? {
-                return Ok(false);
-            }
+            readings.take(flat(Margin::over_lever(area, l0 + l1)));
             [0, 1].map(|side| vec![near.ends[side], far.ends[side]])
         }
         _ => {
             for &p in net.control() {
-                if !flat(Margin::of((p - origin).dot(n)))? {
-                    return Ok(false);
-                }
+                readings.take(flat(Margin::of((p - origin).dot(n))));
             }
             let (nu, nv) = net.control_counts();
             [0, nu - 1].map(|row| net.control()[row * nv..(row + 1) * nv].to_vec())
@@ -234,15 +300,15 @@ fn is_plane<T: Decide>(
                     continue;
                 }
                 let height = Margin::over_lever(across.cross(step[1] - step[0]).dot(n), width);
-                // question-mark: not-a-search — every pair is needed for a plane,
-                // and a refusal and a fold both keep the net.
-                if decide(LoftRead::WallUnfolded, height, band)? == Sign::Negative {
-                    return Ok(false);
-                }
+                readings.take(
+                    decide(LoftRead::WallUnfolded, height, band)
+                        .map(|s| s != Sign::Negative)
+                        .map_err(AttemptEnd::from),
+                );
             }
         }
     }
-    Ok(true)
+    readings.answer()
 }
 
 #[cfg(test)]
@@ -267,11 +333,8 @@ mod tests {
                 }
             })
             .collect();
-        plane_or_net(
-            &lines,
-            &net(sections),
-            Band::linear(Tol::witness()).unwrap(),
-        )
+        let band = Band::linear(Tol::witness()).unwrap();
+        plane_or_net(&lines, &net(sections), band).unwrap()
     }
 
     /// The Bézier net whose columns are the sections' ends: of degree one
@@ -472,6 +535,67 @@ mod tests {
         ])
         .fixture_at(at);
         let band = Band::linear(Tol::witness()).unwrap();
-        assert!(plane_or_net(&[line(0.0), line(1.0)], &flat, band).is_some());
+        let kind = plane_or_net(&[line(0.0), line(1.0)], &flat, band);
+        assert!(matches!(kind, Ok(Some(Surface::Plane { .. }))));
+    }
+
+    /// Two unit lines a metre apart, the far one turned by `turn` in the
+    /// sections' plane: the fourth corner stands about `turn` off the rest.
+    fn turned_over(turn: Interval) -> Result<Option<Surface<Interval>>, KindOpen> {
+        let at = Interval::from_f64;
+        let line = |z: f64, d: Vec3<Interval>| {
+            let a = Point3::new(at(0.0), at(0.0), at(z));
+            Line {
+                ends: [a, a + d],
+                along: Some((d, at(1.0))),
+            }
+        };
+        let lines = [
+            line(0.0, Vec3::new(at(1.0), at(0.0), at(0.0))),
+            line(1.0, Vec3::new(at(1.0), turn, at(0.0))),
+        ];
+        let flat = net(&[
+            [[0.0, 0.0, 0.0], [1.0, 0.0, 0.0]],
+            [[0.0, 0.0, 1.0], [1.0, 0.0, 1.0]],
+        ])
+        .fixture_at(at);
+        plane_or_net(&lines, &flat, Band::linear(Tol::witness()).unwrap())
+    }
+
+    /// **Over a box a wall takes a form only where every member does**: a
+    /// box of flat members is a plane, one of bent members a net, one whose
+    /// members all lie in the band a net, and one that holds a flat member
+    /// beside a bent one refuses. *Red where* the net answers for a reading
+    /// that a narrower box may decide: the drive then certifies a member
+    /// that stores a plane.
+    #[test]
+    fn a_box_of_both_kinds_refuses() {
+        let e = eps();
+        let over = |lo: f64, hi: f64| turned_over(Interval::from_bounds(lo * e, hi * e));
+        assert!(matches!(over(-0.1, 0.1), Ok(Some(Surface::Plane { .. }))));
+        assert!(matches!(over(1e3, 1e6), Ok(None)));
+        assert!(matches!(over(4.0, 5.0), Ok(None)), "in the band throughout");
+        for (lo, hi) in [(-1e3, 1e3), (0.0, 1e6), (0.0, 5.0), (5.0, 1e3)] {
+            let open = over(lo, hi).expect_err("a flat and a bent member");
+            let source = open.0.expect("a reading with a margin");
+            assert!(!source.terminal_sliver, "a split decides it");
+        }
+    }
+
+    /// **A decided no answers for a reading left open**, at every member: a
+    /// wall whose one control point is far off its plane is a net, whatever
+    /// a wide one reads. *Red where* the first open reading ends the search.
+    #[test]
+    fn a_bent_wall_is_a_net_beside_an_open_reading() {
+        let mut readings = Readings::default();
+        readings.take(Err(AttemptEnd::Unsettled));
+        readings.take(Ok(false));
+        readings.take(Err(AttemptEnd::Unsettled));
+        assert_eq!(readings.answer(), Ok(false));
+        let mut readings = Readings::default();
+        readings.take(Err(AttemptEnd::Unsettled));
+        readings.take(Ok(true));
+        readings.take(Err(AttemptEnd::Unread));
+        assert_eq!(readings.answer(), Err(AttemptEnd::Unread));
     }
 }

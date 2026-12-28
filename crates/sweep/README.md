@@ -6,7 +6,8 @@ sweep and path sweep, all driving `topo`'s certified Euler operators
 over one shared lowering. The blends are the constant-radius fillet and
 the equal-setback chamfer: one battery of checks before any surface is
 made, one surgery that carves the band in place, one birth record per
-entity. Nothing is sampled or approximated.
+entity. A wall is exact where the kernel has the surface, and otherwise a
+fit certified within ε of it.
 
 The six predicates of the battery are CURVED-DESIGN C8, in
 `crates/geom-brep/README.md`, and the fillet's table of arms is
@@ -17,16 +18,17 @@ The six predicates of the battery are CURVED-DESIGN C8, in
 
 | Concern | Module |
 |---|---|
-| Extrude: translational sweep along the sketch normal, or leaning off it as far as the profile lets it, by a slide of its far end (`Extrusion::Distance`) or along a vector (`Extrusion::Vector`); caps, walls, hole rings, rim upgrades | `crates/sweep/src/extrude.rs` |
+| Extrude: translational sweep along the sketch normal, or leaning off it, by a slide of its far end (`Extrusion::Distance`) or along any vector out of the sketch plane (`Extrusion::Vector`); caps, walls, hole rings, rim upgrades | `crates/sweep/src/extrude.rs` |
 | Revolve: axis and angle conventions, partial wedge and full ring, seam meridians, the `tube_along_arc` torus door, a path sweep's turn leg | `crates/sweep/src/revolve/` (`mod.rs`, `axis.rs`, `partial.rs`, `full.rs`, `leg.rs`, `surfaces.rs`, `upgrade.rs`, `tube.rs`) |
 | The exact path sweep: a profile carried along a planar chain of line and turn legs, one body of extrude and revolve walls | `crates/sweep/src/path_sweep.rs` |
 | Loft and station sweep bodies (`sweep_body`): extrude's topology over plane and NURBS walls, slab by slab at v-degree 1 | `crates/sweep/src/loft.rs` (`loft_body`, `loft_profiles`, `sweep_body`), `crates/sweep/src/loft/wall_kind.rs` (the kind a wall is of), `crates/sweep/src/skin.rs` (`body_walls`) |
 | The screw sweep: a section moved along a screw, its three stances, whether two turns meet, the walls' assembly (the fit, its certificate and what is read off the section are `crates/geom/src/surfaces/screw_fit.rs`) | `crates/sweep/src/screw.rs` |
-| Skinned and swept NURBS surfaces (the definitional geometry, not an approximation) | `crates/sweep/src/skin.rs` |
+| Surfaces skinned through placed sections, and the frames carried along a curve that place them | `crates/sweep/src/skin.rs` |
 | The lowering every profile sweep shares: traversal order, carriers, cosurface decisions, the start lamina, the wall builder, the strut, joint and cap-rim descriptions | `crates/sweep/src/swept.rs` |
 | The two blend doors, one per verb; each attaches its `BlendKind` once | `crates/sweep/src/fillet.rs`, `crates/sweep/src/chamfer.rs` |
 | Shared blend vocabulary: `BlendKind`, `BlendRefusal`, `BlendError`, `UnbuiltEnd`, `OddEdge`, recourse sentences | `crates/sweep/src/blend/mod.rs` |
-| Validity battery, per-verb predicate gating, arm dispatch (`coaxial_arm`), `is_seam_vertex`, the verdict (`BatteryVerdict`) | `crates/sweep/src/blend/battery.rs` |
+| Validity battery, per-verb predicate gating, arm dispatch (`classify_arm`), `is_seam_vertex`, the verdict (`BatteryVerdict`) | `crates/sweep/src/blend/battery.rs` |
+| An edge that no arm covers, judged by the blend it grows into (`Ungrown`): the run of requested edges it is grown with, and what refuses first | `crates/sweep/src/blend/grown.rs` |
 | The chain model: `Link`, `Chain`, `Junction`, `ChainClosure`; the walk into chains (`walk_chains`) and the break at turns | `crates/sweep/src/blend/chain.rs` |
 | The trihedron two edges make at a vertex (`Trihedron`), read seeded by two links or about its third edge, and why a reading fails (`Misread`) | `crates/sweep/src/blend/trihedron.rs` |
 | The band-end model predicate 6 hands the plans: the per-end verdict (`BandEnd`), `EndSection`, `Turn`, `TurnMeet`, `TurnRunOut`, `Overrun`, the mixed corner (`MixedVertex`) | `crates/sweep/src/blend/band_end.rs` |
@@ -353,6 +355,12 @@ kind is asked for there.
   an angle in the band refuse as an extrusion's do, and so does a run of
   slabs that each lie in their neighbour's plane where no one plane holds
   the run (`LoftError::MergeUndecided`).
+- **Over a box of lofts the form is one that every member stores**
+  (`[verdicts.consumers]`). Where the box holds members of both forms for
+  all that is read, neither is an answer, and the loft refuses until the
+  box is narrower (`LoftError::WallKindUndecided`): a net there would
+  certify members that store a plane. A reading that no split decides, in
+  the band at every member, keeps the net.
 - **The loft ends with the merge**, as a partial revolve does. So slabs of
   one plane are one face, and their seams on one line one edge, and a
   strut that cuts a flat side leaves no seam there. The loft
@@ -380,13 +388,38 @@ and one end cap. No joint face is made and nothing is glued.
 
 The steps, and what it refuses, are `src/path_sweep.rs`'s docs.
 
-## The station sweep's frame `[sweep.frame]`
+## A sweep along a path `[sweep.frame]`
 
-A station sweep (`sweep_body`) places one section at `n` stations along
-a path. **The author owns the first frame, and the kernel carries it by
+**A sweep along a path is the solid that its section covers as it is
+carried rigidly along the path without turning about it.** The kernel
+builds that solid: exactly where it has the surface, and otherwise with
+walls that are fits certified within ε of it, as a screw's are
+(`[sweep.screw]`). So the path, the section and the frame it starts in
+decide the body, and nothing else does. How many places a fit reads, and
+its degree, are the kernel's to choose and no argument of a call.
+
+**A surface fitted through copies of a section placed along a curve is a
+loft.** It is written as one. It promises to pass through its sections,
+and nothing about the curve between them.
+
+Today the legs of a path are lines and arcs, and each wall is exact
+(`path_sweep`). *Not yet*:
+
+- a chain that leaves one plane
+  (`work/lathe/a-path-sweep-refuses-a-chain-out-of-one-plane.md`);
+- a leg that is a free curve
+  (`work/lathe/a-sweep-along-a-free-curve-has-no-certified-wall.md`);
+- a loft through placed sections is still offered as a sweep,
+  `sweep_body`, which takes a number of stations
+  (`work/lathe/a-fitted-sweep-strays-from-its-path-and-says-nothing.md`).
+
+### The frame that is carried
+
+**The author owns the first frame, and the kernel carries it by
 one law, parallel transport**: the frame that turns about no tangent.
 Frenet's frame is undefined on a straight run, and a fixed reference
-direction would read the world's axes.
+direction would read the world's axes. What is said of stations below is
+of a loft whose sections are placed along a curve (`sweep_places`).
 
 - **What the law makes of a path is geometry, not a choice.** On a
   planar path the frame turns only about the plane's normal. On a helix
@@ -412,8 +445,8 @@ direction would read the world's axes.
   and only smoothing cures a hairpin corner. A planar U-turn is neither,
   and sweeps.
 - **A section sits at its station's path parameter**, which on a
-  rational path is not arc length. The skin's fit pays for that a
-  little.
+  rational path is not arc length. So how the curve is parameterised is
+  part of what the loft goes through.
 
 ## The screw, and threads `[sweep.screw]`
 
@@ -421,28 +454,54 @@ The door is `screw_sweep`, and its steps, stances and refusals are
 `src/screw.rs`'s docs. *Not yet*, each a unit of
 `work/newverbs/a-thread-cannot-be-authored.md`:
 
-- cutting a screw's wall by another body, so a thread cannot yet be
-  subtracted from a part
-  (`work/newverbs/a-screw-wall-cut-square-keeps-its-screw.md`,
-  `work/newverbs/a-screw-wall-meets-a-cylinder-or-cone-on-its-axis.md`);
+- cutting a screw's wall by anything but a plane square to its axis or a
+  cylinder about it, so a hole with a chamfered or countersunk mouth cannot
+  yet be threaded
+  (`work/newverbs/a-screw-wall-meets-a-cone-on-its-axis.md`);
+- a bar exactly as wide as the thread's crest, its root or any other corner of
+  its section, joined on its end or cut by its die
+  (`work/newverbs/a-cylinder-as-wide-as-a-threads-crest-refuses.md`);
+- a cylinder's cut of a thread too fine for the tolerance: at 1e-9 one of
+  0.5 mm pitch on 14 mm, and at 1e-7 every ISO size
+  (`work/newverbs/a-thread-is-seldom-cut-at-a-loose-tolerance.md`), or of a flank
+  within a hair of square to the cylinder, a round wire bored at its own middle
+  among them (`work/newverbs/a-rim-that-meets-a-cylinder-nearly-square-refuses.md`);
+- a cut that takes a window out of a wall, as a groove in a twisted bar does
+  (`work/newverbs/a-cut-that-leaves-a-hole-in-a-wall-is-not-measured.md`);
+- a cylinder within some micrometres of a corner of the section, or that
+  grazes a round wire
+  (`work/newverbs/a-cylinder-that-grazes-a-section-is-undecided.md`);
+- a cylinder's cut of a long thread in a time that does not grow with its turns
+  (`work/newverbs/a-long-threads-column-is-certified-chord-by-chord.md`), above
+  all at a tight tolerance
+  (`work/newverbs/a-long-threads-chords-are-placed-among-its-rows-by-a-general-reader.md`);
 - a thread by its standard size
   (`work/newverbs/a-thread-is-written-by-its-standard-size.md`);
 - a screw at a dual scalar
   (`work/newverbs/a-screw-sweep-refuses-a-dual.md`);
-- a line, and so a ray, meeting the wall in its section: it still visits
-  every turn, which is most of a long rod's time at a coarse tolerance
-  (`work/newverbs/a-line-meets-a-screw-wall-in-its-flat-section.md`);
-- the self-crossing check reading the section
-  (`work/newverbs/the-self-crossing-check-reads-a-screw-wall-turn-by-turn.md`).
+- the self-crossing check reading the section, and with it the census of a
+  thread of about ten turns or more, cut or not, which gives up
+  (`work/newverbs/the-self-crossing-check-reads-a-screw-wall-turn-by-turn.md`);
+- the census of a threaded part that a cut leaves in two pieces
+  (`work/newverbs/a-tapped-plate-cut-in-two-is-not-checked-whole.md`);
+- two threads near enough for their boxes to overlap, in one cut
+  (`work/newverbs/two-threads-in-one-cut-refuse-each-other.md`);
+- a flat face that stands clear of a thread but in a corner of its box
+  (`work/newverbs/a-face-beside-a-thread-refuses-by-the-threads-box.md`), or
+  near the height where a cut took a wall's end off
+  (`work/newverbs/a-plane-where-a-cut-wall-used-to-end-refuses.md`);
+- a split of a thread, which has a gate of its own
+  (`work/newverbs/a-split-reads-a-screws-wall-by-its-box.md`).
 
 **A sweep carries a section by a motion, and the motion can be stated in
 more than one form.** One form is a path. Another is a screw: an axis,
-the climb for each turn (its sign is the hand), how many turns, and how
-the section stands to the axis. A form is kept as it was written. A
-constant turn about a straight axis is written as a screw and never as a
-path with a roll, so there is one way to say it. A path whose section
-rolls by a stated rule is a further form, and until it exists a path
-sweep keeps `[sweep.frame]`'s law.
+the climb for each turn (its sign is the hand), how far it goes (so many
+turns, or so long along the axis), and how the section stands to the
+axis. A form is kept as it was written. A constant turn about a straight
+axis is written as a screw and never as a path with a roll, so there is
+one way to say it. A path whose section rolls by a stated rule is a
+further form, and until it exists a path sweep keeps `[sweep.frame]`'s
+law.
 
 **What is known of a screw is used, and not searched for.** Its wall
 carries the motion and the curve that it moves, and is a fit certified
@@ -497,12 +556,15 @@ how a shared refusal names its verb.
 | Support pair | Band | Trims |
 |---|---|---|
 | plane and plane | a plane strip | two lines |
-| cylinder and plane, square to the axis | a cone frustum | two circles |
+| any two of plane (square to the axis), cylinder, cone, sphere and torus, about the axis of the circle they meet in | the cone through the two foot circles; a plane where the feet stand at one height, a cylinder where at one distance from the axis | two circles |
 
 Both are closed forms of the chamfer's definition ("What a blend means").
-*Not yet*: every other pair, which refuses `ChamferArmUnsupported`
-(`work/canal/a-chamfer-along-two-crossing-cylinders-refuses.md`).
-Everything after the band is the fillet's own machinery.
+*Not yet*: every other pair, which is judged by its growth ("What a blend
+means") and refuses `ChamferArmUnsupported` where a band exists
+(`work/canal/a-chamfer-along-two-crossing-cylinders-refuses.md`), and a
+torus whose circle crosses the axis
+(`work/canal/a-blend-against-a-spindle-sheet-refuses.md`). Everything
+after the band is the fillet's own machinery.
 
 ## What a blend means
 
@@ -526,11 +588,43 @@ definition.
 - **The band is the one that the edge grows into.** As the length grows
   from nothing to the one asked for, the edge is carried to the ball's
   path, or to the pair of feet. Where that stops short of the length, as
-  where the supports' offsets become tangent, there is no blend of this
-  edge, even if a ball of that size rests on both supports somewhere else.
+  where the supports' offsets become tangent or the two feet meet, there is
+  no blend of this edge, even if a ball of that size rests on both supports
+  somewhere else, or a flat of that setback can be drawn between feet that
+  have passed each other.
 
 *Not yet*: a band with no closed form
 (`work/canal/a-fillet-along-two-crossing-cylinders-refuses.md`).
+
+**An edge that no arm covers is judged before it refuses as not built**
+(`blend/grown.rs`, on `geom_brep::growth`). Where no blend of the size
+exists, it refuses `Ungrown`, which says what fails: the ball is caught
+between the faces or fills a face's bend, a face reaches no farther than
+the setback, the two contacts meet, or the band folds. Where one does
+exist it refuses `SpineUnsupported` or `ChamferArmUnsupported`.
+
+- **Those two say something of the kernel and nothing of the part.** They
+  are given, too, for an edge that is not judged: one with a support whose
+  distance has no closed form, or whose two supports are not shown to cross
+  along it.
+- **A size is told as the one where the growth stops only where it is**
+  (`UngrownWhy::Stops`, `first`). Otherwise the refusal says that no blend
+  grows past it and that the growth may stop sooner, and names no place.
+- **The supports are read whole, and not as far as the faces reach.** A
+  blend that grows on them may still run off a face's edge, which the
+  battery's own predicates read.
+
+- **It is judged with the requested edges that it runs on into**, since the
+  ball rolls on through their vertices. Two edges are one run where they
+  lie on the same two stored surfaces, with the material on the same side
+  of each and the same convexity, and no other edge of the pair meets them
+  there. A rim that its walls' seams cut in three is judged as one closed
+  path.
+- **A request that stops short is told that first**: at a vertex where the
+  edge runs on smoothly, the end rules are the ones that a chain with an
+  arm has (`Seam`, `RunOut`), whatever the edge would grow into.
+- **A limit of the reading is told as one** (`UngrownWhy::Undecided`), and
+  never as a fact about the edge.
 
 A **link** is one requested edge with its two supports, a **chain** is
 links joined end to end, and a **foot** is where the edge of a band
@@ -548,6 +642,12 @@ meets another edge. From the ball that defines a fillet:
   radius the supports' offsets do not cross, and that refuses
   `BallDoesNotFit`. So no arm takes the root of a negative number, and
   no later predicate reads one's poison.
+- **A chamfer is decided to fit before its feet are read**, for the same
+  reason. A foot on a circle in the section stands no further from the
+  edge than the circle's diameter, and the band between the feet stays
+  between the supports. Where either fails the growth has stopped, and
+  it does not resume at a larger setback (`arms::setback_room` proves
+  it): that refuses `SetbackDoesNotFit`.
 - **A site is an edge, or a recorded line contact.** A contact has a
   crescent of void on each side, each blended as a slit's. What it does
   not yet take refuses `ContactUnbuilt` (`blend/contact.rs`).
@@ -640,7 +740,40 @@ runs on past the wall, with material on either side.
 so a feature there refuses as a bound
 (`work/band/a-mixed-corners-reach-holds-the-air-its-patch-leaves.md`).
 
+**A band with no axis is read from its growth.** Where the ball's centre
+runs along no line or circle, there is no radius or height to read `R` or
+`F` in. The growth proved a ball at each station and at each radius from
+nothing up to the final one, and the region is the union of the short arcs
+between their two contacts. So it is held in boxes, each about a range of
+stations, of radii and of places along the arc, and a box is cut until a
+bound of its distance clears the face. What is not shown clear refuses as a
+bound, never as a crossing. The supports are the one thing that the region
+touches, in the strip its contacts sweep, so what is read there is whether
+the strip stays on them. **A band is of the edges its growth went over**, and
+one put together from any others is refused. Today's means is `grown_reach`,
+and the head of `blend/reach/grown.rs` lists what it reads and what it leaves
+out.
+
+*Not yet:* no blend asks for it, since none is carved from a growth. A
+chamfer's region is not kept
+(`work/canal/a-grown-chamfers-region-is-not-kept.md`). A band with a closed
+form is not read against a grown one of the same request
+(`work/canal/a-grown-band-is-not-read-against-one-with-a-closed-form.md`).
+Nor is a band read
+against a far part of itself
+(`work/canal/a-grown-bands-far-parts-are-not-read-against-each-other.md`).
+
 ## Fillet arms and the seam vertex (ARMS3-DESIGN A3-1…A3-3)
+
+**Two coaxial supports are one row.** In the half-plane through the edge
+each support is a line (a plane, a cylinder, a cone) or a circle (a
+sphere, a torus). The ball's centre is where the two, each moved off by
+the radius, cross, and the band is the torus that crossing sweeps. Two
+such curves cross twice. The edge's own crossing is the one the arm
+takes, and it stays on its side of the pair until the two crossings
+meet, which is where `BallDoesNotFit` refuses. The row is chosen by the
+axis the supports share, not by the edge: a torus and a plane through
+its axis meet in a circle too, and refuse.
 
 **A3-1 — Two spheres are a row of the coaxial family.** They meet in a
 circle about the line through their centres, so the pair is coaxial by
@@ -750,7 +883,7 @@ through, and is no condition on the request. *Not yet*: a definite turn at
 a round link builds only where the two edges round alike and share a flat
 face, and at a ruled link not at all. Each refuses `ChainNotG1`, but a
 chamfer's ruled link, which has no strip and refuses
-`ChamferArmUnsupported` first.
+`ChamferArmUnsupported`, or what its growth tells, first.
 
 - **A junction of links on different supports**, a line into an arc, is
   one more station: each link keeps its own band face, and the two share

@@ -60,7 +60,7 @@ The list for `[intrinsic.contingent]`, and for the rule that PR 11426 proposes. 
 | `work/borders/section-face-and-hole-rim-are-ordinals-over-their-group.md` | U |
 | `work/refs/a-split-calls-a-whole-face-a-piece-in-one-facing.md` | U |
 | `work/sectarms/a-round-spline-island-merges-or-is-skipped-by-listing-order.md` | U |
-| `work/boxfinish/an-answer-about-two-rims-rests-on-which-face-comes-first.md` | U |
+| `work/nearcopy/an-answer-about-two-rims-rests-on-which-face-comes-first.md` | U |
 | `work/lathe/a-revolved-cylinders-sensitivity-reads-one-end-of-its-leg.md` | U |
 | `work/topo/a-sensitivity-through-a-merged-face-may-follow-the-first-member.md` | U, inferred |
 | `work/splice/a-shallow-edge-that-ends-on-a-faces-corner-keeps-a-record-by-member-order.md` | N |

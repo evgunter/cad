@@ -156,7 +156,7 @@ fn a_lofted_box_is_the_extruded_box() {
             let depth = Extrusion::Distance {
                 side: ExtrudeSide::Along,
                 depth: size,
-                slide: geom_core::Vec2::zero(),
+                slide: None,
             };
             let extruded = extrude(&profile, depth, tol())
                 .expect("the box extrudes")
@@ -474,7 +474,7 @@ fn a_collinear_vertex_leaves_the_extrusions_faces() {
     let depth = Extrusion::Distance {
         depth: 2.0,
         side: ExtrudeSide::Along,
-        slide: geom_core::Vec2::zero(),
+        slide: None,
     };
     let extruded = extrude(&profile, depth, tol()).expect("the outline extrudes");
     let lofted = loft(
@@ -848,6 +848,84 @@ fn slabs_that_drift_out_of_one_plane_refuse_naming_the_wall() {
         .expect("the nets build");
 }
 
+/// **Slabs stacked by hand refuse as the loft's do**: the bowed side of
+/// [`slabs_that_drift_out_of_one_plane_refuse_naming_the_wall`] as eight
+/// extrusions, each united onto the ones below it.
+#[test]
+fn slabs_stacked_by_hand_drift_out_of_one_plane_too() {
+    let t = tol();
+    let bow = 2.0 * t.eps();
+    let at = |i: u32| {
+        let t = f64::from(i) / 4.0 - 1.0;
+        (f64::from(i) * 0.5, -1.0 - bow * (1.0 - t * t))
+    };
+    // The sketch is the `yz` plane, and the extrusion runs along `x`.
+    let sketch = turn_about([0.0; 3], [1.0, 1.0, 1.0], core::f64::consts::TAU / 3.0);
+    let places = rigid_places(&[sketch], t);
+    let slab = |i: u32| {
+        let ((low, a), (high, b)) = (at(i), at(i + 1));
+        let quad = polygon(&[(a, low), (1.0, low), (1.0, high), (b, high)]);
+        let profile = Profile::new(places[0], quad)
+            .validate(t)
+            .expect("the slab's section validates");
+        let along = Extrusion::Distance {
+            depth: 2.0,
+            side: ExtrudeSide::Along,
+            slide: None,
+        };
+        extrude(&profile, along, t).expect("the slab extrudes").body
+    };
+    let stacked = (1..8).try_fold(slab(0), |below, i| {
+        topo::union(&below, &slab(i), t)
+            .map(|built| built.body().expect("a union holds material").body.clone())
+    });
+    assert!(
+        stacked.is_err(),
+        "the stacked slabs unite: the loft refuses more than they do"
+    );
+}
+
+/// **A cap and a wall a sliver out of its plane**: a tenth of the tolerance
+/// is the cap's face still, with a hole through the loft and without, and a
+/// whole one, two at the cap's far side, refuses naming the rim.
+#[test]
+fn a_wall_nearly_flush_with_a_cap_glues_or_refuses() {
+    let t = tol();
+    let rectangle = |[x0, x1]: [f64; 2], r: f64| {
+        RawLoop::polygon([(x0, -r), (x1, -r), (x1, r), (x0, r)].map(|(x, y)| Point2::new(x, y)))
+    };
+    for holed in [false, true] {
+        let mut section = vec![rectangle([0.0, 2.0], 1.0)];
+        if holed {
+            section.push(rectangle([0.75, 1.25], 0.25));
+        }
+        for widths in [-1.0, -0.1, 0.1, 1.0] {
+            // The far section's side a metre back in the near cap's plane,
+            // `widths` tolerances off it.
+            let far = Affine3::translation(Vec3::new(-1.0, 0.0, widths * t.eps()))
+                * turn_about([0.0; 3], [0.0, 1.0, 0.0], -1.2);
+            let places = rigid_places(&[Affine3::identity(), far], t);
+            let what = format!("{widths} widths, holed {holed}");
+            let sections = [section.clone(), section.clone()];
+            let lofted = loft_body::<f64>(&sections, &places, &sweep::LoftMatch::InOrder, 1, t);
+            if widths.abs() < 1.0 {
+                let lofted = lofted.unwrap_or_else(|e| panic!("{what}: {e}"));
+                let (v, e, f) = if holed { (14, 21, 9) } else { (6, 9, 5) };
+                assert_eq!(counts(&lofted.body), (v, e, f), "{what}");
+                assert_eq!(planes_and_nets(&lofted.body), (f, 0), "{what}");
+                at_rest(&what, &lofted.body);
+            } else {
+                let refused =
+                    lofted.expect_err("two tolerances are neither one plane nor a corner");
+                assert!(
+                    matches!(refused, LoftError::SliverRim { section: 0, .. }),
+                    "{what}: {refused:?}"
+                );
+            }
+        }
+    }
+}
+
 /// **A wall in a cap's plane is one face with it**, at either end: the far
 /// section is turned about a line of the near one's plane and moved along
 /// it, so that the wall between lies in that plane. The other walls and
@@ -907,10 +985,17 @@ fn a_wall_flush_with_a_cap_is_one_face_with_it() {
 /// **A seam that turns beside a merged plane builds at any size over ε**:
 /// near a turn its faces cross at almost no angle, which no certificate
 /// shows, and the edge keeps the net's column. Four slabs' width of a side
-/// that stays, the sides beside it sliding, ten thousand ε across.
+/// that stays, the sides beside it sliding, ten thousand ε across and a
+/// hundred metres.
 #[test]
 fn a_turning_seam_beside_a_merged_plane_builds_when_small() {
-    let scale = 1e4 * tol().eps();
+    for scale in [1e4 * tol().eps(), 100.0] {
+        turning_seams_beside_a_merged_plane(scale);
+    }
+}
+
+/// [`a_turning_seam_beside_a_merged_plane_builds_when_small`] at one size.
+fn turning_seams_beside_a_merged_plane(scale: f64) {
     let shape = |s: f64, r: f64| {
         polygon(
             &[
@@ -930,7 +1015,7 @@ fn a_turning_seam_beside_a_merged_plane_builds_when_small() {
         [(0.6, -0.5), (0.53, -0.2), (0.05, 0.0), (-0.24, 0.0)],
     ];
     for (which, run) in runs.into_iter().enumerate() {
-        let what = format!("run {which}");
+        let what = format!("run {which} at {scale:e}");
         let sections = run.map(|(s, r)| shape(s, r));
         let places = stacked_at(&[0.0, 1.0, 2.0, 3.0].map(|z| z * scale));
         let lofted = loft(&what, &sections, &places, 1);

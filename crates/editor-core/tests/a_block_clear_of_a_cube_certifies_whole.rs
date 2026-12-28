@@ -23,9 +23,11 @@
 use crate::fixture::{self, Recorder, len};
 use editor_core::analysis::{AnalysisPolicy, analyzed_box};
 use editor_core::drive::{DriveConfig, ParamBoxVerdict, drive};
+use editor_core::test_support::evaluate;
 use editor_core::{
-    Bodies, Dimension, Distribution, DocEdit, Formula, FreeVar, LoopProgram, Node, ProfileProgram,
-    RecipeNodeId, TargetAxis, UnitSym, VarDecl, VarName,
+    Bodies, CancelToken, Dimension, Distribution, DocEdit, EvalOptions, Evaluation, Formula,
+    FreeVar, LoopProgram, Node, ProfileProgram, RecipeNodeId, TargetAxis, UnitSym, VarDecl,
+    VarName,
 };
 use geom_core::{Band, Tol};
 use std::f64::consts::{FRAC_1_SQRT_2, SQRT_2};
@@ -208,14 +210,14 @@ fn a_box_whose_other_end_comes_to_lie_on_the_plane_certifies_from_there() {
 }
 
 /// The solids `a` and `b` assembled and fused, in the order given or the other.
-fn fused(r: &mut Recorder, [a, b]: [RecipeNodeId; 2], swapped: bool) {
+fn fused(r: &mut Recorder, [a, b]: [RecipeNodeId; 2], swapped: bool) -> RecipeNodeId {
     let members = if swapped { [b, a] } else { [a, b] };
     let both = r.insert(Node::Assemble {
         members: Bodies::spelled(members.map(Into::into).to_vec()),
     });
     r.insert(Node::Union {
         members: Bodies::spelled(vec![both.into()]),
-    });
+    })
 }
 
 /// **Two faces that stand clear of each other certify, though their planes
@@ -286,7 +288,7 @@ fn beside(
 
 /// **A block in a notch is not shown clear**, 0.05 off it: no one direction
 /// parts the two faces. Pinned at what it gives
-/// (`work/boxfinish/a-face-in-anothers-notch-is-not-shown-clear-of-it.md`):
+/// (`work/selftouch/a-face-in-anothers-notch-is-not-shown-clear-of-it.md`):
 /// the parts whose heights are past the gap certify, and the rest is refused.
 #[test]
 fn a_block_in_a_notch_certifies_outside_the_gap_alone() {
@@ -326,14 +328,16 @@ fn slid_beside(up: f64, (lo, hi): (f64, f64)) -> Recorder {
 
 /// **A box is divided where a smaller one shows the two faces clear**, though
 /// their planes' own reading is in the band at every member: a block that
-/// slides beside the cut in the gap over the plane of the top certifies whole
-/// in parts, and one leaning over the cube from where it is clear. Red where
-/// the proof that did not close leaves nothing, so that the planes' reading
-/// refuses the box for good.
+/// leans over the cube, from where it is clear, certifies over the parts that are.
+/// Red where the proof that did not close leaves nothing, so that the planes'
+/// reading refuses the box for good. One that slides beside the cut, in the
+/// gap over the plane of the top, is clear at every member, and is shown so over the
+/// whole box in one leaf. Without the read door's early form (`geom_core`'s
+/// `sym::read`, its third method) it takes two.
 #[test]
 fn a_box_is_divided_where_a_part_shows_the_faces_clear() {
     let r = slid_beside(5.0, (0.6, 0.8));
-    assert_eq!(certifies_whole("the slide", &r), 2);
+    assert_eq!(certifies_whole("the slide", &r), 1);
 
     let mut r = Recorder::new();
     let both = assembled(&mut r, ([Some(5.0), None], (18.0, 24.0)));
@@ -388,8 +392,11 @@ fn a_post_beside_a_cut_cube_certifies_as_the_top_slides_through_its_foot() {
 /// **A box is divided where a smaller one shows the curved pair apart**,
 /// though the gap along the world's `z` is in the band at every member: the
 /// post stands 5ε over the plane of the top, and the cut slides under it from
-/// where the two are apart. Red where the axis's gap speaks alone, and says
-/// that no split helps.
+/// where the two are apart. It reaches the post's rim at 0.84 of the box, and
+/// the drive divides three times, so six eighths are all that can certify. Red
+/// where the axis's gap speaks alone, and says that no split helps, and where
+/// a direction left undecided stays beside the gap that parts the two (five
+/// eighths).
 #[test]
 fn a_box_is_divided_where_a_part_shows_a_post_apart() {
     let mut r = Recorder::new();
@@ -408,7 +415,7 @@ fn a_box_is_divided_where_a_part_shows_a_post_apart() {
     let v = driven(&r, 3);
     let certified = v.accounting().certified.clone().expect("a measure");
     assert!(
-        (certified - 0.5).abs() < 1e-9,
+        (certified - 0.75).abs() < 1e-9,
         "{certified}: {:?}",
         v.receipt()
     );
@@ -425,5 +432,126 @@ fn an_end_that_slides_out_of_the_gap_certifies_whole() {
             members: Bodies::spelled(vec![both.into()]),
         });
         certifies_whole(&format!("{ends:?}"), &fused);
+    }
+}
+
+/// The outline of a cube and a part in its notch or beside its cut, of which
+/// the part's foot is a quarter over the cube's and its top slides over
+/// `proud`, in metres, about the plane of the cube's top. They touch nowhere.
+fn standing_in(outline: &[(f64, f64)], part: LoopProgram<Formula>, proud: (f64, f64)) -> Recorder {
+    let mut r = Recorder::new();
+    let low = LoopProgram::polygon(outline.to_vec()).unwrap();
+    let low = solid(&mut r, low, len(1.0), [0.0; 3], None);
+    let high = slides(&mut r, (proud.0 - 0.25, proud.1 - 0.25), 1.0);
+    let part = solid(&mut r, part, high, [0.0, 0.0, 0.25], None);
+    fused(&mut r, [low, part], false);
+    r
+}
+
+/// **A part whose top slides through flush with its neighbour's certifies on
+/// both sides of it**, whichever side the nominal is on or flush: the part's
+/// corners are in the neighbour's box on one side and not on the other, and
+/// the two are apart throughout. A post beside a cut certifies whole; a block
+/// in a notch, but for the eighth on each side of flush, where the two tops
+/// are in the band of one plane and no direction parts them
+/// (`work/selftouch/a-face-in-anothers-notch-is-not-shown-clear-of-it.md`).
+/// Red where the box says whether the pair leaves a name.
+#[test]
+fn a_part_whose_top_slides_through_flush_certifies_on_both_sides() {
+    for proud in [(-1e-3, 1e-3), (-1.5e-3, 5e-4), (-5e-4, 1.5e-3)] {
+        let post = LoopProgram::circle(0.85, 0.85, 0.12).unwrap();
+        let r = standing_in(&HALF, post, proud);
+        certifies_whole(&format!("a post, {proud:?}"), &r);
+    }
+    let block = LoopProgram::polygon(vec![(0.6, 0.6), (0.8, 0.6), (0.8, 0.8), (0.6, 0.8)]).unwrap();
+    let v = driven(&standing_in(&NOTCHED, block, (-1e-3, 1e-3)), 3);
+    let certified = v.accounting().certified.clone().expect("a measure");
+    assert!(
+        (certified - 0.75).abs() < 1e-9,
+        "{certified}: {:?}",
+        v.receipt()
+    );
+}
+
+/// **Two parts that touch on record are not shown apart, though the touch is
+/// at a crossing of two edges**, with every corner of each outside the other
+/// and the pin within the hole's reach: a pin hangs in a hole, and its ridge
+/// crosses the edge of a tooth of it. The union's record names the pair, and
+/// not where the ridge is off the tooth. Red where a touch on record counts
+/// only at a corner or over a face.
+#[test]
+fn a_ridge_that_crosses_a_tooth_is_not_shown_apart() {
+    for (off, touch) in [(0.0, true), (1e-3, false)] {
+        let mut r = Recorder::new();
+        let tooth = [(-0.5, 0.2), (-0.3, 0.0), (-0.5, -0.2)];
+        let corners = [(-0.5, -0.5), (0.5, -0.5), (0.5, 0.5), (-0.5, 0.5)];
+        let hole = LoopProgram::polygon([&corners[..], &tooth[..]].concat()).unwrap();
+        let square = vec![(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)];
+        let frame = r.insert(Node::Profile(ProfileProgram {
+            loops: vec![LoopProgram::polygon(square).unwrap().into(), hole.into()],
+            ids: Vec::new(),
+            on: None,
+        }));
+        let frame = r.insert(Node::Extrude {
+            profile: frame.into(),
+            distance: len(1.0),
+            slide: editor_core::straight(),
+        });
+        let frame = r.in_world_by(frame, fixture::turned_to([0.0; 3], &[]));
+        let ridge = vec![(-0.3 + off, 0.0), (-0.1, -0.1), (-0.1, 0.1)];
+        let ridge = LoopProgram::polygon(ridge).unwrap();
+        let pin = solid(&mut r, ridge, len(0.2), [0.0, 0.1, 0.5], Some(4));
+        let union = fused(&mut r, [frame, pin], false);
+        let ev: Evaluation<f64> = evaluate(
+            &r.doc,
+            None,
+            &CancelToken::new(),
+            &EvalOptions::default(),
+            Tol::witness(),
+        );
+        let held = ev.stand(union).expect("the union builds");
+        let named: Vec<_> = (held.marks().iter())
+            .filter(|m| m.candidate().is_some())
+            .map(|m| m.site.name)
+            .collect();
+        // Named by the census that finds the touch, and by the one that holds
+        // it on record.
+        let both = ["census_edge_edge", "census_backstop_solids"].repeat(2);
+        let expected = if touch { both } else { vec![] };
+        assert_eq!(named, expected, "{off} off the tooth");
+    }
+}
+
+/// **Two parts that rest on one another certify as one slides past the
+/// other's end**: a block on the top of an angle, over its notch, whose end
+/// passes the level of the point of the angle's arm. The touch is one at every
+/// member, and the two ends are nowhere near. Red where the extents of two
+/// parts that touch on record are compared: the levels are open over the box,
+/// and nothing rests on them.
+#[test]
+fn a_block_that_rests_certifies_as_its_end_slides_past_the_others() {
+    let pointed = [
+        (0.0, 0.0),
+        (0.9, 0.0),
+        (1.0, 0.2),
+        (0.9, 0.4),
+        (0.4, 0.4),
+        (0.4, 1.0),
+        (0.0, 1.0),
+    ];
+    for swapped in [false, true] {
+        let mut r = Recorder::new();
+        let low = LoopProgram::polygon(pointed.to_vec()).unwrap();
+        let low = solid(&mut r, low, len(1.0), [0.0; 3], None);
+        let end = slides(&mut r, (-1e-3, 1e-3), 1.0);
+        let block = LoopProgram::polygon_expr([
+            [len(0.2), len(0.6)],
+            [end.clone(), len(0.6)],
+            [end, len(0.9)],
+            [len(0.2), len(0.9)],
+        ]);
+        let block = solid(&mut r, block, len(0.5), [0.0, 0.0, 1.0], None);
+        fused(&mut r, [low, block], swapped);
+        assert_eq!(certifies_whole(&format!("swapped {swapped}"), &r), 1);
     }
 }

@@ -28,6 +28,7 @@ topology.
 | Allowed work | `work.rs`, the cap, its counter and the call's factor; `descent.rs`, the stop rule of a loop that refines, and what a reached cap claims: the claim is no literal, and that it came of the loop's own rounds is a rule that no type holds |
 | Refusal text | `told.rs`; `readable.rs`, for text that must read back exactly |
 | Exact arithmetic | `exact.rs`, and `exact/`: double-double, dyadic, and the ring of exact predicates |
+| Where a plane or a line is stored | `stored_point.rs` |
 | Linear algebra | `linalg.rs`, `linalg/` |
 | The planar arc, and two coplanar circles | `arc.rs`, `arc/pair.rs` |
 | B-splines: knots, knot algebra, evaluation, hulls | `spline/` |
@@ -62,7 +63,7 @@ by what it is:
 
 | The `f64` is | What the code does with it |
 |---|---|
-| **a bound** to decide against: a floor, a lever arm, a hull bound | stays a bound, and so does what is computed from it: it is decided, or kept as an `f64`, and never becomes a `T`. It answers only on the side that it bounds: an upper bound past the band shows nothing. *Today's means:* a decision on a bound by itself holds the two ends of the quantity (`Margin::at_most`, `at_least`, `between`, `between_with_identity`, `less_between`, and `levered_between` for an arm over a box), answers the sign on which both agree, and is otherwise undecided over the ends, for good where both lie in one sliver of the band; a floor asked only for a miss is `Margin::floor` (`k_stats::decide_miss`) where it is an `f64`, and where it is computed in `T` it is decided with its zero as read (`Margin::zero_as_read`: no proof is asked of a zero its number reads, and the record is what it would be without the mark), and a bound beside a distance that can be measured at one place is one decision of the two (`k_stats::decide_measured`); a bound that was computed in `Held<T>` is decided from its one side (`Margin::upper_bound`, `lower_bound`); a margin carries one as its allowance, or in `Held<T>` where it meets several readings; a kept one is that value's end, read through the read door. *Not yet:* [a reading less one bound](../../work/scalar/a-margin-less-a-bound-answers-the-side-the-bound-does-not-show.md) (`Margin::less`), [a volume's ends](../../work/scalar/volume-bracket-ends-are-t-fields-built-from-f64-bounds.md), [a clearance's chart window](../../work/scalar/a-measured-chart-window-is-widened-at-t-by-an-f64-bound.md) |
+| **a bound** to decide against: a floor, a lever arm, a hull bound | stays a bound, and so does what is computed from it: it is decided, or kept as an `f64`, and never becomes a `T`. It answers only on the side that it bounds: an upper bound past the band shows nothing. *Today's means:* a decision on a bound by itself holds the two ends of the quantity (`Margin::at_most`, `at_least`, `between`, `between_with_identity`, `less_between`, and `levered_between` for an arm over a box), answers the sign on which both agree, and is otherwise undecided over the ends, for good where both lie in one sliver of the band; a lower bound asked only whether it shows two things apart is a `DistanceFloor` (`k_stats::decide_apart`, `[verdicts.apart]`), an `f64` or computed in `T`, less the error it names, and a floor in `T` read for one definite sign is decided with its zero as read (`Margin::zero_as_read`: no proof is asked of a zero its number reads, and the record is what it would be without the mark), and a bound beside a distance that can be measured at one place is one decision of the two (`k_stats::decide_measured`); a bound that was computed in `Held<T>` is decided from its one side (`Margin::upper_bound`, `lower_bound`); a margin carries one as its allowance, or in `Held<T>` where it meets several readings; a kept one is that value's end, read through the read door. *Not yet:* [a reading less one bound](../../work/scalar/a-margin-less-a-bound-answers-the-side-the-bound-does-not-show.md) (`Margin::less`), [a volume's ends](../../work/scalar/volume-bracket-ends-are-t-fields-built-from-f64-bounds.md), [a clearance's chart window](../../work/scalar/a-measured-chart-window-is-widened-at-t-by-an-f64-bound.md) |
 | **a place** the code chose to evaluate at: a sample, a station, a point to subdivide at | hands it to the evaluator as an `f64`, and gets the point back on the value channel |
 | **data** the model determines, built whole: a wall skinned through its sections, a profile's arcs | builds it at `T`. The construction defines the data, so a copy lifted from `f64` would have nothing to be checked against |
 | **a proposal**: a number searched for because nothing else will do | enters by the door that checks it, below |
@@ -183,13 +184,13 @@ re-posed.
 How far along another candidate lies has one type, `solved::Reach`, which
 every such reading takes. It is a bound, so only a margin's term reads its
 number. A place with no other candidate has none, which is not a reach of
-zero: over a bound no margin is proved zero. It may shrink with the box, so
-a refusal under it is final only where the reading alone is undecided. A
-reading over a reach is one decision over both its ends: `Margin::within` and
-`either_way` for a sign, which is undecided alone on either side of the band;
-`k_stats::decide_whether_negative` and `decide_whether_positive` for one sign
-against the rest, which is so on that sign's side only. Those two leave the
-answer on the record and not the sign.
+zero: over a bound no margin is proved zero. A
+reading over a reach is one decision over both its ends (`Margin::within`,
+`either_way`), whatever is asked: a sign, or a claim
+(`k_stats::decide_bound_reaching`). A smaller box has a shorter reach and draws
+its place anew, anywhere within this one. So a refusal under a reach is final
+only where every reading within it leaves the question open: in one side of the
+band, and for a claim in the side past its bound.
 
 **Where a crossing stands against a feature** (an end, a trim edge,
 another root), its root searched or in closed form, is asked in a form
@@ -357,8 +358,10 @@ size, a coincidence can read in the band, and is refused. A reading is
 inside the rule by its form, and its family's test shows it, today by
 reading the same generic formula at `Interval` on inputs a diagonal
 apart and holding the `f64` value within the floor of both ends of the
-enclosure. A reading outside the rule is re-posed. This is the one
-statement about rounding, and no site charges it.
+enclosure, or of its exact value where the reading turns on a stored
+direction's last bits, which an enclosure does not keep. A reading
+outside the rule is re-posed. This is the one statement about rounding,
+and no site charges it.
 
 ### Stored lengths
 
@@ -440,6 +443,76 @@ A gate holds this outside the crate, on bare `f64::EPSILON` and on
 `running`'s charges, in production code. Each site it allows carries a
 marker with its class and reason, and a marker whose site has gone must
 go. A test reads the unit roundoff as its oracle, and is not scanned.
+
+### What an enclosure lets a reader claim
+
+A reader claims only what is true of every value an enclosure holds. An
+enclosure of one value, met with an exact value, is certainly below it,
+certainly above it, or holds it. Where it holds it the reader says
+neither, and takes the claim that stands wherever in the enclosure the
+value is. An enclosure is met as it is: not widened, not replaced by a
+count of roundings, and not flattened to one outward `f64` bound. A hull
+of many values is not an enclosure of one, and is never read as one.
+
+Today's means, in the embedding certificate's walk (`topo::injective`),
+which meets the lines and ends that a body stores with the exact sides of
+the cells it cuts:
+
+- *A boundary line against a cell's side.* The line is on the side where
+  no value of it lies inside the cell and its bound nearest the cell is
+  the side. The cell holds none of the face where every value of the
+  line is at or past the cell's far side, away from the face, an edge
+  of the line certainly runs beside some of the cell, for longer than
+  its joint and that of an edge facing it concede together, and no line
+  that faces it may stand between the two. Where any value may lie
+  inside, it is a line in the cell, read as its enclosure.
+  The walk cuts a cell at a line's near bound, so that all but the
+  enclosure itself is read with the line on its side.
+- *A cell at a vertex.* A joint concedes what lies inside its vertex's
+  enclosure along both axes of the chart, and nothing that runs past it
+  along either. So a cell that lies whole inside a vertex's joint
+  enclosure is read at that vertex, by the joint concession: the two
+  faces meet in it at most where the joint already concedes that they
+  do. Both edges end at the vertex and the partner face holds it, by
+  key; the partner's cell is its part at that vertex; and the enclosure
+  holds one vertex's joint, no wider than the joint concedes. A corner
+  of two lines whose box is a joint's stands for its vertex in a cell of
+  any length: the cell is read out to both lines' far bounds, so nothing
+  of the face goes unread, and what is conceded is a crossing no deeper
+  than ε, as it is of two exact lines.
+- *An edge two faces share, near its end.* The two faces meet at most
+  where the edge possibly runs. A cell names the edge where it certainly
+  runs. Past that, up to the end's far bound, a cell names it only where
+  the cell's run along the edge, and whatever the edge's line cuts off
+  the cell, lie inside the end vertex's joint enclosure, and what is read
+  along the edge holds past any
+  end: where the edge is itself the whole line or circle its chart line
+  is the image of. A meeting inside the joint's enclosure is the joint's
+  own concession; one past it is never excused as the shared edge. An
+  end enclosed wider than a joint concedes puts the face in every cell
+  the end may lie in, and names nothing there.
+- *How deep the walk goes* is counted in the cuts taken to make a cell,
+  whatever share of the face the cell is.
+
+*Not yet* read this way, each with its row:
+
+- on a face that spans a whole turn with no seam, a line in the strip by
+  which the window's end overlaps its start is read at both ends, and
+  whether that is sound is not shown
+  ([row](../../work/embedchart/a-line-in-a-full-turn-windows-strip-is-read-at-both-ends.md));
+- the ask of an edge's cover allows a few roundings at each end
+  (`inward`; [row](../../work/embedchart/the-covers-want-is-taken-few-ulps-in-at-each-end.md));
+- a line in a sphere's re-posed chart is a hull, and is read as one
+  line's enclosure, though part of its edge may run
+  through the cell ([row](../../work/embedchart/a-posed-line-is-read-as-past-a-cell-where-any-point-of-its-hull-is.md));
+- on a sphere, a box that ends a few roundings to either side of a pole's
+  latitude is read as ending at the pole, and boxes of one meridian a few
+  roundings apart as one; on a spindle's sheet, a face a few roundings
+  past an apex's latitude is read as short of it (`chart_slack`;
+  [row](../../work/oneround/on-canonical-sheet-reads-a-pole-slivers-boxes-past-the-pole-through-chart-slack.md));
+- a curve's side that stops a few roundings short of its edge's end is
+  read on to it (`misses_by_a_rounding`;
+  [row](../../work/embedchart/a-curve-sides-end-is-run-on-to-its-edges-by-a-count-of-ulps.md)).
 
 ### Where an iteration stops
 
@@ -555,26 +628,39 @@ can claim that three numbers are unit already, and nothing measures how
 far from unit they are. One type serves every direction that is stored
 or moved.
 
-Today it stores the vector as it was given or computed, and the read
-divides by the length. At `Interval` the read gives each component's
-range over the box. Every vector of finite nonzero length is a direction
-exactly, so nothing makes one unit again: an operation that moves a
-direction stores the image it computed. A direction is made by deciding
-that a vector has one.
+Today a direction is made unit where it is made and where it is moved,
+and taking its numbers never divides. *Not yet*: some formulas measure
+the length of a direction they were handed and divide or multiply by it
+([tracker row](../../work/oneround/formulas-measure-a-unit-directions-length-again.md)).
+At `f64` a vector is divided by its length for as
+long as that brings the length nearer one. The comparison only picks a
+form: no decision reads it and nothing keeps it. So a direction that was
+made or turned, made again from its own numbers, keeps every bit, which
+a file's reader relies on: written and read back, it does not move. A
+frame's axis need not, since it was corrected with the other two, nor
+need a direction whose numbers a move only permuted: each can move by an
+ulp.
+
+At `Interval` making takes each component's range over the box. A move
+keeps length over the reals, so at `Interval` and in symbols it stores
+the image's own box or form, undivided: the symbolic tier does not know
+that a frame's axes are orthonormal, and the root of the image's length
+would part a moved line from its moved vertex. A move that only permutes
+and signs the axes keeps the numbers at every scalar.
 
 A frame is not three directions. It means the rotation nearest its axes,
 which are corrected together (above), and it hands an axis out as a
-direction.
+direction, as it stands.
 
 **A line's point at `t` is its origin plus `t` times that unit vector**,
 so `t` is arc length. A rigid motion keeps arc length, so moving a line
 changes no parameter on it.
 
-*Not yet:* a direction is held as numbers taken to be unit. Its image is
-kept or made unit by how far its length stands from a rounding charge, a
-line's parameter is rescaled by that length, and three doors take three
-numbers as unit
-(`work/oneround/a-directions-image-is-kept-squared-or-refuted-on-a-rounding-charge.md`).
+The cost is one motion repeated many times. Its rounded matrix is not
+quite a rotation, and the vertices take that stretch at every move where
+the line does not, so a 1 km line's end leaves its vertex by about
+6e-14 m a move. That decides something only near the least ε
+([tracker row](../../work/oneround/a-long-chain-of-baked-moves-decides-true-parallels-apart.md)).
 
 ## Where a carrier is held
 
@@ -593,7 +679,9 @@ they are one is decided, and never read off their numbers.
 A file's own point is kept where the session box holds it. Otherwise the
 import moves it along the carrier into the box, before anything is
 stored in the chart. *Today's means*: to the point nearest the world's
-origin, of those the box holds, which reads the carrier alone.
+origin, of those the box holds, which reads the carrier alone. It is computed
+exactly from the carrier that the import built, and rounded once
+(`stored_point.rs`).
 
 A cone is held at a point of its axis, with its radius there and its
 slope, and, where no point is stated, at its apex if the piece that it
@@ -606,8 +694,8 @@ only by a reading over a region that reaches it.
   nearly parallel to its axis. So no apex is asked its stored extent,
   and a reading from a far one is outside what "Stored lengths" promises
   (`work/oneround/a-cone-is-stored-in-steps-form-with-its-apex-derived.md`);
-- an import moves the point of a line alone, and the plane of a split
-  drawn in the editor is held at its point nearest the world's origin
+- the plane of a split drawn in the editor is held at its point nearest
+  the world's origin, which can be outside the box
   (`work/oneround/a-planes-lines-and-cylinder-axes-are-anchored-at-their-point-nearest-the-box-centre.md`).
 
 ## The recourse rules at each door

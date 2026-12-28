@@ -2,8 +2,9 @@
 id: a-pressed-assembly-we-export-is-refused-at-import
 kind: issue
 title: An assembly whose parts overlap exports to STEP, and import refuses the file, where a native assembly reports the overlap and refuses nothing
-status: open
+status: closed
 opened: 2026-12-24
+closed: 2026-12-27
 priority: P2
 cost: M
 ---
@@ -24,7 +25,14 @@ import to differ was not searched for.
 
 **Decided by Ev on PR 11653** (2026-12-26, yes to all three questions; DESIGN
 `[import]` step 5): the file comes in, with the overlap reported. The same goes
-for a touch that import cannot read, which refuses at the same place. It is
-built on `importgate/touching-pieces`, unmerged. It waits for an op that joins
-two solids to answer for how they meet, which
-`work/embedgate/the-at-rest-gate-certifies-embedding.md` asks in general.
+for a touch that import cannot read, which refuses at the same place.
+
+## Closed (2026-12-27)
+
+Decided by Ev in PR 11653: a file's solids are the operands of a `⊔`
+(`[import]` step 5), so what lies between two of them is reported and refuses
+nothing. `StepImport::Solid::findings` holds it, and `ImportReport.findings` in
+Python. The rows are
+`crates/step-import/tests/a_files_solids_are_the_operands_of_an_assemble.rs`: a
+pin pressed into a smaller bore, blocks that overlap, blocks too near to call,
+and round solids that touch all come back.

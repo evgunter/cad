@@ -7,8 +7,9 @@
 use geom_core::k_stats::{Recorded, detached};
 use geom_core::{Band, Point3, Tol};
 
-use super::describe_edges;
 use crate::Body;
+use crate::cover::holds_asked::{self, Asked};
+use crate::describe::describe_edges;
 use crate::entity::{EdgeKey, FaceKey};
 use crate::test_support_fixtures::prism;
 use crate::wedge_reach::{Describing, FacePoints, POINTS_WALKED};
@@ -90,41 +91,36 @@ fn a_split_tangent_edge_walks_its_faces_once() {
 /// describing every edge in one pass and in a pass for each logs the
 /// same decisions in the same order, and leaves the same curves. Two
 /// edges of the split wall's middle face each read its cover, so a
-/// cover held for the pass would log its decisions once. The cusp's tangent
+/// cover held for the pass would be asked of its points once. The cusp's tangent
 /// edge is restated as its walls' tangency.
 #[test]
 fn a_pass_logs_what_a_pass_for_each_edge_logs() {
     let cusp = crate::tier3_tests::cusp_prism(Tol::witness()).body;
     for (name, body, covered) in [("split wall", split_wall(), true), ("cusp", cusp, false)] {
         let edges = edges(&body);
-        let logged = |work: &dyn Fn(&mut Body<f64>)| -> (Recorded, String) {
+        let logged = |work: &dyn Fn(&mut Body<f64>)| -> ((Recorded, String), Asked) {
             let mut body = body.clone();
-            let ((), log) = detached(|| work(&mut body));
+            let (((), log), asked) = holds_asked::during(|| detached(|| work(&mut body)));
             let curves: Vec<_> = edges
                 .iter()
                 .map(|&e| body.proven_edge(e).certified().cloned())
                 .collect();
-            (log.recorded().clone(), format!("{curves:?}"))
+            ((log.recorded().clone(), format!("{curves:?}")), asked)
         };
-        let together = logged(&|body| describe(body, &edges));
-        let apart = logged(&|body| {
+        let (together, covers) = logged(&|body| describe(body, &edges));
+        let (apart, covers_apart) = logged(&|body| {
             for &edge in &edges {
                 describe(body, &[edge]);
             }
         });
-        let covers = |log: &Recorded| {
-            let holds = crate::cover::CoverRead::HoldsPoint.erased();
-            let read = log.verdicts.iter().filter(|v| v.predicate == holds);
-            read.count()
-        };
         assert_eq!(
-            covers(&apart.0) > 0,
+            covers_apart.held > 0,
             covered,
             "{name}: whether an edge reads a cover"
         );
         let tangent = apart.1.contains("TangentIntersection");
         assert_eq!(tangent, !covered, "{name}: whether an edge is tangent");
-        assert_eq!(covers(&together.0), covers(&apart.0), "{name}: covers");
+        assert_eq!(covers, covers_apart, "{name}: covers");
         assert!(together == apart, "{name}: the logs or the curves differ");
     }
 }
@@ -368,4 +364,46 @@ fn an_edge_whose_faces_turn_through_flat_keeps_its_nets_chart() {
     assert!(described.is_err(), "off its plane");
     let (_, described) = beside_a_moved_plane::<f64>(&net, 0.0);
     assert!(described.is_err(), "on the plane's chart: {described:?}");
+}
+
+/// **An edge on a chart that is neither of its faces' is not kept there**:
+/// the crossing of its faces, asked beside the two walls that it does not
+/// lie on, is restated and not left on the third face's chart.
+///
+/// Red where a chart is kept whatever surface it cites.
+#[test]
+fn a_chart_that_cites_neither_face_is_not_kept() {
+    let net = crate::test_support_fixtures::overhung_top(0.3);
+    let (body, top) = crate::test_support_fixtures::cube_topped_by::<f64>(net);
+    let (edge, home) = body
+        .edges()
+        .find_map(|(e, _)| {
+            let curve = body.proven_edge(e).certified()?;
+            let geom_brep::EdgeDescription::Chart(chart) = curve.description() else {
+                return None;
+            };
+            let sides = crate::readback::edge_sides_of(&body, e, body.get_edge(e).unwrap());
+            let on_top = sides.plus.face == top || sides.minus.face == top;
+            on_top.then_some((e, chart.surface))
+        })
+        .expect("an edge of the net on a chart");
+    let curve = body.proven_edge(edge).certified();
+    let surface = |f| {
+        let key = body.get_face(f).unwrap().surface;
+        (key, body.face_surface(f).unwrap())
+    };
+    let net = surface(top);
+    let mut asked = [false; 2];
+    for (face, _) in body.faces().filter(|&(f, _)| f != top) {
+        let wall = surface(face);
+        let cited = home == net.0 || home == wall.0;
+        let kept = crate::describe::keeps_smooth(edge, curve, [net, wall], band());
+        if !cited {
+            assert!(matches!(kept, Ok(false)), "{face:?}: {kept:?}");
+        } else if home == wall.0 {
+            assert!(matches!(kept, Ok(true)), "{face:?}: {kept:?}");
+        }
+        asked[usize::from(cited)] = true;
+    }
+    assert_eq!(asked, [true; 2], "a wall of each sort is asked");
 }

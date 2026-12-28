@@ -230,7 +230,9 @@ fn a_squares_corner_that_goes_in_turns_at_every_scalar() {
             vec![ProfileLoop::polygon(points)]
         };
         let place = |z| SketchPlane::xy_at(Point3::new(T::zero(), T::zero(), T::from_f64(z)));
-        let built = sweep::test_support::loft_body_construction::<T>(
+        // On nets, so that no merge reads the turn's vertex: at the least ε
+        // an enclosure there is wider than ε, and a finish refuses it too.
+        let built = sweep::test_support::loft_body_on_nets_construction::<T>(
             &[section(2.0), section(0.8)],
             &[place(0.0), place(1.0)],
             &LoftMatch::InOrder,
@@ -528,6 +530,47 @@ fn a_body_with_a_turned_seam_is_cut_and_measured() {
         (l.volume + r.volume - whole).abs() <= l.volume_pad + r.volume_pad + 1e-7 * whole,
         "{l:?} and {r:?} against {whole}"
     );
+}
+
+/// **A cut across a turned seam is undone by a union**, and the turns stay
+/// vertices: the pieces of one iso curve on the two sides of a turn are two
+/// edges, though the walls touch where they meet. The loft is straight-sided,
+/// and its one corner goes from out to in.
+#[test]
+fn a_body_with_a_turned_seam_is_cut_and_united() {
+    let tol = Tol::witness();
+    let far = 60.0;
+    let kinked = |out: f64| {
+        let corners = [
+            (-1.0, -1.0),
+            (0.0, -1.0 - out),
+            (1.0, -1.0),
+            (1.0, 1.0),
+            (-1.0, 1.0),
+        ];
+        let corners = corners.map(|(x, y)| (Point2::new(x, y), 0.0));
+        vec![bulge_loop(corners.to_vec())]
+    };
+    let kink = loft_body::<f64>(
+        &[kinked(0.3), kinked(-0.3)],
+        &stacked_at(&[0.0, 2.0]),
+        &LoftMatch::InOrder,
+        1,
+        tol,
+    );
+    let count = |b: &AtRestBody<f64>| (b.faces().count(), b.edges().count(), b.vertices().count());
+    let whole = finished("kinked", &kink.expect("it builds"));
+    let tool = topo::test_support::brick::<f64>((-far, far), (-far, far), (-far, 0.5), tol);
+    let tool = topo::test_support::finished("a brick", tool, tol);
+    let built = |r: Result<BooleanResult<f64>, topo::BooleanError>| match r {
+        Ok(BooleanResult::Body(b)) => b.body,
+        other => panic!("kinked: {other:?}"),
+    };
+    let above = built(topo::subtract(&whole, &tool, tol));
+    let below = built(topo::intersect(&whole, &tool, tol));
+    let united = built(topo::union(&above, &below, tol));
+    assert_eq!(count(&united), count(&whole));
+    holds("united", &united, 8.0);
 }
 
 /// **A fillet of one piece refuses, typed, and names no defect**: its band

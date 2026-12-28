@@ -45,11 +45,11 @@
 //! (D7 step 4, `topo::record_at_rest`) — an imported assembly whose
 //! parts touch with vertex/line/planar boundary evidence certifies
 //! with its touches recorded (`kiss_assembly`'s row below and
-//! `review_r1_tier_gate_probes.rs`), and one whose parts overlap
-//! refuses; cross-solid
-//! curved proximity and nested instance extents refuse UNDECIDABLE
-//! (the census's conservative backstop); the full class-by-class
-//! reach is the census module docs' envelope statement.
+//! `review_r1_tier_gate_probes.rs`). One whose parts overlap, or meet
+//! where the census cannot decide it (curved faces near each other,
+//! nested extents), imports too, with that reported beside the body
+//! (`StepImport::Solid::findings`). The full class-by-class reach is the
+//! census module docs' envelope statement.
 //!
 //! **Measured (M7-7), at the ambient default:** no committed corpus
 //! file fails the gate. 44 solids pass, 8 files refuse for reasons that predate this
@@ -131,9 +131,6 @@ const EPS_IN_ROWS: [(&str, Option<f64>); 3] =
 
 /// **The files swept at all three ε_in tags.** Every other corpus file
 /// is imported once, at its own declared ε_in.
-///
-/// This is the 2026-08-13 audit's dm1 exemption, generalised on a
-/// measurement rather than on cost alone.
 ///
 /// # What the ε_in sweep is FOR, and why one file carries it
 ///
@@ -223,7 +220,7 @@ fn eps_in_rows_for(rel: &str) -> &'static [(&'static str, Option<f64>)] {
 ///   precondition read the two walls' angle at the 1.6e-6 m edge's own
 ///   length, where they read as one ("tangent planes coincide"); at the
 ///   walls' extent they cross clearly.
-const EPS_ROWS: [(&str, &str, &str, Disposition); 42] = [
+const EPS_ROWS: [(&str, &str, &str, Disposition); 45] = [
     // -- tests/fixtures/cert1-r1/nearpolar_*.step ---------------------
     // The AMBIENT sweep only, at the files' own ε_in (they state
     // themselves to full double precision). At ambient 1e-6 both
@@ -282,26 +279,6 @@ const EPS_ROWS: [(&str, &str, &str, Disposition); 42] = [
     (HALFCAP_EPS7, "1e-9", "file", Refused(HALFCAP_EPS7_POLE)),
     (HALFCAP_EPS7, "1e-6", "file", Pass(1, 1, 3, 4, 3)),
     (HALFCAP_EPS7, "least", "file", Pass(1, 1, 3, 4, 3)),
-    // -- tests/fixtures/wild/stepcode/dm1-id-214.stp (#327) -----------
-    // The AMBIENT sweep only, at this file's own ε_in: three cells,
-    // all at the assembled body's at-rest gate. Every component adopts
-    // and mints its pcurves (wall `#382`'s sub-patch rows hold their
-    // arc rims at end weights 1 and 2, and the l-bracket imports alone,
-    // `r1_dm1_probe`), and the bolts and nuts sit on the bracket, so
-    // two instances share vertex positions the gate finds unrecorded.
-    //
-    // It was nine cells until the 2026-08-13 test-time audit — the six
-    // dropped ones were the `1e-6` and `1e-12` ε_in tags, and they all
-    // held the SAME disposition as the `file` tag beside them, at every
-    // band: ε_in moved nothing, which was itself the measurement
-    // (recognition certifies this file's carriers with ~14 decades of
-    // margin, so no interpretation budget in this sweep changes what is
-    // promoted). That measurement is now RECORDED here rather than
-    // re-executed every run; see [`eps_in_rows_for`] for what the
-    // three imports it cost were buying and what was given up.
-    (DM1, "1e-9", "file", Refused(DM1_CONTACT_UNRECORDED)),
-    (DM1, "1e-6", "file", Refused(DM1_CONTACT_UNRECORDED)),
-    (DM1, "least", "file", Refused(DM1_CONTACT_UNRECORDED)),
     // -- tests/fixtures/poleguard/*.step (issue 896) ------------------
     // The AMBIENT sweep only, at the files' own ε_in (they state
     // themselves to full double precision). The twins' near-pole feature
@@ -392,6 +369,37 @@ const EPS_ROWS: [(&str, &str, &str, Disposition); 42] = [
         Refused(HOLE_GRAZE_MAP_RESIDUAL),
     ),
     (HOLE_GRAZING_THE_POLE, "least", "file", Pass(1, 1, 2, 4, 4)),
+    // -- tests/fixtures/elliptic-wall/clear_by_30nm_{oval,round}.stp ---
+    // The AMBIENT sweep only, at the files' own ε_in. The void's wall comes
+    // nearest its post's along one ruling and stands 30.000 nm off there: by
+    // the two ellipses' supports near (2.2514, -1.2629), and by the round
+    // twin's radii and offset near (0.8442, 2.8788). At 1e-6 that is 0.03 ε:
+    // the walls touch, with material on both sides. At the least ε it is
+    // 22 000 ε, and the void is a shell of its own. At 1e-9 it is 30 ε, which
+    // is clear too: the round one builds, and the oval one's refusal is of a
+    // reading that is not built
+    // (`work/lathe/two-ovals-clear-by-tens-of-eps-refuse-as-undecided.md`).
+    (
+        CLEAR_BY_30NM_OVAL,
+        "1e-9",
+        "file",
+        Refused("could not decide it"),
+    ),
+    (
+        CLEAR_BY_30NM_OVAL,
+        "1e-6",
+        "file",
+        Refused("pinched together"),
+    ),
+    (CLEAR_BY_30NM_OVAL, "least", "file", Pass(1, 2, 8, 12, 8)),
+    (CLEAR_BY_30NM_ROUND, "1e-9", "file", Pass(1, 2, 8, 12, 8)),
+    (
+        CLEAR_BY_30NM_ROUND,
+        "1e-6",
+        "file",
+        Refused("pinched together"),
+    ),
+    (CLEAR_BY_30NM_ROUND, "least", "file", Pass(1, 2, 8, 12, 8)),
 ];
 
 const CUSTOM_SHAFT: &str = "tests/fixtures/wild/odri/motor_antigravity_4004_custom_shaft.step";
@@ -415,7 +423,9 @@ const NEARPOLAR_NOSPLIT: &str = "tests/fixtures/cert1-r1/nearpolar_nosplit.step"
 /// of touching the sphere at its pole, so their section is undecided.
 const NEARPOLAR_RIM_IN_BAND: &str =
     "(step_import::Reading::EdgeSection) lies in the band the file is read at";
-const DM1: &str = "tests/fixtures/wild/stepcode/dm1-id-214.stp";
+/// A post around a void 30 nm clear of its wall, both oval, and both round.
+const CLEAR_BY_30NM_OVAL: &str = "tests/fixtures/elliptic-wall/clear_by_30nm_oval.stp";
+const CLEAR_BY_30NM_ROUND: &str = "tests/fixtures/elliptic-wall/clear_by_30nm_round.stp";
 const HOLE_GRAZING_THE_POLE: &str = "tests/fixtures/wrap-tip-review/hole_grazing_the_pole.step";
 /// The grazing hole's refusal at ambient 1e-6: the at-rest gate's
 /// verdict on the 1e-6 m wrap edge's pcurve, whose map residual
@@ -437,17 +447,6 @@ const POLE_TWIN_CIRCLE_UNREAD: &str = "a circle's radius, which must be positive
 /// The ε-relative sibling's near-pole circle, 0.9e-12 m in radius.
 const POLE_SIBLING_CIRCLE_UNREAD: &str = "a circle's radius, which must be positive: it reads \
      ⟨1e-13..1e-12⟩ m, which the band it is read at";
-// dm1's `#389` polyline gap ("edge #389: no intensional description
-// certifies", with an empty attempt list) is RETIRED, by execution and
-// not by unreachability: degree-1 carriers promote to `Curve3::Line`
-// (#388) and a promoted slit holds its wall's boundary-column
-// candidate in either traversal order —
-// `r1_dm1_probe::the_l_bracket_alone_adopts_its_reversed_slit` imports
-// the component that carries `#389` and gets past every polyline edge.
-/// dm1's frontier at every band: the assembled body's at-rest gate,
-/// on a vertex two instances share. Named specifically so a refusal
-/// that drifted to a different door cannot stand in.
-const DM1_CONTACT_UNRECORDED: &str = "is an unrecorded contact";
 const HALFCAP_EPS6: &str = "tests/fixtures/halfcap/halfcap_eps6.step";
 const HALFCAP_EPS7: &str = "tests/fixtures/halfcap/halfcap_eps7.step";
 /// The halfcap near-pole twins' default-band refusal: the split vertex
@@ -606,6 +605,82 @@ const CORPUS: &[(&str, Disposition)] = &[
     (
         "tests/fixtures/spline-plane-walls/swept_elbow.step",
         Pass(1, 1, 6, 12, 8),
+    ),
+    (
+        "tests/fixtures/elliptic-wall/bore_oval.stp",
+        Pass(1, 1, 8, 18, 12),
+    ),
+    (
+        "tests/fixtures/elliptic-wall/bore_round.stp",
+        Pass(1, 1, 8, 18, 12),
+    ),
+    // A void 30 nm clear of its post at one place, oval and round (their
+    // cells in [`EPS_ROWS`]).
+    (CLEAR_BY_30NM_OVAL, EpsSensitive),
+    (CLEAR_BY_30NM_ROUND, EpsSensitive),
+    (
+        "tests/fixtures/elliptic-wall/four_arcs_oval.stp",
+        Pass(1, 1, 6, 12, 8),
+    ),
+    (
+        "tests/fixtures/elliptic-wall/four_arcs_round.stp",
+        Pass(1, 1, 6, 12, 8),
+    ),
+    (
+        "tests/fixtures/elliptic-wall/leaned_cap_round.stp",
+        Pass(1, 1, 4, 6, 4),
+    ),
+    (
+        "tests/fixtures/elliptic-wall/leaned_post_on_a_round_base.stp",
+        Pass(1, 1, 7, 12, 8),
+    ),
+    (
+        "tests/fixtures/elliptic-wall/plug_flush_oval.stp",
+        Pass(1, 1, 6, 12, 8),
+    ),
+    (
+        "tests/fixtures/elliptic-wall/plug_flush_round.stp",
+        Pass(1, 1, 6, 12, 8),
+    ),
+    (
+        "tests/fixtures/elliptic-wall/plug_past_oval.stp",
+        Pass(1, 1, 6, 12, 8),
+    ),
+    (
+        "tests/fixtures/elliptic-wall/plug_past_round.stp",
+        Pass(1, 1, 6, 12, 8),
+    ),
+    (
+        "tests/fixtures/elliptic-wall/pocketed_post_oval.stp",
+        Pass(1, 1, 9, 18, 12),
+    ),
+    (
+        "tests/fixtures/elliptic-wall/pocketed_post_round.stp",
+        Pass(1, 1, 9, 18, 12),
+    ),
+    (
+        "tests/fixtures/elliptic-wall/s_curve_oval.stp",
+        Pass(1, 1, 7, 15, 10),
+    ),
+    (
+        "tests/fixtures/elliptic-wall/s_curve_round.stp",
+        Pass(1, 1, 7, 15, 10),
+    ),
+    (
+        "tests/fixtures/elliptic-wall/slot_oval.stp",
+        Pass(1, 1, 6, 12, 8),
+    ),
+    (
+        "tests/fixtures/elliptic-wall/slot_round.stp",
+        Pass(1, 1, 6, 12, 8),
+    ),
+    (
+        "tests/fixtures/elliptic-wall/void_tangent_oval.stp",
+        Refused("pinched together"),
+    ),
+    (
+        "tests/fixtures/elliptic-wall/void_tangent_round.stp",
+        Refused("pinched together"),
     ),
     ("tests/fixtures/freecad/box.step", Pass(1, 1, 6, 12, 8)),
     (
@@ -1019,40 +1094,11 @@ const CORPUS: &[(&str, Disposition)] = &[
         "tests/fixtures/wild/stepcode/TAIL_TURBINE.stp",
         Pass(1, 1, 20, 54, 36),
     ),
+    // One bracket, three bolts and three nuts, placed as seven instances. The
+    // touches between them are reported and refuse nothing (`r1_dm1_probe`).
     (
-        // **Two halves of this refusal are now retired.** M8
-        // instancing took the placement half (dm1's seven occurrences
-        // of three component representations materialize as seven
-        // placed instances); #327 took the D7 half — the rims of the
-        // file's seven RATIONAL cylinders arrive as rational-quadratic
-        // NURBS carriers, stage-1 CURVE recognition certifies them as
-        // circles against an exact ring-composite bound and promotes
-        // them, and every edge of every instance adopts with its
-        // pcurve minted and certified.
-        //
-        // What is left is the SHARED AT-REST GATE on those same
-        // rational walls: the exact-B-rep volume's quadrature
-        // enclosure stalls short of its target within the fixed round
-        // budget — the same lane, and the same budget, a NATIVELY
-        // built rational-walled loft refuses on too. The fragment names that
-        // stall specifically rather than the gate's preamble, because
-        // the preamble would also match a tier-1/2 verdict, which
-        // would be a regression and not this lane.
-        //
-        // **ε-SENSITIVE since #327**, and the sweep is the reason to
-        // know it: at the two FINE ambient bands the frontier is the
-        // rational-flux stall above, but at ambient 1e-6 the frontier
-        // is the aggregate gate's convergence-ambiguity escalation
-        // (the `#389` ladder gap this cell once exposed is retired —
-        // #388's reversed wall-column candidate). Three cells
-        // in `EPS_ROWS`, one per ambient band. This was the FIRST file
-        // the ε_in sweep stopped running (the 2026-08-13 audit); since
-        // 2026-08-22 that is the corpus-wide default and the exemption
-        // is the other way round — see `EPS_IN_SWEPT`. Either way its
-        // ε_in-invariance is recorded rather than re-measured, and the
-        // ambient sweep — the axis it MOVES on — is untouched.
-        DM1,
-        EpsSensitive,
+        "tests/fixtures/wild/stepcode/dm1-id-214.stp",
+        Pass(7, 7, 48, 93, 62),
     ),
     (
         "tests/fixtures/wild/openbot/Name_Back.step",
@@ -1098,7 +1144,9 @@ const CORPUS: &[(&str, Disposition)] = &[
     ),
     (
         "tests/fixtures/wild/framework/FRAMEWORK_DESKTOP_BLANK_TILE.stp",
-        Refused("(SURFACE_OF_LINEAR_EXTRUSION) is outside the imported subset"),
+        Refused(
+            "(SURFACE_OF_LINEAR_EXTRUSION of a B_SPLINE_CURVE_WITH_KNOTS) is outside the imported subset",
+        ),
     ),
     (
         "tests/fixtures/wild/stepcode/io1-cm-214.stp",

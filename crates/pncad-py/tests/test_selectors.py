@@ -382,11 +382,12 @@ class TestFaceLean(unittest.TestCase):
         wide, narrow = (
             doc.insert(
                 Node.polygon([
-                    (Formula.length_in(x * s, m), Formula.length_in(y * s, m))
-                    for x, y in [(0, 0), (1, 0), (1, 1), (0, 1)]
+                    (Formula.length_in(x, m), Formula.length_in(y, m))
+                    for x, y in [(0, 0), (1, 0), corner, (0, 1)]
                 ])
             )
-            for s in (1.0, 0.5)
+            # The corner set out of square leaves its two walls no planes.
+            for corner in ((1, 1), (1.25, 1.125))
         )
         loft = doc.insert(
             Node.loft(

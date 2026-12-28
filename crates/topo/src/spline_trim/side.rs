@@ -48,9 +48,15 @@
 //! `0.1ε` carries it over.
 //!
 //! No reading of the chart's metric enters, so no window and no arm. Nor
-//! does a fit's own allowance: the stored image is on the sheet within ε
-//! of the carrier at the same parameter, so it is one of the loops that
-//! the carrier may be moved to, and the winding is counted on it.
+//! does a fit's own allowance. The winding is counted on the images: each is
+//! certified on the sheet within ε of its carrier at the same parameter, so
+//! the loop of them is one that the carriers may be moved to. An iso image is
+//! drawn from meet to meet of its line with its neighbours'
+//! ([`super::image_pieces`]), and a meet is within ε of the image's own end
+//! by the joint's certificate (`crate::pcurves::decision`'s
+//! `spline_gap_closes`), so within 2ε of the carrier's. *Not yet:* the way
+//! from that end to the meet is neither measured from `q` nor proved clear of
+//! it (`work/scalar/an-iso-images-meets-are-not-held-clear-of-the-point.md`).
 //!
 //! # How it is read
 //!

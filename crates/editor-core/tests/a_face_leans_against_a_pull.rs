@@ -600,13 +600,13 @@ fn chart(surface: &Surface<f64>, x: Point3<f64>) -> (f64, f64) {
     let (h, p, q) = (d.dot(a), d.dot(u), d.dot(a.cross(u)));
     let v = match surface {
         Surface::Cylinder { .. } => h,
-        Surface::Cone { slope, .. } => h / slope.cos(),
+        Surface::Cone(cone) => h / cone.slope().cos(),
         Surface::Sphere { radius, .. } => (h / radius.get()).clamp(-1.0, 1.0).asin(),
         Surface::Torus { ring, .. } => h.atan2(p.hypot(q) - ring.major_radius()),
         _ => panic!("not a surface of revolution"),
     };
     // A cone's `v < 0` nappe is charted from the other side of its axis.
-    let round = if matches!(surface, Surface::Cone { .. }) && h < 0.0 {
+    let round = if matches!(surface, Surface::Cone(_)) && h < 0.0 {
         (-q).atan2(-p)
     } else {
         q.atan2(p)

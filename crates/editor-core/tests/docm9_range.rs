@@ -890,7 +890,7 @@ fn plate() -> (ProfileDoc, RangeField, RangeSeed) {
 /// certifies the whole seed in one leaf, so on this document the cap
 /// separates nothing: both prove every seed up to `1e-3` in one replay
 /// and both stop at a parting from `3e-3`
-/// (`work/boxfinish/the-directed-search-has-no-document-where-it-proves-what-the-level-drive-cannot.md`).
+/// (`work/boxwidth/the-directed-search-has-no-document-where-it-proves-what-the-level-drive-cannot.md`).
 ///
 /// [`PLATE_DEPTH`] and [`PLATE_CAP`] do not bind here (one replay, one
 /// leaf). The search where a bound binds is tested by

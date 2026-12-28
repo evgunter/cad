@@ -53,9 +53,7 @@ fn cone(nappe: Nappe, r: f64, h: f64, pose: Affine3<f64>, t: Tol) -> AtRestBody<
     let held = placed
         .faces()
         .find_map(|(f, _)| match placed.face_surface(f) {
-            Ok(topo::Surface::Cone { frame, .. }) => {
-                Some((base - frame.origin()).dot(frame.axis()))
-            }
+            Ok(topo::Surface::Cone(cone)) => Some((base - cone.apex()).dot(cone.axis())),
             _ => None,
         });
     assert_eq!(

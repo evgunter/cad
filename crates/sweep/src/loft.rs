@@ -127,10 +127,8 @@
 //!   placements that are points are a family of one, built the same
 //!   way, so its walls enclose the `f64` loft by the rounding of their
 //!   own arithmetic. The skin's structure is what every value of the
-//!   family shares, and a carrier's weights and knots are points, so
-//!   an arc section (its weight `cos(Δ/2)` is an enclosure from
-//!   rounding alone), or an interior knot wider than a point, refuses
-//!   typed
+//!   family shares, and a carrier's knots are points, so an interior
+//!   knot wider than a point refuses typed
 //!   (`work/inlane/an-enclosure-carrier-holds-point-weights-and-knots.md`).
 //!   A loft's interior v knots are averages of chord-length parameters
 //!   read from its sections, so they are such knots; a path sweep's are
@@ -165,10 +163,10 @@ use topo::construction::{FaceSurface, MefSite, MevSite};
 use topo::{Body, EdgeKey, EdgeRun, EulerOpError, FaceKey, ShellKey, SolidKey, VertexKey};
 
 use crate::skin::{
-    PathCarry, ProfileRefusal, RimCurve, Section, SectionLoop, SkinError, WallGrid, body_walls,
-    check_counts, check_degree, check_planes, compatible_strips, grid_rows, loft_curves,
-    on_stations, section_sides, station_sides, swept_curves, validate_at_t, validate_guided,
-    validate_loft,
+    PathCarry, ProfileRefusal, Section, SectionCurves, SectionLoop, SkinError, WallGrid,
+    body_walls, check_counts, check_degree, check_planes, compatible_strips, grid_rows,
+    loft_curves, on_stations, section_sides, station_sides, swept_curves, validate_at_t,
+    validate_guided, validate_loft,
 };
 use crate::strut::{LoftMatch, RimPiece, Struts, WallsMeet, cut_sections, resolve};
 use crate::swept::{
@@ -522,6 +520,20 @@ pub enum LoftError {
         /// The reading.
         source: Indeterminate,
     },
+    /// Whether a wall of straight sides is flat, and so stored as a plane,
+    /// is left open over the values the loft is read at: some may store a
+    /// plane and others a net (`loft/wall_kind.rs`). One loft never answers
+    /// it.
+    WallKindUndecided {
+        /// The loop, in canonical order (the outer first).
+        loop_index: usize,
+        /// The segment.
+        segment: usize,
+        /// The body slab, counting from the first section.
+        slab: usize,
+        /// The reading, `None` where it has no margin.
+        source: Option<Indeterminate>,
+    },
     /// One SLAB definitely stacks AGAINST its own base section's plane
     /// normal. The canonical assembly orients caps and walls by the
     /// forward stacking (module docs) and does not guess: the named
@@ -716,7 +728,8 @@ pub enum LoftError {
     /// The merge the loft ends with ([`Lofted::closing_merge`]) cannot read
     /// the loft's faces at this tolerance: two of them, a vertex between
     /// two edges, or an edge of the glued face, in the band; or a run of
-    /// faces on one plane that no record of the run holds every cell of.
+    /// faces on one plane that no record of the run holds every cell of. A
+    /// refusal of the merge that reads no such thing comes here too, whole.
     MergeUndecided {
         /// The loft's own name for the face that the refusal is about,
         /// where it is about one.
@@ -909,6 +922,27 @@ impl LoftError {
                     source.ending(geom_core::COINCIDENCE_RECOURSE),
                 )
             ),
+            Self::WallKindUndecided {
+                loop_index,
+                segment,
+                slab,
+                source,
+            } => {
+                let wall = format!(
+                    "whether the loft's wall at slab {slab}, segment {segment} of loop \
+                     {loop_index}, is flat"
+                );
+                match source {
+                    Some(source) => {
+                        let ending = source.ending(geom_core::COINCIDENCE_RECOURSE);
+                        write!(f, "{}", source.undecided(wall, ending))
+                    }
+                    None => write!(
+                        f,
+                        "{wall}, cannot be read over ranges this wide. Recourse: narrow the ranges."
+                    ),
+                }
+            }
             Self::ReversedStacking { slab } => write!(
                 f,
                 "loft {} stack AGAINST section {slab}'s plane normal, and a loft does not \
@@ -1079,7 +1113,7 @@ impl LoftError {
                 slab,
                 escalation,
             } => {
-                let at = match sub_arc {
+                let start = match sub_arc {
                     0 => PinnedSite::Corner(*segment),
                     q => PinnedSite::Joint {
                         segment: *segment,
@@ -1087,11 +1121,11 @@ impl LoftError {
                     },
                 };
                 let seam = format!(
-                    "the seam between the loft's wall that starts at {at} of loop {loop_index} \
+                    "the seam between the loft's wall that starts at {start} of loop {loop_index} \
                      and the wall that ends there, slab {}",
                     geom_core::ordinal(*slab)
                 );
-                sliver_text(f, &seam, *escalation)
+                sliver_text(f, &seam, *escalation, None, at)
             }
             Self::SliverRim {
                 loop_index,
@@ -1104,7 +1138,7 @@ impl LoftError {
                      {loop_index}",
                     geom_core::ordinal(*section)
                 );
-                sliver_text(f, &rim, *escalation)
+                sliver_text(f, &rim, *escalation, None, at)
             }
             // The merge's own sentence has the reading and its recourse, and
             // names cells by keys of a body that the caller never gets.
@@ -1333,7 +1367,7 @@ impl<T: Decide + topo::AtRestPolicy, L: SectionLoop<T>> LoftBuild<'_, T, L> {
 
 /// A loft's walls `[loop][segment][slab]`, the v each section sits at
 /// and the stacking door's verdict, over sections validated at `T` and
-/// their curves `[section][loop][segment]`: the
+/// their curves: the
 /// compatible strips and their sub-arc joints ([`strip_joints`]), the
 /// door over them, then the walls ([`body_walls`]) with the corners and
 /// joints the door pinned.
@@ -1341,7 +1375,7 @@ fn loft_walls<T: Decide + topo::AtRestPolicy>(
     places: &[SketchPlane<T>],
     stretches: &[Vec<Vec<RimPiece<T>>>],
     struts: &Struts<T>,
-    curves: &[Vec<Vec<RimCurve<T>>>],
+    curves: &SectionCurves<T>,
     v_degree: usize,
     shares: Option<crate::skin::StationShares>,
     tol: Tol,
@@ -1353,7 +1387,7 @@ fn loft_walls<T: Decide + topo::AtRestPolicy>(
     let pinned =
         stacking::stacking_door(places, stretches, struts, &strips, &joints, v_degree, tol)?;
     let (walls, section_params) = body_walls(
-        compat,
+        (compat, curves.weights),
         v_degree,
         shares,
         &|l, j, s| pinned.at(l, j, s),
@@ -1425,8 +1459,8 @@ impl<T: Decide + topo::AtRestPolicy, L: SectionLoop<T>> ProjectiveSplit<T> for L
     /// each section of loops validated at `T` with its decisions
     /// certified there, a family of one included. The skin's structure
     /// is what every value of the family shares, and where it is not (an
-    /// arc, whose weights are no points; an interior knot wider than a
-    /// point) the skin refuses typed ([`SkinError`]).
+    /// interior knot wider than a point) the skin refuses typed
+    /// ([`SkinError`]).
     fn enclosure(self) -> Self::Out {
         let canonical = match self.sections {
             SectionsAtT::Loops(sections) => {
@@ -1472,7 +1506,7 @@ fn sub_arc_walls<T: geom_core::spline::SpanLocate>(
     let p = knots.degree();
     let runs: Vec<(T, usize)> = knots.runs().collect();
     let last = runs.len() - 1;
-    let (nu, nv) = wall.control_counts();
+    let nu = wall.control_counts().0;
     // The control column the net interpolates at run `r`.
     let column = |r: usize| match r {
         0 => 0,
@@ -1503,13 +1537,8 @@ fn sub_arc_walls<T: geom_core::spline::SpanLocate>(
             }
             piece.push((T::one(), clamp));
             let knots_u = geom_core::spline::Knots::new(piece, p).unwrap_or_else(piece_refused);
-            let at = (column(a)..=column(b)).flat_map(|iu| (0..nv).map(move |iv| iu * nv + iv));
-            let control = at.clone().map(|i| wall.control()[i]).collect();
-            let weights = at.map(|i| wall.held_weights()[i]).collect();
-            let knots_v = wall.knot_values_v().clone();
-            Arc::new(
-                NurbsSurface::new(knots_u, knots_v, control, weights).unwrap_or_else(piece_refused),
-            )
+            let piece = wall.over_rows(knots_u, column(a)..=column(b));
+            Arc::new(piece.unwrap_or_else(piece_refused))
         })
         .collect();
     (walls, joints.iter().map(|&(u, _)| u).collect())
@@ -2062,13 +2091,13 @@ fn assemble<T: Decide + topo::AtRestPolicy>(
     // Each wall's kind, off the pieces it joins ([`wall_kind`]): the plane
     // it is, or `None` where it stays its net. A slab that holds the
     // segment flat has no wall.
-    let kinds: Vec<Vec<Vec<Option<Surface<T>>>>> = walls
+    let kinds = walls
         .iter()
         .enumerate()
         .map(|(li, lp)| {
             let kind = |q: usize, s: usize| {
                 if form != WallForm::Kind || flat(li, q, s) {
-                    return None;
+                    return Ok(None);
                 }
                 let pieces: Vec<_> = (at(s)..=at(s + 1))
                     .map(|i| {
@@ -2085,13 +2114,20 @@ fn assemble<T: Decide + topo::AtRestPolicy>(
                         }
                     })
                     .collect();
-                wall_kind::wall_kind(&pieces, &lp[q][s], band)
+                wall_kind::wall_kind(&pieces, &lp[q][s], band).map_err(
+                    |wall_kind::KindOpen(source)| LoftError::WallKindUndecided {
+                        loop_index: li,
+                        segment: q,
+                        slab: s,
+                        source,
+                    },
+                )
             };
             (0..lp.len())
                 .map(|q| (0..slabs).map(|s| kind(q, s)).collect())
                 .collect()
         })
-        .collect();
+        .collect::<Result<Vec<Vec<Vec<Option<Surface<T>>>>>, LoftError>>()?;
     let planar = |li: usize, q: usize, s: usize| kinds[li][q][s].is_some();
     let wall_surface = |li: usize, j: usize, s: usize| FaceSurface::New {
         surface: kinds[li][j][s]
@@ -2675,15 +2711,9 @@ fn closing_merge<T: Decide + topo::AtRestPolicy>(
     };
     let outcome = body
         .merge_coplanar_faces(tol)
-        .map_err(|refusal| match refusal {
-            refusal if crate::swept::merge_reads(&refusal) => LoftError::MergeUndecided {
-                site: refusal.face().and_then(site),
-                refusal: Box::new(refusal),
-            },
-            refusal => unreachable!(
-                "a loft's closing merge refuses a tier-2-valid body whose plane walls are \
-                 simple regions: {refusal:?}"
-            ),
+        .map_err(|refusal| LoftError::MergeUndecided {
+            site: refusal.face().and_then(site),
+            refusal: Box::new(refusal),
         })?;
     let lineage = outcome.lineage();
     let one = |cell: Cell| match lineage.images(cell)[..] {
@@ -2738,13 +2768,15 @@ fn closing_merge<T: Decide + topo::AtRestPolicy>(
         rim_edges: each_slab(rim_edges, |rim| rim.and_then(run)),
         section_vertices: each_slab(section_vertices, |v| v.and_then(vertex)),
         // A junction beside a net stands: the merge glues planes, so no
-        // face takes it in, and a join of two such edges is one of them.
+        // face takes it in. Nor does a join run two into one, since where
+        // two meet, the nets beside them meet in a rim that ends there.
         one_wall_junctions: one_wall_junctions.into_iter().fold(
             Vec::new(),
             |mut held, (e, why)| {
-                if let Some(e) = edge(e)
-                    && !held.contains(&(e, why))
-                {
+                if let Some(e) = edge(e) {
+                    if held.iter().any(|&(had, _)| had == e) {
+                        unreachable!("two junctions beside a net are one edge, {e:?}")
+                    }
                     held.push((e, why));
                 }
                 held

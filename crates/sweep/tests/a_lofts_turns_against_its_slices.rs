@@ -497,7 +497,9 @@ fn a_turns_vertex_moves_with_the_corner_it_comes_from() {
         };
         let place =
             |z: f64| profile::SketchPlane::xy_at(geom_core::Point3::new(n(0.0), n(0.0), n(z)));
-        let built = sweep::test_support::loft_body_construction::<T>(
+        // On nets, so that no merge reads the turn's vertex: at the least ε
+        // an enclosure there is wider than ε, and a finish refuses it too.
+        let built = sweep::test_support::loft_body_on_nets_construction::<T>(
             &[ring(n(2.0)), ring(c)],
             &[place(0.0), place(1.0)],
             &LoftMatch::InOrder,
