@@ -11510,11 +11510,13 @@ mod wiring_rows {
 
     /// **A list of windows and a copy of it each keep their own cells**
     /// ([`super::Bound::one_list`]), as a door asks a body against itself
-    /// (`editor-core`'s copies the list): two faces of the revolved notch asked
+    /// (`editor-core`'s copies the list): three faces of the revolved notch asked
     /// both ways answer alike, cell for cell, and the copy's windows are given
     /// back what they presented. Red where the two sides are taken for one list
     /// because they are one body: a store is then asked of the other list's
-    /// windows, which it says ([`crate::injective::kept::KeptCells`]).
+    /// windows, which it says ([`crate::injective::kept::KeptCells`]). Each two of
+    /// the three meet, so the middle one is asked on both sides; of two faces
+    /// alone each is asked on one, and no store meets the other list.
     #[test]
     #[allow(clippy::expect_used)]
     fn a_list_and_its_copy_each_keep_their_own_presentations() {
@@ -11527,7 +11529,9 @@ mod wiring_rows {
         let lane = ClearanceLane::<f64>::certified();
         let side = super::Side {
             body: of.body(),
-            faces: ["S", "stepR"].map(|name| built.faces[name]).to_vec(),
+            faces: ["S", "stepR", "back"]
+                .map(|name| built.faces[name])
+                .to_vec(),
         };
         let windows = lane.windows(&side, super::Which::First);
         let windows = lane.reading(windows.expect("each face has its window"), &of);
