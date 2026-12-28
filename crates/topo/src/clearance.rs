@@ -4351,7 +4351,15 @@ where
                         self.locals.presented(!self.one_list, task.j),
                     ];
                     let kept = [&*kept[0], &*kept[1]];
-                    let read = if same {
+                    // Two flat faces are asked whole first, once: what parts
+                    // them so is of the faces, and no cell of theirs says more
+                    // ([`injective::flat_walls_part`]).
+                    let whole = (!same && pair.depth == 0)
+                        .then(|| injective::flat_walls_part(&px, &py, sh, band))
+                        .flatten();
+                    let read = if let Some(whole) = whole {
+                        whole
+                    } else if same {
                         injective::certify_self(&px, &py, near, band, &x.poses)
                     } else if *routed {
                         // A routed pair is asked on the strip first, the
@@ -6881,9 +6889,13 @@ pub(crate) fn turn_start(
 ///   symmetric about the apex would hold the mirror
 ///   nappe, and on it halving `u` never narrows the enclosure (each
 ///   azimuth's generator meets its opposite's), so no subdivision could
-///   decide anything. `u` takes the whole turn; a cone whose `cos α`
-///   straddles zero has no finite window. (The sphere's cap outset would
-///   serve a face reaching the apex the same way.)
+///   decide anything. `u` is read as a cylinder's is, on the circle
+///   nearest the apex that the boundary's images come to, and takes the
+///   whole turn where they reach the apex, or come so near it that the
+///   slack has no bound ([`crate::cover::PeriodicChartWindow`], "a cone").
+///   A cone whose `cos α` straddles zero has no finite window. (The
+///   sphere's cap outset would serve a face reaching the apex the same
+///   way.)
 /// - **Sphere**: latitude is `asin` of an affine function of position,
 ///   so over a face it peaks on the boundary or at a pole. Where the face
 ///   is the side of its outer loop that the loop bounds in the chart, `v`
@@ -7072,10 +7084,10 @@ fn window_on<'b, T: geom_core::Certifies + CertifiedBounds>(
     };
     let superset = |u, v| (u, v, Region::Trimmed);
     let allowance = measured_allowance(body, f, |row| row.certificate().envelope);
-    // The chart window a torus, sheet, cylinder or sphere face's
+    // The chart window a torus, sheet, cylinder, cone or sphere face's
     // boundary reads, in the channels its carrier reads; `None` off
     // those.
-    // cover-reader: refuses — a torus, sheet or cylinder face's chart window, the span its boundary's chart images cover in each channel its carrier reads, widened by its chord slack and read only on the loop's bounded side, each channel the whole turn (the sheet's v the apex-to-apex range) where it spans a period or does not certify: a wider window is still a superset of the face, so it never grants a pair, and only adds cells off the face, which near the axis of a near-horn tube, near an apex, or past a cylinder's ruling at the turn's end no reading parts; a narrower one would leave part of the face outside its window
+    // cover-reader: refuses — a torus, sheet, cylinder or cone face's chart window, the span its boundary's chart images cover in each channel its carrier reads, widened by its chord slack and read only on the loop's bounded side, each channel the whole turn (the sheet's v the apex-to-apex range) where it spans a period or does not certify: a wider window is still a superset of the face, so it never grants a pair, and only adds cells off the face, which near the axis of a near-horn tube, near an apex, or past a cylinder's ruling at the turn's end no reading parts; a narrower one would leave part of the face outside its window
     let chart = || crate::cover::bounded_chart_window(body, face, allowance);
     let mut cap = None;
     let (u, v, region) = match &charted {
@@ -7109,7 +7121,10 @@ fn window_on<'b, T: geom_core::Certifies + CertifiedBounds>(
             } else {
                 (min_bound(lo, 0.0), max_bound(hi, 0.0))
             };
-            superset(full_turn(), v)
+            let u = chart()
+                .and_then(|w| w.u)
+                .map_or(full_turn(), |u| within_turn(u.turn));
+            superset(u, v)
         }
         Surface::Sphere { .. } | Surface::Spheroid { .. } => {
             let whole = (full_turn(), full_latitude());
@@ -11562,6 +11577,10 @@ mod buried_rows {
 }
 
 #[cfg(test)]
+#[allow(clippy::panic, clippy::expect_used, clippy::unwrap_used)]
+mod cone_window_rows;
+
+#[cfg(test)]
 #[allow(clippy::panic, clippy::expect_used)]
 mod cylinder_window_rows;
 
@@ -11783,23 +11802,28 @@ mod wiring_rows {
 
     /// **A list of windows and a copy of it each keep their own cells**
     /// ([`super::Bound::one_list`]), as a door asks a body against itself
-    /// (`editor-core`'s copies the list): a tongue over a plate asked both ways
-    /// answers alike, cell for cell, and the copy's windows are given back
-    /// what they presented. Red where the two sides are taken for one list
+    /// (`editor-core`'s copies the list): three faces of the revolved notch asked
+    /// both ways answer alike, cell for cell, and the copy's windows are given
+    /// back what they presented. Red where the two sides are taken for one list
     /// because they are one body: a store is then asked of the other list's
-    /// windows, which it says ([`crate::injective::kept::KeptCells`]).
+    /// windows, which it says ([`crate::injective::kept::KeptCells`]). Each two of
+    /// the three meet, so the middle one is asked on both sides; of two faces
+    /// alone each is asked on one, and no store meets the other list.
     #[test]
     #[allow(clippy::expect_used)]
     fn a_list_and_its_copy_each_keep_their_own_presentations() {
         use super::ClearanceLaneOf as _;
         use crate::injective::kept::rows::taken_by;
+        use crate::revolved_notch_bodies::at_f64::rows::{POSES, clear, the_revolved_notch};
         let tol = geom_core::Tol::witness();
-        let built = crate::tongue_rows::at_f64::rows::the_tongue(0.01, 0.1, 0.0, 1.0);
+        let built = the_revolved_notch(clear(), POSES[0]);
         let of = crate::geometric(&built.body, tol).expect("tier 3 passes");
         let lane = ClearanceLane::<f64>::certified();
         let side = super::Side {
             body: of.body(),
-            faces: built.body.faces().map(|(k, _)| k).collect(),
+            faces: ["S", "stepR", "back"]
+                .map(|name| built.faces[name])
+                .to_vec(),
         };
         let windows = lane.windows(&side, super::Which::First);
         let windows = lane.reading(windows.expect("each face has its window"), &of);
