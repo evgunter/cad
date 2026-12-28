@@ -412,6 +412,20 @@ impl<T: geom::StoresFoot> Arm<'_, '_, T> {
             self.band,
         );
         let mut open = fault.is_some();
+        if open {
+            let kind = |r: &LoopEdge<'_, T>| {
+                let (p, q) = r.span.end_points();
+                format!("{:?} {:?} in {:?} out {:?} within {}", r.span.carrier().kind(), (p, q), r.span.carrier().deriv(r.span.params().0).normalize(), r.span.carrier().deriv(r.span.params().1).normalize(), r.within)
+            };
+            eprintln!("ZZ {:?} {:?} ends {ends:?} on {}\n  {}\n  {}\n  {fault:?}", a.edge, b.edge, on.is_some(), kind(a), kind(b));
+            let n = 400;
+            let at = |r: &LoopEdge<'_, T>, k: u32| { let (t0, t1) = r.span.params(); r.span.carrier().eval(t0 + (t1 - t0) * T::integer(k) / T::integer(n)) };
+            for i in [0, 1, 2, 5, 10, 50, 100, 200, 300, 350, 390, 398, 399, 400] {
+                let mut best = (T::from_f64(1e9), 0);
+                for j in 0..=n { let d = (at(a, i) - at(b, j)).norm(); if (d - best.0).point_value().is_some_and(|x| x < 0.0) { best = (d, j); } }
+                eprintln!("   {i}: {best:?}");
+            }
+        }
         if let Some(fault) = fault {
             let cells = [Cell::Edge(a.edge), Cell::Edge(b.edge)];
             let named = format_args!("loop edges {:?} and {:?}", a.edge, b.edge);

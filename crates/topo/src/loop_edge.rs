@@ -128,8 +128,6 @@ impl<'a, T: Decide> LoopEdge<'a, T> {
     }
 
     /// The box of what it runs over.
-    // bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: a box builder, its cover's
-    // bracketed box
     pub(crate) fn boxed(&self, body: &Body<T>, pad: f64) -> bvh::Aabb
     where
         T: geom_core::Bounds,

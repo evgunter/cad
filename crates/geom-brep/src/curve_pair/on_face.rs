@@ -48,9 +48,9 @@ fn least_on_chart<T: ScalarLanes>(
 ) -> Option<f64> {
     let (chart, carrier) = (chart.value_view(), carrier.value_view());
     let run = (run.0.without_tangent(), run.1.without_tangent());
-    let long = geom::carrier_speed::length_hi(&carrier, run.0, run.1);
+    let cover = carrier.cover_over(geom::cover::ParamWindow::new(run.0, run.1));
     let read = (T::arm_reader(), CellResolution::Eighths);
-    let reach = Lever::curvature_radius(long);
+    let reach = crate::ExtentBall::of_cover(&cover.ok()?).lever();
     let arm = crate::curvature_arm::chart_arm_over(read, &chart, &carrier, run, reach);
     arm.arm.map(Lever::length)
 }
@@ -113,6 +113,8 @@ impl<'a, T: Decide> EdgeOnFace<'a, T> {
             return crate::implicit::one_sheet_radius(on.surface, p, reach);
         };
         let read = on.read.get_or_init(|| (on.least)(chart, on.edge));
+        // from_f64: owed(a-splines-proved-speed-enters-t-as-a-constant) — a bound: the
+        // least radius of curvature that a chart has along the edge, certified
         read.map_or(T::zero(), T::from_f64)
     }
 }
