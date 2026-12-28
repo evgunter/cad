@@ -2,11 +2,10 @@
 id: does-tier-3-prime-refuse-a-ties-edge-lying-in-a-face-across-two-vertices
 kind: issue
 title: Whether tier 3′ refuses an edge that lies in a face at a record's two tied vertices is not known
-status: closed
+status: open
 opened: 2026-12-24
 priority: P1
 cost: M
-closed: 2026-12-28
 ---
 
 ## The question
@@ -52,7 +51,7 @@ Tier 3′ refuses it, at the sides of the tied point (`census::ties::tied_point_
 | body, one solid | sides |
 |---|---|
 | a brick standing on one edge on a block's top, the edge along the tangent of a circle imprinted there | refused undecided, `Curved(Unreadable)` |
-| the same, the edge off the top by a rounding either way | the same |
+| the same, the edge off the top by a rounding, or by half the band at its far end, either way | the same |
 | the same, the edge rising from the top at 0.3 rad | rests, and no tie |
 | the same, dipping into it at 0.3 rad | crosses, and no tie |
 | a drum standing on the unit drum inside its rim, its floor on the top | refused undecided, `Degenerate` |
@@ -60,4 +59,11 @@ Tier 3′ refuses it, at the sides of the tied point (`census::ties::tied_point_
 
 **It is the edge's lying in the face that refuses, not the tangency.** The drum outside the rim is tangent at the point as the one inside is, and rests. A tie needs one of its two edges curved, and that edge's ray lies on a bound of the other's face, so the link reads the point one order down (`link::second_order::parts`). There an edge in the face has its point on the face's own sheet, past the rim's point: neither sheet misses the other, and a reading the band leaves open refuses as well. The drum is refused a step earlier, its floor and the top being two planes on each other (`slit`).
 
-So where tier 3′ reads the sides at a tied vertex, an edge that lies in the face there does not finish, and the question can lean on that. This is argued from the code for any body and measured on the bodies above. It says nothing of a vertex tied inside an edge (`tied_vertex::ties_at_feet`), which was not asked. The row is `tied_vertex::across_rows::an_edge_in_a_face_at_two_tied_vertices_is_refused_at_its_sides`.
+So where tier 3′ reads the sides at a tied vertex, an edge that lies in the face there does not finish, and the question can lean on that. This is argued from the code for any body and measured on the bodies above.
+
+The limits:
+
+- A vertex tied inside an edge (`tied_vertex::ties_at_feet`) was not asked.
+- What was read is `census::self_ties`, whose sides the gate takes, and not a whole finish: the block is refused for its imprinted circle first.
+- Nothing was run on merge 6's branch.
+The row is `tied_vertex::across_rows::an_edge_in_a_face_at_two_tied_vertices_is_refused_at_its_sides`. This closes when merge 6 lifts its refusal with that row beside it.

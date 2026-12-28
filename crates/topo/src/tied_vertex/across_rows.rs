@@ -1970,7 +1970,7 @@ fn a_tie_on_a_point_key_does_not_excuse_its_sides() {
 /// is tied to the circle, by a record or on one point key, and tier 3′ refuses
 /// the point: one order down the edge's point lies on the top's own sheet
 /// (`link::second_order::parts`). So it does with the edge off the top by a
-/// rounding either way, at rest and turned, along the tangent either way. Rising
+/// rounding, or by half the band at its far end, either way, at rest and turned, along the tangent either way. Rising
 /// from the top the edge has no tie and rests; dipping into it, it crosses. Red
 /// if a tie is kept of an edge in a face and the sides let the point through.
 #[test]
@@ -1990,10 +1990,14 @@ fn an_edge_in_a_face_at_two_tied_vertices_is_refused_at_its_sides() {
         let part = placed(&part, &about_axis(Vec3::unit_z(), half));
         placed(&part, &Affine3::translation(Vec3::new(1.0, 0.0, 0.0)))
     };
+    // Off the top by half the band's zero at the far end of the metre's edge.
+    let half_band = 0.5 * band().zero();
     for (slope, want) in [
         (0.0, (true, "undecided")),
         (1e-16, (true, "undecided")),
         (-1e-16, (true, "undecided")),
+        (half_band, (true, "undecided")),
+        (-half_band, (true, "undecided")),
         (0.3, (false, "rests")),
         (-0.3, (false, "crosses")),
     ] {
