@@ -83,15 +83,11 @@ fn turned(corners: &[(f64, f64, f64)], rim: usize, fillet: bool, size: f64) -> t
     .into_body()
 }
 
-/// **A groove's chamfer survives the trip**: a half circle cut into a
-/// flat, so its rim is a torus meeting a plane.
-///
-/// The groove's fillet exports, and refuses to come back: its band touches
-/// the groove's wall along a circle, two tori about one axis, which
-/// `geom_brep::coaxial_tangent_circle` does not read
-/// (`work/importgate/a-revolved-blend-beside-a-cone-or-another-blend-refuses-to-re-import.md`).
+/// **A groove's blends survive the trip**: a half circle cut into a
+/// flat, so its rim is a torus meeting a plane. The fillet's band touches
+/// the groove's wall along a circle, two tori about one axis.
 #[test]
-fn a_grooves_chamfer_round_trips_through_step() {
+fn a_grooves_blends_round_trip_through_step() {
     let groove = [
         (1.0, 0.0, 0.0),
         (3.0, 0.0, 0.0),
@@ -100,21 +96,9 @@ fn a_grooves_chamfer_round_trips_through_step() {
         (1.7, 1.0, 0.0),
         (1.0, 1.0, 0.0),
     ];
-    let text = step_export::step_string(
-        &crate::common::at_rest(&turned(&groove, 3, true, 0.05)),
-        &step_export::StepOptions::default(),
-        Tol::witness(),
-    )
-    .expect("the filleted groove exports");
-    let back = import_step(&text, &ImportOptions::default(), Tol::witness());
-    assert!(
-        matches!(
-            &back,
-            Err(step_import::StepImportError::NotYetSupported { what, .. })
-                if what.contains("its torus and its torus")
-        ),
-        "{:?}",
-        back.map(|_| ())
+    round_trips(
+        &turned(&groove, 3, true, 0.05),
+        &["TOROIDAL_SURFACE(", "PLANE("],
     );
     round_trips(
         &turned(&groove, 3, false, 0.05),
