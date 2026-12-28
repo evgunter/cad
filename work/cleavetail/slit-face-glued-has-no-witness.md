@@ -70,3 +70,8 @@ outline carries an arc, flush with a face that the op drops.
 Main at 8cbdcbd95a builds both; with PR 11263's stack both refuse
 (`work/boxfinish/a-lump-less-a-slab-refuses-a-slit-tip-unread-by-how-its-unions-were-joined`).
 Main refuses 26 other operations of the same seeds by this name.
+
+**2026-12-28: both build** with a corner read by its own stretch, and no straight loop of those seeds
+refuses `TipUnread` any more (the same row, closed). What still does: a curved face, a curved edge on the
+loop, which the witness above has, and a second slit along the same stretch, which has a hand-built ring
+and no body.

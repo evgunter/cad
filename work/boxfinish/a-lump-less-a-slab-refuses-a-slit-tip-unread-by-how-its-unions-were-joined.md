@@ -2,8 +2,9 @@
 id: a-lump-less-a-slab-refuses-a-slit-tip-unread-by-how-its-unions-were-joined
 kind: issue
 title: A fate cut refuses TipUnread on a ring that turns back at a slit's tip and at a spur, since only the sum of its half-turns is read
-status: open
+status: closed
 opened: 2026-12-25
+closed: 2026-12-28
 priority: P1
 cost: M
 ---
@@ -56,3 +57,19 @@ From the unit `a-fate-cut-touch-end-on-an-edge-of-its-faces-division-is-unplaced
 That unit places the ends of more cuts, so more operations come as far as this reading: 357 of the
 113,350 of a small grid of such wedges, where main has 178, and 9 and 7 of 12,000 drawn each came to it. None of
 them built before.
+
+## 2026-12-28 — each corner is read by itself
+
+The least document's ring turns back at `(0.5, 2)`, between two lobes that share the stretch to
+`(1, 2)`, and at `(0, 2)`, the end of a slit. One half-turn each way, so the sum says neither.
+`tip_wraps` (`crates/topo/src/boolean/fate.rs`) asks one corner instead, on the stretch that its two
+bounds share: it is a tip exactly where the loop's other runs leave the face on both sides of the stretch
+beside the corner. Its doc has the rule, and where it is silent: a second slit along the same stretch
+with the face on both sides, which no body of the sets below comes to.
+
+- The least document builds `lump ∩ slab` at 29/96, as `slab ∩ lump`, and is a row
+  (`a_loop_that_turns_back_at_a_slit_and_at_a_spur_is_cut`).
+- `wlong/11121` and `wlong/11804` build. Of `wlong` 0 to 800 and 10000 to 10800, 16,330 answers, main
+  refuses 18 by this name: 13 build, and 5 go on to `CarryRefused`. No other answer moves.
+- Of 8,000 drawn lumps of three or four wedges against a slab, 5,635 reach the operations and main
+  refuses 8 by this name: 6 build, and 2 go on to `CarryRefused`.

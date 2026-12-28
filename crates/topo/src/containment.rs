@@ -778,6 +778,20 @@ pub(crate) fn polygon_walk<T: Decide>(
     q: Point3<T>,
     band: Band,
 ) -> Result<LoopContainment, PointInLoopError> {
+    polygon_walk_among(r#loop, points, |_| true, normal, q, band)
+}
+
+/// [`polygon_walk`] over the polygon's edges `i → i + 1` for which `counted(i)`
+/// holds, the others left out of the count: edges that `q` lies on, which it is
+/// then beside, on the side that the walk's ray leaves to.
+fn polygon_walk_among<T: Decide>(
+    r#loop: LoopKey,
+    points: &[Point3<T>],
+    counted: impl Fn(usize) -> bool,
+    normal: Vec3<T>,
+    q: Point3<T>,
+    band: Band,
+) -> Result<LoopContainment, PointInLoopError> {
     let escalate = PointInLoopError::on_margin(r#loop, LoopDecision::Ray);
     // The loop's own reach from q (evaluation-lane fold): the lever
     // arm for the probe-direction gate below. A degenerate loop
@@ -796,7 +810,8 @@ pub(crate) fn polygon_walk<T: Decide>(
         band,
         |d, side_axis| {
             RayFault::of(
-                ray_walk::ray_verdict(points, q, d, side_axis, &ROWS, band),
+                ray_walk::ray_crossings(points, q, d, side_axis, &ROWS, band, &counted)
+                    .map(|crossed| crossed.map(|n| !n.is_multiple_of(2))),
                 escalate,
             )
         },
@@ -807,27 +822,47 @@ pub(crate) fn polygon_walk<T: Decide>(
     })
 }
 
-/// **Where `q` stands against the polygon through `points`**, in its plane of unit
-/// normal `normal`: the boundary pass ([`ray_walk::on_boundary`]) and then the walk
-/// ([`polygon_walk`]). For a polygon that no loop of a body is whole, as the runs
+/// **How the runs of the polygon through `points` lie at `q`, a point of a ray from
+/// `from`**, in their plane of unit normal `normal`: how many of them run along the ray
+/// there, and whether the side of the ray that a walk's ray leaves to is in the
+/// polygon. With an even number along it, both sides are alike. For the runs
 /// of `r#loop` that a caller leaves some out of.
+///
+/// `None` where a corner of the polygon stands on the ray past `from` and not past
+/// `q`: what runs along the ray at `q` is then not what does where it leaves
+/// `from`.
 ///
 /// # Errors
 ///
-/// As [`polygon_walk`], and an escalation where `q` is in band of the boundary.
-pub(crate) fn polygon_side<T: Decide>(
+/// As [`polygon_walk`], and an escalation where a corner or a run is in band of `q`
+/// or of the way to it.
+pub(crate) fn sides_of_a_point_among<T: Decide>(
     r#loop: LoopKey,
     points: &[Point3<T>],
+    (from, q): (Point3<T>, Point3<T>),
     normal: Vec3<T>,
-    q: Point3<T>,
     band: Band,
-) -> Result<LoopContainment, PointInLoopError> {
-    let on = ray_walk::on_boundary(LoopRead::OnPolygon, points, q, &ROWS, band)
-        .map_err(PointInLoopError::on_margin(r#loop, LoopDecision::Boundary))?;
-    if on {
-        return Ok(LoopContainment::OnBoundary);
+) -> Result<Option<(usize, bool)>, PointInLoopError> {
+    let escalate = PointInLoopError::on_margin(r#loop, LoopDecision::Boundary);
+    let rows = ROWS.segment_rows();
+    let on = |a: Point3<T>, b: Point3<T>, p: Point3<T>| {
+        ray_walk::on_segment(a, b, p, &rows, band).map_err(escalate)
+    };
+    for &corner in points {
+        if on(from, q, corner)? && !on(from, from, corner)? {
+            return Ok(None);
+        }
     }
-    polygon_walk(r#loop, points, normal, q, band)
+    // No corner is at `q`, so a run that holds it runs on past it both ways, and a
+    // run of a face's loop crosses no other: it runs along the ray.
+    let n = points.len();
+    let mut along = vec![false; n];
+    for (i, run) in along.iter_mut().enumerate() {
+        *run = on(points[i], points[(i + 1) % n], q)?;
+    }
+    let count = along.iter().filter(|&&run| run).count();
+    let side = polygon_walk_among(r#loop, points, |i| !along[i], normal, q, band)?;
+    Ok(Some((count, side == LoopContainment::In)))
 }
 
 /// **Ray parity over the fixed schedule, in a loop's plane** — the

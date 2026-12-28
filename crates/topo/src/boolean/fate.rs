@@ -51,7 +51,7 @@ use geom_core::{Band, Decide, Margin, NonzeroSign, Point3, Sign, Tol, Vec3};
 
 use super::{BooleanError, BooleanReduction, NullCopies, Operand};
 use crate::body::Body;
-use crate::containment::{LoopContainment, PointInLoopError};
+use crate::containment::PointInLoopError;
 use crate::entity::{EdgeKey, FaceKey, HalfEdgeKey, LoopBoundary, LoopKey, VertexKey};
 use crate::euler::{FaceSurface, MefSite};
 use crate::euler_ring::MekrSite;
@@ -820,26 +820,36 @@ fn normal_at<T: Decide>(
 
 /// The points of a doubled stretch that [`tip_wraps`] asks in turn, as shares of
 /// its length from the corner.
-const STRETCH_SHARES: [f64; 3] = [0.5, 0.25, 0.75];
+const STRETCH_SHARES: [f64; 3] = [0.5, 0.25, 0.125];
 
 /// **Whether a corner whose two straight bounds leave along one ray is
 /// a tip the face wraps round**, a slit's or zero-area ring's, rather
 /// than a spur's, which holds nothing: `operand`'s face `f`, the corner
 /// at `h`'s start.
 ///
-/// **It is read on the stretch that the two bounds share, by the loop's other
-/// runs.** The bounds run out along the stretch and back, so they part nothing: both
-/// sides of the stretch are in the loop's face, round a tip, or neither is, at a spur.
-/// Which it is, is whether a point of the stretch is in the polygon of the loop's other
-/// runs, closed along the ray past the stretch's end: in it is in the face for the
-/// outline, and out of it for a ring.
+/// **It wraps exactly where the loop's other runs leave the face on both sides of
+/// the stretch that the two bounds share, as far as no corner of the loop stands on
+/// it.** The bounds run out along the stretch and
+/// back, so they part nothing. Whether a side is in the loop's face is whether it is in
+/// the polygon of the loop's other runs, closed along the ray past the stretch's end: in it
+/// is in the face for the outline, and out of it for a ring.
 ///
-/// **The point is a witness.** A run of a face's loop may touch the stretch or lie along
-/// it, and none crosses it, so every point of the stretch that no other run comes to
-/// answers alike. One that a run comes to, or that reads in band of one, is passed for
-/// the next of [`STRETCH_SHARES`].
-/// It is not the corner itself, which the loop may come to again. This reads one corner and
-/// nothing of the loop's others, so a loop may turn back at a tip and at a spur.
+/// - Where none of the others lies along the stretch, its two sides are one, and a
+///   point of it says which.
+/// - Each run of the others along it parts its two sides, so an odd number leaves
+///   the face on one side at most: a spur.
+/// - An even number leaves both sides alike. With the face on neither it is a spur.
+///   With the face on both it is not read: another slit lies along this one, and
+///   which of the two holds the corner's room depends on how they lie over each
+///   other, which no point tells.
+///
+/// **The point is a witness.** It is one with no corner of the loop between it and
+/// this corner, so the runs along it are the runs along the stretch where it
+/// leaves the corner, and any such point answers alike. One that a corner stands before
+/// or on, or that reads in band of a run, is passed for the next of
+/// [`STRETCH_SHARES`]. It is not the corner itself, which the loop may come to again.
+/// This reads one corner and nothing of the loop's others, so a loop may turn back at a
+/// tip and at a spur.
 ///
 /// The loop's role says its sense: each cut and each join decides the turn of what it
 /// walls off before it names the outline ([`Body::planar_run_winding`]), so a loop that
@@ -853,8 +863,9 @@ const STRETCH_SHARES: [f64; 3] = [0.5, 0.25, 0.75];
 /// # Errors
 ///
 /// [`BooleanError::SlitFaceGlued`] where the loop is not read: a
-/// curved face, a curved edge anywhere on the loop, or a run at each point asked; an
-/// escalation where no point answers and one reads in band.
+/// curved face, a curved edge anywhere on the loop, a slit along the stretch, or a
+/// corner before each point asked; an escalation where no point answers and one reads in
+/// band.
 fn tip_wraps<T: Decide>(
     (body, operand): (&Body<T>, Operand),
     (f, h): (FaceKey, HalfEdgeKey),
@@ -893,8 +904,8 @@ fn tip_wraps<T: Decide>(
                 .ok_or_else(|| desync("a tip's loop does not walk"))?,
         );
     }
-    match stretch_side(own, &starts, normal.vec(), band).ok_or_else(unread)? {
-        Ok(side) => Ok((side == Strict::In) == outer),
+    match stretch_wraps((own, outer), &starts, normal.vec(), band).ok_or_else(unread)? {
+        Ok(wraps) => Ok(wraps),
         Err(e @ PointInLoopError::Escalated { .. }) => {
             Err(contained(e.into(), "a tip's loop is not read"))
         }
@@ -902,42 +913,49 @@ fn tip_wraps<T: Decide>(
     }
 }
 
-/// **Where the stretch at the first of `starts` lies against the loop's other runs**
-/// ([`tip_wraps`]): the loop's straight runs by their starts, the corner first, on
-/// the plane of unit normal `normal`. One question, whichever of its points answers.
-/// `None` for fewer than two runs, which share no stretch.
+/// **Whether the loop `own`, a face's outline where `outer`, leaves its face on
+/// both sides of the stretch at the first of `starts`** ([`tip_wraps`]): the loop's
+/// straight runs by their starts, the corner first, on the plane of unit normal
+/// `normal`. One question, whichever of its points answers. `None` for fewer than two
+/// runs, which share no stretch.
 ///
 /// # Errors
 ///
 /// An escalation where no point answers and one reads in band, and
-/// [`PointInLoopError::RayExhausted`] where a run is at each.
-fn stretch_side<T: Decide>(
-    own: LoopKey,
+/// [`PointInLoopError::RayExhausted`] where none is one to ask.
+fn stretch_wraps<T: Decide>(
+    (own, outer): (LoopKey, bool),
     starts: &[Point3<T>],
     normal: Vec3<T>,
     band: Band,
-) -> Option<Result<Strict, PointInLoopError>> {
+) -> Option<Result<bool, PointInLoopError>> {
     // From the end of the bound that leaves to the start of the one that arrives.
     let (at, others) = starts.split_first()?;
     let [out, back] = [others.first()?, others.last()?].map(|p| *p - *at);
     let stretch = out.normalize() * out.norm().min(back.norm());
-    Some(crate::ray_walk::walk(
+    let read = crate::ray_walk::walk(
         FateRead::TipSides,
         STRETCH_SHARES,
         |share| {
             // from_f64: owed(from-f64-sites-the-split-left-on-the-bare-door) — a constant (a
             //   table held as f64): a share of the stretch
             let q = *at + stretch * T::from_f64(share);
-            match crate::containment::polygon_side(own, others, normal, q, band) {
-                Ok(LoopContainment::In) => Ok(Strict::In),
-                Ok(LoopContainment::Out) => Ok(Strict::Out),
-                Ok(LoopContainment::OnBoundary) => Err(RayFault::Unread),
-                Err(e @ PointInLoopError::Escalated { .. }) => Err(RayFault::InBand(e)),
-                Err(e) => Err(RayFault::Blocked(e)),
+            let read =
+                crate::containment::sides_of_a_point_among(own, others, (*at, q), normal, band)
+                    .map_err(|e| match e {
+                        PointInLoopError::Escalated { .. } => RayFault::InBand(e),
+                        e => RayFault::Blocked(e),
+                    })?;
+            let (along, inside) = read.ok_or(RayFault::Unread)?;
+            match (along % 2, inside == outer) {
+                (1, _) | (_, false) => Ok(Strict::Out),
+                _ if along == 0 => Ok(Strict::In),
+                _ => Err(RayFault::Unread),
             }
         },
         || PointInLoopError::RayExhausted { r#loop: own },
-    ))
+    );
+    Some(read.map(|side| side == Strict::In))
 }
 
 /// The place at `at` of a direction with no edge behind it (`places`): the
@@ -4209,9 +4227,8 @@ mod tip_side_rows {
         rim
     }
 
-    /// **A run at the stretch's halfway point is passed for another point of
-    /// the stretch**, whether it is on the point or in band of it. On both
-    /// lanes.
+    /// **A corner at the stretch's halfway point is passed for a point before
+    /// it**, whether it is on the point or in band of it. On both lanes.
     #[test]
     fn a_blocked_halfway_point_is_passed_for_another() {
         fn row<T: Decide + AtRestPolicy>(lane: &str) {
@@ -4231,10 +4248,11 @@ mod tip_side_rows {
         row::<Interval>("Interval");
     }
 
-    /// **A stretch that another run lies along is unread**, and one that a run
-    /// lies along in band escalates: never a side. On both lanes.
+    /// **A third run along the stretch leaves the face on one side of it at
+    /// most**, so the corner holds nothing on either face, and one along it in band
+    /// escalates. On both lanes.
     #[test]
-    fn a_stretch_that_another_run_lies_along_is_no_tip() {
+    fn a_stretch_that_a_third_run_lies_along_is_a_spur() {
         // The loop comes to its first corner again and runs out along the same
         // stretch, `y` off it.
         let along = |y: f64| {
@@ -4252,20 +4270,80 @@ mod tip_side_rows {
         };
         fn row<T: Decide + AtRestPolicy>(on: &[(f64, f64)], near: &[(f64, f64)], lane: &str) {
             let band = Band::new(1e-9, 1e-8).unwrap();
-            assert_eq!(
-                read::<T>(on, COVER, band),
-                Err("unread"),
-                "{lane}: along it"
-            );
-            assert_eq!(
-                read::<T>(near, COVER, band),
-                Err("in band"),
-                "{lane}: in band of it"
-            );
+            for face in [HOST, COVER] {
+                assert_eq!(read::<T>(on, face, band), Ok(false), "{lane}: along it");
+                assert_eq!(
+                    read::<T>(near, face, band),
+                    Err("in band"),
+                    "{lane}: in band of it"
+                );
+            }
         }
         let (on, near) = (along(0.0), along(5e-9));
         row::<f64>(&on, &near, "f64");
         row::<Interval>(&on, &near, "Interval");
+    }
+
+    /// **A run that joins the stretch further out takes nothing from the tip**: the
+    /// face is on both sides of the stretch where it leaves the corner, and on one past
+    /// the place where the outline comes down to it. *Breaks if* the stretch is asked
+    /// past a corner that stands on it. On both lanes.
+    #[test]
+    fn a_run_that_joins_the_stretch_past_a_corner_leaves_the_tip_a_tip() {
+        // The halfway point of the stretch is `(1, 0)`, past the corner `(0.6, 0)`.
+        let rim = [
+            (0.0, 0.0),
+            (2.0, 0.0),
+            (2.0, -1.0),
+            (-1.0, -1.0),
+            (-1.0, 1.0),
+            (0.6, 1.0),
+            (0.6, 0.0),
+            (3.0, 0.0),
+        ];
+        fn row<T: Decide + AtRestPolicy>(rim: &[(f64, f64)], lane: &str) {
+            let band = Band::new(1e-9, 1e-8).unwrap();
+            assert_eq!(
+                read::<T>(rim, COVER, band),
+                Ok(true),
+                "{lane}: the outline's"
+            );
+            assert_eq!(read::<T>(rim, HOST, band), Ok(false), "{lane}: the ring's");
+        }
+        row::<f64>(&rim, "f64");
+        row::<Interval>(&rim, "Interval");
+    }
+
+    /// **Another slit along the stretch is a spur where the face is on neither
+    /// side, and unread where it is on both**: which of the two slits holds the
+    /// corner's room is not said by where they lie. On both lanes.
+    #[test]
+    fn a_stretch_that_another_slit_lies_along_is_no_tip() {
+        // A loop with a slit in from the right, the tip its first corner, and one in
+        // from the left past that tip.
+        let rim = [
+            (0.0, 0.0),
+            (2.0, 0.0),
+            (2.0, -1.0),
+            (-1.0, -1.0),
+            (-1.0, 0.0),
+            (1.0, 0.0),
+            (-1.0, 0.0),
+            (-1.0, 1.0),
+            (3.0, 1.0),
+            (3.0, 0.0),
+        ];
+        fn row<T: Decide + AtRestPolicy>(rim: &[(f64, f64)], lane: &str) {
+            let band = Band::new(1e-9, 1e-8).unwrap();
+            assert_eq!(read::<T>(rim, HOST, band), Ok(false), "{lane}: on neither");
+            assert_eq!(
+                read::<T>(rim, COVER, band),
+                Err("unread"),
+                "{lane}: on both"
+            );
+        }
+        row::<f64>(&rim, "f64");
+        row::<Interval>(&rim, "Interval");
     }
 
     /// **Over a box the stretch is asked one question, and says what every
@@ -4282,10 +4360,9 @@ mod tip_side_rows {
                 .collect();
             let own = LoopKey::from(slotmap::KeyData::from_ffi((1 << 32) | 1));
             let band = members::band(Tol::witness());
-            super::stretch_side(own, &starts, geom_core::Vec3::unit_z(), band)
+            super::stretch_wraps((own, true), &starts, geom_core::Vec3::unit_z(), band)
                 .unwrap()
                 .ok()
-                .map(|side| side == crate::stands::Strict::In)
         }
         let tol = Tol::witness();
         let (mut draw, mut tally) = (Draw(0x1128_0211), Tally::default());
