@@ -3865,9 +3865,10 @@ mod chart_window_slack_rows {
     /// near as `2a`, and where `2a` past the slack leaves no radius. Nor is
     /// there where the slants reach the apex or cross it.
     ///
-    /// Red if `v` is read as measured from the apex, if the slack divides by the image's own radius and not the
-    /// pullback's, by a radius of the far end, or by `n`; if the nappes'
-    /// guard is dropped, or takes the nappes `n` apart on a flat cone.
+    /// Red if `v` is read as measured from the apex; if the slack divides by
+    /// the image's own radius and not the pullback's, by a radius of the far
+    /// end, or by `n`; if the nappes' guard is dropped, or takes the nappes
+    /// `n` apart on a flat cone.
     #[test]
     fn a_cones_window_holds_every_azimuth_its_slack_lets_the_boundary_reach() {
         let n = 0.4_f64;

@@ -6843,8 +6843,9 @@ pub(crate) fn turn_start(
 ///   nearest the apex that the boundary's images come to, and takes the
 ///   whole turn where they reach the apex, or come so near it that the
 ///   slack has no bound ([`crate::cover::PeriodicChartWindow`], "a cone").
-///   A cone whose `cos α` straddles zero has no finite window. (The sphere's cap outset would
-///   serve a face reaching the apex the same way.)
+///   A cone whose `cos α` straddles zero has no finite window. (The
+///   sphere's cap outset would serve a face reaching the apex the same
+///   way.)
 /// - **Sphere**: latitude is `asin` of an affine function of position,
 ///   so over a face it peaks on the boundary or at a pole. Where the face
 ///   is the side of its outer loop that the loop bounds in the chart, `v`

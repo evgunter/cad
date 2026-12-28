@@ -2,8 +2,8 @@
 //! a wall patch on one nappe, its bottom rim a circle or an ellipse, whole,
 //! slit or with a hole in it, takes its loop's span in azimuth where the
 //! face is its loop's bounded side, and every point of the face lies in it.
-//! The complement, a face the apex is on or in, and one whose loops wind
-//! take the whole turn.
+//! The complement, a face with a spline rim, one the apex is on or in, and
+//! one whose loops wind take the whole turn.
 
 use super::{Budgets, ClearanceBound, Side, Sweep, Which, window_of};
 use crate::euler::{FaceSurface, MefSite, MevCreated, MevSite};
@@ -448,12 +448,15 @@ fn a_cone_window_holds_its_face_and_ends_where_it_does() {
     }
 }
 
-/// **A spline rim bounds the window as a conic one does**: the patch cut by
-/// a plane steeper than the cone, along a hyperbola, on either nappe and
-/// across the seam. Red if a spline's image gives the face the whole turn, or
-/// if the window misses part of the face.
+/// **A face with a spline rim takes the whole turn**, on either side of its
+/// loop: the patch cut by a plane steeper than the cone, along a hyperbola,
+/// on either nappe and across the seam. A spline's image is not read by its
+/// rate, so the loop's side is not decided
+/// (`the-walk-window-reads-a-cylinder-faces-side-apart-from-the-rotational-lanes-material-sign`
+/// is the reading that would decide it). Red if a side that was not decided
+/// is taken for the bounded one.
 #[test]
-fn a_cone_window_holds_a_face_with_a_spline_rim() {
+fn a_cone_face_with_a_spline_rim_takes_the_whole_turn() {
     for alpha in [0.4_f64, 1.0] {
         for us in [(0.3, 1.9), (5.8, 6.9)] {
             for vs in [(0.5, 1.4), (-0.5, -1.4)] {
@@ -462,9 +465,11 @@ fn a_cone_window_holds_a_face_with_a_spline_rim() {
                     ..Wall::upright(alpha, us, vs)
                 };
                 for wall in [wall, wall.turned()] {
-                    for revert in [false, true] {
-                        let what = format!("{wall:?} reverted {revert}");
-                        let (body, face) = wall.build(true, revert);
+                    for (patch, revert) in
+                        [(true, false), (true, true), (false, false), (false, true)]
+                    {
+                        let what = format!("{wall:?} patch {patch} reverted {revert}");
+                        let (body, face) = wall.build(patch, revert);
                         let spline = crate::cover::face_window_steps(&body, face)
                             .iter()
                             .flat_map(|l| &l.steps)
@@ -472,10 +477,7 @@ fn a_cone_window_holds_a_face_with_a_spline_rim() {
                             .any(|(_, image, _)| matches!(image, Pcurve::Projected(_)));
                         assert!(spline, "{what}: a spline's image");
                         let w = window_of(&body, face, Which::First, None).unwrap();
-                        holds_the_patch(&what, &wall, w.u);
-                        let (body, face) = wall.build(false, revert);
-                        let w = window_of(&body, face, Which::First, None).unwrap();
-                        assert_eq!(w.u, full_turn(), "{what}: the patch's complement");
+                        assert_eq!(w.u, full_turn(), "{what}");
                     }
                 }
             }
