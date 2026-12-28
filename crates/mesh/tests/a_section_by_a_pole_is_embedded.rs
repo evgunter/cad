@@ -142,8 +142,10 @@ fn sunk(by: f64) -> Body<f64> {
     moved
 }
 
-/// **The ball less the rod is embedded**, its faces a millionth apart by the
-/// pole and meeting along both branches of the section.
+/// **The ball less the rod is embedded, in this pose**: its faces are a
+/// millionth apart by the pole and meet along both branches of the section.
+/// Turned off the axes it runs out of cell pairs
+/// (`work/embedchart/a-ball-less-a-rod-by-its-pole-runs-out-of-pairs-turned-off-the-axes.md`).
 #[test]
 fn a_ball_less_a_rod_a_millionth_short_of_its_pole_is_embedded() {
     if builds_at_this_eps("the ball less the rod by its pole at ε 1e-6") {

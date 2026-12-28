@@ -1722,12 +1722,12 @@ failure-output = "immediate-final"
 #   71 s     sweep::all a_fitted_sections_cap_is_embedded::a_cap_off_its_edge_never_passes_tier_3
 #   35 s     sweep::all a_fitted_sections_cap_is_embedded::a_ball_moved_through_its_patch_is_told_to_cross
 #   52 s     sweep::all a_fitted_sections_cap_is_embedded::a_ball_through_a_wall_is_embedded_in_every_op
-# Bodies whose section passes by a ball's pole, or turns back, asked whether they are embedded, and a crossing planted beside the section (this box, opt 1, run ε 1e-9, two at once):
-#   123 s    mesh::all a_section_by_a_pole_is_embedded::a_ball_against_a_donut_turned_a_quarter_is_embedded
-#   66 s     mesh::all a_section_by_a_pole_is_embedded::a_rod_a_millionth_short_of_a_balls_pole_is_embedded
-#   219 s    mesh::all a_section_by_a_pole_is_embedded::a_ball_less_a_rod_a_millionth_short_of_its_pole_is_embedded
-#   253 s    mesh::all a_section_by_a_pole_is_embedded::a_crossing_beside_the_section_by_the_pole_is_told
-#   299 s    mesh::all a_section_by_a_pole_is_embedded::a_crossing_a_few_eps_deep_by_the_pole_is_never_embedded
+# Bodies whose section passes by a ball's pole, or turns back, asked whether they are embedded, and a crossing planted beside the section (this box, opt 1, run ε 1e-9, three at once):
+#   76 s    mesh::all a_section_by_a_pole_is_embedded::a_ball_against_a_donut_turned_a_quarter_is_embedded
+#   147 s    mesh::all a_section_by_a_pole_is_embedded::a_rod_a_millionth_short_of_a_balls_pole_is_embedded
+#   460 s    mesh::all a_section_by_a_pole_is_embedded::a_ball_less_a_rod_a_millionth_short_of_its_pole_is_embedded
+#   554 s    mesh::all a_section_by_a_pole_is_embedded::a_crossing_beside_the_section_by_the_pole_is_told
+#   753 s    mesh::all a_section_by_a_pole_is_embedded::a_crossing_a_few_eps_deep_by_the_pole_is_never_embedded
 # Over the bar in a file these edit (the gate, run 52324837688):
 #   0.32 s   topo injective::presentation_rows::visit_rows::a_cylinders_two_visits_part_a_fin_between_them_and_none_along_either
 # and three boxed lofts finished (local, beside others):

@@ -5,7 +5,8 @@ use geom_core::Interval;
 use geom_core::test_support::RawEnds as _;
 
 use super::{
-    Axis, CUTS, ChartCurve, PIECES, Pieces, RATE_SPAN, Run, general_net, monotone_run, runs,
+    Axis, CUT_HALVINGS, CUTS, ChartCurve, End, PIECES, Pieces, Run, TURN, general_net,
+    monotone_run, runs,
 };
 
 const SPAN: (f64, f64) = (0.0, 1.0);
@@ -100,8 +101,8 @@ fn a_curve_that_keeps_to_one_column_is_not_cut() {
     assert!(p.cut_to(&all, columns).is_none());
 }
 
-/// **The cutting stops**: over columns no piece can be cut down to, at
-/// [`RATE_SPAN`] of a piece, and never past [`CUTS`] cuts.
+/// **The cutting stops**: over columns no piece can be cut down to, at the
+/// [`CUT_HALVINGS`]th halving of a piece.
 #[test]
 fn over_columns_too_narrow_to_reach_the_cutting_stops() {
     let c = row(&[(0.0, 0.0), (0.5, 0.5), (1.0, 1.0)]);
@@ -110,12 +111,103 @@ fn over_columns_too_narrow_to_reach_the_cutting_stops() {
     let all = runs(&p, &plane(), columns).expect("runs");
     let cut = p.cut_to(&all, columns).expect("every piece is wider");
     assert_covers(&cut);
-    assert!(cut.t.len() <= PIECES + CUTS, "{} pieces", cut.t.len());
     #[allow(clippy::cast_precision_loss)]
-    let least = RATE_SPAN / PIECES as f64;
+    let least = 0.5_f64.powi(CUT_HALVINGS as i32) / PIECES as f64;
     let shortest = cut.t.iter().map(|t| t.hi() - t.lo()).fold(1.0, f64::min);
     assert!(
-        (0.5 * least..=least).contains(&shortest),
-        "halved to the least length and no further: {shortest:e}"
+        (shortest / least - 1.0).abs() < 1e-6,
+        "halved to the least length and no further: {shortest:e} of {least:e}"
     );
+}
+
+/// **A cell's cuts are counted**: a curve that crosses the columns eighteen
+/// times would take nine halvings at each, and gets [`CUTS`] in all, the
+/// pieces still one after another.
+#[test]
+fn a_curve_that_crosses_again_and_again_is_cut_a_bounded_number_of_times() {
+    let zigzag: Vec<(f64, f64)> = (0..20)
+        .map(|i| (f64::from(i % 2), f64::from(i) / 19.0))
+        .collect();
+    let c = row(&zigzag);
+    let p = Pieces::of(&c, Axis::U, SPAN, false);
+    let columns = (0.5, 0.5005);
+    let all = runs(&p, &plane(), columns).expect("runs");
+    let cut = p.cut_to(&all, columns).expect("every piece is wider");
+    assert_covers(&cut);
+    assert_eq!(cut.t.len(), PIECES + CUTS);
+}
+
+/// **A curve cut finer still ends at its ends**: one that stops inside the
+/// columns is read up to its own end there ([`super::reaches_end`]), which is
+/// past the [`PIECES`]th piece once any is cut. Red where the end is looked for
+/// at the span's own count.
+#[test]
+fn a_curve_cut_finer_ends_at_its_own_end() {
+    let c = row(&[(0.0, 0.0), (0.5, 0.5), (1.0, 1.0)]);
+    let p = Pieces::of(&c, Axis::U, SPAN, false);
+    for (columns, stop) in [((-0.01, 0.005), End::Start), ((0.995, 1.01), End::Finish)] {
+        let all = runs(&p, &plane(), columns).expect("runs");
+        let cut = p.cut_to(&all, columns).expect("a piece past the columns");
+        let mut all = runs(&cut, &plane(), columns).expect("runs");
+        assert_eq!(all.len(), 1, "{stop:?}: {all:?}");
+        let run = all.swap_remove(0);
+        assert!(monotone_run(&cut, run.clone(), columns, Some(stop)).is_some());
+        assert!(
+            monotone_run(&cut, run, columns, None).is_none(),
+            "{stop:?}: it stops inside the columns"
+        );
+    }
+}
+
+/// **A closed curve cut finer runs on through its join from its last piece to
+/// its first, and none between is passed over.** The curve goes once round a
+/// cylinder and dips back just before its join, inside the columns: no graph.
+/// The pieces beside the join are cut, so the last is past the [`PIECES`]th.
+/// Red, and a curve that turns back read as a graph, where [`Pieces::next`] or
+/// [`Pieces::prev`] steps over the join at the span's own count: the dip lies
+/// in the pieces stepped over.
+#[test]
+fn a_dip_before_the_join_of_a_curve_cut_finer_is_no_graph() {
+    // A turn in 256 steps, the last four up, back down and up again.
+    let mut pts: Vec<(f64, f64)> = (0..256)
+        .map(|i| (TURN * f64::from(i) / 255.0, 0.0))
+        .collect();
+    for (at, u) in [(251, -0.06), (252, -0.005), (253, -0.025), (254, -0.01)] {
+        pts[at].0 = TURN + u;
+    }
+    let c = ChartCurve::of(general_net(&pts, SPAN).0, SPAN, true).expect("a chart curve");
+    let surface = geom::Surface::Cylinder {
+        frame: geom::Frame::new(
+            geom_core::Point3::origin(),
+            geom_core::Vec3::unit_z(),
+            geom_core::Vec3::unit_x(),
+        ),
+        radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
+    }
+    .fixture_at(geom_core::lift::Embed);
+    let columns = (TURN - 0.04, TURN + 0.01);
+    let p = Pieces::of(&c, Axis::U, SPAN, true);
+    assert_eq!(p.wind, 1, "the premise: once round");
+    let whole = runs(&p, &surface, columns).expect("runs");
+    let cut = p.cut_to(&whole, columns).expect("a piece past the columns");
+    assert_covers(&cut);
+    let all = runs(&cut, &surface, columns).expect("runs");
+    let mut joined = 0;
+    for run in all {
+        assert!(
+            monotone_run(&cut, run.clone(), columns, None).is_none(),
+            "a run that dips back is no graph: {run:?}"
+        );
+        // Its part from the join on, read back over the join from there.
+        let Some(join) = run.iter().position(|&((_, i), _)| i == 0) else {
+            continue;
+        };
+        let on: Run = run[join..].iter().map(|&(node, _)| (node, 0)).collect();
+        assert!(
+            monotone_run(&cut, on.clone(), columns, None).is_none(),
+            "one piece back it is in the dip still: {on:?}"
+        );
+        joined += 1;
+    }
+    assert_eq!(joined, 1, "the premise: one run through the join");
 }

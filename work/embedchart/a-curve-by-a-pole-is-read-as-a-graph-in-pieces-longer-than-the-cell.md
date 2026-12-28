@@ -2,7 +2,10 @@
 id: a-curve-by-a-pole-is-read-as-a-graph-in-pieces-longer-than-the-cell
 kind: issue
 title: A shared curve beside a ball's pole, or beside its own turn, is read as a graph in pieces that do not shrink with the cell, so its pair splits to the budget
-status: open
+status: closed
+closed: 2026-12-28
+pr: 12036
+branch: embedgate/curve-cut-to-the-cell
 opened: 2026-12-28
 ---
 
@@ -49,12 +52,3 @@ the cell's columns are cut to the columns' width and it is read once more
 more: up to 891 splits where the span's pieces first take 353. The axes are
 tried in order and the first graph is taken, so finer pieces read one over an
 axis that parts less.
-
-## Beside it: the loop's edges are read twice for one point
-
-The region's door asks a carrier loop where a point stands (`place_off`, which
-names the edge that holds it) and then asks the same edges at that point's foot
-on the surface (`contains_beside`, `on_boundary`). They are two points, and
-their rows are apart (`ContainRead` and the region's own), so it is not one
-reading made twice. A caller that hands the region the first answer would be a
-change of its own. Read in the code; the values were not compared.
