@@ -8697,3 +8697,13 @@ are inside, now none.
 - **BORDERS' two PRs with main (11316, 11337)**: a trial merge stands on branches of ours, and with it a cut's
   names are right in all eight documents where ours alone gives two to four wrong. Told on PR 11316; if nobody
   answers by 12:00Z we land both for them.
+
+**2026-12-28T05:40Z.**
+
+- **PR 11963 is on main (40e75d6d41c)**: a circle's or an ellipse's run against a plane is read at its crests in
+  place of halving. Gate green; the lane's 150 slow editor rows have six reds, all main's by name, and the two
+  `sym_9` figures are main's of today.
+- **PRs 11984 and 11985 (tracker)** are on main. A moved corner over a box waits for the cavity's gate and for a
+  new P1 row: an edge cut from a wall lies on it by how it was made, and its certificate should know that.
+- **The round edge's corner (P1)** starts: the crossing table's searched place is stored through the table's own
+  door, as the Boolean does it. A corner past the whole groove goes on refusing.
