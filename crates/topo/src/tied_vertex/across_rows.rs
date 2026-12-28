@@ -1,5 +1,5 @@
-//! **The ties read across two vertices a record ties** ([`ties_across`]), and
-//! at a vertex one ties inside an edge ([`ties_at_feet`]): what is kept, what
+//! **The ties read across two vertices that are one point**, by a record or a
+//! point key ([`ties_across`]), and at a vertex a record ties inside an edge ([`ties_at_feet`]): what is kept, what
 //! is not, and what the question makes of one.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
@@ -93,6 +93,13 @@ fn arm(r: f64) -> f64 {
     side(&body, w).extent.length()
 }
 
+/// `body` with the two of `pair` on the first's point key, as an op that
+/// knows them one point leaves them.
+fn keyed<T: Decide>(mut body: Body<T>, [v, w]: [VertexKey; 2]) -> Body<T> {
+    body.vertices[w].point = body.vertices[v].point;
+    body
+}
+
 /// The side the rim at `v` leaves its start by.
 fn side<T: Decide>(body: &Body<T>, v: VertexKey) -> Leaving<T> {
     body.half_edges
@@ -180,11 +187,12 @@ fn a_parting_not_decided_past_the_vertices_distance_keeps_no_tie() {
 /// three drums on one touch, the inner two each recorded with the unit drum's
 /// vertex, are tied inner to inner too; so are they where one is recorded and
 /// the other stands on its point key. A pair recorded either way round is one
-/// pair. Two vertices a chain joins further apart than the band's escalation,
+/// pair. Two on one point key are read with no record too, and a third vertex
+/// is not read against them. Two vertices a chain joins further apart than the band's escalation,
 /// each link within the zero, are not read, though their neighbours are. Red
 /// if a chain or a point key is not followed, or its distance is not decided.
 #[test]
-fn every_two_vertices_a_record_makes_one_are_read() {
+fn every_two_vertices_that_are_one_are_read() {
     let half = |r: f64, off: [f64; 3]| {
         placed(
             &seamless_drum::<f64>(r, 1.0, tol()),
@@ -228,8 +236,11 @@ fn every_two_vertices_a_record_makes_one_are_read() {
         }
     }
     assert_eq!(tied(&body, &[[u, v]], v, w), 0, "no record of the third");
-    let mut keyed = body.clone();
-    keyed.vertices[w].point = keyed.vertices[v].point;
+    let keyed = keyed(body.clone(), [v, w]);
+    assert_eq!(tied(&keyed, &[], v, w), 2, "a point key alone");
+    for a in [v, w] {
+        assert_eq!(tied(&keyed, &[], u, a), 0, "nothing makes {a:?} the unit's");
+    }
     for (a, b) in [(u, v), (u, w), (v, w)] {
         assert_eq!(
             tied(&keyed, &[[u, v]], a, b),
@@ -270,7 +281,9 @@ fn two_rims_crossing_at_a_recorded_pair_are_not_tied() {
         !ties_across(&body, &[pair], band()).is_empty(),
         "the control"
     );
-    assert!(ties_across(&body, &[], band()).is_empty(), "no record");
+    assert!(ties_across(&body, &[], band()).is_empty(), "neither");
+    let keyed = keyed(crossed, at);
+    assert!(ties_across(&keyed, &[], band()).is_empty(), "a point key");
 }
 
 /// **Two open edges tied at both ends are a lune, and keep no tie**: two
@@ -280,7 +293,8 @@ fn two_rims_crossing_at_a_recorded_pair_are_not_tied() {
 /// end alone the parting reads and is kept; tied at both, the arcs stand
 /// apart by a quarter of it at most, and it is not: by one record either way
 /// round, by one point key, or through a third vertex. Red if the far ends
-/// are not asked, or not by the question's own classes.
+/// are not asked, or not by the question's own classes, or if the tie kept
+/// where nothing states the far ends' meeting lets the body be embedded.
 #[test]
 fn two_arcs_tied_at_both_ends_keep_no_tie() {
     const BEND: f64 = 1e-2;
@@ -333,12 +347,43 @@ fn two_arcs_tied_at_both_ends_keep_no_tie() {
     for far in [far, [far[1], far[0]]] {
         assert_eq!(count(&[near, far]), 0, "tied at both");
     }
-    let mut keyed = body.clone();
-    keyed.vertices[far[1]].point = keyed.vertices[far[0]].point;
-    let kept = ties_across(&keyed, &[near], band());
-    assert!(
-        kept.get(near[0]).is_none_or(|t| arcs(t) == 0),
+    let count_on = |body: &Body<f64>, pairs: &[[VertexKey; 2]]| {
+        ties_across(body, pairs, band())
+            .get(near[0])
+            .map_or(0, |t| arcs(t))
+    };
+    let far_keyed = keyed(body.clone(), far);
+    assert_eq!(
+        count_on(&far_keyed, &[near]),
+        0,
         "far ends on one point key"
+    );
+    let near_keyed = keyed(body.clone(), near);
+    assert_eq!(count_on(&near_keyed, &[]), 1, "near ends on one point key");
+    // Nothing says the far ends are one, so the tie is kept and the meeting
+    // there is one that no tie states: not embedded.
+    let of = crate::Geometric::new(
+        &near_keyed,
+        std::sync::Arc::new(facts(&near_keyed, &[], true)),
+    );
+    let solid = near_keyed.solids().map(|(s, _)| s).next().unwrap();
+    let got = crate::clearance::embedded_at_rest(
+        &of,
+        near_keyed.faces_of_solid(solid).unwrap(),
+        crate::clearance::Asked::Every,
+        band(),
+        CONTROL,
+    )
+    .verdict;
+    assert!(
+        !matches!(got, crate::clearance::Embedding::Embedded),
+        "the far ends' meeting is stated by nothing: {got:?}"
+    );
+    assert_eq!(count_on(&near_keyed, &[far]), 0, "and far ends by a record");
+    assert_eq!(
+        count_on(&keyed(near_keyed, far), &[]),
+        0,
+        "both on point keys"
     );
     let post = seamless_drum::<f64>(0.25, 1.0, tol());
     let end = body.points[body.vertices[far[0]].point];
@@ -368,7 +413,11 @@ fn straight(body: &Body<f64>, e: EdgeKey) -> bool {
 /// `pairs` records tie; the ties across them where `read`.
 fn facts(body: &Body<f64>, pairs: &[[VertexKey; 2]], read: bool) -> crate::Tier3Facts<f64> {
     let mut facts = crate::Geometric::fixture(body).facts().clone();
-    let across = ties_across(body, if read { pairs } else { &[] }, band());
+    let across = if read {
+        ties_across(body, pairs, band())
+    } else {
+        Default::default()
+    };
     let ties = crate::rest_facts::RecordTies {
         vertices: pairs.to_vec(),
         across,
@@ -502,18 +551,11 @@ fn a_record_dropped_drops_its_ties() {
             .ties
             .across
     };
-    // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
-    let record = || -> crate::ContactRecords {
-        [crate::Cited::new(
-            // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
-            crate::Contact::of(crate::Cell::Vertex(v), crate::Cell::Vertex(w)).unwrap(),
-            crate::Cites::decided(0),
-        )]
-        .into_iter()
-        .collect()
-    };
-    assert_eq!(read(record(), false)[v].len(), 2, "the record's");
-    assert!(read(record(), true).is_empty(), "held on its citation");
+    assert_eq!(read(record([v, w]), false)[v].len(), 2, "the record's");
+    assert!(
+        read(record([v, w]), true).is_empty(),
+        "held on its citation"
+    );
     assert!(read(Default::default(), false).is_empty(), "dropped");
 }
 
@@ -595,7 +637,8 @@ fn on_its_side(r: f64, off: [f64; 3]) -> (Body<f64>, [VertexKey; 2]) {
 /// one plane with rims that are, so only order two parts it, and that is
 /// held to the tie: tied across, each is embedded on the gate's budgets;
 /// with no tie across, none is in ten times the cells. Red if a reader of ties
-/// passes over one across a record.
+/// passes over one across a record. The same with the two on one point key and
+/// no record: red if the point key's own ties are not read.
 #[test]
 fn faces_tangent_at_a_recorded_pair_are_embedded_by_their_tie() {
     let embedded = |got| matches!(got, crate::clearance::Embedding::Embedded);
@@ -620,6 +663,11 @@ fn faces_tangent_at_a_recorded_pair_are_embedded_by_their_tie() {
         assert!(embedded(got.clone()), "{what}: {got:?}");
         let got = asked(body, &[*pair], false, pair_of);
         assert!(!embedded(got.clone()), "{what}, no tie: {got:?}");
+        let on_one = keyed(body.clone(), *pair);
+        let got = asked(&on_one, &[], true, pair_of);
+        assert!(embedded(got.clone()), "{what}, on one point key: {got:?}");
+        let got = asked(&on_one, &[], false, pair_of);
+        assert!(!embedded(got.clone()), "{what}, keyed, no tie: {got:?}");
     }
 }
 
@@ -655,12 +703,101 @@ fn a_tie_across_two_vertices_apart_is_read_within_the_band() {
     }
 }
 
+/// The confirmed record of `v` and `w`, alone.
+// engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
+fn record([v, w]: [VertexKey; 2]) -> crate::ContactRecords {
+    [crate::Cited::new(
+        // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
+        crate::Contact::of(crate::Cell::Vertex(v), crate::Cell::Vertex(w)).unwrap(),
+        crate::Cites::decided(0),
+    )]
+    .into_iter()
+    .collect()
+}
+
+/// **A tie on a point key excuses no side**: the sides at two vertices on one
+/// point key are read where no record reaches them. A drum on its side inside
+/// the unit drum, its rim's top touching the unit rim from below, stands in the
+/// unit's own material: its rim is tied to the unit's, and the sides refuse the
+/// point, with no record in the solid and with one at a touch elsewhere in it.
+/// They refuse it undecided, the two being tangent there; a corner whose sides
+/// decide is `census::self_touch`'s (`the_gate_reads_the_sides_at_every_tied_point`).
+/// A drum outside the unit circle is let through at the sides, and the whole
+/// solid is then embedded by its ties. Red if the gate keeps the tie of two
+/// vertices whose sides it does not read.
+#[test]
+fn a_tie_on_a_point_key_does_not_excuse_its_sides() {
+    let turn = Affine3::rotation_about_axis(
+        Point3::origin(),
+        Vec3::unit_y(),
+        -core::f64::consts::FRAC_PI_2,
+    );
+    let on_side = placed(
+        &placed(&seamless_drum::<f64>(0.25, 1.0, tol()), &turn),
+        &Affine3::translation(Vec3::new(1.0, 0.0, 0.75)),
+    );
+    let within = joined(seamless_drum::<f64>(1.0, 1.0, tol()), &on_side);
+    let at = at_touch(&within, [1.0, 0.0, 1.0]);
+    // A drum hung under the unit one, touching its lower rim: a touch of its
+    // own, recorded.
+    let hung = placed(
+        &seamless_drum::<f64>(0.5, 1.0, tol()),
+        &Affine3::translation(Vec3::new(1.5, 0.0, -1.0)),
+    );
+    let half_turn = Affine3::rotation_about_axis(
+        Point3::new(1.5, 0.0, 0.0),
+        Vec3::unit_z(),
+        core::f64::consts::PI,
+    );
+    let also = joined(within.clone(), &placed(&hung, &half_turn));
+    let below = at_touch(&also, [1.0, 0.0, 0.0]);
+
+    // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
+    let sides = |body: &Body<f64>, records: &crate::ContactRecords, v: VertexKey| {
+        let read = crate::census::self_ties(body, records, false, band());
+        assert!(read.ties.across.contains_key(v), "a tie at the point");
+        assert!(read.unread.is_empty(), "every record reads");
+        read.sides
+    };
+    for (what, body, records) in [
+        ("no record", within, Default::default()),
+        ("a record elsewhere", also, record(below)),
+    ] {
+        let got = sides(&keyed(body, at), &records, at[0]);
+        assert!(
+            matches!(
+                got[..],
+                [crate::ValidationError::BoundaryCrossesItselfUndecided { .. }]
+            ),
+            "within, {what}: {got:?}"
+        );
+    }
+
+    let (beside, pair) = drums::<f64>(0.5, true, HERE);
+    let beside = keyed(beside, pair);
+    assert_eq!(sides(&beside, &Default::default(), pair[0]), [], "beside");
+    let of = crate::Geometric::new(&beside, std::sync::Arc::new(facts(&beside, &[], true)));
+    let solid = beside.solids().map(|(s, _)| s).next().unwrap();
+    let got = crate::clearance::embedded_at_rest(
+        &of,
+        beside.faces_of_solid(solid).unwrap(),
+        crate::clearance::Asked::Every,
+        band(),
+        crate::clearance::GATE_BUDGETS,
+    )
+    .verdict;
+    assert!(
+        matches!(got, crate::clearance::Embedding::Embedded),
+        "beside: {got:?}"
+    );
+}
+
 /// **Faces whose rims curve into each other, or part by less than the band,
 /// are not embedded at a recorded pair**: a drum standing inside the unit
 /// circle, its floor on the unit drum's top, with a tie that puts its rim
 /// inside; and one whose radius is the unit one to within a sagitta in the
 /// band, which keeps none. Red if a tie certifies a pair on the side it does
-/// not give.
+/// not give. The same on one point key with no record.
 #[test]
 fn faces_that_overlap_at_a_recorded_pair_are_not_embedded() {
     let hair = 0.5 * band().escalate() / (arm(1.0).powi(2) / 2.0);
@@ -676,6 +813,14 @@ fn faces_that_overlap_at_a_recorded_pair_are_not_embedded() {
         assert!(
             !matches!(got, crate::clearance::Embedding::Embedded),
             "{what}: {got:?}"
+        );
+        let on_one = keyed(body, pair);
+        let ties = ties_across(&on_one, &[], band());
+        assert_eq!(!ties.is_empty(), kept, "{what}, on one point key: a tie");
+        let got = asked(&on_one, &[], true, (top, floor));
+        assert!(
+            !matches!(got, crate::clearance::Embedding::Embedded),
+            "{what}, on one point key: {got:?}"
         );
     }
 }

@@ -407,8 +407,9 @@ pub(crate) struct RecordTies<T: geom_core::Real> {
     /// [`TiePoint::Meeting`] by its place here
     /// (`clearance::PointTies::cuts`).
     pub(crate) meetings: Vec<MeetingTie<T>>,
-    /// **The sides that leave two vertices of [`Self::vertices`] along one
-    /// ray, decided apart one order down** ([`crate::tied_vertex::ties_across`]):
+    /// **The sides that leave two vertices along one ray, decided apart one
+    /// order down**, the two of [`Self::vertices`] or on one point key
+    /// ([`crate::tied_vertex::ties_across`]):
     /// what [`Tier3Facts::ties`] keeps of one vertex's sides, kept under
     /// each of the two. The two are one shared vertex to the question, so
     /// it reads both alike.
@@ -449,7 +450,8 @@ impl<T: geom_core::Real> RecordTies<T> {
             spans,
             slits,
             meetings,
-            // Of the vertices `vertices` ties, whose faces it names.
+            // Of the vertices `vertices` ties, whose faces it names, and of
+            // those on one point key, a tie the body states with no record.
             across: _,
             // Of the vertices and edges `on_edges` ties.
             feet: _,

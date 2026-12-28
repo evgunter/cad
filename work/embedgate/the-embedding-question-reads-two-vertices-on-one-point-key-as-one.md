@@ -48,7 +48,7 @@ Branch `embedgate/point-key-ties`, off `embedgate/gate`.
 
 Out of scope: the sides reading at a point-key tie
 (`a-solid-whose-only-ties-are-shared-point-keys-gets-no-sides-reading-at-the-gate`,
-P2) and records (`the-gate-reads-a-confirmed-contact-record-as-a-tie`).
+closed: the gate reads them) and records (`the-gate-reads-a-confirmed-contact-record-as-a-tie`).
 
 Review tier: single Opus reviewer (a widening of one input to a reading
 that exists).

@@ -29,11 +29,11 @@
 //! curvatures differ, and only a width decided past the band goes on to
 //! the ray and the tie.
 //!
-//! **Across a record** ([`ties_across`]): two vertices a confirmed
-//! contact record, or a chain of them, ties are one point of the body, so a
+//! **Across two vertices** ([`ties_across`]): two on one point key, or that a
+//! confirmed contact record ties, or a chain of both, are one point of the body, so a
 //! side at one and a side at the other along one ray are a tie of it. Tier 3′
 //! reads each such pair as it takes the records, the vertices' distance counted, and keeps
-//! the decided ones with the record's own ties
+//! the decided ones with the records' own ties
 //! (`rest_facts::RecordTies::across`), re-read at every finish.
 //!
 //! **At a vertex inside an edge** ([`ties_at_feet`]). Where a record ties a
@@ -847,25 +847,24 @@ pub(crate) fn tied_vertex_errors<T: geom::StoresFoot>(
     }
 }
 
-/// **Every tie between a side at one vertex and a side at another that a
-/// contact record makes one with it**: a tie of the point both stand at,
-/// kept under each of the two. [`tied_vertex_errors`] pairs the sides of one
+/// **Every tie between a side at one vertex and a side at another that is one
+/// with it**, on its point key or by a contact record: a tie of the point both
+/// stand at, kept under each of the two. [`tied_vertex_errors`] pairs the sides of one
 /// vertex alone, so two bodies' rims united at a touch, tangent there and
 /// each with its own vertex, are read here (`census::self_ties`).
 ///
 /// **Which vertices are one** is the question's own rule
 /// (`clearance::vertex_classes`): those the vertex pairs `recorded` join,
-/// by a chain of them too, with every vertex on one point key with any. Every
-/// two of a class that holds a recorded vertex are read. Two on one point key
-/// that no record reaches are not
-/// (`work/embedgate/two-vertices-on-one-point-key-keep-no-tie-between-their-sides.md`),
-/// nor a vertex a record ties inside a face, against that face
+/// by a chain of them too, and those on one point key, a record there or not.
+/// Every two of a class are read. A vertex a record ties inside a face is not
+/// read against that face
 /// (`work/embedgate/a-vertex-tied-inside-an-edge-or-a-face-keeps-no-tie-with-it.md`).
 /// One tied inside an edge is read against that edge by [`ties_at_feet`].
 ///
 /// **The two vertices' distance** is decided zero at the band, as a record's
 /// is ([`one_place`]): a chain may stand further apart than any record of it.
-/// It is then counted against every parting read here ([`read_tie_off`]).
+/// It is then counted against every parting read here ([`read_tie_off`]). Two
+/// on one point key stand no distance apart.
 ///
 /// **Only a decided tie is kept, and nothing refuses here.** One the band
 /// leaves undecided, or whose sides coincide, is no fact, and a reading of
@@ -876,23 +875,20 @@ pub(crate) fn tied_vertex_errors<T: geom::StoresFoot>(
 /// **A lune is not kept**: two open edges whose far ends are one vertex, or
 /// two of one class, are owed their width and not the sagitta at the arm
 /// ([`lune`]), which is read of two edges between the same two vertices
-/// alone.
+/// alone. The records say which far ends are one point, so this is read with
+/// them in hand and not by tier 3, for two vertices on one point key too.
 pub(crate) fn ties_across<T: Decide>(
     body: &Body<T>,
     recorded: &[[VertexKey; 2]],
     band: Band,
 ) -> SecondaryMap<VertexKey, Vec<TiedVertex<T>>> {
     let mut kept: SecondaryMap<VertexKey, Vec<TiedVertex<T>>> = SecondaryMap::new();
-    if recorded.is_empty() {
+    let classes = crate::clearance::vertex_classes(body, recorded);
+    if classes.is_empty() {
         return kept;
     }
-    let classes = crate::clearance::vertex_classes(body, recorded);
-    let of_a_record = classes.iter().filter(|class| {
-        let mut ends = recorded.iter().flatten();
-        ends.any(|v| class.contains(v))
-    });
     let mut sides: SecondaryMap<VertexKey, Vec<Leaving<T>>> = SecondaryMap::new();
-    for &v in of_a_record.clone().flatten() {
+    for &v in classes.iter().flatten() {
         sides.insert(v, Vec::new());
     }
     for (he, h) in body.half_edges.iter() {
@@ -907,7 +903,7 @@ pub(crate) fn ties_across<T: Decide>(
     let one = |v: VertexKey, w: VertexKey| {
         v == w || classes.iter().any(|c| c.contains(&v) && c.contains(&w))
     };
-    for class in of_a_record {
+    for class in &classes {
         let class: Vec<VertexKey> = class.iter().copied().collect();
         for (i, &v) in class.iter().enumerate() {
             for &w in &class[i + 1..] {
@@ -1152,14 +1148,16 @@ pub(crate) fn ties_at_feet<T: Decide>(
     kept
 }
 
-/// The distance between `v` and `w` where it is decided zero at the band, as
-/// the census decides a recorded pair's; `None` otherwise.
+/// The distance between `v` and `w`: zero on one point key, whatever the
+/// scalar makes of a point less itself; else theirs where it is decided zero at
+/// the band, as the census decides a recorded pair's, and `None` otherwise.
 fn one_place<T: Decide>(body: &Body<T>, v: VertexKey, w: VertexKey, band: Band) -> Option<T> {
-    let at = |v: VertexKey| {
-        let record = body.vertices.get(v)?;
-        body.points.get(record.point).copied()
-    };
-    apart(at(v)?, at(w)?, band)
+    let on = [v, w].map(|v| Some(body.vertices.get(v)?.point));
+    let [v, w] = [on[0]?, on[1]?];
+    if v == w {
+        return Some(T::zero());
+    }
+    apart(*body.points.get(v)?, *body.points.get(w)?, band)
 }
 
 /// The distance between two points a record puts at one place, where it is

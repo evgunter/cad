@@ -867,6 +867,62 @@ fn the_gate_reads_the_sides_at_every_tied_point() {
     }
 }
 
+/// **A record elsewhere in the solid leaves a point key's sides read**: the
+/// cube with a corner tied to its own by a record at the origin, turned away,
+/// and a second on the key of its corner `(1, 1, 1)`, which no record names.
+/// Reaching into the cube's material the second refuses there; turned away it
+/// rests. Red if the records say which points are read.
+#[test]
+fn a_record_elsewhere_leaves_a_point_keys_sides_read() {
+    let away = ([-0.1, 0.7, 0.1], [-0.6, 0.2, 0.1], [-0.2, 0.3, 0.6]);
+    let far = P::new(1.0, 1.0, 1.0);
+    for (turn, crosses) in [(-1.0, true), (1.0, false)] {
+        let (mut body, records) = cube_and_corner(Seat::Tied, away.0, away.1, away.2);
+        let near = |body: &Body<f64>, v: VertexKey| (at(body, v) - far).norm() < 1e-12;
+        let cube = body.vertices.keys().find(|&v| near(&body, v)).unwrap();
+        let part = crate::test_support_fixtures::mapped_cube::<f64>(
+            move |u, v, w| {
+                let k = |x: f64, y: f64, z: f64| 1.0 + turn * (0.5 * x + 0.1 * (y + z));
+                // The map keeps its handedness turned either way.
+                let (u, v) = if turn < 0.0 { (v, u) } else { (u, v) };
+                P::new(k(u, v, w), k(v, u, w), k(w, u, v))
+            },
+            tol(),
+        );
+        let before: BTreeSet<VertexKey> = body.vertices.keys().collect();
+        let keep = census_entity_solid(&body, EntityId::Vertex(cube)).unwrap();
+        let gone = crate::instance::graft_disjoint(&mut body, &part).unwrap();
+        for sh in body.solids.remove(gone).unwrap().shells {
+            body.shells[sh].solid = keep;
+            body.solids[keep].shells.push(sh);
+        }
+        body.solid_provenance.remove(gone);
+        let corner = body
+            .vertices
+            .keys()
+            .find(|v| !before.contains(v) && near(&body, *v))
+            .unwrap();
+        let (old, key) = (body.vertices[corner].point, body.vertices[cube].point);
+        body.vertices[corner].point = key;
+        body.points.remove(old);
+
+        let read = super::self_ties(&body, &records, false, band());
+        assert_eq!(read.ties.vertices.len(), 1, "the record elsewhere");
+        if crosses {
+            assert!(
+                matches!(
+                    &read.sides[..],
+                    [ValidationError::BoundaryCrossesItself { .. }]
+                ),
+                "reaching in: {:?}",
+                read.sides
+            );
+        } else {
+            assert!(read.sides.is_empty(), "turned away: {:?}", read.sides);
+        }
+    }
+}
+
 /// **A solid crossing itself blocks its pairs in arm 2**: the crossing
 /// tetrahedra with their touches recorded, beside a block in their reach
 /// that touches nothing, read as a crossing of that solid's boundary.
