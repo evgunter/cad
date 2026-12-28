@@ -250,11 +250,10 @@ failure-output = "immediate-final"
 #   0.34 s  text-outlines tests::rules::the_newest_reader_says_what_harfbuzz_says
 #   0.31 s  text-outlines tests::the_real_caps_stop_a_reader
 #   0.28 s  text-outlines tests::rules::what_gives_no_glyph_is_in_a_range
-# Rings homed beside the edges of a spline wall's own rim (this box, opt 1, one
-# at a time; at ε 1e-12 several times that):
-#   42 s   sweep::all a_ring_is_homed_beside_a_lofts_own_rim::a_rod_through_a_lofts_caps_and_side_homes_its_rings
-#   1.5 s  sweep::all a_spline_seam_on_a_round_wall_is_cut::a_notch_beside_a_turning_seam_homes_its_rings
-#   PATCH s  topo ring_path::spline_wall_rows::a_patch_down_to_a_walls_own_rim_is_read_within_the_band_of_the_wall
+# Rings homed beside the edges of a spline wall's own rim (the hosted slow run):
+#   45.9 s  sweep::all a_ring_is_homed_beside_a_lofts_own_rim::a_rod_through_a_lofts_caps_and_side_homes_its_rings
+#    2.6 s  sweep::all a_spline_seam_on_a_round_wall_is_cut::a_notch_beside_a_turning_seam_homes_its_rings
+#   10.6 s  topo ring_path::spline_wall_rows::a_patch_down_to_a_walls_own_rim_is_read_within_the_band_of_the_wall
 # How the pieces that an op joins meet (this box, dev, one at a time):
 #   148   s  sweep::all an_op_settles_how_the_pieces_it_joins_meet::a_coped_end_that_clears_its_rod_is_joined_in_every_order
 #    95   s  sweep::all an_op_settles_how_the_pieces_it_joins_meet::a_ring_that_a_rod_kisses_refuses_and_clear_of_it_is_cut

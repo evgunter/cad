@@ -277,7 +277,7 @@ impl<V: Decide<Value = V>> WallPath<V> {
     /// **The parity of the path's crossings of the closed curve `arcs`**:
     /// every piece against every arc ([`pairs_parity`]) through the
     /// curve-pair table ([`certified_flips`], the reading a quadric's piece
-    /// takes against a spline arc). `None` where the path says nothing at
+    /// takes against a certified arc). `None` where the path says nothing at
     /// some pair.
     pub(super) fn parity(
         &self,

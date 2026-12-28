@@ -5,6 +5,7 @@ title: A loft cut by a leaning rod built before PR 11156 and refuses RingIslandU
 status: closed
 opened: 2026-12-27
 closed: 2026-12-27
+pr: 11975
 priority: P0
 cost: M
 ---

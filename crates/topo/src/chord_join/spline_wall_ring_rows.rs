@@ -377,13 +377,60 @@ fn a_spline_wall_island_places_its_bystanders() {
     }
 }
 
+/// What says that the sheet's own sides lie on it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Held {
+    /// Their description in the wall's chart, and their rows.
+    Both,
+    /// Their description alone.
+    Description,
+    /// Their rows alone, each on the sheet's side of its edge: the edge is described
+    /// on the plane across it, as a cap's rim is.
+    Row,
+}
+
+/// Gives the face across `face`'s sides a plane, and describes the sides on it.
+fn lay_the_back_on_a_plane(body: &mut Body<f64>, face: FaceKey) {
+    let back = body.faces().map(|(f, _)| f).find(|&f| f != face).unwrap();
+    let plane = body
+        .set_face_surface(
+            back,
+            FaceSurface::New {
+                surface: geom::Surface::Plane {
+                    frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+                },
+                // The sheet's face looks up, and the one behind it down.
+                sense: geom_brep::FaceSense::of_same_sense(false),
+            },
+        )
+        .unwrap();
+    let outer = body.get_face(face).unwrap().outer;
+    for edge in loop_edges(body, outer).unwrap() {
+        let (a, b) = {
+            let curve = body.edge(edge).unwrap().certified().unwrap();
+            let (t0, t1) = curve.params();
+            (curve.carrier().eval(t0), curve.carrier().eval(t1))
+        };
+        let line = EdgeCurveSpec::line_between(a, b);
+        let along = (b - a) / line.param_end;
+        let image = geom_brep::Pcurve::iso_line_for_tests([a.x, a.y], [along.x, along.y]);
+        let described = EdgeCurveSpec {
+            description: geom_brep::EdgeDescriptionSpec::chart_image(plane, image.unwrap()),
+            ..line
+        };
+        body.set_edge_curve(edge, described, tol()).unwrap();
+    }
+}
+
 /// The sheet halved by a chord across `x = 0.5`, from its bottom side to its
 /// top one, with a bystander ring at each of `points`: whether each
-/// moved to the piece that holds `x > 0.5`. With `rowless`, the
-/// walled-off piece's own sides hold no chart row when its bystanders are
-/// read.
-fn halved(cfg: Cfg, points: &[(f64, f64)], rowless: bool) -> Result<Vec<bool>, JoinError> {
+/// moved to the piece that holds `x > 0.5`, the sheet's own sides recorded as
+/// `held` says.
+fn halved(cfg: Cfg, points: &[(f64, f64)], held: Held) -> Result<Vec<bool>, JoinError> {
     let (mut body, face) = sheet(cfg);
+    if held == Held::Row {
+        lay_the_back_on_a_plane(&mut body, face);
+    }
     // An operand's face holds its rows, which the finish writes.
     crate::mint_pcurves(&mut body, tol()).unwrap();
     let wall = body.get_face(face).unwrap().surface;
@@ -455,7 +502,7 @@ fn halved(cfg: Cfg, points: &[(f64, f64)], rowless: bool) -> Result<Vec<bool>, J
             "the wall's own sides hold their rows, and the chord has none yet"
         );
         own += usize::from(kept);
-        if kept && rowless {
+        if kept && held == Held::Description {
             body.detach_pcurve(he);
         }
     }
@@ -464,14 +511,14 @@ fn halved(cfg: Cfg, points: &[(f64, f64)], rowless: bool) -> Result<Vec<bool>, J
     // neither where it is described on another and has none.
     for &he in cycle.iter().filter(|he| sides.contains(he)) {
         let curve = arc_curve(&body, he).unwrap();
-        let held = |on, row| CertifiedArc::of_side(curve, on, row).is_some();
-        let row = body.pcurve(he);
-        assert!(held(wall, None), "described in the wall's chart");
-        assert!(!held(plane, None), "described elsewhere, with no row");
-        assert!(
-            rowless || held(plane, row),
-            "described elsewhere, by its row"
-        );
+        let on = |surface, row| CertifiedArc::of_side(curve, surface, row).is_some();
+        let (row, mate) = (body.pcurve(he), body.mate(he).unwrap());
+        assert_eq!(on(wall, None), held != Held::Row, "by its description");
+        assert!(on(wall, row), "by either");
+        assert!(!on(plane, None), "described elsewhere, with no row");
+        if held == Held::Row {
+            assert!(body.pcurve(mate).is_none(), "its twin's face holds none");
+        }
     }
     let right = cycle
         .iter()
@@ -488,11 +535,10 @@ fn halved(cfg: Cfg, points: &[(f64, f64)], rowless: bool) -> Result<Vec<bool>, J
 /// chord and three of the sheet's own straight sides, on lines, and each
 /// bystander goes to the half that it stands in, one a thousand ε off the
 /// chord or off a side included. A side is read by its description in the wall's
-/// chart or by its row ([`CertifiedArc::of_side`]), so the homes are the same with
-/// the rows gone, and the chord, which has none yet, by its description as a
-/// section. *Breaks if* a wall's reader takes a spline alone, or a section alone.
-///
-/// A side with neither is no arc on the surface.
+/// chart or by its own row ([`CertifiedArc::of_side`]), so the homes are the same
+/// where the body holds one of the two, and the chord, which has no row yet, by its
+/// description as a section. *Breaks if* a wall's reader takes a spline alone, a
+/// section alone, or the row of a side's twin.
 #[test]
 fn a_spline_wall_piece_with_the_walls_own_sides_places_its_bystanders() {
     let hair = 1e3 * tol().eps();
@@ -512,12 +558,12 @@ fn a_spline_wall_piece_with_the_walls_own_sides_places_its_bystanders() {
             transposed,
             sense: geom_brep::FaceSense::of_same_sense(sense),
         };
-        let homes = halved(cfg, &points, false).unwrap();
-        assert_eq!(homes, want, "transposed {transposed}, sense {sense}");
-        let rowless = halved(cfg, &points, true).unwrap();
-        assert_eq!(
-            rowless, want,
-            "transposed {transposed}, sense {sense}, no rows"
-        );
+        for held in [Held::Both, Held::Description, Held::Row] {
+            assert_eq!(
+                halved(cfg, &points, held).unwrap(),
+                want,
+                "transposed {transposed}, sense {sense}, {held:?}"
+            );
+        }
     }
 }

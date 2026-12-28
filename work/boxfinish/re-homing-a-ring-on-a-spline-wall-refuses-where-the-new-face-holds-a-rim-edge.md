@@ -5,6 +5,7 @@ title: Re-homing a ring on a spline wall refuses RingIslandUnread where the face
 status: closed
 opened: 2026-11-13
 closed: 2026-12-27
+pr: 11975
 priority: P2
 cost: M
 ---

@@ -1428,3 +1428,63 @@ fn a_fitted_components_chord_is_its_curve_and_reads_its_certificate() {
         }
     }
 }
+
+/// **A periodic spline bounds a region of a round wall wherever its span
+/// starts**: a loop on the unit cylinder run once round from the carrier's seam, and
+/// past it from elsewhere. Every path that answers, from points inside the loop and
+/// out of it, says which they are, and one answers for each point.
+/// *Breaks if* a wall's reader takes clamped splines alone, or reads the carrier's own
+/// domain for the edge's span.
+#[test]
+fn a_periodic_loop_on_a_round_wall_is_read_past_its_seam() {
+    let (half_turn, half_height) = (0.5, 0.35);
+    let ring: Vec<_> = (0..512)
+        .map(|i| {
+            let (sin, cos) = (core::f64::consts::TAU * f64::from(i) / 512.0).sin_cos();
+            at(half_turn * cos, half_height * sin)
+        })
+        .collect();
+    let round = geom::PeriodicNurbs3::interpolate(&ring).unwrap();
+    let turn = round.period();
+    let carrier = geom::Curve3::Periodic(std::sync::Arc::new(round));
+    let surface = geom::Surface::Cylinder {
+        frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+        radius: geom::Radius::fixture_at(1.0, tol()),
+    };
+    for from in [0.0, 0.37 * turn] {
+        let (t0, t1) = (from, from + turn);
+        let wall = RingWall::of(&surface).unwrap().into_owned();
+        let arc = wall.certified_arc(CertifiedArc::unproven(&carrier, (t0, t1)), band());
+        let island = IslandReading {
+            wall,
+            arcs: [arc.unwrap()].into(),
+            arrives_on: 0,
+            q: carrier.mid_point(t0, t1),
+            sense: geom_brep::FaceSense::ALONG,
+            travel: carrier.deriv(geom::mid_param(t0, t1)) * turn,
+        };
+        for (u, v) in [
+            (0.1, 0.05),
+            (-0.2, 0.15),
+            (0.3, -0.1),
+            (0.9, 0.2),
+            (-0.3, 0.6),
+            (-1.1, -0.4),
+        ] {
+            let inside = (u / half_turn).powi(2) + (v / half_height).powi(2) < 1.0;
+            let paths = island.wall.carrier.paths((at(u, v), island.q), band());
+            let said: Vec<_> = paths
+                .unwrap()
+                .into_iter()
+                .filter_map(|path| island.read(path, band()).ok().flatten())
+                .collect();
+            // The loop runs counterclockwise about the wall's outward normal, so
+            // its inside is on its left.
+            assert!(!said.is_empty(), "from {from}, ({u}, {v}): a path answers");
+            assert!(
+                said.iter().all(|s| (*s == Sign::Negative) == inside),
+                "from {from}, ({u}, {v}): inside {inside}, said {said:?}"
+            );
+        }
+    }
+}

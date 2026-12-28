@@ -83,6 +83,14 @@ fn a_rod_through_a_lofts_caps_and_side_homes_its_rings() {
             body.vertices().count(),
         ]
     };
+    // An order of another length is not taken, and says nothing.
+    let sites =
+        topo::test_support::boolean_segment_sites(topo::BooleanOp::Subtract, &loft, &rod, tol);
+    assert_eq!(
+        sites.unwrap().unwrap().1.len(),
+        9,
+        "the segments that the orders name"
+    );
     let less = made("loft less rod", topo::subtract(&loft, &rod, tol));
     for order in [[0, 8, 7, 6, 5, 4, 3, 2, 1], [1, 0, 8, 7, 6, 5, 4, 3, 2]] {
         topo::join_segments_in_order(Some(order.to_vec()));

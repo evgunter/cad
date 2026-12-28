@@ -23,7 +23,7 @@
 //! a segment once, and it meets a ruling only where the ruling crosses a
 //! parallel's plane. Two rulings of a cone meet only at the apex, which
 //! no piece reaches, and two of a cylinder nowhere unless they are one.
-//! A piece meets a spline arc where the curve-pair table finds them
+//! A piece meets a certified arc where the curve-pair table finds them
 //! meeting ([`geom_brep::curve_pair::meet`]), each meeting decided a
 //! crossing inside both spans.
 //!
@@ -4326,7 +4326,7 @@ mod tests {
         );
     }
 
-    /// A refused meeting of a piece and a spline arc says nothing where
+    /// A refused meeting of a piece and a certified arc says nothing where
     /// the reader touched in band, met a limit or a pose it has no
     /// closed form for, and escalates an escalation.
     #[test]
