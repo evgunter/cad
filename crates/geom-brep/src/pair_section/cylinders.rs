@@ -5,9 +5,12 @@
 //! the pair's ball cut by that region's ball (C3's domain rule).
 //!
 //! Neither side is bounded, so the pose reads the region the caller
-//! hands it: parallelism is `‖a₁ × a₂‖` levered across it
-//! ([`crate::cylinder_axes_parallel`] at the region's ball), and the
-//! axis rows are read at the feet of its centre. Parallel axes are then
+//! hands it from its foot on each axis ([`Reach::foot_on`]): a cover's
+//! the middle of its window along that axis, a ball's the foot of its
+//! centre. Parallelism is `‖a₁ × a₂‖` levered from those feet
+//! ([`crate::cylinder_axes_parallel`], [`Reach::lever_between`]: a
+//! cover's farthest point from the foot, a ball's far side), and the
+//! axis rows are read at the same feet. Parallel axes are then
 //! read by their distance `d` against `r₁ + r₂` and `|r₁ − r₂|`, the
 //! inner level's `Zero` one surface only where the radii are one too and
 //! `d` is `Zero`, a tangent ruling inside otherwise; crossing axes by the

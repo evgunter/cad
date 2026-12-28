@@ -253,10 +253,11 @@ accounting of the whole domain shows that none was missed.
   apex of a frustum's cone, is not read. *Today's means*: the region is
   the hull of where the covers of each of the pair's face pairs meet,
   padded by the band, and it is held as a cover. A cone reads it as a
-  window along its axis from its apex, and a pose levered over a ball
-  reads the cover's ball. *Not yet*: the cone pairs (a cone against a
-  cylinder or another cone) are still read over one ball for the whole
-  operation, and decide their apex where no face holds it
+  window along its axis from its apex, two cylinders read it by its
+  window along each axis, and a pose levered over a ball reads the
+  cover's ball. *Not yet*: the cone pairs (a cone against a cylinder of
+  either kind or another cone) are still read over one ball for the
+  whole operation, and decide their apex where no face holds it
   (`work/sectcone/the-cone-pairs-decide-their-apex-where-no-face-holds-it.md`),
   and so is a plane and a cylinder of either kind
   (`work/sectcone/a-plane-cylinder-pairs-closed-conic-is-anchored-at-its-regions-foot.md`);

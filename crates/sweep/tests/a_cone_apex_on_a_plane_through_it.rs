@@ -494,8 +494,9 @@ fn a_cylinder_resting_on_a_cone_apex_refuses_its_curved_wall() {
 /// `(0.3, −0.2, 0.1)`, so no face, axis or box of the pair is aligned
 /// with the world's. The rod's lowest ruling still rests on the apex,
 /// and the cone pair's section still lists the apex as a touch with no
-/// arc leaving it: `CurvedBooleanUnsupported` on the cylinder, in every
-/// op and order.
+/// arc leaving it: `CurvedBooleanUnsupported` on the cylinder, in the
+/// four runs its unturned row asks (`c ∪ r`, `c ∩ r` and both
+/// differences).
 #[test]
 fn a_cylinder_resting_on_a_turned_cone_apex_refuses_its_curved_wall() {
     let band = geom_core::Band::linear(tol()).unwrap();

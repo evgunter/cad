@@ -1875,8 +1875,9 @@ fn pair_section_read<T: Decide>(
     // cylinders, a plane and a cylinder of either kind) read the region
     // itself, a cover by its window along that axis.
     let ball = region.as_ref().map(crate::Reach::ball);
-    let region_of = |pair| ball.ok_or(SectionError::NoRegion { pair });
-    let reach_of = |pair| region.clone().ok_or(SectionError::NoRegion { pair });
+    // A ball alone (`ball_of`), or the region as handed (`whole_of`).
+    let ball_of = |pair| ball.ok_or(SectionError::NoRegion { pair });
+    let whole_of = |pair| region.clone().ok_or(SectionError::NoRegion { pair });
     match arm(ka, kb) {
         Arm::CylinderSphere => match CylinderSpherePose::decide(a, b, band) {
             Some(pose) => cylinder_sphere(pose?, ball, band).map(SectionRead::Built),
@@ -1909,14 +1910,14 @@ fn pair_section_read<T: Decide>(
             None => wrong("a plane and a torus"),
         },
         Arm::CylinderCylinder => {
-            let reach = reach_of("cylinder×cylinder")?;
+            let reach = whole_of("cylinder×cylinder")?;
             match CylinderCylinderPose::decide(a, b, &reach, band) {
                 Some(pose) => cylinders::cylinder_cylinder(pose?, band).map(SectionRead::Built),
                 None => wrong("two cylinders"),
             }
         }
         Arm::ConeRuled => {
-            let region = region_of("a cone against a cylinder or a cone")?;
+            let region = ball_of("a cone against a cylinder or a cone")?;
             match ConeRuledPose::decide(a, b, region, band) {
                 Some(Ok(ConeRead::Pose(pose))) => {
                     cones::cone_ruled(pose, band).map(SectionRead::Built)
@@ -1946,14 +1947,14 @@ fn pair_section_read<T: Decide>(
             None => wrong("two spheres"),
         },
         Arm::PlaneCylinder => {
-            let reach = reach_of("plane×cylinder")?;
+            let reach = whole_of("plane×cylinder")?;
             match PlaneCylinderPose::decide(a, b, &reach, band) {
                 Some(pose) => Ok(SectionRead::Built(conic_pairs::plane_cylinder(pose?, band))),
                 None => wrong("a plane and a cylinder"),
             }
         }
         Arm::PlaneElliptic => {
-            let reach = reach_of("plane×elliptic cylinder")?;
+            let reach = whole_of("plane×elliptic cylinder")?;
             match PlaneEllipticPose::decide(a, b, &reach, band) {
                 Some(pose) => Ok(SectionRead::Built(conic_pairs::plane_elliptic(pose?, band))),
                 None => wrong("a plane and an elliptic cylinder"),
@@ -1972,7 +1973,7 @@ fn pair_section_read<T: Decide>(
         }
         Arm::PlanePlane => Ok(SectionRead::Elsewhere(ClosedDoor::PlanePlane)),
         Arm::PlaneCone => {
-            let reach = reach_of("plane×cone")?;
+            let reach = whole_of("plane×cone")?;
             match PlaneConePose::decide(a, b, reach, band) {
                 Some(pose) => plane_cone::plane_cone(pose?, band).map(SectionRead::Built),
                 None => wrong("a plane and a cone"),
@@ -2133,9 +2134,10 @@ pub fn serves(a: SurfaceKind, b: SurfaceKind) -> bool {
 #[must_use]
 pub fn reads_region(a: SurfaceKind, b: SurfaceKind) -> bool {
     match arm(a, b) {
-        // Kept by hand beside the dispatch it mirrors: the arms that ask
-        // `region_of` in `pair_section` (cylinder×cylinder, a cone against
-        // a cylinder or a cone, plane×cylinder of either kind, plane×cone). An arm that
+        // Kept by hand beside the dispatch it mirrors: the arms that
+        // refuse without a region in `pair_section_read` (`ball_of`,
+        // `whole_of`: cylinder×cylinder, a cone against a cylinder or a
+        // cone, plane×cylinder of either kind, plane×cone). An arm that
         // starts or stops reading the region changes its row here.
         Arm::CylinderCylinder
         | Arm::ConeRuled

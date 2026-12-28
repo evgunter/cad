@@ -117,6 +117,10 @@ pub(super) fn cut_ins<T: Decide + AtRestPolicy>(
         }
         let sa = a.proven_face(p.a_face).expect_described();
         let sb = b.proven_face(p.b_face).expect_described();
+        // The ball the table read the pair over, once for the pair: a
+        // sphere pair reads its region's ball alone, to list a tangent
+        // locus.
+        let region = sections.pair_ball((a, p.a_face), (b, p.b_face));
         let mut any = false;
         for (operand, face, x, y) in [
             (Operand::A, p.a_face, sa, (p.b_face, sb)),
@@ -125,9 +129,6 @@ pub(super) fn cut_ins<T: Decide + AtRestPolicy>(
             if !matches!(x, geom::Surface::Sphere { .. }) {
                 continue;
             }
-            // The ball the table read the pair over: a sphere pair reads
-            // its region's ball alone, to list a tangent locus.
-            let region = sections.pair_ball((a, p.a_face), (b, p.b_face));
             // question-mark: not-a-search — cut_in over every refusing pair; each pair's sphere
             // faces all cut or none.
             let Some(cut) = cut_in((operand, face), x, y, region, band)? else {
