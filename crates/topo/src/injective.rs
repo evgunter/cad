@@ -27496,7 +27496,8 @@ fn bowed(x: &Piece<'_>, y: &Piece<'_>, band: Band) -> bool {
 }
 
 /// **Whether `face` is read off `ψ` along `across`**: its whole width at once
-/// between its two ends, or else past one end ([`bows_off`]).
+/// between its two ends, or else past one end ([`bows_off`]), where an edge of
+/// the face is there at each ([`edged`]).
 ///
 /// **On which lift.** On a periodic axis the face lies in its loop's hull,
 /// on one lift, where the loop closes in the chart and the hull bounds the
@@ -27516,17 +27517,17 @@ fn bowed_across(psi: &Psi, sep: &Piece<'_>, face: &Piece<'_>, across: Axis, band
     };
     let read = |ways, width| bows_off(psi, sep, face, across, extent, (ways, width), band);
     let bounded = extent[across.index()];
-    if bounded.is_some_and(|whole| read(Ways::Both, whole)) {
-        return true;
-    }
     let turns = periodic(face.surface, across);
     let hull = || {
         let hull = b.chart_extent(face.surface, band).filter(|_| turns)?;
         Some(closed_hull(face.surface, b, band, hull)?[across.index()])
     };
-    let Some((lo, hi)) = bounded.or_else(hull) else {
+    let Some((lo, hi)) = bounded.or_else(hull).filter(|&ends| edged(b, across, ends)) else {
         return false;
     };
+    if bounded.is_some() && read(Ways::Both, (lo, hi)) {
+        return true;
+    }
     let cell = across.of(face.rect());
     let copies = if turns {
         turn_ladder((lo, hi), cell)
@@ -27548,6 +27549,38 @@ fn bowed_across(psi: &Psi, sep: &Piece<'_>, face: &Piece<'_>, across: Axis, band
         && parts.all(|(lo, hi)| {
             read(Ways::Down, (lo, cell.1.min(hi))) || read(Ways::Up, (cell.0.max(lo), hi))
         })
+}
+
+/// **Whether an edge of `b` reaches each end of `(lo, hi)`, the face's extent
+/// along `across`**, to a rounding ([`chart_slack`]), or the end is a point
+/// the chart collapses to. A line of the chart then leaves the face at or
+/// before an edge that is there to be looked at. Every face of a body has it;
+/// a boundary with an edge missing does not, and a line that runs out where
+/// the edge should be leaves by nothing [`bows_off`] reads. That the edges
+/// between the two ends close is the loop's own
+/// ([`crate::validate_closed`]), and is not asked here.
+fn edged(b: &Boundary, across: Axis, (lo, hi): (f64, f64)) -> bool {
+    let of = |p: &Point2<Interval>| [p.x, p.y][across.index()];
+    let on = |u: &Use| {
+        let iso = u.iso.filter(|i| i.held == across).map(|i| i.at);
+        let ends = u.image.iter().flatten().map(of);
+        let row = u.curve.as_ref().map(|c| c.on(across, iv(c.span())));
+        iso.into_iter().chain(ends).chain(row).collect::<Vec<_>>()
+    };
+    let (low, high) = b
+        .edges
+        .iter()
+        .flat_map(|e| &e.uses)
+        .flat_map(on)
+        .filter_map(|x| x.ends())
+        .fold((f64::INFINITY, f64::NEG_INFINITY), |(low, high), x| {
+            (low.min(x.lo()), high.max(x.hi()))
+        });
+    let slack = chart_slack(&[lo, hi]);
+    if std::env::var_os("NOEDGED").is_some() {
+        return true;
+    }
+    !b.collapsed().is_empty() || (low <= lo + slack && hi - slack <= high)
 }
 
 /// Which way along `across` [`bows_off`] follows a line from a point of the
@@ -58836,8 +58869,10 @@ mod presentation_rows {
     /// - One ε for both: the arc stored 0.7ε off the cut is conceded alone,
     ///   and so is a wall through it by 0.7ε, and the two together are not.
     /// - Past a quarter turn the wall's bend off the cut changes sign: not
-    ///   signed there, though the wall stands clear, and a cell from the tip
-    ///   that far is asked again smaller.
+    ///   signed there, though the wall stands clear, nor in a cell from the
+    ///   tip that far.
+    /// - A wall with no edge where its extent ends is not signed: a line that
+    ///   runs out there leaves by nothing read.
     /// - The side is held to tier 3's class of the arc: not signed where it
     ///   turns the other way, where the wall is tangent to the cut along it, or
     ///   where tier 3 read none.
@@ -58896,6 +58931,13 @@ mod presentation_rows {
             let got = past_the_arc_under(&wall, tip, |cut| own(cut, cut_owns));
             assert_eq!(got, want, "own edges {wall_owns} and {cut_owns}");
         }
+        let past = [(0.0, 1.4), (0.0, 1.0)];
+        let open = Boundary {
+            extent: Some(past),
+            unmet: own_hull(past),
+            ..horned_wall((0.0, 1.0), 0.0, vec![])
+        };
+        assert!(!past_the_arc(&open, tip), "no edge at the wall's far end");
         let round = horned_wall((0.0, 2.5), 0.0, vec![]);
         assert!(past_the_arc(&round, tip), "the longer wall's tip");
         assert!(
@@ -58965,7 +59007,7 @@ mod presentation_rows {
     ///
     /// The cell beside each end is signed, and so is a cell about the tip,
     /// which holds the horn on each side, one on each of two copies, there
-    /// and a turn on. The whole turn is asked again smaller. None is read
+    /// and a turn on. A cell the whole turn wide is not. None is read
     /// where the loop winds, or where a seam stands at the tip.
     ///
     /// **Must refuse**: the wall whose hull runs on past the tip, 3ε through

@@ -302,34 +302,27 @@ fn cut_moved(body: &Body<f64>, by: f64) -> (Body<f64>, Vec<topo::FaceKey>) {
     (body, vec![wall, cut])
 }
 
-/// **A wall that runs through the cut by more than ε is refused, whatever the
-/// two faces share**: the cut's plane is moved into the body, off the edges it
-/// holds, so the wall crosses it a little way from each. By 3, 30 and 300 ε
-/// none is certified, a slice, a sliver off a drum nor what is left of the
-/// drum; by 0.9 ε the first two are, read between two ends, and by 0.3 ε what is
-/// left of the drum, which concedes the slope's depth at the tip in the same ε.
-/// Red at 3 ε if the shared edges are not measured off the carrier. Moved out of the body by more than the band the two faces
-/// stand apart, and are certified so. Tier 3 refuses such a body first, so the
-/// embedding question is asked without it.
+/// **A wall that runs through the cut by more than ε is refused, though the
+/// two faces share both edges of the slice**: the cut's plane is moved into the
+/// body, off the edges it holds, so the wall crosses it a little way from each.
+/// By 3, 30 and 300 ε neither a slice nor a sliver off a drum is certified; by
+/// 0.9 ε both are. Red at 3 ε if the shared edges are not measured off the
+/// carrier. Moved out of the body by more than the band the two faces stand
+/// apart, and are certified so. Tier 3 refuses such a body first, so the
+/// question is asked without it.
+///
+/// What is left of the drum is not asked here: its reading past one edge needs
+/// tier 3's class of the edge, which a body tier 3 has not read lacks. `topo`'s
+/// `a_shared_edge_past_epsilon_off_the_carrier_signs_nothing` asks it.
 #[test]
 fn a_wall_through_the_cut_by_more_than_epsilon_is_refused() {
     let eps = tol().eps();
-    let mut bodies = vec![("a slice 1e-3 deep".to_owned(), slice(1e-3), 0.9)];
     let (psi, phi) = (1e-2_f64, 0.86_f64);
     let cut = topo::splitting::split(&drum(), &leaning(psi, phi), tol()).expect("the cut is made");
-    for (what, part, held) in [
-        ("the sliver", &cut.above, 0.9),
-        ("the drum left", &cut.below, 0.3),
-    ] {
-        bodies.push((
-            format!("{what}, ψ {psi:e}, φ {phi}"),
-            Body::clone(part.body().expect("two sides")),
-            held,
-        ));
-    }
-    for (what, body, held) in &bodies {
-        for k in [*held, 3.0, 30.0, 300.0] {
-            let (moved, faces) = cut_moved(body, k * eps);
+    let sliver = Body::clone(cut.above.body().expect("a sliver"));
+    for (what, body) in [("a slice", slice(1e-3)), ("the sliver", sliver)] {
+        for k in [0.9, 3.0, 30.0, 300.0] {
+            let (moved, faces) = cut_moved(&body, k * eps);
             let report = topo::clearance::embedded(
                 &topo::Geometric::fixture(&moved),
                 faces,
