@@ -395,7 +395,7 @@ mod tests {
                 &germs,
                 n,
                 Ties {
-                    along: |_, _, _| Ok::<_, OrderRefusal>(false),
+                    along: |_, _, _: &OneLine| Ok::<_, OrderRefusal>(false),
                     pair: |_, _, _| Ok(None),
                 },
                 |f| f,
@@ -412,7 +412,7 @@ mod tests {
             &germs,
             n,
             Ties {
-                along: |_, _, _| Ok::<_, OrderRefusal>(false),
+                along: |_, _, _: &OneLine| Ok::<_, OrderRefusal>(false),
                 pair: |_, _, _| Ok(None),
             },
             |f| f,
