@@ -431,6 +431,8 @@ mod a_split_through_a_wrap_edges_vertex;
 mod a_swaying_loft_corner_meters;
 #[path = "a_sweep_keeps_the_frame_it_is_handed.rs"]
 mod a_sweep_keeps_the_frame_it_is_handed;
+#[path = "a_swept_arcs_walls_hold_one_column_of_weights.rs"]
+mod a_swept_arcs_walls_hold_one_column_of_weights;
 #[path = "a_swept_cusp_is_legal_at_rest.rs"]
 mod a_swept_cusp_is_legal_at_rest;
 #[path = "a_tangent_arc_at_other_boolean_vertices.rs"]
@@ -487,6 +489,8 @@ mod a_wall_beside_a_pinched_cap;
 mod a_wall_drilled_through_its_seam;
 #[path = "a_wall_in_two_stretches_is_cut_as_one.rs"]
 mod a_wall_in_two_stretches_is_cut_as_one;
+#[path = "a_wall_over_wide_weights_is_read.rs"]
+mod a_wall_over_wide_weights_is_read;
 #[path = "a_wall_row_read_in_band_takes_the_lane_a_miss_takes.rs"]
 mod a_wall_row_read_in_band_takes_the_lane_a_miss_takes;
 #[path = "a_wall_seam_takes_the_column_it_lies_on.rs"]
@@ -527,6 +531,8 @@ mod an_edge_join_over_a_box_joins_by_what_its_witness_joins_by;
 mod an_edge_on_a_ruling_lying_in_its_own_face;
 #[path = "an_edge_running_past_a_face_reads_its_crossings.rs"]
 mod an_edge_running_past_a_face_reads_its_crossings;
+#[path = "an_edges_record_follows_a_parted_face.rs"]
+mod an_edges_record_follows_a_parted_face;
 #[path = "an_ellipse_arc_centred_on_its_axis_revolves_to_a_spheroid.rs"]
 mod an_ellipse_arc_centred_on_its_axis_revolves_to_a_spheroid;
 #[path = "an_ellipse_arc_refuses_every_sweep_as_unbuilt.rs"]
