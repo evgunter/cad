@@ -1,6 +1,6 @@
 A split no longer cuts a corner by a direction of its own. A corner of half a turn or more is read whole, from its own two edges.
 
-This is the first part of step 3 of the design in PR 11819. It stands on PR 11877.
+This is the first part of step 3 of the design in PR 11819. It builds on PR 11877, which is merged.
 
 ## What was wrong
 
@@ -26,7 +26,7 @@ A face has a corner at a vertex: the directions between two of its edges. The sp
 
 ## Measured
 
-Against PR 11877's head, 5c43756ba3b.
+Against PR 11877 before its last fixes, 5c43756ba3b. The splits were counted on 065c7aef3f0, before main was merged for the last time; the other two on the code one step before that.
 
 | | Drawn | Differ |
 |---|---|---|
@@ -56,18 +56,16 @@ Mutants, each red: a reflex corner read as under half a turn; a straight corner'
 
 ## Runs
 
-Hosted, fast sets, on this head (main fa41d1ce43d in it):
-- `geom-core` + `geom-brep` + `topo`, 13,909 tests: no red at the default ε and at the least. At 1e-6 the same crates had none two commits earlier.
-- `sweep`, `editor-core`, `mesh`, `pncad`, `step-export`, `step-import`, `stl`, `verbs`, 8,651 tests: no red at the default and at 1e-6. At the least ε, two commits earlier, one: `large_turned_balls_are_read_at_their_own_radius`, which is red alone on main too (PR 11958's row).
-- `viewer` + `pncad-py`, 1,833 tests: no red at the default. Not run at the other two.
+Hosted, fast sets, on this head, main with PR 11877 in it:
+- `geom-core` + `geom-brep` + `topo`, 13,955 tests: no red at the default ε and at the least.
+- `sweep`, `editor-core`, `mesh`, `pncad`, `step-export`, `step-import`, `stl`, `verbs`, 8,661 tests: no red at the default.
+- `viewer` + `pncad-py`, 1,833 tests: no red at the default.
 
-The two commits between moved `corner_pass` to the crate root, put a band and a lever through their doors, and made the join's branch above a refusal.
+At 1e-6 the first group ran green on 89f5c83be4e and the second on 065c7aef3f0. At the least ε the second ran on 89f5c83be4e with one red, `large_turned_balls_are_read_at_their_own_radius`, which is red alone on main too and has its row. `viewer` and `pncad-py` ran at the default alone.
 
-Here:
-- The new and edited rows, alone, at 1e-9, 1e-6 and 1.37e-12: pass. Three take over 0.25 s and are in the slow set.
-- The gates, clippy on `geom-brep`, `topo` and `sweep`, and `doc-gate.sh --workspace-pass`: pass.
+Here: the 15 new and edited rows at the default ε on this head, and at 1e-6 and 1.37e-12 before the last merges; clippy on `geom-brep`, `topo` and `sweep`; the gates. The workspace doc pass ran on 065c7aef3f0.
 
-The slow sets of `sweep` and of `topo`'s split, section, star and cone rows are queued on the head two commits earlier, and have not run yet.
+**The slow sets have not run.** `sweep`'s, and `topo`'s split, section, star and cone rows, are queued on 89f5c83be4e.
 
 ## Tracker and design pages
 
