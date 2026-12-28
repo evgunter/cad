@@ -18,13 +18,8 @@ use topo::splitting::{SplitError, SplitPart, SplitReduceError};
 use topo::test_support as fx;
 use topo::{AtRestPolicy, Body};
 
-/// The prism 1 m high over `corners`, and the plane through the top's first
-/// corner that its top stands `lean · (x, y)` over.
-fn posed<T: Decide + AtRestPolicy>(
-    corners: &[[T; 2]],
-    lean: [T; 2],
-    sign: f64,
-) -> (T::Finished, topo::SplitPlane<T>) {
+/// The prism over `corners`, `height` high.
+fn prism<T: Decide + AtRestPolicy>(corners: &[[T; 2]], height: f64) -> T::Finished {
     let (tol, k) = (Tol::witness(), T::from_f64);
     let names: Vec<(f64, f64)> = (0..corners.len()).map(|i| (i as f64, 0.0)).collect();
     let mut body = Body::<T>::new();
@@ -33,12 +28,23 @@ fn posed<T: Decide + AtRestPolicy>(
         Point3::new(x, y, k(z))
     };
     let faces = fx::FaceGeometry::Certified;
-    fx::prism_ops(&mut body, &names, (0.0, 1.0), map, faces, tol);
+    fx::prism_ops(&mut body, &names, (0.0, height), map, faces, tol);
     fx::describe_as_intersections(&mut body, tol);
+    fx::finished("a prism", body, tol)
+}
+
+/// The prism 1 m high over `corners`, and the plane through the top's first
+/// corner that its top stands `lean · (x, y)` over.
+fn posed<T: Decide + AtRestPolicy>(
+    corners: &[[T; 2]],
+    lean: [T; 2],
+    sign: f64,
+) -> (T::Finished, topo::SplitPlane<T>) {
+    let (tol, k) = (Tol::witness(), T::from_f64);
     let [x, y] = corners[0];
     let normal = Vec3::new(lean[0], lean[1], k(1.0)) * k(sign);
     let plane = fx::split_plane(Point3::new(x, y, k(1.0)), normal, tol);
-    (fx::finished("a prism", body, tol), plane)
+    (prism(corners, 1.0), plane)
 }
 
 /// The volume over the plane of a top whose corners stand at `heights`: the
@@ -213,8 +219,8 @@ fn a_short_side_reads_alike_on_either_side_of_another_cut() {
     }
 }
 
-/// **A short side that lies along the plane's own line is taken along it.** An L whose
-/// inner corner has a side a millimetre long, cut by the plane of the wall there,
+/// **A short side that lies along the plane's own line is taken along it.** An L a
+/// millimetre high whose inner corner has a side as short, cut by the plane of the wall there,
 /// turned about the corner's upright edge by some of the band's zeros a metre: at
 /// the top's reach the side's direction is well off the plane, and its end a
 /// thousandth of that off the line that the plane cuts the top along.
@@ -229,7 +235,7 @@ fn a_short_side_along_the_planes_line_is_taken_along_it() {
         [0.001, 1.0],
         [0.0, 1.0],
     ];
-    let (body, _) = posed::<f64>(&corners, [0.0, 0.0], 1.0);
+    let body = prism::<f64>(&corners, 1e-3);
     for turn in [-30.0, -9.0, 9.0, 30.0] {
         for sign in [1.0, -1.0] {
             let normal = Vec3::new(turn * tol.eps(), 1.0, 0.0).normalize() * sign;
@@ -238,12 +244,12 @@ fn a_short_side_along_the_planes_line_is_taken_along_it() {
             let split = split.unwrap_or_else(|e| panic!("turned {turn}, {sign}: {e:?}"));
             let (above, below) = (volume(&split.above), volume(&split.below));
             let want = if sign > 0.0 {
-                [4.0, 2.001]
+                [4e-3, 2.001e-3]
             } else {
-                [2.001, 4.0]
+                [2.001e-3, 4e-3]
             };
             assert!(
-                (above - want[0]).abs() < 1e-4 && (below - want[1]).abs() < 1e-4,
+                (above - want[0]).abs() < 1e-7 && (below - want[1]).abs() < 1e-7,
                 "turned {turn}, {sign}: {above} and {below}"
             );
         }
