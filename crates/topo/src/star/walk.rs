@@ -93,13 +93,14 @@ impl<T: Decide> Divider<T> {
         n: Option<Vec3<T>>,
         (reach, run): (DividerReach<T>, Option<geom_brep::LeverBounds<T>>),
     ) -> Self {
-        crate::bound_side::probe_note(dir, n);
+        let section = match n {
+            Some(n) => sector.bend.section(dir, n).map(|a| n * a),
+            None => Some(Vec3::zero()),
+        };
+        crate::bound_side::probe_note(dir, sector.seam.length(), section, n);
         Self {
             seam: sector.seam,
-            section: match n {
-                Some(n) => sector.bend.section(dir, n).map(|a| n * a),
-                None => Some(Vec3::zero()),
-            },
+            section,
             reach,
             placed,
             run,
