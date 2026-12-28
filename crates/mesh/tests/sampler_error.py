@@ -7,8 +7,8 @@ its own tens of operations. So a comparison of a sample against a bound has
 to widen the SAMPLE's side, and the size of that widening is a measurement
 nobody had taken — `crates/mesh/src/nurbs_cert.rs`'s `SAMPLER_ULPS = 64` is
 a house figure, and two work rows ask for the real one
-(`work/props/the-samplers-own-error-has-three-spellings-and-no-home`,
-`work/chord/soundness-sweep-allowance-is-fifty-times-the-measured-sampler-error`).
+(`work/scalar/the-samplers-own-error-has-three-spellings-and-no-home`,
+`work/tesslane/soundness-sweep-allowance-is-fifty-times-the-measured-sampler-error`).
 
 This script takes it. It reads the dump that
 `nurbs_cert::tests::sampler_error_dump` prints — per trial, a bilinear

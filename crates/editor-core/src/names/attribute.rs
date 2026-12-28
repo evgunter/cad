@@ -106,6 +106,8 @@ pub enum CarriedAs<'a> {
     Member(&'a super::role::MemberAt),
     /// Shortened where a blend band's trimline cut it.
     Cut,
+    /// Copied by the node that marks it.
+    Copy,
 }
 
 /// Read the outermost segment's verdict — the whole classification,
@@ -125,6 +127,7 @@ pub fn origin(seg: &RoleSeg) -> SegOrigin<'_> {
         RoleSeg::OnToolVertex { of } => SegOrigin::Carried(of, CarriedAs::ToolCopy),
         RoleSeg::Member { of, at } => SegOrigin::Carried(of, CarriedAs::Member(at)),
         RoleSeg::BandCut(of) => SegOrigin::Carried(of, CarriedAs::Cut),
+        RoleSeg::Copy(of) => SegOrigin::Carried(of, CarriedAs::Copy),
 
         // Minted here. The names these carry are the entities the op
         // worked AGAINST — a blend's source edge, a seam's two

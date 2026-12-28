@@ -60,6 +60,7 @@ use crate::predicate::Sign;
 /// at it is not offered (`ladder`'s growth guard), which costs the
 /// instrument cancellations it would have found on the attempts' later
 /// margins, never a report it should not make.
+// work-bound: cap — the attempt is not offered again, and the instrument reports fewer contradictions
 const INSTRUMENT_RETRY_FORMS: usize = 20_000;
 
 /// **What contradicted what.**

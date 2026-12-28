@@ -412,7 +412,7 @@ fn r1_probe_plane_cylinder_gap_row_is_scale_covariant() {
         Err(TangentLocusError::Escalated(d)) => {
             assert_eq!(
                 d.predicate,
-                Some(geom_brep::SectionPoseRead::PlaneCylinderGap.erased()),
+                geom_brep::SectionPoseRead::PlaneCylinderGap.erased(),
                 "the gap row escalates"
             );
         }

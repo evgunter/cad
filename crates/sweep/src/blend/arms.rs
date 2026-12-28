@@ -200,8 +200,8 @@ pub enum BandRecord<T: Real> {
     Frustum {
         /// Its frame: the apex and the axis.
         frame: geom::Frame<T>,
-        /// Its half-angle.
-        half_angle: T,
+        /// Its slope, a number until the mint.
+        slope: T,
     },
     /// The chamfer's cylinder between two feet at one distance from the
     /// axis.
@@ -323,9 +323,9 @@ pub(crate) fn ball_radius<T: geom_core::Decide>(
     })
 }
 
-/// **The premise a frustum's mint stands on** ([`Unminted::HalfAngle`]).
-pub(crate) const FRUSTUM_DECIDED_A_CONE: &str = "a chamfer frustum's half-angle is none, on two \
-     feet decided apart both along the axis and off it";
+/// **The premise a frustum's mint stands on** ([`Unminted::Slope`]).
+pub(crate) const FRUSTUM_DECIDED_A_CONE: &str = "a chamfer frustum's slope is none, on two feet \
+     decided apart both along the axis and off it";
 
 /// **A mixed corner's torus's ring**: the tube `r`, the ball's radius,
 /// and the ring half, which is that radius again: `R = r + r`, then the
@@ -423,12 +423,12 @@ pub enum Unminted {
     /// A size the battery passed is no size: a trim circle's radius past
     /// the float range, or exactly zero.
     Size(ArmRefusal),
-    /// A frustum's half-angle is none ([`geom::HalfAngle::new`]): its
+    /// A frustum's slope is none ([`geom::ConeSlope::new`]): its
     /// generator runs along the axis or square to it. The battery decides
     /// the feet apart both ways before it asks for a cone
     /// ([`RevolvedForm`]), so only a record no battery passed reaches the
     /// mint with one: a kernel defect ([`FRUSTUM_DECIDED_A_CONE`]).
-    HalfAngle(geom::HalfAngleRefusal),
+    Slope(geom::ConeSlopeRefusal),
 }
 
 /// **A link's arm once predicate 3 has decided it**. Its band holds
@@ -495,8 +495,8 @@ pub enum RegularBand<T: Real> {
     Frustum {
         /// The cone's frame.
         frame: geom::Frame<T>,
-        /// The generator's angle from the axis.
-        half_angle: T,
+        /// The generator's slope off the axis.
+        slope: T,
     },
     /// The chamfer's cylinder.
     Drum {
@@ -629,7 +629,7 @@ impl<T: Real> ArmRecord<T> {
     pub fn ruled(self) -> Option<Regulated<T>> {
         let regular = match self.band {
             BandRecord::Strip { frame } => RegularBand::Strip { frame },
-            BandRecord::Frustum { frame, half_angle } => RegularBand::Frustum { frame, half_angle },
+            BandRecord::Frustum { frame, slope } => RegularBand::Frustum { frame, slope },
             BandRecord::Drum { frame, radius } => RegularBand::Drum { frame, radius },
             BandRecord::Torus { .. } | BandRecord::Cylinder { .. } => return None,
         };
@@ -654,9 +654,9 @@ impl<T: Real> Banded<T> for Regulated<T> {
                 tube: ring.tube(),
             },
             RegularBand::Strip { frame } => BandRecord::Strip { frame: *frame },
-            RegularBand::Frustum { frame, half_angle } => BandRecord::Frustum {
+            RegularBand::Frustum { frame, slope } => BandRecord::Frustum {
                 frame: *frame,
-                half_angle: *half_angle,
+                slope: *slope,
             },
             RegularBand::Drum { frame, radius } => BandRecord::Drum {
                 frame: *frame,
@@ -678,7 +678,7 @@ impl<T: Real> Regulated<T> {
     /// # Errors
     ///
     /// [`Unminted::Size`] for a trim circle whose radius is no size;
-    /// [`Unminted::HalfAngle`] for a frustum whose half-angle is none.
+    /// [`Unminted::Slope`] for a frustum whose slope is none.
     pub fn mint(self) -> Result<EdgeBlend<T>, Unminted> {
         let record = ArmRecord {
             band: self.band(),
@@ -694,10 +694,10 @@ impl<T: Real> Regulated<T> {
                 Surface::Cylinder { frame, radius }
             }
             RegularBand::Strip { frame } => Surface::Plane { frame },
-            RegularBand::Frustum { frame, half_angle } => Surface::Cone {
+            RegularBand::Frustum { frame, slope } => Surface::Cone(geom::Cone::at_apex(
                 frame,
-                half_angle: geom::HalfAngle::new(half_angle).map_err(Unminted::HalfAngle)?,
-            },
+                geom::ConeSlope::new(slope).map_err(Unminted::Slope)?,
+            )),
         };
         let trim = |t: TrimRecord<T>| t.curve.mint().map(|c| (c, t.setback));
         Ok(EdgeBlend {
@@ -772,12 +772,38 @@ impl<T: Real> BallSection<T> {
                 let radial = perp_unit(p - center, frame.axis_unit());
                 Some(Self {
                     centre: center + radial * spine,
-                    normal: geom_core::UnitVec3::squared(axis.cross(radial)),
+                    normal: geom_core::UnitVec3::along(axis.cross(radial)),
                     radius: tube.get(),
                 })
             }
             BandRecord::Strip { .. } | BandRecord::Frustum { .. } | BandRecord::Drum { .. } => None,
         }
+    }
+}
+
+/// **How a band about a circular rim stands at a point `p` of the rim**:
+/// the rim's unit tangent there, normal to the plane through `p` and the
+/// axis, and the ball's circle in that plane, `None` for a chamfer's band,
+/// whose section there is a generator.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct RimStation<T: Real> {
+    pub(crate) tangent: geom_core::UnitVec3<T>,
+    pub(crate) ball: Option<BallSection<T>>,
+}
+
+impl<T: Real> RimStation<T> {
+    /// `None` for a band about a straight spine. The axis is read off a trim,
+    /// which every band about one has a circle for: a plane band's record
+    /// is a straight strip's too.
+    pub(crate) fn of(blend: &impl Banded<T>, p: Point3<T>) -> Option<Self> {
+        let TrimShape::Circle { frame, .. } = &blend.trims(true).0.curve else {
+            return None;
+        };
+        let radial = perp_unit(p - frame.origin(), frame.axis_unit());
+        Some(Self {
+            tangent: geom_core::UnitVec3::along(frame.axis().cross(radial)),
+            ball: BallSection::of(&blend.band(), p),
+        })
     }
 }
 
@@ -1786,7 +1812,7 @@ impl<T: Real> Meridian<T> {
     /// The sheet's radial unit at the rim.
     #[must_use]
     pub fn radial(&self) -> Vec3<T> {
-        self.frame.u().get()
+        self.frame.linear().c0
     }
 
     /// The sheet's frame placed at `origin`: a surface of revolution
@@ -1859,11 +1885,9 @@ impl<T: Real> Meridian<T> {
             // ω — which nappe the rim sits on, read off the apex by sign
             // alone (a sign the apex's own placement round-off cannot
             // move).
-            Surface::Cone {
-                frame, half_angle, ..
-            } => {
-                let (apex, axis) = (frame.origin(), frame.axis());
-                let (sin_a, cos_a) = half_angle.sin_cos();
+            Surface::Cone(cone) => {
+                let (apex, axis) = (cone.apex(), cone.axis());
+                let (sin_a, cos_a) = cone.slope().sin_cos();
                 let nappe =
                     // copysign-mint: asked — the cone nappe the rim sits on, read off the apex by
                     // sign alone
@@ -2420,8 +2444,9 @@ pub enum RevolvedForm<T: Real> {
 ///
 /// Both feet lie in the meridian sheet, so the band's generator is the
 /// segment between them. A cone's apex is where that segment's line
-/// meets the axis, its half-angle the generator's angle to the axis, and
-/// its axis is signed so the feet lie on the `v > 0` nappe. A plane's or
+/// meets the axis, its slope the generator's run off the axis over its
+/// rise along it, and its axis is signed so the feet lie on the `v > 0`
+/// nappe. A plane's or
 /// a cylinder's frame is the sheet's own, on the axis midway between the
 /// feet. Exact, nothing fitted; which of the three it is is the
 /// caller's, decided.
@@ -2471,9 +2496,7 @@ pub fn coaxial_chamfer<T: Real>(
             let frame = RigidMotion::select_le_zero(below, at, at.reversed());
             BandRecord::Frustum {
                 frame: geom::Frame::of_motion(&frame),
-                // atan2: upper-half — the generator's steepness off its axis, both arguments
-                // magnitudes, so the read lies clear of the cut
-                half_angle: g_r.abs().atan2(g_z.abs()),
+                slope: g_r.abs() / g_z.abs(),
             }
         }
     };

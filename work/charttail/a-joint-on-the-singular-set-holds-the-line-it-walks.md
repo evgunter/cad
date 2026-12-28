@@ -136,3 +136,10 @@ code that makes it true**: a joint that walks a singular line of the chart
 (two, round a net's corner) holds it, recorded with its element, and is a
 side of the loop along it; each image's corner there is on that line, at
 the image's own coordinate along it.
+
+## Read 2026-12-26 (nothing run)
+
+Not built yet, and the readers that this unit removes are all still there: `on_their_rows`, `singular_vertices` and `CollapsedSides` in `crates/mesh/src/trimmed.rs`, `AnalyticRow::is_singular` in `chart_table.rs`, `trim_rectangle` and `joint_defect` in `crates/topo/src/props/quad_lane.rs`. `topo::joint::JointElement` is still `(pub Deck)`.
+The label's type exists already as a private one: `enum SideWalk` in `crates/topo/src/pcurves/decision.rs`, so the unit widens what `decide_joint` stores.
+EMBED's record is not in the crates under the names given above: no `JointWhole` in the `src` of `topo`, `mesh`, `geom-brep` or `sweep`, and no `Lift::joints`. The only near name, `LoopJointKind` in `loop_joints.rs`, has `Tangent` and `Corner` among its kinds and describes another thing. `Lift::joint_point` (`pcurves/lift.rs`) is there.
+`singular_ends` is two functions, one in `pcurves/decision.rs` and one in `injective.rs`, so the follow-on that names it has two sites.

@@ -19,9 +19,8 @@ that no later step can mend are therefore said late:
   `validate` asks it of whole loops, so it is said once the outline
   closes (`crates/editor-core/tests/review_outline_held_2.rs`,
   `an_open_chain_that_crosses_itself_is_refused_at_its_close`).
-- **A fillet, or an arc onto a point, waits for a side that cannot be**:
-  a fillet between two headings along one line, or an arc onto the point
-  it starts at. It is said once that side is written.
+- **A fillet waits for a side that cannot be**: one between two headings
+  along one line. It is said once that side is written.
 
 ## Wanted
 

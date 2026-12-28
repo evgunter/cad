@@ -21,7 +21,9 @@
 
 test_utils::gated_to![
     "crates/geom-brep/src/intersect.rs",
-    "crates/geom-brep/tests/shared/"
+    "crates/geom-brep/tests/shared/",
+    "crates/geom/src/surfaces/cone_slope.rs",
+    "crates/geom-core/src/exact.rs",
 ];
 
 use crate::shared::surf::at_apex;
@@ -43,10 +45,10 @@ struct Pose {
 
 impl Pose {
     fn cone(&self) -> Surface<f64> {
-        Surface::Cone {
-            frame: geom::Frame::new(self.apex, self.axis, self.u_ref),
-            half_angle: geom::HalfAngle::fixture(self.alpha),
-        }
+        Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(self.apex, self.axis, self.u_ref),
+            geom::ConeSlope::fixture_half_angle(self.alpha),
+        ))
     }
 
     /// The plane with `(apex − origin)·normal = gap`.
@@ -655,7 +657,7 @@ fn a_bound_inside_the_band_escalates() {
     for bands in [1.5, 0.95 * k] {
         for (label, apex, _, got) in at_the_edge(bands) {
             assert!(
-                matches!(&got, Err(SectionError::ApexStandOff(d)) if d.predicate == Some(apex.row())),
+                matches!(&got, Err(SectionError::ApexStandOff(d)) if d.predicate == apex.row()),
                 "{label}: escalates on {}, got {got:?}",
                 apex.row()
             );

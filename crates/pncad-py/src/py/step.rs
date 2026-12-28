@@ -68,6 +68,28 @@ impl SectionId {
     }
 }
 
+/// The minted id of a strut of a loft's match: what the names of the
+/// parts at a strut that ends within a side spell, what `Doc.strut_ids`
+/// answers and what `DocEdit.set_loft_sections` keeps a strut by.
+#[pyclass(frozen, module = "pncad", from_py_object)]
+#[derive(Clone, Copy)]
+pub(crate) struct StrutId(pub(crate) d::StrutId);
+
+#[pymethods]
+impl StrutId {
+    fn __repr__(&self) -> String {
+        format!("StrutId({})", self.0.full())
+    }
+
+    fn __eq__(&self, other: &Self) -> bool {
+        self.0 == other.0
+    }
+
+    fn __hash__(&self) -> u64 {
+        self.0.0.digest()
+    }
+}
+
 /// **Which of its step's pieces a piece is**: `Role.Leg`,
 /// `Role.RunIn`, `Role.Arc`, `Role.RunOut`, or `Role.piece(k)` on a
 /// carrier form.
@@ -499,6 +521,7 @@ fn install_accessors(py: Python<'_>) -> PyResult<()> {
 pub(crate) fn register(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<StepId>()?;
     m.add_class::<SectionId>()?;
+    m.add_class::<StrutId>()?;
     m.add_class::<Role>()?;
     m.add_class::<Piece>()?;
     m.add_class::<AuthoredStep>()?;

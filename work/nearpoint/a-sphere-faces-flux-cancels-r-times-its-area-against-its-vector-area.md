@@ -2,10 +2,11 @@
 id: a-sphere-faces-flux-cancels-r-times-its-area-against-its-vector-area
 kind: issue
 title: A sphere face's closed-form flux cancels R·Area against c·A⃗ by h/R, and its area's level difference cancels near a pole, so a thin cap's volume reads wrong and its certified enclosure straddles zero
-status: open
+status: closed
 opened: 2026-10-10
 priority: P1
 cost: M
+closed: 2026-12-25
 ---
 
 

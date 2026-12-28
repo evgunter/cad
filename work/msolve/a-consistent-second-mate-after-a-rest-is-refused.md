@@ -2,11 +2,11 @@
 id: a-consistent-second-mate-after-a-rest-is-refused
 kind: issue
 title: a consistent second mate after a rest is refused, so a corner cannot be aligned incrementally
-status: open
+status: closed
 opened: 2026-10-31
 priority: P1
-design: true
 cost: H
+closed: 2026-12-24
 ---
 
 
@@ -72,3 +72,17 @@ with a point, and not two planes.
 What worked was one mate and typed slides. A frame mate on two corners was
 used for the pin, and not tried here. A person setting a bracket on a plate
 meets this at their second mate.
+
+## Decided
+
+The refusal stays, and the second step makes the first mate finer. The
+equation that the two mates share says that the bracket's angle between
+foot and side is the plate's between top and side. That is a fact of the
+two shapes and not of where the copy stands, so a mate that held it would
+be a check. The flag kind (`flag-and-pivot-pose-kinds`, PR 5555) holds the
+five equations that place the copy, and no sixth. The finding's "no kind
+says it" is out of date since then.
+
+Built by `flag-and-pivot-pose-kinds`,
+`a-pivot-and-a-frame-are-built-by-a-cut` and
+`a-second-pair-of-picks-makes-the-mate-finer`.

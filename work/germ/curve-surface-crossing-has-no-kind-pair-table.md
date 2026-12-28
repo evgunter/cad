@@ -90,3 +90,19 @@ was never set on this row; the U0 PR settled the shape.
 
 `implicit::conic_residual_extremes` (named above as a runtime fallback) is deleted by `oneround/dead-doors` (PR 8987), with no production caller; the conic's clearance is `curve_face::pose`'s.
 - **2026-12-13** (from BOXFINISH's storing door, `the-storing-door-admits-at-a-dual-on-the-value-channel`): `docs/GERM-CROSSING-U4-SPEC.md` says of a dual's proposal "the base build's candidate and bracket, bit for bit" and "the base build made that finding (DL5.3)". Both predate that unit: a dual's proposal is its own search's, which decides on the value channel and so closes on the base search's candidate and bracket; and the dual's storing door hands it, on the value channel, to the base scalar's own admitting side, which makes the finding in the same build (`crates/geom-brep/src/curve_face/store.rs` module docs). For U4's next touch of the spec.
+
+## Read 2026-12-26 (nothing run)
+
+What the list under "What" still describes on main:
+
+- `wall_crossing` (`boolean/reduce.rs`) is now one call of
+  `curve_face::cross`, read by `span_verdict`. Its two `_ => Unsettled` arms
+  are gone. `conic_clearance` and `conic_plane_candidates` no longer exist.
+- `census::point::edge_face` and `ring_path::plane_roots` both read
+  `curve_face::cross`, so neither is a separate circle × plane solver now.
+- `sphere_region::ray_roots` is gone by that name; where its reading went was
+  not looked for.
+- Still a second reader: `topo::solid_contain` calls `line_torus_roots`
+  directly in two places, not through `cross`.
+- Next step: re-list "What" from main before the next stage is sized. The
+  `pcurve_cache` incidence and `apply_cut_ins` entries were not checked.

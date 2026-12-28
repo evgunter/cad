@@ -27,3 +27,14 @@ The star's one germ order (`star/order.rs`, `order_sine`) reads every side and t
 
 Before the doctrine is revisited, measure whether any real body reaches a far-apart leaned pair: two germs that read zero leaned while their bare sine is definite, at the split's `section_chords`, the pierce ring's `vtxfac::germ_order` or the vertex–vertex corner order (`insert::strut_order`, `walks_after`). Where one does, record what the second-order tie decides there, and whether the build it gives is right against an independent oracle. Then decide whether the doctrine needs a far-apart arm, and what it would read.
 
+
+## Read 2026-12-26 (nothing run)
+
+Is the doctrine still as described? Yes. `order_sine`
+(`crates/topo/src/star/order.rs`) levers the sine by `leaned` (the smaller
+lean) and never reads the bare sine beside it; a Zero goes on as
+`Turn::Along`, and `before` hands it to the caller's `tie`. `OrderFault` is
+gone: refusals are `OrderRefusal`, and the pin
+`germs_far_apart_on_steep_face_lines_refuse_as_coincident` is still in that
+file. For the measurement owed, `order_sine` is the one place where a probe
+sees both the leaned and the bare reading, for sides and for turns.
