@@ -396,9 +396,10 @@ jobs:
           (cd benches && cargo fmt --all --check)
       - name: clippy (--all-features)
         if: needs.filter.outputs.run_build == 'true'
-        # An explicit shell runs the block with `pipefail`. No pass's exit
-        # code is carried by hand: `errexit` reads each, `xargs` those of the
-        # two it runs at once, and the trap prints what went to a file.
+        # An explicit shell runs the block with `pipefail`. No clippy pass's
+        # exit code is carried by hand: `errexit` reads each, `xargs` those of
+        # the two it runs at once, and the trap prints what went to a file.
+        # rustdoc's goes to a file, for the next step.
         shell: bash
         env:
           TIER: ${{ needs.filter.outputs.tier }}
@@ -449,13 +450,19 @@ jobs:
           # The second is the forced report at default features. With the one
           # above it is what a library or binary compiles outside a test.
           #
-          # The third is the next step's, begun here because rustdoc reads
-          # the check that the first pass left in `target`: the arguments it
-          # names are that pass's, and any others would check every library
-          # again. The next step prints its output and takes its exit code.
+          # The third is the next step's, begun here because rustdoc can read
+          # the check that the first pass left in `target`, given that pass's
+          # arguments (CHECKED). Without `topo` in the scope it cannot:
+          # `--all-features` does not reach topo then, and every crate above
+          # it is checked with other features, so rustdoc makes its own check.
+          # The next step prints the output and takes the exit code.
+          export CHECKED=
+          case " $SCOPE " in
+            *" --workspace "* | *" -p topo "*) CHECKED="-D warnings --force-warn clippy::disallowed_methods" ;;
+          esac
           xargs -d '\n' -P 3 -I{} bash -c {} <<'PASSES'
           cargo clippy $SCOPE --target-dir "$GATING" --lib --bins --all-features -- -D warnings
-          scripts/doc-gate.sh --workspace-pass --skip-viewer-toolkit --checked-by-clippy "-D warnings --force-warn clippy::disallowed_methods" --viewer-target-dir "$VIEWER_DOC" > "$RUNNER_TEMP/doc-gate.log" 2>&1; echo "$?" > "$RUNNER_TEMP/doc-gate.status"
+          scripts/doc-gate.sh --workspace-pass --skip-viewer-toolkit --checked-by-clippy "$CHECKED" --viewer-target-dir "$VIEWER_DOC" > "$RUNNER_TEMP/doc-gate.log" 2>&1; echo "$?" > "$RUNNER_TEMP/doc-gate.status"
           cargo clippy $SCOPE --target-dir "$DEFAULTS" --lib --bins --message-format=json -- --force-warn clippy::disallowed_methods >> "$LIBRARIES"
           PASSES
           # The censuses of the forced reports; each script says what it

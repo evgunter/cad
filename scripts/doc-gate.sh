@@ -600,21 +600,24 @@ workspace_manifests() {
 # it can document the last. Under clippy's own wrapper and arguments those
 # units are the ones in the target directory. What rustdoc itself is given
 # does not change. `CLIPPY_ARGS` and its separator are `cargo clippy`'s
-# private spelling: if either moves, cargo checks the members again and
-# this pass is slower and reads the same (the self-test holds it). Clippy's
-# stored reports replay with the units, so what is printed is the errors.
+# private spelling (the self-test holds it). A member whose arguments or
+# features are not clippy's is checked again here, and LINTED: this pass is
+# then slower, and a clippy error in one member stops the crates above it
+# from being documented. It is red either way. Clippy's stored reports
+# replay with the units, so what is printed is the errors.
 doc_cargo() {
   local lints=$1; shift
+  local -a doc=(cargo doc --no-deps --document-private-items --keep-going "$@")
   if [ -z "$CHECKED_BY_CLIPPY" ]; then
-    RUSTDOCFLAGS="$lints" cargo doc --no-deps --document-private-items --keep-going "$@"
+    RUSTDOCFLAGS="$lints" "${doc[@]}"
     return
   fi
   local -a clippy_args
   read -ra clippy_args <<<"$CHECKED_BY_CLIPPY"
   RUSTDOCFLAGS="$lints" RUSTC_WORKSPACE_WRAPPER="$(rustc --print sysroot)/bin/clippy-driver" \
     CLIPPY_ARGS="$(printf '%s__CLIPPY_HACKERY__' "${clippy_args[@]}")" \
-    cargo doc --no-deps --document-private-items --keep-going --message-format=json "$@" \
-    | jq -r 'select(.reason == "compiler-message" and .message.level == "error") | .message.rendered'
+    "${doc[@]}" --message-format=json \
+    | jq -r 'select(.reason == "compiler-message" and (.message.level | startswith("error"))) | .message.rendered'
 }
 
 # One pass, its own diagnosis, and TWO cargo invocations — because
@@ -661,7 +664,7 @@ doc_pass_with() {
   doc_cargo "$lints" ${first[@]+"${first[@]}"} "$@" || rc=1
   [ "${#binaries[@]}" -eq 0 ] \
     || doc_cargo "$lints" --bins --examples "${binaries[@]}" || rc=1
-  [ "$rc" -eq 0 ] || gate_error "$(gate_name): rustdoc rejected $why"
+  [ "$rc" -eq 0 ] || gate_error "$(gate_name): rustdoc rejected $why${CHECKED_BY_CLIPPY:+. A clippy lint above, if there is one, is a crate this pass had to check again}"
   return "$rc"
 }
 
@@ -864,8 +867,8 @@ print_roots() {
   done <<<"$outside"
 }
 
-# Its members' features are not the workspace pass's, so clippy's check of
-# them is not this pass's and it takes none.
+# Its dependencies' features are not the workspace pass's, so clippy's
+# check of them is not this pass's and it takes none.
 viewer_pass() {
   local CHECKED_BY_CLIPPY=
   [ -z "$VIEWER_TARGET_DIR" ] || local -x CARGO_TARGET_DIR=$VIEWER_TARGET_DIR
@@ -1430,10 +1433,17 @@ SELFTEST_CLIPPY_ARGS="-D warnings --force-warn clippy::disallowed_methods"
 # `--checked-by-clippy` buys time and nothing else, so nothing reds when it
 # stops working. A member that depends on another, checked by `cargo
 # clippy`, is documented with no `Checking` line; without the flag there is
-# one, which is what shows the line is there to look for.
+# one, which is what shows the line is there to look for. The lint job must
+# name the arguments its first pass has.
 gate_selftest_takes_clippys_check() {
-  local tmp out self
+  local tmp out self ci
   self=$(abs_path "$0")
+  ci=$(dirname "$self")/../.github/workflows/ci.yml
+  if ! grep -qF -- "--all-targets --all-features --message-format=json -- $SELFTEST_CLIPPY_ARGS > " "$ci" \
+    || ! grep -qF "CHECKED=\"$SELFTEST_CLIPPY_ARGS\"" "$ci"; then
+    printf 'SELFTEST FAILED: the lint job'"'"'s first clippy pass and the arguments it hands this gate as CHECKED are not both "%s", so --checked-by-clippy saves nothing\n' "$SELFTEST_CLIPPY_ARGS" >&2
+    exit 1
+  fi
   tmp=$(mktemp -d)
   gate_plant_clean "$tmp"
   mkdir -p "$tmp/crates/user/src"
@@ -1543,6 +1553,7 @@ gate_selftest() {
   gate_selftest_case --also "no_such_item" "$want" plant_broken_link_in_member
   gate_selftest_case "$want" plant_broken_link_in_member_bin
   gate_selftest_case "$want" plant_broken_link_in_member_example
+  gate_selftest_case "$want" plant_broken_link_on_private_item
   gate_selftest_case "$want" plant_bare_url_in_viewer_member
   gate_selftest_takes_clippys_check
   GATE_SELFTEST_ARGS=()
@@ -1589,6 +1600,11 @@ while [ $# -gt 0 ]; do
   esac
   shift
 done
+if { [ -n "$CHECKED_BY_CLIPPY" ] && [ "$WORKSPACE_PASS" != true ]; } \
+  || { [ -n "$VIEWER_TARGET_DIR" ] && [ "$SKIP_VIEWER_TOOLKIT" != true ]; }; then
+  gate_error "$(gate_name): --checked-by-clippy is for --workspace-pass, and --viewer-target-dir for --skip-viewer-toolkit"
+  exit 1
+fi
 gate_parse_args ${gate_args[@]+"${gate_args[@]}"}
 
 gate_main
