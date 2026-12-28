@@ -2670,9 +2670,9 @@ mod tests {
 
     /// **A ring on the locus covers its turn wherever it starts**, whole or in
     /// arcs, at a member and over a box that moves its start: the side that it
-    /// leaves runs nowhere, and nothing is left open. Red at a member where a
-    /// gap is read with no allowance: the ring's end stands a last bit short
-    /// of its own start.
+    /// leaves runs nowhere, and nothing is left open. Red where a step is read
+    /// at its own place in the turn alone, and where each end is read by its
+    /// own bracket.
     #[test]
     fn a_ring_covers_its_turn_wherever_it_starts() {
         fn nowhere<T: Decide>(start: T, cuts: &[f64]) -> bool {
