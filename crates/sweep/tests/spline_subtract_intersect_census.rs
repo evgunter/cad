@@ -962,7 +962,7 @@ fn needle(h: f64) -> topo::Body<f64> {
 }
 
 /// **A wrong-sense cavity whose every aimed ray is set aside is refused
-/// at the gate** (`work/boxfinish/a-shell-whose-rays-read-nothing-takes-its-role-off-its-own-volume-so-a-wrong-sense-cavity-can-pass-check-10.md`).
+/// at the gate** (the closed row `boxfinish/a-shell-whose-rays-read-nothing-takes-its-role-off-its-own-volume-so-a-wrong-sense-cavity-can-pass-check-10`).
 /// `brick ∖ needle`, the needle [`needle`] `60ε` across, builds a cavity
 /// with sense-false NURBS walls; flipping each back leaves the cavity's
 /// shell wound the wrong way, as in
