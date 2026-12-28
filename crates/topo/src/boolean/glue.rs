@@ -611,7 +611,7 @@ fn touching_nowhere<T: Decide>(
         (Cone, Plane | Cylinder | Cone) | (Plane | Cylinder, Cone) => {
             match geom_brep::may_share_a_ruling(sa, sb, band) {
                 Ok(false) => CandidateRead::Clear,
-                // reader_door: door — an apex in the band is on the record, which names the pair undecided
+                // An apex in the band is on the record, which names the pair undecided.
                 Ok(true) | Err(_) => CandidateRead::Unread,
             }
         }
@@ -999,7 +999,7 @@ mod closure_rows {
 mod touching_nowhere_rows {
     use geom::{Cone, ConeSlope, Frame, Radius, SpheroidRadii, Surface};
     use geom_core::k_stats::{Bracket, CandidateRead, Verdict};
-    use geom_core::{Band, Bounds, Decide, Interval, Point3, Real, Tol, Vec3};
+    use geom_core::{Band, Decide, Interval, Point3, Real, Tol, Vec3};
 
     use CandidateRead::{Clear, Unread};
 
@@ -1047,7 +1047,7 @@ mod touching_nowhere_rows {
     }
 
     /// What is answered of the pair, in both orders alike, and the record.
-    fn read<T: Decide + Bounds>(a: &Surface<T>, b: &Surface<T>) -> (CandidateRead, Vec<Verdict>) {
+    fn read<T: Decide>(a: &Surface<T>, b: &Surface<T>) -> (CandidateRead, Vec<Verdict>) {
         let once = |a, b| {
             let bracket = Bracket::open();
             let read = super::touching_nowhere(a, b, band());
