@@ -2910,3 +2910,5 @@ Since main asks an edge's rest at `f64` (PR 10220), bodies that finish on the ga
 2026-12-28 14:34Z **12028's review is in** (single): approve with fixes, 0 MAJOR, 5 MINOR, 2 NOTE; 599 random notched bodies, none certified past ε. Two valid readings are newly refused: a reflex corner where one face holds most of the slip (embeds with the slips swapped), and a contact whose wide cell has no one bend sign. Both to be mended, or the first filed. The quadric between two spline faces and two bend readers still concede twice: a row. Report beside the brief on `embedgate/review-briefs`.
 
 2026-12-28 14:42Z **Trial merge of 11070 with today's main**: topo's fast set 7,469 of 7,469 at 1e-9; seven small conflicts, one with judgement (`ends_at_other` on main's `arc::first_back`, given 11070's rays). 11499 merges on top with one small conflict and type-checks. Both kept on our own branches; CENSUSREAD's are untouched until Ev answers.
+
+2026-12-28 14:45Z **PR 10464 merged into main** (d9d1190aedf), hosted kernel run read and compiled with main 501200d73bc.
