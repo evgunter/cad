@@ -3056,3 +3056,5 @@ Since main asks an edge's rest at `f64` (PR 10220), bodies that finish on the ga
 2026-12-28 19:46Z **PR 12038**: the joint list's push read and accepted (e82c197d3ef), experiment row added (3adc48e7805), merges on its kernel job. Before that: I read the change the lane made to R1's random search (a height off a steep rim taken for a distance), and the lane runs the slow refusal rows. CANAL has started another cloud lane, so no session place is free on the account.
 
 2026-12-28 19:47Z **PR 12045**: the second review is in; the first still runs, and the joint list waits for it and the blind coding.
+
+2026-12-28 19:50Z **PR 12045: both reviews in, APPROVE-WITH-FIXES twice; one MAJOR, found by one of them.** At the least ε, far out and on a flat cone's mirror nappe, a cell of the face is read `Outside`: the door reads the height twice, the second time of a point on the wrong nappe. Main has it past the band. Ruled: the nappe is decided once, of the query's own point, and refuses where undecided. Coded blind (6 findings, 2 in both); nine points sent; one push, the same reviewer reads it.
