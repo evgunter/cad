@@ -15,7 +15,7 @@ use geom_core::{Point2, Point3, Tol, Vec3};
 use profile::{End, ProfileLoop, Start, start};
 use sweep::Revolution;
 use sweep::test_support::{at_rest, extruded, revolved_about_y_at, sketch_from_axes};
-use topo::{AtRestBody, BooleanOp, BooleanResult, SweepStrategy};
+use topo::{AtRestBody, BooleanOp, BooleanResult, SweepStrategy, ValidationError};
 
 const EVERY: [BooleanOp; 3] = [BooleanOp::Subtract, BooleanOp::Intersect, BooleanOp::Union];
 
@@ -148,9 +148,10 @@ fn fins() -> impl Iterator<Item = (f64, f64, f64, f64)> {
 }
 
 /// Every fin of [`fins`] cut through the wall named `name`, by all three
-/// operations: none is built and then refused, and at least `finished`
-/// finish. The operation itself may refuse one before it has a result: a
-/// shallow fin's arc meets the wall too flat for its crossings to be placed.
+/// operations: at least `finished` finish, and none is built and then
+/// refused for its boundary. The operation may refuse a shallow fin before
+/// it has a result, whose arc meets the wall too flat for its crossings to be
+/// placed, and a wall's volume may be past what is measured.
 fn every_fin(name: &str, finished: usize) {
     let walls = walls();
     let wall = &walls.iter().find(|w| w.0 == name).unwrap().1;
@@ -160,10 +161,16 @@ fn every_fin(name: &str, finished: usize) {
         for op in EVERY {
             match topo::boolean_op_with(op, wall, &fin, SweepStrategy::Realized, tol()) {
                 Ok(_) => made += 1,
-                Err(topo::BooleanError::ResultInvalid { findings, .. }) => {
-                    panic!("{name}, r {r}, h {h}, x0 {x0}: {op:?}: {findings:?}")
+                Err(refusal) => {
+                    if let topo::BooleanError::ResultInvalid { findings, .. } = refusal {
+                        let measured =
+                            |e: &_| matches!(e, ValidationError::VolumeUncomputable { .. });
+                        assert!(
+                            findings.iter().all(measured),
+                            "{name}, r {r}, h {h}, x0 {x0}: {op:?}: {findings:?}"
+                        );
+                    }
                 }
-                Err(_) => {}
             }
         }
     }

@@ -31,13 +31,18 @@ fn side<T: Scalar>(frame: &Frame, a: (f64, f64), b: (f64, f64)) -> EdgeCurveSpec
 }
 
 /// The curve on `face`'s surface through `at` of the shares from 0 to 1, a
-/// spline through 129 of them.
+/// spline through so many of them that it lies on the surface at the run's
+/// tolerance.
 fn drawn<T: Scalar>(
     body: &Body<T>,
     face: FaceKey,
     at: impl Fn(f64) -> Point3<f64>,
 ) -> EdgeCurveSpec<T> {
-    let through: Vec<_> = (0..=128).map(|k| at(f64::from(k) / 128.0)).collect();
+    // A cubic's error falls by the fourth power of its step.
+    let finer = (1e-9 / tol().eps()).powf(0.25).max(1.0).ceil();
+    let n = 256.0 * finer;
+    let shares = core::iter::successors(Some(0.0), |k| (*k < n).then_some(k + 1.0));
+    let through: Vec<_> = shares.map(|k| at(k / n)).collect();
     let curve = geom::NurbsCurve3::interpolate(&through, 3).unwrap();
     EdgeCurveSpec {
         description: geom_brep::EdgeDescriptionSpec::Chart {
@@ -374,6 +379,11 @@ fn a_rim_that_touches_itself_is_no_crossing() {
                 }
                 let mut body = wall.body.clone();
                 plant(&mut body, wall.face, &wall.frame, &rim);
+                println!(
+                    "ALL {} {back} {:?}",
+                    wall.name,
+                    topo::validate_geometric_structural(&body, tol())
+                );
                 found_on(&body, wall.face)
             })
         };

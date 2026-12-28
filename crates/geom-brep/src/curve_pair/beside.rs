@@ -181,7 +181,8 @@ fn stand_apart<T: geom::StoresFoot>(
 /// else, and a point of it within the escalation of the plane is within two
 /// of the end. So the two stand in the band of each other only within three
 /// escalations of the end, whatever the conic's size: beside a rim of a few
-/// eps, no net tells a seam from the rim's far side.
+/// eps, no net tells a seam from the rim's far side. An end of the conic that
+/// is not shared is read past the band all the same (module docs).
 fn leaves_a_plane<T: geom::StoresFoot>(
     a: &Span<'_, T>,
     b: &Span<'_, T>,
@@ -190,12 +191,13 @@ fn leaves_a_plane<T: geom::StoresFoot>(
 ) -> bool {
     let once =
         |on: fn(&(SpanEnd, SpanEnd)) -> SpanEnd| ends.iter().all(|pair| on(pair) == on(&ends[0]));
-    let (line, conic) = match (a.carrier(), b.carrier()) {
-        (Curve3::Line(_), conic) if once(|pair| pair.0) => (a, conic),
-        (conic, Curve3::Line(_)) if once(|pair| pair.1) => (b, conic),
+    type On = fn(&(SpanEnd, SpanEnd)) -> SpanEnd;
+    let (line, conic, on_conic): (_, _, On) = match (a.carrier(), b.carrier()) {
+        (Curve3::Line(_), _) if once(|pair| pair.0) => (a, b, |pair| pair.1),
+        (_, Curve3::Line(_)) if once(|pair| pair.1) => (b, a, |pair| pair.0),
         _ => return false,
     };
-    let axis = match conic {
+    let axis = match conic.carrier() {
         Curve3::Circle(circle) => circle.axis(),
         Curve3::Ellipse(ellipse) => ellipse.axis(),
         Curve3::Line(_) | Curve3::Spiric { .. } | Curve3::Nurbs(_) | Curve3::Periodic(_) => {
@@ -205,7 +207,12 @@ fn leaves_a_plane<T: geom::StoresFoot>(
     let (t0, t1) = line.params();
     let run = line.carrier().eval(t1) - line.carrier().eval(t0);
     let rise = || run.dot(axis).abs() - run.norm() * T::lit(STEEP);
-    any_past(BesideRead::LeavesPlane, [(BesideRead::Rises, &rise)], band)
+    let (from, to) = conic.params();
+    let bare = [(SpanEnd::Start, from), (SpanEnd::Stop, to)]
+        .into_iter()
+        .filter(|&(end, _)| ends.iter().all(|pair| on_conic(pair) != end))
+        .any(|(_, t)| !point_clear(line, conic.carrier().eval(t), T::zero(), band));
+    !bare && any_past(BesideRead::LeavesPlane, [(BesideRead::Rises, &rise)], band)
 }
 
 /// **Whether a line through each shared end parts the two spans beside
