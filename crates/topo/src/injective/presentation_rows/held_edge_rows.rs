@@ -74,8 +74,8 @@ fn signed(psi: &Psi, p: &Presented<'_>, plane: &Facts, face: &Facts) -> Option<S
 
 /// **The two numbers are one sum, held within ε once.** With both zero the
 /// wall is signed off the moving cap; so it is with 0.4 ε each. **Must
-/// refuse**: 0.6 ε each, either alone being within the band. Red if either number is left out of the sum, or each is
-/// held to its own ε.
+/// refuse**: 0.6 ε each, either alone being within the band. Red if either
+/// number is left out of the sum, or each is held to its own ε.
 #[test]
 fn a_boxed_caps_edge_concedes_the_two_numbers_together() {
     let (s, psi) = (cylinder(), cap((-motion(), motion())));
@@ -93,7 +93,7 @@ fn a_boxed_caps_edge_concedes_the_two_numbers_together() {
         "the value alone decides nothing"
     );
     let (up, e) = (Some(Sign::Positive), eps());
-    assert_eq!(read(motion(), 0.0), up, "both zero");
+    assert_eq!(read(0.0, 0.0), up, "both zero");
     assert_eq!(read(0.4 * e, 0.4 * e), up, "0.4 ε each");
     for alone in [read(0.6 * e, 0.0), read(0.0, 0.6 * e)] {
         assert_eq!(alone, up, "0.6 ε alone");

@@ -445,6 +445,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use geom::{Curve3, Surface};
 use geom_brep::{PolygonOrientation, RunEdge};
 use geom_core::interval::{Interval, certified_hi, certified_lo, max_bound, min_bound};
+use geom_core::k_stats::{AttemptEnd, Ended, read_in_turn};
 use geom_core::{Band, Bounds, Lever, Margin, Point2, Point3, Real, Sign, Vec3};
 
 use crate::cell_region::{Ball, StopError};
@@ -464,6 +465,14 @@ geom_core::decisions! {
         /// side lies on the separator at the run's tolerance";
         /// anything else fails the arm.
         OnShared,
+        /// A shared side is on a plane that tier 3 holds its edges to.
+        ///
+        /// The answer of two readings in turn ([`Rests::side_on`]), each
+        /// decided at [`InjectiveRead::OnShared`]: the plane's height over
+        /// the side, then what tier 3 holds of the side's edges, metres.
+        /// `Zero` is "the side lies on the plane at the run's tolerance";
+        /// anything else fails the arm.
+        HeldSide,
         /// A meeting is read past at a cell two faces of one sphere
         /// share.
         ///
@@ -5578,7 +5587,7 @@ fn tied_flat(
     if !chart_c1(p.surface, (u.ends()?.pair(), w.ends()?.pair())) {
         return None;
     }
-    let on = |side: Side| side_at(psi, p, side, band, false, None);
+    let on = |side: Side| side_at(psi, p, side, band, false);
     match p.zero {
         Zero::Point(s, t, w) if w == v => {
             let (side, other, level) = match (on(s), on(t)) {
@@ -5932,33 +5941,25 @@ fn lean(f: Vec3<Interval>, tie: &Tie) -> Interval {
 /// of a zero side's membership, for [`sign_on`] and the second-order arm
 /// alike.
 fn side_on(psi: &Psi, p: &Presented<'_>, s: Side, band: Band, distance: bool) -> bool {
-    side_at(psi, p, s, band, distance, None).is_some()
+    side_at(psi, p, s, band, distance).is_some()
 }
 
-/// [`side_on`], and where the side lies: `ψ` over it. A value decided off
-/// `ψ` stands. Where it decides neither way and tier 3 holds the side's
-/// edges to the separator (`rests`), within what it holds of zero: there the
-/// edges lie, and not the side ([`Rests`]).
-fn side_at(
-    psi: &Psi,
-    p: &Presented<'_>,
-    s: Side,
-    band: Band,
-    distance: bool,
-    rests: Option<Rests<'_>>,
-) -> Option<Interval> {
+/// [`side_on`], and where the side lies: `ψ` over it.
+fn side_at(psi: &Psi, p: &Presented<'_>, s: Side, band: Band, distance: bool) -> Option<Interval> {
     let (x, y) = p.side_box(s, p.span(s));
     let v = on_side(psi, p, x, y)?;
     let v = if distance { v / psi.gradient_norm() } else { v };
-    match decide(InjectiveRead::OnShared, Margin::of(v), band) {
-        Ok(Sign::Zero) => Some(v),
-        // Decided off the separator: nothing held turns that round.
-        Ok(_) => None,
-        Err(_) => {
-            let off = rests?.off(p, s)?;
-            is_zero(off, band).then(|| hull(-off, off))
-        }
-    }
+    is_zero(v, band).then_some(v)
+}
+
+/// The readings of a side on its separator, in the order they are asked
+/// ([`Rests::side_on`]).
+#[derive(Clone, Copy)]
+enum By {
+    /// The separator's value over the side.
+    Value,
+    /// What tier 3 holds of the side's edges.
+    Held,
 }
 
 /// **What tier 3 holds between one face's edges and another's plane**: the
@@ -5990,6 +5991,38 @@ struct Rests<'a> {
 }
 
 impl Rests<'_> {
+    /// [`side_on`] by two readings in turn
+    /// ([`geom_core::k_stats::read_in_turn`]): `ψ`'s value over the side, and
+    /// where that decides neither way, how far off the plane the side's edges
+    /// are held ([`Self::off`]). A value decided off the plane is the answer:
+    /// nothing held turns it round. A sum not within ε answers nothing.
+    fn side_on(&self, psi: &Psi, p: &Presented<'_>, s: Side, band: Band) -> bool {
+        let (x, y) = p.side_box(s, p.span(s));
+        let Some(value) = on_side(psi, p, x, y) else {
+            return false;
+        };
+        let unread = Ended {
+            ending: AttemptEnd::Unread,
+            report: (),
+        };
+        let zero = |x| {
+            decide(InjectiveRead::OnShared, Margin::of(x), band).map_err(|e| Ended {
+                ending: e.erased().into(),
+                report: (),
+            })
+        };
+        let read = read_in_turn(InjectiveRead::HeldSide, [By::Value, By::Held], |by| {
+            Ok::<_, core::convert::Infallible>(match by {
+                By::Value => zero(value),
+                By::Held => match self.off(p, s).map(zero) {
+                    Some(Ok(Sign::Positive | Sign::Negative)) | None => Err(unread.clone()),
+                    Some(read) => read,
+                },
+            })
+        });
+        matches!(read, Ok(Ok(Sign::Zero)))
+    }
+
     /// How far `p`'s side `s` stands from the plane at most, where it is the
     /// chart's own and lies on its edges; the greatest of them.
     fn off(&self, p: &Presented<'_>, s: Side) -> Option<Interval> {
@@ -26697,7 +26730,10 @@ fn sign_on_or_held(
     band: Band,
     rests: Option<Rests<'_>>,
 ) -> Option<Departs> {
-    let read = |s: Side| side_at(psi, p, s, band, false, rests).is_some();
+    let read = |s: Side| match rests {
+        Some(rests) => rests.side_on(psi, p, s, band),
+        None => side_on(psi, p, s, band, false),
+    };
     let piece = match *psi {
         Psi::Graph { piece, .. } => Some(piece),
         _ => None,
