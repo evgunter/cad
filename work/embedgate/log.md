@@ -2912,3 +2912,5 @@ Since main asks an edge's rest at `f64` (PR 10220), bodies that finish on the ga
 2026-12-28 14:42Z **Trial merge of 11070 with today's main**: topo's fast set 7,469 of 7,469 at 1e-9; seven small conflicts, one with judgement (`ends_at_other` on main's `arc::first_back`, given 11070's rays). 11499 merges on top with one small conflict and type-checks. Both kept on our own branches; CENSUSREAD's are untouched until Ev answers.
 
 2026-12-28 14:45Z **PR 10464 merged into main** (d9d1190aedf), hosted kernel run read and compiled with main 501200d73bc.
+
+2026-12-28 14:47Z **PR 12033 merged by hand** (probes and tracker): its two red jobs are main's own, both filed (BOXFINISH's bearing plate, GREEN's python row), and red on an unrelated branch too.
