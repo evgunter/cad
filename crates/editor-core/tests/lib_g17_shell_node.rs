@@ -1023,13 +1023,18 @@ fn a_rim_that_an_edit_cuts_in_two_loses_its_name() {
 fn rim_names(
     what: &str,
     body: &topo::Body<f64>,
-    (operand, table): (
-        &editor_core::names::NameTable,
-        &editor_core::names::NameTable,
-    ),
+    table: &editor_core::names::NameTable,
     of: &StableName,
 ) -> [usize; 4] {
     use editor_core::names::Entry;
+    // A piece's name is by its own ends, and not by the piece it was cut
+    // from, so two are the same edge's where they agree without them.
+    let whole = |mut name: StableName| {
+        if matches!(name.path.last(), Some(RoleSeg::Fragment(_))) {
+            name.path.pop();
+        }
+        name
+    };
     let mut found = [0; 4];
     for (name, entry) in table.iter() {
         let Entry::Unique(at) = entry else {
@@ -1070,19 +1075,16 @@ fn rim_names(
                     body: 0,
                     key: EntityKey::Edge(edge),
                 };
-                let mut name = table.name_of(&key).expect("a named edge").clone();
-                // A piece that the operand has is an edge of its own.
-                if operand.lookup(&name).is_none()
-                    && matches!(name.path.last(), Some(RoleSeg::Fragment(_)))
-                {
-                    name.path.pop();
-                }
-                name
+                let name = table.name_of(&key).expect("a named edge").clone();
+                whole(name)
             })
             .collect();
         bounds.sort();
         bounds.dedup();
-        assert_eq!(*edges, bounds, "{what}: {name:?}");
+        let mut edges: Vec<StableName> = edges.iter().cloned().map(whole).collect();
+        edges.sort();
+        edges.dedup();
+        assert_eq!(edges, bounds, "{what}: {name:?}");
     }
     found
 }
@@ -1116,8 +1118,8 @@ fn a_pocket_broken_out_keeps_its_walls_end_apart_from_the_rim() {
         };
         let block = prism(&mut r, rect((0.0, 6.0), (0.0, 4.0)), 3.0);
         let tool = prism(&mut r, rect((2.0, 4.0), (from, 3.0)), 1.5);
-        let down = geom_core::RigidMotion::translation(geom_core::Vec3::new(0.0, 0.0, -0.5))
-            .expect("a finite shift");
+        let down =
+            geom_core::RigidMotion::translation(geom_core::Vec3::new(0.0, 0.0, -0.5)).unwrap();
         let tool = r.against(block, tool, &down);
         let cut = r.insert(Node::Subtract {
             from: block.into(),
@@ -1137,18 +1139,17 @@ fn a_pocket_broken_out_keeps_its_walls_end_apart_from_the_rim() {
             body: 0,
             key: EntityKey::Face(floor.expect("the pocket's floor")),
         };
-        let operand = ev.table_at(cut).unwrap().clone();
-        let floor = operand.name_of(&floor).unwrap().clone();
+        let floor = ev.table_at(cut).unwrap().name_of(&floor).unwrap().clone();
         let shell = r.insert(Node::shell(
             cut,
             fixture::len(0.125),
-            crate::fixture::flat(vec![floor.clone()]),
+            fixture::flat(vec![floor.clone()]),
         ));
         let ev = eval::<f64>(&r.doc);
         let bad = failures(&ev);
         assert!(bad.is_empty(), "{what}:\n{}", bad.join("\n"));
         let table = ev.table_at(shell).expect("evaluated");
-        let found = rim_names(what, &body_of(&ev, shell), (&operand, table), &floor);
+        let found = rim_names(what, &body_of(&ev, shell), table, &floor);
         assert_eq!(found, want, "{what}");
     }
 }
@@ -1203,8 +1204,7 @@ fn an_opening_beside_a_risen_wall_names_each_of_its_rims_faces() {
             "{what}: tier 3"
         );
         let table = ev.table_at(shell).expect("evaluated");
-        let operand = ev.table_at(open.node).expect("evaluated");
-        let found = rim_names(what, &body, (operand, table), &open);
+        let found = rim_names(what, &body, table, &open);
         assert_eq!(found, want, "{what}");
         // Of the two ends of a side of the opened face under a wall, walked
         // with the face on its left, the first runs into the hollow.

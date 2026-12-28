@@ -91,7 +91,6 @@ pub mod rules;
 mod section;
 mod section_cones;
 mod section_loops;
-pub(crate) use section_loops::nested_in_plane;
 #[cfg(test)]
 mod still_edge_rows;
 mod wall_runs;

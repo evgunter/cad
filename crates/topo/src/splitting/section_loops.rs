@@ -291,23 +291,6 @@ pub(super) fn nest<T: geom_brep::ScalarLanes, O, H>(
     Ok(Nesting { regions, unplaced })
 }
 
-/// **The nesting rule ([`nest`]) for loops of one plane that no split made**,
-/// all of one body's region, read about the frame's axis: each hole with the
-/// outline that holds it. `None` where one has no decided place.
-pub(crate) fn nested_in_plane<T: geom_brep::ScalarLanes>(
-    body: &Body<T>,
-    outlines: &[LoopKey],
-    holes: &[LoopKey],
-    plane: geom::Frame<T>,
-    band: geom_core::Band,
-) -> Option<Vec<(LoopKey, LoopKey)>> {
-    let keyed = |loops: &[LoopKey]| loops.iter().map(|&key| (key, key)).collect();
-    let nesting = nest(body, keyed(outlines), keyed(holes), plane, band, None).ok()?;
-    let placed = nesting.regions.into_iter();
-    let placed = placed.flat_map(|(outer, holes)| holes.into_iter().map(move |hole| (outer, hole)));
-    nesting.unplaced.is_empty().then(|| placed.collect())
-}
-
 /// **Whether section outline `outer` may hold loop `inner`**, a hole or
 /// a slit of the section: not where they lie in two of the operand's
 /// `solids` ([`super::OperandSolids::of_loop`]). The split's operand
