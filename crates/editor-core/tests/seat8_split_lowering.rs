@@ -171,7 +171,10 @@ fn the_split_documents_evaluate_to_their_committed_digests() {
         // Re-cut at PR 10682, as cut_cylinder above.
         ("part_select", 0xa843_3aea_ea96_de44),
         // Re-cut at PR 10682, as cut_cylinder above.
-        ("kitchen_sink", 0x5e9b_4e1d_7518_8b98),
+        // Re-cut when a turn's diagonal came to name its cosine once
+        // (`Mat3::rodrigues`): eight vertices of the quarter turn moved, by at
+        // most 1e-16 m.
+        ("kitchen_sink", 0xcd73_97c0_ed4d_dfe7),
     ] {
         assert!(SPLIT_DOCUMENTS.contains(&name));
         let doc = corpus::documents()

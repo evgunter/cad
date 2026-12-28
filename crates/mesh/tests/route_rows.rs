@@ -301,7 +301,9 @@ fn a_section_tilted_within_the_band_meshes_to_its_pinned_bytes() {
 /// The rounded prism's and the washer's bytes were re-taken after PR 11713
 /// (a stored direction is a unit vector), as `d9_mesh_goldens`' were: the
 /// same positions, the triangles re-chosen or re-ordered, the streams
-/// unchanged.
+/// unchanged. A turn's diagonal spelt with one cosine (`Mat3::rodrigues`)
+/// moved the bytes of the three balls less a turned slab: most vertices by at
+/// most 1.2e-16 m, 4 to 23 triangles re-chosen, the streams unchanged.
 #[test]
 fn a_body_that_meshes_records_its_pinned_k_stream_and_bytes() {
     const MAIN: [(&str, u64, u64, u64); 9] = [
@@ -339,7 +341,7 @@ fn a_body_that_meshes_records_its_pinned_k_stream_and_bytes() {
             "ball less a slab turned 0.3",
             0x0a7b_6810_980f_bf27,
             0xcbf2_9ce4_8422_2325,
-            0x0c3b_cec1_9c20_b7be,
+            0x9bcf_764c_b342_d920,
         ),
         (
             "pipe cut on a tilt",

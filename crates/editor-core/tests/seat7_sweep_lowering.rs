@@ -252,7 +252,10 @@ fn the_sweep_documents_evaluate_to_their_committed_digests() {
         ("cut_cylinder", 0xfc48_5fec_e19b_6611),
         ("boss_union", 0x126a_c1bf_f1c5_50b5),
         // Re-cut at PR 10682, as cut_cylinder above.
-        ("kitchen_sink", 0x5e9b_4e1d_7518_8b98),
+        // Re-cut when a turn's diagonal came to name its cosine once
+        // (`Mat3::rodrigues`): eight vertices of the quarter turn moved, by at
+        // most 1e-16 m.
+        ("kitchen_sink", 0xcd73_97c0_ed4d_dfe7),
     ];
     let mut moved: Vec<String> = Vec::new();
     for (name, want) in rows {
