@@ -1451,7 +1451,7 @@ fn round_posts_of_one_radius_stacked_refuse_to_be_united() {
     let (doc, from) = laid_out(doc, frame, oblong([-0.5, 0.5], [-0.5, 0.5]), [0.1, 0.3]);
     for why in Fused::less(doc, parts, from).refusals() {
         assert!(
-            why.contains("fusing the cut's resting tool pieces into one material refused"),
+            why.contains("fusing the cut's tool pieces into one material refused"),
             "{why}"
         );
     }
