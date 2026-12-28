@@ -10,7 +10,9 @@ cost: M
 
 Found by `importgate/curved-rings` (2026-12-24).
 
-`odri/motor_antigravity_4004_custom_shaft.step` imports, and its export
+`odri/motor_antigravity_4004_custom_shaft.step` imports (since PR 10536 at an
+ε_in of 2e-7 m, its edges standing further off its surfaces than it declares),
+and its export
 imports back, but the export never reaches a fixed point at ε 1e-9: about
 290 of its 706 lines differ at every trip. The samples of its holes' marched
 edges move. At ε 1e-12 the second trip's export is byte-identical to the

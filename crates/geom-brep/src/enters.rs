@@ -217,6 +217,7 @@ pub(crate) fn collapsed_arm(
         geom_core::Decided {
             sign: refused?,
             margin: diag.margin,
+            predicate: diag.predicate,
         },
         diag.band,
     )
@@ -450,7 +451,7 @@ pub fn departure_side_reported<T: Decide>(
     band: Band,
 ) -> Result<(EntersMaterial, MarginDiag), LeverEscalation> {
     let margin = sense_margin(dir, reference_normal.vec(), arm, band)?;
-    let Decided { sign, margin } =
+    let Decided { sign, margin, .. } =
         crate::dihedral::decide_reported(EntersRead::Enters, margin, band)
             .map_err(|e| LeverEscalation::reading(e.erased()))?;
     Ok((
@@ -829,10 +830,11 @@ pub enum WallBendError {
 /// The sum is a certificate only where the principal curvatures cannot
 /// disagree in sign, so the kinds are matched rather than assumed:
 /// - `Plane`: no curvature, [`WallBend::Flat`].
-/// - `Cylinder`, `Cone`: developable — the curvature along the ruling
+/// - `Cylinder`, `EllipticCylinder`, `Cone`: developable — the curvature along the ruling
 ///   is structurally zero, so the sum IS the one bend.
 /// - `Sphere`: umbilic, both curvatures equal.
-/// - `Torus`, `Nurbs`, `Approx`: [`WallBendError::Indefinite`].
+/// - `Spheroid`: both curvatures turn inward, unequal off its poles.
+/// - `Torus`, `Spindle`, `Nurbs`, `Approx`: [`WallBendError::Indefinite`].
 ///
 /// The margin is the displacement half the sum induces at `arm`
 /// (`Margin::sagitta` of the mean curvature, D4 ¶1): the mean is never
@@ -857,7 +859,11 @@ pub fn bends_into_material<T: Decide>(
 ) -> Result<WallBend, WallBendError> {
     match surface.kind() {
         geom::SurfaceKind::Plane => return Ok(WallBend::Flat),
-        geom::SurfaceKind::Cylinder | geom::SurfaceKind::Cone | geom::SurfaceKind::Sphere => {}
+        geom::SurfaceKind::Cylinder
+        | geom::SurfaceKind::EllipticCylinder
+        | geom::SurfaceKind::Cone
+        | geom::SurfaceKind::Sphere
+        | geom::SurfaceKind::Spheroid => {}
         kind @ (geom::SurfaceKind::Torus
         | geom::SurfaceKind::Spindle
         | geom::SurfaceKind::Nurbs
@@ -896,6 +902,36 @@ mod tests {
 
     use geom_core::test_support::fixture_lever;
 
+    /// **A spheroid's wall bends into the material it bounds and out of the
+    /// material round it**, as a sphere's does.
+    #[test]
+    fn a_spheroids_wall_bends_as_a_spheres() {
+        let tol = Tol::witness();
+        let s: geom::Surface<f64> = geom::Surface::Spheroid {
+            frame: geom::Frame::new(
+                geom_core::Point3::origin(),
+                geom_core::Vec3::unit_z(),
+                geom_core::Vec3::unit_x(),
+            ),
+            radii: geom::SpheroidRadii::fixture(2.0, 1.0, tol),
+        };
+        let p = s.eval(0.3, 0.4);
+        for (sense, bend) in [
+            (crate::FaceSense::ALONG, WallBend::IntoMaterial),
+            (crate::FaceSense::AGAINST, WallBend::OutOfMaterial),
+        ] {
+            let outward = crate::implicit::implicit_outward_normal(&s, sense, p);
+            let got = bends_into_material(
+                &s,
+                p,
+                outward,
+                geom_core::Lever::session_box(),
+                Band::linear(tol).unwrap(),
+            );
+            assert!(matches!(got, Ok(b) if b == bend), "{got:?}");
+        }
+    }
+
     /// Mirror check (F3): on a face whose outward normal is −z (a
     /// solid's bottom face — material above the face), the upward
     /// direction +z must classify as ENTERING material and −z as
@@ -933,7 +969,7 @@ mod tests {
         let err = enters_material(n_out.vec(), n_out, fixture_lever(0.0), band()).unwrap_err();
         assert_eq!(
             (err.rung, err.diag.predicate),
-            (LeverRung::Arm, Some(EntersRead::EntersArm.erased()))
+            (LeverRung::Arm, EntersRead::EntersArm.erased())
         );
     }
 
@@ -1039,7 +1075,7 @@ mod tests {
         .unwrap_err();
         assert_eq!(
             (err.rung, err.diag.predicate),
-            (LeverRung::Reading, Some(EntersRead::Enters.erased())),
+            (LeverRung::Reading, EntersRead::Enters.erased()),
             "an infinite dir escalates"
         );
     }
@@ -1052,7 +1088,7 @@ mod tests {
         let err = enters_material(Vec3::zero(), n_out, fixture_lever(1.0), band()).unwrap_err();
         assert_eq!(
             (err.rung, err.diag.predicate),
-            (LeverRung::Reading, Some(EntersRead::Enters.erased()))
+            (LeverRung::Reading, EntersRead::Enters.erased())
         );
     }
 
@@ -1080,18 +1116,18 @@ mod tests {
             ),
             (
                 "cone, the apex below",
-                Surface::Cone {
-                    frame: geom::Frame::new(o, z, x),
-                    half_angle: geom::HalfAngle::fixture(half),
-                },
+                Surface::Cone(geom::Cone::at_apex(
+                    geom::Frame::new(o, z, x),
+                    geom::ConeSlope::fixture(0.5f64),
+                )),
                 Point3::new(0.0, 0.5, 1.0),
             ),
             (
                 "cone, the mirror nappe",
-                Surface::Cone {
-                    frame: geom::Frame::new(o, z, x),
-                    half_angle: geom::HalfAngle::fixture(half),
-                },
+                Surface::Cone(geom::Cone::at_apex(
+                    geom::Frame::new(o, z, x),
+                    geom::ConeSlope::fixture_half_angle(half),
+                )),
                 Point3::new(0.5, 0.0, -1.0),
             ),
             (
@@ -1163,7 +1199,7 @@ mod tests {
         };
         assert_eq!(
             (e.rung, e.diag.predicate),
-            (LeverRung::Arm, Some(EntersRead::WallBendArm.erased()))
+            (LeverRung::Arm, EntersRead::WallBendArm.erased())
         );
     }
 
@@ -1189,10 +1225,10 @@ mod tests {
             ),
             (
                 "cone, the mirror nappe",
-                Surface::Cone {
-                    frame: geom::Frame::new(o, z, x),
-                    half_angle: geom::HalfAngle::fixture(i(0.5).atan()),
-                },
+                Surface::Cone(geom::Cone::at_apex(
+                    geom::Frame::new(o, z, x),
+                    geom::ConeSlope::fixture(i(0.5)),
+                )),
                 Point3::new(i(0.5), i(0.0), i(-1.0)),
             ),
         ];
@@ -1270,7 +1306,7 @@ mod tests {
             panic!("the sine 0.99 reads zero");
         };
         let diag = p.sense().unwrap_err().diag();
-        assert_eq!(diag.predicate, Some(EntersRead::Enters.erased()));
+        assert_eq!(diag.predicate, EntersRead::Enters.erased());
         assert_eq!(diag.margin.rejected_sign(), Some(Sign::Zero));
     }
 }

@@ -42,10 +42,7 @@ fn validated(loops: Vec<ProfileLoop<f64>>) -> profile::ValidatedProfile<f64> {
 fn extruded(loops: Vec<ProfileLoop<f64>>, h: f64) -> Body<f64> {
     extrude(
         &validated(loops),
-        Extrusion::Distance {
-            depth: h,
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(h, ExtrudeSide::Along),
         Tol::witness(),
     )
     .expect("the probe profile extrudes")

@@ -148,6 +148,18 @@ impl<T: Real> Size<T> {
         self.0
     }
 
+    /// The greater of two sizes ([`Real::max`]), a size as each is.
+    #[must_use]
+    pub fn greater(self, other: Self) -> Self {
+        Self(self.0.max(other.0))
+    }
+
+    /// The smaller of two sizes.
+    #[must_use]
+    pub fn lesser(self, other: Self) -> Self {
+        Self(self.0.min(other.0))
+    }
+
     /// **This size at another scalar**, through a sealed lift
     /// ([`Lift`]), minted there by the one mint.
     ///
@@ -182,7 +194,7 @@ impl<T: Real> Size<T> {
 /// so a straddle, which hulls both, reads as neither side decided.
 ///
 /// An exact read, with no band: the one [`Size::new`] and `geom`'s
-/// `HalfAngle` mint read their ends by.
+/// `ConeSlope` mint read their ends by.
 pub fn le_zero<T: Real>(x: T) -> Option<bool> {
     let poison = T::from_f64(f64::NAN);
     let le = !x.select_le_zero(T::zero(), poison).is_poison();

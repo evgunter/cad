@@ -246,7 +246,7 @@ fn h3_the_conditioning_meter_is_a_function_of_the_offset() {
 }
 
 // =====================================================================
-// H4. The documented-but-unenforced precondition: "every face of the
+// H4. The precondition "every face of the
 // body must appear exactly once across [the moves]".
 // =====================================================================
 
@@ -270,39 +270,11 @@ fn h4_a_face_named_twice() {
         distance: moves[0].distance,
     };
     moves.push(dup);
-    let vol0 = topo::test_support::pinned_volume(
-        "the measured body",
-        &topo::test_support::finished(
-            "the measured body",
-            topo::Body::clone(&body),
-            Tol::witness(),
-        ),
-        Tol::witness(),
-    )
-    .volume;
-    match topo::offset_planes_together(&mut body, &moves, band(), Tol::witness()) {
-        Ok(_) => {
-            let vol = topo::test_support::pinned_volume(
-                "the measured body",
-                &topo::test_support::finished(
-                    "the measured body",
-                    topo::Body::clone(&body),
-                    Tol::witness(),
-                ),
-                Tol::witness(),
-            )
-            .volume;
-            println!(
-                "[h4] a face named TWICE was accepted: V0={vol0:.17e} V={vol:.17e}; \
-                 the correct inward-{t} cube is {:.17e}; worst incidence {:.3e}; tier3 {:?}",
-                (1.0 - 2.0 * t).powi(3),
-                worst_incidence(&body),
-                topo::validate_geometric(&body, Tol::witness()).is_ok()
-            );
-        }
-        Err(e) => println!(
-            "[h4] a face named TWICE refuses: {e_at}",
-            e_at = e.render(geom_brep::recourse::Reading::Build)
-        ),
-    }
+    let named_twice = moves[0].faces[0];
+    let got = topo::offset_planes_together(&mut body, &moves, band(), Tol::witness());
+    assert!(
+        matches!(got, Err(ReplaceFaceError::TogetherFaceRepeated { face }) if face == named_twice),
+        "a face named twice is refused by name: {:?}",
+        got.err()
+    );
 }

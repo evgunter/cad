@@ -16,8 +16,8 @@ Found by the dual review of `importgate/interp-layer` (PR 7091).
 The move ledger (`crates/step-import/src/lib.rs`'s
 `StepImport::normalizations`) rides `StructureNormalization`, a row made
 for re-minted boundary graphs: a face id and a census pair. Its
-interpretation kinds name no face: `PlacementReMinted` keys an
-`AXIS2_PLACEMENT_3D` or an `ITEM_DEFINED_TRANSFORMATION`, `CurvePromoted`
+interpretation kinds name no face: `PlacementSnappedToIdentity` keys an
+`ITEM_DEFINED_TRANSFORMATION`, `CurvePromoted`
 a curve, `OneRecord` the first face on the joined record; each carries
 `FaceCensus::EMPTY` twice. The `face` field's doc now has to enumerate
 what it means per kind.

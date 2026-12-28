@@ -40,6 +40,7 @@ fn chain(label: &str, k: usize) -> (ProfileDoc, RecipeNodeId, Vec<RecipeNodeId>)
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     let mut unions = Vec::with_capacity(k);
@@ -146,6 +147,7 @@ fn a_split_remaps_a_name_past_every_stack_on_the_smallest_stack() {
             &map,
             &Default::default(),
             &Default::default(),
+            &Default::default(),
             &indices,
         )
         .expect("every id is mapped");
@@ -180,6 +182,7 @@ fn block(label: &str) -> (ProfileDoc, RecipeNodeId, StableName, StableName) {
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     let rim = fixture::rim_edge(extrude, CapEnd::End, fixture::piece(&doc, extrude, 0, 0));
@@ -324,7 +327,7 @@ fn what_nests_outside_a_name_is_refused_past_the_limit_whatever_keys_sit_beside_
         },
     );
     let text = save(&doc, tol).expect("the document saves");
-    let (header, body) = text.split_once('\n').expect("a header line");
+    let (header, body) = crate::wire::header_and_body(&text);
     let past = editor_core::test_support::BODY_NESTING + 10;
     let edited = |edit: &dyn Fn(&mut serde_json::Value)| {
         let mut value: serde_json::Value = serde_json::from_str(body).expect("a body is JSON");
@@ -388,7 +391,7 @@ fn what_nests_outside_a_name_is_refused_past_the_limit_whatever_keys_sit_beside_
 #[test]
 fn a_malformed_name_nested_deep_in_a_document_refuses_where_it_is_written() {
     let place = |text: &str, token: &str| {
-        let body = text.split_once('\n').expect("a header line").1;
+        let body = crate::wire::header_and_body(text).1;
         let at = body.find(token).expect("the token") + token.len();
         let line = 1 + body[..at].matches('\n').count();
         let column = at - body[..at].rfind('\n').map_or(0, |nl| nl + 1);

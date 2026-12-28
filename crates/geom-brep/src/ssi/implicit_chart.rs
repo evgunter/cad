@@ -689,6 +689,27 @@ mod tests {
         Band::new(1e-9, 1e-8).unwrap()
     }
 
+    /// **The march round a closed wall leaves through the seam's other
+    /// side** (`Ends::march_from`, the wall's own lane): the march alone
+    /// of `ssi::pair`'s `a_plane_across_a_closed_walls_seam_is_one_lap`,
+    /// and red as it is.
+    #[test]
+    fn a_planes_march_round_a_closed_wall_reaches_the_seam() {
+        use crate::ssi::pair::tests::{across_the_tube, unit_tube};
+        let (plane, tube) = (level(0.1), unit_tube());
+        let section = ImplicitSection::of(&plane, &tube, across_the_tube(), band()).unwrap();
+        let crossings = &section.pass().expect("the seam's two crossings").crossings;
+        assert_eq!(crossings.len(), 2);
+        let ended = section
+            .lane
+            .ends()
+            .march_from(crossings[0], crossings, &[true, false]);
+        assert!(
+            matches!(ended, Ok((crate::ssi::ends::Far::Crossing(1), _))),
+            "{ended:?}"
+        );
+    }
+
     /// **A plane section of a chart minted once reads as of a fresh
     /// mint.** [`ImplicitSection::of_charted`] handed the wall's chart,
     /// minted once and shared by two sections in turn (the second reads

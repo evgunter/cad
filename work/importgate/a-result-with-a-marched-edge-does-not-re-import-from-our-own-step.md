@@ -2,8 +2,11 @@
 id: a-result-with-a-marched-edge-does-not-re-import-from-our-own-step
 kind: issue
 title: step-import: a boolean's result with a marched section edge is refused when it is read back from the STEP file we wrote
-status: open
+status: dispatched
 opened: 2026-12-24
+priority: P0
+cost: H
+branch: importgate/marched-results
 ---
 
 Found by two reviews of PR 10303, and measured again on its branch at

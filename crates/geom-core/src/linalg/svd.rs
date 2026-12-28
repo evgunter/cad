@@ -102,6 +102,7 @@ use crate::real::Real;
 /// decomposes — Jacobi converges quadratically and these shapes are
 /// machine-converged in three or four — and the surplus costs a few
 /// dozen flops per marcher step.
+// work-bound: unspendable — every sweep runs, and the bits of the result are this many sweeps'
 pub const JACOBI_SWEEPS: usize = 12;
 
 /// The SVD of a fixed-shape `M × N` matrix with `N = M + 1` — the

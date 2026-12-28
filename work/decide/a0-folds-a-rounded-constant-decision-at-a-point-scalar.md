@@ -104,3 +104,12 @@ value at the walk (or a bound on the literal arithmetic's rounding),
 or A0 declining at an inexact witness — which would reopen the
 atom chains `a0-leaves-max-and-min-of-constants-opaque` closed, at the
 point lanes only. Measure that cost before choosing.
+
+
+## Read 2026-12-26 (nothing run)
+
+Still so at the two constant folds: in `combine` (`geom-core/src/sym.rs`)
+the `Min`/`Max` arm and the `Select` arm are gated on `a0` alone, and the
+decision read behind the `Select` arm on `read`. Neither A0 arm asks
+whether the session's witness is exact, so nothing stops the fold at a
+point scalar. A guard like the read's would go at those two arms.

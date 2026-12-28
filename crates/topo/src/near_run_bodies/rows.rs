@@ -433,13 +433,13 @@ fn short_corner_poses(row: &str) -> Vec<Pose> {
 /// **A corner whose edge is a few hundred ε long is certified, on faces a
 /// metre across**, and one of 40ε: `F` against `G` of [`the_short_corner`],
 /// either first, `Embedded` in every pose. A cell parts the two at `V` once
-/// it holds the corner and not the short edge's end; the depth floor, a
+/// it holds the corner and not the short edge's end; the depth budget, a
 /// share of the face, stops well above that. Red where the walk does not
 /// split past the floor (`FINE_SPLITS`), or splits only cells wider than 64ε
 /// there (`FINE_CELL`).
 #[test]
 fn a_corner_with_a_short_edge_is_read_past_the_depth_floor() {
-    for pose in short_corner_poses("a corner read past the depth floor") {
+    for pose in short_corner_poses("a corner read past the depth budget") {
         for d in [300.0, 40.0] {
             let built = the_short_corner(d * tol().eps(), false, pose);
             for faces in [["F", "G"], ["G", "F"]] {
@@ -456,7 +456,7 @@ fn a_corner_with_a_short_edge_is_read_past_the_depth_floor() {
 }
 
 /// The corner of 300ε as built, asked within `budgets`, where the depth
-/// floor stops above its edge: at an ε of `1e-9`. `None` where `row` stands
+/// budget stops above its edge: at an ε of `1e-9`. `None` where `row` stands
 /// down.
 fn the_corner_past_the_floor(row: &str) -> Option<impl Fn(Budgets) -> Embedding> {
     if SCALAR != "f64" || (tol().eps() - 1e-9).abs() > 1e-12 {
@@ -529,9 +529,9 @@ fn a_question_stopped_past_the_floor_refuses_by_the_floor() {
 
 /// **A face crossing another just past a corner's short edge is never
 /// certified**, however short the edge: [`the_short_corner`] crossing, its
-/// edge from 17ε, just over what a cell is split to past the depth floor
+/// edge from 17ε, just over what a cell is split to past the depth budget
 /// (`FINE_CELL`), to 300ε, either face first. The crossing is about four
-/// times the edge long, shorter than a cell of `F` at the depth floor. From
+/// times the edge long, shorter than a cell of `F` at the depth budget. From
 /// 40ε it is shown in every pose; at 17ε one pose refuses instead. Red
 /// where a cell that holds the corner answers for the crossing past it: the
 /// certificate is then given, and only the distance of the edge that

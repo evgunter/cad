@@ -114,13 +114,18 @@ fn translated(
 
 fn extruded(r: &mut Recorder, points: &[(f64, f64)], depth: f64) -> RecipeNodeId {
     let p = r.insert(Node::Profile(ProfileProgram {
-        loops: vec![LoopProgram::polygon(points.iter().copied()).expect("finite corners")],
+        loops: vec![
+            LoopProgram::polygon(points.iter().copied())
+                .expect("finite corners")
+                .into(),
+        ],
         ids: Vec::new(),
         on: None,
     }));
     r.insert(Node::Extrude {
         profile: p.into(),
         distance: len(depth),
+        slide: editor_core::straight(),
     })
 }
 
@@ -746,7 +751,12 @@ fn refuses_to_split(report: &ClearanceReport) -> bool {
         return false;
     };
     match refusal {
-        EngineRefusal::Uncertified { a, b, .. }
+        EngineRefusal::Uncertified {
+            a,
+            b,
+            spent: Some(0),
+            ..
+        }
         | EngineRefusal::Budget {
             stop: CellBudget::Depth { max_cell_depth: 0 },
             a,
@@ -1330,7 +1340,7 @@ fn the_unsupported_arm_names_its_carrier_class_when_it_fires() {
     // named class and a face, and `name()` is stable for goldening —
     // the engine's, and the document door's, which forwards it.
     let refusal = EngineRefusal::Unsupported {
-        carrier: "an approximated face",
+        carrier: "a face whose carrier does not certify",
         face: topo::entity::FaceKey::default(),
         side: Which::First,
     };

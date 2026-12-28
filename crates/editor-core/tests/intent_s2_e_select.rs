@@ -55,6 +55,7 @@ fn prism(doc: ProfileDoc, x: f64) -> (ProfileDoc, Prism) {
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     let faces = [
@@ -337,6 +338,7 @@ fn placed_prism(doc: ProfileDoc) -> (ProfileDoc, Cut) {
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.0),
+            slide: editor_core::straight(),
         },
     );
     let (doc, placed) = fixture::place(doc, extrude);
@@ -526,7 +528,7 @@ fn a_re_point_reports_an_unread_named_selection_as_a_delete_does() {
         DocEdit::SetParam {
             node: u,
             slot: editor_core::SlotId::Operand(editor_core::OperandSlot::Member(0)),
-            value: editor_core::SlotValue::Read(Operand::Node(rc)),
+            value: editor_core::SlotValue::from(Operand::Node(rc)),
             fresh: Vec::new(),
         },
     );
@@ -566,7 +568,7 @@ fn a_selection_authored_off_its_body_is_reported_by_neither_door() {
         &DocEdit::SetParam {
             node: fillet,
             slot: editor_core::SlotId::Operand(editor_core::OperandSlot::Selection),
-            value: editor_core::SlotValue::Read(off()),
+            value: editor_core::SlotValue::from(off()),
             fresh: Vec::new(),
         },
         Tol::witness(),
@@ -609,7 +611,7 @@ fn the_slot_door_holds_a_clearance_seat_to_its_kinds() {
             &DocEdit::SetParam {
                 node: measure,
                 slot: editor_core::SlotId::Operand(editor_core::OperandSlot::Cleared(0)),
-                value: editor_core::SlotValue::Read(read.clone()),
+                value: editor_core::SlotValue::from(read.clone()),
                 fresh: Vec::new(),
             },
             Tol::witness(),

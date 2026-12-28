@@ -75,7 +75,7 @@ const D: f64 = R;
 
 /// **The twelve box edges of the pipped cube**: the only edges on it
 /// whose carrier is a LINE, since every pip cavity contributes circles
-/// (two rim arcs, two meridian seams).
+/// (its rim and its meridian seam).
 ///
 /// This is `select_where(CurveKind = Line)`'s geometric half, said at
 /// the body seat: the kernel's own materializer filtered by its own

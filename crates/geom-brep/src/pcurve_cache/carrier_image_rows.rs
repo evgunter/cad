@@ -938,7 +938,8 @@ fn a_periodic_carriers_image_is_on_its_own_knots() {
         gap <= band().zero(),
         "the image holds the carrier: {gap:e} m"
     );
-    let rest = crate::edge_nurbs::chart_image(&carrier, span, (&wall, None), band(), |_, _| Ok(()))
+    let rest = crate::edge_nurbs::chart_image(&carrier, span, (&wall, None), band())
+        .map(crate::carrier_image::alone::image)
         .unwrap_or_else(|e| panic!("rest images the carrier: {e:?}"));
     assert!(
         bits(&rest) == bits(&minted),
@@ -972,10 +973,12 @@ fn a_pairs_image_is_the_single_image_on_the_union_of_knots() {
     )
     .unwrap();
     let (carrier, ring, span) = (ring_arc(), ring_wall(), (0.0, 1.0));
-    let alone = |wall| crate::carrier_image::carrier_image(&carrier, span, wall, band()).unwrap();
+    let alone =
+        |wall| crate::carrier_image::alone::carrier_image(&carrier, span, wall, band()).unwrap();
     let (alone_ring, alone_plane) = (alone(&ring), alone(&plane));
     let (beside_ring, beside_plane) =
-        crate::carrier_image::carrier_images(&carrier, span, (&ring, &plane), band()).unwrap();
+        crate::carrier_image::alone::carrier_images(&carrier, span, (&ring, &plane), band())
+            .unwrap();
     let knots = |image: &NurbsCurve2<f64>| -> Vec<(u64, usize)> {
         image
             .knot_values()
@@ -1030,7 +1033,8 @@ fn the_image_at_each_scalar_is_one_curve_to_the_band() {
         ("the ring's arc", ring_arc(), (0.0, 1.0), ring_wall()),
         ("the uneven line", uneven_line(), (0.0, 1.2), uneven_wall()),
     ] {
-        let at_f64 = crate::carrier_image::carrier_image(&carrier, span, &wall, band()).unwrap();
+        let at_f64 =
+            crate::carrier_image::alone::carrier_image(&carrier, span, &wall, band()).unwrap();
         let lift = |x: f64| <Interval as geom_core::Real>::from_f64(x);
         let at_interval = crate::carrier_image::carrier_image(
             &carrier.fixture_at(geom_core::lift::Stated(lift)),
@@ -1038,6 +1042,7 @@ fn the_image_at_each_scalar_is_one_curve_to_the_band() {
             &wall.fixture_at(lift),
             band(),
         )
+        .map(crate::carrier_image::alone::image)
         .unwrap();
         let apart = (0..=64)
             .map(|i| {
@@ -1077,7 +1082,7 @@ fn the_image_at_each_scalar_is_one_curve_to_the_band() {
 /// misses).
 #[test]
 fn an_arc_starting_short_of_a_seam_is_pressed_against_it_within_the_zero() {
-    use crate::carrier_image::carrier_image;
+    use crate::carrier_image::alone::carrier_image;
     let wall = closed_wall();
     let circle = Curve3::circle(
         Point3::new(0.0, 0.0, 0.5),
@@ -1193,7 +1198,7 @@ fn the_entry_is_the_carriers_sheet_however_the_far_sheet_is_cut() {
 /// end's).
 #[test]
 fn a_carrier_off_the_wall_is_refused_with_where_and_how_far() {
-    use crate::carrier_image::{ImageRefusal, carrier_image};
+    use crate::carrier_image::{ImageRefusal, alone::carrier_image};
     let wall = flat_wall();
     let along_x =
         |from: Point3<f64>| Curve3::line(from, geom::stated_direction(Vec3::new(1.0, 0.0, 0.0)));
@@ -1247,7 +1252,7 @@ fn a_carrier_off_the_wall_is_refused_with_where_and_how_far() {
 /// answered, or the first (the carrier is imaged on the upper sheet).
 #[test]
 fn two_sheets_within_the_band_are_an_ambiguous_branch() {
-    use crate::carrier_image::{ImageRefusal, carrier_image};
+    use crate::carrier_image::{ImageRefusal, alone::carrier_image};
     let wall = folded_wall(band().escalate());
     let at = |t: f64| wall.eval(0.8 - 0.25 * t, 0.3 + 0.5 * t);
     let points: Vec<Point3<f64>> = (0..=1024).map(|i| at(f64::from(i) / 1024.0)).collect();
@@ -1296,7 +1301,7 @@ fn two_sheets_within_the_band_are_an_ambiguous_branch() {
 /// cap), and a foot pressed against a side refused inside the band.
 #[test]
 fn a_line_overrunning_an_open_side_is_pressed_against_it_within_the_band() {
-    use crate::carrier_image::{ImageRefusal, carrier_image};
+    use crate::carrier_image::{ImageRefusal, alone::carrier_image};
     let wall = flat_wall();
     let (zero, far) = (band().zero(), band().escalate());
     let lines = [
@@ -1385,7 +1390,7 @@ fn a_line_overrunning_an_open_side_is_pressed_against_it_within_the_band() {
 /// is refused as crossing it).
 #[test]
 fn a_line_along_a_seam_is_one_image() {
-    use crate::carrier_image::carrier_image;
+    use crate::carrier_image::alone::carrier_image;
     let wall = closed_wall();
     let zero = band().zero();
     let offsets = [
@@ -1423,7 +1428,7 @@ fn a_line_along_a_seam_is_one_image() {
 /// carrier crossing that side whether or not the wall is still under it.
 #[test]
 fn a_tangent_at_a_seam_is_off_the_wall() {
-    use crate::carrier_image::{ImageRefusal, carrier_image};
+    use crate::carrier_image::{ImageRefusal, alone::carrier_image};
     let line = Curve3::line(
         Point3::new(1.0, 0.0, 0.5),
         geom::stated_direction(Vec3::new(0.0, 1.0, 0.0)),
@@ -1449,7 +1454,7 @@ fn a_tangent_at_a_seam_is_off_the_wall() {
 /// imaged).
 #[test]
 fn a_line_leaving_the_band_by_twice_its_edge_is_off_the_wall() {
-    use crate::carrier_image::{ImageRefusal, carrier_image};
+    use crate::carrier_image::{ImageRefusal, alone::carrier_image};
     let e = band().escalate();
     let length = (0.36_f64 + 16.0 * e * e).sqrt();
     let line = Curve3::line(
@@ -1486,7 +1491,7 @@ fn fold_carrier(wall: &NurbsSurface<f64>) -> Curve3<f64> {
 /// far edges (the second is ambiguous).
 #[test]
 fn the_entry_reads_two_sheets_as_ambiguous_only_within_its_radius() {
-    use crate::carrier_image::{ImageRefusal, carrier_image};
+    use crate::carrier_image::{ImageRefusal, alone::carrier_image};
     let near = folded_wall(2.0 * band().zero());
     let got = carrier_image(&fold_carrier(&near), (0.0, 1.0), &near, band());
     assert!(
@@ -1514,7 +1519,7 @@ fn the_entry_reads_two_sheets_as_ambiguous_only_within_its_radius() {
 /// ambiguity threshold that is not the band's far edge and zero.
 #[test]
 fn an_ambiguous_branch_ends_below_the_far_edge_its_ending_names() {
-    use crate::carrier_image::{ImageRefusal, carrier_image};
+    use crate::carrier_image::{ImageRefusal, alone::carrier_image};
     let wall = folded_wall(5.0 * band().zero());
     let carrier = fold_carrier(&wall);
     let read = |far: f64| {
@@ -1594,7 +1599,7 @@ fn a_wall_image_stops_display_is_one_sentence() {
 /// has one foot).
 #[test]
 fn a_crease_within_the_band_of_the_carriers_sheet_is_not_passed_over() {
-    use crate::carrier_image::{ImageRefusal, carrier_image};
+    use crate::carrier_image::{ImageRefusal, alone::carrier_image};
     let line = Curve3::line(
         Point3::new(0.5, 0.1, 0.0),
         geom::stated_direction(Vec3::new(0.0, 1.0, 0.0)),
@@ -1668,7 +1673,7 @@ fn swept_distance(wall: &NurbsSurface<f64>, p: Point3<f64>, v: f64) -> f64 {
 /// of the other sheet).
 #[test]
 fn a_carrier_off_a_fold_tip_is_refused_at_the_walls_distance() {
-    use crate::carrier_image::{ImageRefusal, carrier_image};
+    use crate::carrier_image::{ImageRefusal, alone::carrier_image};
     for gap in [1e-6, 2e-9] {
         let wall = folded_wall(gap);
         let points: Vec<Point3<f64>> = (0..=512)
@@ -1717,7 +1722,7 @@ fn a_carrier_off_a_fold_tip_is_refused_at_the_walls_distance() {
 /// projection reached, unrefined by the all-answers inversion.
 #[test]
 fn a_carrier_off_a_folded_wall_is_refused_at_its_nearest_sheets_distance() {
-    use crate::carrier_image::{ImageRefusal, carrier_image};
+    use crate::carrier_image::{ImageRefusal, alone::carrier_image};
     let gap = 0.02;
     let lift = 0.1 * gap;
     let wall = folded_wall(gap);
@@ -1765,7 +1770,7 @@ fn a_carrier_off_a_folded_wall_is_refused_at_its_nearest_sheets_distance() {
 /// is imaged the row says so.
 #[test]
 fn a_carrier_along_a_crease_or_through_an_apex_is_a_foot_not_read() {
-    use crate::carrier_image::{ImageRefusal, carrier_image};
+    use crate::carrier_image::{ImageRefusal, alone::carrier_image};
     let e = band().escalate();
     let tent = tent_wall(0.1);
     let ridge = |lift: f64| {
@@ -1852,7 +1857,7 @@ fn flat_loop(centre: f64) -> geom::PeriodicNurbs3<f64> {
 /// one loop enter at different points of it).
 #[test]
 fn a_periodic_carrier_is_entered_at_the_middle_of_its_period() {
-    use crate::carrier_image::{ImageRefusal, carrier_image};
+    use crate::carrier_image::{ImageRefusal, alone::carrier_image};
     let wall = flat_wall();
     let inside = flat_loop(0.5);
     let period = inside.period();
@@ -1949,7 +1954,7 @@ fn a_build_that_still_misses_ends_at_the_floor_before_its_caps() {
 /// spent bound told as a miss.
 #[test]
 fn a_path_with_more_corners_than_the_image_holds_knots_is_out_of_knots() {
-    use crate::carrier_image::{ImageRefusal, UNBROKEN_KNOTS, carrier_image};
+    use crate::carrier_image::{ImageRefusal, UNBROKEN_KNOTS, alone::carrier_image};
     let cells = 4000_u32;
     let jitter = 0.45 * band().zero();
     let mut knots = vec![0.0];
@@ -2007,7 +2012,7 @@ fn a_path_with_more_corners_than_the_image_holds_knots_is_out_of_knots() {
 /// into limb 1's refusal (`CertificateLimb`), dropping where it stopped.
 #[test]
 fn every_lane_carries_where_an_image_stopped() {
-    use crate::carrier_image::carrier_image;
+    use crate::carrier_image::alone::carrier_image;
     use crate::{PlaneNurbsRefusal, WallImageStop};
     let off = (
         Curve3::line(
@@ -2034,8 +2039,8 @@ fn every_lane_carries_where_an_image_stopped() {
             panic!("case {case}, the mint: {minted:?}")
         };
         assert!(holds(stop, case), "case {case}, the mint: {stop:?}");
-        let rest =
-            crate::edge_nurbs::chart_image(&carrier, span, (&wall, None), band(), |_, _| Ok(()));
+        let rest = crate::edge_nurbs::chart_image(&carrier, span, (&wall, None), band())
+            .map(crate::carrier_image::alone::image);
         let Err(PlaneNurbsRefusal::WallImage(at_rest)) = rest else {
             panic!("case {case}, rest: {rest:?}")
         };
@@ -2101,7 +2106,7 @@ fn every_lane_carries_where_an_image_stopped() {
 /// to another sheet.
 #[test]
 fn a_carrier_rising_under_a_crease_is_off_its_sheet_with_the_others_unread() {
-    use crate::carrier_image::{ImageRefusal, carrier_image};
+    use crate::carrier_image::{ImageRefusal, alone::carrier_image};
     let far = band().escalate();
     let hung = valley_over_floor(1.5 * far);
     let line = Curve3::line(
