@@ -2,6 +2,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use geom_core::Interval;
+use geom_core::test_support::RawEnds as _;
 
 use super::{
     Axis, CUTS, ChartCurve, PIECES, Pieces, RATE_SPAN, Run, general_net, monotone_run, runs,

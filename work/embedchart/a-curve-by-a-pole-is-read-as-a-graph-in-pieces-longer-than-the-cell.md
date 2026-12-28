@@ -44,3 +44,17 @@ do not shrink with the cell, so no depth helps.
 Where neither axis reads the curve over the span's own pieces, the pieces in
 the cell's columns are cut to the columns' width and it is read once more
 (`Pieces::cut_to`). The arm, its signs and its bands are as they were.
+
+**Cut from the start, and not only where the span's pieces fail**, it costs
+more: up to 891 splits where the span's pieces first take 353. The axes are
+tried in order and the first graph is taken, so finer pieces read one over an
+axis that parts less.
+
+## Beside it: the loop's edges are read twice for one point
+
+The region's door asks a carrier loop where a point stands (`place_off`, which
+names the edge that holds it) and then asks the same edges at that point's foot
+on the surface (`contains_beside`, `on_boundary`). They are two points, and
+their rows are apart (`ContainRead` and the region's own), so it is not one
+reading made twice. A caller that hands the region the first answer would be a
+change of its own. Read in the code; the values were not compared.

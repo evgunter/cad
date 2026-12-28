@@ -23,14 +23,17 @@ fn tol() -> Tol {
     Tol::witness()
 }
 
-fn asked(of: &Geometric<'_, f64>) -> EmbeddingReport {
+/// The at-rest gate's budget of cell pairs.
+const PAIRS: usize = 65_536;
+
+fn asked(of: &Geometric<'_, f64>, max_cell_pairs: usize) -> EmbeddingReport {
     embedded(
         of,
         of.body().faces().map(|(k, _)| k).collect(),
         Band::linear(tol()).unwrap(),
         Budgets {
             max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
-            max_cell_pairs: 65_536,
+            max_cell_pairs,
         },
     )
 }
@@ -52,7 +55,7 @@ fn builds_at_this_eps(what: &str) -> bool {
 
 /// `body` is embedded, in no more than `most` splits.
 fn holds_within(what: &str, body: &AtRestBody<f64>, most: usize) {
-    let read = asked(&body.geometric());
+    let read = asked(&body.geometric(), PAIRS);
     assert_eq!(read.verdict, Embedding::Embedded, "{what}");
     let splits = read.receipt.splits;
     assert!(splits <= most, "{what}: {splits} splits, at most {most}");
@@ -120,34 +123,63 @@ fn with_its_ball_moved(body: &Body<f64>, by: Vec3<f64>) -> Body<f64> {
     body.with_surface_moved_for_tests(key, sphere).unwrap()
 }
 
-/// **Two faces that cross beside the section are never read embedded.** Less
-/// the rod, the ball keeps a millionth of itself over the rod's wall between
-/// the section's two branches, so its cap and the rod's wall lie one over the
-/// other there. Its sphere sunk by `by`, the two cross where the ball stood
-/// `by` over the wall: beside the shared edge, from the branch at the pole
-/// outward. Sunk by a few ε, by half its millionth, and by twenty of them,
-/// where the crossing stands a millimetre off the edge a few millimetres from
-/// the pole.
-///
-/// Asked on fixture facts, since tier 3 refuses each of these bodies: the
-/// sphere has left the section.
+/// The ball less the rod a millionth short of its pole. The ball keeps a
+/// millionth of itself over the rod's wall between the section's two branches,
+/// so its cap and the wall lie one over the other there.
+fn ball_less_the_rod() -> AtRestBody<f64> {
+    let (ball, rod) = rod_by_the_pole(1e-6);
+    let cut = topo::subtract(&ball, &rod, tol()).unwrap();
+    cut.body().unwrap().body.clone()
+}
+
+/// The ball less the rod, its sphere sunk by `by`: the two faces cross where
+/// the ball stood `by` over the wall, beside the shared edges, from the pole
+/// outward. Tier 3 refuses it, since the sphere has left the section, so it is
+/// asked on fixture facts.
+fn sunk(by: f64) -> Body<f64> {
+    let moved = with_its_ball_moved(&ball_less_the_rod(), Vec3::new(0.0, -by, 0.0));
+    assert!(topo::geometric(&moved, tol()).is_err(), "sunk by {by:e}");
+    moved
+}
+
+/// **The ball less the rod is embedded**, its faces a millionth apart by the
+/// pole and meeting along both branches of the section.
 #[test]
-fn a_crossing_beside_the_section_by_the_pole_is_never_embedded() {
+fn a_ball_less_a_rod_a_millionth_short_of_its_pole_is_embedded() {
+    if builds_at_this_eps("the ball less the rod by its pole at ε 1e-6") {
+        holds_within("the ball less the rod", &ball_less_the_rod(), 24_000);
+    }
+}
+
+/// **A crossing beside the section is told**: the ball sunk by half its
+/// millionth, and by twenty of them, where the crossing stands a millimetre
+/// off the edge a few millimetres from the pole. Red if a cell beside the
+/// shared edge certifies the pair there.
+#[test]
+fn a_crossing_beside_the_section_by_the_pole_is_told() {
     if !builds_at_this_eps("a crossing by the pole at ε 1e-6") {
         return;
     }
-    let (ball, rod) = rod_by_the_pole(1e-6);
-    let cut = topo::subtract(&ball, &rod, tol()).unwrap();
-    let cut = &cut.body().unwrap().body;
-    assert_eq!(
-        asked(&Geometric::fixture(cut)).verdict,
-        Embedding::Embedded,
-        "the premise: unmoved"
-    );
-    for by in [5.0 * tol().eps(), 5e-7, 2e-5] {
-        let moved = with_its_ball_moved(cut, Vec3::new(0.0, -by, 0.0));
-        assert!(topo::geometric(&moved, tol()).is_err(), "sunk by {by:e}");
-        let verdict = asked(&Geometric::fixture(&moved)).verdict;
-        assert_ne!(verdict, Embedding::Embedded, "sunk by {by:e}");
+    for by in [5e-7, 2e-5] {
+        let verdict = asked(&Geometric::fixture(&sunk(by)), PAIRS).verdict;
+        assert!(
+            matches!(verdict, Embedding::Crosses(_)),
+            "sunk by {by:e}: {verdict:?}"
+        );
     }
+}
+
+/// **A crossing a few ε deep is never read embedded.** Asked with a quarter
+/// more cell pairs than the row of the body unsunk allows, so it is red where
+/// this one certifies for no more than that one does.
+#[test]
+fn a_crossing_a_few_eps_deep_by_the_pole_is_never_embedded() {
+    if !builds_at_this_eps("a crossing a few ε deep by the pole at ε 1e-6") {
+        return;
+    }
+    let verdict = asked(&Geometric::fixture(&sunk(5.0 * tol().eps())), 30_000).verdict;
+    assert!(
+        matches!(verdict, Embedding::Refused(_)),
+        "five ε deep: {verdict:?}"
+    );
 }
