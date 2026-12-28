@@ -22,8 +22,7 @@ use topo::Body;
 /// `bracket.py`'s `rounded_plate`, verbatim from the unit's fixture.
 fn rounded_plate(w: f64, h: f64, r: f64, thick: f64) -> Body<f64> {
     let tol = Tol::witness();
-    let outline = profile::Open
-        .at(Point2::new(w / 2.0, 0.0))
+    let outline = profile::start(Point2::new(w / 2.0, 0.0))
         .toward(1.0, 0.0, tol)
         .unwrap()
         .fillet(r, tol)
@@ -32,18 +31,21 @@ fn rounded_plate(w: f64, h: f64, r: f64, thick: f64) -> Body<f64> {
         .unwrap()
         .to(Point2::new(w, h / 2.0), tol)
         .unwrap()
+        .tangent()
         .fillet(r, tol)
         .unwrap()
         .toward(-1.0, 0.0, tol)
         .unwrap()
         .to(Point2::new(w / 2.0, h), tol)
         .unwrap()
+        .tangent()
         .fillet(r, tol)
         .unwrap()
         .toward(0.0, -1.0, tol)
         .unwrap()
         .to(Point2::new(0.0, h / 2.0), tol)
         .unwrap()
+        .tangent()
         .fillet(r, tol)
         .unwrap()
         .to(profile::Start, tol)
@@ -52,17 +54,10 @@ fn rounded_plate(w: f64, h: f64, r: f64, thick: f64) -> Body<f64> {
     let prof = Profile::new(plane, vec![outline.into()])
         .validate(tol)
         .unwrap();
-    extrude(
-        &prof,
-        Extrusion::Distance {
-            depth: thick,
-            side: ExtrudeSide::Along,
-        },
-        tol,
-    )
-    .unwrap()
-    .body
-    .into_body()
+    extrude(&prof, Extrusion::straight(thick, ExtrudeSide::Along), tol)
+        .unwrap()
+        .body
+        .into_body()
 }
 
 /// **The boundary just past the pin.** The unit pins r in {3, 4, 5, 6};

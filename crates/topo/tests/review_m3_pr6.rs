@@ -6,6 +6,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use crate::common;
+use crate::m3_pr2_reduce::{MIRRORED, NOTCHED};
 use geom_core::test_support::RawEnds as _;
 
 use common::{brick, cube_into, finished, mapped_cube, prism, prism_z};
@@ -31,31 +32,6 @@ fn body_of<T: topo::AtRestPolicy>(part: &SplitPart<T>) -> &Body<T> {
 // =================================================================
 // R1 — pinches, and the mirror identity split(S, n) ≡ swap(split(S, −n)).
 // =================================================================
-
-/// The PR-3 pinch profiles, verbatim (below-pinch under +n / above-
-/// pinch under +n respectively).
-const MIRRORED: &[(f64, f64)] = &[
-    (0.0, 0.0),
-    (3.0, 0.0),
-    (4.0, 1.0),
-    (5.0, 0.0),
-    (6.0, 1.0),
-    (7.0, 1.0),
-    (8.0, 0.0),
-    (8.0, 2.0),
-    (0.0, 2.0),
-];
-const NOTCHED: &[(f64, f64)] = &[
-    (0.0, 0.0),
-    (8.0, 0.0),
-    (8.0, 2.0),
-    (7.0, 1.0),
-    (6.0, 1.0),
-    (5.0, 2.0),
-    (4.0, 1.0),
-    (3.0, 2.0),
-    (0.0, 2.0),
-];
 
 /// A profile pinching on BOTH sides of y = 1: a bottom notch with apex
 /// (4,1) pinches the BELOW pieces (MIRRORED's class) and a top notch
@@ -121,6 +97,7 @@ fn both_sided_pinch_scenario<
         .unwrap()
         .met()
         .expect("the pinned resolution is met")
+        .closed
         .volume;
         let r = split(&operand, &plane_y::<T>(1.0, 1.0), Tol::witness())
             .unwrap_or_else(|e| panic!("{profile:?}: refused: {e:?}"));
@@ -146,6 +123,7 @@ fn both_sided_pinch_scenario<
             .unwrap()
             .met()
             .expect("the pinned resolution is met")
+            .closed
             .volume,
             mass_properties(
                 &topo::test_support::finished(
@@ -159,6 +137,7 @@ fn both_sided_pinch_scenario<
             .unwrap()
             .met()
             .expect("the pinned resolution is met")
+            .closed
             .volume,
         );
         let d = (va + vb - v0).abs();
@@ -221,6 +200,7 @@ fn mirror_identity_scenario<
             .unwrap()
             .met()
             .expect("the pinned resolution is met")
+            .closed
             .volume
                 - mass_properties(
                     &topo::test_support::finished("the measured body", (y).clone(), Tol::witness()),
@@ -230,6 +210,7 @@ fn mirror_identity_scenario<
                 .unwrap()
                 .met()
                 .expect("the pinned resolution is met")
+                .closed
                 .volume)
                 .abs();
             assert!(d.hi() <= 1e-9, "{side}: volume mismatch {d:?}");

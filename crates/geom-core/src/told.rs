@@ -116,16 +116,19 @@ pub fn ordinal(position: usize) -> u128 {
 const NOISE: f64 = f64::EPSILON;
 
 /// The significant figures of the grid where no length governs.
+// work-bound: unspendable — no loop: how many figures are written
 const GRID_FIGURES: i64 = 4;
 
 /// The decade of a length's absolute grid step, a tenth of
 /// [`DEFAULT_EPS`]: `10^LENGTH_GRID_DECADE` metres.
+// work-bound: unspendable — no loop: a grid's step
 const LENGTH_GRID_DECADE: i64 = -10;
 
 /// The most characters one told number is written in, its sign
 /// included and its unit word aside: seventeen significant figures, a
 /// point, and `e-324`. A surface that boxes one number sizes the box by
 /// this; an enclosure is two numbers.
+// work-bound: unspendable — no loop: the width of a text
 pub const WIDEST_NUMBER: usize = 24;
 
 /// What a scalar reads as: its value, its enclosure, or nothing.

@@ -49,9 +49,8 @@ fn the_spine_kind_sentence_refuses_a_coaxial_spindle_rim_on_kind() {
         let e = post.one_edge_rim(0, corner);
         let (a, b) = surfaces_of(&s, e);
         let axis = |x: &Surface<f64>| match x {
-            Surface::Spindle { frame, .. }
-            | Surface::Cone { frame, .. }
-            | Surface::Plane { frame } => frame.axis(),
+            Surface::Spindle { frame, .. } | Surface::Plane { frame } => frame.axis(),
+            Surface::Cone(cone) => cone.axis(),
             other => panic!("corner {corner}: an unexpected support {other:?}"),
         };
         assert!(

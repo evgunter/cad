@@ -13,7 +13,7 @@
 
 use std::sync::{Arc, Mutex};
 
-use pncad::document::{CheckId, Doc, Node, ProfileProgram};
+use pncad::document::{CheckId, Doc, Node, ProfileProgram, SlotId};
 use pncad::geom_core::Tol;
 use viewer::evalseam::{
     CheckDone, CheckRequest, CheckService, DoorDone, DoorRequest, DoorService, FitSubject,
@@ -100,6 +100,7 @@ fn overlapping(tol: Tol) -> Doc<ProfileProgram> {
         Node::Extrude {
             profile: profile.into(),
             distance: common::len(0.01),
+            slide: pncad::document::straight(),
         },
         tol,
     );
@@ -241,9 +242,24 @@ fn the_coincidence_door_starts_when_the_checks_are_in() {
     let second = checks.kept().requests.pop().expect("the next landing's");
     let outcome = session.perform(SessionOp::Reevaluate);
     assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
-    session.settle(viewer::session::Owed::Checks(checked(second)));
+    session.settle(viewer::session::LateAnswer::Checks(checked(second)));
     assert_eq!(pending(&session), [CheckId::UnprovenCoincidence]);
     assert_eq!(door.kept().requests.len(), 1, "no door for a document left");
+}
+
+/// The document's first extrude, deeper: an edit that leaves the run
+/// something to work out, since one that finds all of it held is whole,
+/// canceled or not.
+fn deeper(session: &DocSession) -> SessionOp {
+    let doc = session.committed_doc();
+    let extrude = (doc.ids().into_iter())
+        .find(|&id| matches!(doc.node(id), Some(Node::Extrude { .. })))
+        .expect("a boss on a disc");
+    SessionOp::SetSlotExpression {
+        node: extrude,
+        slot: SlotId::Distance,
+        text: "7 mm".to_owned(),
+    }
 }
 
 /// **An edit cancelled while the landed run's checks were on their way
@@ -259,10 +275,10 @@ fn review_checks_settle_after_the_edit_that_overtook_them_is_cancelled() {
         DocSession::new(doc, tol, Box::new(InlineEvaluator::new())).with_checker(checks.shared());
     session.pump();
     let landed = session.landed_generation();
-    let outcome = session.perform(SessionOp::Reevaluate);
-    assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
-    let outcome = session.perform(SessionOp::CancelEvaluation);
-    assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
+    for op in [deeper(&session), SessionOp::CancelEvaluation] {
+        let outcome = session.perform(op);
+        assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
+    }
     let first = checks.kept().requests.pop().expect("the landing's");
     checks.kept().answers.push(checked(first));
     for _ in 0..4 {
@@ -306,7 +322,7 @@ fn a_door_stopped_by_a_request_that_is_cancelled_is_asked_again() {
     session.pump();
     assert_eq!(asked(&door).len(), 1, "once");
 
-    for op in [SessionOp::Reevaluate, SessionOp::CancelEvaluation] {
+    for op in [deeper(&session), SessionOp::CancelEvaluation] {
         let outcome = session.perform(op);
         assert!(outcome.refusal.is_none(), "{:?}", outcome.refusal);
     }

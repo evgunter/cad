@@ -54,8 +54,14 @@ impl Loft {
                 vec![<profile::ProfileLoop<f64> as profile::RawLoop<f64>>::polygon(corners)]
             })
             .collect();
-        let lofted = sweep::loft_body::<f64>(&sections, &stacked_at(&[0.0, 0.5, 1.0]), 2, t)
-            .expect("the loft builds");
+        let lofted = sweep::loft_body::<f64>(
+            &sections,
+            &stacked_at(&[0.0, 0.5, 1.0]),
+            &sweep::LoftMatch::InOrder,
+            2,
+            t,
+        )
+        .expect("the loft builds");
         finished("the loft", lofted.body.into_body(), t)
     }
 
@@ -364,19 +370,24 @@ fn ball(c: P3, r: f64, pole: P3, t: Tol) -> Partner {
     }
 }
 
-/// An upright rod of radius 0.2 outside the barrel's wall but for `depth`
+/// An upright rod of radius `r` outside the barrel's wall but for `depth`
 /// at the wall's bulge, which it meets in a thin loop; its seam faces the
 /// wall. What it shares: over `x` from its near side, a slot of the rod's
 /// chord by the bulge's height there.
-fn grazing(depth: f64, t: Tol) -> Partner {
-    let r = 0.2;
+fn grazing(r: f64, depth: f64, t: Tol) -> Partner {
+    grazing_from(-1.0, r, depth, t)
+}
+
+/// [`grazing`], the rod's foot at the height `foot`, where its cylinder's
+/// origin is stored.
+fn grazing_from(foot: f64, r: f64, depth: f64, t: Tol) -> Partner {
     let axis = 1.3 + r - depth;
     let rod = Rod {
-        from: [axis, 0.03, -1.0],
+        from: [axis, 0.03, foot],
         along: [0.0, 0.0, 1.0],
         across: [1.0, 0.0, 0.0],
         r,
-        length: 3.0,
+        length: 2.0 - foot,
     };
     // `x = axis − r + depth·sin²θ`: both roots are smooth in `θ`.
     let n = 20_000;
@@ -556,7 +567,7 @@ fn loop_edges_split_twice(what: &str, body: &AtRestBody<f64>, t: Tol) {
     let on_a_loop: Vec<_> = (body.edges().map(|(edge, _)| edge))
         .filter(|&edge| {
             matches!(
-                certified(&body, edge).stored_carrier(),
+                **certified(&body, edge).stored_carrier(),
                 geom::Curve3::Periodic(_)
             )
         })
@@ -743,7 +754,7 @@ fn a_loop_beside_the_walls_side_builds_or_is_undecided() {
     );
     let ran = run(BooleanOp::Subtract, (&host.body, &under(3.0).body), t);
     assert!(
-        matches!(ran, Err(BooleanError::Escalated { .. })),
+        matches!(ran, Err(BooleanError::Escalated(..))),
         "3 eps under the rim: {:?}",
         ran.map(|_| "it builds")
     );
@@ -760,10 +771,41 @@ fn a_loop_beside_the_balls_pole_is_undecided() {
     let ball = ball(at, 0.25, [0.0, 0.0, 1.0], t);
     let ran = run(BooleanOp::Intersect, (&host.body, &ball.body), t);
     assert!(
-        matches!(ran, Err(BooleanError::Escalated { .. })),
+        matches!(ran, Err(BooleanError::Escalated(..))),
         "{:?}",
         ran.map(|_| "it builds")
     );
+}
+
+/// What an operation answers on a rod a few ε into the barrel's bulge.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum ThinGraze {
+    /// It builds, at its volume.
+    Builds,
+    /// The result's volume is under what its quadrature reads, and nothing
+    /// else is found.
+    SignUnresolved,
+    /// The rod's seam crosses the wall under the crossing search's floor.
+    CrossingUnsettled,
+    /// Where the rod's seam crosses the wall is read in band.
+    Escalated,
+}
+
+impl ThinGraze {
+    /// Whether the operation answered this. `Builds` is `builds_at`'s to
+    /// hold, with the volume.
+    fn is<B>(self, got: &Result<B, BooleanError>) -> bool {
+        match (self, got) {
+            (Self::Builds, Ok(_))
+            | (Self::CrossingUnsettled, Err(BooleanError::SplineCrossingUnsettled { .. }))
+            | (Self::Escalated, Err(BooleanError::Escalated(_))) => true,
+            (Self::SignUnresolved, Err(BooleanError::ResultInvalid { findings })) => matches!(
+                findings.as_slice(),
+                [topo::ValidationError::VolumeSignUnresolved { .. }]
+            ),
+            _ => false,
+        }
+    }
 }
 
 /// **A thin loop**: a rod that grazes the barrel's bulge to a depth of
@@ -773,21 +815,21 @@ fn a_loop_beside_the_balls_pole_is_undecided() {
 /// its volume is asked at a width of 1e-4 of the depth: about 4e-4 of the
 /// volume, which is a quarter of the depth by the lens's area.
 ///
-/// At 30 ε deep each builds, or refuses at the section, whose search cannot
-/// part so small a loop from a touch, or, where 30 ε is under the crossing
-/// search's own floor (at 1e-12), at the rod's seam crossing the wall. The
-/// lens is asked there at ε, the finest width there is, and the budget runs
-/// out short of it
-/// (`work/quad/a-spline-walls-half-width-grows-with-its-distance-from-the-shells-reference.md`),
+/// At 30 ε deep the row states what each operation answers at each ε
+/// ([`ThinGraze`]). At 1e-6 all build. The lens is asked there at ε, the
+/// finest width there is, and the budget runs out short of it
+/// (`work/quad/a-thin-lens-of-a-lofted-wall-misses-its-resolution.md`),
 /// so its bracket is held only to exclude an empty body. That bar is a pin,
-/// and no evidence for the lens's volume, and it is read at 1e-6 alone: at
-/// 1e-9 and 1e-12 a graze so shallow refuses.
+/// and no evidence for the lens's volume. At 1e-9 the union and the
+/// difference build, and the lens, of 8e-16 m³, is too thin for the finish to
+/// decide its volume's sign (the same row). At the least ε, 30 ε is under the crossing
+/// search's own floor, and each refuses at the rod's seam crossing the wall.
 #[test]
 fn a_rod_grazing_the_bulge_builds() {
     let t = Tol::witness();
     let host = BARREL.host(t);
     for (depth, thin) in [(1e-2, (1e-6, 4e-4)), (30.0 * t.eps(), (t.eps(), 1.0))] {
-        let rod = grazing(depth, t);
+        let rod = grazing(0.2, depth, t);
         let thick = (VOLUME_WIDTH, 2e-3);
         let operands = (&host.body, &rod.body);
         for (op, want, asked) in [
@@ -800,16 +842,26 @@ fn a_rod_grazing_the_bulge_builds() {
             (BooleanOp::Subtract, host.volume - rod.shared, thick),
         ] {
             if depth < 1e-2 {
-                let refused = match run(op, operands, t) {
-                    // The section's whole reading, which accounts for every
-                    // cell or refuses.
-                    Err(BooleanError::GermSectionUnbuilt { why, .. }) => {
-                        format!("{why:?}").starts_with("Refused(Unaccounted")
+                let answers = match test_utils::eps_row(t.eps()).as_str() {
+                    "1e-6" => ThinGraze::Builds,
+                    "1e-9" if op == BooleanOp::Intersect => ThinGraze::SignUnresolved,
+                    "1e-9" => ThinGraze::Builds,
+                    "least" => ThinGraze::CrossingUnsettled,
+                    _ => {
+                        test_utils::vacuity::clause_not_asked(
+                            "a_rod_grazing_the_bulge_builds",
+                            "what a graze 30 ε deep answers",
+                            "its answers are stated at 1e-6, 1e-9 and the least ε",
+                        );
+                        continue;
                     }
-                    Err(BooleanError::SplineCrossingUnsettled { .. }) => true,
-                    _ => false,
                 };
-                if refused {
+                if answers != ThinGraze::Builds {
+                    let got = run(op, operands, t).map(|_| "it builds");
+                    assert!(
+                        answers.is(&got),
+                        "a rod {depth} deep, {op:?}: {answers:?} is stated, got {got:?}"
+                    );
                     continue;
                 }
             }
@@ -817,4 +869,92 @@ fn a_rod_grazing_the_bulge_builds() {
             builds_at(asked, &what, op, operands, want, t);
         }
     }
+}
+
+/// **A rod far thinner than the wall it grazes**: 1000 ε into the bulge, of a
+/// radius of 0.01 and 0.02, where the bulge bends to a radius of 0.42. The
+/// march's settles start beside a touch of unlike curvatures and zigzag across
+/// the flatter direction for many corrections before they land. Red with the
+/// settle ended at a correction that finds no new lowest
+/// (`SSI_MARCH_MUTANT=settle-ends-at-a-rise`), at 1e-9.
+///
+/// The row states what each operation answers at each ε ([`ThinGraze`]). The
+/// union and the difference build at 1e-6 and 1e-9. What the two share builds
+/// at 1e-6, and at 1e-9 it is too thin for the finish to decide its volume's
+/// sign (`work/quad/a-thin-lens-of-a-lofted-wall-misses-its-resolution.md`).
+/// At the least ε each refuses in band, by where the rod's seam crosses the
+/// wall.
+#[test]
+fn a_thin_rod_grazing_the_bulge_builds() {
+    let t = Tol::witness();
+    let host = BARREL.host(t);
+    let row = test_utils::eps_row(t.eps());
+    for r in [0.01, 0.02] {
+        let rod = grazing(r, 1e3 * t.eps(), t);
+        let what = format!("barrel, a rod of radius {r}, 1000 ε deep");
+        let operands = (&host.body, &rod.body);
+        let thick = (VOLUME_WIDTH, 2e-3);
+        for (op, want, asked) in [
+            (
+                BooleanOp::Union,
+                host.volume + rod.volume - rod.shared,
+                thick,
+            ),
+            (BooleanOp::Intersect, rod.shared, (1e-6, 1e-2)),
+            (BooleanOp::Subtract, host.volume - rod.shared, thick),
+        ] {
+            let answers = match row.as_str() {
+                "1e-9" if op == BooleanOp::Intersect => ThinGraze::SignUnresolved,
+                "least" => ThinGraze::Escalated,
+                _ => ThinGraze::Builds,
+            };
+            if answers == ThinGraze::Builds {
+                builds_at(asked, &what, op, operands, want, t);
+                continue;
+            }
+            let got = run(op, operands, t).map(|_| "it builds");
+            assert!(
+                answers.is(&got),
+                "{what}, {op:?}: {answers:?} is stated, got {got:?}"
+            );
+        }
+    }
+}
+
+/// **Where a rod's record is anchored on its axis is no width of its lens**
+/// (`[geom-brep.face-anchored]`): of a rod whose foot, its cylinder's origin,
+/// is a kilometre below the wall it grazes, the lens's cap reads a flux no
+/// wider than its area's own width at the rod's size. Red with the origin's
+/// distance along the axis kept in the lever of the cap's chart term
+/// (`topo::props`' `ChartArea`).
+#[test]
+fn a_rod_rooted_a_kilometre_down_reads_its_cap_at_the_cap() {
+    let t = Tol::witness();
+    let host = BARREL.host(t);
+    let r = 0.2;
+    let rod = grazing_from(-1e3, r, 1e-2, t);
+    let built = run(BooleanOp::Intersect, (&host.body, &rod.body), t)
+        .unwrap_or_else(|e| panic!("the lens builds: {e:?}"));
+    let body = &built.body().expect("never empty here").body;
+    let caps: Vec<_> = body
+        .faces()
+        .filter(|&(_, face)| {
+            matches!(
+                body.get_surface(face.surface),
+                Ok(geom::Surface::Cylinder { .. })
+            )
+        })
+        .map(|(key, _)| topo::test_support::face_reading(body, key, t, 1e-3).expect("it reads"))
+        .collect();
+    let [cap] = caps.as_slice() else {
+        panic!("one cap of the rod: {caps:?}");
+    };
+    assert!(
+        cap.flux_pad <= 10.0 * r * cap.area_pad,
+        "a flux of {} ± {} beside an area of {} ± {}",
+        cap.flux,
+        cap.flux_pad,
+        cap.area,
+        cap.area_pad
+    );
 }

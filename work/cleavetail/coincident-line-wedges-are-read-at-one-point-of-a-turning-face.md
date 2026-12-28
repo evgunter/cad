@@ -61,3 +61,14 @@ sheet.
 Moved from RESTREAD to CONTACTHOLD on 2026-11-20, by `git mv`, when RESTREAD merged into CONTACTHOLD: RESTREAD held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one CONTACTHOLD carries.
 
 Moved from `work/contacthold/` to `work/cleavetail/` on 2026-11-25, when CONTACTHOLD closed (`docs/doc-ledger/contacthold-leaves-the-tracker.md`); id unchanged. The cleanup re-read the row against main at `6003877ad` and found it live.
+
+- 2026-12-24 — read again with PR 10752, no code of this row changed. The
+  reader here, `line_wedges`, still reads one point. Where a face beside a
+  shared CURVED run is a spline's, `census::curved_overlap_sides` now owes
+  the second of the two answers above: it proves along the whole run that no
+  sheet of one edge meets a sheet of the other, or refuses
+  (`census/run_sheets.rs`, `keep_apart`). That proof takes any two edges, a
+  ruling of a spline face among them, so it is the tool for this row too. The
+  gate reaches it for two straight edges only once their spline faces' normals
+  are read: `EdgeAt::line` carries no chart points, so such a pair refuses
+  today.

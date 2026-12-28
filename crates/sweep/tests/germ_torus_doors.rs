@@ -590,10 +590,7 @@ fn three_face_cylinder() -> AtRestBody<f64> {
         .expect("the three-arc circle validates");
     let cylinder = sweep::extrude(
         &vp,
-        sweep::Extrusion::Distance {
-            depth: 2.0,
-            side: ExtrudeSide::Along,
-        },
+        sweep::Extrusion::straight(2.0, ExtrudeSide::Along),
         Tol::witness(),
     )
     .expect("the cylinder extrudes")
@@ -863,10 +860,7 @@ fn a_cylinder_grazing_the_outer_equator_is_not_an_assembly() {
         .expect("the circle validates");
     let cyl = sweep::extrude(
         &vp,
-        sweep::Extrusion::Distance {
-            depth: 2.0,
-            side: ExtrudeSide::Along,
-        },
+        sweep::Extrusion::straight(2.0, ExtrudeSide::Along),
         Tol::witness(),
     )
     .expect("the cylinder extrudes")
@@ -1244,10 +1238,7 @@ fn subtract_and_intersect_reach_the_doors_union_does() {
             .expect("the circle validates");
         let cyl = sweep::extrude(
             &vp,
-            sweep::Extrusion::Distance {
-                depth: 2.0,
-                side: ExtrudeSide::Along,
-            },
+            sweep::Extrusion::straight(2.0, ExtrudeSide::Along),
             Tol::witness(),
         )
         .expect("the cylinder extrudes")

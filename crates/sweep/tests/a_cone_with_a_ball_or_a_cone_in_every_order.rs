@@ -615,7 +615,7 @@ fn a_rod_through_the_moved_cones_apex_escalates_its_ruling_read_in_every_order()
                 .err()
                 .and_then(topo::BooleanError::escalated)
                 .is_some_and(|(_, diag)| {
-                    diag.predicate == Some(geom_brep::RulingRead::BranchStraddle.erased())
+                    diag.predicate == geom_brep::RulingRead::BranchStraddle.erased()
                 });
             if !straddles {
                 let (_, shown) = outcome(&label, r, tol, 0.0);

@@ -6,8 +6,10 @@
 //! volume `(4 − π r²)·d` is known in closed form, so the read door's
 //! enclosure of the role walk's sum (`volume_role_door_reading`) is held
 //! to the exact range of every member, not to another reading. The sum's
-//! value channel, which a refusal reports, is far wider over these boxes
-//! and is not what this row holds.
+//! value channel, which a refusal reports, is not what this row holds:
+//! over the wide boxes it is far wider, or invalid with no ends at all
+//! (the wall's flux divides by its anchor's distance from the axis, whose
+//! interval there holds zero), and the door then reads the expression.
 //!
 //! Boxes: two about the drive's `r = 1/4`, `d = 1/2`, one the
 //! re-derivation read loosely (`r ∈ [0.17, 0.25]`, `d ∈ [0.34, 0.42]`),
@@ -59,17 +61,10 @@ fn plate(r: Boxed, d: Boxed, tol: Tol) -> Reading {
     let profile = ConstructedProfile::new(SketchPlane::xy(), loops)
         .validate(tol)
         .map_err(|e| format!("validate: {e:?}"))?;
-    let body = extrude(
-        &profile,
-        Extrusion::Distance {
-            depth: d,
-            side: ExtrudeSide::Along,
-        },
-        tol,
-    )
-    .map_err(|e| format!("extrude: {e:?}"))?
-    .body
-    .into_body();
+    let body = extrude(&profile, Extrusion::straight(d, ExtrudeSide::Along), tol)
+        .map_err(|e| format!("extrude: {e:?}"))?
+        .body
+        .into_body();
     volume_role_door_reading(&body, tol).map_err(|e| format!("volume: {e:?}"))
 }
 
@@ -89,7 +84,7 @@ const BOXES: [Row; 6] = [
     ((0.01, 0.49), (0.26, 0.74), [OUTER, RIM, FACE]),
     ((0.17, 0.25), (0.34, 0.42), [OUTER, OUTER, OUTER]),
     ((0.90, 0.98), (0.5, 0.6), [OUTER, OUTER, OUTER]),
-    ((0.0005, 0.02), (0.5, 0.6), [RIM, RIM, OUTER]),
+    ((0.0005, 0.02), (0.5, 0.6), [OUTER, RIM, OUTER]),
     (
         (0.25 - 1e-6, 0.25 + 1e-6),
         (0.5 - 1e-6, 0.5 + 1e-6),
@@ -100,10 +95,14 @@ const BOXES: [Row; 6] = [
 /// Every box is held to its own outcome, and every one that certifies to
 /// the exact range. A box that refuses (a hole whose radius nears zero:
 /// its rim's sign at the extrude, or a wall's premise at the volume)
-/// reads no volume to hold.
+/// reads no volume to hold. Its refusal is the box's width and no member's:
+/// the members at each box's corners and middle all build, and read
+/// [`topo::ShellRole::Outer`].
 ///
 /// Red where the enclosure is narrowed to half its width, or moved by
-/// `1e-9` (the millionth-wide box).
+/// `1e-9` (the millionth-wide box), and where the door reads no bracket
+/// of an invalid value (the first three boxes). At ε = 1e-9 the nearly closed
+/// hole refuses at its rim without the door's early form.
 #[test]
 fn a_boxed_plates_volume_holds_every_members_exact_volume() {
     let tol = Tol::witness();
@@ -133,6 +132,17 @@ fn a_boxed_plates_volume_holds_every_members_exact_volume() {
             Ok(_) => false,
             Err(refusal) => expected != OUTER && refusal.starts_with(expected),
         };
+        // A box answers for its members, so each of them builds the same.
+        let at = |(lo, hi): (f64, f64)| [lo, lo + 0.5 * (hi - lo), hi];
+        for (r, d) in at(r).into_iter().flat_map(|r| at(d).map(|d| (r, d))) {
+            let member = geom_core::sym::with_session_rules(budget, SymRules::shipped(), || {
+                plate(param("plate_r", r, r), param("plate_d", d, d), tol)
+            })
+            .0;
+            if !matches!(member, Ok((Some(topo::ShellRole::Outer), _))) {
+                wrong.push(format!("the member r {r} d {d}: {member:?}"));
+            }
+        }
         if !holds {
             wrong.push(format!(
                 "r {r:?} d {d:?}, exact [{v_lo}, {v_hi}], owed {expected}: {read:?}"

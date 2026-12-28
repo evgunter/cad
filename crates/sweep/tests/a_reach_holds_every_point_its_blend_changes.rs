@@ -64,7 +64,16 @@ fn outline(
 fn slab(points: Vec<V>, foot: f64, depth: f64) -> Option<Body<f64>> {
     let (shape, _) = outline(vec![points])?;
     let side = sweep::ExtrudeSide::Along;
-    let made = sweep::extrude(&shape, sweep::Extrusion::Distance { depth, side }, tol()).ok()?;
+    let made = sweep::extrude(
+        &shape,
+        sweep::Extrusion::Distance {
+            depth,
+            side,
+            slide: None,
+        },
+        tol(),
+    )
+    .ok()?;
     let up = RigidMotion::translation(Vec3::new(0.0, 0.0, foot)).unwrap();
     topo::transform_rigid(&made.body.into_body(), &up).ok()
 }
@@ -79,7 +88,7 @@ fn cut(body: &Body<f64>, at: Point3<f64>, n: Vec3<f64>) -> Body<f64> {
     let tool = cube(40.0);
     let up = RigidMotion::translation(Vec3::new(0.0, 0.0, 40.0)).unwrap();
     let tool = topo::transform_rigid(&tool, &up).unwrap();
-    let to = RigidMotion::aimed(at, UnitVec3::squared(n)).unwrap();
+    let to = RigidMotion::aimed(at, UnitVec3::along(n)).unwrap();
     let tool = topo::transform_rigid(&tool, &to).unwrap();
     realized(BooleanOp::Subtract, body, &tool, tol())
 }
@@ -87,6 +96,13 @@ fn cut(body: &Body<f64>, at: Point3<f64>, n: Vec3<f64>) -> Body<f64> {
 /// The void of `body`'s shape in a block round it.
 fn pocket(body: &Body<f64>) -> Body<f64> {
     realized(BooleanOp::Subtract, &cube(20.0), body, tol())
+}
+
+fn only_solid(body: &Body<f64>) -> topo::SolidKey {
+    let mut solids = body.solids().map(|(key, _)| key);
+    let one = solids.next().expect("a solid");
+    assert!(solids.next().is_none(), "one solid");
+    one
 }
 
 fn vertex(body: &Body<f64>, v: topo::VertexKey) -> Point3<f64> {
@@ -185,8 +201,8 @@ impl Tally {
         let depths = reach_depths(body, edges, (kind, size), &points, tol())
             .expect("the reach of a built blend");
         let (was, is) = (
-            SolidFaces::of_body(body).unwrap(),
-            SolidFaces::of_body(&after).unwrap(),
+            SolidFaces::of(body, only_solid(body)).unwrap(),
+            SolidFaces::of(&after, only_solid(&after)).unwrap(),
         );
         let side =
             |faces: &SolidFaces<'_, f64>, x| match point_in_solid_faces(faces, x, band, tol()) {
@@ -270,7 +286,13 @@ impl Tally {
                 let across = n.cross(tau);
                 let at = (0..count)
                     .map(|_| {
-                        let t = rng.range(-2.0 * size, long + 2.0 * size);
+                        // Half of them by an end, where a strip stops.
+                        let near = rng.range(-2.0 * size, 2.0 * size);
+                        let t = match rng.below(4) {
+                            0 => near,
+                            1 => long + near,
+                            _ => rng.range(-2.0 * size, long + 2.0 * size),
+                        };
                         a + tau * t + across * rng.range(-1.5 * size, 1.5 * size)
                     })
                     .collect();
@@ -457,7 +479,7 @@ fn slotted(up: bool, step: f64) -> (Body<f64>, [Vec<EdgeKey>; 2]) {
     };
     let mut bar = block((-step, 2.0), (0.0, 2.0), (-4.0, 6.0));
     if step > 0.0 {
-        let proud = block((-1.0, 0.0), (-1.0, 3.0), (0.1, 7.0));
+        let proud = block((-1.0, 0.0), (-1.0, 3.0), (0.02, 7.0));
         bar = realized(BooleanOp::Subtract, &bar, &proud, tol());
     }
     let slot = block((-1.0, 0.8), (-1.0, 0.8), (0.0, 5.0));
@@ -492,14 +514,14 @@ fn a_support_that_goes_on_across_a_slot() {
     let mut t = Tally::default();
     let mut cases = 0;
     for up in [true, false] {
-        for step in [0.0, 0.07] {
+        for step in [0.0, 0.055] {
             let (bar, [leaning, square]) = slotted(up, step);
             let both = [leaning.clone(), square.clone()].concat();
             for (which, edges) in [("leaning", leaning), ("square", square), ("both", both)] {
                 for kind in [BlendKind::Fillet, BlendKind::Chamfer] {
                     cases += 1;
                     let what = format!("up {up}, step {step}, {which}");
-                    t.case(&what, (&bar, &edges), (kind, 0.1), (&mut rng, 1200));
+                    t.case(&what, (&bar, &edges), (kind, 0.1), (&mut rng, 4000));
                 }
             }
         }

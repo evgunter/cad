@@ -58,6 +58,7 @@ fn fixture(tol: Tol) -> Doc<ProfileProgram> {
         Node::Extrude {
             profile: profile.into(),
             distance: common::len(0.01),
+            slide: pncad::document::straight(),
         },
         tol,
     );
@@ -73,6 +74,7 @@ fn fixture(tol: Tol) -> Doc<ProfileProgram> {
         Node::Extrude {
             profile: twinned.into(),
             distance: common::len(0.008),
+            slide: pncad::document::straight(),
         },
         tol,
     );
@@ -85,10 +87,7 @@ fn fixture(tol: Tol) -> Doc<ProfileProgram> {
             )),
             tol,
         );
-        let pose = pncad::document::Frame {
-            translation: [at, 0.2, 0.0],
-            ..pncad::document::Frame::IDENTITY
-        };
+        let pose = editor_core::test_support::shift([at, 0.2, 0.0]);
         common::pin(
             &doc,
             placement,
@@ -105,6 +104,7 @@ fn fixture(tol: Tol) -> Doc<ProfileProgram> {
         Node::Extrude {
             profile: last.into(),
             distance: common::len(0.004),
+            slide: pncad::document::straight(),
         },
         tol,
     );

@@ -2,10 +2,12 @@
 id: exchange-writers-take-a-body-no-at-rest-gate-read
 kind: issue
 title: step-export still spells refusals for bodies its door cannot be handed (EmptyLoop, Corrupt, the placeholder half of UnsupportedSurface): restate them as invariants of AtRestBody
-status: open
+status: closed
 opened: 2026-10-06
 priority: P4
 cost: E
+closed: 2026-12-26
+branch: export/easy-step
 ---
 
 
@@ -56,3 +58,9 @@ The STL half is gone: its writers take only a `mesh::Bounds`, a mesh `mesh::read
 ## Merged from `export-error-arms-delegate-no-recourse` (2026-12-24)
 
 `Corrupt { what }` renders `corrupt body ({what})` with no recourse. Read each of its sites: one an `AtRestBody` rules out becomes an invariant, and one a caller can still reach says what to do. Nothing was found pinning the text. (P3 to P4: no public door reaches these arms, so what is left is code hygiene.)
+
+## Closed
+
+2026-12-26, branch `export/easy-step`. Each site was read. All of `Corrupt`'s but one were a key or a cycle that tier 1 resolves, or a shell with no faces, which tier 1 refuses; the other asked an analytic surface for its frame, which each has. `EmptyLoop` and `NoCarrierEdge` are tier 2's. All three variants are gone, and the writer holds the `AtRestBody` itself, so these are invariants of its type (`held`, `crates/step-export/src/writer.rs`). `UnsupportedCurve`'s "periodic b-spline read whole" was unreachable too, by `EdgeCurve::carrier`. The placeholder surface had already gone.
+
+A caller still reaches `UnsupportedSurface` (a spindle or approximating face) and `NothingToExport` (the empty body), and both now say what to do.

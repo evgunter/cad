@@ -130,8 +130,14 @@ MATCHER='
 import re, sys
 LIFT = r"[A-Za-z_][A-Za-z0-9_:]*"
 NUM = r"(?![0-9A-Za-z_])"
-HALF = r"(?:0\.5(?:_?f64)?" + NUM + r"|" + LIFT + r"\(\s*0\.5(?:_?f64)?\s*\))"
-DIV = r"(?:2\.0?(?:_?f64)?" + NUM + r"|" + LIFT + r"\(\s*2\.0?(?:_?f64)?\s*\))"
+# What every shape spells one of: the number HALF or DIV reads, or the std
+# name. A statement with none of them is no site, and is passed over.
+HALF_AS, DIV_AS, STD_AS = SPELLED = ("0.5", "2.", "midpoint")
+def number(spelled):
+    n = spelled + r"(?:_?f64)?"
+    return r"(?:" + n + NUM + r"|" + LIFT + r"\(\s*" + n + r"\s*\))"
+HALF = number(re.escape(HALF_AS))
+DIV = number(re.escape(DIV_AS) + "0?")
 CH = r"[A-Za-z_][A-Za-z0-9_]*(?:\(\))?(?:\.[A-Za-z0-9_]+(?:\(\))?|\[[A-Za-z0-9_]+\])*"
 EDGE = r"(?:^|[^A-Za-z0-9_.*/\s]|return)\s*"
 TAIL = r"(?=\s*(?:[^*/\s]|$))"
@@ -151,7 +157,7 @@ def order(m, n):
     return "1" if m.group(n + "1") is not None else "2"
 HALVES = re.compile(EDGE + half("x") + r"\s*\+\s*" + half("y") + TAIL)
 LERP = re.compile(r"\.lerp\s*\(.*,\s*" + HALF + r"\s*\)")
-STD = re.compile(r"(?:\.midpoint\s*\(\s*[^)\s]|(?:^|[^A-Za-z0-9_])f64\s*::\s*midpoint\s*\()")
+STD = re.compile(r"(?:\." + STD_AS + r"\s*\(\s*[^)\s]|(?:^|[^A-Za-z0-9_])f64\s*::\s*" + STD_AS + r"\s*\()")
 END = re.compile(r"^(.*?)(lo|hi)((?:\(\))?(?:\[[A-Za-z0-9_]+\])?)$")
 def same(m, x, y):
     return m.group(x + "l") == m.group(y + "l") and m.group(x) == m.group(y)
@@ -169,6 +175,8 @@ def pair_of(m, x, y):
 for record in sys.stdin:
     text = record.rstrip("\n")
     body = text.split(":", 2)[-1]
+    if not any(word in body for word in SPELLED):
+        continue
     if any(same(m, "e", "g" + order(m, "g")) for m in LOWER.finditer(body)):
         print("lower\t" + text)
     if any(pair_of(m, "a" + order(m, "a"), "b" + order(m, "a")) for m in SUM.finditer(body)):

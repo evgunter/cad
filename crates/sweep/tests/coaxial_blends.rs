@@ -415,7 +415,7 @@ fn blended<T: Decide + Bounds + topo::AtRestPolicy>(
     .map_err(|r| r.error)
 }
 
-fn volume<T: CertifiedBounds + topo::CertifiedPolicy>(body: &Body<T>) -> T {
+fn volume<T: CertifiedBounds + topo::CertifiedPolicy>(body: &Body<T>) -> Interval {
     let p = topo::mass_properties(
         &topo::test_support::finished("the measured body", Body::clone(body), tol()),
         tol(),
@@ -423,7 +423,11 @@ fn volume<T: CertifiedBounds + topo::CertifiedPolicy>(body: &Body<T>) -> T {
     )
     .expect("mass properties");
     assert_eq!(p.enclosure.volume_pad, 0.0, "closed-form faces only");
-    p.enclosure.volume
+    p.enclosure.volume_bracket()
+}
+
+fn middle(v: Interval) -> f64 {
+    0.5 * (v.lo() + v.hi())
 }
 
 /// `part`'s `corners` blended in one call: tier-3 valid, its birth
@@ -763,6 +767,162 @@ fn a_flattened_chamfer_builds_at_interval() {
     flattened_builds::<Interval>(|_| ());
 }
 
+/// The rims of `part` in one call, on the full revolve and on the partial
+/// one through each of `sweeps`, where each is cut off at two flat faces
+/// through its axis: the partial holds its share of the full.
+fn cut_off<T: crate::blend_partial_revolve_rims::Scalar>(part: &Part, verb: Verb, sweeps: &[f64]) {
+    use crate::blend_partial_revolve_rims::{Verb as Open, row};
+    let (open, size) = match verb {
+        Verb::Fillet => (Open::Fillet, 0.08),
+        Verb::Chamfer => (Open::Chamfer, 0.07),
+    };
+    let corners: Vec<usize> = part.corners.iter().map(|&(i, _)| i).collect();
+    row::<T>(part.name, open, &part.profile, &corners, size, sweeps);
+}
+
+/// **Every part's rims as open arcs**, in one call.
+#[test]
+fn zz_dbg() {
+    let part = &parts()[3];
+    for sweep in [0.5, 1.0, 2.0, 4.0] {
+        let b = keyed::revolved_about_y_at::<f64>(
+            part.profile
+                .iter()
+                .map(|&(x, y, b)| (Point2::new(x, y), b))
+                .collect(),
+            sweep::Revolution::Partial(sweep),
+            tol(),
+        );
+        for (f, d) in b.body.faces() {
+            eprintln!(
+                "F {sweep} {f:?} {:?} {:?}",
+                d.sense,
+                b.body.face_surface(f).unwrap()
+            );
+        }
+        for (what, c) in [("3", vec![3]), ("4", vec![4]), ("34", vec![3, 4])] {
+            let e: Vec<EdgeKey> = c.iter().map(|&i| b.rim_seed(0, i)).collect();
+            for s in [0.02, 0.08] {
+                for v in VERBS {
+                    let got = blended(&b.body, &e, v, s)
+                        .map(|_| ())
+                        .map_err(|e| format!("{e:?}").chars().take(200).collect::<String>());
+                    eprintln!("G {sweep} {what} {s} {v:?} {got:?}");
+                }
+            }
+        }
+    }
+    panic!("dbg");
+}
+
+#[test]
+fn a_parts_open_rims_fillet_to_their_share() {
+    for part in parts() {
+        cut_off::<f64>(&part, Verb::Fillet, &[1.0]);
+    }
+}
+
+#[test]
+fn a_parts_open_rims_chamfer_to_their_share() {
+    for part in parts() {
+        cut_off::<f64>(&part, Verb::Chamfer, &[1.0]);
+    }
+}
+
+/// The chamfer's plane and cylinder as open bands: under and over a half
+/// turn, so that a seam left in the band's own run shows.
+#[test]
+fn a_flattened_chamfers_open_rim_holds_its_share() {
+    for (part, _) in flattened() {
+        cut_off::<f64>(&part, Verb::Chamfer, &[1.0, -4.0, 6.0]);
+    }
+}
+
+/// One torus part each verb, and one plane and one cylinder band.
+#[test]
+fn an_open_rim_holds_its_share_at_interval() {
+    let groove = &parts()[3];
+    for verb in VERBS {
+        cut_off::<Interval>(groove, verb, &[4.0]);
+    }
+    for k in [0, 3] {
+        cut_off::<Interval>(&flattened()[k].0, Verb::Chamfer, &[4.0]);
+    }
+}
+
+/// A quarter turn of a solid whose flat top meets, at the radius 1.5, the
+/// wall that `wall` ends, with the top's rim and one of its straight edges.
+fn quarter(wall: &[(f64, f64, f64)]) -> (Body<f64>, Vec<EdgeKey>) {
+    let mut m = vec![(0.0, 0.0, 0.0), (2.0, 0.0, 0.0)];
+    m.extend(wall);
+    let rim = m.len();
+    m.extend([(1.5, 1.0, 0.0), (0.0, 1.0, 0.0)]);
+    let part = keyed::revolved_about_y_at(
+        m.iter().map(|&(x, y, b)| (Point2::new(x, y), b)).collect(),
+        sweep::Revolution::Partial(core::f64::consts::FRAC_PI_2),
+        tol(),
+    );
+    let arc = part.rim_seed(0, rim);
+    let (v, _) = part.body.edge_vertices(arc).unwrap();
+    let top = |v| {
+        let p = part
+            .body
+            .get_point(part.body.get_vertex(v).unwrap().point)
+            .unwrap();
+        (p.y - 1.0).abs() < 1e-9
+    };
+    let straight = part
+        .body
+        .edges_of_vertex(v)
+        .unwrap()
+        .into_iter()
+        .find(|&e| {
+            let (a, b) = part.body.edge_vertices(e).unwrap();
+            e != arc && top(a) && top(b)
+        })
+        .expect("the top's straight edge");
+    (part.body, vec![arc, straight])
+}
+
+/// **A corner between the top's rim and a straight edge of it, whose walls
+/// do not lean alike, refuses by name**: the wall of the straight edge
+/// stands square to the top, and the rim's leans, as a cone or as a bead
+/// that leaves the top steeply and comes back.
+#[test]
+fn a_rims_corner_onto_a_leaning_or_a_round_wall_refuses_the_walls() {
+    let turned = (60.0 + 0.5_f64.atan().to_degrees()).to_radians();
+    let r = 0.0125_f64.sqrt();
+    let bead = [(
+        1.4 + 0.5 * r,
+        0.95 - 0.75_f64.sqrt() * r,
+        (turned / 4.0).tan(),
+    )];
+    for (what, wall) in [("a cone", &[][..]), ("a bead", &bead[..])] {
+        let (body, edges) = quarter(wall);
+        for verb in VERBS {
+            let got = blended(&body, &edges, verb, 0.08);
+            assert!(
+                matches!(
+                    got,
+                    Err(BlendError::UnbuiltEnd(
+                        sweep::blend::UnbuiltEnd::WallsLeanApart { .. }
+                    ))
+                ),
+                "{what}, {verb:?}: {:?}",
+                got.map(|b| volume(&b.body))
+            );
+        }
+    }
+    let (body, edges) = quarter(&bead);
+    let got = blended(&body, &edges, Verb::Chamfer, 0.1);
+    panic!(
+        "PROBE {:?} from {:?}: {:?}",
+        got.as_ref().map(|b| volume(&b.body)),
+        volume(&body),
+        got.as_ref().map(|b| validate_geometric(&b.body, tol()))
+    );
+}
+
 /// **A flat chamfer round a rim of two arcs**: a ball with a smaller one
 /// bitten out of it, joined from two half turns, so the rim has a vertex
 /// on each joint. The bite's radius is the one that puts the two feet at
@@ -810,7 +970,7 @@ fn a_ridge_whose_rim_is_two_arcs_chamfers_to_a_flat() {
     assert_eq!(kind, SurfaceKind::Plane);
     assert_eq!(out.body.get_face(band).unwrap().rings.len(), 1);
     let want = oracle::blend(&meridian, 1, Verb::Chamfer, d).moves;
-    let moved = volume(&out.body) - volume(&part);
+    let moved = middle(volume(&out.body)) - middle(volume(&part));
     assert!((moved - want).abs() < 1e-10, "moved {moved}, oracle {want}");
 }
 
@@ -901,7 +1061,7 @@ fn a_pip_chamfers_to_a_cone() {
     let zone = |y: f64| r * r * y - y.powi(3) / 3.0;
     let ball_part = zone(y(0.0)) - zone(y(fy));
     let want = core::f64::consts::PI * (cone - ball_part);
-    let moved = volume(&out.body) - volume(&pipped);
+    let moved = middle(volume(&out.body)) - middle(volume(&pipped));
     assert!(
         (moved + want).abs() < 1e-10,
         "moved {moved}, closed form -{want}"

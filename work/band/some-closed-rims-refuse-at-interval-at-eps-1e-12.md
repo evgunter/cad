@@ -19,6 +19,11 @@ by itself, and each builds at `f64`, and at `Interval` at ε = 1e-9.
 | a counterbore's step, at least one of its two rims | the same, to 1.53e-12 |
 | the top of a three-arc disc, radius 1.27, 0.5 thick | `Op`, "surgery contact edge": `Escalated { check: SurfaceResidual }` |
 
+A rim with a round corner does the same, filleted at size 0.1 at ε = 2e-12
+(measured 2026-12-25, `band_round_turn`): the half disc of radius 1 refuses
+`NotFinished` on two undecided face boundaries, and the lens of two arcs
+escalates its contact reading, its enclosure `[0, 2.07e-12]`.
+
 The top of a cylinder of radius 0.5 builds. The disc's top refuses
 filleted too, on the seam that
 `work/embedsmooth/a-contact-edges-touch-encloses-microns-at-interval-at-eps-1e-12.md`
