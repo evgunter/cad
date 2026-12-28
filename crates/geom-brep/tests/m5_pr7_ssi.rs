@@ -135,7 +135,9 @@ fn inside_the_band() -> f64 {
 /// wrong — but a differential row that took it at face value would be
 /// measuring the projection, not the two steppers. So: a fixed coarse
 /// parameter scan picks the seed, Newton refines from there, and the
-/// scan's own minimum is kept as the fallback bound.
+/// scan's own minimum is kept as the fallback bound. Where that seed is an
+/// end of the domain Newton runs from the other end as well, since the foot
+/// may lie on either side of a closed carrier's seam.
 fn distance_to_carrier(carrier: &NurbsCurve3<f64>, p: Point3<f64>) -> f64 {
     let (t0, t1) = carrier.domain();
     let n = 8 * carrier.control().len();
@@ -148,10 +150,15 @@ fn distance_to_carrier(carrier: &NurbsCurve3<f64>, p: Point3<f64>) -> f64 {
             best = (t, d);
         }
     }
-    match carrier.project_from_seed(p, best.0).best {
-        Some(pr) => pr.distance.min(best.1),
-        None => best.1,
-    }
+    let seeds = if best.0 <= t0 || best.0 >= t1 {
+        vec![t0, t1]
+    } else {
+        vec![best.0]
+    };
+    seeds
+        .into_iter()
+        .filter_map(|t| carrier.project_from_seed(p, t).best)
+        .fold(best.1, |least, foot| least.min(foot.distance))
 }
 
 // ---------------------------------------------------------------------
@@ -253,6 +260,23 @@ fn the_planted_fixture_is_found_certified_limbed_accounted_and_deduplicated() {
         out.seeds
     );
 
+    // ---- TUBE-LEVER: limb 3's clearance is a least sine over the tube,
+    // levered by the feature extent alone. A sine levered by the
+    // cylinder's radius, the pair's shorter curvature radius, could not
+    // exceed that radius. Read at ε 1e-9, where the loops' spans are short
+    // enough for the sine over the tube to tell the two apart: a longer
+    // span's box holds more of the turn, so its least sine is less.
+    let fine = ssi::cylinder_sphere_ssi(&c, &s, slab(), band_at(1e-9))
+        .unwrap_or_else(|e| panic!("TUBE-LEVER: at ε 1e-9: {e}"));
+    for b in fine.branches.iter() {
+        assert!(
+            b.certificate().tube_transversality > 0.08,
+            "TUBE-LEVER: the tube's clearance {:e} m is no more than the cylinder's \
+             radius, so a curvature radius levered it, not the extent",
+            b.certificate().tube_transversality
+        );
+    }
+
     // ---- SHAPE-IV: both interior loops are found AND certified -----
     assert_eq!(
         out.branches.len(),
@@ -282,16 +306,6 @@ fn the_planted_fixture_is_found_certified_limbed_accounted_and_deduplicated() {
             b.certificate().tube_boxes >= 1,
             "SHAPE-IV: {:?}",
             b.certificate()
-        );
-        // TUBE-LEVER: limb 3's clearance is a least sine over the tube,
-        // levered by the feature extent alone. A sine levered by the
-        // cylinder's radius, the pair's shorter curvature radius, could
-        // not exceed that radius.
-        assert!(
-            b.certificate().tube_transversality > 0.08,
-            "TUBE-LEVER: the tube's clearance {:e} m is no more than the cylinder's \
-             radius, so a curvature radius levered it, not the extent",
-            b.certificate().tube_transversality
         );
         // MARCH-TOL: the tolerance the carrier was actually GENERATED
         // at, read off the branch the door returned.
@@ -420,8 +434,12 @@ fn the_planted_fixture_is_found_certified_limbed_accounted_and_deduplicated() {
     // (a micron, say) is definitely-outside only at the default ε and
     // silently *inside* limb 1 at ε = 1e-6, where the row would then be
     // asserting the kernel is wrong for being right.
-    let n = carrier.control().len() / 2;
-    let bad = displaced(&carrier, n, definitely_positive());
+    //
+    // The whole carrier is moved, so every sample is off by all of it. One
+    // control point's weight at the sample nearest it is what the knots
+    // make it, and with few of them can be a hundredth.
+    let up = Vec3::new(0.0, 0.0, definitely_positive());
+    let bad = carrier.map_points(|p| p + up);
     match certify_against(&bad) {
         Err(SsiError::CertificateLimb { limb, margin }) => {
             assert_eq!(limb, SsiLimb::OnLocus, "LIMB-1: margin = {margin}");
@@ -438,7 +456,19 @@ fn the_planted_fixture_is_found_certified_limbed_accounted_and_deduplicated() {
     // midpoint sits on a schedule sample, so its bump would be seen by
     // limb 1 and the row would be testing nothing. Three sixteenths
     // lands between samples 1 and 2 of the nine.
-    let n = carrier.control().len() * 3 / 16;
+    // The control point is the one that stands nearest there, by the
+    // average of the knots it is weighed over: the spans are not even, so
+    // its place in the list says nothing of where it is.
+    let (t0, t1) = carrier.domain();
+    let between = t0 + (t1 - t0) * 3.0 / 16.0;
+    let (degree, knots) = (carrier.degree(), carrier.knot_values().values());
+    let off = |i: &usize| {
+        let over = &knots[i + 1..=i + degree];
+        (over.iter().sum::<f64>() / over.len() as f64 - between).abs()
+    };
+    let n = (0..carrier.control().len())
+        .min_by(|a, b| off(a).total_cmp(&off(b)))
+        .unwrap();
     let mut found = None;
     // A deterministic ascending scan — the planted excursion is looked
     // for, not guessed at.
@@ -4490,13 +4520,13 @@ fn a_semicircle_too_short_to_march_whose_cubic_misses_refuses_by_its_length() {
         (mid.x - 10.0 * k_eps).abs() <= band().zero(),
         "r = 10Kε: the branch runs round the arc: {mid:?}"
     );
-    let samples = out.branches[0]
+    let points = out.branches[0]
         .pcurve_b
         .as_ref()
         .map_or(0, |c| c.control().len());
     assert!(
-        samples >= 16,
-        "r = 10Kε: π radians at a fifth of a radian a step: {samples} samples"
+        points > 6,
+        "r = 10Kε: marched, and not the short branch's one span: {points} control points"
     );
 }
 
@@ -4786,17 +4816,13 @@ fn a_curved_domes_cuts_prove_their_tube_at_the_widest_rung() {
     }
 }
 
-/// **A curved dome's level loop certifies at ε 1e-6, 1e-9 and 1e-12.**
-/// The level cut of `W(d)` is the same loop at every `d`, of 3-D
+/// **A curved dome's level loop certifies at ε 1e-6, 1e-9 and the
+/// least.** The level cut of `W(d)` is the same loop at every `d`, of 3-D
 /// curvature 1.4–4.7/m, and the wall's pcurve bends in its chart as much
-/// as the plane's. Its fit rung reads the carrier's curvature, so at
-/// `d = 1` the loop takes 184 samples at 1e-6, 1030 at 1e-9 and 5787 at
-/// 1e-12 (`ε^{-1/4}`), and certifies as one closed branch on the march's
-/// samples, no round of refinement. At `d = 3` the residual test halves
-/// the steps where the wall's chart bends faster than the jet at the
-/// step's start reads, and the loop takes 199, 1132 and 6387. The ℝ⁴
-/// state curve's curvature over speed² is √2 the carrier's here; a rung
-/// read on it would take about 30% more.
+/// as the plane's. The loop is stored on the knots its shape asks for,
+/// and not on the march's samples (a thousand at 1e-9): 117, 280 and 992
+/// at `d = 1`, by the fit's miss, `ε^{-1/6}` for a quintic. It certifies
+/// as one closed branch.
 #[test]
 fn a_curved_domes_level_loop_certifies_at_every_eps() {
     let b = band();
@@ -4811,17 +4837,17 @@ fn a_curved_domes_level_loop_certifies_at_every_eps() {
         };
         let at = format!("d = {d}, ε {:e}", eps());
         let r = ssi::plane_nurbs_ssi(&level, &dome_wall(d), dom, b);
-        let samples = match (d == 1.0, test_utils::eps_row(eps()).as_str()) {
-            (true, "1e-6") => 180..190,
-            (true, "1e-9") => 1000..1060,
-            (true, "least") => 5190..5510,
-            (false, "1e-6") => 195..205,
-            (false, "1e-9") => 1100..1165,
-            (false, "least") => 5730..6090,
+        let knots = match (d == 1.0, test_utils::eps_row(eps()).as_str()) {
+            (true, "1e-6") => 111..123,
+            (true, "1e-9") => 266..294,
+            (true, "least") => 942..1042,
+            (false, "1e-6") => 103..115,
+            (false, "1e-9") => 262..290,
+            (false, "least") => 866..958,
             _ => {
                 vacuity::stood_down(
                     &at,
-                    "the loop's sample count is measured at ε 1e-6, 1e-9 and the least only",
+                    "the loop's knot count is measured at ε 1e-6, 1e-9 and the least only",
                 );
                 return;
             }
@@ -4831,28 +4857,25 @@ fn a_curved_domes_level_loop_certifies_at_every_eps() {
             panic!("{at}: expected one branch, got {}", out.branches.len());
         };
         assert_eq!(branch.end, BranchEnd::Closed, "{at}: a loop");
-        let n = marched_samples(branch.carrier());
+        let n = stored_points(branch.carrier());
         assert!(
-            samples.contains(&n),
-            "{at}: {n} samples, against {samples:?} at the carrier's curvature"
+            knots.contains(&n),
+            "{at}: {n} control points, against {knots:?}"
         );
     }
 }
 
-/// **A curved dome's oblique arc is sampled across its inflections by
-/// its residual, and certifies at ε 1e-6, 1e-9 and 1e-12.** The plane
-/// `x + z = 1` cuts the dome `W(½)` (centre curvature 1/m) in the open
-/// arc `y = −2·(s(1−s))²` along the diagonal, whose curvature is zero at
-/// `s = (3 ∓ √3)/6 ≈ 0.211, 0.789`. The fit rung prices the gap between
-/// samples by `‖C⁗‖ ≈ κ³`, which vanishes there while `‖C⁗‖` does not,
-/// so the curvature rungs would step across each inflection at the
-/// domain's diagonal. The residual test keeps a step only where its
-/// predicted state lies on the locus, so the march halves there, and
-/// the arc certifies on the march's samples, no round of refinement: on
-/// the 1×2 trace (the plane folded onto the residual × chart trace), 51
-/// at 1e-6, 265 at 1e-9 and 1435 at 1e-12. (The plane's ℝ⁴ trace took
-/// 62, 327 and 1873: its state carried the plane's chart, whose steps
-/// it also bounded.)
+/// **A curved dome's oblique arc certifies across its inflections, at ε
+/// 1e-6, 1e-9 and the least.** The plane `x + z = 1` cuts the dome `W(½)`
+/// (centre curvature 1/m) in the open arc `y = −2·(s(1−s))²` along the
+/// diagonal, whose curvature is zero at `s = (3 ∓ √3)/6 ≈ 0.211, 0.789`.
+/// The march's step rung prices the gap between samples by
+/// `‖C⁗‖ ≈ κ³`, which vanishes there while `‖C⁗‖` does not, so the
+/// curvature rungs would step across each inflection at the domain's
+/// diagonal. The residual test keeps a step only where its predicted
+/// state lies on the locus, so the march halves there, and the fit reads
+/// the arc between the samples and stores it on 45, 194 and 899 control
+/// points.
 #[test]
 fn a_curved_domes_oblique_arc_certifies_across_its_inflections() {
     let d = 0.5;
@@ -4863,14 +4886,14 @@ fn a_curved_domes_oblique_arc_certifies_across_its_inflections() {
     };
     let at = format!("ε {:e}", eps());
     let r = ssi::plane_nurbs_ssi(&oblique, &dome_wall(d), dom, band());
-    let samples = match test_utils::eps_row(eps()).as_str() {
-        "1e-6" => 47..56,
-        "1e-9" => 255..276,
-        "least" => 1280..1360,
+    let points = match test_utils::eps_row(eps()).as_str() {
+        "1e-6" => 43..47,
+        "1e-9" => 184..204,
+        "least" => 854..944,
         _ => {
             vacuity::stood_down(
                 &at,
-                "the arc's sample count is measured at ε 1e-6, 1e-9 and the least only",
+                "the arc's count of control points is measured at ε 1e-6, 1e-9 and the least only",
             );
             return;
         }
@@ -4884,23 +4907,21 @@ fn a_curved_domes_oblique_arc_certifies_across_its_inflections() {
         "{at}: an arc between two crossings: {:?}",
         branch.end
     );
-    let n = marched_samples(branch.carrier());
-    assert!(samples.contains(&n), "{at}: {n} samples");
+    let n = stored_points(branch.carrier());
+    assert!(points.contains(&n), "{at}: {n} control points");
 }
 
 /// **The `z = 0.2` arc across a dome of curvature 4/m certifies on the
-/// march's samples, at ε 1e-9.** The fit rung prices the gap between
-/// samples by `‖C⁗‖ ≈ κ³`, and along this parabola `‖C⁗‖/κ³` runs from 4
-/// at the centre to 23 at the branch ends. At d = 2 limb 2's first hull
-/// read the marched carrier in band at its end; subdivided, it clears,
-/// and the arc certifies on the march's 346 samples with no refinement
-/// round (cause 4 of
-/// `work/ssi/plane-nurbs-ssi-does-not-certify-a-curved-dome.md`). At
-/// d = 1 the march's samples certify as they stand.
+/// knots its shape asks for, at ε 1e-9.** The march's step rung prices
+/// the gap between samples by `‖C⁗‖ ≈ κ³`, and along this parabola
+/// `‖C⁗‖/κ³` runs from 4 at the centre to 23 at the branch ends, so the
+/// march takes 240 samples at `d = 1` and 346 at `d = 2`. The arc is a
+/// polynomial's, which a quintic follows on few spans: 45 control points
+/// at `d = 1` and 79 at `d = 2`.
 #[test]
-fn a_curved_domes_open_arc_certifies_on_the_marchs_samples() {
+fn a_curved_domes_open_arc_certifies_on_few_knots() {
     let b = band_at(1e-9);
-    for (d, samples) in [(1.0, 230..250), (2.0, 340..347)] {
+    for (d, points) in [(1.0, 43..47), (2.0, 75..83)] {
         let (_, dom) = dome_tilt(d);
         let zcut = Surface::Plane {
             frame: geom::Frame::new(
@@ -4914,8 +4935,8 @@ fn a_curved_domes_open_arc_certifies_on_the_marchs_samples() {
         let [branch] = out.branches.as_slice() else {
             panic!("d = {d}: expected one branch, got {}", out.branches.len());
         };
-        let n = marched_samples(branch.carrier());
-        assert!(samples.contains(&n), "d = {d}: {n} samples");
+        let n = stored_points(branch.carrier());
+        assert!(points.contains(&n), "d = {d}: {n} control points");
     }
 }
 
@@ -5092,9 +5113,9 @@ fn a_traced_loops_certificate_is_rests_bit_for_bit() {
     }
 }
 
-/// The samples a marched carrier was fitted through: a clamped net's
-/// control points, one per sample, and a loop's knots over one turn.
-fn marched_samples(carrier: &geom::Curve3<f64>) -> usize {
+/// The control points a marched carrier is stored on: a clamped net's, and
+/// a loop's over one turn, one a knot.
+fn stored_points(carrier: &geom::Curve3<f64>) -> usize {
     match carrier {
         geom::Curve3::Nurbs(net) => net.control().len(),
         geom::Curve3::Periodic(turn) => turn.knot_count(),
@@ -5113,6 +5134,7 @@ fn rounds_at_the_wall(
         e @ SsiError::RefinementExhausted {
             stop: RefineStop::StepBudget { budget, trend },
             samples,
+            spans,
             refusal,
             earlier,
         },
@@ -5138,6 +5160,7 @@ fn rounds_at_the_wall(
     let mut rounds = earlier.clone();
     rounds.push(RefusedRound {
         samples: *samples,
+        spans: *spans,
         limb: last.0,
         margin: last.1,
     });
@@ -5151,12 +5174,13 @@ fn rounds_at_the_wall(
 
 /// **A loop past the step budget refuses typed at the wall.** At ε 8.2e-15
 /// the dome's level loop takes about 19 230 marched samples, inside the
-/// branch's 20 000 steps, and limb 2 reads it in band at about 8.5e-15 m.
-/// Two refinement rounds fit the budget, to about 19 590 and 19 600 samples,
-/// and their refused residual stays at the rounding of the wall's point, so
-/// the wall refuses before the next round, naming the three refused rounds
-/// and the stall. A branch never grows past the wall, and the refusal is the
-/// resource limit, not a verdict on the carrier.
+/// branch's 20 000 steps, and limb 2 reads it in band, at the rounding of
+/// the wall's point through the composite (1.25e-14 m). Its carrier stands
+/// on about 3 380 spans, some too short of samples to be halved without
+/// new ones, so the wall refuses the next round. One round shows no stall,
+/// and the refusal names none. A branch never grows
+/// past the wall, and the refusal is the resource limit, not a verdict on
+/// the carrier.
 ///
 /// This ε is near that rounding too, so some settles hold their residual
 /// within it and never reach the target on their place. Each of them spends
@@ -5179,30 +5203,26 @@ fn a_loop_past_the_step_budget_refuses_typed_at_the_wall() {
     let (samples, rounds, shown, trend) = rounds_at_the_wall("the level loop at 8.2e-15", &r);
     assert_eq!(
         trend,
-        ResidualTrend::Stalled,
-        "the refused residual stopped falling"
+        ResidualTrend::Falling,
+        "one refused round shows no stall: {rounds:?}"
     );
     assert!(
-        (19_400..20_000).contains(&samples),
-        "one round's samples: {samples}"
+        (19_100..19_600).contains(&samples),
+        "the march's samples: {samples}"
     );
-    assert_eq!(rounds.len(), 3, "three refused rounds: {rounds:?}");
+    assert_eq!(rounds.len(), 1, "one refused round: {rounds:?}");
     assert!(
-        (19_100..19_600).contains(&rounds[0].samples),
-        "the march's samples: {rounds:?}"
-    );
-    assert!(
-        shown.contains("over two rounds the refused residual stayed in band")
-            && !shown.contains("floor"),
-        "the stall named, no cause claimed: {shown}"
+        !shown.contains("over two rounds") && !shown.contains("floor"),
+        "no stall named, no cause claimed: {shown}"
     );
 }
 
 /// **Refinement whose margin does not fall meets the wall typed, with
 /// the margin in its history.** At ε 8e-15 limb 2 reads the dome's `z =
-/// 0.2` arc in band at 9.0–9.4e-15 m whatever its samples, so halving
+/// 0.2` arc in band at 1.19–1.25e-14 m whatever its samples, so halving
 /// every refused gap doubles the samples and leaves the margin where it
-/// was. At 9e-15 the arc certifies. The rounds run from about 4 490
+/// was: it is the rounding of the wall's point through a composite of
+/// degree 35. The rounds run from about 4 490
 /// samples until the next would overrun the branch's step budget, every
 /// one in band: on limb 2 at the same width, or on limb 1 where the wall
 /// image's own resolution, a few `f64` ulps of the wall's point and above
@@ -5213,7 +5233,7 @@ fn a_loop_past_the_step_budget_refuses_typed_at_the_wall() {
 /// between-sample error falls at least as fast as the gaps, so over a
 /// sample growth `G ≥ 3` its spread `hi/lo` is at least `G`. The row
 /// puts the line at `√G`, the geometric midpoint between flat (`1`) and
-/// that (`G`); measured `hi/lo` is about 1.04 against `√G ≥ 1.73`.
+/// that (`G`); measured `hi/lo` is about 1.05 against `√G ≥ 1.73`.
 #[test]
 fn refinement_whose_margin_does_not_fall_meets_the_wall_typed() {
     let d = 1.0;
@@ -5270,7 +5290,7 @@ fn refinement_whose_margin_does_not_fall_meets_the_wall_typed() {
         (lo.min(*m), hi.max(*m))
     });
     assert!(
-        (8.5e-15..1e-14).contains(&lo) && hi / lo < growth.sqrt(),
+        (1.1e-14..1.3e-14).contains(&lo) && hi / lo < growth.sqrt(),
         "the margin flat at the enclosure's width while the samples grew: {rounds:?}"
     );
 }
@@ -5444,17 +5464,17 @@ fn close_crossings_domain() -> SsiDomain {
     }
 }
 
-/// **A straight marched branch takes the fit's four samples.** The
+/// **A straight marched branch is stored on one span.** The
 /// close-crossings wall's two branches meet the bottom side 0.2 m apart,
 /// so the first branch's Hermite runs to the other branch's crossing and
 /// is refused, and the branch is marched. No curvature rung binds, so
 /// the march leaves the wall in one step of the domain's diagonal, and
-/// its two states are halved to the cubic's four (`fit_minimum`): the
-/// marched branch certifies on four samples at every ε, nothing the
-/// other branch's crossing reads, and the second branch is one Hermite
-/// span.
+/// its two states are halved to the fit's four (`fit_minimum`), which
+/// one quintic span passes: the marched branch certifies on its six
+/// control points at every ε, nothing the other branch's crossing reads,
+/// and the second branch is one Hermite span.
 #[test]
-fn a_straight_marched_branch_takes_the_fits_four_samples() {
+fn a_straight_marched_branch_is_stored_on_one_span() {
     let at = format!("ε {:e}", band().zero());
     let out = ssi::plane_nurbs_ssi(
         &close_crossings_plane(),
@@ -5466,8 +5486,8 @@ fn a_straight_marched_branch_takes_the_fits_four_samples() {
     let [first, second] = out.branches.as_slice() else {
         panic!("{at}: expected two branches, got {}", out.branches.len());
     };
-    let n = marched_samples(first.carrier());
-    assert_eq!(n, 4, "{at}: the marched metre's samples");
+    let n = stored_points(first.carrier());
+    assert_eq!(n, 6, "{at}: the marched metre's control points");
     assert!(one_cubic_span(&at, second), "{at}: the second branch");
 }
 
@@ -5704,8 +5724,8 @@ fn arms_wall(gap: f64, h: f64) -> NurbsSurface<f64> {
 /// count, however close the other arm's crossing, and each joins its own
 /// two crossings, on its own side of the wall's middle. Every ε.
 ///
-/// Pinned red at 1e-6, where gap 1e-4's section refuses on its uniqueness
-/// tube since SECTARMS's PR 9418:
+/// Pinned red at 1e-6, where gap 1e-4 is refused since SECTARMS's PR 9418:
+/// limb 3 finds the chain joining the two arms along the side between them:
 /// `work/sectarms/a-branch-beside-a-close-crossing-refuses-its-uniqueness-tube-at-1e-6-since-pr-9418.md`.
 #[test]
 fn a_branch_beside_a_close_crossing_is_sampled_by_its_own_curvature() {
@@ -5713,11 +5733,7 @@ fn a_branch_beside_a_close_crossing_is_sampled_by_its_own_curvature() {
         eps(),
         &[1e-6],
         "the branch beside a close crossing",
-        &[
-            "gap 1e-4 at ε 1e-6",
-            "the uniqueness tube was a graph but at no rung proved one arc",
-            "holds 4 boundary solutions, not two",
-        ],
+        &["gap 1e-4 at ε 1e-6", "it joins two arcs of the"],
         a_branch_beside_a_close_crossing_is_sampled_by_its_own_curvature_row,
     );
 }
@@ -5745,7 +5761,7 @@ fn a_branch_beside_a_close_crossing_is_sampled_by_its_own_curvature_row() {
         let n: Vec<usize> = out
             .branches
             .iter()
-            .map(|b| marched_samples(b.carrier()))
+            .map(|b| stored_points(b.carrier()))
             .collect();
         let [a, b] = n[..] else {
             panic!("{at}: expected two branches, got {n:?}");
@@ -5776,6 +5792,149 @@ fn a_branch_beside_a_close_crossing_is_sampled_by_its_own_curvature_row() {
             sides.push(side);
         }
         assert!(sides[0] != sides[1], "{at}: one arm each side: {sides:?}");
+    }
+}
+
+/// **Two arms are never joined across the gap between them.** The plane
+/// cuts [`arms_wall`] in two arms, and between their bottom crossings the
+/// locus dips `2·gap²` past the side, within ε of it, so limb 3 holds the
+/// side's stretch there as one piece. A chain from top to top through that
+/// piece is within ε of the locus all along and joins two arms that the
+/// locus does not. The section answers the two arms, or refuses; at the
+/// gaps here it refuses.
+///
+/// Red at every ε with `one_arc::joins_two_arms` answering `false`.
+#[test]
+fn two_arms_are_not_joined_across_the_gap_between_them() {
+    let gaps: &[f64] = match eps() {
+        e if e >= 1e-6 => &[1e-4, 2e-4],
+        e if e >= 1e-9 => &[3e-6, 6e-6],
+        _ => &[1e-7, 2e-7],
+    };
+    let plane = Surface::Plane {
+        frame: geom::Frame::new(
+            Point3::new(0.5, 0.0, 0.5),
+            Vec3::new(0.0, 1.0, 0.0),
+            Vec3::new(1.0, 0.0, 0.0),
+        ),
+    };
+    let dom = SsiDomain {
+        center: Point3::new(0.5, 0.0, 0.5),
+        half_extent: 3.0,
+        extent: 1.0,
+        floor_scale: 1.0,
+    };
+    for &gap in gaps {
+        let at = format!("gap {gap:e} at ε {:e}", band().zero());
+        let out = match ssi::plane_nurbs_ssi(&plane, &arms_wall(gap, 1.0), dom, band()) {
+            Ok(out) => out,
+            Err(e) => {
+                assert!(e.to_string().contains("it joins two arcs"), "{at}: {e}");
+                continue;
+            }
+        };
+        for br in &out.branches {
+            let pc = br.pcurve_b.as_ref().expect("the wall's pcurve");
+            let [p, q] = [pc.eval(br.params().0), pc.eval(br.params().1)];
+            assert!(
+                (p.y - q.y).abs() > 0.5 && (p.x > 0.5) == (q.x > 0.5),
+                "{at}: a branch joins ({}, {}) to ({}, {}), two arms' ends",
+                p.x,
+                p.y,
+                q.x,
+                q.y
+            );
+        }
+    }
+}
+
+/// The wall `y = z − f(x)`, `x` from `−½` to `x1` along `u` and `z` over
+/// `[0, 1]` along `v`, for the quadratic `f` of coefficients `c`: the plane
+/// `y = 0` cuts it in `z = f(x)`, which leaves by the low side at each root.
+fn dipping_wall([c0, c1, c2]: [f64; 3], x1: f64) -> NurbsSurface<f64> {
+    let x0 = -0.5;
+    let f = |x: f64| c0 + x * (c1 + x * c2);
+    let w = x1 - x0;
+    let rows = [
+        (x0, f(x0)),
+        (x0 + 0.5 * w, f(x0) + 0.5 * w * (c1 + 2.0 * c2 * x0)),
+        (x1, f(x1)),
+    ];
+    let control = rows
+        .into_iter()
+        .flat_map(|(x, f)| [0.0, 1.0].map(|z| Point3::new(x, z - f, z)))
+        .collect();
+    let ku = KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap();
+    let kv = KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
+    NurbsSurface::new(ku, kv, control, vec![1.0; 6]).unwrap()
+}
+
+/// **Nor where the chain ends beside the side it passes along.** On
+/// [`dipping_wall`] the right arm leaves by the wall's right side while it
+/// is under ε above the low one, so a chain from the left arm's top past
+/// both crossings ends on the low side's stretch, and no window of it past
+/// them holds an arc. Two such walls refuse. On a third the arms stand far
+/// enough apart to be read, each starts at its own crossing on the side, and
+/// they are answered: what a chain passes past its own end is not read
+/// against it. All at ε 1e-6, whatever the run's.
+///
+/// Red on the first two with `one_arc::joins_two_arms` reading only a run in
+/// a chain's middle.
+#[test]
+fn an_arm_that_ends_beside_the_side_is_not_joined_to_the_other() {
+    let band = geom_core::Band::new(1e-6, 1e-5).unwrap();
+    let plane = Surface::Plane {
+        frame: geom::Frame::new(
+            Point3::new(0.0, 0.0, 0.5),
+            Vec3::new(0.0, 1.0, 0.0),
+            Vec3::new(1.0, 0.0, 0.0),
+        ),
+    };
+    let dom = SsiDomain {
+        center: Point3::new(0.0, 0.0, 0.5),
+        half_extent: 3.0,
+        extent: 1.0,
+        floor_scale: 1.0,
+    };
+    let cut = |c, x1| ssi::plane_nurbs_ssi(&plane, &dipping_wall(c, x1), dom, band);
+    for (c, x1) in [
+        (
+            [
+                -6.237_883_148_239_444e-9,
+                8.768_301_702_817_984e-5,
+                0.738_762_503_642_055_4,
+            ],
+            0.000_924_910_296_487_415_3,
+        ),
+        (
+            [
+                9.248_871_071_233_908e-9,
+                -8.623_133_806_031_213e-5,
+                0.042_413_897_858_838_94,
+            ],
+            0.004_336_780_085_084_536,
+        ),
+    ] {
+        let refused = cut(c, x1).map(|out| out.branches.len());
+        assert!(
+            matches!(&refused, Err(e) if e.to_string().contains("it joins two arcs")),
+            "{c:?} to {x1}: {refused:?}"
+        );
+    }
+    // `8x² − 2·gap²`, whose roots are `±gap/2`, at a gap of 1e-3.
+    let out = cut([-2e-6, 0.0, 8.0], 0.5).expect("two arms");
+    assert_eq!(out.branches.len(), 2);
+    for br in &out.branches {
+        let pc = br.pcurve_b.as_ref().expect("the wall's pcurve");
+        let [p, q] = [pc.eval(br.params().0), pc.eval(br.params().1)];
+        assert!(
+            (p.x > 0.5) == (q.x > 0.5) && (p.y - q.y).abs() > 0.5,
+            "({}, {}) to ({}, {})",
+            p.x,
+            p.y,
+            q.x,
+            q.y
+        );
     }
 }
 
@@ -6450,7 +6609,9 @@ fn near_tangent(r: &Result<geom_brep::SsiOutcome, SsiError>) -> bool {
 /// A step's predicted state can land anywhere in the sliver with a
 /// residual within ε, so the march can step from one branch to the
 /// other. Each refuses with the transversality decision's lever, the
-/// clearer angle, as main refused them on limb 3's tube: whether the
+/// clearer angle, as main refused them on limb 3's tube, or, where a tube
+/// is narrow enough to be a graph, with its box's count, both branches
+/// within it: whether the
 /// sample on the other branch reaches the certificate, or a midpoint
 /// across the sliver does not settle and the decision at the gap's
 /// chord midpoint reads the surfaces tangent there. Run at its own band.
@@ -6514,8 +6675,15 @@ fn a_sliver_the_march_could_step_through_refuses_as_near_tangent_row() {
                 "{what}: the march's step in the band over the tube refused, got {r:?}"
             );
         } else {
+            let two_in_a_box = matches!(
+                &r,
+                Err(SsiError::TubeNotOneArc {
+                    cause: geom_brep::ssi::certify::OneArcRefusal::Count { solutions: 4 },
+                    ..
+                })
+            );
             assert!(
-                near_tangent(&r),
+                near_tangent(&r) || two_in_a_box,
                 "{what}: the near-tangent lever, got {r:?}"
             );
         }
@@ -6554,7 +6722,7 @@ fn a_pair_bending_late_refuses_on_limb_3_without_refining_to_the_wall() {
 /// **The uncertified door refines as far as limbs 1 and 2 locate a
 /// refusal**, and returns its last refused triple. The late-bend pair of
 /// [`bend_pair`] 1e-3 apart, `β = −3`, traced through `(0.1, 0.5)` at a
-/// march tolerance and band of 1e-9: the triple holds 178 control
+/// march tolerance and band of 1e-9: the triple holds 183 control
 /// points, limbs 1 and 2 pass it, and limb 3's tube enclosure straddles
 /// zero, which escalates.
 #[test]
@@ -6566,7 +6734,7 @@ fn the_uncertified_door_refines_until_limbs_1_and_2_pass() {
             .unwrap_or_else(|e| panic!("the uncertified trace: {e}"));
     assert_eq!(
         carrier.control().len(),
-        178,
+        183,
         "refined until limbs 1 and 2 pass"
     );
     let again = ssi::certify_rung3(

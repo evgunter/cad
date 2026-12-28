@@ -135,6 +135,7 @@ use crate::blend::arms::ArmRecord;
 use crate::blend::battery::{BlendRequest, Resolved, resolve_link, run_battery};
 use crate::blend::build::Blended;
 use crate::blend::chain::{Chain, Link, walk_chains};
+pub use crate::blend::reach::{GrownBand, grown_reach, region_reach};
 pub use crate::blend::reach::{
     ReachDepth, band_neighbours_for_tests as band_neighbours, band_reach_for_tests as band_reach,
     reach_depths_for_tests as reach_depths,

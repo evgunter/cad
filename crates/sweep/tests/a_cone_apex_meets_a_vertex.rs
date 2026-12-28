@@ -798,3 +798,41 @@ fn two_parts_of_a_cone_refuse_their_union_by_name_at_the_apex() {
         );
     }
 }
+
+/// **A cone less a shorter one tipped at its apex is embedded**: two of half a
+/// right angle's aperture, 1 and 2 high, the taller turned 0.6 about the apex.
+/// The cut leaves a notch in the taller wall between two rulings that meet at the
+/// apex, so every cell at the apex between them is near both, at any size. Red,
+/// out of cell pairs, if no such cell is dropped or parted there.
+#[test]
+fn a_cone_less_a_shorter_one_tipped_at_its_apex_is_embedded() {
+    use topo::clearance::{Budgets, DEFAULT_MAX_CELL_DEPTH, Embedding, embedded};
+    let tall = revolved_about_y(
+        vec![
+            (Point2::new(0.0, -1.0), 0.0),
+            (Point2::new(2.0, -1.0), 0.0),
+            (Point2::new(0.0, 1.0), 0.0),
+        ],
+        Revolution::Full,
+        tol(),
+    );
+    let tall = moved(
+        &one_wrap_edge(tall, true).0,
+        Affine3::rotation_about_axis(NORTH, Vec3::new(0.0, 0.0, 1.0), 0.6),
+    );
+    let short = finished("the shorter", one_wrap_edge(cone(45.0), true).0, tol());
+    let Ok(BooleanResult::Body(built)) = subtract(&tall, &short, tol()) else {
+        panic!("the difference builds")
+    };
+    let report = embedded(
+        &built.body.geometric(),
+        built.body.faces().map(|(k, _)| k).collect(),
+        geom_core::Band::linear(tol()).expect("a band"),
+        Budgets {
+            max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+            max_cell_pairs: 65_536,
+        },
+    );
+    assert_eq!(report.verdict, Embedding::Embedded, "{:?}", report.receipt);
+    assert!(report.receipt.splits < 2_000, "{:?}", report.receipt);
+}

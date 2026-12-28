@@ -386,6 +386,23 @@ const UNMEASURED: &[(&str, &[f64], Stops)] = &[
         COARSE,
         Stops::Wide,
     ),
+    // A pad left near ε by the cut edges' images
+    // (`work/sect/a-long-spans-image-envelope-is-left-near-eps-so-a-volumes-pad-stands-there.md`).
+    (
+        "wavy loft × a cone frustum across the wall / O∩B",
+        COARSE,
+        Stops::Panics(AT_ITS_FLOOR),
+    ),
+    (
+        "wavy loft × a cone frustum across the wall / B∩O",
+        COARSE,
+        Stops::Panics(AT_ITS_FLOOR),
+    ),
+    (
+        "wavy loft × a cone frustum across the wall / B∖O",
+        COARSE,
+        Stops::Panics(AT_ITS_FLOOR),
+    ),
     (
         "wavy loft × a slab through every wall / O∩B",
         COARSE,
