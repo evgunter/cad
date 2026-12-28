@@ -8728,3 +8728,25 @@ are inside, now none.
 - **An offset corner on a round edge past its groove**: which crossing is the corner's is read off how far anything moved, and not off where the
   search landed. A place farther from the wall than the move is long was never on it.
 - **The gate cure for the switch's deletion**: 20,439 fast tests at three ε, main's two reds alone.
+
+## 2026-12-28 06:21Z — reviews in on 11974 and 11975, a MAJOR on 11982, 11986 opened
+
+- **PR 11982 (a cone's missing root)**: early MAJOR. On a needle cone (slope 1e-3 and less) the
+  clearance formed from the apex errs by `u·h/slope`, and a definite crossing is dropped without a
+  word, up to 1,500 ε deep, where main drops none. The cure to try reads the residual itself at the
+  run's ends. My whole read missed it. *Class*: a number formed from a far point, that decides a
+  miss, is judged in metres against ε before anything else.
+- **PR 11974 (the glue door's kinds)**: review in, 1 MAJOR (a plane through a cone's axis), cured by
+  an angle reading in the same PR; the same reviewer reads the delta. *Class*: a count of
+  certificates in which the drawn variable moves the pair itself hides what is lost where an
+  unrelated dimension moves.
+- **PR 11975 (the loft ring)**: review in, no MAJOR; I read the fix pass, and it merges.
+- **PR 11986 (a polygon of curved segments)** opened, read whole, single FULL out.
+- **The interval sums that step only where rounding went inward** (PR 9588's red): 21 fast reds in
+  nine crates, most of them pins. One is not until shown: a closed form of a cone's area now misses
+  its reference by 3e-18, so either the reference is rounded or the old wide sums hid a step that
+  nothing covers. Every place that leaned on the extra ulp is listed before it lands.
+- **The rim that a ball and a drum share** (main's red): the bowl's rim in a slab's top builds at
+  three poles; it refuses aslant and with holes, on main too (new P1 row with the cure's branch).
+- 11960's narrow form (a step only where two loops of a face touch) is measured: 66 operations as
+  main's, 62 of 105 refusals of the drawn set build. 11904 has one open red of its own, in band.
