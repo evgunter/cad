@@ -1,0 +1,16 @@
+You reviewed evgunter/cad PR 10438 (your report is headed "PR 10438 (2)"). The author has answered: frozen head dad0413f21a410cb24f207fbbd55d04c8220b12c (`git fetch origin refs/pull/10438/head`), merge base with `main` aff0984fb6266133b472376187d3da374c706524 (main was merged in between, and so was `embedgate/stands-clear`, another author's shared predicate). **Your unit is the PR as it now stands**, `git diff aff0984fb6266133b472376187d3da374c706524 dad0413f21a410cb24f207fbbd55d04c8220b12c`; read first what changed since the head you reviewed. Same rules as before (build lock, other agents share the machine, read-only on GitHub, scratch named `r10438-*`, no model named, no `Co-Authored-By`).
+
+Check:
+1. **A corner that no cell reads.** It is read once more in the finest cell the walk cuts (16 ε across) and refused at once where that declines (`along_the_next_edge`, `next_edges_columns`). Can the finest cell decline and a coarser one read, so that a body is lost? Can it accept at one place on the edge and never again, so that the walk goes to the floor? Is the finest cell the walk's own, at every scale and chart?
+2. **One sum at the edge's end** (`edges_on_its_surface`, `ends_apart`): the image's distance from the carrier, the carrier's from the surface, and the gap between the two edges' ends, decided once within ε. Plant three terms of 0.4 ε, two of 0.6 ε, and one of 0.95 ε, on either face, either order, one turned: which certify?
+3. **The region holds the face's part of the cell.** In another PR a second reading like this one (PR 12059's fold) dropped part of a cell that holds the face, where the next edge left the cell by the *near* side of the shared edge: 528 of 1,128 deep crossings certified. Aim your oracles there: the vertex on or just beside the cell's edge, next edges that leave by either side, the angle near 180 degrees, short next edges, on a turned chart. Points of the face dropped, and crossing cell pairs certified, at the three ε.
+4. **`stands_clear`** is new to you: a corner whose two edges never stand ε apart is signed on no side, and an undecided answer refuses. Does its use here refuse a corner that main embeds, or let one through?
+5. **An edge that comes back** (`next_edges_columns`, step 3), and the crossing nearest the vertex taken first: does your net, and one that crosses the far column three times, read right?
+6. **Your earlier findings**, one by one: answered, or not. The table "What the reviews asked for" is the author's account.
+7. The pinned row of main's whose expectation changed (`a_next_edge_bowed_past_the_column_beyond_the_band_is_not_folded_back`): is what it asserts now worth its name?
+8. The mutant that survives (`across_at` in `in_columns`): harmless as said?
+9. Rows, docs, the crate README's clause, and the tracker's text.
+
+These claims are what the dispatcher believes; correct them where the tree says otherwise. Compare any red with the merge base before you count it.
+
+The report is under 1,000 words, headed "Review report, PR 10438 (fix)": the verdict on the same ladder, what became of each earlier finding, new findings as before, the three ratings again, and what you did not check.
