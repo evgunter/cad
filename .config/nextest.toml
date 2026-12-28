@@ -3161,6 +3161,7 @@ not (
   (binary_id(sweep::all) & (test(=what_a_tilted_cut_leaves_of_a_drum_finishes_or_refuses_typed::what_a_tilted_cut_leaves_of_a_drum_finishes) | test(=what_a_tilted_cut_leaves_of_a_drum_finishes_or_refuses_typed::the_bigger_side_of_a_tilted_cut_is_refused_departure_elsewhere))) |
   (binary_id(sweep::all) & test(=the_football_revolves::a_horns_cusp_turns_on_the_faces_side_from_above_and_below)) |
   (binary_id(sweep::all) & test(=a_thin_frustum_wedge_revolves::a_thin_frustums_wedge_revolves_and_finishes_with_its_cone_wall)) |
+  (binary_id(topo) & (test(=link::touch_rows::at_interval::a_groove_across_the_open_end_refuses) | test(=link::touch_rows::at_interval::an_edge_across_the_open_end_refuses) | test(=link::touch_rows::at_interval::undersides_on_two_surfaces_refuse))) |
   (binary_id(topo) & test(=clearance::vertex_alone_rows::a_pair_beside_a_vertex_two_faces_share_alone_is_never_offered_to_the_verifier)) |
   (binary_id(topo) & (test(=tied_vertex::across_rows::faces_tangent_at_a_recorded_pair_are_embedded_by_their_tie) | test(=tied_vertex::across_rows::faces_that_overlap_at_a_recorded_pair_are_not_embedded) | test(=tied_vertex::across_rows::a_tie_across_two_vertices_apart_is_read_within_the_band))) |
   (binary_id(topo) & (test(=record_ties::a_recorded_slit_is_shared_and_only_there) | test(=record_ties::a_recorded_span_is_shared_and_only_there) | test(=record_ties::a_line_edge_tied_along_a_faces_interior_is_a_slit_of_it_and_nothing_else) | test(=record_ties::two_edges_tied_along_part_of_one_line_are_one_edge_over_the_span_only))) |

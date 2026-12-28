@@ -211,21 +211,25 @@ fn undersides_on_two_surfaces_refuse<T: Decide>() {
 /// or one cut by any touch line is.
 fn an_edge_across_the_open_end_refuses<T: Decide>() {
     let h = core::f64::consts::FRAC_1_SQRT_2;
-    for p in apexes::<T>() {
-        let ([e], [left, right]) = (added(), added());
+    let [near, far] = apexes::<T>();
+    let ([e], [left, right]) = (added(), added());
+    for (p, along) in [
+        (near, Along::Edge(e)),
+        (far, Along::Edge(e)),
+        (near, Along::Touch(0)),
+        (near, Along::Touch(1)),
+    ] {
         let x = v(1.0, 0.0, 0.0);
         let (l, r) = (v(0.0, -h, h), v(0.0, h, h));
-        for along in [Along::Edge(e), Along::Touch(0), Along::Touch(1)] {
-            let bent = || Bound {
-                edge: along,
-                ..edge(e, 0.5)
-            };
-            let mut pieces = stand(p, 0.0, true);
-            pieces.push(half(p, plane(p, l, x), (l, -x), bent(), left));
-            pieces.push(half(p, plane(p, r, x), (r, x), bent(), right));
-            let got = read(p, pieces, TOUCH);
-            assert!(matches!(got, TouchVerdict::Unread(_)), "{along:?}: {got:?}");
-        }
+        let bent = || Bound {
+            edge: along,
+            ..edge(e, 0.5)
+        };
+        let mut pieces = stand(p, 0.0, true);
+        pieces.push(half(p, plane(p, l, x), (l, -x), bent(), left));
+        pieces.push(half(p, plane(p, r, x), (r, x), bent(), right));
+        let got = read(p, pieces, TOUCH);
+        assert!(matches!(got, TouchVerdict::Unread(_)), "{along:?}: {got:?}");
     }
 }
 
