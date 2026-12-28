@@ -2469,6 +2469,9 @@ fn goes_at_most<T: geom_brep::ScalarLanes>(
 ///
 /// Off by more than that is decided: a reading left open refuses, and a point
 /// whose way has no bound stops nothing.
+///
+/// Answers too whether a crossing stands at `from` itself, which is not among
+/// them.
 fn reached<T: geom_brep::ScalarLanes + geom_brep::curve_face::StoresCrossing>(
     surface: &Surface<T>,
     carrier: &Curve3<T>,
@@ -2479,7 +2482,7 @@ fn reached<T: geom_brep::ScalarLanes + geom_brep::curve_face::StoresCrossing>(
     ),
     (by, sides): (Option<T>, [(&Surface<T>, Option<T>); 2]),
     band: Band,
-) -> Result<Result<Vec<KeptRoot<T>>, CornerVerdict<T>>, Indeterminate> {
+) -> Result<Result<(Vec<KeptRoot<T>>, bool), CornerVerdict<T>>, Indeterminate> {
     use geom_brep::curve_face::{OnSpan, carrier_distance::distance};
     // Whether a point between two places of the edge is such a one.
     let barred = |a: T, b: T| -> Result<bool, Indeterminate> {
@@ -2514,6 +2517,7 @@ fn reached<T: geom_brep::ScalarLanes + geom_brep::curve_face::StoresCrossing>(
     // Each way round: the crossings met, by how many were met before them.
     let mut met: [Vec<(usize, KeptRoot<T>)>; 2] = [Vec::new(), Vec::new()];
     let mut in_all = [0; 2];
+    let mut stands_at = false;
     for (way, (met, in_all)) in [false, true]
         .into_iter()
         .zip(met.iter_mut().zip(&mut in_all))
@@ -2528,7 +2532,8 @@ fn reached<T: geom_brep::ScalarLanes + geom_brep::curve_face::StoresCrossing>(
             Ok(crossings) => crossings,
             Err(refused) => return Ok(Err(refused)),
         };
-        // One at the start is where the walk is from.
+        // One at an end, which are one point, is where the walk is from.
+        stands_at |= crossings.iter().any(|m| m.on_span.end().is_some());
         crossings.retain(|m| matches!(m.on_span, OnSpan::Inside));
         if way {
             crossings.reverse();
@@ -2556,11 +2561,8 @@ fn reached<T: geom_brep::ScalarLanes + geom_brep::curve_face::StoresCrossing>(
         in_all[0] == in_all[1] && ahead.iter().any(|&(j, _)| j + k + 1 == in_all[0])
     };
     let back: Vec<_> = back.into_iter().filter(|m| !twice(m)).collect();
-    Ok(Ok(ahead
-        .into_iter()
-        .chain(back)
-        .map(|(_, kept)| kept)
-        .collect()))
+    let met = ahead.into_iter().chain(back).map(|(_, kept)| kept);
+    Ok(Ok((met.collect(), stands_at)))
 }
 
 /// **A round edge's own crossing of a round wall**: the one of its sense that
@@ -2588,7 +2590,7 @@ fn round_edges_crossing<T: geom_brep::ScalarLanes + geom_brep::curve_face::Store
     let [a, b] = &moved.sides;
     let sides = [(a.new, a.by), (b.new, b.by)];
     let new = match reached(surface, carrier, (seed, turn), way, (moved.by, sides), band)? {
-        Ok(new) => new,
+        Ok((new, _)) => new,
         Err(refused) => return Ok(Err(refused)),
     };
     let sides = [(a.old, a.by), (b.old, b.by)];
@@ -2604,9 +2606,12 @@ fn round_edges_crossing<T: geom_brep::ScalarLanes + geom_brep::curve_face::Store
         Ok(old) => old,
         Err(refused) => return Ok(Err(refused)),
     };
-    Ok(match (&new[..], &old[..]) {
+    // The old corner's own root can stand beside it by a rounding: then the
+    // walk from the corner meets it, and none stands at the corner itself.
+    let alone = old.0.len() == usize::from(!old.1);
+    Ok(match (&new[..], alone) {
         ([], _) => Err(CornerVerdict::NoRoot),
-        (&[own], []) => Ok(own),
+        (&[own], true) => Ok(own),
         _ => Err(CornerVerdict::Unsupported {
             what: "the edge crosses the wall twice in one sense within the move, and which of \
                    the two the corner came to is not told",
