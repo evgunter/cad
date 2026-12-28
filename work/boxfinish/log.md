@@ -8575,3 +8575,28 @@ are inside, now none.
 - 2026-12-28 03:31Z — **PR 11958 merged** (e132bbbd017): a boxed height that moves an edge's end and its line's end together no longer makes the edge look shorter than the line. Its gate: 15,618 at the default ε and 12,150 at each other, one red slow row of 20 that main has word for word. **PR 11904** (an edge's class by true arcs): a hosted run finds a third red that no list of main's holds, `a_ball_less_a_body_touching_it_at_a_rim_refuses_by_the_rim`: a typed refusal comes out as `JoinDesync`. It is run on main here, and goes to the same trace as the six answers lost beside a ball. **The two overlapping discs**: the cause is not shown yet; the spelling of a harmonic's root is one suspect, and it has a home already (`geom::crest_roots`). **What a record leaves open**, on tilted rods: 14 drives and 90 unions read as on main. (BOXFINISH)
 - 2026-12-28 03:49Z — **A main red of ours, bisected**: `a_ball_less_a_body_touching_it_at_a_rim_refuses_by_the_rim` (sweep, slow) is green at 94c7863e2c5 and red at d26d40dbe1e, the merge of PR 11920. An arm that parts a face along a closed conic no longer asks whether the face has rings, and what follows takes it that the edge parts off a disc; on a ball's zone it does not, and a refusal that named edge and face comes out as `JoinDesync`. It is with 11920's lane, which looks first whether the same arm builds a wrong body on a round wall with a hole. PR 11904 has no part in it. **PR 11971**'s review: no major finding; an edge on another line, level with an end, opens a box for nothing, and the parting is written twice (`reduce.rs`, `fate.rs`): both cured there. **The switch's deletion**: one true loss at ±1e-4 (`kitchen_sink`, two variables), four containment questions asked of two solids on record as touching; its cause is being run. **BORDERS' PR 11316** against today's main is a semantic conflict (which part of a seam a lost region borders); our lane tries the missing rule on a throwaway branch, and BORDERS is told on the PR. (BOXFINISH)
 - 2026-12-28 03:55Z — **PR 11931 merged** (c7385503513): a closed spline's seam ends a leg of the walk, its tangent's jump and its ends' gap are in the window's bound, and a seam open past the band refuses by name. The gate's one red slow row is main's (`two_arc_held_ellipses_through_one_point_meet`). (BOXFINISH)
+
+**2026-12-28 04:04Z.**
+
+- **PR 11970 (a split reads a corner whole): both reviews of its pair are in.** The first has two MAJORs
+  (a side read where no point is, 38 of 5,388 drawn slabs; two slow cone rows red at 1e-6), the second
+  none and four MINORs. Decisions: `probe/briefs/11970/findings.md` on `boxfinish/briefs` at 344b84baeb5.
+  The second MAJOR is main's fault, traced: at a seam's foot an edge's tangent rises and the edge bends
+  back under the plane within the band. Its cure is a PR of its own, stacked on 11970.
+- **PR 11960 (loops that touch) is narrowed.** With main's PR 11877 merged in, the step lost 13 of 66
+  operations on faces whose ONE loop touches itself, and gained 11. It is asked only where TWO loops of a
+  face touch; the table goes to the row of the one loop.
+- **PR 11974 (the glue door) has an early MAJOR**: a cone cut by a plane through its own axis loses the
+  certificate that main gives. The angle between the walls is read in the same PR. Lesson: scenes drawn at
+  random hold no plane through an axis, so a count of "0 lost" over them says nothing of the poses that
+  people draw most. Special poses are drawn on purpose.
+- **PR 11904 (an edge's class): the six answers lost beside a ball were right on main by accident.** What is
+  missing is the placing of a crossing on a ray that two faces share. It goes into that PR.
+- **The discs that overlap (`two-discs-that-overlap-union-over-no-box`)**: with the half chord read as the
+  angle of its two legs, whole rims and rims split from 0 certify at ±1e-6, 6 of 6 against 0 on main. Rims
+  split at an angle that is no part of a turn still refuse, and get a row.
+- **PR 11963 (a conic's run on a plane)**: its last head passes 18,338 hosted rows; slow rows are being
+  read before the merge, since the reading is used widely.
+- Taken: the turn's two traces; 11965's nine boxes, which main reads alike; the ball fix's hosted run
+  (10,756 of 10,758, two source rules, being mended). To be filed as P1: a boundary reading that fails in
+  `line_overlap` is dropped with nothing left open (found on PR 11966's follow-up).
