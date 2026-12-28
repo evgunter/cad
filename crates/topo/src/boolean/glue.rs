@@ -701,6 +701,20 @@ pub(crate) fn section_door<T: crate::props::AtRestPolicy + Bounds>(
             Some(Some(cover)) => PairRegion::Own(cover.clone()),
             Some(None) | None => PairRegion::without_its_own(sa.kind(), sb.kind()),
         };
+        let wall = |k: geom::SurfaceKind| {
+            matches!(
+                k,
+                geom::SurfaceKind::Cylinder | geom::SurfaceKind::EllipticCylinder
+            )
+        };
+        let domain = if geom_brep::pair_section::review_mut("cyl-pair-operation")
+            && wall(sa.kind())
+            && wall(sb.kind())
+        {
+            PairRegion::Operation
+        } else {
+            domain
+        };
         // The door asks a pair for its coincidences, and one with none is
         // clear. Its section stays in the table, which no stage walks: a
         // stage that asks for the pair is handed the section with the
@@ -1312,5 +1326,51 @@ mod closure_rows {
             top_cells.contains(&Cell::Vertex(lone)),
             "the top face's closure holds its lone vertex: {top_cells:?}"
         );
+    }
+}
+
+/// Reviewer's probes (review 12050 r2; never merged).
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod review_rows {
+    #[test]
+    fn review_mutants_door_rows() {
+        let mut report = String::new();
+        for mutant in [
+            "",
+            "cyl-pair-operation",
+            "pair-ball-operation",
+            "plane-cyl-own",
+            "cone-pairs-own",
+            "cyl-pair-ball",
+        ] {
+            for test in [
+                "boolean::glue::region_rows::two_cylinders_are_read_over_their_own_region_and_a_plane_and_a_cylinder_over_the_operations",
+                "boolean::glue::region_rows::a_pair_is_read_over_where_its_faces_meet_within_the_band",
+            ] {
+                let out = std::process::Command::new(std::env::current_exe().unwrap())
+                    .args(["--exact", test, "--nocapture", "--test-threads", "1"])
+                    .env("REVIEW_MUT", mutant)
+                    .output()
+                    .unwrap();
+                let text = format!(
+                    "{}{}",
+                    String::from_utf8_lossy(&out.stdout),
+                    String::from_utf8_lossy(&out.stderr)
+                );
+                let ran = text.contains("1 passed") || text.contains("1 failed");
+                report.push_str(&format!(
+                    "REVIEW mutant [{mutant}] row {test}: {} (ran {ran})\n",
+                    if out.status.success() { "GREEN" } else { "RED" }
+                ));
+                if !out.status.success() {
+                    for line in text.lines().filter(|l| !l.trim().is_empty()).take(30) {
+                        let cut: String = line.chars().take(600).collect();
+                        report.push_str(&format!("    | {cut}\n"));
+                    }
+                }
+            }
+        }
+        panic!("the report:\n{report}");
     }
 }

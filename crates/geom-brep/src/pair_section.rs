@@ -1911,6 +1911,11 @@ fn pair_section_read<T: Decide>(
         },
         Arm::CylinderCylinder => {
             let reach = whole_of("cylinder×cylinder")?;
+            let reach = if review_mut("cyl-pair-ball") {
+                crate::Reach::Ball(reach.ball())
+            } else {
+                reach
+            };
             match CylinderCylinderPose::decide(a, b, &reach, band) {
                 Some(pose) => cylinders::cylinder_cylinder(pose?, band).map(SectionRead::Built),
                 None => wrong("two cylinders"),
@@ -2219,11 +2224,20 @@ pub fn traced_in_r3(a: SurfaceKind, b: SurfaceKind) -> bool {
 ///   plate builds.
 #[must_use]
 pub fn reads_its_own_region(a: SurfaceKind, b: SurfaceKind) -> bool {
-    traced_in_r3(a, b)
-        && !matches!(
-            arm(a, b),
-            Arm::ConeRuled | Arm::PlaneCylinder | Arm::PlaneElliptic
-        )
+    let left_out = match arm(a, b) {
+        Arm::ConeRuled => !review_mut("cone-pairs-own"),
+        Arm::PlaneCylinder => !review_mut("plane-cyl-own"),
+        Arm::PlaneElliptic => true,
+        _ => false,
+    };
+    traced_in_r3(a, b) && !left_out
+}
+
+/// Reviewer's probe switch (review 12050 r2, never merged): whether the
+/// environment names the mutant `name`.
+#[must_use]
+pub fn review_mut(name: &str) -> bool {
+    std::env::var("REVIEW_MUT").is_ok_and(|v| v == name)
 }
 
 impl<T: Decide> CylinderSpherePose<T> {

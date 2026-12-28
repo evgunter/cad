@@ -1164,3 +1164,263 @@ fn a_tipped_rod_reads_alike_in_both_operand_orders() {
         );
     }
 }
+
+// ---------------------------------------------------------------------
+// Reviewer's probes (review 12050 r2; never merged).
+// ---------------------------------------------------------------------
+
+/// Runs `test` of this binary in a child process under mutant `mutant`.
+fn review_child(mutant: &str, test: &str) -> (bool, String) {
+    let out = std::process::Command::new(std::env::current_exe().unwrap())
+        .args(["--exact", test, "--nocapture", "--test-threads", "1"])
+        .env("REVIEW_MUT", mutant)
+        .env("REVIEW_CHILD", "1")
+        .output()
+        .unwrap();
+    let text = format!(
+        "{}{}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
+    (out.status.success(), text)
+}
+
+/// The rows of `tests` under each of `mutants`, as a report.
+fn review_table(mutants: &[&str], tests: &[&str]) -> String {
+    let mut report = String::new();
+    for mutant in mutants {
+        for test in tests {
+            let (green, text) = review_child(mutant, test);
+            let ran = text.contains("1 passed") || text.contains("1 failed");
+            report.push_str(&format!(
+                "REVIEW mutant [{mutant}] row {test}: {} (ran {ran})\n",
+                if green { "GREEN" } else { "RED" }
+            ));
+            if !green {
+                for line in text
+                    .lines()
+                    .filter(|l| !l.trim().is_empty())
+                    .take(40)
+                {
+                    let cut: String = line.chars().take(600).collect();
+                    report.push_str(&format!("    | {cut}\n"));
+                }
+            }
+        }
+    }
+    report
+}
+
+#[test]
+fn review_mutants_cylinder_rows() {
+    let report = review_table(
+        &["", "cyl-pair-ball", "cyl-pair-operation"],
+        &[
+            "parallel_cylinder_join::near_parallel_walls_read_their_cover_by_its_window",
+            "parallel_cylinder_join::seams_lying_on_the_walls_read_the_axes_across_the_region",
+            "parallel_cylinder_join::one_face_walls_read_their_axes_as_an_angle",
+        ],
+    );
+    panic!("the report:\n{report}");
+}
+
+#[test]
+fn review_mutants_plane_cylinder_rows() {
+    let report = review_table(
+        &["", "plane-cyl-own"],
+        &[
+            "two_curved_rims_tangent_at_a_vertex_alone::two_bosses_crossing_from_a_common_vertex_are_not_embedded",
+            "section_end_poses::a_section_end_at_the_band_edge_refuses_as_the_inputs_at_the_boolean_and_its_lever_builds",
+        ],
+    );
+    panic!("the report:\n{report}");
+}
+
+#[test]
+fn review_mutants_cone_rows() {
+    let report = review_table(
+        &["", "cone-pairs-own"],
+        &[
+            "a_cone_apex_on_a_plane_through_it::a_cylinder_resting_on_a_cone_apex_refuses_its_curved_wall",
+            "a_cone_apex_on_a_plane_through_it::a_cylinder_resting_on_a_turned_cone_apex_refuses_its_curved_wall",
+            "a_closed_conic_in_the_partners_face::a_closed_edge_in_a_cylinder_or_cone_face_holds_every_op",
+        ],
+    );
+    panic!("the report:\n{report}");
+}
+
+/// The lens of discs of radii `r1` and `r2` whose centres stand `d(z)`
+/// apart, integrated over `z ∈ [z0, z1]` (Simpson).
+fn review_shared(d: impl Fn(f64) -> f64, (r1, r2): (f64, f64), (z0, z1): (f64, f64)) -> f64 {
+    let n = 64;
+    let h = (z1 - z0) / f64::from(n);
+    let f = |z: f64| lens((0.0, 0.0), r1, (d(z), 0.0), r2).0;
+    let mut sum = f(z0) + f(z1);
+    for i in 1..n {
+        let w = if i % 2 == 1 { 4.0 } else { 2.0 };
+        sum += w * f(z0 + f64::from(i) * h);
+    }
+    sum * h / 3.0
+}
+
+/// `a ∘ b` as a finished body.
+fn review_body(what: &'static str, r: Result<BooleanResult<f64>, BooleanError>) -> AtRestBody<f64> {
+    let r = r.unwrap_or_else(|e| panic!("{what}: {}", e.render(geom_brep::recourse::Reading::Build)));
+    let part = r.body().unwrap_or_else(|| panic!("{what}: empty"));
+    part.body.clone()
+}
+
+/// The poses the review reads, each named and built on demand.
+fn review_pose_list(zero: f64) -> Vec<(String, Box<dyn Fn() -> Pose>)> {
+    let mut list: Vec<(String, Box<dyn Fn() -> Pose>)> = Vec::new();
+    let turn = Affine3::rotation_about_axis(Point3::origin(), Vec3::new(1.0, 2.0, 3.0), 0.3);
+    // P1: the row's drum and long rod, tipped about `y` through the rod's middle.
+    for k in [0.25, 0.5, 0.8, 0.9, 1.0, 1.5, 3.0, 10.0] {
+        list.push((
+            format!("P1 drum × long rod, tip {k}·zero about y"),
+            Box::new(move || a_drum_against_a_long_rod(k * zero)),
+        ));
+    }
+    // P2..P3, P7: the same solids, tipped about another axis or pivot, placed by `place`.
+    let general = move |name: &'static str,
+                        k: f64,
+                        half: f64,
+                        pivot: Point3<f64>,
+                        axis: Vec3<f64>,
+                        shift: Vec3<f64>,
+                        lean: f64|
+          -> (String, Box<dyn Fn() -> Pose>) {
+        (
+            format!("{name}, tip {k}·zero, rod half {half}"),
+            Box::new(move || {
+                let theta = k * zero;
+                let tip = Affine3::rotation_about_axis(pivot, axis, theta);
+                let shift = Affine3::translation(shift);
+                let placed = |b: &AtRestBody<f64>| moved(&moved(b, &turn), &shift);
+                // `lean`: how far along `z` from the pivot the lens's distance moves per radian.
+                let d = move |z: f64| 1.6 + lean * theta * (z - pivot.z);
+                Pose {
+                    label: format!("{name}, tip {k}·zero, rod half {half}"),
+                    a: placed(&rod(1.0, (0.0, 0.0), (-1.0, 1.0))),
+                    b: placed(&moved(&rod(1.0, (1.6, 0.0), (-half, half)), &tip)),
+                    va: 2.0 * PI,
+                    vb: 2.0 * half * PI,
+                    shared: review_shared(d, (1.0, 1.0), (-1.0, 1.0)),
+                }
+            }),
+        )
+    };
+    let near = Vec3::new(0.2, -0.1, 0.3);
+    let far = Vec3::new(300.0, -200.0, 100.0);
+    let mid = Point3::new(1.6, 0.0, 0.0);
+    for k in [0.5, 0.9, 1.5, 3.0] {
+        list.push(general("P2 tipped about x", k, 3.0, mid, Vec3::unit_x(), near, 0.0));
+    }
+    for k in [0.1, 0.3, 0.5, 1.0] {
+        list.push(general(
+            "P3 tipped about y at the rod's foot",
+            k,
+            3.0,
+            Point3::new(1.6, 0.0, -3.0),
+            Vec3::unit_y(),
+            near,
+            1.0,
+        ));
+    }
+    for k in [0.02, 0.05, 0.2] {
+        list.push(general(
+            "P3b tipped about y at a long rod's foot",
+            k,
+            20.0,
+            Point3::new(1.6, 0.0, -20.0),
+            Vec3::unit_y(),
+            near,
+            1.0,
+        ));
+    }
+    for k in [0.5, 0.9] {
+        list.push(general("P7 placed far, tipped about y", k, 3.0, mid, Vec3::unit_y(), far, 0.0));
+    }
+    // P4: two faces of one carrier far apart. A long rod about the origin tipped
+    // about `y` through the origin, against a dumbbell about (1.6, 0): unit drums
+    // over z ∈ [−10, −8] and [8, 10], joined by a thin core about (2.2, 0).
+    for (kind, k) in [
+        ("two walls", 0.0),
+        ("two walls", 0.05),
+        ("two walls", 0.5),
+        ("two walls", 2.0),
+        ("one wall cut", 0.0),
+        ("one wall cut", 0.05),
+        ("one wall cut", 0.5),
+    ] {
+        list.push((
+            format!("P4 long rod × dumbbell ({kind}), tip {k}·zero"),
+            Box::new(move || {
+                let tol = Tol::witness();
+                let theta = k * zero;
+                let core = rod(0.25, (2.2, 0.0), (-9.0, 9.0));
+                let bell = if kind == "two walls" {
+                    let low = rod(1.0, (1.6, 0.0), (-10.0, -8.0));
+                    let high = rod(1.0, (1.6, 0.0), (8.0, 10.0));
+                    let half = review_body("low ∪ core", topo::union(&low, &core, tol));
+                    review_body("(low ∪ core) ∪ high", topo::union(&half, &high, tol))
+                } else {
+                    let long = rod(1.0, (1.6, 0.0), (-10.0, 10.0));
+                    let fat = rod(3.0, (1.6, 0.0), (-8.0, 8.0));
+                    let collar = review_body("fat ∖ core", topo::subtract(&fat, &core, tol));
+                    review_body("long ∖ collar", topo::subtract(&long, &collar, tol))
+                };
+                let tip = Affine3::rotation_about_axis(Point3::origin(), Vec3::unit_y(), theta);
+                let shift = Affine3::translation(Vec3::new(0.2, -0.1, 0.3));
+                let placed = |b: &AtRestBody<f64>| moved(&moved(b, &turn), &shift);
+                let d = move |z: f64| 1.6 - theta * z;
+                Pose {
+                    label: format!("P4 long rod × dumbbell ({kind}), tip {k}·zero"),
+                    a: placed(&moved(&rod(1.0, (0.0, 0.0), (-10.0, 10.0)), &tip)),
+                    b: placed(&bell),
+                    va: 20.0 * PI,
+                    vb: 5.0 * PI,
+                    shared: review_shared(d, (1.0, 1.0), (-10.0, -8.0))
+                        + review_shared(d, (1.0, 1.0), (8.0, 10.0)),
+                }
+            }),
+        ));
+    }
+    list
+}
+
+/// The review's poses, every op and order, as lines; and, run by the
+/// harness itself, the same under two mutants.
+#[test]
+fn review_poses() {
+    let tol = Tol::witness();
+    let zero = geom_core::Band::linear(tol).unwrap().zero();
+    let mutant = std::env::var("REVIEW_MUT").unwrap_or_default();
+    println!("REVIEWPOSE [{mutant}] eps {:e} zero {zero:e}", tol.eps());
+    for (name, build) in review_pose_list(zero) {
+        let read = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            let pose = build();
+            pose.runs()
+                .into_iter()
+                .map(|(op, r, want)| {
+                    let line: String = outcome(r, want, tol).chars().take(330).collect();
+                    format!("REVIEWPOSE [{mutant}] {} | {op} | {line}", pose.label)
+                })
+                .collect::<Vec<_>>()
+        }));
+        match read {
+            Ok(lines) => lines.iter().for_each(|l| println!("{l}")),
+            Err(_) => println!("REVIEWPOSE [{mutant}] {name} | PANICKED"),
+        }
+    }
+    if std::env::var_os("REVIEW_CHILD").is_none() {
+        for mutant in ["cyl-pair-ball", "cyl-pair-operation"] {
+            let (_, text) = review_child(mutant, "parallel_cylinder_join::review_poses");
+            for line in text.lines().filter(|l| l.contains("REVIEWPOSE") || l.contains("panicked")) {
+                let cut: String = line.chars().take(420).collect();
+                println!("{cut}");
+            }
+        }
+    }
+    panic!("the report is above");
+}

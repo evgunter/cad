@@ -443,7 +443,11 @@ impl<T: crate::props::AtRestPolicy> SectionTable<T> {
         a: (&Body<T>, FaceKey),
         b: (&Body<T>, FaceKey),
     ) -> Option<ExtentBall<T>> {
-        match self.pairs.get(&Self::key(a, b)) {
+        match self
+            .pairs
+            .get(&Self::key(a, b))
+            .filter(|_| !geom_brep::pair_section::review_mut("pair-ball-operation"))
+        {
             Some(held) => held.region.ball(),
             None => {
                 let kind =
