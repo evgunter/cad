@@ -41,25 +41,29 @@
 //! whole panel, as the remainder.
 //!
 //! **A panel lies in one cell of the chart**, where `H` is one polynomial. One
-//! that meets a knot line is halved. The last of them, where the arc crosses
-//! the line, is so short that `sup|G_f|` times how far `u` runs over it is a
-//! rounding of the whole, and that bounds it.
+//! that meets a line `v = k` by a hair is read on the line, and what lies
+//! between is charged ([`Columns::panel`]); any other that meets a knot line is
+//! halved. The last of them, where the arc crosses the line, is so short that
+//! `sup|G_f|` times how far `u` runs over it is a rounding of the whole, and
+//! that bounds it.
 //!
-//! **What ends the halving is a count of panels** ([`PANELS`]). An arc that
-//! runs along a knot line, a rounding to either side, does not settle within
-//! it, nor one over weights so far apart that the panels crowd to one end.
-//! Such an arc has no answer, and its piece is read as a piece of a chart with
-//! no arcs is: along its chord, with the lune between them charged. The panels
-//! it spent are charged too. So the bracket holds, wider, and says so: the
-//! lune is of the width that a round narrows, and the walk goes on over it
-//! until it meets what was asked or its budget ends, with the stop that the
-//! measurement reports.
+//! **What ends the halving is a count of panels** ([`PANELS`]). An arc across
+//! many of the chart's lines does not settle within it, nor one over weights so
+//! far apart that the panels crowd to one end. Such an arc has no answer, and
+//! its piece is read as a piece of a chart with no arcs is: along its chord,
+//! with the lune between them charged, and the panels it spent charged too. So
+//! the bracket holds, wider, and says so: the lune is of the width that a round
+//! narrows, and the pieces of the next round, half as long, are tried in their
+//! turn. The walk goes on until it meets what was asked or its budget ends,
+//! with the stop that the measurement reports.
 
 use core::cell::OnceCell;
 
 use geom_core::interval::certification::Certification;
 use geom_core::interval::{Interval, certified_hi, certified_lo, max_bound};
+use geom_core::linalg::lsq::solve_square;
 use geom_core::spline::KnotVector;
+use geom_core::spline::basis::basis_funs;
 use geom_core::spline::derivative::grid_product;
 use geom_core::spline::pieces::binomials;
 
@@ -77,14 +81,19 @@ const CARRIED: usize = 9;
 // work-bound: construction — an arc that they do not settle has no answer here, and its piece takes its chord
 const PANELS: usize = 256;
 
-/// Weight of one panel, in the unit where ten are 9.1 µs.
-// work-bound: unspendable — no loop: what a panel is charged
-const W_PANEL: usize = 165;
+/// Weight of one panel on a chart of bidegree `(p, q)`, in the unit where ten
+/// are 9.1 µs: its two readings sum the `3p·(3q + 1)` terms of `H`.
+const fn w_panel(p: usize, q: usize) -> usize {
+    60 + 4 * (3 * p * (3 * q + 1))
+}
 
-/// Weight of one arc, in the unit where ten are 9.1 µs: two panels, which is
-/// what a piece of a cut's image takes on a lofted wall.
-// work-bound: unspendable — no loop: what an arc is charged
-pub(super) const W_ARC: usize = 2 * W_PANEL;
+/// What reading along an arc is bounded by, wherever the arc and its piece
+/// run: `|G_f|`, and `|f|` over the columns under them.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Sups {
+    pub(super) reach: f64,
+    pub(super) f: f64,
+}
 
 type Series = Jet<CARRIED>;
 
@@ -274,21 +283,32 @@ impl<'n> Columns<'n> {
     }
 
     /// **`∫ G_f du` along the polynomial arc of Bernstein rows `u` and `v`**.
-    /// `reach` bounds `|G_f|` wherever the arc runs. `None` where it does not
-    /// settle in [`PANELS`], and where a reading does not certify. Beside the
-    /// answer, the work that it took, answered or not.
-    pub(super) fn along(&self, arc: &Arc, reach: f64) -> (Option<Interval>, usize) {
+    /// `None` where it does not settle in [`PANELS`], and where a reading does
+    /// not certify. Beside the answer, the work that it took, answered or not.
+    pub(super) fn along(&self, arc: &Arc, sups: Sups) -> (Option<Interval>, usize) {
         let mut panels = 0;
-        let read = self.read(arc, reach, &mut panels);
-        (read, panels * W_PANEL)
+        let read = self.read(arc, sups, &mut panels);
+        (read, panels * self.w_panel())
     }
 
-    fn read(&self, arc: &Arc, reach: f64, panels: &mut usize) -> Option<Interval> {
+    /// [`w_panel`] on this chart.
+    fn w_panel(&self) -> usize {
+        w_panel(self.knots.0.degree(), self.knots.1.degree())
+    }
+
+    /// The weight of an arc before it is read: two panels, which is what a
+    /// piece of a cut's image takes on a lofted wall.
+    pub(super) fn w_arc(&self) -> usize {
+        2 * self.w_panel()
+    }
+
+    fn read(&self, arc: &Arc, sups: Sups, panels: &mut usize) -> Option<Interval> {
         let (lo, hi) = self.knots.0.domain();
+        let reach = sups.reach;
         let unit = SETTLED * reach * (hi - lo);
         let row = |row: &[f64]| -> Vec<Interval> { row.iter().map(|&x| pt(x)).collect() };
         let span = Span::of(&row(&arc.u), &row(&arc.v));
-        let piece = |at| match self.panel(&span, at)? {
+        let piece = |at| match self.panel(&span, at, (sups.f, unit))? {
             Panel::Read(value, remainder) => Some((value, remainder)),
             // So short that what the arc could add there is settled.
             Panel::Across { run } if run * reach <= unit => {
@@ -312,7 +332,13 @@ impl<'n> Columns<'n> {
     /// The panel about `c`, `r` to each side, of an image's span; `None` where
     /// it reads nothing, which a shorter one may: the weight's enclosure over
     /// a long one can reach zero.
-    fn panel(&self, span: &Span, (c, r): (f64, f64)) -> Option<Panel> {
+    ///
+    /// **One that meets a line `v = k` by a hair is read on it**, as if `v`
+    /// were `k` all along it: what lies between the two is at most how far `v`
+    /// goes from `k` by how far `u` runs, times `sup_f`, and that is charged
+    /// where it is no more than `least`. So a cut along the line, which a
+    /// rounding puts now on one side and now on the other, is read as any other.
+    fn panel(&self, span: &Span, (c, r): (f64, f64), (sup_f, least): (f64, f64)) -> Option<Panel> {
         let whole = span.at(Interval::from_bounds(c - r, c + r));
         let cell = |breaks: &[f64], x: Interval| {
             let (lo, hi) = cell_of(breaks, mid(x));
@@ -321,10 +347,19 @@ impl<'n> Columns<'n> {
         };
         let (u_in, u_lo, u_hi) = cell(&self.breaks.0, whole.u.0[0]);
         let (v_in, v_lo, v_hi) = cell(&self.breaks.1, whole.v.0[0]);
-        if !(u_in && v_in) {
-            let run = certified_hi(pt(whole.du.0[0].mag()) * pt(2.0 * r));
+        let run = certified_hi(pt(whole.du.0[0].mag()) * pt(2.0 * r));
+        let line = if v_in {
+            None
+        } else {
+            let v = whole.v.0[0];
+            let line = nearest(&self.breaks.1, mid(v));
+            let off = certified_hi(pt((v - pt(line)).mag()) * pt(run) * pt(sup_f));
+            (off <= least).then_some((line, off))
+        };
+        if !u_in || !v_in && line.is_none() {
             return Some(Panel::Across { run });
         }
+        let (v_lo, v_hi) = line.map_or((v_lo, v_hi), |(line, _)| cell_of(&self.breaks.1, line));
         let i = self.breaks.0.partition_point(|b| *b <= u_lo) - 1;
         let j = self.breaks.1.partition_point(|b| *b <= v_lo) - 1;
         let cell = self.column(i)?.get(j)?;
@@ -334,13 +369,21 @@ impl<'n> Columns<'n> {
         );
         let integrand = |at: &Along| {
             let x = at.u.sub(Jet::cst(pt(u_lo))).scale(by_u);
-            let y = at.v.sub(Jet::cst(pt(v_lo))).scale(by_v);
+            let v = line.map_or(at.v, |(line, _)| Jet::cst(pt(line)));
+            let y = v.sub(Jet::cst(pt(v_lo))).scale(by_v);
             Some(cell.along(x, y)?.mul(at.du.scale(by_u)))
         };
         let (at, over) = (integrand(&span.at(pt(c)))?, integrand(&whole)?);
         let (value, remainder) = on_a_piece(&at, &over, &moments(pt(r), pt(-r)));
-        Some(Panel::Read(value, remainder))
+        let off = line.map_or(0.0, |(_, off)| off);
+        Some(Panel::Read(widen(value, off), remainder))
     }
+}
+
+/// The one of `breaks` nearest to `x`.
+fn nearest(breaks: &[f64], x: f64) -> f64 {
+    let (lo, hi) = cell_of(breaks, x);
+    if x - lo <= hi - x { lo } else { hi }
 }
 
 /// What a panel reads.
@@ -437,7 +480,7 @@ impl Arc {
     /// [`MOST_POINTS`], or where the knots are no such vector.
     pub(super) fn beside(knots: &[f64], control: &[(Interval, Interval)]) -> Option<Self> {
         let d = knots.len().checked_sub(control.len() + 1)?;
-        if d == 0 || d > MOST_POINTS || control.len() <= d {
+        if !Self::serves(d) || control.len() <= d {
             return None;
         }
         let (lo, hi) = (knots[0], knots[knots.len() - 1]);
@@ -449,12 +492,12 @@ impl Arc {
             #[allow(clippy::cast_precision_loss)]
             let through: Vec<f64> = (0..=d)
                 .map(|k| match k {
-                    0 => from,
-                    k if k == d => to,
+                    0 => Some(from),
+                    k if k == d => Some(to),
                     k => value(&kv, &middles, lo + (hi - lo) * (k as f64 / d as f64)),
                 })
-                .collect();
-            let row = bernstein_through(&through);
+                .collect::<Option<_>>()?;
+            let row = bernstein_through(&through)?;
             // The arc's control points on the piece's knots: its blossom at
             // each run of `d` of them.
             let at = |t: f64| (pt(t) - pt(lo)) / (pt(hi) - pt(lo));
@@ -473,10 +516,10 @@ impl Arc {
                 .fold(pt(0.0), |m, x| Interval::hull(m, pt(x.mag())));
             let own: Vec<Interval> = row.iter().map(|&x| pt(x)).collect();
             let size = row.iter().fold(0.0, |m, x| max_bound(m, x.abs()));
-            (row, most, variation(&own), variation(&off), size)
+            Some((row, most, variation(&own), variation(&off), size))
         };
-        let (u, e_u, var_u, var_e_u, size_u) = axis(|p| p.0);
-        let (v, e_v, var_v, var_e_v, size_v) = axis(|p| p.1);
+        let (u, e_u, var_u, var_e_u, size_u) = axis(|p| p.0)?;
+        let (v, e_v, var_v, var_e_v, size_v) = axis(|p| p.1)?;
         let half = pt(0.5);
         let beside =
             certified_hi(e_v * var_u + e_u * var_v + (e_v * var_e_u + e_u * var_e_v) * half);
@@ -487,6 +530,11 @@ impl Arc {
             beside,
             rounding: beside <= SETTLED * all,
         })
+    }
+
+    /// Whether an arc is put beside a piece of an image of degree `d`.
+    pub(super) fn serves(d: usize) -> bool {
+        (1..=MOST_POINTS).contains(&d)
     }
 
     /// The arc run the other way.
@@ -528,26 +576,18 @@ fn variation(row: &[Interval]) -> Interval {
 
 /// The spline of coefficients `row` on `kv` at `t`, as a number: it says where
 /// the arc is put, and proves nothing.
-fn value(kv: &KnotVector, row: &[f64], t: f64) -> f64 {
-    let (p, knots) = (kv.degree(), kv.knots());
-    let span = (knots.partition_point(|k| *k <= t) - 1).clamp(p, row.len() - 1);
-    let mut d: Vec<f64> = row[span - p..=span].to_vec();
-    for r in 1..=p {
-        for j in (r..=p).rev() {
-            let (lo, hi) = (knots[span - p + j], knots[span + 1 + j - r]);
-            let s = if hi > lo { (t - lo) / (hi - lo) } else { 0.0 };
-            d[j] = d[j - 1] + (d[j] - d[j - 1]) * s;
-        }
-    }
-    d[p]
+fn value(kv: &KnotVector, row: &[f64], t: f64) -> Option<f64> {
+    let span = kv.span_at(t)?;
+    let on = &row[span.first_control()..];
+    Some(basis_funs(span, t).iter().zip(on).map(|(b, x)| b * x).sum())
 }
 
 /// The Bernstein row of the polynomial with the values `through` at even
 /// steps of `[0, 1]`, as numbers; the first and the last are kept.
-fn bernstein_through(through: &[f64]) -> Vec<f64> {
+fn bernstein_through(through: &[f64]) -> Option<Vec<f64>> {
     let d = through.len() - 1;
     if d < 2 {
-        return through.to_vec();
+        return Some(through.to_vec());
     }
     let binomials: Vec<f64> = binomials(d);
     #[allow(clippy::cast_precision_loss, clippy::cast_possible_truncation)]
@@ -556,35 +596,20 @@ fn bernstein_through(through: &[f64]) -> Vec<f64> {
         let s = k as f64 / d as f64;
         binomials[i] * s.powi(i as i32) * (1.0 - s).powi((d - i) as i32)
     };
-    // Gauss's elimination on the inner points.
-    let mut rows: Vec<Vec<f64>> = (1..d)
-        .map(|k| {
-            let ends = basis(k, 0) * through[0] + basis(k, d) * through[d];
-            let mut row: Vec<f64> = (1..d).map(|i| basis(k, i)).collect();
-            row.push(through[k] - ends);
-            row
-        })
+    // The inner points. Their matrix is totally positive, so its solve needs
+    // no pivot.
+    let rows: Vec<Vec<f64>> = (1..d)
+        .map(|k| (1..d).map(|i| basis(k, i)).collect())
         .collect();
-    let n = d - 1;
-    for i in 0..n {
-        let pivot = (i..n)
-            .max_by(|&a, &b| rows[a][i].abs().total_cmp(&rows[b][i].abs()))
-            .unwrap_or(i);
-        rows.swap(i, pivot);
-        for k in i + 1..n {
-            let by = rows[k][i] / rows[i][i];
-            let above = rows[i].clone();
-            for (x, a) in rows[k].iter_mut().zip(above).skip(i) {
-                *x -= by * a;
-            }
-        }
-    }
+    let less_ends: Vec<Vec<f64>> = (1..d)
+        .map(|k| vec![through[k] - (basis(k, 0) * through[0] + basis(k, d) * through[d])])
+        .collect();
+    let inner = solve_square(&rows, &less_ends).ok()?;
     let mut out = through.to_vec();
-    for i in (0..n).rev() {
-        let known: f64 = (i + 1..n).map(|j| rows[i][j] * out[j + 1]).sum();
-        out[i + 1] = (rows[i][n] - known) / rows[i][i];
+    for (x, solved) in out[1..].iter_mut().zip(inner) {
+        *x = solved[0];
     }
-    out
+    Some(out)
 }
 
 #[cfg(test)]
@@ -592,6 +617,11 @@ fn bernstein_through(through: &[f64]) -> Vec<f64> {
 mod tests {
     use super::*;
     use crate::props::quad::test_target::patch;
+
+    /// `|G_f|` and `|f|` both under `x`.
+    fn sups(x: f64) -> Sups {
+        Sups { reach: x, f: x }
+    }
 
     /// The line from `a` to `b` in a chart, as an arc.
     fn line(a: (f64, f64), b: (f64, f64)) -> Arc {
@@ -619,6 +649,32 @@ mod tests {
             }
         }
         (kv(&[]), kv(inner), control, all)
+    }
+
+    /// **A piece that comes back to where it starts is bounded by what it goes
+    /// round**, where its arc is a point: a square of side a tenth, walked by
+    /// straight spans that the arc's points all miss. Its arc runs nowhere, so
+    /// only the terms of second order hold it. Red where they are dropped.
+    #[test]
+    fn a_loop_beside_an_arc_that_stands_still_is_bounded() {
+        let at = |u: f64, v: f64| (pt(0.5 + 0.1 * u), pt(0.5 + 0.1 * v));
+        let walk = [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0), (0.0, 0.0)];
+        let knots = [0.0, 0.0, 0.25, 0.5, 0.75, 1.0, 1.0];
+        let arc = Arc::beside(&knots, &walk.map(|(u, v)| at(u, v))).unwrap();
+        let still = |row: &[f64]| row.iter().all(|x| (x - 0.5).abs() <= 1e-15);
+        assert!(still(&arc.u) && still(&arc.v), "FIXTURE: {arc:?}");
+        assert!(arc.beside >= 0.01, "{:e}", arc.beside);
+    }
+
+    /// **How wide the piece's points are is in the bound**: a line whose ends
+    /// are a thousandth wide each way. Red where their middles are read.
+    #[test]
+    fn a_wide_pieces_brackets_are_in_its_bound() {
+        let wide = |x: f64| Interval::from_bounds(x - 1e-3, x + 1e-3);
+        let ends = [(wide(0.1), wide(0.2)), (wide(0.9), wide(0.6))];
+        let arc = Arc::beside(&[0.0, 0.0, 1.0, 1.0], &ends).unwrap();
+        // Any line between two of their points sweeps this much from it.
+        assert!(arc.beside >= 1e-3 * (0.8 + 0.4), "{:e}", arc.beside);
     }
 
     /// **An arc moved to other ends is charged for what it swept**: a cubic
@@ -658,39 +714,75 @@ mod tests {
         // Over the whole of the span the weight's enclosure reaches zero, and
         // the halves are read.
         let whole = line((0.0, 0.2), (1.0, 0.7));
-        assert!(columns.along(&whole, 1.0).0.is_some());
+        assert!(columns.along(&whole, sups(1.0)).0.is_some());
         let arc = line((0.1, 0.2), (0.9, 0.7));
         let own = |row: &[f64]| row.iter().map(|&x| pt(x)).collect::<Vec<_>>();
         let span = Span::of(&own(&arc.u), &own(&arc.v));
-        let Some(Panel::Read(terms, rest)) = columns.panel(&span, (0.5, 0.5)) else {
+        let Some(Panel::Read(terms, rest)) = columns.panel(&span, (0.5, 0.5), (1.0, 0.0)) else {
             panic!("the line lies in one cell");
         };
         let what = format!("{terms:?} and {rest:?}");
         assert!(rest.width() > 1e3 * terms.width(), "FIXTURE: {what}");
         let mut panels = 0;
-        let got = columns.read(&arc, 1.01 * rest.width() / SETTLED, &mut panels);
+        let got = columns.read(&arc, sups(1.01 * rest.width() / SETTLED), &mut panels);
         assert_eq!(panels, 1, "FIXTURE: {what}");
         assert!(got.unwrap().width() >= rest.width(), "{got:?} of {what}");
     }
 
     /// **An arc that does not settle has no answer, and says what it spent**:
-    /// a line that leans across the knot `v = 0.4` by a rounding over its whole
-    /// length, and one over weights a million million to one. Red where the count of panels does not end it, and where what
-    /// it read by then is given for the whole.
+    /// a line over weights a million million to one. Red where the count of
+    /// panels does not end it, and where what it read by then is given for the
+    /// whole.
     #[test]
     fn an_arc_that_does_not_settle_has_no_answer() {
-        let along = |weights: [f64; 2], inner: &[f64], arc: &Arc| {
-            let (ku, kv, control, weights) = bent(weights, inner);
-            let net = patch(&ku, &kv, &control, &weights);
-            Columns::of(&net).unwrap().along(arc, 1.0)
+        let (ku, kv, control, weights) = bent([1.0, 1e12], &[]);
+        let net = patch(&ku, &kv, &control, &weights);
+        let columns = Columns::of(&net).unwrap();
+        let (read, work) = columns.along(&line((0.0, 0.2), (1.0, 0.7)), sups(1.0));
+        assert!(
+            read.is_none() && work == PANELS * columns.w_panel(),
+            "{read:?} for {work}"
+        );
+    }
+
+    /// **An arc that meets a line `v = k` by a hair is read on it**: along the
+    /// knot `v = 0.4` from a rounding under it to one over it, and across it by
+    /// 1e-7 at either end. Each is one with the line itself to what it is
+    /// charged, in a few panels more, and is charged how far it goes from it. Red
+    /// where such a panel is halved, where it is read on the cell below by the
+    /// place in the one above, and where the strip is not charged.
+    #[test]
+    fn an_arc_along_a_knot_line_is_read_on_it() {
+        let (ku, kv, control, weights) = bent([1.0, 3.0], &[0.4]);
+        let net = patch(&ku, &kv, &control, &weights);
+        let columns = Columns::of(&net).unwrap();
+        // `|f|` is under 3 on this patch.
+        let read = |from: f64, to: f64| columns.along(&line((0.0, from), (1.0, to)), sups(3.0));
+        let (level, on_it) = read(0.4, 0.4);
+        let level = mid(level.unwrap());
+        for off in [0.4 - 0.4f64.next_down(), 1e-7] {
+            for sign in [1.0, -1.0] {
+                let (got, work) = read(0.4 - sign * off, 0.4 + sign * off);
+                let got = got.unwrap_or_else(|| panic!("{off:e}: no answer"));
+                assert!(work <= on_it + 40 * columns.w_panel(), "{off:e}: {work}");
+                assert!(
+                    (mid(got) - level).abs() <= 3.0 * off + 1e-12,
+                    "{off:e}: {got:?}"
+                );
+            }
+        }
+        // By a hair of 1e-9, charged on the one panel it is asked in.
+        let arc = line((0.1, 0.4 - 1e-9), (0.9, 0.4 + 1e-9));
+        let own = |row: &[f64]| row.iter().map(|&x| pt(x)).collect::<Vec<_>>();
+        let span = Span::of(&own(&arc.u), &own(&arc.v));
+        let width = |sup_f| match columns.panel(&span, (0.5, 0.5), (sup_f, 1.0)) {
+            Some(Panel::Read(value, _)) => value.width(),
+            _ => panic!("the line is read on the knot"),
         };
-        let spent = PANELS * W_PANEL;
-        let on_the_knot = line((0.0, 0.4f64.next_down()), (1.0, 0.4f64.next_up()));
-        let (read, work) = along([1.0, 1.0], &[0.4], &on_the_knot);
-        assert!(read.is_none() && work == spent, "{read:?} for {work}");
-        let slanted = line((0.0, 0.2), (1.0, 0.7));
-        let (read, work) = along([1.0, 1e12], &[], &slanted);
-        assert!(read.is_none() && work == spent, "{read:?} for {work}");
+        assert!(
+            width(3.0) - width(0.0) >= 2.0 * 0.8 * 1e-9 * 3.0,
+            "the strip"
+        );
     }
 
     /// **The stretch across a line of the chart is charged**: a line that
@@ -705,7 +797,7 @@ mod tests {
         let columns = Columns::of(&net).unwrap();
         let width = |v: (f64, f64)| {
             let arc = line((0.0, v.0), (1.0, v.1));
-            columns.along(&arc, 1e10).0.unwrap().width()
+            columns.along(&arc, sups(1e10)).0.unwrap().width()
         };
         let (across, beside) = (width((0.1, 0.8)), width((0.1, 0.3)));
         assert!(across > 1e-6 && beside < 1e-9, "{across:e} and {beside:e}");
@@ -736,8 +828,10 @@ mod tests {
 
     /// **What lies between a piece and its arc is bounded**: the difference of
     /// their `∫ v du`, less the ends' connectors, on cubics of three and four
-    /// spans; and a piece of one span is its arc. Red where a term of the bound is dropped, and where
-    /// the arc's control points are read at other knots.
+    /// spans, bent by down to 1e-9; and a piece of one span is its arc, and no
+    /// other is said to be. Red where a term of the bound is dropped, where the
+    /// arc's control points are read at other knots, and where what a finer
+    /// piece would narrow is called rounding.
     #[test]
     fn an_arcs_bound_holds_what_lies_beside_it() {
         for spans in [1usize, 3, 4] {
@@ -749,7 +843,7 @@ mod tests {
             knots.extend(&inner);
             knots.extend([1.0; 4]);
             let kv = KnotVector::clamped(knots.clone(), 3).unwrap();
-            for bend in [0.02, 0.3] {
+            for bend in [1e-9, 1e-6, 0.02, 0.3] {
                 #[allow(clippy::cast_precision_loss)]
                 let control: Vec<(f64, f64)> = (0..spans + 3)
                     .map(|i| {

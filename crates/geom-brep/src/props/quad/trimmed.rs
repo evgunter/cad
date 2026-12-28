@@ -13,7 +13,7 @@ use geom_core::{Band, Bounds, Decide, Point2};
 use super::cells::{
     HULL_BLOCKS_PER_SPAN, MeasureCells, cell_locator, cell_spread, knot_aligned_cuts, span_cells,
 };
-use super::curve::{Arc, Columns, W_ARC};
+use super::curve::{Arc, Columns, Sups};
 use super::net::{
     Collapse, PatchGrid, PatchNet, PatchRect, RVec3, certified_box, grid_column, grid_slice,
     grid_slice_at, grid_vec, knots_inside, newton_cotes_weights, norm, norm_hi, normal_partial,
@@ -918,7 +918,7 @@ struct TrimCell {
     /// The piece itself, as the walk runs it; `None` for an iso edge's chord.
     piece: Option<ImagePiece>,
     /// The lune's area times `sup|f|` over its box, which a flux read along
-    /// the chord pays ([`Polygon::at`] reads it).
+    /// the chord pays: without end until [`Polygon::at`] reads it.
     lune_f: f64,
 }
 
@@ -1145,7 +1145,7 @@ fn trim_cells(chords: &[TrimChord], m: usize) -> Result<Vec<TrimCell>, PropsErro
                 slack: vertex_slack(points[0]).max(vertex_slack(points[points.len() - 1])),
                 iso: false,
                 piece: Some(piece),
-                lune_f: 0.0,
+                lune_f: if pad == 0.0 { 0.0 } else { f64::INFINITY },
             });
         }
     }
@@ -2374,8 +2374,37 @@ struct Arcs {
     beside: f64,
     /// The part of that which finer pieces narrow ([`Arc::rounding`]).
     narrows: f64,
-    /// The work past [`W_ARC`] a piece.
+    /// The work past what the round was priced at ([`PieceWeights`]).
     past: usize,
+}
+
+/// **What reading one piece of an image weighs**, by what reads it: the one
+/// statement of it, which a round is priced by and its pieces are charged by.
+#[derive(Clone, Copy)]
+struct PieceWeights {
+    /// Along the arc beside it ([`Columns::w_arc`]).
+    arc: usize,
+    /// Along its chord ([`OuterRule::weight`]).
+    chord: usize,
+}
+
+/// **Which of the trim's chords are images that arcs are put beside**, by
+/// edge: those of a degree that has one ([`Arc::serves`]). Every other image's
+/// pieces take their chords.
+struct ByArcs(Vec<bool>);
+
+impl ByArcs {
+    fn of(chords: &[TrimChord], columns: Option<&Columns<'_>>) -> Self {
+        let served = |c: &TrimChord| {
+            columns.is_some()
+                && (c.piece.as_ref()).is_some_and(|img| Arc::serves(img.knots.degree()))
+        };
+        Self(chords.iter().map(served).collect())
+    }
+
+    fn count(&self) -> usize {
+        self.0.iter().filter(|by| **by).count()
+    }
 }
 
 impl Arcs {
@@ -2389,21 +2418,42 @@ impl Arcs {
         }
     }
 
-    /// `reach` bounds `|G_f|` over the trim box.
-    fn of(columns: &Columns<'_>, chart: &Chart, cells: &[TrimCell], reach: f64) -> Self {
+    /// The pieces of the images that `by` reads along arcs, each weighing `w`.
+    fn of(
+        columns: &Columns<'_>,
+        chart: &Chart,
+        cells: &[TrimCell],
+        by: &ByArcs,
+        w: PieceWeights,
+    ) -> Self {
         let mut out = Self::none();
-        for c in cells {
-            let read = c.piece.as_ref().and_then(|piece| {
+        // The arcs, and a box that holds each and its piece: an arc can leave
+        // the trim's.
+        let arcs: Vec<_> = (cells.iter())
+            .map(|c| {
+                let piece = c.piece.as_ref().filter(|_| by.0[c.edge])?;
                 let arc = piece.arc.as_ref()?.between(c.a, c.b);
-                let (read, spent) = columns.along(&arc, reach);
-                out.past += spent.saturating_sub(W_ARC);
+                let (bu, bv) = block_box(piece);
+                let hull = |b, row: &[f64]| row.iter().fold(b, |b, &x| Interval::hull(b, pt(x)));
+                let over = (hull(bu, &arc.u), hull(bv, &arc.v));
+                Some((arc, over))
+            })
+            .collect();
+        let Some(all) = (arcs.iter().flatten().map(|(_, over)| *over))
+            .reduce(|a, b| (Interval::hull(a.0, b.0), Interval::hull(a.1, b.1)))
+        else {
+            return out;
+        };
+        let [_, (v0, v1)] = chart.domain();
+        let (_, f) = column_sups(chart, all);
+        let reach = certified_hi(pt(f) * (pt(v1) - pt(v0)));
+        for (c, arc) in cells.iter().zip(arcs) {
+            let mut spent = 0;
+            let read = arc.and_then(|(arc, over)| {
+                let (read, work) = columns.along(&arc, Sups { reach, f });
+                spent = work;
                 let read = read?;
-                let (mut bu, mut bv) = block_box(piece);
-                for (&u, &v) in arc.u.iter().zip(&arc.v) {
-                    bu = Interval::hull(bu, pt(u));
-                    bv = Interval::hull(bv, pt(v));
-                }
-                let over = certified_box(bu, bv)?;
+                let over = certified_box(over.0, over.1)?;
                 let beside = arc.beside * chart.flux(over.0, over.1).mag();
                 beside.is_finite().then(|| {
                     out.beside += beside;
@@ -2413,6 +2463,12 @@ impl Arcs {
                     read
                 })
             });
+            if c.piece.is_some() && by.0[c.edge] {
+                if read.is_none() {
+                    spent += w.chord;
+                }
+                out.past += spent.saturating_sub(w.arc);
+            }
             out.read.push(read);
         }
         out
@@ -3539,14 +3595,15 @@ fn trimmed_rounds<T: Decide>(
         OuterRule::Composite(_) | OuterRule::Rational(_) => along.left,
     };
     let columns = (rule.reads_arcs()).then(|| Columns::of(net)).flatten();
-    let reach = certified_hi(pt(col_f) * pt(v_reach));
+    let by_arcs = ByArcs::of(chords, columns.as_ref());
+    let piece_weights = |round: usize| PieceWeights {
+        arc: columns.as_ref().map_or(0, Columns::w_arc),
+        chord: rule.weight((p_u, p_v), round),
+    };
     let cost = |round: usize| {
-        let (chords, arcs) = if columns.is_some() {
-            (0, W_ARC * images * (IMAGE_INIT_PIECES << round))
-        } else {
-            (images, 0)
-        };
-        rule.round_cost((p_u, p_v), chords, straight, round) + arcs
+        let arcs = by_arcs.count();
+        rule.round_cost((p_u, p_v), images - arcs, straight, round)
+            + piece_weights(round).arc * arcs * (IMAGE_INIT_PIECES << round)
     };
     let mut run = Run::enter(window, &cost);
     run.charge_entry(along.work);
@@ -3587,7 +3644,10 @@ fn trimmed_rounds<T: Decide>(
             }
         };
         let arcs = match &columns {
-            Some(columns) => Arcs::of(columns, &chart, &poly.cells, reach),
+            Some(columns) => {
+                let weights = piece_weights(round);
+                Arcs::of(columns, &chart, &poly.cells, &by_arcs, weights)
+            }
             None => Arcs::none(),
         };
         run.charge_entry(arcs.past);
@@ -4564,14 +4624,19 @@ mod tests {
         let along = Along::of_trim(&rule, (kv_u, kv_v), chords);
         let degrees = (kv_u.degree(), kv_v.degree());
         let columns = Columns::of(net).expect("weights along u alone");
-        let (_, col_f) = column_sups(&chart, (tb_u, tb_v));
-        let (v0, v1) = kv_v.domain();
-        let reach = certified_hi(pt(col_f) * pt(v1 - v0));
-        let past = Arcs::of(&columns, &chart, &cells, reach).past;
+        let weights = PieceWeights {
+            arc: columns.w_arc(),
+            chord: rule.weight(degrees, 0),
+        };
+        let by = ByArcs::of(chords, Some(&columns));
+        let past = Arcs::of(&columns, &chart, &cells, &by, weights).past;
         (
             read(1.0),
             read(f64::INFINITY),
-            rule.round_cost(degrees, 0, along.left, 0) + along.work + W_ARC * images * m + past,
+            rule.round_cost(degrees, 0, along.left, 0)
+                + along.work
+                + weights.arc * images * m
+                + past,
         )
     }
 
@@ -9369,7 +9434,8 @@ mod tests {
     /// read at two subdivisions, their drift added to the slack). No run
     /// refuses: the near-the-top runs of the `1 : 6 : 0.2 : 4 : 1` and
     /// `1 : 10⁻⁶ : 1` charts were refused while a trim piece had to be
-    /// shown monotone over its chord. Every run reads all five rounds. The same regions with their slanted sides as images are read along the
+    /// shown monotone over its chord. Every run reads all five rounds. The
+    /// same regions with their slanted sides as images are read along the
     /// sides, to the same reference, and most of them in one round.
     #[test]
     fn the_rational_arm_holds_the_reference_across_charts_and_regions() {

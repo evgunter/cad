@@ -105,6 +105,35 @@ fn top_on(
     (chord, move |u: f64| height(1.0 - u))
 }
 
+/// The Bernstein row `row` raised by one degree.
+fn elevated(row: &[f64]) -> Vec<f64> {
+    let n = row.len();
+    #[allow(clippy::cast_precision_loss)]
+    let at = |i: usize| i as f64 / n as f64;
+    (0..=n)
+        .map(|i| {
+            let before = if i > 0 { at(i) * row[i - 1] } else { 0.0 };
+            let own = if i < n { (1.0 - at(i)) * row[i] } else { 0.0 };
+            before + own
+        })
+        .collect()
+}
+
+/// The chord `c` whose image is stored the other way.
+fn backward(mut c: TrimChord) -> TrimChord {
+    c.piece = c.piece.map(|img| {
+        let mut knots: Vec<f64> = img.knots.knots().iter().map(|k| 1.0 - k).collect();
+        knots.reverse();
+        let knots = KnotVector::clamped(knots, img.knots.degree()).unwrap();
+        let (mut control, mut weights) = (img.control, img.weights);
+        control.reverse();
+        weights.reverse();
+        TrimPiece::new(knots, control, weights).unwrap()
+    });
+    c.forward = !c.forward;
+    c
+}
+
 /// The face under `top` on `chart`, read for `rounds` rounds: each round's
 /// flux, held to the reference, how the call ended, and what it spent.
 fn read_under(
@@ -173,7 +202,8 @@ fn charts() -> [(&'static str, reference::Chart); 3] {
 
 /// **A cut of one polynomial is read once**, to about its rounding, over knot
 /// lines of the chart both ways, whichever its degree up to
-/// [`MOST_POINTS`](super::super::curve). Red where a panel is read on another
+/// [`MOST_POINTS`](super::super::curve), its image stored the way the walk
+/// runs and the other. Red where a backward image's arc runs forward, where a panel is read on another
 /// cell, where the whole spans below are left out, where the crossings'
 /// panels are dropped, and where what is rounding beside an arc is said to
 /// narrow.
@@ -188,9 +218,15 @@ fn a_cut_of_one_polynomial_is_read_once() {
         ] {
             let p = heights.len() - 1;
             let what = format!("{name} under degree {p}");
-            let (read, end, _) = read_under(&what, &chart, top(p, heights), 4);
-            assert_eq!((read.len(), end), (1, LaneEnd::Floor), "{what}: {read:?}");
-            assert!(read[0].width() <= 1e-11, "{what}: {read:?}");
+            for back in [false, true] {
+                let (mut lid, height) = top(p, heights.clone());
+                if back {
+                    lid = backward(lid);
+                }
+                let (read, end, _) = read_under(&what, &chart, (lid, height), 4);
+                assert_eq!((read.len(), end), (1, LaneEnd::Floor), "{what}: {read:?}");
+                assert!(read[0].width() <= 1e-11, "{what}: {read:?}");
+            }
         }
     }
 }
@@ -225,18 +261,67 @@ fn a_cut_of_many_spans_narrows_at_fourth_order() {
     }
 }
 
-/// **A cut along a knot line, whose arcs do not settle, takes its chords and
-/// pays for the try**: a level top on the knot `v = 0.5`. Every round holds
-/// the reference, and the call spends the panels of every piece's try. Red
-/// where the try ends the call, and where it is not charged.
+/// **A cut along a knot line is read as any other**: level tops on the knot
+/// `v = 0.5`, and ones that weave a millionth to either side, each read once
+/// for no more than twice what a level top off the knot costs. Red where a
+/// panel that meets the line by a hair is halved.
 #[test]
-fn a_cut_along_a_knot_line_takes_its_chords() {
+fn a_cut_along_a_knot_line_is_read_once() {
     let (name, chart) = charts().into_iter().next().unwrap();
-    let (read, _, spent) = read_under(name, &chart, top(3, vec![0.5; 4]), 1);
-    assert_eq!(read.len(), 1, "{read:?}");
-    let (.., settled) = read_under(name, &chart, top(3, vec![0.52; 4]), 1);
-    let tries = IMAGE_INIT_PIECES * 100 * crate::props::quad::series::W_PANEL;
-    assert!(spent >= settled + tries, "{spent} against {settled}");
+    let read = |heights: Vec<f64>| read_under(name, &chart, top(3, heights), 4);
+    let (.., off) = read(vec![0.52; 4]);
+    let (up, down) = (0.5 + 1e-6, 0.5 - 1e-6);
+    for heights in [
+        vec![0.5; 4],
+        vec![0.5f64.next_up(); 4],
+        vec![up, down, up, down],
+    ] {
+        let what = format!("{heights:?}");
+        let (read, end, spent) = read(heights);
+        assert_eq!((read.len(), end), (1, LaneEnd::Floor), "{what}: {read:?}");
+        assert!(read[0].width() <= 1e-11, "{what}: {read:?}");
+        assert!(spent <= 2 * off, "{what}: {spent} against {off}");
+    }
+}
+
+/// **A piece is charged for what reads it**: along an arc no less than the
+/// arc's weight, along a chord no less than the chord's where its degree has no
+/// arc, and both the try and the chord where its arc has no answer. Such an
+/// image's shorter pieces settle in a later round. Red where any of them costs
+/// nothing, and where one is priced as another.
+#[test]
+fn a_piece_is_charged_for_what_reads_it() {
+    let (name, chart) = charts().into_iter().next().unwrap();
+    let (ku, kv, control) = net_of(&chart);
+    let net = patch(&ku, &kv, &control, &chart.weights);
+    let columns = Columns::of(&net).unwrap();
+    let chord = w_trimmed_rational(3, 2);
+    let pieces = IMAGE_INIT_PIECES + 2 * IMAGE_INIT_PIECES;
+    let many = (0..43).map(|i| 0.55 + 0.3 * (f64::from(i) / 6.0).sin());
+    let (.., by_arcs) = read_under(name, &chart, top(3, many.collect()), 2);
+    assert!(by_arcs >= pieces * columns.w_arc(), "{by_arcs}");
+    let mut high = vec![0.3, 1.1, 0.4];
+    while high.len() < 11 {
+        high = elevated(&high);
+    }
+    let (.., by_chords) = read_under(name, &chart, top(10, high), 2);
+    assert!(by_chords >= pieces * chord, "{by_chords}");
+
+    // Forty lines of the chart: a piece of the first round crosses five, which
+    // is more than its panels settle, and a later round's crosses fewer.
+    #[allow(clippy::cast_precision_loss)]
+    let lines: Vec<f64> = (1..=40).map(|i| i as f64 / 41.0).collect();
+    let w = |i: usize, _: usize| [1.0, 2.2, 0.8, 1.5][i % 4];
+    let ruled = curved_rational((2, 1), (&lines, &[]), &w);
+    let (ku, kv, control) = net_of(&ruled);
+    let net = patch(&ku, &kv, &control, &ruled.weights);
+    let columns = Columns::of(&net).unwrap();
+    let lid = || top(3, vec![0.4, 0.9, 0.3, 0.6]);
+    let (.., tried) = read_under("ruled", &ruled, lid(), 1);
+    let least = IMAGE_INIT_PIECES * (50 * columns.w_arc() + w_trimmed_rational(2, 1));
+    assert!(tried >= least, "{tried} under {least}");
+    let (read, end, _) = read_under("ruled", &ruled, lid(), 6);
+    assert_eq!(end, LaneEnd::Floor, "{read:?}");
 }
 
 /// **An image that no arc is put beside takes its chords**, and holds the
@@ -247,21 +332,7 @@ fn an_image_of_a_high_degree_takes_its_chords() {
     let (name, chart) = charts().into_iter().next().unwrap();
     let mut heights = vec![0.3, 1.1, 0.4];
     while heights.len() < 11 {
-        // Elevated by one degree.
-        let n = heights.len();
-        #[allow(clippy::cast_precision_loss)]
-        let at = |i: usize| i as f64 / n as f64;
-        heights = (0..=n)
-            .map(|i| {
-                let before = if i > 0 { at(i) * heights[i - 1] } else { 0.0 };
-                let own = if i < n {
-                    (1.0 - at(i)) * heights[i]
-                } else {
-                    0.0
-                };
-                before + own
-            })
-            .collect();
+        heights = elevated(&heights);
     }
     let (read, ..) = read_under(name, &chart, top(10, heights), 3);
     assert_eq!(read.len(), 3, "{read:?}");
