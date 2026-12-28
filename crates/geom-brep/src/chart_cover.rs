@@ -459,6 +459,43 @@ pub fn eval_at_in_cover<T: Decide<Value = T> + Bounds>(
     named.map_or_else(|| surface.eval_at(u, v), |p| surface.eval_at(p.x, p.y))
 }
 
+/// **How long a lap of `chart`'s channel `axis` is**, `None` where it does not
+/// close at `band`.
+// bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the embedding question's
+// windows, which name a place by its lap as structure; the closure is the one rule's
+pub fn lap_of<T: Decide + Bounds>(
+    chart: &NurbsSurface<T>,
+    axis: crate::ChartAxis,
+    band: Band,
+) -> Option<f64> {
+    laps::laps(chart, axis, band).map(|laps| laps.line(1) - laps.line(0))
+}
+
+/// **The copy of the place `(u, v)` of `chart`'s cover that stands nearest
+/// `by`**, a whole number of laps on in each channel that closes at `band`.
+// bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: a station past a closed chart's
+// seam beside its foot in the domain, named as structure; the closure is the one rule's
+pub fn copy_beside<T: Decide + Bounds>(
+    chart: &NurbsSurface<T>,
+    (u, v): (f64, f64),
+    by: (f64, f64),
+    band: Band,
+) -> (f64, f64) {
+    let beside = |axis, x: f64, by: f64| match laps::laps(chart, axis, band) {
+        None => x,
+        Some(laps) => {
+            let on = laps.lap(by) - laps.lap(x);
+            let copies = [on - 1, on, on + 1].map(|n| laps.moved(x, n));
+            let nearer = |a: &f64, b: &f64| (a - by).abs().total_cmp(&(b - by).abs());
+            copies.into_iter().min_by(nearer).unwrap_or(x)
+        }
+    };
+    (
+        beside(crate::ChartAxis::U, u, by.0),
+        beside(crate::ChartAxis::V, v, by.1),
+    )
+}
+
 /// How many parts a path along a chart is measured in, at even parameters,
 /// by a reader that asks whether two places of the chart are shown apart.
 ///

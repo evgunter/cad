@@ -18,9 +18,9 @@ use topo::clearance::{
     DEFAULT_MAX_CELL_DEPTH, Embedding, EngineRefusal, Side, Sweep, Which, embedded, min_separation,
 };
 use topo::test_support::{
-    barrel, barrel_moved, barrel_solid_at, barrel_solid_closed_in, barrel_solid_one_face,
-    barrel_solid_split_on_the_seam, barrel_solid_with_a_pocket, barrel_solid_wrapped_once,
-    barrel_weighted, read_from_another_edge, straight_barrel,
+    barrel, barrel_moved, barrel_solid_at, barrel_solid_closed_in, barrel_solid_cut_along,
+    barrel_solid_one_face, barrel_solid_split_on_the_seam, barrel_solid_with_a_pocket,
+    barrel_solid_wrapped_once, barrel_weighted, read_from_another_edge, straight_barrel,
 };
 use topo::{Body, FaceKey};
 
@@ -451,6 +451,50 @@ fn a_face_across_a_corner_at_the_seam_is_no_crossing() {
                 Embedding::Crosses(_) => false,
             };
             assert!(as_owed, "({x}, {y}), {axis:?}: {read:?}");
+        }
+    }
+}
+
+/// **A face whose loop reaches both ends of a lap, and is not the whole patch,
+/// is never told to cross itself**: at a vertex at each end, which the wall
+/// names twice; along part of an edge at each; and at the tip of a cut at each.
+/// It is refused there
+/// (`work/embedwalk/a-face-that-touches-both-ends-of-its-lap-is-split-to-the-floor-and-refused.md`),
+/// and one that stays a little short of both ends is embedded, as is the other
+/// face of the wall where its loop reaches less than a lap.
+///
+/// *Breaks if* one place of the wall, named a lap apart, is taken for two.
+#[test]
+fn a_face_that_reaches_both_ends_of_its_lap_is_no_crossing() {
+    let vertices = [[(0.0, 0.0), (0.5, 1.0)], [(0.5, 0.0), (1.0, 1.0)]];
+    let narrower = [[(0.0, 0.0), (0.3, 1.0)], [(0.7, 0.0), (1.0, 1.0)]];
+    let short = [[(0.05, 0.0), (0.3, 1.0)], [(0.7, 0.0), (0.95, 1.0)]];
+    let along = [
+        [(0.0, 0.0), (0.0, 0.4), (0.3, 1.0)],
+        [(0.5, 0.0), (1.0, 0.6), (1.0, 1.0)],
+    ];
+    let tips = [
+        [(0.3, 0.0), (0.0, 0.35), (0.3, 1.0)],
+        [(0.7, 0.0), (1.0, 0.65), (0.7, 1.0)],
+    ];
+    for axis in AXES {
+        for (what, cuts, embeds) in [
+            ("vertices", [&vertices[0][..], &vertices[1]], [false, false]),
+            ("narrower", [&narrower[0], &narrower[1]], [false, true]),
+            ("short", [&short[0], &short[1]], [true, true]),
+            ("along", [&along[0], &along[1]], [false, true]),
+            ("tips", [&tips[0], &tips[1]], [false, true]),
+        ] {
+            let body = barrel_solid_cut_along(axis, cuts, tol());
+            for (wall, embeds) in walls(&body).0.into_iter().zip(embeds) {
+                let read = asked_at(what, &body, vec![wall], 1_024);
+                let as_owed = match read {
+                    Embedding::Embedded => embeds,
+                    Embedding::Refused(EngineRefusal::Budget { .. }) => !embeds,
+                    _ => false,
+                };
+                assert!(as_owed, "{axis:?}, {what}, {wall:?}: {read:?}");
+            }
         }
     }
 }

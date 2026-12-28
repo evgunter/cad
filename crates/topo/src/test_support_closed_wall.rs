@@ -464,6 +464,70 @@ pub fn barrel_segment(wall: &NurbsSurface<f64>, (a, b): (f64, f64), tol: Tol) ->
     body
 }
 
+/// **[`barrel_solid_closed_in`] on a [`straight_barrel`], cut by two lines of
+/// its chart that need not stand upright**: each a path of `(u, z)` from
+/// `z = 0` to `z = 1`, the second past the first at every height and less than
+/// a lap past it. One wall face lies between them, and one from the second on to
+/// the first, a lap on.
+///
+/// # Panics
+///
+/// Where a construction operator refuses.
+#[must_use]
+pub fn barrel_solid_cut_along(axis: ChartAxis, paths: [&[(f64, f64)]; 2], tol: Tol) -> Body<f64> {
+    let (body, ends, _) = walled_along(&straight_barrel(), axis, paths, tol);
+    capped(body, ends, Vec::new(), tol)
+}
+
+/// The line of a [`straight_barrel`]'s chart from `(a, z0)` to `(b, z1)`: on
+/// each of the wall's arcs, a parabola in `u` that rises evenly. An upright one
+/// is a [`generator`] of any wall.
+fn slanted(
+    wall: &NurbsSurface<f64>,
+    key: SurfaceKey,
+    axis: ChartAxis,
+    ((a, z0), (b, z1)): ((f64, f64), (f64, f64)),
+) -> EdgeCurveSpec<f64> {
+    if (a, z0, z1) == (b, 0.0, 1.0) {
+        return generator(wall, key, axis, a);
+    }
+    let long = if a == b { z1 - z0 } else { (b - a).abs() };
+    let on = |t: f64| at(wall, a + (b - a) * (t / long), z0 + (z1 - z0) * (t / long));
+    let mut cuts: Vec<f64> = (0..32)
+        .map(|k| (line(period(wall), k) - a) * (b - a).signum())
+        .filter(|&t| 0.0 < t && t < long)
+        .collect();
+    cuts.sort_by(f64::total_cmp);
+    let knots = [vec![0.0; 3], cuts, vec![long; 3]].concat();
+    // A control point is the blossom at its two knots, as in [`rim`].
+    let control: Vec<_> = knots[1..knots.len() - 1]
+        .windows(2)
+        .map(|k| {
+            let (p, m, q) = (on(k[0]), on(0.5 * (k[0] + k[1])), on(k[1]));
+            p + (m - p) * 2.0 - (q - p) * 0.5
+        })
+        .collect();
+    let ends = [(a, z0), (b, z1)].map(|(u, z)| match axis {
+        ChartAxis::U => Point2::new(u, z),
+        ChartAxis::V => Point2::new(z, u),
+    });
+    let image = NurbsCurve2::new(
+        KnotVector::clamped(vec![0.0, 0.0, long, long], 1).unwrap(),
+        ends.to_vec(),
+        vec![1.0; 2],
+    )
+    .unwrap();
+    let weights = vec![1.0; control.len()];
+    EdgeCurveSpec {
+        description: EdgeDescriptionSpec::chart_image(key, Pcurve::General(Arc::new(image))),
+        carrier: geom_brep::StatedCurve::new(Curve3::Nurbs(Arc::new(
+            NurbsCurve3::new(KnotVector::clamped(knots, 2).unwrap(), control, weights).unwrap(),
+        ))),
+        param_start: 0.0,
+        param_end: long,
+    }
+}
+
 /// [`barrel_solid`] before its ends are planes and its rows minted, beside
 /// its floor and top and the wall face across the seam.
 fn walled<T: geom_core::Decide<Value = T> + crate::props::AtRestPolicy>(
@@ -472,6 +536,19 @@ fn walled<T: geom_core::Decide<Value = T> + crate::props::AtRestPolicy>(
     (a, b): (f64, f64),
     tol: Tol,
 ) -> (Body<T>, [crate::FaceKey; 2], crate::FaceKey) {
+    let upright = |u: f64| [(u, 0.0), (u, 1.0)];
+    walled_along(wall, axis, [&upright(a), &upright(b)], tol)
+}
+
+/// [`walled`], its two cuts paths of the chart ([`barrel_solid_cut_along`]).
+fn walled_along<T: geom_core::Decide<Value = T> + crate::props::AtRestPolicy>(
+    wall: &NurbsSurface<f64>,
+    axis: ChartAxis,
+    [first_cut, second_cut]: [&[(f64, f64)]; 2],
+    tol: Tol,
+) -> (Body<T>, [crate::FaceKey; 2], crate::FaceKey) {
+    let ends = |path: &[(f64, f64)]| (path[0].0, path[path.len() - 1].0);
+    let ((a, a1), (b, b1)) = (ends(first_cut), ends(second_cut));
     let (net, sense) = charted(wall, axis);
     let mut body = Body::<T>::new();
     let seed = body.mvfs(at(wall, a, 0.0).map(fixture), sense).unwrap();
@@ -507,29 +584,28 @@ fn walled<T: geom_core::Decide<Value = T> + crate::props::AtRestPolicy>(
         )
         .unwrap();
     // The seed face keeps the side the generators rise on.
-    let up_a = body
-        .mev(
-            fan(first.he_plus),
-            at(wall, a, 1.0).map(fixture),
-            stated(generator(wall, key, axis, a)),
-            tol,
-        )
-        .unwrap();
-    let up_b = body
-        .mev(
-            fan(floor.he_plus),
-            at(wall, b, 1.0).map(fixture),
-            stated(generator(wall, key, axis, b)),
-            tol,
-        )
-        .unwrap();
+    let rise = |body: &mut Body<T>, from, path: &[(f64, f64)]| {
+        path.windows(2).fold(from, |he, leg| {
+            let (p, q) = (leg[0], leg[1]);
+            body.mev(
+                fan(he),
+                at(wall, q.0, q.1).map(fixture),
+                stated(slanted(wall, key, axis, (p, q))),
+                tol,
+            )
+            .unwrap()
+            .he_minus
+        })
+    };
+    let up_a = rise(&mut body, first.he_plus, first_cut);
+    let up_b = rise(&mut body, floor.he_plus, second_cut);
     let wall_ab = body
         .mef(
             MefSite::Chords {
-                he1: up_a.he_minus,
-                he2: up_b.he_minus,
+                he1: up_a,
+                he2: up_b,
             },
-            stated(rim(wall, key, axis, (a, b), 1.0)),
+            stated(rim(wall, key, axis, (a1, b1), 1.0)),
             FaceSurface::Inherit,
             tol,
         )
@@ -537,10 +613,10 @@ fn walled<T: geom_core::Decide<Value = T> + crate::props::AtRestPolicy>(
     let across = body
         .mef(
             MefSite::Chords {
-                he1: up_b.he_minus,
+                he1: up_b,
                 he2: wall_ab.he_plus,
             },
-            stated(rim(wall, key, axis, (b, a + period(wall)), 1.0)),
+            stated(rim(wall, key, axis, (b1, a1 + period(wall)), 1.0)),
             FaceSurface::Inherit,
             tol,
         )

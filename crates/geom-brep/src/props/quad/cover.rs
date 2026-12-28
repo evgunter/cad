@@ -286,7 +286,7 @@ pub enum FaceInCover {
 /// The knot domain of `chart`, `[u, v]`.
 // bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: a chart's domain read at its
 // ends' middles, as structure; decides nothing
-fn knot_domain<T: Decide + Bounds>(chart: &NurbsSurface<T>) -> [(f64, f64); 2] {
+fn domain_middles<T: Decide + Bounds>(chart: &NurbsSurface<T>) -> [(f64, f64); 2] {
     [chart.knot_values_u(), chart.knot_values_v()].map(|knots| {
         let (lo, hi) = knots.domain();
         (middle_of(lo), middle_of(hi))
@@ -313,7 +313,7 @@ pub fn laps_home<T: Decide + Bounds>(
     loops: [(f64, f64); 2],
     band: Band,
 ) -> [i32; 2] {
-    let own = knot_domain(chart);
+    let own = domain_middles(chart);
     [ChartAxis::U, ChartAxis::V].map(|axis| {
         let k = usize::from(axis == ChartAxis::V);
         let ((start, end), (lo, hi)) = (own[k], loops[k]);
@@ -354,9 +354,12 @@ pub fn laps_home<T: Decide + Bounds>(
 /// certified error, in the band.
 ///
 /// **[`FaceInCover::Domain`]** is the answer in a channel that does not close,
-/// for a face whose loops keep to it; for a face that runs from one end of the
-/// domain to the other, closing on itself along the seam; and for one clear of
-/// a seam that is one point.
+/// for a face whose loops keep to it; for one whose loops reach from one end of
+/// the domain to the other; and for one clear of a seam that is one point. A
+/// face that reaches both ends closes on itself along the seam, or touches each
+/// end at a vertex or along part of an edge. Then the window holds that place by
+/// both its names, and which of them the face is at is the asker's to tell: no
+/// other lap would part them.
 ///
 /// `keeps_to` says of a channel whether the loops keep to its domain, a run
 /// that is nothing at the band aside (its last argument). It is asked where a
@@ -381,7 +384,7 @@ pub fn face_in_cover<T: Decide + Bounds + CertifiedEnclosure>(
         PropsError::QuadratureUnsupported { what } => what,
         _ => unreachable!("the net's readers refuse only `QuadratureUnsupported`"),
     };
-    let own = knot_domain(chart);
+    let own = domain_middles(chart);
     let (mut net, mut window) = (None, own);
     for (axis, (lo, hi)) in [ChartAxis::U, ChartAxis::V].into_iter().zip(loops) {
         let k = usize::from(axis == ChartAxis::V);

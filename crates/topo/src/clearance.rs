@@ -1182,7 +1182,8 @@ impl<'b, T: geom_core::Certifies + CertifiedBounds> Side<'b, T> {
 
     /// **`faces` of a body read into windows that carry tier 3's facts
     /// on it**: what the strict question over one body subdivides
-    /// ([`embedded`] builds its own this way). Windows read off a bare
+    /// (and [`embedded`], whose windows are [`Self::windows_once`]'s, reads the
+    /// facts onto them so). Windows read off a bare
     /// side carry none, and a touching pair of them refuses typed.
     ///
     /// # Errors
@@ -2966,6 +2967,7 @@ impl<'s, T: Real> Candidate<'s, '_, T> {
                 && core::ptr::eq(self.x.body, self.y.body)
                 && self.x.placed.is_none()
                 && self.y.placed.is_none(),
+            laps: self.x.laps,
             box_dependent: self.box_dependent,
         }
     }
@@ -2992,6 +2994,8 @@ pub struct Enclosure<'s> {
     /// Whether the two sides are one face read against itself, and so one
     /// wall over one chart ([`Self::one_place`]).
     one_face: bool,
+    /// The first side's [`Window::laps`].
+    laps: [Option<f64>; 2],
     box_dependent: &'s core::cell::Cell<Option<(f64, f64)>>,
 }
 
@@ -3032,52 +3036,95 @@ impl Enclosure<'_> {
     /// there and tier 3 passes: no cell that holds it is one to one, however
     /// small, so the walk comes down to two neighbours on its two sides.
     ///
+    /// **The path may go round the seam** of a chart that closes, to `b`'s name
+    /// a lap on or back. A face that reaches an end of its window at a vertex or
+    /// along part of an edge has that place at the other end too, by its other
+    /// name, and the point door places both on the face.
+    ///
     /// The chart path is the polyline through `k + 1` stops from
     /// `a` to `b`, each leg in the rectangle its two stops span, and the
     /// wall over that rectangle in the hull of its restricted control
     /// points ([`NurbsSurface::rect_net`]). Where every such point is
-    /// decided within the band of the path's middle point, a coincidence
+    /// decided within the band of the path's middle point (of the seam, where
+    /// it goes round), a coincidence
     /// at `ClearanceRead::SelfGap`, the ball about that point holds the
     /// path's image. `k` runs `1, 4, 16, 64`: one rectangle's corners
     /// stand off a path oblique to the chart's axes by its sides, and
     /// narrower legs shrink them. On any other reading, an undecided one
     /// included, the two are not shown to be one place.
     ///
-    /// At most 85 rectangles are read, each afresh
-    /// ([`NurbsSurface::without_rect_memo`]): a leg's rectangle is one
+    /// At most 85 rectangles are read for a path, 170 round a seam, each
+    /// afresh ([`NurbsSurface::without_rect_memo`]): a leg's rectangle is one
     /// pair's own, so keeping it in the walk's memo would only grow it.
     fn one_place(&self, a: (f64, f64), b: (f64, f64), band: Band) -> bool {
         let Some(patch) = self.a.spline_chart().filter(|_| self.one_face) else {
             return false;
         };
         let patch = patch.without_rect_memo();
-        let stop = |i: u32, k: u32| {
-            if i == k {
-                return b;
-            }
-            let t = f64::from(i) / f64::from(k);
-            (a.0 + (b.0 - a.0) * t, a.1 + (b.1 - a.1) * t)
+        let Ok(domain) = knot_domain(&patch) else {
+            return false;
         };
         let span = |s: f64, t: f64| (s.min(t), s.max(t));
         let at = |x: f64| Interval::from_bounds(x, x);
-        let (mu, mv) = stop(1, 2);
-        let centre = self.a.eval(at(mu), at(mv));
-        let near = |p: Point3<Interval>| {
-            matches!(
-                decide(
-                    ClearanceRead::SelfGap,
-                    Margin::of((p - centre).norm()),
-                    band
-                ),
-                Ok(Sign::Zero)
-            )
+        // Whether the wall over the straight `legs` of a chart path lies in the
+        // ball about its place at `middle`.
+        let in_ball = |legs: &[[(f64, f64); 2]], middle: (f64, f64)| {
+            let centre = self.a.eval(at(middle.0), at(middle.1));
+            let near = |p: Point3<Interval>| {
+                let off = Margin::of((p - centre).norm());
+                matches!(decide(ClearanceRead::SelfGap, off, band), Ok(Sign::Zero))
+            };
+            legs.iter().all(|&[p, q]| {
+                let stop = |i: u32, k: u32| {
+                    if i == k {
+                        return q;
+                    }
+                    let t = f64::from(i) / f64::from(k);
+                    (p.0 + (q.0 - p.0) * t, p.1 + (q.1 - p.1) * t)
+                };
+                [1, 4, 16, 64].into_iter().any(|k| {
+                    (0..k).all(|i| {
+                        let (p, q) = (stop(i, k), stop(i + 1, k));
+                        patch
+                            .rect_net(span(p.0, q.0), span(p.1, q.1))
+                            .is_some_and(|net| net.into_iter().all(near))
+                    })
+                })
+            })
         };
-        [1, 4, 16, 64].into_iter().any(|k| {
-            (0..k).all(|i| {
-                let (p, q) = (stop(i, k), stop(i + 1, k));
-                patch
-                    .rect_net(span(p.0, q.0), span(p.1, q.1))
-                    .is_some_and(|net| net.into_iter().all(near))
+        let middle = |(p, q): ((f64, f64), (f64, f64))| {
+            let mid = |s: f64, t: f64| s + (t - s) * 0.5;
+            (mid(p.0, q.0), mid(p.1, q.1))
+        };
+        if in_ball(&[[a, b]], middle((a, b))) {
+            return true;
+        }
+        // Round the seam of one channel, `way` its direction: `b`'s copy there,
+        // and where the path meets the end of the net's domain, if it does.
+        [Axis::U, Axis::V].into_iter().any(|axis| {
+            let Some(lap) = self.laps[axis.index()] else {
+                return false;
+            };
+            let (along, across) = (|p| axis.of(p), |p| axis.other().of(p));
+            let named = |x: f64, y: f64| match axis {
+                Axis::U => (x, y),
+                Axis::V => (y, x),
+            };
+            let (lo, hi) = axis.of(domain);
+            [lap, -lap].into_iter().any(|by| {
+                let copy = named(along(b) + by, across(b));
+                let (from, to) = (along(a), along(copy));
+                if lo <= to && to <= hi {
+                    return in_ball(&[[a, copy]], middle((a, copy)));
+                }
+                let (end, other) = if by > 0.0 { (hi, lo) } else { (lo, hi) };
+                let share = (end - from) / (to - from);
+                if !(0.0..=1.0).contains(&share) {
+                    return false;
+                }
+                let height = across(a) + (across(b) - across(a)) * share;
+                let (near, far) = (named(end, height), named(other, height));
+                in_ball(&[[a, near], [far, b]], near)
             })
         })
     }
@@ -6426,6 +6473,10 @@ struct Window<'b, T: Real> {
     /// carrier's, not clipped to the window: a line outside the window
     /// meets none of its cells.
     singular: Vec<SingularLine>,
+    /// How long a lap is in each channel a spline chart closes in, read for the
+    /// embedding question alone ([`window_once`]); `None` on every other
+    /// window.
+    laps: [Option<f64>; 2],
     /// **The body the face is read from**, which [`cell_region`](crate::cell_region::cell_region) reads
     /// the face's region off: a cell the door decides
     /// [`CellRegion::Outside`] holds no point of the FACE, so
@@ -7013,7 +7064,8 @@ fn window_once<T: geom_core::Certifies + CertifiedBounds>(
         return window_on(f, (side, None), read, |_, _| Ok(FaceInCover::Domain));
     };
     let read = at_home(body, f, chart, read, band).map_err(refused)?;
-    window_on(f, (side, None), read, |chart, boundary| {
+    let laps = [ChartAxis::U, ChartAxis::V].map(|axis| geom_brep::lap_of(chart, axis, band));
+    let window = window_on(f, (side, None), read, |chart, boundary| {
         // A loop that winds the cover bounds no part of it, and one of no
         // certified reach none that is known.
         match boundary.reach().filter(|_| boundary.closes) {
@@ -7034,7 +7086,8 @@ fn window_once<T: geom_core::Certifies + CertifiedBounds>(
             }
             None => Err("a face on a closed spline chart whose loops have no certified reach"),
         }
-    })
+    })?;
+    Ok(Window { laps, ..window })
 }
 
 /// [`window_of`] of the face `f`, `side` of its question and seen through
@@ -7266,6 +7319,7 @@ fn window_on<'b, T: geom_core::Certifies + CertifiedBounds>(
         u,
         v,
         singular,
+        laps: [None; 2],
         body,
         boundary,
         allowance,
@@ -7440,7 +7494,7 @@ fn exact(x: Interval) -> Option<f64> {
 /// superset of the face's region whatever the face's boundary. Its
 /// bounds must be exact structure, as the window's rectangle is read in
 /// `f64`.
-pub(crate) fn knot_domain(net: &NurbsSurface<Interval>) -> Result<ParamRect, &'static str> {
+fn knot_domain(net: &NurbsSurface<Interval>) -> Result<ParamRect, &'static str> {
     let domain = |(lo, hi): (Interval, Interval)| Some((exact(lo)?, exact(hi)?));
     match (
         domain(net.knot_values_u().domain()),
@@ -10757,7 +10811,7 @@ pub struct EmbeddingReport {
 /// edges; `band` is the question's own, the one every departure is held
 /// against.
 // bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the clearance verdict door,
-// asking Side::windows and Sweep::run through ClearanceLane::certified; reads no bracket of T
+// asking Side::windows_once, and Sweep::run through ClearanceLane::certified; reads no bracket of T
 pub fn embedded<
     T: geom_core::Certifies + CertifiedBounds + crate::props::AtRestPolicy + geom_brep::ScalarLanes,
 >(
@@ -20760,6 +20814,7 @@ mod self_join_rows {
             b: s.clone(),
             coincident: None,
             one_face,
+            laps: [None; 2],
             box_dependent: cell,
         }
     }

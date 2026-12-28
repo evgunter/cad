@@ -684,7 +684,7 @@ impl From<geom_brep::ChartAxis> for Axis {
 
 impl Axis {
     /// This axis's range of a rectangle `(u, v)`.
-    fn of<R: Copy>(self, (u, v): (R, R)) -> R {
+    pub(crate) fn of<R: Copy>(self, (u, v): (R, R)) -> R {
         match self {
             Self::U => u,
             Self::V => v,
