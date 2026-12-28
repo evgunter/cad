@@ -4,7 +4,8 @@ kind: issue
 title: A pair whose corner meets a point where the other's face touches itself refuses four of its six operations
 status: closed
 opened: 2026-12-27
-closed: 2026-12-27
+closed: 2026-12-28
+pr: 11904
 priority: P1
 cost: H
 branch: boxfinish/the-arcs-of-a-face-at-a-point
@@ -148,7 +149,19 @@ whether the class is `Out`, so those moved none; the others did. An edge of
 No operation that built is lost. In `spin` 5 more build, which refused
 `VertexReadTwice`.
 
-*Not yet*: a face with a horn at the point is handed on whole, since an edge
-along the horn's ray is placed one order down.
+**Beside a round partner**, main had six right answers that rested on a wrong
+class. A ball's seam leaves the point along the partner's own edge (family `rod`,
+seeds 797, 951 and 1369). The face's corner at the other vertex spans that ray and
+does not hold it, so main read the seam `On` where it is `In`, and that sufficed.
+With the corner cut, the seam runs along a ray that two faces share, and parts from
+both only by its bend. The cone had both sides and could not place the crossing. It
+does now (`link::Cone::crossing_at_a_shared_ray`): on a ray that just two faces
+share, the side of the other face says on which side of the ray the crossing is.
+
+*Not yet*, each with its row: beside a face with a horn at the point an edge can
+still be classed wrong
+([row](../pointlink/an-edge-beside-a-face-with-a-horn-is-classed-by-its-whole-corners.md)),
+and so can one that parts from a face only by its bend
+([row](../pointlink/an-edge-that-parts-from-a-face-one-order-down-can-be-classed-on-it.md)).
 
 What still refuses has its rows, above.

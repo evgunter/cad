@@ -58,5 +58,9 @@ against the horn's two by their bends, for the overlap and for the crossing.
 `link::tied` orders two edges so, and `Pinches::runs_inside` reads a kept edge by
 it already.
 
+**A ball through the point** (family `rod`): `b ∪ a` of seed 797, and `b ∩ a` and
+`b − a` of seed 1369, build and are refused at rest, `ResultInvalid`. Main says
+the same. Not traced.
+
 **To take the counts again**: the branch `probe/self-touching-faces` holds the
 drawn families and the comparison (`probe/self-touch/README.md`).
