@@ -402,6 +402,7 @@ pub fn interpolate_periodic_columns(
     params: &[f64],
     rows: &[Vec<f64>],
 ) -> Result<(KnotVector, Vec<Vec<f64>>), FitError> {
+    // work-bound: unspendable — no loop: a degree
     const CUBIC: usize = 3;
     let n = rows.len();
     if n < CUBIC {
