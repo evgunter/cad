@@ -5978,7 +5978,7 @@ impl<T: Decide> CarriedSection<T> {
                         .erased(),
                     ),
                     None => self
-                        .beside_joint((first, k), p, band)
+                        .beside_joint((first, k), p, band)?
                         .unwrap_or(SiteRefusal::Desync(
                             "a site lies on two components of its section",
                         )),
@@ -6051,12 +6051,16 @@ impl<T: Decide> CarriedSection<T> {
     /// **The refusal of a site `p` read on both arcs of a joint and not at
     /// it**: its distance from the nearest such joint, rejected. `None`
     /// where the two components are joined nowhere.
+    ///
+    /// # Errors
+    ///
+    /// The distance in the band, which [`Self::site`] refuses first.
     fn beside_joint(
         &self,
         (i, j): (usize, usize),
         p: Point3<T>,
         band: Band,
-    ) -> Option<SiteRefusal> {
+    ) -> Result<Option<SiteRefusal>, SiteRefusal> {
         let off = |joint: &&SectionJoint<T>| (p - joint.point).norm().point_value();
         let joins = |joint: &&SectionJoint<T>| {
             joint.joined.as_ref().is_ok_and(|at| {
@@ -6064,21 +6068,19 @@ impl<T: Decide> CarriedSection<T> {
                 (a, b) == (i, j) || (b, a) == (i, j)
             })
         };
-        let nearest = self.joints.iter().filter(joins).min_by(|a, b| {
+        let Some(nearest) = self.joints.iter().filter(joins).min_by(|a, b| {
             let d = |joint| off(joint).unwrap_or(f64::INFINITY);
             d(a).total_cmp(&d(b))
-        })?;
+        }) else {
+            return Ok(None);
+        };
         let read = SectionSiteRead::SiteAtJoint;
         let off = Margin::norm3(p - nearest.point);
-        Some(SiteRefusal::undecided(
-            match geom_core::k_stats::decide_reported(read, off, band) {
-                Err(in_band) => in_band.erased(),
-                Ok(off) => {
-                    geom_core::k_stats::gate_rejection(read, off, band, geom_core::SizedPass::Zero)
-                        .erased()
-                }
-            },
-        ))
+        let off = geom_core::k_stats::decide_reported(read, off, band)
+            .map_err(|e| SiteRefusal::undecided(e.erased()))?;
+        let rejected =
+            geom_core::k_stats::gate_rejection(read, off, band, geom_core::SizedPass::Zero);
+        Ok(Some(SiteRefusal::undecided(rejected.erased())))
     }
 
     /// The joints component `k`'s start and its end stand at, where they

@@ -278,7 +278,7 @@ fn a_seam_with_one_certified_side_is_listed_off_it() {
                 r.row = Some(Err(SsiError::PairRowTangent));
             }
         }
-        let lines = super::on_the_wall(rows, pose.net(), band());
+        let lines = super::on_the_wall(&rows, pose.net(), band());
         let [(line, reach)] = &lines[..] else {
             panic!("{unread:?} unread: one line: {lines:?}")
         };
@@ -516,9 +516,9 @@ fn two_arcs_side_by_side_at_the_seam_are_never_joined_to_each_other() {
         let low = [pt(1.0, 0.0, 0.4), pt(1.0, 0.0, 0.4 + apart * e)];
         let high = low.map(|p| p + slip);
         let want = if apart.hypot(0.3) > band_end {
-            [Some(0), Some(1)]
+            [Ok(0), Ok(1)]
         } else {
-            [None; 2]
+            [Err(Unjoined::Partner); 2]
         };
         for (order, h, want) in [
             ("in order", high, want),
@@ -543,11 +543,11 @@ fn a_third_arc_at_the_seam_leaves_nothing_joined() {
     let other = pt(1.0, 0.0, 0.6);
     assert_eq!(
         super::partners(&[at, at, other], &[at, other], band()),
-        [None, None, Some(1)]
+        [Err(Unjoined::Partner), Err(Unjoined::Partner), Ok(1)]
     );
     assert_eq!(
         super::partners(&[at, other], &[at, at, other], band()),
-        [None, Some(2)]
+        [Err(Unjoined::Partner), Ok(2)]
     );
 }
 
