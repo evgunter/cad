@@ -13233,7 +13233,7 @@ fn a_cube_with_millimetre_fillets_is_embedded_cheaply_at_both_scalars() {
     fn row<T: Scalar + geom_core::Certifies + geom_core::Bounds>(scalar: &str) {
         use sweep::test_support::{cube, finished};
         let cube = finished("the cube", cube::<T>(1.0, tol()), tol());
-        let edges: Vec<EdgeKey> = cube.edges().map(|(k, _)| k).collect();
+        let edges: Vec<topo::EdgeKey> = cube.edges().map(|(k, _)| k).collect();
         for r in [1e-2, 1e-3] {
             let die = sweep::blend::build::fillet_edges(&cube, &edges, T::from_f64(r), tol())
                 .expect("every edge takes the fillet");
