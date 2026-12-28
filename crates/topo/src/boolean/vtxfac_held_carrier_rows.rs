@@ -271,7 +271,10 @@ fn a_wall_holding_the_point_on_a_splines_other_sheet_is_read() {
             }) if *face == holding
         )
     });
-    let seen: Vec<_> = reads.iter().map(|r| r.as_ref().map(|h| h.face)).collect();
+    let seen: Vec<_> = reads
+        .iter()
+        .map(|r| r.as_ref().map(|(h, _)| h.face))
+        .collect();
     assert!(
         refused,
         "the wall {holding:?} holding the point is not refused by name: {seen:?}"
