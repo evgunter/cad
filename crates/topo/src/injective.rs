@@ -10251,8 +10251,13 @@ enum EndsAt {
 /// there, moved to it by whole turns. A loop that comes back to a vertex across a
 /// seam reads it on two lifts, a turn's rounding apart, and a cell may be cut at
 /// either. That they are one place is the key's; how far apart they may be is asked
-/// of their hull, by [`JointEnd::of`].
+/// of their hull, by [`JointEnd::of`]. A chart with no period has one lift, and
+/// `own` is the reading there: a closed spline net may carry one point at two
+/// parameters.
 fn readings_at(b: &Boundary, v: VertexKey, own: ChartRect, periodic: [bool; 2]) -> ChartRect {
+    if periodic == [false; 2] {
+        return own;
+    }
     let on = |x: Interval, near: (f64, f64), periodic: bool| {
         span_of(if periodic {
             wrap(x, geom::mid_param(near.0, near.1))
@@ -31717,7 +31722,7 @@ mod rows {
             ),
             radius: geom::Radius::fixture(at(1.0), Tol::witness()),
         };
-        let band = Band::linear(Tol::witness()).expect("a band");
+        let band = Band::linear(Tol::witness()).unwrap();
         // A cylinder's azimuth has a period, and its height none.
         let over = |want, ranges: &[Cover], periodic: bool| {
             let along = if periodic { Axis::U } else { Axis::V };
