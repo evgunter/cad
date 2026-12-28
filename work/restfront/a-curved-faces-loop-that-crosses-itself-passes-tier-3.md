@@ -153,5 +153,5 @@ three bands by name. Both loops of the table above are refused by name, on
 every round wall.
 
 Left, each refused undecided and none passed:
-`two-edges-of-a-curved-face-that-leave-a-corner-along-one-ray-may-be-undecided`,
+`two-edges-that-leave-a-cones-apex-along-one-ray-are-undecided`,
 `a-loop-that-meets-itself-where-no-normal-is-read-is-undecided`.

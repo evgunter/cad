@@ -1450,7 +1450,8 @@ fn a_spline_edge_that_turns_twice_within_the_band() {
 /// the line across it is not passed.** Beside such a crossing the two run
 /// level too, and the sides read where they do may lie apart
 /// (`curve_pair::beside_a_touch`): what refuses then is that the walk does
-/// not settle there.
+/// not settle there. The offset doors' reading of a moved edge
+/// ([`crate::replace_face::moved_edges_apart`]) refuses it unread too.
 #[test]
 fn a_spline_side_crossing_at_its_inflection_is_not_passed() {
     // `y = (x − 2)³` over `x` from 3.5 down to 1, its poles by the blossom.
@@ -1465,7 +1466,19 @@ fn a_spline_side_crossing_at_its_inflection_is_not_passed() {
         poles[3],
         (-1.0, poles[3].1),
     ];
-    let (words, _) = arm(&splined_sheet::<f64>(&outline, &[(3, poles)]).0);
+    let (body, _, e) = splined_sheet::<f64>(&outline, &[(3, poles)]);
+    // Nor does a door that moved the edge pass it.
+    let band = Band::linear(tol()).unwrap();
+    let moved = crate::replace_face::moved_edges_apart(&body, [e[3]], band).unwrap_err();
+    assert!(
+        matches!(
+            moved,
+            crate::ReplaceFaceError::MovedEdgesUnread { edge, other, .. }
+                if (edge, other) == (e[3], e[0])
+        ),
+        "{moved:?}"
+    );
+    let (words, _) = arm(&body);
     assert_eq!(words.len(), 2, "one refusal per face: {words:?}");
     assert!(
         words.iter().all(|word| matches!(

@@ -44,6 +44,22 @@ fn drawn<T: Scalar>(
     let shares = core::iter::successors(Some(0.0), |k| (*k < n).then_some(k + 1.0));
     let through: Vec<_> = shares.map(|k| at(k / n)).collect();
     let curve = geom::NurbsCurve3::interpolate(&through, 3).unwrap();
+    on_the_chart(
+        body,
+        face,
+        Curve3::Nurbs(curve.fixture_at(T::from_f64).into()),
+        1.0,
+    )
+}
+
+/// `carrier` over the parameters from 0 to `end`, described by `face`'s own
+/// surface.
+fn on_the_chart<T: Scalar>(
+    body: &Body<T>,
+    face: FaceKey,
+    carrier: Curve3<T>,
+    end: f64,
+) -> EdgeCurveSpec<T> {
     EdgeCurveSpec {
         description: geom_brep::EdgeDescriptionSpec::Chart {
             surface: body.get_face(face).unwrap().surface,
@@ -51,9 +67,9 @@ fn drawn<T: Scalar>(
             wrap: false,
             declared: None,
         },
-        carrier: geom_brep::StatedCurve::new(Curve3::Nurbs(curve.fixture_at(T::from_f64).into())),
+        carrier: geom_brep::StatedCurve::new(carrier),
         param_start: T::zero(),
-        param_end: T::one(),
+        param_end: T::from_f64(end),
     }
 }
 
@@ -382,21 +398,19 @@ fn a_rim_that_touches_itself_is_no_crossing() {
         (0.0, 0.0),
     ];
     for wall in round_walls::<f64>() {
-        let read = |rim: &[(f64, f64)]| {
-            [false, true].map(|back| {
-                let mut rim = placed(&wall, rim);
-                if back {
-                    rim.reverse();
-                }
-                let mut body = wall.body.clone();
-                plant(&mut body, wall.face, &wall.frame, &rim);
-                found_on(&body, wall.face)
-            })
+        let read = |rim: &[(f64, f64)], back: bool| {
+            let mut rim = placed(&wall, rim);
+            if back {
+                rim.reverse();
+            }
+            let mut body = wall.body.clone();
+            plant(&mut body, wall.face, &wall.frame, &rim);
+            found_on(&body, wall.face)
         };
         // Walked backward the ring bounds the other side of the wall, which is
         // another finding's.
-        let [on, back] = read(&touch);
-        assert_eq!(on, vec![], "{}: touched", wall.name);
+        assert_eq!(read(&touch, false), vec![], "{}: touched", wall.name);
+        let back = read(&touch, true);
         let meets = |e: &_| {
             matches!(
                 e,
@@ -407,10 +421,52 @@ fn a_rim_that_touches_itself_is_no_crossing() {
         assert!(!back.iter().any(meets), "{}: {back:?}", wall.name);
         // Walked backward it leaves the ball's wall inside out, which is
         // refused before its loops are read.
-        let [found, _] = read(&cross);
+        let found = read(&cross, false);
         let crosses = |e: &_| matches!(e, ValidationError::LoopCrossesItself { .. });
         assert!(found.iter().any(crosses), "{}: {found:?}", wall.name);
     }
+}
+
+fn a_window_between_two_conics_that_touch<T: Scalar>() {
+    let round = |wall: &Wall<T>| matches!(wall.name, "rod" | "tube");
+    for wall in round_walls::<T>().into_iter().filter(round) {
+        let (face, frame) = (wall.face, &wall.frame);
+        let (foot, top) = wall.room;
+        let (from, to) = (0.0, FRAC_PI_2);
+        // The section by the plane that touches the parallel at `foot` at the
+        // azimuth `from`, and stands at `top` at `to`.
+        let middle = |s: f64| frame.at(from, s) + (frame.at(PI, s) - frame.at(from, s)) * 0.5;
+        let center = middle(top);
+        let (long, short) = (frame.at(from, foot) - center, frame.at(to, top) - center);
+        let section = geom::Ellipse::anchored(
+            pt::<T>(frame.at(from, foot)),
+            long.cross(short).normalize().map(T::from_f64),
+            long.normalize().map(T::from_f64),
+            geom_core::Size::fixture(T::from_f64(long.norm())),
+            geom_core::Size::fixture(T::from_f64(short.norm())),
+        );
+        let mut body = wall.body.clone();
+        let corners = [(from, foot), (to, foot), (to, top)];
+        plant_by(&mut body, face, frame, &corners, |body, k, a, b| {
+            if k < 2 {
+                return side(frame, a, b);
+            }
+            on_the_chart(body, face, Curve3::Ellipse(section), to)
+        });
+        assert_eq!(found_on(&body, face), vec![], "{}", wall.name);
+    }
+}
+
+/// **A window between a wall's parallel and a section that touches it
+/// is no crossing**: the two leave the corner where they touch along one ray.
+#[test]
+fn a_window_between_two_conics_that_touch_is_no_crossing() {
+    a_window_between_two_conics_that_touch::<f64>();
+}
+
+#[test]
+fn a_window_between_two_conics_that_touch_is_no_crossing_at_the_certified_scalar() {
+    a_window_between_two_conics_that_touch::<geom_core::Interval>();
 }
 
 fn a_window_with_a_cusp<T: Scalar>() {

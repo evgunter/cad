@@ -722,8 +722,9 @@ fn a_torus_face_reads_its_essential_cycles_as_one_pair() {
 /// a second window whose every corner stands `3ε` off the first one's
 /// corners along both chart directions, so each corner's distance to the
 /// first window's boundary is in the sliver band (between ε and K·ε).
-/// No vertex of either window is placed against the other, and the arm
-/// refuses `CycleSideUndecided` carrying the margin, never a pass.
+/// Whether the two rings meet is refused undecided
+/// (`RingPairContactEscalated`) with the margin, never passed, and no vertex
+/// of either is then placed against the other.
 #[test]
 fn a_cycle_read_in_band_escalates_with_its_margin() {
     let tube = revolved_polygon(&[(1.0, 0.0), (1.0, 2.0), (0.0, 2.0), (0.0, 0.0)]);
@@ -742,10 +743,10 @@ fn a_cycle_read_in_band_escalates_with_its_margin() {
     assert!(
         errors.iter().any(|e| matches!(
             e,
-            ValidationError::CycleSideUndecided { face: f, source, .. }
+            ValidationError::RingPairContactEscalated { face: f, source, .. }
                 if *f == face && !source.margin.is_invalid()
         )),
-        "the region arm escalates on the wall: {errors:?}"
+        "the pair escalates on the wall: {errors:?}"
     );
     assert!(
         !errors
@@ -1024,9 +1025,9 @@ fn torus_windows_a_hair_apart_in_tube_angle_validate_at_the_certified_scalar() {
 /// **A torus window read in band escalates typed, at `T`**: on the donut's
 /// face, a second window whose every corner stands `3ε` off the first
 /// one's corners along both chart directions (the tube's radius is 1, so
-/// a tube angle is an arc length), so no vertex of either is placed
-/// against the other, and the arm refuses `CycleSideUndecided` carrying
-/// its margin, never a pass. It does not reach the torus door's cosine
+/// a tube angle is an arc length), so whether the two rings meet is refused
+/// undecided (`RingPairContactEscalated`) with its margin, never passed, and
+/// no vertex of either is then placed against the other. It does not reach the torus door's cosine
 /// reading at an arc's span end, which the topo unit row
 /// `a_point_opposite_an_arcs_middle_is_past_its_span` and
 /// `points_of_the_other_half_read_off_a_face_holding_a_window_at_the_certified_scalar`
@@ -1049,10 +1050,10 @@ fn a_torus_window_read_in_band<T: Scalar>(scalar: &str) {
     assert!(
         errors.iter().any(|e| matches!(
             e,
-            ValidationError::CycleSideUndecided { face: f, source, .. }
+            ValidationError::RingPairContactEscalated { face: f, source, .. }
                 if *f == face && !source.margin.is_invalid()
         )),
-        "[{scalar}] the region arm escalates on the face: {errors:?}"
+        "[{scalar}] the pair escalates on the face: {errors:?}"
     );
     assert!(
         !errors
