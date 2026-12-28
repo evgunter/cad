@@ -589,3 +589,13 @@ that it takes and does not open to these by itself. Row
 `a-blend-against-a-cone-or-a-torus-is-not-fitted`; the mug's row waits for it
 and for the carve. Difficulty M, review tier **dual**: every later reader
 trusts the certificate, and a bound that is wrong ships a wrong band unseen.
+
+21:11Z. Both reviews of PR 10424 are in on 6e3c013d96a: APPROVE-WITH-FIXES
+twice, and no wrong body in about 200 that they built. One MAJOR, raised by one of
+them: an intact body refuses `BodyNotIntact` when the two walls' seams meet the
+rim close together. My adjudication: every finding is taken. The order check stays
+and what it compares changes, since a strut's place is scaffolding and may not be
+ordered against the other wall's seam. Two seams that meet a one-vertex rim at its
+vertex may stay refused if the reason given is true. That nothing reads a band
+against a far part of itself is stated in the PR and does not hold it: it is
+filed as P1, and no body that shows it is known. The fix pass is with the author.
