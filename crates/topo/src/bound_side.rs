@@ -1247,8 +1247,27 @@ impl<T: Decide> Tie<T> {
     /// [`ReadFault::Charge`]: a tie the charge made whose bend is not
     /// certified, whose parting lies within the zero band or is not
     /// decided off it, or whose jet lies in the gap or within the slack.
+    #[track_caller]
     pub(crate) fn descend(self) -> Result<Descent, ReadFault<T>> {
-        let read = self.read_down()?;
+        let at = core::panic::Location::caller();
+        let down = self.read_down();
+        if let BoundSupport::Bisector { bend, .. } = self.reach {
+            let zero = |v: Vec3<T>| v.norm().middle().is_some_and(|n| n < 1e-12);
+            let own = match bend { None => "own-uncertified", Some(b) if zero(b) => "own-flat", Some(_) => "own-bent" };
+            let face = match self.face.bend { FaceBend::Plane => "plane", FaceBend::Fitted => "fitted", FaceBend::Implicit { .. } => "curved" };
+            let got = match &down { Err(_) => "refused".to_owned(), Ok(d) => format!("{d:?}") };
+            if let Some(f) = std::env::var_os("DIVLOG") {
+                use std::io::Write as _;
+                let line = format!("{}|{}|{}:{}|{face}|{own}|{:?}|{got}\n", std::process::id(), std::thread::current().name().unwrap_or("?"), at.file().rsplit('/').next().unwrap_or(""), at.line(), match self.by { TiedBy::Band => "band", TiedBy::Slack(_) => "slack", TiedBy::Charge => "charge" });
+                let _ = std::fs::OpenOptions::new().append(true).create(true).open(f).and_then(|mut o| o.write_all(line.as_bytes()));
+            }
+            let how = probe_sine(self.dir, self.face.reference.vec());
+            if !matches!(down, Ok(Descent::Leaves(_))) && how != "crossing" && (own != "own-flat" || face != "plane") {
+                eprintln!("ORDERDOWN {}:{}|{how}|{face}|{own}|{}|{got}|{}", at.file().rsplit('/').next().unwrap_or(""), at.line(), match self.by { TiedBy::Band => "band", TiedBy::Slack(_) => "slack", TiedBy::Charge => "charge" }, core::any::type_name::<T>());
+                return Err(self.charge_refusal());
+            }
+        }
+        let read = down?;
         match (self.by, read) {
             (TiedBy::Charge, Descent::Unresolved(why)) if why != Unresolved::Returned => {
                 Err(self.charge_refusal())
@@ -2870,4 +2889,27 @@ mod tests {
             assert!(leaves > 50, "ε {:e}: {leaves} witnessed leaves", b.zero());
         }
     }
+}
+
+std::thread_local! { static NOTED: std::cell::RefCell<Vec<([f64; 3], Option<[f64; 3]>)>> = const { std::cell::RefCell::new(Vec::new()) }; }
+fn probe_f<T: Decide>(v: Vec3<T>) -> [f64; 3] { let f = |x: T| x.middle().unwrap_or(f64::NAN); [f(v.x), f(v.y), f(v.z)] }
+/// Probe: a divider's direction and its face's normal.
+pub(crate) fn probe_note<T: Decide>(dir: Vec3<T>, n: Option<Vec3<T>>) {
+    let d = probe_f(dir.normalize());
+    NOTED.with(|v| { let mut v = v.borrow_mut(); if v.len() > 4000 { v.drain(..2000); } v.push((d, n.map(probe_f))); });
+}
+/// Probe: the least and the greatest sine between `m` and the noted faces of `dir`.
+fn probe_sine<T: Decide>(dir: Vec3<T>, m: Vec3<T>) -> &'static str {
+    let (d, m) = (probe_f(dir.normalize()), probe_f(m.normalize()));
+    let far = |a: [f64; 3], b: [f64; 3]| (0..3).map(|i| (a[i] - b[i]).abs()).fold(0.0, f64::max);
+    let sine = |a: [f64; 3], b: [f64; 3]| { let c = [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]; (c[0] * c[0] + c[1] * c[1] + c[2] * c[2]).sqrt() };
+    NOTED.with(|v| {
+        let v = v.borrow();
+        let hits: Vec<_> = v.iter().rev().filter(|(e, _)| far(*e, d) < 1e-9).take(40).collect();
+        if hits.is_empty() { return "unnoted"; }
+        if hits.iter().any(|(_, n)| n.is_none()) { return "apex"; }
+        let s: Vec<f64> = hits.iter().filter_map(|(_, n)| n.map(|n| sine(n, m))).collect();
+        let (t, c) = (s.iter().filter(|s| **s < 1e-6).count(), s.iter().filter(|s| **s >= 1e-6).count());
+        match (t, c) { (_, 0) => "TANGENT", (0, _) => "crossing", _ => "either" }
+    })
 }
