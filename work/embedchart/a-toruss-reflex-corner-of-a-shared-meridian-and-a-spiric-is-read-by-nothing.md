@@ -21,11 +21,7 @@ Shared the other way, by the spiric, a reflex corner on a meridian is read
 as one run already, but where the two leave the vertex on one side of it (an
 angle past about three quarters of a turn), which is `Structural` too.
 
-No body is known to want it. The donut less a rod of
-`germ_torus_rods::a_rods_side_ending_on_the_donuts_seam_is_embedded_beside_it`
-has the corner on the large torus face, across the seam from the sliver, and
-that pair certifies: whether through the sliver's own convex corner was not
-traced.
+No body is known to want it.
 
 ## What a fix needs
 
