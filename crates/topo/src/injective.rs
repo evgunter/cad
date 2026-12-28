@@ -1515,6 +1515,11 @@ fn tied_at(
 /// pieces, and tier 3 reads each apart. So with no record between the arcs
 /// themselves, what is kept is read [`over_every_corner`] `x` has at `v`
 /// against every one `y` has.
+///
+/// That asks more than the argument needs, which is of the corner between the
+/// arcs alone: two faces with another corner each at the node, read there
+/// with no side for a reason of its own, are refused for it. No body is known
+/// to be.
 fn tied_at_the_node(
     x: &Piece<'_>,
     y: &Piece<'_>,

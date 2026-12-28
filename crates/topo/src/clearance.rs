@@ -17791,16 +17791,20 @@ mod lens_pencil_rows {
     }
 
     /// **A lens whose walls a seam cuts at the node is read over every piece
-    /// against every piece**, at two angles, both walls cut: the faces kept on
-    /// one side in the pieces along each arc, and the pieces across from each
-    /// other sharing no sector, certify. Where the second pieces alone cross,
-    /// tier 3 refuses them and keeps no record, and the pair refuses at the
-    /// node; so it does where they keep no side, and where they are kept on
-    /// the other side. Told that no two pieces share a sector, the walls are
-    /// parted on the arcs' turns, as uncut ones are. A wall's record with
-    /// itself across its own seam is none of the two walls'. Red if the first
-    /// piece's record stands for the corner, or a pair of pieces with no
-    /// record is passed over.
+    /// against every piece**, at two angles, both walls cut. The lens is as
+    /// built; the cuts and tier 3's records of the pieces are written in, for
+    /// a body whose pieces cross is refused by tier 3 and never asked. Tier 3
+    /// keeps no record of a pair that crosses, so that is what a crossing is
+    /// here.
+    ///
+    /// The faces kept on one side in the pieces along each arc, and the pieces
+    /// across from each other sharing no sector, certify. Where the second
+    /// pieces alone cross the pair refuses at the node; so it does where they
+    /// keep no side, and where they are kept on the other side. Told that no
+    /// two pieces share a sector, the walls are parted on the arcs' turns, as
+    /// uncut ones are. A wall's record with itself across its own seam is none
+    /// of the two walls'. Red if the first piece's record stands for the
+    /// corner, or a pair of pieces with no record is passed over.
     #[test]
     fn a_lens_cut_at_its_node_is_read_over_every_pair_of_pieces() {
         use crate::NoSide::{NoSharedSector, SideUndecided};
