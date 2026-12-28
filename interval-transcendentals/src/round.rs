@@ -53,12 +53,12 @@ pub(crate) fn step_up(x: f64, k: u32) -> f64 {
 }
 
 /// Lower bound of `a + b`: the rounded sum `s` where it is no more than the
-/// sum, else one step down. The TwoSum error term is `a + b − s` exactly
-/// (always, with no underflow caveat), so its sign says which way `s` was
-/// rounded; one step covers it by Lemma P1. This is the sum rounded down, but
-/// where `s` is infinite, and so it is **monotone**: of two boxes, the one inside
-/// the other stays inside it when one box is added to both. A step taken at every
-/// inexact sum is not: `[0, x] + t` can then miss the low end of `x + t`.
+/// sum, else one step down (Lemma P1). The TwoSum error term is `a + b − s`
+/// exactly (always, with no underflow caveat), so its sign says which way `s`
+/// was rounded. This is the sum rounded down (Lemma P4), and so it is
+/// **monotone**: of two boxes, the one inside the other stays inside it when
+/// one box is added to both. A step taken at every inexact sum is not:
+/// `[0, x] + t` can then miss the low end of `x + t`.
 #[inline]
 pub(crate) fn add_lo(a: f64, b: f64) -> f64 {
     let s = a + b;

@@ -24,14 +24,7 @@ applied to Sterbenz-representable differences. ∎
 
 Consequences used by the code:
 - the sign of `round.rs::two_sum_err` says *exactly* which way `a + b`
-  was rounded, so `add_lo`/`add_hi`/`sub_lo`/`sub_hi` step only where the
-  sum was rounded inward: they are the sum rounded down and up, but where
-  it overflows;
-- **so a sum's bounds are monotone in each operand**, as rounding down
-  and rounding up are: `[a] ⊆ [b]` gives `[a] + [t] ⊆ [b] + [t]`. A step
-  at every inexact sum would lose that, one box's end being exact and the
-  other's not. Products, quotients and roots do step at every inexact one,
-  and promise only to enclose;
+  was rounded (Lemma P4);
 - **there is no validity floor for the addition witness.** This is the
   contrast with 2Prod (§3), whose residual can itself underflow below
   `2^-960` and make the witness LIE — which is why the multiplication,
@@ -49,8 +42,32 @@ implies `t > MAX` (RN overflows only beyond the midpoint above `MAX`), and
 `next_down(+inf) = MAX <= t`. Underflow/subnormals need no special case:
 RN onto the subnormal grid is still nearest-point. ∎
 
-Applies to: `+ − × ÷ sqrt fma` (IEEE 754 correctly rounded), hence every
-padded endpoint in `round.rs` and `sqrt`.
+Applies to: `× ÷ sqrt fma`, and to `+ −` where Lemma P4 steps (IEEE 754
+correctly rounded), hence every padded endpoint in `round.rs` and `sqrt`.
+
+**Lemma P4 (a sum's bounds are the sum rounded down and up).** With
+`s = RN(a + b)` and `e = (a + b) − s` (Lemma P0), `add_lo` is `s` where
+`e >= 0` and `next_down(s)` where not, and `add_hi` is `s` where `e <= 0`
+and `next_up(s)` where not. These are `RD(a + b)` and `RU(a + b)`.
+*Proof (lower side; upper is mirrored).* `e >= 0` says `s <= a + b`, and
+no representable lies strictly between them, or it would be nearer, so `s`
+is the greatest one not over the sum. `e < 0` says `a + b < s`, and
+`next_down(s) <= a + b` by Lemma P1, so `next_down(s)` is. Where finite `a`
+and `b` have an infinite `s`, `e` is NaN, which is neither, and both sides
+step: `next_down(+inf) = MAX` is `RD` of a sum past `MAX`, and
+`next_up(+inf) = +inf` is its `RU`. An infinite operand is a lower bound's
+`-inf` or an upper one's `+inf`, which its own side's step keeps. ∎
+
+**Lemma P5 (a sum is isotone).** If `[a] ⊆ [b]` then `[a] + [t] ⊆ [b] +
+[t]`, and so for a difference on either side.
+*Proof.* `RD` and `RU` are monotone, and by Lemma P4 the sum's ends are
+`RD` and `RU` of the ends' sums, which are ordered as the ends are. ∎
+
+A step at every inexact sum encloses and is not isotone, one box's end
+sum being exact and the other's not: `0 + τ` was `τ`, and `6e-17 + τ`,
+which rounds to `τ` too, was `next_down(τ)`, outside the shift of a box
+that held it. **Products, quotients and roots do step at every inexact
+one**, and promise only to enclose: neither lemma is claimed of them.
 
 **Lemma P2 (2k steps cover a k-ulp error).** For `k <= 2^50`: if
 `|c − t| <= k·ulp(t)`, then `step_down(c, 2k) <= t <= step_up(c, 2k)`.

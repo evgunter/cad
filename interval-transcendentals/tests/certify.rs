@@ -665,6 +665,13 @@ fn certify_arith() {
                 &oracle,
                 false,
             );
+            // Lemma P4: a sum's bounds are the sum rounded down and up. Red
+            // where a sum steps outward though it was not rounded inward.
+            if k < 2 {
+                let got = (mine.lo(), mine.hi());
+                let want = (oracle.inf(), oracle.sup());
+                assert!(got == want, "arith[{k}] case {i} a={a:?} b={b:?}: {want:?}");
+            }
             tights[k].record(&mine, &oracle);
         }
     }
