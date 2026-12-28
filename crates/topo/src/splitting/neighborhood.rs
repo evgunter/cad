@@ -452,6 +452,60 @@ fn corner_passes<T: Decide>(
     )
 }
 
+/// **The refusal of a side of the plane face `face` that lies in the plane only
+/// by its shortness**: both its ends are on the plane and its line leaves it at the
+/// face's reach. Which of its two ends the plane crosses the face by is then in the
+/// band, and a corner under half a turn does not ask ([`crate::corner_pass`]), so
+/// the join may find a crossing that has no partner. Asked only there. `None` where
+/// the face has no such side.
+pub(super) fn short_side<T: crate::props::AtRestPolicy>(
+    red: &super::SplitReduction<T>,
+    face: crate::entity::FaceKey,
+    band: Band,
+) -> Option<SplitReduceError> {
+    let body = &red.body;
+    let view = body.face(face)?;
+    let geom::Surface::Plane { frame } = view.expect_described() else {
+        return None;
+    };
+    let outward = geom_brep::OutwardNormal::from_chart(frame.axis(), view.sense());
+    let on = |v| red.sides.get(v) == Some(&PlaneSide::On);
+    view.boundary().find_map(|member| {
+        let crate::live::BoundaryMember::Edge { he, half, edge } = member else {
+            return None;
+        };
+        let line = edge.certified()?.carrier().as_line()?;
+        let (vertex, far) = (half.start, body.half_edge_end(he)?);
+        if !on(vertex) || !on(far) {
+            return None;
+        }
+        let reach =
+            super::parallel_face::FaceReach::of(body, vertex, (face, outward), band).ok()?;
+        let at = |v| body.resolve_vertex_point(v, crate::live::Proven);
+        let own = geom_brep::ExtentBall::point(at(far)).lever_from(at(vertex));
+        let read = |lever| {
+            let sine = line.dir.get().dot(red.plane.normal.get());
+            let name = crate::rows::SplitRuleRead::Bearing;
+            crate::validate::decide_reported(name, Margin::levered(sine, lever), band)
+        };
+        let (short, line) = (read(own).ok()?, read(reach.below()).ok()?);
+        if short.sign != geom_core::Sign::Zero || line.sign == geom_core::Sign::Zero {
+            return None;
+        }
+        let held = geom_core::k_stats::gate_rejection(
+            crate::rows::SplitRuleRead::Bearing,
+            short,
+            band,
+            geom_core::SizedPass::NonZero,
+        );
+        Some(SplitReduceError::SliverSector {
+            vertex,
+            face,
+            reading: SectorReading::Escalated(held.erased()),
+        })
+    })
+}
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {

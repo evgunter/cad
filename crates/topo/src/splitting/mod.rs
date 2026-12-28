@@ -1347,7 +1347,17 @@ pub(in crate::splitting) fn split_scratch<T: geom_core::Decide + crate::props::A
     // `red` is a local of this function and the failure path drops it,
     // which is what makes an early `?` between the two lines harmless.
     red.body.enter_surgery();
-    let (completed, rows) = join::split_connect(&mut red, band, tol)?;
+    let (completed, rows) = match join::split_connect(&mut red, band, tol) {
+        Ok(connected) => connected,
+        // A crossing without its partner, at a face with a side that lies in the
+        // plane by its shortness: the vertex left it by one of the side's two ends
+        // where the other would have paired it.
+        Err(lone @ JoinError::UnpairedCrossings { face, .. }) => {
+            let side = neighborhood::short_side(&red, face, band);
+            return Err(side.map_or_else(|| lone.into(), SplitError::Reduce));
+        }
+        Err(refused) => return Err(refused.into()),
+    };
     red.body.leave_surgery_and_sweep();
     Ok((red, completed, rows))
 }

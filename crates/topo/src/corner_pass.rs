@@ -21,10 +21,11 @@
 //!
 //! **An edge is held in the plane over its own length, and a short one is at any
 //! bearing** ([`EdgeSide::Held`]). So that it is says nothing of where the
-//! corner's farther points are. A corner under half a turn between such an edge and one off the plane
-//! passes nothing, whatever the plane, and only its turn is asked. Anywhere else
-//! the edge's *bearing* is read again at the reach that the sweep is read at, and
-//! the table takes the side that it says.
+//! corner's farther points are. A corner under half a turn between such an edge
+//! and one off the plane passes nothing: the plane's line leaves by the edge, and
+//! its other ray is outside. Only the corner's turn is asked. Anywhere else the
+//! edge's *bearing* is read again at the reach that the sweep is read at, and the
+//! table takes the side that it says.
 
 use geom_brep::sector_shape::CornerTurn;
 use geom_core::Sign;
