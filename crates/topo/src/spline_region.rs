@@ -144,55 +144,59 @@ pub(super) fn spline_face_placement<T: Decide>(
     })
 }
 
-/// **A point of a spline face's chart, against the face's trim**: the
-/// chart point `(u, v)` a meeting was found at, placed by the trim alone
-/// ([`Trim::place`]), so it is read on the sheet it lies on. A point
-/// read in space, as [`spline_face_placement`] reads one, is in where any
-/// sheet within the band of it is, and a meeting's own sheet may be
-/// outside the trim where another passing within the band is inside it.
+/// **Where a place of a spline face's chart lies against its trim**
+/// ([`spline_chart_placement`]): what the chart alone says, and no more. What to make of
+/// a place it gives no side is each caller's.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) enum ChartSide {
+    /// Inside the trim, decided clear of it.
+    In,
+    /// Outside it, decided clear of it.
+    Out,
+    /// Not decided clear of the trim: the decision in band. The chart meters
+    /// the gap by its slowest speed over a window about the place, so the
+    /// place may stand off the trim in space by many times the band.
+    Near(Indeterminate),
+    /// No side, and no decision to name: the trim is not read, or the place is
+    /// on it, where no halving parts the two.
+    Unread,
+}
+
+/// **A place `(u, v)` of a spline face's chart, against the face's trim**,
+/// placed by the trim alone ([`Trim::place`]), so it is read on the sheet it
+/// lies on. A point read in space, as [`spline_face_placement`] reads one, is
+/// in where any sheet within the band of it is, and the place's own sheet may
+/// be outside the trim where another passing within the band is inside it.
 ///
 /// `bands` says what the chart is decided at and how far off the trim the
-/// point must lie ([`ChartBands`]).
-///
-/// `None` where the trim is not read, or the point lies within the band
-/// of it along the chart with no decision to name.
-///
-/// # Errors
-///
-/// [`ContainError::Escalated`] where the trim's reading stopped on an
-/// in-band decision.
+/// place must lie ([`ChartBands`]).
 pub(super) fn spline_chart_placement<T: Decide>(
     body: &Body<T>,
     face: FaceKey,
     (u, v): (f64, f64),
     bands: ChartBands,
-) -> Result<Option<FaceContainment>, ContainError> {
+) -> ChartSide {
     // Reached on a finished body's spline face: a boolean operand's, or one
-    // the clearance engine places a station of (`cell_region::witness`,
-    // `cell_region::path_on_face`).
+    // the clearance engine places a station of (`cell_region`).
     let linked = body.proven_face(face).expect_described();
     let Some(chart) = linked.spline_chart() else {
         unreachable!("the spline arm is reached on a spline chart")
     };
     let Some(cells) = ChartCells::of(linked, chart) else {
-        return Ok(None);
+        return ChartSide::Unread;
     };
     if let ChartCells::Every(_) = cells {
         geom::surfaces::screw::screw_took_general_route(linked, "a chart point against a face");
     }
     let cells = cells.for_trim();
     let Some(trim) = Trim::of(body, face, chart, cells, PIECE_VISITS, bands.chart) else {
-        return Ok(None);
+        return ChartSide::Unread;
     };
     match trim.place_at(cells, Rect::point(u, v), bands) {
-        Side::In => Ok(Some(FaceContainment::In)),
-        Side::Out => Ok(Some(FaceContainment::Out)),
-        Side::Near(ChainSideUnread::Stopped(_)) => Ok(None),
-        Side::Near(ChainSideUnread::InBand(diag)) => Err(ContainError::Escalated {
-            decision: None,
-            escalation: Escalation::Margin,
-            diag,
-        }),
+        Side::In => ChartSide::In,
+        Side::Out => ChartSide::Out,
+        Side::Near(ChainSideUnread::Stopped(_)) => ChartSide::Unread,
+        Side::Near(ChainSideUnread::InBand(diag)) => ChartSide::Near(diag),
     }
 }
 
