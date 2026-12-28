@@ -2007,7 +2007,11 @@ fn straight_reach<T: Decide + Bounds, S: LinkSite>(
     // the patch's material may start, however far the other end's plane
     // leans past it.
     let within = window(ends[0].0, ends[1].1);
-    core.extend(within.iter().map(|(_, b)| b.clone()));
+    core.extend(
+        window(ends[0].0.min(ends[1].0), ends[0].1.max(ends[1].1))
+            .into_iter()
+            .map(|(_, b)| b),
+    );
     // The core opens with the cross-section's bounds, in `cross`'s order.
     let mut strips = Vec::new();
     let pairs = [(link.face_a, st.fa), (link.face_b, st.fb)];
@@ -2070,10 +2074,9 @@ fn straight_reach<T: Decide + Bounds, S: LinkSite>(
             r: chord,
             inside: true,
         };
-        let main = window(ends[0].0.min(ends[1].0), ends[0].0.max(ends[1].0));
-        let _ = &within;
-        let mut b: Vec<Bound<T>> = main
+        let mut b: Vec<Bound<T>> = caps
             .iter()
+            .chain(&within)
             // The one end that is no plane is a round wall near a corner that
             // points out ([`walls_near`]). It bounds the face there too, so
             // no part of the face lies past it, inside the window.
