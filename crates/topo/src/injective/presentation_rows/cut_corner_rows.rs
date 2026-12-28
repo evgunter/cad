@@ -380,7 +380,7 @@ impl Pair<'_> {
                 {
                     let parting = planes_through(x, y, near, qx, qy)
                         .into_iter()
-                        .filter(|sep| read_apart(qx, qy, sep.clone(), band()));
+                        .filter(|sep| read_apart(qx, qy, sep.clone(), [None; 2], band()));
                     for (psi, on) in parting {
                         read += 1;
                         let at_p = psi.value(origin() + v3(p)).unwrap() / psi.gradient_norm();
