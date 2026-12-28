@@ -227,7 +227,7 @@ impl Kind {
         let point =
             |x: f64, y: f64, z: f64| pose.transform_point(Point3::new(x, y, z + lift)).map(at);
         let unit = |x: f64, z: f64| {
-            geom_core::UnitVec3::held(pose.transform_vec(Vec3::new(x, 0.0, z)).map(at))
+            geom_core::UnitVec3::along(pose.transform_vec(Vec3::new(x, 0.0, z)).map(at))
         };
         let half = core::f64::consts::FRAC_1_SQRT_2;
         Psi::Carrier(match self {
@@ -749,7 +749,7 @@ fn a_wall_past_a_cones_apex_is_not_read() {
         let p = asked.presented(&surface);
         let needle = Psi::Carrier(Implicit::Cone {
             apex: Point3::new(at(-1.0), at(0.5), at(-small)),
-            axis: geom_core::UnitVec3::checked(Vec3::new(at(1.0), at(0.0), at(0.0))),
+            axis: geom_core::UnitVec3::along(Vec3::new(at(1.0), at(0.0), at(0.0))),
             cos: at(1.0),
             sin: at(small),
             nappe: at(nappe),
