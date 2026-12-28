@@ -31,6 +31,18 @@ nearer than the face's plane. So the ties of rays, the seams, a line's other hal
   derivatives lose their bound.
   `work/censusread/links-joins-ties-an-in-band-reading-at-a-point-scalar-and-not-over-a-box.md` is about the same line.
 
+What an edge's link pays for the vertex's part, and what the vertex's still lacks (the review of PR 11942):
+
+- **`meets` serves an edge's link nothing and keeps boxes open.** It prunes the ties of rays, and an edge's link has one
+  line. Its own readings in band are what leaves the box open: of 360 `Interval` boxes drawn at two seeds, 80 and 78
+  stay open, and 39 and 40 with `meets` answering `None` always. No member was missed so (6,528 under settled boxes).
+  Nine documents of one gap, driven, kept their counts of leaves.
+- **A settled box of a vertex's link can hold a member that is left open**: 29 of 2,082, by `OffsetTie`, the six looked
+  at on segments a few ε long. Every value was in the box. At an edge's link none of about 27,000 was. So "nothing is
+  left open at any member" holds of an edge's link alone.
+- **`Round::lowest_on` answers a lost root in its own way**, and reads the segment's end as `x0 + (x1 − x0)`, where
+  `Link` reads `x1`. It reads both ends by themselves beside it, so nothing is lost by it.
+
 **The cure, if no reader will ask a vertex's link**: the least becomes a door that only an edge's link has, and all
 that serves rays and seams goes. PR 11868 left the seams out of the ties, which made a gap of
 two edges much nearer; what it added goes too.

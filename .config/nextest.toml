@@ -460,6 +460,9 @@ failure-output = "immediate-final"
 #   25.1 s  topo::all a_wall_torn_at_its_seam_by_its_weights::a_wall_whose_seam_weights_are_in_proportion_builds
 #    2.4 s  topo::all a_wall_torn_at_its_seam_by_its_weights::a_wall_torn_under_its_stored_rows_is_refused_at_tier_three
 #    3.9 s  step-import::all a_wall_torn_by_its_weights_does_not_import::a_wall_torn_by_its_weights_does_not_import
+# A Boolean beside a face that touches itself, six operations over three boxes of
+# poses and at three members of each (a four-core box, alone):
+#    7.4 s  sweep::all a_boolean_where_a_face_touches_itself::a_box_of_poses_records_what_its_members_do
 # Bodies asked whether they release, each answer held to 2,025 lines (this box,
 # the gate's build, alone):
 #   1.55 s  sweep::all a_body_releases_along_a_pull::drawn_parts_answer_as_their_lines_count
@@ -3434,11 +3437,12 @@ failure-output = "immediate-final"
 # The same corner square and typed as a tangent arc, evaluated and driven (this
 # box, opt-level 1, alone):
 #    0.77 s  editor-core::all a_tangent_arc_whose_radius_has_a_tolerance_builds_over_its_box::a_tangent_arc_a_millimetre_either_way_certifies_whole
-# A link's least about ties that a box loses: a search, and the document
+# A link's least about ties that a box loses: two searches, and the document
 # whose assertion held over a member that violates it (this box, opt-level 1,
 # alone):
+#    1.25 s  topo::all a_links_least_covers_a_root_its_box_gives_no_place::a_least_with_nothing_on_the_record_is_every_members
 #    4.5 s  topo::all a_links_least_covers_a_root_its_box_gives_no_place::no_member_is_outside_the_least_about_a_lost_tie
-#    0.43 s  editor-core::all a_gap_of_two_edges_covers_every_member_of_its_box::an_assertion_on_a_gap_does_not_hold_over_a_box_whose_member_violates_it
+#    2.1 s  editor-core::all a_gap_of_two_edges_covers_every_member_of_its_box::an_assertion_on_a_gap_does_not_hold_over_a_box_whose_member_violates_it
 # The same of a vertex's gap from an edge (this box, opt-level 1, alone):
 #    0.40 s  editor-core::all a_vertexs_gap_from_an_edge_covers_every_member_of_its_box::an_assertion_on_a_vertexs_gap_does_not_hold_over_a_box_whose_member_violates_it
 # The role battery's shells read at f64 and at a dual, upright and inside
@@ -5642,11 +5646,17 @@ failure-output = "immediate-final"
 #    1.35 s  geom-brep ssi::ends::tests::an_exit_on_a_wall_a_kilometre_across_is_matched_at_the_least_tolerance (hosted gate, alone)
 #    1.70 s  editor-core::all a_node_failure_carries_its_site::a_pair_refusal_names_its_operands_faces (hosted gate, alone)
 #    0.60 s  editor-core::all on_verdict_rows::a_surface_left_by_a_spline_wall_refuses_coincident_shell (hosted gate, alone)
+#    2.1 s  topo boolean::pinch::rows::an_overlap_is_where_both_faces_are (hosted gate, alone)
+#    0.26 s  sweep::all a_boolean_where_a_face_touches_itself::a_crescent_beside_the_faces_own_edge_is_an_overlap (hosted gate, alone)
+#    0.25 s  topo census::pierce_fuzz::rows::a_crossing_over_a_box_on_the_edges_lean_is_decided (hosted gate, alone)
 #    0.81 s  sweep::all an_edges_record_follows_a_parted_face::each_half_of_a_parted_edge_cites_its_own_decisions_in_every_order (hosted gate, alone)
 #    0.27 s  topo boolean::solid_pairs::solid_pairs_rows::a_later_pair_holds_the_census_that_a_clear_one_read_first (hosted gate, alone)
 #    0.25 s  sweep::all an_edges_record_follows_a_parted_face::a_plate_cut_at_two_corners_on_its_side_is_one_body_in_every_order (hosted gate, alone)
 default-filter = """
 not (
+  (binary_id(topo) & test(=boolean::pinch::rows::an_overlap_is_where_both_faces_are)) |
+  (binary_id(sweep::all) & test(=a_boolean_where_a_face_touches_itself::a_crescent_beside_the_faces_own_edge_is_an_overlap)) |
+  (binary_id(topo) & test(=census::pierce_fuzz::rows::a_crossing_over_a_box_on_the_edges_lean_is_decided)) |
   (binary_id(sweep::all) & test(=an_edges_record_follows_a_parted_face::each_half_of_a_parted_edge_cites_its_own_decisions_in_every_order)) |
   (binary_id(topo) & test(=boolean::solid_pairs::solid_pairs_rows::a_later_pair_holds_the_census_that_a_clear_one_read_first)) |
   (binary_id(sweep::all) & test(=an_edges_record_follows_a_parted_face::a_plate_cut_at_two_corners_on_its_side_is_one_body_in_every_order)) |
@@ -6940,7 +6950,7 @@ not (
   (binary_id(sweep::all) & (test(=self_intersection_proves_injectivity::the_carvetail_fold_is_refused_at_its_seam_the_pair_budget_or_a_part_in_the_band_and_never_holds) | test(=self_intersection_proves_injectivity::a_flat_cone_on_its_base_holds_in_every_pose) | test(=self_intersection_proves_injectivity::a_flat_cone_thinner_than_the_contact_reader_reads_is_refused_at_interval_turned) | test(=self_intersection_proves_injectivity::half_bodies_of_revolution_hold_in_every_pose) | test(=self_intersection_proves_injectivity::a_lens_walled_cap_holds_against_its_walls_at_its_tip_at_both_scalars) | test(=self_intersection_proves_injectivity::lens_walls_hold_against_themselves_moved_off_the_origin_at_both_scalars) | test(=self_intersection_proves_injectivity::a_seam_crossing_cylinder_pierced_by_a_face_on_its_edge_never_holds))) |
   (binary_id(sweep::all) & (test(=issue93_az_intersect::az_stencil_intersects_exact) | test(=issue93_az_intersect::az_plain_interval_refuses_or_encloses))) |
   (binary_id(topo::all) & test(=hollow_island::the_islands_sort_at_a_dual_as_at_f64)) |
-  (binary_id(topo::all) & test(=a_links_least_covers_a_root_its_box_gives_no_place::no_member_is_outside_the_least_about_a_lost_tie)) |
+  (binary_id(topo::all) & (test(=a_links_least_covers_a_root_its_box_gives_no_place::no_member_is_outside_the_least_about_a_lost_tie) | test(=a_links_least_covers_a_root_its_box_gives_no_place::a_least_with_nothing_on_the_record_is_every_members))) |
   (binary_id(editor-core::all) & test(=a_gap_of_two_edges_covers_every_member_of_its_box::an_assertion_on_a_gap_does_not_hold_over_a_box_whose_member_violates_it)) |
   (binary_id(editor-core::all) & test(=a_vertexs_gap_from_an_edge_covers_every_member_of_its_box::an_assertion_on_a_vertexs_gap_does_not_hold_over_a_box_whose_member_violates_it)) |
   (binary_id(topo::all) & (test(=glue_where_faces_meet::a_leaf_that_certifies_holds_no_member_on_other_records) | test(=a_gap_in_band_is_not_shown_apart::a_post_in_band_of_its_holes_wall_is_not_shown_apart) | test(=glue_where_faces_meet::a_face_the_other_body_never_touches_keeps_its_own_plane) | test(=glue_where_faces_meet::caps_that_no_direction_parts_are_read_by_their_boundaries) | test(=glue_where_faces_meet::a_gap_past_the_band_glues_nothing_and_a_touch_glues))) |
@@ -7105,7 +7115,7 @@ not (
   (binary_id(geom-brep) & (test(=ssi::ends::tests::a_branch_handed_the_wrong_exit_is_refused_by_its_certificate) | test(=ssi::ends::tests::what_passes_the_filter_is_refused_by_the_certificate))) |
   (binary_id(topo) & (test(=spline_trim::side::revolved::revolved_rows::check_6_refuses_an_analytic_side_that_it_does_not_read) | test(=spline_trim::side::revolved::revolved_rows::a_lens_is_read_on_each_analytic_chart) | test(=spline_trim::side::revolved::revolved_rows::check_6_holds_a_lune_with_a_hole))) |
   (binary_id(topo) & (test(=release::tests::a_bow_left_out_does_not_part_two_faces) | test(=release::tests::a_line_near_a_toruss_axis_enters_it_once))) |
-  (binary_id(sweep::all) & (test(=a_body_releases_along_a_pull::drawn_parts_answer_as_their_lines_count) | test(=a_body_releases_along_a_pull::round_faces_f64) | test(=a_body_releases_along_a_pull::plane_faces_interval) | test(=a_body_releases_along_a_pull::ramps_and_two_solids_f64) | test(=a_body_releases_along_a_pull::fins_f64) | test(=a_body_releases_along_a_pull::plane_faces_f64) | test(=a_body_releases_along_a_pull::nearly_upright_walls_interval) | test(=a_body_releases_along_a_pull::two_sides_of_one_surface_f64) | test(=a_body_releases_along_a_pull::nearly_upright_walls_f64) | test(=a_body_releases_along_a_pull::dents_f64) | test(=a_body_releases_along_a_pull::dents_interval) | test(=a_body_releases_along_a_pull::ramps_and_two_solids_interval) | test(=a_body_releases_along_a_pull::round_faces_interval) | test(=a_body_releases_along_a_pull::slits_between_solids_interval) | test(=a_body_releases_along_a_pull::slits_between_solids_f64) | test(=a_body_releases_along_a_pull::steps_round_arcs_interval) | test(=a_body_releases_along_a_pull::parts_turned_with_their_pull_interval) | test(=a_body_releases_along_a_pull::steps_round_arcs_f64) | test(=a_body_releases_along_a_pull::where_outlines_cross_interval) | test(=a_body_releases_along_a_pull::parts_turned_with_their_pull_f64) | test(=a_body_releases_along_a_pull::where_outlines_cross_f64) | test(=a_body_releases_along_a_pull::rings_about_the_pull_interval) | test(=a_body_releases_along_a_pull::rings_about_the_pull_f64) | test(=a_body_releases_along_a_pull::drawn_round_parts_answer_as_their_lines_count) | test(=a_body_releases_along_a_pull::torus_slivers_interval) | test(=a_body_releases_along_a_pull::torus_slivers_f64) | test(=faces_have_a_least_draft::a_cones_steepest_lines_fall_behind_as_far_as_is_said) | test(=faces_have_a_least_draft::a_round_face_is_short_where_it_turns_over_f64) | test(=faces_have_a_least_draft::a_round_face_is_short_where_it_turns_over_interval))) |
+  (binary_id(sweep::all) & (test(=a_body_releases_along_a_pull::drawn_parts_answer_as_their_lines_count) | test(=a_boolean_where_a_face_touches_itself::a_box_of_poses_records_what_its_members_do) | test(=a_body_releases_along_a_pull::round_faces_f64) | test(=a_body_releases_along_a_pull::plane_faces_interval) | test(=a_body_releases_along_a_pull::ramps_and_two_solids_f64) | test(=a_body_releases_along_a_pull::fins_f64) | test(=a_body_releases_along_a_pull::plane_faces_f64) | test(=a_body_releases_along_a_pull::nearly_upright_walls_interval) | test(=a_body_releases_along_a_pull::two_sides_of_one_surface_f64) | test(=a_body_releases_along_a_pull::nearly_upright_walls_f64) | test(=a_body_releases_along_a_pull::dents_f64) | test(=a_body_releases_along_a_pull::dents_interval) | test(=a_body_releases_along_a_pull::ramps_and_two_solids_interval) | test(=a_body_releases_along_a_pull::round_faces_interval) | test(=a_body_releases_along_a_pull::slits_between_solids_interval) | test(=a_body_releases_along_a_pull::slits_between_solids_f64) | test(=a_body_releases_along_a_pull::steps_round_arcs_interval) | test(=a_body_releases_along_a_pull::parts_turned_with_their_pull_interval) | test(=a_body_releases_along_a_pull::steps_round_arcs_f64) | test(=a_body_releases_along_a_pull::where_outlines_cross_interval) | test(=a_body_releases_along_a_pull::parts_turned_with_their_pull_f64) | test(=a_body_releases_along_a_pull::where_outlines_cross_f64) | test(=a_body_releases_along_a_pull::rings_about_the_pull_interval) | test(=a_body_releases_along_a_pull::rings_about_the_pull_f64) | test(=a_body_releases_along_a_pull::drawn_round_parts_answer_as_their_lines_count) | test(=a_body_releases_along_a_pull::torus_slivers_interval) | test(=a_body_releases_along_a_pull::torus_slivers_f64) | test(=faces_have_a_least_draft::a_cones_steepest_lines_fall_behind_as_far_as_is_said) | test(=faces_have_a_least_draft::a_round_face_is_short_where_it_turns_over_f64) | test(=faces_have_a_least_draft::a_round_face_is_short_where_it_turns_over_interval))) |
   (binary_id(sweep::all) & (test(=a_cap_with_poles_on_its_loop_is_held::a_sheet_turned_alone_is_refused_by_the_measure_or_the_shells) | test(=a_cap_with_poles_on_its_loop_is_held::each_half_of_a_ball_is_read_through_one_pole_or_none) | test(=a_cap_with_poles_on_its_loop_is_held::a_loop_through_both_poles_with_more_to_bound_is_named_when_turned) | test(=a_cap_with_poles_on_its_loop_is_held::a_horns_bit_is_held_wherever_its_cusp_is) | test(=a_side_no_lane_reads_is_read_at_a_point::a_cone_face_between_hyperbolas_is_named_when_turned)))
 )
 """
