@@ -3836,7 +3836,7 @@ mod held_on_a_spline_rows {
 
     use geom_core::{Band, Point3, Tol, Vec3};
 
-    use super::{HELD_OFF_CARRIER, Lies, lies, rehome};
+    use super::{HELD_OFF_CARRIER, Lies, NullCopies, lies, rehome};
     use crate::body::Body;
     use crate::entity::{FaceKey, HalfEdgeKey, LoopKey};
     use crate::lineage::FaceDivisions;
@@ -3879,7 +3879,7 @@ mod held_on_a_spline_rows {
         let band = Band::linear(Tol::witness()).unwrap();
         let (body, around, inner) = divided(&[]);
         let divisions = FaceDivisions::from_rows([(inner, around)]).unwrap();
-        let read = |p| lies(&body, around, &divisions, p, band);
+        let read = |p| lies(&body, around, (&divisions, &NullCopies::default()), p, band);
         for (p, home) in [(at(0.25, 0.5, 0.0), around), (at(0.5, 0.45, 0.0), inner)] {
             let read = read(p);
             assert!(matches!(read, Ok(Lies::Inside(f)) if f == home), "at {p:?}");
@@ -3914,7 +3914,7 @@ mod held_on_a_spline_rows {
                 let point = body.get_vertex(v).unwrap().point;
                 body.points.get_mut(point).unwrap().z += off;
             }
-            let read = rehome(&mut body, (around, remainder), inner, (band, tol));
+            let read = rehome(&mut body, (around, remainder), inner, &[], (band, tol));
             (read, body.get_loop(ring).unwrap().face == inner)
         };
         for (u, moves) in [(0.2, false), (0.45, true)] {
