@@ -3238,3 +3238,5 @@ Since main asks an edge's rest at `f64` (PR 10220), bodies that finish on the ga
 2026-12-28 23:52Z **PR 12063 merged into main** (the half of a cone its face lies on, read at the apex). Next there: the boolean's half, on today's main.
 
 2026-12-28 23:53Z **The gate at 04990b3bc3b (12004) is clean at 1e-9:** record-tie, census-tie and tied-vertex rows 115 of 115; topo fast 3 red of 6,437, the known three. Asked for: a whole body with the tied edge on a drum's wall, and its sunk twin.
+
+2026-12-28 23:57Z **PR 12089 (a round face's rim over a box, read by what tier 3 holds) is frozen and in review**, H, two reviewers. Filed with it: a bend's cap over a box (P1), a micron fillet at a boss's foot (P2).
