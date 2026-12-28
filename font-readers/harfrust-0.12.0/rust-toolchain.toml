@@ -1,0 +1,5 @@
+# What the published file was built with, on an x86_64-unknown-linux-gnu host.
+[toolchain]
+channel = "1.97.0"
+components = ["rustfmt", "clippy"]
+targets = ["wasm32-unknown-unknown"]

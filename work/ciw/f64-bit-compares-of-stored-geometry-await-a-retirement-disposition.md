@@ -1,7 +1,7 @@
 ---
 id: f64-bit-compares-of-stored-geometry-await-a-retirement-disposition
 kind: issue
-title: Two production f64 to_bits() compares decide geometric identity, outside the Bounds-shaped sweep and the consumer gate
+title: step-import's bitwise_twin decides that two carriers are one from their bits, outside the consumer gate, with no disposition
 status: open
 opened: 2026-10-02
 priority: P3
@@ -65,3 +65,8 @@ fact as `rim_of` was.
 Moved from `work/issues/` to `work/blind/` on 2026-11-03, when the `work/issues/` bucket was retired (Ev's direction, in chat); id and body unchanged.
 
 Moved from BLIND to CIW on 2026-11-20, by `git mv`, when BLIND merged into CIW: BLIND held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one CIW carries.
+
+## One site left (2026-12-24, tracker clean-up)
+
+`same_position` is gone from `crates/mesh/src/planar.rs`. What waits for a
+disposition is `bitwise_twin` (`crates/step-import/src/on_built.rs`).

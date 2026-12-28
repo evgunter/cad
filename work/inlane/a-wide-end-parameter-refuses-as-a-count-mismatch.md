@@ -5,6 +5,7 @@ title: fit::check_ordered refuses a wide end parameter as ParamCountMismatch, a 
 status: open
 opened: 2026-10-19
 priority: P3
+cost: E
 ---
 
 
@@ -26,3 +27,5 @@ A refusal of its own, for example `FitError::ParamsNotOrdered { index, why }`. I
 - whether an end is not the point 0 or 1, or a step is undecided (with its margin, as C6 asks of a refusal members may disagree on).
 
 Also a row per arm, and the pncad-py tag for it.
+
+**2026-12-24 (tracker clean-up):** `loft_geometry` and `skin_on` no longer show this text: they map it to `SkinError::ParametersInvalid`, which states the rule. What is left is the fit's own public doors, whose message (`FitError::ParamCountMismatch` with equal counts) states the rule too but names no parameter and no margin.

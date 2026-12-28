@@ -169,7 +169,7 @@ fn a_piece_whose_side_flips_leaves_its_reads_table_diagnosed_as_a_predicate_flip
                 ..
             } => assert_eq!(
                 predicate,
-                topo::SplitClassifyRead::VertexSide.key(),
+                topo::SplitClassifyRead::VertexSide.erased(),
                 "the split's own classification of the riser's vertices"
             ),
             other => panic!("the upper half's read: a predicate flip, not {other:?}"),
@@ -515,11 +515,15 @@ fn a_node_named_alone_reads_its_one_named_output_in_a_name_door() {
         doc,
         Node::Revolve {
             profile: profile.into(),
-            axis_through: [
-                Formula::zero(Dimension::Length),
-                Formula::zero(Dimension::Length),
-            ],
-            axis_heading: Formula::turn_over(4).expect("a quarter turn"),
+            axis: editor_core::Pose2Def::moved(
+                editor_core::SketchAxis::X,
+                [
+                    Formula::zero(Dimension::Length),
+                    Formula::zero(Dimension::Length),
+                ],
+                Formula::turn_over(4).expect("a quarter turn"),
+            )
+            .into(),
             angle: fixture::ang(std::f64::consts::TAU),
         },
     );

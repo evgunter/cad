@@ -5,6 +5,7 @@ title: The rest ask at box scalars reads the edge and the other face's carrier d
 status: open
 opened: 2026-12-20
 priority: P2
+cost: H
 ---
 
 Found by `embed/rest-of-an-edge`'s trial wiring of the rest ask. This

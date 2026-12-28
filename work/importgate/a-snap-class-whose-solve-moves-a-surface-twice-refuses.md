@@ -5,6 +5,7 @@ title: step-import: a snap class whose solve moves a surface twice refuses; a jo
 status: open
 opened: 2026-11-19
 priority: P3
+cost: H
 ---
 
 

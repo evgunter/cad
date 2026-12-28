@@ -561,9 +561,7 @@ pub const BESIDE_THE_REGISTRY: [&str; 1] = ["Shell"];
 /// The node kinds a document exercises (the coverage tally's domain).
 ///
 /// Hand-written, not welded to `Node`, and without `InstantiatePart`,
-/// `Datum` or `Mate`: `work/ciw/corpus-node-kinds-roster-is-hand-written`,
-/// and for `Datum`
-/// `work/ciw/no-corpus-document-holds-a-datum.md`.
+/// `Datum` or `Mate`: `work/vigil/corpus-node-kinds-roster-is-hand-written.md`.
 pub const NODE_KINDS: [&str; 22] = [
     "Profile",
     "Path",

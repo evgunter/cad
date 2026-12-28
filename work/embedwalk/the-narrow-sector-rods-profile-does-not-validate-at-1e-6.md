@@ -5,6 +5,7 @@ title: The narrow-sector rod fixture's profile does not validate at ε 1e-6 (Arc
 status: open
 opened: 2026-12-10
 priority: P2
+cost: E
 ---
 
 

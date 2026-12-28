@@ -52,15 +52,15 @@ It takes a symmetric corner, where a nearest point lies on fewer of the points
 than the set holds. At a lean of 1 the four axes are missed in about 1 rotation
 in 100, and at the other leans tried in none of 20,000 each.
 
-## The fix, tried
+## The fix, on main
 
-A point of weight `1e-14` or less leaves the set when a step is taken, and not
-at the next one. Against every subset solved directly, over about 85,000 sets in
-six families (this corner, symmetric and random fours, eights): none missed and
-none short, where today 168 are missed and 529 end short. In the kernel all 84
-unions are embedded at 1e-9, 1e-6 and 1e-12. Of 260 more at a lean of 1, over 65
-turns, 19 refuse today and none with it.
+PR 10727 (merged into main 2026-12-24) drops only the points that stop the
+step, which is Wolfe's own rule. A limit on the weight mends this corner too,
+and misses longer sets at any value. With it, on PR 10663's code, all 84 unions
+are embedded at 1e-9, 1e-6 and 1e-12, and of 260 more at a lean of 1, over 65
+turns, none refuses, where 19 do without it.
 
-It chooses a direction and decides nothing, so no certificate rests on it. The
-same file is on main, where a spline patch's norm cover uses it too: that is
-where the fix goes.
+It chooses a direction and decides nothing, so no certificate rests on it. It
+reaches the gate with the next merge of main. That merge closes this row, with
+one of the 19 as a test: a filler against a notch whose far wall leans by 1,
+in the pose this row names.

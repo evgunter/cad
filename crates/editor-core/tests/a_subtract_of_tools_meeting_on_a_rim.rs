@@ -96,8 +96,12 @@ fn a_rod_and_its_elbow_cutting_one_block_refuse_typed() {
         drawn.doc,
         Node::Revolve {
             profile: drawn.profile.into(),
-            axis_through: [len(3.0), len(0.0)],
-            axis_heading: ang(-FRAC_PI_2),
+            axis: editor_core::Pose2Def::moved(
+                editor_core::SketchAxis::X,
+                [len(3.0), len(0.0)],
+                ang(-FRAC_PI_2),
+            )
+            .into(),
             angle: ang(-FRAC_PI_2),
         },
     );

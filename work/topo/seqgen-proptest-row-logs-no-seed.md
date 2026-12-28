@@ -2,8 +2,9 @@
 id: seqgen-proptest-row-logs-no-seed
 kind: issue
 title: seqgen's proptest fuzz row draws from entropy and logs no seed, so a green run records nothing
-status: open
+status: closed
 opened: 2026-09-06
+closed: 2026-12-24
 refs: [S69, 2014]
 priority: P3
 cost: E
@@ -60,3 +61,7 @@ S69 (PR 2014) put the row's case count on `CAD_FUZZ_EFFORT`, which is
 the second of the three properties; this row is the first.
 
 Moved from PROBE to TOPO on 2026-11-20, by `git mv`, when PROBE merged into TOPO: PROBE held no P0 or P1 row, so no sitting would dispatch it on its own (`work/README.md`, Track size), and its charter is one TOPO carries.
+
+## Closed (2026-12-24, tracker clean-up): merged into `orphaned-proptest-corpus-for-seqgen`
+
+Both are about how one proptest row, `random_op_sequences_hold_all_properties`, records what it drew. One change decides both.

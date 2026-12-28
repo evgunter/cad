@@ -8,27 +8,22 @@ against 30 with its six charter rows closed. Nothing dispatched.
 
 ## The slate
 
-**21 budget points** of dispatchable work against a ceiling of 30.
+**9 budget points** in the rows below. Only P0 and P1 rows count
+against the ceiling of 30 (`work/README.md`, Track size).
 
 | pri | item | cost | title |
 |---|---|---|---|
-| P2 | `a-hole-wholly-inside-its-target-ties-the-subtract-volume-bound` | M | A subtract whose tool lies wholly inside its target ties vol(A ∖ B) ≥ vol(A) − vol(B) exactly, and the certified lane decides that tie on no box |
-| P2 | `a-plate-touching-a-cut-torus-at-its-cap-rim-builds-an-assembly` | M | A plate touching a 270° torus on its cut-cap rim (δ = 0) builds an Assembly, and ∩ comes back Empty |
-| P2 | `rod-minus-brick-minus-slab-refuses-solids-do-not-cross` | M | rod minus brick minus a slab across z in [3.5, 4] refuses 'the solids do not cross' although they overlap |
+| P1 | `a-hole-wholly-inside-its-target-ties-the-subtract-volume-bound` | M | The tour's cut plate certifies no leaf of its real study (±0.05 mm, 512 leaves), where the uncut plate certifies 211 |
+| P2 | `rod-minus-brick-minus-slab-refuses-solids-do-not-cross` | M | rod minus brick minus a slab across z in [3.5, 4] refuses Containment with WallOutlineUnsupported although the solids overlap |
 | P2 | `split-bisector-side-in-band-off-a-corner-at-millimetre-scale` | M | A cut 1e-7 off a corner of a millimetre body refuses SliverSector at split_bisector_side |
-| P2 | `the-evaluator-carries-kept-bodies` | M | The editor re-finishes every boolean operand at the seat, including the body the previous boolean already gated: the evaluator should carry kept bodies |
-| P2 | `undersized-rest-shaft-union-refuses-volume-backstop-while-intersect-and-differences-build` | M | A shaft declared Rest 1e-10 under its bore: the union refuses ResultVolumeImplausible while ∩ and ∖ build, so the four ops disagree on whether it is a mate |
-| P3 | `lane-free-volume-sign-reads-decide-on-a-rounded-sum` | M | Lane-free reads of a body's volume sign decide on the rounded f64 sum, with no interval re-derivation to certify it |
-| P3 | `table-union-backstop-margin-sits-under-the-k-lint-floor` | M | k-lint (dev-probe) flags demo/table's volume_backstop margin 1.5039e-5 under the 4e-5 floor at every eps row |
-| P3 | `the-backstops-positivity-arms-retire-behind-the-result-gate` | E | The volume backstop's vol ≥ 0 arms read the result's sign after the tier-3 result gate has: retire them once check 7 reads it the same way |
 
 ## Order
 
 `a-hole-wholly-inside-its-target-ties-the-subtract-volume-bound`
 first: REACHHOLD's `the-plate-document-never-cuts-its-holes` waits on
-it, and the gallery's plate opens blank until both land. Then the
-three "ops disagree" rows (the shaft, rod − brick − slab, the cut
-torus), which are measurements before they are fixes.
+it, and the gallery's plate opens blank until both land. Then
+`rod-minus-brick-minus-slab-refuses-solids-do-not-cross`, which is a
+measurement before it is a fix.
 
 ## Ratified ground (cited, not re-litigated)
 

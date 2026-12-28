@@ -5,6 +5,7 @@ title: chart_region's interior-witness rung arranges a face's ring segments wher
 status: open
 opened: 2026-11-14
 priority: P3
+cost: M
 ---
 
 
@@ -18,3 +19,7 @@ Found by the sweep of `work/tesslane/a-rings-lift-is-placed-against-its-outer-lo
 `topo::Body::face_lift` places each ring in the outer loop's sheet, on an analytic chart or a spline one. It serves the minted read here; the derived read (`ChartRead::Derived`) has no stored rows and would need the same rule over derived images.
 
 Not measured: whether any pair the interior-witness rung is asked about holds a displaced ring.
+
+## Clean-up (2026-12-24)
+
+Priced in the tracker clean-up.

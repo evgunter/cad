@@ -6,6 +6,7 @@ status: open
 opened: 2026-10-20
 priority: P3
 design: true
+cost: M
 ---
 
 

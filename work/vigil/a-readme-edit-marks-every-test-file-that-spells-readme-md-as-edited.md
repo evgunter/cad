@@ -2,8 +2,9 @@
 id: a-readme-edit-marks-every-test-file-that-spells-readme-md-as-edited
 kind: issue
 title: check-fast-set-times reads a README edit anywhere as an edit of every test file whose string literals spell README.md
-status: open
+status: closed
 opened: 2026-12-05
+closed: 2026-12-24
 priority: P4
 cost: E
 ---
@@ -31,3 +32,7 @@ edited test over the bar; whether the row is edited is what this item
 is about. Repair shape: match a data file by its path (or by a
 literal that resolves to it from the referring file), not its
 basename.
+
+## Closed (2026-12-24, tracker clean-up): merged into `a-declared-module-name-marks-unrelated-tests-new`
+
+One lane would do both in one change. What this row asks for is carried there.

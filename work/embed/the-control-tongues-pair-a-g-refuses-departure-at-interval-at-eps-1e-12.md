@@ -5,6 +5,7 @@ title: The control tongue's pair A, G refuses Uncertified Departure at Interval 
 status: open
 opened: 2026-12-20
 priority: P2
+cost: M
 ---
 
 Found by `embed/rest-of-an-edge`'s fix pass (PR 9669) while running the

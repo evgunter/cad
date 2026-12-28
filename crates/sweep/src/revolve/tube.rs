@@ -145,7 +145,7 @@ pub enum TubeError {
     },
     /// A window or wall classification escalated. The door builds it
     /// only from the escalation of `decision`'s own decide, so `source`
-    /// carries `decision.key()`.
+    /// carries `decision.erased()`.
     Escalated {
         /// The classification that escalated.
         decision: TubeDecision,
@@ -641,7 +641,7 @@ mod tests {
         ];
         assert_eq!(cases.map(|(d, ..)| d).as_slice(), TubeDecision::ALL);
         for (decision, subject, endings) in cases {
-            for (source, text) in readings(decision.key())
+            for (source, text) in readings(decision.erased())
                 .into_iter()
                 .zip(expected(subject, endings))
             {

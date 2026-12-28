@@ -2,8 +2,9 @@
 id: a-far-circle-has-no-re-seaming-door
 kind: issue
 title: A circle has no re-seaming door (Curve3::seamed_near is None for one), so a far circle's arc is near its seam only where its mint put it there
-status: open
+status: closed
 opened: 2026-11-19
+closed: 2026-12-24
 priority: P3
 cost: M
 refs: [a-conics-point-is-evaluated-from-its-far-centre-not-its-vertex]
@@ -43,3 +44,7 @@ seam away from the arc. The circle mints were not surveyed.
 ## Moved to CONIC (2026-11-23)
 
 Moved from ONEROUND by `git mv` when that track was split on Ev's answer to PR 7523 (`work/conic/log.md`); the id and the body above are unchanged.
+
+## Closed (2026-12-24, tracker clean-up): merged into `a-far-centred-conic-born-with-a-centre-gains-nothing-from-the-anchored-form`
+
+A circle is held at its centre only, so a far circle is an instance of that row. The re-seaming door this row wanted a circle's arm of has no production caller left (`the-old-seam-doors-have-no-production-caller`).

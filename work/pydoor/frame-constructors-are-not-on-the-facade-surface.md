@@ -1,7 +1,7 @@
 ---
 id: frame-constructors-are-not-on-the-facade-surface
 kind: issue
-title: the frame constructors are reachable only as pncad::geom_core::linalg::frame::*, while Python meets them as Frame methods
+title: The frame constructors point_at and mirror_across_plane are reachable only as pncad::geom_core::linalg::frame, while Python meets them as Frame methods
 status: open
 opened: 2026-09-12
 priority: P3

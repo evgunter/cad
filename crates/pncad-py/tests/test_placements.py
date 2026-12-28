@@ -27,6 +27,7 @@ from pncad import (
     Open,
     Orientation,
     Placed,
+    Pose2Def,
     PoseDef,
     MateSense,
     RoleRead,
@@ -101,17 +102,14 @@ def die_tool_document():
     # ONE bulge-1 semicircle pole to pole, closed by its on-axis
     # diameter, revolved about the meridian's own +y through its origin
     # (the constant zero, not a written 0 m).
-    axis = (
-        (Formula.zero("length"), Formula.zero("length")),
-        Formula.turn_over(4),
-    )
+    axis = Pose2Def.moved("y")
     half_disc = (
         Open.at((0 * m, -PIP_R * m))
         .arc_to(Bulge((0 * m, PIP_R * m), 1.0))
         .line_to(Start)
     )
     ball_p = doc.insert(Node.profile(half_disc))
-    ball = doc.insert(Node.revolve(ball_p, *axis, Formula.angle_in(2.0 * math.pi, rad)))
+    ball = doc.insert(Node.revolve(ball_p, axis, Formula.angle_in(2.0 * math.pi, rad)))
     # The master ball is placed into the cube's space, its pole on the
     # cube's own frame at its origin corner: an axis mate from the
     # revolve's own axis, under the orientation that puts the

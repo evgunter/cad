@@ -2,8 +2,9 @@
 id: main-red-the-tilted-rods-other-spins-row-asks-a-periodic-view-past-its-window
 kind: issue
 title: Main red: the tilted rod's other-spins row asks a periodic chord's view past its window
-status: open
+status: closed
 opened: 2026-11-17
+closed: 2026-12-24
 priority: P2
 cost: M
 ---
@@ -90,3 +91,6 @@ rebase. On main `6003877ad8` the same row passes whole at 1e-12
 between was not named. Recorded as one more pose the class reached,
 not as a live stop. — (SSIARITH orchestrator)
 
+## Closed (2026-12-24, tracker clean-up): fixed
+
+`PeriodicNurbs3::clamped_view` (`crates/geom/src/curves/periodic_nurbs.rs`) now answers any forward span up to a period long: one outside the window is cut whole turns back and restated in the caller's parameter. That is the seating this row asks for, so its `PeriodicView(Span)` error cannot arise on these spans. `germ_tilted_rod.rs` holds all eight poses to one set of stops (`OTHER_SPINS_STOPS`) at every ε, with no pin for this error.

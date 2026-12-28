@@ -4592,6 +4592,97 @@ fn a_vertex_inside_a_sphere_a_cone_or_a_torus_is_no_tie() {
     }
 }
 
+/// **The seamed drum and a part with an edge along its seam**, one solid:
+/// the drum's wall lies on both sides of its seam, the ruling at angle 0,
+/// and the part's edge lies along the whole of it, its other two edges `b`
+/// and `c` from the foot. The two edges are tied end to end, and the vertices
+/// there. `beside` is grafted in too. Asked of the question.
+fn part_on_a_drums_seam([b, c]: [[f64; 3]; 2], beside: Option<Part>) -> Embedding {
+    let mut body = crate::test_support_fixtures::seamed_drum::<f64>(1.0, 1.0, tol());
+    let ends = |body: &Body<f64>, among: &dyn Fn(VertexKey) -> bool| {
+        [0.0, 1.0].map(|z| {
+            body.vertex_points()
+                .find(|&(v, p)| among(v) && p.equals_exactly(Point3::new(1.0, 0.0, z)))
+                .map(|(v, _)| v)
+                .expect("a vertex at the ruling's end")
+        })
+    };
+    let of_drum: Vec<VertexKey> = body.vertices.keys().collect();
+    let part = ([1.0, 0.0, 0.0], [0.0, 0.0, 1.0], b, c);
+    graft_into_the_solid(&mut body, &part_body(part), part.0);
+    let held = [
+        ends(&body, &|v| of_drum.contains(&v)),
+        ends(&body, &|v| !of_drum.contains(&v)),
+    ];
+    if let Some(beside) = beside {
+        graft_into_the_solid(&mut body, &part_body(beside), beside.0);
+    }
+    let [seam, edge] = held.map(|[foot, top]| edge_between(&body, foot, top));
+    let runs_up = |e, foot| crate::query::edge_ends(&body, e).0 == foot;
+    let turned = runs_up(seam, held[0][0]) != runs_up(edge, held[1][0]);
+    let ties = RecordTies {
+        vertices: [0, 1].map(|k| [held[0][k], held[1][k]]).to_vec(),
+        edges: vec![vec![(seam, false), (edge, turned)]],
+        ..RecordTies::default()
+    };
+    verdict_tied(&body, ties)
+}
+
+/// **A part tied to a cylinder wall's own seam is read by the wall's
+/// carrier**, which signs the part's faces off it, at the seam's ends too:
+/// the seam is one edge used twice, and both the wall's rims are full circles
+/// that start and end there. These rows hold the verdicts, and pass with
+/// `injective::present_two_sides` taken out. A part standing off the wall:
+/// embedded. Then what must not pass:
+///
+/// - a part one of whose faces stands off and whose other cuts a chord of
+///   the drum, so that it crosses the wall on one side of the ruling only,
+///   on either side, at 0.3 or at 0.02 from it;
+/// - a block through the wall beside the ruling, which shares no edge with
+///   it, on either side.
+#[test]
+fn a_wall_on_both_sides_of_a_shared_ruling_is_read_on_each() {
+    // Each edge dips, so that no face lies in the plane of a cap.
+    let off = [[0.3, -0.2, -0.1], [0.3, 0.2, -0.1]];
+    let got = part_on_a_drums_seam(off, None);
+    assert!(matches!(got, Embedding::Embedded), "standing off: {got:?}");
+    for at in [0.3_f64, 0.02, -0.02, -0.3] {
+        // Along the chord to the angle `at`, twice as far.
+        let chord = [2.0 * (at.cos() - 1.0), 2.0 * at.sin(), -0.1];
+        let legs = if at > 0.0 {
+            [off[0], chord]
+        } else {
+            [chord, off[1]]
+        };
+        let got = part_on_a_drums_seam(legs, None);
+        assert!(
+            matches!(got, Embedding::Crosses(_)),
+            "a face through the wall at {at}: {got:?}"
+        );
+    }
+    for (at, legs) in [
+        (0.1_f64, [[0.3, -0.4, -0.1], [0.3, -0.2, -0.1]]),
+        (-0.1, [[0.3, 0.2, -0.1], [0.3, 0.4, -0.1]]),
+    ] {
+        let through = (
+            [0.9 * at.cos(), 0.9 * at.sin() - 0.025, 0.4],
+            [0.2, 0.0, 0.0],
+            [0.0, 0.05, 0.0],
+            [0.0, 0.0, 0.1],
+        );
+        let got = part_on_a_drums_seam(legs, Some(through));
+        assert!(
+            matches!(got, Embedding::Crosses(_)),
+            "a block through the wall at {at}: {got:?}"
+        );
+        let got = part_on_a_drums_seam(legs, None);
+        assert!(
+            matches!(got, Embedding::Embedded),
+            "without the block at {at}: {got:?}"
+        );
+    }
+}
+
 /// The edge between `a` and `b`.
 fn edge_between(body: &Body<f64>, a: VertexKey, b: VertexKey) -> crate::EdgeKey {
     body.edges()
@@ -5872,8 +5963,11 @@ fn a_tie_reaches_the_faces_on_its_vertexs_point_key() {
 /// over the loop `block` for `0 ≤ z ≤ 1`, and the one over `filler` for
 /// `−1 ≤ z ≤ 0`, turned by `tilt` first, its shell grafted into the first's
 /// solid. The points `met` of `block` are met by `filler`'s first ones, in
-/// order. Returns the body and a record of each meeting, of the vertices
-/// and of the edges between them, stated wherever the filler's own lie.
+/// order, the corner second. A far point more than a tenth of a metre from the
+/// one it answers is met short or past: the nearer the corner of the two
+/// rests inside the other's edge. Returns the body and a record of each
+/// meeting, of the vertices and of the edges between them, stated wherever
+/// the filler's own lie.
 fn a_filled_notch(
     block: &[(f64, f64)],
     met: &[(f64, f64)],
@@ -5928,10 +6022,25 @@ fn a_filled_notch(
         })
         .collect();
     assert_eq!(on_part[1], first, "the corner");
+    let point = |v: VertexKey| {
+        let live = body.vertex_points().find(|&(w, _)| w == v);
+        live.expect("live").1
+    };
     let mut pairs: Vec<_> = on_block
         .iter()
         .zip(&on_part)
-        .map(|(&a, &b)| (crate::Cell::Vertex(a), crate::Cell::Vertex(b)))
+        .map(|(&a, &b)| {
+            if (point(a) - point(b)).norm() < 0.1 {
+                return (crate::Cell::Vertex(a), crate::Cell::Vertex(b));
+            }
+            let from_the_corner = |v: VertexKey| (point(v) - point(first)).norm();
+            let (resting, on) = if from_the_corner(a) < from_the_corner(b) {
+                (a, edge_between(&body, first, b))
+            } else {
+                (b, edge_between(&body, on_block[1], a))
+            };
+            (crate::Cell::Vertex(resting), crate::Cell::Edge(on))
+        })
         .collect();
     for i in 0..met.len() - 1 {
         pairs.push((
@@ -6060,10 +6169,53 @@ fn a_corner_filled_in_the_faces_plane_is_shared_along_both_its_edges_and_only_th
         let (body, records) = a_filled_notch(&block, &block[3..], &filler, tilt.as_ref());
         for (body, pose) in [(turned(&body), "turned"), (body, "as built")] {
             let (refused, got) = told_over(&body, 4096, &records);
+            assert!(refused, "{what}, {pose}: the records' sides refuse it");
             assert!(
-                refused && !matches!(got, Embedding::Embedded),
-                "{what}, {pose}: {refused} {got:?}"
+                !matches!(got, Embedding::Embedded),
+                "{what}, {pose}: the question embeds it"
             );
+        }
+    }
+}
+
+/// **A filler tied along part of the notch's edge is embedded, and moved
+/// over the notched face it is refused by the span's own reading**: its
+/// upright edge half the notch's and half as long again, so that the shorter
+/// edge's end rests inside the longer, at rest and in a general pose. Over
+/// the face at that end by 1.1ε, the first offset past the band, by 3ε, 30ε
+/// and `1e4ε`, the census keeps no span ([`crate::census::self_ties`]), and
+/// the question over the ties it kept does not embed the body.
+///
+/// The question decides nothing at that end: both faces' boundaries hold the
+/// resting vertex's own point there (`injective::near_one_edge`). Red where
+/// the census keeps a span whose end lies off the other edge: the body is
+/// then embedded at each offset.
+#[test]
+fn a_filler_tied_along_part_of_a_notchs_edge_is_held_there_by_the_span() {
+    let block = notched(0.0);
+    for long in [0.5, 1.5_f64] {
+        for by in [0.0, 1.1, 3.0, 30.0, 1e4] {
+            let over = by * tol().eps() * long.max(1.0);
+            let filler = [(over, long), (0.0, 0.0), (-1.3, 0.0), (-1.3, 1.0)];
+            let (body, records) = a_filled_notch(&block, &block[3..], &filler, None);
+            for (body, pose) in [(turned(&body), "turned"), (body, "as built")] {
+                let what = format!("{long} m along, over by {by}ε, {pose}");
+                let spans = crate::census::self_ties(&body, &records, false, band())
+                    .ties
+                    .spans;
+                assert_eq!(
+                    spans.len(),
+                    usize::from(by == 0.0),
+                    "{what}: the spans kept"
+                );
+                let (refused, got) = told_over(&body, 4096, &records);
+                assert_eq!(refused, by != 0.0, "{what}: the records refuse it");
+                assert_eq!(
+                    matches!(got, Embedding::Embedded),
+                    by == 0.0,
+                    "{what}: the question, {got:?}"
+                );
+            }
         }
     }
 }

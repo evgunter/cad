@@ -38,13 +38,15 @@ With both in, PR 10663's rows pass, the bodies that must refuse included.
 
 PR 10264 reaches the gate with a merge of main. Whoever makes that merge:
 
-- builds one helper for the pair "near this one edge, with its ends", which
-  both readings make for themselves today;
-- puts in it `parted_edge_by_edge`'s check that the two faces' own points at
-  each end are one point within ε. Main has no ties, so PR 10264 needs none
-  there. On the gate a record can make two edges one by name, wherever each
-  lies. No body was found that `parted_at_one_edge` certifies on a false
-  record: the check is a precaution there;
+- builds `parted_at_one_edge`'s pair by `injective::near_one_edge`, which PR
+  10663 has for its own: the pair near this one edge, with its ends, once the
+  two faces' own points at each end are decided one point within ε. The body of
+  `parted_near_one` is then `first_order` on it. Main has no ties, so PR 10264
+  needs no check there. On the gate a record can make two edges one by name,
+  wherever each lies. No body was found that `parted_at_one_edge` certifies on a
+  false record: the check is a precaution there. It asks nothing of an edge both
+  faces hold by its own key, and nothing at a cut, where the census decides the
+  span;
 - asks `parted_at_one_edge` first and `parted_edge_by_edge` after it.
 
 **One function only when a body needs pieces on a curved face.** Both cover one
