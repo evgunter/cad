@@ -1,7 +1,13 @@
-# Every test by name over 60 s on merge 6 or on main. Merge 6: this container, four tests at a time, cut at 900 s. Main: its nightly at b5f71c32d3, another machine. The two machines' own ratio, merge 6's seconds over main's: none.
+# Every test by name over 60 s on merge 6 or on main. Merge 6: this container, four tests at a time, cut at 900 s. Main: its nightly at b5f71c32d3, another machine. The two machines' own ratio, merge 6's seconds over main's: 0.86 (median of 4 tests that pass on both, over 5 s on main, with under 5% of their time in the question).
 batch	test	merge 6	seconds	main	seconds on main	ratio	questions asked	seconds in finished questions	longest
+b	sweep::all a_thin_plate_off_a_lofted_wall_settles_its_questions::a_thin_plate_off_a_lofted_wall_settles_its_questions	timeout	900	pass	36	>25.1	3	0	0
+b	sweep::all review_d2_adv_probes::d2_no_input_reaches_a_panic	timeout	900	pass	95	>9.5	2562	854	17
+b	sweep::all review_d2_adv_probes::d2_reached_variants	timeout	900	pass	168	>5.4	3168	850	17
 b	sweep::all cylinder_sphere_frame::a_ball_across_a_cylinder_wall_wider_than_the_wall	timeout	900	pass	170	>5.3	20	856	116
 a	topo::all the_fin_crown_winds_as_a_solid::every_poked_crowns_crossing_faces_are_never_read_embedded	timeout	900	timeout	1800		0	0	0
+b	sweep::all a_thin_plate_off_a_lofted_wall_settles_its_questions::a_thin_plate_wound_against_its_senses_is_refused	timeout	900	pass	43	>20.8	3	0	0
+b	sweep::all germ_sphere_torus_placements::the_spline_edge_placement_under_every_op	timeout	900	pass	90	>10.0	9	811	223
+b	sweep::all germ_torus_rods::random_rods_through_the_tube_never_answer_a_wrong_body	timeout	900	pass	421	>2.1	83	523	68
 b	sweep::all cylinder_sphere_frame::a_ball_across_a_cylinder_wall_in_two_loops_turned	timeout	900	pass	154	>5.9	29	710	151
 b	sweep::all germ_torus_components::a_drum_against_a_moved_donut_passes_the_germ_mint	timeout	900	pass	196	>4.6	17	842	346
 a	mesh::all spline_section_trims::a_ball_centred_outside_a_cylinder_wall_meshes	timeout	900	pass	47	>19.2	29	865	41
@@ -10,8 +16,12 @@ b	sweep::all germ_torus_components::two_donuts_in_general_pose_pass_the_germ_min
 a	mesh::all spline_section_trims::a_thin_rod_by_a_balls_pole_meshes	timeout	900	pass	76	>11.9	29	825	69
 b	sweep::all spline_subtract_intersect_census::every_op_of_a_spline_operand_refuses_typed_or_builds_right	timeout	900	pass	424	>2.1	170	504	48
 b	sweep::all verbs_cylcyl_r1_review_probes::every_reachable_crossing_pose_refuses_typed_or_answers_correctly	timeout	900	pass	245	>3.7	61	762	71
+b	sweep::all a_cone_with_a_ball_or_a_cone_in_every_order::a_ball_through_the_cones_apex_builds_in_every_order	timeout	900	pass	225	>4.0	16	0	0
 a	mesh::all spline_section_trims::a_cone_against_a_ball_on_its_flank_meshes	timeout	900	pass	103	>8.8	31	804	38
+b	sweep::all a_cone_with_a_ball_or_a_cone_in_every_order::a_ball_through_the_moved_cones_apex_builds_in_every_order	timeout	900	pass	339	>2.7	16	0	0
+b	sweep::all a_cone_with_a_ball_or_a_cone_in_every_order::a_rod_or_a_cone_through_the_cones_apex_builds_in_every_order	timeout	900	pass	137	>6.6	8	0	0
 a	mesh::all quadric_pair_sections::a_ball_against_a_donut_turned_a_quarter_builds_in_both_orders	timeout	900	pass	124	>7.3	3	0	0
+b	sweep::all a_cone_cap_whose_rim_overruns_its_crossing_is_refused::a_cap_is_described_on_the_cone_only_where_its_rim_ends_at_the_crossings	timeout	900	pass	5	>195.0	4	0	0
 a	mesh::all spline_section_trims::a_cone_against_a_tilted_rod_meshes	pass	819	pass	157	5.2	38	750	44
 a	mesh::all spline_section_trims::a_ball_centred_inside_a_cylinder_wall_meshes	pass	740	pass	71	10.5	33	708	45
 a	mesh::all quadric_pair_sections::a_ball_and_a_rod_against_a_donut_build_on_periodic_loops	pass	733	pass	155	4.7	15	668	119
@@ -22,22 +32,114 @@ a	mesh::all reach_probes::crossing_rods_mesh_manifold	pass	646	pass	55	11.7	18	6
 a	mesh::all spline_section_trims::a_thin_rod_round_a_balls_pole_meshes	fail	610	pass	94		17	588	66
 b	sweep::all verbs_germarms2::the_fenced_poses_keep_their_own_outcomes	pass	608	pass	117	5.2	34	554	120
 a	mesh::all spline_section_trims::a_turned_ball_against_a_cylinder_meshes_on_a_loop_round_its_pole_axis	pass	590	pass	56	10.5	33	561	25
+b	sweep::all rim_star_nodes::a_trace_between_two_edges_in_one_sector_answers_as_seams_off	fail	521	pass	1		70	520	45
 b	sweep::all cylinder_sphere_frame::a_ball_across_a_cylinder_wall_in_two_loops	pass	513	pass	90	5.7	30	460	85
+b	sweep::all rim_star_nodes::a_seam_near_a_node_beside_a_rim_answers_alike_in_either_order	fail	460	pass	3		407	456	45
+b	sweep::all germ_plane_torus_frame::a_general_pose_builds_to_its_volume	fail	432	pass	433		24	350	100
 b	sweep::all a_closed_conic_in_the_partners_face::a_tube_through_a_ball_across_its_wrap_edge_builds_every_op	pass	399	pass	93	4.3	30	345	44
+b	sweep::all cylinder_sphere_frame::a_ball_across_a_cylinder_wall_centre_outside	pass	398	pass	35	11.3	28	376	40
+b	sweep::all a_cone_with_a_ball_or_a_cone_in_every_order::a_cone_and_a_ball_off_its_axis_build_in_every_order	pass	381	pass	109	3.5	16	291	30
+b	sweep::all germ_sphere_no_crossings::a_ball_scraping_the_tube_builds_through_a_cut_in	pass	367	pass	62	6.0	11	332	51
+b	sweep::all a_profile_touching_its_axis_twice_revolves::a_line_refused_without_building_is_refused_by_the_build	pass	358	not in the nightly			37	358	199
+b	sweep::all cylinder_sphere_frame::a_brick_into_the_chorded_cap_combines_with_a_result_holding_it	pass	348	pass	48	7.3	17	330	88
+b	sweep::all a_torus_wall_corner_against_its_cutting_plane::the_fat_one_face_ring_holds_its_corner_bars_at_its_vertex_in_every_pose	pass	323	pass	152	2.1	56	126	7
+b	sweep::all ellipse_torus::a_torus_crossing_the_rim_builds_every_op	fail	322	pass	55		12	302	151
+b	sweep::all cylinder_sphere_frame::a_ball_across_a_cylinder_wall_centre_on_the_wall	pass	316	pass	76	4.1	28	292	37
+b	sweep::all mass_props_are_thread_count_invariant::the_walk_matches_the_serial_walk_at_one_and_four_threads	pass	314	pass	130	2.4	54	8	1
+b	sweep::all cylinder_sphere_frame::a_ball_across_a_cylinder_wall_centre_inside	pass	308	pass	68	4.6	28	283	48
+b	sweep::all the_door_reads_seam_regions_as_tier_3_does::the_door_names_the_flipped_face_tier_3_names_against_the_stub	pass	307	pass	55	5.6	30	270	46
 b	sweep::all verbs_germarms2::a_rod_through_a_drum_wall_builds_at_its_sliced_volume	pass	305	pass	73	4.2	20	271	44
 a	topo::all a_vertex_read_again_classes_every_edge::partners_along_the_face_build_sound_against_the_germ	fail	290	pass	137		6800	198	43
+b	sweep::all a_lune_on_a_cap_reads_at_its_width::a_lune_within_the_band_refuses_narrow_in_the_cells_that_keep_it	fail	289	pass	1		7	289	288
+b	sweep::all verbs_cylsph_opening::a_torus_operand_passes_the_pair_gate_and_builds	fail	289	pass	31		4	273	273
+b	sweep::all verbs_cylsph_opening::a_transversal_pose_builds_in_both_poses	pass	278	pass	41	6.8	14	258	73
+b	sweep::all germ_radial_hole::a_radial_hole_through_the_tube_builds_at_its_volume	pass	276	pass	62	4.5	9	246	92
 b	sweep::all cylinder_sphere_frame::a_ball_across_a_cylinder_wall_turned_chart	pass	272	pass	59	4.6	29	248	25
+b	sweep::all cylinder_sphere_frame::a_ball_across_a_cylinder_wall_r_0_1_across_the_rim	fail	249	pass	36		12	239	45
+b	sweep::all spline_spiric_operands::no_spline_or_spiric_operand_builds_wrong	pass	249	pass	22	11.2	92	236	45
+b	sweep::all germ_torus_components::a_ball_round_the_donuts_axis_passes_the_germ_mint	pass	238	pass	43	5.5	6	220	112
+b	sweep::all self_intersection_proves_injectivity::a_splits_section_is_one_ellipse_through_the_wall_and_one_or_two_arcs_through_a_cap	pass	237	pass	16	15.1	4608	211	1
 a	mesh::all reach_probes::a_sphere_face_bounded_by_a_spline_section_meshes	pass	237	pass	20	12.1	13	227	34
+b	sweep::all a_near_right_angle_drum_pair::the_filed_turn_builds_at_its_sliced_volume_at_the_default_band	pass	230	pass	38	6.1	12	213	60
+b	sweep::all the_door_reads_seam_regions_as_tier_3_does::the_door_names_the_flipped_face_tier_3_names_the_tilted_ball_against_the_turned_rod	pass	229	pass	43	5.3	27	197	65
+b	sweep::all germ_plane_torus_frame::a_band_pose_under_the_tubes_top_reaches_the_donuts_door	fail	228	pass	2		16	228	49
+b	sweep::all the_door_reads_seam_regions_as_tier_3_does::the_door_names_the_flipped_face_tier_3_names_against_the_rod	pass	224	pass	69	3.3	32	195	69
+b	sweep::all review_6020_seam_probes::review_6020_seam_poses	pass	222	pass	27	8.2	944	203	1
+b	sweep::all germ_sphere_torus_placements::the_rings_solid_is_embedded_through_its_sections_join	pass	216	pass	24	8.9	5	106	106
 a	mesh::all quadric_pair_sections::a_loops_edges_read_simple_knots_at_every_scale	pass	213	pass	37	5.7	15	196	82
+b	sweep::all a_cylinder_through_a_hole_tangent_to_its_wall::a_cylinder_through_a_hole_tangent_to_its_wall_by_pose	fail	209	pass	5		11	209	209
+b	sweep::all a_cylinder_through_a_hole_tangent_to_its_wall::a_cylinder_through_a_hole_tangent_to_its_wall_turned	fail	206	pass	2		11	206	206
+b	sweep::all reach_split_gate_azimuth::every_cut_clear_of_a_partial_turn_sphere_face_splits	fail	203	pass	32		3170	178	1
+b	sweep::all the_door_reads_seam_regions_as_tier_3_does::the_door_names_the_flipped_face_tier_3_names_the_unit_ball_against_the_turned_rod	pass	196	pass	73	2.7	27	162	52
+b	sweep::all a_cylinder_through_a_hole_tangent_to_its_wall::a_cylinder_through_a_hole_tangent_to_its_wall_beside_other_holes	fail	192	pass	1		10	192	192
+b	sweep::all section_end_poses::the_torus_square_lever_off_its_centre_builds_at_its_volumes	pass	181	pass	30	6.0	6	160	96
+b	sweep::all rim_star_nodes::the_square_mouth_and_the_foot_against_a_foot_and_an_oblique_cap_build	fail	179	pass	4		40	178	71
+b	sweep::all cylinder_sphere_frame::a_ball_across_a_cylinder_wall_r_0_2_across_the_rim	fail	178	pass	38		12	168	32
 a	mesh::all quadric_pair_sections::two_rods_crossing_build_and_mesh	pass	175	pass	100	1.8	10	149	28
+b	sweep::all germ_plane_torus_frame::the_donuts_corner_bar_builds_at_its_end_squares	fail	173	pass	29		10	135	29
+b	sweep::all germ_sphere_no_crossings::a_ball_against_a_cone_face_is_the_section_passs	pass	171	pass	43	4.0	14	148	33
 b	sweep::all a_near_right_angle_drum_pair::a_turn_a_microradian_short_of_square_builds_at_its_sliced_volume	pass	168	pass	53	3.2	12	154	40
+b	sweep::all a_cone_with_a_ball_or_a_cone_in_every_order::two_cones_in_general_pose_build_in_every_order	pass	162	pass	75	2.2	10	114	28
+b	sweep::all review_arm_vs_reach_probes::review_curved_plate	pass	160	pass	2	88.1	158	159	22
 a	mesh::all quadric_pair_sections::a_ball_across_a_cylinder_wall_builds_on_one_loop_and_its_arcs_rejoin	pass	158	pass	35	4.5	9	142	29
+b	sweep::all spline_spiric_operands::a_slab_through_the_lofted_cylinders_wall::b_meet_o_and_b_less_o	pass	147	pass	19	7.6	7	132	60
+b	sweep::all section_end_poses::a_torus_section_read_square_refuses_as_the_inputs_and_its_lever_builds	pass	146	pass	54	2.7	24	127	64
+b	sweep::all bisector_nodes::a_bores_steep_mouth_through_the_nodes_builds	fail	144	pass	1		15	143	70
 a	mesh::all quadric_pair_sections::a_loop_with_no_site_takes_one_from_a_cut_in	pass	139	pass	24	5.8	10	123	24
 a	mesh::all one_division::the_cells_that_fold_under_the_division_alone_mesh_at_mains_count	pass	137	pass	0	276.0	30	137	15
+b	sweep::all spline_subtract_intersect_census::a_slab_through_the_lofted_cylinders_wall::b_meet_o_and_b_less_o	pass	133	pass	39	3.4	19	119	48
 a	mesh chords::tests::near_a_cones_apex_the_count_does_not_grow_as_the_distance_shrinks	pass	130	pass	14	9.0	8	123	104
 b	sweep::all a_cone_apex_meets_a_vertex::two_cones_through_one_apex_build_across_the_pose_families	fail	128	pass	46		11	127	82
+b	sweep::all germ_plane_torus_spiric::the_one_face_and_seamed_tori_s_spiric_poses_answer_as_the_donuts	pass	127	pass	31	4.1	436	108	1
+b	sweep::all torus_doors_join::a_rod_inside_the_tubes_shadow_builds_at_its_volume	pass	126	pass	9	13.9	5	120	120
+b	sweep::all rim_star_nodes::a_rod_of_two_pieces_through_the_nodes_builds_or_refuses_by_name	fail	121	pass	4		49	121	56
+b	sweep::all a_tube_over_a_box_leaves_no_reading_undecided::a_bend_decides_at_sym_at_a_micron	fail	118	pass	2		1	111	111
 a	topo::all a_vertex_read_again_classes_every_edge::every_edge_a_vertex_read_again_reads_is_classed_against_the_germ	pass	117	pass	19	6.0	4500	90	0
+b	sweep::all spline_spiric_operands::a_slab_through_the_lofted_cylinders_wall::o_less_b	pass	114	pass	19	6.1	5	105	53
+b	sweep::all a_tube_over_a_box_leaves_no_reading_undecided::a_bend_decides_at_sym_at_ten_microns	fail	111	pass	1		1	104	104
+b	sweep::all verbs_cylsph_opening::a_flipped_curved_face_of_the_transversal_difference_is_refused	pass	108	pass	17	6.4	5	100	100
+b	sweep::all a_crossings_path_cut_in_is_made_only_where_its_closing_is_total::a_loops_cut_beside_a_first_pass_section_builds	pass	104	pass	56	1.9	20	76	18
+b	sweep::all spline_spiric_operands::a_slab_through_the_lofted_cylinders_wall::b_union_o	pass	103	pass	13	7.7	5	94	47
+b	sweep::all bisector_nodes::a_seam_builds_from_twice_root_band_off_a_node	pass	102	pass	2	63.3	56	101	8
+b	sweep::all a_split_through_a_wrap_edges_vertex::a_boolean_tangent_to_a_holes_rim_at_a_vertex_builds_sound	fail	101	pass	1		90	100	23
+b	sweep::all a_split_through_a_wrap_edges_vertex::a_boolean_through_a_strut_vertex_keeps_one_face_where_the_piece_goes_round	fail	100	pass	2		685	95	1
+b	sweep::all encl_curved_loft_shell::shelling_the_curved_loft_builds_or_refuses_at_a_walls_fit	fail	98	not in the nightly			2	0	0
+b	sweep::all germ_interior_oval::the_corner_bar_builds_its_lenses	fail	97	pass	25		8	75	24
+b	sweep::all spline_subtract_intersect_census::a_slab_through_the_lofted_cylinders_wall::o_less_b	pass	97	pass	29	3.4	17	90	51
+b	sweep::all tang_circle_cylinder::a_tilted_rod_through_a_rim_builds_at_its_sliced_volume	fail	97	pass	16		7	90	64
+b	sweep::all a_plane_nearly_through_a_torus_axis_cuts_it_at_any_face_size::a_plane_nearly_through_a_torus_axis_cuts_it_at_any_face_size	pass	96	pass	18	5.2	8	89	89
+b	sweep::all a_rod_crossing_a_cones_side_at_a_tangency::a_narrow_cone_crossing_the_cones_side_builds_with_k_second	fail	96	pass	226		8	34	12
+b	sweep::all germ_plane_torus_chord::a_comb_across_a_torus_of_one_face_pair_builds_its_true_body	pass	96	pass	18	5.4	858	82	1
+b	sweep::all bisector_nodes::an_oblique_seam_near_a_node_builds	pass	90	pass	1	74.9	56	89	7
+b	sweep::all spline_spiric_operands::a_slab_through_the_lofted_cylinders_wall::o_union_b	pass	90	pass	14	6.5	5	79	48
+b	sweep::all review_6020_seam_probes::review_6020_boolean_seam_poses	pass	89	pass	2	37.9	76	87	46
 a	topo::all a_vertex_read_by_two_sector_passes::every_scene_builds_sound_or_refuses_typed_at_every_pose	pass	88	pass	31	2.8	3080	56	0
 a	topo boolean::refusal_routes::offer_rows::every_offered_tolerance_passes_just_below_it	pass	88	pass	1	139.1	160	97	46
+b	sweep::all spline_subtract_intersect_census::a_slab_through_the_lofted_cylinders_wall::b_union_o	pass	87	pass	18	4.8	17	77	48
+b	sweep::all a_rod_crossing_a_cones_side_at_a_tangency::a_narrow_cone_crossing_the_cones_side_builds_with_k_first	fail	87	pass	183		6	25	14
+b	sweep::all rim_star_nodes::a_rods_steep_end_through_the_nodes_builds	fail	81	pass	3		17	81	38
 b	sweep::all a_closed_conic_in_the_partners_face::ellipse_rims_tangent_outside_build_every_op	fail	81	pass	59		176	66	31
+b	sweep::all a_pins_gate_decides_over_a_box::a_pin_through_a_cube_over_a_box_on_its_radius_and_height	fail	80	pass	1		1	79	79
+b	sweep::all join_pierce_runs_sweep::a_near_tangent_two_run_pierce_builds_with_edges_in_band_only_at_its_copies	pass	78	pass	0	1224.3	7	78	40
+b	sweep::all spline_subtract_intersect_census::a_slab_through_the_lofted_cylinders_wall::o_union_b	pass	76	pass	22	3.4	17	68	41
+b	sweep::all near_tangent_census_edge_face_lane::the_edge_face_lane_escalates_no_proxy_on_the_near_tangent_poses	pass	76	pass	0	448.4	20	76	40
 a	mesh::all reach_probes::ringed_curved_faces_that_still_refuse_answer_by_cause	pass	74	pass	3	21.3	112	72	12
+b	sweep::all mass_props_are_thread_count_invariant::the_session_blocks_bodies_contradict_nothing	pass	74	pass	73	1.0	2	0	0
+b	sweep::all a_rod_down_the_donuts_tube_answers_its_chord_integral::a_rod_down_the_tubes_inner_side_answers_each_volume_its_chord_integral_does	fail	74	pass	17		8	42	18
+b	sweep::all a_split_through_a_wrap_edges_vertex::a_split_through_a_strut_vertex_keeps_one_face_where_the_piece_goes_round	pass	73	pass	2	45.0	532	70	1
+b	sweep::all torus_doors_join::a_rod_across_the_outer_equator_builds_at_its_volume	pass	72	pass	14	5.1	5	66	66
+b	sweep::all a_rod_crossing_a_cones_side_at_a_tangency::a_rod_turned_in_the_tangent_plane_builds_in_every_order	fail	70	pass	494		8	24	13
+b	sweep::all torus_doors_join::a_rod_across_the_inner_bound_builds_at_its_volume	pass	68	pass	8	8.7	5	64	63
+b	sweep::all a_tube_over_a_box_leaves_no_reading_undecided::a_turned_pins_rim_runs_decide_over_its_radius	fail	68	pass	1		1	64	64
+b	sweep::all encl_curved_loft_shell::a_moved_curved_fitted_cap_builds_where_its_fit_certifies	fail	66	pass	33		1	53	53
+b	sweep::all rim_star_nodes::a_rod_on_a_steep_slab_through_the_nodes_builds	fail	65	pass	3		18	65	60
+b	sweep::all a_rod_crossing_a_cones_side_at_a_tangency::a_rod_near_the_generator_builds_in_every_order	fail	65	pass	289		8	21	13
+b	sweep::all review_arm_vs_reach_probes::review_curved	pass	64	pass	6	10.1	973	58	15
+b	sweep::all torus_region_probe::random_queries_read_the_truth	pass	63	pass	5	12.7	153	59	3
+b	sweep::all germ_torus_doors::subtract_and_intersect_reach_the_doors_union_does	fail	62	pass	24		11	27	14
+b	sweep::all verbs_cylsph_opening::a_flipped_curved_face_of_the_transversal_union_is_refused	pass	61	pass	15	4.0	5	52	52
+b	sweep::all a_rod_crossing_a_cones_side_at_a_tangency::a_moved_turned_rod_crossing_a_moved_cones_side_builds_in_every_order	fail	60	pass	309		8	16	8
+b	sweep::all a_rod_crossing_a_cones_side_at_a_tangency::a_moved_rod_crossing_a_moved_cones_side_builds_in_every_order	fail	60	pass	355		8	18	10
+b	sweep::all a_rod_crossing_a_cones_side_at_a_tangency::a_rod_crossing_a_cones_side_builds_in_every_order	fail	54	pass	319		8	14	7
+b	sweep::all self_intersection_proves_injectivity::a_narrow_sector_of_a_thin_rod_holds_cheaply_as_built_and_holds_turned	fail	31	pass	344		76	3	0
+b	sweep::all sheets_part_on_slanted_rims::no_body_at_the_crossing_rims_is_told_it_crosses	fail	17	pass	594		17	16	16
