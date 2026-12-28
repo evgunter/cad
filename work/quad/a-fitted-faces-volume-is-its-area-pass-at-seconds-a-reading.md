@@ -32,8 +32,8 @@ Release, a 4-core cloud container, one run each.
   at ε 1e-6, and 0.28 to 0.37 s at 1e-9 (131 and 197 points along).
 
 A blend's fillet is rational, and is read by the high-order rule
-(`props/quad/ellipse.rs`): 0.43 s at 257 × 3 points, where the grid took
-9.7 s.
+(`props/quad/ellipse.rs`): 1,162 readings at 257 × 3 points, in about a
+twenty-fifth of the time that the grid took.
 
 ## Owed
 
