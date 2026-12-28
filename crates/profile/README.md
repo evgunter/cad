@@ -425,7 +425,9 @@ turn over a lever of its own.
   they are the circle's. The leg's vertices keep the slopes they were
   drawn with.
 - **A replay takes the form from the record.** A recorded ellipse arc is
-  kept with nothing asked. A recorded circle's arc has to stand in over the
+  kept with nothing asked. So the choice that kept it leaves nothing on the
+  log either (audit row F103), and a box is compared with its witness by
+  what both decide. A recorded circle's arc has to stand in over the
   whole box, or the replay refuses at the segment's shape. *Not yet:* a body
   built where the ellipse is a circle cannot have its slider's whole range
   checked

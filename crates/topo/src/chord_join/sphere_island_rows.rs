@@ -704,7 +704,7 @@ fn a_winding_no_path_decides_escalates_with_the_first_reading() {
         let mut arcs = run_loop_arcs(
             &body,
             face,
-            (&surface, &crate::ring_path::Carrier::Quadric(quadric)),
+            (&surface, &RingWall::of(&surface).unwrap()),
             &[h],
             band(),
         )

@@ -846,6 +846,7 @@ pub(crate) fn placed_between<N: geom_core::decision::Names, T: Decide>(
                         hi: lo.max(hi),
                         speed_hi,
                     },
+                    bracket: true,
                 }),
             })
         }
@@ -889,6 +890,9 @@ pub(crate) struct Left {
     /// apart in the window only by a cut decided on the other side, and there is
     /// none. `None` where that is not shown.
     side: Option<Sign>,
+    /// Whether the window is open brackets and nothing else
+    /// ([`Self::bracketed`]).
+    brackets: bool,
 }
 
 impl Left {
@@ -900,7 +904,11 @@ impl Left {
 
     /// What a refusal rests on, and no side.
     pub(crate) fn open(open: Wanting) -> Self {
-        Self { open, side: None }
+        Self {
+            open,
+            side: None,
+            brackets: false,
+        }
     }
 
     /// One window over what two held: a side only where both keep to it.
@@ -908,6 +916,7 @@ impl Left {
         Self {
             open: self.open.then(later.open),
             side: self.side.filter(|_| self.side == later.side),
+            brackets: self.brackets && later.brackets,
         }
     }
 
@@ -921,6 +930,15 @@ impl Left {
     pub(crate) const fn keeping(self, side: Sign) -> Self {
         Self {
             side: Some(side),
+            ..self
+        }
+    }
+
+    /// These readings, in a window that is open brackets and nothing else.
+    #[cfg(test)]
+    pub(crate) const fn of_brackets(self) -> Self {
+        Self {
+            brackets: true,
             ..self
         }
     }
@@ -940,6 +958,30 @@ impl Left {
     /// A refusal on the window: what it left undecided goes on the record.
     pub(crate) fn rests(self) {
         let _ = self.open.rests();
+    }
+
+    /// **What a window of brackets rests on**, for a reader that asks where the
+    /// roots lie and may answer it of the whole window.
+    ///
+    /// Such an answer does not rest on these readings. An open bracket
+    /// ([`placed_between`]) is a box's: its two ends are read on opposite sides
+    /// of the surface at every member, on a stretch that holds one root. So each
+    /// member's root is in the window, and what is so of the whole window is so
+    /// of each. A closed one, `f64`'s, does not enclose its root, and is none.
+    /// Nor is a window made any other way: a root's slack, two windows joined
+    /// of which one is no bracket, or one that took a meeting in. A bracket
+    /// between two extremes that the pose read (`Walked::between`) leaves its
+    /// readings on the record as it is made, and comes here as none.
+    ///
+    /// # Errors
+    ///
+    /// The window back, where it is of any other kind.
+    pub(crate) fn bracketed(self) -> Result<Wanting, Self> {
+        if self.brackets {
+            Ok(self.open)
+        } else {
+            Err(self)
+        }
     }
 
     /// **A reader steps over the window and answers that the curve leaves
@@ -1004,7 +1046,7 @@ struct Walk<T> {
 /// residual is claimed at either, so the two are no bracket for a store to
 /// read again, though they are held as one's two scalars.
 ///
-/// Two readings make one, and which it was is not kept:
+/// Two readings make one:
 /// - a walk's slack meter refused the root ([`RootSlack`]): the two are its
 ///   slack away each side. They are not clipped to the walk's piece, so
 ///   past the piece's ends they may hold roots of `F` that other pieces
@@ -1014,11 +1056,14 @@ struct Walk<T> {
 ///   conic's two extremes): the two are that bracket's ends.
 ///
 /// Only those make one: that the root lies there is their own proof, which
-/// a reader of the two scalars cannot make again.
+/// a reader of the two scalars cannot make again. Which of them it was is kept
+/// for the window over it alone ([`Left::bracketed`]).
 #[derive(Clone, Copy, Debug, geom_core::MapScalar)]
 pub struct Located<T> {
     root: T,
     within: Bisected<T>,
+    /// Whether the two are an open bracket's ends.
+    bracket: bool,
 }
 
 #[cfg(test)]
@@ -1028,6 +1073,7 @@ impl Located<f64> {
         Self {
             root,
             within: Bisected::stated(root - slack, root + slack, 1.0),
+            bracket: false,
         }
     }
 }
@@ -1525,6 +1571,7 @@ fn walk_the_turn<N: geom_core::decision::Names, T: Decide>(
                                     hi: root + slack,
                                     speed_hi,
                                 },
+                                bracket: false,
                             }),
                             Unsettled::Meter {
                                 row: meter.row.predicate(),
@@ -1657,7 +1704,11 @@ fn walk_the_turn<N: geom_core::decision::Names, T: Decide>(
                     window: located.map_or((l - moved, r - moved), |w| w.ends()),
                     why,
                     located,
-                    left: Left { open, side },
+                    left: Left {
+                        open,
+                        side,
+                        brackets: located.is_some_and(|root| root.bracket),
+                    },
                 });
                 Step::Settled
             }

@@ -1257,6 +1257,7 @@ fn one_site_segments<T: crate::props::AtRestPolicy>(
                     if matches!(
                         keyed_surface(body, f).1.kind(),
                         geom::SurfaceKind::Cylinder
+                            | geom::SurfaceKind::EllipticCylinder
                             | geom::SurfaceKind::Cone
                             | geom::SurfaceKind::Torus
                     ) {
@@ -4545,11 +4546,11 @@ fn choose_roles<T: crate::props::AtRestPolicy>(
         },
         RingClosure::Chord => match (
             face_outward_normal(body, face),
-            crate::ring_path::Carrier::of(surface()),
+            crate::chord_join::reads_loop_side(surface()),
         ) {
             (Some(normal), _) => RingFace::Plane(normal.vec()),
-            (None, Some(_)) => RingFace::Carried,
-            (None, None) => {
+            (None, true) => RingFace::Carried,
+            (None, false) => {
                 return Err(BooleanError::CurvedBooleanUnsupported {
                     operand,
                     face,

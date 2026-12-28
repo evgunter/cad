@@ -176,6 +176,8 @@ pub mod stated_curve;
 pub mod tangent;
 pub mod variety;
 pub mod wall_touch;
+#[cfg(test)]
+mod wide_weight_rows;
 pub mod within_band;
 
 pub use carrier_eq::CarrierEqRead;
@@ -255,7 +257,10 @@ pub use edge_wedge::{
     Bend, Change, ChangeKind, EdgeEnd, SideImage, WedgeClass, WedgeRefusal, WedgeVerdict,
     WedgeWalk, edge_wedge_over, edge_wedge_over_as, rim_routing_wedge, touches_throughout,
 };
-pub use elliptic_wall::{PlaneEllipticSection, RoundWall, plane_elliptic_section};
+pub use elliptic_wall::{
+    PlaneEllipticSection, RoundWall, bend_radius_about, oblique_section, plane_elliptic_section,
+    round_section,
+};
 pub use enters::EntersRead;
 pub use enters::{
     ENTERS_MATERIAL_ROWS, EntersMaterial, LeverEscalation, LeverRung, NormalAlignment,
