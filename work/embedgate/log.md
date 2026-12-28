@@ -2801,3 +2801,5 @@ Since main asks an edge's rest at `f64` (PR 10220), bodies that finish on the ga
 2026-12-28 11:45Z **PR 12022 merged** (the cause of the rests beside a cone's apex, in EMBED's rows).
 
 2026-12-28 11:54Z **PR 10264's final head read** (8d7a01b9fb3): topo's fast set 7,413 of 7,413 at three ε, the half rod's body needs it, no body lost. It merges on its hosted run. Three cone rows red on main at 1e-6 or 1.37e-12 are to be put on file for EMBEDCONE where they aren't.
+
+2026-12-28 11:58Z **PR 12023** (tracker, a cone row whose pins are behind) merges on its lint. **PR 10612's mended head read** (3afd4900265), merges on its hosted run. **The false `Crosses`**: the verifier drops a witness only where the face is its whole patch (`Enclosure::joins`, `one_patch`), so a trimmed face's two neighbours pass as a crossing. The mend asks it of any one face; it withdraws a witness and certifies nothing. The code is main's, so the body is asked there first: if main says `Crosses` too, the mend is its own PR into main.
