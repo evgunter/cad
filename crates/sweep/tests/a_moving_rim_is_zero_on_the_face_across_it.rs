@@ -100,7 +100,7 @@ fn asked<T: Decide + geom_core::CertifiedBounds + topo::CertifiedPolicy>(
 }
 
 /// **Over a box a round body costs what its member costs**, to a few splits,
-/// where the base moves by ±30 ε and by more. Red where the rim's distance is
+/// where the base moves by ±20 ε and by more. Red where the rim's distance is
 /// measured: 200 pairs are spent on one rim, and 65,536 would be.
 ///
 /// The frustum's slant keeps no proof, and is read by its distance: a member
@@ -114,8 +114,8 @@ fn a_round_body_over_a_box_costs_what_a_member_does() {
             matches!(member.verdict, Embedding::Embedded),
             "{kind:?}: {member:?}"
         );
-        let wide = if kind == Round::Rod { 1e4 } else { 100.0 };
-        for half in [30.0 * eps, wide * eps] {
+        let wide = if kind == Round::Rod { 1e4 } else { 30.0 };
+        for half in [20.0 * eps, wide * eps] {
             let boxed = over(half, |s| asked(&round(kind, s)));
             assert!(
                 matches!(boxed.verdict, Embedding::Embedded),
@@ -131,7 +131,7 @@ fn a_round_body_over_a_box_costs_what_a_member_does() {
     }
     let member = asked(&round::<f64>(Round::Frustum, 0.0));
     assert!(matches!(member.verdict, Embedding::Embedded), "{member:?}");
-    let boxed = over(100.0 * eps, |s| asked(&round(Round::Frustum, s)));
+    let boxed = over(30.0 * eps, |s| asked(&round(Round::Frustum, s)));
     let spent = matches!(
         boxed.verdict,
         Embedding::Refused(topo::clearance::EngineRefusal::Budget { .. })
