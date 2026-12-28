@@ -52,9 +52,10 @@ impl<T: geom_core::Real> Default for SelfTies<T> {
 ///   whole link for one material ([`super::sweep_self_touch_points`]),
 ///   the reading the discovery direction makes at a self-touch, and a
 ///   point whose sides cross or do not read refuses there. Two edges that
-///   leave the two vertices along one ray and are decided apart one order
-///   down are kept as a tie of the point ([`crate::tied_vertex::ties_across`]);
-///   one that does not decide is not kept, and refuses nothing here.
+///   leave two such vertices, tied or on one key, along one ray and are
+///   decided apart one order down are kept as a tie of the point
+///   ([`crate::tied_vertex::ties_across`]); one that does not decide is not
+///   kept, and refuses nothing here.
 /// - **Two line edges** a record ties, whose ends are one vertex, one
 ///   point key or two vertices a record ties, at both ends, are one
 ///   shared edge: the segment. So are two edges along one curve that run
@@ -817,13 +818,7 @@ fn tied_point_sides<T: crate::props::AtRestPolicy>(
     touches: &[(VertexKey, crate::link::TouchRay<T>)],
     band: Band,
 ) -> Vec<ValidationError> {
-    let mut on_key: std::collections::BTreeMap<_, usize> = std::collections::BTreeMap::new();
-    for (v, vertex) in body.vertices() {
-        if let Some(s) = super::census_entity_solid(body, crate::entity::EntityId::Vertex(v)) {
-            *on_key.entry((s, vertex.point)).or_default() += 1;
-        }
-    }
-    if records.is_empty() && on_key.values().all(|&n| n < 2) {
+    if records.is_empty() && crate::clearance::vertex_classes(body, &[]).is_empty() {
         return Vec::new();
     }
     let geo = super::snapshot(body);

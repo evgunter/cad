@@ -23,3 +23,7 @@ No depth reads it. What the question owes here is in DESIGN `[topology.tiers]`, 
 ## Next
 
 Decide what reads the cells beside a vertex shared alone that do not hold it, where the two faces are within the band of each other. `a-pair-sharing-a-vertex-alone-routed-to-the-certificate-cannot-be-told-a-touch-away-from-it` is the neighbouring row: its pairs meet, these do not.
+
+## Read 2026-12-28
+
+On main (`7433b5c4e8`) this body builds or escalates typed in every member order at 1e-9, 1e-6 and 1.37e-12, with no `Departure`: PR 10395 frees it. With that PR's reading off, the same four orders refuse again at step 1. The gate does not hold PR 10395 yet, so this row waits for the next merge of main and for nothing else. Close it when the test passes there.

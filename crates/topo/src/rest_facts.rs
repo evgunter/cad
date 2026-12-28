@@ -87,8 +87,9 @@ impl EdgeClass {
 
 /// **Two sides that leave a vertex along one ray, decided apart one
 /// order down**: the vertex analogue of [`EdgeClass::End`]. The two may
-/// leave two vertices that a contact record makes one, up to the band apart
-/// ([`crate::tied_vertex`], "Across a record"); [`Tier3Facts::ties`] hands
+/// leave two vertices that the body holds as one, on one point key or by a
+/// contact record, up to the band apart
+/// ([`crate::tied_vertex`], "Across two vertices"); [`Tier3Facts::ties`] hands
 /// out only those of one vertex. The second
 /// side stands past the first toward [`Self::across`] by
 /// `κ_rel·s²/2` at a distance `s` along [`Self::ray`], that sagitta
@@ -384,6 +385,10 @@ pub struct Tier3Facts<T: geom_core::Real> {
 /// Derived at each finish from the records it confirmed; the records store
 /// no witness, and the one point kept here, a meeting's, is the confirm's
 /// own reading of the record's cells.
+///
+/// One field holds ties no record need have made ([`Self::across`]): of two
+/// vertices on one point key, which the question reads as one as it reads two
+/// that a record ties.
 #[derive(Clone, Debug)]
 pub(crate) struct RecordTies<T: geom_core::Real> {
     pub(crate) vertices: Vec<[VertexKey; 2]>,
@@ -420,8 +425,10 @@ pub(crate) struct RecordTies<T: geom_core::Real> {
     /// [`TiePoint::Meeting`] by its place here
     /// (`clearance::PointTies::cuts`).
     pub(crate) meetings: Vec<MeetingTie<T>>,
-    /// **The sides that leave two vertices of [`Self::vertices`] along one
-    /// ray, decided apart one order down** ([`crate::tied_vertex::ties_across`]):
+    /// **The sides that leave two vertices the question reads as one along
+    /// one ray, decided apart one order down**
+    /// ([`crate::tied_vertex::ties_across`]): two of [`Self::vertices`], or
+    /// two on one point key with no record. It is
     /// what [`Tier3Facts::ties`] keeps of one vertex's sides, kept under
     /// each of the two. The two are one shared vertex to the question, so
     /// it reads both alike.
@@ -529,7 +536,9 @@ impl<T: geom_core::Real> RecordTies<T> {
             meetings,
             touches,
             edge_touches,
-            // Of the vertices `vertices` ties, whose faces it names.
+            // Of vertices a record ties, whose faces `vertices` names, or of
+            // vertices on one point key, which no record reaches: a face
+            // with such a tie is matched by no carry (`FaceFacts::same_as`).
             across: _,
             // Of the vertices and edges `on_edges` ties.
             feet: _,
@@ -1338,7 +1347,7 @@ impl<T: geom_core::Real> Tier3Facts<T> {
 
     /// The ties between `vertex`'s own sides: empty where no two of them
     /// leave it along one ray. A tie between one of its sides and one at
-    /// another vertex, which a contact record makes one with it, is not among
+    /// another vertex, one with it on its point key or by a contact record, is not among
     /// them: the embedding question alone reads those, with these.
     #[must_use]
     pub fn ties(&self, vertex: VertexKey) -> &[TiedVertex<T>] {
@@ -1464,9 +1473,11 @@ impl<'a, T: geom_core::Real> FaceFacts<'a, T> {
             closes,
             // Read as the names of the face's own cells
             // (`clearance::PointTies`), and no fact of the face but the
-            // sides it reads apart across two tied vertices; the carry
-            // leaves out each face that reads one
-            // ([`RecordTies::faces_read`]).
+            // sides it reads apart across two tied vertices. Those are the
+            // face's own to compare ([`Self::same_as`]): the carry leaves out
+            // a face that reads a tie a record made
+            // ([`RecordTies::faces_read`]), and one made on a point key alone
+            // is in no record and is told by them.
             records: RecordTies { across, .. },
         } = kept;
         let edges: Vec<EdgeKey> = edges.into_iter().collect();
@@ -1520,12 +1531,12 @@ impl<'a, T: geom_core::Real> FaceFacts<'a, T> {
     }
 
     /// **Every tie the question reads at `vertex`**: those between its own
-    /// sides ([`Tier3Facts::ties`]), and those across a record
-    /// ([`RecordTies::across`]) that part this face from another, `own`
+    /// sides ([`Tier3Facts::ties`]), and those across two
+    /// vertices ([`RecordTies::across`]) that part this face from another, `own`
     /// telling the face's edges. None for a vertex the face was not made
     /// over.
     ///
-    /// A tie across a record between two edges of this one face is left out:
+    /// A tie across two vertices between two edges of this one face is left out:
     /// it would reach only the readers of a face's lens or horn, and no row
     /// shows what they make of one
     /// (`work/embedgate/a-tie-across-a-record-between-one-faces-own-edges-is-not-read.md`).
