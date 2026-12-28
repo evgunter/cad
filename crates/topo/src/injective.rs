@@ -32759,8 +32759,8 @@ mod presentation_rows {
     /// it, unless the pair shares it** ([`CutsNothing`], [`Behind`]): a rectangle a tenth
     /// high, its low side enclosed `0..0.2` and its high one `0..0.3`, in a cell
     /// inside both. Neither can be told to lie past the other, and the whole cell is
-    /// presented. With either shared it is not: which side of that edge the cell's
-    /// part of the face is on is then said, and is not known. Red if a line that cuts
+    /// presented. With either shared, or an end of one, it is not: which side of that
+    /// edge the cell's part of the face is on is then said, and is not known. Red if a line that cuts
     /// nothing is asked, which refuses such a cell at any depth, or if one that is
     /// shared is not.
     #[test]
@@ -32778,6 +32778,11 @@ mod presentation_rows {
             let cell = ((0.25, 0.75), (0.0, 0.2));
             let got = presented_near(&cylinder(), &b, &[0, 2], (&[near], &[]), cell, read);
             assert_eq!(got, Read::Local, "edge {near} shared");
+        }
+        for near in b.edges.iter().map(|e| e.ends[0]) {
+            let cell = ((0.25, 0.75), (0.0, 0.2));
+            let got = presented_near(&cylinder(), &b, &[0, 2], (&[], &[near]), cell, read);
+            assert_eq!(got, Read::Local, "{near:?} shared");
         }
     }
 
