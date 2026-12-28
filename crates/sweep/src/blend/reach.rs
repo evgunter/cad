@@ -1379,7 +1379,20 @@ fn support_side<T: Decide>(
 /// on the `side` the band lies on. A plane's is affine, so it is exact
 /// over a cell.
 fn side<T: Decide>(s: &Surface<T>, side: geom_brep::SurfaceSide) -> Option<Bound<T>> {
-    let w = sided(side, T::one());
+    weighted(s, sided(side, T::one()))
+}
+
+/// The side bound of a surface in space on which the point `q` lies: for a
+/// surface that no ball rolls on, whose side only a point says.
+// bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: the reach
+// meter, deciding only the meter's own question
+fn side_of_point<T: Decide + Bounds>(s: &Surface<T>, q: Point3<T>) -> Option<Bound<T>> {
+    weighted(s, -sign(surface_distance(s, q)?))
+}
+
+/// A surface's signed distance times `w`, `|w| = 1`; `None` where it has no
+/// closed form.
+fn weighted<T: Decide>(s: &Surface<T>, w: T) -> Option<Bound<T>> {
     Some(match s {
         Surface::Plane { frame, .. } => {
             let (origin, normal) = (frame.origin(), frame.axis());
@@ -1389,7 +1402,11 @@ fn side<T: Decide>(s: &Surface<T>, side: geom_brep::SurfaceSide) -> Option<Bound
                 d: (origin - Point3::origin()).dot(n),
             }
         }
-        Surface::Spindle { .. } | Surface::Nurbs(_) | Surface::Approx(_) => return None,
+        Surface::EllipticCylinder { .. }
+        | Surface::Spheroid { .. }
+        | Surface::Spindle { .. }
+        | Surface::Nurbs(_)
+        | Surface::Approx(_) => return None,
         _ => Bound::Side { s: s.clone(), w },
     })
 }
@@ -2522,7 +2539,7 @@ fn turn_reach<T: Decide + Bounds>(
         (Role::Other, Bound::Affine { n, d })
     }));
     for l in [a, b] {
-        kept.extend(side(&l.blend.surface, pv).map(|b| (Role::Band, b)));
+        kept.extend(side_of_point(&l.blend.surface, pv).map(|b| (Role::Band, b)));
     }
     let mut chains = vec![ca, cb];
     chains.sort_unstable();
@@ -2531,7 +2548,7 @@ fn turn_reach<T: Decide + Bounds>(
     let mut skip = vec![shared, others[0], others[1]];
     skip.sort_unstable();
     let mut bounds = kept.clone();
-    bounds.extend(side(&shared_surface, turn.foot).map(|b| (Role::Side(shared), b)));
+    bounds.extend(side_of_point(&shared_surface, turn.foot).map(|b| (Role::Side(shared), b)));
     let kept: Vec<Bound<T>> = kept.into_iter().map(|(_, b)| b).collect();
     Ok([(ca, a), (cb, b)]
         .into_iter()
@@ -3089,7 +3106,7 @@ struct Cleared<'a, T> {
 }
 
 /// **The least cell bound of a face against a reach, over the cells of
-/// `root`**: `read` gives each cell the reach's bound (`inner`) and what
+/// the `roots`**: `read` gives each cell the reach's bound (`inner`) and what
 /// clears it, the greater of that and the bound of the face's own surface.
 /// A cell not clear is halved until it is, it is too fine to halve
 /// (`site`), or the `cells` are spent.
@@ -3100,7 +3117,7 @@ struct Cleared<'a, T> {
 // clearance over the face points the cell can hold, so the selection moves tightness and cost,
 // never what the least bound encloses, and the funnel decides that least bound
 fn clearance<'a, T: Bounds, P: 'a>(
-    root: P,
+    roots: impl IntoIterator<Item = P>,
     site: TestSite,
     middle: fn(&P) -> P,
     read: impl Fn(&P) -> Reading<T, P> + 'a,
@@ -3109,7 +3126,7 @@ fn clearance<'a, T: Bounds, P: 'a>(
 ) -> Cleared<'a, T> {
     // Breadth first, so that when the budget runs out every cell left is
     // as small as the ones already read.
-    let mut queue = VecDeque::from([root]);
+    let mut queue: VecDeque<P> = roots.into_iter().collect();
     let mut least: Option<T> = None;
     let mut work = Counter::new(cells);
     // The cells left uncleared with the budget spent, and whether one too
@@ -3191,7 +3208,7 @@ fn face_bound<'a, T: Decide<Value = T> + Bounds>(
         }
     };
     let cells = Allowed::fixed(CELL_BUDGET);
-    clearance(bounds, FACE_CELL_FINE, box_middle, read, cells, band)
+    clearance([bounds], FACE_CELL_FINE, box_middle, read, cells, band)
 }
 
 /// A box's two halves across its longest side.
@@ -3405,7 +3422,7 @@ fn face_bound_in_sheet<'a, T: Decide<Value = T> + Bounds>(
         }
     };
     let cells = Allowed::fixed(CELL_BUDGET);
-    Some(clearance(rect, RECT_FINE, rect_middle, read, cells, band))
+    Some(clearance([rect], RECT_FINE, rect_middle, read, cells, band))
 }
 
 /// One of a [`Bound`]'s readings at a point.
@@ -6631,7 +6648,7 @@ mod tests {
                 }
             };
             let site = super::FACE_CELL_FINE;
-            let done = super::clearance(root, site, |cell| *cell, read, allowed(cells), band());
+            let done = super::clearance([root], site, |cell| *cell, read, allowed(cells), band());
             left_open(done.open)
         };
         assert_eq!(walk(CLEAR, 9), None, "a cleared face");

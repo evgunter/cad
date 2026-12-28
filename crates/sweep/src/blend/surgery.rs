@@ -5625,7 +5625,7 @@ fn rim_phase_annulus<T: Decide + Bounds + topo::AtRestPolicy>(
         .zip(&feet_targets)
         .map(|(c, target)| {
             let seam = |plan, supports: &[FaceKey]| {
-                Ok(cycle::Side::Seam {
+                Ok::<_, BlendError>(cycle::Side::Seam {
                     live: crossing_seam(body, c.vertex, &link_edges, supports)?,
                     source: Some(plan),
                 })

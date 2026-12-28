@@ -376,7 +376,7 @@ fn along<T: Decide>(
     let centre = from - UnitVec3::<T>::exact_x().get() * size.get();
     let frame = geom::Frame::of_motion(&RigidMotion::axes_xy(centre));
     EdgeCurveSpec::arc_of_circle(
-        geom::Curve3::Circle(geom::Circle::new(frame, size)),
+        geom_brep::StatedCurve::new(geom::Curve3::Circle(geom::Circle::new(frame, size))),
         T::zero(),
         T::tau(),
     )
