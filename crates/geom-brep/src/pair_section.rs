@@ -1858,6 +1858,13 @@ pub fn pair_section_over<T: Decide>(
     pair_section_read(a, b, region.map(crate::Reach::Region), lane, band)
 }
 
+/// **Review probe only** (PR 12050's review, never merged): 0 reads as
+/// the head does; 1 has topo's glue door hand every traced pair but plane
+/// × cone the operation's region, and its outside readers read that
+/// region too; 2 has two cylinders read the cover's ball, not the cover.
+#[doc(hidden)]
+pub static REVIEW_PROBE_MODE: core::sync::atomic::AtomicU8 = core::sync::atomic::AtomicU8::new(0);
+
 /// [`pair_section`] and [`pair_section_over`]: `region` a ball or a
 /// cover ([`crate::Reach::Ball`], [`crate::Reach::Region`]).
 fn pair_section_read<T: Decide>(
@@ -1910,6 +1917,11 @@ fn pair_section_read<T: Decide>(
         },
         Arm::CylinderCylinder => {
             let reach = reach_of("cylinder×cylinder")?;
+            let reach = if REVIEW_PROBE_MODE.load(core::sync::atomic::Ordering::Relaxed) == 2 {
+                crate::Reach::Ball(reach.ball())
+            } else {
+                reach
+            };
             match CylinderCylinderPose::decide(a, b, &reach, band) {
                 Some(pose) => cylinders::cylinder_cylinder(pose?, band).map(SectionRead::Built),
                 None => wrong("two cylinders"),

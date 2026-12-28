@@ -419,13 +419,13 @@ impl<T: crate::props::AtRestPolicy> SectionTable<T> {
         a: (&Body<T>, FaceKey),
         b: (&Body<T>, FaceKey),
     ) -> Option<ExtentBall<T>> {
+        let kind = |(body, f): (&Body<T>, FaceKey)| body.proven_face(f).expect_described().kind();
+        if super::glue::review_probe_operation(kind(a), kind(b)) {
+            return self.region_for(kind(a), kind(b));
+        }
         match self.pairs.get(&Self::key(a, b)) {
             Some(held) => held.region.ball(),
-            None => {
-                let kind =
-                    |(body, f): (&Body<T>, FaceKey)| body.proven_face(f).expect_described().kind();
-                self.region_for(kind(a), kind(b))
-            }
+            None => self.region_for(kind(a), kind(b)),
         }
     }
 

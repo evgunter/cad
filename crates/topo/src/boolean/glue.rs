@@ -703,6 +703,11 @@ pub(crate) fn section_door<T: crate::props::AtRestPolicy + Bounds>(
                 PairRegion::Unread
             }
         });
+        let domain = if review_probe_operation(sa.kind(), sb.kind()) {
+            PairRegion::Operation
+        } else {
+            domain
+        };
         // The door asks a pair for its coincidences, and one with none is
         // clear. Its section stays in the table, which no stage walks: a
         // stage that asks for the pair is handed the section with the
@@ -735,6 +740,16 @@ pub(crate) fn section_door<T: crate::props::AtRestPolicy + Bounds>(
         });
     }
     (table.finish(), rows)
+}
+
+/// Review probe only (PR 12050's review): whether mode 1 puts a traced
+/// pair of kinds `ka` and `kb`, plane × cone aside, on the operation's
+/// region, as main read it.
+pub(super) fn review_probe_operation(ka: geom::SurfaceKind, kb: geom::SurfaceKind) -> bool {
+    use geom::SurfaceKind as K;
+    geom_brep::pair_section::REVIEW_PROBE_MODE.load(core::sync::atomic::Ordering::Relaxed) == 1
+        && geom_brep::pair_section::traced_in_r3(ka, kb)
+        && !matches!((ka, kb), (K::Plane, K::Cone) | (K::Cone, K::Plane))
 }
 
 /// **The region each surface pair's own faces can share** (C3): for
@@ -1284,6 +1299,135 @@ mod region_rows {
                 );
             }
         }
+    }
+
+    /// Review probe (PR 12050's review, never merged): two drums with
+    /// nearly parallel axes, tipped `k·zero`, turned and moved off the
+    /// axes; for each wall pair the door holds over a cover, the pose read
+    /// across the cover (the head's `Reach::Region`) and across its ball.
+    /// Always red, so its report prints.
+    #[test]
+    fn review_12050_cover_window_against_cover_ball() {
+        let tol = Tol::witness();
+        let band = Band::linear(tol).unwrap();
+        let zero = band.zero();
+        let unit = |v: geom_core::Vec3<f64>| {
+            geom_core::UnitVec3::new(v, geom_core::test_support::StandIn::Reading, band).unwrap()
+        };
+        let motion = |m: geom_core::RigidMotion<f64>| crate::Isometry::Proper(m);
+        let short = |r: &Result<geom_brep::SectionRead<f64>, geom_brep::SectionError>| -> String {
+            let s = match r {
+                Ok(geom_brep::SectionRead::Built(section)) => match section.pose() {
+                    geom_brep::PairPose::CylinderCylinder(p) => format!("built {:?}", p.stance()),
+                    other => format!("built other {other:?}"),
+                },
+                Ok(geom_brep::SectionRead::Elsewhere(_)) => "elsewhere".to_string(),
+                Err(e) => format!("err {e:?}"),
+            };
+            s.chars().take(150).collect()
+        };
+        let class = |s: &str| -> String {
+            s.split(['{', '(', ' '])
+                .take(3)
+                .collect::<Vec<_>>()
+                .join(" ")
+        };
+        let mut report = Vec::new();
+        let mut parted = 0usize;
+        // (second radius, second height, offset along x, lift along z)
+        for (r2, h2, off, lift) in [
+            (1.0, 2.0, 1.0, 0.0),
+            (1.0, 2.0, 1.6, 0.0),
+            (0.5, 2.0, 1.2, 0.0),
+            (1.0, 1.0, 1.0, 0.8),
+            (1.0, 4.0, 1.0, -1.0),
+            (0.3, 6.0, 0.9, -2.0),
+        ] {
+            for k in [
+                0.3, 0.45, 0.6, 0.7, 0.8, 0.9, 1.0, 1.15, 1.3, 1.6, 2.0, 2.6, 3.5,
+            ] {
+                let upright = crate::test_support_fixtures::seamless_drum::<f64>(1.0, 2.0, tol);
+                let other = crate::test_support_fixtures::seamless_drum::<f64>(r2, h2, tol);
+                let tip =
+                    geom_core::RigidMotion::rotation(unit(geom_core::Vec3::unit_y()), k * zero)
+                        .unwrap()
+                        .translated(geom_core::Vec3::new(off, 0.0, lift))
+                        .unwrap();
+                let other = crate::transform::map_isometry(&other, &motion(tip)).unwrap();
+                let turn = geom_core::RigidMotion::rotation(
+                    unit(geom_core::Vec3::new(1.0, 2.0, 3.0)),
+                    0.3,
+                )
+                .unwrap()
+                .translated(geom_core::Vec3::new(0.2, -0.1, 0.3))
+                .unwrap();
+                let [upright, other] = [upright, other]
+                    .map(|b| crate::transform::map_isometry(&b, &motion(turn)).unwrap());
+                let (table, _) = super::section_door(
+                    &Indexed::fresh(&upright, band),
+                    &Indexed::fresh(&other, band),
+                    &super::Glue::none(),
+                    None,
+                    band,
+                );
+                let whole =
+                    table.region_for(geom::SurfaceKind::Cylinder, geom::SurfaceKind::Cylinder);
+                for (fa, _) in upright.faces() {
+                    for (fb, _) in other.faces() {
+                        let (sa, sb) = (
+                            upright.proven_face(fa).expect_described().clone(),
+                            other.proven_face(fb).expect_described().clone(),
+                        );
+                        if sa.kind() != geom::SurfaceKind::Cylinder
+                            || sb.kind() != geom::SurfaceKind::Cylinder
+                        {
+                            continue;
+                        }
+                        let Some(Some(cover)) = table.held_cover((&upright, fa), (&other, fb))
+                        else {
+                            report.push(format!(
+                                "r2 {r2} h2 {h2} off {off} lift {lift} k {k}: no cover"
+                            ));
+                            continue;
+                        };
+                        let ball = geom_brep::ExtentBall::of_cover(cover);
+                        let own = geom_brep::pair_section_over(
+                            &sa,
+                            &sb,
+                            Some(cover.clone()),
+                            None::<geom_core::NoLane>,
+                            band,
+                        );
+                        let over_ball = geom_brep::pair_section(
+                            &sa,
+                            &sb,
+                            Some(ball),
+                            None::<geom_core::NoLane>,
+                            band,
+                        );
+                        let over_whole = geom_brep::pair_section(
+                            &sa,
+                            &sb,
+                            whole,
+                            None::<geom_core::NoLane>,
+                            band,
+                        );
+                        let (o, b, w) = (short(&own), short(&over_ball), short(&over_whole));
+                        let differ = class(&o) != class(&b);
+                        if differ {
+                            parted += 1;
+                        }
+                        report.push(format!(
+                            "{} r2 {r2} h2 {h2} off {off} lift {lift} k {k} | ball r {:.4} | whole r {:?}\n   cover: {o}\n   ball:  {b}\n   whole: {w}",
+                            if differ { "PARTED" } else { "same" },
+                            ball.radius(),
+                            whole.map(|w| w.radius()),
+                        ));
+                    }
+                }
+            }
+        }
+        panic!("review probe: {parted} parted\n{}", report.join("\n"));
     }
 }
 
