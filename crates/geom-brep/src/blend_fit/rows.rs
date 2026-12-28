@@ -213,16 +213,7 @@ impl Exact {
 /// How far `p` is from the points `at(u, v)`, `u` periodic with `turn`
 /// and `v` in `[0, 1]`: the least over a grid, then over ever smaller
 /// ones about the best.
-pub(super) fn nearest(p: Point3<f64>, turn: f64, at: impl Fn(f64, f64) -> Point3<f64>) -> f64 {
-    nearest_at(p, turn, at).0
-}
-
-/// [`nearest`], and the parameters it is at.
-pub(super) fn nearest_at(
-    p: Point3<f64>,
-    turn: f64,
-    at: impl Fn(f64, f64) -> Point3<f64>,
-) -> (f64, f64, f64) {
+fn nearest(p: Point3<f64>, turn: f64, at: impl Fn(f64, f64) -> Point3<f64>) -> f64 {
     let far = |u: f64, v: f64| (at(u.rem_euclid(turn), v) - p).norm();
     let mut best = (f64::INFINITY, 0.0, 0.0);
     for i in 0..256 {
@@ -260,7 +251,7 @@ pub(super) fn nearest_at(
             dv *= 0.5;
         }
     }
-    best
+    best.0
 }
 
 fn read(d: &BlendDescription<f64>, fit: &NurbsSurface<f64>) -> Report {

@@ -579,9 +579,10 @@ impl Level {
     /// at the apex, before the point is at the axis where the sheet is
     /// outside.
     pub(super) fn size(&self, su: usize) -> Option<Interval> {
+        let miss = || Interval::point(self.miss(su));
         match &self.sheet {
             Sheet::Flat => None,
-            Sheet::Round { size } => Some(*size),
+            Sheet::Round { size } => Some(*size - miss()),
             Sheet::Cone { off, past, .. } => {
                 let off = off.length(su);
                 Some(Interval::point(min_bound(
@@ -590,7 +591,7 @@ impl Level {
                 )))
             }
             Sheet::Ring { off, size, .. } => Some(Interval::point(min_bound(
-                certified_lo(*size),
+                certified_lo(*size - miss()),
                 certified_lo(off.length(su)),
             ))),
         }

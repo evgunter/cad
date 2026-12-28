@@ -296,8 +296,8 @@ fn spine_again(
 }
 
 /// The spine's reading, cell by cell.
-struct Spine {
-    levels: [Level; 2],
+pub(super) struct Spine {
+    pub(super) levels: [Level; 2],
     /// `T`, a positive multiple of `m₁ × m₂` for a ball.
     tangent: Channels,
     /// `n₁·n₂`, times the lengths of the two normals held.
@@ -305,16 +305,30 @@ struct Spine {
 }
 
 /// A cell of the spine limb.
-struct SpineCell {
+pub(super) struct SpineCell {
     /// `η`.
-    eta: Interval,
+    pub(super) eta: Interval,
     /// `ωᵢ`.
-    turns: [Interval; 2],
+    pub(super) turns: [Interval; 2],
     /// `n₁·n₂`, of the unit normals held.
     cos: Interval,
 }
 
 impl Spine {
+    /// The reading along the curve `centre`.
+    pub(super) fn along(band: &Band, centre: &Track<'_>) -> Self {
+        let sign = point(match band.form {
+            BlendForm::Ball => band.signs[0] * band.signs[1],
+            BlendForm::Chamfer => 1.0,
+        });
+        let levels = [0, 1].map(|i| band.supports[i].level(centre, point(band.levels[i])));
+        Self {
+            tangent: cross_spans(&levels[0].normal, &levels[1].normal).map(|x| x.scale(sign)),
+            along: dot_spans(&levels[0].normal, &levels[1].normal),
+            levels,
+        }
+    }
+
     /// The room the contraction looks in over cell `su`: well inside where
     /// both distances are smooth and both feet are on their supports.
     fn room(&self, band: &Band, su: usize) -> Interval {
@@ -331,7 +345,7 @@ impl Spine {
     }
 
     /// The contraction on cell `su`, at a point up to `away` from `c`.
-    fn cell(&self, band: &Band, su: usize, away: Interval) -> Option<SpineCell> {
+    pub(super) fn cell(&self, band: &Band, su: usize, away: Interval) -> Option<SpineCell> {
         let room = self.room(band, su);
         let turning = |i: usize, reach: Interval| self.levels[i].turning(su, reach + away);
         let miss = [0, 1].map(|i| point(self.levels[i].miss(su)) + away);
@@ -377,17 +391,7 @@ pub(super) fn measure(band: &Band, fit: &NurbsSurface<f64>) -> Result<Report, Un
         track(net.row(j), points)
     });
 
-    let sign = point(match band.form {
-        BlendForm::Ball => band.signs[0] * band.signs[1],
-        BlendForm::Chamfer => 1.0,
-    });
-    let levels = [0, 1].map(|i| band.supports[i].level(&centre, point(band.levels[i])));
-    let spine = Spine {
-        tangent: cross_spans(&levels[0].normal, &levels[1].normal).map(|x| x.scale(sign)),
-        along: dot_spans(&levels[0].normal, &levels[1].normal),
-        levels,
-    };
-
+    let spine = Spine::along(band, &centre);
     let centre = centre.channels;
     let section = match band.form {
         BlendForm::Ball => {
@@ -732,10 +736,7 @@ fn chamfer_cell(
             max_bound(up(lean + across), up(skew + across)),
         );
         let sigma = (one - point(worst)).sqrt();
-        let room = foot.on.size(su).map_or(band.length, |size| {
-            min_bound(band.length, certified_lo(size))
-        });
-        let room = point(room) / point(4.0);
+        let room = d / point(4.0);
         let a = contraction(sigma, miss, room, |reach| {
             root_of_squares(foot.on.turning(su, reach), one / (short - reach))
         })

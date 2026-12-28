@@ -205,13 +205,33 @@ impl Band {
     /// The spine point whose section holds both feet, for the certifier:
     /// near where the feet say it is, in its own normal plane through the
     /// point halfway between them.
+    ///
+    /// A ball's feet say where its centre is. A chamfer's stand a setback
+    /// from their point of the edge, so it is the apex of a triangle on
+    /// them with two equal sides, on one side of them or the other: each
+    /// is sought from, and the point nearest to being a setback from both
+    /// is taken. From between the feet the solve could end on another
+    /// curve of the crossing, where the supports cross at a small angle.
     pub(super) fn spine_of_feet(&self, feet: [Point3<f64>; 2]) -> Option<Point3<f64>> {
         let middle = feet[0].mid(feet[1]);
-        let near = match self.form {
-            BlendForm::Ball => feet[0] + self.supports[0].normal(feet[0]) * self.levels[0],
-            BlendForm::Chamfer => middle,
-        };
-        self.square_to_spine(self.onto_spine(near)?, middle)
+        let from = |near| self.square_to_spine(self.onto_spine(near)?, middle);
+        match self.form {
+            BlendForm::Ball => from(feet[0] + self.supports[0].normal(feet[0]) * self.levels[0]),
+            BlendForm::Chamfer => {
+                let normals = [0, 1].map(|i| self.supports[i].normal(feet[i]));
+                let half = (feet[1] - feet[0]) * 0.5;
+                let up = normals[0].cross(normals[1]).cross(half).normalize();
+                let high = (self.length.powi(2) - half.norm_squared()).max(0.0).sqrt();
+                let off = |s: &Point3<f64>| {
+                    let off = |p: Point3<f64>| ((*s - p).norm() - self.length).abs();
+                    off(feet[0]).max(off(feet[1]))
+                };
+                [up, -up]
+                    .into_iter()
+                    .filter_map(|way| from(middle + way * high))
+                    .min_by(|a, b| off(a).total_cmp(&off(b)))
+            }
+        }
     }
 
     /// Whether the certificate's branch limb can hold at the spine point

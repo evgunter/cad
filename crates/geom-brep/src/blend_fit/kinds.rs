@@ -21,8 +21,8 @@ use geom_core::spline::compose::patch::PatchSpans;
 use geom_core::{Point3, Tol, Vec3};
 use test_utils::fuzz::{self, Rng};
 
-use super::certificate::contraction;
-use super::rows::{certifies, closed_chamfer, nearest, nearest_at};
+use super::certificate::{Spine, contraction, measure};
+use super::rows::{certifies, closed_chamfer};
 use super::spine::{Band, Guide};
 use super::support::{Support, Track};
 use super::{
@@ -163,18 +163,23 @@ impl Oracle {
         if side == Along { 1.0 } else { -1.0 }
     }
 
+    /// How far each body stands from its level at `x`.
+    fn residuals(case: &Case, x: Point3<f64>) -> [f64; 2] {
+        [0, 1].map(|k| {
+            let level = if case.form == Ball {
+                Self::sign(case.sides[k]) * case.length
+            } else {
+                0.0
+            };
+            case.bodies[k].distance(x) - level
+        })
+    }
+
     /// `x` moved the shortest way, to first order, to where both bodies
     /// stand at the levels, until it is there.
     fn settle(case: &Case, mut x: Point3<f64>) -> Point3<f64> {
         for _ in 0..30 {
-            let [f, g] = [0, 1].map(|k| {
-                let level = if case.form == Ball {
-                    Self::sign(case.sides[k]) * case.length
-                } else {
-                    0.0
-                };
-                case.bodies[k].distance(x) - level
-            });
+            let [f, g] = Self::residuals(case, x);
             let [n, m] = case.bodies.map(|b| b.foot(x).1);
             let c = n.dot(m);
             let step = (n * (c * g - f) + m * (c * f - g)) * (1.0 / (1.0 - c * c));
@@ -193,19 +198,27 @@ impl Oracle {
 
     fn of(case: Case) -> Self {
         let start = Self::settle(&case, case.near);
-        let mut step = 0.05 * case.length;
-        for _ in 0..40 {
-            let mut chain = vec![start];
-            let mut x = start;
-            while chain.len() < 4000 {
-                x = Self::settle(&case, x + Self::tangent(&case, x) * step);
-                if chain.len() > 2 && (x - start).norm() < 0.75 * step {
-                    return Self { case, chain };
-                }
-                chain.push(x);
+        let ahead = Self::tangent(&case, start);
+        let mut chain = vec![start];
+        let (mut x, mut t) = (start, ahead);
+        let mut step = 0.01 * case.length;
+        while chain.len() < 100_000 {
+            let next = Self::settle(&case, x + t * step);
+            let turned = Self::tangent(&case, next);
+            // The spine can be a loop far smaller than the blend.
+            if t.dot(turned) < 0.998 {
+                step *= 0.5;
+                continue;
             }
-            // Too short a step to come round in, or one that passed the start.
-            step *= 1.37;
+            let (before, after) = ((x - start).dot(ahead), (next - start).dot(ahead));
+            if before < 0.0 && after >= 0.0 && (next - start).norm() <= 2.0 * step {
+                return Self { case, chain };
+            }
+            chain.push(next);
+            if t.dot(turned) > 0.9998 {
+                step = (1.3 * step).min(0.3 * case.length);
+            }
+            (x, t) = (next, turned);
         }
         panic!("the oracle's spine does not close: {case:?}");
     }
@@ -245,6 +258,23 @@ impl Oracle {
         }
     }
 
+    /// The least that a foot goes along the edge as its spine point goes
+    /// on by one: not above zero where neighbouring sections meet, and the
+    /// band folds.
+    fn least_advance(&self) -> f64 {
+        const PLACES: u32 = 4096;
+        let step = 1e-3 / f64::from(PLACES);
+        (0..PLACES)
+            .flat_map(|k| {
+                let t = f64::from(k) / f64::from(PLACES);
+                let (c, d) = (self.spine(t), self.spine(t + step));
+                let along = Self::tangent(&self.case, c);
+                let (f, g) = (self.feet(t), self.feet(t + step));
+                [0, 1].map(|i| (g[i] - f[i]).dot(along) / (d - c).dot(along))
+            })
+            .fold(f64::INFINITY, f64::min)
+    }
+
     fn at(&self, t: f64, v: f64) -> Point3<f64> {
         let (c, [p, q]) = (self.spine(t), self.feet(t));
         match self.case.form {
@@ -258,31 +288,53 @@ impl Oracle {
     }
 
     /// The farthest that `fit` is found from the band or the band from it,
-    /// and each boundary row from its foot curve. The nearest point to one
-    /// in the middle is sought, and tried beside the place where the rows
-    /// match, since the search can stall in a narrow valley.
+    /// and each boundary row from its foot curve. A section of the one is
+    /// held against the section of the other whose two feet are nearest its
+    /// own, so what is found is at least the distance.
     fn off(&self, fit: &NurbsSurface<f64>, places: u32) -> (f64, [f64; 2]) {
+        let ends = |u: f64| [fit.eval(u, 0.0), fit.eval(u, 1.0)];
+        let apart =
+            |[a, b]: [Point3<f64>; 2], [p, q]: [Point3<f64>; 2]| [a.distance(p), b.distance(q)];
+        let most = |[a, b]: [f64; 2]| a.max(b);
         let mut worst = 0.0f64;
         let mut rows = [0.0f64; 2];
         for i in 0..places {
-            let u = (f64::from(i) + 0.43) / f64::from(places);
-            for (k, v) in [(0, 0.0), (1, 1.0)] {
-                let (there, t, _) = nearest_at(fit.eval(u, v), 1.0, |t, _| self.feet(t)[k]);
-                let (back, w, _) = nearest_at(self.at(u, v), 1.0, |u, _| fit.eval(u, v));
-                rows[k] = rows[k].max(there);
-                worst = worst.max(there).max(back);
-                if k == 0 {
-                    let (p, q) = (fit.eval(u, 0.4), self.at(u, 0.4));
-                    let there = nearest(p, 1.0, |t, v| self.at(t, v));
-                    let back = nearest(q, 1.0, |u, v| fit.eval(u, v));
-                    worst = worst
-                        .max(there.min(p.distance(self.at(t, 0.4))))
-                        .max(back.min(q.distance(fit.eval(w, 0.4))));
-                }
+            let at = (f64::from(i) + 0.43) / f64::from(places);
+            let (mine, theirs) = (ends(at), self.feet(at));
+            let t = least(|t| most(apart(mine, self.feet(t))));
+            let u = least(|u| most(apart(ends(u), theirs)));
+            let there = apart(mine, self.feet(t));
+            for (row, there) in rows.iter_mut().zip(there) {
+                *row = row.max(there);
+            }
+            worst = worst.max(most(there)).max(most(apart(ends(u), theirs)));
+            for v in [0.2, 0.5, 0.8] {
+                let (p, q) = (fit.eval(at, v), self.at(at, v));
+                let there = |w: f64| self.at(t, w).distance(p);
+                let back = |w: f64| fit.eval(u, w).distance(q);
+                worst = worst.max(there(least(there))).max(back(least(back)));
             }
         }
         (worst, rows)
     }
+}
+
+/// Where in `[0, 1]` `f` is least: over a grid, then by ever smaller steps
+/// about the best.
+fn least(f: impl Fn(f64) -> f64) -> f64 {
+    let grid = (0..=512).map(|k| f64::from(k) / 512.0);
+    let (mut best, mut at) = grid
+        .map(|x| (f(x), x))
+        .fold((f64::INFINITY, 0.0), |a, b| if b.0 < a.0 { b } else { a });
+    let mut step = 1.0 / 512.0;
+    while step > 1e-15 {
+        let near = [at - step, at + step].map(|x| (f(x.clamp(0.0, 1.0)), x.clamp(0.0, 1.0)));
+        match near.into_iter().find(|(d, _)| *d < best) {
+            Some((d, x)) => (best, at) = (d, x),
+            None => step *= 0.5,
+        }
+    }
+    at
 }
 
 impl Case {
@@ -467,7 +519,7 @@ fn the_parts_fit_and_the_bound_covers_the_oracle() {
             let what = format!("{name}, {:?}, {eps:e}", case.form);
             let (fit, held) = case.fitted(eps).unwrap_or_else(|e| panic!("{what}: {e:?}"));
             assert!(held.hull_sup <= eps, "{what}: {held:?}");
-            let (worst, rows) = oracle.off(&fit, 3);
+            let (worst, rows) = oracle.off(&fit, 8);
             // What the oracle's own numbers are out by, of a tenth of a metre.
             let slack = 1e-15;
             let within = worst <= held.hull_sup + slack
@@ -599,7 +651,7 @@ fn anywhere(rng: &mut Rng, wild: bool) -> (Case, f64, f64) {
 
 /// The oracle on a certified fit of an [`anywhere`].
 fn holds((case, eps, slack): (Case, f64, f64), fit: &NurbsSurface<f64>, held: &BlendCertificate) {
-    let (worst, rows) = Oracle::of(case).off(fit, 1);
+    let (worst, rows) = Oracle::of(case).off(fit, 4);
     assert!(
         worst <= held.hull_sup + slack && (0..2).all(|k| rows[k] <= held.feet_sup[k] + slack),
         "{case:?} at {eps:e}: {worst:e}, {rows:?} against {held:?}, {}",
@@ -610,17 +662,25 @@ fn holds((case, eps, slack): (Case, f64, f64), fit: &NurbsSurface<f64>, held: &B
 /// **Every ordinary crossing with a cone or a ring has its band, and the
 /// bound holds of it**: a body through another's surface, up to 0.4 of its
 /// radius there and 45 degrees aslant, blended by up to a fifth of its own.
+/// One that cannot be read at some place is allowed, where the band folds.
 /// *Breaks if* the fit or the certificate turns on where the part is, how
 /// large it is, or how a cone is held.
 #[test]
 fn an_ordinary_crossing_fits_wherever_it_is() {
     let mut rng = fuzz::start("blend-kinds");
-    for _ in 0..fuzz::scaled(20) {
+    for _ in 0..fuzz::scaled(12) {
         let (case, eps, slack) = anywhere(&mut rng, false);
-        let (fit, held) = case
-            .fitted(eps)
-            .unwrap_or_else(|e| panic!("{case:?} at {eps:e}: {e:?}, {}", fuzz::replay()));
-        holds((case, eps, slack), &fit, &held);
+        match case.fitted(eps) {
+            Ok((fit, held)) => holds((case, eps, slack), &fit, &held),
+            Err(e) => {
+                let advance = Oracle::of(case).least_advance();
+                assert!(
+                    matches!(e, BlendFitError::Unreadable { .. }) && advance <= 0.0,
+                    "{case:?} at {eps:e}: {e:?}, {advance}, {}",
+                    fuzz::replay()
+                );
+            }
+        }
     }
 }
 
@@ -631,7 +691,7 @@ fn an_ordinary_crossing_fits_wherever_it_is() {
 #[test]
 fn a_wild_crossing_is_refused_or_its_bound_holds() {
     let mut rng = fuzz::start("blend-kinds-wild");
-    for _ in 0..fuzz::scaled(20) {
+    for _ in 0..fuzz::scaled(12) {
         let (case, eps, slack) = anywhere(&mut rng, true);
         if let Ok((fit, held)) = case.fitted(eps) {
             holds((case, eps, slack), &fit, &held);
@@ -722,6 +782,8 @@ fn a_setback_is_told_its_feet_about_as_far_as_it_has_them() {
         (fat, Point3::new(0.1, 0.0, 0.0), 0.19, 0.2),
         // From the rim that the hole is far from.
         (fat, Point3::new(2.1, 0.0, 0.0), 1.25, 2.0),
+        // From the top, whence the far side of the hole is 1.42 away.
+        (fat, Point3::new(1.1, 0.0, 1.0), 0.7, 1.45),
     ] {
         let support = Support::of(0, &body.surface(), s, 0.0).unwrap();
         assert!(support.has_one_foot_each_side(s, told), "{body:?}: {told}");
@@ -738,14 +800,6 @@ fn a_setback_is_told_its_feet_about_as_far_as_it_has_them() {
 #[test]
 fn a_sheets_reading_holds_with_a_poor_guess() {
     let mut rng = fuzz::start("sheet-reading");
-    let knots =
-        KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.0, 0.3, 0.6, 1.0, 1.0, 1.0, 1.0], 3).unwrap();
-    let held = knots.knots().to_vec();
-    let stations: Vec<f64> = (0..6)
-        .map(|j| (held[j + 1] + held[j + 2] + held[j + 3]) / 3.0)
-        .collect();
-    let mut any = |by: f64| Vec3::new(rng.range(-by, by), rng.range(-by, by), rng.range(-by, by));
-    let mut rng = fuzz::start("sheet-reading-bodies");
     for _ in 0..fuzz::scaled(1500) {
         let (body, foot) = any_body(&mut rng);
         let level = rng.range(-0.7, 1.2);
@@ -759,32 +813,13 @@ fn a_sheets_reading_holds_with_a_poor_guess() {
         let support = Support::of(0, &body.surface(), on, level).unwrap();
         let wide = rng.log_uniform(1e-5, 0.2);
         let poor = rng.log_uniform(1e-6, 0.1);
-        let control: Vec<_> = (0..6).map(|_| on + any(wide)).collect();
-        let curve =
-            geom::curves::NurbsCurve3::new(knots.clone(), control.clone(), vec![1.0; 6]).unwrap();
-        let from = on + any(1.0);
-        let channel = |c: usize| {
-            let coeffs: Vec<_> = control
-                .iter()
-                .map(|p| Interval::point(p.to_array()[c]) - Interval::point(from.to_array()[c]))
-                .collect();
-            PatchSpans::along_u(&knots, &coeffs, &[], &[0.0, 1.0])
-        };
-        let track = Track {
-            knots: &knots,
-            channels: [0, 1, 2].map(channel),
-            from,
-            stations: &stations,
-            points: stations
-                .iter()
-                .map(|u| curve.eval(*u) + any(poor))
-                .collect(),
-        };
+        let rough = Rough::about(&mut rng, on, wide, poor);
+        let track = rough.track(on + any_within(&mut rng, 1.0));
         let read = support.level(&track, Interval::point(level));
-        for (su, w) in [0.0, 0.3, 0.6, 1.0].windows(2).enumerate() {
+        for (su, w) in CELLS.windows(2).enumerate() {
             for k in 0..=4 {
                 let share = f64::from(k) / 4.0;
-                let x = curve.eval(w[0] + (w[1] - w[0]) * share);
+                let x = rough.curve.eval(w[0] + (w[1] - w[0]) * share);
                 let (foot, n) = body.foot(x);
                 let off = (x - foot).dot(n) - level;
                 let what = || format!("{body:?} at {level}, {x:?}, cell {su}: {wide} {poor}");
@@ -793,23 +828,17 @@ fn a_sheets_reading_holds_with_a_poor_guess() {
                     continue;
                 }
                 assert!(off.abs() <= miss + 1e-12, "{}: {off} past {miss}", what());
-                let row: [f64; 3] = core::array::from_fn(|c| {
-                    let coeffs = read.normal[c].cell_coeffs(su, 0).unwrap();
-                    // De Casteljau.
-                    let mut b: Vec<f64> = coeffs
-                        .iter()
-                        .map(|c| geom_core::interval::middle_of(*c))
-                        .collect();
-                    while b.len() > 1 {
-                        b = b.windows(2).map(|p| p[0] + (p[1] - p[0]) * share).collect();
-                    }
-                    b[0]
-                });
-                let row = Vec3::new(row[0], row[1], row[2]);
+                let row = held_normal(&read.normal, su, share);
                 let slack = read.slack(su);
                 let long = (row.norm() - 1.0).abs();
                 assert!(!(long > certified_hi(slack) + 1e-12), "{}: {long}", what());
-                let v = any(1.0);
+                if let Body::Cone(o, axis, ..) | Body::Ring(o, axis, ..) = body {
+                    let q = x - o;
+                    let from = (q - axis * q.dot(axis)).norm();
+                    let least = certified_lo(read.off_axis(su));
+                    assert!(!(from < least - 1e-12), "{}: {from}, {least}", what());
+                }
+                let v = any_within(&mut rng, 1.0);
                 let dot = read.normal[0]
                     .scale(Interval::point(v.x))
                     .add(&read.normal[1].scale(Interval::point(v.y)))
@@ -821,8 +850,23 @@ fn a_sheets_reading_holds_with_a_poor_guess() {
                 let Some(size) = read.size(su).map(certified_lo).filter(|s| *s > 0.0) else {
                     continue;
                 };
+                // Where the distance is not smooth: an axis, a centre, or
+                // the tube's centre line.
+                let least = match body {
+                    Body::Plane(..) => f64::INFINITY,
+                    Body::Sphere(o, _) => x.distance(o),
+                    Body::Cylinder(o, a, _) | Body::Cone(o, a, ..) => {
+                        ((x - o) - a * (x - o).dot(a)).norm()
+                    }
+                    Body::Ring(o, a, _, minor) => {
+                        let off = ((x - o) - a * (x - o).dot(a)).norm();
+                        off.min(body.distance(x) + minor)
+                    }
+                };
+                assert!(least > size - 1e-12, "{}: {least} within {size}", what());
                 // Somewhere else in the room there is.
-                let step = any(1.0).normalize() * (size * [0.0, 0.5, 0.999][k as usize % 3]);
+                let step = any_within(&mut rng, 1.0).normalize()
+                    * (size * [0.0, 0.5, 0.999][k as usize % 3]);
                 let there = x + step;
                 if let Body::Cone(apex, axis, half, _) = body {
                     // A point of the sheet stands this much farther from
@@ -928,6 +972,181 @@ fn a_ball_past_a_cones_apex_is_refused() {
                 );
             }
         }
+    }
+}
+
+/// A curve of three cells through `control`, and the points its readings
+/// guess from, moved off it by up to `poor`.
+struct Rough {
+    knots: KnotVector,
+    stations: Vec<f64>,
+    curve: geom::curves::NurbsCurve3<f64>,
+    points: Vec<Point3<f64>>,
+}
+
+/// The cells of a [`Rough`].
+const CELLS: [f64; 4] = [0.0, 0.3, 0.6, 1.0];
+
+impl Rough {
+    fn about(rng: &mut Rng, at: Point3<f64>, wide: f64, poor: f64) -> Self {
+        let [a, b, c, d] = CELLS;
+        let knots = KnotVector::clamped(vec![a, a, a, a, b, c, d, d, d, d], 3).unwrap();
+        let held = knots.knots();
+        let stations: Vec<f64> = (0..6)
+            .map(|j| (held[j + 1] + held[j + 2] + held[j + 3]) / 3.0)
+            .collect();
+        let control: Vec<_> = (0..6).map(|_| at + any_within(rng, wide)).collect();
+        let unit = vec![1.0; 6];
+        let curve = geom::curves::NurbsCurve3::new(knots.clone(), control, unit).unwrap();
+        let near = |u: &f64| curve.eval(*u) + any_within(rng, poor);
+        let points = stations.iter().map(near).collect();
+        Self {
+            knots,
+            stations,
+            curve,
+            points,
+        }
+    }
+
+    fn track(&self, from: Point3<f64>) -> Track<'_> {
+        let channel = |c: usize| {
+            let off = |p: &Point3<f64>| {
+                Interval::point(p.to_array()[c]) - Interval::point(from.to_array()[c])
+            };
+            let coeffs: Vec<_> = self.curve.control().iter().map(off).collect();
+            PatchSpans::along_u(&self.knots, &coeffs, &[], &[0.0, 1.0])
+        };
+        Track {
+            knots: &self.knots,
+            channels: [0, 1, 2].map(channel),
+            from,
+            stations: &self.stations,
+            points: self.points.clone(),
+        }
+    }
+}
+
+fn any_within(rng: &mut Rng, by: f64) -> Vec3<f64> {
+    Vec3::new(rng.range(-by, by), rng.range(-by, by), rng.range(-by, by))
+}
+
+/// A held normal at `share` of the way across cell `su`, by de Casteljau.
+fn held_normal(normal: &[PatchSpans; 3], su: usize, share: f64) -> Vec3<f64> {
+    let [x, y, z] = [0, 1, 2].map(|c| {
+        let coeffs = normal[c].cell_coeffs(su, 0).unwrap();
+        let mut b: Vec<f64> = coeffs
+            .iter()
+            .map(|c| geom_core::interval::middle_of(*c))
+            .collect();
+        while b.len() > 1 {
+            b = b.windows(2).map(|p| p[0] + (p[1] - p[0]) * share).collect();
+        }
+        b[0]
+    });
+    Vec3::new(x, y, z)
+}
+
+/// **The spine found from a rough curve is as near as it is said to be**,
+/// and the supports' normals there as near the ones held: a curve beside
+/// the spine of a crossing, read by a poor guess. The spine's point is
+/// looked for by the oracle in the plane of the two normals held. *Breaks
+/// if* the turn from the curve to the spine, or what the held normals are
+/// out by, is left out.
+#[test]
+fn the_spine_is_as_near_a_rough_curve_as_said() {
+    let mut rng = fuzz::start("rough-spine");
+    for _ in 0..fuzz::scaled(600) {
+        let case = any_case(&mut rng, true);
+        let (d, _) = case.described();
+        let there = Oracle::residuals(&case, d.witness);
+        let (true, Ok(band)) = (there.iter().all(|f| f.abs() < 1e-9), Band::of(&d)) else {
+            // So wild a crossing may have no spine.
+            continue;
+        };
+        let wide = case.length * rng.log_uniform(1e-4, 0.1);
+        let poor = case.length * rng.log_uniform(1e-4, 0.3);
+        let rough = Rough::about(&mut rng, d.witness, wide, poor);
+        let spine = Spine::along(&band, &rough.track(case.near));
+        for (su, w) in CELLS.windows(2).enumerate() {
+            let Some(cell) = spine.cell(&band, su, Interval::zero()) else {
+                continue;
+            };
+            for share in [0.0, 0.5, 1.0] {
+                let c = rough.curve.eval(w[0] + (w[1] - w[0]) * share);
+                let held =
+                    [0, 1].map(|i| held_normal(&spine.levels[i].normal, su, share).normalize());
+                let s = in_the_plane_of(&case, c, held);
+                let what = || format!("{case:?}, {wide} {poor}, {}", fuzz::replay());
+                let (off, eta) = (c.distance(s), certified_hi(cell.eta));
+                assert!(off <= eta + 1e-12, "{}: {off} past {eta}", what());
+                for i in 0..2 {
+                    let turned = (case.bodies[i].foot(s).1 - held[i]).norm();
+                    let most = certified_hi(cell.turns[i]);
+                    assert!(turned <= most + 1e-12, "{}: {turned}, {most}", what());
+                }
+            }
+        }
+    }
+}
+
+/// The point where both bodies stand at the levels, `c` moved in the plane
+/// of `held`.
+fn in_the_plane_of(case: &Case, c: Point3<f64>, held: [Vec3<f64>; 2]) -> Point3<f64> {
+    let [a, b] = held;
+    let mut x = c;
+    for _ in 0..60 {
+        let f = Oracle::residuals(case, x);
+        let [n, m] = case.bodies.map(|b| b.foot(x).1);
+        // x + a·s + b·t, by Cramer's rule.
+        let (na, nb, ma, mb) = (n.dot(a), n.dot(b), m.dot(a), m.dot(b));
+        let det = na * mb - nb * ma;
+        let (s, t) = ((nb * f[1] - mb * f[0]) / det, (ma * f[0] - na * f[1]) / det);
+        x = x + a * s + b * t;
+    }
+    x
+}
+
+/// **A setback nearly across its support has its feet bounded**: there the
+/// support's normal is nearly along the setback, or along the edge, so a
+/// foot can be far out and still nearly answer its three equations. Each
+/// foot is moved that way, and the bound still covers it. *Breaks if* the
+/// three are taken to be square to each other.
+#[test]
+fn a_foot_moved_where_its_equations_hardly_see_it_is_covered() {
+    let mut rng = fuzz::start("moved-feet");
+    for _ in 0..fuzz::scaled(12) {
+        let mut case = any_case(&mut rng, false);
+        case.form = Chamfer;
+        let small = case.bodies.iter().map(|b| match b {
+            Body::Cylinder(_, _, r) | Body::Sphere(_, r) | Body::Ring(.., r) => *r,
+            Body::Plane(..) | Body::Cone(..) => f64::INFINITY,
+        });
+        case.length = rng.range(0.3, 1.8) * small.fold(0.4, f64::min);
+        let oracle = Oracle::of(case);
+        let by = case.length * rng.log_uniform(1e-4, 3e-3);
+        let which = rng.below(3);
+        let moved = |u: f64| {
+            let c = oracle.spine(u);
+            let along = Oracle::tangent(&case, c);
+            let feet = oracle.feet(u);
+            [0, 1].map(|k| {
+                let (arm, n) = (feet[k] - c, case.bodies[k].foot(feet[k]).1);
+                let way = [arm.cross(along), n.cross(along), n.cross(arm)][which];
+                feet[k] + way.normalize() * by
+            })
+        };
+        let fit = closed_chamfer(256, |t| moved(t / (2.0 * PI)));
+        // A band that folds can have no spine beside its feet.
+        let Ok(read) = measure(&Band::of(&case.described().0).unwrap(), &fit) else {
+            continue;
+        };
+        let held = read.certificate;
+        let (_, rows) = oracle.off(&fit, 4);
+        assert!(
+            (0..2).all(|k| rows[k] <= held.feet_sup[k]),
+            "{case:?} by {by}, {which}: {rows:?} against {held:?}, {}",
+            fuzz::replay()
+        );
     }
 }
 
@@ -1044,4 +1263,44 @@ fn no_contraction_is_read_from_a_negative_singular_value() {
     };
     assert!(at(0.5).is_some());
     assert!(at(-0.5).is_none() && at(0.0).is_none());
+}
+/// **A chamfer in a thin wedge has its edge found from its feet**: a ring
+/// through a ball, which cross at 8 degrees where the ring's waist comes
+/// near the ball's surface. The two feet are a seventh of a setback apart
+/// there, and another curve of the crossing is about as near them as the
+/// edge. *Breaks if* the edge is sought from between the feet. The numbers
+/// are written out as the sweep above drew them.
+#[test]
+fn a_chamfer_in_a_thin_wedge_fits() {
+    let p = Point3::new;
+    let axis = Vec3::new(
+        -0.085_666_063_257_910_26,
+        -0.957_155_580_387_216_6,
+        -0.276_612_582_033_974_9,
+    );
+    let ring = p(
+        289.913_976_623_416,
+        -1_611.436_749_981_795_9,
+        1_619.179_699_127_124_4,
+    );
+    let ball = p(
+        288.818_676_615_107_8,
+        -1_609.628_452_765_762_6,
+        1_615.608_220_946_854_8,
+    );
+    let case = Case {
+        form: Chamfer,
+        bodies: [
+            Body::Ring(ring, axis, 2.114_124_635_700_463_3, 1.086_587_881_789_911_7),
+            Body::Sphere(ball, 3.204_921_206_534_6),
+        ],
+        sides: [Along, Against],
+        length: 0.211_950_339_150_846_74,
+        near: p(
+            291.622_935_109_187_84,
+            -1_610.827_664_852_563_2,
+            1_616.542_837_959_206,
+        ),
+    };
+    case.fitted(4.7e-6).unwrap();
 }

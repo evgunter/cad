@@ -318,3 +318,57 @@ impl<T: Real> DistanceJet<T> {
         }
     }
 }
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use geom::{Cone, ConeSlope, Frame, Radius, RingTorus, Surface};
+    use geom_core::{Point3, Tol, Vec3};
+
+    use super::DistanceForm;
+    use crate::Nappe;
+
+    /// **The gradient and the bends are the distance's own derivatives**,
+    /// by differences, at places on each side of each kind. *Breaks if* a
+    /// bend has the wrong sign or direction, which a solve that uses it can
+    /// make good at the cost of steps.
+    #[test]
+    fn the_jets_are_the_distances_derivatives() {
+        let frame = Frame::new(
+            Point3::new(0.3, -0.2, 0.5),
+            Vec3::new(0.6, 0.0, 0.8),
+            Vec3::unit_y(),
+        );
+        let radius = Radius::fixture(0.7, Tol::witness());
+        let cone = Surface::Cone(Cone::at_circle(frame, radius, ConeSlope::fixture(0.8)));
+        let ring = RingTorus::fixture(1.1, 0.4, Tol::witness());
+        let of = |s: &Surface<f64>| DistanceForm::of(s, |x| x).unwrap();
+        let forms = [
+            of(&Surface::Plane { frame }),
+            of(&Surface::Sphere { frame, radius }),
+            of(&Surface::Cylinder { frame, radius }),
+            of(&cone),
+            of(&cone).on(Nappe::Mirror),
+            of(&Surface::Torus { frame, ring }),
+        ];
+        const H: f64 = 1e-5;
+        for form in forms {
+            for x in [
+                Vec3::new(1.4, 0.7, 0.9),
+                Vec3::new(0.5, 0.2, 0.2),
+                Vec3::new(-0.6, -1.1, -0.4),
+            ] {
+                let jet = form.jet(x);
+                for v in [Vec3::unit_x(), Vec3::unit_y(), Vec3::unit_z()] {
+                    let (a, b) = (x - v * H, x + v * H);
+                    let slope = (form.distance(b) - form.distance(a)) / (2.0 * H);
+                    assert!((jet.m.dot(v) - slope).abs() < 1e-8, "{form:?} at {x:?}");
+                    let turned = (form.jet(b).m - form.jet(a).m) * (0.5 / H);
+                    assert!((jet.turned(v) - turned).norm() < 1e-7, "{form:?} at {x:?}");
+                    let bend = turned.dot(v);
+                    assert!((jet.bend_along(v) - bend).abs() < 1e-7, "{form:?} at {x:?}");
+                }
+            }
+        }
+    }
+}
