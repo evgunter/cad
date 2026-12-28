@@ -12,7 +12,7 @@ refs: [editor-core-cannot-name-a-partings-result-cell-row, a-sweeps-result-cell-
 Found by `heldrecords/spell-parting` (item 6b of its brief), re-running a
 repro the designers of `editor-core-cannot-name-a-partings-result-cell-row`
 hit while trying to reach a line-on-curved-floor parting
-(`DecisionSite::LineOnCurvedFace`) through a document.
+(`DecisionSite::LineOnFace`) through a document.
 
 ## What
 
