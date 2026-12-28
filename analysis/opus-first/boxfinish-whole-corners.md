@@ -7,3 +7,5 @@
 - byte: 239 -> arm OF (second reviewer: a Fable)
 - frozen head: 28a61885dc55974513e37aaba3209d32e07ee32e
 - brief, the same for both: 8a5c83d07785c3fa9e65317410b79d960cff1051:probe/briefs/11970/review.md
+- first review: session_013QoYWXTZXZcs1kerzybkDe, created 2026-12-28T01:28:33Z, branch review/whole-corners-1
+- second review: session_013QoYWYBTAyPLSDKrD2bcC3, created 2026-12-28T01:28:36Z, branch review/whole-corners-2
