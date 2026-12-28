@@ -2597,3 +2597,11 @@ Main with 10353: 96 of the 373 slow topo tests left have passed, two red, both k
 2026-12-28 07:43Z **The 21 kissing results are all checked** (carry lane, on 053a35e0377): each has two seams on one ruling, one record tying them and no edge between the walls, and none is certified. 12 of them spend the full pair budget, 10 to 26 minutes a test, so the pins ask most at a small budget and the cost gets a row of its own.
 
 2026-12-28 07:44Z **PR 10210 is held, and overrun-strip with it.** PR 9588 (ONEROUND, 2026-12-27) takes away the slacks both rest on: a cell drops no strip any more. The pole lane is putting the crossings that made them necessary to main as a probe; if none is certified there, both close, and PRs 10452 and 10463 are read against 9588 next.
+
+2026-12-28 07:46Z **Merge 6 planned**: 2,119 of main's merges, 164 files, 609 conflict hunks, in about a dozen stages, each pushed. Rulings to the merge lane:
+- A stopped walk takes main's types (PRs 10672, 10877), with the gate's count of decisions added. At rest an undecided bracket at the depth budget walks on, as the stall did, and nothing may read it as apart.
+- A plane's horn of two arcs is main's reading (PR 11444), a cylinder's the gate's.
+- A vertex passed twice: main's `read_visits` where the pair shares the vertex alone, the gate's for slits, tied names and seams.
+- **PR 9588's rule holds for the gate's own readers, with no concession put back.** The alternative was to keep the gate's drop of a sliver within ε; it is neither a joint's concession nor one the README makes. Bodies lost are listed by class first.
+- A placed point: main's door by value, the gate's station beside it.
+Since main asks an edge's rest at `f64` (PR 10220), bodies that finish on the gate today may refuse: a list is owed.
