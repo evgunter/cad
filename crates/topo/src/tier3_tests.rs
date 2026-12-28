@@ -2324,11 +2324,12 @@ fn an_edge_is_kept_on_a_surface_by_the_sum_of_two_distances() {
 /// **The image is asked on the surface of the face that keeps the fact**
 /// ([`crate::Tier3Facts::on_surface`]): the half disc's top arc as a spline
 /// 0.05 of the band out of the wall and 0.6 of it above the top, its row on
-/// the wall slipped half the band round the axis. The row's image is then
-/// 0.5 off the carrier, so 1.1 off the top, and the projection onto the top is
-/// 0.65 off the wall: the wall keeps the edge and the top does not. Red if the
-/// carrier's distance is read from the surface that the image is on: the top's
-/// sum is then 0.55.
+/// the wall slipped a fifth of the band round the axis. As bounded, the row's
+/// image is then 0.53 off the carrier and the carrier 0.66 off the top and 0.08
+/// off the wall. So the row's image is 1.19 off the top, and the projection onto
+/// the top 0.74 off the wall: the wall keeps the edge and the top does not. Red
+/// if the carrier's distance is read from the surface that the image is on: the
+/// top's sum is then 0.61.
 #[test]
 fn an_edges_image_is_asked_on_the_surface_that_keeps_it() {
     let tol = Tol::witness();
@@ -2388,7 +2389,7 @@ fn an_edges_image_is_asked_on_the_surface_that_keeps_it() {
     body.set_edge_curve(edge, spec, tol).unwrap();
     crate::pcurves::mint_pcurves(&mut body, tol).unwrap();
     let on = body.face(wall.face).unwrap().surface().unwrap().clone();
-    let slipped = arc(0.05 * eps, 0.6 * eps, 0.5 * eps);
+    let slipped = arc(0.05 * eps, 0.6 * eps, 0.2 * eps);
     let row = geom_brep::chart_pcurve_over(&slipped, 0.0, 1.0, &on, band).unwrap();
     let geom_brep::Pcurve::Projected(image) = row else {
         panic!("a spline's image on a cylinder is projected")
