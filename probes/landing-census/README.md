@@ -155,3 +155,5 @@ Two things break when it meets the gate, both met on a local merge:
 - a doc-comment conflict at the head of `crates/topo/src/injective.rs`;
 - `crates/sweep/tests/germ_sphere_torus_placements.rs` builds a `Budgets`
   without the gate's `max_decisions`.
+
+`merge-6-a0016677372.tsv` is the census's tests by name on merge 6 (a0016677372), batch by batch as they are read; its first line says how each column was read.
