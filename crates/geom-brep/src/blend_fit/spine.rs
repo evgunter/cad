@@ -13,6 +13,7 @@ use super::{BlendDescriptionError, BlendFitError, SpineStretch, StretchEnd};
 
 /// The most Newton steps a solve takes. From a guess a step of the march
 /// away it takes four.
+// work-bound: construction — the march halves its step and goes by other points; a section refuses
 const NEWTON_STEPS: usize = 64;
 
 /// How short a step has to be, as a share of the length solved in, for a
@@ -26,15 +27,18 @@ const MARCH_TURN: f64 = 0.15;
 const MARCH_GROW: f64 = 0.06;
 
 /// How many times in a row a step of the march is halved.
+// work-bound: cap — refuses as `BlendFitError::SpineLost`
 const MARCH_HALVINGS: usize = 24;
 
 /// How many places along a stretch are tried for the one nearest the
 /// witness, and how finely that one is then placed: it says only how far
 /// the witness is.
+// work-bound: unspendable — always all of them; it picks where the closest place is sought
 const WITNESS_CELLS: usize = 1024;
 const WITNESS_STEP: f64 = 1e-12;
 
 /// The most points a march takes: some hundred turns.
+// work-bound: cap — refuses as `BlendFitError::SpineLost`
 const MARCH_POINTS: usize = 8192;
 
 /// A blend's description, read: its supports, and the level of each that
