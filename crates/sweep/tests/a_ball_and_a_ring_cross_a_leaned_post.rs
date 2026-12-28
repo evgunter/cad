@@ -108,6 +108,10 @@ fn seam_off_the_wall(ball: &AtRestBody<f64>) -> f64 {
 /// solid meets a face of the other there, and the ball is cut in along a
 /// meridian that its loop with the wall crosses. The turns are those whose seam
 /// is clear of the wall, which each is held to.
+///
+/// Mutants, each red on the post and on the bore: the elliptic wall left out of
+/// the kinds that a sphere is cut in against (`interior_cuts::cut_in`), and out of
+/// those that the section pass takes (`section_pass_takes`).
 fn ball_let_in(bored: bool, turns: &[(f64, u8)]) {
     let (r, z) = (0.15, 0.5 * LEAN[2]);
     let (s, c) = 4.0_f64.sin_cos();
@@ -132,7 +136,7 @@ fn ball_let_in(bored: bool, turns: &[(f64, u8)]) {
         );
         let what = format!("a ball let in {out} off the wall at turn {turn}");
         let off = seam_off_the_wall(&ball);
-        println!("SEAM {what}: {off}");
+        assert!(off > 0.04, "{what}: its seam is {off} off the wall");
         let whole = 4.0 / 3.0 * PI * r.powi(3);
         holds(&what, bored, &ball, whole, shared);
     }
@@ -178,21 +182,15 @@ fn a_ball_combines_with_a_leaned_bore() {
 }
 
 #[test]
-fn a_ball_let_into_a_leaned_post_combines_however_it_is_turned() {
-    let all: Vec<_> = [0.1, -0.1]
-        .iter()
-        .flat_map(|&o| (0..12).map(move |t| (o, t)))
-        .collect();
-    ball_let_in(false, &all);
+fn a_ball_let_into_a_leaned_post_is_cut_in_and_combines() {
+    let [outside, inside] = [0.1, -0.1];
+    ball_let_in(false, &[0, 1, 10, 11].map(|turn| (outside, turn)));
+    ball_let_in(false, &[1, 3, 6, 9].map(|turn| (inside, turn)));
 }
 
 #[test]
-fn a_ball_let_into_a_leaned_bore_combines_however_it_is_turned() {
-    let all: Vec<_> = [0.1, -0.1]
-        .iter()
-        .flat_map(|&o| (0..12).map(move |t| (o, t)))
-        .collect();
-    ball_let_in(true, &all);
+fn a_ball_let_into_a_leaned_bore_is_cut_in_and_combines() {
+    ball_let_in(true, &[(0.1, 0), (0.1, 11), (-0.1, 3), (-0.1, 7)]);
 }
 
 #[test]
