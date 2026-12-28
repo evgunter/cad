@@ -4738,23 +4738,12 @@ impl<T: Real> EdgeCurve<T> {
     /// a reader of the edge reads it**: the stored carrier, and on a
     /// periodic spline its clamped view over the edge's interval, a
     /// clamped spline whose interior knots are simple. What the edge
-    /// stores is [`Self::stored_carrier`]. A door that makes an edge on
-    /// this one's curve takes [`Self::carrier_as_read`] or the stored one:
-    /// a copy of the curve alone is another statement of it, and the two
-    /// edges are no longer known for pieces of one.
+    /// stores is [`Self::stored_carrier`], the one that a door which makes
+    /// an edge on this one's curve takes: a copy of what is read here is
+    /// another statement of the curve, and on a loop only a stretch of it,
+    /// which has no curve past this edge's ends.
     pub fn carrier(&self) -> &Curve3<T> {
         self.reading.as_ref().unwrap_or(&self.stored)
-    }
-
-    /// [`Self::carrier`] as a carrier another edge can be a piece of: the
-    /// stored one, sharing its statement, where that is what a reader
-    /// reads, and otherwise the view, stated by itself.
-    #[must_use]
-    pub fn carrier_as_read(&self) -> StatedCurve<T> {
-        match &self.reading {
-            None => self.stored.clone(),
-            Some(view) => StatedCurve::new(view.clone()),
-        }
     }
 
     /// **The carrier the edge stores**: the one a restatement, a split

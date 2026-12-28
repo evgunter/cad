@@ -3410,7 +3410,6 @@ fn plan_edge<'s, T: geom_brep::ScalarLanes>(
         mover.shift,
     );
     let (t0, t1) = curve.params();
-    let old_carrier = curve.carrier().clone();
     let description = curve.description().clone();
     let mid = curve.mid_point();
 
@@ -3572,7 +3571,7 @@ fn plan_edge<'s, T: geom_brep::ScalarLanes>(
     let mut hold = None;
     if other_key != old_key {
         let held = held_surface(body, edge, other_key)?;
-        let extent = geom_brep::edge_extent_inf(&old_carrier, t0, t1);
+        let extent = geom_brep::edge_extent_inf(curve.carrier(), t0, t1);
         let wall_iso = matches!(new_surface, Surface::Plane { .. })
             && held.kind() == SurfaceKind::Nurbs
             && matches!(&description, EdgeDescription::Chart(c)
@@ -3595,7 +3594,7 @@ fn plan_edge<'s, T: geom_brep::ScalarLanes>(
                     crate::wedge_reach(
                         body,
                         crate::edge_faces(body, edge),
-                        &old_carrier,
+                        curve.carrier(),
                         (t0, t1),
                         band,
                     )
@@ -3610,12 +3609,13 @@ fn plan_edge<'s, T: geom_brep::ScalarLanes>(
         }
     }
 
-    let (carrier, delta) = transport_curve(old_surface, nappe, d, &old_carrier, mid, band)
-        .map_err(|unmoved| unmoved.refused(edge, d))?
-        .ok_or(ReplaceFaceError::CarrierLaneUnsupported {
-            edge,
-            what: "its kind of curve has no exact offset on this kind of surface",
-        })?;
+    let (carrier, delta) =
+        transport_curve(old_surface, nappe, d, curve.stored_carrier(), mid, band)
+            .map_err(|unmoved| unmoved.refused(edge, d))?
+            .ok_or(ReplaceFaceError::CarrierLaneUnsupported {
+                edge,
+                what: "its kind of curve has no exact offset on this kind of surface",
+            })?;
     // Off the Zero its neighbour held on, the edge is their section.
     let carrier = match hold {
         Some(zero) => resting_on(&carrier, zero),
@@ -3924,7 +3924,8 @@ fn plan_between_moved<'w, 's, T: geom_brep::ScalarLanes>(
     let old = curve.carrier();
     let description = curve.description().clone();
     untilted(edge, &description)?;
-    if let Some((carrier, delta)) = carried_alike(edge, old, (t0, t1), (a, b), band, tol)? {
+    let stored = curve.stored_carrier();
+    if let Some((carrier, delta)) = carried_alike(edge, stored, (t0, t1), (a, b), band, tol)? {
         // Both charts move, so an image in either has slid within it and
         // is derived afresh from the moved carrier.
         let carried =
@@ -4021,7 +4022,9 @@ fn carried_alike<T: Decide>(
         | Surface::EllipticCylinder { .. }
         | Surface::Spheroid { .. }
         | Surface::Spindle { .. } => false,
-        Surface::Cylinder { .. } | Surface::Cone(_) => !matches!(old, Curve3::Nurbs(_)),
+        Surface::Cylinder { .. } | Surface::Cone(_) => {
+            !matches!(old, Curve3::Nurbs(_) | Curve3::Periodic(_))
+        }
         Surface::Plane { .. } | Surface::Sphere { .. } | Surface::Torus { .. } => true,
     };
     if !exact(a) || !exact(b) {
@@ -4599,7 +4602,7 @@ fn plan_reanchors<T: geom_brep::ScalarLanes>(
                 what: "it has no curve to re-attach",
             });
         };
-        let carrier = curve.carrier_as_read();
+        let carrier = curve.stored_carrier().clone();
         let (mut t0, mut t1) = curve.params();
         let span = (t0, t1);
         let mut description = curve.restated_description();
@@ -4659,11 +4662,17 @@ fn plan_reanchors<T: geom_brep::ScalarLanes>(
                             })?;
                             (found.t, found.clamped, found.along)
                         }
-                        // An edge is read on its clamped view, a spline.
+                        // A point of a loop does not say which way round
+                        // the corner went, and only a root found on that way
+                        // does.
                         Curve3::Periodic(_) => {
-                            return Err(ReplaceFaceError::NurbsLaneUnsupported {
+                            return Err(ReplaceFaceError::CornerSection {
+                                vertex,
                                 edge,
-                                scalar: T::NAME,
+                                verdict: crate::offset_derive::CornerVerdict::Unsupported {
+                                    what: "the corner was not followed along that edge's closed \
+                                           curve, so which way round it went is not known",
+                                },
                             });
                         }
                         Curve3::Line(_)
@@ -4719,6 +4728,15 @@ fn plan_reanchors<T: geom_brep::ScalarLanes>(
             } else {
                 t1 = t_new;
             }
+        }
+        // A loop has no end to run off, so the order of its two corners is
+        // asked: an edge that one end ran out of, and one whose ends met
+        // going round.
+        if matches!(*carrier, Curve3::Periodic(_)) {
+            if !is_ahead(&carrier, (t0, t1), band)? {
+                return Err(ReplaceFaceError::ReanchorCollapse { edge, offset: d });
+            }
+            corners_in_order(body, edge, (&carrier, (t0, t1)), at, band)?;
         }
         // The sketch record beside the edge ends where the edge now does.
         let corner = |v: VertexKey, moved: Option<Point3<T>>| {
@@ -4783,7 +4801,7 @@ fn plan_reanchors<T: geom_brep::ScalarLanes>(
             chart @ EdgeDescriptionSpec::Chart { wrap: false, .. } => Body::reask_chart_on(
                 &crate::wedge_reach::FacePoints::of(body),
                 edge,
-                &carrier,
+                &*crate::offset_restate::as_read(edge, &carrier, (t0, t1))?,
                 (t0, t1),
                 band,
             )
@@ -5200,6 +5218,10 @@ type Rooted<T> = Result<(T, Option<Reach>), crate::offset_derive::CornerVerdict<
 impl<S> Rooting<S> {
     /// The root of `surface` along the spline `carrier` that `sought` names
     /// ([`corner_of_root`]).
+    ///
+    /// A held edge's loop has no end for a corner to run off: one turn of it
+    /// holds every root, and a corner that goes round it and meets none has
+    /// none ([`CornerVerdict::NoRoot`](crate::offset_derive::CornerVerdict::NoRoot)).
     fn of<T: Decide>(
         &self,
         carrier: &Curve3<T>,
@@ -5210,6 +5232,7 @@ impl<S> Rooting<S> {
     where
         S: crate::SectionLaneOf<T>,
     {
+        use crate::offset_derive::{CornerVerdict, SplineRoot};
         let Some(net) = net_about(edge, carrier, sought)? else {
             unreachable!("a root is sought through the lane on a spline only")
         };
@@ -5217,13 +5240,18 @@ impl<S> Rooting<S> {
             edge,
             scalar: T::NAME,
         })?;
-        corner_of_root(
-            lane.root(surface, &net, sought, self.band),
-            (vertex, edge, made),
-            d,
-            self.band,
-            self.tol,
-        )
+        let root = lane.root(surface, &net, sought, self.band);
+        if carrier.period().is_some()
+            && made == Made::Kept
+            && matches!(root, Ok(Ok(SplineRoot::Short { near: true, .. })))
+        {
+            return Err(ReplaceFaceError::CornerSection {
+                vertex,
+                edge,
+                verdict: CornerVerdict::NoRoot,
+            });
+        }
+        corner_of_root(root, (vertex, edge, made), d, self.band, self.tol)
     }
 
     /// The root a corner travels to along the spline `carrier`, as the plane
@@ -6081,7 +6109,7 @@ fn incident_edges<T: Decide>(
         } else {
             out.push(Incident {
                 edge,
-                carrier: curve.carrier().clone(),
+                carrier: curve.stored_carrier().curve().clone(),
                 sides: edge_side_keys(body, edge, edge_data),
                 ends: ends_at((old_t0, old_t1)),
                 boundary: false,

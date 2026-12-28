@@ -908,7 +908,7 @@ pub(crate) fn offset_charts_together_staged<T: Decide + crate::props::AtRestPoli
                 what: "it has no curve to move",
             });
         };
-        let old_carrier = curve.carrier_as_read();
+        let old_carrier = curve.stored_carrier();
         let (t0_old, t1_old) = curve.params();
         let description = curve.description().clone();
         let authority = curve.authority();
@@ -923,7 +923,7 @@ pub(crate) fn offset_charts_together_staged<T: Decide + crate::props::AtRestPoli
         } else {
             geom_brep::StatedCurve::new(mint_carrier(
                 edge,
-                &old_carrier,
+                curve.carrier(),
                 (t0_old, t1_old),
                 (p_start, p_end),
                 (ca, cb),
