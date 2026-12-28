@@ -19076,6 +19076,60 @@ fn present_corner<'a>(
     })
 }
 
+/// **A shared curve's face read over the curve's other column axis**:
+/// `piece`'s second reading, where the first, `read`, reads the curve alone
+/// and its region outgrows the cell.
+///
+/// The curve is read over the first column axis it is a graph over
+/// ([`present_curved_as`]), and the region presented is then the cell's
+/// columns by all of the curve over them. Where the curve runs steeply across
+/// those columns, a hyperbola far out along a cone, the region is many cells
+/// long, and a pair certifies only once the columns are as narrow as the curve
+/// is steep. Over the other axis the region is hardly wider than the cell.
+///
+/// Both hold the face's part of the cell, so what either is parted from, the
+/// face is. It is asked only of a pair the first reading does not certify, and
+/// only where the first region is over twice the cell.
+fn across_the_columns<'a>(
+    piece: &Piece<'a>,
+    read: &Presentation<'_>,
+    near_edges: &[usize],
+    near_vertices: &[VertexKey],
+    band: Band,
+) -> Option<Presentation<'a>> {
+    let Presentation::Of(q) = read else {
+        return None;
+    };
+    let Zero::Curve(side, c) = &q.zero else {
+        return None;
+    };
+    if q.corner || c.run.is_some() || c.past.is_some() {
+        return None;
+    }
+    let &[key] = c.along.edges.as_slice() else {
+        return None;
+    };
+    // The axis the zero side stands on is the one the region grows along.
+    let (grown, cell) = match side.axis() {
+        Axis::U => (q.x, piece.u),
+        Axis::V => (q.y, piece.v),
+    };
+    if grown.1 - grown.0 <= 2.0 * (cell.1 - cell.0) {
+        return None;
+    }
+    let at = piece.boundary.edges.iter().position(|r| r.key == key)?;
+    present_curved_as(
+        piece,
+        at,
+        None,
+        near_edges,
+        near_vertices,
+        band,
+        As::Over(side.axis()),
+    )
+    .ok()
+}
+
 /// **A corner's curve read over the axis its other edge is held on**:
 /// `piece`'s second reading, where the first, `read`, ran the shared curve
 /// on along an unshared coordinate line past the vertex ([`RunOn`]).
@@ -19143,8 +19197,21 @@ fn across_the_line<'a>(
     .ok()
 }
 
+/// `piece`'s second reading where the first, `read`, has one:
+/// [`across_the_line`] of a corner, [`across_the_columns`] of a curve alone.
+fn second_reading<'a>(
+    piece: &Piece<'a>,
+    read: &Presentation<'_>,
+    near_edges: &[usize],
+    near_vertices: &[VertexKey],
+    band: Band,
+) -> Option<Presentation<'a>> {
+    across_the_line(piece, read, near_edges, near_vertices, band)
+        .or_else(|| across_the_columns(piece, read, near_edges, near_vertices, band))
+}
+
 /// **Whether a pair is parted with a second reading of either face**
-/// ([`across_the_line`]): one face's second, `ax` or `ay`, against the
+/// ([`second_reading`]): one face's second, `ax` or `ay`, against the
 /// other's first, or both seconds. Each is the face's whole part of the
 /// cell, so every piece of the one is parted from every piece of the other
 /// ([`pairs_read`]).
@@ -31236,16 +31303,21 @@ fn first_order(
     {
         return Outcome::Certified { corner: true };
     }
-    // Either face's second reading of a corner, against the other's first
-    // and its second.
-    let across_x = across_the_line(x, px, &ex, &near.vertices, band);
-    let across_y = across_the_line(y, py, &ey, &near.vertices, band);
+    // Either face's second reading of its shared curve, against the other's
+    // first and its second.
+    let (across_x, across_y) = (
+        second_reading(x, px, &ex, &near.vertices, band),
+        second_reading(y, py, &ey, &near.vertices, band),
+    );
     let (ax, ay) = (
         across_x.as_ref().map(Presentation::pieces),
         across_y.as_ref().map(Presentation::pieces),
     );
     if second_readings_part(&qxs, &qys, ax.as_deref(), ay.as_deref(), read) {
-        return Outcome::Certified { corner: true };
+        let of = |ps: &Option<Vec<&Presented<'_>>>| ps.as_ref().is_some_and(|ps| corner(ps));
+        return Outcome::Certified {
+            corner: corner(&qxs) || corner(&qys) || of(&ax) || of(&ay),
+        };
     }
     // A tie read failing at its vertex fails on every cell holding it, and
     // is refused at once, where neither reading of a face parts the pair.
@@ -33907,7 +33979,10 @@ fn gordan(g: &[[f64; 3]]) -> Option<[f64; 3]> {
 ///   chosen through three of its control points ([`spline_plane`]) and
 ///   holds that edge and its ends only to the band ([`Banded`]): no
 ///   spline edge is listed by membership, and two coplanar spline edges
-///   each get their own plane, a cell holding both read by neither;
+///   each get their own plane, a cell holding both read by neither. A spline whose
+///   control points are on one line is in many planes, and gets the one a line
+///   edge does, across the faces about it ([`straight_net`]), held to the band
+///   alike;
 /// - through one line edge: `n` a chosen direction bisecting the faces'
 ///   headings about the line, less its part along the line's stored
 ///   direction, `q` a point of the line. It lists the edge and its ends;
@@ -34030,8 +34105,23 @@ fn planes_through(
         Some((r, ..)) => vec![r],
         None => rims,
     };
+    let headings = || {
+        let q0 = pmid(anchor(x, near)?);
+        Some((heading(px, q0)?, heading(py, q0)?))
+    };
+    // A straight spline is in many planes: the one across the faces, as
+    // through a line edge.
+    let straight = |r: &Rim| match r.over()? {
+        (Curve3::Nurbs(net), _) => {
+            let (q, d) = straight_net(net)?;
+            let (hx, hy) = headings()?;
+            Some((q, lift(bisector(hx, hy, d)?), None))
+        }
+        _ => None,
+    };
+    let frame = |r| conic(r).or_else(|| straight(r));
     if !rims.is_empty()
-        && let Some(frames) = rims.iter().map(|r| conic(r)).collect::<Option<Vec<_>>>()
+        && let Some(frames) = rims.iter().map(|&r| frame(r)).collect::<Option<Vec<_>>>()
     {
         let one = |i: usize, j: usize| on_one_plane(rims[i], rims[j]);
         let mut held: Vec<(Psi, On)> = frames
@@ -34101,10 +34191,6 @@ fn planes_through(
     let lines: Option<Vec<(Point3<Interval>, Vec3<Interval>)>> =
         rims.iter().map(|r| anchored::line(r)).collect();
     let planes = || {
-        let headings = || {
-            let q0 = pmid(anchor(x, near)?);
-            Some((heading(px, q0)?, heading(py, q0)?))
-        };
         // The plane through one line edge: the bisector's direction less
         // its part along the line, at a point of the line
         // ([`anchored::Anchored::through`]).
@@ -34418,6 +34504,22 @@ fn sphere_height(
 /// the faces too. A sphere leaning less would be centred more than
 /// `1/PLANE_LEAN` radii out, its values cancelling in the enclosures.
 const PLANE_LEAN: f64 = 1e-9;
+
+/// **The line a spline's control points are on**: the first as stored, and
+/// the unit run to the farthest from it. `None` where one of them is off that
+/// line as far as `f64` tells, where [`spline_plane`] chooses a plane.
+///
+/// It chooses a direction and decides nothing, as [`spline_plane`]'s does.
+fn straight_net(net: &geom::NurbsCurve3<Interval>) -> Option<(Point3<Interval>, Vec3<f64>)> {
+    if spline_plane(net).is_some() {
+        return None;
+    }
+    let (&first, rest) = net.control().split_first()?;
+    let o = pmid(first);
+    let runs = rest.iter().map(|&p| pmid(p) - o);
+    let run = runs.max_by(|a, b| a.norm_squared().total_cmp(&b.norm_squared()))?;
+    Some((first, unit(run)?))
+}
 
 /// **A plane near a spline edge**: `q` its first control point `P₀` as
 /// stored and `n` the unit normal along the cross product
