@@ -206,6 +206,87 @@ fn a_spline_edges_reflex_corner_turning_back_is_read_whole() {
     }
 }
 
+/// The spline of [`square_corner`], the Bézier on `(1, 0)`, `(1, 0.6)`,
+/// `(0, 1)`: `u = 1 − t²` where `v = 1.2·t − 0.2·t²`, `v` rising with `t`. How
+/// far right of it `(u, v)` is, `v` from 0 to 1.
+fn right_of_square([u, v]: [f64; 2]) -> f64 {
+    let t = 3.0 - (9.0 - 5.0 * v).sqrt();
+    u - (1.0 - t * t)
+}
+
+/// The corner at `(1, 0)` of a spline leaving it straight up and a cubic
+/// reaching it along `v = 0` or nearly, on `ctrl`.
+fn square_corner(ctrl: [(f64, f64); 4]) -> Boundary {
+    let knots = vec![0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0];
+    let net = geom::NurbsCurve3::new(
+        geom_core::spline::KnotVector::clamped(knots, 3).expect("knots"),
+        ctrl.map(|(x, y)| Point3::new(x, y, 0.0)).to_vec(),
+        vec![1.0; 4],
+    )
+    .expect("the next edge");
+    let net = Curve3::Nurbs(std::sync::Arc::new(net)).fixture_at(geom_core::lift::Embed);
+    let mut next = segment(20, [3, 1], ctrl[0], ctrl[3]);
+    next.arc = Some(RunEdge::new(net, (iv0(0.0), iv0(1.0))));
+    spline_corner(&[(1.0, 0.0), (1.0, 0.6), (0.0, 1.0)], next, Vec::new())
+}
+
+/// **Two splines square to each other and to the chart, the corner reflex**:
+/// the next edge reaches `(1, 0)` from `(2, 0)`, and the face is the three
+/// quarters about it. Over either axis of the chart one of the two edges holds
+/// its own column. Red if no turned axis is asked.
+#[test]
+fn a_reflex_square_corner_of_two_splines_is_read_whole() {
+    let b = square_corner([(2.0, 0.0), (5.0 / 3.0, 0.0), (4.0 / 3.0, 0.0), (1.0, 0.0)]);
+    let face = |q: [f64; 2]| {
+        if q[1].abs() < 1e-9 || (q[1] > 0.0 && right_of_square(q).abs() < 1e-9) {
+            return None;
+        }
+        Some(q[1] < 0.0 || right_of_square(q) < 0.0)
+    };
+    for shared in [0, 1] {
+        for h in [0.02, 0.002] {
+            let what = format!("edge {shared} shared, a cell {h}");
+            assert!(
+                drawn(&b, about((1.0, 0.0), h), shared, face, &what),
+                "{what}"
+            );
+        }
+    }
+}
+
+/// **The convex one whose next edge bows past the vertex's column**: it
+/// reaches `(1, 0)` from the origin along `v = 3u²(1 − u)·lift`, `lift` below
+/// zero, so the face runs below the spline's own end by more than ε and no fold at
+/// that end's column holds it. Red if no turned axis is asked.
+#[test]
+fn a_square_corner_whose_next_edge_bows_past_the_column_is_read_whole() {
+    let lift = -0.004;
+    let b = square_corner([(0.0, 0.0), (1.0 / 3.0, 0.0), (2.0 / 3.0, lift), (1.0, 0.0)]);
+    let face = |q: [f64; 2]| {
+        let over_next = q[1] - 3.0 * q[0] * q[0] * (1.0 - q[0]) * lift;
+        // Right of the vertex's column the face has no point: the spline falls
+        // away from it to the left, and the next edge ends at it.
+        let right = if q[1] > 0.0 {
+            right_of_square(q)
+        } else {
+            q[0] - 1.0
+        };
+        if right.abs() < 1e-9 || (right < 0.0 && over_next.abs() < 1e-9) {
+            return None;
+        }
+        Some(right < 0.0 && over_next > 0.0)
+    };
+    for shared in [0, 1] {
+        for h in [0.02, 0.002] {
+            let what = format!("edge {shared} shared, a cell {h}");
+            assert!(
+                drawn(&b, about((1.0, 0.0), h), shared, face, &what),
+                "{what}"
+            );
+        }
+    }
+}
+
 /// **A wall across the line past the vertex is never in what is read**: the
 /// arc's corner with a line on to `(1.5, −0.05)`, crossed at `x = w`, `w` from
 /// a thousandth to a twentieth past the vertex, in cells from a thousandth to a
