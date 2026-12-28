@@ -90,14 +90,19 @@ fn two_lines_straight_through_one_point_are_ordered_by_their_sides() {
     grooves(&wedges, 0.125 + 0.5 * (ahead + 0.125));
 }
 
-/// **What parting does not cure refuses as it did.** Two wedges of one length leave
-/// two ridges on the line, one on either side of the second. No end stands inside an
-/// edge, so the operation done again finds what it found.
+/// **Where both runs refuse, the first one speaks.** The slab joined with three wedges
+/// stops, once its lines are parted, on a contact of the lump's that is not carried.
+/// What is said is what the operation meets with its lines whole.
+///
+/// Red where the second refusal is handed back.
 #[test]
-fn two_ridges_on_one_line_refuse_as_they_did() {
-    const NARROW: [(f64, f64); 2] = [(2.0, 0.5), (2.5, 0.5)];
-    let lump = lump(&[(CROSS, (0.0, 1.0)), (NARROW, (0.0, 1.0))]);
-    let done = topo::subtract(&slab(), &lump, tol());
+fn an_operation_that_refuses_twice_says_its_first_refusal() {
+    let wedges = [
+        (CROSS, (0.0, 1.0)),
+        (FLUSH, (0.0, 1.0)),
+        (CROSS_AHEAD, (0.0, 0.5)),
+    ];
+    let done = topo::union(&lump(&wedges), &slab(), tol());
     assert!(
         matches!(
             done,
