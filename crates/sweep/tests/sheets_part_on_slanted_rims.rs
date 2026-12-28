@@ -264,7 +264,7 @@ fn walls_either_side_of_bs_cut(body: &Body<f64>, t_b: f64) -> bool {
 /// are ellipses no reading takes it. A flat cut is not enough at every tilt of
 /// `B`'s: at (0, 0.004), (0, 0.05) and (0, 1.3) `A ∪ B` is refused at `A`'s flat
 /// cap against `B`'s wall
-/// (`work/embedgate/a-corner-of-a-rims-arc-and-a-ruling-at-a-tied-vertex-is-read-by-its-ruling-alone.md`).
+/// (`work/embedgate/the-crossing-rims-flat-cap-against-the-outer-wall-is-refused-at-tilts-a-corners-quadrant-leans-past.md`).
 ///
 /// Red where distance reads a pair of cells beside the vertex: the
 /// verifier finds two stations within the band about `3e-5` from it and

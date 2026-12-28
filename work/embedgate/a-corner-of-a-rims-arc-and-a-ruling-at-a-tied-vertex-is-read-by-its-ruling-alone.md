@@ -52,10 +52,7 @@ vertex along its conic, where the ruling leaves onto the arc's face side
   the tied arc reaches those.
 - `A ∪ B` with the lower rod cut flat at other tilts of the upper cut. At
   (0, 0.004), (0, 0.05) and (0, 1.3) it is refused at the flat cap 1v5 against
-  the outer wall 8v7, with this reading or without (the reviews of PR 12038).
-  It is the blocker of (0.45, 0.5) and (0.5, 0.45) too, where the cap and the
-  wall are 0.05 rad apart and a corner's quadrant leans 1/16 past its edges. The
-  reflex-corner lane's `embedgate/leaner-corner` reads those two with a quadrant
-  that leans less. It has not been asked at the three tilts here.
+  the outer wall 8v7, with this reading or without (the reviews of PR 12038):
+  `the-crossing-rims-flat-cap-against-the-outer-wall-is-refused-at-tilts-a-corners-quadrant-leans-past`.
 - The same corner on a plane is read too, but the kiss, which lists this cause,
   has others as well and is not tried yet.
