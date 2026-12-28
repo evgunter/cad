@@ -4691,8 +4691,8 @@ fn along_only(zero: &Zero, edge: EdgeKey, of: impl Fn(&EdgeKey) -> bool) -> bool
 /// is of the two sides on the plane the tie gives, whichever tie it is, so
 /// any one that parts them parts them.
 ///
-/// The tie may be of two vertices a record makes one
-/// ([`crate::tied_vertex`], "Across a record"), up to ε apart; what that
+/// The tie may be of two vertices the body holds as one
+/// ([`crate::tied_vertex`], "Across two vertices"), up to ε apart; what that
 /// concedes is said where the sides are read ([`tied_parted`], "The vertex may
 /// be two").
 fn tied_apart(
@@ -4930,7 +4930,7 @@ fn on_its_tie(piece: &Piece<'_>, p: &Presented<'_>, tie: &Tie) -> bool {
 /// first the second stands on, decided toward `toward` in step 4, which
 /// the lean order is read against.
 ///
-/// **The vertex may be two** that a record makes one, up to ε apart. Each
+/// **The vertex may be two** that a point key or a record makes one, up to ε apart. Each
 /// side is read on `ψ`, and passing `q`, at the band, whichever of the two it
 /// starts at. The second side may then start up to their distance behind the
 /// first along the parting, and cross it where the bend has made that up, at
@@ -22272,8 +22272,8 @@ fn leaves_line(
 /// tie, with `Positive` where it is stored `first`'s edge first,
 /// `Negative` where `second`'s is. Two faces that touch at a vertex may
 /// have several: one along each of two opposite rays, or one at each end
-/// of a closed edge. `v` names a class: where a record makes two vertices
-/// one, the two edges may start at the two, up to ε apart, and the tie says
+/// of a closed edge. `v` names a class: where a point key or a record makes two
+/// vertices one, the two edges may start at the two, up to ε apart, and the tie says
 /// which side the second is on at the tie's arm alone
 /// (`tied_vertex::read_tie_off`).
 fn ties_between(
@@ -26998,8 +26998,8 @@ fn tangent_side<'a>(
 /// ([`halves_part`]).
 ///
 /// **The angle between the tie's two edges is not the tie's to count**: tier 3
-/// admits it up to the band at the arm, at one vertex as at two a record makes
-/// one. It is read where the bend is ([`tangent_at`]): the first derivative of
+/// admits it up to the band at the arm, at one vertex as at two that a point key
+/// or a record makes one. It is read where the bend is ([`tangent_at`]): the first derivative of
 /// `ψ` along `of`'s edge is taken at whatever size it is, and the depth it
 /// carries the edge across, its square over twice the bend, is decided within
 /// ε. A tie barely past the band at an angle barely under it is refused there
@@ -45798,7 +45798,9 @@ mod presentation_rows {
     /// the disc's rim and, of the disc in its hole, one and three. Not a disc a thousandth wider than its
     /// hole, a disc in a disc, or two planes outside their circles, whose parts
     /// meet or lie on one side; nor with no tie kept, where the vertex is no
-    /// touch the reading is for. Red if either face's side is taken from the
+    /// touch the reading is for; nor by a cylinder that neither rim lies on, a
+    /// circle between the two. Red if the first rim is not asked to be on its
+    /// own cylinder, either face's side is taken from the
     /// rim and not read, the two are not asked to be opposite, or the vertex is
     /// not asked to be tied.
     #[test]
@@ -45810,11 +45812,16 @@ mod presentation_rows {
             key,
             turn: 0.0,
         };
-        let read = |a: (f64, bool), b: (f64, bool), round_by: f64, tied: bool| {
+        // The rims' own circles, or with both stored on one of bend `stored`.
+        let read_on = |a: (f64, bool), b: (f64, bool), round_by: f64, tied, stored: Option<f64>| {
             let (a, b) = (round(a, 10), round(b, 20));
             let ties = if tied { a.ties(b) } else { Vec::new() };
             let [f, g] = [a, b].map(|r| {
-                let (s, b) = r.face();
+                let (s, mut b) = r.face();
+                if let Some(bend) = stored {
+                    let on = Round { bend, ..r }.face().1;
+                    b.edges[0].arc = on.edges[0].arc.clone();
+                }
                 (s, tied_at_1(b, &ties))
             });
             // On the first's rim, a circle about `(1/bend, 0)`.
@@ -45841,6 +45848,7 @@ mod presentation_rows {
                 },
             )
         };
+        let read = |a, b, round_by, tied| read_on(a, b, round_by, tied, None);
         let (disc, plane) = (true, false);
         assert!(
             read((1.0, disc), (-1.4, disc), 0.2, true),
@@ -45859,6 +45867,11 @@ mod presentation_rows {
                 !read((1.0, disc), (0.999, plane), round_by, false),
                 "no tie"
             );
+            // Stored on a circle between the two, neither rim is on it.
+            let off = read_on((1.0, disc), (0.98, plane), round_by, true, Some(0.99));
+            assert!(!off, "a rim off its own cylinder, {round_by}");
+            let on = read((1.0, disc), (0.98, plane), round_by, true);
+            assert!(on, "and on it, {round_by}");
         }
     }
 

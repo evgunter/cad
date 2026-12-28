@@ -2,9 +2,10 @@
 id: two-vertices-on-one-point-key-keep-no-tie-between-their-sides
 kind: issue
 title: Tier 3 keeps no tie between the sides at two vertices that stand on one point key
-status: open
+status: closed
 opened: 2026-12-23
 priority: P1
+closed: 2026-12-24
 ---
 
 
@@ -16,6 +17,6 @@ Witness: `sweep::all a_split_through_a_wrap_edges_vertex::a_boolean_tangent_to_a
 
 The same body may still refuse with the ties kept: each straight edge also has an end outside the other wall's corner (`a-tangency-outside-the-other-faces-corner-is-asked-for-a-tie`).
 
-## Fix
+## Fixed by
 
-`ties_across` reads every two vertices of a class that holds a recorded one, a point-key mate among them. Let it read a class with no recorded vertex too, the distance between its vertices zero. It reaches every body with such a pair, so it wants its own census. Next to it: `a-solid-whose-only-ties-are-shared-point-keys-gets-no-sides-reading-at-the-gate`.
+`tied_vertex::ties_across` reads every two vertices of a class the question reads as one (`clearance::vertex_classes`), a class with no recorded vertex too. The witness gains its one tie and still refuses, for the edges that leave outside the other wall's corner (`a-tangency-outside-the-other-faces-corner-is-asked-for-a-tie`). Of 50 tests that hold a body with such a pair, it is the only one that gains a tie.

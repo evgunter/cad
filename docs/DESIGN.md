@@ -922,10 +922,7 @@ tier 3 kept takes the bundle, never the bare body.
   The gate confirms each record and reads the sides at every tie. A tie
   it cannot read refuses typed, naming it. *Not yet:* a record of a kind
   the census has no reading for is held on its citation alone
-  (`work/heldrecords/a-recorded-tangency-past-the-certifiers-set-is-held-on-its-citation.md`),
-  and the sides at a shared point key go unread where the solid holds no
-  record
-  (`work/embedgate/a-solid-whose-only-ties-are-shared-point-keys-gets-no-sides-reading-at-the-gate.md`).
+  (`work/heldrecords/a-recorded-tangency-past-the-certifiers-set-is-held-on-its-citation.md`).
 - **Each solid's boundary is embedded off its ties.** The *embedding
   question* asks this, and it is the one search for an unstated meeting,
   on every surface kind, within one solid and between two. It reads
