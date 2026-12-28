@@ -28,7 +28,8 @@ use crate::shared::patch::{QUAD_TARGET_LEN_FACTOR, Unmet, at_target, patch_net, 
 use core::num::NonZeroUsize;
 use geom_brep::props::PropsError;
 use geom_brep::props::quad::{
-    LaneEnd, LaneRun, LaneStop, mean_boundary_displacement, nurbs_patch_face,
+    LaneEnd, LaneRun, LaneStop, RoundWindow, mean_boundary_displacement, nurbs_patch_face,
+    nurbs_patch_face_rounds,
 };
 use geom_core::Interval;
 use geom_core::Tol;
@@ -88,17 +89,21 @@ const CORPUS_EPS: f64 = 1e-9;
 /// of flux, at the least area that the area pass's 32 cells a span enclose:
 /// `[0.238, 11.5]` m².
 const HYPAR_FLOOR: f64 = 6.104_244_289_052e-5;
-/// Quarter torus, R = 2 m, r = 0.5 m. Its stopping width, measured at
-/// ε 1e-12 with the torus's composites posed per span
-/// (`geom_core::canonical_form::TorusPose`).
-const QUARTER_TORUS_FLOOR: f64 = 2.475_933_777_350e-8;
 /// Bilinear unit square with a 1e-3/1e3 weight spread: the enclosure
 /// is uselessly wide, but it is a WIDTH rather than a degeneracy (see
 /// the row for why). Round 8's own width, 2.98e16 m³ of flux, at the least
 /// area enclosed: `[3.98e-6, 1.25e11]` m².
 const SQUARE_FLOOR: f64 = 2.493_670_766_062e21;
-/// Unit sphere octant (degenerate pole row). Round 7's own width.
-const SPHERE_OCTANT_FLOOR: f64 = 5.794_444_984_153e-8;
+
+// The carriers whose weights move both ways and that meet the target at every
+// ε the repo runs have no refusal to pin: each is pinned at the width of its
+// first answer, round 0 read alone, which no ε moves either (`pin_first`). A
+// rule that got ten times worse would still certify them.
+
+/// Quarter torus, R = 2 m, r = 0.5 m.
+const QUARTER_TORUS_FIRST: f64 = 4.522_501_372_547e-8;
+/// Unit sphere octant (degenerate pole row).
+const SPHERE_OCTANT_FIRST: f64 = 2.925_041_262_341e-8;
 /// The outcomes a probe is allowed to have on the run's ε — two
 /// honest postures plus the degenerate-face refusal, which is sound
 /// but is a capability gap and so is pinned per carrier.
@@ -152,6 +157,37 @@ fn pin_floor(name: &str, posture: Posture, floor: f64) {
              regression, not an ε row"
         ),
     }
+}
+
+/// Pin the width of one carrier's first answer: its round 0 read alone,
+/// against the width measured by this suite.
+#[track_caller]
+fn pin_first(
+    name: &str,
+    (ku, kv): (&KnotVector, &KnotVector),
+    net: &[[Interval; 3]],
+    weights: &[f64],
+    perimeter: f64,
+    first: f64,
+) {
+    let run = nurbs_patch_face_rounds::<f64>(
+        &patch_net(ku, kv, net, weights),
+        (0.0, 1.0, 0.0, 1.0),
+        perimeter,
+        0.0,
+        crate::shared::tol::band(),
+        RoundWindow::at(0),
+        &mut |_, _| Ok(false),
+    )
+    .expect("the carrier has an enclosure at round 0");
+    let width = mean_boundary_displacement(run.bounds.flux, run.bounds.area).unwrap();
+    println!("FIRST {name} {width:.12e}");
+    assert!(
+        (width - first).abs() <= 1e-3 * first,
+        "{name}: the first answer's width MOVED: {width:e} against the pinned {first:e}. \
+         No ε moves it, so it is a changed enclosure — re-measure and re-pin deliberately, \
+         never widen this bound"
+    );
 }
 
 // NOTE: there is no `pin_degenerate` helper any more. No carrier in
@@ -545,7 +581,15 @@ fn probe_sphere_octant() {
         None,
         Some(PI / 2.0),
     );
-    pin_floor("sphere-octant", posture, SPHERE_OCTANT_FLOOR);
+    assert_eq!(posture, Posture::Certified, "sphere-octant");
+    pin_first(
+        "sphere-octant",
+        (&kv2, &kv2),
+        &net,
+        &weights,
+        3.0 * PI / 2.0,
+        SPHERE_OCTANT_FIRST,
+    );
 }
 
 /// Quarter torus patch (R=2, r=0.5): dense oracle only.
@@ -576,7 +620,15 @@ fn probe_quarter_torus() {
         None,
         None,
     );
-    pin_floor("quarter-torus", posture, QUARTER_TORUS_FLOOR);
+    assert_eq!(posture, Posture::Certified, "quarter-torus");
+    pin_first(
+        "quarter-torus",
+        (&kv2, &kv2),
+        &net,
+        &weights,
+        2.0 * (PI / 2.0) * (rr + r) + 2.0 * (PI / 2.0) * r,
+        QUARTER_TORUS_FIRST,
+    );
 }
 
 /// Moebius-reparameterized quarter cylinder (weights scaled by
@@ -1151,13 +1203,13 @@ fn quarter_torus_closed(rr: f64, r: f64) -> (f64, f64) {
     (flux, area)
 }
 
-/// **The 9×9 conic torus meets its target at round 3.** The quarter
+/// **The 9×9 conic torus meets its target at its first round.** The quarter
 /// torus at 12× (R = 24 m, r = 6 m) on 9×9 conic spans (PR 5589's first
 /// reviewer's witness) stopped at the budget after round 6 while its
 /// schedule was laid over the face, each span getting about a ninth of the
-/// cells a one-span patch gets. Laid per span, its round 3 meets the
-/// reporting target, with round 4 inside the kernel's budget
-/// (`KERNEL_QUESTION_WORK`); that round's bracket holds the closed-form
+/// cells a one-span patch gets. Read a span at a time by the high-order
+/// rule, round 0 meets the reporting target, and its bracket holds the
+/// closed-form
 /// flux and area. The flux is read about the origin with the patch's
 /// normal inward, so its value is `−∫ S·n dA`. Whole against its tiles,
 /// under one budget: `topo`'s `a_conic_torus_whole_and_as_tiles_spend_alike`.
@@ -1178,7 +1230,7 @@ fn a_conic_torus_on_nine_spans_a_direction_meets_its_target_holding_its_closed_f
     .expect("the conic torus has an enclosure");
     assert_eq!(
         (run.end, run.rounds),
-        (LaneEnd::Accepted(LaneStop::Refinable), 4),
+        (LaneEnd::Accepted(LaneStop::Refinable), 1),
         "{run:?}"
     );
     assert!(
