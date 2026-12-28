@@ -58,7 +58,7 @@ Re-check each `likely` or `unsure` argument before acting on it; one that fails 
 Doors: the Boolean doors, and the split doors through the finish and the join.
 
 - `crates/topo/src/boolean/refusal_routes.rs` `BooleanDecision` ending, `Neighbours(PlaneRung::Norm)` (~1548). **Class 2, unsure**: a poisoned norm of a stored unit normal. No check was found that `set_face_surface` refuses a plane whose normal is not finite and non-zero before a caller's body reaches the Boolean.
-- `refusal_routes.rs`, `PierceOnFace | SplitPointOnCircle` (~1570). **Class 2, unsure**: the pierce point is computed in f64, so an in-band residual at a scale near ε may be that computation's limit (class 3).
+- `refusal_routes.rs`, `PierceOnFace | SplitPointOnCurve` (~1570). **Class 2, unsure**: the pierce point is computed in f64, so an in-band residual at a scale near ε may be that computation's limit (class 3).
 - `refusal_routes.rs`, `ArcSpan` (~1600). **Class 2, likely**: the edge's certification decided the same margin at the same band.
 - `refusal_routes.rs`, `VolumeBackstop` (~1601). **Class 1, likely**: it is the escalated sibling of `BooleanError::ResultVolumeImplausible`, which the public `AtRestPolicy::gate_volume_backstop` reaches with a caller's result (the first pass's CLEAVE line). Only the Boolean's own call is a postcondition.
 - `refusal_routes.rs`, `SelfCheck(_)` (~1701). **Class 2, likely**: a broken invariant, as the check's definite refusal says.

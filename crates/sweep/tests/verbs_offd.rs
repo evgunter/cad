@@ -311,10 +311,12 @@ fn the_radius_floor_refuses_typed() {
 }
 
 /// **A cone moves against a cone.** The rim between two coaxial cones is
-/// a section the general rung marches, and the moved cone's follows it:
-/// a fit of the circle where `r = 0.8 − 2z/3 + 0.05·√(1 + 4/9)` meets
-/// `r = 0.75 − z/2`, up the untouched cone. The body is the outer walls'
-/// two frusta less the bore.
+/// one of the circles their section value lists in closed form, and the
+/// moved cone's follows it: the circle where
+/// `r = 0.8 − 2z/3 + 0.05·√(1 + 4/9)` meets `r = 0.75 − z/2`, up the
+/// untouched cone, stored as a circle. The body is the outer walls' two
+/// frusta less the bore. A rim stored as a fit (the general rung's march):
+/// red.
 #[test]
 fn a_cone_moves_along_its_cone_neighbour() {
     let tol = Tol::witness();
@@ -335,6 +337,11 @@ fn a_cone_moves_along_its_cone_neighbour() {
         })
         .count();
     assert_eq!(on_rim, 1, "the rim's vertex stands at r {rim}, height {z}");
+    let radii = circle_radii(&body);
+    assert!(
+        radii.iter().any(|r| (r - rim).abs() < 1e-12),
+        "the rim is stored as a circle of radius {rim}: {radii:?}"
+    );
     let frustum =
         |a: f64, b: f64, h: f64| core::f64::consts::PI * h * (a * a + a * b + b * b) / 3.0;
     let want = frustum(foot, rim, z) + frustum(rim, 0.4, 0.7 - z) - frustum(0.4, 0.4, 0.7);
@@ -342,7 +349,7 @@ fn a_cone_moves_along_its_cone_neighbour() {
         .unwrap()
         .enclosure
         .volume;
-    // The rim is a fit within ε, over walls of 6 m² at most.
+    // The volume's own reading, within ε over walls of 6 m² at most.
     assert!(
         (got - want).abs() < 1e-9 + 6.0 * tol.eps(),
         "{got}, want {want}"
