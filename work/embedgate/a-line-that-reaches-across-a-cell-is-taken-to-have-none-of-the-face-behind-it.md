@@ -99,8 +99,9 @@ neighbours. The three doors that ask of less than a whole new body were read:
 
 ## Closed 2026-12-28
 
-Both hand-made findings and the fuzz seed are read rightly. They are rows of
-`presentation_rows::presented_face_rows`.
+Both hand-made findings are read rightly, and are rows of
+`presentation_rows::presented_face_rows`. The fuzz row passes at the seed above, which
+no row pins.
 
 **No body measured changes.** Each body that sweep's and topo's tests finished was
 asked the embedding question under both rules in one process: 13,312 asks at
