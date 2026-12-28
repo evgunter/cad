@@ -7,7 +7,7 @@
 use geom::{NurbsSurface, Surface};
 use geom_core::interval::certification::Certification as _;
 use geom_core::spline::KnotVector;
-use geom_core::{Bounds as _, Interval, Point3, Vec3};
+use geom_core::{Affine3, Bounds as _, Interval, Point3, Vec3};
 
 use super::carry_rows::Sheet;
 use crate::pair_section::domain_about;
@@ -31,19 +31,9 @@ fn turned(
     by: Vec3<f64>,
 ) -> NurbsSurface<f64> {
     let [x, y, z] = axis;
-    let k = Vec3::new(x, y, z) * (1.0 / Vec3::new(x, y, z).norm());
-    let (s, c) = angle.sin_cos();
-    let turn = |p: &Point3<f64>| {
-        let v = Vec3::new(p.x, p.y, p.z);
-        let v = v * c + k.cross(v) * s + k * (k.dot(v) * (1.0 - c)) + by;
-        Point3::new(v.x, v.y, v.z)
-    };
-    let [ku, kv] = [net.knot_values_u(), net.knot_values_v()].map(|k| {
-        let degree = k.structure().degree();
-        KnotVector::clamped(k.values().to_vec(), degree).unwrap()
-    });
-    let control = net.control().iter().map(turn).collect();
-    NurbsSurface::new(ku, kv, control, net.weights().to_vec()).unwrap()
+    let axis = Vec3::new(x, y, z).normalize();
+    let turn = Affine3::rotation_about_axis(Point3::origin(), axis, angle);
+    net.map_points(|p| turn.transform_point(p) + by)
 }
 
 fn net(s: &Surface<f64>) -> NurbsSurface<f64> {
