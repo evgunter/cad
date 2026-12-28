@@ -11510,8 +11510,8 @@ mod wiring_rows {
 
     /// **A list of windows and a copy of it each keep their own cells**
     /// ([`super::Bound::one_list`]), as a door asks a body against itself
-    /// (`editor-core`'s copies the list): the revolved notch asked both ways
-    /// answers alike, cell for cell, and the copy's windows are given back
+    /// (`editor-core`'s copies the list): two faces of the revolved notch asked
+    /// both ways answer alike, cell for cell, and the copy's windows are given back
     /// what they presented. Red where the two sides are taken for one list
     /// because they are one body: a store is then asked of the other list's
     /// windows, which it says ([`crate::injective::kept::KeptCells`]).
@@ -11527,7 +11527,7 @@ mod wiring_rows {
         let lane = ClearanceLane::<f64>::certified();
         let side = super::Side {
             body: of.body(),
-            faces: built.body.faces().map(|(k, _)| k).collect(),
+            faces: ["S", "stepR"].map(|name| built.faces[name]).to_vec(),
         };
         let windows = lane.windows(&side, super::Which::First);
         let windows = lane.reading(windows.expect("each face has its window"), &of);
