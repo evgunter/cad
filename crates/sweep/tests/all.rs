@@ -101,6 +101,8 @@ mod a_boxed_lofts_finish_reads_every_crease;
 mod a_brick_on_a_tangent_cylinder_holds_a_tie_and_a_horn;
 #[path = "a_brick_through_what_a_cut_took_from_a_loft.rs"]
 mod a_brick_through_what_a_cut_took_from_a_loft;
+#[path = "a_cap_that_cuts_off_a_node_is_embedded.rs"]
+mod a_cap_that_cuts_off_a_node_is_embedded;
 #[path = "a_carried_record_no_reading_covers.rs"]
 mod a_carried_record_no_reading_covers;
 #[path = "a_chord_on_a_spline_wall_reads_its_sections_proof.rs"]
