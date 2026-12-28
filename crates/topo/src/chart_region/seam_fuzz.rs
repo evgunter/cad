@@ -308,6 +308,20 @@ fn read_pair<T: Decide + Bounds>(
     wrong
 }
 
+/// The greatest arm in each channel over every branch drawn.
+fn greatest_arms(surface: &Surface<f64>, channels: [Channel; 2]) -> [f64; 2] {
+    let reach = |c: usize, cell: i64| match channels[c] {
+        Channel::Closed(_) => coordinate(channels[c], cell),
+        Channel::Open(..) => coordinate(channels[c], cell.clamp(0, CELLS)),
+    };
+    let corners = [
+        Point2::new(reach(0, -CELLS), reach(1, -CELLS)),
+        Point2::new(reach(0, 4 * CELLS), reach(1, 4 * CELLS)),
+    ];
+    let (arm_u, arm_v) = geom_brep::chart_sup_arms_at(surface, &window_of(corners.iter()).unwrap());
+    [arm_u.get(), arm_v.get()]
+}
+
 /// Red where a pair on the wall `name` answers wrong at either scalar, at
 /// any ε: an area where the two share none, or none where they touch or
 /// share one; or where a pair across a seam that as drawn answers right
@@ -318,18 +332,7 @@ fn answers_right_on_its_copies(name: &str) {
     let bands = [tol.eps(), 1e-6, 1e-12].map(|eps| Band::linear_at(tol, eps).unwrap());
     let (surface, channels) = wall(name);
     let enclosed: Surface<Interval> = surface.fixture_at(geom_core::lift::Embed);
-    // The greatest arm in each channel over every branch drawn.
-    let reach = |c: usize, cell: i64| match channels[c] {
-        Channel::Closed(_) => coordinate(channels[c], cell),
-        Channel::Open(..) => coordinate(channels[c], cell.clamp(0, CELLS)),
-    };
-    let corners = [
-        Point2::new(reach(0, -CELLS), reach(1, -CELLS)),
-        Point2::new(reach(0, 4 * CELLS), reach(1, 4 * CELLS)),
-    ];
-    let (arm_u, arm_v) =
-        geom_brep::chart_sup_arms_at(&surface, &window_of(corners.iter()).unwrap());
-    let arms = [arm_u.get(), arm_v.get()];
+    let arms = greatest_arms(&surface, channels);
     let mut wrong = vec![];
     let mut tally = Tally::default();
     for _ in 0..fuzz::scaled(4) {
@@ -436,4 +439,31 @@ fn on_a_net_closed_in_u() {
 #[test]
 fn on_a_net_closed_both_ways() {
     answers_right_on_its_copies("net closed both ways");
+}
+
+/// **A pair this fuzzer found where the wall's slab refuses and the pair as
+/// drawn answers**, written down: on the net closed in `u`, at an enclosure
+/// and ε 1e-12, a face across the seam against a whole wall a hair over a
+/// period, the two sharing an area. Read against the wall's slab, drawn
+/// longer, the walk escalates `ChartRegionRead::Parallel` in one order;
+/// read as drawn the pair shares an area ([`super::slab_or_drawn`]), and so
+/// answers in both orders. Red where only the slab's reading is taken.
+/// Found at `CAD_FUZZ_SEED=0x93836e512625291a CAD_FUZZ_EFFORT=200`.
+#[test]
+fn a_pair_whose_slab_escalates_on_a_net_is_read_as_drawn() {
+    let (surface, channels) = wall("net closed in u");
+    let enclosed: Surface<Interval> = surface.fixture_at(geom_core::lift::Embed);
+    let band = Band::linear_at(Tol::witness(), 1e-12).unwrap();
+    let hair = greatest_arms(&surface, channels).map(|arm| band.zero() / 3.5 / arm);
+    let a = face_at::<Interval>(channels, [(33, 43), (47, 6)], [(-1, 0), (-1, 0)], hair);
+    let b = face_at::<Interval>(channels, [(0, 64), (49, 11)], [(0, 1), (-1, 0)], hair);
+    let (body_a, body_b) = (Body::<Interval>::new(), Body::<Interval>::new());
+    let key = FaceKey::default();
+    for (order, (x, y)) in [("A, B", (&a, &b)), ("B, A", (&b, &a))] {
+        assert_eq!(
+            overlap_of_uv(&body_a, key, &body_b, key, &enclosed, x, y, None, band),
+            Ok(ChartOverlap::PositiveArea),
+            "{order}"
+        );
+    }
 }
