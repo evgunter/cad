@@ -628,3 +628,128 @@ fn two_wall_corners_at_a_vertex_alone_certify_only_where_apart() {
         }
     }
 }
+
+/// The horn `short` rad before the inner equator: the wall leaves up beside its
+/// meridian, turns on the equator and is back over the meridian as far past it.
+fn horn(short: f64) -> Corner {
+    Corner {
+        cut: Cut {
+            turn: 0.4,
+            off: 1.2,
+        },
+        t: PI - short,
+        kept: Kept::Meridian,
+        line: 1.0,
+        wall: 1.0,
+        runs: (0.4, 0.4),
+    }
+}
+
+/// How far [`horn`]'s wall gets off its meridian before it comes back, in metres.
+fn off_the_meridian(short: f64) -> f64 {
+    let cut = horn(short).cut;
+    (cut.azimuth(PI) - cut.azimuth(PI - short)).abs() * 1.5
+}
+
+/// `c`'s wall read off its meridian ([`leaves_line`]) over the cell `size` about
+/// the corner.
+fn off_its_meridian(c: Corner, size: f64) -> Result<(), Unpresented> {
+    let (s, b, at) = (ring(2.0), c.face(), c.at());
+    let h = b.edges[1].uses[0].curve.clone().expect("a wall");
+    let (_, (t0, t1)) = b.edges[1].over().expect("an arc");
+    let side = if c.wall * c.cut.slope(c.t) > 0.0 {
+        1.0
+    } else {
+        -1.0
+    };
+    let reach = Presented::corner_rect(
+        &s,
+        Map::Chart,
+        ((at.0 - size, at.0 + size), (at.1 - size, at.1 + size)),
+    );
+    let way = if c.line > 0.0 {
+        Sign::Positive
+    } else {
+        Sign::Negative
+    };
+    leaves_line(
+        vertex(1),
+        &reach,
+        false,
+        &h,
+        (certified_lo(*t0), certified_hi(*t1)),
+        End::of(&b.edges[1], vertex(1)).expect("an end"),
+        (Axis::U, side),
+        Some(way),
+        [iv0(at.0), iv0(at.1)],
+        band(),
+    )
+}
+
+/// **A wall that comes back over its meridian before it is past the band off it
+/// is read on no side of it** ([`stands_clear`]): [`horn`], from `1e-7` to `1e-2`
+/// rad short of the inner equator, the wall at most `3e-15` to `3e-5` m off the
+/// meridian before it turns. Under the band the corner is `Structural`, in a cell
+/// of any size, by the line's walk and by the quadrant at the vertex alone; past it
+/// a cell short of the turn is read. So at ε `1e-9` the first three are refused and
+/// `1e-3` is read. Read, such a corner is the sliver between the two, where the face is all
+/// the rest: the loop as stored crosses itself. Red if the sign at the vertex
+/// is enough.
+#[test]
+fn a_wall_back_over_its_meridian_within_the_band_is_read_on_no_side() {
+    let (zero, escalate) = (band().zero(), band().escalate());
+    let refused = Unpresented::Structural(Stuck::at(vertex(1)));
+    let (mut under, mut past) = (0, 0);
+    for k in 2..=7 {
+        let short = 10_f64.powi(-k);
+        let (c, gap) = (horn(short), off_the_meridian(short));
+        let mut b = c.face();
+        b.sense = geom_brep::FaceSense::of_same_sense(c.turns() < PI);
+        for size in [1e-2 * short, 1e-4 * short] {
+            let (line, quadrant) = (off_its_meridian(c, size), alone(&b, c.at(), size));
+            let what = format!("{short:e} short, {gap:e} m off, a cell {size:e}");
+            if gap < zero {
+                under += 1;
+                assert_eq!(line, Err(refused.clone()), "{what}");
+                assert_eq!(quadrant.err(), Some(refused.clone()), "alone, {what}");
+            } else if gap > 1.1 * escalate {
+                past += 1;
+                assert_eq!(line, Ok(()), "{what}");
+                assert!(
+                    is_quadrant(&quadrant),
+                    "alone, {what}: {:?}",
+                    quadrant.err()
+                );
+            }
+        }
+    }
+    assert!(
+        under >= 4 && past >= 2,
+        "{under} under the band, {past} past it"
+    );
+}
+
+/// **A wall square to its parallel is read however near its turn is**
+/// ([`stands_clear`]): at an equator, on it and up to a rounding either side, the
+/// wall turns in `u`, along the parallel, beside the vertex. Its distance off the
+/// parallel grows on, so the corner, square, is the quadrant. Red if a turn along
+/// the line ends the stretch.
+#[test]
+fn a_wall_square_to_its_parallel_is_read_with_its_turn_beside_the_vertex() {
+    for equator in [0.0, PI] {
+        for by in [0.0, 1e-15, 1e-12, 1e-9, 1e-6] {
+            for t in [equator - by, equator + by] {
+                let cut = Cut {
+                    turn: 0.4,
+                    off: 1.2,
+                };
+                for c in corners(cut, t).filter(|c| matches!(c.kept, Kept::Parallel)) {
+                    let mut b = c.face();
+                    b.sense = geom_brep::FaceSense::of_same_sense(c.turns() < PI);
+                    let got = alone(&b, c.at(), 1e-3);
+                    assert!(is_quadrant(&got), "{c:?}: {:?}", got.err());
+                }
+            }
+        }
+    }
+}
