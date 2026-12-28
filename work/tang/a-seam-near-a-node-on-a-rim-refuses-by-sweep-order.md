@@ -41,37 +41,14 @@ asserts the kinds agree at every other pose and that this one refuses
 in every order.
 
 **Done when** the sweep's escalations at one vertex are gathered before
-one is raised, so that both orders name the same decision; the finish
-moves the short arc's end in every order or in none, so that a pose
-past the band builds or refuses whole; and the row's listed poses join
-the others. The same shape as
+one is raised, so that both orders name the same decision; and the row's
+listed poses join the others. The same shape as
 `three-crossings-in-band-along-one-seam-refuse-by-sweep-order`.
 
-## Past the band: buildability follows the operand order (U2c, 2026-11-30)
-
-Re-banded P2 on this: past the band the same pose builds in one order
-and refuses in the other. Unit rods at right angles, every ε row, from
-`0.3·√escalate`:
-
-| pose | builds | refuses `JoinError::SectionArcTangent` (an edge) |
-|---|---|---|
-| A capped at the meeting point, B's seam `d` off the node | `A ∪ B`, `B ∪ A`, `B ∩ A`, `B ∖ A` | `A ∩ B`, `A ∖ B` |
-| both capped there, A's seam `d` off the node on the side beyond B's cap | `A ∪ B`, `B ∪ A`, `A ∩ B`, `A ∖ B` | `B ∩ A`, `B ∖ A` |
-
-The cells that build are at their closed forms. In the two that refuse,
-the finish moves an end of the short arc between the seam's crossing
-and the node, and the arc's two walls, tangent at the node, no longer
-certify along it (`EulerOpError::RebasedCarrier`, margin `1.25e-11` at
-`d = 1e-5` on the second pose by review 2's measurement; raised as the
-join's refusal, `chord_join::rebased_arc_tangent`). The other four
-never move that end. The first pose builds whole from `2·√escalate`;
-the second still splits there. At 40 zeros both refuse the arc at its
-mint in all six cells. Main refuses every cell of both, since it
-refuses the rim.
-
-Pinned cell by cell in
-`bisector_nodes::a_rim_near_a_node_answers_alike_in_either_operand_order`
-("the partner's seam", "the rim's vertex beyond B's cap").
+Past the band both listed poses build in all six cells from
+`0.03·√escalate`, and at 15 and 40 zeros refuse the arc at its mint in all
+six. (Until 2026-12-24 a cell whose finish moves an end of the short arc
+beside the node could refuse it there, by the operand order.)
 
 ## In the band: more instances of the first kind
 

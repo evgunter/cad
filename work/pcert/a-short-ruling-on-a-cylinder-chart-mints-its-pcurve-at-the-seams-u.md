@@ -57,3 +57,18 @@ Where the mint chooses the ruling's `u`: `crates/topo/src/pcurves.rs`
 `crates/geom-brep/src/pcurve_cache.rs`. A `u` read off the chart at
 the ruling's own point, rather than a default, is the expected fix.
 
+
+## Read 2026-12-26 (nothing run)
+
+Localized in part. The closed-form lane does not default `u`:
+`derive_class_zero`'s cylinder arm reads a ruling's phase from
+`ruling_direction(w_r, …)`, the radial offset of the line's own stored
+origin from the axis, and `Placement::phase` takes off whole turns only. So
+for the carrier it is given it cannot answer the seam's azimuth for a ruling
+0.4 rad away. The `−0.0` then likely comes from what is handed to it or kept
+beside it (another edge's carrier or row, or a chart with another `u_ref`),
+and the next place to read is the caller, the mint pass in
+`crates/topo/src/pcurves/mint.rs`.
+
+`sweep`'s `bisector_nodes.rs` still asserts the `MapResidual` refusal for
+the re-posed cap at the fine ε, and cites this row.

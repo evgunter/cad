@@ -16,16 +16,15 @@
 
 use geom::Surface;
 use geom_core::test_support::RawEnds as _;
-use geom_core::{Real, Vec3};
+use geom_core::{Held, Real, Vec3};
 
 use super::{angle_rate, harmonic_sup, harmonic_sup_scalar, norm_gap};
 use crate::pcurve_cache::FidelityLegs;
 
 const NAME: Option<&str> = option_env!("PCERT_RADIAL_PAIR_MUTANT");
 
-/// Every site this crate's hooks name. topo's `chord_join` declares its
-/// own one (`topo-v-var`) under the same variable.
-pub(super) const SITES: [&str; 62] = [
+/// Every site this crate's hooks name.
+pub(super) const SITES: [&str; 67] = [
     "class-circle",
     "beside-placed-as-stated",
     "fit-held-as-stated",
@@ -88,6 +87,11 @@ pub(super) const SITES: [&str; 62] = [
     "pair-enters-one-image",
     "exact-tube-unrefused",
     "sector-nearest-edge-only",
+    "spline-walk-past-a-met-foot",
+    "feet-kept-on-a-certificate",
+    "feet-dropped-on-a-refusal",
+    "node-end-value-first",
+    "node-end-unread",
 ];
 
 fn on(site: &str) -> bool {
@@ -181,13 +185,17 @@ pub(super) fn pole_start_under<T: Real>(a: Vec3<T>, k: T) -> Option<Vec3<T>> {
 }
 
 /// The two fidelity channels added.
-pub(super) fn fidelity<T: Real>(slots: &[T]) -> Option<T> {
-    on("fidelity").then(|| slots.iter().fold(T::zero(), |sum, &term| sum + term))
+pub(super) fn fidelity<T: Real>(slots: &[Held<T>]) -> Option<Held<T>> {
+    on("fidelity").then(|| {
+        slots
+            .iter()
+            .fold(Held::read(T::zero()), |sum, &term| sum + term)
+    })
 }
 
 /// The cone's fidelity channels read as orthogonal.
 pub(super) fn fidelity_legs<T: Real>(surface: &Surface<T>, legs: FidelityLegs) -> FidelityLegs {
-    if matches!(surface, Surface::Cone { .. }) && on("fidelity-cone") {
+    if matches!(surface, Surface::Cone(_)) && on("fidelity-cone") {
         FidelityLegs::Orthogonal
     } else {
         legs
@@ -209,11 +217,11 @@ pub(super) fn envelope_fit() -> bool {
     on("envelope-fit")
 }
 
-/// The variable names a site this crate or topo's `chord_join` hooks.
+/// The variable names a site this crate or topo hooks.
 #[test]
 fn the_named_mutant_is_a_site() {
     assert!(
-        NAME.is_none_or(|n| SITES.contains(&n) || matches!(n, "topo-gate" | "topo-v-var")),
+        NAME.is_none_or(|n| SITES.contains(&n) || n == "topo-gate"),
         "PCERT_RADIAL_PAIR_MUTANT names no site: {NAME:?}"
     );
 }
@@ -230,6 +238,13 @@ pub(super) fn skip_incidence() -> bool {
 /// lies on (its rows are `spline_incidence_rows`).
 pub(super) fn spline_floor_net() -> bool {
     on("spline-floor-net")
+}
+
+/// A spline chart's cells are walked past a foot that the brackets' middles
+/// stand on (its row is
+/// `spline_incidence::rows::a_foot_the_middles_stand_on_ends_the_read`).
+pub(super) fn spline_walk_past_a_met_foot() -> bool {
+    on("spline-walk-past-a-met-foot")
 }
 
 /// A spline chart's walk stopped four cells past its first point read in
@@ -481,8 +496,33 @@ pub(crate) fn net_entry_unchecked() -> bool {
     on("net-entry-unchecked")
 }
 
+/// Whether the feet that placed an image leave, `holds` whether its
+/// certificate does (`carrier_image::Proposed::settle`): kept on a
+/// certificate, or dropped on a refusal, at the site named (its rows are
+/// `image_record_rows`).
+pub(crate) fn feet_leave(holds: bool) -> bool {
+    if holds {
+        !on("feet-kept-on-a-certificate")
+    } else {
+        on("feet-dropped-on-a-refusal")
+    }
+}
+
+/// A chain's end at a side of its wall asks `φ` whatever the distance of its
+/// node (`ssi::node::end_at_side`; its rows are `ssi::node::member_rows`).
+pub(crate) fn node_end_value_first() -> bool {
+    on("node-end-value-first")
+}
+
+/// No chain's end is read as a node's (`ssi::node::node_end`): limb 3 then
+/// reads each as an arc's, and refuses one at a node
+/// (`pair_section::spline_implicit::rim_rows`, `ssi::node::member_rows`).
+pub(crate) fn node_end_unread() -> bool {
+    on("node-end-unread")
+}
+
 /// The NURBS pair lane enters chart A's fitted image for both charts
-/// (`edge_nurbs::nurbs_pair_limbs`; its rows are `edge_nurbs`'s
+/// (`edge_nurbs::pair_limbs`; its rows are `edge_nurbs`'s
 /// `net_entry_rows`).
 pub(crate) fn pair_enters_one_image() -> bool {
     on("pair-enters-one-image")

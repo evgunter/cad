@@ -2,11 +2,12 @@
 id: the-fold-evidence-is-a-point-sampled-normal-pair
 kind: issue
 title: The fold evidence is a point-sampled normal pair, so an honest wall to an apex spends its budget and reads Spent
-status: open
+status: closed
 opened: 2026-12-21
 priority: P2
 cost: H
 refs: [a-spline-wall-with-a-collapsed-side-reads-no-lever-so-check-6-exempts-it, a-fold-the-tiles-do-not-resolve-reads-a-side, 9698]
+closed: 2026-12-24
 ---
 
 Filed by BOXFINISH's `boxfinish/collapsed-side-lever` (PR 9698), third
@@ -68,3 +69,12 @@ since its apex tiles are unresolved at every depth:
   quartered again.
 - **The test's band:** a band on the normals' dot product, so a pair
   nearly at right angles is not read either way.
+
+## Closed (2026-12-24)
+
+`Tiling::folds` and its sampled normals are gone with the tiles
+(`a-fold-the-tiles-do-not-resolve-reads-a-side` says what is read instead).
+Both fixtures read their side, at every ε the rows run at: the tent creased
+into its apex and the cone over a sharply turning rim are cases of
+`spline_trim::side::side_rows::a_wall_with_a_collapsed_side_reads_its_side`,
+and no budget is spent at an apex.

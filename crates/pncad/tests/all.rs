@@ -94,6 +94,8 @@ fn boolean_refusal_surface_kind(e: &BooleanError) -> Option<&'static str> {
                 SurfaceKind::Plane => "plane",
                 SurfaceKind::Cylinder => "cylinder",
                 SurfaceKind::Sphere => "sphere",
+                SurfaceKind::EllipticCylinder => "elliptic cylinder",
+                SurfaceKind::Spheroid => "spheroid",
                 SurfaceKind::Cone => "cone",
                 SurfaceKind::Torus => "torus",
                 SurfaceKind::Spindle => "spindle",
@@ -343,9 +345,48 @@ fn unbuilt_end_is_matchable(end: UnbuiltEnd) -> &'static str {
             named::<VertexKey>(vertex);
             "curved_end_face"
         }
+        UnbuiltEnd::ObliqueEndFace { vertex, margin } => {
+            named::<VertexKey>(vertex);
+            named::<ClassifiedMargin>(margin);
+            "oblique_end_face"
+        }
         UnbuiltEnd::FootInsideAFace { vertex } => {
             named::<VertexKey>(vertex);
             "foot_inside_a_face"
+        }
+        UnbuiltEnd::BandsApart {
+            vertex,
+            below,
+            margin,
+        } => {
+            named::<VertexKey>(vertex);
+            named::<f64>(below);
+            named::<ClassifiedMargin>(margin);
+            "bands_apart"
+        }
+        UnbuiltEnd::NearlyTangent { vertex } => {
+            named::<VertexKey>(vertex);
+            "nearly_tangent"
+        }
+        UnbuiltEnd::SeamUnread { vertex, kind } => {
+            named::<VertexKey>(vertex);
+            named::<BlendKind>(kind);
+            "seam_unread"
+        }
+        UnbuiltEnd::WallsLeanApart { vertex, margin } => {
+            named::<VertexKey>(vertex);
+            named::<ClassifiedMargin>(margin);
+            "walls_lean_apart"
+        }
+        UnbuiltEnd::FaceCloses {
+            edge,
+            below,
+            margin,
+        } => {
+            named::<EdgeKey>(edge);
+            named::<f64>(below);
+            named::<ClassifiedMargin>(margin);
+            "face_closes"
         }
         UnbuiltEnd::FeetCross { edge, margin } => {
             named::<EdgeKey>(edge);
@@ -465,8 +506,12 @@ fn blend_decision_is_matchable(decision: BlendDecision) -> &'static str {
         BlendDecision::TurnFeetGap => "turn_feet_gap",
         BlendDecision::TurnOverrunChord => "turn_overrun_chord",
         BlendDecision::TurnFeet => "turn_feet",
+        BlendDecision::TurnTrims => "turn_trims",
+        BlendDecision::TurnWallsLean => "turn_walls_lean",
+        BlendDecision::FaceTrims => "face_trims",
         BlendDecision::MitreSection => "mitre_section",
         BlendDecision::CarrierFrame => "carrier_frame",
+        BlendDecision::EdgeRun => "edge_run",
     }
 }
 
@@ -541,10 +586,12 @@ fn census_contact_is_matchable(contact: CensusContact) -> bool {
 ///
 /// The two arms are two different repairs, which is the CUR3 test.
 /// An `Entity` subject is one carrier outside the certifiable
-/// inventory: simplify that carrier, or certify it through a
-/// supported lane. A `FacePair` is a candidate CONTACT, so the
-/// recourse concerns the pair: separate the two faces. Both payload types are on the prelude, so
-/// the answer is read out whole rather than bound and re-rendered.
+/// inventory: simplify that carrier, or certify it through a supported
+/// lane. A `FacePair` is a candidate CONTACT, so the recourse concerns
+/// the pair: separate the two faces. A `CellOfPair` is one carrier
+/// again, with the pair it was read for. Both payload types are on the
+/// prelude, so the answer is read out whole rather than bound and
+/// re-rendered.
 ///
 /// The pair is UNORDERED as a subject, which a caller resolving a
 /// refusal against its own records depends on. That half is NOT
@@ -558,6 +605,11 @@ fn census_subject_is_matchable(subject: CensusSubject) -> (&'static str, Option<
         CensusSubject::Entity(what) => {
             named::<EntityId>(what);
             ("entity", Some(what))
+        }
+        CensusSubject::CellOfPair { cell, a, b } => {
+            named::<EntityId>(a);
+            named::<EntityId>(b);
+            ("cell_of_pair", Some(cell))
         }
         CensusSubject::FacePair(a, b) => {
             named::<FaceKey>(a);
@@ -611,7 +663,6 @@ fn stale_declaration_and_ring_contact_are_matchable(
         RingContact::Edge { .. } => "edge",
         RingContact::OuterVertexOnEdge { .. } => "outer_vertex_on_edge",
         RingContact::EdgesMeet { .. } => "edges_meet",
-        RingContact::Circles { .. } => "circles",
     };
     (stale, ring)
 }
@@ -799,12 +850,12 @@ fn carried_refusal_payloads_are_matchable_through_the_prelude() {
         escalation_is_readable(&Indeterminate {
             margin: MarginDiag::enclosure(-1e-9, 1e-9),
             band,
-            predicate: Some(pncad::geom_core::test_support::StandIn::Reading.erased()),
+            predicate: pncad::geom_core::test_support::StandIn::Reading.erased(),
             terminal_sliver: false,
         }),
         (
             band,
-            Some(pncad::geom_core::test_support::StandIn::Reading.erased()),
+            pncad::geom_core::test_support::StandIn::Reading.erased(),
             "enclosure"
         )
     );
@@ -812,7 +863,7 @@ fn carried_refusal_payloads_are_matchable_through_the_prelude() {
         escalation_is_readable(&Indeterminate {
             margin: MarginDiag::enclosure(2e-9, 5e-9),
             band,
-            predicate: None,
+            predicate: pncad::geom_core::test_support::StandIn::Reading.erased(),
             terminal_sliver: true,
         })
         .2,
@@ -822,7 +873,7 @@ fn carried_refusal_payloads_are_matchable_through_the_prelude() {
         escalation_is_readable(&Indeterminate {
             margin: MarginDiag::value(1e-12),
             band,
-            predicate: None,
+            predicate: pncad::geom_core::test_support::StandIn::Reading.erased(),
             terminal_sliver: false,
         })
         .2,
@@ -832,7 +883,7 @@ fn carried_refusal_payloads_are_matchable_through_the_prelude() {
         escalation_is_readable(&Indeterminate {
             margin: MarginDiag::INVALID,
             band,
-            predicate: None,
+            predicate: pncad::geom_core::test_support::StandIn::Reading.erased(),
             terminal_sliver: false,
         })
         .2,
@@ -846,6 +897,18 @@ fn carried_refusal_payloads_are_matchable_through_the_prelude() {
     assert_eq!(
         census_subject_is_matchable(CensusSubject::Entity(EntityId::Face(FaceKey::default()))),
         ("entity", Some(EntityId::Face(FaceKey::default())))
+    );
+    let (face, edge) = (
+        EntityId::Face(FaceKey::default()),
+        EntityId::Edge(EdgeKey::default()),
+    );
+    assert_eq!(
+        census_subject_is_matchable(CensusSubject::CellOfPair {
+            cell: face,
+            a: edge,
+            b: face,
+        }),
+        ("cell_of_pair", Some(face))
     );
     assert_eq!(
         census_subject_is_matchable(CensusSubject::FacePair(
@@ -947,8 +1010,8 @@ fn a_tube_is_minted_and_built_from_prelude_names_alone() {
     // it: the raw `(0, 0, 3)` comes back as exactly the unit z axis,
     // and the raw reference's on-axis component is gone.
     let xyz = |v: Vec3<f64>| v.to_array();
-    assert_eq!(xyz(frame.w().get()), [0.0, 0.0, 1.0]);
-    assert_eq!(xyz(frame.u().get()), [1.0, 0.0, 0.0]);
+    assert_eq!(xyz(frame.linear().c2), [0.0, 0.0, 1.0]);
+    assert_eq!(xyz(frame.linear().c0), [1.0, 0.0, 0.0]);
     let major = 1.0;
     let minor = 0.25;
     let built =
@@ -1033,7 +1096,7 @@ fn entity_and_geometry_sites_are_matchable(
 /// not recovering the sign the classifier refused.
 fn escalation_is_readable(
     escalation: &Indeterminate,
-) -> (Band, Option<pncad::geom_core::Predicate>, &'static str) {
+) -> (Band, pncad::geom_core::Predicate, &'static str) {
     let Indeterminate {
         margin,
         band,
@@ -1134,7 +1197,9 @@ fn the_resolution_payloads_are_matchable_through_the_select_list() {
             NodeStanding::Failed { node } => ("target_failed", node),
             NodeStanding::Poisoned { through, .. } => ("target_poisoned", through),
             NodeStanding::Members { node } => ("target_members", node),
-            NodeStanding::NotInDocument { node } => ("target_not_evaluated", node),
+            NodeStanding::NotInDocument { node } | NodeStanding::NotAsked { node } => {
+                ("target_not_evaluated", node)
+            }
         }
     }
     assert_eq!(
@@ -1279,8 +1344,7 @@ fn the_polygon_door_emits_the_raw_vertex_table() {
 
     // And the same loop the hand-spelled chain emits: the door IS that
     // chain, not a second lowering of the same table.
-    let chain: ConstructedLoop<f64> = Open
-        .at(p2(0.0, 0.0))
+    let chain: ConstructedLoop<f64> = start(p2(0.0, 0.0))
         .line_to(p2(2.0, 0.0), tol)
         .and_then(|t| t.line_to(p2(2.0, 3.0), tol))
         .and_then(|t| t.line_to(p2(0.5, 4.0), tol))
@@ -1331,8 +1395,7 @@ fn ladder(body: &pncad::topo::Body<f64>, contacts: Option<&ContactRecords>) {
 /// second crate, this would not compile.
 #[test]
 fn the_authoring_ladder_runs_on_one_dependency() {
-    let square: ClosedLoop<f64> = Open
-        .at(p2(0.0, 0.0))
+    let square: ClosedLoop<f64> = start(p2(0.0, 0.0))
         .line_to(p2(2.0, 0.0), Tol::witness())
         .and_then(|t| t.line_to(p2(2.0, 3.0), Tol::witness()))
         .and_then(|t| t.line_to(p2(0.0, 3.0), Tol::witness()))
@@ -1346,10 +1409,7 @@ fn the_authoring_ladder_runs_on_one_dependency() {
     .expect("profile validates");
     let built = extrude(
         &profile,
-        Extrusion::Distance {
-            depth: real(0.5),
-            side: ExtrudeSide::Along,
-        },
+        Extrusion::straight(real(0.5), ExtrudeSide::Along),
         Tol::witness(),
     )
     .expect("extrude");
@@ -1401,8 +1461,7 @@ fn a_revolve_result_is_matchable_through_the_prelude() {
     // An off-axis rectangle, revolved about the sketch y axis: x is
     // the radius, so the profile never touches the axis and the full
     // case is the lamina one.
-    let rect: ClosedLoop<f64> = Open
-        .at(p2(1.0, 0.0))
+    let rect: ClosedLoop<f64> = start(p2(1.0, 0.0))
         .line_to(p2(2.0, 0.0), Tol::witness())
         .and_then(|t| t.line_to(p2(2.0, 1.0), Tol::witness()))
         .and_then(|t| t.line_to(p2(1.0, 1.0), Tol::witness()))
@@ -1549,7 +1608,10 @@ fn the_import_answer_and_its_record_are_spellable_through_the_prelude() {
         eps_in,
         normalizations,
         instances,
+        origins,
         coincidences,
+        passed_over,
+        findings,
     } = imported
     else {
         panic!("the box re-imports as a solid, not a wireframe");
@@ -1565,6 +1627,13 @@ fn the_import_answer_and_its_record_are_spellable_through_the_prelude() {
     named::<Vec<StructureNormalization>>(normalizations.clone());
     named::<Vec<CurvePromotion>>(curve_promotions.clone());
     named::<Vec<PlacedInstance>>(instances.clone());
+    // What the file states and was not read: nothing, of the kernel's own
+    // export.
+    named::<Vec<PassedOver>>(passed_over.clone());
+    let whys: Vec<PassedOverWhy> = passed_over.iter().map(|p| p.why).collect();
+    assert_eq!(whys, []);
+    named::<Vec<HeldBy>>(instances[0].within.clone());
+    named::<pncad::step_import::CellOrigins>(origins.clone());
     // The touches between instances the gate recorded, and the rows
     // they cite: none, since one box touches nothing.
     let contacts = body.records();
@@ -1574,6 +1643,7 @@ fn the_import_answer_and_its_record_are_spellable_through_the_prelude() {
         contacts.is_empty() && coincidences.is_empty(),
         "one box records no contact"
     );
+    assert!(findings.is_empty(), "one box has no two solids");
 
     // "Not a second computation", as an equality rather than a claim.
     let again = mass_properties(&body, Tol::witness(), pinned_resolution(Tol::witness()))
@@ -1602,7 +1672,7 @@ fn the_import_answer_and_its_record_are_spellable_through_the_prelude() {
         named::<&Option<u64>>(&instance.occurrence);
         named::<&Option<u64>>(&instance.relationship);
         named::<&Option<u64>>(&instance.transform);
-        named::<&Option<pncad::geom_core::Affine3<f64>>>(&instance.placement);
+        named::<&Option<pncad::geom_core::RigidMotion<f64>>>(&instance.placement);
     }
     for record in &normalizations {
         named::<&u64>(&record.face);
@@ -1647,13 +1717,21 @@ fn normalization_kind_is_readable(kind: &NormalizationKind) -> &'static str {
         NormalizationKind::MergedFaces => "merged_faces",
         NormalizationKind::EdgeSplitAtC0Knot => "edge_split_at_c0_knot",
         NormalizationKind::FaceSplitAtC0Knot => "face_split_at_c0_knot",
-        NormalizationKind::PlacementReMinted {
+        NormalizationKind::PlacementSnappedToIdentity {
             transform,
             moved_by,
         } => {
             named::<&u64>(transform);
             named::<&f64>(moved_by);
-            "placement_re_minted"
+            "placement_snapped_to_identity"
+        }
+        NormalizationKind::PlacementReadAsStated {
+            transform,
+            moved_by,
+        } => {
+            named::<&u64>(transform);
+            named::<&f64>(moved_by);
+            "placement_read_as_stated"
         }
         NormalizationKind::SurfacePromotion { to, residual } => {
             named::<&f64>(residual);
@@ -1713,8 +1791,7 @@ fn normalization_kind_is_readable(kind: &NormalizationKind) -> &'static str {
 fn a_boolean_result_validates_at_tier_3_prime() {
     // An axis-aligned box [x0,x1]x[y0,y1]x[z0,z1].
     let slab = |x: (f64, f64), y: (f64, f64), z: (f64, f64)| {
-        let rect: ClosedLoop<f64> = Open
-            .at(p2(x.0, y.0))
+        let rect: ClosedLoop<f64> = start(p2(x.0, y.0))
             .line_to(p2(x.1, y.0), Tol::witness())
             .and_then(|t| t.line_to(p2(x.1, y.1), Tol::witness()))
             .and_then(|t| t.line_to(p2(x.0, y.1), Tol::witness()))
@@ -1724,10 +1801,7 @@ fn a_boolean_result_validates_at_tier_3_prime() {
         let profile = validated(plane, vec![rect.into()], Tol::witness()).expect("slab profile");
         let body = extrude(
             &profile,
-            Extrusion::Distance {
-                depth: real(z.1 - z.0),
-                side: ExtrudeSide::Along,
-            },
+            Extrusion::straight(real(z.1 - z.0), ExtrudeSide::Along),
             Tol::witness(),
         )
         .expect("slab extrude");
@@ -2315,13 +2389,16 @@ fn len(metres: f64) -> pncad::document::Formula {
 fn square(s: f64) -> pncad::document::AuthoredNode {
     use pncad::document::{LoopProgram, Node, ProfileProgram, ProgramStep, ProgramTarget};
     Node::Profile(ProfileProgram {
-        loops: vec![LoopProgram::Chain(vec![
-            ProgramStep::At([len(0.0), len(0.0)]),
-            ProgramStep::LineTo(ProgramTarget::Point([len(s), len(0.0)])),
-            ProgramStep::LineTo(ProgramTarget::Point([len(s), len(s)])),
-            ProgramStep::LineTo(ProgramTarget::Point([len(0.0), len(s)])),
-            ProgramStep::LineTo(ProgramTarget::Start),
-        ])],
+        loops: vec![
+            LoopProgram::Chain(vec![
+                ProgramStep::Start([len(0.0), len(0.0)]),
+                ProgramStep::LineTo(ProgramTarget::Point([len(s), len(0.0)])),
+                ProgramStep::LineTo(ProgramTarget::Point([len(s), len(s)])),
+                ProgramStep::LineTo(ProgramTarget::Point([len(0.0), len(s)])),
+                ProgramStep::LineTo(ProgramTarget::Start),
+            ])
+            .into(),
+        ],
         ids: Vec::new(),
         on: None,
     })
@@ -2385,6 +2462,7 @@ fn box_doc(
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.5),
+            slide: pncad::document::straight(),
         },
     );
     let (doc, placement) = insert(doc, stood(body));
@@ -2563,8 +2641,7 @@ fn a_recorded_paths_chain_becomes_a_profile_program_node() {
 
     // The guide's rounded outline: a 40 x 30 rectangle with one r = 6
     // corner filleted away. `toward` binds the rays exactly.
-    let authored: ClosedLoop<f64> = Open
-        .at(p2(0.0, 0.0))
+    let authored: ClosedLoop<f64> = start(p2(0.0, 0.0))
         .line_to(p2(40.0, 0.0), Tol::witness())
         .expect("a leg east")
         .toward(0.0, 1.0, Tol::witness())
@@ -2582,10 +2659,9 @@ fn a_recorded_paths_chain_becomes_a_profile_program_node() {
 
     // Replaying the LIFTED program reproduces the AUTHORED loop bit
     // for bit — the lift re-spells the verbs, it does not re-lower.
-    let steps =
-        pncad::document::resolve_written_loops(std::slice::from_ref(&lifted), Tol::witness())
-            .expect("literal arguments resolve")
-            .remove(0);
+    let steps = pncad::document::resolve_written_loops(&[lifted.clone().into()], Tol::witness())
+        .expect("literal arguments resolve")
+        .remove(0);
     let replayed =
         pncad::profile::replay(&steps, Tol::witness()).expect("the lifted program replays");
     assert_eq!(replayed.vertices().len(), authored.loop_.vertices().len());
@@ -2602,7 +2678,7 @@ fn a_recorded_paths_chain_becomes_a_profile_program_node() {
     let (doc, profile) = insert(
         doc,
         Node::Profile(ProfileProgram {
-            loops: vec![lifted],
+            loops: vec![lifted.into()],
             ids: Vec::new(),
             on: None,
         }),
@@ -2612,6 +2688,7 @@ fn a_recorded_paths_chain_becomes_a_profile_program_node() {
         Node::Extrude {
             profile: profile.into(),
             distance: len(8.0),
+            slide: pncad::document::straight(),
         },
     );
     let evaluated = doors_evaluate(&doc);
@@ -2741,13 +2818,16 @@ fn the_export_door_serves_the_one_shot_journey() {
 fn square_at(s: f64, x: f64) -> pncad::document::AuthoredNode {
     use pncad::document::{LoopProgram, Node, ProfileProgram, ProgramStep, ProgramTarget};
     Node::Profile(ProfileProgram {
-        loops: vec![LoopProgram::Chain(vec![
-            ProgramStep::At([len(x), len(0.0)]),
-            ProgramStep::LineTo(ProgramTarget::Point([len(x + s), len(0.0)])),
-            ProgramStep::LineTo(ProgramTarget::Point([len(x + s), len(s)])),
-            ProgramStep::LineTo(ProgramTarget::Point([len(x), len(s)])),
-            ProgramStep::LineTo(ProgramTarget::Start),
-        ])],
+        loops: vec![
+            LoopProgram::Chain(vec![
+                ProgramStep::Start([len(x), len(0.0)]),
+                ProgramStep::LineTo(ProgramTarget::Point([len(x + s), len(0.0)])),
+                ProgramStep::LineTo(ProgramTarget::Point([len(x + s), len(s)])),
+                ProgramStep::LineTo(ProgramTarget::Point([len(x), len(s)])),
+                ProgramStep::LineTo(ProgramTarget::Start),
+            ])
+            .into(),
+        ],
         ids: Vec::new(),
         on: None,
     })
@@ -2767,6 +2847,7 @@ fn the_document_export_door_ships_the_multi_solid_product() {
         Node::Extrude {
             profile: p0.into(),
             distance: len(1.5),
+            slide: pncad::document::straight(),
         },
     );
     let (doc, p1) = insert(doc, square_at(1.0, 10.0));
@@ -2775,6 +2856,7 @@ fn the_document_export_door_ships_the_multi_solid_product() {
         Node::Extrude {
             profile: p1.into(),
             distance: len(1.0),
+            slide: pncad::document::straight(),
         },
     );
     let (doc, c0) = place(doc, b0);
@@ -2828,6 +2910,7 @@ fn the_document_export_door_refuses_an_empty_product() {
     let extrude = |profile: pncad::document::RecipeNodeId| Node::Extrude {
         profile: profile.into(),
         distance: len(1.0),
+        slide: pncad::document::straight(),
     };
     let (doc, _) = insert(doc, extrude(p0));
     let (doc, p1) = insert(doc, square_at(1.0, 10.0));
@@ -2872,6 +2955,7 @@ fn the_export_door_refuses_typed_not_vaguely() {
         Node::Extrude {
             profile: second_profile.into(),
             distance: len(1.0),
+            slide: pncad::document::straight(),
         },
     );
     let (doc, second_box) = placed_against(doc, first_box, second_box, [0.0, 0.0, sliver]);
@@ -2972,7 +3056,7 @@ fn plate_param_facade_only() -> (pncad::document::ProfileDoc, pncad::document::R
     .doc;
 
     let outline = LoopProgram::Chain(vec![
-        ProgramStep::At([len(0.0), len(0.0)]),
+        ProgramStep::Start([len(0.0), len(0.0)]),
         ProgramStep::LineTo(ProgramTarget::Point([len(4.0), len(0.0)])),
         ProgramStep::LineTo(ProgramTarget::Point([len(4.0), len(2.0)])),
         ProgramStep::LineTo(ProgramTarget::Point([len(0.0), len(2.0)])),
@@ -2981,7 +3065,7 @@ fn plate_param_facade_only() -> (pncad::document::ProfileDoc, pncad::document::R
     let (doc, profile) = insert(
         doc,
         Node::Profile(ProfileProgram {
-            loops: vec![outline, hole(1.0, 1.0), hole(2.2, 1.0)],
+            loops: vec![outline.into(), hole(1.0, 1.0).into(), hole(2.2, 1.0).into()],
             ids: Vec::new(),
             on: None,
         }),
@@ -2991,6 +3075,7 @@ fn plate_param_facade_only() -> (pncad::document::ProfileDoc, pncad::document::R
         Node::Extrude {
             profile: profile.into(),
             distance: len(0.5),
+            slide: pncad::document::straight(),
         },
     );
     let (doc, tab_p) = insert(
@@ -2998,7 +3083,8 @@ fn plate_param_facade_only() -> (pncad::document::ProfileDoc, pncad::document::R
         Node::Profile(ProfileProgram {
             loops: vec![
                 LoopProgram::polygon([(3.5, 1.75), (4.5, 1.75), (4.5, 2.5), (3.5, 2.5)])
-                    .expect("finite tab corners"),
+                    .expect("finite tab corners")
+                    .into(),
             ],
             ids: Vec::new(),
             on: None,
@@ -3009,6 +3095,7 @@ fn plate_param_facade_only() -> (pncad::document::ProfileDoc, pncad::document::R
         Node::Extrude {
             profile: tab_p.into(),
             distance: len(0.25),
+            slide: pncad::document::straight(),
         },
     );
     // The tab is placed against the plate, inside its slab.
@@ -3252,6 +3339,7 @@ fn ws_doc_and_body(label: &str) -> (pncad::document::ProfileDoc, String, PartBod
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.5),
+            slide: pncad::document::straight(),
         },
     );
     let (doc, copy) = place(doc, body);
@@ -5667,7 +5755,8 @@ fn asm2a_instance_at(
         doc,
         asm2a_instance(doc_ref, pncad::document::InterfaceRecord::default()),
     );
-    let at = pncad::document::Frame::translation([dx, 0.0, 0.0]);
+    let at = pncad::geom_core::RigidMotion::translation(pncad::geom_core::Vec3::new(dx, 0.0, 0.0))
+        .expect("a finite slide");
     (asm2a_pin(doc, id, &at), id)
 }
 
@@ -5676,18 +5765,16 @@ fn asm2a_instance_at(
 fn asm2a_pin(
     doc: pncad::document::ProfileDoc,
     instance: pncad::document::RecipeNodeId,
-    at: &pncad::document::Frame,
+    at: &pncad::geom_core::RigidMotion<f64>,
 ) -> pncad::document::ProfileDoc {
     use pncad::document::{Coord, Placed, TargetAxis};
-    assert_eq!(
-        at.columns,
-        pncad::document::Frame::IDENTITY.columns,
-        "a pin slides only"
-    );
+    let by = at.to_affine().translation;
+    let slide = pncad::geom_core::RigidMotion::translation(by).expect("a finite slide");
+    assert!(at.bit_eq(&slide), "a pin slides only: {at:?}");
     let placed = Placed::unmated(
         TargetAxis::ALL
             .into_iter()
-            .zip(at.translation)
+            .zip(by.to_array())
             .map(|(axis, by)| (Coord::slide(axis), len(by)))
             .collect(),
     );
@@ -5708,7 +5795,7 @@ fn asm2a_set_aside(
         DocEdit::SetParam {
             node: placement,
             slot: SlotId::Operand(OperandSlot::Space),
-            value: SlotValue::Read(Operand::Node(space)),
+            value: SlotValue::from(Operand::Node(space)),
             fresh: Vec::new(),
         },
     )
@@ -5872,6 +5959,7 @@ fn asm2a_row5b_stale_pin_refuses_through_the_real_store() {
             pncad::document::Node::Extrude {
                 profile: profile.into(),
                 distance: len(1.5),
+                slide: pncad::document::straight(),
             },
         );
         pncad::document::save(&doc, Tol::witness()).expect("saves")
@@ -5974,10 +6062,13 @@ fn a_part_recorded_at_another_epsilon_refuses_at_the_seam_before_any_radius_is_m
     };
     let dir = WsDir::new("eps-seam-witness");
     let disc = Node::Profile(ProfileProgram {
-        loops: vec![LoopProgram::Circle {
-            centre: [len(0.0), len(0.0)],
-            radius: len(0.5),
-        }],
+        loops: vec![
+            LoopProgram::Circle {
+                centre: [len(0.0), len(0.0)],
+                radius: len(0.5),
+            }
+            .into(),
+        ],
         ids: Vec::new(),
         on: None,
     });
@@ -5991,6 +6082,7 @@ fn a_part_recorded_at_another_epsilon_refuses_at_the_seam_before_any_radius_is_m
         Node::Extrude {
             profile: profile.into(),
             distance: len(1.5),
+            slide: pncad::document::straight(),
         },
     );
     let (part, copy) = place(part, body);
@@ -6086,6 +6178,7 @@ fn a_parts_load_refusal_mentions_the_parts_nodes_in_the_parts_document() {
     let extrude = |profile: pncad::document::RecipeNodeId| Node::Extrude {
         profile: profile.into(),
         distance: len(1.5),
+        slide: pncad::document::straight(),
     };
     let (part, body) = insert(part, extrude(profile));
     let (part, other) = insert(part, extrude(profile));
@@ -6254,7 +6347,7 @@ fn asm_r2a_mated_assembly(
         doc,
         asm2a_instance(doc_ref, pncad::document::InterfaceRecord::default()),
     );
-    let doc = asm2a_pin(doc, first, &pncad::document::Frame::IDENTITY);
+    let doc = asm2a_pin(doc, first, &pncad::geom_core::RigidMotion::identity());
     let (doc, second) = insert(
         doc,
         asm2a_instance(doc_ref, pncad::document::InterfaceRecord::default()),
@@ -6364,7 +6457,7 @@ fn asm_r2a_child_mated_probe() {
         format!(
             "{}\n{:?}\n{}",
             v.to_bits(),
-            placed.translation,
+            placed.to_affine().translation.to_array(),
             pncad::document::content_pin(&doc, Tol::witness()).expect("the pin computes")
         ),
     )
@@ -6433,7 +6526,7 @@ fn asm_r2b_child_crossing_probe() {
         }],
     };
     let (doc, crossing) = insert(doc, asm2a_instance(doc_ref, record));
-    let doc = asm2a_pin(doc, crossing, &pncad::document::Frame::IDENTITY);
+    let doc = asm2a_pin(doc, crossing, &pncad::geom_core::RigidMotion::identity());
 
     // The mated pair split out, the mate riding in the second's bundle
     // — accepted, and the remainder is itself a crossing-bearing
@@ -7311,9 +7404,9 @@ fn the_root_readers_read_statements_not_lines() {
 /// - the glob is there;
 /// - the shadows are derived, not listed: `construction`, `movefac`
 ///   (which holds tier doors and nothing public) and every module
-///   `construction` re-exports the tier's vocabulary from, each still a
-///   public module of topo (a shadow over a module topo no longer has is
-///   stale);
+///   `construction` re-exports the tier's vocabulary from, but for one
+///   that is private to topo, each still a public module of topo (a
+///   shadow over a module topo no longer has is stale);
 /// - no `pub use` in topo's root or in any public module left
 ///   unshadowed names a tier name (the trait `Construct` or its
 ///   vocabulary) or globs through a shadowed module, either of which
@@ -7347,6 +7440,7 @@ fn the_topo_layer_is_whole_but_for_its_construction_tier() {
             .unwrap_or_else(|e| panic!("reading {}: {e}", path.display()));
         code_without_cfg_gated(&code_and_literals(&text))
     };
+    let root = read(&src.join("lib.rs"));
     let construction = read(&src.join("construction.rs"));
     let mut tier = module_pub_use_names(&construction);
     assert!(
@@ -7359,14 +7453,16 @@ fn the_topo_layer_is_whole_but_for_its_construction_tier() {
         ["construction", "movefac"].map(str::to_owned).into();
     for stmt in construction.split("pub use crate::").skip(1) {
         let module = stmt.split("::").next().unwrap_or_default().trim();
-        derived.insert(module.to_owned());
+        // A module private to topo is not in its glob.
+        if !root.contains(&format!("pub(crate) mod {module};")) {
+            derived.insert(module.to_owned());
+        }
     }
     assert_eq!(
         shadows, derived,
-        "the façade's shadows are the construction tier's modules"
+        "the façade's shadows are the construction tier's public modules"
     );
 
-    let root = read(&src.join("lib.rs"));
     for module in &shadows {
         assert!(
             root.contains(&format!("pub mod {module};")),
@@ -7959,7 +8055,7 @@ fn table_cells(line: &str) -> Option<Vec<&str>> {
 
 /// The first backtick-quoted run in a cell — a row's scene name, kept
 /// apart from the annotations the cell also carries (`(glued)`,
-/// `(15 bodies)`).
+/// `(13 bodies)`).
 fn first_backticked(cell: &str) -> Option<&str> {
     let start = cell.find('`')? + 1;
     let len = cell[start..].find('`')?;
@@ -8201,7 +8297,7 @@ fn the_north_star_audits_tallies_are_derived_from_its_rows() {
 
     let section = markdown_section(AUDIT_PAGE, "\n## The gap list\n");
     let mut stops_col: Option<usize> = None;
-    let mut checked = 0usize;
+    let mut checked: std::collections::BTreeSet<&str> = std::collections::BTreeSet::new();
     for line in section.lines() {
         let Some(cells) = table_cells(line) else {
             // A blank line or prose ends the table that was in flight.
@@ -8231,21 +8327,17 @@ fn the_north_star_audits_tallies_are_derived_from_its_rows() {
             "gap {id} claims it blocks {claimed} stop(s); {actual} row(s) name \
              it as their primary blocker"
         );
-        checked += 1;
+        checked.insert(id);
     }
-    assert!(
-        checked >= 3,
-        "only {checked} gap row(s) were read out of the gap list — the table's \
-         shape changed and this guard was about to pass vacuously"
-    );
-    let unlisted: Vec<&String> = blocked
+    // Every gap that a row names had its count read above, so a list that
+    // no longer parses fails here too.
+    let unread: Vec<&String> = blocked
         .keys()
-        .filter(|id| !section.contains(&format!("| {id} |")))
+        .filter(|id| !checked.contains(id.as_str()))
         .collect();
     assert!(
-        unlisted.is_empty(),
-        "rows name gap id(s) the gap list does not carry: {:?}",
-        unlisted
+        unread.is_empty(),
+        "rows name gap id(s) with no `stops` count read from the gap list: {unread:?}"
     );
 }
 
@@ -8444,7 +8536,7 @@ mod unit_vector_witness_through_the_facade {
                 Tol::witness(),
             )
             .unwrap();
-        assert!((start.w().get() - dir.get()).norm() < 1e-15);
+        assert!((start.linear().c2 - dir.get()).norm() < 1e-15);
         let mirror = mirror_across_plane(origin, normal.get(), Tol::witness()).unwrap();
         let p = mirror.transform_point(Point3::new(1.0, 2.0, 4.0));
         assert!((p.z - 2.0).abs() < 1e-12, "{p:?}");
@@ -8503,7 +8595,7 @@ mod the_hollowed_box_through_the_facade {
         let (doc, profile) = super::insert(
             doc,
             Node::Profile(ProfileProgram {
-                loops: vec![square],
+                loops: vec![square.into()],
                 ids: Vec::new(),
                 on: None,
             }),
@@ -8513,6 +8605,7 @@ mod the_hollowed_box_through_the_facade {
             Node::Extrude {
                 profile: profile.into(),
                 distance: super::len(1.0),
+                slide: pncad::document::straight(),
             },
         );
         let top = StableName {
@@ -8675,7 +8768,7 @@ fn consistency_asked(run: impl FnOnce()) -> Vec<pncad::geom_core::Predicate> {
 /// as a definite inconsistency at ε 1e-12. The bulge is a ratio, so the
 /// scaled shape is the same D.
 fn d_shape(s: f64, tol: Tol) -> Result<ClosedLoop<f64>, PathError<f64>> {
-    Open.at(p2(40_699.090_051_304_694 * s, -8_736.154_085_499_025 * s))
+    start(p2(40_699.090_051_304_694 * s, -8_736.154_085_499_025 * s))
         .arc_to(
             Bulge {
                 p: p2(36_968.901_970_701_314 * s, -16_772.046_835_665_85 * s),
@@ -8686,16 +8779,13 @@ fn d_shape(s: f64, tol: Tol) -> Result<ClosedLoop<f64>, PathError<f64>> {
         .and_then(|c| c.line_to(Start, tol))
 }
 
-/// How far out the path door's arc read-back can tell a landing miss
-/// from its own rounding at the run's ε: `K·ε/(16·2⁻⁵²)` m, the scale at
-/// which the read-back's headroom (`profile::seg::resolution_headroom`,
-/// `LANDING_ULPS = 16`) reaches zero. Past it, an f64 landing cannot be
-/// read within the band's zero except by landing bit for bit (at 40 km
-/// one coordinate ulp is already `7.3·10⁻¹²`), and a definite miss is
-/// refused `ArcMissBelowSceneResolution`, the tripwire's honest verdict:
-/// about 2.8 km at ε 1e-12, 2.8·10⁶ m at the default 1e-9.
+/// How far out the path door's arc read-back calls a landing miss its own
+/// defect: the run's rounding reach. Past it, an f64 landing need not be
+/// read within the band's zero (at 40 km one coordinate ulp is already
+/// `7.3·10⁻¹²`), and a definite miss is refused
+/// `ArcMissBelowSceneResolution`.
 fn landing_reach(tol: Tol) -> f64 {
-    tol.k() * tol.eps() / (16.0 * f64::EPSILON)
+    tol.rounding_reach().get()
 }
 
 /// How far the unscaled [`d_shape`]'s start stands from the origin.
@@ -8770,7 +8860,7 @@ fn validated_decides_no_consistency_check_on_a_lattice_built_loop() {
 fn a_lattice_built_loft_section_decides_no_consistency_check() {
     let tol = Tol::witness();
     let d_shape = || -> ClosedLoop<f64> {
-        Open.at(p2(0.0, 0.0))
+        start(p2(0.0, 0.0))
             .arc_to(
                 Bulge {
                     p: p2(1.0, 0.0),
@@ -8787,8 +8877,14 @@ fn a_lattice_built_loft_section_decides_no_consistency_check() {
     ];
     let constructed: Vec<Vec<ConstructedLoop<f64>>> = vec![vec![d_shape().into()]; 2];
     let asked = consistency_asked(|| {
-        pncad::sweep::loft_parameters(&constructed, &places, 1, tol)
-            .expect("the constructed sections skin");
+        pncad::sweep::loft_parameters(
+            &constructed,
+            &places,
+            &pncad::sweep::LoftMatch::InOrder,
+            1,
+            tol,
+        )
+        .expect("the constructed sections skin");
     });
     assert!(
         asked.is_empty(),
@@ -8796,7 +8892,8 @@ fn a_lattice_built_loft_section_decides_no_consistency_check() {
     );
     let tables: Vec<Vec<ProfileLoop<f64>>> = vec![vec![d_shape().into()]; 2];
     let asked = consistency_asked(|| {
-        pncad::sweep::loft_parameters(&tables, &places, 1, tol).expect("the tables skin");
+        pncad::sweep::loft_parameters(&tables, &places, &pncad::sweep::LoftMatch::InOrder, 1, tol)
+            .expect("the tables skin");
     });
     assert!(
         asked.contains(&Gate::ArcStartOnCarrier.erased()),
@@ -8821,6 +8918,7 @@ fn a_facade_slot_shares_an_unnamed_variable_only_once_it_is_named() {
         node: Box::new(Node::Extrude {
             profile: profile.into(),
             distance,
+            slide: pncad::document::straight(),
         }),
         fresh: Vec::new(),
     };
@@ -9099,6 +9197,27 @@ mod pattern_presets_are_recognised_as_themselves {
         assert_eq!(pncad::pattern::recognise(&doc, body), None);
     }
 
+    /// A slide written `pitch·index` is the row that one written
+    /// `index·pitch` is: `recognise` reads the product in either order.
+    #[test]
+    fn a_row_whose_step_is_written_before_its_index_is_recognised_as_a_row() {
+        use pncad::document::{AuthoredNode, Coord, Node, Placed};
+        let (doc, body, space) = with_index("k");
+        let k = pncad::pattern::scalar_of(&VarName::from_static("k"));
+        let slid = Formula::mul(super::len(3.0), k).expect("a length times a scalar");
+        let row: AuthoredNode = Node::place(
+            BodyRead::plain(Operand::Node(body)),
+            space,
+            Placed::unmated(vec![(Coord::slide(TargetAxis::X), slid)]).bundle(),
+        );
+        let (doc, row) = super::insert(doc, row);
+        let want = Recognised::Linear {
+            index: index_of(&doc, "k"),
+            steps: vec![(RowDirection::Axis(TargetAxis::X), super::len(3.0))],
+        };
+        assert_eq!(pncad::pattern::recognise(&doc, row), Some(want));
+    }
+
     /// A row along the cap's axis, read off the box: one slide along the
     /// read direction, the other two the constant `0` along the target
     /// axes `across` names, read back as the row along that read.
@@ -9252,10 +9371,14 @@ mod pattern_presets_are_recognised_as_themselves {
 #[test]
 fn a_clearance_reports_payloads_are_nameable_from_the_facade() {
     use pncad::analysis::{
-        CellBudget, CellFloor, CellReceipt, CertificateArm, ClearanceRefusal, DischargeWidths,
-        EngineRefusal, NearPart, SelectionRefusal, SharedCell, StrangerPart, TangentReading, Which,
+        BracketBudget, CellBudget, CellFloor, CellReceipt, CertificateArm, ClearanceRefusal,
+        DischargeWidths, EngineRefusal, NearPart, SelectionRefusal, SharedCell, StrangerPart,
+        TangentReading, Which,
     };
     fn budget(b: &CellBudget) -> String {
+        format!("{b:?}")
+    }
+    fn bracket(b: &BracketBudget) -> String {
         format!("{b:?}")
     }
     fn floor(f: &CellFloor) -> String {
@@ -9305,10 +9428,14 @@ fn a_clearance_reports_payloads_are_nameable_from_the_facade() {
                 EngineRefusal::Budget { stop: b, .. } => budget(b),
                 EngineRefusal::Floor { at, .. } => floor(at),
                 EngineRefusal::Uncertified {
-                    shared: c, arm: a, ..
+                    shared: c,
+                    arm: a,
+                    spent,
+                    ..
                 } => {
-                    format!("{} {}", shared(c), arm(a))
+                    format!("{} {} {spent:?}", shared(c), arm(a))
                 }
+                EngineRefusal::BracketBudget { stop, .. } => bracket(stop),
                 EngineRefusal::EmptyScope { side: w } => side(w).to_owned(),
                 EngineRefusal::TangentContact {
                     shared: c,
@@ -9386,13 +9513,16 @@ fn a_clearance_refusal_names_each_side_as_the_document_says_it() {
 fn rectangle((x0, y0): (f64, f64), (x1, y1): (f64, f64)) -> pncad::document::AuthoredNode {
     use pncad::document::{LoopProgram, Node, ProfileProgram, ProgramStep, ProgramTarget};
     Node::Profile(ProfileProgram {
-        loops: vec![LoopProgram::Chain(vec![
-            ProgramStep::At([len(x0), len(y0)]),
-            ProgramStep::LineTo(ProgramTarget::Point([len(x1), len(y0)])),
-            ProgramStep::LineTo(ProgramTarget::Point([len(x1), len(y1)])),
-            ProgramStep::LineTo(ProgramTarget::Point([len(x0), len(y1)])),
-            ProgramStep::LineTo(ProgramTarget::Start),
-        ])],
+        loops: vec![
+            LoopProgram::Chain(vec![
+                ProgramStep::Start([len(x0), len(y0)]),
+                ProgramStep::LineTo(ProgramTarget::Point([len(x1), len(y0)])),
+                ProgramStep::LineTo(ProgramTarget::Point([len(x1), len(y1)])),
+                ProgramStep::LineTo(ProgramTarget::Point([len(x0), len(y1)])),
+                ProgramStep::LineTo(ProgramTarget::Start),
+            ])
+            .into(),
+        ],
         ids: Vec::new(),
         on: None,
     })
@@ -9433,6 +9563,7 @@ fn the_nominal_clearance_door_answers_a_buried_block_with_its_point() {
         Node::Extrude {
             profile: square.into(),
             distance: len(0.4),
+            slide: pncad::document::straight(),
         },
     );
     let body = doc.output(washer, 0).expect("the revolve's body");

@@ -7,7 +7,7 @@
 //! the bent-path flat wall at 1e-12, which the ℝ⁴ lane decided (one
 //! branch, `v = 0` side to `v = 1` side) and the 1×2 lane refuses
 //! `TubeNotOneArc { cause: Short }`
-//! (`work/ssiarith/ssi-limb-three-refuses-a-bent-chart-path-line-at-eps-1e-12.md`).
+//! (`work/ssi/ssi-limb-three-refuses-a-bent-chart-path-line-at-eps-1e-12.md`).
 //! These rows keep that evidence: the readings the two lanes agreed on.
 //!
 //! The fixtures are the plane × NURBS lane's own: the certifiable and
@@ -183,6 +183,27 @@ type Fixture = (String, Surface<f64>, NurbsSurface<f64>, SsiDomain, Read);
 /// side reading or march decides another section.
 #[test]
 fn the_plane_reads_the_section_its_lane_read() {
+    // Pinned red at the least ε since PR 9580 moved it from 1e-12 to
+    // 1.37e-12: there the bent flat wall reads one rim, `Decided`, where the
+    // row pins `Refused("TubeNotOneArc")` as it reads at 1e-12. Whether
+    // that answer is right is not read
+    // (`work/sectarms/the-bent-flat-wall-reads-one-rim-at-the-least-eps-where-1e-12-refuses.md`).
+    test_utils::pinned_red::row(
+        eps(),
+        &[test_utils::least_eps()],
+        "the plane reads the section its lane read",
+        &[
+            "flat wall whose chart path bends at ε 1.37e-12",
+            "left: Decided { ends: [\"rim ChartSide { fixed: V, end: High } ChartSide { fixed: V, end: Low }\"], regions: 0 }",
+            "right: Refused(\"TubeNotOneArc\")",
+        ],
+        the_plane_reads_the_section_its_lane_read_row,
+    );
+}
+
+/// The row [`the_plane_reads_the_section_its_lane_read`] runs, under its
+/// pin.
+fn the_plane_reads_the_section_its_lane_read_row() {
     let b = band();
     let fine = eps() < 1e-10;
     let bent_plane = Surface::Plane {

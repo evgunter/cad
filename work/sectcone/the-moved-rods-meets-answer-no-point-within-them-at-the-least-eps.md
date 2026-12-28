@@ -43,6 +43,11 @@ Not read: whether the spline arc's pieces run out of depth or of budget
 (`topo::region`'s `pieced_edge_hit`). The class at this ε is
 `work/secttorus/a-tilted-plane-against-a-donut-refuses-ring-homing-uncrossable-at-1e-12.md`'s.
 
+**2026-12-25:** a spline edge of more knot spans than the piece budget is read
+now (`a-marched-edge-of-more-spans-than-the-piece-budget-is-read-by-no-point-query`), which
+refused in these words. Whether it was the cause here is not read: the rows
+stand down for their time.
+
 ## Done when
 
 Each moved rod's six runs answer every point at the least ε, in a time that a

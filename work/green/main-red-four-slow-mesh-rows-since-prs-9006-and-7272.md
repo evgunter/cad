@@ -78,7 +78,7 @@ Merging), so both halves are ONEROUND's, and a note is on its log.
   the same points with another triangle choice, or moved points. That
   decides between a re-pin and a defect, so it is read before any pin is
   touched (the 2026-12-13 row
-  `work/chord/main-red-the-plane-chart-frame-moves-three-slow-digest-pins.md`
+  `work/tesslane/main-red-the-plane-chart-frame-moves-three-slow-digest-pins.md`
   is the same three rows and shows the check).
 - **The reach probe.** Whether a funnel a thousand times larger should
   now stop at the session box, or the box ask is wrong for it, is PR

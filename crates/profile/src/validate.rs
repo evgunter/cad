@@ -13,23 +13,29 @@
 //!    the three consistency checks of each stored carrier against its
 //!    vertices, past the scene's resolution refused as unreadable
 //!    rather than inconsistent (`seg::build_loop_seg`), and an
-//!    ellipse's two semi-axes, each positive and the two apart. A
+//!    ellipse's two semi-axes, each positive. A
 //!    [`ConstructedProfile`]'s arcs were verified at their
-//!    construction and skip them.
+//!    construction and skip them. Then a nearly round ellipse arc takes
+//!    its form, a circle's arc where one stands in for it
+//!    (`round_leg::circle_for`), off the joints as step 4 reads them on
+//!    the legs as they were written. Every later step reads the form.
 //! 3. **Simplicity** — pairwise closed-form segment/segment contact
 //!    classification (line/line, line/arc, arc/arc; O(n²), fine at M2).
-//!    *Not yet*: a pair with an ellipse arc in it, which refuses as
-//!    [`ProfileError::EllipsePairUnbuilt`]
-//!    (`work/ovoid/profile-validation-reads-an-ellipse-arcs-pairs-on-the-planar-reader.md`),
-//!    so a loop validates with an ellipse arc in it only as that arc's
-//!    one full turn, the profile's only loop. An ellipse arc flat to
-//!    the band is a line by then, and its loop is read as any other.
+//!    A pair with an ellipse arc in it is read by the kernel's planar
+//!    curve-pair reader (`meeting`), whose refusals are
+//!    [`ProfileError::MeetingUndecided`] and
+//!    [`ProfileError::MeetingUnread`]. *Not yet*: lines and circular arcs
+//!    are read there too
+//!    (`work/ovoid/profile-validation-reads-its-pairs-through-the-plane-instance.md`).
+//!    An ellipse arc flat to the band is a line by then.
 //!    Adjacent segments may share exactly their common vertex; any other
 //!    contact is a typed error. Tangential contact (touching without
 //!    crossing) is semantically indeterminate and escalates as
 //!    [`ProfileError::TangentialContact`] (D4 ¶3: typed, actionable).
-//!    An in-band line/circle clearance escalates unless the arc's span
-//!    and endpoints certify it clear of the whole line. Where a span
+//!    A pair with an arc in it is clear where the carriers miss, or where
+//!    either segment's span and ends show it clear of the other's whole
+//!    carrier; past those, how the carriers meet is read, and an in-band
+//!    clearance of theirs escalates. Where a span
 //!    definitely misses a candidate contact, a tangency point or a
 //!    crossing, the pair touches wherever a segment end stands within
 //!    ε of the other segment (`Gate::CircleSide` or `Gate::ChordSide`, then its
@@ -43,13 +49,17 @@
 //!    itself, never how far two adjacent segments run within ε of each
 //!    other past their joint: that neighbourhood is the joint's own,
 //!    and its extent is not a number any pass reads
-//!    (`[topology.census]`). An adjacent pair is read beyond the vertex
-//!    it shares — at a tangent cusp, by its far ends: within ε
-//!    refuses, in band escalates, definite validates however long the
-//!    stretch before it. Last, a loop of two or three segments is read
-//!    across, since there every pair is adjacent and the place opposite a
-//!    segment may be in no pair's reading: a third corner within ε of the
-//!    segment opposite it is a touch, and two arcs whose middles
+//!    (`[topology.census]`). An adjacent pair of lines and circular arcs
+//!    is read beyond the vertex it shares — at a tangent cusp, by its far
+//!    ends: within ε refuses, in band escalates, definite validates
+//!    however long the stretch before it. A pair with an ellipse arc is
+//!    read whole, and excused only the meeting at the two ends that are
+//!    its shared vertex, where that took in nothing else
+//!    ([`meeting`]). Last, a loop of two or three lines and
+//!    circular arcs is read across, since there every pair is adjacent
+//!    and the place opposite a segment may be in no pair's reading: a
+//!    third corner within ε of the segment opposite it is a touch, and two
+//!    arcs whose middles
 //!    meet are an overlap. Whether a tangent cusp is a legal edge is the
 //!    sweep's second-order question, asked where it becomes one.
 //! 4. **Tangent joints** (D1's profile tangency) — every *joint*
@@ -129,7 +139,9 @@
 //! | `Gate::ArcSweepLength` | the arc length r·Δθ, definitely nonzero (its sign the turn sense) | radius |
 //! | `Gate::ArcSweepRange` | the gap r·(2π − \|Δθ\|) to a full turn (the turn rule): definitely positive for a chord arc, zero for a full turn | radius |
 //! | `Gate::EllipseSemiAxis` | each of a table ellipse's stored semi-axes, definitely positive | direct |
-//! | `Gate::EllipseSemiAxesApart` | the two semi-axes' difference, definitely nonzero | direct |
+//! | `Gate::EllipseRound` | twice the difference g of an ellipse arc's semi-axes | direct |
+//! | `Gate::EllipseRoundEnds` | how far the circle at their mean would miss the arc's ends: the greatest of each vertex's distance off it, its arc's landing's from the end, and 17/16 of the turn at a smooth joint with it in place and the vertex's distance off it, summed | direct; the turn at the mean radius, and at 1/\|κ₁ − κ₂\| between two carriers |
+//! | `Gate::EllipseRoundCorner` | the turn at a corner beside such an arc, less 3g | as `Gate::PathJunctionTurn` |
 //! | `Gate::EllipseEndsOnCarrier` | how far the farther of a and b is off the ellipse, from below ([`Ellipse2::off_carrier_at_least`]) and from above ([`Ellipse2::off_carrier`]) | direct |
 //! | `Gate::EllipseEndsStraddle` | that distance, nothing from below and something from above | direct |
 //! | `Gate::EllipseLanding` | the greater of ‖a carried by ΔE along the ellipse − b‖ and ‖b carried by −ΔE − a‖ | direct |
@@ -145,14 +157,20 @@
 //! | `Gate::ArcSpan` | chordal defect from apex | ×1/cos(θ/4) near full arcs |
 //! | `Gate::CarrierLineCircle` | r − |h| clearance | tangency: r·φ²/2 |
 //! | `Gate::CarrierCirclesIdentity` | d + |Δr| | direct |
+//! | `Gate::CarrierEllipsesIdentity` | how far a point of either ellipse can lie from the other (`geom::Conic::pairing_gap`), its rounding charged | direct |
 //! | `Gate::CarrierCirclesExternal` | d − (r₁+r₂) | direct |
 //! | `Gate::CarrierCirclesInternal` | d − |Δr| | direct |
 //! | `Gate::PathJunctionTurn` | sin φ · arm | the shorter of the two legs' arms, each a line's length, an arc's min(radius, chord), or an ellipse arc's min(conjugate semi-diameter at that end, chord) |
 //! | `Gate::CarrierCirclesChord` | the radical foot's mean depth inside both circles, or zero outside them | direct |
 //! | `Gate::ArcApexIdentity` | apex distance | direct |
-//! | `Gate::SegmentGap` | gap between two segments' projections on either one's axis, less their rounding (`geom_core::one_line`) | direct |
-//! | `Gate::CollinearOverlap` | overlap length along the host's axis, less and plus its rounding (`geom_core::one_line`) | direct |
+//! | `Gate::SegmentGap` | gap between two segments' projections on either one's axis (`geom_core::one_line`) | direct |
+//! | `Gate::CircleFootPastSegment` | min(t, L−t) at the foot of a circle's centre on a line | direct |
+//! | `Gate::CircleEndClear` | ‖q − c‖ − r at a segment's end | direct |
+//! | `Gate::CircleExtremePastArc` | r·sin of the turn from the point of an arc's circle nearest or farthest from another carrier to the arc's end | the radius |
+//! | `Gate::SegmentsMeet` / `Gate::SegmentsMeetHow` | none: the pair's question, and how it meets where it does | — |
+//! | `Gate::CollinearOverlap` | overlap length along the host's axis (`geom_core::one_line`) | direct |
 //! | `Gate::ContactAtSharedVertex` | contact-to-vertex distance | direct |
+//! | `Gate::PointInLoop` | none: the rays' question, a yes inside | — |
 //! | `Gate::RaySide` | ⟂ distance to ray line | direct |
 //! | `Gate::RayAdvance` | ray parameter | direct |
 //! | `Gate::LoopOrientation` | twice the signed area, read for its sign alone | none: no length is claimed ([`geom_core::Band::enclosure_sign`]) |
@@ -200,7 +218,10 @@
 use core::fmt;
 
 use crate::gate::{Escalation, Gate};
-use geom_core::k_stats::{decide, prove};
+use geom_core::k_stats::{
+    Answer, Answered, AttemptEnd, Ended, Says, ask_of_several, decide, prove, read_in_turn_with,
+};
+use geom_core::ladder::{Answering, Refusal, Rung, climb};
 use geom_core::{
     Arc2, ArcSweep, Band, BandError, COINCIDENCE_RECOURSE, Decide, Ellipse2, Indeterminate,
     KERNEL_DEFECT_ENDING, Margin, MarginDiag, Point2, Real, Sign, Tell, Tol, Told, UnitVec2, Vec2,
@@ -235,10 +256,6 @@ pub(crate) mod scene {
         "move the profile nearer the origin, or author the ellipse arc smaller or less slender";
 }
 
-/// The recourse of an ellipse whose semi-axes the tolerance cannot tell
-/// apart: a circle is a carrier of its own, and `arc_to` or `circle` writes it.
-pub(crate) const ELLIPSE_NEAR_CIRCLE_RECOURSE: &str = "write `arc_to` for a circular arc or `circle` for a whole one, or make the semi-axes differ by more";
-
 /// The recourse of an undecided read in the path door's read-back of a
 /// constructed arc (`seg::read_back_arc`): the read sits inside the
 /// band. Moving the profile nearer the origin shrinks the scale the read
@@ -250,6 +267,10 @@ pub(crate) const ARC_READ_BACK_UNDECIDED_RECOURSE: &str = "move the profile near
      where the scene resolves this size, an arc the path built should not miss by it, so report \
      it as a possible kernel defect";
 
+use geom::StoresFoot;
+use geom_brep::session_box::PastReach;
+
+use crate::meeting::{MEET_ENDING, PairUnread};
 use crate::seg::{
     self, CKind, Consistency, PairOutcome, PairRefusal, Seg, SegIssue, SegKind, ShapeIssue,
     build_loop_seg,
@@ -261,6 +282,36 @@ use crate::{
     ConstructedLoop, ConstructedSegment, Profile, ProfileLoop, Segment, SketchPlane, StoredSegment,
     Stride,
 };
+
+/// **The way out where two segments that share a corner meet again beside
+/// it**: the corner, up to ε off one of the two curves, puts their crossing
+/// that far from it over the angle they meet at, which at a shallow angle is
+/// past the band. On both curves it is the crossing, so the words ask for that
+/// only of a corner that is not. Empty where the two can share no corner. A
+/// segment does not say how many its loop has, so the first and any later one
+/// may be neighbours, and the words are conditional.
+fn corner_recourse(first: SegmentRef, second: SegmentRef) -> &'static str {
+    let (a, b) = (first.segment_index, second.segment_index);
+    let may_share = a.abs_diff(b) == 1 || a.min(b) == 0;
+    if first.loop_index == second.loop_index && a != b && may_share {
+        ". If they share a corner that stands off either curve, put it exactly on both"
+    } else {
+        ""
+    }
+}
+
+/// **How the refusal of an undecided pair ends where the two are on one
+/// tangent at the corner they share.** Two kinds of pair come here. Curves
+/// folded back along each other that bend alike part so slowly beside the
+/// corner that they stay in the band of each other, at any size and any
+/// tolerance, and wherever the corner stands: so it offers neither, and names
+/// the radius. Two that run on through the corner are parted by a line across
+/// it, however alike they bend, so they are here only where they come near each
+/// other again farther along. The words ask for both, since the reader does not
+/// say which it was.
+const SMOOTH_JOINT_ENDING: &str = "They share a tangent at their corner, and come too close to \
+     be told apart there or farther along. Recourse: where one folds back along the other, \
+     change its radius at the corner by at least a per cent; else keep them from meeting again";
 
 /// Identifies a segment of the *input* profile: `segment_index` k is the
 /// segment from vertex k to vertex k+1 (mod n) of loop `loop_index`, in
@@ -594,6 +645,16 @@ pub enum ProfileError {
     /// review fix). Split the arc at another vertex, or close it as a
     /// full circle: one arc at one vertex (D1's full turn).
     NearFullArc(SegmentRef),
+    /// An arc's radius, or an ellipse arc's longer semi-axis, is past what the
+    /// kernel reads at this tolerance: no placement of the profile brings its
+    /// carrier within the bound that a body's faces and edges are held to, so
+    /// nothing would build from it.
+    ArcPastRoundingReach {
+        /// The offending segment.
+        at: SegmentRef,
+        /// How far past, and the ε that would read it where one would.
+        past: PastReach,
+    },
     /// A stored arc disagrees with its own vertices: one of the three
     /// consistency checks ([`ArcCheck`]) decided it definitely off. The
     /// stored form is redundant and validation verifies it rather than
@@ -606,7 +667,8 @@ pub enum ProfileError {
     },
     /// A consistency check read a stored arc off its vertices, but at a
     /// magnitude where `f64` rounding alone is past the band
-    /// (`Gate::ArcCarrierResolution`): the reading is the scene's
+    /// (`Gate::ArcCarrierResolution`), which is past the run's rounding
+    /// reach: the reading is the scene's
     /// resolution, not a statement about the input, so the arc is
     /// refused as unreadable here rather than as inconsistent.
     ArcBelowSceneResolution {
@@ -616,11 +678,10 @@ pub enum ProfileError {
         check: ArcCheck,
         /// What that check classified.
         margin: MarginDiag,
-        /// What `Gate::ArcCarrierResolution` classified: K·ε/(n·2⁻⁵²) less
-        /// the check's magnitude, meters, for the check's stated
-        /// rounding bound of n ulps — how far the magnitude sits below
-        /// the one where that rounding reaches the escalation band (not
-        /// positive here).
+        /// What `Gate::ArcCarrierResolution` classified: the run's rounding
+        /// reach (`geom_core::Tol::rounding_reach`), one length for every
+        /// check, less the magnitude that the check was read at, meters
+        /// (not positive here).
         headroom: MarginDiag,
     },
     /// A stored ellipse arc has no carrier, or disagrees with its own
@@ -647,23 +708,34 @@ pub enum ProfileError {
         /// [`ProfileError::ArcBelowSceneResolution`]'s `headroom` is.
         headroom: MarginDiag,
     },
-    /// An ellipse arc's two semi-axes are within the tolerance of each
-    /// other (`Gate::EllipseSemiAxesApart`): to it the carrier is a
-    /// circle, which is an arc's.
-    EllipseNearCircle {
-        /// The segment.
-        at: SegmentRef,
-        /// The semi-axes' difference, as classified.
-        margin: MarginDiag,
-    },
-    /// One of two segments is an ellipse arc, and where an ellipse arc
-    /// meets another segment is not read yet. The refusal says nothing
-    /// about the profile, which may be valid.
-    EllipsePairUnbuilt {
+    /// Whether two segments meet could not be decided: a reading of the
+    /// kernel's planar curve-pair reader landed in the band or was
+    /// poisoned. What it tells that [`Self::Escalated`] does not is whose
+    /// reading it was: that one names the [`Gate`] of this crate that was
+    /// undecided, and no gate is asked here, so `source` names the reader's
+    /// own predicate.
+    MeetingUndecided {
         /// One segment of the pair.
         first: SegmentRef,
         /// The other.
         second: SegmentRef,
+        /// Whether the two are neighbours at a joint with no turn: a cusp, whose
+        /// curves cannot be told apart beside it where they bend alike, or a smooth
+        /// joint, whose curves come near each other again farther along.
+        smooth: bool,
+        /// The predicate-layer escalation.
+        source: Indeterminate,
+    },
+    /// How two segments meet was not read to an answer, and no margin
+    /// says how far it was. The refusal says nothing about the profile,
+    /// which may be valid.
+    MeetingUnread {
+        /// One segment of the pair.
+        first: SegmentRef,
+        /// The other.
+        second: SegmentRef,
+        /// Why the reading gave no answer.
+        why: PairUnread,
     },
     /// Whether a loop lies inside one that holds an ellipse arc is not
     /// read yet. The refusal says nothing about the profile, which may
@@ -820,18 +892,19 @@ impl ProfileError {
         match self {
             Self::DegenerateSegment(at)
             | Self::NearFullArc(at)
+            | Self::ArcPastRoundingReach { at, .. }
             | Self::InconsistentArc { at, .. }
             | Self::ArcBelowSceneResolution { at, .. }
             | Self::InconsistentEllipse { at, .. }
             | Self::EllipseBelowSceneResolution { at, .. }
-            | Self::EllipseNearCircle { at, .. }
             | Self::Escalated {
                 site: EscalationSite::Segment(at),
                 ..
             } => segments(&[at]),
             Self::NonSimple { first, second, .. }
             | Self::TangentialContact { first, second }
-            | Self::EllipsePairUnbuilt { first, second }
+            | Self::MeetingUndecided { first, second, .. }
+            | Self::MeetingUnread { first, second, .. }
             | Self::TangencyContradicted { first, second, .. }
             | Self::Escalated {
                 site: EscalationSite::SegmentPair(first, second),
@@ -872,12 +945,13 @@ impl ProfileError {
             | Self::EmptyLoop { .. }
             | Self::DegenerateSegment(_)
             | Self::NearFullArc(_)
+            | Self::ArcPastRoundingReach { .. }
             | Self::InconsistentArc { .. }
             | Self::ArcBelowSceneResolution { .. }
             | Self::InconsistentEllipse { .. }
             | Self::EllipseBelowSceneResolution { .. }
-            | Self::EllipseNearCircle { .. }
-            | Self::EllipsePairUnbuilt { .. }
+            | Self::MeetingUndecided { .. }
+            | Self::MeetingUnread { .. }
             | Self::EllipseContainmentUnbuilt { .. }
             | Self::NonSimple { .. }
             | Self::TangentialContact { .. }
@@ -900,18 +974,19 @@ impl ProfileError {
         match &mut self {
             Self::DegenerateSegment(s)
             | Self::NearFullArc(s)
+            | Self::ArcPastRoundingReach { at: s, .. }
             | Self::InconsistentArc { at: s, .. }
             | Self::ArcBelowSceneResolution { at: s, .. }
             | Self::InconsistentEllipse { at: s, .. }
             | Self::EllipseBelowSceneResolution { at: s, .. }
-            | Self::EllipseNearCircle { at: s, .. }
             | Self::Escalated {
                 site: EscalationSite::Segment(s),
                 ..
             } => seg(s),
             Self::NonSimple { first, second, .. }
             | Self::TangentialContact { first, second }
-            | Self::EllipsePairUnbuilt { first, second }
+            | Self::MeetingUndecided { first, second, .. }
+            | Self::MeetingUnread { first, second, .. }
             | Self::TangencyContradicted { first, second, .. }
             | Self::Escalated {
                 site: EscalationSite::SegmentPair(first, second),
@@ -973,6 +1048,9 @@ impl fmt::Display for ProfileError {
                 "{s} is within tolerance of a full circle — split the arc at another \
                  vertex, or write the full circle as one arc at one vertex"
             ),
+            Self::ArcPastRoundingReach { at, past } => {
+                write!(f, "{at} cannot be read: {past}. {}", past.recourse())
+            }
             Self::ArcBelowSceneResolution {
                 at,
                 check,
@@ -981,9 +1059,8 @@ impl fmt::Display for ProfileError {
             } => write!(
                 f,
                 "{at} stores an arc whose {check} reads {margin} off its vertices, a difference \
-                 this scene's magnitude cannot resolve (the largest magnitude at which the \
-                 check's f64 rounding stays inside the tolerance band, less the one it was read at: \
-                 {headroom}). Recourse: {ARC_SCENE_RESOLUTION_RECOURSE}"
+                 this scene's magnitude cannot resolve (the largest magnitude that the tolerance \
+                 reads, less the one it was read at: {headroom}). Recourse: {ARC_SCENE_RESOLUTION_RECOURSE}"
             ),
             Self::InconsistentArc { at, check } => write!(
                 f,
@@ -1011,16 +1088,31 @@ impl fmt::Display for ProfileError {
                         "carrier",
                 }
             ),
-            Self::EllipseNearCircle { at, margin } => write!(
+            Self::MeetingUndecided {
+                first,
+                second,
+                smooth,
+                source,
+            } => {
+                let asked = format_args!("whether {first} and {second} meet");
+                if *smooth {
+                    let said = source.undecided(asked, SMOOTH_JOINT_ENDING);
+                    return said.fmt(f);
+                }
+                let said = source.undecided(asked, MEET_ENDING.end(source));
+                write!(f, "{said}{}", corner_recourse(*first, *second))
+            }
+            Self::MeetingUnread { first, second, why } => write!(
                 f,
-                "{at} stores an ellipse arc whose semi-axes differ by {margin}, which the \
-                 tolerance reads as a circle. Recourse: {ELLIPSE_NEAR_CIRCLE_RECOURSE}"
-            ),
-            Self::EllipsePairUnbuilt { first, second } => write!(
-                f,
-                "one of {first} and {second} is an ellipse arc, and the kernel does not yet read \
-                 where an ellipse arc meets another segment, so a valid profile refuses here \
-                 too. Recourse: use an ellipse only as a whole loop, alone in its profile"
+                "how {first} and {second} meet was not read, which says nothing about the \
+                 profile: {}. {}{}",
+                why.sentence(),
+                why.recourse(),
+                if why.is_defect() {
+                    ""
+                } else {
+                    corner_recourse(*first, *second)
+                }
             ),
             Self::EllipseContainmentUnbuilt {
                 loop_index,
@@ -1029,7 +1121,7 @@ impl fmt::Display for ProfileError {
                 f,
                 "loop {against_loop} holds an ellipse arc, and the kernel does not yet read \
                  whether loop {loop_index} lies inside such a loop, so a valid profile refuses \
-                 here too. Recourse: use an ellipse only as a whole loop, alone in its profile"
+                 here too. Recourse: keep a loop with an ellipse arc alone in its profile"
             ),
             Self::NonSimple {
                 first,
@@ -1037,7 +1129,11 @@ impl fmt::Display for ProfileError {
                 kind,
             } => write!(
                 f,
-                "profile is not simple: {kind} between {first} and {second}"
+                "profile is not simple: {kind} between {first} and {second}{}",
+                match kind {
+                    ContactKind::Crossing => corner_recourse(*first, *second),
+                    ContactKind::Touch | ContactKind::Overlap => "",
+                }
             ),
             Self::TangentialContact { first, second } => write!(
                 f,
@@ -1067,7 +1163,7 @@ impl fmt::Display for ProfileError {
                 f,
                 "joint {joint} between {first} and {second} was constructed tangent, but \
                  the carriers definitely meet transversally — author the corner sharp or \
-                 make the tangency exact (the PATHS .fillet(r) door computes it); a \
+                 make the tangency exact (a path's \"fillet corner\" (`fillet`) computes it); a \
                  constructed tangency is verified, never trusted"
             ),
             Self::SliverLoop { loop_index } => write!(
@@ -1116,7 +1212,7 @@ impl fmt::Display for ProfileError {
                     );
                 if near_tangency {
                     f.write_str(
-                        " — near-tangency: the PATHS .fillet(r) door computes and \
+                        " — near-tangency: a path's \"fillet corner\" (`fillet`) computes and \
                          constructs an exact tangency (a constructed tangency is verified)",
                     )?;
                 }
@@ -1560,8 +1656,8 @@ pub struct BlendArc<T: Real> {
 /// a loop authored from another vertex is the same point set with a
 /// different canonical start. That is deliberate. Where a loop starts
 /// is information a consumer can need and no per-loop rule can
-/// recover — a loft pairs canonical segment `k` of every section, so
-/// the authored start is what says which edges correspond — and a
+/// recover — a loft matched in order joins vertex `k` of every section,
+/// so the authored start is what says which vertices join — and a
 /// geometric start (the lexicographic minimum, say) jumps to another
 /// vertex when a vertex moves. Stated honestly, the direction
 /// invariance is *decision* invariance: the output values are exact
@@ -1846,7 +1942,7 @@ impl ValidatedProfile<f64> {
         self,
         plane: crate::SketchPlane<U>,
     ) -> Result<ValidatedProfile<U>, ProfileError> {
-        if !plane_is_finite(&plane) {
+        if !plane.is_finite() {
             return Err(ProfileError::PlaneNotFinite);
         }
         Ok(ValidatedProfile {
@@ -1878,7 +1974,7 @@ const RAY_STEP: f64 = geom_core::GOLDEN_ANGLE;
 /// to agree with, so each is a number the source fixes and enters as a
 /// point at every scalar. `every_ray_of_the_table_is_its_schedule_angles`
 /// holds the table to the angles.
-const RAYS: [(geom_core::Lit, geom_core::Lit); N_RAYS] = {
+pub(crate) const RAYS: [(geom_core::Lit, geom_core::Lit); N_RAYS] = {
     use geom_core::lit;
     [
         (lit!(0.8775825618903728), lit!(0.479425538604203)),
@@ -1900,7 +1996,7 @@ const RAYS: [(geom_core::Lit, geom_core::Lit); N_RAYS] = {
     ]
 };
 
-impl<T: Decide> Profile<T> {
+impl<T: StoresFoot> Profile<T> {
     /// Validates the profile and produces its canonical form — the gate
     /// everything downstream builds on (module docs: the checks, the
     /// predicate inventory; [`ValidatedProfile`]: the canonical-form
@@ -2029,7 +2125,7 @@ impl<T: Real> LoopInput<T> for ConstructedLoop<T> {
 
 /// [`validate_loops`] keeping the structure record it built
 /// ([`Profile::validate_recording`]).
-fn recording_loops<T: Decide, L: LoopInput<T>>(
+fn recording_loops<T: StoresFoot, L: LoopInput<T>>(
     plane: SketchPlane<T>,
     loops_in: &[L],
     tol: Tol,
@@ -2043,21 +2139,10 @@ fn recording_loops<T: Decide, L: LoopInput<T>>(
     Ok((vp, CanonicalStructure { loops }))
 }
 
-/// Whether every component of `plane`'s placement is finite for every
-/// value it stands for ([`Real::is_bounded`]): validation is 2-D and
-/// decides nothing on the plane, but a validated profile carries it.
-fn plane_is_finite<T: Real>(plane: &SketchPlane<T>) -> bool {
-    plane
-        .placement()
-        .components()
-        .iter()
-        .all(|c| c.is_bounded())
-}
-
 /// The validation of `loops` on `plane` ([`Profile::validate`]'s body),
 /// over either kind of loop (`LoopInput`): a table, or a
 /// [`ConstructedLoop`] whose provenance its caller carries.
-fn validate_loops<T: Decide, L: LoopInput<T>>(
+fn validate_loops<T: StoresFoot, L: LoopInput<T>>(
     plane: SketchPlane<T>,
     loops_in: &[L],
     tol: Tol,
@@ -2066,7 +2151,7 @@ fn validate_loops<T: Decide, L: LoopInput<T>>(
 ) -> Result<ValidatedProfile<T>, ProfileError> {
     {
         let band = Band::linear(tol).map_err(ProfileError::Band)?;
-        if !plane_is_finite(&plane) {
+        if !plane.is_finite() {
             return Err(ProfileError::PlaneNotFinite);
         }
 
@@ -2106,39 +2191,59 @@ fn validate_loops<T: Decide, L: LoopInput<T>>(
             }
         }
 
+        // 2b: the joints of the legs as they were written, read once,
+        // and off them the form of each nearly round ellipse arc. What
+        // the joint pass refuses is held for step 3b.
+        let mut input_joints: Vec<Result<JointVerdicts, ProfileError>> =
+            Vec::with_capacity(loops_in.len());
+        let mut rounded: Vec<Vec<Option<Arc2<T>>>> = Vec::with_capacity(loops_in.len());
+        for (li, input) in loops_in.iter().enumerate() {
+            let mut joints = judge_joints(input.constructed_joints(), &loop_segs[li], li, band);
+            rounded.push(match &mut joints {
+                Ok(joints) => round_legs(&mut loop_segs[li], joints, guide.loop_at(li), li, band)?,
+                Err(_) => vec![None; loop_segs[li].len()],
+            });
+            input_joints.push(joints);
+        }
+
         // 3: simplicity — every unordered segment pair, adjacency
-        // discounted only at the shared vertex.
+        // discounted only at the shared vertex. Two that stand apart, an
+        // ellipse arc among them, are not read (`meeting::Regions`).
+        let regions = crate::meeting::Regions::of(&loop_segs);
         for li in 0..loops_in.len() {
             for si in 0..loop_segs[li].len() {
                 // Same-loop partners after si, then every segment of
                 // later loops (deterministic order, first error wins).
                 for sj in (si + 1)..loop_segs[li].len() {
-                    judge_pair(&loop_segs, (li, si), (li, sj), band)?;
+                    let pair = [(li, si), (li, sj)];
+                    let judge = || judge_pair(&loop_segs, pair[0], pair[1], band);
+                    regions.ask(pair, band, judge).map_err(|mut refused| {
+                        if let ProfileError::MeetingUndecided { smooth, .. } = &mut refused {
+                            let n = loop_segs[li].len();
+                            *smooth = input_joints[li]
+                                .as_ref()
+                                .is_ok_and(|joints| joints.joins_smoothly(n, si, sj));
+                        }
+                        refused
+                    })?;
                 }
                 for lj in (li + 1)..loops_in.len() {
                     for sj in 0..loop_segs[lj].len() {
-                        judge_pair(&loop_segs, (li, si), (lj, sj), band)?;
+                        let pair = [(li, si), (lj, sj)];
+                        let judge = || judge_pair(&loop_segs, pair[0], pair[1], band);
+                        regions.ask(pair, band, judge)?;
                     }
                 }
             }
         }
 
-        // 3b: the tangent joints — classify every joint
-        // (adjacent-segment junction), verify the constructed ones and
-        // record the ones decided Zero that no constructor made. Runs
-        // after simplicity, so a pair that meets away from its joint is
-        // refused as a contact first. Each tangent joint's heading is
-        // decided here too: which of them are cusps (INPUT indices;
-        // canonicalization remaps them).
-        let mut input_joints: Vec<JointVerdicts> = Vec::with_capacity(loops_in.len());
-        for (li, input) in loops_in.iter().enumerate() {
-            input_joints.push(judge_joints(
-                input.constructed_joints(),
-                &loop_segs[li],
-                li,
-                band,
-            )?);
-        }
+        // 3b: the tangent joints, as `judge_joints` classified them
+        // (INPUT indices; canonicalization remaps them): what it refused
+        // is refused here, after simplicity, so a pair that meets away
+        // from its joint is refused as a contact first.
+        let input_joints = input_joints
+            .into_iter()
+            .collect::<Result<Vec<JointVerdicts>, _>>()?;
 
         // 3c: a loop of two or three segments, read across. After every
         // other reading of the loop against itself, so what those refuse
@@ -2274,6 +2379,7 @@ fn validate_loops<T: Decide, L: LoopInput<T>>(
                 input.stored(),
                 &loop_segs[li],
                 &input_joints[li],
+                &rounded[li],
                 role,
                 li,
                 consistency,
@@ -2351,7 +2457,7 @@ impl<T: Real> ConstructedProfile<T> {
     }
 }
 
-impl<T: Decide> ConstructedProfile<T> {
+impl<T: StoresFoot> ConstructedProfile<T> {
     /// [`Profile::validate`] of loops the lattice constructed: the same
     /// checks, except an arc's three consistency checks, which its
     /// construction verified (D1) and which are not decided again
@@ -2543,6 +2649,9 @@ fn seg_refusal<T: Real>(
         }
         SegIssue::Shape(ShapeIssue::NearFull { .. }) => ProfileError::NearFullArc(at),
         SegIssue::Shape(ShapeIssue::Escalated(source)) => escalated(source),
+        SegIssue::Shape(ShapeIssue::PastRoundingReach(past)) => {
+            ProfileError::ArcPastRoundingReach { at, past }
+        }
         SegIssue::Inconsistent { check } => ProfileError::InconsistentArc { at, check },
         SegIssue::BelowSceneResolution {
             check,
@@ -2565,14 +2674,13 @@ fn seg_refusal<T: Real>(
             margin,
             headroom,
         },
-        SegIssue::EllipseNearCircle { margin } => ProfileError::EllipseNearCircle { at, margin },
     }
 }
 
 /// The ends of segments `si < sj` of one `n`-segment loop that are a
 /// vertex they share: consecutive mod `n`, and both vertices for a
 /// two-vertex loop's pair.
-fn shared_ends(n: usize, si: usize, sj: usize) -> &'static [seg::SharedEnds] {
+pub(crate) fn shared_ends(n: usize, si: usize, sj: usize) -> &'static [seg::SharedEnds] {
     use seg::SharedEnds::{EndToStart, StartToEnd};
     match (sj == si + 1, si == 0 && sj == n - 1) {
         (true, true) => &[EndToStart, StartToEnd],
@@ -2582,10 +2690,74 @@ fn shared_ends(n: usize, si: usize, sj: usize) -> &'static [seg::SharedEnds] {
     }
 }
 
+/// **What one pair of segments answers**: whether they meet anywhere but
+/// at a corner they share, and how.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Meeting {
+    /// Nowhere.
+    Clear,
+    /// At a point, as [`ContactKind::Crossing`].
+    Crossing,
+    /// At a point, as [`ContactKind::Touch`].
+    Touch,
+    /// At a point, their carriers tangent there
+    /// ([`ProfileError::TangentialContact`]).
+    Tangency,
+    /// Along a length, as [`ContactKind::Overlap`].
+    Overlap,
+}
+
+impl Answer for Meeting {
+    /// `Gate::SegmentsMeet`, and `Gate::SegmentsMeetHow` beside it for a
+    /// meeting at a point.
+    fn says(self) -> Says {
+        let (sign, how) = match self {
+            Self::Clear => (Sign::Negative, None),
+            Self::Overlap => (Sign::Zero, None),
+            Self::Crossing => (Sign::Positive, Some(Sign::Positive)),
+            Self::Tangency => (Sign::Positive, Some(Sign::Zero)),
+            Self::Touch => (Sign::Positive, Some(Sign::Negative)),
+        };
+        Says {
+            sign,
+            beside: [how.map(|how| (Gate::SegmentsMeetHow.erased(), how)), None],
+        }
+    }
+}
+
 /// Judges one segment pair: classifies contacts and applies the
 /// adjacency discount (adjacent segments may touch exactly at their
 /// shared vertex/vertices; everything else is an error).
-pub(crate) fn judge_pair<T: Decide>(
+///
+/// **One question a pair** (`Gate::SegmentsMeet`), and the record holds its
+/// answer alone ([`Meeting`]). Which reading settles a pair follows from
+/// where its spans and carriers lie: it turns over a box as two walls draw
+/// level, with nothing meeting, and `f64` stops at a screen that a box
+/// reads past.
+///
+/// **The pass does not ask it of every pair, and does not keep every answer**
+/// (`crate::meeting::Regions::ask`): with an ellipse arc among the two, one that their
+/// boxes part is clear unasked, and one found clear leaves nothing on the record, so
+/// that the two are recorded alike.
+///
+/// **A box that answers [`Meeting::Clear`] of two lines or circular arcs,
+/// with nothing left undecided, answers so at every member.** It is clear by a screen, which holds of the
+/// real segments at each member; by one segment's ends to one side of the
+/// other, which each member reads too unless a screen of its own shows it
+/// clear first; or by readings that are all definite, which each member
+/// takes alike. A box that answers a meeting names one that is there, but
+/// its kind may not be every member's: two lines a few bands long on one
+/// line may overlap along the one and touch along the other, and a member
+/// may read the other. Both refuse.
+///
+/// **Inside the session box**, neither order of the two segments reads clear
+/// what the other reads a meeting: every carrier here is one that the kernel
+/// reads at this tolerance (`seg::length_within_reach`), so it rounds apart by
+/// less than the band. A profile may lie past the box, and there this promises
+/// nothing (the geom-core README, "Float rounding"). At the band's
+/// very edge the two orders may name the kind of a meeting differently, and
+/// one may leave undecided what the other answers, as over a box.
+pub(crate) fn judge_pair<T: StoresFoot>(
     loop_segs: &[Vec<Seg<T>>],
     (li, si): (usize, usize),
     (lj, sj): (usize, usize),
@@ -2599,71 +2771,124 @@ pub(crate) fn judge_pair<T: Decide>(
         loop_index: lj,
         segment_index: sj,
     };
-    let site = EscalationSite::SegmentPair(first, second);
-
     let ends = if li == lj {
         shared_ends(loop_segs[li].len(), si, sj)
     } else {
         &[]
     };
-    let shared: Vec<Point2<T>> = ends.iter().map(|e| e.point(&loop_segs[li][si])).collect();
-    let shared_end = match ends {
-        [e] => Some(*e),
-        _ => None,
+    let pair = (&loop_segs[li][si], &loop_segs[lj][sj]);
+    let read = ask_of_several(
+        Gate::SegmentsMeet,
+        || meeting(pair, ends, band).map(Answered::<Meeting, ()>::bare),
+        PairRefusal::ended,
+        PairRefusal::softened,
+    );
+    let non_simple = |kind| {
+        Err(ProfileError::NonSimple {
+            first,
+            second,
+            kind,
+        })
     };
-    let outcome = seg::pair_contacts(&loop_segs[li][si], &loop_segs[lj][sj], shared_end, band)
-        .map_err(|refusal| match refusal {
-            PairRefusal::Escalated(source) => ProfileError::escalated(site, source),
-            PairRefusal::EllipseUnbuilt => ProfileError::EllipsePairUnbuilt { first, second },
-        })?;
-    let contacts = match outcome {
-        PairOutcome::Overlap => {
-            return Err(ProfileError::NonSimple {
-                first,
-                second,
-                kind: ContactKind::Overlap,
-            });
-        }
+    match read {
+        Ok(read) => match read.answer {
+            Meeting::Clear => Ok(()),
+            Meeting::Crossing => non_simple(ContactKind::Crossing),
+            Meeting::Touch => non_simple(ContactKind::Touch),
+            Meeting::Overlap => non_simple(ContactKind::Overlap),
+            Meeting::Tangency => Err(ProfileError::TangentialContact { first, second }),
+        },
+        Err(PairRefusal::Escalated { gate, source }) => Err(ProfileError::Escalated {
+            site: EscalationSite::SegmentPair(first, second),
+            gate,
+            source,
+        }),
+        Err(PairRefusal::Undecided(source)) => Err(ProfileError::MeetingUndecided {
+            first,
+            second,
+            smooth: false,
+            source,
+        }),
+        Err(PairRefusal::Unread(why)) => Err(ProfileError::MeetingUnread { first, second, why }),
+    }
+}
+
+/// [`judge_pair`]'s readings: how the pair meets away from a corner it
+/// shares (`ends`). Where it meets in several places, a crossing names it
+/// before a tangency and that before a touch, so the answer does not follow
+/// from which segment is named first.
+///
+/// **Which reader a pair goes to is by its kinds**: the planar reader
+/// ([`crate::meeting`]) where one is an ellipse arc, and `seg`'s closed
+/// forms for lines and circular arcs ([`seg::Closed`]). *Not yet* one
+/// reader: the pairs of the second move onto the first by
+/// `work/ovoid/profile-validation-reads-its-pairs-through-the-plane-instance.md`.
+/// Each says by its own rule that a contact is the shared corner's: the
+/// planar reader by the names of the ends that meet, and the closed forms,
+/// whose contacts carry no name, by the contact's distance from it
+/// (`Gate::ContactAtSharedVertex`).
+pub(crate) fn meeting<T: StoresFoot>(
+    (s1, s2): (&Seg<T>, &Seg<T>),
+    ends: &[seg::SharedEnds],
+    band: Band,
+) -> Result<Meeting, PairRefusal> {
+    let (Some(c1), Some(c2)) = (seg::Closed::of(s1), seg::Closed::of(s2)) else {
+        return crate::meeting::read(s1, s2, ends, band);
+    };
+    let contacts = match seg::closed_contacts(c1, c2, ends, band).map_err(PairRefusal::from)? {
+        PairOutcome::Overlap => return Ok(Meeting::Overlap),
         PairOutcome::Contacts(contacts) => contacts,
     };
-    for contact in contacts {
-        match contact.kind {
-            CKind::Crossing => {
-                return Err(ProfileError::NonSimple {
-                    first,
-                    second,
-                    kind: ContactKind::Crossing,
-                });
-            }
-            CKind::Tangency => {
-                return Err(ProfileError::TangentialContact { first, second });
-            }
-            CKind::SharedVertex => {}
-            CKind::Touch => {
-                let mut discounted = false;
-                for &v in &shared {
-                    // question-mark: hand-rolled — work/standing/two-searches-return-a-band-refusal-ahead-of-a-later-answer
-                    match seg::coincident(Gate::ContactAtSharedVertex, contact.point, v, band)
-                        .map_err(|source| ProfileError::escalated(site, source))?
-                    {
-                        Sign::Zero => {
-                            discounted = true;
-                            break;
-                        }
-                        Sign::Positive | Sign::Negative => {}
-                    }
-                }
-                if !discounted {
-                    return Err(ProfileError::NonSimple {
-                        first,
-                        second,
-                        kind: ContactKind::Touch,
-                    });
-                }
-            }
-        }
+    let any = |kind| contacts.iter().any(|c| c.kind == kind);
+    if any(CKind::Crossing) {
+        return Ok(Meeting::Crossing);
     }
-    Ok(())
+    if any(CKind::Tangency) {
+        return Ok(Meeting::Tangency);
+    }
+    let touches = contacts
+        .iter()
+        .filter(|c| c.kind == CKind::Touch)
+        .map(|c| c.point);
+    let corners: Vec<Point2<T>> = ends.iter().map(|e| e.point(s1)).collect();
+    let past = touches_past_corners(touches, &corners, band).map_err(PairRefusal::from)?;
+    Ok(if past { Meeting::Touch } else { Meeting::Clear })
+}
+
+/// Whether some touch is at none of the shared `corners`: any one is, past
+/// a touch in band of its corner.
+///
+/// Each distance is a reading of its own, never the farthest touch's from
+/// its nearest corner as one margin: a touch that is a corner by
+/// construction reads zero whatever the box, and a `min` over the corners
+/// would leave only its enclosure.
+fn touches_past_corners<T: Decide>(
+    touches: impl IntoIterator<Item = Point2<T>>,
+    corners: &[Point2<T>],
+    band: Band,
+) -> Result<bool, Escalation> {
+    // An `Escalation` wraps exactly one margin's refusal, so it stands by
+    // that margin.
+    let kept = |e: Escalation| Refusal::Margin(*e.source()).rung(e);
+    let at_a_corner = |touch: Point2<T>| {
+        // any-climb: pin — a_touch_at_one_corner_answers_past_the_other_in_band
+        climb(Answering::Any, corners, |&corner| {
+            match seg::coincident(Gate::ContactAtSharedVertex, touch, corner, band) {
+                Ok(Sign::Zero) => Rung::Answers(()),
+                Ok(Sign::Positive | Sign::Negative) => Rung::Passes,
+                Err(e) => kept(e),
+            }
+        })
+        .into_reading()
+    };
+    // any-climb: pin — a_touch_past_the_corners_answers_past_one_in_band
+    climb(Answering::Any, touches, |touch| match at_a_corner(touch) {
+        Ok(None) => Rung::Answers(()),
+        Ok(Some(())) => Rung::Passes,
+        Err(e) => kept(e),
+    })
+    .into_reading()
+    .map(|past| past.is_some())
 }
 
 /// **The place opposite each segment of a loop of two or three**, read
@@ -2679,11 +2904,19 @@ pub(crate) fn judge_pair<T: Decide>(
 /// loop share. So the loop reads it: a third corner on the segment
 /// opposite is a touch, and where there is none, two arcs whose middles
 /// meet are an overlap ([`seg::arcs_lie_along`]).
+///
+/// **A loop that holds an ellipse arc needs none of it.** Each corner is an
+/// end of a segment whose pair with the one opposite holds that arc, and the
+/// planar reader reads every end of such a pair against the other segment,
+/// and says where a joint's stretch runs to an end ([`meeting`]).
 fn judge_opposite<T: Decide>(
     segs: &[Seg<T>],
     loop_index: usize,
     band: Band,
 ) -> Result<(), ProfileError> {
+    let Some(closed) = segs.iter().map(seg::Closed::of).collect::<Option<Vec<_>>>() else {
+        return Ok(());
+    };
     let read = |si: usize, sj: usize, kind, met: Result<bool, Escalation>| {
         let at = |segment_index| SegmentRef {
             loop_index,
@@ -2703,16 +2936,16 @@ fn judge_opposite<T: Decide>(
             )),
         }
     };
-    match segs {
+    match closed[..] {
         [out, back] => read(
             0,
             1,
             ContactKind::Overlap,
-            seg::arcs_lie_along(out, back, band),
+            seg::arcs_lie_along(&out, &back, band),
         ),
         [_, _, _] => (0..3).try_for_each(|si| {
             let leaving = (si + 2) % 3;
-            let corner = seg::touches(&segs[si], segs[leaving].a, band);
+            let corner = seg::touches(closed[si], closed[leaving].a, band);
             read(si, leaving, ContactKind::Touch, corner)
         }),
         _ => Ok(()),
@@ -2750,6 +2983,18 @@ struct JointVerdicts {
     cusps: Vec<usize>,
     /// The tangent joints no constructor made, each with its verdict.
     decided: Vec<DecidedJoint>,
+}
+
+impl JointVerdicts {
+    /// Whether segments `si` and `sj` of a loop of `n` are neighbours at a
+    /// joint with no turn. Joint `k` is where segment `k` starts.
+    fn joins_smoothly(&self, n: usize, si: usize, sj: usize) -> bool {
+        let joins = |&joint: &usize| {
+            let before = (joint + n - 1) % n;
+            (before, joint) == (si, sj) || (before, joint) == (sj, si)
+        };
+        self.tangent.iter().any(joins)
+    }
 }
 
 /// The per-loop joint pass of D1's profile tangency: joint v is the
@@ -2843,6 +3088,132 @@ fn judge_joints<T: Decide>(
     Ok(verdicts)
 }
 
+/// **The form of each ellipse arc of a loop** ([`crate::round_leg`]),
+/// written into `segs` where it is a circle's arc: the arc each leg took.
+/// Each choice reads the legs as they were written, so it does not depend
+/// on the order they are asked in.
+///
+/// Undecided, the ellipse arc stays. A `recorded` loop's form is its
+/// record's: an ellipse arc is kept with nothing asked, and a circle's arc
+/// has to stand in over the whole box, or the replay refuses
+/// ([`Decision::SegmentShape`]).
+///
+/// **What was asked is on the log where the circle's arc was taken, and only
+/// there** (audit row F103). Its form rests on that answer, and a replay asks
+/// it again. An ellipse arc's does not: it is exact at every ratio of its
+/// semi-axes. So a choice made here and its replay log alike.
+///
+/// A joint between two arcs of one circle, where the form of one of them
+/// is chosen here, is one carrier continuing, as it is between any two.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, dropped (ledger row F103): what a kept ellipse arc's form was asked, which its replay does not ask; where the circle's arc is taken, spliced whole"
+)]
+fn round_legs<T: Decide>(
+    segs: &mut [Seg<T>],
+    joints: &mut JointVerdicts,
+    recorded: Option<&LoopCanonical>,
+    loop_index: usize,
+    band: Band,
+) -> Result<Vec<Option<Arc2<T>>>, ProfileError> {
+    use crate::round_leg::{Meets, as_circle, circle_for, joints_of};
+    let n = segs.len();
+    let meets = |j: usize| match (joints.tangent.contains(&j), joints.cusps.contains(&j)) {
+        (false, _) => Meets::Corner,
+        (true, false) => Meets::Smooth,
+        (true, true) => Meets::Cusp,
+    };
+    let mut round: Vec<Option<Arc2<T>>> = Vec::with_capacity(n);
+    for (k, leg) in segs.iter().enumerate() {
+        let SegKind::Ellipse(ellipse) = &leg.kind else {
+            round.push(None);
+            continue;
+        };
+        let beside = if is_full_turn(segs) {
+            Vec::new()
+        } else {
+            let Some(beside) = joints_of(k, n, true, |j| segs.get(j), meets) else {
+                unreachable!("every leg of a loop is read before its joints")
+            };
+            beside
+        };
+        let Some(rec) = recorded else {
+            let chosen = geom_core::k_stats::sealed(|| circle_for(leg, &beside, band));
+            round.push(if matches!(chosen.look(), Ok(Some(_))) {
+                chosen.splice().unwrap_or(None)
+            } else {
+                let _kept = chosen.dropped_under("F103");
+                None
+            });
+            continue;
+        };
+        let canonical = if rec.reversed { n - 1 - k } else { k };
+        let was = match rec.segments.get(canonical) {
+            Some(&was @ SegmentShape::Arc { .. }) => was,
+            _ => {
+                round.push(None);
+                continue;
+            }
+        };
+        let site = Decision::SegmentShape {
+            loop_: loop_index,
+            segment: canonical,
+        };
+        round.push(match circle_for(leg, &beside, band) {
+            Ok(Some(arc)) => Some(arc),
+            Ok(None) => {
+                let turn = if rec.reversed {
+                    ellipse.turn.reversed()
+                } else {
+                    ellipse.turn
+                };
+                return Err(ProfileError::Structure(StructureRefusal::flipped(
+                    site,
+                    DecisionValue::Shape(was),
+                    DecisionValue::Shape(SegmentShape::Ellipse { turn }),
+                )));
+            }
+            Err(source) => {
+                return Err(ProfileError::Structure(StructureRefusal::escalated(
+                    site, source,
+                )));
+            }
+        });
+    }
+    for (k, (leg, arc)) in segs.iter_mut().zip(&round).enumerate() {
+        if let Some(arc) = arc {
+            *leg = as_circle(leg, *arc, band).map_err(|issue| {
+                let at = SegmentRef {
+                    loop_index,
+                    segment_index: k,
+                };
+                seg_refusal(seg::SegIssue::Shape(issue), at, |source| {
+                    ProfileError::escalated(EscalationSite::Segment(at), source)
+                })
+            })?;
+        }
+    }
+    for joint in &mut joints.decided {
+        let (before, after) = ((joint.joint + n - 1) % n, joint.joint);
+        if (round[before].is_some() || round[after].is_some())
+            && !joint.reverses
+            && let (SegKind::Arc(g1), SegKind::Arc(g2)) = (&segs[before].kind, &segs[after].kind)
+        {
+            let [first, second] = [before, after].map(|segment_index| SegmentRef {
+                loop_index,
+                segment_index,
+            });
+            let (same, _) = seg::one_circle(g1, g2, band).map_err(|source| {
+                ProfileError::escalated(EscalationSite::SegmentPair(first, second), source)
+            })?;
+            if same.sign != Sign::Positive {
+                joint.carriers = JointCarriers::Same;
+            }
+        }
+    }
+    Ok(round)
+}
+
 /// Containment of point `p` in the loop with segments `segs`. A loop
 /// whose segments are all arcs of one circle (**`Gate::CarrierCirclesIdentity`**
 /// between each arc and the next, the question the simplicity pass
@@ -2852,8 +3223,9 @@ fn judge_joints<T: Decide>(
 /// chosen whose own carrier question can turn over a box while the
 /// containment does not. Either undecided escalates, as a touch the
 /// simplicity pass let through would. Every other loop is read by ray
-/// parity, retrying grazing rays deterministically (module docs), and
-/// one that holds an ellipse arc refuses as unbuilt.
+/// parity, retrying grazing rays deterministically (module docs), and the
+/// record holds that side alone (**`Gate::PointInLoop`**). A loop that
+/// holds an ellipse arc refuses as unbuilt.
 fn point_in_loop<T: Decide>(
     p: Point2<T>,
     segs: &[Seg<T>],
@@ -2869,27 +3241,38 @@ fn point_in_loop<T: Decide>(
             Sign::Zero => {}
         }
     }
-    'ray: for (c, s) in RAYS {
+    // One question, its rays the attempts: which ray answers is on no
+    // record, since a box sets a ray aside that its members read. A ray
+    // answers from readings definite at every member, and every such ray
+    // reads the one side.
+    let read = read_in_turn_with(Gate::PointInLoop, RAYS, |(c, s), _| {
         let dir = Vec2::new(T::lit(c), T::lit(s));
-        let mut crossings = 0usize;
-        for seg in segs {
-            match seg::ray_crossings(p, dir, seg, band) {
-                Ok(count) => crossings += count,
-                Err(seg::RayRefusal::Graze) => continue 'ray,
-                Err(seg::RayRefusal::EllipseUnbuilt) => {
-                    return Err(ProfileError::EllipseContainmentUnbuilt {
-                        loop_index,
-                        against_loop,
-                    });
-                }
-            }
+        let crossings: Result<usize, seg::RayRefusal> = segs
+            .iter()
+            .map(|seg| seg::ray_crossings(p, dir, seg, band))
+            .sum();
+        match crossings {
+            Ok(crossings) => Ok(Ok(Answered::<bool, ()>::bare(crossings % 2 == 1))),
+            // An undecided reading is on the attempt's frame, which the
+            // door reads the ending off; a decided graze says nothing at
+            // any member.
+            Err(seg::RayRefusal::Graze) => Ok(Err(Ended {
+                ending: AttemptEnd::Unread,
+                report: (),
+            })),
+            Err(seg::RayRefusal::EllipseUnbuilt) => Err(ProfileError::EllipseContainmentUnbuilt {
+                loop_index,
+                against_loop,
+            }),
         }
-        return Ok(crossings % 2 == 1);
+    })?;
+    match read {
+        Ok(inside) => Ok(inside.answer),
+        Err(_) => Err(ProfileError::RayCastingExhausted {
+            loop_index,
+            against_loop,
+        }),
     }
-    Err(ProfileError::RayCastingExhausted {
-        loop_index,
-        against_loop,
-    })
 }
 
 /// The circle a loop of arcs lies on, where every arc and the next
@@ -2993,6 +3376,7 @@ fn canonicalize_loop<T: Decide, S: StoredSegment<T>>(
     stored: &[S],
     segs: &[Seg<T>],
     joints: &JointVerdicts,
+    rounded: &[Option<Arc2<T>>],
     role: LoopRole,
     loop_index: usize,
     consistency: Consistency,
@@ -3063,7 +3447,26 @@ fn canonicalize_loop<T: Decide, S: StoredSegment<T>>(
     let mut segments = Vec::with_capacity(n);
     let mut shapes = Vec::with_capacity(n);
     for k in 0..n {
-        let c = build_loop_seg(&vertices, &chain, k, consistency, band).map_err(|issue| {
+        let c = build_loop_seg(&vertices, &chain, k, consistency, band);
+        // The arc the input's leg took, turned round with the chain.
+        let took = if reversed {
+            rounded[n - 1 - k].map(|arc| Arc2 {
+                sweep: -arc.sweep,
+                ..arc
+            })
+        } else {
+            rounded[k]
+        };
+        let c = match took {
+            Some(arc) => c.and_then(|c| {
+                Ok(seg::Classified {
+                    seg: crate::round_leg::as_circle(&c.seg, arc, band)?,
+                    stored: c.stored,
+                })
+            }),
+            None => c,
+        };
+        let c = c.map_err(|issue| {
             let at = SegmentRef {
                 loop_index,
                 segment_index: k,
@@ -3174,8 +3577,9 @@ struct LoopPermutation {
 /// **`Gate::LoopOrientation`**: which way round a loop runs, by the sign of
 /// its arc-polygon area alone.
 ///
-/// The loop is simple by now, so it bounds a region and its area has a
-/// sign however thin the region is. A sign is no distance, so no
+/// The loop is simple by now, but for a lobe within ε that a corner's own crossing
+/// closes (`meeting::read`), so it bounds a region and its area has a sign however thin
+/// the region is. A sign is no distance, so no
 /// tolerance governs it (DESIGN `[tolerance.margins]`): it is read by
 /// its enclosure ([`Band::enclosure_sign`]), and only an enclosure
 /// holding zero is undecided. An area of exactly zero is one the
@@ -3297,7 +3701,7 @@ mod ellipse_containment_tests {
         let a = Point2::new(2.0, 0.0);
         let segment = Segment::Ellipse(ellipse);
         let arc = build_seg(a, ellipse.landing(a), segment, Consistency::Decide, band)
-            .unwrap_or_else(|e| panic!("a sound arc: {}", e.gate().key()));
+            .unwrap_or_else(|e| panic!("a sound arc: {}", e.decision()));
         let got = point_in_loop(Point2::new(0.0, 0.0), &[arc], band, 3, 7);
         assert_eq!(
             got,
@@ -3306,5 +3710,711 @@ mod ellipse_containment_tests {
                 against_loop: 7
             })
         );
+    }
+}
+
+#[cfg(test)]
+mod round_legs_tests {
+    #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+    use super::{Consistency, build_loop_seg, judge_joints, round_legs};
+    use crate::Segment;
+    use core::f64::consts::FRAC_PI_4;
+    use geom_core::{Band, Ellipse2, Point2, Tol, UnitVec2};
+
+    /// Which vertices' leaving legs, by their places, take a circle's arc.
+    fn round(chain: &[(Point2<f64>, Segment<f64>)], band: Band) -> Vec<bool> {
+        let (vertices, stored): (Vec<_>, Vec<_>) = chain.iter().copied().unzip();
+        let mut segs: Vec<_> = (0..chain.len())
+            .map(
+                |k| match build_loop_seg(&vertices, &stored, k, Consistency::Decide, band) {
+                    Ok(c) => c.seg,
+                    Err(_) => panic!("leg {k} is sound"),
+                },
+            )
+            .collect();
+        let mut joints = judge_joints(&[], &segs, 0, band).expect("each joint is decided");
+        let took = round_legs(&mut segs, &mut joints, None, 0, band).expect("nothing is recorded");
+        took.iter().map(Option::is_some).collect()
+    }
+
+    /// **Each leg's form is its own**: two nearly round legs in a row, bent
+    /// opposite ways and the second turned at the joint they share, take the
+    /// same forms wherever the loop starts and whichever way it runs. The
+    /// joint is an eighth of a turn from the axes, where a leg `g` from round
+    /// turns its tangent by `g`, and each leg reads the other's in both of
+    /// its forms.
+    ///
+    /// Red where a leg is asked on a neighbour already changed, where the
+    /// neighbour is read in one form alone, or where one of its two joints is
+    /// left out.
+    #[test]
+    fn two_round_legs_in_a_row_choose_alike_from_any_start() {
+        let band = Band::linear(Tol::witness()).unwrap();
+        let eps = Tol::witness().eps();
+        for (gaps, turn, want) in [
+            ([0.0, 0.0], 0.0, [true, true]),
+            ([0.3, 0.3], 0.0, [true, true]),
+            ([0.05, 0.05], 0.85, [true, true]),
+            // The first's arc reads past 1 against the second as written, and
+            // the second's at most 0.85 against the first either way.
+            ([0.05, 0.3], 0.85, [false, true]),
+            // Each reads past 1 against the other in one of its forms.
+            ([0.3, 0.05], 0.85, [false, false]),
+            ([0.3, 0.05], -0.85, [true, false]),
+            ([0.3, -0.3], 0.85, [false, false]),
+        ] {
+            let leg = |gap: f64, turn: f64, sweep| Ellipse2 {
+                centre: Point2::new(0.0, 0.0),
+                principal: UnitVec2::of_angle(turn),
+                semi_u: 1.0 + gap * eps,
+                semi_v: 1.0,
+                sweep,
+            };
+            let at = |leg: Ellipse2<f64>, phase: f64| leg.on_phase(UnitVec2::of_angle(phase));
+            let first = leg(gaps[0], 0.0, FRAC_PI_4);
+            let shared = at(first, FRAC_PI_4);
+            let next = leg(gaps[1], turn * eps, -FRAC_PI_4);
+            let next = Ellipse2 {
+                centre: shared - (at(next, 5.0 * FRAC_PI_4) - next.centre),
+                ..next
+            };
+            let start = at(first, 0.0);
+            let line = |x, y| (Point2::new(x, y), Segment::Line);
+            let chain = [
+                (start, Segment::Ellipse(first)),
+                (shared, Segment::Ellipse(next)),
+                (at(next, 4.0 * FRAC_PI_4), Segment::Line),
+                line(-3.0, 5.0),
+                line(4.0, 5.0),
+                line(4.0, -2.0),
+                line(start.x, -2.0),
+            ];
+            let n = chain.len();
+            // Leg `k` runs from vertex `k` to `k + 1`; backwards it leaves
+            // vertex `k + 1`.
+            let back: Vec<_> = (0..n)
+                .map(|i| {
+                    let k = n - 1 - i;
+                    (
+                        chain[(k + 1) % n].0,
+                        crate::StoredSegment::retraced(chain[k].1),
+                    )
+                })
+                .collect();
+            for start in 0..n {
+                let mut along = chain.to_vec();
+                along.rotate_left(start);
+                let mut against = back.clone();
+                against.rotate_left(start);
+                let (along, against) = (round(&along, band), round(&against, band));
+                let what = format!("gaps {gaps:?}, turn {turn}, from {start}");
+                let leg = |k: usize| (k + n - start) % n;
+                assert_eq!([0, 1].map(|k| along[leg(k)]), want, "{what}");
+                let leg = |k: usize| (n - 1 - k + n - start) % n;
+                assert_eq!([0, 1].map(|k| against[leg(k)]), want, "{what}, backwards");
+            }
+        }
+    }
+}
+
+/// **A pair's question** ([`judge_pair`]).
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::panic)]
+mod pair_question_rows {
+    use super::*;
+    use geom_core::Interval;
+    use geom_core::k_stats::Bracket;
+
+    #[test]
+    fn a_change_of_meeting_turns_a_verdict() {
+        let all = [
+            Meeting::Clear,
+            Meeting::Crossing,
+            Meeting::Touch,
+            Meeting::Tangency,
+            Meeting::Overlap,
+        ];
+        assert_eq!(geom_core::test_support::first_parting(&all), None);
+    }
+
+    /// The least admitted band: its bound on a radius is 1,002 m.
+    fn least_band() -> Band {
+        let eps = test_utils::least_eps();
+        Band::new(eps, 10.0 * eps).unwrap()
+    }
+
+    fn seg<T: Decide>(a: (T, T), b: (T, T), kind: Segment<T>, band: Band) -> Seg<T> {
+        let p = |(x, y)| Point2::new(x, y);
+        let built = seg::build_seg(p(a), p(b), kind, seg::Consistency::ByConstruction, band);
+        built.ok().unwrap()
+    }
+
+    /// The pair of a lone segment each, and what it leaves.
+    fn judged<T: StoresFoot>(
+        a: Seg<T>,
+        b: Seg<T>,
+        band: Band,
+    ) -> (Result<(), ProfileError>, geom_core::k_stats::Recorded) {
+        let bracket = Bracket::open();
+        let got = judge_pair(&[vec![a], vec![b]], (0, 0), (1, 0), band);
+        (got, bracket.finish())
+    }
+
+    /// **A pair one segment's sides settle leaves nothing of the other's.**
+    /// `(1, 1)–(2, 2 + s)` stands 1 m above `(0, 0)–(2, 0)`, and its line
+    /// passes the other's start within the box.
+    ///
+    /// Red with an undecided side on the record before the sides answer.
+    #[test]
+    fn a_pair_one_segment_settles_leaves_nothing_of_the_others_sides() {
+        let band = Band::linear(Tol::witness()).unwrap();
+        let k = Interval::from_f64;
+        let floor = seg((k(0.0), k(0.0)), (k(2.0), k(0.0)), Segment::Line, band);
+        let end = k(2.0) + Interval::from_bounds(-1e-3, 1e-3);
+        let above = seg((k(1.0), k(1.0)), (k(2.0), end), Segment::Line, band);
+        let (got, left) = judged(floor, above, band);
+        assert!(
+            got.is_ok() && left.escalations.is_empty(),
+            "{got:?} {left:?}"
+        );
+    }
+
+    /// **A pair answered past an undecided side keeps it.** `(0, 0)–(1, 0)`
+    /// into `(1, 0)–(2, 5ε)` meet at their corner alone, whichever way the
+    /// joint turns, and the turn is in band.
+    ///
+    /// Red with the sides' readings dropped.
+    #[test]
+    fn a_corner_that_answers_past_a_side_in_band_leaves_the_side() {
+        let band = Band::linear(Tol::witness()).unwrap();
+        let points = [(0.0, 0.0), (1.0, 0.0), (2.0, 5.0 * band.zero()), (1.0, 1.0)];
+        let line = |i: usize| seg(points[i], points[(i + 1) % 4], Segment::Line, band);
+        let bracket = Bracket::open();
+        let got = judge_pair(&[(0..4).map(line).collect()], (0, 0), (0, 1), band);
+        let left = bracket.finish();
+        assert!(
+            got.is_ok() && left.escalations.len() == 1,
+            "{got:?} {left:?}"
+        );
+    }
+
+    /// Points on the x axis, in the default band's units (`ε`).
+    fn past_corners(touches: &[f64], corners: &[f64]) -> Option<bool> {
+        let band = Band::linear(Tol::witness()).unwrap();
+        let at = |x: &f64| Point2::new(x * band.zero(), 0.0);
+        let corners: Vec<_> = corners.iter().map(at).collect();
+        touches_past_corners(touches.iter().map(at), &corners, band).ok()
+    }
+
+    /// **A circle is clear of itself wherever it stands**: two half turns
+    /// that share both corners, the centre and the radius each a parameter
+    /// over a millimetre. Each touch is a corner by construction, so its
+    /// distance from it is zero as an expression, whatever the box.
+    ///
+    /// Red with the touches read as one margin, the farthest's distance from
+    /// its nearest corner: the `min` and `max` leave its enclosure alone.
+    #[test]
+    fn a_circle_whose_centre_and_radius_move_is_clear_of_itself() {
+        type Lane = geom_core::Sym<Interval>;
+        let band = Band::linear(Tol::witness()).unwrap();
+        let budget = geom_core::SymBudget {
+            max_terms: 4096,
+            max_degree: 128,
+        };
+        let read = || {
+            let param = |name: &str, at: f64| {
+                Lane::param(
+                    geom_core::ParamSymbol::new(test_utils::symbol_id(name)),
+                    Interval::from_bounds(at - 1e-3, at + 1e-3),
+                )
+            };
+            let centre = Point2::new(param("cx", 0.3), param("cy", 0.2));
+            let radius = param("r", 0.05);
+            let at = |x: Lane| Point2::new(centre.x + x, centre.y);
+            let half = |a: Lane, b: Lane| {
+                let kind = Segment::Arc(Arc2 {
+                    centre,
+                    radius,
+                    sweep: Lane::from_f64(core::f64::consts::PI),
+                });
+                let made = seg::Consistency::ByConstruction;
+                seg::build_seg(at(a), at(b), kind, made, band).ok().unwrap()
+            };
+            let circle = vec![half(radius, -radius), half(-radius, radius)];
+            let bracket = Bracket::open();
+            let got = judge_pair(&[circle], (0, 0), (0, 1), band);
+            (got.is_ok(), bracket.finish().escalations.len())
+        };
+        let rules = geom_core::SymRules::shipped();
+        let (got, _) = geom_core::sym::with_session_rules(budget, rules, read);
+        assert_eq!(got, (true, 0));
+    }
+
+    /// Two corners 5ε apart, the touch on the second.
+    #[test]
+    fn a_touch_at_one_corner_answers_past_the_other_in_band() {
+        assert_eq!(past_corners(&[5.0], &[0.0]), None);
+        assert_eq!(past_corners(&[5.0], &[0.0, 5.0]), Some(false));
+    }
+
+    /// One touch 5ε off the one corner, the next far from it.
+    #[test]
+    fn a_touch_past_the_corners_answers_past_one_in_band() {
+        assert_eq!(past_corners(&[5.0], &[0.0]), None);
+        assert_eq!(past_corners(&[5.0, 1e6], &[0.0]), Some(true));
+        assert_eq!(past_corners(&[0.0], &[0.0]), Some(false));
+        assert_eq!(past_corners(&[0.0], &[]), Some(true));
+    }
+
+    /// **A refusal is final only where the screen was too.** Two lines 5ε
+    /// apart, which no box parts by their sides, the second starting `s`
+    /// past the first's end, `s` within `±100ε`: on the part of the box where
+    /// they stand apart the gap shows it.
+    ///
+    /// Red with the screen's undecided reading dropped, on the record and in
+    /// the refusal's own reading.
+    #[test]
+    fn a_refusal_a_split_may_settle_is_not_final() {
+        let band = Band::linear(Tol::witness()).unwrap();
+        let eps = band.zero();
+        let read = |lo: f64, hi: f64| {
+            let k = Interval::from_f64;
+            let y = k(5.0 * eps);
+            let start = k(1.0) + Interval::from_bounds(lo * eps, hi * eps);
+            let first = seg((k(0.0), k(0.0)), (k(1.0), k(0.0)), Segment::Line, band);
+            let next = seg((start, y), (k(2.0), y), Segment::Line, band);
+            judged(first, next, band)
+        };
+        let (whole, left) = read(-100.0, 100.0);
+        let Err(ProfileError::Escalated { source, .. }) = whole else {
+            panic!("the whole box: {whole:?}");
+        };
+        assert!(
+            !source.terminal_sliver && !left.escalations[0].source.terminal_sliver,
+            "{source:?} {left:?}"
+        );
+        let (part, left) = read(50.0, 100.0);
+        assert!(
+            part.is_ok() && left.escalations.is_empty(),
+            "{part:?} {left:?}"
+        );
+    }
+
+    /// **Two nearly concentric arcs are told apart by the few ε that part
+    /// them**, at the least band and up to its bound on a radius. The centres
+    /// stand `apart` from each other and the radii differ by `wider`, both in
+    /// ε. Where `wider` is the more, the circles are nested and part by the
+    /// difference; where it is the less they cross twice, both times on these
+    /// arcs, each of which turns nearly all the way round.
+    ///
+    /// Read both ways round and with either arc turned back. Arcs that stand
+    /// apart round the circle are the next row's.
+    #[test]
+    fn nearly_concentric_arcs_are_told_apart_by_a_few_eps() {
+        let (band, eps) = (least_band(), least_band().zero());
+        for r in [1.0, 100.0, 1000.0] {
+            for (apart, wider) in [
+                (5.0, 25.0),
+                (0.0, 13.0),
+                (25.0, 1e6),
+                (40.0, 3.0),
+                (60.0, 30.0),
+                (1e6, 5.0),
+            ] {
+                let arc = |c: (f64, f64), r: f64, from: f64, turn: f64| {
+                    let at = |t: f64| (c.0 + r * t.cos(), c.1 + r * t.sin());
+                    let centre = Point2::new(c.0, c.1);
+                    let kind = Segment::Arc(Arc2 {
+                        centre,
+                        radius: r,
+                        sweep: turn,
+                    });
+                    (at(from), at(from + turn), kind)
+                };
+                let one = arc((3.0, -2.0), r, 0.3, 5.9);
+                let two = arc((3.0 + apart * eps, -2.0), r + wider * eps, 0.2, 5.9);
+                let back = |(a, b, kind): ((f64, f64), (f64, f64), Segment<f64>)| match kind {
+                    Segment::Arc(arc) => (
+                        b,
+                        a,
+                        Segment::Arc(Arc2 {
+                            sweep: -arc.sweep,
+                            ..arc
+                        }),
+                    ),
+                    other => (a, b, other),
+                };
+                for (x, y) in [
+                    (one, two),
+                    (back(one), two),
+                    (one, back(two)),
+                    (back(one), back(two)),
+                ] {
+                    for (x, y) in [(x, y), (y, x)] {
+                        let (got, _) =
+                            judged(seg(x.0, x.1, x.2, band), seg(y.0, y.1, y.2, band), band);
+                        assert_eq!(got.is_ok(), wider > apart, "{r} {apart} {wider}: {got:?}");
+                    }
+                }
+            }
+        }
+    }
+
+    /// **Two arcs of nearly one circle are clear of each other where they stand
+    /// apart round it**, whatever parts the circles: the centres by `apart` and
+    /// the radii by `wider`, both in ε, as arcs drawn on one circle with their
+    /// points rounded are. The second starts 0.7 radians past the first's end,
+    /// and one of them has both its ends past the band on one side of the
+    /// other's circle.
+    ///
+    /// **And they are never clear where they meet**: the second starts before
+    /// the first ends, the centres part square to where they cross, and the
+    /// radii are one.
+    ///
+    /// Red with the miss measured over a length that counts the radius, so that
+    /// it shrinks with the centres' distance.
+    #[test]
+    fn arcs_of_nearly_one_circle_are_clear_where_they_stand_apart_round_it() {
+        let (band, eps) = (least_band(), least_band().zero());
+        let arc = |c: (f64, f64), r: f64, from: f64| {
+            let at = |t: f64| (c.0 + r * t.cos(), c.1 + r * t.sin());
+            let kind = Segment::Arc(Arc2 {
+                centre: Point2::new(c.0, c.1),
+                radius: r,
+                sweep: 1.0,
+            });
+            seg(at(from), at(from + 1.0), kind, band)
+        };
+        let both = |r: f64, (apart, wider): (f64, f64), toward: f64, from: f64| {
+            let c = (0.3, -0.2);
+            let (x, y) = (toward.cos(), toward.sin());
+            let off = (c.0 + apart * eps * x, c.1 + apart * eps * y);
+            let other = r + wider * eps;
+            [
+                judged(arc(c, r, 0.3), arc(off, other, from), band).0,
+                judged(arc(off, other, from), arc(c, r, 0.3), band).0,
+            ]
+        };
+        let mut read = 0;
+        for r in [3e7 * eps, 1.0, 100.0, 1000.0] {
+            for apart in [15.0, 50.0, 300.0] {
+                for wider in [0.0, apart - 3.0, apart, apart + 3.0, 3.0 - apart, -apart] {
+                    for k in 0..12 {
+                        let toward = f64::from(k) * 0.52;
+                        // How far off the other circle an arc's ends stand,
+                        // in ε: past the band, on one side of it.
+                        let off = |t: f64| wider + apart * (t - toward).cos();
+                        let apart_from = |[one, two]: [f64; 2]| {
+                            one.abs().min(two.abs()) > 11.0 && one * two > 0.0
+                        };
+                        if !apart_from([off(0.3), off(1.3)]) && !apart_from([off(2.0), off(3.0)]) {
+                            continue;
+                        }
+                        read += 1;
+                        let got = both(r, (apart, wider), toward, 2.0);
+                        assert!(
+                            got.iter().all(Result::is_ok),
+                            "{r} {apart} {wider} {toward}: {got:?}"
+                        );
+                    }
+                }
+                let across = 1.2 + core::f64::consts::FRAC_PI_2;
+                for toward in [across, across + core::f64::consts::PI] {
+                    let got = both(r, (apart, 0.0), toward, 1.1);
+                    assert!(got.iter().all(Result::is_err), "{r} {apart}: {got:?}");
+                }
+            }
+        }
+        assert!(read > 500, "{read} read");
+    }
+
+    /// **What a pair leaves open is kept, or a box answers for a member that
+    /// refuses.** Loops of two, a near-full arc and what closes it, read at
+    /// `f64` and over the box of that one point: the two tangents at a corner
+    /// part by less than the arc's own end resolves, so a side that the box
+    /// leaves open is the only sign that a member may read a second touch.
+    ///
+    /// Red with everything left undecided dropped: the first loop at an ε of
+    /// 10⁻⁹, the others at the least.
+    #[test]
+    fn a_loop_of_two_the_box_answers_reads_so_at_its_member() {
+        let band = Band::linear(Tol::witness()).unwrap();
+        type At = (f64, f64);
+        fn read<T: StoresFoot>(ends: [(At, f64); 2], band: Band) -> Option<(String, usize)> {
+            let k = T::from_f64;
+            let side = |i: usize| {
+                let ((from, turn), (to, _)) = (ends[i], ends[1 - i]);
+                let [a, b] = [from, to].map(|p: At| Point2::new(k(p.0), k(p.1)));
+                let (chord, middle) = (b - a, a.mid(b));
+                let off = k(0.5 / (turn / 2.0).tan());
+                let kind = if turn == 0.0 {
+                    Segment::Line
+                } else {
+                    Segment::Arc(Arc2 {
+                        centre: Point2::new(middle.x - chord.y * off, middle.y + chord.x * off),
+                        radius: chord.norm() * k(0.5 / (turn / 2.0).sin().abs()),
+                        sweep: k(turn),
+                    })
+                };
+                seg::build_seg(a, b, kind, seg::Consistency::ByConstruction, band).ok()
+            };
+            let bracket = Bracket::open();
+            let got = judge_pair(&[vec![side(0)?, side(1)?]], (0, 0), (0, 1), band);
+            Some((format!("{got:?}"), bracket.finish().escalations.len()))
+        }
+        let short = |deficit: f64| {
+            let turn = core::f64::consts::TAU - deficit;
+            [
+                ((0.1, 0.1), turn),
+                ((0.1 + 0.6 * 0.02, 0.1 + 0.8 * 0.02), 0.0),
+            ]
+        };
+        let drawn = [
+            (
+                (0.020_379_526_169_636_96, -0.005_897_764_076_564),
+                6.283_097_747_107_916,
+            ),
+            (
+                (0.028_481_784_316_415_293, 0.031_813_144_324_576_326),
+                6.283_169_973_050_485,
+            ),
+        ];
+        for ends in [drawn, short(2e-4), short(5e-4)] {
+            let both = read::<Interval>(ends, band).zip(read::<f64>(ends, band));
+            // A turn so near a full one is refused as it is built: at a wide ε
+            // for its gap, and at the least for its radius.
+            let radius = |i: usize| {
+                let (((x, y), turn), ((u, v), _)) = (ends[i], ends[1 - i]);
+                let turned = if turn == 0.0 {
+                    1.0
+                } else {
+                    (turn / 2.0).sin().abs()
+                };
+                (x - u).hypot(y - v) * 0.5 / turned
+            };
+            let past = radius(0).max(radius(1)) > band.stored_extent_width().get();
+            assert!(both.is_some() || past || band.zero() > 1e-9, "{ends:?}");
+            let Some(((said, open), (own, _))) = both else {
+                test_utils::vacuity::stood_down(
+                    "the loops of two",
+                    "a turn this near a full one does not build at this ε",
+                );
+                continue;
+            };
+            assert!(open > 0 || said == own, "{ends:?}: {said}, and {own}");
+        }
+    }
+
+    /// `(2, 1)–(x, 1)` and `(x, 2)–(0, 2)`, an L's shelf and its top: they
+    /// stand 1 m apart and end level at `x`, so their projections on the
+    /// shelf are a gap of zero apart at every `x`. Over a box that gap is
+    /// undecided, and the pair is clear by its sides.
+    ///
+    /// Red with the gap's reading on the record.
+    #[test]
+    fn two_walls_that_end_level_leave_one_answer() {
+        let band = Band::linear(Tol::witness()).unwrap();
+        fn record<T: StoresFoot>(x: T, band: Band) -> geom_core::k_stats::Recorded {
+            let p = |x: T, y: f64| Point2::new(x, T::from_f64(y));
+            let line = |a, b| {
+                let kind = Segment::Line;
+                seg::build_seg(a, b, kind, seg::Consistency::Decide, band)
+                    .ok()
+                    .unwrap()
+            };
+            let shelf = line(p(T::from_f64(2.0), 1.0), p(x, 1.0));
+            let top = line(p(x, 2.0), p(T::zero(), 2.0));
+            let bracket = Bracket::open();
+            judge_pair(&[vec![shelf], vec![top]], (0, 0), (1, 0), band).unwrap();
+            bracket.finish()
+        }
+        for half in [1e-7, 1e-3, 0.05] {
+            let over = record(Interval::from_bounds(1.0 - half, 1.0 + half), band);
+            assert!(over.escalations.is_empty(), "±{half:e}: {over:?}");
+            for x in [1.0 - half, 1.0, 1.0 + half] {
+                assert_eq!(over.verdicts, record(x, band).verdicts, "±{half:e} at {x}");
+            }
+        }
+    }
+
+    /// **An ellipse arc's pair leaves the pair's own verdict and none of the
+    /// planar reader's**, over a box as at a member: half an ellipse and a
+    /// line that is clear of it; and one that crosses it, which says how
+    /// beside. *Not yet*: a line known to a box wider than about a zero that
+    /// crosses it at every member is undecided
+    /// (`work/ovoid/a-boxed-crossing-is-undecided-because-its-root-is-held-as-two-boxes.md`).
+    ///
+    /// Red with the reader asked outside the question.
+    #[test]
+    fn an_ellipse_arcs_pair_leaves_one_answer() {
+        let band = Band::linear(Tol::witness()).unwrap();
+        fn record<T: StoresFoot>(x: T, band: Band) -> (bool, geom_core::k_stats::Recorded) {
+            let k = T::from_f64;
+            let half = Segment::Ellipse(geom_core::Ellipse2 {
+                centre: Point2::new(k(0.0), k(0.0)),
+                principal: geom_core::UnitVec2::exact_x(),
+                semi_u: k(2.0),
+                semi_v: k(1.0),
+                sweep: T::pi(),
+            });
+            let arc = seg((k(2.0), k(0.0)), (k(-2.0), k(0.0)), half, band);
+            let line = seg((x, k(0.5)), (x, k(3.0)), Segment::Line, band);
+            let (got, left) = judged(arc, line, band);
+            (got.is_ok(), left)
+        }
+        for wide in [0.0, 1e-12, 1e-8, 1e-6, 1e-3, 0.1] {
+            let boxed = Interval::from_bounds(3.0 - wide, 3.0 + wide);
+            let (clear, over) = record(boxed, band);
+            assert!(clear && over.verdicts.len() == 1, "{wide}: {over:?}");
+            assert!(over.escalations.is_empty(), "{wide}: {over:?}");
+            for x in [3.0 - wide, 3.0, 3.0 + wide] {
+                let (clear, left) = record(x, band);
+                assert!(clear && left.escalations.is_empty(), "{x}: {left:?}");
+                assert_eq!(over.verdicts, left.verdicts, "{x}");
+            }
+        }
+        let (clear, left) = record(0.5, band);
+        assert!(
+            !clear && left.verdicts.len() == 2 && left.escalations.is_empty(),
+            "{left:?}"
+        );
+    }
+}
+
+/// **A box that places a point in a loop leaves every member's answer and
+/// record** ([`point_in_loop`]): star
+/// polygons with some corners about the first rays' lines, some sides bowed
+/// to arcs, the point moving with one parameter; and any two rays that
+/// answer at a member read one side.
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod point_in_loop_rows {
+    use super::*;
+    use geom_core::Interval;
+    use geom_core::k_stats::Bracket;
+
+    #[derive(Clone, Copy, Debug)]
+    struct Corner {
+        at: (f64, f64),
+        bulge: f64,
+    }
+
+    fn segs<T: Decide>(corners: &[Corner], band: Band) -> Option<Vec<Seg<T>>> {
+        let pt = |(x, y): (f64, f64)| Point2::new(T::from_f64(x), T::from_f64(y));
+        (0..corners.len())
+            .map(|i| {
+                let (a, b) = (corners[i], corners[(i + 1) % corners.len()]);
+                let kind = if a.bulge == 0.0 {
+                    Segment::Line
+                } else {
+                    let c = centre(a.at, b.at, a.bulge);
+                    Segment::Arc(Arc2 {
+                        centre: pt(c),
+                        radius: T::from_f64((a.at.0 - c.0).hypot(a.at.1 - c.1)),
+                        sweep: T::from_f64(a.bulge),
+                    })
+                };
+                seg::build_seg(pt(a.at), pt(b.at), kind, seg::Consistency::Decide, band).ok()
+            })
+            .collect()
+    }
+
+    /// The centre of the arc from `a` to `b` turning by `sweep`.
+    fn centre(a: (f64, f64), b: (f64, f64), sweep: f64) -> (f64, f64) {
+        let k = 0.5 / (sweep / 2.0).tan();
+        let (dx, dy) = (b.0 - a.0, b.1 - a.1);
+        ((a.0 + b.0) / 2.0 - dy * k, (a.1 + b.1) / 2.0 + dx * k)
+    }
+
+    #[test]
+    fn point_in_loop_records_what_every_member_records() {
+        let mut state = 0x1050_1006_u64;
+        let mut unit = || {
+            state = state.wrapping_add(0x9e37_79b9_7f4a_7c15);
+            let mut z = state;
+            z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+            z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+            (z ^ (z >> 31)) as f64 / u64::MAX as f64
+        };
+        let band = Band::linear(Tol::witness()).unwrap();
+        let eps = band.zero();
+        let rays = ray_directions();
+        let (mut answered, mut inside, mut parted, mut wrong, mut split) = (0, 0, 0, 0, 0);
+        let mut shown = Vec::new();
+        for _ in 0..4000 {
+            let n = 3 + (unit() * 5.0) as usize;
+            let shift = if unit() < 0.4 { 1.6 } else { 0.0 };
+            let mut corners: Vec<Corner> = (0..n)
+                .map(|i| {
+                    let a = core::f64::consts::TAU * (i as f64 + 0.8 * unit()) / n as f64;
+                    let r = 0.6 + unit();
+                    let bulge = if unit() < 0.3 {
+                        0.8 * unit() + 0.1
+                    } else {
+                        0.0
+                    };
+                    Corner {
+                        at: (r * a.cos() + shift, r * a.sin()),
+                        bulge,
+                    }
+                })
+                .collect();
+            // Some corners stand about one of the first rays' lines.
+            for corner in &mut corners {
+                if unit() < 0.5 {
+                    let (c, s) = rays[(unit() * 3.0) as usize];
+                    let along = corner.at.0 * c + corner.at.1 * s;
+                    let off =
+                        [0.0, 0.3 * eps, 5.0 * eps, 40.0 * eps, 3e-5][(unit() * 5.0) as usize];
+                    corner.at = (along * c - off * s, along * s + off * c);
+                }
+            }
+            let half = [1e-9, 1e-7, 1e-4][(unit() * 3.0) as usize];
+            let (Some(over), Some(own)) = (
+                segs::<Interval>(&corners, band),
+                segs::<f64>(&corners, band),
+            ) else {
+                continue;
+            };
+            let bracket = Bracket::open();
+            let origin = Point2::new(Interval::zero(), Interval::from_bounds(-half, half));
+            let got = point_in_loop(origin, &over, band, 0, 1);
+            let log = bracket.finish();
+            let (Ok(got), true) = (got, log.escalations.is_empty()) else {
+                continue;
+            };
+            answered += 1;
+            inside += usize::from(got);
+            let (mut apart, mut other) = (false, false);
+            for k in -4..=4 {
+                let p = Point2::new(0.0, half * f64::from(k) / 4.0);
+                let bracket = Bracket::open();
+                let one = point_in_loop(p, &own, band, 0, 1).ok();
+                let said = bracket.finish();
+                other |= one != Some(got);
+                apart |= said.verdicts != log.verdicts;
+                for (c, s) in rays {
+                    let count: Result<usize, seg::RayRefusal> = own
+                        .iter()
+                        .map(|s_| seg::ray_crossings(p, Vec2::new(c, s), s_, band))
+                        .sum();
+                    if count.is_ok_and(|n| (n % 2 == 1) != got) {
+                        split += 1;
+                        if shown.len() < 2 {
+                            shown.push(format!("{corners:?} at {p:?}: ray ({c}, {s})"));
+                        }
+                    }
+                }
+            }
+            parted += usize::from(apart);
+            wrong += usize::from(other);
+        }
+        eprintln!(
+            "point_in_loop: answered {answered}, inside {inside}, parted {parted}, wrong {wrong}, \
+             rays that disagree {split}"
+        );
+        assert!(answered > 500, "{answered}");
+        assert_eq!((wrong, parted, split), (0, 0, 0), "{shown:?}");
     }
 }
