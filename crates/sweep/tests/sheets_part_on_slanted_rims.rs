@@ -197,6 +197,50 @@ fn rims_crossing_on_tangent_walls_build_every_op() {
     }
 }
 
+/// **Whether the rods' walls in `body` lie on the two sides of `B`'s cut
+/// `z = y·tan(t_b)`**, `A`'s nowhere over it and `B`'s nowhere under it, and
+/// meet on it at the crossing `(2, 0, 0)` alone. Read apart from the kernel's
+/// own readings, from points of the walls' edges: a wall is straight along
+/// `z`, so its height over the plane is greatest and least on its edges.
+fn walls_either_side_of_bs_cut(body: &Body<f64>, t_b: f64) -> bool {
+    const FUZZ: f64 = 1e-9;
+    let mut sampled = [0, 0];
+    let mut apart = true;
+    for (_, edge) in body.edges() {
+        let c = body
+            .get_curve_geom(edge.curve)
+            .and_then(topo::CurveGeom::certified)
+            .unwrap();
+        let (t0, t1) = c.params();
+        for he in [edge.he_plus, edge.he_minus] {
+            let surface = body
+                .get_face(body.face_of_half_edge(he).unwrap())
+                .unwrap()
+                .surface;
+            let Ok(geom::Surface::Cylinder { radius, .. }) = body.get_surface(surface) else {
+                continue;
+            };
+            let inner = radius.get() < 1.5;
+            for k in 0..=200 {
+                let p = c.carrier().eval(t0 + (t1 - t0) * f64::from(k) / 200.0);
+                let over = p.z - p.y * t_b.tan();
+                sampled[usize::from(inner)] += 1;
+                apart &= if inner { over <= FUZZ } else { over >= -FUZZ };
+                // On the plane, a point of `A`'s wall is on `B`'s cylinder
+                // only at the crossing: `4 − x² − y² = 2(2 − x)` on `A`'s.
+                if inner && over.abs() <= FUZZ && (p - Point3::new(2.0, 0.0, 0.0)).norm() > 1e-3 {
+                    apart &= p.x.hypot(p.y) < 2.0;
+                }
+            }
+        }
+    }
+    assert!(
+        sampled.iter().all(|&n| n > 0),
+        "both rods' walls: {sampled:?}"
+    );
+    apart
+}
+
 /// **No body at the crossing rims is told it crosses.** Every op of
 /// [`rims_crossing_on_tangent_walls_build_every_op`], each solid asked
 /// the embedding question at the census door's budgets. In `B ∖ A` and
@@ -204,15 +248,31 @@ fn rims_crossing_on_tangent_walls_build_every_op() {
 /// a face of the other, and beside it the two are within the band of
 /// each other out to about `√(4·K·ε)`, where they are apart. Beside what
 /// two faces share distance does not decide, so a pair of cells there is
-/// the certificate's: today each such body is refused at that vertex
-/// (`Uncertified`, `Departure`), and `A ∖ B` and `A ∩ B` are `Embedded`.
+/// the certificate's. `A ∖ B` and `A ∩ B` are `Embedded`, and so is `A ∪ B`
+/// at the three tilts here with `A` cut flat. Every other such body is refused at that
+/// vertex: `A ∪ B` as `Uncertified`, `Departure`, and `B ∖ A` as a
+/// `TangentContact` read against the side tier 3 kept.
+///
+/// `A ∪ B` is valid at every tilt, apart from the question: `A`'s wall ends
+/// on the lower of the two cuts, so it lies nowhere over `B`'s, and `B`'s
+/// wall lies nowhere under it ([`walls_either_side_of_bs_cut`]). The two meet
+/// on that plane alone, where the rods' sections are tangent at the crossing,
+/// one inside the other. `A`'s wall has a corner there, of its section by
+/// `B`'s cut and of its own rim.
+/// A rim cut flat is straight in the wall's chart, and the corner is read
+/// from the section, an ellipse (`topo::injective`'s `tied_rims`); where both
+/// are ellipses no reading takes it. A flat cut is not enough at every tilt of
+/// `B`'s: at (0, 0.004) and (0, 0.05) `A ∪ B` is refused at `A`'s flat cap
+/// against `B`'s wall, and at (0, 1.3) at two pieces of `B`'s cut cap
+/// (`work/embedgate/the-crossing-rims-flat-cap-against-the-outer-wall-is-refused-at-tilts-a-corners-quadrant-leans-past.md`).
+///
 /// Red where distance reads a pair of cells beside the vertex: the
 /// verifier finds two stations within the band about `3e-5` from it and
 /// answers `Crosses(Coincidence)` on `B ∖ A`, a valid body, at every
 /// tilt.
 #[test]
 fn no_body_at_the_crossing_rims_is_told_it_crosses() {
-    // Pinned red at ε 1e-6: `A ∪ B` at tilts (0, 0.3) spends the pair
+    // Pinned red at ε 1e-6: `A ∪ B` at tilts (0.2, 0.5) spends the pair
     // budget beside the shared vertex rather than refusing there
     // (`work/embedchart/two-faces-that-share-a-vertex-alone-and-touch-anywhere-in-the-band-spend-the-pair-budget.md`).
     test_utils::pinned_red::row(
@@ -220,7 +280,7 @@ fn no_body_at_the_crossing_rims_is_told_it_crosses() {
         &[1e-6],
         "the crossing rims at ε 1e-6",
         &[
-            "tilts (0, 0.3) A∪B: Refused(Budget { stop: Pairs { max_cell_pairs: 65536 }",
+            "tilts (0.2, 0.5) A∪B: Refused(Budget { stop: Pairs { max_cell_pairs: 65536 }",
             "a: FaceKey(5v1), b: FaceKey(8v7)",
         ],
         no_body_at_the_crossing_rims_is_told_it_crosses_as_written,
@@ -230,7 +290,7 @@ fn no_body_at_the_crossing_rims_is_told_it_crosses() {
 fn no_body_at_the_crossing_rims_is_told_it_crosses_as_written() {
     use topo::clearance::{
         Budgets, CertificateArm, DEFAULT_MAX_CELL_DEPTH, Embedding, EngineRefusal, SharedCell,
-        embedded,
+        TangentReading, embedded,
     };
     let band = geom_core::Band::linear(tol()).unwrap();
     for (t_a, t_b) in [
@@ -256,6 +316,15 @@ fn no_body_at_the_crossing_rims_is_told_it_crosses_as_written() {
                 Ok(BooleanResult::Body(res)) => res,
                 other => panic!("{what}: {other:?}"),
             };
+            // The union is valid at every tilt by where its walls lie. `B ∖ A`,
+            // valid by another argument, has both walls over the cut.
+            if matches!(name, "A∪B" | "B−A") {
+                assert_eq!(
+                    walls_either_side_of_bs_cut(&res.body, t_b),
+                    name == "A∪B",
+                    "{what}: the walls' sides of B's cut"
+                );
+            }
             let of = res.body.geometric();
             for (solid, _) in of.body().solids() {
                 let faces = of.body().faces_of_solid(solid).unwrap_or_default();
@@ -284,12 +353,29 @@ fn no_body_at_the_crossing_rims_is_told_it_crosses_as_written() {
                         ..
                     })
                 );
+                // A cap of `B` less `A`, against the wall its rim is tangent to:
+                // the edge into the wall's corner is read against the side tier
+                // 3 kept (`topo::injective`'s `into_corner_apart`, PR 11495),
+                // which named this refusal `Departure` before it.
+                let against_the_kept_side = matches!(
+                    verdict,
+                    Embedding::Refused(EngineRefusal::TangentContact {
+                        shared: SharedCell::Vertex(_),
+                        failed: TangentReading::AgainstTheParting,
+                        ..
+                    })
+                );
                 match name {
                     "A−B" | "A∩B" => assert!(
                         matches!(verdict, Embedding::Embedded),
                         "{what}: {verdict:?}"
                     ),
-                    _ => assert!(at_the_vertex, "{what}: {verdict:?}"),
+                    "A∪B" if t_a == 0.0 => assert!(
+                        matches!(verdict, Embedding::Embedded),
+                        "{what}: {verdict:?}"
+                    ),
+                    "A∪B" => assert!(at_the_vertex, "{what}: {verdict:?}"),
+                    _ => assert!(against_the_kept_side, "{what}: {verdict:?}"),
                 }
             }
         }

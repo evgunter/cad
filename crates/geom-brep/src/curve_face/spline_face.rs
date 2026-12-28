@@ -48,13 +48,13 @@
 //!   the reach its test was read over; the label says where the refusal
 //!   stands, not how far.
 //! - **The span's ends are the end vertices'.** The walk reads the
-//!   carrier a little past each end that no sector holds (below,
-//!   [`END_REACH`]), as far as it runs smoothly (to its domain's end or
-//!   the nearest crease beyond the end), so a meeting at an end is
-//!   isolated like any other; one within the band of an end, or past it,
-//!   is not reported. So a box at the floor wholly past an end, its
-//!   carrier decided past the band of the end's point, holds no answer
-//!   of the span's and settles; one within the band of an end refuses
+//!   carrier a little past each end that no sector holds and that does
+//!   not stand off the chart (below, [`END_REACH`]), as far as it runs
+//!   smoothly (to its domain's end or the nearest crease beyond the end),
+//!   so a meeting at an end is isolated like any other; one within the
+//!   band of an end, or past it, is not reported. So a box at the floor
+//!   wholly past an end, its carrier decided past the band of the end's
+//!   point, holds no answer of the span's and settles; one within the band of an end refuses
 //!   like any other. At every end, of every kind of span, the walk also
 //!   tries an **end's box**: a box it reads, or one of the floor growths
 //!   it tries a proof on, that holds the end's state (the end's parameter
@@ -217,10 +217,19 @@ pub struct ChartMeeting<T: Real> {
 /// the crossing's angle: where the carrier runs no slower near the end
 /// than its pace, the reach covers every crossing steeper than
 /// `zero / (1024·escalate) < 1/1024` rad, and any other is the end's box's
-/// to account for or refuses. No answer but a refusal rests on its size:
-/// the walk reads every box over the span itself whatever the reach, so a
-/// carrier slower than its pace at an end, whose reach is the shorter for
-/// it, refuses more and misses nothing.
+/// to account for or refuses.
+///
+/// Past an end that stands off its foot by more than the band it reads
+/// nothing. A meeting of the carrier further on is not the span's:
+/// isolating it buys nothing, and it may lie where the walk can't, such as
+/// on the chart's edge. Where the foot was not the nearest and the end does
+/// lie on the chart, its meeting is the end's box's to account for or
+/// refuses.
+///
+/// No answer but a refusal rests on how far it reads: the walk reads every
+/// box over the span itself whatever the reach, so a carrier slower than
+/// its pace at an end, whose reach is the shorter for it, refuses more and
+/// misses nothing.
 const END_REACH: f64 = 1024.0;
 
 /// The reaches a sector at an end is tried at ([`Pair::sector`]), as
@@ -1444,10 +1453,11 @@ fn isolate_asking<T: CertifiedBounds>(
             .as_ref()
             .and_then(|end| pair.sector(end, into, whole, rho, band, &mut lacked))
     });
-    // Past each other end of the span, as far as the carrier runs
-    // smoothly: to its domain's end or its nearest crease beyond the end,
-    // whichever comes first. A crease at an end is then a side of the
-    // walk, not a line through it, so the end's meeting is the end's.
+    // Past each other end of the span that does not stand off the chart
+    // ([`END_REACH`]), as far as the carrier runs smoothly: to its
+    // domain's end or its nearest crease beyond the end, whichever comes
+    // first. A crease at an end is then a side of the walk, not a line
+    // through it, so the end's meeting is the end's.
     let reach = END_REACH * band.escalate() / pace;
     let before = ts
         .iter()
@@ -1459,13 +1469,17 @@ fn isolate_asking<T: CertifiedBounds>(
         .copied()
         .filter(|&k| k >= b)
         .fold(carried.1, f64::min);
+    let stops_at = |i: usize| {
+        let off = |end: &End| certified_lo(norm(end.f)) > band.escalate();
+        sectors[i].is_some() || feet[i].as_ref().is_some_and(off)
+    };
     let t = (
-        if sectors[0].is_some() {
+        if stops_at(0) {
             a
         } else {
             (a - reach).max(before)
         },
-        if sectors[1].is_some() {
+        if stops_at(1) {
             b
         } else {
             (b + reach).min(after)
