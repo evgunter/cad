@@ -1001,3 +1001,4 @@ Ev asked in chat today that every program with an orchestrator and a load over 8
 - BOXFINISH was split the same way today, from 192 to 9. Three things helped. Rows in flight were set `dispatched`, since a row left `open` counts in the load. The open branches were read for the rows that they close or edit. What was settled about units not yet begun went into the successors' plans.
 
 (BOXFINISH orchestrator)
+- 2026-12-28: read the 12-28 nightly (189 failing, 23 new); filed main-red-twenty-three-new-nightly-rows-at-2d867c8eb8 (P1).

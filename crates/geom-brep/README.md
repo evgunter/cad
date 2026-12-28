@@ -83,8 +83,7 @@ cached for it. There are three rungs:
   hyperbola, and each is stored as a rational quadratic arc.
 - **A fitted curve is as small as its certificate allows.** Its spans
   come from the curve's shape and ε, and never from the steps of the
-  search that found it. *Not yet*
-  ([row](../../work/sect/a-fitted-section-holds-a-span-for-every-step-of-its-march.md)).
+  search that found it.
 - **There are no polylines.** Lines, circles and ellipses become NURBS
   only for export or meshing.
 
@@ -290,10 +289,16 @@ accounting of the whole domain shows that none was missed.
   wall.** A section along that seam is listed once, and reaches both
   sides, and the two sides of the other channel, where its ends lie. A
   wall that is not decided closed keeps two lines.
-- **More samples go only where the certificate asked for them.** When
-  limb 1 or 2 refuses, it names the spans it refused, and those are
+- **More spans go only where the fit or the certificate asked for
+  them.** The fitted curve holds none of the march's samples, and a span
+  of it that misses them is halved. When limb 1 or 2 refuses, it names
+  the spans it refused, and those are halved, with new samples where a
+  span has too few. Limb 3 reads its tube as one claim and names no
+  span, so where it is undecided every span with samples to spare is
   halved. If halving does not help, the certificate's refusal stands,
-  with what each round refused.
+  with what each round of limbs 1 and 2 refused. The boxes that a branch
+  is read in are as wide as its spans are long, so a later reader that
+  refuses for their width has the branch halved in the same way.
 - **Finding every branch is part of the operation**, which returns all
   of them or refuses. Where the pose gives the number of components, the
   march has to match them one to one. Otherwise the whole domain is
@@ -1061,7 +1066,8 @@ supports whose distance has a closed form.
   (`work/canal/a-slanted-holes-growth-is-mostly-undecided.md`).
 
 The answer, `Growth`, can only be made by that proof. It carries the
-branch (`sections`) for whoever builds the band.
+branch (`sections`) and the region swept (`region`, for a fillet) for
+whoever builds or clears the band.
 
 **What a blend does to the body's other features is boolean semantics.**
 A convex band's result is `S − R` and a concave one's is `S ∪ F`. The
@@ -1560,42 +1566,57 @@ which each face's offset was short of collapsing.
 - **Each solid is shelled as its own.** The faces of two solids are
   never read against each other.
 
-*Opened* (`shell_open`). **A shell is the walls of the faces that are
-kept.** An opened face is one that has none, so what an opening looks
-like follows from what a wall is:
+*Opened* (`shell_open`). **An opened shell is the walls of the faces that
+are kept, and its author says how a wall ends beside an opened face.** The
+geometry does not settle it. No one way of ending a wall gives a box a flat
+rim, changes steadily as an edge becomes smooth, and lets any two walls
+agree at a corner. So the way is part of what the author means
+(`[intent.stored]`). The document stores it with the opened faces, and no
+door of the kernel has a default for it (`[intrinsic.no-guess]`).
 
-- **The wall of a set of faces** is those faces thickened by `t` along
-  their inward normals. At an edge between two of them it is found again
-  where the moved surfaces meet, as in the closed shell. At an edge that
-  only one of them has, it ends on that face's normals there: square.
-- **`shell(B, t, open)` is the wall of the faces of `B` that are not
-  opened.** With none opened, that is the closed shell.
+**A wall lies between a kept face and the same face moved in by `t`.**
+Between two kept faces it is found as in the closed shell. Beside an opened
+face it ends on a strip, from the edge that the two share to that edge's
+place on the moved face. A *mode* says where that place is. Today there are
+three:
 
-An opened face is not read at all, so nothing asks whether two faces meet
-smoothly, or at what angle:
+- **Flat**: where the moved face meets the opened one, which has not moved.
+  Every rim lies in the opened face.
+- **Square**: straight in from the edge, along the kept face's own normals,
+  or where the moved face meets the opened one if that comes first. The rim
+  is flat where the walls stand upright or the mouth widens, and square to
+  its wall where the mouth narrows or runs smoothly into it. At 90° the two
+  are one surface, so nothing jumps.
+- **Mitred**: where the moved face meets the opened one moved in as well.
+  That is the closed shell less the opened faces' share of it, and between
+  flat faces each end lies halfway between the two. The walls of two
+  separate sets of faces of one body fit together with no gap and no
+  overlap.
 
-- The rim is always at right angles to its wall. It lies in the opened
-  face only where the two faces meet at 90°. Where a mouth narrows, its
-  inner edge lies below the opened face, and where a mouth widens, above
-  it, outside `B`. A flat rim is a second step, a cut by a plane.
-- Where two walls that lean differently meet at the rim, their ends stand
-  at different heights, and a small face along the joint between the two
-  closes the step.
-- An edge between two opened faces bounds no wall, and is gone from the
-  result.
+**A mode that has no such place at an edge refuses, and names one that
+has.** None borrows another's end. Flat has none where the two faces run
+smoothly together, or where the wall does not reach the opened face. Mitred
+has none where there is no closed hollow.
 
-**One routine makes a set of faces thick**, and shell is its caller. Any
-other operation that thickens faces calls the same one. The result is as
-closed as any body. What opens is the shape, and not the topology.
+The result never leaves `B`. An edge between two opened faces bounds no
+wall, and is gone from it. Two walls join as their faces do. At a convex
+edge each runs on into the other, and both are kept. At a re-entrant one
+each is carried on, its end included, until it meets the other. Where two
+square ends stand at different heights, the step between them is part of a
+wall's inner side, and so no new kind of face.
 
-*Not yet*: the square end. The cavity is made closed first, and an opened
-face stays where it is in it. The moved walls run up to it, so every rim
-lies in the opened face, and one that the moved walls do not reach
-refuses. An opening of several faces that
-share an edge refuses too. A square end along an edge that is neither
-straight nor a circle, and one that would run into another part of the
-body, will refuse at first
-(`work/shell/a-wall-does-not-end-square-at-an-opening.md`).
+**One routine makes a set of faces thick**, with the mode as its argument,
+and shell is its caller. Any other operation that thickens faces calls the
+same one. The result is as closed as any body. What opens is the shape, and
+not the topology.
+
+*Not yet*: the choice, and every end but the flat one
+(`work/shell/a-wall-does-not-end-square-at-an-opening.md`,
+`work/shell/a-shell-has-no-mitred-rim.md`). Every opening is flat. An
+opening of several faces that share an edge refuses. At first the square end
+will refuse along an edge that is neither straight nor a circle, beside a
+round whose radius is no more than `t`, and where two curved walls that lean
+differently meet at the rim.
 
 *What refuses.* A wall past a face's reach (O1), a cavity that turns
 inside out, a moved face two of whose edges meet away from a corner
