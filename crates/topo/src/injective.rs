@@ -14676,10 +14676,13 @@ fn curved_walls<'a>(
             };
             let quadrant = || {
                 vertex_corner(piece, walls, near_edges, near_vertices, band)
-                    .map(|(v, l, o, h)| present_vertex_corner(piece, v, (l, o), h, walls, band))
+                    .map(|(v, l, o, h)| {
+                        present_vertex_corner(piece, v, (l, o), h, walls, &LEANS, band)
+                    })
                     .or_else(|| {
-                        curves_corner(piece, walls, near_edges, near_vertices, band)
-                            .map(|(v, w, h)| present_curves_corner(piece, v, w, h, walls, band))
+                        curves_corner(piece, walls, near_edges, near_vertices, band).map(
+                            |(v, w, h)| present_curves_corner(piece, v, w, h, walls, &LEANS, band),
+                        )
                     })
             };
             let read = match corner_of(b, walls, near_edges, near_vertices, &piece.local.vertices) {
@@ -18243,10 +18246,143 @@ fn across_the_line<'a>(
     .ok()
 }
 
+/// **A corner's quadrant leaning less than any of [`LEANS`]**: a second
+/// reading of the face `read` presents by its quadrant at the vertex `v` the
+/// pair shares alone, for a pair the first does not part. A quadrant's axes
+/// lean past the corner's edges, so where the other face leaves the vertex by
+/// less than that lean from an edge, no cell parts the two. `None` where
+/// `read` is no such quadrant, or the cell does not read `lean`: a smaller one
+/// may, since an edge bends less over it.
+///
+/// It is the reading [`present_quadrant`] argues for whatever the lean is, so
+/// it presents the face's whole part of the cell.
+fn leaner_corner<'a>(
+    piece: &Piece<'a>,
+    read: &Presentation<'_>,
+    v: VertexKey,
+    lean: f64,
+    band: Band,
+) -> Option<Presentation<'a>> {
+    let Presentation::Of(q) = read else {
+        return None;
+    };
+    if !(q.corner && matches!(q.map, Map::Affine { .. }) && matches!(q.zero, Zero::Point(..))) {
+        return None;
+    }
+    let walls = chart_walls(piece);
+    let leans = [lean];
+    vertex_corner(piece, &walls, &[], &[v], band)
+        .map(|(v, l, o, h)| present_vertex_corner(piece, v, (l, o), h, &walls, &leans, band))
+        .or_else(|| {
+            curves_corner(piece, &walls, &[], &[v], band)
+                .map(|(v, w, h)| present_curves_corner(piece, v, w, h, &walls, &leans, band))
+        })?
+        .ok()
+}
+
+/// **The lean to try a corner's quadrant at against the other face**
+/// ([`leaner_corner`]): a quarter of the least angle's sine, at the vertex `v`,
+/// between an edge of a face read by its corner and the other face, so that an
+/// axis of each keeps half the angle clear between them. `None` where that is
+/// no less than the leans already tried. Read off the middles: it says where
+/// to look, and the reading decides whatever it is.
+///
+/// **Nor where the ends' error decides the angle**: an edge ends within the
+/// band's zero of `v`, so two faces that come apart by no more than two of
+/// those over the smaller cell's ball may as well meet all over it. `None`
+/// there.
+fn lean_between(
+    (x, px): (&Piece<'_>, &Presentation<'_>),
+    (y, py): (&Piece<'_>, &Presentation<'_>),
+    v: VertexKey,
+    band: Band,
+) -> Option<f64> {
+    let (a, b) = (leaves_vertex(x, px, v)?, leaves_vertex(y, py, v)?);
+    let from = |a: &LeavesVertex, b: &LeavesVertex| match a {
+        LeavesVertex::Corner(rays) => rays
+            .iter()
+            .map(|&d| b.sine_to(d))
+            .fold(f64::INFINITY, f64::min),
+        LeavesVertex::Half(..) => f64::INFINITY,
+    };
+    let angle = from(&a, &b).min(from(&b, &a));
+    let reach = min_bound(x.ball.reach().ends()?.hi(), y.ball.reach().ends()?.hi());
+    let lean = angle / 4.0;
+    (angle * reach > 2.0 * band.zero() && lean < LEANS[0]).then_some(lean)
+}
+
+/// **The directions a face leaves a vertex in**, unit and at `f64`, for
+/// [`lean_between`].
+enum LeavesVertex {
+    /// Between two edges' directions.
+    Corner([Vec3<f64>; 2]),
+    /// The half plane beside an edge that runs on through the vertex: along
+    /// the edge, and into the face square to it.
+    Half(Vec3<f64>, Vec3<f64>),
+}
+
+impl LeavesVertex {
+    /// The sine of the least angle from the unit direction `d` to one of
+    /// these, and one where that is past a right angle.
+    fn sine_to(&self, d: Vec3<f64>) -> f64 {
+        match *self {
+            Self::Half(along, into) => {
+                if d.dot(into) >= 0.0 {
+                    d.dot(along.cross(into)).abs()
+                } else {
+                    d.cross(along).norm()
+                }
+            }
+            Self::Corner([p, q]) => {
+                // `d`'s part in the corner's plane, by the two edges.
+                let n = p.cross(q);
+                if d.cross(q).dot(n) >= 0.0 && p.cross(d).dot(n) >= 0.0 {
+                    return d.dot(n).abs() / n.norm();
+                }
+                let from = |e: Vec3<f64>| {
+                    if d.dot(e) > 0.0 {
+                        d.cross(e).norm()
+                    } else {
+                        1.0
+                    }
+                };
+                from(p).min(from(q))
+            }
+        }
+    }
+}
+
+/// [`LeavesVertex`] of the face `piece` presents as `read`, at `v`: by the
+/// directions of its two edges there where it is read by its corner, and by
+/// the edge its side or curve runs on through `v` along; `None` for any other
+/// presentation.
+fn leaves_vertex(piece: &Piece<'_>, read: &Presentation<'_>, v: VertexKey) -> Option<LeavesVertex> {
+    let Presentation::Of(q) = read else {
+        return None;
+    };
+    let mut at_v = piece.boundary.edges.iter().filter(|r| r.ends.contains(&v));
+    let mut dir = || leaving_dir(at_v.next()?, v).map(vmid);
+    match &q.zero {
+        Zero::Point(..) => {
+            let both = [dir()?, dir()?];
+            at_v.next().is_none().then_some(LeavesVertex::Corner(both))
+        }
+        &Zero::Through(s, ..) | &Zero::Curve(s, _) => {
+            let along = dir()?;
+            let into = vmid(q.leaving(s));
+            Some(LeavesVertex::Half(
+                along,
+                unit(into - along * into.dot(along))?,
+            ))
+        }
+        _ => None,
+    }
+}
+
 /// **Whether a pair is parted with a second reading of either face**
-/// ([`across_the_line`]): one face's second, `ax` or `ay`, against the
-/// other's first, or both seconds. Each is the face's whole part of the
-/// cell, so every piece of the one is parted from every piece of the other
+/// ([`across_the_line`], [`leaner_corner`]): one face's second, `ax` or `ay`,
+/// against the other's first, or both seconds. Each is the face's whole part
+/// of the cell, so every piece of the one is parted from every piece of the other
 /// ([`pairs_read`]).
 fn second_readings_part(
     qxs: &[&Presented<'_>],
@@ -21055,6 +21191,7 @@ fn present_vertex_corner<'a>(
     (line, other): (usize, usize),
     chart: ChartCurve,
     walls: &[usize],
+    leans: &[f64],
     band: Band,
 ) -> Result<Presentation<'a>, Unpresented> {
     let b = piece.boundary;
@@ -21103,6 +21240,7 @@ fn present_vertex_corner<'a>(
             t_v: tv,
             span,
         }],
+        leans,
         band,
     )
 }
@@ -21181,12 +21319,12 @@ impl LineLean {
     }
 
     /// **Which side of the straight edge `B` is on**, at every lean the
-    /// quadrant may take, read once over the leans' hull: `Positive` the
-    /// face's. A side, the line edge touching the line through `V` along `B`
-    /// at `V` alone, read at order one off `B`'s direction
+    /// quadrant may take, down to none, read once over the leans' hull:
+    /// `Positive` the face's. A side, the line edge touching the line through
+    /// `V` along `B` at `V` alone, read at order one off `B`'s direction
     /// ([`enclosure_sign_as`]).
     fn side(&self) -> Option<Sign> {
-        let b = self.leaned(Interval::from_bounds(LEANS[0], LEANS[LEANS.len() - 1]));
+        let b = self.leaned(Interval::from_bounds(0.0, LEANS[LEANS.len() - 1]));
         let n = self.n;
         let side = (n[0] * b[0] + n[1] * b[1]) / (n[0].powi(2) + n[1].powi(2)).sqrt();
         enclosure_sign_as(side, InjectiveRead::Corner)
@@ -21471,6 +21609,7 @@ fn present_curves_corner<'a>(
     corner: [usize; 2],
     charts: [ChartCurve; 2],
     walls: &[usize],
+    leans: &[f64],
     band: Band,
 ) -> Result<Presentation<'a>, Unpresented> {
     let b = piece.boundary;
@@ -21521,6 +21660,7 @@ fn present_curves_corner<'a>(
                 span: second.2,
             },
         ],
+        leans,
         band,
     )
 }
@@ -21959,6 +22099,7 @@ fn notch_wedge<'a>(
                 span: ospan,
             },
         ],
+        &LEANS,
         band,
     )?;
     match read {
@@ -22311,10 +22452,10 @@ fn read_visits<'a>(
             return lines(visit);
         }
         vertex_corner(&over, &pair, &[], &[v], band)
-            .map(|(v, l, o, h)| present_vertex_corner(&over, v, (l, o), h, walls, band))
+            .map(|(v, l, o, h)| present_vertex_corner(&over, v, (l, o), h, walls, &LEANS, band))
             .or_else(|| {
                 curves_corner(&over, &pair, &[], &[v], band)
-                    .map(|(v, w, h)| present_curves_corner(&over, v, w, h, walls, band))
+                    .map(|(v, w, h)| present_curves_corner(&over, v, w, h, walls, &LEANS, band))
             })
             .unwrap_or_else(|| Err(Unpresented::Structural(Stuck::at(v))))
     })
@@ -22378,8 +22519,9 @@ struct Leg {
 /// depth: `Local`.
 ///
 /// **Which quadrant**: `axes` gives `A` and `B` for a lean `λ` off the
-/// legs' tangents, and the narrowest of [`LEANS`] the cell reads is
-/// taken. A narrower quadrant holds the face's sector more closely, so
+/// legs' tangents, and the first of `leans` the cell reads is taken:
+/// [`LEANS`], narrowest first, or one less than those ([`leaner_corner`]).
+/// A narrower quadrant holds the face's sector more closely, so
 /// more partners are parted from it; a wider one is read on a larger
 /// cell, where a leg has bent further off its tangent. Each is argued
 /// alike, so which is taken decides nothing about soundness, only what
@@ -22394,10 +22536,11 @@ fn present_quadrant<'a>(
     vc: [Interval; 2],
     axes: impl Fn(f64) -> ([Interval; 2], [Interval; 2]),
     legs: &[Leg],
+    leans: &[f64],
     band: Band,
 ) -> Result<Presentation<'a>, Unpresented> {
     let mut read = Err(Unpresented::Local(None));
-    for lean in LEANS {
+    for &lean in leans {
         read = quadrant(piece, v, walls, vc, axes(lean), legs, band);
         if read.is_ok() {
             break;
@@ -28108,6 +28251,22 @@ fn first_order(
     );
     if second_readings_part(&qxs, &qys, ax.as_deref(), ay.as_deref(), read) {
         return Outcome::Certified { corner: true };
+    }
+    // The same of a corner at a vertex the pair shares alone, leaning less.
+    if let Some(v) = vertex_alone(&near.edges, &near.vertices)
+        && let Some(lean) = lean_between((x, px), (y, py), v, band)
+    {
+        let (lx, ly) = (
+            leaner_corner(x, px, v, lean, band),
+            leaner_corner(y, py, v, lean, band),
+        );
+        let (lx, ly) = (
+            lx.as_ref().map(Presentation::pieces),
+            ly.as_ref().map(Presentation::pieces),
+        );
+        if second_readings_part(&qxs, &qys, lx.as_deref(), ly.as_deref(), read) {
+            return Outcome::Certified { corner: true };
+        }
     }
     // A tie read failing at its vertex fails on every cell holding it, and
     // is refused at once, where neither reading of a face parts the pair.
@@ -51381,8 +51540,18 @@ mod presentation_rows {
             v,
             ..piece_on(&s, &outside, &local, 1)
         };
-        let quadrant = vertex_corner(&piece, &[0, 1], &[], &[vertex(1)], band())
-            .map(|(w, l, o, h)| read(present_vertex_corner(&piece, w, (l, o), h, &[0, 1], band())));
+        let quadrant =
+            vertex_corner(&piece, &[0, 1], &[], &[vertex(1)], band()).map(|(w, l, o, h)| {
+                read(present_vertex_corner(
+                    &piece,
+                    w,
+                    (l, o),
+                    h,
+                    &[0, 1],
+                    &LEANS,
+                    band(),
+                ))
+            });
         assert_eq!(
             quadrant,
             Some(Read::Local),
@@ -82734,6 +82903,8 @@ mod lens_reading_rows {
     use geom_core::test_support::RawEnds as _;
 
     // Marked test-only here too, so the gates read this file as a test file.
+    #[cfg(test)]
+    mod leaner_corner_rows;
     #[cfg(test)]
     mod two_arc_horn_rows;
 

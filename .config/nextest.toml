@@ -5824,6 +5824,8 @@ failure-output = "immediate-final"
 # A wall's slab against a face, on every closed channel at three ε and on a donut in 72 poses (this box, dev, beside another lane's build):
 #    5.1 s  topo chart_region::inf_arms::a_face_on_a_walls_seam_is_read_against_the_wall_as_a_slab_at_every_eps
 #   10.2 s  sweep::all a_loop_round_its_wall_bounds_no_chart_region::every_pose_of_a_quadrant_pad_from_a_donuts_seam_answers_right
+# A flat face a small angle off a wall, on bodies (this box, ci profile, alone):
+#    1.3 s  sweep::all a_cap_a_small_angle_off_a_wall_is_parted_from_it::a_flat_face_a_small_angle_off_a_wall_is_parted_from_it
 # Fitted spans and trimmed quadrature (hosted gate, alone, eps 1e-9):
 #   10.2 s  geom-brep::all cone_pair_section::a_crossings_arcs_carry_their_nodes_rays_in_either_order
 #    2.0 s  geom-brep::all cone_pair_section::a_crossings_arcs_stand_within_eps_of_the_section
@@ -5831,6 +5833,7 @@ failure-output = "immediate-final"
 #    1.8 s  geom-brep props::quad::trimmed::tests::a_lune_is_padded_by_what_its_arc_sweeps
 default-filter = """
 not (
+  (binary_id(sweep::all) & test(=a_cap_a_small_angle_off_a_wall_is_parted_from_it::a_flat_face_a_small_angle_off_a_wall_is_parted_from_it)) |
   (binary_id(geom-brep) & (test(=props::quad::ellipse::rows::every_round_holds_the_closed_forms) | test(=props::quad::ellipse::rows::a_piece_with_no_bound_is_not_served) | test(=props::quad::rational::tests::a_face_over_a_wide_box_of_weights_answers_its_enclosure) | test(=props::quad::ellipse::rows::declined_cells_share_one_grid) | test(=props::quad::ellipse::rows::the_rule_is_no_wider_than_the_grid_rules_it_stands_in_for) | test(=props::quad::ellipse::rows::a_rounds_flux_holds_the_next_rounds))) |
   (binary_id(geom-brep::all) & (test(=cone_pair_section::a_crossings_arcs_carry_their_nodes_rays_in_either_order) | test(=cone_pair_section::a_crossings_arcs_stand_within_eps_of_the_section))) |
   (binary_id(geom-brep) & (test(=ssi::certify::tests::the_box_chain_encloses_each_spans_exact_bezier_points_at_every_scalar) | test(=props::quad::trimmed::tests::a_lune_is_padded_by_what_its_arc_sweeps))) |
