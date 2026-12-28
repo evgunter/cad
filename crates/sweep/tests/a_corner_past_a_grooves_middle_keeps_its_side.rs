@@ -212,21 +212,21 @@ fn a_groove_over_the_blocks_corner_runs_on_as_the_side_moves_out() {
 }
 
 /// **A groove across a rod's rim keeps its corners past its middle, and past the
-/// whole of it.** A rod of radius 0.5 lies over the end of one of radius 1, off
-/// its middle, and cuts the rim in two grooves 0.02 wide. Every face moved, the
-/// rod's wall slides the rim along both. Three edges meet at a corner: the rim,
-/// the end's straight one, and the two round walls', which is fitted and has the
-/// groove's other crossing nearest the old corner. Red where that one is read
-/// before the other two, and where a round edge's crossing found by a search
-/// places no corner.
+/// whole of it.** A rod of radius 0.1 lies on the end of one of radius 1, half a
+/// metre off its middle and 2e-4 m deep, and cuts the rim on one side in a groove
+/// 0.015 long. Every face moved, the rod's wall slides the rim along it. Three
+/// edges meet at a corner: the rim, the end's straight one, and the two round
+/// walls', which is fitted and has the groove's other crossing nearest the old
+/// corner. Red where that one is read before the other two, and where a round
+/// edge's crossing found by a search places no corner.
 #[test]
 fn a_groove_across_a_rods_rim_keeps_its_corners() {
     let tol = Tol::witness();
     let drawn = |out: f64| {
         let disc = |r: f64| vec![(Point2::new(-r, 0.0), 1.0), (Point2::new(r, 0.0), 1.0)];
         let rod = prism_at(disc(1.0 + out), -1.0 - out, 1.0 + 2.0 * out, tol);
-        let tool = prism_at(disc(0.5 - out), -3.0, 6.0, tol);
-        let lie = Affine3::translation(Vec3::new(0.65, 0.0, 0.5 - 1e-4))
+        let tool = prism_at(disc(0.1 - out), 0.7 + out, 3.0, tol);
+        let lie = Affine3::translation(Vec3::new(0.5, 0.0, 0.1 - 2e-4))
             * Affine3::rotation_about_axis(Point3::origin(), Vec3::unit_x(), 2.0 * FRAC_PI_4)
             * Affine3::rotation_about_axis(Point3::origin(), Vec3::unit_z(), 0.9);
         let place = geom_core::test_support::rigid(&lie, tol);
@@ -242,10 +242,13 @@ fn a_groove_across_a_rods_rim_keeps_its_corners() {
         let read = topo::mass_properties(body, tol, at).unwrap().enclosure;
         (read.volume, read.volume_pad)
     };
-    for out in [0.015, -0.015, 0.04, -0.04] {
-        let got = moved(&drawn(0.0), |_| out).unwrap_or_else(|e| panic!("out {out}: {e:?}"));
+    let body = drawn(0.0);
+    for out in [0.0137, -0.0137, 0.0253] {
+        let got = moved(&body, |_| out).unwrap_or_else(|e| panic!("out {out}: {e:?}"));
         let ((got, pad), (want, beside)) = (measured(&got), measured(&drawn(out)));
-        let slack = pad + beside + 1e-12 + tol.eps() * 1e-2;
-        assert!((got - want).abs() < slack, "out {out}: {got}, want {want}");
+        assert!(
+            (got - want).abs() < pad + beside + 1e-12,
+            "out {out}: {got}, want {want}"
+        );
     }
 }
