@@ -28,6 +28,7 @@ use geom_core::predicate::Decide;
 
 use crate::doc::VarName;
 use crate::node::{RecipeNodeId, SlotId};
+use crate::shared_map::SharedMap;
 use crate::var::VarId;
 
 pub use crate::ratio::Ratio;
@@ -1889,36 +1890,48 @@ impl<T> ParamValue<T> {
 }
 
 /// The id→value environment [`eval`] and [`eval_count`] read variable
-/// readers from (spec D4's `params`).
+/// readers from (spec D4's `params`). A copy shares what it does not
+/// bind again, so one is made for each member of a family at the cost
+/// of what the member binds.
 #[derive(Debug, Clone, PartialEq)]
 pub struct VarEnv<T> {
     /// The bindings, by variable.
-    pub bindings: std::collections::BTreeMap<VarId, ParamValue<T>>,
+    pub(crate) bindings: SharedMap<VarId, ParamValue<T>>,
     /// The defined variables whose definition refused, and the outputs,
     /// by variable: a
     /// reader of one refuses [`EvalError::DefinitionRefused`] with
     /// this refusal as its source — or, for one in [`Self::written`],
     /// with the refusal itself.
-    pub refused: std::collections::BTreeMap<VarId, EvalError>,
+    pub(crate) refused: SharedMap<VarId, EvalError>,
     /// The defined variables a document holds with no name: each is a
     /// formula as it was written at the slot that reads it, so a
     /// refusal of its definition is the slot's own refusal, not a
     /// variable's the person never named. An operation's output is here
     /// too: its refusal ([`EvalError::OutputRead`]) is its reader's.
-    pub written: std::collections::BTreeSet<VarId>,
+    pub(crate) written: SharedMap<VarId, ()>,
     /// The bound angle variables whose definition is a rational fraction
     /// of a turn ([`Expr::constant_turns`]), by variable: what a
     /// rotation reads its sine and cosine from ([`eval_angle`]).
-    pub turns: std::collections::BTreeMap<VarId, Ratio>,
+    pub(crate) turns: SharedMap<VarId, Ratio>,
 }
 
 impl<T> VarEnv<T> {
+    /// Every variable it binds and its value, by variable.
+    pub fn values(&self) -> impl Iterator<Item = (VarId, &ParamValue<T>)> {
+        self.bindings.iter().map(|(&var, value)| (var, value))
+    }
+
     /// The binding of `var`, or why it has none.
-    pub(crate) fn binding(&self, var: VarId) -> Result<&ParamValue<T>, EvalError> {
+    ///
+    /// # Errors
+    ///
+    /// [`EvalError::UnresolvedVar`] for a variable it does not know, and
+    /// a refused definition's refusal, as a reader of it is told.
+    pub fn binding(&self, var: VarId) -> Result<&ParamValue<T>, EvalError> {
         match self.bindings.get(&var) {
             Some(bound) => Ok(bound),
             None => Err(match self.refused.get(&var) {
-                Some(source) if self.written.contains(&var) => source.clone(),
+                Some(source) if self.written.contains_key(&var) => source.clone(),
                 Some(source) => EvalError::DefinitionRefused {
                     var,
                     source: Box::new(source.clone()),
@@ -1929,15 +1942,26 @@ impl<T> VarEnv<T> {
     }
 }
 
+impl<T: Clone> VarEnv<T> {
+    /// Bind `var` to `value` in place of what it is bound to. What reads
+    /// `var` keeps the value it has. An angle bound here turns by its
+    /// value, whatever fraction of a turn its definition is.
+    pub fn bind(&mut self, var: VarId, value: ParamValue<T>) {
+        self.refused.remove(&var);
+        self.turns.remove(&var);
+        self.bindings.insert(var, value);
+    }
+}
+
 // Manual impl: the derive would demand `T: Default`, which certified
 // scalars (Interval) deliberately do not provide.
 impl<T> Default for VarEnv<T> {
     fn default() -> Self {
         Self {
-            bindings: std::collections::BTreeMap::new(),
-            refused: std::collections::BTreeMap::new(),
-            written: std::collections::BTreeSet::new(),
-            turns: std::collections::BTreeMap::new(),
+            bindings: SharedMap::default(),
+            refused: SharedMap::default(),
+            written: SharedMap::default(),
+            turns: SharedMap::default(),
         }
     }
 }

@@ -111,6 +111,7 @@ impl std::error::Error for PcurveError {}
 /// a named constant, never data-dependent): dense enough that the
 /// chord interpolant of the graph is well below any practical fit
 /// tolerance over a full period.
+// work-bound: unspendable — every sample is fitted, and the image turns on how many
 pub const PCURVE_FIT_SAMPLES: u32 = 129;
 
 /// The exact rational-quadratic pcurve of an **ellipse arc in a plane

@@ -50,8 +50,9 @@ some metered by `P`) — candidates for one home:**
   `loop_winding` doc "no closed form exists" for a spline (corrected in
   #3771: non-rational has one, here).
 - `crates/topo/src/chart_region.rs`, `loop_measures` and the
-  `chart_region_orientation` / `chart_region_area` /
-  `chart_region_cyl_band_area` decisions — the 2-D `perp_dot` form of
+  `ChartRegionRead::Area` / `ChartRegionRead::CylinderBandArea` decisions
+  (an outer loop is ordered by its face's sense since PR 11137, and its turn
+  is read off this sum by `loop_winding::turn::turn_of_polygon`) — the 2-D `perp_dot` form of
   the same `2A/P` over a chart polygon. Its own comment argues the
   accumulator could be shared one way (embedding `Point2` as
   `(x, y, 0)`, `n̂ = ẑ`, reduces `a×b·n̂` to `perp_dot` bit for bit) but

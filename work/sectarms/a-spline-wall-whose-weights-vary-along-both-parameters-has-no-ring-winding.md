@@ -4,7 +4,7 @@ kind: issue
 title: A ring on a spline wall whose weights are constant along neither parameter has no winding: its iso curves are not cut, a product net's included
 status: open
 opened: 2026-11-12
-priority: P3
+priority: P1
 cost: M
 ---
 
@@ -31,3 +31,13 @@ A path's pieces need only lie on the wall and meet at a corner, so a
 rational iso curve of full generality (its own weights, the collapse
 of the homogeneous net) would serve; the collapse's refusal is about a
 carrier two walls can share, which a path's piece is not.
+
+## 2026-12-26 — a Boolean does reach it, and P1 (SPLINEWALL)
+
+Measured on `splinewall/ovoid-probe` (`8ad512f803`, not for merge), release, ε 1e-9, bodies about 1 m tall. A rational meridian revolved is such a wall, since the turn has its
+own weights. A brick into the side of one, clear of its edges, refuses
+`CurvedBooleanUnsupported { kind: Nurbs }` from `choose_roles` in every
+operation, with a pole or without. The same polygon with the meridian's
+weights 1 builds in 6 to 9 s. Such walls reach the tree by STEP today, and
+every ellipse arc revolved off its axis will mint one
+(`the-revolve-mints-the-exact-nurbs-wall-where-no-kind-fits`).

@@ -70,14 +70,14 @@ where
             pair: geom_brep::SurfacePair::new(wall, nface.surface),
             selector: geom_brep::CurveSelector::Witness(p0.lerp(p1, T::from_f64(0.5))),
         },
-        carrier: geom::Curve3::Nurbs(std::sync::Arc::new(
+        carrier: geom_brep::StatedCurve::new(geom::Curve3::Nurbs(std::sync::Arc::new(
             geom::NurbsCurve3::new(
                 Knots::from(kv).fixture_at(geom_core::Real::from_f64),
                 vec![p0, p1],
                 vec![Real::one(); 2],
             )
             .unwrap(),
-        )),
+        ))),
         param_start: T::zero(),
         param_end: T::one(),
     };
@@ -166,14 +166,14 @@ where
             pair: geom_brep::SurfacePair::new(wall, plane),
             selector: geom_brep::CurveSelector::Witness(p0.lerp(mid, T::from_f64(0.5))),
         },
-        carrier: geom::Curve3::Nurbs(std::sync::Arc::new(
+        carrier: geom_brep::StatedCurve::new(geom::Curve3::Nurbs(std::sync::Arc::new(
             geom::NurbsCurve3::new(
                 Knots::from(kv).fixture_at(geom_core::Real::from_f64),
                 vec![p0, mid],
                 vec![Real::one(); 2],
             )
             .unwrap(),
-        )),
+        ))),
         param_start: T::zero(),
         param_end: T::one(),
     };

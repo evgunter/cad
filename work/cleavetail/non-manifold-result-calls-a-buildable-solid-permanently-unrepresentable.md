@@ -61,3 +61,19 @@ Found by designer C on fork `shared-vertex-pairing` (2026-11-11), reading the co
 `crates/topo/src/boolean/insert.rs` refuses `NonManifoldResult` when two crossing vertex pairs share both their vertices. Its doc reasons from a single result vertex. Since `zip::split_cones` (a pinch is one vertex per cone, Ev on PR 4057), the result's vertices are read per cone downstream, so that premise may no longer hold. Under the fork's first ruling (pairing along the lead vertex's In arcs, since withdrawn; the row's `## Decided, revised` on `shared-vertex-crossings-that-tie-or-interleave-are-unprobed` replaced it with the kept-side start and a joint choice of starts at a shared vertex), C read this as the one place where pairs' runs could nest across pairs. Under the revised rule it is still the one place two pairs' runs share both vertices. `four_pairs_battery` does not reach it.
 
 **Done when** a witness reaches it, and the refusal is either shown honest or retired with the shape built and pinned.
+
+## 2026-12-26: a scene that reaches it
+
+From the review of PR 11305, on its head and not on main, ε 1e-9. A block, two
+posts, a slab and a bar refuse `NonManifoldResult` (one vertex of the first
+operand, two of the second) in the union orders `[1, 2, 3, 4, 0]` and
+`[3, 2, 4, 1, 0]`, the block joined last. Every piece but the bar has a corner
+at the origin. Outlines are (x, y, bulge of the side that starts there); `z` last:
+
+- 0, block: (-1.6, -2, 0), (1.4, -2, 0), (1.4, 0, 0), (0, 0, 0), (-1.6, 0, 0); 0 to 1; less, through its whole height, (0, 0, 0), (-0.37767722005004545, -0.13201952895871868, 0), (-0.022736301486054593, -0.39943998193213914, -0.3)
+- 1, post: (0, 0, 0.3), (0.12870108494521287, -0.5551702850174964, 0.2), (0.29128700964793586, -0.48982639030869546, -0.3); 1 to 1.4
+- 2, post: (0, 0, 0), (0.29528452648757325, -0.2097727560814355, 0.2), (0.3608337122598605, -0.03156885924071307, 0); 1 to 1.4
+- 3, slab: (0, 0, 0.15), (-0.9, 0, 0), (-0.45, -0.7794228634059945, 0.3); 1 to 1.2
+- 4, bar: (-1.2478890076489824, -1.2850565584573883, 0), (-0.34079243354687916, -0.2617330897502829, 0), (-0.46501441824891465, -0.15161997283550627, 0), (-1.3721109923510177, -1.1749434415426117, 0); 0.47 to 1.63
+
+Which site raises it, and whether the solid has a manifold form, was not read.

@@ -121,10 +121,10 @@ fn corpus() -> Vec<(&'static str, Surface<f64>)> {
         ),
         (
             "cone",
-            Surface::Cone {
-                frame: geom::Frame::new(origin(), axis(), u_ref()),
-                half_angle: geom::HalfAngle::fixture(0.4),
-            },
+            Surface::Cone(geom::Cone::at_apex(
+                geom::Frame::new(origin(), axis(), u_ref()),
+                geom::ConeSlope::fixture_half_angle(0.4),
+            )),
         ),
         (
             "sphere",

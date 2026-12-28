@@ -208,6 +208,7 @@ RUN_FLOOR=(
   plain:geom-core:k_stats_doors:2
   plain:geom-core:m10_7_r1_retag_probe:1
   plain:geom-core:m10_7_r2_sym_probes:18
+  plain:geom-core:review_bound_side:3
   plain:geom-core:sym11_witness_kind_rows:6
   plain:mesh:k_funnel_composition:2
   plain:profile:review_m2_pr2_probe:2
@@ -415,7 +416,10 @@ census_read_code() {
            exit 1 ;;
     esac
   done
-  CENSUS_CODE=$(gate_rust_code --keep-literals "${candidates[@]}")
+  # A file, not a shell variable: a view this size is copied into every
+  # matcher that reads it from one.
+  CENSUS_CODE=$GATE_VIEW_FILE.code
+  gate_rust_code --keep-literals "${candidates[@]}" > "$CENSUS_CODE"
 }
 
 # The files whose code carries a gate matching $1, one path per line.
@@ -426,7 +430,7 @@ census_read_code() {
 # `:<digits>:`, which `census_read_code` has proved is the separator.
 census_gated_files() {
   [ -n "$CENSUS_CODE" ] || return 0
-  printf '%s\n' "$CENSUS_CODE" | gate_grep -E "$1" |
+  gate_grep -E "$1" < "$CENSUS_CODE" |
     sed 's/:[0-9][0-9]*:.*$//' | sort -u
 }
 census_files() { census_gated_files "$PROBE_GATE_RE"; }
@@ -1297,14 +1301,14 @@ gate_selftest() {
   gate_selftest_without_tool awk "the shared Rust reader exited"
   # AND THE READER DYING ON THE ONE CALL THAT MATTERS, over a tree with
   # a real breach planted in it. The shim fails only the
-  # `code_and_literals` call (`KEEPLIT=1`); every other awk in the gate
+  # `code_and_literals` call (a view keyed `l1`); every other awk in the gate
   # passes through, so the gate gets exactly as far as a healthy run. The
   # planted suite declares no disposition, which a live gate fires on —
   # so this case says the thing the clean tree cannot: the gate reports
   # the DEAD READER and not the breach, because a reader that died could
   # not have seen it.
   gate_selftest_with_broken_tool awk 'the shared Rust reader exited' \
-    'case " $* " in *" KEEPLIT=1 "*) exit 7 ;; esac
+    'case " $* " in *" KEYS=c"[01]"l1-"*) exit 7 ;; esac
 exec "$GATE_REAL_TOOL" "$@"' plant_disposition_undeclared
   gate_selftest_case 'containing a colon' plant_colon_in_a_test_path
   gate_selftest_case 'scanned nothing' plant_no_tests_dirs

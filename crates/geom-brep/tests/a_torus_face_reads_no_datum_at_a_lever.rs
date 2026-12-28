@@ -420,23 +420,31 @@ const READ: [Reference; 62] = [
     ("lower strip 12 km off", [-387.43046586726405, 0.04737178988112333, 0.001648404763702476], [2e-11, 2e-9, 2e-13, 2e-10]),
 ];
 
+/// The sense of a record's face: a loop walked the other way round bounds
+/// its patch under the other bit, and under this one the rest of the torus.
+fn sense_of(name: &str) -> FaceSense {
+    if name.starts_with("reversed") {
+        FaceSense::AGAINST
+    } else {
+        FaceSense::ALONG
+    }
+}
+
 /// A record's `f64` reading about the world origin, and its shape term:
 /// its flux read about its anchor's lever, less the anchor's offset from
 /// there against the vector area.
-fn read(surface: &Surface<f64>, loops: &[Vec<LoopEdge<f64>>]) -> (FaceContribution<f64>, f64) {
+fn read(
+    name: &str,
+    surface: &Surface<f64>,
+    loops: &[Vec<LoopEdge<f64>>],
+) -> (FaceContribution<f64>, f64) {
+    let sense = sense_of(name);
     let slices: Vec<&[LoopEdge<f64>]> = loops.iter().map(Vec::as_slice).collect();
-    let f = curved_face_loops(surface, &slices, FaceSense::ALONG, band()).unwrap();
+    let f = curved_face_loops(surface, &slices, sense, band()).unwrap();
     let anchor = loops_anchor(&slices).unwrap();
-    let near = curved_face_about(
-        surface,
-        &slices,
-        &[],
-        FaceSense::ALONG,
-        band(),
-        anchor.lever,
-    )
-    .expect("a torus reads about any point")
-    .unwrap();
+    let near = curved_face_about(surface, &slices, &[], sense, band(), anchor.lever)
+        .expect("a torus reads about any point")
+        .unwrap();
     assert_eq!(near.area.to_bits(), f.area.to_bits());
     let va = vector_area(&slices, anchor.lever);
     (f, near.flux - anchor.offset.dot(va))
@@ -452,9 +460,11 @@ fn vector_area<T: Decide>(loops: &[&[LoopEdge<T>]], lever: Point3<T>) -> Vec3<T>
 /// A record's interval reading and shape term, as [`read`]'s: its
 /// carriers lifted, its spans stated.
 fn interval_read(
+    name: &str,
     surface: &Surface<f64>,
     loops: &[Vec<LoopEdge<f64>>],
 ) -> (FaceContribution<Interval>, Interval) {
+    let sense = sense_of(name);
     let isurf = surface.fixture_at(geom_core::lift::Embed);
     let iloops: Vec<Vec<LoopEdge<Interval>>> = loops
         .iter()
@@ -465,9 +475,9 @@ fn interval_read(
         })
         .collect();
     let slices: Vec<&[LoopEdge<Interval>]> = iloops.iter().map(Vec::as_slice).collect();
-    let f = curved_face_loops(&isurf, &slices, FaceSense::ALONG, band()).unwrap();
+    let f = curved_face_loops(&isurf, &slices, sense, band()).unwrap();
     let anchor = loops_anchor(&slices).unwrap();
-    let near = curved_face_about(&isurf, &slices, &[], FaceSense::ALONG, band(), anchor.lever)
+    let near = curved_face_about(&isurf, &slices, &[], sense, band(), anchor.lever)
         .expect("a torus reads about any point")
         .unwrap();
     let va = vector_area(&slices, anchor.lever);
@@ -484,7 +494,7 @@ fn a_torus_face_reads_its_shape_term_and_area_as_stored() {
     assert_eq!(records.len(), READ.len(), "a reference per record");
     for ((name, surface, loops), (of, [_, area, shape], [miss, ..])) in records.iter().zip(READ) {
         assert_eq!(name, of, "the references stand in the records' order");
-        let (f, got) = read(surface, loops);
+        let (f, got) = read(name, surface, loops);
         assert!(
             (got - shape).abs() <= miss * area,
             "{name}: shape {got:e} against {shape:e}"
@@ -507,7 +517,7 @@ fn the_interval_lane_encloses_every_torus_face() {
     for ((name, surface, loops), (_, [flux, area, shape], [_, widths @ ..])) in
         records().iter().zip(READ)
     {
-        let (f, near) = interval_read(surface, loops);
+        let (f, near) = interval_read(name, surface, loops);
         for ((what, got, want), width) in [
             ("flux", f.flux, flux),
             ("area", f.area, area),
@@ -569,8 +579,8 @@ fn dump_for_the_torus_oracle() {
                 .collect();
             format!("[{}]", each.join(","))
         };
-        let (f, shape) = read(&surface, &loops);
-        let (i, ishape) = interval_read(&surface, &loops);
+        let (f, shape) = read(&name, &surface, &loops);
+        let (i, ishape) = interval_read(&name, &surface, &loops);
         let anchor = loops_anchor(&loops).unwrap();
         let (o, k) = (frame.origin(), frame.axis());
         let (l, d) = (anchor.lever, anchor.offset);
