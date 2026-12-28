@@ -86,6 +86,24 @@ fn seeds() -> Vec<BlendError> {
             margin: decided(BlendDecision::BallRoom.erased(), -0.2, Sign::Negative),
             radius: 0.6,
         },
+        BlendError::SetbackDoesNotFit {
+            meet: sweep::blend::Meet::Edge(EdgeKey::default()),
+            margin: decided(BlendDecision::ChamferRoom.erased(), -0.2, Sign::Negative),
+            setback: 0.6,
+        },
+        BlendError::Ungrown(Box::new(sweep::blend::Ungrown {
+            meet: sweep::blend::Meet::Edge(EdgeKey::default()),
+            kind: sweep::blend::BlendKind::Fillet,
+            size: 0.4,
+            at: geom_core::Point3::new(0.0, 0.6, 0.0),
+            why: sweep::blend::UngrownWhy::Folds {
+                margin: decided(
+                    BlendDecision::SpineRegularity.erased(),
+                    -1e-3,
+                    Sign::Negative,
+                ),
+            },
+        })),
         BlendError::SpineIrregular {
             margin: decided(
                 BlendDecision::SpineRegularity.erased(),
@@ -287,6 +305,8 @@ fn verb_words_allowed(err: &BlendError) -> bool {
         | BlendError::SpineIrregular { .. }
         | BlendError::KnifeEdge { .. }
         | BlendError::BallDoesNotFit { .. }
+        | BlendError::SetbackDoesNotFit { .. }
+        | BlendError::Ungrown(_)
         | BlendError::ChamferArmUnsupported { .. } => true,
         BlendError::Escalated { source, .. } => matches!(
             source.decided::<BlendDecision>(),
@@ -295,6 +315,9 @@ fn verb_words_allowed(err: &BlendError) -> bool {
                     | BlendDecision::SpineRegularity
                     | BlendDecision::KnifeRoom
                     | BlendDecision::BallRoom
+                    | BlendDecision::ChamferRoom
+                    | BlendDecision::SetbackRoom
+                    | BlendDecision::ChamferForm
             )
         ),
         _ => false,

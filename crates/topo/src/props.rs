@@ -431,6 +431,8 @@ impl MassPropsError {
                                 "an approximating surface the base fits no offset of",
                             geom::DescribedKind::Screw =>
                                 "a screw's wall, which the base does not certify",
+                            geom::DescribedKind::Blend =>
+                                "a blend's surface, which the base does not certify",
                         },
                         geom_core::NOT_YET_ENDING
                     ),
@@ -8112,7 +8114,7 @@ fn curved_rim<T: Decide>(carrier: &geom::Curve3<T>) -> bool {
     match carrier {
         geom::Curve3::Spiric { .. } => true,
         geom::Curve3::Nurbs(c) => geom_brep::props::is_rational(c),
-        // A periodic cubic is polynomial.
+        // A periodic spline is polynomial.
         geom::Curve3::Line(_)
         | geom::Curve3::Circle(..)
         | geom::Curve3::Ellipse(..)

@@ -990,6 +990,7 @@ it.
 - 2026-12-27 — (SECTCONE, `sectcone/pair-own-reach`, PR 11236) Filed `main-red-a-node-pair-turned-pinches-on-its-tube-transversality-at-the-default-eps` (P1, M): `geom-brep` `spline_implicit::node_rows::a_node_pair_carries_however_it_is_turned` refuses `Pinched` on `SectionLimbRead::TubeTransversality` at the default ε on main `9a2ec50549e` (probe 52169765101), met in PR 11236's slow set; the least-ε row of the same test stays apart.
 - 2026-12-28 — (GREEN, lane C, PR 11976) Round 13: five rows. Re-blessed: the far torus's meridian (ONEROUND PR 11570 dropped its charge), the headed press fit now quietable (SCALAR PR 11219 records a round seat), the dual corpus's loft pin off (SHELL PR 10798), heat_sink_fins' point steps read (BYPIECE PR 11074). Pinned at main's reading with P2s: the ball's premises (BOXFINISH PR 11279), four revalue rows (ATTEMPTS PRs 10503 and 10504, SECT PR 10902), loft_prism laundering at the least ε (new, red at BOXFINISH PR 11208's merge, banded P1), path_sweeps' census at the least ε (PYDOOR's known row), the pick seed (VGEOM PR 7928) and the bricks seed (born red in BYPIECE PR 11074) as deterministic rows. Five green rows and SCALAR's dual corpus row closed. None traces to nearpoint.
 - 2026-12-28 05:30Z — **From BOXFINISH:** `main-red-the-bearing-plates-violated-gap-runs-out-of-cell-pairs` moves to `work/boxfinish`: a lane there traces it with a second red of the same merge (PR 9588).
+- 2026-12-28 — (EMBEDGATE, PR 12026) Closed the two rows of the large turned balls that split nowhere at the least ε. The row rested on three balls' rounding: the gap between a meridian's two rows is now stated in `topo` (`a_meridians_rows_are_conceded_at_the_spheres_own_radius`), and the balls stay as rows that hold. The merge that moved the rounding is not found.
 
 ## 2026-12-28 06:46Z — please split this track (Ev, by way of BOXFINISH)
 
@@ -1000,3 +1001,4 @@ Ev asked in chat today that every program with an orchestrator and a load over 8
 - BOXFINISH was split the same way today, from 192 to 9. Three things helped. Rows in flight were set `dispatched`, since a row left `open` counts in the load. The open branches were read for the rows that they close or edit. What was settled about units not yet begun went into the successors' plans.
 
 (BOXFINISH orchestrator)
+- 2026-12-28: read the 12-28 nightly (189 failing, 23 new); filed main-red-twenty-three-new-nightly-rows-at-2d867c8eb8 (P1).

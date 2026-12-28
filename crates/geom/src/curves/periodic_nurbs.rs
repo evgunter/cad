@@ -1,21 +1,22 @@
-//! **The periodic cubic**: a closed C² cubic B-spline with no start.
+//! **The periodic spline**: a closed B-spline of odd degree with no start.
 //!
 //! # The data
 //!
-//! `n` knots `u₀ < … < uₙ₋₁` of one turn, a period `T > uₙ₋₁ − u₀`,
-//! and `n` control points `d₀ … dₙ₋₁`, all read cyclically: the knot
-//! sequence continues `u_{i+kn} = u_i + k·T` and the control points
-//! repeat. `d_i` is the de Boor point over the three knots centred on
-//! `u_i`, the blossom at `(u_{i−1}, u_i, u_{i+1})`. Every knot is
-//! simple, so the curve is C² at every parameter by its knot structure,
-//! and no knot is a start: the data is the same under a cyclic shift.
+//! An odd degree `p`, `n ≥ p` knots `u₀ < … < uₙ₋₁` of one turn, a
+//! period `T > uₙ₋₁ − u₀`, and `n` control points `d₀ … dₙ₋₁`, all read
+//! cyclically: the knot sequence continues `u_{i+kn} = u_i + k·T` and the
+//! control points repeat. `d_i` is the de Boor point over the `p` knots
+//! centred on `u_i`, the blossom at `(u_{i−1}, u_i, u_{i+1})` for a cubic.
+//! Every knot is simple, so the curve is `C^{p−1}` at every parameter by
+//! its knot structure, and no knot is a start: the data is the same under
+//! a cyclic shift.
 //!
 //! # Reading it
 //!
 //! The substrate is clamped ([`geom_core::spline`]), so a reader that
 //! wants a net asks for **the clamped view over a span**
 //! ([`PeriodicNurbs3::clamped_view`]): the curve's restriction to
-//! `[a, b]` as a clamped cubic, by knot insertion at the two ends. The
+//! `[a, b]` as a clamped spline, by knot insertion at the two ends. The
 //! ends are the caller's, held in the scalar, and the cut is made at them
 //! there. Its interior knots are the curve's own inside the span, each
 //! simple. The knots, control points and weights of the periodic form
@@ -77,15 +78,6 @@ use super::fit::FitError;
 use super::nurbs::NurbsCurve3;
 use super::nurbs::cut::{End, one_quantity, touches};
 
-/// The periodic form's degree.
-// work-bound: unspendable — no loop: a degree
-pub const PERIODIC_DEGREE: usize = 3;
-
-/// The fewest knots a turn holds: fewer, and a clamped view's end
-/// formulas would read one control point twice.
-// work-bound: unspendable — no loop: the fewest knots a turn may have
-pub const PERIODIC_MIN_KNOTS: usize = 3;
-
 /// The most turns [`PeriodicNurbs3::length_upper_bound`] sums over; a
 /// stretch that meets more reads poison. It bounds the sum's cost and
 /// refuses nothing a reader asks for: an edge spans at most one period,
@@ -94,12 +86,21 @@ pub const PERIODIC_MIN_KNOTS: usize = 3;
 // work-bound: cap — the length reads as poison, which no decision admits
 const MOST_TURNS: i64 = 32;
 
-/// Why periodic data is not a periodic cubic.
+/// Why periodic data is not a periodic spline.
 #[derive(Clone, Debug, PartialEq)]
 pub enum PeriodicError {
+    /// The degree is not odd: the cyclic data's convention centres each
+    /// control point on a knot (module docs).
+    Degree {
+        /// The degree given.
+        degree: usize,
+    },
     /// The knots and the control points differ in number, or are fewer
-    /// than [`PERIODIC_MIN_KNOTS`].
+    /// than the degree: fewer, and a clamped view's end formulas would
+    /// read one control point twice.
     Count {
+        /// The degree given, the fewest of each a turn holds.
+        degree: usize,
         /// Knots given.
         knots: usize,
         /// Control points given.
@@ -121,24 +122,31 @@ pub enum PeriodicError {
 impl core::fmt::Display for PeriodicError {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {
-            Self::Count { knots, control } => write!(
+            Self::Degree { degree } => {
+                write!(f, "a periodic spline's degree is odd (got {degree})")
+            }
+            Self::Count {
+                degree,
+                knots,
+                control,
+            } => write!(
                 f,
-                "a periodic cubic needs one control point per knot and at least \
-                 {PERIODIC_MIN_KNOTS} of each (got {knots} knots, {control} control points)"
+                "a periodic spline of degree {degree} needs one control point per knot and at \
+                 least {degree} of each (got {knots} knots, {control} control points)"
             ),
-            Self::NonFinite => write!(f, "a periodic cubic's data is not finite"),
+            Self::NonFinite => write!(f, "a periodic spline's data is not finite"),
             Self::Order { index } => write!(
                 f,
-                "a periodic cubic's knots ascend strictly within one period (knot {index})"
+                "a periodic spline's knots ascend strictly within one period (knot {index})"
             ),
-            Self::Opening(e) => write!(f, "a periodic cubic's opening refused: {e}"),
+            Self::Opening(e) => write!(f, "a periodic spline's opening refused: {e}"),
         }
     }
 }
 
 impl std::error::Error for PeriodicError {}
 
-/// Why a span of a periodic cubic has no clamped view.
+/// Why a span of a periodic spline has no clamped view.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum PeriodicViewError {
     /// The span is not forward, an end is not a number, or it does not
@@ -164,13 +172,13 @@ impl core::fmt::Display for PeriodicViewError {
         match self {
             Self::Span { asked, window } => write!(
                 f,
-                "a periodic cubic has no clamped view over [{}, {}]: a view is a forward span \
+                "a periodic spline has no clamped view over [{}, {}]: a view is a forward span \
                  inside [{}, {}]",
                 asked.0, asked.1, window.0, window.1
             ),
             Self::Insertion { asked, at } => write!(
                 f,
-                "a periodic cubic has no clamped view over [{}, {}]: the knot insertion at {at} \
+                "a periodic spline has no clamped view over [{}, {}]: the knot insertion at {at} \
                  refused",
                 asked.0, asked.1
             ),
@@ -180,7 +188,7 @@ impl core::fmt::Display for PeriodicViewError {
 
 impl std::error::Error for PeriodicViewError {}
 
-/// A periodic cubic (module docs).
+/// A periodic spline (module docs).
 #[derive(Clone)]
 pub struct PeriodicNurbs3<T: Real> {
     knots: Vec<T>,
@@ -271,11 +279,21 @@ fn whole_turns(shift: f64, period: f64) -> Option<i32> {
     period.turn_from(shift, -period.half())
 }
 
-/// The two control points a clamped opening starts with and the one
-/// before its last, from the cyclic data about the base knot: the
-/// blossoms at `(u₀, u₀, u₀)`, `(u₀, u₀, u₁)` and `(u₋₁, u₀, u₀)`. Each
-/// is a convex combination by the knot gaps alone.
-fn opening_ends(knots: &[f64], period: f64, control: &[Point3<f64>]) -> [Point3<f64>; 3] {
+/// **The control rows about the base knot, and those a clamped opening
+/// has at it**, from the cyclic data by inserting the base knot `u₀` until
+/// it stands `p` times (Boehm). Row `m` holds, for `s` from `0`, the
+/// blossom at `s` knots before `u₀`, `u₀` itself `1 + m` times, and the
+/// `p − 1 − m − s` knots after it: row `0` is the cyclic control points
+/// that read `u₀`, an opening starts with the first of each row, the last
+/// row's down to row `0`'s, and ends with the last of each row, row `0`'s
+/// up to the last row's. Each is a convex combination of two of the row
+/// before, by the knot gaps alone.
+fn base_insertions<P: AsRef<[f64]>>(
+    degree: usize,
+    knots: &[f64],
+    period: f64,
+    control: &[P],
+) -> Vec<Vec<Vec<f64>>> {
     let n = knots.len();
     let gap = |i: usize| {
         if i + 1 < n {
@@ -284,41 +302,171 @@ fn opening_ends(knots: &[f64], period: f64, control: &[Point3<f64>]) -> [Point3<
             (knots[0] + period) - knots[n - 1]
         }
     };
-    // The gaps about the base knot: before it h₋₂, h₋₁, after it h₀, h₁.
-    let (hm2, hm1, h0, h1) = (gap(n - 2), gap(n - 1), gap(0), gap(1));
-    let mix = |p: Point3<f64>, q: Point3<f64>, wp: f64, wq: f64| {
+    // How far the `k`th knot after the base stands from it, and before it.
+    let after = |k: usize| (0..k).fold(0.0, |sum, i| sum + gap(i));
+    let before = |k: usize| (n - k..n).fold(0.0, |sum, i| sum + gap(i));
+    let mix = |p: &[f64], q: &[f64], wp: f64, wq: f64| -> Vec<f64> {
         let s = wp + wq;
-        Point3::new(
-            (p.x * wp + q.x * wq) / s,
-            (p.y * wp + q.y * wq) / s,
-            (p.z * wp + q.z * wq) / s,
-        )
+        p.iter()
+            .zip(q)
+            .map(|(p, q)| (p * wp + q * wq) / s)
+            .collect()
     };
-    let (dm1, d0, d1) = (control[n - 1], control[0], control[1]);
-    // f[u₀, u₀, u₁]: between d₀ = f[u₋₁, u₀, u₁] and d₁ = f[u₀, u₁, u₂].
-    let after = mix(d0, d1, h0 + h1, hm1);
-    // f[u₋₁, u₀, u₀]: between d₋₁ = f[u₋₂, u₋₁, u₀] and d₀.
-    let before = mix(dm1, d0, h0, hm2 + hm1);
-    // f[u₀, u₀, u₀]: between the two.
-    let at = mix(before, after, h0, hm1);
-    [at, after, before]
+    let half = (degree - 1) / 2;
+    let mut rows = vec![
+        (0..degree)
+            .map(|s| control[(half + n - s) % n].as_ref().to_vec())
+            .collect::<Vec<_>>(),
+    ];
+    for m in 1..degree {
+        let last = &rows[m - 1];
+        let row = (0..degree - m)
+            .map(|s| mix(&last[s + 1], &last[s], after(degree - m - s), before(s + 1)))
+            .collect();
+        rows.push(row);
+    }
+    rows
+}
+
+/// The cyclic control rows of the periodic spline on `knots` whose value
+/// at each of `sites`, one per knot and within its control point's
+/// support, is that of `rows`, every column at once. No row of the system
+/// reads a control row farther than `reach` from its own.
+fn cyclic_control<P: AsRef<[f64]>>(
+    degree: usize,
+    knots: &[f64],
+    period: f64,
+    sites: &[f64],
+    rows: &[P],
+    reach: usize,
+) -> Result<Vec<Vec<f64>>, FitError> {
+    let n = knots.len();
+    // The turn's knots with enough of the turns beside it that the
+    // clamped ends are read by no site.
+    let half = (degree - 1) / 2;
+    let margin = degree + half + 1;
+    let whole = |j: usize| (j % n, (j / n) as f64);
+    #[allow(clippy::cast_precision_loss)]
+    let back = margin.div_ceil(n) * n;
+    let list: Vec<f64> = (back - margin..=back + n + margin)
+        .map(|j| {
+            let (i, turn) = whole(j);
+            knots[i] + period * (turn - (back / n) as f64)
+        })
+        .collect();
+    let ends = |k: f64| core::iter::repeat_n(k, degree);
+    let kv: Vec<f64> = ends(list[0])
+        .chain(list.iter().copied())
+        .chain(ends(list[list.len() - 1]))
+        .collect();
+    let kv = KnotVector::clamped(kv, degree).map_err(|e| FitError::Assembly(Built::new(e)))?;
+    let unit = vec![1.0; kv.control_count()];
+    // Control `c` of the clamped list is the cyclic one whose support
+    // starts `half + 1` knots before its own.
+    let own = |c: usize| c + half + 1 + back - margin - degree;
+    let matrix: Vec<Vec<f64>> = sites
+        .iter()
+        .enumerate()
+        .map(|(i, &s)| {
+            let (first, values) = super::fit::rational_row(&kv, &unit, s);
+            let mut row = vec![0.0; 2 * reach + 1];
+            for (k, v) in values.into_iter().enumerate() {
+                if let Some(to) = (own(first + k) + reach)
+                    .checked_sub(back + i)
+                    .and_then(|j| row.get_mut(j))
+                {
+                    *to = v;
+                }
+            }
+            row
+        })
+        .collect();
+    cyclic_solve(reach, &matrix, rows).map_err(super::fit::lsq)
+}
+
+/// **The C² periodic cubic through `rows`, opened at its first
+/// parameter**: [`super::fit::interpolate_columns`] for data that
+/// closes, every column simultaneous. `params` runs from 0 to 1, one
+/// parameter for each row and the turn's end after them; the knots are
+/// the parameters. The first and last control rows are the first row
+/// itself, the same bits, so the opening closes exactly.
+///
+/// # Errors
+///
+/// [`FitError::TooFewPoints`] under three rows,
+/// [`FitError::ParamCountMismatch`] for parameters that are not one more
+/// than the rows or do not ascend strictly from 0 to 1,
+/// [`FitError::RaggedRows`], [`FitError::NonFinitePoint`],
+/// [`FitError::Lsq`] and [`FitError::Assembly`].
+pub fn interpolate_periodic_columns(
+    params: &[f64],
+    rows: &[Vec<f64>],
+) -> Result<(KnotVector, Vec<Vec<f64>>), FitError> {
+    // work-bound: unspendable — no loop: a degree
+    const CUBIC: usize = 3;
+    let n = rows.len();
+    if n < CUBIC {
+        return Err(FitError::TooFewPoints {
+            have: n,
+            need: CUBIC,
+        });
+    }
+    let ascends = params.windows(2).all(|w| w[0] < w[1]);
+    if params.len() != n + 1 || params[0] != 0.0 || params[n] != 1.0 || !ascends {
+        return Err(FitError::ParamCountMismatch {
+            params: params.len(),
+            points: n + 1,
+        });
+    }
+    let width = rows[0].len();
+    for (index, row) in rows.iter().enumerate() {
+        if row.len() != width {
+            return Err(FitError::RaggedRows {
+                row: index,
+                width,
+                found: row.len(),
+            });
+        }
+        if row.iter().any(|v| !v.is_finite()) {
+            return Err(FitError::NonFinitePoint { index });
+        }
+    }
+    let knots = &params[..n];
+    let control = cyclic_control(CUBIC, knots, 1.0, knots, rows, 1)?;
+    // The base knot put in once: what stands after it and before it.
+    let once = &base_insertions(CUBIC, knots, 1.0, &control)[1];
+    let (after, before) = (once[0].clone(), once[1].clone());
+    let mut kv = vec![0.0; CUBIC + 1];
+    kv.extend_from_slice(&params[1..n]);
+    kv.extend([1.0; CUBIC + 1]);
+    let kv = KnotVector::clamped(kv, CUBIC).map_err(|e| FitError::Assembly(Built::new(e)))?;
+    let mut net = vec![rows[0].clone(), after];
+    net.extend(control.into_iter().skip(1));
+    net.extend([before, rows[0].clone()]);
+    Ok((kv, net))
 }
 
 impl PeriodicNurbs3<f64> {
-    /// The periodic cubic on `knots` (one turn's, ascending), `period`
-    /// and `control` (module docs for the convention).
+    /// The periodic spline of the odd `degree` on `knots` (one turn's,
+    /// ascending), `period` and `control` (module docs for the
+    /// convention).
     ///
     /// # Errors
     ///
     /// [`PeriodicError`], naming the clause.
     pub fn new(
+        degree: usize,
         knots: Vec<f64>,
         control: Vec<Point3<f64>>,
         period: f64,
     ) -> Result<Self, PeriodicError> {
         let n = knots.len();
-        if n != control.len() || n < PERIODIC_MIN_KNOTS {
+        if degree.is_multiple_of(2) {
+            return Err(PeriodicError::Degree { degree });
+        }
+        if n != control.len() || n < degree {
             return Err(PeriodicError::Count {
+                degree,
                 knots: n,
                 control: control.len(),
             });
@@ -337,11 +485,15 @@ impl PeriodicNurbs3<f64> {
         if knots[0] + period <= knots[n - 1] {
             return Err(PeriodicError::Order { index: n });
         }
-        let [at, after, before] = opening_ends(&knots, period, &control);
+        let held: Vec<[f64; 3]> = control.iter().map(|p| p.to_array()).collect();
+        let rows: Vec<Vec<Point3<f64>>> = base_insertions(degree, &knots, period, &held)
+            .iter()
+            .map(|row| row.iter().map(|c| Point3::new(c[0], c[1], c[2])).collect())
+            .collect();
+        let half = (degree - 1) / 2;
         let opening = |turns: usize| -> Result<NurbsCurve3<f64>, PeriodicError> {
             let end = knots[0] + period * turns as f64;
-            let mut kv = vec![knots[0]; PERIODIC_DEGREE + 1];
-            let mut net = vec![at, after];
+            let mut kv = vec![knots[0]; degree + 1];
             for turn in 0..turns {
                 let shift = period * turn as f64;
                 for (i, &knot) in knots.iter().enumerate() {
@@ -349,17 +501,21 @@ impl PeriodicNurbs3<f64> {
                         // The base turn's knots enter as stored.
                         kv.push(if turn == 0 { knot } else { knot + shift });
                     }
-                    // d₁ … dₙ₋₁ of each turn, then d₀ of the next but the last.
-                    let j = (i + 1) % n;
-                    if !(turn + 1 == turns && j == 0) {
-                        net.push(control[j]);
-                    }
                 }
             }
-            kv.extend(core::iter::repeat_n(end, PERIODIC_DEGREE + 1));
-            net.extend([before, at]);
+            kv.extend(core::iter::repeat_n(end, degree + 1));
+            // The points about the start, the cyclic ones no copy of the
+            // base knot is read by at either end, and those about the end.
+            let net: Vec<Point3<f64>> = rows
+                .iter()
+                .rev()
+                .filter_map(|row| row.first())
+                .chain((half + 1..turns * n - half).map(|j| &control[j % n]))
+                .chain(rows.iter().filter_map(|row| row.last()))
+                .copied()
+                .collect();
             let weights = vec![1.0; net.len()];
-            let kv = KnotVector::clamped(kv, PERIODIC_DEGREE)
+            let kv = KnotVector::clamped(kv, degree)
                 .map_err(|e| PeriodicError::Opening(Built::new(e)))?;
             NurbsCurve3::new(kv, net, weights).map_err(|e| PeriodicError::Opening(Built::new(e)))
         };
@@ -375,117 +531,256 @@ impl PeriodicNurbs3<f64> {
         })
     }
 
+    /// **The periodic spline of the odd `degree` on `knots` that passes
+    /// through `at`'s points at its Greville abscissae** (`cyclic_greville`),
+    /// one per knot: a knot's is the mean of the `degree` knots centred on
+    /// it, and `at` is asked it in `[0, period)` past the first knot. The
+    /// interpolant is stable whatever the knots' spacing: neighbouring
+    /// spans can differ by any ratio and a datum's error grows by a small
+    /// factor alone.
+    ///
+    /// # Errors
+    ///
+    /// [`FitError::NonFinitePoint`] at the first abscissa `at` answers no
+    /// finite point; [`FitError::Lsq`] for a degenerate system;
+    /// [`FitError::Assembly`] where the data's openings refuse structure;
+    /// and, for data no periodic spline stands on ([`PeriodicError`]),
+    /// [`FitError::TooFewPoints`] and [`FitError::DegenerateChord`].
+    pub fn interpolate_on(
+        degree: usize,
+        knots: Vec<f64>,
+        period: f64,
+        at: impl FnMut(f64) -> Point3<f64>,
+    ) -> Result<Self, FitError> {
+        let sites = cyclic_greville(degree, &knots, period);
+        let half = degree / 2;
+        let first = knots.first().copied().unwrap_or(0.0);
+        let points: Vec<Point3<f64>> = sites
+            .iter()
+            .map(|&s| {
+                if s < first {
+                    s + period
+                } else if s - first >= period {
+                    s - period
+                } else {
+                    s
+                }
+            })
+            .map(at)
+            .collect();
+        Self::through(degree, knots, period, &sites, &points, 2 * half)
+    }
+
+    /// The periodic spline on `knots` whose value at each of `sites`, one
+    /// per knot and within its control point's support, is that of
+    /// `points`. No row reads a control point farther than `reach` from
+    /// its own.
+    fn through(
+        degree: usize,
+        knots: Vec<f64>,
+        period: f64,
+        sites: &[f64],
+        points: &[Point3<f64>],
+        reach: usize,
+    ) -> Result<Self, FitError> {
+        let n = knots.len();
+        if n < degree || points.len() != n {
+            return Err(FitError::TooFewPoints {
+                have: n.min(points.len()),
+                need: degree,
+            });
+        }
+        if let Some(index) = points
+            .iter()
+            .position(|p| !(p.x.is_finite() && p.y.is_finite() && p.z.is_finite()))
+        {
+            return Err(FitError::NonFinitePoint { index });
+        }
+        let rows: Vec<[f64; 3]> = points.iter().map(|p| p.to_array()).collect();
+        let control = cyclic_control(degree, &knots, period, sites, &rows, reach)?
+            .iter()
+            .map(|c| Point3::new(c[0], c[1], c[2]))
+            .collect();
+        Self::new(degree, knots, control, period).map_err(|e| match e {
+            PeriodicError::Opening(e) => FitError::Assembly(e),
+            PeriodicError::NonFinite => FitError::NonFinitePoint { index: 0 },
+            PeriodicError::Count { knots, .. } => FitError::TooFewPoints {
+                have: knots,
+                need: degree,
+            },
+            PeriodicError::Degree { degree } => FitError::TooFewPoints {
+                have: n,
+                need: degree + 1,
+            },
+            PeriodicError::Order { index } => FitError::DegenerateChord { index },
+        })
+    }
+
     /// **The periodic cubic through `points`**, a closed loop's samples
     /// in order with the first not repeated: knots at the chord-length
     /// parameters, the closing chord from the last point to the first
     /// included, normalized to the period 1
     /// ([`NurbsCurve3::chord_parameters`] of the loop with its first
-    /// point appended, so a clamped fit of that list shares these
-    /// parameters). The interpolant is the C² periodic cubic spline on
-    /// those knots, found through its second derivatives at the knots (a
-    /// cyclic tridiagonal system, strictly diagonally dominant for any
-    /// gaps).
+    /// point appended). The interpolant is the C² periodic cubic spline
+    /// on those knots.
     ///
     /// # Errors
     ///
-    /// [`FitError::TooFewPoints`] under [`PERIODIC_MIN_KNOTS`];
+    /// [`FitError::TooFewPoints`] under three points;
     /// [`FitError::NonFinitePoint`] and [`FitError::DegenerateChord`] as
     /// the chord parameters refuse; [`FitError::Assembly`] where the
     /// fitted data's openings refuse structure.
     pub fn interpolate(points: &[Point3<f64>]) -> Result<Self, FitError> {
         let n = points.len();
-        if n < PERIODIC_MIN_KNOTS {
-            return Err(FitError::TooFewPoints {
-                have: n,
-                need: PERIODIC_MIN_KNOTS,
-            });
+        if n < 3 {
+            return Err(FitError::TooFewPoints { have: n, need: 3 });
         }
         let mut closed = points.to_vec();
         closed.push(points[0]);
-        let params = NurbsCurve3::<f64>::chord_parameters(&closed)?;
-        let period = params[n];
-        let knots = params[..n].to_vec();
-        let h: Vec<f64> = (0..n).map(|i| params[i + 1] - params[i]).collect();
-        let prev = |i: usize| (i + n - 1) % n;
-        let next = |i: usize| (i + 1) % n;
-        let coords = |p: Point3<f64>| [p.x, p.y, p.z];
-        // Row i: h_{i−1}·M_{i−1} + 2(h_{i−1} + h_i)·M_i + h_i·M_{i+1} = r_i.
-        let lower: Vec<f64> = (0..n).map(|i| h[prev(i)]).collect();
-        let diag: Vec<f64> = (0..n).map(|i| 2.0 * (h[prev(i)] + h[i])).collect();
-        let upper: Vec<f64> = h.clone();
-        let rhs = |c: usize| -> Vec<f64> {
-            (0..n)
-                .map(|i| {
-                    let (p, q, r) = (
-                        coords(points[prev(i)])[c],
-                        coords(points[i])[c],
-                        coords(points[next(i)])[c],
-                    );
-                    6.0 * ((r - q) / h[i] - (q - p) / h[prev(i)])
-                })
-                .collect()
+        Self::interpolate_with_params(points, &NurbsCurve3::<f64>::chord_parameters(&closed)?)
+    }
+
+    /// [`Self::interpolate`] at the parameters `params` in place of the
+    /// chords': one for each point, and last the turn's end.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::interpolate`], and [`FitError::ParamCountMismatch`] for
+    /// any other number of parameters.
+    pub fn interpolate_with_params(
+        points: &[Point3<f64>],
+        params: &[f64],
+    ) -> Result<Self, FitError> {
+        let Some((end, knots)) = params.split_last().filter(|(_, k)| k.len() == points.len())
+        else {
+            return Err(FitError::ParamCountMismatch {
+                params: params.len(),
+                points: points.len(),
+            });
         };
-        let second: [Vec<f64>; 3] = [0, 1, 2].map(|c| cyclic_solve(&lower, &diag, &upper, &rhs(c)));
-        let control: Vec<Point3<f64>> = (0..n)
-            .map(|i| {
-                let (hb, ha) = (h[prev(i)], h[i]);
-                let at = |c: usize| {
-                    let (m, m_next) = (second[c][i], second[c][next(i)]);
-                    let q = coords(points[i])[c];
-                    let slope =
-                        (coords(points[next(i)])[c] - q) / ha - ha * (2.0 * m + m_next) / 6.0;
-                    q + slope * (ha - hb) / 3.0 - m * hb * ha / 6.0
-                };
-                Point3::new(at(0), at(1), at(2))
-            })
-            .collect();
-        Self::new(knots, control, period).map_err(|e| match e {
-            PeriodicError::Opening(e) => FitError::Assembly(e),
-            PeriodicError::NonFinite => FitError::NonFinitePoint { index: 0 },
-            PeriodicError::Count { knots, .. } => FitError::TooFewPoints {
-                have: knots,
-                need: PERIODIC_MIN_KNOTS,
-            },
-            PeriodicError::Order { index } => FitError::DegenerateChord { index },
-        })
+        Self::through(3, knots.to_vec(), *end - knots[0], knots, points, 1)
     }
 }
 
-/// The solution of the cyclic tridiagonal system whose row `i` is
-/// `lower[i]·x[i−1] + diag[i]·x[i] + upper[i]·x[i+1] = rhs[i]`, indices
-/// cyclic: the corner entries folded into a rank-one update of the
-/// tridiagonal part (Sherman–Morrison), each tridiagonal solve the
-/// pivot-free elimination a strictly diagonally dominant system admits.
-fn cyclic_solve(lower: &[f64], diag: &[f64], upper: &[f64], rhs: &[f64]) -> Vec<f64> {
-    let n = diag.len();
-    // Top-right and bottom-left corners.
-    let (beta, alpha) = (lower[0], upper[n - 1]);
-    let gamma = -diag[0];
-    let mut d = diag.to_vec();
-    d[0] -= gamma;
-    d[n - 1] -= alpha * beta / gamma;
-    let solve = |r: &[f64]| -> Vec<f64> {
-        let mut c = vec![0.0; n];
-        let mut x = vec![0.0; n];
-        let mut pivot = d[0];
-        x[0] = r[0] / pivot;
-        for i in 1..n {
-            c[i] = upper[i - 1] / pivot;
-            pivot = d[i] - lower[i] * c[i];
-            x[i] = (r[i] - lower[i] * x[i - 1]) / pivot;
+/// The Greville abscissae of a turn's `knots`: for each knot the mean of
+/// the `degree` knots centred on it, those of the turns beside it among
+/// them.
+fn cyclic_greville(degree: usize, knots: &[f64], period: f64) -> Vec<f64> {
+    let n = knots.len();
+    let half = degree / 2;
+    (0..n)
+        .map(|i| {
+            // Each knot's offset from the centre, so the mean keeps the
+            // centre's own value where the knots about it are even.
+            let sum: f64 = (1..=half)
+                .map(|k| {
+                    let turns = |j: usize| (j / n) as f64 * period;
+                    let on = knots[(i + k) % n] + turns(i + k) - knots[i];
+                    let below = k.div_ceil(n) * n;
+                    let back =
+                        knots[(i + below - k) % n] + turns(i + below - k) - turns(below) - knots[i];
+                    on + back
+                })
+                .sum();
+            #[allow(clippy::cast_precision_loss)]
+            let mean = sum / degree as f64;
+            knots[i] + mean
+        })
+        .collect()
+}
+
+/// The solution of the cyclic banded system whose row `i` has
+/// `rows[i][k]` in the column `i + k − reach`, columns counted round the
+/// `n` unknowns, for every right-hand side at once.
+///
+/// The last `reach` unknowns border the rest: without them no row wraps,
+/// so the leading block is an ordinary banded one and is eliminated
+/// without pivoting, as `curves/banded.rs` eliminates an open fit's (the
+/// leading block of a collocation at sites within their control points'
+/// supports is one itself), and the border is solved dense.
+fn cyclic_solve<P: AsRef<[f64]>>(
+    reach: usize,
+    rows: &[Vec<f64>],
+    rhs: &[P],
+) -> Result<Vec<Vec<f64>>, geom_core::linalg::lsq::LsqError> {
+    use geom_core::linalg::lsq::{LsqError, solve_square};
+    let n = rows.len();
+    let m = n.saturating_sub(reach);
+    let width = rhs.first().map_or(0, |r| r.as_ref().len());
+    // Row `i < m` in its band, its border and its right-hand sides; the
+    // border's own rows whole.
+    let mut band = vec![vec![0.0; 2 * reach + 1]; m];
+    let mut side = vec![vec![0.0; reach + width]; m];
+    let mut last = vec![vec![0.0; n + width]; n - m];
+    for (i, row) in rows.iter().enumerate() {
+        for (k, &v) in row.iter().enumerate() {
+            let j = (i + k + n * reach - reach) % n;
+            if i >= m {
+                last[i - m][j] += v;
+            } else if j >= m {
+                side[i][j - m] += v;
+            } else {
+                band[i][j + reach - i] += v;
+            }
         }
-        for i in (0..n - 1).rev() {
-            x[i] -= c[i + 1] * x[i + 1];
+        let to = if i < m {
+            &mut side[i][reach..]
+        } else {
+            &mut last[i - m][n..]
+        };
+        to.copy_from_slice(rhs[i].as_ref());
+    }
+    for k in 0..m {
+        let pivot = band[k][reach];
+        if !(pivot.is_finite() && pivot != 0.0) {
+            return Err(LsqError::LsqDegenerate {
+                pivot_index: k,
+                pivot,
+            });
         }
-        x
-    };
-    let y = solve(rhs);
-    let mut u = vec![0.0; n];
-    u[0] = gamma;
-    u[n - 1] = alpha;
-    let z = solve(&u);
-    let fact = (y[0] + beta * y[n - 1] / gamma) / (1.0 + z[0] + beta * z[n - 1] / gamma);
-    y.iter().zip(&z).map(|(y, z)| y - fact * z).collect()
+        let (own, own_side) = (band[k].clone(), side[k].clone());
+        for i in k + 1..(k + reach + 1).min(m) {
+            let l = band[i][k + reach - i] / pivot;
+            for j in k + 1..=k + reach {
+                band[i][j + reach - i] -= l * own[j + reach - k];
+            }
+            for (x, y) in side[i].iter_mut().zip(&own_side) {
+                *x -= l * y;
+            }
+        }
+        for row in &mut last {
+            let l = row[k] / pivot;
+            for j in k + 1..(k + reach + 1).min(m) {
+                row[j] -= l * own[j + reach - k];
+            }
+            for (x, y) in row[m..].iter_mut().zip(&own_side) {
+                *x -= l * y;
+            }
+        }
+    }
+    let square: Vec<Vec<f64>> = last.iter().map(|r| r[m..n].to_vec()).collect();
+    let right: Vec<Vec<f64>> = last.iter().map(|r| r[n..].to_vec()).collect();
+    let border = solve_square(&square, &right)?;
+    let mut x = vec![vec![0.0; width]; n];
+    for (to, from) in x[m..].iter_mut().zip(&border) {
+        to.copy_from_slice(from);
+    }
+    for i in (0..m).rev() {
+        let row = (0..width)
+            .map(|c| {
+                let mut s = side[i][reach + c];
+                for (j, from) in border.iter().enumerate() {
+                    s -= side[i][j] * from[c];
+                }
+                for j in i + 1..(i + reach + 1).min(m) {
+                    s -= band[i][j + reach - i] * x[j][c];
+                }
+                s / band[i][reach]
+            })
+            .collect();
+        x[i] = row;
+    }
+    Ok(x)
 }
 
 /// On [`NurbsCurve3`]'s terms.
@@ -510,6 +805,11 @@ impl<T: Real> PeriodicNurbs3<T> {
     /// The period, in the parameter.
     pub fn period(&self) -> T {
         self.period
+    }
+
+    /// The spline's degree, odd.
+    pub fn degree(&self) -> usize {
+        self.base.degree()
     }
 
     /// How many knots, and control points, a turn holds.
@@ -777,19 +1077,19 @@ impl<T: SpanLocate> PeriodicNurbs3<T> {
     }
 
     /// **Whether `[a, b]` is a span a clamped view stands over**: forward,
-    /// and at most a period long. A whole turn is read as either parameter
-    /// rounds its sum: the caller's, or the run-back loop's negated one.
+    /// and at most a period long. A whole turn is read as either of its
+    /// ends rounds the other: the end a period past the start, or the start
+    /// a period before the end.
     /// No, where the period is no single number.
     #[must_use]
     pub fn admits_view(&self, (a, b): (f64, f64)) -> bool {
-        let (s0, s1) = self.oriented_span((a, b));
         self.period
             .point_value()
-            .is_some_and(|period| s0 < s1 && (s1 <= s0 + period || b <= a + period))
+            .is_some_and(|period| a < b && (b <= a + period || b - period <= a))
     }
 
     /// **The clamped view over `[a, b]`** (module docs): the curve over
-    /// the span as a clamped cubic in the carrier's own parameter, its
+    /// the span as a clamped spline in the carrier's own parameter, its
     /// interior knots the curve's own, each simple. The span is forward
     /// and at most a period long ([`Self::admits_view`]).
     ///
@@ -983,7 +1283,7 @@ impl<T: geom_core::CertifiedBounds> PeriodicNurbs3<T> {
 }
 
 #[cfg(test)]
-#[allow(clippy::unwrap_used, clippy::float_cmp)]
+#[allow(clippy::unwrap_used, clippy::panic, clippy::float_cmp)]
 mod tests {
     use super::*;
 
@@ -1048,6 +1348,119 @@ mod tests {
                 "knot {i}, two turns back"
             );
         }
+    }
+
+    /// The closed curve the quintic rows fit, one turn on `[0, 2)`.
+    fn oval(t: f64) -> Point3<f64> {
+        let a = core::f64::consts::PI * t;
+        Point3::new(
+            2.0 * a.cos(),
+            a.sin() + 0.3 * (2.0 * a).cos(),
+            0.5 * (3.0 * a).sin(),
+        )
+    }
+
+    /// `n` spans round a turn of 2, each half the one before it to the
+    /// middle of the turn and growing back from there, a run of halvings a
+    /// placement by measured miss can make.
+    fn graded(n: usize) -> Vec<f64> {
+        let widths: Vec<f64> = (0..n)
+            .map(|i| 0.5_f64.powi(i32::try_from(i.min(n - i)).unwrap()))
+            .collect();
+        let whole: f64 = widths.iter().sum();
+        widths
+            .iter()
+            .scan(0.0, |at, w| {
+                let here = *at;
+                *at += 2.0 * w / whole;
+                Some(here)
+            })
+            .collect()
+    }
+
+    /// **A quintic loop interpolates on any knots, and stably**: through
+    /// its Greville points, C⁴ across the base knot, its views the curve,
+    /// on five knots, on even ones and on spans halving seven times over.
+    /// A perturbation of its data moves it by no more than a few times
+    /// that, which interpolation at the knots themselves does not hold on
+    /// the graded ones (it grows it some hundredfold).
+    #[test]
+    fn a_quintic_loop_stands_on_any_knots() {
+        let even = |n: u32| (0..n).map(|i| 2.0 * f64::from(i) / f64::from(n)).collect();
+        for (knots, close) in [(even(5), 1.0), (even(40), 1e-6), (graded(15), 1.0)] {
+            let sites = cyclic_greville(5, &knots, 2.0);
+            let c = PeriodicNurbs3::interpolate_on(5, knots.clone(), 2.0, oval).unwrap();
+            assert_eq!((c.degree(), c.knot_count()), (5, knots.len()));
+            for &s in &sites {
+                let gap = dist(c.eval(s), oval(s));
+                assert!(gap < 1e-13, "site {s}: {gap:e}");
+            }
+            let base = c.base_opening();
+            assert_eq!(base.domain(), (0.0, 2.0));
+            assert!(interior(&base).into_iter().all(|(_, m)| m == 1));
+            let (p0, d0, a0) = base.ders(0.0);
+            let (p1, d1, a1) = base.ders(2.0);
+            assert_eq!(dist(p0, p1), 0.0, "the loop closes on one value");
+            assert!((d0 - d1).norm() < 1e-10 * d0.norm(), "{d0:?} {d1:?}");
+            assert!((a0 - a1).norm() < 1e-7 * a0.norm(), "{a0:?} {a1:?}");
+            let mut sign = -1.0;
+            let shaken = PeriodicNurbs3::interpolate_on(5, knots.clone(), 2.0, |t| {
+                sign = -sign;
+                let p = oval(t);
+                Point3::new(p.x + sign * 1e-6, p.y, p.z)
+            })
+            .unwrap();
+            let view = c.clamped_view((1.3, 2.9)).unwrap();
+            assert_eq!(view.degree(), 5);
+            for k in 0..=400 {
+                let t = 1.3 + 1.6 * f64::from(k) / 400.0;
+                assert!(dist(view.eval(t), c.eval(t)) < 1e-12, "the view at {t}");
+                assert!(dist(c.eval(t), oval(t)) < close, "the curve at {t}");
+                let moved = dist(c.eval(t), shaken.eval(t));
+                assert!(moved < 5e-6, "at {t} the shake moves it {moved:e}");
+            }
+        }
+    }
+
+    /// **A loop through points at given parameters passes each at its
+    /// own**, and wants one a point and the turn's end.
+    #[test]
+    fn a_loop_through_points_stands_at_the_parameters_given() {
+        let params = [0.0, 0.3, 0.5, 0.9, 1.4, 1.7, 2.0];
+        let points: Vec<_> = params[..6].iter().map(|&t| oval(t)).collect();
+        let c = PeriodicNurbs3::interpolate_with_params(&points, &params).unwrap();
+        assert_eq!((c.degree(), c.period()), (3, 2.0));
+        for (p, &t) in points.iter().zip(&params) {
+            assert!(dist(c.eval(t), *p) < 1e-13, "at {t}");
+        }
+        assert!(matches!(
+            PeriodicNurbs3::interpolate_with_params(&points, &params[..6]),
+            Err(FitError::ParamCountMismatch {
+                params: 6,
+                points: 6
+            })
+        ));
+    }
+
+    /// An even degree has no knot at a control point's centre, and a turn
+    /// of fewer knots than the degree reads one control point twice.
+    #[test]
+    fn a_loops_degree_is_odd_and_at_most_its_knots() {
+        let p = Point3::new(0.0, 0.0, 0.0);
+        let knots = |n: u32| (0..n).map(f64::from).collect::<Vec<_>>();
+        assert_eq!(
+            PeriodicNurbs3::new(4, knots(8), vec![p; 8], 8.0).err(),
+            Some(PeriodicError::Degree { degree: 4 })
+        );
+        assert_eq!(
+            PeriodicNurbs3::new(5, knots(4), vec![p; 4], 4.0).err(),
+            Some(PeriodicError::Count {
+                degree: 5,
+                knots: 4,
+                control: 4
+            })
+        );
+        assert!(PeriodicNurbs3::new(5, knots(5), vec![p; 5], 5.0).is_ok());
     }
 
     /// A parameter a turn on is read a turn back: the point in the
@@ -1130,6 +1543,37 @@ mod tests {
         ));
     }
 
+    /// **A whole turn has a view whichever end was placed from the other**:
+    /// `(b − 1, b)`, where `(b − 1) + 1` rounds an ulp under `b`, as it
+    /// does for the edge of two crossed rods, and `(a, a + 1)`, either
+    /// sense. An ulp more than either is longer than a turn and has none.
+    #[test]
+    fn a_whole_turn_placed_from_either_end_has_a_view() {
+        let c = PeriodicNurbs3::interpolate(&loop_points(23)).unwrap();
+        let end = 0.431_976_387_882_247_4;
+        let start = end - 1.0;
+        assert!(start + 1.0 < end, "the sum rounds under the end");
+        for (c, spans) in [
+            (c.clone(), [(start, end), (0.3, 1.3)]),
+            (c.reversed(), [(-end, -start), (-1.3, -0.3)]),
+        ] {
+            for (a, b) in spans {
+                let view = c
+                    .clamped_view((a, b))
+                    .unwrap_or_else(|e| panic!("({a}, {b}): {e:?}"));
+                assert_eq!(view.domain(), (a, b));
+                for k in 0..=50 {
+                    let t = a + (b - a) * f64::from(k) / 50.0;
+                    let gap = dist(view.eval(t), c.eval(t));
+                    assert!(gap < 1e-13, "({a}, {b}) at {t}: {gap}");
+                }
+            }
+        }
+        for (a, b) in [(start, end.next_up()), (0.3, 1.3f64.next_up())] {
+            assert!(!c.admits_view((a, b)), "({a}, {b})");
+        }
+    }
+
     /// The reversed carrier is the same loop at the negated parameter,
     /// its views the forward views run back.
     #[test]
@@ -1191,7 +1635,7 @@ mod tests {
         let fit = PeriodicNurbs3::interpolate(&loop_points(19)).unwrap();
         let (start, period) = (0.15_f64, 0.14_f64);
         let knots: Vec<f64> = fit.knots.iter().map(|k| start + k * period).collect();
-        let c = PeriodicNurbs3::new(knots, fit.control.clone(), period).unwrap();
+        let c = PeriodicNurbs3::new(fit.degree(), knots, fit.control.clone(), period).unwrap();
         let (lo, hi) = c.base_span();
         let middle = crate::mid_param(lo, hi);
         assert!(
@@ -1293,7 +1737,7 @@ mod tests {
         let fit = PeriodicNurbs3::interpolate(&loop_points(13)).unwrap();
         let (lo, t) = (0.3, 0.7);
         let knots: Vec<f64> = fit.knots.iter().map(|k| lo + k * t).collect();
-        let c = PeriodicNurbs3::new(knots, fit.control.clone(), t).unwrap();
+        let c = PeriodicNurbs3::new(3, knots, fit.control.clone(), t).unwrap();
         for (a, b) in [
             (lo + 2.0 * t, lo + 2.5 * t),
             (lo + 3.0 * t, lo + 3.5 * t),
@@ -1397,22 +1841,23 @@ mod tests {
     fn data_that_is_no_periodic_cubic_is_refused_by_clause() {
         let p = Point3::new(0.0, 0.0, 0.0);
         assert!(matches!(
-            PeriodicNurbs3::new(vec![0.0, 0.5], vec![p, p], 1.0),
+            PeriodicNurbs3::new(3, vec![0.0, 0.5], vec![p, p], 1.0),
             Err(PeriodicError::Count {
+                degree: 3,
                 knots: 2,
                 control: 2
             })
         ));
         assert_eq!(
-            PeriodicNurbs3::new(vec![0.0, 0.5, 0.4, 0.8], vec![p; 4], 1.0).err(),
+            PeriodicNurbs3::new(3, vec![0.0, 0.5, 0.4, 0.8], vec![p; 4], 1.0).err(),
             Some(PeriodicError::Order { index: 2 })
         );
         assert_eq!(
-            PeriodicNurbs3::new(vec![0.0, 0.2, 0.4, 0.8], vec![p; 4], 0.8).err(),
+            PeriodicNurbs3::new(3, vec![0.0, 0.2, 0.4, 0.8], vec![p; 4], 0.8).err(),
             Some(PeriodicError::Order { index: 4 })
         );
         assert_eq!(
-            PeriodicNurbs3::new(vec![0.0, 0.2, 0.4, f64::NAN], vec![p; 4], 1.0).err(),
+            PeriodicNurbs3::new(3, vec![0.0, 0.2, 0.4, f64::NAN], vec![p; 4], 1.0).err(),
             Some(PeriodicError::NonFinite)
         );
         assert!(matches!(
@@ -1435,7 +1880,7 @@ mod tests {
         let knots: Vec<f64> = fit.knots.iter().map(|k| lo + k * period).collect();
         let at = move |stretch: f64| {
             let knots = knots.iter().map(|k| k * stretch).collect();
-            PeriodicNurbs3::new(knots, fit.control.clone(), period * stretch).unwrap()
+            PeriodicNurbs3::new(3, knots, fit.control.clone(), period * stretch).unwrap()
         };
         let plain = at(1.0);
         let still = Dual64::constant;
@@ -1467,7 +1912,7 @@ mod tests {
     fn loop_at(points: usize, (lo, period): (f64, f64)) -> PeriodicNurbs3<f64> {
         let fit = PeriodicNurbs3::interpolate(&loop_points(points)).unwrap();
         let knots = fit.knots.iter().map(|k| lo + k * period).collect();
-        PeriodicNurbs3::new(knots, fit.control.clone(), period).unwrap()
+        PeriodicNurbs3::new(3, knots, fit.control.clone(), period).unwrap()
     }
 
     /// A net's two halves at `u` by the knot plans: `u` inserted to full
@@ -1476,7 +1921,7 @@ mod tests {
     fn parted<T: SpanLocate>(net: &NurbsCurve3<T>, u: f64) -> [NurbsCurve3<T>; 2] {
         let mut held = net.knot_values().runs();
         let have = held.find(|(k, _)| k.point_value() == Some(u));
-        let missing = PERIODIC_DEGREE - have.map_or(0, |(_, m)| m);
+        let missing = net.degree() - have.map_or(0, |(_, m)| m);
         let full = if missing > 0 {
             net.insert_knot(u, missing).unwrap()
         } else {
@@ -1494,10 +1939,10 @@ mod tests {
         let before: usize = runs[..at].iter().map(|(_, m)| m.get()).sum();
         let clamp = (
             runs[at].0,
-            core::num::NonZeroUsize::new(PERIODIC_DEGREE + 1).unwrap(),
+            core::num::NonZeroUsize::new(net.degree() + 1).unwrap(),
         );
         let half = |runs: Vec<_>, on: core::ops::Range<usize>| {
-            let knots = geom_core::spline::Knots::new(runs, PERIODIC_DEGREE).unwrap();
+            let knots = geom_core::spline::Knots::new(runs, net.degree()).unwrap();
             let (control, weights) = (
                 full.control()[on.clone()].to_vec(),
                 full.held_weights()[on].to_vec(),
@@ -1737,7 +2182,7 @@ mod tests {
             let mut knots: Vec<f64> = (0..8).map(|i| f64::from(i) / 8.0).collect();
             knots.insert(3, knot);
             let control = loop_points(9);
-            let c = PeriodicNurbs3::new(knots, control, 1.0).unwrap();
+            let c = PeriodicNurbs3::new(3, knots, control, 1.0).unwrap();
             for c in [c.reversed(), c] {
                 let boxed = c.included::<Interval>();
                 for turns in -40_i32..=40 {
@@ -1784,7 +2229,7 @@ mod tests {
     fn an_end_inside_a_knot_held_as_a_box_has_no_view() {
         use geom_core::Interval;
         let knots: Vec<f64> = (0..8).map(|i| f64::from(i) / 8.0).collect();
-        let c = PeriodicNurbs3::new(knots, loop_points(8), 1.0).unwrap();
+        let c = PeriodicNurbs3::new(3, knots, loop_points(8), 1.0).unwrap();
         let boxed = c.fixture_at(|v: f64| {
             if v == 0.25 {
                 Interval::from_bounds(0.24, 0.26)
@@ -1924,6 +2369,30 @@ mod tests {
         assert_eq!(read, 4 * 9 * 3);
     }
 
+    /// **The column interpolation is the loop's**: on the loop's own
+    /// chord parameters its net is the base opening, bit for bit but for
+    /// the two end rows, which are the first sample itself.
+    #[test]
+    fn the_periodic_columns_are_the_loops_base_opening() {
+        let points = loop_points(11);
+        let base = PeriodicNurbs3::interpolate(&points).unwrap().base;
+        let mut closed = points.clone();
+        closed.push(points[0]);
+        let params = NurbsCurve3::<f64>::chord_parameters(&closed).unwrap();
+        let rows: Vec<Vec<f64>> = points.iter().map(|p| p.to_array().to_vec()).collect();
+        let (knots, net) = interpolate_periodic_columns(&params, &rows).unwrap();
+        assert_eq!(knots.knots(), base.knot_values().values());
+        let last = net.len() - 1;
+        for (i, (row, p)) in net.iter().zip(base.control()).enumerate() {
+            let want = if i == 0 || i == last { points[0] } else { *p };
+            assert_eq!(row[..], want.to_array(), "row {i}");
+        }
+        assert!(matches!(
+            interpolate_periodic_columns(&params[..11], &rows),
+            Err(FitError::ParamCountMismatch { .. })
+        ));
+    }
+
     /// **An end stated in `T` over poles cut at its value is not the loop
     /// at a dual.** The view of a still loop has no motion at a fixed
     /// parameter. With its first knot given the motion of the edge's end,
@@ -1952,7 +2421,7 @@ mod tests {
                     (k, core::num::NonZeroUsize::new(m).unwrap())
                 })
                 .collect();
-            let knots = geom_core::spline::Knots::new(runs, PERIODIC_DEGREE).unwrap();
+            let knots = geom_core::spline::Knots::new(runs, view.degree()).unwrap();
             NurbsCurve3::new(knots, view.control().to_vec(), view.held_weights().to_vec()).unwrap()
         };
         let speed = |c: &NurbsCurve3<Dual64>| {
