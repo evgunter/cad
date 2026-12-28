@@ -659,7 +659,7 @@ fn a_walls_corner_on_a_meridian_is_parted_from_its_own_plane_alone() {
                     arc: Some(RunEdge::new(
                         Curve3::line(
                             frame.origin(),
-                            geom_core::UnitVec3::checked(v3a([
+                            geom_core::UnitVec3::along(v3a([
                                 -sin * into[0],
                                 cos * into[0],
                                 into[1],
