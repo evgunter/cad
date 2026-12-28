@@ -37,11 +37,11 @@ fn offsets() -> impl Iterator<Item = f64> {
 /// vertex and the bridge killed; then a chain of struts from `p` through
 /// `then`, so the ring's cycle starts at `p` and visits each point of
 /// `then` in order (and back).
-pub(super) fn ring_at(
-    body: &mut Body<f64>,
+pub(super) fn ring_at<T: Decide + crate::props::AtRestPolicy>(
+    body: &mut Body<T>,
     face: FaceKey,
-    p: Point3<f64>,
-    then: &[Point3<f64>],
+    p: Point3<T>,
+    then: &[Point3<T>],
 ) -> LoopKey {
     let outer = body.get_face(face).unwrap().outer;
     let LoopBoundary::Cycle { first } = body.get_loop(outer).unwrap().boundary else {
@@ -79,11 +79,8 @@ pub(super) fn ring_at(
             .chain(then.iter().copied())
             .chain(then.iter().rev().skip(1).copied())
             .collect();
-        assert!(
-            points.len() == want.len()
-                && points.iter().zip(&want).all(|(a, b)| a.equals_exactly(*b)),
-            "the ring's vertices, in order: {points:?}"
-        );
+        let [stand, asked] = [&points, &want].map(|points| format!("{points:?}"));
+        assert_eq!(stand, asked, "the ring's vertices, in order");
     }
     ring
 }

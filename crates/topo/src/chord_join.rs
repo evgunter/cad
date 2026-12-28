@@ -131,7 +131,7 @@ use crate::loop_winding::wall::{NoClosedForm, WallClosing, unrolled};
 use geom::Conic;
 use geom_brep::{EdgeCurveSpec, StatedCurve};
 use geom_core::decision::Escalation;
-use geom_core::k_stats::{AttemptEnd, Ended, read_in_turn};
+use geom_core::k_stats::{Answer, Answered, AttemptEnd, Ended, Says, ask_in_turn, read_in_turn};
 use geom_core::ladder::{Aborts, Refusal};
 use geom_core::ladder::{Answering, Climb, Rung, climb, climb_agreeing};
 use geom_core::{
@@ -5698,6 +5698,16 @@ impl PathRefusal {
         }
     }
 
+    /// How a question ended that this refusal left without an answer: a
+    /// degenerate path has no margin to give, and a narrower box may offer
+    /// another.
+    fn ending(self) -> AttemptEnd {
+        match self {
+            Self::Band(diag) => AttemptEnd::Undecided(diag),
+            Self::Frame { .. } => AttemptEnd::Unsettled,
+        }
+    }
+
     /// **This refusal as a reading's escalation, or `face`'s refusal**:
     /// an in-band reading is the reading's ([`Indeterminate`], which its
     /// caller routes), and a degenerate path refuses typed
@@ -6023,6 +6033,16 @@ enum SideReading {
 /// path left in band is passed over for one that decides. A ring that the run
 /// did cross would go by that path too, and nothing here would say so.
 ///
+/// **So it is one question, and the record holds its answer alone**
+/// (**`RingPathRead::RingSide`**, [`ask_in_turn`]), and not which path
+/// gave it: a member decides by a path that its box leaves in band. No side
+/// said, and a tie, are answers too, and a reading that a path left undecided on
+/// the way to one of them stands beside it, so no box is said to have none where
+/// a member may have one. **A ring that meets the run at some members of a box
+/// alone** is not this question's to find. The division reads the ring's
+/// vertices and edges against the cut before any ring is a bystander
+/// ([`paths_rung`]'s premise), and what it leaves open there stays open.
+///
 /// After every pair, each pair's detours are asked
 /// ([`Carrier::detours`]), steered by the midpoint of each run edge with
 /// a certified curve: where the ring's vertices and the loop's points
@@ -6055,43 +6075,51 @@ fn path_ring_side<T: geom_brep::ScalarLanes>(
         .expect_described()
         .spline_chart()
         .is_some();
-    // any-climb: pin — a_path_in_band_hands_the_side_to_the_width
-    let side = climb(
-        Answering::Any,
-        [
-            SideReading::Sliver,
-            SideReading::Vertices,
-            SideReading::Middles,
-            SideReading::Width,
-        ],
-        |reading| {
-            let read = match reading {
-                SideReading::Sliver if !spline => return Rung::Passes,
-                SideReading::Sliver => {
-                    let read = new.side(&old, &points, band);
-                    Ok(Ok(read
-                        .ok()
-                        .flatten()
-                        .filter(|&side| side == RingSide::Out)))
-                }
-                SideReading::Vertices => paths_from(&points),
-                SideReading::Middles => {
-                    ring_middles(body, ring).and_then(|middles| paths_from(&middles))
-                }
-                SideReading::Width => Ok(new.side(&old, &points, band).map_err(PathRefusal::Band)),
-            };
-            let read = match read {
-                Ok(read) => read,
-                Err(fault) => return Rung::Aborts(Err(fault)),
-            };
-            Rung::of_option(read.map(|side| side.map(Ok)), PathRefusal::rung)
-        },
-    )
-    .into_reading();
-    match side.map(Option::transpose) {
-        Ok(side) => Ok(side?.unwrap_or(RingSide::Unsaid)),
-        Err(refusal) => Err(refusal.at(newf)),
-    }
+    let read = || {
+        // any-climb: pin — a_path_in_band_hands_the_side_to_the_width
+        climb(
+            Answering::Any,
+            [
+                SideReading::Sliver,
+                SideReading::Vertices,
+                SideReading::Middles,
+                SideReading::Width,
+            ],
+            |reading| {
+                let read = match reading {
+                    SideReading::Sliver if !spline => return Rung::Passes,
+                    SideReading::Sliver => {
+                        let read = new.side(&old, &points, band);
+                        Ok(Ok(read
+                            .ok()
+                            .flatten()
+                            .filter(|&side| side == RingSide::Out)))
+                    }
+                    SideReading::Vertices => paths_from(&points),
+                    SideReading::Middles => {
+                        ring_middles(body, ring).and_then(|middles| paths_from(&middles))
+                    }
+                    SideReading::Width => {
+                        Ok(new.side(&old, &points, band).map_err(PathRefusal::Band))
+                    }
+                };
+                let read = match read {
+                    Ok(read) => read,
+                    Err(fault) => return Rung::Aborts(Err(fault)),
+                };
+                Rung::of_option(read.map(|side| side.map(Ok)), PathRefusal::rung)
+            },
+        )
+        .into_reading()
+    };
+    let asked = |()| match read().map(Option::transpose) {
+        Ok(Ok(side)) => Ok(Answered::<_, ()>::bare(side.unwrap_or(RingSide::Unsaid))),
+        Ok(Err(fault)) => Err((fault, Err(Aborts))),
+        Err(refusal) => Err((refusal.at(newf), Ok(refusal.ending()))),
+    };
+    ask_in_turn(RingPathRead::RingSide, [()], asked, |&(_, ending)| ending)
+        .map(|said| said.answer)
+        .map_err(|(refusal, _)| refusal)
 }
 
 /// **A ring's side by the paths from its `points` to `newf`'s edges**
@@ -7931,6 +7959,21 @@ enum RingSide {
     /// no width: one is empty and the other all the rest, and neither's loop
     /// says which it is ([`LoopLegs`]).
     Tied,
+}
+
+impl Answer for RingSide {
+    /// Negative inside and Positive outside. Zero where no side is said, and
+    /// then whether the ring is tied between the pieces.
+    fn says(self) -> Says {
+        let tied = |sign| [Some((RingPathRead::RingTied.erased(), sign)), None];
+        let (sign, beside) = match self {
+            Self::In => (Sign::Negative, [None, None]),
+            Self::Out => (Sign::Positive, [None, None]),
+            Self::Unsaid => (Sign::Zero, tied(Sign::Negative)),
+            Self::Tied => (Sign::Zero, tied(Sign::Positive)),
+        };
+        Says { sign, beside }
+    }
 }
 
 /// A representative point of a loop (its anchor vertex).

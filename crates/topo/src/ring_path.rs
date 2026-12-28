@@ -166,6 +166,11 @@ geom_core::decisions! {
         RunsBack,
         /// A ring stands farther from a piece's edges than the piece is wide.
         ClearOfThePiece,
+        /// Which side of the run that walled a piece off a ring is on.
+        RingSide,
+        /// A ring that no side is said of is clear of both pieces, neither of
+        /// any width.
+        RingTied,
     }
 }
 
