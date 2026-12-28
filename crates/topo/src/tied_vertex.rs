@@ -36,6 +36,13 @@
 //! the decided ones with the record's own ties
 //! (`rest_facts::RecordTies::across`), re-read at every finish.
 //!
+//! **At a vertex inside an edge** ([`ties_at_feet`]). Where a record ties a
+//! vertex inside an edge, the edge has a side each way from the vertex's foot
+//! on it, and each is read against the sides at the vertex's class, and against
+//! those of any other edge the class rests inside. Each runs to the next point
+//! the question cuts the edge at. Tier 3′ keeps the decided ones with the
+//! record's ties (`rest_facts::RecordTies::feet`).
+//!
 //! **At a point inside both edges** ([`read_meeting`]). Where a record ties
 //! two edges that meet inside both and are not shown to cross there, no
 //! vertex holds a tie. The same reading is made of the two sides each way
@@ -523,7 +530,8 @@ pub(crate) fn read_tie<T: Decide>(
 }
 
 /// [`read_tie`] of two sides whose starts stand up to `gap` apart (two
-/// vertices a record ties, [`ties_across`], or the two edges' points at a
+/// vertices a record ties, [`ties_across`], a vertex and its foot on an edge or
+/// two such feet, [`ties_at_feet`], or the two edges' points at a
 /// meeting, [`read_meeting`]): the parting's sagitta stands
 /// only where it is decided the same way less the gap and with it, at each
 /// bound of the arm ([`geom_brep::extent::decide_at_lever_off`]).
@@ -990,8 +998,8 @@ fn close_a_lune<P: Copy>(here: P, far: [P; 2], one: impl Fn(P, P) -> bool) -> bo
 /// sum. A foot's own two ways leave opposite ways and are no pair.
 ///
 /// **A side runs to the next cut**, as the question reads the edge in pieces
-/// ([`crate::clearance::PointTies::cuts`]): the next tied vertex's foot or
-/// meeting on it, or its end, at a vertex of the class as at a foot. Which cut
+/// ([`crate::clearance::PointTies::cut_points`], which both ask): the next tied
+/// vertex's foot or meeting on it, or its end, at a vertex of the class as at a foot. Which cut
 /// is next is decided at the band along the edge ([`TiedVertexRead::Order`]),
 /// and where it is not, no tie is read of that side. An edge two vertices of
 /// one class rest inside is cut there once, at the first one's foot.
@@ -999,7 +1007,7 @@ fn close_a_lune<P: Copy>(here: P, far: [P; 2], one: impl Fn(P, P) -> bool) -> bo
 /// **A lune is not kept** ([`ties_across`]): two sides whose far ends are one
 /// point other than this one. The two ways along a closed edge end at one
 /// vertex. Each is held to its own pair's far ends, so one way may close a
-/// lune with a side and the other not.
+/// lune with a side and the other not ([`close_a_lune`]).
 pub(crate) fn ties_at_feet<T: Decide>(
     body: &Body<T>,
     records: &crate::rest_facts::RecordTies<T>,

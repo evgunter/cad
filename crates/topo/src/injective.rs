@@ -1688,7 +1688,7 @@ fn own_edges(owns: &Owns<EdgeKey>, e: EdgeKey) -> Vec<EdgeKey> {
 }
 
 /// **A tie kept at a vertex of the face, or brought by a record at a point
-/// that is none** ([`crate::TiedVertex`], [`RecordedTies`]),
+/// inside an edge** ([`crate::TiedVertex`], [`RecordedTies`]),
 /// as the question reads it: the two edges leaving the vertex along one
 /// ray, the direction the second stands past the first, and the arm the
 /// parting was decided at. The direction is the whole parting's
@@ -26632,8 +26632,8 @@ fn tangent_side<'a>(
 /// **A face proved on `side` of another's surface, tangent to it at the
 /// vertex `v`, held to the facts kept there** (DESIGN `[topology.tiers]`:
 /// where two leave along a common tangent direction, "tier 3 reads one order
-/// down", "and the side is kept as a fact"): tier 3's, or, at a point a
-/// record ties two edges tangent at, the ones the record's tie brings
+/// down", "and the side is kept as a fact"): tier 3's, and, at a point a
+/// record ties inside an edge, the ones the record's tie brings
 /// ([`RecordedTies`]). Where none is kept, the face is not held.
 ///
 /// The proof reads the sign of the bend and what it concedes, never how far

@@ -207,8 +207,8 @@ impl<T: geom_core::Real> TiedVertex<T> {
 
     /// Whether each of [`Self::sides`] leaves along its edge's parameter, in
     /// their order. At a vertex that is the one that leaves it at its edge's
-    /// start. Where the tie is two edges' that a record ties at a point inside
-    /// both, neither starts there, and it is the side running up the
+    /// start. Where a record ties the point inside a side's edge, that edge
+    /// does not start there, and it is the side running up the
     /// parameter from the point; of such a tie [`Self::sides`] names only
     /// which half of each edge runs that way, and [`Self::horn`] is `None`.
     #[must_use]
