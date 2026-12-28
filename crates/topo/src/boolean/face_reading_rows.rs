@@ -169,8 +169,9 @@ fn a_window_off_the_face_with_its_ball_clear_of_the_boundary_is_no_event() {
 
 /// **A span with a window leaves another record than one with none**: both
 /// meet the face nowhere, and only the first asked whether the face may hold a
-/// window. The caller goes on from which it was (`windowed`), so the record
-/// says it. Red where the question is asked of no window at all.
+/// window. The caller goes on from which it was (`windowed`), so this reading's
+/// record says it (`wall_crossing`'s, which says one thing for both, is
+/// another). Red where the question is asked of no window at all.
 #[test]
 fn a_span_with_no_window_is_not_asked_whether_the_face_holds_one() {
     let (y, face) = wall_face();
