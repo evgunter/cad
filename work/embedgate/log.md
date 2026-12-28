@@ -2976,3 +2976,5 @@ Since main asks an edge's rest at `f64` (PR 10220), bodies that finish on the ga
 2026-12-28 17:03Z **A loft's seam that turns: cause and cure.** A straight strut is stored as a spline, so no plane through lines and no graph over two arcs is offered at the turn. The graph is offered over two shared edges that are pieces of one stored spline, as over two arcs of one circle: ruled local, H, into main (self-touch lane). In scratch it frees the dart, the slanted strut, the kinked loft and six rectangle-to-circle lofts. A second cause stays: a loft wall that comes to a point.
 
 2026-12-28 17:03Z **PR 12037** (a side's sign without the division, thin fillets; M, head 774b8432a3d, main d050351e01e) to the host: its three places are full (12043, 12044, 12037).
+
+2026-12-28 17:10Z **All 96 two-arc unions are embedded on the gate** (b8ae9aee7e3) at 1e-9, 1e-6 and 1e-12; table `gate-b8ae9aee7e3.tsv`. Merge 6's list isn't started: its build was one of five at once; one at a time from now. PR 12037's review runs since 17:04Z.
