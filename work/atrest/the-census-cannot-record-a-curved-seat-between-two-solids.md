@@ -134,3 +134,15 @@ a sentence of DESIGN that the code does not meet, on the first assembly that
 most people make, and it feeds unsound results downstream. P1 is proposed: the
 body itself is right and the reports err on the loud side, which is why not P0.
 Left to ATREST.
+
+## 2026-12-28 — a plane floor builds the curve contact (BOXFINISH)
+
+A slab less a bowl whose sharp rim lies in the slab's top. The bowl is a ball's foot less a cone, or
+less another ball, on the foot's own top. What stood in the bowl comes free as a second solid that
+touches the rest along the rim, and the rim divides a plane face, so `PartsTouch` does not refuse
+it. It builds at the closed form, tier 3 passes, and tier 3′ is undecided. Measured over four
+poles, holed and not, turned and not: 29 such bodies, of which main at 143a3f8b82d builds 17 and
+refuses 12 as a kernel fault
+(`work/boxfinish/a-circle-alone-in-its-loop-is-parted-with-one-edge-left-out.md`). The row
+`a_body_cut_in_two_unites_again::a_slab_less_a_bowl_with_its_rim_in_the_top_builds_at_every_pole`
+does not ask tier 3′ of them, and can when this lands.
