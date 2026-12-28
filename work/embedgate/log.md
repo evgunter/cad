@@ -3232,3 +3232,5 @@ Since main asks an edge's rest at `f64` (PR 10220), bodies that finish on the ga
 2026-12-28 23:46Z **PR 12077:** its first report is in and held until the second is. **Cones:** the ellipse's freeze and 12045's round are late, by a slow cone test at 1e-6 that spends its budget with the change off too.
 
 2026-12-28 23:50Z **PR 12063:** hosted kernel green; `gate ok` red by main's random box-crossing row alone (tracked in GREEN), so it merges by hand after a compile with today's main, with a comment there.
+
+2026-12-28 23:52Z **PR 12071:** its author takes all nine points in one push; the two tongue rows pass, no slower than on main (4,270 and 4,312 s against 4,323 and 4,374). **The wider `wall_row`** has lost its headline body: today's main embeds it without the change at 1e-9. The table is taken again; with no body gained at the three ε, no PR.
