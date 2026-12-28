@@ -415,11 +415,9 @@ pub enum JoinError {
     /// solid it lies on: every witness the role probe holds for either
     /// loop's regions lies on the other solid's boundary or within its
     /// band of it. A crossing's two flanks can both read that way only
-    /// where no face of either offers a point of its interior: a
-    /// curved face, the frontier of
-    /// `work/cleave/the-uncut-shell-witness-reads-no-curved-face-interior`,
-    /// or a planar one none of whose interior candidates certifies
-    /// (`crate::stands`, rung 3) — or where the two solids' faces lie
+    /// where no face of either offers a point of its interior, none of its
+    /// candidates certifying (`crate::stands`, rungs 3 and 4), or where the
+    /// one it offers lies on the other solid too — or where the two solids' faces lie
     /// within the band of each other (a settled in-band coincidence).
     /// No kernel defect.
     SectionLoopUndecided {

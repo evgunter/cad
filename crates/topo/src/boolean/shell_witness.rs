@@ -81,17 +81,15 @@
 //! orientations, no partner covered back — the boolean refuses
 //! [`BooleanError::CoincidentShell`].
 //!
-//! A shell whose faces off the other boundary are all curved reaches
-//! the `On` question too, since the ladder takes an interior witness on
-//! a planar face only: on a curved face its witnesses are the face's
-//! vertices and its edges' midpoints. Such a shell reads `On` where each
-//! of its faces is settled one carrier with a face of the other (by the
-//! glue door's margin, a declaration or the recipe) and every one of
-//! those witnesses lies on the other's boundary. Two faces on one
-//! carrier whose patches differ read `On` only where their edges
-//! coincide as well; where an edge of one leaves the other solid's
-//! boundary, its midpoint sides the shell. Any other such shell refuses
-//! typed.
+//! A shell may reach the `On` question with a face off the other
+//! boundary: one that offers no interior witness, or whose one lies on
+//! that boundary or could not be read against it ([`crate::stands`],
+//! rungs 3 and 4). Such a shell reads `On` where each of its faces is
+//! settled one carrier with a face of the other (by the glue door's
+//! margin, a declaration or the recipe). Two faces on one carrier whose
+//! patches differ read `On` only where their edges coincide as well;
+//! where an edge of one leaves the other solid's boundary, its midpoint
+//! sides the shell. Any other such shell refuses typed.
 
 use geom_core::k_stats;
 use geom_core::{Band, Decide, Tol};
@@ -105,7 +103,7 @@ use crate::face_boxes::Indexed;
 use crate::solid_contain::{
     PointInSolidError, SolidContainment, SolidFaces, point_in_solid_faces, point_in_solid_of,
 };
-use crate::stands::{LadderRefusal, Reading, Route, Strict, Witness, ladder};
+use crate::stands::{LadderRefusal, Reading, Route, Rungs, Strict, Witness, ladder};
 use geom_core::ladder::Ranked;
 
 geom_core::decisions! {
@@ -124,10 +122,11 @@ pub(super) enum Against {
     /// Off it, on this side: a witness of the complex reads it.
     Off(Strict),
     /// No witness found a side, and none was refused. Each point the
-    /// complex offers lies on the boundary; it may offer none (a closed
-    /// curved face), or a face of it none (a curved one, or a flat one where
-    /// no point tried is certified in it: [`crate::stands`]). A point tried
-    /// and left undecided is said beside the answer ([`complex_side`]). So it
+    /// complex offers lies on the boundary; a face of it may offer none of
+    /// its inside, where no point tried is certified in it
+    /// ([`crate::stands`]). A point tried and left undecided, or a curved
+    /// face's that was refused, is said beside the answer
+    /// ([`complex_side`]). So it
     /// is no claim that the complex lies on the boundary: a caller that needs
     /// that asks it ([`on_verdict`]).
     NoSide,
@@ -156,7 +155,7 @@ impl From<LadderRefusal> for BooleanError {
 }
 
 /// What the cell complex `faces` of `body` is to `other`'s boundary, read
-/// off its first decisive witness ([`crate::stands::ladder`]).
+/// off its first decisive witness on `rungs` ([`crate::stands::ladder`]).
 ///
 /// **The premise is the caller's**: the complex crosses no part of the
 /// boundary. Each caller says at its call what proves it, or what refuses
@@ -188,6 +187,7 @@ impl From<LadderRefusal> for BooleanError {
 pub(super) fn complex_side<T: Decide + crate::props::AtRestPolicy>(
     body: &Body<T>,
     faces: &[FaceKey],
+    rungs: Rungs,
     (other, other_operand): (&Indexed<'_, T>, Operand),
     band: Band,
     tol: Tol,
@@ -206,7 +206,7 @@ pub(super) fn complex_side<T: Decide + crate::props::AtRestPolicy>(
         })
     };
     let read = k_stats::asked_bare(ShellWitnessRead::Side, || {
-        match ladder(body, faces, Route::Dropped, band, probe).map_err(Unsided::Refused)? {
+        match ladder(body, faces, (rungs, Route::Dropped), band, probe).map_err(Unsided::Refused)? {
             Reading::Side(side) => Ok(Said(Some(side))),
             Reading::Undecided(t) if t.kept.is_empty() => Ok(Said(None)),
             Reading::Undecided(t) => Err(Unsided::Undecided(t)),
@@ -325,7 +325,7 @@ pub(super) fn shell_verdict<T: Decide + crate::props::AtRestPolicy>(
     // boundaries were found to have no crossing. `setopfinish` asks of a
     // component that met none of those the join cut, and a loop that crosses
     // it inside a face refuses the operation after (module docs).
-    let t = match complex_side(body, faces, (other, operand.other()), band, tol)? {
+    let t = match complex_side(body, faces, Rungs::All, (other, operand.other()), band, tol)? {
         Against::Off(Strict::In) => return Ok(ShellVerdict::Side(SideCode::In)),
         Against::Off(Strict::Out) => return Ok(ShellVerdict::Side(SideCode::Out)),
         Against::NoSide => return on_verdict((shell, operand), faces, other, coincident),
