@@ -220,8 +220,8 @@ impl<T: geom_core::Real> TiedVertex<T> {
 
     /// Whether each of [`Self::sides`] leaves along its edge's parameter, in
     /// their order. At a vertex that is the one that leaves it at its edge's
-    /// start. Where the tie is two edges' that a record ties at a point inside
-    /// both, neither starts there, and it is the side running up the
+    /// start. Where a record ties the point inside a side's edge, that edge
+    /// does not start there, and it is the side running up the
     /// parameter from the point; of such a tie [`Self::sides`] names only
     /// which half of each edge runs that way, and [`Self::horn`] is `None`.
     #[must_use]
@@ -274,6 +274,23 @@ impl<T: geom_core::Real> TiedVertex<T> {
     #[must_use]
     pub fn arm(&self) -> Lever<T> {
         self.arm
+    }
+
+    /// This tie as one between the starts of two other edges, for a row that
+    /// asks only where a tie is read.
+    #[cfg(test)]
+    pub(crate) fn between(mut self, edges: [EdgeKey; 2]) -> Self {
+        self.edges = edges;
+        self.from_start = [true; 2];
+        self
+    }
+
+    /// This tie with its second side on the other side of its first, for a row.
+    #[cfg(test)]
+    pub(crate) fn parting_the_other_way(mut self) -> Self {
+        self.parting = -self.parting;
+        self.parting_dir = -self.parting_dir;
+        self
     }
 
     /// This tie on its body's image under a rigid motion's affine form.
@@ -409,6 +426,11 @@ pub(crate) struct RecordTies<T: geom_core::Real> {
     /// each of the two. The two are one shared vertex to the question, so
     /// it reads both alike.
     pub(crate) across: SecondaryMap<VertexKey, Vec<TiedVertex<T>>>,
+    /// **The same of a vertex of [`Self::on_edges`] and the two ways its edge
+    /// runs from it** ([`crate::tied_vertex::ties_at_feet`]): each tie with the
+    /// vertex's class and which of its sides are pieces of a cut edge, which
+    /// the question names (`clearance::boundary_of`).
+    pub(crate) feet: Vec<crate::tied_vertex::FootTie<T>>,
     /// **Each pair of faces a record ties along a straight line inside
     /// both**: the question reads the two faces' cells across the line by
     /// one sign of their second derivative (`injective::touch_apart`), and
@@ -509,6 +531,8 @@ impl<T: geom_core::Real> RecordTies<T> {
             edge_touches,
             // Of the vertices `vertices` ties, whose faces it names.
             across: _,
+            // Of the vertices and edges `on_edges` ties.
+            feet: _,
         } = self;
         let sides = |e: EdgeKey| {
             let sides = (body.edges.get(e)).and_then(|e| {
@@ -655,6 +679,7 @@ impl<T: geom_core::Real> Default for RecordTies<T> {
             touches: Vec::new(),
             edge_touches: Vec::new(),
             across: SecondaryMap::new(),
+            feet: Vec::new(),
         }
     }
 }
@@ -1266,6 +1291,11 @@ impl<T: geom_core::Real> Tier3Facts<T> {
                 tie.reflected(body, map)?;
             }
         }
+        for foot in &mut records.feet {
+            foot.tie.reflected(body, map)?;
+            // The tie's sides change places.
+            foot.inside.reverse();
+        }
         for (_, facts) in &mut moved.edges_along {
             for fact in facts {
                 fact.reflected(body)?;
@@ -1293,6 +1323,9 @@ impl<T: geom_core::Real> Tier3Facts<T> {
             for tie in ties {
                 tie.turned(map);
             }
+        }
+        for foot in &mut records.feet {
+            foot.tie.turned(map);
         }
         turned
     }
