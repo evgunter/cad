@@ -3226,3 +3226,5 @@ Since main asks an edge's rest at `f64` (PR 10220), bodies that finish on the ga
 2026-12-28 23:41Z **PR 12044 accepted** at 0a9ef4d11a9 (own read; the reviewer's points in): a curved edge's fact certifies and never refuses. Undrafted, merges on the hosted kernel.
 
 2026-12-28 23:43Z **PR 10438's fix approved** by its second reviewer: 0 MAJOR, 0 MINOR, 3 NOTE; ratings 3/5/4. Its lane pushes once, with today's main and the experiment row; then the hosted kernel and the merge, then 10686.
+
+2026-12-28 23:45Z **PR 12071 reviewed twice: approve with fixes both, no MAJOR**, coded blind (10 findings, 4 shared); about 2.4 million cells between the two oracles, none with part of the face left out or on the wrong side. One list sent. A valid pair with a slot narrower than its walls' enclosure splits at every depth on a spline chart, where main certifies it on an unsound ground: an open row. **The gate's time per split:** one cause (`bowed` reads whole spans that no memo holds); the section memo takes a tube from 28 s to 5.8 s on merge 6. **PR 10438** waits for its tenth TORUS-FITTED test besides the merged tree's sets.
