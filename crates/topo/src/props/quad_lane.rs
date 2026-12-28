@@ -2866,11 +2866,11 @@ mod tests {
             );
         }
 
-        /// **An edge's certified length bound cuts its spline once**,
-        /// however many faces and readings ask: a loop edge and its copy
-        /// in a second loop, each read at `Interval` twice, on a clamped
-        /// spline and on a closed one. Red where a read builds a certified
-        /// curve of its own, and where the bound reads the speed's floor.
+        /// **An edge's certified length bound cuts each span of its spline
+        /// once**, however many faces and readings ask: a loop edge and its
+        /// copy in a second loop, each read at `Interval` twice, on a
+        /// clamped spline and on a closed one. Red where a read builds a
+        /// certified curve of its own.
         #[test]
         fn the_faces_of_an_edge_read_one_certified_curve() {
             let points = |n: u32| -> Vec<Point3<f64>> {
@@ -2884,9 +2884,9 @@ mod tests {
             let knots = KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap();
             let arc = geom::NurbsCurve3::new(knots, points(3), vec![1.0; 3]);
             let lap = geom::PeriodicNurbs3::new((0..8).map(f64::from).collect(), points(8), 8.0);
-            for carrier in [
-                Curve3::Nurbs(std::sync::Arc::new(arc.unwrap())),
-                Curve3::Periodic(std::sync::Arc::new(lap.unwrap())),
+            for (carrier, spans) in [
+                (Curve3::Nurbs(std::sync::Arc::new(arc.unwrap())), 1),
+                (Curve3::Periodic(std::sync::Arc::new(lap.unwrap())), 8),
             ] {
                 let kind = carrier.kind();
                 let edge = LoopEdge::hand_built(carrier, 0.0, 1.0, true, 0, 1);
@@ -2896,10 +2896,11 @@ mod tests {
                 };
                 let bound =
                     |e: &LoopEdge<f64>| length_bound(&super::super::certified_edge(e)).unwrap();
-                let (cuts, bounds) = geom::test_support::certified_speed_cuts_by(|| {
+                let (cuts, bounds) = geom::test_support::speed_cuts_by(|| {
                     [&edge, &partner, &edge, &partner].map(bound)
                 });
-                assert_eq!(cuts, 1, "{kind:?}: {bounds:?}");
+                let certified = geom::test_support::SpanCuts { spans, again: 0 };
+                assert_eq!(cuts.certified, certified, "{kind:?}: {bounds:?}");
                 assert!(bounds.iter().all(|&b| b == bounds[0]));
             }
         }

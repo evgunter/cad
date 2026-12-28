@@ -192,3 +192,19 @@ checked, and a bench row holds it.
 20 points: the profile (2), the carry for the per-face checks and the
 face-pair compare with its soundness argument (8), and the grouping with
 its design, names and refusals (10). Split it once the profile is in.
+
+## A curved witness (SECT, 2026-12-24)
+
+A small brick united onto a far planar cap of an earlier result, where it
+touches nothing curved. `--release`, default ε, a throwaway timer on main
+as of PR 10528:
+
+| the earlier result | its own operation | the second one |
+|---|---|---|
+| unit ball ∪ rod off its axis (fitted section curves) | 2.45 s | **1.36 s** |
+| unit ball ∪ brick (circles) | 0.02 s | 0.01 s |
+| unit ball ∪ coaxial rod (circles) | 0.01 s | 0.01 s |
+| torus ∖ brick (spiric ovals) | 0.05 s | 0.03 s |
+
+So one pair of fitted section curves that the operation does not reach costs
+each later operation over a second. (SECT orchestrator)

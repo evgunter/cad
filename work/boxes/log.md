@@ -701,3 +701,4 @@ Dispatched alongside: `cover-carrier-level-piece`'s single FULL review (PR 6631)
   - The fix pass halved the area bound, so a face a thousandth as wide as its ball reads its window too. The bound is new since the reviews. The orchestrator derived it again by hand.
   - The price: whole operations on balls cut at a tilt run about 16% slower. `a-face-cover-is-read-again-for-every-direction` is the recovery, and goes P4 to P2.
   - No P0 or P1 row is left.
+- 2026-12-24 — **`a-line-edges-cover-is-as-wide-as-its-carrier-not-its-ends` is closed by BOXFINISH's PR 10137**: a straight edge's cover is the segment between its vertices. (BOXFINISH)

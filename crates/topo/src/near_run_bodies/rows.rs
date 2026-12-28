@@ -1,12 +1,12 @@
-//! **Closed solids with a face that is narrow beside a shared edge and
-//! wide elsewhere along its line**, each with a control, read through
-//! the verdict door ([`crate::clearance::embedded`]). The file is
-//! compiled once per scalar, under a module that names its `Scalar`
+//! **Closed solids with a face that comes near another beside what the
+//! two share**, each with a control, read through the verdict door
+//! ([`crate::clearance::embedded`]). The file is compiled once per scalar, under a module that names its `Scalar`
 //! (`at_f64`, `at_interval`): the rows are stated at those two scalars
 //! and are generic over none.
 //!
-//! In each body `S` leaves the plate `P` about their shared edge at a
-//! sine of `5e-5` and is cut back to the width `a` over part of that
+//! In the L, the notch and the taper, `S` is narrow beside the edge it
+//! shares with the plate `P` and wide elsewhere along that edge's line.
+//! It leaves the plate `P` about their shared edge at a sine of `5e-5` and is cut back to the width `a` over part of that
 //! edge, so `S`'s boundary first ends `a` from the edge while its far
 //! side stands a metre off. At `a = 2e-7` that first end is `1e-11`
 //! above `P`, inside the band; at `a = 1e-3` it is `5e-8` above, five
@@ -1279,6 +1279,9 @@ fn a_plane_sliver_is_refused_by_its_far_part_by_name() {
         "the sliver lifted at {SCALAR}: {pair:?} / {body:?}"
     );
 }
+
+#[path = "no_lever.rs"]
+mod no_lever;
 
 /// **A box whose top is split in one plane**: `A`, the top `[0,1]²` less
 /// the triangle `B`, `(0,0)`, `(1,0)`, `(½, h)`, which `A` holds by both
