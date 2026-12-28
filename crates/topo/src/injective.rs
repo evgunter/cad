@@ -10246,6 +10246,29 @@ enum EndsAt {
     Near,
 }
 
+/// **Every reading of the vertex `v` in the face's loops, on the copy of the
+/// chart `own` is on**: `own`, one edge's reading of it, and each other edge's end
+/// there, moved to it by whole turns. A loop that comes back to a vertex across a
+/// seam reads it on two lifts, a turn's rounding apart, and a cell may be cut at
+/// either. That they are one place is the key's; how far apart they may be is asked
+/// of their hull, by [`JointEnd::of`].
+fn readings_at(b: &Boundary, v: VertexKey, own: ChartRect, periodic: [bool; 2]) -> ChartRect {
+    let on = |x: Interval, near: (f64, f64), periodic: bool| {
+        span_of(if periodic {
+            wrap(x, geom::mid_param(near.0, near.1))
+        } else {
+            x
+        })
+    };
+    b.edges
+        .iter()
+        .flat_map(|e| e.uses.iter().filter_map(|u| u.image).map(move |i| (e, i)))
+        .flat_map(|(e, image)| e.ends.into_iter().zip(image))
+        .filter(|&(w, _)| w == v)
+        .map(|(_, q)| (on(q.x, own.0, periodic[0]), on(q.y, own.1, periodic[1])))
+        .fold(own, hull_of)
+}
+
 /// **The ranges a line's edges cover together**, `held` the axis the line
 /// holds: each edge from its low end to its high one, each at the bound
 /// `ends` says, a whole turn's image covering everything, and across each
@@ -10269,8 +10292,10 @@ fn line_run(
         EndsAt::Near => None,
     };
     let conceded = |v: VertexKey, end: Point2<Interval>| {
-        let end = (span_of(end.x), span_of(end.y));
-        cut.and_then(|_| JointEnd::of(lines.surface, v, end, lines.band))
+        cut?;
+        let own = (span_of(end.x), span_of(end.y));
+        let joint = |end| JointEnd::of(lines.surface, v, end, lines.band);
+        joint(readings_at(b, v, own, lines.periodic)).or_else(|| joint(own))
     };
     let mut out = Vec::new();
     for &ei in run.as_deref().unwrap_or(edges) {
