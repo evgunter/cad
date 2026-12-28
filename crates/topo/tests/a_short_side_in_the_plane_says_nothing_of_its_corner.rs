@@ -117,7 +117,7 @@ const POSES: [Pose; 5] = [
             [0.0, -0.1],
         ],
         [-3.0, 3.0],
-        [true, false],
+        [true, true],
     ),
 ];
 
@@ -266,6 +266,49 @@ fn a_short_side_along_the_planes_line_is_taken_along_it() {
                 (above - want[0]).abs() < 1e-6 && (below - want[1]).abs() < 1e-6,
                 "turned {turn}, {sign}: {above} and {below}"
             );
+        }
+    }
+}
+
+/// **A side of an inner corner that a slanted plane all but holds builds as the plane
+/// that holds it.** The L's inner side runs a metre from the corner, and its end
+/// stands a part of the band's zero off a plane that leans across it. In the top that
+/// end is farther from the plane's line than from the plane, by the slant. Red where
+/// that distance is asked of a corner over half a turn.
+#[test]
+fn a_side_that_a_slanted_plane_all_but_holds_builds_as_one_that_it_holds() {
+    let tol = Tol::witness();
+    let corners = [
+        [0.0, 0.0],
+        [2.0, 0.0],
+        [2.0, 1.0],
+        [1.0, 1.0],
+        [1.0, 2.0],
+        [0.0, 2.0],
+    ];
+    let body = prism::<f64>(&corners, 1.0);
+    for slant in [20.0_f64, 40.0, 130.0, 155.0] {
+        let (across, up) = (slant.to_radians().sin(), slant.to_radians().cos());
+        for sign in [1.0, -1.0] {
+            let cut = |off: f64| {
+                let normal = Vec3::new(across, off * tol.eps(), up) * sign;
+                let plane = fx::split_plane(Point3::new(1.0, 1.0, 1.0), normal.normalize(), tol);
+                let split = topo::split(&body, &plane, tol);
+                let split = split.unwrap_or_else(|e| panic!("{slant}°, {sign}, {off}: {e:?}"));
+                [volume(&split.above), volume(&split.below)]
+            };
+            let held = cut(0.0);
+            assert!(
+                held.iter().all(|&v| v > 0.1) && (held[0] + held[1] - 3.0).abs() < 1e-9,
+                "{slant}°, {sign}: {held:?}"
+            );
+            for off in [0.3, 0.7, 0.95, -0.95] {
+                let got = cut(off);
+                assert!(
+                    (got[0] - held[0]).abs() < 4.0 * tol.eps() + 1e-9,
+                    "{slant}°, {sign}, {off} of the zero off: {got:?} for {held:?}"
+                );
+            }
         }
     }
 }
