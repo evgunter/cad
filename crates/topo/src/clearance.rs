@@ -4190,10 +4190,12 @@ where
         };
         let (bound, band) = (self.sweep.bound, self.sweep.band);
         let pair = task.pair;
-        // A pair at the depth budget is refused if it is not decided, or
-        // costs one of the splits past it, so only from there on is a
-        // better direction searched ([`apart_by_support`]).
-        // The budget is the walk's, the one its split refuses at.
+        // A better direction is searched ([`apart_by_support`]) only of a
+        // pair split as many times in all as the depth budget: the search
+        // is dear, and an earlier pair is split instead. This counts the
+        // pair's splits. The budget its split refuses at is each cell's own
+        // cuts ([`at_depth_budget`]), so a pair searched here may still be
+        // split many times.
         let budget = pair.depth >= walk.budgets.max_cell_depth;
         // **Off the face, before anything is enclosed.** A cell
         // decided outside its face is a leaf, and the discharge
@@ -8597,11 +8599,11 @@ fn separated_by_support<T: Real>(
 }
 
 /// [`separated_by_support`] over the hulls `ha` and `hb` of what is
-/// read of each cell. With `search`, which the walk sets at the depth
-/// budget, where a pair not decided is refused, a gap the five do not
-/// decide is searched for along a better direction
-/// ([`searched_separation`]); above the budget the pair is split instead,
-/// which is the cheaper of the two there.
+/// read of each cell. With `search`, which the walk sets once a pair has
+/// been split as many times in all as the depth budget, a gap the five do
+/// not decide is searched for along a better direction
+/// ([`searched_separation`]); before that the pair is split instead, which
+/// is the cheaper of the two there.
 fn apart_by_support(
     (x, a, ha): (&Surface<Interval>, Cell, &Hull),
     (y, b, hb): (&Surface<Interval>, Cell, &Hull),
