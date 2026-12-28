@@ -3190,3 +3190,5 @@ Since main asks an edge's rest at `f64` (PR 10220), bodies that finish on the ga
 2026-12-28 22:53Z **PR 12077 (two walls of a loft at the vertex where their seam turns) frozen** at 2404fc19ae2; H, drawn (in the draws), R1 on the host, R2 here. Two of merge 6's three such lofts stay refused by another cause, a wall that comes to a point (P1, filed there). Its lane found nothing wrongly embedded by 12043 in topo's 1,439 injectivity and clearance rows.
 
 2026-12-28 22:54Z **PR 12081 (a wall's corner of two arcs at a tied vertex) frozen** at 3b9b3c088f9: four more of the nine crossing-rim unions embedded, nothing else in the row moves. H; brief written, not drawn yet: it waits for two free review places.
+
+2026-12-28 23:00Z **CUBIC-NET asked on 10438's head** (carry lane, bodies asked directly): the cubic prism itself is embedded at 1e-9 and 1.37e-12, refused at 1e-6; its unions refuse at all three (`Departure` at a vertex; pair budget at 1e-6), so its test stays red on the gate at the union. Row and trace after the rims' reader. The sliver drum's `Floor` is on main too (bigger side, 25 splits): with the torus-meridian lane.
