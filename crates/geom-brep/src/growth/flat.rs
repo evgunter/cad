@@ -857,6 +857,11 @@ mod rows {
             extent: 10.0,
             size: Interval::point(7.0),
             band: Band::linear(Tol::witness()).unwrap(),
+            along: super::super::region::Along {
+                from: lift(near),
+                toward: lift(near),
+                to: None,
+            },
         };
         let cell = Cell::new(&run.pair, e, run.turn, 0.1, (0.0, 0.0)).unwrap();
         let feet = Feet::new(&run, &cell, (0.0, 0.0));

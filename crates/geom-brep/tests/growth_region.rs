@@ -3,7 +3,7 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use std::f64::consts::{FRAC_1_SQRT_2, FRAC_PI_4, SQRT_2, TAU};
+use std::f64::consts::{FRAC_1_SQRT_2, SQRT_2, TAU};
 
 use geom::Surface;
 use geom_brep::SurfaceSide;
@@ -129,10 +129,10 @@ fn a_point_reads_past_the_trim_only_where_it_is() {
 #[test]
 fn a_ball_past_a_cones_apex_is_in_the_region() {
     let (x, z) = (Vec3::new(1.0, 0.0, 0.0), Vec3::new(0.0, 0.0, 1.0));
-    let cone = Surface::Cone {
-        frame: geom::Frame::new(Point3::origin(), z, x),
-        half_angle: geom::HalfAngle::fixture(FRAC_PI_4),
-    };
+    let cone = Surface::Cone(geom::Cone::at_apex(
+        geom::Frame::new(Point3::origin(), z, x),
+        geom::ConeSlope::fixture(1.0),
+    ));
     let plane = Surface::Plane {
         frame: geom::Frame::new(Point3::new(0.0, 0.0, 1.0), z, x),
     };

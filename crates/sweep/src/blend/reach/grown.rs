@@ -48,6 +48,11 @@
 //! another band says whether more work might have cleared it, as the exact
 //! reach's does ([`Stop`](super::Stop)).
 //!
+//! **It is read on the value channel** ([`Real::Value`]): it ends in
+//! selections, and a box's corners are places ([`box_corner`]). A face's
+//! cover is the body's own, so its nearest is asked at the body's scalar and
+//! read down.
+//!
 //! *Not yet*: an open run, and a chain that changes its supports, whose
 //! bands each meet the next one's supports, refuse as a bound; a chamfer's
 //! band has no region to read (`Growth::region`) and refuses; a band read in
@@ -59,9 +64,10 @@
 use geom::Surface;
 use geom_brep::Convexity;
 use geom_brep::growth::{Growth, Piece, Region, Stretch};
-use geom_core::k_stats::TestSite;
+use geom_core::k_stats::{CandidateRead, TestSite, mark_search, try_candidate};
+use geom_core::scalar_map::MapScalar;
 use geom_core::work::{Allowed, Cap, Counted};
-use geom_core::{Band, Bounds, Interval, Margin, Point3, Sign, Vec3};
+use geom_core::{Band, Bounds, BracketHalf, Decide, Interval, Margin, Point3, Real, Sign, Vec3};
 use topo::{Body, EdgeKey, EntityId, FaceBoxes, FaceKey, VertexKey};
 
 use super::super::battery::ball_side;
@@ -71,8 +77,9 @@ use super::super::surgery::{ring_clearance, unbuilt_geometry, unresolved, unwalk
 use super::super::trihedron::faces_of;
 use super::super::{BlendDecision, BlendError, BlendSite, classify};
 use super::{
-    CELL_BUDGET, Cell, Cleared, FACE_CELL_FINE, Reading, STRIP_FACES, Unclear, carrier_of,
-    certified_hi, clearance, fine, off_surface, surface_key, surface_of, uncertified,
+    CELL_BUDGET, Cell, Cleared, Corners, FACE_CELL_FINE, Reading, STRIP_BANDS, STRIP_FACES,
+    Unclear, box_corner, carrier_value, certified_hi, clearance, fine, off_surface, surface_key,
+    surface_of, uncertified,
 };
 
 const PAST_THE_TRIM: TestSite = TestSite::new(
@@ -217,31 +224,23 @@ const MOST: f64 = 128.0;
 
 /// The corners of a piece's box; poison, which nothing clears, where it
 /// has none.
-fn corners(x: Point3<Interval>) -> Bounding {
+fn corners(x: Point3<Interval>) -> Corners {
     let ends = [x.x, x.y, x.z].map(|x| x.ends().map_or((f64::NAN, f64::NAN), |e| (e.lo(), e.hi())));
     (ends.map(|e| e.0), ends.map(|e| e.1))
 }
 
 /// How far two boxes are apart along the axis they are furthest apart on:
 /// at most the distance between them.
-fn apart<T: geom_core::Decide>(a: &Bounding, b: &Bounding) -> T {
-    let to = |x: f64| {
-        // from_computed: owed(a-place-read-inside-a-reading-held-at-t-needs-the-reading-on-the-value-channel) — apart:
-        //   a box corner read at T
-        T::from_computed(x)
-    };
-    (0..3)
-        .map(|k| (to(a.0[k]) - to(b.1[k])).max(to(b.0[k]) - to(a.1[k])))
-        .reduce(|m, g| m.max(g))
-        .unwrap_or_else(T::zero)
+fn apart<T: Real>(a: &Corners, b: &Corners) -> T {
+    let [alo, ahi, blo, bhi] = [a.0, a.1, b.0, b.1].map(box_corner::<T>);
+    let (p, q) = (alo - bhi, blo - ahi);
+    (p.x.max(q.x)).max(p.y.max(q.y)).max(p.z.max(q.z))
 }
-
-type Bounding = ([f64; 3], [f64; 3]);
 
 /// **A run of a region's pieces**, halved down to each piece, with a box
 /// about it, so that what is far from all of them is cleared in one read.
 struct Run {
-    hull: Bounding,
+    hull: Corners,
     pieces: usize,
     of: Of,
 }
@@ -297,7 +296,7 @@ enum Part<'a> {
 }
 
 impl<'a> Part<'a> {
-    fn hull(&self, region: &Region) -> Bounding {
+    fn hull(&self, region: &Region) -> Corners {
         match self {
             Self::Run(run) => run.hull,
             Self::Cut(piece) => corners(region.hold(piece)),
@@ -320,7 +319,7 @@ impl<'a> Part<'a> {
 }
 
 /// The box about two; poison, which nothing clears, where either is.
-fn about(a: &Bounding, b: &Bounding) -> Bounding {
+fn about(a: &Corners, b: &Corners) -> Corners {
     let pick = |x: f64, y: f64, y_out: bool| {
         if y_out || y.is_nan() { y } else { x }
     };
@@ -334,9 +333,9 @@ fn about(a: &Bounding, b: &Bounding) -> Bounding {
 /// distance over a cell.
 // bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: the reach
 // meter, deciding only the meter's own question
-fn least_gap<'a, T: geom_core::Decide + Bounds>(
+fn least_gap<'a, T: Decide<Value = T> + Bounds>(
     swept: Swept<'a>,
-    gap: impl Fn(&Bounding, &Cell<T>) -> T + 'a,
+    gap: impl Fn(&Corners, &Cell<T>) -> T + 'a,
     band: Band,
 ) -> Cleared<'a, T> {
     let Swept { region, run } = swept;
@@ -374,7 +373,7 @@ fn reading<T: Copy, P>(gap: T, width: f64, halves: [P; 2]) -> Reading<T, P> {
 /// stretch that leaves the strip and comes back.
 // bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: the reach
 // meter, deciding only the meter's own question
-fn beside_the_trim<T: geom_brep::ScalarLanes + Bounds>(
+fn beside_the_trim<T: Decide<Value = T> + Bounds>(
     region: &Region,
     support: usize,
     (carrier, window): (&geom::Curve3<T>, (T, T)),
@@ -440,11 +439,14 @@ fn beside_the_trim<T: geom_brep::ScalarLanes + Bounds>(
 /// against every edge of them but the run's.
 // bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: the reach
 // meter, deciding only the meter's own question
-fn strips<T: geom_brep::ScalarLanes + Bounds>(
+fn strips<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     b: &GrownBand<'_>,
     band: Band,
-) -> Result<(), BlendError> {
+) -> Result<(), BlendError>
+where
+    T::Value: Bounds,
+{
     let region = b.region;
     let mut on_the_run: Vec<VertexKey> = Vec::new();
     for &e in &b.edges {
@@ -464,8 +466,8 @@ fn strips<T: geom_brep::ScalarLanes + Bounds>(
             let f = body
                 .face(face)
                 .ok_or_else(|| unresolved(EntityId::Face(face), "a band's support"))?;
-            let read = |gap: &dyn Fn(&Cell<T>) -> T| {
-                let clear = least_gap(strip, |_: &Bounding, cell: &Cell<T>| gap(cell), band);
+            let read = |gap: &dyn Fn(&Cell<T::Value>) -> T::Value| {
+                let clear = least_gap(strip, |_: &Corners, cell: &Cell<_>| gap(cell), band);
                 let bound = or_a_bound(clear.bound, band);
                 ring_clearance(face, b.convexity, bound, true, band)
             };
@@ -473,7 +475,7 @@ fn strips<T: geom_brep::ScalarLanes + Bounds>(
                 let first = match l.boundary {
                     topo::LoopBoundary::Cycle { first } => first,
                     topo::LoopBoundary::Empty { vertex } => {
-                        let p = super::point_of(body, vertex)?;
+                        let p = super::point_value(body, vertex)?;
                         read(&|cell| super::nearest(p, cell))?;
                         continue;
                     }
@@ -490,7 +492,7 @@ fn strips<T: geom_brep::ScalarLanes + Bounds>(
                         continue;
                     }
                     seen.push(edge);
-                    let (carrier, t0, t1) = carrier_of(body, edge)?;
+                    let (carrier, t0, t1) = carrier_value(body, edge)?;
                     let across = faces_of(body, edge)?;
                     let cut = across.iter().all(|f| faces.contains(f));
                     let (v0, v1) = body
@@ -503,7 +505,7 @@ fn strips<T: geom_brep::ScalarLanes + Bounds>(
                         let cover = carrier.cover_over(geom::cover::ParamWindow::new(a, b)).ok();
                         read(&|cell| {
                             cover.as_ref().map_or_else(
-                                || T::zero() - cell.lever,
+                                || T::Value::zero() - cell.lever,
                                 |c| {
                                     c.distance_range(&geom::cover::Site::Point(cell.c)).0
                                         - cell.lever
@@ -524,7 +526,7 @@ fn strips<T: geom_brep::ScalarLanes + Bounds>(
 /// the bound came.
 // bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: the reach
 // meter, deciding only the meter's own question
-fn or_a_bound<T: geom_core::Decide + Bounds>(bound: T, band: Band) -> T {
+fn or_a_bound<T: Decide<Value = T> + Bounds>(bound: T, band: Band) -> T {
     if super::sure(super::CELL_CLEAR, bound, band) {
         return bound;
     }
@@ -532,26 +534,28 @@ fn or_a_bound<T: geom_core::Decide + Bounds>(bound: T, band: Band) -> T {
     bound.min(-(width + width))
 }
 
-/// A region's distance from `at`, from below, joins the request's verdict.
+/// A region's distance from `at`, from below, joins the request's verdict,
+/// and is clear or left unread there.
 // bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: the reach
 // meter, deciding only the meter's own question
-fn settle<T: geom_core::Decide + Bounds>(
+fn settle<T: Decide<Value = T> + Bounds>(
     unclear: &mut Unclear<T>,
     clear: Cleared<'_, T>,
     (at, chain): (EntityId, Convexity),
     band: Band,
-) -> Result<(), BlendError> {
+) -> Result<CandidateRead, BlendError> {
     let reached = clear.bound;
     let bound = or_a_bound(reached, band);
     let margin = Margin::of(bound);
     let sign = classify(BlendSite::Chain, BlendDecision::FaceClearance, margin, band)?;
-    if sign != Sign::Positive {
-        let out = unclear.told(clear.open);
-        // Out of work, what is told is where the work stopped.
-        let told = if out.is_some() { reached } else { bound };
-        unclear.bound(bound, uncertified(told, sign, out, (at, chain), band));
+    if sign == Sign::Positive {
+        return Ok(CandidateRead::Clear);
     }
-    Ok(())
+    let out = unclear.told(clear.open);
+    // Out of work, what is told is where the work stopped.
+    let told = if out.is_some() { reached } else { bound };
+    unclear.bound(bound, uncertified(told, sign, out, (at, chain), band));
+    Ok(CandidateRead::Unread)
 }
 
 /// **Every band of a request against the rest of the body** (module docs),
@@ -573,6 +577,43 @@ pub fn grown_reach<T: geom_brep::ScalarLanes + Bounds>(
     bands: &[GrownBand<'_>],
     band: Band,
 ) -> Result<(), BlendError> {
+    T::on_value(BandReadings {
+        body,
+        boxes: FaceBoxes::of(body, band),
+        bands,
+        band,
+    })
+}
+
+/// [`grown_reach`]'s readings, on the value channel (module docs).
+struct BandReadings<'a, T: Real> {
+    body: &'a Body<T>,
+    boxes: FaceBoxes,
+    bands: &'a [GrownBand<'a>],
+    band: Band,
+}
+
+impl<T: geom_brep::ScalarLanes> BracketHalf<T::Value> for BandReadings<'_, T> {
+    type Out = Result<(), BlendError>;
+
+    fn run(self) -> Self::Out
+    where
+        T::Value: Bounds,
+    {
+        read_bands((self.body, &self.boxes), self.bands, self.band)
+    }
+}
+
+// bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: the reach
+// meter, deciding only the meter's own question, on the value channel of `grown_reach`'s scalar
+fn read_bands<T: geom_brep::ScalarLanes>(
+    (body, boxes): (&Body<T>, &FaceBoxes),
+    bands: &[GrownBand<'_>],
+    band: Band,
+) -> Result<(), BlendError>
+where
+    T::Value: Bounds,
+{
     for b in bands {
         strips(body, b, band)?;
     }
@@ -589,7 +630,6 @@ pub fn grown_reach<T: geom_brep::ScalarLanes + Bounds>(
             run,
         })
         .collect();
-    let boxes = FaceBoxes::of(body, band);
     for (k, (b, &mine)) in bands.iter().zip(&swept).enumerate() {
         // The support surfaces left out whole (module docs).
         let mut whole = Vec::new();
@@ -603,15 +643,18 @@ pub fn grown_reach<T: geom_brep::ScalarLanes + Bounds>(
                 || whole.contains(&surface_key(body, face)?))
         };
         faces(
-            (body, &boxes),
-            mine,
+            (body, boxes),
+            (k, mine),
             &left_out,
             (&mut unclear, b.convexity),
             band,
         )?;
-        for (other, &theirs) in bands.iter().zip(&swept).skip(k + 1) {
-            let clear = regions_gap(mine, theirs, band);
-            settle(&mut unclear, clear, (other.at(), b.convexity), band)?;
+        mark_search(STRIP_BANDS);
+        for (at_other, (other, &theirs)) in bands.iter().zip(&swept).enumerate().skip(k + 1) {
+            try_candidate(STRIP_BANDS, [k, at_other], || {
+                let clear = regions_gap::<T::Value>(mine, theirs, band);
+                settle(&mut unclear, clear, (other.at(), b.convexity), band).map(|read| (read, ()))
+            })?;
         }
     }
     unclear.verdict().map(|_| ())
@@ -629,14 +672,17 @@ pub fn region_reach<T: geom_brep::ScalarLanes + Bounds>(
     body: &Body<T>,
     region: &Region,
     band: Band,
-) -> Result<(), BlendError> {
+) -> Result<(), BlendError>
+where
+    T::Value: Bounds,
+{
     let Some(run) = Run::of(region, &region.pieces()) else {
         unreachable!("a growth goes up by at least one cell")
     };
     let mut unclear = Unclear::new();
     faces(
         (body, &FaceBoxes::of(body, band)),
-        Swept { region, run: &run },
+        (0, Swept { region, run: &run }),
         &|_| Ok(false),
         (&mut unclear, Convexity::Convex),
         band,
@@ -644,23 +690,30 @@ pub fn region_reach<T: geom_brep::ScalarLanes + Bounds>(
     unclear.verdict().map(|_| ())
 }
 
-/// A region against every face of a body that is not `left_out`.
+/// The region of the `k`th band against every face of a body that is not
+/// `left_out`.
 // bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: the reach
 // meter, deciding only the meter's own question
-fn faces<T: geom_brep::ScalarLanes + Bounds>(
+fn faces<T: geom_brep::ScalarLanes>(
     (body, boxes): (&Body<T>, &FaceBoxes),
-    swept: Swept<'_>,
+    (k, swept): (usize, Swept<'_>),
     left_out: &dyn Fn(FaceKey) -> Result<bool, BlendError>,
-    (unclear, chain): (&mut Unclear<T>, Convexity),
+    (unclear, chain): (&mut Unclear<T::Value>, Convexity),
     band: Band,
-) -> Result<(), BlendError> {
+) -> Result<(), BlendError>
+where
+    T::Value: Bounds,
+{
     // A face whose box misses the region's own is clear of it, and is not read.
     let (lo, hi) = swept.run.hull;
-    for (face, fbox) in boxes.meeting(STRIP_FACES, lo, hi) {
+    for (at_face, face, fbox) in boxes.meeting(STRIP_FACES, lo, hi) {
         if left_out(face)? {
             continue;
         }
-        read_face(body, swept, (face, fbox), (unclear, chain), band)?;
+        try_candidate(STRIP_FACES, [k, at_face], || {
+            read_face(body, swept, (face, fbox), (&mut *unclear, chain), band)
+                .map(|read| (read, ()))
+        })?;
     }
     Ok(())
 }
@@ -681,25 +734,31 @@ fn spoken_for<T: geom_core::Real>(s: &Surface<T>) -> bool {
 /// far its surface is, and how far its cover is.
 // bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: the reach
 // meter, deciding only the meter's own question
-fn read_face<T: geom_brep::ScalarLanes + Bounds>(
+fn read_face<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     swept: Swept<'_>,
     (face, fbox): (FaceKey, topo::FaceBox),
-    (unclear, chain): (&mut Unclear<T>, Convexity),
+    (unclear, chain): (&mut Unclear<T::Value>, Convexity),
     band: Band,
-) -> Result<(), BlendError> {
-    let surface = surface_of(body, face)?;
+) -> Result<CandidateRead, BlendError>
+where
+    T::Value: Bounds,
+{
+    let surface = surface_of(body, face)?.projected();
     // cover-reader: refuses — a face against a band's region: a looser cover stands nearer and refuses as a bound
     let cover = topo::face_cover(body, face, band).ok();
-    let gap = |hull: &Bounding, cell: &Cell<T>| {
-        let boxed: T = apart(hull, &(fbox.0, fbox.1));
+    let gap = |hull: &Corners, cell: &Cell<T::Value>| {
+        let boxed: T::Value = apart(hull, &fbox);
         let near = off_surface(&surface, cell).map_or(boxed, |off| off.max(boxed));
         if super::sure(super::CELL_CLEAR, near, band) {
             return near;
         }
         cover.as_ref().map_or(near, |c| {
+            // The cell's centre, at the body's scalar.
+            let (lo, hi) = (box_corner::<T>(hull.0), box_corner(hull.1));
+            let at = geom::cover::Site::Point(lo + (hi - lo) / T::from_f64(2.0));
             // cover-reader: refuses — as above
-            let from = topo::face_nearest(body, face, c, &geom::cover::Site::Point(cell.c), band);
+            let from = topo::face_nearest(body, face, c, &at, band).without_tangent();
             near.max(from - cell.lever)
         })
     };
@@ -711,12 +770,12 @@ fn read_face<T: geom_brep::ScalarLanes + Bounds>(
 /// their pieces, the longer of a pair halved.
 // bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: the reach
 // meter, deciding only the meter's own question
-fn regions_gap<'a, T: geom_brep::ScalarLanes + Bounds>(
+fn regions_gap<'a, T: Decide<Value = T> + Bounds>(
     a: Swept<'a>,
     b: Swept<'a>,
     band: Band,
 ) -> Cleared<'a, T> {
-    let long = |x: &Bounding| (0..3).map(|k| x.1[k] - x.0[k]).fold(0.0, f64::max);
+    let long = |x: &Corners| (0..3).map(|k| x.1[k] - x.0[k]).fold(0.0, f64::max);
     let read = move |(p, q): &(Part<'a>, Part<'a>)| {
         let (x, y) = (p.hull(a.region), q.hull(b.region));
         let halves = if long(&y) > long(&x) {
