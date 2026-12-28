@@ -6160,7 +6160,7 @@ pub(super) fn material_beside<T: crate::props::AtRestPolicy>(
                 cone.one_side_of_all(probe, band)
                     .map_or_else(|| cone.reads_tied(probe, &[], band), Ok)
             },
-            Result::is_ok,
+            |_| false,
         );
         match read {
             Ok(Material::In) => Ok(Holds(Some(Strict::In))),
