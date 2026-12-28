@@ -3178,3 +3178,5 @@ Since main asks an edge's rest at `f64` (PR 10220), bodies that finish on the ga
 2026-12-28 22:27Z **PR 12067: both reviews in, APPROVE-WITH-FIXES** (0/4/3 and 2/3/3); no crossing passes. The tie reaches less than it says: a circle's edge that ends a touch line on a planar face. A rod leaned on a plate at one point and any touch on a cylinder's face still refuse; rows and corrected text asked for. Coded (byte in the draws), joint list of ten sent; one push, my own read, then the gate.
 
 2026-12-28 22:38Z **PR 10438 answered** at dad0413f21a: 36 bodies freed at 1e-9 (28 at 1e-6), none lost of 33, 15,799 fast tests at each ε. To its second reviewer on the host, with 12059's near-side hole named as a thing to aim at.
+
+2026-12-28 22:46Z **The tube across its wrap edge: the gate's own cost.** Main with 12036 takes 301 splits in 3.3 s, merge 6 the same 301 in 27 to 30 s (other box, debug assertions on). Cost lane profiles that solid on merge 6 next, beside the memo's runs. **The memo** on main so far: 443 to 70 s, 193 to 78 s, 42 to 30 s, same verdicts and splits per solid.
