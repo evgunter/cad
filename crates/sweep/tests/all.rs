@@ -59,6 +59,8 @@ mod reversal_contract;
 mod revolve_common;
 mod seam_region_common;
 
+#[path = "a_ball_and_a_ring_cross_a_leaned_post.rs"]
+mod a_ball_and_a_ring_cross_a_leaned_post;
 #[path = "a_ball_and_rod_boolean_reads_what_its_doors_keep.rs"]
 mod a_ball_and_rod_boolean_reads_what_its_doors_keep;
 #[path = "a_ball_beside_a_lemon_unites.rs"]
@@ -371,6 +373,8 @@ mod a_rod_crossing_a_cones_side_at_a_tangency;
 mod a_rod_down_the_donuts_tube_answers_its_chord_integral;
 #[path = "a_rod_unions_with_what_ends_on_its_rim.rs"]
 mod a_rod_unions_with_what_ends_on_its_rim;
+#[path = "a_round_drill_crosses_a_leaned_post.rs"]
+mod a_round_drill_crosses_a_leaned_post;
 #[path = "a_round_edge_clear_of_a_leaned_wall_combines.rs"]
 mod a_round_edge_clear_of_a_leaned_wall_combines;
 #[path = "a_round_ellipse_sweeps_as_a_circle.rs"]
@@ -1967,6 +1971,8 @@ mod a_ball_with_no_room_at_its_rim_refuses_typed;
 mod a_booleans_searches_name_what_stands;
 #[path = "a_boxed_plates_volume_holds_every_members_exact_volume.rs"]
 mod a_boxed_plates_volume_holds_every_members_exact_volume;
+#[path = "a_corner_past_a_grooves_middle_keeps_its_side.rs"]
+mod a_corner_past_a_grooves_middle_keeps_its_side;
 #[path = "a_curved_pinned_wall_cut_at_its_rim_holds_its_volume.rs"]
 mod a_curved_pinned_wall_cut_at_its_rim_holds_its_volume;
 #[path = "a_cut_spheroids_body_is_measured.rs"]
@@ -2001,6 +2007,8 @@ mod a_rods_wall_at_a_node_is_read_as_a_notch;
 mod a_seam_that_turns_is_two_edges;
 #[path = "a_slid_extrude_is_its_prism.rs"]
 mod a_slid_extrude_is_its_prism;
+#[path = "a_spline_on_a_leaned_wall_bounds_its_faces.rs"]
+mod a_spline_on_a_leaned_wall_bounds_its_faces;
 #[path = "a_station_frame_is_minted_to_its_floor.rs"]
 mod a_station_frame_is_minted_to_its_floor;
 #[path = "a_wrap_is_held_to_a_minkowski_oracle.rs"]
@@ -2043,6 +2051,8 @@ mod two_curved_rims_tangent_at_a_vertex_alone;
 mod two_faces_on_carriers_that_touch_glue_only_where_they_meet;
 #[path = "two_like_rods_record_over_a_box_as_their_members_do.rs"]
 mod two_like_rods_record_over_a_box_as_their_members_do;
+#[path = "two_walls_leaned_one_way_combine.rs"]
+mod two_walls_leaned_one_way_combine;
 #[path = "walls_of_one_solid_that_cross.rs"]
 mod walls_of_one_solid_that_cross;
 

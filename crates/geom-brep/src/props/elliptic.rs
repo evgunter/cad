@@ -9,12 +9,14 @@
 //! formulas are the circular cylinder's (`super::curved`), with `a·b` for
 //! `R²` and the eccentric anomaly for the azimuth.
 //!
-//! **Every edge is exact on the chart.** A plane section of the wall, the
+//! **Every edge read here is exact on the chart**, and a face with another
+//! kind of edge, a spline's, a spiric's or a conic's that lies along the wall
+//! and climbs it, is the quadrature lane's ([`PropsError::Unimplemented`]). A plane section of the wall, the
 //! ellipses and the circles among them, runs `u` at `±1` of its own
 //! parameter, and its height is `h + P·cos u + Q·sin u`
-//! ([`crate::pcurve_cache::section_arc`] shows that the edge follows that
-//! form over its own span, and gives the form measured here); a ruling
-//! holds `u`. So `∮ F(v) du` over the boundary is elementary for the flux,
+//! ([`crate::pcurve_cache::wall_conic`] shows that the edge follows such a
+//! form over its own span, and gives the one measured here, turned from the
+//! edge's start); a ruling holds `u`. So `∮ F(v) du` over the boundary is elementary for the flux,
 //! which is linear in `v`, and an oblique cut needs no quadrature.
 //!
 //! **The area is not elementary.** `dA = w(u) du dv` with `w` the section's
@@ -33,7 +35,7 @@ use super::curved::{
 };
 use super::{FaceContribution, LoopEdge, PropsCheck, PropsError};
 use crate::pcurve_cache::{
-    IncidenceRead, Pcurve, PcurveCertifyError, chart_pcurve_over, section_arc,
+    IncidenceRead, Pcurve, PcurveCertifyError, SectionArc, WallConic, chart_pcurve_over, wall_conic,
 };
 use crate::recourse::RefusedArm;
 
@@ -159,17 +161,22 @@ fn boundary<T: Decide>(
         let (mut area, mut length) = (T::zero(), T::zero());
         let mut turns = Vec::with_capacity(edges.len());
         for e in edges.iter() {
+            // A ruling or a plane section, by its kind: any other curve has a
+            // projected image too, and the quadrature reads it.
+            if e.carrier.conic().is_none() && !matches!(e.carrier, Curve3::Line(_)) {
+                return Err(PropsError::Unimplemented);
+            }
             let (start, end) = e.traversal_ends();
             let arms = (wall.arm(start), wall.arm(end));
             let lever = wall.section.greatest();
             let Some(conic) = e.carrier.conic() else {
                 let image = chart_pcurve_over(&e.carrier, e.t0, e.t1, surface, band)
                     .map_err(|refusal| refused(&refusal))?;
-                let Pcurve::Harmonic { .. } = image else {
+                if !matches!(image, Pcurve::Harmonic { .. } | Pcurve::Projected(_)) {
                     return Err(PropsError::NotIsoRectangle {
                         what: "an elliptic cylinder's edge with no closed image",
                     });
-                };
+                }
                 length = length + (end - start).norm();
                 turns.push([EdgeTurn::short(axis, arms.0, arms.1, lever)]);
                 continue;
@@ -178,9 +185,17 @@ fn boundary<T: Decide>(
                 Curve3::Circle(circle) => require_rim_span(e, circle.radius(), band)?,
                 _ => require_ellipse_span(e, band, |what| PropsError::SpanUncertified { what })?,
             };
-            let read_section = section_arc(&e.carrier, (e.t0, e.t1, e.forward), surface, band)
+            let read = wall_conic(&e.carrier, (e.t0, e.t1, e.forward), surface, band)
                 .map_err(|refusal| refused(&refusal))?;
-            let turn = read_section.turn;
+            let (turn, level, climb) = match read {
+                WallConic::Section(SectionArc { turn, level, climb }) => (turn, level, climb),
+                // Its height is its start's to within the band, and on the
+                // wall it is far short of half a turn: it turns the short way
+                // between its ends.
+                WallConic::Level => (turn_about(axis, arms.0, arms.1), T::zero(), T::zero()),
+                // Its height is no function of its anomaly: the quadrature's.
+                WallConic::Along => return Err(PropsError::Unimplemented),
+            };
             // The stored turn carried to the ends' own directions about
             // the axis, which the certificate above holds within ε of it.
             let read = EdgeTurn::new(turn, turn_arms(axis, arms.0, arms.1), lever);
@@ -189,7 +204,6 @@ fn boundary<T: Decide>(
             // up the axis enters, and turned onto the wall's own axes.
             let ends = [wall.unit(start), wall.unit(end)];
             let (c, s) = ends[0];
-            let (level, climb) = (read_section.level, read_section.climb);
             let (cos, sin) = (level * c - climb * s, level * s + climb * c);
             let height = Height {
                 rise: rise_of(start) - level,

@@ -4614,3 +4614,14 @@ SCALAR's lanes or check-ins runs. The numbers are the handover's.
   other at 55 for want of it. No verdict. They run again one at a time.
 - **On a yes to PR 11000**: `a-reached-cap-has-no-typed-refusal-of-its-own` is dispatched
   with that text, and the row of the stop inside an operation goes up from P2 (DOCTAIL's).
+
+## 2026-12-28 03:45Z: `cut_cylinder` passes, given two and three hours
+
+- **Both rows pass** on hosted probes, each alone (7,341 s and 11,214 s, about 28 GiB
+  each): the lanes record alike on this body, and main's red is its cost. The figures are
+  on GREEN's row (`main-red-cut-cylinders-two-zero-width-rows-run-past-half-an-hour`),
+  whose the cost is. The runs in this session's container gave no verdict.
+- **PR 11000 has no answer yet**, and every other open P1 here still waits on
+  `the-at-rest-gate-certifies-embedding` or
+  `a-sensitivity-request-is-one-gated-build-and-the-record-goes`. Nothing P0 or P1 is
+  left to dispatch until one of the three moves.
