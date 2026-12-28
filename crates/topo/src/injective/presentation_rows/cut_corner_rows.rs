@@ -439,7 +439,9 @@ fn parting_grants(
 ) -> usize {
     planes_through(x, y, near, qx, qy)
         .into_iter()
-        .filter(|sep| read_apart(qx, qy, sep.clone(), [None; 2], band()))
+        .filter(|sep| {
+            read_apart(qx, qy, sep.clone(), Spread::default(), band()).is_some_and(OneSpread::parts)
+        })
         .map(|(psi, on)| {
             let at_p = mid(psi.value(origin() + v3(p)).unwrap() / psi.gradient_norm());
             for (q, other) in [(qx, qy), (qy, qx)] {
