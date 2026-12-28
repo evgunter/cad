@@ -51,6 +51,10 @@ pub fn anchor() -> usize {
 /// Adds `n` to a leaf counter.
 #[inline]
 pub fn leaf(k: usize, n: usize) {
+    #[cfg(step_ops)]
+    if k == DECIDE {
+        interval_transcendentals::steps::tick(2 * n as i64);
+    }
     #[cfg(not(step_none))]
     let _ = LEAF.try_with(|c| c[k].set(c[k].get().wrapping_add(n as u64)));
 }
@@ -367,7 +371,12 @@ pub const WAYS: usize = 8;
 
 fn dir() -> Option<&'static str> {
     static D: OnceLock<Option<String>> = OnceLock::new();
-    D.get_or_init(|| std::env::var("STEP_LOG").ok()).as_deref()
+    D.get_or_init(|| {
+        #[cfg(step_ops)]
+        stacks::arm();
+        std::env::var("STEP_LOG").ok()
+    })
+    .as_deref()
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
@@ -874,4 +883,74 @@ where
     use rayon::iter::ParallelIterator as _;
     let items: Vec<P::Item> = items.into_par_iter().collect();
     items.into_iter().map(run).collect()
+}
+
+/// **Samples of the stack, one in so many units** (`STEP_STACK=<units>`): the
+/// return addresses, by the outermost question and the innermost one.
+#[cfg(step_ops)]
+mod stacks {
+    use super::*;
+    thread_local! {
+        static S: RefCell<Seen> = RefCell::new(Seen(HashMap::new()));
+    }
+    type Key = (Option<Name>, Option<Name>, Option<Name>, Vec<usize>);
+    struct Seen(HashMap<Key, u64>);
+    impl Drop for Seen {
+        fn drop(&mut self) {
+            write(&self.0);
+        }
+    }
+    fn write(seen: &HashMap<Key, u64>) {
+        static N: AtomicU32 = AtomicU32::new(0);
+        let Some(d) = dir() else { return };
+        if seen.is_empty() {
+            return;
+        }
+        let n = N.fetch_add(1, Ordering::Relaxed);
+        let maps = std::fs::read_to_string("/proc/self/maps").unwrap_or_default();
+        let base = maps.split('-').next().and_then(|x| usize::from_str_radix(x, 16).ok()).unwrap_or(0);
+        let mut s = String::new();
+        use core::fmt::Write as _;
+        let show = |n: &Option<Name>| n.map_or("-".to_owned(), |n| n.to_string());
+        for ((op, outer, inner, at), n) in seen {
+            let _ = write!(s, "{n}\t{}\t{}\t{}\t", show(op), show(outer), show(inner));
+            for a in at {
+                let _ = write!(s, "{:x} ", a.wrapping_sub(base));
+            }
+            s.push('\n');
+        }
+        let _ = std::fs::write(format!("{d}/{}-{n}.stk", std::process::id()), s);
+    }
+    fn sample() {
+        let mut fp: usize;
+        // SAFETY: reads a register.
+        unsafe { core::arch::asm!("mov {}, rbp", out(reg) fp) };
+        let mut at = Vec::with_capacity(64);
+        while at.len() < 160 && fp != 0 && fp % 8 == 0 {
+            // SAFETY: a frame pointer of this build's own frames.
+            let (up, ret) = unsafe { (*(fp as *const usize), *((fp + 8) as *const usize)) };
+            if ret == 0 { break }
+            at.push(ret - 1);
+            if up <= fp || up - fp > 1 << 22 { break }
+            fp = up;
+        }
+        let (mut op, mut outer, mut inner) = (None, None, None);
+        let _ = T.try_with(|t| {
+            if let Ok(t) = t.try_borrow() {
+                op = t.stack.iter().find(|f| f.kind == 'O').map(|f| f.name);
+                outer = t.stack.iter().find(|f| f.kind == 'Q').map(|f| f.name);
+                inner = t.stack.iter().rev().find(|f| f.kind == 'Q').map(|f| f.name);
+            }
+        });
+        let _ = S.try_with(|s| {
+            if let Ok(mut s) = s.try_borrow_mut() {
+                *s.0.entry((op, outer, inner, at)).or_default() += 1;
+            }
+        });
+    }
+    pub(super) fn arm() {
+        if let Some(n) = std::env::var("STEP_STACK").ok().and_then(|n| n.parse().ok()) {
+            let _ = interval_transcendentals::steps::HOOK.set((sample, n));
+        }
+    }
 }

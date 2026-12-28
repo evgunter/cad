@@ -146,10 +146,37 @@ pub mod steps {
     thread_local! {
         /// Sums and differences; products; quotients and roots; the rest.
         pub static OPS: [Cell<u64>; 4] = const { [const { Cell::new(0) }; 4] };
+        /// What is left till the next sample of the stack.
+        static LEFT: Cell<i64> = const { Cell::new(0) };
+    }
+    /// What takes a sample, and how many units lie between two.
+    pub static HOOK: std::sync::OnceLock<(fn(), i64)> = std::sync::OnceLock::new();
+    /// `n` units done.
+    #[inline]
+    pub fn tick(n: i64) {
+        let _ = LEFT.try_with(|l| {
+            let v = l.get() - n;
+            l.set(v);
+            if v < 0 {
+                due(l);
+            }
+        });
+    }
+    #[cold]
+    #[inline(never)]
+    fn due(l: &Cell<i64>) {
+        if let Some(&(f, every)) = HOOK.get() {
+            l.set(every + l.get());
+            if l.get() < 0 { l.set(every) }
+            f();
+        } else {
+            l.set(1 << 20);
+        }
     }
     #[inline]
     pub(crate) fn op(k: usize) {
         let _ = OPS.try_with(|c| c[k].set(c[k].get().wrapping_add(1)));
+        tick(1);
     }
 }
 
