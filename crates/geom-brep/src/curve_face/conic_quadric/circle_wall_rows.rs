@@ -570,7 +570,7 @@ fn a_square_circles_crossings_over_a_box_enclose_each_members() {
 /// **A circle square within the band alone is searched where it crosses shallowly.**
 /// Tilted so that its second harmonic is most of `ε`, and `30ε` deep, the harmonic's
 /// own roots stand hundreds of bands along the arc from the circle's: the shift says
-/// so, and the roots hold the settled standard. Deep, the same circle's are the
+/// so, and the residual's are placed on it. Deep, the same circle's are the
 /// harmonic's to within the band. A box that holds both is left open, and a split may
 /// decide it. Red where the pick is made by the second harmonic alone.
 #[test]
