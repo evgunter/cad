@@ -1925,7 +1925,7 @@ fn a_deleted_shelled_body_leaves_the_tool_loudly() {
 /// document's end the `+x` wall a person clicks is the shell's; with
 /// the re-pick tool open on the shell's open faces the picture stands
 /// before the shell (`SessionOp::ShowBefore`), the same ray meets the
-/// box's own wall, and the shell is open there instead: one `SetParam`,
+/// box's own wall, and the shell is open there instead: one `SetShellOpen`,
 /// and more material left, the side being the smaller opening.
 ///
 /// *Breaks if* the picture does not stand before the shell while the
@@ -1995,13 +1995,13 @@ fn a_live_shells_open_faces_re_pick_on_its_input_as_it_stood() {
     assert!(
         matches!(
             &outcome.committed[..],
-            [pncad::document::DocEdit::SetParam {
+            [pncad::document::DocEdit::SetShellOpen {
                 node,
-                slot: pncad::document::SlotId::Operand(pncad::document::OperandSlot::Open),
+                open: pncad::document::ShellOpen::Faces(opening),
                 ..
-            }] if *node == shell
+            }] if *node == shell && opening.mode == pncad::topo::OpeningMode::Flat
         ),
-        "one write of the shell's open faces: {:?}",
+        "one write of the shell's open faces, its walls ending as they did: {:?}",
         outcome.committed
     );
     let open_side = body_volume(&mut session, shell, tol);
