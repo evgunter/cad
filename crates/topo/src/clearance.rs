@@ -8607,8 +8607,7 @@ pub(crate) fn boundary_of<T: Decide + CertifiedBounds>(
                 }
             };
             let sides = [side(a, x, foot.inside[0])?, side(b, y, foot.inside[1])?];
-            // Unread where its arm does not cross, as a meeting's tie is.
-            let read = injective::Tie::crossed(&foot.tie, sides)?;
+            let read = injective::Tie::crossed(&foot.tie, sides);
             named.ties.entry(name).or_default().push(read);
         }
         if ties.punctures.contains_key(&face) && !crate::census::puncturable(body, face) {

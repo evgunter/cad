@@ -391,7 +391,7 @@ pub fn station_region<T: geom_brep::ScalarLanes + CertifiedBounds>(
 /// `held` is the band the station's premise (it lies on the face's own
 /// carrier) is checked at, the verdict's; `band` the one the door places
 /// it at ([`placement_band`]).
-fn place<T: geom_brep::ScalarLanes>(
+fn place<T: geom_brep::ScalarLanes + geom_core::Real<Value = T>>(
     body: &Body<T>,
     surface: &Surface<T>,
     station: Station<T>,

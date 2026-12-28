@@ -1058,7 +1058,7 @@ fn asked_on(
     (a, b): (FaceKey, FaceKey),
 ) -> crate::clearance::Embedding {
     let mut facts = crate::Geometric::fixture(body).facts().clone();
-    facts.keep_record_ties(body, ties, band());
+    facts.keep_record_ties(ties);
     let of = crate::Geometric::new(body, std::sync::Arc::new(facts));
     let solid = body.solids().map(|(s, _)| s).next().unwrap();
     let budgets = if whole {
@@ -1084,7 +1084,7 @@ fn a_tie_at_a_foot_moves_with_the_body() {
     let (body, v, rim) = resting::<f64>(0.5, false, HERE, 2.0);
     let on = [(v, rim)];
     let mut held = crate::Geometric::fixture(&body).facts().clone();
-    held.keep_record_ties(&body, at_rest_on(&body, &on, true), band());
+    held.keep_record_ties(at_rest_on(&body, &on, true));
     let turn = Affine3::rotation_about_axis(
         Point3::new(0.3, -0.2, 0.5),
         Vec3::new(1.0, 2.0, 3.0).normalize(),
@@ -1145,7 +1145,7 @@ fn tied_pieces(
     ties: &crate::rest_facts::RecordTies<f64>,
 ) -> Result<usize, String> {
     let mut facts = crate::Geometric::fixture(body).facts().clone();
-    facts.keep_record_ties(body, ties.clone(), band());
+    facts.keep_record_ties(ties.clone());
     let of = crate::Geometric::new(body, std::sync::Arc::new(facts));
     let faces = crate::clearance::gate_boundaries(&of).map_err(|e| format!("{e:?}"))?;
     crate::injective::ties_on_their_pieces(&faces)
@@ -1524,7 +1524,12 @@ fn boss_over_a_rim(
     block
         .mef(
             crate::euler::MefSite::Lone { r#loop: kill.ring },
-            crate::EdgeCurveSpec::arc_of_circle(circle, 0.0, core::f64::consts::TAU).unwrap(),
+            crate::EdgeCurveSpec::arc_of_circle(
+                geom_brep::StatedCurve::new(circle),
+                0.0,
+                core::f64::consts::TAU,
+            )
+            .unwrap(),
             crate::euler::FaceSurface::New {
                 surface,
                 sense: host.sense,

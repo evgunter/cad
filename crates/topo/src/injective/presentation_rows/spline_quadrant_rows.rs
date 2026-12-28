@@ -588,6 +588,7 @@ fn a_quadrants_side_along_a_coordinate_line_is_read_off_the_lines_net() {
                 y: (0.0, 0.1),
                 zero: Zero::Point(Side::XLo, Side::YLo, vertex(1)),
                 corner: true,
+                dip: iv0(0.0),
                 cache: Cache::default(),
                 origin: None,
             };

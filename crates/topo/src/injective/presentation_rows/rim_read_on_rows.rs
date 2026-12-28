@@ -109,7 +109,7 @@ fn cornered_at_v(rims: Vec<Rim>) -> Boundary {
         .collect();
     let mut b = walled(rims, &[(1, pmid_at(V))], geom_brep::FaceSense::ALONG);
     b.vertices.extend(points);
-    b.with_runs().with_vertex_runs(&[vertex(1)])
+    b
 }
 
 fn pmid_at([x, y, z]: [f64; 3]) -> Point3<Interval> {

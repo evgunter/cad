@@ -14667,6 +14667,22 @@ impl FormTerm<Interval> for Harmonics {
     }
 }
 
+impl Harmonics {
+    /// Its derivative in `t`, coefficient by coefficient: `n·s`, `−n·c` of the
+    /// `n`-th harmonic's `(c, s)`.
+    fn turned(&self) -> Self {
+        let harmonics = (0_u32..).map(|n| at(f64::from(n)));
+        Self(
+            (self
+                .0
+                .iter()
+                .zip(harmonics)
+                .map(|(k, n)| (k.1 * n, -k.0 * n)))
+            .collect(),
+        )
+    }
+}
+
 impl Constants<Interval> for Harmonics {
     fn raised(&self, c: Interval) -> Self {
         self.zip(&Self(vec![(c, at(0.0))]), |x, y| x + y)
@@ -14699,10 +14715,9 @@ impl Trig {
             return None;
         };
         let perp = |w| off_axis(w, axis.get());
-        let mut k = square3(perp(self.c - o), perp(self.a), perp(self.b));
-        let rho = trig(k, t).max(at(0.0)).sqrt();
-        k[0] = k[0] - r.powi(2);
-        Some(trig(k, t) / (rho + r))
+        let k = square3(perp(self.c - o), perp(self.a), perp(self.b));
+        let rho = k.over(t).max(at(0.0)).sqrt();
+        Some(k.raised(-r.powi(2)).over(t) / (rho + r))
     }
 
     /// **A cylinder's `ψ` along the curve, twice differentiated in closed
@@ -14724,14 +14739,12 @@ impl Trig {
         };
         let perp = |w| off_axis(w, axis.get());
         let k = square3(perp(self.c - o), perp(self.a), perp(self.b));
-        let (zero, two, four) = (at(0.0), at(2.0), at(4.0));
-        let first = [zero, k[2], -k[1], k[4] * two, -k[3] * two];
-        let second = [zero, -k[1], -k[2], -k[3] * four, -k[4] * four];
-        let d = r * two;
-        let rho = trig(k, t).max(zero).sqrt();
+        let first = k.turned();
+        let d = r * at(2.0);
+        let rho = k.over(t).max(at(0.0)).sqrt();
         Some((
-            trig(first, at(from)) / d,
-            trig(second, t) / d,
+            first.over(at(from)) / d,
+            first.turned().over(t) / d,
             certified_hi(d / (rho + r)),
         ))
     }
@@ -21365,9 +21378,7 @@ impl LineCorner {
     fn on(surface: &Surface<Interval>) -> Option<Self> {
         match surface {
             Surface::Plane { .. } | Surface::Cylinder { .. } => Some(Self::Any),
-            Surface::Cone { .. } | Surface::Torus { .. } | Surface::Nurbs(_) => {
-                Some(Self::Leaning)
-            }
+            Surface::Cone { .. } | Surface::Torus { .. } | Surface::Nurbs(_) => Some(Self::Leaning),
             Surface::Sphere { .. } => Some(Self::Convex),
             Surface::Spindle { .. } | Surface::Approx(_) => None,
         }
@@ -27914,7 +27925,7 @@ fn collapse_reach_within(
 /// its first derivative `rate` there and its second derivative `bend` over
 /// the piece, both per metre of the function: the bend is decided one sign,
 /// `side`'s, and the depth the rate could carry the piece across is decided
-/// within ε ([`crate::order_two::bends_past_by`]), and handed back.
+/// within ε ([`crate::order_two::bends_past`]), and handed back.
 ///
 /// The rate is read by its size and not asked to hold zero: at a point
 /// scalar it is the stored data's own rounding, which has a sign. Taylor's
@@ -27938,14 +27949,15 @@ fn bent_by(
     // The bend alone is turned to `side`: the rate is read by its size, which
     // turning does not change.
     let toward = at(if side == Sign::Negative { -1.0 } else { 1.0 });
-    crate::order_two::bends_past_by(
+    crate::order_two::bends_past(
         (InjectiveRead::TangentBend, InjectiveRead::TangentDepth),
         rate,
         bend * toward,
         metres,
         band,
     )
-    .is_some_and(|depth| one_distance(depth, beside, band))
+    .filter(|&depth| one_distance(depth, beside, band))
+    .map(|depth| depth + beside)
 }
 
 /// **What `p` concedes at its vertex `q` beside a depth read there**: where it
@@ -28399,9 +28411,15 @@ fn held_to_facts<'a>(
     sep: &OnCarrier<'_, 'a>,
     at: (VertexKey, Point3<Interval>),
     tangent: &Tangent,
-    levers: (Lever<Interval>, Band),
+    conceded: (Interval, Band),
 ) -> bool {
-    held_on(of, (sep.face, &sep.psi, sep.outside()), at, tangent, levers)
+    held_on(
+        of,
+        (sep.face, &sep.psi, sep.outside()),
+        at,
+        tangent,
+        conceded,
+    )
 }
 
 /// [`held_to_facts`] off a surface `psi` every edge `sep` has at `v` lies on.
@@ -28601,8 +28619,10 @@ pub(crate) fn beyond_a_rim(
                 return false;
             };
             let stands = |p: &Presented<'_>| match &p.zero {
-                Zero::Curve(s, c) if c.run_zero(&psi, band) => {
-                    leaves_by(&psi, p, *s).map(Departs::side)
+                Zero::Curve(s, c) => {
+                    let off = c.run_zero(&psi, band)?;
+                    one_distance(off, p.dip, band)
+                        .then(|| leaves_by(&psi, p, *s).map(Departs::side))?
                 }
                 _ => None,
             };
@@ -29873,11 +29893,11 @@ fn first_order(
                 // The whole of the face's part of the cell again, on the
                 // face's side of its corner's rim read on. The pair shares
                 // the vertex alone, so there is no crease to hold it to.
-                let parted = |at: ((VertexKey, _), _)| {
-                    rim_read_on(of, at.0.0, band)
+                let parted = |at: (VertexKey, _)| {
+                    rim_read_on(of, at.0, band)
                         .is_some_and(|p| tangent_side(of, &on, &p, None, at, band).is_some())
                 };
-                if at.is_some_and(parted) {
+                if node.is_some_and(parted) {
                     return Outcome::Certified { corner: true };
                 }
                 continue;
@@ -29947,9 +29967,14 @@ fn first_order(
     // below, and it alone parts two faces of one plane.
     if two && let (Some(n), Ok(px), Ok(py)) = (node, &px, &py) {
         let (qxs, qys) = (px.pieces(), py.pieces());
-        let parted =
-            |qx: &Presented<'_>, qy: &Presented<'_>| rim_cylinder_read((x, qx), (y, qy), n, band);
-        if every_piece_pair(&qxs, &qys, parted) {
+        let parted = |qx: &Presented<'_>, qy: &Presented<'_>| {
+            if rim_cylinder_read((x, qx), (y, qy), n, band) {
+                Depth::Within
+            } else {
+                Depth::Split
+            }
+        };
+        if pairs_read(&qxs, &qys, parted) == Depth::Within {
             return Outcome::Certified {
                 corner: corner(&qxs) || corner(&qys),
             };
@@ -30117,6 +30142,7 @@ fn first_order(
         }
     }
     // A rim run on through that vertex, in the half over each of its edges.
+    let parted = |qx: &Presented<'_>, qy: &Presented<'_>| read(qx, qy) == Depth::Within;
     if two
         && creased
         && near.edges.is_empty()
@@ -30158,12 +30184,20 @@ fn first_order(
     }
     // Two sheets tangent over a sector at the tied vertex, which no arm below
     // reads: each needs a shared edge near.
-    if let Some((v, tie, toward)) = tie_alone(x, y, near)
+    let tangent = |v: VertexKey, q: Point3<Interval>| {
+        let by = |tie| {
+            let sheets = |qx: &&Presented<'_>| {
+                (qys.iter()).any(|qy| tangent_sheets((qx, qy), v, q, tie, band) == Some(true))
+            };
+            qxs.iter().any(sheets)
+        };
+        // Every tie the two faces have there, and one at least.
+        let mut ties = ties_alone(x, y, v).peekable();
+        ties.peek().is_some() && ties.all(by)
+    };
+    if let Some(v) = held_alone(x, y, near)
         && let Some(&q) = x.boundary.vertices.get(&v)
-        && qxs.iter().any(|qx| {
-            qys.iter()
-                .any(|qy| tangent_sheets((qx, qy), v, q, (tie, toward), band) == Some(true))
-        })
+        && tangent(v, q)
     {
         return Outcome::Refuse(EngineRefusal::Uncertified {
             a: x.face,
@@ -46346,9 +46380,7 @@ mod presentation_rows {
                 edges,
                 vertices: [(vertex(1), origin())].into_iter().chain(far).collect(),
                 ..Boundary::default()
-            }
-            .with_runs()
-            .with_vertex_runs(&[vertex(1)]);
+            };
             let floor = plane_through_origin([0.0, 0.0, 1.0], [1.0, 0.0, 0.0]);
             (floor, boundary)
         }
@@ -46382,6 +46414,7 @@ mod presentation_rows {
                         parting: x(apart),
                         parting_dir: x(apart.signum()),
                         arm: Some(geom_core::test_support::fixture_lever(iv0(1.0))),
+                        across: false,
                     }
                 })
                 .collect()
@@ -46767,7 +46800,7 @@ mod presentation_rows {
             let faces = [face.clone(), face.clone()];
             beside_vertex_1(&faces, [rims, rims], 0.05, |[(sep, q), _]| {
                 let (psi, s, _) = rim_cylinder((sep, q), vertex(1))?;
-                leaves_across(&psi, q, s).map(|(side, _)| side)
+                leaves_by(&psi, q, s).map(Departs::side)
             })
         };
         assert_eq!(read(&f, &f.1), Some(Sign::Negative), "the disc is inside");
@@ -54919,9 +54952,7 @@ mod presentation_rows {
             extent: Some([(if both { -1.0 } else { 0.0 }, 1.0), (0.0, 1.0)]),
             walk: None,
             facts: None,
-        }
-        .with_runs()
-        .with_vertex_runs(&[vertex(1)]);
+        };
         (round, boundary)
     }
 
@@ -54961,7 +54992,7 @@ mod presentation_rows {
         let turned = Surface::Plane {
             frame: geom::Frame::new(origin(), v3(0.0, 0.0, 1.0), v3(cos, sin, 0.0)),
         };
-        let flat = (turned, tied_at_1(flat.with_vertex_runs(&[vertex(1)]), ties));
+        let flat = (turned, tied_at_1(flat, ties));
         let (round, wall) = wall_on_the_rim(r, both);
         let wall = (round, tied_at_1(wall, ties));
         let lo = if both { -size } else { 0.0 };
@@ -55139,10 +55170,7 @@ mod presentation_rows {
             parting_dir: v3([1.0, 0.0, 0.0]),
             ..tie_up([3, 5], 1.0)
         };
-        let disc = tied_at_1(
-            halves(true, 11, None).with_vertex_runs(&[vertex(1)]),
-            &[tie],
-        );
+        let disc = tied_at_1(halves(true, 11, None), &[tie]);
         let disc = (floor(), disc);
         let straight = core::f64::consts::PI;
         for (angle, apart) in [
@@ -55166,10 +55194,7 @@ mod presentation_rows {
             let upright = Surface::Plane {
                 frame: geom::Frame::new(at_1, v3(PX), v3(ray)),
             };
-            let wall = (
-                upright,
-                tied_at_1(wall.with_vertex_runs(&[vertex(1)]), &[tie]),
-            );
+            let wall = (upright, tied_at_1(wall, &[tie]));
             let (x, y) = (
                 cell_keyed(1, &disc, &local, (0.995, 1.005), (-0.005, 0.005)),
                 cell_keyed(2, &wall, &local, (-0.005, 0.005), (0.0, 0.005)),
@@ -79324,9 +79349,9 @@ mod presentation_rows {
     #[cfg(test)]
     mod sphere_run_rows;
     #[cfg(test)]
-    mod stuck_at_a_vertex_rows;
-    #[cfg(test)]
     mod spline_quadrant_rows;
+    #[cfg(test)]
+    mod stuck_at_a_vertex_rows;
     #[cfg(test)]
     mod to_vertex_rows;
     #[cfg(test)]
@@ -90343,7 +90368,7 @@ mod lens_reading_rows {
                 kappa_rel: iv0(2.0),
                 parting: v3(0.0, 2.0, 0.0),
                 parting_dir: v3(0.0, 1.0, 0.0),
-                arm: Some(geom_core::test_support::fixture_lever(iv0(0.5))),
+                arm: geom_core::test_support::fixture_lever(iv0(0.5)),
                 horn: None,
             },
         );
