@@ -10,8 +10,12 @@
 //!
 //! On a flat face the moved edge is read against itself too, by tier 3's
 //! own reading of it ([`crate::loop_crossing::edge_meets_itself`]), so that
-//! a door refuses the edges that tier 3 would refuse and no others. A
-//! curved face's edges are not: tier 3 reads none of them so.
+//! a door refuses every edge that tier 3 would refuse for meeting itself. It
+//! says "meets" of some that tier 3 leaves undecided, and of one that a
+//! record lets touch itself: tier 3 reads the sides at a meeting and the
+//! record, and a door reads neither. An edge of a face that no plane carries,
+//! a flat one on a spline surface with it, is not read so: tier 3 reads none
+//! (`work/shell/an-edge-that-crosses-itself-is-served-off-a-plane.md`).
 //!
 //! **What rests on it.** A corner solve and an edge's section each read one
 //! corner or edge alone, so neither sees two edges carried across each
@@ -51,18 +55,25 @@ pub(crate) struct EdgesMeet {
     pub(crate) how: HowEdgesMeet,
 }
 
+/// Edges decided to meet away from every corner they share.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Met {
+    /// These two do, the first of them moved.
+    Two([EdgeKey; 2]),
+    /// This moved one meets itself.
+    Itself(EdgeKey),
+}
+
 /// What the edges that refuse read as ([`EdgesMeet`]). Of two, the first
 /// moved.
 #[derive(Debug)]
 pub(crate) enum HowEdgesMeet {
-    /// The two meet away from every corner they share.
-    Meet([EdgeKey; 2]),
+    /// They meet.
+    Meet(Met),
     /// A decision of the reading of two fell in the band.
     Undecided(Indeterminate),
     /// The reading of the two did not run to an answer.
     Unread([EdgeKey; 2], MeetUnread),
-    /// The moved edge meets itself.
-    Itself(EdgeKey),
     /// Whether the moved edge meets itself is left open.
     ItselfUnread(EdgeKey, SelfMeetingUnread),
 }
@@ -70,7 +81,33 @@ pub(crate) enum HowEdgesMeet {
 impl HowEdgesMeet {
     /// Whether the edges are decided to meet.
     fn met(&self) -> bool {
-        matches!(self, Self::Meet(_) | Self::Itself(_))
+        matches!(self, Self::Meet(_))
+    }
+
+    /// Where a decision fell in the band, that decision.
+    fn escalated(&mut self) -> Option<&mut Indeterminate> {
+        match self {
+            Self::Undecided(source)
+            | Self::ItselfUnread(_, SelfMeetingUnread::Escalated(source)) => Some(source),
+            Self::Meet(_) | Self::Unread(..) | Self::ItselfUnread(..) => None,
+        }
+    }
+
+    /// **Whether this undecided reading is the refusal over `kept`**,
+    /// whichever was read first: one that a margin left open says how far
+    /// it was from deciding, and one that did not finish says no more than
+    /// that.
+    fn outranks(&self, kept: &Self) -> bool {
+        self.has_margin() && !kept.has_margin()
+    }
+
+    /// Whether a margin that could be read left it open.
+    fn has_margin(&self) -> bool {
+        match self {
+            Self::Undecided(source) => !source.margin.is_invalid(),
+            Self::ItselfUnread(_, why) => why.margin().is_some(),
+            Self::Meet(_) | Self::Unread(..) => false,
+        }
     }
 }
 
@@ -122,17 +159,15 @@ impl<T: geom_brep::ScalarLanes> Reach<T> {
 enum EdgesStand {
     /// No two meet but at a corner they share.
     Clear,
-    /// These two of this face do.
-    Meet(FaceKey, [EdgeKey; 2]),
-    /// This one of this face meets itself.
-    Itself(FaceKey, EdgeKey),
+    /// These of this face do.
+    Meet(FaceKey, Met),
 }
 
 impl Answer for EdgesStand {
     fn says(self) -> Says {
         match self {
             Self::Clear => Sign::Negative,
-            Self::Meet(..) | Self::Itself(..) => Sign::Positive,
+            Self::Meet(..) => Sign::Positive,
         }
         .says()
     }
@@ -141,7 +176,9 @@ impl Answer for EdgesStand {
 /// **Whether an edge of `moved` meets another edge of one of `faces` it
 /// bounds, or itself on a flat one,** anywhere but at a corner the two share
 /// (module docs). Edges decided to meet refuse ahead of any left undecided,
-/// and the flat faces are read ahead of the others.
+/// and of those left undecided one that a margin did refuses ahead of the
+/// rest, whatever order they are read in. The flat faces are read ahead of
+/// the others.
 ///
 /// It is one question ([`AtRestRead::LoopsMeet`]), and the record holds its
 /// answer and not the pairs that gave it: which pairs a cover clears turns
@@ -162,40 +199,29 @@ pub(crate) fn edges_stand_apart<T: geom_brep::ScalarLanes + geom::StoresFoot>(
             Ok(()) => Ok(Answered::<_, ()>::bare(EdgesStand::Clear)),
             Err(EdgesMeet {
                 face,
-                how: HowEdgesMeet::Meet(edges),
-            }) => Ok(Answered::bare(EdgesStand::Meet(face, edges))),
-            Err(EdgesMeet {
-                face,
-                how: HowEdgesMeet::Itself(edge),
-            }) => Ok(Answered::bare(EdgesStand::Itself(face, edge))),
+                how: HowEdgesMeet::Meet(met),
+            }) => Ok(Answered::bare(EdgesStand::Meet(face, met))),
             Err(open) => Err(open),
         },
-        |open| match open.how {
-            HowEdgesMeet::Undecided(source)
-            | HowEdgesMeet::ItselfUnread(_, SelfMeetingUnread::Escalated(source)) => {
-                AttemptEnd::Undecided(source)
-            }
+        |open| match open.how.escalated() {
+            Some(source) => AttemptEnd::Undecided(*source),
             // No margin to record.
-            HowEdgesMeet::Meet(_)
-            | HowEdgesMeet::Unread(..)
-            | HowEdgesMeet::Itself(_)
-            | HowEdgesMeet::ItselfUnread(..) => AttemptEnd::Unsettled,
+            None => AttemptEnd::Unsettled,
         },
         |mut open| {
-            if let HowEdgesMeet::Undecided(source)
-            | HowEdgesMeet::ItselfUnread(_, SelfMeetingUnread::Escalated(source)) = &mut open.how
-            {
+            if let Some(source) = open.how.escalated() {
                 *source = source.a_split_may_decide();
             }
             open
         },
     );
-    let (face, how) = match answer?.answer {
-        EdgesStand::Clear => return Ok(()),
-        EdgesStand::Meet(face, edges) => (face, HowEdgesMeet::Meet(edges)),
-        EdgesStand::Itself(face, edge) => (face, HowEdgesMeet::Itself(edge)),
-    };
-    Err(EdgesMeet { face, how })
+    match answer?.answer {
+        EdgesStand::Clear => Ok(()),
+        EdgesStand::Meet(face, met) => Err(EdgesMeet {
+            face,
+            how: HowEdgesMeet::Meet(met),
+        }),
+    }
 }
 
 /// [`edges_stand_apart`], with what its pairs leave undecided on the record
@@ -227,7 +253,13 @@ fn pairs_stand_apart<T: geom_brep::ScalarLanes + geom::StoresFoot>(
     moved: &BTreeSet<EdgeKey>,
     band: Band,
 ) -> Result<(), EdgesMeet> {
-    let mut undecided = None;
+    let mut undecided: Option<EdgesMeet> = None;
+    let mut keep = |found: EdgesMeet| {
+        let over = |kept: &EdgesMeet| found.how.outranks(&kept.how);
+        if undecided.as_ref().is_none_or(over) {
+            undecided = Some(found);
+        }
+    };
     // Two faces may share both edges of a pair, which is read once, on a
     // flat one where one is.
     let mut read = BTreeSet::new();
@@ -249,20 +281,26 @@ fn pairs_stand_apart<T: geom_brep::ScalarLanes + geom::StoresFoot>(
             .filter(|&(_, edge)| seen.insert(edge))
             .collect();
         for &(he, edge) in &bounds {
-            let Some(normal) = normal.filter(|_| moved.contains(&edge) && alone.insert(edge))
-            else {
+            let Some(normal) = normal else { break };
+            if !moved.contains(&edge) {
                 continue;
-            };
+            }
+            // One edge bounds two flat faces at most, and is read on the first.
+            if !alone.insert(edge) {
+                continue;
+            }
             let how = match edge_meets_itself(body, he, normal, band) {
-                None => continue,
-                Some(ItselfRead::Meets) => HowEdgesMeet::Itself(edge),
-                Some(ItselfRead::Open(why)) => HowEdgesMeet::ItselfUnread(edge, why),
+                // Neither unread one is a door's to refuse: the one is no
+                // boundary, and the other is passed over among its pairs too.
+                ItselfRead::Clear | ItselfRead::OnBothSides | ItselfRead::Uncertified => continue,
+                ItselfRead::Meets => HowEdgesMeet::Meet(Met::Itself(edge)),
+                ItselfRead::Open(why) => HowEdgesMeet::ItselfUnread(edge, why),
             };
             let found = EdgesMeet { face, how };
             if found.how.met() {
                 return Err(found);
             }
-            undecided.get_or_insert(found);
+            keep(found);
         }
         let edges: Vec<Reach<T>> = bounds
             .into_iter()
@@ -287,7 +325,7 @@ fn pairs_stand_apart<T: geom_brep::ScalarLanes + geom::StoresFoot>(
                 }
                 let how = match meet_off_joints(body, edge, other, normal, band) {
                     OffJoints::OnlyJoined => continue,
-                    OffJoints::Meet => HowEdgesMeet::Meet([edge, other]),
+                    OffJoints::Meet => HowEdgesMeet::Meet(Met::Two([edge, other])),
                     OffJoints::Undecided(source) => HowEdgesMeet::Undecided(source),
                     OffJoints::Unread(why) => HowEdgesMeet::Unread([edge, other], why),
                 };
@@ -295,7 +333,7 @@ fn pairs_stand_apart<T: geom_brep::ScalarLanes + geom::StoresFoot>(
                 if found.how.met() {
                     return Err(found);
                 }
-                undecided.get_or_insert(found);
+                keep(found);
             }
         }
     }

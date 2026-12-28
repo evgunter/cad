@@ -571,8 +571,8 @@ pub enum ReplaceFaceError<T: Real> {
     /// Whether a moved edge runs into itself was not decided
     /// ([`moved_edges_apart`]).
     ///
-    /// Standing ([`Self::refusal`]): its cause's, as tier 3's
-    /// ([`crate::ValidationError::LoopSelfMeetingUndecided`]).
+    /// Standing ([`Self::refusal`]): its ending's: the margin that left it
+    /// open, or, where the reading did not finish, the smaller offset alone.
     MovedEdgeItselfUnread {
         /// The wall the edge bounds, across it from the flat face.
         wall: FaceKey,
@@ -1130,6 +1130,9 @@ pub enum ReplaceFaceError<T: Real> {
     },
 }
 
+/// The lever of a wall that the offset carries into itself.
+const SMALLER_OFFSET: &str = "use a smaller offset";
+
 impl<T: Real> ReplaceFaceError<T> {
     /// **The cap this refusal reached**, or `None` where more work is
     /// not what it lacks: what a caller reads to allow more and ask
@@ -1180,7 +1183,7 @@ impl<T: Real> ReplaceFaceError<T> {
             Self::MovedEdgesUnread { why, .. } => why.refusal(),
             Self::MovedEdgeItselfUnread { why, .. } => {
                 // reads-at: at_rest — it is tier 3's reading of a body at rest, asked early
-                crate::validate::self_meeting_end(why)
+                crate::validate::moved_onto_itself_end(why, SMALLER_OFFSET)
                     .standing(geom_brep::recourse::Reading::AtRest)
             }
             Self::ReanchorInconclusive { .. } => Ok(geom_core::ladder::Refusal::Unsettled),
@@ -1405,9 +1408,10 @@ impl<T: Real> ReplaceFaceError<T> {
                  or, where one of them is a round wall's seam, turn that wall so that the seam \
                  stands clear of the other",
             ),
-            Self::MovedEdgeMeetsItself { .. } => f.write_str(
+            Self::MovedEdgeMeetsItself { .. } => write!(
+                f,
                 "the move carries an edge of a wall into itself: the wall turns too tightly, or \
-                 passes too near itself, for an offset this large. Recourse: use a smaller offset",
+                 passes too near itself, for an offset this large. Recourse: {SMALLER_OFFSET}",
             ),
             Self::MovedEdgeItselfUnread { why, .. } => write!(
                 f,
@@ -1416,11 +1420,7 @@ impl<T: Real> ReplaceFaceError<T> {
                 match at {
                     Some(at) => format!(
                         ". {}",
-                        crate::validate::moved_onto_itself_end(
-                            why,
-                            "Recourse: use a smaller offset"
-                        )
-                        .render(at)
+                        crate::validate::moved_onto_itself_end(why, SMALLER_OFFSET).render(at)
                     ),
                     None => String::new(),
                 }
@@ -6919,7 +6919,7 @@ pub(crate) fn moved_edges_apart<T: geom_brep::ScalarLanes + geom::StoresFoot>(
     written: impl IntoIterator<Item = EdgeKey>,
     band: Band,
 ) -> Result<(), ReplaceFaceError<T>> {
-    use crate::edges_apart::{EdgesMeet, HowEdgesMeet, edges_stand_apart};
+    use crate::edges_apart::{EdgesMeet, HowEdgesMeet, Met, edges_stand_apart};
     let written: std::collections::BTreeSet<EdgeKey> = written.into_iter().collect();
     let faces: std::collections::BTreeSet<FaceKey> = written
         .iter()
@@ -6933,7 +6933,7 @@ pub(crate) fn moved_edges_apart<T: geom_brep::ScalarLanes + geom::StoresFoot>(
             if a == face { b } else { a }
         };
         match how {
-            HowEdgesMeet::Meet([edge, other]) => {
+            HowEdgesMeet::Meet(Met::Two([edge, other])) => {
                 ReplaceFaceError::MovedEdgesMeet { face, edge, other }
             }
             HowEdgesMeet::Undecided(source) => ReplaceFaceError::Escalated { source },
@@ -6943,7 +6943,7 @@ pub(crate) fn moved_edges_apart<T: geom_brep::ScalarLanes + geom::StoresFoot>(
                 other,
                 why,
             },
-            HowEdgesMeet::Itself(edge) => ReplaceFaceError::MovedEdgeMeetsItself {
+            HowEdgesMeet::Meet(Met::Itself(edge)) => ReplaceFaceError::MovedEdgeMeetsItself {
                 wall: across(edge),
                 face,
                 edge,

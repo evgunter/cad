@@ -1123,8 +1123,7 @@ impl<T: Real> AsShelled<'_, T> {
                 "whether a wall this thick carries an edge of the face into itself{}{}",
                 crate::validate::self_meeting_words(why),
                 ended(at.map(|at| {
-                    crate::validate::moved_onto_itself_end(why, "Recourse: use a thinner wall")
-                        .render(at)
+                    crate::validate::moved_onto_itself_end(why, THINNER_WALL).render(at)
                 }))
             ),
             R::MovedCornersPass {

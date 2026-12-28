@@ -4039,7 +4039,7 @@ fn pinch_corner_end(margin: &geom_core::MarginDiag) -> geom_brep::recourse::End<
 }
 
 /// [`ValidationError::LoopSelfMeetingUndecided`]'s ending.
-pub(crate) fn self_meeting_end(why: &crate::SelfMeetingUnread) -> geom_brep::recourse::End<'_> {
+fn self_meeting_end(why: &crate::SelfMeetingUnread) -> geom_brep::recourse::End<'_> {
     use crate::SelfMeetingUnread as Why;
     match why {
         Why::Escalated(source) => pinch_corner_end(&source.margin),
@@ -4058,17 +4058,22 @@ pub(crate) fn self_meeting_end(why: &crate::SelfMeetingUnread) -> geom_brep::rec
     }
 }
 
-/// [`self_meeting_end`] at a door that moved the edge, whose own `lever`
-/// reaches every reason but a margin that is no number.
+/// [`self_meeting_end`] at a door that moved the edge: the door's own
+/// `lever`, and, of a decision in the band, the tolerance its margin sizes,
+/// as the door ends one of two edges
+/// ([`crate::ReplaceFaceError::Escalated`]).
 pub(crate) fn moved_onto_itself_end(
     why: &crate::SelfMeetingUnread,
-    lever: &'static str,
+    lever: &str,
 ) -> geom_brep::recourse::End<'static> {
-    let lever = geom_brep::recourse::End::lever(lever);
-    match why {
-        crate::SelfMeetingUnread::Escalated(source) => own_close(&source.margin, lever),
-        _ => lever,
-    }
+    use crate::SelfMeetingUnread as Why;
+    let (words, standing) = match why {
+        Why::Escalated(source) => (source.ending(lever), Refusal::Margin(*source)),
+        Why::Unread(_) | Why::NoParts(_) | Why::Tied(_) | Why::Unsided => {
+            (format!("Recourse: {lever}"), Refusal::InBand)
+        }
+    };
+    geom_brep::recourse::End::Text(words.into(), Ok(standing))
 }
 
 /// The ending of a reading of two edges' meetings that did not finish.

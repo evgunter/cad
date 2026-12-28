@@ -869,7 +869,8 @@ fn a_door_serves(label: &str, body: &Body<f64>, edge: EdgeKey) {
 #[track_caller]
 fn a_door_finds_it_across_itself(label: &str, body: &Body<f64>, edge: EdgeKey) {
     let read = a_door_reads(body, edge);
-    let itself = matches!(read, Err(crate::edges_apart::HowEdgesMeet::Itself(e)) if e == edge);
+    let itself = crate::edges_apart::Met::Itself(edge);
+    let itself = matches!(read, Err(crate::edges_apart::HowEdgesMeet::Meet(met)) if met == itself);
     assert!(itself, "{label}: {read:?}");
 }
 
@@ -1470,6 +1471,35 @@ fn a_spline_edge_touching_itself() {
     a_door_finds_it_across_itself("past it", &body, e);
 }
 
+/// **The cut between two parts of an edge is no meeting of them**, where
+/// they are left undecided elsewhere: down one side of a drop and up the
+/// other, a crease at its tip and one where each side leaves the drop's
+/// neck, `apart` to each side of the middle. The two sides share the cut at
+/// the tip, which their reading places before it leaves the neck undecided.
+///
+/// Red against: the cut taken for a meeting, which is then found.
+#[test]
+fn a_cut_beside_an_undecided_neck_is_no_meeting() {
+    let drop = |apart: f64| {
+        let side = [(0.0, 0.0), (1.0, -0.5), (2.0 - apart, -1.0), (1.0, -2.0)];
+        let back = side.map(|(x, y)| (4.0 - x, y));
+        let around = side.into_iter().chain([(2.0, -3.0)]);
+        let poles: Vec<_> = around.chain(back.into_iter().rev()).collect();
+        let inner = [0.25, 0.25, 0.5, 0.5, 0.75, 0.75];
+        let knots = [0.0; 3].into_iter().chain(inner).chain([1.0; 3]);
+        let knots = geom_core::spline::KnotVector::clamped(knots.collect(), 2).unwrap();
+        let (mut body, _, e) = sheet(&SQUARE, &[]);
+        draw(&mut body, e[0], spline(knots, &poles));
+        (body, e[0])
+    };
+    let (body, e) = drop(0.05);
+    touches("the open neck", &body, &[]);
+    a_door_serves("the open neck", &body, e);
+    let (body, e) = drop(2.0 * Band::linear(tol()).unwrap().zero());
+    let in_band = |why: &SelfMeetingUnread| matches!(why, SelfMeetingUnread::Escalated(_));
+    a_door_leaves_it_open("the neck in the band", &body, e, in_band);
+}
+
 /// **A spline edge that turns twice within the band's escalation is
 /// undecided**, and says so: out to a step three zero bands high and back up
 /// past it, it meets itself nowhere, and no reading of the pairs says a word.
@@ -1496,6 +1526,44 @@ fn a_spline_edge_that_turns_twice_within_the_band() {
     let (body, e) = stepped(0.01);
     touches("a step past it", &body, &[]);
     a_door_serves("a step past it", &body, e);
+}
+
+/// **Of two faults a door names the decided one, and of two undecided ones
+/// the one a margin left open**, whichever it reads first. The edge steps
+/// within the band, so that it is not read against itself, and is read so
+/// before it is read against the others; a notch's tip stands beside its
+/// first run, in the band or past it.
+///
+/// Red against: the first fault that is found.
+#[test]
+fn a_door_names_the_fault_that_says_most() {
+    use crate::edges_apart::{HowEdgesMeet, Met};
+    let band = Band::linear(tol()).unwrap();
+    let stepped = |tip: f64| {
+        let outline = [(0.0, 0.0), (4.0, 0.0), (4.0, 3.0), (1.0, tip), (0.0, 3.0)];
+        let step = 3.0 * band.zero();
+        let sides = [(0.0, 0.0), (2.0, -1.0), (2.0, -1.0 - step), (4.0, 0.0)];
+        let knots = [0.0, 0.0, 4.0, 4.0 + step, 8.0 + step, 8.0 + step];
+        let knots = geom_core::spline::KnotVector::clamped(knots.to_vec(), 1).unwrap();
+        let (mut body, _, e) = sheet(&outline, &[]);
+        draw(&mut body, e[0], spline(knots, &sides));
+        (a_door_reads(&body, e[0]), e)
+    };
+    let (read, _) = stepped(1.0);
+    let alone = matches!(
+        read,
+        Err(HowEdgesMeet::ItselfUnread(_, SelfMeetingUnread::NoParts(_)))
+    );
+    assert!(alone, "the step alone: {read:?}");
+    // The first run falls one for every two along.
+    let (read, _) = stepped(-0.5 + 4.0 * band.zero());
+    let margin = matches!(&read, Err(HowEdgesMeet::Undecided(source))
+        if !source.margin.is_invalid());
+    assert!(margin, "with a tip in the band: {read:?}");
+    let (read, e) = stepped(-0.6);
+    let crossed = matches!(read, Err(HowEdgesMeet::Meet(Met::Two([edge, other])))
+        if edge == e[0] && [e[2], e[3]].contains(&other));
+    assert!(crossed, "with a tip past it: {read:?}");
 }
 
 /// **A spline side that crosses its loop where it bends to neither side of

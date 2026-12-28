@@ -213,14 +213,14 @@ fn two<T: geom::StoresFoot>((body, outer, ring): &Built<T>) -> (RingOuterVerdict
 
 /// What it says of the outline against itself.
 fn own<T: geom_brep::ScalarLanes + geom::StoresFoot>(b: &Built<T>) -> (RingOuterVerdict, Recorded) {
-    use crate::edges_apart::{HowEdgesMeet, edges_stand_apart};
+    use crate::edges_apart::{HowEdgesMeet, Met, edges_stand_apart};
     let (body, outer, _) = b;
     let face = body.get_loop(*outer).unwrap().face;
     let edges = body.edges().map(|(edge, _)| edge).collect();
     bracketed(|| match edges_stand_apart(body, [face], &edges, band()) {
         Ok(()) => RingOuterVerdict::Disjoint,
         Err(found) => match found.how {
-            HowEdgesMeet::Meet([ring_edge, outer_edge]) => {
+            HowEdgesMeet::Meet(Met::Two([ring_edge, outer_edge])) => {
                 RingOuterVerdict::Contact(RingContact::EdgesMeet {
                     ring_edge,
                     outer_edge,

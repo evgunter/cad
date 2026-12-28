@@ -1716,12 +1716,12 @@ fn loops_stand_apart<T: geom_brep::ScalarLanes>(
     plan: &Plan<T>,
     band: Band,
 ) -> Result<(), DraftError<T>> {
-    use crate::edges_apart::{HowEdgesMeet, edges_stand_apart};
+    use crate::edges_apart::{HowEdgesMeet, Met, edges_stand_apart};
     let moved = plan.specs.iter().map(|&(e, _)| e).collect();
     edges_stand_apart(staged, plan.changed_walls_first(), &moved, band).map_err(|found| {
         let face = found.face;
         match found.how {
-            HowEdgesMeet::Meet(edges) => {
+            HowEdgesMeet::Meet(Met::Two(edges)) => {
                 let (wall, other) = plan.named_where_edges_meet(staged, face, edges);
                 DraftError::Interfere { wall, other }
             }
@@ -1731,7 +1731,7 @@ fn loops_stand_apart<T: geom_brep::ScalarLanes>(
                 source,
             },
             HowEdgesMeet::Unread(_, why) => DraftError::BoundaryUnread { face, why },
-            HowEdgesMeet::Itself(edge) | HowEdgesMeet::ItselfUnread(edge, _) => {
+            HowEdgesMeet::Meet(Met::Itself(edge)) | HowEdgesMeet::ItselfUnread(edge, _) => {
                 unreachable!("a draft moves straight edges alone, and {edge:?} meets itself")
             }
         }
