@@ -535,7 +535,9 @@ fn a_question_stopped_past_the_floor_refuses_by_the_floor() {
 /// 40ε it is shown in every pose; at 17ε one pose refuses instead. Red
 /// where a cell that holds the corner answers for the crossing past it: the
 /// certificate is then given, and only the distance of the edge that
-/// leaves the corner refuses the pair.
+/// leaves the corner refuses the pair. Red too where the walk takes one pair
+/// down first from its first split past the depth budget (`FINE_BY_LEVEL`):
+/// a pair in the band refuses before the crossing is reached.
 #[test]
 fn a_crossing_just_past_a_corners_short_edge_is_never_certified() {
     for pose in short_corner_poses("a crossing past a short edge") {

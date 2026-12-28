@@ -2,8 +2,9 @@
 id: a-refused-corner-costs-eight-times-more-past-the-depth-floor
 kind: issue
 title: A corner refused within the band costs eight times more since the injectivity question splits past the depth floor
-status: open
+status: closed
 opened: 2026-12-24
+closed: 2026-12-28
 priority: P1
 cost: M
 refs: [10274]
@@ -69,3 +70,24 @@ rows are timed again, and come off the slow list if they are under its bar.
 Does the walk stop early for a gap that the band already decides? Not in the rule for splits past the floor. `Walk::split` and `DepthLimit::of` (`crates/topo/src/clearance.rs`) go on by two things alone: `fine.left > 0`, and the cell's enclosure being wider than `Fine::wider_than` (16 ε). Neither reads a distance.
 The first split past the floor already records the refusal it would give (`depth_refusal.get_or_insert_with`, on `Taken::Past`). `FINE_SPLITS` is one count for the whole question and not per pair.
 Next step: find which pairs take the 1,070 splits, at `Taken::Past`, and whether a distance read there is within the band. Still not traced here.
+
+## What the walk does now (2026-12-28)
+
+**The further splits were of pairs that could not help.** One pair of cells left open at 16 ε refuses the whole question, and nothing answers for it afterwards. The walk cut every pair a level at a time, so all the others were cut as fine before the first of them was refused. The 2,048 are one count for the question.
+
+**One pair is now taken down first, after 128 splits past the floor taken level by level** (`FINE_BY_LEVEL` in `crates/topo/src/clearance.rs`). Taken from the first split, the order costs answers: 18 questions of `near_run_bodies`' crossing just past a short edge were refused where the walk had found the crossing, in 99 splits at most.
+
+Each embedding question of topo's tests and of sweep's embedding, shell, tangency and corner tests was asked in both orders, on main and on the gate at `d6d08aa5c8`. No answer moved: not a verdict, a crossing named, or a refusal's pair or reason. The numbers are in the PR.
+
+The two bodies of this row, `f64`, seconds of the question alone:
+
+| ε | corner | splits before | splits now | past the floor | seconds |
+| --- | --- | --- | --- | --- | --- |
+| 1e-9 | 9 ε over | 1,171 | 241 | 1,069 → 139 | 0.92 → 0.19 |
+| 1.37e-12 | 9 ε over | 975 | 239 | 873 → 137 | 0.77 → 0.21 |
+| 1e-6 | 9 ε over | 6,431 | 6,431 | 0 | 4.6 |
+| all three | 11 ε over | 17 | 17 | 0 | 0.01 to 0.04 |
+
+So the refused body costs 2.4 times its 101 splits at 0, not eight times, and the rest is the 128 on purpose. Both tests take 0.25 and 0.27 s alone, at the slow list's bar of 0.25, so they stay on it.
+
+**Where the floor is not reached the order changes nothing.** At 1e-6 the time is all above the floor: `a-corner-refused-in-the-band-at-1e-6-is-searched-above-the-depth-floor-for-seconds`.
