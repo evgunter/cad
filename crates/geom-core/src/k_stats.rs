@@ -4396,6 +4396,32 @@ pub fn step<R>(why: &'static str, work: impl FnOnce() -> R, settled: impl FnOnce
     out
 }
 
+/// **A [`step`] whose answer is all that stands for it**: where `says` reads one
+/// off the outcome and the run left nothing undecided, that sign goes on the
+/// record under `name` ([`answered`]) in place of the run. Otherwise the whole
+/// run stays, and no answer beside it. So the run is dropped exactly where its
+/// answer is written: two readers that went about one question by different
+/// routes, a member and a box, leave one record. `why` says what the answer
+/// rests on.
+pub fn step_answered<R>(
+    why: &'static str,
+    name: impl Names,
+    work: impl FnOnce() -> R,
+    says: impl FnOnce(&R) -> Option<Sign>,
+) -> R {
+    let said = Cell::new(None);
+    let run = || {
+        let (out, undecided) = rests_undecided(work);
+        said.set(says(&out).filter(|_| !undecided));
+        out
+    };
+    let out = step(why, run, |_| said.get().is_some());
+    if let Some(sign) = said.get() {
+        answered(name, sign);
+    }
+    out
+}
+
 /// **A one-sided test inside a search, read and not recorded**: is this
 /// piece clear, is this part past the band? Shown, it prunes; not shown, the
 /// search halves the piece or takes its general reading, and that holds

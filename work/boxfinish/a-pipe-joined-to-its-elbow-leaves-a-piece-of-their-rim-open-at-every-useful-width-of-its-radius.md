@@ -7,6 +7,7 @@ opened: 2026-12-27
 priority: P1
 cost: M
 closed: 2026-12-27
+pr: 11934
 ---
 
 **The document** is a round pipe that runs into a bend, its radius `r = 1 ± h`: a disc extruded by 2,
@@ -37,7 +38,7 @@ the crossing, and a box said that a window was off the face.
 
 A window shown off a face leaves nothing of its walk (`off_face`). A root's open bracket hands out what
 it left undecided beside the refusal, and it goes where every window is off the face
-(`curve_face::cross_beside_brackets`). That a curved face holds no crossing of an edge is one answer on
+(`curve_face::cross_read_of_windows`). That a curved face holds no crossing of an edge is one answer on
 the record, however it was read (`wall_crossing`), and so is the side that an edge leaves a surface to
 (`carrier_distance::departure`).
 

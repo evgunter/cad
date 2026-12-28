@@ -1319,10 +1319,11 @@ impl<T: Real> From<Undecided<T, CrossWhy>> for Standing<T> {
     }
 }
 
-/// **A crossing refusal whose windows still hold what they rest on.** Two
-/// doors open it, and neither shows a window and leaves its readings behind:
-/// the refusal stands ([`Self::rests`]), or a reader reads past its windows
-/// ([`Self::past`]). It is no [`geom_core::k_stats::OpenRuns`]: a window holds no
+/// **A crossing refusal whose windows still hold what they rest on.** Three
+/// doors open it: the refusal stands ([`Self::rests`]), a reader reads past its
+/// windows ([`Self::past`]), or one reads each of them whole
+/// ([`cross_read_of_windows`]). At the last two the reader says what came of the
+/// windows, and that settles which of their readings stay. It is no [`geom_core::k_stats::OpenRuns`]: a window holds no
 /// run but the one escalation that it would leave ([`Wanting`]),
 /// and lets it go where a reader answers past it.
 #[must_use = "a refusal's windows hold readings that are not on the record yet"]
@@ -1357,7 +1358,8 @@ impl<T: Real> Unrested<T> {
     }
 
     /// **The refusal, and what its brackets rest on beside it**, off the record
-    /// ([`Left::bracketed`]). Every other window rests on what it holds.
+    /// ([`Left::bracketed`]): one reading for all of them ([`Wanting::then`]).
+    /// Every other window rests on what it holds, ahead of it.
     fn beside_brackets(self) -> (CrossRefusal<T>, Wanting) {
         let mut held = Wanting::default();
         for w in &self.windows {
@@ -1738,26 +1740,31 @@ pub fn cross<T: crate::ScalarLanes>(
     unrested(span, surface, band).map_err(Unrested::rests)
 }
 
-/// **[`cross`], and beside it what its refusal's brackets rest on**, off the
-/// record: for a reader that asks where on the surface the crossings lie, and
-/// not where on the span.
+/// **[`cross`] for a reader that asks where on the surface the crossings lie**,
+/// and not where on the span: `read`'s outcome, read off `cross`'s answer. Where
+/// `of_whole_windows` says that the outcome is so of the whole of every window,
+/// it rests on nothing that the search for a root's place in its bracket left
+/// undecided ([`Left::bracketed`]). Any other outcome rests on that, ahead of
+/// what `read` left ([`geom_core::k_stats::read_behind`]).
 ///
-/// A window that is a root's open bracket holds that root at every member, so
-/// what is so of every such window is so of the crossing, and rests on nothing
-/// that the search for its place left undecided. A reader that has no such
-/// answer owes these readings, ahead of its own
-/// ([`geom_core::k_stats::read_behind`]). Any other window, a touch or a
-/// stretch cut short, has put what it rests on where [`cross`] does.
-pub fn cross_beside_brackets<T: crate::ScalarLanes>(
+/// What the other windows rest on, a touch's or a stretch's cut short, goes on
+/// the record before `read`, whatever comes of it.
+pub fn cross_read_of_windows<T: crate::ScalarLanes, R>(
     span: &Span<'_, T>,
     surface: &geom::Surface<T>,
     band: Band,
-) -> (Result<Crossings<T>, CrossRefusal<T>>, Wanting) {
+    read: impl FnOnce(Result<Crossings<T>, CrossRefusal<T>>) -> R,
+    of_whole_windows: impl FnOnce(&R) -> bool,
+) -> R {
     match unrested(span, surface, band) {
-        Ok(found) => (Ok(found), Wanting::default()),
+        Ok(found) => read(Ok(found)),
         Err(refusal) => {
             let (refusal, held) = refusal.beside_brackets();
-            (Err(refusal), held)
+            geom_core::k_stats::read_behind(
+                held,
+                || read(Err(refusal)),
+                |outcome, _| !of_whole_windows(outcome),
+            )
         }
     }
 }

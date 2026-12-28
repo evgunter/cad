@@ -15,7 +15,7 @@ use super::carrier_distance::{Leaves, departure};
 use super::{CrossRefusal, Crossings, cross};
 use crate::curve_pair::{Span, SpanEnd};
 use crate::half_angle::{
-    Fourth, Local, LocalJet, ReadPast, SubdivisionFrame, Terms, certified_subdivision_past,
+    Fourth, Left, Local, LocalJet, ReadPast, SubdivisionFrame, Terms, certified_subdivision_past,
 };
 use crate::roots::{RootRefusal, Unsettled};
 
@@ -83,9 +83,10 @@ fn walks(log: &Recorded) -> Vec<String> {
 /// - the span ends at the touch, and its departure from that end steps over the
 ///   window: the arc keeps to one side of the wall in it, the side it leaves to.
 ///
-/// Red where a decided reading of the walk stays, where a window off the span
-/// is put to rest, and where a window stepped over rests though the arc keeps to
-/// one side in it.
+/// Red where a window off the span is put to rest, and where a window stepped
+/// over rests though the arc keeps to one side in it. A decided reading of the
+/// walk that stays turns the first half red alone: the departure leaves its side
+/// and nothing else that was decided.
 #[test]
 fn an_answer_beside_a_touch_leaves_nothing_of_the_walk() {
     fn hold<T: crate::ScalarLanes>(lane: &str) {
@@ -414,25 +415,49 @@ fn a_refusal_of_the_turn_leaves_the_walk_open() {
     assert_eq!(open(&log).len(), 1, "{log:?}");
 }
 
-/// **What a crossing's bracket left undecided is handed out beside the refusal,
-/// and a touch's is not**: the box of crossings leaves nothing on the record and
-/// says so beside it, where the window about the touch, whose ends are read on
-/// one side, rests on its walk as `cross` does, at a point box too. A member's
-/// crossing is placed, and has neither. Red where every window is taken for a
-/// bracket.
+/// **What a crossing's bracket left undecided stays only where the reader's
+/// outcome is not of the whole window, and a touch's stays whatever the outcome
+/// is**: the window about the touch, whose ends are read on one side, rests on its
+/// walk as `cross` does, at a point box too. A member's crossing is placed, and
+/// leaves nothing. Red where every window is taken for a bracket.
 #[test]
-fn only_a_brackets_readings_are_handed_out() {
-    fn read<T: crate::ScalarLanes>(d: T) -> (bool, usize, bool) {
-        let ((got, held), log) = of_flare(d, (0.0, FRAC_PI_3), |span, wall| {
-            super::cross_beside_brackets(span, wall, band())
+fn only_a_brackets_readings_go_with_the_outcome() {
+    fn read<T: crate::ScalarLanes>(d: T, of_whole_windows: bool) -> (bool, usize) {
+        let (answered, log) = of_flare(d, (0.0, FRAC_PI_3), |span, wall| {
+            let of_windows = |_: &bool| of_whole_windows;
+            super::cross_read_of_windows(span, wall, band(), |got| got.is_ok(), of_windows)
         });
-        (got.is_ok(), walks(&log).len(), held.undecided().is_some())
+        (answered, open(&log).len())
     }
     let about = |d: f64, by: f64| Interval::from_bounds(d - by, d + by);
-    assert_eq!(read(about(0.1, 1e-6)), (false, 0, true), "crossings");
-    assert_eq!(read(0.1), (true, 0, false), "a member's crossing");
-    assert_eq!(read(about(0.0, 0.0)), (false, 1, false), "a touch");
-    assert_eq!(read(0.0), (false, 1, false), "a member's touch");
+    for (of_whole, crossing) in [(true, 0), (false, 1)] {
+        let at = format!("of the whole window: {of_whole}");
+        assert_eq!(read(about(0.1, 1e-6), of_whole), (false, crossing), "{at}");
+        assert_eq!(read(0.1, of_whole), (true, 0), "a crossing placed, {at}");
+        assert_eq!(read(about(0.0, 0.0), of_whole), (false, 1), "a touch, {at}");
+        assert_eq!(read(0.0, of_whole), (false, 1), "a member's touch, {at}");
+    }
+}
+
+/// **A window of a bracket and anything else is no bracket**: joined to a window
+/// that is none, either way round, or with a meeting taken in. Only a window of
+/// brackets and nothing else holds a root at every member. Red where one bracket
+/// in a window speaks for all of it.
+#[test]
+fn a_window_of_more_than_brackets_is_none() {
+    let other = || Left::on_the_record();
+    let bracket = || other().of_brackets();
+    assert!(bracket().bracketed().is_ok(), "a bracket");
+    assert!(bracket().then(bracket()).bracketed().is_ok(), "two");
+    assert!(bracket().then(other()).bracketed().is_err(), "then another");
+    assert!(
+        other().then(bracket()).bracketed().is_err(),
+        "after another"
+    );
+    assert!(
+        bracket().crossed().bracketed().is_err(),
+        "a meeting taken in"
+    );
 }
 
 /// **A departure is one answer on the record, whatever it stops short of.** An

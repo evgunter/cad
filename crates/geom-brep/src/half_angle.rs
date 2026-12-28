@@ -934,6 +934,15 @@ impl Left {
         }
     }
 
+    /// These readings, in a window that is open brackets and nothing else.
+    #[cfg(test)]
+    pub(crate) const fn of_brackets(self) -> Self {
+        Self {
+            brackets: true,
+            ..self
+        }
+    }
+
     /// The side the curve keeps to in the window.
     #[cfg(test)]
     pub(crate) const fn keeps_to(&self) -> Option<Sign> {
@@ -959,7 +968,10 @@ impl Left {
     /// of the surface at every member, on a stretch that holds one root. So each
     /// member's root is in the window, and what is so of the whole window is so
     /// of each. A closed one, `f64`'s, does not enclose its root, and is none.
-    /// Nor is a window made any other way.
+    /// Nor is a window made any other way: a root's slack, two windows joined
+    /// of which one is no bracket, or one that took a meeting in. A bracket
+    /// between two extremes that the pose read (`Walked::between`) leaves its
+    /// readings on the record as it is made, and comes here as none.
     ///
     /// # Errors
     ///

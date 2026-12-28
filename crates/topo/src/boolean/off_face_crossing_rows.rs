@@ -32,18 +32,7 @@ where
         + geom_core::Bounds
         + crate::props::AtRestPolicy,
 {
-    let (tol, k) = (Tol::witness(), T::from_f64);
-    let band = Band::linear(tol).unwrap();
-    let mut y = Body::<T>::new();
-    let face = cyl_wall_sheet(
-        &mut y,
-        CylFrame::canonical(1.0),
-        (-0.5, 0.5),
-        pose.heights,
-        tol,
-    );
-    set_sheet_sense(&mut y, face, geom_brep::FaceSense::ALONG, tol);
-    let wall = y.face(face).unwrap().surface().unwrap().clone();
+    let k = T::from_f64;
     let v = |x: f64, y: f64, z: f64| Vec3::new(k(x), k(y), k(z));
     let circle = geom::Curve3::circle(
         Point3::new(centre, k(0.0), k(0.0)),
@@ -51,17 +40,40 @@ where
         Size::fixture(k(pose.radius)),
         v(-1.0, 0.0, 0.0),
     );
+    against(&circle, pose.span, pose.heights)
+}
+
+/// What the `edge` over `span` reads against the unit wall's face that keeps
+/// `heights`, and what it leaves on the record.
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: calls wall_crossing, which
+// carries the bound to face_crossings; reads no bracket of its own
+fn against<T>(
+    edge: &geom::Curve3<T>,
+    span: (f64, f64),
+    heights: (f64, f64),
+) -> (Result<SpanVerdict<T>, BooleanError>, Recorded)
+where
+    T: geom_brep::ScalarLanes
+        + geom_brep::curve_face::StoresCrossing
+        + geom_core::Bounds
+        + crate::props::AtRestPolicy,
+{
+    let tol = Tol::witness();
+    let mut y = Body::<T>::new();
+    let face = cyl_wall_sheet(&mut y, CylFrame::canonical(1.0), (-0.5, 0.5), heights, tol);
+    set_sheet_sense(&mut y, face, geom_brep::FaceSense::ALONG, tol);
+    let wall = y.face(face).unwrap().surface().unwrap().clone();
     let log = Bracket::open();
     let got = wall_crossing(
         &y,
         face,
         Operand::B,
         &wall,
-        &circle,
-        k(pose.span.0),
-        k(pose.span.1),
+        edge,
+        T::from_f64(span.0),
+        T::from_f64(span.1),
         EdgeEnds::unnamed(),
-        band,
+        Band::linear(tol).unwrap(),
         &door_escalates,
     );
     (got, log.finish())
@@ -142,4 +154,79 @@ fn a_crossing_that_the_face_may_hold_is_left_open_over_a_box() {
             "radius {radius}: the member is pierced, {got:?}"
         );
     }
+}
+
+/// **A pierce beside a crossing off the face keeps what the far one's bracket
+/// left undecided**: the box refuses, and a split may decide it. The circle's
+/// centre slides along the wall at the point that the circle pierces it in, so
+/// that point stays, and the circle's other crossing, above the face, moves. A
+/// member says how it placed that one, so the records part, and with nothing
+/// open the leaf would be refused whole. Red where a pierce lets a window's
+/// readings go.
+#[test]
+fn a_pierce_beside_a_crossing_off_the_face_is_left_open_over_a_box() {
+    // bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: calls against, and so
+    // wall_crossing; reads no bracket of its own
+    fn pierce<T>(slide: T) -> (Result<SpanVerdict<T>, BooleanError>, Recorded)
+    where
+        T: geom_brep::ScalarLanes
+            + geom_brep::curve_face::StoresCrossing
+            + geom_core::Bounds
+            + crate::props::AtRestPolicy,
+    {
+        let k = T::from_f64;
+        // From the centre to the point of the wall, and the circle's direction
+        // there, which leans out of the wall. The circle is started 0.4 past it.
+        let (to, along) = ([0.0, -0.6, -0.8], [0.8, 0.48, -0.36]);
+        let ((sin, cos), radius) = (0.4f64.sin_cos(), 0.7);
+        let v = |a: [f64; 3]| Vec3::new(k(a[0]), k(a[1]), k(a[2]));
+        let edge = geom::Curve3::circle(
+            Point3::new(k(1.0), slide + k(0.6 * radius), k(0.5 + 0.8 * radius)),
+            v(to).cross(v(along)),
+            Size::fixture(k(radius)),
+            v([0, 1, 2].map(|i| to[i] * cos - along[i] * sin)),
+        );
+        against(&edge, (-0.6, 5.4), (0.2, 0.8))
+    }
+    let half = 30.0 * Tol::witness().eps();
+    let (got, log) = pierce(Interval::from_bounds(-half, half));
+    assert!(matches!(got, Ok(SpanVerdict::Pierce { .. })), "{got:?}");
+    let open: Vec<_> = (log.escalations.iter())
+        .map(|e| (e.predicate().to_string(), e.source.terminal_sliver))
+        .collect();
+    assert!(
+        open.iter()
+            .any(|(name, sliver)| name.ends_with("BisectedSide") && !sliver),
+        "{open:?}"
+    );
+    for at in [-half, 0.0, half] {
+        let (got, log) = pierce(at);
+        assert!(
+            matches!(got, Ok(SpanVerdict::Pierce { .. })),
+            "{at}: {got:?}"
+        );
+        assert!(log.escalations.is_empty(), "{at}: {:?}", log.escalations);
+    }
+}
+
+/// **No crossing that rests on anything undecided says so**: the whole reading
+/// stays, and no answer beside it. The circle ends short of the wall by a gap that
+/// the band does not read, above the face. Red where the answer is written over
+/// what was left open.
+#[test]
+fn no_crossing_beside_an_end_in_the_gap_keeps_its_reading() {
+    let short = 3.0 * Tol::witness().eps();
+    // The distance from the wall's axis is 3 − 4·cos t, and is 1 at π/3.
+    let end = core::f64::consts::FRAC_PI_3 - short / (4.0 * core::f64::consts::FRAC_PI_3.sin());
+    let pose = Pose {
+        radius: 4.0,
+        span: (0.5, end),
+        heights: (0.0, 1.0),
+    };
+    let (got, log) = read(3.0, &pose);
+    assert!(
+        matches!(got, Ok(SpanVerdict::OffFace | SpanVerdict::Elsewhere)),
+        "{got:?}"
+    );
+    assert!(!log.escalations.is_empty(), "{log:?}");
 }

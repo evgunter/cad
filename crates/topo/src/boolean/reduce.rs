@@ -7946,16 +7946,19 @@ pub(super) fn place_crossing<T: geom_brep::ScalarLanes>(
 /// **No crossing on the face is one answer on the record**
 /// (`FaceReadingRead::WindowHeld`, negative). A member places a crossing and
 /// reads the point against the trim, where a box whose members' crossings lie
-/// apart holds them in a window and reads that off the face. Both say that
-/// the face holds none, so the record says that and not which way it was read.
-/// The answer is decided from what it replaces and from nothing else: where any of
-/// that was left undecided, at a member or over a box, the whole reading stays, and
-/// the two records part.
+/// apart holds them in a window and reads that off the face. The record says
+/// what both say, and not which way it was read. Where anything was left
+/// undecided the whole reading stays ([`geom_core::k_stats::step_answered`]).
+///
+/// So the record no longer tells a span with a window read off the face from a
+/// span with none, as [`super::face_reading::face_crossings`] leaves it. One caller goes on from
+/// which it was: between ends on opposite sides of the wall, no crossing at all
+/// ([`SpanVerdict::NoInterior`]) contradicts the ends and refuses as a kernel
+/// fault. A box can leave the record of a member that ends so; that member
+/// builds no other body, it builds none.
 ///
 /// It is another question than [`super::carrier_touch::off_face`]'s, which is
-/// asked of one window and says that no meeting in it is on the face. This one is
-/// of the edge: it rests on that answer for each window and on the placement of
-/// each crossing outside them.
+/// asked of one window and says that no meeting in it is on the face.
 // bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: rides the sweep's seam to
 // face_reading::face_crossings; reads no bracket of its own
 #[allow(clippy::too_many_arguments)]
@@ -7972,46 +7975,42 @@ fn wall_crossing<T: geom_brep::ScalarLanes + geom_brep::curve_face::StoresCrossi
     escalate: &impl Fn(AskedReading) -> Result<SpanVerdict<T>, BooleanError>,
 ) -> Result<SpanVerdict<T>, BooleanError> {
     let span = geom_brep::curve_pair::Span::new(carrier, (t0, t1));
-    let read = || {
-        let (answer, held) = geom_brep::curve_face::cross_beside_brackets(&span, surface, band);
-        let read = || {
-            span_verdict(
-                (y, operand, face),
-                surface,
-                &span,
-                answer,
-                band,
-                (
-                    &|nappe| escalate(AskedReading::of_wall_nappe(nappe, !carrier.is_curved())),
-                    &|why| crossing_refused(why, (carrier, named), surface, escalate),
-                    &|why| crossing_unstored(why, (operand, face), escalate),
-                    &|why| match AskedReading::of_wall_trim(why, named) {
-                        Ok(asked) => escalate(asked),
-                        Err(trim) => Ok(SpanVerdict::BesideTrim(trim)),
-                    },
-                ),
-            )
-        };
-        // A bracket's ends are read on opposite sides of the surface at every
-        // member, so each member's crossing is in its window. The face reading
-        // comes to a pierce or to no crossing only once every window is off the
-        // face, and then so is each member's crossing in one.
-        geom_core::k_stats::read_behind(held, read, |verdict, _| {
-            !matches!(verdict, Ok(SpanVerdict::Pierce { .. })) && !no_crossing_here(verdict)
-        })
+    let of_answer = |answer| {
+        span_verdict(
+            (y, operand, face),
+            surface,
+            &span,
+            answer,
+            band,
+            (
+                &|nappe| escalate(AskedReading::of_wall_nappe(nappe, !carrier.is_curved())),
+                &|why| crossing_refused(why, (carrier, named), surface, escalate),
+                &|why| crossing_unstored(why, (operand, face), escalate),
+                &|why| match AskedReading::of_wall_trim(why, named) {
+                    Ok(asked) => escalate(asked),
+                    Err(trim) => Ok(SpanVerdict::BesideTrim(trim)),
+                },
+            ),
+        )
     };
-    let (verdict, undecided) = geom_core::k_stats::step(
+    // The face holds no crossing only where every window is off it whole. A
+    // pierce rests on the windows' readings: a member says how it placed the
+    // crossing that a window holds, so the box's record is another than its,
+    // and what was left undecided says that a smaller box may leave the same.
+    geom_core::k_stats::step_answered(
         "the face holds no crossing strictly inside the span, however each was found and read off it",
-        || geom_core::k_stats::rests_undecided(read),
-        |(verdict, undecided)| no_crossing_here(verdict) && !undecided,
-    );
-    if no_crossing_here(&verdict) && !undecided {
-        geom_core::k_stats::answered(
-            super::face_reading::FaceReadingRead::WindowHeld,
-            Sign::Negative,
-        );
-    }
-    verdict
+        super::face_reading::FaceReadingRead::WindowHeld,
+        || {
+            geom_brep::curve_face::cross_read_of_windows(
+                &span,
+                surface,
+                band,
+                of_answer,
+                no_crossing_here,
+            )
+        },
+        |verdict| no_crossing_here(verdict).then_some(Sign::Negative),
+    )
 }
 
 /// Whether the span's crossings were all read, and the face holds none of them
