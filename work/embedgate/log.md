@@ -3156,3 +3156,5 @@ Since main asks an edge's rest at `f64` (PR 10220), bodies that finish on the ga
 2026-12-28 21:46Z **PR 12045 fixed and pushed** (6c45030471f): the nappe is read once, of the query's own point, and an undecided one refuses; no body lost in the fast sets at the three ε. Goes to the reviewer who found the fault (`12045-fix.txt`), after 12071's first reviewer.
 
 2026-12-28 21:46Z **PR 12067, first report in: APPROVE-WITH-FIXES** (0/4/3): no crossing body passes, none newly refused; the text claims more than the bodies finish (a lone point touch, a touched cylinder, a rod near the plate's rim). Second report awaited.
+
+2026-12-28 21:52Z **Census of merge 6, batch b, 124 of 382: 60 red** = 44 refused (main passes 42; 40 of them were refused before) / 10 without a verdict (main passes all; 8 were refused before) / 5 main's own / 1 count row. New refusal kinds `Sliver` (a lune past the band, came back) and `Floor` (a thin turned sliver, valid): traced by the torus-meridian lane. Four cone tests held by one body each: cones lane. The spline-walled brick: arc-return lane.
