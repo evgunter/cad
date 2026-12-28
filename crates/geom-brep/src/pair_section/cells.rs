@@ -111,6 +111,10 @@ const REFINE_PER_CELL: usize = 16;
 /// way, so cells that start past it are apart along the axis the section
 /// runs most along: by a `√3`-th of this at the least, which has to pass
 /// the two widenings and leave room for the cells' own breadth.
+///
+/// It counts no work. Two cells that meet past it are refined as any two
+/// are, and refuse `CarryRefusal::PadsMeet` when that ends
+/// ([`REFINE_PER_CELL`]).
 const JOINT_REACH: f64 = 8.0;
 
 /// The least [`apart`]'s work bound is, in cells halved: a section of a
