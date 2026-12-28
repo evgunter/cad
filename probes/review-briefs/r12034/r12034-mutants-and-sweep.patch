@@ -1,0 +1,261 @@
+diff --git a/crates/sweep/Cargo.toml b/crates/sweep/Cargo.toml
+index 17cbfa93af4..926b8279ce9 100644
+--- a/crates/sweep/Cargo.toml
++++ b/crates/sweep/Cargo.toml
+@@ -128,3 +128,7 @@ rayon = { workspace = true }
+ [[test]]
+ name = "all"
+ path = "tests/all.rs"
++
++[[test]]
++name = "r12034"
++path = "tests/r12034-bodies.rs"
+diff --git a/crates/topo/src/injective.rs b/crates/topo/src/injective.rs
+index 6982c69538f..1304570be4c 100644
+--- a/crates/topo/src/injective.rs
++++ b/crates/topo/src/injective.rs
+@@ -21397,6 +21397,7 @@ fn cut_corner<'a>(
+     let gap = [0, 1].map(|k| e.0[k] - f.0[k]);
+     let short = (cross(ray, gap) / cross(ray, e.1)).ends();
+     let back = short.ok_or(Uncut::OneRay)?.hi().max(0.0);
++    let back = if r12034_m(11) { 0.0 } else { back };
+     e.0 = [0, 1].map(|k| e.0[k] - at(back) * e.1[k]);
+     let half = |(corner, away, _, _, leg): (_, [Interval; 2], _, _, Option<Leg>),
+                 walls: [usize; 2]| {
+@@ -26842,11 +26843,18 @@ enum Part {
+ /// place [`cut_corner`] moves it back to so that the two pieces hold the strip
+ /// between the two edges' ends: how far it stands off the surface is the ends'
+ /// error and the cut's, and the depth is had from there ([`tangent_at`]).
++fn r12034_m(n: u32) -> bool {
++    static M: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
++    *M.get_or_init(|| std::env::var("R12034_M").ok().and_then(|v| v.parse().ok()).unwrap_or(0)) == n
++}
+ fn one_depth(psi: &Psi, p: &Presented<'_>, t: &Tangent, band: Band) -> bool {
+     let Zero::Point(s, w, _) = p.zero else {
+         return false;
+     };
++    if r12034_m(1) { return true; }
+     let off = psi.value(p.corner(s, w)).map(|x| x / psi.gradient_norm());
++    if r12034_m(7) { return off.is_some_and(|off| zero_at(InjectiveRead::TangentDepth, off.abs(), band)); }
++    if r12034_m(8) { return off.is_some_and(|off| zero_at(InjectiveRead::TangentDepth, t.depth - off.abs(), band)); }
+     off.is_some_and(|off| zero_at(InjectiveRead::TangentDepth, off.abs() + t.depth, band))
+ }
+ 
+@@ -26873,14 +26881,16 @@ fn tangent_side<'a>(
+         .map(|t| Tangent {
+             toward: match part {
+                 Part::Half(way) => Some(way),
++                Part::Cut if r12034_m(3) => None,
++                Part::Cut if r12034_m(9) => t.toward.map(|w| w * at(-1.0)),
+                 Part::Whole | Part::Cut => t.toward,
+             },
+             ..t
+         })
+         .find(|t| {
+             (!matches!(part, Part::Cut) || one_depth(&sep.psi, p, t, band))
+-                && parts([t.sine], &sep.psi, Some(extent), band)
+-                && held_to_facts(of, sep, n, t, (extent, band))
++                && ((r12034_m(10) && matches!(part, Part::Cut)) || parts([t.sine], &sep.psi, Some(extent), band))
++                && ((r12034_m(2) && matches!(part, Part::Cut)) || held_to_facts(of, sep, n, t, (extent, band)))
+         })
+         .map(|t| t.side)
+ }
+@@ -29265,6 +29275,7 @@ fn first_order(
+     // end of this one's edge leaves outside the other face's corner: the end tier
+     // 3 holds a fact of is read off the carrier, the other by a plane.
+     if two
++        && !r12034_m(14)
+         && let Some(at) = node.zip(extent)
+         && part_or_stand_aside((x, &qxs), (y, &qys), at, band, parted, [Part::Whole; 2])
+     {
+@@ -29812,7 +29823,7 @@ fn part_or_stand_aside(
+         let Some((i, j)) = place(qxs, qx).zip(place(qys, qy)) else {
+             return false;
+         };
+-        known(0, i) || known(1, j) || parted(qx, qy) || set_aside(0, i) || set_aside(1, j)
++        known(0, i) || known(1, j) || parted(qx, qy) || set_aside(0, i) || (!r12034_m(15) && set_aside(1, j))
+     })
+ }
+ 
+@@ -29909,10 +29920,10 @@ fn cut_apart(
+     let (qxs, qys) = (qx.pieces(), qy.pieces());
+     // Not between two parts of one face, which lie on each other's carrier.
+     let at = shared_node(x, y, near).zip(extent);
+-    let apart = match at.filter(|_| x.face != y.face) {
++    let apart = match at.filter(|_| (x.face != y.face || r12034_m(4)) && !r12034_m(6)) {
+         Some(at) => {
+             let part = |cut: bool| if cut { Part::Cut } else { Part::Whole };
+-            let parts = [part(cx.is_ok()), part(cy.is_ok())];
++            let parts = if r12034_m(5) { [Part::Whole; 2] } else { [part(cx.is_ok()), part(cy.is_ok())] };
+             part_or_stand_aside((x, &qxs), (y, &qys), at, band, parted, parts)
+         }
+         None => every_piece_pair(&qxs, &qys, parted),
+@@ -54083,6 +54094,168 @@ mod presentation_rows {
+         }
+     }
+ 
++    #[test]
++    fn r12034_sweep() {
++        let v3 = |[x, y, z]: [f64; 3]| Vec3::new(iv0(x), iv0(y), iv0(z));
++        let local = both_arcs();
++        let near = Near {
++            edges: Vec::new(),
++            vertices: vec![vertex(1)],
++        };
++        let at_1 = Point3::new(iv0(1.0), iv0(0.0), iv0(0.0));
++        // The cylinder about `(1 + toward·r, 0)` along `z`, over `y` of the sign
++        // `way`: its corner at the vertex is its two rulings there. Its rulings
++        // are `size` long, and it is moved by `off` toward the face and turned by
++        // `tilt` about them.
++        type Wall = (f64, f64, f64);
++        let wall = |(r, toward, way): Wall, (size, off, tilt): (f64, f64, f64)| {
++            let at_1 = at_1 - v3([off, 0.0, 0.0]);
++            let out = v3([-toward * tilt.cos(), tilt.sin(), 0.0]).normalize();
++            let centre = at_1 - out * iv0(r);
++            let round = Surface::Cylinder {
++                frame: geom::Frame::new(centre, v3([0.0, 0.0, 1.0]), out),
++                radius: geom::Radius::fixture(iv0(r), geom_core::Tol::witness()),
++            };
++            let along = -toward * way;
++            let ruling = |key: u64, up: f64| Rim {
++                stated: None,
++                key: edge(key),
++                arc: Some(run_edge(chord_segment(at_1, at_1 + v3([0.0, 0.0, up])))),
++                ends: [vertex(1), vertex(key + 100)],
++                uses: vec![Use {
++                    plus: up * along < 0.0,
++                    image: Some([p2((0.0, 0.0)), p2((0.0, up))]),
++                    iso: Some(Iso {
++                        held: Axis::U,
++                        at: iv0(0.0),
++                        full: false,
++                    }),
++                    curve: None,
++                }],
++                ..Rim::bare()
++            };
++            let end = |up: f64| at_1 + v3([0.0, 0.0, up]);
++            let boundary = Boundary {
++                closes: false,
++                unmet: None,
++                loops: [None; 2],
++                corners: Vec::new(),
++                sense: geom_brep::FaceSense::ALONG,
++                edges: vec![ruling(4, size), ruling(5, -size)],
++                vertices: BTreeMap::from([
++                    (vertex(1), at_1),
++                    (vertex(104), end(size)),
++                    (vertex(105), end(-size)),
++                ]),
++                extent: Some([(along.min(0.0), along.max(0.0)), (-size, size)]),
++                walk: None,
++                facts: None,
++            }
++            .with_runs()
++            .with_vertex_runs(&[vertex(1)]);
++            let cell = |h: f64| ((along * h).min(0.0), (along * h).max(0.0));
++            ((round, boundary), cell(0.004 * size))
++        };
++        let fact = |of: u64, end: End, off: u64, outward: bool| KeptAlong {
++            edge: edge(of),
++            end,
++            face: face(off),
++            outward,
++        };
++        let read_moved = |turn: f64, of: Wall, facts: &[KeptAlong], moved: (f64, f64, f64), (beta, dx, dy, da): (f64,f64,f64,f64)| {
++ let down = chord_segment(at_1 + v3([dx, dy, 0.0]), at_1 + v3([dx + beta.sin(), dy - beta.cos(), 0.0])).0;
++            let (sin, cos) = turn.to_radians().sin_cos();
++            let mut flat = halves(true, 11, Some((down.clone(), moved.0)));
++ flat.edges[0].recut(|_, span| span.0 = iv0(da));
++            let flat = (
++                Surface::Plane {
++                    frame: geom::Frame::new(origin(), v3([0.0, 0.0, 1.0]), v3([cos, sin, 0.0])),
++                },
++                along_at_1(flat.with_vertex_runs(&[vertex(1)]), facts),
++            );
++            let (wall, span) = wall(of, moved);
++            let h = 0.005 * moved.0;
++            let about = |c: f64| (c - h, c + h);
++            let (x, y) = (
++                cell_keyed(1, &flat, &local, about(cos), about(-sin)),
++                cell_keyed(2, &wall, &local, span, (-h, h)),
++            );
++            [
++                certify_pair(&x, &y, &near, band()),
++                certify_pair(&y, &x, &near, band()),
++            ]
++            .map(|o| matches!(o, Outcome::Certified { .. }))
++        };
++
++        let mut st: u64 = std::env::var("R12034_SEED").ok().and_then(|v| v.parse().ok()).unwrap_or(1);
++        let mut rnd = move || { st = st.wrapping_add(0x9E3779B97F4A7C15); let mut z = st; z = (z ^ (z >> 30)).wrapping_mul(0xBF58476D1CE4E5B9); z = (z ^ (z >> 27)).wrapping_mul(0x94D049BB133111EB); ((z ^ (z >> 31)) >> 11) as f64 / (1u64 << 53) as f64 };
++        let zero = band().zero();
++        let n: usize = std::env::var("R12034_N").ok().and_then(|v| v.parse().ok()).unwrap_or(4000);
++        let mode: u32 = std::env::var("R12034_MODE").ok().and_then(|v| v.parse().ok()).unwrap_or(0);
++        let mut tally: BTreeMap<(bool, bool, bool), (usize, usize, f64)> = BTreeMap::new();
++        let mut asym = 0;
++        let mut worst: Vec<(f64, String)> = Vec::new();
++        for _ in 0..n {
++            let turn = 360.0 * rnd();
++            let r = 0.05 * 60f64.powf(rnd());
++            let toward = if rnd() < 0.75 { 1.0 } else { -1.0 };
++            let way = if rnd() < 0.7 { -1.0 } else { 1.0 };
++            let size = (10.0 * zero).sqrt() * (1.0 / (10.0 * zero).sqrt()).powf(if rnd() < 0.5 { 0.0 } else { rnd() });
++            let off = if rnd() < 0.3 { 0.0 } else { (2.0 * rnd() - 1.0) * zero };
++            let deep = if rnd() < 0.3 { 0.0 } else { 1.3 * rnd() * zero } * if size > 3e-4 { 1e-9_f64.min((zero / size).powi(2) / (4.0 * zero) * 0.0 + (0.5 * zero / size).powi(2) / 2.0 * r / zero) } else { 1.0 };
++            let small = (2.0 * deep / r).sqrt() * if rnd() < 0.8 { 1.0 } else { -1.0 };
++            let beta = if mode >= 1 && rnd() < 0.7 { 0.9 * (rnd() - 0.2) } else { 0.0 };
++            let g = if mode >= 2 { zero } else { 0.0 };
++            let (dx, dy) = (1.4 * g * (rnd() - 0.5), 1.4 * g * (rnd() - 0.5));
++            let da = 1.8 * g * (rnd() - 0.5);
++            // tangent to the line (way < 0), or to the arc
++            let tilt = if way < 0.0 { -toward * beta + small } else { small * -1.0 };
++            let line = fact(11, End::Start, 2, true);
++            let arc = fact(10, End::Start, 2, toward > 0.0 || r < 1.0);
++            let got = read_moved(turn, (r, toward, way), &[line, arc], (size, off, tilt), (beta, dx, dy, da));
++            if got[0] != got[1] { asym += 1; }
++            // truth
++            let o = (-toward * tilt.cos(), tilt.sin());
++            let h = 0.004 * size;
++            let mut pen = f64::NEG_INFINITY;
++            for k in 0..=400 {
++                let phi = -toward * way * h * f64::from(k) / 400.0;
++                // o turned by phi, less o, without cancelling
++                let (s, v) = (phi.sin(), 2.0 * (phi / 2.0).sin().powi(2));
++                let p = (r * (-o.0 * v - o.1 * s) - off, r * (o.0 * s - o.1 * v));
++                // inside F by polar angle about its own corner
++                let (px, py) = (p.0 - dx, p.1 - dy);
++                let e1 = (beta.sin(), -beta.cos());
++                let along = px * e1.0 + py * e1.1;
++                let d_line = -(px * beta.cos() + py * beta.sin());
++                let d_arc = -p.0 - (p.0 * p.0 + p.1 * p.1) / 2.0;
++                let reflex = beta > 1e-6;
++                let convex = beta < -1e-6;
++                let far = ((px * px + py * py).sqrt()).min(((p.0).powi(2) + (p.1 - da).powi(2)).sqrt());
++                let d_line = if along > 0.0 { d_line } else { d_line.min(far) };
++                let d_arc = if p.1 > da { d_arc } else { d_arc.min(far) };
++                let inside = if reflex { d_line.max(d_arc) } else if convex { d_line.min(d_arc) } else if along > 0.0 { d_line } else { d_arc };
++                pen = pen.max(inside);
++            }
++            for (k, &c) in got.iter().enumerate() {
++                let e = tally.entry((way < 0.0, toward > 0.0, c)).or_insert((0, 0, 0.0));
++                e.0 += 1;
++                if beta != 0.0 { e.1 += 1; }
++                if c { e.2 = e.2.max(pen / zero); }
++                if c && pen > 1.05 * zero { worst.push((pen / zero, format!("order {k} turn {turn} r {r} toward {toward} way {way} size {size} off {} deep {} small {small} beta {beta} d {} {} {}", off/zero, deep/zero, dx/zero, dy/zero, da/zero))); }
++            }
++            if way < 0.0 && toward > 0.0 && pen < 0.4 * zero && off.abs() < 0.3 * zero && deep < 0.3 * zero && beta >= 0.0 && got != [true; 2] && worst.len() < 1 {
++                println!("LOST {got:?} pen {} turn {turn} r {r} size {size} off {} deep {} small {small} beta {beta} {} {} {}", pen/zero, off/zero, deep/zero, dx/zero, dy/zero, da/zero);
++            }
++        }
++        println!("(line side, off face, certified) -> (count, turned, worst pen in eps)");
++        for (k, v) in &tally { println!("{k:?}: {v:?}"); }
++        println!("asymmetric {asym}");
++        worst.sort_by(|a, b| b.0.total_cmp(&a.0));
++        println!("over: {}", worst.len());
++        for w in worst.iter().take(12) { println!("{w:?}"); }
++    }
++
+     /// **The half over the edge with no fact is parted by a plane or not at
+     /// all** ([`halves_part`]): the unit disc of
+     /// `a_rim_run_through_a_vertex_alone_…` against the plane `x = 1`, which it
