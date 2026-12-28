@@ -2417,8 +2417,8 @@ pub(crate) struct MovedSide<'a, T: Real> {
 ///
 /// `s` is not read along the way: it keeps half of what it is at `p`. The
 /// normal of a face's level surfaces turns, within `t` of `p`, by at most
-/// `t/(R - t)`, `R` the distance from `p` to where they fold (a cylinder's
-/// axis). Where that is at most `s/4` for each face with `t = 2(|a| + |b|)/s`
+/// `t/(R - t)`, `R` the distance from `p` to where they fold: a cylinder's
+/// or a cone's axis, a sphere's centre, a torus's tube circle and its axis. Where that is at most `s/4` for each face with `t = 2(|a| + |b|)/s`
 /// (`OffsetDeriveRead::CornerFollowed`), `s` halves at most within `t`, so the
 /// point stays within `t`.
 fn goes_at_most<T: geom_brep::ScalarLanes>(
@@ -5463,6 +5463,39 @@ mod own_crossing_rows {
                     }
                 }
             }
+        }
+    }
+
+    /// **A point near where its face folds is not followed far**: a cone's on
+    /// its axis, a torus's on its tube's circle. The rim of a cone 1e-2 m about
+    /// its axis, and a latitude of a torus of tube 1e-2 m, are bounded under an
+    /// offset that is short beside that, and not under one a fifth as long.
+    #[test]
+    fn a_point_near_a_fold_has_a_bound_for_a_short_move_alone() {
+        let tol = Tol::witness();
+        let frame = |at: f64| {
+            let at = Point3::new(0.0, 0.0, at);
+            geom::Frame::new(at, Vec3::unit_z(), Vec3::unit_x())
+        };
+        let slope = geom::ConeSlope::fixture_half_angle(0.6);
+        let cone = Surface::Cone(geom::Cone::at_apex(frame(0.0), slope));
+        let torus = Surface::Torus {
+            frame: frame(0.0),
+            ring: geom::RingTorus::fixture(0.5, 1e-2, tol),
+        };
+        let up = 1e-2 / 0.6_f64.tan();
+        for (face, p) in [
+            (&cone, Point3::new(1e-2, 0.0, up)),
+            (&torus, Point3::new(0.51, 0.0, 0.0)),
+        ] {
+            let end = Surface::Plane { frame: frame(p.z) };
+            let goes = |by: f64| {
+                let faces = [(&end, Some(by)), (face, None)];
+                super::goes_at_most(p, faces, band(tol)).expect("decided")
+            };
+            let short = goes(1e-4);
+            assert!(short.is_some_and(|by| by >= 1e-4), "{face:?}: {short:?}");
+            assert!(goes(2e-3).is_none(), "{face:?}");
         }
     }
 
