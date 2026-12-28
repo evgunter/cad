@@ -2421,8 +2421,14 @@ pub(crate) struct MovedSide<'a, T: Real> {
 /// or a cone's axis, a sphere's centre, a torus's tube circle and its axis. A
 /// plane's does not turn. Where the two turn by at most `s(1 - 1/m)` together
 /// with `t = m(|a| + |b|)/s` (`OffsetDeriveRead::CornerFollowed`), `s` keeps its
-/// share within `t`, so the point stays within `t`. `m` is 9/8, or 2 where that
-/// is too near.
+/// share within `t`: a sine changes by no more than its angle. So the point goes
+/// by at most `(|a| + |b|)/(s/m) = t` while it is within `t`, and never leaves.
+///
+/// **What `m` is for**: `(|a| + |b|)/s` is the way at the sine read at `p`, and
+/// the rest of `t` covers how far that sine can fall on the way. With `m` = 9/8
+/// it may lose a ninth. That is asked first, since `t` is what tells one crossing
+/// from the next. Where the faces can turn by more, `m` = 2 is asked, by which it
+/// may lose a half. Either is a bound: a smaller `m` is only harder to show.
 fn goes_at_most<T: geom_brep::ScalarLanes>(
     p: Point3<T>,
     faces: [(&Surface<T>, Option<T>); 2],
@@ -5512,6 +5518,106 @@ mod own_crossing_rows {
             assert!(short.is_some_and(|by| by >= 1e-4), "{face:?}: {short:?}");
             assert!(goes(2e-3).is_none(), "{face:?}");
         }
+    }
+
+    /// **Two grooves about as far apart as the move is long are never taken for
+    /// each other.** A rod lies along `y` over the end of another of radius 1, near
+    /// its rim, and grooves it on both sides of the middle. The rim between them
+    /// stands off the wall by `apart` times what the faces move by, all told. Each
+    /// corner is the one in closed form, or refuses; and well past 9/8 of the move
+    /// each is told.
+    #[test]
+    fn two_grooves_as_near_as_the_move_are_not_taken_for_each_other() {
+        let tol = Tol::witness();
+        let eps = tol.eps();
+        let (over, deep) = (0.3, f64::max(1e-4, 1e3 * eps));
+        let high = over - deep;
+        let end = |at: f64| Surface::Plane {
+            frame: geom::Frame::new(Point3::new(0.0, 0.0, at), Vec3::unit_z(), Vec3::unit_x()),
+        };
+        let about = |r: f64, at: Point3<f64>, axis: Vec3<f64>| Surface::Cylinder {
+            frame: geom::Frame::new(at, axis, Vec3::unit_x()),
+            radius: geom::Radius::fixture(r, tol),
+        };
+        let (mut told, mut refused) = (0, 0);
+        for apart in [0.6, 0.9, 1.05, 1.2, 1.5, 3.0] {
+            for (a, b, c) in [
+                (0.0, 0.01, 0.0),
+                (0.0, -0.01, 0.0),
+                (0.004, 0.006, -0.004),
+                (-0.004, -0.006, 0.004),
+                (0.003, -0.009, -0.003),
+            ] {
+                // How far the rim's nearest point to the tool's middle is off it.
+                let off = apart * (f64::abs(a) + f64::abs(b) + f64::abs(c));
+                let middle = 1.0 - ((over + off).powi(2) - high * high).sqrt();
+                // The strip's edge that is `side` of its middle, on the rim.
+                let at = |(a, b, c): (f64, f64, f64), side: f64, y: f64| {
+                    let wide = ((over + c).powi(2) - (high - a).powi(2)).sqrt();
+                    y * ((middle + side * wide) / (1.0 + b)).acos()
+                };
+                let rim = |a: f64, b: f64| {
+                    let at = Point3::new(0.0, 0.0, a);
+                    let size = geom_core::Size::fixture(1.0 + b);
+                    Curve3::circle(at, Vec3::unit_z(), size, Vec3::unit_x())
+                };
+                let tool = |c: f64| about(over + c, Point3::new(middle, 0.0, high), Vec3::unit_y());
+                let (old, new) = (tool(0.0), tool(c));
+                let (flat, moved_flat) = (end(0.0), end(a));
+                let [rod, moved_rod] =
+                    [0.0, b].map(|b| about(1.0 + b, Point3::origin(), Vec3::unit_z()));
+                let (edge, moved_edge) = (rim(0.0, 0.0), rim(a, b));
+                for (side, y) in [(1.0, 1.0), (-1.0, 1.0), (1.0, -1.0), (-1.0, -1.0)] {
+                    let (from, want) = (at((0.0, 0.0, 0.0), side, y), at((a, b, c), side, y));
+                    let (p, d) = edge.ders1(from);
+                    let was = sine_between(&old, p, d);
+                    let given = |by: f64| (by != 0.0).then_some(by);
+                    let moved = super::Moved {
+                        wall: &old,
+                        by: given(c),
+                        carrier: &edge,
+                        from,
+                        sides: [(&flat, &moved_flat, a), (&rod, &moved_rod, b)].map(
+                            |(old, new, by)| super::MovedSide {
+                                old,
+                                new,
+                                by: given(by),
+                            },
+                        ),
+                    };
+                    let turn = geom_core::period::Period::<f64>::angle().length();
+                    let sense = |sine: f64, _| {
+                        decide(OffsetDeriveRead::CornerSense, Margin::of(sine), band(tol))
+                    };
+                    let way = sense(was, p).expect("a clear crossing");
+                    let got = super::round_edges_crossing(
+                        &new,
+                        &moved_edge,
+                        (from, turn),
+                        (way, &sense),
+                        &moved,
+                        band(tol),
+                    );
+                    let pose = format!("{apart} apart, by {:?}, at {side} {y}", (a, b, c));
+                    match got {
+                        Ok(Ok((t, _))) => {
+                            let miss = moved_edge.eval(t).distance(moved_edge.eval(want));
+                            assert!(miss < 1e-9, "{pose}: off by {miss:e}");
+                            told += 1;
+                        }
+                        Ok(Err(CornerVerdict::Unsupported { .. })) => {
+                            assert!(apart < 1.4, "{pose}: not told");
+                            refused += 1;
+                        }
+                        other => panic!("{pose}: {other:?}"),
+                    }
+                }
+            }
+        }
+        assert!(
+            told >= 40 && refused >= 20,
+            "{told} told, {refused} refused"
+        );
     }
 
     /// **A stretch left unread refuses the crossing found**, wherever on the
