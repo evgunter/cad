@@ -4851,6 +4851,9 @@ failure-output = "immediate-final"
 # An L split along a side of its inner corner, over boxes and at their members (this box, dev, alone):
 #    1.2 s  topo::all a_split_along_a_reflex_corners_side_ties_at_the_bands_edge::a_split_along_a_reflex_corners_side_ties_at_the_bands_edge
 #    2.9 s  mesh::all a_merged_spline_wall_meshes::a_notch_merged_back_meshes_to_the_domed_cube
+# Two rows of topo that no edit of theirs brought to the bar's check before (this box, dev, alone):
+#    0.8 s  topo movefac::tests::tears::movefac_on_a_few_torn_bodies
+#    0.7 s  topo spheroid_region::tests::a_point_is_on_the_side_its_plane_says
 # A document driven over a box, one leaf of a union on a shared rim (this box, dev, alone):
 #   12.5 s  editor-core::all a_half_ball_on_a_rod_certifies_interval::a_half_ball_on_a_rod_certifies_in_one_leaf
 #  207 s  editor-core::all a_half_ball_on_a_rod_certifies_interval::a_half_ball_on_a_turned_rod_certifies_in_one_leaf (opt 0, beside the one above)
@@ -6687,6 +6690,7 @@ not (
   (binary_id(editor-core) & test(=coincide::stated::stated_rows::every_statement_holds_at_any_numbers)) |
   (binary_id(editor-core::all) & (test(=coincidence_door::a_bore_glued_to_its_slid_copy_parts_when_one_end_moves) | test(=coincidence_door::two_annuli_are_one_plane_only_where_every_end_is_one_height) | test(=coincidence_door::two_octants_are_one_sphere_only_where_the_arcs_centre_is_on_the_axis) | test(=coincidence_door::a_wall_swept_by_two_arcs_is_one_cylinder_only_where_their_radii_are_one) | test(=coincidence_door::a_half_turns_kept_plane_is_one_plane_only_at_the_half_turn) | test(=coincidence_door::a_mate_on_an_annulus_states_its_plane_and_refuses_a_cone) | test(=coincidence_door::a_trace_on_a_wall_of_two_arcs_states_it_and_refuses_two_walls))) |
   (binary_id(editor-core::all) & test(=a_bore_taken_alone_is_smooth_at_its_seams_interval::the_pads_bore_finishes_alone_over_the_box_at_sym_interval)) |
+  (binary_id(topo) & (test(=movefac::tests::tears::movefac_on_a_few_torn_bodies) | test(=spheroid_region::tests::a_point_is_on_the_side_its_plane_says))) |
   (binary_id(topo) & (test(=link::forms_rows::a_face_stands_off_its_plane_as_it_does_round_the_point) | test(=link::forms_rows::a_rods_ruling_stays_a_line_of_contact_over_a_box))) |
   (binary_id(topo::all) & test(=a_split_along_a_reflex_corners_side_ties_at_the_bands_edge::a_split_along_a_reflex_corners_side_ties_at_the_bands_edge)) |
   (binary_id(editor-core::all) & (test(=a_half_ball_on_a_rod_certifies_interval::a_half_ball_on_a_rod_certifies_in_one_leaf) | test(=a_half_ball_on_a_rod_certifies_interval::a_half_ball_on_a_turned_rod_certifies_in_one_leaf))) |
