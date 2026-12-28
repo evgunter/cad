@@ -150,6 +150,7 @@ struct Tally {
 }
 
 /// An open question.
+#[derive(Debug)]
 struct Question {
     at: &'static Location<'static>,
     /// [`done`] when it opened.
@@ -444,6 +445,70 @@ impl<V> Held<V> {
     pub fn read(&self) -> &V {
         self.cost.charge();
         &self.value
+    }
+}
+
+/// **A question whose work is done in turns**, others' between them: a walk
+/// that refines each of several bodies until its own answer settles, a round
+/// of each at a time. Each body is a question, and none is charged for
+/// another's rounds. It is asked where this is dropped.
+///
+/// Inside a question that is open already it is none of its own: its work is
+/// that one's.
+#[derive(Debug)]
+pub struct InTurns {
+    /// Its count so far; `None` where it is a part of the question around it.
+    counted: Option<Question>,
+    /// Its tally is this thread's.
+    _here: PhantomData<*const ()>,
+}
+
+impl InTurns {
+    /// Opens it, named by the place that calls this ([`Search::open`]).
+    #[track_caller]
+    #[must_use]
+    pub fn open() -> Self {
+        let at = Location::caller();
+        let inside = TALLY.with(|t| t.borrow().within());
+        Self {
+            counted: (!inside).then(|| Question {
+                at,
+                from: 0,
+                kept: 0,
+                charged: Ids::default(),
+            }),
+            _here: PhantomData,
+        }
+    }
+
+    /// `f`, one turn of it.
+    pub fn turn<R>(&mut self, f: impl FnOnce() -> R) -> R {
+        let Some(question) = &mut self.counted else {
+            return f();
+        };
+        let (out, told) = tallied(true, f);
+        question.kept = question.kept.saturating_add(told.work);
+        told.reads.iter().for_each(|entry| question.charge(entry));
+        Job(told).settle();
+        out
+    }
+}
+
+impl Drop for InTurns {
+    fn drop(&mut self) {
+        if let Some(q) = &self.counted
+            && !std::thread::panicking()
+        {
+            TALLY.with(|t| {
+                let mut t = t.borrow_mut();
+                if t.settles {
+                    t.asked.push(Asked {
+                        at: q.at,
+                        work: q.kept,
+                    });
+                }
+            });
+        }
     }
 }
 
@@ -813,6 +878,32 @@ mod tests {
             }
         });
         assert_eq!(work, 3 + 3 + 5);
+    }
+
+    /// **Two questions taken in turns are each charged for their own**, a
+    /// kept result that both read among it, and inside another question
+    /// they are parts of that.
+    #[test]
+    fn questions_in_turns_are_counted_apart() {
+        let store = Store::new(diamond);
+        let turns = || {
+            let mut both = [super::InTurns::open(), super::InTurns::open()];
+            for round in 0..3 {
+                for (k, one) in both.iter_mut().enumerate() {
+                    one.turn(|| {
+                        let _part = Search::open();
+                        sums(1 + 10 * k as u64);
+                        store.get(round.min(k));
+                    });
+                }
+            }
+        };
+        assert_eq!(asked(turns), [3 + 1, 33 + 1 + 2]);
+        let told = asked(|| {
+            let _q = Search::open();
+            turns();
+        });
+        assert_eq!(told, [36 + 1 + 2]);
     }
 
     /// **Parallel parts count to one number in any schedule**: a map whose

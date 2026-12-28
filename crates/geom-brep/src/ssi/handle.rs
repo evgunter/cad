@@ -332,7 +332,9 @@ impl<T: Copy> Banked<T> {
         // The refused arcs' states, and the seeds on them.
         let mut arcs: Vec<Vec<[f64; N]>> = Vec::new();
         let mut waiting: Vec<[f64; N]> = Vec::new();
+        let search = geom_core::work::Search::open();
         for state in seeds {
+            search.round();
             let landed = newton_refine(ends.sys, state, ends.ctx.tol).map_or(state, |s| s.state);
             if held(self, &landed) {
                 continue;

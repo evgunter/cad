@@ -4349,7 +4349,9 @@ fn climb_tube<T: Decide>(
     let mut tally = Tally::default();
     // The rungs passed by since the narrowest that answered.
     let mut passed: Vec<f64> = Vec::new();
+    let search = geom_core::work::Search::open();
     for radius in ladder.iter().copied() {
+        search.round();
         let rung = match probe(radius, first)? {
             Probed::Read(Some(rung)) => rung,
             Probed::Read(None) => continue,

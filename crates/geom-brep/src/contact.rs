@@ -2089,10 +2089,12 @@ fn explore<T: Decide>(
     };
     let mut read: Vec<(Piece<T>, PieceRead)> = Vec::new();
     let (mut round, mut spent) = (first, 0);
+    let search = geom_core::work::Search::open();
     while !round.is_empty() {
         spent += round.len();
         let mut open = Vec::new();
         for piece in round {
+            search.round();
             let mut got = geom_core::k_stats::sealed(|| classify(&piece, arms, faces, band))
                 .dropped_under("F86");
             if matches!(got, PieceRead::Undecided(_)) {

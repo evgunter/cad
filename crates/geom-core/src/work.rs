@@ -40,7 +40,7 @@ mod count;
 pub use content::Content;
 #[cfg(any(test, feature = "read-pins-testing"))]
 pub(crate) use count::uncounted;
-pub use count::{Asked, Held, OnceHere, OnceShared, Search, questions_in, work_of};
+pub use count::{Asked, Held, InTurns, OnceHere, OnceShared, Search, questions_in, work_of};
 pub(crate) use count::{Asker, Cost, Job, fresh_id, tested};
 
 /// **What a call allows its questions to spend**: a whole factor, at

@@ -605,6 +605,7 @@ impl<'a> ImplicitSection<'a> {
     /// accounting's ([`SsiError::ExhaustivenessInconclusive`],
     /// [`SsiError::CellBudget`]).
     pub fn all(mut self) -> Result<SsiOutcome, SsiError> {
+        let _question = geom_core::work::Search::open();
         let lane = &self.lane;
         // Every whole reading marches, so the march's tolerance is met
         // first, ahead of the pass whose crossings it would settle.

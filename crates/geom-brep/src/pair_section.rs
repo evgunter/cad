@@ -1815,6 +1815,8 @@ pub fn pair_section<T: Decide>(
     lane: Option<impl SsiLaneOf<T>>,
     band: Band,
 ) -> Result<SectionRead<T>, SectionError> {
+    // A section is one question, whatever marches it takes.
+    let _question = geom_core::work::Search::open();
     let (ka, kb) = (a.kind(), b.kind());
     let wrong = |expected| Err(SectionError::WrongLane { expected });
     let region_of = |pair| region.ok_or(SectionError::NoRegion { pair });
@@ -2024,6 +2026,7 @@ pub fn spline_pair_section<T: Decide>(
     lane: Option<impl SsiLaneOf<T>>,
     band: Band,
 ) -> Result<PairSection<T>, SectionError> {
+    let _question = geom_core::work::Search::open();
     spline_pair::classified(a, b, known, lane, band)
 }
 

@@ -3743,6 +3743,7 @@ pub fn cylinder_sphere_ssi(
     domain: SsiDomain,
     band: Band,
 ) -> Result<SsiOutcome, SsiError> {
+    let _question = geom_core::work::Search::open();
     let wrong = || SsiError::WrongLane {
         expected: "a cylinder and a sphere in ℝ³ on their implicit pair",
     };
@@ -3851,6 +3852,7 @@ pub fn sphere_torus_ssi(
     domain: SsiDomain,
     band: Band,
 ) -> Result<SsiOutcome, SsiError> {
+    let _question = geom_core::work::Search::open();
     let wrong = || SsiError::WrongLane {
         expected: "a sphere and a torus in ℝ³ on their implicit pair",
     };
@@ -3910,6 +3912,7 @@ pub fn cylinder_torus_ssi(
     domain: SsiDomain,
     band: Band,
 ) -> Result<SsiOutcome, SsiError> {
+    let _question = geom_core::work::Search::open();
     let wrong = || SsiError::WrongLane {
         expected: "a cylinder and a torus in ℝ³ on their implicit pair",
     };
@@ -3978,6 +3981,7 @@ pub fn plane_torus_ssi(
     domain: SsiDomain,
     band: Band,
 ) -> Result<SsiOutcome, SsiError> {
+    let _question = geom_core::work::Search::open();
     let wrong = || SsiError::WrongLane {
         expected: PLANE_TORUS_LANE,
     };
@@ -4032,6 +4036,7 @@ pub fn torus_torus_ssi(
     domain: SsiDomain,
     band: Band,
 ) -> Result<SsiOutcome, SsiError> {
+    let _question = geom_core::work::Search::open();
     let wrong = || SsiError::WrongLane {
         expected: "two tori in ℝ³ on their implicit pair",
     };
@@ -4110,6 +4115,7 @@ pub fn cone_torus_ssi(
     domain: SsiDomain,
     band: Band,
 ) -> Result<SsiOutcome, SsiError> {
+    let _question = geom_core::work::Search::open();
     let wrong = || SsiError::WrongLane {
         expected: "a cone and a torus in ℝ³ on their implicit pair",
     };
@@ -4194,6 +4200,7 @@ pub fn cone_ruled_ssi(
     domain: SsiDomain,
     band: Band,
 ) -> Result<SsiOutcome, SsiError> {
+    let _question = geom_core::work::Search::open();
     use crate::pair_section::{ConeRead, ConeRuledPose, ConeStance};
     let wrong = || SsiError::WrongLane {
         expected: "a cone against a cylinder, a cone or a sphere in ℝ³ on their implicit pair",
@@ -4768,6 +4775,7 @@ pub fn plane_nurbs_ssi(
     domain: SsiDomain,
     band: Band,
 ) -> Result<SsiOutcome, SsiError> {
+    let _question = geom_core::work::Search::open();
     plane_nurbs_ssi_within(plane, wall, domain, band, SSI_MAX_STEPS)
 }
 

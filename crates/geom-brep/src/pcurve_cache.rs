@@ -5142,7 +5142,9 @@ pub(crate) fn touch_enclosure<T: Decide + geom_core::Bounds + geom_core::Certifi
     let mut cuts: Vec<f64> = Vec::new();
     let mut last: Option<f64> = None;
     let mut round = 0;
+    let search = geom_core::work::Search::open();
     loop {
+        search.round();
         let (h1, _) = nets[0]
             .round(&nets[0].grid, &cuts, nets[0].per_span)
             .map_err(|e| (0, e))?;

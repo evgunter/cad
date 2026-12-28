@@ -1087,6 +1087,7 @@ impl Section<'_> {
     /// ([`SsiError::PairRowTangent`], [`SsiError::PairBoundaryUnresolved`],
     /// [`SsiError::EndNotOnLocus`]).
     pub fn read_all(mut self) -> Result<PairReading, SsiError> {
+        let _question = geom_core::work::Search::open();
         let lane = &self.lane;
         let pair = lane.boxes();
         let (root_cell, speed) = lane.root_cell();

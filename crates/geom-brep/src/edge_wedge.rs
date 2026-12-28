@@ -1003,6 +1003,8 @@ fn fold<T: Decide>(
     side: Role,
     in_band: BendInBand,
 ) -> WedgeVerdict {
+    // An edge's wedge is one question, its contact cover among it.
+    let _question = geom_core::work::Search::open();
     let stations = match read_stations(walk, reach, band) {
         Ok(stations) => stations,
         Err(escalation) => return WedgeVerdict::InBand(escalation),

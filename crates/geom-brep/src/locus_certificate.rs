@@ -641,6 +641,8 @@ impl<T: Certifies + CertifiedBounds> LocusCertificate<T> {
         band: Band,
         lane: NurbsLane<T>,
     ) -> Result<Self, PlaneNurbsRefusal> {
+        // The ladder of tube radii in it climbs until one certifies.
+        let _question = geom_core::work::Search::open();
         let found = first_read(
             held.iter()
                 .filter(|c| c.covers(stored, params, pair, band))

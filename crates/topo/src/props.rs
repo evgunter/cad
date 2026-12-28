@@ -1484,11 +1484,20 @@ pub(crate) enum Walked<V> {
 /// the recordings splice in that order.
 pub(crate) fn walk_set<'b, T: AtRestPolicy, V>(
     members: &mut [&mut SignCertificate<'b, T>],
+    settle: impl FnMut(&[Round<'_, 'b, T>]) -> Ask<V>,
+) -> Walked<V> {
+    let _question = geom_core::work::Search::open();
+    walk_set_by(None, members, settle)
+}
+
+/// [`walk_set`], each member's refining a turn of its own question where the
+/// caller asks one of each.
+fn walk_set_by<'b, T: AtRestPolicy, V>(
+    questions: Option<&core::cell::RefCell<Vec<geom_core::work::InTurns>>>,
+    members: &mut [&mut SignCertificate<'b, T>],
     mut settle: impl FnMut(&[Round<'_, 'b, T>]) -> Ask<V>,
 ) -> Walked<V> {
-    let search = geom_core::work::Search::open();
     loop {
-        search.round();
         let wants = {
             let rounds: Vec<Round<'_, 'b, T>> = members
                 .iter()
@@ -1510,13 +1519,20 @@ pub(crate) fn walk_set<'b, T: AtRestPolicy, V>(
             "a set walk's question marks one flag per member"
         );
         let mut moved = false;
-        for (member, _) in members.iter_mut().zip(&wants).filter(|(_, want)| **want) {
+        for (m, member) in members.iter_mut().enumerate().filter(|(m, _)| wants[*m]) {
             let hook = round_hook(member.quad);
             let (body, band, tol) = (member.body, member.band, member.tol);
-            moved |= refine_batch(&mut member.runs, &mut member.spend, |_, run, read| {
-                // Each face about what round 0 read it about.
-                face_flux_read(body, run.face, band, &hook, tol, read, run.about, None)
-            });
+            let refine = || {
+                geom_core::work::Search::open().round();
+                refine_batch(&mut member.runs, &mut member.spend, |_, run, read| {
+                    // Each face about what round 0 read it about.
+                    face_flux_read(body, run.face, band, &hook, tol, read, run.about, None)
+                })
+            };
+            moved |= match questions {
+                Some(questions) => questions.borrow_mut()[m].turn(refine),
+                None => refine(),
+            };
         }
         if !moved {
             let refused = members
@@ -9551,12 +9567,19 @@ pub(crate) fn role_walk_set<'b, T: AtRestPolicy>(
     let n = members.len();
     let mut read: Vec<Option<Result<ShellRole, RoleWalkRefusal>>> = (0..n).map(|_| None).collect();
     let mut last: Vec<Option<(RoleUnread, Option<SignLimit>)>> = vec![None; n];
-    let walked = walk_set(members, |rounds| {
+    // Each member's sign is a question of its own.
+    let questions = core::cell::RefCell::new(
+        (0..n)
+            .map(|_| geom_core::work::InTurns::open())
+            .collect::<Vec<_>>(),
+    );
+    let walked = walk_set_by(Some(&questions), members, |rounds| {
         for (m, round) in rounds.iter().enumerate() {
             if read[m].is_some() {
                 continue;
             }
-            match round.certify(name) {
+            let certified = questions.borrow_mut()[m].turn(|| round.certify(name));
+            match certified {
                 Certified::Role(role) => read[m] = Some(Ok(role)),
                 Certified::Refused(source) => read[m] = Some(Err(RoleWalkRefusal::Refused(source))),
                 Certified::Poisoned(unread) => {

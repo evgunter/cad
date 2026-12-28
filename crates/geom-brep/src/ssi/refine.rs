@@ -192,7 +192,9 @@ where
     let mut earlier: Vec<RefusedRound> = Vec::new();
     let mut before: Option<RefusedResidual> = None;
     let mut tube_asked = false;
+    let search = geom_core::work::Search::open();
     loop {
+        search.round();
         let (error, at) = match certify(&states, Limbs::All) {
             Ok(certified) => return Ok(certified),
             Err(Located {

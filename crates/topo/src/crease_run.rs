@@ -147,11 +147,13 @@ impl<T: crate::props::AtRestPolicy> Body<T> {
         band: Band,
         tol: Tol,
     ) -> Result<EdgeRun, PartingStopped> {
+        let search = geom_core::work::Search::open();
         let mut run = EdgeRun::whole(edge);
         // A piece is read over its own length and its own wedge, so it may
         // show a turn that the whole edge left undecided.
         let mut at = 0;
         loop {
+            search.round();
             let next = run.pieces().nth(at);
             let Some(piece) = next else { break };
             let mut finer = EdgeRun::whole(piece);
