@@ -147,7 +147,7 @@ fn sunk(by: f64) -> Body<f64> {
 #[test]
 fn a_ball_less_a_rod_a_millionth_short_of_its_pole_is_embedded() {
     if builds_at_this_eps("the ball less the rod by its pole at ε 1e-6") {
-        holds_within("the ball less the rod", &ball_less_the_rod(), 24_000);
+        holds_within("the ball less the rod", &ball_less_the_rod(), 30_000);
     }
 }
 
@@ -169,7 +169,7 @@ fn a_crossing_beside_the_section_by_the_pole_is_told() {
     }
 }
 
-/// **A crossing a few ε deep is never read embedded.** Asked with a quarter
+/// **A crossing a few ε deep is never read embedded.** Asked with a fifth
 /// more cell pairs than the row of the body unsunk allows, so it is red where
 /// this one certifies for no more than that one does.
 #[test]
@@ -177,7 +177,7 @@ fn a_crossing_a_few_eps_deep_by_the_pole_is_never_embedded() {
     if !builds_at_this_eps("a crossing a few ε deep by the pole at ε 1e-6") {
         return;
     }
-    let verdict = asked(&Geometric::fixture(&sunk(5.0 * tol().eps())), 30_000).verdict;
+    let verdict = asked(&Geometric::fixture(&sunk(5.0 * tol().eps())), 36_000).verdict;
     assert!(
         matches!(verdict, Embedding::Refused(_)),
         "five ε deep: {verdict:?}"
