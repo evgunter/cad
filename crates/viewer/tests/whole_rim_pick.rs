@@ -460,7 +460,7 @@ fn the_teapot_lids_three_rims_roll_from_one_click_each() {
     let p = |x: f64, y: f64| [len(x), len(y)];
     let line = |x: f64, y: f64| ProgramStep::LineTo(ProgramTarget::Point(p(x, y)));
     let meridian = LoopProgram::Chain(vec![
-        ProgramStep::At(p(0.0, LID_BASE)),
+        ProgramStep::Start(p(0.0, LID_BASE)),
         line(R_FLANGE, LID_BASE),
         line(R_NECK, Y_FLANGE),
         ProgramStep::ArcTo(ProgramArcData::Center {

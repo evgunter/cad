@@ -2,10 +2,11 @@
 id: the-singularity-pass-refuses-boundary-carriers-its-meeting-reader-reads
 kind: issue
 title: the singularity pass refuses a face bounded by an ellipse or a spline, a limit of the meeting reader it no longer has
-status: open
+status: dispatched
 opened: 2026-11-18
-priority: P3
+priority: P0
 cost: M
+branch: importgate/conic-cut-cones
 ---
 
 
@@ -60,9 +61,18 @@ Beside `require_read_carriers`, `scan` refuses an apex placed inside an ellipse 
     (`crates/step-import/src/build.rs`, `spline_end_param`), for a
     parabola on a frustum.
 - 2026-12-26 — from `shell/open-conic-split` (SHELL): a split does the same,
-  and one of the bodies reads back now: the two halves of a frustum split
-  along a parabola. The upper half of one split along a hyperbola refuses at
-  this gate.
+  and some of the bodies read back now: the two halves of a frustum split
+  along a parabola do. Split along a hyperbola, both halves of a frustum
+  refuse at this gate; of a whole cone one half does, and the other refuses
+  at the winding sentence above.
   `crates/step-import/tests/a_cone_split_along_an_open_conic_reads_back.rs`
   asks read-back of the parabola's halves alone, by `comes_back`; a fix here
-  turns the other on.
+  turns the others on.
+- 2026-12-26 — from the review of `shell/open-conic-split`, not traced: some
+  parabola halves of *drilled* frusta do not read back either, and nothing
+  shows that the arc is why. With a bore along `y`, four cuts stop at a bore
+  rim's circle written between two copies of one point, where the plane
+  touches the rim. With one or two bores along `z`, four stop at "an edge
+  whose printed curve runs against its own ends" or at the winding. The
+  other sixteen parabola cuts of these bodies read back, and so do all their
+  closed cuts.

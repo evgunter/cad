@@ -158,7 +158,7 @@ fn add(doc: ProfileDoc, root: Option<RecipeNodeId>, m: &Mem) -> (ProfileDoc, Rec
         Some(root) => crate::fixture::against(doc, root, body, &at),
         None => {
             assert!(
-                at == editor_core::Frame::IDENTITY,
+                at.is_identity_bits(),
                 "a root member stands at its own origin"
             );
             (doc, body)
@@ -4462,7 +4462,7 @@ fn arced_loop(corners: &[(f64, f64, f64)]) -> LoopProgram<editor_core::Formula> 
     let mut steps = Vec::new();
     for (i, &(x, y, b)) in corners.iter().enumerate() {
         if i == 0 {
-            steps.push(ProgramStep::At(crate::fixture::len2([x, y])));
+            steps.push(ProgramStep::Start(crate::fixture::len2([x, y])));
         }
         let target = match corners.get(i + 1) {
             Some(&(x, y, _)) => ProgramTarget::Point(crate::fixture::len2([x, y])),

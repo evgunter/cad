@@ -4125,6 +4125,16 @@ the first. The same holds of the sides given to the cone and to `partner_side`
 `bool_pierce_sector_side_curved`), read on `Reading::apart`; an edge-edge
 site's held face stands at the cone's point, so its slack is zero.
 
+## MOTION addendum (2026-12-24): no rigidity margin is decided
+
+**Roster: the seven `geom_core::RigidCheck::*` names leave.** A rigid
+motion is made by a construction, so no door asks whether twelve numbers
+are one, and no evaluation logs a rigidity margin. The suites' own door
+(`geom_core::test_support::rigid`) keeps the names, in test builds
+alone. **A STEP placement joins the axis door's names** where its two
+directions are corrected: it then logs the axis's length and the
+reference's part square to it. One that stands as stated logs none.
+
 ## Census note (2026-12-25): the least on a link asks for a tangent only at a dual
 
 **Roster: no name joins or leaves.** `Link::lowest_on` picked the pieces

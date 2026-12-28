@@ -341,7 +341,7 @@ mod tests {
             b.zero() + 0.9 * (b.escalate() - b.zero()),
         ] {
             let undecided = read(in_band).expect_err("a radius in the band is undecided");
-            assert_eq!(undecided.predicate, Some(row.erased()), "{in_band:e}");
+            assert_eq!(undecided.predicate, row.erased(), "{in_band:e}");
             assert!(!undecided.margin.is_invalid(), "{in_band:e}: {undecided:?}");
         }
         let poisoned = read(f64::NAN).expect_err("NaN is undecided");

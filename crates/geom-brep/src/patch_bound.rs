@@ -649,6 +649,38 @@ pub fn patch_cells_across_creases(
     cells_across_creases(&n.included())
 }
 
+/// **[`patch_cells`] of a wall that a screw sweeps**: the cells of the one
+/// span that every span is, moved ([`geom::surfaces::screw_fit::ScrewNet::span`]), each once for
+/// every span of the chart along the screw, in ascending `(u, v)`. The
+/// vectors of a cell are its own span's turned into the first's, so only
+/// what a rigid motion keeps is to be read of them. `None` where the wall
+/// has no such span.
+///
+/// # Errors
+///
+/// As [`patch_cells`].
+pub fn screw_cells(
+    net: &geom::surfaces::screw_fit::ScrewNet,
+) -> Option<Result<Vec<PatchCell>, PatchBoundError>> {
+    let one = net.span()?;
+    let (spans, width) = net.spans();
+    Some(cells(&one).map(|cells| {
+        cells
+            .iter()
+            .flat_map(|c| {
+                (0..spans).map(move |k| {
+                    #[allow(clippy::cast_precision_loss)] // a count of spans, far below 2^53
+                    let at = |k: usize| k as f64 * width;
+                    PatchCell {
+                        v: (at(k), at(k + 1)),
+                        ..*c
+                    }
+                })
+            })
+            .collect()
+    }))
+}
+
 /// [`patch_cells_across_creases`] of a patch over a box ([`cells`]).
 pub(crate) fn cells_across_creases(
     n: &NurbsSurface<Interval>,
@@ -1173,8 +1205,8 @@ fn rational_cells(
 
 /// The weights the quotient statement reads `n` with: at unit scale (the
 /// same surface, with range for the weight powers, `W³` here, at either
-/// end of the `f64` range), its licence checked. A carrier's weights are
-/// points whatever its control points stand for.
+/// end of the `f64` range), its licence checked. A net with a weight that
+/// is no single number is refused.
 ///
 /// # Errors
 ///
@@ -1191,9 +1223,9 @@ fn quotient_weights(n: &NurbsSurface<Interval>) -> Result<Vec<f64>, PatchBoundEr
     // The licence, on f64 STRUCTURE: `NurbsSurface::new` refuses these at
     // the door; re-checked here so THIS bound never reads an unproven
     // weight.
-    // A weight that is no point reads NaN, which the regime refuses.
+    // A weight that is no number reads NaN, which the regime refuses.
     let point = |w: &Interval| w.ends().and_then(Ends::point).unwrap_or(f64::NAN);
-    let weights: Vec<f64> = n.weights().iter().map(point).collect();
+    let weights: Vec<f64> = n.held_weights().iter().map(point).collect();
     if !weights
         .iter()
         .all(|w| geom_core::spline::weight_in_regime(*w))

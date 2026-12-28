@@ -582,7 +582,7 @@ fn stacks_faces(table: &NameTable, stack: &[RecipeNodeId]) -> (Vec<StableName>, 
 fn split_at(
     doc: ProfileDoc,
     target: RecipeNodeId,
-    at: &editor_core::Frame,
+    at: &geom_core::RigidMotion<f64>,
 ) -> (ProfileDoc, RecipeNodeId) {
     let moves = editor_core::test_support::moves_at(at);
     let placed = editor_core::Placed::of(&doc, Vec::new(), moves);

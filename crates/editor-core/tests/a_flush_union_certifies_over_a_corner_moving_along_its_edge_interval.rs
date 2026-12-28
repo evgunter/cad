@@ -38,7 +38,7 @@ use editor_core::drive::SymbolicDials;
 use editor_core::eval::NodeValue;
 use editor_core::test_support::{against, evaluate};
 use editor_core::{
-    Bodies, CancelToken, Dimension, DocEdit, EvalOptions, Evaluation, Formula, Frame, FreeVar,
+    Bodies, CancelToken, Dimension, DocEdit, EvalOptions, Evaluation, Formula, FreeVar,
     LoopProgram, Node, ProfileDoc, ProfileProgram, RecipeNodeId, UnitSym, VarDecl, VarName,
 };
 use geom_core::decision::Predicate;
@@ -201,7 +201,13 @@ fn a_turned_flush_union_certifies_over_the_same_moves() {
         let doc = with_corner(outer[moved[0]].0);
         let (doc, a) = extruded(doc, turned(rectangle(outer, &moved)), 1.0);
         let (doc, b) = extruded(doc, turned(rectangle(flush, &[])), 1.0);
-        let (doc, b) = against(doc, a, b, &Frame::translation([0.0; 3]), Tol::witness());
+        let (doc, b) = against(
+            doc,
+            a,
+            b,
+            &editor_core::test_support::shift([0.0; 3]),
+            Tol::witness(),
+        );
         let members = Bodies::spelled(vec![a.into(), b.into()]);
         let (doc, union) = insert(doc, Node::Union { members });
         holds_one_record(&format!("corners {moved:?} moving"), &doc, union, 1e-3);
@@ -282,7 +288,13 @@ fn a_block_flush_on_a_still_one_certifies_over_its_side_moving() {
         let still = [(0.0, 0.0), (2.0, 0.0), (2.0, 1.0), (0.0, 1.0)];
         let (doc, a) = extruded(with_corner(value), profile(still, &[]), 1.0);
         let (doc, b) = extruded(doc, profile(corners, &moved), height);
-        let (doc, b) = against(doc, a, b, &Frame::translation([0.0; 3]), Tol::witness());
+        let (doc, b) = against(
+            doc,
+            a,
+            b,
+            &editor_core::test_support::shift([0.0; 3]),
+            Tol::witness(),
+        );
         for (order, members) in [("", [a, b]), (", named first", [b, a])] {
             let members = Bodies::spelled(members.map(Into::into).to_vec());
             let node = if union {

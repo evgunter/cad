@@ -2605,10 +2605,10 @@ pub(crate) fn fixture_spline_of_conic(
 #[cfg(test)]
 pub(crate) fn refusal_class(
     r: Result<Option<bool>, RegionRefusal>,
-) -> Result<Option<bool>, Option<geom_core::Predicate>> {
+) -> Result<Option<bool>, geom_core::Predicate> {
     r.map_err(|e| match e {
         RegionRefusal::Escalated(diag) => diag.predicate,
-        _ => Some(geom_core::UNNAMED_PREDICATE),
+        _ => geom_core::UNNAMED_PREDICATE,
     })
 }
 
@@ -3478,7 +3478,7 @@ mod tests {
         Indeterminate {
             margin: geom_core::MarginDiag::value(5e-9),
             band: b(),
-            predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
+            predicate: geom_core::test_support::StandIn::Reading.erased(),
             terminal_sliver: false,
         }
     }
@@ -3551,7 +3551,7 @@ mod standing_rows {
         let diag = Indeterminate {
             margin: MarginDiag::value(5e-9),
             band: Band::new(1e-9, 1e-8).unwrap(),
-            predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
+            predicate: geom_core::test_support::StandIn::Reading.erased(),
             terminal_sliver: false,
         };
         let every = [

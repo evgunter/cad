@@ -63,7 +63,7 @@ fn thin_profile_doc() -> ProfileDoc {
             let mut d = desc(vec![]);
             d.loops = vec![
                 LoopProgram::Chain(vec![
-                    ProgramStep::At(len2([0.0, 0.0])),
+                    ProgramStep::Start(len2([0.0, 0.0])),
                     ProgramStep::LineTo(ProgramTarget::Point(len2([1.0, 0.0]))),
                     ProgramStep::LineTo(ProgramTarget::Point(len2([1.0, 1.0]))),
                     // The (1,1) → (0,1) segment's thin bulge.

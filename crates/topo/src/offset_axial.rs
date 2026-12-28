@@ -3957,7 +3957,7 @@ mod tests {
         let undecided = Indeterminate {
             margin: MarginDiag::value(5e-9),
             band: Band::new(1e-9, 1e-8).unwrap(),
-            predicate: Some(geom_brep::SectionLimbRead::TubeOneArc.erased()),
+            predicate: geom_brep::SectionLimbRead::TubeOneArc.erased(),
             terminal_sliver: false,
         };
         let straddle = Refused::Negative {
@@ -4031,9 +4031,7 @@ mod tests {
                     limb: geom_brep::Rung3Limb::Tube,
                     cause: Indeterminate {
                         margin: MarginDiag::enclosure(-1e-3, 1e-3),
-                        predicate: Some(
-                            geom_brep::SectionLimbRead::TubeTransversalityStraddle.erased(),
-                        ),
+                        predicate: geom_brep::SectionLimbRead::TubeTransversalityStraddle.erased(),
                         ..undecided
                     },
                 },
@@ -4045,9 +4043,8 @@ mod tests {
                     operand: None,
                     limb: geom_brep::Rung3Limb::Tube,
                     cause: Indeterminate {
-                        predicate: Some(
-                            geom_brep::SectionLimbRead::TubeTransversalityStraddleEnd.erased(),
-                        ),
+                        predicate: geom_brep::SectionLimbRead::TubeTransversalityStraddleEnd
+                            .erased(),
                         ..undecided
                     },
                 },
@@ -4059,7 +4056,7 @@ mod tests {
                     operand: None,
                     limb: geom_brep::Rung3Limb::Tube,
                     cause: Indeterminate {
-                        predicate: Some(geom_brep::SectionLimbRead::TubeTransversality.erased()),
+                        predicate: geom_brep::SectionLimbRead::TubeTransversality.erased(),
                         ..undecided
                     },
                 },
@@ -4330,7 +4327,7 @@ mod tests {
         );
         assert!(
             matches!(&got, Err(ReplaceFaceError::Escalated { source })
-                if source.predicate == Some(OffsetAxialRead::CornerStraddle.erased())),
+                if source.predicate == OffsetAxialRead::CornerStraddle.erased()),
             "the two bounds straddle the band: {got:?}"
         );
     }
@@ -4375,7 +4372,7 @@ mod tests {
         );
         assert!(
             matches!(&got, Err(ReplaceFaceError::Escalated { source })
-                if source.predicate == Some(OffsetAxialRead::CapPairStraddle.erased())),
+                if source.predicate == OffsetAxialRead::CapPairStraddle.erased()),
             "the cap pair's sine straddles the band: {got:?}"
         );
     }
@@ -5245,9 +5242,8 @@ mod latitude_radius_rows {
     /// `MovedCircleBeyondRange`.
     #[test]
     fn a_latitude_through_a_corner_of_no_number_escalates() {
-        let escalates = |predicate: Option<geom_core::Predicate>| {
-            predicate == Some(ReplaceFaceRead::MovedRadius.erased())
-        };
+        let escalates =
+            |predicate: geom_core::Predicate| predicate == ReplaceFaceRead::MovedRadius.erased();
         let got = latitude_at::<f64>(f64::NAN);
         assert!(
             matches!(&got, Err(ReplaceFaceError::Escalated { source }) if escalates(source.predicate)),
@@ -5313,7 +5309,7 @@ mod frame_route_rows {
         ] {
             match rim_section_refused::<f64>(EdgeKey::default(), escalated) {
                 ReplaceFaceError::Escalated { source } => {
-                    assert_eq!(source.predicate, Some(geom::SpiricFrame::Basis.erased()));
+                    assert_eq!(source.predicate, geom::SpiricFrame::Basis.erased());
                 }
                 other => panic!("a frame escalation escalates: {other:?}"),
             }

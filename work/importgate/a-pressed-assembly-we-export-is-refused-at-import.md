@@ -22,3 +22,8 @@ a press-fit assembly that we export would not come back.
 **First**: export one and import it. **To decide**: whether an import's overlap
 is a finding on its result, as a native product's is. Whether some ruling wants
 import to differ was not searched for.
+
+**Asked of Ev on PR 11653** (2026-12-26), with the touches that import cannot
+read, which refuse at the same place. What the answer waits on in the kernel is
+`work/embedgate/the-at-rest-gate-certifies-embedding.md`: an op that joins two
+solids has to answer for how they meet.

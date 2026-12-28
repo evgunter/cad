@@ -784,7 +784,7 @@ fn a_loop_beside_the_balls_pole_is_undecided() {
 /// search's own floor (at 1e-12), at the rod's seam crossing the wall. The
 /// lens is asked there at ε, the finest width there is, and the budget runs
 /// out short of it
-/// (`work/quad/a-spline-walls-half-width-grows-with-its-distance-from-the-shells-reference.md`),
+/// (`work/quad/a-thin-lens-of-a-lofted-wall-misses-its-resolution.md`),
 /// so its bracket is held only to exclude an empty body. That bar is a pin,
 /// and no evidence for the lens's volume, and it is read at 1e-6 alone: at
 /// 1e-9 and 1e-12 a graze so shallow refuses.

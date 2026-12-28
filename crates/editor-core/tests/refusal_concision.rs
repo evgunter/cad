@@ -52,8 +52,8 @@ fn a_block_across_a_cones_wall_unions_through_the_document() {
     });
     // Both in the world, the block straddling the cone's z = 0 meridian
     // plane: z ∈ [-0.25, 0.25].
-    let cone = r.in_world(cone, &editor_core::Frame::IDENTITY);
-    let block = r.in_world(block, &editor_core::Frame::translation([0.0, 0.0, -0.25]));
+    let cone = r.in_world(cone, &geom_core::RigidMotion::identity());
+    let block = r.in_world(block, &editor_core::test_support::shift([0.0, 0.0, -0.25]));
     let union = r.insert(Node::Union {
         members: editor_core::Bodies::spelled(vec![cone.into(), block.into()]),
     });
@@ -218,7 +218,7 @@ fn rendered_boolean_refusals() -> Vec<(&'static str, String)> {
     let diag = Indeterminate {
         margin: MarginDiag::value(3.0e-10),
         band,
-        predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
+        predicate: geom_core::test_support::StandIn::Reading.erased(),
         terminal_sliver: false,
     };
     // An in-band margin with every digit a real one carries: the
@@ -848,6 +848,14 @@ fn rendered_boolean_refusals() -> Vec<(&'static str, String)> {
                 a_vertex: VertexKey::default(),
                 b_vertex: VertexKey::default(),
                 why: topo::LineUnread::Unplaced,
+            },
+        ),
+        (
+            "LineMaterialUnread (edge by line)",
+            BooleanError::LineMaterialUnread {
+                a_vertex: VertexKey::default(),
+                b_vertex: VertexKey::default(),
+                why: topo::LineUnread::EdgeByLine,
             },
         ),
         (

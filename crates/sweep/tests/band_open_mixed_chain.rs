@@ -183,7 +183,7 @@ pub(crate) fn assert_chamfer_unbuilt_at_the_tightest(what: &str, e: &BlendError)
                 geom_brep::CertifyRead::OnSurface2,
             ]
             .iter()
-            .any(|d| text.contains(&format!("predicate: Some({:?}", d.key()))))
+            .any(|d| text.contains(&format!("predicate: {:?}", d.key()))))
             || text.contains("AnalyticRung3(Stalled { operand: Cone"));
     if !contact {
         assert_shared_row_unadmitted(what, e);

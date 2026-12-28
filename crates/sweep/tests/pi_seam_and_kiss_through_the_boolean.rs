@@ -460,7 +460,7 @@ fn the_sphere_capped_tube_turned_within_a_hair_of_aligned() {
                     };
                     assert_eq!(
                         diag.predicate,
-                        Some(topo::RimWedgeRead::CoverPlace.erased()),
+                        topo::RimWedgeRead::CoverPlace.erased(),
                         "{label}: the seam cover's places: {r:?}"
                     );
                 }
@@ -481,7 +481,7 @@ fn the_sphere_capped_tube_turned_within_a_hair_of_aligned() {
                     };
                     assert_eq!(
                         diag.predicate,
-                        Some(topo::RimWedgeRead::CoverPlace.erased()),
+                        topo::RimWedgeRead::CoverPlace.erased(),
                         "{label}, {op}: the seam cover's places: {r:?}"
                     );
                 }
@@ -668,7 +668,7 @@ fn lens_turned(turn: LensTurn) -> LensArm {
                         decision: Some(topo::ContainDecision::Loop(topo::LoopDecision::Boundary)),
                         escalation: topo::Escalation::Margin,
                     },
-                    Some(topo::ContainRead::Vertex.erased())
+                    topo::ContainRead::Vertex.erased()
                 ),
                 "{label}: the vertex reading on the loop's boundary"
             );

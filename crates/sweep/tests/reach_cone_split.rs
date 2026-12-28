@@ -19,7 +19,7 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use core::f64::consts::{FRAC_PI_2, PI, TAU};
+use core::f64::consts::{FRAC_PI_2, FRAC_PI_4, PI, TAU};
 
 use crate::revolve_common::{axis_y, validated};
 use geom::Curve3;
@@ -41,7 +41,7 @@ pub(crate) struct Frustum {
     /// The radius at height `y`.
     pub(crate) r: fn(f64) -> f64,
     /// The cone's apex height.
-    pub(crate) apex_y: f64,
+    apex_y: f64,
 }
 
 pub(crate) fn revolved(pts: &[(f64, f64)]) -> Body<f64> {
@@ -301,22 +301,27 @@ pub(crate) fn spline_halves_hold(
     (above, below): (&Body<f64>, &Body<f64>),
     wants: (f64, f64),
 ) {
-    let tol = Tol::witness();
     for (side, half, want) in [("above", above, wants.0), ("below", below, wants.1)] {
-        let half = sweep::test_support::finished(what, half.clone(), tol);
-        let m = topo::test_support::pinned_volume(what, &half, tol);
-        println!(
-            "[measured] {what}, {side}: {} ± {:e} against {want}",
-            m.volume, m.volume_pad
-        );
-        assert!(
-            (m.volume - want).abs() <= m.volume_pad + 1e-10
-                && m.volume_pad <= crate::common::differential::resolution_pad(tol, 10.0),
-            "{what}, {side}: {} ± {:e} against {want}",
-            m.volume,
-            m.volume_pad
-        );
+        spline_half_holds(&format!("{what}, {side}"), half, want);
     }
+}
+
+/// One half of [`spline_halves_hold`].
+fn spline_half_holds(what: &str, half: &Body<f64>, want: f64) {
+    let tol = Tol::witness();
+    let half = sweep::test_support::finished(what, half.clone(), tol);
+    let m = topo::test_support::pinned_volume(what, &half, tol);
+    println!(
+        "[measured] {what}: {} ± {:e} against {want}",
+        m.volume, m.volume_pad
+    );
+    assert!(
+        (m.volume - want).abs() <= m.volume_pad + 1e-10
+            && m.volume_pad <= crate::common::differential::resolution_pad(tol, 10.0),
+        "{what}: {} ± {:e} against {want}",
+        m.volume,
+        m.volume_pad
+    );
 }
 
 /// Past the ellipse: a plane parallel to a generator cuts a parabola and
@@ -522,6 +527,77 @@ fn splits_a_bitten_wall(what: &str, bite: (f64, (f64, f64), f64), (at, phi): (Po
     }
 }
 
+/// **The order of two crossings at one point is the walk's**: a pocket
+/// turned 45°, its upright edge in the cut plane and the rest of it past.
+/// The half before the plane is the plain frustum's. The half past it meets
+/// itself along that edge, which no body at rest does undeclared, so it is
+/// held to the validity tiers and its volume is not read. Red where the
+/// crossings are paired in the order they come in.
+#[test]
+fn a_turned_pockets_corner_on_the_arc_parts_two_chords() {
+    let (tol, f) = (Tol::witness(), widening());
+    let x = 0.55;
+    let turn = geom_core::Affine3::translation(Vec3::new(x, 0.5, 0.0))
+        * geom_core::Affine3::rotation_about_axis(Point3::origin(), Vec3::unit_z(), -FRAC_PI_4);
+    let brick = sweep::test_support::brick::<f64>((0.0, 3.0), (0.0, 3.0), (0.1, 3.0), tol);
+    let pocket = topo::transform_rigid(&brick, &geom_core::test_support::rigid(&turn, tol));
+    let pocket = sweep::test_support::finished("the pocket", pocket.unwrap(), tol);
+    let wall = sweep::test_support::finished("the wall", f.body, tol);
+    let topo::BooleanResult::Body(bitten) = topo::subtract(&wall, &pocket, tol).unwrap() else {
+        panic!("the pocket leaves a solid");
+    };
+    let want = FRUSTUM_VOLUME - past_line(f.r, |_| x);
+    for (how, pose) in [("", geom_core::Affine3::identity()), (", moved", askew())] {
+        let rigid = geom_core::test_support::rigid(&pose, tol);
+        let placed = topo::transform_rigid(&bitten.body, &rigid).unwrap();
+        let placed = sweep::test_support::finished("the bitten wall", placed, tol);
+        for side in [1.0, -1.0] {
+            let what = format!("a turned pocket's corner, normal {side}{how}");
+            let cut = SplitPlane {
+                origin: pose.transform_point(Point3::new(x, 0.0, 0.0)),
+                normal: unit(pose.transform_vec(Vec3::unit_x() * side)),
+            };
+            let result = split(&placed, &cut, tol).unwrap_or_else(|e| panic!("{what}: {e:?}"));
+            let (above, below) = halves(&result, &what);
+            let before = if side > 0.0 { below } else { above };
+            spline_half_holds(&what, &before, want);
+        }
+    }
+}
+
+/// **A chord whose arc does not mint names the mint's cause**: a whole
+/// cone cut parallel to a ruling, so near its apex that a corner of the
+/// section stands off the branch by more than the band.
+#[test]
+fn a_chord_off_its_branch_refuses_by_that_cause() {
+    let tol = Tol::witness();
+    let cone = revolved(&[(0.0, 0.0), (1.0, 0.0), (0.0, 1.0)]);
+    let cone = sweep::test_support::finished("the operand", cone, tol);
+    // The corner's miss is its rounding over the branch's opening, about
+    // `1e-16/d`: past the band there at the finest ε alone.
+    if tol.eps() > test_utils::least_eps() {
+        println!(
+            "SKIPPED at ε {:e}: no such corner is past the band",
+            tol.eps()
+        );
+        return;
+    }
+    for d in [1e-6, 1e-7, 1e-8, 1e-9] {
+        let cut = SplitPlane {
+            origin: Point3::new(-d, 1.0, 0.0),
+            normal: unit(Vec3::new(FRAC_PI_4.cos(), FRAC_PI_4.sin(), 0.0)),
+        };
+        let got = split(&cone, &cut, tol);
+        let Err(SplitError::Join(JoinError::OpenConicChord { source, .. })) = &got else {
+            panic!("d {d:e}: {got:?}");
+        };
+        assert!(
+            matches!(source, geom_brep::ConicArcError::WindowOffSection { .. }),
+            "d {d:e}: {source:?}"
+        );
+    }
+}
+
 /// **A cone face an open conic crosses four times is cut in two chords**:
 /// a pocket bitten out of the wall holds the middle of the arc, so the
 /// section runs into the face, out into the pocket, in again and out at
@@ -554,10 +630,40 @@ fn a_pockets_corner_on_the_arc_parts_two_chords() {
     );
 }
 
+/// The volume of the widening frustum past `x = 0.3` on the side of the
+/// plane through `at` that `n` names, by midpoints in the height and in
+/// the angle `x = r·sin θ`, each a chord in `z` clipped at the plane.
+fn half_past(at: Point3<f64>, n: Vec3<f64>) -> f64 {
+    let f = widening();
+    let (rows, across) = (1200, 1200);
+    let mut volume = 0.0;
+    for i in 0..rows {
+        let y = (f64::from(i) + 0.5) / f64::from(rows);
+        let r = (f.r)(y);
+        let from = (0.3 / r).asin();
+        let step = (FRAC_PI_2 - from) / f64::from(across);
+        for j in 0..across {
+            let (sin, cos) = (from + (f64::from(j) + 0.5) * step).sin_cos();
+            let end = r * cos;
+            // `n·(p − at) > 0` at `p = (r·sin θ, y, z)`.
+            let rest = n.x * (r * sin - at.x) + n.y * (y - at.y) - n.z * at.z;
+            let chord = if n.z == 0.0 {
+                if rest > 0.0 { 2.0 * end } else { 0.0 }
+            } else {
+                let cut = (-rest / n.z).clamp(-end, end);
+                if n.z > 0.0 { end - cut } else { cut + end }
+            };
+            volume += chord * end * step / f64::from(rows);
+        }
+    }
+    volume
+}
+
 /// **A half splits again, across its arc, along it and beside it**: a
 /// plane that crosses the hyperbola, one that crosses the wall alone, and
 /// one that holds the whole arc, which leaves the half as it is. The
-/// pieces are valid at every tier and their volumes are the half's.
+/// pieces are valid at every tier, their volumes are the half's, and each
+/// is what a quadrature that reads no conic finds on its side.
 #[test]
 fn a_half_splits_again_beside_its_arc() {
     let tol = Tol::witness();
@@ -595,6 +701,13 @@ fn a_half_splits_again_beside_its_arc() {
             let part = sweep::test_support::finished(what, part, tol);
             topo::test_support::pinned_volume(what, &part, tol)
         });
+        let want = half_past(origin, normal);
+        println!("[measured] {what}: {} against {want}", a.volume);
+        assert!(
+            (a.volume - want).abs() <= a.volume_pad + 3e-5,
+            "{what}: {} against {want}",
+            a.volume
+        );
         assert!(
             (a.volume + b.volume - whole.volume).abs()
                 <= a.volume_pad + b.volume_pad + whole.volume_pad + 1e-10,
@@ -609,6 +722,87 @@ fn a_half_splits_again_beside_its_arc() {
         matches!(same.above, SplitPart::Body(_)) && !matches!(same.below, SplitPart::Body(_)),
         "the plane the half was cut by leaves it whole"
     );
+}
+
+/// **A solid with a side in the cut plane is cut along an open conic**: a
+/// boss on the wall whose one side the plane holds, on either side of it.
+/// The section's face and the boss's side are one plane, and meet along
+/// the arc.
+#[test]
+fn a_boss_flush_with_the_cut_splits() {
+    let (tol, f) = (Tol::witness(), widening());
+    let (x, heights, tip) = (0.55, (0.4, 0.6), 1.2);
+    let wall = sweep::test_support::finished("the wall", f.body, tol);
+    for (side, span) in [("past", (x, 0.75)), ("before", (0.35, x))] {
+        let boss = sweep::test_support::brick::<f64>(span, heights, (0.1, tip), tol);
+        let boss = sweep::test_support::finished("the boss", boss, tol);
+        let topo::BooleanResult::Body(bossed) = topo::union(&wall, &boss, tol).unwrap() else {
+            panic!("{side}: one solid");
+        };
+        // What the boss adds: its brick less the wall's part of it.
+        let within = |from| pocket_past(f.r, (from, heights, 0.1), |_| -3.0);
+        let added = (span.1 - span.0) * (heights.1 - heights.0) * (tip - 0.1)
+            - (within(span.0) - within(span.1));
+        let past = past_line(f.r, |_| x) + if side == "past" { added } else { 0.0 };
+        for (how, pose) in [("", geom_core::Affine3::identity()), (", moved", askew())] {
+            splits_open(
+                &format!("a boss {side} the cut{how}"),
+                (&bossed.body, FRUSTUM_VOLUME + added),
+                (Point3::new(x, 0.0, 0.0), FRAC_PI_2),
+                pose,
+                past,
+            );
+        }
+    }
+}
+
+/// **The two halves of an open conic's cut unite to the whole**, of a
+/// frustum and of a cone whole to its apex, as they stand and moved.
+#[test]
+fn the_halves_unite_again() {
+    let tol = Tol::witness();
+    let cone = revolved(&[(0.0, 0.0), (1.0, 0.0), (0.0, 1.0)]);
+    let upright = (Point3::new(0.2, 0.0, 0.0), FRAC_PI_2);
+    let along = |alpha| (Point3::new(0.0, 0.5, 0.0), FRAC_PI_2 - alpha);
+    let frustum = widening().body;
+    for (what, body, volume, (at, phi)) in [
+        ("a frustum's hyperbola", &frustum, FRUSTUM_VOLUME, upright),
+        (
+            "a frustum's parabola",
+            &frustum,
+            FRUSTUM_VOLUME,
+            along(alpha()),
+        ),
+        ("a cone's hyperbola", &cone, PI / 3.0, upright),
+    ] {
+        for (how, pose) in [("", geom_core::Affine3::identity()), (", moved", askew())] {
+            let what = format!("{what}{how}");
+            let rigid = geom_core::test_support::rigid(&pose, tol);
+            let placed = topo::transform_rigid(body, &rigid).unwrap();
+            let cut = SplitPlane {
+                origin: pose.transform_point(at),
+                normal: unit(pose.transform_vec(Vec3::new(phi.sin(), phi.cos(), 0.0))),
+            };
+            let placed = sweep::test_support::finished("the operand", placed, tol);
+            let parts = split(&placed, &cut, tol).unwrap();
+            let (SplitPart::Body(above), SplitPart::Body(below)) = (&parts.above, &parts.below)
+            else {
+                panic!("{what}: two halves");
+            };
+            let whole = match topo::union(above, below, tol) {
+                Ok(topo::BooleanResult::Body(whole)) => whole.body,
+                Ok(_) => panic!("{what}: a solid"),
+                Err(e) => panic!("{what}: {e:?}"),
+            };
+            let m = topo::test_support::pinned_volume(&what, &whole, tol);
+            assert!(
+                (m.volume - volume).abs() <= m.volume_pad + 1e-10,
+                "{what}: {} ± {:e} against {volume}",
+                m.volume,
+                m.volume_pad
+            );
+        }
+    }
 }
 
 /// A tilt within a few ε of the parabola escalates on the conic-type
@@ -630,7 +824,7 @@ fn a_tilt_in_the_parabolas_band_escalates() {
         };
         assert_eq!(
             diag.predicate,
-            Some(geom_brep::SectionPoseRead::PlaneConeType.erased()),
+            geom_brep::SectionPoseRead::PlaneConeType.erased(),
             "{k}ε"
         );
     }

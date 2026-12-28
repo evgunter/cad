@@ -212,7 +212,7 @@ fn a_selection_of_a_pick_is_read_again_when_its_piece_moves() {
     let (doc, lid) = crate::fixture::in_world(
         doc,
         lid_block,
-        &editor_core::Frame::translation([0.0, 0.0, 3.0]),
+        &editor_core::test_support::shift([0.0, 0.0, 3.0]),
     );
     let (doc, measure) = crate::fixture::measure_node(
         &doc,
@@ -319,7 +319,7 @@ fn a_selection_is_read_again_when_its_name_goes_to_another_pick() {
     let (doc, lid) = crate::fixture::in_world(
         doc,
         lid_block,
-        &editor_core::Frame::translation([0.0, 0.0, 5.0]),
+        &editor_core::test_support::shift([0.0, 0.0, 5.0]),
     );
     let (doc, measure) = crate::fixture::measure_node(
         &doc,
@@ -403,7 +403,7 @@ fn a_clearance_is_asked_again_when_its_name_goes_to_another_pick() {
         Operand::pick(copy, path.to_vec())
     });
     let (doc, slab) = block(at.doc.clone(), 0.1, len(0.5));
-    let below = editor_core::Frame::translation([0.0, 0.0, -2.5]);
+    let below = editor_core::test_support::shift([0.0, 0.0, -2.5]);
     let (doc, slab) = crate::fixture::in_world(doc, slab, &below);
     let bounds = editor_core::ClearanceBounds::AtLeast(len(3.0));
     let (doc, claim) = insert(

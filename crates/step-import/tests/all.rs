@@ -101,14 +101,16 @@ mod a_smooth_join_imports_by_the_must_carry_rule;
 mod a_spline_walls_pole_is_read_where_its_half_bands_meet;
 #[path = "a_split_edge_on_a_spline_wall_is_one_edge.rs"]
 mod a_split_edge_on_a_spline_wall_is_one_edge;
-#[path = "a_step_placement_is_built_by_its_axes_and_a_move_beyond_rounding_reported.rs"]
-mod a_step_placement_is_built_by_its_axes_and_a_move_beyond_rounding_reported;
+#[path = "a_step_placement_is_built_by_its_axes.rs"]
+mod a_step_placement_is_built_by_its_axes;
 #[path = "a_straight_seam_on_a_retimed_column_imports.rs"]
 mod a_straight_seam_on_a_retimed_column_imports;
 #[path = "a_surface_curve_is_read_as_its_3d_curve.rs"]
 mod a_surface_curve_is_read_as_its_3d_curve;
 #[path = "a_swept_bar_round_trips.rs"]
 mod a_swept_bar_round_trips;
+#[path = "a_turned_blend_beside_a_cone_or_another_blend_imports_as_built.rs"]
+mod a_turned_blend_beside_a_cone_or_another_blend_imports_as_built;
 #[path = "a_turned_seam_round_trips.rs"]
 mod a_turned_seam_round_trips;
 #[path = "a_vertex_its_description_fixes_is_built_where_its_surfaces_meet.rs"]

@@ -92,7 +92,7 @@ fn plate() -> (ProfileDoc, RecipeNodeId, [RecipeNodeId; 2]) {
         },
     );
     let outer = LoopProgram::Chain(vec![
-        ProgramStep::At([len(-1.0), len(-0.5)]),
+        ProgramStep::Start([len(-1.0), len(-0.5)]),
         ProgramStep::LineTo(ProgramTarget::Point([len(1.0), len(-0.5)])),
         ProgramStep::LineTo(ProgramTarget::Point([len(1.0), len(0.5)])),
         ProgramStep::LineTo(ProgramTarget::Point([len(-1.0), len(0.5)])),
@@ -156,7 +156,8 @@ fn plate() -> (ProfileDoc, RecipeNodeId, [RecipeNodeId; 2]) {
         );
         // Each hole joins the plate's space where it stands.
         let hole = crate::fixture::newest(&doc);
-        let (next, placed) = fixture::against(doc, plate, hole, &editor_core::Frame::IDENTITY);
+        let (next, placed) =
+            fixture::against(doc, plate, hole, &geom_core::RigidMotion::identity());
         doc = next;
         holes[i] = placed;
     }
@@ -221,7 +222,7 @@ fn two_slabs() -> (ProfileDoc, RecipeNodeId, RecipeNodeId) {
     let mut doc = ProfileDoc::empty(DocumentId::derive("m10-2-slabs"), Tol::witness());
     let square = || {
         LoopProgram::Chain(vec![
-            ProgramStep::At([len(0.0), len(0.0)]),
+            ProgramStep::Start([len(0.0), len(0.0)]),
             ProgramStep::LineTo(ProgramTarget::Point([len(1.0), len(0.0)])),
             ProgramStep::LineTo(ProgramTarget::Point([len(1.0), len(1.0)])),
             ProgramStep::LineTo(ProgramTarget::Point([len(0.0), len(1.0)])),
@@ -327,7 +328,7 @@ fn coaxial_pair(bore_r: f64, pin_r: f64) -> (ProfileDoc, RecipeNodeId, RecipeNod
             None => prism,
             Some(&bore) => {
                 let (next, placed) =
-                    fixture::against(doc, bore, prism, &editor_core::Frame::IDENTITY);
+                    fixture::against(doc, bore, prism, &geom_core::RigidMotion::identity());
                 doc = next;
                 placed
             }
@@ -848,7 +849,7 @@ fn a_measure_at_a_placement_reads_the_placed_carrier() {
             node: Box::new(Node::Profile(ProfileProgram {
                 loops: vec![
                     LoopProgram::Chain(vec![
-                        ProgramStep::At([len(0.0), len(0.0)]),
+                        ProgramStep::Start([len(0.0), len(0.0)]),
                         ProgramStep::LineTo(ProgramTarget::Point([len(1.0), len(0.0)])),
                         ProgramStep::LineTo(ProgramTarget::Point([len(1.0), len(1.0)])),
                         ProgramStep::LineTo(ProgramTarget::Point([len(0.0), len(1.0)])),
@@ -1124,7 +1125,7 @@ fn a_measure_carries_no_slot_and_an_assertion_its_bound() {
 /// extrude sweeps one strut at material wedge 0.
 fn cusp_lune() -> LoopProgram<Formula> {
     LoopProgram::Chain(vec![
-        ProgramStep::At([len(0.0), len(4.0)]),
+        ProgramStep::Start([len(0.0), len(4.0)]),
         ProgramStep::Angle(ang(-std::f64::consts::FRAC_PI_2)),
         ProgramStep::Line(len(2.0)),
         ProgramStep::Turn(ang(std::f64::consts::FRAC_PI_2)),
@@ -1244,7 +1245,7 @@ fn a_cusp_extrude_document_gathers_at_the_product_gate() {
 fn a_cusp_revolve_document_gathers_at_the_product_gate() {
     let h = std::f64::consts::FRAC_1_SQRT_2;
     let crescent = LoopProgram::Chain(vec![
-        ProgramStep::At([len(1.0), len(0.0)]),
+        ProgramStep::Start([len(1.0), len(0.0)]),
         ProgramStep::Angle(ang(std::f64::consts::FRAC_PI_2)),
         ProgramStep::ArcTo(ProgramArcData::End {
             target: ProgramTarget::Point([len(h), len(h)]),

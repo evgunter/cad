@@ -1315,7 +1315,7 @@ mod tests {
         };
         assert_eq!(
             refusal(R, MINOR, Point3::new(0.0, 0.0, 0.2)),
-            Some(TorusRegionRead::FrameRadius.erased())
+            TorusRegionRead::FrameRadius.erased()
         );
         assert!(
             band(0.3, 1.0).contains(at(0.4, 0.6), b).is_ok(),
@@ -1616,7 +1616,7 @@ mod tests {
             matches!(
                 &got,
                 Err(crate::ray_walk::RayFault::InBand(RegionRefusal::Escalated(diag)))
-                    if diag.predicate == Some(geom_brep::EdgeFacePose::PlaneOffset.erased())
+                    if diag.predicate == geom_brep::EdgeFacePose::PlaneOffset.erased()
             ),
             "by the equator: {got:?}"
         );
@@ -1729,7 +1729,7 @@ mod tests {
                     matches!(
                         region.contains(at(u, FRAC_PI_2 + off), b),
                         Err(RegionRefusal::Escalated(diag))
-                            if diag.predicate == Some(geom::CarrierRead::Gap.erased())
+                            if diag.predicate == geom::CarrierRead::Gap.erased()
                     ),
                     "u {u}: {off:e} off the rim"
                 );

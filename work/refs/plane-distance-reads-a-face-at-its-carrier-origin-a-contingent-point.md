@@ -4,7 +4,7 @@ kind: issue
 title: The PlaneDistance selector reads a face at its carrier origin, a point the construction is free to choose, so its answers follow a convention and not the face
 status: open
 opened: 2026-11-15
-priority: P1
+priority: P0
 cost: M
 design: true
 refs: [6972]
@@ -45,3 +45,13 @@ read `eval/wire/pose.rs:666-674` as using the normal and the plane's
 offset only)?
 
 **Not checked:** which other selectors or measures read `entity_point`.
+
+## Run on an everyday part, and it is wider than faces (TOPO, 2026-12-26)
+
+At `122462aba6b`, eps 1e-9, through `pncad-py`:
+
+- **Faces.** A 2 x 1 x 1 box, and "faces more than 0.5 m from the end wall x = 0". One box answers 3 faces. The union of its left and right halves answers 1, and with the halves listed the other way round, 3.
+- **Straight edges**, read at one end of their line. In the plain box, 2 of its 4 identical long edges are "more than 0.5 m from the end wall" and 2 are not.
+- **Round walls.** Two stacked rods, and "walls within 0.5 m of the bottom": 4 or 0, by member order.
+
+Raised to P0: a selection on an everyday part silently holds other faces by the order in which a union was written, and whatever is built on it follows. It answers "which other selectors read `entity_point`": edges and round walls do.

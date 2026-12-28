@@ -148,3 +148,5 @@ Append-only. Newest last. Times are `date -u`.
   8. **The line hinge** is cut from PR 10486 once PR 10868 is on main; PR 7619's sentences land with it.
 
   The implementers, idle with their context: corners `session_013mPGJ3LPReqzZmVa47RCKE`, pipes and the hinge `session_013mPGJ2xFQpZusnQB8pj7bV`, legs and measures `session_013mPGJ5HNuNrBnLGyRG6Vht`, faces `session_013mPGJ6CQYXnFkAqnS5x9ek`. Each may push only to the branches named for it here; for a new one, ask Ev.
+
+- 2026-12-26 — (CURVE orchestrator) PR 11604, in review, touches ground of this program: an oblique end face and the section of two equal cylinders hold a point of their arc and not a far centre, `geom_brep::TiltedSection` is the one mint of a plane's tilted section of a cylinder, and clippy disallows `Curve3::ellipse` and `Ellipse::new` in production. The parameter's zero of those ellipses moves to the anchor.

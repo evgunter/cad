@@ -2455,12 +2455,9 @@ mod decided_frame_rows {
     /// **A recognized carrier's frame is the frame door's, bit for bit,
     /// and a seam along its axis declines the candidate**: over drawn
     /// axes and seams the decided mint reads every bit the undecided
-    /// square ([`geom::Frame::new`]) does; a seam along the axis (an exact multiple of
-    /// it in its stored numbers, so its residual is zero: a tilted axis
-    /// normalizes to other bits, off which a multiple has a part square
-    /// to it of its own rounding, which the least band admits, filed as
-    /// `work/oneround/a-reference-along-its-axis-is-admitted-at-the-least-band-by-its-own-rounding.md`),
-    /// where the square poisons the frame, is `None`. Red with the axis
+    /// square ([`geom::Frame::new`]) does; a seam along the axis, tilted or
+    /// not, is `None`, where the square of a pair whose part is exactly zero
+    /// poisons the frame. Red with the axis
     /// squared before a door that squares it again (the row's draws
     /// include axes the second square moves a bit of, counted), and red with the undecided
     /// square in its place (the degenerate seam then mints a poisoned
@@ -2489,6 +2486,15 @@ mod decided_frame_rows {
             moved += usize::from(bits(&geom::Frame::of_motion(&twice)) != bits(&squared));
         }
         assert!(moved > 0, "the row's draws tell the two spellings apart");
+        for axis in [Vec3::new(1.0, 1.0, 1.0), Vec3::new(0.1, 0.2, 0.3)] {
+            for k in [1.0, 3.0, 0.1] {
+                let (o, site) = (Point3::origin(), Frame::RecognizedRevolution);
+                assert!(
+                    decided_frame(o, axis, axis * k, site).is_none(),
+                    "{k} times {axis:?} is a seam along it"
+                );
+            }
+        }
         for axis in [Vec3::unit_z(), -Vec3::unit_x()] {
             assert!(
                 decided_frame(

@@ -623,7 +623,11 @@ pub(crate) fn shared_run_lever<T: Real>(run: T) -> Lever<T> {
 /// **The farthest an arc of `carrier` over `[t0, t1]` stands from
 /// `pivot`**: its cover's far distance ([`Cover::farthest_from`]),
 /// poison where the carrier has no cover over the span.
-fn cover_far<T: SpanLocate>(carrier: &Curve3<T>, (t0, t1): (T, T), pivot: Point3<T>) -> T {
+pub(crate) fn cover_far<T: SpanLocate>(
+    carrier: &Curve3<T>,
+    (t0, t1): (T, T),
+    pivot: Point3<T>,
+) -> T {
     carrier
         .cover_over(ParamWindow::new(t0, t1))
         .map_or_else(|_| poison(), |c| c.farthest_from(&Site::Point(pivot)))

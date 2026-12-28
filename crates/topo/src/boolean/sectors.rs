@@ -89,6 +89,7 @@ use geom_core::ladder::{
 };
 use geom_core::scalar_map::MapScalar as _;
 use geom_core::{Band, Decide, Decided, Held, Lever, Margin, Point3, Sign, Vec3};
+use std::collections::{BTreeMap, BTreeSet};
 
 use super::refusal_routes::{AskedReading, BOUNDS_PARALLEL, Parallelism};
 use super::{BooleanDecision, BooleanError, Coincide, DeclarationRead, Operand, SideCode};
@@ -98,7 +99,7 @@ use crate::entity::{EdgeKey, EntityId, FaceKey, HalfEdgeKey, VertexKey};
 use crate::live::{Proven, proven};
 use crate::sector_face::{ConeApex, SectorFaceError};
 use crate::sector_shape::SlitTips;
-use crate::star::{Datum, Star, StarFace, StarFault};
+use crate::star::{Around, Datum, Star, StarFace, StarFault};
 use crate::validate::decide;
 use geom_brep::sector_shape::SectorFault;
 
@@ -249,6 +250,18 @@ pub(crate) struct BoolSector<T: geom_core::Real> {
     pub carried: Option<std::sync::Arc<BoundCarriers<T, PartnerFace>>>,
 }
 
+impl<T: Decide> BoolSector<T> {
+    /// Whether the glue's record puts this bound's edge on a face of the
+    /// other solid ([`BoundCurve::recorded`]).
+    pub(super) fn recorded(&self, which: Which) -> bool {
+        let edge = self.carried.as_deref().and_then(|c| match which {
+            Which::Start => c.start.as_ref(),
+            Which::End => c.end.as_ref(),
+        });
+        edge.is_some_and(|edge| !edge.recorded.is_empty())
+    }
+}
+
 impl<T: crate::props::AtRestPolicy> BoolSector<T> {
     /// **The star's sectors, as the pair algebra reads them**: sector `k`
     /// between bound `k`, its end, and bound `k + 1`, its start. Each bound
@@ -347,6 +360,7 @@ impl<T: crate::props::AtRestPolicy> BoolSector<T> {
                         face,
                         arm,
                         who: (operand, sector.face),
+                        clear: [start.clear(), end.clear()],
                     })),
                     he: end.he,
                     start: start.dir.get(),
@@ -491,6 +505,17 @@ impl<T: geom_core::Real> BoolSector<T> {
         !matches!(self.end_reach, BoundSupport::Bisector { .. })
     }
 
+    /// The dividers among the sector's bounds that stand clear of all
+    /// that is read beside them, by their directions.
+    pub(super) fn clear_dividers(&self) -> impl Iterator<Item = Vec3<T>> {
+        let clear = self.carried.as_ref().map_or([false; 2], |c| c.clear);
+        let bounds = [(clear[0], self.start), (clear[1], self.end)];
+        bounds
+            .into_iter()
+            .filter(|(clear, _)| *clear)
+            .map(|(_, dir)| dir)
+    }
+
     /// The two bounds, each with the length it reaches from the base
     /// vertex: what a per-bound reading levers at.
     pub(super) fn reached_bounds(&self) -> [(Vec3<T>, Lever<T>); 2] {
@@ -586,23 +611,25 @@ impl<T: geom_core::Real> BoolSector<T> {
 /// Builds the sector array of `vertex`'s neighbourhood (module docs): its
 /// star ([`Star`]), convex in its own geometry and refined against
 /// `datums`, read as one sector per pair of consecutive bounds
-/// ([`BoolSector::of_star`]). The pierce refines against the pierced
-/// face's tangent plane; the vertex–vertex lane against the partner
+/// ([`BoolSector::of_star`]). The star's corners are divided clear of the
+/// plane of normal `pierced`, the pierced face's tangent plane. The pierce
+/// refines against that plane; the vertex–vertex lane against the partner
 /// vertex's faces ([`datums_of`]), which only a cone's apex on either side
-/// can turn the side of along a sector. `partners` is [`BoolSector::of_star`]'s:
-/// the pierced face, for a face of the piercing solid glued one carrier
-/// with it.
+/// can turn the side of along a sector. `partners` is
+/// [`BoolSector::of_star`]'s: the pierced face, for a face of the piercing
+/// solid glued one carrier with it.
 pub(super) fn build_sectors<T: crate::props::AtRestPolicy>(
     body: &Body<T>,
     operand: Operand,
     vertex: VertexKey,
     tips: &SlitTips,
-    datums: &[Datum<T>],
+    (pierced, datums): (&Around, &[Datum<T>]),
     partners: Option<&dyn Fn(FaceKey) -> PartnerGlue<T>>,
     band: Band,
 ) -> Result<Vec<BoolSector<T>>, BooleanError> {
     let refused = |fault| star_fault(fault, operand, vertex, band);
     let mut star = Star::walk(body, vertex, tips, band).map_err(refused)?;
+    crate::star::place(&mut [(body, &mut star)], pierced.clone(), band);
     star.refine(datums, band).map_err(refused)?;
     Ok(BoolSector::of_star(&star, body, operand, partners, band))
 }
@@ -626,59 +653,117 @@ impl<T: geom_core::Real> PartnerGlue<T> {
     }
 }
 
-/// **A vertex–vertex pair's sectors**: each vertex's star refined against
-/// the other's faces as it is at the shared point ([`datums_of`]), which
-/// only a cone's apex on either side can turn the side of along a sector,
-/// so that the pair search's bound codes decide each sector's interior.
-/// `one_carrier(a face, b face)` is whether the glue door decided the two
-/// one carrier, and `beside_rim(whose, own face, partner face)` the rim it
-/// glued them a junction on, with the side of the partner's carrier the own
-/// face is on ([`super::GluedPairs::beside_rim`]).
-pub(super) fn pair_sectors<T: crate::props::AtRestPolicy>(
-    sites: [(&Body<T>, VertexKey, &SlitTips); 2],
-    one_carrier: impl Fn(FaceKey, FaceKey) -> bool,
-    beside_rim: impl Fn(Operand, FaceKey, FaceKey) -> Option<(crate::rim_wedge::Rim<T>, Sign)>,
-    band: Band,
-) -> Result<[Vec<BoolSector<T>>; 2], BooleanError> {
-    let [a, b] = Operand::BOTH.map(|operand| {
-        let (body, vertex, tips) = sites[operand.index()];
-        Star::walk(body, vertex, tips, band)
-            .map_err(|fault| star_fault(fault, operand, vertex, band))
-    });
-    let (mut a, mut b) = (a?, b?);
-    let faces = |star: &Star<T>| datums_of(&star.sectors.iter().map(|s| s.at).collect::<Vec<_>>());
-    let (for_a, for_b) = (faces(&b), faces(&a));
-    for (operand, star, datums) in [(Operand::A, &mut a, &for_a), (Operand::B, &mut b, &for_b)] {
-        let vertex = star.vertex;
-        star.refine(datums, band)
-            .map_err(|fault| star_fault(fault, operand, vertex, band))?;
-    }
-    let faces = |star: &Star<T>| {
-        let faces = star.sectors.iter().map(|s| s.face);
-        faces.collect::<std::collections::BTreeSet<_>>()
-    };
-    let (of_a, of_b) = (faces(&a), faces(&b));
-    let glued = |whose: Operand, own, partners: &std::collections::BTreeSet<FaceKey>| {
-        let is_one = |f| match whose {
-            Operand::A => one_carrier(own, f),
-            Operand::B => one_carrier(f, own),
-        };
-        let beside = |&f: &FaceKey| {
-            let (rim, side) = beside_rim(whose, own, f)?;
-            let face = (whose.other(), f);
-            Some(crate::bound_side::BesideRim { face, rim, side })
-        };
-        PartnerGlue {
-            one_carrier: partners.iter().copied().filter(|&f| is_one(f)).collect(),
-            rims: partners.iter().filter_map(beside).collect(),
+/// **The stars of every vertex a pair reads**, their corners divided
+/// ([`crate::star::place()`]) clear of all the edges and faces, of both solids,
+/// that the pairs join at their point. One star per vertex, whatever
+/// pairs it is in: a pair reads it off here ([`PairStars::sectors`]) and
+/// refines a copy.
+pub(super) struct PairStars<T: geom_core::Real>(
+    BTreeMap<(Operand, VertexKey), Result<Star<T>, StarFault>>,
+);
+
+impl<T: crate::props::AtRestPolicy> PairStars<T> {
+    /// The stars of `pairs`' vertices, each an A vertex and a B vertex of
+    /// `bodies`. A vertex whose walk refuses is kept as its refusal, which
+    /// the first pair to read it hands on.
+    pub(super) fn of(
+        bodies: [(&Body<T>, &SlitTips); 2],
+        pairs: &[(VertexKey, VertexKey)],
+        band: Band,
+    ) -> Self {
+        let mut stars = BTreeMap::new();
+        // The points: the vertices joined by pairs, in the pairs' order.
+        let mut points: Vec<BTreeSet<(Operand, VertexKey)>> = Vec::new();
+        for &(a, b) in pairs {
+            let mut point = BTreeSet::from([(Operand::A, a), (Operand::B, b)]);
+            points.retain(|other| {
+                let apart = point.is_disjoint(other);
+                if !apart {
+                    point.extend(other);
+                }
+                apart
+            });
+            points.push(point);
         }
-    };
-    let on_b = |own| glued(Operand::A, own, &of_b);
-    let on_a = |own| glued(Operand::B, own, &of_a);
-    Ok([
-        BoolSector::of_star(&a, sites[0].0, Operand::A, Some(&on_b), band),
-        BoolSector::of_star(&b, sites[1].0, Operand::B, Some(&on_a), band),
-    ])
+        for point in points {
+            let walk = |(operand, vertex): (Operand, VertexKey)| {
+                let (body, tips) = bodies[operand.index()];
+                Star::walk(body, vertex, tips, band)
+            };
+            let mut walked: Vec<_> = point.into_iter().map(|key| (key, walk(key))).collect();
+            let mut read: Vec<_> = walked
+                .iter_mut()
+                .filter_map(|((operand, _), star)| {
+                    Some((bodies[operand.index()].0, star.as_mut().ok()?))
+                })
+                .collect();
+            crate::star::place(&mut read, Around::default(), band);
+            stars.extend(walked);
+        }
+        Self(stars)
+    }
+
+    /// **A vertex–vertex pair's sectors**: each vertex's star refined
+    /// against the other's faces as it is at the shared point
+    /// ([`datums_of`]), which only a cone's apex on either side can turn
+    /// the side of along a sector, so that the pair search's bound codes
+    /// decide each sector's interior. `one_carrier(a face, b face)` is
+    /// whether the glue door decided the two one carrier, and
+    /// `beside_rim(whose, own face, partner face)` the rim it glued them a
+    /// junction on, with the side of the partner's carrier the own face is
+    /// on ([`super::GluedPairs::beside_rim`]).
+    pub(super) fn sectors(
+        &self,
+        bodies: [&Body<T>; 2],
+        pair: (VertexKey, VertexKey),
+        one_carrier: impl Fn(FaceKey, FaceKey) -> bool,
+        beside_rim: impl Fn(Operand, FaceKey, FaceKey) -> Option<(crate::rim_wedge::Rim<T>, Sign)>,
+        band: Band,
+    ) -> Result<[Vec<BoolSector<T>>; 2], BooleanError> {
+        let star = |operand, vertex| match self.0.get(&(operand, vertex)) {
+            Some(Ok(star)) => Ok(star.clone()),
+            Some(Err(fault)) => Err(star_fault(*fault, operand, vertex, band)),
+            None => Err(BooleanError::ClassificationInvariant {
+                what: "a vertex pair whose stars were not walked",
+            }),
+        };
+        let (mut a, mut b) = (star(Operand::A, pair.0)?, star(Operand::B, pair.1)?);
+        let faces =
+            |star: &Star<T>| datums_of(&star.sectors.iter().map(|s| s.at).collect::<Vec<_>>());
+        let (for_a, for_b) = (faces(&b), faces(&a));
+        for (operand, star, datums) in [(Operand::A, &mut a, &for_a), (Operand::B, &mut b, &for_b)]
+        {
+            let vertex = star.vertex;
+            star.refine(datums, band)
+                .map_err(|fault| star_fault(fault, operand, vertex, band))?;
+        }
+        let faces = |star: &Star<T>| {
+            let faces = star.sectors.iter().map(|s| s.face);
+            faces.collect::<BTreeSet<_>>()
+        };
+        let (of_a, of_b) = (faces(&a), faces(&b));
+        let glued = |whose: Operand, own, partners: &BTreeSet<FaceKey>| {
+            let is_one = |f| match whose {
+                Operand::A => one_carrier(own, f),
+                Operand::B => one_carrier(f, own),
+            };
+            let beside = |&f: &FaceKey| {
+                let (rim, side) = beside_rim(whose, own, f)?;
+                let face = (whose.other(), f);
+                Some(crate::bound_side::BesideRim { face, rim, side })
+            };
+            PartnerGlue {
+                one_carrier: partners.iter().copied().filter(|&f| is_one(f)).collect(),
+                rims: partners.iter().filter_map(beside).collect(),
+            }
+        };
+        let on_b = |own| glued(Operand::A, own, &of_b);
+        let on_a = |own| glued(Operand::B, own, &of_a);
+        Ok([
+            BoolSector::of_star(&a, bodies[0], Operand::A, Some(&on_b), band),
+            BoolSector::of_star(&b, bodies[1], Operand::B, Some(&on_a), band),
+        ])
+    }
 }
 
 /// Each of a partner vertex's faces as a datum its sectors are refined
@@ -5069,7 +5154,7 @@ mod tests {
         assert!(
             matches!(
                 &over,
-                Err(BooleanError::Escalated(diag)) if matches!(diag.decision(), BooleanDecision::Coincidence(Coincide::CornerCrossing, _)) && diag.predicate == Some(FanRead::Parallel.erased())
+                Err(BooleanError::Escalated(diag)) if matches!(diag.decision(), BooleanDecision::Coincidence(Coincide::CornerCrossing, _)) && diag.predicate == FanRead::Parallel.erased()
             ),
             "overlapping, the corner's tilt: {over:?}"
         );
@@ -5187,7 +5272,7 @@ mod tests {
             decision,
             BooleanDecision::Coincidence(Coincide::Sectors, DeclarationRead::Moot)
         );
-        assert_eq!(diag.predicate, Some(WithinSectorRead::Within.erased()));
+        assert_eq!(diag.predicate, WithinSectorRead::Within.erased());
         let text = err.render(geom_brep::recourse::Reading::Build);
         assert!(
             text.starts_with("how two corners of the two solids overlap where they meet is ")
@@ -5287,7 +5372,7 @@ mod tests {
             );
             assert_eq!(
                 diag.predicate,
-                Some(reading.predicate.erased()),
+                reading.predicate.erased(),
                 "the caller's predicate"
             );
         }
@@ -5326,7 +5411,7 @@ mod tests {
                 matches!(
                     read(v, arm),
                     Err(BooleanError::Escalated(asked))
-                        if asked.predicate == Some(BOUNDS_PARALLEL.predicate.erased())
+                        if asked.predicate == BOUNDS_PARALLEL.predicate.erased()
                 ),
                 "{what}: {:?}",
                 read(v, arm)
@@ -5450,11 +5535,7 @@ mod tests {
                 panic!("{arm:e}: an escalation: {err:?}");
             };
             assert_eq!(decision, BooleanDecision::DirectionSense, "{arm:e}");
-            assert_eq!(
-                diag.predicate,
-                Some(GermOrderRead::Sense.erased()),
-                "{arm:e}"
-            );
+            assert_eq!(diag.predicate, GermOrderRead::Sense.erased(), "{arm:e}");
             assert_eq!(
                 diag.margin.diagnostic_f64_for_error_text().value(),
                 Some(arm),
@@ -5843,6 +5924,7 @@ mod tests {
         };
         let carried = |start, end| {
             Some(std::sync::Arc::new(BoundCarriers {
+                clear: [false; 2],
                 start,
                 end,
                 face: None,
@@ -6513,7 +6595,7 @@ mod tests {
     fn the_charge_resolves_the_slope_against_the_band_at_every_radius() {
         let charge_escalated = |r: Result<SideCode, BooleanError>| {
             matches!(r, Err(BooleanError::Escalated(diag))
-                if diag.predicate == Some(BoundSideRead::SectorSideCurved.erased()))
+                if diag.predicate == BoundSideRead::SectorSideCurved.erased())
         };
         let b = band();
         let n = OutwardNormal::from_chart(Vec3::new(-1.0, 0.0, 0.0), geom_brep::FaceSense::ALONG);
@@ -6793,10 +6875,7 @@ mod tests {
                 DeclarationRead::Spent(GlueClass::Tangent)
             )
         );
-        assert_eq!(
-            diag.predicate,
-            Some(geom_brep::EntersRead::SectorOrder2.erased())
-        );
+        assert_eq!(diag.predicate, geom_brep::EntersRead::SectorOrder2.erased());
         let text =
             BooleanError::escalated_on(decision, diag).render(geom_brep::recourse::Reading::Build);
         assert!(
@@ -6864,11 +6943,11 @@ mod tests {
         // the least ε no offer stands and the arm keeps its own escalation.
         assert_eq!(
             diag.predicate,
-            Some(if offers {
+            if offers {
                 SectorUnaskedRead::EntersRise.erased()
             } else {
                 geom_brep::EntersRead::EntersArm.erased()
-            })
+            }
         );
         let text =
             BooleanError::escalated_on(decision, diag).render(geom_brep::recourse::Reading::Build);
@@ -6956,10 +7035,7 @@ mod tests {
             panic!("the arm gate escalates: {err:?}");
         };
         assert_eq!(decision, BooleanDecision::LeverArm(LeverArm::SectorSide));
-        assert_eq!(
-            diag.predicate,
-            Some(geom_brep::EntersRead::EntersArm.erased())
-        );
+        assert_eq!(diag.predicate, geom_brep::EntersRead::EntersArm.erased());
         let text =
             BooleanError::escalated_on(decision, diag).render(geom_brep::recourse::Reading::Build);
         assert!(
@@ -7299,10 +7375,7 @@ mod tests {
         let inband_arm = (b.zero() * b.escalate()).sqrt().sqrt();
         match run(inband_arm) {
             Err(BooleanError::Escalated(diag)) => {
-                assert_eq!(
-                    diag.predicate,
-                    Some(geom_brep::EntersRead::SectorOrder2.erased())
-                );
+                assert_eq!(diag.predicate, geom_brep::EntersRead::SectorOrder2.erased());
             }
             other => panic!("an in-band sagitta must escalate: {other:?}"),
         }
@@ -8043,6 +8116,7 @@ mod spline_charge_rows {
     fn on_the_bump(arm: ChartLever<f64, PartnerFace>) -> BoolSector<f64> {
         BoolSector {
             carried: Some(std::sync::Arc::new(BoundCarriers {
+                clear: [false; 2],
                 start: None,
                 end: None,
                 face: Some(bump()),
@@ -8186,6 +8260,7 @@ mod spline_charge_rows {
             radius: geom::Radius::fixture(0.1, Tol::witness()),
         };
         let read = BoundCarriers {
+            clear: [false; 2],
             start: None,
             end: None,
             face: Some(ball),
@@ -8331,6 +8406,7 @@ mod spline_charge_dual_rows {
         .unwrap();
         let face = BoolSector {
             carried: Some(std::sync::Arc::new(BoundCarriers {
+                clear: [false; 2],
                 start: None,
                 end: None,
                 face: Some(surface),
@@ -8480,6 +8556,7 @@ mod edge_on_carrier_rows {
             }
         };
         s.carried = Some(std::sync::Arc::new(BoundCarriers {
+            clear: [false; 2],
             start,
             end,
             face: None,
@@ -8515,6 +8592,7 @@ mod edge_on_carrier_rows {
         );
         BoolSector {
             carried: Some(std::sync::Arc::new(BoundCarriers {
+                clear: [false; 2],
                 start: None,
                 end: None,
                 face: Some(surface),
@@ -8613,6 +8691,7 @@ mod edge_on_carrier_rows {
         let face = BoolSector {
             at_vertex: StarFace::Apex(cone),
             carried: Some(std::sync::Arc::new(BoundCarriers {
+                clear: [false; 2],
                 start: None,
                 end: None,
                 face: None,
@@ -8742,6 +8821,7 @@ mod edge_on_carrier_rows {
             let mut s = leaving(&spline(0.0), 1.0, Which::Start, recorded);
             let carried = s.carried.as_deref().unwrap();
             s.carried = Some(std::sync::Arc::new(BoundCarriers {
+                clear: [false; 2],
                 start: carried.start.clone(),
                 end: None,
                 face: floor.carried.as_deref().unwrap().face.clone(),
@@ -8788,6 +8868,7 @@ mod edge_on_carrier_rows {
             own.carried.as_deref().unwrap(),
         );
         let carried = BoundCarriers {
+            clear: [false; 2],
             start: edge.start.clone(),
             end: None,
             face: held.face.clone(),
@@ -8874,6 +8955,7 @@ mod edge_on_carrier_rows {
         };
         BoolSector {
             carried: Some(std::sync::Arc::new(BoundCarriers {
+                clear: [false; 2],
                 start: Some(start),
                 end: None,
                 face: carried.face.clone(),
@@ -9021,16 +9103,10 @@ mod edge_on_carrier_rows {
         };
         let tips = SlitTips::of_pairs([]);
         let read = |one: &dyn Fn(FaceKey, FaceKey) -> bool| {
-            pair_sectors(
-                [
-                    (&lower, corner(&lower), &tips),
-                    (&upper, corner(&upper), &tips),
-                ],
-                one,
-                |_, _, _| None,
-                band(),
-            )
-            .unwrap()
+            let pair = (corner(&lower), corner(&upper));
+            PairStars::of([(&lower, &tips), (&upper, &tips)], &[pair], band())
+                .sectors([&lower, &upper], pair, one, |_, _, _| None, band())
+                .unwrap()
         };
         let across = |sectors: &[BoolSector<f64>]| {
             let mut found = sectors.iter().filter(|s| {
@@ -9066,8 +9142,16 @@ mod edge_on_carrier_rows {
                 assert_eq!(edge.unwrap().recorded, NOTHING, "asked, and nothing glued");
             }
         }
-        let alone =
-            build_sectors(&lower, Operand::A, corner(&lower), &tips, &[], None, band()).unwrap();
+        let alone = build_sectors(
+            &lower,
+            Operand::A,
+            corner(&lower),
+            &tips,
+            (&Around::default(), &[]),
+            None,
+            band(),
+        )
+        .unwrap();
         for edge in alone.iter().flat_map(bound_curves) {
             assert_eq!(edge.unwrap().recorded, NOTHING, "no partner");
         }
@@ -9095,15 +9179,16 @@ mod edge_on_carrier_rows {
         };
         let tips = SlitTips::of_pairs([]);
         let read = |glued: Option<(FaceKey, FaceKey)>| {
-            let sites = [
-                (&lower, corner(&lower), &tips),
-                (&upper, corner(&upper), &tips),
-            ];
+            let pair = (corner(&lower), corner(&upper));
+            let stars = PairStars::of([(&lower, &tips), (&upper, &tips)], &[pair], band());
             let beside = |whose, own, partner| {
                 (whose == Operand::A && Some((own, partner)) == glued)
                     .then(|| (rim_at(0.0), Sign::Positive))
             };
-            pair_sectors(sites, |_, _| false, beside, band()).unwrap()
+            let bodies = [&lower, &upper];
+            stars
+                .sectors(bodies, pair, |_, _| false, beside, band())
+                .unwrap()
         };
         let [own, partners] = read(None);
         let partner = partners[0].face;

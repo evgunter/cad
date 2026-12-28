@@ -1317,7 +1317,7 @@ fn a_shallow_walls_rim_within_eps_of_a_brick_builds_or_refuses_typed() {
                             other.map(|_| ())
                         );
                     };
-                    assert_eq!(diag.predicate, Some(predicate), "{what}: {diag:?}");
+                    assert_eq!(diag.predicate, predicate, "{what}: {diag:?}");
                 }
             }
         }

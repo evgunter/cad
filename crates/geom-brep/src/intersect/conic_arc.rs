@@ -349,6 +349,29 @@ impl ConicArcError {
             },
         }
     }
+
+    /// **What this refusal is to a ladder** ([`geom_core::ladder::Refusal`]),
+    /// per cause, as [`Self::recourse`] ends it.
+    ///
+    /// # Errors
+    ///
+    /// [`geom_core::ladder::Aborts`] for a net the constructor refused as
+    /// a fault of the closed form.
+    pub fn refusal(&self) -> Result<geom_core::ladder::Refusal, geom_core::ladder::Aborts> {
+        use geom_core::ladder::{Aborts, Refusal};
+        match self {
+            Self::Escalated(diag) => Ok(Refusal::Margin(*diag)),
+            Self::SeedBetweenBranches
+            | Self::WindowOffSection { .. }
+            | Self::EmptyWindow
+            | Self::NotFinite
+            | Self::SpansUnsettled => Ok(Refusal::Limit),
+            Self::Carrier(e) => match e.refusal() {
+                SplineError::CarrierWeightNotAPoint { .. } => Ok(Refusal::Limit),
+                _ => Err(Aborts),
+            },
+        }
+    }
 }
 
 impl std::error::Error for ConicArcError {}
@@ -776,6 +799,21 @@ impl<T: Decide> ConicBranch<T> {
         to: Point3<T>,
         band: Band,
     ) -> Result<Curve3<T>, ConicArcError> {
+        let curve = self.arc_spline(from, to, band)?;
+        Ok(Curve3::Nurbs(std::sync::Arc::new(curve)))
+    }
+
+    /// [`Self::arc`] as the spline it is, for a reader of its domain.
+    ///
+    /// # Errors
+    ///
+    /// [`Self::arc`]'s.
+    pub fn arc_spline(
+        &self,
+        from: Point3<T>,
+        to: Point3<T>,
+        band: Band,
+    ) -> Result<NurbsCurve3<T>, ConicArcError> {
         let net = match self.conic {
             OpenConic::Parabola => {
                 let (m0, m1) = (self.slope_of(from), self.slope_of(to));
@@ -828,9 +866,7 @@ impl<T: Decide> ConicBranch<T> {
             .collect();
         let knots = geom_core::spline::Knots::new(runs, 2)
             .map_err(|e| ConicArcError::Carrier(Built::new(e)))?;
-        let curve = NurbsCurve3::new(knots, control, weights)
-            .map_err(|e| ConicArcError::Carrier(Built::new(e)))?;
-        Ok(Curve3::Nurbs(std::sync::Arc::new(curve)))
+        NurbsCurve3::new(knots, control, weights).map_err(|e| ConicArcError::Carrier(Built::new(e)))
     }
 }
 

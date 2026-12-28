@@ -10,7 +10,7 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use pncad::prelude::{Open, Start, Via, query};
+use pncad::prelude::{Start, Via, query, start};
 use pncad::profile::{ConstructedLoop, SketchPlane};
 use pncad::sweep::ExtrudeSide;
 use pncad::sweep::chamfer::chamfer_edges;
@@ -76,8 +76,7 @@ pub fn vase<S: Scalar>(tol: Tol) -> pncad::topo::Body<S> {
     // and stored verbatim, and the bulge is derived at lowering by the
     // same closed form the raw chain used, so nothing computed is
     // re-typed and the lowering is bit-identical.
-    let lp = Open
-        .at(p2(0.0, 0.0))
+    let lp = start(p2(0.0, 0.0))
         .line_to(p2(1.2, 0.0), tol)
         .expect("vase base")
         .line_to(p2(1.2, 0.3), tol)
@@ -120,8 +119,7 @@ pub fn vase<S: Scalar>(tol: Tol) -> pncad::topo::Body<S> {
 pub fn sheave<S: Scalar>(tol: Tol) -> (pncad::topo::Body<S>, String) {
     // Algebra-authored (LIB-G1): the groove is an arc bound `Via` its
     // own deepest point, between two chord-derived line sides.
-    let lp = Open
-        .at(p2(0.4, 0.0))
+    let lp = start(p2(0.4, 0.0))
         .line_to(p2(0.9, 0.0), tol)
         .expect("sheave hub face")
         .line_to(p2(0.9, 0.25), tol)
@@ -487,8 +485,7 @@ pub fn bud_rim<S: Scalar>(tol: Tol) -> pncad::topo::Body<S> {
     // The sphere zone rides the UNIT circle about the origin from its
     // equator to the 3-4-5 point (0.8, 0.6), where the pucker takes
     // over; the via point is that arc's own midpoint.
-    let lp: ConstructedLoop<S> = Open
-        .at(p2(0.2, 0.0))
+    let lp: ConstructedLoop<S> = start(p2(0.2, 0.0))
         .line_to(p2(1.0, 0.0), tol)
         .expect("bud base annulus")
         .arc_to(

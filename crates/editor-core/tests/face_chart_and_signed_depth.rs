@@ -521,7 +521,10 @@ fn placed_twin(
     if let Some(fault) = poses.fault(placement) {
         return Err(fault.clone());
     }
-    Ok(poses.relative_map(placement).expect("the twin's motion"))
+    Ok(poses
+        .relative(placement)
+        .expect("the twin's motion")
+        .to_affine())
 }
 
 /// Every bit of an affine map: its linear part's columns, then its
@@ -878,7 +881,7 @@ fn lens(chord: f64, bulge: f64) -> (LoopProgram<Formula>, f64) {
     let radius = (chord * chord / 4.0 + sagitta * sagitta) / (2.0 * sagitta);
     let centre = ((chord / 2.0).powi(2) + (radius - sagitta).powi(2)).sqrt();
     let program = LoopProgram::Chain(vec![
-        ProgramStep::At(fixture::len2([0.0, 0.0])),
+        ProgramStep::Start(fixture::len2([0.0, 0.0])),
         ProgramStep::LineTo(ProgramTarget::Point(fixture::len2([chord, 0.0]))),
         ProgramStep::ArcTo(ProgramArcData::Bulge {
             target: ProgramTarget::Start,
@@ -934,7 +937,7 @@ fn agrees_with_twin(
 /// that bulge where it is one.
 fn outline(corners: &[([f64; 2], Option<f64>)]) -> LoopProgram<Formula> {
     use editor_core::{ProgramArcData, ProgramStep, ProgramTarget};
-    let mut steps = vec![ProgramStep::At(fixture::len2(corners[0].0))];
+    let mut steps = vec![ProgramStep::Start(fixture::len2(corners[0].0))];
     for (i, (_, bulge)) in corners.iter().enumerate() {
         let target = corners.get(i + 1).map_or(ProgramTarget::Start, |(p, _)| {
             ProgramTarget::Point(fixture::len2(*p))
@@ -1223,7 +1226,7 @@ fn a_profile_taking_a_traced_crossing_is_decided_as_its_placed_twin_is() {
             vec![side],
         )];
         let steps = LoopProgram::Chain(vec![
-            ProgramStep::At(fixture::len2([0.0, y0])),
+            ProgramStep::Start(fixture::len2([0.0, y0])),
             ProgramStep::Toward {
                 dx: fixture::scl(1.0),
                 dy: fixture::scl(0.0),
@@ -1654,7 +1657,7 @@ fn a_sweep_lifted_past_the_box_refuses_at_its_lift() {
     let (doc, copy) = editor_core::test_support::in_world(
         doc,
         body,
-        &editor_core::Frame::translation([0.0, 0.0, 700.0]),
+        &editor_core::test_support::shift([0.0, 0.0, 700.0]),
         Tol::witness(),
     );
     let (doc, profile) = drawn(&doc, copy, cap(body, CapEnd::Start), OnFace::nearest());

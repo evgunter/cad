@@ -883,3 +883,7 @@ No MAJOR; 0 wrong in about 4.6 million points and rays, and in 2,367 boxes, wher
 - **PR 11344 merged**: which side things are on (group 3b). 87 drives of 35 documents end alike before and after, though only two of those documents hold a split. Its two reds are main's, with rows of GREEN's.
 - **PR 11548 read and approved**, the follow-up to 11310; **PR 11546** too, whose draw closes the sweep of `Wanting::reading`'s callers at P3. Both merge on green.
 - `two-ladders-in-a-row-…` is dispatched, a plan first.
+
+2026-12-26, 18:50Z, from BOXFINISH
+
+- **One holder for runs that are held by hand until an answer settles them** (`work/boxfinish/open-records-held-for-a-later-answer-have-four-holders`). `chain_parity::Pending` moves to `k_stats` and serves `OpenDistance`, `PathMet`, `PlaceRead`, `span::Walk` and `sag_logs` too: `stands` splices, `passed` supersedes, and one dropped with neither said stands. No record moves. These are among the hand-held runs that `a-ladder-that-answers-past-a-kept-rung-…` counts, so what E6 asks of `passed` (no step on the node) can then be changed in one place. If a lane of yours is about to move one of these sites, say so on our log.

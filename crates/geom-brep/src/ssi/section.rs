@@ -42,7 +42,7 @@ use geom_core::interval::certification::Certification;
 use geom_core::interval::{max_bound, middle_of};
 use geom_core::k_stats::decide;
 use geom_core::spline::compose::{CurveCertData, canonical_composite};
-use geom_core::spline::weight_scale::unit_scale_exact;
+use geom_core::spline::weight_scale::unit_scaled;
 use geom_core::spline::{RingRefinement, restrict_segment};
 use geom_core::{Band, Decide, Ends, Indeterminate, Interval, Margin, Sign, SupSpeed, Vec3};
 
@@ -211,7 +211,12 @@ impl Pieces {
             .iter()
             .map(|c| [c.x, c.y, c.z].map(Interval::point))
             .collect();
-        Self::enclosed(curve.knots_f64_interim(), &control, curve.weights(), (o, n))
+        Self::enclosed(
+            curve.knots_f64_interim(),
+            &control,
+            &curve.certified_weights(),
+            (o, n),
+        )
     }
 
     /// **The curve's pieces against a partner's form**: `φ = f∘C`, the
@@ -228,7 +233,12 @@ impl Pieces {
             .iter()
             .map(|c| [c.x, c.y, c.z].map(Interval::point))
             .collect();
-        Self::implicit_enclosed(curve.knots_f64_interim(), &control, curve.weights(), form)
+        Self::implicit_enclosed(
+            curve.knots_f64_interim(),
+            &control,
+            &curve.certified_weights(),
+            form,
+        )
     }
 
     /// [`Pieces::implicit`] from a curve's parts, its control points
@@ -237,9 +247,10 @@ impl Pieces {
     fn implicit_enclosed(
         kv: &geom_core::spline::KnotVector,
         control: &[[Interval; 3]],
-        weights: &[f64],
+        weights: &[Interval],
         form: &ImplicitForm,
     ) -> Option<Self> {
+        let weights = matched_weights(kv, control, weights)?;
         let framed: Vec<Vec3<Interval>> = control
             .iter()
             .map(|&[x, y, z]| form.framed(super::enclose::Box3 { x, y, z }))
@@ -255,11 +266,7 @@ impl Pieces {
             framed.iter().map(|g| g.y).collect(),
             framed.iter().map(|g| g.z).collect(),
         ];
-        // The weights at unit scale where that is exact, as on the plane:
-        // numerator and denominator carry one power of the factor.
-        let weights: Vec<f64> =
-            unit_scale_exact(weights).map_or_else(|| weights.to_vec(), |(_, scaled)| scaled);
-        let data = CurveCertData::new(kv, &weights, &coords).ok()?;
+        let data = CurveCertData::enclosed(kv, &weights, &coords).ok()?;
         let composite = canonical_composite(&data, &form.form()).ok()?;
         let pieces: Vec<Piece> = composite
             .num
@@ -274,14 +281,10 @@ impl Pieces {
         let hull = Vec3::new(hull(&coords[0]), hull(&coords[1]), hull(&coords[2]));
         let refinement = to_beziers(kv)?;
         let weighted = |row: &[Interval]| -> Vec<Interval> {
-            row.iter()
-                .zip(&weights)
-                .map(|(&c, &w)| Interval::point(w) * c)
-                .collect()
+            row.iter().zip(&weights).map(|(&c, &w)| w * c).collect()
         };
         let [x, y, z] = coords.each_ref().map(|c| refinement.refine(&weighted(c)));
-        let w: Vec<Interval> = weights.iter().map(|&w| Interval::point(w)).collect();
-        let w = refinement.refine(&w);
+        let w = refinement.refine(&weights);
         let breaks: Vec<f64> = refinement.knots().breakpoints().collect();
         let p = kv.degree();
         let curve = (breaks.windows(2).enumerate())
@@ -334,15 +337,11 @@ impl Pieces {
     fn enclosed(
         kv: &geom_core::spline::KnotVector,
         control: &[[Interval; 3]],
-        weights: &[f64],
+        weights: &[Interval],
         (o, n): ([Interval; 3], [Interval; 3]),
     ) -> Option<Self> {
         let p = kv.degree();
-        // The weights at unit scale where that is exact, which moves
-        // neither the curve, `φ = h/W` nor `h`'s sign, so a net of tiny
-        // weights does not underflow `h`.
-        let weights: Vec<f64> =
-            unit_scale_exact(weights).map_or_else(|| weights.to_vec(), |(_, scaled)| scaled);
+        let weights = matched_weights(kv, control, weights)?;
         let h: Vec<Interval> = control
             .iter()
             .zip(&weights)
@@ -353,14 +352,13 @@ impl Pieces {
                     .fold(Interval::point(0.0), |acc, (x, (nk, ok))| {
                         acc + *nk * (*x - *ok)
                     });
-                Interval::point(w) * d
+                w * d
             })
             .collect();
         // `W` from the same scaled weights as `h`: `φ = h/W` only when
         // both carry the one factor.
-        let w: Vec<Interval> = weights.iter().map(|&w| Interval::point(w)).collect();
         let refinement = to_beziers(kv)?;
-        let (h, w) = (refinement.refine(&h), refinement.refine(&w));
+        let (h, w) = (refinement.refine(&h), refinement.refine(&weights));
         let knots = refinement.knots();
         let breaks: Vec<f64> = knots.breakpoints().collect();
         let mut pieces = Vec::new();
@@ -433,6 +431,22 @@ impl Pieces {
             })
             .collect()
     }
+}
+
+/// **The weights a net is read by**, `None` unless `control` and
+/// `weights` each hold one entry for each control of `kv`: a reading
+/// pairs the three by position, and a short one would drop the rest.
+///
+/// At unit scale where that is exact, which moves neither the curve,
+/// `φ = h/W` nor `h`'s sign, so a net of tiny weights does not underflow
+/// `h`.
+fn matched_weights(
+    kv: &geom_core::spline::KnotVector,
+    control: &[[Interval; 3]],
+    weights: &[Interval],
+) -> Option<Vec<Interval>> {
+    let count = kv.control_count();
+    (control.len() == count && weights.len() == count).then(|| unit_scaled(weights))
 }
 
 /// The refinement that cuts a curve on `kv` into its Bézier pieces: every
@@ -555,7 +569,7 @@ impl SectionReader {
     pub(crate) fn implicit_enclosed(
         knots: &geom_core::spline::KnotVector,
         control: &[[Interval; 3]],
-        weights: &[f64],
+        weights: &[Interval],
         form: &ImplicitForm,
     ) -> Option<Self> {
         Pieces::implicit_enclosed(knots, control, weights, form).map(|pieces| Self { pieces })
@@ -1320,8 +1334,14 @@ mod tests {
         let tiny = f64::from_bits(1);
         let origin = [0.0, -1.0, 0.0].map(Interval::point);
         let normal = [0.0, 1.0, 0.0].map(Interval::point);
-        let pieces =
-            super::Pieces::enclosed(&kv, &control, &[tiny, 4.0, tiny], (origin, normal)).unwrap();
+        let read = |weights: &[f64], control: &[[Interval; 3]]| {
+            let weights: Vec<Interval> = weights.iter().map(|&w| Interval::point(w)).collect();
+            super::Pieces::enclosed(&kv, control, &weights, (origin, normal))
+        };
+        assert!(read(&[tiny, 4.0], &control).is_none(), "a weight short");
+        let short = &control[..2];
+        assert!(read(&[tiny, 4.0, tiny], short).is_none(), "a control short");
+        let pieces = read(&[tiny, 4.0, tiny], &control).unwrap();
         let w = &pieces.pieces[0].2;
         for end in [w[0], w[2]] {
             assert!(

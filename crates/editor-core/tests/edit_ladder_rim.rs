@@ -206,7 +206,7 @@ const APART: f64 = 0.35;
 fn plate() -> (ProfileDoc, RecipeNodeId, RecipeNodeId) {
     let doc = ProfileDoc::empty_derived("edit_ladder_rim", tol());
     let outline = LoopProgram::Chain(vec![
-        ProgramStep::At([len(-PLATE), len(-PLATE)]),
+        ProgramStep::Start([len(-PLATE), len(-PLATE)]),
         ProgramStep::LineTo(ProgramTarget::Point([len(PLATE), len(-PLATE)])),
         ProgramStep::LineTo(ProgramTarget::Point([len(PLATE), len(PLATE)])),
         ProgramStep::LineTo(ProgramTarget::Point([len(-PLATE), len(PLATE)])),

@@ -380,7 +380,7 @@ fn a_pair_refused_by_an_offset_logs_it() {
         panic!("{got:?}")
     };
     let offset = EdgePairPose::Offset.erased();
-    assert_eq!(why.predicate, Some(offset));
+    assert_eq!(why.predicate, offset);
     assert!(
         (margin_at(why.margin) - 5.0 * eps).abs() < 1e-3 * eps,
         "{why:?}"

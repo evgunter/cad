@@ -63,7 +63,7 @@ fn a_pin_in_a_ring_under_a_union_certifies_over_a_box() {
     });
     let ring = extruded(&mut r, vec![circle(0.008).into(), circle(0.006).into()]);
     let pin = extruded(&mut r, vec![circle(0.005).into()]);
-    let up = editor_core::Frame::translation([0.0, 0.0, 0.002]);
+    let up = editor_core::test_support::shift([0.0, 0.0, 0.002]);
     let pin = r.against(ring, pin, &up);
     let both = r.insert(Node::Assemble {
         members: Bodies::spelled(vec![ring.into(), pin.into()]),

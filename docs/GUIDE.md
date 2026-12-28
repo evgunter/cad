@@ -47,8 +47,7 @@ use pncad::prelude::*;
 
 let tol = Tol::witness();
 let mm = |v: f64| (v * MM).meters();
-let rect: ClosedLoop<f64> = Open
-    .at(p2(mm(0.0), mm(0.0)))
+let rect: ClosedLoop<f64> = start(p2(mm(0.0), mm(0.0)))
     .line_to(p2(mm(80.0), mm(0.0)), tol)?
     .line_to(p2(mm(80.0), mm(40.0)), tol)?
     .line_to(p2(mm(0.0), mm(40.0)), tol)?
@@ -182,8 +181,7 @@ use pncad::prelude::*;
 let tol = Tol::witness();
 // The algebra: open at a point, walk the legs, close at the seam.
 let mm = |v: f64| (v * MM).meters();
-let outline: ConstructedLoop<f64> = Open
-    .at(p2(mm(0.0), mm(0.0)))
+let outline: ConstructedLoop<f64> = start(p2(mm(0.0), mm(0.0)))
     .line_to(p2(mm(80.0), mm(0.0)), tol)?
     .line_to(p2(mm(80.0), mm(40.0)), tol)?
     .line_to(p2(mm(0.0), mm(40.0)), tol)?
@@ -203,8 +201,7 @@ use pncad::prelude::*;
 
 let tol = Tol::witness();
 let mm = |v: f64| (v * MM).meters();
-let rounded: ConstructedLoop<f64> = Open
-    .at(p2(mm(0.0), mm(0.0)))
+let rounded: ConstructedLoop<f64> = start(p2(mm(0.0), mm(0.0)))
     .line_to(p2(mm(40.0), mm(0.0)), tol)?  // sharp corner here, arriving east
     .toward(0.0, 1.0, tol)?                // departure ray: north, the line x = 40
     .fillet(mm(6.0), tol)?                 // round where that ray meets the next
@@ -231,10 +228,10 @@ legal continuations as methods. So a step that makes no sense is an
 `AttributeError`, and a static error under `ty`.
 
 ```python
-from pncad import Open, Start, mm
+from pncad import start, Start, mm
 
 outline = (
-    Open.at((0 * mm, 0 * mm))
+    start((0 * mm, 0 * mm))
     .line_to((80 * mm, 0 * mm))
     .line_to((80 * mm, 40 * mm))
     .line_to((0 * mm, 40 * mm))
@@ -243,7 +240,7 @@ outline = (
 assert outline.vertex_count == 4
 
 rounded = (
-    Open.at((0 * mm, 0 * mm))
+    start((0 * mm, 0 * mm))
     .line_to((40 * mm, 0 * mm))       # sharp corner here, arriving east
     .toward(0.0, 1.0)                 # departure ray: north, the line x = 40
     .fillet(6 * mm)                   # round where that ray meets the next
@@ -259,7 +256,7 @@ assert rounded.vertex_count == 5
 import pncad
 
 try:
-    Open.at((0 * mm, 0 * mm)).line_to((40 * mm, 0 * mm)).angle(0 * pncad.deg)
+    start((0 * mm, 0 * mm)).line_to((40 * mm, 0 * mm)).angle(0 * pncad.deg)
 except pncad.PathError as refused:
     assert refused.variant == "junction_turn_within_tolerance"
 else:
@@ -267,7 +264,7 @@ else:
 
 # The lattice is the type: a plain point has no incoming tangent to
 # inherit, so `.tangent()` is not a method it has.
-assert not hasattr(Open.at((0 * mm, 0 * mm)), "tangent")
+assert not hasattr(start((0 * mm, 0 * mm)), "tangent")
 ```
 
 `Node.profile` makes a document node from a closed loop. It keeps the
@@ -276,10 +273,10 @@ steps as you wrote them, with the numbers you wrote:
 ```python
 import math
 
-from pncad import Doc, Formula, Node, Open, Start, evaluate, mm, Settle, m
+from pncad import Doc, Formula, Node, start, Start, evaluate, mm, Settle, m
 
 rounded = (
-    Open.at((0 * mm, 0 * mm))
+    start((0 * mm, 0 * mm))
     .line_to((40 * mm, 0 * mm))
     .toward(0.0, 1.0)
     .fillet(6 * mm)
@@ -359,8 +356,7 @@ which is the corner that is rounded:
 use pncad::prelude::*;
 
 let tol = Tol::witness();
-let swept: ConstructedLoop<f64> = Open
-    .at(p2(0.0, 0.0))
+let swept: ConstructedLoop<f64> = start(p2(0.0, 0.0))
     .line_to(p2(2.0, 0.0), tol)?
     .tangent()
     .arc_fillet(End { p: p2(3.0, 1.0) }, 0.1, tol)?
@@ -375,10 +371,10 @@ assert_eq!(swept.vertices().len(), 5);
 ```
 
 ```python
-from pncad import End, Open, Start, m
+from pncad import End, start, Start, m
 
 swept = (
-    Open.at((0 * m, 0 * m))
+    start((0 * m, 0 * m))
     .line_to((2 * m, 0 * m))
     .tangent()
     .arc_fillet(End((3 * m, 1 * m)), 0.1 * m)
@@ -603,7 +599,8 @@ assert abs(props.volume - hull) <= props.volume_pad + 1e-9 * hull
 
 **A profile carried along a path is a sweep.** A path is a chain that
 ends open: `.end()` gives the chain, and `Node.path` makes it a node.
-`Node.sweep(profile, path, heading)` carries the profile along it
+`Node.sweep(section, motion)` moves a section by one motion, and
+`SweepMotion.path(path, heading)` carries a profile along the path
 rigidly. The path starts at the profile's origin, along the profile's
 +z. `heading` is an angle in the profile's plane, from its x axis. It
 says which way the path's left points, the side that a counterclockwise
@@ -616,27 +613,27 @@ the path's length:
 ```python
 import math
 
-from pncad import Doc, End, EvaluationError, Node, Open, Settle, deg, evaluate, m
+from pncad import Doc, End, EvaluationError, Node, start, Settle, SweepMotion, deg, evaluate, m
 
 doc = Doc()
 h, r = 0.25, 2.0
 square = doc.insert(Node.polygon([(x * m, y * m) for x, y in ((-h, -h), (h, -h), (h, h), (-h, h))]))
 s = (
-    Open.at((0 * m, 0 * m))
+    start((0 * m, 0 * m))
     .angle(0 * deg)
     .arc_to(End((r * m, r * m)))          # a quarter turn left
     .tangent()
     .arc_to(End((2 * r * m, 2 * r * m)))  # and a quarter turn right
     .end()
 )
-duct = doc.insert(Node.sweep(square, doc.insert(Node.path(s)), 0 * deg))
+duct = doc.insert(Node.sweep(square, SweepMotion.path(doc.insert(Node.path(s)), 0 * deg)))
 props = evaluate(doc).value(duct).body().mass_properties(Settle.resolution(1e-6 * m).within(4096.0)).met()
 assert abs(props.volume - (2 * h) ** 2 * math.pi * r) <= props.volume_pad + 1e-9
 
 # A section centred on a sharp corner reaches across the axis the corner
 # turns it about, and the refusal names the corner and the fix.
-corner = Open.at((0 * m, 0 * m)).angle(0 * deg).line(2 * m).turn(90 * deg).line(2 * m).end()
-bent = doc.insert(Node.sweep(square, doc.insert(Node.path(corner)), 0 * deg))
+corner = start((0 * m, 0 * m)).angle(0 * deg).line(2 * m).turn(90 * deg).line(2 * m).end()
+bent = doc.insert(Node.sweep(square, SweepMotion.path(doc.insert(Node.path(corner)), 0 * deg)))
 try:
     evaluate(doc).value(bent)
 except EvaluationError as refused:
@@ -644,6 +641,69 @@ except EvaluationError as refused:
     assert (refused.place.variant, refused.place.index) == ("corner_after", 0)
 else:
     raise AssertionError("a section across a corner swept")
+```
+
+**A section carried along a screw is a spring or a threaded rod.**
+`SweepMotion.screw(stance, climb, turns)` turns the section about an axis
+as it rises along it, `climb` for each turn. A positive climb is a
+right-handed screw, and a negative one is left-handed. The stance is the
+axis and how the section stands to it:
+
+- `ScrewStance.beside(axis)` is a closed profile beside the axis, a
+  spring's wire. The same side of the wire faces the axis all the way up.
+- `ScrewStance.around(axis)` is an open outline, a `Node.path`, that
+  climbs once. The screw closes it into a rod.
+- `ScrewStance.across(at)` is a closed profile square to the axis, a
+  twisted bar.
+
+The axis is a line in the section's own coordinates, written as a
+revolve's is.
+
+```python
+import math
+
+from pncad import Doc, DocEdit, EvaluationError, Node, Pose2Def
+from pncad import ScrewStance, Settle, SweepMotion, evaluate, mm, start
+
+doc = Doc()
+axis = Pose2Def.moved("y")
+
+
+def volume(node):
+    body = evaluate(doc).value(node).body()
+    return body.mass_properties(Settle.resolution(1e-3 * mm).within(4096.0)).met().volume * 1e9
+
+
+# A spring of square wire, 1 mm on a side and 5 mm from the axis, that
+# climbs 2 mm a turn. Its volume is the wire's area times the way that
+# the wire's middle goes round.
+square = [(4.5, -0.5), (5.5, -0.5), (5.5, 0.5), (4.5, 0.5)]
+wire = doc.insert(Node.polygon([(x * mm, y * mm) for x, y in square]))
+spring = doc.insert(Node.sweep(wire, SweepMotion.screw(ScrewStance.beside(axis), 2 * mm, 3)))
+assert abs(volume(spring) - 3 * math.tau * 5) < 1e-3
+
+# An M6 x 1 threaded rod: one climb of its outline, from crest to root
+# and back to a crest 1 mm up.
+climb = (
+    start((3 * mm, 0 * mm))
+    .line_to((3 * mm, 0.125 * mm))
+    .line_to((2.459 * mm, 0.4375 * mm))
+    .line_to((2.459 * mm, 0.6875 * mm))
+    .line_to((3 * mm, 1 * mm))
+    .end()
+)
+thread = doc.insert(Node.path(climb))
+rod = doc.insert(Node.sweep(thread, SweepMotion.screw(ScrewStance.around(axis), 1 * mm, 5)))
+assert math.pi * 2.459**2 * 5 < volume(rod) < math.pi * 3**2 * 5
+
+# Climbing no more than the wire is tall, one turn runs into the next.
+doc.apply(DocEdit.set_param(spring, "climb", 1 * mm))
+try:
+    evaluate(doc).value(spring)
+except EvaluationError as refused:
+    assert (refused.kind, refused.inner_kind) == ("screw_sweep", "turns_meet")
+else:
+    raise AssertionError("a spring whose turns touch was built")
 ```
 
 **In Rust**, `validated` makes loops into a profile and `extrude` makes
@@ -656,8 +716,7 @@ use pncad::prelude::*;
 # type E = Box<dyn std::error::Error>;
 fn slab(x: (f64, f64), y: (f64, f64), z: (f64, f64)) -> Result<AtRestBody<f64>, E> {
     let tol = Tol::witness();
-    let rect: ClosedLoop<f64> = Open
-        .at(p2(x.0, y.0))
+    let rect: ClosedLoop<f64> = start(p2(x.0, y.0))
         .line_to(p2(x.1, y.0), tol)?
         .line_to(p2(x.1, y.1), tol)?
         .line_to(p2(x.0, y.1), tol)?
@@ -704,8 +763,7 @@ use pncad::prelude::*;
 # type E = Box<dyn std::error::Error>;
 # fn slab(x: (f64, f64), y: (f64, f64), z: (f64, f64)) -> Result<AtRestBody<f64>, E> {
 #     let tol = Tol::witness();
-#     let rect: ClosedLoop<f64> = Open
-#         .at(p2(x.0, y.0))
+#     let rect: ClosedLoop<f64> = start(p2(x.0, y.0))
 #         .line_to(p2(x.1, y.0), tol)?
 #         .line_to(p2(x.1, y.1), tol)?
 #         .line_to(p2(x.0, y.1), tol)?
@@ -750,8 +808,7 @@ use pncad::prelude::*;
 # type E = Box<dyn std::error::Error>;
 # fn slab(x: (f64, f64), y: (f64, f64), z: (f64, f64)) -> Result<AtRestBody<f64>, E> {
 #     let tol = Tol::witness();
-#     let rect: ClosedLoop<f64> = Open
-#         .at(p2(x.0, y.0))
+#     let rect: ClosedLoop<f64> = start(p2(x.0, y.0))
 #         .line_to(p2(x.1, y.0), tol)?
 #         .line_to(p2(x.1, y.1), tol)?
 #         .line_to(p2(x.0, y.1), tol)?
@@ -779,8 +836,7 @@ use pncad::prelude::*;
 # type E = Box<dyn std::error::Error>;
 # fn slab(x: (f64, f64), y: (f64, f64), z: (f64, f64)) -> Result<AtRestBody<f64>, E> {
 #     let tol = Tol::witness();
-#     let rect: ClosedLoop<f64> = Open
-#         .at(p2(x.0, y.0))
+#     let rect: ClosedLoop<f64> = start(p2(x.0, y.0))
 #         .line_to(p2(x.1, y.0), tol)?
 #         .line_to(p2(x.1, y.1), tol)?
 #         .line_to(p2(x.0, y.1), tol)?
@@ -874,8 +930,7 @@ use pncad::prelude::*;
 # type E = Box<dyn std::error::Error>;
 # fn slab(x: (f64, f64), y: (f64, f64), z: (f64, f64)) -> Result<AtRestBody<f64>, E> {
 #     let tol = Tol::witness();
-#     let rect: ClosedLoop<f64> = Open
-#         .at(p2(x.0, y.0))
+#     let rect: ClosedLoop<f64> = start(p2(x.0, y.0))
 #         .line_to(p2(x.1, y.0), tol)?
 #         .line_to(p2(x.1, y.1), tol)?
 #         .line_to(p2(x.0, y.1), tol)?
@@ -912,8 +967,7 @@ use pncad::mesh::validate::{check_mesh, signed_volume, triangle_count};
 # type E = Box<dyn std::error::Error>;
 # fn slab(x: (f64, f64), y: (f64, f64), z: (f64, f64)) -> Result<AtRestBody<f64>, E> {
 #     let tol = Tol::witness();
-#     let rect: ClosedLoop<f64> = Open
-#         .at(p2(x.0, y.0))
+#     let rect: ClosedLoop<f64> = start(p2(x.0, y.0))
 #         .line_to(p2(x.1, y.0), tol)?
 #         .line_to(p2(x.1, y.1), tol)?
 #         .line_to(p2(x.0, y.1), tol)?
@@ -964,8 +1018,7 @@ use pncad::step_import::StepImport;
 # type E = Box<dyn std::error::Error>;
 # fn slab(x: (f64, f64), y: (f64, f64), z: (f64, f64)) -> Result<AtRestBody<f64>, E> {
 #     let tol = Tol::witness();
-#     let rect: ClosedLoop<f64> = Open
-#         .at(p2(x.0, y.0))
+#     let rect: ClosedLoop<f64> = start(p2(x.0, y.0))
 #         .line_to(p2(x.1, y.0), tol)?
 #         .line_to(p2(x.1, y.1), tol)?
 #         .line_to(p2(x.0, y.1), tol)?
@@ -1211,11 +1264,11 @@ when the profile is evaluated.
 ```python
 import math
 
-from pncad import Doc, EvaluationError, Formula, Node, Open, Start, circle, evaluate, m, Settle
+from pncad import Doc, EvaluationError, Formula, Node, start, Start, circle, evaluate, m, Settle
 
 # The tour's `plate` stop: a 6 x 3 slab, 0.6 deep, with two holes.
 outer = (
-    Open.at((-3 * m, -1.5 * m))
+    start((-3 * m, -1.5 * m))
     .line_to((3 * m, -1.5 * m))
     .line_to((3 * m, 1.5 * m))
     .line_to((-3 * m, 1.5 * m))
@@ -1339,7 +1392,7 @@ from pncad import (
     MateValue,
     NamePat,
     Node,
-    Open,
+    start,
     Pose2Def,
     Placed,
     Selector,
@@ -1368,7 +1421,7 @@ cube = doc.insert(Node.extrude(square, Formula.length_in(1, m)))
 # tangent joint at the equator) and is derived from that tangent and
 # its target.
 half = (
-    Open.at((0 * m, -R * m))
+    start((0 * m, -R * m))
     .arc_to(Bulge((R * m, 0 * m), math.tan(math.pi / 8)))
     .tangent()
     .arc_to(End((0 * m, R * m)))
@@ -1758,7 +1811,7 @@ from pncad import (
     Doc,
     Formula,
     Node,
-    Open,
+    start,
     Pose2Def,
     Start,
     band,
@@ -1772,7 +1825,7 @@ from pncad import (
 RI, RO, H, T = 1.0, 2.0, 1.0, 0.125
 
 doc = Doc()
-bottom = Open.at((RI * m, 0 * m)).line_to((RO * m, 0 * m))
+bottom = start((RI * m, 0 * m)).line_to((RO * m, 0 * m))
 outer = bottom.line_to((RO * m, H * m))
 top = outer.line_to((RI * m, H * m))
 section = top.line_to(Start)

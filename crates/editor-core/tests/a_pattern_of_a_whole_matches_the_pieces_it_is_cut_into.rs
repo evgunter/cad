@@ -24,7 +24,7 @@ fn half_discs(split: Option<f64>) -> (ProfileDoc, RecipeNodeId) {
     let mut profiles = Vec::new();
     for (r, k) in [(1.0, 0.0), (0.9, 1.0), (1.1, 2.0), (0.8, 3.0)] {
         let half_disc = LoopProgram::Chain(vec![
-            ProgramStep::At(len2([r, 0.0])),
+            ProgramStep::Start(len2([r, 0.0])),
             ProgramStep::ArcTo(ProgramArcData::Bulge {
                 target: ProgramTarget::Point(len2([-r, 0.0])),
                 b: scl(1.0 + k * 1e-14),

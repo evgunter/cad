@@ -591,10 +591,22 @@ fn on_one_carrier(doc: &crate::ProfileDoc, sweep: RecipeNodeId, step: &crate::St
 /// **Whether the walk to `cell` stopped at a part's instance**, so its
 /// name is in the part's ids, which this document does not hold.
 pub(crate) fn in_a_part<P>(doc: &crate::doc::Doc<P>, cell: &Construction) -> bool {
-    matches!(
-        cell.maps.last(),
-        Some(Map::World(at)) if matches!(doc.node(*at), Some(Node::InstantiatePart { .. }))
-    )
+    part_of(doc, cell).is_some()
+}
+
+/// **The part whose instance the walk to `cell` stopped at**, `None` where
+/// it ended in this document.
+pub(super) fn part_of<P>(
+    doc: &crate::doc::Doc<P>,
+    cell: &Construction,
+) -> Option<crate::ident::DocRef> {
+    let Some(Map::World(at)) = cell.maps.last() else {
+        return None;
+    };
+    match doc.node(*at) {
+        Some(Node::InstantiatePart { doc_ref, .. }) => Some(*doc_ref),
+        _ => None,
+    }
 }
 
 /// **The `axis` output of the node `node`**: a revolve's.

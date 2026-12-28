@@ -1,0 +1,17 @@
+# FreeCAD/OCC import expectations for spheroid_zone.step: the zone of a
+# spheroid of radii 1 (off its axis) and 0.1 m (along it) from its
+# equator down to 0.08 m below it, between two planar discs. Like
+# spheroid.step it is stretched by test support and has no KERNEL_* lines.
+#
+# The volume is the exact analytic value in FreeCAD's internal mm^3, not
+# a readback: pi (0.8 - 0.8^3 / 3) / 10 m^3.
+#
+# EXPECT_VOLUME_RTOL = 5e-9 because FreeCAD 1.1.2 reads 1.4e-9 over, from
+# OCC's integral, as in spheroid.step.
+EXPECT_SOLIDS=1
+EXPECT_SHELLS=1
+EXPECT_FACES=3
+EXPECT_EDGES=3
+EXPECT_VERTICES=2
+EXPECT_VOLUME_MM3=197710897.66591766
+EXPECT_VOLUME_RTOL=5e-9

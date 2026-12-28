@@ -72,7 +72,7 @@ fn joined(half: f64) -> ProfileDoc {
         doc,
         frame,
         vec![
-            ProgramStep::At([len(0.0), far()]),
+            ProgramStep::Start([len(0.0), far()]),
             line([len(1.0), far()]),
             line(len2([1.0, 0.0])),
             line(len2([0.0, 0.0])),
@@ -83,7 +83,7 @@ fn joined(half: f64) -> ProfileDoc {
         doc,
         frame,
         vec![
-            ProgramStep::At(len2([0.0, 0.0])),
+            ProgramStep::Start(len2([0.0, 0.0])),
             line(len2([1.0, 0.0])),
             ProgramStep::ArcTo(ProgramArcData::Bulge {
                 target: ProgramTarget::Point(len2([0.0, 1.0])),

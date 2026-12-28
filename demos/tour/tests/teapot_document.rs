@@ -70,7 +70,7 @@ fn line_to(x: f64, y: f64) -> ProgramStep<Formula> {
 /// solid lid, [`R_VENT`] its annular twin.
 fn lid_meridian(bore: f64) -> LoopProgram<Formula> {
     LoopProgram::Chain(vec![
-        ProgramStep::At(lpt(bore, LID_BASE)),
+        ProgramStep::Start(lpt(bore, LID_BASE)),
         line_to(R_FLANGE, LID_BASE),
         line_to(R_NECK, Y_FLANGE),
         ProgramStep::ArcTo(ProgramArcData::Center {

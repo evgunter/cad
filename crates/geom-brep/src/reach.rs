@@ -791,7 +791,7 @@ mod reach_rows {
         );
         assert_eq!(
             read.unwrap_err().diag().predicate,
-            Some(crate::ENTERS_MATERIAL_ROWS.straddle.erased()),
+            crate::ENTERS_MATERIAL_ROWS.straddle.erased(),
             "refused on the straddle row"
         );
     }

@@ -502,7 +502,7 @@ plant_sign_certain_outside() {
 # classifier.
 plant_forged_sliver() {
   mkdir -p "$1/crates/topo/src"
-  printf 'fn f(b: Band) -> Indeterminate { Indeterminate { margin: MarginDiag::INVALID, band: b, predicate: None, terminal_sliver: true } }\n' \
+  printf 'fn f(b: Band, p: Predicate) -> Indeterminate { Indeterminate { margin: MarginDiag::INVALID, band: b, predicate: p, terminal_sliver: true } }\n' \
     > "$1/crates/topo/src/props.rs"
 }
 

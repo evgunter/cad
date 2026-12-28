@@ -562,14 +562,6 @@ shapes! {
 shapes! {
     /// What a joined edge's cover holds ([`NamingError::UnsupportedJoin`]).
     JoinShape {
-        /// A split joined a section chord to a piece of an operand edge.
-        ChordWithPiece => "joins a section chord to a piece of an operand edge, which no input \
-                           cell reads",
-        /// A split joined a section chord beside a merged operand face to
-        /// whole operand edges: the seam rule reads the case where the
-        /// merged face holds the section, not this mirror.
-        ChordBesideMergedFace => "joins a section chord beside a merged operand face to whole \
-                                  operand edges",
         /// A door joined an edge it minted outright (an end arc, a mitre,
         /// a slit, a remnant), which is the image of no input edge.
         Outright => "takes an edge its door minted outright, which no input cell reads",
@@ -2046,7 +2038,7 @@ mod display_tests {
         Indeterminate {
             margin: MarginDiag::INVALID,
             band: Band::new(1e-9, 1e-6).unwrap(),
-            predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
+            predicate: geom_core::test_support::StandIn::Reading.erased(),
             terminal_sliver: false,
         }
     }
@@ -2241,7 +2233,7 @@ mod display_tests {
             (
                 NamingError::Escalated {
                     source: Indeterminate {
-                        predicate: Some(crate::names::NameRead::OnMemberEdge.erased()),
+                        predicate: crate::names::NameRead::OnMemberEdge.erased(),
                         ..escalation()
                     },
                 },

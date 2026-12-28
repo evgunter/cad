@@ -959,7 +959,7 @@ fn a_loop_round_a_ridges_top_declines() {
         matches!(
             &got,
             Err(SectionError::Escalated(cause))
-                if cause.predicate == Some(MarchRead::StepProgress.erased())
+                if cause.predicate == MarchRead::StepProgress.erased()
         ),
         "the sphere cutting the ridge's top reads {got:?}"
     );
@@ -1189,7 +1189,7 @@ fn cells_on_the_record(
     let open = record
         .escalations
         .iter()
-        .filter(|e| e.source.predicate.is_some_and(|p| cells.contains(&p)))
+        .filter(|e| cells.contains(&e.source.predicate))
         .count();
     let sides = record
         .verdicts

@@ -2455,7 +2455,7 @@ mod arc_end_rows {
         let q = beside_the_arc_end(end, zero);
         let narrow = Band::new(zero, 1.25 * zero).unwrap();
         let is_straddle =
-            |d: &Indeterminate| d.predicate == Some(geom_brep::SpanRead::EndStraddle.erased());
+            |d: &Indeterminate| d.predicate == geom_brep::SpanRead::EndStraddle.erased();
         assert!(
             matches!(
                 contains((&body, cap, PairSide::First), q, narrow),
@@ -2728,7 +2728,7 @@ mod boundary_midpoint_rows {
             "{what}: a midpoint on the boundary is not placed, never `NoEdge`"
         );
         assert!(
-            matches!(got[1], Err(RimUnread::ReaderInBand(r)) if r.reading().predicate == Some(predicate)),
+            matches!(got[1], Err(RimUnread::ReaderInBand(r)) if r.reading().predicate == predicate),
             "{what}: a midpoint in the band escalates on `{predicate}`, got {:?}",
             got[1]
         );
@@ -2798,7 +2798,7 @@ mod boundary_midpoint_rows {
             assert_eq!(got[0], Ok(false), "alpha {alpha}: cut at the corner");
             assert!(
                 matches!(got[1], Err(RimUnread::ReaderInBand(r))
-                    if r.reading().predicate == Some(geom::CarrierRead::Gap.erased())),
+                    if r.reading().predicate == geom::CarrierRead::Gap.erased()),
                 "alpha {alpha}: {:?}",
                 got[1]
             );

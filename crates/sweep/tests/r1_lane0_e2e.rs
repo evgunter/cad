@@ -238,7 +238,7 @@ fn the_interval_seam_refuses_at_every_public_door() {
             panic!("{door}: the interval scalar has no fit, so the Approx face must be reported");
         };
         let found = errors.iter().find(
-            |e| matches!(e, topo::ValidationError::ApproxLaneUnsupported { face: f, scalar: "interval" } if *f == face),
+            |e| matches!(e, topo::ValidationError::ApproxLaneUnsupported { face: f, scalar: "interval", .. } if *f == face),
         );
         let found = found.unwrap_or_else(|| {
             panic!("{door}: the face must be reported, naming the interval scalar: {errors:?}")

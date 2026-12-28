@@ -540,7 +540,7 @@ fn a_wall_off_its_neighbours_ruling_refuses() {
             Err(e @ StepImportError::BuildEscalated { source, .. }) => {
                 assert_eq!(
                     source.predicate,
-                    Some(geom_brep::SharedRulingRead::Rulings.erased()),
+                    geom_brep::SharedRulingRead::Rulings.erased(),
                     "{name}"
                 );
                 let told = e.render();

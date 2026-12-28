@@ -58,7 +58,7 @@
 //! a downstream witness was weighed and declined as not worth its CI
 //! cost (`work/ciw/raw-door-compile-proof-needs-a-gate.md`, closed).
 //!
-//! Authoring goes through the lattice: [`Open`], [`Start`], the
+//! Authoring goes through the lattice: [`start`], [`Start`], the
 //! binders, [`circle`], [`circle_split`], [`ellipse`],
 //! [`rectangle`].
 
@@ -79,7 +79,10 @@ pub use ::profile::{
     ShapeFaultKind, SpecForms, Start, Step, StepForm, StraightTarget, Stretched, Sweep, Takes,
     Target, TargetKind, TipState, TurnLever, Verb, Via, Vocabulary, arc_specs_at, chain_shape,
     chain_so_far, chain_states, circle, circle_split, ellipse, path_shape, rectangle, replay,
+    start,
 };
+// A direction as `arc_onto`'s target writes it, and the target.
+pub use ::profile::{DirectedTarget, Direction, StartArrives, angle, toward};
 // The §2c family's traits and arrival builders: the admissibility
 // matrix (one impl per admissible (state, mode) pair) and the states a
 // spec that leaves binders free completes through.
@@ -87,9 +90,6 @@ pub use ::profile::path::{
     ArrivalSpec, DirectedIncoming, PointIncoming, RadiusArrival, RadiusArrivalAt, RadiusArrivalDir,
     TangentIncoming, ViaArrival, ViaArrivalStart,
 };
-// `arc_onto`'s pending states: the target bound, its one director
-// pending.
-pub use ::profile::path::{ArcOnto, ArcOntoStart};
 // A path: a chain that ends open at a leg end (`PartialPath::end`),
 // the chain it lowers to and what that chain reads as, and its replay
 // doors, plain, recording and guided as a loop's are.

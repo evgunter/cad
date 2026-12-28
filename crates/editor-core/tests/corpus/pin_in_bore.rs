@@ -60,7 +60,7 @@ fn at(rho: Formula, y: f64) -> [Formula; 2] {
 fn revolved(r: &mut Recorder, points: Vec<[Formula; 2]>) -> Revolved {
     let mut points = points.into_iter();
     let first = points.next().expect("a meridian has a start");
-    let chain = std::iter::once(ProgramStep::At(first))
+    let chain = std::iter::once(ProgramStep::Start(first))
         .chain(points.map(|p| ProgramStep::LineTo(ProgramTarget::Point(p))))
         .chain([ProgramStep::LineTo(ProgramTarget::Start)])
         .collect();
@@ -206,7 +206,7 @@ fn scene((name, about): (&'static str, &'static str), shank: &'static str) -> Co
     );
     let loose_seat = r.in_world(
         loose_housing.body(),
-        &editor_core::Frame::translation([LOOSE_AT, 0.0, 0.0]),
+        &editor_core::test_support::shift([LOOSE_AT, 0.0, 0.0]),
     );
     seated(&mut r, loose_pin, loose_housing, loose_seat);
 

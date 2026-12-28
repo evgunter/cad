@@ -1946,7 +1946,7 @@ fn meetings_are_neighbours_along_the_span_whatever_order_they_are_found_in() {
         matches!(
             &got,
             Err(r) if r.found.len() == 4
-                && matches!(r.fault, MeetFault::Escalated(d) if d.predicate == Some(MeetRead::Stretch.erased()))
+                && matches!(r.fault, MeetFault::Escalated(d) if d.predicate == MeetRead::Stretch.erased())
         ),
         "two meetings in one stretch escalate: {got:?}"
     );
@@ -2612,7 +2612,7 @@ fn a_window_read_off_short_of_its_reach_escalates() {
     let got = read(&across, Some(bound));
     assert!(
         matches!(&got, Err(r) if matches!(r.fault,
-            MeetFault::Escalated(diag) if diag.predicate == Some(MeetRead::Window.erased()))),
+            MeetFault::Escalated(diag) if diag.predicate == MeetRead::Window.erased())),
         "its window: {got:?}"
     );
     let past = Span::new(&y, (0.5, 1.0));

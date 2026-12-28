@@ -13,7 +13,7 @@ use geom_core::{ErrorTextReading, MarginDiag};
 
 use profile::{
     ArcSweep, Center, ContactKind, EscalationSite, FILLET_ENCLOSING_RECOURSE, Open, PathError,
-    ProfileError, SegmentRef, SketchPlane, Start,
+    ProfileError, SegmentRef, SketchPlane, Start, start,
 };
 
 fn err(p: &profile::Profile<f64>) -> ProfileError {
@@ -135,10 +135,7 @@ fn near_coincident_vertices_escalate() {
     match err(&p) {
         ProfileError::Escalated { site, source, .. } => {
             assert_eq!(site, EscalationSite::Segment(sref(0, 1)));
-            assert_eq!(
-                source.predicate,
-                Some(profile::Gate::VertexSeparation.erased())
-            );
+            assert_eq!(source.predicate, profile::Gate::VertexSeparation.erased());
         }
         other => panic!("expected escalation, got {other:?}"),
     }
@@ -159,7 +156,7 @@ fn sliver_arc_bulge_escalates() {
             assert_eq!(site, EscalationSite::Segment(sref(0, 0)));
             assert_eq!(
                 source.predicate,
-                Some(profile::Gate::SegmentStraightness.erased())
+                profile::Gate::SegmentStraightness.erased()
             );
         }
         other => panic!("expected escalation, got {other:?}"),
@@ -183,8 +180,7 @@ fn sliver_arc_bulge_escalates() {
 /// was demonstrated is the geometry that is pinned.
 #[test]
 fn the_bowtie_authors_cleanly_and_refuses_at_validation() {
-    let authored = Open
-        .at(Point2::new(0.0, 0.0))
+    let authored = start(Point2::new(0.0, 0.0))
         .line_to(Point2::new(2.0, 2.0), Tol::witness())
         .and_then(|t| t.line_to(Point2::new(2.0, 0.0), Tol::witness()))
         .and_then(|t| t.line_to(Point2::new(0.0, 2.0), Tol::witness()))
@@ -473,8 +469,7 @@ fn two_segments_in_band_of_one_line_a_metre_apart_along_it_are_no_contact() {
 fn straight_joint_at_start(last: f64) -> profile::Profile<f64> {
     let t = tol();
     let e = t.get().eps;
-    let closed = Open
-        .at(Point2::new(0.0, 0.0))
+    let closed = start(Point2::new(0.0, 0.0))
         .angle(0.0, t)
         .unwrap()
         .line(1.0, t)
@@ -510,7 +505,7 @@ fn a_run_end_in_band_of_a_carrier_past_its_segment_is_no_contact() {
     match validate_both(&straight_joint_at_start(0.9)) {
         Err(ProfileError::Escalated { site, source, .. }) => {
             assert_eq!(site, EscalationSite::SegmentPair(sref(0, 5), sref(0, 0)));
-            assert_eq!(source.predicate, Some(profile::Gate::ChordSide.erased()));
+            assert_eq!(source.predicate, profile::Gate::ChordSide.erased());
         }
         other => panic!("only the joint at Start may escalate, got {other:?}"),
     }
@@ -598,7 +593,7 @@ fn an_adjacent_pair_through_a_joint_straight_within_the_band_escalates_only_at_i
     match validate_both(&straight_joint_at_start(1.8)) {
         Err(ProfileError::Escalated { site, source, .. }) => {
             assert_eq!(site, EscalationSite::SegmentPair(sref(0, 5), sref(0, 0)));
-            assert_eq!(source.predicate, Some(profile::Gate::ChordSide.erased()));
+            assert_eq!(source.predicate, profile::Gate::ChordSide.erased());
         }
         other => panic!("only the joint at Start may escalate, got {other:?}"),
     }
@@ -650,7 +645,7 @@ fn an_adjacent_pair_with_an_in_band_side_escalates_at_its_joint() {
                 );
                 assert_eq!(
                     source.predicate,
-                    Some(profile::Gate::PathJunctionTurn.erased()),
+                    profile::Gate::PathJunctionTurn.erased(),
                     "{name}"
                 );
             }
@@ -685,7 +680,7 @@ fn a_pair_sharing_no_vertex_still_escalates_on_an_in_band_side() {
     match err(&p) {
         ProfileError::Escalated { site, source, .. } => {
             assert_eq!(site, EscalationSite::SegmentPair(sref(0, 0), sref(1, 0)));
-            assert_eq!(source.predicate, Some(profile::Gate::ChordSide.erased()));
+            assert_eq!(source.predicate, profile::Gate::ChordSide.erased());
         }
         other => panic!("the pair across two loops must escalate, got {other:?}"),
     }
@@ -742,10 +737,7 @@ fn an_in_band_line_circle_clearance_escalates_only_where_the_arc_holds_the_graze
     match err(&with_arc(-sagging)) {
         ProfileError::Escalated { site, source, .. } => {
             assert_eq!(site, EscalationSite::SegmentPair(sref(0, 0), sref(0, 3)));
-            assert_eq!(
-                source.predicate,
-                Some(profile::Gate::CarrierLineCircle.erased())
-            );
+            assert_eq!(source.predicate, profile::Gate::CarrierLineCircle.erased());
         }
         other => panic!("the arc through the graze must escalate, got {other:?}"),
     }
@@ -843,7 +835,7 @@ fn arcs_facing_an_in_band_external_tangency_escalate() {
             assert_eq!(site, EscalationSite::SegmentPair(sref(1, 0), sref(2, 1)));
             assert_eq!(
                 source.predicate,
-                Some(profile::Gate::CarrierCirclesExternal.erased())
+                profile::Gate::CarrierCirclesExternal.erased()
             );
         }
         other => panic!("the facing arcs must escalate, got {other:?}"),
@@ -1252,7 +1244,7 @@ fn near_concentric_arcs_read_their_tangency_on_each_carrier() {
             (Err(got), Ok(want)) => assert_eq!(got, want, "{label}"),
             (Err(ProfileError::Escalated { site, source, .. }), Err(predicate)) => {
                 assert_eq!(site, EscalationSite::SegmentPair(pair.0, pair.1), "{label}");
-                assert_eq!(source.predicate, Some(predicate), "{label}");
+                assert_eq!(source.predicate, predicate, "{label}");
             }
             (got, _) => panic!("{label}: {got:?}"),
         }
@@ -1394,7 +1386,7 @@ fn a_compound_joint_escalates_only_where_its_readings_disagree() {
             (Err(got), Some(Ok(want))) => assert_eq!(got, want, "{label}"),
             (Err(ProfileError::Escalated { site, source, .. }), Some(Err(predicate))) => {
                 assert_eq!(site, EscalationSite::SegmentPair(pair.0, pair.1), "{label}");
-                assert_eq!(source.predicate, Some(predicate), "{label}");
+                assert_eq!(source.predicate, predicate, "{label}");
             }
             (got, _) => panic!("{label}: {got:?}"),
         }
@@ -1444,7 +1436,7 @@ fn a_tangent_cusps_far_end_draws_its_line() {
                     EscalationSite::SegmentPair(sref(0, 0), sref(0, 2)),
                     "{label}"
                 );
-                assert_eq!(source.predicate, Some(predicate), "{label}");
+                assert_eq!(source.predicate, predicate, "{label}");
             }
             (got, _) => panic!("{label}: {got:?}"),
         }
@@ -1639,7 +1631,7 @@ fn a_cusp_whose_crossing_one_arc_reads_in_band_escalates() {
             assert_eq!(site, EscalationSite::SegmentPair(sref(0, 0), sref(0, 1)));
             assert_eq!(
                 source.predicate,
-                Some(profile::Gate::CarrierCirclesChord.erased())
+                profile::Gate::CarrierCirclesChord.erased()
             );
         }
         got => panic!("the cusp's crossing should escalate: {got:?}"),
@@ -1653,7 +1645,7 @@ fn near_tangent_hole_escalates_on_the_internal_clearance() {
             assert_eq!(site, EscalationSite::SegmentPair(sref(0, 0), sref(1, 0)));
             assert_eq!(
                 source.predicate,
-                Some(profile::Gate::CarrierCirclesInternal.erased())
+                profile::Gate::CarrierCirclesInternal.erased()
             );
             match source.margin.diagnostic_f64_for_error_text() {
                 ErrorTextReading::Value(m) => {
@@ -1699,7 +1691,7 @@ fn almost_near_full_arc_escalates_on_diameter_clearance() {
             assert_eq!(site, EscalationSite::Segment(sref(0, 0)));
             assert_eq!(
                 source.predicate,
-                Some(profile::Gate::ArcDiameterClearance.erased())
+                profile::Gate::ArcDiameterClearance.erased()
             );
         }
         other => panic!("expected diameter-clearance escalation, got {other:?}"),
@@ -1732,10 +1724,7 @@ fn nan_bulge_poisons_to_a_typed_error() {
         ProfileError::Escalated { site, source, .. } => {
             assert_eq!(site, EscalationSite::Segment(sref(0, 0)));
             assert_eq!(source.margin, MarginDiag::INVALID);
-            assert_eq!(
-                source.predicate,
-                Some(profile::Gate::ArcSweepLength.erased())
-            );
+            assert_eq!(source.predicate, profile::Gate::ArcSweepLength.erased());
         }
         other => panic!("expected poison escalation, got {other:?}"),
     }
@@ -1840,7 +1829,7 @@ fn concentric_circles_of_close_radii_escalate_as_sliver_annulus() {
         ProfileError::Escalated { source, .. } => {
             assert_eq!(
                 source.predicate,
-                Some(profile::Gate::CarrierCirclesIdentity.erased())
+                profile::Gate::CarrierCirclesIdentity.erased()
             );
         }
         other => panic!("expected identity escalation, got {other:?}"),
@@ -1885,7 +1874,7 @@ fn a_radius_within_the_band_of_a_carrier_radius_escalates_the_enclosing_gate() {
     match &err {
         PathError::Escalated { source, .. } => assert_eq!(
             source.predicate,
-            Some(profile::Gate::FilletEnclosingCarrier.erased()),
+            profile::Gate::FilletEnclosingCarrier.erased(),
             "the escalation must name the gate that could not be classified"
         ),
         other => panic!("expected an escalation, got {other:?}"),

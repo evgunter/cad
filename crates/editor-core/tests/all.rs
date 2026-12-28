@@ -79,10 +79,14 @@ mod a_capped_node_is_asked_again;
 mod a_census_row_is_among_the_values_coincidences;
 #[path = "a_check_carries_the_assertion_that_quiets_it.rs"]
 mod a_check_carries_the_assertion_that_quiets_it;
+#[path = "a_chord_that_runs_on_along_an_edge_is_a_chord.rs"]
+mod a_chord_that_runs_on_along_an_edge_is_a_chord;
 #[path = "a_containment_ray_set_aside_over_a_box_leaves_no_record.rs"]
 mod a_containment_ray_set_aside_over_a_box_leaves_no_record;
 #[path = "a_cut_makes_a_finer_pose.rs"]
 mod a_cut_makes_a_finer_pose;
+#[path = "a_document_sweeps_along_a_screw.rs"]
+mod a_document_sweeps_along_a_screw;
 #[path = "a_document_sweeps_along_its_path.rs"]
 mod a_document_sweeps_along_its_path;
 #[path = "a_door_reads_what_it_made.rs"]
@@ -127,6 +131,8 @@ mod a_readers_log_follows_from_what_it_reads;
 mod a_rerun_asks_again_only_what_changed;
 #[path = "a_rod_cut_on_a_slant_and_reunited_leaves_nothing_undecided.rs"]
 mod a_rod_cut_on_a_slant_and_reunited_leaves_nothing_undecided;
+#[path = "a_round_ellipses_circle_answers_for_its_zero.rs"]
+mod a_round_ellipses_circle_answers_for_its_zero;
 #[path = "a_run_over_a_memo_is_the_run_from_nothing.rs"]
 mod a_run_over_a_memo_is_the_run_from_nothing;
 #[path = "a_side_read_past_an_edge_in_band_certifies_interval.rs"]
@@ -1022,8 +1028,12 @@ mod a_revolve_turns_about_a_line_of_its_profile;
 mod a_ring_through_a_wall_unites_and_names;
 #[path = "a_sketch_whose_walls_draw_level_certifies_over_a_box.rs"]
 mod a_sketch_whose_walls_draw_level_certifies_over_a_box;
+#[path = "a_slot_is_written_as_an_insert_writes_it.rs"]
+mod a_slot_is_written_as_an_insert_writes_it;
 #[path = "a_space_other_than_the_world_is_checked.rs"]
 mod a_space_other_than_the_world_is_checked;
+#[path = "a_split_names_alike_whichever_way_its_plane_faces.rs"]
+mod a_split_names_alike_whichever_way_its_plane_faces;
 #[path = "a_split_that_touches_a_rim_is_named.rs"]
 mod a_split_that_touches_a_rim_is_named;
 #[path = "a_split_through_two_crossing_bores_is_named.rs"]

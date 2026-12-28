@@ -18,8 +18,7 @@ use geom_core::{
 use profile::{SketchPlane, ValidatedProfile};
 
 use super::{ClearanceDecision, RevolveAxis, RevolveError, RevolveRead, SweptSeg};
-use crate::swept::{Placing, SweptKind, decide, decide_reported};
-use profile::SegmentKind;
+use crate::swept::{EllipseUnbuilt, Placing, SweptKind, decide, decide_reported};
 
 /// The classified axis in both coordinate systems: the sketch-plane
 /// line plus its placed 3-D frame. `azimuth` is the **shared
@@ -27,17 +26,17 @@ use profile::SegmentKind;
 /// (module docs): its `u_ref` points at the angle-0 (seam) meridian
 /// half-plane.
 #[derive(Clone, Copy, Debug)]
-pub(super) struct AxisFrame<T: Real> {
+pub(crate) struct AxisFrame<T: Real> {
     /// Axis origin, sketch coordinates.
     pub(super) origin_sk: Point2<T>,
     /// Unit axis direction, sketch coordinates.
-    pub(super) dir_sk: Vec2<T>,
+    pub(crate) dir_sk: Vec2<T>,
     /// The sketch placement (carried for convenience): [`Self::motion`]
     /// as a map.
     pub(super) place: Affine3<T>,
     /// The sketch plane's rigid frame, which `place` is
     /// ([`geom_core::RigidMotion::to_affine`]).
-    pub(super) motion: RigidMotion<T>,
+    pub(crate) motion: RigidMotion<T>,
     /// **The shared azimuthal frame**, standing at the placed axis
     /// origin: `w` the placed axis, `u` the placed seam radial. On a
     /// sketch plane it is the plane's frame turned onto the sketch axis
@@ -51,7 +50,7 @@ pub(super) struct AxisFrame<T: Real> {
     /// decided direction turned by the sketch frame, the axis the
     /// revolve turns about. The frame's one copy of it; the axis line
     /// reads it ([`Self::line3`]).
-    pub(super) axis: UnitVec3<T>,
+    pub(crate) axis: UnitVec3<T>,
     /// The profile lies to the AUTHORED axis's left, so this frame is
     /// the authored one turned half a turn about its seam radial
     /// ([`Self::reflected`]): `d̂`, the axis and `z` run against the
@@ -113,7 +112,7 @@ impl<T: Decide> AxisFrame<T> {
     /// [`RevolveError::DegenerateAxis`] on a definitely-zero (or
     /// coincident-with-zero) direction; [`RevolveError::AxisEscalated`]
     /// on a sliver length.
-    pub(super) fn build(
+    pub(crate) fn build(
         plane: SketchPlane<T>,
         axis: &RevolveAxis<T>,
         band: Band,
@@ -198,7 +197,7 @@ impl<T: Real> AxisFrame<T> {
     /// at `r ≥ 0` about the reversed axis. The frame turned half a turn
     /// about the radial: `d̂`, the axis, `ê_r` and the azimuth's `u` and
     /// `w` negated, its `v` kept — exact negations, nothing decided.
-    pub(super) fn reflected(self) -> Self {
+    pub(crate) fn reflected(self) -> Self {
         let Some(azimuth) = self
             .azimuth
             .motion()
@@ -221,7 +220,7 @@ impl<T: Real> AxisFrame<T> {
     /// frame is not [`Self::reflected`]; run back (`v`, `w` reversed)
     /// where it is, so a wall's chart axis is the heading the caller
     /// wrote whichever side its profile lies on.
-    pub(super) fn chart(&self) -> geom::Frame<T> {
+    pub(crate) fn chart(&self) -> geom::Frame<T> {
         if self.reflected {
             self.azimuth.reversed()
         } else {
@@ -303,7 +302,7 @@ impl<T: Real> AxisFrame<T> {
 
     /// The axial coordinate of a sketch point: its
     /// [`geom_core::Line2::height`] along the axis.
-    pub(super) fn axial(&self, p: Point2<T>) -> T {
+    pub(crate) fn axial(&self, p: Point2<T>) -> T {
         self.line_sk().height(p)
     }
 
@@ -344,9 +343,10 @@ impl<T: Real> AxisFrame<T> {
 /// an off-arc candidate moves the wrong way and never wins. A zero
 /// margin means the extremum is an endpoint, already folded.
 #[derive(Clone, Copy, Debug)]
-pub(super) struct RadialReach<T> {
+pub(crate) struct RadialReach<T> {
     hi: T,
-    lo: T,
+    /// The least.
+    pub(crate) lo: T,
 }
 
 impl<T: geom_core::SpanLocate> RadialReach<T> {
@@ -361,41 +361,52 @@ impl<T: geom_core::SpanLocate> RadialReach<T> {
         profile: &ValidatedProfile<T>,
         frame: &AxisFrame<T>,
     ) -> Result<Self, RevolveError> {
-        let e_r = frame.e_r();
-        let mut reach: Option<Self> = None;
+        let mut starts = Vec::new();
         for (loop_index, lp) in profile.loops().iter().enumerate() {
             for (segment_index, s) in lp.segments().iter().enumerate() {
-                let at = frame.r(s.start);
-                let Self { mut hi, mut lo } = reach.map_or(Self { hi: at, lo: at }, |r| Self {
-                    hi: r.hi.max(at),
-                    lo: r.lo.min(at),
-                });
-                match s.kind {
-                    SegmentKind::Line { .. } => {}
-                    SegmentKind::Ellipse { .. } => {
-                        return Err(RevolveError::EllipseUnbuilt {
-                            loop_index,
-                            segment_index,
-                        });
-                    }
-                    SegmentKind::Arc { arc, turn, .. } => {
-                        let toward = |toward: Vec2<T>| {
-                            let p = arc.centre + toward * arc.radius;
-                            let held = T::zero() - turn_past(s.start, arc, turn, toward);
-                            // copysign-mint: asked — the radial extent takes the held side's sign
-                            (frame.r(p) - at).abs().copysign(held)
-                        };
-                        hi = hi.max(at + toward(e_r));
-                        lo = lo.min(at - toward(e_r * (T::zero() - T::one())));
-                    }
-                }
-                reach = Some(Self { hi, lo });
+                let kind = SweptKind::of(s.kind, segment_index).map_err(
+                    |EllipseUnbuilt { segment_index }| RevolveError::EllipseUnbuilt {
+                        loop_index,
+                        segment_index,
+                    },
+                )?;
+                starts.push((s.start, kind));
             }
         }
-        Ok(reach.unwrap_or(Self {
+        Ok(Self::over(starts.into_iter(), frame))
+    }
+
+    /// The fold over `segments`, each its start and its kind, against
+    /// `frame`. An open chain's last end starts no segment, so the caller
+    /// reads it.
+    pub(crate) fn over(
+        segments: impl Iterator<Item = (Point2<T>, SweptKind<T>)>,
+        frame: &AxisFrame<T>,
+    ) -> Self {
+        let e_r = frame.e_r();
+        let mut reach: Option<Self> = None;
+        for (start, kind) in segments {
+            let at = frame.r(start);
+            let Self { mut hi, mut lo } = reach.map_or(Self { hi: at, lo: at }, |r| Self {
+                hi: r.hi.max(at),
+                lo: r.lo.min(at),
+            });
+            if let SweptKind::Arc { arc, turn, .. } = kind {
+                let toward = |toward: Vec2<T>| {
+                    let p = arc.centre + toward * arc.radius;
+                    let held = T::zero() - turn_past(start, arc, turn, toward);
+                    // copysign-mint: asked — the radial extent takes the held side's sign
+                    (frame.r(p) - at).abs().copysign(held)
+                };
+                hi = hi.max(at + toward(e_r));
+                lo = lo.min(at - toward(e_r * (T::zero() - T::one())));
+            }
+            reach = Some(Self { hi, lo });
+        }
+        reach.unwrap_or(Self {
             hi: T::zero(),
             lo: T::zero(),
-        }))
+        })
     }
 
     /// The profile's maximum radial extent (meters), `max(hi, −lo)`:
@@ -416,7 +427,7 @@ impl<T: Decide> RadialReach<T> {
     /// sides is refused by [`classify_loop`] in whichever frame it is
     /// read, so an undecided side reads as not left and that
     /// classification names the crossing.
-    pub(super) fn lies_left(self, band: Band) -> bool {
+    pub(crate) fn lies_left(self, band: Band) -> bool {
         matches!(
             decide(
                 RevolveRead::ProfileSide,

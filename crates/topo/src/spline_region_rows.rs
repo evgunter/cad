@@ -282,7 +282,7 @@ fn a_point_of_a_spline_face_is_placed_in_or_out_by_its_trim() {
     };
     assert_eq!(
         diag.predicate,
-        Some(SplineRegionRead::Carrier.erased()),
+        SplineRegionRead::Carrier.erased(),
         "{diag:?}"
     );
 }
@@ -313,7 +313,7 @@ fn a_point_within_the_band_of_the_trim_is_never_given_a_side() {
     for u in [0.75 - step, 0.75 + step] {
         let near = trim.place(&cells, super::Rect::point(u, 0.5), b);
         assert!(
-            matches!(near, Side::Near(ChainSideUnread::InBand(ref d)) if d.predicate == Some(SplineTrimRead::Side.erased())),
+            matches!(near, Side::Near(ChainSideUnread::InBand(ref d)) if d.predicate == SplineTrimRead::Side.erased()),
             "a chart point within the band of the trim at u = {u}: {near:?}"
         );
     }
@@ -789,6 +789,60 @@ fn a_face_across_a_closed_charts_seam_reads_its_region_and_its_hole() {
     }
 }
 
+/// **A point on a closed chart's seam, or beside it, is placed as any
+/// other is**, read by its chart point and in space: the seam bounds
+/// nothing. On the square tube's face `u ∈ [0.9, 1.1]` it is in between
+/// the outline's sides, out past them, and out in a hole across the seam.
+#[test]
+fn a_point_on_a_closed_charts_seam_is_placed() {
+    let chart = square_tube();
+    let outer = [
+        (0.9, 0.2),
+        (1.0, 0.2),
+        (1.1, 0.2),
+        (1.1, 0.8),
+        (1.0, 0.8),
+        (0.9, 0.8),
+    ];
+    let hole = [
+        (0.97, 0.4),
+        (1.0, 0.4),
+        (1.03, 0.4),
+        (1.03, 0.6),
+        (1.0, 0.6),
+        (0.97, 0.6),
+    ];
+    let (plain, plain_face) = sheet(&chart, &outer);
+    let (holed, holed_face) = holed_sheet(&chart, &outer, &[&hole]);
+    let e = band().zero();
+    let whole = crate::spline_trim::ChartBands {
+        chart: band(),
+        clear: None,
+    };
+    let (into, out) = (FaceContainment::In, FaceContainment::Out);
+    for off in [0.0, 0.3 * e, 3.0 * e, 1e2 * e, 1e-3] {
+        for u in [off, 1.0 - off] {
+            for (name, body, face, v, want) in [
+                ("inside", &plain, plain_face, 0.5, into),
+                ("past the outline", &plain, plain_face, 0.9, out),
+                ("beside the hole", &holed, holed_face, 0.3, into),
+                ("in the hole", &holed, holed_face, 0.5, out),
+            ] {
+                let at = super::spline_chart_placement(body, face, (u, v), whole);
+                assert!(
+                    matches!(at, Ok(Some(got)) if got == want),
+                    "{name}, by its chart point ({u}, {v}): {at:?}"
+                );
+                assert_eq!(
+                    place(body, face, chart.eval(u, v)),
+                    CurvedPlacement::Trim(Some(want)),
+                    "{name}, in space: ({u}, {v})"
+                );
+            }
+        }
+    }
+}
+
 /// **The ring door's decks on a spline face** ([`crate::Body::face_lift`]),
 /// on the square tube's face across its seam, which holds two holes: the
 /// outer loop's lift runs over `u ∈ [−0.1, 0.1]`. The hole past the seam
@@ -927,7 +981,7 @@ fn a_way_out_of_the_window_within_the_band_keeps_a_query_near() {
         Trim::from_pieces(square, unit, [0.0, 0.0], [None, None], Caps::READ.pieces).unwrap();
     let near = trim.place(&cells, super::Rect::point(0.5, 0.35), b);
     assert!(
-        matches!(near, Side::Near(ChainSideUnread::InBand(ref d)) if d.predicate == Some(SplineTrimRead::Side.erased())),
+        matches!(near, Side::Near(ChainSideUnread::InBand(ref d)) if d.predicate == SplineTrimRead::Side.erased()),
         "the way out of the window is in the band: {near:?}"
     );
 }
@@ -1235,7 +1289,7 @@ fn a_trims_query_leaves_its_side_once_on_the_record() {
         matches!(side, Side::Near(ChainSideUnread::InBand(_))),
         "{side:?}"
     );
-    assert_eq!((held, raised), (vec![], vec![Some(name)]));
+    assert_eq!((held, raised), (vec![], vec![name]));
 }
 
 /// **A trim's step in band leaves the record where something decided past
@@ -2872,7 +2926,7 @@ fn a_trims_ring_with_no_box_is_on_the_record() {
         assert!(placed.is_none(), "{what}");
         assert_eq!(
             raised,
-            [Some(crate::pcurves::RingPlaceRead::Unread.erased())],
+            [crate::pcurves::RingPlaceRead::Unread.erased()],
             "{what}"
         );
     }
@@ -2992,9 +3046,9 @@ fn a_ball_that_reaches_a_spline_face_is_not_clear_of_it() {
         let bracket = geom_core::k_stats::Bracket::open();
         let clear = super::none_within(&cells, &trim, (q, r), band());
         let log = bracket.finish();
-        let ball = Some(super::SplineRegionRead::Ball.erased());
+        let ball = super::SplineRegionRead::Ball.erased();
         let left = log.escalations.iter().any(|e| e.source.predicate == ball);
-        let decided = log.verdicts.iter().any(|v| Some(v.predicate) == ball);
+        let decided = log.verdicts.iter().any(|v| v.predicate == ball);
         assert!(!decided && !(clear && left), "the ball's tests are route");
         (clear, left)
     };
