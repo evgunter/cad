@@ -14,8 +14,8 @@ use geom::{NurbsSurface, SurfaceKind};
 use geom_brep::ChartAxis;
 use geom_core::{Affine3, Band, Point3, Tol, Vec3};
 use topo::clearance::{
-    Budgets, CellFloor, CertificateArm, Crossing, DEFAULT_MAX_CELL_DEPTH, Embedding, EngineRefusal,
-    embedded,
+    BoundVerdict, Budgets, CellFloor, CertificateArm, ClearanceBound, Crossing,
+    DEFAULT_MAX_CELL_DEPTH, Embedding, EngineRefusal, Side, Sweep, Which, embedded, min_separation,
 };
 use topo::test_support::{
     barrel, barrel_moved, barrel_solid_closed_in, barrel_solid_one_face,
@@ -186,10 +186,18 @@ fn a_face_nearly_a_whole_turn_wide_is_embedded() {
 }
 
 /// **A face whose rims are cut on the seam is embedded**, no image of it
-/// leaving the knot domain while its loop, lifted to the cover, does.
+/// leaving the knot domain while its loop, lifted to the cover, does. So is a
+/// wall of one face cut on the seam, read from the half-edge that lifts it to
+/// the lap below.
 #[test]
 fn a_face_of_iso_rows_across_its_walls_seam_is_embedded() {
     for axis in AXES {
+        let body = barrel_solid_one_face(&barrel(1.1, 0.0), axis, false, tol()).unwrap();
+        let wall = |k: &FaceKey| body.face_surface(*k).unwrap().kind() == SurfaceKind::Nurbs;
+        let wall = body.faces().map(|(k, _)| k).find(wall).unwrap();
+        let body = read_from_another_edge(body.clone(), wall, 0, 3);
+        let read = asked("one face", &body, vec![wall]);
+        assert_eq!(read, Embedding::Embedded, "{axis:?}");
         for cuts in [(0.3, 0.95), (0.25, 0.5)] {
             let body = barrel_solid_split_on_the_seam(&barrel(1.0, 0.0), axis, cuts, tol());
             for wall in walls(&body).0 {
@@ -201,6 +209,70 @@ fn a_face_of_iso_rows_across_its_walls_seam_is_embedded() {
                 );
             }
         }
+    }
+}
+
+/// **A face cut a little short of its wall's seam, or a little past it, is
+/// embedded**: by a part of ε, by five ε, and by a tenth of a micrometre.
+///
+/// *Breaks if* the window of a face that stops short of the seam holds the
+/// seam's other side: two cells there are apart by the little it stops short.
+#[test]
+fn a_face_cut_a_little_off_its_walls_seam_is_embedded() {
+    for off in [0.14 * tol().eps(), 5.0 * tol().eps(), 1e-7] {
+        let body = solid(&barrel(1.0, 0.0), ChartAxis::U, (off, 0.5));
+        for wall in walls(&body).0 {
+            let read = asked("off the seam", &body, vec![wall]);
+            assert_eq!(read, Embedding::Embedded, "{off:e}: {wall:?}");
+        }
+    }
+}
+
+/// **A clearance from a closed wall is what it is whether or not its face can be
+/// asked if it is embedded**: a brick 0.35 off a wall with no edge along its
+/// seam, and off one whose net does not repeat past it. The brick stands beside
+/// the seam.
+///
+/// *Breaks if* a clearance is read off the embedding question's windows: both
+/// are then refused.
+#[test]
+fn a_clearance_from_a_closed_wall_needs_no_window_of_the_embedding_question() {
+    let off = topo::test_support::brick::<f64>((1.5, 2.0), (-0.2, 0.2), (0.3, 0.6), tol());
+    let band = Band::linear(tol()).unwrap();
+    let budgets = Budgets {
+        max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+        max_cell_pairs: 65_536,
+    };
+    let seamless = barrel_solid_wrapped_once(&barrel(1.0, 0.0), ChartAxis::U, 0.3, true, tol());
+    let uneven = solid(&barrel_weighted(1.1, 0.8), ChartAxis::V, (0.33, 0.77));
+    for (what, body) in [("seamless", seamless), ("uneven", uneven)] {
+        let wall = |k: &FaceKey| body.face_surface(*k).unwrap().kind() == SurfaceKind::Nurbs;
+        let faces: Vec<_> = body.faces().map(|(k, _)| k).filter(wall).collect();
+        let refused = asked(what, &body, vec![*faces.last().unwrap()]);
+        assert!(
+            matches!(
+                refused,
+                Embedding::Refused(EngineRefusal::Unsupported { .. })
+            ),
+            "{what}: {refused:?}"
+        );
+        let a = Side { body: &body, faces };
+        let b = Side {
+            body: &off,
+            faces: off.faces().map(|(k, _)| k).collect(),
+        };
+        let least = min_separation(&a, &b, false, band, budgets).unwrap();
+        assert!(0.34 < least.lo(), "{what}: {}", least.lo());
+        let sweep = Sweep {
+            bound: ClearanceBound::at_least(0.2),
+            band,
+            budgets,
+        };
+        let (a, b) = (a.windows(Which::First), b.windows(Which::Second));
+        let read = sweep.run(&a.unwrap(), &b.unwrap(), false, |_| {
+            Err::<(), _>("no witness".to_owned())
+        });
+        assert_eq!(read.verdict, BoundVerdict::Holds, "{what}");
     }
 }
 

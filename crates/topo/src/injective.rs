@@ -437,10 +437,11 @@ use geom_core::UnitVec3;
 use geom_core::canonical_form::{
     Constants, FormTerm, Unweighted, centre_radii, cone, round, torus_by_centre,
 };
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use geom::{Curve3, Surface};
-use geom_brep::{PolygonOrientation, RunEdge};
+use geom_brep::props::quad::KeepsTo;
+use geom_brep::{ChartAxis, PolygonOrientation, RunEdge};
 use geom_core::interval::{Interval, certified_hi, certified_lo, max_bound, min_bound};
 use geom_core::{Band, Bounds, Lever, Margin, Point2, Point3, Real, Sign, Vec3};
 
@@ -1307,39 +1308,101 @@ impl Boundary {
             .collect()
     }
 
-    /// **How far the images of the face's loops reach**: `within` the hull of
-    /// what each image runs over, read piece by piece, so tighter than
-    /// [`Self::loops`], which takes a stated image's whole control box; `seen`
-    /// the hull of the places the images are at where the pieces meet. `None`
-    /// where an edge has no image, or one that does not certify.
-    pub(crate) fn reach(&self) -> Option<geom_brep::props::quad::FaceReach> {
-        let (mut within, mut seen) = (None, None);
-        let hold = |all: &mut Option<[Interval; 2]>, at: [Interval; 2]| {
-            *all = Some(all.map_or(at, |all| [hull(all[0], at[0]), hull(all[1], at[1])]));
+    /// **A hull of the images of the face's loops**, `[u, v]`: of what each runs
+    /// over, read piece by piece, so tighter than [`Self::loops`], which takes a
+    /// stated image's whole control box. `None` where an edge has no image, or
+    /// one that does not certify.
+    pub(crate) fn reach(&self) -> Option<[(f64, f64); 2]> {
+        let mut all: Option<[Interval; 2]> = None;
+        let mut hold = |at: [Interval; 2]| {
+            all = Some(all.map_or(at, |all| [hull(all[0], at[0]), hull(all[1], at[1])]));
         };
         for us in self.edges.iter().flat_map(|rim| &rim.uses) {
             for p in us.image? {
-                hold(&mut within, [p.x, p.y]);
-                hold(&mut seen, [p.x, p.y]);
+                hold([p.x, p.y]);
             }
             if us.iso.is_some() {
                 continue;
             }
             let curve = us.curve.as_ref()?;
             for piece in pieces_of(curve.span(), PIECES) {
-                hold(&mut within, curve.raw(piece)?);
-                hold(&mut seen, curve.raw(at(certified_lo(piece)))?);
+                hold(curve.raw(piece)?);
             }
         }
-        let ends = |all: [Interval; 2]| {
-            let ends = all.map(|x| (certified_lo(x), certified_hi(x)));
-            let finite = |(lo, hi): (f64, f64)| lo.is_finite() && hi.is_finite();
-            ends.into_iter().all(finite).then_some(ends)
+        let ends = all?.map(|x| (certified_lo(x), certified_hi(x)));
+        let finite = |(lo, hi): (f64, f64)| lo.is_finite() && hi.is_finite();
+        ends.into_iter().all(finite).then_some(ends)
+    }
+
+    /// **Whether the images of the face's loops keep to `[lo, hi]` of the
+    /// chart's `axis`**, a run past it that `nothing` takes for none aside.
+    ///
+    /// Each image is read by the hull of what it runs over. A hull inside shows
+    /// its piece inside, and one wholly past an end shows a place past it. One
+    /// that straddles shows neither, and the piece is halved, the widest first
+    /// and [`KEPT_PIECES`] read in all: so an image that turns between any two
+    /// samples is found, and one whose own enclosure is wider than what it
+    /// passes the end by is left unshown.
+    pub(crate) fn keeps_to(
+        &self,
+        axis: ChartAxis,
+        (lo, hi): (f64, f64),
+        nothing: &dyn Fn(f64) -> bool,
+    ) -> KeepsTo {
+        let k = usize::from(axis == ChartAxis::V);
+        let read = |x: Interval| {
+            let (from, to) = (certified_lo(x), certified_hi(x));
+            if nothing(lo - from) && nothing(to - hi) {
+                KeepsTo::Domain
+            } else if !(nothing(lo - to) && nothing(from - hi)) {
+                KeepsTo::Past
+            } else {
+                KeepsTo::Unshown
+            }
         };
-        Some(geom_brep::props::quad::FaceReach {
-            within: ends(within?)?,
-            seen: ends(seen?)?,
-        })
+        let mut all = KeepsTo::Domain;
+        let mut open = VecDeque::new();
+        for us in self.edges.iter().flat_map(|rim| &rim.uses) {
+            let Some(ends) = us.image else {
+                all = KeepsTo::Unshown;
+                continue;
+            };
+            for p in ends {
+                match read([p.x, p.y][k]) {
+                    KeepsTo::Past => return KeepsTo::Past,
+                    KeepsTo::Unshown => all = KeepsTo::Unshown,
+                    KeepsTo::Domain => {}
+                }
+            }
+            if us.iso.is_some() {
+                continue;
+            }
+            let Some(curve) = us.curve.as_ref() else {
+                all = KeepsTo::Unshown;
+                continue;
+            };
+            open.push_back((curve, curve.span()));
+        }
+        for _ in 0..KEPT_PIECES {
+            let Some((curve, piece)) = open.pop_front() else {
+                return all;
+            };
+            let kept = curve
+                .raw(iv(piece))
+                .map_or(KeepsTo::Unshown, |at| read(at[k]));
+            match kept {
+                KeepsTo::Past => return KeepsTo::Past,
+                KeepsTo::Domain => {}
+                KeepsTo::Unshown => {
+                    let mid = geom::mid_param(piece.0, piece.1);
+                    open.extend([(piece.0, mid), (mid, piece.1)].map(|piece| (curve, piece)));
+                }
+            }
+        }
+        if !open.is_empty() {
+            all = KeepsTo::Unshown;
+        }
+        all
     }
 
     /// **The visits the face's loops make at `v`, each use of `edges` there
@@ -6114,6 +6177,10 @@ pub(crate) fn whole_turn(lo: f64, hi: f64) -> bool {
 /// [`lens_parts`] encloses the bend over.
 // work-bound: unspendable — every piece is read, and how loose each reading is turns on how many
 const PIECES: usize = 64;
+
+/// How many pieces of a face's images [`Boundary::keeps_to`] reads, at most.
+// work-bound: cap — a face whose loops are not shown to keep to an open chart's domain has no window for the embedding question, and is refused by that name
+const KEPT_PIECES: usize = 1 << 12;
 
 /// **A few ulps of `x`**, never less than a few of 1: the slack the
 /// cover's want reads a cell's side with ([`inward`]), where a line placed

@@ -376,8 +376,9 @@ pub fn station_region<T: geom_brep::ScalarLanes + CertifiedBounds>(
     place(body, face, surface, station, (band, band))
 }
 
-/// **Where `face` holds the place `(u, v)` of its stored chart**, on the
-/// sheet that place lies on: what the walk admits a crossing's stations by.
+/// **Where `face` holds the place `(u, v)` of its stored chart**, or of the
+/// cover of a closed spline chart, on the sheet that place lies on: what the
+/// walk admits a crossing's stations by.
 ///
 /// [`station_region`] asks of the place's point, and a spline carrier may meet
 /// itself, so that point can be in the face by another sheet while the place
@@ -453,15 +454,27 @@ fn is_its_foot<T: geom_brep::ScalarLanes + CertifiedBounds>(
     let Some(Ok(surface)) = body.face(face).map(|f| f.surface()) else {
         return Ok(false);
     };
-    let station = surface.eval_at(u, v);
+    let station = geom_brep::eval_at_in_cover(surface, (u, v), band);
     let read = crate::spline_region::spline_face_placement(body, face, station, band);
     let Ok((_, Some(foot))) = read else {
         return Ok(false);
     };
     let lifted: Surface<Interval> = geom_core::scalar_map::Reads::read_brackets(surface);
-    let Some(chart) = lifted.spline_chart() else {
+    let (Some(chart), Some(stored)) = (lifted.spline_chart(), surface.spline_chart()) else {
         return Ok(false);
     };
+    let Ok((us, vs)) = crate::clearance::knot_domain(chart) else {
+        return Ok(false);
+    };
+    // The place's copy beside the foot, which is in the knot domain.
+    let beside = |axis, x: f64, foot: f64, (lo, hi): (f64, f64)| {
+        if !geom_brep::spline_net_closes(stored, axis, band) {
+            return x;
+        }
+        x + ((foot - x) / (hi - lo)).round() * (hi - lo)
+    };
+    let u = beside(geom_brep::ChartAxis::U, u, foot.uv.0, us);
+    let v = beside(geom_brep::ChartAxis::V, v, foot.uv.1, vs);
     let span = |a: f64, b: f64| (a.min(b), a.max(b));
     let centre = lifted.eval_at(u, v);
     let Some(net) = chart.rect_net(span(u, foot.uv.0), span(v, foot.uv.1)) else {

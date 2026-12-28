@@ -14,14 +14,16 @@ cost: M
 spline wall and has no edge along its seam: a tube's wall between its two rims,
 `topo::test_support::barrel_solid_wrapped_once` with `seamless` set. The
 refusal is typed, `Unsupported`, "a face that winds a spline chart that may
-close, with no edge along its seam" (`window_of`, `crates/topo/src/clearance.rs`). The
-solid is valid and tier 3 passes it.
+close, with no edge along its seam" (`window_once`,
+`crates/topo/src/clearance.rs`). The solid is valid and tier 3 passes it. A
+clearance from such a wall is answered.
 
 Before PR 10576 refused it, the answer was `Crosses`, at `(0, 0)` and `(1, 0)`,
 which are one point: such a face was read over the chart's knot domain, which
 holds the seam at both its ends.
 
-The rows that pin it are `a_seamless_wall_is_refused_typed`
+The rows that pin it are `a_seamless_wall_closed_in_u_is_refused_typed` and
+`a_seamless_wall_closed_in_v_is_refused_typed`
 (`crates/topo/src/clearance/closed_wall_window_rows.rs`).
 
 ## Why the window alone does not answer it

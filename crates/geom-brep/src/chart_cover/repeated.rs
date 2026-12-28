@@ -20,7 +20,7 @@ use crate::ssi::ChartAxis;
 /// The most laps one face is read over (D9): a boundary that touches more is
 /// no face's.
 // work-bound: cap — a boundary that touches more has no cover, and the quadrature and the mesh refuse its face
-const COVER_LAPS: i32 = 16;
+pub(crate) const COVER_LAPS: i32 = 16;
 
 /// The laps the coordinates `[lo, hi]` touch, first and last, less one they
 /// only graze: they end on that lap's line, or past it by a run `within`
@@ -59,9 +59,22 @@ pub(crate) fn laps_touched<T: Decide + Bounds>(
     let Some(laps) = laps(chart, axis, band) else {
         return Ok(None);
     };
-    let metres = metres_along(chart, axis);
-    let (from, to) = touched(laps, reach, |over| metres(over) <= band.zero()).ok_or(TooManyLaps)?;
+    let (from, to) = touched(laps, reach, grazes(chart, axis, band)).ok_or(TooManyLaps)?;
     Ok(Some((laps, from, to)))
+}
+
+/// **Whether a run along `axis` of `chart` is nothing at `band`**: no longer
+/// than the band's zero in metres, at most, or no run at all. A face that
+/// passes an end of the domain by such a run ends on it.
+// bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the one reading of whether a
+// face touches a seam or passes it, never formed at a dual
+pub(crate) fn grazes<T: Decide + Bounds>(
+    chart: &NurbsSurface<T>,
+    axis: ChartAxis,
+    band: Band,
+) -> impl Fn(f64) -> bool {
+    let metres = metres_along(chart, axis);
+    move |run| run <= 0.0 || metres(run) <= band.zero()
 }
 
 /// The metres a run along `axis` of `chart` covers, at most.

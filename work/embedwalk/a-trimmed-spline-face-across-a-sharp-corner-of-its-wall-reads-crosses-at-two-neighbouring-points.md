@@ -4,7 +4,7 @@ kind: issue
 title: A trimmed spline face across a sharp corner of its wall reads Crosses at two neighbouring points
 status: open
 opened: 2026-12-24
-priority: P2
+priority: P3
 cost: M
 ---
 
@@ -37,24 +37,35 @@ face that is its whole patch, where every chart rectangle between two stations
 lies in the face. This face is trimmed. How the walk comes to those two
 stations was read off the code and not traced.
 
-**Whether the solid is a valid one is not settled.** Tier 3 passes it. But it
-refuses a face whose chart holds the same corner at an ordinary knot
-(`CreasedSurface`), and DESIGN `[topology]` keeps a break out of a face where a
-carrier is not C¹ by its knot structure. That check reads the stored knots, and
-a closing line is at their two ends, so nothing asks it there.
+## Since PR 10576: refused, and never told a crossing
 
-It is P2 for a wrong name on a refusal: the body is refused either way, and
-`Crosses` says something of it that is not so.
+The guard (`Enclosure::one_place`, which was `Enclosure::joins`) is asked of
+any one face now. Two stations that the *wall* joins within the band are one
+place of one sheet, whatever the trim leaves out between them. That withdraws a
+witness and certifies nothing. So the two bodies above are refused, `Budget`,
+and so is every corner past about 83° on this wall, which bulges besides
+(on a straight one 90° is `Embedded`). The row is
+`a_face_across_a_corner_at_the_seam_is_no_crossing`
+(`crates/topo/tests/a_face_across_its_walls_seam_is_embedded.rs`).
+
+What is left is the refusal and its price. No cell that holds the corner is one
+to one, so the walk halves to its floor and spends its pairs: about ten times
+the time that the wrong `Crosses` took at 2,048 pairs, and it grows with the
+budget.
+
+**Public doors make such a face**: a STEP file and one `subtract`. Whether a
+face may lie across such a corner is
+`work/topo/a-corner-at-a-closed-charts-closing-line-is-cut-by-no-door-and-refused-by-no-tier.md`.
 
 ## Fix
 
-If a face may not lie across such a corner, tier 3 says so, and no body that
-reaches the question has one. If it may, the guard is taught a trimmed face: two
-stations are joined where the face's boundary cuts the chart's rectangle between
-them in no arc or in one, and the wall over that rectangle lies in the ball. A
-draft with no rows is on `embedgate/joined-across-a-corner`.
+If a face may not lie across such a corner, a door cuts it there or tier 3 says
+so, and no body that reaches the question has one. If it may, the certificate
+needs a reading of a cell that holds a corner: the two sides each one to one,
+and apart but along the line. A draft that teaches the guard how the trim cuts
+the wall between two stations is on `embedgate/joined-across-a-corner`; the
+guard does not need it as it stands.
 
 ## Done when
 
-The two corners past a right angle are not told `Crosses`, and a trimmed face
-that comes back to within ε of itself elsewhere still is, across a slit too.
+A solid with such a face is `Embedded`, or no body has one.

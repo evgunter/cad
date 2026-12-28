@@ -91,7 +91,7 @@ mod wall;
 pub use area::boundary_chord_perimeter_lo;
 
 pub use super::trig::trig_at_limit;
-pub use cover::{FaceInCover, FaceReach, face_in_cover, laps_home, trim_in_cover};
+pub use cover::{FaceInCover, KeepsTo, face_in_cover, laps_home, trim_in_cover};
 pub use green::bspline_green_integral;
 pub use net::{PatchNet, RVec3};
 #[cfg(any(test, feature = "test-support"))]
