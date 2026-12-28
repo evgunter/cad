@@ -44,3 +44,6 @@ PR 10452 was taken out of the queue unreviewed at 2026-12-24 11:23Z (it waits fo
 - **12006** (H, byte 132, OO): both reviews were stopped on 2026-12-28, less
   than an hour in, when PR 11070 was found to hold the same change. The draw
   stands if they are taken up again.
+- **12034** (H, byte 56, **OO**): drawn 2026-12-28 14:28Z, frozen head
+  623e2139b62, base `embedgate/gate` b8ae9aee7e3. Protocol 1a8bbd36424.
+  Concurrent pair: R1 on the host session, R2 on the orchestrator's machine.
