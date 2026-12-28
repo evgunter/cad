@@ -2192,7 +2192,7 @@ fn a_crossing_tangencys_arcs_are_carried_to_it() {
     let eps = geom_core::Tol::witness().eps();
     test_utils::pinned_red::row(
         eps,
-        &[geom_core::DEFAULT_EPS],
+        &[geom_core::tolerance::DEFAULT_EPS],
         "a crossing tangencys arcs are carried to it",
         &["leaves its node along", "not its ray"],
         || {
@@ -2236,7 +2236,7 @@ fn a_moved_crossing_is_carried_to_it() {
     let eps = geom_core::Tol::witness().eps();
     test_utils::pinned_red::row(
         eps,
-        &[geom_core::DEFAULT_EPS],
+        &[geom_core::tolerance::DEFAULT_EPS],
         "a moved crossing is carried to it",
         &["leaves its node along", "not its ray"],
         || {
@@ -2278,7 +2278,7 @@ fn a_crossing_near_the_generator_is_carried_to_it() {
     let eps = geom_core::Tol::witness().eps();
     test_utils::pinned_red::row(
         eps,
-        &[geom_core::DEFAULT_EPS],
+        &[geom_core::tolerance::DEFAULT_EPS],
         "a crossing near the generator is carried to it",
         &["leaves its node along", "not its ray"],
         || {
@@ -2359,7 +2359,7 @@ fn a_moved_cone_pairs_crossing_is_carried_to_it() {
     let eps = geom_core::Tol::witness().eps();
     test_utils::pinned_red::row(
         eps,
-        &[geom_core::DEFAULT_EPS],
+        &[geom_core::tolerance::DEFAULT_EPS],
         "a moved cone pairs crossing is carried to it",
         &["leaves its node along", "not its ray"],
         || {
@@ -2563,7 +2563,7 @@ fn moved_grazes_and_lobes_carry_or_refuse_their_seeds_in_a_node() {
     let eps = geom_core::Tol::witness().eps();
     test_utils::pinned_red::row(
         eps,
-        &[geom_core::DEFAULT_EPS],
+        &[geom_core::tolerance::DEFAULT_EPS],
         "moved grazes and lobes carry or refuse their seeds in a node",
         &["leaves its node along", "not its ray"],
         || {
