@@ -1,0 +1,28 @@
+diff --git a/crates/geom-brep/src/ssi/refine.rs b/crates/geom-brep/src/ssi/refine.rs
+index 03d3aef38..9eed227cb 100644
+--- a/crates/geom-brep/src/ssi/refine.rs
++++ b/crates/geom-brep/src/ssi/refine.rs
+@@ -738,6 +738,13 @@ where
+     }
+     loop {
+         let followed = fit::Followed::of(sys, &states, end)?;
++        if std::env::var("R1G").is_ok() {
++            let g: Vec<String> = (states.windows(2).zip(&gaps)).enumerate().map(|(i, (w, g))| {
++                let off = match halve(sys, &w[0], &w[1], ctx, band) { Halving::Settled(m) => format!("{:.3}", followed.off_in_gap(i, sys.point(&m)) / band.zero()), Halving::InBand(_) => "band".into(), _ => "-".into() };
++                format!("{}{:.1e}:{off}", if g.mid == Some(None) { "*" } else { "" }, sys.point(&w[0]).distance(sys.point(&w[1])))
++            }).collect();
++            eprintln!("R1G {} {}", g.len(), g.join(" "));
++        }
+         let mut finer = Vec::with_capacity(2 * states.len());
+         let mut next = Vec::with_capacity(2 * gaps.len());
+         for (i, (pair, mut gap)) in states.windows(2).zip(gaps).enumerate() {
+@@ -790,7 +797,8 @@ fn graded_out(chords: &[f64], tip: BranchTip) -> usize {
+         return 0;
+     }
+     let grows = |i: &usize| {
+-        let by = if *i == 0 { 1.0 } else { 4.0 };
++        let by = if std::env::var("BY1").is_ok() { 1.0 } else if *i == 0 { 1.0 } else { 4.0 };
++        if std::env::var("ONE").is_ok() && *i > 0 { return false; }
+         (chords.iter().skip(i + 1).take(4)).any(|on| *on >= by * chords[*i])
+     };
+     (0..chords.len()).take_while(grows).count()

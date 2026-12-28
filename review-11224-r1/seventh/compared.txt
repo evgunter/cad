@@ -1,0 +1,79 @@
+== 8 1e-9
+ now  carried 111/120 past1 0 past.1 34 worst 0.8135 time 193
+ main carried 111/120 past1 111 past.1 111 worst 392.9 time 177
+ 32660 carried 111/120 past1 39 past.1 51 worst 620.9 time 141
+== 8 1e-11
+ now  carried 11/120 past1 10 past.1 11 worst 86.13 time 18
+ main carried 11/120 past1 11 past.1 11 worst 1.132e+04 time 46
+ 32660 carried 3/120 past1 3 past.1 3 worst 4297 time 10
+   PAST 19 1.6222 main 538.0311 32660 1224.9786 R1F 8 1e-11 19 cone 0.315 rod 0.0285 turn -0.562 down 0.730 ok 4 branches off 1.6222 eps b2 t 0.99999 at (0.23747, 1.27009, -0.00000) from node 6.607e-7 each 1.580@0.0000 0.883@0.0000 1.622@1.0000 0.532@1.0000 in 1.66
+   PAST 30 86.1324 main 11317.0902 32660 4296.7511 R1F 8 1e-11 30 cone 1.000 rod 0.4401 turn 0.000 down 0.799 ok 4 branches off 86.1324 eps b1 t 0.00029 at (1.24412, 1.20057, 0.00019) from node 2.091e-4 each 3.911@0.0000 86.132@0.0003 15.855@0.9996 3.095@0.9997 in 1.05
+   PAST 40 9.161 main 974.7648 32660 None R1F 8 1e-11 40 cone 0.476 rod 0.0196 turn 0.000 down 1.237 ok 2 branches off 9.1610 eps b1 t 0.99999 at (0.63802, 0.76326, -0.00000) from node 3.586e-6 each 6.794@1.0000 9.161@1.0000 in 1.83
+   PAST 42 18.9787 main 3795.9654 32660 None R1F 8 1e-11 42 cone 0.623 rod 0.1667 turn 0.000 down 0.789 ok 4 branches off 18.9787 eps b0 t 0.00001 at (0.56613, 1.21122, 0.00000) from node 3.688e-6 each 18.979@0.0000 6.182@0.0000 2.670@1.0000 15.382@1.0000 in 1.24
+   PAST 44 4.0883 main 2416.1027 32660 None R1F 8 1e-11 44 cone 0.458 rod 0.0337 turn 0.000 down 1.387 ok 2 branches off 4.0883 eps b0 t 0.00001 at (0.68444, 0.61297, 0.00000) from node 5.089e-6 each 4.088@0.0000 4.075@1.0000 in 2.04
+   PAST 54 11.3092 main 1506.2587 32660 None R1F 8 1e-11 54 cone 0.481 rod 0.1019 turn 0.000 down 0.630 ok 4 branches off 11.3092 eps b0 t 0.00001 at (0.32918, 1.36992, 0.00000) from node 2.340e-6 each 11.309@0.0000 4.269@0.0000 2.456@1.0000 8.885@1.0000 in 1.76
+   PAST 71 3.2319 main 622.917 32660 None R1F 8 1e-11 71 cone 0.228 rod 0.0184 turn 0.598 down 1.138 ok 4 branches off 3.2319 eps b2 t 0.99999 at (0.26448, 0.86185, -0.00000) from node 2.849e-7 each 2.264@0.0000 3.126@0.0000 3.232@1.0000 1.894@1.0000 in 2.72
+   PAST 74 15.3316 main 642.5607 32660 None R1F 8 1e-11 74 cone 0.675 rod 0.0170 turn 0.000 down 0.720 ok 4 branches off 15.3316 eps b1 t 0.00001 at (0.57567, 1.28026, 0.00000) from node 3.913e-7 each 5.877@0.0000 15.332@0.0000 8.046@1.0000 4.256@0.9982 in 0.88
+   PAST 78 11.1097 main 1678.5441 32660 None R1F 8 1e-11 78 cone 0.515 rod 0.0297 turn 0.000 down 0.781 ok 4 branches off 11.1097 eps b2 t 0.99999 at (0.44199, 1.21907, -0.00000) from node 6.681e-7 each 8.073@0.0000 5.255@0.0000 11.110@1.0000 7.534@1.0000 in 0.87
+   PAST 85 2.6154 main 689.6639 32660 None R1F 8 1e-11 85 cone 0.322 rod 0.0288 turn -0.232 down 0.827 ok 2 branches off 2.6154 eps b1 t 0.99999 at (0.27601, 1.17289, -0.00000) from node 3.092e-6 each 1.623@1.0000 2.615@1.0000 in 2.20
+== 8 1e-6
+ now  carried 107/120 past1 0 past.1 0 worst 0.0288 time 72
+ main carried 103/120 past1 0 past.1 61 worst 0.9166 time 30
+ 32660 carried 107/120 past1 0 past.1 0 worst 0.0419 time 50
+   won 8 main None now 0.0115 32660 0.0229 | carry Refused(March(CertificateEscalated { limb: Tube, cause: Indeterminate { margin: MarginDiag(Value(5.269728409995628e-6, None,
+   won 31 main None now 0.0201 32660 0.0211 | carry Refused(March(CertificateEscalated { limb: Tube, cause: Indeterminate { margin: MarginDiag(Value(9.646331621596769e-6, None,
+   won 75 main None now 0.019 32660 0.0131 | carry Refused(March(CertificateEscalated { limb: Tube, cause: Indeterminate { margin: MarginDiag(Value(8.32553686860053e-6, None, 
+   won 94 main None now 0.0195 32660 0.0162 | carry Refused(March(CertificateEscalated { limb: Tube, cause: Indeterminate { margin: MarginDiag(Value(3.6773761837538642e-6, None
+== 7 1e-6
+ now  carried 55/120 past1 3 past.1 16 worst 2.935 time 56
+ main carried 62/120 past1 22 past.1 58 worst 17.77 time 110
+ 32660 carried 55/120 past1 8 past.1 19 worst 14.22 time 41
+   LOST 14 main 1.3938 now None 32660 None | section the section's components pinch where its closed form counts them (`geom_brep::NurbsSectionRead::NodeRay`), so their count 
+   LOST 21 main 0.2237 now None 32660 None | section the section's components pinch where its closed form counts them (`geom_brep::NurbsSectionRead::NodeRay`), so their count 
+   LOST 27 main 0.1067 now None 32660 None | section the section's components pinch where its closed form counts them (`geom_brep::NurbsSectionRead::NodeRay`), so their count 
+   PAST 40 2.9351 main 11.1619 32660 2.9017 R1F 7 1e-6 40 loop slope 1.025 to 0.0982 a 5.73e-2 ok 3 branches off 2.9351 eps b2 t 0.02000 at (0.00380, 0.00382, -0.00000) from node 5.387e-3 each 0.962@0.9941 0.962@0.9941 2.935@0.0200 in 0.77
+   LOST 50 main 2.2475 now None 32660 None | section the section's components pinch where its closed form counts them (`geom_brep::NurbsSectionRead::NodeRay`), so their count 
+   PAST 56 1.6139 main 14.0708 32660 7.8139 R1F 7 1e-6 56 loop slope 1.364 to 0.0692 a 4.77e-2 ok 3 branches off 1.6139 eps b1 t 0.99485 at (-0.00315, 0.00440, 0.00000) from node 5.412e-3 each 1.614@0.9949 1.614@0.9949 0.022@0.1743 in 1.09
+   PAST 92 1.1011 main 4.3077 32660 1.0893 R1F 7 1e-6 92 loop slope 1.299 to 0.0532 a 8.33e-2 ok 3 branches off 1.1011 eps b2 t 0.01733 at (0.00173, 0.00221, 0.00000) from node 2.811e-3 each 0.384@0.9970 0.384@0.9970 1.101@0.0173 in 0.89
+   LOST 101 main 6.8344 now None 32660 None | section the section's components pinch where its closed form counts them (`geom_brep::NurbsSectionRead::NodeRay`), so their count 
+   LOST 108 main 0.3077 now None 32660 None | section the section's components pinch where its closed form counts them (`geom_brep::NurbsSectionRead::NodeRay`), so their count 
+   LOST 114 main 5.9623 now None 32660 None | carry Refused(PadsMeet { pads: [0.013293776508852198, 0.013326129286740119], gap: 0.0, stop: Work })
+== 7 1e-9
+ now  carried 71/120 past1 23 past.1 69 worst 5.117 time 199
+ main carried 69/120 past1 69 past.1 69 worst 175.9 time 218
+ 32660 carried 69/120 past1 2 past.1 34 worst 1.96 time 127
+   PAST 5 1.2372 main 11.9997 32660 1.0219 R1F 7 1e-9 5 loop slope 0.958 to 0.0183 a 3.56e-2 ok 3 branches off 1.2372 eps b2 t 0.99533 at (0.00016, -0.00016, 0.00000) from node 2.279e-4 each 0.971@0.9997 0.971@0.9997 1.237@0.9953 in 2.67
+   PAST 6 3.3558 main 8.5218 32660 0.4545 R1F 7 1e-9 6 loop slope 1.559 to 0.2216 a 2.87e-1 ok 3 branches off 3.3558 eps b2 t 0.98066 at (0.00788, -0.01206, 0.00000) from node 1.441e-2 each 1.738@0.9873 1.738@0.9873 3.356@0.9807 in 1.93
+   PAST 12 1.169 main 109.809 32660 0.5128 R1F 7 1e-9 12 loop slope 0.990 to 0.0247 a 3.50e-2 ok 3 branches off 1.1690 eps b2 t 0.03033 at (0.00146, 0.00141, -0.00000) from node 2.030e-3 each 0.494@0.9978 0.494@0.9978 1.169@0.0303 in 1.12
+   won 14 main None now 0.5354 32660 None | section the section's components pinch where its closed form counts them (`geom_brep::NurbsSectionRead::NodeRay`), so their count 
+   won over 32660 14
+   PAST 17 2.3525 main 36.4888 32660 0.3258 R1F 7 1e-9 17 loop slope 1.132 to 0.3175 a 1.48e-1 ok 3 branches off 2.3525 eps b2 t 0.01767 at (0.01072, 0.01193, -0.00000) from node 1.604e-2 each 1.110@0.9863 1.110@0.9863 2.352@0.0177 in 1.41
+   PAST 21 1.8271 main 25.7555 32660 0.188 R1F 7 1e-9 21 loop slope 0.849 to 0.1205 a 4.67e-1 ok 3 branches off 1.8271 eps b1 t 0.99300 at (-0.00598, 0.00520, 0.00000) from node 7.924e-3 each 1.827@0.9930 1.827@0.9930 1.649@0.9790 in 11.99
+   PAST 22 1.9819 main 28.6541 32660 0.1726 R1F 7 1e-9 22 loop slope 2.011 to 0.2001 a 9.78e-2 ok 3 branches off 1.9819 eps b2 t 0.98300 at (0.00604, -0.01196, 0.00000) from node 1.340e-2 each 0.749@0.9893 0.749@0.9893 1.982@0.9830 in 1.71
+   PAST 29 1.166 main 16.6368 32660 0.1752 R1F 7 1e-9 29 loop slope 0.674 to 0.2846 a 7.76e-1 ok 3 branches off 1.1660 eps b2 t 0.01991 at (0.01131, 0.00747, -0.00000) from node 1.356e-2 each 0.429@0.9853 0.429@0.9853 1.166@0.0199 in 1.19
+   PAST 34 4.8842 main 78.47 32660 0.3055 R1F 7 1e-9 34 loop slope 1.240 to 0.2453 a 3.85e-2 ok 3 branches off 4.8842 eps b2 t 0.02170 at (0.01009, 0.01225, -0.00000) from node 1.587e-2 each 2.254@0.9867 2.254@0.9867 4.884@0.0217 in 1.47
+   PAST 40 4.4217 main 90.4972 32660 0.5105 R1F 7 1e-9 40 loop slope 1.025 to 0.0982 a 5.73e-2 ok 3 branches off 4.4217 eps b2 t 0.02812 at (0.00537, 0.00535, 0.00000) from node 7.575e-3 each 2.717@0.9929 2.717@0.9929 4.422@0.0281 in 1.05
+   PAST 42 1.9505 main 4.8578 32660 0.2572 R1F 7 1e-9 42 loop slope 1.350 to 0.2952 a 3.79e-1 ok 3 branches off 1.9505 eps b2 t 0.98367 at (0.00901, -0.01198, -0.00000) from node 1.499e-2 each 0.459@0.9853 0.459@0.9853 1.951@0.9837 in 2.47
+   PAST 49 1.1085 main 17.4577 32660 0.1386 R1F 7 1e-9 49 loop slope 1.183 to 0.1565 a 2.60e-1 ok 3 branches off 1.1085 eps b2 t 0.01700 at (0.00506, 0.00588, -0.00000) from node 7.759e-3 each 0.432@0.9918 0.432@0.9918 1.108@0.0170 in 1.40
+   PAST 60 2.4519 main 34.0073 32660 0.222 R1F 7 1e-9 60 loop slope 0.941 to 0.2896 a 1.70e-1 ok 3 branches off 2.4519 eps b2 t 0.97967 at (0.01149, -0.01060, 0.00000) from node 1.563e-2 each 2.295@0.9863 2.295@0.9863 2.452@0.9797 in 1.61
+   PAST 62 5.1165 main 109.8707 32660 0.5274 R1F 7 1e-9 62 loop slope 1.069 to 0.0955 a 1.62e-1 ok 3 branches off 5.1165 eps b2 t 0.02867 at (0.00529, 0.00550, 0.00000) from node 7.636e-3 each 2.748@0.9930 2.749@0.9930 5.116@0.0287 in 1.57
+   PAST 71 1.9757 main 14.7465 32660 1.9598 R1F 7 1e-9 71 loop slope 0.474 to 0.0152 a 5.44e-2 ok 3 branches off 1.9757 eps b2 t 0.99085 at (0.00028, -0.00013, -0.00000) from node 3.088e-4 each 0.238@0.9997 0.239@0.9997 1.976@0.9908 in 5.28
+   PAST 75 1.8383 main 27.3283 32660 0.2527 R1F 7 1e-9 75 loop slope 1.737 to 0.2378 a 1.15e-1 ok 3 branches off 1.8383 eps b2 t 0.01627 at (0.00700, 0.01197, 0.00000) from node 1.387e-2 each 0.659@0.9890 0.659@0.9890 1.838@0.0163 in 1.30
+   PAST 76 1.3542 main 108.6654 32660 0.2032 R1F 7 1e-9 76 loop slope 0.694 to 0.2714 a 1.17e-1 ok 3 branches off 1.3542 eps b2 t 0.02200 at (0.01191, 0.00809, -0.00000) from node 1.440e-2 each 0.885@0.9897 0.885@0.9897 1.354@0.0220 in 1.69
+   won 77 main None now 0.4781 32660 None | section the section's components pinch where its closed form counts them (`geom_brep::NurbsSectionRead::NodeRay`), so their count 
+   won over 32660 77
+   PAST 78 2.9784 main 42.7809 32660 0.3328 R1F 7 1e-9 78 loop slope 1.111 to 0.3010 a 8.29e-2 ok 3 branches off 2.9784 eps b2 t 0.98066 at (0.01116, -0.01217, -0.00000) from node 1.651e-2 each 0.656@0.9874 0.656@0.9874 2.978@0.9807 in 1.16
+   PAST 85 4.4557 main 125.0715 32660 0.5334 R1F 7 1e-9 85 loop slope 0.682 to 0.1938 a 8.05e-2 ok 3 branches off 4.4557 eps b2 t 0.02833 at (0.01099, 0.00728, -0.00000) from node 1.318e-2 each 4.293@0.9878 4.293@0.9878 4.456@0.0283 in 0.90
+   PAST 92 1.1398 main 175.8554 32660 0.2355 R1F 7 1e-9 92 loop slope 1.299 to 0.0532 a 8.33e-2 ok 3 branches off 1.1398 eps b2 t 0.97494 at (0.00252, -0.00319, -0.00000) from node 4.065e-3 each 0.516@0.9960 0.517@0.9960 1.140@0.9749 in 2.36
+   PAST 96 1.1717 main 71.0249 32660 0.135 R1F 7 1e-9 96 loop slope 0.786 to 0.3292 a 5.30e-2 ok 3 branches off 1.1717 eps b2 t 0.01700 at (0.01106, 0.00854, -0.00000) from node 1.398e-2 each 0.735@0.9894 0.735@0.9894 1.172@0.0170 in 1.16
+   PAST 97 1.2212 main 20.5872 32660 0.1081 R1F 7 1e-9 97 loop slope 1.516 to 0.2983 a 2.04e-1 ok 3 branches off 1.2212 eps b2 t 0.98333 at (0.00916, -0.01367, -0.00000) from node 1.645e-2 each 0.481@0.9857 0.481@0.9857 1.221@0.9833 in 1.81
+   PAST 98 1.6643 main 49.01 32660 0.1911 R1F 7 1e-9 98 loop slope 0.613 to 0.2505 a 1.52e-1 ok 3 branches off 1.6643 eps b2 t 0.97701 at (0.01156, -0.00692, -0.00000) from node 1.347e-2 each 0.976@0.9887 0.976@0.9887 1.664@0.9770 in 1.46
+   PAST 111 2.209 main 34.5718 32660 0.3066 R1F 7 1e-9 111 loop slope 1.812 to 0.2123 a 4.10e-2 ok 3 branches off 2.2090 eps b2 t 0.01724 at (0.00658, 0.01174, 0.00000) from node 1.346e-2 each 0.840@0.9888 0.803@0.9888 2.209@0.0172 in 1.02
+('0', '1e-6', '0.1') n 100 ok 100 worst 0.1040 >.1 1 spans 2546
+('0', '1e-6', '1.0') n 100 ok 100 worst 0.0236 >.1 0 spans 5212
+('0', '1e-9', '0.1') n 100 ok 100 worst 0.0907 >.1 0 spans 7433
+('0', '1e-9', '1.0') n 100 ok 100 worst 0.0254 >.1 0 spans 15156
+('1', '1e-6', '1.0') n 100 ok 100 worst 0.0311 >.1 0 spans 5144
+('1', '1e-9', '1.0') n 100 ok 100 worst 0.0389 >.1 0 spans 14903
+('4', '1e-6', '1.0') n 100 ok 100 worst 0.0296 >.1 0 spans 8251
+('4', '1e-9', '1.0') n 100 ok 100 worst 0.0288 >.1 0 spans 22092
