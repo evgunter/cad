@@ -3070,3 +3070,5 @@ Since main asks an edge's rest at `f64` (PR 10220), bodies that finish on the ga
 2026-12-28 20:03Z **PR 12037 merged into main** (cf3e1aa75a3): 200 of 218 thin fillets freed. Hosted kernel green, compiled with main. Slow refusal rows at 1e-9 still running in its lane (topo 125 of 283 clean, sweep not begun); a body embedded wrongly means a revert.
 
 2026-12-28 20:05Z **PR 12038 merged into main** (eefb0a76628), with its experiment row. Hosted kernel green, compiled with main cf3e1aa75a3. After it in the lane: slow refusal rows at 1e-9, then the 120,000 pairs again with the rim's true nearest point (walls meeting under 4e-4 rad are the case the tangent line doesn't settle).
+
+2026-12-28 20:10Z **Boxed conic: not frozen yet, head expected ~22:15Z.** A row that passed 1,000 ε where it meant zero, and a second reading outside the reader door (gate `reader-door-catches`); no answer changes. The mutants and long runs are redone. Told to take main with 12037 and 12038 first.
