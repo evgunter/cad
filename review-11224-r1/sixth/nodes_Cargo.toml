@@ -1,0 +1,11 @@
+[package]
+name = "nodes"
+version = "0.0.0"
+edition = "2024"
+[workspace]
+[dependencies]
+geom-core = { path = "../h6/crates/geom-core", features=["test-support"] }
+geom = { path = "../h6/crates/geom", features=["test-support"] }
+geom-brep = { path = "../h6/crates/geom-brep", features=["test-support"] }
+[profile.release]
+opt-level = 1

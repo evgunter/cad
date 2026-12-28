@@ -1,0 +1,123 @@
+diff --git a/crates/geom-brep/src/lib.rs b/crates/geom-brep/src/lib.rs
+index 7b1083f78..ac5221365 100644
+--- a/crates/geom-brep/src/lib.rs
++++ b/crates/geom-brep/src/lib.rs
+@@ -457,3 +457,12 @@ pub use within_band::WithinBandRead;
+ pub use within_band::{
+     BandReading, BandRefusal, Reader, ScalarLanes, ValueLanes, distance_within, edge_operand,
+ };
++
++pub(crate) fn r1m(name: &str) -> bool {
++    static ON: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
++    ON.get_or_init(|| std::env::var("R1M").ok()).as_deref() == Some(name)
++}
++pub(crate) fn r1c() -> bool {
++    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
++    *ON.get_or_init(|| std::env::var("R1C").is_ok())
++}
+diff --git a/crates/geom-brep/src/pcurve_cache/projected.rs b/crates/geom-brep/src/pcurve_cache/projected.rs
+index c9232973e..55befd99e 100644
+--- a/crates/geom-brep/src/pcurve_cache/projected.rs
++++ b/crates/geom-brep/src/pcurve_cache/projected.rs
+@@ -5770,3 +5770,36 @@ mod old_formula_rows;
+ #[cfg(test)]
+ #[allow(clippy::expect_used)]
+ mod sweep_rows;
++#[cfg(test)]
++mod r1_item2 {
++    use super::*;
++    #[test]
++    fn r1_controls_do_not_move() {
++        let mut z = 0x5DEE_CE66_D1CE_4E5Bu64;
++        let mut next = || { z ^= z << 13; z ^= z >> 7; z ^= z << 17; (z >> 11) as f64 / (1u64 << 53) as f64 };
++        let (mut n, mut parts) = (0, 0);
++        for case in 0..3000usize {
++            let deg = 1 + case % 6;
++            let mut knots = vec![0.0; deg + 1];
++            let mut t = 0.0;
++            for _ in 0..(next() * 6.0) as usize { t += 0.05 + next(); knots.extend(core::iter::repeat_n(t, 1 + (next() * deg as f64) as usize)); }
++            t += 0.05 + next(); knots.extend(core::iter::repeat_n(t, deg + 1));
++            let Ok(kv) = geom_core::spline::KnotVector::clamped(knots.clone(), deg) else { continue };
++            let k = knots.len() - deg - 1;
++            let pts: Vec<_> = (0..k).map(|_| geom_core::Point2::new(next(), next())).collect();
++            let w: Vec<f64> = (0..k).map(|_| 0.1 + next()).collect();
++            let net = geom::NurbsCurve2::<f64>::new(kv, pts, w).unwrap();
++            let (x, y) = (t * next(), t * next());
++            for (a, b) in [(x.min(y), x.max(y)), (0.0, t), (knots[k / 2], (knots[k / 2] + 0.01).min(t))] {
++                let Some(range) = ParamRange::new(a, b) else { continue };
++                let h = |i: usize| { let (c, w) = (net.control()[i], net.held_weights()[i]); [c.x * w, c.y * w, w] };
++                let plain = stretches_over(net.knot_values(), range, h, false);
++                let full = net_stretches_over(net.knot_values(), range, h);
++                let bits = |v: &Option<Vec<Stretch<f64, 3>>>| v.as_ref().map(|v| v.iter().map(|s| (s.controls.iter().flatten().map(|x| x.to_bits()).collect::<Vec<_>>(), s.ends.0.to_bits(), s.ends.1.to_bits(), s.span.0.to_bits(), s.span.1.to_bits())).collect::<Vec<_>>());
++                assert_eq!(bits(&plain), bits(&full));
++                for s in full.iter().flatten() { assert_eq!(s.whole.is_some(), s.ends != s.span); parts += usize::from(s.whole.is_some()); n += 1; }
++            }
++        }
++        eprintln!("R1 stretches {n}, partial {parts}");
++    }
++}
+diff --git a/crates/geom-brep/src/pcurve_cache/rate.rs b/crates/geom-brep/src/pcurve_cache/rate.rs
+index 6699345a2..f605fc934 100644
+--- a/crates/geom-brep/src/pcurve_cache/rate.rs
++++ b/crates/geom-brep/src/pcurve_cache/rate.rs
+@@ -580,8 +580,9 @@ pub(super) fn net_rate<T: SpanLocate, const N: usize>(
+ fn stretch_rates<T: SpanLocate, const N: usize>(
+     stretch: &super::projected::Stretch<T, N>,
+ ) -> Option<Vec<[T; N]>> {
+-    let whole = stretch.whole.as_ref().unwrap_or(&stretch.controls);
+-    let (k0, k1) = stretch.span;
++    let old = crate::r1m("rate_old");
++    let whole = if old { &stretch.controls } else { stretch.whole.as_ref().unwrap_or(&stretch.controls) };
++    let (k0, k1) = if old { stretch.ends } else { stretch.span };
+     let width = k1 - k0;
+     if whole.len() < 2 || !positive(width) {
+         return None;
+@@ -591,7 +592,7 @@ fn stretch_rates<T: SpanLocate, const N: usize>(
+         .windows(2)
+         .map(|c| core::array::from_fn(|k| (c[1][k] - c[0][k]) * p / width))
+         .collect();
+-    if stretch.whole.is_none() {
++    if stretch.whole.is_none() || old || crate::r1m("rate_uncut") {
+         return Some(rates);
+     }
+     let place = |t: T| (t - k0) / width;
+diff --git a/crates/geom-brep/src/ssi/refine.rs b/crates/geom-brep/src/ssi/refine.rs
+index b1909e9f3..e079f6529 100644
+--- a/crates/geom-brep/src/ssi/refine.rs
++++ b/crates/geom-brep/src/ssi/refine.rs
+@@ -269,7 +269,7 @@ where
+ {
+     let Marched { states, end } = marched;
+     let states = fit_minimum(sys, states, ctx, band)?;
+-    let states = sampled_between(sys, states, end, ctx, band)?;
++    let states = if crate::r1m("samp_off") { states } else { sampled_between(sys, states, end, ctx, band)? };
+     refine_from(
+         sys,
+         (Marched { states, end }, fit::first_breaks(end)),
+@@ -726,7 +726,11 @@ where
+             .map(|pair| sys.point(&pair[0]).distance(sys.point(&pair[1])))
+             .collect();
+         for tip in [from, to] {
+-            let left = graded_out(&chords, tip);
++            let left = if crate::r1m("measured") { graded_out(&chords, tip).min(1) } else { graded_out(&chords, tip) };
++            if crate::r1c() && left > 0 {
++                let all: f64 = chords.iter().sum();
++                eprintln!("R1L {left} of {} share {:.4} chords {:?}", chords.len(), chords[..left].iter().sum::<f64>() / all, chords.iter().map(|c| (c * 1e7).round() / 1e7).collect::<Vec<_>>());
++            }
+             gaps[..left].fill(Gap {
+                 mid: Some(None),
+                 least: f64::INFINITY,
+@@ -738,6 +742,13 @@ where
+     }
+     loop {
+         let followed = fit::Followed::of(sys, &states, end)?;
++        if std::env::var("R1G").is_ok() {
++            let g: Vec<String> = (states.windows(2).zip(&gaps)).enumerate().map(|(i, (w, g))| {
++                let off = match halve(sys, &w[0], &w[1], ctx, band) { Halving::Settled(m) => format!("{:.3}", followed.off_in_gap(i, sys.point(&m)) / band.zero()), Halving::InBand(_) => "band".into(), _ => "-".into() };
++                format!("{}{:.1e}:{off}", if g.mid == Some(None) { "*" } else { "" }, sys.point(&w[0]).distance(sys.point(&w[1])))
++            }).collect();
++            eprintln!("R1G {} {}", g.len(), g.join(" "));
++        }
+         let mut finer = Vec::with_capacity(2 * states.len());
+         let mut next = Vec::with_capacity(2 * gaps.len());
+         for (i, (pair, mut gap)) in states.windows(2).zip(gaps).enumerate() {

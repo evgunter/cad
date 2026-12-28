@@ -1,0 +1,127 @@
+5 1e-6 none n 10 ok 6 worst 0.0234 >1 0 >.1 0
+5 1e-6 measured n 10 ok 7 worst 0.4851 >1 0 >.1 1
+5 1e-6 main n 10 ok 3 worst 0.5314 >1 0 >.1 3
+  DIFF 5 1e-6 1 0.0145|0.0145|R1F 5 1e-6 1 TIMEOUT
+  DIFF 5 1e-6 4 0.0232|0.0232|R1F 5 1e-6 4 TIMEOUT
+  DIFF 5 1e-6 6 0.0157|0.0157| section the section's components pinch where its closed form counts them (`geom_brep::NurbsSectionRead::NodeR
+  DIFF 5 1e-6 7 R1F 5 1e-6 7 TIMEOUT|0.4851|R1F 5 1e-6 7 TIMEOUT
+  largest left shares (share,left,of,seed) [(0.0625, 4, 6, 6), (0.0625, 4, 6, 6), (0.0625, 4, 6, 0), (0.0625, 4, 6, 0), (0.0625, 3, 5, 3), (0.0625, 3, 5, 3)]
+7 1e-6 none n 120 ok 55 worst 14.2199 >1 8 >.1 19
+7 1e-6 measured n 120 ok 55 worst 14.2199 >1 8 >.1 19
+7 1e-6 main n 120 ok 60 worst 17.7703 >1 21 >.1 56
+  OFF R1F 7 1e-6 10 loop slope 0.326 to 0.0617 a 2.81e-1 ok 3 branches off 2.0078 eps b2 t 0.03300 at (0.00413, 0.00130, 0.00000) each 0.688@0.9957 0.688@0.9957 2.008@0.0330 in 0.86 | measured 2.0078 main 3.0578
+  DIFF 7 1e-6 14  section the section's components pinch where its closed form counts them (`geom_brep::NurbsSectionRead::NodeR| section the section's components pinch where its closed form counts them (`geom_brep::NurbsSectionRead::NodeR|1.3938
+  DIFF 7 1e-6 21  section the section's components pinch where its closed form counts them (`geom_brep::NurbsSectionRead::NodeR| section the section's components pinch where its closed form counts them (`geom_brep::NurbsSectionRead::NodeR|0.2237
+  OFF R1F 7 1e-6 31 loop slope 1.870 to 0.0835 a 4.08e-2 ok 3 branches off 1.6165 eps b2 t 0.98419 at (0.00237, -0.00436, 0.00000) each 0.556@0.9941 0.556@0.9941 1.616@0.9842 in 0.76 | measured 1.6165 main 2.802
+  OFF R1F 7 1e-6 34 loop slope 1.240 to 0.2453 a 3.85e-2 ok 3 branches off 0.1728 eps b2 t 0.00915 at (0.00422, 0.00519, 0.00000) each 0.134@0.9945 0.134@0.9945 0.173@0.0092 in 0.57 | measured 0.1728 main 3.9189
+  OFF R1F 7 1e-6 35 loop slope 1.825 to 0.0709 a 3.93e-2 ok 3 branches off 2.7675 eps b2 t 0.01774 at (0.00226, 0.00406, 0.00000) each 0.948@0.9942 0.948@0.9942 2.768@0.0177 in 0.73 | measured 2.7675 main 6.19
+  OFF R1F 7 1e-6 40 loop slope 1.025 to 0.0982 a 5.73e-2 ok 3 branches off 2.9017 eps b2 t 0.02000 at (0.00380, 0.00382, -0.00000) each 0.966@0.9941 0.966@0.9941 2.902@0.0200 in 0.69 | measured 2.9017 main 11.1619
+  OFF R1F 7 1e-6 44 loop slope 0.985 to 0.0679 a 9.25e-2 ok 3 branches off 0.6894 eps b2 t 0.01700 at (0.00224, 0.00217, -0.00000) each 0.343@0.9972 0.343@0.9972 0.689@0.0170 in 0.81 | measured 0.6894 main 2.1027
+  OFF R1F 7 1e-6 52 loop slope 0.931 to 0.0581 a 7.46e-2 ok 3 branches off 14.2199 eps b2 t 0.03400 at (0.00388, 0.00347, -0.00000) each 0.546@0.9972 0.546@0.9972 14.220@0.0340 in 0.73 | measured 14.2199 main 17.7703
+  OFF R1F 7 1e-6 55 loop slope 0.622 to 0.0753 a 2.21e-1 ok 3 branches off 0.2008 eps b0 t 0.99711 at (-0.00282, -0.00179, 0.00000) each 0.201@0.9971 0.201@0.9971 0.155@0.9833 in 0.77 | measured 0.2008 main 0.6137
+  OFF R1F 7 1e-6 56 loop slope 1.364 to 0.0692 a 4.77e-2 ok 3 branches off 7.8139 eps b2 t 0.97467 at (0.00330, -0.00437, -0.00000) each 1.604@0.9949 1.604@0.9949 7.814@0.9747 in 0.72 | measured 7.8139 main 14.0708
+  OFF R1F 7 1e-6 61 loop slope 1.891 to 0.0745 a 7.26e-2 ok 3 branches off 0.1079 eps b2 t 0.00933 at (0.00124, 0.00232, 0.00000) each 0.099@0.9958 0.099@0.9958 0.108@0.0093 in 1.09 | measured 0.1079 main 0.8817
+  OFF R1F 7 1e-6 62 loop slope 1.069 to 0.0955 a 1.62e-1 ok 3 branches off 0.2171 eps b2 t 0.01119 at (0.00205, 0.00217, -0.00000) each 0.172@0.9972 0.172@0.9972 0.217@0.0112 in 0.87 | measured 0.2171 main 1.2627
+  OFF R1F 7 1e-6 65 loop slope 0.873 to 0.0625 a 4.09e-2 ok 3 branches off 9.4369 eps b2 t 0.03300 at (0.00407, 0.00343, -0.00000) each 3.461@0.9942 3.461@0.9942 9.437@0.0330 in 0.71 | measured 9.4369 main 15.4938
+  OFF R1F 7 1e-6 68 loop slope 0.413 to 0.0611 a 4.14e-1 ok 3 branches off 0.1374 eps b2 t 0.98200 at (0.00223, -0.00090, 0.00000) each 0.054@0.9968 0.054@0.9968 0.137@0.9820 in 1.31 | measured 0.1374 main 0.5714
+  OFF R1F 7 1e-6 76 loop slope 0.694 to 0.2714 a 1.17e-1 ok 3 branches off 0.1068 eps b2 t 0.00915 at (0.00493, 0.00339, 0.00000) each 0.020@0.8773 0.020@0.8773 0.107@0.0092 in 0.64 | measured 0.1068 main 1.6848
+  OFF R1F 7 1e-6 85 loop slope 0.682 to 0.1938 a 8.05e-2 ok 3 branches off 0.1751 eps b2 t 0.98900 at (0.00424, -0.00286, 0.00000) each 0.139@0.9937 0.139@0.9937 0.175@0.9890 in 0.62 | measured 0.1751 main 2.0484
+  OFF R1F 7 1e-6 86 loop slope 1.569 to 0.1281 a 4.12e-2 ok 3 branches off 0.7719 eps b2 t 0.01256 at (0.00294, 0.00456, 0.00000) each 0.310@0.9941 0.310@0.9941 0.772@0.0126 in 0.70 | measured 0.7719 main 2.2488
+  OFF R1F 7 1e-6 92 loop slope 1.299 to 0.0532 a 8.33e-2 ok 3 branches off 1.0893 eps b2 t 0.01733 at (0.00173, 0.00221, -0.00000) each 0.377@0.9970 0.377@0.9970 1.089@0.0173 in 0.88 | measured 1.0893 main 4.3077
+  OFF R1F 7 1e-6 98 loop slope 0.613 to 0.2505 a 1.52e-1 ok 3 branches off 0.1107 eps b2 t 0.99058 at (0.00472, -0.00287, 0.00000) each 0.020@0.9579 0.020@0.9579 0.111@0.9906 in 0.65 | measured 0.1107 main 0.356
+  DIFF 7 1e-6 101  section the section's components pinch where its closed form counts them (`geom_brep::NurbsSectionRead::NodeR| section the section's components pinch where its closed form counts them (`geom_brep::NurbsSectionRead::NodeR|6.8344
+  DIFF 7 1e-6 108  section the section's components pinch where its closed form counts them (`geom_brep::NurbsSectionRead::NodeR| section the section's components pinch where its closed form counts them (`geom_brep::NurbsSectionRead::NodeR|0.3077
+  OFF R1F 7 1e-6 111 loop slope 1.812 to 0.2123 a 4.10e-2 ok 3 branches off 0.1407 eps b2 t 0.00833 at (0.00316, 0.00569, -0.00000) each 0.077@0.9940 0.077@0.9940 0.141@0.0083 in 0.69 | measured 0.1407 main 0.4871
+  DIFF 7 1e-6 114  carry Refused(PadsMeet { pads: [0.013297623848624637, 0.013329964640332415], gap: 0.0, stop: Work })| carry Refused(PadsMeet { pads: [0.013297623848624637, 0.013329964640332415], gap: 0.0, stop: Work })|5.9623
+  largest left shares (share,left,of,seed) [(0.1302, 1, 68, 52), (0.1301, 1, 68, 52), (0.1238, 1, 51, 10), (0.1238, 1, 51, 10), (0.1213, 1, 68, 65), (0.1212, 1, 68, 65)]
+7 1e-9 none n 120 ok 69 worst 1.9598 >1 2 >.1 34
+7 1e-9 measured n 0 ok 0 worst 0 >1 0 >.1 0
+7 1e-9 main n 108 ok 56 worst 175.8554 >1 56 >.1 56
+  largest left shares (share,left,of,seed) [(0.0389, 6, 429, 62), (0.0389, 6, 429, 62), (0.0386, 5, 293, 14), (0.0386, 5, 293, 14), (0.0385, 6, 454, 85), (0.0385, 6, 454, 85)]
+8 1e-11 none n 40 ok 3 worst 4296.7511 >1 3 >.1 3
+8 1e-11 measured n 40 ok 0 worst 0 >1 0 >.1 0
+8 1e-11 main n 40 ok 3 worst 11317.0902 >1 3 >.1 3
+  DIFF 8 1e-11 19 1224.9786|R1F 8 1e-11 19 TIMEOUT|538.0311
+  OFF R1F 8 1e-11 19 cone 0.315 rod 0.0285 turn -0.562 down 0.730 ok 4 branches off 1224.9786 eps b2 t 0.99941 at (0.23747, 1.27008, -0.00005) from node 5.099e-5 each 19.805@0.0001 35.146@0.0002 1224.979@0.9994 69.160@0.9998 in 2.12 | measured None main 538.0311
+  DIFF 8 1e-11 28 262.7165|R1F 8 1e-11 28 TIMEOUT|287.9822
+  OFF R1F 8 1e-11 28 cone 0.190 rod 0.0217 turn 0.000 down 1.439 ok 2 branches off 262.7165 eps b1 t 0.00012 at (0.27730, 0.56107, -0.00004) from node 4.165e-5 each 234.270@0.9999 262.716@0.0001 in 2.59 | measured None main 287.9822
+  DIFF 8 1e-11 30 4296.7511|R1F 8 1e-11 30 TIMEOUT|11317.0902
+  OFF R1F 8 1e-11 30 cone 1.000 rod 0.4401 turn 0.000 down 0.799 ok 4 branches off 4296.7511 eps b1 t 0.00004 at (1.24418, 1.20054, 0.00002) from node 2.706e-5 each 1913.180@0.0001 4296.751@0.0000 2925.914@0.9999 2338.421@0.9999 in 5.77 | measured None main 11317.0902
+  largest left shares (share,left,of,seed) [(0.0051, 16, 102, 26), (0.0043, 12, 55, 22), (0.0041, 12, 58, 39), (0.0022, 15, 125, 18), (0.0019, 16, 226, 25), (0.0019, 15, 121, 18)]
+8 1e-6 none n 120 ok 107 worst 0.0419 >1 0 >.1 0
+8 1e-6 measured n 120 ok 107 worst 0.0354 >1 0 >.1 0
+8 1e-6 main n 120 ok 103 worst 0.9166 >1 0 >.1 61
+  DIFF 8 1e-6 8 0.0229|0.0229| carry Refused(March(CertificateEscalated { limb: Tube, cause: Indeterminate { margin: MarginDiag(Value(5.2697
+  DIFF 8 1e-6 31 0.0211|0.0211| carry Refused(March(CertificateEscalated { limb: Tube, cause: Indeterminate { margin: MarginDiag(Value(9.6463
+  DIFF 8 1e-6 75 0.0131|0.0131| carry Refused(March(CertificateEscalated { limb: Tube, cause: Indeterminate { margin: MarginDiag(Value(8.3255
+  DIFF 8 1e-6 94 0.0162|0.0162| carry Refused(March(CertificateEscalated { limb: Tube, cause: Indeterminate { margin: MarginDiag(Value(3.6773
+  largest left shares (share,left,of,seed) [(0.2212, 9, 11, 107), (0.2108, 9, 11, 31), (0.2106, 9, 11, 31), (0.1974, 9, 11, 31), (0.1823, 9, 11, 86), (0.1756, 9, 12, 39)]
+8 1e-9 none n 120 ok 111 worst 620.8757 >1 39 >.1 51
+8 1e-9 measured n 120 ok 97 worst 0.6922 >1 0 >.1 10
+8 1e-9 main n 120 ok 111 worst 392.9398 >1 111 >.1 111
+  OFF R1F 8 1e-9 1 cone 0.665 rod 0.4220 turn -0.054 down 0.894 ok 4 branches off 2.0406 eps b1 t 0.00094 at (0.70057, 1.10667, 0.00034) each 0.030@0.0000 2.041@0.0009 0.032@1.0000 0.025@1.0000 in 1.08 | measured 0.0511 main 48.7282
+  DIFF 8 1e-9 2 16.9503| carry Desync("a marched arc's end names another ray than its tube's last box's sector")|363.548
+  OFF R1F 8 1e-9 2 cone 0.957 rod 0.3346 turn 0.000 down 1.237 ok 4 branches off 16.9503 eps b3 t 0.99950 at (1.75688, 0.76331, -0.00048) each 0.054@0.0000 0.043@0.0000 0.058@1.0000 16.950@0.9995 in 0.75 | measured None main 363.548
+  OFF R1F 8 1e-9 4 cone 0.782 rod 0.0754 turn 0.000 down 1.667 ok 4 branches off 20.2295 eps b1 t 0.00051 at (1.65647, 0.33299, 0.00043) each 0.034@0.0000 20.229@0.0005 13.732@0.9995 0.033@1.0000 in 1.19 | measured 0.0414 main 22.2742
+  OFF R1F 8 1e-9 5 cone 0.446 rod 0.0114 turn 0.537 down 0.692 ok 2 branches off 0.3161 eps b1 t 0.00129 at (0.33105, 1.30792, -0.00030) each 0.069@0.9987 0.316@0.0013 in 2.19 | measured 0.0215 main 20.9828
+  OFF R1F 8 1e-9 8 cone 0.921 rod 0.1505 turn 0.000 down 1.394 ok 4 branches off 19.8187 eps b0 t 0.00033 at (1.83443, 0.60644, 0.00023) each 19.819@0.0003 7.349@0.0003 9.218@0.9997 0.038@1.0000 in 0.75 | measured 0.0503 main 127.8888
+  DIFF 8 1e-9 9 50.999| carry Desync("a marched arc's end names another ray than its tube's last box's sector")|249.372
+  OFF R1F 8 1e-9 9 cone 0.761 rod 0.1585 turn 0.467 down 1.844 ok 4 branches off 50.9990 eps b2 t 0.99965 at (1.75438, 0.15652, -0.00026) each 11.300@0.0006 31.647@0.0005 50.999@0.9996 0.058@1.0000 in 1.54 | measured None main 249.372
+  DIFF 8 1e-9 11 26.0692| carry Desync("a marched arc's end names another ray than its tube's last box's sector")|139.1998
+  OFF R1F 8 1e-9 11 cone 0.609 rod 0.4539 turn 0.426 down 1.988 ok 4 branches off 26.0692 eps b1 t 0.00021 at (1.38805, 0.01187, 0.00029) each 0.043@0.0000 26.069@0.0002 0.030@1.0000 1.277@0.9998 in 1.32 | measured None main 139.1998
+  DIFF 8 1e-9 16 32.3368| carry Desync("a marched arc's end names another ray than its tube's last box's sector")|51.3912
+  OFF R1F 8 1e-9 16 cone 0.710 rod 0.1277 turn 0.000 down 1.625 ok 4 branches off 32.3368 eps b3 t 0.99947 at (1.39643, 0.37445, -0.00042) each 0.025@0.0000 15.351@0.0005 0.021@1.0000 32.337@0.9995 in 0.98 | measured None main 51.3912
+  OFF R1F 8 1e-9 18 cone 0.722 rod 0.0785 turn 0.000 down 1.435 ok 4 branches off 142.9263 eps b3 t 0.99685 at (1.26450, 0.56450, -0.00073) each 0.071@0.0000 7.214@0.0010 0.078@1.0000 142.926@0.9968 in 0.82 | measured 0.0916 main 40.7476
+  OFF R1F 8 1e-9 21 cone 0.397 rod 0.2110 turn -0.077 down 1.919 ok 2 branches off 11.5803 eps b0 t 0.00024 at (0.80489, 0.08117, 0.00047) each 11.580@0.0002 0.018@0.0943 in 1.50 | measured 0.0176 main 102.7165
+  DIFF 8 1e-9 27 12.6477| carry Desync("a marched arc's end names another ray than its tube's last box's sector")|161.8844
+  OFF R1F 8 1e-9 27 cone 0.903 rod 0.4764 turn -0.207 down 0.935 ok 4 branches off 12.6477 eps b2 t 0.99947 at (1.18635, 1.06501, -0.00043) each 0.023@0.0000 0.035@0.0000 12.648@0.9995 10.586@0.9994 in 1.12 | measured None main 161.8844
+  OFF R1F 8 1e-9 28 cone 0.190 rod 0.0217 turn 0.000 down 1.439 ok 2 branches off 0.4203 eps b0 t 0.00154 at (0.27728, 0.56120, 0.00051) each 0.420@0.0015 0.086@0.0016 in 0.81 | measured 0.0189 main 34.6899
+  OFF R1F 8 1e-9 29 cone 0.318 rod 0.3752 turn -0.357 down 1.936 ok 4 branches off 10.6690 eps b1 t 0.00053 at (0.63750, 0.06473, 0.00041) each 3.253@0.0004 10.669@0.0005 0.015@0.9053 7.881@0.9996 in 1.53 | measured 0.0307 main 136.3236
+  DIFF 8 1e-9 30 37.678| carry Desync("a marched arc's end names another ray than its tube's last box's sector")|392.9398
+  OFF R1F 8 1e-9 30 cone 1.000 rod 0.4401 turn 0.000 down 0.799 ok 4 branches off 37.6780 eps b2 t 0.99965 at (1.24410, 1.20058, -0.00023) each 0.867@0.0007 23.470@0.0004 37.678@0.9996 12.962@0.9996 in 0.88 | measured None main 392.9398
+  OFF R1F 8 1e-9 32 cone 0.220 rod 0.0225 turn 0.000 down 1.897 ok 2 branches off 0.1758 eps b1 t 0.99871 at (0.42403, 0.10243, -0.00053) each 0.087@0.0013 0.176@0.9987 in 0.79 | measured 0.0177 main 40.6178
+  OFF R1F 8 1e-9 33 cone 0.231 rod 0.0211 turn 0.202 down 1.658 ok 2 branches off 0.3523 eps b0 t 0.99846 at (0.38916, 0.34185, 0.00057) each 0.352@0.9985 0.339@0.0013 in 1.44 | measured 0.0188 main 12.4492
+  OFF R1F 8 1e-9 38 cone 0.981 rod 0.0126 turn 0.000 down 1.829 ok 4 branches off 121.4852 eps b3 t 0.98881 at (2.73182, 0.17120, -0.00042) each 12.929@0.0107 2.461@0.0025 67.934@0.9893 121.485@0.9888 in 1.74 | measured 0.6922 main 111.0185
+  OFF R1F 8 1e-9 39 cone 0.692 rod 0.0250 turn -0.140 down 1.135 ok 4 branches off 0.1077 eps b2 t 0.99999 at (0.94024, 0.86469, -0.00000) each 0.084@0.0000 0.074@0.0000 0.108@1.0000 0.105@1.0000 in 1.18 | measured 0.1077 main 15.6135
+  DIFF 8 1e-9 41 14.2375| carry Desync("a marched arc's end names another ray than its tube's last box's sector")|36.1631
+  OFF R1F 8 1e-9 41 cone 0.644 rod 0.1229 turn -0.212 down 1.824 ok 4 branches off 14.2375 eps b2 t 0.99950 at (1.36892, 0.17629, -0.00047) each 2.327@0.0005 6.156@0.0005 14.237@0.9995 3.812@0.9995 in 1.61 | measured None main 36.1631
+  OFF R1F 8 1e-9 47 cone 0.706 rod 0.0405 turn 0.207 down 1.719 ok 4 branches off 0.1249 eps b0 t 0.00001 at (1.46563, 0.28095, 0.00000) each 0.125@0.0000 0.074@0.0000 0.085@1.0000 0.111@1.0000 in 1.08 | measured 0.1377 main 78.8121
+  OFF R1F 8 1e-9 49 cone 0.547 rod 0.1084 turn -0.162 down 1.418 ok 2 branches off 19.9217 eps b0 t 0.99973 at (0.86395, 0.58203, 0.00040) each 19.922@0.9997 9.015@0.0003 in 1.60 | measured 0.0203 main 43.6665
+  DIFF 8 1e-9 50 528.8781| carry Desync("a marched arc's end names another ray than its tube's last box's sector")|212.3753
+  OFF R1F 8 1e-9 50 cone 0.933 rod 0.3395 turn 0.000 down 1.980 ok 4 branches off 528.8781 eps b1 t 0.00137 at (2.67216, 0.02041, 0.00135) each 50.443@0.0005 528.878@0.0014 24.721@0.9995 92.755@0.9995 in 0.84 | measured None main 212.3753
+  OFF R1F 8 1e-9 51 cone 0.884 rod 0.1250 turn 0.482 down 1.401 ok 4 branches off 43.7957 eps b0 t 0.00100 at (1.70702, 0.59917, 0.00030) each 43.796@0.0010 21.279@0.0004 2.948@0.9990 9.236@0.9996 in 1.36 | measured 0.1399 main 191.2394
+  OFF R1F 8 1e-9 53 cone 0.437 rod 0.0107 turn 0.278 down 1.571 ok 2 branches off 0.1299 eps b1 t 0.00133 at (0.73418, 0.42905, -0.00048) each 0.090@0.9987 0.130@0.0013 in 2.46 | measured 0.0198 main 29.5352
+  OFF R1F 8 1e-9 57 cone 0.831 rod 0.0971 turn -0.061 down 0.766 ok 4 branches off 9.4332 eps b2 t 0.99958 at (0.83940, 1.23437, -0.00016) each 6.495@0.0004 7.005@0.0004 9.433@0.9996 3.926@0.9996 in 1.06 | measured 0.0523 main 259.8465
+  OFF R1F 8 1e-9 59 cone 0.685 rod 0.4793 turn 0.500 down 1.190 ok 4 branches off 34.2814 eps b1 t 0.00046 at (0.97183, 0.80958, 0.00050) each 0.026@0.0000 34.281@0.0005 31.551@0.9996 33.498@0.9995 in 1.39 | measured 0.0355 main 341.6783
+  OFF R1F 8 1e-9 66 cone 0.525 rod 0.1001 turn 0.000 down 1.400 ok 4 branches off 7.4546 eps b2 t 0.99908 at (0.81024, 0.60007, -0.00026) each 0.041@0.0000 0.024@0.0000 7.455@0.9991 0.029@1.0000 in 0.74 | measured 0.0411 main 86.0386
+  DIFF 8 1e-9 67 326.553| carry Desync("a marched arc's end names another ray than its tube's last box's sector")|151.5866
+  OFF R1F 8 1e-9 67 cone 0.933 rod 0.1417 turn 0.556 down 1.905 ok 4 branches off 326.5530 eps b0 t 0.00386 at (2.57052, 0.09468, 0.00126) each 326.553@0.0039 23.200@0.0004 83.882@0.9991 21.250@0.9968 in 1.74 | measured None main 151.5866
+  OFF R1F 8 1e-9 70 cone 0.832 rod 0.4030 turn 0.000 down 0.574 ok 4 branches off 7.8812 eps b1 t 0.00041 at (0.63039, 1.42593, 0.00018) each 7.746@0.0004 7.881@0.0004 1.591@0.9996 7.191@0.9996 in 1.13 | measured 0.0248 main 167.3655
+  OFF R1F 8 1e-9 75 cone 0.796 rod 0.0431 turn -0.299 down 1.531 ok 4 branches off 0.1287 eps b3 t 0.99999 at (1.56549, 0.46879, -0.00000) each 0.081@0.0000 0.091@0.0000 0.084@1.0000 0.129@1.0000 in 1.60 | measured 0.1247 main 83.8568
+  DIFF 8 1e-9 79 80.1947| carry Desync("a marched arc's end names another ray than its tube's last box's sector")|150.2566
+  OFF R1F 8 1e-9 79 cone 0.924 rod 0.4206 turn -0.352 down 1.990 ok 4 branches off 80.1947 eps b2 t 0.99978 at (2.63244, 0.01045, -0.00028) each 5.055@0.0002 44.961@0.0005 80.195@0.9998 56.337@0.9995 in 1.21 | measured None main 150.2566
+  OFF R1F 8 1e-9 80 cone 0.672 rod 0.3255 turn 0.000 down 1.147 ok 4 branches off 27.9815 eps b2 t 0.99961 at (0.91182, 0.85342, -0.00020) each 21.534@0.0004 0.045@0.0000 27.981@0.9996 0.031@1.0000 in 0.91 | measured 0.0448 main 325.8415
+  OFF R1F 8 1e-9 81 cone 0.737 rod 0.2927 turn 0.182 down 0.696 ok 4 branches off 8.7702 eps b1 t 0.00089 at (0.63156, 1.30410, 0.00029) each 6.630@0.0010 8.770@0.0009 3.684@0.9990 7.533@0.9991 in 1.19 | measured 0.0469 main 110.6722
+  OFF R1F 8 1e-9 83 cone 0.777 rod 0.2861 turn -0.253 down 1.489 ok 4 branches off 12.3719 eps b0 t 0.00051 at (1.46469, 0.51133, 0.00044) each 12.372@0.0005 9.583@0.0003 0.042@1.0000 0.029@1.0000 in 1.19 | measured 0.044 main 116.9459
+  DIFF 8 1e-9 84 17.5616| carry Desync("a marched arc's end names another ray than its tube's last box's sector")|112.093
+  OFF R1F 8 1e-9 84 cone 0.560 rod 0.3659 turn 0.000 down 1.349 ok 4 branches off 17.5616 eps b2 t 0.99963 at (0.84572, 0.65077, -0.00022) each 2.304@0.0007 1.237@0.0007 17.562@0.9996 0.019@1.0000 in 1.01 | measured None main 112.093
+  OFF R1F 8 1e-9 86 cone 0.721 rod 0.0135 turn 0.000 down 1.129 ok 4 branches off 0.1135 eps b3 t 0.99999 at (0.99221, 0.87141, -0.00000) each 0.091@0.0000 0.076@0.0000 0.075@1.0000 0.113@1.0000 in 0.75 | measured 0.0924 main 46.9111
+  OFF R1F 8 1e-9 88 cone 0.732 rod 0.1344 turn 0.000 down 1.646 ok 4 branches off 34.2088 eps b0 t 0.00053 at (1.47849, 0.35413, 0.00043) each 34.209@0.0005 0.023@0.0000 13.835@0.9995 0.026@1.0000 in 0.99 | measured 0.0224 main 67.5643
+  OFF R1F 8 1e-9 89 cone 0.796 rod 0.0497 turn -0.136 down 1.380 ok 2 branches off 8.0229 eps b1 t 0.99983 at (1.41109, 0.61976, -0.00023) each 0.020@0.5217 8.023@0.9998 in 2.08 | measured 0.0274 main 26.3062
+  OFF R1F 8 1e-9 91 cone 0.524 rod 0.4457 turn -0.174 down 1.451 ok 4 branches off 38.4157 eps b1 t 0.00045 at (0.83881, 0.54927, 0.00055) each 0.017@0.5943 38.416@0.0004 0.019@1.0000 0.017@0.0032 in 1.51 | measured 0.031 main 228.3342
+  OFF R1F 8 1e-9 93 cone 1.027 rod 0.1385 turn -0.074 down 1.685 ok 4 branches off 620.8757 eps b2 t 0.99863 at (2.78615, 0.31470, -0.00115) each 8.446@0.0005 96.588@0.0005 620.876@0.9986 2.250@0.9995 in 1.22 | measured 0.1184 main 154.1465
+  OFF R1F 8 1e-9 94 cone 1.027 rod 0.0231 turn 0.000 down 0.682 ok 4 branches off 0.1316 eps b2 t 0.99999 at (1.12852, 1.31822, -0.00000) each 0.125@0.0000 0.107@0.0000 0.132@1.0000 0.125@1.0000 in 0.77 | measured 0.1266 main 49.1858
+  OFF R1F 8 1e-9 97 cone 0.697 rod 0.0827 turn -0.372 down 1.340 ok 4 branches off 18.4423 eps b1 t 0.00037 at (1.12165, 0.66035, 0.00022) each 0.019@0.0000 18.442@0.0004 0.245@0.9993 4.677@0.9996 in 1.47 | measured 0.0196 main 101.1392
+  DIFF 8 1e-9 100 21.7504| carry Desync("a marched arc's end names another ray than its tube's last box's sector")|212.0001
+  OFF R1F 8 1e-9 100 cone 0.610 rod 0.3916 turn 0.000 down 1.721 ok 4 branches off 21.7504 eps b3 t 0.99944 at (1.20419, 0.27869, -0.00043) each 10.161@0.0006 0.033@0.0000 0.024@1.0000 21.750@0.9994 in 0.94 | measured None main 212.0001
+  OFF R1F 8 1e-9 101 cone 0.940 rod 0.0230 turn 0.414 down 1.578 ok 2 branches off 136.4455 eps b0 t 0.99900 at (2.15935, 0.42185, 0.00127) each 136.446@0.9990 0.026@0.4773 in 4.18 | measured 0.0257 main 98.6377
+  OFF R1F 8 1e-9 107 cone 0.909 rod 0.0307 turn 0.426 down 1.210 ok 4 branches off 0.1278 eps b1 t 0.00001 at (1.55416, 0.79038, 0.00000) each 0.103@0.0000 0.128@0.0000 0.088@1.0000 0.093@1.0000 in 1.85 | measured 0.1143 main 158.1556
+  OFF R1F 8 1e-9 109 cone 0.702 rod 0.0452 turn 0.348 down 1.149 ok 2 branches off 10.8826 eps b1 t 0.00021 at (0.97280, 0.85072, -0.00019) each 0.028@0.5213 10.883@0.0002 in 2.61 | measured 0.0279 main 61.0899
+  OFF R1F 8 1e-9 111 cone 0.830 rod 0.0134 turn -0.262 down 1.322 ok 4 branches off 103.2057 eps b0 t 0.01220 at (1.44653, 0.67809, 0.00048) each 103.206@0.0122 51.766@0.0100 0.179@1.0000 1.434@0.9970 in 2.20 | measured 0.3434 main 150.4856
+  DIFF 8 1e-9 113 37.849| carry Desync("a marched arc's end names another ray than its tube's last box's sector")|116.8492
+  OFF R1F 8 1e-9 113 cone 0.984 rod 0.1367 turn -0.249 down 1.651 ok 4 branches off 37.8490 eps b3 t 0.99967 at (2.48387, 0.34877, -0.00025) each 0.946@0.0005 6.877@0.0006 12.138@0.9995 37.849@0.9997 in 1.28 | measured None main 116.8492
+  OFF R1F 8 1e-9 114 cone 0.976 rod 0.0109 turn 0.000 down 1.663 ok 4 branches off 0.4672 eps b3 t 0.99999 at (2.45890, 0.33744, -0.00000) each 0.374@0.0000 0.438@0.0000 0.402@1.0000 0.467@1.0000 in 0.69 | measured 0.4158 main 133.7498
+  OFF R1F 8 1e-9 115 cone 0.559 rod 0.1266 turn 0.070 down 0.919 ok 4 branches off 3.9166 eps b3 t 0.99958 at (0.57454, 1.08068, -0.00015) each 0.017@0.0000 0.016@0.3770 0.021@1.0000 3.917@0.9996 in 1.07 | measured 0.0348 main 45.5471
+  DIFF 8 1e-9 116 206.1344| carry Desync("a marched arc's end names another ray than its tube's last box's sector")|170.0025
+  OFF R1F 8 1e-9 116 cone 0.955 rod 0.1986 turn 0.000 down 1.449 ok 4 branches off 206.1344 eps b0 t 0.00167 at (2.04704, 0.55129, 0.00118) each 206.134@0.0017 0.061@0.0000 34.143@0.9997 0.049@1.0000 in 0.75 | measured None main 170.0025
+  largest left shares (share,left,of,seed) [(0.1227, 15, 19, 119), (0.0955, 14, 17, 114), (0.0864, 14, 17, 114), (0.0793, 13, 16, 114), (0.0655, 14, 18, 38), (0.0648, 14, 18, 38)]
