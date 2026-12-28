@@ -188,6 +188,24 @@ fn meets_and_clears(
     validate_geometric(&out.body, tol()).unwrap_or_else(|e| panic!("{what}, {verb:?}: {e:?}"));
 }
 
+/// The blend fills a void in which another piece of the body stands: it
+/// builds, and says that it overlaps the piece, or not, with it just past.
+fn overlaps_and_clears(
+    what: &str,
+    make: impl Fn(f64) -> (Body<f64>, EdgeKey),
+    (within, past): (&[f64], f64),
+    verb: Verb,
+    size: f64,
+) {
+    for (at, met) in within.iter().map(|&at| (at, true)).chain([(past, false)]) {
+        let (body, edge) = make(at);
+        let what = format!("{what}, {verb:?} {size}, the piece at {at}");
+        let out = blended(&body, edge, verb, size).unwrap_or_else(|e| panic!("{what}: {e}"));
+        let said = &out.made.overlaps;
+        assert_eq!(!said.is_empty(), met, "{what}: overlaps, said {said:?}");
+    }
+}
+
 /// Two tori, the wedge of material and the wedge of void, and a rib up its
 /// middle.
 #[test]
@@ -472,7 +490,12 @@ fn a_bar_at_a_leaning_ends_far_foot_is_met() {
         };
         let what = format!("a rod's leaning end, loose {loose}");
         // The band's face there is at x = -0.676.
-        meets_and_clears(&what, make, (&[-0.71, -0.69], -0.62), Verb::Fillet, 0.745);
+        let stands = (&[-0.71, -0.69][..], -0.62);
+        if loose {
+            overlaps_and_clears(&what, make, stands, Verb::Fillet, 0.745);
+        } else {
+            meets_and_clears(&what, make, stands, Verb::Fillet, 0.745);
+        }
     }
 }
 

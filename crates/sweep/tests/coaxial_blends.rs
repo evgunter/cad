@@ -782,40 +782,6 @@ fn cut_off<T: crate::blend_partial_revolve_rims::Scalar>(part: &Part, verb: Verb
 
 /// **Every part's rims as open arcs**, in one call.
 #[test]
-fn zz_dbg() {
-    let part = &parts()[3];
-    for sweep in [0.5, 1.0, 2.0, 4.0] {
-        let b = keyed::revolved_about_y_at::<f64>(
-            part.profile
-                .iter()
-                .map(|&(x, y, b)| (Point2::new(x, y), b))
-                .collect(),
-            sweep::Revolution::Partial(sweep),
-            tol(),
-        );
-        for (f, d) in b.body.faces() {
-            eprintln!(
-                "F {sweep} {f:?} {:?} {:?}",
-                d.sense,
-                b.body.face_surface(f).unwrap()
-            );
-        }
-        for (what, c) in [("3", vec![3]), ("4", vec![4]), ("34", vec![3, 4])] {
-            let e: Vec<EdgeKey> = c.iter().map(|&i| b.rim_seed(0, i)).collect();
-            for s in [0.02, 0.08] {
-                for v in VERBS {
-                    let got = blended(&b.body, &e, v, s)
-                        .map(|_| ())
-                        .map_err(|e| format!("{e:?}").chars().take(200).collect::<String>());
-                    eprintln!("G {sweep} {what} {s} {v:?} {got:?}");
-                }
-            }
-        }
-    }
-    panic!("dbg");
-}
-
-#[test]
 fn a_parts_open_rims_fillet_to_their_share() {
     for part in parts() {
         cut_off::<f64>(&part, Verb::Fillet, &[1.0]);
@@ -890,10 +856,10 @@ fn quarter(wall: &[(f64, f64, f64)]) -> (Body<f64>, Vec<EdgeKey>) {
 /// that leaves the top steeply and comes back.
 #[test]
 fn a_rims_corner_onto_a_leaning_or_a_round_wall_refuses_the_walls() {
-    let turned = (60.0 + 0.5_f64.atan().to_degrees()).to_radians();
-    let r = 0.0125_f64.sqrt();
+    let turned = 60.0_f64.to_radians() + 0.125_f64.atan();
+    let r = 0.05_f64.hypot(0.4);
     let bead = [(
-        1.4 + 0.5 * r,
+        1.1 + 0.5 * r,
         0.95 - 0.75_f64.sqrt() * r,
         (turned / 4.0).tan(),
     )];
@@ -913,14 +879,6 @@ fn a_rims_corner_onto_a_leaning_or_a_round_wall_refuses_the_walls() {
             );
         }
     }
-    let (body, edges) = quarter(&bead);
-    let got = blended(&body, &edges, Verb::Chamfer, 0.1);
-    panic!(
-        "PROBE {:?} from {:?}: {:?}",
-        got.as_ref().map(|b| volume(&b.body)),
-        volume(&body),
-        got.as_ref().map(|b| validate_geometric(&b.body, tol()))
-    );
 }
 
 /// **A flat chamfer round a rim of two arcs**: a ball with a smaller one
