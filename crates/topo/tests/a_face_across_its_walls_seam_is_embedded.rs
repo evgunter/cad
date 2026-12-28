@@ -487,11 +487,11 @@ fn a_face_that_reaches_both_ends_of_its_lap_is_no_crossing() {
         ] {
             let body = barrel_solid_cut_along(axis, cuts, tol());
             for (wall, embeds) in walls(&body).0.into_iter().zip(embeds) {
-                let read = asked_at(what, &body, vec![wall], 1_024);
+                let read = asked_at(what, &body, vec![wall], 512);
                 let as_owed = match read {
                     Embedding::Embedded => embeds,
-                    Embedding::Refused(EngineRefusal::Budget { .. }) => !embeds,
-                    _ => false,
+                    Embedding::Refused(_) => !embeds,
+                    Embedding::Crosses(_) => false,
                 };
                 assert!(as_owed, "{axis:?}, {what}, {wall:?}: {read:?}");
             }

@@ -27,6 +27,8 @@ into two faces by two lines of its chart, `(u, z)` from `z = 0` to `z = 1`. Tier
 | `(0.3, 0) → (0, 0.35) → (0.3, 1)` and `(0.7, 0) → (1, 0.65) → (0.7, 1)` | refused | `Embedded` |
 | `(0.05, 0) → (0.3, 1)` and `(0.7, 0) → (0.95, 1)` | `Embedded` | `Embedded` |
 
+At ε 1e-6 the first cut's face is refused as a `Sliver` at `SelfGap` instead.
+
 The row is `a_face_that_reaches_both_ends_of_its_lap_is_no_crossing`
 (`crates/topo/tests/a_face_across_its_walls_seam_is_embedded.rs`).
 
