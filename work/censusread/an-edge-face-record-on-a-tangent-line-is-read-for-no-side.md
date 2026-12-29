@@ -5,7 +5,7 @@ title: The gate reads no side at an edge-face record that only the line two face
 status: open
 opened: 2026-12-29
 priority: P2
-cost: S
+cost: E
 refs: [the-gate-reads-no-side-where-an-edge-touches-another-solids-face]
 ---
 
