@@ -3584,6 +3584,20 @@ Flagged, NOT fixed here (dispositions):
   `decide_flagged` site; `LEDGER_FLAGGED_SITES` does not move. Row, in
   `profile/tests/round_leg.rs`: `a_choice_and_its_replay_log_alike`.
 
+- **F104** (added by EMBEDGATE's shared-row fact) `geom-brep/src/off_by.rs`
+  `image_off`: a projected image's envelope read again at `Interval`, from the
+  brackets of what is stored, for how far the image lies from its edge's
+  carrier.
+
+  **Kind: answer.** The row was certified at the body's own scalar, and that
+  verdict stands on the record. What this reading hands on is a bound that
+  encloses the distance over the whole span, so it holds at every member. A
+  reading that refuses, or bounds nothing, hands on a pass, as a row that was
+  never read does, and its edge keeps no fact.
+
+  **Carried as `k_stats::Sealed::dropped_under("F104")`.** Not a
+  `decide_flagged` site; `LEDGER_FLAGGED_SITES` does not move.
+
 **Every `props/curved.rs` row above is cited BY TARGET NAME, not by
 line** (S176(a)). The line numbers they carried were written against a
 2026-08 tree and had already rotted at #877's merge base; #877 moved
