@@ -232,8 +232,10 @@ pub(crate) fn arms_along<T: geom_core::Decide>(
 
 /// **The sharpest that an analytic face bends across an edge on `carrier`
 /// over `span`**, from above: a cylinder's bend there ([`across_a_cylinder`]),
-/// a torus's beside a conic ([`across_a_tubes_rim`]), and any other face's any
-/// way: [`arms_along`]'s arm is the face's
+/// an elliptic one's with its section's own over the span
+/// ([`section_radius_along`]), a cone's beside a circle
+/// ([`across_a_cones_rim`]), a torus's beside a conic
+/// ([`across_a_tubes_rim`]), and any other face's any way: [`arms_along`]'s arm is the face's
 /// own length scale, which a torus bends more sharply than beside its hole.
 /// `None` for a plane, and for a face that no reading here bounds, whose arm
 /// is not read either.
@@ -249,7 +251,9 @@ pub(crate) fn sharpest_bend_along<T: geom_core::Decide>(
 ) -> Option<T> {
     let radius = match s {
         Surface::Plane { .. } => return None,
-        Surface::EllipticCylinder { section, .. } => section.sharpest(),
+        Surface::EllipticCylinder { frame, section } => {
+            section_radius_along((frame, *section), carrier, span)
+        }
         Surface::Torus { frame, .. } | Surface::Spindle { frame, .. } => {
             let (major, minor) = s.revolved_radii();
             let (lo, hi) = crate::contact::parallel_radii_along(
@@ -270,10 +274,60 @@ pub(crate) fn sharpest_bend_along<T: geom_core::Decide>(
         _ => arms_along(s, carrier, span)?.0.length(),
     };
     let across = match s {
-        Surface::Cylinder { frame, .. } => across_a_cylinder(frame.axis(), carrier),
+        Surface::Cylinder { frame, .. } | Surface::EllipticCylinder { frame, .. } => {
+            across_a_cylinder(frame.axis(), carrier)
+        }
+        Surface::Cone(cone) => across_a_cones_rim(cone, carrier),
         _ => T::one(),
     };
     Some(across / radius)
+}
+
+/// **The least radius of curvature of an elliptic cylinder's section along
+/// `carrier` over `span`**, from below: `a²b²·(x²/a⁴ + y²/b⁴)^{3/2}` at the
+/// section's `(x, y)`, each read no farther from its axis than the carrier's
+/// cover comes, and no less than the section's sharpest.
+fn section_radius_along<T: geom_core::Decide>(
+    (frame, section): (&geom::Frame<T>, geom::SectionAxes<T>),
+    carrier: &Curve3<T>,
+    (t0, t1): (T, T),
+) -> T {
+    let sharpest = section.sharpest();
+    let Ok(cover) = carrier.cover_over(geom::cover::ParamWindow::new(t0, t1)) else {
+        return sharpest;
+    };
+    let (a, b) = (section.semi_u(), section.semi_v());
+    let off = |dir: geom_core::Vec3<T>| {
+        let (lo, hi) = cover.range_along(frame.origin(), dir);
+        lo.max(-hi).max(T::zero())
+    };
+    let (x, y) = (off(frame.u_ref()), off(frame.v_ref()));
+    let slope2 = (x / a.powi(2)).powi(2) + (y / b.powi(2)).powi(2);
+    let here = (a * b).powi(2) * slope2 * slope2.sqrt();
+    sharpest.max(here)
+}
+
+/// **The most of a cone's bend that falls across a circle on it**: its rulings
+/// do not bend, so where the edge leans `c` off the parallel through its point
+/// the direction square to it bends by `c²` of the parallel's. `1` for any
+/// other carrier.
+///
+/// The edge and the parallel are square to the ways out from the circle's
+/// centre and from the axis, in planes whose normals stand `|n ∓ a|` apart. The
+/// ways out are the radius and it less the step from the centre to the point's
+/// foot on the axis, which is no more than the centre's distance `d` from the
+/// axis and `r·|n ∓ a|` along it. So `c ≤ 3|n ∓ a| + 2d/r`, and a parallel is
+/// charged none.
+fn across_a_cones_rim<T: Real>(cone: &geom::Cone<T>, carrier: &Curve3<T>) -> T {
+    let Curve3::Circle(circle) = carrier else {
+        return T::one();
+    };
+    let (n, a) = (circle.axis(), cone.axis());
+    let centre = geom::Conic::center(circle);
+    let apart = (n - a).norm().min((n + a).norm());
+    let off = (centre - cone.held_point()).cross(a).norm();
+    let lean = T::integer(3) * apart + T::integer(2) * off / circle.radius();
+    lean.min(T::one()).powi(2)
 }
 
 /// **How a torus or a spindle bends across a conic on it, no more**: `κ_par +
@@ -473,6 +527,43 @@ mod tests {
     use geom_core::scalar_map::Included as _;
     use geom_core::test_support::RawEnds as _;
     use geom_core::{Interval, Lever, Point3, Real, Vec3};
+
+    /// **A wall's bend across its rim is read where the rim is**: an elliptic
+    /// cylinder flat as `0.5` by `0.025` cut across its axis at a slant bends
+    /// by its sharpest at the end of the long axis and by a hundredth of it a
+    /// radian on, and a cone does not bend across its parallel, nor
+    /// by more than the whole across a circle that is none.
+    ///
+    /// Red if either is read at the face's own length scale.
+    #[test]
+    fn a_wall_bends_across_its_rim_by_what_it_does_there() {
+        use geom_core::Size;
+        let size = Size::fixture;
+        let tol = geom_core::Tol::witness();
+        let (lean, up): (f64, _) = (0.05, Vec3::unit_z());
+        let axis = Vec3::new(1.0, 0.0, lean).normalize();
+        let wall = geom::Surface::EllipticCylinder {
+            frame: geom::Frame::new(Point3::origin(), axis, Vec3::new(0.0, 1.0, 0.0)),
+            section: geom::SectionAxes::fixture(0.5, 0.5 * lean / lean.hypot(1.0), tol),
+        };
+        let rim = Curve3::circle(Point3::origin(), up, size(0.5), Vec3::new(0.0, 1.0, 0.0));
+        let bend = |t: f64| super::sharpest_bend_along(&wall, &rim, (t, t + 0.01)).unwrap();
+        let sharpest = 0.5 / (0.5 * lean / lean.hypot(1.0)).powi(2);
+        assert!(bend(0.0) <= sharpest * 1.001, "{} {sharpest}", bend(0.0));
+        assert!(bend(0.0) > 0.9 * sharpest, "{} {sharpest}", bend(0.0));
+        assert!(bend(1.0) < sharpest / 100.0, "{}", bend(1.0));
+
+        let cone = geom::Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(Point3::origin(), up, Vec3::unit_x()),
+            geom::ConeSlope::fixture(1.0),
+        ));
+        let on = |x: f64| {
+            let circle = Curve3::circle(Point3::new(x, 0.0, 1.0), up, size(1.0), Vec3::unit_x());
+            super::sharpest_bend_along(&cone, &circle, (0.0, 0.1)).unwrap()
+        };
+        assert!(on(0.0) < 1e-20, "{}", on(0.0));
+        assert!(on(0.9) > 0.5, "{}", on(0.9));
+    }
 
     /// **A spheroid's arms over a run hold its arm at every point of it**:
     /// along the chords of a flat and of a long one, which its arm rises
