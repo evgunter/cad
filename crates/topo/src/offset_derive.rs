@@ -179,17 +179,20 @@ pub enum SectionVerdict {
 impl SectionVerdict {
     /// **What this refusal is to a ladder**, an edge's or a corner's path's:
     /// a march or an image that reached a cap of the kernel's is still open; a
-    /// size past its range and a sweep out of cells take the inner refusal's
-    /// own standing (DESIGN `[sizes]` Q6); every other mixes classes.
+    /// size past its range (DESIGN `[sizes]` Q6), a sweep out of cells and a
+    /// cone's apex in band take the inner refusal's own standing; every
+    /// other mixes classes.
     pub(crate) fn refusal(&self) -> Result<geom_core::ladder::Refusal, geom_core::ladder::Aborts> {
         use geom_brep::SectionError;
         match self {
             Self::Ssi(e) | Self::FromMiddle(e) if e.ran_out().is_some() => {
                 Ok(geom_core::ladder::Refusal::Unsettled)
             }
-            Self::Closed(refused @ (SectionError::Size { .. } | SectionError::Spent(_))) => {
-                refused.refusal()
-            }
+            Self::Closed(
+                refused @ (SectionError::Size { .. }
+                | SectionError::Spent(_)
+                | SectionError::ApexStandOff(_)),
+            ) => refused.refusal(),
             Self::Closed(_)
             | Self::Ssi(_)
             | Self::FromMiddle(_)

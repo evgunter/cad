@@ -768,12 +768,20 @@ pub enum ReplaceFaceError<T: Real> {
     /// surface is not carried onto itself by the move, so nothing else
     /// stands in for it.
     ///
+    /// Or, at the axial door, both surfaces moved, and how far their one
+    /// section starts from a cone's apex is in band
+    /// (`SectionError::ApexStandOff`). That is a reading of the pair, over
+    /// all of the edges between them.
+    ///
     /// Standing ([`Self::refusal`]): a closed-form section's size refusal
     /// (`SectionError::Size`) takes its own standing, a limit past the
-    /// range (DESIGN `[sizes]` Q6) and an abort at zero or below;
+    /// range (DESIGN `[sizes]` Q6) and an abort at zero or below; an apex
+    /// in band is kept by its margin;
     /// otherwise a payload that mixes classes: aborts until it is split.
     EdgeSection {
-        /// The edge whose section was refused.
+        /// The edge whose section was refused. Where one section is read
+        /// for a pair, an edge that stands for the pair: read alone it may
+        /// be decided.
         edge: EdgeKey,
         /// The replaced face's new surface kind.
         kind: SurfaceKind,
@@ -1659,6 +1667,22 @@ impl<T: Real> ReplaceFaceError<T> {
                 "two edges move one corner of the face to points {gap} apart, so the \
                  corner has no one place to go. {NOT_YET_ENDING}",
                 gap = geom_core::prose::computed(gap, geom_core::Dimension::Length)
+            ),
+            Self::EdgeSection {
+                kind,
+                other_kind,
+                verdict:
+                    crate::offset_derive::SectionVerdict::Closed(
+                        undecided @ geom_brep::SectionError::ApexStandOff(_),
+                    ),
+                ..
+            } => write!(
+                f,
+                "which curve the offset {} face meets a {} face in is undecided over the \
+                 edges between them: {}",
+                kind.adjective(),
+                other_kind.adjective(),
+                read_at(undecided, at)
             ),
             Self::EdgeSection {
                 kind,
