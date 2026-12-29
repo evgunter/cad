@@ -2314,6 +2314,12 @@ impl AskedReading {
         }
     }
 
+    /// A vertex of a cut sphere face's boundary, in band of a pole of its
+    /// chart as the cut is closed (`slit::at_a_pole`).
+    pub(super) const fn of_cut_at_a_pole(diag: Indeterminate) -> Self {
+        Self::cut_in(diag)
+    }
+
     /// A hole of a sphere face, its side of the cut read in band
     /// ([`crate::chord_join::ChordJoiner::home_after_cut`]). `None` for every
     /// refusal with no reading.

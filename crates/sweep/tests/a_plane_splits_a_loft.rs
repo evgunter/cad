@@ -571,9 +571,8 @@ fn two_frusta_cut_across_along_and_at_their_ring_are_two_halves() {
 ///
 /// Where both leave it to one side with the material round them, a waist's
 /// ring, the plane cuts, and that side is two solids that touch along the
-/// ring, as a prism over the same outline is. *Not yet*: a block that takes
-/// the same side refuses
-/// (`work/sectarms/a-boolean-with-a-spline-edge-in-the-others-face-reads-no-normal.md`).
+/// ring, as a prism over the same outline is, and as a block that takes the
+/// same side leaves (`a_spline_edge_lying_in_a_face.rs`).
 #[test]
 fn a_plane_holding_a_ring_edge_cuts_or_only_touches() {
     let x = Vec3::new(1.0, 0.0, 0.0);
