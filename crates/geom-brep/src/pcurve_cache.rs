@@ -14595,7 +14595,8 @@ crate::ended_by_write!(IsoFamilyRefusal);
 /// the mint's own structure. The span is the edge's: a sheet's meridian
 /// circle leaves the sheet past its apexes, so only the part an edge holds
 /// is on it, and a line's ruling reading is metered over it. `None` for a
-/// planar chart, a spiric carrier, and an image on no family (a cylinder's
+/// planar chart, a spiric carrier, a spline one whose image is the projected
+/// one, and an image on no family (a cylinder's
 /// oblique section or a line shown off its rulings, a cone's tilted
 /// section or a line shown off its generators, a torus's Villarceau
 /// circle).
@@ -14612,7 +14613,13 @@ pub fn chart_iso_family<T: Decide>(
     surface: &Surface<T>,
     band: Band,
 ) -> Result<Option<IsoReading>, IsoFamilyRefusal> {
-    if matches!(carrier, Curve3::Spiric { .. }) {
+    let on_no_family = match carrier {
+        Curve3::Spiric { .. } => true,
+        // Its image is the projected one, where the pair has that lane.
+        Curve3::Nurbs(_) | Curve3::Periodic(_) => projected::has_lane(carrier, surface),
+        Curve3::Line(_) | Curve3::Circle(_) | Curve3::Ellipse(_) => false,
+    };
+    if on_no_family {
         return Ok(None);
     }
     let place = Placement::over((t0, t1), carrier, surface);

@@ -32,3 +32,12 @@ refusal leaves as an image that did not derive.
 With an answer of `None` the two pieces would finish as two edges and would not
 join, though they hold one statement of one carrier. Joining them on that
 statement is the other cure.
+
+## 2026-12-29: `None` for a spline, on `splice/junction-end-on-a-spiric`
+
+`chart_iso_family` answers `None` for a spline whose image is the projected one. An
+elbow notched on one side of its bend met this at its union: the fitted edge that the
+notch's plane leaves on the torus is split at a vertex of the result. The union builds
+now, at the right volume, with the two pieces as two edges, and so passes tier 3. **Left
+here:** the pieces hold one statement of one carrier and do not join. The pin above was
+not run.

@@ -3731,7 +3731,7 @@ fn junction_window<T: Decide + crate::props::AtRestPolicy>(
 /// **Whether an edge of the target face leaving the end holds the
 /// target's own side of the rim within the spread**: one of its ends
 /// decided at the end (`ReduceUnraisedRead::JunctionBoundaryAtEnd`); out to arc
-/// `NEAR_PIECE·σ`, by its carrier's top speed and bend, the side margin
+/// `NEAR_PIECE·σ`, by its carrier's top speed and its bend there, the side margin
 /// read with its departure toward the target (`JunctionRead::Side`, under
 /// its premises); past that, its carrier's distance floor clearing `σ`
 /// (`ReduceUnraisedRead::JunctionBoundaryClear`).
@@ -3758,28 +3758,36 @@ fn leaves_on_its_side<T: Decide>(
     } else {
         return false;
     };
-    let Some(speed) = geom::carrier_speed::speed_hi(carrier) else {
+    // Every kind's, a spline's proved at each scalar: a plane's cut of a torus
+    // that misses its hole is a fitted one.
+    let Some(speed) = geom::carrier_speed::ProvedSpeed::of(carrier) else {
         return false;
     };
-    let bend = geom::carrier_speed::curvature_hi(carrier);
     let toward = if forward { T::one() } else { -T::one() };
     let near = spread * T::from_f64(NEAR_PIECE);
+    let split = t_end + toward * near / speed.sup().get();
+    let bend =
+        geom::carrier_speed::curvature_hi_over(carrier, (t_end.min(split), t_end.max(split)));
     let reach = geom_brep::one_sheet_radius(q.surface, p, near);
     let (_, d) = carrier.ders1(t_end);
     let into = -(d * toward).normalize().dot(conormal);
     let held = junction_side_premises(near, rim.radius(), reach)
         && junction_side(into, bend, rim.radius(), near, band) == Ok(Sign::Positive);
-    let split = t_end + toward * near / speed;
-    let rest_left = geom_core::k_stats::prove(
-        ReduceUnraisedRead::JunctionBoundarySplit,
-        Margin::sign_of((t_far - split) * toward),
-    ) == Ok(Sign::Positive);
+    // Proved, and not what is left where a rest is not proved: a speed with no
+    // finite bound puts `split` nowhere.
+    let none_left = matches!(
+        geom_core::k_stats::prove(
+            ReduceUnraisedRead::JunctionBoundarySplit,
+            Margin::sign_of((t_far - split) * toward),
+        ),
+        Ok(Sign::Zero | Sign::Negative)
+    );
     let rest = if forward {
         (split, t_far)
     } else {
         (t_far, split)
     };
-    held && (!rest_left
+    held && (none_left
         || super::carrier_touch::arc_clear_of_ball(carrier, rest, p, spread, band) == Some(true))
 }
 
