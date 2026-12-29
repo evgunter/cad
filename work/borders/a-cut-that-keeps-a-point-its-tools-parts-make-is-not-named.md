@@ -2,11 +2,12 @@
 id: a-cut-that-keeps-a-point-its-tools-parts-make-is-not-named
 kind: issue
 title: A cut whose tool's parts were put together by an Assemble refuses its names where it keeps a point at which two of the parts' rims cross
-status: dispatched
+status: closed
 opened: 2026-12-25
 priority: P1
 cost: M
-branch: borders/a-fused-tools-edges-are-told
+branch: borders/a-point-a-tools-parts-make-is-named
+closed: 2026-12-29
 ---
 
 ## What a user meets
@@ -88,3 +89,16 @@ over with this row too. Uniting the bars with a node of their own names it.
 
 Not run: a tool whose pieces *rest* on each other, where an outline crosses a
 seat's rim.
+
+## Closed (2026-12-29)
+
+The point is a vertex of the tool, named as a union of the parts names it: the `Crossing`
+or the `EdgeCrossing` of the tool's own lines there, whatever of the block meets it. The
+kernel tells which of the united tool's vertices it made (`ToolFold::vertices`), and the
+lines and their senses are read off what the united tool kept there (`ToolEdges::at_vertex`,
+`crates/editor-core/src/names/tool_edges.rs`), so no class of a step's union has to be
+carried through the ones after it.
+
+Held by `a_point_that_a_cuts_tool_made_is_named_for_the_tools_lines` and the rows that were
+pins here (`crates/editor-core/tests/intent_dprime3_assemble_product_slot.rs`). Each checks
+every vertex of the cut against the cut by the parts' union.

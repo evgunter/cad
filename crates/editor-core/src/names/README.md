@@ -461,6 +461,12 @@ lines.
   set is a corner of its own, whatever else the result holds of either. Where
   a corner of the other operand is there too, the vertex is named for one
   operand's alone.
+- **A point that uniting a cut's tool made is a vertex of the tool**
+  (`[topo.cut-material]`), as a corner of it is. So it is named for the
+  tool's lines alone, by the two rules that follow, whatever of the block
+  meets it: the name that a union of the tool's parts gives it. A corner that
+  several of the parts share is the `Merged` of them, read by where it stands
+  and not by the key that the uniting kept.
 - **Where one face meets one line, it is a `Crossing`** with its
   *sense*: where the crossed edge lies, on each side, against the closed
   body the face belongs to (`Enters`, `Leaves`, `Outside`, `Inside`). A
@@ -486,6 +492,9 @@ lines.
 - **A union reads a member edge's sense from the pairwise judgements**,
   a side being inside when any judgement says so. A side that none
   classed refuses. A seam's is read off which of its pieces survives.
+  At a point that uniting a cut's tool made, the same sense is supplied by
+  what the united tool kept, and by no second rule: it keeps an edge of a part
+  on just the sides where that lies in the closed body of no other part.
 - **An operand's corner that the result holds as several vertices** is a
   fragment of it: `Borders` at a boolean, `Keeps` at a split. A line that a
   face was parted along divides the corners that it ends at, whichever face

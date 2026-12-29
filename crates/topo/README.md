@@ -538,10 +538,11 @@ the result. So:
   refused, and never answered with all of them. An edge that the union
   joined can be several of the tool's, or one of them and a seam, whatever
   key it kept. The naming reads each by where it lies
-  (`crates/editor-core/src/names/README.md`, "Flush edges"). *Not yet*: a
-  point that the union made is not told, and a cut that keeps one refuses
-  its names
-  (`work/borders/a-cut-that-keeps-a-point-its-tools-parts-make-is-not-named.md`).
+  (`crates/editor-core/src/names/README.md`, "Flush edges"). A vertex of
+  the union is told as the tool's own or as one that the union made
+  (`ToolFold::vertices`), and is read by where it lies too, since one that
+  several of the tool's corners became keeps the key of one ("Vertices",
+  same page).
 
 **A point is asked of a body solid by solid.** `[topo.body-material]` A
 body's material is the union of its solids' materials (`BodyMaterial`).
