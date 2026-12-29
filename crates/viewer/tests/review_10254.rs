@@ -124,9 +124,16 @@ fn again_and_again(kind: &str) {
         let outcome = session.perform(SessionOp::Repick {
             node: fillet,
             slot,
-            pick: Repicked::Entities {
-                target: pattern,
-                names: pick.iter().cloned().collect(),
+            pick: if shell {
+                Repicked::Opening {
+                    target: pattern,
+                    open: crate::common::flat(pick.iter().cloned().collect::<Vec<_>>()),
+                }
+            } else {
+                Repicked::Entities {
+                    target: pattern,
+                    names: pick.iter().cloned().collect(),
+                }
             },
         });
         assert!(outcome.refusal.is_none(), "{turn}: {:?}", outcome.refusal);

@@ -432,10 +432,13 @@ fn witness(class: C, tol: Tol) -> K {
             read: crate::VarId::new(2, 2),
             refusal: Box::new(K::UnschedulableCycle),
         },
-        C::Shell => K::Shell(Box::new(topo::ShellError::Thickness {
-            thickness: 1e-12,
-            refusal: topo::ThicknessRefusal::Band(topo::ThicknessVerdict::Zero),
-        })),
+        C::Shell => K::Shell {
+            error: Box::new(topo::ShellError::Thickness {
+                thickness: 1e-12,
+                refusal: topo::ThicknessRefusal::Band(topo::ThicknessVerdict::Zero),
+            }),
+            site: Box::default(),
+        },
         C::ShellLaneUnsupported => K::ShellLaneUnsupported { scalar: "interval" },
         C::Draft => K::Draft {
             error: Box::new(topo::DraftError::NoWalls),

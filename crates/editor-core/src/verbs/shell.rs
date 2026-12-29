@@ -52,7 +52,10 @@ use topo::{ReplaceFaceError, ShellError};
 use verbs::ScalarParam;
 
 use super::SlotJoin;
+use super::draft::InNames;
+use crate::eval::Site;
 use crate::node::SlotId;
+use crate::spoken::{Sentence, Speaker};
 
 /// The shell's join: the thickness slot and the kernel parameter it is.
 pub(crate) const SHELL_SLOTS: SlotJoin = SlotJoin {
@@ -155,11 +158,13 @@ pub(crate) fn fold_shell_error<T: Real>(
             face,
             wall,
             why,
+            square,
             error,
         } => E::NoFlatEnd {
             face,
             wall,
             why,
+            square,
             error: Box::new(fold_replace_face_error(*error, end)),
         },
         E::OpenFaceStale { face } => E::OpenFaceStale { face },
@@ -193,6 +198,21 @@ pub(crate) fn fold_shell_error<T: Real>(
         E::Carry { refusal } => E::Carry { refusal },
         E::NotValid { findings: errors } => E::NotValid { findings: errors },
     }
+}
+
+/// **The refusal's sentence, each face it names said by its document
+/// name** ([`ShellError::say`]), with `site` read from
+/// [`ShellError::site`] in the operand's table.
+pub(crate) fn say_refusal(
+    f: &mut Sentence,
+    by: Speaker<'_>,
+    error: &ShellError<f64>,
+    site: &Site,
+) -> core::fmt::Result {
+    let mut said = InNames::new(by, error.site(), &site.entries);
+    // reads-at: build — a node's refusal is read at the build that ran it
+    error.say(&mut said, Some(geom_brep::recourse::Reading::Build.into()))?;
+    crate::say!(f, "the shell op refused: ", &said.out)
 }
 
 /// The face-replacement door's refusal, folded arm by arm.

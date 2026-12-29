@@ -713,7 +713,7 @@ pub(super) fn cut<T: Decide + crate::props::AtRestPolicy>(
     }
     // ---- The hollow's edges moved to where the walls end. ----
     let mut moves: Vec<(VertexKey, Point3<T>)> = Vec::new();
-    let mut at_step: Vec<Vec<Option<(EdgeKey, HeKey, VertexKey)>>> = Vec::new();
+    let mut at_step: Vec<Vec<Option<Riser>>> = Vec::new();
     for ring in &rings {
         let n = ring.sides.len();
         let mut stepped = Vec::with_capacity(n);
@@ -1223,12 +1223,16 @@ fn lay_sides<T: Decide + crate::props::AtRestPolicy>(
     Ok(())
 }
 
+/// A riser that [`cut`] made at a corner: its edge, the half-edge of it that
+/// is on the mouth, and its upper vertex.
+type Riser = (EdgeKey, HeKey, VertexKey);
+
 /// The strips of one ring cut from the hollow's face, whose key is left with
 /// the mouth's face. Returns that face.
 #[allow(clippy::too_many_lines)]
 fn strips<T: Decide + crate::props::AtRestPolicy>(
     hollow: &mut Body<T>,
-    (ring, stepped): (&Ring<T>, &[Option<(EdgeKey, HeKey, VertexKey)>]),
+    (ring, stepped): (&Ring<T>, &[Option<Riser>]),
     site: &Site<'_, T>,
     (made, worn, laid): (&mut Mouths<T>, &mut Vec<Worn<T>>, &mut Vec<Laid<T>>),
 ) -> Result<FaceKey, ShellError<T>> {

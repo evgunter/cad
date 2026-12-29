@@ -3413,7 +3413,13 @@ pub enum NodeErrorKind {
     /// and every number — at `f64` the fold is the identity, and at a
     /// bracket scalar each number is the infimum the kernel's own gates
     /// meter. The node never passes its input body through.
-    Shell(Box<topo::ShellError<f64>>),
+    Shell {
+        /// The op's refusal.
+        error: Box<topo::ShellError<f64>>,
+        /// The faces its sentence names ([`topo::ShellError::site`]), in
+        /// the operand's names. Boxed, as the other sites are.
+        site: Box<Site>,
+    },
     /// **This evaluation scalar cannot form the shell door's call.**
     /// The door validates what it built with a certified claim, so it
     /// is formed only at a scalar with certification rights; a dual
@@ -3641,15 +3647,16 @@ impl NodeErrorKind {
     }
 
     /// **Where this refusal stands**, in its operands' names
-    /// ([`SiteEntry`]): a boolean's, a blend's and a draft's own site, read
-    /// through a refusal that quotes one ([`Self::raised`]). Empty for every
+    /// ([`SiteEntry`]): a boolean's, a blend's, a shell's and a draft's own
+    /// site, read through a refusal that quotes one ([`Self::raised`]). Empty for every
     /// other arm, and for a refusal that cites no entity.
     #[must_use]
     pub fn site(&self) -> &[SiteEntry] {
         match self.raised() {
-            Self::Blend { site, .. } | Self::Boolean { site, .. } | Self::Draft { site, .. } => {
-                &site.entries
-            }
+            Self::Blend { site, .. }
+            | Self::Boolean { site, .. }
+            | Self::Shell { site, .. }
+            | Self::Draft { site, .. } => &site.entries,
             _ => &[],
         }
     }
@@ -4348,12 +4355,7 @@ impl crate::spoken::Say for NodeErrorKind {
                 "): ",
                 Said(refusal.as_ref(), by)
             ),
-            Self::Shell(e) => write!(
-                f,
-                "the shell op refused: {}",
-                // reads-at: build — a node's refusal is read at the build that ran it
-                e.render(geom_brep::recourse::Reading::Build)
-            ),
+            Self::Shell { error, site } => crate::verbs::shell::say_refusal(f, by, error, site),
             Self::ShellLaneUnsupported { scalar } => write!(
                 f,
                 "the shell door has no lane at the {scalar} scalar: hollowing validates what it \
@@ -4460,7 +4462,7 @@ impl NodeErrorKind {
             }),
             // The operation that an allowance reaches
             // (`verbs::VerbOut::need`).
-            Self::Shell(refusal) => Holds::Own(refusal.capped()),
+            Self::Shell { error, .. } => Holds::Own(error.capped()),
             Self::NotFinished { findings } | Self::UnfinishedLeaf { findings, .. } => {
                 Holds::Own(findings.capped())
             }

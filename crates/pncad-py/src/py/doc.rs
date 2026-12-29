@@ -3836,9 +3836,9 @@ impl Node {
     /// The drafted body keeps `target`'s names: every face, edge and
     /// vertex is named as `target` names it.
     ///
-    /// A name of the wrong kind, and a plane or pull of the wrong kind,
-    /// refuse at the insert. A name that resolves to nothing
-    /// (`select_resolve`), an empty selection, a wall or a neighbour
+    /// An empty selection, a name of the wrong kind, and a plane or pull of
+    /// the wrong kind, refuse at the insert. A name that resolves to nothing
+    /// (`select_resolve`), a wall or a neighbour
     /// that is curved, a plane that misses a wall, walls that run into
     /// each other (`draft`) are typed refusals at `evaluate`, and each
     /// names its walls as the document does.

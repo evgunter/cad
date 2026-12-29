@@ -546,7 +546,7 @@ fn the_refusals_are_typed_and_their_texts_pinned() {
     });
     let e = refusal(&doc, n);
     match &e {
-        NodeErrorKind::Shell(inner) => match **inner {
+        NodeErrorKind::Shell { error: inner, .. } => match **inner {
             ShellError::Thickness {
                 thickness,
                 refusal: topo::ThicknessRefusal::Size(geom_core::SizeRefusal::Negative { .. }),
@@ -599,7 +599,7 @@ fn the_refusals_are_typed_and_their_texts_pinned() {
     );
     let e = refusal(&doc, shell);
     match &e {
-        NodeErrorKind::Shell(inner) => match **inner {
+        NodeErrorKind::Shell { error: inner, .. } => match **inner {
             ShellError::OpenFaceChartPartial { .. } => {}
             ref other => panic!("expected the half-chart gate on the drum's wall, got {other:?}"),
         },
@@ -1172,7 +1172,11 @@ fn pocket(y: (f64, f64), bores: &[[(f64, f64); 4]]) -> Pocket {
         key: EntityKey::Face(faces.find(|&f| on_floor(f)).expect("the pocket's floor")),
     };
     let floor = ev.table_at(cut).unwrap().name_of(&floor).unwrap().clone();
-    let shell = r.insert(Node::shell(cut, fixture::len(0.125), fixture::flat(vec![floor.clone()])));
+    let shell = r.insert(Node::shell(
+        cut,
+        fixture::len(0.125),
+        fixture::flat(vec![floor.clone()]),
+    ));
     Pocket {
         doc: r.doc,
         drawn,

@@ -4163,3 +4163,17 @@ Notes (verified honest, kept for the design conversation):
   **Carried as `k_stats::Sealed::dropped_under("F100")`**; the search's K
   samples go with it. Not a `decide_flagged` site; `LEDGER_FLAGGED_SITES` does
   not move.
+
+- **F105** (added by SHELL's words for a flat wall with no place to end)
+  `topo/src/shell.rs` `ends_square`, under `ShellRead::SquareEndInside`:
+  whether a wall ended square to itself would end inside an opened body, on
+  how deep below the opened face that end lies, a length in metres. The
+  shell is refused before it is asked, and it says in that refusal whether
+  another end has a place; what it cannot decide offers none. So nothing that
+  a leaf certifies rests on it, and logged, it would leave an escalation
+  beside a refusal that is decided, as F75's would.
+
+  **Kind: search.** It words a refusal that is made either way.
+
+  **Carried as `k_stats::check_unlogged(.., "F105")`**, one a station. Not a
+  `decide_flagged` site; `LEDGER_FLAGGED_SITES` does not move.

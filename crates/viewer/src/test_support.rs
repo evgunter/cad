@@ -88,7 +88,7 @@ pub fn flat(
     of: pncad::document::RecipeNodeId,
     names: Vec<pncad::prelude::StableName>,
 ) -> pncad::document::ShellOpen<Formula> {
-    let open = pncad::topo::Opening::of_list(names, pncad::topo::OpeningMode::Flat);
+    let open = pncad::topo::test_support::flat(names);
     pncad::document::ShellOpen::authored(of, open)
 }
 

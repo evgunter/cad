@@ -122,7 +122,7 @@ fn a_thick_wall_bump_builds_below_half_the_side_and_refuses_at_it() {
             (_, Some(e)) => {
                 assert!(t >= cup::L / 2.0, "t={t} must build, got {}", e.kind);
                 match &e.kind {
-                    editor_core::NodeErrorKind::Shell(inner) => match **inner {
+                    editor_core::NodeErrorKind::Shell { error: inner, .. } => match **inner {
                         topo::ShellError::WallClearance { gap, needed, .. } => {
                             assert_eq!(gap, cup::L);
                             assert_eq!(needed, 2.0 * t);

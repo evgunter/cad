@@ -2245,10 +2245,13 @@ fn shell_refusal_tags_are_stable() {
     use crate::tags::node_error_tag;
     use pncad::document::NodeErrorKind;
     use pncad::topo::ShellError;
-    let op = NodeErrorKind::Shell(Box::new(ShellError::Thickness {
-        thickness: 1e-12,
-        refusal: pncad::topo::ThicknessRefusal::Band(pncad::topo::ThicknessVerdict::Zero),
-    }));
+    let op = NodeErrorKind::Shell {
+        error: Box::new(ShellError::Thickness {
+            thickness: 1e-12,
+            refusal: pncad::topo::ThicknessRefusal::Band(pncad::topo::ThicknessVerdict::Zero),
+        }),
+        site: Box::default(),
+    };
     assert_eq!(node_error_tag(op.class()), "shell");
     let lane = NodeErrorKind::ShellLaneUnsupported { scalar: "dual" };
     assert_eq!(node_error_tag(lane.class()), "shell_lane_unsupported");
@@ -2447,10 +2450,13 @@ fn inner_arm_tags_are_stable() {
         ("transform", Some("no_carrier"))
     );
     assert_eq!(
-        pair(&NodeErrorKind::Shell(Box::new(ShellError::Thickness {
-            thickness: 1e-12,
-            refusal: pncad::topo::ThicknessRefusal::Band(pncad::topo::ThicknessVerdict::Zero),
-        }))),
+        pair(&NodeErrorKind::Shell {
+            error: Box::new(ShellError::Thickness {
+                thickness: 1e-12,
+                refusal: pncad::topo::ThicknessRefusal::Band(pncad::topo::ThicknessVerdict::Zero),
+            }),
+            site: Box::default(),
+        }),
         ("shell", Some("thickness"))
     );
     assert_eq!(

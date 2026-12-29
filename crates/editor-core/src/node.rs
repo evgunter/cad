@@ -2497,9 +2497,9 @@ pub enum Node<P, S: Slot = crate::VarId> {
     /// The op is the verb seat's `verbs::Draft` over
     /// `topo::draft_faces`. The angle is the wall's own with the pull
     /// afterwards, whatever lean it had. Every check is the kernel's,
-    /// carried unaltered as [`crate::eval::NodeErrorKind::Draft`], an
-    /// empty selection among them; the node never passes its input body
-    /// through.
+    /// carried unaltered as [`crate::eval::NodeErrorKind::Draft`], but for
+    /// an empty selection, which the insert refuses; the node never passes
+    /// its input body through.
     ///
     /// `walls` reads one `Faces` variable, whose body is the one
     /// drafted. The neutral plane and the pull are read in that body's

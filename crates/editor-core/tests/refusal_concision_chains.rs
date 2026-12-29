@@ -1268,7 +1268,7 @@ fn forward(kind: &NodeErrorKind) -> Forward {
         NodeErrorKind::PathSweep(e) => one("PathSweepRefusal", e),
         NodeErrorKind::ScrewSweep(e) => one("ScrewSweepError", &e.source),
         NodeErrorKind::Band(e) => one("BandError", e),
-        NodeErrorKind::Shell(e) => {
+        NodeErrorKind::Shell { error: e, .. } => {
             use topo::ShellError as S;
             let mut levels = vec![level("ShellError", e)];
             match &**e {
@@ -4223,13 +4223,13 @@ fn offset_fit_routes() -> Vec<(String, NodeErrorKind)> {
         ) {
             rows.push(row(
                 &format!("Shell/Face/Fit/{arm}"),
-                NodeErrorKind::Shell(Box::new(ShellError::Face {
+                shell_refused(ShellError::Face {
                     face,
                     error: Box::new(ReplaceFaceError::<f64>::Fit {
                         face,
                         error: source.clone(),
                     }),
-                })),
+                }),
             ));
         }
     }
@@ -7606,6 +7606,7 @@ fn shell() -> Vec<(String, NodeErrorKind)> {
                     face,
                     wall: other,
                     why: topo::NoFlatEnd::Smooth,
+                    square: true,
                     error: Box::new(topo::ReplaceFaceError::StaleFace { face }),
                 },
             ),
@@ -7615,6 +7616,7 @@ fn shell() -> Vec<(String, NodeErrorKind)> {
                     face,
                     wall: other,
                     why: topo::NoFlatEnd::Short,
+                    square: false,
                     error: Box::new(topo::ReplaceFaceError::StaleFace { face }),
                 },
             ),
@@ -7723,7 +7725,7 @@ fn shell() -> Vec<(String, NodeErrorKind)> {
         .map(|(n, e)| (n.to_owned(), e)),
     );
     rows.into_iter()
-        .map(|(n, e)| row(&format!("Shell/{n}"), NodeErrorKind::Shell(Box::new(e))))
+        .map(|(n, e)| row(&format!("Shell/{n}"), shell_refused(e)))
         .collect()
 }
 
@@ -8626,10 +8628,18 @@ fn no_check_finding_advises_a_lower_tolerance() {
     }
 }
 
+/// A shell's refusal, with no name for a face it says.
+fn shell_refused(error: topo::ShellError<f64>) -> NodeErrorKind {
+    NodeErrorKind::Shell {
+        error: Box::new(error),
+        site: Box::default(),
+    }
+}
+
 /// A shell whose wall's fit reached a cap.
 fn capped_shell() -> NodeErrorKind {
     let face = topo::FaceKey::default();
-    NodeErrorKind::Shell(Box::new(topo::ShellError::Face {
+    shell_refused(topo::ShellError::Face {
         face,
         error: Box::new(topo::ReplaceFaceError::Fit {
             face,
@@ -8642,7 +8652,7 @@ fn capped_shell() -> NodeErrorKind {
                 grid: (49, 49),
             },
         }),
-    }))
+    })
 }
 
 fn check_findings() -> Vec<(String, editor_core::CheckFinding)> {

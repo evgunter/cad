@@ -535,8 +535,7 @@ fn an_l_read_back_opens_at_its_inner_sides() {
             let cup = topo::shell_open(
                 &back,
                 t,
-                &topo::Opening::of_list(side.to_vec(), topo::OpeningMode::Flat)
-                    .expect("a face to open"),
+                &topo::test_support::flat(side.to_vec()).expect("a face to open"),
                 tol,
                 geom_core::WorkAllowance::ONE,
             )

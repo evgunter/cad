@@ -774,9 +774,12 @@ where
                 }
                 // A mode that is not built refuses before anything of the
                 // body is read, as at the kernel's own door.
-                &crate::ShellOpen::Faces(topo::Opening { mode, .. }) if !mode.is_built() => Err(
-                    NodeErrorKind::Shell(Box::new(topo::ShellError::ModeNotBuilt { mode })),
-                ),
+                &crate::ShellOpen::Faces(topo::Opening { mode, .. }) if !mode.is_built() => {
+                    Err(NodeErrorKind::Shell {
+                        error: Box::new(topo::ShellError::ModeNotBuilt { mode }),
+                        site: super::Site::of(Vec::new()),
+                    })
+                }
                 &crate::ShellOpen::Faces(topo::Opening { faces, mode }) => {
                     let results = &seat_view(O::Open)?;
                     let open = select(doc, results, O::Open, faces, env.lane.params)?;
@@ -3184,15 +3187,9 @@ fn verb_refused<T: geom_core::Bounds>(refusal: verbs::VerbError<T>) -> NodeError
         verbs::VerbError::Extrude(error) => NodeErrorKind::Extrude(error),
         verbs::VerbError::Revolve(error) => NodeErrorKind::Revolve(error),
         verbs::VerbError::Split(error) => NodeErrorKind::Split(error),
-        // The kernel's error is generic over the lane scalar and this
-        // enum is scalar-free, so it crosses as a TOTAL fold at the
-        // lane's `f64` witness, never a rendering or a drop.
-        verbs::VerbError::Shell(error) => match *error {
-            topo::ShellError::Carry { refusal } => NodeErrorKind::ContactCarry { refusal },
-            error => {
-                NodeErrorKind::Shell(Box::new(crate::verbs::shell::fold_shell_error_at(error)))
-            }
-        },
+        verbs::VerbError::Shell(_) => unreachable!(
+            "a shell's refusal is read in its operand's names where it is run (`wire_shell`)"
+        ),
         verbs::VerbError::Draft(_) => unreachable!(
             "a draft's refusal is read in its operand's names where it is run (`wire_draft`)"
         ),
@@ -3394,7 +3391,29 @@ fn wire_shell<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
         .ok_or(NodeErrorKind::ShellLaneUnsupported { scalar: T::NAME })?;
     let out = built
         .run_shell(&body, tol, allowance, door)
-        .map_err(verb_refused)?;
+        .map_err(|refusal| match refusal {
+            verbs::VerbError::Shell(error) => match *error {
+                topo::ShellError::Carry { refusal } => NodeErrorKind::ContactCarry { refusal },
+                error => {
+                    let cited = error.site().into_iter().map(|key| topo::SiteEntry {
+                        side: (),
+                        key,
+                        point: None,
+                    });
+                    let site = super::site::read(cited.collect(), |()| {
+                        super::site::Side::of_input(target_read, 0, &target_table, &body)
+                    });
+                    // The kernel's error is generic over the lane scalar and
+                    // the node's is scalar-free, so it crosses as a total
+                    // fold at the lane's `f64` witness.
+                    NodeErrorKind::Shell {
+                        error: Box::new(crate::verbs::shell::fold_shell_error_at(error)),
+                        site: super::Site::of(site),
+                    }
+                }
+            },
+            other => verb_refused(other),
+        })?;
     let (body, need, made) = (out.body, out.need, out.made);
     let groups = grouped_past(target_value, &operand, &made);
     let table = names::continued_table(&target_table)
@@ -3422,8 +3441,8 @@ fn wire_shell<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
 ///
 /// The walls are resolved before this runs ([`select`]). A failure of the
 /// op is [`NodeErrorKind::Draft`], each cell it cites read in the
-/// operand's table; an empty selection is one, the kernel's own. An
-/// operand record the carry refuses is [`NodeErrorKind::ContactCarry`],
+/// operand's table. No selection here is empty: the document's doors
+/// refuse one. An operand record the carry refuses is [`NodeErrorKind::ContactCarry`],
 /// and a scalar that cannot form the door's call refuses
 /// [`NodeErrorKind::DraftLaneUnsupported`]. The operand is taken as
 /// [`wire_shell`] takes it.

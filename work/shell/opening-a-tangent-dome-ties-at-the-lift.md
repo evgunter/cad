@@ -41,6 +41,6 @@ which is also the row keeping the genuine tie refusal reachable.
   `NoFlatEnd::Smooth`, with this corner's tie as its evidence, and names the
   square end (PR 12068). `crates/geom-brep/README.md` O4 (*Opened*, *Flat*)
   says that a flat wall has no place to end where the two faces run smoothly
-  together, so opening the dome flat by a tie-break is no longer wanted.
+  together (here two tie, and neither is the one), so opening the dome flat by a tie-break is no longer wanted.
   What opens it is
   `work/shell/a-wall-does-not-end-square-at-an-opening.md`.

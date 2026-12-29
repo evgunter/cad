@@ -283,7 +283,7 @@ impl Regions {
         // Two regions of which neither outer boundary is over the other
         // region, and no outlines cross, have no place in common.
         let apart = |at: usize| outlines[at].clear == Some(outlines[at].of);
-        if met.is_empty() && apart(0) && apart(first) {
+        if outlines.iter().all(|o| o.clear.is_some()) && apart(0) && apart(first) {
             return Err(ShellError::OpeningFilled {
                 face: self.designated,
             });
@@ -953,8 +953,7 @@ pub(super) fn part<T: Decide + crate::props::AtRestPolicy>(
     body: &mut Body<T>,
     host: FaceKey,
     (lie, ways): (&Lie<T>, &[Way]),
-    regions: &Regions,
-    twins: &TwinIndex,
+    (regions, twins): (&Regions, &TwinIndex),
     dead: &mut ShellRetired,
     band: Band,
     tol: Tol,
@@ -1169,10 +1168,9 @@ fn pieces<T: Decide + crate::props::AtRestPolicy>(
                 for (he, of) in [(way.opened, opened), (way.hollow, hollow)] {
                     let Some(of) = of.filter(|_| loop_of(body, he) == key) else {
                         continue;
-                    }
-                    // Each crossing keeps the two kinds apart, so a loop has
-                    // both only where two crossings were read against each
-                    // other.
+                    };
+                    // Each way keeps the two kinds apart, so a loop has both
+                    // only where two ways were read against each other.
                     if bounds.is_some_and(|(other, _)| other != of) {
                         return Err(torn());
                     }

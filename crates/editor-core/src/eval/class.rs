@@ -319,7 +319,7 @@ impl NodeErrorKind {
             Self::UnschedulableCycle => C::UnschedulableCycle,
             Self::Naming(_) => C::Naming,
             Self::FoldStep { .. } => C::FoldStep,
-            Self::Shell(_) => C::Shell,
+            Self::Shell { .. } => C::Shell,
             Self::ShellLaneUnsupported { .. } => C::ShellLaneUnsupported,
             Self::Draft { .. } => C::Draft,
             Self::DraftLaneUnsupported { .. } => C::DraftLaneUnsupported,
