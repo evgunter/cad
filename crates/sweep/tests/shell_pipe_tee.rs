@@ -537,6 +537,91 @@ fn a_loop_too_long_to_march_whole_refuses_for_its_length() {
     );
 }
 
+/// **A mouth that goes as the walls move in refuses**, though the boss's other
+/// mouth stays, however far off it is: a pointed boss through a rod, whose tip
+/// draws back by `t / sin α`, from 2 mm out of the far side to inside it. Red
+/// where a tip is not read against the wall that it leaves.
+#[test]
+fn a_mouth_that_goes_alone_refuses() {
+    let (t, tol) = (0.0005, Tol::witness());
+    let still = Vec3::new(0.0, 0.0, 0.0);
+    let slope = 0.2;
+    for radius in [0.004, 0.040] {
+        let label = format!("a tip out of a rod of {radius}");
+        let back = t * f64::hypot(1.0, slope) / slope;
+        assert!(back > 0.002, "{label}: it draws back inside");
+        let (tip, foot) = (radius + 0.002, -radius - 0.010);
+        let side = [(0.0, foot), ((tip - foot) * slope, foot), (0.0, tip)];
+        let side = side.map(|(x, y)| (Point2::new(x, y), 0.0)).to_vec();
+        let boss = finished(
+            "a pointed boss",
+            revolved_about_y(side, sweep::Revolution::Full, tol),
+            tol,
+        );
+        let run = placed(&rod_z(radius, (-0.060, 0.060)), Vec3::unit_z(), 0.4, still);
+        let error = face_refusal(&label, &united(&run, &boss), t);
+        assert!(
+            matches!(error, topo::ReplaceFaceError::ApexWindow { .. }),
+            "{label}: {error:?}"
+        );
+    }
+}
+
+/// **Two mouths that run into one as a hole breaks out of the rod's side
+/// refuse**, square and at a slant: each edge has one corner, on the hole's
+/// only seam, and the one loop that is left passes through both. Red where
+/// moved edges are not asked whether they meet.
+#[test]
+fn a_hole_that_breaks_out_of_the_side_refuses() {
+    for degrees in [90.0, 40.0] {
+        let label = format!("a hole at {degrees}°");
+        let drilled = SlantedHole {
+            degrees,
+            hole: 0.003,
+            off: 0.006,
+            seams: (1, 1),
+            spins: (4.3, 3.0),
+        };
+        // 10 − t < 6 + 3 + t.
+        let error = face_refusal(&label, &drilled.body(Tol::witness()), 0.0008);
+        assert!(
+            matches!(error, topo::ReplaceFaceError::MovedEdgesMeet { .. }),
+            "{label}: {error:?}"
+        );
+    }
+}
+
+/// **A blind hole whose floor runs through the cavity's far wall shells
+/// silently into a body that crosses itself**: the floor clears the rod's
+/// wall and not the inset one, and the two faces share no edge. This row
+/// holds the defect. What closes it is the cavity gate at `f64`
+/// (`work/embedgate/the-f64-cavity-gate-refuses-thirty-two-valid-shells.md`),
+/// and it refuses `CavityCrosses` from then on.
+#[test]
+fn a_floor_through_the_cavitys_far_wall_shells_silently() {
+    let (t, tol) = (0.0004, Tol::witness());
+    let drilled = |inset: f64| {
+        let still = Vec3::new(0.0, 0.0, 0.0);
+        let run = rod_z(0.002 - inset, (-0.010 + inset, 0.010 - inset));
+        let run = placed(&run, Vec3::unit_z(), 3.2346, still);
+        let aside = Vec3::new(0.0, 0.000_877_1, 0.0);
+        let to = (-0.020, 0.000_427_1 + inset);
+        let hole = rod_x(0.000_312_7 + inset, to, 0.7562, aside);
+        match topo::subtract(&run, &hole, tol) {
+            Ok(BooleanResult::Body(cut)) => cut.body,
+            other => panic!("the cut builds: {other:?}"),
+        }
+    };
+    let body = drilled(0.0);
+    let out = topo::shell(&body, t, tol, geom_core::WorkAllowance::ONE)
+        .expect("it builds silently")
+        .body;
+    assert_eq!(topo::validate_geometric(&out, tol), Ok(()), "tier 3 passes");
+    let want = volume(&body) - volume(&drilled(t));
+    let over = volume(&out) / want - 1.0;
+    assert!(1e-4 < over && over < 3e-4, "too large by {over}");
+}
+
 /// **Two seams that pass each other on a slanted loop refuse**, though the
 /// loop's own turn would name the arc between them: it is not the old
 /// edge's. The hole's seam at 0.6 rad meets the loop at

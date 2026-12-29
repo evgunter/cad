@@ -371,3 +371,18 @@ November; the section measured on 2026-12-06 above replaces it. What stands betw
 residue, asked again now that the thin torus's row is closed, and the slow-set moves that section lists.
 Both rows that the 2026-12-06 table traces its two refusals to are now closed: the sphere meeting a cylinder
 at a shallow angle (2026-12-06) and the thin torus (2026-12-10). No run here says that the two bodies shell.
+
+## A drilled rod reaches it (SHELL `shell/one-reach`, 2026-12-29)
+
+A blind hole's flat floor clears the rod's far wall, and runs through the inset
+one. The two faces share no edge, so no offset door sees it: at `f64` `shell`
+answers `Ok`, tier 3 passes, and the volume is wrong. The smallest body found: a
+rod of radius 2 mm; a hole of radius 0.3127 square to it, its axis 0.8771 off the
+rod's and its floor 0.4271 past it; `t` 0.4. The shell is 2e-4 too large.
+`shell_pipe_tee::a_floor_through_the_cavitys_far_wall_shells_silently` pins the
+wrong answer, and turns into `CavityCrosses` with the switch.
+
+Of 100 random blind holes placed to come within twice the inset of the rod's side,
+8 shell so, by 2e-6 to 1e-3 of the volume. Five did before that branch. The other
+three were refused as if the mouth's corners had passed each other, which they had
+not.

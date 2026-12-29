@@ -1587,6 +1587,14 @@ fn march_pair<T: geom_brep::ScalarLanes>(
 
 /// **The component of `carried` that continues the old edge**
 /// ([`section_marched`] states the rule).
+///
+/// The section can hold another loop than the edge's own, as a through
+/// hole's far mouth, and that one is never left alone to be picked. Two
+/// cylinders, round or elliptic: a ruling of the one that meets the other
+/// enters it and leaves it, so there are two loops where every ruling meets
+/// it, and otherwise the two are one, or none. A cone's mouth can go alone,
+/// where its tip comes inside the other wall, and its face's window then
+/// refuses first (`ReplaceFaceError::ApexWindow`).
 fn continuing<T: geom::StoresFoot>(
     carried: &geom_brep::CarriedSection<T>,
     walls: (&Surface<T>, &Surface<T>),
