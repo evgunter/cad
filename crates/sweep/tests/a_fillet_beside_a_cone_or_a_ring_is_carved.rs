@@ -130,7 +130,8 @@ fn between(
         .map(|(e, _)| e)
         .filter(|&e| {
             let on = faces(b, e).map(|f| b.face_surface(f).unwrap().kind());
-            (on == [k, l] || on == [l, k]) && picked(centre_of(b, e))
+            let [f, g] = faces(b, e);
+            f != g && (on == [k, l] || on == [l, k]) && picked(centre_of(b, e))
         })
         .collect()
 }
@@ -603,6 +604,98 @@ fn a_ring_through_a_slab_is_filleted() {
     let what = "a ring through a slab";
     let made = filleted(what, &b, &run, ball);
     assert_blended(what, (&b, &made), (&[path], 1.0));
+}
+
+/// **Every other pair of kinds that a cone or a ring is of builds, at rest
+/// under every tier**: a ring on a ball, on a ring and on a cone, a cone out
+/// of a cone, one bored through a ball, and one cut off aslant. *Breaks if*
+/// the carve keeps a list of kinds shorter than the fit's.
+#[test]
+fn every_pair_of_kinds_with_a_cone_or_a_ring_is_carved() {
+    use geom::SurfaceKind::{Cone, Plane, Sphere, Torus};
+    let turned_by = |b: &AtRestBody<f64>, axis, angle| {
+        let turn = RigidMotion::rotation(axis, angle).unwrap();
+        finished("turned", topo::transform_rigid(&**b, &turn).unwrap())
+    };
+    let (x, z) = (
+        geom_core::UnitVec3::exact_x(),
+        geom_core::UnitVec3::exact_z(),
+    );
+    let ring = |major, minor| turned(circle(major, minor, 0.0));
+    let ball = sweep::test_support::ball_poled_z(0.020, Vec3::new(0.0, 0.0, 0.0), tol());
+    let ball = finished("ball", ball);
+    let (cone, _) = taper();
+    // A slender cone along x.
+    let slim = polygon(&[(0.0, 0.0), (0.004, 0.0), (0.003, 0.030), (0.0, 0.030)]);
+    let slim = turned_by(&turned(slim), z, -FRAC_PI_2);
+    let slab = extruded(
+        sweep::test_support::sketch_from_axes(
+            Point3::new(0.0, 0.0, 0.030),
+            Vec3::new(0.95, 0.0, 0.3),
+            Vec3::unit_y(),
+            tol(),
+        ),
+        polygon(&[(-0.05, -0.05), (0.05, -0.05), (0.05, 0.05), (-0.05, 0.05)]),
+        0.05,
+    );
+    let handle = ring(HANDLE.0, HANDLE.1);
+    let small = turned_by(&ring(0.012, 0.002), x, 0.3);
+    let low = |p: Point3<f64>| p.z > 0.015;
+    for (what, b, kinds, at, size) in [
+        (
+            "a ring on a ball",
+            united(&ball, &moved(&handle, [0.020, 0.0, 0.001])),
+            [Sphere, Torus],
+            &(|_| true) as &dyn Fn(Point3<f64>) -> bool,
+            0.001,
+        ),
+        (
+            "a ring on a ring",
+            united(&handle, &moved(&small, [0.035, 0.001, 0.0])),
+            [Torus, Torus],
+            &|_| true,
+            0.0005,
+        ),
+        (
+            "a ring on a cone",
+            united(&cone, &moved(&ring(0.008, 0.0015), [0.0115, 0.0, 0.020])),
+            [Cone, Torus],
+            &|_| true,
+            0.0005,
+        ),
+        (
+            "a cone out of a cone",
+            united(&cone, &moved(&slim, [0.0, 0.0, 0.018])),
+            [Cone, Cone],
+            &|_| true,
+            0.0005,
+        ),
+        (
+            "a cone bored into a ball",
+            cut(&ball, &moved(&slim, [0.002, 0.003, 0.004])),
+            [Cone, Sphere],
+            &|_| true,
+            0.0005,
+        ),
+        (
+            "a cone cut off aslant",
+            cut(&cone, &slab),
+            [Cone, Plane],
+            &low,
+            0.001,
+        ),
+    ] {
+        let run = between(&b, kinds, at);
+        assert!(!run.is_empty(), "{what}");
+        let made = filleted(what, &b, &run, size);
+        assert_eq!(topo::validate(&made.body), Ok(()), "{what}");
+        assert_eq!(topo::validate_closed(&made.body), Ok(()), "{what}");
+        assert_eq!(
+            topo::validate_geometric(&made.body, tol()),
+            Ok(()),
+            "{what}"
+        );
+    }
 }
 
 /// **What does not build says why.** A chamfer there has no band yet. A ball

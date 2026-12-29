@@ -1,10 +1,12 @@
-"""A fillet along the edge two crossing cylinders meet in, by this door.
+"""A fillet along the edge that two crossing walls meet in, by this door.
 
 The Python side of
 `crates/sweep/tests/a_fillet_along_two_crossing_cylinders_is_carved.rs`:
 the rim where a branch leaves a pipe, and the two rims of a hole across a
-shaft. The walls' own seams cut such a rim into edges, so a selection is
-every edge of it, and the band is one face.
+shaft; and of `a_fillet_beside_a_cone_or_a_ring_is_carved.rs`: the two
+rims where a mug's handle meets the cup. The walls' own seams cut such a
+rim into edges, so a selection is every edge of it, and the band is one
+face.
 """
 
 import math
@@ -20,11 +22,14 @@ from pncad import (
     GeomPred,
     NamePat,
     Node,
+    Pose2Def,
     SegPat,
     SegTag,
     Selector,
     circle,
+    deg,
     evaluate,
+    load,
     mm,
 )
 
@@ -43,6 +48,11 @@ BALL = 0.001
 # (`between`). Cubic metres, to the last digit written.
 ROOT_LEFT = 4.326043e-9
 HOLE_RIM_TAKEN = 7.317201e-9
+
+CUP, CUP_HIGH = 0.040, 0.090
+HANDLE, HANDLE_THICK = 0.025, 0.005
+# The same of a 1 mm ball rolled round one end of the handle.
+HANDLE_LEFT = 6.039715e-9
 
 
 def rod(doc, radius, length):
@@ -159,6 +169,52 @@ class TestAFilletAlongTwoCrossingCylinders(unittest.TestCase):
         self.assert_holds(made, volume)
         self.assert_meshes(made, volume)
         self.assert_the_pipes_seam_is_found_again(doc, node, ev, HOLE, 2)
+
+
+    def test_a_mugs_handle_is_filleted_at_both_rims(self):
+        doc = Doc()
+        cup = rod(doc, 40 * mm, 90 * mm)
+        tube = doc.insert(Node.profile(circle((25 * mm, 0 * mm), 5 * mm)))
+        ring = doc.insert(Node.revolve(tube, Pose2Def.moved("y"), Formula.angle_in(360, deg)))
+        ring = doc.output(ring, 0)
+        upright = axes_at((CUP, 0.0, CUP_HIGH / 2), (1, 0, 0), (0, 1, 0))
+        mug = doc.insert(Node.union([cup, against(doc, cup, ring, upright)]))
+        sharp_ev = evaluate(doc)
+        rims = edges(sharp_ev, mug, CurveKind.Nurbs)
+        sharp = pinned(sharp_ev.value(mug).body())
+        node, ev, made = self.filleted(doc, mug, rims)
+        rounded = pinned(made)
+        pad = sharp.volume_pad + rounded.volume_pad
+        # Under a hundredth of what one rim's fillet adds.
+        self.assertLess(pad, 6e-11)
+        added = rounded.volume - sharp.volume
+        # The quadrature is held to a millionth.
+        self.assertLessEqual(abs(added - 2 * HANDLE_LEFT), pad + 2e-14)
+        self.assert_meshes(made, rounded.volume)
+
+        crossed = Selector.of(
+            NamePat.of_kind(EntityKind.Vertex).seg(SegPat.tag(SegTag.BandCross))
+        )
+
+        def above(ev, doc_node):
+            """Each crossing of a band by a seam, and which end of the
+            handle it is at."""
+            return {
+                name: ev.vertex_position(doc_node, name)[2].meters > CUP_HIGH / 2
+                for name in ev.select(doc_node, crossed)
+            }
+
+        first = above(ev, node)
+        self.assertEqual(sorted(set(first.values())), [False, True])
+        doc.apply(DocEdit.set_param(node, "radius", Formula.length_in(2, mm)))
+        edited = evaluate(doc)
+        self.assertEqual(above(edited, node), first)
+        # The document read back builds the same body, by the same names.
+        again = load(doc.save())
+        replayed = evaluate(again)
+        self.assertEqual(above(replayed, node), first)
+        volumes = [pinned(e.value(node).body()).volume for e in (edited, replayed)]
+        self.assertEqual(*volumes)
 
 
 if __name__ == "__main__":
