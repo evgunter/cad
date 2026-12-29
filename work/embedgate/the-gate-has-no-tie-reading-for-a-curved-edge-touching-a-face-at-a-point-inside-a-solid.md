@@ -40,7 +40,7 @@ What still refuses as `SelfContactUnread { kind: EdgeFaceOffPlanes }`:
   a wider set needs more than a parameter: two such edges can meet again at
   their far ends;
 - **a face on a sphere, a cone or a torus**, which the question does not read
-  punctured (`census::ties::puncturable`). Those carriers part a face from
+  punctured (`census::ties::reads_inside`). Those carriers part a face from
   the punctured one as a plane does, but can hold a pole or an apex inside
   the face;
 - **a circle's edge on a face of its own where its rim is not read in
@@ -48,7 +48,8 @@ What still refuses as `SelfContactUnread { kind: EdgeFaceOffPlanes }`:
   (`census::ties::cut_on_its_face`).
 
 A line edge tangent to a cylinder's face at one point is none of these. Its
-record is read as a slit's, and refuses in the same words.
+record is read as a slit's, which has no overlap there, and by reading refuses
+as `EdgeFace`, or as `EdgeFaceOffPlanes` where a face of the edge is no plane.
 
 No test seen so far refuses for any of these four. In the landing census's
 runs one body refused here, the rod on the plate, a circle and a plane, and

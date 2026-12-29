@@ -7594,7 +7594,7 @@ pub(crate) struct PointTies<T: Real> {
     /// Each pair of line edges a record ties along part of one line, with
     /// the two vertices that end their shared span.
     spans: Vec<crate::rest_facts::SpanTie>,
-    /// Each line edge a record ties along part of a planar face's
+    /// Each line edge a record ties along part of a plane or cylinder face's
     /// interior, with the face and the two points that end the overlap.
     slits: Vec<crate::rest_facts::SlitTie>,
     /// Each edge a record ties at a point inside it, to another edge or to a
@@ -8180,8 +8180,8 @@ pub(crate) fn boundary_of<T: Decide + CertifiedBounds>(
             (periodic, meet)
         });
         let mut loops = chart.map(|_| [(f64::INFINITY, f64::NEG_INFINITY); 2]);
-        // A span and a slit are read on a plane alone; a puncture, on a
-        // plane or a cylinder (`census::puncturable`, tier 3′'s own); a cut,
+        // A span is read on a plane alone; a puncture and a slit, on a
+        // plane or a cylinder (`census::reads_inside`, tier 3′'s own); a cut,
         // on a plane or on a cylinder where the cut rim is one of its
         // coordinate lines (`census::cut_on_its_face`, tier 3′'s own).
         let plane = crate::census::planar(body, face);
@@ -8232,7 +8232,7 @@ pub(crate) fn boundary_of<T: Decide + CertifiedBounds>(
             })
         };
         let slits: Vec<_> = ties.slits.iter().filter(|s| s.face == face).collect();
-        if !slits.is_empty() && !plane {
+        if !slits.is_empty() && !crate::census::reads_inside(body, face) {
             return None;
         }
         let mut start = pieced.clone();
@@ -8361,7 +8361,7 @@ pub(crate) fn boundary_of<T: Decide + CertifiedBounds>(
             .filter(|(_, touch)| touch.face == face)
             .collect();
         if (ties.punctures.contains_key(&face) || !touched.is_empty())
-            && !crate::census::puncturable(body, face)
+            && !crate::census::reads_inside(body, face)
         {
             return None;
         }
@@ -8699,6 +8699,13 @@ pub(crate) fn boundary_of<T: Decide + CertifiedBounds>(
         // the face whole, and the question reads the face on both sides of
         // the slit as one face, sharing the slit's pieces with the edge's
         // own faces as it shares a rim.
+        let cylinder = match body.face(face)?.surface().ok()? {
+            stored @ geom::Surface::Cylinder { .. } => match lift.brackets(stored) {
+                geom::Surface::Cylinder { frame, .. } => Some(frame),
+                _ => None,
+            },
+            _ => None,
+        };
         for slit in &slits {
             let line = pieces.lined.get(&slit.edge)?;
             let at = |end: crate::rest_facts::TiePoint| {
@@ -8744,27 +8751,26 @@ pub(crate) fn boundary_of<T: Decide + CertifiedBounds>(
                 }
                 named.edges.entry(key).or_default().insert(slit.edge);
                 named.slits.insert(key);
-                // A use each way: the face lies on both sides of the slit,
-                // and the two uses are what keep the slit from being read as
-                // a wall. A plane's line reading takes a rim of one use as a
-                // wall with the face on its one side, and reads one of two on
-                // both sides, or leaves it out where the pair does not share
-                // it (`injective::present_plane`). A rim of two
-                // uses is a seam (`injective::seam`), which the readers of
-                // what bounds a face in reach skip as no boundary
-                // (`analytic_seam`: `strip_empty`, `walls_beside`;
-                // `chart_walls`, `unplaced_line`); a slit is none. Those
-                // readers serve a cell holding a curved wall or a chart,
-                // which no fixture's slit face has in reach, and no row
-                // reads differently with one use
-                // (`record_ties::a_slit_reads_as_its_records_say`): a cell
-                // reading the slit as a one-sided wall reads the face's far
-                // side vacuous, but every point off the slit is read again
-                // in smaller cells clear of it.
+                // A use each way: the face lies on both sides of the slit, so
+                // it is no wall. A reader that leaves out a rim of two uses
+                // (`injective::seam`) reads the face no smaller, since a slit
+                // has no width. The readers of a pair that shares it read
+                // the face's part either side: a plane by the slit's line
+                // (`injective::present_plane`), a cylinder's chart by its
+                // ruling ([`slit_on_a_cylinder`],
+                // `injective::present_two_sides`).
+                let bounds = [read.bounds[piece], read.bounds[piece + 1]];
+                let chart = match cylinder.as_ref() {
+                    Some(frame) => Some(slit_on_a_cylinder(
+                        frame,
+                        bounds.map(|t| read.carrier.eval(t)),
+                    )?),
+                    None => None,
+                };
                 let side = |plus| Use {
                     plus,
-                    image: None,
-                    iso: None,
+                    image: chart.map(|(image, _)| image),
+                    iso: chart.map(|(_, iso)| iso),
                     curve: None,
                 };
                 out.edges.push(Rim {
@@ -8776,7 +8782,7 @@ pub(crate) fn boundary_of<T: Decide + CertifiedBounds>(
                     stated: None,
                     arc: Some(geom_brep::RunEdge::new(
                         read.carrier.clone(),
-                        (read.bounds[piece], read.bounds[piece + 1]),
+                        (bounds[0], bounds[1]),
                     )),
                     ends: [read.names[piece], read.names[piece + 1]],
                     // A piece is less than its edge: never a closed one.
@@ -8983,6 +8989,50 @@ pub(crate) fn chart_use(
             }),
         }
     })
+}
+
+/// **A slit's piece on a cylinder's chart**, from its two ends: its chart
+/// image and the ruling it lies along, since it holds no row of the face to
+/// be read by. The ruling is one azimuth, that of the box across the axis
+/// that holds both ends. Across the axis the straight piece is a segment
+/// between them, so the box holds all of it, and the azimuth encloses every
+/// point's, however the piece leans. `None` where the box holds the axis or
+/// the azimuth does not certify.
+///
+/// **The slip off the wall is the edge's one ε, as at any edge two faces
+/// share.** The slit is the partner's own edge and no second curve tied to
+/// it, so nothing is summed: the partner holds the edge within ε by its own
+/// checks, and the wall by the record, whose confirm decides the edge's two
+/// ends and its middle within ε of the cylinder
+/// (`census::line_on_quadric_carrier`). Between those three a line stands no
+/// farther out, and at most a quarter of an ε farther in. Around the axis there
+/// is no slip: the wall is cut where the edge is, not at a ruling beside it. The
+/// question concedes the slip where it concedes a rim's, by reading the
+/// shared edge zero by its name (`injective::Zero::Side`) and not by a value.
+///
+/// **How wide the azimuth is**, those three points do not say: they admit an
+/// edge that leans round the axis by about `√(8ε/r)`. What refuses one is the
+/// record's confirm, by the edge's drift along the axis
+/// (`geom_brep`'s `EdgeFacePose::AxisParallel`), and the sides at the edge's
+/// ends (`record_ties::a_slit_leaning_round_the_axis_is_refused`). A wide one
+/// would be no wrong pass here: the two parts are each cut at its far bound.
+fn slit_on_a_cylinder(
+    frame: &geom::Frame<Interval>,
+    ends: [Point3<Interval>; 2],
+) -> Option<([Point2<Interval>; 2], Iso)> {
+    let [(x0, y0), (x1, y1)] = ends.map(|p| frame.in_plane(p));
+    let both = geom::Azimuth::of(
+        geom_core::spline::SpanLocate::enclosure_hull(y0, y1),
+        geom_core::spline::SpanLocate::enclosure_hull(x0, x1),
+    );
+    let at = both.about_middle()?;
+    let image = ends.map(|p| Point2::new(at, frame.height(p)));
+    let iso = Iso {
+        held: Axis::U,
+        at,
+        full: false,
+    };
+    Some((image, iso))
 }
 
 /// How [`extent_of`] reads a row on one chart axis.
@@ -22903,6 +22953,73 @@ mod vertex_alone_deepest_rows {
         assert_eq!(
             read.receipt.vertex_alone_deepest, 0,
             "a box's faces share an edge or nothing"
+        );
+    }
+}
+
+/// A slit's ruling on a cylinder's chart ([`slit_on_a_cylinder`]).
+#[cfg(test)]
+mod slit_on_a_cylinder_rows {
+    #![allow(clippy::expect_used)]
+
+    use super::slit_on_a_cylinder;
+    use geom_core::test_support::RawEnds;
+    use geom_core::{Interval, Point3, Vec3};
+
+    fn point([x, y, z]: [f64; 3]) -> Point3<Interval> {
+        let at = |x| Interval::from_bounds(x, x);
+        Point3::new(at(x), at(y), at(z))
+    }
+
+    /// **The ruling a slit is read along holds every point of the piece, and
+    /// little more**: about the axis `z`, a piece from `v = 0.25` to `0.75`
+    /// at azimuth `u`, square to the axis or leaning around it by 1e-3, `u`
+    /// beside the chart's cut at `π` among them. Its azimuths at its ends and
+    /// between are in the one read, which is no wider than the lean, and its
+    /// image's heights are its ends'. A piece whose box across the axis holds
+    /// the axis has no ruling. Red if the ruling is read off one end, or
+    /// beside the piece.
+    #[test]
+    fn a_slits_ruling_holds_the_piece_and_little_more() {
+        let zero = Interval::from_bounds(0.0, 0.0);
+        let one = Interval::from_bounds(1.0, 1.0);
+        let frame = geom::Frame::new(
+            point([0.0; 3]),
+            Vec3::new(zero, zero, one),
+            Vec3::new(one, zero, zero),
+        );
+        for u in [0.0, 0.7, 2.5, std::f64::consts::PI, -2.0] {
+            for lean in [0.0, 1e-3, -1e-3] {
+                let ends = [
+                    [u.cos(), u.sin(), 0.25],
+                    [(u + lean).cos(), (u + lean).sin(), 0.75],
+                ];
+                let (image, iso) = slit_on_a_cylinder(&frame, ends.map(point)).expect("a ruling");
+                let (lo, hi) = (iso.at.lo(), iso.at.hi());
+                for k in 0..=8 {
+                    let t = f64::from(k) / 8.0;
+                    let [x, y] = [0, 1].map(|i| ends[0][i] + t * (ends[1][i] - ends[0][i]));
+                    // Turned back by the read's middle, clear of the cut.
+                    let (s, c) = (0.5 * (lo + hi)).sin_cos();
+                    let off = (y * c - x * s).atan2(x * c + y * s);
+                    assert!(
+                        off.abs() <= 0.5 * (hi - lo) + 1e-15,
+                        "at {u}, leaning {lean}, {t} along: {off} off the middle of {lo}..{hi}"
+                    );
+                }
+                assert!(
+                    hi - lo <= lean.abs() * (1.0 + 1e-3) + 1e-14,
+                    "at {u}, leaning {lean}: {lo}..{hi}"
+                );
+                for (end, v) in image.iter().zip([0.25, 0.75]) {
+                    assert!(end.y.lo() <= v && v <= end.y.hi(), "the image's height {v}");
+                }
+            }
+        }
+        let through = [[1.0, 1e-3, 0.25], [-1.0, -1e-3, 0.75]].map(point);
+        assert!(
+            slit_on_a_cylinder(&frame, through).is_none(),
+            "about the axis"
         );
     }
 }
