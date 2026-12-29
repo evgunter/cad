@@ -14,16 +14,16 @@ radius `r` about `(-r, 0)`, `z` from `-h` to 0: the small one is inside the othe
 and touches it along `x = y = 0`, where the slanted cut crosses the upper end of the
 small one. The seams of the two are at three phases (0, 0.7, π/2), never alike.
 
-At ε 1e-9, of 1,944 ops over five pairs of radii, four slopes and three heights (three
-quarters or more of an op's poses build):
+At ε 1e-9, of 1,944 ops over five pairs of radii (the small one outside too), four
+slopes and three heights, 1,248 build:
 
 - `CurvedPierceUnsupported`, 201 ops, 192 of them inside: every op of a pose, most where
   the post's seams are at π/2 (147), at `h` = 3.8e-6, 3.1e-5 and 1 alike.
 - `CarryRefused`, 38 differences, all inside.
 - `EdgeInFace`, 19 differences, all inside, all at `h` = 1.
 
-The other two ε give the same count of the first, and like ones of the rest. No cause
-was looked for. Main refuses the same ops.
+At ε 1e-6 the counts are 201, 28 and 19, and at 1.37e-12 192, 38 and 19. Main refuses
+the same ops. No cause was looked for.
 
 ## Owed
 
