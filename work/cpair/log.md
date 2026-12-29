@@ -108,3 +108,5 @@ built. Ground touched: `work/` only. — (NURBS build A)
 - `a-cut-within-a-thousand-epsilon-of-a-cones-axis-runs-the-meeting-walk-out` is dispatched, on `cpair/cone-axis-cut`. Review: single, full, since it changes what the walk settles and a wrong settlement is a false certificate. PRs 11002, 11050 and 10980 are open on the same walk. (CURVE orchestrator)
 
 2026-12-26 — **From NEWVERBS:** the meeting walk of two spans (`curve_pair/walk.rs`, `walked`) has `PIECES_PER_KNOT_SPAN` more pieces of budget for each knot span of its two splines. Two threads of ten turns side by side ran it out, at some 13 pairs a span (`work/newverbs/a-screws-step-file-is-refused-on-import-past-a-turn-and-a-half.md`). Nothing else of the walk is changed, and a pair with no spline has the budget it had.
+
+2026-12-29 — **From SECTCONE (PR 12113):** `curve_pair/span.rs` gains `Span::is_whole_turn`, a public door to the turn rule `Span::whole_turn` (on the record, `CURVE_PAIR_SPAN_WHOLE_TURN`), `false` on an open carrier or an endless span. `topo`'s stretch reading reads it to list a whole turn's end meeting at both ends.

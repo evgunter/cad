@@ -552,3 +552,9 @@ No P1 is left on the slate.
 The two kinds PR 12050 left on the operation's region:
 - `the-cone-pairs-decide-their-apex-where-no-face-holds-it` (P2, H) dispatched (branch `sectcone/cone-pairs-own-region`). Tier dual, letter H (concurrent pair): it moves the apex stance and every lever of the cone pairs, logic that is especially tricky.
 - `a-plane-cylinder-pairs-closed-conic-is-anchored-at-its-regions-foot` (P2, M) dispatched (branch `sectcone/plane-cylinder-own-region`). Tier single FULL. Both touch `reads_its_own_region`; whichever merges second merges the other's arm in.
+
+## 2026-12-29 — plane × cylinder on its own region, PR 12113 (implementer)
+- `a-plane-cylinder-pairs-closed-conic-is-anchored-at-its-regions-foot` to `review`, PR 12113. `reads_its_own_region` answers plane × cylinder of either kind; only the cone pairs are left on the operation's region.
+- The anchor stays at the region's foot. The bosses row's refusal was the face reading's: a whole turn's seam touch was read on one side alone, the side its parameter's copy landed on, and the side before the seam never read off the face, because the stretch reading gave a whole turn's unnamed end no piece. Both are fixed in `topo` (`stretch_reading::at_both_ends`, the face reading's copies of the turn), with `Span::is_whole_turn` made public in `geom-brep`.
+- New row `bosses_tangent_at_a_vertex_build_wherever_their_rims_start`; `WALL_FIRST` re-pinned at `1.118·t`; the door row asserts plane × cylinder's own cover. Seam notes on HONE's and CPAIR's logs.
+(SECTCONE implementer, plane-cylinder-own-region)

@@ -2,10 +2,11 @@
 id: a-plane-cylinder-pairs-closed-conic-is-anchored-at-its-regions-foot
 kind: issue
 title: A plane and a cylinder of either kind are read over the operation's region: the tilted conic is anchored at the region's foot on the wall's axis, so the pair's own region moves where the closed curve starts and a plate with two crossing bosses refuses a pierce
-status: dispatched
+status: review
 opened: 2026-12-28
 priority: P2
 cost: M
+pr: 12113
 branch: sectcone/plane-cylinder-own-region
 ---
 
@@ -22,3 +23,15 @@ So plane × cylinder of either kind (`geom_brep::reads_its_own_region`) stays on
 
 Plane × cylinder of either kind is read over its own region, the closed conic's start does not move a build to a refusal (the anchor read from something the region does not move, or the pierce that refused reading a closed conic wherever it starts), the bosses row builds as on main, and `WALL_FIRST`'s margins are the pair's own region's.
 
+
+## Built (`sectcone/plane-cylinder-own-region`, PR 12113)
+
+`geom_brep::reads_its_own_region` answers plane × cylinder of either kind. The anchor is left as it is, read at the region's foot; what changed is the Boolean's reading of a closed edge, which no longer turns on where its conic starts (the Done's second branch).
+
+Measured on the bosses row: the second boss's foot rim is a whole turn whose seam touches the first boss's wall face. The face reading read the touch's in-band arc on one side of the seam alone, the side its parameter's copy landed on (`t0` over the operation's region, `t1` over the pair's own). The side after the seam reads off the face at either start, and the side before it did not at either: the boundary pass names the seam's meeting with the face's boundary at the span's start alone, so the stop end had no end's piece in the stretch reading.
+
+- `topo` `stretch_reading::at_both_ends`: on a whole turn a meeting named at one end is listed at the other too, its stretch read from there.
+- `topo` `face_reading`: a touch at an end reads its arc's part inside the span on every copy of the turn.
+- `geom-brep` `Span::is_whole_turn`: the turn rule, public.
+
+Rows: `bosses_tangent_at_a_vertex_build_wherever_their_rims_start` (new, sweep); the door row renamed `two_cylinders_and_a_plane_and_a_cylinder_are_read_over_their_own_region`; `section_end_poses`'s `WALL_FIRST` re-pinned at `1.118·t`. Mutants `plane-cyl-operation`, `no-twin` and `one-copy`.
