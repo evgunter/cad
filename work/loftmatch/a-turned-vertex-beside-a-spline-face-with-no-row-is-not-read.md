@@ -14,7 +14,9 @@ concave whether the faces lie flat there (`turned_vertex_errors`,
 normals from `geom_brep::WedgeWalk::stands_at`, which answers `None`, and so
 gives no finding, where a spline face has no certified image of the edge that
 runs along a row of its chart: a derived image that nothing certified, or one
-that crosses the chart.
+that crosses the chart. An edge on a spiric or a periodic spline
+is not followed for a turn inside it either, whatever its faces; between two
+analytic faces its two ends are read.
 
 The walk already evaluates a spline face's normal off its jet at such an
 image, for check 4's stations (`WedgeWalk::faces_at`). What it does not give

@@ -161,8 +161,9 @@ impl<T: ScalarLanes> WedgeWalk<'_, T> {
     /// stand there; none where it keeps one sign, a crease that goes flat
     /// and returns to its own side among them, and none beside a stretch
     /// that no sign is decided on, which gives no place for one. `None`
-    /// where no reader follows the sign along the edge: where the edge is no
-    /// row of its spline faces' charts.
+    /// where no reader follows the sign along the edge: where it is no row
+    /// of its spline faces' charts, or on a spiric or a periodic
+    /// spline between two analytic faces.
     ///
     /// The edge is first asked for the one class check 4 reads, by its
     /// reader and at its arm ([`crate::contact`]; `reach` folded with each
