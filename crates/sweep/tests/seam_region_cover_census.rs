@@ -364,7 +364,8 @@ fn slotted(at: f64, width: f64, tol: Tol) -> Result<Body<f64>, Vec<ValidationErr
 /// nothing tells the turned ones from the right ones. The slot's two long sides
 /// may be undecided too: over so many bands of length the search for a place
 /// where they meet runs out. That is all that can refuse one of 30 ε, whose
-/// ball is read. A wider slot finishes, and turned it is claimed twice.
+/// ball is read. How narrow a slot the search can read depends on its length
+/// and not on ε: one 30 nm wide finishes, and turned it is claimed twice.
 #[test]
 fn a_slot_in_the_band_is_refused_across_a_seam_as_it_is_inside_a_face() {
     let tol = Tol::witness();
@@ -386,6 +387,6 @@ fn a_slot_in_the_band_is_refused_across_a_seam_as_it_is_inside_a_face() {
         Ok(body) => claimed_once(&body, (2, 2), tol),
         Err(findings) => assert!(sides_alone(&findings), "{findings:?}"),
     }
-    let body = slotted(0.0, 2000.0 * eps, tol).expect("a slot past the band");
+    let body = slotted(0.0, (30.0 * eps).max(3e-8), tol).expect("a slot past the band");
     claimed_once(&body, (2, 2), tol);
 }
