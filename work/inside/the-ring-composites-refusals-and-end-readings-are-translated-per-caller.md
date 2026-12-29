@@ -31,7 +31,7 @@ refusal into its own vocabulary, and the translations disagree:
 | `FaceDegenerate` | `MeetFault::Unsupported` | `InvalidInput` | blocked |
 | `Unread` | `MeetFault::Unsupported` | `ClassificationInvariant` (a kernel fault) | blocked (a limit) |
 
-`boolean::slit` (`spline_crosses`) reads only whether it answered.
+`boolean::slit` (`spline_on_analytic`) reads its pose where it answers, and no refusal of it.
 
 Since PR 7755 the composite also reports how the span stands at each
 end (`SpanCrossings::ends`, `EndReading`): a near end's meeting is the
