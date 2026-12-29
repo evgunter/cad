@@ -20,7 +20,7 @@ Most readings meet it, because one face lies on the separator and only the other
 | A collapsed side at order two (`parted_at_collapse_two`) | the gate alone | Each cell's depth past the plane. Its doc argues that they are never summed, since each cell is held to its own side; that does not bound how far the two overlap | Yes, where the two headings lean opposite ways off the plane. Where they are exactly one heading, one cell alone dips |
 | A straight-angle or horn corner (`bends_onto_face`), then any separator | main and the gate | The strip of the face that the presentation drops, within the depth, and what the separator concedes | They can lie at one place. The strip is measured along the face and the other across the separator, so they do not add as lengths |
 
-The rim's cylinder (`rim_cylinder_read`, PR 10468) had the same defect, fixed there.
+The rim's cylinder (PR 10468) had the same defect, fixed there; the reading that replaced it (`rims_parted`) sums all it concedes.
 
 ## Fix
 
