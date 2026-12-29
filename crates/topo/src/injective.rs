@@ -23635,7 +23635,7 @@ enum AtOrder {
 /// **What [`walk_from_vertex`] read of a curve leaving a vertex.**
 enum Walked {
     /// Every piece in `R` is on the run from the vertex, each read
-    /// rising.
+    /// rising, and the run holds at least the piece at the vertex.
     Holds,
     /// The piece at the vertex is read falling: a reflex corner.
     Reflex,
@@ -23655,6 +23655,14 @@ enum Walked {
 /// times at most. A falling piece
 /// at the vertex is [`Walked::Reflex`]; one elsewhere, or a piece left
 /// untold, [`Walked::Unread`].
+///
+/// **A walk that reads no piece is [`Walked::Unread`]**, never
+/// [`Walked::Holds`]. The curve's start is held only to within ε of the
+/// vertex ([`on_vertex`]), and `R` may have the vertex on its edge: a curve
+/// that starts a rounding outside `R` and runs away from it meets `R`
+/// nowhere, and its side of the corner is then read by nothing. Read as
+/// holding, a reflex corner would be presented as the curve's side alone,
+/// which leaves out the face on the curve's far side.
 ///
 /// The rise keeps the run from the vertex on the face's side while it
 /// is in `R`. `gone` keeps a piece that comes back into `R` after the run
@@ -23690,6 +23698,8 @@ fn walk_from_vertex(
         return Walked::Unread;
     };
     let mut images = None;
+    // Whether any piece of the copy through the vertex met `R`.
+    let mut read_any = false;
     for c in lifts {
         if c != k {
             let images = images.get_or_insert_with(|| piece_images(h, (t0, t1)));
@@ -23713,6 +23723,7 @@ fn walk_from_vertex(
                 gone = true;
                 continue;
             }
+            read_any = true;
             let split = |todo: &mut Vec<((f64, f64), u32)>| {
                 let m = geom::mid_param(a, z);
                 if depth >= LEAVES || !(a < m && m < z) {
@@ -23751,7 +23762,11 @@ fn walk_from_vertex(
             }
         }
     }
-    Walked::Holds
+    if read_any {
+        Walked::Holds
+    } else {
+        Walked::Unread
+    }
 }
 
 /// One lift of an edge's chart curve the cell's columns may meet: the
