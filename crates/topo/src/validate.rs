@@ -9979,6 +9979,8 @@ pub(crate) fn vertex_on_plane<T: Decide>(
 /// not read on it. A line edge read on it is within ε of the plane over
 /// its span, and is kept ([`crate::Tier3Facts::on_plane`]) with the
 /// residual the read held, the supremum of its distance from the plane.
+/// Of a conic read on it the read decides samples, so a bound over the span is
+/// kept instead ([`crate::Tier3Facts::conics_off_plane`]).
 pub(crate) fn edge_on_plane<T: Decide>(
     facts: &mut crate::Tier3Facts<T>,
     (face, edge): (FaceKey, EdgeKey),
@@ -9993,6 +9995,9 @@ pub(crate) fn edge_on_plane<T: Decide>(
         Ok(held) => {
             if matches!(carrier, geom::Curve3::Line(_)) {
                 facts.keep_on_plane(face, edge, held);
+            } else {
+                let off = geom_brep::conic_off_plane(carrier, (t0, t1), plane);
+                facts.keep_conic_off_plane(face, edge, off);
             }
             None
         }
@@ -11094,6 +11099,9 @@ pub(crate) fn tier3_local_checks_marked<
     errors.retain(|error| {
         !matches!(error, ValidationError::CurvedSideUnread { face, .. } if unlifted.contains(face))
     });
+    for (face, edge, held) in pass.images {
+        facts.keep_image(face, edge, held);
+    }
     for finding in pass.findings {
         errors.push(ValidationError::Pcurve { finding });
     }
