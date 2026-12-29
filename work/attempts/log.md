@@ -938,3 +938,9 @@ No MAJOR; 0 wrong in about 4.6 million points and rays, and in 2,367 boxes, wher
 - **PR 12166 reviewed: APPROVE-WITH-FIXES**, the report on the PR. No wrong certificate through the join. It goes back for one thing that blocks: 8 of some 14,000 drawn poses lose their certificate at every width, since a root that is already an enclosure is widened again. The cure asked for carries the bound that the search has proved already and that is dropped at `Span::contact`.
 - **PR 12184 (two ladder sites) is under its single review**; six more sites follow in a second PR.
 - `in_zero`: a fault of the pair pose, up to 6% of the answering boxes of a drawn pair in one plane; no body of 289 and no profile of 21,000 shows it. P2; its cure comes first, and the `meet` PR stacks on it.
+
+2026-12-29, 14:44Z
+
+- **PR 12178 merged** (094d835a558): a box keeps the undecided reading of a touch. **PR 11172 merged**: a cell's size over a box is the least that a member's can be, so a ball is shown clear of a spline wall only where every member shows it (main: 6 boxes of 402 over a member that refuses).
+- PR 12166's fix pass (the bound that each search proved is carried, the unproved factor gone) and PR 12218 (a reference in band; P1) are with their readers; PR 11018's delta too. PR 12184 has its review and comes back with words and two rows.
+- `a-tie-is-read-past-the-sheets-…`: over 45 poses and 570 pairs the reading was asked 0 times, and it is wrong where it is forced (4 of 17). So it becomes a typed refusal, and the row closes with that.
