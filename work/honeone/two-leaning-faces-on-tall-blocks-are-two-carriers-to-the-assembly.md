@@ -55,3 +55,12 @@ says has to be fixed, and the lever of HONE's
 `lever-a-declared-pair-by-its-contact-patch-not-both-whole-faces`: one ball round
 both whole faces. New here is a body that the census then names no touch of.
 Nothing of it was begun.
+
+## 2026-12-29: two units, the wedges' lever first
+
+The door's reading over the faces' own region gives the assembly its face record
+at heights 6, 8 and 20. Alone it makes the split refuse in five poses where it
+builds today, and cures none of the table: the census then reads the leaning
+walls' material wedges, at the edge's length and not at the faces' run, and calls
+0.9 ε an overlap. So `line-wedges-lever-their-signs-by-the-edges-length` lands
+first, on `honeone/wedge-lever`, and this unit is stacked on it.
