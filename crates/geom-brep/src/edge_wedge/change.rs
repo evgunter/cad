@@ -60,8 +60,7 @@ impl<T: ScalarLanes> WedgeWalk<'_, T> {
     /// **Every place where the walk's crease changes from convex to
     /// concave or back, in the carrier's order**, each with how the faces
     /// stand there; none where it keeps one sign, a crease that goes flat
-    /// and returns to its own side among them, and none beside a stretch
-    /// that no sign is decided on, which gives no place for one. `None`
+    /// and returns to its own side among them. `None`
     /// where no reader follows the sign along the edge: between two analytic
     /// faces, or where the edge is no row of its spline faces' charts.
     ///
@@ -77,6 +76,11 @@ impl<T: ScalarLanes> WedgeWalk<'_, T> {
     /// or folded as their outward normals agree ([`WedgeRung::Pairing`]).
     /// All of it is read on the value channel, and each place formed at `T`.
     ///
+    /// **A stretch where the crease turns and turns back is found however
+    /// short a part of the edge it is**, and is no change only where it is
+    /// decided to be no larger than the band: by its length along the edge
+    /// ([`ContactRead::RowSpan`]), or by how far the faces lean there.
+    ///
     /// The piece at each end is halved on toward the vertex, where a face
     /// may come to a point ([`Change::beside`]). **A change there is left out
     /// only where nothing past it is larger than the band.** It is the
@@ -88,7 +92,8 @@ impl<T: ScalarLanes> WedgeWalk<'_, T> {
     ///
     /// # Errors
     ///
-    /// [`WedgeRung::Span`] where the cover reads no place for a change,
+    /// [`WedgeRung::Span`] where the cover reads no place for a change, or
+    /// a stretch may hide one,
     /// [`WedgeRung::Normal`] where whether a face has a normal there is in
     /// the band, and [`WedgeRung::Pairing`] where the pairing is.
     pub fn changes(

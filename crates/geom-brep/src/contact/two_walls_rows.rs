@@ -361,15 +361,14 @@ fn a_class_of_two_walls_on_their_own_knots_holds_about_the_edge() {
 /// **A change of sign is found where a pair's sine changes its sign, and
 /// nowhere else**: between two dense points that part the band on opposite
 /// sides there is one, and each stands where the sine, each wall slid by
-/// the band, is within the band of zero. Where the reader decides no sign
-/// beside such a point there is none, and then the edge's class is not
-/// decided either: no pair reads one sign over an edge that turns. A pair
-/// whose sign jumps has no place, and is refused.
+/// the band, is within the band of zero. A pair whose sign jumps has no place,
+/// and one whose sign is not told somewhere may hide a change: each is
+/// refused, and none is passed over.
 #[test]
 fn the_changes_of_two_walls_are_where_their_sine_changes_sign() {
     let mut rng = test_utils::fuzz::start("contact_two_walls_changes");
     let zero = band().zero();
-    let (mut found, mut refused, mut open) = (0, 0, 0);
+    let (mut found, mut refused) = (0, 0);
     for _ in 0..test_utils::fuzz::scaled(200) {
         let (pair, len, reach) = drawn(&mut rng);
         let charts = pair.each_ref().map(W::chart::<f64>);
@@ -457,22 +456,17 @@ fn the_changes_of_two_walls_are_where_their_sine_changes_sign() {
             };
             if let Some((before, was)) = last {
                 let between = at.iter().filter(|&&t| before < t && t < x).count();
-                if (between % 2 == 1) != (was != positive) {
-                    let class = class::<f64>(&pair, len, reach).unwrap();
-                    assert!(
-                        !definite(&class),
-                        "{class}, and {between} between {before:e} and {x:e}: {}",
-                        what()
-                    );
-                    open += 1;
-                    break;
-                }
+                assert!(
+                    (between % 2 == 1) == (was != positive),
+                    "{between} between {before:e} and {x:e}: {}",
+                    what()
+                );
             }
             last = Some((x, positive));
         }
     }
-    println!("[two walls] {found} changes, {refused} pairs refused, {open} left open");
-    assert!(found > 5 * open, "{found} changes, {open} left open");
+    println!("[two walls] {found} changes, {refused} pairs refused");
+    assert!(found > refused, "{found} changes, {refused} refused");
 }
 
 /// **A box never reads another class than its witness does.**
