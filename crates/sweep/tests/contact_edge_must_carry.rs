@@ -643,12 +643,13 @@ fn a_contact_in_the_bands_octave_refuses_typed_with_the_predicate_and_the_lever(
 /// the vertex they share alone**: every face of the die with each edge
 /// rounded at that radius, asked whether it is `Embedded`. A cell that
 /// parts a flat from its corner's octant is a few radii wide, far under the
-/// share of the flat the walk's depth floor stops at, so the pair takes
-/// splits past the floor. The ball's neighbour, the cylinder of a rounded
-/// edge, shares an arc with it that is in band of cells well off it.
+/// share of the flat the walk's depth floor stops at. The pair needs about
+/// 240 splits past the floor at an ε of 1e-9 and 576 at 1e-11, the most that any
+/// body certified has been measured to take. The ball's neighbour, the cylinder of
+/// a rounded edge, shares an arc with it that is in band of cells well off it.
 ///
-/// *Breaks if* the question may take too few splits past the floor
-/// (`topo::clearance`'s `FINE_SPLITS`); or, at an ε near the least, if a cell
+/// Red where the question may take fewer splits past the floor
+/// (`topo::clearance`'s `FINE_SPLITS`); or, at an ε near the least, where a cell
 /// further from a shared arc than its own width is read with no zero
 /// (`topo::injective`'s `parted_past_a_width`).
 #[test]
