@@ -89,9 +89,8 @@ fn shape(what: &str, made: &BooleanBody<f64>) -> Shape {
         [p.x, p.y, p.z].map(|c| (c * 1e6).round() as i64)
     };
     let segment = |e| {
-        let edge = body.get_edge(e).unwrap();
-        let mut ends =
-            [edge.he_plus, edge.he_minus].map(|he| place(body.get_half_edge(he).unwrap().start));
+        let (from, to) = body.edge_vertices(e).unwrap();
+        let mut ends = [place(from), place(to)];
         ends.sort_unstable();
         ends
     };
@@ -103,6 +102,16 @@ fn shape(what: &str, made: &BooleanBody<f64>) -> Shape {
         pair
     };
     let mut touching: Vec<_> = made.contacts().edge_edge().map(touch).collect();
+    // The two sides of a line that the operation parted are its seams alike,
+    // each under the key of the edge that it was joined into. A name reads
+    // which walls divide a corner off them.
+    let naming = &made.naming;
+    let seams = naming.seam_edges.iter().map(|&e| naming.joined_edge(e));
+    let seams: std::collections::BTreeSet<_> = seams.collect();
+    for (e, f) in made.contacts().edge_edge() {
+        let both = [e, f].map(|e| seams.contains(&e));
+        assert_eq!(both[0], both[1], "{what}: a seam at {:?}", segment(e));
+    }
     vertices.sort_unstable();
     edges.sort_unstable();
     touching.sort_unstable();

@@ -731,8 +731,9 @@ fn rising_wedge(doc: ProfileDoc, phi: f64) -> (ProfileDoc, RecipeNodeId) {
 fn tips_on_a_floor(doc: ProfileDoc, phi: f64) -> (ProfileDoc, Vec<RecipeNodeId>) {
     let (doc, one) = rising_wedge(doc, 0.0);
     let (doc, two) = rising_wedge(doc, phi);
-    let (doc, plate) = block_of(doc, ((-3.0, 3.0), (-3.0, 3.0), 0.0, 1.0));
-    let (doc, hole) = block_of(doc, ((-1.5, 1.5), (-1.5, 1.5), -1.0, 3.0));
+    let square = |r: f64| [(-r, -r), (r, -r), (r, r), (-r, r)];
+    let (doc, plate) = prism(doc, Stand::World, &square(3.0), 0.0, 1.0);
+    let (doc, hole) = prism(doc, Stand::World, &square(1.5), -1.0, 3.0);
     let (doc, frame) = insert(
         doc,
         Node::Subtract {
@@ -764,7 +765,8 @@ fn walls_that_close_a_ring(doc: ProfileDoc) -> (ProfileDoc, Vec<RecipeNodeId>) {
         (6.0, 6.0),
         (6.0, 2.0),
     ];
-    let (doc, slab) = block_of(doc, ((0.0, 8.0), (0.0, 8.0), -1.0, 1.0));
+    let under = [(0.0, 0.0), (8.0, 0.0), (8.0, 8.0), (0.0, 8.0)];
+    let (doc, slab) = prism(doc, Stand::World, &under, -1.0, 1.0);
     let (doc, left) = prism(doc, Stand::World, &left, 0.0, 1.0);
     let (doc, right) = prism(doc, Stand::World, &right, 0.0, 1.0);
     (doc, vec![slab, left, right])
@@ -815,6 +817,47 @@ fn two_members_corners_that_meet_on_a_joined_face_keep_their_own_names() {
                 None => first = Some(here),
                 Some(f) => same_table(&here, f, &what),
             }
+        }
+    }
+}
+
+/// **Two copies of one corner have one name, whichever pocket was cut last.**
+/// Three pockets on the square whose corners lie in a block's walls, one over
+/// another, are cut one after another. Each corner of the top one is two
+/// vertices, mirror images of each other, and nothing tells them apart. Red
+/// where a parted wall's edge that is joined after the parting is no seam any
+/// more: cut from the bottom up, one copy's name then lacks a wall.
+#[test]
+fn the_copies_of_a_corner_tie_in_every_order_of_the_cuts() {
+    let square = [(2.0, 0.0), (4.0, 2.0), (2.0, 4.0), (0.0, 2.0)];
+    let corners: [Point; 4] = square.map(|(x, y)| micron(x, y, 3.0));
+    for order in orders(3) {
+        let doc = ProfileDoc::empty_derived("pockets", Tol::witness());
+        let (doc, base) = block_of(doc, ((0.0, 4.0), (0.0, 4.0), 0.0, 3.0));
+        let (doc, low) = prism(doc, Stand::On(base), &square, 0.5, 0.5);
+        let (doc, mid) = prism(doc, Stand::On(base), &square, 1.0, 1.0);
+        let (doc, top) = prism(doc, Stand::On(base), &square, 2.0, 1.0);
+        let tools = [low, mid, top];
+        let (doc, last) = order.iter().fold((doc, base), |(doc, from), &i| {
+            let tool = tools[i].into();
+            insert(
+                doc,
+                Node::Subtract {
+                    from: from.into(),
+                    tool,
+                },
+            )
+        });
+        let ev = run(&doc);
+        if let Some(e) = failure(&ev, last) {
+            panic!("{order:?}: refused: {e:?}");
+        }
+        let body = body_of(&ev, last);
+        for at in corners {
+            let there = body.vertices().filter(|&(v, _)| at_point(&body, v) == at);
+            assert_eq!(there.count(), 2, "{order:?}: the copies at {at:?}");
+            let names = names_at(&ev, last, at);
+            assert_eq!(names.len(), 1, "{order:?}: one name at {at:?}: {names:#?}");
         }
     }
 }

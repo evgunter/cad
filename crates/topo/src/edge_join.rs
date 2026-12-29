@@ -935,8 +935,8 @@ fn joins_at<T: crate::props::AtRestPolicy>(
     let mut joins = Vec::with_capacity(on.len());
     let mut undecided = None;
     for &v in on {
-        // question-mark: hand-rolled — work/onecopy/question-mark-ladders-the-gate-registered.md:
-        // a vertex decided to stay keeps every other on its point, whatever theirs read.
+        // An undecided reading waits until the last is read: a vertex decided to
+        // stay keeps every other on its point, whatever theirs read.
         match joined_at(body, v, pass, band) {
             Ok(Some(join)) => joins.push((v, join)),
             Ok(None) => return Ok(Vec::new()),

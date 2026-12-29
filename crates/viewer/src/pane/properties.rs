@@ -759,13 +759,19 @@ impl ViewerBehavior<'_> {
         });
     }
 
-    /// **A feature's slot rows**: its bound shape, for an assertion,
-    /// then one row per value ([`Self::slot_row_ui`]).
+    /// **A feature's slot rows**: its bound shape, for an assertion, and
+    /// how its walls end, for a shell that opens faces, then one row per value ([`Self::slot_row_ui`]).
     fn slot_rows_ui(&mut self, ui: &mut egui::Ui, node: RecipeNodeId, rows: &[SlotRow]) {
         if let Some(Node::Assertion(claim)) = self.session.committed_doc().node(node)
             && let Some(shape) = bound_shape_row(ui, claim)
         {
             self.ops.push(SessionOp::SetBoundShape { node, shape });
+        }
+        if let Some(Node::Shell { open, .. }) = self.session.committed_doc().node(node)
+            && let Some(opening) = open.opening()
+            && let Some(mode) = super::create::opening_mode_row(ui, opening.mode)
+        {
+            self.ops.push(SessionOp::SetOpeningMode { node, mode });
         }
         for row in rows {
             self.slot_row_ui(ui, node, row);
@@ -1083,6 +1089,12 @@ impl ViewerBehavior<'_> {
                         let none = Formula::zero(Dimension::Length);
                         Some(formula(row.offset().unwrap_or(&none), Dimension::Length))
                     }
+                    PlacementField::WholeOffset(id) => {
+                        let row = (editor.rows().iter()).position(|row| row.loaded() == Some(*id));
+                        let none = Formula::zero(Dimension::Length);
+                        let by = editor.whole_offset(row?)?.unwrap_or(&none);
+                        Some(formula(by, Dimension::Length))
+                    }
                 }
             }
         }
@@ -1127,6 +1139,10 @@ impl ViewerBehavior<'_> {
                 match field {
                     PlacementField::Offset(key) if by.dim() == Dimension::Length => {
                         editor.set_offset(editor.live_row(*key)?, Some(by));
+                    }
+                    PlacementField::WholeOffset(id) if by.dim() == Dimension::Length => {
+                        let row = (editor.rows().iter()).position(|row| row.loaded() == Some(*id));
+                        editor.set_whole_offset(row?, Some(by));
                     }
                     PlacementField::Value(coord) if by.dim() == coord.dimension() => {
                         editor.type_value(coord.clone(), by);

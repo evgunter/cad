@@ -404,6 +404,52 @@ pub(crate) fn touches_throughout<T: crate::props::AtRestPolicy>(
     .map_or(Ok(false), |(_, touches)| touches.map_err(|e| e.diag()))
 }
 
+/// Which way the corner of `edge` turns beside its `end`
+/// ([`geom_brep::WedgeWalk::turn_beside`]), as [`edge_end_stands`] reads.
+pub(crate) fn edge_turn_beside<T: crate::props::AtRestPolicy>(
+    body: &Body<T>,
+    (edge, end): (EdgeKey, geom_brep::EdgeEnd),
+    reach: geom_brep::ReachBounds<'_, T>,
+    band: Band,
+) -> Option<geom_brep::Convexity> {
+    walk_of(body, edge, band, is_arc_rim)?
+        .walk
+        .turn_beside(end, reach, band)
+}
+
+/// How the faces of `edge` stand at the first place inside it where its
+/// corner is decided to turn with them not flat, whatever another turn
+/// leaves undecided; `None` where there is none
+/// ([`geom_brep::WedgeWalk::each_change`]).
+pub(crate) fn edge_folds<T: crate::props::AtRestPolicy>(
+    body: &Body<T>,
+    edge: EdgeKey,
+    reach: geom_brep::ReachBounds<'_, T>,
+    band: Band,
+) -> Option<geom_brep::ChangeKind> {
+    let changes = walk_of(body, edge, band, is_arc_rim)?
+        .walk
+        .each_change(reach, band)?
+        .ok()?;
+    let mut kinds = changes.into_iter().flatten().map(|change| change.kind);
+    kinds.find(|&kind| kind != geom_brep::ChangeKind::Flat)
+}
+
+/// How the faces of `edge` stand at its `end`
+/// ([`geom_brep::WedgeWalk::stands_at`]), read over the walk check 4
+/// reads and at the `reach` it read; `None` where no reader forms both
+/// normals there, or a record on the way does not resolve.
+pub(crate) fn edge_end_stands<T: crate::props::AtRestPolicy>(
+    body: &Body<T>,
+    (edge, end): (EdgeKey, geom_brep::EdgeEnd),
+    reach: geom_brep::ReachBounds<'_, T>,
+    band: Band,
+) -> Option<Result<geom_brep::ChangeKind, geom_brep::WedgeEscalation>> {
+    walk_of(body, edge, band, is_arc_rim)?
+        .walk
+        .stands_at(end, reach, band)
+}
+
 /// The fold of [`edge_wedge`]'s composition alone, its class
 /// ([`geom_brep::WedgeClass`]) read with its sign and end recorded as
 /// checks: for a reader that has taken the seam by identity
