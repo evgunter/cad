@@ -3350,3 +3350,5 @@ Since main asks an edge's rest at `f64` (PR 10220), bodies that finish on the ga
 2026-12-29 02:33Z **PR 12071 is in main** (a0396423040): a line in a cell answers for the face behind it. The author's comparison, 1,856 tests and 5,429 questions: no verdict and no split count differs. PR 12086 conflicts and merges main before its reviews start; 10175, 10475 and corner-gap take this main. PR 12104 files the rim near a node for GREEN.
 
 2026-12-29 02:38Z One of PR 12092's two reviews is in, the other runs. One of PR 12099's two reviews has started here. PR 12104 merged.
+
+2026-12-29 02:40Z **Merge 6 is frozen: PR 12106** into the gate, head a063734ec87, merge base cba753801f6, main at 405b44efc9d. Letter and tier: **H, dual** (two new certificates and every hand-made resolution stand between a crossing body and a finish). It goes behind PR 12100 (P0) and before PR 12086 in the queue.
