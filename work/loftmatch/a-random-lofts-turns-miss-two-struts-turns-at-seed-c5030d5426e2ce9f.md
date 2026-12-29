@@ -24,3 +24,11 @@ GREEN lane B replayed that seed locally at the least ε: it fails on main `97d83
 ## What would close it
 
 Either the turns are read at those two struts, or the blends' turns there are shown to be within the least ε of none and the row's comparison allows for it. The seed above replays the case.
+
+## A second seed, at the default ε
+
+`CAD_FUZZ_SEED=0x4bfe028dd592166b CAD_FUZZ_EFFORT=1` fails the same way at
+ε = 1e-9, on main `6d13b58b2e` as on PR 12269's branch, number for number. Case 2, n 6,
+degree 2: strut 3 of slab 0 reads no turn, where the blends show two 0.0014 apart
+in `v` (0.8488 and 0.8502, `short` 0.025 and 0.030, one convex and one not). So it
+is not only the least ε, and `short` is far from any band.
