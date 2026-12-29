@@ -1698,12 +1698,17 @@ and shell is its caller. Any other operation that thickens faces calls the
 same one. The result is as closed as any body. What opens is the shape, and
 not the topology.
 
-*Not yet*: the choice, and every end but the flat one
+The mode and the faces are one value (`topo::Opening`), which no opening is
+without and no closed shell has.
+
+*Not yet*: every end but the flat one
 (`work/shell/a-wall-does-not-end-square-at-an-opening.md`,
-`work/shell/a-shell-has-no-mitred-rim.md`). Every opening is flat, and a
-wall that rises from the opened face's edge ends in that face's surface too,
-facing down into the cavity. An opening of several faces that share an edge
-refuses
+`work/shell/a-shell-has-no-mitred-rim.md`). The other two modes can be
+written, and refuse by name before any geometry is read (`ModeNotBuilt`).
+Where flat has no one place to end, the refusal says so (`NoFlatEnd`), and
+that a square end would have one where that is so. A flat wall that rises from the
+opened face's edge ends in that face's surface too, facing down into the
+cavity. An opening of several faces that share an edge refuses
 (`work/shell/shell-open-at-two-adjacent-mouths-refuses-at-the-rim-glue.md`),
 and so do one on a curved surface where a hole's outline runs into an outer
 boundary
@@ -1820,7 +1825,11 @@ What shows it is an argument about the stored numbers, written where the
 code decides it, and never that two supports are near each other. Today's
 means are such as these:
 
-- **The same support, bit for bit** (`LocusCertificate::covers`).
+- **The same support, bit for bit** (`LocusCertificate::covers`; for how an
+  edge's two faces meet, `ContactCertificate::covers`). *Not yet*: a locus
+  certificate and a row's compare neither a frame's stored second axis nor a
+  loop's openings, which can be a rounding apart
+  (`work/perf/a-held-certificate-does-not-compare-a-frames-stored-second-axis.md`).
 - **A piece of the span** that a curve was proved over: what holds at
   every point of a curve holds at every point of a piece of it. So a
   proof may stand where proving the piece alone would stop at a limit of

@@ -10,7 +10,6 @@
 use core::f64::consts::{FRAC_PI_2, PI};
 
 use geom_core::{Affine3, Point2, Point3, Tol, Vec3, WorkAllowance};
-use step_import::{StepImport, import_step};
 use sweep::test_support::crossed_run::{Cross, Run, crossing};
 use sweep::test_support::keyed_shaft::{OUT, Shaft, Slot, keyway};
 use sweep::test_support::{finished, prism_at};
@@ -82,34 +81,6 @@ fn measured(body: &AtRestBody<f64>) -> (f64, f64) {
     (e.volume, e.surface_area)
 }
 
-/// `body` written to STEP and read back. `None` at a coarse ε where the
-/// import cannot tell an edge's end from a step of its section's march, or
-/// how a short edge's section runs beside its end
-/// (`work/importgate/an-edges-section-is-cut-at-the-edges-own-end-and-refuses-at-some-bands.md`).
-fn read_back(label: &str, body: &AtRestBody<f64>) -> Option<AtRestBody<f64>> {
-    let tol = Tol::witness();
-    let text = step_export::step_string(body, &step_export::StepOptions::default(), tol)
-        .unwrap_or_else(|e| panic!("{label}: it exports, got {e:?}"));
-    match import_step(&text, &common::own_import_options(), tol) {
-        Ok(StepImport::Solid { body, .. }) => Some(body),
-        Ok(other) => panic!("{label}: no solid, {other:?}"),
-        Err(e) => {
-            let said = e.render();
-            let undecided = [
-                "has gone past the edge's own end is undecided",
-                "how the edge's two surfaces meet is undecided",
-            ];
-            let undecided = undecided.iter().any(|words| said.contains(words));
-            assert!(
-                undecided && tol.eps() > 1e-7,
-                "{label}: it reads back, got {said}"
-            );
-            test_utils::vacuity::stood_down(label, "its import at a coarse ε");
-            None
-        }
-    }
-}
-
 fn a_read_back_body_shells(pair: &Pair) -> Option<Body<f64>> {
     let made = drawn(pair, 0.0);
     let want = measured(&made).0 - measured(&drawn(pair, pair.wall)).0;
@@ -178,7 +149,7 @@ fn shells_read_back(
     (t, want): (f64, f64),
 ) -> Option<Body<f64>> {
     let tol = Tol::witness();
-    let back = read_back(label, made)?;
+    let back = common::read_back(label, made)?;
     let shell = |body| {
         topo::shell(body, t, tol, WorkAllowance::ONE)
             .unwrap_or_else(|e| panic!("{label}: it shells, got {e:?}"))
@@ -404,7 +375,7 @@ fn a_read_back_rod_whose_arcs_do_not_join_refuses_by_the_cut() {
         (got - want).abs() <= rel * want,
         "{label}: {got}, want {want}"
     );
-    let Some(back) = read_back(label, &made) else {
+    let Some(back) = common::read_back(label, &made) else {
         return;
     };
     let got = shell(&back).map(|_| ());
