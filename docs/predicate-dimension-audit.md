@@ -583,7 +583,8 @@ which is what actually moves the number.
 | ssi/pair.rs (`PairLane::side_ends`) | BoundaryRead::RowEnd | the band's zero less how far a shared row's end stands from its side's end along the chart, at the chart's sup speed | m | OK |
 | ssi/refine.rs (`halve`) | ssi_refine_halving | half a sample gap's chord, the step a halving would leave; where it falls in the band before a polyline has the fit's samples (`fit_minimum`), the sized `ShortBranchUncertified` | m | OK |
 | ssi/ends.rs (`neither`) | ssi_short_branch | the distance between a branch's known ends over `SHORT_BRANCH_STEPS`, the step it would be marched at, where the march refused for want of step | m | OK |
-| ssi/march.rs (`march`; `SlabExit`, the ℝ³ lane, for the open end) | ssi_step_progress / branch_open_end / closure_return | state × (m/state); scaled domain margins | m | OK |
+| ssi/march.rs (`meeting`) | MarchRead::ClosureReturn | the distance in space from the seed to where the trace crosses its plane, less what the two states' residuals over `sin θ` leave them apart | m | OK |
+| ssi/march.rs (`march`; `SlabExit`, the ℝ³ lane, for the open end) | ssi_step_progress / branch_open_end / MarchRead::ClosureSample | state × (m/state); scaled domain margins | m | OK |
 | ssi/march.rs (`march`) | ssi_closure_tangent | cos(unit tangents) × whole-branch arc length | m | FLAG F9 |
 | locus.rs (M9-2 PR-2) | pc_axis_plane_parallel / cc_axes_parallel (the witness lane's reads of intersect.rs's rows) | sin(axis, plane / axis, axis) × the declared pair's consumed extent read from the foot of its centre on the cylinder's axis, where the gap row is read (`ExtentBall::lever_from`); for the cylinder pair, the lesser of the two feet's levers (`ExtentBall::lever_between`, through `cylinder_axes_parallel`) | m | FIXED (TANG; was a 1 m `T::one()` arm, which bridged a tilt standing more than Kε off across a face longer than a metre; the lane's own `tangent_locus_axis_parallel` row retired into the section's) |
 | locus.rs (M9-2 PR-2) | pc_parallel_gap / cc_parallel_gap / tangent_locus_internal_gap (each with its `_floor`) / tangent_locus_side | r − axis-to-plane distance at the foot; r1 + r2 − axis-to-axis distance; \|r1 − r2\| − axis-to-axis distance — each summed with its tilt row's sin×lever (`decide_across`); axis offset / radius difference — all metre data of the carriers | m | OK (the plane×cylinder and external-cylinder gaps are the section classifiers' rows; the internal gap and side rows are the lane's own) |
@@ -1414,8 +1415,8 @@ Flagged, NOT fixed here (dispositions):
 - **F17** (added by M10-5, the clearance engine; the support compare
   by CLEAR's DIRSUPPORT unit) `topo/src/clearance.rs`
   `clearance_margin`, `self_intersection_gap`,
-  `clearance_support_gap`, `clearance_depth_gap` and
-  `clearance_radial_gap`: the compares the
+  `clearance_support_gap`, `clearance_depth_gap`,
+  `clearance_radial_gap` and `clearance_near_gap`: the compares the
   E7 inner subdivision makes on a pair decided by DISTANCE. SELFX added the injectivity
   question's local certificates beside them, each its own row in the
   `injective.rs` block above; this entry is about the distance test,
@@ -1506,6 +1507,14 @@ Flagged, NOT fixed here (dispositions):
   as `L` does. It is read as `L` is: only where it clears the
   bound. Its own name, so the cells'
   radial margins and their support margins are two populations.
+  A sixth compare, `clearance_near_gap` (`near_points::show_no_gap`), is
+  asked of a cell pair at the depth budget that the five directions leave
+  open, before a better one is searched for. Its comparand is `D − c`: `D`
+  the distance between a point of each cell's hull, at its high end, in
+  METRES, so **the site is not flagged**. `D` bounds from ABOVE every gap a
+  direction can show, so it is read the other way round: where it does not
+  clear the bound the pair is not searched, and nothing is discharged. Its
+  own name, since a bound from above is no support margin.
 
 - **F18** (added by M10-8's fix pass, found by scoping the recorder's
   name) `editor-core/src/expr.rs` `refuse_non_finite`: the ruled
