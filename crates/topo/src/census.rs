@@ -341,7 +341,8 @@ use crate::live::NAMES_ONLY_LIVE;
 use crate::ray_walk::AttemptRefusal as _;
 use bvh::{Aabb, Bvh};
 use geom_brep::curve_pair::{
-    Hit, MeetFault, MeetKind, MeetRefusal, MeetingKind, Meetings, Parting, Span as CarrierSpan,
+    AsOne, Hit, MeetFault, MeetKind, MeetRefusal, MeetingKind, Meetings, Parting,
+    Span as CarrierSpan,
 };
 use geom_core::SizedPass;
 use geom_core::k_stats::{
@@ -7415,7 +7416,7 @@ fn sections_meet_again<T: crate::props::AtRestPolicy>(
         band,
     )
     .map_err(|_| TouchUnread::InBand)?;
-    if met.shared.is_some() {
+    if let AsOne::One { .. } = met.as_one() {
         // One carrier: the wall lies along the face, and never leaves it.
         return Err(TouchUnread::Degenerate);
     }
@@ -8814,7 +8815,8 @@ struct BoundarySide<T: Real> {
 /// cut there. A meeting at a boundary edge's end is a boundary vertex,
 /// which the vertex cuts take; one at an end of `e` is that end's own
 /// cut; a shared run, over which the two stand within the zero of each
-/// other, is a rest on the boundary, the edge-edge pass's finding. `None`
+/// other, is a rest on the boundary, the edge-edge pass's finding, and what
+/// a spline boundary meets `e` at beside it is a cut. `None`
 /// where the reading refused (pushed, about `face`).
 fn edge_crossings<T: geom::StoresFoot>(
     body: &Body<T>,
@@ -8925,13 +8927,24 @@ fn meetings<T: geom::StoresFoot>(
                 format_args!("edge {:?} against boundary edge {:?}", e.key, side.key),
             )
         })?;
-    // The segment is a line, which meets no curve beside a run of itself
-    // ([`geom_brep::curve_pair::Meetings::beside`]).
-    if met.shared.is_some() {
-        return Ok(Vec::new());
-    }
-    Ok(met
-        .points
+    // A run is a rest on the boundary and no cut, and it ends where one of
+    // the two edges does, at a vertex or at the segment's own end. What a
+    // spline boundary meets the segment at beside the run is a cut like any
+    // other, and so is one that an end left open may be hiding.
+    let crossings = match met.as_one() {
+        AsOne::Two => &met.points[..],
+        AsOne::One { beside, .. } => {
+            let curved = boundary.carrier().is_curved();
+            if let Some(fault) = met.undecided.filter(|_| curved) {
+                return Err(cross_refused(
+                    fault,
+                    format_args!("edge {:?} along boundary edge {:?}", e.key, side.key),
+                ));
+            }
+            beside
+        }
+    };
+    Ok(crossings
         .iter()
         .filter_map(|m| match (m.on_a, m.on_b) {
             (Hit::On { t, .. }, Hit::On { .. }) => Some((t, at)),
@@ -21166,9 +21179,7 @@ fn cuts_of<T: Decide>(
     x: &CarrierSpan<'_, T>,
     y: &CarrierSpan<'_, T>,
 ) -> (Vec<T>, Vec<T>) {
-    (met.points.iter().chain(&met.beside))
-        .map(|m| (x.at(m.on_a), y.at(m.on_b)))
-        .unzip()
+    met.every().map(|m| (x.at(m.on_a), y.at(m.on_b))).unzip()
 }
 
 /// **Whether two faces on one carrier, facing as `facing` says, share
@@ -21288,7 +21299,7 @@ fn pieces_shared<T: geom_brep::ScalarLanes>(
                     let (on_x, on_y) = cuts_of(&met, &x, &y);
                     cuts_a[i].extend(on_x);
                     cuts_b[j].extend(on_y);
-                    if met.shared.is_some() {
+                    if let AsOne::One { .. } = met.as_one() {
                         // A shared run's ends are the ends of either span
                         // that lie on the other: each is a cut.
                         for (on, from, cuts) in [(&x, &y, &mut cuts_a[i]), (&y, &x, &mut cuts_b[j])]
@@ -28616,6 +28627,77 @@ mod tests {
                 close(mid.x, 0.2) && close(mid.y, 0.3) && close(mid.z, 0.5),
                 "{got:?}"
             );
+        }
+
+        /// **A spline boundary that runs along the edge and comes back over
+        /// it cuts it there too.** The cap's one side leaves `(0.4, 0.3)`
+        /// along the shelf edge's own line, on past that edge's end, and
+        /// turns back to cross it at `x`: the edge is in the cap from `x` to
+        /// `0.4` and nowhere else. The side as it is and raised to degree
+        /// three. Red where a run is taken for all that the two have in
+        /// common.
+        #[test]
+        fn a_spline_boundary_that_comes_back_over_its_run_cuts_there() {
+            for x in [0.3, 0.1, 0.05] {
+                for raise in [0, 2] {
+                    let (body, face, edge) = lap_under_a_run(x, raise);
+                    let geo = snapshot(&body);
+                    let e = geo.line_edge(edge).unwrap();
+                    let f = planar_face(&geo, face).unwrap();
+                    let mut errors = PairFindings::stand_in();
+                    let cells = ef_overlap_cells(&body, e, f, &geo, band(), &mut errors).cells;
+                    assert!(errors.is_empty(), "{x}, raised {raise}: {errors:?}");
+                    let at = |cut: Cut<f64>| (e.p0 + e.dir.get() * cut.s).x;
+                    let got: Vec<_> = cells.iter().map(|c| (at(c.lo), at(c.hi))).collect();
+                    let near = |a: f64, b: f64| (a - b).abs() <= band().zero();
+                    assert!(
+                        matches!(got[..], [(lo, hi)] if near(lo, 0.4) && near(hi, x)),
+                        "{x}, raised {raise}: {got:?}"
+                    );
+                }
+            }
+        }
+
+        /// [`lap`] on the cap `(0.4, 0.3)`, `(x, 0.1)`, `(0.35, 0.05)`, its
+        /// first side the path `(0.4, 0.3)`, `(1.1, 0.3)`, `(1.1, 0.6)`,
+        /// `(x, 0.6)`, `(x, 0.1)`, one spline of degree `1 + raise`.
+        fn lap_under_a_run(x: f64, raise: usize) -> (Body<f64>, FaceKey, EdgeKey) {
+            let ends = [(0.4, 0.3), (x, 0.1)];
+            let (mut body, face, edge) = lap(&[ends[0], ends[1], (0.35, 0.05)]);
+            let is =
+                |p: Point3<f64>, (a, b): (f64, f64)| close(p.x, a) && close(p.y, b) && p.z == 0.5;
+            let sides = snapshot(&body).edges;
+            let (side, forward) = sides
+                .iter()
+                .find_map(|s| {
+                    let [p, q] = [s.p0, s.p0 + s.dir.get() * s.len];
+                    let forward = is(p, ends[0]) && is(q, ends[1]);
+                    (forward || is(p, ends[1]) && is(q, ends[0])).then_some((s.key, forward))
+                })
+                .expect("the cap's first side");
+            let path = [ends[0], (1.1, 0.3), (1.1, 0.6), (x, 0.6), ends[1]];
+            let mut net = geom::NurbsCurve3::new(
+                geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 1.0, 2.0, 3.0, 4.0, 4.0], 1)
+                    .unwrap(),
+                path.map(|(x, y)| Point3::new(x, y, 0.5)).to_vec(),
+                vec![1.0; 5],
+            )
+            .unwrap();
+            if raise > 0 {
+                net = net.elevate_degree(raise).unwrap();
+            }
+            if !forward {
+                net = net.reversed().on_domain(0.0, 4.0).unwrap();
+            }
+            let chart = body.get_face(face).unwrap().surface;
+            let spec = geom_brep::EdgeCurveSpec {
+                description: geom_brep::EdgeDescriptionSpec::chart(chart),
+                carrier: geom_brep::StatedCurve::new(geom::Curve3::Nurbs(std::sync::Arc::new(net))),
+                param_start: 0.0,
+                param_end: 4.0,
+            };
+            body.set_edge_curve(side, spec, Tol::witness()).unwrap();
+            (body, face, edge)
         }
 
         /// **A straight boundary edge is cut where it crosses.** Both

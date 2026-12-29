@@ -24,7 +24,12 @@
 //! two half-discs lie on one side of it (a crossing) or on its two sides
 //! (a touch), which the ways the loop runs them say; the run's ends are
 //! read as the meetings they are, and one left undecided beside the run
-//! refuses as below.
+//! refuses as below. The ends are then read together ([`Squeezed`]): what
+//! the touch squeezes to nothing between the two edges, void or face, is one
+//! thing all along the run, and on along every run that goes on from it. Two
+//! ends that ask for different things have the two edges change places
+//! between them, and the loop crosses itself there though neither end says
+//! so.
 //!
 //! **The surface gives the normal and how fast it turns**, and nothing
 //! else. The two say which way is across an edge within the face
@@ -92,7 +97,8 @@ use slotmap::SecondaryMap;
 use std::collections::{BTreeMap, BTreeSet};
 
 use geom_brep::curve_pair::{
-    EdgeOnFace, Hit, MeetFault, MeetUnread, Meeting, PartsUnread, Sense, walked,
+    AsOne, EdgeOnFace, Hit, MeetFault, MeetRefusal, MeetUnread, Meeting, PartsUnread, Sense,
+    SpanEnd, walked,
 };
 use geom_core::k_stats::{CandidateRead, SearchSite, read_candidate};
 use geom_core::{Band, Indeterminate, Point3, Vec3};
@@ -229,11 +235,9 @@ pub(crate) fn edge_meets_itself<T: geom::StoresFoot + geom_brep::ScalarLanes>(
     for (k, b) in reads.iter().enumerate() {
         for (m, a) in reads[..k].iter().enumerate() {
             let (met, fault) = a.meeting(b, both(&on, m, k), None, ApartAsked::WhereOpen, band);
-            let (points, shared) = match met {
-                Ok(met) => (met.points, met.shared),
-                Err(refusal) => (refusal.found, refusal.shared),
-            };
-            if shared.is_some() || points.iter().any(|m| !a.joined_at(b, m)) {
+            let met = met.unwrap_or_else(MeetRefusal::so_far);
+            let one = matches!(met.as_one(), AsOne::One { .. });
+            if one || met.points.iter().any(|m| !a.joined_at(b, m)) {
                 return ItselfRead::Meets;
             }
             if let Some(fault) = fault {
@@ -346,6 +350,81 @@ enum At {
     Crosses([Cell; 2]),
 }
 
+/// **What two parts of the boundary that touch may have between them**,
+/// squeezed to nothing: the void, where the face's two sectors lie apart, or
+/// the face, where the two voids do. Both where each part's sides run along
+/// the other, which leaves it to the places the run goes on to. `None` where
+/// it was not read.
+#[derive(Clone, Copy)]
+struct Squeezed {
+    void: Option<bool>,
+    face: Option<bool>,
+}
+
+impl Squeezed {
+    /// Nothing asked: the loop's own corner, where the boundary folds back
+    /// along itself and its sides may stand either way.
+    const EITHER: Self = Self {
+        void: Some(true),
+        face: Some(true),
+    };
+    /// The void alone.
+    const VOID: Self = Self {
+        void: Some(true),
+        face: Some(false),
+    };
+    /// Nothing: the two cross there.
+    const NEITHER: Self = Self {
+        void: Some(false),
+        face: Some(false),
+    };
+    /// Not read.
+    const UNREAD: Self = Self {
+        void: None,
+        face: None,
+    };
+
+    /// What may stand at both places.
+    fn and(self, other: Self) -> Self {
+        let both = |a, b| match (a, b) {
+            (Some(false), _) | (_, Some(false)) => Some(false),
+            (Some(true), Some(true)) => Some(true),
+            _ => None,
+        };
+        Self {
+            void: both(self.void, other.void),
+            face: both(self.face, other.face),
+        }
+    }
+
+    /// Whether anything can stand between the two, `None` where that is not
+    /// decided.
+    fn stands(self) -> Option<bool> {
+        match (self.void, self.face) {
+            (Some(true), _) | (_, Some(true)) => Some(true),
+            (Some(false), Some(false)) => Some(false),
+            _ => None,
+        }
+    }
+}
+
+/// Where one of two edges stands at an end of their run.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Spot {
+    End(PartEnd),
+    Inside(EdgeKey),
+}
+
+/// Runs of the boundary along itself that go on from one another.
+struct Chain {
+    /// Two edges that run along each other in it.
+    cells: [Cell; 2],
+    /// Where its runs end, the two edges in either order.
+    ends: Vec<[Spot; 2]>,
+    /// What may stand between the two sides all along it.
+    between: Squeezed,
+}
+
 /// The arm on one loop: what it reads, and what it has found.
 struct Arm<'a, 'b, T: geom_core::Real> {
     body: &'a Body<T>,
@@ -367,6 +446,8 @@ struct Arm<'a, 'b, T: geom_core::Real> {
     /// ([`Self::wholes_apart`]).
     wholes: BTreeMap<[HalfEdgeKey; 2], bool>,
     touches: Vec<SelfTouch>,
+    /// The runs found so far, those that share an end as one.
+    chains: Vec<Chain>,
     undecided: Option<SelfMeeting>,
 }
 
@@ -437,6 +518,7 @@ pub(crate) fn loop_self_meetings<
         read: BTreeMap::new(),
         wholes: BTreeMap::new(),
         touches: Vec::new(),
+        chains: Vec::new(),
         undecided: None,
     };
     arm.unsided_pinches();
@@ -458,6 +540,9 @@ pub(crate) fn loop_self_meetings<
                 return (Some(SelfMeeting::Crosses(cells)), Vec::new());
             }
         }
+    }
+    if let Some(cells) = arm.chains_cross() {
+        return (Some(SelfMeeting::Crosses(cells)), Vec::new());
     }
     (arm.undecided, arm.touches)
 }
@@ -561,9 +646,10 @@ impl<T: geom::StoresFoot + geom_brep::ScalarLanes> Arm<'_, '_, T> {
             let edges = [a.edge, b.edge];
             self.undecide(edges.map(Cell::Edge), meeting_open(fault, edges));
         }
-        let (points, shared) = match met {
-            Ok(met) => (met.points, met.shared),
-            Err(refusal) => (refusal.found, refusal.shared),
+        let met = met.unwrap_or_else(MeetRefusal::so_far);
+        let shared = match met.as_one() {
+            AsOne::Two => None,
+            AsOne::One { sense, .. } => Some(sense),
         };
         // Two parts of one edge along each other: the edge turns back on
         // itself, and no side of it is read. The reader names no such run
@@ -592,16 +678,23 @@ impl<T: geom::StoresFoot + geom_brep::ScalarLanes> Arm<'_, '_, T> {
             self.touch(CensusContact::EdgeEdgeOverlap { a, b }, on_run);
         }
         let mut found = run.is_some();
-        for m in &points {
-            // A point of the run inside both edges is no meeting of its own.
-            if run.is_some() && matches!((m.on_a, m.on_b), (Hit::On { .. }, Hit::On { .. })) {
-                continue;
-            }
+        // A point of the run inside both edges is no meeting of its own; one
+        // beside the run is, which two parts that run on do not have today.
+        let on_the_run = |m: &&Meeting<T>| {
+            run.is_some() && matches!((m.on_a, m.on_b), (Hit::On { .. }, Hit::On { .. }))
+        };
+        let beside = met.every().skip(met.points.len());
+        for m in met.points.iter().filter(|m| !on_the_run(m)).chain(beside) {
             match self.meeting(a, b, m) {
                 At::Corner => {}
                 At::Touch => found = true,
                 At::Open => open = true,
                 At::Crosses(cells) => return (CandidateRead::Stands, Some(cells)),
+            }
+        }
+        if let (Some((sense, _)), Some(on)) = (run, met.points.first()) {
+            for chain in self.runs(a, b, sense, on) {
+                self.go_on(chain);
             }
         }
         let read = if open {
@@ -624,7 +717,7 @@ impl<T: geom::StoresFoot + geom_brep::ScalarLanes> Arm<'_, '_, T> {
     /// ([`crate::census::line_overlap`]): the run's middle is then a meeting
     /// like any other.
     fn shared_run(&self, a: &LoopEdge<'_, T>, b: &LoopEdge<'_, T>) -> Option<Option<Point3<T>>> {
-        if a.straight() {
+        if a.straight() && b.straight() {
             // `None` too where a reading escalated, which is on the log.
             Some(crate::census::line_overlap(
                 self.body, a.edge, b.edge, self.band,
@@ -635,15 +728,134 @@ impl<T: geom::StoresFoot + geom_brep::ScalarLanes> Arm<'_, '_, T> {
         }
     }
 
+    /// **The runs of `a` along `b`**, which run together at `on`, each with
+    /// what its ends ask. A run ends where an end of one of the two lies on the
+    /// other, which the reader does not list: each end is asked here.
+    ///
+    /// Two edges run together once, but for two arcs of one circle that go all
+    /// round it between them: each may run along the other at both its ends, and
+    /// those are two runs, which ask nothing of each other. A run goes from
+    /// where one of the two starts, as the run goes, to where one stops; so
+    /// where the start of one is the stop of the other there is no run, and they
+    /// touch at a point.
+    fn runs(&self, a: &LoopEdge<'_, T>, b: &LoopEdge<'_, T>, sense: Sense, on: &Meeting<T>) -> Vec<Chain> {
+        let near = [a.span.at(on.on_a), b.span.at(on.on_b)];
+        let mut unread = false;
+        let mut lies = |read: &LoopEdge<'_, T>, q, near| {
+            let hit = read.span.contact(q, near, self.band);
+            unread |= hit.is_err();
+            hit.ok().flatten()
+        };
+        let sides = [SpanEnd::Start, SpanEnd::Stop];
+        let mut ends = Vec::new();
+        for (end, (_, q)) in sides.into_iter().zip(a.span.ends()) {
+            ends.extend(lies(b, q, near[1]).map(|hit| [Hit::End(end), hit]));
+        }
+        for (end, (_, q)) in sides.into_iter().zip(b.span.ends()) {
+            // An end of both is there already.
+            let hit = lies(a, q, near[0]).filter(|hit| matches!(hit, Hit::On { .. }));
+            ends.extend(hit.map(|hit| [hit, Hit::End(end)]));
+        }
+        // The end of `b` that a run from the start of `a` stops at.
+        let stops = match sense {
+            Sense::Same => SpanEnd::Stop,
+            Sense::Opposite => SpanEnd::Start,
+        };
+        ends.retain(|hits| match hits {
+            [Hit::End(x), Hit::End(y)] => (*x == SpanEnd::Start) != (*y == stops),
+            _ => true,
+        });
+        let chain = |ends: Vec<[Hit<T>; 2]>| {
+            let spot = |read: &LoopEdge<'_, T>, hit| match hit {
+                Hit::End(end) => Spot::End(read.end(end)),
+                Hit::On { .. } => Spot::Inside(read.edge),
+            };
+            let start = if unread {
+                Squeezed::UNREAD
+            } else {
+                Squeezed::EITHER
+            };
+            Chain {
+                cells: [Cell::Edge(a.edge), Cell::Edge(b.edge)],
+                between: (ends.iter()).fold(start, |all, &hits| all.and(self.asked(a, b, hits))),
+                ends: (ends.into_iter())
+                    .map(|[x, y]| [spot(a, x), spot(b, y)])
+                    .collect(),
+            }
+        };
+        if ends.len() < 4 {
+            return vec![chain(ends)];
+        }
+        let (first, second) = ends.into_iter().partition(|[x, y]| {
+            matches!(x, Hit::End(SpanEnd::Start)) || matches!(y, Hit::End(y) if *y == stops)
+        });
+        vec![chain(first), chain(second)]
+    }
+
+    /// What may stand between `a` and `b` where their run ends, at `hits`. On
+    /// one point key, either at the corner they are the two sides of, and the
+    /// void at a pinch, where the corner arm asks that the sectors lie apart.
+    /// Anywhere else, what the sectors there say ([`Self::sectors_touch`]).
+    fn asked(&self, a: &LoopEdge<'_, T>, b: &LoopEdge<'_, T>, hits: [Hit<T>; 2]) -> Squeezed {
+        if !a.one_place(b, hits) {
+            let places = [a.span.at(hits[0]), b.span.at(hits[1])];
+            let normal = self.normal_at(a, places[0]).map_err(Some);
+            return match normal.and_then(|normal| self.sides(normal, (a, b), hits, places)) {
+                Ok(Some(between)) => between,
+                Ok(None) => Squeezed::NEITHER,
+                Err(_) => Squeezed::UNREAD,
+            };
+        }
+        let key = match hits[0] {
+            Hit::End(end) => a.end(end).vertex().map(|(_, key)| key),
+            Hit::On { .. } => None,
+        };
+        let own = key.is_none_or(|key| {
+            self.corners_at(key).iter().any(|corner| {
+                let sides = corner.sides.map(|side| side.edge);
+                sides == [a.edge, b.edge] || sides == [b.edge, a.edge]
+            })
+        });
+        if own {
+            Squeezed::EITHER
+        } else {
+            Squeezed::VOID
+        }
+    }
+
+    /// Adds a run to the chains, joined to each that ends where it does.
+    fn go_on(&mut self, mut run: Chain) {
+        let (joined, apart): (Vec<_>, Vec<_>) = std::mem::take(&mut self.chains)
+            .into_iter()
+            .partition(|chain| {
+                let meets =
+                    |&[a, b]: &[Spot; 2]| run.ends.contains(&[a, b]) || run.ends.contains(&[b, a]);
+                chain.ends.iter().any(meets)
+            });
+        for chain in joined {
+            run.ends.extend(chain.ends);
+            run.between = run.between.and(chain.between);
+        }
+        self.chains = apart;
+        self.chains.push(run);
+    }
+
+    /// Two edges of a chain of runs that nothing can stand between all along
+    /// ([`Squeezed`]); a chain of which that is not decided is left open.
+    fn chains_cross(&mut self) -> Option<[Cell; 2]> {
+        for Chain { cells, between, .. } in std::mem::take(&mut self.chains) {
+            match between.stands() {
+                Some(true) => {}
+                Some(false) => return Some(cells),
+                None => self.undecide(cells, SelfMeetingUnread::Unsided),
+            }
+        }
+        None
+    }
+
     /// One meeting of `a` and `b` read by the face's sectors there.
     fn meeting(&mut self, a: &LoopEdge<'_, T>, b: &LoopEdge<'_, T>, m: &Meeting<T>) -> At {
-        let at = |read: &LoopEdge<'_, T>, hit| {
-            read.vertex(hit)
-                .map_or((Cell::Edge(read.edge), None), |(vertex, key)| {
-                    (Cell::Vertex(vertex), Some(key))
-                })
-        };
-        let ((x, kx), (y, ky)) = (at(a, m.on_a), at(b, m.on_b));
+        let ((x, kx), (y, ky)) = (a.cell(m.on_a), b.cell(m.on_b));
         if a.joined_at(b, m) {
             return At::Corner;
         }
@@ -690,16 +902,9 @@ impl<T: geom::StoresFoot + geom_brep::ScalarLanes> Arm<'_, '_, T> {
                 }
             }
         }
-        let sectors = |arm: &Self, read: &LoopEdge<'_, T>, t, key: Option<PointKey>| match key {
-            Some(key) => arm.corners_at(key),
-            None => Sector::inside_edge(arm.body, read.he, t)
-                .into_iter()
-                .collect(),
-        };
-        let (xs, ys) = (sectors(self, a, s, kx), sectors(self, b, t, ky));
-        let came = match self.sectors_cross(normal, &xs, &ys) {
-            Ok(true) => At::Crosses(cells),
-            Ok(false) => {
+        let came = match self.sides(normal, (a, b), [m.on_a, m.on_b], [s, t]) {
+            Ok(None) => At::Crosses(cells),
+            Ok(Some(_)) => {
                 let contact = match cells {
                     [Cell::Vertex(a), Cell::Vertex(b)] => CensusContact::VertexVertex { a, b },
                     [Cell::Vertex(vertex), Cell::Edge(edge)] => {
@@ -773,53 +978,82 @@ impl<T: geom::StoresFoot + geom_brep::ScalarLanes> Arm<'_, '_, T> {
         }
     }
 
-    /// **Whether the boundary crosses itself where one pass has the
-    /// sectors `xs` beside it and the other `ys`**: some two of them cross
-    /// ([`Self::two_cross`]).
+    /// [`Self::sectors_touch`] where `a` and `b` meet at `hits`, the sides of
+    /// each read at its parameter of `places` about the face's `normal` there.
+    fn sides(
+        &self,
+        normal: Vec3<T>,
+        (a, b): (&LoopEdge<'_, T>, &LoopEdge<'_, T>),
+        hits: [Hit<T>; 2],
+        [s, t]: [T; 2],
+    ) -> Result<Option<Squeezed>, Option<SelfMeetingUnread>> {
+        let sectors = |read: &LoopEdge<'_, T>, t, key: Option<PointKey>| match key {
+            Some(key) => self.corners_at(key),
+            None => Sector::inside_edge(self.body, read.he, t)
+                .into_iter()
+                .collect(),
+        };
+        let ((x, kx), (y, ky)) = (a.cell(hits[0]), b.cell(hits[1]));
+        let (xs, ys) = (sectors(a, s, kx), sectors(b, t, ky));
+        self.sectors_touch(normal, [(&xs, x), (&ys, y)])
+    }
+
+    /// **How the boundary touches itself where one pass has the sectors
+    /// `xs` beside it and the other `ys`**, `None` where some two of them
+    /// cross ([`Self::two_touch`]). A point key may have the corners of other
+    /// vertices beside the pass's own cell, handed with its sectors: what
+    /// stands between the two passes is read off their own two.
     ///
     /// # Errors
     ///
     /// Why no reading decided it, `None` where tier 3 refused already the
     /// tie it needed.
-    fn sectors_cross(
+    fn sectors_touch(
         &self,
         normal: Vec3<T>,
-        xs: &[Sector<T>],
-        ys: &[Sector<T>],
-    ) -> Result<bool, Option<SelfMeetingUnread>> {
+        [(xs, own_x), (ys, own_y)]: [(&[Sector<T>], Cell); 2],
+    ) -> Result<Option<Squeezed>, Option<SelfMeetingUnread>> {
         if xs.is_empty() || ys.is_empty() {
             return Err(Some(SelfMeetingUnread::Unsided));
         }
-        any_true(
-            xs.iter()
-                .flat_map(|x| ys.iter().map(move |y| self.two_cross(normal, x, y))),
-        )
+        let mut between = Vec::new();
+        let crossed = any_true(xs.iter().flat_map(|x| ys.iter().map(move |y| (x, y))).map(
+            |(x, y)| {
+                let touch = self.two_touch(normal, x, y)?;
+                if let Some(touch) = touch
+                    && x.cell() == own_x
+                    && y.cell() == own_y
+                {
+                    between.push(touch);
+                }
+                Ok(touch.is_none())
+            },
+        ))
         .map_err(|why| match why {
             SectorUnread::Escalated(diag) => Some(SelfMeetingUnread::Escalated(diag)),
             SectorUnread::Tied(cause) => Some(SelfMeetingUnread::Tied(cause)),
             SectorUnread::Unsided => Some(SelfMeetingUnread::Unsided),
             SectorUnread::RefusedTie => None,
-        })
+        })?;
+        Ok((!crossed).then(|| match between[..] {
+            [between] => between,
+            _ => Squeezed::UNREAD,
+        }))
     }
 
-    /// **Whether two passes with the sectors `x` and `y` beside them cross
-    /// at their one place.** They do not where the two sectors lie apart
-    /// (the face twice, the void between), nor where the two voids do (the
-    /// void twice, the face between: a hole's corner reaching the far side
-    /// of its face), for either is a simple boundary drawn to a point and
-    /// covers nothing twice. Any other two overlap past what one covering
-    /// allows. Two whose sides all lie along each other's bounds run along
-    /// two shared edges, which their pairs' runs read.
+    /// **How two passes with the sectors `x` and `y` beside them touch at
+    /// their one place**, `None` where they cross. They do not where the two
+    /// sectors lie apart (the face twice, the void between), nor where the
+    /// two voids do (the void twice, the face between: a hole's corner
+    /// reaching the far side of its face), for either is a simple boundary
+    /// drawn to a point and covers nothing twice. Any other two overlap past
+    /// what one covering allows. Two whose sides all lie along each other's
+    /// bounds run along two shared edges, which their pairs' runs read.
     ///
     /// # Errors
     ///
     /// A reading neither answer stands without.
-    fn two_cross(
-        &self,
-        normal: Vec3<T>,
-        x: &Sector<T>,
-        y: &Sector<T>,
-    ) -> Result<bool, SectorUnread> {
+    fn two_touch(&self, normal: Vec3<T>, x: &Sector<T>, y: &Sector<T>) -> Result<Option<Squeezed>, SectorUnread> {
         for sector in [x, y] {
             self.ties.sector_turns(normal, sector, self.band)?;
         }
@@ -832,9 +1066,12 @@ impl<T: geom::StoresFoot + geom_brep::ScalarLanes> Arm<'_, '_, T> {
             }))
         };
         match (overlap(x, y), overlap(&x.void(), &y.void())) {
-            (Ok(false), _) | (_, Ok(false)) => Ok(false),
-            (Ok(true), Ok(true)) => Ok(true),
-            (Err(why), _) | (_, Err(why)) => Err(why),
+            (Ok(true), Ok(true)) => Ok(None),
+            (Err(why), Ok(true) | Err(_)) | (Ok(true), Err(why)) => Err(why),
+            (sectors, voids) => Ok(Some(Squeezed {
+                void: sectors.ok().map(|overlap| !overlap),
+                face: voids.ok().map(|overlap| !overlap),
+            })),
         }
     }
 
@@ -864,4 +1101,40 @@ fn any_true(
         }
     }
     unread.map_or(Ok(false), Err)
+}
+
+#[cfg(test)]
+mod squeezed_rows {
+    use super::Squeezed;
+
+    /// **An end that was not read leaves its run undecided**, unless the other
+    /// end shows that nothing can stand there. An end that says one thing and
+    /// not the other passes only with an end that says the same, or with a fold
+    /// ([`Squeezed::EITHER`]), which asks nothing and leaves the answer to the
+    /// rest: a fold beside two ends that differ hides neither. That takes three
+    /// ends: a path out to a fold and back is the same path with a spur on it,
+    /// whose one open end is a touch however the loop goes on.
+    #[test]
+    fn an_end_not_read_passes_no_run() {
+        let is = |void, face| Squeezed { void, face };
+        let (void, face) = (is(Some(true), Some(false)), is(Some(false), Some(true)));
+        let half = is(Some(true), None);
+        for (one, other, stands) in [
+            (void, void, Some(true)),
+            (face, face, Some(true)),
+            (void, face, Some(false)),
+            (Squeezed::EITHER, Squeezed::EITHER, Some(true)),
+            (void, Squeezed::EITHER, Some(true)),
+            (face, Squeezed::EITHER, Some(true)),
+            (void, Squeezed::UNREAD, None),
+            (face, Squeezed::UNREAD, None),
+            (Squeezed::EITHER, Squeezed::UNREAD, None),
+            (half, void, Some(true)),
+            (half, face, None),
+        ] {
+            assert_eq!(one.and(other).stands(), stands);
+            assert_eq!(other.and(one).stands(), stands);
+        }
+        assert_eq!(void.and(Squeezed::EITHER).and(face).stands(), Some(false));
+    }
 }

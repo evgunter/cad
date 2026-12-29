@@ -48,7 +48,7 @@
 //! on the order of the records, which is the order the operand's own
 //! records were listed in.
 
-use geom_brep::curve_pair::{Hit, Span, meet};
+use geom_brep::curve_pair::{AsOne, Hit, Span, meet};
 use geom_core::{Band, Decide, Tol};
 
 use super::BooleanError;
@@ -344,7 +344,7 @@ fn vertices_at<T: Decide + crate::props::AtRestPolicy>(
                 band,
             )
             .map_err(|refusal| meet_refused(refusal.fault, unread))?;
-            let ([one], None) = (&met.points[..], met.shared) else {
+            let ([one], AsOne::Two) = (&met.points[..], met.as_one()) else {
                 return Ok(None);
             };
             let (Hit::On { t, .. }, Hit::On { t: u, .. }) = (one.on_a, one.on_b) else {

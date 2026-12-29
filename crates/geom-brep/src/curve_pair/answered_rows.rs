@@ -183,6 +183,8 @@ fn golden((lo, hi): (f64, f64), f: impl Fn(f64) -> f64) -> (f64, f64) {
 
 /// Parameters over `(t0, t1)`: an even grid, and grids that close in on
 /// each of `about` by a constant ratio down to `1e-10` of the interval.
+/// No two are nearer than a tenth of that: rounding would choose which of two
+/// such twins stands nearer, and [`off`] stops its polish at the other.
 fn grid((t0, t1): (f64, f64), about: &[f64], even: usize) -> Vec<f64> {
     let long = t1 - t0;
     let mut ts: Vec<f64> = (0..=even)
@@ -197,7 +199,7 @@ fn grid((t0, t1): (f64, f64), about: &[f64], even: usize) -> Vec<f64> {
     }
     ts.retain(|t| (t0..=t1).contains(t));
     ts.sort_by(f64::total_cmp);
-    ts.dedup();
+    ts.dedup_by(|next, kept| *next - *kept < 1e-11 * long);
     ts
 }
 
