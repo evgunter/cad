@@ -9,7 +9,6 @@ use crate::common::approx::band;
 use crate::common::bulge;
 use crate::common::oracles::{frustum_wedge_cavity, frustum_wedge_cavity_area, volume_slack};
 use geom::Surface;
-use geom_core::decision::Decision as _;
 use geom_core::{Point2, Tol, Vec2};
 use profile::{Profile, ProfileLoop, SketchPlane, test_support::bulge_loop};
 use sweep::test_support::finished;
