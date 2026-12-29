@@ -7,7 +7,7 @@
 
 use geom::{Curve3, NurbsSurface};
 use geom_core::spline::KnotVector;
-use geom_core::{Affine3, Band, Point3, Tol, Vec3};
+use geom_core::{Affine3, Band, Interval, Point3, Tol, Vec3};
 
 use super::apart::along;
 use super::{Cell, Pair, Path, SpanCarrier};
@@ -191,4 +191,36 @@ fn no_state_is_nearer_than_the_reading_says() {
         }
     }
     assert!(cleared > 100, "the reading clears boxes: {cleared}");
+}
+
+/// **A bend under what is asked for proposes no cut**, though it is more than
+/// the box's linear part sweeps: it hides no gap the reading could show. Past
+/// that, the side that bends most is cut, whichever it is.
+///
+/// Red against: the bend held against the sweep alone.
+#[test]
+fn a_bend_under_what_is_asked_for_proposes_no_cut() {
+    let clear = band().escalate();
+    // Over a unit box on the span's middle: a linear part a tenth of `clear`
+    // along each axis, and slopes that vary by `bend` along `side`, and by a
+    // tenth of that along the others.
+    let read = |side: usize, bend: f64| {
+        let jac: [[Interval; 3]; 3] = core::array::from_fn(|r| {
+            core::array::from_fn(|k| {
+                let slope = if r == k { 0.1 * clear } else { 0.0 };
+                let half = 0.5 * bend * if k == side { 1.0 } else { 0.1 };
+                Interval::from_bounds(slope - half, slope + half)
+            })
+        });
+        let x = Cell([(-1.0, 1.0); 3]);
+        along(x, &jac, [super::exact(0.0); 3], clear).unwrap()
+    };
+    for side in 0..3 {
+        let under = read(side, 0.5 * clear);
+        assert_eq!(under.cut, None, "{side}, under");
+        let over = read(side, 2.0 * clear);
+        assert_eq!(over.cut, Some(side), "{side}, over");
+        // Zero is in the box, and neither reading says otherwise.
+        assert!(under.off < 0.0 && over.off < 0.0, "{side}");
+    }
 }
