@@ -27,6 +27,9 @@ refuses, so a leaf could certify over a value that does not build.
 | 2 | 1.0128847363480426e-8, 0, 0.004909004955799575, -1.1518681158448976 | 0 to 1.159433549086612e-9 | -9.982172194479296e-10 to 8.204780533701692e-9, given first | the first's start, ± 7.273515975469352e-10 | `EdgePairPose::Tilt` in the gap, the middle too |
 | 3 | -1.0784576709010345e-8, 0, 0.03071091392051084, 0 | 8.556451085400336e-10 to 0.3063040463643852 | -2.3907549981067755e-8 to 1.355907758488353e-8 | the first's start, ± 9.706453828593463e-10 | `Unsettled::Meter` of `EdgePairPose::Offset`, at the lower edge alone |
 
+**No body shows one yet, so it is P2.** A leaf about such a pose whose middle answers could
+certify over a value that does not build. A body that does it makes this row P1.
+
 ## Where it comes from
 
 Traced to `line_line` (`crates/geom-brep/src/curve_pair/pose.rs`): the screens and

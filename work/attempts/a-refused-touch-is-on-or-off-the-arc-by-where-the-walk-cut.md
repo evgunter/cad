@@ -70,6 +70,9 @@ first.
 `d` is boxed: 8.058741059738541e-10 ± 3.1505214480814973e-10. The members at the
 box's two ends answer no meeting, and the middle refuses.
 
+**No body shows one yet, so it is P2.** A leaf about such a pose whose middle answers could
+certify over a value that does not build. A body that does it makes this row P1.
+
 ## A cure to try
 
 Offer the walk the arc's two ends as cuts, where the residual is definite there.
