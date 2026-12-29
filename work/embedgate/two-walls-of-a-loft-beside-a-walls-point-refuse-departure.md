@@ -57,7 +57,7 @@ alone, and never of these.
 ## Closed 2026-12-29
 
 `sign_on` reads that corner under the graph too, where the wall's side is the strut's
-own stored curve, number for number: `Φ_x` is zero on the collapsed side, so the rate
+own stored curve, number for number, and the graph has no step: `Φ_x` is zero on the collapsed side, so the rate
 off the strut has the sign of the graph's gradient against `Φ_xy`. The three embed, in
 126, 155 and 493 splits at 1e-9.
 

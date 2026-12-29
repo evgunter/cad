@@ -28,6 +28,15 @@ fn strut(bow: f64) -> Cubic {
     [0.0, 1.0, 2.0, 3.0].map(|k: f64| way(0.0, bow * k * (k - 1.0) / 6.0, k / 3.0))
 }
 
+/// The strut that lies in no plane, bowed as [`strut`] is and leaving that plane by
+/// `v³/5`: main's plane near a spline edge ([`spline_plane`]) holds none of it, so
+/// what is parted along it is parted by its graph.
+fn twisted() -> Cubic {
+    let mut c = strut(0.3);
+    c[3].x = 0.2;
+    c
+}
+
 /// `(1 − v)·(at0 + (at1 − at0)·v)`: the ways of a wall that comes to a point,
 /// `at1` the one it leaves the strut in at the point.
 fn to_the_point(at0: Vec3<f64>, at1: Vec3<f64>) -> Cubic {
@@ -44,9 +53,10 @@ fn knots() -> geom_core::spline::KnotVector {
     geom_core::spline::KnotVector::clamped([[0.0; 4], [1.0; 4]].concat(), 3).expect("knots")
 }
 
-fn carrier(c: Cubic) -> Curve3<Interval> {
+fn carrier(c: Cubic, weights: [f64; 4]) -> Curve3<Interval> {
     let points = c.map(|p| Point3::new(p.x, p.y, p.z));
-    let net = geom::NurbsCurve3::new(knots(), points.to_vec(), vec![1.0; 4]).expect("the strut");
+    let net =
+        geom::NurbsCurve3::new(knots(), points.to_vec(), weights.to_vec()).expect("the strut");
     Curve3::Nurbs(std::sync::Arc::new(net)).fixture_at(geom_core::lift::Embed)
 }
 
@@ -63,15 +73,32 @@ fn net(c: Cubic, a: Cubic, b: Cubic) -> [Cubic; 4] {
 }
 
 fn wall(net: [Cubic; 4]) -> Surface<Interval> {
+    weighted(net, [[1.0; 4]; 4])
+}
+
+fn weighted(net: [Cubic; 4], weights: [[f64; 4]; 4]) -> Surface<Interval> {
     let knots = || geom_core::spline::Knots::from(knots()).fixture_at(Interval::from_f64);
     let points = net.concat().iter().map(|p| pt3(p.x, p.y, p.z)).collect();
-    let net = geom::NurbsSurface::new(knots(), knots(), points, vec![iv0(1.0); 16]);
+    let net = geom::NurbsSurface::new(
+        knots(),
+        knots(),
+        points,
+        weights.concat().into_iter().map(iv0).collect(),
+    );
     Surface::Nurbs(std::sync::Arc::new(net.expect("a wall")))
+}
+
+/// The strut's edge: its points, their weights, and where its span ends.
+struct Strut {
+    c: Cubic,
+    weights: [f64; 4],
+    end: f64,
 }
 
 /// The face on `surface`: the strut along `u = 0`, from vertex 2 to vertex 1 at
 /// `point`, which check 6 has placed at the wall's point where it has one.
-fn face_on(c: Cubic, point: Vec3<f64>, surface: &Surface<Interval>) -> Boundary {
+fn face_on(strut: &Strut, point: Vec3<f64>, surface: &Surface<Interval>) -> Boundary {
+    let Strut { c, weights, end } = *strut;
     let at = |p: Vec3<f64>| pt3(p.x, p.y, p.z);
     let pointed = !geom_brep::chart_singularity::singular_points(surface).is_empty();
     Boundary {
@@ -83,7 +110,7 @@ fn face_on(c: Cubic, point: Vec3<f64>, surface: &Surface<Interval>) -> Boundary 
         edges: vec![Rim {
             stated: None,
             key: edge(1),
-            arc: Some(RunEdge::new(carrier(c), (iv0(0.0), iv0(1.0)))),
+            arc: Some(RunEdge::new(carrier(c, weights), (iv0(0.0), iv0(end)))),
             ends: [vertex(2), vertex(1)],
             uses: vec![Use {
                 plus: false,
@@ -110,8 +137,42 @@ fn face_on(c: Cubic, point: Vec3<f64>, surface: &Surface<Interval>) -> Boundary 
 /// from the point, are certified; and by the readings of the first. One answer
 /// whichever face is first.
 fn parted_on(c: Cubic, point: Vec3<f64>, walls: [&Surface<Interval>; 2], deep: f64) -> bool {
-    let faces = walls.map(|w| face_on(c, point, w));
-    let none = FacePoses::default();
+    let weights = [1.0; 4];
+    parted_of(
+        &Strut {
+            c,
+            weights,
+            end: 1.0,
+        },
+        point,
+        walls,
+        deep,
+    )
+}
+
+fn parted_of(strut: &Strut, point: Vec3<f64>, walls: [&Surface<Interval>; 2], deep: f64) -> bool {
+    on_cells(strut, point, walls, deep, |x, y, near| {
+        let none = FacePoses::default();
+        let [p, q] = [(x, y), (y, x)].map(|(p, q)| {
+            matches!(
+                departure(p, q, near, band(), true, (&none, &none)),
+                Outcome::Certified { .. }
+            )
+        });
+        assert_eq!(p, q, "either face first");
+        p
+    })
+}
+
+/// `read` of the two walls' cells at the point.
+fn on_cells<R>(
+    strut: &Strut,
+    point: Vec3<f64>,
+    walls: [&Surface<Interval>; 2],
+    deep: f64,
+    read: impl FnOnce(&Piece<'_>, &Piece<'_>, &Near) -> R,
+) -> R {
+    let faces = walls.map(|w| face_on(strut, point, w));
     let local = Local {
         edges: vec![0],
         vertices: vec![vertex(1)],
@@ -131,14 +192,7 @@ fn parted_on(c: Cubic, point: Vec3<f64>, walls: [&Surface<Interval>; 2], deep: f
         edges: vec![(0, 0)],
         vertices: vec![vertex(1)],
     };
-    let [p, q] = [(&x, &y), (&y, &x)].map(|(p, q)| {
-        matches!(
-            departure(p, q, &near, band(), true, (&none, &none)),
-            Outcome::Certified { .. }
-        )
-    });
-    assert_eq!(p, q, "either face first");
-    p
+    read(&x, &y, &near)
 }
 
 /// [`parted_on`], the vertex on the strut's end.
@@ -155,15 +209,19 @@ fn beside(c: Cubic) -> Surface<Interval> {
 }
 
 /// **A wall that comes to a point is parted from its neighbour at the point**,
-/// in cells of any size, on a strut that is straight or bowed; whether the
-/// wall's corner there is square, leans down along the strut, or up over its
-/// end; and beside a wall like itself.
+/// in cells of any size, on a strut that is straight, bowed in a plane, or in no
+/// plane; whether the wall's corner there is square, leans down along the strut, or
+/// up over its end; and beside a wall like itself.
 ///
-/// Red if the corner is read under a plane alone.
+/// Red if the corner is read under a plane alone: on the straight strut and the
+/// last, where there is none. (Main's plane near the bowed one parts these walls.)
 #[test]
 fn a_wall_that_comes_to_a_point_is_parted_from_its_neighbour_there() {
-    for bow in [0.0, 0.3] {
-        let c = strut(bow);
+    for (strut, c) in [
+        ("straight", strut(0.0)),
+        ("bowed", strut(0.3)),
+        ("in no plane", twisted()),
+    ] {
         for up in [0.0, -1.0, 1.0] {
             let pointed = |side: f64| {
                 let ways = to_the_point(way(side, 0.4, up), way(side, 0.3, up));
@@ -174,11 +232,45 @@ fn a_wall_that_comes_to_a_point_is_parted_from_its_neighbour_there() {
                 for (what, y) in [("a plain wall", &plain), ("a pointed one", &other)] {
                     assert!(
                         parted(c, [&one, y], r),
-                        "bow {bow}, up {up}, cells of {r}, beside {what}"
+                        "strut {strut}, up {up}, cells of {r}, beside {what}"
                     );
                 }
             }
         }
+    }
+}
+
+/// **So is a rational one**, its weights varying along the strut and away from it,
+/// and not one folded onto its neighbour: the wall's last row is still one point,
+/// whatever its weights are.
+///
+/// Red if the corner is read under a plane alone, or signed at its cell's middle.
+#[test]
+fn a_rational_wall_that_comes_to_a_point_is_parted_unless_folded() {
+    let c = twisted();
+    let weights = [
+        [1.0, 1.4, 0.8, 1.2],
+        [1.3, 0.9, 1.5, 0.7],
+        [0.8, 1.2, 1.1, 1.6],
+        [1.1, 0.7, 1.3, 0.9],
+    ];
+    let strut = Strut {
+        c,
+        weights: weights[0],
+        end: 1.0,
+    };
+    let pointed = |a: Vec3<f64>| weighted(net(c, to_the_point(a, a), even(NONE)), weights);
+    let neighbour = weighted(net(c, even(way(-1.0, 0.4, 0.0)), even(NONE)), weights);
+    let (clear, folded) = (pointed(way(1.0, 0.4, 0.0)), pointed(way(-1.0, 0.4, 0.0)));
+    for r in [1e-2, 1e-4, 1e-6] {
+        assert!(
+            parted_of(&strut, c[3], [&clear, &neighbour], r),
+            "cells of {r}"
+        );
+        assert!(
+            !parted_of(&strut, c[3], [&folded, &neighbour], r),
+            "folded, cells of {r}"
+        );
     }
 }
 
@@ -267,54 +359,144 @@ fn a_wall_that_leaves_the_point_along_the_strut_is_not_parted() {
     );
 }
 
-/// **The strut is the wall's own side, number for number, and the point one
-/// stored point.** No band is held against either. A wall whose side stands off
-/// the strut is not read at the point, by 0.6 ε or by a rounding; nor is one
-/// whose last row is not one point. Where the shared vertex is stored is
-/// nothing the reading takes: 0.6 ε off the point along any axis, the wall is
-/// parted as it is on it, and with its side off the strut besides, so that the
-/// two together pass ε, it is not.
+/// **Under the strut's graph the corner is read only where its side is the strut's
+/// own stored curve, number for number, and the point one stored point.** No band
+/// is held against either. On a strut that no plane is near, a wall whose side
+/// stands off it is not parted at the point, by 0.6 ε or by a rounding; nor is one
+/// whose last row is not one point. Where the shared vertex is stored is nothing the
+/// reading takes: 0.6 ε off the point along any axis, the wall is parted as it is on
+/// it, and with its side off the strut besides, so that the two together pass ε, it
+/// is not. (Beside a strut in a plane, main's plane reads such a side with its own
+/// ε.)
 ///
 /// Red if a side within the band of the strut is read as on it.
 #[test]
 fn a_corner_at_a_point_is_read_only_where_its_side_is_the_struts_own() {
-    let c = strut(0.0);
     let slid = 0.6 * band().zero();
-    let ways = to_the_point(way(1.0, 0.4, 0.0), way(1.0, 0.3, 0.0));
-    let own = net(c, ways, even(NONE));
-    // The side alone moved, toward the neighbour, and the point left one point.
-    let off = |by: f64| {
-        let mut moved = own;
-        for p in &mut moved[0][..3] {
-            p.x -= by;
+    for (strut, c) in [("straight", strut(0.0)), ("in no plane", twisted())] {
+        let ways = to_the_point(way(1.0, 0.4, 0.0), way(1.0, 0.3, 0.0));
+        let own = net(c, ways, even(NONE));
+        // The side alone moved, toward the neighbour, the point left one point.
+        let off = |by: f64| {
+            let mut moved = own;
+            for p in &mut moved[0][..3] {
+                p.x -= by;
+            }
+            wall(moved)
+        };
+        let mut open = own;
+        open[3][3].x -= slid;
+        let other = beside(c);
+        for r in [0.25, 1e-2] {
+            for axis in [
+                NONE,
+                way(slid, 0.0, 0.0),
+                way(0.0, slid, 0.0),
+                way(0.0, 0.0, -slid),
+            ] {
+                let at = c[3] + axis;
+                let ask = |x: &Surface<Interval>| parted_on(c, at, [x, &other], r);
+                assert!(
+                    ask(&wall(own)),
+                    "{strut}: the vertex {axis:?} off the point"
+                );
+                assert!(!ask(&off(slid)), "{strut}: its side 0.6 ε off, {axis:?}");
+            }
+            assert!(
+                !parted(c, [&off(f64::MIN_POSITIVE), &other], r),
+                "{strut}: a rounding"
+            );
+            assert!(
+                !parted(c, [&wall(open), &other], r),
+                "{strut}: no one point"
+            );
         }
-        wall(moved)
-    };
-    let mut open = own;
-    open[3][3].x -= slid;
-    let other = beside(c);
-    for r in [0.25, 1e-2] {
-        for axis in [
-            NONE,
-            way(slid, 0.0, 0.0),
-            way(0.0, slid, 0.0),
-            way(0.0, 0.0, -slid),
-        ] {
-            let at = c[3] + axis;
-            let ask = |x: &Surface<Interval>| parted_on(c, at, [x, &other], r);
-            assert!(ask(&wall(own)), "the vertex {axis:?} off the point");
-            assert!(!ask(&off(slid)), "its side 0.6 ε off the strut, {axis:?}");
-        }
-        assert!(
-            !parted(c, [&off(f64::MIN_POSITIVE), &other], r),
-            "a rounding"
-        );
-        assert!(!parted(c, [&wall(open), &other], r), "no one point");
     }
 }
 
+/// **The graph has to hold the whole of the side**: where the strut's edge ends
+/// short of the point, by a tenth of it or by a rounding, though its image runs to
+/// the point, the wall is not parted there.
+///
+/// Red if the side's parameters are not held to the graph's piece.
+#[test]
+fn a_strut_that_ends_short_of_the_point_parts_nothing_there() {
+    for (strut, c) in [("straight", strut(0.0)), ("in no plane", twisted())] {
+        let ways = to_the_point(way(1.0, 0.4, 0.0), way(1.0, 0.3, 0.0));
+        let one = wall(net(c, ways, even(NONE)));
+        for (end, want) in [
+            (0.9, false),
+            (0.995, false),
+            (1.0 - 1e-12, false),
+            (1.0, true),
+        ] {
+            let edge = Strut {
+                c,
+                weights: [1.0; 4],
+                end,
+            };
+            for r in [0.25, 1e-2] {
+                let got = parted_of(&edge, c[3], [&one, &beside(c)], r);
+                assert_eq!(got, want, "{strut}, ending at {end}, cells of {r}");
+            }
+        }
+    }
+}
+
+/// **The corner is read under its own edge's graph alone, and under that only where
+/// it has no step**: not under one that lists another edge, nor one that runs on
+/// past the point along the next edge, nor one that runs through a closed edge's
+/// join. At either of those the graph steps by the gap between two ends, which may
+/// be 0.6 ε, toward a neighbour that is itself 0.6 ε off.
+///
+/// Red if any of the three is not asked.
+#[test]
+fn a_corner_is_read_under_no_other_graph_and_none_that_runs_on() {
+    let c = twisted();
+    let ways = to_the_point(way(1.0, 0.4, 1.0), way(1.0, 0.3, 1.0));
+    let (one, other) = (wall(net(c, ways, even(NONE))), beside(c));
+    let strut = Strut {
+        c,
+        weights: [1.0; 4],
+        end: 1.0,
+    };
+    on_cells(&strut, c[3], [&one, &other], 1e-2, |x, y, near| {
+        let unposed = FacePoses::default();
+        let unposed = Poses::of(&unposed);
+        let [px, py] = [x, y].map(|p| match present(p, &[0], &[vertex(1)], band(), &unposed) {
+            Ok(Presentation::Of(q)) => q,
+            _ => panic!("in one piece"),
+        });
+        let (psi, on) = graph_of(x, y, near, &px, &py).expect("a graph");
+        let signed = |on: &On| sign_on(&psi, Some(on), &px, Some(&py), band()).is_some();
+        assert!(signed(&on), "its own graph");
+        let another = On {
+            edges: vec![edge(2)],
+            ..on.clone()
+        };
+        assert!(!signed(&another), "another edge's");
+        let onward = On {
+            run: Some(RunEnd {
+                edge: edge(2),
+                vertex: vertex(1),
+                at: 1.0,
+                end: End::Finish,
+            }),
+            ..on.clone()
+        };
+        assert!(!signed(&onward), "one that runs on");
+    });
+    // Through a closed edge's join, past the end of its domain.
+    let own = Own {
+        t: (0.9, 1.0),
+        domain: (0.0, 1.0),
+    };
+    assert!(own.under_graph((0.8, 1.0), None), "up to the join");
+    assert!(!own.under_graph((0.8, 1.1), None), "through it");
+}
+
 /// **A wall's side is an edge's own curve only where its chart's boundary there is
-/// the edge's stored spline** ([`own_boundary`]): on each of the four sides, that
+/// the edge's stored spline** ([`Own::of`]): on each of the four sides, that
 /// side's and no other's, and not on a line inside the chart.
 ///
 /// Red if either axis or either end is taken for the other.
@@ -347,13 +529,13 @@ fn a_walls_side_is_an_edges_own_curve_on_that_side_alone() {
         for (j, &side) in sides.iter().enumerate() {
             let end = if side.low() { 0.0 } else { 1.0 };
             assert_eq!(
-                own_boundary(&surface, (side, end), &rim),
+                Own::of(&surface, (side, end), (0.0, 1.0), &rim).is_some(),
                 i == j,
                 "{side:?} against the curve of {:?}",
                 sides[i]
             );
             assert!(
-                !own_boundary(&surface, (side, 0.5), &rim),
+                Own::of(&surface, (side, 0.5), (0.0, 1.0), &rim).is_none(),
                 "inside, {side:?}"
             );
         }

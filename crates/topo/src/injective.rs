@@ -461,7 +461,10 @@
 //! apex, the sphere's pole or a spline net's one stored point, which the
 //! vertex is within the band of (`vertex_at_singular_point`, the one
 //! reading of each), so `ψ` is
-//! read zero along a side it may miss by that distance over its lean.
+//! read zero along a side it may miss by that distance over its lean. Beside a
+//! regular side that is the edge's own stored curve, a spline wall's collapsed side
+//! is read under that edge's graph too, by no membership and at no distance: it is
+//! that side's end ([`Own`]).
 //! [`departure`]'s plane through the pair's one shared vertex reads it
 //! wherever a face against that vertex is presented by its collapse.
 
@@ -6641,11 +6644,13 @@ struct Along {
     /// circle, which both edges store ([`seam_params`]). A curve read over
     /// two shared arcs of one conic ([`OnShared::Both`]) lists the read arc
     /// alone, and these are on its carrier, the conic, which holds the other
-    /// arc too. A corner's regular side on a spline wall has them only where
-    /// it is the edge's own stored curve ([`own_boundary`]). They are read
+    /// arc too. They are read
     /// only under the graph separator ([`Along::under_graph`]), which
     /// holds one carrier ([`graphs_of`]).
     params: Option<Params>,
+    /// The side is its edge's own stored curve ([`Own`]): read of a corner's
+    /// regular side beside a collapsed one, and `None` of every other.
+    own: Option<Own>,
     /// The side lies on its edges: they cover its whole chart line in the
     /// presentation's rectangle, with no run-on past a vertex
     /// ([`present_chart`]), or it is a plane segment's checked span, or
@@ -6784,6 +6789,7 @@ impl Along {
             on_edges: false,
             wedge: None,
             stops: Vec::new(),
+            own: None,
             open: false,
         }
     }
@@ -6807,6 +6813,7 @@ impl Along {
             on_edges: false,
             wedge: None,
             stops: Vec::new(),
+            own: None,
             open: false,
         }
     }
@@ -6955,31 +6962,69 @@ fn iso_params(surface: &Surface<Interval>, rim: &Rim, range: (f64, f64)) -> Opti
         .then(|| (certified_lo(t), certified_hi(t)))
 }
 
-/// **Whether the side `side` of a spline wall's chart, at `at`, is `rim`'s own
-/// stored curve**: the chart's boundary there, the first or last row of its
-/// net, whose knots, control points and weights are each the stored carrier's
-/// one value ([`one_value`]). The side's image at a parameter is then the
-/// carrier's point at that parameter, with nothing between the two, and the
-/// side's own range on the chart is its parameters on the edge.
-///
-/// `false` for a side inside the chart, for a wall whose row differs from the
-/// carrier by a rounding or is known to a bracket alone, and for a fit, whose
-/// face is what it was fitted to.
-fn own_boundary(surface: &Surface<Interval>, (side, at): (Side, f64), rim: &Rim) -> bool {
-    let (Surface::Nurbs(net), Some((carrier, _))) = (surface, rim.over()) else {
-        return false;
-    };
-    let (knots, row) = match side.axis() {
-        Axis::U => (net.knot_values_u(), boundary_iso_u(net, !side.low())),
-        Axis::V => (net.knot_values_v(), boundary_iso_v(net, !side.low())),
-    };
-    let (lo, hi) = knots.domain();
-    let end = if side.low() { lo } else { hi };
-    one_value(end, self::at(at), false)
-        && row.is_ok_and(|row| {
-            Curve3::Nurbs(std::sync::Arc::new(row))
-                .same_content_by(carrier, |a, b| one_value(a, b, false))
+/// **A spline wall's side that is its edge's own stored curve** ([`Own::of`]),
+/// parameter for parameter: the side's points are the carrier's over `t`, with
+/// nothing between the two. Read of a corner's regular side alone, where the other
+/// is the wall's point ([`Along::own`]).
+#[derive(Clone, Copy, Debug)]
+struct Own {
+    /// The side's range, on the chart and on the edge alike.
+    t: (f64, f64),
+    /// The carrier's own domain.
+    domain: (f64, f64),
+}
+
+impl Own {
+    /// **The side `side` of `surface`'s chart, at `line` and over `t`, where it is
+    /// `rim`'s own stored curve**: the chart's boundary there, the first or last
+    /// row of its net, whose knots, control points and weights are each the stored
+    /// carrier's one value ([`one_value`]).
+    ///
+    /// `None` for a side inside the chart, for a wall whose row differs from the
+    /// carrier by a rounding or is known to a bracket alone, and for a fit, whose
+    /// face is what it was fitted to.
+    fn of(
+        surface: &Surface<Interval>,
+        (side, line): (Side, f64),
+        t: (f64, f64),
+        rim: &Rim,
+    ) -> Option<Self> {
+        let (Surface::Nurbs(net), Some((carrier, _))) = (surface, rim.over()) else {
+            return None;
+        };
+        let (across, along, row) = match side.axis() {
+            Axis::U => (
+                net.knot_values_u(),
+                net.knot_values_v(),
+                boundary_iso_u(net, !side.low()),
+            ),
+            Axis::V => (
+                net.knot_values_v(),
+                net.knot_values_u(),
+                boundary_iso_v(net, !side.low()),
+            ),
+        };
+        let (lo, hi) = across.domain();
+        let row = Curve3::Nurbs(std::sync::Arc::new(row.ok()?));
+        let own = one_value(if side.low() { lo } else { hi }, at(line), false)
+            && row.same_content_by(carrier, |a, b| one_value(a, b, false));
+        let (from, to) = along.domain();
+        own.then(|| Self {
+            t,
+            domain: (certified_lo(from), certified_hi(to)),
         })
+    }
+
+    /// **Whether the graph over `piece` is zero all along this side, and is one
+    /// graph with no step**: the piece holds the side, no other edge's graph is
+    /// joined to it (`run`, [`Junction`]), and it stops within the carrier's domain
+    /// and so runs through no closed edge's join. At either `γ` steps by the gap
+    /// between two ends, which the integral that a corner is signed by
+    /// ([`sign_on`]) does not cross.
+    fn under_graph(self, piece: (f64, f64), run: Option<&RunEnd>) -> bool {
+        let holds = |(a, b): (f64, f64), (c, d): (f64, f64)| a <= c && d <= b;
+        run.is_none() && holds(piece, self.t) && holds(self.domain, piece)
+    }
 }
 
 /// **The parameters of a side along two edges of one circle**, on the
@@ -11691,23 +11736,14 @@ fn present_chart<'a>(
             let mark = |side: Side, a: Along| {
                 let on_edges = a.collapsed().is_none() && on_edges(side);
                 let ((lo, hi), range) = (side.axis().of((x, y)), side.axis().other().of((x, y)));
-                let at = if side.low() { lo } else { hi };
+                let line = if side.low() { lo } else { hi };
                 let rim = |key| b.edges.iter().find(|r| r.key == key);
-                let params = a
+                let own = a
                     .one_edge()
                     .filter(|_| on_edges)
                     .and_then(rim)
-                    .filter(|rim| own_boundary(piece.surface, (side, at), rim))
-                    .map(|_| Params {
-                        t: range,
-                        periodic: false,
-                        lap_width: None,
-                    });
-                Along {
-                    on_edges,
-                    params,
-                    ..a
-                }
+                    .and_then(|rim| Own::of(piece.surface, (side, line), range, rim));
+                Along { on_edges, own, ..a }
             };
             Zero::Corner((s, mark(s, a)), (t, mark(t, c)))
         }
@@ -16154,6 +16190,7 @@ fn present_curved_as<'a>(
                                 on_edges: false,
                                 wedge: None,
                                 stops: Vec::new(),
+                                own: None,
                                 open: false,
                             },
                             past: Some(th.corner.vertex),
@@ -16230,6 +16267,7 @@ fn present_curved_as<'a>(
                         form: form.clone(),
                         t,
                         along: shared.unwrap_or(Along {
+                            own: None,
                             edges: vec![e.key],
                             vertex: None,
                             whole: is_conic(carrier),
@@ -17438,6 +17476,7 @@ fn present_wall<'a>(
                 },
                 t: (certified_lo(t), certified_hi(t)),
                 along: Along {
+                    own: None,
                     edges: vec![e.key],
                     vertex: None,
                     whole: false,
@@ -17662,6 +17701,7 @@ fn present_walls<'a>(
                     on_edges: false,
                     wedge: None,
                     stops: Vec::new(),
+                    own: None,
                     open: false,
                 },
                 past: Some(c.vertex),
@@ -19102,6 +19142,7 @@ fn in_columns<'a>(
                     on_edges: false,
                     wedge: None,
                     stops: Vec::new(),
+                    own: None,
                     open: false,
                 },
                 past: None,
@@ -27873,26 +27914,29 @@ impl On {
 /// `m·Φ_xy − (t·Φ_xy)·slope` over the rectangle is the sign of `(ψ∘Φ)_x`
 /// off the collapsed side, whichever `γ′` each point has.
 /// - `slope` holds the edge's slopes over the graph's piece, which holds what
-///   both cells reach of it, and `γ` goes on past the piece at slopes in it.
-///   So `ψ` is one function of space, the same for both faces, and a wall that
-///   leans back over the strut's end is read there like anywhere else.
-/// - **The regular side is zero exactly, and `z = 0`**: it is read only where
-///   the chart's own boundary is the stored carrier, number for number
-///   ([`own_boundary`]), so the side's points are the carrier's at its own
-///   parameters, and those are held to lie in the piece
-///   ([`Along::under_graph`]). A side that stands off its edge by anything,
-///   if within the band, is not read.
-/// - **The collapsed side adds nothing.** It is one stored point, decided on
-///   the stored values with no band
-///   ([`geom_brep::chart_singularity::collapsed_sides`]), so `Φ_x` is zero on
-///   it exactly, and it is the regular side's own end. A side that is only
-///   short is a regular one, and two of those are not read. How far the
-///   shared vertex's stored point lies from it, or from the strut's end, is in
-///   none of this: `ψ` is read off neither.
+///   both cells reach of it, and `γ` goes on past the piece at slopes in it. So
+///   `ψ` is one function of space, the same for both faces, and a wall that leans
+///   back over the strut's end is read there like anywhere else. **It has no
+///   step**: the corner is read under no graph that runs on along a next edge or
+///   through a closed edge's join ([`Own::under_graph`]), where `γ` steps by the
+///   gap between two ends and the integral would not cross.
+/// - **The regular side is zero exactly, and `z = 0`**: it is read only where the
+///   chart's own boundary is the stored carrier, number for number, over
+///   parameters that the piece holds ([`Own`]). A side that stands off its edge by
+///   anything is not read here; a plane near the edge may still read it, with its
+///   own `z`.
+/// - **`Φ_x` is zero on the collapsed side exactly**, since the side is one real
+///   point: its net row is one stored point, each coordinate a point and no
+///   bracket, which [`spline_ends`] asks (`one_real`) and
+///   [`geom_brep::chart_singularity::collapsed_sides`], comparing descriptions,
+///   does not. It is the regular side's own end, which [`Own::of`] holds to one
+///   value too. A side that is only short is a regular one, and two of those are
+///   not read. How far the shared vertex's stored point lies from it, or from the
+///   strut's end, is in none of this: `ψ` is read off neither.
 ///
-/// So this face concedes no strip at all, and all that the pair concedes is the
-/// strip of the other face's side, for the one distance it stands off the edge:
-/// also on a curved edge, where [`one_spread`] reads neither.
+/// So this face concedes no strip, and all that the pair concedes is the strip of
+/// the other face's side, for the one distance it stands off the edge: also where
+/// that has no value under the graph ([`Unread::CurvedGraph`]).
 ///
 /// **Where `ψ` is zero.** A separator the engine builds carries the
 /// cells it vanishes on (`on`). A corner point ([`Zero::Point`]) is
@@ -27934,7 +27978,8 @@ impl On {
 ///   rule, [`Along::under_graph`]: a whole one where its parameters lie
 ///   in the graph's piece, one whose chart line is not its edge's own
 ///   line or circle where it lies on its edge, and a whole one whose
-///   parameters were not read nowhere.
+///   parameters were not read nowhere. A corner's regular side beside a
+///   collapsed one is read by its own ([`Own::under_graph`]).
 ///
 /// The graph vanishes on its edge's carrier over the piece and nowhere
 /// else. Past the piece its extension leaves a circle by second order in
@@ -28029,13 +28074,12 @@ fn sign_on(
                 _ => return None,
             };
             let rate = if let Some(piece) = piece {
-                // The graph: the regular side is its edge's own points, at
-                // parameters the piece holds ("Such a corner under the graph", there).
-                // The collapsed side is the end of it, and is asked nothing.
-                let on_it = on.is_some_and(|on| {
-                    on.holds(regular, false)
-                        && regular.params.is_some()
-                        && regular.under_graph(piece, on.run.as_ref())
+                // The graph, where it is zero along the regular side as stored
+                // ([`Own`]; "Such a corner under the graph", in this function's
+                // docs). The collapsed side is that one's end, and is asked
+                // nothing.
+                let on_it = on.zip(regular.own).is_some_and(|(on, own)| {
+                    on.holds(regular, false) && own.under_graph(piece, on.run.as_ref())
                 });
                 if !on_it {
                     return None;
@@ -47735,6 +47779,7 @@ mod presentation_rows {
             zero: Zero::Side(
                 Side::YLo,
                 Along {
+                    own: None,
                     edges: vec![edge(10)],
                     vertex: None,
                     whole: true,
@@ -50966,6 +51011,7 @@ mod presentation_rows {
             zero: Zero::Side(
                 Side::YLo,
                 Along {
+                    own: None,
                     edges: vec![edge(10)],
                     vertex: None,
                     whole: true,
@@ -63586,6 +63632,7 @@ mod presentation_rows {
             on_edges: false,
             wedge: None,
             stops: Vec::new(),
+            own: None,
             open: false,
         };
         let p = past(Zero::Past(Side::YLo, line.clone()));
@@ -64648,6 +64695,7 @@ mod presentation_rows {
                 on_edges: true,
                 wedge: None,
                 stops: Vec::new(),
+                own: None,
                 open: false,
             },
         ));
@@ -64751,6 +64799,7 @@ mod presentation_rows {
                 on_edges,
                 wedge: None,
                 stops: Vec::new(),
+                own: None,
                 open: false,
             };
             Presented {
@@ -73126,6 +73175,7 @@ mod presentation_rows {
                     on_edges: true,
                     wedge: None,
                     stops: Vec::new(),
+                    own: None,
                     open: false,
                 },
             ),
@@ -73223,6 +73273,7 @@ mod presentation_rows {
                     on_edges: true,
                     wedge: None,
                     stops: Vec::new(),
+                    own: None,
                     open: false,
                 },
             ),
@@ -73357,6 +73408,7 @@ mod presentation_rows {
                     on_edges: true,
                     wedge: None,
                     stops: Vec::new(),
+                    own: None,
                     open: false,
                 },
             ),
@@ -73460,6 +73512,7 @@ mod presentation_rows {
             zero: Zero::Side(
                 Side::YHi,
                 Along {
+                    own: None,
                     edges: vec![edge(20)],
                     vertex: None,
                     whole: true,
@@ -73943,6 +73996,7 @@ mod presentation_rows {
                     on_edges: true,
                     wedge: None,
                     stops: Vec::new(),
+                    own: None,
                     open: false,
                 },
             ),
@@ -74056,6 +74110,7 @@ mod presentation_rows {
                         }),
                         on_edges: true,
                         stops: Vec::new(),
+                        own: None,
                         open: false,
                         wedge: None,
                     },
@@ -74494,6 +74549,7 @@ mod presentation_rows {
                         on_edges: true,
                         wedge: None,
                         stops: Vec::new(),
+                        own: None,
                         open: false,
                     },
                 ),
@@ -74551,6 +74607,7 @@ mod presentation_rows {
                     params: None,
                     on_edges: true,
                     stops: Vec::new(),
+                    own: None,
                     open: false,
                 },
             ),
@@ -74623,6 +74680,7 @@ mod presentation_rows {
                 zero: Zero::Side(
                     Side::YLo,
                     Along {
+                        own: None,
                         edges: vec![edge(10)],
                         vertex: None,
                         whole: true,
@@ -80429,6 +80487,7 @@ mod margin_rows {
     pub(super) fn along(e: u64) -> Along {
         Along {
             stops: Vec::new(),
+            own: None,
             edges: vec![key(e)],
             vertex: None,
             whole: true,

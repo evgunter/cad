@@ -108,7 +108,9 @@ fn a_square_lofted_to_a_triangle_is_embedded() {
 /// to one point**, which meet at a strut each comes to a point on, and whose
 /// neighbours share the point with them alone. The first two are asked at
 /// `f64` alone. At `Interval` the leaning one's point is a bracket, and no one
-/// collapsed side; and the other's middle section has a side that turns between the
+/// collapsed side
+/// (`work/embedsmooth/a-lunes-wall-refuses-at-its-tips-at-interval-where-its-pose-rounds.md`);
+/// and the other's middle section has a side that turns between the
 /// slabs, which is refused there
 /// (`work/embedgate/a-loft-whose-inner-sections-side-turns-between-its-slabs-is-refused-at-the-turn.md`).
 ///

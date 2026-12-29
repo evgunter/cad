@@ -17,7 +17,7 @@ priority: P1
 | `Row` | A curve read by its enclosures alone, under any separator, as a cone's section by a plane near its apex, or a spline face's trim that is no coordinate line | Yes, one |
 | `TorusUnderSphere` | A curve on a torus under a sphere through a shared circle | None in the fast sets |
 
-A side on a straight edge always has a value under that edge's graph, on a plane, a ruled wall or a spline.
+A side on a straight edge has a value under that edge's graph, on a plane, a ruled wall or a spline, where the edge is stored as a line. **A straight edge stored as a spline**, as a loft's strut is, is read as a curved one, and its sides are `CurvedGraph`: a review of PR 12116 had a wall certified 1.1 to 1.9 ε off such a strut, by hand-built cells. Tier 3 should refuse a body that stands so, and none was built.
 
 **A whole body is certified 1.46 ε past itself so.** The review of PR 12028 built and ran it at ε 1e-9, and main certifies it too. It is the bar of `slipped_plane_rows::slipped_round`: a unit square's prism whose side `x = 1` is a hollow cone's wall, drawn in toward its axis by the taper. Its top and that wall share an arc. Each is slipped 0.95 ε into the other and tier 3 passes the body:
 
