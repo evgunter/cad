@@ -6705,6 +6705,7 @@ mod tests {
             body.closes_its_period(rep, rest, &body.edge_order(), Band::linear(tol).unwrap())
         };
         assert_eq!(left(&body), None, "every loop closes in the chart");
+        // chart-branch: maker — a row that states a turn on one joint, for the walk to find
         let turn = JointElement(Deck {
             u: 1,
             ..Deck::IDENTITY

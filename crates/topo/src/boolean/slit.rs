@@ -5881,7 +5881,7 @@ mod spline_rider {
             band(),
             Tol::witness(),
         )
-        .map(|(parted, ..)| parted.iter().map(|p| (p.kept, p.face)).collect())
+        .map(|made| made.parted.iter().map(|p| (p.kept, p.face)).collect())
     }
 
     /// Holds the keel to one reading on its line and as a spline: the edges

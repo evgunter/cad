@@ -143,7 +143,10 @@ fn nary(members: &[&AtRestBody<f64>]) -> Result<AtRestBody<f64>, NaryEnd> {
         .collect();
     let run = topo::nary_boolean(NaryOp::Union, &members, SweepStrategy::Realized, tol());
     match run.end {
-        NaryEnd::Built => Ok(run.steps.into_iter().last().unwrap().body.body),
+        NaryEnd::Built => {
+            let last = run.steps.into_iter().last().unwrap().body;
+            Ok(last.into_finished().unwrap().body)
+        }
         refused => Err(refused),
     }
 }
