@@ -1763,7 +1763,7 @@ fn a_ridge_whose_side_goes_away_is_refused_unless_the_bricks_are_one_first() {
 /// volumes, and leaves the census nothing to report.
 #[track_caller]
 fn refused_by_the_ridges_record(orders: &[[usize; 3]]) -> Vec<[usize; 3]> {
-    use crate::boolean::CarryRefusal;
+    use crate::CarryRefusal;
     let tol = Tol::witness();
     let brick = crate::test_support_fixtures::brick::<f64>;
     let unit = (0.0, 1.0);
