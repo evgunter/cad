@@ -120,8 +120,8 @@ fn both_ways(what: &str, op: impl Fn() -> String) -> u64 {
         let found = op();
         (found, format!("{:?}", scope.finish()))
     };
-    let ((read, _), held) = contacts(&logged);
-    let ((none, _), derived) = contacts(|| counts::reading_every_contact(&logged));
+    let ((read, _), held) = contacts(logged);
+    let ((none, _), derived) = contacts(|| counts::reading_every_contact(logged));
     assert_eq!(none, 0, "{what}: the reference reads a held contact");
     assert!(held == derived, "{what}: the two logs differ");
     read
