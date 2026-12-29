@@ -380,6 +380,7 @@ impl<T: Decide> Directions<T> {
                 normal,
                 weight,
                 widths,
+                ..
             } => {
                 let normal = vec_at(normal, x);
                 NormalThere {

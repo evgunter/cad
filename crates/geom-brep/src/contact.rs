@@ -789,15 +789,17 @@ struct Directions<T> {
 /// A face's normal along a row ([`Directions`]).
 #[derive(Clone, Debug)]
 enum Along<T> {
-    /// A spline chart's, the tangent `×` the numerator of `D`, and what that is
-    /// over for the tangent `×` the way from the row to the next one
-    /// ([`PosedRow::weight_products`]): it vanishes where the chart does not leave the
-    /// row.
+    /// A spline chart's: it vanishes where the chart does not leave the row.
     Chart {
-        /// The tangent `× D`.
+        /// The tangent `×` the numerator of `D`.
         normal: BVec<T>,
-        /// The chart's weight on its row.
+        /// The chart's weight on its row: `normal` over its square is the
+        /// tangent `× D`, which the chart's rate across the row is read from.
         weight: Bern<T>,
+        /// The row's weight times the next one's
+        /// ([`PosedRow::weight_products`]): `normal` over it is the tangent `×`
+        /// the way from the row to the next one, a distance.
+        product: Bern<T>,
         /// The chart's derivative across the row over its whole width there,
         /// in `D`s ([`PosedRow::widths`]).
         widths: T,
@@ -808,8 +810,9 @@ enum Along<T> {
 
 impl<T: Real> Along<T> {
     /// A posed chart's `normal`, turned back to its face's own chart normal
-    /// where the pose `flips` it.
-    fn chart(normal: &BVec<T>, weight: Bern<T>, widths: T, flips: bool) -> Self {
+    /// where the pose `flips` it, over the row's `weight` and its `product`
+    /// with the next one's.
+    fn chart(normal: &BVec<T>, [weight, product]: [Bern<T>; 2], widths: T, flips: bool) -> Self {
         let normal = if flips {
             normal.each_ref().map(|c| c.scaled(-T::one()))
         } else {
@@ -818,6 +821,7 @@ impl<T: Real> Along<T> {
         Self::Chart {
             normal,
             weight,
+            product,
             widths,
         }
     }
@@ -3466,6 +3470,8 @@ struct PosedRow<T: Real> {
     /// numerator over the row's weight squared. How the row itself runs is
     /// not kept, since it is never read as the edge's (module docs).
     leaves: Vec<BVec<T>>,
+    /// The row's weight over each of its knot spans.
+    weights: Vec<Bern<T>>,
     /// The row's weight times the next one's, over each of its knot spans.
     /// `leaves` over it is the way from the row to the next one, a distance:
     /// over the row's weight squared it would be that times the quotient of the
@@ -3575,6 +3581,7 @@ impl<T: Decide> PosedRow<T> {
             run,
             breaks,
             leaves,
+            weights: on.into_iter().map(|(_, w)| w).collect(),
             weight_products,
         }))
     }
@@ -4407,7 +4414,9 @@ fn net_pieces<T: Decide>(
             .collect();
         let normal_of = |k: usize, normal: &BVec<T>| {
             let row = rows[k];
-            Along::chart(normal, products[k].clone(), row.widths(), row.row.flips)
+            let weight = stretch.restrict(k + 1, &row.weights[stretch.parts[k + 1].span]);
+            let over = [weight, products[k].clone()];
+            Along::chart(normal, over, row.widths(), row.row.flips)
         };
         let leaves = |k: usize| {
             let row = rows[k];
@@ -4772,7 +4781,9 @@ impl<T: Decide> Sides<T> {
         let slowest = run.hull().0.max(T::zero());
         let whole = |normal: &Along<T>| match normal {
             Along::Plane(n) => (n.map(Bern::constant), None),
-            Along::Chart(normal, weight) => (normal.clone(), Some(weight.clone())),
+            Along::Chart {
+                normal, product, ..
+            } => (normal.clone(), Some(product.clone())),
         };
         let mut orders = 0;
         let mut divided = |normal: &Along<T>| {

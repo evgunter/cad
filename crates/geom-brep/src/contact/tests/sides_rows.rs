@@ -66,7 +66,7 @@ fn beside_a_plane(speed: f64, weight: f64, at_start: f64) -> Result<Sides<f64>, 
         tangent: [run, zero(), zero()],
         normals: [
             Along::Plane([0.0, 0.0, 1.0]),
-            Along::Chart([flat(), flat(), normal], square),
+            Along::chart(&[flat(), flat(), normal], [weight, square], 1.0, false),
         ],
     }));
     Sides::first(&piece, [true, true], band())

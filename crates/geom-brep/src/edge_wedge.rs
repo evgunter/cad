@@ -3703,6 +3703,40 @@ mod tests {
         }
     }
 
+    /// **A flat wall lies flat whatever its weights are scaled by**: its rate
+    /// across the edge is over its own row's weight squared. Red at a scale of
+    /// 1e6, a pinch, where it is over the square of the two rows' product.
+    #[test]
+    fn a_wall_lies_flat_at_any_scale_of_its_weights() {
+        let floor = plane(Vec3::unit_z());
+        let axis = line(0.0, 1.0);
+        let reach = crate::ReachBounds::exact(fixture_lever(1.0));
+        let knots = || geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1);
+        for scale in [1e-6, 1.0, 1e6] {
+            let control = [(0.0, 0.0), (0.0, 1.0), (1.0, 0.0), (1.0, 1.0)];
+            let chart = geom::NurbsSurface::new(
+                knots().unwrap(),
+                knots().unwrap(),
+                control.map(|(x, y)| Point3::new(x, y, 0.0)).to_vec(),
+                vec![scale; 4],
+            );
+            let wall = Surface::Nurbs(std::sync::Arc::new(chart.unwrap()));
+            let row = crate::Pcurve::iso_row(0.0, (0.0, 1.0), (0.0, 1.0));
+            let walk = WedgeWalk::along_edge(
+                face(&wall, crate::FaceSense::ALONG),
+                face(&floor, crate::FaceSense::ALONG),
+                &axis,
+                0.0,
+                1.0,
+            )
+            .on_rows(Some(row), None);
+            for end in [EdgeEnd::Start, EdgeEnd::Finish] {
+                let stands = walk.stands_at(end, reach, band());
+                assert_eq!(stands, Some(Ok(ChangeKind::Flat)), "{scale:e}, {end:?}");
+            }
+        }
+    }
+
     /// **Each turn of an edge has its own answer**
     /// ([`WedgeWalk::each_change`]). A wall leans up from the floor, down past
     /// its middle and up again, and is level at a quarter and at three
