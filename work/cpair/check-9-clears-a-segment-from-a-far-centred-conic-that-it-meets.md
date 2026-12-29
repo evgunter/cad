@@ -23,10 +23,20 @@ centre stands `far` metres off, the band's zero at 1e-12, seed `0xd0372090c2a105
 | 1e5 | 532 | 32 | 0 |
 | 1e6 | 954 | 129 | 20 |
 
-By reading, the cause is the second question, since the split's reader asks the first alone and
-the same row holds of it but for the one wrong clear in
-`work/green/main-red-a-segment-clears-a-far-conic-it-should-not-at-seed-d193f95f.md`. Not
-measured: a nearer centre, and the band at 1e-9 and 1e-6.
+**By reading, the cause** is `apart::least_way` (`crates/geom-brep/src/curve_pair/apart.rs`).
+It reads the way between the two spans' control nets, at the points that the carriers
+evaluate to. A conic's point is worked out from its centre, so at `f64` it is off by about
+the rounding of a number as large as `far`, and nothing is charged for that. At 1e5 m the
+rounding is about 1.5e-11, more than the band's escalation of 1e-11. The nodes are enclosures
+of the scalar's bracket, which at `f64` is a point. If that is all, it shows at a band of 1e-9
+from about 1e8 m. Not measured there.
+
+The split's own reader asks the first question alone, and the same row holds of it but for the
+one wrong clear in
+`work/green/main-red-a-segment-clears-a-far-conic-it-should-not-at-seed-d193f95f.md`.
+
+Who else asks: `census/curved.rs` (`meet_or_apart_unlogged` and its twin), so check 9 and the
+census, on main as here.
 
 Until it is mended the split has to keep a reader of its own beside check 9
 (`the-split-reads-two-section-loops-ellipse-pairs-twice`).
