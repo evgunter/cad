@@ -17528,6 +17528,10 @@ fn on_plane<T: Decide>(e: &EdgeGeo<T>, f: &FaceGeo<T>, band: Band) -> OnPlane {
 /// ([`longest_on_plane`]). Where that is not shown to be a length, no cell is
 /// shown to have one, and the edge rests nowhere, wherever the sides cut it:
 /// they are not read, and one that passes its foot in band leaves nothing open.
+/// Over a box, a length in band throughout says so of every member, and leaves
+/// nothing on the record. One that some members have and some may not goes there
+/// before the cuts are read, which may refuse in band where a member without it
+/// answers.
 ///
 /// One cell answers, whatever another leaves in band: it shows that the two
 /// interiors meet along it. But an edge that rests on one part of the face and
@@ -17554,15 +17558,20 @@ fn rests_in_planar_face<T: geom_brep::ScalarLanes>(
         CensusRead::SpanGap,
         Margin::of(longest_on_plane(e, f, band)),
         band,
-        "a proof: a cell on the plane at both ends is no longer than this, so no cut of the edge \
-         shows one with a length where this is not positive",
+        "a member shown none may answer where the cuts of its box refuse, so an undecided \
+         reading goes on the record before them, unless every member is in band",
     );
-    let short = longest.prunes(SizedPass::NonPositive).is_some()
-        || longest.undecided().is_some_and(|cause| cause.in_band());
-    if short {
+    if longest.prunes(SizedPass::NonPositive).is_some() {
         // On the record: it alone decides the edge.
         let _ = longest.rests();
         return Ok(None);
+    }
+    if let Some(open) = longest.undecided() {
+        if open.in_band() {
+            // Every member answers so, and none has more to say in a smaller box.
+            return Ok(None);
+        }
+        let _ = longest.rests();
     }
     let mut refused = errors.again();
     let Some(cuts) = ef_cuts(body, e, f, geo, band, &mut refused).0 else {
@@ -17726,8 +17735,8 @@ fn on_plane_at_both<T: Decide>(
             CensusRead::RunEnd,
             Margin::of(off_plane_at(e, f, s)),
             band,
-            "a proof: an end not shown off the plane, nor on it, leaves the cell unread on that \
-             reading, unless the other end shows it off",
+            "a proof: where neither end is shown off the plane, the cell is on it by both, or \
+             unread on all that they left undecided",
         )
     });
     let (mut off, mut on) = (None, Vec::new());
@@ -17743,9 +17752,15 @@ fn on_plane_at_both<T: Decide>(
         let _ = off.rests();
         return Ok(false);
     }
+    // An edge is on the plane between two points only by both, so it is unread by
+    // both: a smaller box may settle the one where it does not the other.
+    let mut wanting = Wanting::default();
+    on.iter().for_each(|end| wanting.note(end));
+    if let Some(open) = wanting.rests() {
+        return Err(open);
+    }
     for end in on {
-        // An edge is on the plane between two points only by both.
-        end.rests()?;
+        let _ = end.rests();
     }
     Ok(true)
 }
@@ -36008,6 +36023,128 @@ mod edges_meet_rows {
         assert!(read(half, EdgeKey::default()).is_err());
     }
 
+    /// A straight edge that no body holds.
+    fn edge_between<T: geom_core::Real>(p0: Point3<T>, p1: Point3<T>) -> super::EdgeGeo<T> {
+        super::EdgeGeo {
+            key: EdgeKey::default(),
+            v0: crate::VertexKey::default(),
+            v1: crate::VertexKey::default(),
+            p0,
+            p1,
+            points: [None; 2],
+            dir: geom_core::UnitVec3::along(p1 - p0),
+            len: (p1 - p0).norm(),
+            f_plus: crate::FaceKey::default(),
+            f_minus: crate::FaceKey::default(),
+        }
+    }
+
+    /// The plane `z = 0`, as a face that no body holds.
+    fn level_face<T: geom_core::Real>() -> super::FaceGeo<T> {
+        super::FaceGeo {
+            key: crate::FaceKey::default(),
+            origin: Point3::origin(),
+            normal: Vec3::unit_z(),
+            boundary: std::collections::BTreeSet::new(),
+            loops: Vec::new(),
+            polygon: true,
+            walked: Ok(()),
+        }
+    }
+
+    /// What of an edge from `from` over `y = 0.5` rests in the top of the unit
+    /// brick, the edge rising by `rise` over `along` ([`super::rests_in_planar_face`]):
+    /// whether it answers that none does, and what it leaves undecided, first to
+    /// last, by whether it is terminal.
+    fn rests_on_a_brick<T: crate::props::AtRestPolicy>(
+        from: f64,
+        along: f64,
+        rise: T,
+    ) -> (bool, Vec<bool>) {
+        use crate::test_support_fixtures as fixtures;
+        let unit = (0.0, 1.0);
+        let body = fixtures::brick::<T>(unit, unit, unit, Tol::witness());
+        // Built alike at either scalar, so keyed alike.
+        let alike = fixtures::brick::<f64>(unit, unit, unit, Tol::witness());
+        let top = fixtures::face_facing(&alike, 1.0);
+        let geo = snapshot(&body);
+        let c = geom_core::test_support::fixture::<T>;
+        let foot = Point3::new(c(from), c(0.5), c(1.0));
+        let e = edge_between(foot, foot + Vec3::new(c(along), T::zero(), rise));
+        let f = super::planar_face(&geo, top).unwrap();
+        let errors = super::PairFindings::stand_in();
+        let frame = geom_core::k_stats::Bracket::open();
+        let read = super::rests_in_planar_face(&body, &e, f, &geo, band(), &errors);
+        let left = frame.finish().escalations;
+        let left = left.iter().map(|e| e.source.terminal_sliver).collect();
+        (matches!(read, Ok(None)), left)
+    }
+
+    /// **An edge too steep to be on a face's plane for a length rests nowhere,
+    /// and leaves nothing on the record where the band holds that length at every
+    /// member**: a smaller box has nothing more to say. Red, a terminal sliver,
+    /// where the answer rests on the length read in band.
+    #[test]
+    fn a_steep_edge_on_a_face_leaves_no_sliver_beside_its_answer() {
+        use geom_core::Interval;
+        for (along, lo, hi) in [(0.0, 0.4, 0.4), (0.3, 0.29, 0.31), (0.4, 0.1, 0.11)] {
+            let over = rests_on_a_brick(0.3, along, Interval::from_bounds(lo, hi));
+            assert_eq!(over, (true, vec![]), "{along} {lo} {hi}");
+            for rise in [lo, hi] {
+                assert_eq!(rests_on_a_brick(0.3, along, rise), (true, vec![]), "{rise}");
+            }
+        }
+    }
+
+    /// **An edge that some members are too steep to rest by, and its box is not
+    /// shown to be, goes on the record before its cuts**: its foot is in band of
+    /// the face's side, so the cuts refuse as a sliver that no split settles, and
+    /// the steep members answer without them. Red where the length is left off the
+    /// record, or read after the cuts.
+    #[test]
+    fn an_edge_that_a_member_is_too_steep_to_rest_by_is_split_before_its_cuts() {
+        use geom_core::Interval;
+        let foot = 5.0 * band().zero();
+        let (gentle, steep) = (0.04, 0.12);
+        assert_eq!(rests_on_a_brick(foot, 0.4, steep), (true, vec![]));
+        assert!(!rests_on_a_brick(foot, 0.4, gentle).0);
+        let (none, left) = rests_on_a_brick(foot, 0.4, Interval::from_bounds(gentle, steep));
+        assert!(!none, "the cuts refuse");
+        assert_eq!(
+            left.first(),
+            Some(&false),
+            "what a split may settle speaks first"
+        );
+    }
+
+    /// **A cell with neither end shown off the plane is unread by both ends**: one
+    /// end is in band throughout, and the other's box holds a member off the plane,
+    /// which answers. Red, a terminal sliver, where the first end speaks alone.
+    #[test]
+    fn a_cell_with_one_end_in_band_and_the_other_perhaps_off_is_no_sliver() {
+        use geom_core::{Interval, k_stats};
+        let zero = band().zero();
+        fn read<T: geom_brep::ScalarLanes>(ends: [T; 2]) -> (Option<bool>, Vec<bool>) {
+            let [p0, p1] = ends.map(|z| Point3::new(T::zero(), T::zero(), z));
+            let e = edge_between(p0, p1 + Vec3::unit_x());
+            let frame = k_stats::Bracket::open();
+            let on = super::on_plane_at_both(&e, &level_face(), [T::zero(), e.len], band());
+            let left = frame.finish().escalations;
+            let left = left.iter().map(|e| e.source.terminal_sliver).collect();
+            (on.ok(), left)
+        }
+        let (near, off) = (-9.0 * zero, -20.0 * zero);
+        assert_eq!(read([near, off]), (Some(false), vec![]));
+        let (at, some) = (
+            Interval::from_bounds(near, near),
+            Interval::from_bounds(off, near),
+        );
+        assert_eq!(read([at, at]), (None, vec![true]), "no member is off it");
+        for ends in [[at, some], [some, at]] {
+            assert_eq!(read(ends), (None, vec![false]));
+        }
+    }
+
     /// **An edge that some member has on a plane whole, and its box does not
     /// show there, leaves that on the record** ([`super::on_plane`]): each end
     /// stands over the plane by a box whose limits are to either side of the
@@ -36016,34 +36153,13 @@ mod edges_meet_rows {
     /// nothing. Red where the whole of an edge only prunes.
     #[test]
     fn an_edge_that_a_member_has_on_a_plane_whole_leaves_what_its_box_is_unsure_of() {
-        use super::{EdgeGeo, FaceGeo, OnPlane, on_plane};
-        use crate::{FaceKey, VertexKey};
+        use super::{OnPlane, on_plane};
         use geom_core::{Interval, k_stats};
-        use std::collections::BTreeSet;
         fn read<T: geom_brep::ScalarLanes>(ends: [T; 2]) -> (OnPlane, usize) {
             let [p0, p1] = ends.map(|z| Point3::new(T::zero(), T::zero(), z));
             let p1 = p1 + Vec3::unit_x();
-            let e = EdgeGeo {
-                key: EdgeKey::default(),
-                v0: VertexKey::default(),
-                v1: VertexKey::default(),
-                p0,
-                p1,
-                points: [None; 2],
-                dir: geom_core::UnitVec3::along(Vec3::unit_x()),
-                len: T::one(),
-                f_plus: FaceKey::default(),
-                f_minus: FaceKey::default(),
-            };
-            let f = FaceGeo {
-                key: FaceKey::default(),
-                origin: Point3::origin(),
-                normal: Vec3::unit_z(),
-                boundary: BTreeSet::new(),
-                loops: Vec::new(),
-                polygon: true,
-                walked: Ok(()),
-            };
+            let e = edge_between(p0, p1);
+            let f = level_face();
             let frame = k_stats::Bracket::open();
             let on = on_plane(&e, &f, band());
             (on, frame.finish().escalations.len())
