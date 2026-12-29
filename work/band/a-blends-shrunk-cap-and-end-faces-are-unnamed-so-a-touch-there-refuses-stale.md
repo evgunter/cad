@@ -45,7 +45,7 @@ Moved from `work/contacthold/` to `work/band/` on 2026-11-25, when CONTACTHOLD c
 Every carve names the corner that a band's end cuts off a cap, as a removed part
 of it, and the edge that cuts it off; a cap that a fill's end makes larger is
 named as grown, whatever another band takes of it
-(`crates/sweep/src/blend/strips.rs`, pushed by `cut_off` in
+(`crates/sweep/src/blend/cut_parts.rs`, pushed by `cut_off` in
 `crates/sweep/src/blend/open/end_face.rs`, the one cut-off of the plane–plane
 and the ruled bands).
 

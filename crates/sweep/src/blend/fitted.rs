@@ -78,11 +78,11 @@ use super::arms::frame_along;
 use super::battery::{BatteryVerdict, ball_side, carrier_of, outward};
 use super::build::fan_at;
 use super::chain::LinkAt;
+use super::cut_parts::CutParts;
 use super::cycle::{self, Crossing, Cycle, Side};
 use super::grown::{GrownRun, Part};
 use super::naming::BlendNaming;
 use super::reach::{GrownBand, Neighbour, grown_neighbours};
-use super::strips::Strips;
 use super::surgery::{
     ContactCarrier, SourceFaces, attach_contact, disagrees, halves_of, invariant_broken, op,
     point_of, split_param_in_span, surface_missed, unbuilt_geometry, unresolved, unwalked,
@@ -138,7 +138,7 @@ pub(super) fn carve<T: Decide + Bounds + topo::AtRestPolicy>(
     body: &mut Body<T>,
     verdict: &BatteryVerdict<T>,
     sources: &SourceFaces,
-    (rec, strips): (&mut BlendNaming, &mut Strips<T>),
+    (rec, cut_parts): (&mut BlendNaming, &mut CutParts<T>),
     (band, tol): (Band, Tol),
 ) -> Result<(Vec<FaceKey>, Vec<Neighbour>), BlendError> {
     if verdict.grown.is_empty() {
@@ -154,7 +154,13 @@ pub(super) fn carve<T: Decide + Bounds + topo::AtRestPolicy>(
         // Planned against the body as the runs before it left it: they
         // share no edge, and a seam one of them split is read as it is.
         let plan = plan(body, run, verdict, (band, tol))?;
-        let carved = cycle::carve(body, &plan.cycle, sources, (&mut *rec, &mut *strips), tol)?;
+        let carved = cycle::carve(
+            body,
+            &plan.cycle,
+            sources,
+            (&mut *rec, &mut *cut_parts),
+            tol,
+        )?;
         let sense = plan.sense;
         body.set_face_surface(
             carved.face,
@@ -176,7 +182,7 @@ pub(super) fn carve<T: Decide + Bounds + topo::AtRestPolicy>(
         };
         attach_contact(body, edge, slit, closing, band, tol)?;
         let trims: Vec<EdgeKey> = carved.trims.iter().flatten().copied().collect();
-        strips.shape(body, &trims, tol);
+        cut_parts.shape(body, &trims, tol);
         faces.push(carved.face);
     }
     Ok((faces, neighbours))

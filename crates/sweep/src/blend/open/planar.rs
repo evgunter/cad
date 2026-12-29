@@ -68,9 +68,9 @@ use crate::blend::band_end::{EndSection, MixedVertex, Overrun, RoundCorner, Turn
 use crate::blend::battery::signed;
 use crate::blend::build::{corner_missed, octant_chart, outward_of};
 use crate::blend::chain::Link;
+use crate::blend::cut_parts::CutParts;
 use crate::blend::junction::{self, Carried, JunctionReading, MixedTrim, strut_foot};
 use crate::blend::naming::BlendNaming;
-use crate::blend::strips::Strips;
 use crate::blend::surgery::{
     CORNER_SUPPORT_NOT_PLANAR, ContactCarrier, Described, ExpectedSource, SourceFaces, chord_site,
     disagrees, halves_of, host_side_half, invariant_broken, op, open_trimline, point_of,
@@ -1192,7 +1192,7 @@ pub(in crate::blend) fn blank_phase<'a, T: Decide + Bounds + topo::AtRestPolicy>
     body: &mut Body<T>,
     plan: &BlankPlan<'a, T>,
     sources: &SourceFaces,
-    (rec, strips): (&mut BlendNaming, &mut Strips<T>),
+    (rec, cut_parts): (&mut BlendNaming, &mut CutParts<T>),
     tol: Tol,
     kind: BlendKind,
 ) -> Result<(Vec<CarvedBand<'a, T>>, Vec<FaceKey>, Described<T>), BlendError> {
@@ -1463,7 +1463,7 @@ pub(in crate::blend) fn blank_phase<'a, T: Decide + Bounds + topo::AtRestPolicy>
             rec.trims.push((created.edge, m.pair.third, f));
             // What it cuts off lies between the two pair bands' strips, and
             // goes as they do.
-            rec.strip(body, &created, (arriving, convexity_of(arriving)?));
+            rec.cut_part(body, &created, (arriving, convexity_of(arriving)?));
         }
         for chord in support.chords() {
             // The strip is the run from the foot at `from` through the
@@ -1525,7 +1525,7 @@ pub(in crate::blend) fn blank_phase<'a, T: Decide + Bounds + topo::AtRestPolicy>
             // own source edge, in this support face. Birth data,
             // straight off the plan.
             rec.trims.push((created.edge, chord.edge, f));
-            rec.strip(body, &created, (chord.edge, convexity_of(chord.edge)?));
+            rec.cut_part(body, &created, (chord.edge, convexity_of(chord.edge)?));
             once(
                 &mut strip_half,
                 (chord.edge, f),
@@ -1535,7 +1535,7 @@ pub(in crate::blend) fn blank_phase<'a, T: Decide + Bounds + topo::AtRestPolicy>
         }
     }
 
-    strips.hold(body, rec);
+    cut_parts.hold(body, rec);
     // ---- Per link: merge the two strips across the dying edge. ----
     let mut hexagon: BTreeMap<EdgeKey, LoopKey> = BTreeMap::new();
     for o in opens {

@@ -74,8 +74,8 @@ use super::end_face::{CapSliver, CutRims, EndCut, SpineAt, cut_off, end_rims, fo
 use crate::blend::BlendError;
 use crate::blend::admit::AdmittedOpen;
 use crate::blend::band_end::CutOffs;
+use crate::blend::cut_parts::CutParts;
 use crate::blend::naming::BlendNaming;
-use crate::blend::strips::Strips;
 use crate::blend::surgery::{
     ContactCarrier, Described, SourceFaces, chord_site, disagrees, halves_of, op, open_trimline,
     point_of, unbuilt_chain, unbuilt_geometry, unresolved,
@@ -249,7 +249,7 @@ pub(in crate::blend) fn ruled_phase<T: Decide + Bounds + topo::AtRestPolicy>(
     body: &mut Body<T>,
     plan: &RuledPlan<'_, T>,
     sources: &SourceFaces,
-    (rec, strips): (&mut BlendNaming, &mut Strips<T>),
+    (rec, cut_parts): (&mut BlendNaming, &mut CutParts<T>),
     tol: Tol,
 ) -> Result<(FaceKey, Described<T>), BlendError> {
     let l = plan.link.link();
@@ -304,11 +304,11 @@ pub(in crate::blend) fn ruled_phase<T: Decide + Bounds + topo::AtRestPolicy>(
             crate::blend::chain::LinkAt::edge(crease),
         ));
         rec.trims.push((created.edge, crease, face));
-        rec.strip(body, &created, (crease, l.convexity));
+        rec.cut_part(body, &created, (crease, l.convexity));
         trims.push(created.edge);
     }
 
-    strips.hold(body, rec);
+    cut_parts.hold(body, rec);
     // ---- (3) Excise the crease across its two strips. ----
     sources.kef_minted(body, hp, "ruled crease kef", tol)?;
     rec.dead.edges.push(crease);

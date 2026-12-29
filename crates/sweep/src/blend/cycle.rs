@@ -40,9 +40,9 @@ use topo::{Body, EdgeKey, EntityId, FaceKey, HalfEdgeKey, VertexKey};
 use geom_brep::{Convexity, EdgeCurveSpec};
 
 use super::BlendError;
+use super::cut_parts::CutParts;
 use super::junction::{self, strut_foot};
 use super::naming::{BlendNaming, RimSide};
-use super::strips::Strips;
 use super::surgery::{
     ExpectedSource, SourceFaces, SplitFragments, disagrees, flank, halves_of, loop_of_half, op,
     point_of, retire_fragment, unresolved,
@@ -164,7 +164,7 @@ pub(super) fn carve<T: Decide + Bounds + topo::AtRestPolicy>(
     body: &mut Body<T>,
     cycle: &Cycle<T>,
     sources: &SourceFaces,
-    (rec, kept): (&mut BlendNaming, &mut Strips<T>),
+    (rec, kept): (&mut BlendNaming, &mut CutParts<T>),
     tol: Tol,
 ) -> Result<CarvedCycle, BlendError> {
     let run: Vec<EdgeKey> = cycle.arcs.iter().map(|a| a.edge).collect();
@@ -219,7 +219,7 @@ pub(super) fn carve<T: Decide + Bounds + topo::AtRestPolicy>(
         .collect();
     for (arc, made) in cycle.arcs.iter().zip(&trims) {
         for trim in made {
-            rec.strip(body, trim, (arc.edge, cycle.convexity));
+            rec.cut_part(body, trim, (arc.edge, cycle.convexity));
         }
     }
     kept.hold(body, rec);

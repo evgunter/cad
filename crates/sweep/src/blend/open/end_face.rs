@@ -1372,7 +1372,7 @@ pub(in crate::blend) fn cut_off<T: Decide + Bounds + topo::AtRestPolicy>(
     // Past a convex edge's end the cut takes the corner off the end face, and
     // past a concave one's it gives the face what lies between its two rims.
     match link.convexity {
-        Convexity::Convex => rec.strip(body, &created, (crease, link.convexity)),
+        Convexity::Convex => rec.cut_part(body, &created, (crease, link.convexity)),
         Convexity::Concave => rec.grown.push(end.face),
     }
     Ok((

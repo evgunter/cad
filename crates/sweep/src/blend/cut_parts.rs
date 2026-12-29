@@ -6,7 +6,7 @@
 //! strip is a face of its own, in a body the blend cut it in: the part of the
 //! support that a convex band takes off and a concave one covers. That body is
 //! kept here, and the blend's lineage names the strip as a removed member of
-//! the support's division ([`super::naming::BlendNaming::strips`]). A record
+//! the support's division ([`super::naming::BlendNaming::cut_parts`]). A record
 //! whose touch the carry reads on the strip is consumed there; under a band
 //! that adds material, what touched the strip is then in that material.
 
@@ -17,10 +17,10 @@ use topo::{Body, Cell, CurveGeom, EdgeKey, FaceKey, VertexKey};
 
 use super::naming::BlendNaming;
 
-/// **A strip**: what one cut of a carve parted from a face of the source, for
+/// **A part cut off a support**, its strip: what one cut of a carve parted from a face of the source, for
 /// the band to take off it or to cover.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Strip {
+pub struct CutPart {
     /// The strip, a face of the body that the carve cut it in, and of no
     /// result.
     pub face: FaceKey,
@@ -32,7 +32,7 @@ pub struct Strip {
     pub crease: EdgeKey,
     /// Whether the blended edge is one that its band fills, and does not take
     /// off. Whether the strip is then under material, the other bands at its
-    /// ends have a say in ([`super::naming::BlendNaming::covered_strips`]).
+    /// ends have a say in ([`super::naming::BlendNaming::covered_parts`]).
     pub filled: bool,
 }
 
@@ -51,7 +51,7 @@ pub struct Split {
 }
 
 /// The bodies a request's carves cut their strips in, one for each carve.
-pub(super) struct Strips<T: Real> {
+pub(super) struct CutParts<T: Real> {
     /// Each with what the carve cut off there, where a record is to be read
     /// against that.
     cut: Vec<(Body<T>, Vec<Cell>)>,
@@ -62,9 +62,9 @@ pub(super) struct Strips<T: Real> {
     recorded: bool,
 }
 
-impl<T: Decide> Strips<T> {
+impl<T: Decide> CutParts<T> {
     /// None yet. The bodies are kept where the operand is `recorded` to touch
-    /// itself. What is cut off is named in either case ([`BlendNaming::strips`]),
+    /// itself. What is cut off is named in either case ([`BlendNaming::cut_parts`]),
     /// since what a blend made of a face does not hang on what touches it.
     pub(super) fn of(recorded: bool) -> Self {
         Self {
@@ -81,8 +81,8 @@ impl<T: Decide> Strips<T> {
         if !self.recorded {
             return;
         }
-        let strips = rec.strips.iter().map(|s| Cell::Face(s.face));
-        let cut_off = strips.chain(rec.splits.iter().map(|s| Cell::Edge(s.off)));
+        let parts = rec.cut_parts.iter().map(|s| Cell::Face(s.face));
+        let cut_off = parts.chain(rec.splits.iter().map(|s| Cell::Edge(s.off)));
         let before = |cell: &Cell| {
             let mut held = self.cut.iter().flat_map(|(_, members)| members);
             held.any(|m| m == cell) || self.unshaped.contains(cell)

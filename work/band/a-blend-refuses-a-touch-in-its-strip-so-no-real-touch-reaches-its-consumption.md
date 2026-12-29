@@ -49,7 +49,7 @@ sketched in each bullet above).
 A blend's clearance reads its own solid only since PR 11151, so another solid's
 touch in the strip reaches the carry. The strip, and the span of a side edge
 that the carve cuts off, are named removed
-(`crates/sweep/src/blend/strips.rs`), so the touch is used up there. The three
+(`crates/sweep/src/blend/cut_parts.rs`), so the touch is used up there. The three
 poses above are pinned in `crates/sweep/tests/blend_carries_records.rs`,
 `a_touch_on_what_a_blend_removes_goes_with_it`. A solid's touch with itself in
 the strip still refuses `FaceClearance`.

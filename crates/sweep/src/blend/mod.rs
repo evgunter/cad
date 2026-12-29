@@ -148,6 +148,7 @@ pub(crate) mod chain;
 mod closing;
 mod consume;
 mod contact;
+mod cut_parts;
 mod cycle;
 mod fitted;
 mod grown;
@@ -156,7 +157,6 @@ pub mod naming;
 mod open;
 pub(crate) mod reach;
 mod seam;
-mod strips;
 pub mod surgery;
 mod trihedron;
 

@@ -245,7 +245,7 @@ use super::{
     BlendDecision, BlendError, BlendKind, BlendSite, Breach, UnbuiltEnd, carrier_frame_refused,
     classify, classify_reported,
 };
-use crate::blend::strips::Strips;
+use crate::blend::cut_parts::CutParts;
 use geom_core::Tol;
 
 // ------------------------------------------------------------------
@@ -923,7 +923,7 @@ pub(super) fn blend_surgery<T: Decide + Bounds + topo::AtRestPolicy>(
     }
     let sources = consuming.after_consuming();
     let recorded = !topo::FinishedBody::records(operand).is_empty();
-    let mut strips = Strips::of(recorded);
+    let mut cut_parts = CutParts::of(recorded);
     let blank = BlankPlan {
         bands: &planar_bands,
         opens: &planar,
@@ -943,13 +943,13 @@ pub(super) fn blend_surgery<T: Decide + Bounds + topo::AtRestPolicy>(
         &mut body,
         &blank,
         &sources,
-        (&mut rec, &mut strips),
+        (&mut rec, &mut cut_parts),
         tol,
         kind,
     )?;
     for plan in &ruled_plans {
         let (face, mut arcs) =
-            ruled_phase(&mut body, plan, &sources, (&mut rec, &mut strips), tol)?;
+            ruled_phase(&mut body, plan, &sources, (&mut rec, &mut cut_parts), tol)?;
         described.append(&mut arcs);
         let l = plan.link();
         blend_rows.push((l, face, l.link().blend.surface.clone()));
@@ -1032,7 +1032,7 @@ pub(super) fn blend_surgery<T: Decide + Bounds + topo::AtRestPolicy>(
                 rim,
                 mixed,
                 &sources,
-                (&mut rec, &mut strips),
+                (&mut rec, &mut cut_parts),
                 (tol, band),
             )?;
             for (face, surface, edge) in faces {
@@ -1053,7 +1053,7 @@ pub(super) fn blend_surgery<T: Decide + Bounds + topo::AtRestPolicy>(
                 rim,
                 *ring,
                 &sources,
-                (&mut rec, &mut strips),
+                (&mut rec, &mut cut_parts),
                 (tol, band),
             )?,
             RimShape::Annulus(ann) => rim_phase_annulus(
@@ -1061,7 +1061,7 @@ pub(super) fn blend_surgery<T: Decide + Bounds + topo::AtRestPolicy>(
                 rim,
                 ann,
                 &sources,
-                (&mut rec, &mut strips),
+                (&mut rec, &mut cut_parts),
                 (radius, tol, band),
             )?,
             RimShape::Mixed(_) => unreachable!("a mixed rim is carved above"),
@@ -1139,12 +1139,12 @@ pub(super) fn blend_surgery<T: Decide + Bounds + topo::AtRestPolicy>(
             }
         })?;
     }
-    strips.shape(&body, &trims, tol);
+    cut_parts.shape(&body, &trims, tol);
 
     // ---- The grown runs, carved on what the chains left: their reach
     // reads every band above as a face of the body, and every trim as an
     // edge of its support. ----
-    let cut = (&mut rec, &mut strips);
+    let cut = (&mut rec, &mut cut_parts);
     let (grown, beside) = super::fitted::carve(&mut body, verdict, &sources, cut, (band, tol))?;
     band_faces.extend(grown);
     for neighbour in beside {
@@ -1225,7 +1225,7 @@ pub(super) fn blend_surgery<T: Decide + Bounds + topo::AtRestPolicy>(
     let cut_in: Vec<(&Body<T>, Vec<topo::Cell>)> = (!contact_carves.is_empty())
         .then_some((source, of_contacts))
         .into_iter()
-        .chain(strips.bodies())
+        .chain(cut_parts.bodies())
         .collect();
     let (carried, unread) = rec
         .carry_contacts(
@@ -1268,15 +1268,15 @@ pub(super) fn blend_surgery<T: Decide + Bounds + topo::AtRestPolicy>(
     // it reads every face of each other solid, and certifies it clear or notes
     // it.
     let lineage = rec.lineage();
-    let covered = rec.covered_strips(source);
+    let covered = rec.covered_parts(source);
     let covered: Vec<topo::Cell> = covered.map(|s| topo::Cell::Face(s.face)).collect();
     let records = topo::FinishedBody::records(operand);
     let asked = (&covered[..], &cut_in[..]);
     for (record, on) in records.resting_on(&lineage, &body, asked, band, T::region_lane()) {
-        let strip = |s: &&super::strips::Strip| topo::Cell::Face(s.face) == on;
-        if let Some(strip) = rec.strips.iter().find(strip) {
+        let part = |s: &&super::cut_parts::CutPart| topo::Cell::Face(s.face) == on;
+        if let Some(part) = rec.cut_parts.iter().find(part) {
             let touch = records.rows()[record as usize].record;
-            super::reach::covered(source, strip.crease, touch, &mut neighbours);
+            super::reach::covered(source, part.crease, touch, &mut neighbours);
         }
     }
     // The cells the blend made are read against the other solids, and what
@@ -4951,7 +4951,7 @@ pub(super) fn split_fragment<T: Decide + topo::AtRestPolicy>(
     };
     rec.meridian_remnants.retain(|(piece, _)| *piece != edge);
     rec.meridian_remnants.push((far, source));
-    rec.splits.push(super::strips::Split {
+    rec.splits.push(super::cut_parts::Split {
         of: source,
         at: created.vertex,
         off: near,
@@ -5064,7 +5064,7 @@ fn rim_phase<T: Decide + Bounds + topo::AtRestPolicy>(
     rim: &RimPlan<'_, T>,
     ring: LoopKey,
     sources: &SourceFaces,
-    (rec, strips): (&mut BlendNaming, &mut Strips<T>),
+    (rec, cut_parts): (&mut BlendNaming, &mut CutParts<T>),
     (tol, band): (Tol, Band),
 ) -> Result<(FaceKey, Surface<T>, Described<T>), BlendError> {
     let mut described: Described<T> = Vec::new();
@@ -5188,7 +5188,7 @@ fn rim_phase<T: Decide + Bounds + topo::AtRestPolicy>(
         first_trim.get_or_insert(created.he_plus);
         rec.rim_trims
             .push((created.edge, plane_walk[i].2, RimSide::Host));
-        rec.strip(body, &created, (plane_walk[i].2, l0.convexity));
+        rec.cut_part(body, &created, (plane_walk[i].2, l0.convexity));
         let (curve, t0, t1) = ta_carriers[i].clone();
         described.push((
             created.edge,
@@ -5253,11 +5253,11 @@ fn rim_phase<T: Decide + Bounds + topo::AtRestPolicy>(
             crate::blend::chain::LinkAt::edge(e),
         ));
         rec.rim_trims.push((created.edge, e, RimSide::Mate));
-        rec.strip(body, &created, (e, l0.convexity));
+        rec.cut_part(body, &created, (e, l0.convexity));
         tb_edges.push(created.edge);
     }
 
-    strips.hold(body, rec);
+    cut_parts.hold(body, rec);
     // ---- (5) Excise: kill each rim edge across its two strips. ----
     for l in rim.chain.links() {
         let half = host_side_half(body, l, rim.host0())
@@ -5636,7 +5636,7 @@ fn rim_phase_annulus<T: Decide + Bounds + topo::AtRestPolicy>(
     rim: &RimPlan<'_, T>,
     ann: &AnnulusRim,
     sources: &SourceFaces,
-    cut: (&mut BlendNaming, &mut Strips<T>),
+    cut: (&mut BlendNaming, &mut CutParts<T>),
     (size, tol, band): (Size<T>, Tol, Band),
 ) -> Result<(FaceKey, Surface<T>, Described<T>), BlendError> {
     let mut described: Described<T> = Vec::new();
@@ -5865,7 +5865,7 @@ fn rim_phase_mixed<T: Decide + Bounds + topo::AtRestPolicy>(
     rim: &RimPlan<'_, T>,
     mixed: &MixedRim,
     sources: &SourceFaces,
-    (rec, strips): (&mut BlendNaming, &mut Strips<T>),
+    (rec, cut_parts): (&mut BlendNaming, &mut CutParts<T>),
     (tol, band): (Tol, Band),
 ) -> Result<(BandFaces<T>, Described<T>), BlendError> {
     let links: Vec<&Link<T>> = rim.chain.links().collect();
@@ -6026,10 +6026,10 @@ fn rim_phase_mixed<T: Decide + Bounds + topo::AtRestPolicy>(
 
     for (i, l) in links.iter().enumerate() {
         for trim in [&host_trims[i], &mate_trims[i]] {
-            rec.strip(body, trim, (l.edge(), l.convexity));
+            rec.cut_part(body, trim, (l.edge(), l.convexity));
         }
     }
-    strips.hold(body, rec);
+    cut_parts.hold(body, rec);
     // ---- (5) Excise each arc from the host strip's side. ----
     for (i, _) in links.iter().enumerate() {
         sources.kef_minted(body, halves[i], "mixed rim kef", tol)?;
@@ -6834,7 +6834,7 @@ fn records_rooted<T: Real>(source: &topo::Body<T>, rec: &BlendNaming) {
         contact_substitutions: _,
         // Faces of the result, which a cap that two pieces share can be.
         contact_grown: _,
-        strips,
+        cut_parts,
         splits,
         grown,
         dead:
@@ -6885,7 +6885,7 @@ fn records_rooted<T: Real>(source: &topo::Body<T>, rec: &BlendNaming) {
         .chain(host_feet.iter().map(|(_, v, _)| v))
         .chain(rim_feet.iter().map(|(_, v)| v))
         .chain(sections.iter().map(|(_, _, v)| v));
-    for support in strips.iter().map(|s| &s.of).chain(grown) {
+    for support in cut_parts.iter().map(|s| &s.of).chain(grown) {
         assert!(
             source.get_face(*support).is_some(),
             "surgery postcondition: a strip names {support:?} as its support, which the \

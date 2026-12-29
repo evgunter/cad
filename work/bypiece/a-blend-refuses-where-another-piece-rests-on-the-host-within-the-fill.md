@@ -49,7 +49,7 @@ The blend's lineage names what each carve cuts off, in the body that the carve
 cut it in, and what a band gives more to: the strip of each support with the
 trimline, the corner that a band's end takes off a cap, the piece of each side
 edge with the vertex that split it, and each face that a fill's end makes larger
-(`crates/sweep/src/blend/strips.rs`). The carry already used up a record whose
+(`crates/sweep/src/blend/cut_parts.rs`). The carry already used up a record whose
 touch it reads on a named removed part, so a touch wholly in the fill goes, and
 one that lies on nothing still refuses `Stale`. What still touches a covered
 strip once every band has cut is a certain overlap, said once with whatever the

@@ -42,7 +42,7 @@ The six predicates of the battery are CURVED-DESIGN C8, in
 | The open bands: the plane–plane band with its trihedral corners, the ruled band with its transverse cut-off | `crates/sweep/src/blend/open/planar.rs`, `crates/sweep/src/blend/open/ruled.rs` |
 | A junction between links on different supports: its feet and section, or its crossing of a cut (`carry_through`, the annulus's crossing too), the mate split, the retiring `kev` and its records, for the closed mixed rim and the open band alike | `crates/sweep/src/blend/junction.rs` |
 | Birth records (`BlendNaming`) the document layer turns into names | `crates/sweep/src/blend/naming.rs` |
-| What each carve cuts off its supports and side edges, for the carry of the body's touches | `crates/sweep/src/blend/strips.rs` |
+| What each carve cuts off its supports and side edges, for the carry of the body's touches | `crates/sweep/src/blend/cut_parts.rs` |
 
 ## Conventions every sweep keeps
 
@@ -680,7 +680,7 @@ read exactly (`blend/reach/beside.rs`), so such a pair is clear or an
 overlap, but for a depth in the band.
 
 **A touch that the body arrives with is read against what the blend cuts
-off** (`blend/strips.rs`): the strip of each support between its trimline and
+off** (`blend/cut_parts.rs`): the strip of each support between its trimline and
 the blended edge, and the piece of each side edge that goes with it. The
 lineage names them removed, each in the body that the carve cut it in.
 A band's own seam, or a junction's section, that takes the key of such a piece

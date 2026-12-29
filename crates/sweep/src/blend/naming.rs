@@ -321,11 +321,11 @@ pub struct BlendNaming {
     /// ends or another source face.
     pub contact_grown: Vec<FaceKey>,
     /// What the carves cut off the source's faces for a band to take away or
-    /// to cover ([`super::strips`]).
-    pub strips: Vec<super::strips::Strip>,
+    /// to cover ([`super::cut_parts`]).
+    pub cut_parts: Vec<super::cut_parts::CutPart>,
     /// Where the carves split the source's edges, and the piece that each split
     /// cut off: the other side of it from a [`Self::meridian_remnants`] row.
-    pub splits: Vec<super::strips::Split>,
+    pub splits: Vec<super::cut_parts::Split>,
     /// Each face that a band gave more to, as the end of a fill does to the
     /// cap it ends in, whether or not another band took of it.
     pub grown: Vec<FaceKey>,
@@ -373,7 +373,7 @@ impl BlendNaming {
             contact_fates: Vec::new(),
             contact_substitutions: Vec::new(),
             contact_grown: Vec::new(),
-            strips: Vec::new(),
+            cut_parts: Vec::new(),
             splits: Vec::new(),
             grown: Vec::new(),
             dead: Retired::default(),
@@ -384,7 +384,7 @@ impl BlendNaming {
 
     /// **A carve cut a strip for the band of `crease` off a face of `body`**,
     /// `cut` the cut, which leaves that face its key.
-    pub(super) fn strip<T: geom_core::Real>(
+    pub(super) fn cut_part<T: geom_core::Real>(
         &mut self,
         body: &topo::Body<T>,
         cut: &topo::construction::MefCreated,
@@ -392,7 +392,7 @@ impl BlendNaming {
     ) {
         // The cut's two sides were one face, and `he_plus` is in its old loop.
         let of = body.face_of_half_edge(cut.he_plus).unwrap_or(cut.face);
-        self.strips.push(super::strips::Strip {
+        self.cut_parts.push(super::cut_parts::CutPart {
             face: cut.face,
             of,
             by: cut.edge,
@@ -407,17 +407,17 @@ impl BlendNaming {
     /// first adds, and may leave a part of the strip bare: a mixed corner's cut
     /// goes over the walls beside it. There what is under the fill is read of
     /// the added material itself ([`super::reach`]).
-    pub(super) fn covered_strips<T: geom_core::Real>(
+    pub(super) fn covered_parts<T: geom_core::Real>(
         &self,
         source: &topo::Body<T>,
-    ) -> impl Iterator<Item = &super::strips::Strip> {
+    ) -> impl Iterator<Item = &super::cut_parts::CutPart> {
         let ends = |edge| source.edge_vertices(edge).map(|(a, b)| [a, b]);
-        let cut: std::collections::BTreeSet<VertexKey> = (self.strips.iter())
+        let cut: std::collections::BTreeSet<VertexKey> = (self.cut_parts.iter())
             .filter(|s| !s.filled)
             .filter_map(|s| ends(s.crease))
             .flatten()
             .collect();
-        self.strips.iter().filter(move |s| {
+        self.cut_parts.iter().filter(move |s| {
             s.filled && ends(s.crease).is_some_and(|of| of.iter().all(|v| !cut.contains(v)))
         })
     }
@@ -436,7 +436,7 @@ impl BlendNaming {
     /// lies on the band and holds nothing of the edge, so it is no piece of it.
     /// A face that a band goes over or ends in is divided into itself and the
     /// edges and feet the blend minted in it, and the strips cut from it are its
-    /// removed members ([`Self::strips`]); one that a band gave more to is grown
+    /// removed members ([`Self::cut_parts`]); one that a band gave more to is grown
     /// too ([`Self::grown`]). So a record on any of these lands on
     /// what is left, is consumed where its touch is read on what was cut off,
     /// or refuses stale. Every other cell whose geometry the blend changed under
@@ -515,9 +515,9 @@ impl BlendNaming {
             division.minted.extend(minted);
             division.removed.extend(removed);
         };
-        for strip in &self.strips {
-            let cut = (Cell::Edge(strip.by), Cell::Face(strip.face));
-            of(strip.of, Some(cut.0), Some(cut.1));
+        for part in &self.cut_parts {
+            let cut = (Cell::Edge(part.by), Cell::Face(part.face));
+            of(part.of, Some(cut.0), Some(cut.1));
         }
         for &(foot, _, face) in &self.feet {
             of(face, Some(Cell::Vertex(foot)), None);
