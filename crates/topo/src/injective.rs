@@ -6853,12 +6853,7 @@ fn iso_params(surface: &Surface<Interval>, rim: &Rim, range: (f64, f64)) -> Opti
 /// their coefficients, which no joint's rounding is in.
 fn seam_params(e: &Rim, o: &Rim, range: (f64, f64)) -> Option<(f64, f64)> {
     let ((ce, se), (co, so)) = (e.over()?, o.over()?);
-    let same = |a: Interval, b: Interval| {
-        a.ends()
-            .zip(b.ends())
-            .is_some_and(|(a, b)| a.lo() == b.lo() && a.hi() == b.hi())
-    };
-    if !(one_conic(e, o) && ce.conic()?.same_content_by(co.conic()?, &same)) {
+    if !(one_conic(e, o) && ce.conic()?.same_content_by(co.conic()?, &same_bracket)) {
         return None;
     }
     // Each row's moving coordinate, `c + l·t`. The two hold one axis: the
@@ -31224,6 +31219,15 @@ fn one_value(x: Interval, y: Interval, negated: bool) -> bool {
         && certified_hi(y) == k
 }
 
+/// **`y` is stated as `x` is**: the same bracket, of a point or of more. It says
+/// that the two are one value only where one stored value is known to be behind
+/// both ([`one_value`]).
+fn same_bracket(x: Interval, y: Interval) -> bool {
+    x.ends()
+        .zip(y.ends())
+        .is_some_and(|(x, y)| x.lo() == y.lo() && x.hi() == y.hi())
+}
+
 /// [`one_value`] on every component.
 fn one_vector(a: Vec3<Interval>, b: Vec3<Interval>) -> bool {
     [(a.x, b.x), (a.y, b.y), (a.z, b.z)]
@@ -31377,8 +31381,9 @@ fn reaches_box(laps: &CarrierLaps<'_>, t: (f64, f64), bx: Point3<Interval>) -> b
     false
 }
 
-/// **The shared edge's graphs**: of one shared edge, of two that are arcs of
-/// one circle, or, of any two, the one that both faces' sides lie along. Each
+/// **The shared edge's graphs**: of one shared edge, of two that are two pieces
+/// of one circle or one spline, or, of any two, the one that both faces' sides
+/// lie along. Each
 /// is the edge's one carrier, projected onto the plane of `t`, and `m`,
 /// bisecting the faces' headings about `t` ([`bisector`]). `t` is a choice, and each choice is a separator of
 /// its own: the edge's direction over the piece both images can reach,
@@ -31456,18 +31461,15 @@ fn reaches_box(laps: &CarrierLaps<'_>, t: (f64, f64), bx: Point3<Interval>) -> b
 ///
 /// **Two pieces of one stored spline** ([`one_spline`]) are read alike: the
 /// carrier is the one spline over both spans, and the graph lists both edges.
-/// Each face's side is covered by edges of the two ([`Along::on_edges`]), so
-/// its points are theirs, where `ψ` vanishes.
+/// A side is read zero under it only where edges of the two cover it
+/// ([`Along::under_graph`]), so its points are theirs, where `ψ` vanishes.
 ///
-/// **A crease that turns between them has a graph like any other.** At the
-/// vertex where a loft's strut goes from convex to concave its two walls lie
-/// flat, 180° apart. What changes there is on which side of the walls the
-/// material is, and not on which side of the graph each wall is: `m` is taken
-/// from the two faces' headings, which are opposed at the turn and nearly so on
-/// either side of it, so one wall leaves the graph one way and the other the
-/// other, all through the turn. No reading here asks which way the crease
-/// turns. Where the walls come together instead, at 0°, both leave to one side
-/// and are not parted.
+/// **A crease that turns between them has a graph like any other.** What
+/// changes at the turn, where the walls lie flat at 180°, is on which side of
+/// them the material is, and nothing reads that. The pair is parted by
+/// [`sign_on`]: `ψ`'s rate off the edges, over each face's whole rectangle, one
+/// strict sign for the one face and the other for the other. Two walls at 0°
+/// there leave to one side, so they never have it.
 ///
 /// **Two shared edges, both faces read by a side along one and the same of
 /// them** ([`one_side_edge`], asked where [`seam_of`] gives none), as a round
@@ -31529,10 +31531,10 @@ struct Seam {
 ///
 /// - **Two arcs of one circle**: each side along both, with its parameters on
 ///   the circle ([`lists_both`]).
-/// - **Two pieces of one stored spline** ([`one_spline`]): each side covered
-///   by its edges ([`Along::on_edges`]), both of the two or one of them, so its
-///   points are those edges' own. Two sides along one and the same edge are
-///   read under that edge's graph ([`one_side_edge`]).
+/// - **Two pieces of one stored spline** ([`one_spline`]): each side along both
+///   or either. What makes a side's points those edges' own is asked where it
+///   is signed: that its edges are among the two ([`On::holds`]), and cover it
+///   ([`Along::under_graph`]).
 fn seam_of(x: &Boundary, near: &Near, px: &Presented<'_>, py: &Presented<'_>) -> Option<Seam> {
     let &[(e, _), (o, _)] = near.edges.as_slice() else {
         return None;
@@ -31540,15 +31542,10 @@ fn seam_of(x: &Boundary, near: &Near, px: &Presented<'_>, py: &Presented<'_>) ->
     let (e, o) = (x.edges.get(e)?, x.edges.get(o)?);
     let edges = [e.key, o.key];
     let span = one_spline(e, o);
-    let along = |a: &Along| match span {
-        Some(_) => a.on_edges && !a.edges.is_empty() && a.edges.iter().all(|k| edges.contains(k)),
-        None => lists_both(a, edges),
-    };
-    ([px, py]
+    [px, py]
         .iter()
-        .all(|p| matches!(&p.zero, Zero::Side(_, a) if along(a)))
-        && (span.is_none() || one_side_edge(px, py).is_none()))
-    .then_some(Seam { edges, span })
+        .all(|p| matches!(&p.zero, Zero::Side(_, a) if span.is_some() || lists_both(a, edges)))
+        .then_some(Seam { edges, span })
 }
 
 /// **The joined span of two edges that are two pieces of one stored spline,
@@ -31561,9 +31558,20 @@ fn seam_of(x: &Boundary, near: &Near, px: &Presented<'_>, py: &Presented<'_>) ->
 ///   not ([`one_conic`]). One spline run back stores other numbers and is not
 ///   taken.
 /// - **End to end**: the vertex that ends the one begins the other, there both
-///   spans hold one parameter, and each edge runs on from it. So the spans
-///   overlap nowhere, and two edges that meet where the spline passes one
-///   point twice are not taken.
+///   spans hold one parameter, and each edge runs on from it. So two edges that
+///   meet where the spline passes one point twice are not taken.
+///
+/// **That parameter may be a bracket**, as a turn's is at `Interval`: both spans
+/// then hold the same one, and as brackets they overlap by it. The edges do not:
+/// each member of it is one place on the spline, where the one ends and the
+/// other begins. Nor does the graph turn on where that is. It is over the one
+/// carrier, both edges are on it, and between them they hold every parameter of
+/// the joined span whichever member it is.
+///
+/// **A closed spline cut in two is taken.** Its two edges meet at two vertices,
+/// at one parameter at one of them. Beside that one the pair is read as any
+/// other. Beside the other the spline's two ends are both in reach, so the
+/// graph's piece is the whole of it, and no graph builds over a closed curve.
 fn one_spline(e: &Rim, o: &Rim) -> Option<(f64, f64)> {
     let ((ce, se), (co, so)) = (e.over()?, o.over()?);
     if !matches!((ce, co), (Curve3::Nurbs(_), Curve3::Nurbs(_)))
@@ -31573,9 +31581,8 @@ fn one_spline(e: &Rim, o: &Rim) -> Option<(f64, f64)> {
     }
     type Span = (Interval, Interval);
     let runs_on = |a: &Rim, (a0, a1): Span, b: &Rim, (b0, b1): Span| {
-        let meet = a1.ends().zip(b0.ends());
         (a.ends[1] == b.ends[0]
-            && meet.is_some_and(|(p, q)| p.lo() == q.lo() && p.hi() == q.hi())
+            && same_bracket(a1, b0)
             && certified_hi(a0) < certified_lo(a1)
             && certified_hi(b0) < certified_lo(b1))
         .then(|| (certified_lo(a0), certified_hi(b1)))
@@ -31663,6 +31670,7 @@ fn graph_pieces<'a>(
         Point3::new(b.x + off, b.y + off, b.z + off)
     };
     let reached = edge_piece(&laps, &[reach(px), reach(py)])?;
+    let edges = seam.map_or_else(|| vec![e.key], |s| s.edges.to_vec());
     // One face's side running on along its next edge: the graph leaves
     // its own edge for that one at the vertex the two share.
     let running = |p: &Presented<'_>| match &p.zero {
@@ -31709,7 +31717,7 @@ fn graph_pieces<'a>(
                         || c.misses_by_a_rounding(p, ending, reached, span)
                 });
             let listed =
-                seam.map_or_else(|| along.edges == [e.key], |s| lists_both(along, s.edges));
+                along.edges.len() == edges.len() && edges.iter().all(|k| along.edges.contains(k));
             (listed && grows).then_some(ending)
         })
         .fold(reached, |(a, b), (c, d)| (a.min(c), b.max(d)));
@@ -31763,7 +31771,7 @@ fn graph_pieces<'a>(
         .as_ref()
         .and_then(|end| square_to_both(px, py, carrier_direction(&laps, (end.at, end.at))?));
     let on = On {
-        edges: seam.map_or_else(|| vec![e.key], |s| s.edges.to_vec()),
+        edges,
         vertices,
         whole: false,
         run: end,

@@ -140,7 +140,19 @@ fn on_cells<R>(
     spans: [(f64, f64); 2],
     read: impl FnOnce(&Piece<'_>, &Piece<'_>, &Near) -> R,
 ) -> R {
-    let (b, local) = (face_on(pieces(c), c), at_the_corner());
+    on_cells_of(pieces(c), c, walls, deep, spans, read)
+}
+
+/// [`on_cells`], the strut in the two edges `cut`.
+fn on_cells_of<R>(
+    cut: [Rim; 2],
+    c: Quadratic,
+    walls: [&Surface<Interval>; 2],
+    deep: f64,
+    spans: [(f64, f64); 2],
+    read: impl FnOnce(&Piece<'_>, &Piece<'_>, &Near) -> R,
+) -> R {
+    let (b, local) = (face_on(cut, c), at_the_corner());
     let [x, y] = [0, 1].map(|k| Piece {
         toward: None,
         face: face(k as u64 + 1),
@@ -162,8 +174,19 @@ fn on_cells<R>(
 /// Whether the two walls' cells ([`on_cells`]) are certified. One answer
 /// whichever face is first.
 fn parted(c: Quadratic, walls: [&Surface<Interval>; 2], deep: f64, spans: [(f64, f64); 2]) -> bool {
+    parted_on(pieces(c), c, walls, deep, spans)
+}
+
+/// [`parted`], the strut in the two edges `cut`.
+fn parted_on(
+    cut: [Rim; 2],
+    c: Quadratic,
+    walls: [&Surface<Interval>; 2],
+    deep: f64,
+    spans: [(f64, f64); 2],
+) -> bool {
     let none = FacePoses::default();
-    let [a, b] = on_cells(c, walls, deep, spans, |x, y, near| {
+    let [a, b] = on_cells_of(cut, c, walls, deep, spans, |x, y, near| {
         [(x, y), (y, x)].map(|(p, q)| {
             matches!(
                 departure(p, q, near, band(), true, (&none, &none)),
@@ -173,6 +196,26 @@ fn parted(c: Quadratic, walls: [&Surface<Interval>; 2], deep: f64, spans: [(f64,
     });
     assert_eq!(a, b, "either face first");
     a
+}
+
+/// A wall's cell as it is presented near the strut's two pieces and the vertex.
+fn at_the_vertex<'a>(p: &Piece<'a>, unposed: &'a Poses<'a>) -> Box<Presented<'a>> {
+    match present(p, &[0, 1], &[vertex(1)], band(), unposed) {
+        Ok(Presentation::Of(q)) => q,
+        _ => panic!("in one piece"),
+    }
+}
+
+/// The piece of the first graph the pair is offered, and the cells it lists.
+fn graph(x: &Piece<'_>, y: &Piece<'_>, near: &Near) -> Option<((f64, f64), On)> {
+    let unposed = FacePoses::default();
+    let unposed = Poses::of(&unposed);
+    let [px, py] = [x, y].map(|p| at_the_vertex(p, &unposed));
+    let (psi, on) = graph_of(x, y, near, &px, &py)?;
+    let Psi::Graph { piece, .. } = psi else {
+        panic!("a graph");
+    };
+    Some((piece, on))
 }
 
 /// Cells of either size about the vertex.
@@ -228,9 +271,9 @@ fn two_walls_are_parted_from_every_cell_about_the_turn() {
 
 /// **The graph is over both pieces of the strut**: it lists the two edges, and
 /// its piece holds every parameter that either cell holds, below the vertex and
-/// above it.
+/// above it, and little more.
 ///
-/// Red if the piece is searched for on one edge's span alone.
+/// Red if the piece is searched for on one edge's span alone, or is all of both.
 #[test]
 fn the_graph_over_two_pieces_holds_both_cells_parameters() {
     let c = strut(0.3);
@@ -238,20 +281,13 @@ fn the_graph_over_two_pieces_holds_both_cells_parameters() {
     for r in SIZES {
         for spans in [[(-r, r); 2], [(-r, 0.0), (0.0, r)]] {
             on_cells(c, walls.each_ref(), r, spans, |x, y, near| {
-                let unposed = FacePoses::default();
-                let unposed = Poses::of(&unposed);
-                let [px, py] = [x, y].map(|p| {
-                    let read = present(p, &[0, 1], &[vertex(1)], band(), &unposed);
-                    match read {
-                        Ok(Presentation::Of(q)) => q,
-                        _ => panic!("in one piece"),
-                    }
-                });
-                let (psi, on) = graph_of(x, y, near, &px, &py).expect("a graph");
+                let (piece, on) = graph(x, y, near).expect("a graph");
                 assert_eq!(on.edges, [edge(1), edge(2)]);
-                let Psi::Graph { piece, .. } = psi else {
-                    panic!("a graph");
-                };
+                let most = 1.1 * r + 2.0 * band().zero();
+                assert!(
+                    TURN_AT - most <= piece.0 && piece.1 <= TURN_AT + most,
+                    "{piece:?} over cells of {r}, {spans:?}"
+                );
                 assert!(
                     piece.0 <= TURN_AT - r && TURN_AT + r <= piece.1,
                     "{piece:?} over cells of {r}, {spans:?}"
@@ -265,7 +301,8 @@ fn the_graph_over_two_pieces_holds_both_cells_parameters() {
 /// leave the strut to one side. They meet all along the line out of it there,
 /// and cross each other on it. Neither is it where the cells run farther one
 /// way from the vertex than the other, so that their middles are off the fold
-/// and the walls stand apart there.
+/// and the walls stand apart there. Each pair is offered a graph, and it is the
+/// signs that refuse.
 ///
 /// Red if a wall is signed at the middle of its cell.
 #[test]
@@ -275,6 +312,10 @@ fn two_walls_that_fold_together_at_the_vertex_are_never_parted() {
         let walls = [1.0, -1.0].map(|lean| wall(c, leaving(1.0, lean, TURN_AT), [NONE; 3]));
         for r in SIZES {
             for spans in [[(-r, r); 2], [(-r, 0.3 * r); 2], [(-0.3 * r, r); 2]] {
+                let offered = on_cells(c, walls.each_ref(), r, spans, |x, y, near| {
+                    graph(x, y, near).is_some()
+                });
+                assert!(offered, "a graph, bow {bow}, cells of {r}, {spans:?}");
                 assert!(
                     !parted(c, walls.each_ref(), r, spans),
                     "bow {bow}, cells of {r}, {spans:?}"
@@ -313,13 +354,140 @@ fn two_walls_that_cross_beside_the_turn_are_never_parted() {
     }
 }
 
+/// **Two walls that leave the strut well apart and cross far off it are never
+/// parted.** They leave at right angles all along it, and one of them curls over
+/// the other above the vertex and away from it below, so that on the whole of its
+/// cell it heads as it does at the strut. At the cell's top the two pass through
+/// each other, a third of the cell off the strut. Curled a hundredth as hard they
+/// never meet, and are parted.
+///
+/// Red if each wall is signed by its way off the strut at the strut alone.
+#[test]
+fn two_walls_that_cross_far_off_the_strut_are_never_parted() {
+    let c = strut(0.0);
+    let way = |y: f64| [Vec3::new(1.0, y, 0.0), NONE, NONE];
+    let one = wall(c, way(0.5), [NONE; 3]);
+    for r in [0.1, 1e-3] {
+        // `y = −u/2 + k·(v − TURN_AT)·u³`, against `y = u/2`: at `v` a cell
+        // above the vertex they meet at `u² = 1/(k·r)`.
+        let curled = |k: f64| {
+            let over = Vec3::new(0.0, k, 0.0);
+            let other = wall(c, way(-0.5), [over * -TURN_AT, over, NONE]);
+            parted(c, [&one, &other], r, [(-r, r); 2])
+        };
+        let hard = 9.0 / (r * r * r);
+        assert!(!curled(hard), "crossing within cells of {r}");
+        assert!(curled(hard / 100.0), "clear within cells of {r}");
+    }
+}
+
+/// **A side that runs on past the strut's two edges is not read on them.** Where
+/// the edges end short of the cell, the two walls still share the strut's line
+/// beyond, and meet all along it, on nothing the two faces share. Where the edges
+/// reach across the cell, the same walls are parted.
+///
+/// Such a side is named as past its edges ([`Zero::Past`]), which no graph is
+/// built for or read on.
+///
+/// Red if it is named as on them.
+#[test]
+fn a_side_that_runs_past_the_struts_two_edges_is_not_parted() {
+    for bow in [0.0, 0.3] {
+        let c = strut(bow);
+        let walls = turning(c, 0.0);
+        let r = 0.1;
+        for (end, want) in [(TURN_AT + 0.5 * r, false), (1.0, true)] {
+            let [low, _] = pieces(c);
+            let high = piece_of_strut(2, carrier(c), (TURN_AT, end), [1, 3]);
+            let got = parted_on([low, high], c, walls.each_ref(), r, [(-r, r); 2]);
+            assert_eq!(got, want, "bow {bow}, the edges ending at {end}");
+        }
+    }
+}
+
+/// **A side that is not known to be covered by its edges is not signed under the
+/// graph**, whatever it lies along: its points are not known to be the strut's.
+/// The same side covered by them is.
+///
+/// Red if [`Along::under_graph`] does not ask it.
+#[test]
+fn a_side_its_edges_are_not_known_to_cover_is_not_signed_under_the_graph() {
+    let c = strut(0.3);
+    let cells = [(-1e-3, 1e-3); 2];
+    on_cells(c, turning(c, 0.0).each_ref(), 1e-3, cells, |x, y, near| {
+        let unposed = FacePoses::default();
+        let unposed = Poses::of(&unposed);
+        let [mut px, py] = [x, y].map(|p| at_the_vertex(p, &unposed));
+        let (psi, on) = graph_of(x, y, near, &px, &py).expect("a graph");
+        let signed = |p: &Presented<'_>| sign_on(&psi, Some(&on), p, Some(&py), band()).is_some();
+        assert!(signed(&px), "covered");
+        let Zero::Side(_, along) = &mut px.zero else {
+            panic!("a side");
+        };
+        along.on_edges = false;
+        assert!(!signed(&px), "not known to be covered");
+    });
+}
+
+/// **The strut may pass close by itself.** It comes back on itself in a hairpin
+/// a fifth of its length past the vertex, 0.8 mm from where it was, and two walls
+/// are parted about the vertex in cells smaller than that.
+///
+/// Red if the graph is built over all of the joined span.
+#[test]
+fn two_walls_on_one_leg_of_a_hairpin_are_parted_at_the_vertex() {
+    // `(0, 0.002·v, −(v − 0.6)²)`.
+    let c = [
+        Vec3::new(0.0, 0.0, -0.36),
+        Vec3::new(0.0, 0.002, 1.2),
+        Vec3::new(0.0, 0.0, -1.0),
+    ];
+    for r in [1e-4, 1e-6] {
+        let cells = [(-r, r); 2];
+        assert!(
+            parted(c, turning(c, 0.0).each_ref(), r, cells),
+            "cells of {r}"
+        );
+    }
+}
+
+/// **The vertex's parameter may be a bracket**, as a turn's is at `Interval`,
+/// where both edges hold the same one: the walls are parted as at a point. Two
+/// brackets are no one parameter.
+///
+/// Red if one bracket is not taken, or if any two that touch are.
+#[test]
+fn two_edges_meet_at_one_bracket_of_the_strut() {
+    let c = strut(0.3);
+    let bracket = |lo: f64, hi: f64| Interval::from_bounds(lo, hi);
+    let cut = |low: Interval, high: Interval| {
+        let [mut a, mut b] = pieces(c);
+        a.arc = Some(RunEdge::new(carrier(c), (iv0(0.0), low)));
+        b.arc = Some(RunEdge::new(carrier(c), (high, iv0(1.0))));
+        [a, b]
+    };
+    let one = bracket(TURN_AT - 1e-3, TURN_AT + 1e-3);
+    let [a, b] = &cut(one, one);
+    assert_eq!(one_spline(a, b), Some((0.0, 1.0)));
+    for r in [0.1, 1e-2, 1e-6] {
+        let walls = turning(c, 0.0);
+        assert!(
+            parted_on(cut(one, one), c, walls.each_ref(), r, [(-r, r); 2]),
+            "cells of {r}"
+        );
+    }
+    let [a, b] = &cut(one, bracket(TURN_AT, TURN_AT + 1e-3));
+    assert_eq!(one_spline(a, b), None);
+}
+
 /// **Two edges are one spline's only end to end on one stored net**
 /// ([`one_spline`]): not where a number of the net differs by a rounding, nor
 /// where the net is known to a bracket alone, nor where they overlap, leave a
-/// gap, or meet at the vertex at two parameters or at the wrong ends.
+/// gap, or meet at the vertex at two parameters or at the wrong ends, nor where
+/// one of them runs back from it or has no length.
 ///
 /// Red if the numbers of the nets, the vertex or the parameter there is not
-/// compared.
+/// compared, or if an edge need not run on.
 #[test]
 fn two_edges_are_one_spline_only_end_to_end_on_one_net() {
     let c = strut(0.3);
@@ -352,6 +520,8 @@ fn two_edges_are_one_spline_only_end_to_end_on_one_net() {
         ("another vertex", on(carrier(c), (TURN_AT, 1.0), [4, 3])),
         ("met at its far end", on(carrier(c), (TURN_AT, 1.0), [3, 1])),
         ("met again further on", on(carrier(c), (0.7, 1.0), [1, 3])),
+        ("turned back", on(carrier(c), (TURN_AT, 0.1), [1, 3])),
+        ("of no length", on(carrier(c), (TURN_AT, TURN_AT), [1, 3])),
     ] {
         assert_eq!(one_spline(&low, &other), None, "{what}");
         assert_eq!(one_spline(&other, &low), None, "{what}, first");
