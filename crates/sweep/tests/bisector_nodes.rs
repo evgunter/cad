@@ -1571,8 +1571,7 @@ fn a_single_cap_just_past_the_band_builds_as_the_parting_leaves_it() {
 /// curved sector flat on the pierced face that the glue door did not
 /// glue, which refuses `CurvedBooleanUnsupported` on A's wall, the
 /// piercing face (`vtxfac::unglued_flat_sector`, C8). Read against the
-/// recorded bisector plane instead, it is glued, and the result is refused for
-/// how thin its cap is.
+/// recorded bisector plane instead, it builds.
 #[test]
 fn a_pierce_with_no_recorded_branch_lies_flat_in_the_tangent_plane() {
     let tol = Tol::witness();
@@ -1602,22 +1601,9 @@ fn a_pierce_with_no_recorded_branch_lies_flat_in_the_tangent_plane() {
         "no record: A's wall sector flat on B's tangent plane, unglued, got {forgotten:?}"
     );
     let recorded = topo::intersect(&a, &b, tol);
-    // The pierce is glued, and what refuses is the result: its cap is a lune
-    // `d²/2 = 4.5e-14` across at the default ε, so nothing parts at its rim.
-    let thin = |finding: &topo::ValidationError| {
-        matches!(
-            finding,
-            topo::ValidationError::SliverDihedral { cause, .. }
-                if cause.predicate == geom_brep::WedgeRead::Parting.erased()
-        )
-    };
     assert!(
-        matches!(
-            &recorded,
-            Err(topo::BooleanError::ResultInvalid { findings })
-                if findings.as_slice().iter().all(thin)
-        ),
-        "the record: the result's own lune refuses, got {recorded:?}"
+        matches!(recorded, Ok(BooleanResult::Body(_))),
+        "the record: builds, got {recorded:?}"
     );
 }
 

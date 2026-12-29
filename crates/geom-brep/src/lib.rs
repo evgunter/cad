@@ -140,6 +140,7 @@ pub(crate) mod memo;
 #[cfg(any(test, feature = "test-support"))]
 pub mod newell;
 pub mod nurbs_iso;
+pub mod off_by;
 pub mod offset;
 pub mod offset_fit;
 pub mod offset_fit_lane;
@@ -200,11 +201,12 @@ pub use carrier_pose::{
     carrier_pose, directions_parallel,
 };
 pub use certify::{
-    ArmCells, ArmReader, CERT_SAMPLES, CertCheck, Certificate, CertifyError, DraftedIntersection,
-    EdgeCurve, EdgeCurveSpec, ForwardReading, IntersectionDraft, Kept, NurbsLane, NurbsLaneOf,
-    RowRefusal, SideCurve, SpanTurn, SplineFoot, SplineFootAt, SplineFootOf, StatedImage,
-    StatedSpan, StraightEdge, WindingReading, WindowReader, certify_side_row, chart_side_curve,
-    is_side_row, line_through, sample_param, schedule_param, side_row,
+    ArmCells, ArmReader, BendReader, CERT_SAMPLES, CertCheck, Certificate, CertifyError,
+    DraftedIntersection, EdgeCurve, EdgeCurveSpec, ForwardReading, IntersectionDraft, Kept,
+    NurbsLane, NurbsLaneOf, RowRefusal, SideCurve, SpanTurn, SplineFoot, SplineFootAt,
+    SplineFootOf, StatedImage, StatedSpan, StraightEdge, WindingReading, WindowReader,
+    certify_side_row, chart_side_curve, is_side_row, line_through, sample_param, schedule_param,
+    side_row,
 };
 pub use certify::{CertifyRead, IntervalSpan, SharedRowRead, StoredRootRead};
 pub use chart_cover::repeated::{ChartOver, chart_over};
@@ -250,17 +252,17 @@ pub use dihedral::{
 pub use dihedral_side::{
     ChartPointRefusal, CreaseReading, EdgeHalf, EdgeWalk, FaceSide, SideEscalation, SideFace,
     SideRole, chart_normal_at, chart_normal_beside, chart_point_normal, chart_point_normal_at,
-    dihedral_side, interior_crease_at, regular_jet,
+    dihedral_side, interior_crease_at, one_smooth_line, regular_jet,
 };
 pub use dihedral_side::{SideRead, WedgeChartRead};
 pub use edge_nurbs::NurbsTransversality;
 pub use edge_nurbs::{
     AnalyticRung3Refusal, ArcRimRefusal, BoundStop, CARRIER_DOMAIN_RECOURSE, CarrierDomainFault,
-    CarrierDomainRefusal, MeasuredLine, NoFartherThan, PlaneNurbsIncidence, PlaneNurbsLimbs,
-    PlaneNurbsRefusal, Rung3Limb, TouchMargin, analytic_edge_limbs, analytic_rung3,
-    analytic_tube_radius, arc_rim_candidates, arc_rim_measured, curved_nurbs_limbs, first_within,
-    is_analytic, nurbs_pair_limbs, pick_arc_rim, plane_nurbs_incidence, plane_nurbs_limbs,
-    probe_pick, section_point_within, sub_arc_angle_at_fraction, sub_arc_at,
+    CarrierDomainRefusal, CarrierOff, MeasuredLine, NoFartherThan, PlaneNurbsIncidence,
+    PlaneNurbsLimbs, PlaneNurbsRefusal, Rung3Limb, TouchMargin, analytic_edge_limbs,
+    analytic_rung3, analytic_tube_radius, arc_rim_candidates, arc_rim_measured, curved_nurbs_limbs,
+    first_within, is_analytic, nurbs_pair_limbs, pick_arc_rim, plane_nurbs_incidence,
+    plane_nurbs_limbs, probe_pick, section_point_within, sub_arc_angle_at_fraction, sub_arc_at,
     sub_arc_fraction_at_angle, sub_arc_joint, sub_arc_joint_part, sub_arc_tan_quarter, unprojected,
 };
 pub use edge_wedge::{
@@ -303,7 +305,7 @@ pub use implicit::{
     graph_acceleration, implicit_gradient, implicit_graph_acceleration, implicit_hessian,
     implicit_hessian_form, implicit_max_normal_curvature, implicit_outward_normal,
     implicit_residual, implicit_section_acceleration, min_radius_of_curvature,
-    min_radius_of_curvature_toward, one_sheet_radius,
+    min_radius_of_curvature_toward, one_sheet_radius, signed_distance,
 };
 #[cfg(any(test, feature = "test-support"))]
 pub use intersect::apex_ruling_miss;
@@ -336,6 +338,7 @@ pub use nurbs_iso::IsoRow;
 pub use nurbs_iso::{
     IsoRowError, boundary_iso_u, boundary_iso_v, interior_iso_u, iso_boundary_row,
 };
+pub use off_by::{ImageOff, OffBy, SpanBound, image_off};
 pub use offset::{
     ConeOffset, Nappe, OffsetDistanceError, OffsetError, no_offset_of, offset_distance,
     offset_surface,
@@ -351,7 +354,7 @@ pub use offset_fit::{CertifiedOffset, approx_offset_surface, approx_offset_surfa
 pub use offset_fit_lane::{
     HeldOffsetCertificate, OFFSET_FIT_DOOR_HOLDERS, OffsetFitLane, OffsetFitLaneOf, ScalarList,
 };
-pub use offset_meters::{CellResolution, ChartArmCells, ChartArmRefusal};
+pub use offset_meters::{BesideLine, CellResolution, ChartArmCells, ChartArmRefusal, LineSides};
 pub use outline_apart::OutlineRead;
 pub use pair_section::{
     ApexContact, ArcPlace, AxisPose, CarriedComponent, CarriedSection, CarryError, CarryMargin,

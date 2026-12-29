@@ -2493,7 +2493,6 @@ impl<T: SpanLocate> BoundaryStations<T> {
     }
 
     /// The stations, in the order they were placed.
-    #[cfg(any(test, feature = "test-support"))]
     pub fn points(&self) -> &[Point3<T>] {
         self.0.points()
     }
@@ -2606,7 +2605,7 @@ pub(crate) fn oval_run<T: SpanLocate>(carrier: &Curve3<T>) -> Option<Lever<T>> {
 
 /// How many times [`turn_about`] halves an arc that does not keep clear of the
 /// line.
-// work-bound: settled — an arc that comes this near the line leaves its loop unread, and a face's run where its stations stand
+// work-bound: construction — a loop with an arc this near the line is not read, and its face's run is what its stations read, which is shorter
 const TURN_HALVINGS: u32 = 8;
 
 /// **The angle that `carrier` turns about `line` from `t0` to `t1`**, signed;
@@ -2631,6 +2630,7 @@ fn turn_about<T: SpanLocate>(
     let (a, b) = (off(t0), off(t1));
     let length = geom::carrier_speed::speed_sup_between(carrier, t0, t1).to_meters((t1 - t0).abs());
     if (a.norm() - length).structure_positive() {
+        // atan2: turn — the angle between two directions, atan2(cross, dot)
         return Some(a.cross(b).dot(axis).atan2(a.dot(b)));
     }
     let left = halvings.checked_sub(1)?;
