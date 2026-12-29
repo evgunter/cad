@@ -147,8 +147,9 @@ geom_core::decisions! {
         /// Where two faces change how they meet, how far a chart leaves
         /// the edge: nowhere, where the face has no normal there.
         ChangeNormal,
-        /// Between such a place and the edge's end beside it, how far a face
-        /// goes from the edge.
+        /// How far a face goes from the edge: between such a place and the
+        /// edge's end beside it, or a lean's share of it over a stretch that
+        /// may hide one.
         ChangePast,
         /// The edge's class does not turn on the order its curves'
         /// breakpoints fall in, where that order is not decided.
