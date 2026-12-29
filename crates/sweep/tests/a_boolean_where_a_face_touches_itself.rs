@@ -500,6 +500,12 @@ fn a_box_of_poses_records_what_its_members_do() {
         let mut closed = 0;
         for at in [-half, 0.0, half] {
             for ((k, over), member) in OPS.iter().zip(&over).zip(recorded(moved, at)) {
+                if at == 0.0 && !over.1.escalations.is_empty() {
+                    println!(
+                        "Z open {k:?} {moved:?} {:?} {:?}",
+                        over.0, over.1.escalations
+                    );
+                }
                 if !over.1.escalations.is_empty() {
                     continue;
                 }
