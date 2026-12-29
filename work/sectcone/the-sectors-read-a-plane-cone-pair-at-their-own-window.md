@@ -18,3 +18,12 @@ Filed by the pair's-own-reach unit (`sectcone/pair-own-reach`), as one of the ot
 ## Done when
 
 Where the divider's plane and the cone are a held pair, the sectors read the held section; the closed form is read here only for a plane the table does not hold.
+
+## The other kinds have the same shape (2026-12-29, from HONEONE)
+
+`section_span` reads a divider's plane against a sphere, a cylinder and an
+elliptic cylinder in the same way, each at its own window, and a refusal there
+falls through to the charged reading. By reading, the plane is usually one that
+the sectors construct, through the vertex and holding the divider and the
+face's normal, so no pair the table holds. Then the reading is no second choice.
+Whoever takes this row should settle the four kinds together.

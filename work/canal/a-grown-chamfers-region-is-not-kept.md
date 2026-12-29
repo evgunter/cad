@@ -2,12 +2,11 @@
 id: a-grown-chamfers-region-is-not-kept
 kind: issue
 title: A chamfer with no closed form has no region to read its reach in
-status: parked
+status: open
 opened: 2026-12-24
 priority: P0
 cost: M
 parent: a-chamfer-along-two-crossing-cylinders-refuses
-blocked_on: [a-fillet-along-two-crossing-cylinders-refuses]
 ---
 
 `Growth::region` (`crates/geom-brep/src/growth/region.rs`) is `None` for a

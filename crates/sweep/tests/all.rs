@@ -187,6 +187,8 @@ mod a_face_off_the_tangent_ruling;
 mod a_face_reads_its_chart_image;
 #[path = "a_face_the_lane_sides_is_assembled_once.rs"]
 mod a_face_the_lane_sides_is_assembled_once;
+#[path = "a_finish_reads_each_faces_region_once.rs"]
+mod a_finish_reads_each_faces_region_once;
 #[path = "a_finished_revolved_body_moved_rigidly_stays_finished.rs"]
 mod a_finished_revolved_body_moved_rigidly_stays_finished;
 #[path = "a_fitted_sections_cap_is_embedded.rs"]
@@ -2013,6 +2015,8 @@ mod a_corner_past_a_grooves_middle_keeps_its_side;
 mod a_curved_pinned_wall_cut_at_its_rim_holds_its_volume;
 #[path = "a_cut_spheroids_body_is_measured.rs"]
 mod a_cut_spheroids_body_is_measured;
+#[path = "a_fillet_along_two_crossing_cylinders_is_carved.rs"]
+mod a_fillet_along_two_crossing_cylinders_is_carved;
 #[path = "a_finished_body_reads_no_cover_short_of_its_points.rs"]
 mod a_finished_body_reads_no_cover_short_of_its_points;
 #[path = "a_general_edge_is_judged_by_its_growth.rs"]
@@ -2101,5 +2105,7 @@ mod review_pair_walk_names;
 mod a_round_result_meets_its_own_operand_again;
 #[path = "bodies_flush_at_the_size_of_the_box.rs"]
 mod bodies_flush_at_the_size_of_the_box;
+#[path = "touch_probe.rs"]
+mod touch_probe;
 #[path = "what_a_band_adds_is_read_whole.rs"]
 mod what_a_band_adds_is_read_whole;

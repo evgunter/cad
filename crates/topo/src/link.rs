@@ -1444,7 +1444,7 @@ pub(crate) struct Cone<T: Real, R = Point3<T>> {
 /// half a turn apart, each a direction with the extent it is read over
 /// at both bounds ([`Dir`]): a bound's own, or for a line cone's
 /// opposite ray the extent of the ray it mirrors
-/// ([`crate::boolean::sectors::line_fans`]) — what a [`Sector`] is built
+/// (`crate::boolean::sectors::line_fans`) — what a [`Sector`] is built
 /// from by [`Cone::gathered`].
 #[derive(geom_core::MapScalar)]
 pub(crate) struct Fan<T: Real> {
@@ -8244,15 +8244,9 @@ mod tests {
             let open = at + src[at..].find('{').expect("its body");
             src[at..balanced_end(&src, open).expect("its closing brace")].to_owned()
         };
-        let fans = item(include_str!("boolean/sectors.rs"), "\npub(crate) fn fans<");
-        let line_fans = item(
-            include_str!("boolean/sectors.rs"),
-            "\npub(crate) fn line_fans<",
-        );
-        let classes = item(
-            include_str!("boolean/vtxfac.rs"),
-            "\npub(crate) fn cone_classes<",
-        );
+        let fans = item(include_str!("boolean/sectors.rs"), " fn fans<");
+        let line_fans = item(include_str!("boolean/sectors.rs"), " fn line_fans<");
+        let classes = item(include_str!("boolean/vtxfac.rs"), " fn cone_classes<");
         let point = item(
             include_str!("bound_side.rs"),
             "\n    pub(crate) fn point(self, base",
