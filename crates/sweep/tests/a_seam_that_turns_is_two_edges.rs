@@ -230,7 +230,7 @@ fn a_squares_corner_that_goes_in_turns_at_every_scalar() {
         };
         let place = |z| SketchPlane::xy_at(Point3::new(T::zero(), T::zero(), T::from_f64(z)));
         // On nets, so that no merge reads the turn's vertex: at the least ε
-        // an enclosure there is wider than ε, and a finish refuses it too.
+        // an enclosure there is wider than ε.
         let built = sweep::test_support::loft_body_on_nets_construction::<T>(
             &[section(2.0), section(0.8)],
             &[place(0.0), place(1.0)],
