@@ -180,3 +180,9 @@ millionth short of the pole, the donut turned a quarter) were taken with PR
 closed spline wall and no fillet. `raw/ask-solids.py` asks the same tests again
 on any commit and prints what moved; `raw/ask-every-finished-solid.patch` is the
 probe it needs.
+
+`sweep-slow-reds-2a4ce41365e.tsv`: the reds of the 707 tests in the 69 sweep test
+files that ask the embedding question, slow set included, at ε 1e-9 (8) and
+1.37e-12 (21), on PR 12051's head `2a4ce41365e`: where each stops and its text. The
+last column is the same test on main `0ae19f465d`, the main that head was merged
+with. All are red there with the same text, so none is PR 12051's.
