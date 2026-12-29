@@ -107,7 +107,7 @@ pub(super) fn added_material<T: crate::props::CertifiedPolicy + geom_core::Certi
             solids: Solids::of((before, after), (own.solid, other.solid), (band, tol)),
             band,
         };
-        let (at, overlaps) = pair.shared(swept)?;
+        let (at, overlaps) = pair.place_shared(swept)?;
         let said = AddedPair {
             added: pair.wall_at(at),
             reached: pair.face_near(at),
@@ -227,7 +227,7 @@ impl<'r, T: crate::props::CertifiedPolicy + geom_core::CertifiedBounds> Pair<'r,
     /// A place that the added material and the other solid share, and whether
     /// they certainly do; `None` where they are clear of each other, or touch
     /// at most. `swept` holds what the draft changed.
-    fn shared(&self, swept: &bvh::Aabb) -> Option<([f64; 3], bool)> {
+    fn place_shared(&self, swept: &bvh::Aabb) -> Option<([f64; 3], bool)> {
         // A box that is not bounded leaves the other's end.
         let theirs = &self.other.boxed;
         let axes = [bvh::Axis::X, bvh::Axis::Y, bvh::Axis::Z];
@@ -415,7 +415,7 @@ impl<'r, T: crate::props::CertifiedPolicy + geom_core::CertifiedBounds> Pair<'r,
                 .iter()
                 .zip(at)
                 .map(|(&k, x)| (b.min(k) - x).max(x - b.max(k)).max(0.0));
-            let off = off.map(|d| d * d).sum::<f64>().sqrt();
+            let off = off.map(|d| d.powi(2)).sum::<f64>().sqrt();
             if off + self.band.escalate() < nearest.0 {
                 nearest = (off, face);
             }
@@ -521,6 +521,7 @@ impl<T: geom_core::Bounds> Round<T> {
 const HALVINGS: u32 = 9;
 
 /// The plane through `at` across the longest side of the box of `corners`.
+// sole-bounds: selection — which side of a cell is the longest, which picks where it is parted
 fn halving<T: geom_core::Bounds>(corners: &[Point3<T>], at: [f64; 3]) -> Sheet<T> {
     let places = || corners.iter().map(|&x| middle(x));
     let long = [0, 1, 2].map(|k| {
@@ -545,6 +546,7 @@ fn halving<T: geom_core::Bounds>(corners: &[Point3<T>], at: [f64; 3]) -> Sheet<T
 }
 
 /// The mean of the corners' places, which is inside their hull.
+// sole-bounds: selection — a place in the cell to look at, decided where it is read
 fn centre<T: geom_core::Bounds>(corners: &[Point3<T>]) -> [f64; 3] {
     let places: Vec<[f64; 3]> = corners.iter().map(|&x| middle(x)).collect();
     let first = places[0];
