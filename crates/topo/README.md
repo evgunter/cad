@@ -1145,6 +1145,20 @@ it.
   less.
 - The error of the shared vertex or edge itself is held within ε
   separately.
+  It is one error for the pair. Each face holds its own image of the
+  vertex or edge, off the separator either way, and what lets the two
+  overlap is how far the one's image lies past the other's, read the way
+  that is least. That spread is what is held within ε. Where the reading
+  concedes a depth at the same points, the code adds the two and holds
+  the sum, which only refuses more. *Not yet*: at a vertex the pair
+  shares alone the spread is read across one plane between the two
+  corners, and not the way that is least
+  (`work/embedgate/two-planes-at-a-vertex-alone-are-held-by-which-one-slipped-further.md`);
+  where an image has no value read off the separator, as under the graph
+  of a curved edge, each face still concedes ε for itself
+  (`work/embedgate/a-shared-cells-error-with-no-value-read-is-conceded-once-for-each-face.md`);
+  and three readings hold the depth and the error beside it to ε each
+  (`work/embedgate/three-readings-concede-a-depth-beside-the-gap-they-allow.md`).
 - A face that passes a vertex more than once is read one corner each
   time, off the order of its own loops. The two faces meet in one of
   those corners at a time, so what is conceded is still one corner's.
@@ -1262,6 +1276,15 @@ blocks the other touches of those two solids. A pair whose area could
 not be read is `MayOverlap` too, unless another reading shows that it is
 not. A definite finding always stands.
 
+**A face beside a spline wall's touch.** Where a slab ends beside a touch,
+or has a pocket there, the wall and the slab's other faces run up to one
+plane, and no direction parts them. The touch's certificate does: outside
+the near part the whole wall is over the plane by a proved height, so a
+face on the plane or behind it, and clear of the near part, is clear of
+the wall (`point::clear_beside_touch`). The record only names which plane
+to read. A face that comes into the near part, or stands out of the
+plane, is left as it was.
+
 **A pierce is never backed** (`EdgeFacePierce`). An edge that goes
 through a face is interpenetration, and no record makes it right.
 
@@ -1367,7 +1390,13 @@ comes from structure is one record already.
   (`step_import`'s `one_record`).
 - **`[topo.one-record.rest]` At rest, keys say what an edge is.** One
   record on both sides is a curve of that chart, and two records are
-  their intersection. No value is read.
+  their intersection. No value is read. *Not yet*: an edge between two faces
+  of one spline record refuses where the record's own seam parts them
+  (`work/sectarms/a-pocket-in-a-spline-wall-parted-on-its-own-seam-refuses.md`),
+  where it is no line of the chart
+  (`work/sectarms/an-edge-inside-one-spline-wall-on-a-general-image-refuses.md`),
+  and where it ends on a crease line
+  (`work/sectarms/an-edge-inside-one-spline-wall-that-ends-on-a-crease-line-refuses.md`).
 
 ## Related pages
 
