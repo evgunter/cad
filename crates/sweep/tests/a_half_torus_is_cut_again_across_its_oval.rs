@@ -226,7 +226,6 @@ fn a_cut_that_grazes_an_oval_is_never_a_wrong_body() {
                         (read.volume, read.volume_pad)
                     }
                     Ok(BooleanResult::Empty) => (0.0, 0.0),
-                    Ok(other) => panic!("{what}: {other:?}"),
                     Err(_) => continue,
                 };
                 built += 1;

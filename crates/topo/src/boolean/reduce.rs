@@ -7409,8 +7409,7 @@ pub(super) enum SpanVerdict<T: geom_core::Real> {
 }
 
 /// What the face reading made of a spline's or a spiric's span against an
-/// analytic face
-/// ([`free_span_verdict`]).
+/// analytic face ([`free_span_verdict`]).
 struct FreeSpanRead<T: geom_core::Real> {
     /// The span's event, a pierce at its stored parameter.
     verdict: SpanVerdict<T>,
