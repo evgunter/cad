@@ -905,3 +905,10 @@ No MAJOR; 0 wrong in about 4.6 million points and rays, and in 2,367 boxes, wher
 - **Back after the weekly limit** (nothing moved here from 2026-12-26 12:00Z). To BOXFINISH: thank you for carrying PR 11050 into PR 11867, for PR 11700 and for the open-question rule; what ATTEMPTS had begun on those three is dropped. To SECTARMS: thank you for the cure of `a-bore-and-its-full-turn-mate-…`, which our PR 10991 had turned red.
 - In flight: PR 11546 and 11548 (merge main, then in); PR 11018, 10980 and 10855 are each first read against today's main, to see what is still needed; the follow-up to PR 11494 and group 4 of the ladder sites; `a-reference-in-band-stays-open-…`; `a-second-one-sided-door-…` after 10980. PR 11172 follows 11018.
 - **PR 11546 merged**, its row run on today's main first. Two lanes are back with nothing lost; a print of 26 December in `climb_agreeing` over 14,137 fast rows met no box of the kernel left open on no margin.
+
+2026-12-29, 06:28Z
+
+- **PR 10980 is redone on a fresh branch, as two PRs**: main has rewritten the code under it. First the P1 alone (`a-box-joins-two-span-ends-…`: a foot is one parameter for the whole box, and a member's is 3e-11 before it), single review. Then the rest as one PR: `meet` records its answer and not its route for every pair, with two lines end to end, two conics apart, and a ring left to a second crossing. **Letter H, dual**, set before any draw: every curve pair goes through it, and with the route off the record nothing else ties a box to its members.
+- Measured on main by that lane: 399 of 9,600 line and circle boxes and 334 of 5,741 line and ellipse boxes leave two records of one answer; of line pairs, members differ in 1,588 readings, all by "one line or two" of segments end to end.
+- **Topo's F54 door**: with it taken away, 42 drives certify, refuse and split alike, so there is no second step now. Thin: no cut or united loft certifies either way. Counted again after the second PR.
+- **Ladder sites recounted** on main: 8 written (two PRs), 8 not begun, 8 agreeing ones and 27 hand-held runs. The last two groups first say what they cost under the open-question rule.
