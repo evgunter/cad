@@ -13193,7 +13193,7 @@ enum Recorded {
 mod confirm_only;
 mod curved;
 pub(crate) use curved::{
-    EdgeUnread, MeetingAsked, OffJoints, meet_off_joints, meet_unlogged, meet_unlogged_past,
+    EdgeUnread, MeetingAsked, OffJoints, meet_off_joints, meet_or_apart_unlogged, meet_unlogged,
     meeting_unread, no_meetings,
 };
 use pair_findings::{PairFindings, TakesUndecided, cell_unread, cells_undecided, faces_unread};
@@ -16266,6 +16266,17 @@ fn backstop_reaches<T: Decide + crate::props::AtRestPolicy + Bounds>(
     reaches
 }
 
+/// One attempt of the backstop's at parting a face pair.
+enum PartedBy<T> {
+    /// The two faces' ranges along a world axis.
+    Axis([(T, T); 2]),
+    /// The pair's own reading ([`faces_stand_apart`]).
+    Pair,
+    /// A recorded touch beside the pair: the wall, the planar face it stands
+    /// on, and the face read against the two ([`point::clear_beside_touch`]).
+    Touch((FaceKey, FaceKey, FaceKey)),
+}
+
 /// **Arm 1 of [`sweep_cross_solid_backstop`]: cross-solid proximity** —
 /// curved × curved, (F5) curved × planar, and the planar × planar pairs
 /// the exact sweeps cannot see (a pair is theirs only when BOTH faces are
@@ -16308,6 +16319,18 @@ fn backstop_face_proximity<T: Decide + crate::props::AtRestPolicy + Bounds>(
             .map(|(w, f)| (w.face, f.face, declared.held_on(body, w.face, f.face)))
             .filter(|(.., held)| !held.is_empty())
             .collect::<Vec<_>>()
+    };
+    // The planes of the other solid that a record puts a wall on: what lies
+    // behind one, beside the touch, may be clear of the wall
+    // ([`point::clear_beside_touch`]). The record proposes the plane, and the
+    // wall's certificate is what clears. Each is a wall, a plane and the face
+    // read against the two.
+    let beside_touches = |a: FK, b: FK| {
+        [(a, b), (b, a)].into_iter().flat_map(|(wall, face)| {
+            (declared.faces.iter())
+                .filter(move |(named, _)| *named == wall)
+                .map(move |&(_, on)| (wall, on, face))
+        })
     };
     // The pre-filter over the reach boxes themselves (`Trees` docs): a
     // pair whose padded reach boxes are disjoint on an axis is one the
@@ -16456,25 +16479,38 @@ fn backstop_face_proximity<T: Decide + crate::props::AtRestPolicy + Bounds>(
                         }
                         let (x, y) = ((body, a.face), (body, b.face));
                         let mut refused = false;
-                        let attempts = axes.into_iter().map(Some).chain([None]);
-                        let read =
-                            k_stats::read_in_turn(SeparatingRead::Apart, attempts, |along| {
-                                let parts = if let Some(along) = along {
-                                    gap(along)
-                                } else {
+                        let attempts = (axes.into_iter().map(PartedBy::Axis))
+                            .chain([PartedBy::Pair])
+                            .chain(beside_touches(a.face, b.face).map(PartedBy::Touch));
+                        let read = k_stats::read_in_turn(SeparatingRead::Apart, attempts, |by| {
+                            let parts = match by {
+                                PartedBy::Axis(along) => gap(along),
+                                PartedBy::Pair => {
                                     let parts = faces_stand_apart(x, y, &[], band);
                                     refused = parts.is_none();
                                     parts == Some(true)
-                                };
-                                Ok::<_, core::convert::Infallible>(if parts {
-                                    Ok(Sign::Positive)
-                                } else {
-                                    Err(Ended {
-                                        ending: AttemptEnd::Unread,
-                                        report: (),
-                                    })
+                                }
+                                PartedBy::Touch((wall, on, face)) => {
+                                    match point::clear_beside_touch(body, (wall, on), face, band) {
+                                        Ok(clear) => clear,
+                                        Err(cause) => {
+                                            return Ok(Err(Ended {
+                                                ending: cause.into(),
+                                                report: (),
+                                            }));
+                                        }
+                                    }
+                                }
+                            };
+                            Ok::<_, core::convert::Infallible>(if parts {
+                                Ok(Sign::Positive)
+                            } else {
+                                Err(Ended {
+                                    ending: AttemptEnd::Unread,
+                                    report: (),
                                 })
-                            });
+                            })
+                        });
                         match read {
                             Ok(Ok(_)) => return (CandidateRead::Clear, true),
                             // reader_door: door — the question's own escalation is on the record, and the pair is named below

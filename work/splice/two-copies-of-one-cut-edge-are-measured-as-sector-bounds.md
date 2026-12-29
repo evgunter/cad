@@ -75,3 +75,16 @@ reading at the least ε when `A ∖ B` meets `B ∖ A`, with margins −2.0e-12 
 `A ∪ B`. `each_cut` in
 `crates/sweep/tests/a_body_cut_by_a_rod_combines_again.rs` pins the first two,
 and goes red when they are cured.
+
+## Measured 2026-12-29: the five poses build, and another refuses
+
+At `0d822e6b72e`, at 1.37e-12, all five poses of this row build the torus in
+both orders. PR 11224 (merge `2db5e2c2fe7`) did it by fitting the section with
+fewer spans, which moved the end tangents. `bounds_overlap` still does not ask
+whether the two bounds are one edge, so the poses pass by how well the fit
+agrees and not by an answer.
+
+`R` 2, `r` 1, cut at `x = 2.3` still refuses at 1.37e-12, in both orders:
+`Coincidence(SectorSide, Moot)` on `EntersRead::Enters`, margin −1.4e-12. It
+builds at 1e-9 and 1e-6. So it is the pose for the row that "Done when" asks
+for, being red today, and a change to the fit can bring any of the five back.
