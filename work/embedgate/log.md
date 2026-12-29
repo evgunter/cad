@@ -3532,3 +3532,5 @@ Since main asks an edge's rest at `f64` (PR 10220), bodies that finish on the ga
 2026-12-29 08:22Z **PR 12089's slow refusal rows at Interval and Sym: none wrongly embedded.** 501 of 503 pass; the two reds are filed as main's (the lane compared words, not a rerun). The refusals at f64 and the embeddings are running.
 
 2026-12-29 08:26Z **`wall_row` widened certifies a crossing ball without PR 12100**: 28 of 40 poses at 1e-9, 8 of them with the next edge stored exactly at the vertex. Nothing of it is on main. PR 12100 before it is a hard order. Asked of the lane: the same 40 poses on plain main, and on its branch with PR 12100's head at three ε.
+
+2026-12-29 08:28Z **PR 12160 (a straight side in pieces, one line only to a rounding) is frozen at 27950b63b44, M, one review.** I read it whole and have no objection. Its brief and PR 12159's are written; both wait for a review place. On PR 12116 the one point that mattered became a refusal: no corner is read under a graph that runs on.
