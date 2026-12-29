@@ -44,6 +44,11 @@ other turns takes 16. The section is two straight lines. Look first at why the
 direct candidate (`Ends::hermite`) is not certified here, and why a march of a
 straight line takes steps so short.
 
+**It is new.** The pose was in one test with fifteen others, which passed at both
+ε on the 12-26 nightly (`8ac85a28f17`). At 1e-9 it refuses since PR 11815. At the
+least ε the test stopped at an earlier pose from PR 11605 on, so which merge
+brought this is not known: bisect it with the row alone.
+
 **Bodies do not reach it, as far as was looked.** Two solids with such a wall,
 intersected with the half-space of the tangent plane, both turned together:
 
