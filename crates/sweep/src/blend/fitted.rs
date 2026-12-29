@@ -88,6 +88,13 @@ use super::surgery::{
 };
 use super::{BlendError, BlendKind, BlendSite, UnbuiltRun, carrier_frame_refused};
 
+/// How many times the shortest length that is told from none each piece of
+/// a trim is. Its mint needs one. The rest of a closed trim, which stops
+/// short of its wall's whole turn by the piece, is told from the turn by
+/// boxes: at a tee, a shaft and holes of other sizes it was told at two and
+/// not at 1.8.
+const CLEAR: f64 = 3.0;
+
 /// The feet by the supports' places.
 const FEET: [BlendFoot; 2] = [BlendFoot::First, BlendFoot::Second];
 
@@ -616,13 +623,13 @@ fn places<T: Decide + Bounds + topo::AtRestPolicy>(
             (from, start) = (ix, to);
         }
     }
-    // Each trim's piece runs forward, over a length that its mint can read:
-    // a wrong order here is a wrong solid, and not a refusal.
+    // Each trim's piece runs forward, over a length that the carve and the
+    // finish can read: a wrong order here is a wrong solid, and not a refusal.
     for (i, row) in rows.iter().enumerate() {
         let rate = speed_inf(row);
         for (ix, part) in parts.iter().enumerate() {
             let long = rate.to_meters(places[ix + 1][i] - places[ix][i]);
-            if certified_lo(long) <= band.escalate() {
+            if certified_lo(long) <= CLEAR * band.escalate() {
                 return Err(unbuilt(
                     part.edge,
                     EntityId::Edge(part.edge),

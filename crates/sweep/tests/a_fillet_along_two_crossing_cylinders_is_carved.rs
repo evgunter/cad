@@ -714,8 +714,9 @@ fn a_seam_beside_the_rims_side_starts_the_slit_on_itself() {
 }
 
 /// **Two seams that cross the band a few tolerances apart**: a slit at one
-/// of them leaves an edge too short to read, or a crossing that is not
-/// told from the slit's own, and one at another crossing builds.
+/// of them leaves an edge too short to read, one that is not told from its
+/// wall's whole turn, or a crossing that is not told from the slit's own.
+/// One at another crossing builds.
 #[test]
 fn seams_a_few_tolerances_apart_across_the_band_start_the_slit_elsewhere() {
     // The hole's seam where the ball's centre is in the half-plane of the
@@ -723,7 +724,7 @@ fn seams_a_few_tolerances_apart_across_the_band_start_the_slit_elsewhere() {
     let wide = PI / 3.0;
     let centre = (PIPE - BALL) * HOLE * wide.cos() / PIPE;
     let meets = (centre / (HOLE + BALL)).acos();
-    for off in [-15.0, -6.0, 6.0, 15.0] {
+    for off in [-15.0, -6.0, 6.0, 15.0, 25.0] {
         let b = seamed(true, wide, meets + off * tol().eps() / HOLE);
         assert_seams_carry(&format!("{off} tolerances apart"), &b, BALL);
     }
