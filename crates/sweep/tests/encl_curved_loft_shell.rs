@@ -1401,12 +1401,12 @@ fn a_moved_curved_fitted_cap_builds_where_its_fit_certifies_row() {
 /// **A curved fitted cap moved into its box is embedded beside a side.** The
 /// box of [`a_moved_curved_fitted_cap_builds_where_its_fit_certifies`], its cap
 /// moved by `-0.05` and asked against one plane side. The cap's corner on that
-/// side is of two spline edges that read as one run, whose zero goes on along the
-/// next edge, off the side's plane: nothing parts the pair on it. A second reading
-/// of the corner stops at the vertex, and the plane signs that one
-/// (`topo::injective`'s `up_to_the_vertex`).
+/// side is of two spline edges. Read as one run, its zero goes on along the next
+/// edge, off the side's plane, and nothing parts the pair on it. Read in columns
+/// along the next edge, its zero is the shared edge up to the vertex, and the plane
+/// signs that (`topo::injective`'s `next_edges_columns`).
 ///
-/// Red, refused `Departure` on their edge, if the corner is read as its run alone.
+/// Red, refused `Departure` on their edge, without that reading.
 ///
 /// Below the fit's reach the move refuses, which the row above pins.
 #[test]
