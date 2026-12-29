@@ -467,13 +467,51 @@ pub(crate) fn edge_wedge_fold_class<T: crate::props::AtRestPolicy>(
 /// two faces' surface records, read off the walk the verdict was read
 /// over. A constructor that wrote the edge restates it with this. `None`
 /// as [`edge_wedge`].
+///
+/// An intersection states that its two surfaces determine the curve they cross
+/// in, and not that they make a crease. So where the faces part and their
+/// class is undecided it is asked that alone, at the reach
+/// ([`geom_brep::ReachBounds::alone`]), as its certificate asks it.
 #[must_use]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, home: a class left undecided is read again without the run"
+)]
 pub fn edge_wedge_description<T: crate::props::AtRestPolicy>(
     body: &Body<T>,
     edge: EdgeKey,
     band: Band,
 ) -> Option<Result<geom_brep::MustCarryDescription<T>, geom_brep::WedgeRefusal>> {
-    edge_wedge_read(&FacePoints::of(body), edge, band).map(|(_, description)| description)
+    use geom_core::k_stats::{Role, sealed};
+    let points = FacePoints::of(body);
+    let demanded = sealed(|| edge_wedge_read(&points, edge, band));
+    let undecided = matches!(
+        demanded.look(),
+        Some((_, Err(geom_brep::WedgeRefusal::InBand(_))))
+    );
+    let determined = (undecided && edge_faces_part(body, edge, band))
+        .then(|| {
+            let crosses = |read: &Option<(EdgeRead<'_, T>, geom_brep::WedgeVerdict)>| {
+                matches!(read, Some((_, geom_brep::WedgeVerdict::Crease { .. })))
+            };
+            let read = sealed(|| {
+                levered(&points, edge, band, |read, reach| {
+                    verdict_of(body, read, reach.alone(), band, Role::Check)
+                })
+            })
+            .splice_where(crosses);
+            crosses(&read).then_some(read).flatten()
+        })
+        .flatten();
+    let demanded = demanded.splice_where(|_| determined.is_none());
+    let Some((read, verdict)) = determined else {
+        return demanded.map(|(_, description)| description);
+    };
+    let pair = geom_brep::SurfacePair::new(read.sides.plus.surface, read.sides.minus.surface);
+    Some(
+        read.walk
+            .description(geom_brep::WedgeClass::from(verdict), pair),
+    )
 }
 
 /// [`edge_wedge`] with what it demands the edge store

@@ -166,7 +166,7 @@ impl<'r, T: Real> ReachBounds<'r, T> {
     /// its thickness: whether the two surfaces determine the curve they cross
     /// in.
     #[must_use]
-    pub(crate) fn alone(self) -> Self {
+    pub fn alone(self) -> Self {
         Self { run: None, ..self }
     }
 

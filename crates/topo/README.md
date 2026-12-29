@@ -741,7 +741,9 @@ promises. Here is how each is checked.
     wide only where the other is not are read as thick
     (`work/restfront/a-crease-beside-a-strip-passes-when-its-face-is-wide-past-the-edges-end.md`).
 - **Whether the edge is a crease or a tangency is asked only by a reader
-  that needs it**, such as a fillet. It is a crease where no move within
+  that needs it**, such as a fillet. An `Intersection` does not: it states
+  that its two surfaces determine the curve they cross in, which is asked
+  over all that the faces reach. An edge is a crease where no move within
   the band could take the edge off either face, or turn their surfaces
   tangent beside it. Today's means is how far apart the surfaces get over
   the same run, bending toward each other at worst:
