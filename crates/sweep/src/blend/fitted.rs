@@ -600,9 +600,7 @@ fn places<T: Decide + Bounds + topo::AtRestPolicy>(
             let Some(seam) = at.seams[i] else {
                 continue;
             };
-            // question-mark: not-a-search — every seam's plane is needed.
             let plane = seam_plane(body, parts[ix].faces[i], seam.edge, named, band)?;
-            // question-mark: not-a-search — every crossing has a place on each row its seam meets.
             own[ix][i] = Some(
                 match (ix, crossing(body, &rows[i], &plane, (seam, named), band)?) {
                     (0, None) => T::zero(),

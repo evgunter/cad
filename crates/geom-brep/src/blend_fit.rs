@@ -675,8 +675,8 @@ pub(crate) fn fit_to(
             None
         };
         let stop = rounds.stop(next.len() == params.len(), wall);
-        // A fold is what a smaller blend cures, and a looser tolerance does
-        // not.
+        // A fold is what a smaller blend cures. A looser tolerance may fit a
+        // shallow one, and what it fits still folds.
         if let Some(at) = stop.as_ref().and_then(|_| guide.folds(&band, &params)) {
             return Err(BlendFitError::Folds { at, tolerance });
         }

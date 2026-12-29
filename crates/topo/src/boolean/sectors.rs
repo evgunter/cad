@@ -1959,6 +1959,10 @@ pub(super) struct PairRecord {
     /// Where that ray is at no one vertex of an operand whose face passes the
     /// point at two ([`super::pinch`]): a crossing that survives so refuses.
     pub unplaced: Option<super::pinch::Unplaced>,
+    /// Whether A's bound read `On`, and B's, leaves along a ray that the other
+    /// sector does not hold: its code is not one of that ray, and names none
+    /// (`recl::spoken`).
+    pub silent: [bool; 2],
 }
 
 impl PairRecord {
@@ -1979,6 +1983,7 @@ impl PairRecord {
             coincident: Some(by),
             ray: None,
             unplaced: None,
+            silent: [false; 2],
         }
     }
 
@@ -2103,6 +2108,22 @@ pub(super) fn within_curve<T: geom_brep::ScalarLanes>(
     band: Band,
 ) -> Result<bool, BooleanError> {
     Ok(within_curve_signs(s, bound, band)?.is_some())
+}
+
+/// Whether `s` holds the ray that the bound `which` of `other` leaves
+/// along, as a bound or inside ([`within_curve`]).
+pub(super) fn holds_bound<T: geom_brep::ScalarLanes>(
+    s: &BoolSector<T>,
+    other: &BoolSector<T>,
+    which: Which,
+    band: Band,
+) -> Result<bool, BooleanError> {
+    let [start, end] = bound_curves(other);
+    let bound = match which {
+        Which::Start => (other.start, other.start_reach, start),
+        Which::End => (other.end, other.end_reach, end),
+    };
+    within_curve(s, bound, band)
 }
 
 /// What read a direction's side of one bound ([`within_curve_signs`]).
@@ -4667,6 +4688,7 @@ pub(super) fn pair_search<T: geom_brep::ScalarLanes>(
                 coincident: None,
                 ray,
                 unplaced,
+                silent: [false; 2],
             });
         }
     }
