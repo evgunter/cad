@@ -4416,15 +4416,9 @@ fn consumption_sweep<T: Decide + Bounds>(
                     let link = |e: EdgeKey| chains[a].links().find(|l| l.edge() == e);
                     if let (Some(i), Some(j)) = (link(*ei), link(*ej)) {
                         let edges: Vec<EdgeKey> = boundary.iter().map(|b| b.0).collect();
-                        let requested = |e: EdgeKey| chain_ix(e).is_some();
-                        if super::strips::run_apart(
-                            body,
-                            face,
-                            &chains[a],
-                            [i, j],
-                            (&edges, &requested),
-                        )
-                        .map_err(|e| screen.stopped(e))?
+                        let wide = |e: EdgeKey| chain_ix(e).map(|_| look(e, face));
+                        if super::strips::run_apart(body, face, &chains[a], [i, j], (&edges, &wide))
+                            .map_err(|e| screen.stopped(e))?
                         {
                             continue;
                         }
