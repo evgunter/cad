@@ -45,6 +45,8 @@ fn middle(x: Interval) -> Option<f64> {
 struct Part {
     net: Vec<Point3<Interval>>,
     allowance: Interval,
+    /// How far from none the sheet's truest edge is ([`true_edge`]).
+    edge: Interval,
     /// About the middle of the net: it only aims a direction.
     centre: Point3<f64>,
 }
@@ -55,7 +57,8 @@ impl Part {
     ///
     /// **The window holds the region** where every loop closes in the chart,
     /// every stored image is read, and at least one side of the sheet is a
-    /// true edge ([`has_an_edge`]). Without a true side the wall is closed
+    /// true edge ([`Self::edge`], which [`spline_faces_apart`] decides with
+    /// the gap). Without a true side the wall is closed
     /// both ways, and a loop that closes in the chart could bound what is
     /// outside it as well as what is inside. With one, the region is bounded
     /// by its loops within the sheet, so it lies in the hull of their images,
@@ -73,9 +76,7 @@ impl Part {
         let view = body.proven_face(face);
         let net = (view.surface().ok()?.spline_chart()?).structure_brackets()?;
         let loops = crate::cover::closed_loops(body, face)?;
-        if !has_an_edge(&net, band) {
-            return None;
-        }
+        let edge = true_edge(&net);
         let mut window: Option<geom_brep::ChartWindow<Interval>> = None;
         for step in loops.iter().flat_map(|lp| &lp.steps) {
             let ((t0, t1), image, _) = step.as_ref()?;
@@ -120,6 +121,7 @@ impl Part {
         Some(Self {
             net,
             allowance: band.zero_width().at::<Interval>() + past_u + past_v,
+            edge,
             centre,
         })
     }
@@ -170,6 +172,15 @@ impl<T: geom_brep::ScalarLanes + Certifies> Held<T> {
         }
     }
 
+    /// `gap`, or a part's true edge where that is the lesser: both are past
+    /// the band where the least of them is.
+    fn with_edge(&self, gap: Interval) -> Interval {
+        match self {
+            Self::Part(part) => gap.min(part.edge),
+            Self::Cover(..) => gap,
+        }
+    }
+
     /// The range along `n` from `from`, whatever `n`'s length; `None` where
     /// a reading has no ends.
     fn range(&self, from: Point3<f64>, n: Vec3<f64>) -> Option<(f64, f64)> {
@@ -211,12 +222,13 @@ impl<T: geom_brep::ScalarLanes + Certifies> Held<T> {
     }
 }
 
-/// **Whether some side of the sheet is a true edge**: the side is no point,
-/// and the side across from it is another curve. A side is no point where two
-/// of its control points differ, and two sides are not one curve run alike
-/// where a corner of one is not the other's. A wall whose sides differ
+/// **How far the sheet is from having no side that is a true edge**: the most
+/// over its sides of the lesser of two lengths, past none where the side is no
+/// point and the side across from it is another curve. A side is no point
+/// where two of its control points differ, and two sides are not one curve run
+/// alike where a corner of one is not the other's. A wall whose sides differ
 /// elsewhere alone is answered as one with no edge.
-fn has_an_edge(net: &geom::NurbsSurface<Interval>, band: Band) -> bool {
+fn true_edge(net: &geom::NurbsSurface<Interval>) -> Interval {
     let (nu, nv) = net.control_counts();
     let at = |iu: usize, iv: usize| net.control()[iu * nv + iv];
     let widest =
@@ -234,12 +246,7 @@ fn has_an_edge(net: &geom::NurbsSurface<Interval>, band: Band) -> bool {
             .into_iter()
             .map(|iv| (at(0, iv) - at(nu - 1, iv)).norm()),
     );
-    let edge =
-        (across_v.min(row(0).max(row(nv - 1)))).max(across_u.min(column(0).max(column(nu - 1))));
-    matches!(
-        decide(OneCarrierRead::SheetEdge, Margin::of(edge), band),
-        Ok(Sign::Positive)
-    )
+    (across_v.min(row(0).max(row(nv - 1)))).max(across_u.min(column(0).max(column(nu - 1))))
 }
 
 /// The normals of `face`'s own plane and of the planes across its edges, the
@@ -274,7 +281,8 @@ fn normals<T: geom_brep::ScalarLanes + Certifies>(
 
 /// **Whether two faces, one or both on a spline, are shown apart**: what
 /// holds each ([`Held`]) is parted along a direction, by a gap decided
-/// positive once both allowances are taken off it. That is past the band's
+/// positive once both allowances are taken off it, with each part's true edge
+/// ([`Part::edge`]) in the one margin. That is past the band's
 /// escalation width, as every gap that parts two faces is
 /// ([`crate::separating`]). Two faces with no spline between them are other
 /// readings', and are not shown so here.
@@ -310,23 +318,21 @@ pub(crate) fn spline_faces_apart<T: geom_brep::ScalarLanes + Certifies>(
         let ((p_lo, p_hi), (q_lo, q_hi)) = (p.range(from, direction)?, q.range(from, direction)?);
         let between = (at(q_lo) - at(p_hi)).max(at(p_lo) - at(q_hi));
         let gap = between / n.norm() - p.allowance() - q.allowance();
+        let gap = q.with_edge(p.with_edge(gap));
         gap.ends().map(|_| gap)
     };
     let read = read_in_turn(OneCarrierRead::NetsApart, directions, |direction| {
-        let parts = gap(direction).is_some_and(|gap| {
-            matches!(
-                decide(OneCarrierRead::NetGap, Margin::of(gap), band),
-                Ok(Sign::Positive)
-            )
-        });
-        Ok::<_, core::convert::Infallible>(if parts {
-            Ok(Sign::Positive)
-        } else {
-            Err(Ended {
-                ending: AttemptEnd::Unread,
-                report: (),
-            })
-        })
+        let ended = |ending| Ended { ending, report: () };
+        let Some(gap) = gap(direction) else {
+            return Ok(Err(ended(AttemptEnd::Unsettled)));
+        };
+        Ok::<_, core::convert::Infallible>(
+            match decide(OneCarrierRead::NetGap, Margin::of(gap), band) {
+                Ok(Sign::Positive) => Ok(Sign::Positive),
+                Ok(Sign::Zero | Sign::Negative) => Err(ended(AttemptEnd::Unread)),
+                Err(in_band) => Err(ended(in_band.into())),
+            },
+        )
     });
     match read {
         Ok(Ok(_)) => true,

@@ -65,10 +65,9 @@ geom_core::decisions! {
         /// Some direction parts two spline faces' nets
         /// ([`super::spline_apart`]'s answer).
         NetsApart,
-        /// The gap between two spline faces' nets along a direction.
+        /// The gap between two spline faces' nets along a direction, or how far
+        /// a sheet is from having no true edge where that is less.
         NetGap,
-        /// A side of a spline sheet is a true edge.
-        SheetEdge,
         /// The same of two faces whose carriers touch along a curve.
         ApartAlong,
     }
