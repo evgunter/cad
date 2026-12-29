@@ -112,7 +112,9 @@ use pncad::document::{
 };
 use pncad::geom_core::Tol;
 use pncad::prelude::StableName;
-use pncad::select::{CapEnd, EntityKind, NamePat, NameTable, PlacedPart, RoleSeg, SegPat, SegTag, Selector};
+use pncad::select::{
+    CapEnd, EntityKind, NamePat, NameTable, PlacedPart, RoleSeg, SegPat, SegTag, Selector,
+};
 use pncad::topo::Body;
 use pncad::topo::EulerCounts;
 use pncad::topo::readback::euler_counts;
