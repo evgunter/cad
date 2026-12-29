@@ -771,7 +771,7 @@ failure-output = "immediate-final"
 #    0.75 s  editor-core::all a_documents_loft_holds_its_match::a_match_written_again_is_read_afresh_over_a_prior
 #    0.60 s  editor-core::all a_documents_loft_holds_its_match::a_fraction_written_through_the_slot_door_moves_its_strut
 # Boxes of drawn cones against their members (a cloud box, topo at opt 1, alone):
-#    TIME s  topo link::passed_reference_rows::a_box_that_lost_a_reference_is_split_and_none_certifies_over_another_class
+#    4.9 s  topo link::passed_reference_rows::a_box_that_lost_a_reference_is_split_and_none_certifies_over_another_class
 # Corner walls against oracles of their own (a cloud box, dev, beside a build):
 #     31 s  mesh trimmed::collapsed_rows::a_corner_beside_an_arc_cut_by_another_sections_joint_meshes
 #     31 s  mesh trimmed::collapsed_rows::every_arc_to_a_corner_reads_affine_across_its_rulings
