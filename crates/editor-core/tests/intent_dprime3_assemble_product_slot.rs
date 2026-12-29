@@ -18,11 +18,11 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use crate::fixture;
-use editor_core::names::{EntityKey, EntityRef, Entry};
+use editor_core::names::{EntityKey, EntityRef, Entry, Qualifier};
 use editor_core::{
     Bodies, BodyRead, DocEdit, DocumentId, EditError, EntityKind, EvalOptions, Evaluation, NameRef,
-    Node, Operand, ProfileDoc, Qualifier, RecipeNodeId, RoleSeg, RunLine, Sense, SplitHalf,
-    StableName, ValuePayload, VarId, apply,
+    Node, Operand, ProfileDoc, RecipeNodeId, RoleSeg, RunLine, Sense, SplitHalf, StableName,
+    ValuePayload, VarId, apply,
 };
 use fixture::{desc, len, on_frame, run, square};
 use geom_core::Tol;
@@ -897,18 +897,6 @@ impl Fused {
             of_union(|seg| matches!(seg, RoleSeg::Merged(_))),
         ]
     }
-
-    /// Why the cut refuses in each order of the parts.
-    fn refusals(&self) -> [String; 2] {
-        [&self.doc, &self.turned()].map(|doc| {
-            let ev = run(doc, &EvalOptions::default());
-            assert!(ev.value(self.by_union).is_some(), "the way round builds");
-            ev.node_error(self.cut)
-                .expect("the cut refuses")
-                .kind
-                .to_string()
-        })
-    }
 }
 
 /// `name` with every name that a cut's tool, `tool`, passed on said as the tool
@@ -1260,9 +1248,23 @@ fn a_point_that_a_cuts_tool_made_is_named_for_the_tools_lines() {
         let cut = Fused::of_boxes("dprime3-points", parts, from);
         assert_eq!(cut.made_and_shared(what), [made, 0], "{what}");
     }
-    // At a corner of the block the block's own vertex is there too.
-    let corner = [[0.9, 1.0], [0.1, 0.2], [0.1, 0.2]];
-    Fused::of_boxes("dprime3-points", &bolt, corner).made_and_shared("at its corner");
+    // At a corner of the block the block's own vertex is there too, and the
+    // cut has that one.
+    let corner = [[1.0, 1.1], [0.2, 0.3], [0.2, 0.3]];
+    let cut = Fused::of_boxes("dprime3-points", &bolt, corner);
+    assert_eq!(cut.made_and_shared("at its corner"), [0, 0]);
+    let of_block = |name: &StableName| {
+        matches!(name.path.as_slice(), [RoleSeg::From { read, .. }]
+            if cut.doc.output(cut.from, 0) == Some(*read))
+    };
+    let there = BTreeSet::from(["(1 0.2 0.2)".to_owned()]);
+    let names = cut.one_table("at its corner");
+    assert!(
+        names
+            .iter()
+            .any(|(n, at)| n.kind == EntityKind::Vertex && *at == there && of_block(n)),
+        "{names:#?}"
+    );
 }
 
 /// **A corner that several parts of a cut's tool share is the `Merged` of
@@ -1681,50 +1683,6 @@ fn a_copy_of_a_joined_tool_is_named_in_every_order() {
     let (doc, _, row) = fixture::linear(cut.doc.clone(), cut.cut, [1.0, 0.0, 0.0], 5.0, 2);
     (cut.doc, cut.cut) = fixture::member(doc, row, 1);
     cut.one_table("points in one of a row of cuts");
-}
-
-/// **A point that uniting the parts made is a vertex of the tool, wherever
-/// the block meets it.** A bar over a plate's edge, cut from blocks with that
-/// point inside them, on a face, on an edge, and on a face and an edge at two
-/// such points: each is named for the two rims alone, and not for the block.
-/// Where the block has its own corner there, the corner keeps the block's name,
-/// as it does when the parts are united first.
-///
-/// *Breaks if* what the block has there is cited, or is read first.
-#[test]
-fn a_point_the_parts_make_is_named_alike_wherever_the_block_meets_it() {
-    let parts = [
-        [[-0.6, 0.6], [-0.6, 0.6], [0.0, 0.2]],
-        [[-0.2, 1.0], [-0.2, 0.2], [0.2, 0.5]],
-    ];
-    for (at, from, made) in [
-        ("inside", [[-1.0, 0.9], [-1.0, 1.0], [0.1, 0.4]], 2),
-        ("on a face", [[-1.0, 0.6], [-1.0, 1.0], [0.1, 0.4]], 2),
-        ("on an edge", [[-1.0, 0.6], [-1.0, 1.0], [0.2, 0.5]], 2),
-        (
-            "on an upright edge",
-            [[0.0, 0.6], [0.2, 1.0], [0.1, 0.4]],
-            1,
-        ),
-    ] {
-        let cut = Fused::of_boxes("dprime3-point", &parts, from);
-        assert_eq!(cut.points(at), made, "{at}");
-    }
-    let from = [[0.6, 2.0], [0.2, 1.0], [0.2, 0.4]];
-    let cut = Fused::of_boxes("dprime3-point-corner", &parts, from);
-    assert_eq!(cut.points("at a corner"), 0);
-    let names = cut.one_table("at a corner");
-    let corner = BTreeSet::from(["(0.6 0.2 0.2)".to_owned()]);
-    let of_block = |name: &StableName| {
-        matches!(name.path.as_slice(), [RoleSeg::From { read, .. }]
-            if cut.doc.output(cut.from, 0) == Some(*read))
-    };
-    assert!(
-        (names.iter()).any(|(name, at)| {
-            name.kind == EntityKind::Vertex && *at == corner && of_block(name)
-        }),
-        "{names:#?}"
-    );
 }
 
 /// **Two parts stacked on one round rim are cut as their union is, in both
