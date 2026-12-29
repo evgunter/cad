@@ -1774,8 +1774,10 @@ a number is.
 - **Only an act of the person writes the drawing**: drawing, dragging,
   changing the relations, or asking for it. A changed value does not, and
   no evaluation does. After such an act the drawing holds solved numbers.
-  It is the one place where a document stores what could be computed,
-  since nothing else says which solution its author accepted.
+- **A document stores what could be computed only as such a witness**,
+  where nothing else says which of several answers its author accepted:
+  today a drawing, and a pick of one of the places that a name fits
+  (`crates/editor-core/src/names/README.md`, N2).
 
 **The solve is part of evaluation.** `[sketches.solve]` It is
 deterministic ([determinism]) and its answer is numbers that pass through
@@ -2284,7 +2286,10 @@ one space ([placement.spaces]).
 - **A shell's role is read from outside it**: off a ray aimed at one of
   its faces, and off the certified sign of its volume where no ray
   reads. A ray that meets an edge within the band counts half a crossing
-  for each face the edge bounds ([verdicts]). It refuses only on two
+  for each face the edge bounds ([verdicts]). *Not yet:* it reads nothing
+  where one of those faces crosses it past the band from the edge
+  (`work/attempts/a-ray-that-meets-an-edge-refuses-where-one-face-crosses-its-carrier-past-the-band.md`).
+  It refuses only on two
   faces that do not meet whose crossings lie in band of each other, and
   one that meets a corner or a wedge reads nothing. The volume's sign is
   certified by its enclosure alone, so how thin a result is gets judged

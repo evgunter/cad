@@ -325,6 +325,7 @@ pub fn select_refusal_tag(err: &pncad::select::SelectRefusal) -> &'static str {
         R::Band(e) => band_error_tag(e),
         R::Family { .. } => "family",
         R::NoMember { .. } => "no_member",
+        R::Unmarked { .. } => "unmarked",
         _ => unmirrored_select_tag(UnmirroredSelect::Refusal),
     }
 }
@@ -1845,7 +1846,7 @@ pub fn boolean_error_tag(kind: BooleanErrorKind) -> &'static str {
         BooleanErrorKind::RecordedEdgeUngluedFace => "recorded_edge_unglued_face",
         BooleanErrorKind::CutOutlineUndecided => "cut_outline_undecided",
         BooleanErrorKind::SlitFaceClosesMidSlit => "slit_face_closes_mid_slit",
-        BooleanErrorKind::LineWedges => "line_wedges",
+        BooleanErrorKind::CoincidentWedges => "coincident_wedges",
     }
 }
 

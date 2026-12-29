@@ -574,6 +574,14 @@ const QUESTIONS: &[(geom_core::Predicate, &str)] = &[
         "which side of a sphere face's boundary a pole lies on",
     ),
     (
+        geom_brep::SphereFaceRead::PoleHeld.erased(),
+        "whether an edge between two faces of a sphere passes through a pole",
+    ),
+    (
+        geom_brep::ChartSingularityRead::InFace.erased(),
+        "whether a pole or an apex lies inside a face",
+    ),
+    (
         crate::offset_derive::OffsetDeriveRead::SectionNearer.erased(),
         "which of two curves where two faces meet passes nearer the edge it replaces",
     ),
@@ -1302,7 +1310,7 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
             | R::Straight
             | R::Straddle
             | R::Bend
-            | R::BendStraddle => BooleanDecision::LineWedges.subject(),
+            | R::BendStraddle => BooleanDecision::CoincidentWedges.subject(),
         });
     }
     if let Some(read) = geom_core::decision::Decision::of(predicate) {
@@ -1642,6 +1650,13 @@ pub struct EdgePieceClass {
 }
 
 impl EdgePieceClass {
+    /// The edge the piece lies on, by its key in the operand's clone: of a
+    /// cut's fused tool, one that [`ToolFold::edges`] lists.
+    #[must_use]
+    pub fn clone_edge(&self) -> EdgeKey {
+        self.edge
+    }
+
     /// What the edge the piece lies on is of its operand, as `naming`, the
     /// boolean's own, reads it ([`BooleanNaming::operand_edge`]).
     #[must_use]
@@ -6669,8 +6684,9 @@ pub enum BooleanError {
         /// The edge it lies on both sides of.
         edge: crate::entity::EdgeKey,
     },
-    /// **The result's edges on one line, where two or more lie, bound
-    /// material the result gate cannot admit** ([`crate::census::line_wedges`]):
+    /// **The result's edges on one line or curve, where two or more lie,
+    /// bound material the result gate cannot admit**
+    /// ([`crate::census::line_wedges`], [`crate::census::curved_wedges`]):
     /// each such edge classifies its own wedge (D1's
     /// coincident-distinct-edges class), so their wedges are disjoint.
     /// Where four or more sheets meet on a line the material decides
@@ -6685,19 +6701,46 @@ pub enum BooleanError {
     /// kernel has not built yet.
     ///
     /// A limit: a re-pairing not built (row 2).
-    LineWedges {
-        /// What the line's reading found.
-        fault: LineWedgeFault,
-        /// Where the line read begins.
+    CoincidentWedges {
+        /// What the reading found there.
+        fault: WedgeFault,
+        /// The line or curve read.
+        run: WedgeRun,
+    },
+}
+
+/// The run two of a result's edges lie along ([`BooleanError::CoincidentWedges`]).
+///
+/// Not on the façade's curated list: the Python door says the refusal's
+/// sentence, which names the line or the curve.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum WedgeRun {
+    /// A line.
+    Line {
+        /// Where the run begins.
         from: String,
         /// Where it ends.
         to: String,
     },
+    /// A curve.
+    Curve {
+        /// A point of the run.
+        at: String,
+    },
 }
 
-/// What [`BooleanError::LineWedges`] found on the result's line.
+impl core::fmt::Display for WedgeRun {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        match self {
+            Self::Line { from, to } => write!(f, "the line from {from} to {to}"),
+            Self::Curve { at } => write!(f, "the curve through {at}"),
+        }
+    }
+}
+
+/// What [`BooleanError::CoincidentWedges`] found on the result's line or curve.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub enum LineWedgeFault {
+pub enum WedgeFault {
     /// The two edges' material wedges overlap: the line's material is
     /// counted twice.
     Overlap {
@@ -6936,8 +6979,8 @@ pub enum BooleanErrorKind {
     CutOutlineUndecided,
     /// [`BooleanError::SlitFaceClosesMidSlit`].
     SlitFaceClosesMidSlit,
-    /// [`BooleanError::LineWedges`].
-    LineWedges,
+    /// [`BooleanError::CoincidentWedges`].
+    CoincidentWedges,
 }
 
 impl BooleanError {
@@ -6994,6 +7037,18 @@ impl BooleanError {
     #[must_use]
     pub const fn escalated_on(decision: BooleanDecision, diag: Indeterminate) -> Self {
         AskedReading::fixture(decision, diag).raise()
+    }
+
+    /// Whether it is [`Self::CoincidentWedges`] over an overlap, which the result
+    /// gate answers ahead of what it could not read.
+    pub(in crate::boolean) const fn is_wedge_overlap(&self) -> bool {
+        matches!(
+            self,
+            Self::CoincidentWedges {
+                fault: WedgeFault::Overlap { .. },
+                ..
+            }
+        )
     }
 
     /// **A result its finish refused**: the census reading in band it is
@@ -7195,7 +7250,7 @@ impl BooleanError {
             Self::RecordedEdgeUngluedFace { .. } => BooleanErrorKind::RecordedEdgeUngluedFace,
             Self::CutOutlineUndecided { .. } => BooleanErrorKind::CutOutlineUndecided,
             Self::SlitFaceClosesMidSlit { .. } => BooleanErrorKind::SlitFaceClosesMidSlit,
-            Self::LineWedges { .. } => BooleanErrorKind::LineWedges,
+            Self::CoincidentWedges { .. } => BooleanErrorKind::CoincidentWedges,
         }
     }
 }
@@ -7352,7 +7407,7 @@ impl BooleanError {
             | Self::RecordedEdgeUngluedFace { .. }
             | Self::CutOutlineUndecided { .. }
             | Self::SlitFaceClosesMidSlit { .. }
-            | Self::LineWedges { .. }
+            | Self::CoincidentWedges { .. }
             | Self::TouchesItself { .. }
             | Self::SolidsOverlap { unread: None, .. }
             | Self::ToolSeatUnread { .. }
@@ -8842,16 +8897,16 @@ impl BooleanError {
                  has no side that is the slit's run. {}",
                 geom_core::NOT_YET_ENDING
             ),
-            Self::LineWedges { fault, from, to } => match fault {
-                LineWedgeFault::Overlap { .. } => write!(
+            Self::CoincidentWedges { fault, run } => match fault {
+                WedgeFault::Overlap { .. } => write!(
                     f,
-                    "the result's edges on the line from {from} to {to} bound overlapping \
+                    "the result's edges on {run} bound overlapping \
                      material: the Boolean pairs the faces meeting there as the material does \
                      not, and the re-pairing it needs is not built. {NOT_YET_ENDING}"
                 ),
-                LineWedgeFault::Unread { why, .. } => write!(
+                WedgeFault::Unread { why, .. } => write!(
                     f,
-                    "an edge on the line from {from} to {to}, where two or more of the \
+                    "an edge on {run}, where two or more of the \
                      result's edges lie, bounds material the check cannot read: {}",
                     why.sentence_on_line(at)
                 ),
@@ -14264,6 +14319,10 @@ mod tests {
     /// `GraftRecertify`, `CrossingInsertion`, `Pieces`) are absent by
     /// the same rule.
     fn sample_errors() -> Vec<BooleanError> {
+        let line_run = || WedgeRun::Line {
+            from: "(0.0, 1.0, 2.0)".to_owned(),
+            to: "(3.0, 4.0, 5.0)".to_owned(),
+        };
         let band = Band::new(1e-9, 1e-8).unwrap();
         let diag = Indeterminate {
             margin: MarginDiag::value(5e-9),
@@ -14644,20 +14703,26 @@ mod tests {
                     at: "(0.0, 1.0, 2.0)".to_owned(),
                 },
             },
-            BooleanError::LineWedges {
-                fault: LineWedgeFault::Overlap {
+            BooleanError::CoincidentWedges {
+                fault: WedgeFault::Overlap {
                     edges: [edge, edge],
                 },
-                from: "(0.0, 1.0, 2.0)".to_owned(),
-                to: "(3.0, 4.0, 5.0)".to_owned(),
+                run: line_run(),
+            },
+            BooleanError::CoincidentWedges {
+                fault: WedgeFault::Overlap {
+                    edges: [edge, edge],
+                },
+                run: WedgeRun::Curve {
+                    at: "(0.0, 1.0, 2.0)".to_owned(),
+                },
             },
         ]
         .into_iter()
         .chain(
-            crate::census::WEDGE_UNREAD.map(|why| BooleanError::LineWedges {
-                fault: LineWedgeFault::Unread { edge, why },
-                from: "(0.0, 1.0, 2.0)".to_owned(),
-                to: "(3.0, 4.0, 5.0)".to_owned(),
+            crate::census::WEDGE_UNREAD.map(|why| BooleanError::CoincidentWedges {
+                fault: WedgeFault::Unread { edge, why },
+                run: line_run(),
             }),
         )
         .collect()
@@ -14786,7 +14851,7 @@ mod tests {
                 BooleanErrorKind::RecordedEdgeUngluedFace => "RecordedEdgeUngluedFace",
                 BooleanErrorKind::CutOutlineUndecided => "CutOutlineUndecided",
                 BooleanErrorKind::SlitFaceClosesMidSlit => "SlitFaceClosesMidSlit",
-                BooleanErrorKind::LineWedges => "LineWedges",
+                BooleanErrorKind::CoincidentWedges => "CoincidentWedges",
             }
         }
         /// The variant name `Debug` opens with.
