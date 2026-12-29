@@ -491,3 +491,66 @@ fn a_leaning_holed_prism_round_trips() {
         .into_body();
     round_trips("leaning prism", body, 0, 7.5);
 }
+
+/// **An L read back opens at both its inner sides**, where a wall stands up
+/// from the opened side's edge. An import states its edges by its own
+/// reading of the file, and the rim is cut by what they state.
+#[test]
+fn an_l_read_back_opens_at_its_inner_sides() {
+    let tol = Tol::witness();
+    let outline = [
+        (0.0, 0.0),
+        (4.0, 0.0),
+        (4.0, 1.5),
+        (1.5, 1.5),
+        (1.5, 4.0),
+        (0.0, 4.0),
+    ];
+    let verts = outline.map(|(x, y)| (Point2::new(x, y), 0.0)).to_vec();
+    let ell = finished("the L", sweep::test_support::prism(verts, 2.0, tol), tol);
+    let text = step_string(&ell, &StepOptions::default(), tol).expect("the L exports");
+    let back = match import_step(&text, &common::own_import_options(), tol) {
+        Ok(StepImport::Solid { body, .. }) => body,
+        other => panic!("the L reads back as one solid: {other:?}"),
+    };
+    // A side through the inside corner: its plane holds the corner's edge
+    // and is square to `axis`.
+    let inner = |axis: usize| -> Vec<_> {
+        back.faces()
+            .map(|(face, _)| face)
+            .filter(|&face| match back.face_surface(face) {
+                Ok(geom::Surface::Plane { frame }) => {
+                    let (n, o) = (frame.axis(), frame.origin());
+                    [n.x, n.y][axis].abs() > 0.9 && ([o.x, o.y][axis] - 1.5).abs() < 1e-9
+                }
+                _ => false,
+            })
+            .collect()
+    };
+    for t in [0.1, 0.2] {
+        let hollow = (4.0 - 2.0 * t) * (1.5 - t) + (1.5 - 2.0 * t) * (2.5 - t);
+        let want = 9.75 * 2.0 - hollow * (2.0 - 2.0 * t);
+        for (what, side) in [("the low side", inner(1)), ("the high side", inner(0))] {
+            assert_eq!(side.len(), 1, "{what} is one face");
+            let cup = topo::shell_open(&back, t, &side, tol, geom_core::WorkAllowance::ONE)
+                .unwrap_or_else(|e| panic!("{what} at {t}: {e}"))
+                .body;
+            assert_eq!(
+                topo::validate_geometric(&cup, tol),
+                Ok(()),
+                "{what}: tier 3"
+            );
+            let (got, pad) = volume(&cup, tol);
+            assert!(
+                (got - want).abs() <= pad + 1e-12 * want,
+                "{what} at {t}: {got} ± {pad} against {want}"
+            );
+            let mesh = mesh::tessellate(&cup, 0.01, tol).expect("the cup meshes");
+            assert_eq!(
+                mesh::validate::check_mesh(&mesh),
+                Ok(()),
+                "{what}: the mesh"
+            );
+        }
+    }
+}

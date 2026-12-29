@@ -531,7 +531,8 @@ the cavity has is the `Crossing` of the seam's twin and the hole wall's, or,
 where the seam ends on an edge inside its own wall, as the circle that two
 lengths of one rod meet at is, the twin of the wall's next face. Its sense is
 the seam's against what lies beyond: it enters where it ends there, and leaves
-where it starts.
+where it starts. A name of an opening's rim that is made of the cavity's edges
+is made of these names.
 
 **A boolean's face is named for the operand faces whose area it holds**,
 read off the finished body. A member face lying under another's coplanar
@@ -553,10 +554,6 @@ and mostly in some member orders only. It happens
   fold's steps left in common, and not, as on a plane, by whether the
   regions themselves meet
   (`work/borders/off-a-plane-lost-regions-are-linked-by-the-cells-they-share.md`);
-- where a region was lost from several members' tops that had merged, and the
-  part of it that one of this face's members held is in two pieces. They are
-  taken for one obstacle, and a wall of the one that divides nothing is cited
-  (`work/borders/one-members-part-of-a-lost-region-in-two-pieces-is-read-as-one-divider.md`);
 - where a piece's edge lies along one operand's *curved* rim and the region
   lost across it was the other operand's, so that no step saw the two side by
   side. On straight edges the kernel says which edges share a line, and the
