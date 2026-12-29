@@ -2,8 +2,10 @@
 id: a-box-certifies-a-lifted-ball-whose-members-part-at-a-chart-singularitys-reading
 kind: issue
 title: A box certifies a ball lifted off a rod though its members' records part at a chart singularity's reading
-status: open
+status: closed
+pr: 11855
 opened: 2026-12-26
+closed: 2026-12-27
 priority: P2
 cost: M
 ---
@@ -19,3 +21,13 @@ This is the only one of those with a member that differs.
 
 **Not read:** why the box leaves no reading open where two of its members read a chart's
 singular point differently.
+
+## Closed (2026-12-27)
+
+By the cure of
+`work/boxfinish/a-ball-on-a-rod-turned-off-the-axes-is-refused-for-where-its-pole-stands-against-the-rim.md`.
+The nearest point of the rim to the pole goes round the whole rim as the ball moves aside, so its
+place against the arc's ends is not every member's, while the pole is off the rim at each.
+
+`elbow_box box` on main and on the cure, 600 rows: 32 boxes certified and 38 do, none lost; one of
+them had members that differ and none has; 3 parted with nothing open and none does.

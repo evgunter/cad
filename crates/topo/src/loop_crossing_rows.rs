@@ -175,7 +175,7 @@ fn arm<T: geom_core::Bounds + AtRestPolicy>(
 ) -> (Vec<ValidationError>, Vec<CensusContact>) {
     let mut handed = Coincidences::default();
     let (errors, _) = crate::validate::tier3_local_checks_marked(
-        body,
+        body.into(),
         &mut slotmap::SecondaryMap::new(),
         &mut crate::Tier3Facts::default(),
         &mut handed,
@@ -849,6 +849,49 @@ fn undecided<T: geom_core::Bounds + AtRestPolicy>(
     }
 }
 
+/// What a door that moved `edge` alone reads of the boundary it left
+/// ([`crate::edges_apart`]).
+fn a_door_reads<T: AtRestPolicy>(
+    body: &Body<T>,
+    edge: EdgeKey,
+) -> Result<(), crate::edges_apart::HowEdgesMeet> {
+    let faces: Vec<_> = body.faces().map(|(f, _)| f).collect();
+    let band = Band::linear(tol()).unwrap();
+    crate::edges_apart::edges_stand_apart(body, faces, &[edge].into(), band)
+        .map_err(|found| found.how)
+}
+
+/// A door that moved `edge` serves it.
+#[track_caller]
+fn a_door_serves<T: AtRestPolicy>(label: &str, body: &Body<T>, edge: EdgeKey) {
+    let read = a_door_reads(body, edge);
+    assert!(read.is_ok(), "{label}: {read:?}");
+}
+
+/// A door that moved `edge` finds it across itself.
+#[track_caller]
+fn a_door_finds_it_across_itself<T: AtRestPolicy>(label: &str, body: &Body<T>, edge: EdgeKey) {
+    let read = a_door_reads(body, edge);
+    let itself = crate::edges_apart::Met::Itself(edge);
+    let itself = matches!(read, Err(crate::edges_apart::HowEdgesMeet::Meet(met)) if met == itself);
+    assert!(itself, "{label}: {read:?}");
+}
+
+/// A door that moved `edge` leaves open whether it meets itself, for a
+/// reason `why` holds.
+#[track_caller]
+fn a_door_leaves_it_open(
+    label: &str,
+    body: &Body<f64>,
+    edge: EdgeKey,
+    why: impl Fn(&SelfMeetingUnread) -> bool,
+) {
+    let read = a_door_reads(body, edge);
+    let open = matches!(&read, Err(crate::edges_apart::HowEdgesMeet::ItselfUnread(e, got))
+        if *e == edge && why(got));
+    assert!(open, "{label}: {read:?}");
+}
+
 /// Whether every word of the arm on `body` is an undecided meeting, and
 /// there is one.
 // bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: a test row's generic reader,
@@ -1342,7 +1385,8 @@ fn a_spline_side_against_its_loop_at_interval() {
 /// **A spline edge is read against itself**: one that loops over crosses
 /// itself, and names the one edge twice; one that turns as far without
 /// meeting itself does not. One whose loop comes back to a crease in it, as
-/// near as it turns there, is read past the crease.
+/// near as it turns there, is read past the crease. A door that moved the
+/// edge reads it alike, here and in the rows below.
 #[test]
 fn a_spline_edge_is_read_against_itself() {
     // Its ends change sides: it loops over itself between them.
@@ -1351,11 +1395,13 @@ fn a_spline_edge_is_read_against_itself() {
         &[(0, [(0.0, 0.0), (6.0, -3.0), (-2.0, -3.0), (4.0, 0.0)])],
     );
     crosses("the loop", &body, &[Cell::Edge(e[0])]);
-    let (body, ..) = splined_sheet::<f64>(
+    a_door_finds_it_across_itself("the loop", &body, e[0]);
+    let (body, _, e) = splined_sheet::<f64>(
         &SQUARE,
         &[(0, [(0.0, 0.0), (-3.0, -3.0), (7.0, -3.0), (4.0, 0.0)])],
     );
     touches("the bulb", &body, &[]);
+    a_door_serves("the bulb", &body, e[0]);
 
     // Out along one leg and back along another beside it, a crease at its
     // tip, the two `apart` at the root.
@@ -1374,9 +1420,12 @@ fn a_spline_edge_is_read_against_itself() {
         draw(&mut body, e[0], spline(knots, &poles));
         (body, e)
     };
-    touches("the creased tip", &creased(0.1).0, &[]);
+    let (body, e) = creased(0.1);
+    touches("the creased tip", &body, &[]);
+    a_door_serves("the creased tip", &body, e[0]);
     let (body, e) = creased(-0.4);
     crosses("the creased tip crossed", &body, &[Cell::Edge(e[0])]);
+    a_door_finds_it_across_itself("the creased tip crossed", &body, e[0]);
     // Where the crease is so narrow the walk may spend its budget beside it
     // before it reaches the crossing: refused either way.
     let (body, _) = creased(-0.1);
@@ -1390,6 +1439,19 @@ fn a_spline_edge_is_read_against_itself() {
         )),
         "the narrow crease crossed: {words:?}"
     );
+}
+
+/// **The doors' reading at `Interval`** of a loop and of a bulb is that at
+/// `f64`. It is asked here and not through a door, as a moved spline wall is
+/// fitted at `f64` alone
+/// ([`crate::ReplaceFaceError::ApproxLaneUnsupported`]).
+#[test]
+fn a_door_reads_an_edge_against_itself_at_interval() {
+    let over = |poles| splined_sheet::<Interval>(&SQUARE, &[(0, poles)]);
+    let (body, _, e) = over([(0.0, 0.0), (6.0, -3.0), (-2.0, -3.0), (4.0, 0.0)]);
+    a_door_finds_it_across_itself("the loop", &body, e[0]);
+    let (body, _, e) = over([(0.0, 0.0), (-3.0, -3.0), (7.0, -3.0), (4.0, 0.0)]);
+    a_door_serves("the bulb", &body, e[0]);
 }
 
 /// **A spline edge touching itself is undecided**: two lobes of one edge
@@ -1413,12 +1475,92 @@ fn a_spline_edge_touching_itself() {
         draw(&mut body, e[0], spline(knots, &poles));
         (body, e[0])
     };
-    touches("short of it", &lobes(1.9).0, &[]);
+    let (body, e) = lobes(1.9);
+    touches("short of it", &body, &[]);
+    a_door_serves("short of it", &body, e);
     let (body, e) = lobes(2.0);
     let in_band = |why: &SelfMeetingUnread| matches!(why, SelfMeetingUnread::Escalated(_));
     undecided("the kiss", &body, &[Cell::Edge(e)], in_band);
+    // A touch is a meeting to a door, where its place is decided.
+    let door = a_door_reads(&body, e);
+    let itself = crate::edges_apart::Met::Itself(e);
+    let refused = match &door {
+        Err(crate::edges_apart::HowEdgesMeet::Meet(met)) => *met == itself,
+        Err(crate::edges_apart::HowEdgesMeet::ItselfUnread(of, why)) => *of == e && in_band(why),
+        _ => false,
+    };
+    assert!(refused, "the kiss: {door:?}");
     let (body, e) = lobes(2.1);
     crosses("past it", &body, &[Cell::Edge(e)]);
+    a_door_finds_it_across_itself("past it", &body, e);
+}
+
+/// **A door's refusal of an edge left open against itself stands as it
+/// ends**: by the margin that left it open and the tolerance that sizes, or
+/// by the door's lever alone.
+#[test]
+fn an_edge_left_open_against_itself_stands_as_it_ends() {
+    use geom_core::ladder::Refusal;
+    let band = Band::linear(tol()).unwrap();
+    let source = geom_core::Indeterminate {
+        margin: geom_core::MarginDiag::value(2.0 * band.zero()),
+        band,
+        predicate: geom_core::test_support::StandIn::Reading.erased(),
+        terminal_sliver: false,
+    };
+    let short = geom_brep::curve_pair::PartsUnread::ShortPart;
+    let lever = "use a smaller offset";
+    for (why, stands, ends) in [
+        (
+            SelfMeetingUnread::Escalated(source),
+            Refusal::Margin(source),
+            source.ending(lever),
+        ),
+        (
+            SelfMeetingUnread::NoParts(short),
+            Refusal::InBand,
+            format!("Recourse: {lever}"),
+        ),
+    ] {
+        let refused = crate::ReplaceFaceError::<f64>::MovedEdgeItselfUnread {
+            wall: crate::FaceKey::default(),
+            face: crate::FaceKey::default(),
+            edge: EdgeKey::default(),
+            why,
+        };
+        assert_eq!(refused.refusal(), Ok(stands), "{why:?}");
+        let said = refused.render(geom_brep::recourse::Reading::Build);
+        assert!(said.ends_with(&ends), "{said}: not {ends}");
+    }
+}
+
+/// **The cut between two parts of an edge is no meeting of them**, where
+/// they are left undecided elsewhere: down one side of a drop and up the
+/// other, a crease at its tip and one where each side leaves the drop's
+/// neck, `apart` to each side of the middle. The two sides share the cut at
+/// the tip, which their reading places before it leaves the neck undecided.
+///
+/// Red against: the cut taken for a meeting, which is then found.
+#[test]
+fn a_cut_beside_an_undecided_neck_is_no_meeting() {
+    let drop = |apart: f64| {
+        let side = [(0.0, 0.0), (1.0, -0.5), (2.0 - apart, -1.0), (1.0, -2.0)];
+        let back = side.map(|(x, y)| (4.0 - x, y));
+        let around = side.into_iter().chain([(2.0, -3.0)]);
+        let poles: Vec<_> = around.chain(back.into_iter().rev()).collect();
+        let inner = [0.25, 0.25, 0.5, 0.5, 0.75, 0.75];
+        let knots = [0.0; 3].into_iter().chain(inner).chain([1.0; 3]);
+        let knots = geom_core::spline::KnotVector::clamped(knots.collect(), 2).unwrap();
+        let (mut body, _, e) = sheet(&SQUARE, &[]);
+        draw(&mut body, e[0], spline(knots, &poles));
+        (body, e[0])
+    };
+    let (body, e) = drop(0.05);
+    touches("the open neck", &body, &[]);
+    a_door_serves("the open neck", &body, e);
+    let (body, e) = drop(2.0 * Band::linear(tol()).unwrap().zero());
+    let in_band = |why: &SelfMeetingUnread| matches!(why, SelfMeetingUnread::Escalated(_));
+    a_door_leaves_it_open("the neck in the band", &body, e, in_band);
 }
 
 /// **A spline edge that turns twice within the band's escalation is
@@ -1443,7 +1585,48 @@ fn a_spline_edge_that_turns_twice_within_the_band() {
     };
     let (body, e) = stepped(3.0 * Band::linear(tol()).unwrap().zero());
     undecided("a step in the band", &body, &[Cell::Edge(e)], short);
-    touches("a step past it", &stepped(0.01).0, &[]);
+    a_door_leaves_it_open("a step in the band", &body, e, short);
+    let (body, e) = stepped(0.01);
+    touches("a step past it", &body, &[]);
+    a_door_serves("a step past it", &body, e);
+}
+
+/// **Of two faults a door names the decided one, and of two undecided ones
+/// the one a margin left open**, whichever it reads first. The edge steps
+/// within the band, so that it is not read against itself, and is read so
+/// before it is read against the others; a notch's tip stands beside its
+/// first run, in the band or past it.
+///
+/// Red against: the first fault that is found.
+#[test]
+fn a_door_names_the_fault_that_says_most() {
+    use crate::edges_apart::{HowEdgesMeet, Met};
+    let band = Band::linear(tol()).unwrap();
+    let stepped = |tip: f64| {
+        let outline = [(0.0, 0.0), (4.0, 0.0), (4.0, 3.0), (1.0, tip), (0.0, 3.0)];
+        let step = 3.0 * band.zero();
+        let sides = [(0.0, 0.0), (2.0, -1.0), (2.0, -1.0 - step), (4.0, 0.0)];
+        let knots = [0.0, 0.0, 4.0, 4.0 + step, 8.0 + step, 8.0 + step];
+        let knots = geom_core::spline::KnotVector::clamped(knots.to_vec(), 1).unwrap();
+        let (mut body, _, e) = sheet(&outline, &[]);
+        draw(&mut body, e[0], spline(knots, &sides));
+        (a_door_reads(&body, e[0]), e)
+    };
+    let (read, _) = stepped(1.0);
+    let alone = matches!(
+        read,
+        Err(HowEdgesMeet::ItselfUnread(_, SelfMeetingUnread::NoParts(_)))
+    );
+    assert!(alone, "the step alone: {read:?}");
+    // The first run falls one for every two along.
+    let (read, _) = stepped(-0.5 + 4.0 * band.zero());
+    let margin = matches!(&read, Err(HowEdgesMeet::Undecided(source))
+        if !source.margin.is_invalid());
+    assert!(margin, "with a tip in the band: {read:?}");
+    let (read, e) = stepped(-0.6);
+    let crossed = matches!(read, Err(HowEdgesMeet::Meet(Met::Two([edge, other])))
+        if edge == e[0] && [e[2], e[3]].contains(&other));
+    assert!(crossed, "with a tip past it: {read:?}");
 }
 
 /// **A spline side that crosses its loop where it bends to neither side of
@@ -1578,8 +1761,9 @@ fn closed_sheet(poles: &[(f64, f64)]) -> (Body<f64>, EdgeKey) {
 /// itself at its vertex alone, and a figure of eight crosses itself.
 #[test]
 fn a_closed_spline_edge() {
-    let (drop, _) = closed_sheet(&[(0.0, 0.0), (4.0, -3.0), (4.0, 3.0), (0.0, 0.0)]);
+    let (drop, e) = closed_sheet(&[(0.0, 0.0), (4.0, -3.0), (4.0, 3.0), (0.0, 0.0)]);
     touches("the teardrop", &drop, &[]);
+    a_door_serves("the teardrop", &drop, e);
     let eight = [
         (0.0, 0.0),
         (2.0, -2.0),
@@ -1590,6 +1774,7 @@ fn a_closed_spline_edge() {
     ];
     let (body, e) = closed_sheet(&eight);
     crosses("the eight", &body, &[Cell::Edge(e)]);
+    a_door_finds_it_across_itself("the eight", &body, e);
 }
 
 /// **An outline drawn all in splines passes**, as a letter's is: a wavy

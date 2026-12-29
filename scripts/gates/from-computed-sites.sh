@@ -307,6 +307,7 @@ FROM_PLACE_STEPS=(
   crates/topo/src/chart_region.rs:witness_place
   crates/topo/src/cover.rs:whole
   crates/topo/src/cover/cut_net.rs:cut_at
+  crates/topo/src/draft/added.rs:place
   crates/topo/src/pcurves_rings.rs:window_half
   crates/topo/src/spline_region.rs:grid_place
   crates/topo/src/spline_trim.rs:split
@@ -346,7 +347,7 @@ FOUND_CALLERS=(
   crates/geom-brep/src/curve_pair/tangent.rs:placed
   crates/geom-brep/src/curve_pair/tangent.rs:at_an_angle
   crates/geom-brep/src/pair_section.rs:polished
-  crates/topo/src/link.rs:lowest_on
+  crates/topo/src/link.rs:least_along
 )
 
 # The self-test's fixture tree holds none of the files above: it reads

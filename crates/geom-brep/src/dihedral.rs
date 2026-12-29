@@ -185,6 +185,7 @@ use geom_core::{
     Band, Decide, Decided, Held, Indeterminate, Margin, MarginDiag, Point3, Real, Sign,
 };
 
+use crate::contact_certificate::ContactCertificate;
 use crate::curvature_arm::curvature_lever_arm;
 use crate::implicit::implicit_gradient;
 use crate::reach::{EverySign, Levered, ReachBounds, ReachRows, decide_at_reach};
@@ -247,6 +248,9 @@ geom_core::decisions! {
         PairingOfferWedge,
         /// The wedge the pairing's refusal is quoted at.
         PairingWedge,
+        /// The faces' outward normals agree along the edge, so that the
+        /// faces run on to opposite sides of it.
+        RunsOn,
     }
 }
 
@@ -739,6 +743,28 @@ impl<T: Real> Reading<T> {
     }
 }
 
+/// **Which way two faces that touch at `p` face each other**, read
+/// without their class: their outward normals aligned or opposed
+/// ([`smooth_pairing`]), for an edge whose touch is known and not measured
+/// ([`crate::DescribedContact`]).
+///
+/// # Errors
+///
+/// As [`Tangency::pairing`].
+pub(crate) fn faces_pairing<T: Decide>(
+    [f1, f2]: [FaceJet<'_, T>; 2],
+    senses: [crate::FaceSense; 2],
+    p: Point3<T>,
+    reach: ReachBounds<'_, T>,
+    band: Band,
+) -> Result<MaterialPairing, WedgeEscalation> {
+    Tangency(Reading {
+        gradients: [f1.normal(p), f2.normal(p)],
+        arm: reach.folded(f1.arm(p)).folded(f2.arm(p)).below(),
+    })
+    .pairing(senses, band)
+}
+
 /// **A station on an edge**: a point of its carrier and the carrier's
 /// derivative there, which is the direction the edge's `he_plus` walks
 /// it. Minted only by a carrier at a parameter ([`Station::on`]), so a
@@ -961,16 +987,27 @@ pub enum SpanCap {
     Halvings,
     /// The stations read between the walk's own.
     Stations,
+    /// The halvings of one span of a fitted band's edge.
+    BandHalvings,
+    /// The stations read between the walk's own on a fitted band's edge.
+    BandStations,
 }
 
 impl SpanCap {
+    /// The constant it is.
+    pub(crate) const fn cap(self) -> geom_core::work::Cap {
+        match self {
+            Self::Halvings => crate::edge_wedge::SPAN_HALVINGS,
+            Self::Stations => crate::edge_wedge::SPAN_STATIONS,
+            Self::BandHalvings => crate::edge_wedge::BAND_HALVINGS,
+            Self::BandStations => crate::edge_wedge::BAND_STATIONS,
+        }
+    }
+
     /// The cap run out: the walk stops with all of it spent.
     #[must_use]
     pub const fn ran_out(self) -> geom_core::work::RanOut {
-        let cap = match self {
-            Self::Halvings => crate::edge_wedge::SPAN_HALVINGS,
-            Self::Stations => crate::edge_wedge::SPAN_STATIONS,
-        };
+        let cap = self.cap();
         geom_core::work::Allowed::fixed(cap).ran_out(cap.size())
     }
 }
@@ -1476,7 +1513,8 @@ fn seam_face_reading<'a, T: Decide>(
     // A smooth class is one over the farther face's reach, so what turn at the
     // chart's own seam is none is read there too: else the two ends of the
     // chart, one point, could answer apart. An analytic face's arm may cap
-    // the class shorter, and the turn is then read the stricter.
+    // the class shorter, and the turn is then read the stricter. A Zero passes
+    // there and a definite turn is a crease, refused.
     let turn_over = || {
         let far = reach.above(band).unwrap_or_else(|| reach.below());
         net_reach.max(far)
@@ -2263,6 +2301,24 @@ pub(crate) fn pair_contact_class<T: Decide>(
     reach: ReachBounds<'_, T>,
     band: Band,
 ) -> Result<Option<NonzeroSign>, crate::edge_wedge::ContactRefusal> {
+    pair_contact_held(&[], [s1, s2], carrier, (t0, t1), tangency, reach, band).0
+}
+
+/// [`pair_contact_class`], the contact read off the first of `kept` that
+/// covers it, with the certificate of it that the edge may hold
+/// ([`crate::contact_certificate`]).
+pub(crate) fn pair_contact_held<T: Decide>(
+    kept: &[&ContactCertificate<T>],
+    [s1, s2]: [&Surface<T>; 2],
+    carrier: &geom::Curve3<T>,
+    (t0, t1): (T, T),
+    tangency: bool,
+    reach: ReachBounds<'_, T>,
+    band: Band,
+) -> (
+    Result<Option<NonzeroSign>, crate::edge_wedge::ContactRefusal>,
+    Option<ContactCertificate<T>>,
+) {
     let faces = [FaceJet::Implicit(s1), FaceJet::Implicit(s2)];
     let stations: Vec<_> = interior_stations(carrier, t0, t1)
         .map(|(i, station)| (i, station, faces))
@@ -2271,9 +2327,21 @@ pub(crate) fn pair_contact_class<T: Decide>(
         surface,
         sense: crate::FaceSense::ALONG,
     };
-    crate::WedgeWalk::along_edge(side(s1), side(s2), carrier, t0, t1)
-        .contact_class(tangency, &stations, reach, band)
-        .map(|crossed| crossed.map(|c| c.sign))
+    let walk = crate::WedgeWalk::along_edge(side(s1), side(s2), carrier, t0, t1);
+    let (read, certificate) = ContactCertificate::read_or_derive(
+        kept,
+        crate::contact_certificate::ContactSupport {
+            faces: [s1, s2],
+            carrier,
+            span: (t0, t1),
+            reach,
+            band,
+        },
+    );
+    let class = walk
+        .class_of(read, tangency, &stations, reach, band)
+        .map(|crossed| crossed.map(|c| c.sign));
+    (class, certificate)
 }
 
 /// **What a settled reading of an edge stores**: the one map from a
@@ -2395,6 +2463,16 @@ pub enum MixedStations {
         /// crossing beside a touch.
         sign: bool,
     },
+    /// Two faces that touch along the edge go on across it on one side of a
+    /// stretch of it, and lie folded back on each other on the other side: a
+    /// face turns over inside it, at a point no station need have read
+    /// (`crate::contact::sides_along`).
+    Fold {
+        /// Where the stretch starts on the reader's cover.
+        from: crate::contact::CoverPoint,
+        /// Where it ends.
+        to: crate::contact::CoverPoint,
+    },
     /// The contact reader ([`crate::contact`]) decided over the whole
     /// edge a class its stations do not read: a definite disagreement of
     /// two readings C7 makes one, not an edge either leaves undecided.
@@ -2448,6 +2526,14 @@ impl MixedStations {
             self,
             Self::Class { .. } | Self::Sign { .. } | Self::Turn { .. }
         )
+    }
+
+    /// Whether two readings of the whole edge decide it two ways
+    /// ([`Self::Contrary`]): no reading shows the edge changing along it, so
+    /// which class it has is undecided ([`crate::WedgeVerdict::is_undecided`]).
+    #[must_use]
+    pub const fn is_undecided(self) -> bool {
+        matches!(self, Self::Contrary { .. })
     }
 
     /// **What a refusal on these stations ends with**, the one recourse
@@ -2540,6 +2626,12 @@ impl core::fmt::Display for MixedStations {
                 f,
                 "the edge's contact reading decides its faces touch along all of it, where its \
                  samples read a corner: the two readings disagree"
+            ),
+            Self::Fold { from, to } => write!(
+                f,
+                "the faces go on across the edge on one side of the stretch of it from {from} \
+                 to {to} of its contact reading, and are folded back on each other on the other: \
+                 a face turns over inside it"
             ),
             Self::Turn { from, to, sign } => {
                 let sides = if sign {

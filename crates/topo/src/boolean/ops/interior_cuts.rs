@@ -14,7 +14,7 @@
 //! output stage closes the cut ([`super::super::slit`], closing a cut).
 //!
 //! Against a plane or a sphere the loop is the carriers' one circle.
-//! Against a torus, a cylinder or a cone it is the march's one loop, and
+//! Against a torus, a cylinder of either section or a cone it is the march's one loop, and
 //! the cut runs along the meridian through the sum of its carrier's net's
 //! points about the sphere's centre, where the cut-in reads the loop off
 //! its tube ([`super::CutSection::Loop`]). A pair with no
@@ -69,6 +69,11 @@ geom_core::decisions! {
         LoopHeight,
         /// A loop crosses the meridian, asked of both sides together.
         LoopCrosses,
+        /// Which side an end of an edge's region is on.
+        EdgeEnd,
+        /// An edge of the face stands clear of the cut, asked of every side
+        /// together.
+        EdgeClear,
     }
 }
 
@@ -84,7 +89,9 @@ impl crate::boolean::refusal_routes::OneQuestion for InteriorCutRead {
             | Self::LoopHalf
             | Self::LoopSide
             | Self::LoopHeight
-            | Self::LoopCrosses => BooleanDecision::Sphere(SphereQuestion::CutIn),
+            | Self::LoopCrosses
+            | Self::EdgeEnd
+            | Self::EdgeClear => BooleanDecision::Sphere(SphereQuestion::CutIn),
         }
     }
 }
@@ -117,6 +124,10 @@ pub(super) fn cut_ins<T: Decide + AtRestPolicy>(
         }
         let sa = a.proven_face(p.a_face).expect_described();
         let sb = b.proven_face(p.b_face).expect_described();
+        // The ball the table read the pair over, once for the pair: a
+        // sphere pair reads its region's ball alone, to list a tangent
+        // locus.
+        let region = sections.pair_ball((a, p.a_face), (b, p.b_face));
         let mut any = false;
         for (operand, face, x, y) in [
             (Operand::A, p.a_face, sa, (p.b_face, sb)),
@@ -127,7 +138,7 @@ pub(super) fn cut_ins<T: Decide + AtRestPolicy>(
             }
             // question-mark: not-a-search — cut_in over every refusing pair; each pair's sphere
             // faces all cut or none.
-            let Some(cut) = cut_in((operand, face), x, y, sections, band)? else {
+            let Some(cut) = cut_in((operand, face), x, y, region, band)? else {
                 return Ok(None);
             };
             out.push(cut);
@@ -147,7 +158,7 @@ fn cut_in<T: Decide + AtRestPolicy>(
     (operand, face): (Operand, FaceKey),
     x: &geom::Surface<T>,
     (y_face, y): (FaceKey, &geom::Surface<T>),
-    sections: &SectionTable<T>,
+    region: Option<geom_brep::ExtentBall<T>>,
     band: Band,
 ) -> Result<Option<SphereCutIn<T>>, BooleanError> {
     let &geom::Surface::Sphere { frame, radius } = x else {
@@ -160,19 +171,21 @@ fn cut_in<T: Decide + AtRestPolicy>(
         }
         geom::Surface::Sphere { .. } => Some(super::sphere_pair_cut((operand, face), x, y, band)?),
         // The sphere face is the one cut, and the partner's face is not, so
-        // its topology does not matter: a cone partner takes the cut-in as a
-        // torus or a cylinder does, its loop read off its march
-        // (`a_cone_with_a_ball_or_a_cone_in_every_order`).
-        geom::Surface::Torus { .. } | geom::Surface::Cylinder { .. } | geom::Surface::Cone(_) => {
-            loop_cut_in(
-                (operand, face),
-                (center, radius.size()),
-                x,
-                (y_face, y),
-                sections,
-                band,
-            )?
-        }
+        // its topology does not matter: a cone or an elliptic cylinder takes
+        // the cut-in as a torus or a cylinder does, its loop read off its
+        // march (`a_cone_with_a_ball_or_a_cone_in_every_order`,
+        // `a_ball_and_a_ring_cross_a_leaned_post`).
+        geom::Surface::Torus { .. }
+        | geom::Surface::Cylinder { .. }
+        | geom::Surface::EllipticCylinder { .. }
+        | geom::Surface::Cone(_) => loop_cut_in(
+            (operand, face),
+            (center, radius.size()),
+            x,
+            (y_face, y),
+            region,
+            band,
+        )?,
         _ => None,
     })
 }
@@ -196,12 +209,14 @@ fn loop_cut_in<T: Decide + AtRestPolicy>(
     (center, radius): (geom_core::Point3<T>, geom_core::Size<T>),
     x: &geom::Surface<T>,
     (y_face, y): (FaceKey, &geom::Surface<T>),
-    sections: &SectionTable<T>,
+    region: Option<geom_brep::ExtentBall<T>>,
     band: Band,
 ) -> Result<Option<SphereCutIn<T>>, BooleanError> {
     // The certificate read the loop off a section of this pair, over its
     // own region and in the operands' order, so a cap this read runs out
-    // of is not one the pair's refusal tells.
+    // of is not one the pair's refusal tells. It is read over the ball the
+    // table read the pair over (`SectionTable::pair_ball`): the region the
+    // pair's own faces can share (C3).
     let spent = |cap| {
         let (ours, theirs) = ((face, x.kind()), (y_face, y.kind()));
         match operand {
@@ -209,19 +224,13 @@ fn loop_cut_in<T: Decide + AtRestPolicy>(
             Operand::B => super::spent_section(theirs, ours, cap),
         }
     };
-    let section = match geom_brep::pair_section(
-        x,
-        y,
-        sections.region_for(x, y),
-        None::<geom_core::NoLane>,
-        band,
-    ) {
+    let section = match geom_brep::pair_section(x, y, region, None::<geom_core::NoLane>, band) {
         Ok(geom_brep::SectionRead::Built(section)) => section,
         Err(geom_brep::SectionError::Escalated(margin)) => {
             return Err(AskedReading::of_cut_in_section(&margin).raise());
         }
-        // The cut-in asks the pair it was handed, over the operation's
-        // region: a lane or region it was not handed is its own defect.
+        // The cut-in asks the pair it was handed, over the ball the
+        // table read it over: a lane or region it was not handed is its own defect.
         Err(geom_brep::SectionError::WrongLane { .. }) => {
             return Err(BooleanError::ClassificationInvariant {
                 what: "cut-in: the loop's section was asked in a lane not the pair's",
@@ -264,19 +273,22 @@ fn loop_cut_in<T: Decide + AtRestPolicy>(
     let [component] = carried.components() else {
         return Ok(None);
     };
-    let Some(net) = component
-        .carrier()
-        .whole_net()
-        .map(geom::NurbsCurve3::control)
-    else {
+    let Some(net) = component.carrier().whole_net() else {
         return Ok(None);
     };
-    if component.runs.is_empty() || net.is_empty() || !component.closed() {
+    if component.runs.is_empty() || net.control().is_empty() || !component.closed() {
         return Ok(None);
     }
-    let toward = net
-        .iter()
-        .fold(geom_core::Vec3::zero(), |acc, &q| acc + (q - center));
+    // The loop's mean from the centre, `∫ (C − c) dt`, up to the degree
+    // plus one: a control point's share is its basis function's integral,
+    // the width of the function's support, so knots that crowd where the
+    // loop bends do not pull the direction there.
+    let (knots, order) = (net.knot_values().values(), net.knot_values().degree() + 1);
+    let supports = knots.iter().zip(knots.iter().skip(order));
+    let toward = (net.control().iter().zip(supports))
+        .fold(geom_core::Vec3::zero(), |acc, (&q, (&from, &to))| {
+            acc + (q - center) * (to - from)
+        });
     Ok(Some(SphereCutIn {
         operand,
         face,
@@ -341,9 +353,8 @@ fn meridian_turns<T: Real>() -> [T; 9] {
 ///
 /// Where a cut's piece parts a face bounded by section curves alone, the
 /// closing decides which part keeps the outline itself
-/// ([`super::super::slit::close_cuts`]): where it cannot, the re-entry
-/// answers [`BooleanError::CutOutlineUndecided`] and the op goes on
-/// uncut ([`super::boolean_pipeline`]'s crossings path).
+/// ([`super::super::slit::close_cuts`]): where it cannot, the op refuses
+/// with [`BooleanError::CutOutlineUndecided`].
 ///
 /// The meridians read the operands and the first pass, the same in
 /// either operand order.
@@ -720,6 +731,44 @@ pub(super) fn height_against_tube<T: Decide>(
     })
 }
 
+/// **Whether an edge stands clear of a cut's half-meridian**, by the
+/// region it can occupy (`cover`, [`crate::cover::edge_cover_linked`]): the
+/// half-meridian lies in the plane through `center` normal to `k`, on the
+/// side `h` of it points to, so an edge wholly on one side of that plane, or
+/// wholly on the far side of the axis, does not meet it.
+///
+/// It is one question ([`InteriorCutRead::EdgeClear`]): which of the three
+/// readings shows it is on no record, and nothing goes on from it.
+///
+/// # Errors
+///
+/// The first reading left in band, where none shows it.
+pub(super) fn clear_of_meridian<T: Decide>(
+    cover: &geom::cover::Cover<T>,
+    (center, h, k): (Point3<T>, Vec3<T>, Vec3<T>),
+    band: Band,
+) -> Result<bool, Undecided> {
+    use geom_core::ladder::{Answering, Rung, climb};
+    let (low, high) = cover.range_along(center, k);
+    let (_, toward) = cover.range_along(center, h);
+    let readings = [
+        (low, Sign::Positive),
+        (high, Sign::Negative),
+        (toward, Sign::Negative),
+    ];
+    let end = |end: T| decide(InteriorCutRead::EdgeEnd, Margin::of(end), band);
+    asked_bare(InteriorCutRead::EdgeClear, || {
+        // any-climb: pin — a_region_in_band_of_the_plane_is_clear_by_the_half
+        climb(Answering::Any, readings, |(at, side)| match end(at) {
+            Ok(read) if read == side => Rung::Answers(()),
+            Ok(_) => Rung::Passes,
+            Err(diag) => Rung::InBand(diag),
+        })
+        .into_reading()
+        .map(|clear| clear.is_some())
+    })
+}
+
 /// **Whether some piece of a tube lies wholly on `side`**, its extent read
 /// by `read`: a search over the pieces through the ladder
 /// ([`geom_core::ladder::climb`]), a piece that `read` does not decide
@@ -745,6 +794,44 @@ fn some_piece_wholly(
     climb(Answering::Any, pieces, piece)
         .into_reading()
         .map(|answer| answer.is_some())
+}
+
+#[cfg(test)]
+mod clear_edge_rows {
+    #![allow(clippy::unwrap_used)]
+    use super::clear_of_meridian;
+    use geom_core::{Band, Point3, Tol, Vec3};
+
+    /// Whether the segment from `a` to `b` is clear of the half-meridian about
+    /// `y` on `x`'s side.
+    fn clear(a: [f64; 3], b: [f64; 3]) -> bool {
+        let at = |[x, y, z]: [f64; 3]| Point3::new(x, y, z);
+        let cover = geom::cover::Cover::segment(at(a), at(b)).unwrap();
+        let frame = (Point3::origin(), Vec3::unit_x(), Vec3::unit_z());
+        clear_of_meridian(&cover, frame, Band::linear(Tol::witness()).unwrap()) == Ok(true)
+    }
+
+    /// **An edge is clear of a cut's half-meridian on one side of its plane, or
+    /// past the axis**, and not where it only misses it between its ends or
+    /// stands in band of it.
+    #[test]
+    fn an_edge_is_clear_beside_the_plane_or_past_the_axis() {
+        assert!(clear([0.5, 0.0, 0.1], [0.7, 0.3, 0.4]), "one side");
+        assert!(clear([0.5, 0.0, -0.1], [-0.7, 0.3, -0.4]), "the other");
+        assert!(clear([-0.5, 0.0, -0.1], [-0.7, 0.3, 0.4]), "past the axis");
+        assert!(!clear([0.5, 0.0, -0.1], [0.7, 0.3, 0.4]), "across it");
+        assert!(!clear([0.5, 0.0, 0.0], [0.7, 0.3, 0.4]), "touching it");
+    }
+
+    /// **A region in band of the meridian's plane is clear by the half it lies
+    /// on.** *Breaks if* the search stops at its first undecided reading.
+    #[test]
+    fn a_region_in_band_of_the_plane_is_clear_by_the_half() {
+        let band = Band::linear(Tol::witness()).unwrap();
+        let hair = (band.zero() * band.escalate()).sqrt();
+        assert!(clear([-0.5, 0.0, hair], [-0.7, 0.3, 0.4]));
+        assert!(!clear([0.5, 0.0, hair], [0.7, 0.3, 0.4]));
+    }
 }
 
 #[cfg(test)]

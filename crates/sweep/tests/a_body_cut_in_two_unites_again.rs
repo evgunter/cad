@@ -272,6 +272,56 @@ fn halves_with_the_rim_alone_share_nothing() {
     }
 }
 
+/// Every operation of `whole`, of volume `volume`, with a part of itself of
+/// volume `held`, in either order: they unite to the whole and meet in the
+/// part, the whole less the part is the rest of it, and the part less the
+/// whole is nothing.
+fn assert_holds(
+    pose: &str,
+    (whole, volume): (&AtRestBody<f64>, f64),
+    (part, held): (&AtRestBody<f64>, f64),
+) {
+    for (order, a, b) in [("whole, part", whole, part), ("part, whole", part, whole)] {
+        let united = topo::union(a, b, tol());
+        assert_body(&format!("{pose}: ∪ {order}"), united, volume);
+        let met = topo::intersect(a, b, tol());
+        assert_body(&format!("{pose}: ∩ {order}"), met, held);
+    }
+    let left = topo::subtract(whole, part, tol());
+    assert_body(&format!("{pose}: whole ∖ part"), left, volume - held);
+    let none = topo::subtract(part, whole, tol());
+    assert!(
+        matches!(none, Ok(BooleanResult::Empty)),
+        "{pose}: part ∖ whole: {none:?}"
+    );
+}
+
+/// **The ball and a half of itself**, poled along the cut and beside it. The
+/// half's round face lies on the ball's, and its flat one in it. At the
+/// negative cuts the rim is one closed edge inside the ball's one face, and
+/// its lone vertex stands there with the section leaving and arriving along
+/// that edge, so a strut is minted at it.
+///
+/// Red where that strut is refused. Which way it faces changes no answer
+/// here: both of its germs run along the one closed edge, and the join reads
+/// the chord's sense off the loop (`closed_chord_runs_forward`).
+#[test]
+fn a_ball_holds_each_half_of_itself() {
+    for pole in [Y, Z] {
+        let whole = rest("the whole", ball(pole).0);
+        for c in [-0.999, -0.4, 0.0, 0.3] {
+            let pose = format!("the ball poled {pole:?}, cut at x = {c}");
+            for (i, (half, held)) in halves(&pose, ball(pole), beyond_x(c), cap(c))
+                .iter()
+                .enumerate()
+            {
+                let pose = format!("{pose}, half {i}");
+                assert_holds(&pose, (&whole, ball_volume(1.0)), (half, *held));
+            }
+        }
+    }
+}
+
 /// What a tool holds of a whole, read off the operands' own difference:
 /// a rim of several arcs has no short closed form, and the union is held
 /// to the whole's.
@@ -697,6 +747,66 @@ fn a_ball_less_a_body_touching_it_at_a_rim_refuses_by_the_rim() {
         assert!(
             matches!(out, Err(BooleanError::EdgeInFace { .. })),
             "{pose}, poled {pole:?}: {out:?}"
+        );
+    }
+}
+
+/// **A slab less a bowl whose sharp rim lies in the slab's top**, with a hole
+/// beside the bowl and without: the bowl is the ball's foot less a cone on the foot's
+/// own top. The rim parts the top, and what stood in the bowl is a solid of its own that
+/// touches the rest along the rim. It is built alike with the ball poled on each axis, the
+/// rim alone in its loop on the bowl's sphere or not: as many faces, at the closed form.
+///
+/// Off the axes it refuses otherwise
+/// (`work/nearcopy/a-slab-less-a-bowl-refuses-by-where-its-spheres-have-their-poles.md`).
+///
+/// Tier 3′ is not asked: it does not read whether the curved faces of two solids
+/// touch
+/// (`work/atrest/the-census-cannot-record-a-curved-seat-between-two-solids.md`).
+///
+/// Red at the pole `X` where a rim alone in its loop is parted with one of its two
+/// edges left out: the cut answers `JoinDesync`.
+#[test]
+fn a_slab_less_a_bowl_with_its_rim_in_the_top_builds_alike_at_three_poles() {
+    let (top, floor) = (0.3, -2.0);
+    let slab = rest(
+        "a slab",
+        brick::<f64>((-3.0, 3.0), (floor, top), (-3.0, 3.0), tol()),
+    );
+    let hole = placed(&drum_at(0.2, -3.0, 1.0), (Y, 0.0), Vec3::new(2.0, 0.0, 0.5));
+    let holed = made(topo::subtract(&slab, &rest("a hole", hole), tol()));
+    let (area, deep) = (PI * 0.91, 0.5);
+    let bowl_volume = ball_volume(1.0) - cap(top) - area * deep / 3.0;
+    let mut faces = [Vec::new(), Vec::new()];
+    for pole in [X, Y, Z] {
+        let foot = below(&ball_at(1.0, 0.0, pole), top);
+        let hollow = cone_at(0.91f64.sqrt(), top, top - deep);
+        let bowl = made(topo::subtract(&foot, &hollow, tol()));
+        for (k, (what, slab)) in [("slab", &slab), ("holed slab", &holed)]
+            .into_iter()
+            .enumerate()
+        {
+            let label = format!("{what} ∖ bowl, poled {pole:?}");
+            let out = made(topo::subtract(slab, &bowl, tol()));
+            assert_eq!(
+                topo::validate_geometric(&out, tol()),
+                Ok(()),
+                "{label}: tier 3"
+            );
+            assert_eq!(out.solids().count(), 2, "{label}: the rest and the plug");
+            let ((v, slack), (whole, more)) = (volume_of(&out), volume_of(slab));
+            assert!(
+                (v - (whole - bowl_volume)).abs() <= slack + more,
+                "{label}: volume {v}, not {}",
+                whole - bowl_volume
+            );
+            faces[k].push(out.faces().count());
+        }
+    }
+    for per_pole in faces {
+        assert!(
+            per_pole.windows(2).all(|two| two[0] == two[1]),
+            "{per_pole:?}"
         );
     }
 }

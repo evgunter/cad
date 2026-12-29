@@ -89,6 +89,11 @@ fn pin(degrees: f64, radius: f64) -> Solid {
 
 /// The volume of `a op b`, a sound body.
 fn volume(what: &str, op: BooleanOp, a: &Solid, b: &Solid) -> f64 {
+    measured(what, op, a, b).volume
+}
+
+/// [`volume`] with the bound it was measured to.
+fn measured(what: &str, op: BooleanOp, a: &Solid, b: &Solid) -> topo::MassProperties<f64> {
     let made = topo::boolean_op_with(op, a, b, topo::SweepStrategy::Realized, tol());
     let out = match made {
         Ok(BooleanResult::Body(out)) => out,
@@ -99,7 +104,7 @@ fn volume(what: &str, op: BooleanOp, a: &Solid, b: &Solid) -> f64 {
     assert!(found.is_ok(), "{what}: {found:?}");
     let found = topo::validate_pseudomanifold(&out.body, out.contacts(), tol());
     assert!(found.is_ok(), "{what}: {found:?}");
-    topo::test_support::pinned_volume(what, &out.body, tol()).volume
+    topo::test_support::pinned_volume(what, &out.body, tol())
 }
 
 /// `wall` less `tool` has one volume with the seam in either opening and
@@ -418,6 +423,305 @@ fn a_hole_flush_with_one_of_two_wedges_is_cut() {
             let second = own("the second", y);
             assert!((first + second - united).abs() < 1e-6, "turned {turn}");
         }
+    }
+}
+
+/// A bracket's slot in the ball round azimuth `from`, open towards rising
+/// azimuth where `rising`: an upright and two arms.
+fn bracket(from: f64, rising: bool) -> [Solid; 3] {
+    let at = |[a, b]: [f64; 2]| {
+        let [a, b] = if rising { [a, b] } else { [-b, -a] };
+        [from + a, from + b]
+    };
+    let reach = [0.5, 1.6];
+    let arm = |y| sector(at([-28.0, 20.0]), y, reach);
+    [
+        sector(at([-28.0, -22.0]), [-0.45, 0.45], reach),
+        arm([0.4, 0.45]),
+        arm([-0.45, -0.4]),
+    ]
+}
+
+/// **A flat milled on a ball leaves its holes where they are**: its circle
+/// crosses no edge, so the ball is cut along the meridian through the circle's
+/// middle first, and closed again after. Turned so that the seam runs through
+/// the circle, no such cut is made, and each op has the volume it has there.
+/// The hole stands beside the cut, or inside the circle, or runs round the
+/// circle and is met by the cut twice, or one hole stands inside the circle and
+/// one elsewhere, where a hole left on the wrong piece is lost from the result
+/// with no refusal. *Breaks if* a hole in the new piece is
+/// left on the old one, if the piece that the cut closes off within the hole is
+/// not the new one, or if closing the cut leaves behind the hole of the piece it
+/// takes away (`boolean::slit::close_cuts`).
+#[test]
+fn a_flat_on_a_ball_leaves_its_holes_alone() {
+    let reach = [0.5, 1.6];
+    let one = |a: f64, b: f64, y| move |from: f64| vec![sector([from + a, from + b], y, reach)];
+    let round = |rising| move |from| bracket(from, rising).to_vec();
+    type Holes = Box<dyn Fn(f64) -> Vec<Solid>>;
+    let two = |a: [f64; 2]| {
+        move |from: f64| {
+            let inside = sector([from + 3.0, from + 8.0], [-0.05, 0.05], reach);
+            vec![
+                inside,
+                sector([from + a[0], from + a[1]], [0.1, 0.2], reach),
+            ]
+        }
+    };
+    let cases: [(&str, Holes); 8] = [
+        ("one past the cut", Box::new(one(100.0, 110.0, [0.1, 0.2]))),
+        ("one before it", Box::new(one(-110.0, -100.0, [0.1, 0.2]))),
+        (
+            "one inside the circle",
+            Box::new(one(3.0, 9.0, [-0.05, 0.05])),
+        ),
+        (
+            "one inside it, before",
+            Box::new(one(-9.0, -3.0, [-0.05, 0.05])),
+        ),
+        (
+            "one inside, one past the cut",
+            Box::new(two([100.0, 110.0])),
+        ),
+        (
+            "one inside, one before the cut",
+            Box::new(two([-110.0, -100.0])),
+        ),
+        ("one round it, open past", Box::new(round(true))),
+        ("one round it, open before", Box::new(round(false))),
+    ];
+    for (what, holes) in cases {
+        let ops = |from: f64| {
+            let drilled = holes(from)
+                .iter()
+                .fold(ball(), |b, h| less("a ball", &b, h));
+            let flat = sector([from - 30.0, from + 30.0], [-0.5, 0.5], [1.1, 2.0]);
+            let of = |op, a: &Solid, b: &Solid| {
+                volume(&format!("{what}, {op:?}, turned {from}"), op, a, b)
+            };
+            [
+                of(BooleanOp::Subtract, &drilled, &flat),
+                of(BooleanOp::Subtract, &flat, &drilled),
+                of(BooleanOp::Intersect, &drilled, &flat),
+                of(BooleanOp::Union, &drilled, &flat),
+            ]
+        };
+        let through_the_seam = ops(5.0);
+        for from in [60.0, 180.0] {
+            for (k, (got, seam)) in ops(from).into_iter().zip(through_the_seam).enumerate() {
+                assert!(
+                    (got - seam).abs() < 1e-6,
+                    "{what}, op {k}, turned {from}: {got} against {seam}"
+                );
+            }
+        }
+    }
+}
+
+/// **A wedge whose far face cuts the ball too leaves its hole where it is**:
+/// the far face's circle crosses no edge, so the ball is cut through its middle
+/// first, and the wedge's sides then divide the pieces of that cut. The hole
+/// stands on either side of the cut, and the seam in the wedge or out of it.
+/// Where the result keeps the ball's face inside the wedge, that face is bounded
+/// by the wedge's sides, which meet at the ball's poles, and by the far face's
+/// circle, and the sides keep the outline. *Breaks if* the hole is left on the
+/// piece the cut took it from, or if the closing asks only for a pole beyond one
+/// of the two.
+#[test]
+fn a_wedge_with_a_far_face_leaves_a_balls_hole_alone() {
+    for hole in [[-100.0, -90.0], [170.0, 180.0]] {
+        let ops = |from: f64| {
+            let [a, b] = hole.map(|at| from + at);
+            let drilled = less("a ball", &ball(), &sector([a, b], [0.1, 0.2], [0.5, 1.6]));
+            let wedge = sector([from, from + 150.0], [-2.0, 2.0], [0.0, 3.0]);
+            [
+                (BooleanOp::Subtract, &drilled, &wedge),
+                (BooleanOp::Subtract, &wedge, &drilled),
+                (BooleanOp::Intersect, &drilled, &wedge),
+                (BooleanOp::Union, &drilled, &wedge),
+            ]
+            .map(|(op, a, b)| {
+                let what = format!("a hole at {hole:?}, {op:?}, turned {from}");
+                volume(&what, op, a, b)
+            })
+        };
+        let clear = ops(290.0);
+        for from in [23.0, 60.0] {
+            for (got, clear) in ops(from).into_iter().zip(clear) {
+                assert!((got - clear).abs() < 1e-6, "{hole:?}, {from}: {got}");
+            }
+        }
+    }
+}
+
+/// A round bore along azimuth `degrees` at height `y`, over the distances `r`
+/// from the axis, `ends` its radius at each.
+fn bore(degrees: f64, y: f64, r: [f64; 2], ends: [f64; 2]) -> Solid {
+    let (s, c) = degrees.to_radians().sin_cos();
+    let along = Vec3::new(c, 0.0, -s);
+    let length = r[1] - r[0];
+    let round = turned(&[(0.0, 0.0), (ends[0], 0.0), (ends[1], length), (0.0, length)]);
+    let up = Vec3::new(0.0, 1.0, 0.0);
+    let foot = Point3::origin() + along * r[0] + up * y;
+    // The revolve's axis, `y`, goes along the bore.
+    let stands = sketch_from_axes(foot, up.cross(along), along, tol());
+    let motion = topo::Isometry::Proper(stands.frame());
+    topo::FinishedBody::moved_by(&round, &motion, tol()).expect("a bore moves")
+}
+
+/// The ball less round `holes` (azimuth, height, distances from the axis and
+/// radii at those), against a flat 60 degrees round from its seam: each of
+/// `ops` has the volume that the operands' own and the common part's give, each
+/// within the bounds it was measured to. Returns the common part's.
+fn flat_past_round_holes(
+    what: &str,
+    holes: &[(f64, f64, [f64; 2], [f64; 2])],
+    ops: &[BooleanOp],
+) -> f64 {
+    let from = 60.0;
+    let drilled = holes.iter().fold(ball(), |b, &(at, y, r, ends)| {
+        less(what, &b, &bore(from + at, y, r, ends))
+    });
+    let flat = sector([from - 30.0, from + 30.0], [-0.5, 0.5], [1.1, 2.0]);
+    let own = |solid| topo::test_support::pinned_volume(what, solid, tol());
+    let (a, t) = (own(&drilled), own(&flat));
+    let common = measured(what, BooleanOp::Intersect, &drilled, &flat);
+    for &op in ops {
+        let got = measured(what, op, &drilled, &flat);
+        let (want, pads) = match op {
+            BooleanOp::Subtract => (a.volume - common.volume, a.volume_pad),
+            BooleanOp::Union => (
+                a.volume + t.volume - common.volume,
+                a.volume_pad + t.volume_pad,
+            ),
+            BooleanOp::Intersect => (common.volume, 0.0),
+        };
+        let within = 1e-9 + got.volume_pad + pads + common.volume_pad;
+        assert!(
+            (got.volume - want).abs() <= within && within < 1e-2,
+            "{what}, {op:?}: {} for {want}, within {within}",
+            got.volume
+        );
+    }
+    common.volume
+}
+
+/// The volume of the ball's cap that [`flat_past_round_holes`]' flat takes,
+/// `πh²(3 − h)/3`.
+fn cap() -> f64 {
+    let h = 1.0 - 1.1 * 30.0_f64.to_radians().cos();
+    std::f64::consts::PI * h * h * (3.0 - h) / 3.0
+}
+
+/// **A flat milled on a ball leaves its round holes alone**: a bore whose axis
+/// misses the ball's centre meets the ball in no circle, and where such an edge
+/// meets the meridian the ball is cut along is not read, but only that it stands
+/// clear of it. One hole stands inside the flat's circle and one past the cut.
+/// *Breaks if* an edge that is no circle refuses the cut wherever it stands, or
+/// if a hole is left on the wrong piece.
+#[test]
+fn a_flat_on_a_ball_leaves_its_round_holes_alone() {
+    let round = |at, y| (at, y, [0.4, 1.6], [0.06, 0.06]);
+    let ops = [BooleanOp::Subtract, BooleanOp::Union];
+    let holes = [round(8.0, 0.1), round(100.0, 0.2)];
+    let common = flat_past_round_holes("one inside the flat, one past", &holes, &ops);
+    assert!(common < cap() - 1e-4, "the hole is in the cap: {common}");
+}
+
+/// **A bore through the ball**, whose two rims stand on either side of the cut.
+#[test]
+fn a_flat_on_a_ball_bored_through_leaves_both_rims() {
+    let holes = [(70.0, 0.2, [-1.6, 1.6], [0.06, 0.06])];
+    let common = flat_past_round_holes("a bore through", &holes, &[BooleanOp::Subtract]);
+    assert!((common - cap()).abs() < 1e-6, "the cap is whole: {common}");
+}
+
+/// **A tapered bore**, a cone's edge on the ball.
+#[test]
+fn a_flat_on_a_ball_with_a_tapered_hole_leaves_it() {
+    let holes = [(-100.0, 0.2, [0.4, 1.6], [0.04, 0.09])];
+    let common = flat_past_round_holes("a tapered bore", &holes, &[BooleanOp::Subtract]);
+    assert!((common - cap()).abs() < 1e-6, "the cap is whole: {common}");
+}
+
+/// Every face of `a op b` leads back to a face that `a` or `b` holds, on a
+/// carrier of one kind with it: what a name is read by.
+fn faces_lead_to_operands(what: &str, op: BooleanOp, a: &Solid, b: &Solid) {
+    let made = topo::boolean_op_with(op, a, b, topo::SweepStrategy::Realized, tol());
+    let Ok(BooleanResult::Body(out)) = made else {
+        panic!("{what}: builds");
+    };
+    let grafted = &out.naming.graft_faces;
+    for (face, held) in out.body.faces() {
+        let (operand, origin) = match grafted.iter().find(|&&(_, made)| made == face) {
+            Some(&(from, _)) => (b, out.naming.face_fragments_b.root(from)),
+            None => (a, out.naming.face_fragments_a.root(face)),
+        };
+        let kind = |body: &topo::Body<f64>, surface| {
+            body.get_surface(surface).expect("a face's surface").kind()
+        };
+        let origin = operand.get_face(origin).expect("a face of the operand");
+        assert_eq!(
+            kind(&out.body, held.surface),
+            kind(operand, origin.surface),
+            "{what}: {face}"
+        );
+    }
+}
+
+/// **A bracket's slot round a wedge's far face leaves one face behind**: the cut
+/// runs from the slot to itself, so one of its two pieces lies inside a hole of
+/// the other, and closing it takes that one, whichever key the ball held: each
+/// face of the result still leads back to an operand's. *Breaks if* the piece
+/// with the hole is taken, whose own outline then has nowhere to go.
+#[test]
+fn a_bracket_round_a_wedges_far_face_closes_to_one_face() {
+    for rising in [true, false] {
+        let ops = |from: f64| {
+            let slot = bracket(from, rising);
+            let slotted = slot.iter().fold(ball(), |b, s| less("a ball", &b, s));
+            let wedge = sector([from - 50.0, from + 50.0], [-2.0, 2.0], [0.0, 1.47]);
+            [
+                (BooleanOp::Subtract, &slotted, &wedge),
+                (BooleanOp::Subtract, &wedge, &slotted),
+                (BooleanOp::Intersect, &slotted, &wedge),
+                (BooleanOp::Union, &slotted, &wedge),
+            ]
+            .map(|(op, a, b)| {
+                let what = format!("open towards rising {rising}, {op:?}, turned {from}");
+                faces_lead_to_operands(&what, op, a, b);
+                volume(&what, op, a, b)
+            })
+        };
+        let through_the_seam = ops(5.0);
+        for from in [60.0, 180.0] {
+            for (got, seam) in ops(from).into_iter().zip(through_the_seam) {
+                assert!((got - seam).abs() < 1e-6, "{rising}, {from}: {got}");
+            }
+        }
+    }
+}
+
+/// **A hole that touches the meridian a ball would be cut along refuses**: its
+/// edge stands on the line through the circle's middle, so the cut would run
+/// along it. Every op refuses and names the reading.
+#[test]
+fn a_hole_touching_the_cut_of_a_ball_refuses() {
+    let hole = sector([60.0, 68.0], [0.5, 0.6], [0.5, 1.6]);
+    let drilled = less("a ball", &ball(), &hole);
+    let flat = sector([30.0, 90.0], [-0.5, 0.5], [1.1, 2.0]);
+    for op in [BooleanOp::Subtract, BooleanOp::Intersect, BooleanOp::Union] {
+        let made = topo::boolean_op_with(op, &drilled, &flat, topo::SweepStrategy::Realized, tol());
+        let Err(refused) = made else {
+            panic!("{op:?}: the hole's edge lies on the cut");
+        };
+        assert!(
+            matches!(
+                refused,
+                topo::BooleanError::FallbackExtentUnsupported { .. }
+            ),
+            "{op:?}: {refused}"
+        );
     }
 }
 

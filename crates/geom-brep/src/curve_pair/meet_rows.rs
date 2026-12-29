@@ -2516,7 +2516,7 @@ fn a_window_read_off_short_of_its_reach_escalates() {
             (p, Vec3::new(1.0, 0.0, 0.0)),
             (q, Vec3::new(0.0, 1.0, 0.0)),
         ),
-        0.0,
+        super::polish::Turns::smooth(0.0),
         (band().escalate(), 0.1),
     ) else {
         panic!("square lines hold the basin")
@@ -2709,7 +2709,7 @@ fn the_run_arm_needs_the_span_end_decidedly_off_the_other_carrier() {
         let Some(bound) = super::polish::bound(
             (geom_core::test_support::StandIn::Reading, None),
             super::polish::Along::two_sided((at, Vec3::new(1.0, 0.0, 0.0)), (at, dir)),
-            0.0,
+            super::polish::Turns::smooth(0.0),
             (band().escalate(), 0.1),
         ) else {
             panic!("lines hold the basin")

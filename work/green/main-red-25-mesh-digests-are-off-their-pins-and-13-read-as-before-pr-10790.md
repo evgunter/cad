@@ -2,10 +2,11 @@
 id: main-red-25-mesh-digests-are-off-their-pins-and-13-read-as-before-pr-10790
 kind: issue
 title: Main red (slow set): 25 of d9_mesh_goldens' 46 digests are off their pins, and 13 of them read again what they read before PR 10790
-status: open
+status: closed
 opened: 2026-12-27
 priority: P1
 cost: E
+closed: 2026-12-27
 ---
 
 Found by BOXFINISH's slow run for PR 11851 (2026-12-27), which has the same answers with that PR's one
@@ -62,3 +63,37 @@ Neither names `d9_mesh_goldens.rs`.
 
 The meshes are compared across the merge that moved them, as the file's docs ask, and re-pinned with a line
 beside each if only the choice or the order of triangles moved. A vertex that moved is looked at first.
+
+## Closed (2026-12-27): re-taken to main, three moves
+
+Green on the 12-26 nightly (`8ac85a28f17`) and red on the 12-27 nightly
+(`654cfd53fab`), at every ε. Bisected locally on main's first parents
+between them (GREEN, lane A, round 12):
+
+1. **ONEROUND's PR 11713** (`57c015e2e1b`, "a stored direction is a unit
+   vector, and a rigid motion changes no parameter"): 23 of the 25 digests
+   (green on `44d334ab7a0`, #11753, the merge before, but for the next item),
+   and the route row's rounded prism and washer bytes (that row passes on
+   `44d334ab7a0` and fails on the merge). Dumped on each side: every
+   position the same to the bit, every face and boundary the same, and in
+   each body 2 to 46 triangles re-chosen (the washer's at δ 0.05 only
+   re-ordered). A direction is now divided by its length where it is made,
+   so a frame's axes can move by a rounding, and a tie between two diagonals
+   of a quad falls the other way. That is the 13 that read their pre-10790
+   bytes again: PR 10790's move was the same kind.
+2. **ONEROUND's PR 11642** (`67358acea42`, "no door takes twelve numbers as a
+   rigid motion"), before it: `corner_pinned_through_three`'s two digests
+   (green on `6d6e2c69068`, #11701, the merge before). PR 11713 then moved
+   them again.
+3. **BOXFINISH's PR 11156** (`bd104e0bf97`, "a join compares no two pairs
+   whose order moves nothing"), after it: `notched_wall`'s two (green on
+   `0baf723a35c`, #11362, the merge before). Every position the same to the
+   bit; its faces and edges are keyed otherwise, and one quad takes its
+   other diagonal.
+
+Each is what its PR set out to do, and no vertex of a mesh moved, so
+GREEN's round 12 PR re-takes the digests: `d9_mesh_goldens`' 25 with a
+comment by each body that names its PR, and `route_rows`' two bytes. The
+collapsed lune's digest is
+`main-red-the-last-lunes-mesh-digest-moved-before-206ab86912`, not this row.
+Not from nearpoint.

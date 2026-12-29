@@ -759,7 +759,7 @@ pub(super) fn projected_in_pieces(
         v_off: -0.5,
         v_sign: -1.0,
         pole: None,
-        apex: Default::default(),
+        ends: Default::default(),
     }))
 }
 
@@ -1095,7 +1095,7 @@ fn pole_ended(centre: Vec3<f64>, a: Vec3<f64>, b: Vec3<f64>, (t0, t1): (f64, f64
         v_off: 0.0,
         v_sign: 1.0,
         pole: PoleEnd::stated(ends, (t0, t1)),
-        apex: Default::default(),
+        ends: Default::default(),
     }))
 }
 

@@ -91,7 +91,7 @@ macro_rules! scalars {
             fn tier_3(body: &Body<Self>) -> (Vec<ValidationError>, Vec<CensusContact>) {
                 let mut handed = Coincidences::default();
                 let (errors, _) = crate::validate::tier3_local_checks_marked(
-                    body,
+                    body.into(),
                     &mut slotmap::SecondaryMap::new(),
                     &mut crate::Tier3Facts::default(),
                     &mut handed,

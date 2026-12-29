@@ -116,6 +116,7 @@ use crate::PlaneSide;
 use crate::attach::{Named, Rechart};
 use crate::body::Body;
 use crate::carve::{CarveError, NotOneSolid, carve, single_solid};
+use crate::census::stands_on::one_side::ruled;
 use crate::containment::{LoopContainment, point_in_loop};
 use crate::entity::{EdgeKey, EntityId, FaceKey, ShellKey, SolidKey, VertexKey};
 use crate::euler::{EulerOpError, FaceSurface};
@@ -157,7 +158,7 @@ impl<T: crate::props::AtRestPolicy> SplitPart<T> {
 /// at rest ([`SplitPart`] once it is).
 #[allow(clippy::large_enum_variant)]
 #[derive(Debug)]
-pub(crate) enum RawPart<T: Real> {
+pub(in crate::splitting) enum RawPart<T: Real> {
     /// The side's material, as the pipeline built it.
     Body(Body<T>),
     /// No material on this side.
@@ -1667,7 +1668,7 @@ fn of_attachment(
 /// stored carrier and interval ([`Body::rechart_restating`]), its
 /// refusal for one of them read as [`of_attachment`] reads it on that
 /// edge's carrier.
-pub(crate) fn rechart_section<T: Decide + crate::props::AtRestPolicy>(
+pub(in crate::splitting) fn rechart_section<T: Decide + crate::props::AtRestPolicy>(
     body: &mut Body<T>,
     charts: Vec<Rechart<T>>,
     restated: &[(EdgeKey, geom_brep::EdgeDescriptionSpec<T>)],
@@ -2125,8 +2126,16 @@ pub(super) fn split_finish<T: Decide + crate::props::AtRestPolicy>(
         // reaches a reduce row here: one needs two runs of a side about
         // an ON vertex, which crosses the plane and mints a section
         // (`work/onecopy/an-uncut-split-at-a-shared-non-manifold-vertex-is-unbuilt.md`).
-        let sides = whole_body_side(reassembled, &red.sides, &red.plane, tol)?;
-        held_in_half_spaces(&sides, &red.sides, &red.plane, tol)?;
+        let sides = match red.whole {
+            // The reduce showed every face and edge on that side.
+            Some(PlaneSide::Above) => (RawPart::Body(reassembled), RawPart::Empty),
+            Some(_) => (RawPart::Empty, RawPart::Body(reassembled)),
+            None => {
+                let sides = whole_body_side(reassembled, &red.sides, &red.plane, tol)?;
+                held_in_half_spaces(&sides, &red.sides, &red.plane, tol)?;
+                sides
+            }
+        };
         return Ok(RawSplit::from_reduction(
             rows,
             sides,
@@ -2609,7 +2618,7 @@ fn nest_slit<T: Decide + crate::props::AtRestPolicy>(
 /// interval). A declared authority travels verbatim. `face` is a face
 /// the split made, so a stale one panics ([`proven`]), as a miss on the
 /// walk of its loops does ([`crate::live::FaceView::boundary_by_loop`]).
-pub(crate) fn section_plane_restatements<T: Decide>(
+pub(in crate::splitting) fn section_plane_restatements<T: Decide>(
     body: &Body<T>,
     face: FaceKey,
     stranded: &[EdgeKey],
@@ -2700,7 +2709,7 @@ pub(crate) fn section_plane_restatements<T: Decide>(
 /// face the split promoted and every hop of its walk is a link, so its
 /// edges are read once, before the writes, which describe edges and move
 /// none ([`crate::live::FaceView::edges`]).
-pub(crate) fn describe_section_boundary<T: Decide + crate::props::AtRestPolicy>(
+pub(in crate::splitting) fn describe_section_boundary<T: Decide + crate::props::AtRestPolicy>(
     body: &mut Body<T>,
     face: FaceKey,
     band: geom_core::Band,
@@ -2727,7 +2736,8 @@ pub(crate) fn describe_section_boundary<T: Decide + crate::props::AtRestPolicy>(
             body.proven_face(other_face).expect_described(),
         );
         let existing = body.proven_edge(edge).certified().cloned();
-        let draft = geom_brep::IntersectionDraft::of(existing.as_ref(), p0, p1);
+        let draft =
+            crate::pcurves::intersection_draft(body, [he, mate], existing.as_ref(), (p0, p1));
         let (carrier, interval) = draft.span();
         let reach_read = pass
             .points()
@@ -3236,23 +3246,6 @@ fn held_in_half_space<T: crate::props::AtRestPolicy>(
         }
     }
     Ok(())
-}
-
-/// **Whether a face of `kind` is ruled**, so its edges bound its offset
-/// from a plane ([`held_in_half_spaces`]).
-const fn ruled(kind: geom::SurfaceKind) -> bool {
-    match kind {
-        geom::SurfaceKind::Plane
-        | geom::SurfaceKind::Cylinder
-        | geom::SurfaceKind::EllipticCylinder
-        | geom::SurfaceKind::Cone => true,
-        geom::SurfaceKind::Sphere
-        | geom::SurfaceKind::Spheroid
-        | geom::SurfaceKind::Torus
-        | geom::SurfaceKind::Spindle
-        | geom::SurfaceKind::Nurbs
-        | geom::SurfaceKind::Approx => false,
-    }
 }
 
 /// Whether a vertex of `face`, or one of its edges by its middle
@@ -4486,7 +4479,6 @@ mod parted_on_the_cut {
     use geom_core::{Point3, Tol, Vec3};
 
     use super::{RawPart, Sides};
-    use crate::body::Body;
 
     /// **A record the cut parts is consumed only where each cell reaches
     /// the cut** (`crates/topo/README.md`, the carry). Two bricks united
@@ -4499,25 +4491,7 @@ mod parted_on_the_cut {
     #[test]
     fn a_parted_record_is_consumed_only_on_the_cut() {
         let tol = Tol::witness();
-        let brick = |x, y| {
-            crate::test_support::finished(
-                "a brick",
-                crate::test_support_fixtures::brick::<f64>(x, y, (0.0, 1.0), tol),
-                tol,
-            )
-        };
-        let crate::BooleanResult::Body(pinch) = crate::union(
-            &brick((0.0, 1.0), (0.0, 1.0)),
-            &brick((1.0, 2.0), (1.0, 2.0)),
-            tol,
-        )
-        .unwrap() else {
-            panic!("the pinch is empty");
-        };
-        let records = crate::FinishedBody::records(&pinch.body).clone();
-        assert!(!records.is_empty(), "the pinch holds its record");
-        let mut operand = Body::clone(&pinch.body);
-        operand.merge_all_solids().unwrap();
+        let (operand, records) = crate::engine_pair_fixtures::pinched_bricks(tol);
         let plane = crate::test_support::split_plane(
             Point3::new(1.0, 1.0, 0.0),
             Vec3::new(1.0, 0.0, 0.0),

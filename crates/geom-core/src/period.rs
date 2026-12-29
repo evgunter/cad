@@ -344,7 +344,9 @@ impl<T: Real> Period<T> {
     /// A `t` inside the span reads its own distance from either end on its
     /// own copy, and the copy's reading is never above it. A reader
     /// takes the period from its carrier (`geom::Curve3::period`), never
-    /// one of its own, and meters the margins itself.
+    /// one of its own, and meters the margins itself. One that has named `t` in
+    /// the turn from the start and wants the two copies that a box so named holds,
+    /// and no margin, reads [`Period::copies_from`].
     pub fn span_margins(self, t: T, (lo, hi): (T, T)) -> (T, T) {
         let p = self.length();
         ((t - lo).max(hi - (t + p)), (hi - t).max((t - p) - lo))
@@ -664,6 +666,21 @@ impl<T: Decide> Period<T> {
     #[must_use]
     pub fn at_or_above(self, t: T, a: T) -> T {
         self.in_window(t, a, Closed::Lower)
+    }
+
+    /// **Every copy in `[a, a + length)` that a `t` named by
+    /// [`Period::at_or_above`] stands for**. A point is its own. A box named so
+    /// may run past `a + length`, and its members there are named a turn back:
+    /// where `t` is not shown at or short of `a + length`, this holds both
+    /// copies. **It holds no copy a turn on**: a box astride `a` has members
+    /// before it, which that window names near its top, and whoever reads a
+    /// place against the top reads it against `a` too. A margin that says how far
+    /// inside a span a place is, on whichever copy it is, is
+    /// [`Period::span_margins`]'s.
+    #[must_use]
+    pub fn copies_from(self, t: T, a: T) -> T {
+        let turn = self.length();
+        (t - (a + turn)).select_le_zero(t, t - turn)
     }
 
     /// **The raw run from `from` to `to`**, forward round the turn, in

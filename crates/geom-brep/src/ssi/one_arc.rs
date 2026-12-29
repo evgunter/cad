@@ -45,7 +45,12 @@
 //! ([`side_stretch`]). Each such solution is joined to the side
 //! through wall no farther from the partner than the side is, so it is no
 //! second piece, however far along the wall it stands. The piece is that
-//! stretch of the side, as a region of the locus, not a curve. Two
+//! stretch of the side, as a region of the locus, not a curve. Where the
+//! partner crosses the stretch at two points decided more than ε apart,
+//! one arc leaves the wall there and another enters, and the region says
+//! nothing of which the carrier follows: a chain that comes to such a
+//! stretch, or leaves it, and holds both crossings on its own part of it is
+//! refused ([`Shortfall::JoinsArms`]). Two
 //! stretches of one side link where their overlap reads within ε. A
 //! carrier near a side that it does not run along is an arc's or none:
 //! nothing ties two arcs it joins to each other.
@@ -100,7 +105,7 @@ use geom_core::{Band, Bounds, CertifiedBounds, Ends, Interval, Point2, SpanLocat
 
 use super::ChartAxis;
 use super::boundary::{
-    ChartEnd, ChartSide, Reading, SIDES, cut_along, read_stretch_by, side_stretch,
+    ChartEnd, ChartSide, Reading, SIDES, along, cut_along, read_stretch_by, side_stretch,
 };
 use super::certify::ChartWindow;
 use super::enclose::{
@@ -109,7 +114,7 @@ use super::enclose::{
 };
 use super::exhaust::UvRect;
 use super::section::{SectionReader, magnitude, sign};
-use geom_core::bisect::{Budget, Step, bisect_within};
+use geom_core::bisect::{Budget, Step, bisect_breadth_within, bisect_within};
 
 mod fold;
 
@@ -155,6 +160,10 @@ pub(crate) enum Shortfall {
     Short,
     /// A walk resolved no count, or a linking or end reading no sign.
     Undecided,
+    /// The chain comes to a side's stretch or leaves it, and the partner
+    /// crosses the chain's part of the stretch at two points decided apart
+    /// ([`joins_two_arms`]): it is within ε of the locus and joins two arcs.
+    JoinsArms,
     /// [`Self::Undecided`] from the reading of whether a chart chain's
     /// piece reaches the carrier's `end` (`0` its start), every box and
     /// link of the chain proved: no solution is certified on the slice
@@ -1027,6 +1036,110 @@ pub(crate) fn refuses_an_end<'p, T: CertifiedBounds>(
     })
 }
 
+/// The most pieces of a side [`arms_apart`] reads. What it has not signed
+/// by then parts no two crossings, and the chain is read as without it.
+// work-bound: cap — crossings past it are not told apart, and the side's stretch joins them
+const ARMS_PIECES: usize = 512;
+
+/// **Whether the partner crosses `side` twice or more in the stretch
+/// `[a, b]`, two of the crossings decided apart**: a stretch where `φ` is
+/// certified of one sign, its ends more than `eps` metres from each other,
+/// with a point of the other sign certified on either side of it. Each
+/// change of sign holds a crossing, so an arc of the locus leaves the wall
+/// at one and another enters at the other.
+///
+/// `false` proves nothing: the crossings may be nearer than `eps`, which
+/// is one coincidence, or not resolved.
+fn arms_apart<T: CertifiedBounds>(
+    boxes: &NurbsBoxes<'_, T>,
+    reader: &SectionReader,
+    (side, domain): (ChartSide, UvRect),
+    (a, b): (f64, f64),
+    eps: f64,
+) -> bool {
+    let mut signed: Vec<(f64, f64, bool)> = Vec::new();
+    // Breadth first: a stretch on the partner to rounding never signs, and
+    // must not spend the reads that would part the crossings beside it.
+    let _what_it_signed_stands =
+        bisect_breadth_within([(a, b)], &mut Budget::new(ARMS_PIECES), |(s, t)| {
+            if let Some(positive) = sign(reader.over((s, t))) {
+                signed.push((s, t, positive));
+                return Step::Settled;
+            }
+            let m = geom::mid_param(s, t);
+            if s < m && m < t {
+                Step::Halve([(s, m), (m, t)])
+            } else {
+                Step::<_, ()>::Settled
+            }
+        });
+    signed.sort_by(|p, q| p.0.total_cmp(&q.0));
+    let at = |t: f64| {
+        let fixed = edge_at(side, domain);
+        let (u, v) = split((fixed, t), side);
+        UvWindow::new(u, u, v, v).map_or_else(refused_box, |w| boxes.rect_box(w))
+    };
+    let runs: Vec<_> = signed.chunk_by(|p, q| p.2 == q.2).collect();
+    runs.len() > 2
+        && runs[1..runs.len() - 1]
+            .iter()
+            .any(|run| nearest(at(run[0].0), at(run[run.len() - 1].1)) > eps)
+}
+
+/// Whether a chain of `pieces` over the windows `clipped` passes along a
+/// side's stretch from one arm of the locus to another ([`arms_apart`]): a
+/// run of windows holding one side's stretch, over which the carrier meets
+/// two crossings of the partner decided apart. A run that starts or ends the
+/// chain is read from the carrier's own end `ends` on, for the side past
+/// that end is no part of the chain's: an arc that starts at its crossing
+/// keeps to one side of it, and a chain that ends past two has joined their
+/// arms. A chain that is all one run lies along the side, which is its edge,
+/// and joins nothing.
+///
+/// `through` is where the carrier passes from window `k - 1` to window `k`,
+/// for `k` from 1.
+fn joins_two_arms<T: CertifiedBounds>(
+    boxes: &NurbsBoxes<'_, T>,
+    readers: &[Option<SectionReader>; 4],
+    (domain, eps): (UvRect, f64),
+    (pieces, clipped): (&[Piece], &[UvRect]),
+    (ends, through): ([(f64, f64); 2], impl Fn(usize) -> (f64, f64)),
+) -> bool {
+    let mut from = 0;
+    pieces.chunk_by(|p, q| p == q).any(|run| {
+        let held = from..from + run.len();
+        from = held.end;
+        let (starts, stops) = (held.start == 0, held.end == pieces.len());
+        let (Piece::Side(side), false) = (run[0], starts && stops) else {
+            return false;
+        };
+        let place = |p| split(p, side).1;
+        // The run's stretch, cut at the carrier's end there where it has
+        // one, which lies the way the carrier leaves the run.
+        let (lo, hi) = clipped[held.clone()]
+            .iter()
+            .map(|r| along(side, *r))
+            .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), (a, b)| {
+                (lo.min(a), hi.max(b))
+            });
+        let cut = if starts {
+            Some((place(ends[0]), place(through(held.end))))
+        } else if stops {
+            Some((place(ends[1]), place(through(held.start))))
+        } else {
+            None
+        };
+        let stretch = match cut {
+            Some((end, on)) if end < on => (lo.max(end), hi),
+            Some((end, on)) if on < end => (lo, hi.min(end)),
+            _ => (lo, hi),
+        };
+        stretch.0 < stretch.1
+            && reader_of(readers, side)
+                .is_some_and(|reader| arms_apart(boxes, reader, (side, domain), stretch, eps))
+    })
+}
+
 /// **The chart chain's solution set is one arc, and it spans the
 /// carrier** (module docs).
 ///
@@ -1037,6 +1150,8 @@ pub(crate) fn refuses_an_end<'p, T: CertifiedBounds>(
 ///   whose claim is the node's own reading and whose arc ends at the
 ///   node, the carrier's end.
 /// - **Consecutive windows:** their pieces meet ([`link`]).
+/// - **A side's stretch that the chain comes to or leaves** joins no two arms
+///   ([`joins_two_arms`]).
 /// - **The last window and the first:** their pieces meet too, where the
 ///   carrier's ends are not read apart ([`closes`]), each window holds
 ///   the image's other end, and neither is a node's box. Otherwise the
@@ -1115,6 +1230,17 @@ pub(crate) fn one_arc<'p, T: CertifiedBounds>(
         }
         other => other?,
     };
+    if joins_two_arms(
+        boxes,
+        &readers,
+        (domain, band.zero()),
+        (&pieces, &clipped),
+        ([start.0, end.0], |k: usize| {
+            chart_point(pcurve, windows[k].0.ends.0)
+        }),
+    ) {
+        return Err(Shortfall::JoinsArms.into());
+    }
     let n = windows.len() - 1;
     // A closed carrier whose image runs from one side of the chart to
     // another, across a wall's own seam, has end windows that do not hold
