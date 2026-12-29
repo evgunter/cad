@@ -19580,6 +19580,58 @@ fn leaves_curve(
     .map(|(l, _)| l)
 }
 
+/// **Whether a corner's next edge `o` is off the near side of `R`**
+/// ([`graph_read`]'s fold-back past a curved edge): the side of `R` across from
+/// the face, which lies `above` the curve or below it. The fold-back needs it
+/// from the vertex's column to the clip; it is asked of every column.
+///
+/// Each of its pieces meeting `R` is one of these, or it is not decided:
+///
+/// - **rising from the vertex**: its height off the near side grows, by the
+///   sign of its rate, and so did every piece's before it. The vertex is in
+///   `R`, so the edge is no nearer to that side than there;
+/// - **past the band** off the near side, in metres. A row of the chart at a
+///   height `d` over another is `d·|Φ_a × Φ_b| / |Φ_a|` from its tangent line
+///   at the least, by the partials enclosed over `R`.
+fn off_the_near_side(
+    (surface, o): (&Surface<Interval>, &Rim),
+    v: VertexKey,
+    (column, above): (Axis, bool),
+    vertex: [Interval; 2],
+    (r, jet): (ChartRect, RectJet),
+    band: Band,
+) -> bool {
+    let Some(next) = NextAt::of(surface, o, v, vertex, band) else {
+        return false;
+    };
+    let height = column.other();
+    let near = {
+        let (lo, hi) = height.of(r);
+        if above { lo } else { hi }
+    };
+    let up = at(if above { 1.0 } else { -1.0 });
+    let (along, _, _) = match column {
+        Axis::U => jet,
+        Axis::V => (jet.1, jet.0, jet.2),
+    };
+    let per_unit = jet.0.cross(jet.1).norm() / along.norm();
+    let mut pieces = pieces_of(next.span, PIECES);
+    if next.end == End::Finish {
+        pieces.reverse();
+    }
+    let mut rising = true;
+    pieces.into_iter().all(|t| {
+        let [u, v] = shifted(next.chart.at(t), next.k);
+        let rate = next.chart.rate(height, t) * at(next.end.away()) * up;
+        rising = rising && enclosure_sign_as(rate, InjectiveRead::Column) == Some(Sign::Positive);
+        if !meets_rect([u, v], r) || rising {
+            return true;
+        }
+        let off = (height.of((u, v)) - at(near)) * up * per_unit;
+        interval_sign_as(off, InjectiveRead::Corner, band) == Some(Sign::Positive)
+    })
+}
+
 /// **How [`leaves_curve_as`] reads a next edge along the columns.**
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum ColumnsRead {
@@ -24034,12 +24086,18 @@ fn graph(
 ///   over the unclipped `R` no other run of the curve meets it and no wall
 ///   is beside; the curve up to the vertex and every piece of `O` in `R`
 ///   lie in the closed half behind the clip, so the part of `R` past it
-///   meets no boundary of the face, and it is connected. `O` lies strictly
-///   on the face's side of the curve continued (`η > 0`) wherever it is in
-///   `R`, so the curve's far side in `R` holds no point of `O`; it reaches
-///   the part past the clip along `R`'s far side, and next to the curve it
-///   is outside the face. So the part past the clip holds no point of the
-///   face, whether the clip is at the vertex's column or past it.
+///   meets no boundary of the face, and it is connected: all face, or all
+///   off it. It is off it where a path in `R` that meets no boundary joins
+///   it to the points just past the vertex in the vertex's own column, on
+///   the curve's side the face is not on: those are off the face, as the
+///   face lies on the other side of the curve and `O` leaves onto it. The
+///   path runs from there to `R`'s near side, the one the face is not on,
+///   and along it to the clip. The curve is not on it, having no column
+///   past the vertex's. `O` is not on its first leg, lying on the face's
+///   side of the curve continued wherever it is in `R` (`η > 0`), and is
+///   decided off its second ([`off_the_near_side`]). Not decided, `R` is
+///   not clipped: where `O` leaves by the near side the part past the clip
+///   is face.
 ///
 /// No other arm reads such a curve: [`through_of`] refuses one whose `O`
 /// continues its conic, a curved `O` decided onto the face's side is
@@ -24535,6 +24593,17 @@ fn graph_read(
                         Axis::V => [held, stop],
                     };
                     if !on_vertex(strip, vertex, jet, band) {
+                        return None;
+                    }
+                    // What the clip drops is off the face.
+                    if !off_the_near_side(
+                        (surface, o),
+                        th.corner.vertex,
+                        (column, above),
+                        vertex,
+                        ((x, y), jet),
+                        band,
+                    ) {
                         return None;
                     }
                     fold_at(stop)
@@ -73384,6 +73453,8 @@ mod presentation_rows {
     mod cut_corner_rows;
     #[cfg(test)]
     mod cylinder_notch_rows;
+    #[cfg(test)]
+    mod fold_near_side_rows;
     #[cfg(test)]
     mod presented_face_rows;
     #[cfg(test)]
