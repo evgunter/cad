@@ -51,6 +51,11 @@ const HALVINGS: u32 = 52;
 /// on the edge.
 const SETTLED: f64 = 1.0 / (1_u64 << 32) as f64;
 
+/// How short a piece of a stretch of a box is halved, as a part of the stretch,
+/// where a coefficient may have either sign ([`halving_may_tell`]): the stretch
+/// is as long as the box makes it, to within two such pieces.
+const AMBIGUOUS: f64 = 1.0 / 64.0;
+
 /// How many pieces are read to find the changes that undecided ones hide
 /// between two crossings ([`told`]). At a scalar that is a point a round reads a few at each place
 /// where the sine is zero or enters the band, and there are at most
@@ -114,7 +119,7 @@ pub(crate) fn crossing_beside<T: Decide>(
     };
     // Whether what reaches `t` away from the end is the vertex's.
     let passed = |t: T| near_end(carrier, span, t, end, band);
-    let decides = |(k, (piece, got)): (usize, &(Piece<T>, PieceRead))| {
+    let decides = |(k, Asked { piece, got, .. }): (usize, &Asked<T>)| {
         let sign = got.crossing()?;
         let far = piece.param(match end {
             EdgeEnd::Start => piece.num + 1,
@@ -207,8 +212,16 @@ impl<T: Decide> Edge<'_, T> {
 
 /// An edge's cover, each piece read, and its changes by them.
 struct Turns<T: Real> {
-    pieces: Vec<(Piece<T>, PieceRead)>,
+    pieces: Vec<Asked<T>>,
     found: Vec<Turn<T>>,
+}
+
+/// A piece as read, with which of its coefficients may pass the band.
+struct Asked<T: Real> {
+    piece: Piece<T>,
+    got: PieceRead,
+    /// [`signs_past`], and none where it is decided to touch.
+    past: Option<Vec<Option<Lean>>>,
 }
 
 /// One change of a crease's sign, or a stretch that may hide some.
@@ -258,14 +271,14 @@ fn turns_of<T: Decide>(
     let unread = || crate::dihedral_side::unread(ContactRead::Crossing, band);
     let first_cuts = first.clone();
     let read = explore(first, arms, None, END_DEPTH, band).into_iter();
-    let read = read.map(|piece| parting(piece, edge, arms, band)).collect();
+    let read = read.map(|piece| asked(piece, edge, arms, band)).collect();
     let (pieces, untold) = told(read, edge, arms, band);
     let mut turns = Turns {
         pieces,
         found: Vec::new(),
     };
     let crossings = turns.pieces.iter().enumerate();
-    let crossings = crossings.filter_map(|(k, (_, got))| got.crossing().map(|sign| (k, sign)));
+    let crossings = crossings.filter_map(|(k, read)| read.got.crossing().map(|sign| (k, sign)));
     let mut sides = vec![None];
     sides.extend(crossings.map(Some));
     sides.push(None);
@@ -286,15 +299,18 @@ fn turns_of<T: Decide>(
             continue;
         }
         let leans = |k: usize, sign: NonzeroSign| {
-            let past = signs_past(&read[k].0, edge, arms, band);
+            let past = read[k].past.as_ref();
             past.is_some_and(|past| past.contains(&Some(Lean::One(sign))))
         };
         // From the last piece that leans the one way to the first after it
         // that leans the other: a flat stretch beside them is no change.
         let from = (i..=j).rev().find(|&k| leans(k, before)).unwrap_or(i);
         let to = (from..=j).find(|&k| leans(k, past)).unwrap_or(j);
-        let starts = |k: usize| (read[k].0.key(), read[k].0.param(read[k].0.num));
-        let ends = |k: usize| (read[k].0.end_key(), read[k].0.param(read[k].0.num + 1));
+        let starts = |k: usize| (read[k].piece.key(), read[k].piece.param(read[k].piece.num));
+        let ends = |k: usize| {
+            let piece = &read[k].piece;
+            (piece.end_key(), piece.param(piece.num + 1))
+        };
         let start = if from == i { ends(i) } else { starts(from) };
         let end = if to == j { starts(j) } else { ends(to) };
         let (stretch, answer) = match place(&first_cuts, (start.0, end.0), before, past) {
@@ -340,9 +356,9 @@ impl<T: Decide> Turns<T> {
             return;
         };
         // What is decided between the two is within the band as well.
-        for (_, got) in &mut self.pieces[last.between.1..=between.0] {
-            if got.crossing().is_some() {
-                *got = PieceRead::Touching;
+        for read in &mut self.pieces[last.between.1..=between.0] {
+            if read.got.crossing().is_some() {
+                read.got = PieceRead::Touching;
             }
         }
         if let Some(cause) = last.answer.err().or(answer.err()) {
@@ -382,11 +398,11 @@ impl<T: Decide> Turns<T> {
 /// ran out. The pieces between two crossings
 /// are read apart from the others, so none takes another's reads.
 fn told<T: Decide>(
-    read: Vec<(Piece<T>, PieceRead)>,
+    read: Vec<Asked<T>>,
     edge: Edge<'_, T>,
     arms: ContactArms<'_, T>,
     band: Band,
-) -> (Vec<(Piece<T>, PieceRead)>, Vec<Hiding>) {
+) -> (Vec<Asked<T>>, Vec<Hiding>) {
     let (mut pieces, mut untold) = (Vec::with_capacity(read.len()), Vec::new());
     let mut read = read.into_iter().peekable();
     let mut before = None;
@@ -395,12 +411,12 @@ fn told<T: Decide>(
         let mut run = Vec::new();
         let mut past = None;
         while past.is_none()
-            && let Some(piece) = read.next()
+            && let Some(asked) = read.next()
         {
-            past = piece.1.crossing();
-            run.push(piece);
+            past = Side::of(&asked);
+            run.push(asked);
         }
-        let (run, hidden) = told_between(before, run, edge, arms, band);
+        let (run, hidden) = told_between((before, past), run, edge, arms, band);
         let start = pieces.len();
         untold.extend(hidden.into_iter().map(|Hiding { from, to }| Hiding {
             from: start + from,
@@ -412,71 +428,122 @@ fn told<T: Decide>(
     (pieces, untold)
 }
 
-/// [`told`] of the pieces past a crossing of the sign `before`, or from the
-/// edge's start, up to the next crossing or the edge's end.
+/// The crossing at an end of a run of pieces.
+#[derive(Clone, Copy)]
+struct Side {
+    sign: NonzeroSign,
+    /// The cut that its piece is in.
+    cut: u32,
+}
+
+impl Side {
+    fn of<T: Real>(asked: &Asked<T>) -> Option<Self> {
+        asked.got.crossing().map(|sign| Self {
+            sign,
+            cut: asked.piece.origin,
+        })
+    }
+}
+
+/// [`told`] of the pieces past the crossing `before`, or from the edge's
+/// start, up to the next, `past`, which is the last of them, or to the edge's
+/// end.
 #[expect(
     clippy::disallowed_methods,
     reason = "reader door, dropped: a stretch's length is asked for whether it is read on"
 )]
 fn told_between<T: Decide>(
-    before: Option<NonzeroSign>,
-    mut read: Vec<(Piece<T>, PieceRead)>,
+    (before, past): (Option<Side>, Option<Side>),
+    mut read: Vec<Asked<T>>,
     edge: Edge<'_, T>,
     arms: ContactArms<'_, T>,
     band: Band,
-) -> (Vec<(Piece<T>, PieceRead)>, Vec<Hiding>) {
+) -> (Vec<Asked<T>>, Vec<Hiding>) {
     let mut spent = 0;
     loop {
-        let mut hidden = hiding(before, &read, edge, arms, band);
+        let mut hidden = hiding(before.map(|side| side.sign), &read);
         hidden.retain(|hidden| {
             let stretch = hidden.stretch(&read);
             let within = geom_core::k_stats::sealed(|| edge.within(stretch, band));
-            let between = before.is_some()
-                && read[hidden.to..]
-                    .iter()
-                    .any(|(_, got)| got.crossing().is_some());
-            !within.dropped_under("F86")
-                && !(between && goes_one_way(&read[hidden.from..=hidden.to], band))
+            let one_way = before.zip(past).is_some_and(|sides| {
+                stands_as(sides, &read, hidden)
+                    && goes_one_way(&read[hidden.from..=hidden.to], band)
+            });
+            !within.dropped_under("F86") && !one_way
         });
-        let halved: Vec<usize> = (hidden.iter())
-            .flat_map(|hidden| hidden.from..=hidden.to)
-            .filter(|&k| halving_may_tell(&read[k], edge, arms, band))
-            .collect();
+        let mut halved = Vec::new();
+        for hidden in &hidden {
+            let read = &read[hidden.from..=hidden.to];
+            let least = hidden.least(read);
+            let may_tell = (hidden.from..)
+                .zip(read)
+                .filter(|(_, asked)| halving_may_tell(asked, least));
+            halved.extend(may_tell.map(|(k, _)| k));
+        }
         spent += 2 * halved.len();
         if halved.is_empty() || spent > HIDDEN_READS {
             return (read, hidden);
         }
         let mut finer = Vec::with_capacity(read.len() + halved.len());
-        for (k, (piece, got)) in read.into_iter().enumerate() {
-            match got {
+        for (k, asked_whole) in read.into_iter().enumerate() {
+            match asked_whole.got {
                 PieceRead::Undecided(cause) if halved.binary_search(&k).is_ok() => {
+                    let piece = asked_whole.piece;
                     let halves = piece.halves(piece.asks && cause.margin.is_invalid());
                     finer.extend(halves.map(|half| {
                         let got = aside(&half, arms, band);
-                        parting((half, got), edge, arms, band)
+                        asked((half, got), edge, arms, band)
                     }));
                 }
-                got => finer.push((piece, got)),
+                _ => finer.push(asked_whole),
             }
         }
         read = finer;
     }
 }
 
+/// Whether the sine has the crossings' signs at the two ends of `hidden`, or
+/// none past the band. Between two pieces of one cut it is the one value, and
+/// what lies from there to the crossing hides no change ([`hiding`]). Between
+/// two cuts it may jump, so there the stretch's own value is asked.
+fn stands_as<T: Decide>((before, past): (Side, Side), read: &[Asked<T>], hidden: &Hiding) -> bool {
+    let (first, last) = (&read[hidden.from], &read[hidden.to]);
+    let cut_before = hidden
+        .from
+        .checked_sub(1)
+        .map_or(before.cut, |k| read[k].piece.origin);
+    let cut_past = read
+        .get(hidden.to + 1)
+        .map_or(past.cut, |next| next.piece.origin);
+    let holds = |lean: Option<&Option<Lean>>, side: Side| {
+        lean.is_some_and(|lean| lean.is_none_or(|lean| lean == Lean::One(side.sign)))
+    };
+    let ends = |asked: &'_ Asked<T>| {
+        let past = asked.past.as_ref();
+        (
+            past.and_then(|p| p.first().copied()),
+            past.and_then(|p| p.last().copied()),
+        )
+    };
+    (cut_before == first.piece.origin || holds(ends(first).0.as_ref(), before))
+        && (cut_past == last.piece.origin || holds(ends(last).1.as_ref(), past))
+}
+
 /// Whether the sine is decided to go one way over all of `pieces`, abutting in
-/// one cut: it changes sign there once at most, so between two crossings it
-/// changes as they say. A change of a box is told so, where many of its
-/// coefficients may have either sign.
+/// one cut: it changes sign there once at most, so where it has the signs of
+/// two crossings at its ends ([`stands_as`]) it changes as they say. A change
+/// of a box is told so, where many of its coefficients may have either sign.
 #[expect(
     clippy::disallowed_methods,
     reason = "reader door, dropped: a slope is asked only for whether its stretch is read on"
 )]
-fn goes_one_way<T: Decide>(pieces: &[(Piece<T>, PieceRead)], band: Band) -> bool {
-    let (Some((first, _)), Some((last, _))) = (pieces.first(), pieces.last()) else {
+fn goes_one_way<T: Decide>(pieces: &[Asked<T>], band: Band) -> bool {
+    let (Some(first), Some(last)) = (pieces.first(), pieces.last()) else {
         return false;
     };
-    let mut pieces = pieces.iter();
-    if !pieces.all(|(piece, _)| piece.origin == first.origin && piece.open.is_none()) {
+    let (first, last) = (&first.piece, &last.piece);
+    let mut cuts = pieces.iter().map(|asked| &asked.piece);
+    if !cuts.all(|piece| piece.origin == first.origin && piece.open.is_none()) {
         return false;
     }
     let Some(directions) = first.directions.as_deref() else {
@@ -502,19 +569,24 @@ fn goes_one_way<T: Decide>(pieces: &[(Piece<T>, PieceRead)], band: Band) -> bool
     ways.all(|other| other == Some(way))
 }
 
-/// `piece` as read, but for one that leans past the band and parts from the
-/// other face by no more than it: that one is within the band. Rounding
+/// `piece` as read, with its [`signs_past`]. One that leans past the band and
+/// parts from the other face by no more than it is within the band: rounding
 /// leans a wall that is a rounding wide.
-fn parting<T: Decide>(
+fn asked<T: Decide>(
     (piece, got): (Piece<T>, PieceRead),
     edge: Edge<'_, T>,
     arms: ContactArms<'_, T>,
     band: Band,
-) -> (Piece<T>, PieceRead) {
+) -> Asked<T> {
+    if matches!(got, PieceRead::Touching) {
+        let past = Some(Vec::new());
+        return Asked { piece, got, past };
+    }
+    let past = signs_past(&piece, edge, arms, band);
     let within = matches!(got, PieceRead::Crossing(_))
-        && signs_past(&piece, edge, arms, band)
-            .is_some_and(|past| past.iter().all(Option::is_none));
-    (piece, if within { PieceRead::Touching } else { got })
+        && (past.as_ref()).is_some_and(|past| past.iter().all(Option::is_none));
+    let got = if within { PieceRead::Touching } else { got };
+    Asked { piece, got, past }
 }
 
 /// `piece`'s class, read aside.
@@ -536,21 +608,28 @@ struct Hiding {
 
 impl Hiding {
     /// The carrier's parameters it runs between, over the pieces `read`.
-    fn stretch<T: Decide>(&self, read: &[(Piece<T>, PieceRead)]) -> (T, T) {
-        let (first, last) = (&read[self.from].0, &read[self.to].0);
+    fn stretch<T: Decide>(&self, read: &[Asked<T>]) -> (T, T) {
+        let (first, last) = (&read[self.from].piece, &read[self.to].piece);
         (first.param(first.num), last.param(last.num + 1))
+    }
+
+    /// The shortest piece of it, as a part of its cut, that is halved where a
+    /// box may have either sign ([`halving_may_tell`]), `pieces` being its
+    /// own.
+    fn least<T: Real>(&self, pieces: &[Asked<T>]) -> f64 {
+        let at =
+            |piece: &Piece<T>, num: u64| f64::from(piece.origin) + num as f64 * share_of(piece);
+        let ends = pieces.first().zip(pieces.last());
+        ends.map_or(0.0, |(first, last)| {
+            let (first, last) = (&first.piece, &last.piece);
+            (at(last, last.num + 1) - at(first, first.num)) * AMBIGUOUS
+        })
     }
 }
 
 /// Every such stretch of `read`, in the edge's order, past a crossing of the
 /// sign `side` or from the edge's start.
-fn hiding<T: Decide>(
-    side: Option<NonzeroSign>,
-    read: &[(Piece<T>, PieceRead)],
-    edge: Edge<'_, T>,
-    arms: ContactArms<'_, T>,
-    band: Band,
-) -> Vec<Hiding> {
+fn hiding<T: Decide>(side: Option<NonzeroSign>, read: &[Asked<T>]) -> Vec<Hiding> {
     let mut found = Vec::new();
     // Of the run since the last crossing: its sign, the last sign met, and
     // how often that changed, first and last where.
@@ -572,7 +651,7 @@ fn hiding<T: Decide>(
     // The place the last piece ends at, where its coefficient may have either
     // sign.
     let mut ambiguous: Option<(u32, u64)> = None;
-    for (k, (piece, got)) in read.iter().enumerate() {
+    for (k, Asked { piece, got, past }) in read.iter().enumerate() {
         let from = ambiguous.take();
         if let Some(sign) = got.crossing() {
             let sign = Lean::One(sign);
@@ -585,7 +664,7 @@ fn hiding<T: Decide>(
             close(&mut changed, before, Some(sign));
             before = Some(sign);
         } else if !matches!(got, PieceRead::Touching) {
-            let Some(past) = signs_past(piece, edge, arms, band) else {
+            let Some(past) = past else {
                 // Nothing says how often the sine changes sign here.
                 changed.extend([k, k]);
                 continue;
@@ -595,14 +674,14 @@ fn hiding<T: Decide>(
             if past.last() == Some(&Some(Lean::Either)) {
                 ambiguous = Some(piece.end_key());
             }
-            for lean in past.into_iter().skip(usize::from(shared)).flatten() {
-                if last.is_some_and(|last| lean == Lean::Either || last != lean) {
+            for lean in past.iter().skip(usize::from(shared)).flatten() {
+                if last.is_some_and(|last| *lean == Lean::Either || last != *lean) {
                     changed.push(k);
                 }
                 // What may be of either sign is taken to have changed.
                 last = Some(match (lean, last) {
                     (Lean::Either, Some(Lean::One(last))) => Lean::One(last.flip()),
-                    _ => lean,
+                    _ => *lean,
                 });
             }
         }
@@ -669,19 +748,24 @@ fn signs_past<T: Decide>(
 }
 
 /// Whether a piece is halved: it is undecided, with directions to read, and
-/// longer than an end's last piece ([`END_DEPTH`]). One whose every
-/// coefficient may have either sign is a box's, whose halves say no more.
-fn halving_may_tell<T: Decide>(
-    (piece, got): &(Piece<T>, PieceRead),
-    edge: Edge<'_, T>,
-    arms: ContactArms<'_, T>,
-    band: Band,
-) -> bool {
+/// longer than an end's last piece ([`END_DEPTH`]). Where a coefficient may
+/// have either sign the piece is a box's, whose halves only say nearer where
+/// the box has one sign: it is halved while longer than `least`, and not where
+/// every coefficient may.
+fn halving_may_tell<T: Decide>(asked: &Asked<T>, least: f64) -> bool {
+    let Asked { piece, got, past } = asked;
+    let either = |lean: &Option<Lean>| *lean == Some(Lean::Either);
     matches!(got, PieceRead::Undecided(_))
         && piece.open.is_none()
         && piece.depth < END_DEPTH
-        && signs_past(piece, edge, arms, band)
-            .is_some_and(|past| past.iter().any(|&lean| lean != Some(Lean::Either)))
+        && past.as_ref().is_some_and(|past| {
+            !past.iter().any(either) || share_of(piece) > least && !past.iter().all(either)
+        })
+}
+
+/// How much of its cut a piece is.
+fn share_of<T: Real>(piece: &Piece<T>) -> f64 {
+    0.5_f64.powi(i32::from(piece.depth))
 }
 
 /// The place between `from` and `to`, two places in the edge's order
@@ -1228,5 +1312,41 @@ mod tests {
         assert!(matches!(read(0.0)[..], [Err(_)]), "{:?}", read(0.0));
         assert!(read(1e-2).is_empty(), "{:?}", read(1e-2));
         assert!(matches!(read(-0.1)[..], [Ok(_), Ok(_)]), "{:?}", read(-0.1));
+    }
+
+    /// **A turn that a jump of the sine takes back is a turn**: the edge bends
+    /// at its middle, one wall leaves it the same way all along, and the other
+    /// turns under it a hair before the bend and is over it again past the
+    /// bend. The sine falls all the way to the jump, so its slope alone says
+    /// that nothing is hidden. The first turn has its place, and the second,
+    /// where the walls have two normals each, has none.
+    #[test]
+    fn a_turn_that_a_jump_takes_back_is_told() {
+        fn case<T: Decide>() {
+            let band = Band::linear(Tol::witness()).unwrap();
+            for (deep, bend) in [(1e-2, 0.5), (4e-4, 0.5), (4e-4, 1e-2)] {
+                let (sin, cos) = f64::sin_cos(bend);
+                let bent = [0.5 + 0.5 * cos, 0.5 * sin, 0.0];
+                let row = [[0.0; 3], [0.5, 0.0, 0.0], bent];
+                let up = [[T::zero(), T::zero(), T::one()]; 3];
+                let side = [-1.0, deep, -1.0].map(|y| [T::one(), T::from_f64(y), T::zero()]);
+                let knots = (1, &[(0.0, 2), (0.5, 1), (1.0, 2)][..]);
+                let read = between(knots, &row, [&up, &side], |faces, carrier, span, arms| {
+                    changes_over(faces, carrier, span, arms, band)
+                });
+                let read = read.expect("one row of both walls").expect("it is read");
+                let [Ok(first), Err(_)] = &read[..] else {
+                    panic!("{deep} past a bend of {bend}: {read:?}")
+                };
+                let at = 0.5 * share::<f64>(first.place.num);
+                let want = 0.5 / (1.0 + deep);
+                assert!(
+                    first.place.cut == 0 && (at - want).abs() < 1e-9,
+                    "{at} for {want}"
+                );
+            }
+        }
+        case::<f64>();
+        case::<Interval>();
     }
 }

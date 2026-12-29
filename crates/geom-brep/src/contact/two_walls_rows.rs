@@ -672,7 +672,10 @@ fn runs_of_breakpoints_read_alike_every_way() {
         }
     };
     let mut read = [0; 2];
-    for _ in 0..test_utils::fuzz::scaled(120) {
+    for draw in 0..test_utils::fuzz::scaled(120) {
+        // One in four runs on over the edge, on one set of breakpoints that
+        // the band tells apart: a touch, whatever is drawn.
+        let smooth = draw % 4 == 0;
         let scale = [16.0, 40.0, 400.0][rng.below(3)];
         let len = 1_048_576.0 * unit;
         let inset = 64.0 * scale * unit;
@@ -682,9 +685,14 @@ fn runs_of_breakpoints_read_alike_every_way() {
         };
         let ends = (near(&mut rng, 0.0, 1.0), near(&mut rng, len, -1.0));
         let steep = rng.range(0.2, 1.0);
-        let both = rng.below(4) != 0;
-        let lean = [0.0, 1.5, -1.5][rng.below(3)];
+        let both = smooth || rng.below(4) != 0;
+        let lean = if smooth {
+            0.0
+        } else {
+            [0.0, 1.5, -1.5][rng.below(3)]
+        };
         let levels: Vec<f64> = (0..4).map(|_| [0.0, steep][rng.below(2)]).collect();
+        let mut shared: Option<Vec<f64>> = None;
         let mut wall = |side: f64| {
             let mut knots = vec![0.0, len];
             for base in [inset, 0.5 * len, len - inset, ends.0, ends.1] {
@@ -697,6 +705,19 @@ fn runs_of_breakpoints_read_alike_every_way() {
             }
             knots.sort_by(f64::total_cmp);
             knots.dedup();
+            if smooth {
+                // Each decided past the band of the last and of both ends.
+                let mut kept = vec![0.0, ends.0, ends.1, len];
+                for &k in &knots {
+                    if kept.iter().all(|at| (k - at).abs() > 2.0 * escalate) {
+                        kept.push(k);
+                    }
+                }
+                kept.retain(|k| knots.contains(k));
+                kept.sort_by(f64::total_cmp);
+                kept.dedup();
+                knots = shared.get_or_insert(kept).clone();
+            }
             let mut w = flat(1, &knots, side, &|_| 0.0);
             for (i, &k) in knots.iter().enumerate() {
                 let part = (4.0 * k / len).min(3.0) as usize;
@@ -711,6 +732,7 @@ fn runs_of_breakpoints_read_alike_every_way() {
             continue;
         };
         let what = format!("{pair:?} over {ends:?} ({})", test_utils::fuzz::replay());
+        assert!(!smooth || got == "Touching", "{got} of one wall: {what}");
         let round = [pair[1].clone(), pair[0].clone()];
         let round = kind(class_over::<f64>(&round, ends, 1.0).unwrap());
         assert_eq!(got, turned(&round), "turned round: {what}");
