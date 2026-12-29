@@ -7469,7 +7469,7 @@ impl<'a> Presented<'a> {
     /// against a spline wall ([`wall_row`]).
     fn row(&self) -> Option<&Curved> {
         match &self.zero {
-            Zero::Curve(_, c) if matches!(c.form, Form::Row(_)) => Some(c),
+            Zero::Curve(_, c) if c.by_enclosure() => Some(c),
             _ => None,
         }
     }
@@ -14933,6 +14933,16 @@ impl Curved {
                 .all(|(axis, (lo, hi))| {
                     certified_hi(chart.rate(axis, iv(self.t)).abs() * by) <= chart_slack(&[lo, hi])
                 })
+    }
+
+    /// Whether the side, or the next edge it runs on along, is read by its
+    /// enclosures alone ([`Form::Row`]).
+    fn by_enclosure(&self) -> bool {
+        let next = self.next.as_deref().map(|n| &n.form);
+        [Some(&self.form), next]
+            .into_iter()
+            .flatten()
+            .any(|f| matches!(f, Form::Row(_)))
     }
 
     /// `ψ` along the side, bounded, by its form ([`Form::psi`]);
@@ -28175,7 +28185,9 @@ fn sign_on(
                         && c.along.under_graph(*piece, on.run.as_ref())
                         && run.is_none_or(|o| on.run.is_some_and(|r| r.edge == o))
                 }
-                (Some(on), _) if on.surface => run.is_none() && on.holds(&c.along, false),
+                (Some(on), _) if on.surface => {
+                    on.holds(&c.along, false) && run.is_none_or(|o| on.edges.contains(&o))
+                }
                 (Some(on), _) => run.is_none() && on.holds(&c.along, true),
                 (None, _) => c.run_zero(psi, band),
             };
@@ -28983,30 +28995,51 @@ fn departure_of(
 /// The sine is read off the presentation as at any side, and nothing is
 /// levered by the sum.
 ///
-/// `None` for a curve read past its edge's end or on along another edge:
-/// the fact is of the shared edge over its own span, and the next edge is
-/// not on this surface by it.
+/// **A curve that runs on along the face's next edge** ([`RunOn`]) is zero by
+/// it only where the surface holds the next edge too, by that edge's own fact.
+/// The depth is still one sum: both edges' distances, and the gap at the vertex
+/// where the two meet. That is more than any one point is off by, as a point is
+/// beside one edge or in the gap, so it only refuses more. `None` for a curve
+/// read past its edge's end along its own carrier, which no fact is of.
+///
+/// The face `sep` concedes nothing beside it: the depth is off its own surface,
+/// which its image of either edge lies on, and where its own edges end at the
+/// vertex is a step along that surface.
+///
+/// Which side the presented face leaves to is not in the fact, nor that it leaves
+/// to one: [`sign_on`] reads that over the presentation, which holds a run only
+/// where the two edges go on one way ([`run_at`]).
 fn edges_on_its_surface(sep: &Piece<'_>, of: &Piece<'_>, c: &Curved, band: Band) -> Option<On> {
-    if c.past.is_some() || c.run.is_some() {
+    if c.past.is_some() || c.along.edges.is_empty() {
         return None;
     }
-    let edges = &c.along.edges;
-    let held = &sep.boundary.facts.as_ref()?.on_surface;
-    let on_it = |e: &EdgeKey| {
-        let off = at(*held.get(e)?);
-        let ends = of.boundary.edges.get(of.boundary.index(*e)?)?.ends;
-        let reached = ends.iter().filter(|v| of.local.vertices.contains(v));
-        let gaps = reached.map(|&v| ends_apart(of, *e, v, band));
-        let gap = gaps
-            .reduce(|a, b| Some(a?.max(b?)))
-            .unwrap_or(Some(at(0.0)))?;
-        one_vertex(off + gap, band).then_some(())
-    };
-    (!edges.is_empty() && edges.iter().all(|e| on_it(e).is_some())).then(|| On {
-        edges: edges.clone(),
+    let mut edges = c.along.edges.clone();
+    edges.extend(c.run.map(|r| r.edge));
+    surface_holds(sep, of, &edges, band).then(|| On {
+        edges,
         surface: true,
         ..On::default()
     })
+}
+
+/// **Whether the surface of the face `sep` holds `edges`**, which `of` is
+/// presented by as one side: each by the distance tier 3 kept, and the sum of
+/// those distances and the widest gap at an end that `of`'s cell reaches within
+/// `ε` ([`edges_on_its_surface`]).
+fn surface_holds(sep: &Piece<'_>, of: &Piece<'_>, edges: &[EdgeKey], band: Band) -> bool {
+    let depth = || {
+        let held = &sep.boundary.facts.as_ref()?.on_surface;
+        let (mut off, mut gap) = (at(0.0), at(0.0));
+        for &e in edges {
+            off = off + at(*held.get(&e)?);
+            let ends = of.boundary.edges.get(of.boundary.index(e)?)?.ends;
+            for v in ends.iter().filter(|v| of.local.vertices.contains(v)) {
+                gap = gap.max(ends_apart(of, e, *v, band)?);
+            }
+        }
+        Some(off + gap)
+    };
+    depth().is_some_and(|depth| one_vertex(depth, band))
 }
 
 /// **How far the images of a face's other edges at `v` start from the edge
@@ -29475,7 +29508,11 @@ fn first_order(
         // Neither a run nor a row is stuck where the carrier arm above has a
         // carrier to sign it by: a smaller cell may be signed.
         let psi = signing_carrier(carried, of, band);
-        let mut vs = unsigned_against(p, edges, &near.vertices, &at, psi.is_some(), band);
+        let runs = |c| {
+            psi.is_some()
+                && (signs_run(p.surface, p.boundary, c, band) || holds_its_run(of, p, c, band))
+        };
+        let mut vs = unsigned_against(p, edges, &near.vertices, &at, runs, band);
         if !(psi.is_some() && holds_its_rows(of, p, read, band)) {
             for v in unsigned_by_row(p, read, &at, psi.as_ref()) {
                 if !vs.contains(&v) {
@@ -30706,18 +30743,21 @@ fn signing_carrier(carried: bool, sep: &Piece<'_>, band: Band) -> Option<Psi> {
 /// **Where a face is stuck against a partner unpresented at `at`**: the
 /// vertices of `at` the cell holds whose corner, all of the face's
 /// edges there, is two shared arcs ([`OnShared::Both`]) read neither as
-/// one conic nor as one run a carrier signs ([`signs_run`]).
+/// one conic nor as one run the partner's carrier signs.
 /// [`corner_read`] asks whether any reading reads a corner; this asks
-/// whether the one a carrier signs does. `partner_signs`: the carrier
-/// arm has the partner's carrier to sign this face by ([`signing_carrier`]).
+/// whether the one a carrier signs does. `partner_signs` of a corner: the
+/// carrier arm has the partner's carrier to sign this face by
+/// ([`signing_carrier`]), and the run along the corner's two arcs is zero on it,
+/// by its value ([`signs_run`]) or by the two edges' own facts
+/// ([`holds_its_run`]).
 ///
 /// With the partner unpresented there, the one arm left is the
 /// partner's carrier signing this face. Both arcs lie on that carrier,
 /// so a reading leaving either off its zero cannot be signed. The run
 /// holding both is signed where the face's presentation carries the
 /// next arc's own image and the carrier vanishes along it too
-/// ([`Curved::run_zero`]), so it is not stuck where both arcs have an
-/// image a carrier reads. **The exemption certifies nothing**: it takes away
+/// ([`Curved::run_zero`]), or where tier 3 has both edges on that carrier
+/// ([`edges_on_its_surface`]), so in neither case is it stuck. **The exemption certifies nothing**: it takes away
 /// a refusal made before the arms were asked, and the pair is certified only
 /// by an arm that proves it. Where the run is not
 /// signed the locus is true at every depth, and [`stuck_together`]
@@ -30736,7 +30776,7 @@ fn unsigned_against(
     near_edges: &[usize],
     near_vertices: &[VertexKey],
     at: &[VertexKey],
-    partner_signs: bool,
+    partner_signs: impl Fn(Corner) -> bool,
     band: Band,
 ) -> Vec<VertexKey> {
     let b = piece.boundary;
@@ -30753,9 +30793,7 @@ fn unsigned_against(
                     && !straight_through(piece.surface, b, c, band)
                     && match reading_in(piece.surface, b, piece.whole, c, band) {
                         Some(Reading::Conic) => false,
-                        Some(Reading::Run(_)) => {
-                            !(partner_signs && signs_run(piece.surface, b, c, band))
-                        }
+                        Some(Reading::Run(_)) => !partner_signs(c),
                         _ => true,
                     }
             })
@@ -30796,6 +30834,15 @@ fn signs_run(surface: &Surface<Interval>, b: &Boundary, c: Corner, band: Band) -
             .and_then(|r| form_of(surface, r, band))
             .is_some_and(|f| !matches!(f, Form::Row(_)))
     })
+}
+
+/// **Whether the surface of `of` holds both arcs of `p`'s corner `c`**
+/// ([`surface_holds`]), so that a run along them is zero there though no value is
+/// read along one.
+fn holds_its_run(of: &Piece<'_>, p: &Piece<'_>, c: Corner, band: Band) -> bool {
+    let key = |i: usize| p.boundary.edges.get(i).map(|r| r.key);
+    let arcs = key(c.read).zip(key(c.other));
+    arcs.is_some_and(|(a, b)| surface_holds(of, p, &[a, b], band))
 }
 
 /// **Where a face is unsigned against a partner unpresented at `at`
@@ -52280,7 +52327,7 @@ mod presentation_rows {
                 &[0, 1],
                 &[],
                 &[vertex(1)],
-                true,
+                |_| true,
                 band(),
             )
         };
@@ -52371,7 +52418,8 @@ mod presentation_rows {
                 local: &local,
                 ball: Ball::holding(origin(), origin()),
             };
-            unsigned_against(&piece, &[0, 1], &[], &[vertex(1)], carrier, band())
+            let signs = |c| carrier && signs_run(piece.surface, piece.boundary, c, band());
+            unsigned_against(&piece, &[0, 1], &[], &[vertex(1)], signs, band())
         };
         let on_cylinder = |b: &Boundary| on_cylinder_by(b, true);
         let ruling = |key: u64, ends: [u64; 2], v: (f64, f64)| Rim {
@@ -52673,7 +52721,8 @@ mod presentation_rows {
                 "the arc and {what} are one run"
             );
             let piece = piece_on(&s, &b, &local, 1);
-            let got = unsigned_against(&piece, &[0, 1], &[], &[vertex(1)], true, band());
+            let signs = |c| signs_run(piece.surface, piece.boundary, c, band());
+            let got = unsigned_against(&piece, &[0, 1], &[], &[vertex(1)], signs, band());
             assert_eq!(got, want, "{what}");
         }
     }
@@ -68227,9 +68276,17 @@ mod presentation_rows {
 
     /// The arc `(from, to)` of the ellipse the plane `z = y` cuts from the
     /// unit cylinder about `z`, as a rational quadratic net over `[0, 1]`.
-    fn leaning_arc((from, to): (f64, f64)) -> Curve3<Interval> {
+    fn leaning_arc(over: (f64, f64)) -> Curve3<Interval> {
+        leaning_arc_moved(over, (0.0, 0.0))
+    }
+
+    /// [`leaning_arc`] moved in its own plane by `(x, y)`, `z = y`.
+    fn leaning_arc_moved((from, to): (f64, f64), by: (f64, f64)) -> Curve3<Interval> {
         let (m, h) = (0.5 * (from + to), 0.5 * (to - from));
-        let at = |phi: f64, r: f64| Point3::new(r * phi.cos(), r * phi.sin(), r * phi.sin());
+        let at = |phi: f64, r: f64| {
+            let y = r * phi.sin() + by.1;
+            Point3::new(r * phi.cos() + by.0, y, y)
+        };
         let net = geom::NurbsCurve3::new(
             geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2)
                 .expect("knots"),
@@ -69053,6 +69110,165 @@ mod presentation_rows {
                     false => matches!(got, Outcome::Refuse(_)),
                 };
                 assert!(as_said, "{what}: {got:?}");
+            }
+        }
+    }
+
+    /// The pair of [`a_run_along_two_shared_arcs_is_parted_by_the_surface_that_holds_both`]
+    /// at `V`, in cells of half-width `h`, asked either way round: `on` how far
+    /// each arc lies off the cylinder as tier 3 has it, in ε, where it has it,
+    /// `gap` how far out the plane's image of the second arc starts, and `fold`
+    /// whether that arc lies back over the first.
+    fn along_two_arcs(on: [Option<f64>; 2], gap: f64, fold: bool, h: f64) -> [Outcome; 2] {
+        let eps = band().zero();
+        let (phi, half) = (0.3_f64, 0.5_f64.sqrt());
+        let (px, py, v) = (phi.cos(), phi.sin() / half, phi.sin());
+        let (plane, mut disc) = leaning_disc((phi, true));
+        // Out along the ellipse's normal at `V` in the plane.
+        let n = (px, py * half * half);
+        let out = gap * eps / n.0.hypot(n.1);
+        let by = (n.0 * out, n.1 * half * out);
+        let far = if fold { phi + 0.7 } else { phi - 0.8 };
+        let moved = leaning_arc_moved((far, phi), by);
+        disc.edges[1] = net_rim(3, [4, 1], moved, &plane, true);
+
+        let (s, mut wall) = leaning_wall((phi, true));
+        wall.edges[1] = net_rim(3, [4, 1], leaning_arc((far, phi)), &s, true);
+        // A notch in the cylinder's face, its two edges from `V`.
+        let rise = steep_arc((phi, 2.0), (phi, phi + 0.8));
+        let level = steep_arc((phi, 0.0), (phi - 0.8, phi));
+        wall.edges.push(net_rim(5, [1, 5], rise, &s, false));
+        wall.edges.push(net_rim(6, [6, 1], level, &s, false));
+        let ends = [(5, phi + 0.8, 2.0), (6, phi - 0.8, 0.0)];
+        for (key, at, slope) in ends {
+            let z = v + slope * (at.sin() - v);
+            let end = Point3::new(iv0(at.cos()), iv0(at.sin()), iv0(z));
+            wall.vertices.insert(vertex(key), end);
+        }
+        let held = &mut wall.facts.as_mut().expect("facts").on_surface;
+        held.clear();
+        let keys = [edge(1), edge(3)];
+        held.extend(
+            keys.into_iter()
+                .zip(on)
+                .filter_map(|(e, x)| Some((e, x? * eps))),
+        );
+
+        let at_notch = Local {
+            edges: vec![0, 1, 2, 3],
+            vertices: vec![vertex(1)],
+        };
+        let local = at_the_corner();
+        let x = lean_piece(
+            1,
+            &s,
+            &wall,
+            &at_notch,
+            ((phi - h, phi + h), (v - h, v + h)),
+        );
+        let cell = ((px - h, px + h), (py - h, py + h));
+        let y = lean_piece(2, &plane, &disc, &local, cell);
+        let none = FacePoses::default();
+        let poses = Poses::none(&none);
+        let near = Near {
+            edges: vec![(0, 0), (1, 1)],
+            vertices: vec![vertex(1)],
+        };
+        assert!(
+            matches!(
+                present(&x, &[0, 1], &[vertex(1)], band(), &poses),
+                Err(Unpresented::Structural(_))
+            ),
+            "the notch's corner is unread"
+        );
+        let read = present(&y, &[0, 1], &[vertex(1)], band(), &poses);
+        let runs_on = matches!(&read, Ok(Presentation::Of(p))
+            if matches!(&p.zero, Zero::Curve(_, c) if c.run.is_some()));
+        assert_eq!(runs_on, !fold, "the two arcs are one run");
+        [(&x, &y, false), (&y, &x, true)].map(|(p, q, swapped)| {
+            let edges = near
+                .edges
+                .iter()
+                .map(|&(a, b)| if swapped { (b, a) } else { (a, b) });
+            let near = Near {
+                edges: edges.collect(),
+                vertices: near.vertices.clone(),
+            };
+            departure(p, q, &near, band(), true, (&none, &none))
+        })
+    }
+
+    /// **A run along two shared arcs is parted by the surface that holds both,
+    /// the partner unread** ([`edges_on_its_surface`]): the plane `z = y` inside
+    /// the unit cylinder, its edge the ellipse in two arcs that meet at `V`, and
+    /// the cylinder's face above it, a notch in it down to `V`, which no reading
+    /// presents there. Both arcs are rows, with no value read along either. A
+    /// pocket cut to the arc a cone was split along is such a body
+    /// (`reach_cone_split::a_pockets_corner_on_the_arc_parts_two_chords`).
+    ///
+    /// Red if the fact is not asked of a run, if it is asked of the arc read
+    /// alone, or if the pair is refused before it is asked ([`holds_its_run`]).
+    #[test]
+    fn a_run_along_two_shared_arcs_is_parted_by_the_surface_that_holds_both() {
+        for (on, parted) in [
+            ([Some(0.0), Some(0.0)], true),
+            ([Some(0.0), None], false),
+            ([None, Some(0.0)], false),
+            ([None, None], false),
+        ] {
+            for h in [1e-3, 1e-5] {
+                for got in along_two_arcs(on, 0.0, false, h) {
+                    let as_said = match parted {
+                        true => matches!(got, Outcome::Certified { .. }),
+                        false => matches!(got, Outcome::Refuse(_)),
+                    };
+                    assert!(as_said, "{on:?}, {h:e}: {got:?}");
+                }
+            }
+        }
+    }
+
+    /// **A run that folds back is parted by no fact**: the pair of
+    /// [`a_run_along_two_shared_arcs_is_parted_by_the_surface_that_holds_both`],
+    /// its second arc back over the first, both on the cylinder exactly. The
+    /// surface holds both, which says nothing of the side the face leaves to. Red
+    /// if a run is certified by the fact alone.
+    #[test]
+    fn a_run_whose_second_arc_folds_back_is_not_parted_by_the_surface_that_holds_both() {
+        for h in [1e-3, 1e-5] {
+            for got in along_two_arcs([Some(0.0); 2], 0.0, true, h) {
+                assert!(!matches!(got, Outcome::Certified { .. }), "{h:e}: {got:?}");
+            }
+        }
+    }
+
+    /// **Both arcs' distances and the gap where they meet are one sum**
+    /// ([`surface_holds`]): the pair of
+    /// [`a_run_along_two_shared_arcs_is_parted_by_the_surface_that_holds_both`],
+    /// each off the cylinder by a share of ε and the second starting farther out
+    /// by another. Each share is within ε. Red if any of the three is left out of
+    /// the sum, or if each is held to ε by itself.
+    #[test]
+    fn a_runs_two_distances_and_the_gap_between_its_arcs_are_one_sum() {
+        for (on, gap, parted) in [
+            ([0.45, 0.45], 0.0, true),
+            ([0.3, 0.3], 0.3, true),
+            ([0.0, 0.0], 0.9, true),
+            ([0.6, 0.6], 0.0, false),
+            ([0.6, 0.0], 0.6, false),
+            ([0.0, 0.6], 0.6, false),
+            ([0.4, 0.4], 0.4, false),
+            ([0.0, 1.1], 0.0, false),
+            ([1.1, 0.0], 0.0, false),
+        ] {
+            for h in [1e-3, 1e-5] {
+                for got in along_two_arcs(on.map(Some), gap, false, h) {
+                    let as_said = match parted {
+                        true => matches!(got, Outcome::Certified { .. }),
+                        false => matches!(got, Outcome::Refuse(_)),
+                    };
+                    assert!(as_said, "{on:?} and {gap}, {h:e}: {got:?}");
+                }
             }
         }
     }

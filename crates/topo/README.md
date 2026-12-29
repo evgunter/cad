@@ -1170,7 +1170,9 @@ it.
   by no value. Whether that face's image of it lies on the other face's
   surface is tier 3's fact, one distance within ε. Where that surface is the
   separator, how far the corner's next edge starts from the shared one's end
-  is added to it, and the sum is within ε. *Not yet*: an edge that tier 3
+  is added to it, and the sum is within ε. Where a side runs on along a next
+  edge that the surface holds too, both edges' distances are in that sum.
+  *Not yet*: an edge that tier 3
   passed with no bound on its distance, as almost every edge on a cone,
   keeps no such fact
   (`work/embedchart/an-edge-read-by-a-closed-form-hands-on-no-distance-so-its-shared-row-keeps-no-fact.md`).

@@ -383,7 +383,7 @@ fn splits_open(
     (at, phi): (Point3<f64>, f64),
     pose: geom_core::Affine3<f64>,
     oracle: f64,
-) {
+) -> [Body<f64>; 2] {
     let tol = Tol::witness();
     let rigid = geom_core::test_support::rigid(&pose, tol);
     let placed = topo::transform_rigid(body, &rigid).unwrap();
@@ -400,6 +400,7 @@ fn splits_open(
     .unwrap_or_else(|e| panic!("{what}: {}", e.render(geom_brep::recourse::Reading::Build)));
     let (above, below) = halves(&result, what);
     spline_halves_hold(what, (&above, &below), (oracle, volume - oracle));
+    [above, below]
 }
 
 /// **An open conic's split holds wherever the body stands**: turned about
@@ -498,7 +499,12 @@ fn pocket_past(
 /// The widening frustum less the pocket [`pocket_past`] reads, `bite`,
 /// cut by the plane through `at` of tilt `phi`, from either side of it, as
 /// it stands and moved.
-fn splits_a_bitten_wall(what: &str, bite: (f64, (f64, f64), f64), (at, phi): (Point3<f64>, f64)) {
+fn splits_a_bitten_wall(
+    what: &str,
+    bite: (f64, (f64, f64), f64),
+    (at, phi): (Point3<f64>, f64),
+) -> Vec<(String, Body<f64>)> {
+    let mut parts = Vec::new();
     let (tol, f) = (Tol::witness(), widening());
     let (from, heights, out) = bite;
     let pocket = sweep::test_support::brick::<f64>((from, 3.0), heights, (out, 3.0), tol);
@@ -518,9 +524,11 @@ fn splits_a_bitten_wall(what: &str, bite: (f64, (f64, f64), f64), (at, phi): (Po
     ] {
         for (how, pose) in [("", geom_core::Affine3::identity()), (", moved", askew())] {
             let what = format!("{what}{side}{how}");
-            splits_open(&what, (&bitten.body, volume), (at, phi), pose, past);
+            let both = splits_open(&what, (&bitten.body, volume), (at, phi), pose, past);
+            parts.extend(both.map(|part| (what.clone(), part)));
         }
     }
+    parts
 }
 
 /// **The order of two crossings at one point is the walk's**: a pocket
@@ -615,6 +623,33 @@ fn a_pocket_across_the_arc_leaves_two_chords() {
 /// plane; `splitting::join`'s `open_conic_rows` gives them in every order.
 #[test]
 fn a_pockets_corner_on_the_arc_parts_two_chords() {
+    assert_eq!(pockets_corner_halves().len(), 8);
+}
+
+/// **The halves of [`a_pockets_corner_on_the_arc_parts_two_chords`] are
+/// embedded**, as built and turned off every axis: in four of the eight the
+/// hyperbola passes the pocket's corner, in two arcs that the cut's face runs
+/// along as one, against a wall that no reading presents at the corner. The cone
+/// holds both arcs, which is what parts them. Red if that is not asked of a
+/// curve that runs on along the next edge.
+#[test]
+fn the_halves_of_a_pockets_corner_on_the_arc_are_embedded() {
+    use topo::clearance::{Budgets, DEFAULT_MAX_CELL_DEPTH, Embedding, embedded};
+    for (what, half) in pockets_corner_halves() {
+        let report = embedded(
+            &half.geometric(),
+            half.faces().map(|(k, _)| k).collect(),
+            Band::linear(Tol::witness()).unwrap(),
+            Budgets {
+                max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+                max_cell_pairs: 4_096,
+            },
+        );
+        assert_eq!(report.verdict, Embedding::Embedded, "{what}");
+    }
+}
+
+fn pockets_corner_halves() -> Vec<(String, Body<f64>)> {
     let (x, top) = (0.62, 0.42);
     let r = (widening().r)(top);
     let out = (r * r - x * x).sqrt();
@@ -623,7 +658,7 @@ fn a_pockets_corner_on_the_arc_parts_two_chords() {
         "a pocket's corner on a hyperbola",
         (0.5, (0.35, top), out),
         along,
-    );
+    )
 }
 
 /// The volume of the widening frustum past `x = 0.3` on the side of the
