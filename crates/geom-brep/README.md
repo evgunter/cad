@@ -1654,7 +1654,9 @@ A square end refuses (`NoSquareEnd`), where the mouth narrows,
   the round's axis;
 - at a corner where three walls or more end at different heights;
 - where two walls end at different heights and the step between them would
-  have an edge that is no line, circle or open conic.
+  have an edge that is no line, circle or open conic;
+- where moving a round wall in carries its seam past a corner of the opening
+  (`work/shell/a-square-end-refuses-where-a-seam-slides-past-a-corner.md`).
 
 It refuses too where the body is so shallow that an end would reach the wall
 across from it (`OpeningShallow`,

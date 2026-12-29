@@ -3,8 +3,9 @@
 //! **Shelling** turns a solid into a thin-walled one: the boundary is
 //! offset inward by the wall thickness, and the hollow is either kept
 //! closed (a cavity) or opened by designating faces whose material is
-//! removed, leaving annular rims where the wall's thickness shows
-//! (`crates/geom-brep/README.md`'s vocabulary, unchanged).
+//! removed. How the walls end beside those, and so where their thickness
+//! shows, is the caller's [`OpeningMode`] (`crates/geom-brep/README.md`, O4,
+//! *Opened*).
 //!
 //! # The operand is at rest
 //!

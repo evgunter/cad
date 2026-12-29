@@ -44,3 +44,6 @@ which is also the row keeping the genuine tie refusal reachable.
   together (here two tie, and neither is the one), so opening the dome flat by a tie-break is no longer wanted.
   What opens it is
   `work/shell/a-wall-does-not-end-square-at-an-opening.md`.
+- 2026-12-29 — the square mode opens it (PR 10930), with a flat ring round the
+  dome's foot: `a_tube_opens_at_its_dome_with_a_flat_ring`
+  (`crates/sweep/tests/shell_square_ends.rs`).

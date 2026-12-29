@@ -1262,6 +1262,14 @@ fn an_end_opens_where_a_seam_slides_past_its_corner() {
         let want = volume(&body) - volume(&slid_seam(across, t * 1e-3, tol));
         let made = opens(&what, &body, &[end], t, want);
         assert_eq!(parts(&made), (1, 1), "{what}");
+        // The end's walls stand upright, so the two modes end them alike.
+        let square = topo::Opening::of([end], topo::OpeningMode::Square);
+        let square = topo::shell_open(&body, t * 1e-3, &square, tol, geom_core::WorkAllowance::ONE);
+        let square = square.unwrap_or_else(|e| panic!("{what}, square: {e}"));
+        assert!(
+            (volume(&square.body) - want).abs() < 1e-6 * want,
+            "{what}, square"
+        );
         let naming = &made.naming;
         let said = topo::test_support::SaidOrigins::of_shell(naming);
         let stand = topo::test_support::origins_stand(&body, &made.body, &said, 5e-3 * t, tol);

@@ -65,3 +65,23 @@ Measured at `f64` on main, 2026-12-23:
 The body itself is sound: on a 6 × 4 × 3 block with `R = 0.4`, `t = 0.2`,
 subtracting the bore by hand gives one shell, valid at tier 3, with the
 volume of its closed form.
+
+## What the build found
+
+PR 10930. The rules are in `crates/geom-brep/README.md` (O4, *Opened*), and the
+code is `crates/topo/src/shell/square.rs`.
+
+- **The hollow is moved in with the opened faces where they stand, and its
+  mouth is then cut.** Where a wall runs smoothly into the opened face there is
+  no such hollow, and the opened faces go in first, as far as the deepest end.
+  Both ways give one body wherever both build.
+- **An opened body with uneven walls does not shell again**, since four planes
+  meet at a corner of its mouth
+  (`an-opened-cup-with-uneven-walls-does-not-shell-again`).
+- What the square end does not build has a row each:
+  `a-square-end-along-an-elliptic-edge-is-not-built`,
+  `a-shallow-tray-with-a-round-edge-does-not-open-square` and
+  `a-square-end-refuses-where-a-seam-slides-past-a-corner`. Three walls or more
+  that end at different heights at one corner refuse as well.
+- A name says what an end stands at. A corner whose ends become level loses
+  the names of its step, and no name passes to another thing.

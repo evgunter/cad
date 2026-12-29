@@ -640,6 +640,56 @@ fn a_tube_cut_on_a_slant_has_no_square_end() {
     open(&body, &[mouth], 0.2, OpeningMode::Flat).expect("the flat rim");
 }
 
+/// **A round bar's end beside a chamfer that narrows it**, with a seam of the
+/// bar 0.4° inside the corner between the two. The corner stands at
+/// `asin(0.6/1) = 36.87°` on the bar and at `asin(0.5293/0.9) = 36.02°` on the
+/// hollow, at the foot of the chamfer's end, so the seam at 36.45° comes to
+/// the end's arc outside and to the chamfer within. The square mode says so.
+/// With the seam elsewhere it opens, and the flat mode opens both.
+#[test]
+fn a_seam_that_slides_past_a_corner_of_a_narrowing_mouth_refuses() {
+    let (tol, t, h) = (Tol::witness(), 0.1, 2.0);
+    for (seam, opens_there) in [(36.45, false), (0.0, true)] {
+        let bar = sweep::test_support::crossed_run::rod_of_arcs(1.0, (0.0, h), 2, seam, tol);
+        // Below `y + z = h + 0.6`.
+        let half = core::f64::consts::FRAC_PI_4;
+        let at = [0.0, 0.6 - 3.0, h - 3.0];
+        let pose = Pose::turn("chamfer", [1.0, 0.0, 0.0], -half, at);
+        let reach = 3.0 * 2.0_f64.sqrt();
+        let under = posed_box(
+            "below",
+            [(-9.0, 9.0), (-9.0, 9.0), (-9.0, reach)],
+            &pose,
+            tol,
+        );
+        let cut = topo::intersect(&finished("the bar", bar, tol), &under, tol).expect("the cut");
+        let body = Body::clone(&cut.body().expect("one body").body);
+        let body = finished("the bar", body, tol);
+        let end = facing(&body, Vec3::unit_z());
+        let made = open(&body, &[end], t, OpeningMode::Flat).expect("the flat rim");
+        let mesh = mesh::tessellate(&made.body, 1e-3, tol).expect("the flat rim meshes");
+        assert_eq!(mesh::validate::check_mesh(&mesh), Ok(()));
+        if opens_there {
+            // The hollow is the bar of 0.9 over the floor and under the moved
+            // chamfer, and what is over the chamfer's end, which runs at 45°
+            // from the edge down to the foot.
+            let (r, foot) = (1.0 - t, 0.6 - t * half.sin());
+            let height = |y: f64| {
+                let chamfer = h + 0.6 - t * 2.0_f64.sqrt() - y;
+                let over = (0.6 - y).max(0.0);
+                (if y > foot { chamfer + over } else { h }) - t
+            };
+            // `y = 0.9·sin a` takes the root off the hollow's ends.
+            let slice = |a: f64| 2.0 * (r * a.cos()).powi(2) * height(r * a.sin());
+            let stops = [-r, foot, 0.6, r].map(|y| (y / r).asin());
+            let hollow = stops.windows(2).map(|w| integral(slice, w[0], w[1])).sum();
+            opens("the seam elsewhere", &body, &[end], t, hollow);
+        } else {
+            refuses("the slid seam", &body, &[end], t, SquareEndBar::Slid);
+        }
+    }
+}
+
 /// **A tray no deeper than two walls, with one edge of its mouth rounded**:
 /// the end along the round would reach under the floor's inner side, which is
 /// not built. Deeper, it opens.
