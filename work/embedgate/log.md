@@ -3639,3 +3639,5 @@ Since main asks an edge's rest at `f64` (PR 10220), bodies that finish on the ga
 2026-12-29 11:03Z **The drum joined with a ring: the verdict turns on the order a face lists its edges in.** Same body, 12 orders: 5 embed, 7 are refused, the stored one among them; the order is `EdgeKey`'s, so an upstream edit that renumbers edges can move it, as PR 11156 did. The JUNCTION lane looks for the reader that takes the first of two edges; P1 row to be filed.
 
 2026-12-29 11:04Z **PR 12100 loses nothing on the slab bodies**: plain main (8f40a367d4a, clean build) refuses the same pairs. The count was doubled: 18 pairs on 8 bodies, and 43 over the three tests, not 86. Its merge waits for the hosted run and its slow embedding rows alone.
+
+2026-12-29 11:05Z **PR 12089 is settled**: its slow rows' 28 reds are red on main 2af3eb494f without it, message for message; nothing lost, nothing wrongly embedded. **The slab test, reconciled**: asked whole, main (1d9d98c769) refuses its three 20-face bodies and embeds the 8-face three, at each ε.
