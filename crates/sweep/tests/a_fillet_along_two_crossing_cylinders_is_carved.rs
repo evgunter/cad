@@ -685,15 +685,21 @@ fn a_rim_is_filleted_wherever_its_walls_seams_are() {
 /// of them touches the wall on the seam's own piece.
 #[test]
 fn a_seam_beside_the_rims_side_starts_the_slit_on_itself() {
-    let beside = |y: f64| (y / BRANCH).acos();
+    // Short of the side by this much, and by enough that the union still
+    // reads the seam as crossing the rim there.
+    let short = |by: f64| {
+        let by = by.max(100.0 * tol().eps());
+        ((BRANCH - by) / BRANCH).acos()
+    };
+    let (near, nearer) = (short(1e-6), short(1e-7));
     for (wide, narrow, ball) in [
-        (beside(0.005999), 1.25, 0.001),
-        (beside(0.005999), 1.25, 0.002),
-        (beside(0.0059999), 1.25, 0.003),
+        (near, 1.25, 0.001),
+        (near, 1.25, 0.002),
+        (nearer, 1.25, 0.003),
         // Both walls' seams at the one vertex, so that the slit can only
         // start where the pipe's comes back, as close to the rim's side.
-        (beside(0.005999), beside(0.005999), 0.001),
-        (beside(0.0059999), beside(0.0059999), 0.003),
+        (near, near, 0.001),
+        (nearer, nearer, 0.003),
     ] {
         let what = format!("the seams at {wide} and {narrow}, a ball of {ball}");
         assert_seams_carry(&what, &seamed(false, wide, narrow), ball);

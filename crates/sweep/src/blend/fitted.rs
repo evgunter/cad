@@ -524,9 +524,9 @@ fn described<T: Decide + Bounds + topo::AtRestPolicy>(
         // The half-plane holds other centres: one at a drill's other mouth,
         // whose foot is on the same seam, which the growth's sections tell;
         // and one at another crossing of the same edge, whose foot is on
-        // another piece, which the foot tells. A wrong one costs this start,
-        // and is never a wrong body: its trims miss the seams
-        // ([`crossing`]). No body is known that either reading alone turns.
+        // another piece, which the foot tells. They save a fit: the trims of
+        // a wrong centre miss the seams ([`crossing`]), or the finish
+        // refuses the body. No body is known that turns on either.
         if !in_a_section(run, centre) {
             continue;
         }
