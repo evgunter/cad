@@ -78,7 +78,7 @@ mod walk;
 mod whole;
 
 pub use apart::PartsUnread;
-pub use beside::{BesideRead, apart_past_ends, parts_that_run_on};
+pub use beside::{BesideRead, apart_past_ends, least_run, parts_that_run_on};
 pub use kind::{Flank, MeetingKind, Parting};
 pub use on_surface::OnSurfaceRead;
 pub use plane::{InOnePlane, PlanePairRefusal, SketchSpan, SketchSpanRefusal, SpanRegion};
