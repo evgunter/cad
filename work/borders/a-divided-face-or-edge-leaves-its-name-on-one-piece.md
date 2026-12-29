@@ -41,21 +41,22 @@ Since PR 10961 a cut that is *inserted* upstream does what one moved by a value
 did before: it used to rename the parent, so that the selection refused. The
 cure closes both of those rows with this one.
 
-**Shapes that were read in the code and not run**, each to be a red test
-first, and struck here if it is not real:
+**Run on main `8f7041e281d`**, each a test in
+`crates/editor-core/tests/a_divided_thing_leaves_its_name.rs`. Each edit moves
+one body by its values, and each test is red: the name of the whole is on the
+part given here.
 
-- *A set of flush edges.* Unite `[0,4]x[0,4]x[0,1]` and `[4,8]x[0,4]x[0,1]`,
-  select the edge y = 0, z = 1, then add `[5,6]x[-1,1]x[0,2]` to the list
-  (`emit_union::group_member_edges`: `Along::Set` is always `Lone::Whole`; and
-  `emit_topo`'s `joined_sets`). Expected: x 0..5.
-- *A seam that runs partly along a member edge*, divided inside that part. One
-  piece is named for the member edge, so grouping seams with seams misses it.
-- *A face piece along a partly merged wall*: `Merged{a, b}` on one piece, `b` on
-  the other.
-- *A split's `Keeps`.* A prong keeps {left, top, right, the rim of a hole inside
-  it}. The hole is slid until it cuts off the corner between the right edge and
-  the cutting plane: the large part still keeps all four. It takes a second
-  prong in that half.
+| shape | whole | takes |
+|---|---|---|
+| a face piece told by the two walls of one L-shaped slot | x 0..4 | x 2..4 |
+| a face piece along a partly merged wall | x 0..12 | x 2..12 |
+| a seam along a partly merged wall | y 0..4 | y 0..1.5 |
+| a set of flush edges (`Along::Set` is always `Lone::Whole`) | x 0..8 | x 0..5 |
+| a seam that runs partly along a member's edge, divided inside that part | z 0..8 | z 2..8 |
+| a split's `Keeps`: a hole slid until it cuts off a corner of a prong | the prong | its large part |
+
+**Read in the code and not run**, to be a red test or struck:
+
 - *A holder that meets no divider* (`name_held_faces`). It has no wall whose
   ends could be stated, so the means does not reach it. Probe whether a
   selection can.

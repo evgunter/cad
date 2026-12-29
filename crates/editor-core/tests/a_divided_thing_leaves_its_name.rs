@@ -1,0 +1,368 @@
+//! **What a name cites bare, its entity has alone** (`names/README.md`, N2):
+//! an edit divides a thing that is selected, and no part of it may have the
+//! name that the whole had. Each edit here moves one body by its values, so that
+//! nothing is renamed below.
+
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+use crate::fixture::{desc, ends, face_vertices, insert, len, out, point, run};
+use crate::resolve_group_membership::{Placed, moved};
+use editor_core::names::{EntityKey, Entry};
+use editor_core::{
+    Bodies, Evaluation, LoopProgram, Node, ProfileDoc, ProfileProgram, RecipeNodeId, SplitHalf,
+    StableName, VarId,
+};
+use geom_core::Tol;
+
+type Box3 = [(f64, f64); 3];
+
+fn named(label: &str) -> ProfileDoc {
+    ProfileDoc::empty_derived(label, Tol::witness())
+}
+
+fn extruded(
+    doc: ProfileDoc,
+    profile: ProfileProgram<editor_core::Formula>,
+    dz: f64,
+) -> (ProfileDoc, RecipeNodeId) {
+    let (doc, p) = insert(doc, Node::Profile(profile));
+    insert(
+        doc,
+        Node::Extrude {
+            profile: p.into(),
+            distance: len(dz),
+            slide: editor_core::straight(),
+        },
+    )
+}
+
+/// A block about its own origin's corner, stood at `at` against `root`.
+fn block(doc: ProfileDoc, root: RecipeNodeId, [x, y, z]: Box3) -> (ProfileDoc, Placed) {
+    let (dx, dy) = (x.1 - x.0, y.1 - y.0);
+    let profile = desc(vec![vec![(0.0, 0.0), (dx, 0.0), (dx, dy), (0.0, dy)]]);
+    let (doc, body) = extruded(doc, profile, z.1 - z.0);
+    stood(doc, root, body, [x.0, y.0, z.0])
+}
+
+fn stood(
+    doc: ProfileDoc,
+    target: RecipeNodeId,
+    body: RecipeNodeId,
+    at: [f64; 3],
+) -> (ProfileDoc, Placed) {
+    let (doc, placement) = crate::fixture::slid(doc, target, body, at);
+    (
+        doc,
+        Placed {
+            placement,
+            target,
+            body,
+            at,
+        },
+    )
+}
+
+/// A disc about its own origin.
+fn disc(radius: f64) -> ProfileProgram<editor_core::Formula> {
+    ProfileProgram {
+        loops: vec![LoopProgram::circle(0.0, 0.0, radius).unwrap().into()],
+        ids: Vec::new(),
+        on: None,
+    }
+}
+
+/// The extent of each entity that `name` is on in the body at `read`.
+fn holds(ev: &Evaluation<f64>, read: VarId, name: &StableName) -> Vec<Box3> {
+    match ev.table(read).expect("a table").lookup(name) {
+        None => Vec::new(),
+        Some(Entry::Unique(e)) => vec![extent(ev, read, e.key)],
+        Some(Entry::Tied(es)) => es.iter().map(|e| extent(ev, read, e.key)).collect(),
+    }
+}
+
+fn extent(ev: &Evaluation<f64>, read: VarId, of: EntityKey) -> Box3 {
+    let body = &crate::fixture::in_space(ev.read_body(read, 0).unwrap().unwrap());
+    let vertices: Vec<_> = match of {
+        EntityKey::Edge(e) => ends(body, e).to_vec(),
+        EntityKey::Face(f) => face_vertices(body, f).into_iter().collect(),
+        EntityKey::Vertex(v) => vec![v],
+        EntityKey::Body => unreachable!("no body is asked for"),
+    };
+    let points: Vec<[f64; 3]> = vertices
+        .iter()
+        .map(|&v| point(body, v).to_array())
+        .collect();
+    [0, 1, 2].map(|i| {
+        let along = || points.iter().map(move |p| p[i]);
+        (
+            along().fold(f64::MAX, f64::min),
+            along().fold(f64::MIN, f64::max),
+        )
+    })
+}
+
+fn near(a: &Box3, b: &Box3) -> bool {
+    a.iter()
+        .zip(b)
+        .all(|(a, b)| (a.0 - b.0).abs() < 1e-6 && (a.1 - b.1).abs() < 1e-6)
+}
+
+/// The one name of the edge at `read`, or face, over `at`.
+fn name_at(ev: &Evaluation<f64>, read: VarId, edge: bool, at: Box3) -> StableName {
+    let found: Vec<StableName> = ev
+        .table(read)
+        .expect("a table")
+        .iter()
+        .filter(|(_, entry)| {
+            let Entry::Unique(e) = entry else {
+                return false;
+            };
+            let asked = match e.key {
+                EntityKey::Edge(_) => edge,
+                EntityKey::Face(_) => !edge,
+                EntityKey::Vertex(_) | EntityKey::Body => false,
+            };
+            asked && near(&extent(ev, read, e.key), &at)
+        })
+        .map(|(name, _)| name.clone())
+        .collect();
+    assert_eq!(found.len(), 1, "one entity over {at:?}");
+    found[0].clone()
+}
+
+/// **`what`, selected over `whole`, is on nothing once `mover` has gone `by` and
+/// divided it into `parts`.**
+fn leaves(
+    what: &str,
+    (doc, read, mover): (ProfileDoc, VarId, Placed),
+    by: [f64; 3],
+    edge: bool,
+    whole: Box3,
+    parts: [Box3; 2],
+) {
+    let before = run(&doc, &Default::default());
+    let name = name_at(&before, read, edge, whole);
+    let after = run(&moved(doc, &mover, by), &Default::default());
+    for part in parts {
+        name_at(&after, read, edge, part);
+    }
+    let on = holds(&after, read, &name);
+    assert!(
+        on.is_empty(),
+        "{what}: the name of the whole {whole:?} is on {on:?}"
+    );
+}
+
+/// The one body of `node`.
+fn of_one(doc: ProfileDoc, node: RecipeNodeId, mover: Placed) -> (ProfileDoc, VarId, Placed) {
+    let read = out(&doc, node);
+    (doc, read, mover)
+}
+
+/// A straight run along x, at one y and z.
+fn along_x(x: (f64, f64), y: f64, z: f64) -> Box3 {
+    [x, (y, y), (z, z)]
+}
+
+/// Two flush blocks have one edge along their fronts, named for the set of the
+/// two. A third comes to stand across the second's.
+#[test]
+fn a_set_of_flush_edges() {
+    let doc = named("a set of flush edges");
+    let square = vec![(0.0, 0.0), (4.0, 0.0), (4.0, 4.0), (0.0, 4.0)];
+    let (doc, a) = extruded(doc, desc(vec![square]), 1.0);
+    let (doc, b) = block(doc, a, [(4.0, 8.0), (0.0, 4.0), (0.0, 1.0)]);
+    let (doc, c) = block(doc, a, [(5.0, 6.0), (1.0, 3.0), (0.5, 2.0)]);
+    let members = vec![a.into(), b.placement.into(), c.placement.into()];
+    let (doc, u) = insert(
+        doc,
+        Node::Union {
+            members: Bodies::spelled(members),
+        },
+    );
+    leaves(
+        "a set of flush edges",
+        of_one(doc, u, c),
+        [0.0, -2.0, 0.0],
+        true,
+        along_x((0.0, 8.0), 0.0, 1.0),
+        [along_x((0.0, 5.0), 0.0, 1.0), along_x((6.0, 8.0), 0.0, 1.0)],
+    );
+}
+
+/// The seam of a step's wall on a slab runs up z. For z in 0..3 a third member has
+/// both the floor and the wall there, so the seam runs along its edge. A block hidden
+/// in the step comes out across the seam in that stretch.
+#[test]
+fn a_seam_partly_along_a_members_edge() {
+    let doc = named("a seam partly along a member's edge");
+    let slab = vec![(0.0, 0.0), (4.0, 0.0), (4.0, 1.0), (0.0, 1.0)];
+    let (doc, a) = extruded(doc, desc(vec![slab]), 8.0);
+    let (doc, p) = block(doc, a, [(2.0, 4.0), (0.5, 2.0), (0.0, 8.0)]);
+    let ell = vec![
+        (1.0, 0.25),
+        (3.0, 0.25),
+        (3.0, 2.0),
+        (2.0, 2.0),
+        (2.0, 1.0),
+        (1.0, 1.0),
+    ];
+    let (doc, q) = extruded(doc, desc(vec![ell]), 3.0);
+    let (doc, q) = stood(doc, a, q, [0.0; 3]);
+    let (doc, r) = block(doc, a, [(2.5, 3.5), (0.75, 1.75), (1.0, 2.0)]);
+    let members = [a, p.placement, q.placement, r.placement]
+        .map(Into::into)
+        .to_vec();
+    let (doc, u) = insert(
+        doc,
+        Node::Union {
+            members: Bodies::spelled(members),
+        },
+    );
+    let up = |z| [(2.0, 2.0), (1.0, 1.0), z];
+    leaves(
+        "a seam partly along a member's edge",
+        of_one(doc, u, r),
+        [-1.0, 0.0, 0.0],
+        true,
+        up((0.0, 8.0)),
+        [up((0.0, 1.0)), up((2.0, 8.0))],
+    );
+}
+
+/// `from` cut by `tool`.
+fn cut(doc: ProfileDoc, from: RecipeNodeId, tool: RecipeNodeId) -> (ProfileDoc, RecipeNodeId) {
+    insert(
+        doc,
+        Node::Subtract {
+            from: from.into(),
+            tool: tool.into(),
+        },
+    )
+}
+
+/// A plate 12 by 4 by 1, and the plate with a shallow notch in its front, for
+/// x in 1..2, that [`land_divided`] deepens.
+fn notched_plate(label: &str) -> (ProfileDoc, RecipeNodeId, RecipeNodeId, Placed) {
+    let plate = vec![(0.0, 0.0), (12.0, 0.0), (12.0, 4.0), (0.0, 4.0)];
+    let (doc, a) = extruded(named(label), desc(vec![plate]), 1.0);
+    let (doc, n) = block(doc, a, [(1.0, 2.0), (-2.5, 0.7), (-0.5, 1.5)]);
+    let (doc, notched) = cut(doc, a, n.placement);
+    (doc, a, notched, n)
+}
+
+/// The front land of the plate, `x` in `0..end`, is divided by the notch.
+fn land_divided(what: &str, (doc, node, notch): (ProfileDoc, RecipeNodeId, Placed), end: f64) {
+    let land = |x| [x, (0.0, 2.0), (1.0, 1.0)];
+    leaves(
+        what,
+        of_one(doc, node, notch),
+        [0.0, 1.5, 0.0],
+        false,
+        land((0.0, end)),
+        [land((0.0, 1.0)), land((2.0, end))],
+    );
+}
+
+/// An L-shaped slot, one tool, cuts the land off the plate, so two of its walls
+/// tell the land.
+#[test]
+fn a_face_piece_told_by_two_walls() {
+    let (doc, a, notched, n) = notched_plate("a face piece told by two walls");
+    let ell = vec![
+        (-1.0, 2.0),
+        (4.0, 2.0),
+        (4.0, -1.0),
+        (4.5, -1.0),
+        (4.5, 2.5),
+        (-1.0, 2.5),
+    ];
+    let (doc, slot) = extruded(doc, desc(vec![ell]), 2.0);
+    let (doc, slot) = stood(doc, a, slot, [0.0, 0.0, -0.5]);
+    let (doc, end) = cut(doc, notched, slot.placement);
+    land_divided("a face piece told by two walls", (doc, end, n), 4.0);
+}
+
+/// A slot right across the plate cuts the land off, and a pocket cut before it
+/// has a wall in the plane of the slot's, for x in 6..7.
+#[test]
+fn a_face_piece_along_a_partly_merged_wall() {
+    let (doc, a, notched, n) = notched_plate("a face piece along a partly merged wall");
+    let (doc, pocket) = block(doc, a, [(6.0, 7.0), (2.0, 2.3), (-0.5, 1.5)]);
+    let (doc, pocketed) = cut(doc, notched, pocket.placement);
+    let (doc, slot) = block(doc, a, [(-1.0, 13.0), (2.0, 2.5), (-0.5, 1.5)]);
+    let (doc, end) = cut(doc, pocketed, slot.placement);
+    land_divided(
+        "a face piece along a partly merged wall",
+        (doc, end, n),
+        12.0,
+    );
+}
+
+/// Two cuts whose left walls lie in the plane x = 7 end a plate, the first for y
+/// in 0..1 alone, and the bore of a hole comes to stand across the edge there.
+#[test]
+fn a_seam_along_a_partly_merged_wall() {
+    let plate = vec![(0.0, 0.0), (12.0, 0.0), (12.0, 4.0), (0.0, 4.0)];
+    let doc = named("a seam along a partly merged wall");
+    let (doc, a) = extruded(doc, desc(vec![plate]), 1.0);
+    let (doc, bore) = extruded(doc, disc(1.0), 2.0);
+    let (doc, bore) = stood(doc, a, bore, [3.0, 2.0, -0.5]);
+    let (doc, bored) = cut(doc, a, bore.placement);
+    let (doc, first) = block(doc, a, [(7.0, 13.0), (-1.0, 1.0), (-0.5, 1.5)]);
+    let (doc, stepped) = cut(doc, bored, first.placement);
+    let (doc, second) = block(doc, a, [(7.0, 13.0), (-1.0, 5.0), (-0.5, 1.5)]);
+    let (doc, end) = cut(doc, stepped, second.placement);
+    let top = |y| [(7.0, 7.0), y, (1.0, 1.0)];
+    leaves(
+        "a seam along a partly merged wall",
+        of_one(doc, end, bore),
+        [4.0, 0.5, 0.0],
+        true,
+        top((0.0, 4.0)),
+        [top((0.0, 1.5)), top((3.5, 4.0))],
+    );
+}
+
+/// A comb of two prongs is split across them, and one prong has a round notch in
+/// its right side, which slides until it cuts off the corner between the prong's right side and
+/// the cutting plane. The large part still has a stretch of all that the prong had.
+#[test]
+fn a_splits_piece_that_keeps_all_it_had() {
+    let doc = named("a split's keeps");
+    let comb = vec![
+        (0.0, 0.0),
+        (10.0, 0.0),
+        (10.0, 8.0),
+        (6.0, 8.0),
+        (6.0, 2.0),
+        (4.0, 2.0),
+        (4.0, 8.0),
+        (0.0, 8.0),
+    ];
+    let (doc, plate) = extruded(doc, desc(vec![comb]), 1.0);
+    let (doc, bore) = extruded(doc, disc(1.0), 2.0);
+    let (doc, bore) = stood(doc, plate, bore, [3.2, 5.8, -0.5]);
+    let (doc, bored) = cut(doc, plate, bore.placement);
+    let tool = crate::fixture::plane_on(&doc, bored, [0.0, 3.0, 0.0], [0.0, 1.0, 0.0]);
+    let (doc, split) = insert(
+        doc,
+        Node::Split {
+            target: editor_core::Operand::output(bored, 0).into(),
+            tool,
+        },
+    );
+    let prong = |x, y| [x, y, (1.0, 1.0)];
+    leaves(
+        "a split's keeps",
+        (
+            doc.clone(),
+            doc.output(split, SplitHalf::Above.port()).unwrap(),
+            bore,
+        ),
+        [0.0, -2.0, 0.0],
+        false,
+        prong((0.0, 4.0), (3.0, 8.0)),
+        [prong((0.0, 4.0), (3.0, 8.0)), prong((3.8, 4.0), (3.0, 3.2))],
+    );
+}
