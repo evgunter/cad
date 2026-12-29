@@ -5955,11 +5955,10 @@ fn a_tangent_meeting_undecided_one_way_refuses_by_its_name() {
 /// where they lie beside each other and not where one lies over the other**,
 /// at radii 1 and 1, 0.3 and 3, 1 and 100, and 1 and 0.5. The drums' two faces in
 /// `z = 1` touch at a point inside both rims. Beside each other they bend
-/// apart there, and the cylinder one rim sweeps parts them
-/// (`injective::rim_cylinder_read`), held to the meeting's two ties. Over each
+/// apart there, and a surface between the two rims parts them
+/// (`injective::rims_parted`), held to the meeting's two ties. Over each
 /// other the rims part as decidedly, and the faces overlap: refused at the
-/// touch, at once. Red if the tie is lost, or the cylinder's reading is not held
-/// to it.
+/// touch, at once. Red if the tie is lost, or the reading is not held to it.
 #[test]
 fn two_tangent_rims_of_one_plane_tie_and_part_the_faces_beside_each_other() {
     for (low, r, phi, beside) in [

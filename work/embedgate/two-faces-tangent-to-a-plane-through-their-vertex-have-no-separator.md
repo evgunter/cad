@@ -28,3 +28,5 @@ The poses with one-segment rims build. **Both tests stay red**, for their poses 
 ## Read 2026-12-28
 
 The unions of a boss over a hole "tangent inside", asked on 384 poses at 1e-9: at `7f8c3d78cae`, 96 were refused, all with two-arc rims. With PR 10468 merged into that commit, all 384 are embedded. PR 10468 is on the gate since `9346748cdd1`. Not run here: the same poses at the other two ε, and the drums.
+
+**2026-12-29.** `rim_cylinder_read` is gone. A surface between the two rims reads the same pairs and the ones with an ellipse or a line (`rims_parted`).

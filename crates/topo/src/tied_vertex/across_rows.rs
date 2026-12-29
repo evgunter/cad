@@ -1759,7 +1759,7 @@ fn a_disc_is_embedded_inside_the_rim_it_touches_and_nowhere_else() {
 /// one bend the gap is that much smaller than the arc beside it, so cells that
 /// have to be clear of each other by distance number tens of thousands. Red if
 /// the bend is read off the cell's box alone (`Trig::about_axis`), or a
-/// pair off the vertex is not read against the cylinder
+/// pair off the vertex is not read against the surface between the rims
 /// (`injective::beyond_a_rim`).
 #[test]
 fn a_disc_a_little_narrower_than_its_hole_costs_the_walk_no_more() {

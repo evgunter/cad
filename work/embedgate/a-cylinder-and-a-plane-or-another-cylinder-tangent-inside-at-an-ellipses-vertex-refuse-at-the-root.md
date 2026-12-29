@@ -24,3 +24,9 @@ Its sibling `ellipse_rims_tangent_outside_build_every_op` refuses on cylinder pa
 ## Next
 
 Print, for the first pair, each face's reading at the vertex, the ties tier 3 kept there, and what each separator tried answers.
+
+## Traced (2026-12-29)
+
+The test fails at its first refusal, so it shows one pose at a time. Its unions with one-segment rims, 16 of the 20, are two plane faces of one plane whose ellipse rims touch at the vertex. They build once those are read off a surface between the two rims (`injective::rims_parted`), at 1e-9, 1e-6 and 1.37e-12.
+
+The first of the four with two-arc rims refuses still, here and in `ellipse_rims_tangent_outside_build_every_op`. At 1e-9 the plane pairs there part within the first cells. What is asked down to cells of 6e-6 and under is cylinder against cylinder alone: a half of the boss's wall and a half of the hole's, each face a corner of its ellipse and a ruling at the vertex, the two ellipses tied once. Each is presented by its corner's quadrant and not by its rim. That is the shape PR 12038 reads on main (`injective::tied_rims`), which is not on the gate. That it frees these four is expected and not run.

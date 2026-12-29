@@ -797,9 +797,13 @@ of both faces:
     the faces. That their materials lie on opposite sides is the gate's
     reading, and that they stay apart is the question's.
   - *Two rims of one plane* that are tangent tie too. No surface of either
-    face parts the two faces there. Where one rim is a circle and the
-    faces lie on the two sides of the cylinder that it sweeps along its
-    axis, that cylinder is tried, held to the ties.
+    face parts the two faces there. A surface between the two rims does:
+    square to the plane, through the touch along the tie's ray, and bent
+    halfway between the rims, a cylinder or, where that is too flat to be
+    read, a plane. The tie only chooses it. Both faces are read off the one
+    surface, to opposite sides, held to the ties. It is read where each rim
+    is a line or a conic that runs on through the touch and no other edge of
+    the face ends there.
 
 - **Two faces that touch along a straight line** inside both part beside
   that line. No edge is minted on it.
@@ -911,9 +915,9 @@ it.
   read so, and elsewhere by its size, which is no less.
 - The error of the shared vertex or edge itself is held within ε
   separately. Two readings hold it, or a rim's, together with the depth in
-  one ε: a corner cut in two at the vertex, and a face against the cylinder
-  that the other's rim sweeps (`one_epsilon` in `src/injective.rs`, which
-  says of each reading what it concedes).
+  one ε: a corner cut in two at the vertex, and two faces of touching rims,
+  whose two places and two depths are one sum (`one_epsilon` in
+  `src/injective.rs`, which says of each reading what it concedes).
 - Orders one and two are read. *Not yet*: a contact of order three
   (`work/embedcorner/a-face-tangent-to-anothers-edge-at-a-vertex-is-no-tied-pair.md`).
 
