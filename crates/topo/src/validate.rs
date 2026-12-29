@@ -4065,6 +4065,24 @@ fn self_meeting_end(why: &crate::SelfMeetingUnread) -> geom_brep::recourse::End<
     }
 }
 
+/// [`self_meeting_end`] at a door that moved the edge: the door's own
+/// `lever`, and, of a decision in the band, the tolerance its margin sizes,
+/// as the door ends one of two edges
+/// ([`crate::ReplaceFaceError::Escalated`]).
+pub(crate) fn moved_onto_itself_end(
+    why: &crate::SelfMeetingUnread,
+    lever: &str,
+) -> geom_brep::recourse::End<'static> {
+    use crate::SelfMeetingUnread as Why;
+    let (words, standing) = match why {
+        Why::Escalated(source) => (source.ending(lever), Refusal::Margin(*source)),
+        Why::Unread(_) | Why::NoParts(_) | Why::Tied(_) | Why::Unsided => {
+            (format!("Recourse: {lever}"), Refusal::InBand)
+        }
+    };
+    geom_brep::recourse::End::Text(words.into(), Ok(standing))
+}
+
 /// The ending of a reading of two edges' meetings that did not finish.
 pub(crate) fn meeting_end(
     why: geom_brep::curve_pair::MeetUnread,
@@ -5726,6 +5744,25 @@ fn classify_contact_lane(
     }
 }
 
+/// Why whether a boundary meets itself is left open, in words that follow
+/// "whether …".
+pub(crate) fn self_meeting_words(why: &crate::SelfMeetingUnread) -> Cow<'static, str> {
+    use crate::SelfMeetingUnread as Why;
+    match why {
+        Why::Escalated(_) => geom_core::undecided!().into(),
+        Why::Unread(why) => format!(" could not be decided: {}", meeting_words(*why)).into(),
+        Why::NoParts(why) => format!(
+            " could not be decided along one of its edges: {}",
+            why.sentence()
+        )
+        .into(),
+        Why::Tied(_) => " is not decided where two of its parts leave a point along one \
+                         direction, by how they curve apart there"
+            .into(),
+        Why::Unsided => " could not be read where two of its parts meet".into(),
+    }
+}
+
 /// [`CensusUnsupportedCause::Meeting`]'s words: the meeting reading,
 /// and the reason's own sentence: a pose it has no closed form for, or
 /// what kept it from settling.
@@ -6488,23 +6525,7 @@ impl ValidationError {
             Self::LoopSelfMeetingUndecided { why, .. } => write!(
                 f,
                 "whether a face's boundary crosses itself{}{}",
-                match why {
-                    crate::SelfMeetingUnread::Escalated(_) => {
-                        Cow::Borrowed(geom_core::undecided!())
-                    }
-                    crate::SelfMeetingUnread::Unread(why) =>
-                        Cow::Owned(format!(" could not be decided: {}", meeting_words(*why))),
-                    crate::SelfMeetingUnread::NoParts(why) => Cow::Owned(format!(
-                        " could not be decided along one of its edges: {}",
-                        why.sentence()
-                    )),
-                    crate::SelfMeetingUnread::Tied(_) => Cow::Borrowed(
-                        " is not decided where two of its parts leave a point along one \
-                         direction, by how they curve apart there"
-                    ),
-                    crate::SelfMeetingUnread::Unsided =>
-                        Cow::Borrowed(" could not be read where two of its parts meet"),
-                },
+                self_meeting_words(why),
                 tail(&self_meeting_end(why).render(door))
             ),
             Self::TiedVertexUnread { cause, .. } => match cause {
@@ -20992,7 +21013,7 @@ mod tests {
         for moved in [&[0][..], &[3], &[0, 3]] {
             let read = own_contact(&outline, None, moved);
             assert!(
-                matches!(read, Some(crate::edges_apart::HowEdgesMeet::Meet)),
+                matches!(read, Some(crate::edges_apart::HowEdgesMeet::Meet(_))),
                 "{moved:?}: {read:?}"
             );
         }
@@ -21007,7 +21028,7 @@ mod tests {
         let outline = [(0.0, 0.0), (4.0, 0.0), (2.0, 0.0), (2.0, 3.0), (0.0, 3.0)];
         let read = own_contact(&outline, None, &[1]);
         assert!(
-            matches!(read, Some(crate::edges_apart::HowEdgesMeet::Meet)),
+            matches!(read, Some(crate::edges_apart::HowEdgesMeet::Meet(_))),
             "{read:?}"
         );
     }
@@ -21019,7 +21040,7 @@ mod tests {
         let outline = [(0.0, 0.0), (4.0, 0.0), (4.0, 1.0), (0.0, 1.0)];
         let dips = own_contact(&outline, Some((2, (2.0, 1.2))), &[2]);
         assert!(
-            matches!(dips, Some(crate::edges_apart::HowEdgesMeet::Meet)),
+            matches!(dips, Some(crate::edges_apart::HowEdgesMeet::Meet(_))),
             "{dips:?}"
         );
         let bulges = own_contact(&outline, Some((2, (2.0, 0.8))), &[2]);
