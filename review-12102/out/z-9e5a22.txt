@@ -1,0 +1,10 @@
+== 0
+TRACE wider first=Some(0.015862992492645705) again=Ok(Some(Some(0.018554896221829716)))
+TRACE again not whole: ball=Some(0.0208388435162292) forward=Some(false) period=None
+TRACE wider first=Some(0.019116379887484374) again=Ok(None)
+Through deg=13.247 r=2.9054 off=6.5854 n=(2,1) sh=2.8301 sr=0.7654 t=0.1961 s=1 tilt=(0.00,0.00) c4 keep0.193 | REFUSED MovedEdgeOffRegion | 14s
+== 13
+TRACE wider first=Some(0.015862992492645705) again=Ok(Some(Some(0.018554896221829716)))
+TRACE again not whole: ball=Some(0.0208388435162292) forward=Some(false) period=None
+TRACE wider first=Some(0.019116379887484374) again=Ok(None)
+Through deg=13.247 r=2.9054 off=6.5854 n=(2,1) sh=2.8301 sr=0.7654 t=0.1961 s=1 tilt=(0.00,0.00) c4 keep0.193 | REFUSED MovedEdgeOffRegion | 9s

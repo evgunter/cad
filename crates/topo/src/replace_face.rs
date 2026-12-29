@@ -2593,6 +2593,16 @@ fn chart_slots<T: Real>(charts: &[MovedChart<'_, T>]) -> ChartSlots {
     slots
 }
 
+/// Review instrumentation: which mutant runs.
+pub(crate) fn mutant() -> u32 {
+    static M: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
+    *M.get_or_init(|| std::env::var("MUT").ok().and_then(|v| v.parse().ok()).unwrap_or(0))
+}
+pub(crate) fn trace() -> bool {
+    static M: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *M.get_or_init(|| std::env::var("TRACE").is_ok())
+}
+
 /// The surface `key` names, as the operation leaves it.
 fn as_moved<'s, T: Real>(
     body: &'s Body<T>,
@@ -6457,6 +6467,9 @@ pub(crate) fn corners_in_order<T: Decide>(
     band: Band,
 ) -> Result<(), ReplaceFaceError<T>> {
     let (start, end) = crate::query::edge_ends(body, edge);
+    if trace() && !runs_forward(carrier, (t0, t1), start == end, band)? {
+        eprintln!("TRACE notforward closed={} period={:?} t=({t0:?},{t1:?})", start == end, carrier.period().map(|p| p.length()));
+    }
     if runs_forward(carrier, (t0, t1), start == end, band)? {
         return Ok(());
     }
@@ -6569,7 +6582,9 @@ fn on_loop<'s, T: Decide>(
         .collect();
     // Every arc of the loop is gathered where there is one to a corner.
     let whole = arcs.len() + 1 == corners.len() && landed.len() + 2 == corners.len();
-    let middles = if whole && !landed.is_empty() {
+    let landed = if mutant() == 1 { Vec::new() } else { landed };
+    let three = whole && !landed.is_empty();
+    let middles = if three && !trace() {
         None
     } else {
         Some(Middles {
@@ -6634,12 +6649,24 @@ fn on_its_turn<T: geom::StoresFoot>(
         let foot = turn.near(foot, middle);
         Ok::<_, ReplaceFaceError<T>>(ahead(t0, foot)? && ahead(foot, end)?)
     };
+    let mut by_order = true;
     for &corner in &on_loop.corners {
-        if has_corner(corner)? {
-            return Ok(());
+        if mutant() != 3 && mutant() != 10 && has_corner(corner)? {
+            if !trace() { return Ok(()); }
+            by_order = false;
         }
     }
-    if let Some(middles) = &on_loop.middles {
+    if trace() && !on_loop.corners.is_empty() {
+        if let Some(middles) = &on_loop.middles {
+            let [a, b] = middles.walls;
+            let most = |over, p| crate::offset_derive::faces_most((&**carrier, over), (a, b), p);
+            let more = |p| most((t0, end), p) - most((end, t0 + turn.length()), p);
+            let own = decide(ReplaceFaceRead::MovedArcSide, Margin::of(more(middles.own)), band).ok() == Some(Sign::Positive);
+            let other = middles.others.iter().any(|&p| decide(ReplaceFaceRead::MovedArcSide, Margin::of(more(p)), band).ok() == Some(Sign::Positive));
+            eprintln!("TRACE rules corners={} order={} facing={} (own {:?})", on_loop.corners.len() + 2, by_order, own && !other, more(middles.own));
+        }
+        if !by_order { return Ok(()); }
+    } else if let Some(middles) = &on_loop.middles {
         let [a, b] = middles.walls;
         let most = |over, p| crate::offset_derive::faces_most((&**carrier, over), (a, b), p);
         let belongs = |p| {
@@ -6650,11 +6677,11 @@ fn on_its_turn<T: geom::StoresFoot>(
                     source: source.erased(),
                 })
         };
-        if !belongs(middles.own)? {
+        if mutant() != 7 && mutant() != 10 && !belongs(middles.own)? {
             return Ok(());
         }
         for &other in &middles.others {
-            if belongs(other)? {
+            if mutant() != 8 && mutant() != 10 && belongs(other)? {
                 return Ok(());
             }
         }
@@ -6901,7 +6928,16 @@ fn end_at_corners<T: Decide + crate::props::AtRestPolicy>(
         }
         let rooted = |v| landing.rooted.contains(&v);
         if plan.ends.is_none() {
-            ended(plan, on_loop)?;
+            // Mutant 13: ends not found on the piece the ball kept are sought again over three times the ball.
+            let ball = plan.read_over.as_ref().map(|b| (b.center(), b.radius()));
+            if let Err(e) = ended(plan, on_loop) {
+                if trace() { eprintln!("TRACE ends refused ball={:?} period={:?} span={:?} err={}", ball.map(|b| b.1), plan.spec.carrier.period().map(|p| p.length()), (plan.spec.param_start, plan.spec.param_end), format!("{e:?}").chars().take(90).collect::<String>()); }
+                let Some((c, rad)) = ball.filter(|_| mutant() == 13) else { return Err(e) };
+                let x = geom_core::Vec3::unit_x() * (rad * T::from_f64(3.0));
+                *plan = planned(plan.edge, &[c + x, c - x])?;
+                if let Some(refused) = plan.refused.take() { return Err(refused); }
+                ended(plan, on_loop)?;
+            }
             let whole = over_a_wider_ball(plan, &planned, |again| ended(again, on_loop), band)?;
             if let Some(again) = whole {
                 *plan = again;
@@ -6921,6 +6957,7 @@ fn end_at_corners<T: Decide + crate::props::AtRestPolicy>(
         )?;
     }
     for plan in plans {
+        if mutant() == 9 { continue; }
         read_over_its_span(plan, band)?;
     }
     Ok(())
@@ -6942,6 +6979,7 @@ fn over_a_wider_ball<T: Decide>(
     ended: impl Fn(&mut EdgePlan<T>) -> Result<(), ReplaceFaceError<T>>,
     band: Band,
 ) -> Result<Option<EdgePlan<T>>, ReplaceFaceError<T>> {
+    if mutant() == 2 { return Ok(None); }
     let Some(points) = its_own_points(plan, band)? else {
         return Ok(None);
     };
@@ -6951,9 +6989,16 @@ fn over_a_wider_ball<T: Decide>(
             return Ok(None);
         }
         ended(&mut again)?;
+        if trace() && !reads_whole(&again, band)? {
+            eprintln!("TRACE again not whole: ball={:?} forward={:?} period={:?}", again.read_over.as_ref().map(|b| b.radius()), runs_forward(&again.spec.carrier, (again.spec.param_start, again.spec.param_end), again.start == again.end, band).ok(), again.spec.carrier.period().map(|p| p.length()));
+        }
         Ok(reads_whole(&again, band)?.then_some(again))
     };
-    match read() {
+    let got = read();
+    if trace() {
+        eprintln!("TRACE wider first={:?} again={:?}", plan.read_over.as_ref().map(|b| b.radius()), got.as_ref().map(|g| g.as_ref().map(|g| g.read_over.as_ref().map(|b| b.radius()))).map_err(|e| format!("{e:?}").chars().take(80).collect::<String>()));
+    }
+    match got {
         Err(ReplaceFaceError::Escalated { source }) if !source.margin.is_invalid() => {
             Err(ReplaceFaceError::Escalated { source })
         }
@@ -7031,6 +7076,13 @@ fn its_own_points<T: Decide>(
     const POINTS: u32 = 8;
     let carrier = &plan.spec.carrier;
     let (t0, t1) = (plan.spec.param_start, plan.spec.param_end);
+    if matches!(mutant(), 12 | 13) && carrier.period().is_none() && !runs_forward(carrier, (t0, t1), plan.start == plan.end, band)? {
+        if let Some(b) = &plan.read_over {
+            let far = b.radius() * T::from_f64(3.0);
+            let x = geom_core::Vec3::unit_x() * far;
+            return Ok(Some(vec![b.center() + x, b.center() - x]));
+        }
+    }
     if reads_whole(plan, band)? || !runs_forward(carrier, (t0, t1), plan.start == plan.end, band)? {
         return Ok(None);
     }

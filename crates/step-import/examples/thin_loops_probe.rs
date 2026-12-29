@@ -120,7 +120,7 @@ impl Pose {
             if a.len() != b.len() || { let (mut a, mut b) = (a.clone(), b.clone()); a.sort(); b.sort(); a != b } { return ("leaves".into(), most) }
             if a != b { return ("pass".into(), most) }
         }
-        (format!("keep{gap:.3}"), most)
+        (format!("keep{:.3}", gap.min(9.0)), most)
     }
 }
 fn cut(s: &str, n: usize) -> String { s.chars().take(n).collect::<String>().replace('\n', " ") }
@@ -131,7 +131,18 @@ fn name(e: &str) -> String {
 }
 fn shelled(p: &Pose, b: &AtRestBody<f64>, tol: Tol) -> String {
     let t = p.t * p.scale * 1e-3;
-    let out = match topo::shell(b, t, tol, geom_core::WorkAllowance::ONE) { Ok(o) => o.body, Err(e) => return format!("REFUSED {}", name(&format!("{e:?}"))) };
+    let out = match topo::shell(b, t, tol, geom_core::WorkAllowance::ONE) { Ok(o) => o.body, Err(e) => {
+        if std::env::var("RAW").is_ok() {
+            println!("RAW {e:?}\nRAW {e}");
+            if let topo::ShellError::Face { error, .. } = &e { if let topo::ReplaceFaceError::MovedCornersPass { edge, .. } = **error {
+                let c = b.stored_curve(edge).unwrap();
+                let (t0, t1) = c.params();
+                println!("RAW edge {:?}", cut(&format!("{:?}", c.carrier()), 60));
+                for i in 0..=8 { println!("RAW   {:?}", c.carrier().eval(t0 + (t1 - t0) * i as f64 / 8.0)); }
+            } }
+        }
+        return format!("REFUSED {}", name(&format!("{e:?}")));
+    } };
     if let Err(e) = topo::validate_geometric(&out, tol) { return format!("INVALID {}", cut(&format!("{e:?}"), 160)); }
     let m = match out.measure(topo::test_support::pinned_resolution::<f64>(tol)) { Ok(m) => m.enclosure, Err(e) => return format!("UNMEASURED {}", cut(&format!("{e:?}"), 100)) };
     let k = (p.scale * 1e-3).powi(3);

@@ -1,0 +1,6 @@
+== 0
+TRACE wider first=Some(0.010760233159278883) again=Err("VertexDisagreement { vertex: VertexKey(10v1), gap: 0.0018696750623188021 }")
+Through deg=13.861 r=2.5704 off=-4.5402 n=(2,2) sh=5.1338 sr=0.0211 t=0.0500 s=1 tilt=(0.00,0.00) c2 keep3.142 | REFUSED MovedEdgeOffRegion | 9s
+== 13
+TRACE wider first=Some(0.010760233159278883) again=Err("VertexDisagreement { vertex: VertexKey(10v1), gap: 0.0018696750623188021 }")
+Through deg=13.861 r=2.5704 off=-4.5402 n=(2,2) sh=5.1338 sr=0.0211 t=0.0500 s=1 tilt=(0.00,0.00) c2 keep3.142 | REFUSED MovedEdgeOffRegion | 5s

@@ -1,0 +1,6 @@
+== 0
+TRACE notforward closed=true period=None t=(0.010793899936131978,0.010793899936131978)
+Blind deg=11.832 r=2.2429 off=-0.5580 n=(1,2) sh=0.4802 sr=2.5004 t=0.4111 s=1 tilt=(0.00,0.00) c1 keep9.000 | REFUSED MovedCornersPass:Seam | 3s
+== 13
+TRACE wider first=Some(0.01400509099308734) again=Ok(Some(Some(0.044835357373289725)))
+Blind deg=11.832 r=2.2429 off=-0.5580 n=(1,2) sh=0.4802 sr=2.5004 t=0.4111 s=1 tilt=(0.00,0.00) c1 keep9.000 | OK -3.8e-12 | 6s

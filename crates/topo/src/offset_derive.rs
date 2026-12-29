@@ -1703,6 +1703,7 @@ pub(crate) fn continuing_at<T: geom::StoresFoot>(
         };
         let back = its_back != old_back;
         let least = faces_most((c.carrier().curve(), c.span()), (a, b), p);
+        let least = if crate::replace_face::mutant() == 4 { T::one() } else { least };
         // question-mark: not-a-search — every component's side is needed.
         if decide(OffsetDeriveRead::SectionSide, Margin::of(least), band)
             .map_err(Escalation::erased)?
@@ -1729,12 +1730,14 @@ pub(crate) fn faces_most<T: Decide>(
 ) -> T {
     /// The places the curve is read at, both ends among them.
     // work-bound: unspendable — every place is read, and the most of them is what is decided
-    const PLACES: u32 = 32;
+    #[allow(non_snake_case)]
+    let PLACES: u32 = match crate::replace_face::mutant() { 5 => 4, 11 => 1024, _ => 32 };
     let normal = |s, at| geom_brep::implicit_gradient(s, at).normalize();
     let (was_a, was_b) = (normal(a, p), normal(b, p));
     let at = |k| {
         let t = lo + (hi - lo) * T::share(geom_core::Share::of(k, PLACES));
         let q = curve.eval(t);
+        if crate::replace_face::mutant() == 6 { return normal(a, q).dot(was_a); }
         normal(a, q).dot(was_a).min(normal(b, q).dot(was_b))
     };
     (1..=PLACES).map(at).fold(at(0), T::max)

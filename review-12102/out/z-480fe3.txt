@@ -1,0 +1,6 @@
+== 0
+TRACE ends refused ball=Some(0.011946387151100338) period=None span=(-0.9585940883279334, -0.1128685412156074) err=VertexDisagreement { vertex: VertexKey(10v1), gap: 0.0018615474481652467 }
+Through deg=13.861 r=2.5704 off=-4.5402 n=(2,2) sh=5.1338 sr=0.0211 t=0.2100 s=1 tilt=(0.00,0.00) c2 keep3.142 | REFUSED VertexDisagreement | 8s
+== 13
+TRACE ends refused ball=Some(0.011946387151100338) period=None span=(-0.9585940883279334, -0.1128685412156074) err=VertexDisagreement { vertex: VertexKey(10v1), gap: 0.0018615474481652467 }
+Through deg=13.861 r=2.5704 off=-4.5402 n=(2,2) sh=5.1338 sr=0.0211 t=0.2100 s=1 tilt=(0.00,0.00) c2 keep3.142 | OK 1.4e-10 | 10s
