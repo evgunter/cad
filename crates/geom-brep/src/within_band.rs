@@ -827,9 +827,19 @@ fn arm_of<T: geom_core::Bounds>(
 ///     geom_core::Bounds::ends(x).is_some()
 /// }
 /// ```
-pub trait ScalarLanes: ValueLanes + Decide<Value: ValueLanes> {}
+pub trait ScalarLanes:
+    ValueLanes
+    + Decide<Value: ValueLanes + crate::curve_face::StoresCrossing>
+    + crate::curve_face::StoresCrossing
+{
+}
 
-impl<T: ValueLanes + Decide<Value: ValueLanes>> ScalarLanes for T {}
+impl<T> ScalarLanes for T where
+    T: ValueLanes
+        + Decide<Value: ValueLanes + crate::curve_face::StoresCrossing>
+        + crate::curve_face::StoresCrossing
+{
+}
 
 /// **Which reading of the within-band reader** ([`read`]) a
 /// [`ValueLanes::within_band`] call takes.

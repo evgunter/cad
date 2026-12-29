@@ -562,3 +562,43 @@ fn a_turn_clear_of_the_plane_leaves_nothing_open_over_a_box() {
         }
     }
 }
+
+/// **Four hundred edges that turn, each well clear of the plane, over a box of
+/// nothing**: every one reads clear and leaves nothing open. Their heights are
+/// a tenth or more from the plane, on a side of it, and they turn once or more.
+#[test]
+fn seeded_turns_clear_of_the_plane_leave_nothing_open() {
+    let band = Band::linear(Tol::witness()).unwrap();
+    let mut state = 0x2545_f491_4f6c_dd1d_u64;
+    let mut unit = || {
+        state ^= state << 13;
+        state ^= state >> 7;
+        state ^= state << 17;
+        (state >> 11) as f64 / (1u64 << 53) as f64
+    };
+    for case in 0..400 {
+        let n = 3 + case % 4;
+        let side = if unit() < 0.5 { -1.0 } else { 1.0 };
+        let mut h: Vec<f64> = (0..n).map(|_| side * (0.1 + unit())).collect();
+        // One in four is symmetric: it turns at the middle of its span, where
+        // no halving shows which half holds the turn.
+        if case % 16 < 4 {
+            for k in 0..n / 2 {
+                h[n - 1 - k] = h[k];
+            }
+        }
+        let family = Family {
+            net: along_x(n - 1, &h, vec![1.0; n]),
+            moves: vec![1.0; n],
+            span: (0.0, 1.0),
+            form: 0,
+        };
+        let bracket = Bracket::open();
+        let met = family.over(Interval::from_bounds(0.0, 0.0), band);
+        let open = bracket.finish().escalations;
+        assert!(
+            met.as_ref().is_some_and(Vec::is_empty) && open.is_empty(),
+            "case {case}, {h:?}: {met:?}, open {open:?}"
+        );
+    }
+}

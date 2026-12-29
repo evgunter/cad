@@ -218,6 +218,9 @@ mod over_base_delta_rows;
 #[cfg(test)]
 #[allow(clippy::expect_used, clippy::panic, clippy::unwrap_used)]
 mod over_base_review_rows;
+#[cfg(test)]
+#[allow(clippy::expect_used, clippy::panic, clippy::unwrap_used)]
+mod turning_wall_rows;
 pub use over_base::OverBase;
 #[cfg(test)]
 mod convex_wall_rows;
@@ -243,6 +246,7 @@ mod finish;
 mod fit_mutants;
 #[cfg(test)]
 pub(crate) mod fixtures;
+mod flat_region;
 pub(crate) mod fuse;
 pub mod geometry;
 pub(crate) mod glue;
@@ -720,6 +724,19 @@ pub mod test_support {
         crate::edge_wedge_reach(body, edge, band).map(|reach| reach.below())
     }
 
+    /// **What check 4 finds at the vertices of `body` alone**, whatever else
+    /// is wrong with it, with each face of `singular` given no normal at its
+    /// vertex, as it has none at an apex
+    /// (`crate::validate::turned_vertex_errors`).
+    #[must_use]
+    pub fn turned_vertices<T: crate::AtRestPolicy>(
+        body: &Body<T>,
+        singular: &[(crate::FaceKey, crate::VertexKey)],
+        band: geom_core::Band,
+    ) -> Vec<crate::ValidationError> {
+        crate::validate::turned_vertices_alone(body, singular, band)
+    }
+
     /// **Every pair of line edges of `body` on one segment by structure
     /// that no pair of `recorded` names**: two distinct line edges on
     /// the same two point keys (`census::shared_segments`), against the
@@ -922,6 +939,11 @@ pub mod test_support {
         pub use crate::lens_fixture::{Pose, Posed, every_pose, sliver};
     }
     pub use crate::star::with_ring_root;
+    /// `faces` opened flat, or `None`, a closed shell, where there are none.
+    pub fn flat<K>(faces: Vec<K>) -> Option<crate::Opening<crate::OpenFaces<K>>> {
+        crate::Opening::of_list(faces, crate::OpeningMode::Flat)
+    }
+
     pub use crate::test_support_closed_wall::{
         barrel, barrel_moved, barrel_section, barrel_segment, barrel_solid, barrel_solid_at,
         barrel_solid_closed_in, barrel_solid_cut_along, barrel_solid_one_face,
@@ -2082,15 +2104,15 @@ pub use boolean::{
     LostRegions, LostStretch, MemberFace, NaryEnd, NaryJudgement, NaryMember, NaryOp, NaryPlaced,
     NaryPlacedRun, NaryRefusal, NaryRun, NarySide, NaryStep, NaryTaken, NodeWhy,
     NullEdgePairRecord, OperandEdge, OperandKeys, OperandRecords, OverlapRefusal, PairRefusalSite,
-    PairSite, PairTaken, PairUnread, PartedRegions, PierceRingRecord, Placed, PlacedBooleanError,
-    PoisonedDatum, ReductionContacts, RefusedRow, RegionCell, RegionMeeting, RegionMeets,
-    RestUnread, RimChord, ScrewMeets, SectionUnbuilt, SectorRead, SectorRung, SelfCheck,
-    SettleError, Settler, Settling, SharedRim, SharedStarts, ShellOpen, ShellOrientation, SideCode,
-    SiteEntry, SlitFaceGap, SlitLineGap, SphereQuestion, SubstitutedFace, SweepStrategy,
-    TangentFaces, ToolFuseRefusal, TrimUnread, UncutFace, UnreadPartner, VfContact, VvContact,
-    WallRung, boolean_op_with, boolean_placed, boolean_reduce, decision_words, flush_pair_relation,
-    intersect, nary_boolean, nary_boolean_apart, nary_placed, region_meeting, subtract,
-    tangent_pair_relation, union,
+    PairSite, PairTaken, PairUnread, PartedPair, PartedRegions, PierceRingRecord, Placed,
+    PlacedBooleanError, PoisonedDatum, ReductionContacts, RefusedRow, RegionCell, RegionMeeting,
+    RegionMeets, RestUnread, RimChord, ScrewMeets, SectionUnbuilt, SectorRead, SectorRung,
+    SelfCheck, SettleError, Settler, Settling, SharedRim, SharedStarts, ShellOpen,
+    ShellOrientation, SideCode, SiteEntry, SlitFaceGap, SlitLineGap, SphereQuestion,
+    SubstitutedFace, SweepStrategy, TangentFaces, ToolFold, ToolFuseRefusal, ToolStep, TrimUnread,
+    UncutFace, UnreadPartner, VfContact, VvContact, WallRung, boolean_op_with, boolean_placed,
+    boolean_reduce, decision_words, flush_pair_relation, intersect, nary_boolean,
+    nary_boolean_apart, nary_placed, region_meeting, subtract, tangent_pair_relation, union,
 };
 pub use contain::{
     ArcEndGaps, ContainDecision, ContainError, FaceContainment, contfp, curved_face_containment,
@@ -2300,6 +2322,7 @@ pub use finish::{
 };
 #[cfg(debug_assertions)]
 pub use finish::{finishes_on_this_thread, gates_on_this_thread};
+pub use flat_region::{FlatFace, FlatRegion, HalfSpace, Hollow, Sheet, middle};
 pub use geom_brep::curve_face::CrossWhy;
 pub use geom_brep::edge_crossing::CrossingDecision;
 pub use geom_core::Reflection;
@@ -2353,7 +2376,8 @@ pub use separation::{Separation, SolidOwners, SolidSeparation, SolidsMeet};
 pub use session_box::{BoxAxis, BoxFinding, BoxWall, PastWall, PastWalls};
 pub use shell::ShellRead;
 pub use shell::{
-    HoleRim, RimNaming, RimShell, ShellError, ShellNaming, ShellRetired, Shelled, ThicknessRefusal,
+    NoFlatEnd, OpenFaces, Opening, OpeningMode, RimCrossing, RimNaming, RimOutline, RimPart,
+    RimPlace, RimShell, ShellError, ShellNaming, ShellRetired, Shelled, ThicknessRefusal,
     ThicknessVerdict, shell, shell_open,
 };
 pub use side_reader::SideAtInfinityRead;

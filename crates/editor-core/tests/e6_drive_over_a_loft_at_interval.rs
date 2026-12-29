@@ -194,3 +194,95 @@ fn with_no_box_an_arc_section_and_a_rotated_copy_build() {
         );
     }
 }
+
+/// **A loft whose corner edges turn beside a block certifies over its own
+/// box**: a square, corner-on, through three sections, the middle one's half
+/// diagonal the box's, united with a block 5 cm clear of the corner the edge
+/// turns at. The edge is read against the block's near face, and where it turns
+/// is no question the answer rests on.
+#[test]
+fn a_loft_that_turns_clear_of_a_block_certifies_over_its_own_box() {
+    let half = Tol::witness().eps() / 16.0;
+    let mut r = Recorder::new();
+    r.push(DocEdit::DeclareVar {
+        name: VarName::from_static("w"),
+        def: editor_core::VarDecl::Free(FreeVar::Continuous {
+            dim: Dimension::Length,
+            value: 1.4,
+            display_unit: UnitSym::canonical_for(Dimension::Length),
+            distribution: Some(Distribution::Uniform {
+                lo: -half,
+                hi: half,
+            }),
+        }),
+    });
+    let w = Formula::named(VarName::from_static("w"), Dimension::Length);
+    let square = |d: Formula| {
+        let at = |x: Formula, y: Formula| {
+            editor_core::ProgramStep::LineTo(editor_core::ProgramTarget::Point([x, y]))
+        };
+        LoopProgram::Chain(vec![
+            editor_core::ProgramStep::Start([d.clone(), len(0.0)]),
+            at(len(0.0), d.clone()),
+            at(Formula::neg(d.clone()).unwrap(), len(0.0)),
+            at(len(0.0), Formula::neg(d).unwrap()),
+            editor_core::ProgramStep::LineTo(editor_core::ProgramTarget::Start),
+        ])
+    };
+    let mut section = |d: Formula| {
+        r.insert(Node::Profile(ProfileProgram {
+            loops: vec![square(d).into()],
+            ids: Vec::new(),
+            on: None,
+        }))
+    };
+    let sections = [section(len(1.0)), section(w), section(len(1.0))];
+    let up = |profile: editor_core::RecipeNodeId| editor_core::LoftSection {
+        id: None,
+        profile: profile.into(),
+        station: vec![editor_core::StationMove::Slide {
+            along: editor_core::Axis3::Z,
+            by: len(1.0),
+        }],
+    };
+    let loft = r.insert(Node::Loft {
+        first: sections[0].into(),
+        then: vec![up(sections[1]), up(sections[2])],
+        matching: editor_core::LoftMatch::InOrder,
+        v_degree: Formula::count(2),
+        first_id: None,
+    });
+    // The corner edge turns at x = 1.2.
+    let near = r.profile(
+        [0.0; 3],
+        [1.0, 0.0, 0.0],
+        [0.0, 1.0, 0.0],
+        vec![fixture::square(1.75, 0.0, 0.5)],
+    );
+    let block = r.insert(Node::Extrude {
+        profile: near.into(),
+        distance: len(2.0),
+        slide: editor_core::straight(),
+    });
+    let block = r.against(
+        loft,
+        block,
+        &fixture::axes_at([0.0; 3], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]),
+    );
+    r.insert(Node::Union {
+        members: editor_core::Bodies::spelled(vec![loft.into(), block.into()]),
+    });
+    let verdict = drive(
+        &r.doc,
+        &analyzed_box(&r.doc, &AnalysisPolicy::default()),
+        &DriveConfig {
+            max_leaves: 256,
+            ..DriveConfig::default()
+        },
+        &editor_core::Stop::default(),
+        Tol::witness(),
+    )
+    .expect("the drive runs");
+    let reasons = verdict.refused().iter().map(|l| l.reason.clone()).collect();
+    assert_certified_in_one_leaf("beside a block", (verdict.receipt(), reasons));
+}
