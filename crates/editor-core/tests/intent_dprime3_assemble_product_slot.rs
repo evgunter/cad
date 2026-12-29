@@ -2505,7 +2505,7 @@ fn a_boolean_over_a_nested_seat_decides_it_as_over_the_seat() {
     let ev = run(&doc, &EvalOptions::default());
     let gathers = editor_core::assemble_gathers(&doc, &ev, Tol::witness(), None);
     // Every row a census at `node`'s door reports, each cell's name as
-    // its read holds it.
+    // its read holds it, or as the boolean does where it brought it in.
     let rows = |node: RecipeNodeId| -> Vec<editor_core::AtRestRow> {
         let var = doc.output(node, 0).unwrap();
         gathers
@@ -2518,13 +2518,23 @@ fn a_boolean_over_a_nested_seat_decides_it_as_over_the_seat() {
                     .coincidences
                     .clone()
             })
-            .inspect(|row| {
-                for cell in &row.row.cells {
+            .map(|mut row| {
+                for cell in &mut row.row.cells {
                     if let editor_core::NamedCell::Entity { name, input } = cell {
                         let table = ev.table(*input).expect("the read's table");
-                        assert!(table.lookup(name).is_some(), "the read's own: {name}");
+                        if table.lookup(name).is_some() {
+                            continue;
+                        }
+                        // The post's, which a meet brings in: its name says
+                        // the piece by a way that is longer when nested.
+                        assert!(!cuts.contains(&node), "the read's own: {name}");
+                        assert!(ev.table_at(node).unwrap().lookup(name).is_some());
+                        name.node = seat;
+                        let on = name.path.pop();
+                        assert!(matches!(on, Some(RoleSeg::OnPiece(_))), "{on:?}");
                     }
                 }
+                row
             })
             .collect()
     };
