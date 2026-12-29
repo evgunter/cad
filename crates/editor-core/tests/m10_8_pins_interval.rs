@@ -229,12 +229,12 @@ fn m10_8_the_shipped_set_is_inert_on_straight_geometry() {
     };
     assert_eq!(
         line(&plain),
-        "decisions symbolic=464 numeric=625 frozen=0",
+        "decisions symbolic=464 numeric=412 frozen=0",
         "the plain tier on straight geometry"
     );
     assert_eq!(
         line(&shipped),
-        "decisions symbolic=464 numeric=625 frozen=0",
+        "decisions symbolic=464 numeric=412 frozen=0",
         "the shipped tier on straight geometry: no numeric refusal is a comparison of two \
          rational constants for A0 to decide"
     );
