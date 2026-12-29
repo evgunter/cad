@@ -35,7 +35,7 @@ use crate::dihedral_side::WedgeChartRead;
 use core::ops::ControlFlow;
 
 use geom_core::NonzeroSign;
-use geom_core::k_stats::{Role, recorded_as};
+use geom_core::k_stats::{AttemptEnd, Role, recorded_as};
 use geom_core::work::{Allowed, Cap, Counted, Counter};
 use geom_core::{Band, Decide, Held, Margin, Real};
 
@@ -136,6 +136,27 @@ pub enum WedgeVerdict {
     Mixed(MixedStations),
     /// A decision at a station escalated.
     InBand(WedgeEscalation),
+}
+
+impl WedgeVerdict {
+    /// **Whether how the faces meet is undecided along the whole edge**: a
+    /// reading of the class lands in the band, or two readings of the whole
+    /// edge disagree ([`MixedStations::is_undecided`]). The one spelling of
+    /// it, for tier 3's check of an edge at rest and for whoever tells of
+    /// such an edge.
+    ///
+    /// Not an edge whose class or sign is decided and changes along it, nor
+    /// one whose stations are read and not carried over the spans between
+    /// them ([`WedgeRung::Span`]): there the stations do say how the faces
+    /// meet.
+    #[must_use]
+    pub fn is_undecided(&self) -> bool {
+        match self {
+            Self::InBand(escalation) => escalation.rung() != WedgeRung::Span,
+            Self::Mixed(stations) => stations.is_undecided(),
+            Self::Crease { .. } | Self::Seam { .. } | Self::End { .. } | Self::Lamina => false,
+        }
+    }
 }
 
 /// **A [`WedgeVerdict`] with its side erased**: the class a reader that
@@ -1489,6 +1510,208 @@ impl<T: Decide> WedgeWalk<'_, T> {
     }
 }
 
+impl<T: Decide> WedgeWalk<'_, T> {
+    /// **Whether the faces run on to opposite sides of the edge along all
+    /// of it**: their outward normals agree, `n₊·n₋ > 0`, at every point.
+    /// Each face leaves the edge square to its normal, the two on opposite
+    /// hands of the walk, so the directions they leave it in have the
+    /// product `−n₊·n₋`: where the normals agree the faces part at first
+    /// order, whatever their angle, their bend and their width, and the
+    /// wedge is legal with its class undecided (`crates/topo/README.md`,
+    /// "How the wedge at an edge is read").
+    ///
+    /// The angle is read over the reach alone: how the faces bend is no part
+    /// of it.
+    ///
+    /// Between two analytic faces it is an identity along the whole carrier
+    /// (`crate::contact`'s `normals_agree`). Beside a spline face it is read at
+    /// the stations, and carried across each span ([`Self::spans`]) by how
+    /// far the two normals turn over it ([`Self::span_turn`]): the product of
+    /// unit normals moves by no more than they do together. A span that is
+    /// not carried is halved, as [`Self::covers`]' is.
+    ///
+    /// `false` says nothing: the normals oppose, or are not read to agree.
+    ///
+    /// It is one question, and every reading of it, a span whole and in its
+    /// halves, goes through the reader door ([`runs_on_in_turn`]): the record
+    /// holds the answer once, or one escalation where a margin that was not
+    /// decided positive kept it from answering.
+    #[must_use]
+    pub fn runs_on(&self, reach: crate::ReachBounds<'_, T>, band: Band) -> bool {
+        runs_on_in_turn([()], |()| self.run_on_read(reach.below(), band)).is_ok()
+    }
+
+    /// [`Self::runs_on`]'s reading, inside its door.
+    fn run_on_read(&self, arm: geom_core::Lever<T>, band: Band) -> Result<(), AttemptEnd> {
+        let faces = [self.plus, self.minus];
+        if let Some(agree) =
+            crate::contact::normals_agree(faces, self.carrier, self.span, arm, band)
+        {
+            return agree;
+        }
+        let mut budget = Counter::new(Allowed::fixed(SPAN_STATIONS));
+        self.spans().iter().try_for_each(|span| {
+            // A station that does not read is no span's to carry.
+            let read = |k: usize| {
+                span.read[k]
+                    .map(|_| self.agreement_at(&span.ends[k], arm, band))
+                    .transpose()
+            };
+            let reads = [read(0)?, read(1)?];
+            self.agrees_over(span.ends, reads, 0, &mut budget, (arm, band))
+        })
+    }
+
+    /// **Whether two stations decide the faces meeting in two ways**: a
+    /// corner and a tangency, or a convex corner and a concave one. Each
+    /// station is read alone, so one in the band hides no difference between
+    /// its two sides, as it does from the fold, which stops there.
+    ///
+    /// `true` too where the walk's stations do not read at all: nothing then
+    /// shows that they agree.
+    #[must_use]
+    pub fn stations_differ(&self, reach: crate::ReachBounds<'_, T>, band: Band) -> bool {
+        let senses = [self.plus.sense, self.minus.sense];
+        let Ok(stations) = read_stations(self, reach, band) else {
+            return true;
+        };
+        let (mut tangent, mut corner, mut signs) = (false, false, Vec::new());
+        for read in stations
+            .into_iter()
+            .filter_map(|station| class_pass(core::iter::once(station), reach, band).ok())
+            .flatten()
+        {
+            match read.dihedral {
+                Dihedral::Corner(c) => {
+                    corner = true;
+                    signs.extend(c.convexity(&read.station, senses, band).ok().map(|s| s.0));
+                }
+                Dihedral::Tangent(_) => tangent = true,
+            }
+        }
+        (tangent && corner) || signs.windows(2).any(|pair| pair[0] != pair[1])
+    }
+
+    /// The least product of the faces' unit outward normals at `station`
+    /// over the pairs read there, each pair's decided positive.
+    fn agreement_at(
+        &self,
+        station: &Station<T>,
+        arm: geom_core::Lever<T>,
+        band: Band,
+    ) -> Result<T, AttemptEnd> {
+        let p = station.point();
+        let pairs = self
+            .faces_at(station, arm.length(), band)
+            .map_err(|stop| match stop {
+                StationStop::Normal(diag) => diag.into(),
+                StationStop::Image => AttemptEnd::Unsettled,
+            })?;
+        let mut least = None;
+        for [f1, f2] in pairs {
+            let outward = |jet: &FaceJet<'_, T>, sense| {
+                crate::OutwardNormal::from_chart(jet.normal(p).normalize(), sense).vec()
+            };
+            let cosine = outward(&f1, self.plus.sense).dot(outward(&f2, self.minus.sense));
+            agreed(Held::read(cosine), arm, band)?;
+            least = Some(least.map_or(cosine, |least: T| least.min(cosine)));
+        }
+        least.ok_or(AttemptEnd::Unsettled)
+    }
+
+    /// [`Self::runs_on`] over one span `ends`, its ends read `reads` (an
+    /// edge's own end unread): carried whole from an end, or halved, at most
+    /// `SPAN_HALVINGS − depth` times more.
+    fn agrees_over(
+        &self,
+        ends: [Station<T>; 2],
+        reads: [Option<T>; 2],
+        depth: usize,
+        budget: &mut Counter,
+        (arm, band): (geom_core::Lever<T>, Band),
+    ) -> Result<(), AttemptEnd> {
+        #[derive(Clone, Copy)]
+        enum Read<T> {
+            /// Whole, from an end's product, the turn read at a resolution.
+            Whole(T, crate::CellResolution),
+            Halves,
+        }
+        let [a, b] = ends;
+        let (ta, tb) = (a.param(), b.param());
+        let length = geom::carrier_speed::length_hi(self.carrier, ta, tb);
+        let span = WalkSpanEnds {
+            ends,
+            read: [None, None],
+        };
+        let whole = reads.into_iter().flatten().flat_map(|cosine| {
+            crate::CellResolution::LADDER
+                .into_iter()
+                .map(move |resolution| Read::Whole(cosine, resolution))
+        });
+        runs_on_in_turn(whole.chain([Read::Halves]), |read| match read {
+            Read::Whole(cosine, resolution) => {
+                let turn = self
+                    .span_turn(&span, (resolution, length), band)
+                    .ok_or(AttemptEnd::Unsettled)?;
+                agreed(Held::read(cosine) - turn, arm, band)
+            }
+            Read::Halves => {
+                if depth >= Allowed::fixed(SPAN_HALVINGS).limit() || !budget.admits(1) {
+                    return Err(AttemptEnd::Unsettled);
+                }
+                budget.spend(1);
+                let middle = Station::on(self.carrier, geom::mid_param(ta, tb));
+                let read = self.agreement_at(&middle, arm, band)?;
+                [
+                    ([a, middle], [reads[0], Some(read)]),
+                    ([middle, b], [Some(read), reads[1]]),
+                ]
+                .into_iter()
+                .try_for_each(|(ends, reads)| {
+                    self.agrees_over(ends, reads, depth + 1, budget, (arm, band))
+                })
+            }
+        })
+    }
+}
+
+/// **[`WedgeWalk::runs_on`]'s question, or its part over one piece of the
+/// edge, asked of `attempts` in turn** ([`geom_core::k_stats::read_in_turn`]):
+/// the first that shows the normals to agree answers, and none that ended
+/// before it stays on the record. An error is the part's ending in the
+/// attempt around it. It claims nothing read, and that hides nothing: the
+/// escalation that the door records for a part on a margin, and that one did
+/// not settle, stand in the frame of the attempt around it, which ends on
+/// them.
+pub(crate) fn runs_on_in_turn<I>(
+    attempts: impl IntoIterator<Item = I>,
+    mut read: impl FnMut(I) -> Result<(), AttemptEnd>,
+) -> Result<(), AttemptEnd> {
+    let Ok(answer) = geom_core::k_stats::read_in_turn(WedgeRead::RunsOn, attempts, |attempt| {
+        Ok::<_, core::convert::Infallible>(match read(attempt) {
+            Ok(()) => Ok(geom_core::Sign::Positive),
+            Err(ending) => Err(geom_core::k_stats::Ended { ending, report: () }),
+        })
+    });
+    answer.map(|_| ()).map_err(|_| AttemptEnd::Unread)
+}
+
+/// Whether a product of two outward normals ([`WedgeWalk::runs_on`]) is
+/// decided positive over `arm`. Less a turn, it is what the product keeps
+/// at least.
+fn agreed<T: Decide>(
+    cosine: Held<T>,
+    arm: geom_core::Lever<T>,
+    band: Band,
+) -> Result<(), AttemptEnd> {
+    let least = Margin::held_levered(cosine, arm.held_read()).lower_bound();
+    Ok(crate::dihedral::decide_positive(
+        WedgeRead::RunsOn,
+        least,
+        band,
+    )?)
+}
+
 #[cfg(test)]
 std::thread_local! {
     /// How many spans the walks of this thread have halved.
@@ -2338,6 +2561,135 @@ mod tests {
         );
         let phases: Vec<u32> = rim.stations().map(|(i, _)| i).collect();
         assert_eq!(phases, vec![0, 1, 2, 3, 4]);
+    }
+
+    /// **Faces whose outward normals agree run on, at any angle short of
+    /// square, and no others.** Two planes on the x axis at an angle that the
+    /// class does not decide run on where their outward normals agree, and
+    /// where one is reversed, a thin blade or a slit, they do not. Two
+    /// cylinders along their shared ruling answer the same, and so does a
+    /// plane against a cylinder that it leaves a hair off tangent.
+    #[test]
+    fn faces_whose_normals_agree_run_on_and_no_others() {
+        use crate::FaceSense;
+        let reach = crate::ReachBounds::exact(fixture_lever(1.0));
+        let axis = line(0.0, 1.0);
+        let runs = |a: &Surface<f64>, b: &Surface<f64>, reversed: bool| {
+            let sense = if reversed {
+                FaceSense::AGAINST
+            } else {
+                FaceSense::ALONG
+            };
+            WedgeWalk::along_edge(face(a, FaceSense::ALONG), face(b, sense), &axis, 0.0, 1.0)
+                .runs_on(reach, band())
+        };
+        let tilted = |angle: f64| plane(Vec3::new(0.0, -angle.sin(), angle.cos()));
+        let floor = tilted(0.0);
+        for angle in [0.0, 3.0 * band().zero(), 1e-3, 1.5] {
+            for turn in [angle, -angle] {
+                let other = tilted(turn);
+                assert!(runs(&floor, &other, false), "{turn}: agree");
+                assert!(!runs(&floor, &other, true), "{turn}: oppose");
+            }
+        }
+        assert!(!runs(&floor, &tilted(1.6), false), "past square");
+        let tube = |r: f64, angle: f64| {
+            let out = Vec3::new(0.0, -angle.sin(), angle.cos());
+            Surface::Cylinder {
+                frame: geom::Frame::new(
+                    Point3::new(0.0, 0.0, 0.0) - out * r,
+                    Vec3::unit_x(),
+                    Vec3::unit_y(),
+                ),
+                radius: geom::Radius::fixture(r, geom_core::Tol::witness()),
+            }
+        };
+        for (a, b) in [(0.5, 2.0), (2.0, 0.5)] {
+            let (a, b) = (tube(a, 0.0), tube(b, 3.0 * band().zero()));
+            assert!(runs(&a, &b, false), "two walls on one ruling");
+            assert!(!runs(&a, &b, true), "one over the other");
+        }
+        let round = tube(0.5, 3.0 * band().zero());
+        assert!(runs(&floor, &round, false), "a plane onto a cylinder");
+        assert!(!runs(&floor, &round, true), "a plane over a cylinder");
+    }
+
+    /// **Whether the faces run on is one question on the record**: two walls
+    /// round enough across a long edge are read to agree in halves and not
+    /// whole, and the record holds the answer once, with nothing of the
+    /// reading that the halves answered past. Turned over, the same two leave
+    /// one escalation and no verdict. *Breaks if* a reading is caught outside
+    /// the reader door: an escalation stands beside the answer.
+    #[test]
+    fn a_question_answered_in_halves_is_recorded_once() {
+        use crate::FaceSense;
+        let reach = crate::ReachBounds::exact(fixture_lever(1.0));
+        let askew = Surface::Cylinder {
+            frame: geom::Frame::new(
+                Point3::new(0.0, 0.0, -0.5),
+                Vec3::new(1.0, 1.0, 0.0).normalize(),
+                Vec3::unit_z(),
+            ),
+            radius: geom::Radius::fixture(0.5, geom_core::Tol::witness()),
+        };
+        let axis = line(-1.0, 1.0);
+        for (sense, agree) in [(FaceSense::ALONG, true), (FaceSense::AGAINST, false)] {
+            let faces = [FaceSense::ALONG, sense].map(|sense| face(&askew, sense));
+            let walk = WedgeWalk::along_edge(faces[0], faces[1], &axis, 0.0, 2.0);
+            let asked = geom_core::k_stats::Bracket::open();
+            assert_eq!(walk.runs_on(reach, band()), agree);
+            let left = asked.finish();
+            let verdicts: Vec<_> = left
+                .verdicts
+                .iter()
+                .map(|v| (v.predicate, v.sign))
+                .collect();
+            let runs_on = WedgeRead::RunsOn.erased();
+            let answer = (runs_on, geom_core::Sign::Positive);
+            assert_eq!(verdicts, if agree { vec![answer] } else { vec![] });
+            let open: Vec<_> = left.escalations.iter().map(|e| e.predicate()).collect();
+            assert_eq!(open, if agree { vec![] } else { vec![runs_on] });
+        }
+    }
+
+    /// **A station in the band hides no change on its two sides**: a floor
+    /// against a tube lying askew under it turns across the edge from one
+    /// way to the other, with the middle station in the band. The fold stops
+    /// there, and the change is told. Past the crossing the turn is of one
+    /// sign, and in the band along the whole edge it is of none.
+    #[test]
+    fn a_change_of_turn_is_told_past_a_station_in_the_band() {
+        use crate::FaceSense;
+        let reach = crate::ReachBounds::exact(fixture_lever(1.0));
+        let eps = band().zero();
+        let floor = plane(Vec3::unit_z());
+        let askew = Surface::Cylinder {
+            frame: geom::Frame::new(
+                Point3::new(0.0, 0.0, -1.0),
+                Vec3::new(1.0, 1.0, 0.0).normalize(),
+                Vec3::unit_z(),
+            ),
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
+        };
+        let leaning = plane(Vec3::new(0.0, -(3.0 * eps).sin(), (3.0 * eps).cos()));
+        // The tube's normal leans across the edge by half its `x`.
+        for (what, other, from, in_band, changes) in [
+            ("across the crossing", &askew, 6.0 * eps - 0.5, true, true),
+            ("past the crossing", &askew, 0.1, false, false),
+            ("in the band throughout", &leaning, 0.0, true, false),
+        ] {
+            let axis = line(from, 1.0);
+            let of = |s| face(s, FaceSense::ALONG);
+            let walk = WedgeWalk::along_edge(of(&floor), of(other), &axis, 0.0, 1.0);
+            let verdict = edge_wedge_over(&walk, reach, band());
+            assert_eq!(
+                matches!(verdict, WedgeVerdict::InBand(_)),
+                in_band,
+                "{what}: {verdict:?}"
+            );
+            assert_eq!(walk.stations_differ(reach, band()), changes, "{what}");
+            assert!(walk.runs_on(reach, band()), "{what}: the normals agree");
+        }
     }
 
     /// **A bracket names the first disagreeing neighbours** by their
