@@ -4,5 +4,43 @@ kind: issue
 title: A round wall at the point where two edges cross leaves a sound pair refused as interference
 status: open
 opened: 2026-12-29
+priority: P2
+cost: M
+refs: [a-point-read-from-some-of-its-faces-can-be-called-a-crossing]
 ---
 
+## Finding
+
+A block has a round trough of radius 1 along its top, and a tunnel under it whose
+ridge touches the trough's bottom from below at one point. It is one solid at rest.
+Two tools share nothing with it, and each is refused as `TouchInterference`, in
+both orders:
+
+- **a wedge standing in the trough**, its edge along the trough's bottom. It
+  crosses the ridge there (`TouchSite::EdgeCross`), and the ridge's own two faces
+  hold the trough;
+- **a bar in the tunnel**, its ridge along the tunnel's. It touches the trough's
+  round face inside both (`TouchSite::EdgeAtFace`), and that face alone holds the
+  tunnel.
+
+Pinned by `a_round_trough_over_a_tunnel_keeps_its_crossing`
+(`crates/topo/tests/two_solids_crossing_at_a_point_are_read_from_every_cell_there.rs`).
+
+## Where
+
+`census::cells_at::from_every_cell` gathers every cell of both solids for the first,
+and `Germ::of_holds` builds no link of a round face beside flat ones
+(`CurvedUnread::Unreadable`). The crossing is kept then, and not the curved cause: a
+curved cause is held on the touch's record, and would pass an overlap. The second
+is not gathered.
+
+## Repair shape
+
+The link of tangent cones (`Link::tangent_of`) reads round faces beside flat ones
+for one solid (`rest::one_material`). Two solids need the same of `rest::meet`,
+with its order-by-order reading where the first order ties.
+
+## Why P2
+
+The refusal is loud, and it takes a solid that touches itself at a round wall's
+point with a second solid's edge through it. Nobody is known to need it.

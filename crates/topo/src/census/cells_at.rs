@@ -6,7 +6,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use geom_core::{Band, Decide, Indeterminate, Margin, Point3, Real, Sign, SizedPass, k_stats};
+use geom_core::{Band, Indeterminate, Margin, Point3, Real, Sign, SizedPass, k_stats};
 
 use super::curved::EdgeUnread;
 use super::{

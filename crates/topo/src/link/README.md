@@ -58,6 +58,25 @@ other's in front, to within the zero band, parts them
 (`census::parted_by_a_wall`). It says that two solids rest, and never that they
 cross.
 
+**An edge's wedge is not always its solid's material at a point.** Along the
+edge it is. At one point the solid can touch itself, and the wedge of one edge
+then holds the empty side of its other cells: a tunnel whose ridge touches a
+groove's floor line from below has a ridge whose wedge is all but the tunnel,
+the groove too. So where two crossed edges of two solids do not rest, both
+solids are read again from every cell that holds the point
+(`census::cells_at::from_every_cell`): its edges and vertices, and the faces
+that have it inside. A cell in band of the point leaves the touch undecided.
+
+An edge that touches a flat or an outward-bulging face, inside both, needs no such
+reading. Beside the point the edge lies on the face or outside it. If its wedge
+has a direction to the face's inner side, then the wedge passes through the face
+as near to the edge as one likes, and just under the face is its solid's
+material, whatever hollow comes up to the point itself. So the two overlap.
+Across a trough the edge lies on the inner side, where a tunnel can hold it.
+*Not yet*: a
+bar in that tunnel is refused as a crossing
+(`work/censusread/a-round-wall-over-a-ridge-leaves-a-sound-pair-a-crossing.md`).
+
 *Not yet*: where an edge some tens of ε long, or a ledge as narrow, takes part
 in any other touch, or in a crossing that no face's plane parts, its rays are
 read against faces a metre out, and a sound touch can be left undecided

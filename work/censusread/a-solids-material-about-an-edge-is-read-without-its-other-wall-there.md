@@ -2,11 +2,11 @@
 id: a-solids-material-about-an-edge-is-read-without-its-other-wall-there
 kind: issue
 title: A solid's material about its upright edge is read from that edge's two walls alone, so a wall of its own that the edge lies in is missed and two disjoint solids are named TouchInterference
-status: dispatched
+status: closed
 opened: 2026-12-26
+closed: 2026-12-29
 priority: P1
 cost: M
-branch: censusread/solid-cells-at-an-edge
 ---
 
 ## Finding
@@ -90,3 +90,9 @@ census also says that its neighbour interferes.
 **The defect that this row describes is real across an edge**, where a solid at
 rest may hold a point in two cells whose wedges overlap:
 `a-point-read-from-some-of-its-faces-can-be-called-a-crossing` has the scene.
+
+## Closed (2026-12-29)
+
+The scenes are of bodies that are refused by themselves. Their row,
+`prisms_notched_to_where_their_walls_cross_share_no_face_area`, says so now, and
+holds each prism alone, with its touches on record, to `FaceThroughEdgeWedge`.

@@ -15060,8 +15060,8 @@ impl TouchSite {
     /// Two crossed edges are one cell of each solid. A rest of the two stands,
     /// since every other two cells there are a site of their own. Anything else is
     /// read again from every cell of both ([`cells_at::from_every_cell`]). An edge
-    /// at a face needs no more than its own two: the edge lies on the face's
-    /// tangent plane, and each has only its own material beside it off the point.
+    /// at a face is read from its own two: `src/link/README.md` says what that
+    /// leaves out.
     fn touch_verdict_at<T: geom_brep::ScalarLanes>(
         self,
         body: &Body<T>,
@@ -21733,7 +21733,7 @@ impl<'b, T: geom_brep::ScalarLanes> ContactPlaces<'b, T> {
     fn one_fan(&self, cell: crate::Cell, q: Point3<T>) -> Option<Vec<FaceKey>> {
         use crate::cell::Cell::{Edge, Face, Vertex};
         let (body, band) = (self.body, self.band);
-        let there = solid_cells_at(body, census_cell_solid(body, cell)?, q, band)?;
+        let there = cells_at::solid_cells_at(body, census_cell_solid(body, cell)?, q, band).ok()?;
         let own = match cell {
             Face(_) => there.is_empty(),
             Edge(_) | Vertex(_) => there == [cell],
