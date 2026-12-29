@@ -1002,3 +1002,14 @@ PR 10099 is closed once `restfront/shorter-run` has a PR; its thread says so.
   rim near a node. "A plane cuts a wall at any height" was red before at
   the finest ε and green at 1e-9. The runs on the merge itself are
   pending (52497735661, 52497739678).
+
+## 2026-12-29 14:50Z — two slow reds are ours, and a lane has them
+
+At 1e-9, green on the commit before PR 10868's merge and red on the merge:
+`a_slight_lean_builds_and_keeps_its_smooth_joints` (four struts of an obround
+leaned by half of ε are no longer stated tangent), and `kitchen_sink`'s digest
+in `seat7_sweep_lowering` and `seat8_split_lowering` (GREEN's row
+`main-red-kitchen-sinks-split-digest-moved-by-2026-12-29`). One lane, branch
+`restfront/smooth-joints-kept`, review tier single: the readers are known, and
+what is asked is a cause. The first look is whether PR 12084 is red on it too.
+`a_plane_cuts_a_wall_at_any_height` passes at 1e-9 on both sides of the merge.
