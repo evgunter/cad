@@ -3705,3 +3705,5 @@ Since main asks an edge's rest at `f64` (PR 10220), bodies that finish on the ga
 2026-12-29 12:33Z **PR 12167's first review is in**: approve with fixes, no crossing certified in 841 rows at three ε, no wrong body; the second is running. **PR 12202 is drawn** and its first review starts on the host session; the second follows at the next free place.
 
 2026-12-29 12:37Z **PR 12100's slow rows are done**: topo 150 of 150, sweep 433 of 439 with main's own six reds. Released to merge; main moved in the crates meanwhile, so it compiles with the new tip first.
+
+2026-12-29 12:40Z **PR 12100 (P0) is on main** as 65ec5e2c5c8, compiled with e0dc4845915. The lanes that waited are told: 10175 next, then 10475, 12081 (no longer held), `wall_row`, the `Reflex` mend, the tests-only PR; 12119, 12121 and 12150 merge it with their pushes.
