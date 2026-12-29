@@ -6830,7 +6830,7 @@ fn moved_region<T: Decide>(
 /// `verbs_shell::a_turned_cut_corner_the_wall_moves_past_its_neighbour_refuses`).
 /// An edge that keeps its curve and only takes a new end refuses by its own
 /// name ([`ReplaceFaceError::ReanchorCollapse`]). The run is read in metres
-/// at the least speed of a closed form, and at a spline's speed at its
+/// at a closed form's least speed over it, and at a spline's speed at its
 /// start.
 ///
 /// # Errors
@@ -6873,7 +6873,8 @@ fn runs_forward<T: Decide>(
 }
 
 /// Whether `to` lies ahead of `from` along `carrier`: the run between them,
-/// in metres at the least speed of a closed form and at a spline's speed
+/// in metres at a closed form's least speed over the run, so a short edge
+/// on a long ellipse's flank is as long as it is, and at a spline's speed
 /// `from`.
 fn is_ahead<T: Decide>(
     carrier: &Curve3<T>,
@@ -6884,7 +6885,10 @@ fn is_ahead<T: Decide>(
         Curve3::Nurbs(_) | Curve3::Periodic(_) => {
             Margin::of((to - from) * carrier.ders1(from).1.norm())
         }
-        closed_form => Margin::metered(to - from, geom::carrier_speed::speed_inf(closed_form)),
+        closed_form => Margin::metered(
+            to - from,
+            geom::carrier_speed::speed_inf_between(closed_form, from, to),
+        ),
     };
     decide(ReplaceFaceRead::MovedEdgeRun, run, band)
         .map(|sign| sign == Sign::Positive)
