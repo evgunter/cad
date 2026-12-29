@@ -386,3 +386,5 @@ fn stored<'a>(p: Presented<'_>, surface: &'a Surface<Interval>, turn: Turn) -> P
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 pub(super) mod rows;
+#[cfg(test)]
+mod gap;
