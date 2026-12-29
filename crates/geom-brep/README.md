@@ -990,9 +990,10 @@ reader.
   each other, and it changes sign without a tangency where one face has
   no normal (a *pinch*). Past a fold the faces pass through each other,
   and a pinch is where flat turns to fold, so both refuse. The three are
-  told apart before the edge is cut: each piece is by itself a crease
-  that closes toward its end, so no reading of a piece can tell them
-  apart afterwards. One operation cuts, for whichever door gives the edge
+  told apart before the edge is cut, since each piece is by itself a crease
+  that closes toward its end. Once it is cut, the vertex tells them: tier 3
+  reads the faces there in the same way (`crates/topo/README.md`, "How the
+  wedge at an edge is read"). One operation cuts, for whichever door gives the edge
   its description. It returns the pieces in order and the vertex between
   them, which is what names them. A crease that goes flat and returns to
   its own side has not changed, and has no vertex there. Today's means:
@@ -1021,8 +1022,20 @@ is within ε of the surface that it stands for, and says nothing exact of
 that surface's normal. So a tangency that the described surface has by
 construction can never be proved from the fit, and stations on the fit
 would answer with its error. Where a fitted face's description makes one
-of its edges the contact with a named surface, the class is read there: a
-rolling ball's band touches its supports, and a chamfer's crosses them.
+of its edges the contact with a named surface, what that says of the
+class is read there: a rolling ball's band touches its supports. A
+chamfer's is never read as a touch. That it crosses, and which way it
+turns, is proved over the whole edge as for any crease, since a chamfer's
+chord can go through its support's tangent plane on the way along, and the
+edge there turns from a ridge to a valley. Where that is not proved, the
+class is undecided, and a verb that needs the class refuses. *Not yet*:
+
+- a wide chamfer that turns one way is not always proved to
+  (`work/canal/a-chamfers-edge-that-turns-one-way-is-not-always-proved.md`);
+- tier 3 says nothing of a body with an edge left undecided so
+  (`work/canal/a-chamfers-edge-that-turns-from-ridge-to-valley-stands-in-silence.md`).
+
+What a description says is held to these rules:
 
 - It holds while the face across the edge lies on the surface that the
   description names. Everywhere else the edge is read as any other.
@@ -1030,7 +1043,9 @@ rolling ball's band touches its supports, and a chamfer's crosses them.
   whatever is known of its bend. Where the faces fold back on each other
   the bend tells a slit from a cusp, and one that is not decided leaves
   the class undecided, which tier 3 reports. A bend that reads no number
-  decides neither.
+  decides neither. It is a claim about the whole edge, so where the
+  support's own bend changes along it, as inside a cone, that is bounded
+  over the edge and never read at a point.
 - The edge keeps no record of it.
 - An operation that changes the named surface restates the description and
   certifies the fit again, or refuses.
@@ -1038,20 +1053,21 @@ rolling ball's band touches its supports, and a chamfer's crosses them.
 The edge says only which support of which band it runs along
 (`BandRow`), and `DescribedContact` is the one test of whether the face
 across still lies there: the same stored numbers, whatever holds them
-(`geom::Surface::same_values`). So the same plane in another frame, or with
-`−0.0` for `0.0`, is another surface to it, and the edge is measured. The
-stations still read which way the two materials lie, and can refute a
-chamfer's crossing. Every door that changes a face's surface asks which
-bands beside the face name the old one (`Body::bands_on`), whatever the
-edge between is stored as. A glue restates those bands on the kept record
-and refuses where one does not certify there. The other doors restate
-none and refuse, naming the blend (`BandUnrestated`; `BlendSupport` at the
-offsets and the draft).
+(`geom::Surface::same_values`). So the same plane in another frame, or
+with `−0.0` for `0.0`, is another surface to it, and the edge is
+measured. The stations still read which way the two materials lie. Every
+door that changes a face's surface asks which bands beside the face name
+the old one (`Body::bands_on`), whatever the edge between is stored as.
+A glue restates those bands on the kept record and refuses where one
+does not certify there. The other doors restate none and refuse, naming
+the blend (`BandUnrestated`; `BlendSupport` at the offsets and the
+draft).
 *Not yet*:
 
-- a support that is no plane, cylinder or sphere refuses at the edge's
-  certificate (`UnservedSupport`;
-  `work/canal/a-bands-edge-on-a-cone-or-a-torus-has-no-certificate.md`);
+- a support that is a spline, a spindle or a stretched quadric refuses at
+  the edge's certificate (`UnservedSupport`), since no band is fitted
+  against one
+  (`work/canal/a-blend-against-a-spline-or-a-spindle-is-not-fitted.md`);
 - a scalar that cannot say that two stored numbers are the same (a dual,
   the symbolic one) reads every such edge as any other
   (`work/canal/a-fitted-band-is-derived-only-at-f64.md`).
