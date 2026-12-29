@@ -2889,13 +2889,14 @@ impl<T: Decide + Bounds> ArcReads<T> for geom::Circle<T> {
     }
 }
 
-/// **How far apart two arcs of one plane stand that bulge toward each
-/// other**, about the centres `ca` and `cb`: the distance of the centres less
-/// both radii, where each arc holds the point of its circle that faces the
+/// **How far apart two arcs of one plane stand that face each other across
+/// open room**, about the centres `ca` and `cb`: the distance of the centres
+/// less both radii, where each arc holds the point of its circle that faces the
 /// other's centre. `None` where one certainly misses it
 /// ([`ArcReads::arc_misses`]' selection: at the switch the facing point is the
-/// arc's end), for centres not certainly apart, and for a carrier that is no
-/// circle.
+/// arc's end), for a carrier that is no circle, and where the two circles do
+/// not certainly stand apart: the two bulging sides of a rib hold those points
+/// too, and what is between them is the rib.
 // bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: reads brackets
 // only where the piece meters do, as selections (DL5(b))
 pub(super) fn facing_gap<T: Decide + Bounds>(
@@ -2904,13 +2905,14 @@ pub(super) fn facing_gap<T: Decide + Bounds>(
 ) -> Option<T> {
     let (a, b) = (a.as_circle()?, b.as_circle()?);
     let between = (cb - ca).norm();
-    if !between.ends().is_some_and(|x| x.lo() > 0.0) {
+    let (ra, rb) = (a.radius(), b.radius());
+    let gap = between - ra - rb;
+    if !gap.ends().is_some_and(|x| x.lo() > 0.0) {
         return None;
     }
     let toward = (cb - ca) / between;
-    let (ra, rb) = (a.radius(), b.radius());
     let missed = a.arc_misses(wa, ca + toward * ra) || b.arc_misses(wb, cb - toward * rb);
-    (!missed).then(|| between - ra - rb)
+    (!missed).then_some(gap)
 }
 
 /// [`ArcReads::arc_misses`] on the angle `past` already read: whether it
@@ -7872,7 +7874,8 @@ mod tests {
 
     /// **Two arcs have a facing gap where each holds the point nearest the
     /// other's centre**, and none where one of the two is turned away, though
-    /// their circles stand as near.
+    /// their circles stand as near, or where the circles overlap, as the two
+    /// bulging sides of a rib do.
     #[test]
     fn two_arcs_have_a_gap_only_where_they_face_each_other() {
         use super::facing_gap;
@@ -7891,6 +7894,8 @@ mod tests {
         assert!(facing_gap((&a, up, ca), (&b, toward_a, cb)).is_none());
         assert!(facing_gap((&a, toward_b, ca), (&b, up, cb)).is_none());
         assert!(facing_gap((&a, toward_b, ca), (&a, toward_a, ca)).is_none());
+        let (near, cn) = about(0.3, 0.5);
+        assert!(facing_gap((&a, toward_b, ca), (&near, toward_a, cn)).is_none());
     }
 
     /// **`ArcReads::arc_misses` is the bracket read it always was**: the

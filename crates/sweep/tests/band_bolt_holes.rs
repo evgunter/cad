@@ -427,3 +427,37 @@ fn a_bent_slot_round_a_corner_leaves_the_foot_to_build() {
         }
     }
 }
+
+/// **One side of a post, asked for alone, says that at any size**: its band
+/// would stop over the open block at both ends. Where a second post stands
+/// nearer than the size the room between them is short too, and a smaller size
+/// is no help, so the end is what is told.
+#[test]
+fn one_side_alone_is_told_for_its_ends_and_not_for_a_near_post() {
+    let near = square(1.0, -0.5, 0.2, core::f64::consts::FRAC_PI_4);
+    for boss in [true, false] {
+        for frame in poses() {
+            let (foot, _, v) = frame;
+            let (body, rim) = scene((&post(), boss), &[(near.clone(), Feature::Boss)], frame);
+            let front: Vec<_> = edges_where(&body, |p| (p - foot).dot(v).abs() < 1e-9)
+                .into_iter()
+                .filter(|e| rim.contains(e))
+                .collect();
+            assert_eq!(front.len(), 1, "FIXTURE: the front side");
+            for verb in VERBS {
+                for size in [0.05, 0.45] {
+                    let e = verb.apply::<f64>(&body, &front, size).err();
+                    assert!(
+                        matches!(
+                            e,
+                            Some(BlendError::UnbuiltEnd(
+                                sweep::blend::UnbuiltEnd::FootInsideAFace { .. }
+                            ))
+                        ),
+                        "boss {boss}, {verb:?} {size}: {e:?}"
+                    );
+                }
+            }
+        }
+    }
+}

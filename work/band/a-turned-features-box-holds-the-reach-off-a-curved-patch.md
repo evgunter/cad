@@ -104,6 +104,10 @@ slot goes round by the angle at the top:
 | 45° | all build | build | build | build | refuse |
 | 70° | all build | build | build | build | 8 of 16 refuse |
 
+Turned in space, a bent slot has it at less than half round as well: of 181
+answers read in the review of PR 12267, 61 (200 polygons, a slot of 5° to 355°
+round a corner).
+
 By reading: a wall that goes more than half round has a world box that can hold
 part of the opening between its two ends. The cylinder runs on there and the
 wall does not. The blend goes out through that opening, so a cell there lies on

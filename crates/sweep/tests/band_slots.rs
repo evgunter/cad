@@ -236,17 +236,8 @@ fn a_flat_end_left_out_is_told_and_not_the_room_between_the_sides() {
     for boss in [true, false] {
         for turned in [true, false] {
             let (body, rim) = stands((&o, boss), &block(0.3), turned);
-            let span = |e| {
-                let (a, b) = body.edge_vertices(e).unwrap();
-                super::band_round_turn::point(&body, a)
-                    .distance(super::band_round_turn::point(&body, b))
-            };
-            // The sides are 1.5 and 1.2 long, the round end 0.8 across.
-            let left: Vec<_> = rim
-                .iter()
-                .copied()
-                .filter(|&e| !(0.81..1.1).contains(&span(e)))
-                .collect();
+            let flat = as_long(&body, &rim, 0.3_f64.hypot(0.8));
+            let left: Vec<_> = rim.iter().copied().filter(|e| !flat.contains(e)).collect();
             assert_eq!(left.len(), 3, "FIXTURE: all but the flat end");
             for verb in VERBS {
                 for size in [0.1, 0.45, 0.7] {
@@ -256,6 +247,100 @@ fn a_flat_end_left_out_is_told_and_not_the_room_between_the_sides() {
                         matches!(
                             e,
                             Some(BlendError::UnbuiltEnd(UnbuiltEnd::FootInsideAFace { .. }))
+                        ),
+                        "boss {boss}, turned {turned}, {verb:?} {size}: {e:?}"
+                    );
+                }
+            }
+        }
+    }
+}
+
+/// Two posts with a rib 0.4 thick between them whose two sides bulge, the
+/// posts' walls along the arcs' radii where the rib meets them, so that a band
+/// along an arc can end on them. The arcs are sides 2 and 8.
+fn ribbed() -> Outline {
+    let (reach, half, bulge) = (0.8, 0.2, 0.1_f64);
+    let (sin, cos) = (2.0 * bulge.atan()).sin_cos();
+    // The arc's radius at its end, from its centre.
+    let (x, y) = (1.0 + reach * sin, half + reach * cos);
+    vec![
+        (-x - 1.0, -y, 0.0),
+        (-x, -y, 0.0),
+        (-1.0, -half, bulge),
+        (1.0, -half, 0.0),
+        (x, -y, 0.0),
+        (x + 1.0, -y, 0.0),
+        (x + 1.0, y, 0.0),
+        (x, y, 0.0),
+        (1.0, half, bulge),
+        (-1.0, half, 0.0),
+        (-x, y, 0.0),
+        (-x - 1.0, y, 0.0),
+    ]
+}
+
+/// The edges of `rim` whose ends stand `span` apart.
+fn as_long(body: &topo::AtRestBody<f64>, rim: &[topo::EdgeKey], span: f64) -> Vec<topo::EdgeKey> {
+    let at = |v| super::band_round_turn::point(body, v);
+    let long = |e| {
+        let (a, b) = body.edge_vertices(e).unwrap();
+        at(a).distance(at(b))
+    };
+    let mut found = rim.to_vec();
+    found.retain(|&e| (long(e) - span).abs() < 1e-9);
+    found
+}
+
+/// **The two bulging sides of a rib are no two ends that face each other**: each
+/// holds the point of its circle nearest the other's centre, and what is
+/// between them is the rib. Their strips run apart, and they build.
+#[test]
+fn a_ribs_two_bulging_sides_build() {
+    let o = ribbed();
+    for boss in [true, false] {
+        for turned in [true, false] {
+            let (body, rim) = stands((&o, boss), &block(0.3), turned);
+            let sides = as_long(&body, &rim, 2.0);
+            assert_eq!(sides.len(), 2, "FIXTURE: the rib's two sides");
+            for verb in VERBS {
+                for size in [0.02, 0.1] {
+                    let what = format!("rib, boss {boss}, turned {turned}, {verb:?} {size}");
+                    let out = verb
+                        .apply::<f64>(&body, &sides, size)
+                        .unwrap_or_else(|e| panic!("{what}: {e}"));
+                    validate_geometric(&out.body, tol())
+                        .unwrap_or_else(|e| panic!("{what}: {e:?}"));
+                    let truth = verb.moves_along(&o, &|i| i == 2 || i == 8, size, -1.0);
+                    moves_by::<f64>(&what, &body, &out, truth);
+                }
+            }
+        }
+    }
+}
+
+/// **A barrel's two bulging sides say what stops them**, which is how their
+/// flat ends stand and not the room between the two.
+#[test]
+fn a_barrels_two_bulging_sides_refuse_for_their_ends() {
+    let o: Outline = vec![
+        (-1.0, -0.2, 0.1),
+        (1.0, -0.2, 0.0),
+        (1.0, 0.2, 0.1),
+        (-1.0, 0.2, 0.0),
+    ];
+    for boss in [true, false] {
+        for turned in [true, false] {
+            let (body, rim) = stands((&o, boss), &block(0.3), turned);
+            let sides = as_long(&body, &rim, 2.0);
+            assert_eq!(sides.len(), 2, "FIXTURE: the barrel's two sides");
+            for verb in VERBS {
+                for size in [0.02, 0.1] {
+                    let e = verb.apply::<f64>(&body, &sides, size).err();
+                    assert!(
+                        matches!(
+                            e,
+                            Some(BlendError::UnbuiltEnd(UnbuiltEnd::ObliqueEndFace { .. }))
                         ),
                         "boss {boss}, turned {turned}, {verb:?} {size}: {e:?}"
                     );

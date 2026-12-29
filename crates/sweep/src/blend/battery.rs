@@ -4447,15 +4447,24 @@ fn consumption_sweep<T: Decide + Bounds>(
                     _ => false,
                 };
                 let (here, there) = (look(*ei, face), look(*ej, face));
-                // A band of that chain which ends over the open face builds
-                // at no size, so it is told before the room between the two.
-                if let Some((a, _)) = one_chain
-                    && certified_lo(gap - here - there) <= 0.0
-                    && let Some(vertex) =
-                        super::strips::foot_off_the_face(body, face, chains, a, (&edges, &wide))
-                            .map_err(|e| screen.stopped(e))?
-                {
-                    return Err(unbuilt_end(UnbuiltEnd::FootInsideAFace { vertex }));
+                // A band that ends over the open face builds at no size, so
+                // where either edge's chain has one it is told before the
+                // room between the two.
+                if certified_lo(gap - here - there) <= 0.0 {
+                    let ends = [*ei, *ej].into_iter().filter_map(chain_ix);
+                    for of in ends.collect::<std::collections::BTreeSet<_>>() {
+                        if let Some(vertex) = super::strips::foot_off_the_face(
+                            body,
+                            face,
+                            chains,
+                            of,
+                            (&edges, &wide),
+                        )
+                        .map_err(|e| screen.stopped(e))?
+                        {
+                            return Err(unbuilt_end(UnbuiltEnd::FootInsideAFace { vertex }));
+                        }
+                    }
                 }
                 // The request's one size, where each blended feature's
                 // setback scales with it (a feature the request does not

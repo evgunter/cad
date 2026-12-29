@@ -19,8 +19,8 @@
 //! other strip by the highest level it reaches ([`highest`]), its ends
 //! included. Each answer but a certain one leaves the pair to the screen.
 //!
-//! Two arcs whose strips bulge toward each other do meet at some size, and
-//! that size has a closed form, which the screen takes with its samples
+//! Two arcs that face each other across open room meet at some size, and that
+//! size has a closed form, which the screen takes with its samples
 //! ([`round_ends_gap`]).
 
 use geom_core::interval::{certified_hi, certified_lo};
@@ -273,11 +273,11 @@ pub(super) fn run_apart<T: Decide + Bounds>(
     Ok(false)
 }
 
-/// **How far apart two arcs' edges stand on the flat `face`, where their
-/// strips bulge toward each other**: the round ends of a curved slot that comes
-/// back on itself, or two round bosses side by side ([`facing_gap`]). The
-/// screen's own samples of the two edges stand a little further apart than
-/// this, and so let through two strips that just meet.
+/// **How far apart two arcs' edges stand on the flat `face` where they face
+/// each other across it**, each strip on the outside of its arc: the round ends
+/// of a curved slot that comes back on itself, or two round bosses side by side
+/// ([`facing_gap`]). The screen's own samples of the two edges stand a little
+/// further apart than this, and so let through two strips that just meet.
 // bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: reads brackets
 // only to select which pairs have a closed form, the others left to the samples
 pub(super) fn round_ends_gap<T: Decide + Bounds>(
@@ -309,10 +309,11 @@ pub(super) fn round_ends_gap<T: Decide + Bounds>(
 /// the edge that the face goes on along there,
 /// which the request leaves out, runs away from the strip, so the trimline
 /// meets that edge's line past its end, over the open face. No size builds
-/// such an end, so where the clearance screen refuses a pair of the same
+/// such an end, so where the clearance screen refuses an edge of the
 /// chain it is what the refusal says ([`UnbuiltEnd::FootInsideAFace`]).
-/// `None` where nothing here reads one, or where another chain ends there
-/// too.
+/// `None` where nothing here reads one (a round side's end most often stops at
+/// how its end face stands, which is another refusal), or where another chain
+/// ends there too.
 // bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: reads brackets
 // only to choose which of two refusals a request gets
 pub(super) fn foot_off_the_face<T: Decide + Bounds>(
