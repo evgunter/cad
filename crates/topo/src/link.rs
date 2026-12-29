@@ -90,6 +90,7 @@
 //! [`rest::by_round`] refuse it).
 
 use geom_core::UnitVec3;
+use geom_core::k_stats;
 use geom_core::ladder::{Aborts, Answering, Climb, Refusal, Rung, Undecided, climb};
 
 use crate::validate::EdgeTangentUnread;
@@ -1487,6 +1488,22 @@ pub(crate) enum Unsettled<T> {
     Contradicted,
 }
 
+/// Whether `T` reads one point, and so stands for no other member.
+fn at_a_point<T: Decide>() -> bool {
+    matches!(T::WITNESS, geom_core::Witness::Inexact)
+}
+
+impl<T: Decide> Unsettled<T> {
+    /// **Whether every member of the box is left as undecided**: at a point,
+    /// which is its own one member, and over a box where the reading that
+    /// refused is in band throughout
+    /// ([`Indeterminate::terminal_sliver`]). A reading refused on no margin
+    /// may be refused by the box's width alone.
+    fn at_every_member(&self) -> bool {
+        at_a_point::<T>() || matches!(self, Self::InBand(why) if why.terminal_sliver)
+    }
+}
+
 impl<T> Unsettled<T> {
     /// The K row of the gate that refused, where one did: in band, or a
     /// decided zero.
@@ -2331,7 +2348,20 @@ impl<T: Decide, R: Picture<T>> Sector<T, R> {
     /// its plane: each wedge `(p, a, b)` read by `x`'s side of its two
     /// rays (a wedge is under half a turn, so strictly left of `a` and
     /// right of `b` is strictly inside). Unsettled where a reading the
-    /// answer needs is in band: the kept reading the ladder ranks first.
+    /// answer needs is in band: the kept reading the ladder ranks first, or
+    /// over a box the first that a member may decide
+    /// ([`Unsettled::at_every_member`]), since `x` is then placed at that member.
+    ///
+    /// **One ray that decides `x` out of a wedge is enough, whatever the other
+    /// ray reads**, so what the other left undecided is superseded. Over a box
+    /// the sign decided of `x` against that ray is decided of an enclosure of
+    /// both, so it is the sign of every member's own `x` and ray, and each
+    /// member is out of the wedge by it. Where neither ray decides `x` out, the
+    /// answer rests on both, and what either left undecided stands.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "reader door, superseded: a wedge's two rays are read together, and one that decides the point out of it leaves nothing of the other"
+    )]
     fn place(&self, p: Point3<T>, x: R, rd: R::On) -> Result<Place, Unsettled<T>> {
         if self.whole() {
             return Ok(Place::Inside);
@@ -2345,6 +2375,7 @@ impl<T: Decide, R: Picture<T>> Sector<T, R> {
         // ([`Unsettled::refusal`]) and ranked ([`Evidence`]), refusing
         // only where no wedge holds `x`, ahead of the bound.
         let mut bound = false;
+        let mut may_settle = None;
         // any-climb: row — t4-ports-unpinned-for-a-kept-reading-ahead-of-an-answer
         let climbed = climb(
             Answering::Any,
@@ -2360,8 +2391,15 @@ impl<T: Decide, R: Picture<T>> Sector<T, R> {
                     Sign::Negative => Ok(Place::Outside),
                     Sign::Zero => Err(r.ahead_zero(p, x, rd)),
                 };
-                let got = match (a.turn(p, m, x, rd), b.turn(p, m, x, rd)) {
-                    (Ok(Sign::Negative), _) | (_, Ok(Sign::Positive)) => return Rung::Passes,
+                let out = |turns: &(Result<Sign, _>, Result<Sign, _>)| {
+                    matches!(turns, (Ok(Sign::Negative), _) | (_, Ok(Sign::Positive)))
+                };
+                let turns = k_stats::sealed(|| (a.turn(p, m, x, rd), b.turn(p, m, x, rd)))
+                    .splice_where(|turns| !out(turns));
+                if out(&turns) {
+                    return Rung::Passes;
+                }
+                let got = match turns {
                     (Ok(Sign::Positive), Ok(Sign::Negative)) => Ok(Place::Inside),
                     (Ok(Sign::Zero), Ok(Sign::Negative)) => on(k == 0 && !self.closed, a),
                     (Ok(Sign::Positive), Ok(Sign::Zero)) => on(k == last && !self.closed, b),
@@ -2378,13 +2416,18 @@ impl<T: Decide, R: Picture<T>> Sector<T, R> {
                         Rung::Passes
                     }
                     Ok(Place::Outside) => Rung::Passes,
-                    Err(why) => Rung::refused(why, Unsettled::refusal, Err),
+                    Err(why) => {
+                        if !why.at_every_member() {
+                            may_settle.get_or_insert(why);
+                        }
+                        Rung::refused(why, Unsettled::refusal, Err)
+                    }
                 }
             },
         );
         match climbed {
             Climb::Answered { answer, .. } => answer,
-            Climb::Undecided(why) => Err(why),
+            Climb::Undecided(why) => Err(may_settle.unwrap_or(why)),
             Climb::Passed if bound => Ok(Place::Bound),
             Climb::Passed => Ok(Place::Outside),
         }
@@ -2396,6 +2439,14 @@ impl<T: Decide, R: Picture<T>> Sector<T, R> {
     /// misses the sector: for every wedge both ends lie strictly beyond
     /// one of its rays, a half-space through `p` that then holds the
     /// whole arc.
+    ///
+    /// One ray of each wedge is enough, so an arc shown to miss leaves nothing
+    /// of the rays that did not show it ([`Sector::place`] says why that holds
+    /// at every member of a box). One not shown to miss leaves all of them.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "reader door, superseded: an arc shown to miss each wedge by one ray leaves nothing of the others"
+    )]
     fn misses(&self, p: Point3<T>, (x0, x1): (R, R), rd: R::On) -> bool {
         if self.whole() {
             return false;
@@ -2406,9 +2457,12 @@ impl<T: Decide, R: Picture<T>> Sector<T, R> {
                 .iter()
                 .all(|&x| r.turn(p, m, x, rd).ok() == Some(sign))
         };
-        self.wedges
-            .iter()
-            .all(|&(a, b)| beyond(a, Sign::Negative) || beyond(b, Sign::Positive))
+        k_stats::sealed(|| {
+            self.wedges
+                .iter()
+                .all(|&(a, b)| beyond(a, Sign::Negative) || beyond(b, Sign::Positive))
+        })
+        .splice_where(|&missed| !missed)
     }
 }
 
@@ -2755,6 +2809,10 @@ impl<T: Decide, R: Picture<T>> Cone<T, R> {
     /// arc's reference sector: the caller holds that nothing given decides
     /// `q`'s side of it. `end` is a reference on its sector as the end of
     /// an arc that may cross another ([`ArcEnd`]).
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "reader door, superseded: a reference that every member of the box is refused leaves nothing beside the answer of a later one, and all stand where none answers"
+    )]
     fn reads_with(
         &self,
         q: R,
@@ -2851,7 +2909,12 @@ impl<T: Decide, R: Picture<T>> Cone<T, R> {
         // (`work/honeone/a-cones-parity-reference-is-off-its-sectors-plane-by-the-tie.md`
         // shows it failing), so the ladder climbs under
         // [`Answering::First`]: a reference refused ahead of the answer
-        // stays live on the record. Every reference is read at
+        // stays live on the record, **but for one that no member could answer
+        // by** ([`Unsettled::at_every_member`]). Each member is refused that
+        // one too, on the same reading, since what the arc read ahead of it is
+        // decided for them all. So each goes on to the same later references,
+        // whatever class that one would have read. Where no reference answers,
+        // the refusal rests on every one. Every reference is read at
         // `q`'s distance first; only where none answers there is each read
         // again out at its wedge's reach ([`ArcReach::Out`]). A reference
         // refused at `q`'s distance is kept by its standing
@@ -2900,35 +2963,53 @@ impl<T: Decide, R: Picture<T>> Cone<T, R> {
         // decide, or a reference refused out at its reach.
         let mut in_band =
             (0..against.len()).any(|t| !own[t] || matches!(against[t], Against::Off(_)));
-        let climbed = climb(Answering::First, references, |(arc, t, base, w)| {
-            let mut refused = |why: Unread<T>| match arc {
-                ArcReach::Near => Rung::refused(why, Unread::refusal, Err),
-                ArcReach::Out => {
-                    in_band = true;
-                    Rung::Passes
+        // Each reference's run, held until one answers, and whether every member
+        // is refused it.
+        let mut runs = Vec::new();
+        let mut read = |(arc, t, base, w): (ArcReach, usize, Sign, R)| {
+            let mut passed = false;
+            let (rung, run) = k_stats::detached(|| {
+                let mut refused = |why: Unsettled<T>, sector: Option<usize>| {
+                    passed = why.at_every_member();
+                    let why = Unread::Arc { sector, why };
+                    match arc {
+                        ArcReach::Near => Rung::refused(why, Unread::refusal, Err),
+                        ArcReach::Out => {
+                            in_band = true;
+                            Rung::Passes
+                        }
+                    }
+                };
+                if let Err(why) = q.clears(p, w, arc, rd) {
+                    return refused(why, None);
                 }
-            };
-            if let Err(why) = q.clears(p, w, arc, rd) {
-                return refused(Unread::Arc { sector: None, why });
-            }
-            let mut held = base == Sign::Negative;
-            for (k, s) in self.sectors.iter().enumerate() {
-                if k == t {
-                    continue;
-                }
-                let end = end(w, &self.sectors[t], s);
-                match self.crossing(s, sides[k], q, end, reach[k], rd) {
-                    Ok(crossed) => held ^= crossed != 0,
-                    Err(why) => {
-                        return refused(Unread::Arc {
-                            sector: Some(k),
-                            why,
-                        });
+                let mut held = base == Sign::Negative;
+                for (k, s) in self.sectors.iter().enumerate() {
+                    if k == t {
+                        continue;
+                    }
+                    let end = end(w, &self.sectors[t], s);
+                    match self.crossing(s, sides[k], q, end, reach[k], rd) {
+                        Ok(crossed) => held ^= crossed != 0,
+                        Err(why) => {
+                            return refused(why, Some(k));
+                        }
                     }
                 }
+                Rung::Answers(Ok(if held { Material::In } else { Material::Out }))
+            });
+            runs.push((run, passed));
+            rung
+        };
+        let climbed = climb(Answering::First, references, &mut read);
+        let answered = matches!(climbed, Climb::Answered { answer: Ok(_), .. });
+        for (run, passed) in runs {
+            if answered && passed {
+                k_stats::splice_superseded(run);
+            } else {
+                k_stats::splice(run);
             }
-            Rung::Answers(Ok(if held { Material::In } else { Material::Out }))
-        });
+        }
         match climbed {
             Climb::Answered { answer, .. } => answer,
             Climb::Undecided(why) => Err(why),
@@ -6790,6 +6871,8 @@ mod cone_oracle;
 mod dir_fuzz;
 #[cfg(test)]
 mod oracle_rows;
+#[cfg(test)]
+mod passed_over_rows;
 #[cfg(test)]
 mod round_rows;
 

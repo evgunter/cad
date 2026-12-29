@@ -145,3 +145,147 @@ fn a_half_ball_on_a_rod_certifies_in_one_leaf() {
 fn a_half_ball_on_a_turned_rod_certifies_in_one_leaf() {
     certifies_in_one_leaf(Some(0.4));
 }
+
+/// The solid that `steps` sweep about the world's y axis over the turn from
+/// `from`, `by` round.
+fn swept(
+    doc: ProfileDoc,
+    world: &Operand,
+    (from, by): (f64, f64),
+    steps: Vec<ProgramStep<Formula>>,
+) -> (ProfileDoc, BodyRead) {
+    let frame = Operand::Pose(Box::new(PoseDef::Spin {
+        pose: RoleRead::plain(world.clone()),
+        about: RoleRead::through(world.clone(), PoseRole::Y),
+        by: ang(from),
+    }));
+    let (doc, profile) = insert(
+        doc,
+        Node::Profile(ProfileProgram {
+            loops: vec![LoopProgram::Chain(steps).into()],
+            ids: Vec::new(),
+            on: Some(DrawnOn {
+                frame,
+                faces: Vec::new(),
+            }),
+        }),
+    );
+    let still = [len(0.0), len(0.0)];
+    let line = Pose2Def::moved(SketchAxis::Y, still, Formula::zero(Dimension::Angle));
+    let (doc, solid) = insert(
+        doc,
+        Node::Revolve {
+            profile: profile.into(),
+            axis: line.into(),
+            angle: ang(by),
+        },
+    );
+    (doc, BodyRead::plain(Operand::output(solid, 0)))
+}
+
+/// A rod cut to three heights round its turn, `4.2e-5` past the rim, at it and
+/// well under it, and a part turn of a bell on it whose top `h` is uniform
+/// within `half` of 2.
+fn bell_on_a_stepped_rod(half: f64) -> ProfileDoc {
+    let tau = core::f64::consts::TAU;
+    let name = VarName::from_static("h");
+    let doc = ProfileDoc::empty_derived("a_bell_on_a_stepped_rod", Tol::witness());
+    let (doc, _) = step(
+        doc,
+        DocEdit::DeclareVar {
+            name: name.clone(),
+            def: editor_core::VarDecl::Free(FreeVar::Continuous {
+                dim: Dimension::Length,
+                value: 2.0,
+                display_unit: UnitSym::canonical_for(Dimension::Length),
+                distribution: Some(Distribution::Uniform {
+                    lo: -half,
+                    hi: half,
+                }),
+            }),
+        },
+    );
+    let bundle = editor_core::Placed::of(&doc, Vec::new(), Vec::new()).bundle();
+    let (doc, datum) = insert(doc, Node::datum(Operand::Var(VarId::WORLD), bundle));
+    let world = Operand::Var(doc.output(datum, 0).expect("a datum defines its frame"));
+    let line = |to: [Formula; 2]| ProgramStep::LineTo(ProgramTarget::Point(to));
+    let round = |r: f64, (low, high): (f64, f64)| {
+        vec![
+            ProgramStep::Start(len2([0.0, low])),
+            line(len2([r, low])),
+            line(len2([r, high])),
+            line(len2([0.0, high])),
+            ProgramStep::LineTo(ProgramTarget::Start),
+        ]
+    };
+    let (mut doc, rod) = swept(doc, &world, (0.0, tau), round(1.0, (-1.0, 4.2e-5)));
+    let mut cuts = Vec::new();
+    for (from, by, low) in [
+        (0.0, 0.9, 0.0),
+        (0.0, 0.3, -0.2),
+        (2.3 - tau, tau - 2.3, -0.2),
+    ] {
+        let (next, cut) = swept(doc, &world, (from, by), round(3.0, (low, 2.0)));
+        doc = next;
+        cuts.push(cut);
+    }
+    let tool = editor_core::Bodies::spelled(cuts);
+    let (doc, rod) = insert(doc, Node::Subtract { from: rod, tool });
+    let top = || Formula::named(name.clone(), Dimension::Length);
+    let (doc, bell) = swept(
+        doc,
+        &world,
+        (0.0, 0.7),
+        vec![
+            ProgramStep::Start(len2([0.0, 0.0])),
+            line(len2([1.0, 0.0])),
+            ProgramStep::ArcTo(ProgramArcData::Bulge {
+                target: ProgramTarget::Point(len2([1.5, 0.5])),
+                b: scl(-(core::f64::consts::PI / 8.0).tan()),
+            }),
+            line([len(1.5), top()]),
+            line([len(0.0), top()]),
+            ProgramStep::LineTo(ProgramTarget::Start),
+        ],
+    );
+    let rod = BodyRead::plain(Operand::output(rod, 0));
+    let members = editor_core::Bodies::spelled(vec![rod, bell]);
+    insert(doc, Node::Union { members }).0
+}
+
+/// **A bell on a stepped rod certifies whole over a box of its top**: at a
+/// corner the two share, a flank is read against a cone one of whose references
+/// is refused in band, and so is a ray of a wedge that the flank is out of by
+/// its other ray. No member reads by either, and neither is left open. Red where
+/// either is: the leaf is then refused for good, since no narrower box decides
+/// them.
+fn a_bell_certifies(half: f64) {
+    let read = move || {
+        let doc = bell_on_a_stepped_rod(half);
+        let analyzed = analyzed_box(&doc, &AnalysisPolicy::default());
+        let config = DriveConfig {
+            max_leaves: 1,
+            parallel: false,
+            ..DriveConfig::default()
+        };
+        let stop = editor_core::Stop::default();
+        let verdict = drive(&doc, &analyzed, &config, &stop, Tol::witness());
+        let verdict = verdict.expect("the witness builds");
+        let refused = verdict.refused().first();
+        assert!(refused.is_none(), "±{half:e}: {refused:?}");
+        assert_eq!(verdict.certified().len(), 1, "the whole box is one leaf");
+    };
+    // An unoptimised build's frames are deep.
+    let thread = std::thread::Builder::new().stack_size(64 << 20);
+    thread.spawn(read).unwrap().join().unwrap();
+}
+
+#[test]
+fn a_bell_on_a_stepped_rod_certifies_in_one_leaf() {
+    a_bell_certifies(1e-9);
+}
+
+#[test]
+fn a_bell_on_a_stepped_rod_certifies_in_one_wide_leaf() {
+    a_bell_certifies(1e-6);
+}

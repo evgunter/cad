@@ -2,8 +2,9 @@
 id: a-reference-in-band-stays-open-at-a-point-though-the-next-one-answers
 kind: issue
 title: A reference read in band at a point stays open on the record though the next one answers, so nothing that holds the pose can certify
-status: open
+status: closed
 opened: 2026-12-26
+closed: 2026-12-29
 priority: P1
 cost: M
 ---
@@ -55,3 +56,23 @@ whether that premise is good enough for it here. A cone of several vertices does
 
 **Done when** the document certifies in one leaf at 1e-6, or the reason that it must not is written
 at the reader.
+
+## Closed (2026-12-29): it certifies, and the premise is not needed
+
+The document certifies in one leaf at 1e-9 and at 1e-6
+(`a_bell_on_a_stepped_rod_certifies_in_one_leaf` and its wide twin, in
+`editor-core`). It had two readings open, and this row knew the first:
+
+- **The refused reference**, in band at every member of the box. No member can
+  answer by it, so each goes on to the same later ones, whatever class it would
+  have read. It leaves nothing beside the answer.
+- **In the reference that answers**, a ray of a wedge that the point is out of by
+  the wedge's other ray (`Sector::place`, `Sector::misses`).
+
+A reference that a member may still read stays open, and splits the leaf. To drop
+that one too would need every reference to read one class, which fails where
+corners share material: of 87,757 answered boxes of such cones, 117 clean ones
+then hold a member of another class, against 52 today. The 52 are
+`work/honeone/a-box-of-a-cone-whose-corners-share-material-is-read-past-a-lost-reference.md`,
+and the same rule for other ladders is
+`a-first-shaped-ladder-keeps-open-a-rung-that-no-member-could-answer-by`.

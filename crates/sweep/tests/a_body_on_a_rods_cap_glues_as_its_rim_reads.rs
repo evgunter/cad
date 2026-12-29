@@ -640,11 +640,9 @@ fn a_rod_and_what_stands_on_its_cap_leave_nothing_open() {
 /// and the last. The corners past the rim are in band of the bell's torus and
 /// the wall's others are decided off it, so its side is theirs, and the ruling
 /// that runs down from the rim under the bell is read off the rim. All six
-/// operations build, and leave the side of neither wall open. A direction at a
-/// shared corner that one reference reads in band and the next one answers may
-/// stay open beside its answer
-/// (`work/attempts/a-reference-in-band-stays-open-at-a-point-though-the-next-one-answers.md`).
-/// Red where a corner in band ends the reading of the side: it stays open, and
+/// operations build, and leave nothing open: not the side of either wall, nor
+/// at a shared corner a direction that one reference is refused in band and the
+/// next one answers. Red where a corner in band ends the reading of the side: it stays open, and
 /// the ruling refuses where an unread side is taken for one that holds no end
 /// off the torus.
 #[test]
@@ -711,9 +709,8 @@ fn a_corner_in_band_far_off_leaves_the_walls_side_read() {
                 .iter()
                 .any(|v| of_a_side(v.predicate.to_string()));
             assert!(decided, "a wall's side is read");
-            let mut open = read.escalations.iter();
-            let open = open.find(|e| of_a_side(e.predicate().to_string()));
-            assert!(open.is_none(), "a wall's side is left open: {open:?}");
+            let open = &read.escalations;
+            assert!(open.is_empty(), "left open: {open:?}");
         }
     }
 }
