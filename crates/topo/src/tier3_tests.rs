@@ -1725,7 +1725,7 @@ fn offset_plane_at_rest_fails_planar_residuals() {
     let errs = validate_geometric(&body, tol).unwrap_err();
     let off_plane = errs
         .iter()
-        .filter(|e| matches!(e, ValidationError::PlanarFaceResidual { face, .. } if *face == split.face))
+        .filter(|e| matches!(e, ValidationError::CornerOffFace { face, .. } if *face == split.face))
         .count();
     assert_eq!(off_plane, 2, "both pillow vertices reported: {errs:?}");
 }
@@ -4870,4 +4870,136 @@ fn a_net_zero_domed_body_is_unresolved_at_the_quadratures_limit() {
         )),
         "{errors:?}"
     );
+}
+
+/// **A curved face's corners lie within ε of it, as a plane's do** (check 3): a
+/// drum whose wall is drawn in by `wall` of the band's zero and whose corners are
+/// moved out along it by `out`. Its edges stand between the two, within ε of each
+/// where each part is under one, so check 2 passes them however far the corner is
+/// from the wall. Each corner is over the wall by the sum: under ε the drum passes
+/// tier 3, and at 1.8 ε it is refused at both corners, on the wall alone, as
+/// undecided. Red if a curved face's corners are not read.
+#[test]
+fn a_curved_faces_corner_past_the_band_is_refused_though_its_edges_pass() {
+    let tol = Tol::witness();
+    let zero = geom_core::Band::linear(tol).unwrap().zero();
+    let drum = |wall: f64, out: f64| {
+        let mut body = crate::test_support_fixtures::seamless_drum::<f64>(1.0, 1.0, tol);
+        let key = body
+            .surfaces
+            .keys()
+            .find(|&k| matches!(body.get_surface(k), Ok(Surface::Cylinder { .. })))
+            .expect("the drum's wall");
+        let Ok(&Surface::Cylinder { frame, .. }) = body.get_surface(key) else {
+            unreachable!("found above");
+        };
+        let radius = geom::Radius::fixture(1.0 - wall * zero, tol);
+        let moved = Surface::Cylinder { frame, radius };
+        *body.surfaces.get_mut(key).unwrap() = crate::SurfaceSlot::plain(moved).unwrap();
+        for (_, p) in body.points.iter_mut() {
+            p.x += out * zero;
+        }
+        body
+    };
+    for (wall, out) in [(0.0, 0.0), (0.9, 0.0), (0.0, 0.9), (0.45, 0.45)] {
+        let got = crate::geometric(&drum(wall, out), tol).map(|_| ());
+        assert_eq!(got, Ok(()), "{wall} in, {out} out");
+    }
+    let body = drum(0.9, 0.9);
+    let refused = crate::geometric(&body, tol).map(|_| ()).unwrap_err();
+    let mut corners = Vec::new();
+    for finding in &refused {
+        let ValidationError::CornerOnFaceEscalated { face, vertex, .. } = finding else {
+            panic!("only the corners: {refused:?}");
+        };
+        assert!(
+            matches!(body.face_surface(*face), Ok(Surface::Cylinder { .. })),
+            "on the wall: {finding:?}"
+        );
+        corners.push(*vertex);
+    }
+    corners.sort();
+    corners.dedup();
+    assert_eq!((corners.len(), refused.len()), (2, 2), "{refused:?}");
+}
+
+/// **A corner is read by its distance, on every kind of surface and where its
+/// chart has no place** (check 3, [`crate::validate::vertex_on_surface`]): on a
+/// cylinder, a cone, a sphere and a torus, at a cone's apex and at a sphere's
+/// pole, each raised off the surface along its normal, or at the apex along the
+/// axis, by a share of the band. Within ε it is on and its distance is kept; in
+/// the band it is undecided; past the band it is off.
+#[test]
+fn a_corner_is_read_by_its_distance_on_every_kind_of_surface() {
+    let tol = Tol::witness();
+    let band = geom_core::Band::linear(tol).unwrap();
+    let frame = geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x());
+    let radius = |r: f64| geom::Radius::fixture(r, tol);
+    let quarter = core::f64::consts::FRAC_PI_4;
+    let half = core::f64::consts::FRAC_1_SQRT_2;
+    let cone = Surface::Cone(geom::Cone::at_apex(
+        frame,
+        geom::ConeSlope::fixture_half_angle(quarter),
+    ));
+    let torus = Surface::Torus {
+        frame,
+        ring: geom::RingTorus::fixture(2.0, 0.5, tol),
+    };
+    let sphere = Surface::Sphere {
+        frame,
+        radius: radius(1.0),
+    };
+    let cylinder = Surface::Cylinder {
+        frame,
+        radius: radius(1.0),
+    };
+    let v = |x, y, z| Vec3::new(x, y, z);
+    for (what, surface, at, off) in [
+        ("a cylinder", &cylinder, v(0.6, 0.8, 0.3), v(0.6, 0.8, 0.0)),
+        ("a cone", &cone, v(1.0, 0.0, 1.0), v(half, 0.0, -half)),
+        (
+            "a cone's apex",
+            &cone,
+            v(0.0, 0.0, 0.0),
+            v(0.0, 0.0, 1.0 / half),
+        ),
+        ("a sphere", &sphere, v(0.6, 0.0, 0.8), v(0.6, 0.0, 0.8)),
+        (
+            "a sphere's pole",
+            &sphere,
+            v(0.0, 0.0, 1.0),
+            v(0.0, 0.0, 1.0),
+        ),
+        ("a torus", &torus, v(2.5, 0.0, 0.0), v(1.0, 0.0, 0.0)),
+    ] {
+        let read = |share: f64| {
+            let mut facts = crate::Tier3Facts::default();
+            let (face, vertex) = (crate::FaceKey::default(), crate::VertexKey::default());
+            let point = Point3::origin() + at + off * (share * band.zero());
+            let found = crate::validate::vertex_on_surface(
+                &mut facts,
+                (face, vertex),
+                point,
+                (surface, None),
+                band,
+            );
+            (found, facts.vertices_on_surface(face).count())
+        };
+        assert_eq!(read(0.0), (None, 1), "{what}");
+        assert_eq!(read(0.9), (None, 1), "{what}, within");
+        let (undecided, kept) = read(1.8);
+        assert!(
+            matches!(
+                undecided,
+                Some(ValidationError::CornerOnFaceEscalated { .. })
+            ),
+            "{what}, in the band: {undecided:?}"
+        );
+        let (off, kept_off) = read(40.0);
+        assert!(
+            matches!(off, Some(ValidationError::CornerOffFace { .. })),
+            "{what}, past it: {off:?}"
+        );
+        assert_eq!((kept, kept_off), (0, 0), "{what}: nothing kept of a miss");
+    }
 }

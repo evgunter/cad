@@ -1920,7 +1920,7 @@ pub fn validation_error_samples() -> Vec<(String, ValidationError)> {
             point: geom_brep::chart_singularity::Singularity::SheetApexUp,
         },
         ValidationError::DescriptionNotAdjacent { edge },
-        ValidationError::PlanarFaceResidual { face, vertex },
+        ValidationError::CornerOffFace { face, vertex },
         ValidationError::PlanarBoundaryResidual { face, edge },
         ValidationError::TransverseNotIntrinsic { edge },
         ValidationError::MixedDihedral {
@@ -2228,8 +2228,8 @@ pub fn validation_error_samples() -> Vec<(String, ValidationError)> {
         let m = label("", &cause.margin);
         for (arm, e) in [
             (
-                "PlanarFaceEscalated",
-                ValidationError::PlanarFaceEscalated {
+                "CornerOnFaceEscalated",
+                ValidationError::CornerOnFaceEscalated {
                     face,
                     vertex,
                     cause,

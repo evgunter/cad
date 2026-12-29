@@ -300,7 +300,7 @@ fn is_escalation(e: &topo::ValidationError) -> bool {
     matches!(
         e,
         topo::ValidationError::VolumeUncomputable { .. }
-            | topo::ValidationError::PlanarFaceEscalated { .. }
+            | topo::ValidationError::CornerOnFaceEscalated { .. }
             | topo::ValidationError::PlanarBoundaryEscalated { .. }
             | topo::ValidationError::CensusEscalated { .. }
     )

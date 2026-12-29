@@ -1484,10 +1484,26 @@ pub(crate) fn bowed_offset_fitted() -> geom_brep::CertifiedOffset {
 /// ([`crate::test_support::stale_approx_slot`]), so at `T` it is the
 /// body a carry from the `f64` build would hold.
 pub(crate) fn approx_faced_body<T: geom_core::Decide>() -> (Body<T>, FaceKey) {
-    seed_faced(crate::test_support::stale_approx_slot::<T>(
+    let (mut body, face) = seed_faced(crate::test_support::stale_approx_slot::<T>(
         &bowed_offset_fitted(),
         geom_core::Tol::witness(),
-    ))
+    ));
+    // Its one vertex on the fit: tier 3 reads a corner off its face (check 3).
+    let on = {
+        let fit = body
+            .face_surface(face)
+            .ok()
+            .and_then(Surface::spline_chart)
+            .expect("the seed face is fitted");
+        fit.eval(
+            fit.knot_values_u().domain().0,
+            fit.knot_values_v().domain().0,
+        )
+    };
+    for (_, p) in body.points.iter_mut() {
+        *p = on;
+    }
+    (body, face)
 }
 
 /// The `mvfs` seed body with `slot` on its one face.

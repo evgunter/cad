@@ -315,8 +315,8 @@ fn reading(finding: &ValidationError) -> Reading {
         | ValidationError::CreasedCurve { .. }
         | ValidationError::EdgeCertification { .. }
         | ValidationError::DescriptionNotAdjacent { .. }
-        | ValidationError::PlanarFaceResidual { .. }
-        | ValidationError::PlanarFaceEscalated { .. }
+        | ValidationError::CornerOffFace { .. }
+        | ValidationError::CornerOnFaceEscalated { .. }
         | ValidationError::PlanarBoundaryResidual { .. }
         | ValidationError::PlanarBoundaryEscalated { .. }
         | ValidationError::SliverDihedral { .. }

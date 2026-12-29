@@ -360,7 +360,7 @@ fn assert_sub_tolerance_obligation(row: &str) {
                             errs.iter().all(|e| matches!(
                                 e,
                                 topo::ValidationError::VolumeUncomputable { .. }
-                                    | topo::ValidationError::PlanarFaceEscalated { .. }
+                                    | topo::ValidationError::CornerOnFaceEscalated { .. }
                                     | topo::ValidationError::PlanarBoundaryEscalated { .. }
                                     | topo::ValidationError::CensusEscalated { .. }
                             )),

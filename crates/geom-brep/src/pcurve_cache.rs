@@ -14162,6 +14162,25 @@ fn point_incidence<T: Decide>(
     incidence::point_read(point, surface, band)?.map_err(|margin| point_off(margin, point, surface))
 }
 
+/// How far `point` is from a spline chart's point at `place`, with its decision,
+/// where that is within the band's zero ([`read_point_incidence_held`]).
+fn at_its_place<T: Decide>(
+    point: Point3<T>,
+    surface: &Surface<T>,
+    place: geom_core::Point2<T>,
+    band: Band,
+) -> Option<(T, ProofSought)> {
+    let net = surface.spline_chart()?;
+    let within = |x: T, (lo, hi): (T, T)| x.max(lo).min(hi);
+    let foot = net.eval(
+        within(place.x, net.knot_values_u().domain()),
+        within(place.y, net.knot_values_v().domain()),
+    );
+    kept_distance(ChartIncidence::SplinePoint, foot.distance(point), band)
+        .ok()?
+        .ok()
+}
+
 /// The refusal of a point read off the chart.
 fn point_off<T: geom_core::Real>(
     margin: geom_core::MarginDiag,
@@ -14227,7 +14246,16 @@ pub fn read_edge_incidence_held<T: Decide>(
 /// certifies**: the one read, its verdict, and on a certifying scalar the
 /// record of what it decided ([`Mint`]): on an analytic chart, the point's
 /// distance from it with how its zero was decided ([`crate::Recorded`]);
-/// `None` on a spline chart.
+/// on a spline chart its distance from the chart's point at `place`, where
+/// that decides it, and else `None`.
+///
+/// **`place` is where the caller holds the point's image to be**, in the
+/// chart's parameters, and only saves work: on a spline chart the net's point
+/// there, brought into the net's domain, is a point of the surface, so its
+/// distance from `point` is no less than the surface's. Within the band's zero
+/// it shows the point on, and the control hulls are not walked. Past it, or
+/// undecided, it says nothing, and they are. An analytic chart reads its
+/// distance outright and takes no place.
 ///
 /// # Errors
 ///
@@ -14235,9 +14263,14 @@ pub fn read_edge_incidence_held<T: Decide>(
 pub fn read_point_incidence_held<T: Decide>(
     point: Point3<T>,
     surface: &Surface<T>,
+    place: Option<geom_core::Point2<T>>,
     band: Band,
 ) -> Result<T::Carries<Option<crate::Recorded<T>>>, PcurveCertifyError> {
-    let held = point_incidence(point, surface, band)?;
+    let near = place.and_then(|place| at_its_place(point, surface, place, band));
+    let held = match near {
+        Some(near) => Some(near),
+        None => point_incidence(point, surface, band)?,
+    };
     let record = T::certified(Mint(held))?;
     Ok(record)
 }

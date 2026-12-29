@@ -1528,12 +1528,11 @@ pub(crate) struct Facts {
     /// held where it holds one. Empty off a plane and in a fixture's facts
     /// that read no check.
     on_plane: BTreeMap<EdgeKey, Option<geom_brep::Recorded<Interval>>>,
-    /// **The face's vertices tier 3's check 3 read on its plane**
-    /// ([`crate::Tier3Facts::vertices_on_plane`]): each within ε of the
-    /// face's plane, at every member, with the residual the check held
-    /// where it holds one. Empty off a plane and in a fixture's facts that
-    /// read no check.
-    vertices_on_plane: BTreeMap<VertexKey, Option<geom_brep::Recorded<Interval>>>,
+    /// **The face's vertices tier 3's check 3 read on its surface**
+    /// ([`crate::Tier3Facts::vertices_on_surface`]): each within ε of it, at
+    /// every member, with the residual the check held where it holds one.
+    /// Empty in a fixture's facts that read no check.
+    vertices_on_surface: BTreeMap<VertexKey, Option<geom_brep::Recorded<Interval>>>,
     /// **The face's edges' end pins** ([`crate::Tier3Facts::end_pins`]):
     /// each carrier's distance from its vertex at its start and its end,
     /// as its re-certification decided it. Empty in a fixture's facts that
@@ -1643,8 +1642,8 @@ impl Facts {
                 .on_plane(face)
                 .map(|(e, held)| (e, crossed::<T>(held)))
                 .collect(),
-            vertices_on_plane: kept
-                .vertices_on_plane(face)
+            vertices_on_surface: kept
+                .vertices_on_surface(face)
                 .map(|(v, held)| (v, crossed::<T>(held)))
                 .collect(),
             end_pins: edges
@@ -7191,7 +7190,7 @@ struct Presented<'a> {
 /// stored vertex so placed ([`anchored::Anchor::At`]); and whether tier 3
 /// read it on this face's plane, check 5 for an edge
 /// ([`Facts::on_plane`]), check 3 for a vertex
-/// ([`Facts::vertices_on_plane`]). The corner at the origin is that point
+/// ([`Facts::vertices_on_surface`]). The corner at the origin is that point
 /// placed through the plane's frame ([`corner_on_its_anchor`]).
 ///
 /// Beside the verdict it carries the residuals a composed read sums where
@@ -13542,7 +13541,7 @@ fn present_plane<'a>(
             (o2, through(r2))
         } else {
             let at_v = b.vertices.get(&vtx).ok_or(Unpresented::Local(None))?;
-            let held = facts.and_then(|f| f.vertices_on_plane.get(&vtx));
+            let held = facts.and_then(|f| f.vertices_on_surface.get(&vtx));
             (
                 plane_point(&frame, *at_v, [None; 2]),
                 Origin {
@@ -27301,7 +27300,7 @@ fn leaves_by(psi: &Psi, p: &Presented<'_>, s: Side) -> Option<Departs> {
 /// - **the spelled cell's offset off its face**, `Q(a) − a`: within ε of
 ///   the plane at every member, tier 3's decision, check 5 for an edge's
 ///   end in the span it read ([`Facts::on_plane`]), check 3 for a stored
-///   vertex ([`Facts::vertices_on_plane`]);
+///   vertex ([`Facts::vertices_on_surface`]);
 /// - **the frame's part**, `(P − Q)(x) = A·(I − G⁻¹)·o`, `G = AᵀA`: zero
 ///   at each member by the frame's type. A plane's frame is a
 ///   [`geom_core::RigidMotion`], and at an enclosure scalar every mint of
@@ -29494,7 +29493,7 @@ fn wall_at_its_ends(
 
 /// **Whether a wall's edge `r` ends within ε of its partner's plane at their
 /// shared vertex `v`, by what tier 3 recorded there**: `v`'s offset off each of
-/// the two planes and the edge's end pin at `v`, summed, and the sum decided
+/// the two faces' surfaces and the edge's end pin at `v`, summed, and the sum decided
 /// once. Each is counted by how its zero was decided
 /// ([`geom_brep::Recorded::count`]), as [`corner_on_its_anchor`] sums two, so
 /// two passes at the band sum past it. `false` where a fact is not held.
@@ -29502,7 +29501,7 @@ fn within_by_facts(faces: [&Piece<'_>; 2], r: &Rim, v: VertexKey, band: Band) ->
     let sum = || {
         let [sep, wall] = faces.map(|p| p.boundary.facts.as_ref());
         let (sep, wall) = (sep?, wall?);
-        let off = |f: &Facts| f.vertices_on_plane.get(&v).copied().flatten();
+        let off = |f: &Facts| f.vertices_on_surface.get(&v).copied().flatten();
         let read = [off(sep)?, off(wall)?, wall.pin(r, v)?];
         Some(read.iter().fold(at(0.0), |sum, r| sum + r.count(band)))
     };

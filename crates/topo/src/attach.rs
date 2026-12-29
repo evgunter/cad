@@ -3291,7 +3291,7 @@ mod tests {
                 .unwrap();
             let at_rest = kinds(&unvouched);
             assert!(
-                at_rest.contains(&"PlanarFaceResidual".to_string())
+                at_rest.contains(&"CornerOffFace".to_string())
                     && at_rest.contains(&"PlanarBoundaryResidual".to_string())
                     && !at_rest.contains(&"DescriptionNotAdjacent".to_string()),
                 "{at_rest:?}"
@@ -4211,11 +4211,7 @@ mod tests {
         lifted
             .lifting_rechart_refusals_for_tests(|b| b.mef(site, chord.clone(), swap(), tol()))
             .unwrap();
-        tier3_kinds_include(
-            &lifted,
-            &["PlanarFaceResidual", "PlanarBoundaryResidual"],
-            "mef",
-        );
+        tier3_kinds_include(&lifted, &["CornerOffFace", "PlanarBoundaryResidual"], "mef");
         assert!(!kinds(&lifted).contains(&"DescriptionNotAdjacent".to_string()));
 
         assert_err_deep_unchanged(
@@ -4474,7 +4470,7 @@ mod tests {
             .unwrap();
         tier3_kinds_include(
             &lifted,
-            &["PlanarFaceResidual", "PlanarBoundaryResidual"],
+            &["CornerOffFace", "PlanarBoundaryResidual"],
             "mfkrh",
         );
         assert!(!kinds(&lifted).contains(&"DescriptionNotAdjacent".to_string()));
@@ -4515,7 +4511,7 @@ mod tests {
             .unwrap();
         tier3_kinds_include(
             &lifted,
-            &["PlanarFaceResidual", "PlanarBoundaryResidual"],
+            &["CornerOffFace", "PlanarBoundaryResidual"],
             "ring_move",
         );
 

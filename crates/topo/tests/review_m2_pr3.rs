@@ -413,7 +413,7 @@ fn survives_atomicity_deep_snapshots_on_every_failure_path() {
 /// refused by the surface setter, naming the four edges it would
 /// strand, with the body untouched. Forced through the failure-injection
 /// door, the state is detected at tier 3 (DescriptionNotAdjacent +
-/// PlanarFaceResidual), and the old surface is ANCHORED by the edge
+/// CornerOffFace), and the old surface is ANCHORED by the edge
 /// descriptions (its key still resolves — no DanglingDescription, no
 /// silent reap).
 #[test]
@@ -480,7 +480,7 @@ fn survives_surface_swap_behind_intersection_edges_detected_at_rest() {
         .count();
     let planar = errs
         .iter()
-        .filter(|e| matches!(e, ValidationError::PlanarFaceResidual { .. }))
+        .filter(|e| matches!(e, ValidationError::CornerOffFace { .. }))
         .count();
     assert_eq!(not_adjacent, 4, "four top edges lost coherence: {errs:?}");
     assert_eq!(planar, 4, "four top corners off the new plane: {errs:?}");

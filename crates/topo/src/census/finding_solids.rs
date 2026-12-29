@@ -101,8 +101,8 @@ pub fn census_finding_solids<T: Real>(
         | E::CreasedCurve { .. }
         | E::EdgeCertification { .. }
         | E::DescriptionNotAdjacent { .. }
-        | E::PlanarFaceResidual { .. }
-        | E::PlanarFaceEscalated { .. }
+        | E::CornerOffFace { .. }
+        | E::CornerOnFaceEscalated { .. }
         | E::PlanarBoundaryResidual { .. }
         | E::PlanarBoundaryEscalated { .. }
         | E::SliverDihedral { .. }

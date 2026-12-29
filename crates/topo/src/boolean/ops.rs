@@ -11431,7 +11431,7 @@ mod tests {
         assert!(
             refused_by_gate("stranded", stranded, |e| matches!(
                 e,
-                V::PlanarFaceResidual { .. }
+                V::CornerOffFace { .. }
                     | V::PlanarBoundaryResidual { .. }
                     | V::DescriptionNotAdjacent { .. }
             )) > 0

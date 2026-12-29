@@ -1437,23 +1437,23 @@ pub enum ValidationError {
         /// The edge whose description is incoherent with its faces.
         edge: EdgeKey,
     },
-    /// Tier 3: a vertex of a planar face lies definitely off the face's
-    /// stored plane, read by the mint's incidence decider
-    /// ([`geom_brep::read_point_incidence`]); the stored plane is checked
+    /// Tier 3: a vertex of a face lies definitely off the face's
+    /// stored surface, read by the mint's incidence decider
+    /// ([`geom_brep::read_point_incidence`]); the stored surface is checked
     /// against its corners at rest (D4 ¶2), and a definite miss ends in
     /// the stored culprit ([`ValidationError::incidence_read`]).
-    PlanarFaceResidual {
-        /// The planar face.
+    CornerOffFace {
+        /// The face.
         face: FaceKey,
-        /// The off-plane vertex.
+        /// The vertex off its surface.
         vertex: VertexKey,
     },
-    /// Tier 3: whether a planar face's vertex lies on its plane read in
+    /// Tier 3: whether a face's vertex lies on its surface read in
     /// the band, or poisoned: escalate, never guess (D4 ¶3); a reading in
     /// band ends in the incidence lever, an unreadable one in the defect
     /// ending ([`ValidationError::incidence_read`]).
-    PlanarFaceEscalated {
-        /// The planar face.
+    CornerOnFaceEscalated {
+        /// The face.
         face: FaceKey,
         /// The vertex whose read landed in band.
         vertex: VertexKey,
@@ -5873,10 +5873,10 @@ impl ValidationError {
     pub fn incidence_read(&self) -> Option<geom_brep::IncidenceRead> {
         use geom_brep::IncidenceRead;
         match self {
-            Self::PlanarFaceResidual { .. } | Self::PlanarBoundaryResidual { .. } => {
+            Self::CornerOffFace { .. } | Self::PlanarBoundaryResidual { .. } => {
                 Some(IncidenceRead::Off(None))
             }
-            Self::PlanarFaceEscalated { cause, .. }
+            Self::CornerOnFaceEscalated { cause, .. }
             | Self::PlanarBoundaryEscalated { cause, .. } => Some(IncidenceRead::Undecided(*cause)),
             Self::EdgeCertification { error, .. } => error.incidence_read(),
             Self::Pcurve {
@@ -6107,15 +6107,15 @@ impl ValidationError {
                  itself while its two sides bound two faces, or does not while its two \
                  sides bound one face"
             ),
-            Self::PlanarFaceResidual { .. } => write!(
+            Self::CornerOffFace { .. } => write!(
                 f,
-                "a corner of a flat face lies off that face's plane{}",
+                "a corner of a face lies off that face's surface{}",
                 self.incidence_ending(at)
             ),
-            Self::PlanarFaceEscalated { .. } => write!(
+            Self::CornerOnFaceEscalated { .. } => write!(
                 f,
                 concat!(
-                    geom_core::undecided!("whether a corner of a flat face lies on its plane"),
+                    geom_core::undecided!("whether a corner of a face lies on that face's surface"),
                     "{}"
                 ),
                 self.incidence_ending(at)
@@ -7052,8 +7052,8 @@ impl ValidationError {
             Self::ApproxCertification { error, .. } => classify_offset_fit(error, rest).2,
             Self::EdgeCertification { error, .. } => classify_certify(error, rest).2,
             Self::Pcurve { finding } => classify_pcurve(finding, rest).2,
-            Self::PlanarFaceResidual { .. }
-            | Self::PlanarFaceEscalated { .. }
+            Self::CornerOffFace { .. }
+            | Self::CornerOnFaceEscalated { .. }
             | Self::PlanarBoundaryResidual { .. }
             | Self::PlanarBoundaryEscalated { .. } => self
                 .incidence_read()
@@ -7787,13 +7787,13 @@ pub(crate) fn closed_by_tier<T: Real>(
 ///    **description-adjacency coherence** check, the at-rest reading
 ///    (`Named::adjacent_at_rest` in `crate::attach`, which states the
 ///    rule) ([`ValidationError::DescriptionNotAdjacent`]).
-/// 3. **Planar-face corners** (faces, arena order; per face the outer
+/// 3. **Face corners** (faces, arena order; per face the outer
 ///    loop then rings in list order, vertices in cycle order): every
-///    vertex of a face whose surface is a plane is read on that plane by
+///    vertex of a face is read on the face's surface by
 ///    the mint's incidence decider ([`geom_brep::read_point_incidence`];
-///    [`ValidationError::PlanarFaceResidual`] /
-///    [`ValidationError::PlanarFaceEscalated`]) — the stored plane
-///    equations checked against their corners at rest.
+///    [`ValidationError::CornerOffFace`] /
+///    [`ValidationError::CornerOnFaceEscalated`]) — the stored surfaces
+///    checked against their corners at rest.
 /// 4. **Dihedral classification** (edges, arena order): at the interior
 ///    schedule samples (i = 1…7 — endpoints excluded: vertices may sit
 ///    on surface singularities like the cone apex, where angular
@@ -9796,34 +9796,58 @@ fn end_pins<T: geom_core::Real>(
 }
 
 /// **Tier 3's check 3 on one face**: the vertex's point read on the face's
-/// plane by the mint's own incidence decider
+/// surface, of any kind, by the mint's own incidence decider
 /// ([`geom_brep::read_point_incidence_held`]), a finding where it is not
-/// read on it. A vertex read on it is within ε of the plane, and is kept
-/// ([`crate::Tier3Facts::vertices_on_plane`]) with the residual the read
-/// held.
-pub(crate) fn vertex_on_plane<T: Decide>(
+/// read on it. A vertex read on it is within ε of the surface, and is kept
+/// ([`crate::Tier3Facts::vertices_on_surface`]) with the residual the read
+/// held. `place` is where the vertex's image is in the face's chart, where
+/// the face stores it ([`place_of_corner`]).
+pub(crate) fn vertex_on_surface<T: Decide>(
     facts: &mut crate::Tier3Facts<T>,
     (face, vertex): (FaceKey, VertexKey),
     point: geom_core::Point3<T>,
-    plane: &Surface<T>,
+    (surface, place): (&Surface<T>, Option<geom_core::Point2<T>>),
     band: Band,
 ) -> Option<ValidationError> {
-    match geom_brep::read_point_incidence_held(point, plane, band)
+    match geom_brep::read_point_incidence_held(point, surface, place, band)
         .map_err(|e| geom_brep::IncidenceRead::of(&e))
     {
         Ok(held) => {
-            facts.keep_vertex_on_plane(face, vertex, held);
+            facts.keep_vertex_on_surface(face, vertex, held);
             None
         }
         Err(Some(geom_brep::IncidenceRead::Undecided(cause))) => {
-            Some(ValidationError::PlanarFaceEscalated {
+            Some(ValidationError::CornerOnFaceEscalated {
                 face,
                 vertex,
                 cause,
             })
         }
-        Err(_) => Some(ValidationError::PlanarFaceResidual { face, vertex }),
+        Err(_) => Some(ValidationError::CornerOffFace { face, vertex }),
     }
+}
+
+/// **Where a corner's image is in its spline face's chart**: the image of the
+/// edge that leaves the vertex along the face's boundary, at that end; `None`
+/// for a lone vertex, an edge that stores no image, and off a spline chart,
+/// whose distance is read outright.
+fn place_of_corner<T: Decide>(
+    body: &Body<T>,
+    surface: &Surface<T>,
+    member: &crate::live::BoundaryMember<'_, T>,
+) -> Option<geom_core::Point2<T>> {
+    surface.spline_chart()?;
+    let crate::live::BoundaryMember::Edge { he, edge, .. } = member else {
+        return None;
+    };
+    let row = body.pcurve(*he)?;
+    let (start, end) = row.params();
+    let at = if edge.record().he_plus == *he {
+        start
+    } else {
+        end
+    };
+    Some(row.pcurve().eval(at))
 }
 
 /// **Tier 3's check 5 on one face**: the edge's carrier read on the
@@ -10105,29 +10129,33 @@ pub(crate) fn tier3_local_checks_marked<
     }
 
     // ------------------------------------------------------------------
-    // Tier 3, check 3: planar-face corners on their plane (face-arena
+    // Tier 3, check 3: each face's corners on its surface (face-arena
     // order; outer loop then rings; vertices in cycle order), each read
     // by the mint's own incidence decider
-    // ([`geom_brep::read_point_incidence`]: the point's distance from the
-    // plane in its own frame, less its rounding), so a corner on its
-    // plane far from the plane's anchor reads on, and every reading ends
-    // as an incidence read ([`ValidationError::incidence_read`]).
+    // ([`geom_brep::read_point_incidence`]: on an analytic surface the
+    // point's distance from it in its own frame, less its rounding), so a
+    // corner on its surface far from the surface's anchor reads on, and
+    // every reading ends as an incidence read
+    // ([`ValidationError::incidence_read`]). It is not implied by check 2,
+    // which holds an edge's end to its vertex and the edge to its faces,
+    // each within ε, and so a corner to its face within twice that.
     //
-    // S10 CATEGORY C (orientation-free): a distance from the plane does
+    // S10 CATEGORY C (orientation-free): a distance from the surface does
     // not depend on which side the material is.
     // ------------------------------------------------------------------
     for face in body.face_views() {
         let face_key = face.key();
-        let Ok(plane @ Surface::Plane { .. }) = face.surface() else {
+        let Ok(surface) = face.surface() else {
             continue;
         };
         for member in face.boundary() {
             let (vertex, point) = (member.vertex(), body.member_point(&member));
-            errors.extend(vertex_on_plane(
+            let place = place_of_corner(body, surface, &member);
+            errors.extend(vertex_on_surface(
                 facts,
                 (face_key, vertex),
                 point,
-                plane,
+                (surface, place),
                 band,
             ));
         }
@@ -17508,7 +17536,7 @@ mod tests {
             ),
             (
                 "corner off its plane, in band",
-                ValidationError::PlanarFaceEscalated {
+                ValidationError::CornerOnFaceEscalated {
                     face,
                     vertex,
                     cause: in_band,
@@ -17519,7 +17547,7 @@ mod tests {
             ),
             (
                 "corner off its plane",
-                ValidationError::PlanarFaceResidual { face, vertex },
+                ValidationError::CornerOffFace { face, vertex },
                 DEFECT.to_owned(),
             ),
             (

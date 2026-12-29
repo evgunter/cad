@@ -262,8 +262,8 @@ fn check<T: Decide + AtRestPolicy + Bounds + CertifiedBounds>() {
                 assert_eq!(
                     count(|e| matches!(
                         e,
-                        ValidationError::PlanarFaceResidual { .. }
-                            | ValidationError::PlanarFaceEscalated { .. }
+                        ValidationError::CornerOffFace { .. }
+                            | ValidationError::CornerOnFaceEscalated { .. }
                     )),
                     4,
                     "{what}: the planar tier reads each of the side's four corners"

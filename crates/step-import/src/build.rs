@@ -4169,7 +4169,7 @@ enum Rooted {
 /// every incident carrier; where a free vertex is a corner of a plane
 /// face (the tangent third face among them), the at-rest gate's check 3
 /// reads it on that plane (`topo::validate_geometric`, planar-face
-/// corners, `ValidationError::PlanarFaceResidual`; its row is `topo`'s
+/// corners, `ValidationError::CornerOffFace`; its row is `topo`'s
 /// `tier3_tests::offset_plane_at_rest_fails_planar_residuals`). An unsupported
 /// root (among them a surface with no normal where the root is sought: a
 /// spline surface has no implicit form to read one from) says nothing:

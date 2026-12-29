@@ -505,7 +505,7 @@ fn floor(gap: f64, lift: f64) -> (Surface<Interval>, Boundary) {
         .collect();
     let mut kept = crate::Tier3Facts::<Interval>::default();
     for (&v, &p) in &boundary.vertices {
-        crate::validate::vertex_on_plane(&mut kept, (face(1), v), p, &surface, band());
+        crate::validate::vertex_on_surface(&mut kept, (face(1), v), p, (&surface, None), band());
     }
     let read = Facts::of(&kept, face(1), &[], &BTreeMap::new());
     // Each rim's end pins, stated: its ends' distances from the vertices
@@ -524,7 +524,7 @@ fn floor(gap: f64, lift: f64) -> (Surface<Interval>, Boundary) {
         .collect();
     let facts = boundary.facts.as_mut().expect("the fixture's runs");
     facts.on_plane = on_plane;
-    facts.vertices_on_plane = read.vertices_on_plane;
+    facts.vertices_on_surface = read.vertices_on_surface;
     facts.end_pins = pins;
     (surface, boundary)
 }
@@ -835,7 +835,7 @@ fn a_corner_is_signed_by_an_identity_that_only_the_ring_proves() {
                 band(),
             );
             assert!(five.is_none(), "check 5, over ±{half}: {five:?}");
-            let three = geom_brep::read_point_incidence_held(at_the_lift, &plane, band());
+            let three = geom_brep::read_point_incidence_held(at_the_lift, &plane, None, band());
             let three = three.expect("check 3 reads the vertex on the plane");
             let mut on_plane = facts.on_plane(face(1));
             let (_, five) = on_plane.next().expect("kept");
@@ -1152,7 +1152,7 @@ fn a_corner_spelled_from_an_edge_carries_its_certificates_pin_at_that_vertex() {
 /// Each piece at the vertex is spelled at the stored vertex, the plane is
 /// built through it ([`anchored::Anchored::at`]), and the corner is read
 /// in parts and signed. With the stored vertex lifted `10ε` off the
-/// floor's plane, check 3 ([`crate::validate::vertex_on_plane`]) refuses
+/// floor's plane, check 3 ([`crate::validate::vertex_on_surface`]) refuses
 /// it on the floor, so its piece is not read in parts and is not signed:
 /// its value is several ε off the plane through the lifted point. Red if
 /// the vertex-alone plane claims no anchor, or the anchor's read is taken
@@ -1170,13 +1170,19 @@ fn the_vertex_plane_reads_a_corner_at_the_stored_vertex_by_check_threes_verdict(
             *at = *at + Vec3::new(iv0(0.0), iv0(0.0), iv0(lift));
             let mut kept = crate::Tier3Facts::<Interval>::default();
             for (&v, &p) in &f.1.vertices {
-                crate::validate::vertex_on_plane(&mut kept, (face(1), v), p, &f.0, band());
+                crate::validate::vertex_on_surface(
+                    &mut kept,
+                    (face(1), v),
+                    p,
+                    (&f.0, None),
+                    band(),
+                );
             }
             let read = Facts::of(&kept, face(1), &[], &BTreeMap::new());
             f.1.facts
                 .as_mut()
                 .expect("the floor's facts")
-                .vertices_on_plane = read.vertices_on_plane;
+                .vertices_on_surface = read.vertices_on_surface;
         }
         let g = sector_at_vertex_1(n, d, w, (8, 9));
         let local = both_rims_and_vertex_1();

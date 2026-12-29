@@ -2553,8 +2553,9 @@ pub enum FindingFamily {
     /// A certificate re-derived at rest failed, or the lane that derives
     /// it does not run at this scalar.
     Certificate,
-    /// A flat face's vertices and edges stay on its plane (check 2).
-    Planar,
+    /// A face's corners stay on its surface (check 3), and a flat face's
+    /// edges on its plane (check 5).
+    OffSurface,
     /// How the faces at an edge meet (check 4: the dihedral and the
     /// material wedge).
     Dihedral,
@@ -2605,7 +2606,7 @@ impl FindingFamily {
             | Self::Scaffolding
             | Self::Description
             | Self::Certificate
-            | Self::Planar
+            | Self::OffSurface
             | Self::Dihedral
             | Self::Join
             | Self::Merge
@@ -2667,7 +2668,7 @@ impl FindingFamily {
         Self::Scaffolding,
         Self::Description,
         Self::Certificate,
-        Self::Planar,
+        Self::OffSurface,
         Self::Dihedral,
         Self::Join,
         Self::Merge,
@@ -2689,7 +2690,7 @@ impl FindingFamily {
             Self::Scaffolding => "construction scaffolding is left at rest",
             Self::Description => "a stored description does not describe its geometry",
             Self::Certificate => "a certificate does not hold at rest",
-            Self::Planar => "a flat face leaves its plane",
+            Self::OffSurface => "a face's corner or edge leaves its surface",
             Self::Dihedral => "faces meet badly at an edge",
             Self::Join => "edges are not joined",
             Self::Merge => "faces are not merged",
@@ -2717,7 +2718,7 @@ impl FindingFamily {
             }
             Self::SessionBox
             | Self::Certificate
-            | Self::Planar
+            | Self::OffSurface
             | Self::Dihedral
             | Self::Join
             | Self::Merge
@@ -2808,10 +2809,10 @@ impl ValidationError {
             | Self::EdgeCertification { .. }
             | Self::Pcurve { .. }
             | Self::VolumeUncomputable { .. } => F::Certificate,
-            Self::PlanarFaceResidual { .. }
-            | Self::PlanarFaceEscalated { .. }
+            Self::CornerOffFace { .. }
+            | Self::CornerOnFaceEscalated { .. }
             | Self::PlanarBoundaryResidual { .. }
-            | Self::PlanarBoundaryEscalated { .. } => F::Planar,
+            | Self::PlanarBoundaryEscalated { .. } => F::OffSurface,
             Self::SliverDihedral { .. }
             | Self::MixedDihedral { .. }
             | Self::NoDihedralArm { .. }

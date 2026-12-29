@@ -1061,7 +1061,7 @@ pub enum EulerOpError {
     /// whose key their descriptions do not name, and no residual of
     /// theirs is read there, so nothing vouches that they, and the
     /// vertices they end at, lie on its chart: on a plane, tier 3's
-    /// `PlanarBoundaryResidual` / `PlanarFaceResidual` at rest. A
+    /// `PlanarBoundaryResidual` / `CornerOffFace` at rest. A
     /// keys-only door reads no residual; the describing door,
     /// [`Body::set_face_surfaces_describing`](crate::construction::Construct::set_face_surfaces_describing), reads them on a plane
     /// ([`EulerOpError::RechartOffBoundary`]) and not on a curved chart
@@ -1114,7 +1114,7 @@ pub enum EulerOpError {
     /// A describing door: a boundary moved onto a plane has a certified
     /// edge no key vouches for there with an end, or an interior
     /// certification sample, definitely off that plane — tier 3's
-    /// `PlanarFaceResidual` / `PlanarBoundaryResidual`, asked before the
+    /// `CornerOffFace` / `PlanarBoundaryResidual`, asked before the
     /// move. Raised in the plan phase, so the body is untouched.
     RechartOffBoundary {
         /// The door that refuses.
