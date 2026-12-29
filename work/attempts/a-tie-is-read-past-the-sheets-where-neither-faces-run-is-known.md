@@ -41,10 +41,16 @@ They are what found the second.
 
 ## The cases, driven (2026-12-29, ε 1e-9)
 
-"Reached" counts readings where neither run is known and the side is not zero.
+"Reached" counts readings where neither run is known and the side is not zero,
+which the refusal then meets.
 The poses are two solids that touch, the second leaning by 0.3 to 0.9 ε, each
 classed against the same two flush: 416 pairs in 43 poses built over both, none
 classed otherwise, and none refused for a run.
+
+In the fast sets of topo and sweep one row that drives a Boolean reaches it, with
+16 references gone past, and builds by another:
+`pi_seam_and_kiss_through_the_boolean::a_puck_and_its_rounding_ring_build_as_a_seam`,
+whose ring is a torus.
 
 | Case | What was driven | Reached | What guards it |
 |---|---|---|---|
@@ -62,7 +68,8 @@ With every run of `face_run` forced unknown, none of the 212 pairs that then
 build is classed otherwise.
 
 **Over a box.** The 616 variables of the corpus's 28 documents, each moved alone,
-reach none. Of the same poses driven over boxes, those that certify reach none.
+reached none of the wider refusal, of every unknown run whatever its side; they
+were not run again with the runs as they now are. Of the same poses driven over boxes, those that certify reach none.
 Two solids that lean within the band leave the census open at the middle alone, so
 no box about them certifies either way.
 
