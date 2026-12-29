@@ -106,7 +106,8 @@ fn moved(o: &Out, t: &[f64]) -> Result<(Vec<P>, Vec<C>), String> {
         let alike = (t[i - 1] - t[i]).abs() < 1e-15;
         let mid = [(a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0];
         let p = if alike && turn < 1e-6 { // first order along the joint; the rest is under 1e-12
-            mid
+            let k = turn / 2.0 * t[i] * cross(c[i - 1].heading(a), c[i].heading(b)).signum();
+            add(mid, c[i].heading(b), -k)
         } else {
             // the crossing nearest the point the old one is taken to
             let w = if alike { add(mid, o.c[i].heading(x), -t[i] * (o.crease[i] / 2.0).tan()) } else { x };
@@ -128,6 +129,7 @@ fn moved(o: &Out, t: &[f64]) -> Result<(Vec<P>, Vec<C>), String> {
             _ => {}
         }
     }
+    if std::env::var("AT").is_ok() { eprintln!("REF {t:?} ; {v:?} ; {c:?} ; {:?} ; {:?}", o.v, o.c) }
     Ok((v, c))
 }
 
@@ -188,6 +190,15 @@ fn pose() -> Affine3<f64> {
 }
 fn rho_h(b: &Body<f64>) -> Vec<P> { b.vertex_points().map(|(_, p)| [p.x.hypot(p.z), p.y]).collect() }
 
+/// The body's own meridian curves, and its corners by them.
+fn own(b: &Body<f64>) -> String {
+    let mut o = String::new();
+    for (k, _) in b.faces() {
+        let q = format!("{:?}", b.face_surface(k).unwrap());
+        o += &format!("  FACE {k:?} {}\n", q.chars().take(420).collect::<String>());
+    }
+    o
+}
 fn pieces_of(b: &Body<f64>, o: &Out) -> Result<Vec<(usize, Vec<FaceKey>)>, String> {
     let mut out: Vec<(usize, topo::SurfaceKey, Vec<FaceKey>)> = vec![];
     for (fk, _) in b.faces() {
@@ -212,7 +223,9 @@ fn say(id: &str, src: &str, mode: &str, o: &Out, eps: f64, want: &Result<(f64, f
     let (kind, note) = match (&got, want) {
         (Ok((v, pad, ps)), Ok((w, area, cs))) => {
             let dv = (v - w).abs();
-            let far = cs.iter().map(|c| ps.iter().map(|p| len(sub(*p, *c))).fold(f64::MAX, f64::min)).fold(0.0, f64::max);
+            let same = |i: usize| i > 0 && match (o.c.get(i - 1), o.c.get(i)) { (Some(C::O { c, r, .. }), Some(C::O { c: d, r: q, .. })) => len(sub(*c, *d)) < 1e-7 && (r - q).abs() < 1e-7, _ => false };
+            let far = cs.iter().enumerate().filter(|&(i, _)| !same(i + (o.c.len() + 1 - cs.len()) / 2)).map(|(_, c)| c).map(|c| ps.iter().map(|p| len(sub(*p, *c))).fold(f64::MAX, f64::min)).fold(0.0, f64::max);
+            if std::env::var("AT").is_ok() { eprintln!("GOT {id} {src} {mode} {cs:?} ; {ps:?}") }
             let ok = dv <= pad + 1e-11 + 1e-12 * w.abs() + eps * area;
             (if ok { "OK" } else { "WRONG" }, format!("dv {dv:.2e} rel {:.2e} pad {pad:.1e} corner {far:.2e} vol {v:.15e}", dv / (eps * area)))
         }
@@ -267,6 +280,8 @@ fn family(fam: &str, g: &mut Rng) -> (Out, f64) {
             if g.b(0.5) { p.line(0.0, 0.4) } else { let q = g.l(-1.0, 0.8); p.arc(0.0, q, g.r(0.2, 0.5)) }
             p.h = PI;
         }
+        // straight pieces that turn by a hair at each joint
+        "lines" => { p.h = g.r(0.8, 2.0); p.line(0.0, g.r(0.2, 0.6)); for _ in 0..1 + g.pick(2) { let c = (if g.b(0.5) { 1.0 } else { -1.0 }) * g.l(-13.0, -4.0); p.line(c, g.r(0.05, 0.6)) } p.h = PI; }
         // a bullet: any side, then a ball about the axis that runs into it
         "dome" | "wedgedome" => {
             let r = g.r(0.1, 0.4); let lean = g.r(0.9, 1.7); let c = if g.b(0.5) { 0.0 } else { let s = if g.b(0.5) { 1.0 } else { -1.0 }; s * g.l(-13.0, -2.0) };
@@ -326,6 +341,20 @@ fn main() {
             }
             continue;
         }
+        // An arc whose sagitta is within the band is stored as a straight piece: the
+        // reference follows the body's own surface there.
+        let mut o = o;
+        for i in 0..o.c.len() {
+            if let C::O { r, .. } = o.c[i] {
+                let held = native.faces().any(|(k, _)| match native.face_surface(k).unwrap() {
+                    geom::Surface::Torus { ring, .. } => (ring.minor_radius() - r).abs() < 1e-6 * r,
+                    geom::Surface::Sphere { .. } => o.v[i][0] < 1e-12 || o.v[i + 1][0] < 1e-12,
+                    _ => false,
+                });
+                if !held { let d = sub(o.v[i + 1], o.v[i]); let l = len(d); o.c[i] = C::L { p: o.v[i], d: [d[0] / l, d[1] / l] }; o.words += &format!("straight{i}"); }
+            }
+        }
+        let o = o;
         for src in srcs.split(',') {
             let body = match guarded(|| match src {
                 "native" => Ok(native.clone()), "step" => through_step(&native, tol),
@@ -333,6 +362,7 @@ fn main() {
                 "movedstep" => through_step(&native.moved(&geom_core::test_support::rigid(&pose(), tol), tol).map_err(|e| format!("GATE move {e:?}"))?, tol),
                 _ => panic!("src"),
             }) { Ok(b) => b, Err(e) => { println!("{id}|{src}|build|GATE|{}|{}", short(&e), o.words); continue } };
+            if std::env::var("AT").is_ok() { eprintln!("OWN {src}\n{}", own(&body)) }
             let modes: &[&str] = if al.is_some() || cut.is_some() || src.starts_with("moved") { &["seal"] } else { &["seal", "floor", "top"] };
             for mode in modes {
                 let n = o.c.len(); let mut t = vec![w; n];

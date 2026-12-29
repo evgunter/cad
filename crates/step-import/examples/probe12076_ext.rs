@@ -206,7 +206,7 @@ fn main() {
     let tol = Tol::witness(); let eps = tol.eps();
     for k in from..to {
         let mut g = Rng(k.wrapping_mul(0x1234_5678_9ABC_DEF1) ^ 77);
-        let (x, y, h, w) = (g.r(0.6, 1.5), g.r(0.6, 1.5), g.r(0.3, 0.8), g.r(0.02, 0.07));
+        let (x, y, h, w) = (g.r(0.6, 1.5), g.r(0.6, 1.5), g.r(0.3, 0.8), g.r(0.02, 0.07)); let w = std::env::var("WALL").map_or(w, |x| x.parse().unwrap());
         let r = if g.b(0.3) { w * (1.0 + g.l(-6.0, -0.5)) } else { g.r(0.1, 0.45) };
         let mut cr = || if g.b(0.35) { 0.0 } else { (if g.b(0.5) { 1.0 } else { -1.0 }) * g.l(-13.0, -2.0) };
         let (c1, c2) = (cr(), cr()); let concave = g.b(0.4); let spin = g.r(0.0, TAU);
