@@ -743,7 +743,7 @@ failure-output = "immediate-final"
 #     31 s  mesh trimmed::collapsed_rows::every_arc_to_a_corner_reads_affine_across_its_rulings
 #     13 s  mesh nurbs_cert_fuzz::a_cones_certificate_dominates_its_triangles
 #     27 s  sweep::all a_corner_walls_slices_stay_simple::a_cones_mesh_stays_within_its_chordal_tolerance
-#     15 s  sweep::all a_corner_walls_slices_stay_simple::a_random_loft_that_builds_holds_its_slices_volume
+#      5 s  sweep::all a_corner_walls_slices_stay_simple::a_random_loft_that_builds_holds_its_slices_volume
 #      9 s  sweep::all a_corner_walls_slices_stay_simple::an_arc_of_any_width_runs_to_one_corner
 #      6 s  sweep::all a_corner_walls_slices_stay_simple::a_pinned_corner_stands_beside_corner_walls_elsewhere
 #      6 s  sweep::all a_corner_walls_slices_stay_simple::two_ends_at_the_band_share_a_point_stand_apart_or_refuse

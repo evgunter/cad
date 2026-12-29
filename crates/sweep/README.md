@@ -248,6 +248,15 @@ between the two walls at the point: a fold is told from a lean of about
 ten times ε, under which the walls pass each other by half the lean
 squared, and a flat turn is cut from a lean of about a thousand.
 
+**Between its vertices the same two lengths say what an edge may leave
+unread.** The reading goes on in every stretch where a turn may be hidden,
+however close two turns are, until each is found, or the stretch is within
+ε along the edge, or the walls part there by no more than the band. A
+stretch past both that cannot be told refuses as undecided. Two turns
+within ε of each other along the edge are none. Today a stretch may hide a
+turn where the Bernstein coefficients of the walls' sine that are past the
+band change sign more often than the crossings beside it say.
+
 **Which edges can turn follows from the match.** A seam turns where the
 two ways its walls leave it, read level, change sides going up.
 - Under `in_order` and `struts` a strut may join points where the two
