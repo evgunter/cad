@@ -2,8 +2,9 @@
 id: an-on-chart-net-through-a-double-cones-apex-ends-in-the-lever
 kind: issue
 title: A net on a double cone that crosses its apex ends in the lever, not certified, at the bounded read
-status: open
+status: closed
 opened: 2026-11-11
+closed: 2026-12-29
 priority: P3
 cost: M
 ---
@@ -63,3 +64,7 @@ revolve's apex edges are lines.
 reads a ruling through the apex on). The edge door still reads the
 face's nappe (`limb2_offset_sup`), so this row's net still ends in the
 lever there; the fix's second alternative is now that arm.
+
+## Closed (2026-12-29, `honeone/one-nappe-distance`)
+
+A cone is one half of the double cone, so a net that runs through its apex along a ruling leaves the cone there and is off it by its way to the apex. It ends off, at `f64` and at `Interval` (`analytic_net_rows::a_net_beside_a_cones_apex_ends_off_*`), and the net from the apex into the cone is on.

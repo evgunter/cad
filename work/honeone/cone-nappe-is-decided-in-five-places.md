@@ -213,3 +213,12 @@ The distance comes before the readers go, and not after: `NappeStraddles` and `N
 SHELL's PR 12078 merged to main while the first part was built, and adds three readers for the third: `offset_axial::cone_side`, `replace_face::tips_outside` (`ReplaceFaceError::ApexInsideFace`), and the pick of a hyperbola's branch in `offset_derive::section_components`. With one half to a surface, `cone_side` goes, or reads the surface. `work/shell/a-corner-at-a-cones-apex-ties-between-the-nappes.md` may close with it.
 
 The first part also takes one step of the fourth: `geom_brep::carrier_eq` reads a cone's axis as a direction, so the two halves are two carriers. Without it, the union of two funnels tip to tip, each with a wall of its own, refused.
+
+**The second part** (`honeone/one-nappe-distance`). The distance has one statement, `geom::ConeSlope::signed_distance`, with the side beside it, `along_ruling`: `geom::Cone::{signed_distance, along_ruling, distance_gradient, distance_hessian_form}` read it at a point. `geom_brep::implicit_residual` and its derivatives, the chart inverse, `circle_distance`, `pcurve_cache::chart_distance`, the props' incidences, `geom::cover::Meridian` and the clearance's part distance, and topo's point doors take it. A point behind the apex is off the cone by its way to the apex, and a cell or a walk window of a cone's chart ends at the apex.
+
+What still reads both halves reads it by name, for the fourth part:
+- `geom_brep::implicit::search_residual` and its derivatives, which the root finders and the marched sections run on, and `double_cone_elevation` under it;
+- `geom_brep::variety`, whose certificate is that a polynomial vanishes, and the cone's quadratic vanishes on both halves whatever the surface is. This one stays;
+- `solid_contain`'s ray roots and `reduce::place_crossing`, which tell a root on the other half off the face.
+
+For the third part: `pcurve_cache/projected.rs`'s nappe, `ruled_region`'s, `ChartChannels::Cone`'s `mirror`, and the names listed above.

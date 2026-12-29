@@ -2,12 +2,12 @@
 id: face-normal-readers-off-the-door-take-the-raw-sign-of-a-cone-points-height
 kind: issue
 title: Readers of a cone face's normal beside the normal door take its nappe from the point's own height, and two of them mix that with the door's answer
-status: parked
+status: closed
 opened: 2026-12-25
+closed: 2026-12-29
 priority: P2
 cost: M
 refs: [cone-nappe-is-decided-in-five-places, a-cone-faces-normal-takes-the-raw-sign-of-the-height-where-its-check-reads-the-faces-nappe]
-blocked_on: [cone-nappe-is-decided-in-five-places]
 ---
 
 Found by the sweep of `honeone/cone-normal-nappe` and by its review, by reading. No run shows a wrong result.
@@ -48,3 +48,7 @@ In other crates:
 ## Closing
 
 If a cone surface is one nappe (PR 10985), `implicit_gradient` holds the nappe itself and this row closes with that change. Otherwise each reader passes the face's nappe to `geom_brep::cone_gradient`.
+
+## Closed (2026-12-29, `honeone/one-nappe-distance`)
+
+A cone surface is one half, and `implicit_gradient` is the gradient of the distance to it (`geom::Cone::distance_gradient`). A point certified on the face from past the apex's plane has the face's own normal up to the end of the ruling, and behind that the way from the apex. No reader takes the other half's normal, since the surface has none, and the two readers that mixed the door's normal with the gradient take one form. The coaxial support trace in `blend/arms.rs`, which builds its normal by hand, reads a rim on the half, whose height is positive.
