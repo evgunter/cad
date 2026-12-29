@@ -1184,11 +1184,15 @@ pub(super) fn read_vertex_on_face<T: Decide + crate::props::AtRestPolicy>(
         // solids share a vertex, and nothing of it is measured: an edge
         // that bounds such a face, and a divider, which lies inside its
         // sector's.
-        let on_glued = super::sectors::recorded_on_face(
-            s,
-            super::sectors::Which::End,
-            &(pierced_op, contact.face),
-        );
+        let on_glued = if s.end_edge() {
+            super::sectors::recorded_on_face(
+                s,
+                super::sectors::Which::End,
+                &(pierced_op, contact.face),
+            )
+        } else {
+            glued(s.face)
+        };
         if on_glued {
             entries.push(Entry {
                 he: s.he,

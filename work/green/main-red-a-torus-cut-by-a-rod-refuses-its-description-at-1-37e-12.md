@@ -19,7 +19,7 @@ on SECTARMS's branch over main `f6317dfb8da` (2026-12-26).
 the operation builds: Err(Euler(DescriptionUncertified { edge: Minted, error: Incidence(IncidenceRefusal(Undecided { sample: 4294967295, cause: Indeterminate { margin: MarginDiag(Value(1.3746989657773047e-12, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1.37e-12, escalate: 1.37e-11 }, predicate: "geom_brep::SectionLimbRead::HullValue" }, unsettled: false })) }))
 ```
 
-The margin is 1.003 ε. Not bisected, and which of the row's operations
-refuses is not traced. The row also went from about 1000 s to under 120 s at
-this ε between the two mains, so the section's fit or its certificate is
-where to look first.
+**PR 11224 brought it** (`sect/fitted-spans`, merge `2db5e2c2fe7`). The row
+passes at that merge's first parent, in 527 s, and fails at the merge with the
+message above, in 93 s. The margin is 1.003 ε. Which of the row's operations
+refuses is not traced.

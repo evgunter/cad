@@ -107,7 +107,7 @@ use crate::bound_side::Descent;
 pub(super) use crate::bound_side::{BoundCarriers, BoundCurve, ChartLever};
 
 /// A partner vertex's face, as a bound's record names it
-/// ([`BoundCarriers::start_on`]): the operand it is in, and its key there.
+/// ([`BoundCurve::recorded`]): the operand it is in, and its key there.
 pub(super) type PartnerFace = (Operand, FaceKey);
 use crate::bound_side::{
     BoundSideFault, BoundSideRead, ChargeLever, FaceDatum, FirstOrder, ReadFault, Side,
@@ -251,16 +251,14 @@ pub(crate) struct BoolSector<T: geom_core::Real> {
 }
 
 impl<T: Decide> BoolSector<T> {
-    /// Whether the glue's record puts this bound on a face of the other
-    /// solid ([`BoundCarriers::start_on`]).
+    /// Whether the glue's record puts this bound's edge on a face of the
+    /// other solid ([`BoundCurve::recorded`]).
     pub(super) fn recorded(&self, which: Which) -> bool {
-        self.carried.as_deref().is_some_and(|c| {
-            let on = match which {
-                Which::Start => &c.start_on,
-                Which::End => &c.end_on,
-            };
-            !on.is_empty()
-        })
+        let edge = self.carried.as_deref().and_then(|c| match which {
+            Which::Start => c.start.as_ref(),
+            Which::End => c.end.as_ref(),
+        });
+        edge.is_some_and(|edge| !edge.recorded.is_empty())
     }
 }
 
@@ -270,8 +268,8 @@ impl<T: crate::props::AtRestPolicy> BoolSector<T> {
     /// and the sector's lever are read through the star's seam
     /// ([`crate::star::Bound::support`], the sector's `seam`),
     /// which the bound-side unit retires. `partners` answers a face of this
-    /// body with what the partner vertex's faces are glued to it as, which a
-    /// bound on that face holds ([`PartnerGlue`]); `None` where there is no
+    /// body with what the partner vertex's faces are glued to it as, which an
+    /// edge of that face holds ([`PartnerGlue`]); `None` where there is no
     /// partner vertex to ask of.
     pub(super) fn of_star(
         star: &Star<T>,
@@ -287,15 +285,6 @@ impl<T: crate::props::AtRestPolicy> BoolSector<T> {
             .enumerate()
             .map(|(k, _)| crate::star::span(star.bounds[k].support(), star.start(k).support()));
         let reach = reach.reduce(Lever::max).map(|r| r.length());
-        // The faces that the edge of a half-edge bounds.
-        let bounded = |he: HalfEdgeKey| -> std::collections::BTreeSet<FaceKey> {
-            let edge = proven(&body.half_edges, he, EntityId::HalfEdge).edge;
-            let edge = body.linked_edge(edge, EntityId::HalfEdge(he), "edge");
-            [edge.record().he_plus, edge.record().he_minus]
-                .into_iter()
-                .filter_map(|half| body.face_of_half_edge(half))
-                .collect()
-        };
         let section = |bound: &crate::star::Bound<T>, (at_face, face): (StarFace<T>, FaceKey)| {
             let (BoundSupport::Bisector { arm, .. }, StarFace::Tangent(normal)) =
                 (bound.support(), at_face)
@@ -329,33 +318,27 @@ impl<T: crate::props::AtRestPolicy> BoolSector<T> {
             } else {
                 geom_brep::curve_pair::SpanEnd::Stop
             };
-            let rims = partners.map_or_else(Vec::new, |partners| {
-                bounded(bound.he)
+            let own: std::collections::BTreeSet<FaceKey> =
+                [edge.record().he_plus, edge.record().he_minus]
                     .into_iter()
-                    .flat_map(|face| partners(face).rims)
-                    .collect()
-            });
+                    .filter_map(|half| body.face_of_half_edge(half))
+                    .collect();
+            let glued: Vec<_> = partners
+                .map(|partners| own.into_iter().map(partners).collect())
+                .unwrap_or_default();
+            let faces: std::collections::BTreeSet<FaceKey> = glued
+                .iter()
+                .flat_map(|glue| glue.one_carrier.iter().copied())
+                .collect();
+            let recorded = faces.into_iter().map(|f| (operand.other(), f)).collect();
+            let rims = glued.into_iter().flat_map(|glue| glue.rims).collect();
             Some(BoundCurve {
                 carrier: curve.carrier().clone(),
                 params: curve.params(),
                 from,
+                recorded,
                 rims,
             })
-        };
-        let on = |bound: &crate::star::Bound<T>, face: FaceKey| -> Vec<PartnerFace> {
-            let Some(partners) = partners else {
-                return Vec::new();
-            };
-            let lies_on = if bound.real() {
-                bounded(bound.he)
-            } else {
-                [face].into()
-            };
-            let faces: std::collections::BTreeSet<FaceKey> = lies_on
-                .into_iter()
-                .flat_map(|face| partners(face).one_carrier)
-                .collect();
-            faces.into_iter().map(|f| (operand.other(), f)).collect()
         };
         star.sectors
             .iter()
@@ -373,8 +356,6 @@ impl<T: crate::props::AtRestPolicy> BoolSector<T> {
                     carried: Some(std::sync::Arc::new(BoundCarriers {
                         start: span(start).or_else(|| section(start, (sector.at, sector.face))),
                         end: span(end).or_else(|| section(end, (sector.at, sector.face))),
-                        start_on: on(start, sector.face),
-                        end_on: on(end, sector.face),
                         at,
                         face,
                         arm,
@@ -494,6 +475,7 @@ fn section_span<T: Decide>(
         carrier,
         params,
         from,
+        recorded: Vec::new(),
         rims: Vec::new(),
     })
 }
@@ -665,7 +647,7 @@ pub(super) fn build_sectors<T: crate::props::AtRestPolicy>(
 /// What the partner vertex's faces are glued to one face of a vertex as: what
 /// an edge of that face holds of them ([`BoolSector::of_star`]).
 pub(super) struct PartnerGlue<T: geom_core::Real> {
-    /// Those glued one carrier with it ([`BoundCarriers::start_on`]).
+    /// Those glued one carrier with it ([`BoundCurve::recorded`]).
     one_carrier: Vec<FaceKey>,
     /// Those glued a junction with it ([`BoundCurve::rims`]).
     rims: Vec<crate::bound_side::BesideRim<T, PartnerFace>>,
@@ -1016,8 +998,8 @@ pub(super) enum BoundTie {
     /// lying in the face's tangent plane reads
     /// [`crate::bound_side::TiedBy::at_first_order`]).
     Read(OnReading),
-    /// The glue's record that the bound is on the face's carrier
-    /// ([`recorded_on`]). Nothing is measured here, so there is no
+    /// The glue's record that its edge is on the face's carrier
+    /// ([`BoundCurve::recorded`]). Nothing is measured here, so there is no
     /// margin to quote. The glue was decided at the run's tolerance, so
     /// another may leave the record out, but nothing read here says which.
     Recorded,
@@ -1151,8 +1133,8 @@ pub(super) fn given_side_read<T: Decide>(
 pub(super) enum SheetRead<T: geom_core::Real> {
     /// Its first-order tie.
     Tie(OnReading),
-    /// The glue's record that the bound is on the face
-    /// ([`recorded_on`]).
+    /// The glue's record that its edge is on the face
+    /// ([`BoundCurve::recorded`]).
     Recorded,
     /// The reading's refusal: it read no side.
     Fault(BoundSideFault<T>),
@@ -3787,7 +3769,7 @@ fn cut_above(codes: SidePair) -> bool {
 /// their line wherever the faces are near parallel. One read `On` off the
 /// line, or a sector with both bounds `On` (it lies in `other`'s face, and
 /// names no ray), refuses as the sectors' coincidence; a ray is never named
-/// by a projection. A bound that the glue's record puts on `other`'s
+/// by a projection. A bound whose edge the glue's record puts on `other`'s
 /// carrier ([`recorded_on`]) is in both faces, so it is along the line with
 /// nothing measured, and its cosine alone is decided.
 fn cut_ray<T: Decide>(
@@ -3948,13 +3930,11 @@ pub(super) fn bound_code<T: geom_brep::ScalarLanes>(
 /// rather than refuses. An edge that leaves a rim either of its faces was
 /// glued a junction on leaves to that face's side ([`leaves_a_rim`]).
 ///
-/// **A bound that lies on a face glued one carrier with `other`'s is on
-/// `other`'s carrier**, an edge of that face and a divider drawn in it
-/// alike, and reads [`SideCode::On`] from that record ([`recorded_on`]):
-/// nothing measured of the bound says it again. Its direction least of
-/// all, since a fitted edge within the band of a face can leave it at an
-/// angle that its reach carries past the band, and a divider's tangent
-/// plane is its own face's.
+/// **An edge that bounds a face glued one carrier with `other`'s is on
+/// `other`'s carrier**, and reads [`SideCode::On`] from that record
+/// ([`recorded_on`]): nothing measured of the edge says it again. Its direction
+/// least of all, since a fitted edge within the band of a face can leave
+/// it at an angle that its reach carries past the band.
 ///
 /// An edge with no such record that its departure reads on the face is on
 /// it as well, where its direction ties: its stretch from the vertex to
@@ -4034,14 +4014,13 @@ pub(super) fn side_read<T: geom_brep::ScalarLanes>(
     }
 }
 
-/// **Whether a bound of `s` is on `other`'s carrier by the glue's record**
-/// ([`BoundCarriers::start_on`]): a face it lies on, one that its edge
-/// bounds or the one a divider is drawn in, was decided one carrier with
+/// **Whether a bound of `s` is an edge on `other`'s carrier by the glue's
+/// record** ([`BoundCurve::recorded`]): a face it bounds was decided one carrier with
 /// `other`'s face at the glue door.
 ///
 /// **Not at a cone's apex.** The carrier there is both nappes, and the
-/// side read is of the face's own ([`super::fan::face_side_code`]), so a
-/// bound on the carrier may leave along the other nappe, off the face's. No
+/// side read is of the face's own ([`super::fan::face_side_code`]), so an
+/// edge on the carrier may leave along the other nappe, off the face's. No
 /// other face reaches here at a singular point of its chart but a sphere's
 /// at its pole, where the carrier has one tangent plane: a spindle's face,
 /// and a spline's where it has no normal, are refused before they have a
@@ -4059,13 +4038,11 @@ pub(super) fn recorded_on_face<T: Decide>(
     which: Which,
     who: &PartnerFace,
 ) -> bool {
-    s.carried.as_deref().is_some_and(|own| {
-        let on = match which {
-            Which::Start => &own.start_on,
-            Which::End => &own.end_on,
-        };
-        on.contains(who)
-    })
+    let edge = s.carried.as_deref().and_then(|c| match which {
+        Which::Start => c.start.as_ref(),
+        Which::End => c.end.as_ref(),
+    });
+    edge.is_some_and(|edge| edge.recorded_on(who))
 }
 
 /// **A bound's side where no departure reads it**: the bound's direction
@@ -4166,7 +4143,7 @@ pub(super) enum Departed {
     /// The glued touch's second order set it off the face
     /// ([`TouchSide::Second`]).
     Touch(BoundRead),
-    /// The glue's record puts the bound on the face's carrier ([`recorded_on`]).
+    /// The glue's record puts its edge on the face's carrier ([`recorded_on`]).
     Recorded,
     /// Its curve's departure, where one reads.
     Curve(Option<SideCode>),
@@ -4178,7 +4155,7 @@ pub(super) enum Departed {
 
 /// **A bound's reading past first order against another sector's face,
 /// the one rule** ([`side_read`] and the line cone's membership): a bound
-/// that the glue's record puts on the face's carrier is on it
+/// whose edge the glue's record puts on the face's carrier is on it
 /// ([`Departed::Recorded`]), and nothing of it is measured. That holds across
 /// a glued touch too: such an edge is on both of the touch's faces, so on
 /// their locus. Any other bound, across a glued touch (`touch`) and tied
@@ -5983,6 +5960,7 @@ mod tests {
             ),
             params: (0.0, core::f64::consts::FRAC_PI_2),
             from: geom_brep::curve_pair::SpanEnd::Start,
+            recorded: Vec::new(),
             rims: Vec::new(),
         };
         let carried = |start, end| {
@@ -5990,8 +5968,6 @@ mod tests {
                 clear: [false; 2],
                 start,
                 end,
-                start_on: Vec::new(),
-                end_on: Vec::new(),
                 face: None,
                 at: Point3::new(0.0, 0.0, 0.0),
                 arm: None,
@@ -7947,6 +7923,7 @@ mod wall_side_rows {
             carrier,
             params: (0.0, 0.5),
             from: SpanEnd::Start,
+            recorded: Vec::new(),
             rims: Vec::new(),
         }
     }
@@ -7963,6 +7940,7 @@ mod wall_side_rows {
             ),
             params: (0.0, 1.0),
             from: SpanEnd::Start,
+            recorded: Vec::new(),
             rims: Vec::new(),
         }
     }
@@ -8195,8 +8173,6 @@ mod spline_charge_rows {
                 clear: [false; 2],
                 start: None,
                 end: None,
-                start_on: Vec::new(),
-                end_on: Vec::new(),
                 face: Some(bump()),
                 at: Point3::new(0.5, 0.5, 1.1),
                 arm: Some(arm),
@@ -8339,8 +8315,6 @@ mod spline_charge_rows {
         };
         let read = BoundCarriers {
             clear: [false; 2],
-            start_on: Vec::new(),
-            end_on: Vec::new(),
             start: None,
             end: None,
             face: Some(ball),
@@ -8489,8 +8463,6 @@ mod spline_charge_dual_rows {
                 clear: [false; 2],
                 start: None,
                 end: None,
-                start_on: Vec::new(),
-                end_on: Vec::new(),
                 face: Some(surface),
                 at,
                 arm: Some(lever),
@@ -8622,26 +8594,25 @@ mod edge_on_carrier_rows {
             carrier: carrier.clone(),
             params: (0.0, t1),
             from: geom_brep::curve_pair::SpanEnd::Start,
+            recorded,
             rims: Vec::new(),
         });
         let down = -Vec3::unit_z();
         let mut s = hand_sector((down, down), Vec3::unit_y(), 1.0, 1, FaceBend::Plane);
-        let ((start, start_on), (end, end_on)) = match which {
+        let (start, end) = match which {
             Which::Start => {
                 (s.start, s.start_reach) = (dir, support);
-                ((curve, recorded), (None, NOTHING))
+                (curve, None)
             }
             Which::End => {
                 (s.end, s.end_reach) = (dir, support);
-                ((None, NOTHING), (curve, recorded))
+                (None, curve)
             }
         };
         s.carried = Some(std::sync::Arc::new(BoundCarriers {
             clear: [false; 2],
             start,
             end,
-            start_on,
-            end_on,
             face: None,
             at: Point3::origin(),
             arm: None,
@@ -8655,13 +8626,7 @@ mod edge_on_carrier_rows {
         vec![(Operand::B, sector.face)]
     }
 
-    /// What the record puts a sector's start and end bounds on.
-    fn record(s: &BoolSector<f64>) -> [Vec<PartnerFace>; 2] {
-        let carried = s.carried.as_deref().unwrap();
-        [carried.start_on.clone(), carried.end_on.clone()]
-    }
-
-    /// The record of a bound with nothing glued.
+    /// The record of an edge with nothing glued.
     const NOTHING: Vec<PartnerFace> = Vec::new();
 
     /// `B`'s sector of `surface` at the origin, outward `+z`.
@@ -8684,8 +8649,6 @@ mod edge_on_carrier_rows {
                 clear: [false; 2],
                 start: None,
                 end: None,
-                start_on: Vec::new(),
-                end_on: Vec::new(),
                 face: Some(surface),
                 at: Point3::origin(),
                 arm,
@@ -8754,45 +8717,6 @@ mod edge_on_carrier_rows {
         }
     }
 
-    /// **A divider drawn in a glued face is on the partner's carrier**, as
-    /// its edges are, at whatever angle to the partner's tangent plane it
-    /// stands: `39 ε` over its arm, and clear of the band. Off the record
-    /// it is measured, and in band it refuses.
-    #[test]
-    fn a_divider_in_a_glued_face_is_on_the_partners_carrier() {
-        let b = band();
-        let face = wall();
-        for which in [Which::Start, Which::End] {
-            let read = |theta, recorded| {
-                let mut s = leaving(&spline(theta), 1.0, which, recorded);
-                let arm = geom_core::test_support::fixture_lever(1.0);
-                let support = BoundSupport::Bisector {
-                    arm,
-                    bend: None,
-                    run: None,
-                    reach: crate::bound_side::DividerReach::Over(geom_brep::LeverBounds::Exact(
-                        arm,
-                    )),
-                };
-                let mut carried = s.carried.as_deref().unwrap().clone();
-                (carried.start, carried.end) = (None, None);
-                s.carried = Some(std::sync::Arc::new(carried));
-                match which {
-                    Which::Start => s.start_reach = support,
-                    Which::End => s.end_reach = support,
-                }
-                side_read(&s, which, &face, None, b)
-            };
-            for theta in [0.0, 3.9 * b.escalate(), 0.1] {
-                let read = read(theta, riding(&face)).unwrap();
-                assert_eq!(read.code, SideCode::On, "{which:?} at {theta}");
-                assert!(matches!(read.tie, Some(BoundTie::Recorded)), "{read:?}");
-            }
-            assert!(read(3.9 * b.escalate(), NOTHING).is_err(), "bare, near");
-            assert_eq!(read(0.1, NOTHING).unwrap().code, SideCode::Out, "bare");
-        }
-    }
-
     /// **At a cone's apex the record does not answer for the nappe**: an
     /// edge glued to the cone's carrier may leave the apex along either
     /// nappe, and along the one that is not the face's it is off the face,
@@ -8824,8 +8748,6 @@ mod edge_on_carrier_rows {
                 clear: [false; 2],
                 start: None,
                 end: None,
-                start_on: Vec::new(),
-                end_on: Vec::new(),
                 face: None,
                 at: Point3::origin(),
                 arm: None,
@@ -8953,8 +8875,6 @@ mod edge_on_carrier_rows {
                 clear: [false; 2],
                 start: carried.start.clone(),
                 end: None,
-                start_on: carried.start_on.clone(),
-                end_on: NOTHING,
                 face: floor.carried.as_deref().unwrap().face.clone(),
                 at: carried.at,
                 arm: None,
@@ -9000,8 +8920,6 @@ mod edge_on_carrier_rows {
         );
         let carried = BoundCarriers {
             clear: [false; 2],
-            start_on: Vec::new(),
-            end_on: Vec::new(),
             start: edge.start.clone(),
             end: None,
             face: held.face.clone(),
@@ -9085,8 +9003,6 @@ mod edge_on_carrier_rows {
         BoolSector {
             carried: Some(std::sync::Arc::new(BoundCarriers {
                 clear: [false; 2],
-                start_on: Vec::new(),
-                end_on: Vec::new(),
                 start: Some(start),
                 end: None,
                 face: carried.face.clone(),
@@ -9290,19 +9206,19 @@ mod edge_on_carrier_rows {
             (&glued[1], (Operand::A, top)),
         ] {
             for s in sectors {
-                for (dir, on) in [s.start, s.end].into_iter().zip(record(s)) {
+                for (dir, edge) in [s.start, s.end].into_iter().zip(bound_curves(s)) {
                     let want = if dir.normalize().z.abs() > 0.5 {
                         NOTHING
                     } else {
                         vec![partner]
                     };
-                    assert_eq!(on, want, "along {dir:?}");
+                    assert_eq!(edge.unwrap().recorded, want, "along {dir:?}");
                 }
             }
         }
         for s in bare.iter().flatten() {
-            for on in record(s) {
-                assert_eq!(on, NOTHING, "asked, and nothing glued");
+            for edge in bound_curves(s) {
+                assert_eq!(edge.unwrap().recorded, NOTHING, "asked, and nothing glued");
             }
         }
         let alone = build_sectors(
@@ -9315,139 +9231,9 @@ mod edge_on_carrier_rows {
             band(),
         )
         .unwrap();
-        for on in alone.iter().flat_map(record) {
-            assert_eq!(on, NOTHING, "no partner");
+        for edge in alone.iter().flat_map(bound_curves) {
+            assert_eq!(edge.unwrap().recorded, NOTHING, "no partner");
         }
-    }
-
-    /// **A divider holds the partner's faces that the face it is drawn in
-    /// is glued to, and no other's**: an L-prism on an L-prism, reflex
-    /// corner on reflex corner, where each horizontal face's sector is cut
-    /// by a divider and no wall's is. The horizontal faces glued, both
-    /// dividers of each hold the other. A wall glued instead, they hold
-    /// nothing, though the wall's own edges bound the horizontal face.
-    #[test]
-    fn a_divider_holds_the_faces_its_own_face_is_glued_to() {
-        use crate::test_support_fixtures::prism_z;
-        let tol = Tol::witness();
-        let ell = [
-            (0.0, 0.0),
-            (2.0, 0.0),
-            (2.0, 1.0),
-            (1.0, 1.0),
-            (1.0, 2.0),
-            (0.0, 2.0),
-        ];
-        let lower = prism_z::<f64>(&ell, 0.0, 1.0, tol);
-        let upper = prism_z::<f64>(&ell, 1.0, 2.0, tol);
-        let corner = |body: &Body<f64>| {
-            body.vertices()
-                .map(|(v, _)| v)
-                .find(|&v| {
-                    let p = body.resolve_vertex_point(v, Proven);
-                    (p - Point3::new(1.0, 1.0, 1.0)).norm() < 1e-12
-                })
-                .unwrap()
-        };
-        let tips = SlitTips::of_pairs([]);
-        let held = |glued: (FaceKey, FaceKey)| {
-            let bodies = [&lower.body, &upper.body];
-            let pair = (corner(bodies[0]), corner(bodies[1]));
-            let sectors = PairStars::of(bodies.map(|body| (body, &tips)), &[pair], band())
-                .unwrap()
-                .sectors(bodies, pair, |a, b| (a, b) == glued, |_, _, _| None, band())
-                .unwrap();
-            sectors.map(|star| {
-                let mut dividers = Vec::new();
-                for s in &star {
-                    let [start, end] = record(s);
-                    for (support, on) in [(s.start_reach, start), (s.end_reach, end)] {
-                        if matches!(support, BoundSupport::Bisector { .. }) {
-                            dividers.push((s.face, on));
-                        }
-                    }
-                }
-                dividers
-            })
-        };
-        let (top, bottom) = (lower.top_face, upper.bottom_face);
-        let [a, b] = held((top, bottom));
-        for (dividers, own, partner) in [
-            (a, top, (Operand::B, bottom)),
-            (b, bottom, (Operand::A, top)),
-        ] {
-            assert!(!dividers.is_empty(), "the reflex sector is cut");
-            for (face, on) in dividers {
-                assert_eq!((face, on), (own, vec![partner]));
-            }
-        }
-        // The walls along x at the reflex corner.
-        let walls = held((lower.side_faces[2], upper.side_faces[2]));
-        for (face, on) in walls.into_iter().flatten() {
-            assert_eq!(on, NOTHING, "drawn in {face:?}, which is not glued");
-        }
-    }
-
-    /// **A divider cut clear of the partner's walls still lies on the
-    /// partner's face by the record**: an L-prism's reflex corner, under a
-    /// prism one of whose walls there leaves `5 ε` off the corner's bisector,
-    /// where the walk would divide it. The corner is divided
-    /// elsewhere ([`crate::star::place()`]), and the glue is on the
-    /// horizontal faces. Each divider then stands clear of what is beside it
-    /// and is on the partner's horizontal face. Either says nothing of the
-    /// other: that face is read from the record, and each wall is measured,
-    /// off it to a side.
-    #[test]
-    fn a_divider_clear_of_a_wall_is_on_the_face_its_own_is_glued_to() {
-        use crate::test_support_fixtures::prism_z;
-        let tol = Tol::witness();
-        let ell = [
-            (0.0, 0.0),
-            (2.0, 0.0),
-            (2.0, 1.0),
-            (1.0, 1.0),
-            (1.0, 2.0),
-            (0.0, 2.0),
-        ];
-        // The wall's edge is √2 long, and its far end this far over the
-        // bisector's: half as far at a unit out.
-        let over = band().escalate();
-        let wedge = [(1.0, 1.0), (0.0, over), (0.0, -1.0), (1.0, -1.0)];
-        let lower = prism_z::<f64>(&ell, 0.0, 1.0, tol);
-        let upper = prism_z::<f64>(&wedge, 1.0, 2.0, tol);
-        let (top, bottom) = (lower.top_face, upper.bottom_face);
-        let pair = (lower.top[3], upper.bottom[0]);
-        let bodies = [&lower.body, &upper.body];
-        let tips = SlitTips::of_pairs([]);
-        let [own, partners] = PairStars::of(bodies.map(|body| (body, &tips)), &[pair], band())
-            .unwrap()
-            .sectors(
-                bodies,
-                pair,
-                |a, b| (a, b) == (top, bottom),
-                |_, _, _| None,
-                band(),
-            )
-            .unwrap();
-        let mut dividers = 0;
-        for s in own.iter().filter(|s| s.face == top) {
-            for (k, which) in [Which::Start, Which::End].into_iter().enumerate() {
-                if [s.start_edge(), s.end_edge()][k] {
-                    continue;
-                }
-                dividers += 1;
-                assert!(s.carried.as_deref().unwrap().clear[k], "cut again");
-                assert_eq!(record(s)[k], [(Operand::B, bottom)]);
-                for partner in &partners {
-                    let read = side_read(s, which, partner, None, band()).unwrap();
-                    let recorded = matches!(read.tie, Some(BoundTie::Recorded));
-                    let on = read.code == SideCode::On;
-                    let glued = partner.face == bottom;
-                    assert_eq!((recorded, on), (glued, glued), "{read:?}");
-                }
-            }
-        }
-        assert!(dividers > 0, "the reflex sector is cut");
     }
 
     /// **An edge holds the rims of both its faces**, whichever the glue names: a

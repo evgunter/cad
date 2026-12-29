@@ -3612,15 +3612,6 @@ mod tests {
         Nothing,
     }
 
-    /// What bounds A's wall away from the line ([`recorded_wall_edge`]).
-    #[derive(Clone, Copy, Debug)]
-    enum WallBound {
-        /// An edge of the wall.
-        Edge,
-        /// A divider drawn in it.
-        Divider,
-    }
-
     /// The face about the line that B has beside its wedge
     /// ([`recorded_wall_edge`]).
     #[derive(Clone, Copy, Debug)]
@@ -3642,12 +3633,10 @@ mod tests {
     /// `b.0` to `b.1`, each convex and counterclockwise and starting at
     /// its wall, both walls on the plane `y = 0`, B with a face about the
     /// line `beside` its wedge. `mirrored` turns every angle `t` to `π − t`,
-    /// where each wedge ends at its wall. The direction of A's wall's `bound`
-    /// and the tangent of B's wall's edge each stand `off` rad past the plane
-    /// and lean `lean` rad toward the line (`tilts`), and A's wall stands off
-    /// it too where the record does not put its bound on B's.
+    /// where each wedge ends at its wall. The tangents of A's wall's edge and B's each stand `off` rad past
+    /// the plane and lean `lean` rad toward the line (`tilts`), and A's wall
+    /// stands off it too where the record does not put its edge on B's.
     fn recorded_wall_edge(
-        bound: WallBound,
         a: (f64, f64),
         tilts: [(f64, f64); 2],
         b: (f64, f64),
@@ -3731,20 +3720,6 @@ mod tests {
                 (wall.start, wall.start_reach) = (dir, chord(dir));
             }
         }
-        if let WallBound::Divider = bound {
-            let arm = sa[near].arm;
-            let divider = BoundSupport::Bisector {
-                arm,
-                bend: None,
-                run: None,
-                reach: crate::bound_side::DividerReach::Over(geom_brep::LeverBounds::Exact(arm)),
-            };
-            if mirrored {
-                sa[near].end_reach = divider;
-            } else {
-                sa[near].start_reach = divider;
-            }
-        }
         let (on_b, on_a) = match record {
             OnRecord::TheWall => (vec![(Operand::B, wall_b)], vec![(Operand::A, wall_a)]),
             OnRecord::AnotherFace => (vec![(Operand::B, pb.top_face)], Vec::new()),
@@ -3752,23 +3727,17 @@ mod tests {
         };
         let carry = |s: &mut BoolSector<f64>, operand, recorded: Option<Vec<_>>| {
             let dir = if mirrored { s.end } else { s.start };
-            let edge = recorded.is_some().then(|| BoundCurve {
+            let edge = recorded.map(|recorded| BoundCurve {
                 carrier: geom::Curve3::line(o, geom_core::UnitVec3::along(dir)),
                 params: (0.0, 1.0),
                 from: geom_brep::curve_pair::SpanEnd::Start,
+                recorded,
                 rims: Vec::new(),
             });
-            let on = recorded.unwrap_or_default();
-            let ((start, start_on), (end, end_on)) = if mirrored {
-                ((None, Vec::new()), (edge, on))
-            } else {
-                ((edge, on), (None, Vec::new()))
-            };
+            let (start, end) = if mirrored { (None, edge) } else { (edge, None) };
             s.carried = Some(std::sync::Arc::new(BoundCarriers {
                 start,
                 end,
-                start_on,
-                end_on,
                 face: None,
                 at: o,
                 arm: None,
@@ -3851,44 +3820,40 @@ mod tests {
     /// reach, reads as the edge that lies on the plane does. The record
     /// vouches for the wall it names alone: with the record naming another
     /// face of B, or none, the same edge is measured, and lies on the side
-    /// it is on. A divider drawn in A's wall reads as its edge does.
+    /// it is on.
     #[test]
     fn an_edge_recorded_on_a_wall_is_on_it_whatever_its_tangent_measures() {
-        for bound in [WallBound::Edge, WallBound::Divider] {
-            let band = Band::linear(geom_core::Tol::witness()).unwrap();
-            let tilt = 2.9 * band.escalate();
-            let (a, b) = ((0.0, 1.0), (0.0, 1.5));
-            let on = recorded_wall_edge(bound, a, ON, b, Beside::Nothing, OnRecord::TheWall, false)
-                .expect("the exact edge reads");
-            for t in [tilt, -tilt] {
-                let got = recorded_wall_edge(
-                    bound,
+        let band = Band::linear(geom_core::Tol::witness()).unwrap();
+        let tilt = 2.9 * band.escalate();
+        let (a, b) = ((0.0, 1.0), (0.0, 1.5));
+        let on = recorded_wall_edge(a, ON, b, Beside::Nothing, OnRecord::TheWall, false)
+            .expect("the exact edge reads");
+        for t in [tilt, -tilt] {
+            let got = recorded_wall_edge(
+                a,
+                [(t, 0.0), (0.0, 0.0)],
+                b,
+                Beside::Nothing,
+                OnRecord::TheWall,
+                false,
+            )
+            .expect("on the wall");
+            assert_eq!(
+                format!("{got:?}"),
+                format!("{on:?}"),
+                "tilted {t:e} and recorded on the wall"
+            );
+            for record in [OnRecord::AnotherFace, OnRecord::Nothing] {
+                let (_, [a_in, _]) = recorded_wall_edge(
                     a,
                     [(t, 0.0), (0.0, 0.0)],
                     b,
                     Beside::Nothing,
-                    OnRecord::TheWall,
+                    record,
                     false,
                 )
-                .expect("on the wall");
-                assert_eq!(
-                    format!("{got:?}"),
-                    format!("{on:?}"),
-                    "tilted {t:e} and recorded on the wall"
-                );
-                for record in [OnRecord::AnotherFace, OnRecord::Nothing] {
-                    let (_, [a_in, _]) = recorded_wall_edge(
-                        bound,
-                        a,
-                        [(t, 0.0), (0.0, 0.0)],
-                        b,
-                        Beside::Nothing,
-                        record,
-                        false,
-                    )
-                    .unwrap_or_else(|e| panic!("{record:?} at {t:e} is measured: {e:?}"));
-                    assert_eq!(a_in[1], t > 0.0, "{record:?} at {t:e}: the side it is on");
-                }
+                .unwrap_or_else(|e| panic!("{record:?} at {t:e} is measured: {e:?}"));
+                assert_eq!(a_in[1], t > 0.0, "{record:?} at {t:e}: the side it is on");
             }
         }
     }
@@ -3897,43 +3862,32 @@ mod tests {
     /// its tangent**: B's far face stands `25 ε` short of the wall's plane,
     /// half a turn round, where A's wall goes on, so the edge lies outside B.
     /// Its tangent `60 ε` off, on B's side, measures inside B. So it is where
-    /// B's nearer matter is a face that the line runs inside. A divider drawn in
-    /// the wall reads alike.
+    /// B's nearer matter is a face that the line runs inside.
     #[test]
     fn a_recorded_edge_is_ordered_by_its_place_in_its_wall() {
         use std::f64::consts::PI;
-        for bound in [WallBound::Edge, WallBound::Divider] {
-            let band = Band::linear(geom_core::Tol::witness()).unwrap();
-            let (short, off) = (2.5 * band.escalate(), 6.0 * band.escalate());
-            for (a, off, b, held) in [
-                ((PI, PI + 1.0), -off, (0.0, PI - short), Beside::Nothing),
-                ((0.0, 1.0), -off, (0.0, 1.5), Beside::Held(PI - short)),
-            ] {
-                let read = |off, record| {
-                    let (_, [a_in, _]) = recorded_wall_edge(
-                        bound,
-                        a,
-                        [(off, 0.0), (0.0, 0.0)],
-                        b,
-                        held,
-                        record,
-                        false,
-                    )
-                    .unwrap_or_else(|e| panic!("{held:?}, {off:e}, {record:?}: {e:?}"));
-                    a_in[1]
-                };
-                let on = read(0.0, OnRecord::TheWall);
-                if matches!(held, Beside::Nothing) {
-                    assert_ne!(read(off, OnRecord::Nothing), on, "the premise");
-                }
-                assert_eq!(read(off, OnRecord::TheWall), on, "{held:?}");
+        let band = Band::linear(geom_core::Tol::witness()).unwrap();
+        let (short, off) = (2.5 * band.escalate(), 6.0 * band.escalate());
+        for (a, off, b, held) in [
+            ((PI, PI + 1.0), -off, (0.0, PI - short), Beside::Nothing),
+            ((0.0, 1.0), -off, (0.0, 1.5), Beside::Held(PI - short)),
+        ] {
+            let read = |off, record| {
+                let (_, [a_in, _]) =
+                    recorded_wall_edge(a, [(off, 0.0), (0.0, 0.0)], b, held, record, false)
+                        .unwrap_or_else(|e| panic!("{held:?}, {off:e}, {record:?}: {e:?}"));
+                a_in[1]
+            };
+            let on = read(0.0, OnRecord::TheWall);
+            if matches!(held, Beside::Nothing) {
+                assert_ne!(read(off, OnRecord::Nothing), on, "the premise");
             }
+            assert_eq!(read(off, OnRecord::TheWall), on, "{held:?}");
         }
     }
 
-    /// **Two recorded edges off their wall, or a divider and an edge, are read
-    /// as on it wherever they are read**, as the direction ordered and as the
-    /// bound of its own
+    /// **Two recorded edges off their wall are read as on it wherever they
+    /// are read**, as the direction ordered and as the bound of its own
     /// solid's wall: the site answers what it answers for tangents in the
     /// wall that lean toward the line alike, and refuses where it refuses
     /// them. The tangents stand `±29 ε` off, one or both, each way, leaning
@@ -3944,68 +3898,58 @@ mod tests {
     #[test]
     fn two_recorded_edges_off_their_wall_answer_as_on_it() {
         use std::f64::consts::PI;
-        for bound in [WallBound::Edge, WallBound::Divider] {
-            let band = Band::linear(geom_core::Tol::witness()).unwrap();
-            let [near, tilt, clear] = [1.2, 2.9, 6.0].map(|x| x * band.escalate());
-            let (mut answered, mut refused) = (0, 0);
-            for (a, b, held, mirrored) in [
-                (near, 2.0 * PI - near, Beside::Nothing),
-                (PI - near, PI + near, Beside::Nothing),
-                (PI + near, PI - near, Beside::Nothing),
-                (1.0, 2.0 * PI - near, Beside::Nothing),
-                (1.0, PI - near, Beside::Nothing),
-                (1.0, PI - clear, Beside::Nothing),
-                (PI + near, PI + clear, Beside::Nothing),
-                (PI - near, 1.5, Beside::Nothing),
-                (1.0, 1.5, Beside::Held(PI - near)),
-                (1.0, 1.5, Beside::Held(PI - clear)),
-                (1.0, 1.5, Beside::Held(2.5)),
-            ]
-            .into_iter()
-            .flat_map(|(a, b, held)| [false, true].map(|mirrored| (a, b, held, mirrored)))
-            {
-                let read = |tilts| {
-                    recorded_wall_edge(
-                        bound,
-                        (0.0, a),
-                        tilts,
-                        (0.0, b),
-                        held,
-                        OnRecord::TheWall,
-                        mirrored,
-                    )
-                };
-                for lean in [0.0, tilt, -0.5] {
-                    let on = read([(0.0, lean), (0.0, -lean)]);
-                    for (ta, tb) in [
-                        (1.0, -1.0),
-                        (-1.0, 1.0),
-                        (0.0, 1.0),
-                        (0.0, -1.0),
-                        (1.0, 0.0),
-                    ] {
-                        let at = format!(
-                            "A to {a}, B to {b}, {held:?}, off {ta}, {tb}, lean {lean}, mirrored {mirrored}"
-                        );
-                        match (read([(ta * tilt, lean), (tb * tilt, -lean)]), &on) {
-                            (Ok(got), Ok(on)) => {
-                                assert_eq!(format!("{got:?}"), format!("{on:?}"), "{at}");
-                                answered += 1;
-                            }
-                            (Err(got), Err(on)) => {
-                                let invariant = |e: &BooleanError| {
-                                    matches!(e, BooleanError::ClassificationInvariant { .. })
-                                };
-                                assert!(!invariant(&got) && !invariant(on), "{at}: {got:?}");
-                                refused += 1;
-                            }
-                            (got, on) => panic!("{at}: {got:?}, on the wall {on:?}"),
+        let band = Band::linear(geom_core::Tol::witness()).unwrap();
+        let [near, tilt, clear] = [1.2, 2.9, 6.0].map(|x| x * band.escalate());
+        let (mut answered, mut refused) = (0, 0);
+        for (a, b, held, mirrored) in [
+            (near, 2.0 * PI - near, Beside::Nothing),
+            (PI - near, PI + near, Beside::Nothing),
+            (PI + near, PI - near, Beside::Nothing),
+            (1.0, 2.0 * PI - near, Beside::Nothing),
+            (1.0, PI - near, Beside::Nothing),
+            (1.0, PI - clear, Beside::Nothing),
+            (PI + near, PI + clear, Beside::Nothing),
+            (PI - near, 1.5, Beside::Nothing),
+            (1.0, 1.5, Beside::Held(PI - near)),
+            (1.0, 1.5, Beside::Held(PI - clear)),
+            (1.0, 1.5, Beside::Held(2.5)),
+        ]
+        .into_iter()
+        .flat_map(|(a, b, held)| [false, true].map(|mirrored| (a, b, held, mirrored)))
+        {
+            let read = |tilts| {
+                recorded_wall_edge((0.0, a), tilts, (0.0, b), held, OnRecord::TheWall, mirrored)
+            };
+            for lean in [0.0, tilt, -0.5] {
+                let on = read([(0.0, lean), (0.0, -lean)]);
+                for (ta, tb) in [
+                    (1.0, -1.0),
+                    (-1.0, 1.0),
+                    (0.0, 1.0),
+                    (0.0, -1.0),
+                    (1.0, 0.0),
+                ] {
+                    let at = format!(
+                        "A to {a}, B to {b}, {held:?}, off {ta}, {tb}, lean {lean}, mirrored {mirrored}"
+                    );
+                    match (read([(ta * tilt, lean), (tb * tilt, -lean)]), &on) {
+                        (Ok(got), Ok(on)) => {
+                            assert_eq!(format!("{got:?}"), format!("{on:?}"), "{at}");
+                            answered += 1;
                         }
+                        (Err(got), Err(on)) => {
+                            let invariant = |e: &BooleanError| {
+                                matches!(e, BooleanError::ClassificationInvariant { .. })
+                            };
+                            assert!(!invariant(&got) && !invariant(on), "{at}: {got:?}");
+                            refused += 1;
+                        }
+                        (got, on) => panic!("{at}: {got:?}, on the wall {on:?}"),
                     }
                 }
             }
-            assert!(answered > 0 && refused > 0, "{answered}, {refused}");
         }
+        assert!(answered > 0 && refused > 0, "{answered}, {refused}");
     }
 
     /// **A recorded edge of a face folded at the line is laid in it**: B's
@@ -4020,7 +3964,6 @@ mod tests {
         for mirrored in [false, true] {
             let read = |off| {
                 recorded_wall_edge(
-                    WallBound::Edge,
                     (0.0, thin),
                     [(0.0, 0.0), (off, 0.0)],
                     (4.0, 4.5),
@@ -4063,7 +4006,6 @@ mod tests {
         .flat_map(|((off, lean), refuses)| [off, -off].map(|off| ((off, lean), refuses)))
         {
             let got = recorded_wall_edge(
-                WallBound::Edge,
                 (0.0, 1.0),
                 [tilt, (0.0, 0.0)],
                 (0.0, 1.5),

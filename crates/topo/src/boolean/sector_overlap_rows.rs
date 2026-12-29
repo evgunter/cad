@@ -218,13 +218,12 @@ fn a_tie_of_two_ellipses_overlaps_where_its_crescent_opens() {
         )),
         params: (0.0, core::f64::consts::FRAC_PI_2),
         from: geom_brep::curve_pair::SpanEnd::Start,
+        recorded: Vec::new(),
         rims: Vec::new(),
     };
     let carried = |start, end| {
         Some(std::sync::Arc::new(BoundCarriers {
             clear: [false; 2],
-            start_on: Vec::new(),
-            end_on: Vec::new(),
             start,
             end,
             face: None,

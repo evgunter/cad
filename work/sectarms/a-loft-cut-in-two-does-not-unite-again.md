@@ -160,8 +160,8 @@ meet 14. Halves that don't match were not run:
     with rows and mutants). On 0a429e6f53 no body changes with it: 54 cut
     lofts, 38 unions of notched lofts and 70 operations on a ball and a rod.
     Main's measurements put each divider that it answers for within 2e-3 of
-    the band's zero. Whoever meets a corner's divider refused off a face its
-    own face is glued to can take it up.
+    the band's zero. The row is
+    `work/sectarms/a-corners-divider-is-measured-against-a-face-its-own-face-is-glued-to.md`.
 
 2 and 3 are answered, and 6, 7 and 9: `sectors::one_run`,
 `join::ends_facing`, and `spline_region::none_within`, by which a spline
