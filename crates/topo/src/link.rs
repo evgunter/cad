@@ -1187,11 +1187,21 @@ pub(crate) enum Along {
     /// this one of the link's touches, by its place among them, and no
     /// other that ends at the point.
     Touch(usize),
-    /// The ray a whole plane cut at a touch line is parted at behind it
+    /// The ray a whole sheet cut at a touch line is parted at behind it
     /// ([`FaceSector::cut_whole_at`]). **It says nothing of the body**: the
     /// two parts are joined there again before anything is judged
-    /// (`rest::lensed`), and a link that still holds one refuses.
-    Seam,
+    /// (`rest::rejoined`), and a link that still holds one refuses.
+    Seam(Seam),
+}
+
+/// **One cut of a whole sheet behind a touch line** ([`Along::Seam`]): which
+/// of the link's touches, and which of its two faces. The two parts of one cut
+/// hold it and no other sector does, so it says they are halves of one stored
+/// face at the point, and nothing of where they lie is compared for it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Seam {
+    touch: usize,
+    face: usize,
 }
 
 impl From<EdgeKey> for Along {
@@ -1217,7 +1227,7 @@ pub(crate) struct Bound<T: Real> {
 impl<T: Real> Tangent<T> {
     /// Whether either bound is a seam ([`Along::Seam`]).
     fn seamed(self) -> bool {
-        (self.bounds).is_some_and(|b| b.iter().any(|b| b.edge == Along::Seam))
+        (self.bounds).is_some_and(|b| b.iter().any(|b| matches!(b.edge, Along::Seam(_))))
     }
 }
 
@@ -1236,11 +1246,14 @@ impl<T: Real> Bound<T> {
         }
     }
 
-    /// A seam's bound ([`Along::Seam`]): a ray of one plane.
-    fn seam() -> Self {
+    /// A seam's bound ([`Along::Seam`]), along a ray that the sheet bends by
+    /// `bend` along. No edge runs there, so it is never taken for a line.
+    fn seam(seam: Seam, bend: Vec3<T>) -> Self {
         Self {
-            edge: Along::Seam,
-            ..Self::touch(0)
+            edge: Along::Seam(seam),
+            line: false,
+            circle: false,
+            bend,
         }
     }
 
@@ -3436,7 +3449,7 @@ impl<T: Decide> Link<T, Dir<T>> {
     /// the ray inside exactly one of its sectors, or another sector holds
     /// it, inside or on a bound: cut there, a sheet crossing the two along
     /// the line would no longer be read crossing them. A face that holds the
-    /// point inside it, a whole plane, is cut behind the line too
+    /// point inside it, a whole sheet, is cut behind the line too
     /// ([`FaceSector::cut_whole_at`]), and refuses where that ray is not
     /// clear of the link by the same reading: held by any other sector or
     /// along any horn, or beside a cone's nappe, which is read apart. A
@@ -3450,7 +3463,7 @@ impl<T: Decide> Link<T, Dir<T>> {
         self.cut_behind(faces, touches, Dir::opposite, band)
     }
 
-    /// [`Self::cut_at_touches`], a whole plane parted behind each line's ray
+    /// [`Self::cut_at_touches`], a whole sheet parted behind each line's ray
     /// at the ray `behind` makes of it: the opposite one, or a row's turned
     /// from that.
     fn cut_behind(
@@ -3497,7 +3510,11 @@ impl<T: Decide> Link<T, Dir<T>> {
                 let whole = FaceSector { sector, face };
                 if k == i || k == j {
                     let halves = if whole.sector.bounds().is_none() {
-                        whole.cut_whole_at(touch.along, back, Bound::touch(n))?
+                        let seam = Seam {
+                            touch: n,
+                            face: usize::from(k == j),
+                        };
+                        whole.cut_whole_at(touch.along, back, Bound::touch(n), seam)?
                     } else {
                         whole.cut_at(touch.along, Bound::touch(n), band)?
                     };
@@ -3571,7 +3588,7 @@ impl<T: Decide> FaceSector<T, Dir<T>> {
     /// `touch` and which it holds inside it ([`Link::cut_at_touches`]): from
     /// its first ray round to `r`, and from `r` round to its last, each a
     /// corner's fan
-    /// ([`corner_fan`]). A whole plane has no first ray, and is
+    /// ([`corner_fan`]). A whole sheet has no first ray, and is
     /// [`Self::cut_whole_at`]'s.
     fn cut_at(self, r: Dir<T>, touch: Bound<T>, band: Band) -> Result<[Self; 2], TouchUnread> {
         let unread = TouchUnread::Curved(CurvedUnread::Unreadable);
@@ -3605,23 +3622,29 @@ impl<T: Decide> FaceSector<T, Dir<T>> {
         Ok([side((d0, r), [b0, touch])?, side((r, d1), [touch, b1])?])
     }
 
-    /// **This whole plane's two sides of a touch line's ray `r`**, whose bound
+    /// **This whole sheet's two sides of a touch line's ray `r`**, whose bound
     /// is `touch`, parted
     /// behind it at `back`: from `r` counterclockwise round to `back`, and
     /// from there on round to `r`. `back` is where two parts of one sheet
-    /// meet and nothing else ([`Along::Seam`]), `r` turned half round, or
-    /// near it: each part is two wedges, met at the ray square to `r`. A
-    /// face on no plane of its own refuses, since only one stored plane says
-    /// that the two parts are one again (`rest::stitched`).
+    /// meet and nothing else, `r` turned half round, or
+    /// near it: each part is two wedges, met at the ray square to `r`. The two
+    /// hold the cut's own `seam`, by which `rest::rejoined` knows them again.
+    ///
+    /// A plane or a cylinder, by name: both hold the whole line, and nothing
+    /// is known here of another face about a point inside it. A cylinder bends
+    /// along every ray but its ruling's, so the seam carries the face's own
+    /// normal section along `back`, wherever that lies.
     fn cut_whole_at(
         self,
         r: Dir<T>,
         back: Dir<T>,
         touch: Bound<T>,
+        seam: Seam,
     ) -> Result<[Self; 2], TouchUnread> {
+        use geom::Surface::{Cylinder, Plane};
         let unread = TouchUnread::Curved(CurvedUnread::Unreadable);
         let tangent = (self.face.tangent)
-            .filter(|t| t.plane_exact && t.carrier.is_some())
+            .filter(|_| matches!(self.face.surface, Plane { .. } | Cylinder { .. }))
             .ok_or(unread)?;
         let reach = self.sector.wedges.first().ok_or(unread)?.0.arm();
         let m = self.sector.outward;
@@ -3642,7 +3665,10 @@ impl<T: Decide> FaceSector<T, Dir<T>> {
                 ..self.face.clone()
             },
         };
-        let seam = Bound::seam();
+        let bend =
+            crate::bound_side::FaceBend::at(&self.face.surface, self.face.sense, self.sector.apex);
+        let along = back.unit().get();
+        let seam = Bound::seam(seam, m * bend.section(along, m).ok_or(unread)?);
         let past = across.opposite();
         Ok([
             part(vec![(r, across), (across, back)], [touch, seam]),
@@ -6240,9 +6266,8 @@ pub(crate) mod rest {
         // Each sheet parted at a seam is whole again in the remainder. One
         // that is not leaves the remainder parted, which its own reading
         // refuses ([`Link::seamed`]).
-        let seams = seams(&kept);
         let open = lenses.iter().flat_map(|w| w.open.iter().copied());
-        let kept = stitched(p, kept, open.chain(seams), rd);
+        let kept = rejoined(stitched(p, kept, open, rd));
         let pieces: Vec<_> = kept
             .into_iter()
             .map(super::TangentPiece::Sector)
@@ -6359,15 +6384,52 @@ pub(crate) mod rest {
         }
     }
 
-    /// The rays `sectors` end at where a whole plane was parted
-    /// ([`super::Along::Seam`]).
-    fn seams<T: Decide>(sectors: &[super::FaceSector<T, Dir<T>>]) -> Vec<Dir<T>> {
-        let last = |s: &super::FaceSector<T, Dir<T>>| {
-            let [_, bound] = s.face.tangent?.bounds?;
-            let [_, ray] = s.sector.bounds()?;
-            (bound.edge == super::Along::Seam).then_some(ray)
-        };
-        sectors.iter().filter_map(last).collect()
+    /// **`sectors` with the two parts of each sheet that was parted behind a
+    /// touch line joined again** ([`super::Along::Seam`]): the one that ends at
+    /// a cut and the one that starts at the same cut. That says they are halves
+    /// of one stored face about the point, which no other two sectors are, so
+    /// nothing of their surfaces or their rays is compared. The sheet has the
+    /// two's outer bounds, as if it had never been cut, and none where it comes
+    /// round to its own start.
+    pub(super) fn rejoined<T: Decide>(
+        mut sectors: Vec<super::FaceSector<T, Dir<T>>>,
+    ) -> Vec<super::FaceSector<T, Dir<T>>> {
+        let bound =
+            |s: &super::FaceSector<T, Dir<T>>, k: usize| Some(s.face.tangent?.bounds?[k].edge);
+        loop {
+            let halves = sectors.iter().enumerate().find_map(|(a, s)| {
+                let cut = bound(s, 1).filter(|e| matches!(e, super::Along::Seam(_)))?;
+                let b = sectors.iter().position(|t| bound(t, 0) == Some(cut))?;
+                Some((a, b))
+            });
+            let Some((a, b)) = halves else {
+                return sectors;
+            };
+            joined(&mut sectors, a, b);
+        }
+    }
+
+    /// Sector `b` of `sectors` run on from the end of sector `a`, the two one
+    /// sheet: `a`'s first bound and `b`'s last, and none where `b` is `a`,
+    /// which is then the whole of its plane.
+    fn joined<T: Decide>(sectors: &mut Vec<super::FaceSector<T, Dir<T>>>, a: usize, b: usize) {
+        if a == b {
+            let whole = &mut sectors[a];
+            whole.sector.closed = true;
+            if let Some(t) = &mut whole.face.tangent {
+                t.bounds = None;
+            }
+            return;
+        }
+        let next = sectors.remove(b);
+        let to = next.face.tangent.and_then(|t| t.bounds);
+        let sheet = &mut sectors[if b < a { a - 1 } else { a }];
+        sheet.sector.wedges.extend(next.sector.wedges);
+        if let Some(t) = &mut sheet.face.tangent
+            && let (Some([from, _]), Some([_, to])) = (t.bounds, to)
+        {
+            t.bounds = Some([from, to]);
+        }
     }
 
     /// **`sectors` with each two that run on into each other across an open
@@ -6415,24 +6477,11 @@ pub(crate) mod rest {
                 if let Some([start, _]) = first
                     && on(m, r, start)
                 {
-                    let whole = &mut sectors[a];
-                    whole.sector.closed = true;
-                    whole.face.tangent = whole
-                        .face
-                        .tangent
-                        .map(|t| super::Tangent { bounds: None, ..t });
+                    joined(&mut sectors, a, b);
                 }
                 continue;
             }
-            let next = sectors.remove(b);
-            let to = next.face.tangent.and_then(|t| t.bounds);
-            let sheet = &mut sectors[if b < a { a - 1 } else { a }];
-            sheet.sector.wedges.extend(next.sector.wedges);
-            if let Some(t) = &mut sheet.face.tangent
-                && let (Some([from, _]), Some([_, to])) = (t.bounds, to)
-            {
-                t.bounds = Some([from, to]);
-            }
+            joined(&mut sectors, a, b);
         }
         sectors
     }
