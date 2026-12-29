@@ -3352,3 +3352,5 @@ Since main asks an edge's rest at `f64` (PR 10220), bodies that finish on the ga
 2026-12-29 02:38Z One of PR 12092's two reviews is in, the other runs. One of PR 12099's two reviews has started here. PR 12104 merged.
 
 2026-12-29 02:40Z **Merge 6 is frozen: PR 12106** into the gate, head a063734ec87, merge base cba753801f6, main at 405b44efc9d. Letter and tier: **H, dual** (two new certificates and every hand-made resolution stand between a crossing body and a finish). It goes behind PR 12100 (P0) and before PR 12086 in the queue.
+
+2026-12-29 02:45Z **PR 12081 held:** its author's own search still finds corners whose region drops part of the face after the mend (14, 17 and 3 of 10,000 at the three ε, against 753, 583 and 602 without). No push until each is mended or shown to be the search's fault; if the trace isn't conclusive, the reflex own-side corner is refused. Told of PR 12100's rule, which looks like the same family.
