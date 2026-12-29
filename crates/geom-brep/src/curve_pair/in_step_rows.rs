@@ -222,14 +222,14 @@ fn a_loop_of_poles_with_other_weights_is_no_run() {
     }
 }
 
-/// **A spline that comes back over the line's end, where their run ended,
-/// meets it there once more beside the run**, at that end of the line, both
-/// ways round. Red where the way the run goes does not say which end of the
-/// line it is.
+/// **A spline that comes back to the line's end, where their run ended, meets
+/// it there once more beside the run**, at that end of the line, both ways
+/// round. Red where the way the run goes does not say which end of the line it
+/// is.
 #[test]
 fn a_return_to_the_runs_end_is_a_meeting_beside_it() {
     let line = level(0.0);
-    let path = [[0.5, 0.0], [2.0, 0.0], [2.0, 1.0], [1.0, 1.0], [1.0, -1.0]];
+    let path = [[0.5, 0.0], [1.5, 0.0], [1.5, 1.0], [1.3, 0.6], [1.0, 0.0]];
     let knots = KnotVector::clamped(vec![0.0, 0.0, 1.0, 2.0, 3.0, 4.0, 4.0], 1).unwrap();
     let back = NurbsCurve3::new(knots, path.map(at).to_vec(), vec![1.0; 5]).unwrap();
     for (k, (met, sense)) in every_way(&line, &curve(&back)).into_iter().enumerate() {
@@ -239,8 +239,17 @@ fn a_return_to_the_runs_end_is_a_meeting_beside_it() {
         let [m] = &met.beside[..] else {
             panic!("{k}: one meeting beside the run: {met:?}")
         };
-        let on_line = if k % 2 == 0 { m.on_a } else { m.on_b };
+        let (on_line, on_back) = if k % 2 == 0 {
+            (m.on_a, m.on_b)
+        } else {
+            (m.on_b, m.on_a)
+        };
+        let far = match sense {
+            Sense::Same => SpanEnd::Stop,
+            Sense::Opposite => SpanEnd::Start,
+        };
         assert_eq!(on_line, Hit::End(SpanEnd::Stop), "{k}");
+        assert_eq!(on_back, Hit::End(far), "{k}");
         assert!((m.point - at([1.0, 0.0])).norm() <= band().zero(), "{k}");
     }
 }

@@ -5,14 +5,14 @@
 //! edge on the line from `x = 0` to `0.9`: along the rim from `0.4` on, across
 //! the post's top from `0.1` to `0.4`, and out over the wall at `x = 0.1`.
 
-#![allow(clippy::unwrap_used, clippy::panic)]
+#![allow(clippy::unwrap_used)]
 
 use geom_core::{Point3, Tol};
 use topo::test_support::{
-    FaceGeometry, barrel_segment, describe_as_intersections, finished, pinned_volume, prism_ops,
+    FaceGeometry, barrel_segment, describe_as_intersections, finished, prism_ops,
     straight_wall,
 };
-use topo::{AtRestBody, Body, BooleanResult};
+use topo::{AtRestBody, Body, BooleanError};
 
 fn tol() -> Tol {
     Tol::witness()
@@ -60,21 +60,25 @@ fn block() -> AtRestBody<f64> {
     finished("the block", body, tol())
 }
 
+/// **Neither order answers with a body, and each refuses at a place of its
+/// own**: the post first where its rim lies in the block's leaning front, and
+/// the block first where an edge of the join is described
+/// (`work/sectarms/a-corner-on-a-side-with-a-spline-carrier-is-not-handed-to-the-guard.md`).
+/// A body, once there is one, has the two volumes' sum.
 #[test]
-fn the_block_unites_with_the_post() {
+fn the_block_and_the_post_refuse() {
     let (post, block) = (post(), block());
-    let volume = |b: &AtRestBody<f64>| pinned_volume("a part", b, tol()).volume;
-    let want = volume(&post) + volume(&block);
-    for (order, a, b) in [
-        ("post first", &post, &block),
-        ("block first", &block, &post),
-    ] {
-        match topo::union(a, b, tol()) {
-            Ok(BooleanResult::Body(made)) => {
-                let got = pinned_volume(order, &made.body, tol());
-                println!("{order}: {} against {want}", got.volume);
-            }
-            other => println!("{order}: {other:?}"),
-        }
-    }
+    let post_first = topo::union(&post, &block, tol());
+    assert!(
+        matches!(
+            post_first,
+            Err(BooleanError::SplineCrossingUnsettled { .. })
+        ),
+        "the post first: {post_first:?}"
+    );
+    let block_first = topo::union(&block, &post, tol());
+    assert!(
+        matches!(block_first, Err(BooleanError::Join(_))),
+        "the block first: {block_first:?}"
+    );
 }

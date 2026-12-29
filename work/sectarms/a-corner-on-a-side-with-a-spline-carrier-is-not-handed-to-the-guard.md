@@ -25,6 +25,13 @@ half-widths 1, 1.3, 1 at `z` 0, 0.5, 1 (`crates/sweep/tests/walls_that_share_a_s
 | the same, the other half over `z` 0.6 to 1, or 0.5 to 1 | `SplineCrossingUnsettled`, `Floor` | `SplineCrossingUnsettled`, `Floor` |
 | the same, the other half over `z` 0.25 to 0.75 | `SplineCrossingUnsettled`, `Floor` | `SplineCrossingUnsettled`, `Floor` |
 
+A post with one straight spline wall, whose top rim runs along `y = 0.3` and
+comes back over that line, and a block on it whose lower front edge is on the
+line (`crates/topo/tests/a_rim_that_comes_back_over_its_run.rs`): the post first
+refuses `SplineCrossingUnsettled`, `Tangency`, where the rim lies in the block's
+leaning front, and the block first `DescriptionUncertified`, `Unimplemented`,
+at the join.
+
 The halves are lofted, not cut, so each has the seam `x = y` as the side of a
 wall's rectangle.
 
