@@ -179,9 +179,18 @@ impl<T: ScalarLanes> WedgeWalk<'_, T> {
     /// All of it is read on the value channel, and each place formed at `T`.
     ///
     /// **A stretch where the crease turns and turns back is found however
-    /// short a part of the edge it is**, and is no change only where it is
-    /// decided to be no larger than the band: by its length along the edge
-    /// ([`ContactRead::RowSpan`]), or by how far the faces lean there.
+    /// short a part of the edge it is, and what may be one is left out only
+    /// where it is decided to be within the band**, by one of two lengths: its
+    /// own along the edge ([`ContactRead::RowSpan`]), or how far the faces
+    /// part there ([`ContactRead::ChangePast`]), which is their lean over the
+    /// crease's reach or, where that is less, over the narrower face's width
+    /// beside it. What is undecided by both, and cannot be told, refuses. Two
+    /// changes within the band of each other along the edge are none.
+    ///
+    /// *Not yet*: a face's width is read only where its chart runs along the
+    /// edge in one straight span, as a loft's slab wall does. Any other pair is
+    /// asked at the crease's reach alone
+    /// (`work/loftmatch/a-wall-of-several-spans-has-no-width-read-beside-a-turn.md`).
     ///
     /// The piece at each end is halved on toward the vertex, where a face
     /// may come to a point ([`Change::beside`]). **A change there is left out
@@ -194,11 +203,10 @@ impl<T: ScalarLanes> WedgeWalk<'_, T> {
     ///
     /// # Errors
     ///
-    /// [`WedgeRung::Span`] where the cover reads no place for a change, or
-    /// a stretch may hide one,
-    /// [`WedgeRung::Normal`] where whether a face has a normal there is in
-    /// the band, and [`WedgeRung::Pairing`] where the pairing is: the first
-    /// of them along the edge ([`Self::each_change`]).
+    /// [`WedgeRung::Span`] where the cover reads no place for a change, or a
+    /// stretch may hide one, [`WedgeRung::Normal`] where whether a face has a
+    /// normal there is in the band, and [`WedgeRung::Pairing`] where the
+    /// pairing is: the first of them along the edge ([`Self::each_change`]).
     pub fn changes(
         &self,
         reach: crate::ReachBounds<'_, T>,

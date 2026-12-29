@@ -1385,8 +1385,7 @@ mod tests {
     /// **A lean that is not decided to be within the band may hide a change as
     /// far as the edge's end**: from a decided crossing, the sine passes zero
     /// a hair before that end, and past it is five bands to the other side.
-    /// Red where the crossing's own sign is not counted, and where the stretch
-    /// that may hide a change stops short of the end.
+    /// Red where the stretch that may hide a change stops short of the end.
     #[test]
     fn a_lean_not_told_up_to_an_edges_end_is_not_told() {
         fn case<T: Decide>() {
