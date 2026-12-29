@@ -220,7 +220,7 @@ use crate::coincidence::{Cited, Cites};
 use crate::contact_records::{Contact, ContactKind, ContactPairError, ContactRecords};
 use crate::contain::ContainError;
 use crate::entity::{EdgeKey, EntityId, FaceKey, HalfEdgeKey, VertexKey};
-use crate::euler::{FaceSurface, MefSite, MevSite};
+use crate::euler::{FaceSurface, MefSite, MevSite, NewCurve};
 use crate::lineage::{Fusions, LineageRows};
 use crate::live::proven;
 use crate::rows::SlitRead;
@@ -245,14 +245,22 @@ use crate::rows::SlitRead;
 pub enum EdgeInFaceGap {
     /// The face the edge lies in has no normal at its carrier's foot of
     /// the edge's midpoint, or one of the edge's own faces none at the
-    /// midpoint (a spline or approximating face, which this reading does
-    /// not read, among them), to read the side by.
+    /// midpoint, to read the side by. Among the edge's own faces, an
+    /// approximating one has none, nor has a spline one but where the face
+    /// is a plane and the edge a side of the spline's chart
+    /// ([`spline_wall_inside`]).
     NoNormal,
     /// One of the edge's faces is tangent to the face along the line,
     /// so each of the two edges would bound a cusp, a wedge of no angle
     /// (D1's doubled cusp), whose reading on a line of coincident edges
     /// is not built.
     Tangent,
+    /// One of the edge's own faces, a spline wall, is not shown to keep to
+    /// one side of the face all along the edge: its control points beside the
+    /// edge stand on both ([`spline_wall_inside`]). The wall may turn, or it
+    /// may keep to one side and only its control points not
+    /// (`work/sectarms/a-wall-that-keeps-to-one-side-refuses-by-its-control-points.md`).
+    SideTurns,
     /// The face is no plane, and the partings in it, all made, leave a
     /// slit or a zero-area ring there rather than divide it: the edge's
     /// two copies bound one face. A slit meshes (the chart lane takes a
@@ -396,8 +404,8 @@ impl EdgeInFaceGap {
         match self {
             Self::NoNormal => {
                 "the face has no normal at its carrier's foot of the edge's midpoint, or one of \
-                 the edge's own faces none at the midpoint (a spline face among them), to read \
-                 the side by"
+                 the edge's own faces none (a spline face the edge does not bound along a side \
+                 of its chart, or beside a curved face, among them), to read the side by"
             }
             Self::Shared => {
                 "an end of the edge lies on the face's boundary more than once and the pass it \
@@ -411,6 +419,10 @@ impl EdgeInFaceGap {
                 "one of the edge's faces is tangent to the face along it, so each of the two \
                  edges would bound a cusp, which the reading of a line of coincident edges does \
                  not cover"
+            }
+            Self::SideTurns => {
+                "one of the edge's faces, a spline wall, is not shown to leave the edge to one \
+                 side of the face all along it"
             }
             Self::CurvedFace => {
                 "the parting would leave a slit or a zero-area ring in the curved face rather than \
@@ -544,9 +556,9 @@ pub(super) struct Parted {
 /// holds a piece of it between the crossings of `f`'s loops its records
 /// name ([`riders`], [`holding`]). One that runs on past `f`, or whose
 /// records name a crossing, is divided where it crosses `f`'s boundary
-/// first ([`divide`]), and its pieces read again. An edge whose faces both leave the line on `f`'s
-/// empty side touches `f` from outside its wedge, and stays one edge in
-/// contact with it.
+/// first ([`divide`]), and its pieces read again. An edge whose faces both
+/// leave the line on `f`'s empty side touches `f` from outside its wedge,
+/// and stays one edge in contact with it.
 ///
 /// # Errors
 ///
@@ -1897,9 +1909,78 @@ struct Held {
     lies: geom_core::MarginDiag,
 }
 
-/// Every edge of `body` lying in faces it does not bound, with those
-/// faces ([`part_riders`]'s reading), in edge order, each with whether
-/// [`divide`] divides the edge against it first ([`holding`]).
+/// **The other straight edges between the points edge `e` runs between**,
+/// where `e` is straight. Two lines through the same two points are one, so
+/// such an edge lies along `e` whole, whichever operation left the two there.
+/// A curve is not told by its ends, and has none.
+///
+/// The ends are one where they are one vertex, or a record puts the two at one
+/// point. An edge that an edge-edge record names with `e` (`named`) may stand
+/// at ends no record names, a run of two edges answering for its ends, so
+/// each of its ends is read against `e`'s. Two straight edges whose ends are
+/// each within the band's zero of the other's are one line to within it all
+/// along, even where the two share neither end. An end in band is not told,
+/// and `e` is asked of that edge's faces as of any other.
+fn twins<T: crate::props::AtRestPolicy>(
+    body: &Body<T>,
+    contacts: &ContactRecords,
+    (e, named): (EdgeKey, &[&Contact]),
+    band: Band,
+) -> BTreeSet<EdgeKey> {
+    let straight = |x: EdgeKey| {
+        let curve = body.edge(x).and_then(|x| x.certified());
+        curve.is_some_and(|c| matches!(c.carrier(), geom::Curve3::Line(_)))
+    };
+    let (a, b) = crate::query::edge_ends(body, e);
+    if a == b || !straight(e) {
+        return BTreeSet::new();
+    }
+    let at = |v: VertexKey| -> BTreeSet<EdgeKey> {
+        core::iter::once(v)
+            .chain(partners(contacts, v))
+            .flat_map(|x| body.edges_of_vertex(x).unwrap_or_default())
+            .collect()
+    };
+    let between = at(a).intersection(&at(b)).copied().collect::<Vec<_>>();
+    let recorded = named.iter().filter_map(|record| match record.kind() {
+        ContactKind::EdgeEdge(x, y) => Some(if x == e { y } else { x }),
+        _ => None,
+    });
+    let recorded = recorded.filter(|&x| ends_at_the_ends_of(body, x, e, band));
+    between
+        .into_iter()
+        .chain(recorded)
+        .filter(|&x| x != e && straight(x))
+        .collect()
+}
+
+/// Whether edge `x` runs between the two points edge `e` does, each of its
+/// ends decided at another of `e`'s.
+fn ends_at_the_ends_of<T: crate::props::AtRestPolicy>(
+    body: &Body<T>,
+    x: EdgeKey,
+    e: EdgeKey,
+    band: Band,
+) -> bool {
+    let Some((carrier, (t0, t1))) = span_of(body, e) else {
+        return false;
+    };
+    let span = Span::new(&carrier, (t0, t1));
+    let end = |v: VertexKey| {
+        let at = crate::readback::vertex_point(body, v).ok()?;
+        match span.contact(at, geom::mid_param(t0, t1), band) {
+            Ok(Some(Hit::End(end))) => Some(end),
+            Ok(Some(Hit::On { .. }) | None) | Err(_) => None,
+        }
+    };
+    let (p, q) = crate::query::edge_ends(body, x);
+    matches!((end(p), end(q)), (Some(p), Some(q)) if p != q)
+}
+
+/// Every edge of `body` lying in faces that neither it nor one of its
+/// [`twins`] bounds, with those faces ([`part_riders`]'s reading), in edge
+/// order, each with whether [`divide`] divides the edge against it first
+/// ([`holding`]).
 ///
 /// A face is asked of an edge where something names the two: both of
 /// the edge's ends lie on it, by structure, by a vertex-on-face record,
@@ -1907,8 +1988,7 @@ struct Held {
 /// vertex-on-edge record on an edge of its loops (a curved face carries
 /// no edge-on-face record of a curved edge, so one whose ends rest on its
 /// boundary is named by those alone); an edge-on-face record names the
-/// pair; or a
-/// record names a crossing of the edge with the face's loops, an
+/// pair; or a record names a crossing of the edge with the face's loops, an
 /// edge-edge record with an edge of them or a vertex-on-edge record of a
 /// vertex of them on the edge. A closed edge is asked as an open one is:
 /// its ends are one vertex, so the faces both its ends lie on are the
@@ -1974,6 +2054,16 @@ fn riders<T: crate::props::AtRestPolicy>(
         faces.extend(crossed_faces(body, named, e));
         faces.remove(&fa);
         faces.remove(&fb);
+        // An edge lies in no face a twin bounds: their one line runs along
+        // that face's boundary.
+        if !faces.is_empty() {
+            for bounded in twins(body, contacts, (e, named), band)
+                .into_iter()
+                .flat_map(edge_faces)
+            {
+                faces.remove(&bounded);
+            }
+        }
         // A face on the surface one of the edge's own faces lies on is
         // another piece of that sheet, which the edge bounds rather than
         // lies in.
@@ -3191,16 +3281,22 @@ mod torus_rows {
 /// tangent to `f` along the line; `None`
 /// where both go out (the edge touches `f` from outside its wedge).
 ///
+/// A spline face of the edge, whose side can change along it, is read all
+/// along the edge instead, from its control net against a plane `f`
+/// ([`spline_wall_inside`]).
+///
 /// # Errors
 ///
 /// [`BooleanError::EdgeInFace`] ([`EdgeInFaceGap::Crossed`]) where they
 /// go to opposite sides, ([`EdgeInFaceGap::NoNormal`]) where `f` or a
-/// face of the edge has no normal there, or ([`EdgeInFaceGap::Tangent`]) where a face is
+/// face of the edge has no normal there or is a spline not read so,
+/// ([`EdgeInFaceGap::SideTurns`]) where a spline face keeps to no one
+/// side, or ([`EdgeInFaceGap::Tangent`]) where a face is
 /// tangent along the line to `f` and goes into its material or, `f`
 /// curved, does not bend away from it ([`bend_across`]);
 /// [`BooleanError::Escalated`] where a side,
 /// a bend, or a normal, is in band.
-fn walls_inside<T: geom_brep::ScalarLanes>(
+fn walls_inside<T: crate::props::AtRestPolicy>(
     body: &Body<T>,
     e: EdgeKey,
     f: FaceKey,
@@ -3273,6 +3369,14 @@ fn walls_inside<T: geom_brep::ScalarLanes>(
     .enumerate()
     {
         let wall = body.face_of_half_edge(he).ok_or_else(desync)?;
+        if let geom::Surface::Nurbs(net) = body.proven_face(wall).expect_described() {
+            let beside = floor_flat
+                .then(|| wall_row_beside(body, (he, wall), net, (t0, t1), band))
+                .flatten()
+                .ok_or_else(|| refused(EdgeInFaceGap::NoNormal))?;
+            inside[k] = spline_wall_inside(&beside, (mid, floor), band, refused)?;
+            continue;
+        }
         let normal = normal_at(wall)?;
         let into = normal.cross(dir).map(Real::without_tangent);
         let normal = normal.map(Real::without_tangent);
@@ -3353,6 +3457,76 @@ fn walls_inside<T: geom_brep::ScalarLanes>(
         [true, true] => Ok(Some(flat[0] || flat[1])),
         [false, false] => Ok(None),
         _ => Err(refused(EdgeInFaceGap::Crossed)),
+    }
+}
+
+/// **The control points of spline wall `wall`'s net beside its edge of
+/// half `he`**, over the edge's interval ([`geom_brep::chart_singularity::row_beside`]):
+/// `None` where the edge's image on the wall is not a row along a side of
+/// its chart ([`geom_brep::side_row`]), or reads nowhere on it.
+fn wall_row_beside<T: crate::props::AtRestPolicy>(
+    body: &Body<T>,
+    (he, wall): (HalfEdgeKey, FaceKey),
+    net: &geom::NurbsSurface<T>,
+    (t0, t1): (T, T),
+    band: Band,
+) -> Option<Vec<Point3<T>>> {
+    let image = crate::pcurves::pcurve_of(body, he, band).ok()?;
+    let side = geom_brep::side_row(body.proven_face(wall).expect_described(), &image)?;
+    let along = |t| {
+        let uv = image.eval(t);
+        match side.fixed {
+            geom_brep::ssi::ChartAxis::U => uv.y,
+            geom_brep::ssi::ChartAxis::V => uv.x,
+        }
+    };
+    geom_brep::chart_singularity::row_beside(net, side, (along(t0), along(t1)))
+}
+
+/// **Whether a spline wall leaves its edge on the material side of the
+/// plane the edge lies in**, all along it (`SlitRead::RiderWallSide`):
+/// the plane through `p` with outward normal `floor`, and `beside` the
+/// wall's control points next to the edge ([`wall_row_beside`]).
+///
+/// The edge's own row of the net lies in the plane, so the wall's
+/// derivative across the edge stands off the plane by a sum of these
+/// points' heights, each times a factor that is not negative. One sign of
+/// all the heights, each read in metres past the band, is the sign of
+/// that derivative at every point of the edge, and so the wall's side
+/// near it. A reading at one point of the edge would not do: a wall
+/// twists.
+///
+/// # Errors
+///
+/// [`EdgeInFaceGap::Tangent`] where every height reads zero,
+/// [`EdgeInFaceGap::SideTurns`] where they are of no one sign, which a wall
+/// that keeps to one side may have too, and
+/// [`BooleanError::Escalated`] where one is in band.
+fn spline_wall_inside<T: Decide>(
+    beside: &[Point3<T>],
+    (p, floor): (Point3<T>, geom_core::Vec3<T::Value>),
+    band: Band,
+    refused: impl Fn(EdgeInFaceGap) -> BooleanError,
+) -> Result<bool, BooleanError> {
+    let p = p.map(Real::without_tangent);
+    let mut signs = Vec::with_capacity(beside.len());
+    for q in beside {
+        let height = (q.map(Real::without_tangent) - p).dot(floor);
+        signs.push(crate::validate::decide(
+            SlitRead::RiderWallSide,
+            Margin::of(height),
+            band,
+        )?);
+    }
+    let all = |sign| !signs.is_empty() && signs.iter().all(|&s| s == sign);
+    if all(Sign::Negative) {
+        Ok(true)
+    } else if all(Sign::Positive) {
+        Ok(false)
+    } else if all(Sign::Zero) {
+        Err(refused(EdgeInFaceGap::Tangent))
+    } else {
+        Err(refused(EdgeInFaceGap::SideTurns))
     }
 }
 
@@ -3620,17 +3794,16 @@ fn part<T: Decide + crate::props::AtRestPolicy>(
         .zip(crate::readback::vertex_point(body, end).ok())
         .ok_or_else(desync)?;
     // The second edge lies on the first's locus: a line's chord between
-    // the ends, which the draft draws, or an arc's own carrier and
-    // interval, which it keeps.
-    let spec = match geom_brep::IntersectionDraft::of(curve.as_ref(), pa, pb)
-        .into_intersection(geom_brep::SurfacePair::new(floor_surface, wall_surface))
-    {
-        geom_brep::DraftedIntersection::Chord(spec) => spec,
-        geom_brep::DraftedIntersection::Kept(description) => geom_brep::EdgeCurveSpec {
-            description,
-            ..curve.as_ref().ok_or_else(desync)?.restated_spec()
-        },
-    };
+    // the ends, which the draft draws, or the first's own carrier and
+    // interval, which it keeps for an arc and beside a spline wall that
+    // stores its image.
+    let spec =
+        match crate::pcurves::intersection_draft(body, [h, h_minus], curve.as_ref(), (pa, pb))
+            .into_intersection(geom_brep::SurfacePair::new(floor_surface, wall_surface))
+        {
+            geom_brep::DraftedIntersection::Chord(spec) => NewCurve::Given(spec),
+            geom_brep::DraftedIntersection::Kept(description) => NewCurve::Along(description, h),
+        };
     // How the edge leaves each end into the face: from its start along
     // its plus half, from its end along its minus half.
     let aims = [h, h_minus].map(|he| super::fate::departure(body, he).map(|d| d.ray()));
@@ -3805,7 +3978,7 @@ fn part<T: Decide + crate::props::AtRestPolicy>(
     })
 }
 
-/// **Parts the face of two edges off beside `h`'s edge**: a second edge of `spec`
+/// **Parts the face of two edges off beside `h`'s edge**: a second edge on `curve`
 /// is minted in the face that `h` bounds, `h` from its start to its end and the minted
 /// minus half back are the new face's outline, and the minted plus half stands where
 /// `h` stood. The face `h` bounded keeps its key and its other loops.
@@ -3821,7 +3994,7 @@ fn part<T: Decide + crate::props::AtRestPolicy>(
 fn two_edge_face<T: Decide + crate::props::AtRestPolicy>(
     body: &mut Body<T>,
     h: HalfEdgeKey,
-    spec: geom_brep::EdgeCurveSpec<T>,
+    curve: NewCurve<T>,
     tol: Tol,
 ) -> Result<crate::euler::MefCreated, BooleanError> {
     let next = proven(&body.half_edges, h, EntityId::HalfEdge).next;
@@ -3838,7 +4011,7 @@ fn two_edge_face<T: Decide + crate::props::AtRestPolicy>(
         he1: h,
         he2: strut.unwrap_or(next),
     };
-    let made = body.mef(run, spec, FaceSurface::Inherit, tol)?;
+    let made = body.mef(run, curve, FaceSurface::Inherit, tol)?;
     if let Some(strut) = strut {
         body.kev_describing(strut, &[], tol)?;
     }
@@ -4893,6 +5066,294 @@ fn close_strut<T: Decide + crate::props::AtRestPolicy>(
 /// Whether a record puts `v` inside an edge.
 fn touches_an_edge(contacts: &ContactRecords, v: VertexKey) -> bool {
     contacts.vertex_edge().any(|(x, _)| x == v)
+}
+
+/// **What the readers of an edge beside a spline wall take from the body**:
+/// a unit cube whose top is a net of three spans along its edge at `y = 0`,
+/// that edge divided at `x = 0.3`, inside the first span.
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::panic)]
+mod beside_a_spline_wall_rows {
+    use super::{EdgeInFaceGap, walls_inside};
+    use crate::boolean::BooleanError;
+    use crate::{Body, EdgeKey, FaceKey, HalfEdgeKey};
+    use geom_core::spline::KnotVector;
+    use geom_core::{Band, Point3, Tol, Vec3};
+
+    /// **An arc and its chord run between the same two vertices and are no
+    /// twins**: a curve is not told by its ends. Red where either's curve is
+    /// not asked.
+    #[test]
+    fn an_arc_is_no_twin_of_its_chord() {
+        let (body, _, _) = crate::test_support_fixtures::half_disc_cap(0.0, Tol::witness());
+        let ends = |e| {
+            let (a, b) = body.edge_vertices(e).unwrap();
+            std::collections::BTreeSet::from([a, b])
+        };
+        let edges: Vec<_> = body.edges().map(|(e, _)| e).collect();
+        let [one, two] = edges[..] else {
+            panic!("an arc and its chord: {edges:?}")
+        };
+        assert_eq!(ends(one), ends(two));
+        for e in [one, two] {
+            let band = Band::linear(Tol::witness()).unwrap();
+            let other = if e == one { two } else { one };
+            let cells = [e, other].map(crate::Cell::Edge);
+            let record = crate::Contact::new(&body, cells[0], cells[1]).unwrap();
+            let none = crate::ContactRecords::default();
+            let twins = super::twins(&body, &none, (e, &[&record]), band);
+            assert!(twins.is_empty(), "{e:?}: {twins:?}");
+        }
+    }
+
+    /// **Two straight edges whose ends are the same points are twins by either
+    /// record**: one naming the two edges, or one putting each two ends at one
+    /// point. An edge named with this one that leaves it at an end is none.
+    /// Red where either record is not read, and where a named edge is not asked
+    /// for its ends.
+    #[test]
+    fn two_edges_on_one_line_are_twins_by_either_record() {
+        use crate::coincidence::{Cited, Cites};
+        use crate::{Cell, Contact, ContactRecords};
+        let tol = Tol::witness();
+        let band = Band::linear(tol).unwrap();
+        let brick = |at| crate::test_support_fixtures::brick::<f64>(at, at, (0.0, 1.0), tol);
+        let mut body = brick((0.0, 1.0));
+        crate::instance::graft_disjoint(&mut body, &brick((1.0, 2.0))).unwrap();
+        let at = |v| crate::readback::vertex_point(&body, v).unwrap();
+        // The edges with an end at the foot of the line the bricks meet on.
+        let foot = |v| {
+            let p: Point3<f64> = at(v);
+            (p.x, p.y, p.z) == (1.0, 1.0, 0.0)
+        };
+        let from_the_foot: Vec<_> = body
+            .edges()
+            .filter_map(|(e, _)| {
+                let (p, q) = body.edge_vertices(e)?;
+                let (near, far) = if foot(p) { (p, q) } else { (q, p) };
+                foot(near).then_some((e, near, far))
+            })
+            .collect();
+        let (on, off): (Vec<_>, Vec<_>) = from_the_foot
+            .into_iter()
+            .partition(|&(_, _, far)| at(far).z == 1.0);
+        let [(e, e0, e1), (x, x0, x1)] = on[..] else {
+            panic!("an upright edge of each brick: {on:?}")
+        };
+        assert_eq!(off.len(), 4, "two level edges of each brick");
+        let record = |a, b| Contact::new(&body, a, b).unwrap();
+        let none = ContactRecords::default();
+        let twins = |records: &ContactRecords, named: &[&Contact]| {
+            super::twins(&body, records, (e, named), band)
+        };
+
+        assert!(twins(&none, &[]).is_empty(), "nothing names the two");
+        let pair = record(Cell::Edge(e), Cell::Edge(x));
+        assert!(twins(&none, &[&pair]).into_iter().eq([x]));
+        let ends: ContactRecords = [(e0, x0), (e1, x1)]
+            .map(|(v, w)| record(Cell::Vertex(v), Cell::Vertex(w)))
+            .map(|contact| Cited::new(contact, Cites::decided(0)))
+            .into_iter()
+            .collect();
+        assert!(twins(&ends, &[]).into_iter().eq([x]));
+        for (side, _, _) in off {
+            let pair = record(Cell::Edge(e), Cell::Edge(side));
+            let got = twins(&none, &[&pair]);
+            assert!(got.is_empty(), "{side:?} leaves {e:?}: {got:?}");
+        }
+    }
+
+    /// The body, the two pieces of its edge from `x = 0` on, and its top.
+    fn divided() -> (Body<f64>, [EdgeKey; 2], FaceKey) {
+        let tol = Tol::witness();
+        let (a, b) = (1.0 / 3.0, 2.0 / 3.0);
+        let along = KnotVector::clamped(vec![0., 0., 0., a, b, 1., 1., 1.], 2).unwrap();
+        let across = KnotVector::clamped(vec![0., 0., 0., 1., 1., 1.], 2).unwrap();
+        let points = [0.0, a / 2.0, 0.5, 1.0 - a / 2.0, 1.0]
+            .into_iter()
+            .flat_map(|x| [0.0, 0.5, 1.0].map(|y| Point3::new(x, y, 1.0)))
+            .collect();
+        let top = geom::NurbsSurface::new(along, across, points, vec![1.0; 15]).unwrap();
+        let (mut body, top) = crate::test_support_fixtures::cube_topped_at(top, tol);
+        let at = |body: &Body<f64>, v| crate::readback::vertex_point(body, v).unwrap();
+        let on = |p: Point3<f64>| p.y == 0.0 && p.z == 1.0;
+        let edge = body.edges().map(|(e, _)| e).find(|&e| {
+            let (v0, v1) = body.edge_vertices(e).unwrap();
+            on(at(&body, v0)) && on(at(&body, v1))
+        });
+        let edge = edge.unwrap();
+        let (from, _) = body.edge_vertices(edge).unwrap();
+        let from_zero = at(&body, from).x == 0.0;
+        let part = if from_zero { 0.3 } else { 0.7 };
+        let made = body.split_edge(edge, part, tol).unwrap().new_edge;
+        let pieces = if from_zero {
+            [edge, made]
+        } else {
+            [made, edge]
+        };
+        (body, pieces, top)
+    }
+
+    fn half_on(body: &Body<f64>, edge: EdgeKey, face: FaceKey) -> HalfEdgeKey {
+        let record = body.get_edge(edge).unwrap();
+        let halves = [record.he_plus, record.he_minus];
+        let on = |&he: &HalfEdgeKey| body.face_of_half_edge(he) == Some(face);
+        halves.into_iter().find(on).unwrap()
+    }
+
+    /// **A piece of a wall's side is read by the points its own stretch
+    /// asks**: three beside the piece inside the first span, five beside the
+    /// other. Red where the whole side is asked of a piece of it.
+    #[test]
+    fn a_piece_of_a_side_asks_its_own_points() {
+        let (body, pieces, top) = divided();
+        let geom::Surface::Nurbs(net) = body.proven_face(top).expect_described() else {
+            unreachable!("the top is a net")
+        };
+        let band = Band::linear(Tol::witness()).unwrap();
+        let asked = pieces.map(|e| {
+            let params = body.edge(e).unwrap().certified().unwrap().params();
+            let he = half_on(&body, e, top);
+            super::wall_row_beside(&body, (he, top), net, params, band).map(|b| b.len())
+        });
+        assert_eq!(asked, [Some(3), Some(5)]);
+    }
+
+    /// **An edge beside a spline wall is described again on its own carrier
+    /// and interval, whichever of its halves is the wall's.** Red where one
+    /// half is asked, or where the line's chord is drawn afresh: the second
+    /// piece's starts at 0.
+    #[test]
+    fn a_draft_beside_a_spline_wall_keeps_the_edges_interval() {
+        let (body, pieces, _) = divided();
+        for e in pieces {
+            let record = body.get_edge(e).unwrap();
+            let curve = body.edge(e).unwrap().certified().unwrap();
+            let (v0, v1) = body.edge_vertices(e).unwrap();
+            let at = |v| crate::readback::vertex_point(&body, v).unwrap();
+            let halves = [record.he_plus, record.he_minus];
+            for halves in [halves, [halves[1], halves[0]]] {
+                let ends = (at(v0), at(v1));
+                let draft = crate::pcurves::intersection_draft(&body, halves, Some(curve), ends);
+                assert_eq!(draft.span().1, curve.params(), "{e:?} {halves:?}");
+            }
+        }
+    }
+
+    /// **A spline wall is read against a plane alone**: against a cylinder
+    /// whose ruling the edge is, it refuses. Red where the wall's points are
+    /// read against the round face's tangent plane.
+    #[test]
+    fn a_spline_wall_beside_a_round_face_is_not_read() {
+        let (mut body, [piece, _], _) = divided();
+        let frame = crate::test_support::CylFrame {
+            origin: Point3::new(0.0, 0.0, 3.0),
+            axis: Vec3::unit_x(),
+            radius: 2.0,
+            u_ref: -Vec3::unit_z(),
+        };
+        let (us, vs) = ((-0.5, 0.5), (-1.0, 2.0));
+        let tol = Tol::witness();
+        let round = crate::test_support::cyl_wall_sheet(&mut body, frame, us, vs, tol);
+        let read = walls_inside(&body, piece, round, Band::linear(tol).unwrap());
+        let refused = matches!(
+            read,
+            Err(BooleanError::EdgeInFace {
+                gap: EdgeInFaceGap::NoNormal,
+                ..
+            })
+        );
+        assert!(refused, "{read:?}");
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod spline_wall_side_rows {
+    use super::{EdgeInFaceGap, spline_wall_inside};
+    use crate::boolean::BooleanError;
+    use geom_brep::ssi::{ChartAxis, ChartEnd, ChartSide};
+    use geom_core::spline::KnotVector;
+    use geom_core::{Band, Point3, Tol, Vec3};
+
+    /// How a wall reads against the floor `z = 0`, its outward normal up:
+    /// the wall runs from its edge, the `x` axis over `[0, 3]` in three
+    /// quadratic spans, to a rim one metre along `y` whose points stand at
+    /// `heights`, asked over `run` of the edge.
+    fn read(heights: [f64; 5], run: (f64, f64)) -> Result<bool, BooleanError> {
+        let along = KnotVector::clamped(vec![0., 0., 0., 1., 2., 3., 3., 3.], 2).unwrap();
+        let across = KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
+        let at = [0.0, 0.5, 1.5, 2.5, 3.0];
+        let points = at
+            .into_iter()
+            .zip(heights)
+            .flat_map(|(x, h)| [Point3::new(x, 0.0, 0.0), Point3::new(x, 1.0, h)])
+            .collect();
+        let net = geom::NurbsSurface::new(along, across, points, vec![1.0; 10]).unwrap();
+        let side = ChartSide {
+            fixed: ChartAxis::V,
+            end: ChartEnd::Low,
+        };
+        let beside = geom_brep::chart_singularity::row_beside(&net, side, run).unwrap();
+        spline_wall_inside(
+            &beside,
+            (Point3::new(1.5, 0.0, 0.0), Vec3::unit_z()),
+            Band::linear(Tol::witness()).unwrap(),
+            |gap| BooleanError::EdgeInFace {
+                edge: crate::EdgeKey::default(),
+                face: crate::FaceKey::default(),
+                gap,
+            },
+        )
+    }
+
+    fn gap(read: Result<bool, BooleanError>) -> Option<EdgeInFaceGap> {
+        match read {
+            Err(BooleanError::EdgeInFace { gap, .. }) => Some(gap),
+            _ => None,
+        }
+    }
+
+    /// **A wall is on one side of the floor where every height beside the
+    /// edge says so, and a wall that turns inside the edge's run refuses.**
+    /// The turning wall is below the floor at the edge's middle and rises
+    /// past it at one end: over the whole edge it refuses, over the part
+    /// where it stays below it reads inside. Red where the wall is read at
+    /// the edge's middle or at one point of the row, and where a part of
+    /// the side is asked for all of it.
+    #[test]
+    fn a_wall_that_turns_along_the_edge_refuses() {
+        assert!(read([-0.4; 5], (0.0, 3.0)).unwrap(), "into the material");
+        assert!(!read([0.4; 5], (0.0, 3.0)).unwrap(), "out of it");
+        let turns = [-0.4, -0.4, -0.4, -0.4, 0.4];
+        assert_eq!(gap(read(turns, (0.0, 3.0))), Some(EdgeInFaceGap::SideTurns));
+        assert_eq!(gap(read(turns, (3.0, 0.0))), Some(EdgeInFaceGap::SideTurns));
+        assert!(read(turns, (0.0, 2.0)).unwrap(), "over the part below");
+        // Along the floor at one end: on neither side there.
+        let grazes = [-0.4, -0.4, -0.4, -0.4, 0.0];
+        assert_eq!(
+            gap(read(grazes, (0.0, 3.0))),
+            Some(EdgeInFaceGap::SideTurns)
+        );
+    }
+
+    /// **A height within the band is no side, and one in its gap
+    /// escalates.** Red where the sign is read past no band.
+    #[test]
+    fn a_wall_beside_the_floor_is_read_against_the_band() {
+        let eps = Tol::witness().eps();
+        assert_eq!(
+            gap(read([0.0; 5], (0.0, 3.0))),
+            Some(EdgeInFaceGap::Tangent)
+        );
+        assert_eq!(
+            gap(read([-0.5 * eps; 5], (0.0, 3.0))),
+            Some(EdgeInFaceGap::Tangent)
+        );
+        let near = [-0.4, -0.4, -3.0 * eps, -0.4, -0.4];
+        let got = read(near, (0.0, 3.0));
+        assert!(matches!(got, Err(BooleanError::Escalated(..))), "{got:?}");
+    }
 }
 
 /// **[`holding`] on a piece the containment door does not place**: a

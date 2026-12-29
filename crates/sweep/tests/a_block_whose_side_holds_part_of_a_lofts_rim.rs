@@ -164,13 +164,6 @@ fn built(told: &str, answer: Result<topo::BooleanResult<f64>, BooleanError>) -> 
 /// Holds the four answers to finished bodies with closed meshes, each at the
 /// volume that sharing `shared` gives it.
 fn all_build(told: &str, a: &Solid, b: &Solid, shared: f64) {
-    all_but_the_block_less_the_loft_build(told, a, b, shared);
-    let less = built(told, topo::boolean::subtract(b, a, tol()));
-    holds(told, "it less the loft", (a, b), less, volume(b).0 - shared);
-}
-
-/// Three of [`all_build`]'s four.
-fn all_but_the_block_less_the_loft_build(told: &str, a: &Solid, b: &Solid, shared: f64) {
     let (va, vb) = (volume(a).0, volume(b).0);
     let common = built(told, topo::boolean::intersect(a, b, tol()));
     holds(told, "the common part", (a, b), common, shared);
@@ -178,6 +171,8 @@ fn all_but_the_block_less_the_loft_build(told: &str, a: &Solid, b: &Solid, share
     holds(told, "the union", (a, b), union, va + vb - shared);
     let less = built(told, topo::boolean::subtract(a, b, tol()));
     holds(told, "the loft less it", (a, b), less, va - shared);
+    let less = built(told, topo::boolean::subtract(b, a, tol()));
+    holds(told, "it less the loft", (a, b), less, vb - shared);
 }
 
 /// Holds `op`'s volume to `want`, within the bars of the three bodies.
@@ -320,10 +315,6 @@ fn the_block_given_first_builds_the_same() {
 /// the block given first.
 fn pocket(told: &str, loft: &Solid, block: &Solid, shared: f64) {
     all_build(told, loft, block, shared);
-    the_block_first_unites(told, loft, block, shared);
-}
-
-fn the_block_first_unites(told: &str, loft: &Solid, block: &Solid, shared: f64) {
     let union = built(told, topo::boolean::union(block, loft, tol()));
     let want = volume(loft).0 + volume(block).0 - shared;
     holds(told, "the block first", (loft, block), union, want);
@@ -368,27 +359,11 @@ fn a_pocket_in_the_small_end_of_a_frustum() {
 
 /// The wall leans in under the rim, so the block's side leaves the loft
 /// below it: at `z` the loft's half-width is `0.6 + 0.2 z`.
-/// The block less the loft refuses: its walls' normals at the wide rim are
-/// not read
-/// (`work/sectarms/a-boolean-with-a-spline-edge-in-the-others-face-reads-no-normal.md`).
 #[test]
 fn a_notch_in_the_wide_end_of_a_frustum() {
     let frustum = loft_of_degree(1, [0.6, 1.0].map(square), &[0.0, 2.0]);
     let block = block((0.0, 1.0), (-0.5, 0.5), (1.5, 3.0));
-    let told = "a flared frustum";
-    all_but_the_block_less_the_loft_build(told, &frustum, &block, 0.475);
-    the_block_first_unites(told, &frustum, &block, 0.475);
-    let refused = topo::boolean::subtract(&block, &frustum, tol()).err();
-    assert!(
-        matches!(
-            refused,
-            Some(BooleanError::EdgeInFace {
-                gap: topo::EdgeInFaceGap::NoNormal,
-                ..
-            })
-        ),
-        "{refused:?}"
-    );
+    pocket("a flared frustum", &frustum, &block, 0.475);
 }
 
 /// **A pocket whose side stands half a zero off the rim's plane is flush
