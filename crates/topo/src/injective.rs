@@ -1280,6 +1280,8 @@ pub(crate) struct Boundary {
 
 mod joint;
 pub(crate) mod kept;
+#[cfg(test)]
+mod gap_probe;
 pub(crate) mod near_run;
 
 mod one_run;
