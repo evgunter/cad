@@ -6930,6 +6930,15 @@ impl OpContacts {
         }
     }
 
+    /// No records, and what the record of `cells`, two edges, is of.
+    #[cfg(test)]
+    pub(super) fn of_crossing(cells: [Cell; 2], of: CrossingOf) -> Self {
+        Self {
+            records: ContactRecords::default(),
+            stood: BTreeMap::from([(cells, of)]),
+        }
+    }
+
     /// Adds `row`, which is of `of`: a record of the same pair already here
     /// takes its citations, and is of both.
     fn push(&mut self, row: Cited<Contact>, of: CrossingOf) {

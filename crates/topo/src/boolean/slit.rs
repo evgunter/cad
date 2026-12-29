@@ -7514,6 +7514,108 @@ mod lone_rim_rows {
     }
 }
 
+/// **Two crossings that one record names go with the two contacts that stood
+/// there by their order along the edge** ([`stood_at`]), whichever way the
+/// edge runs, whichever contact was put down first, and whichever operand's
+/// vertex says where it was.
+///
+/// Red where the two change places, and where two that no order tells apart
+/// are said to be anything.
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod stood_at_rows {
+    use super::super::ops::{CrossingOf, OpContacts, VertexContact};
+    use super::{Crossed, Crossing, stood_at};
+    use crate::Cell;
+    use crate::entity::{EdgeKey, VertexKey};
+    use geom_brep::curve_pair::Span;
+    use geom_core::{Band, Point3, Tol};
+    use std::collections::BTreeMap;
+
+    fn band() -> Band {
+        Band::linear(Tol::witness()).unwrap()
+    }
+
+    fn key<K: From<slotmap::KeyData>>(i: u64) -> K {
+        K::from(slotmap::KeyData::from_ffi((1 << 32) | i))
+    }
+
+    /// The vertices that [`stood_at`] gives the crossings at `x = 3` and
+    /// `x = 3 + apart` of a line along x, the contact at the first of vertex
+    /// 1 and at the second of vertex 2. `back`: the line runs toward −x.
+    /// `swapped`: the contact at the second is put down first. `other`: the
+    /// second contact's vertex stood in the other edge.
+    fn read(apart: f64, back: bool, swapped: bool, other: bool) -> [Option<VertexKey>; 2] {
+        let (line, arc) = (key::<EdgeKey>(1), key::<EdgeKey>(2));
+        let at = [3.0, 3.0 + apart].map(|x| Point3::new(x, 0.0, 0.0));
+        let ends = [0.0, 10.0].map(|x| Point3::new(x, 0.0, 0.0));
+        let (from, to) = if back {
+            (ends[1], ends[0])
+        } else {
+            (ends[0], ends[1])
+        };
+        let (chord, length) = geom::Line::chord(from, to);
+        let carrier = geom::Curve3::Line(chord);
+        let along = Span::new(&carrier, (0.0, length));
+        let named = [Cell::Edge(line), Cell::Edge(arc)];
+        let crossing = |point: Point3<f64>| Crossing {
+            at: (point - from).norm(),
+            point,
+            crossed: Crossed::Edge(arc, 0.0),
+            named: vec![named],
+        };
+        // From the line's far end back.
+        let order = if back { [0, 1] } else { [1, 0] };
+        let ordered = order.map(|k| crossing(at[k]));
+        let stood = [key::<VertexKey>(1), key::<VertexKey>(2)];
+        let one: VertexContact = [(line, vec![stood[0]]), (arc, Vec::new())];
+        let two: VertexContact = if other {
+            [(line, Vec::new()), (arc, vec![stood[1]])]
+        } else {
+            [(line, vec![stood[1]]), (arc, Vec::new())]
+        };
+        let of = if swapped {
+            vec![two, one]
+        } else {
+            vec![one, two]
+        };
+        let contacts = OpContacts::of_crossing(named, CrossingOf::Vertices(of));
+        let points = BTreeMap::from([(stood[0], at[0]), (stood[1], at[1])]);
+        let got = stood_at(&along, &ordered, (&contacts, &points), band());
+        let mut read = [None; 2];
+        for (k, one) in order.into_iter().zip(got) {
+            read[k] = one.and_then(|c| c.iter().find_map(|(_, s)| s.first().copied()));
+        }
+        read
+    }
+
+    #[test]
+    fn each_crossing_is_of_the_contact_that_stood_there() {
+        let both = [Some(key::<VertexKey>(1)), Some(key::<VertexKey>(2))];
+        for bits in 0..8 {
+            let [back, swapped, other] = [1, 2, 4].map(|b| bits & b != 0);
+            let got = read(4.0, back, swapped, other);
+            assert_eq!(got, both, "back {back}, swapped {swapped}, other {other}");
+        }
+    }
+
+    /// Nearer than the tolerance they are one point, and past it, within the
+    /// band, their order does not read: neither is said to be of either.
+    #[test]
+    fn two_crossings_that_no_order_tells_apart_are_of_nothing_said() {
+        for apart in [
+            0.5 * band().zero(),
+            0.5 * (band().zero() + band().escalate()),
+        ] {
+            for bits in 0..8 {
+                let [back, swapped, other] = [1, 2, 4].map(|b| bits & b != 0);
+                let got = read(apart, back, swapped, other);
+                assert_eq!(got, [None, None], "{apart}: {back} {swapped} {other}");
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod parting_order_rows {

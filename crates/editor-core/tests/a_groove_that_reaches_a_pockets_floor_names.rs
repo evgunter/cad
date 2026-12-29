@@ -104,10 +104,13 @@ impl Scene {
     /// A round post at `at`, its seams turned by `degrees`.
     fn post(&mut self, at: [f64; 3], r: f64, h: f64, degrees: f64) -> RecipeNodeId {
         let mut profile = crate::fixture::desc(vec![vec![(0.0, 0.0), (1.0, 0.0), (1.0, 1.0)]]);
-        profile.loops = vec![LoopProgram::Circle {
-            centre: [len(0.0), len(0.0)],
-            radius: len(r),
-        }];
+        profile.loops = vec![
+            LoopProgram::Circle {
+                centre: [len(0.0), len(0.0)],
+                radius: len(r),
+            }
+            .into(),
+        ];
         let p = self.node(Node::Profile(profile));
         let (s, c) = degrees.to_radians().sin_cos();
         self.stood(p, h, at, [[c, s, 0.0], [-s, c, 0.0]])
@@ -223,4 +226,59 @@ fn a_groove_cut_to_a_pockets_floor_names_in_either_sequence() {
         counts.push(placed(&ev, twice).len());
     }
     assert_eq!(counts[0], counts[1], "one body, as many names");
+}
+
+/// A tip run the other way crosses one arc of the rim twice too, and each
+/// crossing is a touch of the two edges.
+#[test]
+fn a_groove_run_the_other_way_names_in_both_orders() {
+    let mut s = Scene::new(UPRIGHT);
+    let members = met(&mut s, Pocket::Round(3.5, 90.0), (0.7, 1.2), 180.0);
+    let table = alike("run the other way", &s.doc, &members);
+    for y in [1.585786, 4.414214] {
+        assert_eq!(held_at(&table, [3.0, y, 1.0]), [1], "y = {y}");
+    }
+}
+
+/// **A tip that only just cuts a round floor** names alike in both orders
+/// where it is past the band, its two crossings of the rim a hair apart, and
+/// refuses at the boolean, with its own words, within it.
+#[test]
+fn a_tip_that_only_just_cuts_a_round_floor_names_or_refuses_in_true_words() {
+    let eps = Tol::witness().eps();
+    // The rim stands past the tip by `by`.
+    let scene = |by: f64| {
+        let mut s = Scene::new(UPRIGHT);
+        let members = met(&mut s, Pocket::Round(4.5 - by, 90.0), (0.7, 1.2), 0.0);
+        (s, members)
+    };
+    let (s, members) = scene(20.0 * eps);
+    alike("past the band", &s.doc, &members);
+    let (s, [p, q]) = scene(5.0 * eps);
+    for order in [[p, q], [q, p]] {
+        let (doc, n) = insert(
+            s.doc.clone(),
+            Node::Intersect {
+                members: editor_core::Bodies::spelled(order.map(Into::into).to_vec()),
+            },
+        );
+        let refused = failure(&run(&doc), n).expect("within the band, the boolean refuses");
+        let why = refused.to_string();
+        assert!(
+            why.starts_with("the Boolean op refused") && why.contains("ambiguity band"),
+            "{why}"
+        );
+    }
+}
+
+/// With a third member that leaves the tip whole, in all six orders.
+#[test]
+fn a_third_member_beside_a_groove_names_in_every_order() {
+    let mut s = Scene::new(UPRIGHT);
+    let [p, q] = met(&mut s, Pocket::Square, (1.0, 1.0), 0.0);
+    let third = s.block((-1.0, 5.0), (-1.0, 7.0), (-1.0, 4.0));
+    let table = alike("three members", &s.doc, &[p, q, third]);
+    for y in [1.0, 5.0] {
+        assert_eq!(held_at(&table, [3.0, y, 1.0]), [1], "y = {y}");
+    }
 }

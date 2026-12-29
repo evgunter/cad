@@ -4118,6 +4118,20 @@ mod fused_tests {
         assert_eq!(read(copy), (vec![a, y], vec![]), "the copy");
     }
 
+    /// **A copy of a vertex that a parting made where others had stood is
+    /// those too**: `made` stands where `x` and `y` did, and they stood there
+    /// before anything was copied, so both cones are theirs.
+    #[test]
+    fn a_copy_of_a_vertex_made_where_others_stood_is_those_too() {
+        let (x, y, made, copy) = (vk(1), vk(2), vk(3), vk(4));
+        let mut fused = Fused::from_rows(&[], copies([(copy, made, 0)]), &[]);
+        fused.restood = BTreeMap::from([(made, vec![x, y])]);
+        for v in [made, copy] {
+            let StandsFor { own, shared } = fused.stands_for(v);
+            assert_eq!((own, shared), (vec![made, x, y], vec![]), "{v:?}");
+        }
+    }
+
     /// The operand keys of result vertex `r`, the graft of B's `kb`,
     /// under `fused`.
     fn b_keys_of(fused: &Fused, r: VertexKey, kb: VertexKey) -> Vec<VertexKey> {
