@@ -32,8 +32,8 @@ The rest of the Boolean reads such a corner as a fan of rulings (`boolean::fan`)
 
 ## What brought it up
 
-With the seam leaning toward the cone's other half (PR 12099's), main built 12 of the 384
-operations of this family that refuse here, `∪` and `∩`. Their volumes were right and
+With the seam leaning toward the cone's other half (PR 12099's), main built 12 operations
+of this family that refuse here, `∪` and `∩`, of 364 that it answers at each ε. Their volumes were right and
 their results passed the finished body's gate. They built because the seam was read off the
 cone it lies on, so nothing divided the wall there; the record of the edges' sides was wrong
 with it. Read rightly, they refuse as the straight seam does.
