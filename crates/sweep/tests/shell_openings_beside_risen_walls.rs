@@ -757,6 +757,18 @@ fn an_l_with_a_rounded_corner_opens_at_its_inner_side() {
     }
 }
 
+/// `body` at exactly the thickness where two walls touch at `at`, and whether
+/// the refusal advises a thicker one.
+fn touches(what: &str, body: &AtRestBody<f64>, at: FaceKey, t: f64, or_thicker: bool) {
+    let touch = refused(what, body, at, t);
+    assert!(
+        matches!(touch, ShellError::OpeningTouched { thicker, .. } if thicker == or_thicker),
+        "{what}: {touch}"
+    );
+    let said = touch.to_string();
+    assert_eq!(said.contains("thinner or thicker"), or_thicker, "{said}");
+}
+
 /// Why `body` does not open at `at`.
 fn refused(what: &str, body: &AtRestBody<f64>, at: FaceKey, t: f64) -> ShellError<f64> {
     match open(body, &[at], t) {
@@ -811,10 +823,12 @@ fn an_l_opens_beside_a_bore_near_its_wall() {
             assert_eq!(parts(&made), (2, 1), "{x} at {t}");
         }
         let (body, side) = bored_ell(21., turn);
-        let touch = refused("a bore just as far as the wall is thick", &body, side, 1.);
-        assert!(
-            matches!(touch, ShellError::OpeningTouched { .. }),
-            "{touch}"
+        touches(
+            "a bore just as far as the wall is thick",
+            &body,
+            side,
+            1.,
+            true,
         );
     }
 }
@@ -840,14 +854,59 @@ fn a_plate_opens_round_a_boss_near_its_edge() {
         assert_eq!(made.naming.rims[0].crossings.len(), 2, "{d} at {t}");
     }
     let (body, top) = built(1.);
-    let touch = refused("a boss just as far as the wall is thick", &body, top, 1.);
-    assert!(
-        matches!(touch, ShellError::OpeningTouched { .. }),
-        "{touch}"
+    touches(
+        "a boss just as far as the wall is thick",
+        &body,
+        top,
+        1.,
+        true,
     );
     let (body, top) = built(1.02);
     let floats = refused("a boss clear of the edge", &body, top, 1.);
     assert!(floats.to_string().contains("into 2 pieces"), "{floats}");
+}
+
+/// Two bosses near opposite edges: the frame's inner boundary is made of three
+/// outlines, the hollow's and both bosses'.
+#[test]
+fn a_plate_opens_round_two_bosses_near_its_edges() {
+    let plate = block((0., 40.), (0., 40.), (0., 10.));
+    let body = [5.4, 34.6]
+        .iter()
+        .fold(plate, |body, &x| with(&body, &rod((x, 20.), 5., (5., 25.))));
+    let top = face(&body, [38., 38., 10.], [0., 0., 1.]);
+    for t in WALLS {
+        let boss = PI * (5. - t).powi(2) * (15. - t);
+        let hollow = (40. - 2. * t).powi(2) * (10. - t) + 2. * boss;
+        let want = 16_000. + 2. * PI * 25. * 15. - hollow;
+        let made = opens("two bosses", &body, &[top], t, want);
+        assert_eq!(parts(&made), (1, 2), "at {t}");
+        assert_eq!(made.naming.rims[0].crossings.len(), 4, "at {t}");
+    }
+}
+
+/// A pocket's floor round a pillar that an arm ties to the pocket's wall: the
+/// pillar's end stands inside the pocket's wall's, so its hole lies in two
+/// outer boundaries, and is in the nearer.
+#[test]
+fn a_pocket_opens_round_a_pillar() {
+    let pocket = less(
+        &block((0., 60.), (0., 40.), (0., 30.)),
+        &block((10., 50.), (5., 35.), (10., 40.)),
+    );
+    let pillar = with(&pocket, &block((25., 35.), (15., 25.), (5., 25.)));
+    let body = with(&pillar, &block((30., 55.), (15., 25.), (20., 25.)));
+    let floor = face(&body, [12., 7., 10.], [0., 0., 1.]);
+    for t in WALLS {
+        let round = (60. - 2. * t) * (40. - 2. * t) * (30. - 2. * t)
+            - (40. + 2. * t) * (30. + 2. * t) * (20. - t);
+        let pillar = (10. - 2. * t).powi(2) * (15. - t);
+        let arm = (15. + 2. * t) * (10. - 2. * t) * (5. - 2. * t);
+        let whole = 72_000. - 24_000. + 1500. + 750.;
+        let want = whole - round - pillar - arm;
+        let made = opens("a pillar", &body, &[floor], t, want);
+        assert_eq!(kinds(&made), [WALL, (RimOutline::Hollow, RimPlace::Hole)]);
+    }
 }
 
 /// The arm's foot nearer to the plate's edge than the wall is thick, so the
@@ -891,10 +950,12 @@ fn a_plate_opens_round_an_arms_foot_near_its_edge() {
         );
     }
     let (body, top) = built(1.);
-    let touch = refused("an arm just as far as the wall is thick", &body, top, 1.);
-    assert!(
-        matches!(touch, ShellError::OpeningTouched { .. }),
-        "{touch}"
+    touches(
+        "an arm just as far as the wall is thick",
+        &body,
+        top,
+        1.,
+        true,
     );
 }
 
@@ -920,7 +981,7 @@ fn a_plate_opens_beside_a_tower_at_its_hole() {
         assert_eq!(found.len(), 3, "at {t}: {found:?}");
         assert_eq!(found[0], FRAME, "at {t}");
         for of in [RimOutline::Opened, RimOutline::Hollow] {
-            let part = (of, RimPlace::Between);
+            let part = (of, RimPlace::Hole);
             assert!(found.contains(&part), "at {t}: {found:?}");
         }
     }
@@ -982,11 +1043,8 @@ fn a_foot_no_longer_than_the_wall_is_thick_is_filled() {
         );
     }
     let (body, side) = built(1.);
-    let touch = refused("as far past as the wall is thick", &body, side, 1.);
-    assert!(
-        matches!(touch, ShellError::OpeningTouched { .. }),
-        "{touch}"
-    );
+    // A thicker wall fills it, so none is advised.
+    touches("as far past as the wall is thick", &body, side, 1., false);
     // Past that, it opens by what the wall leaves.
     let (body, side) = built(3.);
     let hollow = 16. * 14. + 13. * 24.;
@@ -1048,6 +1106,91 @@ fn half_a_stepped_shaft_opens_beside_a_slot_by_its_step() {
             whole - hollow,
         );
         assert_eq!(parts(&made), (2, 1), "{off} at {t}");
+    }
+}
+
+/// The pocket with a round floor and a slot through that floor by its wall.
+/// Where the two walls run into each other the floor's edge crosses the
+/// hollow's outline of the slot, and no third outline is there; which way a
+/// loop of the two turns on a cylinder is not read either.
+#[test]
+fn a_round_floored_pocket_opens_beside_a_slot_by_its_wall() {
+    let (pocket, _) = round_floored();
+    // Under a chord of half-width `w`, down to the floor.
+    let deep = |w: f64| w * (400. - w * w).sqrt() + 400. * (w / 20.).asin();
+    let t = 1.;
+    for off in [1.5, 6., 0.5] {
+        let what = format!("a slot {off} off");
+        let slot = block((-2., 2.), (10. + off, 14. + off), (-50., 5.));
+        let body = less(&pocket, &slot);
+        let floor = round_wall(&body, 20.);
+        if off < t {
+            let unread = refused(&what, &body, floor, t).to_string();
+            assert!(unread.contains("which outlines bound"), "{unread}");
+            continue;
+        }
+        let wide = 8. + t;
+        let round = (deep(wide) - 2. * wide * t) * (20. + 2. * t);
+        // From the floor down to the far wall moved in.
+        let slot = |w: f64, t: f64| 2. * w * (40. - t) - deep(w);
+        let hollow = (40. - 2. * t).powi(3) - round - slot(2. + t, t) * (4. + 2. * t);
+        let want = 64_000. - deep(8.) * 20. - slot(2., 0.) * 4. - hollow;
+        let made = opens(&what, &body, &[floor], t, want);
+        assert_eq!(kinds(&made), [WALL, (RimOutline::Opened, RimPlace::Hole)]);
+    }
+}
+
+/// A tube with a flange at one end, and with one at each, turned all the way
+/// round: its narrow wall goes all the way round between two boundaries, and
+/// the hollow behind it runs on under a flange, past one of them or both.
+/// The surgery there cuts a band at each boundary, inside the wall.
+#[test]
+fn a_flanged_tubes_narrow_wall_does_not_open() {
+    let flanged = [
+        (4., 0.),
+        (20., 0.),
+        (20., 10.),
+        (10., 10.),
+        (10., 40.),
+        (4., 40.),
+    ];
+    let bobbin = [
+        (4., 0.),
+        (20., 0.),
+        (20., 10.),
+        (10., 10.),
+        (10., 40.),
+        (20., 40.),
+        (20., 50.),
+        (4., 50.),
+    ];
+    for (what, outline) in [("a flanged tube", &flanged[..]), ("a bobbin", &bobbin)] {
+        let body = turned(outline, Revolution::Full);
+        for t in WALLS {
+            let past = refused(what, &body, round_wall(&body, 10.), t).to_string();
+            assert!(
+                past.contains("strictly between its two boundaries"),
+                "{past}"
+            );
+        }
+    }
+}
+
+/// Two openings that share an edge: no wall ends at it, and the refusal says
+/// so, and nothing of a wall's thickness.
+#[test]
+fn two_openings_that_share_an_edge_refuse_by_that() {
+    let body = block((0., 40.), (0., 40.), (0., 20.));
+    let (top, side) = (
+        face(&body, [20., 20., 20.], [0., 0., 1.]),
+        face(&body, [40., 20., 10.], [1., 0., 0.]),
+    );
+    match open(&body, &[top, side], 1.) {
+        Err(e) => {
+            let e = e.to_string();
+            assert!(e.contains("shares an edge with another open face"), "{e}");
+        }
+        Ok(_) => panic!("it opens"),
     }
 }
 

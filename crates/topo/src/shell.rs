@@ -746,6 +746,10 @@ pub enum ShellError<T: Real> {
     OpeningTouched {
         /// The designated face.
         face: FaceKey,
+        /// Whether a little more thickness leaves an opening too: the hollow
+        /// is seen to reach some of the face inside its edges. Where it is
+        /// not, thicker walls may fill it.
+        thicker: bool,
     },
     /// **The walls fill the opening**: the opened face is narrower than the
     /// walls beside it are thick, so the hollow's section in its surface lies
@@ -971,11 +975,12 @@ impl<T: Real> ShellError<T> {
                 gap = geom_core::prose::computed(gap, geom_core::Dimension::Length),
                 needed = geom_core::prose::computed(needed, geom_core::Dimension::Length)
             ),
-            Self::OpeningTouched { .. } => write!(
+            Self::OpeningTouched { thicker, .. } => write!(
                 f,
                 "beside an open face, the outside of one wall just touches the inside of \
                  another, because something there is exactly one wall thickness away. Recourse: \
-                 make the wall a little thinner or thicker"
+                 make the wall a little thinner{}",
+                if *thicker { " or thicker" } else { "" }
             ),
             Self::OpeningFilled { .. } => write!(
                 f,
@@ -1251,6 +1256,19 @@ impl<T: Real> AsShelled<'_, T> {
                  where the two share no corner, and the shell adds none. Recourse: \
                  {THINNER_WALL}, or, where one of them is a round wall's seam, turn that wall \
                  so that the seam stands clear of the other"
+            ),
+            R::MovedEdgeMeetsItself { .. } => write!(
+                f,
+                "a wall this thick carries an edge of the face into itself: the face turns too \
+                 tightly, or passes too near itself, for it. Recourse: {THINNER_WALL}"
+            ),
+            R::MovedEdgeItselfUnread { why, .. } => write!(
+                f,
+                "whether a wall this thick carries an edge of the face into itself{}{}",
+                crate::validate::self_meeting_words(why),
+                ended(at.map(|at| {
+                    crate::validate::moved_onto_itself_end(why, THINNER_WALL).render(at)
+                }))
             ),
             R::MovedCornersPass {
                 cause: crate::replace_face::PassCause::UsedUp(face),
@@ -1853,18 +1871,37 @@ pub struct RimPart {
     pub end_vertices: Vec<(VertexKey, VertexKey)>,
 }
 
-/// Where a part of a rim stands in the opened face.
+impl RimPart {
+    /// The rows of its edges on one region's outlines.
+    #[must_use]
+    pub fn bounds(&self, on: RimOutline) -> &[(EdgeKey, EdgeKey)] {
+        match on {
+            RimOutline::Opened => &self.edges,
+            RimOutline::Hollow => &self.hollow_edges,
+        }
+    }
+}
+
+/// Which outline a part of a rim stands at: the one whose walls end in it.
+///
+/// A part lies in one of the two regions, up to an outline of the other,
+/// and that outline is the far side of the walls that end there: the opened
+/// face's outer boundary where it is the other region's outer boundary, and a
+/// hole where it is a hole's alone. The part's own region bounds it too, and
+/// says nothing of it: a ring round a hole can be cut short by the opened
+/// face's outer boundary, and stands at the hole all the same. A name is made
+/// of it by `RoleSeg::Rim`'s rule (`crates/editor-core/src/names/role.rs`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RimPlace {
-    /// All of what is between the opened face's outer boundary and the
-    /// hollow's, neither crossed by another outline. On a chart that wraps
-    /// its period, the band that the surviving side's own first face is in.
+    /// The only part of its region at the outer boundary. On a chart that
+    /// wraps its period, the band that the surviving side's own first face is
+    /// in.
     Round,
-    /// The same at the opened face's hole, where it has just one. On a chart
-    /// that wraps its period between two boundaries, the band at the second.
+    /// The only one at a hole and not at the outer boundary, where the opened
+    /// face has just one hole. On a chart that wraps its period between two
+    /// boundaries, the band at the second.
     Hole,
-    /// Any other part: outlines cross on its boundary, or it is at one of
-    /// several holes.
+    /// Any other part: one of several at the outer boundary, or at holes.
     Between,
 }
 
@@ -2796,13 +2833,11 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
             divided: &divided,
             crossings: &crossings,
         };
-        let parts = faces
+        let mut parts: Vec<RimPart> = faces
             .into_iter()
-            .map(|(face, of)| {
-                let place = lie.place(&out, face, single_hole);
-                rows.part(&out, &[face], of, place)
-            })
+            .map(|(face, of)| rows.part(&out, &[face], of, RimPlace::Between))
             .collect();
+        lie.stand(&mut parts, single_hole, &twins);
         naming.rims.push(RimNaming {
             sources: group,
             side,
@@ -5274,6 +5309,8 @@ fn offending_face<T: Real>(body: &Body<T>, error: &ReplaceFaceError<T>) -> Optio
             cause: crate::replace_face::PassCause::UsedUp(crate::replace_face::UsedUp { face, .. }),
             ..
         }
+        | ReplaceFaceError::MovedEdgeMeetsItself { wall: face, .. }
+        | ReplaceFaceError::MovedEdgeItselfUnread { wall: face, .. }
         | ReplaceFaceError::MovedEdgesMeet { face, .. }
         | ReplaceFaceError::MovedEdgesUnread { face, .. } => Some(*face),
         ReplaceFaceError::TogetherCorner { vertex, .. }
@@ -5892,9 +5929,8 @@ fn footprints_may_overlap<T: Decide>(
 /// two sets of `L` they cover are compared. Two planar regions in
 /// transversal planes meet only on `L`, and a face whose boundary does not
 /// cross itself covers just its cut of `L`. Every offset door has read that
-/// no two edges of a face it moved cross ([`crate::edges_apart`]), and no
-/// door reads an edge that crosses itself, as a spline edge can: a face
-/// with one may cover more than its cut. With none, the pair is
+/// no two edges of a flat face it moved cross, and none of them itself
+/// ([`crate::edges_apart`]). So the pair is
 /// clear exactly when those sets meet only where the two faces are joined:
 /// along a moved common edge, which lies on `L` and which both faces hold,
 /// or at a shared vertex. So the overlap of the two sets, less every moved
@@ -6639,6 +6675,11 @@ fn check_designation<T: Decide>(
 /// thick, its wall and the edge's run into each other there, and end in one
 /// part of the rim.
 ///
+/// The walls of one shell all end in one shell of the result, so any rim on
+/// it says which: its cavity is one shell, each opening joins the two through
+/// one face ([`outline::join`]), and nothing divides a shell after. What
+/// parts is that shell's faces.
+///
 /// # Errors
 ///
 /// [`ShellError::OpenFacesDisconnect`] where the walls round an opening do
@@ -6801,6 +6842,46 @@ mod tests {
             };
             record_rooted(&operand, &result, &naming);
         }
+    }
+
+    /// **An edge that is not read refuses the opening by name**, and never
+    /// counts as one that crosses nothing. No finished body has an edge
+    /// without a curve, so the row takes one away.
+    #[test]
+    fn an_outline_with_an_edge_that_is_not_read_refuses() {
+        let tol = run_tol();
+        let square = [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)];
+        let mut body = crate::test_support::prism::<f64>(&square, 1.0, tol).body;
+        let faces: Vec<FaceKey> = body.faces().map(|(face, _)| face).collect();
+        let opened = faces[0];
+        let beside = face_neighbours(&body, opened);
+        let hollow = faces
+            .iter()
+            .copied()
+            .find(|face| *face != opened && !beside.contains(face));
+        let regions = outline::Regions {
+            opened,
+            hollow: hollow.expect("the face across"),
+            side: RimShell::Outer,
+            designated: opened,
+            beside_open: false,
+        };
+        let band = geom_core::Band::linear(tol).unwrap();
+        let read = |body: &Body<f64>| {
+            let read = regions.read(body, 0.1, band);
+            read.err().expect("two faces across a prism").to_string()
+        };
+        let not_read = "meets one of the hollow behind it could not be read";
+        // Whole, every edge is read, and what stops the two is their planes.
+        let whole = read(&body);
+        assert!(!whole.contains(not_read), "{whole}");
+        let he = body.proven_face(opened).half_edges()[0];
+        let edge = proven(&body.half_edges, he, EntityId::HalfEdge).edge;
+        let curve = proven(&body.edges, edge, EntityId::Edge).curve;
+        *body.curves.get_mut(curve).unwrap() =
+            crate::null::CurveGeom::NoCarrier(crate::null::NoCarrier::SelfLoop);
+        let refused = read(&body);
+        assert!(refused.contains(not_read), "{refused}");
     }
 
     /// **The wall wrapper words the curvature-headroom meter in the

@@ -80,7 +80,8 @@
 //! face's edges on their own carriers in model space and its point
 //! door, on every carrier kind this engine admits, so the same rule
 //! holds on a plane, a cylinder, a cone, a sphere and a torus. A cell
-//! straddling the boundary, within `K · ε` of it, or one whose station
+//! straddling the boundary, one no farther from it than the trim's certified
+//! error (`K · ε` where it carries none), or one whose station
 //! the point door does not place, is kept: the set the sweep covers
 //! still contains the face. A NURBS face's window, and an approximated
 //! face's (its fit being its geometry), is its knot domain, read the
@@ -88,6 +89,15 @@
 //! (`iso_bounded_domain`): there the window is exact, its cells read
 //! `Inside` and its stations are admitted with neither door asked
 //! (`Region::Whole`).
+//!
+//! A window holds its face, and may hold a place of a closed spline chart
+//! twice, at the two ends of its knot domain. A clearance between two faces
+//! takes it so. The embedding question asks a face against itself, where two
+//! names of one place are at no distance, so it has windows of its own
+//! (`window_once`): a face across the seam has the one lap of the chart's cover
+//! that it lies in, on the net its volume is read on, and one on one side of it
+//! the part of its domain that stops short of the seam's other side
+//! ([`geom_brep::props::quad::face_in_cover`]).
 //!
 //! So the window's looseness runs one way, and it is the safe way for a
 //! defect gate. `Holds` covers strictly more than the faces and is therefore
@@ -187,6 +197,7 @@ use std::rc::Rc;
 use bvh::{Aabb, Bvh};
 use geom::cover::Cover;
 use geom::{NurbsSurface, Surface};
+use geom_brep::props::quad::{FaceInCover, face_in_cover, laps_home};
 use geom_brep::{Channel, ChartAxis, Pcurve};
 use geom_core::decision::Escalation;
 use geom_core::descent::{Descent, Stop};
@@ -1154,9 +1165,26 @@ impl<'b, T: geom_core::Certifies + CertifiedBounds> Side<'b, T> {
         Ok(Windows { of })
     }
 
+    /// **[`Self::windows`] for the embedding question at `band`**: each window
+    /// besides holds no place of its face's carrier twice, but along its ends
+    /// ([`window_once`]). A face asked against itself needs that, since two
+    /// names of one place are at no distance. A clearance between two faces
+    /// does not, and takes [`Self::windows`].
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::windows`]; a face on a closed spline chart with no such
+    /// window.
+    fn windows_once(&self, which: Which, band: Band) -> Result<Windows<'b, T>, EngineRefusal> {
+        let once = |&k: &FaceKey| window_once(self.body, k, which, band);
+        let of = self.faces.iter().map(once).collect::<Result<_, _>>()?;
+        Ok(Windows { of })
+    }
+
     /// **`faces` of a body read into windows that carry tier 3's facts
     /// on it**: what the strict question over one body subdivides
-    /// ([`embedded`] builds its own this way). Windows read off a bare
+    /// (and [`embedded`], whose windows are [`Self::windows_once`]'s, reads the
+    /// facts onto them so). Windows read off a bare
     /// side carry none, and a touching pair of them refuses typed.
     ///
     /// # Errors
@@ -2932,15 +2960,15 @@ impl<'s, T: Real> Candidate<'s, '_, T> {
                 ([a], [b]) => Some((*a, *b)),
                 _ => None,
             });
-        let whole = |w: &Window<'_, T>| w.region == Region::Whole && w.placed.is_none();
         Enclosure {
             a: self.x.surface.clone(),
             b: self.y.surface.clone(),
             coincident,
-            one_patch: self.x.face == self.y.face
+            one_face: self.x.face == self.y.face
                 && core::ptr::eq(self.x.body, self.y.body)
-                && whole(self.x)
-                && whole(self.y),
+                && self.x.placed.is_none()
+                && self.y.placed.is_none(),
+            laps: self.x.laps,
             box_dependent: self.box_dependent,
         }
     }
@@ -2964,10 +2992,11 @@ pub struct Enclosure<'s> {
     /// M — the shared vertex, or one vertex of one face — read on each
     /// side.
     coincident: Option<((f64, f64), (f64, f64))>,
-    /// Whether the two sides are one face read against itself over its
-    /// whole patch ([`Region::Whole`]), so that every chart rectangle
-    /// between two of its stations lies in the face ([`Self::joins`]).
-    one_patch: bool,
+    /// Whether the two sides are one face read against itself, and so one
+    /// wall over one chart ([`Self::one_place`]).
+    one_face: bool,
+    /// The first side's [`Window::laps`].
+    laps: [Option<f64>; 2],
     box_dependent: &'s core::cell::Cell<Option<(f64, f64)>>,
 }
 
@@ -2992,56 +3021,111 @@ impl Enclosure<'_> {
         (self.a.eval(at(a.0), at(a.1)) - self.b.eval(at(b.0), at(b.1))).norm()
     }
 
-    /// **Whether the face joins station `a` to station `b` within the
-    /// band**, so that the two are one point of the boundary there and
-    /// no crossing. Only for one face read against its own whole patch,
-    /// where every chart rectangle between two of its points lies in the
-    /// face. The chart path is the polyline through `k + 1` stops from
+    /// **Whether stations `a` and `b` of one face are one place of its wall**,
+    /// to the band: the wall over a chart path from one to the other lies in
+    /// the band's ball. Such a pair is two names of one place of one sheet,
+    /// and is no witness that the face crosses itself.
+    ///
+    /// **It withdraws a witness and certifies nothing.** The path runs in the
+    /// wall, not in the face: a trimmed face may leave out some of it, and the
+    /// two may lie on the two banks of a slit narrower than the band. What the
+    /// pair is not told, nobody is told: its cells stay as undecided as they
+    /// were, for the walk to certify or to refuse.
+    ///
+    /// Where the trim is not all of the patch this matters at a corner the
+    /// wall turns inside the face, at a closing line, which the trim leaves
+    /// there and tier 3 passes: no cell that holds it is one to one, however
+    /// small, so the walk comes down to two neighbours on its two sides.
+    ///
+    /// **The path may go round the seam** of a chart that closes, to `b`'s name
+    /// a lap on or back. A face that reaches an end of its window at a vertex or
+    /// along part of an edge has that place at the other end too, by its other
+    /// name, and the point door places both on the face.
+    ///
+    /// The chart path is the polyline through `k + 1` stops from
     /// `a` to `b`, each leg in the rectangle its two stops span, and the
-    /// patch over that rectangle in the hull of its restricted control
+    /// wall over that rectangle in the hull of its restricted control
     /// points ([`NurbsSurface::rect_net`]). Where every such point is
-    /// decided within the band of the path's middle point, a coincidence
+    /// decided within the band of the path's middle point (of the seam, where
+    /// it goes round), a coincidence
     /// at `ClearanceRead::SelfGap`, the ball about that point holds the
     /// path's image. `k` runs `1, 4, 16, 64`: one rectangle's corners
     /// stand off a path oblique to the chart's axes by its sides, and
-    /// narrower legs shrink them. Any other reading, an undecided one
-    /// included, joins nothing.
+    /// narrower legs shrink them. On any other reading, an undecided one
+    /// included, the two are not shown to be one place.
     ///
-    /// At most 85 rectangles are read, each afresh
-    /// ([`NurbsSurface::without_rect_memo`]): a leg's rectangle is one
+    /// At most 85 rectangles are read for a path, 170 round a seam, each
+    /// afresh ([`NurbsSurface::without_rect_memo`]): a leg's rectangle is one
     /// pair's own, so keeping it in the walk's memo would only grow it.
-    fn joins(&self, a: (f64, f64), b: (f64, f64), band: Band) -> bool {
-        let Some(patch) = self.a.spline_chart().filter(|_| self.one_patch) else {
+    fn one_place(&self, a: (f64, f64), b: (f64, f64), band: Band) -> bool {
+        let Some(patch) = self.a.spline_chart().filter(|_| self.one_face) else {
             return false;
         };
         let patch = patch.without_rect_memo();
-        let stop = |i: u32, k: u32| {
-            if i == k {
-                return b;
-            }
-            let t = f64::from(i) / f64::from(k);
-            (a.0 + (b.0 - a.0) * t, a.1 + (b.1 - a.1) * t)
+        let Ok(domain) = knot_domain(&patch) else {
+            return false;
         };
         let span = |s: f64, t: f64| (s.min(t), s.max(t));
         let at = |x: f64| Interval::from_bounds(x, x);
-        let (mu, mv) = stop(1, 2);
-        let centre = self.a.eval(at(mu), at(mv));
-        let near = |p: Point3<Interval>| {
-            matches!(
-                decide(
-                    ClearanceRead::SelfGap,
-                    Margin::of((p - centre).norm()),
-                    band
-                ),
-                Ok(Sign::Zero)
-            )
+        // Whether the wall over the straight `legs` of a chart path lies in the
+        // ball about its place at `middle`.
+        let in_ball = |legs: &[[(f64, f64); 2]], middle: (f64, f64)| {
+            let centre = self.a.eval(at(middle.0), at(middle.1));
+            let near = |p: Point3<Interval>| {
+                let off = Margin::of((p - centre).norm());
+                matches!(decide(ClearanceRead::SelfGap, off, band), Ok(Sign::Zero))
+            };
+            legs.iter().all(|&[p, q]| {
+                let stop = |i: u32, k: u32| {
+                    if i == k {
+                        return q;
+                    }
+                    let t = f64::from(i) / f64::from(k);
+                    (p.0 + (q.0 - p.0) * t, p.1 + (q.1 - p.1) * t)
+                };
+                [1, 4, 16, 64].into_iter().any(|k| {
+                    (0..k).all(|i| {
+                        let (p, q) = (stop(i, k), stop(i + 1, k));
+                        patch
+                            .rect_net(span(p.0, q.0), span(p.1, q.1))
+                            .is_some_and(|net| net.into_iter().all(near))
+                    })
+                })
+            })
         };
-        [1, 4, 16, 64].into_iter().any(|k| {
-            (0..k).all(|i| {
-                let (p, q) = (stop(i, k), stop(i + 1, k));
-                patch
-                    .rect_net(span(p.0, q.0), span(p.1, q.1))
-                    .is_some_and(|net| net.into_iter().all(near))
+        let middle = |(p, q): ((f64, f64), (f64, f64))| {
+            let mid = |s: f64, t: f64| geom_core::bracket_mid((s, t));
+            (mid(p.0, q.0), mid(p.1, q.1))
+        };
+        if in_ball(&[[a, b]], middle((a, b))) {
+            return true;
+        }
+        // Round the seam of one channel, `way` its direction: `b`'s copy there,
+        // and where the path meets the end of the net's domain, if it does.
+        [Axis::U, Axis::V].into_iter().any(|axis| {
+            let Some(lap) = self.laps[axis.index()] else {
+                return false;
+            };
+            let (along, across) = (|p| axis.of(p), |p| axis.other().of(p));
+            let named = |x: f64, y: f64| match axis {
+                Axis::U => (x, y),
+                Axis::V => (y, x),
+            };
+            let (lo, hi) = axis.of(domain);
+            [lap, -lap].into_iter().any(|by| {
+                let copy = named(along(b) + by, across(b));
+                let (from, to) = (along(a), along(copy));
+                if lo <= to && to <= hi {
+                    return in_ball(&[[a, copy]], middle((a, copy)));
+                }
+                let (end, other) = if by > 0.0 { (hi, lo) } else { (lo, hi) };
+                let share = (end - from) / (to - from);
+                if !(0.0..=1.0).contains(&share) {
+                    return false;
+                }
+                let height = across(a) + (across(b) - across(a)) * share;
+                let (near, far) = (named(end, height), named(other, height));
+                in_ball(&[[a, near], [far, b]], near)
             })
         })
     }
@@ -3062,7 +3146,8 @@ impl Enclosure<'_> {
 impl<T: Decide + CertifiedBounds> Candidate<'_, '_, T> {
     /// **The stations of each cell its face's point door places on the
     /// face**, the first side's then the second's, each a `(u, v)` of
-    /// its face's stored chart.
+    /// its face's stored chart, or of the cover of one that closes, where the
+    /// embedding question reads a face across its seam.
     ///
     /// The lattice is each cell's three `u` and three `v` stations — the
     /// two ends and the midpoint the split rule cuts at — `u`-major, so
@@ -3151,7 +3236,8 @@ impl<T: Decide + CertifiedBounds> Candidate<'_, '_, T> {
     }
 }
 
-/// The `(u, v)` stations of one cell, each in its face's stored chart.
+/// The `(u, v)` stations of one cell, each in its face's stored chart, or in
+/// the cover of one that closes ([`geom_brep::eval_at_in_cover`]).
 pub type Stations = Vec<(f64, f64)>;
 
 // bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the clearance engine's door
@@ -5741,7 +5827,9 @@ pub fn min_separation<T: geom_brep::ScalarLanes + CertifiedBounds>(
         // precisely what comes out.
         let lo = hi.map_or(floor, |hi| floor.min(hi));
         // A face holds a point, and a cell holding a point of its face is
-        // never decided `Outside`. Every root cell holds its whole face, and
+        // never decided `Outside`, however near a cone's apex it is: a cell
+        // that holds the apex is undecided, and one that does not is `Outside`
+        // only clear of the whole trim. Every root cell holds its whole face, and
         // the halves of a split cell hold its points between them, so some
         // pair holding points of both faces is refused, abandoned or pruned
         // by a witnessed `hi`, and each of those leaves `lo` finite.
@@ -5852,7 +5940,9 @@ impl Bracket {
     /// stations, when each lies on its face. A station lies on its face
     /// when its cell is decided [`CellRegion::Inside`], whose verdict
     /// placed that very station `In`; not when the cell is decided
-    /// `Outside`, whose verdict placed it `Out`; and otherwise when the
+    /// `Outside`, whose verdict placed it `Out`, a station beside a cone's
+    /// apex included that the point door has within the band of the face; and
+    /// otherwise when the
     /// face's point door places it `In`, `OnEdge` or `OnVertex`.
     ///
     /// `OnEdge` and `OnVertex` are decisions within the band: such a
@@ -6363,9 +6453,11 @@ fn mid_of(i: Interval) -> f64 {
 struct Window<'b, T: Real> {
     face: FaceKey,
     /// The surface record the face wears. Two windows of one body on one
-    /// record are on one stored carrier, and hold it as `surface` where
-    /// neither is read through a motion (`placed`), whose `surface` is
-    /// the record's carrier moved ([`one_sphere`]).
+    /// record are on one stored carrier. Each holds it as `surface` unless it
+    /// is read through a motion (`placed`), whose `surface` is the carrier
+    /// moved ([`one_sphere`]), or its face lies across the seam of a closed
+    /// spline chart and is asked whether it is embedded ([`window_once`]),
+    /// whose `surface` is the chart's net past the seam.
     record: crate::SurfaceKey,
     /// The cap outset a sphere face's window reaching one pole asks of
     /// its cells ([`Cap`]); `None` on every other window.
@@ -6386,6 +6478,10 @@ struct Window<'b, T: Real> {
     /// carrier's, not clipped to the window: a line outside the window
     /// meets none of its cells.
     singular: Vec<SingularLine>,
+    /// How long a lap is in each channel a spline chart closes in, read for the
+    /// embedding question alone ([`window_once`]); `None` on every other
+    /// window.
+    laps: [Option<f64>; 2],
     /// **The body the face is read from**, which [`cell_region`](crate::cell_region::cell_region) reads
     /// the face's region off: a cell the door decides
     /// [`CellRegion::Outside`] holds no point of the FACE, so
@@ -6907,6 +7003,110 @@ fn window_of<'b, T: geom_core::Certifies + CertifiedBounds>(
     side: Which,
     at: Option<&RigidMotion<T>>,
 ) -> Result<Window<'b, T>, EngineRefusal> {
+    let (f, read) = outline_or_refusal(body, face, side, &BTreeMap::new())?;
+    window_on(f, (side, at), read, |_, _| Ok(FaceInCover::Domain))
+}
+
+/// The face `face` and its boundary, its loops moved by `decks`
+/// ([`outlined`]).
+///
+/// # Errors
+///
+/// [`EngineRefusal::Unsupported`] where either does not read.
+// bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the clearance engine's door;
+// reads no bracket of T and carries the bound to call outlined, which does
+fn outline_or_refusal<'b, T: Decide + CertifiedBounds>(
+    body: &'b Body<T>,
+    face: FaceKey,
+    side: Which,
+    decks: &Decks,
+) -> Result<(FaceView<'b, T>, Outlined<T>), EngineRefusal> {
+    let refused = |carrier| EngineRefusal::Unsupported {
+        carrier,
+        face,
+        side,
+    };
+    let f = body.face(face).ok_or(refused("an unreadable face"))?;
+    let read = outlined(body, face, decks)
+        .ok_or(refused("a face whose boundary carries no sound enclosure"))?;
+    Ok((f, read))
+}
+
+/// **A face's window for the embedding question** at `band`: [`window_of`]'s,
+/// which besides holds no place of the face's carrier twice, but along its two
+/// ends.
+///
+/// Only a spline chart that closes needs more than [`window_of`]. Its knot
+/// domain holds the seam at both its ends, two names a lap apart of one place.
+/// The face's loops are read once, in the lap their readers name them by
+/// ([`at_home`]), and everything about the window is read off that: whether
+/// the face is the whole patch, the window
+/// ([`geom_brep::props::quad::face_in_cover`]), and the boundary. So nothing
+/// of it turns on which half-edge a loop starts at.
+///
+/// # Errors
+///
+/// As [`window_of`]; and what the face is where it has no such window: past the
+/// domain of a chart that does not close, or not shown to keep to it; with
+/// loops that span more than a lap; across the seam of a net that does not
+/// repeat; beside one that is a point; one that winds the chart with no edge
+/// along its seam; and with a ring in no one decided lap of it.
+// bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the clearance engine's door
+// (its own ledger paragraph in real.rs); no bracket of T is branched on
+fn window_once<T: geom_core::Certifies + CertifiedBounds>(
+    body: &Body<T>,
+    face: FaceKey,
+    side: Which,
+    band: Band,
+) -> Result<Window<'_, T>, EngineRefusal> {
+    let refused = |carrier| EngineRefusal::Unsupported {
+        carrier,
+        face,
+        side,
+    };
+    let (f, read) = outline_or_refusal(body, face, side, &BTreeMap::new())?;
+    let Some(chart) = f.surface().ok().and_then(Surface::spline_chart) else {
+        return window_on(f, (side, None), read, |_, _| Ok(FaceInCover::Domain));
+    };
+    let read = at_home(body, f, chart, read, band).map_err(refused)?;
+    let laps = [ChartAxis::U, ChartAxis::V].map(|axis| geom_brep::lap_of(chart, axis, band));
+    let window = window_on(f, (side, None), read, |chart, boundary| {
+        // A loop that winds the cover bounds no part of it, and one of no
+        // certified reach none that is known.
+        match boundary.reach().filter(|_| boundary.closes) {
+            Some(reach) => face_in_cover(
+                chart,
+                reach,
+                |axis, ends, nothing| boundary.keeps_to(axis, ends, nothing),
+                band,
+            ),
+            None if [ChartAxis::U, ChartAxis::V]
+                .into_iter()
+                .all(|axis| geom_brep::spline_net_opens(chart, axis, band)) =>
+            {
+                Ok(FaceInCover::Domain)
+            }
+            None if !boundary.closes => {
+                Err("a face that winds a spline chart that may close, with no edge along its seam")
+            }
+            None => Err("a face on a closed spline chart whose loops have no certified reach"),
+        }
+    })?;
+    Ok(Window { laps, ..window })
+}
+
+/// [`window_of`] of the face `f`, `side` of its question and seen through
+/// `at`, off its boundary as `read`. `laid` says where a face on a spline
+/// chart, not the whole patch, is read.
+// bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the clearance engine's door
+// (its own ledger paragraph in real.rs); no bracket of T is branched on
+fn window_on<'b, T: geom_core::Certifies + CertifiedBounds>(
+    f: FaceView<'b, T>,
+    (side, at): (Which, Option<&RigidMotion<T>>),
+    read: Outlined<T>,
+    laid: impl FnOnce(&NurbsSurface<T>, &Boundary) -> Result<FaceInCover, &'static str>,
+) -> Result<Window<'b, T>, EngineRefusal> {
+    let (body, face) = (f.body(), f.key());
     let unsupported = |carrier| {
         Err(EngineRefusal::Unsupported {
             carrier,
@@ -6914,15 +7114,14 @@ fn window_of<'b, T: geom_core::Certifies + CertifiedBounds>(
             side,
         })
     };
-    let Some(f) = body.face(face) else {
-        return unsupported("an unreadable face");
-    };
     let Ok(stored) = f.surface() else {
         return unsupported("the pending face");
     };
-    let Some((cover, boundary)) = boundary_of(body, face) else {
-        return unsupported("a face whose boundary carries no sound enclosure");
-    };
+    let Outlined {
+        cover,
+        boundary,
+        outline,
+    } = read;
     // The boundary's range of `(x − origin)·dir`: the hull of each
     // piece's support along `dir`, which holds the boundary and is tight
     // in any frame.
@@ -6938,7 +7137,7 @@ fn window_of<'b, T: geom_core::Certifies + CertifiedBounds>(
         let d = offset(origin, dir) / dir.norm_squared();
         (certified_lo(d), certified_hi(d))
     };
-    let Some(charted) = carrier_lifted(stored) else {
+    let Some(mut charted) = carrier_lifted(stored) else {
         return unsupported("a face whose carrier does not certify");
     };
     let superset = |u, v| (u, v, Region::Trimmed);
@@ -7042,12 +7241,24 @@ fn window_of<'b, T: geom_core::Certifies + CertifiedBounds>(
             Err(carrier) => return unsupported(carrier),
             Ok(domain)
                 if f.record().rings.is_empty()
-                    && crate::pcurves::Lift::read(body, f.record().outer)
-                        .is_ok_and(|rows| iso_bounded_domain(&rows, domain)) =>
+                    && outline
+                        .as_ref()
+                        .is_some_and(|rows| iso_bounded_domain(rows, domain)) =>
             {
                 (domain.0, domain.1, Region::Whole)
             }
-            Ok(domain) => superset(domain.0, domain.1),
+            Ok(domain) => match stored.spline_chart().map(|chart| laid(chart, &boundary)) {
+                Some(Err(carrier)) => return unsupported(carrier),
+                None | Some(Ok(FaceInCover::Domain)) => superset(domain.0, domain.1),
+                Some(Ok(FaceInCover::Beside([u, v]))) => superset(u, v),
+                Some(Ok(FaceInCover::Across {
+                    net,
+                    window: [u, v],
+                })) => {
+                    charted = Surface::Nurbs(net);
+                    superset(u, v)
+                }
+            },
         },
         Surface::Approx(_) => unreachable!("an approximated face is read as its fit"),
     };
@@ -7113,6 +7324,7 @@ fn window_of<'b, T: geom_core::Certifies + CertifiedBounds>(
         u,
         v,
         singular,
+        laps: [None; 2],
         body,
         boundary,
         allowance,
@@ -7483,6 +7695,109 @@ pub(crate) fn posed_extents_holding(
     ))
 }
 
+/// How far each of a face's loops is moved in its chart's cover.
+type Decks = BTreeMap<crate::LoopKey, crate::joint::Deck>;
+
+/// A face's boundary as [`outlined`] reads it.
+struct Outlined<T: Real> {
+    /// The boundary's region.
+    cover: Cover<Interval>,
+    /// The boundary, lifted.
+    boundary: Boundary,
+    /// The outer loop's lift, which `boundary`'s images are read off; `None`
+    /// where it has none.
+    outline: Option<crate::pcurves::Lift<T>>,
+}
+
+/// [`outlined`]'s region and boundary, each loop where its own lift reads it,
+/// for the rows.
+// bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the clearance engine's door;
+// reads no bracket of T and carries the bound to call outlined, which does
+#[cfg(any(test, feature = "test-support"))]
+fn boundary_of<T: Decide + CertifiedBounds>(
+    body: &Body<T>,
+    face: FaceKey,
+) -> Option<(Cover<Interval>, Boundary)> {
+    outlined(body, face, &BTreeMap::new()).map(|read| (read.cover, read.boundary))
+}
+
+/// **How each ring of a face on a closed spline chart is moved into its
+/// outer loop's lap** ([`crate::Body::face_lift`]'s ring rule, by the reader
+/// the face's trim places its own rings by). Each loop is lifted by itself,
+/// so a ring's lift may stand a lap from the outer loop's: the chart is then
+/// read there at the wall's own points, and the rim at none of the face's.
+/// Empty for every other face: one with no ring, on another carrier, on a
+/// chart whose net closes in no channel, or whose outer loop winds, which
+/// bounds no part of the cover to move a ring into.
+///
+/// # Errors
+///
+/// What the face is where a ring's lap is not decided.
+fn ring_decks<T: Decide>(
+    body: &Body<T>,
+    f: FaceView<'_, T>,
+    chart: &NurbsSurface<T>,
+    band: Band,
+) -> Result<Decks, &'static str> {
+    let closes = || {
+        [ChartAxis::U, ChartAxis::V]
+            .into_iter()
+            .any(|axis| geom_brep::spline_net_closes(chart, axis, band))
+    };
+    if f.record().rings.is_empty() || !closes() {
+        return Ok(BTreeMap::new());
+    }
+    match body.face_lift(f.key(), band) {
+        Ok(lift) => Ok(lift.rings().iter().map(|r| (r.ring(), r.by())).collect()),
+        Err(crate::pcurves::RingPlacementError::OuterOpen { .. }) => Ok(BTreeMap::new()),
+        Err(_) => Err("a face on a closed spline chart with a ring in no one decided lap of it"),
+    }
+}
+
+/// **A face on the spline chart `chart` in the lap its readers name it by**
+/// ([`laps_home`]): `read`, its boundary as its loops' own lifts read it
+/// ([`outlined`]), with each ring moved into its outer loop's lap
+/// ([`ring_decks`]), and the whole of them to where the first lap they touch is
+/// the knot domain.
+///
+/// # Errors
+///
+/// [`ring_decks`]'s, and a boundary that does not read where it is moved to.
+// bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the clearance engine's door;
+// reads no bracket of T and carries the bound to call outlined, which does
+fn at_home<T: Decide + CertifiedBounds>(
+    body: &Body<T>,
+    f: FaceView<'_, T>,
+    chart: &NurbsSurface<T>,
+    read: Outlined<T>,
+    band: Band,
+) -> Result<Outlined<T>, &'static str> {
+    const UNREAD: &str = "a face whose boundary carries no sound enclosure";
+    let mut decks = ring_decks(body, f, chart, band)?;
+    let read = if decks.is_empty() {
+        read
+    } else {
+        outlined(body, f.key(), &decks).ok_or(UNREAD)?
+    };
+    let home = match read.boundary.reach() {
+        Some(reach) if read.boundary.closes => laps_home(chart, reach, band),
+        _ => [0, 0],
+    };
+    if home == [0, 0] {
+        return Ok(read);
+    }
+    let home = crate::joint::Deck {
+        u: home[0],
+        v: home[1],
+        twin: false,
+    };
+    for (key, ..) in f.loops() {
+        let own = decks.entry(key).or_default();
+        *own = home.compose(*own);
+    }
+    outlined(body, f.key(), &decks).ok_or(UNREAD)
+}
+
 /// The face's boundary region, and the boundary itself lifted.
 ///
 /// The region is the hull of every boundary edge's region — its
@@ -7503,14 +7818,16 @@ pub(crate) fn posed_extents_holding(
 /// of its joint ([`image_ends`]), and, where the image is a coordinate
 /// line ([`iso_of`]), which coordinate it holds. A loop with no lift
 /// carries no images, which leaves the face unpresented rather than
-/// misread.
+/// misread. A loop in `decks` is lifted into another lap by its deck there
+/// ([`at_home`]).
 // bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the clearance engine's door
 // (its own ledger paragraph in real.rs); no bracket of T is branched on
-fn boundary_of<T: Decide + CertifiedBounds>(
+fn outlined<T: Decide + CertifiedBounds>(
     body: &Body<T>,
     face: FaceKey,
-) -> Option<(Cover<Interval>, Boundary)> {
-    certified_lift(|lift: Lift<'_, T>| -> Option<(Cover<Interval>, Boundary)> {
+    decks: &Decks,
+) -> Option<Outlined<T>> {
+    certified_lift(|lift: Lift<'_, T>| -> Option<Outlined<T>> {
         let f = body.face(face)?;
         let point = |p: &Point3<T>| p.map(|x| lift.of(x));
         let mut pts: Vec<Point3<Interval>> = Vec::new();
@@ -7531,6 +7848,7 @@ fn boundary_of<T: Decide + CertifiedBounds>(
         // then each ring's that has edges.
         let mut outer: Vec<HalfEdgeKey> = Vec::new();
         let mut rings: Vec<Vec<HalfEdgeKey>> = Vec::new();
+        let mut outline = None;
         // The face's chart: its periodic axes and how its corners are met.
         let chart = f.surface().ok().map(|surface| {
             let meet = if surface.spline_chart().is_some() {
@@ -7567,7 +7885,10 @@ fn boundary_of<T: Decide + CertifiedBounds>(
                 rings.push(walk);
             }
             let rows = if cycle {
-                crate::pcurves::Lift::read(body, lk).ok()
+                match decks.get(&lk) {
+                    Some(&by) => crate::pcurves::Lift::read_from(body, lk, by).ok(),
+                    None => crate::pcurves::Lift::read(body, lk).ok(),
+                }
             } else {
                 None
             };
@@ -7634,6 +7955,9 @@ fn boundary_of<T: Decide + CertifiedBounds>(
                             row_at_interval(&row.image, (lift.of(t0), lift.of(t1)), lift),
                         ),
                     );
+                }
+                if role.is_outer() {
+                    outline = Some(rows);
                 }
             }
         }
@@ -7704,7 +8028,11 @@ fn boundary_of<T: Decide + CertifiedBounds>(
         })()
         .filter(|w| !(w.outer.is_empty() && w.rings.is_empty()));
         let region = arcs.into_iter().fold(Cover::points(pts)?, Cover::hull);
-        Some((region, out))
+        Some(Outlined {
+            cover: region,
+            boundary: out,
+            outline,
+        })
     })
     .flatten()
 }
@@ -10381,7 +10709,8 @@ pub enum Crossing {
         /// The face holding the first point, then the face holding the
         /// second: the same face when one face folds through itself.
         faces: (FaceKey, FaceKey),
-        /// The two points, each as a `(u, v)` of its face's stored chart.
+        /// The two points, each as a `(u, v)` of its face's stored chart,
+        /// in its cover where the chart closes ([`geom_brep::eval_in_cover`]).
         stations: [(f64, f64); 2],
         /// How far apart the two points are at most, in metres: the
         /// upper end of the separation decided not strictly positive at
@@ -10414,7 +10743,8 @@ impl Crossing {
 pub struct SideChange {
     /// The face whose path crosses, then the face it crosses.
     pub faces: (FaceKey, FaceKey),
-    /// The path's two ends, each a `(u, v)` of the first face's chart.
+    /// The path's two ends, each a `(u, v)` of the first face's chart, in
+    /// its cover where the chart closes ([`geom_brep::eval_in_cover`]).
     pub path: [(f64, f64); 2],
     /// The other face's carrier's signed distance at each end, metres:
     /// its end nearest zero, past the band, the first positive and the
@@ -10465,9 +10795,9 @@ pub struct EmbeddingReport {
 /// candidate's carriers ([`Candidate::enclosure`]), is least at its
 /// upper end, decided `Zero` at the strict site: at most ε apart. A
 /// separation in the band is neither a coincidence nor a gap, and the
-/// pair is declined. A pair of one face that the face itself joins
-/// within the band (`Enclosure::joins`) is one point of the boundary
-/// there, so it is passed over for the next. Between two faces that
+/// pair is declined. A pair of one face that is one place of its wall, to
+/// the band (`Enclosure::one_place`), is no two points of it, so it is
+/// passed over for the next. Between two faces that
 /// share an edge or a vertex, distance only clears a pair of cells: what
 /// it does not clear is the certificate's: on the two cells, and on the two
 /// grown to what the faces share, an edge first (`injective::strip`) or,
@@ -10486,7 +10816,7 @@ pub struct EmbeddingReport {
 /// edges; `band` is the question's own, the one every departure is held
 /// against.
 // bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the clearance verdict door,
-// asking Side::windows and Sweep::run through ClearanceLane::certified; reads no bracket of T
+// asking Side::windows_once, and Sweep::run through ClearanceLane::certified; reads no bracket of T
 pub fn embedded<
     T: geom_core::Certifies + CertifiedBounds + crate::props::AtRestPolicy + geom_brep::ScalarLanes,
 >(
@@ -10500,7 +10830,7 @@ pub fn embedded<
         body: of.body(),
         faces,
     };
-    let windows = match lane.windows(&side, Which::First) {
+    let windows = match side.windows_once(Which::First, band) {
         Ok(windows) => lane.reading(windows, of),
         Err(refusal) => {
             return EmbeddingReport {
@@ -10532,7 +10862,7 @@ pub fn embedded<
             // band's zero, so a pair it does not answer is followed by none it answers; the `?`
             // returns the closest unjoined pair's reading, the verifier's answer.
             ask.confirms(distance, band)?;
-            if !over.joins(stations[0], stations[1], band) {
+            if !over.one_place(stations[0], stations[1], band) {
                 return Ok(Crossing::Coincidence {
                     faces,
                     stations,
@@ -10541,7 +10871,7 @@ pub fn embedded<
             }
         }
         Err(
-            "every pair of stations whose separation answers, the face joins within the band"
+            "every pair of stations whose separation answers is one place of the face's wall"
                 .into(),
         )
     });
@@ -11312,6 +11642,10 @@ mod cone_window_rows;
 #[cfg(test)]
 #[allow(clippy::panic, clippy::expect_used)]
 mod cylinder_window_rows;
+
+#[cfg(test)]
+#[allow(clippy::panic, clippy::expect_used)]
+mod closed_wall_window_rows;
 
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
@@ -20477,14 +20811,15 @@ mod self_join_rows {
 
     fn on<'s>(
         s: &Surface<Interval>,
-        one_patch: bool,
+        one_face: bool,
         cell: &'s core::cell::Cell<Option<(f64, f64)>>,
     ) -> Enclosure<'s> {
         Enclosure {
             a: s.clone(),
             b: s.clone(),
             coincident: None,
-            one_patch,
+            one_face,
+            laps: [None; 2],
             box_dependent: cell,
         }
     }
@@ -20538,23 +20873,22 @@ mod self_join_rows {
             over.separation(a, b)
         );
         assert!(
-            over.joins(a, b, band()),
+            over.one_place(a, b, band()),
             "the ruling joins its two stations within the band"
         );
     }
 
-    /// **Two windows that are not one face's whole patch join nothing**:
-    /// [`a_short_ruling_joins_its_stations`]'s stations, on an enclosure
-    /// not marked one patch. Red if the guard reads a pair whose chart
-    /// rectangle need not lie in the face.
+    /// **Two stations of two faces are never one place**:
+    /// [`a_short_ruling_joins_its_stations`]'s, on an enclosure not marked one
+    /// face. Red if the guard withdraws a witness that two faces meet.
     #[test]
-    fn windows_that_are_not_one_whole_patch_join_nothing() {
+    fn stations_of_two_faces_are_never_one_place() {
         let cell = core::cell::Cell::new(None);
         let wall = pinched(8.0 * band().zero());
         let (a, b) = ((0.5, 1.0 / 32.0), (0.5, 1.0 / 16.0));
         assert!(
-            !on(&wall, false, &cell).joins(a, b, band()),
-            "two windows that are not one whole patch join nothing"
+            !on(&wall, false, &cell).one_place(a, b, band()),
+            "two faces' stations are two places"
         );
     }
 
@@ -20582,7 +20916,7 @@ mod self_join_rows {
             over.separation(a, (b.0, a.1))
         );
         assert!(
-            over.joins(a, b, band()),
+            over.one_place(a, b, band()),
             "the face joins two stations along an oblique path"
         );
     }
@@ -20605,7 +20939,7 @@ mod self_join_rows {
             over.separation(a, b)
         );
         assert!(
-            !over.joins(a, b, band()),
+            !over.one_place(a, b, band()),
             "the face does not join the fold's two stations"
         );
     }
@@ -20634,7 +20968,7 @@ mod self_join_rows {
                 over.separation(a, b)
             );
             assert_eq!(
-                over.joins(a, b, band()),
+                over.one_place(a, b, band()),
                 joined,
                 "k {k}: the loop {height:e} high joins its stations {a:?} {b:?}"
             );

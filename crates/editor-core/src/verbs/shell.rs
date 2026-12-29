@@ -184,7 +184,7 @@ pub(crate) fn fold_shell_error<T: Real>(
             gap: end(gap, Infimum),
             needed: end(needed, Supremum),
         },
-        E::OpeningTouched { face } => E::OpeningTouched { face },
+        E::OpeningTouched { face, thicker } => E::OpeningTouched { face, thicker },
         E::OpeningFilled { face } => E::OpeningFilled { face },
         E::Rim { face, error } => E::Rim { face, error },
         E::Escalated { source } => E::Escalated { source },
@@ -294,6 +294,20 @@ pub(super) fn fold_replace_face_error<T: Real>(
             face,
             edge,
             other,
+            why,
+        },
+        R::MovedEdgeMeetsItself { wall, face, edge } => {
+            R::MovedEdgeMeetsItself { wall, face, edge }
+        }
+        R::MovedEdgeItselfUnread {
+            wall,
+            face,
+            edge,
+            why,
+        } => R::MovedEdgeItselfUnread {
+            wall,
+            face,
+            edge,
             why,
         },
         R::MovedCornersPass { edge, cause } => R::MovedCornersPass {

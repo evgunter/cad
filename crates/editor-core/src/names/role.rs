@@ -1773,23 +1773,40 @@ pub enum RoleSeg {
     /// as twins of the boundary edges — a ring is a cycle of twins, not
     /// a role of its own.
     Inner(NameRef),
-    /// **The part of the opened face that its rim is**, named for the
+    /// **The rim at the opened face's outer boundary**, named for the
     /// FIRST face designated on that chart — the face the chart's
     /// members merged onto, whose own name vanishes with the merge.
-    /// `Rim(mouth)` is what a selector says for "the mouth's rim". It is the
-    /// part at the face's outer boundary, whole or cut short by a wall that
-    /// rises beside it. Where such walls leave several parts each is a
-    /// [`RoleSeg::RimStrip`], and where they leave none there is no `Rim`;
-    /// their own ends are [`RoleSeg::WallEnd`]s.
+    /// `Rim(mouth)` is what a selector says for "the mouth's rim".
+    ///
+    /// **The rule for a rim's faces**, written here alone. A name says which
+    /// outline the face stands at: the one whose walls end in it
+    /// (`topo::RimPlace` reads it).
+    ///
+    /// - The face at the outer boundary, where that is one face, is the
+    ///   `Rim`, whole or cut short by a wall that rises beside it.
+    /// - The face at a hole and not at the outer boundary, where the opened
+    ///   face has one hole and that is one face, is the [`Self::HoleRim`],
+    ///   whole or cut short.
+    /// - Any other is a [`Self::RimStrip`], by its edges.
+    /// - The end of a wall that rises from the opened face's edge is no part
+    ///   of that face, and is a [`Self::WallEnd`] by its edges, always.
+    ///
+    /// So an edit that leaves no face at an outline, or several, takes the
+    /// name away, and what stands at another outline never gets it. The
+    /// count of an outline's faces decides whether it has a name, and never
+    /// which outline's a name is.
+    /// A name goes where its outline does: where walls rise from all of the
+    /// outer boundary but one side, the `Rim` is the face at that side, and
+    /// an edit that opens another side in its place takes it there.
     Rim(NameRef),
-    /// **The part of the opened face at its hole**, all of the way round,
-    /// where the face has just one: the annulus between the hole's boundary
-    /// and its cavity twin. On a chart that wraps between two boundaries it
-    /// is the band at the second.
+    /// **The rim at the opened face's one hole** ([`Self::Rim`] has the
+    /// rule). On a chart that wraps between two boundaries it is the band at
+    /// the second.
     HoleRim {
         /// The first designated face of the chart the hole is in.
         of: NameRef,
-        /// The hole's index: zero, as there is one.
+        /// Always zero, as there is one hole: the field is in the hash of
+        /// every stored name.
         hole: u32,
     },
 
@@ -1835,11 +1852,9 @@ pub enum RoleSeg {
     Copy(NameRef),
 
     // ---- Shell (appended: a variant's index feeds a name's hash) ----
-    /// **One of several parts of the opened face that its rim is in**, away
-    /// from a hole that is its only one: the walls that rise beside the face
-    /// divide it, or it has several holes. It is named for the edges that
-    /// bound it, a sorted set: an edge of the opened face by its own name, and
-    /// an edge of the hollow by its [`RoleSeg::Inner`].
+    /// **Any other face of the rim** ([`Self::Rim`] has the rule), named for
+    /// the edges that bound it, a sorted set: an edge of the opened face by
+    /// its own name, and an edge of the hollow by its [`Self::Inner`].
     RimStrip(Vec<StableName>),
     /// **A vertex where the opened face's outline crosses the hollow's.**
     RimCrossing {
@@ -1853,10 +1868,9 @@ pub enum RoleSeg {
         enters: bool,
     },
     /// **The end of a wall that rises from the opened face's edge**, which
-    /// looks into the hollow: named as a [`RoleSeg::RimStrip`] is, for the
+    /// looks into the hollow: named as a [`Self::RimStrip`] is, for the
     /// edges that bound it, whether the wall stands all the way round, a
-    /// pocket's, or along a part of the edge. It is no part of the opened
-    /// face, and so no [`RoleSeg::Rim`]. On a void, whose hollow is round it,
+    /// pocket's, or along a part of the edge. On a void, whose hollow is round it,
     /// the two change places: the rim is what the hollow covers past the
     /// opened face, and this is what is left of the face itself.
     ///

@@ -11,7 +11,7 @@
 //! |---|---|---|
 //! | `outer` (survivors keep operand keys) | outer wall face | its own name, passed on (N1) |
 //! | `inner`, `inner_edges`, `inner_vertices` | cavity twin | [`RoleSeg::Inner`] |
-//! | `rims[i].parts[j].face`, a part of the opened face | the rim there | [`RoleSeg::Rim`] of `sources[0]`'s name at the outer boundary, or where it is the only such part — `RimNaming::sources` preserves designation order, which is what makes "the first designated face" a fact of the record; [`RoleSeg::HoleRim`] round an only hole; and otherwise [`RoleSeg::RimStrip`] of the names of the edges that bound it: the opened face's by their own, the hollow's by their `Inner` |
+//! | `rims[i].parts[j].face`, a part of the opened face | the rim there | [`RoleSeg::Rim`] or [`RoleSeg::HoleRim`] of `sources[0]`'s name, or a [`RoleSeg::RimStrip`] of its edges' names (the hollow's by their `Inner`), by the outline it stands at, `parts[j].place`: [`RoleSeg::Rim`] has the rule. `RimNaming::sources` preserves designation order, which is what makes "the first designated face" a fact of the record |
 //! | `rims[i].parts[j].face`, any other part | the end of a wall that rises beside the opened face | [`RoleSeg::WallEnd`] of the same names |
 //! | `ends.faces` | a wall's end that stands in from its edge | [`RoleSeg::WallEnd`] of that edge's name |
 //! | `ends.struts`, `ends.steps` | the edge between two walls' ends, and the vertex where the lower leaves the other | [`RoleSeg::EndCorner`] of the corner's name |
@@ -154,13 +154,6 @@ pub(crate) fn name_shell<T: geom_core::Real>(
             topo::RimShell::Outer => topo::RimOutline::Opened,
             topo::RimShell::Void => topo::RimOutline::Hollow,
         };
-        let between =
-            |part: &&topo::RimPart| part.of == rim_of && part.place == topo::RimPlace::Between;
-        let alone = !rim
-            .parts
-            .iter()
-            .any(|part| part.of == rim_of && part.place == topo::RimPlace::Round)
-            && rim.parts.iter().filter(between).count() == 1;
         for part in &rim.parts {
             let key = EntityKey::Face(part.face);
             if part.of == rim_of {
@@ -170,8 +163,8 @@ pub(crate) fn name_shell<T: geom_core::Real>(
                         put(key, RoleSeg::HoleRim { of, hole }, f.tied)?;
                         continue;
                     }
-                    topo::RimPlace::Between if !alone => {}
-                    topo::RimPlace::Round | topo::RimPlace::Between => {
+                    topo::RimPlace::Between => {}
+                    topo::RimPlace::Round => {
                         put(key, RoleSeg::Rim(f.name.clone()), f.tied)?;
                         continue;
                     }

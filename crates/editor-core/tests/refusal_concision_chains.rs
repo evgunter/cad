@@ -1032,7 +1032,7 @@ mod kernel {
             EmptyGroup, GroupChartsDiffer, PendingSurface, ApexWindow,
             NappeStraddles, ApexWindowUnknown, NeighborPairUnroutable,
             NeighborPoseUnroutable, MovedEdgeOffRegion, MovedEdgesMeet, MovedEdgesUnread,
-            MovedCornersPass, EdgeUncovered, FittedBoundaryUnsupported,
+            MovedEdgeMeetsItself, MovedEdgeItselfUnread, MovedCornersPass, EdgeUncovered, FittedBoundaryUnsupported,
             CarrierLaneUnsupported, MovedCircleCollapses, MovedCircleBeyondRange,
             IsoRow, VertexDisagreement, VertexBeyondRange, EdgeSection, CornerSection,
             DeclaredEdgeTilted, MixedEdge, ReanchorPastCarrierEnd, ReanchorCollapse,
@@ -7670,7 +7670,13 @@ fn shell() -> Vec<(String, NodeErrorKind)> {
                     needed: 0.002,
                 },
             ),
-            ("OpeningTouched", S::OpeningTouched { face }),
+            (
+                "OpeningTouched",
+                S::OpeningTouched {
+                    face,
+                    thicker: true,
+                },
+            ),
             ("OpeningFilled", S::OpeningFilled { face }),
             (
                 "Rim",
@@ -8098,6 +8104,25 @@ fn replace_face() -> Vec<(String, topo::ReplaceFaceError<f64>)> {
                         ),
                     )
                     .expect("a spent walk is an unread meeting"),
+                },
+            ),
+            (
+                "MovedEdgeMeetsItself",
+                R::MovedEdgeMeetsItself {
+                    wall: face,
+                    face,
+                    edge,
+                },
+            ),
+            (
+                "MovedEdgeItselfUnread",
+                R::MovedEdgeItselfUnread {
+                    wall: face,
+                    face,
+                    edge,
+                    why: topo::SelfMeetingUnread::NoParts(
+                        geom_brep::curve_pair::PartsUnread::TurnsBack,
+                    ),
                 },
             ),
             (
