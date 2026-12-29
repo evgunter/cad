@@ -147,6 +147,8 @@ pub(super) struct CarriedRun<T: Real> {
     pub(super) lever: geom_core::Lever<T>,
     /// The section's nodes.
     pub(super) nodes: Vec<SectionNode<T>>,
+    /// The joints the component's start and its end stand at.
+    pub(super) joints: geom_brep::EndJoints<T>,
 }
 
 /// A null-edge half's arc: the half that ends it, and the component both
@@ -348,6 +350,7 @@ fn read_wall<T: Decide + crate::props::AtRestPolicy>(
                 component: carried.components()[foot.component].clone(),
                 lever: carried.lever(),
                 nodes: carried.nodes().to_vec(),
+                joints: carried.joints_of(foot.component),
             });
             out.carried.len() - 1
         });
@@ -424,24 +427,27 @@ fn foot<T: Decide + crate::props::AtRestPolicy>(
     band: Band,
 ) -> Result<Foot<T>, WallSectionFault> {
     let germ = crossing.germ.map(Real::without_tangent);
-    let foot = match carried
-        .site_leaving(crossing.at, germ, band)
+    let (foot, up) = match carried
+        .left(crossing.at, germ, band)
         .map_err(|e| WallSectionFault::Carry(e.into()))?
     {
-        geom_brep::SiteReading::OnArc(foot) => foot,
-        geom_brep::SiteReading::AtNode(_) => return Err(WallSectionFault::Node),
+        geom_brep::LeftAlong::Arc { foot, up } => (foot, up),
+        geom_brep::LeftAlong::Node(_) => return Err(WallSectionFault::Node),
     };
-    let up = match carried
-        .heading(SplitJoinRead::WallHeading, &foot, germ, band)
-        .map_err(|e| WallSectionFault::Undecided(e.erased()))?
-    {
-        Sign::Positive => true,
-        Sign::Negative => false,
-        Sign::Zero => {
-            return Err(WallSectionFault::Carry(geom_brep::CarryError::Desync(
-                "a crossing's germ leaves its site across its section's component",
-            )));
-        }
+    let up = match up {
+        Some(up) => up,
+        None => match carried
+            .heading(SplitJoinRead::WallHeading, &foot, germ, band)
+            .map_err(|e| WallSectionFault::Undecided(e.erased()))?
+        {
+            Sign::Positive => true,
+            Sign::Negative => false,
+            Sign::Zero => {
+                return Err(WallSectionFault::Carry(geom_brep::CarryError::Desync(
+                    "a crossing's germ leaves its site across its section's component",
+                )));
+            }
+        },
     };
     Ok(Foot {
         half: crossing.half,

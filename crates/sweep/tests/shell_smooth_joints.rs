@@ -370,7 +370,7 @@ fn shells(outline: &Outline, turn: Option<f64>, within: f64, corner: f64) {
         let open: Vec<_> = (still.iter())
             .map(|&i| flat_at(&body, outline.pieces[i].start()[1]))
             .collect();
-        let shelled = topo::shell_open(&body, WALL, &open, tol, WorkAllowance::ONE)
+        let shelled = crate::common::shell_flat(&body, WALL, &open, tol, WorkAllowance::ONE)
             .unwrap_or_else(|e| panic!("{outline:?}, {still:?} opened: {e:?}"));
         let (got, pad) = volume_of(&shelled.body, tol);
         let moved = outline.moved(still);
@@ -495,7 +495,7 @@ fn two_arcs_that_meet_at_an_angle_refuse() {
     let tol = Tol::witness();
     for outline in arc_into_arc(0.2) {
         let body = outline.turned(None, tol);
-        let refused = topo::shell_open(&body, WALL, &[], tol, WorkAllowance::ONE).map(|_| ());
+        let refused = topo::shell(&body, WALL, tol, WorkAllowance::ONE).map(|_| ());
         assert!(
             matches!(&refused, Err(ShellError::Face { error, .. })
                 if matches!(&**error, ReplaceFaceError::TogetherAxialCorner { .. })),
@@ -522,7 +522,7 @@ fn a_plate_whose_line_runs_into_its_arc_a_hair_off_tangent_shells() {
             let body = sweep::extrude(&plate.profile(tol), along, tol)
                 .unwrap_or_else(|e| panic!("{off}: {e:?}"))
                 .body;
-            let shelled = topo::shell_open(&body, WALL, &[], tol, WorkAllowance::ONE)
+            let shelled = topo::shell(&body, WALL, tol, WorkAllowance::ONE)
                 .unwrap_or_else(|e| panic!("{off}: {e:?}"));
             let moved = plate.moved(None);
             // The gap places a crossing past the band of a touch, and as well

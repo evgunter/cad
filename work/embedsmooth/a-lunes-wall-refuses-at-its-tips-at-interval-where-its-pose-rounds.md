@@ -19,3 +19,5 @@ At `f64` all five poses are embedded.
 The same three poses refuse for the pinned corner at `Interval`, on another arm (`the-departure-arm-refuses-a-pinned-corners-pole-pair-at-interval-where-f64-holds-it`), which reads its side through the same `singular_ends`, so the two may have one repair.
 
 Done when the lune is embedded in all five poses at `Interval` and the pin is out.
+
+**A loft with a wall that comes to a point is refused so too** (2026-12-29, PR 12116): a square under a triangle, one side of the square going to a corner of it, with the loft's axis leaning by 0.7. Its point is a bracket at `Interval`. Upright, it is embedded at both scalars, and leaning at `f64` (`crates/sweep/tests/a_lofts_wall_that_comes_to_a_point.rs`).
