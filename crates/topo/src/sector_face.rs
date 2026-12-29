@@ -1728,6 +1728,7 @@ mod review_5802 {
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::panic)]
 mod apex_half_rows {
     use super::*;
 
