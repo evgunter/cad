@@ -215,7 +215,7 @@ pub(crate) fn keeps_to_face<T: geom_brep::ScalarLanes>(
             Err(why) => {
                 let length = (run.1 - run.0) * swept.speed_sup().get();
                 let long = decide(
-                    crate::boolean::BooleanSiteRead::TangentLineRun,
+                    crate::BooleanSiteRead::TangentLineRun,
                     Margin::of(length - short),
                     band,
                 );
@@ -497,7 +497,7 @@ fn lengths_apart<T: Decide>(
     apart: Margin<T>,
     band: Band,
 ) -> Result<Sign, geom_core::Indeterminate> {
-    decide(crate::boolean::BooleanSiteRead::TangentLineRun, apart, band)
+    decide(crate::BooleanSiteRead::TangentLineRun, apart, band)
         .map_err(geom_core::decision::Escalation::erased)
 }
 
