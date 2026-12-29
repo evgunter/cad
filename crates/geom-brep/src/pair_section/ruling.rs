@@ -16,8 +16,11 @@
 //!   `Δ > 0` over the whole turn is two loops, one per sheet; a crossing
 //!   tangency is a node every walk through it passes, the loops cut into
 //!   arcs that end there;
-//! - **cuts them by the domain**: a cut end stands where a sheet crosses
-//!   the boundary of the ball the march ends at, a point of the sheet in
+//! - **cuts them by the domain**: the ball the march ends at, and, where a
+//!   cone pair is read over a cover, that cover's window along the ruled
+//!   cone's axis with it ([`Window`]), a meeting inside only where it is
+//!   inside both. A cut end stands where a sheet crosses the boundary of
+//!   that domain (the ball's sphere or an end of the window), a point of the sheet in
 //!   the cell that isolates that crossing, one where the sheet is
 //!   monotone against the ball and its two ends lie on opposite sides,
 //!   placed within the band's escalation edge of the boundary plus its

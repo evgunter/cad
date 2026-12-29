@@ -287,6 +287,8 @@ mod a_one_band_face_covers_its_face;
 mod a_part_turn_of_a_spindle_capped_frustum_finishes_at_home;
 #[path = "a_parted_edge_keeps_its_tangent.rs"]
 mod a_parted_edge_keeps_its_tangent;
+#[path = "a_partner_through_a_frustums_virtual_apex.rs"]
+mod a_partner_through_a_frustums_virtual_apex;
 #[path = "a_pierce_held_in_a_curved_face.rs"]
 mod a_pierce_held_in_a_curved_face;
 #[path = "a_pin_through_a_countersink_reads_both_nappes.rs"]

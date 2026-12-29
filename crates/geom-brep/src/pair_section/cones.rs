@@ -1,11 +1,28 @@
 //! **A cone against a cylinder of either kind, another cone or a sphere on the
 //! section value** (C5): the pose decided once on closed-form margins
-//! over the operation's region (a sphere's pair over the sphere's own
-//! ball, which holds its whole section), and the section's components
-//! the ruling sweep along the cone's rulings counts and cuts by that
-//! region, save a coaxial cylinder's or cone's circles, which the closed
-//! form lists whole, save one the region is decided clear of along the
-//! cone's axis or whose ball lies outside the region.
+//! over the region its reader hands (a sphere's pair over the sphere's own
+//! ball, which holds its whole section, cut by that region where it is a
+//! cover), and the section's components the ruling sweep along the cone's
+//! rulings counts and cuts by that region, save a coaxial cylinder's or
+//! cone's circles, which the closed form lists whole, save one the region
+//! is decided clear of along the cone's axis or whose ball lies outside
+//! the region.
+//!
+//! **The region** (C3, [`Over`]). The section table hands the region the
+//! pair's own faces can share, as a cover ([`Reach::Region`],
+//! [`super::pair_section_over`]), and the pose reads it as plane × cone
+//! does: every clause is levered at the cover's own reach from its pivot,
+//! the apex's form is read only where the cover is not decided clear of
+//! the apex ([`ConeStance::Clear`] where it is: a frustum's virtual apex,
+//! which no face reaches), and the sweep and its march are cut by the
+//! cover's window along the ruled cone's axis from its apex together with
+//! the cover's ball ([`ruling::Window`]), so a sheet on the far nappe of a
+//! cone whose face holds one nappe is no section of the pair's. At a node
+//! at the apex, whose arcs leave it on both nappes and whose window's end
+//! on the apex's side stands within the band of it, the sheet is cut by
+//! the ball alone. A caller
+//! with a ball ([`Reach::Ball`], [`super::pair_section`]) reads the ball
+//! for all of it, with no window.
 //!
 //! The pose reads, in order: each operand's convention (a cone's
 //! half-angle strictly inside a right angle, a cylinder's radius
@@ -703,6 +720,16 @@ impl<T: Decide> ConeRuledPose<T> {
             }
             Sign::Zero => ConeStance::Clear,
         };
+        // A node's arcs leave the apex on both nappes, and the window's end
+        // on the apex's side stands within the band of it wherever the
+        // region holds the apex: cut there, every pass through the node
+        // would lie on the domain's boundary. So at a node the sheet is
+        // cut by the ball alone, as over a ball. A touch's sheet passes
+        // clear of the apex, and keeps the window.
+        let mut ruled = ruled;
+        if matches!(stance, ConeStance::Node { .. }) {
+            ruled.window = None;
+        }
         Ok(ConeRead::Pose(Self {
             first: a.clone(),
             second: b.clone(),
@@ -1059,7 +1086,8 @@ impl<T: Decide> ConeRuledPose<T> {
 
     /// **The window that cuts the sweep with the ball**, where the pose
     /// was read over a cover: the cover's window along the ruled cone's
-    /// axis from its apex ([`ruling::Window`]); `None` over a ball.
+    /// axis from its apex ([`ruling::Window`]); `None` over a ball, and
+    /// at a node at the apex, whose arcs leave it on both nappes.
     pub(crate) fn window(&self) -> Option<Window<T>> {
         self.ruled.window
     }
