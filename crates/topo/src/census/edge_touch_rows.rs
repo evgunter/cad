@@ -580,8 +580,12 @@ fn two_rims_touching_a_face_a_few_eps_apart_are_not_certified() {
             s.body.solids[keep].shells.push(sh);
         }
         s.body.solid_provenance.remove(gone);
-        let is_wall =
-            |&f: &FaceKey| matches!(s.body.face_surface(f), Ok(geom::Surface::Cylinder { .. }));
+        let is_wall = |&f: &FaceKey| {
+            matches!(
+                s.body.proven_face(f).surface(),
+                Ok(geom::Surface::Cylinder { .. })
+            )
+        };
         let wall = (s.body.faces.keys().filter(|f| !faces.contains(f)))
             .find(is_wall)
             .unwrap();
