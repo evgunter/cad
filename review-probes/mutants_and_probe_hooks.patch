@@ -1,0 +1,137 @@
+diff --git a/crates/geom-brep/src/contact/change.rs b/crates/geom-brep/src/contact/change.rs
+index dd75d3232d8..c01958f2559 100644
+--- a/crates/geom-brep/src/contact/change.rs
++++ b/crates/geom-brep/src/contact/change.rs
+@@ -113,7 +113,7 @@ pub(crate) fn crossing_beside<T: Decide>(
+     };
+     let decides = |(piece, got): &(Piece<T>, PieceRead)| {
+         let sign = got.crossing()?;
+-        (!far(piece).is_some_and(|t| at_vertex(carrier, span, t, band))).then_some(sign)
++        (std::env::var("T3_MUT").is_ok_and(|v| v.split(',').any(|m| m == "novtxguard")) || !far(piece).is_some_and(|t| at_vertex(carrier, span, t, band))).then_some(sign)
+     };
+     Some(match end {
+         EdgeEnd::Start => read.iter().find_map(decides),
+diff --git a/crates/geom-brep/src/edge_wedge.rs b/crates/geom-brep/src/edge_wedge.rs
+index 5154fe9984f..b749d5a8922 100644
+--- a/crates/geom-brep/src/edge_wedge.rs
++++ b/crates/geom-brep/src/edge_wedge.rs
+@@ -2873,6 +2873,7 @@ mod tests {
+         )
+     }
+ 
++    include!("/tmp/claude-0/s/229924427431/scratchpad/t3-review/probe_walks.rs");
+     /// **How a crease's faces stand where its edge ends**
+     /// ([`WedgeWalk::stands_at`]). A wall over the floor's x axis leans up
+     /// from it at `x = 0` and leaves the edge by `step` at its far end: level
+diff --git a/crates/sweep/tests/all.rs b/crates/sweep/tests/all.rs
+index e01710ec327..dfaebbda7a6 100644
+--- a/crates/sweep/tests/all.rs
++++ b/crates/sweep/tests/all.rs
+@@ -201,6 +201,8 @@ mod a_flat_on_a_round_rimmed_disc_moves;
+ mod a_flat_ring_stands_from_its_axis_by_its_bores_radius;
+ #[path = "a_flipped_shallow_dimple.rs"]
+ mod a_flipped_shallow_dimple;
++#[path = "/tmp/claude-0/s/229924427431/scratchpad/t3-review/probe_bodies.rs"]
++mod probe_bodies;
+ #[path = "a_fold_that_is_cut_is_refused_at_rest.rs"]
+ mod a_fold_that_is_cut_is_refused_at_rest;
+ #[path = "a_form_names_the_zero_it_was_chosen_on.rs"]
+diff --git a/crates/topo/src/edge_wedge.rs b/crates/topo/src/edge_wedge.rs
+index 975a455cc83..7328976eb7e 100644
+--- a/crates/topo/src/edge_wedge.rs
++++ b/crates/topo/src/edge_wedge.rs
+@@ -412,6 +412,7 @@ pub(crate) fn edge_turn_beside<T: crate::props::AtRestPolicy>(
+     reach: geom_brep::ReachBounds<'_, T>,
+     band: Band,
+ ) -> Option<geom_brep::Convexity> {
++    let end = if crate::t3_mut("wrongturnend") { match end { geom_brep::EdgeEnd::Start => geom_brep::EdgeEnd::Finish, geom_brep::EdgeEnd::Finish => geom_brep::EdgeEnd::Start } } else { end };
+     walk_of(body, edge, band, is_arc_rim)?
+         .walk
+         .turn_beside(end, reach, band)
+@@ -444,6 +445,7 @@ pub(crate) fn edge_end_stands<T: crate::props::AtRestPolicy>(
+     reach: geom_brep::ReachBounds<'_, T>,
+     band: Band,
+ ) -> Option<Result<geom_brep::ChangeKind, geom_brep::WedgeEscalation>> {
++    let end = if crate::t3_mut("wrongend") { match end { geom_brep::EdgeEnd::Start => geom_brep::EdgeEnd::Finish, geom_brep::EdgeEnd::Finish => geom_brep::EdgeEnd::Start } } else { end };
+     walk_of(body, edge, band, is_arc_rim)?
+         .walk
+         .stands_at(end, reach, band)
+diff --git a/crates/topo/src/lib.rs b/crates/topo/src/lib.rs
+index 29b951dbc35..61932790519 100644
+--- a/crates/topo/src/lib.rs
++++ b/crates/topo/src/lib.rs
+@@ -1981,6 +1981,11 @@ pub use rest_facts::{
+ mod crease_run;
+ mod wedge_reach;
+ pub use crease_run::{EdgeRun, PartingRefusal, PartingStopped, RunTurn};
++#[doc(hidden)]
++#[must_use]
++pub fn t3_mut(name: &str) -> bool {
++    std::env::var("T3_MUT").is_ok_and(|v| v.split(',').any(|m| m == name))
++}
+ pub use wedge_reach::{WedgeReach, edge_faces, edge_wedge_reach, wedge_reach};
+ pub(crate) mod plane_side;
+ pub(crate) mod union_find;
+diff --git a/crates/topo/src/validate.rs b/crates/topo/src/validate.rs
+index e9d23312834..45b2c1d08fa 100644
+--- a/crates/topo/src/validate.rs
++++ b/crates/topo/src/validate.rs
+@@ -10419,7 +10419,8 @@ pub(crate) fn tier3_local_checks_marked<
+         // its end that the class was not read through. A fold that is decided
+         // there refuses, and nothing else is said of it.
+         if let EdgeAtRest::Read(geom_brep::WedgeVerdict::InBand(escalation)) = at_rest
+-            && escalation.rung() == geom_brep::WedgeRung::Span
++            && !crate::t3_mut("noedge")
++            && (crate::t3_mut("anyrung") || escalation.rung() == geom_brep::WedgeRung::Span)
+             && let Some(kind) = crate::edge_wedge::edge_folds(body, edge_key, reach, band)
+         {
+             errors.push(ValidationError::EdgeTurnFolds {
+@@ -11022,7 +11023,7 @@ pub(crate) fn tier3_local_checks_marked<
+     // singular points of their faces. Gated on checks 1 to 6, as check 7 is:
+     // that a corner closes where it turns rests on the faces' charts and on
+     // the edges' lying on their faces.
+-    if errors.is_empty() {
++    if (errors.is_empty() || crate::t3_mut("nogate")) && !crate::t3_mut("novertex") {
+         errors.extend(turned_vertex_errors(body, facts, &reaches, band));
+     }
+ 
+@@ -11492,13 +11493,14 @@ fn turned_vertex_errors<T: crate::props::AtRestPolicy>(
+             .get_face(face)
+             .and_then(|f| body.get_surface(f.surface).ok())
+             .is_some_and(|surface| matches!(surface, Surface::Sphere { .. }));
+-        !sphere && facts.singular(face).contains(&vertex)
++        !crate::t3_mut("nonormal") && !sphere && facts.singular(face).contains(&vertex)
+     };
+     // An edge that check 4 gave no class still turns one way beside its end.
+     let turn = |end: (EdgeKey, EdgeEnd)| match facts.class(end.0) {
+         Some(crate::EdgeClass::Crease(turn)) => Some(turn),
+-        Some(_) => None,
+-        None => {
++        Some(_) if !crate::t3_mut("askopen") => None,
++        None if crate::t3_mut("noclassless") => None,
++        _ => {
+             let reach = reaches.get(end.0)?.bounds();
+             crate::edge_wedge::edge_turn_beside(body, end, reach, band)
+         }
+@@ -11518,12 +11520,19 @@ fn turned_vertex_errors<T: crate::props::AtRestPolicy>(
+             continue;
+         }
+         let turns = [one, other].map(turn);
+-        if turns.contains(&None) || turns[0] == turns[1] {
++        if std::env::var_os("T3_TELL").is_some() {
++            eprintln!("T3 vertex {vertex:?} edges {edges:?} classes {:?} turns {turns:?} stands {:?}", edges.map(|e| facts.class(e)), [one, other].map(|end| crate::edge_wedge::edge_end_stands(body, end, reaches.get(end.0)?.bounds(), band)));
++        }
++        if (turns.contains(&None) || turns[0] == turns[1]) && !crate::t3_mut("anyturn") {
+             continue;
+         }
+-        let finding = [one, other].into_iter().find_map(|end| {
++        let finding = [one, other].into_iter().take(if crate::t3_mut("oneend") { 1 } else { 2 }).find_map(|end| {
+             let reach = reaches.get(end.0)?.bounds();
+             match crate::edge_wedge::edge_end_stands(body, end, reach, band)? {
++                Ok(ChangeKind::Fold) if crate::t3_mut("flatfold") => None,
++                Ok(ChangeKind::Flat) if crate::t3_mut("flatfold") => Some(ValidationError::TurnFolds { vertex, edges, kind: ChangeKind::Fold }),
++                Err(_) if crate::t3_mut("undecidedpasses") => None,
++                Ok(ChangeKind::Pinch) if crate::t3_mut("pinchpasses") => None,
+                 Ok(ChangeKind::Flat) => None,
+                 Ok(kind @ (ChangeKind::Fold | ChangeKind::Pinch)) => {
+                     Some(ValidationError::TurnFolds {
