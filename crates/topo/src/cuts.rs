@@ -1142,9 +1142,9 @@ pub(crate) fn move_past_cuts<T: Decide + crate::props::AtRestPolicy>(
     loop {
         let new = |cut: &EdgeKey| !lines.iter().chain(&spent).any(|line| line.holds(*cut));
         let line = match cut.filter(new) {
-            // question-mark: not-a-search — the one line that this refusal is about.
             Some(cut) => {
                 let carried = |chart, line: &Line<T>, at| carried(body, chart, line, at);
+                // question-mark: not-a-search — the one line that this refusal is about.
                 CutLine::through(body, cut, carried, band)?
             }
             None => None,
