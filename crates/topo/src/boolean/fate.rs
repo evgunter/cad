@@ -1270,8 +1270,17 @@ fn trim_at(at: super::CurvedPlacement) -> Result<Option<super::FaceContainment>,
 ///
 /// A piece that passes `p` more than once names one vertex there. The others are
 /// `copies` of one that is named, and are given with it.
+///
+/// *Not yet*: a spline piece that the join divided. Its new edges have no chart
+/// image, and its trim is not read without them
+/// (`work/sectarms/a-fate-cut-that-ends-inside-a-divided-spline-face-refuses.md`).
+///
+/// # Errors
+///
+/// [`BooleanError::CurvedBooleanUnsupported`] at a piece whose trim places no
+/// point there, and what the containment door refuses.
 fn lies<T: geom_brep::ScalarLanes>(
-    body: &Body<T>,
+    (body, operand): (&Body<T>, Operand),
     root: FaceKey,
     (divisions, copies): (&FaceDivisions, &NullCopies),
     p: Point3<T>,
@@ -1287,8 +1296,15 @@ fn lies<T: geom_brep::ScalarLanes>(
         let end = crate::held::Held::settled(p);
         let (at, ..) =
             crate::contain::placement_on_carrier(body, f, end, band).map_err(unplaced)?;
-        let at = trim_at(at)?.ok_or(BooleanError::ClassificationInvariant {
-            what: "a fate cut's end lies in a curved face its chart cannot place it in",
+        let at = trim_at(at)?.ok_or_else(|| match body.proven_face(f).surface() {
+            Ok(surface) => BooleanError::CurvedBooleanUnsupported {
+                operand,
+                face: f,
+                kind: surface.kind(),
+            },
+            Err(_) => BooleanError::ClassificationInvariant {
+                what: "a fate cut's end is asked of a face with no surface",
+            },
         })?;
         match at {
             super::FaceContainment::In => inside.push(f),
@@ -2578,7 +2594,13 @@ fn settle<T: Decide + crate::props::AtRestPolicy>(
         // no record pairs with this one) the chord ends there, its corner
         // read by its direction (`places`); inside an edge of it, at a vertex
         // that breaks the edge; inside one piece, at a lone vertex.
-        let sides = match lies(body, root, (div_d, &copies[dropped.index()]), p, band)? {
+        let sides = match lies(
+            (body, dropped),
+            root,
+            (div_d, &copies[dropped.index()]),
+            p,
+            band,
+        )? {
             Lies::Inside(face) => {
                 lone.push((place, face, p));
                 continue;
@@ -2959,7 +2981,7 @@ fn substituted<T: Decide + crate::props::AtRestPolicy>(
                             .and_then(|v| body.get_point(v.point))
                             .copied()
                             .ok_or_else(|| desync("a piercing vertex has no point"))?;
-                        match lies(kept_body, root, (div_k, ours), p, band)? {
+                        match lies((kept_body, fc.holder), root, (div_k, ours), p, band)? {
                             Lies::Inside(one) => one,
                             Lies::AtCorners(corners) => piece_holding(
                                 (kept_body, fc.holder),
@@ -3636,7 +3658,13 @@ mod held_in_band_rows {
         for (p, home) in points.into_iter().zip(homes) {
             // The rings' own vertices are not what places a cut's end.
             let p = Point3::new(p.x + 0.1, p.y + 0.1, p.z);
-            let at = lies(&body, top, (&divisions, &NullCopies::default()), p, band);
+            let at = lies(
+                (&body, Operand::A),
+                top,
+                (&divisions, &NullCopies::default()),
+                p,
+                band,
+            );
             assert!(matches!(at, Ok(Lies::Inside(f)) if f == home), "at {p:?}");
         }
     }

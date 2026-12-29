@@ -2,9 +2,10 @@
 id: the-uncut-shell-witness-reads-no-curved-face-interior
 kind: issue
 title: The uncut-shell witness reads no curved face's interior, so a shell whose vertices and edges all lie on the other boundary and whose other faces are curved refuses ShellWitnessExhausted
-status: open
+status: closed
 opened: 2026-10-01
-priority: P3
+closed: 2026-12-28
+priority: P1
 cost: M
 ---
 
@@ -224,3 +225,33 @@ that caller is a face that leaves it tangent, which has a row and a document
 of its own
 (`work/nearcopy/a-shell-that-leaves-the-other-boundary-tangent-to-it-refuses-coincident-shell.md`),
 and a spline face, whose normal no point of its edge gives.
+
+## Closed 2026-12-28: a fourth rung reads a point inside a spline face
+
+`crates/topo/src/stands.rs` (`spline_offer`), asked last by both callers: the
+first point of the face's chart grid that its trim holds. Mid-operation a
+face's new edges have no chart image yet, so the trim is then read on a copy
+of the body with those images filled in.
+
+A whole shell is asked after its lines (`beside_edges`), a section loop's
+regions after the seam (`seam_germ_side`). There the point is not taken where
+it puts both loops on one side: a point of a region's inside may lie past a
+section loop that the join left uncut.
+
+A trim or a probe that refuses is left unread and is not one of the witnesses
+the reading counts, so the rung can only add a side.
+
+What it answers that nothing did is a notched loft and its piece: their
+difference and meet, and the sides their union reads
+(`crates/sweep/tests/a_spline_face_shows_its_inside.rs`).
+
+**Splines only.** A prototype offered a point of every curved kind, stepped
+inward from the face's edges and moved onto its carrier. Over topo's library
+tests and sweep's, at ε 1e-9, no such point named a side: every one that was
+asked lay on the other body too (a cone, a cylinder or a sphere against its
+copy). Those kinds give a normal at a point of an edge, so the lines and the
+seam have read them by then. What that leaves is a face of such a kind that
+leaves the other boundary tangent to it. No drawn body is known to reach that:
+in the grooved plate of
+`work/nearcopy/a-shell-that-leaves-the-other-boundary-tangent-to-it-refuses-coincident-shell.md`
+the face off the boundary is a flat one that lies on it in part.

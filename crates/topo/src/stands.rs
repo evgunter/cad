@@ -35,7 +35,13 @@
 //!    midpoint of two of the face's vertices, then the midpoint of a
 //!    line run inward from an edge's midpoint to a carrier it meets
 //!    ([`across_edges`]) — that [`point_in_face`] certifies strictly
-//!    inside the face.
+//!    inside the face;
+//! 4. one point of each spline face's relative interior: the first of a
+//!    grid over its chart that its trim holds ([`spline_offer`]). A face of
+//!    another curved kind offers none: its normal is read at a point of its
+//!    edge, so the readers that ask this rung read it beside its edges first
+//!    (`boolean::shell_witness`, `beside_edges`; `boolean::join`,
+//!    `seam_germ_side`), and a spline face's is not.
 //!
 //! The probe is the caller's ([`ladder`]): it reads one witness against
 //! whatever the question is about, and answers a side, [`Witness::On`]
@@ -53,9 +59,17 @@
 //!
 //! A block inside another, flush on four walls, reaches the third rung:
 //! its vertices and edges all lie on the other boundary, and the interior
-//! of each end face does not. Curved faces offer no interior witness, so
-//! a complex every point of which on a planar face, an edge or a vertex
-//! lies on another surface reads nothing.
+//! of each end face does not. A piece cut from
+//! the wall of a loft, against what the cut left, reaches the fourth: each
+//! of its other faces and all its edges lie on that body, and the inside of
+//! the spline face it took does not.
+//!
+//! The fourth rung is read where no other answers, and it can only add a
+//! side. A refusal about one of its points is not one of the [`Tally`]'s: a
+//! complex whose every other witness lies on the probed surface is still
+//! that. It leaves the face unread, as a search that found no point does,
+//! which a reader that asks its ladder as one question says on its record
+//! ([`Route::Dropped`]).
 
 use geom_core::UnitVec3;
 use geom_core::k_stats::{
@@ -255,30 +269,49 @@ pub(crate) enum Left {
 }
 
 /// One rung of the witness ladder: a cell whose witness is read.
+#[derive(Clone, Copy)]
 enum Cell {
     Vertex(HalfEdgeKey),
     Edge(HalfEdgeKey),
+    /// A planar face; a curved one offers nothing here.
     Face(FaceKey),
+    /// A face on a spline; any other offers nothing here.
+    Spline(FaceKey),
 }
 
 impl Cell {
     /// Its rung in the ladder's ascending dimension (module docs): a
-    /// vertex before an edge before a face.
+    /// vertex before an edge before a face, and a planar face before a
+    /// spline one.
     fn rung(&self) -> usize {
         match self {
             Self::Vertex(_) => 0,
             Self::Edge(_) => 1,
             Self::Face(_) => 2,
+            Self::Spline(_) => 3,
         }
     }
 }
 
-/// The cells of the complex `faces` in ladder order (module docs), and
-/// the reader of each cell's witness: none for a cell already read.
+/// Which rungs of the ladder a reader climbs (module docs).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Rungs {
+    /// Every rung.
+    All,
+    /// The first three, with no point inside a spline face: for a reader
+    /// that has another reading to try ahead of the fourth.
+    BelowSpline,
+    /// The fourth alone, by that reader, where nothing else answered.
+    SplineAlone,
+}
+
+/// The cells of the complex `faces` on `rungs` in ladder order (module
+/// docs), and the reader of each cell's witness: none for a cell already read.
 #[allow(clippy::type_complexity)]
-fn cells<'a, T: geom_brep::ScalarLanes>(
+fn cells<'a, T: crate::props::AtRestPolicy>(
     body: &'a Body<T>,
     faces: &'a [FaceKey],
+    rungs: Rungs,
     band: Band,
 ) -> Result<
     (
@@ -296,6 +329,7 @@ fn cells<'a, T: geom_brep::ScalarLanes>(
     let half = move |he: HalfEdgeKey| proven(&body.half_edges, he, EntityId::HalfEdge);
     let mut seen_vertex: SecondaryMap<VertexKey, ()> = SecondaryMap::new();
     let mut seen_edge: SecondaryMap<EdgeKey, ()> = SecondaryMap::new();
+    let mut completed = None;
     let witness = move |cell: Cell| -> Result<Offered<T>, LadderRefusal> {
         let at = match cell {
             Cell::Vertex(he) => {
@@ -310,6 +344,9 @@ fn cells<'a, T: geom_brep::ScalarLanes>(
                 curve.map(|curve| curve.mid_point())
             }
             Cell::Face(face) => return planar_interior_point(body, face, band),
+            Cell::Spline(face) => {
+                return Ok(spline_offer(body, face, (faces, &mut completed), band));
+            }
         };
         Ok(Offered {
             at,
@@ -319,6 +356,12 @@ fn cells<'a, T: geom_brep::ScalarLanes>(
     let cells = (halves.iter().map(|&he| Cell::Vertex(he)))
         .chain(halves.iter().map(|&he| Cell::Edge(he)))
         .chain(faces.iter().map(|&f| Cell::Face(f)))
+        .chain(faces.iter().map(|&f| Cell::Spline(f)))
+        .filter(|cell| match rungs {
+            Rungs::All => true,
+            Rungs::BelowSpline => !matches!(cell, Cell::Spline(_)),
+            Rungs::SplineAlone => matches!(cell, Cell::Spline(_)),
+        })
         .collect();
     Ok((cells, witness))
 }
@@ -370,7 +413,7 @@ pub(crate) enum Route {
 }
 
 /// **The witness ladder** over the cell complex `faces` of `body`
-/// (module docs): each witness is handed to `probe`, and the first
+/// (module docs), climbed over `rungs`: each witness is handed to `probe`, and the first
 /// decisive one is the reading. It is the ladder
 /// ([`climb_evidence`]) whose answer is a side, and which a refusal that
 /// propagates aborts ([`Rung::Aborts`]). One decisive witness names
@@ -400,14 +443,14 @@ pub(crate) enum Route {
 /// `probe`'s refusal, verbatim; the ladder's own ([`LadderRefusal`])
 /// where the complex does not walk or a face's interior candidate
 /// refuses other than in band.
-pub(crate) fn ladder<T: geom_brep::ScalarLanes, S, E: From<LadderRefusal>>(
+pub(crate) fn ladder<T: crate::props::AtRestPolicy, S, E: From<LadderRefusal>>(
     body: &Body<T>,
     faces: &[FaceKey],
-    route: Route,
+    (rungs, route): (Rungs, Route),
     band: Band,
     probe: impl FnMut(Point3<T>) -> Result<Witness<S>, E>,
 ) -> Result<Reading<S>, E> {
-    let (cells, witness) = cells(body, faces, band).map_err(E::from)?;
+    let (cells, witness) = cells(body, faces, rungs, band).map_err(E::from)?;
     climb_cells(cells, witness, route, probe)
 }
 
@@ -444,6 +487,11 @@ fn climb_cells<T: Decide, S, E: From<LadderRefusal>>(
         }
         k_stats::splice(read);
         match rung {
+            // A spline face's point only adds a side (module docs).
+            Rung::Blocked(_) | Rung::InBand(_) if matches!(cell, Cell::Spline(_)) => {
+                unread |= route == Route::Dropped;
+                Rung::Unsettled(None)
+            }
             // `None`: no witness was refused, so whatever the search left ranks
             // after one that was.
             Rung::Passes if left != Left::Nothing => {
@@ -520,14 +568,14 @@ pub(crate) enum Agreed<S> {
 ///
 /// As [`ladder`]: a refusal about the complex or the probed surface
 /// stops the reading.
-pub(crate) fn ladder_agreeing<T: geom_brep::ScalarLanes, S, E: From<LadderRefusal>>(
+pub(crate) fn ladder_agreeing<T: crate::props::AtRestPolicy, S, E: From<LadderRefusal>>(
     body: &Body<T>,
     faces: &[FaceKey],
     band: Band,
     probe: impl FnMut(Point3<T>) -> Result<Witness<S>, E>,
     agree: impl Fn(&S, &S) -> bool,
 ) -> Result<Agreed<S>, E> {
-    let (cells, witness) = cells(body, faces, band).map_err(E::from)?;
+    let (cells, witness) = cells(body, faces, Rungs::All, band).map_err(E::from)?;
     agree_cells(cells, witness, probe, agree)
 }
 
@@ -558,7 +606,7 @@ fn agree_cells<T: Decide, S, E: From<LadderRefusal>>(
     // valid body from probing every edge midpoint and face interior once its
     // vertices agree. Over a box it is read too where one witness left this
     // rung open, which is on the record and splits the leaf.
-    let mut by_rung: [Vec<Cell>; 3] = [Vec::new(), Vec::new(), Vec::new()];
+    let mut by_rung: [Vec<Cell>; 4] = [const { Vec::new() }; 4];
     for cell in cells {
         by_rung[cell.rung()].push(cell);
     }
@@ -621,6 +669,52 @@ pub(crate) fn planar_interior_point<T: geom_brep::ScalarLanes>(
             left: Left::Nothing,
         }),
     }
+}
+
+/// **A point certified strictly inside `face`, where `face` is on a spline**
+/// (module docs, rung 4): the first of a grid over its chart that its trim
+/// holds ([`crate::spline_region::point_inside`]). No point for any other
+/// face, nor for one narrower than the grid finds: that search is left open
+/// ([`Left::Unshown`]), and a caller reads it as no claim. *Not yet*: a point
+/// of every face
+/// (`work/sectarms/a-spline-face-narrower-than-its-charts-grid-shows-no-point-of-its-inside.md`).
+///
+/// **In the middle of an operation a spline face may hold edges with no
+/// chart image yet**, and its trim is not read without them. It is then
+/// read on a copy of the body with the images of the complex's spline
+/// `faces` filled in, taken once for all of them, in `completed`
+/// ([`crate::pcurves::completed_copy`]). A trim that is not read there either
+/// leaves the search open and no more: this rung only adds a side.
+fn spline_offer<T: crate::props::AtRestPolicy>(
+    body: &Body<T>,
+    face: FaceKey,
+    (faces, completed): (&[FaceKey], &mut Option<Body<T>>),
+    band: Band,
+) -> Offered<T> {
+    let on_spline = |&f: &FaceKey| {
+        let surface = body.face(f).and_then(|view| view.surface().ok());
+        surface.is_some_and(|s| s.spline_chart().is_some())
+    };
+    if !on_spline(&face) {
+        return Offered {
+            at: None,
+            left: Left::Nothing,
+        };
+    }
+    let inside = |body: &Body<T>| crate::spline_region::point_inside(body, face, band);
+    let found = inside(body).or_else(|| {
+        inside(completed.get_or_insert_with(|| {
+            let splines: Vec<FaceKey> = faces.iter().copied().filter(on_spline).collect();
+            crate::pcurves::completed_copy(body, &splines, band)
+        }))
+    });
+    let (at, open) = found.unwrap_or((None, true));
+    let left = if open || at.is_none() {
+        Left::Unshown
+    } else {
+        Left::Nothing
+    };
+    Offered { at, left }
 }
 
 /// The first candidate strictly inside planar `face` (module docs,
@@ -1026,7 +1120,13 @@ pub(crate) fn witness_insides<T: Decide + crate::props::AtRestPolicy>(
     let sel = &reads[i].sel;
     let probe = |q| insides_at(i, reads, may_enclose, q, band, tol);
     // Not one question: its caller's record holds each reading.
-    match ladder(sel.body(), sel.faces(), Route::Kept, band, probe) {
+    match ladder(
+        sel.body(),
+        sel.faces(),
+        (Rungs::All, Route::Kept),
+        band,
+        probe,
+    ) {
         Ok(Reading::Side(inside)) => Insides::Read(inside),
         Ok(Reading::Undecided(t)) => t.kept.refusal().map_or(Insides::Touching, Insides::Refused),
         Err(e) => Insides::Refused(e),
@@ -1327,7 +1427,7 @@ mod rung_three_rows {
         // Every vertex and edge middle stands on the probed surface.
         let read = |route: Route, faces: &[FaceKey]| {
             let log = geom_core::k_stats::Bracket::open();
-            let read = ladder(&body, faces, route, band, |q: Point3<f64>| {
+            let read = ladder(&body, faces, (Rungs::All, route), band, |q: Point3<f64>| {
                 let on = [0.0, 0.25, 0.5].contains(&q.z);
                 Ok::<_, PointInSolidError>(if on { Witness::On } else { Witness::Side(()) })
             });
@@ -1345,6 +1445,99 @@ mod rung_three_rows {
             "no witness of the strip was refused: {alone:?}"
         );
         assert!(open > 0, "the strip's search is open");
+    }
+
+    /// **A spline face offers a point of its own inside**: on its net, and
+    /// past the band from its edges. A flat face offers none here, being rung
+    /// 3's, and a cylinder's wall none, being read beside its edges.
+    #[test]
+    fn a_spline_face_offers_a_point_of_its_own_inside() {
+        let tol = Tol::witness();
+        let band = Band::linear(tol).unwrap();
+        let offered = |body: &Body<f64>, face| {
+            let offered = spline_offer(body, face, (&[face], &mut None), band);
+            assert!(offered.left == Left::Nothing);
+            offered.at
+        };
+        let net = crate::test_support_fixtures::dome();
+        let (body, top) = crate::test_support_fixtures::cube_topped_at(net.clone(), tol);
+        let q = offered(&body, top).expect("a point of the top");
+        let inside = |c: f64| band.escalate() < c && c < 1.0 - band.escalate();
+        assert!(inside(q.x) && inside(q.y), "{q:?} is not over the cube");
+        let on_net = (net.eval(q.x, q.y) - q).norm();
+        assert!(on_net < 1e-12, "{q:?} is {on_net} off the net");
+        let flat = body.faces().map(|(f, _)| f).find(|&f| f != top).unwrap();
+        assert!(offered(&body, flat).is_none());
+        let mut body = Body::<f64>::new();
+        let (wall, _) = crate::test_support_fixtures::unit_cyl_sheet(
+            &mut body,
+            None,
+            (1.0, 2.0),
+            (0.0, 1.0),
+            geom_brep::FaceSense::ALONG,
+            tol,
+        );
+        assert!(offered(&body, wall).is_none());
+    }
+
+    /// **A spline face's point is read last, and only adds a side.** A cube
+    /// with a domed top against a probe that every edge of its top and of one
+    /// wall lies on: with that wall's inside off the probe the top is never
+    /// asked; with it on, the top names the side; and where the top's point
+    /// too is on it, or is refused, the complex has no side and no refusal to
+    /// name, the refused one left on the record as unread.
+    ///
+    /// Red where spline faces are read ahead of planar ones, and where a
+    /// refused point of one is kept as a witness refused.
+    #[test]
+    fn a_spline_faces_point_is_read_last_and_only_adds_a_side() {
+        let tol = Tol::witness();
+        let band = Band::linear(tol).unwrap();
+        let net = crate::test_support_fixtures::dome();
+        let (body, top) = crate::test_support_fixtures::cube_topped_at(net, tol);
+        let front = |&f: &FaceKey| face_plane(&body, f).is_some_and(|p| p.normal.y < -0.5);
+        let wall = body.faces().map(|(f, _)| f).find(front).unwrap();
+        let inner = |c: f64| 1e-3 < c && c < 1.0 - 1e-3;
+        let read = |wall_says: fn() -> Witness<char>, top_says: fn() -> Witness<char>| {
+            let log = geom_core::k_stats::Bracket::open();
+            let mut asked = 0;
+            let read = ladder(
+                &body,
+                &[top, wall],
+                (Rungs::All, Route::Dropped),
+                band,
+                |q| {
+                    Ok::<_, PointInSolidError>(if inner(q.x) && inner(q.y) {
+                        asked += 1;
+                        top_says()
+                    } else if inner(q.x) && inner(q.z) {
+                        wall_says()
+                    } else {
+                        Witness::On
+                    })
+                },
+            );
+            let unread = left_unread(&log.finish());
+            (read.unwrap(), asked, unread)
+        };
+        let on = || Witness::On;
+        let (said, asked, _) = read(|| Witness::Side('w'), || Witness::Side('t'));
+        assert!(matches!(said, Reading::Side('w')) && asked == 0, "{said:?}");
+        let (said, asked, unread) = read(on, || Witness::Side('t'));
+        assert!(matches!(said, Reading::Side('t')) && asked == 1, "{said:?}");
+        assert!(!unread);
+        let none =
+            |said: &Reading<char>| matches!(said, Reading::Undecided(t) if t.kept.is_empty());
+        let (said, asked, unread) = read(on, on);
+        assert!(none(&said) && asked == 1 && !unread, "{said:?}");
+        let refused: [fn() -> Witness<char>; 2] = [
+            || Witness::InBand(PointInSolidError::RayExhausted),
+            || Witness::Blocked(PointInSolidError::VolumeUncertified),
+        ];
+        for refused in refused {
+            let (said, asked, unread) = read(on, refused);
+            assert!(none(&said) && asked == 1 && unread, "{said:?}");
+        }
     }
 
     /// Whether a record holds a search's candidate left unread.

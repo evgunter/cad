@@ -1,12 +1,14 @@
 //! **What an uncut cell complex is to the other operand** — a set of
 //! faces of one operand that the other operand's boundary does not
-//! cut. Two answers come from three sources, and they are asked in order:
+//! cut. Two answers come from these sources, and they are asked in order:
 //!
 //! 1. **a side**, In or Out, from the complex's own points
 //!    (the cell-dimension witness ladder, [`complex_side`]);
-//! 2. for a whole shell of which no point finds one, **a side** from the
-//!    lines along which it can leave the other boundary ([`beside_edges`]);
-//! 3. for one of which no line does either ([`Against::NoSide`]),
+//! 2. for a whole shell of which no corner, edge middle or point inside a
+//!    flat face finds one, **a side** from the lines along which it can
+//!    leave the other boundary ([`beside_edges`]), and where no line does,
+//!    from a point inside a spline face;
+//! 3. for one of which none does either ([`Against::NoSide`]),
 //!    **`On`** — the shell lies on a shell of
 //!    the other operand — from the coincidences the reduction settled
 //!    ([`on_verdict`], [`check_mutual`]).
@@ -37,7 +39,9 @@
 //! refusal is raised only once the body is built and gated
 //! (`ops::Joined::Connected`'s `interior_loops`). So a side read here of a
 //! complex that such a loop crosses may be wrong, and the operation then
-//! refuses: no result rests on it.
+//! refuses: no result rests on it. A wrong role would first stop the zip as a
+//! kernel fault, so where the guard refused, a role is read off no point that
+//! a loop may part from its seam (`join::UncutLoops`).
 //!
 //! # The side: the witness ladder
 //!
@@ -64,14 +68,17 @@
 //! the other solid's faces that rest on the shell's, and the shell's own.
 //! From such a line the face runs into the other solid's material or out of
 //! it, and no point is chosen inside a face, so a box reads what its members
-//! do. **Two lines that read two sides refuse**, both named
+//! do. That is why the lines go ahead of the ladder's fourth rung, a point
+//! chosen inside a spline face. **Two lines that read two sides refuse**, both named
 //! ([`ShellOpen::Parted`]): with no crossing found between them, what tells
 //! them apart is below what a crossing is read at. No drawn body reaches it.
 //!
-//! *Not yet*: a face that leaves the other boundary tangent to it
-//! (`work/nearcopy/a-shell-that-leaves-the-other-boundary-tangent-to-it-refuses-coincident-shell.md`),
-//! or a spline face, whose normal no point of its edge gives
-//! (`work/cleavetail/the-uncut-shell-witness-reads-no-curved-face-interior.md`).
+//! No line reads a face that leaves the other boundary tangent to it, nor a
+//! spline face, whose normal no point of its edge gives. What sides those is
+//! a point of the inside: a flat face's, ahead of the lines, or a spline
+//! one's, after them. *Not yet*: a face of another curved kind that leaves
+//! the boundary tangent to it
+//! (`work/nearcopy/a-shell-that-leaves-the-other-boundary-tangent-to-it-refuses-coincident-shell.md`).
 //!
 //! When no witness decides, the first face a witness could not be read
 //! against is the refusal, as a ray walk ranks the limit that blocked a
@@ -110,14 +117,12 @@
 //! taken for one that covers
 //! (`work/nearcopy/a-pair-of-spline-faces-that-only-touch-is-taken-for-one-that-covers.md`).
 //!
-//! A shell whose faces off the other boundary are all curved reaches
-//! the `On` question too, since the ladder takes an interior witness on
-//! a planar face only: on a curved face its witnesses are the face's
-//! vertices and its edges' midpoints. Such a shell reads `On` where each
-//! of its faces is settled one carrier with a face of the other (by the
-//! glue door's margin, a declaration or the recipe) and every one of
-//! those witnesses lies on the other's boundary. Two faces on one
-//! carrier whose patches differ read `On` only where their edges
+//! A shell may reach the `On` question with a face off the other
+//! boundary: one that offers no point of its inside, or whose one could
+//! not be read ([`crate::stands`], rungs 3 and 4). Such a shell reads `On`
+//! where each of its faces is settled one carrier with a face of the other
+//! (by the glue door's margin, a declaration or the recipe). Two faces on
+//! one carrier whose patches differ read `On` only where their edges
 //! coincide as well; where an edge of one leaves the other solid's
 //! boundary, its midpoint sides the shell. Any other such shell refuses
 //! typed.
@@ -140,7 +145,7 @@ use crate::face_boxes::Indexed;
 use crate::solid_contain::{
     PointInSolidError, SolidContainment, SolidFaces, point_in_solid_faces, point_in_solid_of,
 };
-use crate::stands::{LadderRefusal, Reading, Route, Strict, Witness, ladder};
+use crate::stands::{LadderRefusal, Reading, Route, Rungs, Strict, Witness, ladder};
 use geom_core::ladder::{Climb, Ranked, Refusal, climb_agreeing};
 
 geom_core::decisions! {
@@ -167,10 +172,11 @@ pub(super) enum Against {
     /// the boundary by, reads it.
     Off(Strict),
     /// No witness found a side, and none was refused. Each point the
-    /// complex offers lies on the boundary; it may offer none (a closed
-    /// curved face), or a face of it none (a curved one, or a flat one where
-    /// no point tried is certified in it: [`crate::stands`]). A point tried
-    /// and left undecided is said beside the answer ([`complex_side`]). So it
+    /// complex offers lies on the boundary; a face of it may offer none of
+    /// its inside, where no point tried is certified in it
+    /// ([`crate::stands`]). A point tried and left undecided, or a spline
+    /// face's that was refused, is said beside the answer
+    /// ([`complex_side`]). So it
     /// is no claim that the complex lies on the boundary: a caller that needs
     /// that asks it ([`on_verdict`]).
     NoSide,
@@ -199,10 +205,10 @@ impl From<LadderRefusal> for BooleanError {
 }
 
 /// What the cell complex `faces` of `body` is to `other`'s boundary, read
-/// off its first decisive witness ([`crate::stands::ladder`]), and where none
-/// decides off the lines it can leave that boundary by ([`beside_edges`]).
-/// Those are asked of a whole shell, which `settled` hands in with its key:
-/// where it is `None`, no line is.
+/// off its first decisive witness ([`crate::stands::ladder`]). Where none
+/// decides, a whole shell is asked beside the lines it can leave that
+/// boundary by ([`beside_edges`]), and then for a point inside a spline face
+/// ([`Asked`]).
 ///
 /// **The premise is the caller's**: the complex crosses no part of the
 /// boundary. Each caller says at its call what proves it, or what refuses
@@ -234,8 +240,8 @@ impl From<LadderRefusal> for BooleanError {
 pub(super) fn complex_side<T: Decide + crate::props::AtRestPolicy>(
     body: &Body<T>,
     faces: &[FaceKey],
+    asked: Asked<'_, T>,
     (other, other_operand): (&Indexed<'_, T>, Operand),
-    settled: Option<(ShellKey, Settled<'_, T>)>,
     band: Band,
     tol: Tol,
 ) -> Result<Against, BooleanError> {
@@ -253,7 +259,14 @@ pub(super) fn complex_side<T: Decide + crate::props::AtRestPolicy>(
         })
     };
     let read = k_stats::asked_bare(ShellWitnessRead::Side, || {
-        let t = match ladder(body, faces, Route::Dropped, band, probe).map_err(Unsided::Refused)? {
+        let climb = |rungs| {
+            ladder(body, faces, (rungs, Route::Dropped), band, probe).map_err(Unsided::Refused)
+        };
+        let rungs = match asked {
+            Asked::Region(rungs) => rungs,
+            Asked::Shell(..) => Rungs::BelowSpline,
+        };
+        let t = match climb(rungs)? {
             Reading::Side(side) => return Ok(Said(Some(side))),
             Reading::Undecided(t) => t,
         };
@@ -264,14 +277,17 @@ pub(super) fn complex_side<T: Decide + crate::props::AtRestPolicy>(
                 Err(Unsided::Undecided(t))
             }
         };
-        let Some((shell, settled)) = settled else {
+        let Asked::Shell(shell, settled) = asked else {
             return along(t);
         };
         let beside = beside_edges(body, faces, (other, other_operand), settled, band);
         match beside.map_err(Unsided::Refused)? {
             Beside::Side(side) => Ok(Said(Some(side))),
-            Beside::Along => along(t),
-            Beside::Undecided => Err(Unsided::Undecided(t)),
+            nothing @ (Beside::Along | Beside::Undecided) => match climb(Rungs::SplineAlone)? {
+                Reading::Side(side) => Ok(Said(Some(side))),
+                Reading::Undecided(_) if matches!(nothing, Beside::Along) => along(t),
+                Reading::Undecided(_) => Err(Unsided::Undecided(t)),
+            },
             Beside::Parted(edges) => Err(Unsided::Refused(BooleanError::ShellWitnessExhausted {
                 operand: other_operand.other(),
                 shell,
@@ -287,6 +303,17 @@ pub(super) fn complex_side<T: Decide + crate::props::AtRestPolicy>(
         Err(Unsided::Undecided(t)) => Ok(Against::Undecided(t)),
         Err(Unsided::Refused(e)) => Err(e),
     }
+}
+
+/// Which complex [`complex_side`] is asked of, and so what it reads.
+#[derive(Clone, Copy)]
+pub(super) enum Asked<'a, T: geom_core::Real> {
+    /// A region of a face, on these rungs of the ladder alone: the caller
+    /// has readings of its own between them.
+    Region(Rungs),
+    /// A whole shell, by its key: the ladder's rungs below the spline one,
+    /// then the lines it can leave the boundary by, then the spline one.
+    Shell(ShellKey, Settled<'a, T>),
 }
 
 /// What the reduction settled between a shell's faces and the other
@@ -514,8 +541,8 @@ pub(super) fn shell_verdict<T: Decide + crate::props::AtRestPolicy>(
     let t = match complex_side(
         body,
         faces,
+        Asked::Shell(shell, settled),
         (other, operand.other()),
-        Some((shell, settled)),
         band,
         tol,
     )? {

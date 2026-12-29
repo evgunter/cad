@@ -122,7 +122,7 @@ use std::sync::Arc;
 use super::SphereQuestion;
 use super::finish::setopfinish;
 use super::holdings::Holdings;
-use super::join::bool_connect;
+use super::join::{UncutLoops, bool_connect};
 use super::join_stage::join_stage;
 use super::reduce::PendingRow;
 use super::refusal_routes::AskedReading;
@@ -2521,7 +2521,11 @@ pub(super) fn through_the_join<T: Decide + Bounds + crate::props::AtRestPolicy>(
     // argument — and `red` is a local of this pipeline, so a refusal
     // on the way drops it.
     red.enter_join_surgery();
-    let connected = bool_connect(&mut red, a, b, band, tol).and_then(|mut c| {
+    let uncut = match interior_loops {
+        Ok(()) => UncutLoops::Excluded,
+        Err(_) => UncutLoops::Possible,
+    };
+    let connected = bool_connect(&mut red, a, b, uncut, band, tol).and_then(|mut c| {
         c.fates = super::fate::cut(
             &mut red,
             [&mut c.a_fragments, &mut c.b_fragments],

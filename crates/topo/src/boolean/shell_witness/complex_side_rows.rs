@@ -64,7 +64,16 @@ macro_rules! side {
         let ((body, faces), other) = ($posed, $other);
         drop(building);
         let other = Indexed::fresh(&other, band());
-        match complex_side(&body, &faces, (&other, Operand::B), None, band(), tol).unwrap() {
+        match complex_side(
+            &body,
+            &faces,
+            super::Asked::Region(crate::stands::Rungs::BelowSpline),
+            (&other, Operand::B),
+            band(),
+            tol,
+        )
+        .unwrap()
+        {
             Against::Off(side) => Some(Some(side)),
             Against::NoSide => Some(None),
             Against::Undecided(_) => None,
