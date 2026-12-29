@@ -1447,8 +1447,8 @@ pub(crate) type AssembledMember = (crate::VarId, Arc<NameTable>, Vec<Option<topo
 /// **A `⊔`'s one body, named** (D10 `[operations.operators]`): every
 /// name of each member, keyed by the member's read where `keyed`
 /// ([`super::role::RoleSeg::From`], as a union keys its members), and
-/// for a cut `⊔`'s pieces as their tables spell it
-/// ([`super::cut_piece_view`]),
+/// for the pieces of what a boolean made as their tables spell it
+/// ([`super::on_pieces`]),
 /// re-keyed onto the grafted body through that member's graft bridges
 /// (`members[m].2[i]` is the bridge of the member's body `i`, `None`
 /// where that place is ∅ and its table names nothing). The body row is

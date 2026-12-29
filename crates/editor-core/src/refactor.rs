@@ -185,7 +185,8 @@ use crate::expr::Dimension;
 use crate::formula::Formula;
 use crate::ident::{DocRef, DocumentId};
 use crate::names::{
-    Carry, FaceName, NameRef, ProfileEdgeRef, ProfileVertexRef, RoleSeg, SegRewrite, StableName,
+    Carry, FaceName, NameRef, PieceStep, PieceWay, ProfileEdgeRef, ProfileVertexRef, RoleSeg,
+    SegRewrite, StableName,
 };
 use crate::node::{
     AuthoredNode, InterfaceCrossing, InterfaceRecord, Node, RecipeNodeId, SectionId, StepId,
@@ -2738,6 +2739,10 @@ impl SegRewrite for Remapping<'_> {
             .ok_or(Unmapped::Section(s))?)
     }
 
+    fn instance(&mut self, instance: RecipeNodeId) -> Result<RecipeNodeId, Self::Error> {
+        self.node(instance)
+    }
+
     fn strut(&mut self, s: StrutId) -> Result<StrutId, Self::Error> {
         Ok(self.0.struts.get(&s).copied().ok_or(Unmapped::Strut(s))?)
     }
@@ -2759,10 +2764,12 @@ impl SegRewrite for Remapping<'_> {
 }
 
 /// **What an inline makes of a host's name**: every name that the instance
-/// `gone` marked, at any depth, as the splice spells it (`lands`), and a
+/// `gone` marked, at any depth, as the splice spells it (`lands`), a way that
+/// went in through it as one that goes on in the host (`maps`), and a
 /// read of its copy as the one that takes its place (`reads`). Every other
 /// id is the host's, and stays.
 struct Landing<'a> {
+    maps: NameMaps<'a>,
     lands: &'a dyn Fn(&StableName) -> Result<StableName, RemapError>,
     reads: &'a ReadMap,
     gone: crate::names::PlacedPart,
@@ -2804,6 +2811,23 @@ impl SegRewrite for Landing<'_> {
         Ok(self.reads.get(&r).copied().unwrap_or(r))
     }
 
+    /// What a way goes through past `gone` is the splice's own now.
+    fn way(&mut self, at: RecipeNodeId, way: &[PieceStep]) -> Result<PieceWay, Self::Error> {
+        let (own, part) = way.split_at(crate::names::own_way(way));
+        let on = |step: &PieceStep| match step {
+            PieceStep::Of(read) => PieceStep::Of(self.reads.get(read).copied().unwrap_or(*read)),
+            step @ (PieceStep::Through(_) | PieceStep::Member(_)) => step.clone(),
+        };
+        let own: PieceWay = own.iter().map(on).collect();
+        Ok(match own.split_last() {
+            Some((PieceStep::Through(instance), before)) if *instance == self.gone.instance => {
+                let landed = Remapping(self.maps).way(at, part)?;
+                [before, &landed].concat()
+            }
+            _ => [&own, part].concat(),
+        })
+    }
+
     /// The levels walked are the host's, whose section ids stay.
     fn section(&mut self, s: SectionId) -> Result<SectionId, Self::Error> {
         Ok(s)
@@ -2829,6 +2853,10 @@ struct Crossing<'a> {
     base: &'a dyn Fn(&StableName) -> usize,
     /// A cut name in the part's ids.
     part: &'a dyn Fn(&StableName) -> Result<StableName, SplitError>,
+    /// The steps of a way to a piece that are of the cut, in the part's ids,
+    /// after those before them ([`way_crosses`]); `None` for a way that has
+    /// none.
+    way: &'a dyn Fn(RecipeNodeId, &[PieceStep]) -> Result<Option<(PieceWay, PieceWay)>, SplitError>,
     mark: crate::names::PlacedPart,
 }
 
@@ -2861,6 +2889,18 @@ impl SegRewrite for Crossing<'_> {
         })
     }
 
+    /// A way goes into the new instance's copy where the cut's steps begin.
+    fn way(&mut self, at: RecipeNodeId, way: &[PieceStep]) -> Result<PieceWay, Self::Error> {
+        Ok(match (self.way)(at, way)? {
+            Some((mut kept, part)) => {
+                kept.push(PieceStep::Through(self.mark.instance));
+                kept.extend(part);
+                kept
+            }
+            None => way.to_vec(),
+        })
+    }
+
     fn section(&mut self, s: SectionId) -> Result<SectionId, Self::Error> {
         Ok(s)
     }
@@ -2871,6 +2911,35 @@ impl SegRewrite for Crossing<'_> {
 
     fn index(&mut self, index: VarId) -> Result<VarId, Self::Error> {
         Ok(index)
+    }
+}
+
+/// **Where a way to a piece goes into the cut**: the place of its first step
+/// that is of an operation of `cut` ([`crate::edit::way_steps`]), `None` where
+/// none is. `at` is the kept boolean whose operand the way starts from.
+///
+/// # Errors
+///
+/// Where a kept operation's own step reads the cut, a read that the split
+/// writes afresh, and no map says as what; and where the recipe as it stands
+/// does not say the way, which holds an id of the cut's.
+fn way_crosses(
+    doc: &ProfileDoc,
+    cut: &BTreeSet<RecipeNodeId>,
+    at: RecipeNodeId,
+    way: &[PieceStep],
+) -> Result<Option<usize>, ()> {
+    let steps = crate::edit::way_steps(doc, at, way);
+    let into = (steps.iter().flatten()).position(|of| cut.contains(of));
+    let own = into.unwrap_or(crate::names::own_way(way));
+    let of_the_cut = way[..own].iter().any(|step| match step {
+        PieceStep::Of(read) => doc.operation_of(*read).is_some_and(|at| cut.contains(&at)),
+        PieceStep::Through(instance) => cut.contains(instance),
+        PieceStep::Member(_) => false,
+    });
+    match of_the_cut {
+        true => Err(()),
+        false => Ok(into),
     }
 }
 
@@ -4246,14 +4315,24 @@ pub fn split(
     let crosses = |carrier: NameCarrier<'_>| -> Result<bool, SplitError> {
         let name = carrier.name();
         let spelled = doc.spells(name);
-        if spelled.nodes.iter().all(|id| !cut.contains(id)) {
+        let mut into = false;
+        for (at, way) in spelled.ways.iter().filter(|(at, _)| !cut.contains(at)) {
+            into |= way_crosses(doc, cut, *at, way)
+                .map_err(|()| SplitError::NameStraddlesCut {
+                    name: doc.spoken_name(name),
+                    missing: None,
+                })?
+                .is_some();
+        }
+        if !into && spelled.nodes.iter().all(|id| !cut.contains(id)) {
             return Ok(false);
         }
         // A kept operation's name that is keyed by its read of the cut: the
-        // read is written afresh, and no map says as what.
-        let kept_key = !cut.contains(&name.node)
-            && (spelled.reads.iter())
-                .any(|&read| doc.operation_of(read).is_some_and(|at| cut.contains(&at)));
+        // read is written afresh, and no map says as what. A read that an
+        // operation of the cut keys by goes with it.
+        let kept_spells = name.spelled(&|id| doc.has_minted(id) && !cut.contains(&id));
+        let kept_key = (kept_spells.reads.iter())
+            .any(|&read| doc.operation_of(read).is_some_and(|at| cut.contains(&at)));
         if kept_key {
             return Err(SplitError::NameStraddlesCut {
                 name: doc.spoken_name(name),
@@ -4825,10 +4904,32 @@ pub fn split(
         }
         across(name)
     };
+    let part_way = |at: RecipeNodeId, way: &[PieceStep]| {
+        let Ok(Some(into)) = way_crosses(doc, cut, at, way) else {
+            return Ok(None);
+        };
+        let (kept, part) = way.split_at(into);
+        let mut maps = Remapping(NameMaps {
+            nodes: &node_map,
+            steps: &step_map,
+            sections: &section_map,
+            struts: &strut_map,
+            reads: &names_map,
+        });
+        let part = maps.way(at, part).map_err(|_| {
+            part_refused(EditError::PickPath {
+                node: doc.spoken(at),
+                slot: crate::SlotId::Operand(crate::OperandSlot::From),
+                at: Some(into),
+            })
+        })?;
+        Ok(Some((kept.to_vec(), part)))
+    };
     let mut crossing_names = Crossing {
         cut,
         base: &base,
         part: &part_spelling,
+        way: &part_way,
         mark,
     };
     for &carrier in &rebinds {
@@ -5373,6 +5474,13 @@ pub fn inline(
     let landed = |name: &StableName, reads: &ReadMap| -> Result<StableName, InlineError> {
         let gone = crate::names::PlacedPart { instance };
         let mut landing = Landing {
+            maps: NameMaps {
+                nodes: &node_map,
+                steps: &step_map,
+                sections: &section_map,
+                struts: &strut_map,
+                reads: &names_map,
+            },
             lands: &spliced_name,
             reads,
             gone,

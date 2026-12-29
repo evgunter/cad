@@ -7,10 +7,12 @@ use std::collections::BTreeSet;
 use crate::blocks::block;
 use crate::fixture::resolver::{PartStore, with_resolver};
 use crate::fixture::{self, len};
+use editor_core::appearance::{Attr, Rgba8};
 use editor_core::names::Entry;
 use editor_core::{
     Bodies, BodyRead, Coord, DocEdit, EntityKind, EvalOptions, Evaluation, Node, Operand,
-    OperandSlot, ProfileDoc, RecipeNodeId, SlotId, SlotValue, StableName, TargetAxis,
+    OperandSlot, PieceStep, PieceWay, ProfileDoc, RecipeNodeId, RoleSeg, SlotId, SlotValue,
+    StableName, TargetAxis,
 };
 use geom_core::Tol;
 
@@ -222,4 +224,317 @@ fn an_edge_of_a_boolean_over_a_copy_is_saved_as_it_is_selected() {
         }
         assert!(refused.is_empty(), "{op:?}: {refused:#?}");
     }
+}
+
+/// The ways that `name` says, of the piece that it is on.
+fn ways(name: &StableName) -> Vec<PieceWay> {
+    let on = name.path.iter().filter_map(|seg| match seg {
+        RoleSeg::OnPiece(ways) => Some(ways.clone()),
+        _ => None,
+    });
+    on.flatten().collect()
+}
+
+/// The faces of `node` that a tool brought in, by the ways that they say.
+fn walls(ev: &Evaluation<f64>, node: RecipeNodeId) -> BTreeSet<Vec<PieceWay>> {
+    let names = names(ev, node);
+    let faces = names.iter().filter(|n| n.kind == EntityKind::Face);
+    let said: BTreeSet<_> = faces.map(ways).filter(|w| !w.is_empty()).collect();
+    said
+}
+
+/// Whether any name in `name` says a piece.
+fn says_a_piece(name: &StableName) -> bool {
+    format!("{name:?}").contains("OnPiece")
+}
+
+fn out(doc: &ProfileDoc, node: RecipeNodeId) -> editor_core::VarId {
+    doc.output(node, 0).expect("a body")
+}
+
+/// **What the way is, over each operand**: each list's read of its member,
+/// and an instance where it goes in through one, whose part's reads follow.
+/// An intersect says first which of its operands it is. A second cut says
+/// what the first says. Red where a step is left out or said twice.
+#[test]
+fn a_way_is_each_list_and_instance_down_to_the_piece() {
+    use PieceStep::{Of, Through};
+    let (part, all) = pairs(empty("way-lists"));
+    let reads = |doc: &ProfileDoc, at| match doc.node(at) {
+        Some(Node::Assemble { members }) => members.reads().map(|r| r.read).collect::<Vec<_>>(),
+        other => panic!("{other:?}"),
+    };
+    let outer = reads(&part, all);
+    let inner_list = part
+        .ids()
+        .into_iter()
+        .find(|&id| id != all && matches!(part.node(id), Some(Node::Assemble { .. })));
+    let inner = reads(&part, inner_list.expect("the pair"));
+    let within: BTreeSet<PieceWay> = (outer.iter())
+        .flat_map(|&o| inner.iter().map(move |&i| vec![Of(o), Of(i)]))
+        .collect();
+    let mut store = PartStore::new();
+    let held = store.insert(producing(&part, all), Tol::witness());
+    let (host, copy) = fixture::insert(empty("way-host"), fixture::mated_instance(held));
+    let opts = with_resolver(store);
+    for (doc, at, instance) in [(part, all, None), (host, copy, Some(copy))] {
+        let under = |seat: Option<editor_core::VarId>| -> BTreeSet<Vec<PieceWay>> {
+            let own = seat.map(Of).into_iter().chain(instance.map(Through));
+            let own: PieceWay = own.collect();
+            within
+                .iter()
+                .map(|w| vec![[&own[..], w].concat()])
+                .collect()
+        };
+        let (cut_doc, cut) = with_a_bar(doc.clone(), Op::Cut, at, 0);
+        let (cut_doc, again) = with_a_bar(cut_doc, Op::Cut, cut, 1);
+        let ev = fixture::run(&cut_doc, &opts);
+        assert_eq!(walls(&ev, cut), under(None), "{instance:?}");
+        assert_eq!(walls(&ev, again), under(None), "{instance:?}");
+        let (met_doc, met) = with_a_bar(doc.clone(), Op::Intersect, at, 0);
+        let ev = fixture::run(&met_doc, &opts);
+        assert_eq!(walls(&ev, met), under(Some(out(&doc, at))), "{instance:?}");
+    }
+}
+
+/// **Two assembled operands.** An intersect of two lists says a piece of
+/// each to a cut of it, since either alone stands for two pieces of the
+/// result, and what each list brings in says the piece of the other. A cut by
+/// a list says the piece of the body cut alone: the tool is read whole, and
+/// its own names say which of its pieces a wall is of.
+#[test]
+fn two_assembled_operands_say_a_piece_of_each() {
+    let (doc, plates) = pair(empty("two-lists"));
+    let (doc, one) = bar(doc, (1.0, 4.0));
+    let (doc, two) = bar(doc, (6.0, 9.0));
+    let (doc, bars) = listed(doc, &[one, two]);
+    let cut_by = Node::Subtract {
+        from: read(plates),
+        tool: Bodies::spelled(vec![read(bars)]),
+    };
+    let (cut_doc, cut) = fixture::insert(doc.clone(), cut_by);
+    let ev = fixture::run(&cut_doc, &EvalOptions::default());
+    let said = walls(&ev, cut);
+    assert_eq!(said.len(), 2, "{said:?}");
+    assert!(said.iter().all(|w| w.len() == 1), "{said:?}");
+
+    let meet = Node::Intersect {
+        members: Bodies::spelled(vec![read(plates), read(bars)]),
+    };
+    let (doc, met) = fixture::insert(doc, meet);
+    let ev = fixture::run(&doc, &EvalOptions::default());
+    // A plate's faces say the bar, and a bar's the plate.
+    let said = walls(&ev, met);
+    assert_eq!(said.len(), 4, "{said:?}");
+    assert!(said.iter().all(|w| w.len() == 1), "{said:?}");
+    let (doc, across) = block(doc, (0.0, 12.0), (1.2, 1.6), 60.0);
+    let (doc, across) = fixture::insert(doc, fixture::stood(across));
+    let (doc, across) = up(doc, across, -9.0);
+    let (doc, again) = fixture::insert(
+        doc,
+        Node::Subtract {
+            from: read(met),
+            tool: Bodies::spelled(vec![read(across)]),
+        },
+    );
+    let ev = fixture::run(&producing(&doc, again), &EvalOptions::default());
+    let said = walls(&ev, again);
+    let of_both = said.iter().filter(|w| w.len() == 2).count();
+    assert_eq!(of_both, 4, "{said:?}");
+    assert!(editor_core::product(&producing(&doc, again), &ev, Tol::witness()).is_ok());
+}
+
+/// **A list of a family's members**: one read brings them all in, and the way
+/// says which member, over a body and over an instance's copy. Red where one
+/// wall on two members is a tie.
+#[test]
+fn a_wall_on_each_member_of_a_family_says_which() {
+    let mut store = PartStore::new();
+    let (part, plate) = block(empty("member-part"), (0.0, 12.0), (0.0, 4.0), 0.5);
+    let (part, plate) = fixture::insert(part, fixture::stood(plate));
+    let held = store.insert(producing(&part, plate), Tol::witness());
+    let (host, copy) = fixture::insert(empty("member-host"), fixture::mated_instance(held));
+    let opts = with_resolver(store);
+    for (doc, of) in [(part, plate), (host, copy)] {
+        let (doc, _, family) = fixture::linear(doc, of, [0.0, 0.0, 1.0], PLATES, 3);
+        let members = Bodies::Spelled(vec![editor_core::Spell::all(read(family))]);
+        let (doc, all) = fixture::insert(doc, Node::Assemble { members });
+        let (doc, cut) = with_a_bar(doc, Op::Cut, all, 0);
+        let (doc, again) = with_a_bar(doc, Op::Cut, cut, 1);
+        let doc = producing(&doc, again);
+        let ev = fixture::run(&doc, &opts);
+        for at in [cut, again] {
+            let said = walls(&ev, at);
+            assert_eq!(said.len(), 3, "{said:?}");
+        }
+        assert!(editor_core::product(&doc, &ev, Tol::witness()).is_ok());
+    }
+}
+
+/// **An operand that is no assembly says no piece**: a cut and an intersect
+/// of a plain body, and of an instance's copy of one, are named as they were.
+#[test]
+fn a_boolean_of_plain_bodies_says_no_piece() {
+    let mut store = PartStore::new();
+    let (part, plate) = block(empty("plain-part"), (0.0, 12.0), (0.0, 4.0), 0.5);
+    let (part, plate) = fixture::insert(part, fixture::stood(plate));
+    let held = store.insert(producing(&part, plate), Tol::witness());
+    let (host, copy) = fixture::insert(empty("plain-host"), fixture::mated_instance(held));
+    let opts = with_resolver(store);
+    for (doc, of) in [(part, plate), (host, copy)] {
+        for op in [Op::Cut, Op::Intersect] {
+            let (doc, at) = with_a_bar(doc.clone(), op, of, 0);
+            let names = names(&fixture::run(&doc, &opts), at);
+            assert!(!names.iter().any(says_a_piece), "{op:?}");
+        }
+    }
+}
+
+/// **An earlier cut taken out renames nothing that a later one makes**, nor
+/// does one put in: a cut is no step of the way.
+#[test]
+fn a_cut_taken_out_of_the_middle_leaves_the_walls_their_names() {
+    let (doc, [a, _], opts, _) = two_copies();
+    let (doc, first) = with_a_bar(doc, Op::Cut, a, 0);
+    let (doc, last) = with_a_bar(doc, Op::Cut, first, 1);
+    let before = names(&fixture::run(&doc, &opts), last);
+    let doc = applied(
+        &doc,
+        &DocEdit::SetParam {
+            node: last,
+            slot: SlotId::Operand(OperandSlot::From),
+            value: SlotValue::from(Operand::Node(a)),
+            fresh: Vec::new(),
+        },
+    );
+    let after = names(&fixture::run(&doc, &opts), last);
+    let of_the_last = |names: &BTreeSet<StableName>| -> BTreeSet<StableName> {
+        names.iter().filter(|n| n.node == last).cloned().collect()
+    };
+    assert!(!of_the_last(&after).is_empty());
+    assert_eq!(of_the_last(&before), of_the_last(&after));
+}
+
+/// **A part taken out below a cut, and put back**, keeps the selection of an
+/// edge that the cut's tool made on one piece: the list goes into the part,
+/// and the way to the piece goes in through the instance, and out again. A
+/// list that stays, over a plate that goes, reads the cut afresh and refuses.
+/// Red where a way's ids are carried as if they were all this document's.
+#[test]
+fn a_split_and_an_inline_below_a_cut_keep_the_wall_on_its_piece() {
+    let (doc, all) = pairs(empty("way-split"));
+    let (doc, placed) = fixture::insert(doc, fixture::stood(all));
+    let mut below = BTreeSet::from([placed]);
+    let mut above = doc.upstream(placed);
+    while let Some(id) = above.pop() {
+        if below.insert(id) {
+            above.extend(doc.upstream(id));
+        }
+    }
+    // One plate, as it stands, and what it is made of.
+    let of = |id: RecipeNodeId| doc.node(id).expect("a node");
+    let extruded = |&at: &RecipeNodeId| matches!(of(at), Node::Extrude { .. });
+    let stands = |at: &RecipeNodeId| {
+        matches!(of(*at), Node::Place { .. }) && doc.upstream(*at).iter().any(extruded)
+    };
+    let mut plate: Vec<_> = below.iter().copied().filter(stands).collect();
+    let mut at = 0;
+    while let Some(&id) = plate.get(at) {
+        plate.extend(doc.upstream(id));
+        at += 1;
+    }
+    let plate: BTreeSet<_> = plate.into_iter().collect();
+    let (doc, first) = with_a_bar(doc, Op::Cut, placed, 0);
+    let (doc, cut) = with_a_bar(doc, Op::Cut, first, 1);
+    let ev = fixture::run(&doc, &EvalOptions::default());
+    let made = names(&ev, cut);
+    let up_the_wall = |n: &&StableName| n.kind == EntityKind::Edge && !ways(n).is_empty();
+    let edges: Vec<_> = made.iter().filter(up_the_wall).cloned().collect();
+    assert_eq!(edges.len(), 2 * 4 * 4, "the premise");
+    let mut doc = doc;
+    let mut fillets = Vec::new();
+    for edge in [&edges[0], &edges[31]] {
+        let node = Node::Fillet {
+            radius: len(0.05),
+            selection: Operand::select(cut, vec![edge.clone()]),
+        };
+        let (next, fillet) = fixture::insert(doc, node);
+        doc = next;
+        fillets.push(fillet);
+    }
+    // And paint on every wall that a bar left.
+    let on = |n: &&StableName| n.kind == EntityKind::Face && !ways(n).is_empty();
+    for name in made.iter().filter(on) {
+        let paint = DocEdit::SetAppearance {
+            body: out(&doc, cut),
+            name: name.clone(),
+            attr: Attr::Color(Rgba8::opaque(1, 2, 3)),
+        };
+        doc = applied(&doc, &paint);
+    }
+    let holds = |what: &str, doc: &ProfileDoc, opts: &EvalOptions| {
+        let ev = fixture::run(doc, opts);
+        for &fillet in &fillets {
+            assert!(
+                ev.stand(fillet).is_ok(),
+                "{what}: {:?}",
+                ev.node_error(fillet)
+            );
+        }
+        assert!(ev.appearance.is_lossless(), "{what}");
+        names(&ev, cut)
+    };
+    let before = holds("the premise", &doc, &EvalOptions::default());
+    let split = |cut: &BTreeSet<RecipeNodeId>| {
+        editor_core::split(
+            &doc,
+            cut,
+            editor_core::DocumentId::derive("way-split-part"),
+            Tol::witness(),
+            None,
+            &editor_core::Stop::default(),
+        )
+    };
+    let refused = split(&plate).err();
+    assert!(
+        matches!(
+            refused,
+            Some(editor_core::SplitError::NameStraddlesCut { .. })
+        ),
+        "{refused:?}"
+    );
+    let whole = split(&below).unwrap_or_else(|refused| panic!("{refused}"));
+    let mut store = PartStore::new();
+    store.insert(whole.part.clone(), Tol::witness());
+    let opts = with_resolver(store.clone());
+    let during = holds("split", &whole.remainder, &opts);
+    assert!(during.intersection(&before).next().is_none());
+    let resolver = std::sync::Arc::new(store) as std::sync::Arc<dyn editor_core::PartResolver>;
+    let back = editor_core::inline(&whole.remainder, whole.instance, &resolver, Tol::witness())
+        .unwrap_or_else(|refused| panic!("{refused:?}"));
+    holds("inlined", &back.doc, &opts);
+}
+
+/// **A name in words says the piece**, from the piece out, and a pattern that
+/// leaves the piece out finds the wall on each.
+#[test]
+fn a_wall_is_said_and_found_on_its_piece() {
+    use editor_core::{NamePat, SegPat, SegTag, Selector};
+    let (doc, [a, _], opts, _) = two_copies();
+    let (doc, cut) = with_a_bar(doc, Op::Cut, a, 0);
+    let ev = fixture::run(&doc, &opts);
+    let on = |n: &&StableName| n.kind == EntityKind::Face && !ways(n).is_empty();
+    let walls: BTreeSet<_> = names(&ev, cut).iter().filter(on).cloned().collect();
+    assert_eq!(walls.len(), 8);
+    for wall in &walls {
+        let said = wall.to_string();
+        assert!(said.contains(" on read "), "{said}");
+        assert!(
+            said.contains(&format!("in {a}'s copy")) || said.contains("'s copy"),
+            "{said}"
+        );
+    }
+    let from = NamePat::of_kind(EntityKind::Face).seg(SegPat::tag(SegTag::From));
+    let found = editor_core::select(&ev, cut, &Selector::of(from)).expect("asks");
+    assert_eq!(found.into_iter().collect::<BTreeSet<_>>(), walls);
 }

@@ -158,6 +158,27 @@ tells apart only what that variable holds.
   - An assemble (`⊔`) keeps its members apart, so which piece an entity is
     in is a fact about the result. It marks a piece by an id that the member
     gets when it is listed. Re-pointing the member keeps the id.
+  - **A boolean over an assembled operand says which piece.** It acts on each
+    piece alone. What it keeps of a piece has the piece's own name, which says
+    the piece already. What another operand brings in can stand on several, as
+    one wall of one tool does on each piece that it cuts, and is an entity of
+    its own on each.
+    - Its name then says the way from the operand to the piece: each list's
+      member on it, and each instance that it goes in through, which says the
+      copy. Placements and earlier cuts are no steps, so a cut of a cut says
+      the way that the first did, and one put in or taken out below renames
+      nothing.
+    - It is said once, at the innermost piece, and only where the operand is
+      an assembly. An intersect of two says a piece of each.
+    - The current means is a segment of its own after the entity's `From`,
+      `OnPiece(ways)`, a sorted set of ways. An intersect's way starts with its
+      own read of the operand, which tells one operand's pieces from
+      another's. The steps up to the first instance's are in this document's
+      ids and the rest in that instance's part's, as under a mark, and a split
+      and an inline carry them so (`edit::way_steps`). Every piece of the
+      result, at any depth, has the names that the result has for it.
+    - *Not yet:* a step says a list's member by the read that listed it, as
+      the list's own key does, and not by the id that a member gets.
 - **One name on two cells is told apart by what the cells are. What that
   leaves is a tie, and says so** (NS4). One made thing can reach a body twice with no copy made: a
   plate cut in two ways, and the two united.
@@ -173,14 +194,8 @@ tells apart only what that variable holds.
     keep in `From { read, of }`, keyed by the variable that each read, so a
     name tells the entity's way through them. In a cut the seat decides who
     is wrapped, never the read: `xs[1] − xs[0]` reads one variable in both.
-    A cut of a `⊔` keys what it mints by the piece's read, since one wall of
-    one tool can stand on several pieces. The work is
+    The work is
     `work/refs/a-union-renames-what-its-members-hold-when-one-is-re-pointed.md`.
-  - Over a copy of a part that is an assembly, what a cut makes is keyed by
-    the part's read of the piece, and so is every name of an intersect, with
-    no mark over it. So a selection past an intersect goes over to the other
-    copy without a word when the intersect is re-pointed
-    (`work/perf/a-boolean-over-a-copy-of-an-assembled-part-spells-the-parts-read.md`).
   - A placement and a mirror mark nothing: their copies hold the source's
     names as it spells them
     (`work/refs/a-union-renames-what-its-members-hold-when-one-is-re-pointed.md`).

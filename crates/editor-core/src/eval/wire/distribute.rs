@@ -9,11 +9,14 @@
 //! `work/bypiece/the-editors-distribution-over-a-seat-retires-for-the-kernels-whole-body-boolean.md`
 //! retires.
 //!
-//! Each piece's result keeps that piece's records. An intersect's is
-//! keyed by the piece's read, as the `⊔` keyed it
-//! ([`names::name_assemble`]). A cut continues the `⊔`, so it passes on
-//! the `⊔`'s names, and keys by the piece what it minted
-//! ([`names::cut_piece_view`]). A
+//! Each piece's result keeps that piece's records, and is named as the whole
+//! is: every operand by the read the node took it in by, as its value spells
+//! it, so a name of a piece's says the piece, and which copy it is on, by the
+//! `⊔`'s own key and the instances' marks. What comes in from another operand
+//! alone, a tool's wall that stands on several pieces, says the piece by the
+//! way to it ([`Operand::ways`], [`names::on_pieces`]), put on once, at the
+//! innermost piece. So a piece at any depth has the names that the result has
+//! for it, and nothing keys them again on the way up. A
 //! piece the boolean empties drops out, and a result with no piece left
 //! is the typed empty result. The rows a piece's boolean decided name
 //! its cells as the node's operand spells them, through the read the
@@ -24,13 +27,14 @@
 //! as its material, its pieces fused on their seats' records
 //! (`crates/topo/README.md`, `[topo.cut-material]`).
 
+use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use geom_core::{Decide, Tol};
 
 use super::{BooleanValue, NodeErrorKind, OpOut, OpResult, ValuePayload};
 use crate::eval::{Piece, Pieces};
-use crate::names::{self, NameTable};
+use crate::names::{self, NameTable, PieceStep, PieceWay};
 use crate::node::RecipeNodeId;
 
 /// **A boolean's operand, as a distribution reads it**: a body read
@@ -39,8 +43,8 @@ use crate::node::RecipeNodeId;
 pub(super) struct Operand<T: topo::AtRestPolicy + Decide> {
     /// The node it is read from (error context).
     pub node: RecipeNodeId,
-    /// The read its entities are keyed by in what the boolean makes:
-    /// the seat's, or the piece's.
+    /// The read it is a body of: the seat's, or the one the `⊔` took the
+    /// piece through. What the records of the boolean cite.
     pub read: crate::VarId,
     /// Its body, where the node reads it.
     pub body: crate::eval::Framed<T>,
@@ -51,7 +55,8 @@ pub(super) struct Operand<T: topo::AtRestPolicy + Decide> {
     /// arena, and the pieces it holds. A unit takes its piece's carry as
     /// the piece holds it.
     pub carry: crate::eval::Carry<T>,
-    /// The read the node takes it in through: what its rows name it by.
+    /// The read the node takes it in through: what its rows name it by, and
+    /// what the names of what it brings in are keyed by.
     pub seat: crate::VarId,
     /// How a piece's names nest in the seat's table: each holder and the
     /// piece's read there, outermost first ([`Pieces::spelled`]).
@@ -60,6 +65,13 @@ pub(super) struct Operand<T: topo::AtRestPolicy + Decide> {
     /// ([`crate::eval::Piece::through`]); `None` for a read of this
     /// document.
     pub through: Option<RecipeNodeId>,
+    /// The way from the operand to the value whose pieces it is among: its
+    /// pieces' ways go on from it.
+    pub held_at: PieceWay,
+    /// **The ways to it, a piece, from the operand** ([`PieceWay`]): one, or
+    /// one for each operand of the intersect that made the piece. None for
+    /// the operand whole.
+    pub ways: Vec<PieceWay>,
 }
 
 impl<T: Decide + topo::AtRestPolicy> Operand<T> {
@@ -81,6 +93,8 @@ impl<T: Decide + topo::AtRestPolicy> Operand<T> {
             seat: read,
             wraps: Vec::new(),
             through: None,
+            held_at: PieceWay::new(),
+            ways: Vec::new(),
         })
     }
 
@@ -126,12 +140,35 @@ impl<T: Decide + topo::AtRestPolicy> Operand<T> {
         let Some(pieces) = &self.carry.pieces else {
             return Ok(Vec::new());
         };
+        // A piece of what a boolean made says the ways to it from the whole of
+        // that, and one of a `⊔`'s is one read on. Either came in through the
+        // instances that have marked it since.
+        let through = pieces.marks.iter().rev().copied();
+        let mut held_at = self.held_at.clone();
+        held_at.extend(through.map(PieceStep::Through));
+        let on = |way: &[PieceStep]| -> PieceWay { [&held_at, way].concat() };
         let mut units = Vec::with_capacity(pieces.pieces.len());
         for piece in &pieces.pieces {
             let bodies = piece.bodies.clone();
             let mut wraps = self.wraps.clone();
             wraps.push((Arc::clone(pieces), piece.read));
-            let unit = |body: crate::eval::Framed<T>, table, carry: &crate::eval::Carry<T>| Self {
+            // Of a family, which member it is.
+            let ways = |at: Option<&names::MemberAt>| match pieces.by {
+                Some(_) => {
+                    let member = at.cloned().map(PieceStep::Member);
+                    let steps = core::iter::once(PieceStep::Of(piece.read)).chain(member);
+                    let way = on(&steps.collect::<PieceWay>());
+                    (way.clone(), vec![way])
+                }
+                None => (
+                    held_at.clone(),
+                    piece.ways.iter().map(|way| on(way)).collect(),
+                ),
+            };
+            let unit = |body: crate::eval::Framed<T>,
+                        table,
+                        carry: &crate::eval::Carry<T>,
+                        (held_at, ways): (PieceWay, Vec<PieceWay>)| Self {
                 node: self.node,
                 read: piece.read,
                 body,
@@ -140,6 +177,8 @@ impl<T: Decide + topo::AtRestPolicy> Operand<T> {
                 seat: self.seat,
                 wraps: wraps.clone(),
                 through: piece.through,
+                held_at,
+                ways,
             };
             // A piece at a place that is ∅ is ∅ under `−` and `∩` alike,
             // so it makes nothing and is no unit.
@@ -152,84 +191,58 @@ impl<T: Decide + topo::AtRestPolicy> Operand<T> {
                         .table
                         .project(index)
                         .map_err(|dup| NodeErrorKind::Naming(names::NamingError::from(dup)))?;
-                    units.push(unit(body, Arc::new(table), piece.carry.member(j)));
+                    let ways = ways(piece.members.get(j));
+                    units.push(unit(body, Arc::new(table), piece.carry.member(j), ways));
                 }
             } else {
                 let [body] = &bodies[..] else {
                     unreachable!("a piece that is a body holds one place")
                 };
                 if let Some(body) = body {
-                    units.push(unit(body.clone(), Arc::clone(&piece.table), &piece.carry));
+                    let table = Arc::clone(&piece.table);
+                    units.push(unit(body.clone(), table, &piece.carry, ways(None)));
                 }
             }
         }
         Ok(units)
     }
-
-    /// `rows` with every cell of this piece read through the seat, for a
-    /// cut, which names them as the seat's table spells them already.
-    pub(super) fn reseated(
-        &self,
-        rows: &[crate::coincide::NamedCoincidence],
-    ) -> Vec<crate::coincide::NamedCoincidence> {
-        use crate::coincide::NamedCell;
-        let mut rows = rows.to_vec();
-        for cell in rows.iter_mut().flat_map(|row| &mut row.cells) {
-            if let NamedCell::Entity { input, .. } = cell
-                && *input == self.read
-            {
-                *input = self.seat;
-            }
-        }
-        rows
-    }
-
-    /// `rows` with every cell this piece's boolean named by its own
-    /// read and table spelled as the seat's table spells it. A cell
-    /// named by a tie is left as it is.
-    pub(super) fn respelled(
-        &self,
-        rows: &[crate::coincide::NamedCoincidence],
-    ) -> Result<Vec<crate::coincide::NamedCoincidence>, NodeErrorKind> {
-        use crate::coincide::NamedCell;
-        let spelled = self.spelled()?;
-        Ok(rows
-            .iter()
-            .map(|row| crate::coincide::NamedCoincidence {
-                cells: row
-                    .cells
-                    .iter()
-                    .map(|cell| match cell {
-                        NamedCell::Entity { input, name } if *input == self.read => {
-                            match self.table.lookup(name) {
-                                Some(names::Entry::Unique(e)) => spelled.name_of(e).map_or_else(
-                                    || cell.clone(),
-                                    |name| NamedCell::Entity {
-                                        input: self.seat,
-                                        name: name.clone(),
-                                    },
-                                ),
-                                _ => cell.clone(),
-                            }
-                        }
-                        _ => cell.clone(),
-                    })
-                    .collect(),
-                ..row.clone()
-            })
-            .collect())
-    }
 }
 
-/// Which boolean's pieces [`assembled`] assembles, and so how its table
-/// spells their names.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum Assembling {
-    /// A cut's: the names of the `⊔` it continues pass on, and what the
-    /// cut minted is keyed by the piece ([`names::cut_piece_view`]).
-    Cut,
-    /// An intersect's: every name is keyed by the piece, as a `⊔`'s is.
-    Intersected,
+/// **What a boolean made of one piece of an operand**
+/// ([`assembled`]).
+pub(super) struct Made<T: topo::AtRestPolicy + Decide> {
+    /// The read the piece came through ([`Operand::read`]).
+    pub read: crate::VarId,
+    /// The instance it came through ([`Operand::through`]).
+    pub through: Option<RecipeNodeId>,
+    /// The ways to it, from the boolean's value ([`Piece::ways`]).
+    pub ways: Vec<PieceWay>,
+    /// What the boolean made of it.
+    pub out: OpOut<T>,
+}
+
+/// `out`, what the boolean `id` made of one innermost piece, with the names
+/// of what each operand brings in alone saying the pieces that the others are
+/// ([`names::on_pieces`]). `operands` has each one's read, with its ways.
+pub(super) fn said<T: Decide + topo::AtRestPolicy>(
+    id: RecipeNodeId,
+    operands: &[(crate::VarId, Vec<PieceWay>)],
+    out: OpOut<T>,
+) -> OpResult<T> {
+    let mut on: BTreeMap<crate::VarId, Vec<PieceWay>> = BTreeMap::new();
+    for (i, (read, _)) in operands.iter().enumerate() {
+        let others = operands.iter().enumerate().filter(|&(j, _)| j != i);
+        let ways: Vec<_> = others.flat_map(|(_, (_, ways))| ways).cloned().collect();
+        if !ways.is_empty() {
+            on.entry(*read).or_default().extend(ways);
+        }
+    }
+    let Some(names) = out.outputs.first().filter(|_| !on.is_empty()) else {
+        return Ok(out);
+    };
+    let table = names::on_pieces(id, &on, &names.shared_table()).map_err(NodeErrorKind::Naming)?;
+    // The groups are of the table before it, and no assembly keeps them.
+    Ok(out.renamed(Arc::new(table)))
 }
 
 /// **What a boolean made of each piece, assembled** (`id`'s output):
@@ -245,8 +258,7 @@ pub(super) enum Assembling {
 /// Nothing left is the typed empty result.
 pub(super) fn assembled<T: Decide + topo::AtRestPolicy>(
     id: RecipeNodeId,
-    how: Assembling,
-    outs: Vec<(crate::VarId, Option<RecipeNodeId>, OpOut<T>)>,
+    outs: Vec<Made<T>>,
     tol: Tol,
 ) -> OpResult<T> {
     let mut fused = topo::Assembling::new();
@@ -255,7 +267,7 @@ pub(super) fn assembled<T: Decide + topo::AtRestPolicy>(
     // through its own placement ([`crate::eval::Framed::graft_into`]).
     let frame = crate::eval::Framed::computing_among(
         outs.iter()
-            .filter_map(|(_, _, out)| out.payload.one_body().flatten()),
+            .filter_map(|made| made.out.payload.one_body().flatten()),
     )
     .map_or(crate::eval::Frame::Own, |first| first.frame().clone());
     let mut named: Vec<crate::names::AssembledMember> = Vec::new();
@@ -270,9 +282,15 @@ pub(super) fn assembled<T: Decide + topo::AtRestPolicy>(
     let mut parts = 0;
     let outs: Vec<_> = outs
         .into_iter()
-        .filter(|(_, _, out)| !matches!(out.payload, ValuePayload::Boolean(BooleanValue::Empty)))
+        .filter(|made| !matches!(made.out.payload, ValuePayload::Boolean(BooleanValue::Empty)))
         .collect();
-    for (read, through, out) in outs {
+    for made in outs {
+        let Made {
+            read,
+            through,
+            ways,
+            out,
+        } = made;
         let (body, kind) = match &out.payload {
             ValuePayload::Boolean(BooleanValue::Body { body, kind }) => (body.clone(), *kind),
             ValuePayload::Body(body) => (body.clone(), topo::BooleanResultKind::OperandA),
@@ -331,19 +349,15 @@ pub(super) fn assembled<T: Decide + topo::AtRestPolicy>(
             .outputs
             .first()
             .map_or_else(names::empty, super::super::OutputNames::shared_table);
-        let table = match how {
-            Assembling::Cut => {
-                Arc::new(names::cut_piece_view(id, read, &table).map_err(NodeErrorKind::Naming)?)
-            }
-            Assembling::Intersected => table,
-        };
         parts += out.carry.parts;
         kinds.push(kind);
         pieces.push(Piece {
             read,
             through,
+            ways: ways.into(),
             bodies: vec![Some(body)],
             family: false,
+            members: Vec::new(),
             table: Arc::clone(&table),
             carry: out.carry.clone(),
         });
@@ -356,8 +370,8 @@ pub(super) fn assembled<T: Decide + topo::AtRestPolicy>(
         _ => topo::BooleanResultKind::Assembly,
     };
     let fused = fused.close();
-    let table = names::name_assemble(id, how == Assembling::Intersected, &named, fused.body())
-        .map_err(NodeErrorKind::Naming)?;
+    let table =
+        names::name_assemble(id, false, &named, fused.body()).map_err(NodeErrorKind::Naming)?;
     let arrivals = super::Arrivals::of(&fused, &arrived);
     let fused = T::finish_assembled(fused, tol)
         .map_err(|findings| NodeErrorKind::NotFinished { findings })?;
@@ -395,7 +409,7 @@ pub(super) fn assembled<T: Decide + topo::AtRestPolicy>(
     coincidences.extend(census_rows.iter().map(|row| row.row.clone()));
     let fused = Arc::new(fused);
     let pieces = Arc::new(Pieces {
-        by: (how == Assembling::Intersected).then_some(id),
+        by: None,
         marks: Vec::new(),
         pieces,
     });

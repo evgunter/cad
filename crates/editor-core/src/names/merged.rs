@@ -36,13 +36,15 @@ pub(crate) const NESTED_MERGED: &str =
 /// set is the set of the twins, so its set is read through them and
 /// each constituent re-wrapped by the same chain.
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum Wrap {
-    From(crate::VarId),
+enum Wrap<'n> {
+    /// With the piece it is on, where the name says one
+    /// ([`RoleSeg::OnPiece`]).
+    From(crate::VarId, &'n [RoleSeg]),
     OfPart,
     Inner,
 }
 
-impl Wrap {
+impl Wrap<'_> {
     /// This wrapper around `inner`, as the segment minted by `node`.
     fn around(
         self,
@@ -51,25 +53,26 @@ impl Wrap {
         inner: StableName,
     ) -> StableName {
         let inner = NameRef::new(inner);
+        let (seg, on): (_, &[RoleSeg]) = match self {
+            Self::From(read, on) => (RoleSeg::From { read, of: inner }, on),
+            Self::OfPart => (RoleSeg::OfPart(inner), &[]),
+            Self::Inner => (RoleSeg::Inner(inner), &[]),
+        };
         StableName {
             kind,
             node,
-            path: vec![match self {
-                Self::From(read) => RoleSeg::From { read, of: inner },
-                Self::OfPart => RoleSeg::OfPart(inner),
-                Self::Inner => RoleSeg::Inner(inner),
-            }],
+            path: core::iter::once(seg).chain(on.iter().cloned()).collect(),
         }
     }
 }
 
 /// One descent wrapper peeled off `name`, with the name inside, or
 /// `None` when `name` is not one.
-fn peel(name: &StableName) -> Option<(Wrap, &StableName)> {
-    match name.path.as_slice() {
-        [RoleSeg::From { read, of }] => Some((Wrap::From(*read), of)),
-        [RoleSeg::OfPart(of)] => Some((Wrap::OfPart, of)),
-        [RoleSeg::Inner(inner)] => Some((Wrap::Inner, inner)),
+fn peel(name: &StableName) -> Option<(Wrap<'_>, &StableName)> {
+    match super::role::whole_carry(&name.path)? {
+        (RoleSeg::From { read, of }, on) => Some((Wrap::From(*read, on), of)),
+        (RoleSeg::OfPart(of), []) => Some((Wrap::OfPart, of)),
+        (RoleSeg::Inner(inner), []) => Some((Wrap::Inner, inner)),
         _ => None,
     }
 }
@@ -77,7 +80,7 @@ fn peel(name: &StableName) -> Option<(Wrap, &StableName)> {
 /// `foot` re-wrapped by `wrappers`, which were peeled outermost first.
 fn rewrap(
     kind: EntityKind,
-    wrappers: &[(Wrap, crate::node::RecipeNodeId)],
+    wrappers: &[(Wrap<'_>, crate::node::RecipeNodeId)],
     foot: StableName,
 ) -> StableName {
     wrappers

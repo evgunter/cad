@@ -792,7 +792,7 @@ pub use crate::select::{
     CONTACT_RECOURSE, CapEnd, Cmp, ContactFinding, ContactPair, ContactReach, ContactRefusal,
     CurveKind, CurveKindSet, Denotation, EdgeTurn, EdgeTurnSet, EntityKind, GeomPred, GlueClass,
     InterrogateError, Lean, LeanSet, LeanUnread, MeridianEnd, NameOrigin, NamePat, NameRef,
-    NameTable, OpGroup, PieceRole, PieceRun, Pose, ProfileEdgeRef, ProfileVertexRef, ReadbackError,
+    NameTable, OpGroup, PieceRole, PieceRun, PieceStep, PieceWay, Pose, ProfileEdgeRef, ProfileVertexRef, ReadbackError,
     RimSupport, RolePath, RoleSeg, RunLine, SectionCircle, SegPat, SegTag, SelectRefusal,
     SelectionRead, Selector, Sense, Side, SplitHalf, StepId, SurfaceKindSet, TagPat, TurnUnread,
     all_bodies, all_edges, all_faces, all_vertices, attribute, denotation, edge_carrier_kind,

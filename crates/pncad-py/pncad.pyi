@@ -6041,6 +6041,7 @@ class SegTag:
     RimStrip: Final[SegTag]
     RimCrossing: Final[SegTag]
     WallEnd: Final[SegTag]
+    OnPiece: Final[SegTag]
 
 class OpGroup:
     """The op group a role segment belongs to (`SegPat.group`).

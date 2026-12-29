@@ -2274,7 +2274,7 @@ fn cited_lines(name: &StableName, is_line: bool) -> Vec<&StableName> {
             .rposition(|s| !matches!(s, RoleSeg::Fragment(Qualifier::Ends(_))))
             .map_or(0, |i| i + 1);
         let piece = n.kind == EntityKind::Edge && tail < n.path.len();
-        if (piece || is_line) && tail == 1 {
+        if (piece || is_line) && crate::names::whole_carry(&n.path[..tail]).is_some() {
             lines.extend(crate::names::wrapped_edge(&n.path[0]).map(|w| &**w));
         }
         for seg in &n.path {
@@ -2637,7 +2637,11 @@ impl SeamParent {
         }
         let head = &base.path[..fragment_tail_start(&base.path)];
         match (union, head) {
-            (false, [RoleSeg::From { .. }]) if head.len() == base.path.len() => Some(Self { at }),
+            (false, [RoleSeg::From { .. }, ..])
+                if head.len() == base.path.len() && crate::names::whole_carry(head).is_some() =>
+            {
+                Some(Self { at })
+            }
             (true, [RoleSeg::From { .. } | RoleSeg::Seam { .. } | RoleSeg::Merged(_)]) => {
                 Some(Self { at })
             }
@@ -3273,7 +3277,8 @@ fn embedded<'a>(name: &'a StableName, partners: Partners, f: &mut Vec<(&'a Stabl
             // What stands under an instance's mark is its part's, spelled in
             // the part's ids: no name of this document's, whose tables would
             // answer for another entity.
-            RoleSeg::OfPart(_) | name_free_seg!() => {}
+            // The ids of a way to a piece are no name.
+            RoleSeg::OfPart(_) | RoleSeg::OnPiece(_) | name_free_seg!() => {}
         }
     }
 }

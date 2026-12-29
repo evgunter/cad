@@ -248,4 +248,5 @@ pub(super) enum RoleSeg {
         enters: bool,
     },
     WallEnd(Vec<StableName>),
+    OnPiece(Vec<super::role::PieceWay>),
 }

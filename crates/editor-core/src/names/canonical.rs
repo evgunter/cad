@@ -150,6 +150,11 @@ pub(crate) fn minted_segment(seg: RoleSeg) -> RoleSeg {
             ends.sort();
             RoleSeg::Fragment(Qualifier::Ends(ends))
         }
+        RoleSeg::OnPiece(mut ways) => {
+            ways.sort();
+            ways.dedup();
+            RoleSeg::OnPiece(ways)
+        }
         // Everything else carries its names, or none, in an order of
         // its own.
         RoleSeg::Seam { .. }

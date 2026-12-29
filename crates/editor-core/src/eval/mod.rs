@@ -2219,8 +2219,8 @@ pub struct Pieces<T: topo::AtRestPolicy + Decide> {
     /// The node whose names key them, for a `⊔`'s: each piece's names are
     /// spelled in the holder's table under this node, keyed by the
     /// piece's read ([`crate::names::RoleSeg::From`]). `None` for the
-    /// pieces of a cut `⊔`, whose own tables spell them as the holder's
-    /// does.
+    /// pieces of what a boolean made, at every depth, whose own tables spell
+    /// them as the holder's does.
     pub by: Option<RecipeNodeId>,
     /// **The instances the holder came in through since it took these**,
     /// innermost first: each marks the holder's names, and so what the
@@ -2242,6 +2242,12 @@ pub struct Piece<T: topo::AtRestPolicy + Decide> {
     /// spelled in the part's document, which this one does not resolve
     /// them in. `None` for a piece of this document.
     pub through: Option<crate::RecipeNodeId>,
+    /// **The ways to it from the value that a boolean made**, where it is a
+    /// piece of one ([`crate::names::PieceWay`]): one, or for an intersect
+    /// one for each operand that it is a piece of. They are what the next
+    /// boolean over it says of the piece. Empty for a `⊔`'s, which is the one
+    /// read [`Self::read`] on.
+    pub ways: Arc<[crate::names::PieceWay]>,
     /// Its bodies in the holder's space, each at its place: one, or a
     /// family's, `None` at a place that is ∅. A copy holds its source's
     /// pieces under its own map ([`Framed::moved`]).
@@ -2249,6 +2255,8 @@ pub struct Piece<T: topo::AtRestPolicy + Decide> {
     /// Whether it is a family, whatever its count, and less the members
     /// the `⊔` leaves out: its names say which member each body is.
     pub family: bool,
+    /// Which member each of [`Self::bodies`] is, for a family's.
+    pub members: Vec<crate::names::MemberAt>,
     /// Its names, indexing `bodies` by position: the member's own, as the
     /// document that listed it spells them.
     pub table: Arc<crate::names::NameTable>,
@@ -11840,6 +11848,7 @@ fn seg_content_tag(tag: SegTag) -> u8 {
         S::RimStrip => 75,
         S::RimCrossing => 76,
         S::WallEnd => 77,
+        S::OnPiece => 78,
         S::Member => 57,
         // 40 was a part's entity qualifier's and 51 a placed copy's,
         // retired with them: a copy's names are its source's; 26 was a
@@ -12204,6 +12213,29 @@ fn feed_role_seg<'a>(h: &mut SegFeed<'a>, seg: &'a crate::names::RoleSeg) {
             h.name(edge);
             h.name(hollow);
             h.write_u64(u64::from(*enters));
+        }
+        RoleSeg::OnPiece(ways) => {
+            use crate::names::PieceStep;
+            h.write_u64(ways.len() as u64);
+            for way in ways {
+                h.write_u64(way.len() as u64);
+                for step in way {
+                    match step {
+                        PieceStep::Through(instance) => {
+                            h.write_tag(1);
+                            h.write_id(instance.0);
+                        }
+                        PieceStep::Of(read) => {
+                            h.write_tag(2);
+                            h.write_id(read.0);
+                        }
+                        PieceStep::Member(at) => {
+                            h.write_tag(3);
+                            feed_member_at(h, at);
+                        }
+                    }
+                }
+            }
         }
     }
 }
@@ -12666,6 +12698,7 @@ mod tag_vocabulary_tests {
             (SegTag::RimStrip, 75),
             (SegTag::RimCrossing, 76),
             (SegTag::WallEnd, 77),
+            (SegTag::OnPiece, 78),
         ] {
             assert_eq!(seg_content_tag(seg), want, "{seg:?}'s committed number");
         }

@@ -203,6 +203,8 @@ seg_tags! {
     RimStrip,
     RimCrossing,
     WallEnd,
+    // Boolean, appended
+    OnPiece,
 }
 
 /// The end/side discriminator a role segment can carry — the closed,
@@ -302,6 +304,7 @@ impl SegTag {
             RoleSeg::RimStrip(..) => Self::RimStrip,
             RoleSeg::RimCrossing { .. } => Self::RimCrossing,
             RoleSeg::WallEnd(..) => Self::WallEnd,
+            RoleSeg::OnPiece(..) => Self::OnPiece,
         }
     }
 
@@ -335,9 +338,12 @@ impl SegTag {
             | Self::RevolveCap
             | Self::Pole
             | Self::AxisEdge => OpGroup::Revolve,
-            Self::Seam | Self::Crossing | Self::EdgeCrossing | Self::Merged | Self::Fragment => {
-                OpGroup::Boolean
-            }
+            Self::Seam
+            | Self::Crossing
+            | Self::EdgeCrossing
+            | Self::Merged
+            | Self::Fragment
+            | Self::OnPiece => OpGroup::Boolean,
             Self::SplitBody
             | Self::SectionFace
             | Self::SectionEdge
@@ -436,6 +442,7 @@ fn side_of(seg: &RoleSeg) -> Option<Side> {
         | RoleSeg::RimStrip(_)
         | RoleSeg::RimCrossing { .. }
         | RoleSeg::WallEnd(_)
+        | RoleSeg::OnPiece(_)
         | RoleSeg::OfPart(_) => None,
     }
 }
@@ -546,7 +553,7 @@ fn name_args(seg: &RoleSeg) -> Args<'_> {
         RoleSeg::Fragment(Qualifier::Borders(_) | Qualifier::Keeps(_) | Qualifier::Ends(_)) => {
             seq(Vec::new())
         }
-        name_free_seg!() => seq(Vec::new()),
+        RoleSeg::OnPiece(_) | name_free_seg!() => seq(Vec::new()),
     }
 }
 
