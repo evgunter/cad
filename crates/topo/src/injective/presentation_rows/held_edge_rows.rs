@@ -180,14 +180,20 @@ fn a_side_decided_off_the_plane_is_not_turned_round() {
 /// **A side is read by the numbers only where every value of its line is in the
 /// rectangle, on the chart the row was certified on.** A wall over
 /// `u ∈ [1, 3]`, `v ∈ [0, 1]` whose low rim, shared, stands at `v = 0 ± 1e-6`.
-/// A cell across the rim is clipped at its line's bound, and so is a whole
-/// patch that reaches past it; a whole patch that starts at `v = 0` keeps its
-/// cell, inside the line's enclosure, and a pose's rim is the pose's lift.
+/// A cell across the rim is clipped at its line's bound. A pose's rim is the
+/// pose's lift, and is not. A whole patch keeps its cell, and names a line for a
+/// side only where the line is that side exactly: a rim at `v = 0` is clipped,
+/// and one over `± 1e-6` is no side of it. The bound itself is read by
+/// [`outward`], which a side inside its line's enclosure fails.
 #[test]
 fn a_side_is_clipped_at_its_lines_bound_on_the_stored_chart_alone() {
     let s = cylinder();
     let line = |n, ends: [u64; 2], held, at, a: (f64, f64), b: (f64, f64)| Rim {
         key: edge(n),
+        arc: Some(RunEdge::new(
+            Curve3::line(origin(), geom_core::UnitVec3::exact_x()),
+            (iv0(0.0), iv0(1.0)),
+        )),
         ends: ends.map(vertex),
         uses: vec![Use {
             plus: true,
@@ -225,6 +231,7 @@ fn a_side_is_clipped_at_its_lines_bound_on_the_stored_chart_alone() {
         edges: vec![0],
         vertices: Vec::new(),
     };
+    // Whether the rim's side is clipped, `None` where no side is the rim's.
     let clipped = |b: &Boundary, whole: bool, v: (f64, f64)| {
         let piece = Piece {
             toward: None,
@@ -239,17 +246,35 @@ fn a_side_is_clipped_at_its_lines_bound_on_the_stored_chart_alone() {
         };
         match present_chart(&piece, &[0], &[], band()) {
             Ok(Presentation::Of(q)) => match &q.zero {
-                Zero::Side(Side::YLo, a) => a.clipped,
-                zero => panic!("not the rim's side: {zero:?}"),
+                Zero::Side(Side::YLo, a) => Some(a.clipped),
+                _ => None,
             },
             other => panic!("not presented: {:?}", other.err()),
         }
     };
-    assert!(clipped(&b, false, (-0.1, 0.1)), "a cell across the rim");
-    assert!(clipped(&b, true, (-0.1, 0.1)), "a patch that reaches past");
-    assert!(!clipped(&b, true, (0.0, 0.1)), "a patch that starts at it");
+    assert_eq!(clipped(&b, false, (-0.1, 0.1)), Some(true), "a cell");
+    assert_eq!(clipped(&b, true, (0.0, 1.0)), None, "a whole patch");
     b.posed = true;
-    assert!(!clipped(&b, false, (-0.1, 0.1)), "a pose");
+    assert_eq!(clipped(&b, false, (-0.1, 0.1)), Some(false), "a pose");
+    b.posed = false;
+    if let Some(iso) = &mut b.edges[0].uses[0].iso {
+        iso.at = iv0(0.0);
+    }
+    assert_eq!(
+        clipped(&b, true, (0.0, 1.0)),
+        Some(true),
+        "a whole patch, its rim its own bound"
+    );
+    let line = Interval::from_bounds(-1e-6, 1e-6);
+    let rect = |a: f64, b: f64| ((a, b), (a, b));
+    for side in [Side::XLo, Side::XHi, Side::YLo, Side::YHi] {
+        let (at, short) = if side.low() {
+            (rect(-1e-6, 1.0), rect(0.0, 1.0))
+        } else {
+            (rect(-1.0, 1e-6), rect(-1.0, 0.0))
+        };
+        assert!(outward(at, side, line) && !outward(short, side, line));
+    }
 }
 
 /// **Of a slit's two rows the greater envelope is the edge's**, whichever is
