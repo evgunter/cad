@@ -14,6 +14,7 @@ use geom::Surface;
 use geom_core::{Affine3, Band, Interval, Point2, Point3, Tol, Vec3};
 use sweep::Revolution;
 use sweep::test_support::{brick, finished, revolved_about_y_at};
+use topo::query::edges_between;
 use topo::test_support::kept_door_against_its_own;
 use topo::{AtRestBody, Body};
 
@@ -37,7 +38,7 @@ fn turned<T: geom_core::Decide + topo::AtRestPolicy<Finished = AtRestBody<T>>>(
 }
 
 /// Points of `body`'s curved face `face` and near it: six of its chart, and on
-/// each edge of the body its start and a point of its middle, there and half a
+/// each edge it shares with another its start and a point of its middle, there and half a
 /// band, two and twenty off along `y`.
 fn asked<T: geom_core::Decide>(body: &Body<T>, face: topo::FaceKey) -> Vec<Point3<T>> {
     let f = T::from_f64;
@@ -47,13 +48,14 @@ fn asked<T: geom_core::Decide>(body: &Body<T>, face: topo::FaceKey) -> Vec<Point
         (2.91, -0.9),
         (1.71, -0.2),
         (4.31, 0.4),
-        (3.11, 1.3),
-        (5.71, -1.3),
+        (3.11, 1.6),
+        (5.71, -1.6),
     ]
     .map(|(u, v)| surface.eval(f(u), f(v)))
     .to_vec();
     let eps = Tol::witness().eps();
-    for (key, _) in body.edges() {
+    let others = body.faces().map(|(f, _)| f).filter(|&f| f != face);
+    for key in others.flat_map(|f| edges_between(body, face, f).unwrap()) {
         let Some(curve) = body.edge(key).unwrap().certified() else {
             continue;
         };
@@ -67,7 +69,8 @@ fn asked<T: geom_core::Decide>(body: &Body<T>, face: topo::FaceKey) -> Vec<Point
 }
 
 /// **The door that keeps, against doors that do not, on every curved face of
-/// `body`.** The answers are one, refusals too. Where the face has a net to
+/// `body`**, at the run's band and at an eighth of it, one after the other. The
+/// answers are one, refusals too. Where the face has a net to
 /// cut, the kept door cuts it for a fifth of what the others do at most, and
 /// for a second asking not at all. The kinds of answer met, for the caller to
 /// see that its points tell them.
@@ -77,13 +80,15 @@ fn read_once<T: geom_brep::ScalarLanes + topo::AtRestPolicy>(
     cuts: bool,
 ) -> [bool; 5] {
     let band = Band::linear(Tol::witness()).unwrap();
+    let eighth = Band::new(band.zero() / 8.0, band.escalate() / 8.0).unwrap();
+    let bands = [band, eighth];
     let mut met = [false; 5];
     for (face, _) in body.faces() {
         if matches!(body.face_surface(face), Ok(Surface::Plane { .. })) {
             continue;
         }
         let points = asked(body, face);
-        let ([alone, first, second], said) = kept_door_against_its_own(body, face, &points, band);
+        let ([alone, first, second], said) = kept_door_against_its_own(body, face, &points, bands);
         let bound = "its own doors cut";
         assert_eq!(alone > 0, cuts, "{what} {face:?}: {bound} {alone}");
         assert!(

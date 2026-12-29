@@ -3151,7 +3151,7 @@ impl<T: Decide + CertifiedBounds> Candidate<'_, '_, T> {
     /// The lattice is each cell's three `u` and three `v` stations — the
     /// two ends and the midpoint the split rule cuts at — `u`-major, so
     /// at most nine a side. A station is kept when the door places it
-    /// `In`, `OnEdge` or `OnVertex` ([`station_on_its_sheet`]). The door reads
+    /// `In`, `OnEdge` or `OnVertex` ([`station_on_its_sheet`](crate::cell_region::station_on_its_sheet)). The door reads
     /// at the lane's scalar, so a definite verdict there holds for every
     /// realization it covers, an `f64` rebuild's own chart included.
     ///
@@ -6543,7 +6543,7 @@ enum Region {
     Whole,
     /// The window is a superset of the face (every analytic carrier,
     /// and a NURBS face that is not its whole patch):
-    /// [`cell_region`](crate::cell_region::cell_region) reads each cell, and [`station_on_its_sheet`] each
+    /// [`cell_region`](crate::cell_region::cell_region) reads each cell, and [`station_in_chart`] each
     /// station.
     Trimmed,
 }
@@ -6734,7 +6734,7 @@ impl RegionMemo {
     }
 
     /// Where the face's point door places the station `(u, v)` of
-    /// window `index`, on the sheet it lies on ([`station_on_its_sheet`]).
+    /// window `index`, on the sheet it lies on ([`station_on_its_sheet`](crate::cell_region::station_on_its_sheet)).
     // bounds: quadrature — M5 PR 11, the certified-quadrature plumbing: the clearance engine's door
     // (its own ledger paragraph in real.rs); no bracket of T is branched on
     fn station<T: geom_brep::ScalarLanes + CertifiedBounds>(

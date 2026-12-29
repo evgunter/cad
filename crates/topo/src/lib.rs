@@ -516,6 +516,8 @@ pub mod test_support {
     /// channels of a net the kept door cut in each round, and how many the
     /// doors of their own did in one
     /// ([`geom_core::spline::restrictions`]), with each point's answer as text.
+    /// Every point is placed at each of the two `bands` in turn, the first's
+    /// answers told.
     ///
     /// # Panics
     ///
@@ -525,22 +527,23 @@ pub mod test_support {
         body: &Body<T>,
         face: crate::FaceKey,
         points: &[geom_core::Point3<T>],
-        band: geom_core::Band,
+        bands: [geom_core::Band; 2],
     ) -> ([u64; 3], Vec<String>) {
         use crate::contain::FaceReader;
         use geom_core::spline::restrictions::taken_by;
-        let read = |door: &dyn Fn(geom_core::Point3<T>) -> _| {
-            taken_by(|| points.iter().map(|&q| door(q)).collect::<Vec<_>>())
+        let read = |door: &dyn Fn(geom_core::Point3<T>, geom_core::Band) -> _| {
+            let at = |&q| bands.map(|band| door(q, band));
+            taken_by(|| points.iter().map(at).collect::<Vec<_>>())
         };
-        let own = |q| FaceReader::once(body, face).curved_placement(q, band);
+        let own = |q, band| FaceReader::once(body, face).curved_placement(q, band);
         let kept = FaceReader::keeping(body, face);
-        let kept = |q| kept.curved_placement(q, band);
+        let kept = |q, band| kept.curved_placement(q, band);
         let ((alone, want), (first, got), (second, again)) = (read(&own), read(&kept), read(&kept));
         for (i, q) in points.iter().enumerate() {
             assert_eq!(got[i], want[i], "{face:?} at {q:?}");
             assert_eq!(again[i], want[i], "{face:?} at {q:?}, asked again");
         }
-        let said = want.iter().map(|at| format!("{at:?}")).collect();
+        let said = want.iter().map(|[at, _]| format!("{at:?}")).collect();
         ([alone, first, second], said)
     }
 

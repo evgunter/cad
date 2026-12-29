@@ -753,6 +753,7 @@ fn cycles_pre_pass<T: geom_brep::ScalarLanes>(
         {
             Ok(off) => read.push((lk, off)),
             Err(OnLoop { lp, edge, on }) => {
+                // question-mark: which — the point is on this edge, and its answer names it.
                 let (at, margin) = on_loop(&lp, (edge, on), band)?;
                 return Ok(PrePass::On(at, margin));
             }
@@ -1576,10 +1577,10 @@ impl<T: geom_brep::ScalarLanes> FaceDoor<'_, T> {
                 let Some((cycle, _)) = gather()?.cycles().nth(i) else {
                     unreachable!("the face's loops are held as they were gathered")
                 };
+                // question-mark: which — the per-loop place_off (its doc says so).
                 let lp = carrier_loop::<AsValue, _, _>(cycle, ROWS.conic(), band)?;
                 Ok(if self.read.keeps { lp.keeping() } else { lp })
             };
-            // question-mark: which — the per-loop place_off (its doc says so).
             let lp = (held.get_or_init(read).as_ref()).map_err(ContainError::clone)?;
             // question-mark: which — the per-loop place_off (its doc says so).
             if let Err(on) = (lp.edge_readings(q, ROWS, band)).map_err(boundary_escalation)? {
