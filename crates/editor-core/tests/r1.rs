@@ -283,3 +283,124 @@ fn run() {
         if get("R1_V", 0) == 1 { println!("{a:?}\n{b:?}\n{at:?}"); for f in &finds { println!("   - {f}"); } }
     }).unwrap(); } });
 }
+/// Ordinary scenes named by hand: (name, A, B).
+fn hand() -> Vec<(&'static str, Solid, Solid)> {
+    let e = 1.0 * Tol::witness().eps();
+    let bl = |w: f64, d: f64, h: f64, at: [f64; 3]| Solid { s: Shape { outer: Some(rect(w, d, [0.0; 4])), disc: None, holes: vec![], rholes: vec![] }, h, r: I3, t: at };
+    let post = |r: f64, h: f64, at: [f64; 3]| Solid { s: Shape { outer: None, disc: Some(([0.0, 0.0], r)), holes: vec![], rholes: vec![] }, h, r: I3, t: at };
+    let half = |h: f64, at: [f64; 3], q: usize| Solid { s: Shape { outer: Some(Lp { v: vec![[-0.5, 0.0], [0.5, 0.0]], b: vec![0.0, 1.0], c: vec![] }), disc: None, holes: vec![], rholes: vec![] }, h, r: rot(2, [(0.0, 1.0), (1.0, 0.0), (0.0, -1.0), (-1.0, 0.0)][q]), t: at };
+    let round = || Solid { s: Shape { outer: Some(rect(4.0, 3.0, [0.0, 0.25, 0.0, 0.0])), disc: None, holes: vec![], rholes: vec![] }, h: 1.0, r: I3, t: [0.0; 3] };
+    let hole = |r: f64| { let mut p = bl(4.0, 3.0, 1.0, [0.0; 3]); p.s.holes.push(([3.0, 1.5], r)); p };
+    let mut out = vec![
+        ("block beside, foot on top's plane, over the rounded end", round(), bl(1.0, 2.0, 0.5, [4.0, -1.0, 1.0])),
+        ("block beside whole rounded side, level", round(), bl(1.0, 3.0, 1.0, [4.0, 0.0, 0.0])),
+        ("block beside straight side, level", round(), bl(1.0, 1.0, 1.0, [4.0, 1.0, 0.0])),
+        ("block beside straight side from where the arc ends, level", round(), bl(1.0, 1.0, 1.0, [4.0, 0.25, 0.0])),
+        ("two rounded plates side by side, level", round(), { let mut p = round(); p.t = [4.0, 0.0, 0.0]; p }),
+        ("two rounded plates stacked", round(), { let mut p = round(); p.t = [0.0, 0.0, 1.0]; p }),
+        ("two holed plates stacked", hole(0.5), { let mut p = hole(0.5); p.t = [0.0, 0.0, 1.0]; p }),
+        ("two holed plates side by side", hole(0.5), { let mut p = hole(0.5); p.t = [4.0, 0.0, 0.0]; p }),
+        ("post on the plate", round(), post(0.5, 1.0, [2.0, 1.5, 1.0])),
+        ("post filling the hole, level", hole(0.5), post(0.5, 1.0, [3.0, 1.5, 0.0])),
+        ("post filling the hole, standing proud", hole(0.5), post(0.5, 2.0, [3.0, 1.5, 0.0])),
+        ("post over the hole, its own size", hole(0.5), post(0.5, 1.0, [3.0, 1.5, 1.0])),
+        ("washer post over the hole, wider", hole(0.5), post(0.75, 1.0, [3.0, 1.5, 1.0])),
+        ("loose post in the hole", hole(0.5), post(0.4, 1.0, [3.0, 1.5, 0.0])),
+        ("post tangent to the plate's side, level", round(), post(0.5, 1.0, [4.5, 1.5, 0.0])),
+        ("post tangent, foot on top's plane", round(), post(0.5, 1.0, [4.5, 1.5, 1.0])),
+        ("half round, flat side to the plate, level", round(), half(1.0, [4.0, 1.5, 0.0], 3)),
+        ("half round, flat side to the plate, foot on top's plane", round(), half(1.0, [4.0, 1.5, 1.0], 3)),
+        ("half round on the plate, flat side flush with the side", round(), half(1.0, [4.0, 1.5, 1.0], 1)),
+        ("half round on the plate, inside", round(), half(1.0, [2.0, 1.5, 1.0], 1)),
+        ("half round, flat to a plain plate, level", bl(4.0, 3.0, 1.0, [0.0; 3]), half(1.0, [4.0, 1.5, 0.0], 3)),
+        ("two half rounds back to back", half(1.0, [0.0; 3], 0), half(1.0, [0.0; 3], 2)),
+        ("two half rounds back to back, half as high", half(1.0, [0.0; 3], 0), half(0.5, [0.0; 3], 2)),
+        ("two half rounds back to back, slid", half(1.0, [0.0; 3], 0), half(1.0, [0.25, 0.0, 0.0], 2)),
+        ("block touching the rounded arc's middle", round(), bl(1.0, 1.0, 1.0, [4.0, -1.0, 0.0])),
+        ("wall on the plate beside the hole", hole(0.5), bl(0.25, 3.0, 1.0, [2.0, 0.0, 1.0])),
+        ("wall on the plate tangent to the hole", hole(0.5), bl(0.25, 3.0, 1.0, [2.25, 0.0, 1.0])),
+        ("wall on the plate across the hole", hole(0.5), bl(0.25, 3.0, 1.0, [3.0, 0.0, 1.0])),
+        ("thin block beside, below the top, straight side", round(), bl(1.0, 1.0, 0.5, [4.0, 1.0, 0.25])),
+        ("thin block beside, below the top, over the arc's end", round(), bl(1.0, 1.0, 0.5, [4.0, -0.5, 0.25])),
+        ("post in a corner of an L-less block, touching two sides", bl(1.0, 1.0, 1.0, [0.0; 3]), post(0.5, 1.0, [0.5, 0.5, 1.0])),
+        ("block with hole beside block with hole, corner to corner", hole(0.5), { let mut p = hole(0.5); p.t = [4.0, 3.0, 0.0]; p }),
+    ];
+    for (n, k) in [("2", 2.0), ("5", 5.0), ("30", 30.0), ("-2", -2.0), ("-5", -5.0), ("-30", -30.0)] {
+        let name: &'static str = Box::leak(format!("block beside straight side, level, off by {n} eps").into_boxed_str());
+        out.push((name, round(), bl(1.0, 1.0, 1.0, [4.0 + k * e, 1.0, 0.0])));
+    }
+    for depth in [1e-3, 1e-4, 1e-5, 1e-6, 1e-7] {
+        let mut plate = bl(4.0, 4.0, 1.0, [0.0; 3]); plate.s.holes.push(([2.0, 2.0], 1.01));
+        let name: &'static str = Box::leak(format!("disc over a hole, crescent {depth} deep").into_boxed_str());
+        out.push((name, plate, post(1.0, 1.0, [2.0 + 0.01 + depth, 2.0, 1.0])));
+    }
+    let mut turned = bl(1.0, 1.0, 1.0, [4.0, 1.0, 1.0]); turned.r = rot(2, 0.3f64.sin_cos());
+    out.push(("block at a corner on the side line, turned 0.3 rad", round(), turned));
+    out
+}
+#[test]
+fn by_hand() {
+    for (name, a, b) in hand() {
+        let mut rng = Rng(7);
+        let (p, _) = pen(&a, &b, &mut rng);
+        let got = std::panic::catch_unwind(|| read(&[&a, &b]));
+        match got { Ok((rows, f)) => { println!("H {name} | p={p:.1e} | rows={} {:?} | finds={}", rows.len(), { let mut r = rows.clone(); r.dedup(); r }, f.len()); if std::env::var("R1_V").is_ok() { for x in &f { println!("   - {x}"); } } } Err(_) => println!("H {name} PANIC") }
+    }
+}
+/// Every point where two parts touch is in both cells of some finding, with
+/// nothing on record.
+#[test]
+fn covered() {
+    use topo::{CensusContact as C, ValidationError as V};
+    let get = |k: &str, d: u64| std::env::var(k).ok().and_then(|v| v.parse().ok()).unwrap_or(d);
+    let (from, n) = (get("R1_FROM", 0), get("R1_N", 200));
+    let next = AtomicUsize::new(0);
+    let tally = [AtomicUsize::new(0), AtomicUsize::new(0), AtomicUsize::new(0), AtomicUsize::new(0)];
+    std::thread::scope(|sc| { for _ in 0..3 { std::thread::Builder::new().stack_size(64 << 20).spawn_scoped(sc, || loop {
+        let i = next.fetch_add(1, Ordering::Relaxed) as u64;
+        if i >= n { break; }
+        let seed = from + i;
+        let (kind, _off, a, b) = scene(seed);
+        if !matches!(kind, Kind::Lattice | Kind::Tilt) { continue; }
+        let mut rng = Rng(seed ^ 77);
+        let f = |p: [f64; 3]| a.sd(p).min(b.sd(p));
+        let mut touch: Vec<[f64; 3]> = Vec::new();
+        let mut over = false;
+        for k in 0..60 {
+            let s = if k % 2 == 0 { &a } else { &b };
+            let bx = s.local_box();
+            let mut p = s.put([bx[0][0] + rng.u() * (bx[0][1] - bx[0][0]), bx[1][0] + rng.u() * (bx[1][1] - bx[1][0]), s.h * rng.u()]);
+            let (mut v, mut h, mut fails) = (f(p), 0.1, 0);
+            while h > 1e-10 {
+                let q = core::array::from_fn(|k| p[k] + h * (rng.u() + rng.u() + rng.u() - 1.5) * if rng.b(3) == 0 { 0.02 } else { 1.0 });
+                let w = f(q);
+                if w > v { v = w; p = q; fails = 0; h *= 1.3; } else { fails += 1; if fails > 14 { h *= 0.6; fails = 0; } }
+            }
+            if v > 1e-6 { over = true; break; }
+            if v > -1e-7 { touch.push(p); }
+        }
+        if over { tally[0].fetch_add(1, Ordering::Relaxed); continue; }
+        if touch.is_empty() { continue; }
+        let doc = [&a, &b].iter().fold(ProfileDoc::empty_derived("r1", Tol::witness()), |d, s| put(d, s));
+        let ev = fixture::run(&doc, &EvalOptions::default());
+        let body = editor_core::product_recorded(&doc, &ev, Tol::witness()).expect("product").body; let body: topo::Body<f64> = (*body).clone();
+        let found = topo::validate_pseudomanifold(&body, &topo::ContactRecords::default(), Tol::witness()).err().unwrap_or_default();
+        if found.iter().any(|e| !matches!(e, V::UnrecordedContact { .. })) { tally[1].fetch_add(1, Ordering::Relaxed); continue; }
+        let dist = |x: [f64; 3], y: geom_core::Point3<f64>| ((x[0] - y.x).powi(2) + (x[1] - y.y).powi(2) + (x[2] - y.z).powi(2)).sqrt();
+        let vert = |v, p| dist(p, *body.get_point(body.get_vertex(v).unwrap().point).unwrap());
+        let edge = |e, p| { let c = body.stored_curve(e).unwrap(); let (t0, t1) = c.params(); let at = |s: f64| dist(p, c.carrier().eval(t0 + (t1 - t0) * s)); let (mut bs, mut bd) = (0.0, f64::INFINITY); for k in 0..=200 { let d = at(k as f64 / 200.0); if d < bd { bd = d; bs = k as f64 / 200.0; } } let mut h = 0.005; while h > 1e-10 { let (l, r) = (at((bs - h).max(0.0)), at((bs + h).min(1.0))); if l < bd { bd = l; bs = (bs - h).max(0.0); } else if r < bd { bd = r; bs = (bs + h).min(1.0); } else { h *= 0.5; } } bd };
+        let face = |f, p: [f64; 3]| match body.face(f).unwrap().surface().unwrap() { geom::Surface::Plane { frame, .. } => (geom_core::Point3::new(p[0], p[1], p[2]) - frame.origin()).dot(frame.axis()).abs(), _ => 0.0 };
+        let mut bad = Vec::new();
+        for &p in &touch {
+            let near = found.iter().any(|e| { let V::UnrecordedContact { contact, .. } = e else { return false }; let d = match *contact {
+                C::VertexVertex { a, b } => vert(a, p).max(vert(b, p)), C::VertexOnFace { vertex, face: f } => vert(vertex, p).max(face(f, p)),
+                C::VertexOnEdge { vertex, edge: e } => vert(vertex, p).max(edge(e, p)), C::EdgeFacePierce { edge: e, face: f } => edge(e, p).max(face(f, p)),
+                C::EdgeEdgeCross { a, b, .. } | C::EdgeEdgeOverlap { a, b } => edge(a, p).max(edge(b, p)), C::EdgeFaceOverlap { edge: e, face: f } => edge(e, p).max(face(f, p)),
+                C::ConformalPatch { finding } | C::FaceFaceTangent { finding } => face(finding.pair.a, p).max(face(finding.pair.b, p)) }; d < 3e-3 });
+            if !near { bad.push(p); }
+        }
+        tally[2].fetch_add(1, Ordering::Relaxed);
+        if !bad.is_empty() { tally[3].fetch_add(1, Ordering::Relaxed); println!("C {seed} {kind:?} touches={} uncovered={} at {:?} findings={}", touch.len(), bad.len(), bad[0], found.iter().map(|e| e.to_string().chars().take(70).collect::<String>()).collect::<Vec<_>>().join(" ; ")); }
+    }).unwrap(); } });
+    println!("over {:?} loud {:?} read {:?} uncovered {:?}", tally[0], tally[1], tally[2], tally[3]);
+}
