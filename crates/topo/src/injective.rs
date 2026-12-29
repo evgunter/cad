@@ -32025,11 +32025,15 @@ fn gordan(g: &[[f64; 3]]) -> Option<[f64; 3]> {
 /// - through one line edge: `n` a chosen direction bisecting the faces'
 ///   headings about the line, less its part along the line's stored
 ///   direction, `q` a point of the line. It lists the edge and its ends;
-/// - through a chain of line edges on one line, each meeting the next
-///   at a vertex (a line cut at a straight vertex): as through one line
-///   edge, through the first. It lists each edge on the first's stored
-///   line as one value ([`one_stored_line`]) and their ends, and holds
-///   any other to the band ([`Banded`]);
+/// - through a chain of line edges whose directions' enclosures may hold one
+///   line ([`line_alike`]), each meeting the next at a vertex (a line cut at a
+///   straight vertex, or a side of a loft's section where its walls lie flat):
+///   as through one line edge, through the first. It lists each edge on the
+///   first's stored line as one value ([`one_stored_line`]) and their ends,
+///   and holds any other to the band ([`Banded`]), as two pieces of one line
+///   stored in a rounded direction are, whose lift is a bracket. Each is held
+///   to the first's line and not to its neighbour's, so a drift along the
+///   chain is counted whole;
 /// - through two line edges with a common end, at a shared vertex: `n`
 ///   their stored directions' cross product, `q` a point of the first.
 ///   It lists both and their ends;
@@ -32223,13 +32227,15 @@ fn planes_through(
             Some((plane, On::through(&[r])))
         };
         let lines = lines?;
-        // A chain of line edges on one line, each meeting the next at a
-        // vertex: the line through them, read as one shared edge is. It
-        // lists each rim on the first's stored line as one value
-        // ([`one_stored_line`]), and holds any other to the band.
+        // A chain of line edges whose directions may be one line's
+        // ([`line_alike`]), each meeting the next at a vertex: the line of
+        // the first, read as one shared edge is. It lists each rim on that
+        // stored line as one value ([`one_stored_line`]), and holds any
+        // other to the band. The two edges' cross product, tried below for
+        // two that meet, holds zero for every such pair and signs nothing.
         if let ([first, rest @ ..], [r0, ..]) = (lines.as_slice(), rims.as_slice())
             && !rest.is_empty()
-            && rest.iter().all(|(_, e)| one_line(first.1, *e))
+            && rest.iter().all(|(_, e)| line_alike(first.1, *e))
             && chained(&rims)
         {
             // It claims no rim's line ([`anchored::Anchored::bare`]): a
@@ -41146,6 +41152,45 @@ mod presentation_rows {
             parted_at_vertex_1(&f, &g, &[(0, 1), (1, 0)]),
             "two half-planes flush across the line"
         );
+    }
+
+    /// **And in every pose**: turned, mirrored and moved, and turned to a
+    /// direction no `f64` vector holds, where the two rims are one line only to a
+    /// rounding. Each face is then a corner's two pieces, and each piece's zero a
+    /// side on its own rim.
+    ///
+    /// Red if the chain asks one direction as a value.
+    #[test]
+    fn a_flush_continuation_across_a_straight_cut_is_parted_in_every_pose() {
+        for pose in straight_poses() {
+            let (w, p, rev) = (pose.what, pose.at, pose.reversed);
+            let f = straight_posed(PZ, PX, MX, (1, 2), PY, pose);
+            let g = straight_posed(PZ, MX, PX, (2, 1), MY, pose);
+            assert!(
+                parted_either_way_at(&f, &g, &[(0, 1), (1, 0)], p),
+                "{w} {p:?} rev {rev}"
+            );
+        }
+        for at in [[0.0; 3], [0.1, 0.3, -0.7]] {
+            let pose = StraightPose {
+                what: "37° about z",
+                turn: pose_as_built,
+                at,
+                reversed: false,
+            };
+            let [on, back, up, down] = [37.0, 217.0, 127.0, -53.0].map(heading);
+            let f = straight_posed(PZ, on, back, (1, 2), up, pose);
+            let g = straight_posed(PZ, back, on, (2, 1), down, pose);
+            assert!(
+                parted_either_way_at(&f, &g, &[(0, 1), (1, 0)], at),
+                "turned 37° at {at:?}"
+            );
+            let over = straight_posed(MZ, back, on, (2, 1), up, pose);
+            assert!(
+                !parted_either_way_at(&f, &over, &[(0, 1), (1, 0)], at),
+                "one over the other, turned 37° at {at:?}"
+            );
+        }
     }
 
     /// **A straight corner sharing one edge is parted from a corner on
@@ -76560,6 +76605,8 @@ mod presentation_rows {
         }
     }
 
+    #[cfg(test)]
+    mod chain_rows;
     #[cfg(test)]
     mod closed_line_rows;
     #[cfg(test)]

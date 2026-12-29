@@ -6,7 +6,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use geom_brep::{Convexity, MixedStations};
-use geom_core::{Bounds, Decide, Interval, Point2, Point3, Tol};
+use geom_core::{Bounds, CertifiedBounds, Decide, Interval, Point2, Point3, Tol};
 use profile::test_support::bulge_loop;
 use profile::{ProfileLoop, RawLoop, SketchPlane};
 use sweep::test_support::{rectangle_to_split_circle, stacked_at, vertex_struts};
@@ -603,6 +603,16 @@ fn square_of_six() -> ProfileLoop<f64> {
     ])
 }
 
+/// Three sections in every order.
+const ORDERS: [[usize; 3]; 6] = [
+    [0, 1, 2],
+    [0, 2, 1],
+    [1, 0, 2],
+    [1, 2, 0],
+    [2, 0, 1],
+    [2, 1, 0],
+];
+
 /// Three sections a unit apart, matched in order.
 fn three(sections: [ProfileLoop<f64>; 3], v_degree: usize) -> Result<Lofted<f64>, LoftError> {
     let sections: Vec<Section> = sections.into_iter().map(|s| vec![s]).collect();
@@ -666,14 +676,7 @@ fn an_interior_sections_sides_turn_between_the_slabs() {
 
     for r in [0.7, 1.0] {
         let shapes = || [circle(6, start), hexagon(r, start), square_of_six()];
-        for order in [
-            [0, 1, 2],
-            [0, 2, 1],
-            [1, 0, 2],
-            [1, 2, 0],
-            [2, 0, 1],
-            [2, 1, 0],
-        ] {
+        for order in ORDERS {
             let sections = order.map(|k: usize| shapes()[k].clone());
             let out = three(sections, 1);
             assert!(out.is_ok(), "hexagon {r}, order {order:?}: {:?}", out.err());
@@ -958,4 +961,74 @@ fn lofts_whose_seams_turn_are_embedded() {
         assert_eq!(turned_seams(&loft), turned, "{what}");
         assert_eq!(question(what, &loft), Embedding::Embedded, "{what}");
     }
+}
+
+/// How many sides of its middle section a loft of three cuts where they turn, by
+/// the rims of its one loop.
+fn turned_sides(rims: &Vec<Vec<Vec<Option<EdgeRun>>>>) -> usize {
+    parted(rims.iter().flatten().filter_map(|r| r[1].as_ref()))
+}
+
+/// **So is a loft whose middle section's sides turn between the slabs**: a
+/// circle, a hexagon and a square in every order, of which seven have sides that
+/// do. Such a side is two edges on one line, whose direction no `f64` vector holds
+/// but where it runs along an axis.
+///
+/// Red if the two are one line only where their directions are one value.
+#[test]
+fn a_loft_whose_middle_sides_turn_is_embedded() {
+    let start = -0.75 * core::f64::consts::PI;
+    let mut turned = Vec::new();
+    for r in [0.7, 1.0] {
+        let shapes = [circle(6, start), hexagon(r, start), square_of_six()];
+        for order in ORDERS {
+            let loft = three(order.map(|k| shapes[k].clone()), 1).expect("it builds");
+            turned.push(turned_sides(&loft.rim_edges[0]));
+            let what = format!("hexagon {r}, order {order:?}");
+            assert_eq!(question(&what, &loft), Embedding::Embedded, "{what}");
+        }
+    }
+    assert_eq!(turned, [0, 0, 4, 0, 4, 0, 4, 0, 6, 0, 6, 4]);
+}
+
+/// **And one whose middle section is the end ones turned**, at `f64` and at
+/// `Interval`, where every direction is a bracket: a square, one a little larger
+/// turned by 0.2, and the first again.
+///
+/// Red as the row above.
+#[test]
+fn a_loft_that_twists_and_comes_back_is_embedded() {
+    fn asked<T: topo::AtRestPolicy + Decide + Bounds + CertifiedBounds>() {
+        let tol = Tol::witness();
+        let square = |r: f64, by: f64| {
+            let corner = |k: f64| {
+                let (sin, cos) = (by + (k - 1.5) * core::f64::consts::FRAC_PI_2).sin_cos();
+                Point2::new(T::from_f64(r * cos), T::from_f64(r * sin))
+            };
+            vec![ProfileLoop::polygon([0.0, 1.0, 2.0, 3.0].map(corner))]
+        };
+        let end = core::f64::consts::SQRT_2;
+        let place = |z| SketchPlane::xy_at(Point3::new(T::zero(), T::zero(), T::from_f64(z)));
+        let loft = sweep::test_support::loft_body_construction::<T>(
+            &[square(end, 0.0), square(1.2, 0.2), square(end, 0.0)],
+            &[0.0, 1.0, 2.0].map(place),
+            &LoftMatch::InOrder,
+            1,
+            tol,
+        )
+        .expect("it builds");
+        assert_eq!(turned_sides(&loft.rim_edges[0]), 4);
+        let report = embedded(
+            &topo::geometric(&loft.body, tol).unwrap(),
+            loft.body.faces().map(|(face, _)| face).collect(),
+            geom_core::Band::linear(tol).unwrap(),
+            Budgets {
+                max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+                max_cell_pairs: 65_536,
+            },
+        );
+        assert_eq!(report.verdict, Embedding::Embedded);
+    }
+    asked::<f64>();
+    asked::<Interval>();
 }
