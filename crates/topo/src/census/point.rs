@@ -360,7 +360,7 @@ impl<T: geom_brep::ScalarLanes> WallOnPlane<T> {
     /// ([`geom_brep::wall_touch::wall_touch`]). A wall that lies any other way
     /// has no certificate, so nothing else can be read as this touch.
     const SIDES: Sides = Sides {
-        clear_of_first: true,
+        clear_of_first: false,
         clear_of_second: true,
     };
 
