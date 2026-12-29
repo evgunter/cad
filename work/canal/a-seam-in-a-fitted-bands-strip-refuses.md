@@ -17,15 +17,16 @@ the fillet refuses `RingClearance`. It is no feature of the solid.
 - A shaft of radius 10 mm with a hole of radius 3 mm across it, filleted at
   1 mm: with the shaft's seam 2.9 mm off the hole's axis, or 4.5, it
   builds; at 3.1, 3.3 and 4.2 it refuses.
-- A ball of radius 10 mm with a 2 mm hole: 4.5 mm off the ball's axis it
-  builds, at 3.0 and 2.5 it refuses, and at 3.0 with the ball's pole along
-  the offset it builds.
+- A ball of radius 10 mm with a 2 mm hole, filleted at 1 mm: with the hole
+  4.5 mm off the ball's axis it builds, and at 3.0 and 2.5 it refuses. The
+  ball's seam meets the rim there, but its end, the ball's pole, lies in the
+  strip. At 3.0 with the pole along the offset it builds.
 
-So the same solid fillets or not by where a wall was drawn from. The carve
-has no move for such a seam either: it meets one trim twice, or not at all
-where it ends in the strip.
+So the same solid fillets or not by where a wall was drawn from, and the
+refusal names no recourse of that kind. The carve has no move for such a
+seam either: it meets one trim twice, or ends in the strip.
 
 ## Done when
 
-A seam of a support in the strip is no obstacle, and both bodies build with
+A support's seam in the strip, and a ball's pole, are no obstacles, and both bodies build with
 the seam anywhere.
