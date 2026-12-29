@@ -393,6 +393,27 @@ impl<T: Decide> EdgeContact<'_, T> {
     }
 }
 
+/// **The contact of two analytic faces along an edge**
+/// ([`EdgeContact::read`]), read from its support and nothing else.
+pub(crate) fn analytic_contact<T: Decide>(
+    support: crate::contact_certificate::ContactSupport<'_, '_, T>,
+) -> crate::contact_certificate::ContactRead<T> {
+    let crate::contact_certificate::ContactSupport {
+        faces: [plus, minus],
+        carrier,
+        span,
+        reach,
+        band,
+    } = support;
+    let edge = EdgeContact {
+        faces: [(plus, None), (minus, None)],
+        carrier,
+        span,
+        arm_reader: None,
+    };
+    edge.read(reach, band)
+}
+
 impl<'a, T: Decide> WedgeWalk<'a, T> {
     /// **An edge's walk**: `plus` is the face of the edge's `he_plus`,
     /// `minus` the face of its `he_minus`, and the stations are the
@@ -1134,7 +1155,11 @@ impl<T: Decide> WedgeWalk<'_, T> {
             .contact_class(tangency, stations, reach, band)
             .map_err(ContactRefusal::wedge)
         {
-            Ok(None) => verdict,
+            Ok(None) => match self.pairing_holds(verdict, reach, band) {
+                Ok(()) => verdict,
+                Err(WedgeRefusal::Mixed(mixed)) => WedgeVerdict::Mixed(mixed),
+                Err(WedgeRefusal::InBand(cause)) => WedgeVerdict::InBand(cause),
+            },
             Ok(Some(crossed)) => match verdict {
                 WedgeVerdict::Crease {
                     convexity, margin, ..
@@ -1147,6 +1172,56 @@ impl<T: Decide> WedgeWalk<'_, T> {
             },
             Err(WedgeRefusal::Mixed(mixed)) => WedgeVerdict::Mixed(mixed),
             Err(WedgeRefusal::InBand(cause)) => WedgeVerdict::InBand(cause),
+        }
+    }
+
+    /// **That a tangency's faces stand all along the edge as its stations
+    /// read them**, on across it or folded back ([`MaterialPairing`]): a
+    /// touch reads the angle between two tangent planes and not which way
+    /// either face leaves the edge, so a wall that turns over between two
+    /// stations, or past the last, touches its neighbour on both sides of the
+    /// place ([`crate::contact::sides_along`]). A crease has nothing to ask.
+    ///
+    /// # Errors
+    ///
+    /// [`WedgeRefusal::Mixed`] where a face is read to turn over along the edge
+    /// ([`MixedStations::Fold`]), and [`WedgeRefusal::InBand`] at
+    /// [`WedgeRung::Span`] where which way the faces leave it is not decided
+    /// all along, or not as the stations read it.
+    fn pairing_holds(
+        &self,
+        verdict: WedgeVerdict,
+        reach: crate::ReachBounds<'_, T>,
+        band: Band,
+    ) -> Result<(), WedgeRefusal> {
+        use crate::contact::Leaving;
+        let span = |cause| WedgeRefusal::InBand(WedgeEscalation::at(WedgeRung::Span, cause));
+        let aligned = match verdict {
+            WedgeVerdict::Seam { .. } => true,
+            WedgeVerdict::End { .. } => false,
+            _ => return Ok(()),
+        };
+        let edge = self.contact();
+        let arm = reach.below();
+        let Some(read) =
+            crate::contact::sides_along(edge.faces, edge.carrier, edge.span, arm, band)
+        else {
+            return Ok(());
+        };
+        let sign = match read.map_err(span)? {
+            Leaving::OneWay(sign) => sign,
+            Leaving::Turns { from, to } => {
+                return Err(WedgeRefusal::Mixed(MixedStations::Fold { from, to }));
+            }
+        };
+        let one_way = (sign == NonzeroSign::Positive) == (self.plus.sense == self.minus.sense);
+        if one_way == aligned {
+            Ok(())
+        } else {
+            Err(span(crate::dihedral_side::unread(
+                ContactRead::RowSide,
+                band,
+            )))
         }
     }
 
@@ -1191,6 +1266,20 @@ impl<T: Decide> WedgeWalk<'_, T> {
         reach: crate::ReachBounds<'_, T>,
         band: Band,
     ) -> Result<Option<Crossed>, ContactRefusal> {
+        let read = self.contact().read(reach, band);
+        self.class_of(read, tangency, stations, reach, band)
+    }
+
+    /// [`Self::contact_class`] of a `read` already in hand, the walk's own
+    /// over `reach` at `band`.
+    pub(crate) fn class_of(
+        &self,
+        read: crate::contact_certificate::ContactRead<T>,
+        tangency: bool,
+        stations: &[StationRead<'_, T>],
+        reach: crate::ReachBounds<'_, T>,
+        band: Band,
+    ) -> Result<Option<Crossed>, ContactRefusal> {
         use crate::contact::Contact;
         let span = |cause| {
             ContactRefusal::Wedge(WedgeRefusal::InBand(WedgeEscalation::at(
@@ -1198,7 +1287,7 @@ impl<T: Decide> WedgeWalk<'_, T> {
                 cause,
             )))
         };
-        match self.contact().read(reach, band) {
+        match read {
             None if tangency => Err(span(crate::dihedral_side::unread(
                 WedgeChartRead::Span,
                 band,
@@ -2877,6 +2966,602 @@ mod tests {
         Surface::Nurbs(std::sync::Arc::new(chart))
     }
 
+    /// A flat wall beside the x axis from 0 to 1, straight across, that leaves
+    /// it at `x` along `(1, side(x), 0)`, `side` the Bézier form of the given
+    /// coefficients. Its row is turned out of the floor `z = 0` by `tip` of ε
+    /// from end to end.
+    fn turning_wall(side: &[f64], tip: f64) -> Surface<f64> {
+        use geom_core::spline::KnotVector;
+        let n = side.len();
+        let z = |x: f64| tip * band().zero() * (x - 0.5);
+        let control = side
+            .iter()
+            .enumerate()
+            .flat_map(|(i, &y)| {
+                let x = i as f64 / (n - 1) as f64;
+                [Point3::new(x, 0.0, z(x)), Point3::new(x + 1.0, y, z(x))]
+            })
+            .collect();
+        let clamped = |count: usize| {
+            let ends = [0.0, 1.0].into_iter();
+            let knots = ends.flat_map(|end| core::iter::repeat_n(end, count));
+            KnotVector::clamped(knots.collect(), count - 1).unwrap()
+        };
+        let chart =
+            geom::NurbsSurface::new(clamped(n), clamped(2), control, vec![1.0; 2 * n]).unwrap();
+        Surface::Nurbs(std::sync::Arc::new(chart))
+    }
+
+    /// The edge along the x axis from 0 to 1 between `wall` and `other`, read
+    /// whole, `other` facing `sense`.
+    fn beside(
+        wall: &Surface<f64>,
+        other: &Surface<f64>,
+        sense: crate::FaceSense,
+        wall_first: bool,
+    ) -> WedgeVerdict {
+        beside_along(wall, other, sense, wall_first, &line(0.0, 1.0))
+    }
+
+    /// [`beside`], the edge on `axis`.
+    fn beside_along(
+        wall: &Surface<f64>,
+        other: &Surface<f64>,
+        sense: crate::FaceSense,
+        wall_first: bool,
+        axis: &geom::Curve3<f64>,
+    ) -> WedgeVerdict {
+        let row = |face: &Surface<f64>| {
+            face.spline_chart()
+                .map(|_| crate::Pcurve::iso_row(0.0, (0.0, 1.0), (0.0, 1.0)))
+        };
+        let (plus, minus) = if wall_first {
+            (face(wall, crate::FaceSense::ALONG), face(other, sense))
+        } else {
+            (face(other, sense), face(wall, crate::FaceSense::ALONG))
+        };
+        let walk = WedgeWalk::along_edge(plus, minus, axis, 0.0, 1.0)
+            .on_rows(row(plus.surface), row(minus.surface))
+            .bounded_by(Some(crate::NurbsLane::<f64>::certified()));
+        edge_wedge_over(&walk, crate::ReachBounds::exact(fixture_lever(1.0)), band())
+    }
+
+    /// **A wall that turns over along its edge is no seam**: it
+    /// leaves the edge on the far side of its neighbour, and from `x = at` on
+    /// back over it. The two touch all along, and no station refuses the turn: on a
+    /// flat wall the first alone is asked which way the faces leave the edge. (Where they see the folded side,
+    /// the verdict is a lamina, which is refused as well.) Beside a plane and beside a
+    /// second spline wall, whichever is the plus face, with the wall's row flat
+    /// in the floor, where its chart has no normal at the place, and turned
+    /// out of it by half of ε, where it has one.
+    #[test]
+    fn a_wall_that_turns_over_along_its_edge_is_no_seam() {
+        let floor = plane(Vec3::unit_z());
+        let straight = turning_wall(&[-1.0, -1.0], 0.0);
+        let senses = [crate::FaceSense::ALONG, crate::FaceSense::AGAINST];
+        for tip in [0.0, 0.5] {
+            for at in [0.97, 0.03, 0.45, 0.99] {
+                let read = |k: f64, other, sense, first| {
+                    let wall = turning_wall(&[k * at, k * (at - 1.0)], tip);
+                    beside(&wall, other, sense, first)
+                };
+                for (k, other) in [(1.0, &floor), (4.0, &floor), (1.0, &straight)] {
+                    for first in [true, false] {
+                        let got = senses.map(|sense| read(k, other, sense, first));
+                        let folds = |got: &WedgeVerdict| {
+                            matches!(got, WedgeVerdict::Mixed(MixedStations::Fold { .. }))
+                        };
+                        let refused =
+                            |got: &WedgeVerdict| folds(got) || matches!(got, WedgeVerdict::Lamina);
+                        assert!(
+                            got.iter().any(folds) && got.iter().all(refused),
+                            "turns at {at}, slope {k}, tip {tip}, first {first}: {got:?}"
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    /// **A wall that comes to a point at its edge's end and turns over beside
+    /// it is no seam**: it leaves the edge at `x` along `(1, x(x − 0.03), 0)`,
+    /// and what is left with the point divided out changes side.
+    #[test]
+    fn a_wall_that_comes_to_a_point_and_turns_over_beside_it_is_no_seam() {
+        let floor = plane(Vec3::unit_z());
+        for side in [&[0.0, -0.015, 0.97][..], &[0.97, -0.015, 0.0]] {
+            let wall = turning_wall(side, 0.0);
+            let got = beside(&wall, &floor, crate::FaceSense::ALONG, true);
+            assert!(
+                matches!(got, WedgeVerdict::Mixed(MixedStations::Fold { .. })),
+                "{side:?}: {got:?}"
+            );
+        }
+    }
+
+    /// **Two walls that come to a point at one end of their edge, one faster
+    /// than the other, keep their seam.**
+    #[test]
+    fn two_walls_that_come_to_a_point_at_different_rates_keep_their_seam() {
+        for (side, other) in [
+            (&[1.0, 0.0][..], &[-1.0, 0.0, 0.0][..]),
+            (&[0.0, 0.0, 1.0], &[0.0, -1.0]),
+            (&[0.0, 0.0, 1.0], &[-1.0, 0.0]),
+        ] {
+            let (wall, other) = (turning_wall(side, 0.0), turning_wall(other, 0.0));
+            // The second's chart runs away from the edge on the other side.
+            for first in [true, false] {
+                let got = beside(&wall, &other, crate::FaceSense::AGAINST, first);
+                assert!(
+                    matches!(got, WedgeVerdict::Seam { .. }),
+                    "{side:?}: {got:?}"
+                );
+            }
+        }
+    }
+
+    /// A flat wall in the floor `z = 0` beside the x axis, both Bézier along the
+    /// axis: the axis has the control points `xs` and the first of the weights
+    /// `ws`, and the wall leaves it at each along `(1, y, 0)`, `y` that point's of
+    /// `side`, to a row of the second.
+    fn weighted_wall(
+        xs: &[f64],
+        [ws, next]: [&[f64]; 2],
+        side: &[f64],
+    ) -> (Surface<f64>, geom::Curve3<f64>) {
+        use geom_core::spline::KnotVector;
+        let clamped = |count: usize| {
+            let knots = [0.0, 1.0].map(|end| core::iter::repeat_n(end, count));
+            KnotVector::clamped(knots.into_iter().flatten().collect(), count - 1).unwrap()
+        };
+        let row = xs.iter().map(|&x| Point3::new(x, 0.0, 0.0)).collect();
+        let axis = geom::NurbsCurve3::new(clamped(xs.len()), row, ws.to_vec()).unwrap();
+        let control = (xs.iter().zip(side))
+            .flat_map(|(&x, &y)| [Point3::new(x, 0.0, 0.0), Point3::new(x + 1.0, y, 0.0)])
+            .collect();
+        let weights = ws.iter().zip(next).flat_map(|(&w, &n)| [w, n]).collect();
+        let wall =
+            geom::NurbsSurface::new(clamped(xs.len()), clamped(2), control, weights).unwrap();
+        (
+            Surface::Nurbs(std::sync::Arc::new(wall)),
+            geom::Curve3::Nurbs(std::sync::Arc::new(axis)),
+        )
+    }
+
+    /// **How fast the edge runs at its end, and what the wall weighs there, hide
+    /// no wall that lies the wrong way beside it**: a wall that is
+    /// folded back over the first quarter of its edge is no seam where its
+    /// weight at that end is a thousandth to a millionth of the other's, and one
+    /// folded over the first tenth is none where the edge starts from it at some
+    /// 20 ε for each unit of its parameter. At either end. (A lamina is the verdict
+    /// where a station is on the folded stretch, and is refused as well.) (An edge much slower than
+    /// that has no certified pcurve.)
+    #[test]
+    fn a_wall_that_starts_slow_or_light_and_turns_over_is_no_seam() {
+        let floor = plane(Vec3::unit_z());
+        // The weights slow the edge down at one end: long enough, it is no slower
+        // there than a pcurve is certified for.
+        const LONG: f64 = 1e3;
+        let line = |n: usize| -> Vec<f64> { (0..=n).map(|i| i as f64 / n as f64).collect() };
+        let side = |xs: &[f64], turn: f64| -> Vec<f64> { xs.iter().map(|x| x - turn).collect() };
+        let mut poses = Vec::new();
+        for w in [1e-3_f64, 1e-4, 1e-5, 1e-6] {
+            for n in [1, 2] {
+                let xs = line(n);
+                // These weights reparametrise the wall, and move no point of it.
+                let ws: Vec<f64> = xs.iter().map(|x| w.powf(1.0 - x)).collect();
+                poses.push((format!("weight {w}, degree {n}"), xs, ws, 0.25, LONG));
+            }
+        }
+        for slow in [8.0, 12.0] {
+            let xs = vec![0.0, slow * band().zero(), 1.0];
+            poses.push((format!("a start of {slow} ε"), xs, vec![1.0; 3], 0.1, 1.0));
+        }
+        for (name, xs, ws, turn, long) in poses {
+            let y = side(&xs, turn);
+            let back = |of: &[f64]| -> Vec<f64> { of.iter().rev().copied().collect() };
+            let turned: Vec<f64> = xs.iter().rev().map(|x| 1.0 - x).collect();
+            for (end, xs, ws, y) in [
+                ("start", xs.clone(), ws.clone(), y.clone()),
+                ("finish", turned, back(&ws), back(&y)),
+            ] {
+                let xs: Vec<f64> = xs.iter().map(|x| long * x).collect();
+                let (wall, axis) = weighted_wall(&xs, [&ws, &ws], &y);
+                let got = beside_along(&wall, &floor, crate::FaceSense::ALONG, true, &axis);
+                assert!(
+                    matches!(
+                        got,
+                        WedgeVerdict::Mixed(MixedStations::Fold { .. })
+                            | WedgeVerdict::Lamina
+                            | WedgeVerdict::InBand(_)
+                    ),
+                    "{name}, at the {end}: {got:?}"
+                );
+            }
+        }
+    }
+
+    /// **What the wall's next row weighs hides no wall that lies the wrong way
+    /// beside its edge**: one folded back by a quarter, over a stretch at the start
+    /// where the next row weighs a few ε. At either end.
+    #[test]
+    fn a_wall_whose_next_row_is_light_and_turns_over_is_no_seam() {
+        let floor = plane(Vec3::unit_z());
+        let eps = band().zero();
+        let third = 1.0 / 3.0;
+        let cubic = [0.0, third, 2.0 * third, 1.0];
+        let falling = cubic.map(|x| 4.0 * eps * (1.0 / (4.0 * eps)).powf(0.5 * x));
+        for (xs, next, side) in [
+            (&cubic[..], &falling[..], &cubic.map(|x| x - 0.25)[..]),
+            (
+                &[0.0, 0.5, 1.0],
+                &[3.0 * eps, 100.0 * eps, 100.0 * eps],
+                &[-0.25, 1.0, 1.0],
+            ),
+        ] {
+            let back = |of: &[f64]| -> Vec<f64> { of.iter().rev().copied().collect() };
+            for (next, side) in [(next.to_vec(), side.to_vec()), (back(next), back(side))] {
+                let (wall, axis) = weighted_wall(xs, [&vec![1.0; xs.len()], &next], &side);
+                let got = beside_along(&wall, &floor, crate::FaceSense::ALONG, true, &axis);
+                // A station where the wall leaves by less than the band of its own
+                // derivative refuses as well; `Span` alone would stand.
+                let refused = match got {
+                    WedgeVerdict::Mixed(MixedStations::Fold { .. }) | WedgeVerdict::Lamina => true,
+                    WedgeVerdict::InBand(cause) => cause.rung() != WedgeRung::Span,
+                    _ => false,
+                };
+                assert!(refused, "{next:?}, {side:?}: {got:?}");
+            }
+        }
+    }
+
+    /// **A wall is folded beside an end only where it lies the wrong way past the
+    /// band**: with the zero at the end divided out, what is left may
+    /// turn where the wall itself does not, or not past the band. Such an edge is
+    /// undecided, and neither a fold nor a seam.
+    #[test]
+    fn a_turn_within_the_band_beside_an_edges_end_is_no_fold() {
+        let floor = plane(Vec3::unit_z());
+        let seam = a_seam();
+        let (eps, past) = (band().zero(), band().escalate() / band().zero());
+        // `c + s·x(x − 2m)`, deepest `c − s·m²` at `x = m`.
+        let dips = |c: f64, depth: f64| {
+            // Before the first station, and many of the reading's pieces wide.
+            let m = 0.01;
+            let s = (c + depth) / (m * m);
+            [c, c - s * m, c + s * (1.0 - 2.0 * m)]
+        };
+        // A fold no wider than one of the reading's least pieces, or two.
+        let narrow = |m: f64| [0.0, -50.0 * m / eps, 100.0 * (1.0 - m) / eps];
+        let to = |tail: [f64; 3]| [tail[0], tail[1], tail[2], 0.3 / eps, 0.6 / eps];
+        for (side, folds) in [
+            (&to([0.5, -5.0, 0.0])[..], false),
+            (&to([0.0, -3.0, 0.0]), false),
+            (&dips(0.0, 0.9 * past), false),
+            (&dips(0.5, 0.9 * past), false),
+            (&dips(0.0, 1.2 * past), true),
+            (&dips(0.5, 1.2 * past), true),
+            (&narrow(1e-3), true),
+            (&narrow(1.5e-3), true),
+            (&narrow(1.9e-3), true),
+        ] {
+            let at_start: Vec<f64> = side.iter().map(|c| c * eps).collect();
+            let at_finish = at_start.iter().rev().copied().collect();
+            for side in [at_start, at_finish] {
+                // Asked of the whole edge alone: a station may refuse a wall this
+                // close to its edge first.
+                let got = pairing(
+                    &turning_wall(&side, 0.0),
+                    &floor,
+                    crate::FaceSense::ALONG,
+                    seam,
+                );
+                let right = match got {
+                    Err(WedgeRefusal::Mixed(MixedStations::Fold { .. })) => folds,
+                    Err(WedgeRefusal::InBand(cause)) => !folds && cause.rung() == WedgeRung::Span,
+                    _ => false,
+                };
+                assert!(right, "{side:?}, folds {folds}: {got:?}");
+            }
+        }
+    }
+
+    /// **What a wall's weights are all multiplied by is no part of the answer**: it
+    /// moves no point. A wall flush with the floor keeps its seam and one square to
+    /// it its crease, one folded back over the floor is refused, and one whose next row
+    /// lies some ε from the edge gains no class.
+    #[test]
+    fn a_wall_reads_alike_at_every_scale_of_its_weights() {
+        let (floor, upright) = (plane(Vec3::unit_z()), plane(Vec3::unit_y()));
+        let near = 4.0 * band().zero();
+        let xs = [0.0, 1.0];
+        let read = |y: [f64; 2], other: &Surface<f64>, scale: f64| {
+            let (wall, axis) = weighted_wall(&xs, [&[scale; 2]; 2], &y);
+            let senses = [crate::FaceSense::ALONG, crate::FaceSense::AGAINST];
+            senses.map(|sense| beside_along(&wall, other, sense, true, &axis))
+        };
+        for scale in [1e-6, 1e-4, 1e-2, 0.1, 1.0, 1e2, 1e4, 1e6] {
+            let flush = read([0.3; 2], &floor, scale);
+            let seams = |got: &WedgeVerdict| matches!(got, WedgeVerdict::Seam { .. });
+            assert!(flush.iter().any(seams), "scale {scale}: {flush:?}");
+            let square = read([0.3; 2], &upright, scale);
+            let creases = |got: &WedgeVerdict| matches!(got, WedgeVerdict::Crease { .. });
+            assert!(square.iter().all(creases), "scale {scale}: {square:?}");
+            let folded = read([-0.03, 0.97], &floor, scale);
+            let folds =
+                |got: &WedgeVerdict| matches!(got, WedgeVerdict::Mixed(MixedStations::Fold { .. }));
+            assert!(folded.iter().any(folds), "scale {scale}: {folded:?}");
+            let close = read([near; 2], &upright, scale);
+            let open = |got: &WedgeVerdict| matches!(got, WedgeVerdict::InBand(_));
+            assert!(close.iter().all(open), "scale {scale}: {close:?}");
+        }
+    }
+
+    /// **The way the faces leave is bounded from below**: a wall whose slope
+    /// dips to 0.225 of its greatest between the ends keeps its seam, in one knot
+    /// span and in the first of two.
+    #[test]
+    fn a_wall_that_dips_toward_its_edge_keeps_its_seam() {
+        use geom_core::spline::KnotVector;
+        let floor = plane(Vec3::unit_z());
+        let two_spans = |side: [f64; 5]| {
+            let control = side
+                .iter()
+                .enumerate()
+                .flat_map(|(i, &y)| {
+                    let x = i as f64 / 4.0;
+                    [Point3::new(x, 0.0, 0.0), Point3::new(x + 1.0, y, 0.0)]
+                })
+                .collect();
+            let along = vec![0.0, 0.0, 0.0, 0.5, 0.5, 1.0, 1.0, 1.0];
+            let along = KnotVector::clamped(along, 2).unwrap();
+            let across = KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
+            let chart = geom::NurbsSurface::new(along, across, control, vec![1.0; 10]).unwrap();
+            Surface::Nurbs(std::sync::Arc::new(chart))
+        };
+        for wall in [
+            turning_wall(&[-1.0, 0.55, -1.0], 0.0),
+            two_spans([-1.0, 0.55, -1.0, -1.0, -1.0]),
+        ] {
+            let senses = [crate::FaceSense::ALONG, crate::FaceSense::AGAINST];
+            let got = senses.map(|sense| beside(&wall, &floor, sense, true));
+            assert!(
+                got.iter()
+                    .any(|got| matches!(got, WedgeVerdict::Seam { .. }))
+                    && got.iter().any(|got| matches!(got, WedgeVerdict::Lamina)),
+                "{got:?}"
+            );
+        }
+    }
+
+    /// **A wall with a fold in each of very many spans is undecided**: halving
+    /// them all is past what the reading spends, so no turn is looked for in any.
+    #[test]
+    fn a_wall_that_folds_in_each_of_many_spans_is_undecided() {
+        use geom_core::spline::KnotVector;
+        let floor = plane(Vec3::unit_z());
+        for (spans, spent) in [(48, false), (128, true)] {
+            let count = 2 * spans + 1;
+            let inner = (1..spans).flat_map(|j| [j as f64 / spans as f64; 2]);
+            let knots = [0.0; 3].into_iter().chain(inner).chain([1.0; 3]).collect();
+            let control = (0..count)
+                .flat_map(|i| {
+                    let x = i as f64 / (count - 1) as f64;
+                    let y = if i % 2 == 0 { 1.0 } else { -1.3 };
+                    [Point3::new(x, 0.0, 0.0), Point3::new(x + 1.0, y, 0.0)]
+                })
+                .collect();
+            let along = KnotVector::clamped(knots, 2).unwrap();
+            let across = KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
+            let weights = vec![1.0; 2 * count];
+            let chart = geom::NurbsSurface::new(along, across, control, weights).unwrap();
+            let wall = Surface::Nurbs(std::sync::Arc::new(chart));
+            let got = beside(&wall, &floor, crate::FaceSense::ALONG, true);
+            let right = match got {
+                WedgeVerdict::Mixed(MixedStations::Fold { .. }) => !spent,
+                WedgeVerdict::InBand(cause) => spent && cause.rung() == WedgeRung::Span,
+                _ => false,
+            };
+            assert!(right, "{spans} spans: {got:?}");
+        }
+    }
+
+    /// **A cusp whose wall turns over is refused as well**: a wall folded back
+    /// over the floor that opens from it as a parabola, and past `x = 0.97` goes on
+    /// across the edge.
+    #[test]
+    fn a_wall_that_turns_over_along_a_cusp_is_refused() {
+        use geom_core::spline::KnotVector;
+        let floor = plane(Vec3::unit_z());
+        let read = |side: [f64; 2], sense| {
+            let control = [0.0, 1.0]
+                .into_iter()
+                .zip(side)
+                .flat_map(|(x, y)| {
+                    let at = |s: f64, z: f64| Point3::new(x + s, s * y, z);
+                    [at(0.0, 0.0), at(0.5, 0.0), at(1.0, 0.5)]
+                })
+                .collect();
+            let clamped = |count: usize| {
+                let knots = [0.0, 1.0].map(|end| core::iter::repeat_n(end, count));
+                KnotVector::clamped(knots.into_iter().flatten().collect(), count - 1).unwrap()
+            };
+            let chart =
+                geom::NurbsSurface::new(clamped(2), clamped(3), control, vec![1.0; 6]).unwrap();
+            let wall = Surface::Nurbs(std::sync::Arc::new(chart));
+            beside(&wall, &floor, sense, true)
+        };
+        let senses = [crate::FaceSense::ALONG, crate::FaceSense::AGAINST];
+        let straight = senses.map(|sense| read([1.0, 1.0], sense));
+        assert!(
+            straight
+                .iter()
+                .any(|got| matches!(got, WedgeVerdict::End { .. })),
+            "one is a cusp: {straight:?}"
+        );
+        for sense in senses {
+            let got = read([0.97, -0.03], sense);
+            assert!(
+                matches!(got, WedgeVerdict::Mixed(MixedStations::Fold { .. })),
+                "{sense:?}: {got:?}"
+            );
+        }
+    }
+
+    /// The verdict of a wall that runs on from the floor.
+    fn a_seam() -> WedgeVerdict {
+        let (wall, floor) = (turning_wall(&[1.0, 1.0], 0.0), plane(Vec3::unit_z()));
+        [crate::FaceSense::ALONG, crate::FaceSense::AGAINST]
+            .map(|sense| beside(&wall, &floor, sense, true))
+            .into_iter()
+            .find(|got| matches!(got, WedgeVerdict::Seam { .. }))
+            .expect("the wall runs on from the floor on one of its sides")
+    }
+
+    /// What the whole edge along the x axis from 0 to 1, between `wall` and
+    /// `floor` facing `sense`, says to stations that read `verdict`.
+    fn pairing(
+        wall: &Surface<f64>,
+        floor: &Surface<f64>,
+        sense: crate::FaceSense,
+        verdict: WedgeVerdict,
+    ) -> Result<(), WedgeRefusal> {
+        let image = crate::Pcurve::iso_row(0.0, (0.0, 1.0), (0.0, 1.0));
+        let axis = line(0.0, 1.0);
+        let (wall, floor) = (face(wall, crate::FaceSense::ALONG), face(floor, sense));
+        WedgeWalk::along_edge(wall, floor, &axis, 0.0, 1.0)
+            .on_rows(Some(image), None)
+            .bounded_by(Some(crate::NurbsLane::<f64>::certified()))
+            .pairing_holds(
+                verdict,
+                crate::ReachBounds::exact(fixture_lever(1.0)),
+                band(),
+            )
+    }
+
+    /// **Stations that read the other way than the whole edge does are not
+    /// believed**: the walk's verdict turned round, over a wall that leaves its
+    /// edge one way all along.
+    #[test]
+    fn stations_that_the_whole_edge_contradicts_are_undecided() {
+        let (wall, floor) = (turning_wall(&[1.0, 1.0], 0.0), plane(Vec3::unit_z()));
+        let senses = [crate::FaceSense::ALONG, crate::FaceSense::AGAINST];
+        let answers = senses.map(|sense| pairing(&wall, &floor, sense, a_seam()));
+        assert!(
+            answers.iter().any(Result::is_ok)
+                && answers.iter().any(|got| matches!(
+                    got,
+                    Err(WedgeRefusal::InBand(cause)) if cause.rung() == WedgeRung::Span
+                )),
+            "{answers:?}"
+        );
+    }
+
+    /// **How slowly the walls leave the edge is no part of the answer**: two that
+    /// leave it at a ten-thousandth of its own speed keep their seam.
+    #[test]
+    fn two_walls_that_leave_their_edge_slowly_keep_their_seam() {
+        let [wall, other] = [1e-4, -1e-4].map(|y| turning_wall(&[y, y], 0.0));
+        let got = beside(&wall, &other, crate::FaceSense::AGAINST, true);
+        assert!(matches!(got, WedgeVerdict::Seam { .. }), "{got:?}");
+    }
+
+    /// **A wall of many knot spans that turns over within one of them is no
+    /// seam**, and with no turn it is one: more spans than the reading halves
+    /// pieces in all.
+    #[test]
+    fn a_wall_of_many_spans_that_turns_over_in_one_is_no_seam() {
+        use geom_core::spline::KnotVector;
+        let floor = plane(Vec3::unit_z());
+        let spans = 600;
+        let at = |i: usize| (i as f64 - 2.0).clamp(0.0, spans as f64) / spans as f64;
+        let knots: Vec<f64> = (0..spans + 5).map(at).collect();
+        // The one low control value reads `(1 + 3·low)/4` in the middle of its
+        // span, 0.44 of the way along.
+        for (low, folds) in [(-0.2, false), (-0.4, true)] {
+            let control = (0..spans + 2)
+                .flat_map(|i| {
+                    let x = 0.5 * (knots[i + 1] + knots[i + 2]);
+                    let y = if i == 265 { low } else { 1.0 };
+                    [Point3::new(x, 0.0, 0.0), Point3::new(x + 1.0, y, 0.0)]
+                })
+                .collect();
+            let along = KnotVector::clamped(knots.clone(), 2).unwrap();
+            let across = KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
+            let weights = vec![1.0; 2 * (spans + 2)];
+            let chart = geom::NurbsSurface::new(along, across, control, weights).unwrap();
+            let wall = Surface::Nurbs(std::sync::Arc::new(chart));
+            let got = beside(&wall, &floor, crate::FaceSense::ALONG, true);
+            let right = match got {
+                WedgeVerdict::Seam { .. } => !folds,
+                WedgeVerdict::Mixed(MixedStations::Fold { .. }) => folds,
+                _ => false,
+            };
+            assert!(right, "low {low}: {got:?}");
+        }
+    }
+
+    /// **A wall that comes within ε of its edge between two stations and turns
+    /// back out is undecided**: which side of the edge it is on there is no
+    /// question that its direction answers.
+    #[test]
+    fn a_wall_that_comes_within_the_band_of_its_edge_is_undecided() {
+        let floor = plane(Vec3::unit_z());
+        // `(x − 7/16)²` and a clearance, least on a boundary of halved pieces.
+        let read = |clear: f64| {
+            let least = 7.0 / 16.0;
+            let side = [least * least, least * (least - 1.0), (1.0 - least).powi(2)];
+            let wall = turning_wall(&side.map(|c| c + clear), 0.0);
+            beside(&wall, &floor, crate::FaceSense::ALONG, true)
+        };
+        let got = read(0.3 * band().zero());
+        assert!(
+            matches!(got, WedgeVerdict::InBand(cause) if cause.rung() == WedgeRung::Span),
+            "{got:?}"
+        );
+        let clear = read(1e3 * band().zero());
+        assert!(matches!(clear, WedgeVerdict::Seam { .. }), "{clear:?}");
+    }
+
+    /// **A wall that turns over nearer the edge's end than the reading's least
+    /// piece is undecided**, and no seam: the last ten-thousandth of the edge.
+    #[test]
+    fn a_wall_that_turns_over_beside_its_edges_end_is_undecided() {
+        let floor = plane(Vec3::unit_z());
+        let wall = turning_wall(&[0.9999, -0.0001], 0.0);
+        let got = beside(&wall, &floor, crate::FaceSense::ALONG, true);
+        assert!(
+            matches!(got, WedgeVerdict::InBand(cause) if cause.rung() == WedgeRung::Span),
+            "{got:?}"
+        );
+    }
+
+    /// **A wall that comes to a point at its edge's end keeps its seam**: how
+    /// far it leaves the edge falls to nothing at the vertex, once or twice
+    /// over, at either end or at both.
+    #[test]
+    fn a_wall_that_comes_to_a_point_at_its_edges_end_keeps_its_seam() {
+        let floor = plane(Vec3::unit_z());
+        for side in [
+            &[1.0, 1.0][..],
+            &[1.0, 0.0],
+            &[0.0, 1.0],
+            &[1.0, 0.0, 0.0],
+            &[0.0, 0.0, 1.0],
+            &[0.0, 1.0, 0.0],
+            &[0.0, 0.0, 1.0, 0.0, 0.0],
+        ] {
+            for first in [true, false] {
+                let wall = turning_wall(side, 0.0);
+                let got = beside(&wall, &floor, crate::FaceSense::ALONG, first);
+                assert!(
+                    matches!(got, WedgeVerdict::Seam { .. }),
+                    "{side:?}: {got:?}"
+                );
+            }
+        }
+    }
+
     /// What the stations read, and what the whole edge does, of a wall
     /// beside the floor `z = 0` along the x axis, over a run of 0.1.
     fn beside_the_floor(wall: &Surface<f64>) -> (WedgeVerdict, WedgeVerdict) {
@@ -3053,6 +3738,40 @@ mod tests {
         }
     }
 
+    /// **A flat wall lies flat whatever its weights are scaled by**: its rate
+    /// across the edge is over its own row's weight squared. Red at a scale of
+    /// 1e6, a pinch, where it is over the square of the two rows' product.
+    #[test]
+    fn a_wall_lies_flat_at_any_scale_of_its_weights() {
+        let floor = plane(Vec3::unit_z());
+        let axis = line(0.0, 1.0);
+        let reach = crate::ReachBounds::exact(fixture_lever(1.0));
+        let knots = || geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1);
+        for scale in [1e-6, 1.0, 1e6] {
+            let control = [(0.0, 0.0), (0.0, 1.0), (1.0, 0.0), (1.0, 1.0)];
+            let chart = geom::NurbsSurface::new(
+                knots().unwrap(),
+                knots().unwrap(),
+                control.map(|(x, y)| Point3::new(x, y, 0.0)).to_vec(),
+                vec![scale; 4],
+            );
+            let wall = Surface::Nurbs(std::sync::Arc::new(chart.unwrap()));
+            let row = crate::Pcurve::iso_row(0.0, (0.0, 1.0), (0.0, 1.0));
+            let walk = WedgeWalk::along_edge(
+                face(&wall, crate::FaceSense::ALONG),
+                face(&floor, crate::FaceSense::ALONG),
+                &axis,
+                0.0,
+                1.0,
+            )
+            .on_rows(Some(row), None);
+            for end in [EdgeEnd::Start, EdgeEnd::Finish] {
+                let stands = walk.stands_at(end, reach, band());
+                assert_eq!(stands, Some(Ok(ChangeKind::Flat)), "{scale:e}, {end:?}");
+            }
+        }
+    }
+
     /// **Each turn of an edge has its own answer**
     /// ([`WedgeWalk::each_change`]). A wall leans up from the floor, down past
     /// its middle and up again, and is level at a quarter and at three
@@ -3063,17 +3782,70 @@ mod tests {
     fn a_fold_is_told_beside_a_turn_that_is_not_decided() {
         let near = 6.0 * band().zero();
         let steps = [[near, 1.0], [0.0, -1.0], [-2.0, 1.0]];
-        let control = steps.into_iter().zip([0.0, 0.5, 1.0]);
-        let control = control
-            .flat_map(|([y, z], x)| [Point3::new(x, 0.0, 0.0), Point3::new(x, y, z)])
+        on_the_floor(&steps, &|walk| {
+            let reach = crate::ReachBounds::exact(fixture_lever(1.0));
+            let each = walk.each_change(reach, band()).expect("a row of the wall");
+            let kinds: Vec<_> = each
+                .expect("it is read")
+                .into_iter()
+                .map(|change| change.map(|c| c.kind).map_err(|e| e.rung()))
+                .collect();
+            assert_eq!(kinds, [Err(WedgeRung::Normal), Ok(ChangeKind::Fold)]);
+            let one = walk.changes(reach, band()).expect("a row of the wall");
+            assert_eq!(
+                one.map(|_| ()).map_err(|e| e.rung()),
+                Err(WedgeRung::Normal)
+            );
+        });
+    }
+
+    /// **So has a fold beside a stretch that may hide turns.** A wall has no
+    /// width over a stretch of the edge, so nothing says which way it leans
+    /// there; past the stretch it folds. Where the stretch starts the edge,
+    /// no side is told beside that end.
+    #[test]
+    fn a_fold_is_told_beside_a_stretch_that_is_not() {
+        let fold = [[0.0, -1.0], [-2.0, 1.0]];
+        let reach = crate::ReachBounds::exact(fixture_lever(1.0));
+        for (before, beside) in [
+            (&[[0.0, -1.0], [0.0; 2], [0.0; 2]][..], true),
+            (&[[0.0, 1.0], [0.0; 2], [0.0; 2]], true),
+            (&[[0.0; 2]; 2], false),
+        ] {
+            on_the_floor(&[before, &fold].concat(), &|walk| {
+                let each = walk.each_change(reach, band()).expect("a row of the wall");
+                let kinds: Vec<_> = (each.expect("it is read").into_iter())
+                    .map(|change| change.map(|c| c.kind).map_err(|e| e.rung()))
+                    .collect();
+                let want = [Err(WedgeRung::Span), Ok(ChangeKind::Fold)];
+                assert_eq!(kinds, want, "{before:?}");
+                let start = walk.turn_beside(EdgeEnd::Start, reach, band());
+                assert_eq!(start.is_some(), beside, "{before:?}: {start:?}");
+            });
+        }
+    }
+
+    /// Asks a walk along the floor's x axis from 0 to 1, between it and a
+    /// wall that leaves it by `steps`, each a `[y, z]`, at even places, and
+    /// in straight lines between them.
+    fn on_the_floor(steps: &[[f64; 2]], ask: &dyn Fn(&WedgeWalk<'_, f64>)) {
+        let places: Vec<f64> = (0..steps.len())
+            .map(|k| k as f64 / (steps.len() - 1) as f64)
             .collect();
-        let knots = |k: &[f64]| geom_core::spline::KnotVector::clamped(k.to_vec(), 1).unwrap();
-        let (along, across) = (
-            knots(&[0.0, 0.0, 0.5, 1.0, 1.0]),
-            knots(&[0.0, 0.0, 1.0, 1.0]),
+        let control = steps
+            .iter()
+            .zip(&places)
+            .flat_map(|(&[y, z], &x)| [Point3::new(x, 0.0, 0.0), Point3::new(x, y, z)])
+            .collect();
+        let knots = |k: Vec<f64>| geom_core::spline::KnotVector::clamped(k, 1).unwrap();
+        let along = [&[0.0], &places[..], &[1.0]].concat();
+        let chart = geom::NurbsSurface::new(
+            knots(along),
+            knots(vec![0.0, 0.0, 1.0, 1.0]),
+            control,
+            vec![1.0; 2 * steps.len()],
         );
-        let chart = geom::NurbsSurface::new(along, across, control, vec![1.0; 6]).unwrap();
-        let wall = Surface::Nurbs(std::sync::Arc::new(chart));
+        let wall = Surface::Nurbs(std::sync::Arc::new(chart.unwrap()));
         let (floor, axis) = (plane(Vec3::unit_z()), line(0.0, 1.0));
         let row = crate::Pcurve::iso_row(0.0, (0.0, 1.0), (0.0, 1.0));
         let walk = WedgeWalk::along_edge(
@@ -3082,21 +3854,8 @@ mod tests {
             &axis,
             0.0,
             1.0,
-        )
-        .on_rows(Some(row), None);
-        let reach = crate::ReachBounds::exact(fixture_lever(1.0));
-        let each = walk.each_change(reach, band()).expect("a row of the wall");
-        let kinds: Vec<_> = each
-            .expect("it is read")
-            .into_iter()
-            .map(|change| change.map(|c| c.kind).map_err(|e| e.rung()))
-            .collect();
-        assert_eq!(kinds, [Err(WedgeRung::Normal), Ok(ChangeKind::Fold)]);
-        let one = walk.changes(reach, band()).expect("a row of the wall");
-        assert_eq!(
-            one.map(|_| ()).map_err(|e| e.rung()),
-            Err(WedgeRung::Normal)
         );
+        ask(&walk.on_rows(Some(row), None));
     }
 
     /// **A wall whose first row alone strays by less than ε reads a crease

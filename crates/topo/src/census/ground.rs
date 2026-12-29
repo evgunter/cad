@@ -224,8 +224,9 @@ enum Says<'a, T: Real> {
 }
 
 /// Along each of an edge's two faces, the unit the way the edge's parameter
-/// runs where the edge is a row of that face's net ([`row_way`]).
-type Rows<T> = [Option<UnitVec3<T>>; 2];
+/// runs where the edge is a row of that face's net, and what the row turns by
+/// there ([`row_way`]).
+type Rows<T> = [Option<(UnitVec3<T>, T)>; 2];
 
 impl<'a, T: geom_brep::ScalarLanes> Says<'a, T> {
     /// What says it of edge `e` at `p`, the point of its carrier at `t`;
@@ -253,7 +254,12 @@ impl<'a, T: geom_brep::ScalarLanes> Says<'a, T> {
         let [f, g] = &sides;
         let rows = [f, g].map(|side| {
             let image = body.pcurve(side.half)?.pcurve();
-            row_way(side.surface.spline_chart()?, image, t, band)
+            row_way(
+                side.surface.spline_chart()?,
+                image,
+                (t, [t0, t1]),
+                (extent, band),
+            )
         });
         if let Some(along) = one_row(rows, extent, band) {
             return Ok(Some(Self::Rows(along)));
@@ -309,35 +315,72 @@ fn on_the_net<T: Decide>(chart: &geom::NurbsSurface<T>, at: Point2<T>, band: Ban
     Point2::new(u, v)
 }
 
-/// **The way that the edge of `image` runs at its parameter `t`, where the
-/// image is a row of `chart`**: the chart's own derivative along the row, on
-/// the edge's parameter. A row is a curve of the chart's net, and no fit to
-/// it, so its slope is the face's as its place is. `None` for any other
-/// image, a row that does not move there, or one within the band of a value
-/// where the chart along it is only continuous, across which it has two.
+/// **The way that the edge of `image`, over the parameters `ends`, runs at
+/// `t`, where the image is a row of `chart`**: the chart's own derivative along
+/// the row, on the edge's parameter, and what it turns by at the point. A row
+/// is a curve of the chart's net, and no fit to it, so its slope is the face's
+/// as its place is. `None` for any other image, a row that does not move
+/// there, or one within the band of a value where the chart along it is only
+/// continuous, across which it has two.
+///
+/// At the seam of a chart that closes along the row, the row has the slope of
+/// each end of the net on the side of `t` that the edge lies on. An edge that
+/// passes the seam has both, and what they part by is what it turns by: `None`
+/// where that is more than the band's zero over the edge's extent.
 fn row_way<T: Decide>(
     chart: &geom::NurbsSurface<T>,
     image: &geom_brep::Pcurve<T>,
-    t: T,
-    band: Band,
-) -> Option<UnitVec3<T>> {
+    (t, ends): (T, [T; 2]),
+    (extent, band): (Lever<T>, Band),
+) -> Option<(UnitVec3<T>, T)> {
     let geom_brep::HeldLine { line, .. } = image.held_line()?;
     let (_, rate) = image.iso_line_form()?;
     let at = on_the_net(chart, image.eval(t), band);
+    let way = |at: Point2<T>| {
+        let jet = chart.ders(at.x, at.y);
+        let (way, _) = (jet.du * rate.x + jet.dv * rate.y)
+            .checked_direction()
+            .ok()?;
+        Some(UnitVec3::along(way))
+    };
     let jet = chart.ders(at.x, at.y);
-    let (knots, x, speed) = match line.axis {
-        geom_brep::ChartAxis::V => (chart.knot_values_u(), at.x, jet.du),
-        geom_brep::ChartAxis::U => (chart.knot_values_v(), at.y, jet.dv),
+    let (knots, x, rises, speed) = match line.axis {
+        geom_brep::ChartAxis::V => (chart.knot_values_u(), at.x, rate.x, jet.du),
+        geom_brep::ChartAxis::U => (chart.knot_values_v(), at.y, rate.y, jet.dv),
     };
     let clear = band.escalate_width().at::<T>();
     let speed = speed.norm();
-    if !(knots.crease_values().iter()).all(|&k| structure_ascends(clear, (x - k).abs() * speed)) {
+    let off = |k: T| structure_ascends(clear, (x - k).abs() * speed);
+    if !(knots.crease_values().iter()).all(|&k| off(k)) {
         return None;
     }
-    let (way, _) = (jet.du * rate.x + jet.dv * rate.y)
-        .checked_direction()
-        .ok()?;
-    Some(UnitVec3::along(way))
+    let (lo, hi) = knots.domain();
+    if (off(lo) && off(hi)) || !geom_brep::spline_net_closes(chart, line.axis, band) {
+        return Some((way(at)?, T::zero()));
+    }
+    let on = |x: T| match line.axis {
+        geom_brep::ChartAxis::V => way(Point2::new(x, at.y)),
+        geom_brep::ChartAxis::U => way(Point2::new(at.x, x)),
+    };
+    // The end of the net that the edge lies by before `t`, and after it.
+    let by = if structure_ascends(T::zero(), rises) {
+        [hi, lo]
+    } else {
+        [lo, hi]
+    };
+    let [before, after] =
+        ends.map(|end| structure_ascends(clear, ((t - end) * rises).abs() * speed));
+    match (before, after) {
+        (true, false) => Some((on(by[0])?, T::zero())),
+        (false, true) => Some((on(by[1])?, T::zero())),
+        (false, false) => None,
+        (true, true) => {
+            let [a, b] = [on(by[0])?, on(by[1])?];
+            let part = (a.get() - b.get()).norm();
+            structure_ascends(part * extent.length(), band.zero_width().at::<T>())
+                .then_some((a, part))
+        }
+    }
 }
 
 /// **The one direction of an edge that is a row of both its faces' nets**:
@@ -345,10 +388,10 @@ fn row_way<T: Decide>(
 /// to within what they part by. `None` where either is no row, or the two
 /// part by more than the band's zero over the edge's extent.
 fn one_row<T: Decide>(rows: Rows<T>, extent: Lever<T>, band: Band) -> Option<Heading<T>> {
-    let [Some(a), Some(b)] = rows else {
+    let [Some((a, turns)), Some((b, bends))] = rows else {
         return None;
     };
-    let part = (a.get() - b.get()).norm();
+    let part = (a.get() - b.get()).norm() + turns + bends;
     structure_ascends(part * extent.length(), band.zero_width().at::<T>()).then_some(Heading {
         dir: a,
         error: Some(DirError::Across {
@@ -568,10 +611,13 @@ fn along_faces<T: Decide>(
 /// the two planes by, and what two rows part by.
 fn tangent_row<T: Decide>(sheets: &[Sheet<'_, T>; 2], rows: Rows<T>) -> Option<Heading<T>> {
     let [a, b] = rows;
-    let dir = a.or(b)?;
+    let (dir, _) = a.or(b)?;
+    let turns = [a, b].map(|row| row.map_or(T::zero(), |(_, turns)| turns));
     let part = a
         .zip(b)
-        .map_or(T::zero(), |(a, b)| (a.get() - b.get()).norm());
+        .map_or(T::zero(), |((a, _), (b, _))| (a.get() - b.get()).norm())
+        + turns[0]
+        + turns[1];
     let lean = sheets
         .iter()
         .fold(part, |off, s| off + s.normal.dot(dir.get()).abs());
