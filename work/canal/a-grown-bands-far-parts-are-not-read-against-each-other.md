@@ -2,11 +2,12 @@
 id: a-grown-bands-far-parts-are-not-read-against-each-other
 kind: issue
 title: Nothing reads whether one band about a general spine runs into a far part of itself
-status: open
+status: dispatched
 opened: 2026-12-24
 priority: P1
 cost: M
 parent: a-fillet-along-two-crossing-cylinders-refuses
+branch: canal/far-parts
 ---
 
 `Growth::fold` (`crates/geom-brep/src/growth.rs`) says that a band does
