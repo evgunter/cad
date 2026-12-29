@@ -620,10 +620,11 @@ mod rows {
     }
 
     /// **A made touch whose sides do not read is said undecided**: a wedge
-    /// stands on a base along its edge, and one of its walls leaves the
-    /// base's top by an angle in the band, so which side of the top it goes
-    /// to is not decided. Red where such a touch is dropped with the old
-    /// overlaps.
+    /// stands on a base along its edge, and one of its walls goes into the
+    /// base's top by a depth in the band, so whether the two share more than
+    /// a tie is not decided. One that goes up off the top by as much is clear
+    /// of it, and its side reads. Red where such a touch is dropped with the
+    /// old overlaps.
     #[test]
     fn a_made_touch_whose_sides_do_not_read_is_undecided() {
         let tol = Tol::witness();
@@ -640,16 +641,18 @@ mod rows {
         let clear = wedge_on(0.5);
         assert!(clear.unread.is_empty(), "the premise: {:?}", clear.unread);
         assert!(!clear.rows.is_empty(), "the premise: the edge rests");
-        let in_band = wedge_on(3.0 * tol.eps());
-        let edge = |x| matches!(x, crate::EntityId::Edge(_));
-        assert!(
-            in_band.unread.iter().any(|finding| matches!(
-                finding,
-                crate::ValidationError::CensusUndecidable { a, .. } if edge(*a)
-            )),
-            "{:?}",
-            in_band.unread
-        );
+        let edge_unread = |rise: f64| {
+            let unread = wedge_on(rise).unread;
+            let edge = |x| matches!(x, crate::EntityId::Edge(_));
+            let named = unread.iter().any(|finding| {
+                matches!(finding, crate::ValidationError::CensusUndecidable { a, .. } if edge(*a))
+            });
+            (named, unread)
+        };
+        let (into, unread) = edge_unread(-3.0 * tol.eps());
+        assert!(into, "{unread:?}");
+        let (off, unread) = edge_unread(3.0 * tol.eps());
+        assert!(!off, "{unread:?}");
     }
 
     /// **The gate says a solid of no descent**, which none of its reads

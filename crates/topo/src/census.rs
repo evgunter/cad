@@ -7806,6 +7806,10 @@ enum TouchPart<'a, T: Real> {
 /// other, with `-n` out of its wedge. So the materials share no more than
 /// the slab, which is the zero band's.
 ///
+/// That is said of the materials at this touch, which the faces beside it
+/// bound. Another face of either solid, or a third solid, that comes over the
+/// wall is another pair's to find.
+///
 /// The length is over the whole of each face, and never over a stretch that
 /// a ray is cut to, nor past the face's end: a wall that leans past the band
 /// by its far corner is not

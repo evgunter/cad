@@ -135,19 +135,14 @@ fn a_groove_over_the_rim_is_no_rest() {
     }
 }
 
-/// Two blocks 20 tall side by side, their touching sides 0.5 wide on `x = 0`
-/// and the second's leaning by `lean` into the first at its far end; the
-/// first's side starts `before` ahead of the seam's foot.
-fn side_by_side(before: f64, lean: f64) -> Body<f64> {
+/// Prisms 20 tall over `sections`, each a solid of its own.
+fn beside_each_other(sections: &[&[(f64, f64)]]) -> Body<f64> {
     let mut body = Body::<f64>::new();
-    for section in [
-        [(-0.5, -before), (0.0, -before), (0.0, 0.5), (-0.5, 0.5)],
-        [(0.0, 0.0), (0.5, 0.0), (0.5, 0.5), (-lean, 0.5)],
-    ] {
+    for section in sections {
         let mut block = Body::<f64>::new();
         prism_ops(
             &mut block,
-            &section,
+            section,
             (0.0, 20.0),
             Point3::new,
             FaceGeometry::Certified,
@@ -157,6 +152,22 @@ fn side_by_side(before: f64, lean: f64) -> Body<f64> {
         crate::instance::graft_disjoint(&mut body, &block).unwrap();
     }
     body
+}
+
+/// The first of two blocks side by side, its touching side on `x = 0` and
+/// 0.5 wide, starting `before` ahead of the seam's foot.
+fn first(before: f64) -> [(f64, f64); 4] {
+    [(-0.5, -before), (0.0, -before), (0.0, 0.5), (-0.5, 0.5)]
+}
+
+/// The second, its side leaning by `lean` into the first at its far end.
+fn second(lean: f64) -> [(f64, f64); 4] {
+    [(0.0, 0.0), (0.5, 0.0), (0.5, 0.5), (-lean, 0.5)]
+}
+
+/// The two.
+fn side_by_side(before: f64, lean: f64) -> Body<f64> {
+    beside_each_other(&[&first(before), &second(lean)])
 }
 
 /// The line edges of `body` up the seam's foot.
@@ -223,4 +234,64 @@ fn a_narrow_side_that_leans_past_the_band_is_no_rest() {
         let side = side_beside_the_foot(lean * zero);
         assert!(!side.is_rest(), "{lean} zeros, in the side: {side:?}");
     }
+}
+
+/// **A wall answers for the materials beside its edges, and for nothing else
+/// of the two solids**: the second block's sides rest at the foot, and an arm
+/// of it that comes over the first's end and down into it is found by the
+/// arm's own pairs. Red where the foot's rest answers for the two solids.
+#[test]
+fn an_arm_that_reaches_round_the_wall_is_found_by_its_own_pairs() {
+    let band = Band::linear(Tol::witness()).unwrap();
+    let arm = [
+        (0.0, 0.0),
+        (0.5, 0.0),
+        (0.5, 0.8),
+        (-0.3, 0.8),
+        (-0.3, 0.25),
+        (-0.1, 0.25),
+        (-0.1, 0.6),
+        (-0.9 * band.zero(), 0.6),
+    ];
+    let body = beside_each_other(&[&first(0.0), &arm]);
+    let (sides, crossing) = foot_and_census(&body);
+    assert_eq!(sides, None, "the foot rests");
+    assert!(crossing, "the arm is in the first block");
+}
+
+/// **A third solid through the same place is found by its own pairs**, the
+/// two that a wall parts resting at the foot still.
+#[test]
+fn a_third_solid_through_the_seam_is_found_by_its_own_pairs() {
+    let band = Band::linear(Tol::witness()).unwrap();
+    let third = [(-0.2, -0.2), (0.2, -0.2), (0.2, 0.2), (-0.2, 0.2)];
+    let body = beside_each_other(&[&first(0.0), &second(0.9 * band.zero()), &third]);
+    let (sides, crossing) = foot_and_census(&body);
+    assert_eq!(sides, None, "the foot rests");
+    assert!(crossing, "the third is in both");
+}
+
+/// What tier 3′ finds of the sides up the foot, and whether the census, with
+/// every contact it asks for recorded, finds the solids in one another.
+fn foot_and_census(body: &Body<f64>) -> (Option<ValidationError>, bool) {
+    let band = Band::linear(Tol::witness()).unwrap();
+    let geo = snapshot(body);
+    let edges = up_the_foot(&geo);
+    let [a, b] = edges[..] else {
+        panic!("two edges: {}", edges.len())
+    };
+    let sides = ee_overlap_sides(body, &geo, (a, b), (0.0, a.len), band);
+    let said = crate::validate_pseudomanifold(body, &ContactRecords::default(), Tol::witness());
+    let crossing = said.unwrap_err().iter().any(|e| {
+        matches!(
+            e,
+            ValidationError::InstanceInterference { .. }
+                | ValidationError::TouchInterference { .. }
+                | ValidationError::UnrecordedContact {
+                    contact: CensusContact::EdgeFacePierce { .. },
+                    ..
+                }
+        )
+    });
+    (sides, crossing)
 }

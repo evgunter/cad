@@ -153,6 +153,12 @@ fn prism(section: &[(f64, f64)]) -> Body<f64> {
     piece(bulge_loop(corners(section)))
 }
 
+/// A length in the band's gap.
+fn grazing() -> f64 {
+    let band = Band::linear(tol()).unwrap();
+    (band.zero() * band.escalate()).sqrt()
+}
+
 /// One pose of a touch: its name, the host, the piece, and the `x` its
 /// edge lies at.
 type Row = (&'static str, Body<f64>, Body<f64>, f64);
@@ -213,6 +219,13 @@ fn material_clear_of_a_plate_finishes() {
             "a prism's edge on a plate",
             plate(),
             prism(&[(0.0, 0.0), (0.5, 0.5), (-0.5, 0.5)]),
+            0.0,
+        ),
+        // Off it by an angle in the band, and clear of it all the way out.
+        (
+            "a prism's face leaning off a plate",
+            plate(),
+            prism(&[(0.0, 0.0), (1.0, grazing()), (0.5, 0.5)]),
             0.0,
         ),
     ]);
@@ -296,12 +309,11 @@ fn material_overlapping_a_plate_refuses() {
 }
 
 /// A rod a few bands narrower than its bore hugs it all the way round,
-/// and a prism's face leaning a few bands off the plate runs along it: in
-/// neither is the side the material lies on decided.
+/// and a prism's face leaning a few bands into the plate runs along it: in
+/// neither is it decided that the two share no more than a tie.
 #[test]
 fn a_wall_grazing_the_face_in_band_refuses_undecided() {
-    let band = Band::linear(tol()).unwrap();
-    let graze = (band.zero() * band.escalate()).sqrt();
+    let graze = grazing();
     for (what, host, piece, x) in [
         (
             "a rod in a bore of its own radius",
@@ -312,7 +324,7 @@ fn a_wall_grazing_the_face_in_band_refuses_undecided() {
         (
             "a prism's face along a plate",
             plate(),
-            prism(&[(0.0, 0.0), (1.0, graze), (0.5, 0.5)]),
+            prism(&[(0.0, 0.0), (1.0, -graze), (0.5, 0.5)]),
             0.0,
         ),
     ] {

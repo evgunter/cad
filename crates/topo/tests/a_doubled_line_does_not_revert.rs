@@ -556,23 +556,14 @@ fn on_the_line(
     }
 }
 
-/// **Two wedges on one line a hair apart refuse undecided, named.** The
-/// brick over quadrant 1 and a prism beside it along the z-axis, each
-/// its own solid with the touch recorded, both `h = 0.1` tall. The
-/// prism's wall leans `δ = 40 ε` off the brick's `x = 0` face across
-/// its unit width, so every point of the two lies decided apart or
-/// decided on, but the sheets' angle `δ` read at the edge's length `h`
-/// is `4 ε`, in band. The two findings are exactly the wedges' own
-/// `CoincidentWedgesOverlapUndecided { why: InBand }` and arm 2's
-/// reading of it for the two solids, an undecided touch. The finish
-/// gate, handed the same records, refuses the wedges' undecided finding
-/// alone: red if its confirm passes a recorded overlap whose sides it
-/// could not read.
-#[test]
-fn two_wedges_a_hair_apart_on_one_line_refuse_undecided() {
+/// The brick over quadrant 1 and a prism of `section` beside it along the
+/// z-axis, two solids 0.1 tall, with the vertices and edges that touch
+/// recorded; and what the census says of them unrecorded.
+fn a_brick_and_a_prism_beside_it(
+    section: &[(f64, f64)],
+) -> (Body<f64>, ContactRecords, Vec<ValidationError>) {
     use topo::test_support::{FaceGeometry, describe_as_intersections, finished, prism_ops};
-    let tol = t();
-    let (d, h) = (40.0 * tol.eps(), 0.1);
+    let (tol, h) = (t(), 0.1);
     let mut body = posed_box(
         "the brick",
         [(0.0, 1.0), (0.0, 1.0), (0.5, 0.5 + h)],
@@ -583,7 +574,7 @@ fn two_wedges_a_hair_apart_on_one_line_refuse_undecided() {
     let mut b = Body::<f64>::new();
     prism_ops(
         &mut b,
-        &[(0.0, 0.0), (-d, 1.0), (-1.0, 1.0), (-1.0, 0.0)],
+        section,
         (0.5, 0.5 + h),
         Point3::new,
         FaceGeometry::Certified,
@@ -608,6 +599,42 @@ fn two_wedges_a_hair_apart_on_one_line_refuse_undecided() {
             _ => None,
         }),
     );
+    (body, records, unrecorded)
+}
+
+/// **Two wedges on one line a hair apart refuse undecided, named.** The
+/// brick over quadrant 1 and a prism beside it along the z-axis, each
+/// its own solid with the touch recorded, both `h = 0.1` tall. The
+/// prism's wall leans `δ = 40 ε` off the brick's `x = 0` face across
+/// its unit width, so every point of the two lies decided apart or
+/// decided on, but the sheets' angle `δ` read at the edge's length `h`
+/// is `4 ε`, in band. Its other wall runs on under the brick, so the plane of
+/// no wall parts the two over the whole of their faces; where it runs away
+/// from the brick one does, and the same touch rests. The two findings are
+/// exactly the wedges' own `CoincidentWedgesOverlapUndecided { why: InBand }`
+/// and arm 2's reading of it for the two solids, an undecided touch. The finish
+/// gate, handed the same records, refuses the wedges' undecided finding
+/// alone: red if its confirm passes a recorded overlap whose sides it
+/// could not read.
+#[test]
+fn two_wedges_a_hair_apart_on_one_line_refuse_undecided() {
+    let tol = t();
+    let d = 40.0 * tol.eps();
+    let away = [(0.0, 0.0), (-d, 1.0), (-1.0, 1.0), (-1.0, 0.0)];
+    let (body, records, _) = a_brick_and_a_prism_beside_it(&away);
+    assert_eq!(validate_pseudomanifold(&body, &records, tol), Ok(()));
+    if let Err(refusal) = topo::finish(topo::Built::of(body).recording(records), tol) {
+        panic!("a wall parts the two: {refusal:?}");
+    }
+
+    let under = [
+        (0.0, 0.0),
+        (-d, 1.0),
+        (-1.0, 1.0),
+        (-1.0, -1.0),
+        (1.0, -1.0),
+    ];
+    let (body, records, unrecorded) = a_brick_and_a_prism_beside_it(&under);
     let errors = validate_pseudomanifold(&body, &records, tol)
         .expect_err("tier 3′ refuses the wedges a hair apart");
     let [
