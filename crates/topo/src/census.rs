@@ -36030,7 +36030,7 @@ mod edges_meet_rows {
                 p0,
                 p1,
                 points: [None; 2],
-                dir: geom_core::UnitVec3::squared(Vec3::unit_x()),
+                dir: geom_core::UnitVec3::along(Vec3::unit_x()),
                 len: T::one(),
                 f_plus: FaceKey::default(),
                 f_minus: FaceKey::default(),
