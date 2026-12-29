@@ -1730,10 +1730,10 @@ fn tool_parts<T: Decide + Bounds + AtRestPolicy>(
             let [i, j] = pair;
             let seat = seats.get(&pair).filter(|_| !overlaps);
             // A recorded touch is not decided again, so it refuses where no
-            // verdict states it: where the seat is all that is said of the two,
-            // and in a group that seats alone join, whose every verdict is a
-            // record's. Where an overlap joins the group its unions decide how
-            // their solids meet, and a pair without a seat is judged by its own.
+            // record of an area states it: where the two have a seat, and in a
+            // group that seats alone join. Where an overlap joins the group its
+            // unions decide how their solids meet, and a pair without a seat is
+            // judged by its own.
             if !overlaps
                 && (seat.is_some() || by_seats_alone)
                 && let Some(row) = between.get(&pair).and_then(|rows| rows.first())
@@ -1743,20 +1743,34 @@ fn tool_parts<T: Decide + Bounds + AtRestPolicy>(
                     cells: row.contact.cells(),
                 });
             }
-            if let Some(seat) = seat {
-                verdicts.extend(seat.iter().map(|v| GivenPair {
-                    a: local(v.a),
-                    b: local(v.b),
-                    ..*v
-                }));
+            if !overlaps && seat.is_none() && pairs.apart_by_boxes(pair) {
                 continue;
             }
-            if !overlaps && pairs.apart_by_boxes(pair) {
-                continue;
-            }
-            let step = pair_union::<T>(&[member(i)?.clone(), member(j)?.clone()], sweep, tol)?;
+            let recorded = seat.map_or(&[][..], Vec::as_slice);
+            verdicts.extend(recorded.iter().map(|v| GivenPair {
+                a: local(v.a),
+                b: local(v.b),
+                ..*v
+            }));
+            let united = pair_union::<T>(&[member(i)?.clone(), member(j)?.clone()], sweep, tol);
+            let step = match united {
+                Ok(step) => step,
+                // The seat is on record whether or not their union is read. The
+                // fold is given it alone, and refuses a meeting of the walls
+                // beside it that it needs a verdict on.
+                Err(BooleanError::ToolFuseRefused { .. }) if seat.is_some() => continue,
+                Err(refused) => return Err(refused),
+            };
             let united = &step.body;
-            verdicts.extend(united.verdicts.iter().map(|verdict| GivenPair {
+            // The seat's two faces are taken at the record's word, and every
+            // other two that lie on one carrier or touch, as two walls flush
+            // across the seat do, by the union's.
+            let taken = |verdict: &&GlueVerdict<T>| {
+                let (x, y) = (verdict.a(), verdict.b());
+                (recorded.iter()).any(|v| v.faces == (x, y) || v.faces == (y, x))
+            };
+            let judged = united.verdicts.iter().filter(|v| !taken(v));
+            verdicts.extend(judged.map(|verdict| GivenPair {
                 a: local(i),
                 b: local(j),
                 faces: (verdict.a(), verdict.b()),
@@ -1766,6 +1780,9 @@ fn tool_parts<T: Decide + Bounds + AtRestPolicy>(
                     row: verdict_row(&united.coincidences, verdict, (i, j)),
                 }),
             }));
+            if seat.is_some() {
+                continue;
+            }
             // The union that judged a group's one pair is its fold.
             folded = (places.len() == 2).then_some(step);
         }
