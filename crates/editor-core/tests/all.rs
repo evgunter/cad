@@ -61,6 +61,8 @@ mod wire;
 
 #[path = "a_ball_sunk_in_a_block_certifies_over_its_height_interval.rs"]
 mod a_ball_sunk_in_a_block_certifies_over_its_height_interval;
+#[path = "a_barrel_on_a_shaft_certifies_over_its_height_in_a_block_interval.rs"]
+mod a_barrel_on_a_shaft_certifies_over_its_height_in_a_block_interval;
 #[path = "a_bell_on_a_rod_interval.rs"]
 mod a_bell_on_a_rod_interval;
 #[path = "a_blend_refusal_names_its_edge.rs"]
@@ -163,6 +165,8 @@ mod a_round_ellipses_circle_answers_for_its_zero;
 mod a_run_over_a_memo_is_the_run_from_nothing;
 #[path = "a_shell_certifies_over_a_box.rs"]
 mod a_shell_certifies_over_a_box;
+#[path = "a_shell_says_how_its_walls_end.rs"]
+mod a_shell_says_how_its_walls_end;
 #[path = "a_side_read_past_an_edge_in_band_certifies_interval.rs"]
 mod a_side_read_past_an_edge_in_band_certifies_interval;
 #[path = "a_sweep_follows_a_path_whose_joints_are_checked.rs"]
@@ -1325,6 +1329,8 @@ mod review_10701_b_time;
 mod two_bodies_on_one_plane_that_never_touch_are_never_glued;
 #[path = "two_bodies_on_tangent_carriers_that_never_touch_are_never_glued.rs"]
 mod two_bodies_on_tangent_carriers_that_never_touch_are_never_glued;
+#[path = "two_equal_rods_that_cross_square_name_where_they_touch.rs"]
+mod two_equal_rods_that_cross_square_name_where_they_touch;
 #[path = "two_faces_share_area_once_one_is_moved.rs"]
 mod two_faces_share_area_once_one_is_moved;
 #[path = "two_solids_are_read_for_an_overlap_over_a_box_interval.rs"]

@@ -2,7 +2,8 @@
 id: two-leaning-faces-on-tall-blocks-are-two-carriers-to-the-assembly
 kind: issue
 title: Two blocks whose touching sides lie within ε as far as they run are recorded as touching when half a metre tall and not when twenty
-status: open
+status: dispatched
+branch: honeone/leaning-faces
 opened: 2026-12-25
 priority: P1
 cost: M
@@ -39,6 +40,11 @@ verb and bearing changed.
 Since `main` at `91dc5c2adf` some of these refuse sooner: with blocks 60 tall and
 a lean of 0.3 ε, splitting the assembly across refuses already
 (`ResultNotAtRest`, `CoincidentWedgesOverlap`).
+
+**Main red (slow set) since PR 11081** (d0ce4af3fa6, 2026-12-29): that test
+fails at ε 1e-9, and passes at 3ac759d1da6, the merge before it. Its ∩ at 255°
+over blocks 20 tall, split across and leaning 0.9 ε, refuses at the split, the
+same way (edges at (1.5, 1, 10)). The table above was taken before it.
 
 ## The cause, by reading and not proved
 
