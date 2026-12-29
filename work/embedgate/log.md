@@ -3390,3 +3390,5 @@ Since main asks an edge's rest at `f64` (PR 10220), bodies that finish on the ga
 2026-12-29 03:48Z **PR 12091 is in main** (286cfca6800), all hosted jobs green: a row keeps every range it reads for one question.
 
 2026-12-29 03:51Z **PR 10438's slow refusal rows in `sweep` are complete:** 505 of 511 pass, 6 red, the same six on main before it; none embedded wrongly. In `topo` the crown row alone is still running.
+
+2026-12-29 04:00Z **PR 12092 reviewed twice** (H, dual), both approve with fixes: some 33,000 planted cases and 26 slipped bodies, none past ε certified, none of main's certificates lost. Coded blind, one joint list sent. PR 12106 (merge 6) has its first reviewer.
