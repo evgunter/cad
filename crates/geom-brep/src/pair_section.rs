@@ -2839,6 +2839,11 @@ impl<T: Decide> PairSection<T> {
             }
             Components::Counted(listed) => {
                 for c in listed {
+                    // A refused arc carries its own cause, which `matched`
+                    // answers.
+                    if matches!(c.carrier, ClassCarrier::ArcRefused { .. }) {
+                        continue;
+                    }
                     if let Some(why) = c.carrier.unminted() {
                         return Err(CarryError::Refused(CarryRefusal::Unminted(why)));
                     }
@@ -9008,6 +9013,66 @@ mod ended_by_rows {
         assert!(matches!(
             read(&a, [p(1.0, 0.0), p(0.99, 0.0)]),
             Err(CarryError::Desync(_))
+        ));
+    }
+}
+
+/// A component listed with a refused arc.
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::panic)]
+mod arc_refused_rows {
+    use super::*;
+    use crate::{ConicArcError, OpenConic};
+    use geom_core::{Point3, Tol, Vec3};
+
+    /// **An arc that does not mint refuses the carry with its own cause**:
+    /// a hyperbola's first branch listed with its arc refused, beside one
+    /// that minted. A reading in band escalates. Red where the carry answers
+    /// that the kernel mints no such carrier ([`NoCarrier`]).
+    #[test]
+    fn a_refused_arc_refuses_the_carry_with_its_cause() {
+        let band = Band::linear(Tol::witness()).unwrap();
+        let axis = Vec3::unit_z();
+        let cone = geom::Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(Point3::origin(), axis, Vec3::unit_x()),
+            geom::ConeSlope::fixture_half_angle(0.5),
+        ));
+        let plane = geom::Surface::Plane {
+            frame: geom::Frame::new(Point3::new(0.3, 0.0, 0.0), Vec3::unit_x(), axis),
+        };
+        let region = ExtentBall::fixture(Point3::origin(), 3.0);
+        let read = pair_section(&plane, &cone, Some(region), None::<geom_core::NoLane>, band);
+        let Ok(SectionRead::Built(section)) = read else {
+            panic!("the hyperbola lists")
+        };
+        let with = |source: ConicArcError| {
+            let mut section = section.clone();
+            let Components::Counted(listed) = &mut section.components else {
+                panic!("a closed form counts")
+            };
+            assert_eq!(listed.len(), 2, "both branches");
+            listed[0].carrier = ClassCarrier::ArcRefused {
+                conic: OpenConic::Hyperbola,
+                source,
+            };
+            section.carry(None::<geom_core::NoLane>, band)
+        };
+        assert!(matches!(
+            with(ConicArcError::SpansUnsettled),
+            Err(CarryError::Refused(CarryRefusal::OpenArc {
+                conic: OpenConic::Hyperbola,
+                source: ConicArcError::SpansUnsettled,
+            }))
+        ));
+        let diag = geom_core::Indeterminate {
+            margin: geom_core::MarginDiag::value(2.0 * band.zero()),
+            band,
+            predicate: geom_core::test_support::StandIn::Reading.erased(),
+            terminal_sliver: false,
+        };
+        assert!(matches!(
+            with(ConicArcError::Escalated(diag)),
+            Err(CarryError::Escalated(_))
         ));
     }
 }
