@@ -380,7 +380,7 @@ fn a_keyed_shafts_cavity_names_the_seam_that_its_keyway_cuts() {
         from: rod.into(),
         tool: bit.into(),
     });
-    let shell = r.insert(Node::shell(Operand::output(cut, 0), len(0.001), Vec::new()));
+    let shell = r.insert(Node::shell(Operand::output(cut, 0), len(0.001), None));
     let ev = eval::<f64>(&r.doc);
     let bad = failures(&ev);
     assert!(bad.is_empty(), "the shelled shaft:\n{}", bad.join("\n"));
