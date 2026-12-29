@@ -3865,4 +3865,31 @@ mod walk_tests {
         });
         assert_eq!(seen, 2 * DEEP as usize, "every level's operand and partner");
     }
+
+    /// **A stretch of a tool's edge on one piece cites the edge as a line**:
+    /// the name under the carry, which is no row where the stretch is cut.
+    /// Red where the way beside the carry hides it.
+    #[test]
+    fn a_stretch_on_a_piece_cites_its_edge_as_a_line() {
+        let name = |path| StableName {
+            kind: EntityKind::Edge,
+            node: RecipeNodeId::new(0, 9),
+            path,
+        };
+        let of = NameRef::new(StableName {
+            kind: EntityKind::Edge,
+            ..leaf(1)
+        });
+        let read = crate::VarId::new(0, 5);
+        let way = vec![crate::names::PieceStep::Of(read)];
+        let stretch = name(vec![
+            RoleSeg::From {
+                read,
+                of: of.clone(),
+            },
+            RoleSeg::OnPiece(vec![way]),
+            RoleSeg::Fragment(Qualifier::Ends(Vec::new())),
+        ]);
+        assert_eq!(cited_lines(&stretch, false), [&*of]);
+    }
 }

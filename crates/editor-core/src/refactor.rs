@@ -2813,10 +2813,12 @@ impl SegRewrite for Landing<'_> {
 
     /// What a way goes through past `gone` is the splice's own now.
     fn way(&mut self, at: RecipeNodeId, way: &[PieceStep]) -> Result<PieceWay, Self::Error> {
-        let (own, part) = way.split_at(crate::names::own_way(way));
+        let (own, part) = crate::names::own_way(way);
         let on = |step: &PieceStep| match step {
             PieceStep::Of(read) => PieceStep::Of(self.reads.get(read).copied().unwrap_or(*read)),
-            step @ (PieceStep::Through(_) | PieceStep::Member(_)) => step.clone(),
+            step @ (PieceStep::Through(_) | PieceStep::Member(_) | PieceStep::Again(_)) => {
+                step.clone()
+            }
         };
         let own: PieceWay = own.iter().map(on).collect();
         Ok(match own.split_last() {
@@ -2925,11 +2927,11 @@ fn way_crosses(
 ) -> Result<Option<usize>, ()> {
     let steps = crate::edit::way_steps(doc, at, way);
     let into = (steps.iter().flatten()).position(|of| cut.contains(of));
-    let own = into.unwrap_or(crate::names::own_way(way));
+    let own = into.unwrap_or(crate::names::own_way(way).0.len());
     let of_the_cut = way[..own].iter().any(|step| match step {
         PieceStep::Of(read) => doc.operation_of(*read).is_some_and(|at| cut.contains(&at)),
         PieceStep::Through(instance) => cut.contains(instance),
-        PieceStep::Member(_) => false,
+        PieceStep::Member(_) | PieceStep::Again(_) => false,
     });
     match of_the_cut {
         true => Err(()),
@@ -4909,6 +4911,8 @@ pub fn split(
         across(name)
     };
     let part_way = |at: RecipeNodeId, way: &[PieceStep]| {
+        // A way that no map carries is refused before this, where the names
+        // that cross are collected (`crosses`).
         let Ok(Some(into)) = way_crosses(doc, cut, at, way) else {
             return Ok(way.to_vec());
         };

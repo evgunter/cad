@@ -164,16 +164,18 @@ tells apart only what that variable holds.
     one wall of one tool does on each piece that it cuts, and is an entity of
     its own on each.
     - Its name then says the way from the operand to the piece: each list's
-      member on it, which member of a family that is, and each instance that
-      it goes in through, which says the copy. Placements and earlier cuts are no steps, so a cut of a cut says
-      the way that the first did, and one put in or taken out below renames
-      nothing.
+      member on it, which member of a family that is, read by its index or
+      with the family whole, and each instance that it goes in through, which
+      says the copy. Placements and earlier cuts are no steps, so a cut of a
+      cut says the way that the first did, and one put in or taken out below
+      renames nothing.
     - It is said once, at the innermost piece, and only where the operand is
       an assembly. An intersect of two says a piece of each.
     - The current means is a segment of its own after the entity's `From`,
       `OnPiece(ways)`, a sorted set of ways. An intersect's way starts with its
       own read of the operand, which tells one operand's pieces from
-      another's. The steps up to the first instance's are in this document's
+      another's; where it lists one body again, the later times say which
+      listing they are (`Again`). The steps up to the first instance's are in this document's
       ids and the rest in that instance's part's, as under a mark, and a split
       and an inline carry them so (`edit::way_steps`). Every piece of the
       result, at any depth, has the names that the result has for it.

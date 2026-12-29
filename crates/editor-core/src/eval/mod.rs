@@ -2255,7 +2255,8 @@ pub struct Piece<T: topo::AtRestPolicy + Decide> {
     /// Whether it is a family, whatever its count, and less the members
     /// the `⊔` leaves out: its names say which member each body is.
     pub family: bool,
-    /// Which member each of [`Self::bodies`] is, for a family's.
+    /// Which member each of [`Self::bodies`] is: for a family's, and for one
+    /// that the `⊔` read out of its family by its index.
     pub members: Vec<crate::names::MemberAt>,
     /// Its names, indexing `bodies` by position: the member's own, as the
     /// document that listed it spells them.
@@ -12252,6 +12253,10 @@ fn feed_role_seg<'a>(h: &mut SegFeed<'a>, seg: &'a crate::names::RoleSeg) {
                         PieceStep::Member(at) => {
                             h.write_tag(3);
                             feed_member_at(h, at);
+                        }
+                        PieceStep::Again(time) => {
+                            h.write_tag(4);
+                            h.write_u64(u64::from(*time));
                         }
                     }
                 }

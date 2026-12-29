@@ -437,11 +437,12 @@ impl<'a, T: topo::AtRestPolicy + Decide> Seats<'a, T> {
 
 /// **How a value read in place of its operation's stands**
 /// ([`Replacement`]).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Projected {
     /// A member read out of its family: that member, never the family
-    /// read whole.
-    Member,
+    /// read whole. Which one it is, as its names say it; `None` where it
+    /// answers its own table, which does not say.
+    Member(Option<names::MemberAt>),
     /// A split's half or a copy's piece, standing where its operation
     /// stood.
     Part,
@@ -476,6 +477,9 @@ struct Held<'r, T: topo::AtRestPolicy + Decide> {
     /// The entry that stands, where it is one member's view of its
     /// family: in a member's evaluation, the member the reader stands at.
     bound: Option<&'r NodeValue<T>>,
+    /// Which member of its family it is, where a read picked one
+    /// ([`Projected::Member`]).
+    picked: Option<names::MemberAt>,
 }
 
 impl<'r, T: topo::AtRestPolicy + Decide> Held<'r, T> {
@@ -515,6 +519,7 @@ impl<'r, T: topo::AtRestPolicy + Decide> Held<'r, T> {
             whole,
             members,
             bound,
+            picked: None,
         }
     }
 }
@@ -557,6 +562,7 @@ impl<'r, T: topo::AtRestPolicy + Decide> View<'r, T> {
                     whole: None,
                     members: None,
                     bound: None,
+                    picked: None,
                 },
             )]),
         }
@@ -608,6 +614,12 @@ impl<'r, T: topo::AtRestPolicy + Decide> View<'r, T> {
     /// reader stands at. `None` for every other entry.
     pub(crate) fn bound(&self, at: RecipeNodeId) -> Option<&NodeValue<T>> {
         self.held(at)?.bound
+    }
+
+    /// **Which member of its family `at` is here**, where the read picked one
+    /// by its index ([`Projected::Member`]).
+    pub(crate) fn picked(&self, at: RecipeNodeId) -> Option<&names::MemberAt> {
+        self.held(at)?.picked.as_ref()
     }
 
     /// **Whether `at` stands as a family** outside its binder: in a
@@ -664,11 +676,13 @@ impl<'r, T: topo::AtRestPolicy + Decide> View<'r, T> {
         port: u8,
         values: &[i64],
     ) -> Result<Replacement<T>, NodeErrorKind> {
-        let (at, _, value) = member_projected(self.holder(at, values)?, port, values)?;
+        let family = self.holder(at, values)?;
+        let (at, place, value) = member_projected(family, port, values)?;
+        let (values, _) = &family.members.members[place as usize];
         Ok(Replacement {
             at,
             value,
-            projected: Projected::Member,
+            projected: Projected::Member(Some(family.members.member_at(values))),
         })
     }
 
@@ -693,11 +707,15 @@ impl<'r, T: topo::AtRestPolicy + Decide> View<'r, T> {
             let held = Held {
                 value: Some(Cow::Owned(value)),
                 whole: match projected {
-                    Projected::Member => None,
+                    Projected::Member(_) => None,
                     Projected::Part => held.whole,
                 },
                 members: held.members.clone(),
                 bound: held.bound,
+                picked: match projected {
+                    Projected::Member(at) => at,
+                    Projected::Part => None,
+                },
             };
             view.entries.insert(at, held);
         }

@@ -103,7 +103,7 @@ pub use role::{
 pub(crate) use role::{
     Carry, PieceRoleWire, Referent, SegRewrite, SpelledIds, inert_seg, locator_seg, strut_seg,
 };
-pub(crate) use role::{FOLD_A, FOLD_B, FOLD_KEPT};
+pub(crate) use role::{FOLD_A, FOLD_B, FOLD_KEPT, fold_operand};
 pub use role::{VerbatimEdge, verbatim_edge};
 pub(crate) use role::{
     edge_line, fragment_tail_start, name_free_seg, own_way, whole_carry, wrapped_edge,

@@ -936,6 +936,7 @@ fn on_piece(way: &[PieceStep], by: SiteSpeaker<'_>) -> Sentence {
             }
             (PieceStep::Of(read), Some(at)) => at.read(*read),
             (PieceStep::Member(at), _) => format!("member {}", member_values(at)).into(),
+            (PieceStep::Again(time), _) => format!("listing {}", time + 1).into(),
             (_, None) => "a piece".into(),
         };
         out = match out.is_empty() {

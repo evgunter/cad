@@ -166,17 +166,17 @@ pub(crate) fn member_view(
 }
 
 /// **What a boolean `node` made of one piece of an operand, each name of
-/// what is of another operand alone saying the piece**: `table` names it, and
-/// `on` has the ways to say, by the read an operand came in through
-/// ([`RoleSeg::OnPiece`]). A name of the piece's own says it already, and so
-/// does one that the boolean minted against the piece. So it is the entities
-/// carried in from the others that say it, wherever a name cites them, since
-/// one wall of one tool can stand on several pieces.
+/// what is of another operand alone saying the piece**: `table` names it, each
+/// operand by a key of its own, and `on` has the operand's read by its key,
+/// with the ways to say ([`RoleSeg::OnPiece`]). A name of the piece's own says
+/// it already, and so does one that the boolean minted against the piece. So
+/// it is the entities carried in from the others that say it, wherever a name
+/// cites them, since one wall of one tool can stand on several pieces.
 ///
 /// Called once for a piece, at the innermost, so no name says a way twice.
 pub(crate) fn on_pieces(
     node: RecipeNodeId,
-    on: &BTreeMap<VarId, Vec<PieceWay>>,
+    on: &BTreeMap<VarId, (VarId, Vec<PieceWay>)>,
     table: &NameTable,
 ) -> Result<NameTable, NamingError> {
     table.seal_order();
@@ -191,7 +191,7 @@ pub(crate) fn on_pieces(
 /// [`on_pieces`]'s rewrite of one name.
 struct OnPieces<'a> {
     node: RecipeNodeId,
-    on: &'a BTreeMap<VarId, Vec<PieceWay>>,
+    on: &'a BTreeMap<VarId, (VarId, Vec<PieceWay>)>,
 }
 
 impl OnPieces<'_> {
@@ -205,13 +205,17 @@ impl OnPieces<'_> {
         }
     }
 
-    /// `name`, the names it holds already said, with the ways of its own.
+    /// `name`, the names it holds already said, by its operand's read and
+    /// with the ways of its own.
     fn said(&self, mut name: StableName) -> StableName {
         if name.node == self.node
-            && let Some(RoleSeg::From { read, .. }) = name.path.first()
-            && let Some(ways) = self.on.get(read)
+            && let Some(RoleSeg::From { read, .. }) = name.path.first_mut()
+            && let Some((own, ways)) = self.on.get(read)
         {
-            name.path.insert(1, RoleSeg::OnPiece(ways.clone()));
+            *read = *own;
+            if !ways.is_empty() {
+                name.path.insert(1, RoleSeg::OnPiece(ways.clone()));
+            }
             return canonical::form(name);
         }
         name

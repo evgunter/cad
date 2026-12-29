@@ -3,13 +3,13 @@
 //! entity on each, and over an instance's copy its name says which copy.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use crate::blocks::block;
 use crate::fixture::resolver::{PartStore, with_resolver};
 use crate::fixture::{self, len};
 use editor_core::appearance::{Attr, Rgba8};
-use editor_core::names::Entry;
+use editor_core::names::{EntityKey, EntityRef, Entry};
 use editor_core::{
     Bodies, BodyRead, Coord, DocEdit, EntityKind, EvalOptions, Evaluation, Node, Operand,
     OperandSlot, PieceStep, PieceWay, ProfileDoc, RecipeNodeId, RoleSeg, SlotId, SlotValue,
@@ -512,13 +512,13 @@ fn split_and_inline_below_a_cut(met: Option<bool>) {
         doc = next;
         fillets.push(fillet);
     }
-    // And paint on every wall that a bar left.
+    // And paint on every wall that a bar left, a colour for each to know it by.
     let on = |n: &&StableName| n.kind == EntityKind::Face && !ways(n).is_empty();
-    for name in made.iter().filter(on) {
+    for (i, name) in (1u8..).zip(made.iter().filter(on)) {
         let paint = DocEdit::SetAppearance {
             body: out(&doc, cut),
             name: name.clone(),
-            attr: Attr::Color(Rgba8::opaque(1, 2, 3)),
+            attr: Attr::Color(Rgba8::opaque(i, 2, 3)),
         };
         doc = applied(&doc, &paint);
     }
@@ -532,9 +532,16 @@ fn split_and_inline_below_a_cut(met: Option<bool>) {
             );
         }
         assert!(ev.appearance.is_lossless(), "{what}");
-        names(&ev, cut)
+        // Where each painted wall is.
+        let lies = lies(&ev, cut);
+        let look = |(key, look): (&editor_core::appearance::AppearanceKey, _)| {
+            (format!("{look:?}"), lies[&key.name].clone())
+        };
+        let painted: BTreeMap<_, _> = doc.appearance().iter().map(look).collect();
+        assert_eq!(painted.len(), 2 * 4 * 4, "{what}");
+        (names(&ev, cut), painted)
     };
-    let before = holds("the premise", &doc, &EvalOptions::default());
+    let (before, painted) = holds("the premise", &doc, &EvalOptions::default());
     let split = |cut: &BTreeSet<RecipeNodeId>| {
         editor_core::split(
             &doc,
@@ -557,12 +564,13 @@ fn split_and_inline_below_a_cut(met: Option<bool>) {
     let mut store = PartStore::new();
     store.insert(whole.part.clone(), Tol::witness());
     let opts = with_resolver(store.clone());
-    let during = holds("split", &whole.remainder, &opts);
+    let (during, moved) = holds("split", &whole.remainder, &opts);
     assert!(during.intersection(&before).next().is_none());
+    assert_eq!(moved, painted, "split");
     let resolver = std::sync::Arc::new(store) as std::sync::Arc<dyn editor_core::PartResolver>;
     let back = editor_core::inline(&whole.remainder, whole.instance, &resolver, Tol::witness())
         .unwrap_or_else(|refused| panic!("{refused:?}"));
-    holds("inlined", &back.doc, &opts);
+    assert_eq!(holds("inlined", &back.doc, &opts).1, painted, "inlined");
 }
 
 /// **A name in words says the piece**, from the piece out, and a pattern that
@@ -579,12 +587,134 @@ fn a_wall_is_said_and_found_on_its_piece() {
     for wall in &walls {
         let said = wall.to_string();
         assert!(said.contains(" on read "), "{said}");
-        assert!(
-            said.contains(&format!("in {a}'s copy")) || said.contains("'s copy"),
-            "{said}"
-        );
+        let (_, on) = said.split_once(" on read ").expect("a piece");
+        assert!(on.contains(" in node ") && on.contains("'s copy"), "{said}");
     }
     let from = NamePat::of_kind(EntityKind::Face).seg(SegPat::tag(SegTag::From));
     let found = editor_core::select(&ev, cut, &Selector::of(from)).expect("asks");
     assert_eq!(found.into_iter().collect::<BTreeSet<_>>(), walls);
+}
+
+/// `xs[i]`, of the family `xs`.
+fn nth(family: RecipeNodeId, i: u32) -> BodyRead<editor_core::Formula> {
+    BodyRead::member(Operand::Node(family), &[i])
+}
+
+/// The least height of each face of `node` whose name says a piece, by name.
+fn heights(ev: &Evaluation<f64>, node: RecipeNodeId) -> BTreeMap<StableName, i64> {
+    lies(ev, node)
+        .into_iter()
+        .filter(|(name, _)| !ways(name).is_empty())
+        .map(|(name, at)| (name, at.iter().map(|p| p[2]).min().expect("a corner")))
+        .collect()
+}
+
+/// Where the corners of each face of `node` are, in its space, by name.
+fn lies(ev: &Evaluation<f64>, node: RecipeNodeId) -> BTreeMap<StableName, Vec<[i64; 3]>> {
+    let value = ev.value(node).expect("evaluates");
+    let body = fixture::in_space(value.payload.one_body().unwrap().expect("a body"));
+    let table = ev.table_at(node).expect("a table");
+    let mut out = BTreeMap::new();
+    for (name, entry) in table.iter() {
+        let Entry::Unique(EntityRef { key, .. }) = entry else {
+            panic!("a tie: {name}")
+        };
+        let EntityKey::Face(face) = *key else {
+            continue;
+        };
+        #[allow(clippy::cast_possible_truncation)]
+        let at = |v| {
+            let p = body.get_point(body.get_vertex(v).unwrap().point).unwrap();
+            [p.x, p.y, p.z].map(|c: f64| (c * 1e6).round() as i64)
+        };
+        let mut at: Vec<_> = (fixture::face_vertices(&body, face).into_iter())
+            .map(at)
+            .collect();
+        at.sort_unstable();
+        out.insert(name.clone(), at);
+    }
+    out
+}
+
+/// **One read that brings in two operands of an intersect**: two members of a
+/// family of lists, each meeting the other's twin piece, and one list listed
+/// twice, alone and with a bar. Every entity has a name of its own and the
+/// product reads. Red where an operand is told by its read alone.
+#[test]
+fn an_intersect_that_reads_one_body_twice_tells_its_operands_apart() {
+    // Two plates a quarter apart, which overlap.
+    let near = |id: &str| {
+        let (doc, plate) = block(empty(id), (0.0, 12.0), (0.0, 4.0), 0.5);
+        let (doc, plate) = fixture::insert(doc, fixture::stood(plate));
+        let (doc, copy) = up(doc, plate, 0.25);
+        listed(doc, &[plate, copy])
+    };
+    let holds = |what: &str, doc: ProfileDoc, members: Vec<BodyRead<_>>, pieces: usize| {
+        let members = Bodies::spelled(members);
+        let (doc, met) = fixture::insert(doc, Node::Intersect { members });
+        let (doc, cut) = with_a_bar(doc, Op::Cut, met, 1);
+        for at in [met, cut] {
+            let doc = producing(&doc, at);
+            let ev = fixture::run(&doc, &EvalOptions::default());
+            let held = names(&ev, at).len();
+            assert!(held >= pieces * 26, "{what}: {held}");
+            let whole = editor_core::product(&doc, &ev, Tol::witness());
+            assert!(whole.is_ok(), "{what}: {:?}", whole.err());
+        }
+    };
+    let (doc, list) = near("twice");
+    let (doc, t) = bar(doc, (0.0, 11.0));
+    holds("the list twice", doc.clone(), vec![read(list); 2], 4);
+    let thrice = vec![read(list), read(list), read(t)];
+    holds("and a bar", doc, thrice, 4);
+
+    // Each piece of the one member meets both of the other.
+    let (doc, list) = near("twice-crossed");
+    let (doc, _, family) = fixture::linear(doc, list, [0.0, 1.0, 0.0], 0.5, 2);
+    let (doc, t) = bar(doc, (0.0, 11.0));
+    let both = vec![nth(family, 0), nth(family, 1), read(t)];
+    holds("two members", doc, both, 4);
+}
+
+/// **A list that reads a member by its index says which member it is**: a bar
+/// through two members of one family leaves a wall on each, told apart, and
+/// the wall on the one does not go over to the other when the list is
+/// re-pointed. Red where only a family that is listed whole is told so.
+#[test]
+fn a_wall_on_a_member_read_by_index_stays_on_that_member() {
+    let (doc, plate) = block(empty("indexed"), (0.0, 12.0), (0.0, 4.0), 0.5);
+    let (doc, plate) = fixture::insert(doc, fixture::stood(plate));
+    let (doc, _, family) = fixture::linear(doc, plate, [0.0, 0.0, 1.0], PLATES, 2);
+    let (doc, far) = up(doc, plate, 20.0);
+    let list = |members| Node::Assemble {
+        members: Bodies::spelled(members),
+    };
+    let opts = EvalOptions::default();
+
+    let (both, all) = fixture::insert(doc.clone(), list(vec![nth(family, 0), nth(family, 1)]));
+    let (both, cut) = with_a_bar(both, Op::Cut, all, 0);
+    let ev = fixture::run(&both, &opts);
+    assert_eq!(walls(&ev, cut).len(), 2);
+    assert_eq!(heights(&ev, cut).len(), 8);
+
+    let (doc, all) = fixture::insert(doc, list(vec![nth(family, 0), read(far)]));
+    let (doc, cut) = with_a_bar(doc, Op::Cut, all, 0);
+    let before = heights(&fixture::run(&doc, &opts), cut);
+    let doc = applied(
+        &doc,
+        &DocEdit::SetMembers {
+            node: all,
+            members: Bodies::spelled(vec![nth(family, 1), read(far)]),
+        },
+    );
+    let after = heights(&fixture::run(&doc, &opts), cut);
+    assert_eq!((before.len(), after.len()), (8, 8));
+    let stayed: Vec<_> = before
+        .iter()
+        .filter(|(n, _)| after.contains_key(n))
+        .collect();
+    assert_eq!(stayed.len(), 4, "the far plate's alone");
+    for (name, z) in stayed {
+        assert_eq!(after[name], *z, "{name}");
+    }
 }

@@ -49,7 +49,8 @@ use crate::node::RecipeNodeId;
 /// operation whose table it is, and `passing` those that passed one of
 /// the reads' names on to it, `op` first, empty where none did.
 ///
-/// A carry counts when a row's whole path is `[From { read, of }]`,
+/// A carry counts when a row's whole path is `[From { read, of }]`, with the
+/// piece that it is on or without ([`RoleSeg::OnPiece`]),
 /// written by `op` with `read` among `reads`, or `[Merged(set)]` with
 /// such a carry among the set. Only `op`'s own `From` is asked: one tool
 /// that cuts twice is carried in by each cut, and the earlier cut's walls
@@ -65,8 +66,8 @@ pub fn successors(
     (op, passing): (RecipeNodeId, &[RecipeNodeId]),
     reads: &[VarId],
 ) -> BTreeMap<StableName, StableName> {
-    let carried_in = |name: &'_ StableName| match name.path.as_slice() {
-        [RoleSeg::From { read, of }] if name.node == op && reads.contains(read) => {
+    let carried_in = |name: &'_ StableName| match super::role::whole_carry(&name.path) {
+        Some((RoleSeg::From { read, of }, _)) if name.node == op && reads.contains(read) => {
             Some(of.name().clone())
         }
         _ => (!passing.is_empty() && !passing.contains(&name.node)).then(|| name.clone()),
@@ -442,6 +443,36 @@ mod a_successor_is_one_whole_unique_row {
             recarried(&piece(own(0)), &moved),
             Some(piece(to)),
             "the carry moves; the wall it borders, read in no `From`, does not"
+        );
+    }
+
+    /// **A carry on one piece of an assembly is the entity still**
+    /// ([`RoleSeg::OnPiece`]), alone and in a set, and one on two pieces is
+    /// two of it. Red where a carry that says its piece is passed over.
+    #[test]
+    fn a_carry_on_a_piece_succeeds_where_it_is_on_one() {
+        let on = |of: StableName, piece: VarId| {
+            let mut carry = from(READ, of);
+            let way = vec![crate::names::PieceStep::Of(piece)];
+            carry.path.push(RoleSeg::OnPiece(vec![way]));
+            carry
+        };
+        let (here, there) = (VarId::new(0, 20), VarId::new(0, 21));
+        let whole = on(own(0), here);
+        let set = name(2, vec![RoleSeg::Merged(vec![on(own(1), here)])]);
+        let rows = [
+            whole.clone(),
+            set.clone(),
+            on(own(2), here),
+            on(own(2), there),
+        ];
+        let mut table = NameTable::new();
+        for (i, row) in (0..).zip(rows) {
+            table.insert(row, ent(i)).expect("a row");
+        }
+        assert_eq!(
+            successors(&table, (OP, &[]), &[READ]),
+            BTreeMap::from([(own(0), whole), (own(1), set)]),
         );
     }
 }

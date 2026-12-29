@@ -2242,7 +2242,7 @@ fn path_through<P>(
     for (k, &step) in path.iter().enumerate() {
         match lists_pieces(doc, at, Past::Copies) {
             Lists::Part(instance) => return Ok((k, Some(instance))),
-            Lists::Node(list) if reads_once(doc, list, step) => at = step,
+            Lists::Node(list) if times_read(doc, list, step) == 1 => at = step,
             Lists::Node(_) | Lists::None => return Err(k),
         }
     }
@@ -2266,18 +2266,18 @@ pub(crate) fn way_steps<P>(
         _ => return None,
     };
     let mut out = Vec::new();
-    for step in &way[..crate::names::own_way(way)] {
+    for step in crate::names::own_way(way).0 {
         out.push(match (lists, step) {
             (Lists::Part(instance), PieceStep::Through(through)) if instance == *through => {
                 lists = Lists::None;
                 instance
             }
-            (Lists::Node(list), PieceStep::Of(read)) if reads_once(doc, list, *read) => {
+            (Lists::Node(list), PieceStep::Of(read)) if times_read(doc, list, *read) > 0 => {
                 lists = lists_pieces(doc, *read, Past::Booleans);
                 list
             }
-            // Of the family that the step before it reads.
-            (_, PieceStep::Member(_)) => *out.last()?,
+            // Of what the step before it reads.
+            (_, PieceStep::Member(_) | PieceStep::Again(_)) => *out.last()?,
             _ => return None,
         });
     }
@@ -2345,14 +2345,14 @@ fn lists_pieces<P>(doc: &Doc<P>, mut var: VarId, past: Past) -> Lists {
     }
 }
 
-/// Whether `list`, a `⊔` or an intersect, reads `read` once.
-fn reads_once<P>(doc: &Doc<P>, list: RecipeNodeId, read: VarId) -> bool {
+/// How many times `list`, a `⊔` or an intersect, reads `read`.
+fn times_read<P>(doc: &Doc<P>, list: RecipeNodeId, read: VarId) -> usize {
     let (Some(Node::Assemble { members }) | Some(Node::Intersect { members })) = doc.node(list)
     else {
-        return false;
+        return 0;
     };
     let seated = members.seated();
-    seated.iter().filter(|(_, held)| held.read == read).count() == 1
+    seated.iter().filter(|(_, held)| held.read == read).count()
 }
 
 /// **The entity kind a selection of `names` at a seat of `expected`

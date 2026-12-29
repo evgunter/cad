@@ -1351,6 +1351,14 @@ pub(crate) const FOLD_B: VarId = VarId::new(0, 1);
 /// (`names::emit_union::pass_on_kept`).
 pub(crate) const FOLD_KEPT: VarId = VarId::new(0, 2);
 
+/// **The read that an intersect's operand `i` is keyed by while the intersect
+/// of one piece is named**, as [`FOLD_KEPT`] is one: two operands can come in
+/// through one variable. What the intersect publishes holds none
+/// (`names::emit_union::on_pieces`).
+pub(crate) const fn fold_operand(i: u64) -> VarId {
+    VarId::new(0, 3 + i)
+}
+
 /// Whether `read` is one of a union fold step's two sides
 /// ([`FOLD_A`], [`FOLD_B`]) rather than a read a document holds.
 pub(crate) fn is_fold_side(read: VarId) -> bool {
@@ -1927,14 +1935,18 @@ pub enum PieceStep {
     Of(VarId),
     /// To this member of the family that the step before it reads.
     Member(MemberAt),
+    /// Of one body that an intersect lists more than once, as it stands there
+    /// for this time after the first: the pieces of the one time meet those of
+    /// the other. The first says nothing, so listing it again renames nothing.
+    Again(u32),
 }
 
-/// **How many steps of `way` are in the ids of the document that spells
-/// it**: up to the first instance's, that one among them.
-pub(crate) fn own_way(way: &[PieceStep]) -> usize {
-    way.iter()
-        .position(|step| matches!(step, PieceStep::Through(_)))
-        .map_or(way.len(), |at| at + 1)
+/// **The steps of `way` in the ids of the document that spells it**, up to
+/// the first instance's, that one among them; and the rest, that instance's
+/// part's.
+pub(crate) fn own_way(way: &[PieceStep]) -> (&[PieceStep], &[PieceStep]) {
+    let into = |step: &PieceStep| matches!(step, PieceStep::Through(_));
+    way.split_at(way.iter().position(into).map_or(way.len(), |at| at + 1))
 }
 
 /// **Where a member stands in its family** ([`RoleSeg::Member`]), or
@@ -2579,7 +2591,7 @@ pub(crate) trait SegRewrite {
     /// The rewriter's own.
     fn way(&mut self, at: RecipeNodeId, way: &[PieceStep]) -> Result<PieceWay, Self::Error> {
         let _ = at;
-        let (own, parts) = way.split_at(own_way(way));
+        let (own, parts) = own_way(way);
         own.iter()
             .map(|step| {
                 Ok(match step {
@@ -2590,6 +2602,7 @@ pub(crate) trait SegRewrite {
                             .map(|&(index, value)| Ok((self.index(index)?, value)))
                             .collect::<Result<_, Self::Error>>()?,
                     ),
+                    PieceStep::Again(time) => PieceStep::Again(*time),
                 })
             })
             .chain(parts.iter().map(|step| Ok(step.clone())))
@@ -3159,7 +3172,7 @@ impl SpelledIds {
         let of_ways = self.ways.iter().flat_map(|(_, way)| way);
         (self.reads.iter().copied()).chain(of_ways.filter_map(|step| match step {
             PieceStep::Of(read) => Some(*read),
-            PieceStep::Through(_) | PieceStep::Member(_) => None,
+            PieceStep::Through(_) | PieceStep::Member(_) | PieceStep::Again(_) => None,
         }))
     }
 
@@ -3213,7 +3226,7 @@ impl SegRewrite for Locators<'_> {
     }
 
     fn way(&mut self, at: RecipeNodeId, way: &[PieceStep]) -> Result<PieceWay, Self::Error> {
-        let own = way[..own_way(way)].to_vec();
+        let own = own_way(way).0.to_vec();
         if let Some(&PieceStep::Through(instance)) = own.last() {
             self.spelled.nodes.insert(instance);
         }
@@ -3814,5 +3827,96 @@ mod tests {
                 }],
             }
         );
+    }
+}
+
+#[cfg(test)]
+mod a_way_to_a_piece {
+    #![allow(clippy::unwrap_used)]
+    use super::*;
+    use crate::names::seam_pair::seam_edge_sides_carried;
+    use PieceStep::{Again, Member, Of, Through};
+
+    const CUT: RecipeNodeId = RecipeNodeId::new(0, 1);
+    const TOOL: RecipeNodeId = RecipeNodeId::new(0, 2);
+    const INSTANCE: RecipeNodeId = RecipeNodeId::new(0, 3);
+    const READ: VarId = VarId::new(0, 4);
+    const MEMBER: VarId = VarId::new(0, 5);
+    /// In the instance's part's ids.
+    const THEIRS: VarId = VarId::new(0, 6);
+    const THEIR_INSTANCE: RecipeNodeId = RecipeNodeId::new(0, 7);
+
+    fn at(kind: EntityKind, node: RecipeNodeId, path: Vec<RoleSeg>) -> StableName {
+        StableName { kind, node, path }
+    }
+
+    fn way() -> PieceWay {
+        let theirs = [Of(THEIRS), Through(THEIR_INSTANCE)];
+        let own = [Of(MEMBER), Member(vec![(READ, 1)]), Again(1)];
+        [&own[..], &[Through(INSTANCE)], &theirs].concat()
+    }
+
+    /// `of`, of the tool, on the piece, with `tail` after it.
+    fn on_it(of: StableName, tail: Vec<RoleSeg>) -> StableName {
+        let from = RoleSeg::From {
+            read: READ,
+            of: NameRef::new(of.clone()),
+        };
+        let on = RoleSeg::OnPiece(vec![way()]);
+        at(of.kind, CUT, [vec![from, on], tail].concat())
+    }
+
+    fn cap(end: CapEnd) -> StableName {
+        at(EntityKind::Face, TOOL, vec![RoleSeg::Cap(end)])
+    }
+
+    fn seam() -> StableName {
+        let [a, b] = [CapEnd::End, CapEnd::Start].map(|end| NameRef::new(cap(end)));
+        at(EntityKind::Edge, TOOL, vec![RoleSeg::Seam { a, b }])
+    }
+
+    fn ends() -> RoleSeg {
+        RoleSeg::Fragment(Qualifier::Ends(Vec::new()))
+    }
+
+    /// **A name spells the ids of its ways up to the first instance**, and
+    /// none of the part's after it. Red where the instance, or a read, is left
+    /// out, which a split and the load door ask for.
+    #[test]
+    fn its_ids_are_spelled_as_far_as_they_are_the_documents() {
+        let spelled = on_it(cap(CapEnd::End), Vec::new()).spelled(&|_| true);
+        assert_eq!(spelled.nodes, [CUT, TOOL, INSTANCE].into());
+        assert_eq!(spelled.reads, [READ].into());
+        let reads: std::collections::BTreeSet<_> = spelled.all_reads().collect();
+        assert_eq!(reads, [READ, MEMBER].into());
+    }
+
+    /// **The ways of a name are a sorted set**, whichever order a rewrite left
+    /// them in.
+    #[test]
+    fn its_ways_are_a_sorted_set() {
+        let ways = |ways: Vec<PieceWay>| at(EntityKind::Face, CUT, vec![RoleSeg::OnPiece(ways)]);
+        let (a, b) = (vec![Of(READ)], vec![Of(MEMBER)]);
+        assert!(a < b);
+        let form = canonical::form(ways(vec![b.clone(), a.clone(), b.clone()]));
+        assert_eq!(form, ways(vec![a, b]));
+    }
+
+    /// **A stretch of an edge that a tool brings in lies on the whole edge, on
+    /// that piece**: the line is read through the way, which stays.
+    #[test]
+    fn a_stretch_lies_on_the_edge_on_its_piece() {
+        let mut stretch = seam();
+        stretch.path.push(ends());
+        let line = edge_line(&NameRef::new(on_it(stretch, vec![ends()])));
+        assert_eq!(*line, on_it(seam(), Vec::new()));
+    }
+
+    /// **The sides of a seam of the tool's are on the piece too.**
+    #[test]
+    fn the_sides_of_a_seam_are_on_the_piece() {
+        let sides = seam_edge_sides_carried(&on_it(seam(), vec![ends()])).unwrap();
+        let [a, b] = [CapEnd::End, CapEnd::Start].map(|end| on_it(cap(end), Vec::new()));
+        assert_eq!(sides, (a, b));
     }
 }

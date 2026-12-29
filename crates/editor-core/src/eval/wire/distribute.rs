@@ -18,10 +18,12 @@
 //! innermost piece. So a piece at any depth has the names that the result has
 //! for it, and nothing keys them again on the way up. A
 //! piece the boolean empties drops out, and a result with no piece left
-//! is the typed empty result. The rows a piece's boolean decided name
-//! its cells as the node's operand spells them, through the read the
+//! is the typed empty result. The rows a piece's boolean decided name each
+//! operand's cells as the operand spells them, through the read the
 //! node took it in by, so the coincidence door reads them where the
-//! operand stands.
+//! operand stands. The rows of the census over the pieces name a cell that is
+//! kept as its piece's read has it, and one that another operand brought in as
+//! the result has it, since no read of a piece holds that one.
 //!
 //! A `⊔` read as the TOOL of a cut is cut by whole: the kernel reads it
 //! as its material, its pieces fused on their seats' records
@@ -65,6 +67,8 @@ pub(super) struct Operand<T: topo::AtRestPolicy + Decide> {
     /// ([`crate::eval::Piece::through`]); `None` for a read of this
     /// document.
     pub through: Option<RecipeNodeId>,
+    /// Which member of its family it is, where it was read by its index.
+    pub member: Option<names::MemberAt>,
     /// The way from the operand to the value whose pieces it is among: its
     /// pieces' ways go on from it.
     pub held_at: PieceWay,
@@ -93,6 +97,7 @@ impl<T: Decide + topo::AtRestPolicy> Operand<T> {
             seat: read,
             wraps: Vec::new(),
             through: None,
+            member: results.picked(node).cloned(),
             held_at: PieceWay::new(),
             ways: Vec::new(),
         })
@@ -152,7 +157,7 @@ impl<T: Decide + topo::AtRestPolicy> Operand<T> {
             let bodies = piece.bodies.clone();
             let mut wraps = self.wraps.clone();
             wraps.push((Arc::clone(pieces), piece.read));
-            // Of a family, which member it is.
+            // Of a family, which member it is, read whole or by its index.
             let ways = |at: Option<&names::MemberAt>| match pieces.by {
                 Some(_) => {
                     let member = at.cloned().map(PieceStep::Member);
@@ -177,6 +182,7 @@ impl<T: Decide + topo::AtRestPolicy> Operand<T> {
                 seat: self.seat,
                 wraps: wraps.clone(),
                 through: piece.through,
+                member: self.member.clone(),
                 held_at,
                 ways,
             };
@@ -200,7 +206,8 @@ impl<T: Decide + topo::AtRestPolicy> Operand<T> {
                 };
                 if let Some(body) = body {
                     let table = Arc::clone(&piece.table);
-                    units.push(unit(body.clone(), table, &piece.carry, ways(None)));
+                    let ways = ways(piece.members.first());
+                    units.push(unit(body.clone(), table, &piece.carry, ways));
                 }
             }
         }
@@ -221,23 +228,37 @@ pub(super) struct Made<T: topo::AtRestPolicy + Decide> {
     pub out: OpOut<T>,
 }
 
+/// One operand of a boolean of an innermost piece, as [`said`] tells it.
+pub(super) struct Said {
+    /// What the boolean keyed its names by.
+    pub key: crate::VarId,
+    /// The read it came in through.
+    pub read: crate::VarId,
+    /// The ways to the piece that it is; none where it is no piece.
+    pub ways: Vec<PieceWay>,
+}
+
 /// `out`, what the boolean `id` made of one innermost piece, with the names
 /// of what each operand brings in alone saying the pieces that the others are
-/// ([`names::on_pieces`]). `operands` has each one's read, with its ways.
+/// ([`names::on_pieces`]).
 pub(super) fn said<T: Decide + topo::AtRestPolicy>(
     id: RecipeNodeId,
-    operands: &[(crate::VarId, Vec<PieceWay>)],
+    operands: &[Said],
     out: OpOut<T>,
 ) -> OpResult<T> {
-    let mut on: BTreeMap<crate::VarId, Vec<PieceWay>> = BTreeMap::new();
-    for (i, (read, _)) in operands.iter().enumerate() {
+    if operands.iter().all(|of| of.ways.is_empty()) {
+        return Ok(out);
+    }
+    let mut on: BTreeMap<crate::VarId, (crate::VarId, Vec<PieceWay>)> = BTreeMap::new();
+    for (i, Said { key, read, .. }) in operands.iter().enumerate() {
         let others = operands.iter().enumerate().filter(|&(j, _)| j != i);
-        let ways: Vec<_> = others.flat_map(|(_, (_, ways))| ways).cloned().collect();
-        if !ways.is_empty() {
-            on.entry(*read).or_default().extend(ways);
+        let ways: Vec<_> = others.flat_map(|(_, of)| &of.ways).cloned().collect();
+        if !ways.is_empty() || key != read {
+            on.entry(*key).or_insert((*read, Vec::new())).1.extend(ways);
         }
     }
-    let Some(names) = out.outputs.first().filter(|_| !on.is_empty()) else {
+    // An empty result has no table.
+    let Some(names) = out.outputs.first() else {
         return Ok(out);
     };
     let table = names::on_pieces(id, &on, &names.shared_table()).map_err(NodeErrorKind::Naming)?;
