@@ -171,6 +171,7 @@ impl<T: Decide> PiecedArc<T> for SplineArc<T> {
             center,
             reach,
             on: self.curve.eval(T::from_f64(m)),
+            at: Some(m),
         }
     }
 }

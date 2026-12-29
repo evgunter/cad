@@ -208,7 +208,9 @@ pub use certify::{
 };
 pub use certify::{CertifyRead, IntervalSpan, SharedRowRead, StoredRootRead};
 pub use chart_cover::repeated::{ChartOver, chart_over};
-pub use chart_cover::{MEASURED_PARTS, by_lap, eval_in_cover, placed_on_net};
+pub use chart_cover::{
+    MEASURED_PARTS, by_lap, copy_beside, eval_at_in_cover, eval_in_cover, lap_of, placed_on_net,
+};
 pub use chart_singularity::ChartSingularityRead;
 pub use coaxial_cones::CoaxialConesRead;
 pub use conic_bend::ConicBendRead;
@@ -425,7 +427,7 @@ pub use reach::{
 };
 pub use recorded::{DecidedBy, Recorded};
 pub use row_contact::{
-    RowContact, analytic_row_contact, analytic_shared_row, row_reaches_a_singularity,
+    RowContact, analytic_row_contact, analytic_row_images, analytic_shared_row, row_on_its_walls,
 };
 pub use section_circle::SectionCircleRead;
 pub use sector_shape::SectorRead;
