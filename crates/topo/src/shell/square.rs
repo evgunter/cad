@@ -1572,15 +1572,29 @@ fn between<T: Decide + crate::props::AtRestPolicy>(
     let straight = chord(body, edge);
     let (line, span) = (straight.carrier.curve(), straight.span);
     // A chord of these surfaces stands farthest off them about its middle. One
-    // that the band cannot tell from their section takes the section.
+    // that the band cannot tell from their section takes the section, and so
+    // does one across a round wall, however short: no straight edge of such a
+    // wall but its ruling is measured.
+    let (from, to) = (line.eval(span.0), line.eval(span.1));
     let middle = line.eval(mid_param(span.0, span.1));
+    let zero = |off: T| {
+        let read = decide(ShellRead::ChordOnEnd, Margin::of(off), site.band);
+        matches!(read, Ok(Sign::Zero))
+    };
     let held = [a, b].iter().all(|surface| {
-        matches!(surface, Surface::Plane { .. }) || {
-            let off = geom_brep::implicit_residual(surface, middle);
-            matches!(
-                decide(ShellRead::ChordOnEnd, Margin::of(off), site.band),
-                Ok(Sign::Zero)
-            )
+        let on = || zero(geom_brep::implicit_residual(surface, middle));
+        // How far the chord leaves the ruling that runs along `ruling`.
+        let off_ruling = |ruling: Vec3<T>| {
+            let along = ruling.normalize();
+            let run = to - from;
+            (run - along * run.dot(along)).norm()
+        };
+        match surface {
+            Surface::Plane { .. } => true,
+            Surface::Cylinder { frame, .. } => on() && zero(off_ruling(frame.axis())),
+            // A cone's origin is its apex.
+            Surface::Cone(cone) => on() && zero(off_ruling(middle - cone.apex())),
+            _ => on(),
         }
     });
     if held {
@@ -1605,7 +1619,6 @@ fn between<T: Decide + crate::props::AtRestPolicy>(
     )
     .map_err(|source| ShellError::Escalated { source })?
     .map_err(|_| curved())?;
-    let (from, to) = (line.eval(span.0), line.eval(span.1));
     let start = arc.param_near(from, T::zero()).ok_or_else(curved)?;
     let end = arc.param_near(to, start).ok_or_else(curved)?;
     Ok(Laid {

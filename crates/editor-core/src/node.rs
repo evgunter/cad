@@ -2465,15 +2465,16 @@ pub enum Node<P, S: Slot = crate::VarId> {
         selection: S::Read,
     },
     /// **Hollow a body into a thin solid** of wall `thickness`, with the
-    /// faces `open` holds, if any, re-authored as annular rims.
+    /// faces `open` holds, if any, opened.
     ///
     /// The op is the verb seat's `verbs::Shell` over `topo::shell` and
     /// `topo::shell_open`:
     /// every boundary face is replaced by its inward offset and the
-    /// offset boundary inserted as a cavity, then each designated chart
-    /// is lifted into a rim. Every check is the kernel's, carried
-    /// unaltered as [`crate::eval::NodeErrorKind::Shell`]; the node
-    /// never passes its input body through.
+    /// offset boundary inserted as a cavity, and each designated chart is
+    /// joined to it by a rim, with the walls ended as the mode says. Every
+    /// check is the kernel's, carried unaltered as
+    /// [`crate::eval::NodeErrorKind::Shell`]; the node never passes its
+    /// input body through.
     ///
     /// An opened shell reads one `Faces` variable
     /// ([`crate::VarDef::Select`]), whose body is the one hollowed. Its

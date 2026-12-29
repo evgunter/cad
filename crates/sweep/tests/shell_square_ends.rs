@@ -513,6 +513,44 @@ fn integral(f: impl Fn(f64) -> f64, a: f64, b: f64) -> f64 {
     sum * h / 3.0
 }
 
+/// **A wedge of a cone opens at its small end and at its round.** Its two flat
+/// sides cut each strip along a hyperbola, and cut the cone along a line. At
+/// the coarsest band the hyperbola is within a zero of its chord, and its face
+/// is measured all the same.
+#[test]
+fn a_wedge_of_a_cone_opens_at_its_small_end_and_at_its_round() {
+    let tol = Tol::witness();
+    let (narrow, wide, h, angle): (f64, f64, f64, f64) = (0.020, 0.032, 0.030, 1.2);
+    let outline = [(0.0, 0.0), (narrow, 0.0), (wide, h), (0.0, h)];
+    let outline = outline.iter().map(|&(x, y)| (Point2::new(x, y), 0.0));
+    let turn = sweep::Revolution::Partial(angle);
+    let body = finished(
+        "the wedge",
+        revolved_about_y(outline.collect(), turn, tol),
+        tol,
+    );
+    let lean = (wide - narrow) / h;
+    let slant = lean.hypot(1.0);
+    let small = facing(&body, -Vec3::unit_y());
+    let cone = |&f: &FaceKey| matches!(body.face_surface(f), Ok(geom::Surface::Cone(_)));
+    let cone = body.faces().map(|(f, _)| f).find(cone).expect("the round");
+    for t in [0.001, 0.002] {
+        // What is `t` in from both flat sides, out to the radius `r`.
+        let sector = |r: f64| {
+            let a = (t / r).asin();
+            r * r * (angle / 2.0 - a) - t * (r * a.cos() - t / (angle / 2.0).tan())
+        };
+        let round = |y: f64| narrow + lean * y;
+        let foot = t * lean / slant;
+        let hollow = integral(|y| sector(narrow - y / lean), 0.0, foot)
+            + integral(|y| sector(round(y) - t * slant), foot, h - t);
+        opens("the small end", &body, &[small], t, hollow);
+        let hollow = integral(|y| sector(round(y)) - sector(narrow), 0.0, t)
+            + integral(|y| sector(round(y)), t, h - t);
+        opens("the round", &body, &[cone], t, hollow);
+    }
+}
+
 /// An L-shaped tray, 6 by 4 at the mouth less the quarter where `x` and `y`
 /// are positive, whose walls that face `x`, `-x`, `y` and `-y`, and the two of
 /// the quarter that face `x` and `y`, lean in by `leans` going down.

@@ -2149,9 +2149,10 @@ where
     shell_open_at(body, thickness, None, tol, allowance)
 }
 
-/// The opened hollow: [`shell`], then the designated faces re-authored
-/// as annular rims (module docs). `opening` holds at least one face, and the
-/// mode its walls end in ([`Opening`]); only [`OpeningMode::Flat`] is built.
+/// The opened hollow: [`shell`], then each designated face joined to the
+/// cavity by a rim (module docs). `opening` holds at least one face, and the
+/// mode that its walls end in ([`Opening`]); [`OpeningMode::Mitred`] is not
+/// built.
 ///
 /// The result is a CLOSED thin solid in every case — the designated
 /// faces do not become holes, they become rims.
