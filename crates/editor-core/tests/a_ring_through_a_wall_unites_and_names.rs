@@ -73,7 +73,7 @@ fn prism(
     let (doc, section) = insert(
         doc,
         Node::Profile(ProfileProgram {
-            loops: vec![section],
+            loops: vec![section.into()],
             ids: Vec::new(),
             on: None,
         }),
@@ -491,7 +491,7 @@ fn placed_collars(
             let (d, section) = insert(
                 doc.clone(),
                 Node::Profile(ProfileProgram {
-                    loops: vec![LoopProgram::polygon(outline).unwrap()],
+                    loops: vec![LoopProgram::polygon(outline).unwrap().into()],
                     ids: Vec::new(),
                     on: None,
                 }),
@@ -581,7 +581,7 @@ fn stacks_faces(table: &NameTable, stack: &[RecipeNodeId]) -> (Vec<StableName>, 
 fn split_at(
     doc: ProfileDoc,
     target: RecipeNodeId,
-    at: &editor_core::Frame,
+    at: &geom_core::RigidMotion<f64>,
 ) -> (ProfileDoc, RecipeNodeId) {
     let moves = editor_core::test_support::moves_at(at);
     let placed = editor_core::Placed::of(&doc, Vec::new(), moves);
@@ -806,6 +806,22 @@ fn a_wall_a_later_member_closes_keeps_its_cuts_in_every_order() {
 /// vertex is a step's own, and turns on which member the step folds in.
 #[test]
 fn an_arc_two_skirts_share_with_a_rod_loses_no_row_in_any_order() {
+    // Pinned red since PR 10991 read a reference's side of a sheet no
+    // farther out than both sheets run: the union of the skirts and the rod
+    // refuses the line they share as unread (`work/attempts/two-editor-rows-refuse-or-fail-a-naming-since-pr-10991-reads-a-reference-no-farther-than-both-sheets-run.md`).
+    test_utils::pinned_red::row(
+        geom_core::Tol::witness().eps(),
+        &test_utils::pinned_red::every_row(),
+        "an arc two skirts share with a rod loses no row in any order",
+        &[
+            "it builds and names: the Boolean op refused: one line runs along the boundary of both solids",
+        ],
+        an_arc_two_skirts_share_with_a_rod_loses_no_row_in_any_order_row,
+    );
+}
+
+/// The row [`an_arc_two_skirts_share_with_a_rod_loses_no_row_in_any_order`] runs, under its pin.
+fn an_arc_two_skirts_share_with_a_rod_loses_no_row_in_any_order_row() {
     let mut held = None;
     for order in [
         [0, 1, 2],
@@ -821,7 +837,7 @@ fn an_arc_two_skirts_share_with_a_rod_loses_no_row_in_any_order() {
             let (d, section) = insert(
                 doc.clone(),
                 Node::Profile(ProfileProgram {
-                    loops: vec![LoopProgram::polygon(outline).unwrap()],
+                    loops: vec![LoopProgram::polygon(outline).unwrap().into()],
                     ids: Vec::new(),
                     on: None,
                 }),

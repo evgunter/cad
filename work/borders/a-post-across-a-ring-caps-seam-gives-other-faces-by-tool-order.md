@@ -99,3 +99,24 @@ witness is `tube(1, 0.3)`, x > 0.8, y > -0.6 and -0.1 < z < 0.25, as one
 intersection. With such a row read as the others are where only seams meet, and
 no edge going on the torus, the 16 of its 24 orders that build had one set of
 names; before both, three.
+
+## Read 2026-12-26 (nothing run)
+
+Confirmed in `crates/topo/src/merge_faces.rs`: `Body::doubled` picks
+`Doubled::PeriodCut` for a whole curved run from the kind and the surface alone
+(`simply_connected`). It takes the survivor and reads neither the run's loops
+nor its other faces. `Doubled::RoundAHole` is built in one place,
+`Body::adopt_part`, for a part of a skipped run (`Body::wrap_parts`,
+`Body::one_face_parts` since PR 11252).
+`Body::held_cap` also calls `absorption` with `PeriodCut`, so a change to the
+whole-run reading has that second caller to consider.
+
+## The row's test runs out of time at the least ε (GREEN, 2026-12-28)
+
+`editor-core::all a_ring_through_a_wall_unites_and_names::a_block_less_a_ring_cap_and_a_post_builds_in_both_tool_orders`
+was killed after 760 s at the least ε in the nightly of 2026-12-28 (run
+52231440220, main `2d867c8eb8`, shard least 5 of 5), one of the reds new
+since the nightly of 2026-12-27. It passes at 1e-9 and 1e-6 there. A time-out is
+held here, on the row that owns the test, and not pinned (GREEN, lane C, round
+14). Which merge made it slow, and whether the post-first order is the one
+that runs long, were not looked into.

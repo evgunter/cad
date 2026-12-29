@@ -25,3 +25,13 @@ An axis mate leaves the slide, so it does not bring the two rims together.
 Two rims picked only to make parts coaxial, the top of each, would open
 turned end for end under that rule, where today neither part turns. What
 an axis mate should open in is the least turn, or a question of its own.
+
+## Read 2026-12-26 (nothing run)
+
+When does the finding hold? For the first live mate of a placement, or one whose direction no mate
+before it fixes: `opening_senses` (`crates/viewer/src/placement.rs`) gives a later row with no sense
+given the sense that agrees with an earlier one (`Asked::agreeing`), and a struck landed mate counts
+after those. It starts at the second row, so the first row always opens by its kind.
+Where does its kind's sense come from? `MateRow::flip` takes `opens`, then `faces_meet`, then
+`opens_turned(kind)`, which is `same` for an axis. A least turn would be answered per row as
+`opening_senses` answers, through `PlacementProposal::opens`; the first row is the one it would add.

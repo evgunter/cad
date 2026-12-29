@@ -201,6 +201,15 @@ CERT_HOME_SUBJECT='the Certification trait itself, the one file whose production
 # other. One path per line; the census reads this array by its name.
 CERT_IMPORTERS_SUBJECT='a certification file, whose production code this gate holds to the rules in its header'
 CERT_IMPORTERS=(
+  crates/geom-brep/src/blend_fit/certificate.rs
+  crates/geom-brep/src/blend_fit/support.rs
+  crates/geom-brep/src/growth.rs
+  crates/geom-brep/src/growth/flat.rs
+  crates/geom-brep/src/growth/read.rs
+  crates/geom-brep/src/growth/region.rs
+  crates/geom-brep/src/growth/stop.rs
+  crates/geom-brep/src/growth/support.rs
+  crates/geom-brep/src/growth/tube.rs
   crates/geom-brep/src/intersect/section_bounds.rs
   crates/geom-brep/src/krawczyk.rs
   crates/geom-brep/src/offset_fit.rs
@@ -216,6 +225,7 @@ CERT_IMPORTERS=(
   crates/geom-brep/src/props/quad/area.rs
   crates/geom-brep/src/props/quad/cells.rs
   crates/geom-brep/src/props/quad/cover.rs
+  crates/geom-brep/src/props/quad/ellipse.rs
   crates/geom-brep/src/props/quad/green.rs
   crates/geom-brep/src/props/quad/net.rs
   crates/geom-brep/src/props/quad/patch.rs
@@ -223,8 +233,11 @@ CERT_IMPORTERS=(
   crates/geom-brep/src/props/quad/rotational.rs
   crates/geom-brep/src/props/quad/run.rs
   crates/geom-brep/src/props/quad/series.rs
+  crates/geom-brep/src/props/quad/spheroid_rim.rs
+  crates/geom-brep/src/props/quad/strip.rs
   crates/geom-brep/src/props/trig.rs
   crates/geom-brep/src/props/quad/trimmed.rs
+  crates/geom-brep/src/props/quad/wall.rs
   crates/geom-brep/src/props/rational_rim.rs
   crates/geom-brep/src/props/spiric.rs
   crates/geom-brep/src/props/taylor.rs

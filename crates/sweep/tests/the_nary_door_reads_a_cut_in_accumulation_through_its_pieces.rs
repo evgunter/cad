@@ -116,10 +116,10 @@ fn a_fold_over_balls_a_step_cuts_in_builds_at_its_closed_form() {
 /// (operand B) in under a key the cut mints, then a ball coincident with
 /// that crossing ball. The pairwise judgement's verdict on the coincident
 /// pair is routed to the last step through the member faces the
-/// accumulation's faces descend from; read through the piece's key alone
-/// it reaches no face, the last step meets the coincident sphere ungiven
-/// and refuses another way. The coincident shell is a typed refusal of
-/// its own.
+/// accumulation's faces descend from, and the step's row restates it;
+/// read through the piece's key alone it reaches no face, and the last
+/// step meets the coincident sphere ungiven and refuses. The coincident
+/// ball adds nothing: the fold builds at the closed form of the others.
 #[test]
 fn a_verdict_on_a_cut_member_face_reaches_the_next_step() {
     let pair = nary(topo::NaryOp::Union, &[ball(0.9, 0.9), ball(0.5, 0.5 + D)]);
@@ -142,14 +142,31 @@ fn a_verdict_on_a_cut_member_face_reaches_the_next_step() {
         "the step joining the two-shell member cuts its crossing ball in"
     );
     assert!(
-        matches!(
-            &run.end,
-            topo::NaryEnd::Refused(topo::NaryRefusal::Step { member: 2, error })
-                if matches!(**error, topo::BooleanError::CoincidentShell { .. })
-        ),
-        "the step joining the coincident ball refuses the coincident shell, given the \
-         judgement's verdict: {:?}",
+        matches!(run.end, topo::NaryEnd::Built),
+        "the step joining the coincident ball builds: {:?}",
         run.end
+    );
+    let last = run.steps.last().unwrap();
+    let restated: Vec<(usize, usize)> = last
+        .restated
+        .iter()
+        .flat_map(|(_, rows)| rows)
+        .map(|row| &run.judgements[row.judgement])
+        .map(|judgement| (judgement.a, judgement.b))
+        .collect();
+    assert!(
+        restated.contains(&(1, 2)),
+        "the last step restates the verdict on the two-shell member and the coincident \
+         ball: {restated:?}"
+    );
+    let valid = topo::validate_pseudomanifold(&last.body.body, last.body.contacts(), tol());
+    assert!(valid.is_ok(), "valid by its own records: {valid:?}");
+    let whole = last.body.body.finished().expect("the last step's");
+    let got = topo::test_support::pinned_volume("the fold", whole, tol()).volume;
+    let want = 3.0 * ball_volume() - lens_volume();
+    assert!(
+        (got - want).abs() <= 1e-6 * want,
+        "volume {got}, closed form {want}"
     );
 }
 
