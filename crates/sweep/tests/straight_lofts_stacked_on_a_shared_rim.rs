@@ -43,6 +43,17 @@ fn barrel_volume(d: f64) -> f64 {
 
 /// `got` is a closed body of `faces` faces and volume `want`.
 fn holds(what: &str, got: Result<BooleanResult<f64>, BooleanError>, faces: usize, want: f64) {
+    holds_within(what, got, faces, want, 1e-12);
+}
+
+/// [`holds`], with the volume to `slack` beyond its own pad.
+fn holds_within(
+    what: &str,
+    got: Result<BooleanResult<f64>, BooleanError>,
+    faces: usize,
+    want: f64,
+    slack: f64,
+) {
     let body = match got {
         Ok(BooleanResult::Body(b)) => b.body,
         other => panic!("{what}: {other:?}"),
@@ -50,8 +61,8 @@ fn holds(what: &str, got: Result<BooleanResult<f64>, BooleanError>, faces: usize
     assert_eq!(body.faces().count(), faces, "{what}: faces");
     let v = pinned_volume(what, &body, tol());
     assert!(
-        (v.volume - want).abs() <= v.volume_pad + 1e-12,
-        "{what}: {} against {want} within {:e}",
+        (v.volume - want).abs() <= v.volume_pad + slack,
+        "{what}: {} against {want} within {:e} and {slack:e}",
         v.volume,
         v.volume_pad
     );
@@ -211,7 +222,9 @@ fn trapezoid([w0, w1]: [f64; 2], [y0, y1]: [f64; 2]) -> AtRestBody<f64> {
 /// **A rim whose angle is in the band refuses, and says it is the seam's
 /// wedge**, to either side of smooth. The slopes there differ by 1.2 ε. Flat
 /// walls that meet at the same angle do not come to that question: the merge
-/// takes each pair as one plane, and the union has six faces.
+/// takes each pair as one plane, and the union has six faces. Which plane it
+/// keeps moves the volume by up to `2|d|`, for walls of height 1 and depth 1
+/// whose far edges move by `2|d|`.
 #[test]
 fn a_rim_in_the_band_refuses_between_spline_walls_and_merges_between_planes() {
     for d in [0.3 * tol().eps(), -0.3 * tol().eps()] {
@@ -230,7 +243,8 @@ fn a_rim_in_the_band_refuses_between_spline_walls_and_merges_between_planes() {
                 "{what}: {got:?}"
             );
             let merged = topo::union(&flat[i], &flat[j], tol());
-            holds(&format!("{what}, planes"), merged, 6, 2.0 + d);
+            let slack = 2.0 * d.abs() + 1e-12;
+            holds_within(&format!("{what}, planes"), merged, 6, 2.0 + d, slack);
         }
     }
 }

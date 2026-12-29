@@ -133,7 +133,7 @@ failure-output = "immediate-final"
 #   35 to 47 s  sweep::all straight_lofts_stacked_on_a_shared_rim::two_square_lofts_stacked_smoothly_unite
 #   7.9 s  sweep::all straight_lofts_stacked_on_a_shared_rim::a_loft_turned_over_unites_smoothly_with_the_one_below
 #   5.9 s  sweep::all straight_lofts_stacked_on_a_shared_rim::a_smooth_union_is_cut_across_its_seam
-#   TIME_BAND  sweep::all straight_lofts_stacked_on_a_shared_rim::a_rim_in_the_band_refuses_between_spline_walls_and_merges_between_planes
+#   4.7 s  sweep::all straight_lofts_stacked_on_a_shared_rim::a_rim_in_the_band_refuses_between_spline_walls_and_merges_between_planes
 # A pocket cut into a closed spline wall, or a rod joined through it, every op
 # (this box, opt 1, a few beside each other; the rods take 7 min at the least ε):
 #   60 to 100 s  sweep::all a_pocket_in_a_closed_spline_wall (seven rows)
