@@ -1,4 +1,4 @@
-//! **A vertex that rests on an edge is a point of its chords**
+//! **A vertex that rests on a straight edge is a point of its chords**
 //! (`crates/mesh/README.md` `[mesh.ties]`, the edges of one tie are chorded
 //! alike).
 //!

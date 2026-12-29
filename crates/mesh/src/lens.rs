@@ -95,8 +95,9 @@ pub(crate) fn reads(surface: &Surface<f64>) -> bool {
 
 /// One edge's chain as the rounds read and cut it: the carrier, its
 /// parameters (ends included, `he_plus`-forward) and their points (the
-/// ends the topology vertices' own, bitwise; every other the carrier's at
-/// its parameter, the point the chord pass mints).
+/// ends the topology vertices' own, bitwise; a corner that rests on the edge
+/// ([`Chain::rest`]) at its own position, bitwise; every other the carrier's
+/// at its parameter, the point the chord pass mints).
 #[derive(Clone)]
 pub(crate) struct Chain<'a> {
     carrier: &'a Curve3<f64>,
@@ -133,7 +134,9 @@ impl<'a> Chain<'a> {
     }
 
     /// The same edge's chain at the interior parameters `interior`, in
-    /// order, its ends kept.
+    /// order, its ends kept. Every interior point is the carrier's, so a
+    /// corner laid by [`Self::rest`] is not kept: the division lays rims
+    /// again by this, and corners are laid on straight edges, which are none.
     pub(crate) fn at(&self, interior: impl IntoIterator<Item = f64>) -> Self {
         let last = self.ts.len() - 1;
         let mut ts = vec![self.ts[0]];
