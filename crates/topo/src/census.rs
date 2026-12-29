@@ -32369,6 +32369,15 @@ mod curved_edge_edge {
                 body.pcurves.insert(he, image);
             }
         }
+        not_parted_where_they_meet(&body, (a, b), "a slope off");
+    }
+
+    /// [`super::run_sheets::apart_at`] parts no sheet of the edges `a` and `b`
+    /// ([`edges_on_the_bulge`]) at the four places where the bulge's slope along
+    /// its edge is `0.1`, which is the slab's: each asked of a short piece of
+    /// either edge.
+    fn not_parted_where_they_meet(body: &Body<f64>, (a, b): (EdgeKey, EdgeKey), what: &str) {
+        let tol = Tol::witness();
         // The bulge's slope along the edge ([`bulges_beside`]'s net).
         let bulge = |x: f64| 8.0 * x * (1.0 - x) * (1.0 - 2.0 * x).powi(2);
         let runs_up = |e| {
@@ -32396,9 +32405,23 @@ mod curved_edge_edge {
             } else {
                 super::run_sheets::Run::Opposed
             };
-            let apart = super::run_sheets::apart_at(&body, piece(a), piece(b), run);
-            assert_eq!(apart, Ok(false), "the sheets that meet at {low}");
+            let apart = super::run_sheets::apart_at(body, piece(a), piece(b), run);
+            assert_eq!(apart, Ok(false), "{what}: the sheets that meet at {low}");
         }
+    }
+
+    /// **Nor do two edges a little off parallel part them**: the same slab
+    /// raised along the edge by a part of ε, both edges straight. Red where any
+    /// component of the two normals' product parts two sheets: one across the
+    /// run holds no zero where they meet. Asked of a whole run, the proof
+    /// spends its bound on pairs first, and says nothing either way.
+    #[test]
+    fn two_edges_a_little_off_parallel_do_not_part_sheets_that_meet() {
+        let rise = 0.3 * Tol::witness().eps();
+        let (body, [a, b]) = bulges_beside(false, |u, v, w| {
+            Point3::new(u, v, 1.0 + rise * u + 0.1 * v + w)
+        });
+        not_parted_where_they_meet(&body, (a, b), "off parallel");
     }
 
     /// [`super::line_wedges`] of the pair `(a, b)`, over the run between
