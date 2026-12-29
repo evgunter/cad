@@ -28,7 +28,14 @@ fn rod() -> Surface<f64> {
 
 /// A cubic through 129 points of `at`, over shares from 0 to 1.
 fn through(at: impl Fn(f64) -> Point3<f64>) -> Curve3<f64> {
-    let points: Vec<_> = (0..=128).map(|k| at(f64::from(k) / 128.0)).collect();
+    through_many(128, at)
+}
+
+/// A cubic through the points of `at` at `n` equal steps of the shares from 0
+/// to 1.
+fn through_many(n: u32, at: impl Fn(f64) -> Point3<f64>) -> Curve3<f64> {
+    let step = f64::from(n).recip();
+    let points: Vec<_> = (0..=n).map(|k| at(f64::from(k) * step)).collect();
     Curve3::Nurbs(Arc::new(
         geom::NurbsCurve3::interpolate(&points, 3).unwrap(),
     ))
@@ -123,6 +130,41 @@ fn an_edge_that_passes_over_just_past_the_end_is_not_apart() {
     }
     for deep in [1.2, 2.0, 10.0, 1e3] {
         assert!(!read(deep * e), "{deep} escalations");
+    }
+}
+
+/// **A pass over and back between the places the walk looks is seen by the
+/// side alone, and the side is read by the normal there**: a curve that climbs
+/// off a rod's rim so slowly that it keeps in the band for nine tenths of its
+/// run, and dips under the rim a little past the middle. No point the walk
+/// stops at lies in the dip. The curve dips on the near side of a quarter turn
+/// and leaves the band on the far side of it, where the normal at the edge's
+/// start points the other way: read by that one it would keep to one side.
+/// The curve without the dip is apart.
+#[test]
+fn a_dip_between_the_walks_places_is_seen_by_the_side() {
+    let e = band().escalate();
+    // A thin rod: the walk cuts a wide one's rim into thousands of pieces.
+    let radius = 1e3 * e;
+    let rod = Surface::Cylinder {
+        frame: upright(),
+        radius: geom::Radius::fixture(radius, geom_core::Tol::witness()),
+    };
+    let rim = circle([0.0; 3], [0.0, 0.0, 1.0], radius);
+    let read = |deep: f64| {
+        let curve = through_many(1000, |s| {
+            let near = ((s - 0.53) / 0.02).abs().min(1.0);
+            let dip = deep * e * (1.0 - near * near).powi(3);
+            let u = 2.5 * s;
+            let z = e * (s / 0.85).powi(6) - dip;
+            Point3::new(radius * u.cos(), radius * u.sin(), z)
+        });
+        let (rim, curve) = (Span::new(&rim, (0.0, 2.6)), Span::new(&curve, (0.0, 1.0)));
+        apart(&rod, &rim, &curve)
+    };
+    assert!(read(0.0));
+    for deep in [3.0, 6.0] {
+        assert!(!read(deep), "{deep} escalations");
     }
 }
 

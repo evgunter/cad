@@ -1648,6 +1648,13 @@ of the wall, the spline overshoots, the legs pass 20 mm through each other, tier
 passes at the four gaps and the slotted bar at 0, as what happens and not as
 right. They change with this gate.
 
+Check 9 reads an edge of a loop against itself since PR 11603, and the square
+bar's two edges inside the bend come back with their wall. So tier 3 refuses
+that bar at 0 and 0.5 ε (`LoopCrossesItself`) and at 5 ε
+(`LoopSelfMeetingUndecided`), which `a_bar_whose_edges_touch_is_refused_at_rest`
+holds. The two rows above take a bar whose side inside the bend has a belly, so
+that the wall alone comes back.
+
 ## 2026-12-26 — a cut by an assembly whose pieces touch builds a solid that touches itself, with nothing on record (IMPORTGATE)
 
 Measured on main `dff6e10e1` through the Python API, the same at ε 1e-9,

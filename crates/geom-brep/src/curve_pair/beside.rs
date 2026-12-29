@@ -322,7 +322,9 @@ fn parted_by_lines<T: geom::StoresFoot>(
 ) -> bool {
     const ENDS: [SpanEnd; 2] = [SpanEnd::Start, SpanEnd::Stop];
     let half = T::from_f64(0.5);
+    let turned = on.map(|[on_a, on_b]| [on_b, on_a]);
     let apart = |a: &Span<'_, T>, b: &Span<'_, T>| stand_apart(a, b, on, visits, band);
+    let b_apart = |b: &Span<'_, T>, a: &Span<'_, T>| stand_apart(b, a, turned, visits, band);
     let (x, y) = match *ends {
         [] => return apart(a, b),
         [pair] => pair,
@@ -351,7 +353,7 @@ fn parted_by_lines<T: geom::StoresFoot>(
     let Some((_, far_b)) = run_beside(b, y, (-d, over), band) else {
         return false;
     };
-    far_a.is_none_or(|far| apart(&far, b)) && far_b.is_none_or(|far| apart(&far, &near_a))
+    far_a.is_none_or(|far| apart(&far, b)) && far_b.is_none_or(|far| b_apart(&far, &near_a))
 }
 
 /// `span`'s part beside `end`, `share` of it long in parameter, and the

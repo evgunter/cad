@@ -22,3 +22,11 @@ another surface the at-rest gate would. No verb makes either.
 
 What would close it: the closed-form normal of the two kinds. At an apex,
 the order of the edges round the cone, which is a question of the chart.
+
+## A spindle's cusp
+
+By inspection: two edges of a spindle's wall that leave a vertex along one ray
+are never shown apart, and the loop is undecided. The side of the one that the
+other keeps to is read only where the surface's least radius bounds how far
+its normal turns, and a spindle's is nothing (`one_sheet_radius`). The
+booleans refuse a spindle's wall, so no verb makes such a face today.
