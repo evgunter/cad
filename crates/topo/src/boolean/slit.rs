@@ -113,13 +113,14 @@
 //! reading
 //! ([`holding`]) finds an edge whose carrier lies on the face's surface,
 //! a line on a plane, cylinder or cone, a circle or an ellipse on a
-//! plane, a quadric or a torus and a spline on a plane, where an edge-on-face record names the
-//! pair or the face holds a piece of it between the crossings its records
-//! name, whatever piece holds its midpoint. Where the carrier's place on
-//! the face is not read (a carrier against a spline face, or a spline or
-//! spiric carrier, that the face's surface neither holds nor clears along
-//! its whole length nor meets at isolated points only, and that is not shown
-//! to meet a spline chart along one end at most), an edge anything
+//! plane, a quadric or a torus, and a spline on a plane, where an
+//! edge-on-face record names the pair or the face holds a piece of it
+//! between the crossings its records name, whatever piece holds its
+//! midpoint. Where the carrier's place on the face is not read (a carrier
+//! against a spline face, or a spline or spiric carrier, that the face's
+//! surface neither holds nor clears along its whole length nor meets at
+//! isolated points only, and that is not shown to meet a spline chart
+//! along one end at most), an edge anything
 //! relates to the face (an end on it, a crossing of its loops, a record
 //! of the pair) is taken to lie in it, and refuses where both its faces
 //! go into the face's material ([`EdgeInFaceGap::SplineFace`],
@@ -277,11 +278,12 @@ pub enum EdgeInFaceGap {
     /// piece of the carrier is not read
     /// ([`carrier_on_surface`]).
     SplineFace,
-    /// The edge's carrier is not certified off the face's surface over its
-    /// whole length, and nothing reads it on: the carrier is a spline that
-    /// no plane holds all of or a spiric, or the surface a spindle sheet or a spheroid, against which
-    /// no carrier is read. Whether it lies in the face along some piece is
-    /// not read ([`carrier_on_surface`]).
+    /// The edge's carrier is not certified off the face's surface over
+    /// its whole length, and nothing reads it on: the carrier is a spline
+    /// that no plane holds all of or a spiric, or the surface a spindle
+    /// sheet or a spheroid, against which no carrier is read. Whether it
+    /// lies in the face along some piece is not read
+    /// ([`carrier_on_surface`]).
     CarrierUnread,
     /// An end the parting would divide into one vertex per wedge touches
     /// an edge's interior, and the census does not read that touch at
@@ -2041,14 +2043,14 @@ struct Names {
 /// be the kernel defect [`EdgeInFaceGap::Crossed`], so it does not lie
 /// there.
 ///
-/// Where the carrier's place on `f`'s surface is not read (a carrier on
-/// a spline face, or a spline or spiric carrier, certified neither on it nor off it,
-/// [`Placed::Unread`]),
-/// the edge is taken to lie in `f` wherever anything relates the two (an
-/// end on `f`, a crossing of its loops, a record of the pair: every face
-/// [`riders`] asks about), never on a sampled point of it, and the faces
-/// are then read as for an in-band carrier: where both go into `f`'s material the edge
-/// refuses with the reading's gap ([`EdgeInFaceGap::SplineFace`],
+/// Where the carrier's place on `f`'s surface is not read (a carrier on a
+/// spline face, or a spline or spiric carrier, certified neither on it
+/// nor off it, [`Placed::Unread`]), the edge is taken to lie in `f`
+/// wherever anything relates the two (an end on `f`, a crossing of its
+/// loops, a record of the pair: every face [`riders`] asks about), never
+/// on a sampled point of it, and the faces are then read as for an
+/// in-band carrier: where both go into `f`'s material the edge refuses
+/// with the reading's gap ([`EdgeInFaceGap::SplineFace`],
 /// [`EdgeInFaceGap::CarrierUnread`]); otherwise it does not lie in `f`.
 ///
 /// # Errors
@@ -2387,23 +2389,24 @@ pub(super) enum Placed {
 ///
 /// A spiric lies in its own plane, so against a plane it reads by the
 /// spiric × plane arm's pose, as a conic does. A spline can lie on a
-/// surface along part of its length only, so no point of it says where the
-/// rest lies: the curve × face table's composite door reads its whole span
-/// ([`spline_on_analytic`]), on a plane that holds all of it, and off an
-/// analytic surface that every piece of it is clear of or crosses at
-/// isolated points, as a spline ending on a plane is. A spiric lies
-/// along no piece of a sphere, a cylinder or a cone by degree, and on a ring torus lies along a piece
-/// only where along all of it; either way it reads off where a point of
-/// its span reads off ([`spiric_on_curved`]). A spline the door places
-/// neither way (on its own curved surface, touching a surface, or in a
-/// plane along part of its span) is unread ([`EdgeInFaceGap::CarrierUnread`]); nothing reads a
-/// spiric on a curved surface. Any carrier against a spline face reads
+/// surface along part of its length only, so no point of it says where
+/// the rest lies: the curve × face table's composite door reads its whole
+/// span ([`spline_on_analytic`]), on a plane that holds all of it, and
+/// off an analytic surface that every piece of it is clear of or crosses
+/// at isolated points, as a spline ending on a plane is. A spiric lies
+/// along no piece of a sphere, a cylinder or a cone by degree, and on a
+/// ring torus lies along a piece only where along all of it; either way
+/// it reads off where a point of its span reads off
+/// ([`spiric_on_curved`]). A spline the door places neither way (on its
+/// own curved surface, touching a surface, or in a plane along part of
+/// its span) is unread ([`EdgeInFaceGap::CarrierUnread`]); nothing reads
+/// a spiric on a curved surface. Any carrier against a spline face reads
 /// off where the curve × face table's spline-face arm meets it with the
 /// chart at isolated transverse points only ([`chart_crosses`]), is told
-/// where the two meet along an end of the chart at most ([`chart_beside`]),
-/// and is unread otherwise ([`EdgeInFaceGap::SplineFace`]). The rider
-/// reading and the germ's closed-edge reading (`sectors::closed_reach`)
-/// both ask here.
+/// where the two meet along an end of the chart at most
+/// ([`chart_beside`]), and is unread otherwise
+/// ([`EdgeInFaceGap::SplineFace`]). The rider reading and the germ's
+/// closed-edge reading (`sectors::closed_reach`) both ask here.
 ///
 /// # Errors
 ///
