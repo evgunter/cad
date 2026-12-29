@@ -390,13 +390,18 @@ returns. A curve that no route can image refuses where the body is made.
 - **The closed form is a faster lane and not a different answer** (D3).
   It is taken only where the curve is shown to have it, such as a line
   that is a ruling of a cylinder. A curve that is merely close takes the
-  general lane. A curve that is off the surface is a contradiction in
-  the input, whatever its kind. *Not yet*: a line within the band of a
+  general lane, and so does a conic that is on the surface over its edge
+  and leaves it past the edge's ends: the edge is on the face, and the
+  conic is not the surface's own. A curve that is off the surface is a
+  contradiction in the input, whatever its kind. *Not yet*: a line within the band of a
   sphere or a torus
   (`work/pcert/a-line-within-the-band-of-a-sphere-or-torus-has-no-general-image.md`),
   and any curve on a spindle torus
   (`work/spiricarm/a-spindle-chart-has-no-pcurve-lane.md`), have no
-  general lane, and a curve on a spheroid has an image only where it is a
+  general lane; a circle beside a spindle torus's own is told from it by
+  samples of the edge alone
+  (`work/spiricarm/a-circle-near-a-spindle-over-its-edge-is-read-as-its-meridian.md`);
+  and a curve on a spheroid has an image only where it is a
   parallel or a meridian of it
   (`work/ovoid/a-plane-cut-aslant-on-a-spheroid-builds-with-its-ellipse-rim.md`).
 

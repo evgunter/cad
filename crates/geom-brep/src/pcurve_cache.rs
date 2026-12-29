@@ -246,6 +246,14 @@ geom_core::decisions! {
 }
 
 geom_core::decisions! {
+    /// How much of a conic is on the chart that an edge of it is on.
+    pub enum ConicExtent {
+        /// The conic leaves the chart past the edge's ends.
+        SpanAlone,
+    }
+}
+
+geom_core::decisions! {
     /// What makes a circle on a torus one of its Villarceau circles, and
     /// how it runs.
     pub enum VillarceauRead {
@@ -13269,17 +13277,13 @@ fn seam_envelope<T: Decide>(
 pub(crate) struct Placement<T> {
     mid: T,
     levers: Levers<T>,
-    /// The span the placement reads, which an open carrier's incidence
-    /// test samples ([`incidence::incident_as`]).
+    /// The span the placement reads, which the carrier's incidence test
+    /// asks about ([`incidence::incident_as`]).
     span: (T, T),
     /// The carrier's incidence read already taken on the chart this
     /// placement re-derives on (`Placement::shown`): the test returns it
     /// rather than reading the carrier again.
     shown: Option<incidence::Incident>,
-    /// Whether a closed conic is read over `span` rather than its whole
-    /// turn (`Placement::edge_only`): the edge's own read, which the
-    /// planar tier takes ([`read_edge_incidence`]).
-    edge_only: bool,
 }
 
 /// **Which angle a placement names**, and so the window it is named in
@@ -13390,16 +13394,6 @@ impl<T: Decide> Placement<T> {
             },
             span: (t0, t1),
             shown: None,
-            edge_only: false,
-        }
-    }
-
-    /// This placement reading a closed conic over its own span, the
-    /// edge, rather than the conic's whole turn ([`read_edge_incidence`]).
-    fn edge_only(self) -> Self {
-        Self {
-            edge_only: true,
-            ..self
         }
     }
 
@@ -13969,15 +13963,20 @@ fn sample_schedule<T: Real>((t0, t1): (T, T)) -> impl Iterator<Item = T> {
 /// whether `carrier` lies on `surface`'s chart over `[t0, t1]`, read as
 /// [`chart_pcurve`] reads it before it images, in the carrier's own
 /// frame and less its rounding, so a carrier off its face ends as that
-/// read and never as another decider's arithmetic. On a spline chart, a
-/// bounded patch, the read is [`read_edge_incidence`]'s, over the span.
+/// read and never as another decider's arithmetic. A conic is on its chart
+/// where the edge is, whether or not the rest of its turn is
+/// ([`incidence::incident_read`]). On a spline chart, a bounded patch, the
+/// read is by the chart's control hulls (`spline_incidence`).
 ///
 /// # Errors
 ///
 /// The read's refusal, [`PcurveCertifyError::Incidence`]: read off for
 /// a definite miss, at a pose for a pose, and in band
-/// ([`IncidenceRead::Undecided`]) otherwise; on a spline chart as
-/// [`read_edge_incidence`].
+/// ([`IncidenceRead::Undecided`]) otherwise. On a spline chart, read off
+/// for a carrier a sample of which is shown off the chart, and in band
+/// where none is and some sample is read in band, unsettled at the walk's
+/// caps, or unreadable (a net that does not cut, a weight not shown
+/// positive).
 pub fn read_incidence<T: Decide>(
     carrier: &Curve3<T>,
     t0: T,
@@ -13985,7 +13984,7 @@ pub fn read_incidence<T: Decide>(
     surface: &Surface<T>,
     band: Band,
 ) -> Result<(), PcurveCertifyError> {
-    read_shown(carrier, t0, t1, surface, band).map(|_| ())
+    read_shown(carrier, (t0, t1), surface, band).map(drop)
 }
 
 /// [`read_incidence`], with the read's witness where the closed-form
@@ -13996,32 +13995,41 @@ pub fn read_incidence<T: Decide>(
 /// no class arm to carry it to.
 fn read_shown<T: Decide>(
     carrier: &Curve3<T>,
-    t0: T,
-    t1: T,
+    span: (T, T),
     surface: &Surface<T>,
     band: Band,
 ) -> Result<Option<incidence::Incident>, PcurveCertifyError> {
-    if surface.spline_chart().is_some() {
-        #[cfg(test)]
-        if mutants::spline_shown_unread() {
-            return Ok(None);
-        }
-        return read_edge_incidence(carrier, t0, t1, surface, band).map(|()| None);
+    #[cfg(test)]
+    if surface.spline_chart().is_some() && mutants::spline_shown_unread() {
+        return Ok(None);
     }
-    if let Curve3::Nurbs(net) = carrier {
+    span_incidence(carrier, span, surface, band).map(|(shown, _)| shown)
+}
+
+/// [`read_incidence`]'s one body: the read's witness ([`read_shown`]), and
+/// where the read is a line's on an analytic chart, the supremum of the
+/// line's distance from the chart over the span with its decision
+/// ([`incidence::incident_read`]).
+#[allow(clippy::type_complexity)] // (the witness, a line's (distance, decision))
+fn span_incidence<T: Decide>(
+    carrier: &Curve3<T>,
+    (t0, t1): (T, T),
+    surface: &Surface<T>,
+    band: Band,
+) -> Result<(Option<incidence::Incident>, Option<(T, ProofSought)>), PcurveCertifyError> {
+    if let Curve3::Nurbs(net) = carrier
+        && surface.spline_chart().is_none()
+    {
         return match net_sampled_incidence(net, Some((t0, t1)), surface, band)? {
             Incidence::Off(margin) => Err(OffChart("the spline carrier does not lie on the chart")
                 .with_margin(OffMargin::Past(margin), surface, carrier)),
-            Incidence::On => Ok(None),
+            Incidence::On => Ok((None, None)),
         };
     }
-    incidence::incident_as(
-        carrier,
-        surface,
-        Placement::over((t0, t1), carrier, surface),
-        band,
-    )
-    .map(Some)
+    let place = Placement::over((t0, t1), carrier, surface);
+    let (shown, line) = incidence::incident_read(carrier, surface, place, band)?;
+    let shown = surface.spline_chart().is_none().then_some(shown);
+    Ok((shown, line))
 }
 
 /// **A certificate door, ended by the carrier's incidence read** (D3):
@@ -14058,7 +14066,7 @@ fn incidence_ended<T: Decide, R, E>(
     refused: impl Fn(PcurveCertifyError) -> E,
     door: impl FnOnce(Option<incidence::Incident>) -> Result<R, E>,
 ) -> Result<R, E> {
-    let read = || read_shown(carrier, asked.0, asked.1, surface, band);
+    let read = || read_shown(carrier, asked, surface, band);
     if surface.spline_chart().is_none() {
         return door(read().map_err(&refused)?);
     }
@@ -14105,59 +14113,6 @@ fn covers<T: Decide>((c0, c1): (T, T), (a0, a1): (T, T)) -> bool {
             Ok(Sign::Positive | Sign::Zero)
         )
     })
-}
-
-/// **The edge's own incidence read** (D3): [`read_incidence`], with a
-/// closed conic read over `[t0, t1]`, the edge, rather than over its
-/// whole turn. An arc on its face whose circle leaves the face past the
-/// arc's ends is on the face here. The planar tier reads an edge on its
-/// plane by it. On a spline chart, a bounded patch, every carrier is read
-/// over the edge by the chart's control hulls (`spline_incidence`), the
-/// read `topo`'s spline-chart lane choices take before they end.
-///
-/// The mint and the certification read a conic over its turn
-/// ([`read_incidence`]): read over each edge's span, every arc of one
-/// circle builds and decides its own samples, where over the turn they
-/// share them, at about twice the cost of the walk
-/// (`work/pcert/a-conics-incidence-is-read-over-its-full-turn-not-the-edges-span.md`).
-///
-/// # Errors
-///
-/// On an analytic chart, as [`read_incidence`]. On a spline chart:
-/// [`PcurveCertifyError::Incidence`] read off for a carrier a sample of
-/// which is shown off the chart, and read in band
-/// ([`IncidenceRead::Undecided`]) where none is and some sample is
-/// read in band, unsettled at the walk's caps, or unreadable (a net that
-/// does not cut, a weight not shown positive).
-pub fn read_edge_incidence<T: Decide>(
-    carrier: &Curve3<T>,
-    t0: T,
-    t1: T,
-    surface: &Surface<T>,
-    band: Band,
-) -> Result<(), PcurveCertifyError> {
-    edge_incidence(carrier, t0, t1, surface, band).map(drop)
-}
-
-/// [`read_edge_incidence`]'s one body: its verdict, and where the read is a
-/// line's on an analytic chart, the supremum of the line's distance from
-/// the chart over the span with its decision ([`incidence::incident_read`]).
-fn edge_incidence<T: Decide>(
-    carrier: &Curve3<T>,
-    t0: T,
-    t1: T,
-    surface: &Surface<T>,
-    band: Band,
-) -> Result<Option<(T, ProofSought)>, PcurveCertifyError> {
-    if surface.spline_chart().is_none() && carrier.kind() == geom::CurveKind::Nurbs {
-        return read_incidence(carrier, t0, t1, surface, band).map(|()| None);
-    }
-    incidence::incident_read(
-        carrier,
-        surface,
-        Placement::over((t0, t1), carrier, surface).edge_only(),
-        band,
-    )
 }
 
 /// **The mint's incidence read of one point** (D3): whether `point` lies
@@ -14232,7 +14187,7 @@ impl<T: geom_core::Real> geom_core::CertifyHalf<T> for Mint<T> {
     }
 }
 
-/// **[`read_edge_incidence`], its residual held where the scalar
+/// **[`read_incidence`], its residual held where the scalar
 /// certifies**: the one read, its verdict, and on a certifying scalar the
 /// record of what it decided ([`Mint`]): for a line read on an analytic
 /// chart, the supremum of its distance from the chart over the span with
@@ -14241,15 +14196,15 @@ impl<T: geom_core::Real> geom_core::CertifyHalf<T> for Mint<T> {
 ///
 /// # Errors
 ///
-/// As [`read_edge_incidence`].
-pub fn read_edge_incidence_held<T: Decide>(
+/// As [`read_incidence`].
+pub fn read_incidence_held<T: Decide>(
     carrier: &Curve3<T>,
     t0: T,
     t1: T,
     surface: &Surface<T>,
     band: Band,
 ) -> Result<T::Carries<Option<crate::Recorded<T>>>, PcurveCertifyError> {
-    let held = edge_incidence(carrier, t0, t1, surface, band)?;
+    let (_, held) = span_incidence(carrier, (t0, t1), surface, band)?;
     let record = T::certified(Mint(held))?;
     Ok(record)
 }
@@ -14747,7 +14702,7 @@ fn derive_class_zero<T: Decide>(
         Surface::Plane { frame } => {
             let (origin, normal, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
             // The affine chart images exactly any carrier the test does not
-            // show off the plane.
+            // show off the plane, one there over its span alone included.
             incidence::incident_as(carrier, surface, place, band)?;
             let v_ref = normal.cross(u_ref);
             // A conic's coordinates are its heights along the chart's
@@ -14777,7 +14732,7 @@ fn derive_class_zero<T: Decide>(
             ))
         }
         Surface::Cylinder { .. } | Surface::EllipticCylinder { .. } => {
-            let shown = incidence::incident_as(carrier, surface, place, band)?;
+            let shown = incidence::own_curve(carrier, surface, place, band)?;
             let Some(wall) = RoundWall::of(surface) else {
                 unreachable!("the arm matched a cylinder")
             };
@@ -14802,7 +14757,7 @@ fn derive_class_zero<T: Decide>(
         Surface::Cone(cone) => {
             let slope = cone.slope();
             let (apex, axis, u_ref) = (cone.apex(), cone.axis(), cone.u_ref());
-            let shown = incidence::incident_as(carrier, surface, place, band)?;
+            let shown = incidence::own_curve(carrier, surface, place, band)?;
             let (s_ha, c_ha) = slope.sin_cos();
             let cv = axis.cross(u_ref);
             match *carrier {
@@ -15211,7 +15166,7 @@ fn derive_class_zero<T: Decide>(
                 carrier_frame.axis(),
                 carrier_frame.u_ref(),
             );
-            let shown = incidence::incident_as(carrier, surface, place, band)?;
+            let shown = incidence::own_curve(carrier, surface, place, band)?;
             // Only circles are the sphere's classes: a bounded surface
             // holds no line, and its plane sections are circles. A line or
             // an ellipse the test did not show off the sphere (one within
@@ -15480,7 +15435,7 @@ fn derive_class_zero<T: Decide>(
                 RevolvedTube::Sheet => Err(incidence::general_lane(shown, None)),
                 RevolvedTube::Ring => torus_oblique_circle(carrier, surface, place, band, shown),
             };
-            let shown = incidence::incident_as(carrier, surface, place, band)?;
+            let shown = incidence::own_curve(carrier, surface, place, band)?;
             let cv = axis.cross(u_ref);
             // A bounded surface holds no line, and a torus's plane
             // sections are bicircular quartics, whose conic components
@@ -16724,8 +16679,7 @@ fn chart_distance<T: Real>(surface: &Surface<T>, p: Point3<T>) -> T {
 
 /// **The incidence test of a closed conic on its chart**: the sampled
 /// test ([`incidence_over_span_as`]) over `turn`: one turn `[0, τ]`, whose
-/// end repeats its start, or the edge's own span where the read is the
-/// edge's ([`read_edge_incidence`]).
+/// end repeats its start, or a sheet's own span.
 ///
 /// # Errors
 ///
@@ -17032,20 +16986,47 @@ fn charged_distance<T: Decide>(
 /// [`Underived::General`] or a class escalation.
 mod incidence {
     use super::{
-        Curve3, Decide, Incidence, Indeterminate, OffChart, PcurveCertifyError, PcurveCheck,
-        Placement, Surface, Underived, chart_incidence, cone_conic_incidence,
+        ChartClass, ChartIncidence, Curve3, Decide, Incidence, Indeterminate, OffChart,
+        PcurveCertifyError, PcurveCheck, Placement, Surface, Underived, chart_incidence,
+        cone_conic_incidence,
     };
-    use geom_core::Band;
+    use geom_core::{Band, Margin, Sign};
 
     use geom_core::k_stats::ProofSought;
 
     /// The carrier's incidence test on its chart did not show it off the
-    /// chart. Built only by [`incident_as`]. It holds no margin and no
-    /// distance: a residual is held only where the scalar certifies
-    /// (`geom-core` DL5.3: no dual reaches a certificate), as a record
-    /// minted from [`incident_read`]'s distance (`super::Mint`).
+    /// chart, and over how much of it. Built only by [`incident_read`]. It
+    /// holds no margin and no distance: a residual is held only where the
+    /// scalar certifies (`geom-core` DL5.3: no dual reaches a certificate),
+    /// as a record minted from [`incident_read`]'s distance (`super::Mint`).
     #[derive(Clone, Copy, Debug)]
-    pub(super) struct Incident(());
+    pub(super) struct Incident(Extent);
+
+    /// **How much of the carrier is on the chart**: two answers, since an edge
+    /// may be on a wall that its carrier leaves past the edge's ends. A slanted
+    /// cut of one rod runs on the wall of another beside their touch, and is
+    /// the section of the first alone.
+    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+    enum Extent {
+        /// A conic over its whole turn, so it is the chart's own curve; and
+        /// every other carrier, whose closed forms ask no more than the span.
+        Carrier,
+        /// A conic over the edge's span and not shown so over its turn, so it
+        /// is none of the chart's own curves.
+        SpanAlone,
+    }
+
+    impl geom_core::k_stats::Answer for Extent {
+        fn says(self) -> geom_core::k_stats::Says {
+            use super::ConicExtent;
+            use geom_core::decision::Names;
+            let alone = (ConicExtent::SpanAlone.predicate(), Sign::Positive);
+            geom_core::k_stats::Says {
+                sign: Sign::Zero,
+                beside: [(self == Self::SpanAlone).then_some(alone), None],
+            }
+        }
+    }
 
     /// **The read in the carrier's own frame.** The carrier and the
     /// chart are moved together by the carrier's own anchor (a conic's or
@@ -17204,9 +17185,9 @@ mod incidence {
     /// **The chart's incidence test of `carrier`**: a carrier shown off
     /// the chart refuses, read off its chart (`IncidenceRead::Off`), one whose test lands in band
     /// escalates [`PcurveCheck::ChartIncidence`], and only one not shown
-    /// off it is [`Incident`]. A closed conic is sampled over a turn
-    /// ([`chart_incidence`]); on a cone it first decides its lowest point
-    /// off the apex's height ([`cone_conic_incidence`]); a line is
+    /// off it is [`Incident`]. A closed conic is read over its turn, and
+    /// where that does not show it on, over the span
+    /// ([`conic_incidence`]); a line is
     /// sampled over the placement's span, the only part of it the image
     /// states, and so is every carrier on a spline chart, a bounded patch
     /// read by its control hulls (`spline_incidence`).
@@ -17290,28 +17271,167 @@ mod incidence {
         place: Placement<T>,
         band: Band,
     ) -> Result<Incident, PcurveCertifyError> {
-        incident_read(carrier, surface, place, band).map(|_| Incident(()))
+        incident_read(carrier, surface, place, band).map(|(shown, _)| shown)
+    }
+
+    /// **[`incident_as`] ahead of a chart's closed forms**, which image the
+    /// chart's own curves: a conic on the chart over the span alone is none
+    /// of them, however near, and takes the general lane.
+    ///
+    /// # Errors
+    ///
+    /// The read's refusal, or [`Underived::General`].
+    pub(super) fn own_curve<T: Decide>(
+        carrier: &Curve3<T>,
+        surface: &Surface<T>,
+        place: Placement<T>,
+        band: Band,
+    ) -> Result<Incident, Underived> {
+        let shown = incident_as(carrier, surface, place, band)?;
+        match shown.0 {
+            Extent::Carrier => Ok(shown),
+            Extent::SpanAlone => Err(general_lane(shown, None)),
+        }
+    }
+
+    /// **A bound on how far a conic stands from its chart over the edge's
+    /// `span`**, in metres: the form's range along it
+    /// ([`crate::implicit::range_over_span`]), which holds every point
+    /// between the span's ends, converted on the chart's levers. It is a
+    /// bound from above, where [`chart_incidence`]'s distance is of samples
+    /// and less its rounding, so a zero of it shows the edge on the chart.
+    ///
+    /// `None` where no bound is written (a spheroid, whose conics have no
+    /// general image either, and a sheet, which reads its span by samples),
+    /// and on a cone where the span is not shown clear of the apex's height.
+    fn conic_off_chart<T: Decide>(
+        carrier: &Curve3<T>,
+        surface: &Surface<T>,
+        span: (T, T),
+        band: Band,
+    ) -> Option<T> {
+        use super::projected::{Locus, Meters};
+        use crate::implicit::{conic_form_sup, range_over_span};
+        let conic = carrier.conic()?;
+        let position = conic.position();
+        // The conic's least distance from the axis over the span.
+        let near = |origin, axis| {
+            let off = position.squared_distance(origin, Some(axis));
+            range_over_span(&off, span).0.max(T::zero()).sqrt()
+        };
+        let (rho, axial) = match surface {
+            Surface::Plane { frame } => {
+                let height = position.height(frame.origin(), frame.axis());
+                let (lo, hi) = range_over_span(&height, span);
+                return Some(lo.abs().max(hi.abs()));
+            }
+            Surface::Cone(cone) => {
+                let height = position.height(cone.apex(), cone.axis());
+                let (lo, hi) = range_over_span(&height, span);
+                let clear = lo.max(T::zero() - hi);
+                let clears =
+                    geom_core::k_stats::decide(ChartClass::ConeNappe, Margin::of(clear), band);
+                if !matches!(clears, Ok(Sign::Positive)) {
+                    return None;
+                }
+                (near(cone.apex(), cone.axis_unit()), clear)
+            }
+            Surface::Torus { frame, .. } => (near(frame.origin(), frame.axis_unit()), T::zero()),
+            // The others' conversions hold a floor of their own.
+            _ => (T::zero(), T::zero()),
+        };
+        let form = conic_form_sup(surface, conic, span)?;
+        let meters = Meters::of(surface, Locus::Carrier, |x| x)?;
+        // Every lever is positive here: a cone's is at least its axial part,
+        // cleared above, and a ring torus's `(ρ + R)² − r²` at least
+        // `R² − r²`.
+        let Ok::<_, core::convert::Infallible>(metres) = meters.over_at(form, rho, axial, Ok);
+        Some(metres)
+    }
+
+    /// **A conic's incidence test**: whether the edge is on the chart, and
+    /// whether its conic is there too. The turn is read first, by samples
+    /// that every arc of the conic shares ([`chart_incidence`]; on a cone
+    /// [`cone_conic_incidence`]). Where it does not show the conic on, the
+    /// edge is asked about alone, by a bound over its span
+    /// ([`conic_off_chart`]): an arc on its face whose conic leaves the face
+    /// past the arc's ends is on the face.
+    ///
+    /// # Errors
+    ///
+    /// Where the edge is not shown on the chart: in band where either
+    /// reading is, and otherwise what the turn's reading refused with, which
+    /// is of the conic: a bound past the band shows nothing off.
+    fn conic_incidence<T: Decide>(
+        (name, over_turn): (ChartIncidence, impl Fn() -> Result<(), PcurveCertifyError>),
+        (carrier, surface): (&Curve3<T>, &Surface<T>),
+        span: (T, T),
+        slack: T,
+        band: Band,
+    ) -> Result<Incident, PcurveCertifyError> {
+        use geom_core::k_stats::{Answered, AttemptEnd, Ended, read_in_turn_with};
+        let ended = |ending, report| Err(Ended { ending, report });
+        let read = read_in_turn_with(name, [Extent::Carrier, Extent::SpanAlone], |extent, _| {
+            // What the door's own frame caught undecided is the attempt's
+            // ending, whatever it is said to be here.
+            let unread = AttemptEnd::Unread;
+            let read = match extent {
+                Extent::Carrier => over_turn().or_else(|report| ended(unread, Some(report))),
+                Extent::SpanAlone => match conic_off_chart(carrier, surface, span, band) {
+                    None => ended(unread, None),
+                    Some(off) => {
+                        match geom_core::k_stats::decide(name, Margin::of(off + slack), band) {
+                            Ok(Sign::Zero | Sign::Negative) => Ok(()),
+                            Ok(Sign::Positive) => ended(unread, None),
+                            Err(cause) => ended(cause.into(), None),
+                        }
+                    }
+                },
+            };
+            Ok::<_, core::convert::Infallible>(read.map(|()| Answered::<_, ()>::bare(extent)))
+        });
+        let Ok(read) = read;
+        let attempts = match read {
+            Ok(on) => return Ok(Incident(on.answer)),
+            Err(unanswered) => unanswered.into_attempts(),
+        };
+        let undecided = attempts.iter().find_map(|(ending, report)| match ending {
+            AttemptEnd::Undecided(cause) => Some((*cause, report.clone())),
+            AttemptEnd::Unsettled | AttemptEnd::Unread => None,
+        });
+        Err(match undecided {
+            Some((_, Some(report))) => report,
+            Some((cause, None)) => super::incidence_escalated(cause),
+            None => {
+                let Some((_, Some(report))) = attempts.into_iter().next() else {
+                    unreachable!("the turn's reading ends with its refusal")
+                };
+                report
+            }
+        })
     }
 
     /// **The carrier's incidence test on its chart**: `Ok` where it is not
     /// shown off, with the distance the test decided and its decision
     /// where the read is a line's on an analytic chart (the supremum of
     /// its distance from the chart over the span), and `None` for every
-    /// other read, a read already taken (`Placement::shown`) included.
+    /// other read, a read already taken (`Placement::shown`) included;
+    /// beside the read's own witness ([`Incident`]).
     pub(super) fn incident_read<T: Decide>(
         carrier: &Curve3<T>,
         surface: &Surface<T>,
         place: Placement<T>,
         band: Band,
-    ) -> Result<Option<(T, ProofSought)>, PcurveCertifyError> {
+    ) -> Result<(Incident, Option<(T, ProofSought)>), PcurveCertifyError> {
+        let on = Incident(Extent::Carrier);
         // A placement carrying the read already taken on this chart is
         // not read again (`Placement::shown`).
-        if place.shown.is_some() {
-            return Ok(None);
+        if let Some(shown) = place.shown {
+            return Ok((shown, None));
         }
         #[cfg(test)]
         if super::mutants::skip_incidence() {
-            return Ok(None);
+            return Ok((on, None));
         }
         // A spline chart is a bounded patch, so the read is the span's
         // whatever the carrier ([`super::spline_incidence`]).
@@ -17323,7 +17443,7 @@ mod incidence {
             return match super::spline_incidence::spline_incidence_as(
                 name, chart, carrier, place.span, band,
             )? {
-                Incidence::On => Ok(None),
+                Incidence::On => Ok((on, None)),
                 Incidence::Off(margin) => Err(OffChart(
                     "the carrier's points are not on the spline chart (a sample's distance from \
                      its control hulls is past the band)",
@@ -17344,18 +17464,17 @@ mod incidence {
         // reads it.
         let (name, off_why) = match (carrier, surface) {
             (Curve3::Circle(..) | Curve3::Ellipse(..), Surface::Cone(_)) => {
-                let turn = if place.edge_only {
-                    place.span
-                } else {
-                    (T::zero(), T::tau())
-                };
-                return cone_conic_incidence(carrier, surface, turn, slack, band).map(|()| None);
+                let over_turn = || cone_conic_incidence(carrier, surface, slack, band);
+                let read = (ChartIncidence::Cone, over_turn);
+                return conic_incidence(read, (carrier, surface), place.span, slack, band)
+                    .map(|shown| (shown, None));
             }
             (Curve3::Line(_), _) => {
                 let (t0, t1) = place.span;
                 let heights = heights_over(stored.1, [t0, t1].map(|t| stored.0.eval(t)));
                 let span = (t0 - shift, t1 - shift);
-                return line_incidence(carrier, surface, (span, heights), slack, band).map(Some);
+                return line_incidence(carrier, surface, (span, heights), slack, band)
+                    .map(|line| (on, Some(line)));
             }
             (_, Surface::Sphere { .. }) => (
                 crate::pcurve_cache::ChartIncidence::Sphere,
@@ -17393,16 +17512,22 @@ mod incidence {
         };
         // A sheet's meridian circle leaves the sheet past its apexes, so
         // a sheet reads only the edge's span.
-        let turn = match (place.edge_only, super::RevolvedTube::of(surface)) {
-            (true, _) | (false, Some(super::RevolvedTube::Sheet)) => place.span,
-            (false, Some(super::RevolvedTube::Ring) | None) => (T::zero(), T::tau()),
+        let turn = match super::RevolvedTube::of(surface) {
+            Some(super::RevolvedTube::Sheet) => place.span,
+            Some(super::RevolvedTube::Ring) | None => (T::zero(), T::tau()),
         };
-        match chart_incidence(name, carrier, surface, turn, slack, band)? {
-            Incidence::On => Ok(None),
+        let over_turn = || match chart_incidence(name, carrier, surface, turn, slack, band)? {
+            Incidence::On => Ok(()),
             Incidence::Off(margin) => {
                 Err(OffChart(off_why).with_margin(super::OffMargin::Past(margin), surface, carrier))
             }
+        };
+        if carrier.conic().is_none() {
+            return over_turn().map(|()| (on, None));
         }
+        let read = (name, over_turn);
+        conic_incidence(read, (carrier, surface), place.span, slack, band)
+            .map(|shown| (shown, None))
     }
 
     /// A line's incidence test: [`super::incidence_at`] at the
@@ -17755,7 +17880,6 @@ fn spiric_chart_pcurve<T: Decide>(
 fn cone_conic_incidence<T: Decide>(
     carrier: &Curve3<T>,
     surface: &Surface<T>,
-    turn: (T, T),
     slack: T,
     band: Band,
 ) -> Result<(), PcurveCertifyError> {
@@ -17807,6 +17931,7 @@ fn cone_conic_incidence<T: Decide>(
             return Err(near_apex.with_margin(OffMargin::InBand(margin), surface, carrier));
         }
     }
+    let turn = (T::zero(), T::tau());
     match chart_incidence(ChartIncidence::Cone, carrier, surface, turn, slack, band)? {
         Incidence::On => Ok(()),
         Incidence::Off(margin) => Err(OffChart(

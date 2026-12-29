@@ -371,6 +371,15 @@ pub(crate) fn conic_form<T: Real>(
     frame: &Frame<T>,
     section: SectionAxes<T>,
 ) -> (T, T) {
+    conic_poly(conic, frame, section).range_over_turn()
+}
+
+/// `Q` (module docs) along a conic.
+pub(crate) fn conic_poly<T: Real>(
+    conic: &dyn geom::Conic<T>,
+    frame: &Frame<T>,
+    section: SectionAxes<T>,
+) -> geom::ConicPoly<T> {
     let position = conic.position();
     let square = |axis, semi_axis| {
         position
@@ -382,7 +391,7 @@ pub(crate) fn conic_form<T: Real>(
         square(frame.u_ref(), section.semi_u()),
         square(frame.v_ref(), section.semi_v()),
     );
-    x.sum(&y).shifted(-T::one()).range_over_turn()
+    x.sum(&y).shifted(-T::one())
 }
 
 /// **What a plane that leaves the axis cuts from a cylinder's wall** of the

@@ -115,7 +115,7 @@ fn assert_off_wall(
     (t0, t1): (f64, f64),
     what: &str,
 ) {
-    let on = |i| geom_brep::read_edge_incidence(carrier, t0, t1, pair.wall(i), band());
+    let on = |i| geom_brep::read_incidence(carrier, t0, t1, pair.wall(i), band());
     on(1 - off).unwrap_or_else(|e| panic!("{what}: the other wall holds it: {e:?}"));
     let Err(PcurveCertifyError::Incidence(read)) = on(off) else {
         panic!("{what}: the wall does not hold it");

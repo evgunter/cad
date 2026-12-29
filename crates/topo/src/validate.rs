@@ -10041,11 +10041,11 @@ pub(crate) fn vertex_on_plane<T: Decide>(
 
 /// **Tier 3's check 5 on one face**: the edge's carrier read on the
 /// face's plane over its span `(t0, t1)` by the mint's own incidence
-/// decider ([`geom_brep::read_edge_incidence_held`]), a finding where it is
+/// decider ([`geom_brep::read_incidence_held`]), a finding where it is
 /// not read on it. A line edge read on it is within ε of the plane over
 /// its span, and is kept ([`crate::Tier3Facts::on_plane`]) with the
 /// residual the read held, the supremum of its distance from the plane.
-/// Of a conic read on it the read decides samples, so a bound over the span is
+/// Of a conic read on it the read may be of samples, so a bound over the span is
 /// kept instead ([`crate::Tier3Facts::conics_off_plane`]).
 pub(crate) fn edge_on_plane<T: Decide>(
     facts: &mut crate::Tier3Facts<T>,
@@ -10055,7 +10055,7 @@ pub(crate) fn edge_on_plane<T: Decide>(
     plane: &Surface<T>,
     band: Band,
 ) -> Option<ValidationError> {
-    match geom_brep::read_edge_incidence_held(carrier, t0, t1, plane, band)
+    match geom_brep::read_incidence_held(carrier, t0, t1, plane, band)
         .map_err(|e| geom_brep::IncidenceRead::of(&e))
     {
         Ok(held) => {
@@ -10522,10 +10522,9 @@ pub(crate) fn tier3_local_checks_marked<
             adjacent.push((f_minus, fs_minus));
         }
         // The edge's carrier read on the plane over the edge's span by the
-        // mint's own incidence decider, as the edge's own read
-        // ([`geom_brep::read_edge_incidence`]): a conic over the edge, not
-        // its whole turn, so an arc on the face whose circle leaves it past
-        // the arc's ends is on the face.
+        // mint's own incidence decider ([`geom_brep::read_incidence`]),
+        // which asks about the edge: an arc on the face whose circle
+        // leaves it past the arc's ends is on the face.
         for (face_key, surface_key) in adjacent {
             let Some(plane @ Surface::Plane { .. }) = body.get_surface(surface_key).ok() else {
                 continue;

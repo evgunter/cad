@@ -2,7 +2,7 @@
 //! the wall's incidence read.** A `TangentIntersection` edge on a spline
 //! chart reaches `topo::pcurves::nurbs_iso_derive`'s last arm, which has
 //! no lane for it and refuses `IsoUnsupported`, "not yet": behind the
-//! chart's incidence read (`geom_brep::read_edge_incidence`), a carrier
+//! chart's incidence read (`geom_brep::read_incidence`), a carrier
 //! shown off the wall ends off it (`IncidenceRead::Off`) and one read in
 //! band (`IncidenceRead::Undecided`) ends in the read's lever instead.
 //!

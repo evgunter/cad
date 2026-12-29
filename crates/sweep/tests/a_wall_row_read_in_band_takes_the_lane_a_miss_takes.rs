@@ -137,7 +137,7 @@ fn a_seam_in_the_band_takes_its_general_image_at_interval() {
 /// **A rim in the band takes its `General` image.** The wall moved
 /// `in_band()` along `z`, its rows' normal: every arc-rim candidate is
 /// undecided at the probe, so the rim is not shown on a row, and the lane
-/// choice reads the wall's incidence (`geom_brep::read_edge_incidence`),
+/// choice reads the wall's incidence (`geom_brep::read_incidence`),
 /// which does not show either rim off: the bottom rim, which the wall has
 /// left within the band, and the top rim, inside the moved wall where no
 /// row holds it, take the general image, as the seams do. Moved a

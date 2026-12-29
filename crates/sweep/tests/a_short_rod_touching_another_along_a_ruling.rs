@@ -37,14 +37,19 @@ fn post(cx: f64, r: f64, phase: f64, z: [f64; 2]) -> AtRestBody<f64> {
 
 /// Every op of `a` and `b`, which only touch, in both orders, against their
 /// volumes, each body's to its own.
-fn touch(what: &str, a: &AtRestBody<f64>, b: &AtRestBody<f64>, [va, vb]: [f64; 2]) {
+fn touch(what: &str, a: &AtRestBody<f64>, b: &AtRestBody<f64>, volumes: [f64; 2]) {
+    combine(what, a, b, volumes, 0.0);
+}
+
+/// [`touch`] of two parts that share `both` of their volumes.
+fn combine(what: &str, a: &AtRestBody<f64>, b: &AtRestBody<f64>, [va, vb]: [f64; 2], both: f64) {
     let ops = [
-        ("A ∪ B", BooleanOp::Union, a, b, va + vb),
-        ("B ∪ A", BooleanOp::Union, b, a, va + vb),
-        ("A ∖ B", BooleanOp::Subtract, a, b, va),
-        ("B ∖ A", BooleanOp::Subtract, b, a, vb),
-        ("A ∩ B", BooleanOp::Intersect, a, b, 0.0),
-        ("B ∩ A", BooleanOp::Intersect, b, a, 0.0),
+        ("A ∪ B", BooleanOp::Union, a, b, va + vb - both),
+        ("B ∪ A", BooleanOp::Union, b, a, va + vb - both),
+        ("A ∖ B", BooleanOp::Subtract, a, b, va - both),
+        ("B ∖ A", BooleanOp::Subtract, b, a, vb - both),
+        ("A ∩ B", BooleanOp::Intersect, a, b, both),
+        ("B ∩ A", BooleanOp::Intersect, b, a, both),
     ];
     for (op, how, x, y, want) in ops {
         let out = topo::boolean_op_with(how, x, y, topo::SweepStrategy::Realized, tol());
@@ -61,7 +66,8 @@ fn touch(what: &str, a: &AtRestBody<f64>, b: &AtRestBody<f64>, [va, vb]: [f64; 2
             (got - want).abs() <= 1e-9 * want,
             "{what}, {op}: {got}, want {want}"
         );
-        let solids = if how == BooleanOp::Union { 2 } else { 1 };
+        let apart = how == BooleanOp::Union && both == 0.0;
+        let solids = if apart { 2 } else { 1 };
         assert_eq!(body.body.solids().count(), solids, "{what}, {op}");
     }
 }
@@ -212,6 +218,51 @@ fn slant_beside_a_stub(slope: f64, [pa, pb]: [f64; 2]) {
     let beside = post(2.0, 0.5, pb, [-h, 0.0]);
     let what = format!("slope {slope}, seams {pa}, {pb}, a stub of {h:e}");
     touch(&what, &long, &beside, [area * 3.0, area * h]);
+}
+
+/// **A post cut on a slant and a stub of another radius**, beside it and inside
+/// it: the slanted edge between the two walls runs within `ε` of the stub's, and
+/// its ellipse is the post's own section alone. Read over its turn it is off the
+/// stub's wall, and a union with that edge is refused as a fault of the kernel's.
+#[test]
+fn a_slant_beside_a_stub_of_another_radius_combines() {
+    for slope in [1.0, -2.0] {
+        slant_and_a_stub_of_radius(0.35, false, slope, [0.7, 0.0]);
+        slant_and_a_stub_of_radius(0.35, true, slope, [0.7, FRAC_PI_2]);
+    }
+}
+
+/// [`a_slant_beside_a_stub_of_another_radius_combines`] at more radii, slopes
+/// and seams.
+#[test]
+fn a_slant_beside_a_stub_of_another_radius_combines_at_every_slope() {
+    for (r, inside) in [(0.35, false), (0.35, true), (0.175, true), (1.0, false)] {
+        for slope in [1.0, 2.0, -2.0, 0.3] {
+            for seams in [[0.7, FRAC_PI_2], [FRAC_PI_2, 0.0]] {
+                slant_and_a_stub_of_radius(r, inside, slope, seams);
+            }
+        }
+    }
+}
+
+/// The post's radius is 0.7 and the stub's `r`, its seams at `pb`.
+fn slant_and_a_stub_of_radius(r: f64, inside: bool, slope: f64, [pa, pb]: [f64; 2]) {
+    let h = stub();
+    let long = over_a_slant(&post(0.8, 0.7, pa, [-3.0, 3.0]), slope);
+    let centre = if inside { 1.5 - r } else { 1.5 + r };
+    let stub = post(centre, r, pb, [-h, 0.0]);
+    // Under `z = 0` the plane leaves less than half of the stub, by a wedge
+    // `h/|slope|` across at its foot.
+    let half = PI * r * r * h / 2.0 - r * h * h / slope.abs();
+    let what = format!("slope {slope}, seams {pa}, {pb}, a stub of radius {r}, inside {inside}");
+    let volumes = [PI * 0.49 * 3.0, PI * r * r * h];
+    combine(
+        &what,
+        &long,
+        &stub,
+        volumes,
+        if inside { half } else { 0.0 },
+    );
 }
 
 /// The bore's seams are at `pa`.

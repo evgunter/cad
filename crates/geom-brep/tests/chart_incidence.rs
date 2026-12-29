@@ -1862,89 +1862,19 @@ fn a_corner_and_an_edge_on_a_tilted_plane_far_from_its_anchor_are_read_on_it() {
     }
 }
 
-/// **An arc on its face is read on it by the edge's own read, wherever
-/// its circle goes past its ends** (D3): the planar tier reads an edge on
-/// its plane by [`geom_brep::read_edge_incidence`], which samples a conic
-/// over the edge's span, the only part of it the edge states.
+/// **An arc on its face is read on it by every door, wherever its circle
+/// goes past its ends** (D3): the planar tier's read
+/// ([`geom_brep::read_incidence`]) and the mint's image
+/// ([`geom_brep::chart_pcurve_over`], which `topo::chart_region` takes of a
+/// flat face's trim edge) ask about the edge, the only part of the circle
+/// that is stated.
 ///
 /// The unit circle about the origin, its axis tilted `1e3·ε` about `x`,
-/// edged over `t ∈ [−1e-4, 1e-4]` on the plane `z = 0` (the delta
-/// review's P4): the arc's farthest point is `0.1·ε` off the plane, the
-/// full turn's `1e3·ε`. The edge's read shows it on the face at `f64` and
-/// `Interval`, so the planar tier does not name the arc-bounded face the
-/// stored culprit. The mint and the certification read a conic over its
-/// whole turn (`geom_brep::read_incidence`, [`geom_brep::chart_pcurve_over`]),
-/// and read this one off: pinned here as it stands, the item
-/// `work/pcert/a-conics-incidence-is-read-over-its-full-turn-not-the-edges-span.md`.
+/// edged over `t ∈ [−1e-4, 1e-4]` on the plane `z = 0`: the arc's farthest
+/// point is `0.1·ε` off the plane, the full turn's `1e3·ε`. Over
+/// `t ∈ [−1, 1]` the arc leaves the plane by `841·ε`, and is read off it.
 #[test]
-fn an_arc_on_its_face_is_read_on_it_by_the_edges_own_read() {
-    let e = eps();
-    let tilt = 1e3 * e;
-    let plane = Surface::Plane {
-        frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-    };
-    let circle = Curve3::circle(
-        Point3::origin(),
-        Vec3::new(0.0, -tilt.sin(), tilt.cos()),
-        geom_core::Size::fixture(1.0),
-        Vec3::unit_x(),
-    );
-    let (t0, t1) = (-1e-4, 1e-4);
-    let lift = Interval::from_f64;
-    let (ci, pi) = (
-        circle.fixture_at(geom_core::lift::Stated(lift)),
-        plane.fixture_at(geom_core::lift::Stated(&lift)),
-    );
-    for (lane, got) in [
-        (
-            "f64",
-            geom_brep::read_edge_incidence(&circle, t0, t1, &plane, band()),
-        ),
-        (
-            "Interval",
-            geom_brep::read_edge_incidence(&ci, lift(t0), lift(t1), &pi, band()),
-        ),
-    ] {
-        assert_eq!(got, Ok(()), "the arc's edge read ({lane}): on its face");
-    }
-    for (lane, got) in [
-        (
-            "f64",
-            geom_brep::read_incidence(&circle, t0, t1, &plane, band()),
-        ),
-        (
-            "Interval",
-            geom_brep::read_incidence(&ci, lift(t0), lift(t1), &pi, band()),
-        ),
-    ] {
-        assert!(
-            got.as_ref()
-                .err()
-                .and_then(geom_brep::IncidenceRead::of)
-                .is_some_and(geom_brep::IncidenceRead::is_definite),
-            "the mint's read of the arc ({lane}) is its whole turn's, the definite miss: {got:?}"
-        );
-    }
-}
-
-/// **`topo::chart_region`'s plane path reads an arc over its whole turn,
-/// where the planar tier reads its span**: pinned as it stands, so the
-/// fix of `work/pcert/a-conics-incidence-is-read-over-its-full-turn-not-the-edges-span.md`
-/// has to flip it.
-///
-/// `chart_region`'s plane path (`loop_uv_polygon`) images a flat face's
-/// trim edge on demand by [`geom_brep::chart_pcurve_over`] over the
-/// edge's span. That is the mint's imaging, which reads a conic over its
-/// whole turn. On the arc of [`an_arc_on_its_face_is_read_on_it_by_the_edges_own_read`]
-/// (the unit circle tilted `1e3·ε` about `x`, edged over
-/// `t ∈ [−1e-4, 1e-4]`, on `z = 0`) it refuses, read off its chart (`IncidenceRead::Off`), the
-/// full turn's farthest point (`Past(1.0e-6)` at ε 1e-9). `chart_region`
-/// ends that as `TrimOffFace`, the stored culprit at rest, while the planar
-/// tier's [`geom_brep::read_edge_incidence`] reads the same arc on its
-/// face. Both lanes.
-#[test]
-fn chart_regions_plane_path_reads_an_arc_over_its_whole_turn_where_the_planar_tier_reads_its_span()
-{
+fn an_arc_on_its_face_is_read_on_it_by_every_door() {
     let tilt = 1e3 * eps();
     let plane = Surface::Plane {
         frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
@@ -1955,39 +1885,26 @@ fn chart_regions_plane_path_reads_an_arc_over_its_whole_turn_where_the_planar_ti
         geom_core::Size::fixture(1.0),
         Vec3::unit_x(),
     );
-    let (t0, t1) = (-1e-4, 1e-4);
     let lift = Interval::from_f64;
     let (ci, pi) = (
         circle.fixture_at(geom_core::lift::Stated(lift)),
         plane.fixture_at(geom_core::lift::Stated(&lift)),
     );
-    let imaged = [
-        (
-            "f64",
-            geom_brep::chart_pcurve_over(&circle, t0, t1, &plane, band()).map(|_| ()),
-        ),
-        (
-            "Interval",
-            geom_brep::chart_pcurve_over(&ci, lift(t0), lift(t1), &pi, band()).map(|_| ()),
-        ),
-    ];
-    for (lane, got) in imaged {
-        assert!(
-            got.as_ref()
+    for (end, on) in [(1e-4, true), (1.0, false)] {
+        let (a, b) = (lift(-end), lift(end));
+        let reads = [
+            geom_brep::read_incidence(&circle, -end, end, &plane, band()),
+            geom_brep::read_incidence(&ci, a, b, &pi, band()),
+            geom_brep::chart_pcurve_over(&circle, -end, end, &plane, band()).map(drop),
+            geom_brep::chart_pcurve_over(&ci, a, b, &pi, band()).map(drop),
+        ];
+        for (door, got) in reads.into_iter().enumerate() {
+            let off = got
+                .as_ref()
                 .err()
                 .and_then(geom_brep::IncidenceRead::of)
-                .is_some_and(geom_brep::IncidenceRead::is_definite),
-            "chart_region's plane path ({lane}): the whole turn's definite miss: {got:?}"
-        );
+                .is_some_and(geom_brep::IncidenceRead::is_definite);
+            assert_eq!((got.is_ok(), off), (on, !on), "{end}, door {door}: {got:?}");
+        }
     }
-    assert_eq!(
-        geom_brep::read_edge_incidence(&circle, t0, t1, &plane, band()),
-        Ok(()),
-        "the planar tier (f64): on its face"
-    );
-    assert_eq!(
-        geom_brep::read_edge_incidence(&ci, lift(t0), lift(t1), &pi, band()),
-        Ok(()),
-        "the planar tier (Interval): on its face"
-    );
 }
