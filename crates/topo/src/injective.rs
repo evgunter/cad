@@ -64214,8 +64214,9 @@ mod presentation_rows {
     /// circle, square to it, whose end is the corner's vertex. Two leaning
     /// quadrants touch there alone, one above and one below. The first arc's
     /// plane parts them with the vertex on it or 0.6 ε off it, either way, and
-    /// not 1.2 ε, 100 ε or a tenth off it. Red if the end of an arc the plane
-    /// holds to the band is taken to lie on the plane.
+    /// not 1.2 ε, 100 ε or a tenth off it. Red if the plane does not hold the end
+    /// of an arc it holds to the band, or if a corner at a vertex it holds is
+    /// zero with no value read.
     #[test]
     fn a_corner_at_the_end_of_an_arc_that_leaves_the_plane_is_read_by_its_value() {
         let e = band().zero();
