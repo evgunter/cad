@@ -5858,7 +5858,10 @@ enum EdgeArc<T: Real> {
 #[derive(Clone)]
 struct ArcPiece<T: Real> {
     carrier: geom::Curve3<T>,
-    /// The carrier's speed bound, metres per unit of its parameter.
+    /// The carrier's speed bound over the window, metres per unit of its
+    /// parameter: over the spans a spline's window meets, so a piece is
+    /// not read as wide as a fast stretch elsewhere on the arc would make
+    /// it.
     speed: geom_core::SupSpeed<T>,
     /// For a spline, the ball holding its whole control net.
     hull: Option<(geom_core::Point3<T>, T)>,
@@ -5912,7 +5915,8 @@ impl<T: Decide> ArcPiece<T> {
     fn split(&self) -> (Self, geom_core::Point3<T>, Self) {
         let (t0, t1) = self.window;
         let mid = geom::mid_param(t0, t1);
-        let half = |window| Self {
+        let half = |window: (T, T)| Self {
+            speed: geom::carrier_speed::speed_sup_between(&self.carrier, window.0, window.1),
             window,
             ..self.clone()
         };
@@ -6076,11 +6080,11 @@ impl<T: Decide> MovedWall<T> {
                     ) {
                         let half = ((rho - perp) * (rho + perp)).max(T::zero()).sqrt();
                         // Split until the radius is decided Zero, an in-band
-                        // one still split: a piece beside the arc's end on
-                        // `L` reaches past that end by several radii where
-                        // the arc runs slantwise or its ball is loose, and
-                        // that must stay within the joint's widening, twice
-                        // the escalation width ([`walls_cross`]).
+                        // one still split: beside the arc's end on `L` the
+                        // pieces left reach past that end by up to twice
+                        // their radius, and what is left of that beyond the
+                        // joint's widening, twice the escalation width
+                        // ([`walls_cross`]), must be decided negative.
                         let wide = !matches!(
                             decide(ShellRead::WallBallRadius, Margin::of(rho), band),
                             Ok(Sign::Zero)
