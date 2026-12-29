@@ -291,13 +291,8 @@ fn r2_a_conical_wedge_hollows_with_hyperbolic_meridian_edges() {
             measured.surface_area
         );
     }
-    let err = topo::shell(
-        &wedge(PI / 6.0),
-        T,
-        tol,
-        geom_core::WorkAllowance::ONE,
-    )
-    .expect_err("the door refuses");
+    let err = topo::shell(&wedge(PI / 6.0), T, tol, geom_core::WorkAllowance::ONE)
+        .expect_err("the door refuses");
     let topo::ShellError::Face { error, .. } = err else {
         panic!(
             "expected the axial door's refusal, got {err_at}",
