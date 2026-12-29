@@ -3267,9 +3267,13 @@ fn ring_clearance_pass<T: Decide + Bounds>(
 /// unit in-plane direction towards the trimline, and `across`, `low`,
 /// `high` the extremes over the four corners, a convex polygon's
 /// extremes of a linear function being at its corners. An edge
-/// whose range along `m` or `d` misses the rectangle's misses the strip;
-/// the converse does not hold, which is the meter's conservative
-/// direction.
+/// whose range along `m` or `d` misses the rectangle's misses the strip, and
+/// so does one that lies apart from the four corners along a direction of its
+/// own ([`parting`]), or an arc whose circle holds them all. The largest of
+/// these separations is the margin, so none in band hides one that is
+/// definite. For a straight edge the converse holds too, but for the
+/// quadrilateral read as its rectangle along `m` and `d`; for an arc it does
+/// not, which is the meter's conservative direction.
 ///
 /// **It is predicate 2's question, in closed form, and refuses as
 /// predicate 2 does** ([`BlendError::FaceClearanceUncertified`], through
@@ -3283,8 +3287,10 @@ fn ring_clearance_pass<T: Decide + Bounds>(
 /// has classified the band's ends, and the strip's extent along the
 /// edge is set by their feet (a cut-off's foot on its rim, a corner's
 /// on its trimline), which only the plan holds. The `gap` the refusal
-/// reports is the margin plus `across`: how far the edge clears the
-/// requested edge before the band's setback is taken off.
+/// reports is the margin plus `across`. Where the margin is the one along
+/// `m`, that is how far the edge clears the requested edge before the band's
+/// setback is taken off; where it is another direction's, it is no distance
+/// between the two edges.
 ///
 /// **Nor is arm (b) its home**, though both meter a support's outer
 /// boundary against what a band removes: a closed rim's band removes an
@@ -3419,15 +3425,32 @@ fn strip_clearance<T: Decide + Bounds>(
             let (lo_d, hi_d) = reach(d.get())
                 .ok_or_else(unread)
                 .map_err(|e| screen.stopped(e))?;
-            let margin = (lo_m - across)
+            let mut margin = (lo_m - across)
                 .max(-hi_m)
                 .max(lo_d - high_d)
                 .max(low_d - hi_d);
+            // An edge far off can still overlap the strip along both its own
+            // directions: a long one that runs past it aslant. What parts
+            // them then is a direction of the edge's.
+            for u in parting(carrier, window, &corners, d.get().cross(m)) {
+                let (lo, hi) = reach(u).ok_or_else(unread).map_err(|e| screen.stopped(e))?;
+                let (low, high) = (along(u), -along(-u));
+                margin = margin.max(lo - high).max(low - hi);
+            }
+            // Or an arc's circle goes round the whole strip.
+            if let Some(circle) = carrier.as_circle() {
+                // At `x` radii from the centre the level is `x² − 1`, and
+                // half of it never overstates the room `1 − x`.
+                let level = (corners.iter())
+                    .map(|&p| circle.level_at(p).0)
+                    .fold(-T::one(), T::max);
+                margin = margin.max(-circle.radius() * level / T::from_f64(2.0));
+            }
             // The claim's room is the first term's, `lo_m`: the strip's
             // near side from the edge, against the setback `across`. Under
             // `size · (lo_m − escalate) / across` that term decides positive
-            // ([`super::battery::ClearanceClaim::share`]); the other three
-            // may still refuse there, so the bound is a candidate the blend
+            // ([`super::battery::ClearanceClaim::share`]); the other
+            // separations are no part of that, so the bound is a candidate the blend
             // door tries just under before stating it.
             let claim = super::battery::ClearanceClaim {
                 size: size.map(certified_lo),
@@ -3442,6 +3465,41 @@ fn strip_clearance<T: Decide + Bounds>(
         }
     }
     Ok(())
+}
+
+/// **The directions of its own along which an edge of a plane face may lie
+/// apart from the convex strip of `corners`** in that plane, whose normal is
+/// `normal`.
+///
+/// - A line's is the square to it: with the strip's own sides, every direction
+///   that a segment and a convex polygon can be parted by.
+/// - An arc's are the square to its chord, past which a strip beside the
+///   part that the arc leaves out stands, and the way from the strip to its
+///   centre, along which a strip outside its circle stands clear. Both are
+///   read over the arc's own extent. An arc is not convex, so a strip in the
+///   crook of one that is neither is not told apart, and refuses.
+/// - Any other carrier has none here, and is read along the strip's sides.
+// bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: reads brackets
+// only where ring_clearance and the piece meters do, as selections (DL5(b))
+fn parting<T: Decide + Bounds>(
+    carrier: &Curve3<T>,
+    (from, to): (T, T),
+    corners: &[Point3<T>; 4],
+    normal: Vec3<T>,
+) -> Vec<Vec3<T>> {
+    let unit = |v: Vec3<T>| (certified_lo(v.norm()) > 0.0).then(|| v.normalize());
+    let chord = || unit(normal.cross(carrier.eval(to) - carrier.eval(from)));
+    let ways = match (carrier, carrier.as_circle()) {
+        (Curve3::Line(_), _) => [chord(), None],
+        (_, Some(c)) => {
+            let [a, b, x, y] = corners;
+            let (_, (along_u, along_v)) = c.level_at(a.mid(*b).mid(x.mid(*y)));
+            let (u, v) = c.plane_basis();
+            [chord(), unit(u * along_u + v * along_v)]
+        }
+        (_, None) => [None, None],
+    };
+    ways.into_iter().flatten().collect()
 }
 
 /// **Each support's boundary against that support's trim**, for one

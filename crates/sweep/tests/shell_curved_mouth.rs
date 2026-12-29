@@ -117,15 +117,18 @@ fn opens_to_a_seamed_band(body: &Body<f64>, cap: &[FaceKey], vessel: &CappedVess
     );
     let rim = &shelled.naming.rims[0];
     assert_eq!(
-        rim.rim, cap[0],
+        rim.parts[0].face, cap[0],
         "the record's rim face is the first designated"
     );
-    assert!(
-        shelled.naming.dead.loops.contains(&rim.ring),
-        "the glue's ring is absorbed into the band's outer loop"
+    assert_eq!(
+        shelled.naming.dead.loops.len(),
+        cap.len(),
+        "the glue's ring is absorbed into the band's outer loop, and so is the counterpart's \
+         other branch, and no other loop"
     );
-    assert!(
-        rim.holes.is_empty(),
+    assert_eq!(
+        rim.parts.len(),
+        1,
         "a band through a pole is one band, with no second band's row"
     );
     let pole = body
@@ -347,7 +350,8 @@ fn a_d_section_window_opens_to_a_ring_and_meshes() {
     assert_eq!(topo::validate_geometric(&cut, tol), Ok(()), "tier 3");
     assert_eq!(cut.shells().count(), 1, "the rim fuses the cavity in");
     let rim = cut.get_face(wall[0]).expect("the designated face survives");
-    assert_eq!(rim.rings, vec![shelled.naming.rims[0].ring], "one ring");
+    assert_eq!(rim.rings.len(), 1, "one ring");
+    assert_eq!(shelled.naming.rims[0].parts[0].face, wall[0]);
 
     let segment = r * r * (t / r).acos() - t * (r * r - t * t).sqrt();
     let want = PI * r * r / 2.0 * h - segment * (h - 2.0 * t);
@@ -381,7 +385,8 @@ fn a_sphere_window_opens_to_a_ring_and_passes_tier_3() {
     let cut = topo::test_support::finished("cut", topo::Body::clone(&shelled.body), tol);
     assert_eq!(topo::validate_geometric(&cut, tol), Ok(()), "tier 3");
     let rim = cut.get_face(zone[0]).expect("the designated face survives");
-    assert_eq!(rim.rings, vec![shelled.naming.rims[0].ring], "one ring");
+    assert_eq!(rim.rings.len(), 1, "one ring");
+    assert_eq!(shelled.naming.rims[0].parts[0].face, zone[0]);
     let before = topo::test_support::pinned_volume("the measured body", &body, tol).volume;
     let after = topo::test_support::pinned_volume("the measured body", &cut, tol).volume;
     assert!(
@@ -876,14 +881,11 @@ fn a_tubes_wall_opens_to_two_seamed_bands() {
             "{what}: the rim fuses the cavity in, and the opened tube is genus 1"
         );
         let rim = &shelled.naming.rims[0];
-        let [hole] = &rim.holes[..] else {
-            panic!(
-                "{what}: one hole row for the second band, got {:?}",
-                rim.holes
-            )
+        let [first, hole] = &rim.parts[..] else {
+            panic!("{what}: one part for each band, got {:?}", rim.parts)
         };
         assert_eq!(
-            rim.rim, wall[0],
+            first.face, wall[0],
             "{what}: the designated face is the first band"
         );
         let mut bands = walls_of(&cut, radius);
@@ -900,17 +902,20 @@ fn a_tubes_wall_opens_to_two_seamed_bands() {
                 "{what}: a seamed band carries no ring"
             );
         }
-        assert!(
-            shelled.naming.dead.loops.contains(&rim.ring)
-                && shelled.naming.dead.loops.contains(&hole.ring),
-            "{what}: both glue rings are absorbed into the bands' outer loops"
+        assert_eq!(
+            shelled.naming.dead.loops.len(),
+            2,
+            "{what}: both glue rings and no other loop are absorbed into the bands' outer loops"
         );
         let stands_for = |rows: &[(topo::EdgeKey, topo::EdgeOrigin)]| -> Vec<topo::EdgeKey> {
             rows.iter()
                 .map(|(_, source)| source.edge().expect("a circle's twin is one edge"))
                 .collect()
         };
-        let (a, b) = (stands_for(&rim.ring_edges), stands_for(&hole.ring_edges));
+        let (a, b) = (
+            stands_for(&first.hollow_edges),
+            stands_for(&hole.hollow_edges),
+        );
         assert!(
             a.len() == 1 && b.len() == 1 && a[0] != b[0],
             "{what}: each row's ring stands for one circle, a different one each: {a:?}, {b:?}"
@@ -919,7 +924,10 @@ fn a_tubes_wall_opens_to_two_seamed_bands() {
             circles.contains(&a[0]) && circles.contains(&b[0]),
             "{what}: the rows' circles are the wall's own"
         );
-        for (rows, band) in [(&rim.ring_edges, wall[0]), (&hole.ring_edges, hole.face)] {
+        for (rows, band) in [
+            (&first.hollow_edges, wall[0]),
+            (&hole.hollow_edges, hole.face),
+        ] {
             assert!(
                 boundaries_of(&cut, band).contains(&rows[0].0),
                 "{what}: each ring's twin circle bounds its own band"
@@ -1026,12 +1034,12 @@ fn a_voids_band_wall_opens_to_two_bands_of_its_twin() {
             body.get_face(wall[0]).is_none(),
             "{what}: the designated face dies"
         );
-        let [hole] = &rim.holes[..] else {
-            panic!("{what}: one hole row, got {:?}", rim.holes)
+        let [first, hole] = &rim.parts[..] else {
+            panic!("{what}: one part for each band, got {:?}", rim.parts)
         };
         let mut bands = walls_of(&body, radius);
         bands.sort();
-        let mut want = vec![rim.rim, hole.face];
+        let mut want = vec![first.face, hole.face];
         want.sort();
         assert_eq!(
             bands, want,
