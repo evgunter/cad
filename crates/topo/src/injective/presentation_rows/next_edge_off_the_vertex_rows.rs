@@ -23,8 +23,20 @@ const AT: (f64, f64) = (0.0, core::f64::consts::FRAC_PI_2 - DOWN);
 /// `heading` radians round from the way out of the circle, stored from `slip` off
 /// the vertex; the plane's cell `reach` along the circle either side of it.
 fn certified(heading: f64, slip: (f64, f64), reach: (f64, f64)) -> [bool; 2] {
+    certified_beside((0.0, (-0.012, 0.012)), heading, slip, reach)
+}
+
+/// [`certified`], the torus's next edge stored from `off` metres back along the
+/// parallel and its cell over the azimuths `about`.
+fn certified_beside(
+    (off, about): (f64, (f64, f64)),
+    heading: f64,
+    slip: (f64, f64),
+    reach: (f64, f64),
+) -> [bool; 2] {
     let ring = ring(2.0);
-    let way = leaving_at(Kept::Parallel, AT, 150.0, 0.45);
+    let from = (AT.0 - off / (2.0 + 0.5 * AT.1.cos()), AT.1);
+    let way = leaving_at(Kept::Parallel, from, 150.0, 0.45);
     let ours = row_facts(row_corner(
         Kept::Parallel,
         AT,
@@ -86,12 +98,7 @@ fn certified(heading: f64, slip: (f64, f64), reach: (f64, f64)) -> [bool; 2] {
         local: &local,
         ball: Ball::holding(origin(), origin()),
     };
-    let x = piece(
-        1,
-        &ring,
-        &ours,
-        ((-0.012, 0.012), (AT.1 - 0.005, AT.1 + 3.0 * DOWN)),
-    );
+    let x = piece(1, &ring, &ours, (about, (AT.1 - 0.005, AT.1 + 3.0 * DOWN)));
     let y = piece(2, &plane, &theirs, ((radius - 0.03, radius + 0.03), reach));
     let near = Near {
         edges: vec![(0, 0)],
@@ -126,4 +133,43 @@ fn a_reflex_corner_of_two_arcs_is_not_certified_by_one_arcs_side() {
             assert_eq!(back, [false; 2], "reflex, from {from:?}");
         }
     }
+}
+
+/// **A line's corner whose next edge runs away from the cell is read from that
+/// edge's own start** ([`present_line_corner`]): the torus's face in a cell on the
+/// parallel from the vertex on, its next edge leaving back out of it, stored from
+/// up to 0.9 ε outside. The pair is the convex control's of
+/// [`a_reflex_corner_of_two_arcs_is_not_certified_by_one_arcs_side`].
+///
+/// Red if [`grows_off_line`] walks over a reach that does not hold the edge's
+/// start: nothing is then read of it, and the corner is not presented.
+#[test]
+fn a_lines_corner_is_read_from_its_next_edges_start() {
+    for off in [0.0, 1e-7, 0.9] {
+        let ours = (off * band().zero(), (0.0, 0.012));
+        let got = certified_beside(ours, (-50.0_f64).to_radians(), (0.0, 0.0), (-0.03, 0.03));
+        assert_eq!(got, [true; 2], "from {off} ε off");
+    }
+}
+
+/// **A walk that decides no piece is no reading** ([`walk_from_vertex`]): a line
+/// that starts a thousandth outside the rectangle and runs away from it, of which
+/// every piece would be read rising. The two walks that ask of a corner's side hold
+/// the curve's start in their rectangle, so this guards one that does not.
+///
+/// Red if a walk that meets nothing holds.
+#[test]
+fn a_walk_that_decides_no_piece_is_no_reading() {
+    let walked = |start: f64, way: f64| {
+        let line = ChartCurve::harmonic_for_tests(harmonic([start, 0.0], way, (0.0, 0.0, 0.0)));
+        let rect = ((0.0, 1.0), (-1.0, 1.0));
+        let turns = ([false; 2], [0.0; 2]);
+        let read = |_: Interval, _: AtOrder| Some(Sign::Positive);
+        walk_from_vertex(&line, (0.0, 0.5), End::Start, turns, rect, read)
+    };
+    assert!(matches!(walked(-1e-3, -1.0), Walked::Unread), "met nowhere");
+    assert!(
+        matches!(walked(0.0, 1.0), Walked::Holds),
+        "read from its start"
+    );
 }

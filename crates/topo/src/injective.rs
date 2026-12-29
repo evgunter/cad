@@ -18139,6 +18139,14 @@ fn on_vertex(a: [Interval; 2], b: [Interval; 2], (fu, fv, _): RectJet, band: Ban
     one_vertex((fu * (a[0] - b[0]) + fv * (a[1] - b[1])).norm(), band)
 }
 
+/// **The metres a unit of height off a line of a chart is worth**, by the
+/// partials enclosed over a rectangle: `d` the line's direction there, and the
+/// height of `p` over it `d × p`. A parallel of the line at that height `s` is
+/// `s·|Φ_u × Φ_v| / |Φ_u·d_u + Φ_v·d_v|` off its tangent line.
+fn off_a_line((fu, fv, _): RectJet, d: [Interval; 2]) -> Interval {
+    fu.cross(fv).norm() / (fu * d[0] + fv * d[1]).norm()
+}
+
 /// **The corner's other edge bends onto the face's side, read at order
 /// two** ([`crate::order_two`]). Its height η off the separator (the read
 /// edge's curve continued past the vertex), against `s ≥ 0`, the
@@ -20756,11 +20764,10 @@ fn leaves_curve_as(
     // η′ at the vertex, against `g`.
     let rate_at_v = |g: &OverGraph| g.rate((h.rate(a, t_v), h.rate(b, t_v))) * away;
     // `R`'s near side, across from the face, and the metres a unit of height off
-    // it is worth at the least: a row of the chart at a height `d` over another
-    // is `d·|Φ_a × Φ_b| / |Φ_a|` off its tangent line, by the partials over `R`.
+    // it is worth.
     let near = if above { b.of(r).0 } else { b.of(r).1 };
     let up_face = at(if above { 1.0 } else { -1.0 });
-    let per_unit = jet.0.cross(jet.1).norm() / a.of((jet.0, jet.1)).norm();
+    let per_unit = off_a_line(jet, a.of(([at(1.0), at(0.0)], [at(0.0), at(1.0)])));
     let read = |t: Interval, order| {
         let ha = h.rate(a, t);
         let side_read = match (order, &graph) {
@@ -24127,8 +24134,9 @@ fn leaves_line(
     )
 }
 
-/// [`leaves_line`]'s walk, for a curve `h` whose start is at the vertex
-/// already: `periodic` the axes on which `reach`'s frame has copies by whole
+/// [`leaves_line`]'s walk, for a curve `h` whose start is held to the vertex
+/// already ([`on_vertex`]), which may be off it, on any side, by the gap that
+/// concedes: `periodic` the axes on which `reach`'s frame has copies by whole
 /// turns, and `k` the turns that bring `h` to the vertex.
 #[allow(clippy::too_many_arguments)]
 fn grows_off_line(
@@ -24146,7 +24154,9 @@ fn grows_off_line(
     let t_v = end.pick((t0, t1));
     // Widened to `h`'s stored start, which may lie off the vertex, and so out of
     // the reach, by what [`on_vertex`] concedes: the walk then has the piece at
-    // the vertex to read.
+    // the vertex to read. The reach's own partials metre the gap and the depth at
+    // order two (`speed`) all the same, the gap's width past it included
+    // (`work/embed/a-corners-vertex-gap-past-its-rectangles-side-is-read-with-the-rectangles-partials.md`).
     let [su, sv] = shifted(h.at(at(t_v)), k);
     let r = (widened(reach.x, su), widened(reach.y, sv));
     let span = t1 - t0;
@@ -24300,7 +24310,7 @@ fn stands_clear(
             Surface::Plane { .. } => at(start),
             _ => piece(0.0, s),
         });
-        let gap = up * off.0.cross(off.1).norm() / along(off, line).norm();
+        let gap = up * off_a_line(off, line);
         interval_sign_as(gap, InjectiveRead::CornerClears, band) == Some(Sign::Positive)
     };
     // A stretch that runs into a collapsed row has no metric over all of it: a
@@ -24835,7 +24845,10 @@ enum Walked {
 /// side alone, which leaves out the face on the curve's far side. With one
 /// piece decided, the walk holds only where that is the piece at the vertex:
 /// the pieces are read in order from it, and one meeting `R` after one that
-/// missed is refused (`gone`).
+/// missed is refused (`gone`). [`graph_read`] and [`grows_off_line`] ask it over
+/// a rectangle that holds the curve's own start, so there the piece at the vertex
+/// always meets it, and this rule guards a caller that does not widen
+/// ([`rise_from_vertex`], which a walk that reads nothing gives no slope either).
 ///
 /// The rise keeps the run from the vertex on the face's side while it
 /// is in `R`. `gone` keeps a piece that comes back into `R` after the run
