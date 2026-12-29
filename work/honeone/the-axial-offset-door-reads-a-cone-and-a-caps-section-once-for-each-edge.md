@@ -2,16 +2,16 @@
 id: the-axial-offset-door-reads-a-cone-and-a-caps-section-once-for-each-edge
 kind: issue
 title: The axial offset door reads what a moved cone and a moved cap meet in once for each edge, not once for the pair
-status: dispatched
+status: closed
 branch: honeone/offset-section-once
 opened: 2026-12-29
 priority: P2
 cost: E
+closed: 2026-12-29
 ---
 
 Found by reading, in the re-cut of
-`surface-pair-sections-are-classified-by-tables-beside-route`. No pose was
-built.
+`surface-pair-sections-are-classified-by-tables-beside-route`.
 
 **What is wrong.** The axial door (`crates/topo/src/offset_axial.rs`) reads a
 moved cone against a moved cap that is parallel to its axis with
@@ -45,3 +45,23 @@ scope, so each has one answer in an operation.
 
 **Done** when the door reads each cone and cap once, and a row with two edges
 on one pair shows them holding one choice.
+
+## 2026-12-29: done
+
+`offset_charts_together_staged` reads each cone and cap once, over the hull of
+the old edges' covers, and holds the answer by pair (`cone_cap_key`).
+
+**The pose.** A frustum of `tan α = 1/50` over `y ∈ [5, 20]`, its apex at the
+origin, with a flat at `x = 0.08` that a notch breaks in two. The wall moves in
+until its apex stands `20·ε` short of the near end, and the flat to `±0.8·ε`
+off the axis. Read edge by edge, the near two took the hyperbola and the far two
+the rulings, and the body finished. It is
+`two_edges_at_different_reaches_of_the_apex_take_one_section`
+(`crates/sweep/tests/an_axial_offset_reads_a_cone_and_a_cap_once.rs`), red
+before the change at ε = 1e-9, 1e-6 and 1.37e-12.
+
+**No pose newly refuses**, in the suites that were run or on a grid of 630 poses
+at ε = 1e-9. On that grid 48 poses built with two choices, and build with one.
+On one side of the apex the hull stands as near it as the nearest edge and
+reaches as far as the farthest, so it asks for no more than the more demanding
+of the edges did.
