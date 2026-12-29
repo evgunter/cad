@@ -21,6 +21,7 @@ use crate::census::{CensusRead, LineWedgeRead};
 use crate::chart_region::ChartRegionRead;
 use crate::contain::ContainRead;
 use crate::containment::LoopRead;
+use crate::cuts::CutRead;
 use crate::ruled_region::RuledRegionRead;
 use crate::side_reader::SideAtInfinityRead;
 use crate::solid_contain::SolidPointRead;
@@ -714,6 +715,18 @@ pub(crate) const FATE_CORNER: WedgeNames<FateRead> = WedgeNames {
     straddle: FateRead::WedgeStraddle,
     bend: FateRead::WedgeBend,
     bend_straddle: FateRead::WedgeBendStraddle,
+};
+
+/// Which corner of a moved round wall a straight cut leaves by
+/// (`cuts::corner_holding`).
+pub(crate) const CUT_CORNER: WedgeNames<CutRead> = WedgeNames {
+    after_leaving: CutRead::AfterLeaving,
+    before_arriving: CutRead::BeforeArriving,
+    turn: CutRead::Turn,
+    straight: CutRead::Straight,
+    straddle: CutRead::Straddle,
+    bend: CutRead::Bend,
+    bend_straddle: CutRead::BendStraddle,
 };
 
 /// Tier 3's reading of an edge into a face's corner
