@@ -161,12 +161,14 @@ fn fins() -> impl Iterator<Item = (f64, f64, f64, f64)> {
 }
 
 /// Every fin of [`fins`] cut through the wall named `name`, by all three
-/// operations: at least `finished` finish at the default ε, and at any none is built and then
-/// refused, but for the fins `(r, h, x0)` of `unmeasured`, whose results'
+/// operations: at least `finished` finish at an ε over the default, at the
+/// default and at one under it, which is how many finish with no reading of
+/// a curved face's edges against each other. None is built and then refused,
+/// but for the fins `(r, h, x0)` of `unmeasured`, whose results'
 /// volume alone may be past what is measured. The operation may refuse a
 /// shallow fin before it has a result, whose arc meets the wall too flat for
 /// its crossings to be placed.
-fn every_fin(name: &str, finished: usize, unmeasured: &[(f64, f64, f64)]) {
+fn every_fin(name: &str, finished: [usize; 3], unmeasured: &[(f64, f64, f64)]) {
     let walls = walls();
     let wall = &walls.iter().find(|w| w.0 == name).unwrap().1;
     let mut made = 0;
@@ -186,25 +188,28 @@ fn every_fin(name: &str, finished: usize, unmeasured: &[(f64, f64, f64)]) {
             }
         }
     }
-    println!("{name}: {made} finish");
-    if tol().eps() == geom_core::tolerance::DEFAULT_EPS {
-        assert!(made >= finished, "{name}: {made} finish");
-    }
+    let default = geom_core::tolerance::DEFAULT_EPS;
+    let floor = match tol().eps() {
+        eps if eps > default => finished[0],
+        eps if eps < default => finished[2],
+        _ => finished[1],
+    };
+    assert!(made >= floor, "{name}: {made} finish");
 }
 
 #[test]
 fn every_fin_through_a_rod_finishes() {
-    every_fin("rod", 57, &[]);
+    every_fin("rod", [48, 57, 54], &[]);
 }
 
 #[test]
 fn every_fin_through_a_pipe_finishes() {
-    every_fin("pipe", 57, &[]);
+    every_fin("pipe", [48, 57, 51], &[]);
 }
 
 #[test]
 fn every_fin_through_a_cone_finishes() {
-    every_fin("cone", 93, &[]);
+    every_fin("cone", [51, 93, 69], &[]);
 }
 
 /// Two of the ball's fins, long, deep and run through off its middle, leave a
@@ -212,7 +217,7 @@ fn every_fin_through_a_cone_finishes() {
 /// (`FaceRead::RingWinding`, `FaceRead::AreaSide`).
 #[test]
 fn every_fin_through_a_ball_finishes() {
-    every_fin("ball", 87, &[(30.0, 0.9, 0.1), (100.0, 0.9, 0.1)]);
+    every_fin("ball", [60, 87, 96], &[(30.0, 0.9, 0.1), (100.0, 0.9, 0.1)]);
 }
 
 /// One fin cut out of each wall.
