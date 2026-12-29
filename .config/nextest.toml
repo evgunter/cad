@@ -6196,7 +6196,7 @@ failure-output = "immediate-final"
 #   sweep::all shell_pipe_tee::two_branches_on_a_run_of_three_arcs_shell
 #   sweep::all shell_pipe_tee::two_lines_of_one_wall_are_laid_again
 #   sweep::all shell_pipe_tee::two_seams_that_pass_on_a_loop_round_both_walls_shell
-# Cavities whose wall has other faces than the body's, not timed yet: each shells a body of the kind above.
+# Cavities whose wall has other faces than the body's, each of seconds at opt level 1:
 #   sweep::all shell_pipe_tee::a_wall_whose_inset_has_other_faces_shells
 #   editor-core::all a_shell_names_the_parts_of_a_recut_seam::a_parted_faces_pieces_are_named_for_the_edges_they_keep
 #   editor-core::all a_shell_names_the_parts_of_a_recut_seam::a_joined_faces_twin_is_named_for_both

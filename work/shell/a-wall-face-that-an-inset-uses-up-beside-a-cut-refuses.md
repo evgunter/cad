@@ -2,12 +2,26 @@
 id: a-wall-face-that-an-inset-uses-up-beside-a-cut-refuses
 kind: issue
 title: a round wall refuses to shell where an inset parts one of its faces in two beside a straight cut, joins two into one, or uses one up
-status: dispatched
+status: closed
 opened: 2026-12-26
 priority: P1
 cost: H
 branch: shell/inset-with-other-faces
+closed: 2026-12-29
+pr: 12183
 ---
+
+**Closed by PR 12183.** A moved wall may have other faces than the wall had. The
+map of a move says what each is (`topo::FaceOrigin`): one old face, several in
+one, or a part. A face that no face of the result is of is used up.
+`ShellNaming::inner` carries that, and the names are made of it
+(`crates/editor-core/src/names/README.md`, N2). The bodies below are rows of
+`sweep`'s `shell_pipe_tee` (`a_wall_whose_inset_has_other_faces_shells`,
+`a_wall_whose_inset_uses_faces_up_shells`, and each with its ends open), of
+`editor-core`'s `a_shell_names_the_parts_of_a_recut_seam` and, read back from
+STEP, of `step-import`'s `a_read_back_body_whose_seam_slides_shells`.
+
+What follows is the finding as it was filed.
 
 Where a move refuses on a round wall's straight cut, the offset door takes that
 line of cuts off, moves the rest and lays it again

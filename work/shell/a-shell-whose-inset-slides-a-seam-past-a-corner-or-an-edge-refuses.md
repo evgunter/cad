@@ -59,7 +59,6 @@ What still refuses is filed:
 `a-cut-that-touches-a-moved-hole-away-from-a-corner-refuses`,
 `two-seams-that-end-at-one-loop-vertex-part-when-shelled`,
 `a-keyed-shaft-whose-inset-slides-a-seam-into-the-keyway-refuses`,
-`a-wall-face-that-an-inset-uses-up-beside-a-cut-refuses`,
 `a-thin-loop-whose-corners-keep-their-order-refuses-as-if-they-passed` (its last
 body), and, for a body read back from STEP where each cut that could come off parts two arcs
 of one loop,
