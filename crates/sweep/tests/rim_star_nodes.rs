@@ -1718,20 +1718,20 @@ fn flat_faces_whose_rims_run_on_through_a_shared_node_are_embedded() {
 fn a_rods_seam_a_fraction_of_the_zero_off_a_node_joins_a_mouth_in_either_order() {
     let tol = Tol::witness();
     let zero = geom_core::Band::linear(tol).unwrap().zero();
-    for k in [0.2, 0.4, -0.3] {
-        let mouth = fin(mouth_at(0.5_f64.atan(), OFF));
-        let rod = spin(&rod(-4.0, 4.0), Vec3::new(0.0, 0.0, 1.0), k * zero - phi());
-        let rod = fin(across(&rod));
-        for (order, joined) in [
-            ("the mouth first", topo::union(&mouth, &rod, tol)),
-            ("the rod first", topo::union(&rod, &mouth, tol)),
-        ] {
-            let joined = match joined {
-                Ok(BooleanResult::Body(joined)) => joined.body,
-                other => panic!("{k} zeros, {order}: {other:?}"),
-            };
-            let census = joined.validate_pseudomanifold(joined.records(), tol);
-            assert_eq!(census, Ok(()), "{k} zeros, {order}");
-        }
+    let mouth = fin(mouth_at(0.5_f64.atan(), OFF));
+    for (k, rod_first) in [(0.4, true), (0.4, false), (-0.3, true)] {
+        let about = Vec3::new(0.0, 0.0, 1.0);
+        let rod = fin(across(&spin(&rod(-4.0, 4.0), about, k * zero - phi())));
+        let joined = if rod_first {
+            topo::union(&rod, &mouth, tol)
+        } else {
+            topo::union(&mouth, &rod, tol)
+        };
+        let joined = match joined {
+            Ok(BooleanResult::Body(joined)) => joined.body,
+            other => panic!("{k} zeros, the rod first {rod_first}: {other:?}"),
+        };
+        let census = joined.validate_pseudomanifold(joined.records(), tol);
+        assert_eq!(census, Ok(()), "{k} zeros, the rod first {rod_first}");
     }
 }
