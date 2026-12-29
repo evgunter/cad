@@ -232,6 +232,39 @@ fn reach_gaps<T: Decide>((lo, hi): (T, T), width: BandWidth) -> (T, T) {
     (lo - width, T::zero() - hi - width)
 }
 
+/// **The side of the plane the whole body is on**, nowhere past it by more
+/// than the band's zero ([`crate::census::stands_on::one_side`]). The split
+/// then answers the whole of it there and nothing on the other side, whatever
+/// it touches the plane at. `None` where that is not shown, and the split
+/// reads on what the plane cuts.
+///
+/// # Errors
+///
+/// [`SplitReduceError::SideSpent`]: a bound ran out, which says nothing of
+/// which it is.
+pub(super) fn on_one_side<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    plane: &SplitPlane<T>,
+    offsets: &Offsets<T>,
+    band: Band,
+) -> Result<Option<PlaneSide>, SplitReduceError> {
+    use crate::census::stands_on::one_side::read;
+    for side in [PlaneSide::Above, PlaneSide::Below] {
+        if offsets.sides.values().any(|&at| at == side.opposite()) {
+            continue;
+        }
+        let clear = |face| reach_clears_on(body, face, plane, side, band);
+        // question-mark: not-a-search — a bound that ran out refuses the split,
+        // which must not go on as for a body shown on both sides.
+        let shown = read(body, (plane.origin, plane.normal), side, clear, band)
+            .map_err(|(at, out)| SplitReduceError::SideSpent { at, out })?;
+        if shown {
+            return Ok(Some(side));
+        }
+    }
+    Ok(None)
+}
+
 /// F6: classify every vertex against the plane through the
 /// `SplitClassifyRead::VertexSide` trilean (margin = signed distance in meters,
 /// linear band), then each vertex that reads ON against the sections
@@ -246,7 +279,8 @@ pub(super) fn classify_vertices<T: geom_brep::ScalarLanes>(
     band: Band,
 ) -> Result<RecordedSides, SplitReduceError> {
     let tips = crate::sector_shape::SlitTips::of(body);
-    classify_vertices_margined(body, plane, &tips, band)
+    let offsets = vertex_offsets(body, plane, band)?;
+    classify_vertices_margined(body, plane, offsets, &tips, band)
         .map(|(sides, on, _, on_plane)| (sides, on, on_plane))
 }
 
@@ -269,18 +303,29 @@ pub(super) type MarginedSides = (
     SecondaryMap<VertexKey, ()>,
 );
 
-/// [`classify_vertices`], with the margin each ON vertex was decided
-/// Zero on: the coincidence a pinch records ([`crate::coincidence`]) —
-/// its section reading where one was read, else its offset. `tips` are
-/// `body`'s slit tips.
-pub(super) fn classify_vertices_margined<T: geom_brep::ScalarLanes>(
+/// Each vertex's offset from the plane, decided.
+pub(super) struct Offsets<T: geom_core::Real> {
+    /// The side each vertex's own point is on.
+    pub(super) sides: SecondaryMap<VertexKey, PlaneSide>,
+    /// Each vertex whose point is on the plane, its point and its offset, in
+    /// arena order.
+    zero: Vec<(VertexKey, geom_core::Point3<T>, T, geom_core::Decided)>,
+}
+
+impl<T: geom_core::Real> Offsets<T> {
+    /// The vertices whose points are on the plane, in arena order.
+    pub(super) fn on_plane(&self) -> impl Iterator<Item = VertexKey> {
+        self.zero.iter().map(|z| z.0)
+    }
+}
+
+/// The first reading of [`classify_vertices`]: each vertex's own point.
+pub(super) fn vertex_offsets<T: Decide>(
     body: &Body<T>,
     plane: &SplitPlane<T>,
-    tips: &crate::sector_shape::SlitTips,
     band: Band,
-) -> Result<MarginedSides, SplitReduceError> {
-    let side_of = PlaneSide::of_sign;
-    let mut offsets = SecondaryMap::new();
+) -> Result<Offsets<T>, SplitReduceError> {
+    let mut sides = SecondaryMap::new();
     let mut zero = Vec::new();
     for (vertex_key, p) in body.vertex_points() {
         let offset = geom::plane_offset(plane.origin, plane.normal.get(), p);
@@ -296,10 +341,28 @@ pub(super) fn classify_vertices_margined<T: geom_brep::ScalarLanes>(
         if decided.sign == Sign::Zero {
             zero.push((vertex_key, p, offset, decided));
         }
-        offsets.insert(vertex_key, side_of(decided.sign));
+        sides.insert(vertex_key, PlaneSide::of_sign(decided.sign));
     }
+    Ok(Offsets { sides, zero })
+}
+
+/// [`classify_vertices`] past its `offsets`, with the margin each ON vertex was
+/// decided Zero on: the coincidence a pinch records ([`crate::coincidence`]) —
+/// its section reading where one was read, else its offset. `tips` are
+/// `body`'s slit tips.
+pub(super) fn classify_vertices_margined<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    plane: &SplitPlane<T>,
+    offsets: Offsets<T>,
+    tips: &crate::sector_shape::SlitTips,
+    band: Band,
+) -> Result<MarginedSides, SplitReduceError> {
+    let on_plane: SecondaryMap<VertexKey, ()> = offsets.on_plane().map(|v| (v, ())).collect();
+    let Offsets {
+        sides: offsets,
+        zero,
+    } = offsets;
     let mut sides = offsets.clone();
-    let on_plane: SecondaryMap<VertexKey, ()> = zero.iter().map(|z| (z.0, ())).collect();
     let mut on_vertices = Vec::new();
     let mut on_margins = SecondaryMap::new();
     let section_plane = || {
@@ -363,7 +426,7 @@ pub(super) fn classify_vertices_margined<T: geom_brep::ScalarLanes>(
             on_vertices.push(vertex_key);
             on_margins.insert(vertex_key, decided.margin);
         }
-        sides.insert(vertex_key, side_of(decided.sign));
+        sides.insert(vertex_key, PlaneSide::of_sign(decided.sign));
     }
     Ok((sides, on_vertices, on_margins, on_plane))
 }
@@ -378,6 +441,17 @@ pub(super) struct CrossingSplits {
     /// that decided it (`Pose::Lies`), which the split's row of the edge
     /// carries (`super::edge_in_plane`).
     pub(super) lies: BTreeMap<crate::entity::EdgeKey, geom_core::MarginDiag>,
+}
+
+impl CrossingSplits {
+    /// No edge split, and none in the plane.
+    pub(super) fn none() -> Self {
+        let tag = crate::lineage::LineageRows::EdgeDivisions(None);
+        Self {
+            pieces: crate::lineage::EdgeSplits::new(tag),
+            lies: BTreeMap::new(),
+        }
+    }
 }
 
 /// **Crossing insertion**: every edge's carrier read against the plane
@@ -430,9 +504,10 @@ pub(super) fn insert_crossings<T: Decide + crate::props::AtRestPolicy>(
     ),
     tol: Tol,
 ) -> Result<CrossingSplits, SplitReduceError> {
-    let mut lies = BTreeMap::new();
-    let mut pieces =
-        crate::lineage::EdgeSplits::new(crate::lineage::LineageRows::EdgeDivisions(None));
+    let CrossingSplits {
+        mut pieces,
+        mut lies,
+    } = CrossingSplits::none();
     let band = geom_core::Band::linear(tol)?;
     let surface = plane.surface();
     // Snapshot: splitting adds edges; only operand edges can cross (a
