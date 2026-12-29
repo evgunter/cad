@@ -759,7 +759,7 @@ fn certify_errors() -> Vec<CertifyError> {
         },
         CertifyError::Row {
             surface: key,
-            refusal: geom_brep::RowRefusal::UnservedSupport(geom::SurfaceKind::Cone),
+            refusal: geom_brep::RowRefusal::UnservedSupport(geom::SurfaceKind::Spheroid),
         },
         CertifyError::WrapOnNonPeriodic,
         CertifyError::FitStated,

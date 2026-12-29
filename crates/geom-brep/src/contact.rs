@@ -866,8 +866,8 @@ impl Regular {
     }
 }
 
-/// **A cone's parallel radius along a spline carrier, over a piece**:
-/// the carrier's distance from the axis, as its square's numerator and
+/// **How far a carrier is from an axis, over a piece**: a cone's parallel
+/// radius where it is the cone's axis. It is held as its square's numerator and
 /// denominator, both Bernstein forms over the piece, so a piece halved
 /// reads the arm of its own half.
 #[derive(Clone, Debug)]
@@ -877,10 +877,10 @@ pub(crate) struct Parallel<T> {
 }
 
 impl<T: Real> Parallel<T> {
-    /// Along `h`, about the axis through `apex` along the unit `axis`.
-    fn along((apex, axis): (geom_core::Point3<T>, Vec3<T>), h: &Homogeneous<T>) -> Option<Self> {
-        let apex = Vec3::new(apex.x, apex.y, apex.z);
-        let rel = bvec_minus(&h.x, &bvec_along(apex, &h.q));
+    /// Along `h`, about the axis through `on` along the unit `axis`.
+    fn along((on, axis): (geom_core::Point3<T>, Vec3<T>), h: &Homogeneous<T>) -> Option<Self> {
+        let on = Vec3::new(on.x, on.y, on.z);
+        let rel = bvec_minus(&h.x, &bvec_along(on, &h.q));
         let off = bvec_minus(&rel, &bvec_along(axis, &bvec_dot_const(&rel, axis)));
         Some(Self {
             num: bvec_dot(&off, &off)?,
@@ -3141,14 +3141,14 @@ pub(crate) fn conic_reaches<T: Real>(faces: [&Surface<T>; 2], carrier: &Curve3<T
         )
 }
 
-/// **How far `carrier` keeps from a cone's axis over `(t0, t1)`**, from
+/// **How far `carrier` keeps from an axis over `(t0, t1)`**, from
 /// below and from above: the carrier's distance from the axis through
-/// `apex` along the unit `axis`, bounded on the carrier's own pieces (a
+/// `on` along the unit `axis`, bounded on the carrier's own pieces (a
 /// line's span whole, a conic's [`CONIC_PIECES`] cuts, a spline's every
 /// knot span whole, which holds the span's) by the hulls of its square's
 /// numerator and denominator. `None` for a carrier that is none of these.
 pub(crate) fn parallel_radii_along<T: Decide>(
-    (apex, axis): (geom_core::Point3<T>, Vec3<T>),
+    (on, axis): (geom_core::Point3<T>, Vec3<T>),
     carrier: &Curve3<T>,
     (t0, t1): (T, T),
 ) -> Option<(T, T)> {
@@ -3166,7 +3166,7 @@ pub(crate) fn parallel_radii_along<T: Decide>(
     };
     pieces
         .iter()
-        .map(|h| Some(Parallel::along((apex, axis), h)?.bounds()))
+        .map(|h| Some(Parallel::along((on, axis), h)?.bounds()))
         .collect::<Option<Vec<_>>>()?
         .into_iter()
         .reduce(|(lo, hi), (l, h)| (lo.min(l), hi.max(h)))
