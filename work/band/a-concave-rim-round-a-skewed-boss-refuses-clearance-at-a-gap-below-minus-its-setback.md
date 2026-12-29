@@ -2,10 +2,12 @@
 id: a-concave-rim-round-a-skewed-boss-refuses-clearance-at-a-gap-below-minus-its-setback
 kind: issue
 title: The face-clearance screen refuses mitres over a reflex sector at negative gaps the part does not have
-status: open
+status: closed
 opened: 2026-11-04
 priority: P0
 cost: M
+closed: 2026-12-26
+branch: band/round-rim-corner-carve
 ---
 
 
@@ -105,3 +107,16 @@ edge a fifth, the gap along the edge's own normal in the support's plane
 circle, and a `boxed_reach` carrier, still read on `m` and `d` alone. The
 claim's `room` is `lo_m`, so the refusal's "to another edge" length is not a
 distance either wherever `lo_m` is negative.
+
+## Closed
+
+`surgery::strip_clearance` reads the other edge along a direction of its own
+as well: square to a line, and for an arc square to its chord, toward its
+centre, and whether its circle holds the whole strip. The largest separation
+is the margin. Where an edge does cut the strip the refusal stands, and it
+states a distance only where there is one. `reach::screened`, the other
+suspect, had no part in it.
+
+Every outline named above builds, foot and mouth, both verbs, to 0.9 of the
+size at which its corners close, and moves a closed form's volume; so do the
+two edges in a crook of 60° (`crates/sweep/tests/band_feet_and_mouths.rs`).

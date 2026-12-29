@@ -281,8 +281,8 @@ fn a_rim_around_a_hole_lands_a_resting_corners_record_on_the_holes_rim() {
     let [rim] = &opened.naming.rims[..] else {
         panic!("one rim: {:?}", opened.naming.rims)
     };
-    let [hole_rim] = &rim.holes[..] else {
-        panic!("one hole rim: {:?}", rim.holes)
+    let [_, hole_rim] = &rim.parts[..] else {
+        panic!("one part at the hole: {:?}", rim.parts)
     };
     let carried = opened.body.records().clone();
     let (corner, _) = base.contacts().vertex_face().next().unwrap();
