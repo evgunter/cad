@@ -88,17 +88,17 @@ fn weighted(net: [Cubic; 4], weights: [[f64; 4]; 4]) -> Surface<Interval> {
     Surface::Nurbs(std::sync::Arc::new(net.expect("a wall")))
 }
 
-/// The strut's edge: its points, their weights, and where its span ends.
+/// The strut's edge: its points, the curve stored on them, and where its span ends.
 struct Strut {
     c: Cubic,
-    weights: [f64; 4],
+    curve: Curve3<Interval>,
     end: f64,
 }
 
 /// The face on `surface`: the strut along `u = 0`, from vertex 2 to vertex 1 at
 /// `point`, which check 6 has placed at the wall's point where it has one.
 fn face_on(strut: &Strut, point: Vec3<f64>, surface: &Surface<Interval>) -> Boundary {
-    let Strut { c, weights, end } = *strut;
+    let Strut { c, curve, end } = strut;
     let at = |p: Vec3<f64>| pt3(p.x, p.y, p.z);
     let pointed = !geom_brep::chart_singularity::singular_points(surface).is_empty();
     Boundary {
@@ -110,7 +110,7 @@ fn face_on(strut: &Strut, point: Vec3<f64>, surface: &Surface<Interval>) -> Boun
         edges: vec![Rim {
             stated: None,
             key: edge(1),
-            arc: Some(RunEdge::new(carrier(c, weights), (iv0(0.0), iv0(end)))),
+            arc: Some(RunEdge::new(curve.clone(), (iv0(0.0), iv0(*end)))),
             ends: [vertex(2), vertex(1)],
             uses: vec![Use {
                 plus: false,
@@ -137,11 +137,10 @@ fn face_on(strut: &Strut, point: Vec3<f64>, surface: &Surface<Interval>) -> Boun
 /// from the point, are certified; and by the readings of the first. One answer
 /// whichever face is first.
 fn parted_on(c: Cubic, point: Vec3<f64>, walls: [&Surface<Interval>; 2], deep: f64) -> bool {
-    let weights = [1.0; 4];
     parted_of(
         &Strut {
             c,
-            weights,
+            curve: carrier(c, [1.0; 4]),
             end: 1.0,
         },
         point,
@@ -256,7 +255,7 @@ fn a_rational_wall_that_comes_to_a_point_is_parted_unless_folded() {
     ];
     let strut = Strut {
         c,
-        weights: weights[0],
+        curve: carrier(c, weights[0]),
         end: 1.0,
     };
     let pointed = |a: Vec3<f64>| weighted(net(c, to_the_point(a, a), even(NONE)), weights);
@@ -432,7 +431,7 @@ fn a_strut_that_ends_short_of_the_point_parts_nothing_there() {
         ] {
             let edge = Strut {
                 c,
-                weights: [1.0; 4],
+                curve: carrier(c, [1.0; 4]),
                 end,
             };
             for r in [0.25, 1e-2] {
@@ -457,7 +456,7 @@ fn a_corner_is_read_under_no_other_graph_and_none_that_runs_on() {
     let (one, other) = (wall(net(c, ways, even(NONE))), beside(c));
     let strut = Strut {
         c,
-        weights: [1.0; 4],
+        curve: carrier(c, [1.0; 4]),
         end: 1.0,
     };
     on_cells(&strut, c[3], [&one, &other], 1e-2, |x, y, near| {
