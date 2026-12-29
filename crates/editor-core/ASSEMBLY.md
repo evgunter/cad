@@ -142,10 +142,17 @@ faces in one plane with an edge of each on one line.
   enough, they
   face opposite ways, they stand to each other otherwise on the copy than
   on the target, or an axis is not square to its plane, where a pivot
-  leaves a turn that the two fix.
+  leaves a turn that the two fix. An edge of the plane's own face cuts it
+  nowhere, and the one mate is the flag of the two. A flag's line lies in
+  its plane, so where the plane mate stands off, that flag does not hold
+  the axis mate as it was given: the two edges stand off too, one over the
+  other.
+- **Which mates a cut mate says** is `mate::said_apart`, the way back,
+  read off the definitions: each pair with its sense, or none where the
+  cut does not read one. The placement editor lists a mate's pairs by it.
 - **An overconstrained bundle's refusal names the one mate** by kinds
   alone, since an edit door reads no geometry, and says where it holds.
-  The placement editor offers it once it has measured it.
+  The placement editor writes it as the second pair is picked.
 - **A cut written by hand holds its first pose exactly** and reads the
   others only for what is left, so a side whose angle differs comes to the
   line and not level.

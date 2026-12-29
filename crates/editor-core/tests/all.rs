@@ -147,6 +147,8 @@ mod a_path_node;
 mod a_pin_in_a_ring_certifies_over_a_box;
 #[path = "a_pipes_end_loops_revolve_into_an_elbow.rs"]
 mod a_pipes_end_loops_revolve_into_an_elbow;
+#[path = "a_plug_flush_with_a_plate_is_named_for_both.rs"]
+mod a_plug_flush_with_a_plate_is_named_for_both;
 #[path = "a_post_across_a_balls_rims_names_in_every_order.rs"]
 mod a_post_across_a_balls_rims_names_in_every_order;
 #[path = "a_readers_log_follows_from_what_it_reads.rs"]
@@ -1323,6 +1325,8 @@ mod review_10701_b_time;
 mod two_bodies_on_one_plane_that_never_touch_are_never_glued;
 #[path = "two_bodies_on_tangent_carriers_that_never_touch_are_never_glued.rs"]
 mod two_bodies_on_tangent_carriers_that_never_touch_are_never_glued;
+#[path = "two_faces_share_area_once_one_is_moved.rs"]
+mod two_faces_share_area_once_one_is_moved;
 #[path = "two_solids_are_read_for_an_overlap_over_a_box_interval.rs"]
 mod two_solids_are_read_for_an_overlap_over_a_box_interval;
 #[path = "two_walls_of_one_tool_that_meet_are_named_as_a_seam.rs"]
