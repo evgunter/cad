@@ -3364,3 +3364,5 @@ Since main asks an edge's rest at `f64` (PR 10220), bodies that finish on the ga
 2026-12-29 02:56Z **PR 12091 reviewed** (single): approve with fixes, all of them text and markers; no verdict, refusal or receipt changed on any question asked both ways. List sent; my own read next. One review of PR 12100 (P0) has started here, the other is first on the host session.
 
 2026-12-29 03:02Z **The crossings main names in bodies whose tests want them sound are touches so far:** all 22 written out are pinched at two vertices on one point, and main's question reads no records. The census's "record held" columns for a boolean's result were wrong (asked before the records went in) and are being retaken; the counts 10, 60, 27 and "at most 103" stand.
+
+2026-12-29 03:06Z **PR 12098's first review is in:** approve with fixes, no pair wrongly certified and none lost. Held until the second is in and the two are coded.
