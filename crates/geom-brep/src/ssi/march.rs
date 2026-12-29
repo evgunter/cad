@@ -141,7 +141,9 @@
 //!   stepper the design explicitly does not trust, and every honest
 //!   loop would refuse. What this predicate is for is telling a closure
 //!   apart from a *crossing*, and that distinction lives at `O(1)` in
-//!   the angle, which is exactly where `cos φ` reads it. The
+//!   the angle, which is exactly where `cos φ` reads it. The angle is
+//!   between the two velocities in space, and not between the states'
+//!   directions, which a chart much longer one way swings round. The
 //!   fine-grained question — "is there really only one arc here?" — is
 //!   not a stepper question at all: it is limb 3's, where a genuine
 //!   self-crossing makes the uniqueness tube's enclosure straddle.
@@ -1705,8 +1707,8 @@ where
     exit.seed(sys, &x, &ctx, mode, band)?;
     let seed_state = x;
     let mut states = vec![x];
-    let mut prev_tangent: Option<[f64; N]> = None;
-    let mut seed_tangent: Option<[f64; N]> = None;
+    let mut last_heading: Option<Vec3<f64>> = None;
+    let mut seed_heading: Option<Vec3<f64>> = None;
     let mut left_start = false;
     let mut arrived: Option<Arrival> = None;
     let mut steps = 0usize;
@@ -1724,16 +1726,16 @@ where
         decide_transversality(sys, &x, svd.sigma_min(), ctx.extent, band)?;
 
         // ---- 3. the tangent, oriented along the march ----
-        let mut d1 = svd.null_direction();
-        if let Some(prev) = prev_tangent {
-            d1 = along(d1, &prev);
-        } else {
-            if direction < 0.0 {
-                d1 = neg(&d1);
+        let (d1, heading) = match last_heading {
+            Some(last) => onward(sys, &x, svd.null_direction(), last),
+            None => {
+                let d = svd.null_direction();
+                let d = if direction < 0.0 { neg(&d) } else { d };
+                (d, velocity(sys, &x, &d))
             }
-            seed_tangent = Some(d1);
-        }
-        prev_tangent = Some(d1);
+        };
+        last_heading = Some(heading);
+        let seed_heading = *seed_heading.get_or_insert(heading);
 
         // Meters per unit of the march parameter (the state-space
         // tangent is a unit vector; the 3-D speed converts it).
@@ -1956,8 +1958,8 @@ where
                     continue;
                 }
                 Meeting::Seed => {
-                    let t0 = seed_tangent.unwrap_or(d1);
-                    let cos_phi = dot(&d1, &t0).clamp(-1.0, 1.0);
+                    let cos_phi = (heading.dot(seed_heading) / (speed * seed_heading.norm()))
+                        .clamp(-1.0, 1.0);
                     let arc = arc_length(sys, &states);
                     // Unsourced lever: the marched polyline's length, a measure of the march's
                     // own output rather than a reach of consumed geometry from a pivot.
@@ -2132,18 +2134,36 @@ struct Ahead<const N: usize> {
     reach: Option<f64>,
 }
 
-/// The locus's direction `d`, the way that `before` runs.
-fn along<const N: usize>(d: [f64; N], before: &[f64; N]) -> [f64; N] {
-    if dot(&d, before) < 0.0 { neg(&d) } else { d }
-}
-
-/// The tangent that a march takes at `x` after a step along `before`.
-fn tangent_after<const M: usize, const N: usize>(
+/// The trace's velocity in space at the state `x`, along the state's unit
+/// tangent `d`.
+fn velocity<const M: usize, const N: usize>(
     sys: &impl LocalSystem<M, N>,
     x: &[f64; N],
-    before: &[f64; N],
-) -> [f64; N] {
-    along(Svd::<M, N>::new(sys.jacobian(x)).null_direction(), before)
+    d: &[f64; N],
+) -> Vec3<f64> {
+    let [velocity, ..] = sys.carrier_jet(x, d, &[0.0; N], &[0.0; N]);
+    velocity
+}
+
+/// Of the locus's two directions `±d` at the state `x`, the one a march
+/// takes that came there by the velocity `before`, and its own velocity.
+///
+/// Which it is is read in space, where a step turns by a fifth at most
+/// ([`SSI_STEP_RELATIVE`]). The states' own directions say nothing of it: on
+/// a chart much longer one way than the other they swing right round within
+/// a step, where the locus runs along the long way.
+fn onward<const M: usize, const N: usize>(
+    sys: &impl LocalSystem<M, N>,
+    x: &[f64; N],
+    d: [f64; N],
+    before: Vec3<f64>,
+) -> ([f64; N], Vec3<f64>) {
+    let v = velocity(sys, x, &d);
+    if v.dot(before) < 0.0 {
+        (neg(&d), -v)
+    } else {
+        (d, v)
+    }
 }
 
 /// What a step meets of the march's seed ([`meeting`]).
@@ -2160,7 +2180,8 @@ enum Meeting {
 
 /// How many times the crossing of the seed's plane is corrected, on the
 /// approximant and again on the locus (D9): each correction squares what is
-/// left of a distance that is less than a step.
+/// left of a distance that is less than a step. A place they do not bring
+/// onto the plane is not read.
 // work-bound: unspendable — every correction is made, and where the crossing stands turns on how many
 const SEED_SLIDES: usize = 4;
 
@@ -2177,6 +2198,16 @@ const SEED_SLIDES: usize = 4;
 /// it along the locus as well as onto it, on a chart much longer one way
 /// than the other by many ε, and a seed in between would be ahead of one
 /// step's end and behind the next one's start.
+///
+/// **And a step crosses it once at most**, so its two ends say all of it.
+/// What is read at a place `p` of the trace is `(s − p)·v`, `v` the trace's
+/// direction there. Along the trace that falls wherever the seed `s` is
+/// nearer than the radius the trace bends by. A step turns by a fifth at
+/// most, twice [`SSI_STEP_RELATIVE`], and is asked of a seed within twice
+/// its length, which is two fifths of that radius. For the same reason no
+/// end runs along the plane where it meets the seed. A bend that the step's
+/// derivatives do not show puts the locus off the approximant, and the step
+/// is taken shorter.
 ///
 /// What is compared here without a band says which step is asked, and of
 /// which state, and never that a place is the seed: how near a step has to
@@ -2201,8 +2232,14 @@ where
     let [d1, d2, d3] = &ahead.jet;
     // How far on from `at`, in units of `along`, the plane is.
     let left = |at: &[f64; N], along: &[f64; N]| {
-        let [velocity, ..] = sys.carrier_jet(at, along, &[0.0; N], &[0.0; N]);
+        let velocity = velocity(sys, at, along);
         (start - sys.point(at)).dot(velocity) / velocity.dot(velocity)
+    };
+    let heading = velocity(sys, &ahead.from, d1);
+    // The tangent the march takes at a state this step comes to.
+    let tangent = |at: &[f64; N]| {
+        let d = Svd::<M, N>::new(sys.jacobian(at)).null_direction();
+        onward(sys, at, d, heading).0
     };
     // A step comes to nothing farther off than its own arc, and its terms
     // past the linear one hold that well within twice its length, as they
@@ -2216,7 +2253,7 @@ where
     if t <= 0.0 {
         return Ok(Meeting::Past);
     }
-    if left(&ahead.to, &tangent_after(sys, &ahead.to, d1)) > 0.0 {
+    if left(&ahead.to, &tangent(&ahead.to)) > 0.0 {
         return Ok(Meeting::Away);
     }
     let on = |t: f64| -> [f64; N] {
@@ -2243,10 +2280,18 @@ where
         };
         (at, residual) = (settled.state, settled.residual);
         if slide < SEED_SLIDES {
-            let along = tangent_after(sys, &at, d1);
+            let along = tangent(&at);
             let on = left(&at, &along);
             at = core::array::from_fn(|i| at[i] + on * along[i]);
         }
+    }
+    // A place that is not on the plane is not the crossing. On a chart much
+    // longer one way the settle runs along the locus many times as far as
+    // the state stood off it, and the slides back need not have caught up.
+    let along = tangent(&at);
+    let on = left(&at, &along) * velocity(sys, &at, &along).norm();
+    if on.abs() > band.zero() {
+        return Ok(Meeting::Unread);
     }
     let sin_theta = crossing_sine(sys, &at);
     // Two states within these residuals of both surfaces, on one plane
