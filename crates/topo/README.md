@@ -250,10 +250,17 @@ record, or on the confirmed pair that answers for it
 The census reads all of these. The gate reads them but for a point that
 two solids share. At a vertex, or where two edges cross, it confirms the
 point, and where the solids lie is asked of the whole pieces (*Two solids
-are each outside the other*, below). *Not yet*: where an edge of one
-touches a face of the other inside both, it confirms the point, and
-nothing asks where the solids lie
-(`work/censusread/the-gate-reads-no-side-where-an-edge-touches-another-solids-face.md`).
+are each outside the other*, below). Where an edge of one touches a face of
+the other inside both, the gate reads the sides as the census does
+(`census::inside_edges::read_edge_face_sides`), by the edge's walls and
+then by the two links (`src/link/README.md`, *An edge touching a face*). It refuses
+an overlap, and a side left in band. A side that no reading reaches is held on
+its citation. *Not yet*: the solid's other faces at the point are left out, so
+an edge that touches its own solid's wall from inside, where another solid
+stands on that wall, is read as crossing that solid
+(`work/censusread/an-edge-that-touches-its-own-solids-wall-is-read-as-crossing-what-stands-on-it.md`);
+and a record that only the line two faces touch along confirms is not read
+(`work/censusread/an-edge-face-record-on-a-tangent-line-is-read-for-no-side.md`).
 
 A refusal advises moving the geometry until the faces clearly touch or
 clearly part (`CONTACT_RECOURSE`). It does not mention a tolerance,

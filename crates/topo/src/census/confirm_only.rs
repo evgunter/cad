@@ -77,6 +77,7 @@ pub(crate) fn confirm_only<T: crate::props::AtRestPolicy>(
             band,
             &mut errors,
         );
+        super::inside_edges::read_edge_face_sides(body, &geo, &beside, band, &mut errors);
     }
     let mut out = Confirmation::default();
     for finding in errors {

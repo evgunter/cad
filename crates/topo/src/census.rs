@@ -513,6 +513,28 @@ geom_core::decisions! {
         PartedByAWall,
         /// Whether two materials keep apart where two edges cross.
         CrossedMaterials,
+        /// Whether two materials keep apart where an edge touches a face.
+        TouchedMaterials,
+        /// Whether an edge touching a face rises off it or sinks behind it.
+        TouchEdgeStands,
+        /// An edge touching a face rises off it.
+        TouchEdgeRises,
+        /// An edge touching a face sinks behind it.
+        TouchEdgeSinks,
+        /// Whether the solid about such an edge is behind the face.
+        TouchWallsCross,
+        /// Whether a wall of such an edge is clear of the face.
+        TouchWallClears,
+        /// Which way it bends off the face.
+        TouchWallBends,
+        /// Which way it leans off the face.
+        TouchWallLeans,
+        /// How deep it dips before it bends up.
+        TouchWallDips,
+        /// How far it parts from the face before it bends back.
+        TouchWallParts,
+        /// It is behind the face at a point of both.
+        TouchWallSinks,
         /// A vertex a record names is on the face.
         ConfirmVertexFace,
         /// An edge a record names is on the face.
@@ -13846,6 +13868,7 @@ mod solids_apart_rows;
 mod stand_clear_rows;
 #[cfg(test)]
 mod touch_beside_its_carrier_rows;
+mod touch_walls;
 #[cfg(test)]
 mod two_edges_fuzz;
 #[cfg(test)]
@@ -15139,7 +15162,10 @@ impl TouchSite {
     /// **The touch analysis's reading of the site's unit**
     /// ([`rest::meet`] over [`Self::links`], and [`touch_reading`] at the
     /// middle of every cell of an edge in a face), as
-    /// [`Self::verdict_at`] takes it where the wedge reading does not.
+    /// [`Self::verdict_at`] takes it where the wedge reading does not. What
+    /// the links leave of two crossed edges, a wall there may answer
+    /// ([`parted_by_a_wall`]). An edge touching a face is read by its walls
+    /// first ([`touch_walls::walls_over`]).
     fn touch_verdict_at<T: geom_brep::ScalarLanes>(
         self,
         body: &Body<T>,
@@ -15172,39 +15198,65 @@ impl TouchSite {
                 Err(verdict) => verdict,
             })
         };
-        let Self::EdgeCross(a, b) = self else {
-            return (links().into(), at.get());
+        let question = match self {
+            Self::EdgeCross(..) => CensusRead::CrossedMaterials,
+            Self::EdgeAtFace(..) => CensusRead::TouchedMaterials,
+            Self::VertexVertex(..)
+            | Self::VertexOnEdge(..)
+            | Self::EdgeEdge(..)
+            | Self::VertexOnFace(..)
+            | Self::EdgeInFace(..) => return (links().into(), at.get()),
         };
-        let read = k_stats::read_in_turn_with(
-            CensusRead::CrossedMaterials,
-            [CrossingBy::Links, CrossingBy::AWall],
-            |by, _| {
-                let read = match by {
-                    CrossingBy::Links => links().into(),
-                    CrossingBy::AWall => parted_by_a_wall(body, geo, (a, b), band),
+        let by_faces = || match self {
+            Self::EdgeCross(a, b) => parted_by_a_wall(body, geo, (a, b), band),
+            Self::EdgeAtFace(e, f) => {
+                let mut found = PairFindings::of(EntityId::Edge(e), EntityId::Face(f));
+                let Ok(p) = point::edge_touch(body, e, f, band, &mut found) else {
+                    return TouchSides::Unread(TouchUnread::InBand);
                 };
-                match read {
-                    TouchSides::Rest(rest) => Ok(Ok(Answered::with(Materials::Apart, rest))),
-                    TouchSides::Crossing => Ok(Ok(Answered::bare(Materials::Cross))),
-                    TouchSides::Unread(why @ (TouchUnread::InBand | TouchUnread::PieceInBand)) => {
-                        Ok(Err(Ended {
-                            ending: AttemptEnd::Unsettled,
-                            report: why,
-                        }))
-                    }
-                    TouchSides::Unread(why) => Err(why),
+                at.set(Some(p));
+                touch_walls::walls_over(body, geo, (e, f), p, band)
+            }
+            _ => TouchSides::Unread(TouchUnread::Corrupt),
+        };
+        // A touching edge is asked of its walls first: they read how it stands
+        // over its whole length, which links no longer than a thin wall do not.
+        let touching = matches!(self, Self::EdgeAtFace(..));
+        let attempts = if touching {
+            [SidesBy::Faces, SidesBy::Links]
+        } else {
+            [SidesBy::Links, SidesBy::Faces]
+        };
+        let read = k_stats::read_in_turn_with(question, attempts, |by, _| {
+            let read = match by {
+                SidesBy::Links => links().into(),
+                SidesBy::Faces => by_faces(),
+            };
+            match read {
+                // Either may have no reading of a touching edge (it or a face
+                // is curved, a piece is unanalysed), and where nothing says
+                // that the body is at fault the other is asked.
+                TouchSides::Unread(why)
+                    if touching && (why.curved_unread() || why.refusal().is_ok()) =>
+                {
+                    Ok(Err(Ended {
+                        ending: AttemptEnd::Unsettled,
+                        report: why,
+                    }))
                 }
-            },
-        );
+                read => answered(read),
+            }
+        });
         let sides = match read {
             Ok(Ok(Answered {
                 value: Some(rest), ..
             })) => TouchSides::Rest(rest),
             Ok(Ok(Answered { value: None, .. })) => TouchSides::Crossing,
             Ok(Err(open)) => {
-                // reader_door: refusal — neither reading answered: the links' cause is the touch's
-                let first = open.into_attempts().into_iter().next();
-                TouchSides::Unread(first.map_or(TouchUnread::InBand, |(_, why)| why))
+                // reader_door: refusal — neither reading answered: one that ran and did not decide is the touch's, and the curved reading's abort only where both are that
+                let causes = open.into_attempts().into_iter().map(|(_, why)| why);
+                let why = causes.reduce(|a, b| if a.curved_unread() { b } else { a });
+                TouchSides::Unread(why.unwrap_or(TouchUnread::InBand))
             }
             Err(why) => TouchSides::Unread(why),
         };
@@ -15362,14 +15414,36 @@ impl TouchSite {
     }
 }
 
-/// What a crossing of two solids' edges is read by, in turn
+/// What a touch inside two solids' cells is read by, in turn
 /// ([`TouchSite::touch_verdict_at`]).
 #[derive(Clone, Copy, Debug)]
-enum CrossingBy {
+enum SidesBy {
     /// The two links there.
     Links,
-    /// The plane of a face there that parts the two ([`parted_by_a_wall`]).
-    AWall,
+    /// The faces there: the plane of one that parts two crossed edges'
+    /// solids ([`parted_by_a_wall`]), or the walls of an edge over the face it
+    /// touches ([`touch_walls::walls_over`]).
+    Faces,
+}
+
+/// A reading of two materials as an attempt of a question
+/// ([`k_stats::read_in_turn_with`]): one in band leaves it to the next, and
+/// any other cause ends it.
+#[allow(clippy::type_complexity)] // the door's own shape
+fn answered(
+    read: TouchSides,
+) -> Result<Result<Answered<Materials, rest_read::RestRead>, Ended<TouchUnread>>, TouchUnread> {
+    match read {
+        TouchSides::Rest(rest) => Ok(Ok(Answered::with(Materials::Apart, rest))),
+        TouchSides::Crossing => Ok(Ok(Answered::bare(Materials::Cross))),
+        TouchSides::Unread(why @ (TouchUnread::InBand | TouchUnread::PieceInBand)) => {
+            Ok(Err(Ended {
+                ending: AttemptEnd::Unsettled,
+                report: why,
+            }))
+        }
+        TouchSides::Unread(why) => Err(why),
+    }
 }
 
 /// A touch's reading, taken once per unit ([`TouchSite::unit`]) and kept

@@ -922,6 +922,15 @@ impl<T: Real> FaceJet<'_, T> {
     }
 }
 
+/// **A chart's bend at a jet of it, as a quadratic form**: `|d|²` times the
+/// normal curvature along `d`, a vector of the chart's tangent plane,
+/// measured toward the negation of `S_u × S_v`. On a spline face, what
+/// `dᵀ∇²F d / |∇F|` is on an analytic one.
+#[must_use]
+pub fn chart_bend_form<T: Real>(jet: &geom::SurfaceJet<T>, d: geom_core::Vec3<T>) -> T {
+    FaceJet::Chart(*jet).bend(jet.point, d, T::one()) * d.norm_squared()
+}
+
 /// **Which decision of an edge's wedge could not be taken**: the one
 /// rung vocabulary of [`classify_dihedral`], its tokens' questions and
 /// the whole-edge fold ([`crate::edge_wedge_over`]).
