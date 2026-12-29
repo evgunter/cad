@@ -8,7 +8,6 @@ pr: 12144
 opened: 2026-12-25
 priority: P2
 cost: E
-closed: 2026-12-28
 ---
 
 
