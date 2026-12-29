@@ -29,7 +29,8 @@ is built.
 
 Turned by 2 rad, *slid* and *past* both refuse `GermSectionUnbuilt` at every
 `d` tried past the band: 1e-7 to 1e-3 at ε 1e-9, 1e-4 and 1e-3 at 1e-6, and
-5e-11 to 1e-3 at 1.37e-12. *Short* does not refuse there. The refusal is older
+5e-11 to 1e-3 at 1.37e-12 (*slid* at 5e-11 in the one order that finished in a
+minute). *Short* does not refuse there. The refusal is older
 than the edge walk's reading along a direction: the walk before it let *slid*
 through at 1e-3 at ε 1e-9, and it refused the same.
 
