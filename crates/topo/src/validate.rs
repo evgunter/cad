@@ -170,8 +170,9 @@
 //! intensional description and endpoints), planar-face plane-equation
 //! residuals, description-adjacency coherence, the dihedral
 //! classification pass (the material wedge-angle predicate's first
-//! arrival: every edge classifies definitely — corner or smooth seam,
-//! never sliver) with its prefer-intrinsic enforcement
+//! arrival: every edge whose faces are not read to run on to opposite
+//! sides of it classifies definitely — corner or smooth seam, never
+//! sliver) with its prefer-intrinsic enforcement
 //! (definitely-transverse edges must carry `Intersection` — D2,
 //! ratified 2026-07-19), and planar-boundary containment (edge carrier
 //! samples against adjacent planar faces' planes — M2 PR 3 fix
@@ -421,6 +422,7 @@ use crate::body::{Body, Walk};
 use crate::chart_region::ChartRegionError;
 use crate::contact::{ContactPair, ContactRefusal};
 use crate::contain::ContainError;
+use crate::edge_wedge::EdgeAtRest;
 use crate::face_normal::plane_outward_normal;
 use crate::geometry::CurveKey;
 use crate::null::CurveGeom;
@@ -1142,8 +1144,10 @@ pub enum ContactMark {
     /// seams have been `Seam` since M2 — so neither is renamed; the
     /// hazard is called out instead, here and there.
     Seam,
-    /// No definite whole-edge verdict: mixed samples, or an
-    /// escalation already reported as its own error.
+    /// No definite whole-edge verdict: an edge whose faces run on to
+    /// opposite sides of it with its class undecided, which is legal and
+    /// reports nothing; or mixed samples, or an escalation, each
+    /// reported as its own error.
     Unmarked,
 }
 
@@ -1490,7 +1494,8 @@ pub enum ValidationError {
     /// faces' material pairing is in band, or decided zero over an arm
     /// too short to read a side; or the material sides the faces are
     /// on, or which end of the wedge they make, do not read consistently
-    /// along the edge. Every edge must classify definitely, never sliver.
+    /// along the edge. An edge whose faces run on to opposite sides of it
+    /// needs no class, and any other must classify definitely, never sliver.
     SliverDihedral {
         /// The edge whose wedge cannot be classified definitely.
         edge: EdgeKey,
@@ -1511,8 +1516,9 @@ pub enum ValidationError {
     /// among them, keep their conventional descriptions (the D2
     /// conventional split). A wrap edge (one surface), an edge beside a
     /// `Nurbs` or `Approx` face (its wedge read, no selector demanded)
-    /// and an escalated dihedral (which reports
-    /// [`ValidationError::SliverDihedral`]) fall outside the rule. A
+    /// and an escalated dihedral (which reports nothing where the faces run
+    /// on, and [`ValidationError::SliverDihedral`] where they do not) fall
+    /// outside the rule. A
     /// sample set that is neither is [`ValidationError::MixedDihedral`].
     TransverseNotIntrinsic {
         /// The definitely-transverse edge.
@@ -3460,12 +3466,13 @@ pub enum WedgeCheck {
     /// kernel holds no chart point to read its normal at
     /// ([`geom_brep::WedgeRung::Image`]): a kernel gap, not a defect.
     Image,
-    /// What every station beside a spline face agrees on, carried across
-    /// the spans between them, where the faces' normal bound does not
-    /// carry a crease over some span, or a tangency, which no span carries
-    /// unless a blend's band states it ([`geom_brep::DescribedContact`])
-    /// ([`geom_brep::WedgeRung::Span`]): a kernel gap, the bound's slack or
-    /// a turn between stations. Check 4 reads it
+    /// What every station agrees on, carried across the spans between them
+    /// ([`geom_brep::WedgeRung::Span`]): beside a spline face, where the
+    /// faces' normal bound does not carry a crease over some span, or a
+    /// tangency, which no span carries unless a blend's band states it
+    /// ([`geom_brep::DescribedContact`]); on any faces, a tangency that the
+    /// contact reader does not decide over the whole edge. A kernel gap, a
+    /// bound's slack or a turn between stations. Check 4 reads it
     /// as no class and no finding (the edge stays unmarked); a door that
     /// needs the class refuses with it.
     Span,
@@ -4056,6 +4063,24 @@ fn self_meeting_end(why: &crate::SelfMeetingUnread) -> geom_brep::recourse::End<
             Ok(Refusal::Limit),
         ),
     }
+}
+
+/// [`self_meeting_end`] at a door that moved the edge: the door's own
+/// `lever`, and, of a decision in the band, the tolerance its margin sizes,
+/// as the door ends one of two edges
+/// ([`crate::ReplaceFaceError::Escalated`]).
+pub(crate) fn moved_onto_itself_end(
+    why: &crate::SelfMeetingUnread,
+    lever: &str,
+) -> geom_brep::recourse::End<'static> {
+    use crate::SelfMeetingUnread as Why;
+    let (words, standing) = match why {
+        Why::Escalated(source) => (source.ending(lever), Refusal::Margin(*source)),
+        Why::Unread(_) | Why::NoParts(_) | Why::Tied(_) | Why::Unsided => {
+            (format!("Recourse: {lever}"), Refusal::InBand)
+        }
+    };
+    geom_brep::recourse::End::Text(words.into(), Ok(standing))
 }
 
 /// The ending of a reading of two edges' meetings that did not finish.
@@ -5719,6 +5744,25 @@ fn classify_contact_lane(
     }
 }
 
+/// Why whether a boundary meets itself is left open, in words that follow
+/// "whether …".
+pub(crate) fn self_meeting_words(why: &crate::SelfMeetingUnread) -> Cow<'static, str> {
+    use crate::SelfMeetingUnread as Why;
+    match why {
+        Why::Escalated(_) => geom_core::undecided!().into(),
+        Why::Unread(why) => format!(" could not be decided: {}", meeting_words(*why)).into(),
+        Why::NoParts(why) => format!(
+            " could not be decided along one of its edges: {}",
+            why.sentence()
+        )
+        .into(),
+        Why::Tied(_) => " is not decided where two of its parts leave a point along one \
+                         direction, by how they curve apart there"
+            .into(),
+        Why::Unsided => " could not be read where two of its parts meet".into(),
+    }
+}
+
 /// [`CensusUnsupportedCause::Meeting`]'s words: the meeting reading,
 /// and the reason's own sentence: a pose it has no closed form for, or
 /// what kept it from settling.
@@ -6481,23 +6525,7 @@ impl ValidationError {
             Self::LoopSelfMeetingUndecided { why, .. } => write!(
                 f,
                 "whether a face's boundary crosses itself{}{}",
-                match why {
-                    crate::SelfMeetingUnread::Escalated(_) => {
-                        Cow::Borrowed(geom_core::undecided!())
-                    }
-                    crate::SelfMeetingUnread::Unread(why) =>
-                        Cow::Owned(format!(" could not be decided: {}", meeting_words(*why))),
-                    crate::SelfMeetingUnread::NoParts(why) => Cow::Owned(format!(
-                        " could not be decided along one of its edges: {}",
-                        why.sentence()
-                    )),
-                    crate::SelfMeetingUnread::Tied(_) => Cow::Borrowed(
-                        " is not decided where two of its parts leave a point along one \
-                         direction, by how they curve apart there"
-                    ),
-                    crate::SelfMeetingUnread::Unsided =>
-                        Cow::Borrowed(" could not be read where two of its parts meet"),
-                },
+                self_meeting_words(why),
                 tail(&self_meeting_end(why).render(door))
             ),
             Self::TiedVertexUnread { cause, .. } => match cause {
@@ -7773,7 +7801,9 @@ pub(crate) fn closed_by_tier<T: Real>(
 ///    two faces' surfaces classifies **definitely** — transverse corner
 ///    or smooth seam, never sliver
 ///    ([`ValidationError::SliverDihedral`]; first failing sample
-///    reported, one error per edge). Implicit-form gradients only —
+///    reported, one error per edge) — unless the outward normals agree all
+///    along it: the faces then run on to opposite sides of the edge, and an
+///    undecided class reports nothing. Implicit-form gradients only —
 ///    chart normals are never sampled. The extent lever arm is the
 ///    faces' extent (`crate::wedge_reach`: how far the farther face
 ///    runs from the edge's middle, never the edge's own length). The
@@ -7784,9 +7814,9 @@ pub(crate) fn closed_by_tier<T: Real>(
 ///    `Intersection` description
 ///    ([`ValidationError::TransverseNotIntrinsic`]); definitely-smooth
 ///    edges keep conventional descriptions, `Seam` edges are exempt by
-///    kind, and escalated edges report only their `SliverDihedral`. An
-///    edge transverse at one station and smooth at its neighbour is
-///    refused ([`ValidationError::MixedDihedral`]).
+///    kind, and an escalated edge whose faces do not run on reports only
+///    its `SliverDihedral`. An edge transverse at one station and smooth at
+///    its neighbour is refused ([`ValidationError::MixedDihedral`]).
 ///    **The material arm** (D1's ratified wedge table, the #131
 ///    second-order ruling) signs that classification with the faces'
 ///    material sides on the same samples: outward normals aligned is
@@ -9324,10 +9354,9 @@ fn plus_v_errors<T: geom_brep::ScalarLanes>(
 /// stations, not certified along the edge
 /// (`work/select/a-wedge-end-is-legal-by-its-stations-not-certified-along-the-edge.md`). A mixed edge refuses rather than falls
 /// silent: silence would validate a wedge end on an edge whose own
-/// stations disagreed. A reading every station beside a spline face
-/// agrees on, a crease the faces' normal bound does not carry across
-/// some span between them or a tangency, which no span carries unless a
-/// blend's band states it ([`geom_brep::WedgeRung::Span`]), is unmarked
+/// stations disagreed. A reading that every station agrees on and nothing
+/// carries across the spans between them
+/// ([`geom_brep::WedgeRung::Span`], [`WedgeCheck::Span`]) is unmarked
 /// and raises nothing: the stations prove no defect, and the edge earns
 /// no class.
 pub(crate) fn wedge_reading(
@@ -10305,12 +10334,21 @@ pub(crate) fn tier3_local_checks_marked<
         // a conventional form claims the pair under-determines the
         // locus, which the rule decides whoever stated it.
         let conventional = curve.description().is_conventional() && !spline_beside;
-        let Some(verdict) = crate::edge_wedge::edge_wedge_at(body, edge_key, reach, band) else {
+        let Some(at_rest) = crate::edge_wedge::edge_at_rest(body, edge_key, reach, band) else {
             continue; // unreachable on tier-1 input
         };
         let wrap = curve.description().is_wrap();
-        facts.keep_wedge(edge_key, verdict);
-        let (mark, finding) = wedge_reading(verdict, edge_key, wrap, conventional);
+        let (mark, finding) = match at_rest {
+            EdgeAtRest::Read(verdict) => {
+                facts.keep_wedge(edge_key, verdict);
+                wedge_reading(verdict, edge_key, wrap, conventional)
+            }
+            // The faces part, and nothing more is asked of the edge.
+            EdgeAtRest::Open => {
+                facts.keep_open(edge_key);
+                (ContactMark::Unmarked, None)
+            }
+        };
         errors.extend(finding);
         if mark == ContactMark::Tangent
             && conventional
@@ -21068,7 +21106,7 @@ mod tests {
         for moved in [&[0][..], &[3], &[0, 3]] {
             let read = own_contact(&outline, None, moved);
             assert!(
-                matches!(read, Some(crate::edges_apart::HowEdgesMeet::Meet)),
+                matches!(read, Some(crate::edges_apart::HowEdgesMeet::Meet(_))),
                 "{moved:?}: {read:?}"
             );
         }
@@ -21083,7 +21121,7 @@ mod tests {
         let outline = [(0.0, 0.0), (4.0, 0.0), (2.0, 0.0), (2.0, 3.0), (0.0, 3.0)];
         let read = own_contact(&outline, None, &[1]);
         assert!(
-            matches!(read, Some(crate::edges_apart::HowEdgesMeet::Meet)),
+            matches!(read, Some(crate::edges_apart::HowEdgesMeet::Meet(_))),
             "{read:?}"
         );
     }
@@ -21095,7 +21133,7 @@ mod tests {
         let outline = [(0.0, 0.0), (4.0, 0.0), (4.0, 1.0), (0.0, 1.0)];
         let dips = own_contact(&outline, Some((2, (2.0, 1.2))), &[2]);
         assert!(
-            matches!(dips, Some(crate::edges_apart::HowEdgesMeet::Meet)),
+            matches!(dips, Some(crate::edges_apart::HowEdgesMeet::Meet(_))),
             "{dips:?}"
         );
         let bulges = own_contact(&outline, Some((2, (2.0, 0.8))), &[2]);

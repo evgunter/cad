@@ -125,15 +125,13 @@ parted by the unread face's surface: the other face's side is a shared row, zero
 there by tier 3's fact that this face's image of the edge lies on that surface
 (`Tier3Facts::on_surface`, `edges_on_its_surface`).
 
-`f64`, ε 1e-9, against main `b077d375014`:
+`f64`, at ε 1e-9 and 1.37e-12, against main `aff0984fb62`, which refuses each:
 - the two bodies this row was opened for are `Embedded` in every op
   (`sweep::all a_corner_of_two_section_splines_is_embedded`, one op of each);
-- the box less the donut, above, is `Embedded` after 323 splits, where main
-  refuses after 1,397.
+- the box less the donut, above, is `Embedded` after 122 splits at 1e-9, where
+  main refuses after 543;
+- the box with `y` from −12 is `Embedded` too, `∩` the donut after 124 splits and
+  less it after 121, where main refuses after 617 and 674.
 
-**Left, and why this stays open**: the box with `y` from −12, both `∩` the donut
-and less it. The pair at the edge named above is parted. Each body now refuses
-`Departure` at a **vertex shared alone**, `22v1`: faces `4v3` and `6v1` after 246
-splits, `5v3` and `11v1` after 283. Main refuses both too, at the edges `28v1` and
-`29v1`, after 442 and 517. That is another reading's, and which corner is
-unread there was not traced. The draft was not asked again.
+**Left, and why this stays open**: the draft above, which the user meets, was not
+asked again. If `topo::draft_faces` answers it now, this closes.

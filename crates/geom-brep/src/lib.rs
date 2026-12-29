@@ -200,15 +200,18 @@ pub use carrier_pose::{
     carrier_pose, directions_parallel,
 };
 pub use certify::{
-    ArmCells, ArmReader, CERT_SAMPLES, CertCheck, Certificate, CertifyError, DraftedIntersection,
-    EdgeCurve, EdgeCurveSpec, ForwardReading, IntersectionDraft, Kept, NurbsLane, NurbsLaneOf,
-    RowRefusal, SideCurve, SpanTurn, SplineFoot, SplineFootAt, SplineFootOf, StatedImage,
-    StatedSpan, StraightEdge, WindingReading, WindowReader, certify_side_row, chart_side_curve,
-    is_side_row, line_through, sample_param, schedule_param, side_row,
+    ArmCells, ArmReader, BendReader, CERT_SAMPLES, CertCheck, Certificate, CertifyError,
+    DraftedIntersection, EdgeCurve, EdgeCurveSpec, ForwardReading, IntersectionDraft, Kept,
+    NurbsLane, NurbsLaneOf, RowRefusal, SideCurve, SpanTurn, SplineFoot, SplineFootAt,
+    SplineFootOf, StatedImage, StatedSpan, StraightEdge, WindingReading, WindowReader,
+    certify_side_row, chart_side_curve, is_side_row, line_through, sample_param, schedule_param,
+    side_row,
 };
 pub use certify::{CertifyRead, IntervalSpan, SharedRowRead, StoredRootRead};
 pub use chart_cover::repeated::{ChartOver, chart_over};
-pub use chart_cover::{MEASURED_PARTS, by_lap, eval_in_cover, placed_on_net};
+pub use chart_cover::{
+    MEASURED_PARTS, by_lap, copy_beside, eval_at_in_cover, eval_in_cover, lap_of, placed_on_net,
+};
 pub use chart_singularity::ChartSingularityRead;
 pub use coaxial_cones::CoaxialConesRead;
 pub use conic_bend::ConicBendRead;
@@ -248,7 +251,7 @@ pub use dihedral::{
 pub use dihedral_side::{
     ChartPointRefusal, CreaseReading, EdgeHalf, EdgeWalk, FaceSide, SideEscalation, SideFace,
     SideRole, chart_normal_at, chart_normal_beside, chart_point_normal, chart_point_normal_at,
-    dihedral_side, interior_crease_at, regular_jet,
+    dihedral_side, interior_crease_at, one_smooth_line, regular_jet,
 };
 pub use dihedral_side::{SideRead, WedgeChartRead};
 pub use edge_nurbs::NurbsTransversality;
@@ -350,7 +353,7 @@ pub use offset_fit::{CertifiedOffset, approx_offset_surface, approx_offset_surfa
 pub use offset_fit_lane::{
     HeldOffsetCertificate, OFFSET_FIT_DOOR_HOLDERS, OffsetFitLane, OffsetFitLaneOf, ScalarList,
 };
-pub use offset_meters::{CellResolution, ChartArmCells, ChartArmRefusal};
+pub use offset_meters::{BesideLine, CellResolution, ChartArmCells, ChartArmRefusal, LineSides};
 pub use outline_apart::OutlineRead;
 pub use pair_section::{
     ApexContact, ArcPlace, AxisPose, CarriedComponent, CarriedSection, CarryError, CarryMargin,
@@ -426,7 +429,7 @@ pub use reach::{
 };
 pub use recorded::{DecidedBy, Recorded};
 pub use row_contact::{
-    RowContact, analytic_row_contact, analytic_shared_row, row_reaches_a_singularity,
+    RowContact, analytic_row_contact, analytic_row_images, analytic_shared_row, row_on_its_walls,
 };
 pub use section_circle::SectionCircleRead;
 pub use sector_shape::SectorRead;

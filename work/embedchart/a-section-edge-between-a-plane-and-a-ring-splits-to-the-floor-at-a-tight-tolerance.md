@@ -2,8 +2,9 @@
 id: a-section-edge-between-a-plane-and-a-ring-splits-to-the-floor-at-a-tight-tolerance
 kind: issue
 title: At ε 1.37e-12 valid bodies whose section edges are fitted splines on a torus split to the depth floor or refuse at the first cells, though they are embedded at 1e-9
-status: open
+status: closed
 opened: 2026-12-24
+closed: 2026-12-28
 priority: P2
 ---
 
@@ -39,7 +40,11 @@ lines), and a pair split to the floor. A fitted section has many more, shorter
 knot spans at the tight ε, so a reading that walks a fixed number of pieces, or
 evaluates the net at a parameter, may stop there first. That is a guess.
 
-## Pinned
+## Closed (2026-12-28)
 
+Every body above is `Embedded` at ε 1.37e-12 on PR 10438 with main
+`aff0984fb62`, in between 398 and 2,105 splits, and main alone still refuses
+each. What changed between is main's: PR 11224 fits a section in far fewer
+spans, among others. Which of them freed which body was not looked for.
 `sweep::all a_corner_of_two_section_splines_is_embedded::a_drum_with_a_ring_about_its_axis_across_its_rim`
-holds one refused pair at an ε below 1e-11 and none above.
+asserts every pair of its plane and ring faces `Embedded` at each tolerance.
