@@ -77,6 +77,8 @@ pub(crate) fn read<T: geom_brep::ScalarLanes>(
     let mut least: Option<T::Value> = None;
     let mut unread = false;
     for edge in body.edge_views() {
+        // question-mark: not-a-search — every edge has to be held, so one whose
+        // bound ran out leaves the body unanswered whatever the others are.
         match edge_reading(body, edge.key(), over, band)
             .map_err(|out| (EntityId::Edge(edge.key()), out))?
         {
@@ -100,11 +102,13 @@ pub(crate) fn read<T: geom_brep::ScalarLanes>(
                 let Some((cells, patches, trim)) = cells else {
                     return Ok(Reading::Unread);
                 };
+                // question-mark: not-a-search — a face with no trim places nothing.
                 let place = |at| match trim.as_ref()?.place(&patches, at, band) {
                     Side::In => Some(true),
                     Side::Out => Some(false),
                     Side::Near(_) => None,
                 };
+                // question-mark: not-a-search — every face has to be held, as an edge.
                 lowest(cells, (over.values(), least), place, (CELLS, band))
                     .map_err(|out| (EntityId::Face(face.key()), out))?
             }

@@ -254,6 +254,8 @@ pub(super) fn on_one_side<T: geom_brep::ScalarLanes>(
             continue;
         }
         let clear = |face| reach_clears_on(body, face, plane, side, band);
+        // question-mark: not-a-search — a bound that ran out refuses the split,
+        // which must not go on as for a body shown on both sides.
         let reading = read(body, (plane.origin, plane.normal), side, clear, band)
             .map_err(|(at, out)| SplitReduceError::SideSpent { at, out })?;
         if matches!(reading, Reading::Held(_)) {
