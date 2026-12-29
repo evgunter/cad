@@ -745,3 +745,5 @@ bore's radius, and asked for a body. PR 12083's last list has not been started.
 08:55Z. PR 12163 (`canal/far-parts`) is ready at c299c16d7ef and frozen. Letter H, tier dual, a
 concurrent pair: it argues from geometry that some fillets need no check, and a wrong
 argument lets a body through that meets itself. The draw follows.
+
+08:56Z. PR 12163's two reviews are under way, on c299c16d7ef.
