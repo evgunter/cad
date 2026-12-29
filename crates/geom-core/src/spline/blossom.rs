@@ -154,16 +154,19 @@ impl<const N: usize> SpanChannels<'_, N> {
         span_restrict_rows(self.span, self.rows, ends)
     }
 
-    /// [`SpanRow::restrict_derivative`] of each channel, bit for bit.
+    /// [`SpanRow::restrict`] and [`SpanRow::restrict_derivative`] of each
+    /// channel, bit for bit, both on the one table of ratios.
     ///
     /// # Errors
     ///
-    /// As [`SpanRow::restrict_derivative`].
-    pub fn restrict_derivative(
+    /// As [`SpanRow::restrict`].
+    #[allow(clippy::type_complexity)]
+    pub fn restrict_with_derivative(
         self,
         ends: (Interval, Interval),
-    ) -> Result<[Vec<Interval>; N], BlossomError> {
-        span_restrict_derivative_rows(self.span, self.rows, ends)
+    ) -> Result<([Vec<Interval>; N], [Vec<Interval>; N]), BlossomError> {
+        let cut = SpanCut::of(self.span, ends)?;
+        Ok((cut.rows(self.rows), cut.derivatives(self.rows)))
     }
 }
 
@@ -603,25 +606,78 @@ fn span_restrict(
 fn span_restrict_rows<const N: usize>(
     span: Span<'_>,
     rows: [&[Interval]; N],
-    (a, b): (Interval, Interval),
+    ends: (Interval, Interval),
 ) -> Result<[Vec<Interval>; N], BlossomError> {
-    let p = span.degree();
-    let (closure, ratio) = span_ratio(span);
-    let (a, b) = (admit(a, 0, closure)?, admit(b, p - 1, closure)?);
-    let whole = whole_bezier_span(span, (a, b));
-    let kept = |row: &[Interval]| whole && row.iter().all(|c| c.is_certified());
-    if rows.iter().all(|row| kept(row)) {
-        return Ok(rows.map(<[Interval]>::to_vec));
+    Ok(SpanCut::of(span, ends)?.rows(rows))
+}
+
+/// **A span's cut to a range**: the range's two ends, and what every row cut
+/// there reads of them and of the knots, formed when a row first asks.
+struct SpanCut<'a> {
+    span: Span<'a>,
+    ends: (Interval, Interval),
+    /// The levels' ratios at each end.
+    ratios: core::cell::OnceCell<[LevelRatios<Interval>; 2]>,
+}
+
+impl<'a> SpanCut<'a> {
+    fn of(span: Span<'a>, (a, b): (Interval, Interval)) -> Result<Self, BlossomError> {
+        let (closure, _) = span_ratio(span);
+        let last = span.degree().saturating_sub(1);
+        Ok(Self {
+            span,
+            ends: (admit(a, 0, closure)?, admit(b, last, closure)?),
+            ratios: core::cell::OnceCell::new(),
+        })
     }
-    let ratios = |u: Interval| LevelRatios::of(p, |j, r| ratio(j, r, u));
-    let (at_a, at_b) = (ratios(a), ratios(b));
-    Ok(rows.map(|row| {
-        if kept(row) {
-            row.to_vec()
-        } else {
+
+    fn ratios(&self) -> &[LevelRatios<Interval>; 2] {
+        self.ratios.get_or_init(|| {
+            let (_, ratio) = span_ratio(self.span);
+            [self.ends.0, self.ends.1]
+                .map(|u| LevelRatios::of(self.span.degree(), |j, r| ratio(j, r, u)))
+        })
+    }
+
+    /// Each row on the range.
+    fn rows<const N: usize>(&self, rows: [&[Interval]; N]) -> [Vec<Interval>; N] {
+        let whole = whole_bezier_span(self.span, self.ends);
+        rows.map(|row| {
+            if whole && row.iter().all(|c| c.is_certified()) {
+                return row.to_vec();
+            }
+            let [at_a, at_b] = self.ratios();
             pyramid(row, |j, r| at_a.at(j, r), |j, r| at_b.at(j, r))
+        })
+    }
+
+    /// Each row's derivative on the range.
+    fn derivatives<const N: usize>(&self, rows: [&[Interval]; N]) -> [Vec<Interval>; N] {
+        let p = self.span.degree();
+        if p == 0 {
+            return rows.map(|_| vec![Interval::point(0.0)]);
         }
-    }))
+        let ((lo, hi), ratio) = span_ratio(self.span);
+        let (lo, hi) = (Interval::point(lo), Interval::point(hi));
+        // The first level alone is taken at the span's own knots.
+        let first = |x: Interval| (1..=p).map(|j| ratio(j, 1, x)).collect::<Vec<_>>();
+        let (at_lo, at_hi) = (first(lo), first(hi));
+        let [at_a, at_b] = self.ratios();
+        #[allow(clippy::cast_precision_loss)]
+        let scale = Interval::point(p as f64) / (hi - lo);
+        rows.map(|row| {
+            let at = |first: &[Interval]| {
+                let mut d = row.to_vec();
+                level(&mut d, 1, &|j, _| first[j - 1]);
+                pyramid_after(&d, 1, &|j, r| at_a.at(j, r), &|j, r| at_b.at(j, r))
+            };
+            at(&at_hi)
+                .into_iter()
+                .zip(at(&at_lo))
+                .map(|(top, bottom)| (top - bottom) * scale)
+                .collect()
+        })
+    }
 }
 
 /// Whether `(a, b)` restricts a Bézier segment to its own whole span:
@@ -700,44 +756,8 @@ fn span_restrict_derivative(
     row: &[Interval],
     ends: (Interval, Interval),
 ) -> Result<Vec<Interval>, BlossomError> {
-    let [row] = span_restrict_derivative_rows(span, [row], ends)?;
+    let [row] = SpanCut::of(span, ends)?.derivatives([row]);
     Ok(row)
-}
-
-/// [`span_restrict_derivative`] of `N` rows of one span at one pair of ends,
-/// on one table of ratios an end, as [`span_restrict_rows`]: each row is the
-/// one it gives alone, bit for bit.
-fn span_restrict_derivative_rows<const N: usize>(
-    span: Span<'_>,
-    rows: [&[Interval]; N],
-    (a, b): (Interval, Interval),
-) -> Result<[Vec<Interval>; N], BlossomError> {
-    let p = span.degree();
-    if p == 0 {
-        return Ok(rows.map(|_| vec![Interval::point(0.0)]));
-    }
-    let (closure, ratio) = span_ratio(span);
-    let (a, b) = (admit(a, 0, closure)?, admit(b, p - 1, closure)?);
-    let ratios = |u: Interval| LevelRatios::of(p, |j, r| ratio(j, r, u));
-    let (at_a, at_b) = (ratios(a), ratios(b));
-    let (lo, hi) = (Interval::point(closure.0), Interval::point(closure.1));
-    // The first level alone is taken at the span's own knots.
-    let first = |x: Interval| (1..=p).map(|j| ratio(j, 1, x)).collect::<Vec<_>>();
-    let (at_lo, at_hi) = (first(lo), first(hi));
-    #[allow(clippy::cast_precision_loss)]
-    let scale = Interval::point(p as f64) / (hi - lo);
-    Ok(rows.map(|row| {
-        let at = |first: &[Interval]| {
-            let mut d = row.to_vec();
-            level(&mut d, 1, &|j, _| first[j - 1]);
-            pyramid_after(&d, 1, &|j, r| at_a.at(j, r), &|j, r| at_b.at(j, r))
-        };
-        at(&at_hi)
-            .into_iter()
-            .zip(at(&at_lo))
-            .map(|(top, bottom)| (top - bottom) * scale)
-            .collect()
-    }))
 }
 
 impl Span<'_> {
@@ -840,7 +860,13 @@ mod tests {
                         .map(|(t, b)| (t - b) * scale)
                         .collect()
                 };
-                let derived = together.restrict_derivative(ends).unwrap().map(said);
+                let (own, derived) = together.restrict_with_derivative(ends).unwrap();
+                let derived = derived.map(said);
+                assert_eq!(
+                    own.map(said),
+                    together.restrict(ends).unwrap().map(said),
+                    "the channels beside their derivatives over {a}..{b}"
+                );
                 assert_eq!(
                     derived,
                     refs.map(|row| said(afresh(row))),
@@ -854,7 +880,7 @@ mod tests {
             }
             let off = (Interval::point(0.8), Interval::point(0.9));
             assert!(together.restrict(off).is_err());
-            assert!(together.restrict_derivative(off).is_err());
+            assert!(together.restrict_with_derivative(off).is_err());
             assert!(span.with_channels([refs[0], &refs[1][1..]]).is_none());
         }
     }

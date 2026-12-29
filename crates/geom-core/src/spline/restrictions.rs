@@ -6,11 +6,12 @@
 //! them. Each channel costs a pyramid, so a reader that must not take one
 //! twice is pinned by the count and not by a clock.
 //!
-//! It is not every restriction: a caller of `SpanRow::restrict`,
-//! `SpanChannels::restrict` or `CoeffWindow::restrict` itself (`geom`'s
-//! `NurbsCurve3::span_enclosure`, `geom-brep`'s `ssi`) and
-//! `split_restrict` are not counted, so a count of nothing says only that
-//! this door was not entered.
+//! It is not every restriction. What is cut through `SpanRow`, `SpanChannels`
+//! or `CoeffWindow` itself is not counted, a derivative's cut
+//! (`restrict_derivative`, `restrict_with_derivative`) included: `geom`'s
+//! `NurbsCurve3::span_enclosure` and `span_deriv`, and `geom-brep`'s `ssi`.
+//! Nor is `split_restrict`. So a count of nothing says only that this door was
+//! not entered.
 
 use std::cell::Cell;
 

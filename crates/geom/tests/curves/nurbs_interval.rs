@@ -479,7 +479,8 @@ fn a_memoised_edge_reads_a_whole_span_of_a_long_range_once() {
     use geom_core::spline::SpanLocate as _;
     let plain = nurbs_circle().included::<geom_core::Interval>();
     let memo = plain.with_span_memo();
-    let bits = |cs: [Interval; 3]| cs.map(|c| [c.lo().to_bits(), c.hi().to_bits()]);
+    let bits =
+        |cs: [Interval; 3]| cs.map(|c| (c.lo().to_bits(), c.hi().to_bits(), c.is_certified()));
     let boxed = |edge: &NurbsCurve3<Interval>, (lo, hi)| {
         let p = edge.span_enclosure(lo, hi).expect("inside the domain");
         [p.x, p.y, p.z]

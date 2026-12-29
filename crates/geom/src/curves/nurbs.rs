@@ -177,8 +177,8 @@ use geom_core::lift::{HeldBrackets, HoldsBrackets};
 use geom_core::spline::ProjectiveScalar;
 use geom_core::spline::algebra::certainly_positive;
 use geom_core::spline::{
-    self, KnotAlgebraError, KnotSpan, KnotVector, Knots, Span, SpanLocate, SplineError, Weights,
-    derivative_net,
+    self, KnotAlgebraError, KnotSpan, KnotVector, Knots, Span, SpanChannels, SpanLocate,
+    SplineError, Weights, derivative_net,
 };
 use geom_core::{Interval, Point2, Point3, Real, Vec2, Vec3};
 use std::collections::BTreeMap;
@@ -2640,6 +2640,11 @@ impl NurbsCurve3<Interval> {
     /// read and served from then on, to this value and its
     /// clones, keyed by the range's exact bits.
     ///
+    /// **It also keeps what nobody asked for by name**: a knot span that lies
+    /// whole in a longer range is kept under its own two knots, once for its
+    /// enclosure and once for its derivative, so a table holds at most an
+    /// entry a span beside the ranges asked.
+    ///
     /// **What the caller owes**, as [`crate::NurbsSurface::with_rect_memo`]:
     /// the memo is never trimmed, so call this only on an edge owned by
     /// one question and dropped with it. Nothing here enforces that.
@@ -2651,8 +2656,8 @@ impl NurbsCurve3<Interval> {
         }
     }
 
-    /// How many readings the memo holds, or `None` where this edge keeps
-    /// none ([`Self::with_span_memo`]).
+    /// How many readings the memo holds, its whole spans' among them, or
+    /// `None` where this edge keeps none ([`Self::with_span_memo`]).
     pub fn memo_entries(&self) -> Option<usize> {
         self.spans
             .as_deref()
@@ -2703,13 +2708,6 @@ impl NurbsCurve3<Interval> {
     }
 
     fn read_span_enclosure(&self, lo: f64, hi: f64) -> Option<Point3<Interval>> {
-        let hull = |a: Point3<Interval>, b: Point3<Interval>| {
-            Point3::new(
-                a.x.enclosure_hull(b.x),
-                a.y.enclosure_hull(b.y),
-                a.z.enclosure_hull(b.z),
-            )
-        };
         self.over_spans(
             (lo, hi),
             |m| &m.enclosures,
@@ -2717,9 +2715,9 @@ impl NurbsCurve3<Interval> {
                 let net = piece.net(Point3::origin())?;
                 net.into_iter()
                     .map(|[x, y, z, w]| Point3::new(x / w, y / w, z / w))
-                    .reduce(hull)
+                    .reduce(Self::hull_point)
             },
-            hull,
+            Self::hull_point,
         )
     }
 
@@ -2762,15 +2760,10 @@ impl NurbsCurve3<Interval> {
                 let (a, b) = piece.over;
                 let m = geom_core::mid_param(a, b);
                 let about = net::cell_origin(self.eval(Interval::from_bounds(m, m)))?;
-                net::rational_slope(fold(piece.net(about)?)?, fold(piece.slope(about)?)?)
+                let (net, slope) = piece.net_and_slope(about)?;
+                net::rational_slope(fold(net)?, fold(slope)?)
             },
-            |a, b| {
-                Vec3::new(
-                    a.x.enclosure_hull(b.x),
-                    a.y.enclosure_hull(b.y),
-                    a.z.enclosure_hull(b.z),
-                )
-            },
+            Self::hull_vector,
         )
     }
 
@@ -2843,44 +2836,60 @@ impl SpanPiece<'_> {
     /// The piece's net about `origin`, every weight certified positive;
     /// `None` where one is not.
     fn net(&self, origin: Point3<f64>) -> Option<Vec<[Interval; 4]>> {
-        let net = self.cut(origin, |rows, over| rows.restrict(over))?;
-        net.iter()
-            .all(|h| certainly_positive(&[h[3]]))
-            .then_some(net)
+        let rows = self.rows(origin);
+        let channels = self.channels(&rows)?;
+        weighed(points(channels.restrict(self.ends()).ok()?))
     }
 
-    /// Its derivative's
-    /// ([`geom_core::spline::SpanRow::restrict_derivative`]).
-    fn slope(&self, origin: Point3<f64>) -> Option<Vec<[Interval; 4]>> {
-        self.cut(origin, |rows, over| rows.restrict_derivative(over))
-    }
-
-    /// The span's net about `origin`, its four channels cut to the piece's
-    /// range by `to`.
+    /// [`Self::net`], and its derivative's
+    /// ([`geom_core::spline::SpanChannels::restrict_with_derivative`]).
     #[allow(clippy::type_complexity)]
-    fn cut(
+    fn net_and_slope(
         &self,
         origin: Point3<f64>,
-        to: fn(
-            geom_core::spline::SpanChannels<'_, 4>,
-            (Interval, Interval),
-        ) -> Result<[Vec<Interval>; 4], geom_core::spline::BlossomError>,
-    ) -> Option<Vec<[Interval; 4]>> {
-        let at = |x: f64| Interval::from_bounds(x, x);
-        let first = self.window.first_control();
-        let net: Vec<[Interval; 4]> = (first..=first + self.window.degree())
-            .map(|i| {
-                let (weight, control) = (self.curve.held_weights()[i], self.curve.control()[i]);
-                net::homogeneous_about(weight, control, origin)
-            })
-            .collect();
-        let rows: [Vec<Interval>; 4] = core::array::from_fn(|c| net.iter().map(|h| h[c]).collect());
-        let rows = rows.each_ref().map(Vec::as_slice);
-        let ends = (at(self.over.0), at(self.over.1));
-        let [x, y, z, w] = to(self.window.span().with_channels(rows)?, ends).ok()?;
-        let xyz = x.into_iter().zip(y).zip(z);
-        Some(xyz.zip(w).map(|(((x, y), z), w)| [x, y, z, w]).collect())
+    ) -> Option<(Vec<[Interval; 4]>, Vec<[Interval; 4]>)> {
+        let rows = self.rows(origin);
+        let channels = self.channels(&rows)?;
+        let (net, slope) = channels.restrict_with_derivative(self.ends()).ok()?;
+        Some((weighed(points(net))?, points(slope)))
     }
+
+    /// The whole span's net about `origin`, channel by channel.
+    fn rows(&self, origin: Point3<f64>) -> [Vec<Interval>; 4] {
+        let mut rows = [const { Vec::new() }; 4];
+        for i in self.window.window() {
+            let (weight, control) = (self.curve.held_weights()[i], self.curve.control()[i]);
+            for (row, x) in rows
+                .iter_mut()
+                .zip(net::homogeneous_about(weight, control, origin))
+            {
+                row.push(x);
+            }
+        }
+        rows
+    }
+
+    fn channels<'r>(&'r self, rows: &'r [Vec<Interval>; 4]) -> Option<SpanChannels<'r, 4>> {
+        (self.window.span()).with_channels(rows.each_ref().map(Vec::as_slice))
+    }
+
+    fn ends(&self) -> (Interval, Interval) {
+        let at = |x: f64| Interval::from_bounds(x, x);
+        (at(self.over.0), at(self.over.1))
+    }
+}
+
+/// A net's points of its four channels.
+fn points([x, y, z, w]: [Vec<Interval>; 4]) -> Vec<[Interval; 4]> {
+    let xyz = x.into_iter().zip(y).zip(z);
+    xyz.zip(w).map(|(((x, y), z), w)| [x, y, z, w]).collect()
+}
+
+/// `net` where every weight of it is certified positive.
+fn weighed(net: Vec<[Interval; 4]>) -> Option<Vec<[Interval; 4]>> {
+    net.iter()
+        .all(|h| certainly_positive(&[h[3]]))
+        .then_some(net)
 }
 
 /// **A curve's first three derivatives over any parameter range**, each
