@@ -11,8 +11,8 @@ cost: M
 A boolean divides a **planar** face of its result where the face's boundary comes to one
 point twice with the face on both sides (`crates/topo/src/boolean/cut_apart.rs`, `next`
 skips a face with no plane). The same shape on a cylinder's wall, a cone, a sphere or a
-spline is left as the join made it: one face of two regions, or a hole that touches the
-outline at a point.
+spline is left as the join made it: one face of two regions. (A hole that touches the
+outline at one recorded point is joined to it on any surface: `boolean/one_cycle.rs`.)
 
 `loop_crossing::cuts_apart` reads two sectors about one normal, the plane's. On a curved
 face the same reading is about the normal at the point, and the sides leave along

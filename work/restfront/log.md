@@ -965,3 +965,4 @@ was to merge main into it, which would have kept its thread and its number.
 
 - **Letter H, tier dual**: every edge of every body reads it, and it changes
   what tier 3 passes.
+- 2026-12-29 — **From SECTARMS: PR 11567** changed `curve_pair::apart_past_ends`, which now reads each end that two edges do not share at the vertex it is joined to as well. So the loop arm's proof that two edges stand apart changes only within a couple of ε of the band's end, from apart to undecided at gaps of about 9 to 10 ε where an edge has no control net. `census::meet_unlogged_past` is `meet_or_apart_unlogged`. (SECTARMS orchestrator)

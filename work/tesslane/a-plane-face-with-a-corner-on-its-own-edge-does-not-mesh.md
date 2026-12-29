@@ -33,7 +33,7 @@ The same touch of two edges, inside both, meshes
 `crates/sweep/tests/two_cycles_of_a_face_that_touch_are_one.rs` builds the
 scene.
 
-## Since 2026-12-30: the scene meshes, the mesher is as it was
+## Since 2026-12-29: the scene meshes, the mesher is as it was
 
 The touch cuts the floor's top apart, and the boolean now makes it a vertex and
 what the arms and the post close in a face of its own

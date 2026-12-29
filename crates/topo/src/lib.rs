@@ -2095,7 +2095,7 @@ pub use boolean::{
     LostParts, LostRegion, LostRegions, LostStretch, MemberFace, NaryEnd, NaryJudgement,
     NaryMember, NaryOp, NaryPlaced, NaryPlacedRun, NaryRefusal, NaryRun, NarySide, NaryStep,
     NaryTaken, NodeWhy, NullEdgePairRecord, OperandEdge, OperandKeys, OperandRecords,
-    OverlapRefusal, PairRefusalSite, PairSite, PairTaken, PairUnread, PartedRegions,
+    OverlapRefusal, PairRefusalSite, PairSite, PairTaken, PairUnread, PartedPair, PartedRegions,
     PierceRingRecord, Placed, PlacedBooleanError, PoisonedDatum, ReductionContacts, RefusedRow,
     RegionCell, RegionMeeting, RegionMeets, RestUnread, RimChord, ScrewMeets, SectionUnbuilt,
     SectorRead, SectorRung, SelfCheck, SettleError, Settler, Settling, SharedRim, SharedStarts,
