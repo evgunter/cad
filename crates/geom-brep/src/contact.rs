@@ -793,13 +793,15 @@ enum Along<T> {
     Chart {
         /// The tangent `×` the numerator of `D`.
         normal: BVec<T>,
-        /// The chart's weight on its row: `normal` over its square is the
-        /// tangent `× D`, which the chart's rate across the row is read from.
-        weight: Bern<T>,
+        /// The row's own weight, whose square divides the chart's **rate**
+        /// across the row: `normal` over that square is the tangent `× D`.
+        /// Never a distance.
+        rate_weight: Bern<T>,
         /// The row's weight times the next one's
-        /// ([`PosedRow::weight_products`]): `normal` over it is the tangent `×`
-        /// the way from the row to the next one, a distance.
-        product: Bern<T>,
+        /// ([`PosedRow::weight_products`]), which divides the **distance**
+        /// from the row to the next one: `normal` over it is the tangent `×`
+        /// the way between them. Never a rate.
+        distance_weights: Bern<T>,
         /// The chart's derivative across the row over its whole width there,
         /// in `D`s ([`PosedRow::widths`]).
         widths: T,
@@ -810,9 +812,14 @@ enum Along<T> {
 
 impl<T: Real> Along<T> {
     /// A posed chart's `normal`, turned back to its face's own chart normal
-    /// where the pose `flips` it, over the row's `weight` and its `product`
-    /// with the next one's.
-    fn chart(normal: &BVec<T>, [weight, product]: [Bern<T>; 2], widths: T, flips: bool) -> Self {
+    /// where the pose `flips` it, over the row's own weight and that
+    /// times the next one's.
+    fn chart(
+        normal: &BVec<T>,
+        [rate_weight, distance_weights]: [Bern<T>; 2],
+        widths: T,
+        flips: bool,
+    ) -> Self {
         let normal = if flips {
             normal.each_ref().map(|c| c.scaled(-T::one()))
         } else {
@@ -820,8 +827,8 @@ impl<T: Real> Along<T> {
         };
         Self::Chart {
             normal,
-            weight,
-            product,
+            rate_weight,
+            distance_weights,
             widths,
         }
     }
@@ -4782,8 +4789,10 @@ impl<T: Decide> Sides<T> {
         let whole = |normal: &Along<T>| match normal {
             Along::Plane(n) => (n.map(Bern::constant), None),
             Along::Chart {
-                normal, product, ..
-            } => (normal.clone(), Some(product.clone())),
+                normal,
+                distance_weights,
+                ..
+            } => (normal.clone(), Some(distance_weights.clone())),
         };
         let mut orders = 0;
         let mut divided = |normal: &Along<T>| {

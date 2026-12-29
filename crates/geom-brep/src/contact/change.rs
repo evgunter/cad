@@ -378,14 +378,14 @@ impl<T: Decide> Directions<T> {
             },
             Along::Chart {
                 normal,
-                weight,
+                rate_weight,
                 widths,
                 ..
             } => {
                 let normal = vec_at(normal, x);
                 NormalThere {
                     normal: normal.normalize(),
-                    run: Some(*widths * normal.norm() / along / weight.at(x).powi(2)),
+                    run: Some(*widths * normal.norm() / along / rate_weight.at(x).powi(2)),
                 }
             }
         })
