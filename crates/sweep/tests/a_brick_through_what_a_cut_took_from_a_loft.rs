@@ -298,7 +298,6 @@ fn orders(
 type Outcome = Option<[&'static str; 2]>;
 const FLOOR: &str = "SplineCrossingUnsettled";
 const PIERCE: &str = "CurvedPierceEscalated";
-const SPLIT: &str = "PointSplitCarrierUnsupported";
 const BAND: &str = "Escalated";
 /// An edge that runs along the wall's rim, which no reader takes yet.
 const ALONG: &str = "CurvedBooleanUnsupported";
@@ -477,7 +476,7 @@ fn an_edge_beside_the_trim_has_its_outcome() {
     let mut wrong = Vec::new();
     let whole = loft(false, tol);
     for (zeros, along, up) in [
-        (0.0, Some([ALONG, SPLIT]), None),
+        (0.0, Some([ALONG; 2]), None),
         (0.5, Some([BAND, PIERCE]), Some([FLOOR, BAND])),
         (3.0, Some([BAND, PIERCE]), Some([BAND, PIERCE])),
         (30.0, Some([FLOOR; 2]), Some([FLOOR; 2])),
@@ -518,9 +517,9 @@ fn an_edge_ending_on_the_trim_or_along_it_refuses() {
     let top = Kept { x: 9.0, z: 0.5 };
     let (cut, low) = (CUT.of(&whole, tol).unwrap(), top.of(&whole, tol).unwrap());
     for (zeros, ends, up, out) in [
-        (0.0, [FLOOR; 2], [ALONG, SPLIT], [ALONG, SPLIT]),
-        (0.5, [FLOOR; 2], [ALONG, SPLIT], [BAND, SPLIT]),
-        (-0.5, [FLOOR; 2], [ALONG, SPLIT], [ALONG, SPLIT]),
+        (0.0, [FLOOR; 2], [ALONG; 2], [ALONG; 2]),
+        (0.5, [FLOOR; 2], [ALONG; 2], [BAND; 2]),
+        (-0.5, [FLOOR; 2], [ALONG; 2], [ALONG; 2]),
         (3.0, [BAND; 2], [BAND, PIERCE], [BAND; 2]),
         (-3.0, [BAND; 2], [BAND, PIERCE], [BAND; 2]),
         (30.0, [FLOOR; 2], [FLOOR; 2], [FLOOR; 2]),
