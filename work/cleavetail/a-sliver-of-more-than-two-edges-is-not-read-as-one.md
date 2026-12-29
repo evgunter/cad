@@ -21,7 +21,7 @@ on one side only (a vertex the reduction or the join puts on one of
 the slit's edges and not the other), has three or more edges on that
 one segment and is not read as one. Its readers then miss it:
 
-- `join.rs` `sliver_along_a_slit`, so `resolve_roles_geometric` does
+- `join.rs` `lies_in_a_gap`, so `resolve_roles_geometric` does
   not read the sliver Out and the loop roles refuse
   `SectionLoopUndecided`;
 - `slit::merge_slivers`, so the slit's two walls are not merged across

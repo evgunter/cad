@@ -70,8 +70,8 @@
 //!
 //! *Not yet*: a face that leaves the other boundary tangent to it
 //! (`work/nearcopy/a-shell-that-leaves-the-other-boundary-tangent-to-it-refuses-coincident-shell.md`),
-//! or a spline face, whose normal no point of its edge gives
-//! (`work/cleavetail/the-uncut-shell-witness-reads-no-curved-face-interior.md`).
+//! or a spline face of the shell's own, whose normal no point of its edge
+//! gives here (`work/cleavetail/the-uncut-shell-witness-reads-no-curved-face-interior.md`).
 //!
 //! When no witness decides, the first face a witness could not be read
 //! against is the refusal, as a ray walk ranks the limit that blocked a
