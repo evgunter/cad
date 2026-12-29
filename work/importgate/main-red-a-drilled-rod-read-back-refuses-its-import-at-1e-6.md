@@ -29,3 +29,10 @@ pull request's gate does not show them.
 The two refusals are the ones that
 `work/importgate/an-edges-section-is-cut-at-the-edges-own-end-and-refuses-at-some-bands.md`
 describes. Either that is cured, or the rows stand down at 1e-6 and name it.
+
+## 2026-12-29: one of the three is red at 1e-9 as well
+
+`a_corner_nearer_the_far_side` passes at 1e-9 at 0395ab8a0e8 and refuses at
+2db5e2c2fe7, the merge of PR 11224: edge #172, whether the march has gone past
+the edge's own end is undecided, margin -8.84e-9. The other two rows still
+pass at 1e-9.
