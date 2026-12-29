@@ -42,3 +42,16 @@ pose, and says what has to be answered before it goes:
 
 Both operations build the two parts at their volumes, at the five cuts and
 the three ε, with a row.
+
+## An exact oval refuses too, and one order builds where the other does not
+
+Half of that torus, cut at `x = 0.5`, through the hole, has two spiric edges.
+On main at `9629744c120`, ε 1e-9, a block on the half's own side of that plane,
+flush with it and round one oval (`0.5 ≤ x ≤ 1.3`, `|y| ≤ 3`, `0 ≤ z ≤ 5`):
+
+- the half less the block, and the common part, build at the right volumes;
+- the block united with the half builds, and **the half united with the block
+  refuses**, `GermFrame`, as the block less the half does.
+
+A block on the far side of the plane refuses in both orders, which is
+`work/sectarms/a-half-torus-standing-on-a-block-refuses-its-union.md`.
