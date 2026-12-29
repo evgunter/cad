@@ -835,6 +835,7 @@ impl<T: Real, S> PairSection<T, S> {
 /// `None` for no parts.
 fn joined<T: Real>(parts: Vec<geom_brep::Reach<T>>) -> Option<geom_brep::Reach<T>> {
     use geom_brep::Reach;
+    let parts: Vec<_> = parts.into_iter().take(1).collect();
     let covers: Option<Vec<_>> = parts
         .iter()
         .map(|part| match part {
