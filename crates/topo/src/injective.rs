@@ -412,18 +412,22 @@
 //!
 //! A plane concedes the band on a shared edge it holds only to the band
 //! ([`Banded`]): a second shared line whose direction's enclosure may
-//! be, and is not shown to be, the one the plane is built along, and a
+//! be, and is not shown to be, the one the plane is built along, a
 //! spline edge the plane was chosen near, whose control points are one
 //! plane only to rounding (a meridian turned off the axes, or a body
-//! moved). No membership is read there. `ψ` over a side on it, a corner
+//! moved), and a straight one, whose control points are on one line only as
+//! stored ([`straight_net`]). No membership is read there. `ψ` over a side on it, a corner
 //! point on it, or the regular side of a corner beside a pole, is read
 //! by its value, a distance, and decided zero at the band, as the
 //! carrier arm reads every zero side ([`sign_on`]): so beside that side
 //! the sign proved is the departure's. The concession is relative to the
 //! carrier arm's: there one face is the separator, and a point within
 //! `zero` of it goes unread; here the edge may lie up to `zero` off the
-//! plane on either face's side, so the two faces may meet unread within
-//! up to `2·zero` over the sum of the sines they leave the plane at.
+//! plane on either face's side, and how far the two sides lie past each other,
+//! with each face's dip, is one sum within `zero` ([`read_apart`]): so the two
+//! faces may meet unread within up to `zero` over the sum of the sines they
+//! leave the plane at. That is the plane's sum: a graph over the same edge
+//! takes a side that is the edge by membership and reads no distance.
 //!
 //! The second-order arm reads the zero on the separator, or the two tied
 //! curves meeting, to the band ([`curving`], [`tied_parted`] with
@@ -16549,7 +16553,7 @@ enum As {
     /// The curve and its next edge, one run ([`Reading::Run`]).
     Run(StraightRun),
     /// The curve, over this column axis alone ([`across_the_line`],
-    /// [`halves_part`]).
+    /// [`across_the_columns`], [`halves_part`]).
     Over(Axis),
     /// The curve run on past a vertex the pair shares alone, its straight
     /// other edge decided strictly on the face's side ([`rim_read_on`]).
@@ -27647,7 +27651,8 @@ struct On {
 /// that of the line the plane is built through ([`line_alike`]), where
 /// the members need not be parallel; a spline edge the plane was chosen
 /// near ([`spline_plane`]), whose control points are one plane only to
-/// rounding, if at all; and their ends. Membership proves nothing on
+/// rounding, if at all; a straight spline, whose control points are on one line
+/// only as stored ([`straight_net`]); and their ends. Membership proves nothing on
 /// them, so [`sign_on`] reads `ψ` over a side ([`Zero::Side`]) or a
 /// corner point ([`Zero::Point`]) on them by its value, a distance
 /// ([`side_on`]), as the carrier arm does, and a corner of a regular side
@@ -28926,9 +28931,7 @@ fn tangent_side<'a>(
             },
             ..t
         })
-        .find(|t| {
-            held_to_facts(of, sep, n, t, (conceded, band))
-        })
+        .find(|t| held_to_facts(of, sep, n, t, (conceded, band)))
         .map(|t| t.side)
 }
 
@@ -30117,7 +30120,9 @@ fn implicit_of(piece: &Piece<'_>, band: Band) -> Option<Implicit> {
 /// to 5, and the first of them 1 as well, of a face presented another way:
 /// - a corner at a vertex shared alone in pieces, before the faces are read
 ///   as stuck there ([`cut_apart`]);
-/// - a corner's curve over its other axis ([`across_the_line`]);
+/// - a corner's curve over its other axis ([`across_the_line`]), and a curve
+///   alone whose region outgrows the cell over the first
+///   ([`across_the_columns`]);
 /// - a piece whose zero is a shared vertex alone, parted there
 ///   ([`parted_at_its_vertex`]), and a face at a notch in two pieces
 ///   ([`notch_apart`]);
@@ -34117,13 +34122,17 @@ fn planes_through(
         let q0 = pmid(anchor(x, near)?);
         Some((heading(px, q0)?, heading(py, q0)?))
     };
+    // The bisector of the two faces about a line that runs along `d`.
+    let across = |d: Vec3<f64>| {
+        let (hx, hy) = headings()?;
+        Some(lift(bisector(hx, hy, d)?))
+    };
     // A straight spline is in many planes: the one across the faces, as
     // through a line edge.
     let straight = |r: &Rim| match r.over()? {
         (Curve3::Nurbs(net), _) => {
             let (q, d) = straight_net(net)?;
-            let (hx, hy) = headings()?;
-            Some((q, lift(bisector(hx, hy, d)?), None))
+            Some((q, across(d)?, None))
         }
         _ => None,
     };
@@ -34203,10 +34212,7 @@ fn planes_through(
         // its part along the line, at a point of the line
         // ([`anchored::Anchored::through`]).
         let about = |r: &Rim| {
-            let plane = anchored::Anchored::through(r, |d| {
-                let (hx, hy) = headings()?;
-                Some(lift(bisector(hx, hy, unit(vmid(d))?)?))
-            })?;
+            let plane = anchored::Anchored::through(r, |d| across(unit(vmid(d))?))?;
             Some((plane, through(&[r])))
         };
         let lines = lines?;
@@ -34514,8 +34520,11 @@ fn sphere_height(
 const PLANE_LEAN: f64 = 1e-9;
 
 /// **The line a spline's control points are on**: the first as stored, and
-/// the unit run to the farthest from it. `None` where one of them is off that
-/// line as far as `f64` tells, where [`spline_plane`] chooses a plane.
+/// the unit run to the farthest from it. `None` where [`spline_plane`] chooses a
+/// plane, which it does wherever some two runs' cross product is not zero as
+/// computed: a middle point off the line by a rounding, 4e-16 m, gets a plane
+/// chosen from that rounding, which is no plane across the faces and may part
+/// nothing. *Not yet*: such a net is straight to the band and is not read as so.
 ///
 /// It chooses a direction and decides nothing, as [`spline_plane`]'s does.
 fn straight_net(net: &geom::NurbsCurve3<Interval>) -> Option<(Point3<Interval>, Vec3<f64>)> {
@@ -47572,8 +47581,7 @@ mod presentation_rows {
     fn the_angle_a_kept_tie_admits_is_read_as_depth() {
         let past = band().escalate();
         let bend = 2.0 * 1.105 * past;
-        let read =
-            |angle: f64| bent(iv0(angle), iv0(bend), Sign::Positive, band()).is_some();
+        let read = |angle: f64| bent(iv0(angle), iv0(bend), Sign::Positive, band()).is_some();
         for way in [1.0, -1.0] {
             assert!(!read(way * 0.99 * past), "just under the escalation");
             assert!(read(way * 0.6 * past), "at six tenths of it");
@@ -91866,7 +91874,7 @@ mod tied_rows {
                 &s,
                 (0.0, 1.0),
                 (0.0, 1.0),
-                Zero::Point(Side::XLo, Side::YLo, key(1)),
+                Zero::Point(Side::XLo, Side::YLo, CornerAt::built_at(key(1))),
             );
             let psi = Psi::Carrier(Implicit::Plane {
                 o: p3(0.0, 0.0, past * zero),
