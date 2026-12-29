@@ -2,9 +2,10 @@
 id: a-junction-with-a-spline-wall-is-left-out-of-the-crossings-pass-unshown
 kind: issue
 title: A junction of a spline wall on a circle is left out of the crossings pass, with nothing shown of where the two walls cross farther on
-status: open
+status: closed
 opened: 2026-12-29
 priority: P2
+closed: 2026-12-29
 cost: M
 ---
 
@@ -47,9 +48,24 @@ rim smoothly and come back through the other wall in a closed curve inside both.
 Such a pair is glued where its rim routes a seam, as a junction whose edges are
 convex was before PR 12142, and one that shares only points of the rim since.
 
-## Owed
+## Tried, and closed (2026-12-29)
 
-A pose: a cylinder and a loft that leaves its end smoothly and bulges back
-through it. If it shows a wrong body this is P0. The cure to try first: a
-junction with a spline wall is left out only where the two are shown to meet at
-the rim alone, and refuses otherwise. Count the unions that would lose.
+**The pose.** A straight of radius 0.25, and a round tube lofted on from its end:
+it leaves the rim smoothly (the station after it solved for, slopes under 1e-15),
+goes up and over, and comes back down beside the straight, 13 mm into its side in
+one closed patch. The wall inside the bend holds a quarter of the rim and the
+patch, so the pair is one cylinder face and one spline face. At 1e-9, before the
+change below, the union refuses in both orders on the wedge at the rim
+(`WedgeRead::Arm`), and the common part on the pair's section
+(`GermSectionUnbuilt`). One less the other was not read to its end.
+
+**Why it was not glued.** A spline wall's rim is read as a seam only where one
+circle edge of its face goes all the way round (`rim_wedge::rim_image`). A loft
+cuts a round wall in four, so no wall a builder here makes is read so. What was
+left is an imported wall of one face, which was not posed.
+
+**Closed at the door**: `boolean::junction_of` glues no junction with a spline
+wall. The tangency table that is read next has no curvature bound for a spline
+(`geom_brep::tangent_span_bounds`), so it glues none either. The fast
+sets of `topo`, `sweep` and `step-import` pass with it. No row goes red without it,
+since no pose reaches it.

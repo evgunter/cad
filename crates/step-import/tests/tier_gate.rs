@@ -528,6 +528,14 @@ const CORPUS: &[(&str, Disposition)] = &[
         "tests/fixtures/closed-rim/cyl_single.step",
         Pass(1, 1, 3, 3, 2),
     ),
+    // -- tests/fixtures/crossed_legs/ ---------------------------------
+    // One leg each of a bar whose inner wall passes through itself
+    // (`a_wall_that_crosses_itself_is_no_touch.rs`).
+    ("tests/fixtures/crossed_legs/far.step", Pass(1, 1, 6, 12, 8)),
+    (
+        "tests/fixtures/crossed_legs/near.step",
+        Pass(1, 1, 6, 12, 8),
+    ),
     // -- tests/fixtures/declined/ -------------------------------------
     // Edges curve recognition declines, read on their descriptions
     // (`an_edge_is_read_on_its_description_whatever_recognition_says`).
