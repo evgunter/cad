@@ -2341,21 +2341,28 @@ fn one_edge<T: geom::StoresFoot>(
         }
         Ok(false) | Err(_) => {}
     }
-    // A gap between two places of one edge, read past the zero over all of the
-    // box, is no member's zero.
-    let gap = |name| {
-        [
-            EdgePairPose::OneCurve.erased(),
-            MeetRead::Same.erased(),
-            PairWalkRead::OneSpline.erased(),
-            PairWalkRead::OneSpiric.erased(),
-        ]
-        .contains(&name)
+    // Two copies are shown one curve by how far they part alone, so where every
+    // such reading left is past the zero over the whole box, no member shows it.
+    // Two spirics leave one wherever a member may.
+    let parts = [
+        EdgePairPose::OneCurve.erased(),
+        PairWalkRead::OneSpline.erased(),
+        PairWalkRead::OneSpiric.erased(),
+    ];
+    let left = run.recorded();
+    let decided = left.verdicts.iter();
+    let decided = decided.map(|v| (v.predicate, v.sign == Sign::Zero));
+    let undecided = left.escalations.iter();
+    let undecided = undecided.map(|e| (e.predicate(), e.source.may_be_zero()));
+    let mut read = decided
+        .chain(undecided)
+        .filter(|(of, _)| parts.contains(of));
+    let spirics = [a, b].map(|c| c.carrier.kind()) == [geom::CurveKind::Spiric; 2];
+    let first = read.next();
+    let no_members = match first {
+        None => spirics,
+        Some((_, zero)) => !zero && !read.any(|(_, zero)| zero),
     };
-    let left = &run.recorded().escalations;
-    let no_members = left
-        .iter()
-        .any(|e| gap(e.predicate()) && !e.source.may_be_zero());
     let open = Wanting::left_by(run.recorded());
     let _not_taken = run.dropped_under("F84");
     if no_members || !open.may_settle() {

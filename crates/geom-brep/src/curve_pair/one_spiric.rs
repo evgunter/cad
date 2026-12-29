@@ -96,7 +96,12 @@ pub(super) fn one_curve<T: Decide>(a: &Curve3<T>, b: &Curve3<T>, band: Band) -> 
         part(a, b, sense).is_some_and(|part| {
             let read = one_sided(PairWalkRead::OneSpiric, Margin::of(part), band, WALKED);
             wanting.note(&read);
-            read.prunes(SizedPass::Zero).is_some()
+            let shown = read.prunes(SizedPass::Zero).is_some();
+            if shown {
+                // On the record: the answer rests on it.
+                let _ = read.rests();
+            }
+            shown
         })
     });
     OneCurve { sense, wanting }
