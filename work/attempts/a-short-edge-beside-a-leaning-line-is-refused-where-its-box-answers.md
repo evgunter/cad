@@ -13,8 +13,8 @@ Found by the draw of boxes against their members on
 
 A segment 8e-9 m long passes a longer line about 1e-8 m off, leaning on it. A box
 about the pair says that they do not meet, with nothing left open, and members of it
-refuse. **The box is right**: the two are past the escalation of each other in the
-first pose, and in the others no point of either is decided on the other.
+refuse. **The box is right**: by their coordinates the two stand just past the escalation
+of each other in all three.
 
 Of 37,347 boxes of two lines that answer so (ε 1e-9, one quantity boxed, drawn beside
 a turn), 3 hold such a member. In two the middle refuses too, so the leaf's witness
