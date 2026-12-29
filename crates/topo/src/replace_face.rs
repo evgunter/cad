@@ -6431,10 +6431,9 @@ fn read_across<T: Decide>(
 
 /// **The ball about a moved edge that its section is read over**, where a
 /// ball that holds the section whole does not serve ([`read_across`]): the old
-/// edge's ball, inflated by twice the
-/// first-order slide of the section along the two surfaces,
-/// `(|r_a| + |r_b|) / sin θ`, each `r` a surface's residual at the old
-/// edge's middle and `θ` the angle between their normals there.
+/// edge's ball, inflated by twice the first-order slide of the section along
+/// the two surfaces, `(|r_a| + |r_b|) / sin θ`, each `r` a surface's residual
+/// at the old edge's middle and `θ` the angle between their normals there.
 ///
 /// **The radius is a hit-rate heuristic, not a bound.** It is read at
 /// one point and to first order: the slide is larger where `sin θ` dips
@@ -6498,12 +6497,9 @@ fn moved_region<T: Decide>(
 /// turn: the walls at the two ends moved in past each other, or a corner
 /// slid along the edge with a wall's own seam.
 ///
-/// *Not yet*: a run that is not forward for another reason refuses in the
-/// same words, which are then false. An ordinary drilled rod does it: where
-/// the ball that a loop's section was read over cuts the loop open, the
-/// curve has no turn to name an end on, and is not read again over a wider
-/// ball. That can be a loop with one corner, which has nothing to pass
-/// (`work/shell/a-moved-loop-that-its-ball-cut-open-refuses-as-if-its-corners-passed.md`).
+/// A loop read only in part does not tell which way round its corners stand,
+/// and an edge on it refuses for that before this is asked
+/// ([`on_the_part_read`]).
 ///
 /// Every offset door asks this of every edge that it gives a new curve, so
 /// they refuse in one sentence. It cannot tell of a cone and cap's conic
@@ -6980,12 +6976,11 @@ fn is_used_up<T: Decide>(
 /// the second reading does not hold it whole either: what refuses is then
 /// the first.
 ///
-/// Two corners can stand inside the ball with the tip of a long thin loop
-/// between them outside it. *Not yet*: the second ball need not be wider
-/// than the one that the edge's loop was marched over with the rest of its
-/// pair, and can cut that loop open; and an edge that does not run forward,
-/// as one on a loop that the first ball cut open, is not read again
-/// (`work/shell/a-moved-loop-that-its-ball-cut-open-refuses-as-if-its-corners-passed.md`).
+/// Two corners can stand inside a ball near the edge ([`moved_region`]) with
+/// the tip of a long thin section between them outside it, as on a flat end
+/// cut across a rod at a slant. An edge that does not run forward is not
+/// read again: its corners passed, or its loop was cut open
+/// ([`on_the_part_read`]).
 ///
 /// # Errors
 ///
@@ -7148,17 +7143,16 @@ fn stands_inside<T: Decide>(
         })
 }
 
-/// **The corners of a derived edge whose section was read short of one of
-/// them**: where they landed, if either stands outside the ball the
-/// section was read across ([`moved_region`]), and `None` where both are
-/// inside it or the section was read across no ball.
+/// **A derived edge whose section was read short of one of its corners**,
+/// as they landed: where either stands outside the ball the
+/// section was read across: the wider ball to read it over again
+/// ([`wider_than`]). `None` where both are inside it or the section was read
+/// across no ball.
 ///
-/// The ball is sized by the slide at the old edge's middle, before the
-/// corners are known. Two walls crossing at a shallow angle meet in a long
-/// thin loop, whose tips slide farther than its middle, so a corner on a
-/// tip can land past the ball, and the section then ends before it. The
-/// section is read again over a region that holds the corners
-/// ([`plan_edge`]).
+/// A ball near the edge is sized by the slide at the old edge's middle,
+/// before the corners are known ([`moved_region`]), and on a long thin
+/// section a tip slides farther. One that holds the whole section holds the
+/// corners.
 ///
 /// # Errors
 ///

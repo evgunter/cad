@@ -1678,12 +1678,15 @@ name different components, or two equally near, refuse. A corner where another
 wall crosses an edge stays at a crossing of its own sense, into that wall or
 out of it. A loop's arc between two corners is told by the order of the corners
 round the loop, and, where only two are known, by where the walls face as they
-did at the old arcs' middles. An arc is held inside the region its section was
-read over, and read again over a wider one where it leaves the first. *Not
-yet*: a region that cuts a long thin loop open is not always read again, nor is
-the second always wide enough, and a drilled rod whose shell exists then
-refuses, at some poses as if its corners had passed each other
-(`work/shell/a-moved-loop-that-its-ball-cut-open-refuses-as-if-its-corners-passed.md`).
+did at the old arcs' middles. Two walls whose
+rulings share no direction meet in a bounded section, and it is read whole, so
+no loop of it is cut (`pair_section::whole_section_ball`). Where that does not
+serve, or there is no such bound, the section is read near the edge; the arc is
+held inside the region its section was read over, and read again over a wider
+one where it leaves the first. *Not yet*: where two walls cross within about a
+degree of each other, the whole loop is too long for the march, and an edge
+that needs more of it than was read refuses, and says so
+(`work/shell/a-loop-too-long-to-march-whole-is-read-in-part.md`).
 A corner on that pair alone lands on their moved section, and at its node
 where the walls are tangent there. The march runs at `f64` alone, and another scalar refuses by
 name (`NurbsLaneUnsupported`). *Not yet*: a corner of three curved walls

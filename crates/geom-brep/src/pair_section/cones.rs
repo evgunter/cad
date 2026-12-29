@@ -1963,3 +1963,179 @@ mod wall_rows {
         }
     }
 }
+
+#[cfg(test)]
+mod whole_ball_rows {
+    use geom::{Cone, ConeSlope, Frame, Radius, Surface};
+    use geom_core::{Band, Point3, Tol, Vec3};
+
+    use crate::pair_section::whole_section_ball;
+    use crate::{ExtentBall, Reach};
+
+    /// A frame at `at`, its axis leaned `lean` from `z` toward `x`.
+    fn frame(at: [f64; 3], lean: f64) -> Frame<f64> {
+        let (s, c) = lean.sin_cos();
+        let [x, y, z] = at;
+        let axis = Vec3::new(s, 0.0, c);
+        Frame::new(Point3::new(x, y, z), axis, Vec3::unit_y())
+    }
+
+    fn cone(at: [f64; 3], lean: f64, half_angle: f64) -> Surface<f64> {
+        let slope = ConeSlope::fixture_half_angle(half_angle);
+        Surface::Cone(Cone::at_apex(frame(at, lean), slope))
+    }
+
+    fn rod(at: [f64; 3], lean: f64, radius: f64) -> Surface<f64> {
+        let radius = Radius::fixture(radius, Tol::witness());
+        Surface::Cylinder {
+            frame: frame(at, lean),
+            radius,
+        }
+    }
+
+    /// The ball for the pair, read about the origin over a unit region.
+    fn ball(a: &Surface<f64>, b: &Surface<f64>) -> Option<ExtentBall<f64>> {
+        let about = Reach::Ball(ExtentBall::fixture(Point3::origin(), 1.0));
+        let band = Band::linear(Tol::witness()).expect("the witness band");
+        whole_section_ball(a, b, &about, band)
+    }
+
+    /// Every point where a ruling of `a` meets `b`: each surface's form is a
+    /// quadratic along a line, read off three of its values.
+    fn meetings(a: &Surface<f64>, b: &Surface<f64>) -> Vec<Point3<f64>> {
+        let form = |p: Point3<f64>| match b {
+            Surface::Cone(c) => {
+                let w = p - c.apex();
+                w.dot(c.axis()).powi(2) - c.slope().cos().powi(2) * w.norm_squared()
+            }
+            Surface::Cylinder { frame, radius } => {
+                let w = p - frame.origin();
+                w.cross(frame.axis()).norm_squared() - radius.get().powi(2)
+            }
+            _ => unreachable!("a cone or a rod"),
+        };
+        let ruling = |phi: f64| {
+            let (s, c) = phi.sin_cos();
+            match a {
+                Surface::Cone(w) => {
+                    let (sin, cos) = w.slope().sin_cos();
+                    let f = w.held_frame();
+                    let out = f.u_ref() * c + f.v_ref() * s;
+                    (w.apex(), w.axis() * cos + out * sin)
+                }
+                Surface::Cylinder { frame, radius } => {
+                    let out = frame.u_ref() * c + frame.v_ref() * s;
+                    (frame.origin() + out * radius.get(), frame.axis())
+                }
+                _ => unreachable!("a cone or a rod"),
+            }
+        };
+        let mut met = Vec::new();
+        for k in 0..720 {
+            // period: fixture — rulings evenly round a wall.
+            let (from, way) = ruling(core::f64::consts::TAU * f64::from(k) / 720.0);
+            let at = |t: f64| form(from + way * t);
+            let (less, here, more) = (at(-1.0), at(0.0), at(1.0));
+            let (q, l) = (0.5 * (more + less) - here, 0.5 * (more - less));
+            let under = l * l - 4.0 * q * here;
+            if under >= 0.0 {
+                met.extend([1.0, -1.0].map(|s| from + way * ((s * under.sqrt() - l) / (2.0 * q))));
+            }
+        }
+        met
+    }
+
+    /// **The ball holds every meeting of the two walls**, in either order,
+    /// and is not many times too wide: rods crossing at a slant and off each
+    /// other, a slender cone through a rod with its apex far off, a rod
+    /// inside a wide cone's opening, and two cones, side by side and one
+    /// opening inside the other. Red where the angle between the walls'
+    /// rulings leaves out a cone's own, or the partner's radius is left out.
+    #[test]
+    fn a_ball_holds_the_whole_section_of_two_ruled_walls() {
+        for (label, a, b) in [
+            (
+                "rods",
+                rod([0.0; 3], 0.0, 1.0),
+                rod([0.0, 0.6, 0.0], 0.25, 0.3),
+            ),
+            (
+                "a slender cone",
+                cone([-6.0, 0.2, -9.0], 0.5, 0.04),
+                rod([0.0; 3], 0.0, 1.0),
+            ),
+            (
+                "a leaned cone",
+                cone([0.0; 3], 0.0, 0.3),
+                rod([0.4, 0.1, 0.0], 0.5, 0.5),
+            ),
+            (
+                "a rod in a wide cone",
+                cone([0.0; 3], 0.0, 0.7),
+                rod([0.3, 0.2, 0.0], 0.3, 0.4),
+            ),
+            (
+                "two cones",
+                cone([0.0; 3], 0.0, 0.2),
+                cone([1.0, 0.3, 0.5], 1.1, 0.4),
+            ),
+            (
+                "a cone in a cone",
+                cone([0.0; 3], 0.0, 0.9),
+                cone([0.2, 0.1, 0.5], 0.2, 0.3),
+            ),
+        ] {
+            let met = meetings(&a, &b);
+            assert!(met.len() > 20, "{label}: the walls meet");
+            for (a, b) in [(&a, &b), (&b, &a)] {
+                let ball = ball(a, b).unwrap_or_else(|| panic!("{label}: it is bounded"));
+                let far = met
+                    .iter()
+                    .map(|p| p.distance(ball.center()))
+                    .fold(0.0, f64::max);
+                let held = ball.radius() / 1.25;
+                assert!(far <= held, "{label}: a meeting {far} off, held to {held}");
+                assert!(held < 12.0 * far, "{label}: {held} about {far}");
+            }
+        }
+    }
+
+    /// **Walls that share a ruling's direction have no such ball**, nor does
+    /// a pair with a plane, whose section is a closed form.
+    #[test]
+    fn a_section_that_runs_off_has_no_ball() {
+        let still = [0.0; 3];
+        for (label, a, b) in [
+            (
+                "parallel rods",
+                rod(still, 0.2, 1.0),
+                rod([0.5, 0.0, 0.0], 0.2, 0.7),
+            ),
+            (
+                "a rod along a ruling",
+                cone(still, 0.0, 0.3),
+                rod([0.1, 0.2, 0.0], 0.3, 0.5),
+            ),
+            (
+                "two cones that share one",
+                cone(still, 0.0, 0.3),
+                cone([1.0, 0.0, 0.0], 0.5, 0.2),
+            ),
+            (
+                "cones that cross twice",
+                cone(still, 0.0, 0.4),
+                cone([1.0, 0.0, 0.0], 0.3, 0.4),
+            ),
+            (
+                "a flat wall",
+                rod(still, 0.0, 1.0),
+                Surface::Plane {
+                    frame: frame(still, 0.4),
+                },
+            ),
+        ] {
+            assert!(ball(&a, &b).is_none(), "{label}");
+            assert!(ball(&b, &a).is_none(), "{label}, turned round");
+        }
+    }
+}

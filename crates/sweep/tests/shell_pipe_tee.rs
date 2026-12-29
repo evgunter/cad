@@ -462,14 +462,11 @@ fn an_arc_at_a_loops_tip_keeps_its_loop() {
     a_slanted_hole_shells(drilled, 0.0025);
 }
 
-/// **An edge that leaves its ball, and whose second ball cuts its loop open,
-/// refuses for the first**, and builds no body off its ball. *Not yet*: the
-/// shell exists, and the refusal says "There is no way through yet"
-/// (`work/shell/a-moved-loop-that-its-ball-cut-open-refuses-as-if-its-corners-passed.md`).
-/// Red where the edges are not held to the balls they were read over: it
-/// builds.
+/// **A loop far longer than its edges is followed whole**: a ball about an
+/// edge, even one that holds every point of it, cuts this one open. Red where
+/// the section is read near the edge.
 #[test]
-fn a_loop_that_its_second_ball_cuts_open_refuses() {
+fn a_loop_longer_than_a_ball_about_its_edge_shells() {
     let drilled = SlantedHole {
         degrees: 13.247,
         hole: 0.002_905_4,
@@ -477,22 +474,36 @@ fn a_loop_that_its_second_ball_cuts_open_refuses() {
         seams: (2, 1),
         spins: (2.8301, 0.7654),
     };
-    let inset = 0.000_196_1;
-    assert!(
-        drilled.corners_keep_their_order(inset),
-        "the pose has a shell"
-    );
-    let error = face_refusal("13.247°", &drilled.body(Tol::witness()), inset);
-    assert!(
-        matches!(
-            error,
-            topo::ReplaceFaceError::MovedEdgeOffRegion {
-                cause: topo::MovedEdgeCause::OffItsReading,
-                ..
-            }
-        ),
-        "{error:?}"
-    );
+    a_slanted_hole_shells(drilled, 0.000_196_1);
+}
+
+/// **An edge round a long loop's tip keeps its loop's turn**: its corners do
+/// not pass, and on a loop cut open near the edge they would read as if they
+/// had. Red where the section is read near the edge.
+#[test]
+fn an_edge_round_a_long_loops_tip_shells() {
+    let drilled = SlantedHole {
+        degrees: 15.002,
+        hole: 0.000_977_4,
+        off: -0.006_792_5,
+        seams: (2, 2),
+        spins: (1.9995, 5.9295),
+    };
+    a_slanted_hole_shells(drilled, 0.000_980_4);
+}
+
+/// **A corner at a long loop's far tip is on it.** Red where the section is
+/// read near the edge: the part of the loop with the corner is cut away.
+#[test]
+fn a_corner_at_a_long_loops_far_tip_shells() {
+    let drilled = SlantedHole {
+        degrees: 13.861,
+        hole: 0.002_570_4,
+        off: -0.004_540_2,
+        seams: (2, 2),
+        spins: (5.1338, 0.0211),
+    };
+    a_slanted_hole_shells(drilled, 0.000_21);
 }
 
 /// **Two seams that pass each other on a slanted loop refuse**, though the
