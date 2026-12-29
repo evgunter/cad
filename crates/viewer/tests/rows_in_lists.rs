@@ -2123,3 +2123,6 @@ fn an_advised_shell_comes_without_the_others() {
     }
     assert_eq!(said_missing(&doc, f, "each is there"), None);
 }
+
+#[path = "rv_12199.rs"]
+mod rv_12199;

@@ -1,0 +1,163 @@
+
+running 1 test
+=== listed: boxes 1 2 and shell 0 : P[1] P[2] S[0]
+  ok +P*: "Place Shell into the world and replace the pattern of Extrude with Shell and Shell with Shell in the product"
+      P[1] P[2] S[0] -> C[0] C[1] C[2]
+  ok +P0: "Add the pattern of Extrude[0] to the product beside Shell, which uses it"
+      P[1] P[2] S[0] -> P[0] P[1] P[2] S[0]
+  ?? +P1: "Place Shell[0] into the world and replace Shell with Shell[0] in the product"
+      P[1] P[2] S[0] -> C[0] P[1] P[2]
+      there already, LANDS
+  ?? +P2: "Place Shell[0] into the world and replace Shell with Shell[0] in the product"
+      P[1] P[2] S[0] -> C[0] P[1] P[2]
+      there already, LANDS
+  ok +S*: "Place Shell into the world and replace the pattern of Extrude with Shell and Shell with Shell in the product"
+      P[1] P[2] S[0] -> C[0] C[1] C[2]
+  ?? +S0: "Place Shell but Shell[0] into the world and replace the pattern of Extrude with Shell in the product"
+      P[1] P[2] S[0] -> S[0] S[1] S[2]
+      there already, LANDS
+  ?? +S1: "Add Shell[1] to the product beside Shell, which uses it"
+      P[1] P[2] S[0] -> P[1] P[2] S[0] S[1]
+      WANT P[2] S[0] S[1]
+  ?? +S2: "Add Shell[2] to the product beside Shell, which uses it"
+      P[1] P[2] S[0] -> P[1] P[2] S[0] S[2]
+      WANT P[1] S[0] S[2]
+  ok +C*: "Place Shell into the world and replace the pattern of Extrude with Shell and Shell with Shell in the product"
+      P[1] P[2] S[0] -> C[0] C[1] C[2]
+  ?? +C0: "Place Shell into the world and replace the pattern of Extrude with Shell and Shell with Shell in the product"
+      P[1] P[2] S[0] -> C[0] C[1] C[2]
+      WANT C[0] P[1] P[2]
+  ?? +C1: "Place Shell into the world and replace the pattern of Extrude with Shell and Shell with Shell in the product"
+      P[1] P[2] S[0] -> C[0] C[1] C[2]
+      WANT C[1] P[2] S[0]
+  ?? +C2: "Place Shell into the world and replace the pattern of Extrude with Shell and Shell with Shell in the product"
+      P[1] P[2] S[0] -> C[0] C[1] C[2]
+      WANT C[2] P[1] S[0]
+--- listed: boxes 1 2 and shell 0: 12 presses, 8 odd
+=== listed: box 2 and shell 0 : P[2] S[0]
+  ok +P*: "Place Shell but Shell[1] into the world and replace the pattern of Extrude with Shell but Shell[1] and Shell with Shell but Shell[1] in the product"
+      P[2] S[0] -> C[0] C[2]
+  ok +P0: "Add the pattern of Extrude[0] to the product beside Shell, which uses it"
+      P[2] S[0] -> P[0] P[2] S[0]
+  ok +P1: "Add the pattern of Extrude[1] to the product beside Shell, which uses it"
+      P[2] S[0] -> P[1] P[2] S[0]
+  ?? +P2: "Place Shell[0] into the world and replace Shell with Shell[0] in the product"
+      P[2] S[0] -> C[0] P[2]
+      there already, LANDS
+  ok +S*: "Place Shell but Shell[1] into the world and replace the pattern of Extrude with Shell but Shell[1] and Shell with Shell but Shell[1] in the product"
+      P[2] S[0] -> C[0] C[2]
+  ?? +S0: "Place Shell[2] into the world and replace the pattern of Extrude with Shell but Shell[1] in the product"
+      P[2] S[0] -> S[0] S[2]
+      there already, LANDS
+  ok +S1: "Add Shell[1] to the product beside Shell, which uses it"
+      P[2] S[0] -> P[2] S[0] S[1]
+  ?? +S2: "Add Shell[2] to the product beside Shell, which uses it"
+      P[2] S[0] -> P[2] S[0] S[2]
+      WANT S[0] S[2]
+  ok +C*: "Place Shell but Shell[1] into the world and replace the pattern of Extrude with Shell but Shell[1] and Shell with Shell but Shell[1] in the product"
+      P[2] S[0] -> C[0] C[2]
+  ?? +C0: "Place Shell but Shell[1] into the world and replace the pattern of Extrude with Shell but Shell[1] and Shell with Shell but Shell[1] in the product"
+      P[2] S[0] -> C[0] C[2]
+      WANT C[0] P[2]
+  ?? +C1: "Place Shell but Shell[1] into the world and replace the pattern of Extrude with Shell but Shell[1] and Shell with Shell but Shell[1] in the product"
+      P[2] S[0] -> C[0] C[2]
+      WANT C[1] P[2] S[0]
+  ?? +C2: "Place Shell but Shell[1] into the world and replace the pattern of Extrude with Shell but Shell[1] and Shell with Shell but Shell[1] in the product"
+      P[2] S[0] -> C[0] C[2]
+      WANT C[2] S[0]
+--- listed: box 2 and shell 0: 12 presses, 6 odd
+union fails: false
+=== union of each with a lug : P[0] P[1] P[2]
+  ok +P*: "Place Union into the world and replace the pattern of Extrude with Union in the product"
+      P[0] P[1] P[2] -> U[0] U[1] U[2]
+  ok +P0: "Add to the product" HELD the copy of Assemble is in the product already
+      P[0] P[1] P[2] -> P[0] P[1] P[2]
+  ok +P1: "Add to the product" HELD the copy of Assemble is in the product already
+      P[0] P[1] P[2] -> P[0] P[1] P[2]
+  ok +P2: "Add to the product" HELD the copy of Assemble is in the product already
+      P[0] P[1] P[2] -> P[0] P[1] P[2]
+  ok +U*: "Place Union into the world and replace the pattern of Extrude with Union in the product"
+      P[0] P[1] P[2] -> U[0] U[1] U[2]
+test rows_in_lists::rv_12199::i_same_document has been running for over 60 seconds
+  ?? +U0: "Place Union into the world and replace the pattern of Extrude with Union in the product"
+      P[0] P[1] P[2] -> U[0] U[1] U[2]
+      WANT P[1] P[2] U[0]
+  ?? +U1: "Place Union into the world and replace the pattern of Extrude with Union in the product"
+      P[0] P[1] P[2] -> U[0] U[1] U[2]
+      WANT P[0] P[2] U[1]
+  ?? +U2: "Place Union into the world and replace the pattern of Extrude with Union in the product"
+      P[0] P[1] P[2] -> U[0] U[1] U[2]
+      WANT P[0] P[1] U[2]
+  ok +P* +P*: "Add to the product" HELD the pattern of Extrude is in the product already
+      U[0] U[1] U[2] -> U[0] U[1] U[2]
+  ok +P* +P0: "Add the pattern of Extrude[0] to the product beside Union, which uses it"
+      U[0] U[1] U[2] -> P[0] U[0] U[1] U[2]
+  ok +P* +P1: "Add the pattern of Extrude[1] to the product beside Union, which uses it"
+      U[0] U[1] U[2] -> P[1] U[0] U[1] U[2]
+  ok +P* +P2: "Add the pattern of Extrude[2] to the product beside Union, which uses it"
+      U[0] U[1] U[2] -> P[2] U[0] U[1] U[2]
+  ok +P* +U*: "Add to the product" HELD the copy of Assemble is in the product already
+      U[0] U[1] U[2] -> U[0] U[1] U[2]
+  ok +P* +U0: "Add to the product" HELD the copy of Assemble is in the product already
+      U[0] U[1] U[2] -> U[0] U[1] U[2]
+  ok +P* +U1: "Add to the product" HELD the copy of Assemble is in the product already
+      U[0] U[1] U[2] -> U[0] U[1] U[2]
+  ok +P* +U2: "Add to the product" HELD the copy of Assemble is in the product already
+      U[0] U[1] U[2] -> U[0] U[1] U[2]
+--- union of each with a lug: 16 presses, 3 odd
+=== union of each with a lug, both listed : L P[0] P[1] P[2]
+  ok +P*: "Place Union into the world and replace the pattern of Extrude with Union and the copy of Extrude with Union in the product"
+      L P[0] P[1] P[2] -> U[0] U[1] U[2]
+  ?? +P0: "Place Union into the world and replace the copy of Extrude with Union in the product"
+      L P[0] P[1] P[2] -> P[0] P[1] P[2] U[0] U[1] U[2]
+      there already, LANDS
+  ?? +P1: "Place Union into the world and replace the copy of Extrude with Union in the product"
+      L P[0] P[1] P[2] -> P[0] P[1] P[2] U[0] U[1] U[2]
+      there already, LANDS
+  ?? +P2: "Place Union into the world and replace the copy of Extrude with Union in the product"
+      L P[0] P[1] P[2] -> P[0] P[1] P[2] U[0] U[1] U[2]
+      there already, LANDS
+  ok +U*: "Place Union into the world and replace the pattern of Extrude with Union and the copy of Extrude with Union in the product"
+      L P[0] P[1] P[2] -> U[0] U[1] U[2]
+  ?? +U0: "Place Union into the world and replace the pattern of Extrude with Union and the copy of Extrude with Union in the product"
+      L P[0] P[1] P[2] -> U[0] U[1] U[2]
+      WANT L P[1] P[2] U[0]
+  ?? +U1: "Place Union into the world and replace the pattern of Extrude with Union and the copy of Extrude with Union in the product"
+      L P[0] P[1] P[2] -> U[0] U[1] U[2]
+      WANT L P[0] P[2] U[1]
+  ?? +U2: "Place Union into the world and replace the pattern of Extrude with Union and the copy of Extrude with Union in the product"
+      L P[0] P[1] P[2] -> U[0] U[1] U[2]
+      WANT L P[0] P[1] U[2]
+--- union of each with a lug, both listed: 8 presses, 6 odd
+=== boxes and a bolt, a shell of each : B P[0] P[1] P[2]
+  ok +P*: "Place Shell and Shell into the world and replace the pattern of Extrude with Shell and the copy of Extrude with Shell in the product"
+      B P[0] P[1] P[2] -> S[0] S[1] S[2] W
+  ?? +P0: "Place Shell into the world and replace the copy of Extrude with Shell in the product"
+      B P[0] P[1] P[2] -> P[0] P[1] P[2] W
+      there already, LANDS
+  ?? +P1: "Place Shell into the world and replace the copy of Extrude with Shell in the product"
+      B P[0] P[1] P[2] -> P[0] P[1] P[2] W
+      there already, LANDS
+  ?? +P2: "Place Shell into the world and replace the copy of Extrude with Shell in the product"
+      B P[0] P[1] P[2] -> P[0] P[1] P[2] W
+      there already, LANDS
+  ok +B*: "Place Shell and Shell into the world and replace the pattern of Extrude with Shell and the copy of Extrude with Shell in the product"
+      B P[0] P[1] P[2] -> S[0] S[1] S[2] W
+  ok +S*: "Place Shell and Shell into the world and replace the pattern of Extrude with Shell and the copy of Extrude with Shell in the product"
+      B P[0] P[1] P[2] -> S[0] S[1] S[2] W
+  ?? +S0: "Place Shell and Shell into the world and replace the pattern of Extrude with Shell and the copy of Extrude with Shell in the product"
+      B P[0] P[1] P[2] -> S[0] S[1] S[2] W
+      WANT B P[1] P[2] S[0]
+  ?? +S1: "Place Shell and Shell into the world and replace the pattern of Extrude with Shell and the copy of Extrude with Shell in the product"
+      B P[0] P[1] P[2] -> S[0] S[1] S[2] W
+      WANT B P[0] P[2] S[1]
+  ?? +S2: "Place Shell and Shell into the world and replace the pattern of Extrude with Shell and the copy of Extrude with Shell in the product"
+      B P[0] P[1] P[2] -> S[0] S[1] S[2] W
+      WANT B P[0] P[1] S[2]
+  ok +W*: "Place Shell and Shell into the world and replace the pattern of Extrude with Shell and the copy of Extrude with Shell in the product"
+      B P[0] P[1] P[2] -> S[0] S[1] S[2] W
+--- boxes and a bolt, a shell of each: 10 presses, 6 odd
+test rows_in_lists::rv_12199::i_same_document ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 39 filtered out; finished in 167.24s
+

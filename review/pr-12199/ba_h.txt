@@ -1,0 +1,475 @@
+
+running 1 test
+=== a split of each shell, from nothing : 
+  ?? +T0: "Place the above half of Split[0] into the world and add to the product"
+       -> T0[0]
+      WANT T0[0] T1[0]
+  ?? +T1: "Place the below half of Split[0] into the world and add to the product"
+       -> T1[0]
+      WANT T0[0] T1[0]
+  ?? +T2: "Place the above half of Split[1] into the world and add to the product"
+       -> T0[1]
+      WANT T0[1] T1[1]
+  ?? +T3: "Place the below half of Split[1] into the world and add to the product"
+       -> T1[1]
+      WANT T0[1] T1[1]
+  ?? +P0 +S1: "Place the above half of Split[0], the below half of Split[0] and Shell[1] into the world and replace the pattern of Extrude with the above half of Split[0], the below half of Split[0] and Shell[1] in the product beside Split, which uses it"
+      P[0] -> S[1] T0[0] T1[0]
+      WANT P[0] S[1]
+  ?? +P0 +T2: "Place the above half of Split[0] and the below half of Split[0] into the world and replace the pattern of Extrude with the above half of Split[0] and the below half of Split[0] in the product"
+      P[0] -> T0[0] T1[0]
+      WANT P[0] T0[1] T1[1]
+  ?? +P0 +T3: "Place the above half of Split[0] and the below half of Split[0] into the world and replace the pattern of Extrude with the above half of Split[0] and the below half of Split[0] in the product"
+      P[0] -> T0[0] T1[0]
+      WANT P[0] T0[1] T1[1]
+  ?? +P1 +S0: "Place the above half of Split[1], the below half of Split[1] and Shell[0] into the world and replace the pattern of Extrude with the above half of Split[1], the below half of Split[1] and Shell[0] in the product beside Split, which uses it"
+      P[1] -> S[0] T0[1] T1[1]
+      WANT P[1] S[0]
+  ?? +P1 +T0: "Place the above half of Split[1] and the below half of Split[1] into the world and replace the pattern of Extrude with the above half of Split[1] and the below half of Split[1] in the product"
+      P[1] -> T0[1] T1[1]
+      WANT P[1] T0[0] T1[0]
+  ?? +P1 +T1: "Place the above half of Split[1] and the below half of Split[1] into the world and replace the pattern of Extrude with the above half of Split[1] and the below half of Split[1] in the product"
+      P[1] -> T0[1] T1[1]
+      WANT P[1] T0[0] T1[0]
+  ?? +S0 +T2: "Place the above half of Split[0] and the below half of Split[0] into the world and replace Shell with the above half of Split[0] and the below half of Split[0] in the product"
+      S[0] -> T0[0] T1[0]
+      WANT S[0] T0[1] T1[1]
+  ?? +S0 +T3: "Place the above half of Split[0] and the below half of Split[0] into the world and replace Shell with the above half of Split[0] and the below half of Split[0] in the product"
+      S[0] -> T0[0] T1[0]
+      WANT S[0] T0[1] T1[1]
+  ?? +S1 +T0: "Place the above half of Split[1] and the below half of Split[1] into the world and replace Shell with the above half of Split[1] and the below half of Split[1] in the product"
+      S[1] -> T0[1] T1[1]
+      WANT S[1] T0[0] T1[0]
+test rows_in_lists::rv_12199::h_from_nothing has been running for over 60 seconds
+  ?? +S1 +T1: "Place the above half of Split[1] and the below half of Split[1] into the world and replace Shell with the above half of Split[1] and the below half of Split[1] in the product"
+      S[1] -> T0[1] T1[1]
+      WANT S[1] T0[0] T1[0]
+  ?? +T0 +T0: "Add to the product" HELD the copy of Assemble is in the product already
+      T0[0] -> T0[0]
+      REFUSED Some("the copy of Assemble is in the product already")
+  ?? +T0 +T2: "Add the above half of Split[1] to the product"
+      T0[0] -> T0[0] T0[1]
+      WANT T0[0] T0[1] T1[1]
+  ?? +T0 +T3: "Place the below half of Split[1] into the world and add to the product"
+      T0[0] -> T0[0] T1[1]
+      WANT T0[0] T0[1] T1[1]
+  ?? +T1 +T1: "Add to the product" HELD the copy of Assemble is in the product already
+      T1[0] -> T1[0]
+      REFUSED Some("the copy of Assemble is in the product already")
+  ?? +T1 +T2: "Place the above half of Split[1] into the world and add to the product"
+      T1[0] -> T0[1] T1[0]
+      WANT T0[1] T1[0] T1[1]
+  ?? +T1 +T3: "Add the below half of Split[1] to the product"
+      T1[0] -> T1[0] T1[1]
+      WANT T0[1] T1[0] T1[1]
+  ?? +T2 +T0: "Add the above half of Split[0] to the product"
+      T0[1] -> T0[0] T0[1]
+      WANT T0[0] T0[1] T1[0]
+  ?? +T2 +T1: "Place the below half of Split[0] into the world and add to the product"
+      T0[1] -> T0[1] T1[0]
+      WANT T0[0] T0[1] T1[0]
+  ?? +T2 +T2: "Add to the product" HELD the copy of Assemble is in the product already
+      T0[1] -> T0[1]
+      REFUSED Some("the copy of Assemble is in the product already")
+  ?? +T3 +T0: "Place the above half of Split[0] into the world and add to the product"
+      T1[1] -> T0[0] T1[1]
+      WANT T0[0] T1[0] T1[1]
+  ?? +T3 +T1: "Add the below half of Split[0] to the product"
+      T1[1] -> T1[0] T1[1]
+      WANT T0[0] T1[0] T1[1]
+  ?? +T3 +T3: "Add to the product" HELD the copy of Assemble is in the product already
+      T1[1] -> T1[1]
+      REFUSED Some("the copy of Assemble is in the product already")
+  ?? +P0 +P* +T2: "Add the above half of Split[1] to the product"
+      T0[0] T1[0] -> T0[0] T0[1] T1[0]
+      WANT T0[0] T0[1] T1[0] T1[1]
+  ?? +P0 +P* +T3: "Add the below half of Split[1] to the product"
+      T0[0] T1[0] -> T0[0] T1[0] T1[1]
+      WANT T0[0] T0[1] T1[0] T1[1]
+  ?? +P0 +P1 +S0: "Place Shell[0], the above half of Split[1] and the below half of Split[1] into the world and replace the pattern of Extrude with Shell[0], the above half of Split[1] and the below half of Split[1] in the product beside Split, which uses it"
+      P[0] P[1] -> S[0] T0[1] T1[1]
+      WANT P[1] S[0]
+  ?? +P0 +P1 +S1: "Place the above half of Split[0], the below half of Split[0] and Shell[1] into the world and replace the pattern of Extrude with the above half of Split[0], the below half of Split[0] and Shell[1] in the product beside Split, which uses it"
+      P[0] P[1] -> S[1] T0[0] T1[0]
+      WANT P[0] S[1]
+  ?? +P0 +P1 +T0: "Place the above half of Split but the above half of Split[2] and the below half of Split but the below half of Split[2] into the world and replace the pattern of Extrude with the above half of Split but the above half of Split[2] and the below half of Split but the below half of Split[2] in the product"
+      P[0] P[1] -> T0[0] T0[1] T1[0] T1[1]
+      WANT P[1] T0[0] T1[0]
+  ?? +P0 +P1 +T1: "Place the above half of Split but the above half of Split[2] and the below half of Split but the below half of Split[2] into the world and replace the pattern of Extrude with the above half of Split but the above half of Split[2] and the below half of Split but the below half of Split[2] in the product"
+      P[0] P[1] -> T0[0] T0[1] T1[0] T1[1]
+      WANT P[1] T0[0] T1[0]
+  ?? +P0 +P1 +T2: "Place the above half of Split but the above half of Split[2] and the below half of Split but the below half of Split[2] into the world and replace the pattern of Extrude with the above half of Split but the above half of Split[2] and the below half of Split but the below half of Split[2] in the product"
+      P[0] P[1] -> T0[0] T0[1] T1[0] T1[1]
+      WANT P[0] T0[1] T1[1]
+  ?? +P0 +P1 +T3: "Place the above half of Split but the above half of Split[2] and the below half of Split but the below half of Split[2] into the world and replace the pattern of Extrude with the above half of Split but the above half of Split[2] and the below half of Split but the below half of Split[2] in the product"
+      P[0] P[1] -> T0[0] T0[1] T1[0] T1[1]
+      WANT P[0] T0[1] T1[1]
+  ?? +P0 +S1 +S*: "Place the above half of Split[1] and the below half of Split[1] into the world and replace Shell with the above half of Split but the above half of Split[2] and the below half of Split but the below half of Split[2] in the product"
+      S[1] T0[0] T1[0] -> T0[0] T0[1] T1[0] T1[1]
+      WORDS Place the above half of Split[1] and the below half of Split[1] into the world and replace Shell with the above half of Split but the above half of Split[2] and the below half of Split but the below half of Split[2] in the product: comes {"the above half of Split[1]": 1, "the below half of Split[1]": 1}, goes {"Shell[1]": 1}
+  ?? +P0 +S1 +T0: "Place the above half of Split[1] and the below half of Split[1] into the world and replace Shell with the above half of Split but the above half of Split[2] and the below half of Split but the below half of Split[2] in the product"
+      S[1] T0[0] T1[0] -> T0[0] T0[1] T1[0] T1[1]
+      there already, LANDS
+      WORDS Place the above half of Split[1] and the below half of Split[1] into the world and replace Shell with the above half of Split but the above half of Split[2] and the below half of Split but the below half of Split[2] in the product: comes {"the above half of Split[1]": 1, "the below half of Split[1]": 1}, goes {"Shell[1]": 1}
+  ?? +P0 +S1 +T1: "Place the above half of Split[1] and the below half of Split[1] into the world and replace Shell with the above half of Split but the above half of Split[2] and the below half of Split but the below half of Split[2] in the product"
+      S[1] T0[0] T1[0] -> T0[0] T0[1] T1[0] T1[1]
+      there already, LANDS
+      WORDS Place the above half of Split[1] and the below half of Split[1] into the world and replace Shell with the above half of Split but the above half of Split[2] and the below half of Split but the below half of Split[2] in the product: comes {"the above half of Split[1]": 1, "the below half of Split[1]": 1}, goes {"Shell[1]": 1}
+  ?? +P0 +S1 +T2: "Add the above half of Split[1] to the product"
+      S[1] T0[0] T1[0] -> S[1] T0[0] T0[1] T1[0]
+      WANT T0[0] T0[1] T1[0] T1[1]
+  ?? +P0 +S1 +T3: "Add the below half of Split[1] to the product"
+      S[1] T0[0] T1[0] -> S[1] T0[0] T1[0] T1[1]
+      WANT T0[0] T0[1] T1[0] T1[1]
+  ?? +P1 +P* +T0: "Add the above half of Split[0] to the product"
+      T0[1] T1[1] -> T0[0] T0[1] T1[1]
+      WANT T0[0] T0[1] T1[0] T1[1]
+  ?? +P1 +P* +T1: "Add the below half of Split[0] to the product"
+      T0[1] T1[1] -> T0[1] T1[0] T1[1]
+      WANT T0[0] T0[1] T1[0] T1[1]
+  ?? +P1 +S0 +S*: "Place the above half of Split[0] and the below half of Split[0] into the world and replace Shell with the above half of Split but the above half of Split[2] and the below half of Split but the below half of Split[2] in the product"
+      S[0] T0[1] T1[1] -> T0[0] T0[1] T1[0] T1[1]
+      WORDS Place the above half of Split[0] and the below half of Split[0] into the world and replace Shell with the above half of Split but the above half of Split[2] and the below half of Split but the below half of Split[2] in the product: comes {"the above half of Split[0]": 1, "the below half of Split[0]": 1}, goes {"Shell[0]": 1}
+  ?? +P1 +S0 +T0: "Add the above half of Split[0] to the product"
+      S[0] T0[1] T1[1] -> S[0] T0[0] T0[1] T1[1]
+      WANT T0[0] T0[1] T1[0] T1[1]
+  ?? +P1 +S0 +T1: "Add the below half of Split[0] to the product"
+      S[0] T0[1] T1[1] -> S[0] T0[1] T1[0] T1[1]
+      WANT T0[0] T0[1] T1[0] T1[1]
+  ?? +P1 +S0 +T2: "Place the above half of Split[0] and the below half of Split[0] into the world and replace Shell with the above half of Split but the above half of Split[2] and the below half of Split but the below half of Split[2] in the product"
+      S[0] T0[1] T1[1] -> T0[0] T0[1] T1[0] T1[1]
+      there already, LANDS
+      WORDS Place the above half of Split[0] and the below half of Split[0] into the world and replace Shell with the above half of Split but the above half of Split[2] and the below half of Split but the below half of Split[2] in the product: comes {"the above half of Split[0]": 1, "the below half of Split[0]": 1}, goes {"Shell[0]": 1}
+  ?? +P1 +S0 +T3: "Place the above half of Split[0] and the below half of Split[0] into the world and replace Shell with the above half of Split but the above half of Split[2] and the below half of Split but the below half of Split[2] in the product"
+      S[0] T0[1] T1[1] -> T0[0] T0[1] T1[0] T1[1]
+      there already, LANDS
+      WORDS Place the above half of Split[0] and the below half of Split[0] into the world and replace Shell with the above half of Split but the above half of Split[2] and the below half of Split but the below half of Split[2] in the product: comes {"the above half of Split[0]": 1, "the below half of Split[0]": 1}, goes {"Shell[0]": 1}
+  ?? +S0 +P0 +S0: "Place Shell[0] into the world and replace the pattern of Extrude with Shell[0] in the product"
+      P[0] S[0] -> S[0]x2!!
+      there already, LANDS
+      DOUBLED
+  ?? +S0 +P0 +T0: "Place the above half of Split[0] and the below half of Split[0] into the world and replace Shell with the above half of Split[0] and the below half of Split[0] in the product"
+      P[0] S[0] -> P[0] T0[0] T1[0]
+      WANT T0[0] T1[0]
+  ?? +S0 +P0 +T1: "Place the above half of Split[0] and the below half of Split[0] into the world and replace Shell with the above half of Split[0] and the below half of Split[0] in the product"
+      P[0] S[0] -> P[0] T0[0] T1[0]
+      WANT T0[0] T1[0]
+  ?? +S0 +P0 +T2: "Place the above half of Split[0] and the below half of Split[0] into the world and replace Shell with the above half of Split[0] and the below half of Split[0] in the product"
+      P[0] S[0] -> P[0] T0[0] T1[0]
+      WANT P[0] S[0] T0[1] T1[1]
+  ?? +S0 +P0 +T3: "Place the above half of Split[0] and the below half of Split[0] into the world and replace Shell with the above half of Split[0] and the below half of Split[0] in the product"
+      P[0] S[0] -> P[0] T0[0] T1[0]
+      WANT P[0] S[0] T0[1] T1[1]
+  ?? +S0 +P1 +S0: "Place Shell[1] into the world and replace the pattern of Extrude with Shell[1] in the product"
+      P[1] S[0] -> S[0] S[1]
+      there already, LANDS
+  ?? +S0 +P1 +S1: "Add Shell[1] to the product beside Split, which uses it"
+      P[1] S[0] -> P[1] S[0] S[1]
+      WANT S[0] S[1]
+  ?? +S0 +P1 +T2: "Place the above half of Split[0] and the below half of Split[0] into the world and replace Shell with the above half of Split[0] and the below half of Split[0] in the product"
+      P[1] S[0] -> P[1] T0[0] T1[0]
+      WANT S[0] T0[1] T1[1]
+  ?? +S0 +P1 +T3: "Place the above half of Split[0] and the below half of Split[0] into the world and replace Shell with the above half of Split[0] and the below half of Split[0] in the product"
+      P[1] S[0] -> P[1] T0[0] T1[0]
+      WANT S[0] T0[1] T1[1]
+  ?? +S0 +S1 +T0: "Place the above half of Split but the above half of Split[2] and the below half of Split but the below half of Split[2] into the world and replace Shell with the above half of Split but the above half of Split[2] and the below half of Split but the below half of Split[2] in the product"
+      S[0] S[1] -> T0[0] T0[1] T1[0] T1[1]
+      WANT S[1] T0[0] T1[0]
+  ?? +S0 +S1 +T1: "Place the above half of Split but the above half of Split[2] and the below half of Split but the below half of Split[2] into the world and replace Shell with the above half of Split but the above half of Split[2] and the below half of Split but the below half of Split[2] in the product"
+      S[0] S[1] -> T0[0] T0[1] T1[0] T1[1]
+      WANT S[1] T0[0] T1[0]
+  ?? +S0 +S1 +T2: "Place the above half of Split but the above half of Split[2] and the below half of Split but the below half of Split[2] into the world and replace Shell with the above half of Split but the above half of Split[2] and the below half of Split but the below half of Split[2] in the product"
+      S[0] S[1] -> T0[0] T0[1] T1[0] T1[1]
+      WANT S[0] T0[1] T1[1]
+  ?? +S0 +S1 +T3: "Place the above half of Split but the above half of Split[2] and the below half of Split but the below half of Split[2] into the world and replace Shell with the above half of Split but the above half of Split[2] and the below half of Split but the below half of Split[2] in the product"
+      S[0] S[1] -> T0[0] T0[1] T1[0] T1[1]
+      WANT S[0] T0[1] T1[1]
+  ?? +S1 +P0 +S0: "Add Shell[0] to the product beside Split, which uses it"
+      P[0] S[1] -> P[0] S[0] S[1]
+      WANT S[0] S[1]
+  ?? +S1 +P0 +S1: "Place Shell[0] into the world and replace the pattern of Extrude with Shell[0] in the product"
+      P[0] S[1] -> S[0] S[1]
+      there already, LANDS
+  ?? +S1 +P0 +T0: "Place the above half of Split[1] and the below half of Split[1] into the world and replace Shell with the above half of Split[1] and the below half of Split[1] in the product"
+      P[0] S[1] -> P[0] T0[1] T1[1]
+      WANT S[1] T0[0] T1[0]
+  ?? +S1 +P0 +T1: "Place the above half of Split[1] and the below half of Split[1] into the world and replace Shell with the above half of Split[1] and the below half of Split[1] in the product"
+      P[0] S[1] -> P[0] T0[1] T1[1]
+      WANT S[1] T0[0] T1[0]
+  ?? +S1 +P1 +S1: "Place Shell[1] into the world and replace the pattern of Extrude with Shell[1] in the product"
+      P[1] S[1] -> S[1]x2!!
+      there already, LANDS
+      DOUBLED
+  ?? +S1 +P1 +T0: "Place the above half of Split[1] and the below half of Split[1] into the world and replace Shell with the above half of Split[1] and the below half of Split[1] in the product"
+      P[1] S[1] -> P[1] T0[1] T1[1]
+      WANT P[1] S[1] T0[0] T1[0]
+  ?? +S1 +P1 +T1: "Place the above half of Split[1] and the below half of Split[1] into the world and replace Shell with the above half of Split[1] and the below half of Split[1] in the product"
+      P[1] S[1] -> P[1] T0[1] T1[1]
+      WANT P[1] S[1] T0[0] T1[0]
+  ?? +S1 +P1 +T2: "Place the above half of Split[1] and the below half of Split[1] into the world and replace Shell with the above half of Split[1] and the below half of Split[1] in the product"
+      P[1] S[1] -> P[1] T0[1] T1[1]
+      WANT T0[1] T1[1]
+  ?? +S1 +P1 +T3: "Place the above half of Split[1] and the below half of Split[1] into the world and replace Shell with the above half of Split[1] and the below half of Split[1] in the product"
+      P[1] S[1] -> P[1] T0[1] T1[1]
+      WANT T0[1] T1[1]
+  ?? +T0 +P0 +S*: "Place the above half of Split[0] and the below half of Split[0] into the world and replace the pattern of Extrude with the above half of Split[0] and the below half of Split[0] in the product"
+      P[0] T0[0] -> T0[0]x2!! T1[0]
+      DOUBLED
+  ?? +T0 +P0 +S1: "Place the above half of Split[0], the below half of Split[0] and Shell[1] into the world and replace the pattern of Extrude with the above half of Split[0], the below half of Split[0] and Shell[1] in the product beside Split, which uses it"
+      P[0] T0[0] -> S[1] T0[0]x2!! T1[0]
+      WANT P[0] S[1] T0[0]
+      DOUBLED
+  ?? +T0 +P0 +T0: "Place the above half of Split[0] and the below half of Split[0] into the world and replace the pattern of Extrude with the above half of Split[0] and the below half of Split[0] in the product"
+      P[0] T0[0] -> T0[0]x2!! T1[0]
+      WANT T0[0] T1[0]
+      DOUBLED
+  ?? +T0 +P0 +T1: "Place the above half of Split[0] and the below half of Split[0] into the world and replace the pattern of Extrude with the above half of Split[0] and the below half of Split[0] in the product"
+      P[0] T0[0] -> T0[0]x2!! T1[0]
+      WANT T0[0] T1[0]
+      DOUBLED
+  ?? +T0 +P0 +T2: "Add the above half of Split[1] to the product"
+      P[0] T0[0] -> P[0] T0[0] T0[1]
+      WANT P[0] T0[0] T0[1] T1[1]
+  ?? +T0 +P0 +T3: "Place the above half of Split[0] and the below half of Split[0] into the world and replace the pattern of Extrude with the above half of Split[0] and the below half of Split[0] in the product"
+      P[0] T0[0] -> T0[0]x2!! T1[0]
+      WANT P[0] T0[0] T0[1] T1[1]
+      DOUBLED
+  ?? +T0 +P1 +S0: "Place the above half of Split[1], the below half of Split[1] and Shell[0] into the world and replace the pattern of Extrude with the above half of Split[1], the below half of Split[1] and Shell[0] in the product beside Split, which uses it"
+      P[1] T0[0] -> S[0] T0[0] T0[1] T1[1]
+      WANT P[1] S[0] T0[0]
+  ?? +T0 +P1 +T0: "Place the above half of Split[1] and the below half of Split[1] into the world and replace the pattern of Extrude with the above half of Split[1] and the below half of Split[1] in the product"
+      P[1] T0[0] -> T0[0] T0[1] T1[1]
+      WANT P[1] T0[0] T1[0]
+  ?? +T0 +P1 +T1: "Place the above half of Split[1] and the below half of Split[1] into the world and replace the pattern of Extrude with the above half of Split[1] and the below half of Split[1] in the product"
+      P[1] T0[0] -> T0[0] T0[1] T1[1]
+      WANT P[1] T0[0] T1[0]
+  ?? +T0 +P1 +T2: "Add the above half of Split[1] to the product"
+      P[1] T0[0] -> P[1] T0[0] T0[1]
+      WANT T0[0] T0[1] T1[1]
+  ?? +T0 +S0 +T0: "Place the above half of Split[0] and the below half of Split[0] into the world and replace Shell with the above half of Split[0] and the below half of Split[0] in the product"
+      S[0] T0[0] -> T0[0]x2!! T1[0]
+      WANT T0[0] T1[0]
+      DOUBLED
+  ?? +T0 +S0 +T1: "Place the above half of Split[0] and the below half of Split[0] into the world and replace Shell with the above half of Split[0] and the below half of Split[0] in the product"
+      S[0] T0[0] -> T0[0]x2!! T1[0]
+      WANT T0[0] T1[0]
+      DOUBLED
+  ?? +T0 +S0 +T2: "Add the above half of Split[1] to the product"
+      S[0] T0[0] -> S[0] T0[0] T0[1]
+      WANT S[0] T0[0] T0[1] T1[1]
+  ?? +T0 +S0 +T3: "Place the above half of Split[0] and the below half of Split[0] into the world and replace Shell with the above half of Split[0] and the below half of Split[0] in the product"
+      S[0] T0[0] -> T0[0]x2!! T1[0]
+      WANT S[0] T0[0] T0[1] T1[1]
+      DOUBLED
+  ?? +T0 +S1 +T0: "Place the above half of Split[1] and the below half of Split[1] into the world and replace Shell with the above half of Split[1] and the below half of Split[1] in the product"
+      S[1] T0[0] -> T0[0] T0[1] T1[1]
+      WANT S[1] T0[0] T1[0]
+  ?? +T0 +S1 +T1: "Place the above half of Split[1] and the below half of Split[1] into the world and replace Shell with the above half of Split[1] and the below half of Split[1] in the product"
+      S[1] T0[0] -> T0[0] T0[1] T1[1]
+      WANT S[1] T0[0] T1[0]
+  ?? +T0 +S1 +T2: "Add the above half of Split[1] to the product"
+      S[1] T0[0] -> S[1] T0[0] T0[1]
+      WANT T0[0] T0[1] T1[1]
+  ?? +T0 +T2 +T0: "Add to the product" HELD the copy of Assemble is in the product already
+      T0[0] T0[1] -> T0[0] T0[1]
+      REFUSED Some("the copy of Assemble is in the product already")
+  ?? +T0 +T2 +T2: "Add to the product" HELD the copy of Assemble is in the product already
+      T0[0] T0[1] -> T0[0] T0[1]
+      REFUSED Some("the copy of Assemble is in the product already")
+  ?? +T0 +T3 +T0: "Add to the product" HELD the copy of Assemble is in the product already
+      T0[0] T1[1] -> T0[0] T1[1]
+      REFUSED Some("the copy of Assemble is in the product already")
+  ?? +T0 +T3 +T3: "Add to the product" HELD the copy of Assemble is in the product already
+      T0[0] T1[1] -> T0[0] T1[1]
+      REFUSED Some("the copy of Assemble is in the product already")
+  ?? +T1 +P0 +S*: "Place the above half of Split[0] and the below half of Split[0] into the world and replace the pattern of Extrude with the above half of Split[0] and the below half of Split[0] in the product"
+      P[0] T1[0] -> T0[0] T1[0]x2!!
+      DOUBLED
+  ?? +T1 +P0 +S1: "Place the above half of Split[0], the below half of Split[0] and Shell[1] into the world and replace the pattern of Extrude with the above half of Split[0], the below half of Split[0] and Shell[1] in the product beside Split, which uses it"
+      P[0] T1[0] -> S[1] T0[0] T1[0]x2!!
+      WANT P[0] S[1] T1[0]
+      DOUBLED
+  ?? +T1 +P0 +T0: "Place the above half of Split[0] and the below half of Split[0] into the world and replace the pattern of Extrude with the above half of Split[0] and the below half of Split[0] in the product"
+      P[0] T1[0] -> T0[0] T1[0]x2!!
+      WANT T0[0] T1[0]
+      DOUBLED
+  ?? +T1 +P0 +T1: "Place the above half of Split[0] and the below half of Split[0] into the world and replace the pattern of Extrude with the above half of Split[0] and the below half of Split[0] in the product"
+      P[0] T1[0] -> T0[0] T1[0]x2!!
+      WANT T0[0] T1[0]
+      DOUBLED
+  ?? +T1 +P0 +T2: "Place the above half of Split[0] and the below half of Split[0] into the world and replace the pattern of Extrude with the above half of Split[0] and the below half of Split[0] in the product"
+      P[0] T1[0] -> T0[0] T1[0]x2!!
+      WANT P[0] T0[1] T1[0] T1[1]
+      DOUBLED
+  ?? +T1 +P0 +T3: "Add the below half of Split[1] to the product"
+      P[0] T1[0] -> P[0] T1[0] T1[1]
+      WANT P[0] T0[1] T1[0] T1[1]
+  ?? +T1 +P1 +S0: "Place the above half of Split[1], the below half of Split[1] and Shell[0] into the world and replace the pattern of Extrude with the above half of Split[1], the below half of Split[1] and Shell[0] in the product beside Split, which uses it"
+      P[1] T1[0] -> S[0] T0[1] T1[0] T1[1]
+      WANT P[1] S[0] T1[0]
+  ?? +T1 +P1 +T0: "Place the above half of Split[1] and the below half of Split[1] into the world and replace the pattern of Extrude with the above half of Split[1] and the below half of Split[1] in the product"
+      P[1] T1[0] -> T0[1] T1[0] T1[1]
+      WANT P[1] T0[0] T1[0]
+  ?? +T1 +P1 +T1: "Place the above half of Split[1] and the below half of Split[1] into the world and replace the pattern of Extrude with the above half of Split[1] and the below half of Split[1] in the product"
+      P[1] T1[0] -> T0[1] T1[0] T1[1]
+      WANT P[1] T0[0] T1[0]
+  ?? +T1 +P1 +T3: "Add the below half of Split[1] to the product"
+      P[1] T1[0] -> P[1] T1[0] T1[1]
+      WANT T0[1] T1[0] T1[1]
+  ?? +T1 +S0 +T0: "Place the above half of Split[0] and the below half of Split[0] into the world and replace Shell with the above half of Split[0] and the below half of Split[0] in the product"
+      S[0] T1[0] -> T0[0] T1[0]x2!!
+      WANT T0[0] T1[0]
+      DOUBLED
+  ?? +T1 +S0 +T1: "Place the above half of Split[0] and the below half of Split[0] into the world and replace Shell with the above half of Split[0] and the below half of Split[0] in the product"
+      S[0] T1[0] -> T0[0] T1[0]x2!!
+      WANT T0[0] T1[0]
+      DOUBLED
+  ?? +T1 +S0 +T2: "Place the above half of Split[0] and the below half of Split[0] into the world and replace Shell with the above half of Split[0] and the below half of Split[0] in the product"
+      S[0] T1[0] -> T0[0] T1[0]x2!!
+      WANT S[0] T0[1] T1[0] T1[1]
+      DOUBLED
+  ?? +T1 +S0 +T3: "Add the below half of Split[1] to the product"
+      S[0] T1[0] -> S[0] T1[0] T1[1]
+      WANT S[0] T0[1] T1[0] T1[1]
+  ?? +T1 +S1 +T0: "Place the above half of Split[1] and the below half of Split[1] into the world and replace Shell with the above half of Split[1] and the below half of Split[1] in the product"
+      S[1] T1[0] -> T0[1] T1[0] T1[1]
+      WANT S[1] T0[0] T1[0]
+  ?? +T1 +S1 +T1: "Place the above half of Split[1] and the below half of Split[1] into the world and replace Shell with the above half of Split[1] and the below half of Split[1] in the product"
+      S[1] T1[0] -> T0[1] T1[0] T1[1]
+      WANT S[1] T0[0] T1[0]
+  ?? +T1 +S1 +T3: "Add the below half of Split[1] to the product"
+      S[1] T1[0] -> S[1] T1[0] T1[1]
+      WANT T0[1] T1[0] T1[1]
+  ?? +T1 +T2 +T1: "Add to the product" HELD the copy of Assemble is in the product already
+      T0[1] T1[0] -> T0[1] T1[0]
+      REFUSED Some("the copy of Assemble is in the product already")
+  ?? +T1 +T2 +T2: "Add to the product" HELD the copy of Assemble is in the product already
+      T0[1] T1[0] -> T0[1] T1[0]
+      REFUSED Some("the copy of Assemble is in the product already")
+  ?? +T1 +T3 +T1: "Add to the product" HELD the copy of Assemble is in the product already
+      T1[0] T1[1] -> T1[0] T1[1]
+      REFUSED Some("the copy of Assemble is in the product already")
+  ?? +T1 +T3 +T3: "Add to the product" HELD the copy of Assemble is in the product already
+      T1[0] T1[1] -> T1[0] T1[1]
+      REFUSED Some("the copy of Assemble is in the product already")
+  ?? +T2 +P0 +S1: "Place the above half of Split[0], the below half of Split[0] and Shell[1] into the world and replace the pattern of Extrude with the above half of Split[0], the below half of Split[0] and Shell[1] in the product beside Split, which uses it"
+      P[0] T0[1] -> S[1] T0[0] T0[1] T1[0]
+      WANT P[0] S[1] T0[1]
+  ?? +T2 +P0 +T0: "Add the above half of Split[0] to the product"
+      P[0] T0[1] -> P[0] T0[0] T0[1]
+      WANT T0[0] T0[1] T1[0]
+  ?? +T2 +P0 +T2: "Place the above half of Split[0] and the below half of Split[0] into the world and replace the pattern of Extrude with the above half of Split[0] and the below half of Split[0] in the product"
+      P[0] T0[1] -> T0[0] T0[1] T1[0]
+      WANT P[0] T0[1] T1[1]
+  ?? +T2 +P0 +T3: "Place the above half of Split[0] and the below half of Split[0] into the world and replace the pattern of Extrude with the above half of Split[0] and the below half of Split[0] in the product"
+      P[0] T0[1] -> T0[0] T0[1] T1[0]
+      WANT P[0] T0[1] T1[1]
+  ?? +T2 +P1 +S*: "Place the above half of Split[1] and the below half of Split[1] into the world and replace the pattern of Extrude with the above half of Split[1] and the below half of Split[1] in the product"
+      P[1] T0[1] -> T0[1]x2!! T1[1]
+      DOUBLED
+  ?? +T2 +P1 +S0: "Place the above half of Split[1], the below half of Split[1] and Shell[0] into the world and replace the pattern of Extrude with the above half of Split[1], the below half of Split[1] and Shell[0] in the product beside Split, which uses it"
+      P[1] T0[1] -> S[0] T0[1]x2!! T1[1]
+      WANT P[1] S[0] T0[1]
+      DOUBLED
+  ?? +T2 +P1 +T0: "Add the above half of Split[0] to the product"
+      P[1] T0[1] -> P[1] T0[0] T0[1]
+      WANT P[1] T0[0] T0[1] T1[0]
+  ?? +T2 +P1 +T1: "Place the above half of Split[1] and the below half of Split[1] into the world and replace the pattern of Extrude with the above half of Split[1] and the below half of Split[1] in the product"
+      P[1] T0[1] -> T0[1]x2!! T1[1]
+      WANT P[1] T0[0] T0[1] T1[0]
+      DOUBLED
+  ?? +T2 +P1 +T2: "Place the above half of Split[1] and the below half of Split[1] into the world and replace the pattern of Extrude with the above half of Split[1] and the below half of Split[1] in the product"
+      P[1] T0[1] -> T0[1]x2!! T1[1]
+      WANT T0[1] T1[1]
+      DOUBLED
+  ?? +T2 +P1 +T3: "Place the above half of Split[1] and the below half of Split[1] into the world and replace the pattern of Extrude with the above half of Split[1] and the below half of Split[1] in the product"
+      P[1] T0[1] -> T0[1]x2!! T1[1]
+      WANT T0[1] T1[1]
+      DOUBLED
+  ?? +T2 +S0 +T0: "Add the above half of Split[0] to the product"
+      S[0] T0[1] -> S[0] T0[0] T0[1]
+      WANT T0[0] T0[1] T1[0]
+  ?? +T2 +S0 +T2: "Place the above half of Split[0] and the below half of Split[0] into the world and replace Shell with the above half of Split[0] and the below half of Split[0] in the product"
+      S[0] T0[1] -> T0[0] T0[1] T1[0]
+      WANT S[0] T0[1] T1[1]
+  ?? +T2 +S0 +T3: "Place the above half of Split[0] and the below half of Split[0] into the world and replace Shell with the above half of Split[0] and the below half of Split[0] in the product"
+      S[0] T0[1] -> T0[0] T0[1] T1[0]
+      WANT S[0] T0[1] T1[1]
+  ?? +T2 +S1 +T0: "Add the above half of Split[0] to the product"
+      S[1] T0[1] -> S[1] T0[0] T0[1]
+      WANT S[1] T0[0] T0[1] T1[0]
+  ?? +T2 +S1 +T1: "Place the above half of Split[1] and the below half of Split[1] into the world and replace Shell with the above half of Split[1] and the below half of Split[1] in the product"
+      S[1] T0[1] -> T0[1]x2!! T1[1]
+      WANT S[1] T0[0] T0[1] T1[0]
+      DOUBLED
+  ?? +T2 +S1 +T2: "Place the above half of Split[1] and the below half of Split[1] into the world and replace Shell with the above half of Split[1] and the below half of Split[1] in the product"
+      S[1] T0[1] -> T0[1]x2!! T1[1]
+      WANT T0[1] T1[1]
+      DOUBLED
+  ?? +T2 +S1 +T3: "Place the above half of Split[1] and the below half of Split[1] into the world and replace Shell with the above half of Split[1] and the below half of Split[1] in the product"
+      S[1] T0[1] -> T0[1]x2!! T1[1]
+      WANT T0[1] T1[1]
+      DOUBLED
+  ?? +T3 +P0 +S1: "Place the above half of Split[0], the below half of Split[0] and Shell[1] into the world and replace the pattern of Extrude with the above half of Split[0], the below half of Split[0] and Shell[1] in the product beside Split, which uses it"
+      P[0] T1[1] -> S[1] T0[0] T1[0] T1[1]
+      WANT P[0] S[1] T1[1]
+  ?? +T3 +P0 +T1: "Add the below half of Split[0] to the product"
+      P[0] T1[1] -> P[0] T1[0] T1[1]
+      WANT T0[0] T1[0] T1[1]
+  ?? +T3 +P0 +T2: "Place the above half of Split[0] and the below half of Split[0] into the world and replace the pattern of Extrude with the above half of Split[0] and the below half of Split[0] in the product"
+      P[0] T1[1] -> T0[0] T1[0] T1[1]
+      WANT P[0] T0[1] T1[1]
+  ?? +T3 +P0 +T3: "Place the above half of Split[0] and the below half of Split[0] into the world and replace the pattern of Extrude with the above half of Split[0] and the below half of Split[0] in the product"
+      P[0] T1[1] -> T0[0] T1[0] T1[1]
+      WANT P[0] T0[1] T1[1]
+  ?? +T3 +P1 +S*: "Place the above half of Split[1] and the below half of Split[1] into the world and replace the pattern of Extrude with the above half of Split[1] and the below half of Split[1] in the product"
+      P[1] T1[1] -> T0[1] T1[1]x2!!
+      DOUBLED
+  ?? +T3 +P1 +S0: "Place the above half of Split[1], the below half of Split[1] and Shell[0] into the world and replace the pattern of Extrude with the above half of Split[1], the below half of Split[1] and Shell[0] in the product beside Split, which uses it"
+      P[1] T1[1] -> S[0] T0[1] T1[1]x2!!
+      WANT P[1] S[0] T1[1]
+      DOUBLED
+  ?? +T3 +P1 +T0: "Place the above half of Split[1] and the below half of Split[1] into the world and replace the pattern of Extrude with the above half of Split[1] and the below half of Split[1] in the product"
+      P[1] T1[1] -> T0[1] T1[1]x2!!
+      WANT P[1] T0[0] T1[0] T1[1]
+      DOUBLED
+  ?? +T3 +P1 +T1: "Add the below half of Split[0] to the product"
+      P[1] T1[1] -> P[1] T1[0] T1[1]
+      WANT P[1] T0[0] T1[0] T1[1]
+  ?? +T3 +P1 +T2: "Place the above half of Split[1] and the below half of Split[1] into the world and replace the pattern of Extrude with the above half of Split[1] and the below half of Split[1] in the product"
+      P[1] T1[1] -> T0[1] T1[1]x2!!
+      WANT T0[1] T1[1]
+      DOUBLED
+  ?? +T3 +P1 +T3: "Place the above half of Split[1] and the below half of Split[1] into the world and replace the pattern of Extrude with the above half of Split[1] and the below half of Split[1] in the product"
+      P[1] T1[1] -> T0[1] T1[1]x2!!
+      WANT T0[1] T1[1]
+      DOUBLED
+  ?? +T3 +S0 +T1: "Add the below half of Split[0] to the product"
+      S[0] T1[1] -> S[0] T1[0] T1[1]
+      WANT T0[0] T1[0] T1[1]
+  ?? +T3 +S0 +T2: "Place the above half of Split[0] and the below half of Split[0] into the world and replace Shell with the above half of Split[0] and the below half of Split[0] in the product"
+      S[0] T1[1] -> T0[0] T1[0] T1[1]
+      WANT S[0] T0[1] T1[1]
+  ?? +T3 +S0 +T3: "Place the above half of Split[0] and the below half of Split[0] into the world and replace Shell with the above half of Split[0] and the below half of Split[0] in the product"
+      S[0] T1[1] -> T0[0] T1[0] T1[1]
+      WANT S[0] T0[1] T1[1]
+  ?? +T3 +S1 +T0: "Place the above half of Split[1] and the below half of Split[1] into the world and replace Shell with the above half of Split[1] and the below half of Split[1] in the product"
+      S[1] T1[1] -> T0[1] T1[1]x2!!
+      WANT S[1] T0[0] T1[0] T1[1]
+      DOUBLED
+  ?? +T3 +S1 +T1: "Add the below half of Split[0] to the product"
+      S[1] T1[1] -> S[1] T1[0] T1[1]
+      WANT S[1] T0[0] T1[0] T1[1]
+  ?? +T3 +S1 +T2: "Place the above half of Split[1] and the below half of Split[1] into the world and replace Shell with the above half of Split[1] and the below half of Split[1] in the product"
+      S[1] T1[1] -> T0[1] T1[1]x2!!
+      WANT T0[1] T1[1]
+      DOUBLED
+  ?? +T3 +S1 +T3: "Place the above half of Split[1] and the below half of Split[1] into the world and replace Shell with the above half of Split[1] and the below half of Split[1] in the product"
+      S[1] T1[1] -> T0[1] T1[1]x2!!
+      WANT T0[1] T1[1]
+      DOUBLED
+--- a split of each shell, from nothing: 390 presses, 144 odd
+test rows_in_lists::rv_12199::h_from_nothing ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 38 filtered out; finished in 541.19s
+

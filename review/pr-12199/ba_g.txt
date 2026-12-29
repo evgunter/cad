@@ -1,0 +1,805 @@
+
+running 1 test
+test rows_in_lists::rv_12199::g_two_copies ... === a shell of each copy, held : P[0] P[1] P[2]
+  ?? +Q1: "Place Shell into the world and replace the pattern of Extrude with Shell in the product"
+      P[0] P[1] P[2] -> S[0,0] S[0,1] S[1,0] S[1,1] S[2,0] S[2,1]
+      WANT P[0] P[1] P[2] Q[0,1]
+  ?? +Q3: "Place Shell into the world and replace the pattern of Extrude with Shell in the product"
+      P[0] P[1] P[2] -> S[0,0] S[0,1] S[1,0] S[1,1] S[2,0] S[2,1]
+      WANT P[0] P[1] P[2] Q[1,1]
+  ?? +S0: "Place Shell into the world and replace the pattern of Extrude with Shell in the product"
+      P[0] P[1] P[2] -> S[0,0] S[0,1] S[1,0] S[1,1] S[2,0] S[2,1]
+      WANT P[1] P[2] S[0,0]
+  ?? +S1: "Place Shell into the world and replace the pattern of Extrude with Shell in the product"
+      P[0] P[1] P[2] -> S[0,0] S[0,1] S[1,0] S[1,1] S[2,0] S[2,1]
+      WANT P[0] P[1] P[2] S[0,1]
+  ?? +S3: "Place Shell into the world and replace the pattern of Extrude with Shell in the product"
+      P[0] P[1] P[2] -> S[0,0] S[0,1] S[1,0] S[1,1] S[2,0] S[2,1]
+      WANT P[0] P[1] P[2] S[1,1]
+  ?? +Q1 +P0: "Add to the product" HELD the copy of Assemble is in the product already
+      S[0,0] S[0,1] S[1,0] S[1,1] S[2,0] S[2,1] -> S[0,0] S[0,1] S[1,0] S[1,1] S[2,0] S[2,1]
+      REFUSED Some("the copy of Assemble is in the product already")
+  ?? +Q1 +P1: "Add to the product" HELD the copy of Assemble is in the product already
+      S[0,0] S[0,1] S[1,0] S[1,1] S[2,0] S[2,1] -> S[0,0] S[0,1] S[1,0] S[1,1] S[2,0] S[2,1]
+      REFUSED Some("the copy of Assemble is in the product already")
+--- a shell of each copy, held: 16 presses, 7 odd
+=== a shell of each copy, from nothing : 
+  ?? +P0 +Q1: "Place the pattern of the pattern of Extrude[0, 1] and Shell[0, 0] into the world and replace the pattern of Extrude with the pattern of the pattern of Extrude[0, 1] and Shell[0, 0] in the product beside Shell, which uses it"
+      P[0] -> Q[0,1] S[0,0]
+      WANT P[0] Q[0,1]
+  ?? +P0 +Q3: "Place Shell[0, 0] and Shell[0, 1] and the pattern of the pattern of Extrude[1, 1] into the world and replace the pattern of Extrude with Shell[0, 0], Shell[0, 1] and the pattern of the pattern of Extrude[1, 1] in the product beside Shell, which uses it"
+      P[0] -> Q[1,1] S[0,0] S[0,1]
+      WANT P[0] Q[1,1]
+  ?? +P0 +S0: "Place Shell[0, 0] and Shell[0, 1] into the world and replace the pattern of Extrude with Shell[0, 0] and Shell[0, 1] in the product"
+      P[0] -> S[0,0] S[0,1]
+      WANT S[0,0]
+  ?? +P0 +S1: "Place Shell[0, 0] and Shell[0, 1] into the world and replace the pattern of Extrude with Shell[0, 0] and Shell[0, 1] in the product"
+      P[0] -> S[0,0] S[0,1]
+      WANT P[0] S[0,1]
+  ?? +P0 +S3: "Place Shell[0, 0] and Shell[0, 1] into the world and replace the pattern of Extrude with Shell[0, 0] and Shell[0, 1] in the product"
+      P[0] -> S[0,0] S[0,1]
+      WANT P[0] S[1,1]
+  ?? +P1 +Q1: "Place Shell[1, 0] and Shell[1, 1] and the pattern of the pattern of Extrude[0, 1] into the world and replace the pattern of Extrude with Shell[1, 0], Shell[1, 1] and the pattern of the pattern of Extrude[0, 1] in the product beside Shell, which uses it"
+      P[1] -> Q[0,1] S[1,0] S[1,1]
+      WANT P[1] Q[0,1]
+  ?? +P1 +Q3: "Place the pattern of the pattern of Extrude[1, 1] and Shell[1, 0] into the world and replace the pattern of Extrude with the pattern of the pattern of Extrude[1, 1] and Shell[1, 0] in the product beside Shell, which uses it"
+      P[1] -> Q[1,1] S[1,0]
+      WANT P[1] Q[1,1]
+  ?? +P1 +S0: "Place Shell[1, 0] and Shell[1, 1] into the world and replace the pattern of Extrude with Shell[1, 0] and Shell[1, 1] in the product"
+      P[1] -> S[1,0] S[1,1]
+      WANT P[1] S[0,0]
+  ?? +P1 +S1: "Place Shell[1, 0] and Shell[1, 1] into the world and replace the pattern of Extrude with Shell[1, 0] and Shell[1, 1] in the product"
+      P[1] -> S[1,0] S[1,1]
+      WANT P[1] S[0,1]
+  ?? +P1 +S3: "Place Shell[1, 0] and Shell[1, 1] into the world and replace the pattern of Extrude with Shell[1, 0] and Shell[1, 1] in the product"
+      P[1] -> S[1,0] S[1,1]
+      WANT P[1] S[1,1]
+  ?? +P* +Q1: "Place Shell into the world and replace the pattern of Extrude with Shell in the product"
+      P[0] P[1] P[2] -> S[0,0] S[0,1] S[1,0] S[1,1] S[2,0] S[2,1]
+      WANT P[0] P[1] P[2] Q[0,1]
+  ?? +P* +Q3: "Place Shell into the world and replace the pattern of Extrude with Shell in the product"
+      P[0] P[1] P[2] -> S[0,0] S[0,1] S[1,0] S[1,1] S[2,0] S[2,1]
+      WANT P[0] P[1] P[2] Q[1,1]
+  ?? +P* +S0: "Place Shell into the world and replace the pattern of Extrude with Shell in the product"
+      P[0] P[1] P[2] -> S[0,0] S[0,1] S[1,0] S[1,1] S[2,0] S[2,1]
+      WANT P[1] P[2] S[0,0]
+  ?? +P* +S1: "Place Shell into the world and replace the pattern of Extrude with Shell in the product"
+      P[0] P[1] P[2] -> S[0,0] S[0,1] S[1,0] S[1,1] S[2,0] S[2,1]
+      WANT P[0] P[1] P[2] S[0,1]
+  ?? +P* +S3: "Place Shell into the world and replace the pattern of Extrude with Shell in the product"
+      P[0] P[1] P[2] -> S[0,0] S[0,1] S[1,0] S[1,1] S[2,0] S[2,1]
+      WANT P[0] P[1] P[2] S[1,1]
+  ?? +Q1 +P0: "Place Shell[0, 1] into the world and replace the pattern of the pattern of Extrude with Shell[0, 1] in the product"
+      Q[0,1] -> S[0,1]
+      WANT P[0] Q[0,1]
+  ?? +Q1 +P1: "Place Shell[0, 1] into the world and replace the pattern of the pattern of Extrude with Shell[0, 1] in the product"
+      Q[0,1] -> S[0,1]
+      WANT P[1] Q[0,1]
+  ?? +Q1 +S0: "Place Shell[0, 1] into the world and replace the pattern of the pattern of Extrude with Shell[0, 1] in the product"
+      Q[0,1] -> S[0,1]
+      WANT Q[0,1] S[0,0]
+  ?? +Q1 +S3: "Place Shell[0, 1] into the world and replace the pattern of the pattern of Extrude with Shell[0, 1] in the product"
+      Q[0,1] -> S[0,1]
+      WANT Q[0,1] S[1,1]
+  ?? +Q3 +P0: "Place Shell[1, 1] into the world and replace the pattern of the pattern of Extrude with Shell[1, 1] in the product"
+      Q[1,1] -> S[1,1]
+      WANT P[0] Q[1,1]
+  ?? +Q3 +P1: "Place Shell[1, 1] into the world and replace the pattern of the pattern of Extrude with Shell[1, 1] in the product"
+      Q[1,1] -> S[1,1]
+      WANT P[1] Q[1,1]
+  ?? +Q3 +S0: "Place Shell[1, 1] into the world and replace the pattern of the pattern of Extrude with Shell[1, 1] in the product"
+      Q[1,1] -> S[1,1]
+      WANT Q[1,1] S[0,0]
+  ?? +Q3 +S1: "Place Shell[1, 1] into the world and replace the pattern of the pattern of Extrude with Shell[1, 1] in the product"
+      Q[1,1] -> S[1,1]
+      WANT Q[1,1] S[0,1]
+  ?? +S* +P0: "Add to the product" HELD the copy of Assemble is in the product already
+      S[0,0] S[0,1] S[1,0] S[1,1] S[2,0] S[2,1] -> S[0,0] S[0,1] S[1,0] S[1,1] S[2,0] S[2,1]
+      REFUSED Some("the copy of Assemble is in the product already")
+  ?? +S* +P1: "Add to the product" HELD the copy of Assemble is in the product already
+      S[0,0] S[0,1] S[1,0] S[1,1] S[2,0] S[2,1] -> S[0,0] S[0,1] S[1,0] S[1,1] S[2,0] S[2,1]
+      REFUSED Some("the copy of Assemble is in the product already")
+  ?? +S0 +P0: "Add to the product" HELD the copy of Assemble is in the product already
+      S[0,0] -> S[0,0]
+      REFUSED Some("the copy of Assemble is in the product already")
+  ?? +S0 +P1: "Add to the product" HELD the copy of Assemble is in the product already
+      S[0,0] -> S[0,0]
+      REFUSED Some("the copy of Assemble is in the product already")
+  ?? +S1 +P0: "Add to the product" HELD the copy of Assemble is in the product already
+      S[0,1] -> S[0,1]
+      REFUSED Some("the copy of Assemble is in the product already")
+  ?? +S1 +P1: "Add to the product" HELD the copy of Assemble is in the product already
+      S[0,1] -> S[0,1]
+      REFUSED Some("the copy of Assemble is in the product already")
+  ?? +S3 +P0: "Add to the product" HELD the copy of Assemble is in the product already
+      S[1,1] -> S[1,1]
+      REFUSED Some("the copy of Assemble is in the product already")
+  ?? +S3 +P1: "Add to the product" HELD the copy of Assemble is in the product already
+      S[1,1] -> S[1,1]
+      REFUSED Some("the copy of Assemble is in the product already")
+  ?? +P0 +P1 +Q1: "Place the pattern of the pattern of Extrude[0, 1] and Shell[0, 0], Shell[1, 0] and Shell[1, 1] into the world and replace the pattern of Extrude with the pattern of the pattern of Extrude[0, 1], Shell[0, 0], Shell[1, 0] and Shell[1, 1] in the product beside Shell, which uses it"
+      P[0] P[1] -> Q[0,1] S[0,0] S[1,0] S[1,1]
+      WANT P[0] P[1] Q[0,1]
+  ?? +P0 +P1 +Q3: "Place Shell[0, 0], Shell[0, 1] and Shell[1, 0] and the pattern of the pattern of Extrude[1, 1] into the world and replace the pattern of Extrude with Shell[0, 0], Shell[0, 1], Shell[1, 0] and the pattern of the pattern of Extrude[1, 1] in the product beside Shell, which uses it"
+      P[0] P[1] -> Q[1,1] S[0,0] S[0,1] S[1,0]
+      WANT P[0] P[1] Q[1,1]
+  ?? +P0 +P1 +S0: "Place Shell but Shell[2, 0] and Shell[2, 1] into the world and replace the pattern of Extrude with Shell but Shell[2, 0] and Shell[2, 1] in the product"
+      P[0] P[1] -> S[0,0] S[0,1] S[1,0] S[1,1]
+      WANT P[1] S[0,0]
+  ?? +P0 +P1 +S1: "Place Shell but Shell[2, 0] and Shell[2, 1] into the world and replace the pattern of Extrude with Shell but Shell[2, 0] and Shell[2, 1] in the product"
+      P[0] P[1] -> S[0,0] S[0,1] S[1,0] S[1,1]
+      WANT P[0] P[1] S[0,1]
+  ?? +P0 +P1 +S3: "Place Shell but Shell[2, 0] and Shell[2, 1] into the world and replace the pattern of Extrude with Shell but Shell[2, 0] and Shell[2, 1] in the product"
+      P[0] P[1] -> S[0,0] S[0,1] S[1,0] S[1,1]
+      WANT P[0] P[1] S[1,1]
+  ?? +P0 +Q1 +P0: "Place Shell[0, 1] into the world and replace the pattern of the pattern of Extrude with Shell[0, 0] and Shell[0, 1] in the product"
+      Q[0,1] S[0,0] -> S[0,0] S[0,1]
+      WANT P[0] Q[0,1] S[0,0]
+      WORDS Place Shell[0, 1] into the world and replace the pattern of the pattern of Extrude with Shell[0, 0] and Shell[0, 1] in the product: comes {"Shell[0, 1]": 1}, goes {"the pattern of the pattern of Extrude[0, 1]": 1}
+  ?? +P0 +Q1 +P1: "Place Shell[0, 1] into the world and replace the pattern of the pattern of Extrude with Shell[0, 0] and Shell[0, 1] in the product"
+      Q[0,1] S[0,0] -> S[0,0] S[0,1]
+      WANT P[1] Q[0,1] S[0,0]
+      WORDS Place Shell[0, 1] into the world and replace the pattern of the pattern of Extrude with Shell[0, 0] and Shell[0, 1] in the product: comes {"Shell[0, 1]": 1}, goes {"the pattern of the pattern of Extrude[0, 1]": 1}
+  ?? +P0 +Q1 +P*: "Place Shell[0, 1] into the world and replace the pattern of the pattern of Extrude with Shell[0, 0] and Shell[0, 1] in the product"
+      Q[0,1] S[0,0] -> S[0,0] S[0,1]
+      WORDS Place Shell[0, 1] into the world and replace the pattern of the pattern of Extrude with Shell[0, 0] and Shell[0, 1] in the product: comes {"Shell[0, 1]": 1}, goes {"the pattern of the pattern of Extrude[0, 1]": 1}
+  ?? +P0 +Q1 +S0: "Place Shell[0, 1] into the world and replace the pattern of the pattern of Extrude with Shell[0, 0] and Shell[0, 1] in the product"
+      Q[0,1] S[0,0] -> S[0,0] S[0,1]
+      there already, LANDS
+      WORDS Place Shell[0, 1] into the world and replace the pattern of the pattern of Extrude with Shell[0, 0] and Shell[0, 1] in the product: comes {"Shell[0, 1]": 1}, goes {"the pattern of the pattern of Extrude[0, 1]": 1}
+  ?? +P0 +Q1 +S1: "Add Shell[0, 1] to the product"
+      Q[0,1] S[0,0] -> Q[0,1] S[0,0] S[0,1]
+      WANT S[0,0] S[0,1]
+  ?? +P0 +Q3 +P0: "Place Shell[1, 1] into the world and replace the pattern of the pattern of Extrude with Shell[0, 0], Shell[0, 1] and Shell[1, 1] in the product"
+      Q[1,1] S[0,0] S[0,1] -> S[0,0] S[0,1] S[1,1]
+      WANT P[0] Q[1,1] S[0,0] S[0,1]
+      WORDS Place Shell[1, 1] into the world and replace the pattern of the pattern of Extrude with Shell[0, 0], Shell[0, 1] and Shell[1, 1] in the product: comes {"Shell[1, 1]": 1}, goes {"the pattern of the pattern of Extrude[1, 1]": 1}
+  ?? +P0 +Q3 +P1: "Place Shell[1, 1] into the world and replace the pattern of the pattern of Extrude with Shell[0, 0], Shell[0, 1] and Shell[1, 1] in the product"
+      Q[1,1] S[0,0] S[0,1] -> S[0,0] S[0,1] S[1,1]
+      WANT P[1] Q[1,1] S[0,0] S[0,1]
+      WORDS Place Shell[1, 1] into the world and replace the pattern of the pattern of Extrude with Shell[0, 0], Shell[0, 1] and Shell[1, 1] in the product: comes {"Shell[1, 1]": 1}, goes {"the pattern of the pattern of Extrude[1, 1]": 1}
+  ?? +P0 +Q3 +P*: "Place Shell[1, 1] into the world and replace the pattern of the pattern of Extrude with Shell[0, 0], Shell[0, 1] and Shell[1, 1] in the product"
+      Q[1,1] S[0,0] S[0,1] -> S[0,0] S[0,1] S[1,1]
+      WORDS Place Shell[1, 1] into the world and replace the pattern of the pattern of Extrude with Shell[0, 0], Shell[0, 1] and Shell[1, 1] in the product: comes {"Shell[1, 1]": 1}, goes {"the pattern of the pattern of Extrude[1, 1]": 1}
+  ?? +P0 +Q3 +S0: "Place Shell[1, 1] into the world and replace the pattern of the pattern of Extrude with Shell[0, 0], Shell[0, 1] and Shell[1, 1] in the product"
+      Q[1,1] S[0,0] S[0,1] -> S[0,0] S[0,1] S[1,1]
+      there already, LANDS
+      WORDS Place Shell[1, 1] into the world and replace the pattern of the pattern of Extrude with Shell[0, 0], Shell[0, 1] and Shell[1, 1] in the product: comes {"Shell[1, 1]": 1}, goes {"the pattern of the pattern of Extrude[1, 1]": 1}
+  ?? +P0 +Q3 +S1: "Place Shell[1, 1] into the world and replace the pattern of the pattern of Extrude with Shell[0, 0], Shell[0, 1] and Shell[1, 1] in the product"
+      Q[1,1] S[0,0] S[0,1] -> S[0,0] S[0,1] S[1,1]
+      there already, LANDS
+      WORDS Place Shell[1, 1] into the world and replace the pattern of the pattern of Extrude with Shell[0, 0], Shell[0, 1] and Shell[1, 1] in the product: comes {"Shell[1, 1]": 1}, goes {"the pattern of the pattern of Extrude[1, 1]": 1}
+  ?? +P0 +Q3 +S3: "Add Shell[1, 1] to the product"
+      Q[1,1] S[0,0] S[0,1] -> Q[1,1] S[0,0] S[0,1] S[1,1]
+      WANT S[0,0] S[0,1] S[1,1]
+  ?? +P0 +S* +P0: "Add to the product" HELD the copy of Assemble is in the product already
+      S[0,0] S[0,1] -> S[0,0] S[0,1]
+      REFUSED Some("the copy of Assemble is in the product already")
+  ?? +P0 +S* +P1: "Add to the product" HELD the copy of Assemble is in the product already
+      S[0,0] S[0,1] -> S[0,0] S[0,1]
+      REFUSED Some("the copy of Assemble is in the product already")
+  ?? +P1 +Q1 +P0: "Place Shell[0, 1] into the world and replace the pattern of the pattern of Extrude with Shell[0, 1], Shell[1, 0] and Shell[1, 1] in the product"
+      Q[0,1] S[1,0] S[1,1] -> S[0,1] S[1,0] S[1,1]
+      WANT P[0] Q[0,1] S[1,0] S[1,1]
+      WORDS Place Shell[0, 1] into the world and replace the pattern of the pattern of Extrude with Shell[0, 1], Shell[1, 0] and Shell[1, 1] in the product: comes {"Shell[0, 1]": 1}, goes {"the pattern of the pattern of Extrude[0, 1]": 1}
+  ?? +P1 +Q1 +P1: "Place Shell[0, 1] into the world and replace the pattern of the pattern of Extrude with Shell[0, 1], Shell[1, 0] and Shell[1, 1] in the product"
+      Q[0,1] S[1,0] S[1,1] -> S[0,1] S[1,0] S[1,1]
+      WANT P[1] Q[0,1] S[1,0] S[1,1]
+      WORDS Place Shell[0, 1] into the world and replace the pattern of the pattern of Extrude with Shell[0, 1], Shell[1, 0] and Shell[1, 1] in the product: comes {"Shell[0, 1]": 1}, goes {"the pattern of the pattern of Extrude[0, 1]": 1}
+  ?? +P1 +Q1 +P*: "Place Shell[0, 1] into the world and replace the pattern of the pattern of Extrude with Shell[0, 1], Shell[1, 0] and Shell[1, 1] in the product"
+      Q[0,1] S[1,0] S[1,1] -> S[0,1] S[1,0] S[1,1]
+      WORDS Place Shell[0, 1] into the world and replace the pattern of the pattern of Extrude with Shell[0, 1], Shell[1, 0] and Shell[1, 1] in the product: comes {"Shell[0, 1]": 1}, goes {"the pattern of the pattern of Extrude[0, 1]": 1}
+  ?? +P1 +Q1 +S1: "Add Shell[0, 1] to the product"
+      Q[0,1] S[1,0] S[1,1] -> Q[0,1] S[0,1] S[1,0] S[1,1]
+      WANT S[0,1] S[1,0] S[1,1]
+  ?? +P1 +Q1 +S3: "Place Shell[0, 1] into the world and replace the pattern of the pattern of Extrude with Shell[0, 1], Shell[1, 0] and Shell[1, 1] in the product"
+      Q[0,1] S[1,0] S[1,1] -> S[0,1] S[1,0] S[1,1]
+      there already, LANDS
+      WORDS Place Shell[0, 1] into the world and replace the pattern of the pattern of Extrude with Shell[0, 1], Shell[1, 0] and Shell[1, 1] in the product: comes {"Shell[0, 1]": 1}, goes {"the pattern of the pattern of Extrude[0, 1]": 1}
+  ?? +P1 +Q3 +P0: "Place Shell[1, 1] into the world and replace the pattern of the pattern of Extrude with Shell[1, 0] and Shell[1, 1] in the product"
+      Q[1,1] S[1,0] -> S[1,0] S[1,1]
+      WANT P[0] Q[1,1] S[1,0]
+      WORDS Place Shell[1, 1] into the world and replace the pattern of the pattern of Extrude with Shell[1, 0] and Shell[1, 1] in the product: comes {"Shell[1, 1]": 1}, goes {"the pattern of the pattern of Extrude[1, 1]": 1}
+  ?? +P1 +Q3 +P1: "Place Shell[1, 1] into the world and replace the pattern of the pattern of Extrude with Shell[1, 0] and Shell[1, 1] in the product"
+      Q[1,1] S[1,0] -> S[1,0] S[1,1]
+      WANT P[1] Q[1,1] S[1,0]
+      WORDS Place Shell[1, 1] into the world and replace the pattern of the pattern of Extrude with Shell[1, 0] and Shell[1, 1] in the product: comes {"Shell[1, 1]": 1}, goes {"the pattern of the pattern of Extrude[1, 1]": 1}
+  ?? +P1 +Q3 +P*: "Place Shell[1, 1] into the world and replace the pattern of the pattern of Extrude with Shell[1, 0] and Shell[1, 1] in the product"
+      Q[1,1] S[1,0] -> S[1,0] S[1,1]
+      WORDS Place Shell[1, 1] into the world and replace the pattern of the pattern of Extrude with Shell[1, 0] and Shell[1, 1] in the product: comes {"Shell[1, 1]": 1}, goes {"the pattern of the pattern of Extrude[1, 1]": 1}
+  ?? +P1 +Q3 +S3: "Add Shell[1, 1] to the product"
+      Q[1,1] S[1,0] -> Q[1,1] S[1,0] S[1,1]
+      WANT S[1,0] S[1,1]
+  ?? +P1 +S* +P0: "Add to the product" HELD the copy of Assemble is in the product already
+      S[1,0] S[1,1] -> S[1,0] S[1,1]
+      REFUSED Some("the copy of Assemble is in the product already")
+  ?? +P1 +S* +P1: "Add to the product" HELD the copy of Assemble is in the product already
+      S[1,0] S[1,1] -> S[1,0] S[1,1]
+      REFUSED Some("the copy of Assemble is in the product already")
+  ?? +Q1 +Q3 +P0: "Place Shell[0, 1] and Shell[1, 1] into the world and replace the pattern of the pattern of Extrude with Shell[0, 1] and Shell[1, 1] in the product"
+      Q[0,1] Q[1,1] -> S[0,1] S[1,1]
+      WANT P[0] Q[0,1] Q[1,1]
+  ?? +Q1 +Q3 +P1: "Place Shell[0, 1] and Shell[1, 1] into the world and replace the pattern of the pattern of Extrude with Shell[0, 1] and Shell[1, 1] in the product"
+      Q[0,1] Q[1,1] -> S[0,1] S[1,1]
+      WANT P[1] Q[0,1] Q[1,1]
+  ?? +Q1 +Q3 +S0: "Place Shell[0, 1] and Shell[1, 1] into the world and replace the pattern of the pattern of Extrude with Shell[0, 1] and Shell[1, 1] in the product"
+      Q[0,1] Q[1,1] -> S[0,1] S[1,1]
+      WANT Q[0,1] Q[1,1] S[0,0]
+  ?? +Q1 +Q3 +S1: "Place Shell[0, 1] and Shell[1, 1] into the world and replace the pattern of the pattern of Extrude with Shell[0, 1] and Shell[1, 1] in the product"
+      Q[0,1] Q[1,1] -> S[0,1] S[1,1]
+      WANT Q[1,1] S[0,1]
+  ?? +Q1 +Q3 +S3: "Place Shell[0, 1] and Shell[1, 1] into the world and replace the pattern of the pattern of Extrude with Shell[0, 1] and Shell[1, 1] in the product"
+      Q[0,1] Q[1,1] -> S[0,1] S[1,1]
+      WANT Q[0,1] S[1,1]
+  ?? +S0 +Q3 +S0: "Place Shell[1, 1] into the world and replace the pattern of the pattern of Extrude with Shell[1, 1] in the product"
+      Q[1,1] S[0,0] -> S[0,0] S[1,1]
+      there already, LANDS
+  ?? +S0 +Q3 +S3: "Add Shell[1, 1] to the product"
+      Q[1,1] S[0,0] -> Q[1,1] S[0,0] S[1,1]
+      WANT S[0,0] S[1,1]
+  ?? +S0 +S3 +P0: "Add to the product" HELD the copy of Assemble is in the product already
+      S[0,0] S[1,1] -> S[0,0] S[1,1]
+      REFUSED Some("the copy of Assemble is in the product already")
+  ?? +S0 +S3 +P1: "Add to the product" HELD the copy of Assemble is in the product already
+      S[0,0] S[1,1] -> S[0,0] S[1,1]
+      REFUSED Some("the copy of Assemble is in the product already")
+  ?? +S1 +Q1 +S1: "Place Shell[0, 1] into the world and replace the pattern of the pattern of Extrude with Shell[0, 1] in the product"
+      Q[0,1] S[0,1] -> S[0,1]x2!!
+      there already, LANDS
+      DOUBLED
+  ?? +S1 +Q3 +S1: "Place Shell[1, 1] into the world and replace the pattern of the pattern of Extrude with Shell[1, 1] in the product"
+      Q[1,1] S[0,1] -> S[0,1] S[1,1]
+      there already, LANDS
+  ?? +S1 +Q3 +S3: "Add Shell[1, 1] to the product"
+      Q[1,1] S[0,1] -> Q[1,1] S[0,1] S[1,1]
+      WANT S[0,1] S[1,1]
+  ?? +S1 +S3 +P0: "Add to the product" HELD the copy of Assemble is in the product already
+      S[0,1] S[1,1] -> S[0,1] S[1,1]
+      REFUSED Some("the copy of Assemble is in the product already")
+  ?? +S1 +S3 +P1: "Add to the product" HELD the copy of Assemble is in the product already
+      S[0,1] S[1,1] -> S[0,1] S[1,1]
+      REFUSED Some("the copy of Assemble is in the product already")
+  ?? +S3 +Q1 +S1: "Add Shell[0, 1] to the product"
+      Q[0,1] S[1,1] -> Q[0,1] S[0,1] S[1,1]
+      WANT S[0,1] S[1,1]
+  ?? +S3 +Q1 +S3: "Place Shell[0, 1] into the world and replace the pattern of the pattern of Extrude with Shell[0, 1] in the product"
+      Q[0,1] S[1,1] -> S[0,1] S[1,1]
+      there already, LANDS
+  ?? +S3 +Q3 +S3: "Place Shell[1, 1] into the world and replace the pattern of the pattern of Extrude with Shell[1, 1] in the product"
+      Q[1,1] S[1,1] -> S[1,1]x2!!
+      there already, LANDS
+      DOUBLED
+--- a shell of each copy, from nothing: 243 presses, 77 odd
+=== a split of each copy, held : P[0] P[1] P[2]
+  ?? +Q1: "Place the above half of Split and the below half of Split into the world and replace the pattern of Extrude with the above half of Split and the below half of Split in the product"
+      P[0] P[1] P[2] -> T0[0,0] T0[0,1] T0[1,0] T0[1,1] T0[2,0] T0[2,1] T1[0,0] T1[0,1] T1[1,0] T1[1,1] T1[2,0] T1[2,1]
+      WANT P[0] P[1] P[2] Q[0,1]
+  ?? +Q3: "Place the above half of Split and the below half of Split into the world and replace the pattern of Extrude with the above half of Split and the below half of Split in the product"
+      P[0] P[1] P[2] -> T0[0,0] T0[0,1] T0[1,0] T0[1,1] T0[2,0] T0[2,1] T1[0,0] T1[0,1] T1[1,0] T1[1,1] T1[2,0] T1[2,1]
+      WANT P[0] P[1] P[2] Q[1,1]
+  ?? +T0: "Place the above half of Split and the below half of Split into the world and replace the pattern of Extrude with the above half of Split and the below half of Split in the product"
+      P[0] P[1] P[2] -> T0[0,0] T0[0,1] T0[1,0] T0[1,1] T0[2,0] T0[2,1] T1[0,0] T1[0,1] T1[1,0] T1[1,1] T1[2,0] T1[2,1]
+      WANT P[1] P[2] T0[0,0] T1[0,0]
+  ?? +T2: "Place the above half of Split and the below half of Split into the world and replace the pattern of Extrude with the above half of Split and the below half of Split in the product"
+      P[0] P[1] P[2] -> T0[0,0] T0[0,1] T0[1,0] T0[1,1] T0[2,0] T0[2,1] T1[0,0] T1[0,1] T1[1,0] T1[1,1] T1[2,0] T1[2,1]
+      WANT P[0] P[1] P[2] T0[0,1] T1[0,1]
+  ?? +T6: "Place the above half of Split and the below half of Split into the world and replace the pattern of Extrude with the above half of Split and the below half of Split in the product"
+      P[0] P[1] P[2] -> T0[0,0] T0[0,1] T0[1,0] T0[1,1] T0[2,0] T0[2,1] T1[0,0] T1[0,1] T1[1,0] T1[1,1] T1[2,0] T1[2,1]
+      WANT P[0] P[1] P[2] T0[1,1] T1[1,1]
+  ?? +P* +P0: "Add to the product" HELD the copy of Assemble is in the product already
+      T0[0,0] T0[0,1] T0[1,0] T0[1,1] T0[2,0] T0[2,1] T1[0,0] T1[0,1] T1[1,0] T1[1,1] T1[2,0] T1[2,1] -> T0[0,0] T0[0,1] T0[1,0] T0[1,1] T0[2,0] T0[2,1] T1[0,0] T1[0,1] T1[1,0] T1[1,1] T1[2,0] T1[2,1]
+      REFUSED Some("the copy of Assemble is in the product already")
+  ?? +P* +P1: "Add to the product" HELD the copy of Assemble is in the product already
+      T0[0,0] T0[0,1] T0[1,0] T0[1,1] T0[2,0] T0[2,1] T1[0,0] T1[0,1] T1[1,0] T1[1,1] T1[2,0] T1[2,1] -> T0[0,0] T0[0,1] T0[1,0] T0[1,1] T0[2,0] T0[2,1] T1[0,0] T1[0,1] T1[1,0] T1[1,1] T1[2,0] T1[2,1]
+      REFUSED Some("the copy of Assemble is in the product already")
+--- a split of each copy, held: 16 presses, 7 odd
+=== a split of each copy, from nothing : 
+  ?? +T0: "Place the above half of Split[0, 0] into the world and add to the product"
+       -> T0[0,0]
+      WANT T0[0,0] T1[0,0]
+  ?? +T2: "Place the above half of Split[0, 1] into the world and add to the product"
+       -> T0[0,1]
+      WANT T0[0,1] T1[0,1]
+      VOLUME 1.0000000000000002 not 0.6
+  ?? +T6: "Place the above half of Split[1, 1] into the world and add to the product"
+       -> T0[1,1]
+      WANT T0[1,1] T1[1,1]
+      VOLUME 1.0000000000000002 not 0.6
+  ?? +P* +Q1: "Place the above half of Split and the below half of Split into the world and replace the pattern of Extrude with the above half of Split and the below half of Split in the product"
+      P[0] P[1] P[2] -> T0[0,0] T0[0,1] T0[1,0] T0[1,1] T0[2,0] T0[2,1] T1[0,0] T1[0,1] T1[1,0] T1[1,1] T1[2,0] T1[2,1]
+      WANT P[0] P[1] P[2] Q[0,1]
+  ?? +P* +Q3: "Place the above half of Split and the below half of Split into the world and replace the pattern of Extrude with the above half of Split and the below half of Split in the product"
+      P[0] P[1] P[2] -> T0[0,0] T0[0,1] T0[1,0] T0[1,1] T0[2,0] T0[2,1] T1[0,0] T1[0,1] T1[1,0] T1[1,1] T1[2,0] T1[2,1]
+      WANT P[0] P[1] P[2] Q[1,1]
+  ?? +P* +T0: "Place the above half of Split and the below half of Split into the world and replace the pattern of Extrude with the above half of Split and the below half of Split in the product"
+      P[0] P[1] P[2] -> T0[0,0] T0[0,1] T0[1,0] T0[1,1] T0[2,0] T0[2,1] T1[0,0] T1[0,1] T1[1,0] T1[1,1] T1[2,0] T1[2,1]
+      WANT P[1] P[2] T0[0,0] T1[0,0]
+  ?? +P* +T2: "Place the above half of Split and the below half of Split into the world and replace the pattern of Extrude with the above half of Split and the below half of Split in the product"
+      P[0] P[1] P[2] -> T0[0,0] T0[0,1] T0[1,0] T0[1,1] T0[2,0] T0[2,1] T1[0,0] T1[0,1] T1[1,0] T1[1,1] T1[2,0] T1[2,1]
+      WANT P[0] P[1] P[2] T0[0,1] T1[0,1]
+  ?? +P* +T6: "Place the above half of Split and the below half of Split into the world and replace the pattern of Extrude with the above half of Split and the below half of Split in the product"
+      P[0] P[1] P[2] -> T0[0,0] T0[0,1] T0[1,0] T0[1,1] T0[2,0] T0[2,1] T1[0,0] T1[0,1] T1[1,0] T1[1,1] T1[2,0] T1[2,1]
+      WANT P[0] P[1] P[2] T0[1,1] T1[1,1]
+  ?? +P0 +Q1: "Place the pattern of the pattern of Extrude[0, 1], the above half of Split[0, 0] and the below half of Split[0, 0] into the world and replace the pattern of Extrude with the pattern of the pattern of Extrude[0, 1], the above half of Split[0, 0] and the below half of Split[0, 0] in the product beside Split, which uses it"
+      P[0] -> Q[0,1] T0[0,0] T1[0,0]
+      WANT P[0] Q[0,1]
+  ?? +P0 +Q3: "Place the above half of Split[0, 0] and the above half of Split[0, 1], the below half of Split[0, 0] and the below half of Split[0, 1] and the pattern of the pattern of Extrude[1, 1] into the world and replace the pattern of Extrude with the above half of Split[0, 0], the above half of Split[0, 1], the below half of Split[0, 0], the below half of Split[0, 1] and the pattern of the pattern of Extrude[1, 1] in the product beside Split, which uses it"
+      P[0] -> Q[1,1] T0[0,0] T0[0,1] T1[0,0] T1[0,1]
+      WANT P[0] Q[1,1]
+  ?? +P0 +T0: "Place the above half of Split[0, 0] and the above half of Split[0, 1] and the below half of Split[0, 0] and the below half of Split[0, 1] into the world and replace the pattern of Extrude with the above half of Split[0, 0], the above half of Split[0, 1], the below half of Split[0, 0] and the below half of Split[0, 1] in the product"
+      P[0] -> T0[0,0] T0[0,1] T1[0,0] T1[0,1]
+      WANT T0[0,0] T1[0,0]
+  ?? +P0 +T2: "Place the above half of Split[0, 0] and the above half of Split[0, 1] and the below half of Split[0, 0] and the below half of Split[0, 1] into the world and replace the pattern of Extrude with the above half of Split[0, 0], the above half of Split[0, 1], the below half of Split[0, 0] and the below half of Split[0, 1] in the product"
+      P[0] -> T0[0,0] T0[0,1] T1[0,0] T1[0,1]
+      WANT P[0] T0[0,1] T1[0,1]
+  ?? +P0 +T6: "Place the above half of Split[0, 0] and the above half of Split[0, 1] and the below half of Split[0, 0] and the below half of Split[0, 1] into the world and replace the pattern of Extrude with the above half of Split[0, 0], the above half of Split[0, 1], the below half of Split[0, 0] and the below half of Split[0, 1] in the product"
+      P[0] -> T0[0,0] T0[0,1] T1[0,0] T1[0,1]
+      WANT P[0] T0[1,1] T1[1,1]
+  ?? +P1 +Q1: "Place the above half of Split[1, 0] and the above half of Split[1, 1], the below half of Split[1, 0] and the below half of Split[1, 1] and the pattern of the pattern of Extrude[0, 1] into the world and replace the pattern of Extrude with the above half of Split[1, 0], the above half of Split[1, 1], the below half of Split[1, 0], the below half of Split[1, 1] and the pattern of the pattern of Extrude[0, 1] in the product beside Split, which uses it"
+      P[1] -> Q[0,1] T0[1,0] T0[1,1] T1[1,0] T1[1,1]
+      WANT P[1] Q[0,1]
+  ?? +P1 +Q3: "Place the pattern of the pattern of Extrude[1, 1], the above half of Split[1, 0] and the below half of Split[1, 0] into the world and replace the pattern of Extrude with the pattern of the pattern of Extrude[1, 1], the above half of Split[1, 0] and the below half of Split[1, 0] in the product beside Split, which uses it"
+      P[1] -> Q[1,1] T0[1,0] T1[1,0]
+      WANT P[1] Q[1,1]
+  ?? +P1 +T0: "Place the above half of Split[1, 0] and the above half of Split[1, 1] and the below half of Split[1, 0] and the below half of Split[1, 1] into the world and replace the pattern of Extrude with the above half of Split[1, 0], the above half of Split[1, 1], the below half of Split[1, 0] and the below half of Split[1, 1] in the product"
+      P[1] -> T0[1,0] T0[1,1] T1[1,0] T1[1,1]
+      WANT P[1] T0[0,0] T1[0,0]
+  ?? +P1 +T2: "Place the above half of Split[1, 0] and the above half of Split[1, 1] and the below half of Split[1, 0] and the below half of Split[1, 1] into the world and replace the pattern of Extrude with the above half of Split[1, 0], the above half of Split[1, 1], the below half of Split[1, 0] and the below half of Split[1, 1] in the product"
+      P[1] -> T0[1,0] T0[1,1] T1[1,0] T1[1,1]
+      WANT P[1] T0[0,1] T1[0,1]
+  ?? +P1 +T6: "Place the above half of Split[1, 0] and the above half of Split[1, 1] and the below half of Split[1, 0] and the below half of Split[1, 1] into the world and replace the pattern of Extrude with the above half of Split[1, 0], the above half of Split[1, 1], the below half of Split[1, 0] and the below half of Split[1, 1] in the product"
+      P[1] -> T0[1,0] T0[1,1] T1[1,0] T1[1,1]
+      WANT P[1] T0[1,1] T1[1,1]
+  ?? +Q1 +P0: "Place the above half of Split[0, 1] and the below half of Split[0, 1] into the world and replace the pattern of the pattern of Extrude with the above half of Split[0, 1] and the below half of Split[0, 1] in the product"
+      Q[0,1] -> T0[0,1] T1[0,1]
+      WANT P[0] Q[0,1]
+  ?? +Q1 +P1: "Place the above half of Split[0, 1] and the below half of Split[0, 1] into the world and replace the pattern of the pattern of Extrude with the above half of Split[0, 1] and the below half of Split[0, 1] in the product"
+      Q[0,1] -> T0[0,1] T1[0,1]
+      WANT P[1] Q[0,1]
+  ?? +Q1 +T0: "Place the above half of Split[0, 1] and the below half of Split[0, 1] into the world and replace the pattern of the pattern of Extrude with the above half of Split[0, 1] and the below half of Split[0, 1] in the product"
+      Q[0,1] -> T0[0,1] T1[0,1]
+      WANT Q[0,1] T0[0,0] T1[0,0]
+  ?? +Q1 +T6: "Place the above half of Split[0, 1] and the below half of Split[0, 1] into the world and replace the pattern of the pattern of Extrude with the above half of Split[0, 1] and the below half of Split[0, 1] in the product"
+      Q[0,1] -> T0[0,1] T1[0,1]
+      WANT Q[0,1] T0[1,1] T1[1,1]
+  ?? +Q3 +P0: "Place the above half of Split[1, 1] and the below half of Split[1, 1] into the world and replace the pattern of the pattern of Extrude with the above half of Split[1, 1] and the below half of Split[1, 1] in the product"
+      Q[1,1] -> T0[1,1] T1[1,1]
+      WANT P[0] Q[1,1]
+  ?? +Q3 +P1: "Place the above half of Split[1, 1] and the below half of Split[1, 1] into the world and replace the pattern of the pattern of Extrude with the above half of Split[1, 1] and the below half of Split[1, 1] in the product"
+      Q[1,1] -> T0[1,1] T1[1,1]
+      WANT P[1] Q[1,1]
+  ?? +Q3 +T0: "Place the above half of Split[1, 1] and the below half of Split[1, 1] into the world and replace the pattern of the pattern of Extrude with the above half of Split[1, 1] and the below half of Split[1, 1] in the product"
+      Q[1,1] -> T0[1,1] T1[1,1]
+      WANT Q[1,1] T0[0,0] T1[0,0]
+  ?? +Q3 +T2: "Place the above half of Split[1, 1] and the below half of Split[1, 1] into the world and replace the pattern of the pattern of Extrude with the above half of Split[1, 1] and the below half of Split[1, 1] in the product"
+      Q[1,1] -> T0[1,1] T1[1,1]
+      WANT Q[1,1] T0[0,1] T1[0,1]
+  ?? +T0 +P0: "Add to the product" HELD the copy of Assemble is in the product already
+      T0[0,0] -> T0[0,0]
+      REFUSED Some("the copy of Assemble is in the product already")
+  ?? +T0 +P1: "Add to the product" HELD the copy of Assemble is in the product already
+      T0[0,0] -> T0[0,0]
+      REFUSED Some("the copy of Assemble is in the product already")
+  ?? +T0 +T0: "Add to the product" HELD the copy of Assemble is in the product already
+      T0[0,0] -> T0[0,0]
+      REFUSED Some("the copy of Assemble is in the product already")
+  ?? +T0 +T2: "Add the above half of Split[0, 1] to the product"
+      T0[0,0] -> T0[0,0] T0[0,1]
+      WANT T0[0,0] T0[0,1] T1[0,1]
+      VOLUME 1.6 not 1.2
+  ?? +T0 +T6: "Add the above half of Split[1, 1] to the product"
+      T0[0,0] -> T0[0,0] T0[1,1]
+      WANT T0[0,0] T0[1,1] T1[1,1]
+      VOLUME 1.6000000000000005 not 1.2
+  ?? +T2 +P0: "Add to the product" HELD the copy of Assemble is in the product already
+      T0[0,1] -> T0[0,1]
+      REFUSED Some("the copy of Assemble is in the product already")
+  ?? +T2 +P1: "Add to the product" HELD the copy of Assemble is in the product already
+      T0[0,1] -> T0[0,1]
+      REFUSED Some("the copy of Assemble is in the product already")
+  ?? +T2 +Q1: "Place the pattern of the pattern of Extrude[0, 1] into the world and add to the product beside Split, which uses it"
+      T0[0,1] -> Q[0,1] T0[0,1]
+      VOLUME 2.000000000000001 not 1.6
+  ?? +T2 +Q3: "Place the pattern of the pattern of Extrude[1, 1] into the world and add to the product beside Split, which uses it"
+      T0[0,1] -> Q[1,1] T0[0,1]
+      VOLUME 2.000000000000001 not 1.6
+  ?? +T2 +T0: "Add the above half of Split[0, 0] to the product"
+      T0[0,1] -> T0[0,0] T0[0,1]
+      WANT T0[0,0] T0[0,1] T1[0,0]
+      VOLUME 1.6 not 1.2
+  ?? +T2 +T2: "Add to the product" HELD the copy of Assemble is in the product already
+      T0[0,1] -> T0[0,1]
+      REFUSED Some("the copy of Assemble is in the product already")
+  ?? +T2 +T6: "Add the above half of Split[1, 1] to the product"
+      T0[0,1] -> T0[0,1] T0[1,1]
+      WANT T0[0,1] T0[1,1] T1[1,1]
+      VOLUME 2.000000000000001 not 1.2
+  ?? +T6 +P0: "Add to the product" HELD the copy of Assemble is in the product already
+      T0[1,1] -> T0[1,1]
+      REFUSED Some("the copy of Assemble is in the product already")
+  ?? +T6 +P1: "Add to the product" HELD the copy of Assemble is in the product already
+      T0[1,1] -> T0[1,1]
+      REFUSED Some("the copy of Assemble is in the product already")
+  ?? +T6 +Q1: "Place the pattern of the pattern of Extrude[0, 1] into the world and add to the product beside Split, which uses it"
+      T0[1,1] -> Q[0,1] T0[1,1]
+      VOLUME 2.000000000000001 not 1.6
+  ?? +T6 +Q3: "Place the pattern of the pattern of Extrude[1, 1] into the world and add to the product beside Split, which uses it"
+      T0[1,1] -> Q[1,1] T0[1,1]
+      VOLUME 2.000000000000001 not 1.6
+  ?? +T6 +T0: "Add the above half of Split[0, 0] to the product"
+      T0[1,1] -> T0[0,0] T0[1,1]
+      WANT T0[0,0] T0[1,1] T1[0,0]
+      VOLUME 1.6 not 1.2
+  ?? +T6 +T2: "Add the above half of Split[0, 1] to the product"
+      T0[1,1] -> T0[0,1] T0[1,1]
+      WANT T0[0,1] T0[1,1] T1[0,1]
+      VOLUME 2.000000000000001 not 1.2
+  ?? +T6 +T6: "Add to the product" HELD the copy of Assemble is in the product already
+      T0[1,1] -> T0[1,1]
+      REFUSED Some("the copy of Assemble is in the product already")
+  ?? +P* +P* +P0: "Add to the product" HELD the copy of Assemble is in the product already
+      T0[0,0] T0[0,1] T0[1,0] T0[1,1] T0[2,0] T0[2,1] T1[0,0] T1[0,1] T1[1,0] T1[1,1] T1[2,0] T1[2,1] -> T0[0,0] T0[0,1] T0[1,0] T0[1,1] T0[2,0] T0[2,1] T1[0,0] T1[0,1] T1[1,0] T1[1,1] T1[2,0] T1[2,1]
+      REFUSED Some("the copy of Assemble is in the product already")
+  ?? +P* +P* +P1: "Add to the product" HELD the copy of Assemble is in the product already
+      T0[0,0] T0[0,1] T0[1,0] T0[1,1] T0[2,0] T0[2,1] T1[0,0] T1[0,1] T1[1,0] T1[1,1] T1[2,0] T1[2,1] -> T0[0,0] T0[0,1] T0[1,0] T0[1,1] T0[2,0] T0[2,1] T1[0,0] T1[0,1] T1[1,0] T1[1,1] T1[2,0] T1[2,1]
+      REFUSED Some("the copy of Assemble is in the product already")
+  ?? +P0 +P1 +Q1: "Place the pattern of the pattern of Extrude[0, 1], the above half of Split[0, 0], the above half of Split[1, 0] and the above half of Split[1, 1] and the below half of Split[0, 0], the below half of Split[1, 0] and the below half of Split[1, 1] into the world and replace the pattern of Extrude with the pattern of the pattern of Extrude[0, 1], the above half of Split[0, 0], the above half of Split[1, 0], the above half of Split[1, 1], the below half of Split[0, 0], the below half of Split[1, 0] and the below half of Split[1, 1] in the product beside Split, which uses it"
+      P[0] P[1] -> Q[0,1] T0[0,0] T0[1,0] T0[1,1] T1[0,0] T1[1,0] T1[1,1]
+      WANT P[0] P[1] Q[0,1]
+  ?? +P0 +P1 +Q3: "Place the above half of Split[0, 0], the above half of Split[0, 1] and the above half of Split[1, 0], the below half of Split[0, 0], the below half of Split[0, 1] and the below half of Split[1, 0] and the pattern of the pattern of Extrude[1, 1] into the world and replace the pattern of Extrude with the above half of Split[0, 0], the above half of Split[0, 1], the above half of Split[1, 0], the below half of Split[0, 0], the below half of Split[0, 1], the below half of Split[1, 0] and the pattern of the pattern of Extrude[1, 1] in the product beside Split, which uses it"
+      P[0] P[1] -> Q[1,1] T0[0,0] T0[0,1] T0[1,0] T1[0,0] T1[0,1] T1[1,0]
+      WANT P[0] P[1] Q[1,1]
+  ?? +P0 +P1 +T0: "Place the above half of Split but the above half of Split[2, 0] and the above half of Split[2, 1] and the below half of Split but the below half of Split[2, 0] and the below half of Split[2, 1] into the world and replace the pattern of Extrude with the above half of Split but the above half of Split[2, 0] and the above half of Split[2, 1] and the below half of Split but the below half of Split[2, 0] and the below half of Split[2, 1] in the product"
+      P[0] P[1] -> T0[0,0] T0[0,1] T0[1,0] T0[1,1] T1[0,0] T1[0,1] T1[1,0] T1[1,1]
+      WANT P[1] T0[0,0] T1[0,0]
+  ?? +P0 +P1 +T2: "Place the above half of Split but the above half of Split[2, 0] and the above half of Split[2, 1] and the below half of Split but the below half of Split[2, 0] and the below half of Split[2, 1] into the world and replace the pattern of Extrude with the above half of Split but the above half of Split[2, 0] and the above half of Split[2, 1] and the below half of Split but the below half of Split[2, 0] and the below half of Split[2, 1] in the product"
+      P[0] P[1] -> T0[0,0] T0[0,1] T0[1,0] T0[1,1] T1[0,0] T1[0,1] T1[1,0] T1[1,1]
+      WANT P[0] P[1] T0[0,1] T1[0,1]
+  ?? +P0 +P1 +T6: "Place the above half of Split but the above half of Split[2, 0] and the above half of Split[2, 1] and the below half of Split but the below half of Split[2, 0] and the below half of Split[2, 1] into the world and replace the pattern of Extrude with the above half of Split but the above half of Split[2, 0] and the above half of Split[2, 1] and the below half of Split but the below half of Split[2, 0] and the below half of Split[2, 1] in the product"
+      P[0] P[1] -> T0[0,0] T0[0,1] T0[1,0] T0[1,1] T1[0,0] T1[0,1] T1[1,0] T1[1,1]
+      WANT P[0] P[1] T0[1,1] T1[1,1]
+  ?? +P0 +Q1 +P*: "Place the above half of Split[0, 1] and the below half of Split[0, 1] into the world and replace the pattern of the pattern of Extrude with the above half of Split[0, 0], the above half of Split[0, 1], the below half of Split[0, 0] and the below half of Split[0, 1] in the product"
+      Q[0,1] T0[0,0] T1[0,0] -> T0[0,0] T0[0,1] T1[0,0] T1[0,1]
+      WORDS Place the above half of Split[0, 1] and the below half of Split[0, 1] into the world and replace the pattern of the pattern of Extrude with the above half of Split[0, 0], the above half of Split[0, 1], the below half of Split[0, 0] and the below half of Split[0, 1] in the product: comes {"the above half of Split[0, 1]": 1, "the below half of Split[0, 1]": 1}, goes {"the pattern of the pattern of Extrude[0, 1]": 1}
+  ?? +P0 +Q1 +P0: "Place the above half of Split[0, 1] and the below half of Split[0, 1] into the world and replace the pattern of the pattern of Extrude with the above half of Split[0, 0], the above half of Split[0, 1], the below half of Split[0, 0] and the below half of Split[0, 1] in the product"
+      Q[0,1] T0[0,0] T1[0,0] -> T0[0,0] T0[0,1] T1[0,0] T1[0,1]
+      WANT P[0] Q[0,1] T0[0,0] T1[0,0]
+      WORDS Place the above half of Split[0, 1] and the below half of Split[0, 1] into the world and replace the pattern of the pattern of Extrude with the above half of Split[0, 0], the above half of Split[0, 1], the below half of Split[0, 0] and the below half of Split[0, 1] in the product: comes {"the above half of Split[0, 1]": 1, "the below half of Split[0, 1]": 1}, goes {"the pattern of the pattern of Extrude[0, 1]": 1}
+  ?? +P0 +Q1 +P1: "Place the above half of Split[0, 1] and the below half of Split[0, 1] into the world and replace the pattern of the pattern of Extrude with the above half of Split[0, 0], the above half of Split[0, 1], the below half of Split[0, 0] and the below half of Split[0, 1] in the product"
+      Q[0,1] T0[0,0] T1[0,0] -> T0[0,0] T0[0,1] T1[0,0] T1[0,1]
+      WANT P[1] Q[0,1] T0[0,0] T1[0,0]
+      WORDS Place the above half of Split[0, 1] and the below half of Split[0, 1] into the world and replace the pattern of the pattern of Extrude with the above half of Split[0, 0], the above half of Split[0, 1], the below half of Split[0, 0] and the below half of Split[0, 1] in the product: comes {"the above half of Split[0, 1]": 1, "the below half of Split[0, 1]": 1}, goes {"the pattern of the pattern of Extrude[0, 1]": 1}
+  ?? +P0 +Q1 +T0: "Place the above half of Split[0, 1] and the below half of Split[0, 1] into the world and replace the pattern of the pattern of Extrude with the above half of Split[0, 0], the above half of Split[0, 1], the below half of Split[0, 0] and the below half of Split[0, 1] in the product"
+      Q[0,1] T0[0,0] T1[0,0] -> T0[0,0] T0[0,1] T1[0,0] T1[0,1]
+      there already, LANDS
+      WORDS Place the above half of Split[0, 1] and the below half of Split[0, 1] into the world and replace the pattern of the pattern of Extrude with the above half of Split[0, 0], the above half of Split[0, 1], the below half of Split[0, 0] and the below half of Split[0, 1] in the product: comes {"the above half of Split[0, 1]": 1, "the below half of Split[0, 1]": 1}, goes {"the pattern of the pattern of Extrude[0, 1]": 1}
+  ?? +P0 +Q1 +T2: "Add the above half of Split[0, 1] to the product"
+      Q[0,1] T0[0,0] T1[0,0] -> Q[0,1] T0[0,0] T0[0,1] T1[0,0]
+      WANT T0[0,0] T0[0,1] T1[0,0] T1[0,1]
+      VOLUME 3.0000000000000004 not 2.6
+  ?? +P0 +Q1 +T6: "Add the above half of Split[1, 1] to the product"
+      Q[0,1] T0[0,0] T1[0,0] -> Q[0,1] T0[0,0] T0[1,1] T1[0,0]
+      WANT Q[0,1] T0[0,0] T0[1,1] T1[0,0] T1[1,1]
+      VOLUME 3.0000000000000013 not 2.6
+  ?? +P0 +Q3 +P*: "Place the above half of Split[1, 1] and the below half of Split[1, 1] into the world and replace the pattern of the pattern of Extrude with the above half of Split[0, 0], the above half of Split[0, 1], the above half of Split[1, 1], the below half of Split[0, 0], the below half of Split[0, 1] and the below half of Split[1, 1] in the product"
+      Q[1,1] T0[0,0] T0[0,1] T1[0,0] T1[0,1] -> T0[0,0] T0[0,1] T0[1,1] T1[0,0] T1[0,1] T1[1,1]
+      WORDS Place the above half of Split[1, 1] and the below half of Split[1, 1] into the world and replace the pattern of the pattern of Extrude with the above half of Split[0, 0], the above half of Split[0, 1], the above half of Split[1, 1], the below half of Split[0, 0], the below half of Split[0, 1] and the below half of Split[1, 1] in the product: comes {"the above half of Split[1, 1]": 1, "the below half of Split[1, 1]": 1}, goes {"the pattern of the pattern of Extrude[1, 1]": 1}
+  ?? +P0 +Q3 +P0: "Place the above half of Split[1, 1] and the below half of Split[1, 1] into the world and replace the pattern of the pattern of Extrude with the above half of Split[0, 0], the above half of Split[0, 1], the above half of Split[1, 1], the below half of Split[0, 0], the below half of Split[0, 1] and the below half of Split[1, 1] in the product"
+      Q[1,1] T0[0,0] T0[0,1] T1[0,0] T1[0,1] -> T0[0,0] T0[0,1] T0[1,1] T1[0,0] T1[0,1] T1[1,1]
+      WANT P[0] Q[1,1] T0[0,0] T0[0,1] T1[0,0] T1[0,1]
+      WORDS Place the above half of Split[1, 1] and the below half of Split[1, 1] into the world and replace the pattern of the pattern of Extrude with the above half of Split[0, 0], the above half of Split[0, 1], the above half of Split[1, 1], the below half of Split[0, 0], the below half of Split[0, 1] and the below half of Split[1, 1] in the product: comes {"the above half of Split[1, 1]": 1, "the below half of Split[1, 1]": 1}, goes {"the pattern of the pattern of Extrude[1, 1]": 1}
+  ?? +P0 +Q3 +P1: "Place the above half of Split[1, 1] and the below half of Split[1, 1] into the world and replace the pattern of the pattern of Extrude with the above half of Split[0, 0], the above half of Split[0, 1], the above half of Split[1, 1], the below half of Split[0, 0], the below half of Split[0, 1] and the below half of Split[1, 1] in the product"
+      Q[1,1] T0[0,0] T0[0,1] T1[0,0] T1[0,1] -> T0[0,0] T0[0,1] T0[1,1] T1[0,0] T1[0,1] T1[1,1]
+      WANT P[1] Q[1,1] T0[0,0] T0[0,1] T1[0,0] T1[0,1]
+      WORDS Place the above half of Split[1, 1] and the below half of Split[1, 1] into the world and replace the pattern of the pattern of Extrude with the above half of Split[0, 0], the above half of Split[0, 1], the above half of Split[1, 1], the below half of Split[0, 0], the below half of Split[0, 1] and the below half of Split[1, 1] in the product: comes {"the above half of Split[1, 1]": 1, "the below half of Split[1, 1]": 1}, goes {"the pattern of the pattern of Extrude[1, 1]": 1}
+  ?? +P0 +Q3 +T0: "Place the above half of Split[1, 1] and the below half of Split[1, 1] into the world and replace the pattern of the pattern of Extrude with the above half of Split[0, 0], the above half of Split[0, 1], the above half of Split[1, 1], the below half of Split[0, 0], the below half of Split[0, 1] and the below half of Split[1, 1] in the product"
+      Q[1,1] T0[0,0] T0[0,1] T1[0,0] T1[0,1] -> T0[0,0] T0[0,1] T0[1,1] T1[0,0] T1[0,1] T1[1,1]
+      there already, LANDS
+      WORDS Place the above half of Split[1, 1] and the below half of Split[1, 1] into the world and replace the pattern of the pattern of Extrude with the above half of Split[0, 0], the above half of Split[0, 1], the above half of Split[1, 1], the below half of Split[0, 0], the below half of Split[0, 1] and the below half of Split[1, 1] in the product: comes {"the above half of Split[1, 1]": 1, "the below half of Split[1, 1]": 1}, goes {"the pattern of the pattern of Extrude[1, 1]": 1}
+  ?? +P0 +Q3 +T2: "Place the above half of Split[1, 1] and the below half of Split[1, 1] into the world and replace the pattern of the pattern of Extrude with the above half of Split[0, 0], the above half of Split[0, 1], the above half of Split[1, 1], the below half of Split[0, 0], the below half of Split[0, 1] and the below half of Split[1, 1] in the product"
+      Q[1,1] T0[0,0] T0[0,1] T1[0,0] T1[0,1] -> T0[0,0] T0[0,1] T0[1,1] T1[0,0] T1[0,1] T1[1,1]
+      there already, LANDS
+      WORDS Place the above half of Split[1, 1] and the below half of Split[1, 1] into the world and replace the pattern of the pattern of Extrude with the above half of Split[0, 0], the above half of Split[0, 1], the above half of Split[1, 1], the below half of Split[0, 0], the below half of Split[0, 1] and the below half of Split[1, 1] in the product: comes {"the above half of Split[1, 1]": 1, "the below half of Split[1, 1]": 1}, goes {"the pattern of the pattern of Extrude[1, 1]": 1}
+  ?? +P0 +Q3 +T6: "Add the above half of Split[1, 1] to the product"
+      Q[1,1] T0[0,0] T0[0,1] T1[0,0] T1[0,1] -> Q[1,1] T0[0,0] T0[0,1] T0[1,1] T1[0,0] T1[0,1]
+      WANT T0[0,0] T0[0,1] T0[1,1] T1[0,0] T1[0,1] T1[1,1]
+      VOLUME 4.000000000000002 not 3.6
+  ?? +P0 +T0 +P0: "Add to the product" HELD the copy of Assemble is in the product already
+      T0[0,0] T0[0,1] T1[0,0] T1[0,1] -> T0[0,0] T0[0,1] T1[0,0] T1[0,1]
+      REFUSED Some("the copy of Assemble is in the product already")
+  ?? +P0 +T0 +P1: "Add to the product" HELD the copy of Assemble is in the product already
+      T0[0,0] T0[0,1] T1[0,0] T1[0,1] -> T0[0,0] T0[0,1] T1[0,0] T1[0,1]
+      REFUSED Some("the copy of Assemble is in the product already")
+  ?? +P0 +T0 +T6: "Add the above half of Split[1, 1] to the product"
+      T0[0,0] T0[0,1] T1[0,0] T1[0,1] -> T0[0,0] T0[0,1] T0[1,1] T1[0,0] T1[0,1]
+      WANT T0[0,0] T0[0,1] T0[1,1] T1[0,0] T1[0,1] T1[1,1]
+      VOLUME 3.0000000000000013 not 2.5999999999999996
+  ?? +P1 +Q1 +P*: "Place the above half of Split[0, 1] and the below half of Split[0, 1] into the world and replace the pattern of the pattern of Extrude with the above half of Split[0, 1], the above half of Split[1, 0], the above half of Split[1, 1], the below half of Split[0, 1], the below half of Split[1, 0] and the below half of Split[1, 1] in the product"
+      Q[0,1] T0[1,0] T0[1,1] T1[1,0] T1[1,1] -> T0[0,1] T0[1,0] T0[1,1] T1[0,1] T1[1,0] T1[1,1]
+      WORDS Place the above half of Split[0, 1] and the below half of Split[0, 1] into the world and replace the pattern of the pattern of Extrude with the above half of Split[0, 1], the above half of Split[1, 0], the above half of Split[1, 1], the below half of Split[0, 1], the below half of Split[1, 0] and the below half of Split[1, 1] in the product: comes {"the above half of Split[0, 1]": 1, "the below half of Split[0, 1]": 1}, goes {"the pattern of the pattern of Extrude[0, 1]": 1}
+  ?? +P1 +Q1 +P0: "Place the above half of Split[0, 1] and the below half of Split[0, 1] into the world and replace the pattern of the pattern of Extrude with the above half of Split[0, 1], the above half of Split[1, 0], the above half of Split[1, 1], the below half of Split[0, 1], the below half of Split[1, 0] and the below half of Split[1, 1] in the product"
+      Q[0,1] T0[1,0] T0[1,1] T1[1,0] T1[1,1] -> T0[0,1] T0[1,0] T0[1,1] T1[0,1] T1[1,0] T1[1,1]
+      WANT P[0] Q[0,1] T0[1,0] T0[1,1] T1[1,0] T1[1,1]
+      WORDS Place the above half of Split[0, 1] and the below half of Split[0, 1] into the world and replace the pattern of the pattern of Extrude with the above half of Split[0, 1], the above half of Split[1, 0], the above half of Split[1, 1], the below half of Split[0, 1], the below half of Split[1, 0] and the below half of Split[1, 1] in the product: comes {"the above half of Split[0, 1]": 1, "the below half of Split[0, 1]": 1}, goes {"the pattern of the pattern of Extrude[0, 1]": 1}
+  ?? +P1 +Q1 +P1: "Place the above half of Split[0, 1] and the below half of Split[0, 1] into the world and replace the pattern of the pattern of Extrude with the above half of Split[0, 1], the above half of Split[1, 0], the above half of Split[1, 1], the below half of Split[0, 1], the below half of Split[1, 0] and the below half of Split[1, 1] in the product"
+      Q[0,1] T0[1,0] T0[1,1] T1[1,0] T1[1,1] -> T0[0,1] T0[1,0] T0[1,1] T1[0,1] T1[1,0] T1[1,1]
+      WANT P[1] Q[0,1] T0[1,0] T0[1,1] T1[1,0] T1[1,1]
+      WORDS Place the above half of Split[0, 1] and the below half of Split[0, 1] into the world and replace the pattern of the pattern of Extrude with the above half of Split[0, 1], the above half of Split[1, 0], the above half of Split[1, 1], the below half of Split[0, 1], the below half of Split[1, 0] and the below half of Split[1, 1] in the product: comes {"the above half of Split[0, 1]": 1, "the below half of Split[0, 1]": 1}, goes {"the pattern of the pattern of Extrude[0, 1]": 1}
+  ?? +P1 +Q1 +T0: "Add the above half of Split[0, 0] to the product"
+      Q[0,1] T0[1,0] T0[1,1] T1[1,0] T1[1,1] -> Q[0,1] T0[0,0] T0[1,0] T0[1,1] T1[1,0] T1[1,1]
+      WANT Q[0,1] T0[0,0] T0[1,0] T0[1,1] T1[0,0] T1[1,0] T1[1,1]
+  ?? +P1 +Q1 +T2: "Add the above half of Split[0, 1] to the product"
+      Q[0,1] T0[1,0] T0[1,1] T1[1,0] T1[1,1] -> Q[0,1] T0[0,1] T0[1,0] T0[1,1] T1[1,0] T1[1,1]
+      WANT T0[0,1] T0[1,0] T0[1,1] T1[0,1] T1[1,0] T1[1,1]
+      VOLUME 4.000000000000002 not 3.6
+  ?? +P1 +Q1 +T6: "Place the above half of Split[0, 1] and the below half of Split[0, 1] into the world and replace the pattern of the pattern of Extrude with the above half of Split[0, 1], the above half of Split[1, 0], the above half of Split[1, 1], the below half of Split[0, 1], the below half of Split[1, 0] and the below half of Split[1, 1] in the product"
+      Q[0,1] T0[1,0] T0[1,1] T1[1,0] T1[1,1] -> T0[0,1] T0[1,0] T0[1,1] T1[0,1] T1[1,0] T1[1,1]
+      there already, LANDS
+      WORDS Place the above half of Split[0, 1] and the below half of Split[0, 1] into the world and replace the pattern of the pattern of Extrude with the above half of Split[0, 1], the above half of Split[1, 0], the above half of Split[1, 1], the below half of Split[0, 1], the below half of Split[1, 0] and the below half of Split[1, 1] in the product: comes {"the above half of Split[0, 1]": 1, "the below half of Split[0, 1]": 1}, goes {"the pattern of the pattern of Extrude[0, 1]": 1}
+  ?? +P1 +Q3 +P*: "Place the above half of Split[1, 1] and the below half of Split[1, 1] into the world and replace the pattern of the pattern of Extrude with the above half of Split[1, 0], the above half of Split[1, 1], the below half of Split[1, 0] and the below half of Split[1, 1] in the product"
+      Q[1,1] T0[1,0] T1[1,0] -> T0[1,0] T0[1,1] T1[1,0] T1[1,1]
+      WORDS Place the above half of Split[1, 1] and the below half of Split[1, 1] into the world and replace the pattern of the pattern of Extrude with the above half of Split[1, 0], the above half of Split[1, 1], the below half of Split[1, 0] and the below half of Split[1, 1] in the product: comes {"the above half of Split[1, 1]": 1, "the below half of Split[1, 1]": 1}, goes {"the pattern of the pattern of Extrude[1, 1]": 1}
+  ?? +P1 +Q3 +P0: "Place the above half of Split[1, 1] and the below half of Split[1, 1] into the world and replace the pattern of the pattern of Extrude with the above half of Split[1, 0], the above half of Split[1, 1], the below half of Split[1, 0] and the below half of Split[1, 1] in the product"
+      Q[1,1] T0[1,0] T1[1,0] -> T0[1,0] T0[1,1] T1[1,0] T1[1,1]
+      WANT P[0] Q[1,1] T0[1,0] T1[1,0]
+      WORDS Place the above half of Split[1, 1] and the below half of Split[1, 1] into the world and replace the pattern of the pattern of Extrude with the above half of Split[1, 0], the above half of Split[1, 1], the below half of Split[1, 0] and the below half of Split[1, 1] in the product: comes {"the above half of Split[1, 1]": 1, "the below half of Split[1, 1]": 1}, goes {"the pattern of the pattern of Extrude[1, 1]": 1}
+  ?? +P1 +Q3 +P1: "Place the above half of Split[1, 1] and the below half of Split[1, 1] into the world and replace the pattern of the pattern of Extrude with the above half of Split[1, 0], the above half of Split[1, 1], the below half of Split[1, 0] and the below half of Split[1, 1] in the product"
+      Q[1,1] T0[1,0] T1[1,0] -> T0[1,0] T0[1,1] T1[1,0] T1[1,1]
+      WANT P[1] Q[1,1] T0[1,0] T1[1,0]
+      WORDS Place the above half of Split[1, 1] and the below half of Split[1, 1] into the world and replace the pattern of the pattern of Extrude with the above half of Split[1, 0], the above half of Split[1, 1], the below half of Split[1, 0] and the below half of Split[1, 1] in the product: comes {"the above half of Split[1, 1]": 1, "the below half of Split[1, 1]": 1}, goes {"the pattern of the pattern of Extrude[1, 1]": 1}
+  ?? +P1 +Q3 +T0: "Add the above half of Split[0, 0] to the product"
+      Q[1,1] T0[1,0] T1[1,0] -> Q[1,1] T0[0,0] T0[1,0] T1[1,0]
+      WANT Q[1,1] T0[0,0] T0[1,0] T1[0,0] T1[1,0]
+  ?? +P1 +Q3 +T2: "Add the above half of Split[0, 1] to the product"
+      Q[1,1] T0[1,0] T1[1,0] -> Q[1,1] T0[0,1] T0[1,0] T1[1,0]
+      WANT Q[1,1] T0[0,1] T0[1,0] T1[0,1] T1[1,0]
+      VOLUME 3.0000000000000013 not 2.6
+  ?? +P1 +Q3 +T6: "Add the above half of Split[1, 1] to the product"
+      Q[1,1] T0[1,0] T1[1,0] -> Q[1,1] T0[1,0] T0[1,1] T1[1,0]
+      WANT T0[1,0] T0[1,1] T1[1,0] T1[1,1]
+      VOLUME 3.0000000000000004 not 2.6
+  ?? +P1 +T0 +P0: "Add to the product" HELD the copy of Assemble is in the product already
+      T0[1,0] T0[1,1] T1[1,0] T1[1,1] -> T0[1,0] T0[1,1] T1[1,0] T1[1,1]
+      REFUSED Some("the copy of Assemble is in the product already")
+  ?? +P1 +T0 +P1: "Add to the product" HELD the copy of Assemble is in the product already
+      T0[1,0] T0[1,1] T1[1,0] T1[1,1] -> T0[1,0] T0[1,1] T1[1,0] T1[1,1]
+      REFUSED Some("the copy of Assemble is in the product already")
+  ?? +P1 +T0 +T0: "Add the above half of Split[0, 0] to the product"
+      T0[1,0] T0[1,1] T1[1,0] T1[1,1] -> T0[0,0] T0[1,0] T0[1,1] T1[1,0] T1[1,1]
+      WANT T0[0,0] T0[1,0] T0[1,1] T1[0,0] T1[1,0] T1[1,1]
+  ?? +P1 +T0 +T2: "Add the above half of Split[0, 1] to the product"
+      T0[1,0] T0[1,1] T1[1,0] T1[1,1] -> T0[0,1] T0[1,0] T0[1,1] T1[1,0] T1[1,1]
+      WANT T0[0,1] T0[1,0] T0[1,1] T1[0,1] T1[1,0] T1[1,1]
+      VOLUME 3.0000000000000013 not 2.5999999999999996
+  ?? +Q1 +P* +P0: "Add to the product" HELD the copy of Assemble is in the product already
+      T0[0,1] T1[0,1] -> T0[0,1] T1[0,1]
+      REFUSED Some("the copy of Assemble is in the product already")
+  ?? +Q1 +P* +P1: "Add to the product" HELD the copy of Assemble is in the product already
+      T0[0,1] T1[0,1] -> T0[0,1] T1[0,1]
+      REFUSED Some("the copy of Assemble is in the product already")
+  ?? +Q1 +P* +T0: "Add the above half of Split[0, 0] to the product"
+      T0[0,1] T1[0,1] -> T0[0,0] T0[0,1] T1[0,1]
+      WANT T0[0,0] T0[0,1] T1[0,0] T1[0,1]
+  ?? +Q1 +P* +T6: "Add the above half of Split[1, 1] to the product"
+      T0[0,1] T1[0,1] -> T0[0,1] T0[1,1] T1[0,1]
+      WANT T0[0,1] T0[1,1] T1[0,1] T1[1,1]
+      VOLUME 2.000000000000001 not 1.6
+  ?? +Q1 +Q3 +P0: "Place the above half of Split[0, 1] and the above half of Split[1, 1] and the below half of Split[0, 1] and the below half of Split[1, 1] into the world and replace the pattern of the pattern of Extrude with the above half of Split[0, 1], the above half of Split[1, 1], the below half of Split[0, 1] and the below half of Split[1, 1] in the product"
+      Q[0,1] Q[1,1] -> T0[0,1] T0[1,1] T1[0,1] T1[1,1]
+      WANT P[0] Q[0,1] Q[1,1]
+  ?? +Q1 +Q3 +P1: "Place the above half of Split[0, 1] and the above half of Split[1, 1] and the below half of Split[0, 1] and the below half of Split[1, 1] into the world and replace the pattern of the pattern of Extrude with the above half of Split[0, 1], the above half of Split[1, 1], the below half of Split[0, 1] and the below half of Split[1, 1] in the product"
+      Q[0,1] Q[1,1] -> T0[0,1] T0[1,1] T1[0,1] T1[1,1]
+      WANT P[1] Q[0,1] Q[1,1]
+  ?? +Q1 +Q3 +T0: "Place the above half of Split[0, 1] and the above half of Split[1, 1] and the below half of Split[0, 1] and the below half of Split[1, 1] into the world and replace the pattern of the pattern of Extrude with the above half of Split[0, 1], the above half of Split[1, 1], the below half of Split[0, 1] and the below half of Split[1, 1] in the product"
+      Q[0,1] Q[1,1] -> T0[0,1] T0[1,1] T1[0,1] T1[1,1]
+      WANT Q[0,1] Q[1,1] T0[0,0] T1[0,0]
+  ?? +Q1 +Q3 +T2: "Place the above half of Split[0, 1] and the above half of Split[1, 1] and the below half of Split[0, 1] and the below half of Split[1, 1] into the world and replace the pattern of the pattern of Extrude with the above half of Split[0, 1], the above half of Split[1, 1], the below half of Split[0, 1] and the below half of Split[1, 1] in the product"
+      Q[0,1] Q[1,1] -> T0[0,1] T0[1,1] T1[0,1] T1[1,1]
+      WANT Q[1,1] T0[0,1] T1[0,1]
+  ?? +Q1 +Q3 +T6: "Place the above half of Split[0, 1] and the above half of Split[1, 1] and the below half of Split[0, 1] and the below half of Split[1, 1] into the world and replace the pattern of the pattern of Extrude with the above half of Split[0, 1], the above half of Split[1, 1], the below half of Split[0, 1] and the below half of Split[1, 1] in the product"
+      Q[0,1] Q[1,1] -> T0[0,1] T0[1,1] T1[0,1] T1[1,1]
+      WANT Q[0,1] T0[1,1] T1[1,1]
+  ?? +Q3 +P* +P0: "Add to the product" HELD the copy of Assemble is in the product already
+      T0[1,1] T1[1,1] -> T0[1,1] T1[1,1]
+      REFUSED Some("the copy of Assemble is in the product already")
+  ?? +Q3 +P* +P1: "Add to the product" HELD the copy of Assemble is in the product already
+      T0[1,1] T1[1,1] -> T0[1,1] T1[1,1]
+      REFUSED Some("the copy of Assemble is in the product already")
+  ?? +Q3 +P* +T0: "Add the above half of Split[0, 0] to the product"
+      T0[1,1] T1[1,1] -> T0[0,0] T0[1,1] T1[1,1]
+      WANT T0[0,0] T0[1,1] T1[0,0] T1[1,1]
+  ?? +Q3 +P* +T2: "Add the above half of Split[0, 1] to the product"
+      T0[1,1] T1[1,1] -> T0[0,1] T0[1,1] T1[1,1]
+      WANT T0[0,1] T0[1,1] T1[0,1] T1[1,1]
+      VOLUME 2.000000000000001 not 1.6
+  ?? +T0 +Q1 +T0: "Place the above half of Split[0, 1] and the below half of Split[0, 1] into the world and replace the pattern of the pattern of Extrude with the above half of Split[0, 1] and the below half of Split[0, 1] in the product"
+      Q[0,1] T0[0,0] -> T0[0,0] T0[0,1] T1[0,1]
+      WANT Q[0,1] T0[0,0] T1[0,0]
+  ?? +T0 +Q1 +T2: "Add the above half of Split[0, 1] to the product"
+      Q[0,1] T0[0,0] -> Q[0,1] T0[0,0] T0[0,1]
+      WANT T0[0,0] T0[0,1] T1[0,1]
+      VOLUME 2.6000000000000005 not 2.2
+  ?? +T0 +Q1 +T6: "Add the above half of Split[1, 1] to the product"
+      Q[0,1] T0[0,0] -> Q[0,1] T0[0,0] T0[1,1]
+      WANT Q[0,1] T0[0,0] T0[1,1] T1[1,1]
+      VOLUME 2.600000000000001 not 2.2
+  ?? +T0 +Q3 +T0: "Place the above half of Split[1, 1] and the below half of Split[1, 1] into the world and replace the pattern of the pattern of Extrude with the above half of Split[1, 1] and the below half of Split[1, 1] in the product"
+      Q[1,1] T0[0,0] -> T0[0,0] T0[1,1] T1[1,1]
+      WANT Q[1,1] T0[0,0] T1[0,0]
+  ?? +T0 +Q3 +T2: "Add the above half of Split[0, 1] to the product"
+      Q[1,1] T0[0,0] -> Q[1,1] T0[0,0] T0[0,1]
+      WANT Q[1,1] T0[0,0] T0[0,1] T1[0,1]
+      VOLUME 2.6000000000000005 not 2.2
+  ?? +T0 +Q3 +T6: "Add the above half of Split[1, 1] to the product"
+      Q[1,1] T0[0,0] -> Q[1,1] T0[0,0] T0[1,1]
+      WANT T0[0,0] T0[1,1] T1[1,1]
+      VOLUME 2.600000000000001 not 2.2
+  ?? +T0 +T2 +P0: "Add to the product" HELD the copy of Assemble is in the product already
+      T0[0,0] T0[0,1] -> T0[0,0] T0[0,1]
+      REFUSED Some("the copy of Assemble is in the product already")
+  ?? +T0 +T2 +P1: "Add to the product" HELD the copy of Assemble is in the product already
+      T0[0,0] T0[0,1] -> T0[0,0] T0[0,1]
+      REFUSED Some("the copy of Assemble is in the product already")
+  ?? +T0 +T2 +Q1: "Place the pattern of the pattern of Extrude[0, 1] into the world and add to the product beside Split, which uses it"
+      T0[0,0] T0[0,1] -> Q[0,1] T0[0,0] T0[0,1]
+      VOLUME 2.6000000000000005 not 2.2
+  ?? +T0 +T2 +Q3: "Place the pattern of the pattern of Extrude[1, 1] into the world and add to the product beside Split, which uses it"
+      T0[0,0] T0[0,1] -> Q[1,1] T0[0,0] T0[0,1]
+      VOLUME 2.6000000000000005 not 2.2
+  ?? +T0 +T2 +T0: "Add to the product" HELD the copy of Assemble is in the product already
+      T0[0,0] T0[0,1] -> T0[0,0] T0[0,1]
+      REFUSED Some("the copy of Assemble is in the product already")
+  ?? +T0 +T2 +T2: "Add to the product" HELD the copy of Assemble is in the product already
+      T0[0,0] T0[0,1] -> T0[0,0] T0[0,1]
+      REFUSED Some("the copy of Assemble is in the product already")
+  ?? +T0 +T2 +T6: "Add the above half of Split[1, 1] to the product"
+      T0[0,0] T0[0,1] -> T0[0,0] T0[0,1] T0[1,1]
+      WANT T0[0,0] T0[0,1] T0[1,1] T1[1,1]
+      VOLUME 2.6000000000000005 not 1.7999999999999998
+  ?? +T0 +T6 +P0: "Add to the product" HELD the copy of Assemble is in the product already
+      T0[0,0] T0[1,1] -> T0[0,0] T0[1,1]
+      REFUSED Some("the copy of Assemble is in the product already")
+  ?? +T0 +T6 +P1: "Add to the product" HELD the copy of Assemble is in the product already
+      T0[0,0] T0[1,1] -> T0[0,0] T0[1,1]
+      REFUSED Some("the copy of Assemble is in the product already")
+  ?? +T0 +T6 +Q1: "Place the pattern of the pattern of Extrude[0, 1] into the world and add to the product beside Split, which uses it"
+      T0[0,0] T0[1,1] -> Q[0,1] T0[0,0] T0[1,1]
+      VOLUME 2.600000000000001 not 2.2
+  ?? +T0 +T6 +Q3: "Place the pattern of the pattern of Extrude[1, 1] into the world and add to the product beside Split, which uses it"
+      T0[0,0] T0[1,1] -> Q[1,1] T0[0,0] T0[1,1]
+      VOLUME 2.600000000000001 not 2.2
+  ?? +T0 +T6 +T0: "Add to the product" HELD the copy of Assemble is in the product already
+      T0[0,0] T0[1,1] -> T0[0,0] T0[1,1]
+      REFUSED Some("the copy of Assemble is in the product already")
+  ?? +T0 +T6 +T2: "Add the above half of Split[0, 1] to the product"
+      T0[0,0] T0[1,1] -> T0[0,0] T0[0,1] T0[1,1]
+      WANT T0[0,0] T0[0,1] T0[1,1] T1[0,1]
+      VOLUME 2.600000000000001 not 1.7999999999999998
+  ?? +T0 +T6 +T6: "Add to the product" HELD the copy of Assemble is in the product already
+      T0[0,0] T0[1,1] -> T0[0,0] T0[1,1]
+      REFUSED Some("the copy of Assemble is in the product already")
+  ?? +T2 +Q1 +P*: "Place the pattern of Extrude into the world and add to the product beside the pattern of the pattern of Extrude, which uses it"
+      Q[0,1] T0[0,1] -> P[0] P[1] P[2] Q[0,1] T0[0,1]
+      VOLUME 5.000000000000002 not 4.6
+  ?? +T2 +Q1 +P0: "Place the pattern of Extrude[0] into the world and add to the product beside the pattern of the pattern of Extrude, which uses it"
+      Q[0,1] T0[0,1] -> P[0] Q[0,1] T0[0,1]
+      VOLUME 3.0000000000000013 not 2.6
+  ?? +T2 +Q1 +P1: "Place the pattern of Extrude[1] into the world and add to the product beside the pattern of the pattern of Extrude, which uses it"
+      Q[0,1] T0[0,1] -> P[1] Q[0,1] T0[0,1]
+      VOLUME 3.0000000000000013 not 2.6
+  ?? +T2 +Q1 +Q3: "Add the pattern of the pattern of Extrude[1, 1] to the product beside Split, which uses it"
+      Q[0,1] T0[0,1] -> Q[0,1] Q[1,1] T0[0,1]
+      VOLUME 3.0000000000000013 not 2.6
+  ?? +T2 +Q1 +T0: "Add the above half of Split[0, 0] to the product"
+      Q[0,1] T0[0,1] -> Q[0,1] T0[0,0] T0[0,1]
+      WANT Q[0,1] T0[0,0] T0[0,1] T1[0,0]
+      VOLUME 2.6000000000000005 not 2.2
+  ?? +T2 +Q1 +T2: "Place the above half of Split[0, 1] and the below half of Split[0, 1] into the world and replace the pattern of the pattern of Extrude with the above half of Split[0, 1] and the below half of Split[0, 1] in the product"
+      Q[0,1] T0[0,1] -> T0[0,1]x2!! T1[0,1]
+      WANT T0[0,1] T1[0,1]
+      VOLUME 2.000000000000001 not 1.6
+      DOUBLED
+  ?? +T2 +Q1 +T6: "Add the above half of Split[1, 1] to the product"
+      Q[0,1] T0[0,1] -> Q[0,1] T0[0,1] T0[1,1]
+      WANT Q[0,1] T0[0,1] T0[1,1] T1[1,1]
+      VOLUME 3.0000000000000013 not 2.2
+  ?? +T2 +Q3 +P*: "Place the pattern of Extrude into the world and add to the product beside the pattern of the pattern of Extrude, which uses it"
+      Q[1,1] T0[0,1] -> P[0] P[1] P[2] Q[1,1] T0[0,1]
+      VOLUME 5.000000000000002 not 4.6
+  ?? +T2 +Q3 +P0: "Place the pattern of Extrude[0] into the world and add to the product beside the pattern of the pattern of Extrude, which uses it"
+      Q[1,1] T0[0,1] -> P[0] Q[1,1] T0[0,1]
+      VOLUME 3.0000000000000013 not 2.6
+  ?? +T2 +Q3 +P1: "Place the pattern of Extrude[1] into the world and add to the product beside the pattern of the pattern of Extrude, which uses it"
+      Q[1,1] T0[0,1] -> P[1] Q[1,1] T0[0,1]
+      VOLUME 3.0000000000000013 not 2.6
+  ?? +T2 +Q3 +Q1: "Add the pattern of the pattern of Extrude[0, 1] to the product beside Split, which uses it"
+      Q[1,1] T0[0,1] -> Q[0,1] Q[1,1] T0[0,1]
+      VOLUME 3.0000000000000013 not 2.6
+  ?? +T2 +Q3 +T0: "Add the above half of Split[0, 0] to the product"
+      Q[1,1] T0[0,1] -> Q[1,1] T0[0,0] T0[0,1]
+      WANT Q[1,1] T0[0,0] T0[0,1] T1[0,0]
+      VOLUME 2.6000000000000005 not 2.2
+  ?? +T2 +Q3 +T2: "Place the above half of Split[1, 1] and the below half of Split[1, 1] into the world and replace the pattern of the pattern of Extrude with the above half of Split[1, 1] and the below half of Split[1, 1] in the product"
+      Q[1,1] T0[0,1] -> T0[0,1] T0[1,1] T1[1,1]
+      WANT Q[1,1] T0[0,1] T1[0,1]
+      VOLUME 2.000000000000001 not 1.6
+  ?? +T2 +Q3 +T6: "Add the above half of Split[1, 1] to the product"
+      Q[1,1] T0[0,1] -> Q[1,1] T0[0,1] T0[1,1]
+      WANT T0[0,1] T0[1,1] T1[1,1]
+      VOLUME 3.0000000000000013 not 2.2
+  ?? +T2 +T6 +P0: "Add to the product" HELD the copy of Assemble is in the product already
+      T0[0,1] T0[1,1] -> T0[0,1] T0[1,1]
+      REFUSED Some("the copy of Assemble is in the product already")
+  ?? +T2 +T6 +P1: "Add to the product" HELD the copy of Assemble is in the product already
+      T0[0,1] T0[1,1] -> T0[0,1] T0[1,1]
+      REFUSED Some("the copy of Assemble is in the product already")
+  ?? +T2 +T6 +Q1: "Place the pattern of the pattern of Extrude[0, 1] into the world and add to the product beside Split, which uses it"
+      T0[0,1] T0[1,1] -> Q[0,1] T0[0,1] T0[1,1]
+      VOLUME 3.0000000000000013 not 2.2
+  ?? +T2 +T6 +Q3: "Place the pattern of the pattern of Extrude[1, 1] into the world and add to the product beside Split, which uses it"
+      T0[0,1] T0[1,1] -> Q[1,1] T0[0,1] T0[1,1]
+      VOLUME 3.0000000000000013 not 2.2
+  ?? +T2 +T6 +T0: "Add the above half of Split[0, 0] to the product"
+      T0[0,1] T0[1,1] -> T0[0,0] T0[0,1] T0[1,1]
+      WANT T0[0,0] T0[0,1] T0[1,1] T1[0,0]
+      VOLUME 2.6000000000000005 not 1.7999999999999998
+  ?? +T2 +T6 +T2: "Add to the product" HELD the copy of Assemble is in the product already
+      T0[0,1] T0[1,1] -> T0[0,1] T0[1,1]
+      REFUSED Some("the copy of Assemble is in the product already")
+  ?? +T2 +T6 +T6: "Add to the product" HELD the copy of Assemble is in the product already
+      T0[0,1] T0[1,1] -> T0[0,1] T0[1,1]
+      REFUSED Some("the copy of Assemble is in the product already")
+  ?? +T6 +Q1 +P*: "Place the pattern of Extrude into the world and add to the product beside the pattern of the pattern of Extrude, which uses it"
+      Q[0,1] T0[1,1] -> P[0] P[1] P[2] Q[0,1] T0[1,1]
+      VOLUME 5.000000000000002 not 4.6
+  ?? +T6 +Q1 +P0: "Place the pattern of Extrude[0] into the world and add to the product beside the pattern of the pattern of Extrude, which uses it"
+      Q[0,1] T0[1,1] -> P[0] Q[0,1] T0[1,1]
+      VOLUME 3.0000000000000013 not 2.6
+  ?? +T6 +Q1 +P1: "Place the pattern of Extrude[1] into the world and add to the product beside the pattern of the pattern of Extrude, which uses it"
+      Q[0,1] T0[1,1] -> P[1] Q[0,1] T0[1,1]
+      VOLUME 3.0000000000000013 not 2.6
+  ?? +T6 +Q1 +Q3: "Add the pattern of the pattern of Extrude[1, 1] to the product beside Split, which uses it"
+      Q[0,1] T0[1,1] -> Q[0,1] Q[1,1] T0[1,1]
+      VOLUME 3.0000000000000013 not 2.6
+  ?? +T6 +Q1 +T0: "Add the above half of Split[0, 0] to the product"
+      Q[0,1] T0[1,1] -> Q[0,1] T0[0,0] T0[1,1]
+      WANT Q[0,1] T0[0,0] T0[1,1] T1[0,0]
+      VOLUME 2.6000000000000005 not 2.2
+  ?? +T6 +Q1 +T2: "Add the above half of Split[0, 1] to the product"
+      Q[0,1] T0[1,1] -> Q[0,1] T0[0,1] T0[1,1]
+      WANT T0[0,1] T0[1,1] T1[0,1]
+      VOLUME 3.0000000000000013 not 2.2
+  ?? +T6 +Q1 +T6: "Place the above half of Split[0, 1] and the below half of Split[0, 1] into the world and replace the pattern of the pattern of Extrude with the above half of Split[0, 1] and the below half of Split[0, 1] in the product"
+      Q[0,1] T0[1,1] -> T0[0,1] T0[1,1] T1[0,1]
+      WANT Q[0,1] T0[1,1] T1[1,1]
+      VOLUME 2.000000000000001 not 1.6
+  ?? +T6 +Q3 +P*: "Place the pattern of Extrude into the world and add to the product beside the pattern of the pattern of Extrude, which uses it"
+      Q[1,1] T0[1,1] -> P[0] P[1] P[2] Q[1,1] T0[1,1]
+      VOLUME 5.000000000000002 not 4.6
+  ?? +T6 +Q3 +P0: "Place the pattern of Extrude[0] into the world and add to the product beside the pattern of the pattern of Extrude, which uses it"
+      Q[1,1] T0[1,1] -> P[0] Q[1,1] T0[1,1]
+      VOLUME 3.0000000000000013 not 2.6
+  ?? +T6 +Q3 +P1: "Place the pattern of Extrude[1] into the world and add to the product beside the pattern of the pattern of Extrude, which uses it"
+      Q[1,1] T0[1,1] -> P[1] Q[1,1] T0[1,1]
+      VOLUME 3.0000000000000013 not 2.6
+  ?? +T6 +Q3 +Q1: "Add the pattern of the pattern of Extrude[0, 1] to the product beside Split, which uses it"
+      Q[1,1] T0[1,1] -> Q[0,1] Q[1,1] T0[1,1]
+      VOLUME 3.0000000000000013 not 2.6
+  ?? +T6 +Q3 +T0: "Add the above half of Split[0, 0] to the product"
+      Q[1,1] T0[1,1] -> Q[1,1] T0[0,0] T0[1,1]
+      WANT Q[1,1] T0[0,0] T0[1,1] T1[0,0]
+      VOLUME 2.6000000000000005 not 2.2
+  ?? +T6 +Q3 +T2: "Add the above half of Split[0, 1] to the product"
+      Q[1,1] T0[1,1] -> Q[1,1] T0[0,1] T0[1,1]
+      WANT Q[1,1] T0[0,1] T0[1,1] T1[0,1]
+      VOLUME 3.0000000000000013 not 2.2
+  ?? +T6 +Q3 +T6: "Place the above half of Split[1, 1] and the below half of Split[1, 1] into the world and replace the pattern of the pattern of Extrude with the above half of Split[1, 1] and the below half of Split[1, 1] in the product"
+      Q[1,1] T0[1,1] -> T0[1,1]x2!! T1[1,1]
+      WANT T0[1,1] T1[1,1]
+      VOLUME 2.000000000000001 not 1.6
+      DOUBLED
+--- a split of each copy, from nothing: 232 presses, 151 odd
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 38 filtered out; finished in 481.68s
+
