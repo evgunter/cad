@@ -35,7 +35,8 @@ use crate::dihedral::decide_magnitude;
 
 use super::{
     Along, BVec, Bern, ContactArms, ContactRead, DEPTH, Directions, END_DEPTH, EdgeSpans,
-    HeldImage, Piece, PieceRead, PosedRow, classify, explore, norm_bounds, row_pieces, touch,
+    HeldImage, Piece, PieceRead, PosedRow, RowSpans, bvec_minus, bvec_times, classify, explore,
+    norm_bounds, row_pieces, spans_whole, touch,
 };
 
 /// How many times a bracket is halved: a place within `2^-52` of its knot
@@ -930,16 +931,21 @@ pub(crate) fn at_vertex<T: Decide>(carrier: &Curve3<T>, span: (T, T), t: T, band
 
 /// **How far a face goes from the edge between two of the carrier's
 /// parameters**, at most: its farthest point there from the edge's point at its
-/// own height, in metres. Read where the face's chart runs along the edge
-/// in one straight span, as a loft's slab wall does; `None` elsewhere, and
-/// for a plane.
+/// own height, in metres. Read where the face's chart runs along the edge as
+/// its spline does, as a loft's wall does at any degree and through any number
+/// of sections; `None` elsewhere, and for a plane.
 ///
-/// Every net row of such a chart is a line along the edge, and a point of
-/// the face at `s` is a mean of the rows' points at `s` (positive weights),
-/// so it is no farther from the edge than one of those is. A row whose two
-/// weights are `w₀` and `w₁` is at `s` within `|w₁ − w₀| / 4·min(w₀, w₁)` of
-/// its length from the point `s` of the way along it, and that point's
-/// distance from the edge's is convex in `s`: greatest at one of the ends.
+/// A point of the face at `s` is a mean of its net rows' points at `s`
+/// (positive weights), so it is no farther from the edge than one of those is.
+/// Between a row `(A, w)` and the edge's `(A₀, w₀)` that is
+/// `|A·w₀ − A₀·w| / w·w₀`, whose two parts are polynomials on each knot span:
+/// no more than the greatest coefficient of the one over the least of the
+/// other. At a wall's point the rows are one, so it is a rounding there. A
+/// span that is decided to be past the band from the stretch is left out.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, dropped: a span is asked only for whether the stretch enters it"
+)]
 fn reach_over<T: Decide>(
     face: (&Surface<T>, Option<HeldImage<'_, T>>),
     span: (T, T),
@@ -948,26 +954,48 @@ fn reach_over<T: Decide>(
 ) -> Option<T> {
     let (chart, image) = super::wall(face.0, face.1)?;
     let row = PosedRow::of(chart, image.0, span, band)?.ok()?;
-    let net = &row.row.chart;
-    if net.control_counts().0 != 2 || !matches!(row.run, super::Run::Line) {
+    if !matches!(row.run, super::Run::Line) {
         return None;
     }
-    let ends = [row.place(0, from).at, row.place(0, to).at];
-    let line = |j: usize| {
-        let run = row.row.row(j);
-        let point = |[x, y, z, w]: [T; 4]| Vec3::new(x / w, y / w, z / w);
-        let (a, b) = (point(run[0]), point(run[1]));
-        let (w0, w1) = (run[0][3], run[1][3]);
-        let skew = (w1 - w0).abs() / (T::from_f64(4.0) * w0.min(w1));
-        (a, b, (b - a).norm() * skew)
+    let RowSpans { breaks, speeds, .. } = RowSpans::of(&row.row.row_curve()?)?;
+    // How far the edge's `to` is past its `from`, in metres on span `k`.
+    let past = |k: usize, from: T, to: T| {
+        let run = (to - from) / (row.breaks[k + 1] - row.breaks[k]);
+        let run = Margin::of(run * (breaks[k + 1] - breaks[k]) * speeds[k]);
+        let read =
+            geom_core::k_stats::sealed(|| crate::dihedral::decide(ContactRead::RowSpan, run, band));
+        matches!(read.dropped_under("F86"), Ok(geom_core::Sign::Positive))
     };
-    let (a, b, own) = line(0);
-    (1..net.control_counts().1)
-        .map(line)
-        .map(|(p, q, off)| {
-            let apart = |s: T| ((p - a) * (T::one() - s) + (q - b) * s).norm();
-            ends.map(apart).into_iter().fold(T::zero(), T::max) + off + own
+    let entered: Vec<usize> = (0..speeds.len())
+        .filter(|&k| !past(k, to, row.breaks[k]) && !past(k, row.breaks[k + 1], from))
+        .collect();
+    let knots = row.row.chart.knot_values_u();
+    let rows = |j: usize| spans_whole(knots, &row.row.row(j));
+    let on = rows(0)?;
+    let apart = |(k, (a, w)): (usize, &(BVec<T>, Bern<T>))| {
+        let within = |t: T| {
+            let part = super::fraction(&row.breaks, k, t);
+            part.max(T::zero()).min(T::one())
+        };
+        let (x, y) = (within(from), within(to));
+        let over = |v: &BVec<T>| v.each_ref().map(|form| form.over(x, y));
+        let ((a0, w0), (a, w)) = ((&on[k].0, &on[k].1), (over(a), w.over(x, y)));
+        let (a0, w0) = (over(a0), w0.over(x, y));
+        let [dx, dy, dz] = bvec_minus(&bvec_times(&a, &w0)?, &bvec_times(&a0, &w)?);
+        let off = (dx.0.iter().zip(dy.0.iter()).zip(dz.0.iter()))
+            .map(|((&x, &y), &z)| Vec3::new(x, y, z).norm())
+            .reduce(T::max)?;
+        Some(off / w.times(&w0)?.hull().0)
+    };
+    (1..row.row.chart.control_counts().1)
+        .flat_map(|j| match rows(j) {
+            Some(spans) => (entered.iter())
+                .map(|&k| apart((k, &spans[k])))
+                .collect::<Vec<_>>(),
+            None => vec![None],
         })
+        .collect::<Option<Vec<T>>>()?
+        .into_iter()
         .reduce(T::max)
 }
 
@@ -1538,5 +1566,62 @@ mod tests {
         // The far row's point at the edge's middle, against the edge's there.
         let far = (0.9_f64 - 0.5).hypot(0.1 * 0.01 + 0.9);
         assert!(read.is_some_and(|read| read >= far), "{read:?} for {far}");
+    }
+
+    /// **A wall that comes to a point narrows to nothing there at any degree
+    /// along the edge**, through one knot span or two: beside the point it is
+    /// read to be no wider than it is by much, and at the edge's middle no
+    /// narrower than it is.
+    #[test]
+    fn a_wall_that_comes_to_a_point_is_read_to_narrow_there() {
+        fn case<T: Decide>() {
+            let band = Band::linear(Tol::witness()).unwrap();
+            let c = T::from_f64;
+            // The edge runs evenly along `x`; the wall's far row closes on it at 1.
+            let conic = (2, &[(0.0, 3), (1.0, 3)][..], &[0.0, 0.5, 1.0][..]);
+            let two = (
+                2,
+                &[(0.0, 3), (0.5, 1), (1.0, 3)][..],
+                &[0.0, 0.25, 0.75, 1.0][..],
+            );
+            for (degree, knots, row) in [conic, two] {
+                let last = row.len() - 1;
+                let at: Vec<[f64; 3]> = row.iter().map(|&x| [x, 0.0, 0.0]).collect();
+                let step = |k: usize| {
+                    let y = if k == last { 0.0 } else { 1.0 };
+                    [T::zero(), c(y), T::zero()]
+                };
+                let steps: Vec<[T; 3]> = (0..=last).map(step).collect();
+                let (middle, beside) = between(
+                    (degree, knots),
+                    &at,
+                    [&steps, &steps],
+                    |faces, _, span, _| {
+                        let read = |a: f64, b: f64| reach_over(faces[0], span, (c(a), c(b)), band);
+                        (read(0.4, 0.5), read(1.0 - 1e-6, 1.0))
+                    },
+                );
+                // How wide it is at `x`, from its far row's coefficients.
+                let wide = |x: f64| match last {
+                    2 => 1.0 - x * x,
+                    _ if x <= 0.5 => 1.0,
+                    _ => 1.0 - (2.0 * x - 1.0) * (2.0 * x - 1.0),
+                };
+                let holds = |read: Option<T>, least: f64, most: f64| {
+                    let read = read.unwrap_or_else(|| panic!("{last}: read"));
+                    let below = |off: T| {
+                        let off = Margin::of(off);
+                        let sign = crate::dihedral::decide(ContactRead::ChangePast, off, band);
+                        matches!(sign, Ok(geom_core::Sign::Negative))
+                    };
+                    assert!(!below(read - c(least)), "{last}: {read:?} < {least}");
+                    assert!(!below(c(most) - read), "{last}: {read:?} > {most}");
+                };
+                holds(middle, wide(0.4), 1.2);
+                holds(beside, wide(1.0 - 1e-6), 1e-5);
+            }
+        }
+        case::<f64>();
+        case::<Interval>();
     }
 }
