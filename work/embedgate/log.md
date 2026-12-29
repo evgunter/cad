@@ -3322,3 +3322,5 @@ Since main asks an edge's rest at `f64` (PR 10220), bodies that finish on the ga
 2026-12-29 01:48Z **Order into main:** 10438, then 10175 and 10475, which both conflict with it and merge main again. **10175's seam comparison:** three of four runs complete, 60° at 1e-9 with 278 certified on both, 28 gained, none lost. **Ties:** nine of the census's tangent-tie rows pass on the gate's tip now; three still want a point named inside both an edge and a face. That is a design fork: spec first, then designers.
 
 2026-12-29 01:49Z **Two lanes built one reader:** a corner's gap at a vertex shared alone. The one on `embedgate/corner-gap` lands, since it covers a shared edge's end too; PR 12061 drops its `NodeEnds`, gives its must-refuse pairs over, and lands after it if it certifies anything that only `NodeEnds` held to one ε.
+
+2026-12-29 01:59Z **PR 12086 (an edge covers a cell's side only where it certainly reaches it) is frozen** at bf14550f241, H, two reviewers as places come free. It conflicts with 12071 in `injective.rs` and `joint.rs`; 12071 goes first.
