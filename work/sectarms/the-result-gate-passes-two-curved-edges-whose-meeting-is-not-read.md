@@ -32,6 +32,8 @@ with that block less the loft among them.
 - **The gap reads in band** (`MeetRead::PairGap`) where two spline edges leave one vertex nearly together.
 - **Two copies of one curve on two nets** (reversed, or with a knot inserted) are not read as one curve
   (`crates/geom-brep/src/curve_pair/walk.rs`, "One spline, first"). By reading; no body is known.
+- **A pair counts as read once one point is placed** (`census::curved_meeting`), even where the search refused
+  on another part of it, so a run there would pass. By reading; no body is known.
 
 In the first two the curves were not one, in every row that reached them.
 

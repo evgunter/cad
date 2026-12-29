@@ -8952,7 +8952,8 @@ pub(crate) fn curved_overlap<T: geom::StoresFoot>(
 
 /// The meeting pass 5′ reads of `a` and `b`, its refusals dropped:
 /// [`curved_overlap`]'s reading, and each candidate's of
-/// [`curved_overlaps`].
+/// [`curved_overlaps`]. A meeting placed is returned though another part of
+/// the pair's reading refused: the refusal is dropped with the rest.
 pub(crate) fn curved_meeting<T: geom::StoresFoot>(
     body: &Body<T>,
     a: EdgeKey,
