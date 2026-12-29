@@ -19839,11 +19839,11 @@ mod pole_part_rows {
             &mut |b, p| door(&body, if b { other } else { face }, p),
         );
         let Hulls::Read { a, b, parts: true } = read else {
-            panic!("the lune's cell is read as its sliver")
+            unreachable!("the lune's cell is read as its sliver")
         };
         let over = |hull: &Hull| match *hull {
             Hull::Chart { over, .. } => over.expect("a surface's cover"),
-            _ => panic!("a sphere's cells are covers"),
+            _ => unreachable!("a sphere's cells are covers"),
         };
         let (_, (lo, hi)) = over(&a);
         assert!(lo == pole.v.0 && hi < -FRAC_PI_2 + 1e-12, "{lo}..{hi}");
