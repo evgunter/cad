@@ -13175,7 +13175,7 @@ enum MeetSegment<T: Real> {
 }
 
 /// The edge under `he` as a [`MeetSegment`], or `None` for a carrier
-/// arm 4 has no meeting point for (arm 5's, or the residue) or an
+/// arm 4 has no meeting point for (arm 5's) or an
 /// edge it cannot resolve.
 fn meet_segment<T: Real>(body: &Body<T>, he: HalfEdgeKey) -> Option<(EdgeKey, MeetSegment<T>)> {
     let edge = body.half_edges.get(he)?.edge;
