@@ -46,5 +46,7 @@ which at 6,000 boxes a kind finds 2 more about a spiric and none about the other
 **Cured by PR 11018.** Main's alternate feet stopped short of the place where the
 ray passes nearest, and where they stopped went by the seed. The search that
 replaces them settles at that place or refuses, from the box's middle and both its
-ends. Of 20,000 boxes a kind, 33 members tried in each, 11,810 read clear and none
-holds a member that does not.
+ends. Over 33 members of each box, at ε 1e-9: of 20,000 spiric boxes at `Interval`
+main reads 9 clear with nothing left over a member that is not, and of 8,000 ellipse
+boxes at `Sym` 6. The search reads none so on the same draws, and none with the
+distance left either, where main has hundreds.
