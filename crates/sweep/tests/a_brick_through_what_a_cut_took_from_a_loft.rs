@@ -390,19 +390,8 @@ fn an_edge_grazing_a_round_lofts_lost_seam_meets_no_face() {
 /// **An upright edge through the corner line at one point**, `(1.3, 1.3)` at
 /// `z = 0.5` and `1.5`: on the whole loft the corner is there and the edge
 /// enters the body at it, and on the cut one it is gone.
-/// Pinned red at ε 1e-9 and 1e-6 since PR 11156, its ring island unread: `work/boxfinish/two-rows-a-join-of-pairs-that-move-nothing-turned-red.md`.
 #[test]
 fn an_upright_edge_through_the_corner_meets_it_where_it_is_still_there() {
-    test_utils::pinned_red::row(
-        Tol::witness().eps(),
-        &[1e-9, 1e-6],
-        "an_upright_edge_through_the_corner_meets_it_where_it_is_still_there",
-        &["RingIslandUnread", "Kept { x: 9.0, z: 9.0 }"],
-        an_upright_edge_through_the_corner_meets_it_where_it_is_still_there_row,
-    );
-}
-
-fn an_upright_edge_through_the_corner_meets_it_where_it_is_still_there_row() {
     let tol = Tol::witness();
     let whole = loft(false, tol);
     let all = [
