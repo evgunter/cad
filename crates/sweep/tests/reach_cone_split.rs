@@ -2,12 +2,11 @@
 //! in the exact `Ellipse` — the axis-normal `Circle` at its boundary —
 //! and the halves are valid at every tier with the closed-form volumes.
 //!
-//! Two frusta, one per nappe of the stored cone: `revolve` stores the
-//! NARROWING frustum's cone with its apex above it and its axis `+y`, so
-//! that face sits on the mirror nappe (`v < 0`), and the WIDENING
-//! frustum's apex below it, on the `v > 0` nappe. Every row runs both,
-//! so both signs of the cone chart's nappe convention run — in the chart
-//! image and in the chord's arc-side frame.
+//! Two frusta, one each way up: the NARROWING one's apex stands above it,
+//! so its cone's axis runs down into the wall, and the WIDENING one's below
+//! it, the axis running up. Every row runs both, so the cone's axis runs
+//! with the profile's and against it: in the chart image and in the chord's
+//! arc-side frame.
 //!
 //! Two volume oracles, independent of each other and of the kernel's
 //! flux. A cut that stays inside the lateral face leaves an apex-side
@@ -57,7 +56,7 @@ fn revolved(pts: &[(f64, f64)]) -> Body<f64> {
     .into_body()
 }
 
-/// Narrowing upward: apex at `y = 2`, the face on the mirror nappe.
+/// Narrowing upward: apex at `y = 2`, the axis running down into the wall.
 fn narrowing() -> Frustum {
     Frustum {
         body: revolved(&[(0.0, 0.0), (1.0, 0.0), (0.5, 1.0), (0.0, 1.0)]),
@@ -66,7 +65,7 @@ fn narrowing() -> Frustum {
     }
 }
 
-/// Widening upward: apex at `y = −1`, the face on the `v > 0` nappe.
+/// Widening upward: apex at `y = −1`, the axis running up into the wall.
 fn widening() -> Frustum {
     Frustum {
         body: revolved(&[(0.0, 0.0), (0.5, 0.0), (1.0, 1.0), (0.0, 1.0)]),
@@ -214,7 +213,7 @@ fn assert_section(part: &Body<f64>, tilted: bool, what: &str) {
 /// volumes that close, the apex-side piece at the closed form and every
 /// piece at the slice oracle.
 #[test]
-fn tilted_cuts_across_the_elliptic_range_are_exact_on_both_nappes() {
+fn tilted_cuts_across_the_elliptic_range_are_exact_either_way_up() {
     for (name, f) in [("narrowing", narrowing()), ("widening", widening())] {
         assert!(
             (vol(&f.body) - FRUSTUM_VOLUME).abs() < 1e-12,
@@ -325,7 +324,7 @@ fn spline_half_holds(what: &str, half: &Body<f64>, want: f64) {
 /// exact arcs, the halves valid, their volumes closing and the upper at
 /// the slice oracle, which reads no conic.
 #[test]
-fn cuts_along_a_parabola_and_a_hyperbola_are_exact_on_both_nappes() {
+fn cuts_along_a_parabola_and_a_hyperbola_are_exact_either_way_up() {
     for (name, f) in [("narrowing", narrowing()), ("widening", widening())] {
         for (phi, qy) in [
             (FRAC_PI_2 - alpha(), 0.5),
@@ -349,7 +348,7 @@ fn cuts_along_a_parabola_and_a_hyperbola_are_exact_on_both_nappes() {
 /// `x = 0.3`, and at `x = 0.7`, past the narrow rim's radius, over the
 /// hyperbola's vertex, where one cap alone is cut.
 #[test]
-fn a_cut_parallel_to_the_axis_is_exact_on_both_nappes() {
+fn a_cut_parallel_to_the_axis_is_exact_either_way_up() {
     for (name, f) in [("narrowing", narrowing()), ("widening", widening())] {
         for x in [0.3, 0.7] {
             let what = format!("{name}, x = {x}");
@@ -922,8 +921,8 @@ fn a_tilted_cone_cut_is_never_misread_by_containment() {
 }
 
 /// The upright cone, `revolve` of the triangle `(0,0), (1,0), (0,1)`:
-/// its lateral faces run from the base rim to the APEX at `y = 1`, on
-/// the stored cone's mirror nappe. A cut's chord on such a face co-bounds
+/// its lateral faces run from the base rim to the APEX at `y = 1`, the
+/// cone's axis running down into them. A cut's chord on such a face co-bounds
 /// a run that crosses the apex, where the chart has no azimuth — the
 /// window is the face's apex-closed lift's, never a branch pinned across
 /// it. Every tilt × height × azimuth of the plane (the azimuth moves the

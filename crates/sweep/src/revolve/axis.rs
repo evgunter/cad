@@ -216,12 +216,12 @@ impl<T: Real> AxisFrame<T> {
     }
 
     /// **The frame a wall surface is minted in**, a cone's apart
-    /// ([`Self::opening`]): the azimuth about
-    /// the AUTHORED axis, `w` the authored heading placed and `u` the
-    /// seam radial towards the profile. The azimuth itself where the
-    /// frame is not [`Self::reflected`]; run back (`v`, `w` reversed)
-    /// where it is, so a wall's chart axis is the heading the caller
-    /// wrote whichever side its profile lies on.
+    /// ([`Self::opening`]): the azimuth about the AUTHORED axis, `w` the
+    /// authored heading placed and `u` the seam radial towards the
+    /// profile. The azimuth itself where the frame is not
+    /// [`Self::reflected`]; run back (`v`, `w` reversed) where it is, so a
+    /// wall's chart axis is the heading the caller wrote whichever side
+    /// its profile lies on.
     pub(crate) fn chart(&self) -> geom::Frame<T> {
         if self.reflected {
             self.azimuth.reversed()

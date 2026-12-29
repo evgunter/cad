@@ -128,11 +128,10 @@ fn a_countersunk_hole_is_the_block_less_the_tool() {
 
 /// **The same pin through a frustum flaring downward**: the frustum from
 /// radius 1.5 at `y = −½` to ½ at `y = ½` (apex at `y = 1`), and the pin
-/// over `y ∈ [−1, hi]`, `hi ∈ {3, 1}`. Which of the cone frame's nappes
-/// holds the face turns with the cone's orientation, so this row needs
-/// the circle the upward frustum does not, and the two rows together
-/// need both. A section value that drops either nappe's circle: red in
-/// one of the two.
+/// over `y ∈ [−1, hi]`, `hi ∈ {3, 1}`. The cone's axis runs
+/// down here and up in the row above, and the section holds a circle on
+/// each half of the double cone, of which the face holds the one ahead of
+/// the apex. A section value that drops that one: red in both.
 #[test]
 fn a_pin_through_a_downward_countersink_reads_the_other_nappe() {
     let frustum_volume = PI / 3.0 * (1.5f64.powi(3) - 0.5f64.powi(3));

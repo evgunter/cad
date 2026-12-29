@@ -11342,7 +11342,9 @@ pub(crate) fn tier3_local_checks_marked<
 
     // A cone is the half that its axis runs into (`docs/DESIGN.md`
     // `[surfaces]`), so a face behind its apex is a defect of the mint that
-    // gave it its cone, and no finding of the body's.
+    // gave it its cone, and no finding of the body's. It is asked where
+    // nothing else is found, so that an invalid body keeps its typed
+    // refusal, and [`behind_its_apex`] says what it does not see.
     debug_assert!(
         !errors.is_empty()
             || body
@@ -11355,10 +11357,23 @@ pub(crate) fn tier3_local_checks_marked<
     (errors, certificate)
 }
 
-/// Whether `face` is on a cone and behind its apex.
+/// Whether `face` is on a cone and has a corner decided behind its apex, the
+/// rest of it there or on both sides.
+///
+/// Its corners are read and nothing between them, and one within the band of
+/// the apex is not said to be behind it: a face whose every corner is, or
+/// that runs behind the apex between two corners ahead of it, passes.
 fn behind_its_apex<T: geom_core::Decide>(body: &Body<T>, face: FaceKey, band: Band) -> bool {
-    let read = || crate::offset_nappe::face_nappe_reading(body, face, band);
-    matches!(geom_core::k_stats::checking(read), Ok(crate::Nappe::Mirror))
+    use crate::offset_nappe::{NappeRefusal, OffsetNappeRead, face_nappe_reading};
+    geom_core::k_stats::checking(|| match face_nappe_reading(body, face, band) {
+        Ok(nappe) => nappe == crate::Nappe::Mirror,
+        Err(NappeRefusal::Straddles { station_min, .. }) => {
+            let lowest = geom_core::Margin::of(station_min);
+            let read = decide(OffsetNappeRead::Nappe, lowest, band);
+            matches!(read, Ok(geom_core::Sign::Negative))
+        }
+        Err(NappeRefusal::Stale | NappeRefusal::Escalated(_)) => false,
+    })
 }
 
 /// Check 12's undecided subject.

@@ -216,8 +216,8 @@ pub fn cone_tipped_vessel(r: f64, h: f64, k: f64) -> Body<f64> {
 
 /// **The funnel vessel**: [`cone_tipped_vessel`] stood on its tip — a
 /// cone of height `k` whose apex is on the axis at the origin, under a
-/// cylinder of radius `r` and height `h`. Its cone face lies on the
-/// opening nappe, where the tip's lies on the mirror one.
+/// cylinder of radius `r` and height `h`. Its cone's axis runs
+/// up into the wall, where the tip's runs down.
 pub fn funnel_vessel(r: f64, h: f64, k: f64) -> Body<f64> {
     revolved_about_y(
         corners(&[(0.0, 0.0), (r, k), (r, k + h), (0.0, k + h)]),

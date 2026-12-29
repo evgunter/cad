@@ -82,7 +82,8 @@ use geom::CurveKind;
 ///   a plane face's origin need not lie inside the face (the plane it
 ///   names is the same plane either way).
 /// - `axis` is the carrier's principal direction: a plane's normal,
-///   every other analytic surface's axis, a circle's or ellipse's
+///   every other analytic surface's axis (a cone's from its apex into the
+///   wall, whichever way the wall was swept), a circle's or ellipse's
 ///   plane normal, a line's direction — and a spiric's TORUS axis,
 ///   which lies IN the curve's plane: the spiric's stored frame is
 ///   its torus's, and the curve's plane normal is its `u_ref` (the
@@ -256,6 +257,12 @@ pub(crate) fn carrier_surface<T: Real>(
 /// ([`Pose::sense`]): `axis` stays the chart's direction, and the
 /// caller mints the outward normal through
 /// `geom_brep::OutwardNormal::from_chart(axis, sense)`.
+///
+/// **A cone's axis runs from its apex into the wall**: a cone is one half
+/// of the double cone, the half its axis runs into (`docs/DESIGN.md`
+/// `[surfaces]`). The wall's geometry fixes that direction, and not the
+/// heading it was revolved about, so a wall that is turned from widening
+/// along a heading to narrowing along it turns its axis over.
 ///
 /// # Errors
 ///

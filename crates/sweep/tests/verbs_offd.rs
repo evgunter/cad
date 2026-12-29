@@ -419,15 +419,14 @@ fn the_routed_cone_reaches_past_c5_and_its_rims_stay_on_the_cylinders() {
 }
 
 /// **The apex window.** The cone's `v`-window, shifted by the offset's
-/// `d·cot α`, reaches the apex: the mint would put the face's own
-/// window on the mirror nappe, so the door refuses BEFORE the boundary
+/// `d·cot α`, reaches the apex: the moved cone's apex would stand inside
+/// the face's own window, so the door refuses BEFORE the boundary
 /// is even planned (the row above is the same face at a smaller `|d|`,
 /// which moves).
 ///
-/// This wall sits BELOW its apex, and `d` is along the chart normal at
-/// the face, so the offset that reaches the apex is the negative one —
-/// the door turns it for the mint (`topo::face_nappe`) and the window
-/// is read on the face's own nappe.
+/// The cone's axis runs from its apex, above, down into the wall, and `d`
+/// is along the chart normal at the face, away from the axis, so the
+/// offset that reaches the apex is the negative one.
 #[test]
 fn an_apex_window_crossing_refuses_typed() {
     let mut body = coned_tube();

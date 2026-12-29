@@ -36,7 +36,7 @@ verdict at 1e-9 is the same.
 | `a_pocket_across_the_arc_leaves_two_chords` | 16 | none spent, two at 40 |
 | `a_pockets_corner_on_the_arc_parts_two_chords` | 4 | none spent |
 | `a_boss_flush_with_the_cut_splits` | 4 | none spent |
-| `cuts_along_a_parabola_and_a_hyperbola_are_exact_on_both_nappes` (`phi` 1.5, `y` 0.2) | 2 | 40 spent |
+| `cuts_along_a_parabola_and_a_hyperbola_are_exact_either_way_up` (`phi` 1.5, `y` 0.2) | 2 | 40 spent |
 
 **What was printed:** `a_half_splits_again…` alone. At its last cells, at a corner of
 the hyperbola, one face's cell is not presented (`Unpresented::Local`), and the

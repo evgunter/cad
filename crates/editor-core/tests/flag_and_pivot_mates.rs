@@ -437,10 +437,11 @@ pub(crate) fn turned(
 }
 
 /// **A pivot of a cone stands at its apex, and of a torus at its
-/// centre**, each on the axis the body turns about.
+/// centre**, each on the axis the body turns about. A cone's runs from the
+/// apex into the wall: down from a tip that points up, and up from one that
+/// points down. A torus's runs the way the profile was turned about.
 #[test]
 fn a_cone_and_a_torus_each_give_a_pivot() {
-    let cone = fixture::desc(vec![vec![(0.25, 0.0), (1.25, 0.0), (0.25, 2.0)]]);
     let tube = ProfileProgram {
         loops: vec![
             LoopProgram::Circle {
@@ -452,9 +453,11 @@ fn a_cone_and_a_torus_each_give_a_pivot() {
         ids: Vec::new(),
         on: None,
     };
-    for (name, profile, kind, at) in [
-        ("pivot_cone", cone, geom::SurfaceKind::Cone, 2.0),
-        ("pivot_torus", tube, geom::SurfaceKind::Torus, 0.7),
+    let cone = geom::SurfaceKind::Cone;
+    for (name, profile, kind, at, runs) in [
+        ("pivot_narrowing", tipped_up(), cone, 2.0, -1.0),
+        ("pivot_widening", tipped_down(), cone, 0.0, 1.0),
+        ("pivot_torus", tube, geom::SurfaceKind::Torus, 0.7, 1.0),
     ] {
         let (doc, body, face) = turned(name, profile, kind);
         let read = value(&doc, body, &pivot(body, &face), PoseRole::Axis);
@@ -465,7 +468,69 @@ fn a_cone_and_a_torus_each_give_a_pivot() {
             close(point - Point3::origin(), v([0.25, at, 0.0])),
             "{name}: {point:?}"
         );
-        assert!((dir.get().y.abs() - 1.0).abs() < 1e-12, "{name}: {dir:?}");
+        assert!(close(dir.get(), v([0.0, runs, 0.0])), "{name}: {dir:?}");
+        let axis = pose(PoseDef::Axis {
+            of: cell(body, &face),
+        });
+        let read = value(&doc, body, &axis, PoseRole::Axis);
+        let Ok(PoseValue::Axis(line)) = read else {
+            panic!("an axis, not {read:?}")
+        };
+        let dir = line.dir().get();
+        assert!(close(dir, v([0.0, runs, 0.0])), "{name}: {dir:?}");
+    }
+}
+
+/// The profile of a cone whose tip points up, at `(0.25, 2)`, the base at
+/// `y = 0`, for [`turned`].
+fn tipped_up() -> ProfileProgram<Formula> {
+    fixture::desc(vec![vec![(0.25, 0.0), (1.25, 0.0), (0.25, 2.0)]])
+}
+
+/// The profile of a cone whose tip points down, at `(0.25, 0)`, the base at
+/// `y = 2`, for [`turned`].
+fn tipped_down() -> ProfileProgram<Formula> {
+    fixture::desc(vec![vec![(0.25, 0.0), (1.25, 2.0), (0.25, 2.0)]])
+}
+
+/// **A block seated on a cone's tip stands clear of the cone, whichever way
+/// the tip points.** The block's corner is mated to the apex, the outward
+/// normal of its bottom the same way as the cone's axis. That axis runs from
+/// the apex into the cone, so the bottom looks into the cone and the block
+/// rises off the tip the other way: over the tip that points up, from
+/// `y = 2` to `2.5`, and under the one that points down, from `y = 0` to
+/// `−0.5`. On an axis that took the heading of the revolve, the block on the
+/// first would stand inside the cone.
+#[test]
+fn a_block_on_a_cones_tip_stands_clear_of_the_cone() {
+    for (name, profile, apex, off) in [
+        ("tip_up", tipped_up(), 2.0, 1.0),
+        ("tip_down", tipped_down(), 0.0, -1.0),
+    ] {
+        let (doc, cone, wall) = turned(name, profile, geom::SurfaceKind::Cone);
+        let (doc, stood) = copy_of(doc, cone);
+        let (doc, body, copy) = block(doc);
+        let cells = Cells::of(&doc, body);
+        let (corner, bottom) = ([0.0; 3], [0.0, 0.0, -1.0]);
+        // The turn about `x` that takes the block's `z` to `off·y`.
+        let orient = Orientation::nearest(&geom_core::linalg::Mat3::rotation_about(
+            v([1.0, 0.0, 0.0]),
+            -off * std::f64::consts::FRAC_PI_2,
+        ));
+        let mate = Mate {
+            on: pivot_at(body, &cells.face(corner, bottom), &cells.vertex(corner)).into(),
+            to: pivot(stood, &wall).into(),
+            sensed: Some(Sensed {
+                sense: MateSense::Same,
+                orient,
+            }),
+        };
+        let (doc, _) = fixture::mated(doc, copy, mate, &[]);
+        let at = stands(&doc, copy);
+        for (corner, y) in [([0.0; 3], apex), ([0.0, 0.0, 0.5], apex + 0.5 * off)] {
+            let stood = at.transform_point(p(corner)) - Point3::origin();
+            assert!(close(stood, v([0.25, y, 0.0])), "{name}: {stood:?}");
+        }
     }
 }
 
