@@ -29796,6 +29796,7 @@ fn slipped_apart(
     if !(line_edge(edge) && on_it(qx) && on_it(qy)) {
         return None;
     }
+    let facts = facts_of(x, y);
     // Whether the pair is past ε under a plane, where it signs them apart.
     let past = |(psi, on): (Psi, On)| {
         let side = |p, q| match sign_on(&psi, Some(&on), p, Some(q), band)? {
@@ -29805,7 +29806,7 @@ fn slipped_apart(
         let (a, b) = (side(qx, qy)?, side(qy, qx)?);
         let off = |q| zero_off(&psi, q).ok();
         let over = certified_lo(spread(off(qx)?, off(qy)?, a)) > band.zero();
-        let held = one_spread(&psi, [qx, qy], a, band);
+        let held = one_spread((&psi, &on), [(qx, facts[0]), (qy, facts[1])], a, band);
         (a == flip(b)).then_some(over && held == OneSpread::Past)
     };
     let planes = planes_through(x, y, near, qx, qy).into_iter();
@@ -29888,15 +29889,16 @@ fn pieces_parted(
     let (ex, ey) = (own_x.as_ref().unwrap_or(qx), own_y.as_ref().unwrap_or(qy));
     // The planes in turn, and where one signs the two apart with their images
     // too far past each other, those that lean onto either face.
+    let facts = facts_of(x, y);
     let mut past = false;
     for sep in planes_in_turn(x, y, near, ex, ey) {
-        match read_apart(ex, ey, sep, band) {
+        match read_apart(ex, ey, facts, sep, band) {
             Some(OneSpread::Past) => past = true,
             Some(OneSpread::Within | OneSpread::Unread) => return Depth::Within,
             None => {}
         }
     }
-    let leans = |sep| read_apart(ex, ey, sep, band).is_some_and(OneSpread::parts);
+    let leans = |sep| read_apart(ex, ey, facts, sep, band).is_some_and(OneSpread::parts);
     if (past && leaning_planes(x, near, ex, ey).into_iter().any(leans))
         || graphs_part(x, y, near, ex, ey, band)
     {
@@ -30151,7 +30153,7 @@ fn parted_at_its_vertex(
                     every_piece(&rs, |r| {
                         let (a, b) = if first { (q, r) } else { (r, q) };
                         planes_in_turn(x, y, &alone, a, b)
-                            .filter_map(|sep| read_apart(a, b, sep, band))
+                            .filter_map(|sep| read_apart(a, b, facts_of(x, y), sep, band))
                             .any(OneSpread::parts)
                     })
                 })
@@ -30186,6 +30188,7 @@ fn parted_at_its_vertex(
 fn read_apart(
     qx: &Presented<'_>,
     qy: &Presented<'_>,
+    facts: [Option<&Facts>; 2],
     (psi, on): (Psi, On),
     band: Band,
 ) -> Option<OneSpread> {
@@ -30197,10 +30200,20 @@ fn read_apart(
             // The one is more than the band off the separator, and the other's
             // image within ε of it.
             (Departs::Clear(_), _) | (_, Departs::Clear(_)) => Some(OneSpread::Within),
-            (Departs::At(side), Departs::At(_)) => Some(one_spread(&psi, [qx, qy], side, band)),
+            (Departs::At(side), Departs::At(_)) => Some(one_spread(
+                (&psi, &on),
+                [(qx, facts[0]), (qy, facts[1])],
+                side,
+                band,
+            )),
         },
         _ => None,
     }
+}
+
+/// The two faces' facts, for [`read_apart`].
+fn facts_of<'a>(x: &Piece<'a>, y: &Piece<'a>) -> [Option<&'a Facts>; 2] {
+    [x, y].map(|p| p.boundary.facts.as_ref())
 }
 
 /// **How the spread of a pair's two zeros is held** ([`one_spread`]).
@@ -30233,15 +30246,23 @@ impl OneSpread {
 /// face's side of it, as where the two gape.
 ///
 /// Each zero is read by its value ([`zero_off`]), whatever [`sign_on`] took it
-/// for zero by. So a family whose enclosures are wider than ε is not held here,
-/// and is parted whole where it can be ([`flat_walls_part`]), or in smaller
-/// members.
+/// for zero by. **Over a box the two values do not decide**: the two images move
+/// together, member by member, and their enclosures, each as wide as the motion,
+/// have lost that. There what tier 3 decided of each at every member does
+/// ([`recorded_off`]): each is a bound on how far that image lies off the shared
+/// edge, on which the separator vanishes, so their sum bounds the spread. It is one
+/// ε for the pair, as the values' is.
 ///
 /// *Not yet*: a zero with no value read is conceded ε beside the other's, in the
 /// three cases that [`Unread`] names
 /// (`work/embedgate/a-shared-cells-error-with-no-value-read-is-conceded-once-for-each-face.md`).
-fn one_spread(psi: &Psi, zeros: [&Presented<'_>; 2], side: Sign, band: Band) -> OneSpread {
-    let (x, y) = match zeros.map(|p| zero_off(psi, p)) {
+fn one_spread(
+    (psi, on): (&Psi, &On),
+    zeros: [(&Presented<'_>, Option<&Facts>); 2],
+    side: Sign,
+    band: Band,
+) -> OneSpread {
+    let (x, y) = match zeros.map(|(p, _)| zero_off(psi, p)) {
         [Ok(x), Ok(y)] => (x, y),
         off => {
             let conceded = off.into_iter().filter_map(Result::err).all(|e| match e {
@@ -30255,11 +30276,52 @@ fn one_spread(psi: &Psi, zeros: [&Presented<'_>; 2], side: Sign, band: Band) -> 
             };
         }
     };
-    if is_zero(spread(x, y, side), band) {
+    let recorded = || {
+        let [x, y] = zeros.map(|(p, facts)| recorded_off(on, p, facts?, band));
+        is_zero(x? + y?, band).then_some(())
+    };
+    if is_zero(spread(x, y, side), band) || recorded().is_some() {
         OneSpread::Within
     } else {
         OneSpread::Past
     }
+}
+
+/// **How far a face's side lies off the edges it is on, at most, as tier 3 decided it
+/// at every member** ([`one_spread`]): on a plane, the greatest of check 5's
+/// residuals of those edges ([`Facts::on_plane`]), each counted by how it was
+/// decided ([`geom_brep::Recorded::count`]), which over a box is nothing where the
+/// symbolic tier proved it; and on any other surface ε, within which every edge's
+/// image on its face was certified.
+///
+/// **Why the two add up across the separator.** Both are distances from one curve, the
+/// edge's carrier `C`, at each of its parameters and at every member: check 5 reads
+/// `C` on the plane, and a face's row is certified to lie within ε of `C` over the
+/// whole edge by an enclosure and not at samples (`geom_brep`'s `pcurve_cache`, "The
+/// certified statement"). The separator vanishes on `C`, so the two images are no
+/// farther apart across it than the one's distance from `C` and the other's.
+///
+/// So two faces that are not planes never have a sum within ε, and a plane beside
+/// one has where its own residual is an identity. `None` where a plane's residual is
+/// not kept, where the separator does not vanish on the side's edges
+/// ([`On::holds`]), and for any zero but a side on its edges.
+///
+/// *Not yet*: a curved face's own residual is not kept, and a zero that is a curve
+/// or a corner has none read
+/// (`work/embedgate/over-a-box-the-spread-is-held-only-beside-a-plane-on-a-line.md`).
+fn recorded_off(on: &On, p: &Presented<'_>, facts: &Facts, band: Band) -> Option<Interval> {
+    let Zero::Side(_, a) = &p.zero else {
+        return None;
+    };
+    if !on.holds(a, false) || a.vertex.is_some() || a.edges.is_empty() {
+        return None;
+    }
+    if !matches!(p.surface, Surface::Plane { .. }) {
+        return Some(at(band.zero()));
+    }
+    let held = |e: &EdgeKey| Some(facts.on_plane.get(e)?.as_ref()?.count(band));
+    let edges: Option<Vec<Interval>> = a.edges.iter().map(held).collect();
+    edges?.into_iter().reduce(Interval::max)
 }
 
 /// How far `y` lies past `x` toward `side`, and nothing where it does not.
@@ -30400,7 +30462,7 @@ fn graphs_part(
     band: Band,
 ) -> bool {
     graphs_of(x, y, near, qx, qy, band)
-        .filter_map(|sep| read_apart(qx, qy, sep, band))
+        .filter_map(|sep| read_apart(qx, qy, facts_of(x, y), sep, band))
         .any(OneSpread::parts)
 }
 
@@ -34556,7 +34618,7 @@ mod presentation_rows {
             _ => unreachable!("a graph"),
         });
         let parted = graphs_of(&x, &x, &near, p, q, band())
-            .any(|sep| read_apart(p, q, sep, band()).is_some_and(OneSpread::parts));
+            .any(|sep| read_apart(p, q, [None; 2], sep, band()).is_some_and(OneSpread::parts));
         (piece, parted)
     }
 
@@ -61338,7 +61400,8 @@ mod presentation_rows {
                 assert!(
                     planes
                         .into_iter()
-                        .all(|sep| read_apart(a, b, sep, band()).is_some_and(OneSpread::parts)),
+                        .all(|sep| read_apart(a, b, [None; 2], sep, band())
+                            .is_some_and(OneSpread::parts)),
                     "it parts the two"
                 );
             }
@@ -61507,7 +61570,7 @@ mod presentation_rows {
             let y = quadrant_piece(q.surface, &b, &local, 2, (q.x, q.y));
             let first = planes_through(&x, &y, &near, p, q);
             let all: Vec<bool> = planes_in_turn(&x, &y, &near, p, q)
-                .map(|sep| read_apart(p, q, sep, band()).is_some_and(OneSpread::parts))
+                .map(|sep| read_apart(p, q, [None; 2], sep, band()).is_some_and(OneSpread::parts))
                 .collect();
             let (old, new) = all.split_at(first.len());
             (old.contains(&true), new.contains(&true))
@@ -73461,7 +73524,8 @@ mod presentation_rows {
                     let torus_signed = sign_on(&psi, Some(&on), patch, Some(&p), band()).is_some();
                     (
                         torus_signed,
-                        read_apart(&p, patch, (psi, on), band()).is_some_and(OneSpread::parts),
+                        read_apart(&p, patch, [None; 2], (psi, on), band())
+                            .is_some_and(OneSpread::parts),
                     )
                 })
                 .collect()
@@ -84911,8 +84975,15 @@ mod contact_depth_rows {
             sheet_cell(&sheet, (0.25, 0.75), 0.1),
             sheet_cell(&over, (0.25, 0.75), 0.1),
         );
-        let held =
-            |zeros, straight| one_spread(&graph((z, x), straight), zeros, Sign::Positive, band());
+        let held = |zeros: [&Presented<'_>; 2], straight| {
+            let zeros = zeros.map(|p| (p, None));
+            one_spread(
+                (&graph((z, x), straight), &On::through(&[])),
+                zeros,
+                Sign::Positive,
+                band(),
+            )
+        };
         assert_eq!(
             held([&low, &high], true),
             OneSpread::Past,
@@ -84920,6 +84991,79 @@ mod contact_depth_rows {
         );
         assert_eq!(held([&high, &low], true), OneSpread::Within, "apart");
         assert_eq!(held([&low, &high], false), OneSpread::Unread, "unread");
+    }
+
+    /// **Over a box the spread is held by what tier 3 decided of each image**
+    /// ([`recorded_off`]), and so to one ε for the pair: a plane and the cylinder's
+    /// ruling on one edge, under a plane through it whose place is a box ten thousand
+    /// zeros wide, so that neither value decides. The two are held where the plane's
+    /// residual is an identity, whatever its enclosure, and not where it is read as a
+    /// thousandth of the zero, or passed at the band, or not kept: the cylinder's
+    /// counts the whole zero. Two cylinders are not held.
+    ///
+    /// Two planes three fifths of the zero off the edge toward each other are not
+    /// held either way, over the box by their records and at a point by their values;
+    /// at two fifths each they are, both ways. Red if a record is taken for nothing,
+    /// if a curved face counts for nothing, or if the records refuse what the values
+    /// hold.
+    #[test]
+    fn over_a_box_two_images_are_held_to_one_eps_by_what_tier_3_decided() {
+        use geom_brep::{DecidedBy, Recorded};
+        let (eps, wide) = (band().zero(), 1e4 * band().zero());
+        let y = v3(0.0, 1.0, 0.0);
+        let through = |place: Interval| Psi::Linear {
+            n: y,
+            q: Point3::origin() + y * place,
+        };
+        let on = On {
+            edges: vec![key(1)],
+            whole: true,
+            ..On::default()
+        };
+        let facts = |record: Option<Recorded<Interval>>| Facts {
+            on_plane: BTreeMap::from([(key(1), record)]),
+            ..Facts::default()
+        };
+        let flat = |off: f64| Surface::Plane {
+            frame: geom::Frame::new(p3(0.0, off * eps, 0.0), y, v3(1.0, 0.0, 0.0)),
+        };
+        let held = |place: Interval, zeros: [(&Presented<'_>, Option<&Facts>); 2]| {
+            let got = one_spread((&through(place), &on), zeros, Sign::Positive, band());
+            got == OneSpread::Within
+        };
+        let (boxed, still_there) = (Interval::from_bounds(-wide, wide), at(0.0));
+
+        let wall = tilted(1.0, 0.3, &still);
+        let (ruling, level) = (piece(&wall, 0.01), flat(0.0));
+        let side = piece(&level, 1.0);
+        let none = Facts::default();
+        let stated = |value, by| Some(Recorded::stated(value, by));
+        for (what, record, within) in [
+            ("an identity", stated(boxed, DecidedBy::Identity), true),
+            ("a value", stated(at(1e-3 * eps), DecidedBy::Value), false),
+            ("a pass", stated(at(0.0), DecidedBy::Band), false),
+            ("no record", None, false),
+        ] {
+            let facts = facts(record);
+            for zeros in [
+                [(&side, Some(&facts)), (&ruling, Some(&none))],
+                [(&ruling, Some(&none)), (&side, Some(&facts))],
+            ] {
+                assert_eq!(held(boxed, zeros), within, "{what}");
+            }
+        }
+        let walls = [(&ruling, Some(&none)), (&ruling, Some(&none))];
+        assert!(!held(boxed, walls), "two cylinders");
+        assert!(held(still_there, walls), "two cylinders, at a point");
+
+        for (off, within) in [(0.6, false), (0.4, true)] {
+            let (low, high) = (flat(-off), flat(off));
+            let facts = facts(stated(at(off * eps), DecidedBy::Value));
+            let zeros = [&low, &high].map(|s| piece(s, 1.0));
+            let zeros = [(&zeros[0], Some(&facts)), (&zeros[1], Some(&facts))];
+            assert_eq!(held(boxed, zeros), within, "{off} each, over the box");
+            assert_eq!(held(still_there, zeros), within, "{off} each, at a point");
+        }
     }
 
     /// **The graph's own edge says whether it is straight, and not every edge the

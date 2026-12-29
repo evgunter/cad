@@ -6,7 +6,13 @@
 //! each leg at a tangent joint and each wall's edge at its foot; every one
 //! is a shared vertex, and none is a finding.
 //!
-//! Red where the pose of a line and an arc solves again for the meeting
+//! It is embedded over the box, asked on a budget of cells that its members are
+//! embedded in: across each of the arc's joints a cylinder and a plane share a
+//! straight edge, and their two images of it, each as wide as the box, move
+//! together (red if their spread is read off their enclosures alone,
+//! `topo::injective`'s `one_spread`).
+//!
+//! Red too where the pose of a line and an arc solves again for the meeting
 //! their ends share: over the box the tangent's stretch reads turns wide
 //! (`EdgePairPose::LevelArc`, any of the three) and the wall edge's
 //! crossing loses its basin (`EdgePairPose::Basin`, a direction boxed).
@@ -73,6 +79,15 @@ fn a_boxed_fillets_joints_are_read_by_the_census() {
                 .unwrap_or_else(|e| panic!("{what}: the finish refuses {e:?}"));
             let read = body.validate_pseudomanifold(&topo::ContactRecords::default(), tol);
             assert!(read.is_ok(), "{what} ± {h:e}: {read:?}");
+            let budgets = topo::clearance::Budgets {
+                max_cell_depth: topo::clearance::DEFAULT_MAX_CELL_DEPTH,
+                max_cell_pairs: 256,
+            };
+            let faces = body.faces().map(|(k, _)| k).collect();
+            let band = geom_core::Band::linear(tol).expect("a band");
+            let got = topo::clearance::embedded(&body.geometric(), faces, band, budgets).verdict;
+            let embedded = matches!(got, topo::clearance::Embedding::Embedded);
+            assert!(embedded, "{what} ± {h:e}: {got:?}");
         });
     }
 }
