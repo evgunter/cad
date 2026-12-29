@@ -1,0 +1,180 @@
+X          pin 3:0 OK e=9 s=22.31 per=2.479 bool=+1.78e-13 sum=+9.40e-7 tier3=true | wf 0 near 0 cut 0
+BALL=none  pin 3:0 OK e=9 s=1.60 per=0.178 bool=+1.52e-13 sum=+9.40e-7 tier3=true | wf 0 near 0 cut 0
+FINAL=1    pin 3:0 OK e=9 s=24.68 per=2.742 bool=+1.78e-13 sum=+9.40e-7 tier3=true | wf 0 near 0 cut 0
+X          pin 3:1 OK e=6 s=14.73 per=2.454 bool=+2.29e-16 sum=+2.12e-5 tier3=true | wf 2 near 2 cut 2
+BALL=none  pin 3:1 OK e=6 s=2.80 per=0.467 bool=+2.29e-16 sum=+2.12e-5 tier3=true | wf 0 near 0 cut 0
+FINAL=1    pin 3:1 ERR e=6 s=13.89 per=2.315 EdgeSection/Cylinder/Carry/Refused/March/CertificateEscalated | wf 2 near 0 cut 0
+X          pin 3:2 OK e=21 s=12.85 per=0.612 bool=-1.99e-16 sum=+2.42e-5 tier3=true | wf 2 near 2 cut 2
+BALL=none  pin 3:2 OK e=21 s=1.49 per=0.071 bool=-1.99e-16 sum=+2.42e-5 tier3=true | wf 0 near 0 cut 0
+FINAL=1    pin 3:2 ERR e=21 s=12.39 per=0.590 EdgeSection/Cylinder/Carry/Refused/March/CertificateEscalated | wf 2 near 0 cut 0
+X          pin 3:3 OK e=12 s=19.90 per=1.659 bool=-1.03e-13 sum=-4.06e-7 tier3=true | wf 0 near 0 cut 0
+BALL=none  pin 3:3 OK e=12 s=2.99 per=0.250 bool=-2.33e-14 sum=-4.06e-7 tier3=true | wf 0 near 0 cut 0
+FINAL=1    pin 3:3 OK e=12 s=18.98 per=1.581 bool=-1.03e-13 sum=-4.06e-7 tier3=true | wf 0 near 0 cut 0
+X          pin 3:4 NOBODY Escalated(AskedReading { decision: Coincidence(Section, Moot | wf 0 near 0 cut 0
+BALL=none  pin 3:4 NOBODY Escalated(AskedReading { decision: Coincidence(Section, Moot | wf 0 near 0 cut 0
+FINAL=1    pin 3:4 NOBODY Escalated(AskedReading { decision: Coincidence(Section, Moot | wf 0 near 0 cut 0
+X          pin 3:5 OK e=21 s=12.52 per=0.596 bool=-1.25e-16 sum=+3.96e-8 tier3=true | wf 2 near 2 cut 2
+BALL=none  pin 3:5 OK e=21 s=2.88 per=0.137 bool=-1.25e-16 sum=+3.96e-8 tier3=true | wf 0 near 0 cut 0
+FINAL=1    pin 3:5 ERR e=21 s=9.09 per=0.433 EdgeSection/Cylinder/Carry/Refused/March/CertificateEscalated | wf 2 near 0 cut 0
+X          pin 3:6 OK e=18 s=1.71 per=0.095 bool=-8.46e-16 sum=+2.11e-6 tier3=true | wf 2 near 2 cut 2
+BALL=none  pin 3:6 OK e=18 s=1.91 per=0.106 bool=-8.46e-16 sum=+2.11e-6 tier3=true | wf 0 near 0 cut 0
+FINAL=1    pin 3:6 ERR e=18 s=0.00 per=0.000 EdgeSection/Cylinder/Carry/Refused/March/Escalated | wf 2 near 0 cut 0
+X          pin 3:7 OK e=6 s=15.24 per=2.540 bool=-9.63e-11 sum=-4.87e-8 tier3=true | wf 0 near 0 cut 0
+BALL=none  pin 3:7 OK e=6 s=0.96 per=0.160 bool=-9.68e-11 sum=-4.87e-8 tier3=true | wf 0 near 0 cut 0
+FINAL=1    pin 3:7 OK e=6 s=13.54 per=2.257 bool=-9.63e-11 sum=-4.87e-8 tier3=true | wf 0 near 0 cut 0
+X          pin 3:8 NOBODY Escalated(AskedReading { decision: Coincidence(Section, Moot | wf 0 near 0 cut 0
+BALL=none  pin 3:8 NOBODY Escalated(AskedReading { decision: Coincidence(Section, Moot | wf 0 near 0 cut 0
+FINAL=1    pin 3:8 NOBODY Escalated(AskedReading { decision: Coincidence(Section, Moot | wf 0 near 0 cut 0
+X          pin 3:9 OK e=6 s=5.50 per=0.917 bool=-3.49e-16 sum=+1.18e-6 tier3=true | wf 2 near 2 cut 2
+BALL=none  pin 3:9 OK e=6 s=1.95 per=0.325 bool=-3.49e-16 sum=+1.18e-6 tier3=true | wf 0 near 0 cut 0
+FINAL=1    pin 3:9 ERR e=6 s=4.28 per=0.713 EdgeSection/Cylinder/Carry/Refused/March/CertificateEscalated | wf 2 near 0 cut 0
+X          pin 3:10 NOBODY Escalated(AskedReading { decision: Coincidence(Section, Moot | wf 0 near 0 cut 0
+BALL=none  pin 3:10 NOBODY Escalated(AskedReading { decision: Coincidence(Section, Moot | wf 0 near 0 cut 0
+FINAL=1    pin 3:10 NOBODY Escalated(AskedReading { decision: Coincidence(Section, Moot | wf 0 near 0 cut 0
+X          pin 3:11 NOBODY Escalated(AskedReading { decision: Coincidence(Section, Moot | wf 0 near 0 cut 0
+BALL=none  pin 3:11 NOBODY Escalated(AskedReading { decision: Coincidence(Section, Moot | wf 0 near 0 cut 0
+FINAL=1    pin 3:11 NOBODY Escalated(AskedReading { decision: Coincidence(Section, Moot | wf 0 near 0 cut 0
+X          pin 3:12 OK e=6 s=10.28 per=1.714 bool=-7.80e-13 sum=-1.59e-7 tier3=true | wf 0 near 0 cut 0
+BALL=none  pin 3:12 OK e=6 s=2.13 per=0.355 bool=-1.59e-12 sum=-1.59e-7 tier3=true | wf 0 near 0 cut 0
+FINAL=1    pin 3:12 OK e=6 s=10.13 per=1.689 bool=-7.80e-13 sum=-1.59e-7 tier3=true | wf 0 near 0 cut 0
+X          pin 3:13 OK e=6 s=26.85 per=4.474 bool=+1.33e-10 sum=-8.42e-7 tier3=true | wf 0 near 0 cut 0
+BALL=none  pin 3:13 OK e=6 s=1.57 per=0.261 bool=+1.33e-10 sum=-8.42e-7 tier3=true | wf 0 near 0 cut 0
+FINAL=1    pin 3:13 OK e=6 s=24.62 per=4.104 bool=+1.33e-10 sum=-8.42e-7 tier3=true | wf 0 near 0 cut 0
+X          pin 3:14 OK e=6 s=26.64 per=4.440 bool=-3.78e-15 sum=+5.91e-7 tier3=true | wf 0 near 0 cut 0
+BALL=none  pin 3:14 OK e=6 s=1.92 per=0.319 bool=-2.43e-14 sum=+5.91e-7 tier3=true | wf 0 near 0 cut 0
+FINAL=1    pin 3:14 OK e=6 s=25.70 per=4.283 bool=-3.78e-15 sum=+5.91e-7 tier3=true | wf 0 near 0 cut 0
+X          pin 3:15 OK e=9 s=20.91 per=2.323 bool=+1.76e-11 sum=-6.16e-7 tier3=true | wf 0 near 0 cut 0
+BALL=none  pin 3:15 OK e=9 s=3.43 per=0.381 bool=+1.71e-11 sum=-6.16e-7 tier3=true | wf 0 near 0 cut 0
+FINAL=1    pin 3:15 OK e=9 s=21.50 per=2.389 bool=+1.76e-11 sum=-6.16e-7 tier3=true | wf 0 near 0 cut 0
+X          pin 3:16 OK e=6 s=31.07 per=5.179 bool=-1.87e-12 sum=+3.43e-7 tier3=true | wf 0 near 0 cut 0
+BALL=none  pin 3:16 OK e=6 s=1.66 per=0.277 bool=-1.86e-12 sum=+3.43e-7 tier3=true | wf 0 near 0 cut 0
+FINAL=1    pin 3:16 OK e=6 s=33.99 per=5.666 bool=-1.87e-12 sum=+3.43e-7 tier3=true | wf 0 near 0 cut 0
+X          pin 3:17 OK e=6 s=6.07 per=1.012 bool=-1.48e-16 sum=-1.84e-6 tier3=true | wf 2 near 2 cut 2
+BALL=none  pin 3:17 OK e=6 s=1.17 per=0.195 bool=-1.48e-16 sum=-1.84e-6 tier3=true | wf 0 near 0 cut 0
+FINAL=1    pin 3:17 ERR e=6 s=4.80 per=0.801 EdgeSection/Cylinder/Carry/Refused/March/CertificateEscalated | wf 2 near 0 cut 0
+X          pin 3:18 NOBODY CurvedSectorSideUnsupported { verdict: Zero(Classified { mar | wf 0 near 0 cut 0
+BALL=none  pin 3:18 NOBODY CurvedSectorSideUnsupported { verdict: Zero(Classified { mar | wf 0 near 0 cut 0
+FINAL=1    pin 3:18 NOBODY CurvedSectorSideUnsupported { verdict: Zero(Classified { mar | wf 0 near 0 cut 0
+X          pin 3:19 OK e=6 s=9.78 per=1.629 bool=+7.46e-15 sum=+1.11e-6 tier3=true | wf 2 near 2 cut 2
+BALL=none  pin 3:19 OK e=6 s=1.61 per=0.268 bool=+7.46e-15 sum=+1.11e-6 tier3=true | wf 0 near 0 cut 0
+FINAL=1    pin 3:19 ERR e=6 s=9.30 per=1.551 EdgeSection/Cylinder/Carry/Refused/March/CertificateEscalated | wf 2 near 0 cut 0
+X          pin 3:20 OK e=6 s=6.95 per=1.159 bool=-4.60e-10 sum=-3.83e-7 tier3=true | wf 0 near 0 cut 0
+BALL=none  pin 3:20 OK e=6 s=1.03 per=0.172 bool=-4.60e-10 sum=-3.83e-7 tier3=true | wf 0 near 0 cut 0
+FINAL=1    pin 3:20 OK e=6 s=6.12 per=1.019 bool=-4.60e-10 sum=-3.83e-7 tier3=true | wf 0 near 0 cut 0
+X          pin 3:21 OK e=9 s=7.98 per=0.887 bool=+4.25e-14 sum=+6.83e-6 tier3=true | wf 2 near 2 cut 2
+BALL=none  pin 3:21 OK e=9 s=1.64 per=0.182 bool=+4.25e-14 sum=+6.83e-6 tier3=true | wf 0 near 0 cut 0
+FINAL=1    pin 3:21 ERR e=9 s=8.24 per=0.915 EdgeSection/Cylinder/Carry/Refused/March/CertificateEscalated | wf 2 near 0 cut 0
+X          pin 3:22 OK e=6 s=1.61 per=0.268 bool=-5.90e-14 sum=-2.35e-5 tier3=true | wf 2 near 2 cut 2
+BALL=none  pin 3:22 OK e=6 s=2.12 per=0.354 bool=-5.90e-14 sum=-2.35e-5 tier3=true | wf 0 near 0 cut 0
+FINAL=1    pin 3:22 ERR e=6 s=0.00 per=0.000 EdgeSection/Cylinder/Carry/Refused/March/Escalated | wf 2 near 0 cut 0
+X          pin 3:23 NOBODY Escalated(AskedReading { decision: Coincidence(Section, Moot | wf 0 near 0 cut 0
+BALL=none  pin 3:23 NOBODY Escalated(AskedReading { decision: Coincidence(Section, Moot | wf 0 near 0 cut 0
+FINAL=1    pin 3:23 NOBODY Escalated(AskedReading { decision: Coincidence(Section, Moot | wf 0 near 0 cut 0
+X          pin 3:24 OK e=6 s=12.12 per=2.021 bool=-4.29e-16 sum=+2.04e-5 tier3=true | wf 2 near 2 cut 2
+BALL=none  pin 3:24 OK e=6 s=1.96 per=0.326 bool=-4.29e-16 sum=+2.04e-5 tier3=true | wf 0 near 0 cut 0
+FINAL=1    pin 3:24 ERR e=6 s=10.71 per=1.785 EdgeSection/Cylinder/Carry/Refused/March/CertificateEscalated | wf 2 near 0 cut 0
+X          pin 3:25 OK e=6 s=21.61 per=3.602 bool=+4.63e-14 sum=-5.99e-6 tier3=true | wf 0 near 0 cut 0
+BALL=none  pin 3:25 OK e=6 s=0.27 per=0.045 bool=+4.17e-14 sum=-5.99e-6 tier3=true | wf 0 near 0 cut 0
+FINAL=1    pin 3:25 OK e=6 s=21.25 per=3.541 bool=+4.63e-14 sum=-5.99e-6 tier3=true | wf 0 near 0 cut 0
+X          pin 3:26 OK e=15 s=47.99 per=3.199 bool=+1.12e-12 sum=+1.27e-6 tier3=true | wf 0 near 0 cut 0
+BALL=none  pin 3:26 OK e=15 s=1.26 per=0.084 bool=+1.04e-12 sum=+1.27e-6 tier3=true | wf 0 near 0 cut 0
+FINAL=1    pin 3:26 OK e=15 s=47.78 per=3.185 bool=+1.12e-12 sum=+1.27e-6 tier3=true | wf 0 near 0 cut 0
+X          pin 3:27 OK e=15 s=9.47 per=0.632 bool=+6.05e-13 sum=-3.93e-8 tier3=true | wf 0 near 0 cut 0
+BALL=none  pin 3:27 OK e=15 s=1.88 per=0.125 bool=+6.69e-14 sum=-3.93e-8 tier3=true | wf 0 near 0 cut 0
+FINAL=1    pin 3:27 OK e=15 s=9.43 per=0.629 bool=+6.05e-13 sum=-3.93e-8 tier3=true | wf 0 near 0 cut 0
+X          pin 3:28 OK e=6 s=5.70 per=0.950 bool=-5.43e-15 sum=+1.91e-6 tier3=true | wf 2 near 2 cut 2
+BALL=none  pin 3:28 OK e=6 s=0.40 per=0.067 bool=-5.43e-15 sum=+1.91e-6 tier3=true | wf 0 near 0 cut 0
+FINAL=1    pin 3:28 ERR e=6 s=4.89 per=0.815 EdgeSection/Cylinder/Carry/Refused/March/CertificateEscalated | wf 2 near 0 cut 0
+X          pin 3:29 NOBODY Escalated(AskedReading { decision: Coincidence(Section, Moot | wf 0 near 0 cut 0
+BALL=none  pin 3:29 NOBODY Escalated(AskedReading { decision: Coincidence(Section, Moot | wf 0 near 0 cut 0
+FINAL=1    pin 3:29 NOBODY Escalated(AskedReading { decision: Coincidence(Section, Moot | wf 0 near 0 cut 0
+X          pin 3:30 OK e=6 s=5.55 per=0.926 bool=-1.84e-13 sum=-7.49e-7 tier3=true | wf 2 near 2 cut 2
+BALL=none  pin 3:30 OK e=6 s=0.82 per=0.137 bool=-1.84e-13 sum=-7.49e-7 tier3=true | wf 0 near 0 cut 0
+FINAL=1    pin 3:30 ERR e=6 s=4.41 per=0.735 EdgeSection/Cylinder/Carry/Refused/March/CertificateEscalated | wf 2 near 0 cut 0
+X          pin 3:31 OK e=21 s=7.67 per=0.365 bool=-4.83e-14 sum=+3.91e-5 tier3=true | wf 2 near 2 cut 2
+BALL=none  pin 3:31 OK e=21 s=1.08 per=0.051 bool=-4.83e-14 sum=+3.91e-5 tier3=true | wf 0 near 0 cut 0
+FINAL=1    pin 3:31 ERR e=21 s=7.38 per=0.352 EdgeSection/Cylinder/Carry/Refused/March/CertificateEscalated | wf 2 near 0 cut 0
+X          pin 3:32 OK e=18 s=4.27 per=0.237 bool=-4.33e-16 sum=-2.21e-6 tier3=true | wf 2 near 2 cut 2
+BALL=none  pin 3:32 OK e=18 s=1.66 per=0.092 bool=-4.33e-16 sum=-2.21e-6 tier3=true | wf 0 near 0 cut 0
+FINAL=1    pin 3:32 ERR e=18 s=2.76 per=0.153 EdgeSection/Cylinder/Carry/Refused/March/CertificateEscalated | wf 2 near 0 cut 0
+X          pin 3:33 ERR e=21 s=5.17 per=0.246 MovedCornersPass/Seam | wf 4 near 4 cut 4
+BALL=none  pin 3:33 ERR e=21 s=2.69 per=0.128 MovedCornersPass/Seam | wf 0 near 0 cut 0
+FINAL=1    pin 3:33 ERR e=21 s=3.22 per=0.153 EdgeSection/Cylinder/Carry/Refused/March/CertificateEscalated | wf 4 near 0 cut 0
+X          pin 3:34 OK e=15 s=6.31 per=0.421 bool=-3.97e-16 sum=-3.25e-6 tier3=true | wf 2 near 2 cut 2
+BALL=none  pin 3:34 OK e=15 s=1.20 per=0.080 bool=-3.97e-16 sum=-3.25e-6 tier3=true | wf 0 near 0 cut 0
+FINAL=1    pin 3:34 ERR e=15 s=5.88 per=0.392 EdgeSection/Cylinder/Carry/Refused/March/CertificateEscalated | wf 2 near 0 cut 0
+X          pin 3:35 NOBODY Escalated(AskedReading { decision: Coincidence(Section, Moot | wf 0 near 0 cut 0
+BALL=none  pin 3:35 NOBODY Escalated(AskedReading { decision: Coincidence(Section, Moot | wf 0 near 0 cut 0
+FINAL=1    pin 3:35 NOBODY Escalated(AskedReading { decision: Coincidence(Section, Moot | wf 0 near 0 cut 0
+X          pin 3:36 OK e=6 s=19.48 per=3.247 bool=+1.95e-10 sum=+5.64e-7 tier3=true | wf 0 near 0 cut 0
+BALL=none  pin 3:36 OK e=6 s=0.52 per=0.087 bool=+1.95e-10 sum=+5.64e-7 tier3=true | wf 0 near 0 cut 0
+FINAL=1    pin 3:36 OK e=6 s=20.48 per=3.413 bool=+1.95e-10 sum=+5.64e-7 tier3=true | wf 0 near 0 cut 0
+X          pin 3:37 OK e=6 s=6.57 per=1.096 bool=+3.11e-13 sum=-2.28e-6 tier3=true | wf 2 near 2 cut 2
+BALL=none  pin 3:37 OK e=6 s=1.96 per=0.327 bool=+3.11e-13 sum=-2.28e-6 tier3=true | wf 0 near 0 cut 0
+FINAL=1    pin 3:37 ERR e=6 s=4.49 per=0.749 EdgeSection/Cylinder/Carry/Refused/March/CertificateEscalated | wf 2 near 0 cut 0
+X          pin 3:38 OK e=15 s=55.25 per=3.683 bool=+2.21e-14 sum=-6.83e-7 tier3=true | wf 0 near 0 cut 0
+BALL=none  pin 3:38 OK e=15 s=3.03 per=0.202 bool=-2.48e-14 sum=-6.83e-7 tier3=true | wf 0 near 0 cut 0
+FINAL=1    pin 3:38 OK e=15 s=52.67 per=3.511 bool=+2.21e-14 sum=-6.83e-7 tier3=true | wf 0 near 0 cut 0
+X          pin 3:39 NOBODY Escalated(AskedReading { decision: Coincidence(Section, Moot | wf 0 near 0 cut 0
+BALL=none  pin 3:39 NOBODY Escalated(AskedReading { decision: Coincidence(Section, Moot | wf 0 near 0 cut 0
+FINAL=1    pin 3:39 NOBODY Escalated(AskedReading { decision: Coincidence(Section, Moot | wf 0 near 0 cut 0
+X          pin 3:40 OK e=15 s=10.68 per=0.712 bool=+3.22e-12 sum=+9.65e-8 tier3=true | wf 0 near 0 cut 0
+BALL=none  pin 3:40 OK e=15 s=0.79 per=0.053 bool=+2.94e-12 sum=+9.64e-8 tier3=true | wf 0 near 0 cut 0
+FINAL=1    pin 3:40 OK e=15 s=9.72 per=0.648 bool=+3.22e-12 sum=+9.65e-8 tier3=true | wf 0 near 0 cut 0
+X          pin 3:41 OK e=6 s=9.91 per=1.651 bool=-3.09e-11 sum=-4.41e-7 tier3=true | wf 0 near 0 cut 0
+BALL=none  pin 3:41 OK e=6 s=1.88 per=0.314 bool=-3.01e-11 sum=-4.41e-7 tier3=true | wf 0 near 0 cut 0
+FINAL=1    pin 3:41 OK e=6 s=10.50 per=1.749 bool=-3.09e-11 sum=-4.41e-7 tier3=true | wf 0 near 0 cut 0
+X          pin 3:42 OK e=6 s=5.65 per=0.941 bool=+4.67e-14 sum=+1.11e-6 tier3=true | wf 2 near 2 cut 2
+BALL=none  pin 3:42 OK e=6 s=1.50 per=0.250 bool=+4.67e-14 sum=+1.11e-6 tier3=true | wf 0 near 0 cut 0
+FINAL=1    pin 3:42 ERR e=6 s=5.09 per=0.848 EdgeSection/Cylinder/Carry/Refused/March/CertificateEscalated | wf 2 near 0 cut 0
+X          pin 3:43 OK e=6 s=22.29 per=3.715 bool=-1.17e-14 sum=+9.57e-6 tier3=true | wf 0 near 0 cut 0
+BALL=none  pin 3:43 OK e=6 s=0.72 per=0.121 bool=-7.94e-14 sum=+9.57e-6 tier3=true | wf 0 near 0 cut 0
+FINAL=1    pin 3:43 OK e=6 s=21.50 per=3.583 bool=-1.17e-14 sum=+9.57e-6 tier3=true | wf 0 near 0 cut 0
+X          pin 3:44 OK e=15 s=9.94 per=0.663 bool=-5.27e-13 sum=-1.12e-7 tier3=true | wf 0 near 0 cut 0
+BALL=none  pin 3:44 OK e=15 s=2.19 per=0.146 bool=-1.90e-13 sum=-1.12e-7 tier3=true | wf 0 near 0 cut 0
+FINAL=1    pin 3:44 OK e=15 s=10.88 per=0.725 bool=-5.27e-13 sum=-1.12e-7 tier3=true | wf 0 near 0 cut 0
+X          pin 3:45 OK e=12 s=4.21 per=0.350 bool=+5.30e-16 sum=-4.80e-6 tier3=true | wf 2 near 2 cut 2
+BALL=none  pin 3:45 OK e=12 s=0.85 per=0.071 bool=+5.30e-16 sum=-4.80e-6 tier3=true | wf 0 near 0 cut 0
+FINAL=1    pin 3:45 ERR e=12 s=3.73 per=0.311 EdgeSection/Cylinder/Carry/Refused/March/CertificateEscalated | wf 2 near 0 cut 0
+X          pin 3:46 OK e=15 s=5.62 per=0.375 bool=+0.00e0 sum=+3.50e-6 tier3=true | wf 2 near 2 cut 2
+BALL=none  pin 3:46 OK e=15 s=1.39 per=0.092 bool=+0.00e0 sum=+3.50e-6 tier3=true | wf 0 near 0 cut 0
+FINAL=1    pin 3:46 ERR e=15 s=3.84 per=0.256 EdgeSection/Cylinder/Carry/Refused/March/CertificateEscalated | wf 2 near 0 cut 0
+X          pin 3:47 OK e=15 s=12.53 per=0.835 bool=+1.18e-13 sum=-3.58e-7 tier3=true | wf 0 near 0 cut 0
+BALL=none  pin 3:47 OK e=15 s=1.18 per=0.078 bool=+3.72e-13 sum=-3.58e-7 tier3=true | wf 0 near 0 cut 0
+FINAL=1    pin 3:47 OK e=15 s=12.67 per=0.844 bool=+1.18e-13 sum=-3.58e-7 tier3=true | wf 0 near 0 cut 0
+X          pin 3:48 OK e=6 s=5.63 per=0.938 bool=+3.31e-14 sum=+2.56e-6 tier3=true | wf 2 near 2 cut 2
+BALL=none  pin 3:48 OK e=6 s=1.08 per=0.180 bool=+3.31e-14 sum=+2.56e-6 tier3=true | wf 0 near 0 cut 0
+FINAL=1    pin 3:48 ERR e=6 s=5.17 per=0.862 EdgeSection/Cylinder/Carry/Refused/March/CertificateEscalated | wf 2 near 0 cut 0
+X          pin 3:49 OK e=6 s=8.69 per=1.449 bool=+1.58e-15 sum=-3.63e-5 tier3=true | wf 2 near 2 cut 2
+BALL=none  pin 3:49 OK e=6 s=1.55 per=0.258 bool=+1.58e-15 sum=-3.63e-5 tier3=true | wf 0 near 0 cut 0
+FINAL=1    pin 3:49 ERR e=6 s=7.66 per=1.276 EdgeSection/Cylinder/Carry/Refused/March/CertificateEscalated | wf 2 near 0 cut 0
+X          pin 3:50 OK e=6 s=6.42 per=1.071 bool=-1.67e-15 sum=-4.92e-6 tier3=true | wf 2 near 2 cut 2
+BALL=none  pin 3:50 OK e=6 s=1.34 per=0.223 bool=-1.67e-15 sum=-4.92e-6 tier3=true | wf 0 near 0 cut 0
+FINAL=1    pin 3:50 ERR e=6 s=5.60 per=0.933 EdgeSection/Cylinder/Carry/Refused/March/CertificateEscalated | wf 2 near 0 cut 0
+X          pin 3:51 OK e=6 s=5.92 per=0.986 bool=-3.58e-15 sum=-2.69e-6 tier3=true | wf 2 near 2 cut 2
+BALL=none  pin 3:51 OK e=6 s=2.18 per=0.363 bool=-3.58e-15 sum=-2.69e-6 tier3=true | wf 0 near 0 cut 0
+FINAL=1    pin 3:51 ERR e=6 s=4.74 per=0.791 EdgeSection/Cylinder/Carry/Refused/March/CertificateEscalated | wf 2 near 0 cut 0
+X          pin 3:52 OK e=15 s=6.05 per=0.404 bool=+1.12e-11 sum=+2.40e-8 tier3=true | wf 0 near 0 cut 0
+BALL=none  pin 3:52 OK e=15 s=1.62 per=0.108 bool=+5.65e-11 sum=+2.41e-8 tier3=true | wf 0 near 0 cut 0
+FINAL=1    pin 3:52 OK e=15 s=4.66 per=0.311 bool=+1.12e-11 sum=+2.40e-8 tier3=true | wf 0 near 0 cut 0
+X          pin 3:53 OK e=6 s=7.82 per=1.304 bool=+5.19e-16 sum=-2.17e-6 tier3=true | wf 2 near 2 cut 2
+BALL=none  pin 3:53 OK e=6 s=1.98 per=0.330 bool=+5.19e-16 sum=-2.17e-6 tier3=true | wf 0 near 0 cut 0
+FINAL=1    pin 3:53 ERR e=6 s=6.42 per=1.070 EdgeSection/Cylinder/Carry/Refused/March/CertificateEscalated | wf 2 near 0 cut 0
+X          pin 3:54 OK e=18 s=15.31 per=0.851 bool=+5.81e-15 sum=+1.66e-6 tier3=true | wf 0 near 0 cut 0
+BALL=none  pin 3:54 OK e=18 s=1.20 per=0.067 bool=+5.28e-16 sum=+1.66e-6 tier3=true | wf 0 near 0 cut 0
+FINAL=1    pin 3:54 OK e=18 s=15.34 per=0.852 bool=+5.81e-15 sum=+1.66e-6 tier3=true | wf 0 near 0 cut 0
+X          pin 3:55 OK e=15 s=6.24 per=0.416 bool=+3.36e-13 sum=+1.11e-7 tier3=true | wf 0 near 0 cut 0
+BALL=none  pin 3:55 OK e=15 s=1.46 per=0.097 bool=-3.18e-13 sum=+1.11e-7 tier3=true | wf 0 near 0 cut 0
+FINAL=1    pin 3:55 OK e=15 s=6.09 per=0.406 bool=+3.36e-13 sum=+1.11e-7 tier3=true | wf 0 near 0 cut 0
+X          pin 3:56 OK e=6 s=5.04 per=0.841 bool=+1.79e-13 sum=-4.85e-5 tier3=true | wf 2 near 2 cut 2
+BALL=none  pin 3:56 OK e=6 s=0.61 per=0.101 bool=+1.79e-13 sum=-4.85e-5 tier3=true | wf 0 near 0 cut 0
+FINAL=1    pin 3:56 ERR e=6 s=4.89 per=0.815 EdgeSection/Cylinder/Carry/Refused/March/CertificateEscalated | wf 2 near 0 cut 0
+X          pin 3:57 OK e=6 s=7.43 per=1.239 bool=+1.64e-13 sum=+1.73e-7 tier3=true | wf 0 near 0 cut 0
+BALL=none  pin 3:57 OK e=6 s=0.90 per=0.149 bool=+1.18e-14 sum=+1.73e-7 tier3=true | wf 0 near 0 cut 0
+FINAL=1    pin 3:57 OK e=6 s=7.87 per=1.312 bool=+1.64e-13 sum=+1.73e-7 tier3=true | wf 0 near 0 cut 0
+X          pin 3:58 NOBODY Escalated(AskedReading { decision: Coincidence(Section, Moot | wf 0 near 0 cut 0
+BALL=none  pin 3:58 NOBODY Escalated(AskedReading { decision: Coincidence(Section, Moot | wf 0 near 0 cut 0
+FINAL=1    pin 3:58 NOBODY Escalated(AskedReading { decision: Coincidence(Section, Moot | wf 0 near 0 cut 0
+X          pin 3:59 NOBODY Escalated(AskedReading { decision: Coincidence(Section, Moot | wf 0 near 0 cut 0
+BALL=none  pin 3:59 NOBODY Escalated(AskedReading { decision: Coincidence(Section, Moot | wf 0 near 0 cut 0
+FINAL=1    pin 3:59 NOBODY Escalated(AskedReading { decision: Coincidence(Section, Moot | wf 0 near 0 cut 0

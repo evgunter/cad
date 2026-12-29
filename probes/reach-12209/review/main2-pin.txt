@@ -1,0 +1,180 @@
+pin 1:0 NOBODY Escalated(AskedReading { decision: Coincidence(Section, Moot
+pin 1:1 NOBODY CurvedSectorSideUnsupported { verdict: Zero(Classified { mar
+pin 1:2 OK e=18 s=0.92 per=0.051 bool=+6.87e-16 sum=+7.95e-6 tier3=true
+pin 1:3 OK e=6 s=1.09 per=0.182 bool=-1.35e-12 sum=-4.34e-7 tier3=true
+pin 1:4 OK e=6 s=0.95 per=0.158 bool=+1.06e-15 sum=+3.79e-6 tier3=true
+pin 1:5 OK e=6 s=0.91 per=0.151 bool=-1.06e-14 sum=-2.91e-6 tier3=true
+pin 1:6 OK e=6 s=1.57 per=0.262 bool=+1.15e-14 sum=+3.38e-5 tier3=true
+pin 1:7 OK e=12 s=1.43 per=0.119 bool=+1.79e-11 sum=+1.10e-8 tier3=true
+pin 1:8 OK e=9 s=0.90 per=0.100 bool=+8.36e-11 sum=-3.06e-8 tier3=true
+pin 1:9 OK e=12 s=0.95 per=0.079 bool=+6.62e-16 sum=+5.66e-7 tier3=true
+pin 1:10 OK e=6 s=1.12 per=0.186 bool=-1.19e-11 sum=+1.95e-7 tier3=true
+pin 1:11 OK e=18 s=1.25 per=0.069 bool=-1.09e-11 sum=-2.56e-8 tier3=true
+pin 1:12 OK e=6 s=0.81 per=0.134 bool=-3.53e-16 sum=+2.94e-5 tier3=true
+pin 1:13 OK e=6 s=1.04 per=0.174 bool=-3.94e-12 sum=+2.63e-7 tier3=true
+pin 1:14 OK e=15 s=1.24 per=0.083 bool=+5.93e-15 sum=+1.71e-7 tier3=true
+pin 1:15 OK e=6 s=1.18 per=0.196 bool=-2.69e-10 sum=+5.66e-8 tier3=true
+pin 1:16 OK e=9 s=1.39 per=0.155 bool=+0.00e0 sum=+2.21e-6 tier3=true
+pin 1:17 OK e=12 s=1.31 per=0.109 bool=+0.00e0 sum=+8.67e-6 tier3=true
+pin 1:18 OK e=6 s=1.44 per=0.239 bool=-2.94e-12 sum=-5.16e-6 tier3=true
+pin 1:19 OK e=9 s=1.53 per=0.170 bool=-3.22e-15 sum=+9.46e-7 tier3=true
+pin 1:20 OK e=6 s=0.88 per=0.147 bool=+0.00e0 sum=+6.89e-6 tier3=true
+pin 1:21 OK e=18 s=1.27 per=0.071 bool=-4.06e-13 sum=-1.88e-7 tier3=true
+pin 1:22 OK e=9 s=0.80 per=0.088 bool=-4.33e-13 sum=-1.43e-6 tier3=true
+pin 1:23 OK e=6 s=0.83 per=0.139 bool=+5.46e-11 sum=+5.92e-8 tier3=true
+pin 1:24 NOBODY Escalated(AskedReading { decision: Coincidence(Section, Moot
+pin 1:25 OK e=12 s=1.64 per=0.137 bool=+1.43e-15 sum=-1.14e-6 tier3=true
+pin 1:26 OK e=9 s=1.16 per=0.129 bool=-6.68e-11 sum=+2.47e-7 tier3=true
+pin 1:27 OK e=9 s=1.37 per=0.152 bool=-1.39e-16 sum=+1.19e-5 tier3=true
+pin 1:28 OK e=18 s=1.10 per=0.061 bool=+7.83e-12 sum=-1.48e-7 tier3=true
+pin 1:29 OK e=9 s=1.00 per=0.111 bool=+1.38e-10 sum=-3.03e-9 tier3=true
+pin 1:30 NOBODY Escalated(AskedReading { decision: PierceCurvature, diag: In
+pin 1:31 OK e=6 s=0.97 per=0.161 bool=-6.11e-13 sum=+1.29e-7 tier3=true
+pin 1:32 OK e=6 s=0.82 per=0.137 bool=-3.86e-12 sum=-5.34e-7 tier3=true
+pin 1:33 OK e=6 s=1.22 per=0.203 bool=-1.88e-16 sum=+3.02e-6 tier3=true
+pin 1:34 OK e=6 s=1.17 per=0.195 bool=+3.70e-10 sum=+3.20e-8 tier3=true
+pin 1:35 OK e=12 s=1.88 per=0.157 bool=-8.44e-13 sum=-2.19e-9 tier3=true
+pin 1:36 OK e=6 s=1.63 per=0.272 bool=-3.46e-10 sum=-3.60e-8 tier3=true
+pin 1:37 OK e=12 s=0.87 per=0.073 bool=-2.71e-13 sum=+4.41e-5 tier3=true
+pin 1:38 OK e=6 s=1.10 per=0.183 bool=+2.34e-13 sum=-4.74e-6 tier3=true
+pin 1:39 OK e=6 s=0.81 per=0.136 bool=+1.76e-16 sum=-1.22e-6 tier3=true
+pin 1:40 OK e=9 s=1.28 per=0.142 bool=-1.66e-16 sum=+2.92e-7 tier3=true
+pin 1:41 OK e=21 s=1.58 per=0.075 bool=-3.42e-16 sum=+3.93e-6 tier3=true
+pin 1:42 OK e=9 s=1.55 per=0.172 bool=-1.26e-11 sum=+4.74e-8 tier3=true
+pin 1:43 OK e=18 s=1.26 per=0.070 bool=+3.47e-16 sum=+1.58e-6 tier3=true
+pin 1:44 OK e=6 s=1.48 per=0.247 bool=+1.56e-16 sum=-2.85e-6 tier3=true
+pin 1:45 OK e=18 s=1.07 per=0.060 bool=-1.72e-14 sum=-1.23e-7 tier3=true
+pin 1:46 OK e=21 s=1.17 per=0.056 bool=-2.33e-15 sum=-1.48e-6 tier3=true
+pin 1:47 OK e=9 s=1.69 per=0.188 bool=+1.67e-13 sum=-2.83e-5 tier3=true
+pin 1:48 NOBODY Escalated(AskedReading { decision: Coincidence(Section, Moot
+pin 1:49 OK e=9 s=1.48 per=0.164 bool=+1.06e-12 sum=-7.07e-8 tier3=true
+pin 1:50 OK e=6 s=0.91 per=0.151 bool=+9.83e-15 sum=+2.74e-6 tier3=true
+pin 1:51 OK e=21 s=1.70 per=0.081 bool=+6.14e-12 sum=-2.85e-8 tier3=true
+pin 1:52 OK e=6 s=1.04 per=0.173 bool=-6.01e-14 sum=-1.41e-5 tier3=true
+pin 1:53 OK e=6 s=0.56 per=0.093 bool=-3.57e-15 sum=+6.49e-6 tier3=true
+pin 1:54 OK e=6 s=0.61 per=0.102 bool=-9.35e-12 sum=-3.69e-7 tier3=true
+pin 1:55 NOBODY Escalated(AskedReading { decision: Coincidence(Section, Moot
+pin 1:56 OK e=6 s=0.68 per=0.114 bool=+1.48e-13 sum=+8.09e-7 tier3=true
+pin 1:57 NOBODY Escalated(AskedReading { decision: Coincidence(Section, Moot
+pin 1:58 OK e=6 s=0.94 per=0.157 bool=+9.96e-14 sum=-1.28e-5 tier3=true
+pin 1:59 OK e=15 s=1.01 per=0.067 bool=+2.46e-15 sum=-1.15e-5 tier3=true
+pin 2:0 NOBODY Escalated(AskedReading { decision: Coincidence(Section, Moot
+pin 2:1 OK e=6 s=1.61 per=0.268 bool=-6.67e-11 sum=+1.33e-8 tier3=true
+pin 2:2 OK e=6 s=1.76 per=0.294 bool=-1.20e-15 sum=-2.75e-6 tier3=true
+pin 2:3 NOBODY CurvedSectorSideUnsupported { verdict: Zero(Classified { mar
+pin 2:4 OK e=15 s=1.07 per=0.071 bool=-8.05e-15 sum=-5.01e-6 tier3=true
+pin 2:5 OK e=15 s=1.35 per=0.090 bool=-1.73e-15 sum=+6.33e-6 tier3=true
+pin 2:6 OK e=6 s=1.05 per=0.175 bool=-1.34e-13 sum=-6.91e-7 tier3=true
+pin 2:7 NOBODY Escalated(AskedReading { decision: Coincidence(Section, Moot
+pin 2:8 OK e=15 s=1.25 per=0.083 bool=+1.92e-16 sum=-3.23e-6 tier3=true
+pin 2:9 OK e=9 s=1.46 per=0.163 bool=-7.81e-13 sum=-1.09e-6 tier3=true
+pin 2:10 NOBODY Escalated(AskedReading { decision: Coincidence(Section, Moot
+pin 2:11 OK e=12 s=0.81 per=0.067 bool=+3.24e-15 sum=+8.28e-7 tier3=true
+pin 2:12 NOBODY Escalated(AskedReading { decision: Coincidence(Section, Moot
+pin 2:13 OK e=6 s=0.88 per=0.146 bool=-1.82e-14 sum=-7.76e-7 tier3=true
+pin 2:14 OK e=6 s=1.27 per=0.211 bool=+5.98e-16 sum=-3.40e-5 tier3=true
+pin 2:15 OK e=6 s=0.59 per=0.099 bool=+0.00e0 sum=-9.76e-6 tier3=true
+pin 2:16 OK e=6 s=1.18 per=0.197 bool=-3.07e-15 sum=+6.72e-6 tier3=true
+pin 2:17 OK e=6 s=0.90 per=0.149 bool=-5.61e-16 sum=+3.34e-5 tier3=true
+pin 2:18 OK e=15 s=0.74 per=0.049 bool=-1.15e-14 sum=+2.19e-6 tier3=true
+pin 2:19 OK e=6 s=1.49 per=0.248 bool=+3.88e-12 sum=-1.73e-8 tier3=true
+pin 2:20 OK e=6 s=0.90 per=0.150 bool=+5.33e-11 sum=+2.12e-7 tier3=true
+pin 2:21 OK e=6 s=1.32 per=0.220 bool=-7.32e-11 sum=+1.87e-7 tier3=true
+pin 2:22 OK e=6 s=1.66 per=0.277 bool=-1.28e-13 sum=-3.64e-5 tier3=true
+pin 2:23 OK e=6 s=1.02 per=0.169 bool=+1.48e-11 sum=+2.57e-7 tier3=true
+pin 2:24 OK e=6 s=1.24 per=0.206 bool=+1.00e-14 sum=-1.30e-6 tier3=true
+pin 2:25 OK e=6 s=1.60 per=0.266 bool=+1.87e-15 sum=-1.63e-6 tier3=true
+pin 2:26 OK e=6 s=0.94 per=0.157 bool=+5.86e-16 sum=-1.97e-5 tier3=true
+pin 2:27 NOBODY Escalated(AskedReading { decision: Coincidence(Section, Moot
+pin 2:28 NOBODY Escalated(AskedReading { decision: Coincidence(Section, Moot
+pin 2:29 OK e=6 s=1.48 per=0.247 bool=+5.66e-16 sum=-2.88e-5 tier3=true
+pin 2:30 OK e=6 s=1.00 per=0.166 bool=+1.88e-14 sum=-1.55e-5 tier3=true
+pin 2:31 OK e=6 s=1.27 per=0.212 bool=-2.60e-14 sum=-3.55e-6 tier3=true
+pin 2:32 OK e=15 s=1.66 per=0.111 bool=-1.53e-16 sum=-8.54e-7 tier3=true
+pin 2:33 OK e=6 s=1.37 per=0.229 bool=+9.65e-15 sum=-1.94e-5 tier3=true
+pin 2:34 OK e=6 s=0.99 per=0.165 bool=+7.10e-16 sum=-1.17e-5 tier3=true
+pin 2:35 OK e=6 s=1.06 per=0.177 bool=+8.36e-13 sum=+3.41e-7 tier3=true
+pin 2:36 OK e=12 s=1.19 per=0.099 bool=-7.06e-14 sum=+2.56e-8 tier3=true
+pin 2:37 NOBODY CurvedSectorSideUnsupported { verdict: Zero(Classified { mar
+pin 2:38 NOBODY Escalated(AskedReading { decision: Coincidence(Section, Moot
+pin 2:39 NOBODY CurvedSectorSideUnsupported { verdict: Zero(Classified { mar
+pin 2:40 OK e=6 s=0.79 per=0.131 bool=-3.29e-12 sum=-2.74e-7 tier3=true
+pin 2:41 OK e=6 s=1.16 per=0.193 bool=-9.71e-14 sum=-2.37e-5 tier3=true
+pin 2:42 OK e=15 s=3.15 per=0.210 bool=+2.39e-14 sum=-1.07e-6 tier3=true
+pin 2:43 OK e=6 s=1.63 per=0.272 bool=+2.23e-16 sum=-9.48e-7 tier3=true
+pin 2:44 NOBODY Escalated(AskedReading { decision: Coincidence(Section, Moot
+pin 2:45 ERR e=18 s=0.00 per=0.000 Escalated/Indeterminate/MarginDiag/Enclosure/ZeroWord/Band
+pin 2:46 OK e=6 s=1.42 per=0.237 bool=-4.25e-11 sum=+3.92e-8 tier3=true
+pin 2:47 NOBODY Escalated(AskedReading { decision: Coincidence(Section, Moot
+pin 2:48 OK e=18 s=1.64 per=0.091 bool=+4.35e-11 sum=+8.74e-7 tier3=true
+pin 2:49 OK e=18 s=1.15 per=0.064 bool=+8.59e-15 sum=-1.05e-6 tier3=true
+pin 2:50 OK e=15 s=1.18 per=0.079 bool=+3.18e-14 sum=-1.40e-7 tier3=true
+pin 2:51 OK e=6 s=1.14 per=0.191 bool=+3.19e-10 sum=+1.23e-7 tier3=true
+pin 2:52 OK e=6 s=1.35 per=0.226 bool=+2.45e-13 sum=+1.17e-5 tier3=true
+pin 2:53 OK e=6 s=1.52 per=0.253 bool=+5.75e-11 sum=-1.83e-7 tier3=true
+pin 2:54 OK e=18 s=1.39 per=0.077 bool=-2.91e-13 sum=-9.51e-7 tier3=true
+pin 2:55 OK e=21 s=1.50 per=0.072 bool=+1.87e-11 sum=-1.51e-7 tier3=true
+pin 2:56 OK e=9 s=2.16 per=0.240 bool=+1.80e-13 sum=-5.95e-8 tier3=true
+pin 2:57 OK e=6 s=1.14 per=0.190 bool=-2.08e-15 sum=+4.29e-5 tier3=true
+pin 2:58 OK e=6 s=0.92 per=0.153 bool=+4.67e-14 sum=-1.14e-6 tier3=true
+pin 2:59 NOBODY Escalated(AskedReading { decision: Coincidence(Section, Moot
+pin 3:0 OK e=9 s=1.33 per=0.148 bool=+1.63e-13 sum=+9.40e-7 tier3=true
+pin 3:1 OK e=6 s=1.41 per=0.235 bool=+2.29e-16 sum=+2.12e-5 tier3=true
+pin 3:2 OK e=21 s=1.15 per=0.055 bool=-1.99e-16 sum=+2.42e-5 tier3=true
+pin 3:3 OK e=12 s=0.66 per=0.055 bool=-1.03e-13 sum=-4.06e-7 tier3=true
+pin 3:4 NOBODY Escalated(AskedReading { decision: Coincidence(Section, Moot
+pin 3:5 OK e=21 s=1.54 per=0.073 bool=-3.74e-16 sum=+3.96e-8 tier3=true
+pin 3:6 OK e=18 s=1.19 per=0.066 bool=-8.46e-16 sum=+2.11e-6 tier3=true
+pin 3:7 OK e=6 s=1.00 per=0.167 bool=-9.69e-11 sum=-4.87e-8 tier3=true
+pin 3:8 NOBODY Escalated(AskedReading { decision: Coincidence(Section, Moot
+pin 3:9 OK e=6 s=1.27 per=0.211 bool=-3.49e-16 sum=+1.18e-6 tier3=true
+pin 3:10 NOBODY Escalated(AskedReading { decision: Coincidence(Section, Moot
+pin 3:11 NOBODY Escalated(AskedReading { decision: Coincidence(Section, Moot
+pin 3:12 OK e=6 s=1.34 per=0.224 bool=-2.36e-12 sum=-1.59e-7 tier3=true
+pin 3:13 OK e=6 s=1.09 per=0.181 bool=+1.33e-10 sum=-8.42e-7 tier3=true
+pin 3:14 OK e=6 s=1.22 per=0.203 bool=-4.02e-14 sum=+5.91e-7 tier3=true
+pin 3:15 OK e=9 s=1.31 per=0.145 bool=+1.73e-11 sum=-6.16e-7 tier3=true
+pin 3:16 OK e=6 s=1.04 per=0.174 bool=-1.89e-12 sum=+3.43e-7 tier3=true
+pin 3:17 OK e=6 s=1.28 per=0.213 bool=+1.04e-15 sum=-1.84e-6 tier3=true
+pin 3:18 NOBODY CurvedSectorSideUnsupported { verdict: Zero(Classified { mar
+pin 3:19 OK e=6 s=0.86 per=0.144 bool=+7.82e-15 sum=+1.11e-6 tier3=true
+pin 3:20 OK e=6 s=1.02 per=0.170 bool=-4.59e-10 sum=-3.83e-7 tier3=true
+pin 3:21 OK e=9 s=0.64 per=0.071 bool=+4.25e-14 sum=+6.83e-6 tier3=true
+pin 3:22 OK e=6 s=2.56 per=0.427 bool=-5.90e-14 sum=-2.35e-5 tier3=true
+pin 3:23 NOBODY Escalated(AskedReading { decision: Coincidence(Section, Moot
+pin 3:24 OK e=6 s=1.00 per=0.166 bool=-4.29e-16 sum=+2.04e-5 tier3=true
+pin 3:25 OK e=6 s=0.63 per=0.105 bool=+4.14e-14 sum=-5.99e-6 tier3=true
+pin 3:26 OK e=15 s=2.15 per=0.143 bool=+1.05e-12 sum=+1.27e-6 tier3=true
+pin 3:27 OK e=15 s=1.38 per=0.092 bool=+6.82e-13 sum=-3.93e-8 tier3=true
+pin 3:28 OK e=6 s=1.28 per=0.214 bool=-5.43e-15 sum=+1.91e-6 tier3=true
+pin 3:29 NOBODY Escalated(AskedReading { decision: Coincidence(Section, Moot
+pin 3:30 OK e=6 s=0.76 per=0.127 bool=-1.84e-13 sum=-7.49e-7 tier3=true
+pin 3:31 OK e=21 s=1.73 per=0.082 bool=-4.83e-14 sum=+3.91e-5 tier3=true
+pin 3:32 OK e=18 s=1.65 per=0.091 bool=-4.33e-16 sum=-2.21e-6 tier3=true
+pin 3:33 ERR e=21 s=2.14 per=0.102 MovedCornersPass/Seam
+pin 3:34 OK e=15 s=1.34 per=0.090 bool=-5.96e-16 sum=-3.25e-6 tier3=true
+pin 3:35 NOBODY Escalated(AskedReading { decision: Coincidence(Section, Moot
+pin 3:36 OK e=6 s=0.80 per=0.133 bool=+1.95e-10 sum=+5.64e-7 tier3=true
+pin 3:37 OK e=6 s=1.01 per=0.168 bool=+3.11e-13 sum=-2.28e-6 tier3=true
+pin 3:38 OK e=15 s=1.14 per=0.076 bool=-2.21e-14 sum=-6.83e-7 tier3=true
+pin 3:39 NOBODY Escalated(AskedReading { decision: Coincidence(Section, Moot
+pin 3:40 OK e=15 s=1.02 per=0.068 bool=+2.94e-12 sum=+9.64e-8 tier3=true
+pin 3:41 OK e=6 s=1.42 per=0.236 bool=-2.99e-11 sum=-4.41e-7 tier3=true
+pin 3:42 OK e=6 s=1.31 per=0.218 bool=+4.68e-14 sum=+1.11e-6 tier3=true
+pin 3:43 OK e=6 s=0.77 per=0.128 bool=-7.94e-14 sum=+9.57e-6 tier3=true
+pin 3:44 OK e=15 s=1.67 per=0.112 bool=+3.35e-13 sum=-1.12e-7 tier3=true
+pin 3:45 OK e=12 s=1.15 per=0.096 bool=+5.30e-16 sum=-4.80e-6 tier3=true
+pin 3:46 OK e=15 s=1.38 per=0.092 bool=+0.00e0 sum=+3.50e-6 tier3=true
+pin 3:47 OK e=15 s=1.43 per=0.095 bool=+1.51e-13 sum=-3.58e-7 tier3=true
+pin 3:48 OK e=6 s=0.83 per=0.139 bool=+3.32e-14 sum=+2.56e-6 tier3=true
+pin 3:49 OK e=6 s=1.03 per=0.172 bool=+1.90e-15 sum=-3.63e-5 tier3=true
+pin 3:50 OK e=6 s=1.22 per=0.203 bool=-1.39e-15 sum=-4.92e-6 tier3=true
+pin 3:51 OK e=6 s=1.41 per=0.235 bool=-3.37e-15 sum=-2.69e-6 tier3=true
+pin 3:52 OK e=15 s=1.31 per=0.088 bool=+1.57e-11 sum=+2.40e-8 tier3=true
+pin 3:53 OK e=6 s=1.65 per=0.275 bool=+5.19e-16 sum=-2.17e-6 tier3=true
+pin 3:54 OK e=18 s=0.69 per=0.038 bool=+8.09e-15 sum=+1.66e-6 tier3=true
+pin 3:55 OK e=15 s=0.73 per=0.049 bool=-1.49e-12 sum=+1.11e-7 tier3=true
+pin 3:56 OK e=6 s=0.85 per=0.142 bool=+1.79e-13 sum=-4.85e-5 tier3=true
+pin 3:57 OK e=6 s=0.81 per=0.135 bool=+2.93e-14 sum=+1.73e-7 tier3=true
+pin 3:58 NOBODY Escalated(AskedReading { decision: Coincidence(Section, Moot
+pin 3:59 NOBODY Escalated(AskedReading { decision: Coincidence(Section, Moot

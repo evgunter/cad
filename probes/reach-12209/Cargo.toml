@@ -1,0 +1,16 @@
+[package]
+name = "reach-12209"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[workspace]
+
+[dependencies]
+geom = { path = "../../crates/geom" }
+geom-brep = { path = "../../crates/geom-brep" }
+geom-core = { path = "../../crates/geom-core" }
+sweep = { path = "../../crates/sweep", features = ["test-support"] }
+topo = { path = "../../crates/topo", features = ["test-support"] }
+step-export = { path = "../../crates/step-export" }
+step-import = { path = "../../crates/step-import" }

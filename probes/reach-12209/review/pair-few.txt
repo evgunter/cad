@@ -1,0 +1,12 @@
+M few 4:0 OK e=12 s=7.05 per=0.588 bool=-4.32e-12 sum=+2.72e-8 tier3=true
+H few 4:0 OK e=12 s=6.37 per=0.531 bool=-4.17e-12 sum=+2.72e-8 tier3=true
+M few 4:5 OK e=18 s=9.35 per=0.519 bool=+1.47e-16 sum=+1.14e-7 tier3=true
+H few 4:5 OK e=18 s=9.34 per=0.519 bool=+1.47e-16 sum=+1.14e-7 tier3=true
+M few 4:12 OK e=18 s=14.01 per=0.778 bool=+1.17e-11 sum=+5.35e-8 tier3=true
+H few 4:12 OK e=18 s=13.00 per=0.722 bool=+7.28e-12 sum=+5.35e-8 tier3=true
+M few 4:29 OK e=24 s=11.94 per=0.497 bool=-1.34e-13 sum=-4.07e-8 tier3=true
+H few 4:29 OK e=24 s=11.64 per=0.485 bool=+6.51e-13 sum=-4.07e-8 tier3=true
+M few 4:8 OK e=12 s=8.86 per=0.739 bool=-6.74e-12 sum=+1.32e-8 tier3=true
+H few 4:8 OK e=12 s=8.58 per=0.715 bool=+0.00e0 sum=+1.32e-8 tier3=true
+M few 4:3 OK e=18 s=21.53 per=1.196 bool=+2.19e-12 sum=-2.72e-8 tier3=true
+H few 4:3 OK e=18 s=15.18 per=0.843 bool=+4.54e-15 sum=-2.72e-8 tier3=true

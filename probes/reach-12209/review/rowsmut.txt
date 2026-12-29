@@ -1,0 +1,25 @@
+BALL=none a_loop_longer_than_a_ball_about_its_edge_shells rc=101 thread 'shell_pipe_tee::a_loop_longer_than_a_ball_about_its_edge_shells' (17133) panicked at tests/../../../crates/sweep/tests/shell_pipe_tee.rs:80:29: SlantedHole { degrees: 16.936, hole: 0.0023523, off: 0.0, seams: (1, 2), spins: (4.4729, 0.3251) }, by 0.000
+BALL=none an_edge_round_a_long_loops_tip_shells rc=101 thread 'shell_pipe_tee::an_edge_round_a_long_loops_tip_shells' (17243) panicked at tests/../../../crates/sweep/tests/shell_pipe_tee.rs:80:29: SlantedHole { degrees: 15.002, hole: 0.0009774, off: -0.0067925, seams: (2, 2), spins: (1.9995, 5.9295) }, by 0.000980
+BALL=none a_hole_at_a_degree_shells rc=101 thread 'shell_pipe_tee::a_hole_at_a_degree_shells' (17398) panicked at tests/../../../crates/sweep/tests/shell_pipe_tee.rs:80:29: SlantedHole { degrees: 1.0, hole: 0.0009, off: 0.0051, seams: (2, 2), spins: (5.13, 0.02) }, by 0.0003: it shells, got Face { face
+BALL=none a_mouth_that_goes_alone_refuses rc=0 
+BALL=none a_hole_that_breaks_out_of_the_side_refuses rc=101 thread 'shell_pipe_tee::a_hole_that_breaks_out_of_the_side_refuses' (17672) panicked at tests/../../../crates/sweep/tests/shell_pipe_tee.rs:1204:9: a hole at 90°: CornerSection { vertex: VertexKey(4v3), edge: EdgeKey(7v3), verdict: NoRoot } note: run with `RU
+BALL=none a_floor_through_the_cavitys_far_wall_shells_silently rc=0 
+BALL=0.4 a_loop_longer_than_a_ball_about_its_edge_shells rc=101 thread 'shell_pipe_tee::a_loop_longer_than_a_ball_about_its_edge_shells' (17834) panicked at tests/../../../crates/sweep/tests/shell_pipe_tee.rs:80:29: SlantedHole { degrees: 16.936, hole: 0.0023523, off: 0.0, seams: (1, 2), spins: (4.4729, 0.3251) }, by 0.000
+BALL=0.4 an_edge_round_a_long_loops_tip_shells rc=101 thread 'shell_pipe_tee::an_edge_round_a_long_loops_tip_shells' (17885) panicked at tests/../../../crates/sweep/tests/shell_pipe_tee.rs:80:29: SlantedHole { degrees: 15.002, hole: 0.0009774, off: -0.0067925, seams: (2, 2), spins: (1.9995, 5.9295) }, by 0.000980
+BALL=0.4 a_hole_at_a_degree_shells rc=101 thread 'shell_pipe_tee::a_hole_at_a_degree_shells' (17990) panicked at tests/../../../crates/sweep/tests/shell_pipe_tee.rs:80:29: SlantedHole { degrees: 1.0, hole: 0.0009, off: 0.0051, seams: (2, 2), spins: (5.13, 0.02) }, by 0.0003: it shells, got Face { face
+BALL=0.4 a_mouth_that_goes_alone_refuses rc=0 
+BALL=0.4 a_hole_that_breaks_out_of_the_side_refuses rc=101 thread 'shell_pipe_tee::a_hole_that_breaks_out_of_the_side_refuses' (18218) panicked at tests/../../../crates/sweep/tests/shell_pipe_tee.rs:1204:9: a hole at 90°: EdgeSection { edge: EdgeKey(7v3), kind: Cylinder, other_kind: Cylinder, verdict: BranchesPart } 
+BALL=0.4 a_floor_through_the_cavitys_far_wall_shells_silently rc=101 thread 'shell_pipe_tee::a_floor_through_the_cavitys_far_wall_shells_silently' (18272) panicked at tests/../../../crates/sweep/tests/shell_pipe_tee.rs:1234:10: it builds silently: Face { face: FaceKey(6v3), error: CornerSection { vertex: VertexKey(8v1), edge: E
+BALL=0.64 a_loop_longer_than_a_ball_about_its_edge_shells rc=101 thread 'shell_pipe_tee::a_loop_longer_than_a_ball_about_its_edge_shells' (18346) panicked at tests/../../../crates/sweep/tests/shell_pipe_tee.rs:80:29: SlantedHole { degrees: 16.936, hole: 0.0023523, off: 0.0, seams: (1, 2), spins: (4.4729, 0.3251) }, by 0.000
+BALL=0.64 an_edge_round_a_long_loops_tip_shells rc=0 
+BALL=0.64 a_hole_at_a_degree_shells rc=101 thread 'shell_pipe_tee::a_hole_at_a_degree_shells' (18804) panicked at tests/../../../crates/sweep/tests/shell_pipe_tee.rs:80:29: SlantedHole { degrees: 1.0, hole: 0.0009, off: 0.0051, seams: (2, 2), spins: (5.13, 0.02) }, by 0.0003: it shells, got Face { face
+BALL=0.64 a_mouth_that_goes_alone_refuses rc=0 
+BALL=0.64 a_hole_that_breaks_out_of_the_side_refuses rc=101 thread 'shell_pipe_tee::a_hole_that_breaks_out_of_the_side_refuses' (18945) panicked at tests/../../../crates/sweep/tests/shell_pipe_tee.rs:1204:9: a hole at 40°: EdgeSection { edge: EdgeKey(7v3), kind: Cylinder, other_kind: Cylinder, verdict: BranchesPart } 
+BALL=0.64 a_floor_through_the_cavitys_far_wall_shells_silently rc=0 
+BALL=10 a_loop_longer_than_a_ball_about_its_edge_shells rc=0 
+BALL=10 an_edge_round_a_long_loops_tip_shells rc=0 
+BALL=10 a_hole_at_a_degree_shells rc=0 
+BALL=10 a_mouth_that_goes_alone_refuses rc=0 
+BALL=10 a_hole_that_breaks_out_of_the_side_refuses rc=0 
+BALL=10 a_floor_through_the_cavitys_far_wall_shells_silently rc=0 
+ENDROWS

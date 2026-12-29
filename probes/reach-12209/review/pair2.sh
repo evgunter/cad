@@ -1,0 +1,2 @@
+cd /root/.local/share/cad-work/review-12209-scratch
+while read f s i; do ./reach-12209-main2 $f $s $i 1 > /root/.local/share/cad-work/review-12209-scratch/pm.$$ & ./reach-12209-mut3 $f $s $i 1 > /root/.local/share/cad-work/review-12209-scratch/pc.$$ ; wait; echo "M $(cut -c1-150 /root/.local/share/cad-work/review-12209-scratch/pm.$$)"; echo "H $(cut -c1-150 /root/.local/share/cad-work/review-12209-scratch/pc.$$)"; done
