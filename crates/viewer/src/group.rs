@@ -363,7 +363,7 @@ impl Group {
             None => keeps_of(body, asked),
         };
         let mut now = AsNow {
-            keeps: keeps.filter(|_| beside),
+            keeps: if beside { keeps } else { Vec::new() },
             ..AsNow::default()
         };
         if let Some(list) = list {
@@ -749,7 +749,10 @@ pub(crate) fn said(
     };
     let said = bodies.iter();
     let said = said.flat_map(|&var| in_part(var).unwrap_or_else(|| vec![named(doc, &[var])]));
-    joined(&said.collect::<Vec<_>>())
+    let mut said: Vec<String> = said.collect();
+    // What follows "A but A[1] and" reads as left out too.
+    said.sort_by_key(|said| said.contains(" but "));
+    joined(&said)
 }
 
 /// `said` as a sentence lists it: "A, B and C".
@@ -1213,8 +1216,8 @@ struct AsNow {
     held: BTreeSet<VarId>,
     /// The `⊔`s met.
     lists: BTreeSet<RecipeNodeId>,
-    /// The family of which the add says what becomes of each member.
-    keeps: Option<(VarId, Keeps)>,
+    /// The families of which the add says what becomes of each member.
+    keeps: Vec<(VarId, Keeps)>,
     listed: Vec<VarId>,
     /// What the entries kept show, member by member.
     shown: BTreeSet<(VarId, u32)>,
@@ -1257,9 +1260,9 @@ impl AsNow {
             // Whether a feature reads any body the entry shows: a member
             // it leaves out is another entry's.
             let shown = entry.shown(doc, list);
-            let keeps = (self.keeps)
-                .filter(|&(family, _)| family == body)
-                .map(|(_, keeps)| keeps);
+            let mut keeps = self.keeps.iter();
+            let keeps = keeps.find(|&&(family, _)| family == body);
+            let keeps = keeps.map(|&(_, keeps)| keeps);
             if let Some((Keeps::AllBut { member, made, to }, shown)) = keeps.zip(shown.as_ref()) {
                 let gives = shown.bodies_of(doc, MemberAt(member));
                 let rest = ReadBody {
@@ -1563,29 +1566,37 @@ pub fn lists_each_body_once(
 }
 
 /// [`AsNow::keeps`] of an add of `asked` of the body `body`.
-fn keeps_of(body: VarId, asked: Asked) -> Option<(VarId, Keeps)> {
+fn keeps_of(body: VarId, asked: Asked) -> Vec<(VarId, Keeps)> {
     match asked {
-        Asked::Member(at) => Some((body, Keeps::One(at))),
-        Asked::Shown(_) | Asked::AsItIs => Some((body, Keeps::All)),
-        Asked::Whole | Asked::AsListed => None,
+        Asked::Member(at) => vec![(body, Keeps::One(at))],
+        Asked::Shown(_) | Asked::AsItIs => vec![(body, Keeps::All)],
+        Asked::Whole | Asked::AsListed => Vec::new(),
     }
 }
 
 /// [`keeps_of`], where the product has the group of the `⊔` `list`: an add of
 /// one member of what a feature made of each member of a family there is of
 /// that member's own, and leaves the others as they are listed. A copy that a
-/// pattern makes takes no place.
+/// pattern makes takes no place, but one that stands on such a member.
 fn keeps_in_the_product(
     doc: &Doc<ProfileProgram>,
     standing: &RunStanding,
     list: RecipeNodeId,
     (body, asked): (VarId, Asked),
-) -> Option<(VarId, Keeps)> {
-    let of_one = match asked {
-        Asked::Member(at) => made_of_a_listed(doc, standing, list, (body, at)),
-        Asked::Shown(_) | Asked::Whole | Asked::AsItIs | Asked::AsListed => None,
-    };
-    of_one.or_else(|| keeps_of(body, asked))
+) -> Vec<(VarId, Keeps)> {
+    let mut keeps = keeps_of(body, asked);
+    let of = |at| made_of_a_listed(doc, standing, list, (body, at));
+    match asked {
+        Asked::Member(at) => match of(at) {
+            Some(of @ (_, Keeps::AllBut { .. })) => keeps = vec![of],
+            Some(of) => keeps.push(of),
+            None => {}
+        },
+        // One that is there already moves nothing.
+        Asked::Shown(at) => keeps.extend(of(at).map(|(family, _)| (family, Keeps::All))),
+        Asked::Whole | Asked::AsItIs | Asked::AsListed => {}
+    }
+    keeps
 }
 
 /// The family that the `⊔` `list` has an entry of and that features made the
@@ -1597,25 +1608,75 @@ fn made_of_a_listed(
     list: RecipeNodeId,
     (made, at): (VarId, u32),
 ) -> Option<(VarId, Keeps)> {
-    let key = member_key(doc, made, at)?;
     let listed = bodies_listed(doc, list).into_iter();
     let mut families = listed.filter_map(|var| drawn_as(doc, var));
     families.find_map(|family| {
-        let keys = crate::world::members_of(doc, doc.operation_of(family)?)?;
-        let of = |own: &Vec<i64>| pncad::document::key_covers(own, &key, |a, b| a == b);
-        let member = u32::try_from(keys.iter().position(of)?).ok()?;
+        crate::lists::member_count(doc, family)?;
         let copied = (family != made).then(|| copied_on_the_way(doc, standing, family, made))??;
-        let keeps = if copied {
-            Keeps::All
+        // Where a pattern is on the way, what the copy stands on.
+        let of = if copied {
+            stands_on_last(doc, (made, at))
         } else {
-            Keeps::AllBut {
-                member,
-                made,
-                to: at,
-            }
+            Some((made, at))
         };
+        let of = of.filter(|&(of, _)| of != family);
+        let gives = of.and_then(|of| member_given(doc, standing, family, of));
+        let keeps = gives.map_or(Keeps::All, |member| Keeps::AllBut {
+            member,
+            made,
+            to: at,
+        });
         Some((family, keeps))
     })
+}
+
+/// The one member of `family` that member `at` of `made`, or the one body
+/// `made`, was made of with no pattern on the way.
+fn member_given(
+    doc: &Doc<ProfileProgram>,
+    standing: &RunStanding,
+    family: VarId,
+    (made, at): (VarId, u32),
+) -> Option<u32> {
+    if copied_on_the_way(doc, standing, family, made)? {
+        return None;
+    }
+    if let Some(key) = member_key(doc, made, at) {
+        let keys = crate::world::members_of(doc, doc.operation_of(family)?)?;
+        let of = |own: &Vec<i64>| pncad::document::key_covers(own, &key, |a, b| a == b);
+        return u32::try_from(keys.iter().position(of)?).ok();
+    }
+    let node = doc.operation_of(made)?;
+    let taken = takers(doc, standing, family).into_iter();
+    let taken = taken.filter(|(taker, _)| *taker == node);
+    let taken: BTreeSet<MemberAt> = taken.filter_map(|(_, only)| only).flatten().collect();
+    let one = taken.iter().next().filter(|_| taken.len() == 1);
+    one.map(|&MemberAt(at)| at)
+}
+
+/// What copy `at` of the pattern `made` stands on, down through every pattern;
+/// `None` where it stands on nothing.
+fn stands_on_last(doc: &Doc<ProfileProgram>, (made, at): (VarId, u32)) -> Option<(VarId, u32)> {
+    let mut on = (made, at);
+    loop {
+        let node = doc.operation_of(on.0)?;
+        if !doc.node(node).is_some_and(Node::makes_a_copy) {
+            return Some(on);
+        }
+        on = stands_on(doc, on)?;
+    }
+}
+
+/// What copy `at` of `var` stands on ([`stand_in_for`]): a member of the family
+/// that it is a pattern of, or, for the first of a pattern of one body, that.
+fn stands_on(doc: &Doc<ProfileProgram>, (var, at): (VarId, u32)) -> Option<(VarId, u32)> {
+    let copied = doc.operation_of(var).and_then(|copy| doc.copied_read(copy));
+    let of = doc.through_sources(copied?).read;
+    if !crate::lists::is_a_family(doc, of) {
+        return (at == 0).then_some((of, 0));
+    }
+    let (_, on) = (stand_in_for(doc, of).into_iter()).find(|&(copies, _)| copies == var)?;
+    Some((of, *on.get(&at)?))
 }
 
 /// Whether the drawn body `made` is made from the body `var`, at any depth, and
@@ -2792,19 +2853,7 @@ impl<'a> Shows<'a> {
         if self.itself(var, at) {
             return true;
         }
-        let doc = self.doc;
-        let copied = doc.operation_of(var).and_then(|copy| doc.copied_read(copy));
-        let Some(of) = copied.map(|read| doc.through_sources(read).read) else {
-            return false;
-        };
-        if !crate::lists::is_a_family(doc, of) {
-            // Of a pattern of one body, the first.
-            return at == 0 && self.stands(of, 0);
-        }
-        let mut stand_in = stand_in_for(doc, of).into_iter();
-        let on = stand_in.find(|&(copies, _)| copies == var);
-        on.and_then(|(_, on)| on.get(&at).copied())
-            .is_some_and(|at| self.stands(of, at))
+        stands_on(self.doc, (var, at)).is_some_and(|(of, at)| self.stands(of, at))
     }
 }
 

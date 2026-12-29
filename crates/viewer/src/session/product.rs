@@ -432,6 +432,14 @@ impl Door {
                     Some(var) => group::said(doc, &[var], &placed),
                     None => crate::nodes::said_in(doc, &crate::combine::operand_said(doc, of)),
                 };
+                // What follows "A but A[1] and" reads as left out too.
+                let mut relations = relations;
+                relations.sort_by_key(|relation| match relation {
+                    Relation::Place { body, .. } => named(body).contains(" but "),
+                    Relation::Move { .. } => false,
+                });
+                let all = group::said(doc, &group.entering(doc), &placed);
+                let then = named_once(&then, &all);
                 crate::combine::into_words_naming(doc, &relations, &then, &named)
             }
             Self::Add(_) | Self::IntoWorld { .. } | Self::Place(_) | Self::Member { .. } => {
@@ -439,6 +447,19 @@ impl Door {
             }
         }
     }
+}
+
+/// `then`, what follows "Place `placed` into the world and", with "those" for
+/// `placed` where it says that again and it names several members.
+fn named_once(then: &str, placed: &str) -> String {
+    if placed.matches('[').count() < 2 {
+        return then.to_owned();
+    }
+    let mut then = then.to_owned();
+    for before in ["with ", "add ", "and "] {
+        then = then.replace(&format!("{before}{placed}"), &format!("{before}those"));
+    }
+    then
 }
 
 /// The refusal of an add of `asked` of what `read` reads where there is nothing
