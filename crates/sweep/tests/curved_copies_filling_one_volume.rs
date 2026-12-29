@@ -428,8 +428,8 @@ fn copies_that_abut_along_a_rim_or_a_seam_are_no_interference() {
 /// the band. The ends of the cylinder and of the block lie in one plane with
 /// their copies' whatever the band, share all but a sliver of their area, and
 /// so are the interference that the two solids are (C6), round or square. Red
-/// if the curved arm runs on an in-band carrier, or if a round end is read
-/// otherwise than a square one.
+/// if two walls read in band are reported as an overlap, or if a round end is
+/// read otherwise than a square one.
 #[test]
 fn copies_apart_within_the_band_are_no_interference_by_their_walls() {
     let (eps, k) = (Tol::witness().eps(), Tol::witness().k());

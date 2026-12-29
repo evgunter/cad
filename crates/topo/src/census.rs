@@ -35331,6 +35331,38 @@ mod decided_meeting_rows {
             .collect()
     }
 
+    /// **A seat under an arc backs the crossings on it, and a pair that shares
+    /// an edge alone does not** ([`super::pair_verified`]): the half-round post
+    /// standing on the block and over its edge, and beside it with its foot in
+    /// the plane of the top. Red where the region door leaves a face with an arc
+    /// unread to the consult, and where the consult takes a touch for a seat.
+    #[test]
+    fn a_seat_under_an_arc_backs_its_crossings() {
+        for (what, at, seat) in [
+            ("standing", (0.5, 0.5, 1.0), true),
+            ("over the edge", (0.9, 0.5, 1.0), true),
+            ("beside and above", (0.5, 1.0, 1.0), false),
+        ] {
+            let body = block_and_post(at);
+            let level: Vec<FaceKey> = body
+                .face_views()
+                .filter(|f| {
+                    matches!(f.surface().unwrap(), geom::Surface::Plane { frame, .. }
+                        if frame.axis().z.abs() > 0.5 && (frame.origin().z - 1.0).abs() < 1e-12)
+                })
+                .map(|f| f.key())
+                .collect();
+            let [x, y] = level[..] else {
+                panic!("{what}: two faces at the top: {level:?}")
+            };
+            let verified = |region| super::pair_verified(&body, x, y, band(), region);
+            let region = <f64 as crate::props::AtRestPolicy>::region_lane();
+            assert!(region.is_some());
+            assert_eq!(verified(region), seat, "{what}");
+            assert!(!verified(None), "{what}: no door, no verification");
+        }
+    }
+
     /// The post's wall and the block's top.
     fn wall_and_top(body: &Body<f64>) -> (FaceKey, FaceKey) {
         let wall = body
