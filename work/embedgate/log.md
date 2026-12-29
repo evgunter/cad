@@ -3368,3 +3368,5 @@ Since main asks an edge's rest at `f64` (PR 10220), bodies that finish on the ga
 2026-12-29 03:06Z **PR 12098's first review is in:** approve with fixes, no pair wrongly certified and none lost. Held until the second is in and the two are coded.
 
 2026-12-29 03:09Z **The thin-halving rule is not taken as written:** over 174 sweep tests it embeds 32 asks more and refuses 59 that embed on main, all a plane against a torus. Both tables go in the micron-fillet row. A second try waits for PR 12089 and the bend's cap, and starts from a trace of one of the 59 beside one it cures.
+
+2026-12-29 03:18Z **PR 12045 read whole** (head 65f80fcedd1), its row filled (7691a37d257), undrafted; it merges on a green hosted kernel run. PR 12081's second mend (only a piece decided rising from the vertex counts) takes the reviewer's 3,000-corner draw from 1,599 faces dropped to none; its body count is running.
