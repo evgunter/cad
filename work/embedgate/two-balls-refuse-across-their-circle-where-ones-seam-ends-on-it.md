@@ -28,9 +28,9 @@ test are embedded.
 
 ## The body
 
-A cap box holds the unit ball about the origin cut by planes, and the small
-ball has radius 0.3 about `(0.9, 0, 0)`, cut at `z = 0`. The two cross in the
-circle `x = 0.955556` of radius 0.294811; its half above `z = 0` is the shared
+The unit ball about the origin, against a tool of two pieces: a box above
+`z = 0.6`, and the upper half, `z ≥ 0`, of a ball of radius 0.3 about
+`(0.9, 0, 0)`. The two balls cross in the circle `x = 0.955556` of radius 0.294811; its half above `z = 0` is the shared
 edge, from `(0.955556, -0.294811, 0)` to `(0.955556, 0.294811, 0)`. In the
 4-face body it is two arcs, and the shared edge named is one of them.
 

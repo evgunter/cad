@@ -14,13 +14,13 @@ refs: [the-at-rest-gate-certifies-embedding, the-gate-has-no-tie-reading-for-two
 The at-rest gate refuses a tube whose bore is touched all round by the edge of
 a groove inside its wall. The two halves of the bore, above and below that
 circle, are two faces of one cylinder, and the pair is refused at the circle.
-The gate's merge `a0016677372`, ε 1e-9, on `sweep::all`
+The gate's merge `a0016677372`, at `Interval`, ε 1e-9, on `sweep::all`
 `a_parted_edge_keeps_its_tangent::a_parted_edges_crossing_moves_with_the_model`:
 `Uncertified`, `Departure`, faces `3v1` / `8v5`, at edge `1v3`, `spent` 40, 8
 faces. Main builds the body and the test passes there.
 
 **Main cannot say whether it has the reading.** Main's own question of the same
-8-face body, on `549f255621d`, stops earlier: `Crosses`, the groove's two cone
+8-face body, at f64 and at `Interval`, on `549f255621d`, stops earlier: `Crosses`, the groove's two cone
 faces `2v3` / `7v1`, 3e-15 apart. Those meet at the groove's sharp edge, which
 lies on the bore's circle; the body holds records of its touches, and main's
 question reads none. So the bore's pair is not reached.
