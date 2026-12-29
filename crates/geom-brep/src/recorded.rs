@@ -105,10 +105,18 @@ impl<T: Real> Recorded<T> {
     /// names; an end pin's pass has no discount to leave out.
     #[must_use]
     pub fn count(&self, band: Band) -> T {
+        self.read().unwrap_or_else(|| band.zero_width().at::<T>())
+    }
+
+    /// What the residual was read as: zero for an identity, the value's
+    /// magnitude for a value read, and `None` for a pass at the band, which
+    /// read no enclosure.
+    #[must_use]
+    pub fn read(&self) -> Option<T> {
         match self.by {
-            DecidedBy::Identity => T::zero(),
-            DecidedBy::Value => self.value.abs(),
-            DecidedBy::Band => band.zero_width().at::<T>(),
+            DecidedBy::Identity => Some(T::zero()),
+            DecidedBy::Value => Some(self.value.abs()),
+            DecidedBy::Band => None,
         }
     }
 
