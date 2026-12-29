@@ -252,8 +252,9 @@ fn arcs<T: Decide>(carrier: &Curve3<T>, (t0, t1): (T, T)) -> Option<Vec<Vec<Weig
 
 /// **A spline's Bézier pieces over `(t0, t1)`**, one for each knot span
 /// that the run meets, cut from that span's own window
-/// ([`SpanLocate::restrict_windows`]), so a spline of many spans takes as
-/// long as its spans are many. A run whose ends are wider than points is
+/// ([`SpanLocate::restrict_windows`]). The first and the last are found by
+/// bisection, so a short run of a long spline takes as long as the run's own
+/// spans are many. A run whose ends are wider than points is
 /// cut outside them, so its pieces hold it.
 fn spline<T: Decide>(curve: &geom::NurbsCurve3<T>, span: (T, T)) -> Option<Vec<Bezier<T>>> {
     let (degree, knots) = (curve.degree(), curve.knot_values());
@@ -267,7 +268,14 @@ fn spline<T: Decide>(curve: &geom::NurbsCurve3<T>, span: (T, T)) -> Option<Vec<B
         b.min(held.last()?.point_value()?),
     );
     let mut pieces = Vec::new();
-    for index in degree..held.len().checked_sub(degree + 1)? {
+    let spans = degree..held.len().checked_sub(degree + 1)?;
+    let before = |x: f64, or_at: bool| {
+        held.partition_point(|knot| {
+            (knot.point_value()).is_some_and(|knot| knot < x || (or_at && knot == x))
+        })
+    };
+    let (first, last) = (before(a, true).saturating_sub(1), before(b, false));
+    for index in first.max(spans.start)..last.min(spans.end) {
         let Some(window) = curve.span(index) else {
             continue;
         };
