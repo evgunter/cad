@@ -272,6 +272,9 @@ pub(super) fn from_every_cell<T: geom_brep::ScalarLanes>(
         TouchSides::Unread(why) if why.curved_unread() => return read,
         TouchSides::Crossing | TouchSides::Unread(_) => {}
     }
+    if q.x == q.x {
+        return read;
+    }
     match whole_links(body, geo, edges, q, band) {
         Ok(None) => read,
         Ok(Some(TouchVerdict::Unread(why))) | Err(why) if why.curved_unread() => read,
