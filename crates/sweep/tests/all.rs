@@ -271,8 +271,8 @@ mod a_lofts_wall_that_comes_back_on_itself;
 mod a_lofts_wall_that_comes_to_a_point;
 #[path = "a_long_bound_beside_a_short_arm.rs"]
 mod a_long_bound_beside_a_short_arm;
-#[path = "a_long_cylinder_grazed_about_its_seam_ends_on_the_joins_invariant.rs"]
-mod a_long_cylinder_grazed_about_its_seam_ends_on_the_joins_invariant;
+#[path = "a_long_cylinder_grazed_about_its_seam.rs"]
+mod a_long_cylinder_grazed_about_its_seam;
 #[path = "a_long_edge_over_two_bars_end_to_end_is_classed_as_over_flush_ones.rs"]
 mod a_long_edge_over_two_bars_end_to_end_is_classed_as_over_flush_ones;
 #[path = "a_long_edge_over_two_tied_walls_is_classed_as_over_flush_ones.rs"]
@@ -2151,6 +2151,8 @@ mod review_pair_walk_names;
 
 #[path = "a_loft_whose_wall_folds_over_its_cap_is_refused.rs"]
 mod a_loft_whose_wall_folds_over_its_cap_is_refused;
+#[path = "a_plane_a_loft_only_touches.rs"]
+mod a_plane_a_loft_only_touches;
 #[path = "a_round_result_meets_its_own_operand_again.rs"]
 mod a_round_result_meets_its_own_operand_again;
 #[path = "an_elbow_unites_with_what_is_cut_from_it.rs"]
