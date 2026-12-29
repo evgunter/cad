@@ -63,11 +63,13 @@ The document certifies in one leaf at 1e-9 and at 1e-6
 (`a_bell_on_a_stepped_rod_certifies_in_one_leaf` and its wide twin, in
 `editor-core`). It had two readings open, and this row knew the first:
 
-- **The refused reference**, in band at every member of the box. No member can
-  answer by it, so each goes on to the same later ones, whatever class it would
-  have read. It leaves nothing beside the answer.
+- **The refused reference**. All that it left open is in band at every member of
+  the box, so none can answer by it, and each goes on to the same later ones,
+  whatever class it would have read. It leaves nothing beside the answer
+  (`Answering::first_over`).
 - **In the reference that answers**, a ray of a wedge that the point is out of by
-  the wedge's other ray (`Sector::place`, `Sector::misses`).
+  the wedge's other ray. The document needs this where an arc is shown to miss a
+  sector (`Sector::misses`); `Sector::place` reads a wedge alike.
 
 A reference that a member may still read stays open, and splits the leaf. To drop
 that one too would need every reference to read one class, which fails where
