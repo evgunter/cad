@@ -135,6 +135,8 @@ mod a_keel_on_the_floor_names_its_two_edges;
 mod a_node_failure_carries_its_site;
 #[path = "a_node_starts_once_what_it_reads_has_settled.rs"]
 mod a_node_starts_once_what_it_reads_has_settled;
+#[path = "a_notch_that_touches_a_top_names_in_every_order.rs"]
+mod a_notch_that_touches_a_top_names_in_every_order;
 #[path = "a_part_is_built_at_its_own_values_whatever_the_box.rs"]
 mod a_part_is_built_at_its_own_values_whatever_the_box;
 #[path = "a_parted_merge_names_each_half.rs"]
