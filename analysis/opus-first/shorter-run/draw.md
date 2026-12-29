@@ -17,3 +17,6 @@
 - R1: report 2026-12-29T23:28Z, 17,210,640 ms, 293,263 tokens, 118 tool calls, Opus 5.6 (from its transcript), waits for
   the build slot included. It glimpsed the other lane's target path in a process list, and no finding.
 - Blind coding: byte 7 (even: A is R1; odd: A is R2). A = q, where p is R1 and q is R2. Reports stripped of lane letters: A.md, B.md.
+- Blind coding done 2026-12-29T23:55Z by a fresh Opus 5.6 agent: coding.md. Tally: A (R2) 0, B (R1) 1. Bilateral 6; A only 12, B only 13.
+- Adjudication (unblinded, the orchestrator): both code MAJORs TAKEN. A's M2 (README text) argued down as a question for
+  Ev, taken as a gap in the PR body. Fix pass dispatched 2026-12-29T23:45Z, the implementer's agent resumed.
