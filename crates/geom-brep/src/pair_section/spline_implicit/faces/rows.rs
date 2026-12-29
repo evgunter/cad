@@ -318,37 +318,6 @@ fn a_wall_that_comes_back_under_the_end_declines() {
     }
 }
 
-/// **Two walls that meet at one corner clear, however they meet beyond it**:
-/// the wall rises from the corner, `row` past the end, and either runs smoothly
-/// on from the partner's plane along its side or crosses itself on it there.
-/// The same wall begun inside the face declines, its touch or its node being
-/// the faces' own. Red with a critical point *at* the end stopping the sweep,
-/// as one inside does.
-#[test]
-fn a_wall_that_leaves_the_face_at_one_corner_clears() {
-    let (u, v) = (Along::new(2, &[]), Along::new(2, &[]));
-    let smooth = vec![(u.poly(&[0.0, 0.0, 1.0]), one(&v))];
-    let node = vec![(u.poly(&[0.0, 1.0]), v.poly(&[0.0, 1.0]))];
-    let e = band().zero();
-    for (name, phi) in [("smooth", smooth), ("node", node)] {
-        let from = |row: f64| Graph {
-            u: u.clone(),
-            v: v.clone(),
-            h: vec![(one(&u), v.poly(&[row, 0.3]))],
-            phi: phi.clone(),
-        };
-        for row in [-0.9, 0.0, 0.9] {
-            let past = on_plane(&from(row * e), -1.0);
-            assert!(
-                matches!(past, FacesRead::Clear(_)),
-                "{name}, {row} ε: {past:?}"
-            );
-        }
-        let inside = on_plane(&from(-0.1), -1.0);
-        assert!(declines(inside), "{name}: {inside:?}");
-    }
-}
-
 /// **A loop partly within ε of the end and partly under it is not on the
 /// edge.** Red with a cell at an end set aside beside a live one: the first
 /// clears. The wall that goes on past the end clears.

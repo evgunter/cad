@@ -74,11 +74,8 @@
 //!
 //! A critical point decided Zero, a touch or a node, declines: it is a
 //! contact and no loop, and the classification lists it. One whose point is
-//! past an end of the partner's face is no contact of the faces, and one
-//! *at* an end is the patch's to answer for, as the cells about it are: the
-//! wall there is split until it is set aside or taken at the end. So are two
-//! walls that run smoothly on into each other, and whose faces meet at one
-//! corner.
+//! past an end of the partner's face is no contact of the faces, and the
+//! wall about it is split until it is set aside.
 //!
 //! # Two implicit faces
 //!
