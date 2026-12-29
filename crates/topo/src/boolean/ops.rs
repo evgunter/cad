@@ -148,6 +148,7 @@ use crate::body::Body;
 use crate::boxes;
 use crate::carve::{carve, single_solid};
 use crate::census::Restated;
+use crate::chart_region::RegionLaneOf;
 use crate::coincidence::{Backing, Cited, Cites};
 use crate::contain::{ContainError, FaceContainment, contfp};
 #[cfg(test)]
@@ -3628,10 +3629,12 @@ fn face_pairs(settled: &[super::SettledPair]) -> Vec<(FaceKey, FaceKey)> {
 
 /// **The section certificate over pairs of rows**: every `(A row, B
 /// row)` pair of `pairs`, whose certified boxes overlap, which the narrow
-/// phase ([`crate::separating::apart`]) does not part and which `admit`
-/// takes, in the order given, each [`pair_verdict`]'s. A pair comes with its
-/// place in the caller's search [`WALK_PAIRS`]. `coincident` is the
-/// face pairs the operation settled one carrier. `evented` says whether
+/// phase ([`crate::separating::apart`]) does not part, whose two faces are not
+/// shown apart where one is on a spline ([`crate::census::spline_faces_apart`]),
+/// and which `admit` takes, in the order given, each [`pair_verdict`]'s. A
+/// pair comes with its place in the caller's search [`WALK_PAIRS`].
+/// `coincident` is the face pairs the operation settled one carrier.
+/// `evented` says whether
 /// the reduction recorded an event on the pair `(A face, B face)`;
 /// `named` says whether A's face is the one a refusal names. With
 /// `stop` the walk returns at the first refusing pair.
@@ -3697,6 +3700,18 @@ fn walk_pairs<'r, T: Decide + Bounds + crate::props::AtRestPolicy + 'r>(
                     pad,
                     band,
                 )
+            {
+                return (CandidateRead::Clear, Ok(None));
+            }
+            // Two faces that stand apart hold no point of a section. A spline
+            // face's cover is its whole wall's, so the narrow phase leaves two
+            // that do. Here each is read by a part of its wall that holds it,
+            // and a gap parts them past the band's escalation width. The
+            // question only clears: a pair not shown apart, or not read, has its
+            // section read. A pair the reduction settled one carrier that clears
+            // is not held for the shells' verdicts ([`OnDeferred`]): they are
+            // read as they would be, and a held pair only adds a refusal.
+            if T::region_lane().is_some_and(|lane| lane.spline_apart(a, fa.face, b, fb.face, band))
             {
                 return (CandidateRead::Clear, Ok(None));
             }
