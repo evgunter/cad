@@ -796,11 +796,13 @@ pub(crate) fn intersection_draft<T: Decide>(
 /// checks it where the description is written. `None` where it is no such
 /// row. Built for boundary rows (the reader's scope, not D2's rule).
 ///
-/// Whether the walls cross or run on into each other there is not asked: a
-/// row is the edge's curve either way, and its certificate reads each wall
-/// along the whole of it. `sides` are the seam's two half-edges, each with
-/// its face's surface key and surface.
-pub(crate) fn seam_row<T: AtRestPolicy>(
+/// Asked where the walls' class is decided, of a crossing and a smooth seam
+/// alike: `crates/topo/README.md`, *A seam is a joint of the result where two
+/// surfaces meet smoothly*, says why the smooth one owes no second order. Two
+/// analytic walls are not asked here: which of their edges are rows is
+/// [`geom_brep::analytic_shared_row`]'s to say. `sides` are the seam's two
+/// half-edges, each with its face's surface key and surface.
+pub(crate) fn spline_seam_row<T: AtRestPolicy>(
     body: &Body<T>,
     draft: &geom_brep::IntersectionDraft<T>,
     sides: [(HalfEdgeKey, geom_brep::SurfaceKey, &Surface<T>); 2],
@@ -822,7 +824,7 @@ pub(crate) fn seam_row<T: AtRestPolicy>(
 }
 
 /// **A transverse seam's `Intersection`**: the row both walls share, where
-/// it is one ([`seam_row`]), and otherwise the draft's witness.
+/// it is one ([`spline_seam_row`]), and otherwise the draft's witness.
 pub(crate) fn seam_intersection<T: AtRestPolicy>(
     body: &Body<T>,
     draft: geom_brep::IntersectionDraft<T>,
@@ -830,7 +832,7 @@ pub(crate) fn seam_intersection<T: AtRestPolicy>(
     band: Band,
 ) -> geom_brep::DraftedIntersection<T> {
     let pair = geom_brep::SurfacePair::new(sides[0].1, sides[1].1);
-    seam_row(body, &draft, sides, band).unwrap_or_else(|| draft.into_intersection(pair))
+    spline_seam_row(body, &draft, sides, band).unwrap_or_else(|| draft.into_intersection(pair))
 }
 
 /// The chart image of a carrier on an ANALYTIC chart, on the chart's

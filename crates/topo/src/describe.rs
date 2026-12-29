@@ -261,7 +261,7 @@ pub(crate) fn describe_edges<T: Decide + crate::props::AtRestPolicy>(
         // An edge whose class is undecided is stated as the row that its
         // two faces' charts share, where they do and the faces run on: it
         // is certified by incidence alone, and nothing rests on its class.
-        let analytic_row = || {
+        let undecided_analytic_row = || {
             existing.as_ref()?;
             (s1 != s2 && crate::edge_wedge::edge_faces_run_on(body, edge, band)).then_some(())?;
             let pair = geom_brep::SurfacePair::new(s1, s2);
@@ -287,7 +287,7 @@ pub(crate) fn describe_edges<T: Decide + crate::props::AtRestPolicy>(
         let class = match crate::pcurves::seam_reading(faces, witness, Some(tangent), reach, band) {
             Ok(class) => class,
             Err(crate::pcurves::SeamUnread::Lever(e)) => {
-                let Some(row) = analytic_row() else {
+                let Some(row) = undecided_analytic_row() else {
                     return Err(DescribeRefusal::undecided(edge, e.into()));
                 };
                 state_row(&mut pass, row)?;
@@ -315,11 +315,10 @@ pub(crate) fn describe_edges<T: Decide + crate::props::AtRestPolicy>(
                 .map_err(refused)?;
             }
             geom_brep::DihedralClass::Smooth => {
-                // A side of both spline walls is the edge's curve known in
-                // advance, and the row's certificate reads the touch along
-                // the whole of it, so no second order is asked.
+                // A row of both spline walls comes before the second order,
+                // which it does not need (`crates/topo/README.md`).
                 if s1 != s2
-                    && let Some(row) = crate::pcurves::seam_row(body, &draft, walls, band)
+                    && let Some(row) = crate::pcurves::spline_seam_row(body, &draft, walls, band)
                 {
                     pass.describe_intersection(
                         crate::policy_lane::KernelSite::SeamIntersection,
@@ -387,7 +386,7 @@ pub(crate) fn describe_edges<T: Decide + crate::props::AtRestPolicy>(
                     match must_carry_reading(sa, sb, curve.carrier(), t0, t1, reach, band) {
                         Ok(reading) => reading,
                         Err(SeamRefusal::Undecided(escalation)) => {
-                            let Some(row) = analytic_row() else {
+                            let Some(row) = undecided_analytic_row() else {
                                 return Err(DescribeRefusal::undecided(edge, escalation));
                             };
                             state_row(&mut pass, row)?;
