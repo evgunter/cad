@@ -238,7 +238,7 @@ pub fn origins_stand(
 /// **Every round face of `after` against the old faces it lies over.** A wall
 /// moves square to itself, so a point of one has one place on the old wall:
 /// the old face there is one that it is said to be of, and every old face that
-/// it is said to be of is met so. The points stand along the edges of the face,
+/// it is said to be of is met so, unless the face lies over none at all. The points stand along the edges of the face,
 /// a little to either side of them, and over all of its wall.
 ///
 /// # Errors
@@ -305,7 +305,9 @@ fn faces_lie(
                 met.insert(old);
             }
         }
-        if let Some(old) = of.iter().find(|old| !met.contains(old)) {
+        // What a cut parts off where the wall drew back is over no old face, and
+        // is of the one that its cuts stood beside.
+        if let Some(old) = of.iter().find(|old| !met.is_empty() && !met.contains(old)) {
             return Err(format!("{moved:?} is over no place of {old:?}"));
         }
     }

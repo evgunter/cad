@@ -15,7 +15,7 @@ use editor_core::{
     Bodies, CapEnd, DocEdit, EntityKind, LoopProgram, MeasurePrimitive, Node, NodeErrorKind,
     Operand, ProfileDoc, ProfileProgram, RecipeNodeId, Resolution, ResolveError, RoleSeg, SlotId,
     StableName, ValuePayload,
-    names::{Entry, Qualifier, Sense},
+    names::{EntityKey, Entry, Qualifier, Sense},
     program::DrawnOn,
 };
 use geom_core::Tol;
@@ -519,6 +519,122 @@ fn joined_faces_are_named(open: bool) {
         };
         assert!(source.lookup(face.name()).is_some(), "{twin:?}");
     }
+}
+
+/// **A small face that every cut of it is covered at keeps its name.** The
+/// rod is in 18 arcs, its corners at 10° either side of two branches of 4 mm,
+/// and between the branches they bound a small face. A hole beside each of
+/// those two corners is 0.3 mm clear of it, and with a wall of 1 mm is over all
+/// that the cut there had. The face's middle is left, and the reference to it
+/// goes to its twin.
+#[test]
+fn a_small_face_whose_cuts_are_covered_keeps_its_name() {
+    let mut r = corpus::Recorder::new();
+    let rod = |r: &mut corpus::Recorder, outline: LoopProgram<editor_core::Formula>, long, on| {
+        let profile = r.insert(Node::Profile(ProfileProgram {
+            loops: vec![outline.into()],
+            ids: Vec::new(),
+            on,
+        }));
+        r.insert(Node::Extrude {
+            profile: profile.into(),
+            distance: len(long),
+            slide: editor_core::straight(),
+        })
+    };
+    let round = LoopProgram::CircleSplit {
+        centre: len2([0.0, 0.0]),
+        radius: len(ROD),
+        n: 18,
+        phase: ang(10.0_f64.to_radians()),
+    };
+    let run = rod(&mut r, round, LONG, None);
+    // A circle across the run, `off` it and `up` from its middle, drawn from
+    // `out` along it.
+    let across = |r: &mut corpus::Recorder, (out, off, up): (f64, f64, f64), radius, long| {
+        let axes = axes_at(
+            [out, off, LONG / 2.0 + up],
+            [0.0, 1.0, 0.0],
+            [0.0, 0.0, 1.0],
+        );
+        let frame = frame_on(&r.doc, &Operand::output(run, 0), &axes, Tol::witness());
+        let drawn = DrawnOn {
+            frame,
+            faces: Vec::new(),
+        };
+        let circle = LoopProgram::circle(0.0, 0.0, radius).unwrap();
+        rod(r, circle, long, Some(drawn))
+    };
+    let branches = [-0.0052, 0.0052].map(|up| across(&mut r, (0.0, 0.0, up), 0.004, 0.030));
+    let mut cut = r.insert(Node::Union {
+        members: Bodies::spelled(vec![run.into(), branches[0].into(), branches[1].into()]),
+    });
+    for off in [-0.0046, 0.0046] {
+        let bit = across(&mut r, (-LONG / 2.0, off, 0.0), 0.0026, LONG);
+        cut = r.insert(Node::Subtract {
+            from: cut.into(),
+            tool: bit.into(),
+        });
+    }
+    let shell = r.insert(Node::shell(Operand::output(cut, 0), len(0.001), None));
+    let ev = eval::<f64>(&r.doc);
+    let bad = failures(&ev);
+    assert!(bad.is_empty(), "{}", bad.join("\n"));
+
+    // The face of the run that is over the middle: no corner of it is far off.
+    let body = body_of(&ev, cut);
+    let off_the_middle = |f| {
+        let ends = (body.edges())
+            .filter(|&(e, _)| topo::edge_faces(&body, e).contains(&f))
+            .filter_map(|(e, _)| body.edge_vertices(e))
+            .flat_map(|(a, b)| [a, b])
+            .map(|v| topo::readback::vertex_point(&body, v).unwrap());
+        ends.map(|p| (p.z - LONG / 2.0).abs()).fold(0.0, f64::max)
+    };
+    let small: Vec<StableName> = (ev.table_at(cut).expect("evaluated").iter())
+        .filter(|(name, _)| name.kind == EntityKind::Face)
+        .filter(|(_, entry)| match entry {
+            Entry::Unique(of) => match of.key {
+                EntityKey::Face(f) => {
+                    matches!(
+                        body.face_surface(f),
+                        Ok(geom::Surface::Cylinder { radius, .. })
+                            if (radius.get() - ROD).abs() < 1e-9
+                    ) && off_the_middle(f) < 0.004
+                        && body.edges().any(|(e, _)| {
+                            topo::edge_faces(&body, e).contains(&f)
+                                && (body.edge_vertices(e)).is_some_and(|(a, _)| {
+                                    topo::readback::vertex_point(&body, a).unwrap().x > 0.0
+                                })
+                        })
+                }
+                _ => false,
+            },
+            _ => false,
+        })
+        .map(|(name, _)| name.clone())
+        .collect();
+    let [small] = &small[..] else {
+        panic!("one small face: {small:#?}")
+    };
+    let twin = minted(
+        EntityKind::Face,
+        shell,
+        RoleSeg::Inner(small.clone().into()),
+    );
+    let table = ev.table_at(shell).expect("evaluated");
+    assert!(
+        matches!(table.lookup(&twin), Some(Entry::Unique(_))),
+        "{twin:?}: {:?}",
+        table.lookup(&twin)
+    );
+    let run = editor_core::RunCtx {
+        doc: &r.doc,
+        eval: &ev,
+    };
+    let at = r.doc.output(shell, 0).expect("the shell's body");
+    let got = editor_core::resolve(run, at, &twin).unwrap();
+    assert!(matches!(got, Resolution::Resolved(_)), "{got:?}");
 }
 
 /// **A name for a piece of a face goes where a thicker wall leaves the face

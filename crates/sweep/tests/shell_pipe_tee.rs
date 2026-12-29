@@ -942,6 +942,224 @@ fn an_open_run_whose_inset_uses_faces_up_shells() {
     shells_to_other_faces(&OTHER_FACES[3..], true);
 }
 
+/// **A small face of a run**, between two seams `asin(across / 10 mm)` to
+/// either side of a line along it and two branches of radius `branch` on that
+/// line, whose loops are `apart` from its middle each. The run has seams at
+/// the turns `far` too, and `holes` beside the face: the radius of each, how
+/// far off that line it is, and how far along.
+#[derive(Clone, Debug)]
+struct SmallFace {
+    across: f64,
+    far: Vec<f64>,
+    branch: f64,
+    apart: f64,
+    holes: Vec<(f64, f64, f64)>,
+}
+
+impl SmallFace {
+    fn crosses(&self) -> Vec<Cross> {
+        let branch = |z| Cross {
+            r: self.branch,
+            ..crossing(false, z, 0.0)
+        };
+        let hole = |&(r, off, z)| Cross {
+            r,
+            off,
+            through: true,
+            ..crossing(true, z, 0.0)
+        };
+        let out = self.branch + self.apart;
+        [branch(-out), branch(out)]
+            .into_iter()
+            .chain(self.holes.iter().map(hole))
+            .collect()
+    }
+
+    /// The body with every wall inset by `t`.
+    fn inset(&self, t: f64) -> Result<AtRestBody<f64>, topo::BooleanError> {
+        let (tol, r, half) = (Tol::witness(), BIG - t, REACH - t);
+        let seam = (self.across / BIG).asin();
+        let mut at = vec![-seam, seam];
+        at.extend(&self.far);
+        let next = at[1..].iter().copied().chain([2.0 * PI - seam]);
+        let outline = at.iter().zip(next).map(|(a, b)| {
+            let corner = Point2::new(r * a.cos(), r * a.sin());
+            (corner, ((b - a) / 4.0).tan())
+        });
+        let run = prism_at(outline.collect(), -half, 2.0 * half, tol);
+        self.run(&self.crosses())
+            .crossed(finished("the run", run, tol), t, tol)
+    }
+
+    fn run<'a>(&self, crosses: &'a [Cross]) -> Run<'a> {
+        Run {
+            half: REACH,
+            arcs: 2 + self.far.len(),
+            seam: 0.0,
+            crosses,
+        }
+    }
+
+    fn volume(&self, t: f64) -> f64 {
+        self.run(&self.crosses()).volume(t)
+    }
+}
+
+/// **A small face that every cut of it is covered at shells, and is not lost
+/// from the map.** The holes stand clear of its seams, and on the walls inset
+/// by 1 mm they are over all that the seams had between the branches, which
+/// draw back as far. The first three have a branch still on each seam, so each
+/// seam goes on for the stretch that its branch left, as it does in the inset
+/// drawing, and the faces are the drawing's:
+///
+/// - a hole beyond each seam, 0.3 mm clear of it: the face's middle is left
+///   between them;
+/// - the same with one far seam and not two, whose two sides stay two faces;
+/// - one hole in the middle, which grows over all of the face. What is left
+///   between the seams is on ground that the branches covered.
+///
+/// In the last the branches are off the seams too, and the face is one with
+/// those beyond them. No cut beside it is one that it had.
+#[test]
+fn a_small_face_whose_cuts_are_covered_shells() {
+    let t = 0.001;
+    let far = vec![1.75, 2.0 * PI - 1.75];
+    let beyond = vec![(0.0026, 0.0046, 0.0), (0.0026, -0.0046, 0.0)];
+    let two = SmallFace {
+        across: 0.0017,
+        far: far.clone(),
+        branch: 0.004,
+        apart: 0.0012,
+        holes: beyond,
+    };
+    let covered = SmallFace {
+        across: 0.0012,
+        holes: vec![(0.001, 0.0, 0.0)],
+        ..two.clone()
+    };
+    let narrow = SmallFace {
+        across: 0.0015,
+        branch: 0.0019,
+        apart: 0.00045,
+        holes: vec![(0.0026, 0.00455, 0.0), (0.0026, -0.00455, 0.0)],
+        ..two.clone()
+    };
+    let one = SmallFace {
+        far: vec![PI],
+        ..two.clone()
+    };
+    for (label, face, other) in [
+        ("a hole beyond each seam", two, [0, 0, 0]),
+        ("and one far seam", one, [0, 0, 0]),
+        ("a hole over all of it", covered, [0, 2, 0]),
+        ("the branches off the seams", narrow, [1, 0, 0]),
+    ] {
+        let built = |t| {
+            face.inset(t)
+                .unwrap_or_else(|e| panic!("{label}: it builds, got {e:?}"))
+        };
+        let (body, drawn) = (built(0.0), built(t));
+        let want = face.volume(0.0) - face.volume(t);
+        let rel = 1e-9 + 6e-3 * Tol::witness().eps() / want;
+        let out = shells_as_said(label, &body, (t, 5.0), &[], (want, rel));
+        let said = topo::test_support::SaidOrigins::of_shell(&out.naming);
+        assert_eq!(said.other_faces(&body), other, "{label}: {:?}", said.faces);
+        assert_eq!(said.faces.len(), drawn.faces().count(), "{label}");
+    }
+}
+
+/// **A shell's map is so wherever a hole stands beside a small face**
+/// ([`SmallFace`]): the face, its branches, one hole or two at random near its
+/// ends and its seams, and a thickness. Each part of the cavity is held to the
+/// faces that it lies over, and the volume to the drawing's.
+///
+/// A draw may refuse for the reasons that
+/// [`a_shell_does_not_depend_on_where_the_seams_are`] gives, and where what is
+/// left of a face is not read.
+#[test]
+fn a_hole_beside_a_small_face_leaves_the_map_so() {
+    let mut rng = test_utils::fuzz::start("shell_pipe_tee_small_face");
+    let wanted = test_utils::fuzz::scaled(4);
+    let tol = Tol::witness();
+    let (mut refused, mut asked) = (Vec::new(), 0);
+    while asked < wanted {
+        let t = rng.range(0.0006, 0.0013);
+        let across = rng.range(0.0008, 0.0025);
+        let holes = (0..1 + rng.below(2)).map(|k| {
+            let side = if k == 0 { 1.0 } else { -1.0 };
+            let r = rng.range(0.0008, 0.003);
+            (
+                r,
+                side * rng.range(0.0, across + r + 0.0006),
+                rng.range(-0.001, 0.001),
+            )
+        });
+        let holes: Vec<_> = holes.collect();
+        let face = SmallFace {
+            across,
+            far: vec![1.75, 2.0 * PI - 1.75],
+            branch: rng.range(across + 0.0002, 0.0045),
+            apart: rng.range(0.0003, 0.0018),
+            holes,
+        };
+        // What crosses the run is apart, on both walls, by a tenth of a
+        // millimetre, and the holes are inside it.
+        let crosses = face.crosses();
+        let clear = crosses.iter().enumerate().all(|(k, a)| {
+            crosses[..k].iter().all(|b| {
+                let grow = |c: &Cross| if c.hole { t } else { -t };
+                let reach = a.r + b.r + (grow(a) + grow(b)).max(0.0);
+                (a.z - b.z).hypot(a.off - b.off) > reach + 1e-4
+            }) && a.off.abs() + a.r + t < BIG - t - 1e-3
+        });
+        if !clear || face.branch < t + 2e-4 {
+            continue;
+        }
+        asked += 1;
+        let label = format!("{t} thick, {face:?}, {}", test_utils::fuzz::replay());
+        let body = match face.inset(0.0) {
+            Ok(body) => body,
+            Err(e) => {
+                refused.push(format!("{label}: it does not build: {e:?}"));
+                continue;
+            }
+        };
+        match topo::shell(&body, t, tol, geom_core::WorkAllowance::ONE) {
+            Ok(out) => {
+                let want = face.volume(0.0) - face.volume(t);
+                is_sound(&label, &out.body, want, 1e-9 + 6e-3 * tol.eps() / want);
+                let said = topo::test_support::SaidOrigins::of_shell(&out.naming);
+                origins_stand(&label, (&body, &out.body), &said, (t, 6.0));
+            }
+            Err(e) => {
+                use topo::{CutTrouble, ReplaceFaceError as R};
+                let topo::ShellError::Face { error, .. } = &e else {
+                    panic!("{label}: it shells, got {e:?}")
+                };
+                match &**error {
+                    R::Escalated { .. }
+                    | R::CutNotLaid {
+                        why:
+                            CutTrouble::Touches
+                            | CutTrouble::TooNear
+                            | CutTrouble::WhichFace
+                            | CutTrouble::Uncovered,
+                        ..
+                    } => refused.push(format!("{label}: {e}")),
+                    _ => panic!("{label}: it shells, got {e:?}"),
+                }
+            }
+        }
+    }
+    for why in &refused {
+        println!("{why}");
+    }
+    assert!(
+        refused.len() < wanted || tol.eps() > 1e-7,
+        "none of {wanted} shells: {refused:#?}"
+    );
+}
+
 /// **A cone of which the inset uses a face up shells, and says which**,
 /// whichever way it leans. The last of [`OTHER_FACES`] on a run whose wall is
 /// a cone with one seam, so on one side alone is there a small face between
