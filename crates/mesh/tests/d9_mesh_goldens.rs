@@ -405,8 +405,8 @@ const GOLDEN: &[(&str, [u64; 2])] = &[
         "wide_barred_wall",
         [0x1db3_e932_f2c5_847b, 0xe7b0_9df8_c210_8a33],
     ),
-    // Re-taken when a loft's flat wall became a plane: two of its four walls.
-    ("loft_prism", [0x66cb_34ee_a6ae_5192, 0xef72_3134_a40c_9e30]),
+    // Re-taken when a loft's flat wall became a plane (two of its four walls), over PR 11713's unit directions.
+    ("loft_prism", [0xcb5c_38d4_cb72_e9ee, 0x18f2_aa83_536d_693b]),
     // Re-taken when a loft's flat wall became a plane: every wall, so the mesh
     // is the wedge itself at both δ.
     (

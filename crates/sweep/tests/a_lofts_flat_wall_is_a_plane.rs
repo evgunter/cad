@@ -879,9 +879,17 @@ fn slabs_stacked_by_hand_drift_out_of_one_plane_too() {
         topo::union(&below, &slab(i), t)
             .map(|built| built.body().expect("a union holds material").body.clone())
     });
+    // Each union's merge reads one new slab against the plane that holds the
+    // ones below, so what refuses is that pair and not the whole run. Were
+    // these to unite, the loft would refuse more than they do.
+    let refused = stacked.err().expect("the stacked slabs refuse");
     assert!(
-        stacked.is_err(),
-        "the stacked slabs unite: the loft refuses more than they do"
+        matches!(
+            &refused,
+            topo::BooleanError::Merge(merge)
+                if matches!(merge.error(), topo::MergeCoplanarError::Escalated { .. })
+        ),
+        "{refused:?}"
     );
 }
 
@@ -891,13 +899,11 @@ fn slabs_stacked_by_hand_drift_out_of_one_plane_too() {
 #[test]
 fn a_wall_nearly_flush_with_a_cap_glues_or_refuses() {
     let t = tol();
-    let rectangle = |[x0, x1]: [f64; 2], r: f64| {
-        RawLoop::polygon([(x0, -r), (x1, -r), (x1, r), (x0, r)].map(|(x, y)| Point2::new(x, y)))
-    };
+    let rectangle = |[x0, x1]: [f64; 2], r: f64| polygon(&[(x0, -r), (x1, -r), (x1, r), (x0, r)]);
     for holed in [false, true] {
-        let mut section = vec![rectangle([0.0, 2.0], 1.0)];
+        let mut section = rectangle([0.0, 2.0], 1.0);
         if holed {
-            section.push(rectangle([0.75, 1.25], 0.25));
+            section.extend(rectangle([0.75, 1.25], 0.25));
         }
         for widths in [-1.0, -0.1, 0.1, 1.0] {
             // The far section's side a metre back in the near cap's plane,
