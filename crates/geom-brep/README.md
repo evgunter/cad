@@ -433,7 +433,7 @@ cells there are, it escalates. Where it decides only which formula stands
 for a curve, it is a lane choice, and keeps the general form: the exact
 curve, which is right whichever way the reading goes. *Not yet*: a plane
 close to a cone's apex refuses in the band
-(`work/honeone/surface-pair-sections-are-classified-by-tables-beside-route.md`).
+(`work/honeone/a-plane-near-a-cones-apex-refuses-where-only-the-formula-is-open.md`).
 
 #### Two surfaces
 
