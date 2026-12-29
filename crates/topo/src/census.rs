@@ -4423,11 +4423,7 @@ impl<T: Real> EdgeAt<T> {
 /// spline face beside it read where the edge's stored image puts the
 /// point.
 fn line_edge_at<T: Decide>(body: &Body<T>, e: &EdgeGeo<T>, at: Point3<T>) -> EdgeAt<T> {
-    let curve = body
-        .edges
-        .get(e.key)
-        .and_then(|d| body.get_curve_geom(d.curve))
-        .and_then(crate::null::CurveGeom::certified);
+    let curve = body.edge(e.key).and_then(|edge| edge.certified());
     // The edge as its reader takes it runs from its first vertex, at arc
     // length.
     let charts = curve.map_or([None; 2], |curve| {
