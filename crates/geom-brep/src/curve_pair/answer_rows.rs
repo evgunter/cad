@@ -218,6 +218,7 @@ fn listed() -> [Meeting<f64>; 4] {
     let inside = Hit::On {
         t: 0.5,
         margin: MarginDiag::value(0.0),
+        reach: None,
     };
     let meeting = |on_a, kind| Meeting {
         point: Point3::origin(),
@@ -458,6 +459,7 @@ fn an_open_ring_stands_where_a_found_crossing_turns_on_it() {
             let on = |t| Hit::On {
                 t,
                 margin: MarginDiag::value(0.0),
+                reach: None,
             };
             let crossing = |at| Meeting {
                 point: Point3::new(at, k(0.0), k(0.0)),
@@ -466,9 +468,9 @@ fn an_open_ring_stands_where_a_found_crossing_turns_on_it() {
                 kind: MeetingKind::Crossing,
             };
             let mut found = Found::default();
-            found.list(crossing(k(0.0)), k(0.0));
+            found.points.push(crossing(k(0.0)));
             if ringed {
-                found.list(crossing(p), k(0.0));
+                found.points.push(crossing(p));
             }
             let c = Candidate {
                 point: Point3::new(p, k(0.0), k(0.0)),
@@ -476,6 +478,7 @@ fn an_open_ring_stands_where_a_found_crossing_turns_on_it() {
                 tb: k(0.0),
                 bound: None,
                 root: root(),
+                reach: None,
             };
             let bracket = Bracket::open();
             found.read(&a, &b, c, band());
