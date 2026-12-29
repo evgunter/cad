@@ -1,6 +1,7 @@
 //! **What a boolean makes over an assembled operand says the piece it is on**
 //! (`names/README.md`, N1): a wall that a tool cuts in several pieces is one
 //! entity on each, and over an instance's copy its name says which copy.
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use std::collections::BTreeSet;
 

@@ -2844,6 +2844,9 @@ impl SegRewrite for Landing<'_> {
     }
 }
 
+/// What a split makes of a way to a piece of an operand of the boolean.
+type WayAcross<'a> = dyn Fn(RecipeNodeId, &[PieceStep]) -> Result<PieceWay, SplitError> + 'a;
+
 /// **What a split makes of a name that the remainder keeps**: every name of
 /// the cut in it, at any depth, as the new instance's copy holds it.
 struct Crossing<'a> {
@@ -2855,7 +2858,7 @@ struct Crossing<'a> {
     part: &'a dyn Fn(&StableName) -> Result<StableName, SplitError>,
     /// A way to a piece of an operand of a kept boolean, going into the new
     /// instance's copy where the steps of the cut begin ([`way_crosses`]).
-    way: &'a dyn Fn(RecipeNodeId, &[PieceStep]) -> Result<PieceWay, SplitError>,
+    way: &'a WayAcross<'a>,
     mark: crate::names::PlacedPart,
 }
 
