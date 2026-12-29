@@ -195,8 +195,9 @@ impl Patch {
                 frame,
                 ring: geom::RingTorus::fixture(f(big), f(r), tol()),
             },
-            Kind::Cone(a) => Surface::Cone(geom::Cone::at_apex(
-                frame,
+            Kind::Cone(a) => Surface::Cone(geom::Cone::at_circle(
+                frame.with_origin(frame.origin() + frame.axis() * f(0.75)),
+                geom::Radius::fixture(f(0.75 * a.tan()), tol()),
                 geom::ConeSlope::fixture_half_angle(f(a)),
             )),
             Kind::Cylinder(r) => Surface::Cylinder {
@@ -1030,7 +1031,9 @@ fn a_cell_beside_a_cones_apex_is_placed_off_its_face_on_either_nappe() {
                 v: (0.0, 1.0),
             };
             let (body, [face, _]) = patch.body::<f64>();
-            let read = |(u, v)| cell_region(&body, face, u, v, band());
+            let d = 0.75 / angle.cos();
+            let read =
+                |(u, v): (_, (f64, f64))| cell_region(&body, face, u, (v.0 - d, v.1 - d), band());
             for k in [5.0, 9.0] {
                 for (u, s) in [(PI, k), (0.0, -k), (PI, -k)] {
                     assert_eq!(
@@ -1095,7 +1098,8 @@ fn a_cell_over_a_cones_apex_is_placed_nowhere() {
             ((5.0, 5.01), CellRegion::Undecided),
             ((30.0, 30.03), CellRegion::Inside),
         ] {
-            let slants = (v.0 * eps, v.1 * eps);
+            let d = 0.75 / angle.cos();
+            let slants = (v.0 * eps - d, v.1 * eps - d);
             assert_eq!(
                 cell_region(&cap, face, (0.3, 0.301), slants, band()),
                 want,
@@ -1143,7 +1147,8 @@ fn a_vertex_at_a_cones_apex_is_a_stop_where_no_edge_there_is_one() {
         };
         assert_eq!(error >= band().escalate(), alone, "{error:e}");
         for (near, want) in [(0.5, CellRegion::Undecided), (1.2, CellRegion::Outside)] {
-            let slants = (-(near + 8.0) * error, -near * error);
+            let d = 0.75 / 0.2f64.cos();
+            let slants = (-(near + 8.0) * error - d, -near * error - d);
             assert_eq!(
                 cell_region(&cap, face, (0.3, 0.301), slants, band()),
                 want,
@@ -1174,6 +1179,8 @@ fn a_cell_beside_a_flat_cones_apex_is_placed_only_where_its_height_says_the_napp
         let (body, [face, _]) = patch.body::<f64>();
         for (u, s) in [(PI, 9.0), (0.0, -9.0), (PI, -9.0)] {
             let (u, v) = cell_about(u, s * eps, 1e-3);
+            let d = 0.75 / angle.cos();
+            let v = (v.0 - d, v.1 - d);
             assert_eq!(
                 cell_region(&body, face, u, v, band()),
                 want,

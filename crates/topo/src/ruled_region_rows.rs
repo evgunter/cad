@@ -888,7 +888,18 @@ fn a_ruled_faces_answer_about_the_bands_zero_depends_on_no_chart_frame() {
 #[test]
 fn a_query_beside_a_cones_apex_plane_is_placed_by_its_own_height_alone() {
     let (us, vs) = ((0.4, 2.9), (1.0, 2.0));
-    for (k, surface) in charts(&cone_z()).iter().enumerate() {
+    for (k, surface) in [geom::Surface::Cone(geom::Cone::at_circle(
+        geom::Frame::new(
+            Point3::new(0.0, 0.0, 0.75),
+            z_axis(),
+            Vec3::new(1.0, 0.0, 0.0),
+        ),
+        geom::Radius::fixture(0.75 * ALPHA.tan(), geom_core::Tol::witness()),
+        geom::ConeSlope::fixture_half_angle(ALPHA),
+    ))]
+    .iter()
+    .enumerate()
+    {
         let region = cone_window(surface, us, vs);
         for u in [0.5f64, 1.65, 2.8] {
             let read = |h| region.contains(Point3::new(3.0 * u.cos(), 3.0 * u.sin(), h), b());

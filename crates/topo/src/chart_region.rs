@@ -8192,13 +8192,32 @@ mod inf_arms {
         let tau = core::f64::consts::TAU;
         for (name, surface, channel, p) in [
             ("cone", cone(0.5), 0, tau),
+            (
+                "held cone",
+                Surface::Cone(geom::Cone::at_circle(
+                    geom::Frame::new(
+                        Point3::new(0.0, 0.0, 0.75),
+                        Vec3::new(0.0, 0.0, 1.0),
+                        Vec3::new(1.0, 0.0, 0.0),
+                    ),
+                    geom::Radius::fixture(0.75 * 0.5f64.tan(), geom_core::Tol::witness()),
+                    geom::ConeSlope::fixture_half_angle(0.5),
+                )),
+                0,
+                tau,
+            ),
             ("torus", torus(3.0, 1.0), 0, tau),
             ("a net closed both ways", closed_both_ways(), 0, 1.0),
             ("a net closed both ways", closed_both_ways(), 1, 1.0),
         ] {
+            let d = if name == "held cone" {
+                0.75 / 0.5f64.cos()
+            } else {
+                0.0
+            };
             let at = |(lo, hi): (f64, f64)| {
                 let r = if channel == 0 {
-                    rect(lo, 0.2, hi, 0.6)
+                    rect(lo, 0.2 - d, hi, 0.6 - d)
                 } else {
                     rect(0.2, lo, 0.6, hi)
                 };

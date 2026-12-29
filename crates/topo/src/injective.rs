@@ -38548,17 +38548,19 @@ mod presentation_rows {
     #[test]
     fn a_stretch_holds_its_edge_only_where_longer_than_a_joint_in_metres() {
         let e = band().zero();
-        let cone = Surface::Cone(geom::Cone::at_apex(
-            geom::Frame::new(origin(), ez(), ex()),
+        let cone = Surface::Cone(geom::Cone::at_circle(
+            geom::Frame::new(origin() + ez() * iv0(0.75), ez(), ex()),
+            geom::Radius::fixture(iv0(0.75), Tol::witness()),
             geom::ConeSlope::fixture_half_angle(iv0(core::f64::consts::FRAC_PI_4)),
         ));
+        let d = 0.75 / core::f64::consts::FRAC_PI_4.cos();
         let holds = |s: &Surface<Interval>, along, long: f64, across| {
             let over = Stretch::within(along, (1.0, 1.0 + long), (0.0, 7.0)).expect("some width");
             over.holds_the_edge(s, across, band()).is_some()
         };
-        assert!(holds(&cone, Axis::U, 16.0 * e, (1.0, 1.0)));
-        assert!(!holds(&cone, Axis::U, 16.0 * e, (0.1, 1.0)));
-        assert!(!holds(&cone, Axis::U, 9.0 * e, (1.0, 1.0)));
+        assert!(holds(&cone, Axis::U, 16.0 * e, (1.0 - d, 1.0 - d)));
+        assert!(!holds(&cone, Axis::U, 16.0 * e, (0.1 - d, 1.0 - d)));
+        assert!(!holds(&cone, Axis::U, 9.0 * e, (1.0 - d, 1.0 - d)));
         assert!(holds(&ring(2.0), Axis::V, 17.0 * e, (0.0, 0.3)));
         assert!(!holds(&ring(2.0), Axis::V, 9.0 * e, (0.0, 0.3)));
         assert!(holds(&cylinder(), Axis::U, 6.0, (0.0, 0.3)), "round it");
@@ -82175,12 +82177,13 @@ mod focal_rows {
 
     /// [`cone`] at the half-angle `alpha`.
     fn cone_of(alpha: f64) -> Surface<Interval> {
-        Surface::Cone(geom::Cone::at_apex(
+        Surface::Cone(geom::Cone::at_circle(
             geom::Frame::new(
-                origin(),
+                Point3::new(iv0(0.0), iv0(0.0), iv0(0.75)),
                 Vec3::new(iv0(0.0), iv0(0.0), iv0(1.0)),
                 Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0)),
             ),
+            geom::Radius::fixture(iv0(0.75 * alpha.tan()), Tol::witness()),
             geom::ConeSlope::fixture_half_angle(iv0(alpha)),
         ))
     }
@@ -84155,10 +84158,13 @@ mod focal_rows {
         seam_boundary(
             plus,
             [
-                ((ellipse(v(cos, 0.0, -sin), a, b), (0.0, PI)), focal(&image)),
+                (
+                    (ellipse(v(cos, 0.0, -sin), a, b), (0.0, PI)),
+                    focal(&down(&image)),
+                ),
                 (
                     other.unwrap_or((ellipse(v(0.0, 1.0, 0.0), b, a), (FRAC_PI_2, PI + FRAC_PI_2))),
-                    focal(&second),
+                    focal(&down(&second)),
                 ),
             ],
             [on_cone(nu, nv), on_cone(fu, fv)],
@@ -84169,7 +84175,17 @@ mod focal_rows {
     /// `(0, NEAR)`.
     fn near((u, v): ((f64, f64), (f64, f64))) -> ((f64, f64), (f64, f64)) {
         let near = stored(&section(0.0, true), 0.0).1;
+        let near = near - 0.75 / ALPHA.cos();
         (u, (near + v.0, near + v.1))
+    }
+
+    fn down(image: &FocalImage<f64>) -> FocalImage<f64> {
+        let [c, a, b, l] = image.second.coefficients();
+        let c = c - 0.75 / ALPHA.cos();
+        FocalImage {
+            second: geom_brep::Channel::Free { c, a, b, l },
+            ..*image
+        }
     }
 
     const ABOUT: ((f64, f64), (f64, f64)) = ((-0.02, 0.02), (-0.02, 0.02));

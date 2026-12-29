@@ -223,8 +223,9 @@ fn cone_cap_on<T: geom_core::Decide + crate::props::AtRestPolicy>(
     );
     let axis = Vec3::new(f(along.x), f(along.y), f(along.z));
     let cone = || {
-        Surface::Cone(geom::Cone::at_apex(
-            geom::Frame::new(p(0.0, 0.0, 0.0), axis, unit_x),
+        Surface::Cone(geom::Cone::at_circle(
+            geom::Frame::new(p(0.0, 0.0, 0.0) + axis * f(0.75), axis, unit_x),
+            geom::Radius::fixture(f(0.75 * alpha.tan()), tol),
             geom::ConeSlope::fixture_half_angle(f(alpha)),
         ))
     };

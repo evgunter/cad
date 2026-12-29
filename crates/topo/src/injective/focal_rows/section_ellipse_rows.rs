@@ -37,7 +37,7 @@ fn cut(
     plane: (f64, f64, f64),
     start: (f64, f64, f64),
 ) -> Cut {
-    cut_held(world, plane, start, 0.0)
+    cut_held(world, plane, start, 0.75 * plane.0.tan())
 }
 
 /// [`cut`] of the cone held at its circle of radius `held`, its row's slants
@@ -129,7 +129,7 @@ fn random_cut(rng: &mut Rng) -> Cut {
         let level = size * alpha.tan();
         rng.log_uniform((0.1 * level).max(LEAST_HELD), 10.0 * level)
     } else {
-        0.0
+        (0.75 * size * alpha.tan()).max(LEAST_HELD)
     };
     cut_held(
         (apex, axis, u_ref),
@@ -469,8 +469,8 @@ fn nothing_is_read_past_a_cones_apex() {
         );
     }
     let through = missing(&cut.image, {
-        let [c, a, _, _] = cut.image.second.coefficients();
-        [-c, -a, 0.0]
+        let [_, a, _, _] = cut.image.second.coefficients();
+        [-cut.slant, -a, 0.0]
     });
     let form = Form::of(&cut.cone, focal(&through)).expect("a form");
     assert!(
