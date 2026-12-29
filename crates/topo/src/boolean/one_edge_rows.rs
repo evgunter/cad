@@ -5,8 +5,8 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use super::{
-    BoolSector, BoundCarriers, BoundSupport, BoundCurve, BoundsOverlap, ReadBy, bounds_overlap, runs_into,
-    within_curve, within_curve_signs,
+    BoolSector, BoundCarriers, BoundCurve, BoundSupport, BoundsOverlap, ReadBy, bounds_overlap,
+    runs_into, within_curve, within_curve_signs,
 };
 use crate::boolean::Operand;
 use crate::boolean::overlap::ladder_question_rows::sector;
