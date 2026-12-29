@@ -2,10 +2,11 @@
 id: a-spline-walls-collapsed-side-is-not-read-at-a-dual
 kind: issue
 title: a loft with a collapsed side builds at f64 and refuses at a dual: a dual has no identity channel, so no row of its net reads as one stored point
-status: open
+status: dispatched
 opened: 2026-12-24
 priority: P1
 cost: E
+branch: splinewall/dual-pole
 ---
 
 

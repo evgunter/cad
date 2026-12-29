@@ -2,11 +2,10 @@
 id: pncad-py-reads-an-analyzed-box-axis-by-name-and-mints-a-fake-var
 kind: issue
 title: pncad-py reads an analyzed box's axis by spoken name and mints a VarId(0,0) to call sample_offset: the analysis API has no by-name door
-status: dispatched
+status: open
 opened: 2026-12-05
 priority: P3
 cost: E
-branch: embedsmooth/quick-certread
 ---
 
 
@@ -28,3 +27,17 @@ the caller holds a name. Fix them together.
 
 What fixing it is: a by-name axis read on the analyzed box, a `sample_offset` that takes a name,
 and typed offsets in the distribution constructors. `pncad-py` then calls them.
+
+## What is left
+
+`AnalyzedBox::var_named` (`crates/editor-core/src/analysis.rs`), the sibling of `Doc::var_named`,
+is the by-name axis read, and `get`, `tail_mass` and `box_mass` in `pncad-py` call it. The scan is
+gone. Three parts remain, and each is a design choice:
+
+- **`sample_offset` by name.** It uses its variable only to name the one a band refuses, and
+  `MeasureUnavailable::BandHasNoMeasure` holds a `SpokenVar`, whose id its equality reads. A door
+  that takes a name has no id to put there, so the refusal, or what the door is handed, changes.
+- **`RangeField::read`'s invented id** has the same cause: `RangeRefusal::NotAContinuousParam`
+  holds a `SpokenVar`, and a name the document does not hold has no id.
+- **Typed offsets**: `Distribution` carries no dimension, so `agreed` and the check in
+  `AnalyzedBox.box_mass` stay in Python until one does.

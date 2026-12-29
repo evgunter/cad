@@ -2,10 +2,12 @@
 id: a-divider-the-star-picks-itself-refuses-where-it-lies-a-few-eps-off-the-plane
 kind: issue
 title: A box cut by a plane tilted a few eps refuses: the star splits a straight corner at its bisector and escalates on that direction
-status: open
+status: closed
 opened: 2026-12-24
 priority: P0
 cost: E
+closed: 2026-12-24
+pr: 10478
 ---
 
 A box 2 × 2 × 3, cut across its middle by a plane tilted by a few ε (normal
@@ -56,3 +58,12 @@ bound's side after (`bound_reading`), and the boolean's `Star::walk` calls in
   `Star::refine(datums, band)`, called with the plane in
   `splitting/neighborhood.rs` and with the partner's faces in `build_sectors`
   and `pair_sectors` (`sectors.rs`). It only adds cuts today.
+
+## Closed (2026-12-24, PR 10478)
+
+`star::place` cuts such a corner again, clear of the plane. The box builds
+at every tilt above
+(`a_divider_stands_clear_of_its_partner::a_box_splits_across_at_any_small_tilt`),
+and the barrel at 3 and 9 ε either side of its widest, from the split and
+from the boolean
+(`a_plane_splits_a_loft::a_barrel_cut_beside_its_knot_is_two_halves`).

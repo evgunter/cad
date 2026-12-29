@@ -2,7 +2,7 @@
 id: certread
 kind: program
 title: CERTREAD — reading what certified: an enclosure's endpoints, the certification files, and the box driver's readings of them
-status: active
+status: ready
 opened: 2026-11-23
 group: kernel/geom/numeric
 prefix: certread/

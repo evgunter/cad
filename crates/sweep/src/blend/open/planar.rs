@@ -499,7 +499,7 @@ pub(in crate::blend) fn mixed_corner_geometry<T: Decide>(
                 Ok(l.origin + l.dir.get() * ((p - l.origin).dot(n_e) / l.dir.get().dot(n_e)))
             };
             let (g1, g2) = (pierce(f1)?, pierce(f2)?);
-            let d = UnitVec3::squared(g2 - g1);
+            let d = UnitVec3::along(g2 - g1);
             let w = perp_unit(p - g1, d);
             let chord_trim = geom::Line {
                 origin: g1 + w * radius,
@@ -851,13 +851,12 @@ pub(in crate::blend) fn cut_off_plan<'a, T: Decide + Bounds>(
             .and_then(|h| body.get_half_edge(h))
             .is_some_and(|h| h.start == vertex);
         let q_a = trim_a.foot(p, starts_on_a);
-        let RimStation { tangent, ball } =
-            RimStation::of(&l.blend.record.band, p).ok_or_else(|| {
-                disagrees(
-                    EntityId::Edge(l.edge()),
-                    "a band about a circular rim has no axis",
-                )
-            })?;
+        let RimStation { tangent, ball } = RimStation::of(&l.blend, p).ok_or_else(|| {
+            disagrees(
+                EntityId::Edge(l.edge()),
+                "a band about a circular rim has no axis",
+            )
+        })?;
         let spine = match (l.blend.record.band, ball) {
             (BandRecord::Torus { tube, .. }, Some(ball)) => Some(SpineAt {
                 point: ball.centre,
@@ -1111,7 +1110,7 @@ pub(in crate::blend) struct BlankPlan<'a, T: Real> {
 
 /// One band face the blank carve leaves: the link it is ordered and
 /// named by, the face, and the surface it carries.
-pub(in crate::blend) type BandRow<'a, T> = (AdmittedOpen<'a, T>, FaceKey, Surface<T>);
+pub(in crate::blend) type CarvedBand<'a, T> = (AdmittedOpen<'a, T>, FaceKey, Surface<T>);
 
 /// The one half-edge of `face`'s cycles that starts at `foot` — where a
 /// trimline chord hangs. Read LIVE: each chord splits the face under it,
@@ -1135,7 +1134,7 @@ pub(in crate::blend) fn blank_phase<'a, T: Decide + Bounds + topo::AtRestPolicy>
     (rec, strips): (&mut BlendNaming, &mut Strips<T>),
     tol: Tol,
     kind: BlendKind,
-) -> Result<(Vec<BandRow<'a, T>>, Vec<FaceKey>, Described<T>), BlendError> {
+) -> Result<(Vec<CarvedBand<'a, T>>, Vec<FaceKey>, Described<T>), BlendError> {
     let (bands, opens, corners, cut_offs, turns, junctions, mixed, supports) = (
         plan.bands,
         plan.opens,

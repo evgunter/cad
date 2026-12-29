@@ -90,13 +90,16 @@ fn wedge(doc: ProfileDoc, n: u64, far: Far) -> (ProfileDoc, RecipeNodeId) {
     let (doc, profile) = insert(
         doc,
         Node::Profile(ProfileProgram {
-            loops: vec![LoopProgram::Chain(vec![
-                ProgramStep::At([f("ri"), zero()]),
-                ProgramStep::LineTo(ProgramTarget::Point([f("ro"), zero()])),
-                ProgramStep::LineTo(ProgramTarget::Point(at("ro"))),
-                ProgramStep::LineTo(ProgramTarget::Point(at("ri"))),
-                ProgramStep::LineTo(ProgramTarget::Start),
-            ])],
+            loops: vec![
+                LoopProgram::Chain(vec![
+                    ProgramStep::Start([f("ri"), zero()]),
+                    ProgramStep::LineTo(ProgramTarget::Point([f("ro"), zero()])),
+                    ProgramStep::LineTo(ProgramTarget::Point(at("ro"))),
+                    ProgramStep::LineTo(ProgramTarget::Point(at("ri"))),
+                    ProgramStep::LineTo(ProgramTarget::Start),
+                ])
+                .into(),
+            ],
             ids: Vec::new(),
             on: None,
         }),
@@ -342,13 +345,16 @@ fn two_wedges(near: &str, spin: impl Fn(&ProfileDoc) -> Formula) -> Vec<Seat> {
         let (d, profile) = insert(
             doc,
             Node::Profile(ProfileProgram {
-                loops: vec![LoopProgram::Chain(vec![
-                    ProgramStep::At(ray("ri", near)),
-                    ProgramStep::LineTo(ProgramTarget::Point(ray("ro", near))),
-                    ProgramStep::LineTo(ProgramTarget::Point(ray("ro", far))),
-                    ProgramStep::LineTo(ProgramTarget::Point(ray("ri", far))),
-                    ProgramStep::LineTo(ProgramTarget::Start),
-                ])],
+                loops: vec![
+                    LoopProgram::Chain(vec![
+                        ProgramStep::Start(ray("ri", near)),
+                        ProgramStep::LineTo(ProgramTarget::Point(ray("ro", near))),
+                        ProgramStep::LineTo(ProgramTarget::Point(ray("ro", far))),
+                        ProgramStep::LineTo(ProgramTarget::Point(ray("ri", far))),
+                        ProgramStep::LineTo(ProgramTarget::Start),
+                    ])
+                    .into(),
+                ],
                 ids: Vec::new(),
                 on: None,
             }),
@@ -430,7 +436,7 @@ fn a_rectangle_on_a_table_polygon() -> Vec<Seat> {
             height: f("h"),
         },
         LoopProgram::Chain(vec![
-            ProgramStep::At([zero(), f("0 * h - h / 2 - t")]),
+            ProgramStep::Start([zero(), f("0 * h - h / 2 - t")]),
             ProgramStep::LineTo(ProgramTarget::Point([f("v"), f("0 * h - h / 2 - t")])),
             ProgramStep::LineTo(ProgramTarget::Point([f("v"), f("0 * h - h / 2")])),
             ProgramStep::LineTo(ProgramTarget::Point([zero(), f("0 * h - h / 2")])),
@@ -442,7 +448,7 @@ fn a_rectangle_on_a_table_polygon() -> Vec<Seat> {
         let (d, profile) = insert(
             doc,
             Node::Profile(ProfileProgram {
-                loops: vec![loop_],
+                loops: vec![loop_.into()],
                 ids: Vec::new(),
                 on: None,
             }),
@@ -518,7 +524,7 @@ fn flush_tops_on_one_long_span(terms: usize, sloped: bool) -> Vec<String> {
     // is off, else rising `w` over each span along one line.
     let quad = |x0: Formula, x1: Formula, y0: &str, y1: &str| {
         LoopProgram::Chain(vec![
-            ProgramStep::At([x0.clone(), zero()]),
+            ProgramStep::Start([x0.clone(), zero()]),
             ProgramStep::LineTo(ProgramTarget::Point([x1.clone(), zero()])),
             ProgramStep::LineTo(ProgramTarget::Point([x1, f(y1)])),
             ProgramStep::LineTo(ProgramTarget::Point([x0, f(y0)])),
@@ -541,7 +547,7 @@ fn flush_tops_on_one_long_span(terms: usize, sloped: bool) -> Vec<String> {
         let (d, profile) = insert(
             doc,
             Node::Profile(ProfileProgram {
-                loops: vec![loop_],
+                loops: vec![loop_.into()],
                 ids: Vec::new(),
                 on: None,
             }),

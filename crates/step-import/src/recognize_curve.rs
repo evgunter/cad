@@ -500,7 +500,7 @@ pub(crate) fn try_line(curve: &NurbsCurve3<f64>, file: FileBand) -> Option<LineC
     }
     let line = Curve3::line(
         plus_zero_point(first),
-        geom_core::UnitVec3::stated(plus_zero(dir))?,
+        geom_core::UnitVec3::along(plus_zero(dir)),
     );
     Some((line, residual, length))
 }
@@ -550,7 +550,7 @@ pub(crate) fn straight_map(curve: &NurbsCurve3<f64>, file: FileBand) -> Option<(
     Some((
         Curve3::line(
             plus_zero_point(first),
-            geom_core::UnitVec3::stated(plus_zero(dir))?,
+            geom_core::UnitVec3::along(plus_zero(dir)),
         ),
         hull,
     ))
@@ -600,12 +600,9 @@ pub(crate) fn try_circle(
     let Some((chord_dir, _)) = chord.checked_direction().ok() else {
         return Ok(None);
     };
-    let Some(chord_dir) = geom_core::UnitVec3::stated(chord_dir) else {
-        return Ok(None);
-    };
     let off = geom::Line {
         origin: s0,
-        dir: chord_dir,
+        dir: geom_core::UnitVec3::along(chord_dir),
     }
     .offset(s1);
     let sagitta = off.norm();

@@ -222,7 +222,7 @@ fn a_straight_spine_is_asked_once_of_the_records_own_radius() {
     assert!(
         matches!(
             straight(in_band).regulated(band()),
-            Err(Unregulated::Escalated(source)) if source.predicate == Some(CYLINDER)
+            Err(Unregulated::Escalated(source)) if source.predicate == CYLINDER
         ),
         "a radius in the band escalates predicate 3: the record's own radius was read"
     );
