@@ -3964,8 +3964,8 @@ fn carried_chord_spec<T: geom::StoresFoot>(
             _ => Ok(false),
         }
     };
-    // Which ends of an open component joined to an arc stand at `p`.
-    let at_joint = |p: Point3<T>| -> Result<[bool; 2], JoinError> {
+    // How the ends of an open component joined to an arc stand to `p`.
+    let at_joint = |p: Point3<T>| -> Result<geom_brep::EndsAt, JoinError> {
         let at = ctx.joints.at(p, band);
         at.map_err(|refused| (face, refused).into())
     };
@@ -4000,14 +4000,45 @@ fn carried_chord_spec<T: geom::StoresFoot>(
             .map(|j| geom_brep::SectionNode::<T>::RAYS[j])),
         _ => Ok(None),
     };
+    // Which way the chord leaves along the component, by its tangent at `t`.
+    let leaves_up = |t: T| -> Result<bool, JoinError> {
+        let tangent = carrier.deriv(t).map(Real::without_tangent);
+        let along = leave.dir.dot(tangent) / tangent.norm();
+        match decide(
+            ChordJoinRead::CarriedLeave,
+            Margin::levered(along, ctx.lever.projected()),
+            band,
+        )
+        .map_err(|e| escalated(e.erased()))?
+        {
+            Sign::Positive => Ok(true),
+            Sign::Negative => Ok(false),
+            Sign::Zero => Err(invariant(
+                "the section's direction of departure handed to a chord end has no \
+                 component along the section there",
+            )),
+        }
+    };
     // An arc both of whose ends are one joint is left there by its
     // direction, as a closed one is at its seat: the section runs on
     // through the joint, so its start's tangent is its end's.
-    let (seat1, from, at_end) = match at_joint(p1)? {
-        [true, true] => (true, lo, None),
-        [true, false] => (false, lo, Some(true)),
-        [false, true] => (false, hi, Some(false)),
-        [false, false] => {
+    let joints1 = at_joint(p1)?;
+    let (seat1, from, at_end) = match (joints1.beside(), joints1.at()) {
+        // In the band of a joint the chord leaves from its site's own place
+        // on the arc, by the end it leaves the joint from.
+        (Some(end), _) => {
+            let end = match end {
+                geom_brep::SpanEnd::Start => lo,
+                geom_brep::SpanEnd::End => hi,
+            };
+            let up = leaves_up(end)?;
+            let t = (joints1.foot(component, p1, up, band)).map_err(|refused| (face, refused))?;
+            (false, t, Some(up))
+        }
+        (None, [true, true]) => (true, lo, None),
+        (None, [true, false]) => (false, lo, Some(true)),
+        (None, [false, true]) => (false, hi, Some(false)),
+        (None, [false, false]) => {
             let left = place(p1, &leaving)?;
             match left {
                 geom_brep::ArcPlace::AtEnd { t, end } => {
@@ -4021,26 +4052,7 @@ fn carried_chord_spec<T: geom::StoresFoot>(
     let tangent = carrier.deriv(from);
     let up = match at_end {
         Some(up) => up,
-        None => {
-            let tangent = tangent.map(Real::without_tangent);
-            let along = leave.dir.dot(tangent) / tangent.norm();
-            match decide(
-                ChordJoinRead::CarriedLeave,
-                Margin::levered(along, ctx.lever.projected()),
-                band,
-            )
-            .map_err(|e| escalated(e.erased()))?
-            {
-                Sign::Positive => true,
-                Sign::Negative => false,
-                Sign::Zero => {
-                    return Err(invariant(
-                        "the section's direction of departure handed to a chord end has no \
-                         component along the section there",
-                    ));
-                }
-            }
-        }
+        None => leaves_up(from)?,
     };
     let (start, stop) = if up { (lo, hi) } else { (hi, lo) };
     let t1 = if seat1 { start } else { from };
@@ -4053,8 +4065,13 @@ fn carried_chord_spec<T: geom::StoresFoot>(
         let far = if up { ends.nodes.end } else { ends.nodes.start };
         Ok(far.filter(|e| e.node == n).map(|e| (e.line, e.sense)))
     };
-    // The end the chord arrives at, where a joint stands there.
-    let t2 = if at_joint(p2)?[usize::from(up)] {
+    // The end the chord arrives at, where a joint stands there, and by it
+    // where the site stands in the band of one: its germ there leaves the
+    // other way.
+    let joints2 = at_joint(p2)?;
+    let t2 = if joints2.beside().is_some() {
+        (joints2.foot(component, p2, !up, band)).map_err(|refused| (face, refused))?
+    } else if joints2.at()[usize::from(up)] {
         stop
     } else {
         let arrived = place(p2, &arriving)?;

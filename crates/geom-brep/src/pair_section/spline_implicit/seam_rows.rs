@@ -23,7 +23,6 @@ use super::carry_rows::{band, listed, listed_at, pt};
 use crate::pair_section::{
     CarriedSection, CarryError, CarryRefusal, ComponentShape, Components, JoinedEnds, PairSection,
     SectionError, SectionJoint, SiteReading, SiteRefusal, SpanEnd, SsiLane, Unjoined, beside_joint,
-    off_joint,
 };
 use crate::ssi::{ChartAxis, ChartEnd, ChartSide};
 
@@ -643,8 +642,7 @@ fn a_site_beside_two_joints_refuses_by_the_nearer() {
             ends: [(i, SpanEnd::Start), (j, SpanEnd::End)],
             dir: Vec3::new(0.0, 1.0, 0.0),
         };
-        let off = off_joint(point, site, band()).expect("decided off the joint");
-        (point, ends, off)
+        (point, ends)
     };
     let (near, far, other) = (off(15.0, (0, 1)), off(40.0, (1, 0)), off(12.0, (1, 2)));
     for joints in [[near, far, other], [other, far, near], [far, near, other]] {
@@ -662,4 +660,91 @@ fn a_site_beside_two_joints_refuses_by_the_nearer() {
         }
     }
     assert!(beside_joint(site, &[near, far, other], (0, 2), band()).is_none());
+}
+
+/// **A germ beside a joint rides the arc it leaves the joint along, from its
+/// own place on it**, 1.5, 5 and 9 of the band's zero from the joint, on two
+/// arcs and on the one arc that goes once round. Leaving away from the joint
+/// it stands on that arc, and the reading is the site's own foot by the arc's
+/// end there. Leaving toward the joint it stands past that arc's end, and the
+/// reading refuses by its distance from the joint, as one that names no
+/// direction does. A chord's end reads the same ([`EndsAt::foot`]).
+///
+/// Red against: the arc named by the other direction; a place taken at the
+/// arc's end though it is not decided there; the once-round arc's other end
+/// taken for the one the germ leaves from.
+#[test]
+fn a_germ_beside_a_joint_stands_on_the_arc_it_leaves_along() {
+    let w = tube(SIDES, 0.0, 1.0);
+    let e = band().zero();
+    for lean in [0.0, 2.0] {
+        let q = pt(1.0, 0.0, 0.4);
+        let carried = carried(&listed(&across(0.4, lean), &w)).expect("it carries");
+        let along = Vec3::new(0.0, 1.0, -lean).normalize();
+        for (k, side) in [1.5, 5.0, 9.0]
+            .into_iter()
+            .flat_map(|k| [(k, 1.0), (k, -1.0)])
+        {
+            let what = format!("lean {lean}, {k} zeros to {side}");
+            let site = q + along * (side * k * e);
+            let refused = |read: Result<_, SiteRefusal>, what: &str| match read {
+                Err(SiteRefusal::Escalated(at)) => assert_eq!(
+                    at.reading().predicate,
+                    SectionSiteRead::SiteAtJoint.predicate(),
+                    "{what}"
+                ),
+                read => panic!("{what}: {read:?}"),
+            };
+            refused(carried.site(site, band()).map(|_| ()), &what);
+            refused(carried.left(site, along * -side, band()).map(|_| ()), &what);
+
+            let left = carried.left(site, along * side, band());
+            let Ok(LeftAlong::Arc { foot, up: Some(up) }) = left else {
+                panic!("{what}: {left:?}");
+            };
+            let on = &carried.components()[foot.component];
+            let (lo, hi) = on.span();
+            assert!(
+                (on.carrier().eval(foot.t) - site).norm() < 0.1 * e,
+                "{what}"
+            );
+            assert!((foot.t - if up { lo } else { hi }).abs() < 0.1, "{what}");
+            let heads = on.carrier().ders1(foot.t).1.dot(along * side);
+            assert_eq!(heads > 0.0, up, "{what}");
+
+            let ends = || carried.joints_of(foot.component).at(site, band()).unwrap();
+            assert!(
+                ends().beside().is_some() && ends().at() == [false; 2],
+                "{what}"
+            );
+            let own = ends().foot(on, site, up, band()).unwrap();
+            assert_eq!(own.to_bits(), foot.t.to_bits(), "{what}");
+            refused(ends().foot(on, site, !up, band()).map(|_| ()), &what);
+        }
+    }
+}
+
+/// **A germ that leaves a joint nearly along the seam names no arc**, at the
+/// joint and beside it: its side of the seam is in the band.
+///
+/// Red against: the arc picked by a side that is not decided.
+#[test]
+fn a_germ_nearly_along_the_seam_names_no_arc() {
+    let carried = carried(&listed(&across(0.4, 2.0), &tube(SIDES, 0.0, 1.0))).expect("it carries");
+    let along = Vec3::new(0.0, 1.0, -2.0_f64).normalize();
+    let square = Vec3::new(0.0, 2.0, 1.0).normalize();
+    let e = band().zero();
+    for by in [0.0, 5.0, -5.0] {
+        for tilt in [3.0, -3.0] {
+            let dir = square + along * (tilt * e / carried.lever().get());
+            let read = carried.left(pt(1.0, 0.0, 0.4) + along * (by * e), dir, band());
+            let Err(SiteRefusal::Escalated(at)) = &read else {
+                panic!("{by} zeros off, tilted {tilt}: {read:?}");
+            };
+            assert_eq!(
+                at.reading().predicate,
+                SectionSiteRead::JointHeading.predicate()
+            );
+        }
+    }
 }
