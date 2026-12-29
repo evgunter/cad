@@ -1055,7 +1055,11 @@ reader.
   on its faces within its tolerance and not by construction, so along one
   only a crease is read and never a tangency. Two planes, and one surface
   on both sides of the edge, are the exceptions: they touch the same
-  wherever the fit runs.
+  wherever the fit runs. No form is written along a spiric or a periodic
+  spline, and one thing is read there: one smooth sheet on both sides of the
+  edge touches itself (`contact_held`'s `one_sheet`). A surface that passes a
+  point twice, or has a point with no normal, is no such sheet: a cone, a
+  spindle or a spline wall, whose two sides may be two sheets that cross.
   A span is read only once the edge is decided to run along it and each
   spline chart to leave it, past the band; a sine that is exactly zero
   is then conceded as it stands.
@@ -1843,10 +1847,10 @@ code decides it, and never that two supports are near each other. Today's
 means are such as these:
 
 - **The same support, bit for bit** (`LocusCertificate::covers`; for how an
-  edge's two faces meet, `ContactCertificate::covers`). *Not yet*: a locus
-  certificate and a row's compare neither a frame's stored second axis nor a
-  loop's openings, which can be a rounding apart
-  (`work/perf/a-held-certificate-does-not-compare-a-frames-stored-second-axis.md`).
+  edge's two faces meet, `ContactCertificate::covers`): every number
+  stored, a frame's second axis and a loop's openings among them. The sign
+  of a zero in a second axis is no difference: it says which way a
+  placement was written.
 - **A piece of the span** that a curve was proved over: what holds at
   every point of a curve holds at every point of a piece of it. So a
   proof may stand where proving the piece alone would stop at a limit of

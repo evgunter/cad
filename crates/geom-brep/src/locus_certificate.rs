@@ -26,10 +26,10 @@
 //! certificate holds ([`LocusCertificate::of_spline_edge`]).
 //!
 //! **What it covers is decided here, never on a door's word**
-//! ([`LocusCertificate::covers`]): the carrier and each surface by content
-//! ([`Curve3::same_content_by`], [`Surface::shares_content_by`], a spline
-//! side by its chart's own values), each
-//! value through [`Real::same_value`], the interval by containment of its
+//! ([`LocusCertificate::covers`]): the carrier and each surface by every
+//! number they store ([`Curve3::same_numbers_by`],
+//! [`Surface::same_numbers_by`], a spline side by its chart's own values),
+//! each value through [`Real::same_value`], the interval by containment of its
 //! outer ends, and the band exactly. `same_value` is the knob: a scalar
 //! whose values are never the same (a dual, `Sym`, `Probe`) reads no
 //! certificate and derives each where it is asked. A curve run back is
@@ -59,9 +59,11 @@
 //! dependent's, whose dev-dependencies turn on this crate's
 //! `read-pins-testing` feature — a certificate that is read is derived
 //! again and the two must agree. A locus certificate is proved again on
-//! its own span and not on the reader's, since a proof of the piece alone
-//! may stop at a limit the whole's did not, by the routine that first
-//! proved it, once however often it is read. A release build (the
+//! the support it holds and not on the reader's, since a proof of the piece
+//! alone may stop at a limit the whole's did not, by the routine that first
+//! proved it, once however often it is read. So the pin says that the proof
+//! stands, and nothing of whether the reader's support is the one held:
+//! that is [`LocusCertificate::covers`]' alone, in a test build as in any. A release build (the
 //! viewer's, debug assertions and all) carries no pin, so a read costs
 //! the comparison and the replay of its record there. The replay and the
 //! pin are [`k_stats::replay_or_prove`]'s.
@@ -398,20 +400,20 @@ impl<T: Real> LocusCertificate<T> {
     }
 }
 
-/// Whether two surfaces are one to a proof's limbs: an analytic one by its
-/// content, and a spline side by its chart's values, which are all the
+/// Whether two surfaces are one to a proof's limbs: an analytic one by every
+/// number it stores, and a spline side by its chart's values, which are all the
 /// limbs read of it (an approximating surface's is its fit's chart).
 fn one_surface<T: Real>(a: &Surface<T>, b: &Surface<T>) -> bool {
     let one_chart = |x: &NurbsSurface<T>, y: &NurbsSurface<T>| x.same_values(y, T::same_value);
     match (a.spline_chart(), b.spline_chart()) {
         (Some(x), Some(y)) => one_chart(x, y),
-        (None, None) => a.shares_content_by(b, T::same_value),
+        (None, None) => a.same_numbers_by(b, T::same_value),
         _ => false,
     }
 }
 
 /// Whether `b` is the plane `a` run back: its frame
-/// [`geom::Frame::reversed`], by content.
+/// [`geom::Frame::reversed`], by every number.
 fn one_plane_back<T: Real>(a: &Surface<T>, b: &Surface<T>) -> bool {
     let (Surface::Plane { frame }, Surface::Plane { .. }) = (a, b) else {
         return false;
@@ -419,7 +421,7 @@ fn one_plane_back<T: Real>(a: &Surface<T>, b: &Surface<T>) -> bool {
     let back = Surface::Plane {
         frame: frame.reversed(),
     };
-    back.shares_content_by(b, T::same_value)
+    back.same_numbers_by(b, T::same_value)
 }
 
 /// How far the origin of the plane `read` stands over the plane `stated`,
@@ -533,10 +535,10 @@ impl<T: CertifiedBounds> LocusCertificate<T> {
             back,
             turn: self.whole_turn(),
         };
-        if held.same_content_by(carrier, T::same_value) {
+        if held.same_numbers_by(carrier, T::same_value) {
             return self.proved_over((lo, hi)).then_some(run(false));
         }
-        (held.reversed().same_content_by(carrier, T::same_value) && self.proved_over((-hi, -lo)))
+        (held.reversed().same_numbers_by(carrier, T::same_value) && self.proved_over((-hi, -lo)))
             .then_some(run(true))
     }
 
