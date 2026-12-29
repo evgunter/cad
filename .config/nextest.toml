@@ -139,9 +139,9 @@ failure-output = "immediate-final"
 # A ball with dimples cut by planes, each piece against its closed form (hosted
 # gate, alone):
 #   1.22 s  sweep::all a_ball_cut_by_planes_keeps_and_loses_its_own_holes::a_dimpled_ball_cut_by_planes_keeps_the_dimples_on_its_side
-# A torus cut in two by a plane and united again, three cuts, both orders (same
-# box; 4 min at the least ε, 11 s at 1e-6):
-#   60 s  sweep::all a_torus_cut_in_two_unites_again::a_torus_cut_in_two_unites_again
+# A torus cut in two by a plane and united again, five cuts, both orders (same
+# box; 141 s at the least ε, 14 s at 1e-6):
+#   31 s  sweep::all a_torus_cut_in_two_unites_again::a_torus_cut_in_two_unites_again
 # A lofted barrel cut in two and its halves united in both orders, and a half
 # against bricks flush with its cut (this box, opt 0, alone):
 #   79   s  sweep::all a_cut_loft_unites_again::a_round_loft_cut_on_its_walls_knots_holds_its_halves (opt 1)
