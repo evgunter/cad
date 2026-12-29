@@ -14536,10 +14536,10 @@ mod join_row_rows {
             unreachable!("a brick has twelve edges")
         };
         let (v, _) = body.vertices().next().unwrap();
-        let (f, _) = body.faces().next().unwrap();
+        let faces: Vec<_> = body.faces().map(|(f, _)| f).collect();
         let cuts = [
             ChartCuts {
-                divisions: vec![(f, f)],
+                divisions: vec![(faces[1], faces[0])],
                 edges: vec![cut],
                 arc_splits: vec![(v, half, rim)],
                 ..ChartCuts::default()
