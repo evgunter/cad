@@ -2166,7 +2166,12 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
                 tol,
                 false,
             )
-            .map(crate::replace_face::StagedMove::asking_nothing_of_the_factor),
+            .map(|joins| {
+                crate::replace_face::StagedMove::asking_nothing_of_the_factor(
+                    joins,
+                    crate::MovedCells::default(),
+                )
+            }),
             OffsetDoor::General => crate::offset_general::offset_surfaces_together_staged(
                 &mut cavity,
                 &moves,

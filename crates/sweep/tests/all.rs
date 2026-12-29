@@ -1462,6 +1462,8 @@ mod shell_keyed_shaft;
 mod shell_pipe_tee;
 #[path = "shell_winding_curved.rs"]
 mod shell_winding_curved;
+#[path = "zz_keyed_probe.rs"]
+mod zz_keyed_probe;
 
 #[path = "continuation_is_thread_count_invariant.rs"]
 mod continuation_is_thread_count_invariant;

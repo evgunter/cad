@@ -675,6 +675,11 @@ impl<T: Decide> Profile<T> {
 /// the moved body is joined on the clone before it is adopted, and the
 /// joins are returned ([`crate::replace_face::OffsetOutcome`]).
 ///
+/// **A cell keeps its key but where a straight cut of a round wall was laid
+/// again** ([`crate::cuts`]): the outcome's
+/// [`moved`](crate::replace_face::OffsetOutcome::moved) says what each cell
+/// was, and a caller that holds keys over the call reads them through it.
+///
 /// # Errors
 ///
 /// [`ReplaceFaceError`], the body untouched on every one: the whole
@@ -730,41 +735,7 @@ pub(crate) fn offset_charts_together_staged<T: Decide + crate::props::AtRestPoli
         (band, tol),
         join,
     )?;
-    let mut staged = crate::replace_face::StagedMove::asking_nothing_of_the_factor(joins);
-    staged.moved = moved;
-    Ok(staged)
-}
-
-/// The distance of `m` along its chart's own normal field, which is what the
-/// mint takes, and the nappe that a cone's is on.
-///
-/// **The cone's mirror nappe is a CONSUMER obligation, and this is where this
-/// door discharges it.** [`geom_brep::ConeOffset`]'s action is the
-/// pushforward along the continuous extension of the OPENING nappe's normal
-/// field — `n₊` does not flip across the apex — so a mirror-nappe face's
-/// surface moves `−d` along its OWN chart normal. A `ChartMove`'s distance is
-/// along that chart normal, so below the apex it and `n₊` are opposite and
-/// the caller's number is turned over before it reaches the mint. Unturned,
-/// a cone frustum's cavity is larger than its operand.
-///
-/// The nappe is a fact only the face has, decided at its one home; the MOVE
-/// names a chart, so every face of it is decided and the answers are agreed
-/// before one number is turned for all of them. Only a cone is asked: every
-/// other chart has one sheet whose own normal IS the mint's stored field, so
-/// the turn is the identity and a corner walk would answer a question the
-/// surface already settles.
-fn as_minted<T: Decide>(
-    body: &Body<T>,
-    m: &ChartMove<T>,
-    band: Band,
-) -> Result<(Option<geom_brep::Nappe>, T), ReplaceFaceError<T>> {
-    let first = *m.faces.first().ok_or(ReplaceFaceError::EmptyGroup)?;
-    let nappe = match body.proven_face(first).surface() {
-        Ok(Surface::Cone(_)) => Some(crate::offset_nappe::group_nappe(body, &m.faces, band)?),
-        _ => None,
-    };
-    let d = nappe.map_or(m.distance, |nappe| nappe.turn(m.distance));
-    Ok((nappe, d))
+    Ok(crate::replace_face::StagedMove::asking_nothing_of_the_factor(joins, moved))
 }
 
 /// The translation that `moves` give `line`, a straight cut on the chart `key`
@@ -777,23 +748,25 @@ fn carried<T: Decide>(
     line: &geom::Line<T>,
     at: Point3<T>,
     band: Band,
-) -> Option<Vec3<T>> {
+) -> Result<Option<Vec3<T>>, ReplaceFaceError<T>> {
     let on = |m: &&ChartMove<T>| {
         let first = m.faces.first().and_then(|&f| body.get_face(f));
         first.is_some_and(|f| f.surface == key)
     };
     let Some(m) = moves.iter().find(on) else {
-        return Some(Vec3::zero());
+        return Ok(Some(Vec3::zero()));
     };
-    let (nappe, d) = as_minted(body, m, band).ok()?;
-    let old = body.get_surface(key).ok()?;
-    crate::replace_face::line_carried(
+    let (nappe, d) = crate::offset_nappe::as_minted(body, &m.faces, m.distance, band)?;
+    let Ok(old) = body.get_surface(key) else {
+        return Ok(None);
+    };
+    Ok(crate::replace_face::line_carried(
         old,
         (nappe.unwrap_or(geom_brep::Nappe::Opening), d),
         line,
         at,
         band,
-    )
+    ))
 }
 
 /// **The move of the axial solids that `moves` name, on `body` as it
@@ -817,7 +790,7 @@ fn move_together<T: Decide + crate::props::AtRestPolicy>(
     let frame = axial_frame(body, &scope, band)?;
     let mut charts: Vec<(FaceKey, MovedChart<T>)> = Vec::new();
     for m in moves {
-        let (nappe, d) = as_minted(body, m, band)?;
+        let (nappe, d) = crate::offset_nappe::as_minted(body, &m.faces, m.distance, band)?;
         for &face in &m.faces {
             let data = body
                 .face(face)
