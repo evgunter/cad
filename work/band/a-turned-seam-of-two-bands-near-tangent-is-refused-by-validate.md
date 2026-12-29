@@ -26,15 +26,32 @@ as (x, y; bulge):
   (0.159567, -0.491373; 0)`, filleted at 0.08622. The turns are 0.16 and 0.19
   rad.
 
-The poses are those of `inv.py` and `rp.py` in
-`analysis/review/round-corner-patch-all/` at `d5b4f4c4d54`.
+Their radii in full are 0.06685792471129767 and 0.08622008027813467 (seeds
+50434 with `HARD=1`, and 2068, of `rp.py` in
+`analysis/review/round-corner-patch-all/`, branch
+`band/annulus-beside-mixed-review`).
 
-**What is not known**: whether the check asks more in a turned pose than in
-place, its read of the two bands' normals being wider there, or whether the
-seam of the two bands (PR 11084) is stated more loosely than the check needs.
-The fillet's own door for a nearly tangent seam
-(`a-round-corners-fillet-refuses-where-its-bands-cross-at-a-small-angle`)
-admits it.
+**It takes a fillet and then the turn.** A document carves in the body's own
+frame and places the result, so what certified in place is read again turned.
+Where the body is turned first the same reading refuses `SeamUnread` instead,
+and no body comes back.
 
-**What would close it**: the two doors agree on such a seam in every pose:
-the body is valid, or the fillet refuses.
+**The cause** (2026-12-29, on main at `d19d63c004f`). The certificate of a
+seam between two analytic surfaces boxes it along the world's axes
+(`ssi::certify`'s `probe_tube_analytic` and `cube_ends`). A spline wall
+against an analytic partner is read in the pair's own frame
+(`ssi::enclose::Seat`), and this pair is not. Near tangent the crossing angle
+is small against the boxes, so how they lie decides it:
+
+- the plate, filleted in place and turned in its own plane by steps of 15°,
+  is valid at 0, 90, 180 and 270° and refused at the other twenty;
+- in 40 random poses it is refused in all, and moved without a turn, up to 100
+  away, in none;
+- the foot is refused in 1 of 24 turns in its plane and 1 of 40 poses.
+
+The rim's tangent at the plate's corner lies along x, so in place its seam
+lies along the axes. A part turned on the table is enough to lose it.
+
+**What would close it**: the analytic pair and its carrier written in a frame
+of their own before they are boxed, as the spline's is, so that a turn of the
+pair moves the reading by its rounding alone.
