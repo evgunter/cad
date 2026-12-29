@@ -69,6 +69,11 @@ geom_core::decisions! {
         LoopHeight,
         /// A loop crosses the meridian, asked of both sides together.
         LoopCrosses,
+        /// Which side an end of an edge's region is on.
+        EdgeEnd,
+        /// An edge of the face stands clear of the cut, asked of every side
+        /// together.
+        EdgeClear,
     }
 }
 
@@ -84,7 +89,9 @@ impl crate::boolean::refusal_routes::OneQuestion for InteriorCutRead {
             | Self::LoopHalf
             | Self::LoopSide
             | Self::LoopHeight
-            | Self::LoopCrosses => BooleanDecision::Sphere(SphereQuestion::CutIn),
+            | Self::LoopCrosses
+            | Self::EdgeEnd
+            | Self::EdgeClear => BooleanDecision::Sphere(SphereQuestion::CutIn),
         }
     }
 }
@@ -346,9 +353,8 @@ fn meridian_turns<T: Real>() -> [T; 9] {
 ///
 /// Where a cut's piece parts a face bounded by section curves alone, the
 /// closing decides which part keeps the outline itself
-/// ([`super::super::slit::close_cuts`]): where it cannot, the re-entry
-/// answers [`BooleanError::CutOutlineUndecided`] and the op goes on
-/// uncut ([`super::boolean_pipeline`]'s crossings path).
+/// ([`super::super::slit::close_cuts`]): where it cannot, the op refuses
+/// with [`BooleanError::CutOutlineUndecided`].
 ///
 /// The meridians read the operands and the first pass, the same in
 /// either operand order.
@@ -725,6 +731,44 @@ pub(super) fn height_against_tube<T: Decide>(
     })
 }
 
+/// **Whether an edge stands clear of a cut's half-meridian**, by the
+/// region it can occupy (`cover`, [`crate::cover::edge_cover_linked`]): the
+/// half-meridian lies in the plane through `center` normal to `k`, on the
+/// side `h` of it points to, so an edge wholly on one side of that plane, or
+/// wholly on the far side of the axis, does not meet it.
+///
+/// It is one question ([`InteriorCutRead::EdgeClear`]): which of the three
+/// readings shows it is on no record, and nothing goes on from it.
+///
+/// # Errors
+///
+/// The first reading left in band, where none shows it.
+pub(super) fn clear_of_meridian<T: Decide>(
+    cover: &geom::cover::Cover<T>,
+    (center, h, k): (Point3<T>, Vec3<T>, Vec3<T>),
+    band: Band,
+) -> Result<bool, Undecided> {
+    use geom_core::ladder::{Answering, Rung, climb};
+    let (low, high) = cover.range_along(center, k);
+    let (_, toward) = cover.range_along(center, h);
+    let readings = [
+        (low, Sign::Positive),
+        (high, Sign::Negative),
+        (toward, Sign::Negative),
+    ];
+    let end = |end: T| decide(InteriorCutRead::EdgeEnd, Margin::of(end), band);
+    asked_bare(InteriorCutRead::EdgeClear, || {
+        // any-climb: pin — a_region_in_band_of_the_plane_is_clear_by_the_half
+        climb(Answering::Any, readings, |(at, side)| match end(at) {
+            Ok(read) if read == side => Rung::Answers(()),
+            Ok(_) => Rung::Passes,
+            Err(diag) => Rung::InBand(diag),
+        })
+        .into_reading()
+        .map(|clear| clear.is_some())
+    })
+}
+
 /// **Whether some piece of a tube lies wholly on `side`**, its extent read
 /// by `read`: a search over the pieces through the ladder
 /// ([`geom_core::ladder::climb`]), a piece that `read` does not decide
@@ -750,6 +794,44 @@ fn some_piece_wholly(
     climb(Answering::Any, pieces, piece)
         .into_reading()
         .map(|answer| answer.is_some())
+}
+
+#[cfg(test)]
+mod clear_edge_rows {
+    #![allow(clippy::unwrap_used)]
+    use super::clear_of_meridian;
+    use geom_core::{Band, Point3, Tol, Vec3};
+
+    /// Whether the segment from `a` to `b` is clear of the half-meridian about
+    /// `y` on `x`'s side.
+    fn clear(a: [f64; 3], b: [f64; 3]) -> bool {
+        let at = |[x, y, z]: [f64; 3]| Point3::new(x, y, z);
+        let cover = geom::cover::Cover::segment(at(a), at(b)).unwrap();
+        let frame = (Point3::origin(), Vec3::unit_x(), Vec3::unit_z());
+        clear_of_meridian(&cover, frame, Band::linear(Tol::witness()).unwrap()) == Ok(true)
+    }
+
+    /// **An edge is clear of a cut's half-meridian on one side of its plane, or
+    /// past the axis**, and not where it only misses it between its ends or
+    /// stands in band of it.
+    #[test]
+    fn an_edge_is_clear_beside_the_plane_or_past_the_axis() {
+        assert!(clear([0.5, 0.0, 0.1], [0.7, 0.3, 0.4]), "one side");
+        assert!(clear([0.5, 0.0, -0.1], [-0.7, 0.3, -0.4]), "the other");
+        assert!(clear([-0.5, 0.0, -0.1], [-0.7, 0.3, 0.4]), "past the axis");
+        assert!(!clear([0.5, 0.0, -0.1], [0.7, 0.3, 0.4]), "across it");
+        assert!(!clear([0.5, 0.0, 0.0], [0.7, 0.3, 0.4]), "touching it");
+    }
+
+    /// **A region in band of the meridian's plane is clear by the half it lies
+    /// on.** *Breaks if* the search stops at its first undecided reading.
+    #[test]
+    fn a_region_in_band_of_the_plane_is_clear_by_the_half() {
+        let band = Band::linear(Tol::witness()).unwrap();
+        let hair = (band.zero() * band.escalate()).sqrt();
+        assert!(clear([-0.5, 0.0, hair], [-0.7, 0.3, 0.4]));
+        assert!(!clear([0.5, 0.0, hair], [0.7, 0.3, 0.4]));
+    }
 }
 
 #[cfg(test)]
