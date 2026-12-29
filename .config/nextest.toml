@@ -282,10 +282,10 @@ failure-output = "immediate-final"
 #   0.37 s  editor-core::all a_kept_edge_laid_along_its_face_is_read_over_a_box::a_wedge_sliding_along_another_on_a_slabs_top_certifies_whole
 #   0.33 s  editor-core::all a_kept_edge_laid_along_its_face_is_read_over_a_box::a_wedge_past_a_gap_certifies_whole_as_it_leaves_the_line
 # Names read in two orders and over a box (this box, alone):
-#   1.08 s  editor-core::all two_equal_rods_that_cross_square_name_where_they_touch::a_rod_that_was_cut_or_united_names_where_it_touches
-#   EDITS s  editor-core::all two_equal_rods_that_cross_square_name_where_they_touch::an_edit_never_moves_a_name_to_the_other_point
+#   1.06 s  editor-core::all two_equal_rods_that_cross_square_name_where_they_touch::a_rod_that_was_cut_or_united_names_where_it_touches
+#   12.9 s  editor-core::all two_equal_rods_that_cross_square_name_where_they_touch::an_edit_never_moves_a_name_to_the_other_point
 #   1.00 s  editor-core::all two_equal_rods_that_cross_square_name_where_they_touch::each_point_where_the_rods_touch_has_a_name_in_both_orders
-#   0.68 s  editor-core::all two_equal_rods_that_cross_square_name_where_they_touch::two_points_that_no_edge_tells_apart_are_one_tied_name
+#   0.69 s  editor-core::all two_equal_rods_that_cross_square_name_where_they_touch::two_points_that_no_edge_tells_apart_are_one_tied_name
 #   1.91 s  editor-core::all two_walls_of_one_tool_that_meet_are_named_as_a_seam::a_crest_keeps_its_names_and_its_record_as_the_wedges_grow
 #   0.30 s  editor-core::all two_walls_of_one_tool_that_meet_are_named_as_a_seam::a_crest_that_leaves_the_slab_ends_at_a_crossing_of_both_edges
 #   0.28 s  editor-core::all two_walls_of_one_tool_that_meet_are_named_as_a_seam::a_member_whose_corner_is_a_set_is_joined_by_name
