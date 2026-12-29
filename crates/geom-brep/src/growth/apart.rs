@@ -12,9 +12,10 @@
 //! the edge and meets itself nowhere. Unfolded, it is a smooth sheet, one to
 //! one beside each station, so two stations that share a point are never close
 //! to each other. The sizes at which two do are then a closed set, which has a
-//! least, `ρ`: there two of them share a point `p`. Two sheets that crossed at `p` would cross at a size just
-//! under too, so there they touch. (On a support, `p` would be the contact
-//! of both balls, whose centres would be one.) So the two balls touch at `p`.
+//! least, `ρ`: there two of them share a point `p`. Two sheets that crossed
+//! at `p` would cross at a size just under too, so there they touch. (On a
+//! support, `p` would be the contact of both balls, whose centres would be
+//! one.) So the two balls touch at `p`.
 //! From the same side they would have one centre, which a path once round has
 //! at one station. So they stand on either side of `p`, their centres `c₁`
 //! and `c₂` are `2ρ` apart, and `u`, the way from the one to the other, points

@@ -30,8 +30,16 @@ ball that the growth itself takes there:
 
 A hole of 0.1 in a shaft of 10 or in a plate is taken to the largest ball, and
 so were all the other poses of the review's table: tees and rods beside each
-other, rings, countersinks, tapered and leaning holes. Main's
-growth, which reads no size on the way, takes the table's poses to the largest.
+other, rings, countersinks, tapered and leaning holes.
+
+Before the reading, main took the poses in the shaft and in the ball, at half
+and at nine tenths of the largest ball. In the plates it did not: it could not
+tell whether those bands fold (`Growth::fold` below nothing at its least).
+
+`by_station` chooses which range is cut by the first order, and cutting the
+wider range or trying both did no better. Not tried: with
+`|κ|² = h_b² + ((h_a − cos·h_b)/sin)²`, to keep the exact bound of the hole's
+kind for `h_b` and to read the second term alone to first order.
 
 ## Done when
 

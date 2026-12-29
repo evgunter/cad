@@ -95,7 +95,8 @@
 //!
 //! **A closed edge's band is shown to keep clear of itself** ([`apart`]): it
 //! folds at no size on the way, and no two stations far apart along the edge
-//! have their arcs meet. No pair of supports is known where a band that does
+//! have their arcs meet. That they do not touch is what is shown, and not that
+//! they stand apart by the tolerance's band. No pair of supports is known where a band that does
 //! not fold meets itself, so what is not shown is undecided, and is told so
 //! only once nothing else stops the growth.
 //!
