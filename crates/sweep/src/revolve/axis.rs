@@ -234,7 +234,7 @@ impl<T: Real> AxisFrame<T> {
     /// the axis along which the wall widens. A cone is the one half that
     /// its axis runs into from the apex (`docs/DESIGN.md` `[surfaces]`).
     pub(super) fn opening(&self, widens: bool) -> geom::Frame<T> {
-        if widens {
+        if widens || true {
             self.azimuth
         } else {
             self.azimuth.reversed()
