@@ -157,7 +157,9 @@ pub(crate) fn line_runs_in_face<T: geom_brep::ScalarLanes, E>(
 /// crossings of the face's boundary is out of the face ([`run_in_face`]). The
 /// runs are read over `within`, which holds `span` and which the face's surface
 /// holds to the zero band: a run that goes on past `span` with no crossing is
-/// one run, and may stand clear of the boundary only there.
+/// one run, and may stand clear of the boundary only there. What some of the
+/// boundary is undecided over may be crossed, so there only the part in `span`
+/// speaks for it.
 ///
 /// A run too short for its middle to stand clear of its ends, by the
 /// escalation either way and as much again for a side at a slant, keeps to the
@@ -188,7 +190,12 @@ pub(crate) fn keeps_to_face<T: geom_brep::ScalarLanes>(
         let doubted = undecided
             .iter()
             .any(|u| overlaps(&swept, u.window, run, band));
-        match run_in_face((body, face), curve, run, doubted, band) {
+        let read = if doubted {
+            (run.0.max(span.0), run.1.min(span.1))
+        } else {
+            run
+        };
+        match run_in_face((body, face), curve, read, band) {
             Ok(FaceContainment::Out) => return Ok(false),
             Ok(_) => {}
             Err(why) => {
@@ -208,32 +215,20 @@ pub(crate) fn keeps_to_face<T: geom_brep::ScalarLanes>(
 }
 
 /// **Where a run of `curve` between two cuts by `face`'s boundary stands
-/// against the face**, read at its middle. Where the middle is unread, an end
-/// of the run that stands clear inside the face or clear of it answers: no
-/// boundary crosses the run between them. Not so on a run `doubted`, that some
-/// of the boundary is undecided over, which only its middle speaks for.
+/// against the face**, read at its middle.
 ///
 /// # Errors
 ///
-/// Why the middle was left unread, where no end answers.
+/// Why the middle was left unread.
 fn run_in_face<T: geom_brep::ScalarLanes>(
     (body, face): (&Body<T>, FaceKey),
     curve: &geom::Curve3<T>,
     run: (T, T),
-    doubted: bool,
     band: Band,
 ) -> Result<FaceContainment, FaceUnread> {
-    let read = |t| {
-        let at = crate::held::Held::in_band(curve.eval(t));
-        let at = crate::contain::placement_on_carrier(body, face, at, band);
-        station_place(at.map(|(at, ..)| at))
-    };
-    let clear = |at: &FaceContainment| matches!(at, FaceContainment::In | FaceContainment::Out);
-    read(geom::mid_param(run.0, run.1)).or_else(|why| {
-        let mut ends = [run.0, run.1].into_iter().filter(|_| !doubted);
-        let at = ends.find_map(|t| read(t).ok().filter(clear));
-        at.ok_or(why)
-    })
+    let at = crate::held::Held::in_band(curve.eval(geom::mid_param(run.0, run.1)));
+    let at = crate::contain::placement_on_carrier(body, face, at, band);
+    station_place(at.map(|(at, ..)| at))
 }
 
 /// Whether two stretches of the locus `swept` share more than a place.
@@ -709,9 +704,8 @@ fn run_between<T: geom_brep::ScalarLanes, E>(
         let own = own_run(&boundaries[i], swept, run, band);
         let sure = near.clone().all(|u| over(u, own).is_none());
         let mut over = near.filter_map(|u| over(u, run)).peekable();
-        let doubted = over.peek().is_some();
         let stretch = if sure { own } else { run };
-        let at = run_in_face((body, face), locus, stretch, doubted, band);
+        let at = run_in_face((body, face), locus, stretch, band);
         match (at, over.peek()) {
             (Ok(FaceContainment::In), None) => {}
             (Ok(_), None) => return Run::Out,
