@@ -646,10 +646,10 @@ pub enum LineageRows {
     /// An edge split list ([`EdgeSplits`]): a split's (no operand), or one
     /// operand's in a Boolean, the operand naming whose clone the keys are
     /// keys of, since the two clones' keys can be equal.
-    EdgeDivisions(Option<crate::boolean::Operand>),
+    EdgeDivisions(Option<crate::Operand>),
     /// One operand's null-edge copy list in a Boolean (`NullEdgeCopies`),
     /// the operand naming the clone as above.
-    NullEdgeCopies(crate::boolean::Operand),
+    NullEdgeCopies(crate::Operand),
     /// A Boolean's cone copy list ([`ConeCopies`]): one row per copy that
     /// its zip made of a pinch vertex, or a parting of an end, one per cone.
     ConeCopies,
@@ -668,7 +668,7 @@ impl LineageRows {
     /// What one row of the list records, as a sentence names it.
     #[must_use]
     pub fn word(self) -> &'static str {
-        use crate::boolean::Operand::{A, B};
+        use crate::Operand::{A, B};
         match self {
             Self::Fusions => "vertex fusion",
             Self::Substitutions => "substitution",
@@ -1650,13 +1650,12 @@ mod tests {
     fn an_edge_division_list_refuses_an_edge_it_already_names() {
         let mut arena: SlotMap<EdgeKey, ()> = SlotMap::with_key();
         let e: Vec<EdgeKey> = (0..4).map(|_| arena.insert(())).collect();
-        let mut list =
-            EdgeSplits::new(LineageRows::EdgeDivisions(Some(crate::boolean::Operand::B)));
+        let mut list = EdgeSplits::new(LineageRows::EdgeDivisions(Some(crate::Operand::B)));
         let v = VertexKey::default();
         list.push((e[0], v, e[1])).unwrap();
         let refused = |key, defect| {
             Err(RowRefusal {
-                rows: LineageRows::EdgeDivisions(Some(crate::boolean::Operand::B)),
+                rows: LineageRows::EdgeDivisions(Some(crate::Operand::B)),
                 defect,
                 key: Cell::Edge(key),
             })
@@ -1743,7 +1742,7 @@ mod tests {
         let mut arena: SlotMap<VertexKey, ()> = SlotMap::with_key();
         let original = arena.insert(());
         let copy = arena.insert(());
-        let mut list = NullEdgeCopies::new(LineageRows::NullEdgeCopies(crate::boolean::Operand::A));
+        let mut list = NullEdgeCopies::new(LineageRows::NullEdgeCopies(crate::Operand::A));
         list.push((copy, original)).unwrap();
         arena.remove(original);
         let reused = arena.insert(());
@@ -1763,11 +1762,11 @@ mod tests {
         use crate::entity::VertexKey;
         let mut arena: SlotMap<VertexKey, ()> = SlotMap::with_key();
         let v: Vec<VertexKey> = (0..4).map(|_| arena.insert(())).collect();
-        let mut list = NullEdgeCopies::new(LineageRows::NullEdgeCopies(crate::boolean::Operand::A));
+        let mut list = NullEdgeCopies::new(LineageRows::NullEdgeCopies(crate::Operand::A));
         list.push((v[1], v[0])).unwrap();
         let refused = |key, defect| {
             Err(RowRefusal {
-                rows: LineageRows::NullEdgeCopies(crate::boolean::Operand::A),
+                rows: LineageRows::NullEdgeCopies(crate::Operand::A),
                 defect,
                 key: Cell::Vertex(key),
             })
@@ -1791,7 +1790,7 @@ mod tests {
     /// Red if a lane spells the row again, or the lift nests it.
     #[test]
     fn a_refused_row_reads_alike_in_every_lane_that_carries_it() {
-        use crate::boolean::BooleanError;
+        use crate::BooleanError;
         use crate::chord_join::JoinError;
         let f = faces(1);
         let refusal = RowRefusal {

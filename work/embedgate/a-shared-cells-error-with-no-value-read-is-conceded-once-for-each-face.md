@@ -14,7 +14,7 @@ priority: P1
 | Case | When | A body known that is certified so |
 |---|---|---|
 | `CurvedGraph` | An image on a curved edge under that edge's graph, or under a graph that runs on along a next edge. Two faces read by one of two rims that they share are in it (PR 10264) | Yes, below |
-| `Row` | A curve read by its enclosures alone, under any separator, as a cone's section by a plane near its apex, or a spline face's trim that is no coordinate line | Yes, one |
+| `Row` | A curve read by its enclosures alone, under any separator, as a cone's section by a plane where that is a parabola or a hyperbola (an ellipse has a value), or a spline face's trim that is no coordinate line | Yes, one |
 | `TorusUnderSphere` | A curve on a torus under a sphere through a shared circle | None in the fast sets |
 
 A side on a straight edge always has a value under that edge's graph, on a plane, a ruled wall or a spline.
