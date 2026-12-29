@@ -3675,3 +3675,5 @@ Since main asks an edge's rest at `f64` (PR 10220), bodies that finish on the ga
 2026-12-29 11:37Z **The census's gap closes sooner**: 494 of the unread tests were read by the merge lane (460 pass, 32 red, 2 no verdict), 140 are running there, about 740 follow the 81 on 7677920b162. `probes/landing-census/raw/check-list.py` now fails while a listed test has neither verdict nor reason. For merge 7's list: 358 slow tests of the small crates, and `profile` and `geom`.
 
 2026-12-29 11:41Z **PR 12100's slow embedding rows at 1e-9**: sweep 433 of 439, the six red on main aae50539f22 too; topo 144 of 150 so far, all green. Its compile with today's main runs now, and the merge follows topo's last six.
+
+2026-12-29 11:42Z **PR 12164's lost loft is back** on the lane's tree, at three ε: where the distance over a range doesn't decide, each coordinate's difference may be proved zero by the algebra, never read as within the band. Not pushed yet. sweep's slow run at 2,273 of 2,844, no further loss.
