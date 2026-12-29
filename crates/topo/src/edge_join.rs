@@ -2123,7 +2123,7 @@ fn joined_spec<T: geom_brep::ScalarLanes>(
         // again over the joined span: what it stores is the rule's,
         // whichever of the two descriptions the pieces held.
         geom_brep::EdgeDescription::TangentIntersection { pair, .. }
-        | geom_brep::EdgeDescription::OnPair { pair } => Body::reask_on(
+        | geom_brep::EdgeDescription::OnPair { pair } => Body::reask_rest_on(
             &crate::wedge_reach::FacePoints::of(body),
             *pair,
             crate::edge_faces(body, join.kept),

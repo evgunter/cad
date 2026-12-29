@@ -4271,7 +4271,7 @@ fn re_anchored<T: geom_brep::ScalarLanes>(
         kept_before
     };
     if let geom_brep::EdgeDescriptionSpec::OnPair { pair, declared } = kept.description {
-        kept.description = Body::reask_on(
+        kept.description = Body::reask_rest_on(
             &crate::wedge_reach::FacePoints::of(body),
             pair,
             crate::edge_faces(body, edge),

@@ -236,7 +236,7 @@ impl<T: Decide> Body<T> {
                 (pair, witness)
             }
             geom_brep::EdgeDescriptionSpec::OnPair { pair, declared } => {
-                let description = Self::reask_on(
+                let description = Self::reask_rest_on(
                     points,
                     pair,
                     crate::edge_faces(body, edge),
