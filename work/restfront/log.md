@@ -979,3 +979,26 @@ PR 10099 is closed once `restfront/shorter-run` has a PR; its thread says so.
 - 2026-12-29 05:45Z — **SECTARMS closed the P0** `a-ring-that-crosses-its-outer-loop-on-a-spline-side-passes-tier-3` with PR 11567.
 - 2026-12-29 05:45Z — **For lanes here:** without `CARGO_INCREMENTAL=0` one target directory grew to 37 GB, 33 of them the incremental cache, and left the disk 5 GB.
 - 2026-12-29 10:20Z — **The nightly on `ea04d42367a`, the first with PR 10868's full slow set.** One red is ours: `tier_3_answers_a_spheroids_body_as_its_spheres`, since `wall_row` has no arm for a spheroid (GREEN's row `main-red-a-spheroid-lanterns-edge-does-not-certify`). **Letter E, tier single**, a small arm of an existing rule: branch `restfront/spheroid-row`. Twelve more reds that could be ours run on both sides of the merge (`restfront/open-edge-nightly-{before,after}-{default,least}`).
+
+## 2026-12-29 14:20Z — three PRs in hand; what the nightly after PR 10868 says
+
+- **PR 12206** (a spheroid's rows; closes GREEN's lantern red, which was
+  ours from PR 10868): single review in, sound, fixes going in. No body
+  or digest moves.
+- **PR 11603** (edges of a face meet at vertices, off a plane): round 2
+  asks that whole edges be asked first whether they are apart, and parts
+  only where that says no. Main with SECTARMS' PR 11567 is merged on
+  `restfront/curved-loops-merged`. The same reviewer reads the fix and
+  the merge last.
+- **PR 12084** (an edge is read over its shorter face's run): an analytic
+  edge that no reading decides stays unmarked, as on main. Refusing it
+  turned 17 slow rows red on sound bodies. From here its readers change
+  only for bodies that finish on main. It conflicts with main, and the
+  lane merges main before its reruns.
+- **The nightly on ea04d42367a**: of the reds that were new that night,
+  these were already red on the commit before our merge, at 1e-9 and at
+  the finest ε: section edge imports, the question's refinement on a
+  large body, the lens-rest sliver, the screw cylinder and thread, the
+  rim near a node. "A plane cuts a wall at any height" was red before at
+  the finest ε and green at 1e-9. The runs on the merge itself are
+  pending (52497735661, 52497739678).
