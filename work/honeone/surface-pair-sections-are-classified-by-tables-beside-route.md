@@ -82,10 +82,9 @@ Files: `offset_derive.rs` and `replace_face.rs` in `crates/topo/src`.
 same slot, renames its march, and rewrites `pair_over_its_span` to mint the
 conic's arc between the edge's ends.
 
-**A pair is two surface records, and one plane can be two of them.** Where the
-notch is cut first and the flat after, the split mints a record for each piece
-of the flat, so the edges on the two pieces are on two pairs, and a slot held by
-record chooses twice. The poses above cut the flat first.
+**One plane can be two surface records**, and a slot held by record then chooses
+twice: `a-pair-is-held-by-surface-record-and-a-split-gives-one-plane-a-record-for-each-piece`.
+The poses above cut the flat before the notch, which gives it one.
 
 **Start with the red test** on `honeone/offset-two-choices-red`, which goes in
 with the cure.

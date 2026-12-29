@@ -65,3 +65,6 @@ at ε = 1e-9. On that grid 48 poses built with two choices, and build with one.
 On one side of the apex the hull stands as near it as the nearest edge and
 reaches as far as the farthest, so it asks for no more than the more demanding
 of the edges did.
+
+**What is left** is a plane that is two records:
+`a-pair-is-held-by-surface-record-and-a-split-gives-one-plane-a-record-for-each-piece`.

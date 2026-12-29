@@ -35,6 +35,7 @@ own rows; PREDTAIL's follow it.
 | P1 | `coaxiality-of-two-revolution-carriers-is-tested-five-ways` | M | Coaxiality of two revolution carriers is tested five ways, and glue's coaxial rows skip every pair but cylinder-sphere silently |
 | P1 | `point-to-carrier-distance-is-spelled-seven-times` | H | A point's distance to a carrier is spelled seven times over different kind subsets, and the on-carrier decision reads it exact in one door and linearized in another |
 | P1 | `surface-pair-sections-are-classified-by-tables-beside-route` | H | An offset chooses what two surfaces meet in once for each edge, so two edges on one pair can take different curves |
+| P2 | `a-pair-is-held-by-surface-record-and-a-split-gives-one-plane-a-record-for-each-piece` | M | An offset holds a pair's one section by surface record, and one plane can be two records |
 | P2 | `a-plane-near-a-cones-apex-refuses-where-only-the-formula-is-open` | H | A plane near a cone's apex, or nearly parallel to its side, refuses in the band where only the curve's formula is open |
 
 ## From PREDTAIL (merged 2026-11-02)
