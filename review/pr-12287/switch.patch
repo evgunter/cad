@@ -1,0 +1,51 @@
+diff --git a/crates/topo/src/boolean/ops.rs b/crates/topo/src/boolean/ops.rs
+index be05ee5c30..2b1e92daf1 100644
+--- a/crates/topo/src/boolean/ops.rs
++++ b/crates/topo/src/boolean/ops.rs
+@@ -2167,7 +2167,15 @@ fn name_parted(
+ /// [`BooleanNaming::restood`] of the partings' `stood`, each vertex made with
+ /// the dead vertices it stands for.
+ fn restood_rows(stood: Vec<(VertexKey, Vec<VertexKey>)>) -> BTreeMap<VertexKey, Vec<VertexKey>> {
+-    stood.into_iter().collect()
++    if std::env::var_os("RV_OFF").is_some() {
++        return BTreeMap::new();
++    }
++    let n = stood.len();
++    let made: BTreeMap<_, _> = stood.into_iter().collect();
++    if made.len() != n {
++        println!("RSTD twice {n} {}", made.len());
++    }
++    made
+ }
+ 
+ /// The faces the partings divided off, for the reading of what each holds.
+diff --git a/crates/topo/src/boolean/slit.rs b/crates/topo/src/boolean/slit.rs
+index 830cd6618c..8e73db1a9e 100644
+--- a/crates/topo/src/boolean/slit.rs
++++ b/crates/topo/src/boolean/slit.rs
+@@ -4306,13 +4306,24 @@ fn stood_at<T: geom::StoresFoot>(
+             .filter(|&k| ordered[k].named.contains(&named))
+             .collect();
+         if at.len() != of.len() || at.iter().any(|&k| ordered[k].named.len() != 1) {
++            println!("RSTD unsaid: {} crossings, {} contacts", at.len(), of.len());
+             continue;
+         }
+         let of = match in_order(along, of, points, band) {
+             Some(of) => of,
+-            None => continue,
++            None => {
++                println!("RSTD unsaid: no order");
++                continue;
++            }
+         };
++        println!("RSTD said {} {}", at.len(), if matches!(along.carrier(), geom::Curve3::Line(_)) { "line" } else { "curve" });
+         for (k, one) in at.into_iter().zip(of) {
++            for v in one.iter().flat_map(|(_, s)| s) {
++                if let Some(p) = points.get(v) {
++                    let far = (*p - ordered[k].point).norm();
++                    println!("RSTD off {far:?}");
++                }
++            }
+             out[k] = Some(one);
+         }
+     }
