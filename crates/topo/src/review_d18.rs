@@ -3621,7 +3621,7 @@ fn read_every_key(body: &Body<f64>, capture: &PanicCapture) -> Exposure {
     let sound = crate::test_support_fixtures::geometric_cube::<f64>(Tol::witness()).body;
     let sound_face = sound.faces().next().map(|(k, _)| k).unwrap();
     for (face, data) in body.faces() {
-        use crate::boolean::{
+        use crate::carrier_pair::{
             PairUnread, carrier_pair_decided, carrier_pair_relation, flush_pair_relation,
         };
         use crate::face_normal::face_carrier_desc;
@@ -3761,21 +3761,36 @@ fn read_every_key(body: &Body<f64>, capture: &PanicCapture) -> Exposure {
         Vec3::unit_z(),
         Tol::witness(),
     );
-    let sides: slotmap::SecondaryMap<crate::entity::VertexKey, crate::splitting::PlaneSide> = body
+    let sides: slotmap::SecondaryMap<crate::entity::VertexKey, crate::PlaneSide> = body
         .vertices()
-        .map(|(v, _)| (v, crate::splitting::PlaneSide::Above))
+        .map(|(v, _)| (v, crate::PlaneSide::Above))
         .collect();
     for (vertex, _) in body.vertices() {
         judge_read(capture, &mut census, "classify_neighborhood", || {
-            use crate::splitting::SplitReduceError as E;
-            match crate::splitting::classify_neighborhood(body, &plane, &sides, vertex, band) {
+            use crate::SplitReduceError as E;
+            match crate::classify_neighborhood(body, &plane, &sides, vertex, band) {
                 Err(e @ (E::StaleVertex { .. } | E::UnrecordedSide { .. })) => Err(e.to_string()),
                 answer => Ok(answer.is_ok()),
             }
         });
     }
+    // The split takes a finished body and reads its cells alone, so the torn
+    // one stands in a finished one's place.
+    thread_local! {
+        static FINISHED: crate::AtRestBody<f64> = crate::test_support::finished(
+            "a brick",
+            crate::test_support_fixtures::brick::<f64>(
+                (0.0, 1.0),
+                (0.0, 1.0),
+                (0.0, 1.0),
+                Tol::witness(),
+            ),
+            Tol::witness(),
+        );
+    }
+    let torn = FINISHED.with(|b| crate::validate::unconfirmed::torn(b, body.clone()));
     judge_read(capture, &mut census, "split_reduce", || {
-        Ok(crate::splitting::reduce(body, &plane, Tol::witness()).is_ok())
+        Ok(crate::split_reduce(&torn, &plane, Tol::witness()).is_ok())
     });
     census
 }
@@ -4090,8 +4105,8 @@ fn a_claimant_its_loops_walk_skips_fails_the_split_on_its_premise() {
 /// record would panic instead.
 #[test]
 fn a_callers_key_that_does_not_resolve_answers_typed() {
+    use crate::SplitReduceError;
     use crate::contain::ContainError;
-    use crate::splitting::SplitReduceError;
     use geom_core::{Band, Vec3};
     let band = Band::linear(Tol::witness()).unwrap();
     let mut body = crate::test_support_fixtures::geometric_cube::<f64>(Tol::witness()).body;
@@ -4121,11 +4136,11 @@ fn a_callers_key_that_does_not_resolve_answers_typed() {
         Vec3::unit_z(),
         Tol::witness(),
     );
-    let sides: slotmap::SecondaryMap<crate::entity::VertexKey, crate::splitting::PlaneSide> = body
+    let sides: slotmap::SecondaryMap<crate::entity::VertexKey, crate::PlaneSide> = body
         .vertices()
-        .map(|(v, _)| (v, crate::splitting::PlaneSide::Above))
+        .map(|(v, _)| (v, crate::PlaneSide::Above))
         .collect();
-    let got = crate::splitting::classify_neighborhood(&body, &plane, &sides, vertex, band);
+    let got = crate::classify_neighborhood(&body, &plane, &sides, vertex, band);
     assert!(
         matches!(got, Err(SplitReduceError::StaleVertex { vertex: v }) if v == vertex),
         "classify_neighborhood: {got:?}"

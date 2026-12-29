@@ -22,3 +22,14 @@ labels typed to imitate names that the viewer makes up.
 
 **What would close it.** A last mark for names that still read alike once
 all are told further, as the number is for those told by their body.
+
+## Read 2026-12-26 (nothing run)
+
+Still so. In `SpaceIndex::of` (`crates/editor-core/src/space_index.rs`) the
+loop's only change is under `if !of.told && read[reads] > 1`, so two spaces
+that are both told and read alike leave `more` false and it returns.
+`number` does number told spaces, but groups them by the pair of their own
+name's `key` and what the reader says without that name, so two with
+different own names whose whole readings agree fall in different groups.
+The missing step is a check on the whole reading (`reads`, already worked
+out in the loop) among the told ones.

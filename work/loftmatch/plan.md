@@ -5,8 +5,8 @@ should a profile that is part straight and part curved.
 
 ## Order
 
-Units 1, 2, 3 and 5 are on main (PRs 10667, 10694, 10577 with 10979, and
-11021). 4 is PR 10888, at its two reviews.
+All five are on main (PRs 10667, 10694, 10577 with 10979, 10888 and 11021).
+What is left at P1 is `tier-3-passes-a-fold-once-its-edge-is-cut-there`.
 
 1. `a-loft-between-a-rectangle-and-a-circle-refuses` (P0, H). The match
    as a required field, with `in_order` and `struts`.
@@ -20,9 +20,6 @@ Units 1, 2, 3 and 5 are on main (PRs 10667, 10694, 10577 with 10979, and
    and `struts` both make twisted walls, so the answer binds 1's bodies.
 5. `the-loft-tool-has-no-row-for-the-match` (closed). The viewer's row,
    after 1.
-
-`a-square-wire-spring-whose-wire-keeps-a-face-to-its-axis-cannot-be-written`
-waits on NEWVERBS's helix sweep (PR 10203 settled its design).
 
 No cut is relayed between sections any more. Whether two sides are
 parallel under the band is `wrap`'s to decide.

@@ -41,3 +41,16 @@ section, and a `FocalSection` image for `|e| ≥ 1` (the azimuth's form
 changes at `e = 1`: the true anomaly is bounded by the asymptotes).
 Rows for the image's box and rate at both scalars, as `rate_rows` has
 for the ellipse.
+
+## Read 2026-12-26 (nothing run)
+
+Still so on current main. `derive_class_zero`'s cone arm in
+`crates/geom-brep/src/pcurve_cache.rs` still says "this arm takes only a
+`Curve3::Ellipse` (`|e| < 1`)", and `crates/geom/src/curves.rs` names no
+hyperbola or parabola.
+
+One cost the list above leaves out: the arm's own numbers assume an ellipse. It
+reads the axis ratio as `√(1 − ecc²)`, forms `beta = ecc / (1 + ratio)`, and
+weighs its two readings of `ecc` by `(1 − rise²)³`. At `|e| ≥ 1` the root is not
+real and the weight is zero or negative, so a hyperbola needs its own
+derivation there, not only a wider match on the carrier.

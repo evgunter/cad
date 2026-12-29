@@ -55,3 +55,15 @@ its own chart through the loop, and the pieces are glued in the output.
 - The hold-back is removed: `Body::held_cap` and its unit test, the *Not
   yet* in `crates/topo/README.md`, and the four pieces that the door test
   expects. The first cut then gives one face and a cap at every seam.
+
+## Read 2026-12-26 (nothing run)
+
+What the sphere's cut-in would need to serve a torus, in
+`topo/src/boolean/ops.rs`: the item is `SphereCutIn` (a centre and a radius),
+and `apply_cut_ins` refuses a face not on a sphere ("cut-in: the face is not
+on a sphere"). The crossings path tries it only for a loop the guard proves
+on a sphere face, and otherwise raises `guard_refusal`. So a torus face has no
+cut-in today. What follows the cut (`reenter_cut_in`, one re-entry under
+`Pass::CutIn`) names no surface kind in the part I read, so the likely new
+part is a chart cut for the torus. Not read: `interior_cuts`, which chooses
+the cuts.

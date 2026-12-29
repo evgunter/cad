@@ -66,11 +66,7 @@ fn wall(which: usize) -> NurbsSurface<f64> {
 /// [`wall`] raised by `p`, whole or at its one highest corner.
 fn moved<S: Decide<Value = S>>((which, whole): (usize, bool), p: S) -> NurbsSurface<S> {
     let still = wall(which);
-    let highest = still
-        .control_points()
-        .iter()
-        .map(|c| c.z)
-        .fold(LEVEL, f64::max);
+    let highest = still.control().iter().map(|c| c.z).fold(LEVEL, f64::max);
     let from = if whole { LEVEL } else { highest };
     still.fixture_at(|x: f64| {
         if x >= from {
@@ -266,7 +262,7 @@ fn a_ball_whose_walk_stops_within_the_box_holds_its_members() {
             let half = draw.pick(&[0.6, 10.0, 1e3, 1e4]) * tol.eps();
             let grows = f64::from(u8::from(n % 2 == 1));
             let by = (2.0 * share(&mut draw) - 1.0) * half;
-            let r = 2.0 * cell.size().most - past + by;
+            let r = 2.0 * cell.extent() - past + by;
             let (u, v) = cell.rect.centre();
             let s = wall(moves.0).eval(u, v);
             let way = [(); 3].map(|()| 2.0 * share(&mut draw) - 1.0);
@@ -283,7 +279,8 @@ fn a_ball_whose_walk_stops_within_the_box_holds_its_members() {
                         moves,
                         p,
                         q,
-                        Interval::from_f64(r) + Interval::from_f64(grows) * p,
+                        <Interval as geom_core::Real>::from_f64(r)
+                            + <Interval as geom_core::Real>::from_f64(grows) * p,
                     )
                 },
                 member,
@@ -339,8 +336,8 @@ fn a_wall_is_read_over_a_box() {
 }
 
 /// **At a point scalar a cell's size is its value's, to the bit**
-/// ([`Patch::size`]): the diagonal of its control points' box, at `f64` and at a dual's value view, for cells quartered down
-/// six levels.
+/// ([`Patch::extent`]): the diagonal of its control points' box, at `f64` and at
+/// a dual's value view, for cells quartered down six levels.
 #[test]
 fn a_cells_size_at_a_point_scalar_is_its_values() {
     use geom_core::Dual64;
@@ -361,11 +358,9 @@ fn a_cells_size_at_a_point_scalar_is_its_values() {
         let mut viewed = bezier_cells(&dual.value_view()).unwrap();
         for depth in 0..6 {
             for (a, b) in plain.iter().zip(&viewed) {
-                let (a, b, own) = (a.size(), b.size(), diagonal(a));
+                let (a, b, own) = (a.extent(), b.extent(), diagonal(a));
                 for size in [a, b] {
-                    let what = format!("wall {which} depth {depth}");
-                    assert_eq!(size.most.to_bits(), own.to_bits(), "{what}");
-                    assert_eq!(size.least.to_bits(), own.to_bits(), "{what}");
+                    assert_eq!(size.to_bits(), own.to_bits(), "wall {which} depth {depth}");
                 }
             }
             plain = plain.iter().map(|c| c.quartered().1.0).collect();
@@ -374,11 +369,11 @@ fn a_cells_size_at_a_point_scalar_is_its_values() {
     }
 }
 
-/// **Over a box a cell's size holds every member's** ([`Patch::size`]), its
-/// greatest and its least: for cells quartered down eight levels, of walls that
+/// **Over a box a cell's size is no greater than any member's**
+/// ([`Patch::extent`]), rounding and all: for cells quartered down eight levels, of walls that
 /// move by up to a tenth.
 #[test]
-fn a_cells_size_over_a_box_holds_its_members() {
+fn a_cells_size_over_a_box_is_under_its_members() {
     let mut draw = Draw(0x10f7_0004);
     for moves in MOVES {
         for half in [1e-9, 1e-6, 1e-3, 0.1] {
@@ -388,13 +383,11 @@ fn a_cells_size_over_a_box_holds_its_members() {
             let at = [-half, -0.37 * half, 0.0, half];
             let mut ones = at.map(|p| first(bezier_cells(&moved(moves, p))));
             for depth in 0..8 {
-                let size = wide.size();
+                let size = wide.extent();
                 for (one, p) in ones.iter().zip(at) {
-                    let own = one.size().most;
-                    // Each diagonal is rounded.
-                    let slack = 4.0 * f64::EPSILON * own;
+                    let own = one.extent();
                     assert!(
-                        size.least <= own && own <= size.most + slack,
+                        size <= own,
                         "{moves:?} ±{half:e} depth {depth}: {own:e} at {p:e}, {size:?}"
                     );
                 }

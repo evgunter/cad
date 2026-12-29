@@ -260,27 +260,49 @@ fn hollow_volume(Cavity { r0, r1, h, t, .. }: Cavity) -> f64 {
 
 /// **A frustum much wider at its base than at its top hollows**, at its
 /// volume: its cavity's caps cut the cone in long hyperbolas, each an edge
-/// whose curve has no knot inside it, which a finished body asks of every
-/// edge. Red where a long hyperbola is built of more than one span: the
-/// finish then refuses the hollow as a kernel defect.
+/// whose curve is smooth inside it by its knots, every one of them simple,
+/// which a finished body asks of every edge. Red where a long hyperbola's
+/// spans meet at a double knot: the finish then refuses the hollow as a
+/// kernel defect. Red at the last five where a long hyperbola is one span:
+/// the shell sizes each piece of an arc by the whole arc's speed, which on
+/// one span outruns its split budget, and refuses `OffsetsCross`.
 ///
 /// At `f64` alone: at `Interval` the cavity is not built ([`caps_hold`]).
 #[test]
 fn a_frustum_much_wider_at_its_base_hollows() {
-    for (r1, t) in [(0.15, 0.02), (0.02, 0.004)] {
-        let c = Cavity { r1, t, ..FRUSTUM };
-        let what = format!("top radius {r1}, {t} thick");
+    for (r1, h, t) in [
+        (0.15, 2.0, 0.02),
+        (0.02, 2.0, 0.004),
+        (1.0 / 300.0, 2.0, 0.02 / 300.0),
+        (1.0 / 300.0, 2.0, 0.2 / 300.0),
+        (1.0 / 300.0, 2.0, 0.4 / 300.0),
+        (1.0 / 172.0, 2.9, 0.1 / 172.0),
+        (1.0 / 542.0, 2.0, 0.1 / 542.0),
+    ] {
+        let c = Cavity {
+            r1,
+            h,
+            t,
+            ..FRUSTUM
+        };
+        let what = format!("top radius {r1}, {h} high, {t} thick");
         let body = c.hollow::<f64>();
-        let inside: Vec<usize> = body
+        let most: Vec<usize> = body
             .edges()
             .filter_map(
                 |(_, e)| match body.get_curve_geom(e.curve)?.certified()?.carrier() {
-                    geom::Curve3::Nurbs(n) => Some(n.knot_values().breakpoints().count() - 2),
+                    geom::Curve3::Nurbs(n) => {
+                        let runs: Vec<usize> = n.knot_values().runs().map(|r| r.1).collect();
+                        runs[1..runs.len() - 1].iter().max().copied().or(Some(0))
+                    }
                     _ => None,
                 },
             )
             .collect();
-        assert_eq!(inside, [0, 0], "{what}: two hyperbolas, no knot inside");
+        assert!(
+            most.len() == 2 && most.iter().all(|&m| m <= 1),
+            "{what}: two hyperbolas, each knot inside simple: {most:?}"
+        );
         let read = topo::test_support::pinned_volume(&what, &body, tol());
         let stated = topo::test_support::pinned_len(tol()) * read.surface_area;
         assert!(read.volume_pad <= stated, "{what}: ± {:e}", read.volume_pad);

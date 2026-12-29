@@ -48,3 +48,14 @@ question had no more meaning then.
 `contain::curved_face_placement` keeps its band: `cell_region::placement_band`
 hands it one finer than the run's, taken from the certified errors of the
 face's own edges, at which the premise holds.
+
+## Read 2026-12-26 (nothing run)
+
+Production callers of the doors, by reading: in `topo`, `draft.rs`,
+`separation.rs`, `census.rs`, `stands.rs`, `boolean/shell_witness.rs`; in
+`sweep`, `blend/surgery.rs`, `blend/reach.rs` and `blend/reach/beside.rs`. The
+doors are `pub` (`topo/src/lib.rs`), and many suites in `topo`, `sweep` and
+`editor-core` name them, so most of the edit is in tests.
+`region.rs`'s doc on `past_twice_the_band` cites this row by path, and has to be
+re-worded with the fix. Not fixed on this tree: the three doors still take
+`band` and `tol`.

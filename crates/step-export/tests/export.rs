@@ -473,6 +473,28 @@ fn empty_body_refuses_typed() {
     }
 }
 
+/// **A refusal a caller can reach says what to do**, at the door that
+/// reports it; its `Display` is the payload alone.
+#[test]
+fn a_reachable_refusal_says_what_to_do() {
+    for refusal in [
+        StepExportError::NothingToExport,
+        StepExportError::UnsupportedSurface {
+            face: topo::FaceKey::default(),
+            kind: "approx",
+        },
+        StepExportError::UnsupportedCurve {
+            edge: topo::EdgeKey::default(),
+            kind: "spiric: export tolerance not met",
+        },
+    ] {
+        let text = refusal.render(geom_brep::recourse::Reading::AtRest);
+        assert!(text.contains(". Recourse: "), "{text}");
+        assert!(text.starts_with(&refusal.to_string()), "{text}");
+        assert!(!refusal.to_string().contains("Recourse"), "{refusal}");
+    }
+}
+
 /// mvfs's skeletal body — one face bounded by an empty loop, its
 /// surface still pending — is legal only
 /// mid-construction, so the at-rest gate refuses it and the writer

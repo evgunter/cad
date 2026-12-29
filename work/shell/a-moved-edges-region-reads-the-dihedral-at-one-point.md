@@ -16,7 +16,16 @@ Filed by SHELL's moved-region unit (`the-offset-lane-asks-the-section-value-over
 
 **The cylinder's residual under-reads the move.** `r` is the implicit residual at the old edge's middle (`geom_brep::implicit_residual`): `(ρ² − R²) / 2R` for a cylinder of radius `R`, at the point's axial distance `ρ`. A cylinder of radius `R` grown by `d`, read at its old wall `ρ = R`, gives `|r| = d(2R + d) / 2(R + d)`. That is `d` to first order for `d ≪ R`, and it tends to `d / 2` for `d ≫ R`. A large move off a thin cylinder is therefore read as about half itself, and its ball is short of the moved edge by about that much. A residual that reads the distance to the surface, not the implicit value, closes this.
 
-**This costs hit rate, not soundness.** `replace_face::inside_its_reading` holds every derived section's edge, once its ends are read, inside the ball its poses were read across (`offset_moved_edge_in_region`). An under-sized ball therefore refuses (`ReplaceFaceError::MovedEdgeOffRegion`) or escalates; it never answers.
+**This costs hit rate, not soundness.** `replace_face::inside_its_reading` holds every derived section's edge, once its ends are read, inside the ball its poses were read across (`offset_moved_edge_in_region`). An under-sized ball therefore refuses (`ReplaceFaceError::MovedEdgeOffRegion`, or `MovedCornersPass` where it cuts a loop open, below) or escalates; it never answers.
+
+**A corner past the ball is served.** Where a corner of the moved edge lands
+outside the ball, the section is read again over one that holds both corners
+(`replace_face::past_its_reading`), so a loop's tip that outruns its middle
+builds. An edge that bows out of the ball between two corners inside it is read
+again over one that holds the edge (`replace_face::over_a_wider_ball`). What is
+left is a pair with no root to place a corner by before the section is read, the
+cost of the second reading, and a loop that a ball cuts open
+(`work/shell/a-moved-loop-that-its-ball-cut-open-refuses-as-if-its-corners-passed.md`).
 
 ## Done when
 

@@ -26,3 +26,10 @@ Draw a faint copy of the committed shape behind a refused or unfinished edit, so
 Open for the lane to decide and say: whether the ghost also shows behind a whole, valid edit (Ev's words name refused and unfinished ones), and whether it is drawn at all while nothing replaces it (a refusal at step 1).
 
 Row that holds the current behaviour: `pane::viewport::tests::a_refused_edit_hides_the_committed_profile_with_or_without_a_prefix`. A ghost lane leaves that row's assertions about the committed and preview lanes true; it adds a lane beside them.
+
+## Read 2026-12-26 (nothing run)
+
+- Which edits hide the committed shape today: `Drafts::edited_in_place` (`crates/viewer/src/drafts.rs`) answers the node when a preview exists and the draft differs from its base, has a blank row, or its run has not landed. It does not read whether the preview is `Ok` or refused, so a whole, valid edit hides the shape too. A ghost shown only for refused or unfinished edits needs that second reading; it cannot reuse this answer alone.
+- `push_committed` (`pane/viewport.rs`) now passes `display.previewed_node()` as the `except` of `sketch::committed` (`sketch.rs`), not `edited_in_place` directly.
+- `sketch::committed` has no way to ask for one node: with `except: None` it returns every outline in `drawn`. Each `CommittedOutline` carries its `node`, so the ghost can be filtered out of that, one per shown copy.
+- The ghost should be drawn through `DisplayView::outline` as `push_committed` does. That applies the space's display frame and answers a hidden profile with `None`.

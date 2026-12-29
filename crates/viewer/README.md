@@ -208,8 +208,19 @@ number that would cover a label is left out, but the lit step's never is.
   row asks for its verb.
 - **A step whose verb is changed keeps every number both verbs have**, as
   it was written: a centre, a radius, a leg's end, and a variable that one
-  of them reads. An arc switched to another mode does the same. The other
-  numbers are placed by what is drawn around the step.
+  of them reads. An arc switched to another mode, or to end on the start
+  or at a point, does the same, and turns the way it did, unless it was a
+  corner's arc that arrives through a point, whose turn is not read. The
+  other numbers are placed by what is drawn around the step. A line that
+  runs until a coordinate and is made to run until the other, or to a
+  point, ends where it did. A number
+  gives way only where the step itself cannot be built with it, and as few
+  kinds of number do as let it build: an arc's centre that is not as far
+  from the start as from where the arc begins is placed again when the arc
+  is made to end there. A loop that crosses itself elsewhere moves none.
+  An expression never gives way, nor does a number of an arc that keeps
+  its mode and its end, unless a direction bound before the arc rules it
+  out.
 - **A move is greyed exactly where it would make the path build fewer of
   its steps**, and says why. Each move is judged by itself, so a
   reordering that has to get worse before it gets better is greyed:
@@ -221,10 +232,10 @@ number that would cover a label is left out, but the lit step's never is.
   as the end, where the step would no longer have an argument that an
   expression drives. A number written over the expression first frees
   the choice.
-- Some steps are shown as written, because they run against a trace or a
-  written coordinate. The editor cannot test such a step by itself. So a
-  move of it, or of a row after it, is let through, and the profile fails
-  at that step if the move is wrong. A move before it is greyed only where
+- Some steps are shown as written, because they run against a trace. The
+  editor cannot test such a step by itself. So a move of it, or of a row
+  after it, is let through, and the profile fails at that step if the move
+  is wrong. A move before it is greyed only where
   the path is certain to build less. One that is let through can still
   break the path: at the written step or after it, where a later step
   decides, where the path had already stopped, or at the last row before
@@ -1406,9 +1417,10 @@ What follows:
   missing.
 
 What each tool asks for, takes and writes is in its own module:
-`onface.rs`, `blend.rs`, `shelltool.rs`, `combine.rs` (split, mirror,
-pattern, loft, sweep, assertion), `placement.rs`, and for tubes and datums
-`pane::create`. These choices are not to be read off the rule above:
+`onface.rs`, `blend.rs`, `shelltool.rs` and `drafttool.rs` (both over
+`facelist.rs`), `combine.rs` (split, mirror, pattern, loft, sweep,
+assertion), `placement.rs`, and for tubes and datums `pane::create`. These
+choices are not to be read off the rule above:
 
 - **An assertion** is inserted as *at least*, unless the finding that
   opened the tool asks for *at most*. The bound's shape is a row on the
@@ -1422,6 +1434,9 @@ pattern, loft, sweep, assertion), `placement.rs`, and for tubes and datums
   behind on a pick. A gap that is negative because the two faces look
   away from each other says so, and that a distance says how far apart
   they are, in the tool and beside the number.
+- **A draft** asks for no pull: it follows from the neutral plane, and is
+  then a read of the node. **Flip** beside its angle leans the walls the
+  other way, by negating the angle. The pull is re-picked by the same rule.
 - **A loft says how its sections match before it is committed**
   (`loftmatch.rs`), since which points join is the author's to say and no
   property of the profiles
@@ -1511,10 +1526,9 @@ picked for it.
 **While it is open, the picture stands before its node.** A fillet takes
 over the body that it reads. So at the document's end every face that
 can be clicked is the node's own result, and picking one would make a
-cycle. *Not yet*: it cannot write a read that names a role, as a frame's
-`xy` where a plane is wanted
-(`work/doctail/the-operand-slot-door-cannot-write-a-read-through-a-role.md`).
-Such a pick is tried against the door at once and declined there.
+cycle. A datum picked for a plane is tried against the door at once, and
+one that the door refuses (it reads the node, or is in another space) is
+declined there.
 
 ### The boolean tool takes a list of picks
 
@@ -1621,9 +1635,9 @@ takes is drawn too**, since no part of a body is an axis, and a lit wall
 does not say what it gives. That drawing is solid for what a seat holds,
 and dashed for what a click would give.
 
-**The plane that a split or a mirror takes is drawn the same way, across
-the body that it is taken for** and a little past it, wherever the plane
-is, since the body is what it cuts or reflects. It is read as the commit
+**The plane that a split, a mirror or a draft takes is drawn the same way,
+across the body that it is taken for** and a little past it, wherever the
+plane is, since the body is what it cuts or reflects. It is read as the commit
 reads it, off the document that the picture is of, so it goes with the
 body through a drag. A body that is drawn as its copies has it on each
 of them. It is not drawn where a face has no plane, or where the plane
@@ -1631,7 +1645,11 @@ is in another space than the body. It is drawn about a pattern, though
 the commit refuses one, since it shows where the plane lies.
 
 **An arrowhead stands at the tip of a normal, as at the end of an axis**:
-the two sides of a plane are named by the way that it points.
+the two sides of a plane are named by the way that it points. A draft's
+points along its pull, which from a face of the drafted body runs into the
+body, so a person sees which way the walls will close in before the
+commit. It is drawn again while the draft's pull or neutral plane is
+re-picked.
 
 **A profile is drawn on the frame that it is drawn on**, its edit
 preview too. A revolve's axis is drawn while the revolve or its profile
@@ -1953,10 +1971,15 @@ the product has it, and takes out or adds that one and no other, also where
 the product lists none of its family. Only a group brings more (below). The
 family clicked in the graph is about all of it, and its control names the
 family: taking it out takes every member, and adding it brings in each member
-that nothing else in the product stands for. So a member that a deleted
-combine left outside is one press from being back. An add of a member that a
-feature still uses, or of a family that a feature reads whole, says what it
-will stand beside. A copy of one member in the world is that member, and is
+that no feature has and nothing else in the product stands for. So a member
+that a deleted combine left outside is one press from being back. Where
+that leaves nothing to add, the control says which members the product shows
+nothing of, and what has those. It says to add that, or, where a body would
+then be there twice, the member by itself. A member that is only cut away with
+is in nothing. What the product shows is read from its own list and every group
+that it has, and an add of a family puts no body there that one of them shows.
+An add of a member that a feature still uses, or of a family that a feature
+reads whole, says what it will stand beside. A copy of one member in the world is that member, and is
 no copy of the family. A pattern of a family has each member of it once where
 the member stands: a member that the product has that way is in already.
 

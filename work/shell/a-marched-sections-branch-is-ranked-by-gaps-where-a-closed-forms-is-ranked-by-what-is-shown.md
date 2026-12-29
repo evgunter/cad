@@ -2,10 +2,12 @@
 id: a-marched-sections-branch-is-ranked-by-gaps-where-a-closed-forms-is-ranked-by-what-is-shown
 kind: issue
 title: A marched section's branch is picked by comparing gaps at feet, where a closed form's is ranked by what is shown
-status: dispatched
+status: closed
 opened: 2026-12-24
+closed: 2026-12-26
 priority: P1
 cost: M
+pr: 11576
 branch: shell/marched-branch-shown
 ---
 
@@ -31,3 +33,12 @@ a proof, and it is one question with two readings.
 What would close it: the marched pick ranks by the reading that `nearer`
 makes, over the component's own run, and the two share it. A row begins
 the search on a loop's axis of symmetry.
+
+## Done
+
+Both picks go through `shown_nearest` (`crates/topo/src/offset_derive.rs`), which
+ranks two branches by `nearer` over each one's own run. The row is
+`offset_derive::branches::a_component_whose_foot_is_not_found_is_ranked_by_what_is_shown`.
+
+What still rests on a foot, whether a component is a candidate at all, is
+`a-marched-component-is-left-out-by-its-sense-at-a-foot-not-shown-nearest`.

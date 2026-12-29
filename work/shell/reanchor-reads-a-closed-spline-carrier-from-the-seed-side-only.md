@@ -40,3 +40,4 @@ parameter does not lead to"; its successor here, `VertexDisagreement`,
 says only that the point read is not the corner.
 
 - 2026-11-02 — moved from SHELF to SHELL by `git mv` when SHELF merged into SHELL, id and body unchanged (the track budget now counts only P0, P1 and unbanded rows, and SHELF had fallen far under it).
+- 2026-12-28 — PR 12060: this is now a clamped spline that closes on itself, and no loop. An edge on a loop (`Curve3::Periodic`) has its corner found by travel round the loop, over the seam of its opening, and where only the corner's point is known it refuses by name (`CornerSection`, `Unsupported`).

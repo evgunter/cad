@@ -94,7 +94,7 @@
 //! arcs of its walk ([`run_holders`], [`arc_holders`]), mints after
 //! them, at the copy the innermost fan among them took its germs to.
 
-use geom_core::ladder::{Answering, Climb, Rung, climb};
+use geom_core::ladder::{Answering, Climb, Rung, climb, climb_any_found};
 use geom_core::scalar_map::MapScalar as _;
 use geom_core::{Band, Decide, Margin, Sign, Vec3};
 
@@ -122,13 +122,16 @@ geom_core::decisions! {
         /// Two crossing sectors' planes meet in a line, read again at a
         /// longer lever than the pair search read it at.
         GermLine,
+        /// A pair's run holds another pair's cut, nested in it or crossing it,
+        /// asked of every run at the vertex together.
+        CutHeld,
     }
 }
 
 impl super::refusal_routes::OneQuestion for InsertRead {
     fn question(self) -> BooleanDecision {
         match self {
-            Self::MovedRay | Self::BesideFlush | Self::SharedCutOrder => {
+            Self::MovedRay | Self::BesideFlush | Self::SharedCutOrder | Self::CutHeld => {
                 BooleanDecision::Coincidence(Coincide::Sectors, DeclarationRead::Moot)
             }
             Self::GermLine => BooleanDecision::SelfCheck(SelfCheck::GermLine),
@@ -260,7 +263,7 @@ impl<V: Copy + 'static> Drop for Restore<V> {
 /// and returns how many reductions inside [`ops_under_test`] held two
 /// crossing pairs at one vertex: what the results must not depend on.
 #[cfg(any(test, feature = "test-support"))]
-pub(crate) fn with_vertex_pairs_reversed<R>(f: impl FnOnce() -> R) -> (R, usize) {
+pub(in crate::boolean) fn with_vertex_pairs_reversed<R>(f: impl FnOnce() -> R) -> (R, usize) {
     let _restore = Restore {
         cell: &REVERSED,
         prior: REVERSED.replace(Some(0)),
@@ -272,7 +275,7 @@ pub(crate) fn with_vertex_pairs_reversed<R>(f: impl FnOnce() -> R) -> (R, usize)
 /// Runs `f` as the ops a row tests, apart from the booleans that built
 /// their operands: [`with_vertex_pairs_reversed`] counts only these.
 #[cfg(any(test, feature = "test-support"))]
-pub(crate) fn ops_under_test<R>(f: impl FnOnce() -> R) -> R {
+pub(in crate::boolean) fn ops_under_test<R>(f: impl FnOnce() -> R) -> R {
     let _restore = Restore {
         cell: &UNDER_TEST,
         prior: UNDER_TEST.replace(true),
@@ -1523,7 +1526,28 @@ fn choice_order(pairs: usize) -> Result<Vec<u32>, usize> {
 
 /// Whether a run at the vertex of one of `members` holds another
 /// member's cut ([`held_cut`]): a held cut's owner. Any run that holds
-/// one answers, whatever another read ([`climb`], [`Answering::Any`]).
+/// one answers, whatever another read ([`climb_any_found`]).
+///
+/// One question, [`InsertRead::CutHeld`]. [`choose_starts`] goes on from
+/// whether a cut is held, which is the answer on the record. Whose it is
+/// is on none, and only names the second partner of the refusal it raises.
+///
+/// **A yes alone does not hold at every member.** A run read in band over a
+/// box and passed over may stop the ladder at a member with a fault: two struts
+/// of one code that tie there at both ends ([`strut_tree`]), or two runs that
+/// tie at one end and whose other ends only the tie's reading orders
+/// ([`tied_held`]). Read alone, this question certifies such a box.
+///
+/// **No choice of starts rests on such a yes.** [`choose_starts`] settles only
+/// where every run answers no, and each no has read the other pairs' cuts
+/// against both ends of its run, decided over the whole box: apart, or tied. A
+/// pair's two starts have the same cuts, so every choice, the ones read before
+/// it too, compares the same ones, and each comparison reads at a member as it
+/// did over the box. A fault is a pattern of those comparisons, and so is met
+/// over the box or at no member
+/// (`starts_rows::a_choice_of_starts_is_every_members`). *Not yet* for a caller
+/// that goes on from a yes, of which there is none
+/// (`work/attempts/a-boxs-blocked-run-is-answered-past-where-a-member-refuses-two-pieces-on-one-segment.md`).
 fn blocked<T: Decide>(
     plans: &[NullPlan<T>],
     members: &[usize],
@@ -1541,12 +1565,13 @@ fn blocked<T: Decide>(
         }
         reads.extend(plans[i].runs.iter().map(|r| (r[slot], cuts.clone())));
     }
-    // any-climb: row — t4-ports-unpinned-for-a-kept-reading-ahead-of-an-answer
-    climb(Answering::Any, reads, |(run, cuts)| {
-        Rung::answers(held_cut(secs, run, &cuts, band), BooleanError::refusal)
-    })
-    .into_reading()
-    .and_then(Option::transpose)
+    // any-climb: pin — a_held_cut_answers_past_a_run_read_in_band
+    climb_any_found(
+        InsertRead::CutHeld,
+        reads,
+        |(run, cuts)| held_cut(secs, run, &cuts, band),
+        BooleanError::refusal,
+    )
 }
 
 /// Contact `c`'s two vertices as solid `slot` reads it: its own, then
@@ -1680,13 +1705,8 @@ fn held_cut<T: Decide>(
     );
     let before = |p: Cut<T>, q: Cut<T>| walks_before(secs, p, q, band);
     // Any cut the run holds answers, whatever an earlier cut read
-    // ([`climb`], [`Answering::Any`]). The owner is a witness only
-    // (`Answering::Any`'s diagnostic payload): [`choose_starts`] reads
-    // whether a cut is held to choose the pairs' starts, and the owner
-    // only names the second partner of the `SharedVertexCrossings`
-    // refusal it raises where no choice is clear. A cut read in
-    // band is kept by its standing ([`BooleanError::refusal`]), refusing
-    // only where no other cut is held. Within a cut, a strut that nests
+    // ([`climb`], [`Answering::Any`]), its owner a witness as [`blocked`]
+    // says. Within a cut, a strut that nests
     // is not held, and nor is a cut the walk places off the run: two
     // readings, either answering "not held" ([`unheld_walk`]), the walk
     // read past a nesting in band; past the walk, `tied_held` reads only
@@ -1721,7 +1741,7 @@ fn held_cut<T: Decide>(
             _ => true,
         })
     };
-    // any-climb: row — t4-ports-unpinned-for-a-kept-reading-ahead-of-an-answer
+    // any-climb: pin — a_held_cut_answers_past_a_run_read_in_band
     climb(Answering::Any, cuts.iter().copied(), |cut| {
         Rung::holds(holds(cut), cut.owner, BooleanError::refusal)
     })
@@ -2494,8 +2514,8 @@ enum StrutFacing {
 /// ([`StrutFacing::Unnamed`] when neither votes), and at a closed
 /// edge's lone vertex the edge key cannot say which end a germ along it
 /// runs from ([`StrutFacing::ClosedEdge`]): [`strut_faces_first`] answers
-/// `None` there and the vertex–vertex planner walks the germs, while the
-/// pierce asks [`strut_at_closed_edge`] and refuses.
+/// `None` there and the vertex–vertex planner walks the germs. The pierce
+/// asks none of this: it mints by the orbit ([`crate::star::Site::tip`]).
 ///
 /// At a wrap edge's tip (`tip`, [`strut_faces_first`] reads it) the
 /// corner's two edges are the one edge too, walked out and back, and the
@@ -2539,8 +2559,7 @@ fn strut_facing(
 
 /// **Whether a strut's `he_plus` faces its `first` germ**, the facing
 /// rule the vertex–vertex planner reads (the pierce takes the star's
-/// tip, [`crate::star::Site::tip`], and asks only
-/// [`strut_at_closed_edge`]). `he_plus` lies beside the
+/// tip, [`crate::star::Site::tip`]). `he_plus` lies beside the
 /// splice corner's `arrival` edge and `he_minus` beside its
 /// `departure` edge, so `he_plus` faces the germ the corner meets
 /// first walking from its arrival edge toward its departure. A germ
@@ -2576,33 +2595,6 @@ pub(super) fn strut_faces_first<T: Decide>(
         StrutFacing::ClosedEdge => Ok(None),
         StrutFacing::Unnamed => walk_faces_first(sectors, first.0, second.0, band).map(Some),
     }
-}
-
-/// **Whether a strut's corner is a closed edge's lone vertex with a
-/// germ along it** ([`StrutFacing::ClosedEdge`], read by
-/// [`strut_facing`]'s own rule): the corner's arrival and departure are
-/// one edge that is no wrap edge's tip, and a germ of `operand` runs
-/// along it, so the edge key names no half. The pierce asks this alone
-/// of the corner it mints a strut at, and refuses there.
-///
-/// # Errors
-///
-/// [`strut_facing`]'s: germs along the corner's two edges voting
-/// opposite facings, a strut the classification does not mint.
-pub(super) fn strut_at_closed_edge<T: Decide>(
-    (body, vertex): (&Body<T>, VertexKey),
-    operand: Operand,
-    (arrival, departure): (EdgeKey, EdgeKey),
-    first: Cells,
-    second: Cells,
-) -> Result<bool, BooleanError> {
-    let facing = strut_facing(
-        (arrival, departure),
-        arrival == departure && crate::validate::wrap_tip_at(body, vertex, arrival),
-        own_locus_edge(operand, first),
-        own_locus_edge(operand, second),
-    )?;
-    Ok(facing == StrutFacing::ClosedEdge)
 }
 
 /// Whether the corner meets germ `first` before `second`, walking its
@@ -2726,21 +2718,16 @@ fn record_germ_dir<T: crate::props::AtRestPolicy>(
 ) -> Result<Leaned<T>, BooleanError> {
     // What the door read of the pair, which the questions below refuse
     // alike declared or not: no class settles them.
-    let read = declared.read(
-        &[(super::Operand::A, sa.face, super::Operand::B, sb.face)],
-        Coincide::TangentLocus,
-        &[],
-    );
+    let read = declared.declared_read(&[(super::Operand::A, sa.face, super::Operand::B, sb.face)]);
     // A junction's locus is its rim, a BOUND of both sectors, not a line
     // through their interiors: its codes (the rim bound `On`, every other
     // `Out`, `sectors::junction_bound_side`) name the germ's ray as any
     // crossing record's do, so it is read as one. Only a tangency's line
     // lies inside both faces, where the codes name no ray.
-    let tangent = match read {
-        DeclarationRead::Spent(GlueClass::Tangent) => true,
-        DeclarationRead::Spent(GlueClass::Junction | GlueClass::Rest | GlueClass::Continuation)
-        | DeclarationRead::Settles(_)
-        | DeclarationRead::Moot => false,
+    let class = declared.class_of(super::Operand::A, sa.face, super::Operand::B, sb.face);
+    let tangent = match class {
+        Some(GlueClass::Tangent) => true,
+        Some(GlueClass::Junction | GlueClass::Rest | GlueClass::Continuation) | None => false,
     };
     if !tangent {
         if let Some(fan) = super::fan::Fan::of(sa, sb) {
@@ -2776,13 +2763,15 @@ fn record_germ_dir<T: crate::props::AtRestPolicy>(
         Err(geom_brep::TangentLocusError::Escalated(margin)) => {
             return Err(BooleanError::of_margin(margin, read));
         }
-        // Both remaining arms mean the same thing to this door: the
+        // The remaining arms mean the same thing to this door: the
         // declaration promised a locus the closed-form lane does not
         // produce. Listed rather than wildcarded, so a new
         // `TangentLocusError` arm is classified here deliberately.
         Err(
             geom_brep::TangentLocusError::NotTangent { .. }
-            | geom_brep::TangentLocusError::Unsupported { .. },
+            | geom_brep::TangentLocusError::NoMeeting
+            | geom_brep::TangentLocusError::Unsupported { .. }
+            | geom_brep::TangentLocusError::Unread { .. },
         ) => {
             return Err(BooleanError::ClassificationInvariant {
                 what: "declared-Tangent germ without a closed-form locus",
@@ -3090,9 +3079,8 @@ mod tests {
         )
         .expect_err("mid-band");
         let in_band = || {
-            Err(BooleanError::coincidence(
-                Coincide::Sectors,
-                DeclarationRead::Moot,
+            Err(BooleanError::escalated_on(
+                super::BooleanDecision::Coincidence(Coincide::Sectors, DeclarationRead::Moot),
                 diag.erased(),
             ))
         };
@@ -3218,6 +3206,8 @@ mod tests {
             intersect: true,
             coincident: None,
             ray: None,
+            unplaced: None,
+            silent: [false; 2],
         };
         let mut a = crate::test_support_fixtures::geometric_cube::<f64>(Tol::witness()).body;
         let mut b = crate::test_support_fixtures::geometric_cube::<f64>(Tol::witness()).body;
@@ -3461,6 +3451,8 @@ mod tests {
             intersect: true,
             coincident: None,
             ray: None,
+            unplaced: None,
+            silent: [false; 2],
         };
         let plan = |laps: (usize, bool), recs: &[PairRecord], op, lead| {
             let h = std::f64::consts::FRAC_1_SQRT_2;
@@ -3638,6 +3630,8 @@ mod tests {
             intersect: true,
             coincident: None,
             ray: None,
+            unplaced: None,
+            silent: [false; 2],
         };
         let recs = [
             rec(2, 0, a_codes[0]),
@@ -4084,6 +4078,8 @@ mod tests {
             intersect: true,
             coincident: None,
             ray: None,
+            unplaced: None,
+            silent: [false; 2],
         };
         let mut abody = crate::test_support_fixtures::geometric_cube::<f64>(Tol::witness()).body;
         let mut bbody = crate::test_support_fixtures::geometric_cube::<f64>(Tol::witness()).body;
@@ -4229,10 +4225,7 @@ mod tests {
         assert!(
             matches!(
                 err,
-                BooleanError::Escalated {
-                    decision: BooleanDecision::SelfCheck(SelfCheck::GermLine),
-                    ..
-                }
+                BooleanError::Escalated(asked) if matches!(asked.decision(), BooleanDecision::SelfCheck(SelfCheck::GermLine))
             ),
             "{err:?}"
         );
@@ -4848,10 +4841,7 @@ mod tests {
                         tie(sign),
                         band
                     ),
-                    Err(BooleanError::Escalated {
-                        decision: super::super::BooleanDecision::Coincidence(Coincide::Sectors, _),
-                        ..
-                    })
+                    Err(BooleanError::Escalated(asked)) if matches!(asked.decision(), super::super::BooleanDecision::Coincidence(Coincide::Sectors, _))
                 ),
                 "a tie that {what} refuses"
             );
@@ -5017,6 +5007,8 @@ mod tests {
                 intersect: true,
                 coincident: None,
                 ray: None,
+                unplaced: None,
+                silent: [false; 2],
             };
             let r = PairRecord {
                 sa: clean(sa),
@@ -5045,3 +5037,15 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+#[path = "held_cut_question_rows.rs"]
+mod held_cut_question_rows;
+
+#[cfg(test)]
+#[path = "overlapping_pieces_rows.rs"]
+mod overlapping_pieces_rows;
+
+#[cfg(test)]
+#[path = "starts_rows.rs"]
+mod starts_rows;
