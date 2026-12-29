@@ -411,6 +411,14 @@ fn cut_and_move(
     }
 }
 
+/// Fails the test so that a hosted run prints its rows; `RPROBE_QUIET`
+/// leaves it green.
+fn done() {
+    if std::env::var("RPROBE_QUIET").is_err() {
+        panic!("PROBE-END: the rows are above; this failure only prints them");
+    }
+}
+
 fn selected(family: &str) -> bool {
     match std::env::var("RPROBE") {
         Ok(want) => want.split(',').any(|w| w == family),
@@ -431,6 +439,7 @@ fn f1_axis_parallel_cuts_moved() {
         cut_and_move(&format!("F1 {name} x=0.3"), &f, (o, x_hat()), true, &[0.07, -0.28, -0.45, 0.3], true);
         cut_and_move(&format!("F1 {name} x=0.3"), &f, (o, x_hat()), false, &[0.07, -0.28, -0.45, 0.3], false);
     }
+    done();
 }
 
 /// F2: tilts at and near the parabola's, on both nappes.
@@ -457,6 +466,7 @@ fn f2_tilts_near_the_parabola() {
             );
         }
     }
+    done();
 }
 
 /// F3: a cone whole to its apex, either way up: cuts along the axis moved
@@ -476,6 +486,7 @@ fn f3_whole_cones() {
             cut_and_move(&format!("F3 {name} tilt {phi}"), &f, (o, tilted(phi)), false, &[0.05, -0.35], false);
         }
     }
+    done();
 }
 
 /// F4: a cone cut twice along its axis, so two hyperbolas meet at a corner
@@ -509,6 +520,7 @@ fn f4_cones_cut_twice() {
         }
         both(&format!("F4 {name}, shell 0.02"), &piece, &|b| shelled(b, 0.02), v - s.inset(0.02));
     }
+    done();
 }
 
 /// F5: one cut, every face moved together and shelled: the axial door for
@@ -549,6 +561,7 @@ fn f5_halves_offset_and_shelled() {
             }
         }
     }
+    done();
 }
 
 /// A wedge of a whole cone, `turn` about its axis, apex up or down, base
@@ -597,6 +610,7 @@ fn f6_apex_corners() {
             }
         }
     }
+    done();
 }
 
 /// F7: a rectangular prism under a chamfer cone: flats that take a
@@ -643,6 +657,7 @@ fn f7_a_chamfered_prism() {
     for t in [0.03, 0.06] {
         both(&format!("F7 prism, shell {t}"), &made, &|b| shelled(b, t), v - oracle(9, 0.0, t));
     }
+    done();
 }
 
 /// F8: a countersunk hole cut by a flat along its axis: the hyperbola on a
@@ -679,6 +694,7 @@ fn f8_a_countersunk_hole_cut_by_a_flat() {
     both("F8 countersink, general door +0.03", &made, &|b| all_in(b, 0.03), oracle(c0, 0.03));
     both("F8 countersink, axial door +0.03", &made, &|b| axial_in(b, 0.03), oracle(c0, 0.03));
     both("F8 countersink, shell 0.03", &made, &|b| shelled(b, 0.03), v - oracle(c0, 0.03));
+    done();
 }
 
 /// F9: a slab of a frustum between two flats along the axis that do not
@@ -728,4 +744,5 @@ fn f9_moved_flats_that_cross() {
             }
         }
     }
+    done();
 }

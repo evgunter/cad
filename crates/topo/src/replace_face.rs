@@ -7235,6 +7235,7 @@ fn pair_over_its_span<T: Decide>(
     let arc = matches!(plan.spec.carrier.curve(), Curve3::Nurbs(_));
     match section {
         Pk::ApexLinePair { .. } if !arc => Ok(()),
+        Pk::OpenConic(_) if arc && crate::rmut() == 31 => Ok(()),
         Pk::OpenConic(section) if arc => {
             let (t0, t1) = (plan.spec.param_start, plan.spec.param_end);
             let [from, mid, to] =

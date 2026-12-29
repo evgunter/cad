@@ -2337,3 +2337,12 @@ mod revolved_notch_bodies;
 mod share_nothing_rows;
 #[cfg(test)]
 mod stand_rows;
+
+/// REVIEW PROBE (r2, PR 12078): which deliberate break is on, read once from
+/// `RMUT`. Zero, the default, is the code as the PR has it.
+#[doc(hidden)]
+#[allow(clippy::disallowed_methods, clippy::disallowed_macros, clippy::unwrap_used)]
+pub fn rmut() -> u32 {
+    static M: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
+    *M.get_or_init(|| std::env::var("RMUT").ok().and_then(|v| v.parse().ok()).unwrap_or(0))
+}

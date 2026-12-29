@@ -1712,6 +1712,7 @@ pub(crate) fn continuing_at<T: geom::StoresFoot>(
         };
         let read = match way() {
             Ok(Ok(None)) => continue,
+            Ok(Err(_)) | Err(_) if crate::rmut() == 21 => continue,
             Ok(Ok(Some(back))) => Ok(Ok((component, back))),
             Ok(Err(verdict)) => Ok(Err(verdict)),
             Err(diag) => Err(diag),

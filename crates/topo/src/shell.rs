@@ -5973,7 +5973,11 @@ impl<T: Decide> ArcPiece<T> {
         let (t0, t1) = self.window;
         let mid = geom::mid_param(t0, t1);
         let half = |window: (T, T)| Self {
-            speed: geom::carrier_speed::speed_sup_between(&self.carrier, window.0, window.1),
+            speed: match crate::rmut() {
+                61 => self.speed,
+                63 => geom::carrier_speed::speed_sup_between(&self.carrier, window.0, window.0),
+                _ => geom::carrier_speed::speed_sup_between(&self.carrier, window.0, window.1),
+            },
             window,
             ..self.clone()
         };
@@ -6142,10 +6146,17 @@ impl<T: Decide> MovedWall<T> {
                         // their radius, and what is left of that beyond the
                         // joint's widening, twice the escalation width
                         // ([`walls_cross`]), must be decided negative.
-                        let wide = !matches!(
-                            decide(ShellRead::WallBallRadius, Margin::of(rho), band),
-                            Ok(Sign::Zero)
-                        );
+                        let wide = if crate::rmut() == 62 {
+                            matches!(
+                                decide(ShellRead::WallBallRadius, Margin::of(rho), band),
+                                Ok(Sign::Positive)
+                            )
+                        } else {
+                            !matches!(
+                                decide(ShellRead::WallBallRadius, Margin::of(rho), band),
+                                Ok(Sign::Zero)
+                            )
+                        };
                         if wide && splits < ARC_SPLIT_BUDGET {
                             let (left, mid, right) = piece.split();
                             splits += 1;
@@ -6153,7 +6164,9 @@ impl<T: Decide> MovedWall<T> {
                             work.push_back((right, (None, mid), b));
                             continue;
                         }
-                        out.push((along - half, along + half));
+                        if crate::rmut() != 64 {
+                            out.push((along - half, along + half));
+                        }
                     }
                     if side_of(a)? != side_of(b)? {
                         let (sp, sq) = ((a.1 - line.origin).dot(m), (b.1 - line.origin).dot(m));

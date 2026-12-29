@@ -1910,12 +1910,25 @@ fn at_its_apex<T: Decide>(
     let (Some(nappe), Surface::Cone(cone)) = (c.nappe, &c.old) else {
         return Ok(None);
     };
+    if crate::rmut() == 51 {
+        return Ok(None);
+    }
     let off = here.distance(cone.apex());
+    if crate::rmut() == 54 {
+        let up = cone.axis().dot(frame.axis.dir.get());
+        return Ok(Some(nappe.turn(up.select_le_zero(-T::one(), T::one()))));
+    }
     match decide(OffsetAxialRead::ConeApex, Margin::of(off), band) {
         // The chart's axis is certified along the frame's, so their
         // cosine is one or minus one.
         Ok(Sign::Zero) => {
             let up = cone.axis().dot(frame.axis.dir.get());
+            if crate::rmut() == 52 {
+                return Ok(Some(nappe.turn(T::one())));
+            }
+            if crate::rmut() == 53 {
+                return Ok(Some(up.select_le_zero(-T::one(), T::one())));
+            }
             Ok(Some(nappe.turn(up.select_le_zero(-T::one(), T::one()))))
         }
         Ok(_) => Ok(None),

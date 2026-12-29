@@ -2807,8 +2807,10 @@ impl<T: Decide> PairSection<T> {
             }
             Components::Counted(listed) => {
                 // An open conic's refused arc says why itself (`matched`).
+                #[allow(clippy::disallowed_methods)]
+                let unfiltered = std::env::var("RMUT").as_deref() == Ok("13");
                 let silent = |c: &&SectionComponent<T>| {
-                    !matches!(c.carrier, ClassCarrier::ArcRefused { .. })
+                    unfiltered || !matches!(c.carrier, ClassCarrier::ArcRefused { .. })
                 };
                 for c in listed.iter().filter(silent) {
                     if let Some(why) = c.carrier.unminted() {
