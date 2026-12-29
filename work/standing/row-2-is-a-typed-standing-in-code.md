@@ -33,3 +33,9 @@ PR 6702 (72496d084c) ratified `docs/DESIGN.md`'s `[failure.taxonomy]` text (`doc
 
 - 2026-12-23 — P1, from P2: a design page marks this as *Not yet*, and
   every new refusal type entrenches the old standing further.
+
+## Read 2026-12-26 (nothing run)
+
+- Still open: `geom_core::ladder::Refusal` has no `Unbuilt` and no `Standing` trait exists under `crates/`.
+- The enum has gained a fifth variant since this row was written, `Capped(Capped)` (a work cap was reached). `Unbuilt` must be ranked against it as well as against `Limit`.
+- `SectionError::refusal` (`intersect.rs`) already marks its row-2 arms with a comment naming `Refusal::Unbuilt` as what they wait for.

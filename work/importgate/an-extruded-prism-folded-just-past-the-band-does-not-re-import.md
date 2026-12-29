@@ -39,6 +39,20 @@ each top off the other's plane:
 | 10.02 to 12 ε | refuses at `VertexBuilt` |
 | 40 ε | refuses at `EdgeOnDescription` |
 
+A line drawn into an arc and typed to 4 to 9 decimals
+(`crates/sweep/tests/a_joint_typed_a_hair_off_tangent_builds.rs`, its sketches
+at turns 0 and 0.7, extruded) meets the same refusal at `VertexBuilt`, where
+the joint reads a decided shallow corner. Refused of tried, on the way out
+and back:
+
+| ε | joint decided | joint undecided |
+|---|---|---|
+| 1e-9 | 21 of 381 | 1 of 27 |
+| 1e-6 | 0 of 154 | 0 of 36 |
+| 1.37e-12 | 236 of 382 | 4 of 49 |
+
+At the parent of PR 10868, 236 of 379 refused at 1e-9.
+
 ## What to find out
 
 No cause is established. A guess: the section of two planes that nearly
@@ -46,3 +60,15 @@ coincide is ill-placed along them by the printed digits over the fold, so
 the ridge rebuilt from the two planes stands off the printed ridge by more
 than the file's band. The certification rows of the second table are
 `an-imported-crease-chosen-over-its-faces-run-refuses-at-certification-over-the-edges-own-extent`.
+
+## A sweep of ours at `VertexBuilt`, with its root
+
+A square swept along a spline (`spline-sweep`, seed 31, case 8 of the
+round-trip survey) comes back from a file that states 1e-9 or 1e-6 m. From
+one that states 1e-5 m, some of its nearly flat walls are read as planes, and
+import refuses at `VertexBuilt`, 1.13e-3 m off. The vertex is a corner between
+four walls. `build::rooted` takes it where one wall's plane crosses the
+straight edge between two others, which it meets at a small angle, so a plane
+that moved by less than the band moves the root by a hundred times as much.
+Nothing asks how far the root can move before the vertex is placed there.
+The advice printed, to re-export the file, does not help: the file is sound.

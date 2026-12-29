@@ -367,7 +367,8 @@ const NECK: f64 = 1.5;
 const LEAN: f64 = 30.0;
 
 /// The plate opened at its mouth with walls of `t` mm refuses, since the
-/// sides of its neck cross on the way there.
+/// sides of its neck cross on the way there, and the mouth's outline with
+/// them.
 fn neck_crosses(body: &AtRestBody<f64>, mouth: FaceKey, t: f64) {
     match topo::shell_open(
         body,
@@ -376,8 +377,12 @@ fn neck_crosses(body: &AtRestBody<f64>, mouth: FaceKey, t: f64) {
         Tol::witness(),
         geom_core::WorkAllowance::ONE,
     ) {
-        Err(ShellError::OffsetsCross { overlap, .. }) => {
-            assert!(overlap > 0.0, "t = {t} mm: the overlap is {overlap}");
+        Err(ShellError::Face { face, error }) => {
+            assert!(
+                matches!(*error, topo::ReplaceFaceError::MovedEdgesMeet { .. }),
+                "t = {t} mm: {error:?}"
+            );
+            assert_eq!(face, mouth, "t = {t} mm: the outline that crosses itself");
         }
         other => panic!("t = {t} mm: expected the walls to cross, got {other:?}"),
     }

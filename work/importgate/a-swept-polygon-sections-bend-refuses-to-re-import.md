@@ -2,8 +2,9 @@
 id: a-swept-polygon-sections-bend-refuses-to-re-import
 kind: issue
 title: A bar of hexagonal section swept through a bend, exported and imported again, refuses where the bend starts: its cones meet tangent along a ruling
-status: review
+status: closed
 opened: 2026-12-24
+closed: 2026-12-24
 priority: P0
 cost: M
 pr: 10552
@@ -55,3 +56,25 @@ serve it. A plane tangent to a cone does lie on one side of it.
 
 The hexagonal bar's bends, with and without a straight between, re-import
 with their volume and their faces' kinds unchanged.
+
+## Closed by PR 10552 (2026-12-24)
+
+`geom_brep::shared_ruling` builds the ruling from the two walls and
+promises no side; import alone asks it, and states the edge as the row of
+both walls' charts that `path_sweep` states.
+
+The table above missed a second refusal. A single bend refused as well,
+at the corner between two slanted sides: their cones share the bend's
+axis and cross in a circle, which the section value did not classify for
+one aperture and marched for two. `geom_brep::coaxial_cones_circle` builds
+it.
+
+Of what else the carriers share: two cones may part to either side along
+the ruling, so no Boolean reads it. Hexagons and other polygonal sections,
+sections of lines and arcs, and bends out of plane re-import with their
+volumes at ε 1e-9, 1e-6 and 1e-12
+(`crates/step-import/tests/a_swept_bar_round_trips.rs`).
+
+Bars at the edge of the band still refuse, on two nearly equal rings or
+with a corner or a slant just past it:
+`a-bar-bent-on-nearly-equal-rings-or-with-a-side-or-corner-just-past-the-band-does-not-re-import`.

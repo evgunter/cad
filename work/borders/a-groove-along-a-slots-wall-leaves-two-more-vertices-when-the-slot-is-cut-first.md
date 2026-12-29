@@ -2,10 +2,11 @@
 id: a-groove-along-a-slots-wall-leaves-two-more-vertices-when-the-slot-is-cut-first
 kind: issue
 title: A groove whose tip runs along a slot's wall leaves an edge in three pieces when the slot is cut first and in one when it is cut last
-status: open
+status: dispatched
 opened: 2026-12-25
 priority: P1
 cost: M
+branch: borders/split-crossing-names
 ---
 
 
@@ -42,9 +43,26 @@ them, or that the parting copied them after it.
 wall left, does not change it: measured there, the counts are the same. So the fault is
 the edge join's, or of what keeps it from the two vertices, and not the face merge's.
 
-## Read again (2026-12-26)
+## Read 2026-12-26 (nothing run)
 
-**One vertex has to stay.** `joinable` in `crates/topo/src/boolean/edge_join.rs`
+The first guess has a rule behind it. `joinable` (`crates/topo/src/boolean/edge_join.rs`)
+takes no vertex whose `PointKey` another vertex of the body also sits on
+(`Pass::shared`), so as not to run an edge through a pinch. `free_vertices` lifts
+that only for a recorded vertex alone on its point in its own shell. In `s, a` the
+two vertices stand on the slot's corners, so if they share those point keys the
+join passes them over. The finish's check 11 (`joinable_at_rest`) asks the same
+predicate with nothing freed, so it would not report them either.
+
+The second guess has a path too. After a parting (`slit::part_riders`),
+`merge_after_parting` (`ops.rs`) returns before its `join_stage` where the second
+merge glued no group, though its doc says the edges are joined once more where
+anything was parted.
+Next step: read off the `s, a` body whether the vertices share a `PointKey` with
+the corners, and whether anything was parted.
+
+## Read again and run (2026-12-26)
+
+**One vertex has to stay.** `joinable` in `crates/topo/src/edge_join.rs`
 takes no vertex that shares its point with another of its shell: the joined edge
 would run through the one that stays, a touch that no record names. Here the slot's
 corner stays. Where both can go, their edges are lines and the records tie them

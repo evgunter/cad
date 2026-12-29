@@ -36,8 +36,8 @@
 
 use geom_core::{Band, Decide, Tol};
 
-use super::PlaneSide;
 use super::finish::{FinishDesync, SplitFinishError, SplitNaming};
+use crate::PlaneSide;
 use crate::body::Body;
 use crate::entity::{EntityId, FaceKey, HalfEdgeKey, VertexKey};
 use crate::fuse::{Joint, fuse};

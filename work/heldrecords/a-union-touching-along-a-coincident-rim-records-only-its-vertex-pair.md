@@ -113,3 +113,10 @@ The same poses with a **straight** shared wall build. In that sweep (51
 poses, four placements) 44 unions refused so. It is a normal boolean on
 normal bodies, so it stands at P0 for itself too, and not only for what
 is parked on it.
+
+## 2026-12-26 — on an imported washer (DEMOS)
+
+`nist_ftc_11_asme1_rb.stp` (bore radius 16 mm) united with a rod of radius
+16 mm that ends flush at its underside returns the two solids and fails tier
+3′ the same way. Its STEP file writes and does not re-import: the importer's
+gate refuses the unrecorded contacts.

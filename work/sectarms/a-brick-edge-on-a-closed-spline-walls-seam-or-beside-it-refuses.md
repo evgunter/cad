@@ -27,10 +27,62 @@ pocket runs over it. At 0.02 the pocket is clear of the seam, and only the
 subtraction refuses.
 
 These are not the crossing of a spline **edge** at its own knot, which
-builds since PR 10365: the edge here is a line and the wall the spline. None
-of the three is traced, and they may be three causes.
+builds since PR 10365: the edge here is a line and the wall the spline.
+
+**They are three causes.** The barrel is the same every 22.5°, so the brick
+turned by that much stands on an ordinary knot instead of the seam. Turned,
+all three poses answer alike: `intersect` builds and `subtract` refuses
+`LeverArm(Seam)`. So that refusal, the third row's, is the pocket's at any
+place on the wall: `subtract` keeps both of the wall's faces, and the edge
+between them, a generator of the one wall, is read again
+(`an-edge-between-two-faces-of-one-spline-wall-refuses-when-an-op-re-reads-it`).
+The first two rows are the seam's.
+
+**`y0 = 0`** meets these stops in turn:
+
+1. the crossing: the state walk ended at the seam. It now reads across it
+   (`crates/geom-brep/src/curve_face/spline_face.rs`, `Cover`);
+2. the crossing's place in the face's trim, whose window was clipped at the
+   seam. `Trim::windows` no longer clips it;
+3. the wall's normal there. `chart_normal_at` called every closed seam a
+   crease, and now reads whether the wall turns there;
+4. the brick's lower face cuts the wall along its seam, and the section's
+   boundary pass reports the one line twice, along the chart's low side and
+   along its high side. On a wall closed there the listing holds it once,
+   ending on the chart's other two sides (`on_the_wall`,
+   `crates/geom-brep/src/pair_section/spline_implicit.rs`).
+
+`intersect` builds since. `subtract` refuses `LeverArm(Seam)` as the third
+row does.
+
+**`y0 = -0.01`** has no crossing on the seam; its section runs over it. The
+march works on the chart's rectangle, so it ends one arc at the seam and
+starts another at the opposite side, inside the face. No edge of either solid
+is there, so no site is, and the two arcs' germs name two components and are
+left loose. A brick from y = -0.13 to 0 refuses alike, and so does a plane
+across the axis, whose loop comes back as one arc with both ends at the seam.
 
 **Perhaps the third row's cause again (SPLINEWALL, 2026-12-26).** Measured on `splinewall/ovoid-probe` (`8ad512f803`, not for merge), release, ε 1e-9, bodies about 1 m tall: a
 spheroid stored as a net, less a square post up its axis, refuses the same
 `LeverArm(Seam)` at `WedgeRead::Arm`, as a quarter turn and in four walls. Not
 traced.
+
+## Read 2026-12-26 (nothing run)
+
+Where does the third row's `LeverArm(Seam)` with an invalid margin come from?
+Likely from the must-carry rule asked of a spline pair, not from any length.
+
+- `describe_edges` (`crates/topo/src/boolean/ops.rs`) reads an edge's two faces
+  by `seam_reading`, which reads a spline by its chart. Where they are smooth
+  it goes on to `must_carry_reading` whatever the kinds.
+- `must_carry_over_edge` (`crates/geom-brep/src/dihedral.rs`) reads both faces
+  as `FaceJet::Implicit`. A spline has no implicit form (`implicit.rs` answers
+  poison), and the doc of `must_carry_reads` says that the rule then "answers
+  in band at its first station whatever the geometry".
+- `must_carry_reads` is the test for that, and this call does not ask it.
+- So any edge on that worklist between two spline faces that meet smoothly
+  should refuse so: a piece of the closed wall's own seam, or a net's quarter
+  walls, as the spheroid above. Which edge is on the list at 0.02, and why the
+  pocket's subtraction alone puts it there, is not traced.
+- Next step: a run that names the edge. The first two rows of the table do not
+  come from this place.

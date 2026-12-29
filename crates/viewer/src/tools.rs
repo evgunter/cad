@@ -1939,8 +1939,12 @@ impl Tools {
     /// it made, and the editor's own [`SessionOp::SetBundle`] landing or
     /// refused settles its draft ([`PlacementEditor::landed`],
     /// [`PlacementEditor::refused`]), answering what a landing could not
-    /// make. Any other op, and an op the editor did not form, leaves the
-    /// tools alone.
+    /// make. A landed [`SessionOp::AddDatum`] opens the editor on the
+    /// datum it made, with one mate row of the kind its button named
+    /// ([`Self::awaiting_datum`]). Any other op, and an op the editor did
+    /// not form, leaves the tools alone. A hook that follows an op's
+    /// answer goes here; one that follows a refusal's lead goes in
+    /// `Drafts::take_heard`.
     #[must_use = "a change the landing could not make is said by its notice"]
     pub fn answered(
         &mut self,
@@ -1949,6 +1953,10 @@ impl Tools {
         committed: bool,
         doc: &Doc<ProfileProgram>,
     ) -> Vec<ToolNotice> {
+        if let SessionOp::AddDatum { .. } | SessionOp::CreateLabelled { .. } = op {
+            self.datum_made(op, made.filter(|_| committed), doc);
+            return Vec::new();
+        }
         let Some(OpenTool::Place(tool)) = &mut self.open else {
             return Vec::new();
         };
@@ -1976,7 +1984,7 @@ impl Tools {
 
     /// **A New plane, New axis or New frame button clicked**: the kind
     /// of the mate row the placement editor opens the datum with once it
-    /// is made ([`Self::datum_made`]) — the tool's state, not the op's —
+    /// is made ([`Self::answered`]) — the tool's state, not the op's —
     /// and the face selected then, which that row reads on its far side.
     pub fn awaiting_datum(
         &mut self,
@@ -1995,7 +2003,7 @@ impl Tools {
     /// row already. A seat that did not land is the row's first pick, as
     /// if clicked, and the editor's own panel says why. An `AddDatum`
     /// that made nothing forgets what was awaited.
-    pub fn datum_made(
+    fn datum_made(
         &mut self,
         op: &SessionOp,
         made: Option<RecipeNodeId>,

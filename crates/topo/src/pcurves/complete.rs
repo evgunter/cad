@@ -8,8 +8,8 @@
 //! derives each missing one. It never re-derives a row it can reach, so
 //! a stale row a door left behind survives to the verdict and is
 //! refused there, never replaced. In construction state a door keeps a
-//! stored row current or drops it (the posture table in this module's
-//! parent); completion only fills what is absent.
+//! stored row current or drops it (`staleness_posture`'s module docs);
+//! completion only fills what is absent.
 //!
 //! Per face:
 //!
@@ -80,7 +80,7 @@ pub(crate) fn complete_pcurves<T: AtRestPolicy>(
 }
 
 /// **`faces`' pcurve rows completed** ([`complete_pcurves`] over those
-/// faces alone): for a door that dropped those faces' rows, so the door
+/// faces alone): for a door that left gaps in them, so the door
 /// leaves them complete rather than absent. Every other face is left as
 /// found.
 ///
