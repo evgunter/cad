@@ -3,7 +3,7 @@
 //! a side row of both, and so their edge, as a round rim is.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use geom_core::{Point2, RigidMotion, Tol};
+use geom_core::{Point2, Point3, RigidMotion, Tol, Vec3};
 use profile::test_support::bulge_loop;
 use sweep::test_support::{brick, finished, prism, stacked_at};
 use topo::test_support::{pinned_volume, volume_at};
@@ -182,6 +182,37 @@ fn a_smooth_union_is_cut_across_its_seam() {
             l + h
         );
     }
+}
+
+/// **The smooth seam holds at rest in another pose, and on faces turned
+/// inside out**: the pair stands along a direction that no axis is, and
+/// their union, taken out of a block around it, leaves the block and a void
+/// with the union's ten faces reversed.
+#[test]
+fn a_smooth_union_builds_leaning_and_as_a_void() {
+    let pair = run_on(0.0);
+    let v = pair[0].1 + pair[1].1;
+    let lean = RigidMotion::from_axis_and_reference(
+        Point3::new(0.3, -0.2, 0.1),
+        Vec3::new(1.0, 2.0, 3.0),
+        Vec3::new(1.0, 0.0, 0.0),
+        geom_core::test_support::StandIn::Reading,
+        geom_core::Band::linear(tol()).unwrap(),
+    )
+    .unwrap();
+    let [low, high] = pair.map(|(b, _)| {
+        let moved = topo::transform_rigid(&b.into_body(), &lean).unwrap();
+        finished("a leaning loft", moved, tol())
+    });
+    let whole = match topo::union(&low, &high, tol()) {
+        Ok(BooleanResult::Body(b)) => b.body,
+        other => panic!("leaning: {other:?}"),
+    };
+    let r = (-4.0, 4.0);
+    let block = finished("the block", brick::<f64>(r, r, r, tol()), tol());
+    let void = topo::subtract(&block, &whole, tol());
+    holds("the void", void, 16, 512.0 - v);
+    holds("leaning", topo::union(&low, &high, tol()), 10, v);
 }
 
 /// The upper loft's section at the rim is wider by 100 ε, so no wall's row
