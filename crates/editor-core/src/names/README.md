@@ -164,8 +164,8 @@ tells apart only what that variable holds.
     one wall of one tool does on each piece that it cuts, and is an entity of
     its own on each.
     - Its name then says the way from the operand to the piece: each list's
-      member on it, and each instance that it goes in through, which says the
-      copy. Placements and earlier cuts are no steps, so a cut of a cut says
+      member on it, which member of a family that is, and each instance that
+      it goes in through, which says the copy. Placements and earlier cuts are no steps, so a cut of a cut says
       the way that the first did, and one put in or taken out below renames
       nothing.
     - It is said once, at the innermost piece, and only where the operand is

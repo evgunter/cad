@@ -103,3 +103,19 @@ second way, and a boolean of plain bodies is named as before.
 Weighed against it: `Borders` over the walls of the piece that the tool meets,
 which needs no new segment. It lost, since an edit elsewhere on the piece
 renames the wall, and two pieces that are copies can tie.
+
+## Done (2026-12-29)
+
+`[cut: From { read: tool, of: wall }, OnPiece([way])]`, with the way as said
+above. The panic's cause is gone by shape: every piece of a boolean's result,
+at any depth, has the names that the result has for it, and nothing keys them
+again on the way up. An intersect is keyed as a plain one is, by its own read
+of the operand. A family that a list takes whole says which member too, where
+one wall on two members was a tie.
+
+The rows are in `crates/editor-core/tests/names_on_a_piece.rs`. The first three
+are the recipes above, and were red first.
+
+What is left is on rows of its own:
+`work/refs/a-cut-of-a-union-of-one-list-names-nothing-as-the-union-does.md`, and
+N1's *Not yet* on a list's member, which a step says by the read that listed it.
