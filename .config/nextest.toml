@@ -2615,6 +2615,9 @@ failure-output = "immediate-final"
 #    4.6 s   sweep::all self_intersection_proves_injectivity::a_cube_with_millimetre_fillets_is_embedded_cheaply_at_both_scalars
 # A cylinder split at Interval (0.57 s alone, locally):
 #    0.57 s  sweep::all a_rigid_turn_keeps_a_slivers_volume::a_sliver_built_at_interval_runs_its_width
+# A drum cut a hair off its wall at eight poses, the ends asked against the
+# wall on both sides (this box, opt 1, beside other tests):
+#    2 s     sweep::all a_rigid_turn_keeps_a_slivers_volume::a_drums_ends_are_apart_from_its_wall_beside_a_cut_a_hair_off_it
 # The within-band reader's rows at ε 1e-12: a thin ring's Villarceau
 # circle read lying on its torus, and limb 2 alone on the lying
 # carriers its closed forms are kept for (timed before the rows were
@@ -6577,6 +6580,7 @@ not (
   (binary_id(sweep::all) & test(=self_intersection_proves_injectivity::a_gap_over_a_metre_is_read_in_metres)) |
   (binary_id(sweep::all) & test(=self_intersection_proves_injectivity::a_cube_with_millimetre_fillets_is_embedded_cheaply_at_both_scalars)) |
   (binary_id(sweep::all) & test(=a_rigid_turn_keeps_a_slivers_volume::a_sliver_built_at_interval_runs_its_width)) |
+  (binary_id(sweep::all) & test(=a_rigid_turn_keeps_a_slivers_volume::a_drums_ends_are_apart_from_its_wall_beside_a_cut_a_hair_off_it)) |
   (binary_id(sweep::all) & (test(=split_section_rings::a_hole_in_an_island_in_a_hole_goes_to_the_island) | test(=split_section_rings::a_thin_tube_cut_at_a_tilt_is_one_annular_face_per_half) | test(=self_intersection_proves_injectivity::two_filleted_discs_through_each_other_at_a_joint_read_violated))) |
   (binary_id(geom-brep::all) & test(=closed_form_limb2::a_thin_torus_circle_certifies_through_its_composite)) |
   (binary_id(geom-brep::all) & test(=closed_form_limb2::a_thin_torus_villarceau_arc_refuses_as_the_kernel_limit_on_the_work)) |

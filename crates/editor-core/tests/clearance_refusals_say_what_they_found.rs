@@ -397,8 +397,9 @@ fn an_edge_beside_what_two_faces_share_says_how_it_refused() {
         whole.to_string(),
         "beside face FaceKey(null) of face FaceKey(null) of the first side and face \
          FaceKey(null) of the second side, the edge EdgeKey(null) of the second face, which \
-         meets the shared cell, was decided within 1.1e-8 of the other face at every point of \
-         it, which topo::ClearanceRead::SelfGap does not decide past its band"
+         meets the shared cell, was decided at every point of it to be at most 1.1e-8 from \
+         the other face, the level it is read to, which topo::ClearanceRead::SelfGap does not \
+         decide past its band"
     );
     let head = |stop| EngineRefusal::Budget { stop, a: k, b: k }.to_string();
     let floor = |at| EngineRefusal::Floor { at, a: k, b: k }.to_string();

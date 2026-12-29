@@ -1913,8 +1913,9 @@ impl EngineRefusal {
                     write!(
                         f,
                         ", the edge {edge:?} of the {} face, which meets the shared cell, was \
-                         decided within {:e} of the other face at every point of it, which \
-                         {predicate} does not decide past its band",
+                         decided at every point of it to be at most {:e} from the other face, \
+                         the level it is read to, which {predicate} does not decide past its \
+                         band",
                         n.of.name(),
                         n.length.1
                     )
