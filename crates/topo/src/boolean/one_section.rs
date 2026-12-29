@@ -143,14 +143,15 @@ impl<'a, T: crate::props::AtRestPolicy> Crosswise<'a, T> {
     /// the edge leaves the first along the component's own tangent. No curve is
     /// read against the other, and no point of either but its ends.
     ///
-    /// No component runs through a node, so an arc between two feet on one
-    /// passes none, and two arcs on two components do not meet.
+    /// No component runs through a node or a joint, so an arc between two feet
+    /// on one passes none, and two arcs on two components do not meet.
     ///
     /// `None` where the section says nothing of the two, and they are read as
     /// two edges with no record:
     ///
     /// - the operation carries no section for the pair;
-    /// - an end stands at a node, where several arcs leave, or on no
+    /// - an end stands at a node, where several arcs leave, at a joint, where a
+    ///   closed wall's seam parts one loop into components, or on no
     ///   component, since a section is held over the region that both solids
     ///   reach and an edge may end past it;
     /// - an edge does not run between its two feet as one arc;
@@ -286,7 +287,9 @@ fn arc<T: crate::props::AtRestPolicy>(
     let foot = |p| -> Result<Option<SiteFoot<T>>, BooleanError> {
         match section.site(p, band) {
             Ok(SiteReading::OnArc(foot)) => Ok(Some(foot)),
-            Ok(SiteReading::AtNode(_)) | Err(SiteRefusal::Desync(_)) => Ok(None),
+            Ok(SiteReading::AtNode(_) | SiteReading::AtJoint(_)) | Err(SiteRefusal::Desync(_)) => {
+                Ok(None)
+            }
             Err(e) => Err(site_refusal(e)),
         }
     };
