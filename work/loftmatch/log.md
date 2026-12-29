@@ -232,3 +232,9 @@ note is `docs/doc-ledger/carverest-merges-into-loftmatch.md`). The slate is
 - 2026-12-29 — **PR 12204's review found two silent misses**, both also on main:
   a box whose members differ in their turns, mended, and a turn that a kink
   takes back, with the author. SECTARMS's seed goes with its next runs.
+- 2026-12-29 — **Turns however close are found** (PR 12204, merged). What is
+  undecided by both lengths and cannot be told refuses. No random loft or wrap
+  that built is refused by it, over some 400 at two ε; pairs of walls that are
+  no lofts are refused more often, all of them within ten ε. SECTARMS's seed
+  is green on it and red without it. The tour and the wild files were run by
+  hand, with only main's bearing plate red.

@@ -6,16 +6,14 @@ should a profile that is part straight and part curved.
 ## Order
 
 The match, the walls that come to a point, `wrap`, the mixed seam and the
-Loft tool's row are on main, and so is tier 3's question about a fold that
-is cut (PR 12133). What is left at P1:
+Loft tool's row are on main, and so are tier 3's question about a fold that
+is cut (PR 12133) and the reader that finds two turns of an edge however
+close they are (PR 12204). What is left at P1:
 
-1. Two turns of one edge closer than a thousandth of it (PR 12204, in
-   review). The reader finds each, or refuses.
-2. `a-loft-cannot-end-at-a-point` (H): Ev approved the design (PR 12194).
-   One lane builds it as two PRs, the kernel on `loftmatch/loft-tip` and
-   then the document, Python and the Loft tool on
-   `loftmatch/loft-tip-document`. EMBEDGATE mends the embedding question for
-   such lofts.
+`a-loft-cannot-end-at-a-point` (H): Ev approved the design (PR 12194).
+One lane builds it as two PRs, the kernel (PR 12269, in review) and then the
+document, Python and the Loft tool on `loftmatch/loft-tip-document`.
+EMBEDGATE mends the embedding question for such lofts.
 
 Then the track is handed back, and what is left of the tail is moved to the
 programs whose ground it is on, so that no program stays open for a few rows
