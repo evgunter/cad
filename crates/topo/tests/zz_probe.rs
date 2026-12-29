@@ -96,7 +96,7 @@ fn bodies(what: &str, a: &R, za: (f64, f64), b: &R, zb: (f64, f64)) {
     }
 }
 #[test]
-fn trace() {
+fn trace_old() {
     let o = (0.0, 0.0);
     let bow: R = vec![(-3.0, 0.0), (3.0, 0.0), (3.0, 1.0), o, (-3.0, 1.0)];
     let turned: R = bow.iter().map(|&(x, y)| (y, -x)).collect();
@@ -134,6 +134,226 @@ fn trace() {
             tol(),
         );
         println!("bare slab finishes: {:?}", c2.is_ok());
+    }
+}
+
+fn finish_alone(what: &str, ring: &R) {
+    let b = prism_z::<f64>(ring, 0.0, 1.0, tol()).body;
+    let none = ContactRecords::default();
+    say(&format!("ALONE {what} bare"), &found(&b, &none));
+    let own = recorded(&b, &none, true);
+    match topo::finish(Built::of(b).recording(own), tol()) {
+        Ok(_) => println!("ALONE {what} recorded: finishes"),
+        Err(e) => println!(
+            "ALONE {what} recorded: {}",
+            format!("{e:?}").chars().take(300).collect::<String>()
+        ),
+    }
+}
+fn along(
+    profile: &R,
+    span: (f64, f64),
+    map: &dyn Fn(f64, f64, f64) -> [f64; 3],
+) -> Result<AtRestBody<f64>, String> {
+    use topo::test_support::{FaceGeometry, describe_as_intersections, prism_ops};
+    let mut b = Body::<f64>::new();
+    prism_ops(
+        &mut b,
+        profile,
+        span,
+        |a, c, h| {
+            let [x, y, z] = map(a, c, h);
+            geom_core::Point3::new(x, y, z)
+        },
+        FaceGeometry::Certified,
+        tol(),
+    );
+    describe_as_intersections(&mut b, tol());
+    topo::finish(Built::of(b), tol()).map_err(|e| format!("{e:?}").chars().take(300).collect())
+}
+fn verdict(a: &AtRestBody<f64>, b: &AtRestBody<f64>, flip: bool) -> (String, usize) {
+    let mut asm = Assembled::<f64>::new();
+    let (x, y) = if flip { (b, a) } else { (a, b) };
+    asm.graft_finished(x, None, tol()).unwrap();
+    asm.graft_finished(y, None, tol()).unwrap();
+    match topo::finish_assembled(asm, tol()) {
+        Err(e) => (format!("refused {e:?}").chars().take(200).collect(), 0),
+        Ok(s) if s.findings.is_empty() => ("clean".into(), s.body.records().rows().len()),
+        Ok(s) => {
+            let mut k: Vec<String> = s
+                .findings
+                .iter()
+                .map(|f| {
+                    format!("{f:?}")
+                        .split([' ', '{', '('])
+                        .next()
+                        .unwrap()
+                        .to_string()
+                })
+                .collect();
+            k.sort();
+            k.dedup();
+            (k.join("+"), 0)
+        }
+    }
+}
+#[test]
+fn confirm() {
+    let o = (0.0, 0.0);
+    let bow: R = vec![(-3.0, 0.0), (3.0, 0.0), (3.0, 1.0), o, (-3.0, 1.0)];
+    let slab: R = vec![
+        (-3.0, 0.0),
+        (3.0, 0.0),
+        (3.0, 3.0),
+        (0.5, 3.0),
+        o,
+        (-0.5, 3.0),
+        (-3.0, 3.0),
+    ];
+    finish_alone("bow", &bow);
+    finish_alone("slab", &slab);
+    // Sectors about the z axis by operations: a box less wedges whose tips
+    // are on the axis, cut over part of the height so that it stays one solid,
+    // and a wedge on the axis beside it, against the angles' own overlap.
+    let mut seed = 0x9e37_79b9_7f4a_7c15u64;
+    let mut next = |n: u64| {
+        seed ^= seed << 13;
+        seed ^= seed >> 7;
+        seed ^= seed << 17;
+        seed % n
+    };
+    let ray = |d: f64, r: f64| {
+        let t = d.to_radians();
+        (r * t.cos(), r * t.sin())
+    };
+    let boxed: R = vec![(-3.0, -3.0), (3.0, -3.0), (3.0, 3.0), (-3.0, 3.0)];
+    let mut tally = std::collections::BTreeMap::<String, usize>::new();
+    for i in 0..160 {
+        let turn = if i % 2 == 0 {
+            0.0
+        } else {
+            next(3600) as f64 / 10.0
+        };
+        // Two or three empty sectors on a 15 degree grid, one pair of bounds
+        // often a half turn apart, so that a wall runs on through the axis.
+        let n = 2 + next(2);
+        let mut cuts: Vec<(f64, f64)> = Vec::new();
+        let mut at = 0.0;
+        for _ in 0..n {
+            let solid = 15.0 * (1 + next(4)) as f64;
+            let hole = 15.0 * (1 + next(11)) as f64;
+            if at + solid + hole > 345.0 {
+                break;
+            }
+            cuts.push((at + solid, at + solid + hole));
+            at += solid + hole;
+        }
+        if cuts.len() < 2 {
+            *tally.entry("too few".into()).or_default() += 1;
+            continue;
+        }
+        let mut a = prism(&boxed, (0.0, 1.0)).unwrap();
+        let mut why = None;
+        for &(lo, hi) in &cuts {
+            let w: R = vec![o, ray(lo + turn, 8.0), ray(hi + turn, 8.0)];
+            match prism(&w, (-1.0, 0.6)).and_then(|w| op(BooleanOp::Subtract, &a, &w)) {
+                Ok(c) => a = c,
+                Err(e) => {
+                    why = Some(e);
+                    break;
+                }
+            }
+        }
+        if let Some(e) = why {
+            *tally
+                .entry(format!(
+                    "op refused {}",
+                    e.chars().take(70).collect::<String>()
+                ))
+                .or_default() += 1;
+            continue;
+        }
+        let empty = |d: f64| cuts.iter().any(|&(lo, hi)| d > lo && d < hi);
+        for (inside, half) in [(true, 0.4), (true, 0.9), (false, 0.0)] {
+            let c = cuts[next(cuts.len() as u64) as usize];
+            let (lo, hi) = if inside {
+                let (m, h) = ((c.0 + c.1) / 2.0, (c.1 - c.0) / 2.0 * half);
+                (m - h, m + h)
+            } else {
+                let d = 7.0 + 15.0 * next(24) as f64;
+                (d, d + 20.0)
+            };
+            let shares = (0..400)
+                .any(|k| !empty((lo + (hi - lo) * (k as f64 + 0.5) / 400.0).rem_euclid(360.0)));
+            let b = prism(
+                &vec![o, ray(lo + turn, 2.0), ray(hi + turn, 2.0)],
+                (0.1, 0.4),
+            )
+            .unwrap();
+            for flip in [false, true] {
+                let (v, rows) = verdict(&a, &b, flip);
+                if v == "clean" && shares {
+                    println!("PASSED AN OVERLAP {cuts:?} turn {turn} wedge {lo} {hi} rows {rows}");
+                }
+                if v != "clean" && !shares {
+                    println!("LOST {cuts:?} turn {turn} wedge {lo} {hi}: {v}");
+                }
+                *tally.entry(format!("shares {shares}: {v}")).or_default() += 1;
+            }
+        }
+    }
+    println!("SECTORS {tally:#?}");
+    // Across an edge: a block with a groove along z, whose floor line a
+    // tunnel along x touches from below at one point, and a wedge in the groove.
+    let block = prism(
+        &vec![(-2.0, -3.0), (2.0, -3.0), (2.0, 1.0), (-2.0, 1.0)],
+        (-2.0, 2.0),
+    )
+    .unwrap();
+    let groove = prism(&vec![o, (1.5, 3.0), (-1.5, 3.0)], (-4.0, 4.0)).unwrap();
+    for (what, tip) in [("tip at the line", 0.0), ("tip 0.1 short", -0.1)] {
+        let tunnel = along(
+            &vec![(tip, 0.0), (-1.0, 0.5), (-1.0, -0.5)],
+            (-4.0, 4.0),
+            &|y, z, x| [x, y, z],
+        );
+        let a = tunnel.and_then(|t| {
+            op(BooleanOp::Subtract, &block, &groove).and_then(|b| op(BooleanOp::Subtract, &b, &t))
+        });
+        let b = prism(&vec![o, (0.2, 0.8), (-0.2, 0.8)], (-1.0, 1.0)).unwrap();
+        match a {
+            Err(e) => println!("ACROSS {what}: {e}"),
+            Ok(a) => {
+                println!(
+                    "ACROSS {what}: {} solids {} rows",
+                    a.solids().count(),
+                    a.records().rows().len()
+                );
+                for flip in [false, true] {
+                    let mut asm = Assembled::<f64>::new();
+                    let (x, y) = if flip { (&b, &a) } else { (&a, &b) };
+                    asm.graft_finished(x, None, tol()).unwrap();
+                    asm.graft_finished(y, None, tol()).unwrap();
+                    match topo::finish_assembled(asm, tol()) {
+                        Ok(s) => say(
+                            &format!(
+                                "ACROSS {what} flip {flip} rows {}",
+                                s.body.records().rows().len()
+                            ),
+                            &s.findings,
+                        ),
+                        Err(e) => println!(
+                            "ACROSS {what} refused {}",
+                            format!("{e:?}").chars().take(400).collect::<String>()
+                        ),
+                    }
+                    println!(
+                        "ACROSS {what} union {:?}",
+                        op(BooleanOp::Union, x, y).map(|u| u.solids().count())
+                    );
+                }
+            }
+        }
     }
     if std::env::var("CI").is_ok() {
         panic!("printed");
