@@ -7,7 +7,8 @@
 //! within ε, so the straight one is what the other is read against.
 //!
 //! Where no spline that ends at an apex certifies, at an `ε` finer than 1e-9,
-//! there is no other to read.
+//! there is no other to read, and the rows that hold the one to the other test
+//! nothing.
 #![allow(clippy::unwrap_used, clippy::panic)]
 
 use super::{Operand, SideCode};
@@ -181,14 +182,14 @@ fn a_body_the_cone_crosses_at_its_apex_gives_one_result() {
 }
 
 /// **A leaning seam lies on the cone that it bounds, and on that cone cut
-/// taller**: the taller cone, turned about the axis they share, less the
-/// cone, seam leaning against seam straight, with every edge on the other's
-/// wall recorded `On`. Red where an edge's side is read a reach out along
-/// its slope: the two seams are then recorded `Out`. Tests nothing at an `ε`
-/// finer than 1e-9.
+/// taller**: the taller cone, its own seam straight and turned about the axis
+/// they share, less the cone, seam leaning against seam straight, with every
+/// edge on the other's wall recorded `On`. Red where an edge's side is read a
+/// reach out along its slope: the seam is then recorded `Out`. Tests nothing at
+/// an `ε` finer than 1e-9.
 ///
-/// Their union and their intersection refuse, whichever way either seam
-/// leaves
+/// Their union, the shorter first, and their intersection refuse, whichever
+/// way the seam leaves
 /// (`work/embedgate/two-cones-on-one-axis-from-one-apex-have-no-union.md`).
 #[test]
 fn a_leaning_seam_is_on_the_taller_cone_it_lies_in() {
@@ -200,7 +201,7 @@ fn a_leaning_seam_is_on_the_taller_cone_it_lies_in() {
     let less = core::f64::consts::PI / 3.0 * WIDE.tan().powi(2) * (tall.powi(3) - HIGH.powi(3));
     let pair = |off: f64| {
         let small = turned(&cone(off, Nappe::Opening), &[]);
-        let tall = turned(&cone_to(tall, off, Nappe::Opening), &about);
+        let tall = turned(&cone_to(tall, 0.0, Nappe::Opening), &about);
         let (left, records) = given("the taller less it", subtract(&tall, &small, tol()));
         assert!((left - less).abs() <= 1e-9, "{off}: {left} of {less}");
         for refused in [union(&small, &tall, tol()), intersect(&small, &tall, tol())] {

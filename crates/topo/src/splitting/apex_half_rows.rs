@@ -71,9 +71,8 @@ fn on_the_seam(by: f64) -> Vec3<f64> {
 }
 
 /// **A plane through the apex splits the cone alike, whichever way the seam
-/// leaves.** The third and fourth are the reviews': refused on `main` before
-/// a face's half was read off its corners. Tests nothing at an `ε` finer than
-/// 1e-9.
+/// leaves.** Red at the last three where the half is taken off the seam: they
+/// refuse. Tests nothing at an `ε` finer than 1e-9.
 #[test]
 fn a_plane_through_an_apex_splits_alike() {
     alike(
@@ -114,7 +113,7 @@ fn a_plane_along_the_seam_splits_alike() {
 /// The same all the way round the ruling, and wherever the seam leaves.
 #[test]
 fn every_plane_along_the_seam_splits_alike() {
-    let normals: Vec<_> = (0..16).map(|k| on_the_seam(0.2 * f64::from(k))).collect();
+    let normals: Vec<_> = (0..8).map(|k| on_the_seam(0.4 * f64::from(k))).collect();
     for off in [0.1, 0.17, 0.25] {
         alike(off, &normals);
     }

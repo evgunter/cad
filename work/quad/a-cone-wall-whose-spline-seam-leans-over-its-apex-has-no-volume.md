@@ -2,8 +2,9 @@
 id: a-cone-wall-whose-spline-seam-leans-over-its-apex-has-no-volume
 kind: issue
 title: A cone wall cut at its apex refuses its volume where its spline seam runs within a few epsilon of the apex's plane
-status: open
+status: closed
 opened: 2026-12-29
+closed: 2026-12-29
 priority: P2
 cost: M
 ---
@@ -34,9 +35,18 @@ all 148 build with the seam straight. On main they stop earlier, at the join.
 By reading, no door of ours leaves such a seam: it takes an operand made through the
 API's edge door. So no body that a user draws is known to meet this.
 
-## A way to read it
+## Closed 2026-12-29: the hull is read closer (PR 12099)
 
-Take the half from the face's corners, and charge the volume for the sliver by which
-the hull passes the apex. An edge that goes decidedly past it still refuses. The pad
-for a spline off its cone is its own row
+Where the hulls of a cap's edges do not decide the half, `require_cone_cap` reads each
+spline again off the quarters of its knot spans, each its own hull. The gate is as it
+was. The curve strays 0.4 ε, so its quarters' hulls stand in the zero, and the wall is
+read on its half. An edge whose curve dips past the apex by more still refuses, in band
+or as spanning (`a_spline_aslant_at_the_apex_is_held_by_its_curve_and_not_its_hull`, at
+each ε). A cap that the hulls decide is not read again, so it costs nothing new.
+
+Of the 750 operations, all 148 now build at ε 1e-9, and all 100 at 1e-6, each with the
+straight seam's volume, faces and records. The half of a cone cut along that seam holds
+`π r² h / 6`.
+
+The pad for a spline off its cone is still its own row
 ([the-cone-cap-lane-charges-no-pad-for-a-fitted-edge-off-the-cone](../sectcone/the-cone-cap-lane-charges-no-pad-for-a-fitted-edge-off-the-cone.md)).

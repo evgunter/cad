@@ -49,6 +49,13 @@ result's volume.
 
 These are counts, and no argument.
 
+**What it loses.** A split by a plane that holds the seam's ruling: 32 such planes for
+each seam, on half-angles 1.4 and 0.5 rad, at ε 1e-9 and 1e-6. Where the seam leans
+0.15 rad sideways, or slantwise, its ruling is read beside the plane, and the join
+refuses about half the planes. Main refuses all of those but four at each ε, whose
+halves it builds with the right volumes: those four are lost with PR 12099. Seams that
+lean in the axis's own plane lose none.
+
 **What stands in the way today.** Seams that lean past the axis, by 0.01, 0.03, 0.08 and
 0.15 rad, are no bodies, on main and on PR 12099: the stored image refuses, `NoGeneralLane` on the azimuth
 (`crates/geom-brep/src/pcurve_cache/projected.rs`). That was seen on these four, and it
