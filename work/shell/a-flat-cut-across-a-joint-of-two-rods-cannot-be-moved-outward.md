@@ -8,6 +8,8 @@ closed: 2026-12-28
 priority: P1
 refs: [replace-face-writes-a-loop-edges-reading-back-as-its-stored-carrier]
 branch: shell/reanchor-on-the-loop
+pr: 12060
+cost: M
 ---
 
 Found by SCALAR's `scalar/a-views-ends-are-the-loops` while it asked who
