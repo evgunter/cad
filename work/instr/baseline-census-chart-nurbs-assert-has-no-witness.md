@@ -2,10 +2,12 @@
 id: baseline-census-chart-nurbs-assert-has-no-witness
 kind: issue
 title: baseline_census's chart-is-nurbs assert can only red on a tag no committed blob carries
-status: open
+status: closed
 opened: 2026-09-16
 priority: P3
 cost: E
+closed: 2026-12-29
+pr: 12147
 ---
 
 
@@ -43,3 +45,11 @@ than hidden").
 ## Was
 
 Disclosed by INSTR unit 4's style review (`instr/u4-census-partition-assert`).
+
+## Closed (2026-12-29)
+
+The corpus has the witness now: the tour's `springs/spring_on_a_screw` is a
+sweep along a screw, whose four walls are fitted, so its rows are tagged
+`approx`. The census names that scene and asserts each scene's tag, so a
+sized row that changes its tag reds it, and so does a second scene with
+fitted walls. `SIZED_CHART_TAGS`' doc says the same.
