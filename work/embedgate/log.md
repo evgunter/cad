@@ -3396,3 +3396,5 @@ Since main asks an edge's rest at `f64` (PR 10220), bodies that finish on the ga
 2026-12-29 04:03Z **PR 12077 is in main** (50e90558372), all hosted jobs green: a seam that turns has one graph over its two pieces; 24 elbows with a seam cut in two are embedded besides. The pointed wall and the ring's two arcs base on it.
 
 2026-12-29 04:04Z **PR 12100's one review that is in finds it not mergeable as it is**; its content is held until the other is in and the two are coded. Its lane and PR 12081's settle meanwhile whether one walk from a vertex serves both. PR 12106 has both its reviewers.
+
+2026-12-29 04:10Z **Correction: PR 12059 is still open.** Closing it was refused to its lane's session and waits for Ev. Its tests are on `embedgate/moved-cap-rows`; none of the 3,282 crossings is certified at any of the three ε. **A spline wall's reflex corner**: ruled local, the plane's cut by a ray from the vertex on the spline's chart; a prototype first, and must-refuse rows for the row's error with the ends' gap at the vertex.
