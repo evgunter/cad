@@ -16,18 +16,24 @@ use crate::{Body, ValidationError, validate_geometric};
 /// the same surface at each.
 const ALONG: usize = 3;
 
-/// The unit square on a chart straight along all four sides, that leaves its
-/// side along the `x` axis at `x` along `(x(1 − x)/2, side(x))`, where `side`
-/// is 1 at both ends and least, `−dip`, at `x = 0.44`: in the chart, `y` is
-/// `s·side(x) + s²(1 − side(x))`. Where `side` is negative the chart runs back
-/// over the axis first, by at most `dip²/4`.
-fn square(dip: f64) -> NurbsSurface<f64> {
-    // `side(x) = 1 − x(1 − x)(p + q x)`, by its value and slope at 0.44.
+/// How far short of 1 `side` is, by its powers of `x` ([`square`]), where it is 1
+/// at both ends and least, `−dip`, at `x = 0.44`: `side(x) = 1 − x(1 − x)(p + q x)`,
+/// by its value and slope there.
+fn dipping(dip: f64) -> [f64; 4] {
     let least = 0.44_f64;
     let half = least * (1.0 - least);
     let q = -(1.0 + dip) / half / (half / (1.0 - 2.0 * least));
     let p = (1.0 + dip) / half - q * least;
-    let fall = [0.0, p, q - p, -q];
+    [0.0, p, q - p, -q]
+}
+
+/// The unit square on a chart straight along all four sides, that leaves its
+/// side along the `x` axis at `x` along `(x(1 − x)/2, side(x))`, where `side`
+/// is 1 less `fall`, by its powers of `x`: in the chart, `y` is
+/// `s·side(x) + s²(1 − side(x))`. Where `side` is negative the chart runs back
+/// over the axis first, by at most `side²/4`. Its rows weigh `weights`: where they are
+/// 1, `w` and `w²`, or one number, they move no point of it.
+fn square(fall: [f64; 4], weights: [f64; 3]) -> NurbsSurface<f64> {
     // Powers `x^i s^j` to the Bernstein form of degree (`ALONG`, 2).
     let choose =
         |n: usize, k: usize| (0..k).fold(1.0, |c, i| c * (n as f64 - i as f64) / (i + 1) as f64);
@@ -56,14 +62,14 @@ fn square(dip: f64) -> NurbsSurface<f64> {
         clamped(ALONG),
         clamped(2),
         control,
-        vec![1.0; 3 * (ALONG + 1)],
+        weights.repeat(ALONG + 1),
     )
     .unwrap()
 }
 
 /// A slab of height 1 whose top is two unit squares either side of the `x` axis,
 /// the one below it on a plane and the one above on [`square`].
-fn slab(dip: f64) -> Body<f64> {
+fn slab(fall: [f64; 4], weights: [f64; 3]) -> Body<f64> {
     let tol = Tol::witness();
     let mut body = Body::<f64>::new();
     let outline = [
@@ -99,7 +105,7 @@ fn slab(dip: f64) -> Body<f64> {
         .set_face_surface_unvouched_for_tests(
             upper,
             FaceSurface::New {
-                surface: Surface::Nurbs(std::sync::Arc::new(square(dip))),
+                surface: Surface::Nurbs(std::sync::Arc::new(square(fall, weights))),
                 sense: FaceSense::ALONG,
             },
         )
@@ -138,8 +144,19 @@ fn slab(dip: f64) -> Body<f64> {
 /// where the chart leaves their shared edge one way all along.
 #[test]
 fn a_spline_face_flush_with_its_neighbour_passes() {
-    let got = validate_geometric(&slab(-0.1), Tol::witness());
+    let got = validate_geometric(&slab(dipping(-0.1), [1.0; 3]), Tol::witness());
     assert_eq!(got, Ok(()));
+}
+
+/// Whether the slab is refused as folded back along an edge, and for nothing else.
+fn is_folded(got: &Result<(), Vec<ValidationError>>) -> bool {
+    matches!(
+        got.as_ref().map_err(Vec::as_slice),
+        Err([ValidationError::MixedDihedral {
+            stations: geom_brep::MixedStations::Fold { .. },
+            ..
+        }])
+    )
 }
 
 /// **A face that folds back over its neighbour from their shared edge is
@@ -147,15 +164,53 @@ fn a_spline_face_flush_with_its_neighbour_passes() {
 /// meets no other edge.
 #[test]
 fn a_face_folded_back_over_its_neighbour_between_two_stations_is_refused() {
-    let got = validate_geometric(&slab(0.02), Tol::witness());
-    assert!(
-        matches!(
-            got.as_ref().map_err(Vec::as_slice),
-            Err([ValidationError::MixedDihedral {
-                stations: geom_brep::MixedStations::Fold { .. },
-                ..
-            }])
-        ),
-        "{got:?}"
-    );
+    let got = validate_geometric(&slab(dipping(0.02), [1.0; 3]), Tol::witness());
+    assert!(is_folded(&got), "{got:?}");
+}
+
+/// **What a face's rows weigh is no part of its body's verdict where it moves no
+/// point of the face**: the slab whose face runs on from its neighbour passes, and
+/// the one whose face folds back is refused, with the rows past their edge light,
+/// and with every row heavy or light.
+#[test]
+fn a_slab_reads_alike_whatever_its_rows_weigh() {
+    // Much lighter rows have no certified edges at an ε near rounding.
+    let w = if Tol::witness().eps() < 1e-10 {
+        0.03
+    } else {
+        3e-4
+    };
+    for weights in [[1.0, w, w * w], [1e4; 3], [1e-4; 3]] {
+        let got = [-0.1, 0.02]
+            .map(|dip| validate_geometric(&slab(dipping(dip), weights), Tol::witness()));
+        assert_eq!(got[0], Ok(()), "weights {weights:?}");
+        assert!(is_folded(&got[1]), "weights {weights:?}: {got:?}");
+    }
+}
+
+/// **A face that starts within the band of its neighbour's edge, on the right
+/// side of it, and comes closer before it leaves is no fold**: it leaves the edge
+/// at `x` along `side(x) = c − k·x + (1 − c + k)·x³`, which is positive all
+/// along.
+#[test]
+fn a_face_that_comes_closer_to_its_edge_beside_a_corner_passes() {
+    let eps = Tol::witness().eps();
+    // The falls whose `side` stays positive, for a band of `at` or wider.
+    for (at, c, k) in [
+        (1e-6, 0.9, 40.0),
+        (1e-6, 0.5, 40.0),
+        (1e-9, 0.9, 1200.0),
+        (1e-9, 0.9, 1400.0),
+    ] {
+        if eps != at {
+            continue;
+        }
+        let (c, k) = (c * eps, k * eps);
+        let side = |x: f64| c - k * x + (1.0 - c + k) * x.powi(3);
+        let least = side((k / (3.0 * (1.0 - c + k))).sqrt());
+        assert!(0.0 < least && least < eps, "least {least}");
+        let fall = [1.0 - c, k, 0.0, -(1.0 - c + k)];
+        let got = validate_geometric(&slab(fall, [1.0; 3]), Tol::witness());
+        assert_eq!(got, Ok(()), "c {c}, k {k}");
+    }
 }
