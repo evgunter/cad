@@ -5,7 +5,7 @@
 
 use core::f64::consts::{FRAC_PI_2, PI};
 
-use geom_core::{Affine3, Point2, Point3, Tol, Vec3};
+use geom_core::{Affine3, Point2, Point3, Real, Tol, Vec3};
 use topo::{AtRestBody, Body, BooleanResult};
 
 use super::{finished, prism_at, revolved_about_y};
@@ -40,7 +40,7 @@ pub fn tee_volume(big: f64, half: f64, thin: f64, off: f64, reach: f64, arms: f6
     let step = PI / f64::from(n);
     let arm: f64 = (0..n)
         .map(|i| {
-            let (sin, cos) = ((f64::from(i) + 0.5) * step).sin_cos();
+            let (sin, cos) = Real::sin_cos((f64::from(i) + 0.5) * step);
             let y = off + thin * cos;
             2.0 * (thin * sin).powi(2) * (reach - (big.powi(2) - y.powi(2)).sqrt()) * step
         })
@@ -97,8 +97,8 @@ pub fn rod_of_arcs(r: f64, (z0, z1): (f64, f64), arcs: usize, spin: f64, tol: To
     // period: fixture — a circle in equal arcs.
     let step = 2.0 * PI / arcs as f64;
     let corner = |k: usize| {
-        let (sin, cos) = (spin.to_radians() + step * k as f64).sin_cos();
-        (Point2::new(r * cos, r * sin), (step / 4.0).tan())
+        let (sin, cos) = Real::sin_cos(spin.to_radians() + step * k as f64);
+        (Point2::new(r * cos, r * sin), Real::tan(step / 4.0))
     };
     if arcs == 1 {
         let still = Vec3::new(0.0, 0.0, 0.0);
