@@ -45,8 +45,7 @@ given. Each exists: its corners keep their order, by the closed forms.
 "There is no way through yet".
 
 - Through, 13.247°, `r` 2.9054, `off` 6.5854; hole 2 from 2.8301, run 1 from
-  0.7654; `t` 0.1961. `shell_pipe_tee::a_loop_that_its_second_ball_cuts_open_refuses`
-  holds today's refusal.
+  0.7654; `t` 0.1961.
 - 100 times as large: through, 16.936°, `r` 2.3523, `off` 0; hole 1 from
   4.4729, run 2 from 0.3251; `t` 0.1588.
 
@@ -72,3 +71,21 @@ second reading wider than every reading before it.
 Each body above shells to its closed volume and passes tier 3, or refuses in
 words that are true, with a row for each of the two kinds; and one place decides
 the ball that a loop is read over.
+
+## What closed it
+
+`replace_face::read_across` is the one place that chooses the ball. Two ruled
+walls whose rulings share no direction meet in a bounded section, and a closed
+form gives a ball that holds the whole of it
+(`geom_brep::pair_section::whole_section_ball`). The section is read over that
+ball first, once for all of the pair's edges, so its loops are whole and no
+second reading is asked for. Where the whole section is not followed or is not
+bounded it is read near the edge, and each further ball holds the one before it
+(`replace_face::wider_than`).
+
+All six bodies shell to their closed volumes. `shell_pipe_tee` holds one of each
+way to fail: `an_edge_round_a_long_loops_tip_shells` (`MovedCornersPass`),
+`a_corner_at_a_long_loops_far_tip_shells` (`VertexDisagreement`) and
+`a_loop_longer_than_a_ball_about_its_edge_shells` (the second reading). A loop
+that is still cut refuses as `MovedEdgeCause::CutOpen`:
+`work/shell/a-loop-too-long-to-march-whole-is-read-in-part.md`.

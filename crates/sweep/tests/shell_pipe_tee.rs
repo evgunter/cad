@@ -506,6 +506,37 @@ fn a_corner_at_a_long_loops_far_tip_shells() {
     a_slanted_hole_shells(drilled, 0.000_21);
 }
 
+/// **An edge on a loop too long to be followed whole refuses in those
+/// words**, and not as one whose corners passed. *Not yet*: its shell exists
+/// (`work/shell/a-loop-too-long-to-march-whole-is-read-in-part.md`). Red
+/// where a loop cut open is not known as cut.
+#[test]
+fn a_loop_too_long_to_march_whole_refuses_for_its_length() {
+    let drilled = SlantedHole {
+        degrees: 1.0,
+        hole: 0.0009,
+        off: 0.0051,
+        seams: (2, 2),
+        spins: (5.13, 0.02),
+    };
+    let inset = 0.0003;
+    assert!(
+        drilled.corners_keep_their_order(inset),
+        "the pose has a shell"
+    );
+    let error = face_refusal("a hole at 1°", &drilled.body(Tol::witness()), inset);
+    assert!(
+        matches!(
+            error,
+            topo::ReplaceFaceError::MovedEdgeOffRegion {
+                cause: topo::MovedEdgeCause::CutOpen,
+                ..
+            }
+        ),
+        "{error:?}"
+    );
+}
+
 /// **Two seams that pass each other on a slanted loop refuse**, though the
 /// loop's own turn would name the arc between them: it is not the old
 /// edge's. The hole's seam at 0.6 rad meets the loop at
