@@ -618,6 +618,9 @@ fn a_box_of_poses_records_what_its_members_do() {
                 );
             }
         }
-        assert!(closed >= 3 * close, "{moved:?}: {closed} close");
+        let open: Vec<_> = (OPS.iter().zip(&over))
+            .flat_map(|(k, (_, left))| left.escalations.iter().map(move |e| (k, e)))
+            .collect();
+        assert!(closed >= 3 * close, "{moved:?}: {closed} close, {open:#?}");
     }
 }
