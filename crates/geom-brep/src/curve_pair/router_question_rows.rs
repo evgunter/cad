@@ -11,6 +11,7 @@ use geom::Curve3;
 use geom_core::k_stats::Bracket;
 use geom_core::{Interval, Point3, Predicate, Sign, Size, UnitVec3, Vec3};
 
+use super::meet;
 use super::meet_rows::{ZERO, band};
 use super::pose::pose;
 use super::span::Span;
@@ -30,6 +31,17 @@ fn cleared(asked: &Asked) -> bool {
 }
 
 fn asked<T: geom::StoresFoot>(a: (&Curve3<T>, (f64, f64)), b: (&Curve3<T>, (f64, f64))) -> Asked {
+    read_by(a, b, |a, b| {
+        let _ = pose(a, b, band());
+    })
+}
+
+/// What `read` leaves of the two spans.
+fn read_by<T: geom::StoresFoot>(
+    a: (&Curve3<T>, (f64, f64)),
+    b: (&Curve3<T>, (f64, f64)),
+    read: impl Fn(&Span<'_, T>, &Span<'_, T>),
+) -> Asked {
     let at = |(t0, t1): (f64, f64)| (T::from_f64(t0), T::from_f64(t1));
     let questions = [
         EdgePairPose::StandsApart,
@@ -40,7 +52,7 @@ fn asked<T: geom::StoresFoot>(a: (&Curve3<T>, (f64, f64)), b: (&Curve3<T>, (f64,
     ]
     .map(EdgePairPose::erased);
     let bracket = Bracket::open();
-    let _ = pose(&Span::new(a.0, at(a.1)), &Span::new(b.0, at(b.1)), band());
+    read(&Span::new(a.0, at(a.1)), &Span::new(b.0, at(b.1)));
     let log = bracket.finish();
     let answers = log.verdicts.iter().map(|v| (v.predicate, v.sign));
     let open = log.escalations.iter().map(|e| e.predicate());
@@ -79,6 +91,32 @@ fn level_over_a_circle<T: geom::StoresFoot>(height: T) -> Asked {
         UnitVec3::along(Vec3::new(one, zero, lean)),
     );
     asked((&a, (-1.0, 1.0)), (&circle(1.0), (0.0, TAU)))
+}
+
+/// A tenth of a millimetre of line standing on the unit circle at the start of
+/// its turn, up its axis but for `lean` across: its foot is on the circle at
+/// every lean.
+fn standing<T: geom::StoresFoot>(lean: T) -> Curve3<T> {
+    let (zero, one) = (T::zero(), T::one());
+    let up = UnitVec3::along(Vec3::new(lean, zero, one));
+    Curve3::line(Point3::new(one, zero, zero), up)
+}
+
+/// The parameters of [`standing`]'s line.
+const SHORT: (f64, f64) = (0.0, 1e-4);
+
+/// [`standing`] on an arc that holds its foot, met: the ends find the meeting.
+fn met_by_its_foot<T: geom::StoresFoot>(lean: T) -> Asked {
+    let arc = (-1.0, 1.0);
+    read_by((&standing(lean), SHORT), (&circle(1.0), arc), |a, b| {
+        let met = meet(a, b, band()).unwrap();
+        assert_eq!(met.points.len(), 1);
+    })
+}
+
+/// [`standing`] beside another arc of the circle, over a metre from it.
+fn beside_another_arc<T: geom::StoresFoot>(lean: T) -> Asked {
+    asked((&standing(lean), SHORT), (&circle(1.0), (2.0, 3.0)))
 }
 
 /// The box's reading beside its two ends', of a pair that every one of them
@@ -205,4 +243,68 @@ fn a_box_the_router_answers_records_what_its_members_do() {
         decided >= test_utils::fuzz::scaled(120),
         "{decided} members were the router's"
     );
+}
+
+/// **A pair whose ends found a meeting is not asked whether it stands apart.**
+/// A line's lean moves the circle's place along it by the lean at a radius,
+/// where the line's own points, a ten thousandth as far off, hardly move. So a
+/// box of leans past the far edge leaves the router's margins open, though
+/// every member stands on the circle by its foot. Red where the question is
+/// asked beside a found meeting.
+#[test]
+fn a_box_that_leans_a_short_line_on_a_circle_records_what_its_members_do() {
+    let (boxed, members) = over(
+        (-100.0 * ZERO, 100.0 * ZERO),
+        met_by_its_foot::<f64>,
+        met_by_its_foot::<Interval>,
+    );
+    assert!(boxed.1.is_empty(), "{boxed:?}");
+    assert_eq!(members, [boxed.clone(), boxed]);
+}
+
+/// **Two spans apart from where each can lie leave no margin open**: the same
+/// line, where the circle's arc stops short of its foot. A member reads the
+/// spans apart by the gap or by their own bounds, and the record says neither
+/// which nor what the box's lean left open. Red where the bounds answer beside
+/// the router's question and not to it.
+#[test]
+fn a_box_that_leans_a_short_line_beside_an_arc_records_what_its_members_do() {
+    let (boxed, members) = over(
+        (-100.0 * ZERO, 100.0 * ZERO),
+        beside_another_arc::<f64>,
+        beside_another_arc::<Interval>,
+    );
+    assert_eq!(
+        boxed,
+        (
+            vec![(EdgePairPose::StandsApart.erased(), Sign::Positive)],
+            vec![]
+        )
+    );
+    assert_eq!(members, [boxed.clone(), boxed]);
+}
+
+/// **A line and a conic are not asked whether they lie end to end**, which
+/// is of two lines and which nobody acts on here. Red where the answer, or
+/// the question left open, is on their record.
+#[test]
+fn a_line_and_a_conic_are_not_asked_whether_they_lie_end_to_end() {
+    let row = EdgePairPose::EndToEnd.erased();
+    for sine in [0.1 * ZERO, 100.0 * ZERO, 0.5] {
+        let read = [
+            shallow_crossing::<f64>(sine),
+            shallow_crossing::<Interval>(Interval::from_bounds(sine, sine)),
+        ];
+        for (answers, open) in read {
+            assert!(!open.contains(&row), "{open:?}");
+            assert!(answers.iter().all(|v| v.0 != row), "{answers:?}");
+            assert!(!answers.is_empty(), "the pair is asked the others");
+        }
+    }
+    // Its projections' gap stands on both sides of the zero over the box, and
+    // short of the far edge.
+    let line = standing(Interval::from_bounds(-ZERO, ZERO));
+    let (answers, open) = asked((&line, SHORT), (&circle(1.0), (-1.0, 1.0)));
+    assert!(open.is_empty(), "{open:?}");
+    assert!(answers.iter().all(|v| v.0 != row), "{answers:?}");
 }

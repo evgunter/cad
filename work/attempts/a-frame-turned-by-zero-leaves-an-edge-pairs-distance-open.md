@@ -35,3 +35,20 @@ what makes it. The stepped rod's row asks less there for this reason.
 
 **To see it**: in `swept`, spin the frame whatever `from` is, and run
 `a_bell_on_a_stepped_rod_certifies_in_one_leaf`.
+
+## Traced, and a cure built (2026-12-29, branch `attempts/edge-pair-apart`)
+
+The pair is a short step edge and the rim under it. An edge's line is read off its
+two vertices (`straight_edge::course`), so its direction is as wide as their
+rounding over its length. `line_conic` reads the whole rim's extent along it, a
+radius off, which leaves the router's margins open. No smaller box helps.
+
+The cure, for a line and a conic: a meeting that the ends found is a no, so the
+question is not asked beside one; the spans' own bounds answer the same question;
+and `EndToEnd` is not asked. The turned document then certifies at ε 1e-9 at both
+widths. At 1.37e-12 nothing is open over ±1e-9, and over ±1e-6
+`profile::Gate::LineSpan` alone is, enclosed in ±2.2e-12.
+
+**To do before its PR**: put it on `attempts/a-meeting-says-its-answer` and run
+that branch's draws with it; name the readers of `EndToEnd`; a row where the ends
+meet at the middle of a box and not at its edge; a row for `LineSpan`.
