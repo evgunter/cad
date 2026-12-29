@@ -545,3 +545,134 @@ fn a_point_off_a_spheroid_is_not_on_its_face() {
         }
     }
 }
+
+/// The upper cap of a spheroid from latitude `v` up, on a wall that runs
+/// down from its rim along its meridian's tangent there: a cylinder at the
+/// equator, a cone below it. The wall's foot stands `aside` off that tangent.
+fn nosed<T: geom_core::Decide>((a, c): (f64, f64), v: f64, aside: f64) -> ProfileLoop<T> {
+    let p = |r: f64, y: f64| Point2::new(T::from_f64(r), T::from_f64(y));
+    let (sin, cos) = v.sin_cos();
+    let rim = (a * cos, c * sin);
+    let foot = (rim.0 + 0.5 * a * sin + aside, rim.1 - 0.5 * c * cos);
+    RawLoop::new([
+        (p(0.0, foot.1), Segment::Line),
+        (p(foot.0, foot.1), Segment::Line),
+        (p(rim.0, rim.1), arc(0.0, (a, c), PI / 2.0 - v)),
+        (p(0.0, c), Segment::Line),
+    ])
+}
+
+/// Half a spheroid of polar radius `below` under half of one of `above`,
+/// one equator between them.
+fn egg<T: geom_core::Decide>(a: f64, below: f64, above: f64) -> ProfileLoop<T> {
+    let p = |r: f64, y: f64| Point2::new(T::from_f64(r), T::from_f64(y));
+    RawLoop::new([
+        (p(0.0, -below), arc(0.0, (a, below), PI / 2.0)),
+        (p(a, 0.0), arc(0.0, (a, above), PI / 2.0)),
+        (p(0.0, above), Segment::Line),
+    ])
+}
+
+/// How far off tangent the walls of a smooth join stand, in ε: read tangent,
+/// left undecided, and crossing.
+const ASIDE: [f64; 6] = [0.0, 0.25, 2.0, 5.0, 20.0, 1e3];
+
+/// Each body with a spheroid's wall of radii `(a, c)` beside each wall that
+/// a revolve puts there, with how many latitude rims it has.
+fn rimmed<T: geom_core::Decide>((a, c): (f64, f64)) -> Vec<(String, usize, ProfileLoop<T>)> {
+    let mut all = vec![
+        ("dome".to_owned(), 1, dome(0.0, (a, c))),
+        ("zone".to_owned(), 2, zone(0.0, (a, c), 0.0)),
+        ("bud".to_owned(), 2, zone(0.0, (a, c), 0.8)),
+        ("egg".to_owned(), 1, egg(a, c, 1.2 * a)),
+    ];
+    for off in ASIDE {
+        let aside = off * tol().eps();
+        all.push((format!("capsule, {off} ε"), 1, nosed((a, c), 0.0, aside)));
+        all.push((format!("nose, {off} ε"), 1, nosed((a, c), -0.5, aside)));
+    }
+    all
+}
+
+/// The edges between a spheroid's wall and another surface that run round
+/// the axis, with whether each states the row of both, latitude held.
+fn latitude_rims<T: Lane>(body: &Body<T>) -> Vec<bool> {
+    let band = geom_core::Band::linear(tol()).unwrap();
+    let wall = |f| body.get_face(f).unwrap().surface;
+    let kind = |f| body.face_surface(f).unwrap().kind();
+    let mut rims = vec![];
+    for (e, _) in body.edges() {
+        let faces = topo::edge_faces(body, e);
+        let Some(&on) = faces.iter().find(|&&f| kind(f) == SurfaceKind::Spheroid) else {
+            continue;
+        };
+        let curve = body.edge(e).unwrap().certified().unwrap();
+        if wall(faces[0]) == wall(faces[1]) || curve.carrier().kind() != geom::CurveKind::Circle {
+            continue;
+        }
+        let surface = body.face_surface(on).unwrap();
+        rims.push(curve.description().shared_row().is_some_and(|(pair, row)| {
+            row.family_on(pair, (wall(on), surface), curve.params(), band)
+                == Ok(Some(geom_brep::IsoFamily::V))
+        }));
+    }
+    rims
+}
+
+fn rims_are_rows<T: Lane>() {
+    let mut wrong = vec![];
+    for radii in [(1.0, 0.3), (1.0, 3.0)] {
+        for (name, rims, lp) in rimmed::<T>(radii) {
+            for turn in [Revolution::Full, Revolution::Partial(1.0)] {
+                let what = format!("{name}, {radii:?}, {turn:?}");
+                let vp = Profile::new(SketchPlane::xy(), vec![lp.clone()])
+                    .validate(tol())
+                    .unwrap_or_else(|e| panic!("{what}: {e:?}"));
+                let axis = RevolveAxis {
+                    origin: Point2::new(T::zero(), T::zero()),
+                    dir: Vec2::new(T::zero(), T::one()),
+                };
+                let turn = match turn {
+                    Revolution::Full => Revolution::Full,
+                    Revolution::Partial(by) => Revolution::Partial(T::from_f64(by)),
+                };
+                let body = match sweep::revolve(&vp, axis, turn, tol()) {
+                    Ok(built) => built.body.into_body(),
+                    Err(e) => {
+                        let e: String = format!("{e:?}").chars().take(200).collect();
+                        wrong.push(format!("{what}: {e}"));
+                        continue;
+                    }
+                };
+                if let Err(e) = T::tier_3(&body) {
+                    let e: String = format!("{e:?}").chars().take(200).collect();
+                    wrong.push(format!("{what}: at rest: {e}"));
+                }
+                let got = latitude_rims(&body);
+                if got != vec![true; rims] {
+                    wrong.push(format!("{what}: rows {got:?}"));
+                }
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{}:\n{}", wrong.len(), wrong.join("\n"));
+}
+
+/// **A spheroid's latitude rim is the row that both its walls share**, a
+/// flat one's and a long one's, whole and as a wedge, whatever stands beside
+/// it: a plane, a cone, another spheroid, and a cylinder or a cone that it
+/// runs on into, at any angle off tangent. Each body is at rest.
+///
+/// Mutant: the row's admission without a spheroid, where the join a few ε
+/// off tangent refuses and every other rim keeps a witness.
+#[test]
+fn a_spheroids_latitude_rims_are_rows_of_both_walls() {
+    rims_are_rows::<f64>();
+}
+
+/// [`a_spheroids_latitude_rims_are_rows_of_both_walls`] over a box of
+/// members.
+#[test]
+fn a_spheroids_latitude_rims_are_rows_of_both_walls_at_an_interval() {
+    rims_are_rows::<Interval>();
+}
