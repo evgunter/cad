@@ -111,6 +111,8 @@ mod a_brick_on_a_tangent_cylinder_holds_a_tie_and_a_horn;
 mod a_brick_through_what_a_cut_took_from_a_loft;
 #[path = "a_carried_record_no_reading_covers.rs"]
 mod a_carried_record_no_reading_covers;
+#[path = "a_cavity_with_a_ridge_in_a_face_is_filled_again.rs"]
+mod a_cavity_with_a_ridge_in_a_face_is_filled_again;
 #[path = "a_chord_on_a_spline_wall_reads_its_sections_proof.rs"]
 mod a_chord_on_a_spline_wall_reads_its_sections_proof;
 #[path = "a_circle_of_one_radius_elsewhere_is_no_rim.rs"]

@@ -415,3 +415,38 @@ fn two_lofts_whose_walls_turn_along_the_edge_they_share_are_united() {
         meshes(what, &both);
     }
 }
+
+/// **A block a loft was cut from takes the loft back**, in either order: a
+/// frustum, a belly and a flare whose widest edge lies in the block's side,
+/// the degree-2 waist, which reaches it at either end, and a loft whose walls
+/// turn along that edge. The block is whole again, and is cut again. Red where
+/// a wall's normal is not read at the edge's image.
+#[test]
+fn a_block_a_loft_was_cut_from_takes_it_back() {
+    let tol = Tol::witness();
+    let turning = [
+        [(-1.0, -1.0), (0.5, -1.0), (0.8, 1.0), (-1.0, 1.0)],
+        [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)],
+        [(-1.0, -1.0), (0.8, -1.0), (0.5, 1.0), (-1.0, 1.0)],
+    ];
+    for (what, side, loft) in [
+        ("the frustum", 1.4, lofted(&[1.0, 1.4], 1)),
+        ("the belly", 1.4, lofted(&BELLY, 1)),
+        ("the flare", 1.4, lofted(&[1.0, 1.1, 1.4], 2)),
+        ("the waist", 1.4, lofted(&WAIST, 2)),
+        ("the turning loft", 1.0, lofted_through(&turning, 1)),
+    ] {
+        let block = block((-3.0, side), (-3.0, 3.0), (-1.0, 4.0));
+        let hollow = built(what, topo::subtract(&block, &loft, tol));
+        for (order, a, b) in [("", &hollow, &loft), (", the loft first", &loft, &hollow)] {
+            let what = format!("{what}{order}");
+            let whole = built(&what, topo::union(a, b, tol));
+            holds(&what, &whole, 1, (3.0 + side) * 6.0 * 5.0);
+            assert_eq!(whole.faces().count(), 6, "{what}");
+            meshes(&what, &whole);
+            let again = built(&what, topo::subtract(&whole, &loft, tol));
+            let count = |b: &AtRestBody<f64>| (b.faces().count(), b.edges().count());
+            assert_eq!(count(&again), count(&hollow), "{what}, cut again");
+        }
+    }
+}

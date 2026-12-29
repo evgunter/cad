@@ -6915,6 +6915,115 @@ mod holding_rows {
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod gap_rows {
+    //! **A chord lies in a gap of the other operand by the material about
+    //! it** ([`super::in_a_gap`]): plans in `x` and `y` about the line at the
+    //! origin, which the prisms over them run along in `z`.
+
+    use super::super::Operand;
+    use super::in_a_gap;
+    use crate::Body;
+    use crate::face_boxes::Indexed;
+    use crate::test_support_fixtures::prism_z;
+    use geom_core::{Band, Point3, Tol, Vec3};
+
+    fn band() -> Band {
+        Band::linear(Tol::witness()).unwrap()
+    }
+
+    fn over(plan: &[(f64, f64)]) -> Body<f64> {
+        prism_z::<f64>(plan, 0.0, 1.0, Tol::witness()).body
+    }
+
+    /// Prisms over these plans, in one body.
+    fn wedges(plans: &[[(f64, f64); 3]]) -> Body<f64> {
+        let mut plans = plans.iter().map(|plan| over(plan));
+        let mut body = plans.next().unwrap();
+        for more in plans {
+            crate::instance::graft_disjoint(&mut body, &more).unwrap();
+        }
+        body
+    }
+
+    /// A slab with a face through the line, whose outward normal is `(x, y)`.
+    fn slab((x, y): (f64, f64)) -> Body<f64> {
+        let n = Vec3::new(x, y, 0.0).normalize();
+        let at = |along: f64, out: f64| (out * n.x - along * n.y, out * n.y + along * n.x);
+        over(&[at(-2.0, -2.0), at(2.0, -2.0), at(2.0, 0.0), at(-2.0, 0.0)])
+    }
+
+    /// Whether the line lies in a gap of `other`, for `own`.
+    fn gap(own: &Body<f64>, other: &Body<f64>) -> bool {
+        let on = |p: Point3<f64>| p.x.abs().max(p.y.abs()) < 1e-12;
+        let line = other.edges().find_map(|(e, _)| {
+            let curve = other.edge(e)?.certified()?;
+            let (t0, t1) = curve.params();
+            let runs = on(curve.carrier().eval(t0)) && on(curve.carrier().eval(t1));
+            runs.then_some(curve)
+        });
+        let (own, other) = (Indexed::fresh(own, band()), Indexed::fresh(other, band()));
+        let both = ((&own, Operand::A), (&other, Operand::B));
+        in_a_gap(line.unwrap(), both, band()).unwrap()
+    }
+
+    const LEFT: [(f64, f64); 3] = [(0.0, 0.0), (-2.0, 0.0), (-2.0, -2.0)];
+    const RIGHT: [(f64, f64); 3] = [(0.0, 0.0), (2.0, -2.0), (2.0, 0.0)];
+    const OVER: [(f64, f64); 3] = [(0.0, 0.0), (1.0, 2.0), (-1.0, 2.0)];
+    const UNDER: [(f64, f64); 3] = [(0.0, 0.0), (-1.0, -2.0), (1.0, -2.0)];
+
+    /// A slit opens on a cavity below it: its own tool below, and a slab laid
+    /// on the face above it.
+    #[test]
+    fn a_slit_is_a_gap_to_its_tool_and_to_a_slab_on_it() {
+        let slit = wedges(&[LEFT, RIGHT]);
+        assert!(gap(&over(&[(0.0, 0.0), (-1.0, -1.0), (1.0, -1.0)]), &slit));
+        assert!(gap(&slab((0.0, -1.0)), &slit));
+    }
+
+    /// Material over and under the line, and none to the left and right of
+    /// it: a face that leaves it to either side is in a gap, and one that
+    /// faces the material is in none. Red where one direction alone is asked.
+    #[test]
+    fn material_before_a_face_is_no_gap() {
+        let parted = wedges(&[OVER, UNDER]);
+        for x in [1.0, -1.0] {
+            assert!(gap(&slab((x, 0.0)), &parted), "x {x}");
+            assert!(!gap(&slab((0.0, x)), &parted), "y {x}");
+        }
+        // One wedge alone, before the face or behind it.
+        for one in [OVER, UNDER] {
+            assert!(!gap(&slab((0.0, 1.0)), &wedges(&[one])));
+        }
+    }
+
+    /// A direction along a wall, or in band of it to either side, claims
+    /// none; a tenth past it is in the gap, and a tenth short of it in the
+    /// material.
+    #[test]
+    fn a_direction_in_band_of_a_wall_claims_no_gap() {
+        let parted = wedges(&[OVER, UNDER]);
+        let off = 0.5 * (band().zero() + band().escalate());
+        let along = |turn: f64| slab((1.0 + turn * 2.0, 2.0 - turn));
+        for (turn, want) in [
+            (0.1, true),
+            (off, false),
+            (0.0, false),
+            (-off, false),
+            (-0.1, false),
+        ] {
+            assert_eq!(gap(&along(turn), &parted), want, "turned by {turn}");
+        }
+    }
+
+    /// One wedge has no second to leave a gap to.
+    #[test]
+    fn one_wedge_leaves_no_gap() {
+        assert!(!gap(&slab((0.0, -1.0)), &wedges(&[RIGHT])));
+    }
+}
+
+#[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod wedge_side_rows {
     //! **A point on the other body's edge reads a direction against the
