@@ -157,6 +157,8 @@ pub(crate) fn fold_shell_error<T: Real>(
         E::OpenFaceChartPartial { face, other } => E::OpenFaceChartPartial { face, other },
         E::Insert { error } => E::Insert { error },
         E::OpenFaceRimNotExpressible { face, what } => E::OpenFaceRimNotExpressible { face, what },
+        E::OpeningTouched { face, thicker } => E::OpeningTouched { face, thicker },
+        E::OpeningFilled { face } => E::OpeningFilled { face },
         E::Rim { face, error } => E::Rim { face, error },
         E::Escalated { source } => E::Escalated { source },
         E::RimSeamMixed { edge, stations } => E::RimSeamMixed { edge, stations },
