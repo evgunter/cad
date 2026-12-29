@@ -395,8 +395,12 @@ names of its two end vertices.
 - It holds for a wall in `Borders`, an edge in `Keeps`, a seam, and a set
   of flush edges. Two walls are the same wall where they hold a member face
   in common: `Merged` of two tools' walls, and the wall of one of the two.
-- Two edges lie along one line where each face beside the one is the same
-  wall as a face beside the other, however either edge is named.
+- Whether another edge has a part of the thing is asked of what the name
+  cites. A seam is cited by its two walls, so an edge with the same two walls
+  beside it lies along it, however that edge is named. A member's edge is
+  cited itself, so only an edge that runs along that same edge has a part of
+  it. A member's whole edge therefore has its name to itself, though another
+  edge has the same two walls beside it, or begins where it ends.
 - A thing that is only trimmed keeps its name while it has what the name
   cites to itself. Where it shares that, moving an end of its stretch
   renames it, as it does a piece of an edge.
@@ -506,9 +510,18 @@ consumed. A lump whose parts touch along a line holds two edges there and
 shares neither, so where it is cut from a slab, the walls left on either side
 of the line meet in such an edge. Nothing in the names asks why an edge lies
 past the end of the one that its faces share: that the body is right is the
-kernel's to say. *Not yet:* an edge that a cut joined from an
-edge of its tool and a seam between the tool's parts refuses
-(`work/borders/a-cut-names-an-edge-its-tools-parts-join-in-some-orders-only.md`).
+kernel's to say.
+
+**A cut that united its tool's parts** (`[topo.cut-material]`) reads each
+edge it keeps of the united tool by the same rule, over the parts' edges
+(`tool_edges.rs`). A stretch within one part's edge is a piece of it, a
+stretch along several that cover it is their `Merged` set, and any other is
+the seam of its two faces. So one edge of the united tool can leave pieces
+of both kinds in the cut. A part's edge that the union took is no edge to
+lie on, though its two faces meet along it still in the part. *Not yet*: on
+a spline, where more than one of the parts' edges may be the one, the cut
+refuses its names
+(`work/splice/a-unions-flush-reading-cannot-follow-a-nurbs-carrier.md`).
 
 **An edge made by a closing join** is read the same way in every other
 operation. A subtract reads it along the carrier, and off the join's

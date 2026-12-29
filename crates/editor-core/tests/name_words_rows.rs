@@ -802,16 +802,14 @@ fn a_resolve_row_names_a_payload_slot_above_zero() {
 
     let mut r = Recorder::new();
     let (block, _) = block_and_split(&mut r);
-    let shell = r.insert(Node::Shell {
-        thickness: len(0.1),
-        open: editor_core::Operand::select(
-            block,
-            vec![
-                fixture::fname(block, RoleSeg::Cap(CapEnd::End)),
-                unheld(&r, block, EntityKind::Face),
-            ],
-        ),
-    });
+    let shell = r.insert(Node::shell(
+        block,
+        len(0.1),
+        crate::fixture::flat(vec![
+            fixture::fname(block, RoleSeg::Cap(CapEnd::End)),
+            unheld(&r, block, EntityKind::Face),
+        ]),
+    ));
     let said = failure_of(&r, shell);
     assert!(
         said.contains("this shell's open face 1 "),

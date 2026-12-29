@@ -48,6 +48,7 @@ pub(crate) mod shared_lines;
 mod split_crossings;
 mod successor;
 mod table;
+mod tool_edges;
 pub(crate) mod words;
 
 pub use attribute::{CarriedAs, NameOrigin, SegOrigin, attribute, origin};
