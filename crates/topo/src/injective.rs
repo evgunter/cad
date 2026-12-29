@@ -27127,15 +27127,22 @@ fn tie_parts(
 /// surface between the two rims** ([`between_rims`]): order zero, by value, in
 /// two cells of which neither need hold the vertex.
 ///
-/// Each face's part of its cell stands strictly on its own side of the one
-/// surface: its rim's `ψ`, in closed form over the rim's parameters
-/// ([`Trig::signed`]), and across that rim the face leaves further to that side
-/// ([`leaves_across`]); or, where its cell reaches no such rim, `ψ` over all of
-/// it. Both sides are read, and neither is taken from a loop's turn. `ψ` is a
-/// distance, so two points on the two sides are apart by at least the sum of
-/// their two readings, and that sum is past the band. Nothing is conceded. A
-/// rim that comes back to the surface or across it, as an ellipse may past its
-/// touch, has no one side there.
+/// **What is read.** Of each face's part of its cell, how far up `ψ` it stands
+/// at the least, or at the most: its rim's `ψ`, in closed form over the rim's
+/// parameters ([`Trig::signed`]), where across that rim the face leaves further
+/// the same way ([`leaves_across`]); or, where its cell reaches no such rim,
+/// `ψ` over all of it. The least of the one face less the greatest of the other
+/// is past the band. Nothing is conceded.
+///
+/// **Why that parts them.** `ψ` is a signed distance, to a plane or to a
+/// cylinder's wall: along any way in space it changes by no more than the way's
+/// length. So a point at `ψ ≥ a` and one at `ψ ≤ b` are at least `a − b` apart,
+/// wherever the way between them runs. That holds of a plane's height over a
+/// unit normal, and of the distance from a cylinder's axis less its radius
+/// everywhere, on the axis too, where only its gradient is lost: a distance
+/// from a set never changes faster than the way walked. No other surface is
+/// handed here ([`between_rims`]). Which side of the surface either face is on
+/// is therefore no part of it, and is not asked.
 ///
 /// Between two rims of nearly one bend each stands off the surface by half the
 /// difference of the bends alone, and a cell small enough for its box to be
@@ -27190,7 +27197,7 @@ fn clear_between_rims(
     let (px, py) = (px.pieces(), py.pieces());
     between_rims(x, y, v).into_iter().any(|psi| {
         let norm = psi.gradient_norm();
-        // The side a piece stands on, and how far off the surface.
+        // How far up a piece's rim or cell stands, and the way it leaves the rim.
         let stands = |p: &Presented<'_>| {
             let (across, value) = match &p.zero {
                 Zero::None => (None, centred(&psi, p, p.x, p.y)?),
@@ -27206,20 +27213,23 @@ fn clear_between_rims(
                 }
                 _ => return None,
             };
-            let off = value / norm;
-            let side = enclosure_sign_as(off, InjectiveRead::DepartureSide)?;
-            let further = across.is_none_or(|s| {
-                leaves_across(&psi, p, s).is_some_and(|(leaves, _)| leaves == side)
-            });
-            further.then_some((side, off.abs()))
+            let leaves = match across {
+                Some(s) => Some(leaves_across(&psi, p, s)?.0),
+                None => None,
+            };
+            Some((value / norm, leaves))
         };
         let (Some(a), Some(b)) = (each_piece(&px, stands), each_piece(&py, stands)) else {
             return false;
         };
-        a.iter().all(|&(s, off)| {
-            b.iter().all(|&(t, by)| {
-                let apart = interval_sign_as(off + by, InjectiveRead::Departure, band);
-                s == flip(t) && apart == Some(Sign::Positive)
+        a.iter().all(|&(up, out)| {
+            b.iter().all(|&(down, away)| {
+                // The way the first stands from the second.
+                interval_sign_as(up - down, InjectiveRead::Departure, band).is_some_and(|way| {
+                    way != Sign::Zero
+                        && out.is_none_or(|s| s == way)
+                        && away.is_none_or(|s| s == flip(way))
+                })
             })
         })
     })
@@ -45867,9 +45877,9 @@ mod presentation_rows {
     /// hole, a disc in a disc, or two planes outside their circles, whose parts
     /// meet or lie on one side; nor with no tie kept, where the vertex is no
     /// touch the reading is for. Red if either face's side is taken from the
-    /// rim and not read, the two are not asked to be opposite, each is asked to
-    /// be past the band alone (at 1e-6 the narrower disc stands 20 ε off the
-    /// hole, half to each side), or the vertex is not asked to be tied.
+    /// rim and not read, each is asked to be past the band alone (at 1e-6 the
+    /// narrower disc stands 20 ε off the hole, half to each side), or the vertex
+    /// is not asked to be tied.
     #[test]
     fn two_circular_rims_that_touch_are_read_away_from_the_touch() {
         let round = |(bend, disc): (f64, bool), key| Round {
@@ -46468,6 +46478,37 @@ mod presentation_rows {
         }
     }
 
+    /// Whether two [`Touch`]es' cells a fiftieth to each side of the point `y`
+    /// up the tangent, which neither holds the touch, are read apart
+    /// ([`beyond_a_rim`]), `tied` or not: asked with either first.
+    fn read_beside_a_touch([a, b]: [Touch; 2], tied: bool, y: f64) -> bool {
+        let ties = if tied { a.ties(b) } else { Vec::new() };
+        let [f, g] = [a, b].map(|t| {
+            let (s, b) = t.face();
+            (s, tied_at_1(b, &ties))
+        });
+        let half = 0.02;
+        let rect = ((-half, half), (y - half, y + half));
+        let whole = |b: &Boundary| Local {
+            edges: (0..b.edges.len()).collect(),
+            vertices: Vec::new(),
+        };
+        let (lf, lg) = (whole(&f.1), whole(&g.1));
+        let shared = Shared::of(&f.1, &g.1, false);
+        let none = FacePoses::default();
+        over_rects(
+            (&cell_keyed(1, &f, &lf, rect.0, rect.1), rect),
+            (&cell_keyed(2, &g, &lg, rect.0, rect.1), rect),
+            band(),
+            |x, y| {
+                let one = beyond_a_rim(x, y, &shared, band(), (&none, &none)).is_some();
+                let two = beyond_a_rim(y, x, &shared, band(), (&none, &none)).is_some();
+                assert_eq!(one, two, "either first");
+                one
+            },
+        )
+    }
+
     /// **Two rims that touch are read off the surface between them where
     /// neither cell holds the touch** ([`clear_between_rims`]): the pairs of
     /// [`touching_pairs`] in cells beside the touch. Not with no tie, nor with
@@ -46475,33 +46516,7 @@ mod presentation_rows {
     /// rim. Red if a side is not read, or a rim is not asked to be clear.
     #[test]
     fn two_rims_that_touch_are_read_beside_it_by_a_surface_between_them() {
-        let read = |[a, b]: [Touch; 2], tied: bool, y: f64| {
-            let ties = if tied { a.ties(b) } else { Vec::new() };
-            let [f, g] = [a, b].map(|t| {
-                let (s, b) = t.face();
-                (s, tied_at_1(b, &ties))
-            });
-            let half = 0.02;
-            let rect = ((-half, half), (y - half, y + half));
-            let whole = |b: &Boundary| Local {
-                edges: (0..b.edges.len()).collect(),
-                vertices: Vec::new(),
-            };
-            let (lf, lg) = (whole(&f.1), whole(&g.1));
-            let shared = Shared::of(&f.1, &g.1, false);
-            let none = FacePoses::default();
-            over_rects(
-                (&cell_keyed(1, &f, &lf, rect.0, rect.1), rect),
-                (&cell_keyed(2, &g, &lg, rect.0, rect.1), rect),
-                band(),
-                |x, y| {
-                    let one = beyond_a_rim(x, y, &shared, band(), (&none, &none)).is_some();
-                    let two = beyond_a_rim(y, x, &shared, band(), (&none, &none)).is_some();
-                    assert_eq!(one, two, "either first");
-                    one
-                },
-            )
-        };
+        let read = read_beside_a_touch;
         for (what, pair) in touching_pairs() {
             for y in [0.1, -0.1] {
                 let [a, b] = pair;
@@ -46521,6 +46536,41 @@ mod presentation_rows {
         let hole = Touch::oval((near, near), 0.0, 1.0, false, 20);
         let sides = [0.1, -0.1].map(|y| read([oval, hole], true, y));
         assert!(!(sides[0] && sides[1]), "it comes back across on one side");
+    }
+
+    /// **Beside a touch the gap between the two faces is past the band, and not
+    /// each one's part of it** ([`beyond_a_rim`]): two half planes tied at a
+    /// vertex, their lines moved off the plane through it by `down` and `up` of
+    /// the band's escalation. 0.6 and 0.6 are read apart, and 0.6 and 0.3 are
+    /// not. One 0.3 past the plane beside one 1.4 off it is, as the two stand 1.1
+    /// apart whichever side of the plane that is on. With one turned over onto
+    /// the other none is. Red if each is asked to be past the band alone, or for
+    /// its side of the plane, or the way a face leaves its rim is not asked.
+    #[test]
+    fn beside_a_touch_the_gap_between_the_faces_is_what_is_past_the_band() {
+        let step = band().escalate();
+        let read = |down: f64, up: f64, over: bool| {
+            let a = Touch {
+                off: -down * step,
+                ..Touch::line(false, 10)
+            };
+            let b = Touch {
+                off: up * step,
+                ..Touch::line(!over, 20)
+            };
+            read_beside_a_touch([a, b], true, 0.1)
+        };
+        for (down, up, apart) in [
+            (0.6, 0.6, true),
+            (0.6, 0.3, false),
+            (0.3, 0.6, false),
+            (1.4, -0.3, true),
+            (-0.3, 1.4, true),
+            (1.4, -0.6, false),
+        ] {
+            assert_eq!(read(down, up, false), apart, "{down} below, {up} above");
+            assert!(!read(down, up, true), "{down}, {up}: one over the other");
+        }
     }
 
     /// **A sheet proved from its apex alone is held to a tie of every edge
