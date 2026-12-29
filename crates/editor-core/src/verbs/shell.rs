@@ -176,6 +176,7 @@ pub(super) fn fold_replace_face_error<T: Real>(
     match error {
         R::Band { error } => R::Band { error },
         R::StaleFace { face } => R::StaleFace { face },
+        R::BlendSupport { face, band } => R::BlendSupport { face, band },
         R::Offset { face, error } => R::Offset {
             face,
             error: fold_offset_error(error, end),
@@ -254,8 +255,32 @@ pub(super) fn fold_replace_face_error<T: Real>(
             other_kind,
             why,
         },
-        R::MovedEdgesMeet { edge, other } => R::MovedEdgesMeet { edge, other },
-        R::MovedEdgesUnread { edge, other, why } => R::MovedEdgesUnread { edge, other, why },
+        R::MovedEdgesMeet { face, edge, other } => R::MovedEdgesMeet { face, edge, other },
+        R::MovedEdgesUnread {
+            face,
+            edge,
+            other,
+            why,
+        } => R::MovedEdgesUnread {
+            face,
+            edge,
+            other,
+            why,
+        },
+        R::MovedEdgeMeetsItself { wall, face, edge } => {
+            R::MovedEdgeMeetsItself { wall, face, edge }
+        }
+        R::MovedEdgeItselfUnread {
+            wall,
+            face,
+            edge,
+            why,
+        } => R::MovedEdgeItselfUnread {
+            wall,
+            face,
+            edge,
+            why,
+        },
         R::MovedCornersPass { edge, cause } => R::MovedCornersPass {
             edge,
             cause: match cause {
@@ -392,6 +417,8 @@ fn fold_offset_error<T: Real>(
         },
         O::NotClosedUnderOffset => O::NotClosedUnderOffset,
         O::ApproxNesting => O::ApproxNesting,
+        O::EllipticCylinder => O::EllipticCylinder,
+        O::ScrewWall => O::ScrewWall,
         O::Spheroid => O::Spheroid,
         O::SpindleSheet => O::SpindleSheet,
         O::Escalated { source } => O::Escalated { source },
@@ -420,6 +447,8 @@ fn fold_corner_verdict<T: Real>(
         C::Unread { why } => C::Unread { why },
         C::Unstored { why } => C::Unstored { why },
         C::Undecided { source } => C::Undecided { source },
+        C::PathUnread { why } => C::PathUnread { why },
+        C::ReturnUnread { spent } => C::ReturnUnread { spent },
         C::Fault { what } => C::Fault { what },
         C::Unsupported { what } => C::Unsupported { what },
     }

@@ -373,10 +373,13 @@ fn a_respelled_definition_reruns_the_profile_whose_radius_reads_it() {
         let (doc, profile) = insert(
             doc,
             Node::Profile(ProfileProgram {
-                loops: vec![editor_core::LoopProgram::Circle {
-                    centre: [len(0.0), len(0.0)],
-                    radius,
-                }],
+                loops: vec![
+                    editor_core::LoopProgram::Circle {
+                        centre: [len(0.0), len(0.0)],
+                        radius,
+                    }
+                    .into(),
+                ],
                 ids: Vec::new(),
                 on: None,
             }),

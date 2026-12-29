@@ -274,10 +274,7 @@ fn an_in_band_second_order_margin_escalates_f6() {
         panic!("in-band second order escalates (F6): {err}");
     };
     assert_eq!(check, geom_brep::CertCheck::TangentSecondOrder);
-    assert_eq!(
-        cause.predicate,
-        Some(geom_brep::WedgeRead::SecondOrder.erased())
-    );
+    assert_eq!(cause.predicate, geom_brep::WedgeRead::SecondOrder.erased());
 }
 
 #[test]
@@ -291,7 +288,7 @@ fn a_skewed_carrier_fails_normal_parallelism() {
     let (k1, k2, map) = keys2();
     let carrier = Curve3::line(
         Point3::new(1.0, 0.0, 0.0),
-        geom_core::UnitVec3::squared(Vec3::new(0.0, 0.05, 1.0)),
+        geom_core::UnitVec3::along(Vec3::new(0.0, 0.05, 1.0)),
     );
     let spec = EdgeCurveSpec {
         description: EdgeDescriptionSpec::TangentIntersection {
@@ -496,14 +493,14 @@ fn a_coaxial_cone_sphere_contact_circle_certifies() {
     // row. Every one of that row's bounds is exactly zero on a coaxial
     // carrier.
     let (k1, k2, map) = arena2(
-        Surface::Cone {
-            frame: geom::Frame::new(
+        Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(
                 Point3::new(0.0, 0.0, 1.0),
                 Vec3::new(0.0, 0.0, -1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            slope: geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
-        },
+            geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
+        )),
         Surface::Sphere {
             frame: geom::Frame::new(
                 Point3::new(0.0, 0.0, 0.0),
@@ -553,14 +550,14 @@ fn outside_the_span_bound_lane_refuses_typed() {
     // typed, named, no fallback.
     let s2 = core::f64::consts::FRAC_1_SQRT_2;
     let (k1, k2, map) = arena2(
-        Surface::Cone {
-            frame: geom::Frame::new(
+        Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(
                 Point3::new(0.0, 0.0, 0.0),
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            slope: geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
-        },
+            geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
+        )),
         // The tangent plane along the generator through (1, 0, 1): it
         // contains the apex and that whole ruling, so the contact locus
         // is the ruling itself.
@@ -681,14 +678,14 @@ fn a_curved_surface_against_itself_reads_kappa_rel_exactly_zero() {
         surf::cylinder(0.7),
         surf::sphere(1.3),
         surf::torus(2.0, 0.6),
-        Surface::Cone {
-            frame: geom::Frame::new(
+        Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(
                 Point3::new(0.1, -0.2, 0.3),
                 Vec3::new(0.0, 0.0, 1.0),
                 Vec3::new(1.0, 0.0, 0.0),
             ),
-            slope: geom::ConeSlope::fixture_half_angle(0.4),
-        },
+            geom::ConeSlope::fixture_half_angle(0.4),
+        )),
     ];
     let mut seed = 0x9e37_79b9_7f4a_7c15_u64;
     let mut next = || {
@@ -1021,6 +1018,7 @@ fn a_definite_second_order_refusal_leaves_the_naming_escalation_off_the_log() {
             verdict: Refused::Zero(Classified {
                 margin: MarginDiag::enclosure(0.0, 0.0),
                 band: band(),
+                predicate: geom_brep::WedgeRead::SecondOrder.erased()
             }),
         })
     );

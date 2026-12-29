@@ -166,11 +166,10 @@ re-derived (spec D-4) so BOTH regression kinds stay visible:
   is still the join key. **Whether its coverage reaches the case a
   join would fix is a reading of the committed file, and the census
   takes it in two places rather than this document restating either.**
-  `no_scene_carrying_a_sized_row_carries_a_name` names the scenes
+  `these_scenes_carry_both_a_sized_row_and_a_name` names the scenes
   carrying both a sized row and a name;
-  `the_name_column_separates_pairs_in_exactly_this_scene` names the
-  same-shape pairs a name tells apart where no identity column does,
-  which is the condition under which `C15` becomes dischargeable for a
+  `the_name_column_separates_these_pairs` names the same-shape pairs a
+  name tells apart where no identity column does, which is the condition under which `C15` becomes dischargeable for a
   pair. Both are in `tools/tess-lint/tests/baseline_census.rs`, both
   were written as disjointness claims, and both are POSITIVE today —
   so the coverage this column adds has reached the rows the per-face

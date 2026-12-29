@@ -27,7 +27,8 @@
 //!    the kernel's stored fields reproduced exactly, and a body
 //!    emits `B_SPLINE_*` records exactly when its KERNEL geometry is
 //!    NURBS (since M6-3 `loft_prism` genuinely is; every analytic kind
-//!    still refuses the rational-quadratic road, never approximated).
+//!    in this corpus refuses the rational-quadratic road, and none is
+//!    approximated).
 //!    The `FRAME` half is the row behind the docs' word "identity": a
 //!    writer that merely produced a *geometrically equivalent*
 //!    placement — a renormalized axis, a rotated seam, a cone placement
@@ -94,7 +95,7 @@ fn curved_corpus() -> Vec<(&'static str, topo::Body<f64>)> {
 /// Every `#id = KEYWORD(args);` record of the emitted text, by id.
 /// (The writer emits exactly one record per line — `writer.rs`'s
 /// `emit`; complex instances open with `(` and get an empty keyword.)
-fn records(text: &str) -> HashMap<u64, (String, String)> {
+pub(crate) fn records(text: &str) -> HashMap<u64, (String, String)> {
     let mut out = HashMap::new();
     for line in text.lines() {
         let Some(rest) = line.strip_prefix('#') else {
@@ -117,7 +118,7 @@ fn records(text: &str) -> HashMap<u64, (String, String)> {
 }
 
 /// The `#id` references in argument text, in order.
-fn refs(args: &str) -> Vec<u64> {
+pub(crate) fn refs(args: &str) -> Vec<u64> {
     let bytes = args.as_bytes();
     let mut out = Vec::new();
     let mut i = 0;
@@ -140,7 +141,7 @@ fn refs(args: &str) -> Vec<u64> {
 }
 
 /// The top-level (unparenthesized) arguments of a record.
-fn top_args(args: &str) -> Vec<String> {
+pub(crate) fn top_args(args: &str) -> Vec<String> {
     let mut out = Vec::new();
     let mut depth = 0usize;
     let mut current = String::new();
@@ -166,12 +167,12 @@ fn top_args(args: &str) -> Vec<String> {
 /// printer promises (`real.rs`): the token parses to the IDENTICAL
 /// bits, or to `0.0` for a `-0.0`, so every comparison below can be `==`
 /// and not a tolerance.
-fn real(token: &str) -> f64 {
+pub(crate) fn real(token: &str) -> f64 {
     token.parse().expect("Part 21 real")
 }
 
 /// The three coordinates of a CARTESIAN_POINT / DIRECTION record.
-fn triple(rec: &(String, String)) -> [f64; 3] {
+pub(crate) fn triple(rec: &(String, String)) -> [f64; 3] {
     let open = rec.1.find('(').expect("coordinate list");
     let close = rec.1.rfind(')').expect("list closes");
     let nums: Vec<f64> = rec.1[open + 1..close]
@@ -183,7 +184,10 @@ fn triple(rec: &(String, String)) -> [f64; 3] {
 }
 
 /// `(location, axis, ref_direction)` of an AXIS2_PLACEMENT_3D.
-fn placement(recs: &HashMap<u64, (String, String)>, id: u64) -> ([f64; 3], [f64; 3], [f64; 3]) {
+pub(crate) fn placement(
+    recs: &HashMap<u64, (String, String)>,
+    id: u64,
+) -> ([f64; 3], [f64; 3], [f64; 3]) {
     let rec = &recs[&id];
     assert_eq!(rec.0, "AXIS2_PLACEMENT_3D");
     let r = refs(&rec.1);
@@ -361,6 +365,17 @@ fn the_export_corpus_obeys_the_exactness_frame_sense_and_nurbs_laws() {
                 "BREP_WITH_VOIDS",
             ],
         ),
+        // The spheroids: the schema names no such surface, so each is its
+        // half meridian revolved, and that is an exact rational spline.
+        ("spheroid", &["SURFACE_OF_REVOLUTION", "ELLIPSE"]),
+        (
+            "spheroid_wedge",
+            &["PLANE", "SURFACE_OF_REVOLUTION", "ELLIPSE", "LINE"],
+        ),
+        (
+            "spheroid_zone",
+            &["PLANE", "SURFACE_OF_REVOLUTION", "ELLIPSE", "CIRCLE"],
+        ),
     ];
 
     // THE one corpus build. INVARIANT: everything below reads THIS
@@ -444,6 +459,15 @@ fn the_export_corpus_obeys_the_exactness_frame_sense_and_nurbs_laws() {
                 )
             })
             .count();
+        let spheroid_faces = body
+            .faces()
+            .filter(|(fk, _)| {
+                matches!(
+                    body.face_surface(*fk).expect("surface resolves"),
+                    Surface::Spheroid { .. }
+                )
+            })
+            .count();
         // The three NURBS-walled documents — loft_prism and the #210
         // fold's two — each: 4 skinned walls, 4 seam carriers (the
         // wall–wall edges; the 8 cap rims stay exact placed lines).
@@ -460,7 +484,7 @@ fn the_export_corpus_obeys_the_exactness_frame_sense_and_nurbs_laws() {
         );
         assert_eq!(
             text.contains("B_SPLINE"),
-            want_faces + want_carriers > 0,
+            want_faces + want_carriers + spheroid_faces > 0,
             "CENSUS: {name}: B_SPLINE text tracks the kernel census exactly"
         );
 
@@ -493,8 +517,10 @@ fn the_export_corpus_obeys_the_exactness_frame_sense_and_nurbs_laws() {
         // (a writer converting splines to fitted analytics would be the
         // dual smuggle).
         if nurbs_faces == 0 {
-            assert!(
-                !text.contains("B_SPLINE"),
+            // A spheroid's one spline is its exact half meridian.
+            assert_eq!(
+                text.lines().filter(|l| l.contains("B_SPLINE")).count(),
+                spheroid_faces,
                 "NO-B-SPLINE: {name} must not smuggle a spline approximation of analytic \
                  geometry"
             );
@@ -526,6 +552,7 @@ fn the_export_corpus_obeys_the_exactness_frame_sense_and_nurbs_laws() {
             .map(|(&id, _)| id)
             .collect();
         faces.sort_unstable();
+        let body = &common::at_rest(body);
         let (kernel_faces, _) = common::walk_order(body);
         let void_faces: Vec<topo::FaceKey> = body
             .solids()
@@ -560,8 +587,8 @@ fn the_export_corpus_obeys_the_exactness_frame_sense_and_nurbs_laws() {
                     assert_eq!(x, u_ref.to_array(), "FRAME: {name} cylinder u_ref");
                     assert_eq!(real(&a[2]), radius.get(), "FRAME: {name} cylinder radius");
                 }
-                Surface::Cone { frame, slope } => {
-                    let (apex, axis, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
+                Surface::Cone(cone) => {
+                    let (apex, axis, u_ref) = (cone.apex(), cone.axis(), cone.u_ref());
                     assert_eq!(kw, "CONICAL_SURFACE", "FRAME: {name}");
                     let (l, z, x) = place(&recs);
                     assert_eq!(l, apex.to_array(), "FRAME: {name} cone apex");
@@ -570,7 +597,7 @@ fn the_export_corpus_obeys_the_exactness_frame_sense_and_nurbs_laws() {
                     assert_eq!(real(&a[2]), 0.0, "FRAME: {name} cone radius at the apex");
                     assert_eq!(
                         real(&a[3]),
-                        slope.half_angle(),
+                        cone.slope().half_angle(),
                         "FRAME: {name} cone semi-angle"
                     );
                 }
@@ -642,8 +669,13 @@ fn the_export_corpus_obeys_the_exactness_frame_sense_and_nurbs_laws() {
                 Surface::Approx(_) => {
                     panic!("FRAME: {name}: an approximating surface reached the writer")
                 }
+                Surface::EllipticCylinder { .. } => {
+                    panic!("FRAME: {name}: no corpus body has an elliptic cylinder face")
+                }
+                // Its radii, axis and centre are read back out of the
+                // swept curve by `a_spheroid_writes_as_a_surface_of_revolution`.
                 Surface::Spheroid { .. } => {
-                    panic!("FRAME: {name}: export refuses a spheroid face")
+                    assert_eq!(kw, "SURFACE_OF_REVOLUTION", "FRAME: {name}");
                 }
                 Surface::Spindle { .. } => panic!("FRAME: {name}: export refuses a spindle face"),
             }
@@ -668,9 +700,10 @@ fn the_export_corpus_obeys_the_exactness_frame_sense_and_nurbs_laws() {
             let chart = match *surface {
                 Surface::Plane { frame, .. } => frame.axis(),
                 Surface::Cylinder { frame, .. }
-                | Surface::Cone { frame, .. }
+                | Surface::EllipticCylinder { frame, .. }
                 | Surface::Sphere { frame, .. }
                 | Surface::Torus { frame, .. } => frame.axis(),
+                Surface::Cone(cone) => cone.axis(),
                 // NURBS faces exist at rest since M6-3 (loft walls) but
                 // none reverses (pin A's derivation) — and a NURBS chart
                 // has no single axis to compare; if a reversed one ever
@@ -684,7 +717,6 @@ fn the_export_corpus_obeys_the_exactness_frame_sense_and_nurbs_laws() {
                 Surface::Approx(_) => {
                     panic!("CHART-AXIS: an approximating face reached pin B — extend it")
                 }
-                // Export refuses the kind outright.
                 Surface::Spheroid { .. } => {
                     panic!("CHART-AXIS: a spheroid face reached pin B — extend it")
                 }
@@ -742,13 +774,14 @@ fn the_export_corpus_obeys_the_exactness_frame_sense_and_nurbs_laws() {
     // box adds 6: its cavity's six faces are sense-true in the kernel
     // (each plane's chart faces into the cavity, which is the material's
     // outside) and written reversed, `.F.`, under the void's
-    // ORIENTED_CLOSED_SHELL.
-    assert_eq!(reversed_seen, 56, "BOUND: the corpus's reversed faces");
+    // ORIENTED_CLOSED_SHELL. The spheroid zone adds 1, its lower disc, as
+    // the lily's lantern does.
+    assert_eq!(reversed_seen, 57, "BOUND: the corpus's reversed faces");
     assert_eq!(
-        chart_axis_checked, 53,
-        "CHART-AXIS: all 53 faces written `.F.` checked (4 original + die_pips' 21 + \
+        chart_axis_checked, 54,
+        "CHART-AXIS: all 54 faces written `.F.` checked (4 original + die_pips' 21 + \
          the composed die's 21 + the lily lantern's 1 + the hollow box's 6 cavity \
-         planes; loft_prism contributes 0 — every face sense-true, see pin A's \
+         planes + the spheroid zone's lower disc; loft_prism contributes 0 — every face sense-true, see pin A's \
          derivation). The kiss assembly's 3 are planar, outside the curved rows."
     );
 
@@ -801,7 +834,7 @@ fn emitted_conic_carriers_equal_the_kernel_carriers_bitwise() {
         curves.sort_unstable();
         // First-encounter order along the writer's walk, not arena
         // order (`common::walk_order`).
-        let (_, kernel_edges) = common::walk_order(&body);
+        let (_, kernel_edges) = common::walk_order(&common::at_rest(&body));
         assert_eq!(curves.len(), kernel_edges.len(), "{name}: one per edge");
 
         let mut saw_ellipse = false;
@@ -1062,7 +1095,7 @@ fn hollow_ring_exports_its_cavity_as_a_void() {
 /// instead of by accident.
 #[test]
 fn walk_order_diverges_from_arena_order_on_boolean_results() {
-    let boolean = common::boss_union();
+    let boolean = common::at_rest(&common::boss_union());
     let (walk, _) = common::walk_order(&boolean);
     let arena: Vec<_> = boolean.faces().map(|(k, _)| k).collect();
     assert_eq!(walk.len(), arena.len(), "same faces, different order");
@@ -1078,7 +1111,7 @@ fn walk_order_diverges_from_arena_order_on_boolean_results() {
     assert_eq!(a, b);
 
     // And the agreement half — why the trap is easy to miss.
-    let swept = common::washer();
+    let swept = common::at_rest(&common::washer());
     let (walk, _) = common::walk_order(&swept);
     let arena: Vec<_> = swept.faces().map(|(k, _)| k).collect();
     assert_eq!(

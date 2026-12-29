@@ -12,6 +12,7 @@ use profile::{ProfileLoop, RawLoop, SketchPlane};
 use sweep::test_support::{rectangle_to_split_circle, stacked_at, vertex_struts};
 use sweep::{LoftError, LoftMatch, Lofted, MatchError, Seam, Section, SkinError, Strut, StrutEnd};
 use sweep::{WallsMeet, loft_body};
+use topo::clearance::{Budgets, DEFAULT_MAX_CELL_DEPTH, Embedding, embedded};
 use topo::{AtRestBody, BooleanResult, EdgeKey, EdgeRun};
 
 fn lofted(phase: f64) -> Result<Lofted<f64>, LoftError> {
@@ -502,6 +503,50 @@ fn a_body_with_a_turned_seam_is_cut_and_measured() {
     );
 }
 
+/// A straight-sided loft with one corner that goes from out to in, half way up.
+fn kinked() -> Lofted<f64> {
+    let section = |out: f64| {
+        vec![polygon(&[
+            (-1.0, -1.0),
+            (0.0, -1.0 - out),
+            (1.0, -1.0),
+            (1.0, 1.0),
+            (-1.0, 1.0),
+        ])]
+    };
+    loft_body::<f64>(
+        &[section(0.3), section(-0.3)],
+        &stacked_at(&[0.0, 2.0]),
+        &LoftMatch::InOrder,
+        1,
+        Tol::witness(),
+    )
+    .expect("it builds")
+}
+
+/// **A cut across a turned seam is undone by a union**, and the turns stay
+/// vertices: the pieces of one iso curve on the two sides of a turn are two
+/// edges, though the walls touch where they meet. The loft is straight-sided,
+/// and its one corner goes from out to in.
+#[test]
+fn a_body_with_a_turned_seam_is_cut_and_united() {
+    let tol = Tol::witness();
+    let far = 60.0;
+    let count = |b: &AtRestBody<f64>| (b.faces().count(), b.edges().count(), b.vertices().count());
+    let whole = finished("kinked", &kinked());
+    let tool = topo::test_support::brick::<f64>((-far, far), (-far, far), (-far, 0.5), tol);
+    let tool = topo::test_support::finished("a brick", tool, tol);
+    let built = |r: Result<BooleanResult<f64>, topo::BooleanError>| match r {
+        Ok(BooleanResult::Body(b)) => b.body,
+        other => panic!("kinked: {other:?}"),
+    };
+    let above = built(topo::subtract(&whole, &tool, tol));
+    let below = built(topo::intersect(&whole, &tool, tol));
+    let united = built(topo::union(&above, &below, tol));
+    assert_eq!(count(&united), count(&whole));
+    holds("united", &united, 8.0);
+}
+
 /// **A fillet of one piece refuses, typed, and names no defect**: its band
 /// would stop at the turn, where the crease closes.
 #[test]
@@ -694,16 +739,9 @@ fn a_crease_that_touches_flat_gets_no_vertex() {
     );
 }
 
-/// **A strut that ends part way along a side turns as one at two vertices
-/// does.** A square turned 80 degrees over an oblong, with a strut from the
-/// middle of the oblong's first side to the square's second corner, and one
-/// from the oblong's second corner to the middle of the side that leaves
-/// it. One side of each of those struts is straight, where the walls start
-/// flat, and the other corner is past a quarter turn from it. Each turns
-/// once, where the ways its two walls leave it are parallel, and the body
-/// holds the volume its slices have.
-#[test]
-fn a_slanted_strut_of_a_list_turns() {
+/// The oblong, the square turned 80 degrees over it, and the loft between them
+/// of [`a_slanted_strut_of_a_list_turns`].
+fn slanted() -> ([[(f64, f64); 4]; 2], Lofted<f64>) {
     use core::f64::consts::FRAC_PI_4;
     let way = |a: f64, r: f64| (r * a.cos(), r * a.sin());
     let turned = |k: u32| {
@@ -734,6 +772,20 @@ fn a_slanted_strut_of_a_list_turns() {
     let matching = LoftMatch::Struts(struts.to_vec());
     let built = loft_body::<f64>(&sections, &places, &matching, 1, Tol::witness())
         .expect("its walls lie flat where they turn");
+    ([below, above], built)
+}
+
+/// **A strut that ends part way along a side turns as one at two vertices
+/// does.** A square turned 80 degrees over an oblong, with a strut from the
+/// middle of the oblong's first side to the square's second corner, and one
+/// from the oblong's second corner to the middle of the side that leaves
+/// it. One side of each of those struts is straight, where the walls start
+/// flat, and the other corner is past a quarter turn from it. Each turns
+/// once, where the ways its two walls leave it are parallel, and the body
+/// holds the volume its slices have.
+#[test]
+fn a_slanted_strut_of_a_list_turns() {
+    let ([below, above], built) = slanted();
     let body = finished("a turned square over an oblong", &built);
 
     let mid = |a: (f64, f64), b: (f64, f64)| (0.5 * (a.0 + b.0), 0.5 * (a.1 + b.1));
@@ -834,4 +886,76 @@ fn a_wrapped_lofts_interior_sides_turn_and_its_seams_do_not() {
     assert_eq!(held, want);
     // Every slice is the unit circle moved aside.
     holds("three circles wrapped", &body, 2.0 * core::f64::consts::PI);
+}
+
+/// The embedding question, asked of a whole body.
+fn question(what: &str, loft: &Lofted<f64>) -> Embedding {
+    let tol = Tol::witness();
+    let body = finished(what, loft);
+    embedded(
+        &topo::geometric(&*body, tol).unwrap(),
+        body.faces().map(|(face, _)| face).collect(),
+        geom_core::Band::linear(tol).unwrap(),
+        Budgets {
+            max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+            max_cell_pairs: 65_536,
+        },
+    )
+    .verdict
+}
+
+/// How many of a loft's seams are cut where they turn.
+fn turned_seams(loft: &Lofted<f64>) -> usize {
+    parted(loft.seam_edges[0].iter().flatten().filter_map(Seam::own))
+}
+
+/// The square of side 2 going up a unit to a dart, by the way of `corners`, the
+/// place on its diagonal of its last corner in each section. A section is a
+/// simple outline at every height: the corner is on the diagonal, off the
+/// other three.
+fn dart(corners: &[f64], v_degree: usize) -> Lofted<f64> {
+    let sections: Vec<Section> = corners
+        .iter()
+        .map(|&c| vec![polygon(&[(0.0, 0.0), (2.0, 0.0), (c, c), (0.0, 2.0)])])
+        .collect();
+    let up = |k: usize| k as f64 / (corners.len() - 1) as f64;
+    let heights: Vec<f64> = (0..corners.len()).map(up).collect();
+    loft_body::<f64>(
+        &sections,
+        &stacked_at(&heights),
+        &LoftMatch::InOrder,
+        v_degree,
+        Tol::witness(),
+    )
+    .expect("the dart lofts")
+}
+
+/// **A loft is embedded where its seam turns**, the least body of it: a square
+/// that goes up to a dart. The two walls at the corner lie flat against each
+/// other at 5/6 of the height, where the strut is cut.
+///
+/// Red if the walls are read apart across one of the strut's two pieces alone.
+#[test]
+fn a_square_lofted_to_a_dart_is_embedded() {
+    let loft = dart(&[2.0, 0.8], 1);
+    assert_eq!(turned_seams(&loft), 1);
+    assert_eq!(question("a dart", &loft), Embedding::Embedded);
+}
+
+/// **So are the other lofts here whose seams turn**: a strut that bends, one
+/// from part way along a side, one half way up, and those of curved walls.
+#[test]
+fn lofts_whose_seams_turn_are_embedded() {
+    let mut lofts = vec![
+        ("a dart up a bent strut", dart(&[2.0, 1.1, 0.8], 2), 1),
+        ("a turned square over an oblong", slanted().1, 2),
+        ("kinked", kinked(), 1),
+    ];
+    for (phase, turned) in [(-45.0, 2), (-30.0, 4)] {
+        lofts.push(("a rectangle to a circle", lofted(phase).unwrap(), turned));
+    }
+    for (what, loft, turned) in lofts {
+        assert_eq!(turned_seams(&loft), turned, "{what}");
+        assert_eq!(question(what, &loft), Embedding::Embedded, "{what}");
+    }
 }

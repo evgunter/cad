@@ -31,7 +31,7 @@ fn review_a_closed_loop_is_no_path() {
         let refusal = fixture::insert_refused(
             &doc,
             Node::Path(editor_core::ProfileProgram {
-                loops: vec![path_loop],
+                loops: vec![path_loop.into()],
                 ids: Vec::new(),
                 on: None,
             }),
@@ -64,7 +64,7 @@ fn review_a_closed_chain_gives_a_sweep_no_path() {
     let (doc, path) = insert(
         doc,
         Node::Path(editor_core::ProfileProgram {
-            loops: vec![rectangle],
+            loops: vec![rectangle.into()],
             ids: Vec::new(),
             on: None,
         }),
@@ -72,9 +72,11 @@ fn review_a_closed_chain_gives_a_sweep_no_path() {
     let (doc, sweep) = insert(
         doc,
         Node::Sweep {
-            profile: profile.into(),
-            path: path.into(),
-            heading: fixture::ang(0.0),
+            section: profile.into(),
+            motion: editor_core::SweepMotion::Path {
+                path: path.into(),
+                heading: fixture::ang(0.0),
+            },
         },
     );
     let ev = crate::corpus::eval::<f64>(&doc);
@@ -114,9 +116,11 @@ fn review_a_well_formed_sweep_builds_a_body() {
     let (doc, sweep) = insert(
         doc,
         Node::Sweep {
-            profile: profile.into(),
-            path: path.into(),
-            heading: fixture::ang(0.0),
+            section: profile.into(),
+            motion: editor_core::SweepMotion::Path {
+                path: path.into(),
+                heading: fixture::ang(0.0),
+            },
         },
     );
     let out = evaluate::<f64>(
@@ -175,9 +179,11 @@ fn review_a_point_path_is_refused_by_kind() {
     let refusal = crate::fixture::insert_refused(
         &doc,
         Node::Sweep {
-            profile: profile.into(),
-            path: point,
-            heading: fixture::ang(0.0),
+            section: profile.into(),
+            motion: editor_core::SweepMotion::Path {
+                path: point,
+                heading: fixture::ang(0.0),
+            },
         },
     );
     assert!(

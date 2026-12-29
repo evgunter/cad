@@ -547,7 +547,7 @@ fn a_lean_just_past_the_band_beside_a_ripple_is_a_crossing() {
             minus.step[i][0] = 1.0;
         }
         let pair = [plus, minus];
-        let in_band = format!("Err {:?}", Some(ContactRead::Touch.erased()));
+        let in_band = format!("Err {:?}", ContactRead::Touch.erased());
         let reads = match lean {
             x if x < 1.0 => "Touching",
             x if x < 10.0 => &*in_band,
@@ -864,7 +864,7 @@ fn climb(p: usize, [ka, kb]: [&[f64]; 2], z: &dyn Fn(f64) -> f64) -> [String; 3]
             chart.knot_values_u().clone(),
             chart.knot_values_v().clone(),
             control.map(climbs).collect(),
-            chart.weights().to_vec(),
+            chart.held_weights().to_vec(),
         )
         .unwrap()
     });
@@ -930,7 +930,7 @@ fn a_breakpoint_past_the_band_of_an_end_is_read() {
             knots.extend(near.iter().map(|n| n * e));
             knots.push(1.0);
             let got = climb(p, [whole, &knots], &|x| x);
-            let open = format!("Err {:?}", Some(ContactRead::RowOrder.erased()));
+            let open = format!("Err {:?}", ContactRead::RowOrder.erased());
             assert_eq!(got, [open.as_str(); 3], "{p}, {near:?}");
         }
         for at in [11.0, 20.0] {

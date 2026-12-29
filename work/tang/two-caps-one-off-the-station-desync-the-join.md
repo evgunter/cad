@@ -30,10 +30,24 @@ At 75° between the rods the same poses refuse typed up to `1e-4` and
 build from `2e-4`. The fault is at right angles alone in what was
 measured.
 
-A fault where a typed refusal or a body is owed. Not pinned: the order
-row (`bisector_nodes::a_rim_near_a_node_answers_alike_in_either_operand_order`)
-stops this pose at the band's edge and names this row.
+**Measured again** at main `ed898495db` and at `48bb212c7b` (branch
+`oneround/rim-near-a-node`), over the order row's twenty offsets in all
+eight poses and six operations, 960 cells at each ε:
+
+| ε | faults at `ed898495db` | faults at `48bb212c7b` |
+|---|---|---|
+| 1e-6 | 42 | 24 |
+| 1e-9 | 42 | 24 |
+| 1e-12 | 36 | 24 |
+
+The 24 are `JoinDesync` in this pose alone, each a fault at the base too:
+all six operations at `0.03`, `0.3`, `1.01·√2` and `2` times `√escalate`.
+No cell is a wrong body on either.
+
+A fault where a typed refusal or a body is owed. The order row
+(`bisector_nodes::a_rim_near_a_node_answers_alike_in_either_operand_order`)
+runs this pose at every offset and lets `JoinDesync` stand there past the
+band, alike in all six, by this row's name.
 
 **Done when** the right-angle cells past the band build at their closed
-forms or refuse typed, and the order row runs this pose through
-`2·√escalate` with the others.
+forms or refuse typed, and the order row no longer lets the fault stand.

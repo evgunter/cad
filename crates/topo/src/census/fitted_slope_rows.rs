@@ -675,7 +675,7 @@ fn an_edges_error_reads_no_sheet_inside_a_wedge_it_touches() {
             let (own_way, other_way) = (across(turn % 8), across(turn / 8));
             let w = Wedge {
                 axis: Heading {
-                    dir: UnitVec3::squared(own_way),
+                    dir: UnitVec3::along(own_way),
                     error: Some(DirError::Across {
                         turn: error,
                         lean: error,
