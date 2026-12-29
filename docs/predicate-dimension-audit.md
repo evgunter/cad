@@ -892,7 +892,7 @@ which is what actually moves the number.
 | `geom` curves/on_carrier.rs (`Curve3::one_way`) | CarrierRead::OneWay | a quarter of the carrier's speed at the kept piece's middle less the most `C′` can move over the stretch from that piece's start to the foot settled from it (`carrier_speed::accel_hi_over` times the stretch): metres per parameter, both sides | m/param | OK: a proof (`k_stats::prove_one_sided`), against no band, so its unit is the carrier's own |
 | curve_pair/walk.rs (`strayed`, of a polished pair whose window bounds no reach) | PairWalkRead::OneStretch | `e − z − g − Σ min(A·w²/8, l/2)`, the band's escalation less the most two curves part between a polished pair with gap `g` and a meeting of its pieces, on each carrier `w` the parameters run between them, `A` the bound on `|C″|` over those and `l` their length; then a lower bound on the distance between the two pieces less the zero. Either proved (`k_stats::prove_one_sided`) and the pair loses no meeting; neither, and the pieces are cut finer, or at the last size the pair of spans refuses | m | OK |
 | curve_pair/walk.rs (`crosses`, read by a meeting's kind) | PairWalkRead::Crosses | `g − 2K·r`, the sine between two curves at an in-band pair less twice what they turn over `r = 4(σ + e)/g`, the stretch on which they leave the band; a proof's inequality on a pure number (`k_stats::prove`), so no lever: definite Positive is a crossing, anything else leaves the meeting undecided | – | OK |
-| curve_pair/pose.rs (`same_way`) | EdgePairPose::TouchAlike | `d̂ₐ·d̂ᵦ`, the directions of two conics at their touch, proved on its sign (`k_stats::prove`): a cosine that is `±1` there, so no length and no lever; not proved, over a box, the meeting is undecided | – | OK |
+| curve_pair/pose.rs (`same_way`) | EdgePairPose::TouchAlike | `d̂ₐ·d̂ᵦ`, the directions of two conics at their touch, proved on its sign (`k_stats::prove_one_sided`): a cosine that is `±1` there, so no length and no lever; not proved, over a box, the meeting is undecided and the reading stands beside it (`OneSided::answers`) | – | OK |
 | curve_pair/parted.rs (`RunsBeside::parted`), curve_pair/pose.rs (`coplanar_circles`) | EdgePairPose::Parted | `d − e`, metres: a lower bound on how far a conic stands off the other at the end proposed for its arc about a touch (for two circles, the farthest that it gets), less the band's escalation, proved on its sign (`k_stats::proved`); not proved, the meeting is undecided | – | OK |
 | curve_pair/polish.rs (`Along::beside`, read by a meeting's spread) | PolishRead::Placed | `g² − K·ρ·g − 2·G·K`, `g` the sine between two curves at a pair, `K·ρ` what they turn over the box about it and `G·K` its gap against their curvature; a proof's inequality on a pure number (`k_stats::prove`), so no lever: definite Positive places the closest pair within `√2·σ_w·g` over it, zero or Negative places none and refuses, and undecided escalates; read by `own_meeting` its verdict is off the log (F102) | – | OK |
 | curve_pair/walk.rs (`own_meeting`) | PolishRead::Closed | `√2·K·off²/g`, how far one step from a meeting's pair can stand from a member's own, `K` the two curves' summed curvature, `off` how far the member's can lie and `g` the sine between them: Zero takes the step's place, and in band it escalates. It bounds that distance from above alone, so past the band, or with no closest pair placed (the region's own reach then), it straddles with nothing at all and the place is left open. Verdicts off the log (F102) | m | OK |
@@ -1919,7 +1919,8 @@ Flagged, NOT fixed here (dispositions):
   crossings in the first's order, so no member lists them another way
   round. Each reads margins of its own on the way. So the pair is one
   question (`curve_pair::by_either_way`, `MeetRead::Meets`), whose record
-  is the meetings and neither reading's margins: a box read one way and
+  holds neither reading's margins, and what they meet at is said once
+  (`curve_pair::said`): a box read one way and
   a member read the other leave the same one. Where the picked reading
   refuses, the other is read. What an answering reading left undecided
   stays on the record beside the answer.
@@ -2698,6 +2699,13 @@ Flagged, NOT fixed here (dispositions):
   `curve_pair_walk_span_order` 46 against 16, measured with the census
   run at every finish), and the two vectors part at a finish whose
   census decides nothing differently.
+
+  **`meet` itself keeps its route off the record** (`curve_pair::said`), for
+  every caller, and records its answer in place of it, each reading left
+  undecided beside it. This door drops the answer with the rest, so what ties a
+  box to its witness here is what the reader makes of it. That, and the
+  escalations that an answer rests on, are
+  `work/attempts/topos-door-to-a-meeting-drops-an-escalation-that-the-answer-rests-on.md`.
 
   **A refusal's escalations stay on the log.** The scope is
   `k_stats::unlogged_but_escalations`: it
@@ -3849,7 +3857,8 @@ Notes (verified honest, kept for the design conversation):
   (`geom-brep/src/contact.rs` `bound_or_identity`), a contact that the turn
   bound reads instead (`contact_over`), a shorter road that does not answer
   (`curve_pair/pose.rs` `first_road`), the one-curve reading of a pair of
-  conics that is parted or not in one plane (`conic_conic`), a refusal of two
+  conics that is not in one plane (`conic_conic`), or that is parted and no
+  member of it one curve (`one_curve_left_open`), a refusal of two
   carriers whose spans are then read apart (`curve_pair/plane.rs`
   `closed_or_parted`), a gap that refutes nothing (`locus.rs`
   `definite_over_in_band`), and a parameter's place that chooses a road

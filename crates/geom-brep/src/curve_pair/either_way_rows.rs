@@ -18,7 +18,7 @@ use super::pose::{Coplanarity, EdgePairPose, Way, end_candidates, feet};
 use super::{
     Arm, Candidate, Flank, Found, Hit, MeetFault, MeetRefusal, Meeting, MeetingKind, Meetings,
     Method, PairWindowRead, Parting, Span, SpanEnd, by_either_way, meet, method, posed_meetings,
-    says_meetings, says_refused,
+    said,
 };
 
 fn band() -> Band {
@@ -135,10 +135,10 @@ impl Pair {
         let mut picked = false;
         let met = match how {
             By::Meet => meet(&a, &b, band()),
-            By::OtherFirst => {
+            By::OtherFirst => said(|| {
                 let (arm, found, ends) = ends_read((&a, &b), band());
                 by_either_way(arm, (&a, &b), [true, false], (&found, &ends), band())
-            }
+            }),
             By::Alone { other } => {
                 let way = Way::new(other);
                 let met = read_alone((&a, &b), &way, band());
@@ -254,7 +254,7 @@ fn a_turned_rim_and_its_meridian_leave_one_record_by_either_way() {
         assert!(point.open.is_empty(), "{pair:?}: {:?}", point.open);
         let said = ["Meets:Zero", "OnFirst:Negative", "OnSecond:Negative"]
             .map(|it| format!("geom_brep::MeetRead::{it}"));
-        assert!(point.verdicts.ends_with(&said), "{:?}", point.verdicts);
+        assert_eq!(point.verdicts, said, "{pair:?}");
         assert_eq!(pair.read::<f64>(0.0, By::OtherFirst), point, "{pair:?}");
         for how in [By::Meet, By::OtherFirst] {
             assert_eq!(pair.over(1e-10, how), point, "{how:?} over a box, {pair:?}");
@@ -826,6 +826,36 @@ fn where_the_first_way_refuses_the_other_answers() {
     assert_eq!(left.verdicts, member.verdicts, "box and member");
 }
 
+/// **Two conics in planes square to each other are no one curve, and nothing is
+/// left open of it**: a circle's arc and an ellipse a metre from it, each
+/// conic through the other's plane. Red where the one-curve reading is kept: the
+/// nearer way up to pair the two is a tie there, and at `f64` the reading is no
+/// number.
+#[test]
+fn two_conics_in_square_planes_leave_no_one_curve_open() {
+    let x = Vec3::unit_x();
+    let arc = |c, n, b, span| Arc {
+        c,
+        n,
+        u: x,
+        a: 1.0,
+        b,
+        span,
+    };
+    let arcs = [
+        arc(x * 0.0, Vec3::unit_z(), None, (PI - 0.1, PI + 0.1)),
+        arc(x, Vec3::unit_y(), Some(0.4), (-PI, PI)),
+    ];
+    let pair = Pair { arcs, way: x };
+    let member = pair.read::<f64>(0.0, By::Meet);
+    assert_eq!(member.answer, Some((false, 0)));
+    assert!(member.open.is_empty(), "{:?}", member.open);
+    let boxed = pair.read(Interval::from_bounds(-1e-9, 1e-9), By::Meet);
+    assert_eq!(boxed.answer, member.answer);
+    let one_curve = EdgePairPose::OneCurve.erased().to_string();
+    assert!(!boxed.open.contains(&one_curve), "{:?}", boxed.open);
+}
+
 /// **Two answers that differ say so**: every place on each span, every kind,
 /// a touch's sides, and one meeting more or fewer. Red where one of them is
 /// left off the record.
@@ -875,11 +905,19 @@ fn every_difference_between_two_meetings_is_said() {
     }
     let twice = |kind| vec![at(on, on, kind), at(on, on, kind)];
     lists.push(twice(MeetingKind::Crossing));
-    let said: Vec<Vec<_>> = lists
+    let records: Vec<Vec<_>> = lists
         .iter()
         .map(|list| {
             let bracket = geom_core::k_stats::Bracket::open();
-            says_meetings(list);
+            let _ = said(|| {
+                Ok(Meetings {
+                    shared: None,
+                    points: list.clone(),
+                    beside: Box::default(),
+                    undecided: None,
+                    took_in: Box::default(),
+                })
+            });
             let record = bracket.finish();
             record
                 .verdicts
@@ -888,8 +926,8 @@ fn every_difference_between_two_meetings_is_said() {
                 .collect()
         })
         .collect();
-    for (i, one) in said.iter().enumerate() {
-        for (j, other) in said.iter().enumerate().skip(i + 1) {
+    for (i, one) in records.iter().enumerate() {
+        for (j, other) in records.iter().enumerate().skip(i + 1) {
             assert_ne!(one, other, "{:?} and {:?}", lists[i], lists[j]);
         }
     }
@@ -900,14 +938,14 @@ fn every_difference_between_two_meetings_is_said() {
 /// that has no place. Red where the record says only that it was refused.
 #[test]
 fn a_refusal_on_no_margin_says_what_was_found() {
-    let said = |found: Vec<Meeting<f64>>, unplaced| {
+    let record = |found: Vec<Meeting<f64>>, unplaced| {
         let refusal = MeetRefusal {
             found,
             unplaced,
             ..MeetRefusal::from(MeetFault::Desync)
         };
         let bracket = geom_core::k_stats::Bracket::open();
-        says_refused(&refusal);
+        let _ = said(|| Err(refusal));
         let verdicts = bracket.finish().verdicts;
         (verdicts.iter().map(|v| (v.predicate, v.sign))).collect::<Vec<_>>()
     };
@@ -919,11 +957,11 @@ fn a_refusal_on_no_margin_says_what_was_found() {
     };
     let (start, stop) = (SpanEnd::Start, SpanEnd::Stop);
     let all = [
-        said(vec![], false),
-        said(vec![], true),
-        said(vec![at(start, start)], false),
-        said(vec![at(start, stop)], false),
-        said(vec![at(start, start)], true),
+        record(vec![], false),
+        record(vec![], true),
+        record(vec![at(start, start)], false),
+        record(vec![at(start, stop)], false),
+        record(vec![at(start, start)], true),
     ];
     for (i, one) in all.iter().enumerate() {
         assert!(all[..i].iter().all(|other| other != one), "{one:?}");
@@ -935,7 +973,7 @@ fn a_refusal_on_no_margin_says_what_was_found() {
 /// both tips. One tip is both seams, whose ends meet there. At the other
 /// neither way shows its polish to have one solution (`EdgePairPose::Basin`),
 /// which leaves no margin. The record says that the question was refused, and
-/// then the meeting at the ends. Red where [`by_either_way`] says only that it was refused.
+/// then the meeting at the ends. Red where [`said`] says only that it was refused.
 #[test]
 fn a_pair_refused_on_no_margin_records_the_meeting_at_its_ends() {
     let x = Vec3::unit_x();
@@ -957,5 +995,5 @@ fn a_pair_refused_on_no_margin_records_the_meeting_at_its_ends() {
         "geom_brep::MeetRead::OnFirst:Negative",
         "geom_brep::MeetRead::OnSecond:Negative",
     ];
-    assert!(left.verdicts.ends_with(&says.map(String::from)), "{left:?}");
+    assert_eq!(left.verdicts, says, "{left:?}");
 }

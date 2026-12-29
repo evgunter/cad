@@ -458,6 +458,14 @@ impl<'a, T: Decide> InOnePlane<'a, T> {
     where
         T: StoresFoot,
     {
+        super::said(|| self.meet_by_route(band))
+    }
+
+    /// [`Self::meet`], its route on the record and its answer on none.
+    pub(super) fn meet_by_route(&self, band: Band) -> Result<Meetings<T>, MeetRefusal<T>>
+    where
+        T: StoresFoot,
+    {
         self.meet_by(|arm, spans| self.closed_or_parted(arm, spans, band), band)
     }
 
@@ -469,10 +477,12 @@ impl<'a, T: Decide> InOnePlane<'a, T> {
         T: StoresFoot,
     {
         let vertices = &self.vertices;
-        self.meet_by(
-            |arm, spans| super::closed(arm, spans, Coplanarity::Given, vertices, band),
-            band,
-        )
+        super::said(|| {
+            self.meet_by(
+                |arm, spans| super::closed(arm, spans, Coplanarity::Given, vertices, band),
+                band,
+            )
+        })
     }
 
     /// The answer that `read` has for the two spans, as their holder has it.

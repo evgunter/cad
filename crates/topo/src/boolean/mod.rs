@@ -895,12 +895,16 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
             | R::Order => {
                 return None;
             }
-            // What an answer says of two conics' meetings. It refuses nothing
+            // What an answer says of two spans' meetings. It refuses nothing
             // itself, but it can turn between a leaf and its witness.
             R::OnFirst | R::OnSecond => CrossingDecision::OnEdge.subject(),
-            R::Alike | R::Whole | R::Crosses | R::FirstFlank | R::SecondFlank => {
-                "how two edges' carriers meet"
-            }
+            R::Alike
+            | R::Whole
+            | R::Crosses
+            | R::FirstFlank
+            | R::SecondFlank
+            | R::BesideRun
+            | R::TookIn => "how two edges' carriers meet",
         });
     }
     if let Some(read) = geom_core::decision::Decision::of(predicate) {

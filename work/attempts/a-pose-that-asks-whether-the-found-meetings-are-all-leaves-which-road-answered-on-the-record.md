@@ -2,11 +2,12 @@
 id: a-pose-that-asks-whether-the-found-meetings-are-all-leaves-which-road-answered-on-the-record
 kind: issue
 title: A line and conic's pose that asks whether the found meetings are all of them leaves the road that answered on the record, so a box that takes another parts
-status: dispatched
+status: closed
 opened: 2026-12-24
+closed: 2026-12-29
 priority: P1
 cost: M
-branch: attempts/found-roads
+branch: attempts/a-meeting-says-its-answer
 ---
 
 Cut from `the-foots-gap-the-solid-rays-and-the-pair-walk-try-readings-in-turn-outside-the-reader-door`
@@ -100,3 +101,18 @@ the "undecided" of the three outcomes there.
 where a member answers `Apart` by it. Their records part with nothing open. The other way round
 too (review of PR 10984, `boxes2 1e-9 1 50 ival ell` on `review/arcs-run`): a clean box of
 two ellipses' arcs records `SpanClear` where its member reads `OneCurve`.
+
+## Closed (2026-12-29)
+
+**No road is on the record any more, answering or not**: `curve_pair::meet` and
+`InOnePlane::meet` record their answer and keep every reading's verdict off the
+log (`crates/geom-brep/src/curve_pair.rs`, "What the record holds"). What a
+reading leaves undecided stands beside the answer. So the question proposed
+above, whether the found meetings are all of them, was not needed.
+
+- `both_runs_leave_one_record_beside_the_crossings_threshold` holds with its
+  pin gone.
+- The draw of boxes against their members, before and after, is on the pull
+  request.
+- What a reader beside `meet` still leaves is
+  `two-readers-of-a-pair-still-leave-their-route-on-the-log`.

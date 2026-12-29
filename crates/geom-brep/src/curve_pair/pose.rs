@@ -3022,6 +3022,25 @@ impl<T: Decide> Laid<T> {
         .err()
     }
 
+    /// **Leaves open whether two lines end to end are one**, where some member
+    /// may read them so: they have no meeting but at an end either way, and
+    /// whether they are said to be of one curve still turns on it
+    /// ([`super::Meetings::shared`]). Two that the tilt crosses are one line at
+    /// no member, and so are two that either line's reading says are none.
+    fn one_line_left_open(&self, band: Band) {
+        let may_be_one = |of: &Self| {
+            let [unit1, unit2] = of.unit_lines();
+            let one = one_line((of.ends[0], unit1), (of.ends[1], unit2), band);
+            one.map_or_else(|open| open.may_be_zero(), |one| one)
+        };
+        let why = "read along one of the two, no member is one line";
+        let _may = step(
+            why,
+            || may_be_one(self) && may_be_one(&self.turned()),
+            |may| !may,
+        );
+    }
+
     /// Whether no member runs along the first line, by one reading that holds of
     /// none.
     ///
@@ -3167,7 +3186,13 @@ fn line_line<T: Decide>(
     let why = "what one line left open holds of no answer that the other gives (`either`)";
     let answered = ask(
         EdgePairPose::LinesLie,
-        || step(why, || laid.lie(end_to_end, &reaches, band), Result::is_ok),
+        || {
+            let lies = step(why, || laid.lie(end_to_end, &reaches, band), Result::is_ok)?;
+            if matches!(lies.value, Some(Standing(Stand::Ends))) {
+                laid.one_line_left_open(band);
+            }
+            Ok(lies)
+        },
         |why| match *why {
             MeetFault::Escalated(open) => AttemptEnd::Undecided(open),
             _ => AttemptEnd::Unsettled,
@@ -3887,7 +3912,7 @@ fn conic_conic<T: geom::StoresFoot>(
     if planes == Coplanarity::Given {
         let one = one_look();
         if cleared(&one) {
-            let _not_asked = one.dropped_under("F84");
+            one_curve_left_open(one, || true);
             return Ok(Pose::Apart);
         }
         let flat = (coplanar, planes, T::zero(), arm);
@@ -3909,7 +3934,16 @@ fn conic_conic<T: geom::StoresFoot>(
     }
     let one = one_look();
     if cleared(&one) {
-        let _not_asked = one.dropped_under("F84");
+        // Two that no member holds in one plane are no one curve, as below.
+        let level = || {
+            let why = "it says only whether an undecided reading of one curve stands";
+            sides.iter().any(|h| {
+                let swing = Margin::of(h.swing());
+                let read = geom_core::k_stats::one_sided(EdgePairPose::Swing, swing, band, why);
+                read.prunes(SizedPass::NonZero).is_none()
+            })
+        };
+        one_curve_left_open(one, level);
         return Ok(Pose::Apart);
     }
     // Both swings are read before either is acted on, so the route does
@@ -3989,6 +4023,25 @@ fn across_other<T: Decide>(pose: Pose<T>) -> Pose<T> {
         }
         other => other,
     }
+}
+
+/// **The one-curve reading of two spans read apart**: they have no meeting
+/// either way, and whether they are said to be of one curve still turns on it
+/// ([`super::Meetings::shared`]). So where some member may read them one, its
+/// record stands, and else it is dropped. None may where no member holds the two
+/// in one plane, which `level` says: of two in planes square to each other the
+/// reading is no number, since neither way up is the nearer.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, dropped: the one-curve reading of a pair that is parted is not what answers, where no member may read one curve (ledger row F84); where one may, it is spliced whole"
+)]
+fn one_curve_left_open(one: OneLook, level: impl FnOnce() -> bool) {
+    let may = matches!(one.look(), Err(MeetFault::Escalated(open)) if open.may_be_zero());
+    let _read = if may && level() {
+        one.splice()
+    } else {
+        one.dropped_under("F84")
+    };
 }
 
 /// The one-curve reading ([`one_curve`]), sealed with its record.
@@ -4458,19 +4511,16 @@ fn contact<T: Decide>(c: Candidate<T>, parting: Option<Parting<T>>) -> Candidate
 }
 
 /// Whether two directions on one line run the same way
-/// (`EdgePairPose::TouchAlike`): `None` where a box is too wide to say.
-fn same_way<T: Decide>(da: Vec3<T>, db: Vec3<T>) -> Option<bool> {
+/// (`EdgePairPose::TouchAlike`): `None` where a box is too wide to say, which
+/// then stands on the record: the kind is left undecided, and each member reads
+/// one way or the other.
+pub(super) fn same_way<T: Decide>(da: Vec3<T>, db: Vec3<T>) -> Option<bool> {
     // `±1` at a touch, so the sign is a proof's and claims no length.
-    let cosine = da.normalize().dot(db.normalize());
-    let positive = |cosine: T| {
-        let sign = Margin::sign_of(cosine);
-        geom_core::k_stats::proved(EdgePairPose::TouchAlike, sign, "the other way is asked")
-    };
-    if positive(cosine) {
-        Some(true)
-    } else {
-        positive(-cosine).then_some(false)
-    }
+    let cosine = Margin::sign_of(da.normalize().dot(db.normalize()));
+    let why = "the touch's kind is left undecided, and this stands beside it";
+    let way = geom_core::k_stats::prove_one_sided(EdgePairPose::TouchAlike, cosine, why);
+    way.answers(SizedPass::NonZero)
+        .map(|sign| sign == Sign::Positive)
 }
 
 /// A coplanar pair's roots and touches from the certified subdivision

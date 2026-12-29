@@ -1727,7 +1727,7 @@ fn read_stop<T: geom::StoresFoot>(
     };
     let ended = match (read, kept) {
         (Ok(_), Some(read)) => {
-            super::says_meetings(&read.points[points..]);
+            read.points[points..].iter().for_each(super::Meeting::says);
             *found = read;
             return true;
         }

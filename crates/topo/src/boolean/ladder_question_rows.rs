@@ -361,6 +361,14 @@ fn each_question_has_the_words_its_readings_had() {
             geom_brep::MeetRead::SecondFlank.erased(),
             geom_brep::MeetRead::Meets.erased(),
         ),
+        (
+            geom_brep::MeetRead::BesideRun.erased(),
+            geom_brep::MeetRead::Meets.erased(),
+        ),
+        (
+            geom_brep::MeetRead::TookIn.erased(),
+            geom_brep::MeetRead::Meets.erased(),
+        ),
     ];
     let mute: Vec<_> = pairs
         .into_iter()
