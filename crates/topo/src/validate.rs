@@ -11465,8 +11465,8 @@ fn turned_vertex_errors<T: crate::props::AtRestPolicy>(
 ) -> Vec<ValidationError> {
     use geom_brep::{ChangeKind, EdgeEnd};
     // How many edge ends stand at each vertex, and the first two.
-    let mut at: SecondaryMap<VertexKey, (usize, [Option<(EdgeKey, EdgeEnd)>; 2])> =
-        SecondaryMap::new();
+    type Ends = (usize, [Option<(EdgeKey, EdgeEnd)>; 2]);
+    let mut at: SecondaryMap<VertexKey, Ends> = SecondaryMap::new();
     for (edge, _) in body.edges.iter() {
         let Some((start, finish)) = body.edge_vertices(edge) else {
             continue;
@@ -11488,10 +11488,7 @@ fn turned_vertex_errors<T: crate::props::AtRestPolicy>(
     };
     // A sphere's pole is singular in its chart alone.
     let without_normal = |face: FaceKey, vertex| {
-        let sphere = body
-            .get_face(face)
-            .and_then(|f| body.get_surface(f.surface).ok())
-            .is_some_and(|surface| matches!(surface, Surface::Sphere { .. }));
+        let sphere = matches!(body.face_surface(face), Ok(Surface::Sphere { .. }));
         !sphere && facts.singular(face).contains(&vertex)
     };
     // An edge that check 4 gave no class still turns one way beside its end.
