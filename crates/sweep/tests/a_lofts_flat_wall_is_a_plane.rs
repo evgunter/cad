@@ -1013,15 +1013,39 @@ fn a_run_is_read_against_one_plane_and_not_from_slab_to_slab() {
     }
 }
 
-/// A side of one thin slab drawn as two lines is one face.
+/// **A side of one thin slab drawn as two lines is one face, as an
+/// extrusion's is**: the plane that its halves share changes no face, only
+/// whether the closing merge can read that they are one. A side drawn bent
+/// is two faces in both.
 #[test]
 fn a_thin_walls_collinear_corner_makes_no_face() {
     let turned = turn_about([0.0; 3], [0.3, -0.6, 1.0], 1.1);
-    let split = |r: f64| polygon(&[(-r, -r), (0.13 * r, -r), (r, -r), (r, r), (-r, r)]);
-    for thin in [1e-2, 1e-3, 1e-4] {
-        let sections = [split(1.0), split(1.0 - 0.3 * thin)];
-        let lofted = loft("thin", &sections, &stacked(&turned, &[0.0, thin]), 1);
-        assert_eq!(counts(&lofted.body), (8, 12, 6), "{thin}");
+    for (bend, faces) in [(0.0, 6), (0.1, 7)] {
+        let split = |r: f64| {
+            polygon(&[
+                (-r, -r),
+                (0.13 * r, -r * (1.0 + bend)),
+                (r, -r),
+                (r, r),
+                (-r, r),
+            ])
+        };
+        for thin in [1e-2, 1e-3, 1e-4] {
+            let what = format!("bent {bend}, {thin} thin");
+            let sections = [split(1.0), split(1.0 - 0.3 * thin)];
+            let lofted = loft(&what, &sections, &stacked(&turned, &[0.0, thin]), 1);
+            let profile = Profile::new(SketchPlane::xy(), split(1.0))
+                .validate(tol())
+                .expect("the outline validates");
+            let depth = Extrusion::Distance {
+                depth: thin,
+                side: ExtrudeSide::Along,
+                slide: None,
+            };
+            let extruded = extrude(&profile, depth, tol()).expect("the outline extrudes");
+            assert_eq!(counts(&lofted.body), counts(&extruded.body), "{what}");
+            assert_eq!(counts(&lofted.body).2, faces, "{what}");
+        }
     }
 }
 
