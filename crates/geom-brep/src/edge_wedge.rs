@@ -1121,10 +1121,14 @@ impl<T: Decide> WedgeWalk<'_, T> {
             WedgeVerdict::Seam { .. } | WedgeVerdict::End { .. } => true,
             verdict => return verdict,
         };
-        // Stations that read a tangency refute the crossing that the band's
-        // description states of a chamfer, and no proof is asked of them.
+        // A chamfer's edge is the one described that comes here, and it is
+        // never read as a touch (`described_contact`): its angle is too
+        // shallow to tell at every station.
         if self.described.is_some() && tangency {
-            return WedgeVerdict::Mixed(MixedStations::Contrary { crossing: true });
+            return WedgeVerdict::InBand(WedgeEscalation::at(
+                WedgeRung::Wedge,
+                crate::dihedral_side::unread(WedgeRead::Wedge, band),
+            ));
         }
         match self
             .contact_class(tangency, stations, reach, band)
@@ -1725,17 +1729,19 @@ pub(crate) const SPAN_HALVINGS: Cap = Cap::new(
         name: "wedge_span_halvings",
         unit: "halvings",
     },
-    6,
+    10,
 );
 
-/// How many middle stations [`WedgeWalk::covers`] reads over one walk.
+/// How many middle stations [`WedgeWalk::covers`] reads over one walk. The
+/// edge of a fitted band has some hundred knot spans, and each piece has to be
+/// about as short as one before its faces' turn is bounded closely.
 // work-bound: unsettled — as `SPAN_HALVINGS`: undecided, and a body at rest stands on it (work/scalar/a-body-stands-whose-edge-check-4-ran-out-of-work-on)
 pub(crate) const SPAN_STATIONS: Cap = Cap::new(
     &Counted {
         name: "wedge_span_stations",
         unit: "stations",
     },
-    64,
+    256,
 );
 
 /// **A station's first-order reading for the turn bound**

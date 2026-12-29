@@ -249,7 +249,8 @@ fn little_wrong(edge: &Edge, what: &str) {
 /// **A chamfer's edge that turns both ways is no one crease**: a ring out of
 /// a wall, whose chamfer leans over the ring on one side and stands clear of
 /// it on the other, so that its chord goes through the ring's tangent plane
-/// on the way. A piece with no such place in it is a crease of its own turn.
+/// on the way. The stations here agree on one side, and what is not proved
+/// is the stretch between them ([`WedgeRung::Span`]). A piece with no such place in it is a crease of its own turn.
 /// *Breaks if* the stations' one sign is taken for the whole edge's, or the
 /// description's word that a chamfer crosses for a proof that it does.
 #[test]
@@ -289,7 +290,7 @@ fn a_chamfers_edge_that_turns_both_ways_is_no_one_crease() {
     ] {
         let read = wedge(span);
         assert!(
-            !matches!(read, WedgeVerdict::Crease { .. }),
+            matches!(&read, WedgeVerdict::InBand(e) if e.rung() == WedgeRung::Span),
             "{span:?}: {read:?}"
         );
     }
@@ -303,6 +304,65 @@ fn a_chamfers_edge_that_turns_both_ways_is_no_one_crease() {
         assert!(
             matches!(read, WedgeVerdict::Crease { convexity, .. } if convexity == want),
             "{span:?}: {read:?}"
+        );
+    }
+}
+
+/// **A chamfer's edge that turns one way is proved to**, where a ring stands
+/// out of a wall and out of a ball and their fits have some hundred spans.
+/// The chord keeps off the ring's tangent plane all along, by the oracle's
+/// normal. *Breaks if* the walk stops before each piece of the edge is short
+/// enough to carry its own turn.
+#[test]
+fn a_chamfers_edge_that_turns_one_way_is_proved_over_many_spans() {
+    let z = Vec3::unit_z();
+    let cases = [
+        (
+            Body::Ring(
+                Point3::new(0.5176, -0.6793, -0.0505),
+                Vec3::new(-0.055, 0.2706, -0.9611).normalize(),
+                0.4703,
+                0.3208,
+            ),
+            Body::Cylinder(Point3::origin(), z, 1.0),
+            0.0288,
+            Point3::new(1.1729, -0.2444, 0.0344),
+        ),
+        (
+            Body::Ring(
+                Point3::new(-1.0022, -0.6723, -0.7337),
+                Vec3::new(0.4957, -0.8352, -0.2382).normalize(),
+                0.7915,
+                0.3774,
+            ),
+            Body::Sphere(Point3::origin(), 1.0),
+            0.0278,
+            Point3::new(-0.567, -0.7231, 0.3499),
+        ),
+    ];
+    for (ring, other, length, near) in cases {
+        let case = Case {
+            form: BlendForm::Chamfer,
+            bodies: [ring, other],
+            sides: [NormalSide::Along; 2],
+            length,
+            near,
+        };
+        // How the edge turns is no question of ε.
+        let edge = Edge::of(fitted(&case, 1e-6), ring.surface(), BlendFoot::First);
+        let over = |u: f64| {
+            let p = edge.row.eval(u);
+            (edge.across_the_band(u) - p).dot(ring.foot(p).1) / length
+        };
+        let least = (0..=4096).map(|k| over(f64::from(k) / 4096.0));
+        let least = least.reduce(f64::min).unwrap();
+        assert!(least > 0.05, "{least}");
+        let outward = edge.normal(0.0).dot(ring.foot(edge.row.eval(0.0)).1) > 0.0;
+        let senses = [FaceSense::of_same_sense(outward), FaceSense::ALONG];
+        let read = edge.wedge(senses, (0.0, 1.0));
+        assert!(
+            matches!(read, WedgeVerdict::Crease { convexity, .. } if convexity == turn(true)),
+            "{read:?}"
         );
     }
 }
@@ -467,7 +527,8 @@ fn a_rings_outward_bend_is_bounded_over_the_whole_edge() {
         };
         let bend = |carrier: &Curve3<f64>| {
             let p = carrier.eval(0.0);
-            Toward::along(&ring, NormalSide::Along, (carrier, (0.0, 1.0)), p)
+            let run = (carrier, (0.0, 1.0));
+            Toward::along(&ring, NormalSide::Along, run, p, band())
                 .unwrap()
                 .bend
         };
@@ -494,4 +555,111 @@ fn a_rings_outward_bend_is_bounded_over_the_whole_edge() {
             assert!(told >= own * (1.0 - 1e-4), "{major} {minor}: {told}, {own}");
         }
     }
+}
+
+/// How a ball of radius `length` on `side` of `support` touches it along
+/// `carrier`, the materials aligned or opposed. The other face is the support
+/// again: a touch asks of the band only its normals.
+fn touched(
+    support: &Surface<f64>,
+    (side, length): (NormalSide, f64),
+    carrier: &Curve3<f64>,
+    aligned: bool,
+) -> WedgeVerdict {
+    let face = |sense| SideFace {
+        surface: support,
+        sense,
+    };
+    let other = FaceSense::of_same_sense(aligned);
+    let walk = WedgeWalk::along_edge(face(FaceSense::ALONG), face(other), carrier, 0.0, 1.0);
+    let station = crate::dihedral::Station::on(carrier, 0.0);
+    let stations = [(0, station, [crate::dihedral::FaceJet::Implicit(support); 2])];
+    let described = DescribedContact {
+        row: in_a_cone(2.0, 1.2, 2.0).band_row(),
+        form: BlendForm::Ball,
+        side,
+        length,
+        support: 0,
+    };
+    described.touch(&walk, &stations, reach_of(1.0), band())
+}
+
+/// The reach of a body about `size` long.
+fn reach_of(size: f64) -> ReachBounds<'static, f64> {
+    ReachBounds::exact(geom_core::test_support::fixture_lever(size))
+}
+
+/// **A contact beside a ring that has no room is not shown to part by an
+/// edge within ε of it that has**, as inside a cone: the ball just fills the
+/// bend of the ring at a fifth over its hole, and the edge runs one ε farther
+/// out. One a hundredth farther out parts. *Breaks if* the bend is decided at
+/// the tube's radius, sixteen times as long as the edge is from the axis.
+#[test]
+fn a_bend_beside_a_ring_within_the_tolerance_of_none_is_not_shown_to_part() {
+    let (major, minor) = (1.0, 0.95);
+    let ring = Body::Ring(Point3::origin(), Vec3::unit_z(), major, minor).surface();
+    let off = 1.2 * (major - minor);
+    let ball = off * minor / (major - off);
+    for (by, parts) in [(Tol::witness().eps(), false), (1e-2, true)] {
+        let start = Point3::new(off + by, 0.0, 0.0);
+        let line = Curve3::line(start, geom_core::UnitVec3::exact_y());
+        let read = touched(&ring, (NormalSide::Along, ball), &line, true);
+        let bend = if parts {
+            Bend::Determinate
+        } else {
+            Bend::UnderDetermined
+        };
+        assert!(
+            matches!(read, WedgeVerdict::Seam { bend: b, .. } if b == bend),
+            "{by}: {read:?}"
+        );
+    }
+}
+
+/// **A bound on the edge that reaches a cone's axis shows no parting, and
+/// takes no join away**: most of a turn round the cone in one span, whose
+/// control points stand round the axis. Aligned, the faces join smoothly.
+/// Opposed, no end is decided. *Breaks if* a bend over no distance is read as
+/// a bound that has no number.
+#[test]
+fn a_bound_that_reaches_the_axis_leaves_a_smooth_join_standing() {
+    let edge = in_a_cone(2.0, 1.2, 2.0);
+    let cone = &edge.arena[edge.across];
+    let Surface::Cone(held) = cone else {
+        panic!("a cone")
+    };
+    let (o, z) = (held.held_point(), held.axis());
+    let x = Vec3::unit_x();
+    let y = z.cross(x);
+    let turn = 260.0_f64.to_radians();
+    let handle = 4.0 / 3.0 * (turn / 4.0).tan();
+    let control = [(0.0, 0.0), (0.0, handle), (turn, -handle), (turn, 0.0)].map(|(t, along)| {
+        let (s, c) = f64::sin_cos(t);
+        o + (x * (c - along * s) + y * (s + along * c)) * 2.0
+    });
+    let row = geom::NurbsCurve3::new(
+        KnotVector::bezier(3, (0.0, 1.0)).unwrap(),
+        control.to_vec(),
+        vec![1.0; 4],
+    );
+    let row = Curve3::Nurbs(Arc::new(row.unwrap()));
+    let near = |t: f64| (row.eval(t) - o).cross(z).norm();
+    assert!((0..=100).all(|k| near(f64::from(k) / 100.0) > 1.9));
+    let ball = (NormalSide::Against, 1.0);
+    let joined = touched(cone, ball, &row, true);
+    assert!(
+        matches!(
+            joined,
+            WedgeVerdict::Seam {
+                bend: Bend::UnderDetermined,
+                ..
+            }
+        ),
+        "{joined:?}"
+    );
+    let folded = touched(cone, ball, &row, false);
+    assert!(
+        matches!(&folded, WedgeVerdict::InBand(e) if e.rung() == WedgeRung::End),
+        "{folded:?}"
+    );
 }

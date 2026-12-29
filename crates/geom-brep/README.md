@@ -997,7 +997,15 @@ class is read there: a rolling ball's band touches its supports. A
 chamfer's is never read as a touch. That it crosses, and which way it
 turns, is proved over the whole edge as for any crease, since a chamfer's
 chord can go through its support's tangent plane on the way along, and the
-edge there turns from a ridge to a valley.
+edge there turns from a ridge to a valley. Where that is not proved, the
+class is undecided, and a verb that needs the class refuses. *Not yet*:
+
+- a wide chamfer that turns one way is not always proved to
+  (`work/canal/a-chamfers-edge-that-turns-one-way-is-not-always-proved.md`);
+- tier 3 says nothing of a body with an edge left undecided so
+  (`work/canal/a-chamfers-edge-that-turns-from-ridge-to-valley-stands-in-silence.md`).
+
+What a description says is held to these rules:
 
 - It holds while the face across the edge lies on the surface that the
   description names. Everywhere else the edge is read as any other.
