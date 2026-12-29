@@ -681,9 +681,9 @@ pub(crate) const CONE_CORNER: WedgeNames<SplitRuleRead> = WedgeNames {
 /// The census's line-wedge reading (`census::strictly_inside`): tier 3's
 /// pinch-corner reading, asked of a line's wedges under names of its
 /// own, so the K stream keeps the two questions apart. Its `straddle`
-/// never records: `strictly_inside` hands only exact departures, so no
-/// sign is read at two bounds; it names the row only because every
-/// `WedgeNames` carries one.
+/// records where a sheet's run is known between two bounds
+/// (`wedge_reach::sheet_run`, a face with a curved edge). Its two bends never
+/// record: a line's sheets have none.
 pub(crate) const LINE_WEDGE: WedgeNames<LineWedgeRead> = WedgeNames {
     after_leaving: LineWedgeRead::AfterLeaving,
     before_arriving: LineWedgeRead::BeforeArriving,

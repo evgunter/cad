@@ -1238,7 +1238,7 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
             R::WallOver => {
                 "which way over a face of the body a wall of a straight edge lying in that face leans"
             }
-            R::WallSide => {
+            R::WallSide | R::WallSideStraddle => {
                 "which side of a face of the body a wall of a straight edge lying in that face stands on"
             }
             R::WallParts => {
