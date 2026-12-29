@@ -258,6 +258,12 @@ failure-output = "immediate-final"
 # A loft's wall clipped to two edges, and cut twice (this box, opt 1, four at
 # a time; at ε 1e-12 several times that):
 #   10 to 200 s  sweep::all a_lofts_wall_clipped_or_cut_twice_has_a_volume (eleven rows)
+# The result gate's row for a cone on a lens's crease, and the interval row of a
+# cut level with a pocket's floor (a local box, alone):
+#
+#   0.45 s  sweep::all the_result_gate_reads_a_curves_wedges::a_lens_less_a_cone_on_its_crease_refuses_the_overlap
+#   0.55 s  topo::all a_band_cut_at_its_hole_alone::a_cut_level_with_a_pocket_splits_at_interval
+#
 # Rows that PR 10667 adds or edits, over the bar for an edited test (the hosted
 # gate, alone, scaled to the median runner):
 #   0.38 s  sweep::all review_copy_out_differential::a_smooth_junction_loft_copies_out_at_dual64
@@ -6162,6 +6168,7 @@ not (
   (binary_id(geom) & test(=curves::periodic_nurbs::tests::a_view_inside_the_two_turns_is_the_parted_opening_to_the_bit)) |
   (binary_id(sweep::all) & (test(=an_edge_join_over_a_box_joins_by_what_its_witness_joins_by::a_cut_that_touches_a_rim_leaves_one_record_over_a_box) | test(=an_edge_join_over_a_box_joins_by_what_its_witness_joins_by::a_cut_that_crosses_the_walls_seam_leaves_one_record_over_a_box) | test(=an_edge_join_over_a_box_joins_by_what_its_witness_joins_by::a_split_spline_edge_joins_back_over_a_box) | test(=one_region_rows::torus_windows_a_hair_apart_in_tube_angle_validate_at_the_certified_scalar) | test(=curved_mergedoor::consumed_side_of_the_pair_leaves_only_period_closures) | test(=shell_curved_mouth::a_cap_whose_rim_passes_through_a_pole_opens_to_a_seamed_band) | test(=reach_split_gate_per_face::a_plane_clear_of_a_sphere_or_torus_face_splits_the_body) | test(=one_region_rows::windows_on_an_azimuth_grid_validate_at_the_certified_scalar) | test(=shell8_r2_probes::r2_open_on_a_chart_two_solids_share_opens_only_the_named_solids))) |
   (binary_id(sweep::all) & (test(=a_split_reads_which_piece_of_a_ring_holds_the_outer_loop::a_chevron_hole_splits_wherever_its_crossings_tie) | test(=a_split_reads_which_piece_of_a_ring_holds_the_outer_loop::a_four_lobed_hole_splits_under_a_tilted_plane) | test(=a_split_reads_which_piece_of_a_ring_holds_the_outer_loop::a_spline_walls_ring_crossed_four_times_splits) | test(=a_split_reads_which_piece_of_a_ring_holds_the_outer_loop::a_walls_ring_crossed_four_times_splits_wherever_it_lies) | test(=a_split_reads_which_piece_of_a_ring_holds_the_outer_loop::interlocked_holes_split_whatever_corner_their_loops_start_at) | test(=split_section_rings::a_cut_at_the_edge_two_walls_meet_in_copies_it) | test(=split_section_rings::crossings_that_share_a_coordinate_cut_at_interval))) |
+  (binary_id(sweep::all) & test(=the_result_gate_reads_a_curves_wedges::a_lens_less_a_cone_on_its_crease_refuses_the_overlap)) |
   (binary_id(topo::all) & (test(=a_band_cut_at_its_hole_alone::a_cut_level_with_a_pockets_floor_runs_round_the_wall) | test(=a_band_cut_at_its_hole_alone::a_seamless_wall_crossed_at_its_pocket_alone_splits_either_way_up) | test(=a_band_cut_at_its_hole_alone::a_divided_rings_side_is_read_at_interval) | test(=a_band_cut_at_its_hole_alone::a_cut_level_with_a_pocket_splits_at_interval))) |
   (binary_id(editor-core::all) & test(=a_body_cut_twice_certifies_over_its_box::a_slab_cut_level_and_then_upright_certifies_whole_in_one_leaf)) |
   (binary_id(editor-core::all) & test(=a_fit_is_shown_apart_by_its_depth_over_a_box::a_revolved_clearance_fit_certifies_in_one_leaf)) |
