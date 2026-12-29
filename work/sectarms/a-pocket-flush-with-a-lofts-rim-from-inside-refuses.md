@@ -39,8 +39,8 @@ table's composite door proves that its whole span lies there, and all six
 operations build for the three poses above at eps 1e-6, 1e-9 and 1.37e-12
 (`crates/sweep/tests/a_block_whose_side_holds_part_of_a_lofts_rim.rs`).
 
-Where the rim is the wide end of a frustum, the tool less the loft still
-refuses, for its walls' normals
+Where the rim is the wide end of a frustum, the tool less the loft refused for
+its walls' normals, and builds since they are read all along the rim
 (`a-boolean-with-a-spline-edge-in-the-others-face-reads-no-normal`). A tool
 from one zero to about ten eps off the rim's plane refuses by name
 (`a-block-ten-bands-off-a-lofts-rim-unions-to-a-lune-too-narrow-to-read`).

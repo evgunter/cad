@@ -917,3 +917,35 @@ fn an_operation_records_every_end_of_a_rods_touch() {
     }
     println!("{built} united");
 }
+
+/// **A touch with an end that no record states vouches for nothing it
+/// holds.** The rod ends flush with the plate's sides, where its caps' rims
+/// cross the plate's edges. With such a crossing's record gone, the census
+/// names the crossing beside the end: the faces' record answers for a touch
+/// only while every end of it is stated.
+///
+/// Mutant, red: the pair confirmed without its ends.
+#[test]
+fn a_touch_with_an_unstated_end_vouches_for_no_touch_in_it() {
+    let body = united("flush", &plate::<f64>(&[]), &rod(-1.0, 1.0));
+    let named = |records: &ContactRecords, a: EdgeKey, b: EdgeKey| {
+        let found = body.validate_pseudomanifold(records, tol());
+        found.err().unwrap_or_default().iter().any(|f| {
+            let ValidationError::UnrecordedContact { contact, .. } = f else {
+                return false;
+            };
+            matches!(*contact, CensusContact::EdgeEdgeCross { a: x, b: y, .. }
+                if (x, y) == (a, b) || (x, y) == (b, a))
+        })
+    };
+    let mut ends = 0;
+    for row in body.records().rows() {
+        if let ContactKind::EdgeEdge(a, b) = row.kind() {
+            assert!(!named(body.records(), a, b), "recorded, and named");
+            let kept = less(&body, |r| r == row.kind());
+            assert!(named(&kept, a, b), "{a:?} on {b:?} is vouched for");
+            ends += 1;
+        }
+    }
+    assert_eq!(ends, 2, "a crossing at each end");
+}

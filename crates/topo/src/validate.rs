@@ -1542,6 +1542,42 @@ pub enum ValidationError {
         /// The readings that disagree.
         stations: geom_brep::MixedStations,
     },
+    /// Tier 3, check 4: inside an edge whose class was not read along its
+    /// whole length, the corner turns from convex to concave where its faces
+    /// do not lie flat ([`geom_brep::WedgeWalk::changes`]).
+    EdgeTurnFolds {
+        /// The edge.
+        edge: EdgeKey,
+        /// How the faces stand there: a fold or a pinch.
+        kind: geom_brep::ChangeKind,
+    },
+    /// Tier 3, check 4 at a vertex: two edges between the same two faces
+    /// meet there and nothing else does, the corner between the faces turns
+    /// from convex on one to concave on the other, and the faces close at
+    /// the vertex without lying flat (`docs/DESIGN.md`
+    /// `[topology.conventions]`). Folded back on each other they pass
+    /// through each other past the vertex. Each edge alone is a crease that
+    /// closes toward its end, so no reading of an edge tells it.
+    TurnFolds {
+        /// The vertex.
+        vertex: VertexKey,
+        /// The two edges.
+        edges: [EdgeKey; 2],
+        /// How the faces stand there: a fold or a pinch.
+        kind: geom_brep::ChangeKind,
+    },
+    /// [`Self::TurnFolds`], where how the faces stand at the vertex is not
+    /// decided.
+    TurnUndecidedAtRest {
+        /// The vertex.
+        vertex: VertexKey,
+        /// The two edges.
+        edges: [EdgeKey; 2],
+        /// What could not be decided there.
+        check: WedgeCheck,
+        /// The reading.
+        cause: Indeterminate,
+    },
     /// Tier 3, **the transience fence** (U2's Q2 as corrected by Ev
     /// 2026-08-27): a body at rest carries an edge still described by
     /// the SCAFFOLDING door — a sketch pushforward standing in for a
@@ -4362,8 +4398,8 @@ pub(crate) fn classify_certify(
             refusal: geom_brep::RowRefusal::UnservedSupport(_),
             ..
         } => {
-            "a blend stands on a face that is no plane, cylinder or sphere, and the check does \
-             not yet read an edge along such a blend"
+            "a blend stands on a face that is no plane, cylinder, sphere, cone or ring torus, \
+             and the check does not yet read an edge along such a blend"
         }
         // The image stored for an arc rim was refused by its own
         // certificate: the edge's stated image is not its image.
@@ -6167,6 +6203,27 @@ impl ValidationError {
                     stations.ending(lever, defect).to_string()
                 }))
             ),
+            Self::EdgeTurnFolds { kind, .. } => write!(
+                f,
+                "along an edge, where the corner between its faces turns from convex to concave, \
+                 the faces {}{}",
+                crate::crease_run::turned(*kind),
+                tail(&TURN_FLAT)
+            ),
+            Self::TurnFolds { kind, .. } => {
+                write!(
+                    f,
+                    "{TURNED_VERTEX}, the faces {}{}",
+                    crate::crease_run::turned(*kind),
+                    tail(&TURN_FLAT)
+                )
+            }
+            Self::TurnUndecidedAtRest { check, cause, .. } => write!(
+                f,
+                "{TURNED_VERTEX}, {}{}",
+                geom_core::undecided!("whether the faces lie flat"),
+                tail(&check.end(cause).render(door))
+            ),
             Self::TransverseNotIntrinsic { .. } => write!(
                 f,
                 "an edge where two faces cross is stored as a conventional curve, though \
@@ -7114,7 +7171,8 @@ impl ValidationError {
             // (`UncoveredCause::words`).
             Self::SessionBoxUncovered { .. } => Err(Aborts),
             // A decision of the finding's own, through its one ending.
-            Self::SliverDihedral { check, cause, .. } => check.end(cause).standing(rest),
+            Self::SliverDihedral { check, cause, .. }
+            | Self::TurnUndecidedAtRest { check, cause, .. } => check.end(cause).standing(rest),
             // Its Zero is a size the model chose, an arm too short or a gap
             // too narrow, which the decision's move lever opens, so it
             // stands as that sized decision; a tie's Zero
@@ -7235,6 +7293,8 @@ impl ValidationError {
             | Self::CreasedCurve { .. }
             | Self::DescriptionNotAdjacent { .. }
             | Self::TransverseNotIntrinsic { .. }
+            | Self::TurnFolds { .. }
+            | Self::EdgeTurnFolds { .. }
             | Self::ScaffoldAtRest { .. }
             | Self::JoinableVertexAtRest { .. }
             | Self::MergeableFacesAtRest { .. }
@@ -7844,6 +7904,13 @@ pub(crate) fn closed_by_tier<T: Real>(
 ///    kind, and an escalated edge whose faces do not run on reports only
 ///    its `SliverDihedral`. An edge transverse at one station and smooth at
 ///    its neighbour is refused ([`ValidationError::MixedDihedral`]).
+///    A vertex where two edges of opposite turn meet alone, between the
+///    same two faces, is asked how the faces stand there, and one where
+///    they do not lie flat is refused ([`ValidationError::TurnFolds`],
+///    [`ValidationError::TurnUndecidedAtRest`]; vertices, arena order,
+///    where checks 1 to 6 found nothing).
+///    An edge whose class is not read along its whole length is asked the
+///    same of each turn inside it ([`ValidationError::EdgeTurnFolds`]).
 ///    **The material arm** (D1's ratified wedge table, the #131
 ///    second-order ruling) signs that classification with the faces'
 ///    material sides on the same samples: outward normals aligned is
@@ -10446,6 +10513,18 @@ pub(crate) fn tier3_local_checks_marked<
             }
         };
         errors.extend(finding);
+        // An edge left with no class, and no finding, may hold a stretch by
+        // its end that the class was not read through. A fold that is decided
+        // there refuses, and nothing else is said of it.
+        if let EdgeAtRest::Read(geom_brep::WedgeVerdict::InBand(escalation)) = at_rest
+            && escalation.rung() == geom_brep::WedgeRung::Span
+            && let Some(kind) = crate::edge_wedge::edge_folds(body, edge_key, reach, band)
+        {
+            errors.push(ValidationError::EdgeTurnFolds {
+                edge: edge_key,
+                kind,
+            });
+        }
         if mark == ContactMark::Tangent
             && conventional
             && geom_brep::tangent_certificate_lane(curve.carrier(), s_plus, s_minus)
@@ -11037,6 +11116,14 @@ pub(crate) fn tier3_local_checks_marked<
         }
     }
 
+    // Check 4 at the vertices, now that check 6 has said which of them are
+    // singular points of their faces. Gated on checks 1 to 6, as check 7 is:
+    // that a corner closes where it turns rests on the faces' charts and on
+    // the edges' lying on their faces.
+    if errors.is_empty() {
+        errors.extend(turned_vertex_errors(body, facts, &reaches, band));
+    }
+
     // ------------------------------------------------------------------
     // Tier 3, check 7: the +V global orientation invariant (M2 PR 7).
     // Each solid's side at infinity, read off rays aimed at its faces,
@@ -11442,6 +11529,160 @@ pub(crate) fn tier3_local_checks_marked<
     errors.extend(mergeable_at_rest_errors(subject, band, tol));
 
     (errors, certificate)
+}
+
+/// Where check 4's finding at a vertex stands.
+const TURNED_VERTEX: &str = "at a vertex where the corner between two faces turns from convex to \
+     concave";
+
+/// What moves a turn that is not flat.
+const TURN_FLAT: &str =
+    geom_core::move_recourse!("so the faces lie flat there, or so the corner does not turn");
+
+/// What is wrong at a turned vertex whose two edges read how its faces stand
+/// as `stands`, `None` where they lie flat: a fold or a pinch that either
+/// decides, over what the other leaves undecided.
+fn turn_not_flat(
+    stands: &[Result<geom_brep::ChangeKind, geom_brep::WedgeEscalation>],
+) -> Option<Result<geom_brep::ChangeKind, geom_brep::WedgeEscalation>> {
+    let flat = Ok(geom_brep::ChangeKind::Flat);
+    let decided = stands.iter().find(|stand| stand.is_ok() && **stand != flat);
+    decided
+        .or_else(|| stands.iter().find(|stand| stand.is_err()))
+        .copied()
+}
+
+/// Whether `face` has no normal at its `vertex`: a point that its chart is
+/// singular at, but for the pole of a sphere or a spheroid, which is singular
+/// in its chart alone.
+fn without_normal<T: geom_core::Real>(
+    body: &Body<T>,
+    facts: &crate::Tier3Facts<T>,
+    face: FaceKey,
+    vertex: VertexKey,
+) -> bool {
+    let round = matches!(
+        body.proven_face(face).surface(),
+        Ok(Surface::Sphere { .. } | Surface::Spheroid { .. })
+    );
+    !round && facts.singular(face).contains(&vertex)
+}
+
+/// [`turned_vertex_errors`] of `body` by itself, whatever else is wrong with
+/// it, with each face of `singular` given no normal at its vertex.
+#[cfg(any(test, feature = "test-support"))]
+pub(crate) fn turned_vertices_alone<T: crate::props::AtRestPolicy>(
+    body: &Body<T>,
+    singular: &[(FaceKey, VertexKey)],
+    band: Band,
+) -> Vec<ValidationError> {
+    let mut facts = crate::Tier3Facts::default();
+    for &(face, vertex) in singular {
+        facts.keep_singular(face, vertex);
+    }
+    let wedges = crate::WedgeReach::new(body, band);
+    let mut reaches = SecondaryMap::new();
+    for (edge, _) in body.edges.iter() {
+        let curve = body.edge(edge).and_then(crate::live::EdgeView::certified);
+        let sides = crate::readback::edge_sides(body, edge);
+        if let (Some(curve), Ok(sides)) = (curve, sides) {
+            let faces = [sides.plus.face, sides.minus.face];
+            reaches.insert(edge, wedges.reach(faces, curve.carrier(), curve.params()));
+        }
+    }
+    turned_vertex_errors(body, &facts, &reaches, band)
+}
+
+/// **Check 4 at a vertex** (`docs/DESIGN.md` `[topology.conventions]`): every
+/// vertex where two edges between the same two faces meet and nothing else
+/// does, the corner turned one way beside it on the one and the other way on
+/// the other, whose faces do not lie flat there
+/// ([`crate::edge_wedge::edge_end_stands`]), in vertex-arena order. Each
+/// face has one normal at the vertex, since its chart holds no crease
+/// (check 1), so a corner that turns there closes there. At a cone's or a
+/// spindle's apex, or where a spline chart's side is one point, a face has no
+/// normal and its corner may turn with nothing folded, so such a vertex is
+/// not read; nor is a pair whose normals no reader forms.
+fn turned_vertex_errors<T: crate::props::AtRestPolicy>(
+    body: &Body<T>,
+    facts: &crate::Tier3Facts<T>,
+    reaches: &SecondaryMap<EdgeKey, crate::wedge_reach::EdgeReach<'_, '_, '_, T>>,
+    band: Band,
+) -> Vec<ValidationError> {
+    use geom_brep::EdgeEnd;
+    // How many edge ends stand at each vertex, and the first two.
+    type Ends = (usize, [Option<(EdgeKey, EdgeEnd)>; 2]);
+    let mut at: SecondaryMap<VertexKey, Ends> = SecondaryMap::new();
+    for (edge, _) in body.edges.iter() {
+        let Some((start, finish)) = body.edge_vertices(edge) else {
+            continue;
+        };
+        for (vertex, end) in [(start, EdgeEnd::Start), (finish, EdgeEnd::Finish)] {
+            if let Some(entry) = at.entry(vertex) {
+                let (count, ends) = entry.or_default();
+                if let Some(slot) = ends.get_mut(*count) {
+                    *slot = Some((edge, end));
+                }
+                *count += 1;
+            }
+        }
+    }
+    let faces = |edge| {
+        let sides = crate::readback::edge_sides(body, edge).ok()?;
+        let (plus, minus) = (sides.plus.face, sides.minus.face);
+        Some((plus.min(minus), plus.max(minus)))
+    };
+    // An edge that check 4 gave no class still turns one way beside its end.
+    let turn = |end: (EdgeKey, EdgeEnd)| match facts.class(end.0) {
+        Some(crate::EdgeClass::Crease(turn)) => Some(turn),
+        Some(_) => None,
+        None => {
+            let reach = reaches.get(end.0)?.bounds();
+            crate::edge_wedge::edge_turn_beside(body, end, reach, band)
+        }
+    };
+    let mut errors = Vec::new();
+    for vertex in body.vertices.keys() {
+        let Some(&(2, [Some(one), Some(other)])) = at.get(vertex) else {
+            continue;
+        };
+        let edges = [one.0, other.0];
+        let Some((f, g)) = faces(edges[0]) else {
+            continue;
+        };
+        if faces(edges[1]) != Some((f, g))
+            || [f, g]
+                .into_iter()
+                .any(|face| without_normal(body, facts, face, vertex))
+        {
+            continue;
+        }
+        let turns = [one, other].map(turn);
+        if turns.contains(&None) || turns[0] == turns[1] {
+            continue;
+        }
+        let stands: Vec<_> = [one, other]
+            .into_iter()
+            .filter_map(|end| {
+                let reach = reaches.get(end.0)?.bounds();
+                crate::edge_wedge::edge_end_stands(body, end, reach, band)
+            })
+            .collect();
+        errors.extend(turn_not_flat(&stands).map(|told| match told {
+            Ok(kind) => ValidationError::TurnFolds {
+                vertex,
+                edges,
+                kind,
+            },
+            Err(escalation) => ValidationError::TurnUndecidedAtRest {
+                vertex,
+                edges,
+                check: WedgeCheck::of_rung(escalation.rung()),
+                cause: escalation.diag(),
+            },
+        }));
+    }
+    errors
 }
 
 /// Check 12's undecided subject.
@@ -12816,20 +13057,10 @@ fn whether_loops_meet(read: impl FnOnce() -> RingOuterVerdict) -> RingOuterVerdi
     }
 }
 
-/// The first contact between `ring` and the outer loop `outer` of the
-/// same face, in the five shapes the arms below can decide
-/// ([`RingContact`]).
-///
-/// Shared with the shell verb, which runs it as a PRECONDITION of the
-/// rim glue so the refusal names the shape rather than arriving as a
-/// generic at-rest report.
-///
-/// **Escalate-never-guess (D4 ¶3)**: the first margin that lands in
-/// the ambiguity band returns [`RingOuterVerdict::Escalated`] and stops
-/// the walk. Check 9 and the shell verb treat it as a refusal; the
-/// split's hole nesting (`splitting::finish`) reads it as "not decided
-/// disjoint" and leaves the hole its own face.
-pub(crate) fn ring_outer_contact<T: geom::StoresFoot>(
+/// [`ring_outer_contact_about_as`] in the plane of the face that `outer`
+/// bounds.
+#[cfg(test)]
+fn ring_outer_contact<T: geom::StoresFoot>(
     body: &Body<T>,
     outer: LoopKey,
     ring: LoopKey,
@@ -12843,10 +13074,18 @@ pub(crate) fn ring_outer_contact<T: geom::StoresFoot>(
     ring_outer_contact_about_as(body, outer, ring, normal, band)
 }
 
-/// [`ring_outer_contact`] for two loops in the plane with `normal`,
-/// whatever face they bound — the split's section loops, read before
-/// their faces wear the section plane. `None` is the recorded residue
-/// of a face with no plane: the edge-pair arm sees nothing.
+/// The first contact between `ring` and the outer loop `outer`, in the
+/// five shapes the arms below can decide ([`RingContact`]), both in the
+/// plane with `normal`, whatever face they bound: the split's section
+/// loops are read before their faces wear the section plane. `None` is the
+/// recorded residue of a face with no plane: the edge-pair arm sees
+/// nothing.
+///
+/// **Escalate-never-guess (D4 ¶3)**: the first margin that lands in
+/// the ambiguity band returns [`RingOuterVerdict::Escalated`] and stops
+/// the walk. Check 9 treats it as a refusal; the
+/// split's hole nesting (`splitting::finish`) reads it as "not decided
+/// disjoint" and leaves the hole its own face.
 pub(crate) fn ring_outer_contact_about_as<T: geom::StoresFoot>(
     body: &Body<T>,
     outer: LoopKey,
@@ -12875,7 +13114,7 @@ pub(crate) fn ring_outer_contact_about_as<T: geom::StoresFoot>(
     })
 }
 
-/// Arms 1 to 3 of [`ring_outer_contact`] between two sets of vertices and
+/// Arms 1 to 3 of [`ring_outer_contact_about_as`] between two sets of vertices and
 /// half-edges: the contact or the escalation they find, or `None` where
 /// they clear the pair for the arms that compute a meeting point.
 fn strokes_contact<T: geom::StoresFoot>(
@@ -13145,7 +13384,7 @@ fn edge_trim<T: geom::StoresFoot>(
 }
 
 /// Check 9's arms 4 and 5: do `ring` and `outer` meet anywhere arms 1–3
-/// of [`ring_outer_contact`] do not name?
+/// of [`ring_outer_contact_about_as`] do not name?
 ///
 /// Run only after arms 1–3 have cleared the pair, and that order is
 /// what lets both arms read a CLOSED edge: once no vertex of either
@@ -13163,7 +13402,7 @@ fn edge_trim<T: geom::StoresFoot>(
 ///   their ends included, since arms 2 and 3 have no closed form there.
 ///
 /// They run in the plane with `normal` (`outer`'s face's, under
-/// [`ring_outer_contact`]) and are silent without one, check 9's
+/// [`ring_outer_contact_about_as`]) and are silent without one, check 9's
 /// recorded residue: a non-planar face has no plane to intersect in.
 ///
 /// A definite meeting anywhere wins over a pair not decided elsewhere —
@@ -13278,6 +13517,93 @@ fn spans_meet<T: geom::StoresFoot>(
         (Err(_), None) => RingOuterVerdict::Disjoint,
         (met, _) => met_contact(r, o, met),
     }
+}
+
+/// A place where an edge of one loop crosses an edge of another
+/// ([`loop_crossings`]): the point, and each edge with its parameter
+/// there.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct LoopCrossing<T: Real> {
+    /// Where the two cross.
+    pub(crate) point: geom_core::Point3<T>,
+    /// The first loop's half-edge, and its edge's parameter.
+    pub(crate) on_a: (HalfEdgeKey, T),
+    /// The second loop's half-edge, and its edge's parameter.
+    pub(crate) on_b: (HalfEdgeKey, T),
+}
+
+/// Why two loops have no list of crossings ([`loop_crossings`]).
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum NoCrossings {
+    /// They meet some other way as well: at a vertex, along a run, or in a
+    /// touch.
+    Meet,
+    /// Whether two of their edges meet is in the band.
+    Undecided(Indeterminate),
+    /// Whether two of their edges meet is not read: the reading of the pair
+    /// gave out, or an edge has no curve to read.
+    Unread,
+}
+
+/// **Every place where loop `a` crosses loop `b`**, each inside both of
+/// its edges, in the order of `a`'s walk and then `b`'s: every pair of their
+/// edges is read, on every carrier, and in space, so the face needs no
+/// plane. For a caller that cuts where they cross, so an edge with no curve
+/// refuses here, where check 9 passes over it.
+///
+/// # Errors
+///
+/// [`NoCrossings`].
+pub(crate) fn loop_crossings<T: geom::StoresFoot>(
+    body: &Body<T>,
+    a: LoopKey,
+    b: LoopKey,
+    band: Band,
+) -> Result<Vec<LoopCrossing<T>>, NoCrossings> {
+    use geom_brep::curve_pair::{Hit, MeetingKind};
+    let read = |r#loop: LoopKey| -> Result<Vec<(HalfEdgeKey, RingEdge<'_, T>)>, NoCrossings> {
+        loop_cycle_of(body, r#loop)
+            .ok_or(NoCrossings::Unread)?
+            .into_iter()
+            .map(|he| Some((he, RingEdge::of(body, he, band)?)))
+            .collect::<Option<_>>()
+            .ok_or(NoCrossings::Unread)
+    };
+    let (a_edges, b_edges) = (read(a)?, read(b)?);
+    let mut crossings = Vec::new();
+    for (a_he, x) in &a_edges {
+        for (b_he, y) in &b_edges {
+            let whole = crate::census::MeetingAsked::Whole;
+            let met = match crate::census::meet_unlogged(&x.span, &y.span, whole, band) {
+                Ok(met) => met,
+                refused @ Err(_) => {
+                    return Err(match met_contact(x, y, refused) {
+                        RingOuterVerdict::Escalated(source) => NoCrossings::Undecided(source),
+                        RingOuterVerdict::Unread(_) => NoCrossings::Unread,
+                        RingOuterVerdict::Contact(_) | RingOuterVerdict::Disjoint => {
+                            NoCrossings::Meet
+                        }
+                    });
+                }
+            };
+            if met.shares_a_run() || !met.beside.is_empty() {
+                return Err(NoCrossings::Meet);
+            }
+            for at in &met.points {
+                let (MeetingKind::Crossing, Hit::On { t: s, .. }, Hit::On { t, .. }) =
+                    (at.kind, at.on_a, at.on_b)
+                else {
+                    return Err(NoCrossings::Meet);
+                };
+                crossings.push(LoopCrossing {
+                    point: at.point,
+                    on_a: (*a_he, s),
+                    on_b: (*b_he, t),
+                });
+            }
+        }
+    }
+    Ok(crossings)
 }
 
 /// [`spans_meet`]'s answer, given the two spans' meetings `met`.
@@ -13883,7 +14209,7 @@ fn window<T: geom::StoresFoot>(
 }
 
 /// **Check 9's plane gate**: the frame of a face's `Plane` chart, the
-/// plane its edge-meeting arms ([`ring_outer_contact`]) and its nesting
+/// plane its edge-meeting arms ([`ring_outer_contact_about_as`]) and its nesting
 /// arm walk the face's loops in, or `None` where both are silent: there
 /// is otherwise no plane for the arms to run in. The outer loop's CLASS
 /// is not gated on: [`crate::containment::point_in_loop`]
@@ -13944,7 +14270,7 @@ enum Bounding {
 
 /// Does `ring` lie inside the region `outer` bounds, both loops of one
 /// planar face whose chart [`plane_gate`] read as `plane`? [`ring_side`]
-/// against the outer loop. Run only on a pair [`ring_outer_contact`]
+/// against the outer loop. Run only on a pair [`ring_outer_contact_about_as`]
 /// has cleared, and only behind [`plane_gate`]; the banner at check 9
 /// states both and enumerates what they leave out.
 fn ring_nesting<T: geom_brep::ScalarLanes>(
@@ -16043,6 +16369,89 @@ mod tests {
     use crate::props::Certified;
     use crate::seqgen;
     use crate::test_support_fixtures::{declined_cube, plane_every_face, plant_ring_face};
+
+    /// **What a turned vertex is refused for is read off both its edges**
+    /// ([`turn_not_flat`]): a fold or a pinch that either decides, whichever it
+    /// is and whatever the other leaves open, and else what either leaves
+    /// open. Red if one edge alone is read, or an open reading passes.
+    #[test]
+    fn a_turned_vertex_is_read_along_both_its_edges() {
+        use geom_brep::ChangeKind::{Flat, Fold, Pinch};
+        let open = geom_brep::WedgeEscalation::unread_span(Band::linear(Tol::witness()).unwrap());
+        let both = |one, other| {
+            let told = turn_not_flat(&[one, other]);
+            assert_eq!(told, turn_not_flat(&[other, one]), "in either order");
+            told
+        };
+        assert_eq!(both(Ok(Flat), Ok(Flat)), None);
+        for kind in [Fold, Pinch] {
+            for other in [Ok(Flat), Err(open), Ok(kind)] {
+                assert_eq!(both(Ok(kind), other), Some(Ok(kind)), "{other:?}");
+            }
+        }
+        assert_eq!(both(Ok(Flat), Err(open)), Some(Err(open)));
+        assert_eq!(turn_not_flat(&[Err(open)]), Some(Err(open)));
+        assert_eq!(turn_not_flat(&[]), None);
+    }
+
+    /// **A face has no normal at a point its chart is singular at, but for a
+    /// pole of a sphere or a spheroid** ([`without_normal`]): a cone has none
+    /// at its apex, and none is missing at a vertex that is no such point.
+    #[test]
+    fn a_round_face_has_a_normal_at_its_pole() {
+        let tol = Tol::witness();
+        let frame = geom::Frame::new(
+            Point3::origin(),
+            geom_core::Vec3::unit_z(),
+            geom_core::Vec3::unit_x(),
+        );
+        for (surface, missing) in [
+            (
+                Surface::Sphere {
+                    frame,
+                    radius: geom::Radius::fixture(3.0, tol),
+                },
+                false,
+            ),
+            (
+                Surface::Spheroid {
+                    frame,
+                    radii: geom::SpheroidRadii::fixture(3.0, 1.0, tol),
+                },
+                false,
+            ),
+            (
+                Surface::Cone(geom::Cone::at_apex(
+                    frame,
+                    geom::ConeSlope::fixture_half_angle(0.5),
+                )),
+                true,
+            ),
+        ] {
+            let mut body = declined_cube::<f64>(tol).body;
+            let face = body.faces().next().unwrap().0;
+            let mut vertices = body.vertices().map(|(vertex, _)| vertex);
+            let (pole, elsewhere) = (vertices.next().unwrap(), vertices.next().unwrap());
+            drop(vertices);
+            body.lifting_rechart_refusals_for_tests(|body| {
+                let sense = body.get_face(face).unwrap().sense;
+                let surface = surface.clone();
+                body.set_face_surface(
+                    face,
+                    crate::construction::FaceSurface::New { surface, sense },
+                )
+            })
+            .unwrap();
+            let mut facts = crate::Tier3Facts::default();
+            facts.keep_singular(face, pole);
+            assert_eq!(
+                without_normal(&body, &facts, face, pole),
+                missing,
+                "{surface:?}"
+            );
+            assert!(!without_normal(&body, &facts, face, elsewhere));
+        }
+    }
 
     /// **An image is asked on an analytic surface, of a stored row or of a
     /// plane's projection** ([`image_asked`]): a circle's row on a cylinder is
