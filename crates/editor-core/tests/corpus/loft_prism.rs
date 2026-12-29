@@ -36,8 +36,8 @@
 
 use super::PlacePart;
 use editor_core::{
-    Axis3, DocEdit, Formula, LoftSection, LoopProgram, Node, ProfileDoc, ProfileProgram, RecipeNodeId, SlotId,
-    StationMove,
+    Axis3, DocEdit, Formula, LoftSection, LoopProgram, Node, ProfileDoc, ProfileProgram,
+    RecipeNodeId, SlotId, StationMove,
 };
 use sweep::test_support::{PRISM_SQUARE, PRISM_TRAPEZOID};
 

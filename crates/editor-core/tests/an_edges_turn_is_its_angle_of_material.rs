@@ -478,43 +478,31 @@ fn an_edge_parted_at_a_vertex() {
     assert_eq!(n, [15, 0, 1]);
 }
 
-/// **A loft that wraps a hexagon to an octagon has seams with no kept
-/// class, and neither kinds nor role part them from the seams that have
-/// one.** So the turn refuses with those kinds ahead of it as without them,
-/// counting the other, and answers for the rims alone.
+/// **A loft whose corners turn out at one end and in at the other has seams
+/// with no kept class, and neither kinds nor role part them from the seams
+/// that have one.** Two corners of six do, so their faces pass through flat
+/// between the caps. The turn refuses with those kinds ahead of it as without
+/// them, counting the other, and answers for the rims alone.
 #[test]
-fn zz_probe() {
-    let ring = |n: u32, r: f64, by: f64, sq: f64| {
-        let at = |k: u32| by + std::f64::consts::TAU * f64::from(k) / f64::from(n);
-        let corners: Vec<_> = (0..n).map(|k| (r * at(k).cos(), sq * r * at(k).sin())).collect();
-        LoopProgram::polygon(corners).unwrap()
-    };
-    for n in [6, 7, 8] {
-        for (by, sq) in [(0.2, 1.0), (0.5, 1.0), (0.0, 0.7), (0.0, 0.4), (0.2, 0.4), (0.3, 0.6), (0.4, 0.3), (0.6, 0.5), (0.8, 0.6)] {
-            for last in [None, Some((0.9, 0.1, 0.8))] {
-                let mut rings = vec![ring(n, 1.0, 0.0, 1.0), ring(n, 0.8, by, sq)];
-                rings.extend(last.map(|(r, by, sq)| ring(n, r, by, sq)));
-                let (d, loft) = stack(doc(), rings, LoftMatch::InOrder);
-                let ev = eval(&d);
-                let Ok(_) = ev.usable(loft) else { eprintln!("PROBE {n} {by} {sq} {last:?} refuses {:?}", ev.node_error(loft).map(|e| e.to_string().chars().take(160).collect::<String>())); continue };
-                let body = held(&ev, loft);
-                let flat = body.faces().filter(|(f, _)| matches!(body.face_surface(*f), Ok(geom::Surface::Plane { .. }))).count();
-                let turns: Vec<_> = body.edges().map(|(e, _)| format!("{:?}", topo::query::edge_turn(&*body, e))).collect();
-                let n_of = |w: &str| turns.iter().filter(|t| t.contains(w)).count();
-                eprintln!("PROBE {n} {by} {sq} {last:?}: planes {flat} of {} edges {} convex {} concave {} unclassed {} other {:?}", body.faces().count(), turns.len(), n_of("Convex"), n_of("Concave"), n_of("Unclassed"), turns.iter().filter(|t| !t.contains("Conv") && !t.contains("Conc") && !t.contains("Uncl")).count());
-            }
-        }
-    }
-}
-
-#[test]
-fn a_wrapped_lofts_unread_seams_are_like_its_read_ones() {
-    let ring = |n: u32, r: f64| {
-        let at = |k: u32| std::f64::consts::TAU * f64::from(k) / f64::from(n);
-        let corners: Vec<_> = (0..n).map(|k| (r * at(k).cos(), r * at(k).sin())).collect();
-        LoopProgram::polygon(corners).unwrap()
-    };
-    let (d, loft) = stack(doc(), vec![ring(6, 1.0), ring(8, 0.8)], LoftMatch::Wrap);
+fn a_lofts_unread_seams_are_like_its_read_ones() {
+    let ring = |at: [(f64, f64); 6]| LoopProgram::polygon(at).unwrap();
+    let below = ring([
+        (-1.0, -1.0),
+        (0.3, -1.2),
+        (1.5, -1.0),
+        (1.7, 0.6),
+        (1.5, 2.0),
+        (-1.0, 2.0),
+    ]);
+    let above = ring([
+        (-1.1, -1.0),
+        (0.3, -0.8),
+        (1.5, -1.1),
+        (1.3, 0.6),
+        (1.4, 2.1),
+        (-1.0, 1.9),
+    ]);
+    let (d, loft) = stack(doc(), vec![below, above], LoftMatch::InOrder);
     let ev = eval(&d);
     let body = held(&ev, loft);
     let table = ev.table_at(loft).unwrap();
@@ -534,7 +522,7 @@ fn a_wrapped_lofts_unread_seams_are_like_its_read_ones() {
             other => panic!("{name:?} reads {other:?}"),
         }
     }
-    assert_eq!(turns, [12, 2], "seams read convex, and unread");
+    assert_eq!(turns, [4, 2], "seams read convex, and unread");
 
     let sharp = turning(&[EdgeTurn::Convex, EdgeTurn::Concave]);
     for atoms in [vec![sharp.clone()], vec![seams, sharp.clone()]] {
@@ -543,5 +531,5 @@ fn a_wrapped_lofts_unread_seams_are_like_its_read_ones() {
             other => panic!("{atoms:?}: {other:?}"),
         }
     }
-    assert_eq!(ask(&ev, loft, &[rims, sharp]).unwrap().len(), 14);
+    assert_eq!(ask(&ev, loft, &[rims, sharp]).unwrap().len(), 12);
 }
