@@ -59,5 +59,9 @@ What still refuses is filed:
 `two-seams-that-end-at-one-loop-vertex-part-when-shelled`,
 `a-keyed-shaft-whose-inset-slides-a-seam-into-the-keyway-refuses`,
 `a-wall-face-that-an-inset-uses-up-beside-a-cut-refuses`,
-and, for a body read back from STEP whose cut parts two arcs of one loop,
+`a-thin-loop-whose-corners-keep-their-order-refuses-as-if-they-passed` (its last
+body), and, for a body read back from STEP where each cut that could come off parts two arcs
+of one loop,
 `work/honejoin/two-arcs-that-a-file-states-on-splines-of-their-own-do-not-join.md`.
+A name that a cavity keeps and that then stands elsewhere is
+`two-arcs-of-a-loop-whose-corners-pass-each-other-trade-places`.
