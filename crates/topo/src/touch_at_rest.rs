@@ -89,7 +89,6 @@ pub(crate) enum RestTangent<T: Real> {
     /// walls on parallel axes that meet nowhere
     /// ([`geom_brep::TangentLocusError::NoMeeting`]).
     // The Boolean has another `Apart`, which this is not.
-    // engine-leaves: row work/ciw/census-engine-items-are-private-to-their-engine
     Apart,
     /// The two carriers derive no closed-form tangent line
     /// ([`geom_brep::TangentLocusError::Unsupported`]) and no coaxial

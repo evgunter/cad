@@ -18,6 +18,9 @@ measurement and has none.
 
 ## The defect
 
+(`first_road` is `shown_first` now, and `TouchZero`'s undecided reading is no
+route: it stays on the record, since a member it shows may answer otherwise.)
+
 `geom-brep` `curve_pair/pose.rs` `first_road` reads a road, splices its
 record where it answers and drops it whole where it does not, an undecided
 reading included. The roads are `EdgePairPose::FoundOne`, `FoundRun`,

@@ -5,7 +5,7 @@ title: Two readers of a pair of spans still leave their route on the log: a pair
 status: open
 opened: 2026-12-29
 priority: P2
-cost: S
+cost: C
 ---
 
 `curve_pair::meet` and `InOnePlane::meet` record their answer and none of their

@@ -86,12 +86,12 @@ use geom::cover::{BoxAxes, ParamWindow};
 use geom::{Curve3, CurveKind, EllipseInvalid, Frame, StoresFoot, Surface};
 use geom_core::{
     Affine3, Arc2, ArcSweep, Band, Decide, Ellipse2, Ends, Margin, Point2, Point3, Real,
-    RigidMotion, Sign, Size, SizeRefusal, UnitVec2, Vec2, Vec3,
+    RigidMotion, Size, SizeRefusal, SizedPass, UnitVec2, Vec2, Vec3,
 };
 
 use super::beside::parted_past_ends;
 use super::on_surface::Charted;
-use super::pose::{Coplanarity, conic_of, first_road, one_curve_gap, whether_one_left_open};
+use super::pose::{Coplanarity, conic_of, one_curve_gap, shown_or_parts, whether_one_left_open};
 use super::{
     Hit, MeetFault, MeetKind, MeetRead, MeetRefusal, Meeting, MeetingKind, Meetings, Method,
     Parting, Span, SpanEnd,
@@ -549,7 +549,8 @@ impl<'a, T: Decide> InOnePlane<'a, T> {
             let up = Some(Vec3::unit_z());
             parted_past_ends(a, b, &self.vertices, up, PARTED_VISITS, band)
         };
-        if !(open && first_road(true, || Ok(parted()))) {
+        let why = "the carriers' refusal stands where the spans are not shown apart";
+        if !(open && geom_core::k_stats::step(why, parted, |&parted| !parted)) {
             return read.splice();
         }
         read.dropped_under("F84").or_else(|refusal| {
@@ -621,8 +622,9 @@ impl<T: Decide> InPlane<T> {
     ///
     /// [`Unsettled::Meter`] under `MeetRead::EndOff` where one is proved past
     /// the band of its carrier's own end, or the two ends of an endless span
-    /// of each other. A box that is not past it at every member stands, and
-    /// its width is in every reading of it.
+    /// of each other. A box that is not past it at every member stands, its
+    /// width in every reading of it, and leaves that reading undecided on the
+    /// record where some member is.
     fn span(&self, band: Band) -> Result<Span<'_, T>, MeetFault> {
         let whole = Span::new(&self.carrier, self.params);
         let [start, stop] = self.ends;
@@ -630,10 +632,9 @@ impl<T: Decide> InPlane<T> {
         let own = whole.ends().map(|(_, own)| own).zip(self.ends);
         for (p, q) in own.chain(self.endless.then_some((start, stop))) {
             let off = (q - p).norm() - past;
-            if first_road(Sign::Positive, || {
-                geom_core::k_stats::prove(MeetRead::EndOff, Margin::of(off))
-                    .map_err(geom_core::Escalation::erased)
-            }) {
+            let why = "a member past it refuses where the box stands";
+            let read = geom_core::k_stats::prove_one_sided(MeetRead::EndOff, Margin::of(off), why);
+            if shown_or_parts(read, SizedPass::Positive) {
                 return Err(MeetFault::Unsettled(Unsettled::Meter {
                     row: MeetRead::EndOff.erased(),
                 }));

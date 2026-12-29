@@ -1118,6 +1118,32 @@ fn a_sketchs_end_off_its_carrier_is_refused() {
     }
 }
 
+/// **A box whose end some members refuse says so**: a segment's end boxed about
+/// the escalation from its line's. The box stands and the member at its far
+/// side is refused. Red where the box leaves nothing undecided.
+#[test]
+fn an_end_that_some_members_refuse_is_left_undecided() {
+    fn read<T: StoresFoot>(off: T) -> (bool, Vec<Predicate>) {
+        let at = |x: T, y: f64| Point2::new(x, T::from_f64(y));
+        let segment = |y: f64, off: T| {
+            let (start, stop) = (at(T::zero(), y), at(T::one(), y));
+            let line = SketchLine::through(start, stop).unwrap();
+            SketchSpan::line(&line, at(T::one() + off, y))
+        };
+        let bracket = k_stats::Bracket::open();
+        let pair = InOnePlane::in_sketch(segment(0.0, off), segment(5.0, T::zero()));
+        let stands = pair.meet(band()).is_ok();
+        let left = bracket.finish().escalations;
+        (stands, left.iter().map(|e| e.predicate()).collect())
+    }
+    let open = vec![MeetRead::EndOff.erased()];
+    let boxed = |lo: f64, hi: f64| read(Interval::from_bounds(lo * Z, hi * Z));
+    assert_eq!(read(9.0 * Z), (true, vec![]));
+    assert_eq!(read(11.0 * Z), (false, vec![]));
+    assert_eq!(boxed(9.0, 11.0), (true, open), "some of its members refuse");
+    assert_eq!(boxed(8.0, 9.0), (true, vec![]), "none of them does");
+}
+
 /// A line and a unit circle's quarter, the one ending `up` over the other's
 /// top.
 fn stopping_over(up: f64) -> [Flat; 2] {
