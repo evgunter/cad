@@ -44,3 +44,14 @@ of each top corner two names, one of them short of a wall.
 (`crates/editor-core/tests/union_pinch_member_order.rs`) holds the names, and
 `a_pocket_along_the_walls_cut_in_parts_is_one_pocket` (`sweep`) that both edges
 along a parted line are seams.
+
+## Closed
+
+It was so, of both lines. BORDERS took them out for a scene of their own
+(`a67e18bf1a9`, on main 2026-12-29). The scene here: a rod with one half of its
+end trimmed, and a cut that trims the other half flush and slits the wall. The
+halves of the top rim are then joined, and with the two lines back the joined rim
+is no seam.
+`a_seam_that_a_join_ended_stays_listed::a_rim_joined_after_a_parting_holds_the_cuts_seam`
+holds it. No document's names were seen to go wrong by it, and none was looked
+for.

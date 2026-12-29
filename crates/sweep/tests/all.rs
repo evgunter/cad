@@ -2085,6 +2085,8 @@ mod a_rest_with_an_arc_is_one_record;
 mod a_rod_through_a_lofted_wall;
 #[path = "a_rods_wall_at_a_node_is_read_as_a_notch.rs"]
 mod a_rods_wall_at_a_node_is_read_as_a_notch;
+#[path = "a_seam_that_a_join_ended_stays_listed.rs"]
+mod a_seam_that_a_join_ended_stays_listed;
 #[path = "a_seam_that_turns_is_two_edges.rs"]
 mod a_seam_that_turns_is_two_edges;
 #[path = "a_slid_extrude_is_its_prism.rs"]
