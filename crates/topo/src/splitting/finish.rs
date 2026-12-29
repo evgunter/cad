@@ -3323,6 +3323,8 @@ fn leaves_on<T: crate::props::AtRestPolicy>(
     let mut says = [false; 2];
     let mut unread = geom_core::k_stats::Wanting::default();
     for member in face.boundary() {
+        // loop-discard: audited — a lone vertex has no edge that the wall may leave the plane by, and
+        // the vertex pass of `held_in_half_spaces` has asked its side
         let BoundaryMember::Edge { he, edge, .. } = member else {
             continue;
         };

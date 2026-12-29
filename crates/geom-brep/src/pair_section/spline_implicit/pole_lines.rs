@@ -189,6 +189,8 @@ impl Wall<'_> {
         // A coarse cell bends toward the plane's own direction and a narrow one
         // comes near a line, so either may show less of the wall's sine than
         // there is. The cut that shows the most is the one that is decided.
+        // argmin-fold: refusal-only — not the decided argmin: every cut that reads shows a bound
+        // below the wall's one sine, and the only reading decided is the kept one's, below
         let mut best: Option<(Vec<Line>, f64)> = None;
         for cuts in CUTS {
             let mut at: Vec<f64> = Vec::new();
