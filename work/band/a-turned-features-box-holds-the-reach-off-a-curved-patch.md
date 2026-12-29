@@ -37,8 +37,8 @@ along n × (0.2, 1, 0.1) and its y along n × x, the block 3 deep and 13 wide.
 
 **Mouths have it more than feet.** Over a ladder of 45 sizes on drawn
 outlines (2026-12-26), of the requests that build in place, that same turned
-pose refused 34 of 1,130 whole feet and 106 of 1,202 whole mouths, against 1
-in about 900 plates' tops and pockets' floors. A square 2 across with a
+pose refused 240 of 2,600 whole feet, 340 of 2,592 whole mouths, 90 of 2,080
+pockets' floors and 31 of 2,090 plates' tops. A square 2 across with a
 corner clipped by 0.2, as a pocket's mouth: chamfered it builds in place at
 every size to 1.33 and turned stops at 0.51; filleted it stops at 0.91. These
 were sorted by building in place and not turned, and not each read.
