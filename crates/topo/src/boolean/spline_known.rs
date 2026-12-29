@@ -149,7 +149,7 @@ impl<T: Decide> Stretch<T> {
     /// What `image` covers on `wall` over `span`.
     fn of(wall: &Surface<T>, image: &geom_brep::Pcurve<T>, (t0, t1): (T, T)) -> Self {
         let (p, q) = (image.eval(t0), image.eval(t1));
-        let m = p + (q - p) * T::from_f64(0.5);
+        let m = p.mid(q);
         Self {
             ends: [wall.eval(p.x, p.y), wall.eval(q.x, q.y)],
             middle: wall.eval(m.x, m.y),
@@ -562,23 +562,13 @@ fn within<T: Decide>(read: SplineKnownRead, p: Point3<T>, q: Point3<T>, band: Ba
 }
 
 /// **Whether two stretches of one side of a chart are one run of it**: their
-/// ends meet, either way round, and their middles are not decided apart, as
-/// those of the two halves of a side that closes are. Ends not proved to meet
-/// leave them two rows, each read for itself, and so do the middles of one
-/// run whose ends, within ε of each other, set them further apart than the
-/// band, on a wall run unevenly.
+/// ends meet, either way round, and so do their middles, which those of the
+/// two halves of a side that closes do not. Points not proved to meet leave
+/// them two rows, each read for itself.
 fn one_run<T: Decide>(p: &Stretch<T>, q: &Stretch<T>, band: Band) -> bool {
     let meet = |p, q| within(SplineKnownRead::SharedRow, p, q, band);
     let ends = |i: usize, k: usize| meet(p.ends[0], q.ends[i]) && meet(p.ends[1], q.ends[k]);
-    (ends(0, 1) || ends(1, 0))
-        && !matches!(
-            decide_magnitude(
-                SplineKnownRead::SharedRow,
-                Margin::norm3(p.middle - q.middle),
-                band
-            ),
-            Ok(Magnitude::Positive)
-        )
+    (ends(0, 1) || ends(1, 0)) && meet(p.middle, q.middle)
 }
 
 /// **`he`'s edge, `carrier` over `span`, as a row of its own wall and of `other`'s**, each image

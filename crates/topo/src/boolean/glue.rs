@@ -767,6 +767,8 @@ fn hold_spline_faces<T: crate::props::AtRestPolicy>(
 /// **[`section_door`] for the pairs of spline walls alone**, which no guard
 /// reads off a table that does not hold them: for a report that reads every
 /// other pair by its surfaces (`ops::no_event_section_report`).
+// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: the box sweep of [`section_door`],
+// for the pairs of spline walls
 #[cfg(any(test, feature = "test-support"))]
 pub(super) fn spline_section_door<T: crate::props::AtRestPolicy + Bounds>(
     a: &Indexed<'_, T>,
@@ -784,8 +786,9 @@ pub(super) fn spline_section_door<T: crate::props::AtRestPolicy + Bounds>(
 
 /// **The region each surface pair's own faces can share** (C3): for
 /// every surface pair, A's then B's, among the face `pairs` the door
-/// hands it (those that [`geom_brep::reads_its_own_region`]), the hull over those face pairs of where their covers
-/// meet ([`crate::cover::covers_meet`]), met with where the two operands'
+/// hands it (those that [`geom_brep::reads_its_own_region`]), the hull
+/// over those face pairs of where their covers meet
+/// ([`crate::cover::covers_meet`]), met with where the two operands'
 /// covers meet, each the hull of its faces' (which holds every face
 /// pair's meet, so the meet narrows no region and only the readings of
 /// it), and widened by `tolerance`, the band a section point of two faces
