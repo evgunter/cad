@@ -101,6 +101,7 @@ mod a_cut_by_an_assembly_names_each_box_where_it_cut;
 mod a_cut_makes_a_finer_pose;
 #[path = "a_direction_ends_a_turn.rs"]
 mod a_direction_ends_a_turn;
+mod rv_12264;
 #[path = "a_document_sweeps_along_a_screw.rs"]
 mod a_document_sweeps_along_a_screw;
 #[path = "a_document_sweeps_along_its_path.rs"]

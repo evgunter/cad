@@ -673,3 +673,6 @@ fn flats_held_first_give_way_to_an_axis_by_one_press() {
     scene.undone();
     assert_eq!(scene.bundle(), before);
 }
+
+#[path = "rv_12264.rs"]
+mod rv_12264;
