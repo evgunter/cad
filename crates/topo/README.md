@@ -1157,7 +1157,9 @@ it.
   spline faces it is read so, and elsewhere by its size, which is no
   less.
 - The error of the shared vertex or edge itself is held within ε
-  separately.
+  separately. Of an edge read over a family against a plane, that error is one
+  sum: how far the edge is held from the plane, and the other face's image from
+  the edge.
   It is one error for the pair. Each face holds its own image of the
   vertex or edge, off the separator either way, and what lets the two
   overlap is how far the one's image lies past the other's, read the way
