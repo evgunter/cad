@@ -1500,27 +1500,19 @@ fn a_rim_is_named_for_the_arcs_a_seam_slid_between() {
                 slide: editor_core::straight(),
             })
         };
-        let rod = solid(
-            round(0.010, 2, if groove { 40.1 } else { 35.45 }),
-            None,
-            0.060,
-        );
+        let rod = solid(round(0.1, 2, if groove { 40.1 } else { 35.45 }), None, 0.6);
         let up = |z| axes_at([0.0, 0.0, z], x, y);
-        let across = |half: f64| axes_at([-half, 0.0, 0.060], y, z);
-        let low = solid(
-            block((-0.020, 0.020), (-0.020, 0.0)),
-            Some((rod, up(0.057))),
-            0.020,
-        );
+        let across = |half: f64| axes_at([-half, 0.0, 0.6], y, z);
+        let low = solid(block((-0.2, 0.2), (-0.2, 0.0)), Some((rod, up(0.57))), 0.2);
         let (crossing, post) = if groove {
-            let post = block((-0.003, 0.003), (0.0075, 0.014));
+            let post = block((-0.03, 0.03), (0.075, 0.14));
             (
-                solid(round(0.006, 2, 0.0), Some((rod, across(0.030))), 0.060),
-                Some(solid(post, Some((rod, up(0.050))), 0.020)),
+                solid(round(0.06, 2, 0.0), Some((rod, across(0.3))), 0.6),
+                Some(solid(post, Some((rod, up(0.5))), 0.2)),
             )
         } else {
-            let bar = round(0.006, 2, 0.0);
-            (solid(bar, Some((rod, across(0.020))), 0.040), None)
+            let bar = round(0.06, 2, 0.0);
+            (solid(bar, Some((rod, across(0.2))), 0.4), None)
         };
         let cut = |from: RecipeNodeId, tool: RecipeNodeId| Node::Subtract {
             from: from.into(),
@@ -1542,7 +1534,7 @@ fn a_rim_is_named_for_the_arcs_a_seam_slid_between() {
         let solid = body_of(&before, part);
         let ends = solid.faces().map(|(face, _)| face).filter(|&face| {
             topo::face_normal::face_plane(&solid, face).is_some_and(|plane| {
-                plane.normal.z > 1.0 - 1e-9 && (plane.origin.z - 0.060).abs() < 1e-9
+                plane.normal.z > 1.0 - 1e-9 && (plane.origin.z - 0.6).abs() < 1e-9
             })
         });
         let [end] = ends.collect::<Vec<_>>()[..] else {
@@ -1556,7 +1548,7 @@ fn a_rim_is_named_for_the_arcs_a_seam_slid_between() {
         let end = table.name_of(&key).expect("a named face").clone();
         let shell = r.insert(Node::shell(
             Operand::output(part, 0),
-            len(0.001),
+            len(0.01),
             fixture::flat(vec![end.clone()]),
         ));
         let ev = eval::<f64>(&r.doc);
@@ -1580,7 +1572,7 @@ fn a_rim_is_named_for_the_arcs_a_seam_slid_between() {
                 let (a, b) = curve.params();
                 let at = [a, (a + b) / 2.0, b].map(|t| curve.carrier().eval(t));
                 at.iter()
-                    .all(|p| (p.z - 0.060).abs() < 1e-9 && (p.x.hypot(p.y) - 0.010).abs() < 1e-9)
+                    .all(|p| (p.z - 0.6).abs() < 1e-9 && (p.x.hypot(p.y) - 0.1).abs() < 1e-9)
             })
             .map(|(edge, _)| {
                 let key = editor_core::names::EntityRef {

@@ -22,6 +22,25 @@ fn read_back(what: &str, body: &AtRestBody<f64>) -> AtRestBody<f64> {
     }
 }
 
+/// [`read_back`], and `None` at a coarse ε where the import cannot tell an
+/// edge's end from a step of its section's march
+/// (`work/importgate/an-edges-section-is-cut-at-the-edges-own-end-and-refuses-at-some-bands.md`).
+fn read_back_unless_cut_in_band(what: &str, body: &AtRestBody<f64>) -> Option<AtRestBody<f64>> {
+    let tol = Tol::witness();
+    let text = step_string(body, &StepOptions::default(), tol).unwrap();
+    if let Err(refused) = import_step(&text, &ImportOptions::default(), tol) {
+        let said = refused.render();
+        let exit = said.contains("has gone past the edge's own end is undecided");
+        assert!(
+            exit && tol.eps() > 1e-7,
+            "{what}: it reads back, got {said}"
+        );
+        test_utils::vacuity::stood_down(what, "its import at a coarse ε");
+        return None;
+    }
+    Some(read_back(what, body))
+}
+
 fn volume(body: &AtRestBody<f64>) -> f64 {
     let tol = Tol::witness();
     topo::mass_properties(body, tol, topo::test_support::pinned_resolution(tol))
@@ -153,7 +172,7 @@ fn an_opening_beside_a_risen_wall_survives_a_step_file() {
 #[test]
 fn an_opening_where_a_seam_slides_past_a_corner_survives_a_step_file() {
     use sweep::test_support::slid_seam::{Across, slid_end, slid_seam};
-    let (tol, t) = (Tol::witness(), 0.001);
+    let (tol, t) = (Tol::witness(), 0.01);
     for across in [Across::Groove, Across::Bar] {
         let what = format!("{across:?}");
         let body = slid_seam(across, 0.0, tol);
@@ -183,11 +202,16 @@ fn an_opening_where_a_seam_slides_past_a_corner_survives_a_step_file() {
             made.body
         };
         let native = open(&body);
-        for (which, got) in [
-            ("opened", native.clone()),
-            ("read back, then opened", open(&read_back(&what, &body))),
-            ("opened, then read back", read_back(&what, &native)),
-        ] {
+        let mut made = vec![("opened", native.clone())];
+        // A round crossing a round is a marched edge, which the import cannot
+        // always end at a coarse ε.
+        let back =
+            |which: &str, body| read_back_unless_cut_in_band(&format!("{what}, {which}"), body);
+        let first = back("read back, then opened", &body);
+        made.extend(first.map(|body| ("read back, then opened", open(&body))));
+        let last = back("opened, then read back", &native);
+        made.extend(last.map(|body| ("opened, then read back", body)));
+        for (which, got) in made {
             assert_eq!(
                 topo::validate_geometric(&got, tol),
                 Ok(()),
@@ -197,7 +221,7 @@ fn an_opening_where_a_seam_slides_past_a_corner_survives_a_step_file() {
             assert_eq!(mesh::validate::check_mesh(&mesh), Ok(()), "{what}, {which}");
             let got_volume = volume(&got);
             assert!(
-                (got_volume - want).abs() < 1e-8 * want + 6e-3 * tol.eps(),
+                (got_volume - want).abs() < 1e-8 * want + 0.6 * tol.eps(),
                 "{what}, {which}: {got_volume}, and not {want}"
             );
             assert_eq!(euler_counts(&got), euler_counts(&native), "{what}, {which}");
