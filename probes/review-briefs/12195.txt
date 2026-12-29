@@ -1,0 +1,24 @@
+You are the reviewer of evgunter/cad PR 12195 (a Rust B-rep CAD kernel), frozen head f31533025539b930596d8315091e78e2ed565c84 (`git fetch origin refs/pull/12195/head`), merge base with `main` 8f40a367d4a5555e94728894a5af77dd0ba63cc9. Check out that exact commit. Your unit is the whole diff between the two, and the style lane over it. Don't read the commit log, and ignore any other worktree or process you notice. Other agents share the machine: keep to its build lock and thread limits.
+
+Read first: `docs/prompts/reviewer-style-lane.md` in full (`git show origin/main:docs/prompts/reviewer-style-lane.md`; the second half of your brief); the PR body (`gh api repos/evgunter/cad/pulls/12195 --jq .body`); in `crates/topo/src/injective.rs`, `seam_params`, `past_turns`, `one_conic`, the call in `present_chart`, and every reader of the `Params` it returns; `seam_rows.rs`; tier 3's check 8 in `validate.rs`.
+
+Background. Two faces that share one circle in two arcs are read, at the arcs' common vertex, by a side that runs along both. The side's parameters came from one arc's row, and the other's had to agree exactly up to whole turns. The PR lets the two differ by up to 2 epsilon on the circle and widens the parameters to hold both. A reading too narrow would let a pair of faces that touch or cross be certified apart.
+
+**The parameters must hold what either arc's row reads, over the whole range asked, in either order. No crossing pair may be certified that was refused. What was certified must not be lost.**
+
+Falsify:
+1. **The hull.** `t` hulled with `t - off`: is the sign right, and does it hold what `o`'s row reads at every point of `range`, also where the range runs past `o`'s own arc (the offset is bounded between `o`'s two ends only)? For a row run back, a scaled row, a row whose slope differs a little from a turn per turn?
+2. **The limit.** Is 2 epsilon on this circle what tier 3's check 8 certifies for two rows, on every surface kind whose side can be such an arc, and at the radius used? Is it a concession that must be added to others made at the same vertex (the project's rule is one sum of errors within epsilon), or does it go wholly into the width? Look at what each reader does with a wider `Params`: does any read only its middle, an end, or its width as evidence?
+3. **The turns.** `past_turns`: values near half a turn, a bracket almost a radian wide, two ends that round to different turns though the offset is small, rows far from zero.
+4. **The kinds.** A conic that isn't a circle now returns `None`: could it reach this before, and is something lost?
+5. **Your own oracle**, written before you read the PR's rows: pairs of faces with a shared circle in two arcs, rows parted by 0 to 3 epsilon in value and in slope, thin and boxed data, either order, at 1e-9, 1e-6 and 1.37e-12; crossing pairs among them. Compare with the merge base: what is newly certified, is any of it crossing, is anything lost?
+6. **The door.** `embedded_listed` and `relisted`: does the relisting leave every index the boundary holds right (walks, rings, facts by edge, pads)? A door that breaks one would make the ring's test prove less.
+7. **The changed assertion** in `a_second_edge_whose_row_agrees_at_the_vertex_alone_gives_a_side_no_parameters`: is the old one's purpose kept?
+8. **Rows and mutants**: no hull; the hull with `t + off`; one end asked; the limit at 20 epsilon; the turn count not compared. Which go red?
+9. **The body's claims**: 9 of 12 refused by the old check, the same splits on 3,461 bodies, "a wider side can only withhold a certificate", and what it says of `at_its_pole`.
+
+These claims are what the dispatcher believes; correct them where the tree says otherwise. Compare any red with the merge base before you count it.
+
+Rules: read-only on GitHub (no comments, reviews, pushes or PR changes). Keep scratch files named `r12195-*`. Don't run whole suites. Don't name your model anywhere in the report, and don't put a `Co-Authored-By` line on anything.
+
+The report is under 1,300 words, headed "Review report, PR 12195". Start with a verdict on this ladder: APPROVE, APPROVE-WITH-FIXES, NOT-MERGEABLE-AS-IS, REJECT. Then the findings, each MAJOR, MINOR or NOTE, with `file:line`, sure/likely/unsure, and whether it was demonstrated (run) or by inspection. Then ratings 1 to 5, one line of evidence each, for idiom and structure, test quality, and honesty of docs and comments. Then the style questions you exercised, and what you did not check.
