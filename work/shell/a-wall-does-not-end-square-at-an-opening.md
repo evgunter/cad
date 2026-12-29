@@ -3,19 +3,22 @@ id: a-wall-does-not-end-square-at-an-opening
 kind: unit
 title: An opened shell has only flat rims, so the flat top of a block with rounded edges refuses at every thickness
 status: dispatched
+blocked_on: [a-shell-does-not-say-how-its-walls-end]
 opened: 2026-12-23
 priority: P0
 cost: H
 refs: [a-box-with-rounded-bottom-edges-cannot-be-shelled-open, opening-a-wall-tangent-to-a-fillet-cylinder-refuses-at-the-axial-azimuth, opening-a-tangent-dome-ties-at-the-lift, shell-open-at-two-adjacent-mouths-refuses-at-the-rim-glue]
 branch: shell/tangent-rim
+pr: 10930
 ---
 
 ## What is owed
 
 The definition is in `crates/geom-brep/README.md` (O4, *Opened*): the author
 says how a wall ends beside an opened face, flat, square or mitred. The code
-has no such choice, and makes every rim flat. This row owes the choice and
-the square end. The mitred one is `a-shell-has-no-mitred-rim`.
+has no such choice, and makes every rim flat. This row owes the square end.
+The choice is `a-shell-does-not-say-how-its-walls-end`, and the mitred end is
+`a-shell-has-no-mitred-rim`.
 
 Measured at `f64` on main, 2026-12-23:
 
@@ -40,15 +43,7 @@ Measured at `f64` on main, 2026-12-23:
 
 - **One routine makes the walls of a set of faces**, with the mode as its
   argument, and shell is its caller.
-- **The mode is one per shell.** The document stores it with the opened
-  faces, so that a closed shell has none. The kernel's door and Python's
-  take it as a required argument. The GUI starts at square and writes what
-  the person leaves there. A document without one refuses to load, and the
-  checked-in ones are written again as flat, which is what they are.
-- **Flat stays as main has it**, and its refusals name square: where the two
-  faces run smoothly together, and where the wall does not reach the opened
-  face.
-- **An unbuilt mode refuses by name**, until the mitred one is built.
+- **The GUI starts at square** once this is built.
 - **For the square end, read at each edge between a kept face and an opened
   one which comes first**: the opened face where the angle inside the body
   is under 90°, and the strip of the kept face's normals where it is more.

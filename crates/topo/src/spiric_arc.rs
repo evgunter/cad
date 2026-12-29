@@ -154,6 +154,7 @@ impl<T: Decide> PiecedArc<T> for SpiricArc<T> {
             center: b.center,
             reach: b.reach,
             on: b.center,
+            at: None,
         }
     }
 }

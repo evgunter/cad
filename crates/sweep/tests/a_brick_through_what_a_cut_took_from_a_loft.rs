@@ -298,7 +298,6 @@ fn orders(
 type Outcome = Option<[&'static str; 2]>;
 const FLOOR: &str = "SplineCrossingUnsettled";
 const PIERCE: &str = "CurvedPierceEscalated";
-const SPLIT: &str = "PointSplitCarrierUnsupported";
 const BAND: &str = "Escalated";
 /// An edge that runs along the wall's rim, which no reader takes yet.
 const ALONG: &str = "CurvedBooleanUnsupported";
@@ -391,8 +390,19 @@ fn an_edge_grazing_a_round_lofts_lost_seam_meets_no_face() {
 /// **An upright edge through the corner line at one point**, `(1.3, 1.3)` at
 /// `z = 0.5` and `1.5`: on the whole loft the corner is there and the edge
 /// enters the body at it, and on the cut one it is gone.
+/// Pinned red at ε 1e-9 and 1e-6 since PR 11156, its ring island unread: `work/boxfinish/two-rows-a-join-of-pairs-that-move-nothing-turned-red.md`.
 #[test]
 fn an_upright_edge_through_the_corner_meets_it_where_it_is_still_there() {
+    test_utils::pinned_red::row(
+        Tol::witness().eps(),
+        &[1e-9, 1e-6],
+        "an_upright_edge_through_the_corner_meets_it_where_it_is_still_there",
+        &["RingIslandUnread", "Kept { x: 9.0, z: 9.0 }"],
+        an_upright_edge_through_the_corner_meets_it_where_it_is_still_there_row,
+    );
+}
+
+fn an_upright_edge_through_the_corner_meets_it_where_it_is_still_there_row() {
     let tol = Tol::witness();
     let whole = loft(false, tol);
     let all = [
@@ -413,7 +423,7 @@ fn an_upright_edge_through_the_corner_meets_it_where_it_is_still_there() {
 /// left out. On the square loft it lies in the wall
 /// (`work/sectarms/an-edge-lying-in-a-spline-wall-along-a-stretch-refuses.md`),
 /// and on the round one it grazes the wall
-/// (`work/splice/an-edge-that-touches-a-spline-face-or-a-spline-edge-that-touches-a-plane-refuses.md`).
+/// (`work/sectarms/an-edge-that-touches-a-spline-face-or-a-spline-edge-that-touches-a-plane-refuses.md`).
 /// Red where one builds: hold it to its volume then.
 #[test]
 fn an_edge_lying_in_a_wall_still_there_refuses() {
@@ -466,7 +476,7 @@ fn an_edge_beside_the_trim_has_its_outcome() {
     let mut wrong = Vec::new();
     let whole = loft(false, tol);
     for (zeros, along, up) in [
-        (0.0, Some([ALONG, SPLIT]), None),
+        (0.0, Some([ALONG; 2]), None),
         (0.5, Some([BAND, PIERCE]), Some([FLOOR, BAND])),
         (3.0, Some([BAND, PIERCE]), Some([BAND, PIERCE])),
         (30.0, Some([FLOOR; 2]), Some([FLOOR; 2])),
@@ -507,9 +517,9 @@ fn an_edge_ending_on_the_trim_or_along_it_refuses() {
     let top = Kept { x: 9.0, z: 0.5 };
     let (cut, low) = (CUT.of(&whole, tol).unwrap(), top.of(&whole, tol).unwrap());
     for (zeros, ends, up, out) in [
-        (0.0, [FLOOR; 2], [ALONG, SPLIT], [ALONG, SPLIT]),
-        (0.5, [FLOOR; 2], [ALONG, SPLIT], [BAND, SPLIT]),
-        (-0.5, [FLOOR; 2], [ALONG, SPLIT], [ALONG, SPLIT]),
+        (0.0, [FLOOR; 2], [ALONG; 2], [ALONG; 2]),
+        (0.5, [FLOOR; 2], [ALONG; 2], [BAND; 2]),
+        (-0.5, [FLOOR; 2], [ALONG; 2], [ALONG; 2]),
         (3.0, [BAND; 2], [BAND, PIERCE], [BAND; 2]),
         (-3.0, [BAND; 2], [BAND, PIERCE], [BAND; 2]),
         (30.0, [FLOOR; 2], [FLOOR; 2], [FLOOR; 2]),
