@@ -11,7 +11,7 @@ use geom_brep::curve_face::carrier_distance::{Between, foot};
 use geom_brep::curve_face::{Pose, Stored, cross};
 use geom_brep::curve_pair::Span;
 use geom_core::k_stats::{self, Wanting};
-use geom_core::{Band, Margin, Sign};
+use geom_core::{Band, Margin, Sign, SizedPass};
 
 use super::{CensusRead, EdgeGeo, PairFindings, in_band, placed, runs_in_curved_face};
 use crate::body::Body;
@@ -54,6 +54,10 @@ use crate::validate::{CensusUnsupportedCause, decide};
 ///
 /// What refused, where no stretch is held: an end of a stretch in band, and a
 /// stretch that is on the surface and not placed.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, superseded: a stretch read to an answer, past readings that every member of a box leaves alike, and a refusal or a reading that a smaller box may settle stands"
+)]
 pub(super) fn run_in_curved_face<T: crate::props::AtRestPolicy>(
     body: &Body<T>,
     e: &EdgeGeo<T>,
@@ -107,8 +111,13 @@ fn stretches<T: crate::props::AtRestPolicy>(
             let mut last = i;
             for j in past {
                 if on[j] != Between::Stays {
-                    let way = Margin::of((cuts[last] - cuts[i]).abs());
-                    return !matches!(decide(CensusRead::SpanGap, way, band), Ok(Sign::Positive));
+                    let way = k_stats::one_sided(
+                        CensusRead::SpanGap,
+                        Margin::of((cuts[last] - cuts[i]).abs()),
+                        band,
+                        "a way of no length shown goes on to no other cut, and the edge leaves here",
+                    );
+                    return way.answers(SizedPass::Positive).is_none();
                 }
                 last = j;
             }
@@ -134,13 +143,19 @@ fn stretches<T: crate::props::AtRestPolicy>(
                 (Between::Stays, Between::Stays) => {}
             }
             // Two places that are one hold no piece of an edge between them.
-            match decide(CensusRead::SpanGap, Margin::of(b - a), band) {
-                Ok(Sign::Positive) => {}
-                Ok(_) => continue,
-                Err(cause) => {
-                    open.get_or_insert(in_band(errors, cause.erased()));
-                    continue;
-                }
+            let length = k_stats::one_sided(
+                CensusRead::SpanGap,
+                Margin::of(b - a),
+                band,
+                "a stretch not shown to have a length is no run, and one left open refuses where no \
+                 other is held",
+            );
+            let long = length.prunes(SizedPass::Positive).is_some();
+            if let Err(cause) = length.rests() {
+                open.get_or_insert(in_band(errors, cause));
+            }
+            if !long {
+                continue;
             }
             let side_unread = located.as_ref().is_some_and(|l| {
                 l.undecided_over(&Span::new(&carrier, near), (a, b), band)

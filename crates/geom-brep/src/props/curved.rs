@@ -2596,6 +2596,10 @@ fn cylinder_windings<T: Decide>(
     closure::closed_form_windings(&chart_loops, band)
 }
 
+/// A level of a cylinder's chart, and the signed turn taken at it: a rim's, or a
+/// chord's at its middle.
+type LevelTurn<T> = (T, T);
+
 /// A cylinder face's holes: each ring that does not wind the cylinder
 /// ([`cylinder_windings`]), as its chart area in m² (`R·A`) and
 /// boundary length. A ring that winds it is a band's rim, whose chart
@@ -2604,10 +2608,10 @@ fn cylinder_windings<T: Decide>(
 /// whole anchor-free. On such a band the first loop stored is a hole
 /// too when it does not wind, so it is read as one.
 fn cylinder_holes<T: Decide>(
-    (rims, advances): (&[(T, T)], &[Vec<(T, T)>]),
+    (rims, advances): (&[LevelTurn<T>], &[Vec<LevelTurn<T>>]),
     spans: &[(usize, T)],
     windings: &[[i64; 1]],
-    loop_chart: impl Fn(&[(T, T)], &[(T, T)], T) -> (T, T),
+    loop_chart: impl Fn(&[LevelTurn<T>], &[LevelTurn<T>], T) -> (T, T),
     radius: T,
 ) -> Vec<(T, T)> {
     let hole = |i: usize| {

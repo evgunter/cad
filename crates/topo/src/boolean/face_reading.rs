@@ -296,8 +296,6 @@ pub(super) fn face_crossings<T: geom_brep::ScalarLanes + StoresCrossing + Bounds
         // The boundary before the end rule (C5): the stretch that an end is on
         // the surface by is read against it before the end has the meeting.
         if let Some(end) = m.on_span.end() {
-            // question-mark: which — an end's stretch against the boundary: which meeting the
-            // face holds first is the event.
             let run = match m.on_span {
                 OnSpan::Joined { run, several, .. } => {
                     // Of several roots the place is none, and no way ends at it.
@@ -307,6 +305,8 @@ pub(super) fn face_crossings<T: geom_brep::ScalarLanes + StoresCrossing + Bounds
                 }
                 OnSpan::End(_) | OnSpan::Inside => None,
             };
+            // question-mark: which — an end's stretch against the boundary: which meeting the
+            // face holds first is the event.
             match past_an_end(y, (face_is, face), surface, span, (end, run), band)? {
                 OnTheTrim::At(t, p, placed) => {
                     out.push(FaceMeeting::Inside { t, p, placed });
