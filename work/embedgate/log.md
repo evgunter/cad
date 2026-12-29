@@ -3723,3 +3723,5 @@ Since main asks an edge's rest at `f64` (PR 10220), bodies that finish on the ga
 2026-12-29 12:58Z **PR 12099's fix pass is pushed** (6dfdebeaf0b) and goes back to its first reviewer: an edge at a cone's tip leaves along the ruling its two faces share; 220 splits gained at each ε, 16 operations lost (12 coaxial unions and intersections, P1; 4 splits, P2), all named.
 
 2026-12-29 13:08Z **PR 10175's pencils are now tried where they decide**: 16,640 poses, 718 certificates that need a pencil, 1,560 crossing pairs, none certified; with `vertex_pencil`'s side check broken 90 are, with both checks broken 294. The first sweep had never reached `arc_pencil`. Merged with main locally, final checks next.
+
+2026-12-29 13:09Z **Where a long thread's time goes** (traced on 12202 with the faster rod reading): a wall's derivatives are read over every knot span again at each halving of a cell, 30 of 43 s at three turns. Ruled local: kept by knot span, and the hulls read first; its own PR (M) after 12202. **12202 merged with 12100** gives the same verdicts to the split on ten bodies.
