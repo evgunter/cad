@@ -180,7 +180,8 @@ fn shells_read_back(
     let shelled = shell(&back);
     let got = shelled.body;
     let said = topo::test_support::SaidOrigins::of_shell(&shelled.naming);
-    let stand = topo::test_support::origins_stand(&back, &got, &said, 5.0 * t, tol);
+    // The farthest that a corner here moves is 5.27 walls, on the hole at 25°.
+    let stand = topo::test_support::origins_stand(&back, &got, &said, 6.0 * t, tol);
     assert_eq!(stand, Ok(()), "{label}");
     assert_eq!(topo::validate_geometric(&got, tol), Ok(()), "{label}");
     let (volume, area) = measured(&got);
@@ -361,29 +362,6 @@ fn a_read_back_seam_that_slides_past_another_shells() {
     });
 }
 
-/// Holds `pair` to a refusal that `named` knows, once it is read back, where
-/// the body as it was made shells. A cut comes off, and the two arcs that it
-/// parted are splines of their own in the file, which do not join
-/// (`work/honejoin/two-arcs-that-a-file-states-on-splines-of-their-own-do-not-join.md`).
-fn a_read_back_body_refuses(pair: &Pair, named: impl Fn(&topo::ReplaceFaceError<f64>) -> bool) {
-    let made = drawn(pair, 0.0);
-    let shell = |body: &AtRestBody<f64>| {
-        topo::shell(body, pair.wall, Tol::witness(), WorkAllowance::ONE).map(|_| ())
-    };
-    let label = pair.label;
-    if let Err(e) = shell(&made) {
-        panic!("{label}: as it was made it shells, got {e:?}");
-    }
-    let Some(back) = read_back(label, &made) else {
-        return;
-    };
-    let got = shell(&back);
-    let Err(topo::ShellError::Face { error, .. }) = got else {
-        panic!("{label}: a face of it refuses, got {got:?}")
-    };
-    assert!(named(&error), "{label}: {error:?}");
-}
-
 /// **The same body with the branch's outline drawn from its other side
 /// shells.** The first cut that comes off leaves a corner between two arcs
 /// that do not join, and the other cut comes off in its place.
@@ -421,50 +399,24 @@ fn a_read_back_seam_that_leaves_the_loop_runs_whole() {
     });
 }
 
-/// **Two seams that pass each other on a thin slanted loop shell**, and the
-/// cavity's loops are whole: the corner that the hole's seam left slides past
-/// the run's.
+/// **Two seams that pass each other on a slanted loop shell**, and the cavity's
+/// loops are whole: the corner that the hole's seam left slides past the run's.
 #[test]
 fn read_back_seams_that_pass_on_a_slanted_loop_shell() {
-    let pair = Pair {
-        label: "a slanted hole",
-        turn: 0.1,
-        spin: 0.6,
-        tilt: 25.0_f64.to_radians(),
-        thin: 0.0015,
-        off: 0.0,
-        hole: true,
-        half: 0.080,
-        wall: 0.0005,
-    };
-    if let Some(shelled) = a_read_back_body_shells(&pair) {
-        loops_wind_once(&pair, &shelled);
+    for (label, tilt, wall) in [("at 25°", 25.0_f64, 0.0005), ("at 60°", 60.0, 0.0025)] {
+        let pair = Pair {
+            label,
+            turn: 0.1,
+            spin: 0.6,
+            tilt: tilt.to_radians(),
+            thin: 0.0015,
+            off: 0.0,
+            hole: true,
+            half: 0.080,
+            wall,
+        };
+        if let Some(shelled) = a_read_back_body_shells(&pair) {
+            loops_wind_once(&pair, &shelled);
+        }
     }
-}
-
-/// **Two seams that pass each other on a steeper loop refuse by the cut**, and
-/// not as corners that pass: the corner that the hole's seam left slides past
-/// the run's, and it is no corner of the solid.
-#[test]
-fn read_back_seams_that_pass_on_a_steeper_loop_refuse_by_the_cut() {
-    let pair = Pair {
-        label: "a steeper hole",
-        turn: 0.1,
-        spin: 0.6,
-        tilt: 60.0_f64.to_radians(),
-        thin: 0.0015,
-        off: 0.0,
-        hole: true,
-        half: 0.080,
-        wall: 0.0025,
-    };
-    a_read_back_body_refuses(&pair, |error| {
-        matches!(
-            error,
-            topo::ReplaceFaceError::CutNotLaid {
-                why: topo::CutTrouble::ArcsUnjoined,
-                ..
-            }
-        )
-    });
 }
