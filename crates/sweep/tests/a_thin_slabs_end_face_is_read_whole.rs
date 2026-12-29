@@ -401,12 +401,7 @@ macro_rules! placed {
                     // At the least `ε` a placed slab's enclosures are a five-hundredth
                     // of the band wide: how near a wall stands itself is not told.
                     let told = pose == Pose::AsBuilt || tol.eps() > test_utils::least_eps();
-                    // One whose placement leaves its creases undecided is asked nothing.
-                    let body = told.then(|| LeafBody::into_body(leaf)).filter(|body| {
-                        !ConstructionFacts::geometric_but_self_near(body, tol)
-                            .is_err_and(|found| found.iter().any(no_crease))
-                    });
-                    refused(body, findings)
+                    refused(told.then(|| LeafBody::into_body(leaf)), findings)
                 }
             }),
         }

@@ -8331,15 +8331,18 @@ pub trait ConstructionFacts: geom_core::Real {
         tol: Tol,
     ) -> Result<crate::Geometric<'_, Self>, Vec<ValidationError>>;
 
-    /// **Tier 3's facts on a body its self-meeting arm alone refuses, in
-    /// band** (check 9, [`crate::loop_crossing`]), with its findings, none
-    /// where tier 3 passes the body. The arm keeps no fact, so the facts
+    /// **Tier 3's facts on a body that only its self-meeting arm refuses, in
+    /// band** (check 9, [`crate::loop_crossing`]), **or its wedges** (check 4,
+    /// [`WedgeCheck::Dihedral`]), with the findings, none
+    /// where tier 3 passes the body. The arm keeps no fact, and check 4 keeps
+    /// none of an edge whose faces are not read to part, so the facts
     /// are whole. For a row that asks the embedding question of a face
-    /// standing within the band of itself, which tier 3 refuses first.
+    /// standing within the band of itself or of its neighbour, which tier 3
+    /// refuses first.
     ///
     /// # Errors
     ///
-    /// The battery's findings that are not that arm's in band, where any is.
+    /// The battery's findings that are neither, where any is.
     ///
     /// # Panics
     ///
@@ -8481,6 +8484,9 @@ macro_rules! construction_facts {
                         e,
                         ValidationError::LoopSelfMeetingUndecided {
                             why: crate::SelfMeetingUnread::Escalated(_),
+                            ..
+                        } | ValidationError::SliverDihedral {
+                            check: WedgeCheck::Dihedral,
                             ..
                         }
                     )
