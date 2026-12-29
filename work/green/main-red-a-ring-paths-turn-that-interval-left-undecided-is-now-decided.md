@@ -5,7 +5,7 @@ title: Main red (slow set): two topo rows that pin a split escalating at Interva
 status: open
 opened: 2026-12-29
 priority: P2
-cost: S
+cost: E
 ---
 
 Two slow rows of `topo` are red on main at `b472db9be35` (2026-12-29, ε 1e-9,
