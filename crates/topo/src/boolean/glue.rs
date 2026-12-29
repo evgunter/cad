@@ -515,7 +515,8 @@ pub(crate) fn decided_glue<'d, T: Decide + Bounds + crate::props::AtRestPolicy>(
 /// (`Tangent`, [`geom_brep::coaxial_tangent_kinds`]), or two faces that
 /// both end on one circle. The second is a `Junction`
 /// where the routing reads the π seam with the faces leaving on opposite
-/// sides and each operand's own rim edge is convex: the rim's identity
+/// sides and, where they share a length of the rim, each operand's own rim
+/// edge is convex: the rim's identity
 /// and its wedge, the smooth seam the zip builds, with no touch claimed
 /// along it. A rim that is not one is read as before: the table along
 /// its turn, and the routing after a touch, a π seam whose operands'

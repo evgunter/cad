@@ -181,8 +181,8 @@ pub enum DecisionSite {
     /// circle, joined there in the routing's π wedge. The margin is the
     /// rim's identity (`RimWedgeRead::Radius`, `RimWedgeRead::Center`,
     /// `RimWedgeRead::AxisParallel`, jointly); the wedge, the departures and
-    /// each operand's convex rim edge are decided with it, and no touch
-    /// is read along the rim.
+    /// each operand's convex rim edge, where the two share a length of the
+    /// rim, are decided with it, and no touch is read along the rim.
     RimJunction,
     /// The cylinder×sphere pair's coaxial classification: the sphere's
     /// centre on the cylinder's axis.

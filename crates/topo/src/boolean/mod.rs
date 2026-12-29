@@ -10550,8 +10550,8 @@ fn tangent_row(fa: FaceKey, fb: FaceKey, margin: MarginDiag) -> crate::Coinciden
 }
 
 /// The row a glued rim junction records: the rim's identity, on which
-/// the routed wedge, the departures and the convex rim edges were
-/// decided with it ([`GluedJunction`]), never a touch along the rim.
+/// the routed wedge, the departures and, along a length of it, the convex
+/// rim edges were decided with it ([`GluedJunction`]), never a touch along the rim.
 fn junction_row(fa: FaceKey, fb: FaceKey, margin: MarginDiag) -> crate::Coincidence {
     crate::Coincidence {
         cells: [
@@ -10820,10 +10820,11 @@ impl<T: Real> DistinctGlue<T> {
 /// **A rim junction the glue door glued** (C4's `Junction`): two faces
 /// that both END on one circle, the outward normals aligned and the two
 /// faces leaving it on opposite sides all round (the routing's π seam,
-/// whatever its bend), each operand's own edge there a convex crease. The
-/// interiors do not meet near the rim: each face leaves the rim along the
-/// other face's backward direction, outside the other operand's
-/// material, which its convex edge closes below π. What it owes is the
+/// whatever its bend) and, where the two share a length of it, each
+/// operand's own edge there a convex crease. The interiors do not meet
+/// near the rim: each face leaves the rim along the other face's backward
+/// direction, along a length of it outside the other operand's material,
+/// which its convex edge closes below π. What it owes is the
 /// rim's identity and that wedge, decided once over the whole rim; it
 /// claims no touch along a locus, and no reader of a tangency reads it.
 #[derive(Clone, Debug)]
