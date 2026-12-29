@@ -173,6 +173,7 @@ impl<'b, T: Decide + Bounds + AtRestPolicy> Side<'b, T> {
     /// The solids as `−` and `∩` read them: each of a loose pair in a run of
     /// its own, and the rest in one, in the order of each run's least.
     fn units(&self) -> Vec<Vec<usize>> {
+        if std::env::var("PROBE_ALONE").is_ok() { return (0..self.len()).map(|k| vec![k]).collect(); }
         let alone: BTreeSet<usize> = self.loose.iter().flatten().copied().collect();
         let rest: Vec<usize> = (0..self.len()).filter(|k| !alone.contains(k)).collect();
         let mut units: Vec<Vec<usize>> = alone.into_iter().map(|k| vec![k]).collect();

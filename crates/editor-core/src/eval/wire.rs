@@ -5433,6 +5433,12 @@ fn subtract_from<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
     boolean_sweep: topo::SweepStrategy,
     tol: Tol,
 ) -> OpResult<T> {
+    if from.carry.pieces.is_some() && !zz_probe::inside() {
+        let door = zz_probe::door(BooleanOp::Subtract, &[&from.body, &b.body], boolean_sweep, tol);
+        let out = zz_probe::within(|| subtract_from(id, (from, body_a), (b, body_b), boolean_sweep, tol));
+        zz_probe::log("cut", id, &out, &door);
+        return out;
+    }
     if from.carry.pieces.is_some() {
         let outs = from
             .units()?
@@ -6072,6 +6078,13 @@ fn combine_members<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(
     let Some((i, whole)) = held else {
         return fold_members(op, id, own_read, &members, boolean_sweep, tol);
     };
+    if !zz_probe::inside() {
+        let framed: Vec<_> = members.iter().map(|m| &m.framed).collect();
+        let door = zz_probe::door(op, &framed, boolean_sweep, tol);
+        let out = zz_probe::within(|| combine_members(op, id, own_read, members.clone(), boolean_sweep, tol));
+        zz_probe::log(&format!("{op:?} of {}", members.len()), id, &out, &door);
+        return out;
+    }
     let outs = whole
         .units()?
         .into_iter()
@@ -8404,5 +8417,64 @@ mod frame_origin_rows {
                 "{said:?}"
             );
         }
+    }
+}
+
+mod zz_probe {
+    use super::*;
+    use std::cell::Cell;
+    thread_local!(static IN: Cell<bool> = const { Cell::new(false) });
+    pub(super) fn inside() -> bool { IN.with(Cell::get) }
+    pub(super) fn within<R>(f: impl FnOnce() -> R) -> R { IN.with(|i| i.set(true)); struct D; impl Drop for D { fn drop(&mut self) { IN.with(|i| i.set(false)); } } let _d = D; f() }
+    pub(super) struct Said { ok: bool, print: String, more: String }
+    fn print<T: geom_core::Real>(b: &topo::Body<T>) -> String {
+        let shells: usize = b.solids().map(|(_, s)| s.shells.len()).sum();
+        let mut per: Vec<String> = b.solids().map(|(k, _)| { let fs = b.faces_of_solid(k).map(|f| f.len()).unwrap_or(0); let mut es = std::collections::BTreeSet::new(); let mut vs = std::collections::BTreeSet::new(); for f in b.faces_of_solid(k).unwrap_or_default() { for (_, l, _) in b.face(f).unwrap().loops() { if let topo::LoopBoundary::Cycle { first } = l.boundary { for he in b.loop_cycle(first).unwrap() { let h = b.get_half_edge(he).unwrap(); es.insert(h.edge); vs.insert(h.start); } } } } format!("{fs}/{}/{}", es.len(), vs.len()) }).collect();
+        per.sort();
+        format!("S{} s{shells} F{} E{} V{} [{}]", b.solids().count(), b.faces().count(), b.edges().count(), b.vertices().count(), per.join(" "))
+    }
+    fn kinds(r: &topo::ContactRecords) -> String {
+        let mut n = std::collections::BTreeMap::new();
+        for (k, c) in r.kinds().zip(r.cites()) { let d = format!("{c:?}"); *n.entry(format!("{k:?}{}{}", if d.contains("Decided") { "+D" } else { "" }, if d.contains("Carried") { "+C" } else { "" })).or_insert(0) += 1; }
+        format!("{n:?}")
+    }
+    #[inline(never)]
+    pub(super) fn door<T: Decide + geom_core::Bounds + topo::AtRestPolicy>(op: BooleanOp, of: &[&crate::eval::Framed<T>], sweep: topo::SweepStrategy, tol: Tol) -> Said {
+        let no = |m: String| Said { ok: false, print: "-".into(), more: m };
+        let Some(first) = crate::eval::Framed::computing_among(of.iter().copied()) else { return no("no operand".into()) };
+        let frame = first.frame().clone();
+        let mut acc: Option<Arc<T::Finished>> = None;
+        let mut more = String::new();
+        for f in of {
+            let fin = match f.holding().finished(tol) { Ok(b) => b, Err(e) => return no(format!("OPERAND {e:?}")) };
+            let next = match f.placed_in(&frame, &fin) { Ok(p) => match p.taken(tol) { Ok(b) => Arc::new((*b).clone()), Err(e) => return no(format!("PLACED {e:?}")) }, Err(e) => return no(format!("MOTION {e:?}")) };
+            let Some(a) = acc.take() else { more += &format!("of {} solids;", next.solids().count()); acc = Some(next); continue };
+            match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| topo::boolean_by_solid(op, &*a, &*next, sweep, tol))) {
+                Err(_) => return no(format!("{more} PANIC")),
+                Ok(Err(e)) => return no(format!("{more} {:?} | {}", e.kind(), format!("{e:?}").chars().take(300).collect::<String>())),
+                Ok(Ok(runs)) => {
+                    more += &format!(" runs {} rows {} unread {}", runs.runs.len(), runs.rows.len(), runs.unread.len());
+                    match runs.assembled { None => return Said { ok: true, print: "empty".into(), more }, Some(b) => { more += &format!(" records {} from {:?} decided {:?}", kinds(topo::FinishedBody::records(&b)), runs.from[0].values().map(|v| v.len()).collect::<Vec<_>>(), runs.runs.iter().map(|r| r.rows().len()).collect::<Vec<_>>()); acc = Some(Arc::new(b)) } }
+                }
+            }
+        }
+        let Some(b) = acc else { return no("none".into()) };
+        Said { ok: true, print: print(&*b), more }
+    }
+    #[inline(never)]
+    pub(super) fn log<T: Decide + topo::AtRestPolicy>(what: &str, id: RecipeNodeId, out: &OpResult<T>, door: &Said) {
+        let (ok, p, more) = match out {
+            Ok(o) => match &o.payload {
+                ValuePayload::Boolean(BooleanValue::Body { body, .. }) => (true, print(body.body()), format!("rows {} records {} pieces {}", o.coincidences.len(), kinds(&o.carry.contacts(body.holding().records())), o.carry.pieces.as_ref().map_or(0, |p| p.pieces.len()))),
+                ValuePayload::Boolean(BooleanValue::Empty) => (true, "empty".into(), String::new()),
+                ValuePayload::Body(body) => (true, print(body.body()), String::new()),
+                _ => (true, "other".into(), String::new()),
+            },
+            Err(e) => (false, "-".into(), format!("{e:?}").chars().take(260).collect()),
+        };
+        let class = match (ok, door.ok) { (true, true) if p == door.print => "SAME", (true, true) => "DIFFER", (true, false) => "LOST", (false, true) => "GAINED", (false, false) => "BOTH-REFUSE" };
+        let test = std::env::args().skip(1).find(|a| a.contains("::")).unwrap_or_default();
+        let line = format!("{class}\t{test}\t{}\t{what}\t{id:?}\t{p}\t{more}\t{}\t{}\n", core::any::type_name::<T>().rsplit("::").next().unwrap_or(""), door.print, door.more).replace("\n ", " ");
+        if let Ok(path) = std::env::var("PROBE_LOG") { use std::io::Write; if let Ok(mut f) = std::fs::OpenOptions::new().append(true).create(true).open(path) { let _ = f.write_all(line.as_bytes()); } }
     }
 }

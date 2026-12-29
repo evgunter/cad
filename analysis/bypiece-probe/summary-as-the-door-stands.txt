@@ -1,0 +1,96 @@
+1 ('BOTH-REFUSE', 'crossed-bars', 'CarryRefused') 
+     pin-equal/cut/ab
+     today: - Boolean { error: CarryRefused { row: Found, refusal: Unread { record: 8, cells: [Face(FaceKey(3v1)), Face(FaceKey(10v7))] } }, site: Site { entries: [], at: None } }
+     door: of 2 solids; CarryRefused | CarryRefused { row: Found, refusal: Unread { record: 8, cells: [Face(FaceKey(3v1)), Face(FaceKey(9v9))] } }
+1 ('BOTH-REFUSE', 'crossed-bars', 'EdgeInFace') 
+     pin-equal/cut/ba
+     today: - Boolean { error: EdgeInFace { edge: EdgeKey(17v5), face: FaceKey(4v1), gap: Tangent }, site: Site { entries: [], at: None } }
+     door: of 2 solids; EdgeInFace | EdgeInFace { edge: EdgeKey(19v7), face: FaceKey(4v1), gap: Tangent }
+4 ('BOTH-REFUSE', 'near-rounds-2e-9', 'Escalated') 
+     half-space-mid/cut/ab half-space-mid/meet/ab half-space-mid/cut/ba half-space-mid/meet/ba
+     today: - Boolean { error: Escalated(AskedReading { decision: Coincidence(TangentLocus, Moot), diag: Indeterminate { margin: MarginDiag(Value(2.0000000544584395e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: "geom_
+     door: of 2 solids; Escalated | Escalated(AskedReading { decision: Coincidence(TangentLocus, Moot), diag: Indeterminate { margin: MarginDiag(Value(2.0000000544584395e-9, None, ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: "geom_brep::SectionPoseRead::PlaneCylinderGap" } })
+2 ('BOTH-REFUSE', 'post-on-plate-square', 'Escalated') 
+     pin-equal/cut/ab pin-equal/cut/ba
+     today: - Boolean { error: CarryRefused { row: Found, refusal: Unread { record: 8, cells: [Face(FaceKey(3v1)), Face(FaceKey(17v5))] } }, site: Site { entries: [], at: None } }
+     door: of 2 solids; Escalated | Escalated(AskedReading { decision: Coincidence(Sectors, Moot), diag: Indeterminate { margin: MarginDiag(Value(-0.0, Some(Rejection { sign: Some(Zero), passes: NonZero }), ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: "topo::GermOrderRead::Order" } })
+16 ('LOST', 'coaxial-stack', 'CarryRefused') 
+     pin-centre/cut/ab pin-centre/meet/ab pin-equal/cut/ab pin-equal/meet/ab off-pin/cut/ab off-pin/meet/ab blind-off-pin/cut/ab blind-off-pin/meet/ab pin-centre/cut/ba pin-centre/meet/ba pin-equal/cut/ba pin-equal/meet/ba off-pin/cut/ba off-pin/meet/ba blind-off-pin/cut/ba blind-off-pin/meet/ba
+     today: S2 s2 F12 E24 V16 [6/12/8 6/12/8] rows 1 records {"FaceFace(FaceKey(1v1), FaceKey(8v1))+D": 1} pieces 2
+     door: of 2 solids; CarryRefused | CarryRefused { row: Carried(A), refusal: Unread { record: 0, cells: [Edge(EdgeKey(16v5)), Face(FaceKey(1v1))] } }
+14 ('LOST', 'post-on-plate-round', 'CarryRefused') 
+     pin-centre/cut/ab pin-centre/meet/ab pin-wide/meet/ab off-pin/cut/ab off-pin/meet/ab blind-off-pin/cut/ab blind-off-pin/meet/ab pin-centre/cut/ba pin-centre/meet/ba pin-wide/meet/ba off-pin/cut/ba off-pin/meet/ba blind-off-pin/cut/ba blind-off-pin/meet/ba
+     today: S2 s2 F14 E30 V20 [6/12/8 8/18/12] rows 1 records {"FaceFace(FaceKey(1v1), FaceKey(10v1))+D": 1} pieces 2
+     door: of 2 solids; CarryRefused | CarryRefused { row: Carried(A), refusal: Unread { record: 0, cells: [Edge(EdgeKey(22v5)), Face(FaceKey(1v1))] } }
+4 ('LOST', 'post-on-plate-round', 'VertexReadTwice') 
+     pin-equal/cut/ab pin-equal/meet/ab pin-equal/cut/ba pin-equal/meet/ba
+     today: S1 s1 F8 E18 V12 [8/18/12] rows 0 records {} pieces 1
+     door: of 2 solids; VertexReadTwice | VertexReadTwice { operand: B, vertex: VertexKey(5v1), reads: [Pierce(FaceKey(1v1)), Pair(VertexKey(9v1))], in_band: None }
+14 ('LOST', 'post-on-plate-square', 'CarryRefused') 
+     pin-centre/cut/ab pin-centre/meet/ab pin-wide/meet/ab off-pin/cut/ab off-pin/meet/ab blind-off-pin/cut/ab blind-off-pin/meet/ab pin-centre/cut/ba pin-centre/meet/ba pin-wide/meet/ba off-pin/cut/ba off-pin/meet/ba blind-off-pin/cut/ba blind-off-pin/meet/ba
+     today: S2 s2 F16 E36 V24 [8/18/12 8/18/12] rows 1 records {"FaceFace(FaceKey(1v1), FaceKey(10v1))+D": 1} pieces 2
+     door: of 2 solids; CarryRefused | CarryRefused { row: Carried(A), refusal: Unread { record: 0, cells: [Edge(EdgeKey(28v5)), Face(FaceKey(1v1))] } }
+2 ('LOST', 'post-on-plate-square', 'Escalated') 
+     pin-equal/meet/ab pin-equal/meet/ba
+     today: S2 s2 F8 E12 V8 [4/6/4 4/6/4] rows 15 records {"FaceFace(FaceKey(2v1), FaceKey(5v1))+D": 1} pieces 2
+     door: of 2 solids; Escalated | Escalated(AskedReading { decision: Coincidence(Sectors, Moot), diag: Indeterminate { margin: MarginDiag(Value(-0.0, Some(Rejection { sign: Some(Zero), passes: NonZero }), ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: "topo::GermOrderRead::Order" } })
+2 ('LOST', 'side-by-side', 'ResultInvalid') 
+     pin-wide/cut/ab pin-wide/cut/ba
+     today: S2 s2 F14 E30 V20 [6/12/8 8/18/12] rows 6 records {} pieces 2
+     door: of 2 solids; ResultInvalid | ResultInvalid { findings: NotFinished { findings: [CoincidentWedgesOverlapUndecided { edges: [EdgeKey(17v1), EdgeKey(39v5)], unread: Some(EdgeKey(17v1)), witness: "(0.0, -0.7, 0.5)", why: Degenerate }, CoincidentWedgesOverlapUndecided { edges: [EdgeKey(20v1), EdgeKey(41v1)], unread: Some(EdgeKey(20v
+12 ('LOST', 'tangent-rounds', 'Escalated') 
+     slab-high/cut/ab slab-high/meet/ab slab-seat/cut/ab slab-seat/meet/ab slab-low/cut/ab slab-low/meet/ab slab-high/cut/ba slab-high/meet/ba slab-seat/cut/ba slab-seat/meet/ba slab-low/cut/ba slab-low/meet/ba
+     today: S2 s2 F8 E12 V8 [4/6/4 4/6/4] rows 0 records {} pieces 2
+     door: of 2 solids; Escalated | Escalated(AskedReading { decision: Coincidence(Sectors, Moot), diag: Indeterminate { margin: MarginDiag(Value(0.0, Some(Rejection { sign: Some(Zero), passes: NonZero }), ZeroWord(0))), terminal_sliver: false, band: Band { zero: 1e-9, escalate: 1e-8 }, predicate: "topo::GermOrderRead::Order" } })
+
+280 ('rec same', 'rows ==', 'from all one', 'unread 0')
+62 ('rec DIFF', 'rows today<door', 'from all one', 'unread 0')
+54 ('rec DIFF', 'rows today>door', 'from all one', 'unread 0')
+50 ('rec same', 'rows ==', 'from all one', 'unread 4')
+30 ('rec same', 'rows today<door', 'from all one', 'unread 0')
+24 ('rec same', 'rows ==', 'from all one', 'unread 9')
+24 ('rec DIFF', 'rows ==', 'from all one', 'unread 0')
+18 ('rec same', 'rows ==', 'from all one', 'unread 16')
+18 ('rec same', 'rows ==', 'from all one', 'unread 6')
+18 ('rec same', 'rows ==', 'from all one', 'unread 13')
+16 ('rec same', 'rows ==', 'from all one', 'unread 7')
+12 ('rec same', 'rows ==', 'from all one', 'unread 19')
+12 ('rec same', 'rows ==', 'from all one', 'unread 12')
+12 ('rec same', 'rows ==', 'from all one', 'unread 2')
+10 ('rec same', 'rows ==', 'from all one', 'unread 22')
+8 ('rec same', 'rows ==', 'from all one', 'unread 17')
+6 ('rec same', 'rows ==', 'from all one', 'unread 10')
+4 ('rec same', 'rows ==', 'from all one', 'unread 14')
+4 ('rec same', 'rows ==', 'from all one', 'unread 21')
+4 ('rec same', 'rows ==', 'from all one', 'unread 3')
+4 ('rec same', 'rows ==', 'from all one', 'unread 18')
+2 ('rec same', 'rows ==', 'from all one', 'unread 25')
+2 ('rec same', 'rows ==', 'from all one', 'unread 8')
+2 ('rec same', 'rows ==', 'from all one', 'unread 11')
+2 ('rec same', 'rows ==', 'from all one', 'unread 5')
+2 ('rec same', 'rows ==', 'from all one', 'unread 1')
+8 ('coaxial-stack', 'FaceFace+D:1', 'FaceFace+C:1', '1', 0, ('0', '0')) ['pin-wide/meet/ab', 'slab-high/cut/ab', 'slab-low/cut/ab']
+8 ('coaxial-stack', 'none', 'EdgeEdge+C:1 FaceFace+C:1 VertexVertex+D:2', '0', 2, ('0', '0')) ['half-space/cut/ab', 'half-space/meet/ab', 'half-space-mid/cut/ab']
+4 ('coaxial-stack', 'FaceFace+D:1', 'EdgeEdge+C:4 FaceFace+C:1 VertexVertex+D+C:4', '1', 5, ('0', '0')) ['square-pin/cut/ab', 'square-pin/meet/ab', 'square-pin/cut/ba']
+12 ('corner-touch', 'VertexVertex+D:1', 'VertexVertex+C:1', '1', 0, ('0', '0')) ['half-space/cut/ab', 'slab-high/meet/ab', 'slab-seat/meet/ab']
+6 ('corner-touch', 'none', 'VertexVertex+C:1', '4', 4, ('0', '0')) ['pin-centre/meet/ab', 'pin-equal/meet/ab', 'pin-wide/meet/ab']
+4 ('corner-touch', 'none', 'VertexVertex+C:1', '0', 0, ('0', '0')) ['off-pin/cut/ab', 'blind-off-pin/cut/ab', 'off-pin/cut/ba']
+12 ('edge-touch', 'EdgeEdge+D:1 VertexVertex+D:2', 'EdgeEdge+C:1 VertexVertex+C:1 VertexVertex+D+C:1', '3', 1, ('0', '0')) ['slab-high/cut/ab', 'slab-high/meet/ab', 'slab-seat/cut/ab']
+6 ('edge-touch', 'none', 'EdgeEdge+C:1 VertexVertex+C:2', '4', 4, ('0', '0')) ['pin-centre/meet/ab', 'pin-equal/meet/ab', 'pin-wide/meet/ab']
+6 ('edge-touch', 'EdgeEdge+D:1 VertexVertex+D:2', 'EdgeEdge+C:1 VertexVertex+C:2', '3', 0, ('0', '0')) ['half-space/cut/ab', 'square-pin/meet/ab', 'far-corner/cut/ab']
+4 ('edge-touch', 'none', 'EdgeEdge+C:1 VertexVertex+C:2', '0', 0, ('0', '0')) ['off-pin/cut/ab', 'blind-off-pin/cut/ab', 'off-pin/cut/ba']
+8 ('post-on-plate-round', 'none', 'EdgeEdge+C:1 FaceFace+C:1 VertexEdge+D:2', '0', 2, ('0', '0')) ['half-space/cut/ab', 'half-space/meet/ab', 'half-space-mid/cut/ab']
+6 ('post-on-plate-round', 'FaceFace+D:1', 'FaceFace+C:1', '1', 0, ('0', '0')) ['slab-high/cut/ab', 'slab-low/cut/ab', 'far-corner/cut/ab']
+4 ('post-on-plate-round', 'none', 'EdgeEdge+C:4 FaceFace+C:1 VertexEdge+D:2 VertexVertex+D+C:3', '0', 6, ('0', '0')) ['square-pin/cut/ab', 'square-pin/meet/ab', 'square-pin/cut/ba']
+8 ('post-on-plate-square', 'FaceFace+D:1', 'EdgeEdge+C:1 FaceFace+C:1 VertexEdge+D:2', '1', 2, ('0', '0')) ['half-space/cut/ab', 'half-space/meet/ab', 'half-space-mid/cut/ab']
+6 ('post-on-plate-square', 'FaceFace+D:1', 'FaceFace+C:1', '1', 0, ('0', '0')) ['slab-high/cut/ab', 'slab-low/cut/ab', 'far-corner/cut/ab']
+4 ('post-on-plate-square', 'FaceFace+D:1', 'EdgeEdge+C:4 FaceFace+C:1 VertexVertex+D+C:4', '1', 5, ('0', '0')) ['square-pin/cut/ab', 'square-pin/meet/ab', 'square-pin/cut/ba']
+12 ('side-by-side', 'FaceFace+D:1', 'EdgeEdge+C:1 FaceFace+C:1 VertexEdge+D:2', '1', 2, ('0', '0')) ['slab-high/cut/ab', 'slab-high/meet/ab', 'slab-seat/cut/ab']
+4 ('side-by-side', 'none', 'EdgeEdge+C:2 FaceFace+C:2 VertexVertex+D:4', '0', 4, ('0', '0')) ['pin-centre/cut/ab', 'pin-equal/cut/ab', 'pin-centre/cut/ba']
+4 ('side-by-side', 'none', 'EdgeEdge+C:2 FaceFace+C:1 VertexVertex+D:4', '0', 4, ('0', '0')) ['pin-centre/meet/ab', 'pin-equal/meet/ab', 'pin-centre/meet/ba']
+4 ('side-by-side', 'FaceFace+D:1', 'FaceFace+C:1', '1', 0, ('0', '0')) ['half-space/cut/ab', 'far-corner/cut/ab', 'half-space/cut/ba']
+4 ('side-by-side', 'none', 'FaceFace+C:1', '0', 0, ('0', '0')) ['off-pin/cut/ab', 'blind-off-pin/cut/ab', 'off-pin/cut/ba']
+2 ('side-by-side', 'none', 'EdgeEdge+D:2 FaceFace+C:1 VertexVertex+D:4', '6', 10, ('0', '0')) ['pin-wide/meet/ab', 'pin-wide/meet/ba']
+2 ('side-by-side', 'FaceFace+D:2', 'EdgeEdge+C:2 FaceFace+C:2 VertexVertex+D:4', '2', 4, ('0', '0')) ['square-pin/cut/ab', 'square-pin/cut/ba']
+2 ('side-by-side', 'FaceFace+D:1', 'EdgeEdge+C:2 FaceFace+C:1 VertexVertex+D:4', '1', 4, ('0', '0')) ['square-pin/meet/ab', 'square-pin/meet/ba']
+not built today though probe same: [] 8
