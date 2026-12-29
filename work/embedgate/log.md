@@ -3338,3 +3338,5 @@ Since main asks an edge's rest at `f64` (PR 10220), bodies that finish on the ga
 2026-12-29 02:14Z **PR 12099's lane against its own claim:** on a narrow cone a spline seam that leans past the axis has a slope pointing at the opposite side, half a turn off, and at f64 that azimuth is decided by rounding. Being compared with the straight seam and with main; filed by what it does to a body.
 
 2026-12-29 02:14Z **Tier 3's curved vertices, numbers in:** nothing that passes over the fast sets of four crates is lost at any ε; farthest real vertex half an ε off; +0.7% finishing time. Slow sets next, then the PR, and the question to Ev on it. **Spline edge readings:** three savings that keep every bit take the ball outside a wall from 82 to 65 s and the cone from 76 to 55 s, on top of 12091; to be its own PR.
+
+2026-12-29 02:19Z **PR 10438 is in main** as 0a1a4536497. Its slow refusal rows go on: 206 of 511 at last look, three red, all main's.
