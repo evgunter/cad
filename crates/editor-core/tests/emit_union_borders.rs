@@ -3764,6 +3764,64 @@ fn two_parts_of_one_lost_region_that_stand_apart_are_two_obstacles() {
     );
 }
 
+/// `c` fills a U that is `b`'s, and `a` covers all of `c`'s top and a part of
+/// each arm of the U: `b`'s part of the region that is lost is two pieces,
+/// which stand 2 apart. The one that `e` does not touch borders the large piece
+/// alone: `a`'s wall at `x = 2` is no divider's.
+#[test]
+fn two_pieces_of_one_members_part_of_a_lost_region_are_two_obstacles() {
+    let u = vec![
+        (0.0, 0.0),
+        (4.0, 0.0),
+        (4.0, 3.0),
+        (6.0, 3.0),
+        (6.0, 0.0),
+        (9.0, 0.0),
+        (9.0, 5.0),
+        (0.0, 5.0),
+    ];
+    right_in_every_order(
+        "two arms",
+        &labelled(
+            "two arms",
+            vec![
+                ("b", Mem::Prism(vec![u], 0.0, 2.0)),
+                ("c", b((4.0, 6.0), (0.0, 3.0), (0.0, 2.0))),
+                ("a", b((2.0, 7.0), (-1.0, 3.0), (1.0, 3.0))),
+                ("e", b((7.0, 8.0), (-1.0, 6.0), (1.0, 4.0))),
+            ],
+        ),
+        &[(
+            "b:z=2.00",
+            vec![w(&["a:y=3.00", "e:x=7.00"]), w(&["e:x=8.00"])],
+        )],
+    );
+}
+
+/// `p` is a plate with a pocket that `f` and `s` partly fill, and `r` and `e` run
+/// across both, `e` over all of `s`. What `e` covers of `p` is a piece on either
+/// side of the pocket. The one at `y = 1` is a notch in the piece that is `p`'s
+/// alone, so no wall is cited there.
+#[test]
+fn a_rib_across_a_filled_pocket_covers_the_plate_in_two_pieces() {
+    let rim = vec![(0.0, 0.0), (10.0, 0.0), (10.0, 9.0), (0.0, 9.0)];
+    let pocket = vec![(2.0, 2.0), (2.0, 7.0), (8.0, 7.0), (8.0, 2.0)];
+    right_in_every_order(
+        "a rib across a pocket",
+        &labelled(
+            "a rib across a pocket",
+            vec![
+                ("p", Mem::Prism(vec![rim, pocket], 0.0, 2.0)),
+                ("f", b((5.0, 6.0), (5.0, 7.0), (0.0, 2.0))),
+                ("s", b((7.0, 8.0), (1.0, 7.0), (0.0, 2.0))),
+                ("r", b((3.0, 5.0), (4.0, 9.0), (1.0, 2.0))),
+                ("e", b((7.0, 8.0), (1.0, 10.0), (1.0, 3.0))),
+            ],
+        ),
+        &[("p:z=2.00", vec![w(&["e:x=8.00", "r:x=3.00"])])],
+    );
+}
+
 /// `h` and `g` are rods about one axis. `h` covers all of `g`'s top, and parts of
 /// `k`'s and `m`'s that stand 2 apart, each with an arc of the one rim. `a` lies
 /// on `m`'s part alone, so its walls are no divider's. Four of its orders.
@@ -4239,7 +4297,7 @@ fn a_face_divided_along_a_line_beside_a_resting_tool_cites_every_tool_on_it() {
 /// orders that cut the slot before one of the grooves, each piece of the floor
 /// cites both, and `p`'s sides past which the slot's floor was lost. The other
 /// two refuse the corner where the grooves meet
-/// (`work/borders/two-grooves-that-meet-end-to-end-refuse-their-corner.md`).
+/// (`work/partorder/two-grooves-that-meet-end-to-end-refuse-their-corner.md`).
 #[test]
 fn a_slots_floor_divided_along_a_line_cites_every_tool_on_it() {
     let groove =
@@ -4449,7 +4507,7 @@ fn leaning(degrees: f64) -> Mem {
 ///
 /// *Not yet*: an order in which two rims at the two heights are joined
 /// before `m` arrives, `c` with `a` or with `d`, refuses its names
-/// (`work/borders/near-coplanar-tops-under-a-shallow-wall-refuse-their-names-in-some-orders.md`).
+/// (`work/partorder/near-coplanar-tops-under-a-shallow-wall-refuse-their-names-in-some-orders.md`).
 fn leaning_over_a_covered_contact(label: &'static str, from: f64, degrees: f64) {
     let at = covered_contact(label, (from, 0.3 * Tol::witness().eps()), leaning(degrees));
     let (joined_first, named): (Vec<_>, Vec<_>) = splits_by_order(&at.0, &at.1, &at.2)
