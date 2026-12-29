@@ -181,6 +181,17 @@ impl MintScope {
         (out, Arc::new(record))
     }
 
+    /// **The scope a check of a value about to be derived runs in**
+    /// ([`super::trial_anew`]): under the open one, named by `word` and the
+    /// ordinal the next mint would take, which it does not take, so that a
+    /// build with the check names what one without it names. `None` outside a
+    /// session, whose names are what this is for.
+    #[cfg(any(test, feature = "read-pins-testing"))]
+    pub(crate) fn checking(word: u64) -> Option<Self> {
+        let (scope, ordinal) = OPEN.get();
+        (SESSIONS.get().1 != 0).then(|| Self(scope).child(&[word, ordinal]))
+    }
+
     /// Opens this scope on the calling thread until the guard drops,
     /// when the scope that was open is open again and counts on from
     /// where it was. A guard drops in the session it was opened in, and
@@ -222,6 +233,30 @@ impl Drop for MintGuard {
             let next = parked(open, self.outer.0).unwrap_or(self.outer.1);
             OPEN.set((self.outer.0, next));
         }
+    }
+}
+
+/// **The counts of the installed session's closed scopes as they stood**, put
+/// back when this drops ([`super::trial_anew`]).
+#[cfg(any(test, feature = "read-pins-testing"))]
+pub(super) struct GivenBack(Option<super::IndetMap<u64>>);
+
+#[cfg(any(test, feature = "read-pins-testing"))]
+impl GivenBack {
+    /// The counts now.
+    pub(super) fn taken() -> Self {
+        Self(SESSION.with(|s| s.borrow().as_ref().map(|sess| sess.mints.clone())))
+    }
+}
+
+#[cfg(any(test, feature = "read-pins-testing"))]
+impl Drop for GivenBack {
+    fn drop(&mut self) {
+        SESSION.with(|s| {
+            if let (Some(sess), Some(closed)) = (s.borrow_mut().as_mut(), self.0.take()) {
+                sess.mints = closed;
+            }
+        });
     }
 }
 

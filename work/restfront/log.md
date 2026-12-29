@@ -614,6 +614,7 @@ them from its notes. The fix pass runs off the union.
 - 2026-12-24 — (OVOID, PR 10328 `ovoid/spheroid-kind`) **Notice, no behaviour change for a surface that exists today:** `Surface::Spheroid` is a surface kind that nothing builds outside tests. `validate`'s local checks take it in the arm the spindle sheet is in.
 
 - 2026-12-24 — **From EMBEDSMOOTH, on PR 10099:** PRs 9707 and 10178 are in main (cd1e5e3ca7) and rewrite `contact.rs`, which 10099 edits. The build of PR 9884 (a crease's sign is a claim about distance; every end read alike; check 4's fold learns which ends close) is in work on `embedsmooth/crease-ends`, on today's arm. It touches check 4's fold and must-carry, so whichever lands second merges the other; its lane has read your PR and will say in its body what is left for you. `a-rows-certificate-and-the-check-at-rest-read-its-contact-over-different-lengths` waits for 10099, since the two lengths it unites are the ones that you move.
+- 2026-12-24 — (LATHE, PR 10460 `lathe/elliptic-cylinder`) **Notice, no behaviour change for a surface that exists today:** `Surface::EllipticCylinder` is a surface kind that STEP import alone builds, from a conic's `SURFACE_OF_LINEAR_EXTRUSION`; the extrusion will. `contact.rs` reads its gradient field, so an edge between it and a plane or another wall of its own surface reads its contact.
 **Usage ran out from about 23:20Z to 00:30Z (2026-12-24)** and stopped
 both lanes mid-pass. Both resumed from their own transcripts with their
 worktrees intact; no work was lost. Neither is a review, so no row is
@@ -894,6 +895,16 @@ of it, tell PERF before it is built.
 - Main has moved PLANAR's rows into CPAIR, and CONIC, NURBS and ISOTAIL's
   into CURVE.
 
+## 2026-12-26, 09:55Z: for PR 10868's fix pass
+
+- **TOPO** (PR 11426 asks Ev whether a line between two planes is always
+  stored as that line): take C2's sentence "is known in advance too,
+  whatever way it is named" out of `crates/geom-brep/README.md`, with the
+  comment that two planes "have one line, which states itself". TOPO writes
+  that paragraph with Ev's answer, and takes the wrong join that a decided
+  crossing may still allow in `edge_join`.
+- Tell TOPO on the thread when the head is final: it builds on
+  `describe_edges`.
 ## 2026-12-26, 09:25Z: PR 10556 goes to main
 
 It reads a planar loop against itself on every carrier. Main is merged in at
@@ -901,3 +912,56 @@ ec6f4cc34c1, and hosted runs on that head are green but for four reds that
 are main's. `a-curved-faces-loop-that-crosses-itself-passes-tier-3` is P1 now
 and keeps the loop on a spline face too, as SECTARMS agreed on 2026-12-24.
 - 2026-12-26 — **From SPLINEWALL:** your two P1 rows on a wall cut clear of its collapsed side now block an egg (`the-egg-and-the-elliptic-prism-meet-the-bar`). Please take them before `a-sampled-edge-the-chart-singularity-reading-cannot-settle-is-exempt`, whose exemption is what lets a rational egg be cut today. (SPLINEWALL orchestrator)
+- 2026-12-26 23:57Z — From ONEROUND: **merge main before PRs 11603, 10868 land.** PR 11713 removed `UnitVec3::squared`, `checked`, `held` and `through_isometry` from `geom-core`, and these branches still call one of them, so a merge without main's change stops main from compiling, as PR 11177 did for 13 minutes on 2026-12-26, with no conflict to warn of it. A direction is made by `UnitVec3::along` now, and turned by `RigidMotion::turn`.
+
+## 2026-12-26, 11:05Z: PR 10556 is on main; PR 10868's reviews are in
+
+- **PR 10556** merged at 1f35f4c706a. SECTARMS and GREEN are told.
+- **PR 10868**: both reviews agree that the rule holds: no body with opposed
+  normals was let through, and no wrong body built. Its fix pass is running.
+  What it takes: five slow tests that went red and were not named (one had
+  stopped checking anything), a re-import that depends on how the file turns
+  its planes' reference directions, the join's path for an undecided joint
+  that no test pinned, stale docs, and the structure around them. Filed as a
+  unit of its own by the fix pass: a joint cut across and joined again
+  refuses for most undecided joints.
+- The pair is not a fair one, since one review was cut off by the usage limit.
+- **Next unit, dispatched**: `restfront/curved-loops`, two edges of one curved
+  face meet only at vertices they share. It takes
+  `a-curved-faces-loop-that-crosses-itself-passes-tier-3` and the curved half of
+  `check-9-meeting-arms-silent-off-a-plane-and-on-ellipse-spiric-nurbs-edges`.
+  Tier single, full: new logic in one arm that refuses typed, and that can be
+  narrowed later.
+
+## 2026-12-28, 20:00Z: back after two days without usage
+
+- **PR 11603** (`restfront/curved-loops`) was reviewed on ab8a9ab7127. It
+  passes no wrong body, but refuses a sound one: a curved wall with a cusp, as
+  a rod cut by a profile with one, which finishes on main. Its fix pass reads
+  the side of an edge within any face, so that the plane is one case of it.
+  The same reviewer reads the fix.
+- **PR 10868**'s fix pass was near its end. Both are resumed.
+- PR 11426 (TOPO's, on how a line between two planes is stored) is still with
+  Ev. PR 10868 fits either answer.
+
+## 2026-12-28, 22:00Z: PR 10868 goes to main
+
+An edge is legal where its faces part: steps 1 to 4 of
+`a-joint-a-hair-off-tangent-refuses-the-body`. Every MAJOR of its two reviews
+is answered, and the orchestrator read the fix and the last merge. A joint
+that is undecided and cut across joins again now, by a change that came from
+main, so the row planned for it is not filed. What an operation that meets the
+joint still refuses has rows at SPLITDOOR and SHELL.
+
+**Next:** PR 10099, re-scoped to the edges whose normals oppose (step 5).
+
+## 2026-12-28, 22:30Z: step 5 is dispatched as `restfront/shorter-run`
+
+PR 10099 re-scoped, on a new branch from PR 10868: the class is read over the
+shorter face's run, and the thickness of a blade or slit is asked where the
+normals oppose. A new branch, since 10099's is on an old main and half of what
+it did was settled otherwise on PR 10745; its meter is ported. The alternative
+was to merge main into it, which would have kept its thread and its number.
+
+- **Letter H, tier dual**: every edge of every body reads it, and it changes
+  what tier 3 passes.

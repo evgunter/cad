@@ -21,6 +21,7 @@ from pncad import (
     Formula,
     MateValue,
     Node,
+    Placed,
     VarName,
     deg,
     evaluate,
@@ -74,6 +75,35 @@ class TheBinderDoor(unittest.TestCase):
         cut = doc.each(family, lambda k: doc.insert(Node.subtract(family[k], family[1])))
         ev = evaluate(doc)
         self.assertEqual([len(member.bodies()) for _, member in ev.value(cut).members()], [1, 0, 1])
+
+    def test_a_slot_moves_between_a_body_and_a_member(self):
+        """A read written at a slot is written whole, its indices with
+        it: `cube - family[1]`, then `family[1]` less itself, and back."""
+        doc = Doc()
+        cube = box(doc)
+        family = doc.each(COUNT, lambda k: row(doc, k, cube))
+        cut = doc.insert(Node.subtract(cube, family[1]))
+
+        def bodies():
+            return len(evaluate(doc).value(cut).bodies())
+
+        self.assertEqual(bodies(), 1)
+        doc.apply(DocEdit.set_param(cut, "from", family[1]))
+        self.assertEqual(bodies(), 0)
+        doc.apply(DocEdit.set_param(cut, "from", cube))
+        self.assertEqual(bodies(), 1)
+
+    def test_a_placements_source_moves_to_a_body_and_to_a_member(self):
+        """The value at `source` is what `Node.place` takes there."""
+        doc = Doc()
+        cube = box(doc)
+        family = doc.each(COUNT, lambda k: row(doc, k, cube))
+        place = doc.insert(Node.place(cube, doc.space(cube), Placed.of(doc, [], [])))
+        cut = doc.insert(Node.subtract(place, family[1]))
+        # Nothing is left where the copy is of the member cut from it.
+        for source, bodies in ((family[1], 0), (cube, 1)):
+            doc.apply(DocEdit.set_param(place, "source", source))
+            self.assertEqual(len(evaluate(doc).value(cut).bodies()), bodies)
 
     def test_a_body_that_raises_leaves_the_document_as_it_was(self):
         doc = Doc()

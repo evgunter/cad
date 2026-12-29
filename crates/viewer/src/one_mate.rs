@@ -46,7 +46,8 @@ use pncad::document::{
     Doc, EditError, Evaluation, Formula, Mate, MateFault, MateSense, Mating, Operand,
     ProfileProgram, RecipeNodeId, VarKind,
 };
-use pncad::geom_core::linalg::{Affine3, UnitVec3};
+use pncad::geom_core::RigidMotion;
+use pncad::geom_core::linalg::UnitVec3;
 use pncad::geom_core::{Band, Tol};
 
 use crate::placement::{
@@ -261,7 +262,7 @@ impl OneMate {
         tol: Tol,
         tool: &PlacementEditor,
         pair: [usize; 2],
-        solve: impl FnOnce(&SessionOp) -> Option<Affine3<f64>>,
+        solve: impl FnOnce(&SessionOp) -> Option<RigidMotion<f64>>,
     ) -> Option<Self> {
         let band = Band::linear(tol).ok()?;
         let proposal = tool.proposal(doc, ev, tol).ok()?;
@@ -294,7 +295,7 @@ impl OneMate {
         let op = taken.proposal(doc, ev, tol).ok()?.op();
         let at = solve(&op)?;
         for asked in [a, b] {
-            if mate_holds(asked.poses()?, &at, band) != Some(true) {
+            if mate_holds(asked.poses()?, at, band) != Some(true) {
                 return None;
             }
         }
@@ -317,7 +318,7 @@ impl WayOut {
         ev: &Evaluation<f64>,
         tol: Tol,
         tool: &PlacementEditor,
-        solve: impl FnOnce(&SessionOp) -> Option<Affine3<f64>>,
+        solve: impl FnOnce(&SessionOp) -> Option<RigidMotion<f64>>,
     ) -> Self {
         if !tool.pending().is_some_and(overconstrained) {
             return Self::default();

@@ -48,7 +48,7 @@ Two of the three sites still stand:
   partner's section plane that the `MeridianSectionOffset` read measures.
 
 The third is gone: `rim_wedge::crossings` has no line arms of its own now.
-It reads both curves through `census::meet_unlogged_past`, over
+It reads both curves through `census::meet_or_apart_unlogged`, over
 `geom_brep::curve_pair` spans. Whether that reader's own line against a
 circle cancels was not looked at. `geom_core::Line2::half_chord` still
 reads `(r_sq − side²).sqrt()`; its callers were not looked at either.

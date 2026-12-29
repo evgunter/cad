@@ -164,7 +164,7 @@ fn faces(body: &topo::Body<f64>) -> Vec<FaceRead> {
                         let (_, minor_radius) = surface.revolved_radii();
                         minor_radius
                     }
-                    geom::Surface::Cone { slope, .. } => slope.get(),
+                    geom::Surface::Cone(cone) => cone.slope().get(),
                     _ => 0.0,
                 },
             }

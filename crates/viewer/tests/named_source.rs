@@ -377,7 +377,7 @@ fn revolved(tol: Tol) -> (DocSession, RecipeNodeId) {
     let profile = common::session_insert(
         &mut session,
         SessionOp::AddProfile {
-            loops: vec![common::circle_at([0.3, 0.0], 0.07)],
+            loops: vec![common::circle_at([0.3, 0.0], 0.07).into()],
         },
     );
     let revolve = common::session_insert(
@@ -981,7 +981,7 @@ fn disc_extrude(name: &str, tol: Tol) -> (DocSession, RecipeNodeId) {
     let disc = landed(
         &mut session,
         SessionOp::AddProfile {
-            loops: vec![common::circle_at([0.0, 0.0], 0.01)],
+            loops: vec![common::circle_at([0.0, 0.0], 0.01).into()],
         },
     );
     let body = landed(

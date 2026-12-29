@@ -69,9 +69,8 @@ keeps the chain and follows with the parked row in `refs`.
 `line_holds_another_edge` also answers past a pair it cannot read, where
 another edge overlaps for certain. It refused at the first such pair.
 
-Over a box the answer is every member's (`pose::run_left_open`). The whole
-meeting does not have that yet:
-`a-meeting-over-a-box-decides-no-run-where-a-member-shares-one`.
+Over a box the answer is every member's, and the whole meeting's too, since
+`a-meeting-over-a-box-decides-no-run-where-a-member-shares-one` closed.
 
 **What it changed, measured** (`f64`, ε = 1e-9, before and after on one
 build):

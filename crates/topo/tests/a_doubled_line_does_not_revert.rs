@@ -1088,12 +1088,9 @@ fn a_brick_balanced_on_an_edge_at_a_shallow_angle_is_refused_its_revert() {
         tol,
     );
     let turned = |body: &AtRestBody<f64>, at: f64, axis: Vec3<f64>, by: f64| {
-        let motion = RigidMotion::rotation_about_axis(
-            Point3::new(at, 0.0, 1.0),
-            UnitVec3::squared(axis),
-            by,
-        )
-        .unwrap();
+        let motion =
+            RigidMotion::rotation_about_axis(Point3::new(at, 0.0, 1.0), UnitVec3::along(axis), by)
+                .unwrap();
         body.moved_by(&topo::Isometry::Proper(motion), tol).unwrap()
     };
     let balanced = turned(&brick, start, Vec3::unit_x(), core::f64::consts::FRAC_PI_4);

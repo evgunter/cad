@@ -225,7 +225,7 @@ mod tests {
                     radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
                 },
             )]),
-            band_seams: std::collections::BTreeSet::new(),
+            made: crate::origin::Made::default(),
         };
         let reach = Reach::of(&solid, [0]).expect("the cap has a region");
         let (_, top) = reach.along(Point3::origin(), z);
