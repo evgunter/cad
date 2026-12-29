@@ -149,13 +149,33 @@ fn changes_of<T: Decide>(
     let read = explore(first, arms, None, END_DEPTH, band).into_iter();
     let read = read.map(|piece| parting(piece, edge, arms, band)).collect();
     let read = told(read, edge, arms, band)?;
-    let crossings: Vec<(&Piece<T>, NonzeroSign)> = read
+    let crossings: Vec<(usize, NonzeroSign)> = read
         .iter()
-        .filter_map(|(p, got): &(Piece<T>, PieceRead)| got.crossing().map(|sign| (p, sign)))
+        .enumerate()
+        .filter_map(|(k, (_, got))| got.crossing().map(|sign| (k, sign)))
         .collect();
     let mut changes: Vec<(T, ChangeThere<T>)> = Vec::new();
     for w in crossings.windows(2).filter(|w| w[0].1 != w[1].1) {
-        let change = place(&first_cuts, w[0], w[1])
+        let leans = |k: usize, sign: NonzeroSign| {
+            signs_past(&read[k].0, edge, arms, band)
+                .is_some_and(|signs| signs.contains(&(sign == NonzeroSign::Positive)))
+        };
+        // From the last piece that leans the one way to the first after it
+        // that leans the other: a flat stretch beside them is no change.
+        let [(i, before), (j, past)] = [w[0], w[1]];
+        let from = (i..=j).rev().find(|&k| leans(k, before)).unwrap_or(i);
+        let to = (from..=j).find(|&k| leans(k, past)).unwrap_or(j);
+        let start = if from == i {
+            read[i].0.end_key()
+        } else {
+            read[from].0.key()
+        };
+        let end = if to == j {
+            read[j].0.key()
+        } else {
+            read[to].0.end_key()
+        };
+        let change = place(&first_cuts, (start, end), before, past)
             .ok_or_else(|| crate::dihedral_side::unread(ContactRead::Crossing, band))?;
         let Some(cut) = (first_cuts.iter()).find(|cut| cut.origin == change.place.cut) else {
             unreachable!("a place is in one of the first cuts")
@@ -392,14 +412,15 @@ fn halving_may_tell<T: Decide>((piece, got): &(Piece<T>, PieceRead)) -> bool {
         && norm_bounds(piece).is_ok()
 }
 
-/// The place between the piece `before`, whose crossing has its sign, and
-/// `after`, whose has the other, where the sine passes through zero.
+/// The place between `from` and `to`, two places in the edge's order
+/// ([`Piece::key`]), where the sine passes through zero from the sign
+/// `before` to the sign `past`.
 fn place<T: Decide>(
     first_cuts: &[Piece<T>],
-    (before, sign): (&Piece<T>, NonzeroSign),
-    (after, other): (&Piece<T>, NonzeroSign),
+    (from, to): ((u32, u64), (u32, u64)),
+    before: NonzeroSign,
+    past: NonzeroSign,
 ) -> Option<ChangeThere<T>> {
-    let (from, to) = (before.end_key(), after.key());
     let whole = 1_u64 << END_DEPTH;
     let origins = first_cuts.iter().map(|cut| cut.origin);
     let (first, last) = (origins.clone().min()?, origins.max()?);
@@ -412,13 +433,13 @@ fn place<T: Decide>(
             let lo = if cut.origin == from.0 { from.1 } else { 0 };
             let hi = if cut.origin == to.0 { to.1 } else { whole };
             let directions = cut.directions.as_deref()?;
-            let num = root(&directions.sine, sign, (lo, hi))?;
+            let num = root(&directions.sine, before, (lo, hi))?;
             Some(ChangeThere {
                 place: ChangePlace {
                     cut: cut.origin,
                     num,
                 },
-                past: other,
+                past,
                 beside: if cut.origin == first && num <= nearest {
                     Some(EdgeEnd::Start)
                 } else if cut.origin == last && num >= (1_u64 << HALVINGS) - nearest {
@@ -782,6 +803,24 @@ mod tests {
         }
         case::<f64>();
         case::<Interval>();
+    }
+
+    /// **A change is where the lean goes over, and not where a flat stretch
+    /// before it begins.** The walls lean by 0.1 one way, by nothing over the
+    /// second span, the same way again, and go over in the middle of the last.
+    #[test]
+    fn a_change_is_past_the_flat_stretch_before_it() {
+        let band = Band::linear(Tol::witness()).unwrap();
+        let knots = [(0.0, 2), (1.0, 1), (2.0, 1), (3.0, 1), (4.0, 2)];
+        let row = [0.0, 1.0, 2.0, 3.0, 4.0].map(|x| [x, 0.0, 0.0]);
+        let leans = [-0.1, 0.0, 0.0, -0.1, 0.1].map(|z| [0.0, -1.0, z]);
+        let read = read_over::<f64>((1, &knots), &row, [&[[0.0, 1.0, 0.0]; 5], &leans], band);
+        let places: Vec<ChangePlace> = read.unwrap().iter().map(|c| c.place).collect();
+        let [place] = places[..] else {
+            panic!("{places:?}")
+        };
+        assert_eq!(place.cut, 3);
+        assert!((share::<f64>(place.num) - 0.5).abs() < 1e-9, "{place:?}");
     }
 
     /// **Two changes within the band of each other along the edge are none**,
