@@ -4,9 +4,11 @@
 
 use super::{Arcs, BoundsOnOne, Crosswise, Cut, own_or_beside};
 use crate::boolean::node_probe_rows::bicylinder;
+use crate::boolean::sectors::{OneEdge, PartnerFace, one_edge};
 use crate::boolean::{
     BooleanError, BooleanResult, Glue, GluedPairs, Operand, glue, verify_glued_contacts,
 };
+use crate::bound_side::BoundCurve;
 use crate::entity::EdgeKey;
 use crate::face_boxes::Indexed;
 use crate::test_support::finished;
@@ -417,15 +419,29 @@ fn leaves(body: &Body<f64>, edge: EdgeKey, from: SpanEnd) -> (Point3<f64>, Vec3<
     (curve.carrier().eval(t), way.normalize())
 }
 
+/// `edge` as the bound of a corner at its end `from`.
+fn bound_at(body: &Body<f64>, edge: EdgeKey, from: SpanEnd) -> BoundCurve<f64, PartnerFace> {
+    let curve = body.proven_edge(edge).certified().unwrap();
+    BoundCurve {
+        edge: Some(edge),
+        carrier: curve.carrier().clone(),
+        params: curve.params(),
+        from,
+        recorded: Vec::new(),
+        rims: Vec::new(),
+    }
+}
+
 /// Every two bounds that `os` and `ss` leave one corner by are along each other
 /// where they head one way, and are not where one runs on from the other:
-/// how many of each.
+/// how many of each, and how many of the first go on to other far ends, which
+/// are no one edge ([`one_edge`]).
 fn one_corner(
     (out, os): (&Body<f64>, &[EdgeKey]),
     (shared, ss): (&Body<f64>, &[EdgeKey]),
     declared: &GluedPairs<f64>,
-) -> [usize; 2] {
-    let mut seen = [0; 2];
+) -> [usize; 3] {
+    let mut seen = [0; 3];
     let ends = |of: &[EdgeKey]| -> Vec<_> {
         let both = |&e: &EdgeKey| [(e, SpanEnd::Start), (e, SpanEnd::Stop)];
         of.iter().flat_map(both).collect()
@@ -451,6 +467,18 @@ fn one_corner(
             assert_eq!(alike((x, from_o), (y, from_s)), Some(one));
             assert_eq!(alike((y, from_s), (x, from_o)), Some(one), "swapped");
             seen[usize::from(!one)] += 1;
+            let far = |body, edge, from| {
+                let other = match from {
+                    SpanEnd::Start => SpanEnd::Stop,
+                    SpanEnd::Stop => SpanEnd::Start,
+                };
+                leaves(body, edge, other).0
+            };
+            if one && (far(out, o, from_o) - far(shared, s, from_s)).norm() > 1e-3 {
+                let (x, y) = (bound_at(out, o, from_o), bound_at(shared, s, from_s));
+                assert!(matches!(one_edge(&x, &y, band()), Ok(OneEdge::Not(_))));
+                seen[2] += 1;
+            }
         }
     }
     seen
@@ -459,18 +487,19 @@ fn one_corner(
 /// **Two bounds on one curve leave a corner along each other where they head
 /// one way, and not where they head opposite ways**: the two ways round a loop
 /// with one vertex; the two arcs of a loop at each of its two vertices; and two
-/// arcs that share one end alone, since where an edge goes on to is not asked.
+/// arcs that share one end alone. Those are two edges, and leave the corner along
+/// each other all the same, so the record speaks where [`one_edge`] does not.
 fn bounds_on_one_curve_are_told_by_the_way_they_head(([out, shared], declared): &Crossed) {
     let whole = [away(out), away(shared)];
     let seen = one_corner((out, &whole[0]), (shared, &whole[1]), declared);
-    assert_eq!(seen, [2, 2], "the whole loop");
+    assert_eq!(seen, [2, 2, 0], "the whole loop");
     let at = on_the_loop();
     let (halves, thirds) = (cut_at(out, &at[..1]), cut_at(shared, &at));
     let twice = cut_at(shared, &at[..1]);
     let seen = one_corner((&halves.0, &halves.1), (&twice.0, &twice.1), declared);
-    assert_eq!(seen, [4, 4], "two arcs against the same two");
+    assert_eq!(seen, [4, 4, 0], "two arcs against the same two");
     let seen = one_corner((&halves.0, &halves.1), (&thirds.0, &thirds.1), declared);
-    assert_eq!(seen, [4, 4], "two arcs against three");
+    assert_eq!(seen, [4, 4, 2], "two arcs against three");
 }
 
 /// Where the edges of two operations on one pair stand to each other.

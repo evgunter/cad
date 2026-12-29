@@ -2261,7 +2261,7 @@ const NO_ONE_EDGE: &str = "a member that shows one edge where the box does not i
                            by `where_one_edge`, unless the box is answered alike";
 
 /// **Whether two curves out of one vertex are one edge** ([`where_one_edge`]).
-enum OneEdge {
+pub(super) enum OneEdge {
     /// They are: each member reads so.
     Shown,
     /// They are not shown to be. Where some member of the box may show it, what
@@ -2321,7 +2321,7 @@ fn where_one_edge<T: geom::StoresFoot, R>(
     clippy::disallowed_methods,
     reason = "reader door, dropped: a road that does not show one edge is not taken, and what its members could have shown is handed back (ledger row F84)"
 )]
-fn one_edge<T: geom::StoresFoot>(
+pub(super) fn one_edge<T: geom::StoresFoot>(
     a: &BoundCurve<T, PartnerFace>,
     b: &BoundCurve<T, PartnerFace>,
     band: Band,
