@@ -9,7 +9,8 @@
 
 use std::f64::consts::PI;
 
-use geom_core::{Point2, Tol};
+use geom_core::{Point2, Tol, Vec2};
+use profile::test_support::bulge_loop;
 use sweep::Revolution;
 use sweep::test_support::{arc_polygon, brick, revolved_about_y};
 use topo::test_support::{finished, volume_at};
@@ -83,7 +84,6 @@ fn a_torus_cut_in_two_unites_again() {
 /// joint and off the bend's axis, so the cut leaves an oval of the torus.
 #[test]
 fn a_pipe_cut_through_its_bend_unites_again() {
-    use geom_core::Vec2;
     let tol = Tol::witness();
     let axis = sweep::RevolveAxis {
         origin: Point2::new(1.0, 0.0),
@@ -91,7 +91,7 @@ fn a_pipe_cut_through_its_bend_unites_again() {
     };
     let section = profile::Profile::new(
         profile::SketchPlane::xy(),
-        vec![arc_polygon(2, 0.25, Point2::new(0.0, 0.0))],
+        vec![bulge_loop(arc_polygon(2, 0.25, Point2::new(0.0, 0.0)))],
     );
     let legs = [
         sweep::PathLeg::Line { length: 1.0 },

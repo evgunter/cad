@@ -3479,6 +3479,7 @@ fn bounds_overlap<T: geom_brep::ScalarLanes>(
     ];
     let mut tied = Vec::new();
     let along = |(u, ru, cu): Bound<'_, T>, (v, rv, cv): Bound<'_, T>| {
+        // question-mark: premise — one_edge refuses on a kernel fault alone, which ends the climb.
         if let (Some(cu), Some(cv)) = (cu, cv)
             && one_edge(cu, cv, band)?
         {
