@@ -58705,26 +58705,22 @@ mod presentation_rows {
     #[test]
     fn the_pencil_beside_a_face_not_presented_names_what_contradicts_it() {
         let posed = over_a_reflex(0.0, 1.4, 0.02);
-        let named = |walls: NodeWalls| match walls.ask() {
-            Outcome::Refuse(EngineRefusal::TurnContradicted { shared, .. }) => Ok(shared),
-            got => Err(got),
+        let named = |got: &Outcome, at: SharedCell| match got {
+            Outcome::Refuse(EngineRefusal::TurnContradicted { shared, .. }) => *shared == at,
+            _ => false,
         };
-        let turn = named(NodeWalls {
+        let turn = NodeWalls {
             class: Some(geom_brep::Convexity::Concave),
             ..posed
-        });
-        assert!(
-            matches!(turn, Ok(SharedCell::Edge(e)) if e == edge(10)),
-            "the arc's turn: {turn:?}"
-        );
-        let side = named(NodeWalls {
+        }
+        .ask();
+        assert!(named(&turn, SharedCell::Edge(edge(10))), "{turn:?}");
+        let side = NodeWalls {
             side: Some(Sign::Negative),
             ..posed
-        });
-        assert!(
-            matches!(side, Ok(SharedCell::Vertex(v)) if v == vertex(1)),
-            "the node's side: {side:?}"
-        );
+        }
+        .ask();
+        assert!(named(&side, SharedCell::Vertex(vertex(1))), "{side:?}");
     }
 
     /// **Beside a face not presented, what the pencil does not read is left to
