@@ -33,14 +33,14 @@ the header of the module that meets it.
 | C6 structure and values | `crates/geom-core/src/spline/`, `crates/geom/src/curves/fit.rs` |
 | Whether two faces have one carrier | `src/carrier_eq.rs`, `src/plane_eq.rs`; asked of two faces by `crates/topo/src/carrier_pair.rs` |
 | C7 tangency | `src/tangent.rs`, `contact.rs`, `edge_wedge.rs`, `enters.rs`, `conic_bend.rs`, `locus.rs`; the closed-form curves two walls share, `shared_curves.rs` (`curve_kinds`), read in `locus.rs`, `pair_section/coaxial.rs`, `section_circle.rs`, `shared_ruling.rs`, `coaxial_cones.rs`; a spline wall on a plane at one point, `wall_touch.rs`; marks in `crates/topo/src/validate.rs` (`ContactMark`) |
-| C8 fillets | `src/growth.rs`, `src/growth/` (whether an edge grows into a blend); `crates/sweep/src/blend/` (see `crates/sweep/README.md`) |
+| C8 fillets | `src/growth.rs`, `src/growth/` (whether an edge grows into a blend); `src/distance_form.rs` (the supports' distances, which the growth and the fit read); `crates/sweep/src/blend/` (see `crates/sweep/README.md`) |
 | C9 certification arithmetic | `crates/geom-core/src/interval/certification.rs`, `interval.rs`, `spline/hull.rs`, `spline/compose/`; who may use it is in `scripts/gates/certification-doors.sh` |
 | C10 BVH | `crates/bvh` |
 | C11 NURBS substrate | `crates/geom/src/{curves,surfaces}/nurbs.rs`, `curves/fit.rs`, `*/projection.rs`; lofts in `crates/sweep/src/{loft,skin}.rs` |
 | C12 consumers | `crates/topo/src/splitting/`, `boolean/`, `merge_faces.rs`; `src/props/quad/`; `crates/geom-core/src/linalg/{svd,lsq}.rs`; `src/chart_singularity.rs` |
 | O1 analytic offset mint | `src/offset.rs` |
 | O2 approximating surface | `crates/geom/src/surfaces/approx.rs` (`Surface::Approx`) |
-| O3 meters and fit | `src/offset_meters.rs`, `offset_fit.rs`, `patch_bound.rs`; a blend's in `blend_fit.rs` |
+| O3 meters and fit | `src/offset_meters.rs`, `offset_fit.rs`, `patch_bound.rs`; a blend's in `blend_fit.rs`, `blend_fit/` |
 | O4 shell | `crates/topo/src/shell.rs`, `voids.rs`, `replace_face.rs`, `offset_together.rs`, `offset_axial.rs` |
 | O5 validator posture | `crates/topo/src/validate.rs` (`OffsetFitLane::recertify`) |
 
@@ -977,8 +977,12 @@ is within ε of the surface that it stands for, and says nothing exact of
 that surface's normal. So a tangency that the described surface has by
 construction can never be proved from the fit, and stations on the fit
 would answer with its error. Where a fitted face's description makes one
-of its edges the contact with a named surface, the class is read there: a
-rolling ball's band touches its supports, and a chamfer's crosses them.
+of its edges the contact with a named surface, what that says of the
+class is read there: a rolling ball's band touches its supports. A
+chamfer's is never read as a touch. That it crosses, and which way it
+turns, is proved over the whole edge as for any crease, since a chamfer's
+chord can go through its support's tangent plane on the way along, and the
+edge there turns from a ridge to a valley.
 
 - It holds while the face across the edge lies on the surface that the
   description names. Everywhere else the edge is read as any other.
@@ -986,7 +990,9 @@ rolling ball's band touches its supports, and a chamfer's crosses them.
   whatever is known of its bend. Where the faces fold back on each other
   the bend tells a slit from a cusp, and one that is not decided leaves
   the class undecided, which tier 3 reports. A bend that reads no number
-  decides neither.
+  decides neither. It is a claim about the whole edge, so where the
+  support's own bend changes along it, as inside a cone, that is bounded
+  over the edge and never read at a point.
 - The edge keeps no record of it.
 - An operation that changes the named surface restates the description and
   certifies the fit again, or refuses.
@@ -994,20 +1000,21 @@ rolling ball's band touches its supports, and a chamfer's crosses them.
 The edge says only which support of which band it runs along
 (`BandRow`), and `DescribedContact` is the one test of whether the face
 across still lies there: the same stored numbers, whatever holds them
-(`geom::Surface::same_values`). So the same plane in another frame, or with
-`−0.0` for `0.0`, is another surface to it, and the edge is measured. The
-stations still read which way the two materials lie, and can refute a
-chamfer's crossing. Every door that changes a face's surface asks which
-bands beside the face name the old one (`Body::bands_on`), whatever the
-edge between is stored as. A glue restates those bands on the kept record
-and refuses where one does not certify there. The other doors restate
-none and refuse, naming the blend (`BandUnrestated`; `BlendSupport` at the
-offsets and the draft).
+(`geom::Surface::same_values`). So the same plane in another frame, or
+with `−0.0` for `0.0`, is another surface to it, and the edge is
+measured. The stations still read which way the two materials lie. Every
+door that changes a face's surface asks which bands beside the face name
+the old one (`Body::bands_on`), whatever the edge between is stored as.
+A glue restates those bands on the kept record and refuses where one
+does not certify there. The other doors restate none and refuse, naming
+the blend (`BandUnrestated`; `BlendSupport` at the offsets and the
+draft).
 *Not yet*:
 
-- a support that is no plane, cylinder or sphere refuses at the edge's
-  certificate (`UnservedSupport`;
-  `work/canal/a-blend-against-a-cone-or-a-torus-is-not-fitted.md`);
+- a support that is a spline, a spindle or a stretched quadric refuses at
+  the edge's certificate (`UnservedSupport`), since no band is fitted
+  against one
+  (`work/canal/a-blend-against-a-spline-or-a-spindle-is-not-fitted.md`);
 - a scalar that cannot say that two stored numbers are the same (a dual,
   the symbolic one) reads every such edge as any other
   (`work/canal/a-fitted-band-is-derived-only-at-f64.md`).
@@ -1550,8 +1557,8 @@ once along the band, and that it is the branch described. The argument is
 in `src/blend_fit/certificate.rs`. That the blend exists is asked before
 anything is fitted (C8), and is not part of this claim.
 
-*Not yet*: a support that is a cone, a torus or a spline
-(`work/canal/a-blend-against-a-cone-or-a-torus-is-not-fitted.md`).
+*Not yet*: a support that is a spline, a spindle or a stretched quadric
+(`work/canal/a-blend-against-a-spline-or-a-spindle-is-not-fitted.md`).
 
 **O4 — A shell is a boolean by definition, and is not run as one.**
 `shell(B, t) = B − offset_inward(B, t)`. An open shell of zero thickness

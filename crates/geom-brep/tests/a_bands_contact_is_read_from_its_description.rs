@@ -573,7 +573,7 @@ fn a_replaced_support_is_measured() {
 }
 
 /// **A support that no band is certified against is refused by name**, a
-/// cone and a spline: the description still names it, a spline by its net
+/// spheroid and a spline: the description still names it, a spline by its net
 /// wherever the net is held, and its edge has no certificate.
 #[test]
 fn a_support_no_band_is_certified_against_is_refused_by_name() {
@@ -608,15 +608,23 @@ fn a_support_no_band_is_certified_against_is_refused_by_name() {
     assert!(answers(spline(0.0), spline(0.0)));
     assert!(!answers(spline(0.0), spline(0.01 * eps())));
     assert!(!answers(spline(0.0), floor()), "a plane is no net");
-    let cone = Surface::Cone(geom::Cone::at_apex(
-        geom::Frame::new(
+    let egg = Surface::Spheroid {
+        frame: geom::Frame::new(
             Point3::new(1.0, 0.0, -1.0),
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        geom::ConeSlope::fixture_half_angle(0.5),
-    ));
-    for support in [spline(0.0), cone] {
+        radii: geom::SpheroidRadii::fixture(2.0, 1.0, geom_core::Tol::witness()),
+    };
+    let lemon = Surface::Spindle {
+        frame: geom::Frame::new(
+            Point3::new(1.0, 0.0, -1.0),
+            Vec3::new(0.0, 0.0, 1.0),
+            Vec3::new(1.0, 0.0, 0.0),
+        ),
+        sheet: geom::SpindleSheet::fixture(-0.5, 1.5, geom_core::Tol::witness()),
+    };
+    for support in [spline(0.0), egg, lemon] {
         let edge = Beside::of(band(support.clone()), BlendFoot::First, support.clone());
         assert!(edge.described().is_some());
         let refused = edge.certify(0.0, (0.0, RUN));

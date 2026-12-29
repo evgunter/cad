@@ -1,10 +1,16 @@
 //! **How a blend's band meets a support, read from its description**
-//! (C7). A ball rolling on a support touches it along the foot; a chamfer
-//! crosses it there. The band's description says which, so along the row
-//! where the two faces meet ([`crate::BandRow`]) the class is known in
-//! advance, and measuring it would read the fit instead: the fit stands
+//! (C7). A ball rolling on a support touches it along the foot, so along
+//! the row where the two faces meet ([`crate::BandRow`]) the class is known
+//! in advance, and measuring it would read the fit instead: the fit stands
 //! within ε of the band and promises nothing of its normals, so a fillet's
 //! faces can measure as a shallow crease.
+//!
+//! **Of a chamfer the description gives no class.** Its chord leaves the
+//! support at an angle that changes along the edge, and the angle can go
+//! through zero: there the edge turns from a ridge to a valley. So a
+//! crease is proved over the whole edge as any other is ([`WedgeWalk`]),
+//! off the fit, whose section is a straight chord within ε of the
+//! described one at both ends. Stations that read a touch refute it.
 //!
 //! **It holds while the face across lies on the surface the description
 //! names**, and [`DescribedContact::read`] is the one place that is asked.
@@ -16,7 +22,7 @@
 //! a chamfer turns, and which side of each face its material lies on.
 
 use geom::{BlendForm, NormalSide, Surface};
-use geom_core::{Band, Decide, Indeterminate, MarginDiag, Real, Sign};
+use geom_core::{Band, Decide, Indeterminate, Lever, MarginDiag, Point3, Real, Sign};
 
 use crate::description::BandRow;
 use crate::dihedral::{MaterialPairing, MixedStations, WedgeRead};
@@ -68,12 +74,12 @@ impl<T: Real> DescribedContact<T> {
             })
     }
 
-    /// Whether a band is certified against `support`'s kind: a plane, a
-    /// cylinder or a sphere, each bending the same at every point.
+    /// Whether a band is certified against `support`'s kind
+    /// ([`crate::blend_fit`]): one whose distance has a closed form, of
+    /// which [`crate::distance_form`] keeps the one list.
     #[must_use]
     pub fn serves(support: &Surface<T>) -> bool {
-        use geom::SurfaceKind::{Cylinder, Plane, Sphere};
-        matches!(support.kind(), Plane | Cylinder | Sphere)
+        crate::distance_form::DistanceForm::of(support, |x| x).is_some()
     }
 
     /// The row the edge is, which outlives any one reading of its class.
@@ -82,8 +88,9 @@ impl<T: Real> DescribedContact<T> {
         self.row
     }
 
-    /// Whether the faces cross along the edge, as a chamfer's do; else
-    /// they touch, as a fillet's do.
+    /// Whether the faces are to be read as crossing along the edge, as a
+    /// chamfer's are ([module docs](self)); else they touch, as a fillet's
+    /// do.
     #[must_use]
     pub fn crosses(&self) -> bool {
         match self.form {
@@ -109,8 +116,8 @@ impl<T: Decide> DescribedContact<T> {
     /// support's material side (a cusp), and void otherwise (a slit).
     ///
     /// The faces part at second order. Square to the row their relative
-    /// curvature is at least `1/r − 1/ρ`, with `r` the ball's radius and
-    /// `ρ` the least radius at which the support bends toward the ball:
+    /// curvature is at least `1/r − b`, with `r` the ball's radius and `b`
+    /// the most that the support bends toward the ball ([`Toward`]):
     /// the ball's own circle bends at `1/r` and leaves the row at some
     /// angle, whose sine only raises the quotient. Where that bound decides
     /// positive the bend is determinate over the whole edge. Where it does
@@ -139,7 +146,7 @@ impl<T: Decide> DescribedContact<T> {
             return WedgeVerdict::Mixed(mixed);
         }
         let support = faces[self.support];
-        let parts = self.parts(support.surface, stations, reach, band);
+        let parts = self.parts(support.surface, walk, stations, reach, band);
         let aligned = matches!(pairings.first(), Some((_, MaterialPairing::Aligned)));
         let seam = |bend| WedgeVerdict::Seam { bend, margin: None };
         match parts {
@@ -178,14 +185,11 @@ impl<T: Decide> DescribedContact<T> {
     fn parts(
         &self,
         support: &Surface<T>,
+        walk: &WedgeWalk<'_, T>,
         stations: &[StationRead<'_, T>],
         reach: crate::ReachBounds<'_, T>,
         band: Band,
     ) -> Result<Option<MarginDiag>, Indeterminate> {
-        let toward = match self.side {
-            NormalSide::Along => SurfaceSide::Outer,
-            NormalSide::Against => SurfaceSide::Inner,
-        };
         let arm = stations
             .iter()
             .map(|&(_, station, [f1, f2])| {
@@ -198,10 +202,81 @@ impl<T: Decide> DescribedContact<T> {
         else {
             return Ok(None);
         };
-        // The same at every point of a support that is served.
-        let radius = min_radius_of_curvature_toward(support, station.point(), toward);
-        let bend = T::one() / self.length - T::one() / radius;
+        let Some(toward) = Toward::along(support, self.side, walk.course(), station.point()) else {
+            return Ok(None);
+        };
+        let arm = toward.within.map_or(arm, |within| arm.folded(within));
+        let bend = T::one() / self.length - toward.bend;
         let decided = crate::dihedral::tube_separation(bend, T::zero(), arm, band)?;
         Ok((decided.sign == Sign::Positive).then_some(decided.margin))
     }
 }
+
+/// **How sharply a served support bends toward a ball on `side` of it,
+/// anywhere on an edge.**
+///
+/// It is the same all over each kind but two, and any point of the edge
+/// says it. On those two it turns on the distance `ρ` from the axis:
+///
+/// - inside a cone it is `cos α/ρ`, and outside none;
+/// - outside a ring of radii `R` and `r` it is `(R − ρ)/(ρr)` where the
+///   ring faces its hole, `ρ < R`, and none elsewhere. Inside it is the
+///   tube's, `1/r`.
+///
+/// Both fall as `ρ` grows, so the least `ρ` on the edge says them. That is
+/// bounded from below over the edge, off a spline over the whole of the
+/// curve that it is a piece of ([`crate::contact::parallel_radii_along`]),
+/// and a ring's is never under `R − r`.
+struct Toward<T: Real> {
+    /// The most that it bends, in radians per metre.
+    bend: T,
+    /// The longest lever that the bend is decided at, where it turns on
+    /// `ρ`. The contact is within ε of the edge, and so is its own `ρ`: at
+    /// a lever `l` that moves the margin `bend·l²/2` by `ε·l²/2` times the
+    /// slope of the bend in `ρ`, `cos α/ρ²` and `R/(ρ²r)`, which is under ε
+    /// for `l` no longer than `ρ`, or than `ρ√(r/R)`.
+    within: Option<Lever<T>>,
+}
+
+impl<T: Decide> Toward<T> {
+    /// Along `carrier` over `span`, `p` a point of it. `None` inside a cone
+    /// along a carrier whose distance from the axis has no bound.
+    fn along(
+        support: &Surface<T>,
+        side: NormalSide,
+        (carrier, span): (&geom::Curve3<T>, (T, T)),
+        p: Point3<T>,
+    ) -> Option<Self> {
+        let toward = match side {
+            NormalSide::Along => SurfaceSide::Outer,
+            NormalSide::Against => SurfaceSide::Inner,
+        };
+        Some(match (support, side) {
+            (Surface::Cone(cone), NormalSide::Against) => {
+                let (off, _) = crate::curvature_arm::arms_along(support, carrier, span)?;
+                Self {
+                    bend: cone.slope().cos() / off.length(),
+                    within: Some(off),
+                }
+            }
+            (Surface::Torus { frame, ring }, NormalSide::Along) => {
+                let (major, minor) = (ring.major_radius(), ring.minor_radius());
+                let hole = major - minor;
+                let axis = (frame.origin(), frame.axis());
+                let off = crate::contact::parallel_radii_along(axis, carrier, span)
+                    .map_or(hole, |(least, _)| least.max(hole));
+                Self {
+                    bend: ((major - off) / (off * minor)).max(T::zero()),
+                    within: Some(crate::curvature_arm::round_a_ring(ring, off)),
+                }
+            }
+            _ => Self {
+                bend: T::one() / min_radius_of_curvature_toward(support, p, toward),
+                within: None,
+            },
+        })
+    }
+}
+
+#[cfg(test)]
+mod rows;

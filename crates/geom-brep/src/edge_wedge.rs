@@ -480,13 +480,18 @@ impl<'a, T: Decide> WedgeWalk<'a, T> {
 
     /// **The walk of an edge whose contact its band's description states**
     /// ([`crate::DescribedContact`], read of this walk's two faces, plus's
-    /// first): the class is the description's, over the whole edge, and
-    /// what it demands stored is the band's row. The stations of a chamfer
-    /// still read its turn and refute a crossing they do not see; those of
-    /// a fillet read only which way the faces stand.
+    /// first): what it demands stored is the band's row. A fillet's class
+    /// is the description's, over the whole edge, and its stations read
+    /// only which way the faces stand. A chamfer's crease is proved over
+    /// the edge as any other is, and stations that read a touch refute it.
     #[must_use]
     pub fn described_by(self, described: Option<crate::DescribedContact<T>>) -> Self {
         Self { described, ..self }
+    }
+
+    /// The carrier the walk goes along, and the span of it.
+    pub(crate) fn course(&self) -> (&'a geom::Curve3<T>, (T, T)) {
+        (self.carrier, self.span)
     }
 
     /// The walk's faces, plus's first.
@@ -1116,15 +1121,10 @@ impl<T: Decide> WedgeWalk<'_, T> {
             WedgeVerdict::Seam { .. } | WedgeVerdict::End { .. } => true,
             verdict => return verdict,
         };
-        // A crossing the band's description states needs no proof over the
-        // spans: the stations of one sign give its turn, and stations that
-        // read a tangency refute it.
-        if self.described.is_some() {
-            return if tangency {
-                WedgeVerdict::Mixed(MixedStations::Contrary { crossing: true })
-            } else {
-                verdict
-            };
+        // Stations that read a tangency refute the crossing that the band's
+        // description states of a chamfer, and no proof is asked of them.
+        if self.described.is_some() && tangency {
+            return WedgeVerdict::Mixed(MixedStations::Contrary { crossing: true });
         }
         match self
             .contact_class(tangency, stations, reach, band)
