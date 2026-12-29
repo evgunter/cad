@@ -11,8 +11,8 @@ cost: M
 A degree-1 loft of two squares, half-width 1 at z = 0 and 1.5 at z = 2, the
 second turned 20° from the first. A block runs along x from -1 to 3, z from
 0.5 to 1.5, y from 0 to a slanted side that holds the loft's first corner
-edge. Measured at `c9f14eeb245`, where
-`slit::chart_beside` reads spline carriers, at eps 1e-9, 1.37e-12 and 1e-6.
+edge. Measured at `c9f14eeb245`, where `slit::chart_beside` reads spline
+carriers, at eps 1e-9, 1.37e-12 and 1e-6.
 
 | The foot turned by | The side and the walls at the edge | Loft first | Block first |
 | --- | --- | --- | --- |
@@ -26,8 +26,8 @@ At 0° and eps 1e-6 all six escalate `PierceCurvature`: the wall's bend reads
 zero among positive ones is a mixed row there.
 
 A wedge whose side holds the corner edge of a loft that does not turn builds
-in both orders. Every answer
-that comes back is at the volume an integral of the clipped section gives.
+in both orders. Every answer that comes back is at the volume that an integral
+of the clipped section gives.
 
 Pinned by the last three rows of
 `crates/sweep/tests/a_block_whose_side_holds_part_of_a_lofts_rim.rs`.
