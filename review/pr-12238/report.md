@@ -101,3 +101,49 @@ None of this blocks.
 - **Q8 (unsure).** One line of `rows_sharing`'s doc runs past the file's width: "the body of an index. A table's edges are named after …".
 
 Probes: `crates/editor-core/tests/review_12238.rs`, with the two scripts in `review/pr-12238/`. `RV_SCRIPT=<file> cargo test -p editor-core --test all rv_script -- --nocapture` prints each edge and where its name goes.
+
+---
+
+# Delta at `50361a3bb2a`
+
+(`e401c693806` since then edits one tracker row.) **APPROVE.** Both majors are mended.
+Read on a merge with main at `a299242cae`, PRs 12267, 12287 and 12306.
+
+| finding | now |
+|---|---|
+| 1, silent moves of an earlier operation's seam or set | the four cases of `silent.txt` all refuse, in both orders of the members, and offer every part |
+| 2, offers lost after a union | the cases of `offers.txt` offer every part, after a union as after a cut |
+| 3, the set rule's row | there; the author is still to run the planted fault |
+| 4, 5 | said in the body |
+| 6 | the reason given (a fast row may take 0.25 s) is enough |
+
+**600 dense recipes, 6 slides each**: 841,920 answers. 2,765
+edges that came to lie in parts refuse. All but 26 of these offer every part; the ten
+recipes with a part left out that I looked at (the first half of the run) hold, as the
+missing part, *another solid's* own edge or a wall of a new cut, which no name says is
+the same line. Turning the members round changes one recipe (1196), as on main. Saved and
+loaded, 75 of 75 read the same.
+
+## Findings
+
+1. **MINOR, demonstrated (sure). One silent move is left, where an earlier operation
+   divided a wall.** `divided-upstream.txt`: a plate 6 × 4 × 2, an L-shaped notch in its
+   top (`L 4 2` at 2.5, 0, 1), then a strip `y` in 0..1 cut off over x 2..6. Slide the
+   notch to x = 4.5. The edge `y = 1` of the top, x 3.5..6, is then in two, 2..4.5 and
+   5.5..6, between the same two planes, and the selection goes to 5.5..6 without a word.
+   *Cause, by reading:* `beside_the_same_walls` asks for a face of the *last* operation's
+   operands in common. The notch had cut the top in two, so the two parts have two faces of
+   the operand, though one face of the plate. It is the face half of the rule, which is not
+   built (`a-piece-of-a-face-that-is-divided-upstream-keeps-its-name-on-one-part`). The
+   README says without a reserve that the rule "is built for edges", and N3's *Not yet* on a
+   seam is taken out. Please keep a *Not yet* there: a seam along a wall that an earlier
+   operation divided. One recipe of 600 did it.
+2. **NOTE, demonstrated (sure).** An offer can stand in the list twice, and a set's refusal
+   lists the bare names of its edges too, which are on no edge there (`flush set alone`).
+   The second is main's `merge_offers`; the first comes of `offers.extend(merge_offers(..))`
+   after the new list, with no check for one that is in it.
+
+## Not run
+
+The new file's rows and the slow naming rows (the author runs them). The six pins, by
+reading only.

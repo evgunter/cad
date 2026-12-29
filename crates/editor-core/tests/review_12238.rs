@@ -613,6 +613,10 @@ fn one(seed: u64, w: &mut impl Write, edits: usize, full: bool) {
             rc.mems[m].at = spot(&mut g);
         }
         let doc1 = slide_to(prev.0.clone(), ids[m], rc.mems[m].at);
+        if std::env::var_os("RV_PRINT").is_some() {
+            let show = |x: &Mem| format!("{:?} @ {} {} {}", x.s, x.at[0], x.at[1], x.at[2]);
+            println!("STEP {k} mover {m} from {:?} | {} | {:?}", old.at, rc.mems.iter().map(show).collect::<Vec<_>>().join("; "), rc.ops);
+        }
         let ev1 = run(&doc1, &Default::default());
         if full {
             dump(w, k, &ev1);
@@ -735,7 +739,7 @@ fn walk(what: &str, mems: Vec<Mem>, ops: Vec<Op>, mover: usize, places: &[P3], k
                             .unwrap_or("?".into()),
                         Ok(Resolution::Failed(f)) => format!(
                             "refuses, offers {:?}",
-                            f.offers.iter().map(|n| e1.iter().find(|x| &x.name == n).map(|x| x.fp.clone())).collect::<Vec<_>>()
+                            f.offers.iter().map(|n| e1.iter().find(|x| &x.name == n).map(|x| x.fp.clone()).unwrap_or_else(|| format!("NOT AN EDGE HERE {:?} {}", n.kind, norm(&js(n))))).collect::<Vec<_>>()
                         ),
                         x => format!("{x:?}"),
                     };
