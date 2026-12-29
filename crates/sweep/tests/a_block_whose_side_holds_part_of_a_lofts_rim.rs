@@ -386,7 +386,10 @@ fn a_pocket_beside_the_rims_plane_is_flush_or_refuses() {
     let zero = geom_core::Band::linear(tol()).unwrap().zero();
     let beside = |zeros: f64| block((0.0, 1.0 + zeros * zero), (-0.5, 0.5), (1.5, 3.0));
     for zeros in [0.5, -0.5] {
-        all_build(&format!("{zeros} zeros off"), &loft, &beside(zeros), 0.5);
+        // The loft is wider than the pocket below the rim, so they share the
+        // pocket's own width, up to the square of what it stands off.
+        let shared = 0.5 * (1.0 + zeros * zero);
+        all_build(&format!("{zeros} zeros off"), &loft, &beside(zeros), shared);
     }
     for zeros in [0.99, 1.5, 5.0, -0.99, -1.5, -5.0] {
         let block = beside(zeros);

@@ -545,7 +545,7 @@ failure-output = "immediate-final"
 #  1.1 s  sweep::all a_block_whose_side_holds_part_of_a_lofts_rim::a_pocket_past_the_barrels_middle (dev, opt 1, ε 1e-9)
 #  3.6 s  sweep::all a_block_whose_side_holds_part_of_a_lofts_rim::a_notch_in_the_wide_end_of_a_frustum (dev, opt 1, ε 1e-9)
 #  1.6 s  sweep::all a_block_whose_side_holds_part_of_a_lofts_rim::a_pocket_that_ends_at_the_rims_corner (dev, opt 1, ε 1e-9)
-#  TIME s  sweep::all a_block_whose_side_holds_part_of_a_lofts_rim::a_pocket_beside_the_rims_plane_is_flush_or_refuses (dev, opt 1, ε 1e-9)
+#  3.7 s  sweep::all a_block_whose_side_holds_part_of_a_lofts_rim::a_pocket_beside_the_rims_plane_is_flush_or_refuses (dev, opt 1, ε 1e-9)
 #  12.8 s  sweep::all edges_that_run_together_keep_their_sheets_apart::an_oblique_cone_through_its_holes_wall_is_not_shown_apart (dev)
 #  11.0 s  sweep::all edges_that_run_together_keep_their_sheets_apart::a_cone_with_room_in_its_hole_is_shown_apart (dev)
 #  1.5 s  sweep::all edges_that_run_together_keep_their_sheets_apart::material_overlapping_beside_one_of_two_runs_is_found (dev)
