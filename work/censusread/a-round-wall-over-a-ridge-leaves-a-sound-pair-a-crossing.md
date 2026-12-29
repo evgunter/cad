@@ -11,20 +11,22 @@ refs: [a-point-read-from-some-of-its-faces-can-be-called-a-crossing]
 
 ## Finding
 
-A block has a round trough of radius 1 along its top, and a tunnel under it whose
-ridge touches the trough's bottom from below at one point. It is one solid at rest.
+A block has a round trough of radius 1 along its top, and a void under it whose
+ridge touches the trough's bottom from below at one point. It is one solid at rest,
+with that touch on record. It is built by hand: cutting such a tunnel through is
+refused, since the ridge touches a round face (`CurvedPierceUnsupported`).
 Two tools share nothing with it, and each is refused as `TouchInterference`, in
 both orders:
 
 - **a wedge standing in the trough**, its edge along the trough's bottom. It
   crosses the ridge there (`TouchSite::EdgeCross`), and the ridge's own two faces
   hold the trough;
-- **a bar in the tunnel**, its ridge along the tunnel's. It touches the trough's
+- **a bar in the void**, its ridge along the void's. It touches the trough's
   round face inside both (`TouchSite::EdgeAtFace`), and that face alone holds the
-  tunnel.
+  void.
 
-Pinned by `a_round_trough_over_a_tunnel_keeps_its_crossing`
-(`crates/sweep/tests/a_round_trough_over_a_tunnel_keeps_its_crossing.rs`).
+Pinned by `a_round_trough_over_a_void_keeps_its_crossing`
+(`crates/sweep/tests/a_round_trough_over_a_void_keeps_its_crossing.rs`).
 
 ## Where
 
@@ -43,4 +45,4 @@ with its order-by-order reading where the first order ties.
 ## Why P2
 
 The refusal is loud, and it takes a solid that touches itself at a round wall's
-point with a second solid's edge through it. Nobody is known to need it.
+point with a second solid's edge through it. No operation builds one.

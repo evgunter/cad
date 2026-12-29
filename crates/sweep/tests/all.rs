@@ -411,8 +411,8 @@ mod a_round_drill_crosses_a_leaned_post;
 mod a_round_edge_clear_of_a_leaned_wall_combines;
 #[path = "a_round_ellipse_sweeps_as_a_circle.rs"]
 mod a_round_ellipse_sweeps_as_a_circle;
-#[path = "a_round_trough_over_a_tunnel_keeps_its_crossing.rs"]
-mod a_round_trough_over_a_tunnel_keeps_its_crossing;
+#[path = "a_round_trough_over_a_void_keeps_its_crossing.rs"]
+mod a_round_trough_over_a_void_keeps_its_crossing;
 #[path = "a_round_wall_clear_of_a_leaned_one_combines.rs"]
 mod a_round_wall_clear_of_a_leaned_one_combines;
 #[path = "a_ruled_edge_in_another_solids_face.rs"]
