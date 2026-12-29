@@ -1139,3 +1139,6 @@ fn a_rod_against_the_wall_at_a_chamfers_edge_is_in_it() {
     let wrong = [rod("a thin rod", 0.6), rod("a thick one", 0.8)].concat();
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
+
+#[path = "review_c/probe.rs"]
+mod probe;

@@ -1,0 +1,120 @@
+one1-0-wallx | ci | slab 1 1.2 1.1 1.9 0.4 1.3 ; ell | 0.2 edge 1 1 0 1 1 1
+one1-1-slope | c | ell ; prism 3 1.05 1.15 1.15 1.05 1 1.95 0.4 0.6 | 0.2 edge 1 1 0 1 1 1
+one1-2-wallx | c | ell ; slab 1 1.05 2 2.3 -0.3 0.4 | 0.2 edge 1 1 0 1 1 1
+one1-3-wallx | c | slab .4 .6 .4 .6 -.5 0 ; slab 1 1.25 1.9 2.3 0.4 0.5 ; ell | 0.5 edge 1 1 0 1 1 1
+one1-4-wallx | c | ell ; slab 1 1.9 1.15 2 0.3 0.7 | 0.3 edge 1 1 0 1 1 1
+one1-5-tri | c | ell ; slab .4 .6 .4 .6 -.5 0 ; prism 3 1 1.95 1.3 1.2 1.3 1.95 0.2 0.4 | 0.2 edge 1 1 0 1 1 1
+one1-6-wallx | c | ell ; slab 1 1.9 1.5 1.9 0.5 1 ; slab .4 .6 .4 .6 -.5 0 | 0.5 edge 1 1 0 1 1 1
+one1-7-slope | c | ell ; prism 3 1.05 1.15 1.15 1.05 1.3 1.2 -0.3 0.4 ; slab .4 .6 .4 .6 -.5 0 | 0.2 edge 1 1 0 1 1 1
+one1-8-both | ci | slab 1 1.25 1 1.25 0.4 0.6 ; ell | 0.5 edge 1 1 0 1 1 1
+one1-9-tri | c | prism 3 1 1.15 1.3 1.15 1.95 1.45 -0.3 0.4 ; ell | 0.3 edge 1 1 0 1 1 1
+one1-10-top | c | slab 0.3 1.75 1.5 1.9 1 1.5 ; ell | 0.5 edge 1 1 0 1 1 1
+one1-11-triwall | c | prism 3 1 1.75 1 1.25 1.5 1.75 -0.3 1 ; slab .4 .6 .4 .6 -.5 0 ; ell | 0.5 edge 1 1 0 1 1 1
+one1-12-top | c | ell ; slab 0.3 0.5 0.3 0.5 1 1.5 | 0.2 edge 1 1 0 1 1 1
+one1-13-top | c | slab .4 .6 .4 .6 -.5 0 ; slab 0.5 0.8 1.1 1.2 1 1.5 ; ell | 0.2 edge 1 1 0 1 1 1
+one1-14-both | c | ell ; slab 1 1.5 1 1.75 0.5 1.3 | 0.5 edge 1 1 0 1 1 1
+one1-15-wallx | c | slab .4 .6 .4 .6 -.5 0 ; slab 1 1.2 1.3 1.9 1 1.3 ; ell | 0.2 edge 1 1 0 1 1 1
+one1-16-top | ci | slab 1.75 2.3 0.3 1 1 1.5 ; slab .4 .6 .4 .6 -.5 0 ; ell | 0.5 edge 1 1 0 1 1 1
+one1-17-both | c | ell ; slab 1 1.9 1 2.3 0.6 1 | 0.5 edge 1 1 0 1 1 1
+one1-18-wallx | c | slab 1 1.9 2 2.3 0.8 1.3 ; ell | 0.2 edge 1 1 0 1 1 1
+one1-19-top | c | slab .4 .6 .4 .6 -.5 0 ; slab 0.5 1 0.3 1.25 1 1.5 ; ell | 0.5 edge 1 1 0 1 1 1
+one1-20-both | c | slab 1 1.9 1 1.3 -0.3 0.6 ; ell | 0.3 edge 1 1 0 1 1 1
+one1-21-top | c | slab .4 .6 .4 .6 -.5 0 ; slab 1.9 2.3 0.5 2 1 1.5 ; ell | 0.5 edge 1 1 0 1 1 1
+one1-22-top | c | ell ; slab 1.3 2.3 1 2.3 1 1.5 | 0.2 edge 1 1 0 1 1 1
+one1-23-slope | c | prism 3 1.15 1 1.15 1.15 1.0 1.3 0.7 1 ; ell | 0.3 edge 1 1 0 1 1 1
+one1-24-triwall | ci | ell ; prism 3 1 1.15 1 1 1.3 1.45 0.7 1 | 0.3 edge 1 1 0 1 1 1
+one1-25-top | c | slab 0.3 0.5 0.5 0.5 1 1.5 ; ell ; slab .4 .6 .4 .6 -.5 0 | 0.5 edge 1 1 0 1 1 1
+one1-26-tri | c | prism 3 1.95 1.3 1.075 1.45 1 1.15 0.3 0.6 ; ell | 0.3 edge 1 1 0 1 1 1
+one1-27-wallx | c | slab .4 .6 .4 .6 -.5 0 ; slab 1 1.9 1.15 1.9 0.3 1 ; ell | 0.3 edge 1 1 0 1 1 1
+one1-28-top | c | slab 0.5 2.3 1.1 1.2 1 1.5 ; ell | 0.2 edge 1 1 0 1 1 1
+one1-29-top | c | slab 0.3 0.5 0.3 1.15 1 1.5 ; ell | 0.3 edge 1 1 0 1 1 1
+one1-30-triwall | c | prism 3 1.3 1.2 1 1.05 1 1 -0.3 0.2 ; ell | 0.2 edge 1 1 0 1 1 1
+one1-31-wallx | c | ell ; slab .4 .6 .4 .6 -.5 0 ; slab 1 1.9 1.9 2 0.6 1.3 | 0.2 edge 1 1 0 1 1 1
+one1-32-top | ci | ell ; slab 0.3 1.2 0.3 2.3 1 1.5 | 0.2 edge 1 1 0 1 1 1
+one1-33-tri | c | prism 3 1 1 1.25 1.5 1 1.5 0.5 0.6 ; ell | 0.5 edge 1 1 0 1 1 1
+one1-34-top | c | slab 2 2.3 1.3 1.9 1 1.5 ; ell ; slab .4 .6 .4 .6 -.5 0 | 0.3 edge 1 1 0 1 1 1
+one1-35-top | c | slab .4 .6 .4 .6 -.5 0 ; ell ; slab 1 1.3 0.5 1.15 1 1.5 | 0.3 edge 1 1 0 1 1 1
+one1-36-tri | c | ell ; prism 3 1 1.5 1.25 1 1.25 1.125 0.5 1 | 0.5 edge 1 1 0 1 1 1
+one1-37-tri | c | slab .4 .6 .4 .6 -.5 0 ; prism 3 1.3 1 1.3 1.3 1 1.3 0 0.4 ; ell | 0.2 edge 1 1 0 1 1 1
+one1-38-top | c | ell ; slab 0.5 2 0.3 0.5 1 1.5 | 0.2 edge 1 1 0 1 1 1
+one1-39-slope | c | prism 3 1.15 1 1.3 1.0 1.15 1.15 0 0.3 ; ell | 0.3 edge 1 1 0 1 1 1
+one1-40-top | ci | slab 0.5 2 1.15 2.3 1 1.5 ; slab .4 .6 .4 .6 -.5 0 ; ell | 0.3 edge 1 1 0 1 1 1
+one1-41-wallx | c | slab 1 1.5 2 2.3 0 0.4 ; ell ; slab .4 .6 .4 .6 -.5 0 | 0.5 edge 1 1 0 1 1 1
+one1-42-top | c | ell ; slab 0.5 1.1 1.3 1.9 1 1.5 | 0.2 edge 1 1 0 1 1 1
+one1-43-slope | c | ell ; prism 3 1.0 1.5 1.5 1.0 1.25 1.5 0.6 1 ; slab .4 .6 .4 .6 -.5 0 | 0.5 edge 1 1 0 1 1 1
+one1-44-both | c | slab 1 1.25 1 1.75 0.6 1 ; ell | 0.5 edge 1 1 0 1 1 1
+one1-45-slope | c | ell ; prism 3 1.05 1.15 1.2 1.0 1.3 1.95 0 0.4 | 0.2 edge 1 1 0 1 1 1
+one1-46-triwall | c | ell ; prism 3 1.95 1.1 1 1.95 1 1.3 -0.3 0.4 | 0.2 edge 1 1 0 1 1 1
+one1-47-top | c | ell ; slab 1.1 2.3 1.1 2 1 1.5 | 0.2 edge 1 1 0 1 1 1
+one1-48-wallx | ci | slab .4 .6 .4 .6 -.5 0 ; ell ; slab 1 1.05 2 2.3 0 1 | 0.5 edge 1 1 0 1 1 1
+one1-49-wallx | c | slab 1 1.9 1.9 2.3 0.4 0.5 ; ell | 0.5 edge 1 1 0 1 1 1
+one1-50-wallx | c | slab 1 1.05 1.25 1.75 0.5 0.6 ; ell | 0.5 edge 1 1 0 1 1 1
+one1-51-wallx | c | ell ; slab .4 .6 .4 .6 -.5 0 ; slab 1 1.9 1.5 1.9 0.4 1 | 0.5 edge 1 1 0 1 1 1
+one1-52-slope | c | prism 3 1.0 1.2 1.2 1.0 1.3 1.2 0.2 0.6 ; ell ; slab .4 .6 .4 .6 -.5 0 | 0.2 edge 1 1 0 1 1 1
+one1-53-slope | c | slab .4 .6 .4 .6 -.5 0 ; prism 3 1.05 1.15 1.1 1.1 1.3 1.05 0.2 1.3 ; ell | 0.2 edge 1 1 0 1 1 1
+one1-54-top | c | slab 0.7 1.9 1.3 2 1 1.5 ; ell | 0.3 edge 1 1 0 1 1 1
+one1-55-triwall | c | ell ; prism 3 1.95 1.95 1 1.1 1 1 -0.3 0.2 | 0.2 edge 1 1 0 1 1 1
+one1-56-tri | ci | ell ; prism 3 1 1.15 1 1 1.3 1.95 0.3 1.3 | 0.3 edge 1 1 0 1 1 1
+one1-57-slope | c | ell ; prism 3 1.0 1.3 1.225 1.075 1.075 1.45 0.4 1.3 | 0.3 edge 1 1 0 1 1 1
+one1-58-top | c | slab 0.5 1.9 2 2.3 1 1.5 ; ell ; slab .4 .6 .4 .6 -.5 0 | 0.5 edge 1 1 0 1 1 1
+one1-59-triwall | c | prism 3 1 1.5 1 1.25 1.75 1.75 0 0.4 ; ell | 0.5 edge 1 1 0 1 1 1
+one1-60-top | c | slab 0.3 1.75 0.5 1.75 1 1.5 ; ell | 0.5 edge 1 1 0 1 1 1
+one1-61-wallx | c | ell ; slab 1 1.2 1.3 1.9 0 0.6 | 0.2 edge 1 1 0 1 1 1
+one1-62-both | c | slab 1 1.9 1 1.45 0 0.7 ; ell | 0.3 edge 1 1 0 1 1 1
+one1-63-wallx | c | ell ; slab 1 1.9 1.15 1.3 0.3 0.7 ; slab .4 .6 .4 .6 -.5 0 | 0.3 edge 1 1 0 1 1 1
+one1-64-top | ci | ell ; slab 1 2 1 2.3 1 1.5 | 0.5 edge 1 1 0 1 1 1
+one1-65-wallx | c | ell ; slab 1 1.2 1.9 2 -0.3 0 ; slab .4 .6 .4 .6 -.5 0 | 0.2 edge 1 1 0 1 1 1
+one1-66-top | c | ell ; slab 1.45 2 0.7 1.45 1 1.5 | 0.3 edge 1 1 0 1 1 1
+one1-67-tri | c | ell ; prism 3 1.95 1.125 1.25 1.75 1 1.125 -0.3 1 | 0.5 edge 1 1 0 1 1 1
+one1-68-triwall | c | ell ; prism 3 1 1.15 1 1 1.95 1.95 0.3 1 | 0.3 edge 1 1 0 1 1 1
+one1-69-both | c | ell ; slab 1 1.5 1 1.5 0.5 1 ; slab .4 .6 .4 .6 -.5 0 | 0.5 edge 1 1 0 1 1 1
+one1-70-top | c | ell ; slab 1 1.45 0.5 1 1 1.5 | 0.3 edge 1 1 0 1 1 1
+one1-71-wallx | c | slab 1 1.1 1.3 1.9 -0.3 1.3 ; ell | 0.2 edge 1 1 0 1 1 1
+one1-72-wallx | ci | ell ; slab 1 1.1 1.1 2.3 0.8 1.3 | 0.2 edge 1 1 0 1 1 1
+one1-73-top | c | ell ; slab 0.5 0.7 0.5 1 1 1.5 | 0.3 edge 1 1 0 1 1 1
+one1-74-triwall | c | ell ; prism 3 1.3 1.45 1 1.15 1 1.075 0 1 | 0.3 edge 1 1 0 1 1 1
+one1-75-slope | c | ell ; prism 3 1 1 1.225 1.075 1.0 1.3 0.4 0.7 | 0.3 edge 1 1 0 1 1 1
+one1-76-triwall | c | ell ; prism 3 1 1.95 1 1 1.3 1.2 0 0.6 ; slab .4 .6 .4 .6 -.5 0 | 0.2 edge 1 1 0 1 1 1
+one1-77-wallx | c | ell ; slab 1 1.05 1.2 2 -0.3 0.2 | 0.2 edge 1 1 0 1 1 1
+one1-78-top | c | slab 0.3 1.9 0.8 1.1 1 1.5 ; ell | 0.2 edge 1 1 0 1 1 1
+one1-79-slope | c | prism 3 1.125 1.25 1.5 1.0 1.125 1.375 -0.3 0.5 ; ell | 0.5 edge 1 1 0 1 1 1
+one1-80-triwall | ci | prism 3 1.95 1.75 1 1.25 1 1 0 0.5 ; slab .4 .6 .4 .6 -.5 0 ; ell | 0.5 edge 1 1 0 1 1 1
+one1-81-top | c | ell ; slab 0.3 1.3 0.3 0.5 1 1.5 | 0.2 edge 1 1 0 1 1 1
+one1-82-tri | c | ell ; slab .4 .6 .4 .6 -.5 0 ; prism 3 1 1.25 1 1.125 1.75 1 0.5 1.3 | 0.5 edge 1 1 0 1 1 1
+one1-83-top | c | ell ; slab 0.5 1.1 0.5 1.2 1 1.5 | 0.2 edge 1 1 0 1 1 1
+one1-84-top | c | ell ; slab 0.8 1.2 1.1 1.3 1 1.5 | 0.2 edge 1 1 0 1 1 1
+one1-85-triwall | c | prism 3 1 1.3 1 1.05 1.1 1.1 0.6 1 ; ell | 0.2 edge 1 1 0 1 1 1
+one1-86-slope | c | prism 3 1.25 1.25 1.375 1.125 1.25 1.5 0 0.4 ; ell | 0.5 edge 1 1 0 1 1 1
+one1-87-top | c | ell ; slab 1.2 2 1.1 1.3 1 1.5 | 0.2 edge 1 1 0 1 1 1
+one1-88-wallx | ci | slab 1 1.05 1.3 1.45 0.7 1 ; ell | 0.3 edge 1 1 0 1 1 1
+one1-89-top | c | slab 1.9 2.3 1.3 1.45 1 1.5 ; ell | 0.3 edge 1 1 0 1 1 1
+one1-90-wallx | c | ell ; slab 1 1.25 1.25 2 0.6 1.3 | 0.5 edge 1 1 0 1 1 1
+one1-91-tri | c | prism 3 1.05 1 1.3 1.3 1 1.1 0.2 1.3 ; ell | 0.2 edge 1 1 0 1 1 1
+one1-92-both | c | slab 1 1.9 1 1.1 0 0.6 ; ell | 0.2 edge 1 1 0 1 1 1
+one1-93-top | c | slab 0.5 2 0.5 2.3 1 1.5 ; ell | 0.2 edge 1 1 0 1 1 1
+one1-94-both | c | slab 1 1.9 1 1.75 0.5 1.3 ; ell | 0.5 edge 1 1 0 1 1 1
+one1-95-slope | c | ell ; prism 3 1.0 1.2 1.15 1.05 1.1 1.3 0 1 | 0.2 edge 1 1 0 1 1 1
+one1-96-top | ci | slab 0.3 2 1.45 2 1 1.5 ; ell | 0.3 edge 1 1 0 1 1 1
+one1-97-triwall | c | ell ; slab .4 .6 .4 .6 -.5 0 ; prism 3 1 1.15 1 1 1.075 1.15 -0.3 0.6 | 0.3 edge 1 1 0 1 1 1
+one1-98-top | c | ell ; slab 1.75 2 2 2.3 1 1.5 | 0.5 edge 1 1 0 1 1 1
+one1-99-top | c | slab 0.7 2 0.7 1.9 1 1.5 ; ell | 0.3 edge 1 1 0 1 1 1
+one1-100-wallx | c | ell ; slab 1 1.9 2 2.3 -0.3 0.3 | 0.3 edge 1 1 0 1 1 1
+one1-101-wallx | c | ell ; slab 1 1.05 1.25 2.3 0.5 1 | 0.5 edge 1 1 0 1 1 1
+one1-102-slope | c | ell ; prism 3 1.0 1.5 1.375 1.125 1.5 1.25 -0.3 0.5 | 0.5 edge 1 1 0 1 1 1
+one1-103-both | c | ell ; slab 1 1.3 1 2 0.6 0.7 | 0.3 edge 1 1 0 1 1 1
+one1-104-tri | ci | prism 3 1 1.075 1.95 1.3 1.3 1.95 -0.3 1 ; slab .4 .6 .4 .6 -.5 0 ; ell | 0.3 edge 1 1 0 1 1 1
+one1-105-wallx | c | ell ; slab 1 1.05 1.2 1.3 1 1.3 | 0.2 edge 1 1 0 1 1 1
+one1-106-both | c | ell ; slab .4 .6 .4 .6 -.5 0 ; slab 1 1.05 1 2 -0.3 0.6 | 0.5 edge 1 1 0 1 1 1
+one1-107-wallx | c | slab .4 .6 .4 .6 -.5 0 ; ell ; slab 1 1.9 1.1 2.3 0.6 0.8 | 0.2 edge 1 1 0 1 1 1
+one1-108-wallx | c | ell ; slab 1 1.9 1.1 1.9 0.6 0.8 | 0.2 edge 1 1 0 1 1 1
+one1-109-slope | c | ell ; prism 3 1.0 1.2 1.2 1.0 1.95 1.05 0.4 0.6 | 0.2 edge 1 1 0 1 1 1
+one1-110-top | c | ell ; slab 1.3 2.3 0.5 1.9 1 1.5 ; slab .4 .6 .4 .6 -.5 0 | 0.3 edge 1 1 0 1 1 1
+one1-111-top | c | slab 0.3 2 1.25 1.9 1 1.5 ; ell | 0.5 edge 1 1 0 1 1 1
+one1-112-top | ci | slab .4 .6 .4 .6 -.5 0 ; slab 1 1.1 0.8 1.3 1 1.5 ; ell | 0.2 edge 1 1 0 1 1 1
+one1-113-wallx | c | ell ; slab 1 1.25 1.75 1.9 0.4 0.6 | 0.5 edge 1 1 0 1 1 1
+one1-114-top | c | slab 1.3 1.9 1.9 2.3 1 1.5 ; slab .4 .6 .4 .6 -.5 0 ; ell | 0.3 edge 1 1 0 1 1 1
+one1-115-slope | c | prism 3 1.125 1.375 1.25 1.25 1.5 1.5 0 0.5 ; ell | 0.5 edge 1 1 0 1 1 1
+one1-116-wallx | c | ell ; slab 1 1.1 1.1 2.3 0.4 0.6 ; slab .4 .6 .4 .6 -.5 0 | 0.2 edge 1 1 0 1 1 1
+one1-117-tri | c | ell ; prism 3 1.075 1 1.15 1.45 1 1 0.3 0.4 | 0.3 edge 1 1 0 1 1 1
+one1-118-triwall | c | prism 3 1.075 1 1 1.15 1 1 0.6 1 ; ell ; slab .4 .6 .4 .6 -.5 0 | 0.3 edge 1 1 0 1 1 1
+one1-119-wallx | c | slab 1 1.05 1.15 2.3 0.3 0.6 ; ell ; slab .4 .6 .4 .6 -.5 0 | 0.3 edge 1 1 0 1 1 1

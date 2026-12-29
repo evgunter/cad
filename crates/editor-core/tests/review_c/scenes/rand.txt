@@ -1,0 +1,200 @@
+rr0 | cr | slab 0 1 0 1 0 1 ; slab 0.7 1.5 0.5 1.2 1 1.4 | 0.3 edge 1 0 1 1 1 1 , edge 0 1 1 1 1 1 , edge 1 1 0 1 1 1
+rr1 | cr | slab 0 1 0 1 0 1 ; slab 0.5 1.5 0.9 1.5 1 1.4 | 0.3 edge 1 0 1 1 1 1 , edge 0 1 1 1 1 1
+rr2 | cr | slab 0 1 0 1 0 1 ; slab 1.2 1.5 0.8 1.2 1 1.4 | 0.3 edge 1 0 1 1 1 1 , edge 0 1 1 1 1 1
+rr3 | cr | slab 0 1 0 1 0 1 ; slab 0.9 1 0.3 0.9 1 1.4 | 0.3 edge 1 0 1 1 1 1 , edge 0 1 1 1 1 1 , edge 1 1 0 1 1 1
+rr4 | cr | slab 0 1 0 1 0 1 ; slab 0.5 0.7 0.8 1.2 1 1.4 | 0.3 edge 1 0 1 1 1 1
+rr5 | cr | slab 0 1 0 1 0 1 ; slab 0.3 0.7 0.1 1.2 1 1.4 | 0.3 edge 1 0 1 1 1 1 , edge 0 1 1 1 1 1
+rr6 | cr | slab 0 1 0 1 0 1 ; slab 0.8 1.2 0.7 0.8 1 1.4 | 0.3 edge 1 0 1 1 1 1
+rr7 | cr | slab 0 1 0 1 0 1 ; slab 0.1 1 0.1 1.2 1 1.4 | 0.3 edge 1 0 1 1 1 1
+rr8 | cr | slab 0 1 0 1 0 1 ; slab 0.3 1 1 1.2 1 1.4 | 0.3 edge 1 0 1 1 1 1 , edge 0 1 1 1 1 1 , edge 1 1 0 1 1 1
+rr9 | cr | slab 0 1 0 1 0 1 ; slab 0.7 1 0.3 0.8 1 1.4 | 0.3 edge 1 0 1 1 1 1 , edge 0 1 1 1 1 1 , edge 1 1 0 1 1 1
+rr10 | cr | slab 0 1 0 1 0 1 ; slab 0.3 0.7 0.5 0.9 1 1.4 | 0.3 edge 1 0 1 1 1 1 , edge 0 1 1 1 1 1 , edge 1 1 0 1 1 1
+rr11 | cr | slab 0 1 0 1 0 1 ; slab 0.8 0.9 1.2 1.5 1 1.4 | 0.3 edge 1 0 1 1 1 1 , edge 0 1 1 1 1 1
+rr12 | cr | slab 0 1 0 1 0 1 ; slab 0.3 0.5 0.1 0.8 1 1.4 | 0.3 edge 1 0 1 1 1 1 , edge 0 1 1 1 1 1
+rr13 | cr | slab 0 1 0 1 0 1 ; slab 0.1 0.3 0.1 0.5 1 1.4 | 0.3 edge 1 0 1 1 1 1
+rr14 | cr | slab 0 1 0 1 0 1 ; slab 0.5 0.7 0.3 0.9 1 1.4 | 0.3 edge 1 0 1 1 1 1 , edge 0 1 1 1 1 1
+rr15 | cr | slab 0 1 0 1 0 1 ; slab 0.7 1.2 0.9 1.2 1 1.4 | 0.3 edge 1 0 1 1 1 1
+rr16 | cr | slab 0 1 0 1 0 1 ; slab 0.3 0.5 0.5 0.7 1 1.4 | 0.3 edge 1 0 1 1 1 1
+rr17 | cr | slab 0 1 0 1 0 1 ; slab 0.3 0.9 0.5 0.7 1 1.4 | 0.3 edge 1 0 1 1 1 1 , edge 0 1 1 1 1 1 , edge 1 1 0 1 1 1
+rr18 | cr | slab 0 1 0 1 0 1 ; slab 0.1 0.5 0.3 0.9 1 1.4 | 0.3 edge 1 0 1 1 1 1
+rr19 | cr | slab 0 1 0 1 0 1 ; slab 0.1 0.3 1 1.2 1 1.4 | 0.3 edge 1 0 1 1 1 1 , edge 0 1 1 1 1 1
+rr20 | cr | slab 0 1 0 1 0 1 ; slab 0.3 1.5 0.7 1.2 1 1.4 | 0.3 edge 1 0 1 1 1 1 , edge 0 1 1 1 1 1 , edge 1 1 0 1 1 1
+rr21 | cr | slab 0 1 0 1 0 1 ; slab 1 1.2 0.3 1 1 1.4 | 0.3 edge 1 0 1 1 1 1 , edge 0 1 1 1 1 1 , edge 1 1 0 1 1 1
+rr22 | cr | slab 0 1 0 1 0 1 ; slab 0.5 1 0.3 0.5 1 1.4 | 0.3 edge 1 0 1 1 1 1
+rr23 | cr | slab 0 1 0 1 0 1 ; slab 0.8 0.9 0.9 1.2 1 1.4 | 0.3 edge 1 0 1 1 1 1 , edge 0 1 1 1 1 1 , edge 1 1 0 1 1 1
+rr24 | cr | slab 0 1 0 1 0 1 ; slab 0.1 1.2 0.7 1 1 1.4 | 0.3 edge 1 0 1 1 1 1 , edge 0 1 1 1 1 1 , edge 1 1 0 1 1 1
+rr25 | cr | slab 0 1 0 1 0 1 ; slab 0.3 0.9 0.5 0.7 1 1.4 | 0.3 edge 1 0 1 1 1 1 , edge 0 1 1 1 1 1
+rr26 | cr | slab 0 1 0 1 0 1 ; slab 0.3 0.7 0.1 1.5 1 1.4 | 0.3 edge 1 0 1 1 1 1 , edge 0 1 1 1 1 1 , edge 1 1 0 1 1 1
+rr27 | cr | slab 0 1 0 1 0 1 ; slab 0.1 0.5 0.8 1.2 1 1.4 | 0.3 edge 1 0 1 1 1 1
+rr28 | cr | slab 0 1 0 1 0 1 ; slab 0.3 0.8 0.3 0.8 1 1.4 | 0.3 edge 1 0 1 1 1 1 , edge 0 1 1 1 1 1 , edge 1 1 0 1 1 1
+rr29 | cr | slab 0 1 0 1 0 1 ; slab 0.7 1.5 0.7 1 1 1.4 | 0.3 edge 1 0 1 1 1 1
+rc0 | cr | ell ; slab 1 1.1 0.2 1 1 1.3 | 0.3 edge 1 1 0 1 1 1
+rc1 | cr | ell ; slab 1.1 1.3 1 1.5 1 1.3 | 0.3 edge 1 1 0 1 1 1
+rc2 | cr | ell ; slab 0.7 1.1 1.1 1.5 1 1.3 | 0.3 edge 1 1 0 1 1 1
+rc3 | cr | ell ; slab 1 1.1 1.15 2 0 0.2 | 0.3 edge 1 1 0 1 1 1
+rc4 | cr | ell ; slab 1 1.1 1.15 2 0 1 | 0.3 edge 1 1 0 1 1 1
+rc5 | cr | ell ; slab 0.7 1.1 0.7 1 1 1.3 | 0.3 edge 1 1 0 1 1 1
+rc6 | cr | ell ; slab 1 1.1 1.4 1.7 0.8 1 | 0.3 edge 1 1 0 1 1 1
+rc7 | cr | ell ; slab 1 1.1 1.05 2 0.5 1 | 0.3 edge 1 1 0 1 1 1
+rc8 | cr | ell ; slab 1 1.3 1.05 1.15 0 1 | 0.3 edge 1 1 0 1 1 1
+rc9 | cr | ell ; slab 1 1.3 1.7 2 0.2 0.5 | 0.3 edge 1 1 0 1 1 1
+rc10 | cr | ell ; slab 1.1 1.5 1 1.3 1 1.3 | 0.3 edge 1 1 0 1 1 1
+rc11 | cr | ell ; slab 1 1.3 1.15 1.7 0.2 1 | 0.3 edge 1 1 0 1 1 1
+rc12 | cr | ell ; slab 0.2 1.5 1 1.5 1 1.3 | 0.3 edge 1 1 0 1 1 1
+rc13 | cr | ell ; slab 1 1.5 1.4 1.9 0.2 0.5 | 0.3 edge 1 1 0 1 1 1
+rc14 | cr | ell ; slab 1 1.5 1.4 2.2 0 0.8 | 0.3 edge 1 1 0 1 1 1
+rc15 | cr | ell ; slab 1 1.5 1.3 2 0 0.5 | 0.3 edge 1 1 0 1 1 1
+rc16 | cr | ell ; slab 0.2 1.5 1.1 1.5 1 1.3 | 0.3 edge 1 1 0 1 1 1
+rc17 | cr | ell ; slab 1.1 1.5 1.1 1.3 1 1.3 | 0.3 edge 1 1 0 1 1 1
+rc18 | cr | ell ; slab 1.3 1.5 0.2 1.3 1 1.3 | 0.3 edge 1 1 0 1 1 1
+rc19 | cr | ell ; slab 0.7 1.1 0.7 1.3 1 1.3 | 0.3 edge 1 1 0 1 1 1
+rc20 | cr | ell ; slab 0.2 1.1 0.7 1 1 1.3 | 0.3 edge 1 1 0 1 1 1
+rc21 | cr | ell ; slab 0.7 1.5 0.2 0.7 1 1.3 | 0.3 edge 1 1 0 1 1 1
+rc22 | cr | ell ; slab 1.3 1.5 0.2 1.5 1 1.3 | 0.3 edge 1 1 0 1 1 1
+rc23 | cr | ell ; slab 1 1.5 1.05 1.7 0.2 0.8 | 0.3 edge 1 1 0 1 1 1
+rc24 | cr | ell ; slab 1 1.1 1.05 2 0 0.8 | 0.3 edge 1 1 0 1 1 1
+rc25 | cr | ell ; slab 1 1.5 1.7 2 0.2 0.5 | 0.3 edge 1 1 0 1 1 1
+rc26 | cr | ell ; slab 0.2 0.7 0.2 1.3 1 1.3 | 0.3 edge 1 1 0 1 1 1
+rc27 | cr | ell ; slab 0.2 1.3 1 1.5 1 1.3 | 0.3 edge 1 1 0 1 1 1
+rc28 | cr | ell ; slab 0.7 1.3 1 1.3 1 1.3 | 0.3 edge 1 1 0 1 1 1
+rc29 | cr | ell ; slab 1 1.1 1.05 2 0 0.8 | 0.3 edge 1 1 0 1 1 1
+rt0 | cr | rod 0 0 .5 0 1 ; slab -0.21 0.05 -0.1 0.3 1 1.4 | 0.2 rim 0 0 1 .5
+rt1 | cr | rod 0 0 .5 0 1 ; slab -0.4 0.05 0.3 0.5 1 1.4 | 0.2 rim 0 0 1 .5
+rt2 | cr | rod 0 0 .5 0 1 ; slab -0.4 -0.3 0.2 0.3 1 1.4 | 0.2 rim 0 0 1 .5
+rt3 | cr | rod 0 0 .5 0 1 ; slab -0.6 0.2 0.3 0.35 1 1.4 | 0.2 rim 0 0 1 .5
+rt4 | cr | rod 0 0 .5 0 1 ; slab 0.3 0.35 -0.6 0.05 1 1.4 | 0.2 rim 0 0 1 .5
+rt5 | cr | rod 0 0 .5 0 1 ; slab -0.3 0.3 -0.3 0.35 1 1.4 | 0.2 rim 0 0 1 .5
+rt6 | cr | rod 0 0 .5 0 1 ; slab 0.2 0.35 -0.3 0.2 1 1.4 | 0.2 rim 0 0 1 .5
+rt7 | cr | rod 0 0 .5 0 1 ; slab -0.6 0.3 -0.4 0.7 1 1.4 | 0.2 rim 0 0 1 .5
+rt8 | cr | rod 0 0 .5 0 1 ; slab 0.05 0.5 0.3 0.35 1 1.4 | 0.2 rim 0 0 1 .5
+rt9 | cr | rod 0 0 .5 0 1 ; slab -0.6 0.7 -0.3 -0.21 1 1.4 | 0.2 rim 0 0 1 .5
+rt10 | cr | rod 0 0 .5 0 1 ; slab -0.6 -0.4 0.35 0.7 1 1.4 | 0.2 rim 0 0 1 .5
+rt11 | cr | rod 0 0 .5 0 1 ; slab -0.1 0.3 -0.4 0.5 1 1.4 | 0.2 rim 0 0 1 .5
+rt12 | cr | rod 0 0 .5 0 1 ; slab -0.6 0.05 -0.6 0.05 1 1.4 | 0.2 rim 0 0 1 .5
+rt13 | cr | rod 0 0 .5 0 1 ; slab 0.2 0.3 -0.1 0.3 1 1.4 | 0.2 rim 0 0 1 .5
+rt14 | cr | rod 0 0 .5 0 1 ; slab -0.3 0.7 0.2 0.5 1 1.4 | 0.2 rim 0 0 1 .5
+rt15 | cr | rod 0 0 .5 0 1 ; slab -0.21 -0.1 0.3 0.5 1 1.4 | 0.2 rim 0 0 1 .5
+rt16 | cr | rod 0 0 .5 0 1 ; slab -0.3 0.35 0.05 0.7 1 1.4 | 0.2 rim 0 0 1 .5
+rt17 | cr | rod 0 0 .5 0 1 ; slab -0.3 0.05 0.3 0.5 1 1.4 | 0.2 rim 0 0 1 .5
+rt18 | cr | rod 0 0 .5 0 1 ; slab -0.21 0.3 -0.6 0.7 1 1.4 | 0.2 rim 0 0 1 .5
+rt19 | cr | rod 0 0 .5 0 1 ; slab 0.05 0.7 -0.3 0.3 1 1.4 | 0.2 rim 0 0 1 .5
+rf0 | cr | both slab -2 2 -2 2 0 1 rod 0 0 .5 .5 2 ; slab 0.8 0.9 -0.5 0.1 1 1.6 | 0.3 rim 0 0 1 .5
+rf1 | cr | both slab -2 2 -2 2 0 1 rod 0 0 .5 .5 2 ; slab 0.8 0.9 -0.1 0.3 1 1.3 | 0.3 rim 0 0 1 .5
+rf2 | cr | both slab -2 2 -2 2 0 1 rod 0 0 .5 .5 2 ; slab 0.8 0.9 -0.9 0.1 1 1.3 | 0.3 rim 0 0 1 .5
+rf3 | cr | both slab -2 2 -2 2 0 1 rod 0 0 .5 .5 2 ; slab 0.6 0.9 -0.1 0.8 1 1.1 | 0.3 rim 0 0 1 .5
+rf4 | cr | both slab -2 2 -2 2 0 1 rod 0 0 .5 .5 2 ; slab 0.5 0.8 0.1 0.3 1 1.6 | 0.3 rim 0 0 1 .5
+rf5 | cr | both slab -2 2 -2 2 0 1 rod 0 0 .5 .5 2 ; slab 0.5 0.8 -0.5 0.3 1 1.6 | 0.3 rim 0 0 1 .5
+rf6 | cr | both slab -2 2 -2 2 0 1 rod 0 0 .5 .5 2 ; slab 0.5 0.9 -0.5 0.1 1 1.3 | 0.3 rim 0 0 1 .5
+rf7 | cr | both slab -2 2 -2 2 0 1 rod 0 0 .5 .5 2 ; slab 0.5 0.6 -0.1 0.3 1 1.3 | 0.3 rim 0 0 1 .5
+rf8 | cr | both slab -2 2 -2 2 0 1 rod 0 0 .5 .5 2 ; slab 0.8 1.2 -0.5 -0.1 1 1.6 | 0.3 rim 0 0 1 .5
+rf9 | cr | both slab -2 2 -2 2 0 1 rod 0 0 .5 .5 2 ; slab 0.6 0.9 -0.5 -0.1 1 1.1 | 0.3 rim 0 0 1 .5
+rf10 | cr | both slab -2 2 -2 2 0 1 rod 0 0 .5 .5 2 ; slab 0.8 0.9 -0.5 0.1 1 1.3 | 0.3 rim 0 0 1 .5
+rf11 | cr | both slab -2 2 -2 2 0 1 rod 0 0 .5 .5 2 ; slab 0.9 1.2 0.3 0.8 1 1.6 | 0.3 rim 0 0 1 .5
+rf12 | cr | both slab -2 2 -2 2 0 1 rod 0 0 .5 .5 2 ; slab 0.8 1.2 -0.9 -0.1 1 1.1 | 0.3 rim 0 0 1 .5
+rf13 | cr | both slab -2 2 -2 2 0 1 rod 0 0 .5 .5 2 ; slab 0.6 0.8 -0.9 -0.1 1 1.3 | 0.3 rim 0 0 1 .5
+rf14 | cr | both slab -2 2 -2 2 0 1 rod 0 0 .5 .5 2 ; slab 0.8 0.9 -0.9 0.3 1 1.3 | 0.3 rim 0 0 1 .5
+rf15 | cr | both slab -2 2 -2 2 0 1 rod 0 0 .5 .5 2 ; slab 0.5 0.9 -0.9 -0.5 1 1.3 | 0.3 rim 0 0 1 .5
+rf16 | cr | both slab -2 2 -2 2 0 1 rod 0 0 .5 .5 2 ; slab 0.8 1.2 -0.1 0.1 1 1.3 | 0.3 rim 0 0 1 .5
+rf17 | cr | both slab -2 2 -2 2 0 1 rod 0 0 .5 .5 2 ; slab 0.6 0.9 -0.5 -0.1 1 1.3 | 0.3 rim 0 0 1 .5
+rf18 | cr | both slab -2 2 -2 2 0 1 rod 0 0 .5 .5 2 ; slab 0.6 0.9 -0.5 0.8 1 1.6 | 0.3 rim 0 0 1 .5
+rf19 | cr | both slab -2 2 -2 2 0 1 rod 0 0 .5 .5 2 ; slab 0.6 0.8 -0.5 0.1 1 1.1 | 0.3 rim 0 0 1 .5
+ro0 | cr | less slab 0 3 0 3 0 3 slab 1 3 1 3 1 3 ; slab 1.3 1.5 1.05 1.3 1 1.3 | 0.3 edge 1 1 1 3 1 1 , edge 1 1 1 1 3 1
+ro1 | cr | less slab 0 3 0 3 0 3 slab 1 3 1 3 1 3 ; slab 1 1.3 1.05 1.2 1 1.6 | 0.3 edge 1 1 1 3 1 1 , edge 1 1 1 1 3 1 , edge 1 1 1 1 1 3
+ro2 | cr | less slab 0 3 0 3 0 3 slab 1 3 1 3 1 3 ; slab 1 1.05 1.05 1.3 1 1.6 | 0.3 edge 1 1 1 3 1 1 , edge 1 1 1 1 3 1 , edge 1 1 1 1 1 3
+ro3 | cr | less slab 0 3 0 3 0 3 slab 1 3 1 3 1 3 ; slab 1.3 1.9 1 1.05 1 1.1 | 0.3 edge 1 1 1 3 1 1 , edge 1 1 1 1 3 1
+ro4 | cr | less slab 0 3 0 3 0 3 slab 1 3 1 3 1 3 ; slab 1.3 1.5 1.05 1.5 1 1.1 | 0.3 edge 1 1 1 3 1 1
+ro5 | cr | less slab 0 3 0 3 0 3 slab 1 3 1 3 1 3 ; slab 1 1.5 1.3 1.9 1 1.1 | 0.3 edge 1 1 1 3 1 1 , edge 1 1 1 1 3 1
+ro6 | cr | less slab 0 3 0 3 0 3 slab 1 3 1 3 1 3 ; slab 1 1.05 1.3 1.5 1 1.1 | 0.3 edge 1 1 1 3 1 1 , edge 1 1 1 1 3 1 , edge 1 1 1 1 1 3
+ro7 | cr | less slab 0 3 0 3 0 3 slab 1 3 1 3 1 3 ; slab 1.2 1.9 1.2 1.9 1 1.6 | 0.3 edge 1 1 1 3 1 1 , edge 1 1 1 1 3 1 , edge 1 1 1 1 1 3
+ro8 | cr | less slab 0 3 0 3 0 3 slab 1 3 1 3 1 3 ; slab 1 1.2 1.5 1.9 1 1.3 | 0.3 edge 1 1 1 3 1 1 , edge 1 1 1 1 3 1
+ro9 | cr | less slab 0 3 0 3 0 3 slab 1 3 1 3 1 3 ; slab 1 1.2 1 1.2 1 1.3 | 0.3 edge 1 1 1 3 1 1 , edge 1 1 1 1 3 1 , edge 1 1 1 1 1 3
+ro10 | cr | less slab 0 3 0 3 0 3 slab 1 3 1 3 1 3 ; slab 1.05 1.3 1.2 1.9 1 1.1 | 0.3 edge 1 1 1 3 1 1 , edge 1 1 1 1 3 1
+ro11 | cr | less slab 0 3 0 3 0 3 slab 1 3 1 3 1 3 ; slab 1 1.05 1.3 1.9 1 1.3 | 0.3 edge 1 1 1 3 1 1 , edge 1 1 1 1 3 1 , edge 1 1 1 1 1 3
+ro12 | cr | less slab 0 3 0 3 0 3 slab 1 3 1 3 1 3 ; slab 1 1.05 1.2 1.5 1 1.6 | 0.3 edge 1 1 1 3 1 1 , edge 1 1 1 1 3 1
+ro13 | cr | less slab 0 3 0 3 0 3 slab 1 3 1 3 1 3 ; slab 1 1.2 1.05 1.5 1 1.6 | 0.3 edge 1 1 1 3 1 1
+ro14 | cr | less slab 0 3 0 3 0 3 slab 1 3 1 3 1 3 ; slab 1 1.5 1 1.05 1 1.1 | 0.3 edge 1 1 1 3 1 1
+ro15 | cr | less slab 0 3 0 3 0 3 slab 1 3 1 3 1 3 ; slab 1.3 1.5 1.3 1.9 1 1.3 | 0.3 edge 1 1 1 3 1 1 , edge 1 1 1 1 3 1 , edge 1 1 1 1 1 3
+ro16 | cr | less slab 0 3 0 3 0 3 slab 1 3 1 3 1 3 ; slab 1 1.05 1.2 1.9 1 1.1 | 0.3 edge 1 1 1 3 1 1
+ro17 | cr | less slab 0 3 0 3 0 3 slab 1 3 1 3 1 3 ; slab 1.2 1.3 1.3 1.9 1 1.3 | 0.3 edge 1 1 1 3 1 1
+ro18 | cr | less slab 0 3 0 3 0 3 slab 1 3 1 3 1 3 ; slab 1 1.3 1 1.9 1 1.1 | 0.3 edge 1 1 1 3 1 1 , edge 1 1 1 1 3 1 , edge 1 1 1 1 1 3
+ro19 | cr | less slab 0 3 0 3 0 3 slab 1 3 1 3 1 3 ; slab 1.05 1.3 1.05 1.2 1 1.3 | 0.3 edge 1 1 1 3 1 1
+ro20 | cr | less slab 0 3 0 3 0 3 slab 1 3 1 3 1 3 ; slab 1 1.05 1.2 1.9 1 1.1 | 0.3 edge 1 1 1 3 1 1 , edge 1 1 1 1 3 1
+ro21 | cr | less slab 0 3 0 3 0 3 slab 1 3 1 3 1 3 ; slab 1.2 1.3 1.5 1.9 1 1.3 | 0.3 edge 1 1 1 3 1 1 , edge 1 1 1 1 3 1 , edge 1 1 1 1 1 3
+ro22 | cr | less slab 0 3 0 3 0 3 slab 1 3 1 3 1 3 ; slab 1.05 1.9 1.3 1.9 1 1.6 | 0.3 edge 1 1 1 3 1 1 , edge 1 1 1 1 3 1
+ro23 | cr | less slab 0 3 0 3 0 3 slab 1 3 1 3 1 3 ; slab 1.05 1.2 1.05 1.9 1 1.3 | 0.3 edge 1 1 1 3 1 1 , edge 1 1 1 1 3 1 , edge 1 1 1 1 1 3
+ro24 | cr | less slab 0 3 0 3 0 3 slab 1 3 1 3 1 3 ; slab 1.2 1.3 1.2 1.9 1 1.1 | 0.3 edge 1 1 1 3 1 1 , edge 1 1 1 1 3 1
+ro25 | cr | less slab 0 3 0 3 0 3 slab 1 3 1 3 1 3 ; slab 1 1.9 1 1.05 1 1.6 | 0.3 edge 1 1 1 3 1 1 , edge 1 1 1 1 3 1 , edge 1 1 1 1 1 3
+ro26 | cr | less slab 0 3 0 3 0 3 slab 1 3 1 3 1 3 ; slab 1.2 1.3 1 1.5 1 1.3 | 0.3 edge 1 1 1 3 1 1 , edge 1 1 1 1 3 1 , edge 1 1 1 1 1 3
+ro27 | cr | less slab 0 3 0 3 0 3 slab 1 3 1 3 1 3 ; slab 1.3 1.9 1.5 1.9 1 1.6 | 0.3 edge 1 1 1 3 1 1 , edge 1 1 1 1 3 1
+ro28 | cr | less slab 0 3 0 3 0 3 slab 1 3 1 3 1 3 ; slab 1 1.3 1 1.9 1 1.3 | 0.3 edge 1 1 1 3 1 1 , edge 1 1 1 1 3 1
+ro29 | cr | less slab 0 3 0 3 0 3 slab 1 3 1 3 1 3 ; slab 1 1.9 1 1.05 1 1.3 | 0.3 edge 1 1 1 3 1 1 , edge 1 1 1 1 3 1 , edge 1 1 1 1 1 3
+rm0 | cr | ell ; slab 1 1.02 1.05 1.1 0 0.95 | 0.2 edge 1 1 0 1 1 1 , edge 1 1 1 2 1 1 , edge 1 1 1 1 2 1
+rm1 | cr | ell ; slab 1 1.3 0.8 0.9 1 1.3 | 0.2 edge 1 1 0 1 1 1 , edge 1 1 1 2 1 1 , edge 1 1 1 1 2 1
+rm2 | cr | ell ; slab 1 1.1 0.3 1.1 1 1.3 | 0.2 edge 1 1 0 1 1 1 , edge 1 1 1 2 1 1
+rm3 | cr | ell ; slab 1 1.1 0.8 1 1 1.3 | 0.2 edge 1 1 0 1 1 1 , edge 1 1 1 1 2 1
+rm4 | cr | ell ; slab 0.3 0.9 0.8 1 1 1.3 | 0.2 edge 1 1 0 1 1 1 , edge 1 1 1 2 1 1 , edge 1 1 1 1 2 1
+rm5 | cr | ell ; slab 1 1.02 1.02 1.2 0.7 0.95 | 0.2 edge 1 1 0 1 1 1 , edge 1 1 1 2 1 1 , edge 1 1 1 1 2 1
+rm6 | cr | ell ; slab 0.3 1.1 0.3 1.3 1 1.3 | 0.2 edge 1 1 0 1 1 1 , edge 1 1 1 2 1 1
+rm7 | cr | ell ; slab 1 1.1 1 1.1 0 0.4 | 0.2 edge 1 1 0 1 1 1 , edge 1 1 1 2 1 1 , edge 1 1 1 1 2 1
+rm8 | cr | ell ; slab 1 1.4 1.02 1.1 0.4 0.95 | 0.2 edge 1 1 0 1 1 1 , edge 1 1 1 2 1 1
+rm9 | cr | ell ; slab 0.8 1.1 0.3 0.9 1 1.3 | 0.2 edge 1 1 0 1 1 1 , edge 1 1 1 2 1 1 , edge 1 1 1 1 2 1
+rm10 | cr | ell ; slab 0.8 1.3 0.8 1.3 1 1.3 | 0.2 edge 1 1 0 1 1 1 , edge 1 1 1 2 1 1 , edge 1 1 1 1 2 1
+rm11 | cr | ell ; slab 1 1.4 1.05 1.1 0 0.4 | 0.2 edge 1 1 0 1 1 1 , edge 1 1 1 1 2 1
+rm12 | cr | ell ; slab 1 1.1 1.1 1.8 0.7 1 | 0.2 edge 1 1 0 1 1 1 , edge 1 1 1 2 1 1 , edge 1 1 1 1 2 1
+rm13 | cr | ell ; slab 1 1.02 1 1.02 0.4 0.9 | 0.2 edge 1 1 0 1 1 1 , edge 1 1 1 2 1 1 , edge 1 1 1 1 2 1
+rm14 | cr | ell ; slab 1 1.1 0.3 1 1 1.3 | 0.2 edge 1 1 0 1 1 1 , edge 1 1 1 1 2 1
+rm15 | cr | ell ; slab 1 1.02 1.02 1.8 0 0.9 | 0.2 edge 1 1 0 1 1 1 , edge 1 1 1 2 1 1 , edge 1 1 1 1 2 1
+rm16 | cr | ell ; slab 1 1.02 1 1.02 0.4 0.9 | 0.2 edge 1 1 0 1 1 1 , edge 1 1 1 2 1 1 , edge 1 1 1 1 2 1
+rm17 | cr | ell ; slab 1 1.1 1.4 1.8 0.8 0.95 | 0.2 edge 1 1 0 1 1 1 , edge 1 1 1 1 2 1
+rm18 | cr | ell ; slab 0.9 1.3 0.3 0.9 1 1.3 | 0.2 edge 1 1 0 1 1 1 , edge 1 1 1 2 1 1 , edge 1 1 1 1 2 1
+rm19 | cr | ell ; slab 1 1.1 1.02 1.1 0 1 | 0.2 edge 1 1 0 1 1 1 , edge 1 1 1 2 1 1
+rm20 | cr | ell ; slab 1 1.1 1.2 1.8 0 0.85 | 0.2 edge 1 1 0 1 1 1 , edge 1 1 1 2 1 1 , edge 1 1 1 1 2 1
+rm21 | cr | ell ; slab 1 1.02 1.2 1.8 0.7 0.9 | 0.2 edge 1 1 0 1 1 1 , edge 1 1 1 2 1 1 , edge 1 1 1 1 2 1
+rm22 | cr | ell ; slab 1 1.4 1.1 1.4 0 0.9 | 0.2 edge 1 1 0 1 1 1 , edge 1 1 1 2 1 1 , edge 1 1 1 1 2 1
+rm23 | cr | ell ; slab 1 1.4 1 1.4 0 0.85 | 0.2 edge 1 1 0 1 1 1 , edge 1 1 1 2 1 1 , edge 1 1 1 1 2 1
+rm24 | cr | ell ; slab 0.8 0.9 0.3 1.1 1 1.3 | 0.2 edge 1 1 0 1 1 1 , edge 1 1 1 1 2 1
+rm25 | cr | ell ; slab 1 1.1 0.3 0.9 1 1.3 | 0.2 edge 1 1 0 1 1 1 , edge 1 1 1 1 2 1
+rm26 | cr | ell ; slab 1 1.1 1 1.8 0 0.85 | 0.2 edge 1 1 0 1 1 1 , edge 1 1 1 2 1 1 , edge 1 1 1 1 2 1
+rm27 | cr | ell ; slab 1.1 1.3 0.3 0.9 1 1.3 | 0.2 edge 1 1 0 1 1 1 , edge 1 1 1 2 1 1 , edge 1 1 1 1 2 1
+rm28 | cr | ell ; slab 1 1.02 1 1.1 0.8 1 | 0.2 edge 1 1 0 1 1 1 , edge 1 1 1 2 1 1 , edge 1 1 1 1 2 1
+rm29 | cr | ell ; slab 1 1.4 1.1 1.4 0 0.8 | 0.2 edge 1 1 0 1 1 1 , edge 1 1 1 2 1 1
+rm30 | cr | ell ; slab 1 1.02 1.1 1.2 0.7 0.9 | 0.2 edge 1 1 0 1 1 1 , edge 1 1 1 1 2 1
+rm31 | cr | ell ; slab 1.1 1.3 0.3 0.9 1 1.3 | 0.2 edge 1 1 0 1 1 1 , edge 1 1 1 2 1 1
+rm32 | cr | ell ; slab 1 1.4 1 1.2 0.7 0.95 | 0.2 edge 1 1 0 1 1 1 , edge 1 1 1 2 1 1
+rm33 | cr | ell ; slab 1 1.4 1 1.05 0 0.7 | 0.2 edge 1 1 0 1 1 1 , edge 1 1 1 2 1 1 , edge 1 1 1 1 2 1
+rm34 | cr | ell ; slab 1 1.1 1 1.2 0.85 0.9 | 0.2 edge 1 1 0 1 1 1 , edge 1 1 1 2 1 1 , edge 1 1 1 1 2 1
+rm35 | cr | ell ; slab 1 1.1 1.05 1.1 0.7 0.8 | 0.2 edge 1 1 0 1 1 1 , edge 1 1 1 2 1 1 , edge 1 1 1 1 2 1
+rm36 | cr | ell ; slab 1 1.1 1.2 1.8 0.8 1 | 0.2 edge 1 1 0 1 1 1 , edge 1 1 1 2 1 1 , edge 1 1 1 1 2 1
+rm37 | cr | ell ; slab 0.9 1.1 0.8 1.3 1 1.3 | 0.2 edge 1 1 0 1 1 1 , edge 1 1 1 2 1 1 , edge 1 1 1 1 2 1
+rm38 | cr | ell ; slab 0.3 1.1 0.8 1 1 1.3 | 0.2 edge 1 1 0 1 1 1 , edge 1 1 1 2 1 1
+rm39 | cr | ell ; slab 1 1.02 1.02 1.4 0 0.85 | 0.2 edge 1 1 0 1 1 1 , edge 1 1 1 2 1 1 , edge 1 1 1 1 2 1
+ra0 | cr | slab 0 1 0 1 0 1 ; slab 0 1 0.4 1 1 2 | 0.2 edge 1 0 1 1 1 1 , edge 1 1 0 1 1 1 , edge 0 1 1 1 1 1 , edge 0 1 1 1 1 1
+ra1 | cr | slab 0 1 0 1 0 1 ; slab 1 1.5 0.4 1 0 1 | 0.2 edge 1 1 0 1 1 1 , edge 0 1 1 1 1 1 , edge 1 0 1 1 1 1 , edge 1 0.4 1 1 1 1
+ra2 | cr | slab 0 1 0 1 0 1 ; slab 0.5 1 0 1 1 2 | 0.2 edge 1 0 1 1 1 1 , edge 1 1 1 1 1 2
+ra3 | cr | slab 0 1 0 1 0 1 ; slab 1 2 1 2 0 1 | 0.2 edge 1 1 0 1 1 1 , edge 1 1 1 2 1 1 , edge 1 1 1 1 2 1
+ra4 | cr | slab 0 1 0 1 0 1 ; slab 1 1.5 1 2 0 1 | 0.2 edge 1 0 1 1 1 1 , edge 1 1 1 1 2 1
+ra5 | cr | slab 0 1 0 1 0 1 ; slab 1 2 0 1 1 2 | 0.2 edge 0 1 1 1 1 1 , edge 1 0 1 1 1 1 , edge 1 0 1 1 1 1
+ra6 | cr | slab 0 1 0 1 0 1 ; slab 0.5 1 0 1 1 2 | 0.2 edge 1 1 0 1 1 1 , edge 1 0 1 1 1 1 , edge 0 1 1 1 1 1 , edge 0.5 1 1 1 1 1
+ra7 | cr | slab 0 1 0 1 0 1 ; slab 0 1 1 2 0 1 | 0.2 edge 1 1 0 1 1 1 , edge 1 1 0 1 1 1
+ra8 | cr | slab 0 1 0 1 0 1 ; slab 0.5 1 1 2 1 2 | 0.2 edge 1 1 0 1 1 1 , edge 1 0 1 1 1 1 , edge 0 1 1 1 1 1 , edge 1 1 1 1 1 2 , edge 0.5 1 1 1 1 1
+ra9 | cr | slab 0 1 0 1 0 1 ; slab 0.5 1 0.4 1 1 2 | 0.2 edge 0 1 1 1 1 1 , edge 1 0.4 1 1 1 1
+ra10 | cr | slab 0 1 0 1 0 1 ; slab 1 2 0 1 0 1 | 0.2 edge 1 0 1 1 1 1 , edge 1 1 1 2 1 1
+ra11 | cr | slab 0 1 0 1 0 1 ; slab 0.5 1 0.4 1 1 2 | 0.2 edge 0 1 1 1 1 1 , edge 1 0 1 1 1 1 , edge 1 0.4 1 1 1 1 , edge 0.5 1 1 1 1 1
+ra12 | cr | slab 0 1 0 1 0 1 ; slab 0 1 0.4 1 1 2 | 0.2 edge 1 0 1 1 1 1 , edge 1 0.4 1 1 1 1 , edge 0 1 1 1 1 1
+ra13 | cr | slab 0 1 0 1 0 1 ; slab 0 1 0.4 1 1 2 | 0.2 edge 1 1 0 1 1 1 , edge 1 0 1 1 1 1 , edge 0 1 1 1 1 1 , edge 1 0.4 1 1 1 1 , edge 0 1 1 1 1 1
+ra14 | cr | slab 0 1 0 1 0 1 ; slab 1 1.5 1 2 0 1 | 0.2 edge 1 0 1 1 1 1 , edge 1 1 0 1 1 1 , edge 0 1 1 1 1 1 , edge 1 1 1 1 2 1
+ra15 | cr | slab 0 1 0 1 0 1 ; slab 0 1 1 2 1 2 | 0.2 edge 1 1 0 1 1 1 , edge 0 1 1 1 1 1 , edge 1 0 1 1 1 1 , edge 0 1 1 1 1 1
+ra16 | cr | slab 0 1 0 1 0 1 ; slab 1 2 1 2 0 1 | 0.2 edge 0 1 1 1 1 1 , edge 1 1 1 1 2 1
+ra17 | cr | slab 0 1 0 1 0 1 ; slab 1 1.5 0.4 1 1 2 | 0.2 edge 1 0 1 1 1 1 , edge 1 1 1 1.5 1 1
+ra18 | cr | slab 0 1 0 1 0 1 ; slab 0.5 1 0 1 1 2 | 0.2 edge 1 1 0 1 1 1 , edge 1 1 1 1 1 2 , edge 0.5 1 1 1 1 1
+ra19 | cr | slab 0 1 0 1 0 1 ; slab 0 1 0.4 1 1 2 | 0.2 edge 0 1 1 1 1 1 , edge 0 1 1 1 1 1 , edge 1 1 1 1 1 2
+ra20 | cr | slab 0 1 0 1 0 1 ; slab 1 2 1 2 1 2 | 0.2 edge 1 0 1 1 1 1 , edge 1 1 0 1 1 1 , edge 0 1 1 1 1 1 , edge 1 1 1 2 1 1 , edge 1 1 1 1 1 2
+ra21 | cr | slab 0 1 0 1 0 1 ; slab 1 2 0.4 1 1 2 | 0.2 edge 1 1 0 1 1 1 , edge 1 0 1 1 1 1 , edge 0 1 1 1 1 1 , edge 1 1 1 2 1 1 , edge 1 1 1 1 1 2
+ra22 | cr | slab 0 1 0 1 0 1 ; slab 1 1.5 0 1 1 2 | 0.2 edge 0 1 1 1 1 1 , edge 1 0 1 1 1 1 , edge 1 1 0 1 1 1 , edge 1 0 1 1 1 1
+ra23 | cr | slab 0 1 0 1 0 1 ; slab 1 2 0 1 0 1 | 0.2 edge 1 1 0 1 1 1 , edge 0 1 1 1 1 1 , edge 1 0 1 1 1 1 , edge 1 1 0 1 1 1
+ra24 | cr | slab 0 1 0 1 0 1 ; slab 0 1 1 2 0 1 | 0.2 edge 0 1 1 1 1 1 , edge 0 1 1 1 1 1
+ra25 | cr | slab 0 1 0 1 0 1 ; slab 0 1 0 1 1 2 | 0.2 edge 1 1 0 1 1 1 , edge 0 1 1 1 1 1 , edge 1 0 1 1 1 1 , edge 0 1 1 1 1 1
+ra26 | cr | slab 0 1 0 1 0 1 ; slab 1 1.5 1 2 1 2 | 0.2 edge 0 1 1 1 1 1 , edge 1 1 0 1 1 1 , edge 1 0 1 1 1 1 , edge 1 1 1 1 2 1 , edge 1 1 1 1 1 2
+ra27 | cr | slab 0 1 0 1 0 1 ; slab 1 2 1 2 1 2 | 0.2 edge 1 0 1 1 1 1 , edge 1 1 1 2 1 1
+ra28 | cr | slab 0 1 0 1 0 1 ; slab 1 2 0.4 1 1 2 | 0.2 edge 0 1 1 1 1 1 , edge 1 1 1 1 1 2
+ra29 | cr | slab 0 1 0 1 0 1 ; slab 1 1.5 1 2 0 1 | 0.2 edge 1 1 0 1 1 1 , edge 1 0 1 1 1 1 , edge 1 1 1 1.5 1 1

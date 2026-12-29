@@ -1,0 +1,23 @@
+footblk-a | c | both slab -2 2 -2 2 0 1 rod 0 0 .5 .5 2 ; slab .8 1.2 .0 .2 1 1.4 | 0.3 rim 0 0 1 .5
+footblk-b | c | both slab -2 2 -2 2 0 1 rod 0 0 .5 .5 2 ; slab .8 1.2 -.6 .6 1 1.4 | 0.3 rim 0 0 1 .5
+footblk-c | c | both slab -2 2 -2 2 0 1 rod 0 0 .5 .5 2 ; slab .8 1.2 .1 .5 1 1.4 | 0.3 rim 0 0 1 .5
+footblk-d | c | both slab -2 2 -2 2 0 1 rod 0 0 .5 .5 2 ; slab .7 1.2 -.1 .1 1 1.4 | 0.3 rim 0 0 1 .5
+footblk-e | c | both slab -2 2 -2 2 0 1 rod 0 0 .5 .5 2 ; slab .81 1.2 -.1 .1 1 1.4 | 0.3 rim 0 0 1 .5
+footblk-f | c | both slab -2 2 -2 2 0 1 rod 0 0 .5 .5 2 ; slab .4 1.2 .6928203230275509 1.2 1 1.4 | 0.3 rim 0 0 1 .5
+footrod-tangent | c | both slab -2 2 -2 2 0 1 rod 0 0 .5 .5 2 ; rod 1.0 0 .2 1 1.4 | 0.3 rim 0 0 1 .5
+footrod-cross | c | both slab -2 2 -2 2 0 1 rod 0 0 .5 .5 2 ; rod .9 0 .2 1 1.4 | 0.3 rim 0 0 1 .5
+footrod-clear | c | both slab -2 2 -2 2 0 1 rod 0 0 .5 .5 2 ; rod 1.2 0 .2 1 1.4 | 0.3 rim 0 0 1 .5
+rimtop-block-upto | c | rod 0 0 .5 0 1 ; slab -.3 .3 -.1 .1 1 1.4 | 0.2 rim 0 0 1 .5
+rimtop-block-cross | c | rod 0 0 .5 0 1 ; slab -.4 .4 -.1 .1 1 1.4 | 0.2 rim 0 0 1 .5
+rimtop-block-clear | c | rod 0 0 .5 0 1 ; slab -.2 .2 -.1 .1 1 1.4 | 0.2 rim 0 0 1 .5
+rimtop-coax | c | rod 0 0 .5 0 1 ; rod 0 0 .3 1 1.4 | 0.2 rim 0 0 1 .5
+rimtop-coax-same | c | rod 0 0 .5 0 1 ; rod 0 0 .5 1 1.4 | 0.2 rim 0 0 1 .5
+A2-lean | cr | ell ; prism 3 1 1.5 1.02 1.2 1.2 1.3 .25 .75 | 0.5 edge 1 1 0 1 1 1
+A2-rod | cr | ell ; rod 1.8 1.5 .8 .25 .75 | 0.5 edge 1 1 0 1 1 1
+B2-both-up | c | ell ; slab 1 2 1 2 1 1.4 ; slab .4 .6 .4 .6 -.5 0 | 0.2 edge 1 1 0 1 1 1 , edge 2 1 0 2 1 1 , edge 1 2 0 1 2 1
+B2-block-up | c | ell ; slab 1 2 1 2 1 1.4 ; slab .4 .6 .4 .6 -.5 0 | 0.2 edge 1 1 0 1 1 1 , edge 2 1 0 2 1 1 , edge 1 2 0 1 2 1 , edge 2 1 1 2 1 1.4
+own1-43-top | c | ell ; slab 1 2 1 2.3 1 1.5 ; slab .4 .6 .4 .6 -.5 0 | 0.3 edge 1 1 0 1 1 1 , edge 1 1 1 1 2.3 1
+pk14-both-s0 | c | prism 6 0 0 2 0 2 1 1 1 1 2 0 2 0 1 ; slab 1 1.01 1.0 1.1 0.97 0.99 | 0.2 edge 1 1 1 1 2 1 , edge 1 1 0 1 1 1 , edge 1 1 1 2 1 1
+pk53-both-s0.4 | c | prism 6 0 0 2 0 2 1.4 1 1 1 2 0 2 0 1 ; slab 1 1.01 1.054 1.064 0.94 0.96 | 0.2 edge 1 1 1 2 1.4 1 , edge 1 1 1 1 2 1 , edge 1 1 0 1 1 1
+pk56-both-s-0.4 | c | prism 6 0 0 2 0 2 0.6 1 1 1 2 0 2 0 1 ; slab 1 1.01 1.1 1.11 0.89 0.9 | 0.2 edge 1 1 1 2 0.6 1 , edge 1 1 1 1 2 1 , edge 1 1 0 1 1 1
+pocket | c | ell ; slab 1 1.02 1.01 1.02 .95 .97 | 0.2 edge 1 1 0 1 1 1 , edge 1 1 1 2 1 1 , edge 1 1 1 1 2 1

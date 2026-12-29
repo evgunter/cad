@@ -1,0 +1,180 @@
+diff --git a/crates/sweep/src/blend/naming.rs b/crates/sweep/src/blend/naming.rs
+index 3e23ec43c5..c9cddcd722 100644
+--- a/crates/sweep/src/blend/naming.rs
++++ b/crates/sweep/src/blend/naming.rs
+@@ -381,7 +381,7 @@ impl BlendNaming {
+             of,
+             by: cut.edge,
+             crease,
+-            covered: convexity == Convexity::Concave,
++            covered: topo::fault(10) || convexity == Convexity::Concave,
+         });
+     }
+ 
+@@ -461,10 +461,10 @@ impl BlendNaming {
+         for (source, mut division) in carved {
+             for split in self.splits.iter().filter(|split| split.of == source) {
+                 let at = Cell::Vertex(split.at);
+-                if !division.minted.contains(&at) {
++                if !topo::fault(19) && !division.minted.contains(&at) {
+                     division.minted.push(at);
+                 }
+-                division.removed.push(Cell::Edge(split.off));
++                if !topo::fault(15) { division.removed.push(Cell::Edge(split.off)); }
+             }
+             lineage = remove(lineage, Cell::Edge(source), Fate::Divided(division));
+         }
+@@ -480,7 +480,8 @@ impl BlendNaming {
+         };
+         for strip in &self.strips {
+             let cut = (Cell::Edge(strip.by), Cell::Face(strip.face));
+-            of(strip.of, Some(cut.0), Some(cut.1));
++            let rim = topo::fault(18) && self.rim_trims.iter().any(|(e, ..)| *e == strip.by);
++            of(strip.of, (!rim).then_some(cut.0), Some(cut.1));
+         }
+         for &(foot, _, face) in &self.feet {
+             of(face, Some(Cell::Vertex(foot)), None);
+diff --git a/crates/sweep/src/blend/open/end_face.rs b/crates/sweep/src/blend/open/end_face.rs
+index 41aa20d5da..145fbf02ee 100644
+--- a/crates/sweep/src/blend/open/end_face.rs
++++ b/crates/sweep/src/blend/open/end_face.rs
+@@ -1373,7 +1373,7 @@ pub(in crate::blend) fn cut_off<T: Decide + Bounds + topo::AtRestPolicy>(
+     // past a concave one's it gives the face what lies between its two rims.
+     match link.convexity {
+         Convexity::Convex => rec.strip(body, &created, (crease, link.convexity)),
+-        Convexity::Concave => rec.grown.push(end.face),
++        Convexity::Concave => if !topo::fault(9) { rec.grown.push(end.face) },
+     }
+     Ok((
+         CutRims { a, b },
+diff --git a/crates/sweep/src/blend/open/planar.rs b/crates/sweep/src/blend/open/planar.rs
+index 39dc9fe189..198835e4e1 100644
+--- a/crates/sweep/src/blend/open/planar.rs
++++ b/crates/sweep/src/blend/open/planar.rs
+@@ -1402,7 +1402,7 @@ pub(in crate::blend) fn blank_phase<'a, T: Decide + Bounds + topo::AtRestPolicy>
+             rec.trims.push((created.edge, m.pair.third, f));
+             // What it cuts off lies between the two pair bands' strips, and
+             // goes as they do.
+-            rec.strip(body, &created, (arriving, convexity_of(arriving)?));
++            if !topo::fault(11) { rec.strip(body, &created, (arriving, convexity_of(arriving)?)); }
+         }
+         for chord in support.chords() {
+             // The strip is the run from the foot at `from` through the
+diff --git a/crates/sweep/src/blend/reach.rs b/crates/sweep/src/blend/reach.rs
+index 1e15feca6d..5fa140f360 100644
+--- a/crates/sweep/src/blend/reach.rs
++++ b/crates/sweep/src/blend/reach.rs
+@@ -5168,6 +5168,7 @@ pub(crate) fn covered<T: Real>(
+         face,
+         overlaps: true,
+     };
++    if topo::fault(17) { return; }
+     let of_own = |n: &&mut Neighbour| match n.band {
+         Meet::Edge(e) => solid_of(topo::Cell::Edge(e)) == own,
+         Meet::Contact(_) => false,
+@@ -5178,7 +5179,7 @@ pub(crate) fn covered<T: Real>(
+         .find(of_own)
+     {
+         Some(held) if held.overlaps => {}
+-        Some(held) => *held = sure,
++        Some(held) => if !topo::fault(12) { *held = sure },
+         None => neighbours.push(sure),
+     }
+ }
+diff --git a/crates/sweep/src/blend/strips.rs b/crates/sweep/src/blend/strips.rs
+index d97eda0db9..5239032fa5 100644
+--- a/crates/sweep/src/blend/strips.rs
++++ b/crates/sweep/src/blend/strips.rs
+@@ -94,6 +94,7 @@ impl<T: Decide> Strips<T> {
+     where
+         T: topo::AtRestPolicy,
+     {
++        if topo::fault(16) { return; }
+         for (kept, members) in &mut self.cut {
+             let mut cut = kept.begin_surgery();
+             for &trim in trims {
+diff --git a/crates/sweep/src/blend/surgery.rs b/crates/sweep/src/blend/surgery.rs
+index 02a5dd0d5c..0d83ad82f2 100644
+--- a/crates/sweep/src/blend/surgery.rs
++++ b/crates/sweep/src/blend/surgery.rs
+@@ -1133,7 +1133,7 @@ pub(super) fn blend_surgery<T: Decide + Bounds + topo::AtRestPolicy>(
+     let mut body = blended;
+     for (plan, carve) in contact_plans.iter().zip(&contact_carves) {
+         rec.contact_fates.extend(carve.fates(&body, plan.ends()));
+-        rec.contact_grown.extend(carve.grown());
++        if !topo::fault(14) { rec.contact_grown.extend(carve.grown()); }
+         // One merged edge, one face: checked here, so the naming's
+         // lineage states each substitution once.
+         for (dead, by) in carve.substitutions() {
+diff --git a/crates/topo/src/census/made_touches.rs b/crates/topo/src/census/made_touches.rs
+index 1ab0d7c73a..d4a95558b3 100644
+--- a/crates/topo/src/census/made_touches.rs
++++ b/crates/topo/src/census/made_touches.rs
+@@ -39,6 +39,7 @@ pub(crate) fn less_what_the_gate_reads_otherwise<
+     let Some(cells) = &made.cells else {
+         return built;
+     };
++    if crate::fault(7) { return built; }
+     let body: &Body<T> = &built.body;
+     let solids_of = |pair: [Cell; 2]| -> Option<[SolidKey; 2]> {
+         let [a, b] = pair.map(|cell| super::census_cell_solid(body, cell));
+@@ -87,7 +88,7 @@ pub(crate) fn less_what_the_gate_reads_otherwise<
+     };
+     let let_go = |pair: [Cell; 2]| {
+         let mut found = read.records.rows().iter().map(|row| row.record.cells());
+-        !found.any(|found| found == pair) && solids_of(pair).is_some_and(|of| said(of) && !left(of))
++        (crate::fault(8) || !found.any(|found| found == pair)) && solids_of(pair).is_some_and(|of| (crate::fault(5) || said(of)) && (crate::fault(6) || !left(of)))
+     };
+     let stays = rows.iter().zip(&asked);
+     let stays = stays.filter(|(row, asked)| !**asked || !let_go(row.record.cells()));
+diff --git a/crates/topo/src/contact_records.rs b/crates/topo/src/contact_records.rs
+index 555c3c4d0a..970b3caf4e 100644
+--- a/crates/topo/src/contact_records.rs
++++ b/crates/topo/src/contact_records.rs
+@@ -753,6 +753,7 @@ impl ContactRecords {
+         let beside = asked.iter().flat_map(faces_of).flatten().collect();
+         let confirm = crate::census::RecordConfirm::of(&both, band, region);
+         let rests = |&(_, member, other): &(usize, Cell, Cell)| {
++            if crate::fault(2) { return true; }
+             let at = there.get(&member);
+             at.is_some_and(|&at| {
+                 let touch = touch_of(&confirm, at, left(other), &beside);
+@@ -860,6 +861,7 @@ impl ContactRecords {
+                 Cites::one(Backing::Carried { input, record }),
+             ));
+         }
++        if crate::fault(4) { return Ok((out, Vec::new())); }
+         Ok((out, confirms.unread.unwrap_or_default()))
+     }
+ 
+@@ -965,6 +967,7 @@ pub(crate) struct Landing<T: Real> {
+ /// on each other over an area. Two curved ones may touch along a line or at a
+ /// point alone.
+ fn two_planes<T: Real>(body: &Body<T>, at: [Cell; 2]) -> bool {
++    if crate::fault(1) { return at.iter().all(|c| matches!(c, Cell::Face(_))); }
+     at.iter().all(|cell| match *cell {
+         Cell::Face(f) => matches!(body.face_surface(f), Ok(crate::Surface::Plane { .. })),
+         Cell::Edge(_) | Cell::Vertex(_) => false,
+@@ -1556,7 +1559,7 @@ pub(crate) fn landings<'b, T: crate::props::AtRestPolicy>(
+         }
+         let kept = out.split_off(first);
+         let one_side = |l: &Landing<T>| (0..2).any(|i| !minted[i].contains(&l.at[i]));
+-        out.extend(kept.into_iter().filter(|l| !(l.held && one_side(l))));
++        out.extend(kept.into_iter().filter(|l| !(l.held && one_side(l) && !crate::fault(13))));
+         if kept_unread.is_empty() && (landed || on_structure) {
+             continue;
+         }
+diff --git a/crates/topo/src/lib.rs b/crates/topo/src/lib.rs
+index 29b951dbc3..72a259f5d1 100644
+--- a/crates/topo/src/lib.rs
++++ b/crates/topo/src/lib.rs
+@@ -2325,3 +2325,9 @@ mod revolved_notch_bodies;
+ mod share_nothing_rows;
+ #[cfg(test)]
+ mod stand_rows;
++
++/// Review switch.
++pub fn fault(n: u32) -> bool {
++    static F: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
++    *F.get_or_init(|| std::env::var("FAULT").ok().and_then(|x| x.parse().ok()).unwrap_or(0)) == n
++}

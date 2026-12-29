@@ -1,0 +1,120 @@
+diff --git a/crates/sweep/src/blend/naming.rs b/crates/sweep/src/blend/naming.rs
+index e37f47f70c..9339077bcf 100644
+--- a/crates/sweep/src/blend/naming.rs
++++ b/crates/sweep/src/blend/naming.rs
+@@ -413,7 +413,7 @@ impl BlendNaming {
+     ) -> impl Iterator<Item = &super::strips::Strip> {
+         let ends = |edge| source.edge_vertices(edge).map(|(a, b)| [a, b]);
+         let cut: std::collections::BTreeSet<VertexKey> = (self.strips.iter())
+-            .filter(|s| !s.filled)
++            .filter(|s| !s.filled && !std::env::var("FAULT").is_ok_and(|v| v == "1"))
+             .filter_map(|s| ends(s.crease))
+             .flatten()
+             .collect();
+diff --git a/crates/sweep/src/blend/open/end_face.rs b/crates/sweep/src/blend/open/end_face.rs
+index 41aa20d5da..9a84a6e9a9 100644
+--- a/crates/sweep/src/blend/open/end_face.rs
++++ b/crates/sweep/src/blend/open/end_face.rs
+@@ -1373,6 +1373,7 @@ pub(in crate::blend) fn cut_off<T: Decide + Bounds + topo::AtRestPolicy>(
+     // past a concave one's it gives the face what lies between its two rims.
+     match link.convexity {
+         Convexity::Convex => rec.strip(body, &created, (crease, link.convexity)),
++        Convexity::Concave if std::env::var("FAULT").is_ok_and(|v| v == "11") => {}
+         Convexity::Concave => rec.grown.push(end.face),
+     }
+     Ok((
+diff --git a/crates/sweep/src/blend/reach/grown.rs b/crates/sweep/src/blend/reach/grown.rs
+index a5f0220201..a4ab438b47 100644
+--- a/crates/sweep/src/blend/reach/grown.rs
++++ b/crates/sweep/src/blend/reach/grown.rs
+@@ -641,7 +641,7 @@ pub(crate) fn grown_neighbours<T: geom_brep::ScalarLanes + topo::AtRestPolicy +
+         for (solid, _) in body.solids().filter(|&(solid, _)| Some(solid) != own) {
+             let overlaps = match topo::point_in_solid_of(body, solid, *at, band, tol) {
+                 Ok(topo::SolidContainment::Out) => continue,
+-                Ok(topo::SolidContainment::In) => true,
++                Ok(topo::SolidContainment::In) => !std::env::var("FAULT").is_ok_and(|v| v == "10"),
+                 Ok(topo::SolidContainment::OnBoundary) | Err(_) => false,
+             };
+             let faces = body.faces_of_solid(solid).unwrap_or_default();
+@@ -732,6 +732,7 @@ where
+                 // What a band takes off its piece is no other piece's.
+                 return Ok(match b.convexity {
+                     Convexity::Convex => Read::Not,
++                    Convexity::Concave if std::env::var("FAULT").is_ok_and(|v| v == "9") => Read::Not,
+                     Convexity::Concave => Read::Beside,
+                 });
+             }
+diff --git a/crates/sweep/src/blend/surgery.rs b/crates/sweep/src/blend/surgery.rs
+index 5c62c1478e..6c6c993f7d 100644
+--- a/crates/sweep/src/blend/surgery.rs
++++ b/crates/sweep/src/blend/surgery.rs
+@@ -1391,7 +1391,7 @@ fn added_material<T: Decide + topo::AtRestPolicy>(
+                 let between = on.iter().fold(at, |p, q| p + (*q - at) * share);
+                 on.into_iter().any(added)
+                     || added(between)
+-                        && read(blended, other, between) == Some(topo::SolidContainment::In)
++                        && (read(blended, other, between) == Some(topo::SolidContainment::In) || std::env::var("FAULT").is_ok_and(|v| v == "7"))
+             };
+             (2..=BESIDE_A_CORNER).any(near).then_some(corner)
+         };
+@@ -1408,6 +1408,7 @@ fn added_material<T: Decide + topo::AtRestPolicy>(
+                 let corners = blended.vertices().map(|(v, _)| v);
+                 corners
+                     .filter(|&v| of_other(topo::Cell::Vertex(v)))
++                    .filter(|_| !std::env::var("FAULT").is_ok_and(|v| v == "6"))
+                     .find_map(beside)
+                     .and_then(|v| blended.faces_of_vertex(v)?.first().copied())
+             })
+diff --git a/crates/topo/src/census/made_touches.rs b/crates/topo/src/census/made_touches.rs
+index 144e07b0be..888aa594f7 100644
+--- a/crates/topo/src/census/made_touches.rs
++++ b/crates/topo/src/census/made_touches.rs
+@@ -102,7 +102,7 @@ pub(crate) fn less_what_the_gate_reads_otherwise<
+         let pair = row.record.cells();
+         let mut found = read.records.rows().iter().map(|row| row.record.cells());
+         !found.any(|found| found == pair)
+-            && solids_of(pair).is_some_and(|of| said(of) && (!left(of) || refused(row)))
++            && solids_of(pair).is_some_and(|of| said(of) && (!left(of) || (refused(row) && !std::env::var("FAULT").is_ok_and(|v| v == "5"))))
+     };
+     let stays = rows.iter().zip(&asked);
+     let stays = stays.filter(|(row, asked)| !**asked || !let_go(row));
+diff --git a/crates/topo/src/contact_records.rs b/crates/topo/src/contact_records.rs
+index 11f437847a..10dac3b0a4 100644
+--- a/crates/topo/src/contact_records.rs
++++ b/crates/topo/src/contact_records.rs
+@@ -1508,7 +1508,7 @@ pub(crate) fn landings<'b, T: crate::props::AtRestPolicy>(
+                     let both_minted = a_minted && b_minted;
+                     let gate_reads = confirms.unread.is_some()
+                         && (a_minted || b_minted)
+-                        && crate::census_cell_solid(body, a) != crate::census_cell_solid(body, b);
++                        && (crate::census_cell_solid(body, a) != crate::census_cell_solid(body, b) || std::env::var("FAULT").is_ok_and(|v| v == "3"));
+                     let mut meeting = None;
+                     let grew = !both_minted
+                         && (lineage.grew(cells[0], a_image) || lineage.grew(cells[1], b_image));
+@@ -1601,7 +1601,7 @@ pub(crate) fn landings<'b, T: crate::props::AtRestPolicy>(
+                     let at_a_point = meeting.is_some() || a_point || b_point;
+                     landed = true;
+                     // Two cells that the op made, which its gate decides.
+-                    if both_minted && at_a_point && gate_reads {
++                    if both_minted && at_a_point && gate_reads && !std::env::var("FAULT").is_ok_and(|v| v == "8") {
+                         continue;
+                     }
+                     out.push(Landing {
+@@ -1641,7 +1641,7 @@ pub(crate) fn landings<'b, T: crate::props::AtRestPolicy>(
+         let one_side = |l: &Landing<T>| (0..2).any(|i| !minted[i].contains(&l.at[i]));
+         out.extend(kept.into_iter().filter(|l| !(l.held && one_side(l))));
+         // The touch is on record where it landed, and the gate reads the rest.
+-        if !landed {
++        if !landed && !std::env::var("FAULT").is_ok_and(|v| v == "2") {
+             kept_unread.append(&mut made_unread);
+         }
+         if kept_unread.is_empty() && (landed || on_structure) {
+@@ -1673,7 +1673,7 @@ pub(crate) fn landings<'b, T: crate::props::AtRestPolicy>(
+         if on_removed && let Some(unread) = &mut confirms.unread {
+             // Of a cell that the op cut its gate reads the piece: the op
+             // changed that cell. One that it did not change keeps its record.
+-            for i in (0..2).filter(|&i| fates[i].division().is_some()) {
++            for i in (0..2).filter(|&i| fates[i].division().is_some() || std::env::var("FAULT").is_ok_and(|v| v == "4")) {
+                 unread.extend(kept_unread.iter().map(|pair| pair[i]));
+             }
+             continue;

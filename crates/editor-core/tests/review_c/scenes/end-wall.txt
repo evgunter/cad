@@ -1,0 +1,21 @@
+endwall three walls | cri | less slab 0 3 0 3 0 3 slab 1 3 1 3 1 3 ; slab 1 1.5 1 1.05 1 1.1 | 0.3 edge 1 1 1 3 1 1
+endwall alone in | cri | less slab 0 3 0 3 0 3 slab 1 3 1 3 1 3 ; slab 1 1.5 1.05 1.1 1.05 1.1 | 0.3 edge 1 1 1 3 1 1
+endwall alone across | cr | less slab 0 3 0 3 0 3 slab 1 3 1 3 1 3 ; slab 1 1.5 1.05 1.6 1.05 1.6 | 0.3 edge 1 1 1 3 1 1
+endwall alone clear | cr | less slab 0 3 0 3 0 3 slab 1 3 1 3 1 3 ; slab 1 1.5 1.4 1.6 1.4 1.6 | 0.3 edge 1 1 1 3 1 1
+endwall and floor | cr | less slab 0 3 0 3 0 3 slab 1 3 1 3 1 3 ; slab 1 1.5 1.05 1.1 1 1.1 | 0.3 edge 1 1 1 3 1 1
+endwall and floor, up to | cr | less slab 0 3 0 3 0 3 slab 1 3 1 3 1 3 ; slab 1 1.5 1.3 1.6 1 1.3 | 0.3 edge 1 1 1 3 1 1
+endwall two of three | cr | less slab 0 3 0 3 0 3 slab 1 3 1 3 1 3 ; slab 1 1.1 1 1.1 1.5 1.8 | 0.3 edge 1 1 1 3 1 1 , edge 1 1 1 1 3 1
+endwall, a step on a wall | cr | both slab 0 1 0 3 0 3 slab .5 2 0 3 0 1 ; slab 1 1.2 2.8 3.2 1 1.2 | 0.3 edge 1 0 1 1 3 1
+endwall channel | cr | less less slab 0 3 0 3 0 2 slab 1 2 -1 2 1 3 slab 5 6 5 6 5 6 ; slab 1.05 1.1 1.5 2 1.05 1.1 | 0.3 edge 1 0 1 1 2 1
+step cut, on step's wall | cr | both slab 0 1 0 3 0 3 slab .5 2 1 2 0 1 ; slab 1.5 1.9 .5 1 .5 .9 | 0.3 edge 1 1 1 2 1 1
+step ridge end at wall, on wall | cr | both slab 0 1 0 3 0 3 slab .5 2 1 2 0 1 ; slab 1 1.4 .6 1 .8 1.3 | 0.3 edge 1 1 1 2 1 1
+step ridge end at wall, over | cr | both slab 0 1 0 3 0 3 slab .5 2 1 2 0 1 ; slab 1 1.4 .6 1.5 1 1.3 | 0.3 edge 1 1 1 2 1 1
+rf5e | ce | both slab -2 2 -2 2 0 1 rod 0 0 .5 .5 2 ; slab 0.5 0.8 -0.5 0.3 1 1.6 | 0.3 rim 0 0 1 .5
+small in tray corner on end wall | cri | less slab 0 3 0 3 0 3 slab 1 3 1 3 1 3 ; slab 1 1.5 1.02 1.06 1.02 1.06 | 0.3 edge 1 1 1 3 1 1
+strut across channel | crv | less slab 0 3 0 3 0 2 slab 1 2 1 2 1 3 ; slab 1 2 1.02 1.06 1.02 1.06 | 0.3 edge 1 1 1 2 1 1
+pocket peg wall only | cr | less slab 0 3 0 3 0 2 slab 1 2 1 2 1 3 ; slab 1 1.4 1.02 1.06 1.02 1.06 | 0.3 edge 1 1 1 2 1 1
+pocket peg touching at point | cr | less slab 0 3 0 3 0 2 slab 1 2 1 2 1 3 ; prism 3 1 1.05 1.2 1.03 1.2 1.07 1.02 1.06 | 0.3 edge 1 1 1 2 1 1
+pocket peg edge on end wall | cr | less slab 0 3 0 3 0 2 slab 1 2 1 2 1 3 ; prism 3 1 1.05 1.2 1.03 1.2 1.07 1.02 1.8 | 0.3 edge 1 1 1 2 1 1
+upright in room, floor touch | cr | less slab 0 3 0 3 0 3 slab 1 3 1 3 1 3 ; slab 1.02 1.06 1.02 1.06 1 1.5 | 0.3 edge 1 1 1 1 1 3
+upright in room, rod on floor | cr | less slab 0 3 0 3 0 3 slab 1 3 1 3 1 3 ; rod 1.05 1.05 .02 1 1.5 | 0.3 edge 1 1 1 1 1 3
+L on plate, floor touch | cr | both slab -1 3 -1 3 -1 0 both slab 0 2 0 1 -.5 1 slab 0 1 0 2 -.5 1 ; slab 1.02 1.06 1.02 1.06 0 .5 | 0.3 edge 1 1 0 1 1 1

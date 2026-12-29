@@ -1,0 +1,122 @@
+crease wall clear | cri | ell ; slab 1 1.2 1.5 1.8 .25 .75 | 0.3 edge 1 1 0 1 1 1
+crease wall flush top clear | cri | ell ; slab 1 1.2 1.5 1.8 .25 1 | 0.3 edge 1 1 0 1 1 1
+crease wall upto | cri | ell ; slab 1 1.2 1.3 1.6 .25 .75 | 0.3 edge 1 1 0 1 1 1
+crease wall flush top upto | cri | ell ; slab 1 1.2 1.3 1.6 .25 1 | 0.3 edge 1 1 0 1 1 1
+crease wall across | cri | ell ; slab 1 1.2 1.2 1.6 .25 .75 | 0.3 edge 1 1 0 1 1 1
+crease wall flush top across | cri | ell ; slab 1 1.2 1.2 1.6 .25 1 | 0.3 edge 1 1 0 1 1 1
+crease wall strip | cri | ell ; slab 1 1.2 1.05 1.2 .25 .75 | 0.3 edge 1 1 0 1 1 1
+crease wall flush top strip | cri | ell ; slab 1 1.2 1.05 1.2 .25 1 | 0.3 edge 1 1 0 1 1 1
+crease wall toedge | cri | ell ; slab 1 1.2 1.0 1.15 .25 .75 | 0.3 edge 1 1 0 1 1 1
+crease wall flush top toedge | cri | ell ; slab 1 1.2 1.0 1.15 .25 1 | 0.3 edge 1 1 0 1 1 1
+crease wall whole | cri | ell ; slab 1 1.2 1 1.9 .25 .75 | 0.3 edge 1 1 0 1 1 1
+crease wall flush top whole | cri | ell ; slab 1 1.2 1 1.9 .25 1 | 0.3 edge 1 1 0 1 1 1
+crease edge alone | cri | ell ; prism 3 1 1 1.3 1.1 1.1 1.3 .25 .75 | 0.3 edge 1 1 0 1 1 1
+crease edge alone big | cri | ell ; prism 4 1 1 1.6 1.1 1.7 1.7 1.1 1.6 .25 .75 | 0.3 edge 1 1 0 1 1 1
+crease edge alone point | cri | less slab 0 3 0 3 0 3 slab 1 3 1 3 1 3 ; prism 4 1 1 1.6 1.1 1.7 1.7 1.1 1.6 1.5 2 | 0.3 edge 1 1 1 1 1 3
+ridge top clear | cri | slab 0 1 0 1 0 1 ; slab .2 .5 .2 .8 1 1.4 | 0.3 edge 1 0 1 1 1 1
+ridge top full clear | cri | slab 0 1 0 1 0 1 ; slab .2 .5 0 1 1 1.4 | 0.3 edge 1 0 1 1 1 1
+ridge top upto | cri | slab 0 1 0 1 0 1 ; slab .4 .7 .2 .8 1 1.4 | 0.3 edge 1 0 1 1 1 1
+ridge top full upto | cri | slab 0 1 0 1 0 1 ; slab .4 .7 0 1 1 1.4 | 0.3 edge 1 0 1 1 1 1
+ridge top across | cri | slab 0 1 0 1 0 1 ; slab .5 .9 .2 .8 1 1.4 | 0.3 edge 1 0 1 1 1 1
+ridge top full across | cri | slab 0 1 0 1 0 1 ; slab .5 .9 0 1 1 1.4 | 0.3 edge 1 0 1 1 1 1
+ridge top strip | cri | slab 0 1 0 1 0 1 ; slab .75 .95 .2 .8 1 1.4 | 0.3 edge 1 0 1 1 1 1
+ridge top full strip | cri | slab 0 1 0 1 0 1 ; slab .75 .95 0 1 1 1.4 | 0.3 edge 1 0 1 1 1 1
+ridge top stripedge | cri | slab 0 1 0 1 0 1 ; slab .75 1.2 .2 .8 1 1.4 | 0.3 edge 1 0 1 1 1 1
+ridge top full stripedge | cri | slab 0 1 0 1 0 1 ; slab .75 1.2 0 1 1 1.4 | 0.3 edge 1 0 1 1 1 1
+ridge top beyond | cri | slab 0 1 0 1 0 1 ; slab .5 1.4 .2 .8 1 1.4 | 0.3 edge 1 0 1 1 1 1
+ridge top full beyond | cri | slab 0 1 0 1 0 1 ; slab .5 1.4 0 1 1 1.4 | 0.3 edge 1 0 1 1 1 1
+ridge top edge | cri | slab 0 1 0 1 0 1 ; slab 1 1.3 .2 .8 1 1.4 | 0.3 edge 1 0 1 1 1 1
+ridge top full edge | cri | slab 0 1 0 1 0 1 ; slab 1 1.3 0 1 1 1.4 | 0.3 edge 1 0 1 1 1 1
+ridge corner point | cri | slab 0 1 0 1 0 1 ; slab 1 1.5 1 1.5 1 1.5 | 0.3 edge 1 0 1 1 1 1
+ridge cap touch strip | cri | slab 0 1 0 1 0 1 ; slab .8 .95 1 1.4 .8 .95 | 0.3 edge 1 0 1 1 1 1
+ridge cap touch cross | cri | slab 0 1 0 1 0 1 ; slab .5 1 1 1.4 .5 1 | 0.3 edge 1 0 1 1 1 1
+ridge cap touch clear | cri | slab 0 1 0 1 0 1 ; slab .2 .5 1 1.4 .2 .5 | 0.3 edge 1 0 1 1 1 1
+rim clear | cri | rod 0 0 .5 0 1 ; slab -.1 .1 -.15 .1 1 1.4 | 0.2 rim 0 0 1 .5
+rim upto | cri | rod 0 0 .5 0 1 ; rod 0 0 .3 1 1.4 | 0.2 rim 0 0 1 .5
+rim uptosq | cri | rod 0 0 .5 0 1 ; slab -.3 .2 -.1 .1 1 1.4 | 0.2 rim 0 0 1 .5
+rim across | cri | rod 0 0 .5 0 1 ; slab -.1 .45 -.1 .1 1 1.4 | 0.2 rim 0 0 1 .5
+rim strip | cri | rod 0 0 .5 0 1 ; slab .35 .45 -.05 .05 1 1.4 | 0.2 rim 0 0 1 .5
+rim rimalone | cri | rod 0 0 .5 0 1 ; slab .5 .9 -.2 .2 1 1.4 | 0.2 rim 0 0 1 .5
+rim over | cri | rod 0 0 .5 0 1 ; slab -.7 .7 -.7 .7 1 1.4 | 0.2 rim 0 0 1 .5
+rim rodstrip | cri | rod 0 0 .5 0 1 ; rod .4 0 .05 1 1.4 | 0.2 rim 0 0 1 .5
+rim rodacross | cri | rod 0 0 .5 0 1 ; rod .3 0 .1 1 1.4 | 0.2 rim 0 0 1 .5
+rim wallclear | cr | rod 0 0 .5 0 1 ; slab .5 .9 -.2 .2 .2 .6 | 0.2 rim 0 0 1 .5
+rim wallacross | cr | rod 0 0 .5 0 1 ; slab .5 .9 -.2 .2 .6 1 | 0.2 rim 0 0 1 .5
+rim wallstrip | cr | rod 0 0 .5 0 1 ; slab .5 .9 -.2 .2 .85 .95 | 0.2 rim 0 0 1 .5
+foot clear | cr | both slab -2 2 -2 2 0 1 rod 0 0 .5 .5 2 ; slab 1 1.4 -.2 .2 1 1.4 | 0.3 rim 0 0 1 .5
+foot upto | cr | both slab -2 2 -2 2 0 1 rod 0 0 .5 .5 2 ; slab .8 1.4 -.2 .2 1 1.4 | 0.3 rim 0 0 1 .5
+foot across | cr | both slab -2 2 -2 2 0 1 rod 0 0 .5 .5 2 ; slab .7 1.4 -.2 .2 1 1.4 | 0.3 rim 0 0 1 .5
+foot strip | cr | both slab -2 2 -2 2 0 1 rod 0 0 .5 .5 2 ; slab .6 .7 -.05 .05 1 1.1 | 0.3 rim 0 0 1 .5
+foot creasept | cr | both slab -2 2 -2 2 0 1 rod 0 0 .5 .5 2 ; slab .5 .7 -.05 .05 1 1.1 | 0.3 rim 0 0 1 .5
+foot wallclear | cr | both slab -2 2 -2 2 0 1 rod 0 0 .5 .5 2 ; slab .5 .8 -.2 .2 1.4 1.8 | 0.3 rim 0 0 1 .5
+foot wallupto | cr | both slab -2 2 -2 2 0 1 rod 0 0 .5 .5 2 ; slab .5 .8 -.2 .2 1.3 1.8 | 0.3 rim 0 0 1 .5
+foot wallacross | cr | both slab -2 2 -2 2 0 1 rod 0 0 .5 .5 2 ; slab .5 .8 -.2 .2 1.2 1.8 | 0.3 rim 0 0 1 .5
+foot round | cr | both slab -2 2 -2 2 0 1 rod 0 0 .5 .5 2 ; less slab -1.5 1.5 -1.5 1.5 1 1.4 rod 0 0 .9 .9 1.5 | 0.3 rim 0 0 1 .5
+foot roundupto | cr | both slab -2 2 -2 2 0 1 rod 0 0 .5 .5 2 ; less slab -1.5 1.5 -1.5 1.5 1 1.4 rod 0 0 .8 .9 1.5 | 0.3 rim 0 0 1 .5
+foot roundin | cr | both slab -2 2 -2 2 0 1 rod 0 0 .5 .5 2 ; less slab -1.5 1.5 -1.5 1.5 1 1.4 rod 0 0 .7 .9 1.5 | 0.3 rim 0 0 1 .5
+cap end top clear | cri | ell ; slab .2 .6 .2 .6 1 1.4 | 0.3 edge 1 1 0 1 1 1
+cap end bottom clear | cr | ell ; slab .2 .6 .2 .6 -.4 0 | 0.3 edge 1 1 0 1 1 1
+cap end top upto | cri | ell ; slab .7 1 1.3 1.6 1 1.4 | 0.3 edge 1 1 0 1 1 1
+cap end bottom upto | cr | ell ; slab .7 1 1.3 1.6 -.4 0 | 0.3 edge 1 1 0 1 1 1
+cap end top over | cri | ell ; slab .8 1.6 .8 1.6 1 1.4 | 0.3 edge 1 1 0 1 1 1
+cap end bottom over | cr | ell ; slab .8 1.6 .8 1.6 -.4 0 | 0.3 edge 1 1 0 1 1 1
+cap end top overonly | cri | ell ; slab 1.02 1.1 1.02 1.1 1 1.4 | 0.3 edge 1 1 0 1 1 1
+cap end bottom overonly | cr | ell ; slab 1.02 1.1 1.02 1.1 -.4 0 | 0.3 edge 1 1 0 1 1 1
+cap end top notch | cri | ell ; slab 1 2 1 2 1 1.4 | 0.3 edge 1 1 0 1 1 1
+cap end bottom notch | cr | ell ; slab 1 2 1 2 -.4 0 | 0.3 edge 1 1 0 1 1 1
+cap end top notchin | cri | ell ; slab 1 1.2 1 1.2 1 1.4 | 0.3 edge 1 1 0 1 1 1
+cap end bottom notchin | cr | ell ; slab 1 1.2 1 1.2 -.4 0 | 0.3 edge 1 1 0 1 1 1
+cap end top edge | cri | ell ; slab 1.3 1.6 1 1.3 1 1.4 | 0.3 edge 1 1 0 1 1 1
+cap end bottom edge | cr | ell ; slab 1.3 1.6 1 1.3 -.4 0 | 0.3 edge 1 1 0 1 1 1
+cap end top cornerpt | cri | ell ; slab 1.3 1.8 1.0 1.8 1 1.4 | 0.3 edge 1 1 0 1 1 1
+cap end bottom cornerpt | cr | ell ; slab 1.3 1.8 1.0 1.8 -.4 0 | 0.3 edge 1 1 0 1 1 1
+corner two clear | cri | slab 0 1 0 1 0 1 ; slab .2 .6 .2 .6 1 1.4 | 0.2 edge 1 0 1 1 1 1 , edge 0 1 1 1 1 1
+corner two upto | cri | slab 0 1 0 1 0 1 ; slab .4 .8 .4 .8 1 1.4 | 0.2 edge 1 0 1 1 1 1 , edge 0 1 1 1 1 1
+corner two across | cri | slab 0 1 0 1 0 1 ; slab .5 .9 .5 .9 1 1.4 | 0.2 edge 1 0 1 1 1 1 , edge 0 1 1 1 1 1
+corner two strip | cri | slab 0 1 0 1 0 1 ; slab .85 .95 .3 .6 1 1.4 | 0.2 edge 1 0 1 1 1 1 , edge 0 1 1 1 1 1
+corner two corner | cri | slab 0 1 0 1 0 1 ; slab .85 .95 .85 .95 1 1.4 | 0.2 edge 1 0 1 1 1 1 , edge 0 1 1 1 1 1
+corner two cornerpt | cri | slab 0 1 0 1 0 1 ; slab 1 1.4 1 1.4 1 1.4 | 0.2 edge 1 0 1 1 1 1 , edge 0 1 1 1 1 1
+corner two edge | cri | slab 0 1 0 1 0 1 ; slab 1 1.4 .2 .7 1 1.4 | 0.2 edge 1 0 1 1 1 1 , edge 0 1 1 1 1 1
+corner three clear | cri | slab 0 1 0 1 0 1 ; slab .2 .6 .2 .6 1 1.4 | 0.2 edge 1 0 1 1 1 1 , edge 0 1 1 1 1 1 , edge 1 1 0 1 1 1
+corner three upto | cri | slab 0 1 0 1 0 1 ; slab .4 .8 .4 .8 1 1.4 | 0.2 edge 1 0 1 1 1 1 , edge 0 1 1 1 1 1 , edge 1 1 0 1 1 1
+corner three across | cri | slab 0 1 0 1 0 1 ; slab .5 .9 .5 .9 1 1.4 | 0.2 edge 1 0 1 1 1 1 , edge 0 1 1 1 1 1 , edge 1 1 0 1 1 1
+corner three strip | cri | slab 0 1 0 1 0 1 ; slab .85 .95 .3 .6 1 1.4 | 0.2 edge 1 0 1 1 1 1 , edge 0 1 1 1 1 1 , edge 1 1 0 1 1 1
+corner three corner | cri | slab 0 1 0 1 0 1 ; slab .85 .95 .85 .95 1 1.4 | 0.2 edge 1 0 1 1 1 1 , edge 0 1 1 1 1 1 , edge 1 1 0 1 1 1
+corner three cornerpt | cri | slab 0 1 0 1 0 1 ; slab 1 1.4 1 1.4 1 1.4 | 0.2 edge 1 0 1 1 1 1 , edge 0 1 1 1 1 1 , edge 1 1 0 1 1 1
+corner three edge | cri | slab 0 1 0 1 0 1 ; slab 1 1.4 .2 .7 1 1.4 | 0.2 edge 1 0 1 1 1 1 , edge 0 1 1 1 1 1 , edge 1 1 0 1 1 1
+room two clear | cri | less slab 0 3 0 3 0 3 slab 1 3 1 3 1 3 ; slab 1.6 2 1.6 2 1 1.2 | 0.3 edge 1 1 1 3 1 1 , edge 1 1 1 1 3 1
+room two upto | cri | less slab 0 3 0 3 0 3 slab 1 3 1 3 1 3 ; slab 1.3 2 1.3 2 1 1.2 | 0.3 edge 1 1 1 3 1 1 , edge 1 1 1 1 3 1
+room two across | cri | less slab 0 3 0 3 0 3 slab 1 3 1 3 1 3 ; slab 1.2 2 1.2 2 1 1.2 | 0.3 edge 1 1 1 3 1 1 , edge 1 1 1 1 3 1
+room two strip | cri | less slab 0 3 0 3 0 3 slab 1 3 1 3 1 3 ; slab 1.1 1.2 1.6 2 1 1.2 | 0.3 edge 1 1 1 3 1 1 , edge 1 1 1 1 3 1
+room two corner | cri | less slab 0 3 0 3 0 3 slab 1 3 1 3 1 3 ; slab 1.05 1.15 1.05 1.15 1 1.2 | 0.3 edge 1 1 1 3 1 1 , edge 1 1 1 1 3 1
+room two cornerat | cri | less slab 0 3 0 3 0 3 slab 1 3 1 3 1 3 ; slab 1 1.1 1 1.1 1 1.2 | 0.3 edge 1 1 1 3 1 1 , edge 1 1 1 1 3 1
+room three clear | cri | less slab 0 3 0 3 0 3 slab 1 3 1 3 1 3 ; slab 1.6 2 1.6 2 1 1.2 | 0.3 edge 1 1 1 3 1 1 , edge 1 1 1 1 3 1 , edge 1 1 1 1 1 3
+room three upto | cri | less slab 0 3 0 3 0 3 slab 1 3 1 3 1 3 ; slab 1.3 2 1.3 2 1 1.2 | 0.3 edge 1 1 1 3 1 1 , edge 1 1 1 1 3 1 , edge 1 1 1 1 1 3
+room three across | cri | less slab 0 3 0 3 0 3 slab 1 3 1 3 1 3 ; slab 1.2 2 1.2 2 1 1.2 | 0.3 edge 1 1 1 3 1 1 , edge 1 1 1 1 3 1 , edge 1 1 1 1 1 3
+room three strip | cri | less slab 0 3 0 3 0 3 slab 1 3 1 3 1 3 ; slab 1.1 1.2 1.6 2 1 1.2 | 0.3 edge 1 1 1 3 1 1 , edge 1 1 1 1 3 1 , edge 1 1 1 1 1 3
+room three corner | cri | less slab 0 3 0 3 0 3 slab 1 3 1 3 1 3 ; slab 1.05 1.15 1.05 1.15 1 1.2 | 0.3 edge 1 1 1 3 1 1 , edge 1 1 1 1 3 1 , edge 1 1 1 1 1 3
+room three cornerat | cri | less slab 0 3 0 3 0 3 slab 1 3 1 3 1 3 ; slab 1 1.1 1 1.1 1 1.2 | 0.3 edge 1 1 1 3 1 1 , edge 1 1 1 1 3 1 , edge 1 1 1 1 1 3
+mixed clear | cri | ell ; slab 1 1.2 1.5 1.8 .2 .5 | 0.2 edge 1 1 0 1 1 1 , edge 1 1 1 2 1 1 , edge 1 1 1 1 2 1
+mixed upto | cri | ell ; slab 1 1.2 1.2 1.5 .2 .5 | 0.2 edge 1 1 0 1 1 1 , edge 1 1 1 2 1 1 , edge 1 1 1 1 2 1
+mixed across | cri | ell ; slab 1 1.2 1.1 1.5 .2 .5 | 0.2 edge 1 1 0 1 1 1 , edge 1 1 1 2 1 1 , edge 1 1 1 1 2 1
+mixed strip | cri | ell ; slab 1 1.1 1.05 1.15 .2 .5 | 0.2 edge 1 1 0 1 1 1 , edge 1 1 1 2 1 1 , edge 1 1 1 1 2 1
+mixed top | cri | ell ; slab .3 .6 .3 .6 1 1.4 | 0.2 edge 1 1 0 1 1 1 , edge 1 1 1 2 1 1 , edge 1 1 1 1 2 1
+mixed topclear | cri | ell ; slab .3 .5 1.3 1.7 1 1.3 | 0.2 edge 1 1 0 1 1 1 , edge 1 1 1 2 1 1 , edge 1 1 1 1 2 1
+mixed wallhigh | cri | ell ; slab 1 1.2 1.5 1.8 .5 1 | 0.2 edge 1 1 0 1 1 1 , edge 1 1 1 2 1 1 , edge 1 1 1 1 2 1
+mixed wallcut | cri | ell ; slab 1 1.2 1.5 1.8 .85 .95 | 0.2 edge 1 1 0 1 1 1 , edge 1 1 1 2 1 1 , edge 1 1 1 1 2 1
+mixed pocket | cri | ell ; slab 1 1.02 1.01 1.02 .95 .97 | 0.2 edge 1 1 0 1 1 1 , edge 1 1 1 2 1 1 , edge 1 1 1 1 2 1
+alike stack | cri | slab 0 1 0 1 0 1 ; slab 0 1 0 1 1 2 | 0.2 edge 1 1 0 1 1 1 , edge 1 1 1 1 1 2
+alike stack shrunk | cri | slab 0 1 0 1 0 1 ; slab .5 1 .4 1 1 2 | 0.2 edge 1 1 0 1 1 1 , edge 1 1 1 1 1 2
+alike ells | cri | ell ; prism 6 0 0 2 0 2 1 1 1 1 2 0 2 1 2 | 0.2 edge 1 1 0 1 1 1 , edge 1 1 1 1 1 2
+alike ell and block | cri | ell ; slab 0 1 0 1 1 2 | 0.2 edge 1 1 0 1 1 1 , edge 1 1 1 1 1 2
+alike kiss edge | cri | slab 0 1 0 1 0 1 ; slab 1 2 1 2 0 1 | 0.2 edge 1 1 0 1 1 1
+alike kiss edge tops | cri | slab 0 1 0 1 0 1 ; slab 0 1 1 2 1 2 | 0.2 edge 0 1 1 1 1 1
+alike side ridge | cri | slab 0 1 0 1 0 1 ; slab 1 2 0 1 0 1 | 0.2 edge 1 0 1 1 1 1
+alike side ridge run | cri | slab 0 1 0 1 0 1 ; slab 1 2 0 1 0 1 | 0.2 edge 0 0 1 1 0 1 , edge 1 0 1 2 0 1
+alike rods | cri | rod 0 0 .5 0 1 ; rod 0 0 .5 1 2 | 0.2 rim 0 0 1 .5
+alike rods outer | cr | rod 0 0 .5 0 1 ; rod 0 0 .4 1 2 | 0.1 rim 0 0 1 .5 , rim 0 0 2 .4
+alike rods both top | cr | rod 0 0 .5 0 1 ; rod 1 0 .5 0 1 | 0.2 rim 0 0 1 .5 , rim 1 0 1 .5
+alike posts | cr | both slab -1 1 -1 1 0 1 rod 0 0 .3 .5 2 ; both slab 1 3 -1 1 0 1 rod 2 0 .3 .5 2 | 0.3 rim 0 0 1 .3 , rim 2 0 1 .3
+alike room corner | cri | slab 0 1 0 1 0 1 ; slab 1 2 0 1 0 1 | 0.2 edge 1 0 1 1 1 1 , edge 0 1 1 1 1 1 , edge 1 1 0 1 1 1 , edge 1 1 0 1 1 1 , edge 1 1 1 2 1 1
+two fills facing | cri | ell ; prism 6 1.05 1.05 2.5 1.05 2.5 1.6 1.6 1.6 1.6 2.5 1.05 2.5 0 1 | 0.3 edge 1 1 0 1 1 1 , edge 1.05 1.05 0 1.05 1.05 1
+fill onto fill | cri | ell ; prism 6 1 1 2 1 2 3 0 3 0 2 1 2 0 1 | 0.3 edge 1 1 0 1 1 1 , edge 1 2 0 1 2 1

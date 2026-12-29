@@ -1,0 +1,26 @@
+cleartop0 d=0.26 | crb | rod 0 0 .5 0 1 ; slab -0.13 -0.05 -0.23 0.2 1 1.4 | 0.2 rim 0 0 1 .5
+cleartop1 d=0.27 | cb | rod 0 0 .5 0 1 ; slab -0.05 0.19 0.09 0.19 1 1.4 | 0.2 rim 0 0 1 .5
+cleartop2 d=0.26 | cb | rod 0 0 .5 0 1 ; slab -0.13 -0.01 -0.23 0.07 1 1.4 | 0.2 rim 0 0 1 .5
+cleartop3 d=0.27 | cb | rod 0 0 .5 0 1 ; slab -0.15 0.17 -0.21 -0.14 1 1.4 | 0.2 rim 0 0 1 .5
+cleartop4 d=0.19 | crb | rod 0 0 .5 0 1 ; slab -0.12 0.16 -0.1 0.02 1 1.4 | 0.2 rim 0 0 1 .5
+cleartop5 d=0.14 | cb | rod 0 0 .5 0 1 ; slab -0.12 0.02 -0.08 -0.02 1 1.4 | 0.2 rim 0 0 1 .5
+top coax.2 | crb | rod 0 0 .5 0 1 ; rod 0 0 .2 1 1.4 | 0.2 rim 0 0 1 .5
+top coax.1 | crb | rod 0 0 .5 0 1 ; rod 0 0 .1 1 1.4 | 0.2 rim 0 0 1 .5
+top off | crb | rod 0 0 .5 0 1 ; rod .1 0 .1 1 1.4 | 0.2 rim 0 0 1 .5
+top off2 | crb | rod 0 0 .5 0 1 ; rod 0 .15 .1 1 1.4 | 0.2 rim 0 0 1 .5
+top centred square | crb | rod 0 0 .5 0 1 ; slab -.1 .1 -.1 .1 1 1.4 | 0.2 rim 0 0 1 .5
+top square .2 | crb | rod 0 0 .5 0 1 ; slab -.2 .2 -.2 .2 1 1.4 | 0.2 rim 0 0 1 .5
+foot square beside | crb | both slab -2 2 -2 2 0 1 rod 0 0 .5 .5 2 ; slab 1 1.5 -.25 .25 1 1.4 | 0.3 rim 0 0 1 .5
+foot long beside | crb | both slab -2 2 -2 2 0 1 rod 0 0 .5 .5 2 ; slab .9 1.9 -1.9 1.9 1 1.4 | 0.3 rim 0 0 1 .5
+footblk-a | c | both slab -2 2 -2 2 0 1 rod 0 0 .5 .5 2 ; slab .8 1.2 .0 .2 1 1.4 | 0.3 rim 0 0 1 .5
+footblk-b | c | both slab -2 2 -2 2 0 1 rod 0 0 .5 .5 2 ; slab .8 1.2 -.6 .6 1 1.4 | 0.3 rim 0 0 1 .5
+footblk-c | c | both slab -2 2 -2 2 0 1 rod 0 0 .5 .5 2 ; slab .8 1.2 .1 .5 1 1.4 | 0.3 rim 0 0 1 .5
+footblk-d | c | both slab -2 2 -2 2 0 1 rod 0 0 .5 .5 2 ; slab .7 1.2 -.1 .1 1 1.4 | 0.3 rim 0 0 1 .5
+footblk-e | c | both slab -2 2 -2 2 0 1 rod 0 0 .5 .5 2 ; slab .81 1.2 -.1 .1 1 1.4 | 0.3 rim 0 0 1 .5
+footblk-f | c | both slab -2 2 -2 2 0 1 rod 0 0 .5 .5 2 ; slab .4 1.2 .6928203230275509 1.2 1 1.4 | 0.3 rim 0 0 1 .5
+footrod-tangent | c | both slab -2 2 -2 2 0 1 rod 0 0 .5 .5 2 ; rod 1.0 0 .2 1 1.4 | 0.3 rim 0 0 1 .5
+footrod-cross | c | both slab -2 2 -2 2 0 1 rod 0 0 .5 .5 2 ; rod .9 0 .2 1 1.4 | 0.3 rim 0 0 1 .5
+footrod-clear | c | both slab -2 2 -2 2 0 1 rod 0 0 .5 .5 2 ; rod 1.2 0 .2 1 1.4 | 0.3 rim 0 0 1 .5
+kiss-both | crv | slab 0 1 0 1 0 1 ; slab 0 1 1 2 1 2 | 0.2 edge 1 1 0 1 1 1 , edge 1 1 1 1 1 2
+sidekiss | cv | slab 0 1 0 1 0 1 ; slab 1 2 1 2 0 1 | 0.2 edge 1 0 1 1 1 1 , edge 1 1 1 1 2 1
+B2-block-up | c | ell ; slab 1 2 1 2 1 1.4 ; slab .4 .6 .4 .6 -.5 0 | 0.2 edge 1 1 0 1 1 1 , edge 2 1 0 2 1 1 , edge 1 2 0 1 2 1 , edge 2 1 1 2 1 1.4
