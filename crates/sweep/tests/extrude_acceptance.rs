@@ -913,6 +913,7 @@ fn a_profile_with_no_loops_refuses_at_every_sweep() {
         .expect("the L validates");
     let lofted = sweep::loft_profiles(
         &[square, empty.clone().on_plane(at(2.0))],
+        &sweep::LoftEnds::default(),
         &sweep::LoftMatch::InOrder,
         1,
         tol,

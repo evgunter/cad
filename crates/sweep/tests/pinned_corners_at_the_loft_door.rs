@@ -169,7 +169,7 @@ fn a_corner_pinned_in_one_slab_only_refuses_naming_it() {
             loop_index: 0,
             at: PinnedSite::Corner(0),
             slab: 0,
-            moving: 1,
+            moving: sweep::LoftSlab::Sections(1),
         }) => {}
         other => panic!("expected PinnedCorner naming corner 0, got {other:?}"),
     }
@@ -208,7 +208,7 @@ fn a_joint_pinned_in_one_slab_only_refuses_at_degree_two_and_builds_at_one() {
                     joint: 0,
                 },
             slab: 0,
-            moving: 1,
+            moving: sweep::LoftSlab::Sections(1),
         }) => {}
         other => panic!("expected PinnedCorner naming the semicircle's joint, got {other:?}"),
     }
@@ -517,7 +517,7 @@ fn a_fillet_of_a_spline_beside_crease_reads_its_class() {
         .body
         .edges()
         .map(|(edge, _)| edge)
-        .filter(|&edge| topo::edge_faces(&built.body, edge).contains(&built.bottom))
+        .filter(|&edge| topo::edge_faces(&built.body, edge).contains(&built.bottom.cap().unwrap()))
         .collect();
     let (straight, arcs): (Vec<_>, Vec<_>) = base.iter().copied().partition(|&edge| {
         built

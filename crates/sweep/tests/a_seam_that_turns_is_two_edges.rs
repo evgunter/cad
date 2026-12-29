@@ -329,15 +329,16 @@ fn a_strut_to_a_walls_point_turns_flat_and_refuses_a_fold_and_a_pinch() {
     ] {
         let out = square_to_corner(p, leaves, last);
         let MatchError::WallsFold {
-            sections,
-            at,
-            pinched,
-            ..
+            slab, at, pinched, ..
         } = folds(out)
         else {
             unreachable!("`folds` answers that refusal alone")
         };
-        assert_eq!((sections, pinched), ([0, 1], pinch), "{what}");
+        assert_eq!(
+            (slab, pinched),
+            (sweep::LoftSlab::Sections(0), pinch),
+            "{what}"
+        );
         assert!(
             matches!(at, WallsMeet::Strut { strut: 1 }),
             "{what}: {at:?}"
@@ -429,7 +430,7 @@ fn a_fold_and_a_pinch_refuse_and_offer_a_match_that_builds() {
     ] {
         let refusal = folds(lofted(phase));
         let MatchError::WallsFold {
-            sections: [0, 1],
+            slab: sweep::LoftSlab::Sections(0),
             loop_index: 0,
             at: WallsMeet::Strut { .. },
             pinched,

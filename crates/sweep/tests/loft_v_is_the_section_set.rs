@@ -67,7 +67,7 @@ fn cap(lofted: &Lofted<f64>, face: topo::FaceKey) -> [[f64; 3]; 3] {
 
 /// Both caps' planes, near then far.
 fn caps(lofted: &Lofted<f64>) -> [[[f64; 3]; 3]; 2] {
-    [lofted.bottom, lofted.top].map(|f| cap(lofted, f))
+    [lofted.bottom, lofted.top].map(|f| cap(lofted, f.cap().unwrap()))
 }
 
 /// Asserts that `other`'s caps are `base`'s, bit for bit.

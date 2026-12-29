@@ -425,7 +425,11 @@ impl Blames {
             SkinError::Match(_) | SkinError::StrutsShareASlab { .. } => Self::Match,
             // Raised over a match that was read, and answered by the degree
             // or by moving a section.
-            SkinError::CornerRimDegree { .. } | SkinError::NoParameterStep { .. } => Self::Values,
+            // So is a hole beside a point, by ending the loft at the outline.
+            SkinError::CornerRimDegree { .. }
+            | SkinError::PointDegree { .. }
+            | SkinError::HoleBesidePoint { .. }
+            | SkinError::NoParameterStep { .. } => Self::Values,
             // Read before the match is, so the sections were not compared:
             // the counts (the degree is one of the loft's values, but
             // nothing has been said to match), a section by itself, the
@@ -468,6 +472,8 @@ impl Blames {
             | LoftError::TurnUndecided { .. }
             | LoftError::SectionRim { .. }
             | LoftError::ReversedStacking { .. }
+            | LoftError::PointNotPast { .. }
+            | LoftError::PointUndecided { .. }
             | LoftError::DegenerateStacking { .. }
             | LoftError::CornerRimFlat { .. }
             | LoftError::PinnedCorner { .. }
@@ -480,6 +486,7 @@ impl Blames {
             | LoftError::StackingEscalated { .. } => Self::Values,
             // Read before the match is.
             LoftError::SectionNotFinite { .. }
+            | LoftError::PointNotFinite { .. }
             // Raised over the match, as the skin's own is before it: a
             // tolerance with no band, which no value of the loft answers.
             | LoftError::Band(_)

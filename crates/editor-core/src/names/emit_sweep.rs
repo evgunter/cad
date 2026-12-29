@@ -723,6 +723,10 @@ pub(crate) fn name_loft<T: topo::AtRestPolicy + Decide>(
     ids: &[SectionId],
     listed: &[StrutId],
 ) -> Result<Arc<NameTable>, NamingError> {
+    let cap = |cell: sweep::LoftEndCell| {
+        cell.cap()
+            .unwrap_or_else(|| unreachable!("a document's loft ends at its outlines"))
+    };
     name_loft_topology(
         node,
         &Sections {
@@ -733,8 +737,8 @@ pub(crate) fn name_loft<T: topo::AtRestPolicy + Decide>(
         },
         &built.body,
         LoftKeys {
-            end_cap: built.top,
-            start_cap: built.bottom,
+            end_cap: cap(built.top),
+            start_cap: cap(built.bottom),
             side_faces: &built.side_faces,
             lateral_edges: &built.seam_edges,
             joint_edges: &built.joint_edges,

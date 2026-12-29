@@ -239,6 +239,7 @@ fn a_lofts_caps_over_a_section_box_are_its_end_frames() {
         )
         .expect("the boxed prism lofts");
         for (name, face, z) in [("bottom", lofted.bottom, 0.0), ("top", lofted.top, 1.0)] {
+            let face = face.cap().expect("a capped end");
             let (origin, normal, u_ref) = plane(&lofted.body, face);
             assert_exact_unit(&format!("loft {name} cap normal"), normal);
             assert_exact_unit(&format!("loft {name} cap u_ref"), u_ref);

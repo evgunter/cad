@@ -253,7 +253,7 @@ fn a_random_lofts_turns_are_the_blends() {
                 }
             }
             Err(LoftError::Skin(SkinError::Match(MatchError::WallsFold {
-                sections: [near, far],
+                slab: sweep::LoftSlab::Sections(near),
                 at: WallsMeet::Strut { strut },
                 pinched,
                 opposed,
@@ -449,7 +449,7 @@ fn a_match_offered_between_two_of_three_sections_builds() {
         .map(|_| ())
         .expect_err("they fold");
     let LoftError::Skin(SkinError::Match(MatchError::WallsFold {
-        sections: [_, far],
+        slab: sweep::LoftSlab::Sections(near),
         join,
         ..
     })) = refusal

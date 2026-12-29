@@ -19,7 +19,7 @@ use topo::{Body, EdgeKey, PartingRefusal};
 
 use super::{Assembled, LoftError, Lofted, OneWall, Seam, state_junction};
 use crate::skin::SkinError;
-use crate::strut::{LoftMatch, MatchError, RimPiece, Strut, StrutEnd, WallsMeet};
+use crate::strut::{LoftMatch, LoftSlab, MatchError, RimPiece, Stops, Strut, StrutEnd, WallsMeet};
 use crate::swept::{SweptKind, SweptSeg};
 
 /// **An edge of the loft stated whole**, along which its two faces may
@@ -58,6 +58,8 @@ struct Sections<'a, T: Real> {
     stretches: &'a [Vec<Vec<RimPiece<T>>>],
     places: &'a [SketchPlane<T>],
     matching: &'a LoftMatch<T>,
+    /// What the walls pass through.
+    stops: Stops,
     /// How many slabs the body has: one where every wall spans every
     /// section.
     slabs: usize,
@@ -104,7 +106,7 @@ pub(super) fn parted_or_offer<T: Decide + topo::AtRestPolicy>(
         Err(unparted) => unparted,
     };
     if let LoftError::Skin(SkinError::Match(MatchError::WallsFold {
-        sections: [near, _],
+        slab: LoftSlab::Sections(near),
         loop_index,
         join,
         ..
@@ -173,6 +175,7 @@ impl<T: Decide + topo::AtRestPolicy> Assembled<T> {
             mut lofted,
             stated,
             stretches,
+            stops,
             slabs,
         } = self;
         let band = Band::linear(tol).map_err(|e| Unparted::of(LoftError::Band(e)))?;
@@ -180,6 +183,7 @@ impl<T: Decide + topo::AtRestPolicy> Assembled<T> {
             stretches: &stretches,
             places,
             matching,
+            stops,
             slabs,
         };
         for Stated { edge, place, row } in stated {
@@ -261,13 +265,17 @@ impl<T: Decide> Sections<'_, T> {
         } = place;
         let error = match refusal {
             PartingRefusal::NotFlat { kind, .. } => {
-                let pair = self.worst_pair(place);
+                let slab = self.worst_slab(place);
+                let pair = match slab {
+                    LoftSlab::Sections(pair) => Some(pair),
+                    LoftSlab::Point { .. } => None,
+                };
                 // Through a cap a wall folds by the section's tilt, which no
                 // match changes.
-                let matched = !matches!(at, WallsMeet::Cap { .. });
-                let opposed = matched.then(|| self.opposed(pair, place)).flatten();
+                let matched = pair.filter(|_| !matches!(at, WallsMeet::Cap { .. }));
+                let opposed = matched.and_then(|pair| self.opposed(pair, place));
                 let fold = LoftError::Skin(SkinError::Match(MatchError::WallsFold {
-                    sections: [pair, pair + 1],
+                    slab,
                     loop_index,
                     at,
                     pinched: kind == geom_brep::ChangeKind::Pinch,
@@ -276,15 +284,11 @@ impl<T: Decide> Sections<'_, T> {
                 }));
                 return Unparted {
                     error: Box::new(fold),
-                    shifts: if matched {
-                        self.shifts(pair, loop_index)
-                    } else {
-                        Vec::new()
-                    },
+                    shifts: matched.map_or_else(Vec::new, |pair| self.shifts(pair, loop_index)),
                 };
             }
             PartingRefusal::Undecided { escalation, .. } => LoftError::TurnUndecided {
-                slab,
+                slab: self.stops.slab(slab),
                 loop_index,
                 at,
                 source: escalation.diag(),
@@ -320,22 +324,31 @@ impl<T: Decide> Sections<'_, T> {
         self.stretches[i][l][wall].side().is_none()
     }
 
-    /// The pairs of sections the edge's slab runs through.
-    fn pairs(&self, slab: usize) -> core::ops::Range<usize> {
-        if self.slabs == 1 {
-            0..self.places.len() - 1
+    /// The stretches between two stops the edge's slab runs through.
+    fn within(&self, slab: usize) -> impl Iterator<Item = LoftSlab> {
+        let slabs = if self.slabs == 1 {
+            0..self.stops.len() - 1
         } else {
             slab..slab + 1
-        }
+        };
+        let stops = self.stops;
+        slabs.map(move |s| stops.slab(s))
     }
 
     /// The pair of sections, of those the edge's walls run through, that
-    /// joins two sides running most nearly opposite ways.
-    fn worst_pair(&self, place: Place) -> usize {
-        self.pairs(place.slab)
-            .filter_map(|pair| Some((pair, self.opposed(pair, place)?.1)))
+    /// joins two sides running most nearly opposite ways; where none does,
+    /// the first pair, or the slab beside a point where there is no pair.
+    fn worst_slab(&self, place: Place) -> LoftSlab {
+        let pair = |slab: &LoftSlab| match *slab {
+            LoftSlab::Sections(pair) => Some(pair),
+            LoftSlab::Point { .. } => None,
+        };
+        self.within(place.slab)
+            .filter_map(|slab| Some((slab, self.opposed(pair(&slab)?, place)?.1)))
             .min_by(|a, b| a.1.total_cmp(&b.1))
-            .map_or(place.slab, |(pair, _)| pair)
+            .map(|(slab, _)| slab)
+            .or_else(|| self.within(place.slab).find(|slab| pair(slab).is_some()))
+            .unwrap_or_else(|| self.stops.slab(place.slab))
     }
 
     /// **The side of section `pair` that runs opposite to the side of the

@@ -2729,6 +2729,7 @@ fn say_match_site(
     // Said of no feature, so that a piece says its profile.
     let piece = |piece: &ProfileEdgeRef| crate::names::words::piece(piece, RecipeNodeId::WORLD, by);
     match site {
+        M::Point { .. } => write!(f, "{site}"),
         M::Section { section } => f.node(by.node(sections[section].profile)),
         M::Loop {
             section,

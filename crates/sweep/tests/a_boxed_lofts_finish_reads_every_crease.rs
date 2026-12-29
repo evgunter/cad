@@ -50,6 +50,7 @@ fn left_undecided(half: f64, shear: f64, tall: bool) -> Vec<geom_core::Predicate
         let sections = [section(zero, 0.0), section(h, shear)];
         let lofted = sweep::test_support::loft_profiles_construction(
             &sections,
+            &sweep::LoftEnds::default(),
             &sweep::LoftMatch::InOrder,
             1,
             tol,

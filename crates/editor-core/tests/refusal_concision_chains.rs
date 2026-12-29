@@ -834,7 +834,7 @@ mod kernel {
     test_utils::f6_variants! {
         /// `SkinError`'s arms, for the `Skin/` rows.
         pub(super) const SKIN_ERROR: SkinError = [
-            TooFewSections, Match, StrutsShareASlab, CornerRimDegree, PlacementCount, NotCompatible, Section, Profile, DomainNotUnit,
+            TooFewSections, Match, StrutsShareASlab, HoleBesidePoint, PointDegree, CornerRimDegree, PlacementCount, NotCompatible, Section, Profile, DomainNotUnit,
             NoParameterStep, BadDegree, PathTangentVanishes,
             PathStationsCoincide, PathFoldsBack, PathRollAlongTangent, PathUndecided,
             StationNotFinite, Band,
@@ -860,7 +860,7 @@ mod kernel {
         /// `LoftError`'s arms, for the `Loft/` rows.
         pub(super) const LOFT_ERROR: LoftError = [
             Band, Skin, Euler,
-            SectionRim, SectionNotFinite, ReversedStacking, DegenerateStacking,
+            SectionRim, SectionNotFinite, PointNotFinite, PointNotPast, PointUndecided, ReversedStacking, DegenerateStacking,
             PinnedCorner, CornerEscalated, JointEscalated, SectionsTouch,
             ClearanceUndecided, ClearanceFault, FarSectionNotForward, FarStackingEscalated,
             StackingEscalated, NotFinished, CornerRimFlat, TurnUndecided,
@@ -1243,6 +1243,8 @@ fn forward(kind: &NodeErrorKind) -> Forward {
                 E::Match(source) => levels.push(level("MatchError", source)),
                 E::TooFewSections { .. }
                 | E::StrutsShareASlab { .. }
+                | E::HoleBesidePoint { .. }
+                | E::PointDegree { .. }
                 | E::CornerRimDegree { .. }
                 | E::PlacementCount { .. }
                 | E::NotCompatible { .. }
@@ -4404,7 +4406,7 @@ fn skin_arms() -> Vec<(&'static str, sweep::SkinError)> {
         tried(
             "Match/WallsFold",
             M::WallsFold {
-                sections: [1, 2],
+                slab: sweep::LoftSlab::Sections(1),
                 loop_index: 0,
                 at: sweep::WallsMeet::Strut { strut: 1 },
                 pinched: false,
@@ -4415,7 +4417,7 @@ fn skin_arms() -> Vec<(&'static str, sweep::SkinError)> {
         tried(
             "Match/WallsFold(a pinch, no match known)",
             M::WallsFold {
-                sections: [1, 2],
+                slab: sweep::LoftSlab::Sections(1),
                 loop_index: 0,
                 at: sweep::WallsMeet::Strut { strut: 1 },
                 pinched: true,
@@ -4426,7 +4428,7 @@ fn skin_arms() -> Vec<(&'static str, sweep::SkinError)> {
         tried(
             "Match/WallsFold(a cap)",
             M::WallsFold {
-                sections: [1, 2],
+                slab: sweep::LoftSlab::Sections(1),
                 loop_index: 0,
                 at: sweep::WallsMeet::Cap {
                     section: 2,
@@ -4513,7 +4515,29 @@ fn skin_arms() -> Vec<(&'static str, sweep::SkinError)> {
             E::StrutsShareASlab {
                 loop_index: 1,
                 wall: 12,
-                slab: 10,
+                slab: sweep::LoftSlab::Sections(10),
+            },
+        ),
+        (
+            "HoleBesidePoint",
+            E::HoleBesidePoint {
+                end: sweep::CapEnd::End,
+            },
+        ),
+        (
+            "PointDegree",
+            E::PointDegree {
+                end: sweep::CapEnd::End,
+                wall: 12,
+                source: None,
+            },
+        ),
+        (
+            "PointDegree(in the band)",
+            E::PointDegree {
+                end: sweep::CapEnd::Start,
+                wall: 12,
+                source: Some(diag()),
             },
         ),
         (
@@ -4685,6 +4709,38 @@ fn loft() -> Vec<(String, NodeErrorKind)> {
         ("Euler", E::Euler(euler())),
         ("SectionRim", E::SectionRim { section: 1 }),
         ("SectionNotFinite", E::SectionNotFinite { section: 1 }),
+        (
+            "PointNotFinite",
+            E::PointNotFinite {
+                end: sweep::CapEnd::End,
+            },
+        ),
+        (
+            "PointNotPast",
+            E::PointNotPast {
+                end: sweep::CapEnd::End,
+                section: 10,
+                behind: true,
+                other_end: true,
+            },
+        ),
+        (
+            "PointNotPast(in the plane)",
+            E::PointNotPast {
+                end: sweep::CapEnd::Start,
+                section: 0,
+                behind: false,
+                other_end: true,
+            },
+        ),
+        (
+            "PointUndecided",
+            E::PointUndecided {
+                end: sweep::CapEnd::End,
+                section: 10,
+                source: diag(),
+            },
+        ),
         ("ReversedStacking", E::ReversedStacking { slab: 1 }),
         ("DegenerateStacking", E::DegenerateStacking { slab: 1 }),
         (
@@ -4693,13 +4749,16 @@ fn loft() -> Vec<(String, NodeErrorKind)> {
                 loop_index: 1,
                 at: sweep::PinnedSite::Segment(12),
                 slab: 10,
-                moving: 11,
+                moving: sweep::LoftSlab::Sections(11),
             },
         ),
         (
             "TurnUndecided",
             E::TurnUndecided {
-                slab: 1,
+                slab: sweep::LoftSlab::Point {
+                    end: sweep::CapEnd::End,
+                    section: 1,
+                },
                 loop_index: 0,
                 at: sweep::WallsMeet::Strut { strut: 1 },
                 source: diag(),

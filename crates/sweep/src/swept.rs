@@ -1262,16 +1262,16 @@ pub(crate) fn placed_segment_spec<T: geom_core::SpanLocate, S: SweptChord<T>>(
     }
 }
 
-/// Which end of a sweep a cap closes. The start cap's loop runs the
-/// swept chain reversed (the closing `mef` of the start lamina), the end
-/// cap's runs it forward (the swept face that survives).
+/// Which end of a sweep a cap closes, or a loft's point does. The start
+/// cap's loop runs the swept chain reversed (the closing `mef` of the start
+/// lamina), the end cap's runs it forward (the swept face that survives).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum CapEnd {
-    /// The cap at the sketch's own station: outward normal opposite the
-    /// sweep.
+pub enum CapEnd {
+    /// The end at the sketch's own station: a cap's outward normal is
+    /// opposite the sweep.
     Start,
-    /// The cap the sweep carries to its far station: outward normal
-    /// along the sweep.
+    /// The end the sweep reaches at its far station: a cap's outward normal
+    /// is along the sweep.
     End,
 }
 

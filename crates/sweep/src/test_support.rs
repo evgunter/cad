@@ -3210,14 +3210,14 @@ fn turn_readings_of<T: Decide>(
 /// # Panics
 ///
 /// Where the built body's rows do not complete.
-pub fn loft_body_construction<T: geom_core::Decide + topo::AtRestPolicy>(
+pub fn loft_body_construction<'a, T: geom_core::Decide + topo::AtRestPolicy>(
     sections: &[crate::skin::Section<impl crate::skin::SectionLoop<T>>],
-    places: &[profile::SketchPlane<T>],
+    places: impl Into<crate::LoftPlaces<'a, T>>,
     matching: &crate::LoftMatch<T>,
     v_degree: usize,
     tol: geom_core::Tol,
 ) -> Result<crate::Lofted<T, topo::Body<T>>, crate::LoftError> {
-    crate::loft::loft_body_construction(sections, places, matching, v_degree, tol)
+    crate::loft::loft_body_construction(sections, places.into(), matching, v_degree, tol)
         .map(|lofted| completed_loft(lofted, tol))
 }
 
@@ -3384,11 +3384,12 @@ pub fn f64_body_held_as_points_construction<
 /// The door's own, short of its finish.
 pub fn loft_profiles_construction<T: geom_core::Decide + topo::AtRestPolicy>(
     sections: &[profile::ValidatedProfile<T>],
+    ends: &crate::LoftEnds<T>,
     matching: &crate::LoftMatch<T>,
     v_degree: usize,
     tol: geom_core::Tol,
 ) -> Result<crate::Lofted<T, topo::Body<T>>, crate::LoftError> {
-    crate::loft::loft_profiles_construction(sections, matching, v_degree, tol)
+    crate::loft::loft_profiles_construction(sections, ends, matching, v_degree, tol)
         .map(|lofted| completed_loft(lofted, tol))
 }
 

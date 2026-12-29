@@ -7357,21 +7357,27 @@ fn wire_loft<T: crate::mate::SolveScalar + topo::AtRestPolicy>(
     let joined = kernel_match(matching, profiles, &pieces, vals)?;
     // Skin refusals keep their own node-error shape (the §2
     // compatibility contract); assembly refusals arrive as `Loft`.
-    let built =
-        sweep::loft_profiles::<T>(&sections, &joined, v_degree, tol).map_err(|e| match e {
-            sweep::LoftError::Skin(error) => NodeErrorKind::Skin {
-                error: Box::new(error),
-                sections: profiles
-                    .iter()
-                    .zip(&pieces)
-                    .map(|(&profile, pieces)| super::SkinSection {
-                        profile,
-                        pieces: pieces.clone(),
-                    })
-                    .collect(),
-            },
-            other => NodeErrorKind::Loft(other),
-        })?;
+    let built = sweep::loft_profiles::<T>(
+        &sections,
+        &sweep::LoftEnds::default(),
+        &joined,
+        v_degree,
+        tol,
+    )
+    .map_err(|e| match e {
+        sweep::LoftError::Skin(error) => NodeErrorKind::Skin {
+            error: Box::new(error),
+            sections: profiles
+                .iter()
+                .zip(&pieces)
+                .map(|(&profile, pieces)| super::SkinSection {
+                    profile,
+                    pieces: pieces.clone(),
+                })
+                .collect(),
+        },
+        other => NodeErrorKind::Loft(other),
+    })?;
     // Eager N4 emission, BEFORE the structural handoff is dropped. Wall
     // `k` lies between struts `k` and `k + 1`, so it is named by the piece
     // it lies on in each section it spans, with that section's id, and by

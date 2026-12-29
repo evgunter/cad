@@ -14,8 +14,8 @@ use geom_core::{Band, Decide, Indeterminate, Margin, Point3, Sign, Tol, Vec3};
 use profile::SketchPlane;
 
 use super::{LoftError, LoopSegment, PinnedSite};
-use crate::strut::{RimPiece, Struts};
-use crate::swept::{decide, placed_segment_spec};
+use crate::strut::{LoftEnds, LoftSlab, RimPiece, Stops, Struts};
+use crate::swept::{CapEnd, decide, placed_segment_spec};
 
 /// The compatible strips the door reads, `[loop][segment][section]`:
 /// a segment is what one wall has on a section
@@ -53,6 +53,21 @@ pub(super) struct Pinned {
 pub(super) type Joints = Vec<Vec<Vec<usize>>>;
 
 impl Pinned {
+    /// With the slabs beside the points of `stops`, counted with the rest: a
+    /// point past the plane of a section ([`points_past`]) is no point of
+    /// that section, so nothing is pinned there.
+    pub(super) fn beside_points(&mut self, stops: Stops) {
+        let pad = |slabs: &mut Vec<bool>| {
+            if stops.section(0).is_none() {
+                slabs.insert(0, false);
+            }
+            slabs.resize(stops.len() - 1, false);
+        };
+        let whole = self.corners.iter_mut().chain(&mut self.flats).flatten();
+        let joints = self.joints.iter_mut().flatten().flatten();
+        whole.chain(joints).for_each(pad);
+    }
+
     /// Whether loop `l`'s corner `j` is pinned in `slab`.
     pub(super) fn at(&self, l: usize, j: usize, slab: usize) -> bool {
         self.corners[l][j][slab]
@@ -196,10 +211,10 @@ pub(super) fn stacking_door<T: geom::StoresFoot>(
             .iter()
             .zip(strips)
             .all(|(js, lp)| js.len() == lp.len());
-    if k < 2 || !shaped {
+    if k < 1 || !shaped {
         unreachable!(
             "the strips and their joints are read off the sections' own stretches, one placement \
-             each, and `build` refuses fewer than two: {k} placements, {} sections, {} loops of \
+             each, and `build` refuses a loft of none: {k} placements, {} sections, {} loops of \
              strips",
             stretches.len(),
             strips.len()
@@ -228,7 +243,7 @@ pub(super) fn stacking_door<T: geom::StoresFoot>(
         classify(strips, stretches, joints, &mut pinned, slab, band)?;
         flat_wall(struts, &pinned, slab)?;
         if v_degree >= 2 {
-            retraced(&pinned, slab)?;
+            retraced_by(&pinned, slab, LoftSlab::Sections)?;
         }
         clearance(strips, stretches, places, &pinned, slab, band, tol)?;
         step(strips, places, &pinned, slab, band)?;
@@ -248,6 +263,53 @@ fn site(pinned: &Pinned, l: usize, j: usize, slab: usize) -> PinnedSite {
     } else {
         PinnedSite::Corner(j)
     }
+}
+
+/// **Each point of `ends` is past the section beside it**: off that
+/// section's plane, on the side the loft goes to there, as far as the
+/// length between them tells. No more is asked of it. The slab between them
+/// is then the cone over the section's outline from a point off its plane,
+/// whose walls meet along their struts alone, and which touches the section
+/// at its own outline alone.
+///
+/// # Errors
+///
+/// [`LoftError::PointNotPast`] and [`LoftError::PointUndecided`].
+pub(super) fn points_past<T: Decide>(
+    planes: &[SketchPlane<T>],
+    ends: &LoftEnds<T>,
+    tol: Tol,
+) -> Result<(), LoftError> {
+    let band = Band::linear(tol).map_err(LoftError::Band)?;
+    for (end, at) in ends.points() {
+        let (section, step) = match end {
+            CapEnd::Start => (0, planes[0].frame().origin() - at),
+            CapEnd::End => {
+                let last = planes.len() - 1;
+                (last, at - planes[last].frame().origin())
+            }
+        };
+        let past = Margin::of(step.dot(planes[section].normal().get()));
+        let behind = match decide(LoftRead::PointPast, past, band).map_err(Escalation::erased) {
+            Ok(Sign::Positive) => continue,
+            Ok(Sign::Zero) => false,
+            Ok(Sign::Negative) => true,
+            Err(source) => {
+                return Err(LoftError::PointUndecided {
+                    end,
+                    section,
+                    source,
+                });
+            }
+        };
+        return Err(LoftError::PointNotPast {
+            end,
+            section,
+            behind,
+            other_end: planes.len() == 1 && ends.points().count() == 1,
+        });
+    }
+    Ok(())
 }
 
 /// Step 1 of [`stacking_door`] for one slab: its corner classes, then
@@ -354,7 +416,11 @@ fn flat_wall<T: Decide>(struts: &Struts<T>, pinned: &Pinned, slab: usize) -> Res
 /// it and the first it moves in; and a segment held flat in one and not
 /// another, named as the segment, whose wall through every section holds
 /// one curve twice.
-fn retraced(pinned: &Pinned, slab: usize) -> Result<(), LoftError> {
+fn retraced_by(
+    pinned: &Pinned,
+    slab: usize,
+    named: impl Fn(usize) -> LoftSlab,
+) -> Result<(), LoftError> {
     for (l, lp) in pinned.flats.iter().enumerate() {
         for (j, by_slab) in lp.iter().enumerate() {
             let read = &by_slab[..=slab];
@@ -365,7 +431,7 @@ fn retraced(pinned: &Pinned, slab: usize) -> Result<(), LoftError> {
                     loop_index: l,
                     at: PinnedSite::Segment(j),
                     slab: first,
-                    moving,
+                    moving: named(moving),
                 });
             }
         }
@@ -380,7 +446,7 @@ fn retraced(pinned: &Pinned, slab: usize) -> Result<(), LoftError> {
                     loop_index: l,
                     at: site(pinned, l, j, first),
                     slab: first,
-                    moving,
+                    moving: named(moving),
                 });
             }
         }
@@ -399,13 +465,34 @@ fn retraced(pinned: &Pinned, slab: usize) -> Result<(), LoftError> {
                             joint: i,
                         },
                         slab: first,
-                        moving,
+                        moving: named(moving),
                     });
                 }
             }
         }
     }
     Ok(())
+}
+
+/// [`retraced_by`] over every slab, those beside a point among them, where
+/// nothing is pinned: a corner that every section holds at one point moves
+/// on the way to the point.
+pub(super) fn retraced(pinned: &Pinned, stops: Stops) -> Result<(), LoftError> {
+    retraced_by(pinned, stops.len() - 2, |slab| stops.slab(slab)).map_err(|error| match error {
+        LoftError::PinnedCorner {
+            loop_index,
+            at,
+            slab,
+            moving,
+        } => LoftError::PinnedCorner {
+            loop_index,
+            at,
+            // The slab that pins it lies between two sections.
+            slab: slab - stops.stop(0),
+            moving,
+        },
+        other => other,
+    })
 }
 
 /// One segment of one section as the clearance reads it: where it is,

@@ -3432,10 +3432,10 @@ fn role<T: topo::AtRestPolicy<Finished = topo::AtRestBody<T>> + Real>(
     lofted: &sweep::Lofted<T, Body<T>>,
     f: FaceKey,
 ) -> String {
-    if f == lofted.top {
+    if Some(f) == lofted.top.cap() {
         return "top".into();
     }
-    if f == lofted.bottom {
+    if Some(f) == lofted.bottom.cap() {
         return "bottom".into();
     }
     lofted.side_faces[0]
