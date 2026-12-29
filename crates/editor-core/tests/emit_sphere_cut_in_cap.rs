@@ -236,7 +236,7 @@ pub(crate) fn circle_vertex_cites(
         "{what}: no listing hands out the vertex's name for a reference to hold"
     );
     assert!(
-        !editor_core::select(
+        !editor_core::test_support::selected(
             ev,
             out,
             &editor_core::Selector::of(editor_core::NamePat::of_kind(EntityKind::Vertex)),
