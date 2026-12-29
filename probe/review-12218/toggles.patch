@@ -1,0 +1,184 @@
+diff --git a/crates/editor-core/Cargo.toml b/crates/editor-core/Cargo.toml
+index 20f0b66cd0..44524481ee 100644
+--- a/crates/editor-core/Cargo.toml
++++ b/crates/editor-core/Cargo.toml
+@@ -192,3 +192,7 @@ geom-core = { path = "../geom-core", features = [
+ [[test]]
+ name = "all"
+ path = "tests/all.rs"
++
++[[test]]
++name = "review_one"
++path = "tests/review_one.rs"
+diff --git a/crates/geom-brep/src/extent.rs b/crates/geom-brep/src/extent.rs
+index 9c5121db5d..7d6761af70 100644
+--- a/crates/geom-brep/src/extent.rs
++++ b/crates/geom-brep/src/extent.rs
+@@ -1793,6 +1793,14 @@ fn both_sides<N: geom_core::decision::Names, B: Bounded, E>(
+     if of.iter().all(Bounded::is_exact) {
+         return settle(LeverSide::Below);
+     }
++    static CURE: std::sync::LazyLock<bool> = std::sync::LazyLock::new(|| std::env::var("CURE").is_ok());
++    if *CURE {
++        let (below, above) = (settle(LeverSide::Below), settle(LeverSide::Above));
++        if let (Ok(d), Err(_)) | (Err(_), Ok(d)) = (&below, &above) {
++            geom_core::k_stats::review_curable(*d, band);
++        }
++        return agreed(straddle_name, below?, above?, band).map_err(refuse);
++    }
+     agreed(
+         straddle_name,
+         settle(LeverSide::Below)?,
+diff --git a/crates/geom-core/src/k_stats.rs b/crates/geom-core/src/k_stats.rs
+index e0f8666da4..dbbf872e12 100644
+--- a/crates/geom-core/src/k_stats.rs
++++ b/crates/geom-core/src/k_stats.rs
+@@ -1118,6 +1118,12 @@ fn record_verdict(verdict: Verdict) {
+ /// With no frame open the escalation is recorded nowhere and only
+ /// returned — the same posture every other decision has outside a
+ /// bracket (module docs).
++/// Review prototype.
++#[doc(hidden)]
++pub fn review_curable(at: Decided, band: Band) {
++    record_escalation(Indeterminate { margin: at.margin, band, predicate: at.predicate, terminal_sliver: false });
++}
++
+ fn record_escalation(source: Indeterminate) -> Indeterminate {
+     FRAMES.with(|f| {
+         if let Some(top) = f.borrow_mut().last_mut() {
+diff --git a/crates/topo/Cargo.toml b/crates/topo/Cargo.toml
+index 73eba0ee7a..a323c88b61 100644
+--- a/crates/topo/Cargo.toml
++++ b/crates/topo/Cargo.toml
+@@ -127,3 +127,7 @@ topo = { path = ".", features = ["sweep-testing", "test-support"] }
+ [[test]]
+ name = "all"
+ path = "tests/all.rs"
++
++[[test]]
++name = "review_link"
++path = "tests/review_link.rs"
+diff --git a/crates/topo/src/link.rs b/crates/topo/src/link.rs
+index 499d90165f..b871a7fa9d 100644
+--- a/crates/topo/src/link.rs
++++ b/crates/topo/src/link.rs
+@@ -1501,6 +1501,14 @@ pub enum Material {
+     Boundary,
+ }
+ 
++#[allow(missing_docs)]
++#[doc(hidden)]
++#[allow(clippy::missing_const_for_thread_local)]
++mod rule {
++    std::thread_local! { pub(crate) static RULE: core::cell::Cell<u8> = core::cell::Cell::new(std::env::var("RULE").ok().and_then(|r| r.parse().ok()).unwrap_or(0)); }
++}
++pub(crate) use rule::RULE;
++
+ /// Why a wedge's rays leave nothing where one shows a point out of it
+ /// ([`Sector::place`], [`Sector::misses`]).
+ const ONE_RAY: &str = "one ray that decides a point out of a wedge decides every member's own point \
+@@ -2664,7 +2672,7 @@ impl<T: Decide, R: Picture<T>> Sector<T, R> {
+                 let turns =
+                     k_stats::step(ONE_RAY, || (a.turn(p, m, x, rd), b.turn(p, m, x, rd)), out);
+                 if out(&turns) {
+-                    k_stats::answered(LinkRead::Wedge, Sign::Negative);
++                    if RULE.get() != 2 { k_stats::answered(LinkRead::Wedge, Sign::Negative); }
+                     return Rung::Passes;
+                 }
+                 let got = match turns {
+@@ -2725,7 +2733,7 @@ impl<T: Decide, R: Picture<T>> Sector<T, R> {
+             },
+             |&missed| missed,
+         );
+-        if missed {
++        if missed && RULE.get() != 3 {
+             k_stats::answered(LinkRead::Wedge, Sign::Negative);
+         }
+         missed
+@@ -3227,11 +3235,11 @@ impl<T: Decide, R: Picture<T>> Cone<T, R> {
+             (0..against.len()).any(|t| !own[t] || matches!(against[t], Against::Off(_)));
+         let references = references.enumerate();
+         let climbed = climb(
+-            Answering::first_over::<T>(),
++            if RULE.get() == 1 { Answering::First } else { Answering::first_over::<T>() },
+             references,
+             |(n, (arc, t, base, w))| {
+                 let mut refused = |why: Unread<T>| {
+-                    if why.why().is_some_and(Unsettled::lost_over_a_box) {
++                    if why.why().is_some_and(|w| w.lost_over_a_box() || (RULE.get() == 4 && matches!(w, Unsettled::Unplaced))) {
+                         read_candidate(REFERENCES_PASSED, [n, t], || (CandidateRead::Unread, ()));
+                     }
+                     match arc {
+@@ -7177,6 +7185,9 @@ mod dir_fuzz;
+ mod oracle_rows;
+ #[cfg(test)]
+ mod passed_over_rows;
++#[doc(hidden)]
++#[allow(missing_docs)]
++pub mod review_rows;
+ #[cfg(test)]
+ mod round_rows;
+ 
+diff --git a/crates/topo/src/link/passed_over_rows.rs b/crates/topo/src/link/passed_over_rows.rs
+index 765a916057..88cb870d47 100644
+--- a/crates/topo/src/link/passed_over_rows.rs
++++ b/crates/topo/src/link/passed_over_rows.rs
+@@ -123,6 +123,15 @@ fn reads<T: Decide>(cone: &Cone<T, Dir<T>>, [x, y, z]: P) -> Option<Material> {
+     cone.reads_tied(q, &[], band()).ok()
+ }
+ 
++/// [`reads`], without a debug build's check that the cone closes.
++fn unchecked<T: Decide>(cone: &Cone<T, Dir<T>>, [x, y, z]: P) -> Option<Material> {
++    let c = fixture::<T>;
++    let q = Dir::row(Vec3::new(c(x), c(y), c(z)));
++    let rd = ConeReading::ByApexes(band());
++    cone.reads_with(q, &[], (&[], &[]), rd, Cone::end_on_sheets)
++        .ok()
++}
++
+ /// **A reference that no member could answer by leaves nothing beside the
+ /// answer of the next.** The first corner is 20 ε high, its bounds past the band
+ /// of its sheets and each reference on it in band of another. The second is
+@@ -306,8 +315,8 @@ fn a_box_with_nothing_open_reads_as_every_member() {
+             trial(
+                 &mut tally,
+                 (half, tol),
+-                |_| over(half, |x| reads(&cone(&corners, by, x), q)),
+-                |t| reads(&cone(&corners, by, t), q),
++                |_| over(half, |x| if std::env::var("UNCHECKED").is_ok() { unchecked(&cone(&corners, by, x), q) } else { reads(&cone(&corners, by, x), q) }),
++                |t| unchecked(&cone(&corners, by, t), q),
+                 || format!("{family:?}: {corners:?}, {by:?} ± {half:e}, {q:?}"),
+             );
+         }
+@@ -345,3 +354,31 @@ fn a_reference_that_a_wedges_other_ray_may_settle_stays_open() {
+         }
+     }
+ }
++
++/// **A reference that some members have off a face stays open.** The first
++/// corner's first reference runs along an edge of the second, 0.3 long, and
++/// 5 ε off its face there. The box turns that edge in its face by 1e-3, so
++/// about half of its members have the reference off the face, read its side of
++/// it over the reference's own length, decide it, and answer by it; the rest
++/// have it on the face, in band there, and go on. The corners share material,
++/// and the two answers are two classes.
++///
++/// Red where the side read over the least length, in band throughout, is taken
++/// for the reading of every member, whatever it is over the greatest.
++///
++/// Read by [`Cone::reads_with`], since what a debug build's check that the cone
++/// closes leaves open would stand on the record here, and a release build has none.
++#[test]
++fn a_reference_that_some_members_have_off_a_face_stays_open() {
++    let rise = 2.0 * 5.0 * Tol::witness().eps() / 0.3;
++    let corners = [
++        [[2.0, -1.0, rise - 1.0], [2.0, 1.0, rise + 1.0], [0.5, -2.0, 1.0]],
++        [[0.0, -0.3, 0.0], [0.3, 0.0, 0.0], [0.3, 0.2, 1.0]],
++    ];
++    let (half, turned, q) = (1e-3, (1, 1, [0.0, 1.0, 0.0]), [-0.3, 0.65, -0.7]);
++    let at = |t| unchecked(&cone(&corners, turned, t), q);
++    let (got, open) = left(|| over(half, |t| unchecked(&cone(&corners, turned, t), q)));
++    let (off, on) = (at(-0.5 * half), at(0.5 * half));
++    assert_eq!((off, on), (Some(Material::Out), Some(Material::In)));
++    assert!(open > 0, "{got:?} clean over {off:?} and {on:?}");
++}
