@@ -122,3 +122,7 @@ PR 10452 was taken out of the queue unreviewed at 2026-12-24 11:23Z (it waits fo
   d2ad1544046, base `embedgate/gate` a4e61df7f2b. Protocol 1a8bbd36424.
   Pair on one frozen head, each on the orchestrator's machine or the host
   session as places come free.
+- **12167** (H, byte 114, **OO**): drawn 2026-12-29 10:43Z, frozen head
+  7efa0bffe80, base `embedgate/gate` a4e61df7f2b. Protocol 1a8bbd36424.
+  Pair on one frozen head, each on the orchestrator's machine or the host
+  session as places come free.
