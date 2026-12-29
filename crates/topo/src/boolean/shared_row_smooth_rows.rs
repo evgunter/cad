@@ -180,10 +180,10 @@ fn wedge(body: &Body<f64>, edge: EdgeKey) -> Option<geom_brep::WedgeClass> {
     crate::edge_wedge::edge_wedge_read(&points, edge, band()).map(|(class, _)| class)
 }
 
-/// **Two walls that leave the edge on one side make a cusp, and none reads it
-/// as a smooth seam.** The row they share says where the edge is and nothing
-/// of how its faces meet there. That is the edge's wedge, which reads a seam
-/// of two walls that run on into one another and no seam of these.
+/// **Two walls that leave the edge on one side make an end, a cusp or a
+/// slit, and not a smooth seam.** The row they share says where the edge is
+/// and nothing of how its faces meet there. That is the edge's wedge, which
+/// reads a seam of two walls that run on into one another and an end of these.
 #[test]
 fn two_walls_on_one_side_of_the_edge_are_no_smooth_seam() {
     let deep = Wall { run: 2.0, ..ON };
@@ -197,9 +197,12 @@ fn two_walls_on_one_side_of_the_edge_are_no_smooth_seam() {
         let got = describe(&mut body, edge);
         assert!(got.is_ok() && is_row(&body, edge), "{got:?}");
         let read = wedge(&body, edge);
-        println!("WEDGE {runs_on} {read:?}");
-        let seam = matches!(read, Some(geom_brep::WedgeClass::Seam { .. }));
-        assert_eq!(seam, runs_on, "{read:?}");
+        let as_drawn = match read {
+            Some(geom_brep::WedgeClass::Seam { .. }) => runs_on,
+            Some(geom_brep::WedgeClass::End { .. }) => !runs_on,
+            _ => false,
+        };
+        assert!(as_drawn, "run on: {runs_on}, read {read:?}");
     }
 }
 
