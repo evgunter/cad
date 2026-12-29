@@ -1318,6 +1318,7 @@ impl<'a, T: geom_core::Decide> Flush<'a, T> {
                 continue;
             }
             let gap = Margin::of((c.at - p).norm());
+            // question-mark: not-a-search — every edge that touches here joins the name.
             let off =
                 decide(NameRead::OnMemberEdge, gap, self.bnd).map_err(NamingError::escalated)?;
             if off == Sign::Zero {
