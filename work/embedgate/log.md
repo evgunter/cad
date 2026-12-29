@@ -3655,3 +3655,5 @@ Since main asks an edge's rest at `f64` (PR 10220), bodies that finish on the ga
 2026-12-29 11:18Z **PR 12182 is in main** (182342a04d9): the ellipse row no longer draws a curve that stands off the vertex by less than it can read.
 
 2026-12-29 11:18Z **The bar less the wedge at the corner is a right body on main**: a wall 0.592 ε thin that ends in a touch the record ties (8v1, 16v3); main's question reads no records, so its `Crosses` is not the gate's answer. The carry lane asks the same pose with line edges on the gate. **Vertex(7v1)** is `a-planar-corner-of-two-straight-nets-is-presented-at-no-depth` (P3, stays): PR 12159's new row repeats it and is dropped.
+
+2026-12-29 11:28Z **PR 12195 is open** (ring lane, M, one reviewer, frozen f3153302553): a side along two arcs of one circle is read alike whichever arc is listed first. It is the cause of the drum and ring's refusal, which I had two lanes on; the JUNCTION lane stops its trace and asks its shuffled orders with the mend. The review waits for a place.
