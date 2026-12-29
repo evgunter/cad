@@ -984,6 +984,8 @@ mod band_turn_overrun_oracles;
 mod band_turn_overrun_probe;
 #[path = "band_turn_overrun_verdict.rs"]
 mod band_turn_overrun_verdict;
+#[path = "band_turned_seams.rs"]
+mod band_turned_seams;
 #[path = "bitdump.rs"]
 mod bitdump;
 #[path = "blend1_r1_probes.rs"]

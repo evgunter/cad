@@ -2687,20 +2687,19 @@ fn enclosed_ends_of(net: &NurbsCurve3<Interval>) -> [Box3; 2] {
 
 /// How many steps of a carrier's domain its frame is looked for over
 /// ([`SeatedPair::of`]), its ends among them.
-// work-bound: unspendable — no loop: a grid's steps; which frame the boxes lie in turns on it, and
-// any orthonormal one is sound
+// work-bound: unspendable — a fixed grid: which frame the boxes lie in turns on it, and any
+// orthonormal one is sound
 const SEAT_STEPS: u32 = 16;
 
 /// **An analytic pair and its carrier in a frame of their own**
-/// ([`super::enclose::Seat`]), enclosed: what limb 3 boxes for an edge at
-/// rest, so that how the pair stands in the world does not decide how its
-/// boxes lie about the section.
+/// ([`super::enclose::Seat`]), enclosed: what limb 3 boxes for an edge at rest
+/// where boxes along the world's axes do not prove it.
 ///
 /// Where two surfaces cross at a small angle the graph quantity is that
 /// angle's sine, and a box widens it by the surfaces' bend over the box. A
 /// box along the section and across it is narrow against the bend; one askew
-/// is not, so read along the world's axes such a section certified at some
-/// turns of the pair and at others not.
+/// is not, so read along the world's axes alone such a section certifies at
+/// some turns of the pair and at others not.
 ///
 /// **The frame** is a function of the pair and the carrier: at the place of
 /// the carrier, of [`SEAT_STEPS`]` + 1` evenly over its domain, where the two
@@ -2709,11 +2708,14 @@ const SEAT_STEPS: u32 = 16;
 /// sense. That is where the reading has least to spare, and a rigid map
 /// carries the place and both directions with the pair.
 ///
-/// **What it does not promise.** Two places nearly as parallel as each other
-/// can change ranks by a rounding from one pose to the next, and the pair is
-/// then read in the one frame or the other. Any frame is sound: the axes are
-/// enclosures of one orthonormal frame, and their rounding is in every box.
-/// But that the answer is one for every turn rests there on both certifying.
+/// **What it does not promise.** The frame is one for the whole carrier, so
+/// where the section turns away from it the boxes lie askew again. Two places
+/// nearly as parallel as each other can change ranks by a rounding from one
+/// pose to the next, and the pair is then read in the one frame or the other.
+/// Any frame is sound: the axes are enclosures of one orthonormal frame, and
+/// their rounding is in every box. But that a section certifies at every turn
+/// is measured and not proved: down to 0.0031 rad for one that is near tangent
+/// at one end, and to 0.02 rad for one that is so at both.
 struct SeatedPair {
     net: NurbsCurve3<Interval>,
     pair: [Surface<Interval>; 2],
@@ -5267,21 +5269,22 @@ pub(crate) fn certify_branch<T: Decide + Bounds + CertifiedEnclosure>(
                         what: BOX_CHAIN_NEEDS_SPLINE,
                     });
                 };
-                // A search's slab is a box along the world's axes, so its
-                // tube is read along them too; its edge keeps that proof.
-                let seated = match slab {
-                    None => SeatedPair::of(net, (s1, s2)),
-                    Some(_) => None,
+                let read = spatial_tube(net, (s1, s2), (slab, ends), (widest, extent), band);
+                // An edge at rest that the world's axes do not prove is read
+                // again in the pair's own frame, and either proof is one. A
+                // search's slab is a box along the world's axes, so its tube
+                // is read along them alone; its edge keeps that proof.
+                let seated = match (&read, slab) {
+                    (Err(_), None) => SeatedPair::of(net, (s1, s2)),
+                    _ => None,
                 };
-                match &seated {
-                    Some(SeatedPair {
-                        net,
-                        pair: [s1, s2],
-                    }) => {
-                        let ends = enclosed_ends_of(net);
-                        spatial_tube(net, (s1, s2), (None, ends), (widest, extent), band)?
-                    }
-                    None => spatial_tube(net, (s1, s2), (slab, ends), (widest, extent), band)?,
+                let again = seated.and_then(|SeatedPair { net, pair: [a, b] }| {
+                    let ends = enclosed_ends_of(&net);
+                    spatial_tube(&net, (&a, &b), (None, ends), (widest, extent), band).ok()
+                });
+                match again {
+                    Some(proof) => proof,
+                    None => read?,
                 }
             }
             (SsiOperand::Analytic(partner), SsiOperand::Nurbs(n))
