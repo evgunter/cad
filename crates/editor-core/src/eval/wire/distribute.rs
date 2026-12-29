@@ -53,11 +53,9 @@ pub(super) struct Operand<T: topo::AtRestPolicy + Decide> {
     pub carry: crate::eval::Carry<T>,
     /// The read the node takes it in through: what its rows name it by.
     pub seat: crate::VarId,
-    /// How a piece's names nest in the seat's table: each holder's
-    /// keying node and the piece's read there, outermost first.
-    pub wraps: Vec<(RecipeNodeId, crate::VarId)>,
-    /// Whose names the seat's table holds bare ([`NameTable::bare`]).
-    pub bare: Option<names::Bare>,
+    /// How a piece's names nest in the seat's table: each holder and the
+    /// piece's read there, outermost first ([`Pieces::spelled`]).
+    pub wraps: Vec<(Arc<Pieces<T>>, crate::VarId)>,
     /// The instance a part's piece entered through
     /// ([`crate::eval::Piece::through`]); `None` for a read of this
     /// document.
@@ -78,7 +76,6 @@ impl<T: Decide + topo::AtRestPolicy> Operand<T> {
             node,
             read,
             body: super::read_body(results, node)?,
-            bare: super::read_table(value).bare().cloned(),
             table: super::read_table(value),
             carry: value.carry.kept(doc, tol),
             seat: read,
@@ -114,11 +111,10 @@ impl<T: Decide + topo::AtRestPolicy> Operand<T> {
     /// keying, innermost first.
     pub(super) fn spelled(&self) -> Result<Arc<NameTable>, NodeErrorKind> {
         let mut view = Arc::clone(&self.table);
-        for &(by, read) in self.wraps.iter().rev() {
-            view = Arc::new(names::member_view(by, read, &view).map_err(NodeErrorKind::Naming)?);
-        }
-        if !self.wraps.is_empty() && self.bare.is_some() {
-            view = Arc::new((*view).clone().holding(self.bare.clone()));
+        for (holder, read) in self.wraps.iter().rev() {
+            view = holder
+                .spelled(*read, &view)
+                .map_err(NodeErrorKind::Naming)?;
         }
         Ok(view)
     }
@@ -133,9 +129,8 @@ impl<T: Decide + topo::AtRestPolicy> Operand<T> {
         let mut units = Vec::with_capacity(pieces.pieces.len());
         for piece in &pieces.pieces {
             let bodies = piece.bodies.clone();
-            // A cut `⊔`'s pieces spell their names as it does.
             let mut wraps = self.wraps.clone();
-            wraps.extend(pieces.by.map(|by| (by, piece.read)));
+            wraps.push((Arc::clone(pieces), piece.read));
             let unit = |body: crate::eval::Framed<T>, table, carry: &crate::eval::Carry<T>| Self {
                 node: self.node,
                 read: piece.read,
@@ -144,7 +139,6 @@ impl<T: Decide + topo::AtRestPolicy> Operand<T> {
                 carry: carry.clone(),
                 seat: self.seat,
                 wraps: wraps.clone(),
-                bare: self.bare.clone(),
                 through: piece.through,
             };
             // A piece at a place that is ∅ is ∅ under `−` and `∩` alike,
@@ -402,6 +396,7 @@ pub(super) fn assembled<T: Decide + topo::AtRestPolicy>(
     let fused = Arc::new(fused);
     let pieces = Arc::new(Pieces {
         by: (how == Assembling::Intersected).then_some(id),
+        marks: Vec::new(),
         pieces,
     });
     // What it made is the `⊔` of what each piece's boolean made, so the

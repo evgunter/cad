@@ -1161,8 +1161,21 @@ pub mod test_support {
         crate::side_reader::each_aim_report(body, band)
     }
 
+    /// The ray through `aim` along `dir`, against the solid holding `face`, read
+    /// as an aimed ray is (`side_reader`).
+    pub fn ray_along<T: geom_brep::ScalarLanes>(
+        body: &Body<T>,
+        face: crate::FaceKey,
+        aim: geom_core::Point3<T>,
+        dir: geom_core::Vec3<T>,
+        band: geom_core::Band,
+    ) -> String {
+        crate::side_reader::ray_along_report(body, face, aim, dir, band)
+    }
+
     /// One aimed ray at `aim` on `face`, at the aimed incidence to
-    /// `normal` (`side_reader`): the probes aim it at and about an edge.
+    /// `normal`, so 10° off it (`side_reader`): the probes aim it at and about
+    /// an edge.
     pub fn ray_at<T: geom_brep::ScalarLanes>(
         body: &Body<T>,
         face: crate::FaceKey,
@@ -2115,19 +2128,19 @@ pub use boolean::{
     CompletedPolygonPair, DeclarationRead, DiscardRow, EdgeCarrierSite, EdgeInBand, EdgeInFaceGap,
     EdgePieceClass, EeContact, EfContact, EndAtFace, FaceDescent, FaceSource, FusedTool, Fusions,
     GlueVerdict, Held, HeldPart, HeldRefusal, HeldStretch, Holdings, JoinedPieces, JudgedRow,
-    JunctionEndGap, KilledSplits, LeverArm, LineUnread, LineWedgeFault, LostParts, LostRegion,
-    LostRegions, LostStretch, MemberFace, NaryEnd, NaryJudgement, NaryMember, NaryOp, NaryPlaced,
-    NaryPlacedRun, NaryRefusal, NaryRun, NarySide, NaryStep, NaryTaken, NodeWhy,
-    NullEdgePairRecord, OperandEdge, OperandKeys, OperandRecords, OverlapRefusal, PairRefusalSite,
-    PairSite, PairTaken, PairUnread, PartedPair, PartedRegions, PierceRingRecord, Placed,
-    PlacedBooleanError, PoisonedDatum, ReductionContacts, RefusedRow, RegionCell, RegionMeeting,
-    RegionMeets, RestUnread, RimChord, ScrewMeets, SectionUnbuilt, SectorRead, SectorRung,
-    SelfCheck, SettleError, Settler, Settling, SharedRim, SharedStarts, ShellOpen,
-    ShellOrientation, SideCode, SiteEntry, SlitFaceGap, SlitLineGap, SphereQuestion,
-    SubstitutedFace, SweepStrategy, TangentFaces, ToolFold, ToolFuseRefusal, ToolStep, TrimUnread,
-    UncutFace, UnreadPartner, VfContact, VvContact, WallRung, boolean_op_with, boolean_placed,
-    boolean_reduce, decision_words, flush_pair_relation, intersect, nary_boolean,
-    nary_boolean_apart, nary_placed, region_meeting, subtract, tangent_pair_relation, union,
+    JunctionEndGap, KilledSplits, LeverArm, LineUnread, LostParts, LostRegion, LostRegions,
+    LostStretch, MemberFace, NaryEnd, NaryJudgement, NaryMember, NaryOp, NaryPlaced, NaryPlacedRun,
+    NaryRefusal, NaryRun, NarySide, NaryStep, NaryTaken, NodeWhy, NullEdgePairRecord, OperandEdge,
+    OperandKeys, OperandRecords, OverlapRefusal, PairRefusalSite, PairSite, PairTaken, PairUnread,
+    PartedPair, PartedRegions, PierceRingRecord, Placed, PlacedBooleanError, PoisonedDatum,
+    ReductionContacts, RefusedRow, RegionCell, RegionMeeting, RegionMeets, RestUnread, RimChord,
+    ScrewMeets, SectionUnbuilt, SectorRead, SectorRung, SelfCheck, SettleError, Settler, Settling,
+    SharedRim, SharedStarts, ShellOpen, ShellOrientation, SideCode, SiteEntry, SlitFaceGap,
+    SlitLineGap, SphereQuestion, SubstitutedFace, SweepStrategy, TangentFaces, ToolFold,
+    ToolFuseRefusal, ToolStep, TrimUnread, UncutFace, UnreadPartner, VfContact, VvContact,
+    WallRung, WedgeFault, WedgeRun, boolean_op_with, boolean_placed, boolean_reduce,
+    decision_words, flush_pair_relation, intersect, nary_boolean, nary_boolean_apart, nary_placed,
+    region_meeting, subtract, tangent_pair_relation, union,
 };
 pub use contain::{
     ArcEndGaps, ContainDecision, ContainError, FaceContainment, contfp, curved_face_containment,
