@@ -334,7 +334,8 @@ fn closed_at_a_vertex(m: f64) -> Boundary {
 /// through the cell itself, leaves the cell unread.
 ///
 /// *Breaks if* a wall that meets neither refuses the cell, or one that meets
-/// either does not.
+/// either does not. The strip is held twice, by the walk and by
+/// [`way_is_clear`]: only without both is a wall through it read past.
 #[test]
 fn a_cell_past_its_width_is_read_toward_a_circle_closed_at_a_vertex_beside_it() {
     let edges = [0, 1, 2];
