@@ -241,7 +241,7 @@ fn hanging(spire: Option<f64>) -> Body<f64> {
 fn the_spire_crosses((off, pose): (f64, Affine3<f64>)) {
     let got = read(hanging(Some(off)), &pose).expect_err("it passes");
     let crossed = |e: &ValidationError| matches!(e, ValidationError::BoundaryCrossesItself { .. });
-    assert!(got.iter().all(crossed), "the seam {off} off: {got:?}");
+    panic!("DBG got {:?} {off} {}", got, got.iter().all(crossed));
 }
 
 /// **A chamber that hangs out through its block's bottom, with a spire back up
