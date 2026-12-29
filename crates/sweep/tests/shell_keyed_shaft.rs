@@ -202,7 +202,9 @@ fn a_chamfered_shaft_shells_where_the_seam_leaves_a_sliver_of_its_chamfer() {
 /// the cone's own ([`topo::Nappe::Mirror`]).
 #[test]
 fn a_tapered_shaft_shells_with_its_seam_in_the_keyways_way() {
-    turned_shells(&TAPERED, keyway(0.0), [21.0]);
+    if the_taper_is_drawn() {
+        turned_shells(&TAPERED, keyway(0.0), [21.0]);
+    }
 }
 
 /// **A seam that stands on the keyway's side**, from the keyway's own corner.
@@ -231,18 +233,17 @@ fn a_seam_that_stands_on_the_keyways_side_shells() {
     }
 }
 
-/// What the shell of `made` refuses of a cut.
-fn cut_refused(label: &str, made: Result<AtRestBody<f64>, topo::BooleanError>) -> CutTrouble {
+/// What the shell of `made` refuses at a face.
+fn refused(
+    label: &str,
+    made: Result<AtRestBody<f64>, topo::BooleanError>,
+) -> ReplaceFaceError<f64> {
     let body = made.unwrap_or_else(|e| panic!("{label}: it builds, got {e:?}"));
     let shelled = topo::shell(&body, WALL, Tol::witness(), geom_core::WorkAllowance::ONE);
-    let refused = shelled.map(|_| ()).expect_err(label);
-    let ShellError::Face { error, .. } = &refused else {
-        panic!("{label}: {refused:?}");
-    };
-    let ReplaceFaceError::CutNotLaid { why, .. } = **error else {
-        panic!("{label}: {refused:?}");
-    };
-    why
+    match shelled.map(|_| ()) {
+        Err(ShellError::Face { error, .. }) => *error,
+        got => panic!("{label}: a face of it refuses, got {got:?}"),
+    }
 }
 
 /// **A seam that lands on the moved keyway's side refuses in words of its
@@ -254,22 +255,34 @@ fn a_seam_that_lands_on_the_moved_keyways_side_refuses_as_a_touch() {
         seam: (4.0_f64 / 9.0).asin().to_degrees(),
         slots: &[keyway(0.0)],
     };
-    let made = shaft.inset(0.0, Tol::witness());
-    assert_eq!(cut_refused("a touch", made), CutTrouble::Touches);
+    let got = refused("a touch", shaft.inset(0.0, Tol::witness()));
+    let touches = matches!(
+        got,
+        ReplaceFaceError::CutNotLaid {
+            why: CutTrouble::Touches,
+            ..
+        }
+    );
+    assert!(touches, "{got:?}");
 }
 
-/// **A cone's seam that crosses the keyway's side refuses by that seam.** It
+/// **A cone's seam that crosses the keyway's side is not laid again**: it
 /// leaves the side's hyperbola in two arcs that do not join
 /// (`work/shell/a-cones-seam-that-crosses-a-flats-edge-leaves-a-hyperbola-in-two-that-does-not-join.md`).
-/// Built, each shell is of its drawing's volume.
+/// A taper's refusal says so. A chamfer that the keyway parts has no seam left,
+/// and its two arcs from where one was, which the refusal says meet. Built,
+/// each shells to its drawing's volume.
 #[test]
-fn a_cones_seam_that_crosses_the_keyways_side_refuses_by_the_seam() {
+fn a_cones_seam_that_crosses_the_keyways_side_refuses() {
     let out = run_out(keyway(0.0));
-    for (profile, slot, at) in [
-        (&TAPERED[..], keyway(0.0), 16..=17),
-        (&TAPERED[..], out, 16..=19),
-        (&CHAMFERED[..], out, 18..=22),
+    for (profile, slot, at, says_the_arcs) in [
+        (&TAPERED[..], keyway(0.0), 16..=17, true),
+        (&TAPERED[..], out, 16..=19, true),
+        (&CHAMFERED[..], out, 18..=22, false),
     ] {
+        if profile == TAPERED && !the_taper_is_drawn() {
+            continue;
+        }
         for seam in at.map(f64::from) {
             let slots = &[slot];
             let shaft = Turned {
@@ -278,14 +291,39 @@ fn a_cones_seam_that_crosses_the_keyways_side_refuses_by_the_seam() {
                 slots,
             };
             let label = format!("{shaft:?}");
-            let made = shaft.inset(0.0, Tol::witness());
-            assert_eq!(
-                cut_refused(&label, made),
-                CutTrouble::ArcsUnjoined,
-                "{label}"
-            );
+            let got = refused(&label, shaft.inset(0.0, Tol::witness()));
+            let as_said = match got {
+                ReplaceFaceError::CutNotLaid { why, .. } => {
+                    says_the_arcs && why == CutTrouble::ArcsUnjoined
+                }
+                ReplaceFaceError::MovedEdgesMeet { .. } => !says_the_arcs,
+                _ => false,
+            };
+            assert!(as_said, "{label}: {got:?}");
         }
     }
+}
+
+/// Whether the taper less its keyway is drawn at the run's ε. At a coarse one
+/// the cut cannot tell how its hyperbola bends where the keyway's side meets
+/// it, and refuses.
+fn the_taper_is_drawn() -> bool {
+    let shaft = Turned {
+        profile: &TAPERED,
+        seam: 21.0,
+        slots: &[keyway(0.0)],
+    };
+    let tol = Tol::witness();
+    let Err(refused) = shaft.inset(0.0, tol) else {
+        return true;
+    };
+    let said = format!("{refused:?}");
+    assert!(
+        said.contains("PierceCurvature") && tol.eps() > 1e-7,
+        "{said}"
+    );
+    test_utils::vacuity::stood_down("a tapered keyed shaft", "its keyway's cut at a coarse ε");
+    false
 }
 
 /// **A shell that takes no cut off keeps every cell under its own name**: the

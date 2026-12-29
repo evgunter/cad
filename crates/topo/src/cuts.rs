@@ -361,7 +361,7 @@ fn along<T: Decide>(
 
 /// **The cut that a move's refusal is about**, on the `body` it refused:
 /// one that runs into another edge of its face; one that is off its wall; one
-/// that ends at a corner of either of two edges that meet, or with no one place on the moved walls; or one that ends
+/// that ends at a corner with no one place on the moved walls; or one that ends
 /// at a corner of an edge that is not found between its corners there, as where
 /// they pass each other. `None` for a refusal that turning a wall would not
 /// change, and for one about corners that no cut ends at.
@@ -369,10 +369,8 @@ pub(crate) fn refused_on<T: Decide>(
     body: &Body<T>,
     refusal: &ReplaceFaceError<T>,
 ) -> Option<EdgeKey> {
-    if let MayTurnOn::Edges(edges) = refusal.may_turn_on()
-        && let Some(cut) = edges.into_iter().find(|&e| is_cut(body, e))
-    {
-        return Some(cut);
+    if let MayTurnOn::Edges(edges) = refusal.may_turn_on() {
+        return edges.into_iter().find(|&e| is_cut(body, e));
     }
     corners_named(body, refusal).into_iter().find_map(|v| {
         let around = body.vertex_orbit_linked(v).into_iter();
@@ -383,7 +381,7 @@ pub(crate) fn refused_on<T: Decide>(
 }
 
 /// The corners of `body` that `refusal` says have no one place on the moved
-/// walls, or an edge between them that is not found there or meets another.
+/// walls, or an edge between them that is not found there.
 fn corners_named<T: Decide>(body: &Body<T>, refusal: &ReplaceFaceError<T>) -> Vec<VertexKey> {
     match refusal.may_turn_on() {
         MayTurnOn::Corner(vertex) => vec![vertex],
@@ -391,11 +389,7 @@ fn corners_named<T: Decide>(body: &Body<T>, refusal: &ReplaceFaceError<T>) -> Ve
             let (a, b) = crate::query::edge_ends(body, edge);
             vec![a, b]
         }
-        MayTurnOn::Edges(edges) => {
-            let ends = edges.map(|e| crate::query::edge_ends(body, e));
-            ends.into_iter().flat_map(|(a, b)| [a, b]).collect()
-        }
-        MayTurnOn::NoCut => Vec::new(),
+        MayTurnOn::Edges(_) | MayTurnOn::NoCut => Vec::new(),
     }
 }
 
@@ -593,8 +587,15 @@ impl<T: Decide + crate::props::AtRestPolicy> TakenOff<T> {
         body: &Body<T>,
         refusal: &ReplaceFaceError<T>,
     ) -> Option<(ReplaceFaceError<T>, VertexKey)> {
-        let mut corners = corners_named(body, refusal).into_iter();
-        let left = corners.find(|&v| self.is_left(body, v))?;
+        let corners = match refusal.may_turn_on() {
+            // The arcs at such a corner may be the two edges that meet.
+            MayTurnOn::Edges(edges) => {
+                let ends = edges.map(|e| crate::query::edge_ends(body, e));
+                ends.into_iter().flat_map(|(a, b)| [a, b]).collect()
+            }
+            _ => corners_named(body, refusal),
+        };
+        let left = corners.into_iter().find(|&v| self.is_left(body, v))?;
         let refusal = refused(self.beside(left), CutTrouble::ArcsUnjoined);
         Some((refusal, left))
     }

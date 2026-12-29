@@ -7,6 +7,7 @@ opened: 2026-12-26
 priority: P1
 cost: M
 branch: shell/keyed-shaft
+pr: 12242
 closed: 2026-12-29
 ---
 
@@ -30,9 +31,14 @@ Every wall of a keyed shaft is a plane or about its axis, so
 `offset_charts_together` moves it, and not the chart-by-chart door, which takes such a
 cut off and lays it again. The axial door now does the same, by the one loop that both
 call (`cuts::move_past_cuts`), and returns the map of the cells (`MovedCells`). The
-rows are `sweep::all shell_keyed_shaft`, the last two of
+rows are `sweep::all shell_keyed_shaft`, the last of
 `step-import::all a_read_back_body_whose_seam_slides_shells`, and
 `editor-core::all a_shell_names_the_parts_of_a_recut_seam::a_keyed_shafts_cavity_names_the_seam_that_its_keyway_cuts`.
+
+Stepped and chamfered shafts shell too where the seam and the keyway leave a sliver of
+the step's ring or of the chamfer, and a seam that stands on the keyway's own side
+does. **Left:** a cone's seam that crosses the side
+(`a-cones-seam-that-crosses-a-flats-edge-leaves-a-hyperbola-in-two-that-does-not-join`).
 
 A keyway no wider than two walls still refuses, by another gate: this shaft with a
 keyway 1.6 mm wide, its seams clear of it, refuses `ShellError::WallClearance`

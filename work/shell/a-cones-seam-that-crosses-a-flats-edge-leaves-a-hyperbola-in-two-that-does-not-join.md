@@ -28,9 +28,19 @@ them do not run on into each other, `Body::join_edges_within` leaves the corner
 (`JoinCarrierUnsupported`), and the move places it by the arcs alone. On a cylinder
 the same edge is a straight line, and joins.
 
-The refusal is `CutNotLaid`, `CutTrouble::ArcsUnjoined`, whose advice, to turn the
-wall, does help. Before PR 12242's last commits it was `MovedEdgesMeet`, about two
-edges of which neither is a seam.
+**The part has such a corner before any shell.** Where the keyway runs out of the
+end it parts the chamfer, the boolean joins the chamfer's two sides over the seam,
+and the corner that the seam made stays: with the seam at 20° the hyperbola is two
+edges with a corner between them at radius 8.77, and no seam there. So a part has
+two edges where one was drawn, whether it is shelled or not.
+
+A taper's refusal is `CutNotLaid`, `CutTrouble::ArcsUnjoined`, whose advice, to turn
+the wall, does help. The chamfer's is `MovedEdgesMeet` about the two arcs, which
+says nothing of the seam that parted them: turning the shaft helps there too. Both
+are held by `sweep`'s
+`shell_keyed_shaft::a_cones_seam_that_crosses_the_keyways_side_refuses`, which turns
+when this is built. At ε 1e-6 the taper less its keyway is not drawn
+(`PierceCurvature` escalates).
 
 **The way through**, not tried: two arcs of one open conic, the section of the same
 two surfaces, are joined by minting the arc between their far ends anew, as the
