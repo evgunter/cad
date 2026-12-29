@@ -231,7 +231,7 @@ fn designations_land_on_whichever_solid_carries_them() {
     // Both lids, one call.
     let mut both = lid(0);
     both.extend(lid(1));
-    let s = topo::shell_open(
+    let s = crate::common::shell_flat(
         &finished("the operand", pair.clone(), tol()),
         t,
         &both,
@@ -254,7 +254,7 @@ fn designations_land_on_whichever_solid_carries_them() {
     assert!((volume(&s.body) - 2.0 * (one_wall - one_lid)).abs() < 1e-12);
 
     // One lid: the other solid stays sealed.
-    let s = topo::shell_open(
+    let s = crate::common::shell_flat(
         &finished("the operand", pair.clone(), tol()),
         t,
         &lid(0),
@@ -420,7 +420,7 @@ fn the_lift_re_authors_only_the_designated_faces_solid() {
             crate::shell8_common::cap(&hollow, void, y, 1.9),
         ),
     ] {
-        let opened = topo::shell_open(
+        let opened = crate::common::shell_flat(
             &finished("the operand", hollow.clone(), tol()),
             t,
             &designation,

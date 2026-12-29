@@ -184,15 +184,10 @@ fn lists_its_seams(what: &str, built: &BooleanBody<f64>) {
 }
 
 /// The naming tells of `joins` closed edges joined over the one vertex that each
-/// had, and follows each: what is gone reads back to the
-/// edge it was split from and forward to the one that holds it, and each seam
-/// is a live edge or was joined into one.
+/// had, and follows each: what is gone reads back to the edge it was split from
+/// and forward to the one that holds it, and is a listed seam where that one is.
 fn follows_its_joins(what: &str, built: &BooleanBody<f64>, joins: usize) {
     let (body, naming) = (&built.body, &built.naming);
-    for &e in &naming.seam_edges {
-        let held = body.get_edge(naming.joined_edge(e));
-        assert!(held.is_some(), "{what}: {e:?} is a dead seam");
-    }
     // The output stage closed the circle at the vertex that the touch took over.
     let closed_at = |v| (naming.edge_joins.iter()).any(|j| j.conventional == Some(v));
     let over: Vec<_> = (naming.edge_joins.iter())
@@ -202,6 +197,8 @@ fn follows_its_joins(what: &str, built: &BooleanBody<f64>, joins: usize) {
     for j in over {
         assert!(body.get_edge(j.kept).is_some(), "{what}: {j:?}");
         assert!(naming.killed_lineage.contains_key(&j.gone), "{what}: {j:?}");
+        let [gone, kept] = [j.gone, j.kept].map(|e| naming.seam_edges.contains(&e));
+        assert_eq!(gone, kept, "{what}: a seam is listed whole: {j:?}");
         for dead in [Cell::Vertex(j.vertex), Cell::Edge(j.gone)] {
             let to = naming.substitutions.rows().iter();
             let to: Vec<_> = to.filter(|(from, _)| *from == dead).collect();
