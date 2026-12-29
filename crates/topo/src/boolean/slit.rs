@@ -6827,8 +6827,21 @@ mod beside_rows {
             at(1.0, 0.3, 3.0),
         ];
         assert!(!beside(&arc(&twisted), &beside_it(&twisted, &[1.0; 4])));
-        let closed = [at(1.0, 0.0, 0.0), at(1.0, 0.8, 1.0), at(1.0, 0.0, 0.0)];
-        assert!(!beside(&arc(&closed), &beside_it(&closed, &[1.0; 3])));
+        // Ends that meet, or are apart by less than the band, give no chord
+        // to try a plane through, though the plane `x = 1` holds the spline.
+        let zero = Band::linear(Tol::witness()).unwrap().zero();
+        for (zeros, want) in [(0.0, false), (0.5, false), (5.0, false), (1e3, true)] {
+            let side = [
+                at(1.0, 0.0, 0.0),
+                at(1.0, 0.8, 1.0),
+                at(1.0, zeros * zero, 0.0),
+            ];
+            assert_eq!(
+                beside(&arc(&side), &beside_it(&side, &[1.0; 3])),
+                want,
+                "its ends {zeros} zeros apart"
+            );
+        }
     }
 
     /// **A spline's plane is read to the band**: a control point half a zero
