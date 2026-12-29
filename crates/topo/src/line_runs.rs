@@ -269,7 +269,7 @@ pub(crate) fn line_runs_through_faces<T: geom_brep::ScalarLanes, E, const N: usi
         // A run inside the zero band is one cut met twice.
         if matches!(
             decide(
-                crate::boolean::BooleanSiteRead::TangentLineRun,
+                crate::BooleanSiteRead::TangentLineRun,
                 Margin::of(run[1] - run[0]),
                 band
             ),

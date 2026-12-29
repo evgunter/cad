@@ -501,7 +501,7 @@ impl crate::spoken::Say for SelectRefusal {
                     n => write!(f, "{n} others of the edges asked about are the same.")?,
                 }
                 match error {
-                    TurnUnread::Unclassed => write!(
+                    TurnUnread::Unclassed | TurnUnread::Undecided => write!(
                         f,
                         " {}",
                         crate::sentence::Recourse(

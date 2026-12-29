@@ -524,6 +524,21 @@ impl<T: Real> Surface<T> {
         }
     }
 
+    /// **[`Self::shares_content_by`] with the second axis that a frame
+    /// stores beside** ([`Frame::same_numbers_by`]): every number an analytic
+    /// surface is read from, for a compare that is to tell two apart wherever
+    /// a reading of them could differ. A net is the same allocation, as
+    /// there.
+    #[must_use]
+    pub fn same_numbers_by(&self, other: &Self, same: impl Fn(T, T) -> bool) -> bool {
+        self.shares_content_by(other, &same)
+            && match (self.frame(), other.frame()) {
+                (Some(f), Some(g)) => f.same_numbers_by(&g, same),
+                (None, None) => true,
+                (Some(_), None) | (None, Some(_)) => false,
+            }
+    }
+
     /// **Whether `other` is the same surface**: one kind, and every number
     /// that states it one by `same`, whoever holds the numbers: a spline's
     /// knots, net and weights, an approximating surface's description, fit
@@ -1056,6 +1071,12 @@ pub fn sheet_distance<T: Real>(major_radius: T, minor_radius: T, rho: T, h: T) -
 pub type AnglePeriods<T> = (Option<Period<T>>, Option<Period<T>>);
 
 impl<T: Real> Surface<T> {
+    /// Whether both of `walls` are planes: the one pair of kinds that meet
+    /// in a single curve whose place the two surfaces alone fix.
+    pub fn are_planes(walls: [&Self; 2]) -> bool {
+        walls.iter().all(|s| matches!(s, Surface::Plane { .. }))
+    }
+
     /// The **spline chart** a surface evaluates through, when it has
     /// one: the payload for [`Surface::Nurbs`], the fit for
     /// [`Surface::Approx`], `None` for the analytic kinds.

@@ -285,3 +285,66 @@ fn every_pair_an_inflection_rulings_fact_names_is_embedded() {
     }
     assert_eq!(asked, 12, "the pairs the facts name, at rest and turned");
 }
+
+/// **An arc's fact certifies where its corner is presented by a line.** `A` is the
+/// square `[−1, 1]²` with its `(+, +)` corner rounded by `r = 0.2`, and `C` stands
+/// on its flat `y = 1`: `C`'s bottom is that line up to the fillet's end at
+/// `x = 0.8`, and rises from there by an arc of radius 0.4. At the end of the
+/// ruling `C`'s side runs straight into its arc, which leaves tangent into the
+/// fillet's corner, so tier 3's one fact there is the arc's; the side's corner is
+/// presented by its line. `A ∪ C` in both orders, over two heights: every pair a
+/// fact names, asked alone, is `Embedded`. Red if a curved edge's fact is not read.
+#[test]
+fn an_arcs_fact_certifies_where_a_line_runs_into_the_arc() {
+    let t = FRAC_PI_8.tan();
+    let prism = |chain: Vec<(Point2<f64>, f64)>, (from, to): (f64, f64)| {
+        let profile = Profile::new(SketchPlane::xy(), vec![bulge_loop(chain)])
+            .validate(tol())
+            .unwrap();
+        let depth = Extrusion::straight(to - from, ExtrudeSide::Along);
+        posed(
+            "a prism",
+            extrude(&profile, depth, tol()).unwrap().body.into_body(),
+            &Affine3::translation(Vec3::new(0.0, 0.0, from)),
+        )
+    };
+    let a = prism(
+        vec![
+            (Point2::new(-1.0, -1.0), 0.0),
+            (Point2::new(1.0, -1.0), 0.0),
+            (Point2::new(1.0, 1.0 - R), t),
+            (Point2::new(1.0 - R, 1.0), 0.0),
+            (Point2::new(-1.0, 1.0), 0.0),
+        ],
+        (0.0, 1.0),
+    );
+    let mut asked = 0;
+    for z in [(0.25, 0.75), (0.0, 0.5)] {
+        let c = prism(
+            vec![
+                (Point2::new(0.5, 1.0), 0.0),
+                (Point2::new(0.8, 1.0), t),
+                (Point2::new(1.2, 1.4), 0.0),
+                (Point2::new(1.2, 1.8), 0.0),
+                (Point2::new(0.5, 1.8), 0.0),
+            ],
+            z,
+        );
+        for (order, x, y) in [("A ∪ C", &a, &c), ("C ∪ A", &c, &a)] {
+            let label = format!("{order}, z {z:?}");
+            let built = match topo::union(x, y, tol()) {
+                Ok(BooleanResult::Body(b)) => b.body.into_body(),
+                other => panic!("{label}: {:?}", other.map(|_| ())),
+            };
+            for pair in named_pairs(&label, &built) {
+                asked += 1;
+                let got = embedded_of(&label, &built, pair.to_vec());
+                assert!(
+                    matches!(got, Embedding::Embedded),
+                    "{label}, {pair:?}: {got:?}"
+                );
+            }
+        }
+    }
+    assert_eq!(asked, 6, "the pairs the facts name");
+}

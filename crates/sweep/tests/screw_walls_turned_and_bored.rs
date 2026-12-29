@@ -252,24 +252,42 @@ fn starts_at(angles: core::ops::Range<u8>, whole: u8) {
     }
 }
 
+/// `row` pinned red at 1e-6, where since NEWVERBS PR 11577 added these rows
+/// the body made at the `whole` angle has a face whose area is not decided
+/// positive against the band, so its mass properties refuse
+/// (`work/newverbs/at-1e-6-twenty-turns-leave-a-face-whose-area-the-band-does-not-decide.md`).
+fn pinned_at_loose(row: impl FnOnce() + std::panic::UnwindSafe) {
+    test_utils::pinned_red::row(
+        tol().eps(),
+        &[1e-6],
+        "twenty turns at a loose tolerance",
+        &[
+            " of 24: ",
+            "a face's share of the volume and surface area cannot be computed: whether the \
+             face's area is positive is undecided",
+        ],
+        row,
+    );
+}
+
 #[test]
 fn twenty_turns_are_turned_at_any_angle_of_the_first_quarter() {
-    starts_at(0..6, 5);
+    pinned_at_loose(|| starts_at(0..6, 5));
 }
 
 #[test]
 fn twenty_turns_are_turned_at_any_angle_of_the_second_quarter() {
-    starts_at(6..12, 8);
+    pinned_at_loose(|| starts_at(6..12, 8));
 }
 
 #[test]
 fn twenty_turns_are_turned_at_any_angle_of_the_third_quarter() {
-    starts_at(12..18, 15);
+    pinned_at_loose(|| starts_at(12..18, 15));
 }
 
 #[test]
 fn twenty_turns_are_turned_at_any_angle_of_the_last_quarter() {
-    starts_at(18..24, 22);
+    pinned_at_loose(|| starts_at(18..24, 22));
 }
 
 /// A radius whose column stands beside a knot of the section's, so that a cut

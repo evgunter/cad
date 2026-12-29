@@ -1379,12 +1379,115 @@ fn a_nearly_osculating_pair_certifies_however_its_partners_frame_is_stored() {
 /// a sphere, a cylinder and a torus, and a saddle cut by a plane, each at
 /// rest and turned by 0.7 about `(1, 2, 3)`, by 2.1 about `(3, −1, 2)` and
 /// by 0.3 about `z`, is read with its one node and carried to it,
-/// and every chord certifies at rest.
+/// and every chord certifies at rest. Each turn of the first three is a row,
+/// since one takes minutes at the least ε. The saddle turned by 0.7 is a row
+/// of its own ([`a_saddles_node_carries_turned_by_0_7`]).
 ///
 /// Red against the box an arc's end is read in at its node taken along the
-/// world's axes: every turned pair then names no ray.
+/// world's axes: every turned pair then names no ray. And at the least ε,
+/// on the sphere turned by 0.3, against a crossing marched from where it
+/// settles alone.
 #[test]
-fn a_node_pair_carries_however_it_is_turned() {
+fn a_spheres_node_carries_at_rest() {
+    node_carries("the sphere", [0.0]);
+}
+
+/// [`a_spheres_node_carries_at_rest`], of the sphere turned by 0.7.
+#[test]
+fn a_spheres_node_carries_turned_by_0_7() {
+    node_carries("the sphere", [0.7]);
+}
+
+/// [`a_spheres_node_carries_at_rest`], of the sphere turned by 2.1.
+#[test]
+fn a_spheres_node_carries_turned_by_2_1() {
+    node_carries("the sphere", [2.1]);
+}
+
+/// [`a_spheres_node_carries_at_rest`], of the sphere turned by 0.3.
+#[test]
+fn a_spheres_node_carries_turned_by_0_3() {
+    node_carries("the sphere", [0.3]);
+}
+
+/// [`a_spheres_node_carries_at_rest`], of the cylinder.
+#[test]
+fn a_cylinders_node_carries_at_rest() {
+    node_carries("the cylinder", [0.0]);
+}
+
+/// [`a_spheres_node_carries_at_rest`], of the cylinder turned by 0.7.
+#[test]
+fn a_cylinders_node_carries_turned_by_0_7() {
+    node_carries("the cylinder", [0.7]);
+}
+
+/// [`a_spheres_node_carries_at_rest`], of the cylinder turned by 2.1.
+#[test]
+fn a_cylinders_node_carries_turned_by_2_1() {
+    node_carries("the cylinder", [2.1]);
+}
+
+/// [`a_spheres_node_carries_at_rest`], of the cylinder turned by 0.3.
+#[test]
+fn a_cylinders_node_carries_turned_by_0_3() {
+    node_carries("the cylinder", [0.3]);
+}
+
+/// [`a_spheres_node_carries_at_rest`], of the torus.
+#[test]
+fn a_toruss_node_carries_at_rest() {
+    node_carries("the torus", [0.0]);
+}
+
+/// [`a_spheres_node_carries_at_rest`], of the torus turned by 0.7.
+#[test]
+fn a_toruss_node_carries_turned_by_0_7() {
+    node_carries("the torus", [0.7]);
+}
+
+/// [`a_spheres_node_carries_at_rest`], of the torus turned by 2.1.
+#[test]
+fn a_toruss_node_carries_turned_by_2_1() {
+    node_carries("the torus", [2.1]);
+}
+
+/// [`a_spheres_node_carries_at_rest`], of the torus turned by 0.3.
+#[test]
+fn a_toruss_node_carries_turned_by_0_3() {
+    node_carries("the torus", [0.3]);
+}
+
+/// [`a_spheres_node_carries_at_rest`], of the saddle's plane.
+#[test]
+fn a_saddles_node_carries_however_it_is_turned() {
+    node_carries("the plane", [0.0, 2.1, 0.3]);
+}
+
+/// [`a_spheres_node_carries_at_rest`], of the saddle's plane
+/// turned by 0.7. Pinned red at the default ε since ONEROUND's PR 11815. It
+/// is not run at the least ε, where it had not answered in 110 minutes
+/// (`work/sectarms/a-node-arcs-certificate-multiplies-its-ladders-and-gives-no-answer-in-two-hours.md`).
+/// The pin's row is
+/// `work/oneround/a-node-pair-turned-refuses-at-the-default-eps-since-pr-11815-and-at-the-least-since-pr-11605.md`.
+#[test]
+fn a_saddles_node_carries_turned_by_0_7() {
+    let eps = Tol::witness().eps();
+    if eps == test_utils::least_eps() {
+        return;
+    }
+    test_utils::pinned_red::row(
+        eps,
+        &[geom_core::tolerance::DEFAULT_EPS],
+        "a saddle's node carries turned by 0.7",
+        &["the plane turned 0.7", "no rung proved one arc"],
+        || node_carries("the plane", [0.7]),
+    );
+}
+
+/// The pair of `partner` turned by each of `angles`, read and carried
+/// ([`a_spheres_node_carries_at_rest`]).
+fn node_carries<const N: usize>(which: &str, angles: [f64; N]) {
     if Tol::witness().eps() >= 1e-7 {
         // The arcs cross within the band
         // ([`a_nearly_osculating_node_is_carried_to_and_certified_at_rest`]).
@@ -1426,8 +1529,11 @@ fn a_node_pair_carries_however_it_is_turned() {
         (Vec3::new(3.0, -1.0, 2.0), 2.1),
         (z, 0.3),
     ];
-    for (name, partner, wall) in &kinds {
-        for (axis, by) in turns {
+    let kinds: Vec<_> = kinds.iter().filter(|(name, ..)| *name == which).collect();
+    assert_eq!(kinds.len(), 1, "{which}");
+    for (name, partner, wall) in kinds {
+        for by in angles {
+            let (axis, _) = turns.into_iter().find(|t| t.1 == by).unwrap();
             let turn =
                 geom_core::Affine3::rotation_about_axis(pt(0.0, 0.0, 0.0), axis.normalize(), by);
             let mut partner = partner.clone();

@@ -24,3 +24,15 @@ The far pair and the sliver refuse as before, on another limb. The five cone row
 For each: either the settle's new stop is right and the row states the refusal it now gives, with the reason, or the settle is made to land where the row expects. For the cone rows, find whether the arc or the ray is off: the settle now ends at a place as well as a residual, which may stop an arc's end short of the node it should reach.
 
 All seven are pinned at main's reading (GREEN lane B, round 12); a fix takes each pin out.
+
+## Two more at the least ε (GREEN lane A, round 14, 2026-12-28)
+
+`a_cone_pairs_crossing_is_carried_to_it` (the narrow cone) and
+`a_turned_graze_carries_or_refuses_its_seed_in_a_node` (the graze under motion 0,
+both orders) fail at ε 1.37e-12 with the desync the five rows above give there,
+"a marched arc's end names another ray than its tube's last box's sector", and pass
+at the default ε and 1e-6. Both pass at `4aa4b173b6d` and fail at `33a3f5633c1`
+(this PR's merge), checked locally, as does `a_crossings_lobes_are_carried_to_it`,
+held on `work/oneround/a-crossings-lobes-desync-at-the-least-eps-after-a-settle-reads-its-place.md`.
+Both are pinned at the least ε, citing this row, from
+`work/green/main-red-a-crossings-lobes-end-off-their-tubes-ray-at-the-least-epsilon.md`.

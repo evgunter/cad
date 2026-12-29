@@ -41,7 +41,7 @@ fn rod(r: f64, z0: f64, depth: f64) -> topo::AtRestBody<f64> {
 }
 
 /// The donut of major radius `big` and tube radius `r` about `y`.
-fn donut(big: f64, r: f64) -> topo::AtRestBody<f64> {
+pub(crate) fn donut(big: f64, r: f64) -> topo::AtRestBody<f64> {
     let lp = bulge_loop(vec![
         (Point2::new(big, -r), 1.0),
         (Point2::new(big, r), 1.0),

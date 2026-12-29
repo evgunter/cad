@@ -124,7 +124,7 @@ use geom_core::{
     UnitVec3, Vec3,
 };
 
-use geom_core::k_stats::{Pick, decide_across_reported};
+use geom_core::k_stats::decide_across_reported;
 use geom_core::scalar_map::resting_on;
 
 use crate::ExtentBall;
@@ -361,7 +361,8 @@ pub fn route(a: SurfaceKind, b: SurfaceKind) -> PairRoute {
             rung: Rung::General,
             implemented: true,
             note: "every pose on the section value (pair_section), read over the \
-                   operation's region: parallel axes cut in closed-form rulings, equal \
+                   region the pair's own faces can share: parallel axes cut in \
+                   closed-form rulings, equal \
                    radii (decided Zero by their margin) with meeting axes in the two \
                    bisector Ellipses (cylinder_cylinder_section), and every other \
                    crossing pose is marched as the IMPLICIT pair in ℝ³ over the pair's \
@@ -438,9 +439,11 @@ pub fn route(a: SurfaceKind, b: SurfaceKind) -> PairRoute {
                    witnesses (geom_brep::ssi::cone_ruled_ssi), both cones read through \
                    their elevations; an arc that ends at a node (one apex on the other \
                    cone, or a crossing tangency) is classified and not marched; two \
-                   cones through one apex are not classified here, and two of one \
-                   aperture on parallel axes are read elsewhere, their plane's conic \
-                   listed through their door for the Boolean (ClosedDoor::on_the_value)",
+                   of two apertures on one axis meet in two circles, listed in closed \
+                   form; two cones through one apex are not classified here, and two \
+                   of one aperture on parallel axes are read elsewhere, their plane's \
+                   conic listed through their door for the Boolean \
+                   (ClosedDoor::on_the_value)",
         },
         (Cone, Sphere) | (Sphere, Cone) => PairRoute {
             rung: Rung::General,
@@ -672,8 +675,8 @@ pub fn route(a: SurfaceKind, b: SurfaceKind) -> PairRoute {
 /// their closed forms, which classify every pose they do not escalate:
 /// plane×cone at `reach` levered from the apex, not over the section
 /// value's ball, which overstates an edge's reach (the value serves the
-/// Boolean, which reads over its operation's region); cylinder×sphere
-/// and sphere×torus read their decided poses. Plane×NURBS with
+/// Boolean, which reads it over the region the pair's faces can share);
+/// cylinder×sphere and sphere×torus read their decided poses. Plane×NURBS with
 /// plane×Approx over its fit, and NURBS×NURBS with every Approx pairing
 /// over its fits, serve every pose: their section is read whole through
 /// the march door, which no pose decides ahead of. Every other pair with
@@ -944,7 +947,8 @@ pub enum SectionError {
     },
     /// A pair with no bounded side was asked with no region to read it
     /// over ([`crate::pair_section()`]): a defect at the caller, which
-    /// holds the operation's region as it holds its band.
+    /// holds the pair's region, its own or the operation's, as it holds its
+    /// band.
     NoRegion {
         /// The pair, for the message.
         pair: &'static str,
@@ -4710,13 +4714,9 @@ pub fn cone_cylinder_section<T: Decide>(
     let station = big_r.get() * cot;
     let (lo, hi) = region.range_along(apex, a);
     let spans = cot * band.zero_width().at::<T>();
-    let clear = |s: T| {
-        let reached = (hi - s).min(s - lo) + spans;
-        SectionChoice::CircleReach.by_length(reached, band) == Pick::Negative
-    };
     let listed: Vec<T> = [station, T::zero() - station]
         .into_iter()
-        .filter(|&s| !clear(s))
+        .filter(|&s| !SectionChoice::station_clear((lo, hi), s, spans, band))
         .collect();
     // Out to each listed station, so that no circle stands off the wall by
     // more than the sum decided; a poisoned one poisons it.

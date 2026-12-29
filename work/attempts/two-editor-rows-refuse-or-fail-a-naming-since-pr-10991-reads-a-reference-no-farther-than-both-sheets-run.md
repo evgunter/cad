@@ -2,8 +2,9 @@
 id: two-editor-rows-refuse-or-fail-a-naming-since-pr-10991-reads-a-reference-no-farther-than-both-sheets-run
 kind: issue
 title: Two editor-core rows refuse or fail a naming since PR 10991 reads a reference's side no farther than both sheets run
-status: open
+status: closed
 opened: 2026-12-26
+closed: 2026-12-29
 priority: P2
 cost: M
 ---
@@ -42,3 +43,10 @@ reference rather than read nothing. Mend it and unpin both.
     cargo test -p editor-core --test all -- --exact \
       a_ring_through_a_wall_unites_and_names::an_arc_two_skirts_share_with_a_rod_loses_no_row_in_any_order \
       coincidence_door::a_half_turns_kept_plane_is_one_plane_only_at_the_half_turn
+
+## Closed (2026-12-29): main reads both again
+
+On main at `fb1af2433ee` both rows build and pass, each stopping only on its own pin ("pinned to
+stop on ... and it passed"), at 1e-9, 1e-6 and 1.37e-12. The skirts' row refused still in the nightly
+of 2026-12-28 (`2d867c8eb8d`). Which merge between the two cured them is not bisected. Both pins
+are taken out.

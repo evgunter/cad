@@ -362,7 +362,7 @@ a `⊔`'s result is finished by the operation that consumes it
 ### One reading per question `[one-way.readings]`
 
 Every decision the kernel takes about geometric carriers is a *reading*:
-of one carrier and a point (its residual, distance, foot and chart
+of one carrier and a point (its distance, side, foot and chart
 coordinates); of a carrier pair's *pose* (apart, coincident ±, coaxial,
 parallel axes, point touch, line tangent, generic, in band); or of a
 pair *outcome* (the section's carrier, C5; its components and their
@@ -376,6 +376,13 @@ its own. A consumer serving fewer pairs matches on the reading's answer
 and refuses the rest typed; it never matches on kinds to choose a
 method. Which pairs a reading serves is derived from the reading, never
 listed beside it.
+
+**A point is placed against a carrier by its distance to the locus that
+the carrier stores**: on it by a proven upper bound on that distance, off
+it by a proven lower bound. An implicit residual is a proxy for the
+distance ([intrinsic.meaning]), so it serves to find roots and decides
+nothing. *Not yet*
+(`work/honeone/point-to-carrier-distance-is-spelled-seven-times.md`).
 
 **Over the region where the answer is used** `[one-way.region]`: a fact
 about two carriers is read over the points that its answer is used for,
@@ -989,11 +996,9 @@ promises, and holds the tier before it.
      loops as stored and a chart-free one the surface boundary; none
      reads a turn at a wrap tip. Whether a point lies in a face is read
      by the point-in-face doors alone, on the face's edge curves. *Not
-     yet:* two cycles that meet where neither has a vertex pass tier 3 on
-     a spiric, spline or periodic edge
-     (`work/restfront/a-ring-that-crosses-its-outer-loop-on-a-spline-side-passes-tier-3.md`),
-     and on any edge off the plane, on a spline chart only on a face the
-     region arm exempts (`crates/topo/src/one_region.rs` lists them)
+     yet:* two cycles that meet where neither has a vertex pass tier 3
+     off the plane, on a spline chart only on a face the region arm
+     exempts (`crates/topo/src/one_region.rs` lists them)
      (`work/restfront/check-9-meeting-arms-silent-off-a-plane-and-on-ellipse-spiric-nurbs-edges.md`).
    - **Chart singularities are vertices**: every one in a face's closure
      is a vertex of it, and every wrap edge's tip lies on one. So a
@@ -1058,8 +1063,6 @@ tier 3 kept takes the bundle, never the bare body.
   a blend refuses where another piece rests on the blended one within its
   fill
   (`work/bypiece/a-blend-refuses-where-another-piece-rests-on-the-host-within-the-fill.md`),
-  a draft refuses where the material it adds overlaps another piece
-  (`work/bypiece/a-draft-into-another-piece-refuses-where-the-rule-says-an-overlap.md`),
   and nothing quiets an overlap of added material
   (`work/bypiece/an-overlap-of-material-an-operation-added-cannot-be-quieted.md`).
   A made cell within reach of a curved face of another piece is said
@@ -1300,7 +1303,11 @@ and normal agree at every point, and the kind fixes, with no tolerance,
 which chart coordinates are periodic and which points are singular. A
 swept locus earns a kind where it is a quadric or one of the torus's
 sheets, so that a line meets it in a closed form and a plane cuts it in
-a curve kind that exists. Hence the three less usual ones:
+a curve kind that exists. The locus is one sheet, in one piece with its
+singular points taken out, so a face's surface alone says which sheet it
+is on: a cone is one half of the double cone. *Not yet*: a stored cone is
+both halves (`work/honeone/cone-nappe-is-decided-in-five-places.md`).
+Hence the three less usual kinds:
 
 - a **spheroid** is a sphere stretched along one axis; a revolve mints it
   from an ellipse arc centred on its axis with a principal direction
@@ -1661,7 +1668,8 @@ placement's alone.
   plane forgets motion in the plane, an axis slide and spin along
   itself. A **flag** is a plane, a line in it and the side of the line
   its face lies on, and forgets slide along the line: a face with one of
-  its edges, or a plane cut by a plane. A **pivot** is an axis with a
+  its edges, a plane cut by a plane, or an axis with a direction across it,
+  whose plane holds the axis and faces that way. A **pivot** is an axis with a
   point on it, and forgets spin: a circular edge, a cone, a torus, or a
   face with a vertex. There is a kind for each subgroup that is the
   symmetry of something a cell determines, alone or with one cell
@@ -1675,10 +1683,18 @@ placement's alone.
   variable.
 - **A finer pose is built from a coarser one and one more pose.** The
   first is held whole, and the second says only what the first leaves
-  open. Today's means is the cut, by a plane or an axis that crosses what
-  it cuts: a plane cut by a plane is a flag, a plane cut by an axis or an
-  axis cut by a plane is a pivot, and a flag cut by a plane is a frame. A
-  cut refuses where the two do not cross.
+  open. So it is read as the kind that says just that, and what else it
+  says is a fact of the part's shape, which the finer pose does not state.
+  Beside an axis that is held, a face says which way the part faces: it is
+  read as a direction, and not for how far it stands from the axis. Today's
+  means are two. *Where* the second meets the first: a plane cut by a plane
+  is a flag, a plane cut by an axis or an axis cut by a plane is a pivot, and
+  a flag cut by a plane or an axis is a frame. And *which way* a direction
+  points across an axis, which ends the turn about it: an axis taken with one
+  is a flag whose line is the axis, and a pivot taken with one is a frame.
+  Either refuses where the second says nothing of what is open.
+  *Not yet*: a flag cut by an axis, and either use of a direction
+  (`work/msolve/a-pivot-and-a-flat-make-no-finer-pose.md`).
 - **A direction is one value**, its unit ray, written in a family of
   forms (`[recipe.forms]`). A 2-D direction is an angle, or a ray with
   two `Length` components. A 3-D direction has no ray form yet: it is

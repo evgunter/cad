@@ -9,6 +9,7 @@ priority: P0
 cost: H
 refs: [a-box-with-rounded-bottom-edges-cannot-be-shelled-open, opening-a-wall-tangent-to-a-fillet-cylinder-refuses-at-the-axial-azimuth, opening-a-tangent-dome-ties-at-the-lift, shell-open-at-two-adjacent-mouths-refuses-at-the-rim-glue]
 branch: shell/tangent-rim
+pr: 10930
 ---
 
 ## What is owed
@@ -33,10 +34,6 @@ Measured at `f64` on main, 2026-12-23:
   `DescriptionUncertified`;
 - a cylinder under a cap that is 0.0001° off tangent opens with a curved
   lip 0.218 high, at `r = 0.5`, `t = 0.05`;
-- the Klein bottle's bulb does not open at its tube's end, a flat disc in
-  a bore: the wall stands outside the disc, and the shell refuses
-  `NotValid` with `RingOutsideOuter`. `the_solid_bulb_does_not_shell`
-  (`demos/tour/tests/klein.rs`) pins it.
 
 ## What the build has to do
 

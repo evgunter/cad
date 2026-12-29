@@ -8,7 +8,7 @@ priority: P1
 cost: M
 ---
 
-`census::curved::meet_unlogged_past` (ledger row F54) reads how two edges meet under
+`census::curved::meet_or_apart_unlogged` (ledger row F54) reads how two edges meet under
 `k_stats::unlogged_but_escalations`, and hands back a typed refusal. What the refusal leaves open goes on the
 record only where it is an escalation. A question that ended on no margin (`DoorRead::Unanswered`) is
 dropped (`a-reading-taken-off-the-record-hands-on-its-escalations-alone-where-it-refuses`).
@@ -24,5 +24,5 @@ geom-core, profile, geom-brep, topo, sweep and editor-core and 56 slow rows of e
 **Not known:** which caller the 60 come through, and whether what follows a `None` there answers or refuses.
 No wrong certificate is shown.
 
-**Done when** each caller of `meet_unlogged_past` refuses on such a refusal, or leaves it open on the record, and
+**Done when** each caller of `meet_or_apart_unlogged` refuses on such a refusal, or leaves it open on the record, and
 a row holds the one that did not.

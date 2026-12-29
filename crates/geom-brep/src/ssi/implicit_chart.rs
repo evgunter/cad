@@ -189,7 +189,10 @@ pub struct ImplicitSection<'a> {
 impl core::fmt::Debug for ImplicitSection<'_> {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         let Self {
-            lane, pass, banked, ..
+            lane,
+            pass,
+            banked,
+            seeds: _,
         } = self;
         f.debug_struct("ImplicitSection")
             .field("partner", lane.sys.partner)

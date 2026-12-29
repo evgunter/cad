@@ -1,5 +1,5 @@
 //! **A body cut by a rod, and the rod subtracted from it again**
-//! (`work/splice/a-ball-cut-by-a-rod-combines-with-neither-again.md`).
+//! (`work/sectarms/a-ball-cut-by-a-rod-combines-with-neither-again.md`).
 //!
 //! A rod off its partner's axis meets it in a curve no conic is, so the
 //! cut keeps a fitted spline edge between the partner's face and the

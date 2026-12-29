@@ -5,7 +5,7 @@
 //! # What the question is
 //!
 //! Both the splitting lane (`splitting::neighborhood`) and the boolean
-//! lane ([`crate::boolean::sectors`]) walk a vertex orbit and, for the
+//! lane (`crate::boolean::sectors`) walk a vertex orbit and, for the
 //! sector CW-after orbit half-edge `he`, must resolve two things before
 //! any predicate can run:
 //!
@@ -195,6 +195,11 @@ impl<T: Decide> ConeApex<T> {
 
     /// The cone's unit axis turned toward the nappe `like` (a ruling the
     /// face leaves the apex along) lies on.
+    ///
+    /// *Not yet* safe where `like` is the way a spline leaves the apex,
+    /// which may point at the other nappe: this, and every reader below
+    /// that takes such a direction, reads the wrong half there
+    /// (`work/embedgate/the-booleans-readers-of-a-cones-apex-take-its-half-from-an-edges-slope.md`).
     pub(crate) fn nappe_axis(&self, like: Vec3<T>) -> UnitVec3<T> {
         // The unit axis, its sign chosen: exact.
         self.axis().turned_toward(like)

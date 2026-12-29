@@ -62,7 +62,7 @@
 //! **The walk is the closed forms' differential test oracle** (the rows),
 //! never a runtime fallback.
 
-mod apart;
+pub mod apart;
 mod beside;
 mod kind;
 pub mod on_surface;
@@ -2617,6 +2617,8 @@ mod placed_rows;
 mod plane_rows;
 #[cfg(test)]
 mod ringed_question_rows;
+#[cfg(test)]
+mod roots_owed_rows;
 #[cfg(test)]
 mod router_question_rows;
 #[cfg(test)]

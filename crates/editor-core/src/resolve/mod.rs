@@ -2976,6 +2976,11 @@ pub fn apply_with_names<T: topo::AtRestPolicy + Decide>(
                 names.extend(face.selected_names().into_iter().map(sited));
             }
         }
+        DocEdit::SetShellOpen { open, .. } => {
+            if let Some(opening) = open.opening() {
+                names.extend(opening.faces.selected_names().into_iter().map(sited));
+            }
+        }
         DocEdit::Rebind { body, to, .. } => {
             names.push((body.map_or(nowhere, |body| doc.read_in(body)), to));
         }
@@ -3177,11 +3182,16 @@ fn embedded<'a>(name: &'a StableName, partners: Partners, f: &mut Vec<(&'a Stabl
             | RoleSeg::HostFoot {
                 vertex: a,
                 edge: b,
+            }
+            | RoleSeg::RimCrossing {
+                edge: a,
+                hollow: b,
+                enters: _,
             } => {
                 visit(a, partners, f);
                 visit(b, partners, f);
             }
-            RoleSeg::BandFace(names) => {
+            RoleSeg::BandFace(names) | RoleSeg::RimStrip(names) | RoleSeg::WallEnd(names) => {
                 for n in names {
                     visit(n, partners, f);
                 }
@@ -3190,12 +3200,15 @@ fn embedded<'a>(name: &'a StableName, partners: Partners, f: &mut Vec<(&'a Stabl
             // DISCRIMINATOR — it says which of the bands on that edge
             // made the entity, and the entity does not replace any of
             // the band's rim edges — so it is a partner position.
-            RoleSeg::BandCross { edge, band } | RoleSeg::BandSlit { edge, band } => {
+            RoleSeg::BandCross { edge, band, .. } | RoleSeg::BandSlit { edge, band } => {
                 visit(edge, partners, f);
                 if partners != Partners::Skip {
                     for n in band {
                         visit(n, partners, f);
                     }
+                }
+                if let RoleSeg::BandCross { sense, .. } = seg {
+                    sense_partners(sense, partners, f);
                 }
             }
             RoleSeg::Seam { a, b } => {
