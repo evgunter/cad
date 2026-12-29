@@ -31,12 +31,19 @@ them turned or moved (`FROM=1137 COUNT=1 cargo run`).
 
 ## Direction, not weighed
 
-A triangle two of whose corners are one point in the file covers nothing there. If
-the writer left it out, its two other sides would be one side in the file, and the
-neighbours across them would meet. So the file could stay closed. To check: a
-triangle with three corners apart in f32 and no area, which has no such pair; and
-whether to say that something was left out, since the writer's rule is to refuse and
-never to give a normal that it made up.
+By reasoning alone, with the review. There are two kinds, and the writer refuses
+both alike:
+
+- **Two corners are one point in the file.** The triangle can be left out: its two
+  other sides are then one side, and the neighbours across them meet. In scene 1040
+  the thinnest triangles are of this kind, a side of 3e-8. The other four were not
+  read for it.
+- **Three corners apart, on one line in the file.** Left out, it opens a gap, since
+  its long side matches neither neighbour's short one. This kind has to stay refused,
+  or be cured another way.
+
+Also open: whether to say that something was left out, since the writer's rule is to
+refuse and never to give a normal that it made up.
 
 ## Done when
 
