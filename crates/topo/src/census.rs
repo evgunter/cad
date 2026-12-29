@@ -10532,6 +10532,8 @@ mod edge_touch_rows;
 #[cfg(test)]
 mod held_tangent_touch_rows;
 #[cfg(test)]
+mod line_end_on_a_wall_rows;
+#[cfg(test)]
 mod opposed_box_review_rows;
 pub(crate) mod point;
 #[cfg(test)]

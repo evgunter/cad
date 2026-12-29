@@ -2,9 +2,10 @@
 id: a-touch-line-that-ends-inside-a-cylinders-face-is-not-cut-behind-its-end
 kind: issue
 title: A touch line that ends inside a cylinder's face is refused at the link: only a stored plane is cut behind the line's end
-status: open
+status: closed
 opened: 2026-12-28
 priority: P2
+closed: 2026-12-29
 ---
 
 ## Finding
@@ -37,3 +38,16 @@ part.
 ## Done when
 
 The short rod in a longer bore finishes, and the same rod sunk past ε refuses.
+
+## Built (`embedgate/a-line-ends-in-a-cylinder`)
+
+- **A cylinder's face is cut behind the line too**, a plane and a cylinder by
+  name (`link::FaceSector::cut_whole_at`). The ray it is parted at carries the
+  face's own normal section along itself, so it need not be the ruling.
+- **The two parts are joined again by the cut that both hold**
+  (`link::Seam`, `rest::rejoined`), and no longer by one stored plane. The join
+  at an open end (`rest::stitched`) is as it was, a plane's alone.
+- Nothing else stood behind the refusal: the question certifies the bodies.
+
+Rows: `crates/sweep/tests/a_touch_line_ends_inside_a_wall.rs`,
+`census::line_end_on_a_wall_rows`, `link::touch_rows`.

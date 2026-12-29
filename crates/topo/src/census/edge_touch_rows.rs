@@ -120,7 +120,10 @@ fn recorded(body: &Body<f64>, pairs: &[(crate::Cell, crate::Cell)]) -> crate::Co
 /// `pairs`, asked in the gate's order: a record the confirm refuses, a record
 /// that is no tie, the sides at a tie, the embedding question. `None` where it
 /// certifies.
-fn kept_from_rest(body: &Body<f64>, pairs: &[(crate::Cell, crate::Cell)]) -> Option<String> {
+pub(super) fn kept_from_rest(
+    body: &Body<f64>,
+    pairs: &[(crate::Cell, crate::Cell)],
+) -> Option<String> {
     let records = recorded(body, pairs);
     let confirm = confirm_only(body, &records, band(), None);
     if !confirm.refused.is_empty() || !confirm.no_lane.is_empty() {
@@ -145,19 +148,19 @@ fn kept_from_rest(body: &Body<f64>, pairs: &[(crate::Cell, crate::Cell)]) -> Opt
 
 /// Whether the gate's answer `got` ([`kept_from_rest`]) is a refusal by its
 /// step `by`.
-fn told(got: &Option<String>, by: &str) -> bool {
+pub(super) fn told(got: &Option<String>, by: &str) -> bool {
     got.as_ref()
         .is_some_and(|why| why.starts_with(&format!("{by}:")))
 }
 
 /// `body` turned 1.1 rad about an axis off every other, and how.
-fn turned(body: &Body<f64>) -> (Body<f64>, geom_core::Affine3<f64>) {
+pub(super) fn turned(body: &Body<f64>) -> (Body<f64>, geom_core::Affine3<f64>) {
     let turn = geom_core::test_support::askew(1.1);
     let map = geom_core::test_support::rigid(&turn, Tol::witness());
     (crate::transform_rigid(body, &map).unwrap(), turn)
 }
 
-fn on(e: EdgeKey, f: FaceKey) -> (crate::Cell, crate::Cell) {
+pub(super) fn on(e: EdgeKey, f: FaceKey) -> (crate::Cell, crate::Cell) {
     (crate::Cell::Edge(e), crate::Cell::Face(f))
 }
 

@@ -209,23 +209,26 @@ Where a pair does not read, a crossing decided elsewhere in the link is
 still reported (`rest::one_material_tangent`): two sheets that cross off
 the link's rays at first order cross whatever the pair is.
 
-**A touch line that ends inside one of the two faces**, a planar one. That
-face's sector is its whole plane, which one ray does not divide. It is parted at a second
-ray behind the line, the one opposite it (`FaceSector::cut_whole_at`), and
-each part then pairs with a side of the other face as above. *Not yet*: a
-cylinder's face refuses the cut, since only one stored plane says that the two
-parts are one again
-(`work/embedgate/a-touch-line-that-ends-inside-a-cylinders-face-is-not-cut-behind-its-end.md`).
+**A touch line that ends inside one of the two faces**, a plane's or a
+cylinder's. That face's sector is its whole tangent plane, which one ray does
+not divide. It is parted at a second ray behind the line, the one opposite it
+(`FaceSector::cut_whole_at`), and each part then pairs with a side of the other
+face as above. Any other face refuses the cut. So does a line that ends inside
+both faces, where each holds the ray that the other would be parted at.
 
 The second ray says nothing of the body, so nothing may rest on it:
 
 - It has to be clear of the link: a sector that holds it, inside or on a
   bound, or a horn along it, refuses. This is the reading that the touch
   line's own ray is held to.
-- What the pairs leave of the two parts is one sheet again at that ray,
-  joined because the two lie on one stored surface and face one way
-  (`rest::stitched`). Where the join does not happen, what is left is still
-  parted, and refuses.
+- What the pairs leave of the two parts is one sheet again at that ray. The
+  two are known as halves of one face by the cut that both hold (`Seam`), and
+  not by their surfaces or where they lie (`rest::rejoined`). The sheet is then
+  what the wall below the rod's rim is where nothing was cut. Where the join
+  does not happen, what is left is still parted, and refuses.
+- What bend it states there is the face's own. A plane has none along any ray,
+  and a cylinder has none along its ruling alone, so the ray carries the face's
+  normal section along itself, wherever it is put.
 - No verdict is read of a link that is still parted there, a crossing
   included.
 

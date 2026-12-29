@@ -180,22 +180,29 @@ fn read<T: Decide>(
 /// there, its material above `p`: the plate's side whole, the rod's wall
 /// `wall` and its underside. The two walls touch along `+z`.
 fn hang<T: Decide>(p: Point3<T>, wall: geom::Surface<T>) -> Vec<TangentPiece<T>> {
+    let flat = plane(p, v(0.0, 1.0, 0.0), v(1.0, 0.0, 0.0));
+    hang_on(p, (flat, geom_brep::FaceSense::ALONG), wall)
+}
+
+/// A face's surface, and its sense on it.
+type Wall<T> = (geom::Surface<T>, geom_brep::FaceSense);
+
+/// [`hang`], on a face of any surface about `p` with its outward normal `+y`
+/// there, its sense given.
+fn hang_on<T: Decide>(
+    p: Point3<T>,
+    (on, sense): Wall<T>,
+    wall: geom::Surface<T>,
+) -> Vec<TangentPiece<T>> {
     let ([a], [side, own, under]) = (keys(), keys());
     let (x, y, z) = (v(1.0, 0.0, 0.0), v(0.0, 1.0, 0.0), v(0.0, 0.0, 1.0));
     let fan = TangentFan::Inside {
         reach: geom_brep::LeverBounds::Exact(geom_core::test_support::fixture_lever(T::one())),
         frame: [x, y, z],
     };
-    let whole = FaceSector::tangent(
-        plane(p, y, x),
-        geom_brep::FaceSense::ALONG,
-        y,
-        p,
-        fan,
-        band(),
-    )
-    .expect("a whole plane")
-    .on_surface(side);
+    let whole = FaceSector::tangent(on, sense, y, p, fan, band())
+        .expect("a whole sheet")
+        .on_surface(side);
     vec![
         whole,
         half(p, wall, (-y, x), edge(a, 1.0), own),
@@ -209,6 +216,26 @@ fn round<T: Real>(p: Point3<T>) -> geom::Surface<T> {
         frame: geom::Frame::new(p + v(0.0, 1.0, 0.0), v(0.0, 0.0, 1.0), v(0.0, -1.0, 0.0)),
         radius: geom::Radius::fixture_at(1.0, Tol::witness()),
     }
+}
+
+/// The wall of a rod of radius `r` that [`hang`]'s rod touches from outside,
+/// its axis along `z` behind the wall, and its sense.
+fn rod_wall<T: Real>(p: Point3<T>, r: f64) -> Wall<T> {
+    let wall = geom::Surface::Cylinder {
+        frame: geom::Frame::new(p + v(0.0, -r, 0.0), v(0.0, 0.0, 1.0), v(0.0, 1.0, 0.0)),
+        radius: geom::Radius::fixture_at(r, Tol::witness()),
+    };
+    (wall, geom_brep::FaceSense::ALONG)
+}
+
+/// The wall of a bore of radius `r` that [`hang`]'s rod, of radius 1, stands
+/// in, and its sense.
+fn bore_wall<T: Real>(p: Point3<T>, r: f64) -> Wall<T> {
+    let wall = geom::Surface::Cylinder {
+        frame: geom::Frame::new(p + v(0.0, r, 0.0), v(0.0, 0.0, 1.0), v(0.0, -1.0, 0.0)),
+        radius: geom::Radius::fixture_at(r, Tol::witness()),
+    };
+    (wall, geom_brep::FaceSense::AGAINST)
 }
 
 /// A wall of [`hang`]'s that holds `z` to second order and passes through the
@@ -564,14 +591,24 @@ fn a_wall_through_the_plate_on_one_side_refuses<T: Decide>() {
 
 /// **A sheet on the ray behind the line refuses**: the plate hollowed below
 /// `p` by a pyramid with its tip there and an edge along `−z`. The hollow is
-/// clear of the rod, and of the plate's side but along that edge. Red where a
-/// whole plane is parted at a ray another sector holds.
+/// clear of the rod, and of the plate's side but along that edge. So with a
+/// rod's wall or a bore's for the plate's side. Red where a
+/// whole sheet is parted at a ray another sector holds.
 fn a_hollows_edge_behind_the_line_refuses<T: Decide>() {
-    for p in hung_apexes::<T>() {
+    let flat = |p| {
+        let side = plane(p, v(0.0, 1.0, 0.0), v(1.0, 0.0, 0.0));
+        (side, geom_brep::FaceSense::ALONG)
+    };
+    let walls: [&dyn Fn(Point3<T>) -> Wall<T>; 3] =
+        [&flat, &|p| rod_wall(p, 2.0), &|p| bore_wall(p, 2.0)];
+    for (p, wall) in hung_apexes::<T>()
+        .into_iter()
+        .flat_map(|p| walls.map(|wall| (p, wall)))
+    {
         let ([z, a, b], on) = (added::<EdgeKey, 3>(), added::<SurfaceKey, 3>());
         let down = v(0.0, 0.0, -1.0);
         let (left, right) = (v::<T>(-1.0, -1.0, -1.0), v::<T>(1.0, -1.0, -1.0));
-        let mut pieces = hang(p, round(p));
+        let mut pieces = hang_on(p, wall(p), round(p));
         let sides = [
             ((down, z), (right, a)),
             ((left, b), (down, z)),
@@ -639,17 +676,18 @@ fn a_ray_behind_the_line_that_is_not_clear_refuses_the_cut<T: Decide>() {
 }
 
 /// **Two halves that do not join behind the line refuse**: the rod that rests,
-/// one half of the plate's side put on a surface of its own once it is cut.
-/// Red where a verdict reads a link with that cut open.
+/// one half of the plate's side made the half of another cut. Red where a
+/// verdict reads a link with that cut open.
 fn halves_that_do_not_join_refuse<T: Decide>() {
     for p in hung_apexes::<T>() {
         let mut link = cut_hung(p, hang(p, round(p))).expect("cut");
         assert!(rests(&rest::one_material_tangent(&link, band())), "joined");
-        let [other] = added();
-        let half = (link.faces.iter_mut())
-            .find_map(|f| f.tangent.as_mut().filter(|t| t.seamed()))
+        let bound = (link.faces.iter_mut())
+            .filter_map(|f| f.tangent.as_mut()?.bounds.as_mut())
+            .flatten()
+            .find(|b| matches!(b.edge, Along::Seam(_)))
             .expect("a half");
-        half.carrier = Some(other);
+        bound.edge = Along::Seam(Seam { touch: 1, face: 0 });
         let got = rest::one_material_tangent(&link, band());
         assert!(matches!(got, TouchVerdict::Unread(_)), "{got:?}");
     }
@@ -690,6 +728,229 @@ fn undersides_join_beside_a_face_in_the_rays_shadow<T: Decide>() {
     }
 }
 
+/// [`hung_apexes`] of the rows on a cylinder's whole sheet, the far one 5 m
+/// off at an ε of 1e-12: at 50 m, turned, in `Interval` the link refuses
+/// undecided.
+fn walled_apexes<T: Real>() -> [Point3<T>; 2] {
+    let [near, far] = hung_apexes::<T>();
+    let nearer = (Tol::witness().eps() * 1e11).clamp(0.1, 1.0);
+    [near, near + (far - near) * T::from_f64(nearer)]
+}
+
+/// **A touch line that ends inside a cylinder's face rests**: the rod against
+/// another rod's wall, thinner and thicker, and in a bore, whichever face the
+/// record names first and wherever the wall is parted behind the line. Off the
+/// record it refuses. Red where a cylinder's face is not cut behind the line,
+/// or a verdict rests on that ray.
+fn an_end_inside_a_cylinders_face_rests<T: Decide>() {
+    for p in walled_apexes::<T>() {
+        for wall in [rod_wall(p, 0.5), rod_wall(p, 2.0), bore_wall(p, 2.0)] {
+            let stand = || hang_on(p, wall.clone(), round(p));
+            for touch in [[0, 1], [1, 0]] {
+                let got = read(p, stand(), Some(touch));
+                assert!(rests(&got), "{touch:?} at {p:?}, {wall:?}: {got:?}");
+            }
+            for degrees in [5.0, -5.0, 20.0, -20.0, 40.0, -40.0] {
+                let got = read_parted(p, stand(), degrees);
+                assert!(rests(&got), "{degrees}: {got:?}");
+            }
+            let got = read(p, stand(), None);
+            assert!(matches!(got, TouchVerdict::Unread(_)), "no record: {got:?}");
+        }
+    }
+}
+
+/// **A wall the rod does not part from, or lies on the wrong side of,
+/// refuses**, however the wall is parted behind the line: a bore narrower than
+/// the rod, one of the rod's own radius, and one wider by 3 ε, whose wall
+/// parts from the rod's by less than the band over the metre they are read at.
+/// Red where the two walls' bends are not read against each other.
+fn a_bore_that_does_not_clear_the_rod_refuses<T: Decide>() {
+    let eps = Tol::witness().eps();
+    for p in hung_apexes::<T>() {
+        for r in [0.9, 1.0, 1.0 + 3.0 * eps] {
+            for degrees in [0.0, 20.0] {
+                let got = read_parted(p, hang_on(p, bore_wall(p, r), round(p)), degrees);
+                assert!(matches!(got, TouchVerdict::Unread(_)), "{r}: {got:?}");
+            }
+        }
+    }
+}
+
+/// **A line that ends inside both faces refuses the cut**: two walls that both
+/// run on past the end of it. Each holds the ray the other would be parted at.
+/// Red where the two are parted one after the other.
+fn an_end_inside_both_faces_refuses_the_cut<T: Decide>() {
+    let unread = TouchUnread::Curved(CurvedUnread::Unreadable);
+    for p in hung_apexes::<T>() {
+        let [other] = added();
+        let y = v(0.0, 1.0, 0.0);
+        let fan = TangentFan::Inside {
+            reach: geom_brep::LeverBounds::Exact(geom_core::test_support::fixture_lever(T::one())),
+            frame: [v(-1.0, 0.0, 0.0), -y, v(0.0, 0.0, 1.0)],
+        };
+        let facing = FaceSector::tangent(round(p), geom_brep::FaceSense::ALONG, -y, p, fan, band())
+            .expect("a whole sheet")
+            .on_surface(other);
+        let mut pieces = hang_on(p, rod_wall(p, 2.0), round(p));
+        pieces.truncate(1);
+        pieces.push(facing);
+        assert_eq!(cut_hung(p, pieces).map(|_| ()), Err(unread));
+    }
+}
+
+/// **Only a plane and a cylinder are cut behind a line**: a face on a sphere,
+/// a torus or a cone in the plate's place refuses the cut itself. Red where a
+/// face is cut because it lies on one stored surface.
+fn another_face_is_not_cut_behind_the_line<T: Decide>() {
+    let unread = TouchUnread::Curved(CurvedUnread::Unreadable);
+    for p in hung_apexes::<T>() {
+        let (y, z) = (v(0.0, 1.0, 0.0), v(0.0, 0.0, 1.0));
+        let ball = geom::Surface::Sphere {
+            frame: geom::Frame::new(p - y, z, y),
+            radius: geom::Radius::fixture_at(1.0, Tol::witness()),
+        };
+        for on in [ball, saddle(p)] {
+            let sheet = (on, geom_brep::FaceSense::ALONG);
+            let got = cut_hung(p, hang_on(p, sheet, round(p)));
+            assert_eq!(got.map(|_| ()), Err(unread));
+        }
+    }
+}
+
+/// **A sheet cut behind the line and joined again is the sheet it was**: what
+/// the two pairs leave of a bore's wall is the wall below the rod's rim, as it
+/// stands where the rim bounds it and nothing was cut, its bounds, its plane
+/// and its fan; and two halves with nothing taken from them, joined at both
+/// their rays, are the whole sheet, which has no bound. Red where a joined
+/// sheet keeps the cut's bound, or is not closed, or where halves of two cuts
+/// are joined as one's.
+fn a_sheet_joined_again_is_as_if_never_cut<T: Decide>() {
+    for p in hung_apexes::<T>() {
+        let (x, y) = (v(1.0, 0.0, 0.0), v(0.0, 1.0, 0.0));
+        let (wall, sense) = bore_wall(p, 2.0);
+        let pieces = hang_on(p, (wall.clone(), sense), round(p));
+        let sector = |piece| match piece {
+            TangentPiece::Sector(s) => s,
+            _ => panic!("a sector"),
+        };
+        let link = cut_hung(p, pieces).expect("cut");
+        assert!(link.seamed(), "parted");
+        let rd = Reading::tied(band(), link.cone.tie + link.cone.tie);
+        let lenses = second_order::lenses(&link, rd).expect("two pairs");
+        assert_eq!(lenses.len(), 2);
+        let left = lenses.into_iter().filter_map(|w| w.rest).collect();
+        let [joined] = &rest::rejoined(left)[..] else {
+            panic!("one sheet");
+        };
+        let [rim] = keys();
+        let fan = TangentFan::Edge {
+            along: UnitVec3::squared(x),
+            reach: geom_brep::LeverBounds::Exact(geom_core::test_support::fixture_lever(T::one())),
+            edge: edge(rim, 1.0),
+            ends: None,
+        };
+        let below = FaceSector::tangent(wall, sense, y, p, fan, band());
+        let below = sector(below.expect("a half plane"));
+        let bounds = |s: &FaceSector<T, Dir<T>>| {
+            (s.face.tangent.and_then(|t| t.bounds)).map(|b| b.map(|b| (b.edge, b.line)))
+        };
+        assert_eq!(bounds(joined), bounds(&below));
+        assert_eq!(joined.sector.closed, below.sector.closed);
+        let ends = |s: &FaceSector<T, Dir<T>>| s.sector.bounds().expect("bounded");
+        let plain = Reading::plain(band());
+        for (a, b) in ends(joined).into_iter().zip(ends(&below)) {
+            assert!(on_ray(p, y, a, b, plain.into()), "{a:?} is not {b:?}");
+        }
+        // Nothing taken: the touch's two bounds made one cut's as well.
+        let whole = || sector(hang_on(p, bore_wall(p, 2.0), round(p)).swap_remove(0));
+        let halves = whole()
+            .cut_whole_at(
+                Dir::to_far(p, p + v(0.0, 0.0, 1.0)).expect("a metre"),
+                Dir::row(v(0.0, 0.0, -1.0)),
+                Bound::seam(Seam { touch: 1, face: 1 }, Vec3::zero()),
+                Seam { touch: 0, face: 0 },
+            )
+            .expect("cut");
+        let [joined] = &rest::rejoined(halves.into())[..] else {
+            panic!("one sheet");
+        };
+        assert!(joined.sector.closed && whole().sector.closed);
+        assert!(bounds(joined).is_none() && bounds(&whole()).is_none());
+    }
+}
+
+/// **The cut behind a line bends as the sheet it is on does**, wherever it is
+/// put: along a cylinder of radius 2, `θ` off its ruling, by `sin²θ / 2`
+/// toward its axis; along a plane by nothing. Red where a cut off the ruling is
+/// taken for a straight one.
+fn the_cut_behind_a_line_bends_as_the_sheet_does() {
+    for p in apexes::<f64>() {
+        let (y, z) = (v::<f64>(0.0, 1.0, 0.0), v(0.0, 0.0, 1.0));
+        let flat = (plane(p, y, v(1.0, 0.0, 0.0)), geom_brep::FaceSense::ALONG);
+        for ((on, sense), toward) in [
+            (flat, 0.0),
+            (rod_wall(p, 2.0), -0.5),
+            (bore_wall(p, 2.0), 0.5),
+        ] {
+            for degrees in [0.0_f64, 5.0, -40.0] {
+                let TangentPiece::Sector(whole) =
+                    hang_on(p, (on.clone(), sense), round(p)).swap_remove(0)
+                else {
+                    panic!("a sector");
+                };
+                let (sin, cos) = degrees.to_radians().sin_cos();
+                let seam = Seam { touch: 0, face: 0 };
+                let halves = whole
+                    .cut_whole_at(
+                        Dir::to_far(p, p + z).expect("a metre"),
+                        Dir::row(v(sin, 0.0, -cos)),
+                        Bound::touch(0),
+                        seam,
+                    )
+                    .expect("cut");
+                let bounds = halves.map(|h| h.face.tangent.and_then(|t| t.bounds));
+                let [Some([_, last]), Some([first, _])] = bounds else {
+                    panic!("bounded");
+                };
+                for bound in [last, first] {
+                    assert_eq!((bound.edge, bound.line), (Along::Seam(seam), false));
+                    let off = (bound.bend - v(0.0, toward * sin * sin, 0.0)).norm();
+                    assert!(off < 1e-12, "{degrees}: {bound:?}");
+                }
+            }
+        }
+    }
+}
+
+/// **Two parts of one cylinder's sheet are not joined at an open end's ray**
+/// ([`rest::stitched`]), where two parts of one plane are: nothing there says
+/// that the two are one face. Red where the join at an open end is taken off
+/// a cylinder.
+fn a_cylinders_parts_are_not_joined_at_an_open_end<T: Decide>() {
+    for p in apexes::<T>() {
+        let ([a, b], [on]) = (keys(), keys());
+        let (x, y) = (v::<T>(1.0, 0.0, 0.0), v(0.0, 1.0, 0.0));
+        let (wall, _) = rod_wall(p, 2.0);
+        for (surface, left) in [(plane(p, y, x), 1), (wall, 2)] {
+            let parts = [(x, a), (-x, b)]
+                .map(|(along, e)| half(p, surface.clone(), (y, along), edge(e, 0.0), on));
+            let sectors = parts.into_iter().map(|piece| match piece {
+                TangentPiece::Sector(s) => s,
+                _ => panic!("a sector"),
+            });
+            let open = [Dir::row(x)].into_iter();
+            let got = rest::stitched(p, sectors.collect(), open, Reading::plain(band()));
+            assert_eq!(got.len(), left);
+        }
+    }
+}
+
+#[test]
+fn the_cut_behind_a_line_bends_as_its_sheet() {
+    both_ways(the_cut_behind_a_line_bends_as_the_sheet_does);
+}
+
 macro_rules! at_both {
     ($($name:ident)*) => {
         mod at_f64 {
@@ -717,4 +978,10 @@ at_both! {
     a_ray_behind_the_line_that_is_not_clear_refuses_the_cut
     halves_that_do_not_join_refuse
     undersides_join_beside_a_face_in_the_rays_shadow
+    an_end_inside_a_cylinders_face_rests
+    a_bore_that_does_not_clear_the_rod_refuses
+    an_end_inside_both_faces_refuses_the_cut
+    another_face_is_not_cut_behind_the_line
+    a_sheet_joined_again_is_as_if_never_cut
+    a_cylinders_parts_are_not_joined_at_an_open_end
 }

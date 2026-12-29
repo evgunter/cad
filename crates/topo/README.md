@@ -802,8 +802,8 @@ of both faces:
     faces lie on the two sides of the cylinder that it sweeps along its
     axis, that cylinder is tried, held to the ties.
 
-- **A circle's edge that ends a touch line** (below) by touching a planar
-  face at one point inside both is one vertex with that point: the edge's
+- **A circle's edge that ends a touch line** (below) by touching a plane or
+  cylinder face at one point inside both is one vertex with that point: the edge's
   rim is cut there on both its faces, and the face touched is punctured
   there. The edge–face record names the tie, as it does a slit's, and tier
   3′'s own confirm of it says which of the two it states, where the point
@@ -825,10 +825,9 @@ of both faces:
     cut or a face it cannot puncture (`EdgeFaceOffPlanes`).
   - *Not yet*: a circle that touches the face with no touch line there
     (`work/embedgate/a-circle-that-touches-a-planar-face-at-one-point-with-no-touch-line-is-refused-at-its-own-wall.md`),
-    and a cylinder's face
-    (`work/embedgate/a-touch-line-that-ends-inside-a-cylinders-face-is-not-cut-behind-its-end.md`,
-    `work/embedgate/an-oblique-circle-touching-a-cylinder-is-read-as-no-touch.md`).
-    The tie is made of the first two and the body refuses past it.
+    where the tie is made and the body refuses past it; and an oblique circle
+    on a cylinder's face
+    (`work/embedgate/an-oblique-circle-touching-a-cylinder-is-read-as-no-touch.md`).
 
 - **Two faces that touch along a straight line** inside both part beside
   that line. No edge is minted on it.
