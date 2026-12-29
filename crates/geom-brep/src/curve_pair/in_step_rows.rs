@@ -154,8 +154,7 @@ fn uneven(off: f64) -> Curve3<f64> {
 
 /// **A straight spline runs with a line where it runs evenly**, within the
 /// zero of it; 5 zeros off it escalates, and 30 off the two meet nowhere. One
-/// that runs unevenly along the line is not read, and refuses until the walk
-/// parts the two.
+/// that runs unevenly along the line is not read, and refuses at each.
 #[test]
 fn a_straight_spline_runs_with_a_line_where_it_runs_evenly() {
     let line = level(0.0);
@@ -164,18 +163,14 @@ fn a_straight_spline_runs_with_a_line_where_it_runs_evenly() {
     not_read(&line, &uneven(0.0), "uneven");
     not_read(&line, &uneven(0.5e-9), "uneven, half a zero off");
     not_read(&line, &uneven(5e-9), "uneven, five zeros off");
+    not_read(&line, &uneven(30e-9), "uneven, thirty zeros off");
     for (met, _) in every_way(&line, &even(5e-9)) {
         let fault = met.map(|met| met.shared).unwrap_err().fault;
         assert!(matches!(fault, MeetFault::Escalated(_)), "{fault:?}");
     }
-    for (name, curve) in [("even", even as fn(f64) -> _), ("uneven", uneven)] {
-        for (met, _) in every_way(&line, &curve(30e-9)) {
-            let met = met.unwrap_or_else(|e| panic!("{name}, 30 off: {:?}", e.fault));
-            assert!(
-                met.shared.is_none() && met.points.is_empty(),
-                "{name}: {met:?}"
-            );
-        }
+    for (met, _) in every_way(&line, &even(30e-9)) {
+        let met = met.unwrap_or_else(|e| panic!("30 off: {:?}", e.fault));
+        assert!(met.shared.is_none() && met.points.is_empty(), "{met:?}");
     }
 }
 
@@ -233,27 +228,72 @@ fn a_lap_of_a_few_zeros_is_no_run() {
     }
 }
 
-/// **At `Interval`, over points**, a part on its own net refuses typed: a foot
-/// is an enclosure there, and a net is cut only at a point.
+/// **At `Interval`, over points**, a whole edge on a net of its own runs with
+/// it: run back, with a knot of its own, raised, and a straight one with a
+/// line. A part of one is refused typed: its ends' feet are enclosures there,
+/// and a net is cut only at a point.
 #[test]
-fn a_part_on_its_own_net_is_refused_at_interval() {
+fn a_whole_edge_on_its_own_net_runs_with_it_at_interval() {
+    let point = |p: &Point3<f64>| {
+        Point3::new(
+            Interval::from_f64(p.x),
+            Interval::from_f64(p.y),
+            Interval::from_f64(p.z),
+        )
+    };
     let lift = |c: &NurbsCurve3<f64>| {
         let knots: Knots<Interval> = c.knot_values().fixture_at(Interval::from_f64);
-        let point = |p: &Point3<f64>| {
-            Point3::new(
-                Interval::from_f64(p.x),
-                Interval::from_f64(p.y),
-                Interval::from_f64(p.z),
-            )
-        };
         let weights = c.weights().iter().map(|&w| Interval::from_f64(w)).collect();
         let net = NurbsCurve3::new(knots, c.control().iter().map(point).collect(), weights);
         Curve3::Nurbs(Arc::new(net.unwrap()))
     };
-    let (all, own) = (lift(&arch()), lift(&part(&arch(), 0.25, 0.75)));
-    let spans = [&all, &own].map(|c| Span::new(c, (Interval::zero(), Interval::one())));
-    for (x, y) in [(0, 1), (1, 0)] {
-        let refused = meet(&spans[x], &spans[y], band()).unwrap_err();
+    let whole = |c: &Curve3<Interval>| match c {
+        Curve3::Nurbs(n) => n.knot_values().domain(),
+        _ => (Interval::zero(), Interval::one()),
+    };
+    let met = |a: &Curve3<Interval>, b: &Curve3<Interval>| {
+        let spans = [a, b].map(|c| Span::new(c, whole(c)));
+        [(0, 1), (1, 0)].map(|(x, y)| meet(&spans[x], &spans[y], band()))
+    };
+    let arch = arch();
+    let along = Point3::new(Interval::one(), Interval::zero(), Interval::zero());
+    let line = Curve3::line(
+        point(&at([0.0; 2])),
+        UnitVec3::along(along - point(&at([0.0; 2]))),
+    );
+    let straight = bezier(&[[0.0, 0.0], [0.5, 0.0], [1.0, 0.0]], &[1.0; 3]);
+    for (label, a, b, sense) in [
+        (
+            "run back",
+            lift(&arch),
+            lift(&arch.reversed()),
+            Sense::Opposite,
+        ),
+        (
+            "a knot",
+            lift(&arch),
+            lift(&arch.insert_knot(0.375, 1).unwrap()),
+            Sense::Same,
+        ),
+        (
+            "raised",
+            lift(&arch),
+            lift(&arch.elevate_degree(1).unwrap()),
+            Sense::Same,
+        ),
+        ("on a line", line, lift(&straight), Sense::Same),
+    ] {
+        for met in met(&a, &b) {
+            let met = met.unwrap_or_else(|e| panic!("{label}: {:?}", e.fault));
+            assert_eq!(met.shared, Some(sense), "{label}");
+            assert!(
+                met.shares_a_run() && met.beside.is_empty(),
+                "{label}: {met:?}"
+            );
+        }
+    }
+    for met in met(&lift(&arch), &lift(&part(&arch, 0.25, 0.75))) {
+        let refused = met.unwrap_err();
         assert_eq!(refused.fault, MeetFault::Unsettled(Unsettled::Exhausted));
         assert_eq!(refused.shared, None);
     }

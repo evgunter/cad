@@ -2830,6 +2830,14 @@ fn in_step_run<T: geom::StoresFoot>(
     if !(nets(a) && nets(b)) {
         return Ok(None);
     }
+    // A foot at an end of its span is that end: over an enclosure a foot is no
+    // one number, and an end is.
+    let named = |s: &Span<'_, T>, t: T| match place_choosing(s, t, band) {
+        Ok(super::Place::End(super::SpanEnd::Start)) => s.params().0,
+        Ok(super::Place::End(super::SpanEnd::Stop)) => s.params().1,
+        _ => t,
+    };
+    let ends: Vec<_> = (ends.iter().map(|&(s, t)| (named(a, s), named(b, t)))).collect();
     let mut open = None;
     for (k, &x) in ends.iter().enumerate() {
         for &y in &ends[k + 1..] {
@@ -2900,7 +2908,14 @@ fn in_step<T: Decide>(
 ) -> Option<T> {
     let net = |s: &Span<'_, T>, (lo, hi): (T, T)| -> Option<NurbsCurve3<T>> {
         let cut = match s.carrier() {
-            Curve3::Nurbs(net) => net.cut_to((lo, hi))?.0,
+            Curve3::Nurbs(net) => {
+                let (d0, d1) = net.knot_values().domain();
+                if same(lo, d0) && same(hi, d1) {
+                    NurbsCurve3::clone(net)
+                } else {
+                    net.cut_to((lo, hi))?.0
+                }
+            }
             Curve3::Line(_) => {
                 let two = NonZeroUsize::new(2)?;
                 let chord = Knots::new(vec![(T::zero(), two), (T::one(), two)], 1).ok()?;
