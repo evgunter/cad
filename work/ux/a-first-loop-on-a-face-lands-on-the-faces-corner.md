@@ -38,3 +38,9 @@ On a flanged bushing's band face (revolved about its axis, bore radius
 5 mm), the first **Add circle loop** stands at the face frame's origin,
 which there is the axis, with `radius = 5 mm`: the circle lies exactly on
 the bore's edge, wholly off the band.
+
+## Seen again on an end cap (daily UX drive, 2026-12-29)
+
+On a 12 mm shaft's end cap, **Add rectangle loop** gives a 10 × 10 mm
+square at the cap's centre: its corners stand 7.07 mm out, past the 6 mm
+rim. The face is read for the frame and not for the size.

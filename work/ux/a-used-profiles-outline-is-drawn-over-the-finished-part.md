@@ -32,3 +32,7 @@ is selected or edited, as an intermediate body is hidden, or drawn in a
 way that cannot be taken for an edge.
 
 Filed by the daily UX drive.
+
+On the keyed shaft of 2026-12-29 the keyway's rectangle, drawn half past
+the shaft's rim, stays drawn after the cut as a box floating beside the
+shaft's end.

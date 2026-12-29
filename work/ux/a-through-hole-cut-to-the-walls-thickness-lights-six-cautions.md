@@ -60,3 +60,7 @@ way (a circle on the flange's face, extruded `-3 mm`, subtracted) lights
 
 On main `0f3f16624b` the four holes of that flange's bolt circle, cut by
 one subtraction of a circular pattern of the cutter, light **9 cautions**.
+
+A blind keyway, drawn on a shaft's end cap and extruded `-10 mm` into it,
+lights **2 cautions** (daily UX drive, 2026-12-29): the cutter's start cap
+lies in the end cap it was drawn on.
