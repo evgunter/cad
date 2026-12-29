@@ -32,6 +32,16 @@ at 0.0926, 8.6 ε off. Through (1.2000000104227113, 0.07487331379806622,
 0.21640337959646255) it meets one at 0.0177, 9.2 ε off, where main counts no hit
 at all.
 
+**A second kind: the edge is met, and a face's region then refuses** (the third
+read of PR 11018). Of 52,000 whole rays at ε 1e-9 about 13 bodies, 8 that main
+reads are lost so, all beside a spiric of a torus cut flat: the edge is met, and the
+torus's own region read refuses, `SpiricClear` on 6 and `SpiricOn` on 2. The other
+crossing is far along the ray. A crossing of the torus 10 to 12 ε from the edge has a
+lower bound of 9.2 to 9.96 ε, so it reads in band of the edge. Main's answer is right
+on each. The other 40 lost there: 36 marked as above, 3 that pass 10.06, 10.08 and
+10.54 ε off and are refused on the carrier's lower bound (`CarrierRead::Clear`), and 1
+whose search does not settle, 16.4 ε off at a sine of 9.5e-5.
+
 **Main read it by luck.** Its search stopped short of the edge, read it clear, and
 let each face answer for itself. The answer was right. The ray is in band of the
 edge, so no face can say whether it holds its crossing there.

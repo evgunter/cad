@@ -5217,8 +5217,8 @@ pub(crate) fn reach_reading<T: Decide>(
     }
 }
 
-/// **Whether the crossing at `at` is one that `edge` stands for**: within the
-/// band of the edge, inside its span. A face cannot say whether it holds a
+/// **Whether the crossing at `at` is one that `edge` stands for**: not past the
+/// band from the edge's carrier. A face cannot say whether it holds a
 /// crossing there, so the edge, met, speaks for it, however far along a ray
 /// shallow to the edge the two lie apart.
 ///
@@ -5226,9 +5226,10 @@ pub(crate) fn reach_reading<T: Decide>(
 /// near the edge the two faces are a wedge, and the mean of the ray's two
 /// signs is its net count, whichever side of the edge it passes. What keeps
 /// the count right is that no crossing stands for two edges, and that each
-/// face's is the one nearest the passage. The distance is asked once, passed
-/// on the carrier's lower bound and met on the gap at the foot; undecided,
-/// it is on the record, and the crossing is asked for as if it were far.
+/// face's is the one nearest the passage. The distance is asked once, on the
+/// carrier's lower bound, or for a spline on its walk and the gap at the foot.
+/// Undecided, the crossing is taken for the edge's, and over a box that may
+/// part its members the reading is on the record.
 fn near_edge<N: geom_core::decision::Names, T: geom::StoresFoot>(
     body: &Body<T>,
     edge: crate::entity::EdgeKey,
