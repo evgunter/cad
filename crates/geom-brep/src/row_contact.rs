@@ -14,9 +14,9 @@
 //!
 //! An analytic row is read clear of its chart's singular points first
 //! (`row_clear_of_singularities`): a cone's normal flips across its apex,
-//! and a torus with `r ≥ R` has no smooth normal on its axis. A sphere's
-//! poles are no exception: its normal is `(p − c)/R` there too, and a
-//! spheroid's the axis.
+//! and a torus with `r ≥ R` has no smooth normal on its axis. The poles of a
+//! sphere and of a spheroid are no exception: the normal is smooth there, and
+//! runs along the axis.
 
 use geom::{Curve3, Surface};
 use geom_core::{Band, Decide, Lever, Margin, Sign};
@@ -461,11 +461,14 @@ mod tests {
         parallels_are_rows::<geom_core::Interval>();
     }
 
-    /// **A spheroid's meridian is a row, met by its own normal**: it touches
-    /// the elliptic cylinder about it along the ellipse, from pole to near
-    /// pole.
+    /// **A spheroid's meridian is a row**, shared with the elliptic cylinder
+    /// about it, which it touches along the ellipse from pole to near pole.
+    /// The touch says nothing of the spheroid's radii: both normals lie in
+    /// the meridian's plane, as a sphere's would.
+    ///
+    /// Mutant: the row's admission without a spheroid.
     #[test]
-    fn a_spheroids_meridian_is_a_row_met_by_its_own_normal() {
+    fn a_spheroids_meridian_is_a_row() {
         fn each<T: Decide>() {
             for (a, c) in RADII {
                 let wall = spheroid::<T>((a, c));

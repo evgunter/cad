@@ -668,18 +668,21 @@ pub(crate) fn wall_row<T: Real>(
     match wall.spline_chart() {
         Some(chart) if on_domain_side(chart, image) => Ok(WallRow::Spline),
         Some(_) => Err(NotARow::OffSide),
-        None => match (wall, image) {
-            (
-                Surface::Plane { .. }
-                | Surface::Cylinder { .. }
-                | Surface::EllipticCylinder { .. }
-                | Surface::Cone(_)
-                | Surface::Sphere { .. }
-                | Surface::Spheroid { .. }
-                | Surface::Torus { .. },
-                Pcurve::Harmonic { .. },
-            ) => Ok(WallRow::Analytic),
-            _ => Err(NotARow::Unadmitted),
+        // Every kind is named, so that a new one is placed here.
+        None => match wall {
+            Surface::Plane { .. }
+            | Surface::Cylinder { .. }
+            | Surface::EllipticCylinder { .. }
+            | Surface::Cone(_)
+            | Surface::Sphere { .. }
+            | Surface::Spheroid { .. }
+            | Surface::Torus { .. } => match image {
+                Pcurve::Harmonic { .. } => Ok(WallRow::Analytic),
+                _ => Err(NotARow::Unadmitted),
+            },
+            Surface::Spindle { .. } | Surface::Nurbs(_) | Surface::Approx(_) => {
+                Err(NotARow::Unadmitted)
+            }
         },
     }
 }

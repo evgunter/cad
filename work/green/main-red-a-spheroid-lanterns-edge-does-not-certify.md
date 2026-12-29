@@ -46,8 +46,10 @@ merge's fast set does not show it.
 
 `wall_row` admits a spheroid. Its chart holds a parallel by its latitude and a meridian by its
 azimuth exactly, since the latitude is the angle that the meridian ellipse turns by. The row's
-certificate and its contact read the spheroid's own chart and normal, and
-`row_contact::tests::a_spheroids_parallel_is_a_row_met_by_its_own_normal` and
-`a_spheroids_meridian_is_a_row_met_by_its_own_normal` hold them at radii 1 and 0.3 and at 1 and 3. A
+certificate and its contact read the spheroid's own chart and normal, which
+`row_contact::tests::a_spheroids_parallel_is_a_row_met_by_its_own_normal` holds at radii 1 and 0.3 and
+at 1 and 3. `a_spheroids_meridian_is_a_row` holds that a meridian is a row there, and says nothing of
+the normal, which lies in the meridian's plane at any radii. `wall_row` names every kind of surface, so
+a new kind does not compile until it is placed there. A
 body revolved as a spheroid states the row too
 (`an_ellipse_arc_centred_on_its_axis_revolves_to_a_spheroid::a_spheroids_latitude_rims_are_rows_of_both_walls`).
