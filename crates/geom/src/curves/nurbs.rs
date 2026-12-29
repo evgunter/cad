@@ -253,6 +253,11 @@ fn proved_below<T: SpanLocate>(x: T, y: T) -> bool {
 // work-bound: unspendable — every piece is read, and the bound turns on how many: more can read lower and lose an answer
 const SPEED_PIECE_SPLITS: usize = 32;
 
+/// The rounding an end is read to on its spline ([`NurbsCurve3::cut_to`]),
+/// in units of `u` times the terms it is read from: a few for the end's
+/// point and a few for the last step of its foot.
+const END_ROUNDINGS: f64 = 64.0;
+
 /// **What a curve remembers of itself**: its rate meters, its rounding
 /// scale, and its two images at another scalar, each filled on its first
 /// read outside a symbolic session ([`session_memo`]).
@@ -273,6 +278,18 @@ struct Memo<T: Real> {
     projection: OnceLock<Arc<NurbsCurve3<T::Value>>>,
     /// [`HoldsBrackets::held_brackets`]; a 2-D curve's is never read.
     brackets: OnceLock<HeldBrackets<NurbsCurve3<Interval>>>,
+    /// [`NurbsCurve3::proved_speeds`]; a 2-D curve's is never read.
+    proved_speeds: OnceLock<Option<Arc<[PieceSpeed]>>>,
+}
+
+/// The speed bound of one piece of a knot span, proved
+/// ([`NurbsCurve3::proved_speeds`]).
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct PieceSpeed {
+    /// The piece's parameters.
+    pub(crate) ends: (f64, f64),
+    /// What `‖C′‖` nowhere on the piece exceeds: finite.
+    pub(crate) sup: f64,
 }
 
 impl<T: Real> Default for Memo<T> {
@@ -286,6 +303,7 @@ impl<T: Real> Default for Memo<T> {
             scale: OnceLock::new(),
             projection: OnceLock::new(),
             brackets: OnceLock::new(),
+            proved_speeds: OnceLock::new(),
         }
     }
 }
@@ -304,6 +322,7 @@ impl<T: Real> Memo<T> {
             scale,
             projection,
             brackets,
+            proved_speeds,
         } = self;
         let mut filled = match speed_spans.get() {
             None => vec![("speed_spans", false)],
@@ -319,6 +338,7 @@ impl<T: Real> Memo<T> {
             ("scale", scale.get().is_some()),
             ("projection", projection.get().is_some()),
             ("brackets", brackets.get().is_some()),
+            ("proved_speeds", proved_speeds.get().is_some()),
         ]);
         filled
     }
@@ -472,9 +492,8 @@ macro_rules! nurbs_curve {
         pub struct $Curve<T: Real> {
             knots: Knots<T>,
             control: Vec<$Point<T>>,
-            /// The weights, held in `T` with their value channel
-            /// ([`Weights`]): a built carrier's are points
-            /// (`net::weight_channel`), so the channel is always there.
+            /// The weights, held in `T`, and as numbers where every one is
+            /// a point ([`Weights`]).
             weights: Weights<T>,
             /// What the curve remembers of itself. A function of the
             /// fields above, which nothing mutates after construction,
@@ -633,15 +652,13 @@ macro_rules! nurbs_curve {
             /// Validated construction (module docs for the invariants).
             /// The knots are held in `T` ([`Knots`]; at `f64` a
             /// [`KnotVector`] converts), and so are the weights; the
-            /// weights' value channel is read off them here, and every
-            /// structure decision on them reads it.
+            /// weights as numbers are read off them here where they are.
             ///
             /// # Errors
             ///
-            /// [`SplineError`] naming the exact violation: a weight that
-            /// is no single point ([`SplineError::CarrierWeightNotAPoint`],
-            /// or [`SplineError::WeightSignUndecided`] where its sign is
-            /// undecided), a breakpoint that is no single point
+            /// [`SplineError`] naming the exact violation: a weight that is
+            /// positive for some members and not for others
+            /// ([`SplineError::WeightSignUndecided`]), a breakpoint that is no single point
             /// ([`SplineError::CarrierKnotNotAPoint`]), count
             /// mismatches, or a non-positive/non-finite weight.
             /// (Knot vector violations are refused earlier, by
@@ -653,50 +670,9 @@ macro_rules! nurbs_curve {
             ) -> Result<Self, SplineError> {
                 let knots = knots.into();
                 net::carrier_knots(&knots)?;
-                let weight_channel = net::weight_channel(&weights)?;
-                net::validate_counts(knots.structure().control_count(), control.len(), &weight_channel)?;
-                let weights = Weights::points(weights)?;
+                let expected = knots.structure().control_count();
+                let weights = net::certified_net_weights(expected, control.len(), weights)?;
                 Ok(Self { knots, control, weights, memo: Arc::default(), $($spans: None,)? })
-            }
-
-            /// **The same curve on its parameter times `k`**: every
-            /// breakpoint multiplied by `k`, the control net and the
-            /// weights carried over verbatim, so the result at `k·t` is
-            /// this curve at `t`, to the rounding of each product. A
-            /// knot `0` stays `0`, and two curves whose ends agree bit
-            /// for bit agree after the scale.
-            ///
-            /// [`Self::on_domain`] re-expresses the knots too, onto a
-            /// domain named by its ends, through an affine map formed
-            /// from them. It is kept separate because the product is
-            /// what keeps this door's ends bit-equal to a span scaled by
-            /// the same `k` elsewhere (a stretched line's edge), which
-            /// the affine map's rounding does not promise.
-            ///
-            /// # Errors
-            ///
-            /// [`Knots::new`]'s on the scaled runs (a `k` that is not
-            /// positive leaves them unordered, or rounding put two on
-            /// one value), and a scaled breakpoint wider than a point
-            /// ([`SplineError::CarrierKnotNotAPoint`]).
-            pub fn knots_scaled(&self, k: T) -> Result<Self, SplineError> {
-                let runs = self
-                    .knots
-                    .runs()
-                    .map(|(v, m)| {
-                        let Some(m) = core::num::NonZeroUsize::new(m) else {
-                            unreachable!("a knot structure holds no run of multiplicity zero")
-                        };
-                        (v * k, m)
-                    })
-                    .collect();
-                let knots = Knots::new(runs, self.knots.degree())?;
-                net::carrier_knots(&knots)?;
-                Ok(Self::from_validated_parts(
-                    knots,
-                    self.control.clone(),
-                    self.weights.clone(),
-                ))
             }
 
             /// The same curve on another parameter domain: the knots
@@ -710,8 +686,7 @@ macro_rules! nurbs_curve {
             /// at `lo + (hi − lo)·s` is this curve at `a + (b − a)·s`,
             /// to the rounding of the knot map. The domain's own
             /// validity is the knot door's question, and its `Result`
-            /// is that door's and nothing else. A parameter scaled by a
-            /// factor, ends included, is [`Self::knots_scaled`]'s.
+            /// is that door's and nothing else.
             ///
             /// # Errors
             ///
@@ -729,6 +704,14 @@ macro_rules! nurbs_curve {
                     self.control.clone(),
                     self.weights.clone(),
                 ))
+            }
+        }
+
+        impl $Curve<f64> {
+            /// The weights. At any other scalar they are
+            /// [`Self::held_weights`].
+            pub fn weights(&self) -> &[f64] {
+                self.weights.values()
             }
         }
 
@@ -764,23 +747,24 @@ macro_rules! nurbs_curve {
                 crate::net::is_finite(&self.control)
             }
 
-            /// The weights, held in `T` (strictly positive on their
-            /// value channel).
-            pub fn weights(&self) -> &[T] {
+            /// The weights, held in `T`, each certified strictly positive for
+            /// every value it stands for. At `f64` they are
+            /// [`Self::weights`]' numbers.
+            ///
+            /// A reader that compares two of them, or one with a number,
+            /// has to say what it does where the answer is unsure: over a
+            /// box a weight may be an enclosure, and equal enclosures are
+            /// not one value. Each file that calls this says so in
+            /// `scripts/gates/wide-weight-readers.counts`.
+            pub fn held_weights(&self) -> &[T] {
                 self.weights.values()
             }
 
-            /// **C6's interim**: the weights' value channel, the `f64`
-            /// every structure decision on them reads (the knot
-            /// algebra's plans, the certificates, the rational test).
-            /// Arithmetic reads [`Self::weights`]. A carrier's door
-            /// admits only point weights
-            /// ([`SplineError::CarrierWeightNotAPoint`]), so a built
-            /// carrier always has it. Counted by
-            /// `scripts/gates/knots-f64-interim.sh`; it goes in C6's S5.
-            #[track_caller]
-            pub fn weights_f64_interim(&self) -> &[f64] {
-                self.weights.weights_f64_interim()
+            /// The weights as numbers, where every one is: `None` where a
+            /// weight stands for more than one, which a reader that means
+            /// something only at numbers refuses.
+            pub fn point_weights(&self) -> Option<&[f64]> {
+                self.weights.as_points()
             }
 
             /// The degree `p` (carried by the knot vector).
@@ -817,6 +801,19 @@ macro_rules! nurbs_curve {
             pub fn same_basis(&self, other: &Self, same: impl Fn(T, T) -> bool) -> bool {
                 let weights = (self.weights.values(), other.weights.values());
                 all_same(&self.knots, &other.knots, weights.0, weights.1, &same)
+            }
+
+            /// **How far `other` lies from this curve at any one parameter**,
+            /// at most, where the two are on one basis
+            /// ([`Self::same_basis`]): as far as their poles do, of which each
+            /// point is the same mean on both. `None` on two.
+            #[must_use]
+            pub fn poles_apart(&self, other: &Self) -> Option<T> {
+                if !self.same_basis(other, T::same_value) {
+                    return None;
+                }
+                let gaps = self.control.iter().zip(&other.control);
+                gaps.map(|(&p, &q)| (p - q).norm()).reduce(T::max)
             }
 
             /// The parameter domain (first knot at multiplicity
@@ -965,7 +962,7 @@ macro_rules! nurbs_curve {
             /// ([`spline::CurvePlan::apply_rational`]), points via
             /// `lerp(x, y, λ)`, the fixed association. The weights are
             /// points at a projective scalar, so their value channel is
-            /// read off them ([`Weights::points`]), the plans' own
+            /// read off them ([`Weights::new`]), the plans' own
             /// computed by the same operations; every written weight the
             /// plan admitted
             /// (`geom_core::spline::algebra`'s written-weight check:
@@ -998,7 +995,7 @@ macro_rules! nurbs_curve {
                     );
                     knots = knots.restructure(plan.knots().clone(), fresh);
                 }
-                let weights = Weights::points(weights).map_err(KnotAlgebraError::Structure)?;
+                let weights = Weights::new(weights).map_err(KnotAlgebraError::Structure)?;
                 Ok($Curve::from_validated_parts(knots, control, weights))
             }
 
@@ -1008,11 +1005,8 @@ macro_rules! nurbs_curve {
             /// de-homogenized once. No weight quotient `λ` is formed. The
             /// result enters through the carrier's door: written weights
             /// certified positive for every member
-            /// ([`SplineError::WeightSignUndecided`] where some are not),
-            /// and refused as [`SplineError::CarrierWeightNotAPoint`]
-            /// where one is wider than a point (C6's interim until S5). A
-            /// polynomial net keeps its unit weights exactly, so it is
-            /// admitted.
+            /// ([`SplineError::WeightSignUndecided`] where some are not).
+            /// A polynomial net keeps its unit weights exactly.
             fn enclosure(self) -> Self::Out {
                 let PlanChain { curve, plans, fresh } = self;
                 if plans.is_empty() {
@@ -1983,7 +1977,7 @@ macro_rules! nurbs_curve {
                 if p == 0 || self.control.len() < 2 {
                     return poison;
                 }
-                if !self.weights.weights_f64_interim().iter().all(|w| spline::weight_in_regime(*w)) {
+                if !self.weights.values().iter().all(|w| w.structure_positive() && w.is_bounded()) {
                     return poison;
                 }
                 self.piece_floor(true)
@@ -2423,6 +2417,97 @@ impl<T: Real> HoldsBrackets<T> for NurbsCurve3<T> {
 }
 
 impl<T: SpanLocate> NurbsCurve3<T> {
+    /// **The curve over `[lo, hi]`, cut from its bits**: split at each end
+    /// inside its domain ([`Self::split_at`], which keeps the parameter), so
+    /// every reader of the piece reads only that. With it, the ends it was
+    /// cut at.
+    ///
+    /// **An end a rounding off a knot is at that knot**: the curve between
+    /// them is no longer than the rounding of the end's own coordinates and
+    /// parameter ([`END_ROUNDINGS`]), so they are one point of it, and a cut
+    /// between them would leave a span of no length, which no reader can
+    /// meter. That length is [`Self::length_upper_bound`]'s: the speed at
+    /// the end alone is zero at a cusp, however far the knot. An end meets a
+    /// knot so wherever the point it was computed from is one the curve was
+    /// built at: an open conic is halved at its vertex, and a cone's seam
+    /// can cross it there.
+    ///
+    /// `None` where an end is no point, or the split refuses.
+    #[must_use]
+    pub fn cut_to(&self, (lo, hi): (T, T)) -> Option<(Self, (T, T))> {
+        let (d0, d1) = self.knots.domain();
+        let (e0, e1) = (d0.point_value()?, d1.point_value()?);
+        let knots: Vec<(T, f64)> = (self.knots.breakpoints())
+            .map(|k| Some((k, k.point_value()?)))
+            .collect::<Option<_>>()?;
+        // The end, moved onto the knot it is a rounding off, its derivative
+        // kept, and its value.
+        let at = |end: T| -> Option<(T, f64)> {
+            let value = end.point_value()?;
+            let (knot, near) = (knots.iter().copied())
+                .min_by(|(_, x), (_, y)| (x - value).abs().total_cmp(&(y - value).abs()))?;
+            let speed = self.deriv(end).norm().point_value()?;
+            let coordinates = (self.eval(end) - Point3::origin()).norm().point_value()?;
+            // bare-rounding: re-pose — which knot an end is, read off the end's own rounding, owed
+            // the end's own statement of the knot it stands on.
+            let rounding = END_ROUNDINGS
+                * geom_core::running::UNIT_ROUNDOFF
+                * (coordinates + speed * value.abs());
+            // The speed first: it is read already, and rules out nearly every end.
+            let one_point = speed * (near - value).abs() <= rounding
+                && self.length_upper_bound(knot, end).point_value()? <= rounding;
+            Some(if one_point {
+                // from_f64: owed(a-place-entered-through-from-f64-reads-as-a-constant-at-sym) — a
+                // place: the shift onto the knot, of two f64 parameters.
+                (end + T::from_f64(near - value), near)
+            } else {
+                (end, value)
+            })
+        };
+        let ((lo, a), (hi, b)) = (at(lo)?, at(hi)?);
+        let mut piece = self.clone();
+        if a > e0 {
+            piece = piece.split_at(a).ok()?.1;
+        }
+        if b < e1 {
+            piece = piece.split_at(b).ok()?.0;
+        }
+        Some((piece, (lo, hi)))
+    }
+
+    /// **A bound from above on `‖C′‖` over each piece of each knot span,
+    /// ascending, proved at every scalar**: [`Self::span_speed_upper_bounds`]
+    /// at `Interval`, before it keeps a span's greatest alone, on the
+    /// ends of the curve's own numbers
+    /// ([`geom_core::scalar_map::Reads::structure_brackets`]). In
+    /// round-to-nearest the same expressions bound nothing, since their
+    /// error grows with the spread of the weights. `None` where a number of
+    /// the curve does not certify, or a span has no finite bound.
+    pub(crate) fn proved_speeds(&self) -> Option<Arc<[PieceSpeed]>> {
+        session_memo(&self.memo.proved_speeds, || {
+            use geom_core::scalar_map::Reads as _;
+            let c = self.structure_brackets()?;
+            let held = c.knots.values();
+            let mut pieces = Vec::new();
+            for span in c.speed_spans().cells.iter() {
+                let (a, b) = (held[span.0], held[span.0 + 1]);
+                let (lo, hi) = (a.structure_ends()?.lo(), b.structure_ends()?.hi());
+                let sups = c.span_sups(span)?;
+                for (j, sup) in sups.iter().enumerate() {
+                    let at = |j| Interval::station(a, b, j, sups.len()).structure_ends();
+                    let sup = sup.structure_ends()?.hi();
+                    // Held within the span's own ends, so that the pieces
+                    // ascend from one span to the next.
+                    pieces.push(sup.is_finite().then_some(PieceSpeed {
+                        ends: (at(j)?.lo().max(lo), at(j + 1)?.hi().min(hi)),
+                        sup,
+                    })?);
+                }
+            }
+            Some(pieces.into())
+        })
+    }
+
     /// **A bound from below on `‖C′‖` over `run`**
     /// ([`crate::carrier_speed::speed_inf_between`]'s on a spline): the
     /// least over the pieces of the spans the run is not proved clear of,
@@ -2534,11 +2619,17 @@ impl<T: geom_core::CertifiedBounds> NurbsCurve3<T> {
     /// The control coordinates lifted to enclosure points — the data-in
     /// shape of `geom_core::spline::compose`: channel `d`, point `i`,
     /// as `[x, y, z]` channels of certification enclosures. Pair with
-    /// [`Self::knots_f64_interim`] and [`Self::weights`] to build a `CurveCertData`
+    /// [`Self::knots_f64_interim`] and [`Self::certified_weights`] to build a `CurveCertData`
     /// for composite bounds. The bracket seam this reads the net
     /// through is the shared one (`net::certified_coords`).
     pub fn certified_coords(&self) -> Vec<Vec<Interval>> {
         net::certified_coords(&self.control)
+    }
+
+    /// The weights as certification enclosures, beside
+    /// [`Self::certified_coords`].
+    pub fn certified_weights(&self) -> Vec<Interval> {
+        net::certified_weights(self.weights.values())
     }
 }
 
@@ -2721,7 +2812,7 @@ impl NurbsCurve3<Interval> {
             let origin = origin(a, b)?;
             let homogeneous = |k: usize| {
                 let i = win.first_control() + k;
-                net::homogeneous_about(self.weights()[i], self.control()[i], origin)
+                net::homogeneous_about(self.held_weights()[i], self.control()[i], origin)
             };
             let mut net = vec![[Interval::zero(); 4]; p + 1];
             let mut slope = vec![[Interval::zero(); 4]; p.max(1)];
@@ -2839,7 +2930,9 @@ impl SpanNets {
         for c in 0..4 {
             let row: Vec<Interval> = win
                 .window()
-                .map(|i| net::homogeneous_about(curve.weights()[i], curve.control()[i], origin)[c])
+                .map(|i| {
+                    net::homogeneous_about(curve.held_weights()[i], curve.control()[i], origin)[c]
+                })
                 .collect();
             let row = win.span().with_window(&row)?;
             let mut derived = row.restrict((from, to)).ok()?;
@@ -2928,6 +3021,12 @@ impl<T: geom_core::CertifiedBounds> NurbsCurve2<T> {
     pub fn certified_coords(&self) -> Vec<Vec<Interval>> {
         net::certified_coords(&self.control)
     }
+
+    /// The weights as certification enclosures, beside
+    /// [`Self::certified_coords`].
+    pub fn certified_weights(&self) -> Vec<Interval> {
+        net::certified_weights(self.weights.values())
+    }
 }
 
 #[cfg(test)]
@@ -2951,19 +3050,18 @@ mod tests {
         NurbsCurve3::new(knots, control, vec![1.0; 5]).unwrap()
     }
 
-    /// **A carrier's weights are points, and their sign is certified
-    /// first (C6 S2).** Held weights take a wide one, but a curve or
-    /// surface reads its weights through their `f64` vector, so its door
-    /// refuses one wholly above zero as `CarrierWeightNotAPoint`. A wide
-    /// weight that reaches zero for some members refuses as that,
-    /// `WeightSignUndecided`, with its enclosure as the margin. Point
-    /// weights build. Red where the door admits a wide weight, or
-    /// reports a straddling one as merely wide.
+    /// **A carrier holds a weight wider than a point (C6), once its sign is
+    /// certified**: the curve's door and the surface's hold `[0.5, 2]` as it
+    /// is, no number standing for it, and refuse `[−0.5, 2]`, positive for
+    /// some members alone, as undecided at its index. A point weight builds,
+    /// and is a number. Red where the door refuses a wide weight, holds a
+    /// member of it, or holds one whose sign is open.
     #[test]
-    fn a_carrier_door_refuses_a_weight_wider_than_a_point_after_its_sign() {
+    fn a_carrier_door_holds_a_weight_wider_than_a_point_once_its_sign_is_certified() {
         use crate::surfaces::NurbsSurface;
         use geom_core::Interval;
         use geom_core::spline::SplineError;
+        use geom_core::test_support::RawEnds as _;
         let pt = Interval::from_f64;
         let knots = |n: usize| {
             let mut k = vec![0.0, 0.0];
@@ -2979,23 +3077,22 @@ mod tests {
                 .map(|i| Point3::new(pt(f64::from(u32::try_from(i).unwrap())), pt(0.0), pt(0.0)))
                 .collect()
         };
-        let curve =
-            |w: Interval| NurbsCurve3::new(knots(3), net(3), vec![pt(1.0), w, pt(1.0)]).map(|_| ());
+        let curve = |w: Interval| {
+            NurbsCurve3::new(knots(3), net(3), vec![pt(1.0), w, pt(1.0)])
+                .map(|c| (c.held_weights()[1], c.point_weights().is_some()))
+        };
         let surface = |w: Interval| {
             let mut ws = vec![pt(1.0); 9];
             ws[4] = w;
-            NurbsSurface::new(knots(3), knots(3), net(9), ws).map(|_| ())
+            NurbsSurface::new(knots(3), knots(3), net(9), ws)
+                .map(|s| (s.held_weights()[4], s.point_weights().is_some()))
         };
-        for (door, at, got) in [
-            ("curve", 1, curve(Interval::from_bounds(0.5, 2.0))),
-            ("surface", 4, surface(Interval::from_bounds(0.5, 2.0))),
+        for (door, got) in [
+            ("curve", curve(Interval::from_bounds(0.5, 2.0))),
+            ("surface", surface(Interval::from_bounds(0.5, 2.0))),
         ] {
-            match got {
-                Err(SplineError::CarrierWeightNotAPoint { index }) => {
-                    assert_eq!(index, at, "{door}")
-                }
-                other => panic!("{door}: a wide weight: {other:?}"),
-            }
+            let (held, numbers) = got.unwrap_or_else(|e| panic!("{door}: a wide weight: {e:?}"));
+            assert_eq!((held.lo(), held.hi(), numbers), (0.5, 2.0, false), "{door}");
         }
         for (door, at, got) in [
             ("curve", 1, curve(Interval::from_bounds(-0.5, 2.0))),
@@ -3008,8 +3105,12 @@ mod tests {
                 other => panic!("{door}: a straddling weight: {other:?}"),
             }
         }
-        assert!(curve(pt(2.0)).is_ok(), "a point weight builds");
-        assert!(surface(pt(2.0)).is_ok(), "a point weight builds");
+        for (door, got) in [("curve", curve(pt(2.0))), ("surface", surface(pt(2.0)))] {
+            assert!(
+                got.unwrap().1,
+                "{door}: a point weight builds, and is a number"
+            );
+        }
     }
 
     /// **A carrier's breakpoints are points (C6 S1).** The held knots
@@ -3184,11 +3285,70 @@ mod tests {
         }
     }
 
+    /// **An end a rounding off a knot is cut at the knot**: the parabola
+    /// on `[0, 1]` with a knot at its middle, cut at an end one float
+    /// short of that knot and one past it, from either side, ends on it
+    /// and has a speed floor; an end a thousandth off it is cut where it
+    /// is. Red where the cut is always at the end: the floor is then zero.
+    #[test]
+    fn an_arc_is_cut_at_the_knot_its_end_is_a_rounding_off() {
+        let knots = KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2);
+        let whole = NurbsCurve3::new(
+            knots.unwrap(),
+            vec![
+                Point3::new(-1.0, 1.0, 0.0),
+                Point3::new(0.0, -1.0, 0.0),
+                Point3::new(1.0, 1.0, 0.0),
+            ],
+            vec![1.0; 3],
+        )
+        .unwrap();
+        let net = whole.refine_knots(&[0.5]).unwrap();
+        let (under, over) = (0.5_f64.next_down(), 0.5_f64.next_up());
+        for (ends, cut) in [
+            ((under, 1.0), (0.5, 1.0)),
+            ((over, 1.0), (0.5, 1.0)),
+            ((0.0, under), (0.0, 0.5)),
+            ((0.0, over), (0.0, 0.5)),
+            ((0.499, 1.0), (0.499, 1.0)),
+        ] {
+            let (arc, at) = net.cut_to(ends).unwrap();
+            assert_eq!((arc.knot_values().domain(), at), (cut, cut), "{ends:?}");
+            assert!(arc.speed_lower_bound().get() > 0.5, "{ends:?}");
+        }
+    }
+
+    /// **An end at a cusp is cut where it is**: its speed is zero, so by
+    /// the speed alone it is a rounding off every knot, and the cut would
+    /// answer the whole curve from a start 0.17 m away.
+    #[test]
+    fn an_arc_is_cut_at_a_cusp_and_not_at_a_knot_far_from_it() {
+        // `(1 + (t - 0.4)^2, (t - 0.4)^3)` on `[0, 1]`, by its blossom.
+        let blossom = |[a, b, c]: [f64; 3]| {
+            let [a, b, c] = [a - 0.4, b - 0.4, c - 0.4];
+            Point3::new(1.0 + (a * b + b * c + c * a) / 3.0, a * b * c, 0.0)
+        };
+        let whole = NurbsCurve3::new(
+            KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0], 3).unwrap(),
+            [[0.0; 3], [0.0, 0.0, 1.0], [0.0, 1.0, 1.0], [1.0; 3]]
+                .map(blossom)
+                .to_vec(),
+            vec![1.0; 4],
+        )
+        .unwrap();
+        assert!(whole.deriv(0.4).norm() < 1e-15, "a cusp");
+        for ends in [(0.4, 1.0), (0.0, 0.4)] {
+            let (arc, at) = whole.cut_to(ends).unwrap();
+            assert_eq!((arc.knot_values().domain(), at), (ends, ends));
+        }
+    }
+
     /// Reads every cell of `c`'s memo.
     fn read_all(c: &NurbsCurve3<Sym<f64>>) {
         let _ = (c.speed_lower_bound(), c.speed_upper_bound());
         let _ = (c.accel_upper_bound(), c.accel_spans());
         let _ = (c.held_scale(|| 2.0), c.held_projection(), c.held_brackets());
+        let _ = c.proved_speeds();
     }
 
     /// A read inside a symbolic session leaves every cell of the memo
@@ -3225,7 +3385,7 @@ mod tests {
         let _ = (early.speed_lower_bound(), early.accel_upper_bound());
         let _ = (c.speed_upper_bound(), c.accel_spans());
         let _ = (c.held_projection(), early.held_scale(|| 2.0));
-        let _ = early.held_brackets();
+        let _ = (early.held_brackets(), early.proved_speeds());
         for of in [&c, &early] {
             for (cell, filled) in of.memo.filled() {
                 assert!(filled, "{cell} is not shared");
@@ -3266,7 +3426,7 @@ mod tests {
                 Point3::new(2.0 * c, s, 0.0)
             });
             let knots = (0..8).map(f64::from).collect();
-            let lap = crate::PeriodicNurbs3::new(knots, around.collect(), 8.0).unwrap();
+            let lap = crate::PeriodicNurbs3::new(3, knots, around.collect(), 8.0).unwrap();
             let clamped = swaying();
             let spans = clamped.nonempty_spans().count() as u64;
             [

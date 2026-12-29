@@ -2,8 +2,9 @@
 id: an-uncut-rational-walls-volume-is-read-by-cells-where-its-rims-would-do
 kind: issue
 title: An uncut rational wall's volume is read cell by cell over the whole wall, where its rims alone would give it
-status: open
+status: closed
 opened: 2026-12-25
+closed: 2026-12-27
 priority: P1
 cost: M
 ---
@@ -40,3 +41,12 @@ to about its rounding, by `OuterRule::along` and `props/quad/series.rs`.
 One rule for a rim in both lanes and not two. Not measured: how much of the
 rectangle lane's time is the flux and how much the area, which this leaves as
 it is.
+
+## Closed, 2026-12-27
+
+Each round read the whole area again, about half of the measure. The area is
+read on the face's first reading alone now. A wall whose weights stand still
+along `v` is read by the rims' own rule (`Strip`,
+`crates/geom-brep/src/props/quad/strip.rs`): each span cell once, to about its
+rounding, with no rounds. What a cut curve in a wall costs is
+`a-cut-curve-on-a-spline-wall-is-integrated-by-a-second-order-rule`.

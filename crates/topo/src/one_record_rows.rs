@@ -63,6 +63,33 @@ fn a_run_retires_each_record_onto_the_kept_one() {
         vec![(records[1], vec![wall[1]]), (records[2], vec![wall[2]])],
         "each other record retires with its own face"
     );
+    // On an analytic record the merge's act is this one: an edge resting on
+    // the pair the act collapses is certified anew as it moves them, and
+    // none is withheld.
+    let mut merged = body.clone();
+    let shared = [wall[0], wall[1]];
+    let edge = merged
+        .edges()
+        .map(|(e, _)| e)
+        .find(|&e| {
+            let sides = crate::wedge_reach::edge_faces(&merged, e);
+            shared.iter().all(|f| sides.contains(f))
+        })
+        .expect("the first two strips share an edge");
+    let on_the_pair = merged
+        .proven_edge(edge)
+        .certified()
+        .unwrap()
+        .restated_at(crate::rest_locus([records[0], records[1]]));
+    merged.set_edge_curve(edge, on_the_pair, tol()).unwrap();
+    let withheld = merged
+        .one_record_before_surgery(crate::policy_lane::KernelSite::OneRecord, &token, tol())
+        .unwrap();
+    assert!(
+        withheld.is_empty(),
+        "a plane's edges are certified in the act"
+    );
+    assert_eq!(crate::validate_closed(&merged), Ok(()));
     body.one_record(crate::policy_lane::KernelSite::OneRecord, &token, tol())
         .unwrap();
     assert_eq!(

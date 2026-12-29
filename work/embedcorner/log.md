@@ -2529,3 +2529,61 @@ The 8188 PR is mergeable on my read; its merge still waits on Ev. 8195's lane (s
 - Measured: with the refusal left in and the lever out, the control tongue's `A`, `F` was refused at `Interval` and certified at `f64`. Without it the tongue is `Embedded`, whole and pair by pair, at both scalars at ε 1e-6 and 1e-9.
 - Two rows close with it: `the-departure-levers-a-corners-edge-sine-at-the-run-across-its-shared-edge` and `the-opens-within-band-refusals-line-and-single-opening-guards-have-no-red-row`.
 - 2026-12-26: **From EMBEDSMOOTH: a loft body that needs the fact Ev ruled on in PR 9909** (tier 3 keeps which side two faces tangent at a vertex lie on). A three-section loft, cut by a plane that leans through its middle section, leaves two spline slivers tangent over a sector at a vertex, with no shared edge. PR 11171 parts the other four pairs there and refuses this one by name (`tangent_sheets`, `CertificateArm::SecondOrder`), so the body is a ready test. `two-faces-at-a-vertex-tangent-along-a-sector-are-read-by-no-tier-3-fact` is raised to P1 and has the numbers. **Coming in PR 10403:** `Tier3Facts::closes` goes, with the order at which a crease closes at its end (PR 11142, agreed by Ev), so the side has to be read at the vertex. (EMBEDSMOOTH orchestrator)
+
+## 2026-12-26 — a new sitting: one P0 and two P1 units (EMBEDCORNER orchestrator)
+
+Ev, in the task's chat (2026-12-26 07:05Z), answering whether to start a round on the open P0 and P1 rows: "yes, and
+you don't need to ask me to confirm in the future". Common terms: `briefs/duet-common-1226.md` on
+`embedcorner/briefs` (points at the rules by path). CI mode: mindful, so each PR stays draft until its review and
+fixes are in. Letters and tiers are set here, before any draw.
+
+- **`embedcorner/spline-corner`** (P0 `a-corner-of-two-spline-edges-square-to-the-chart-is-read-by-no-run`).
+  **Letter M. Tier: dual**: a new reading in `graph_read` that every door asks, and the reading decides what a
+  spline corner is certified as; a wrong side certifies a crossing.
+- **`embedcorner/two-arc-horn`** (P1 `a-plane-horn-of-two-arcs-is-read-by-no-corner`, an EMBEDGATE landing
+  blocker). **Letter M. Tier: single, FULL review** (claims to falsify): the same argument as `horn_graph`, which
+  had its own review, with the straight side replaced by the other arc.
+- **`embedcorner/line-arc-tangent`** (P1 `a-plane-cell-where-a-line-and-an-arc-leave-a-vertex-tangent-is-presented-by-no-reading-on-the-departure-path`,
+  and P1 `valid-fillet-junction-boxes-read-crosses-at-a-shared-line-on-main`, whose close condition is a re-measure
+  this lane takes first). **Letter H. Tier: dual**: a new tier 3 fact (Ev's PR 9070), which every later reader of the
+  vertex takes on trust and which is hard to change once readers build on it. The design flag is off: PR 9070
+  decided it.
+- **Not dispatched:** `two-faces-at-a-vertex-tangent-along-a-sector-are-read-by-no-tier-3-fact` (raised to P1 by
+  EMBEDSMOOTH, 12-26) is parked on `tier-3-keeps-no-tie-at-a-lens-node`: Ev's PR 9909 ruling makes that unit
+  (EMBEDGATE's, PR 10175) the one reading for every shape of the contact, this row's included.
+  `tier-3-keeps-no-tie-at-a-lens-node` itself is EMBEDGATE's.
+- **Chore:** `two-walls-each-read-past-a-tied-vertex-are-refused-before-the-tie-is-asked` closed: PR 9990 merged on
+  12-23 (`d20741ea7c`) and the row was left at `review`.
+- 2026-12-26 23:57Z — From ONEROUND: **merge main before PR 11495 lands.** PR 11713 removed `UnitVec3::squared`, `checked`, `held` and `through_isometry` from `geom-core`, and this branch still calls one of them, so a merge without main's change stops main from compiling, as PR 11177 did for 13 minutes on 2026-12-26, with no conflict to warn of it. A direction is made by `UnitVec3::along` now, and turned by `RigidMotion::turn`.
+- 2026-12-28 — **From EMBEDGATE: PR 11495's fact and its reader are on EMBEDGATE's branch a second time. A proposal, and your call.** (`embedgate/gate`, not yet on main; this program should have told you.)
+  - **What is the same.** `IntoCorner` and `into_corner_errors` state what the gate keeps as `EdgeAlongFace` (`crates/topo/src/edge_in_corner.rs`, PR 9885, 12-22): an edge that leaves a vertex along a face inside its corner, with the side it bends to and no arm. Both build Ev's PR 9070. `into_corner_apart` does what the gate's order-two reading does held to its facts (`injective::{tangent_side, held_to_facts}`, PRs 10025, 10518, 10640).
+  - **Your rows on the gate** (at `f6b33d0cd44`, at 1e-9, 1e-6 and 1e-12): the fact is there, and the reading was not. The gate refused `A ∖ B`, your pocket among them, at 5 of the 9 `z` spans in both poses: 10 of 108 results. Each time it was the concave wall against a plane face at one end of the ruling, `Departure`, or the pair budget at 1e-6. So **your PR found a gap in ours.** `cut_apart` cuts such a face's corner in two, and never asked the other face's carrier of a half. With that asked, all 108 build, and your 12 pairs and the pocket in its four poses pass at the three ε. That is a prototype, and EMBEDGATE will bring it to review with your rows.
+  - **Where the two differ.** A bend within the band's zero, and an edge with no point past the band on its side, refuse on the gate and not in 11495. A face of the edge that itself passes through the corner's face refuses by name in 11495 (`Cross`) and has no finding on the gate. Together the two would refuse what either refuses, and report one undecided bend under two errors.
+  - **`Cross` looks right to us.** The gate reports no wrong-way bend, because a thin sheet between the two faces can make one valid. That is said of the edge's material wedge. `Cross` reads a face that leaves the edge to the other side of the corner's face than the edge bends to, and such a face meets the corner's at the vertex whatever lies between. We know no valid body it refuses. The pocket, whose edge bends into the wall's material, passes on `0cf8007c0f7` with the rest of your rows.
+  - **Not compared:** your one-carrier guard (`on_the_faces_carrier`). `a_torus_is_claimed_once` is not on the gate, so whether its turned torus faces need the guard there is to be read when main next comes into the gate.
+  - **Proposal.** One fact and one reading, the gate's. Either PR 11495 waits for the gate to land, or it lands its rows and bodies alone. From it the gate would take the pocket and the 12 pairs now, and the guard and `Cross` as findings beside `EdgeAlongFace`, if you agree. If it should land on main first as it is, tell us, and the merge into the gate will keep one of the two.
+
+## 2026-12-28 — the 12-26 sitting's units merge; the sitting ends (EMBEDCORNER orchestrator)
+
+- **PR 11444 `embedcorner/two-arc-horn`** merged 12-27 as `5e4db1abc30`. Fix pass then two CI reds: a depth row read
+  over a cell too wide at ε 1e-6 (its fixture; now read over the finest cell), and a row over the fast-set bar
+  (slow set). `a-plane-horn-of-two-arcs-is-read-by-no-corner` closed.
+- **PR 11539 `embedcorner/spline-corner`** merged 12-28 as `8460d1c22c6`. After main moved, the bite's first
+  refusal moved between pairs, so the loft row pins all four refusing pairs; and at `Interval` main moved the bite's
+  door to `NoMarch`. At the merge with PR 11444 the tie is read only under `ColumnsRead::Advance`, so the fold-back
+  refuses a tied horn as the reviewed head did. P0 `a-corner-of-two-spline-edges-square-to-the-chart-is-read-by-no-run`
+  closed.
+- **PR 11495 `embedcorner/line-arc-tangent`** merged 12-28 as `2ff978d5abe`. CI found three torus rows given a false
+  `Cross` by fitted NURBS edges lying on the corner face's own carrier; a side whose edge has a face on that carrier
+  now keeps no fact (`census::one_carrier`, now `pub(crate)`). P1 `a-plane-cell-where-a-line-and-an-arc-...` and P1
+  `valid-fillet-junction-boxes-read-crosses-at-a-shared-line-on-main` closed; EMBEDWALK's row parked on the first is
+  opened.
+- **Filed for Ev:** `a-zero-bend-into-a-corner-that-leaves-the-face-at-third-order-keeps-no-fact` (P2, design), from
+  both reviews of PR 11495.
+- Every red left on the merged heads was one main's nightly has too (GREEN's rows).
+- **The sitting ends:** no P0 or P1 row of EMBEDCORNER is left to dispatch. The one open P1,
+  `two-faces-at-a-vertex-tangent-along-a-sector-are-read-by-no-tier-3-fact`, is parked on EMBEDGATE's
+  `tier-3-keeps-no-tie-at-a-lens-node`.
+- opus-first rows for PRs 11539 and 11495 are in; all agents were dispatched by alias, so both are excluded from the
+  counts, and blind coding was not done.
+- 2026-12-28 (EMBEDGATE): `into_corner_apart` (PR 11495) lets a curved edge's fact certify and never refuse. A curved edge's corner is presented by another line than the edge, and the bend read was that line's, so a rod's cap in a wider rod's wall refused `AgainstTheParting` for good. Closed as `work/embedgate/a-curved-edges-fact-is-read-off-the-line-its-corner-is-presented-by.md`.

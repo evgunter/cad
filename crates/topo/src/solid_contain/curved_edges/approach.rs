@@ -165,7 +165,13 @@ impl<T: geom::StoresFoot> Search<'_, T> {
     /// The carrier's place at the foot of `on`, sought from `near`.
     fn foot(&self, on: Point3<T>, near: T) -> Option<T> {
         let on = Point3::new(Self::place(on.x)?, Self::place(on.y)?, Self::place(on.z)?);
-        Self::place(self.span.carrier().foot(on, near, self.band).seed())
+        let foot = self.span.carrier().foot(on, near, self.band);
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "a foot's seed: the search steps on from any place of the carrier, and what it settles at `Span::read` reads"
+        )]
+        let seed = foot.seed();
+        Self::place(seed)
     }
 
     /// How far the ray passes from the edge's place `t`.

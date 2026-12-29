@@ -8,7 +8,7 @@ priority: P4
 cost: M
 ---
 
-Found by `onecopy/walk-touch-spread` (PR 10371). `curve_pair::walk::placed` answers a meeting at no proved angle only where its closest pair is proved within the band of it, and that proof reads a bound on the two curves' curvature about the pair. Across a spline's crease (a knot of full multiplicity) there is none, so a crossing within `2e` of a crease refuses on `PolishRead::Placed`, whatever its angle. Before that PR it was answered, undecided in kind.
+Found by `onecopy/walk-touch-spread` (PR 10371). `curve_pair::walk::placed` answers a meeting at no proved angle only where its closest pair is proved within the band of it, and that proof reads a bound on the two curves' curvature about the pair. Across a spline's crease (a knot of full multiplicity) the tangent may jump, and the jump is a term of the bound (`walk::Read::turns_near`; `pose`'s module docs, "Across a full knot"). So a crossing within `2e` of a crease refuses on `PolishRead::Placed` where the crease bends by more than about the sine over `√2`, the sine being the greater of the crossing's angles to the crease's two legs. A smooth knot costs nothing. Before PR 10371 such a crossing was answered, undecided in kind.
 
 Pinned as it stands by `curve_pair/placed_rows.rs`, `a_crossing_at_a_crease_refuses_on_its_spread`. No other test reached one in geom-brep, topo, sweep or editor-core.
 
@@ -25,3 +25,5 @@ Pinned as it stands by `curve_pair/placed_rows.rs`, `a_crossing_at_a_crease_refu
 That takes the creases in the box, the one-sided tangent and curvature at each, and the angle over the hull of each curve's directions, for every pair of signs. The bound is on the gap `G` and not on the slack, so it is looser where the two stand apart.
 
 **Done when** the pose of that pin answers one meeting, and a crease that touches the other curve and turns back is read by the same rule.
+
+The pin's crease bends by more than that. What is left is this hull of directions, for a wide corner that the other curve crosses both legs of, and the crease that turns back.

@@ -210,7 +210,7 @@ pub(crate) enum Forcing {
 /// What a lookup found.
 pub(in crate::eval) enum Taken<'a, T: topo::AtRestPolicy + Decide> {
     /// An earlier leaf's result.
-    Held(NodeResult<T>),
+    Held(Box<NodeResult<T>>),
     /// This leaf computes it ([`Pending`]).
     Pending(Pending<'a, T>),
 }
@@ -333,7 +333,7 @@ impl<T: topo::AtRestPolicy + Decide> NodeStore<T> {
                 }
             }
         };
-        Taken::Held(NodeResult::clone(&held))
+        Taken::Held(Box::new(NodeResult::clone(&held)))
     }
 
     /// What the store holds now.

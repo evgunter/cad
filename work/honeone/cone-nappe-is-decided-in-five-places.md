@@ -2,13 +2,11 @@
 id: cone-nappe-is-decided-in-five-places
 kind: issue
 title: which nappe of a cone a face or point lies on is decided by five predicates in four files — one fact, five spellings, none reconciled
-status: parked
+status: dispatched
 opened: 2026-09-08
 priority: P1
 cost: H
-design: true
-pr: 10985
-blocked_on: [10985, 10890]
+branch: honeone/one-nappe
 ---
 
 
@@ -176,3 +174,9 @@ Report, with every site: `cone-nappe.md` on `analysis/honeone/re-read-1225`, by 
 - Wrong answers that trace to a reader not being told, or not using, the face's nappe: `a-cone-faces-normal-takes-the-raw-sign-of-the-height-where-its-check-reads-the-faces-nappe` (new, not reproduced), and pcert's `a-cone-faces-nappe-is-the-edge-middles-so-an-edge-on-the-other-one-certifies`. Embed's `a-cone-face-whose-whole-height-is-within-the-band-of-its-apex-reads-a-far-point-inside` is close to them.
 
 **A second type for the same fact:** `pcurve_cache.rs` has a private `Nappe { Pos, Neg }`, whose `value` is the sign that `geom_brep::Nappe::turn` gives. It names the side of the apex that a ruling or a rim lies on, where `geom_brep::Nappe { Opening, Mirror }` names it already.
+
+## 2026-12-28: a cone is one nappe (PR 10985)
+
+Ev approved it, and `docs/DESIGN.md` `[surfaces]` says it. The cone's axis runs from the apex into its nappe. A point's distance to it is `√(e² + min(s, 0)²)`, with `e = ρ·cos α − h·sin α` and `s = h·cos α + ρ·sin α`, so that behind the apex the nearest point is the apex.
+
+ONEROUND's `a-cone-is-stored-in-steps-form-with-its-apex-derived` is in flight and edits the same mints. The two are built in an order agreed with its orchestrator: with this rule, its stored radius is a length and a narrowing wall turns its axis.

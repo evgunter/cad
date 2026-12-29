@@ -49,3 +49,16 @@ untouched operand keeps its facts.
 ## Moved to PARTFRAMES (2026-11-21)
 
 Moved from `work/onehome/` by `git mv`, id and body unchanged (Ev, PR 7282: stage 2 split off). Its stage-1 part is done: every kernel door over two bodies takes placed operands (PRs 7088, 7099, 7206). What remains is the "Done when" above, which needs stage 2: the placed door still moves the operand up front, inside itself, so a fold still reaches `moved_by`. Built with or after `a-body-records-its-parts-in-their-frames`. Band unchanged.
+
+## Read 2026-12-26 (nothing run)
+
+Where does the up-front move sit now? The first bullet's site is gone:
+`eval/framed.rs` has no `Framed::read_in`. The editor hands the kernel a finished
+body and a motion (`Framed::placed_in`, `topo::Placed::new`), and `MemberRead::taken`
+(`eval/wire.rs`) finishes each member in its own frame.
+In the pair door the move is one call: `topo::Placed::taken`
+(`crates/topo/src/boolean/ops.rs`), called for `a` and `b` in `boolean_placed`.
+It borrows the held body where there is no motion and calls `moved` where there
+is one. `boolean/nary.rs` cites the same function for its members.
+So "no fold moves a body through `moved_by`" is about `Placed::taken`, and every
+reader after it in `boolean_op_given` takes plain bodies in one frame.

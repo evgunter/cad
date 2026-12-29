@@ -1,5 +1,6 @@
-//! **Predicate 2's reach** — every band against every face of the body
-//! that is not a support of its chain, in any shell.
+//! **Predicate 2's reach** — every band against every face of its piece
+//! of the body that is not a support of its chain, in any shell, and a band
+//! that adds material against the body's other pieces.
 //!
 //! A convex band removes the material between its supports and its
 //! blend surface, a concave one adds it: call that region the band's
@@ -21,6 +22,15 @@
 //! wins, then a bound, so the request reads wholly inside only when
 //! every face and end-face cycle not clear does.
 //!
+//! That is the rule inside one piece: a solid, or the solids that a band of
+//! the request fuses ([`Pieces`]). **A band reads the other pieces of
+//! the body apart** ([`Neighbour`]): a blend of an assembly acts on each
+//! piece by itself, and what a band does to another refuses nothing. A convex
+//! band takes material off its own piece alone, so it reads no other. A
+//! concave one says of each whether the material it adds overlaps it, or
+//! that this did not read. The other piece is read as the request leaves it
+//! ([`AmongPieces::leaves`]).
+//!
 //! The meter is in two halves. The reaches are built at the request's
 //! scalar ([`band_reach`]); every face is then read against them, and the
 //! verdict formed, on its value channel ([`read_cells`]), since what comes
@@ -34,23 +44,30 @@
 //! ball's centre through the feet, the outside of the ball and the disk
 //! through the edge point (a chamfer's: the supports and the strip's
 //! plane). Over plane supports these bounds ARE the cross-section; over
-//! a curved support they enclose it.
+//! a curved support they enclose it. A chamfer between coaxial supports
+//! adds, ahead of the edge alone, the chord from the edge to its foot on
+//! each circle the band lies outside of, which cuts off what lies past
+//! the foot.
 //!
 //! - A straight link runs over the edge's window, closed at each end by
 //!   the plane of the face it runs into, and the window widens by the
-//!   cross-section's run along it; at a corner patch it ends where its
-//!   band meets the patch ([`PatchEnd`]). A cut-off, a cap or a mitre
-//!   ends the band within that plane — at a mitre, the other band's
-//!   support. At an overrun the far band runs on past the mitre's end
+//!   cross-section's run along it, from the edge to its farther foot; at
+//!   a corner patch it ends where its band meets the patch
+//!   ([`PatchEnd`]). A cut-off or a cap ends the band
+//!   within that plane. At a mitre of a corner that points out the band
+//!   ends in the mitre's plane, and square to its edge at the edge's end but
+//!   for what a third edge that leans brings past both. Where the corner
+//!   points in both bands end square to their edges, and what they take past
+//!   both ends is one region of its own ([`turn_reach`]). At an overrun the far band runs on past the mitre's end
 //!   and is cut off by that same plane down to the third edge, so its
 //!   material still ends there and the cap holds. At a mixed turn the
 //!   near band ends in the far strip's plane instead ([`MixedCut`]).
 //! - A circular link is taken over the whole turn, or, where its arc
 //!   runs between two ends, over the arc's own window ([`ArcWindow`]),
-//!   closed at a cut-off by the end face's plane, and at a turn also by
-//!   the other band's support. Every other bound is
-//!   a function of its meridian sheet; a support off the band's axis is
-//!   read about it with its departure as slack.
+//!   closed at a cut-off by the end face's plane, and where it meets other
+//!   bands by the arc's own end. Every other bound is a function of its
+//!   meridian sheet; a support off the band's axis is read about it with its
+//!   departure as slack.
 //! - A fillet corner patch at a trivalent vertex `v` of three requested
 //!   links over planes, its ball centred at `C`: the three supports,
 //!   outside the ball, inside the ball about `C` through `v`, the
@@ -60,6 +77,95 @@
 //! - A mixed corner's patch: the torus's section between `E` and the
 //!   odd band over the wedge between the pair's rests, or the mitred
 //!   strip's prism between its mitres ([`mixed_corner_reach`]).
+//!
+//! # Why no bound cuts the band
+//!
+//! A bound that left out a point of the band would hide what stands
+//! there, and the carve would build through it. Each holds at every size
+//! the room admits. The cross-section `K` is what the two supports' traces
+//! from the edge `P` to the feet, and the blend's own trace between the
+//! feet, enclose; each support's stretch turns less than a half turn, and
+//! in polar form about `P` the wedge between the traces is `θ ∈ [0, π)`. A
+//! set with no hole in it holds `K` where it holds `K`'s boundary. The
+//! outside of a disk has one, and holds `K` too: `K`'s boundary does not
+//! enter the disk, so the disk is all in `K` or all out of it, and beside
+//! the stretch of its circle that bounds `K` it is out.
+//!
+//! *A fillet* (ball centre `C`), at a rim or along a ruling:
+//! - **A support's side.** The ball lies on that side of the whole line or
+//!   circle, so the other support's foot does. The other stretch starts at
+//!   `P` into that side, and a circle or line meets the trace once more at
+//!   most: it would end on the far side if it had crossed.
+//! - **The sector.** Between the contacts, facing `P`, the ball turns less
+//!   than a half turn: a half turn is where the two offset traces touch,
+//!   and the room ends there. Each stretch, less than a half turn of a
+//!   circle whose centre is on its own ray's line, stays on its side of
+//!   both rays.
+//! - **Outside the ball.** The supports touch the ball and do not enter it,
+//!   and the disk is out of `K` beside the band's own arc.
+//! - **The disk through `P`.** On each stretch the distance from `C` grows
+//!   all the way from the foot to `P`.
+//!
+//! *A chamfer* of setback `d`, on two coaxial traces. The chords from `P`
+//! to the feet are both `d` long and stand `Δ ∈ (0, π)` apart
+//! ([`super::arms::setback_room`]); `K` is their triangle, with a cap added
+//! where the band is inside a circle and one taken off where it is outside.
+//! - **The generator.** The triangle's angle at a foot is below a right
+//!   angle, and so is the angle a cap adds there.
+//! - **A line's side.** A cap turns no farther from the line than the other
+//!   trace's tangent, `θ < π`.
+//! - **Outside a circle.** The room has the generator leave its foot off
+//!   the circle, and a line that leaves a disk does not return; the other
+//!   stretch then ends outside, so it has not crossed. The disk is out of
+//!   `K` beside the support's own stretch.
+//! - **Inside a circle**, where the other foot is in it: the triangle is,
+//!   and the other stretch ends inside, so it has not crossed.
+//! - **Inside a circle or behind the line across it at `P`**, where the
+//!   other foot is not. Ahead of that line and beyond its own foot's
+//!   direction, `K` reaches at most `d` from `P`, and the circle more.
+//! - **The chord on a circle the band is outside of, or behind `P`.** The
+//!   triangle is on its side. The other support's cap passes the chord's
+//!   line only at more than a half turn from the chord and, `Δ` and the
+//!   cap's own angle being below `π` and `π/2`, at less than three quarters
+//!   of one: behind `P`.
+//!
+//! *A chamfer between two planes* takes the triangle `P`, `Fa`, `Fb`, which
+//! the supports and the strip's plane through both feet bound exactly.
+//!
+//! *Everywhere:*
+//! - **A cone's side** is its own nappe's line, on which `P` and the foot
+//!   lie. Its distance is zero on both nappes, and past the apex the band
+//!   may reach into the other, which is no part of the support.
+//! - **A plane support's side** holds a straight link's cross-section, a
+//!   wedge's corner between two planes.
+//! - **An end plane** (a cap, a mitre, a section, a mixed cut) is where the
+//!   band stops, and the band is on the side of it that the edge runs to
+//!   from there. A mixed cut need not cross the edge between its ends.
+//! - **The window along a straight spine**, at an end plane, is widened by
+//!   the farther foot's distance from `P` times the plane's lean, and no
+//!   point of `K` is farther from `P` than that foot: along each stretch
+//!   the distance grows from `P` to its foot, along a ball's arc it grows
+//!   away from the side facing `P` to a foot, and along a strip it is
+//!   greatest at an end.
+//! - **The window's end at a uniform corner patch.** Rolled into the
+//!   corner, the ball's centre keeps to the corner's cone from `C`. A
+//!   point it takes is nearest that cone on the line of one edge's
+//!   centres, past `C`'s station, which is that edge's band, or at `C`,
+//!   which is the patch. A chamfer's window runs back to the vertex and
+//!   to every foot; what its strip takes behind the vertex the patch's
+//!   plane or another strip takes too.
+//! - **An arc's wedge** holds a piece under a half turn, its middle inside.
+//! - **The box** holds everything within `K`'s reach of its spine point:
+//!   a fillet's disk, and a chamfer's `d`.
+//! - **A fillet patch's bounds.** A point `x` of it is ahead of the vertex
+//!   `v` along the corner's edges and behind `C` along each, so
+//!   `(x − C)·(x − v) ≤ 0`: it is in the ball on `vC`, which lies in the
+//!   ball about `C` through `v` and on `v`'s side of `C`.
+//! - **A mixed corner's bounds** hold its patch's extreme points, where
+//!   each is built ([`mixed_corner_reach`]).
+//!
+//! `tests/a_reach_holds_every_point_its_blend_changes.rs` holds these to
+//! what blends of random shapes change.
 //!
 //! # The meter
 //!
@@ -101,6 +207,15 @@
 //! the face's whole box: a face whose surface leaves the material
 //! outside its trim is read uncertified, never inside.
 
+mod beside;
+// Its caller is the carve of a band with no closed form, which is unbuilt:
+// until then only tests ask it.
+#[cfg(any(test, feature = "test-support"))]
+mod grown;
+
+#[cfg(any(test, feature = "test-support"))]
+pub use grown::{GrownBand, grown_reach, region_reach};
+
 use geom_core::UnitVec3;
 use geom_core::interval::{certified_hi, certified_lo};
 use geom_core::scalar_map::MapScalar;
@@ -111,13 +226,14 @@ use geom::cover::{BoxAxes, Cover};
 use geom::{Curve3, Frame, Nearest, Surface};
 use geom_brep::Convexity;
 use geom_core::k_stats::{CandidateRead, SearchSite, TestSite, mark_search, try_candidate};
-use geom_core::{Band, Bounds, Decide, Margin, Point3, Real, RigidMotion, Sign, Size, Vec3};
-use topo::{Body, EdgeKey, EntityId, FaceBoxes, FaceKey, LoopKey, SurfaceKey, VertexKey};
+use geom_core::{Band, Bounds, Decide, Margin, Point3, Real, RigidMotion, Sign, Size, Tol, Vec3};
+use topo::{Body, EdgeKey, EntityId, FaceBoxes, FaceKey, LoopKey, SolidKey, SurfaceKey, VertexKey};
 
 use super::arms::{EdgeBlend, chamfer_corner_patch, corner_ball, line_meet};
 use super::band_end::{MixedVertex, Turn, TurnRunOut};
 use super::battery::{
-    SupportPairs, carrier_of, classified, face_clearance_margin, junction_pairs, measured, outward,
+    SupportPairs, ball_side, carrier_of, classified, face_clearance_margin, junction_pairs,
+    measured, outward, sided,
 };
 use super::build::corner_missed;
 use super::chain::{Chain, ChainClosure, ContactLink, Link, LinkSite, Meet};
@@ -407,6 +523,12 @@ const STRIP_FACES: SearchSite = SearchSite::new(
     "blend_reach_strip_faces",
     "the faces whose boxes meet a strip's reach",
 );
+/// The query for the faces a solid holding a point has on a ray from it
+/// ([`read_cells`]).
+const HOLDING_FACES: SearchSite = SearchSite::new(
+    "blend_reach_holding_faces",
+    "the faces whose boxes meet a ray from a crease a band fills",
+);
 /// The reach's search of the request's other bands, clear as a face is.
 const STRIP_BANDS: SearchSite = SearchSite::new(
     "blend_reach_strip_bands",
@@ -431,6 +553,52 @@ enum SheetFn<T: Real> {
     /// `σ·(ρ·cos − |z − q|·sin)`, `|σ| = 1`: a cone about the axis with
     /// its apex at `z = q`, on both nappes.
     Cone { q: T, cos: T, sin: T, sigma: T },
+    /// `σ·min(f(ρ, z), α·ρ + β·z + γ)`, with `α² + β² = 1` and
+    /// `|σ| = 1`: where `f` holds, or behind a line.
+    OrBehind {
+        of: Ahead<T>,
+        alpha: T,
+        beta: T,
+        gamma: T,
+        sigma: T,
+    },
+}
+
+/// What a [`SheetFn::OrBehind`] reads ahead of its line.
+#[derive(Clone, Copy, Debug, geom_core::MapScalar)]
+enum Ahead<T: Real> {
+    /// `|(ρ, z) − (p, q)| − r`.
+    Circle { p: T, q: T, r: T },
+    /// `α·ρ + β·z + γ`, with `α² + β² = 1`.
+    Line { alpha: T, beta: T, gamma: T },
+}
+
+impl<T: Real> Ahead<T> {
+    fn sheet(self) -> SheetFn<T> {
+        match self {
+            Self::Circle { p, q, r } => SheetFn::Circle {
+                p,
+                q,
+                r,
+                sigma: T::one(),
+            },
+            Self::Line { alpha, beta, gamma } => SheetFn::Line { alpha, beta, gamma },
+        }
+    }
+
+    /// This, or behind the line through `at` square to `toward`, a
+    /// vector of the sheet that points ahead.
+    fn or_behind(self, at: (T, T), toward: (T, T)) -> SheetFn<T> {
+        let len = (toward.0.powi(2) + toward.1.powi(2)).sqrt();
+        let (alpha, beta) = (toward.0 / len, toward.1 / len);
+        SheetFn::OrBehind {
+            of: self,
+            alpha,
+            beta,
+            gamma: -(alpha * at.0 + beta * at.1),
+            sigma: T::one(),
+        }
+    }
 }
 
 impl<T: Real> SheetFn<T> {
@@ -441,6 +609,13 @@ impl<T: Real> SheetFn<T> {
                 sigma * (((rho - p).powi(2) + (z - q).powi(2)).sqrt() - r)
             }
             Self::Cone { q, cos, sin, sigma } => sigma * (rho * cos - (z - q).abs() * sin),
+            Self::OrBehind {
+                of,
+                alpha,
+                beta,
+                gamma,
+                sigma,
+            } => sigma * of.sheet().at(rho, z).min(alpha * rho + beta * z + gamma),
         }
     }
 
@@ -448,6 +623,7 @@ impl<T: Real> SheetFn<T> {
     /// function is extreme at a corner, a distance from a point is
     /// nearest where the point clamps into the rectangle and farthest at
     /// a corner, and the cone's form is monotone in `ρ` and in `|z − q|`.
+    /// The lesser of two is enclosed by the lesser of their ends.
     fn range(&self, [r0, r1, z0, z1]: Rect<T>) -> (T, T) {
         let signed =
             |sigma: T, a: T, b: T| ((sigma * a).min(sigma * b), (sigma * a).max(sigma * b));
@@ -474,6 +650,18 @@ impl<T: Real> SheetFn<T> {
                 let z_far = a.abs().max(b.abs());
                 signed(sigma, r0 * cos - z_far * sin, r1 * cos - z_near * sin)
             }
+            Self::OrBehind {
+                of,
+                alpha,
+                beta,
+                gamma,
+                sigma,
+            } => {
+                let rect = [r0, r1, z0, z1];
+                let (near, far) = of.sheet().range(rect);
+                let (lo, hi) = Self::Line { alpha, beta, gamma }.range(rect);
+                signed(sigma, near.min(lo), far.min(hi))
+            }
         }
     }
 
@@ -495,6 +683,19 @@ impl<T: Real> SheetFn<T> {
                 q,
                 cos,
                 sin,
+                sigma: sigma * w,
+            },
+            Self::OrBehind {
+                of,
+                alpha,
+                beta,
+                gamma,
+                sigma,
+            } => Self::OrBehind {
+                of,
+                alpha,
+                beta,
+                gamma,
                 sigma: sigma * w,
             },
         }
@@ -582,6 +783,14 @@ enum Bound<T: Real> {
     /// `w` times a surface's own signed distance ([`surface_distance`]),
     /// `|w| = 1`.
     Side { s: Surface<T>, w: T },
+    /// [`Self::Side`] no farther than `r` from `o`, and nothing beyond: the
+    /// lesser of the two, `min(w·d, r − |x − o|)`.
+    SideNear {
+        s: Surface<T>,
+        w: T,
+        o: Point3<T>,
+        r: T,
+    },
 }
 
 /// The axial coordinate and the distance from the axis of `x`, about
@@ -629,7 +838,7 @@ struct Cell<T: Real> {
 /// wherever they are cut, so where a corner stands moves how tight a bound
 /// is and never what it bounds. The zero-size cells of [`leads_to_floor`]
 /// cover nothing: they pick which of two refusals is named, and no more.
-fn box_corner<T: Real<Value = T>>(v: [f64; 3]) -> Point3<T> {
+fn box_corner<T: Real>(v: [f64; 3]) -> Point3<T> {
     let [x, y, z] = v;
     Point3::new(T::from_place(x), T::from_place(y), T::from_place(z))
 }
@@ -690,6 +899,21 @@ impl<T: Real> Bound<T> {
         )
     }
 
+    /// The lesser of what `read` gives of a [`Self::SideNear`]'s two parts,
+    /// or of the one that any other bound is.
+    fn apart(&self, read: impl Fn(&Self) -> T) -> T {
+        match self {
+            Self::SideNear { s, w, o, r } => {
+                let side = Self::Side {
+                    s: s.clone(),
+                    w: *w,
+                };
+                read(&side).min(read(&Self::OutsideBall { o: *o, r: *r }))
+            }
+            _ => read(self),
+        }
+    }
+
     /// `g(x)`.
     fn at(&self, x: Point3<T>) -> T {
         match self {
@@ -708,6 +932,7 @@ impl<T: Real> Bound<T> {
                 Some(d) => *w * d,
                 None => T::zero(),
             },
+            Self::SideNear { .. } => self.apart(|b| b.at(x)),
         }
     }
 
@@ -740,6 +965,7 @@ impl<T: Real> Bound<T> {
                 Some((lo, hi)) => (*w * lo).min(*w * hi),
                 None => self.at(cell.c) - cell.lever,
             },
+            Self::SideNear { .. } => self.apart(|b| b.low(cell)),
         }
     }
 
@@ -760,6 +986,7 @@ impl<T: Real> Bound<T> {
                 Some((lo, hi)) => (*w * lo).max(*w * hi),
                 None => self.at(cell.c) + cell.lever,
             },
+            Self::SideNear { .. } => self.apart(|b| b.high(cell)),
         }
     }
 
@@ -822,8 +1049,9 @@ fn surface_distance<T: Real>(s: &Surface<T>, x: Point3<T>) -> Option<T> {
             let center = frame.origin();
             Some((x - center).norm() - radius.get())
         }
-        Surface::Cone { slope, .. } => {
-            let (rho, z) = sheet_of(s.axis_line()?, x);
+        Surface::Cone(cone) => {
+            let slope = cone.slope();
+            let (rho, z) = sheet_of(cone.apex_frame().axis_line(), x);
             Some(rho * slope.cos() - z.abs() * slope.sin())
         }
         Surface::Torus { ring, .. } => {
@@ -832,7 +1060,12 @@ fn surface_distance<T: Real>(s: &Surface<T>, x: Point3<T>) -> Option<T> {
             let (rho, z) = sheet_of(s.axis_line()?, x);
             Some(((rho - major_radius).powi(2) + z.powi(2)).sqrt() - minor_radius)
         }
-        Surface::Spindle { .. } | Surface::Nurbs(_) | Surface::Approx(_) => None,
+        // A spheroid's distance is the root of a quartic.
+        Surface::EllipticCylinder { .. }
+        | Surface::Spheroid { .. }
+        | Surface::Spindle { .. }
+        | Surface::Nurbs(_)
+        | Surface::Approx(_) => None,
     }
 }
 
@@ -865,7 +1098,7 @@ fn surface_range<T: Real>(s: &Surface<T>, cell: &Cell<T>) -> Option<(T, T)> {
 }
 
 /// A cylinder's, a cone's or a torus's own distance as a sheet function
-/// about its own axis, with that axis.
+/// about its own axis, with that axis: a cone's from its apex.
 fn sheet_fn_own<T: Real>(s: &Surface<T>) -> Option<(SheetFn<T>, geom::Line<T>)> {
     let one = T::one();
     let f = match s {
@@ -874,12 +1107,16 @@ fn sheet_fn_own<T: Real>(s: &Surface<T>) -> Option<(SheetFn<T>, geom::Line<T>)> 
             beta: T::zero(),
             gamma: -radius.get(),
         },
-        Surface::Cone { slope, .. } => SheetFn::Cone {
-            q: T::zero(),
-            cos: slope.cos(),
-            sin: slope.sin(),
-            sigma: one,
-        },
+        Surface::Cone(cone) => {
+            let slope = cone.slope();
+            let own = SheetFn::Cone {
+                q: T::zero(),
+                cos: slope.cos(),
+                sin: slope.sin(),
+                sigma: one,
+            };
+            return Some((own, cone.apex_frame().axis_line()));
+        }
         Surface::Torus { ring, .. } => {
             let major_radius = ring.major_radius();
             let minor_radius = ring.minor_radius();
@@ -968,8 +1205,9 @@ fn sheet_fn<T: Decide + Bounds>(
                 rho,
             )
         }
-        Surface::Cone { frame, slope, .. } => {
-            let (apex, axis) = (frame.origin(), frame.axis());
+        Surface::Cone(cone) => {
+            let slope = cone.slope();
+            let (apex, axis) = (cone.apex(), cone.axis());
             let (rho, z) = off_axis(apex);
             (
                 SheetFn::Cone {
@@ -996,7 +1234,11 @@ fn sheet_fn<T: Decide + Bounds>(
                 rho + tilt(axis) * major_radius,
             )
         }
-        Surface::Spindle { .. } | Surface::Nurbs(_) | Surface::Approx(_) => return None,
+        Surface::EllipticCylinder { .. }
+        | Surface::Spheroid { .. }
+        | Surface::Spindle { .. }
+        | Surface::Nurbs(_)
+        | Surface::Approx(_) => return None,
     })
 }
 
@@ -1027,13 +1269,14 @@ struct Stretch<T: Real> {
     /// the torus, the strip, the corner ball, the patch plane).
     surface: Surface<T>,
     /// Per support, the region whose points of that support the band
-    /// replaces: for a straight link, within the chord from the edge to
-    /// the support's trimline of the edge itself, over the edge's own
-    /// extent, and on the trimline's side of it where the face comes back
-    /// across — that is the support's strip where [`screened`] reads
-    /// no other vertex of the face there, a reading of vertices and not
-    /// edges (`work/band/the-strip-screen-reads-a-supports-vertices-not-its-edges.md`); for a
-    /// circular link, the disk of that chord about the edge in the
+    /// replaces. For a straight link: within the chord from the edge to
+    /// the support's trimline of the edge itself, between the planes and
+    /// stations the band ends at, and on the trimline's side of the edge
+    /// where the face comes back across it. That is the support's strip
+    /// where [`screened`] reads no other vertex of the face there, a
+    /// reading of vertices and not edges
+    /// (`work/band/the-strip-screen-reads-a-supports-vertices-not-its-edges.md`).
+    /// For a circular link, the disk of that chord about the edge in the
     /// meridian sheet; for a uniform corner patch, its bounds but the
     /// supports' sides, and for a mixed one its bounds but that
     /// support's own side.
@@ -1224,14 +1467,42 @@ fn centroid<T: Real>(pts: &[Point3<T>]) -> Point3<T> {
     Point3::origin() + sum / T::integer(pts.len())
 }
 
-/// The side bound of one support in space: its signed distance, signed
-/// so that the reference point `q` (inside the band's cross-section) is
-/// on the inside. A plane's is affine, so it is exact over a cell.
+/// **The side of a link's support its band lies on**, of the support's
+/// own chart: the ball's, which is the material's on a convex link and the
+/// void's on a concave one ([`ball_side`]). It is read off the link's
+/// verdict and the face's stored sense, never off a sampled point: a wedge
+/// between two curved supports may be thinner than either bends, and the
+/// mean of points of its band then lies outside it.
+fn support_side<T: Decide>(
+    body: &Body<T>,
+    convexity: Convexity,
+    face: FaceKey,
+) -> Result<geom_brep::SurfaceSide, BlendError> {
+    let sense = body
+        .get_face(face)
+        .map(|d| d.sense)
+        .ok_or_else(|| unresolved(EntityId::Face(face), "a band's support"))?;
+    Ok(ball_side(convexity, sense))
+}
+
+/// The side bound of one support in space: its signed distance, negative
+/// on the `side` the band lies on. A plane's is affine, so it is exact
+/// over a cell.
+fn side<T: Decide>(s: &Surface<T>, side: geom_brep::SurfaceSide) -> Option<Bound<T>> {
+    weighted(s, sided(side, T::one()))
+}
+
+/// The side bound of a surface in space on which the point `q` lies: for a
+/// surface that no ball rolls on, whose side only a point says.
 // bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: the reach
 // meter, deciding only the meter's own question
-fn side<T: Decide + Bounds>(s: &Surface<T>, q: Point3<T>) -> Option<Bound<T>> {
-    let fq = surface_distance(s, q)?;
-    let w = -sign(fq);
+fn side_of_point<T: Decide + Bounds>(s: &Surface<T>, q: Point3<T>) -> Option<Bound<T>> {
+    weighted(s, -sign(surface_distance(s, q)?))
+}
+
+/// A surface's signed distance times `w`, `|w| = 1`; `None` where it has no
+/// closed form.
+fn weighted<T: Decide>(s: &Surface<T>, w: T) -> Option<Bound<T>> {
     Some(match s {
         Surface::Plane { frame, .. } => {
             let (origin, normal) = (frame.origin(), frame.axis());
@@ -1241,6 +1512,11 @@ fn side<T: Decide + Bounds>(s: &Surface<T>, q: Point3<T>) -> Option<Bound<T>> {
                 d: (origin - Point3::origin()).dot(n),
             }
         }
+        Surface::EllipticCylinder { .. }
+        | Surface::Spheroid { .. }
+        | Surface::Spindle { .. }
+        | Surface::Nurbs(_)
+        | Surface::Approx(_) => return None,
         _ => Bound::Side { s: s.clone(), w },
     })
 }
@@ -1334,10 +1610,23 @@ struct Station<T: Real> {
 }
 
 impl<T: Real> Station<T> {
-    /// A point inside the band's cross-section: the mean of the edge
-    /// point and the two feet.
+    /// A point on the band's side of its supports: the mean of the edge
+    /// point and the two feet. A fillet's ball may hold it, which the band's
+    /// material is outside of ([`Self::within`]).
     fn inside(&self) -> Point3<T> {
         centroid(&[self.p, self.fa, self.fb])
+    }
+
+    /// A point inside the band's material: half way from the edge point to
+    /// the ball, along the line to its centre, or a chamfer's
+    /// [`Self::inside`].
+    fn within(&self) -> Point3<T> {
+        let Some((c, r)) = self.c else {
+            return self.inside();
+        };
+        let to = c - self.p;
+        let far = to.norm();
+        self.p + to * ((far - r) / (far + far))
     }
 }
 
@@ -1389,15 +1678,15 @@ enum WindowEnd<T: Real> {
 
 /// What a straight link's two ends may be besides a corner patch: the
 /// request's chain ends, the rings it takes, the junctions onto a link
-/// on other supports, the mixed turns, the turns, and the vertices of those
-/// where the bands run on past one another ([`runs_past`]).
+/// on other supports, the mixed turns, the turns, and the walls at those
+/// ([`WallNear`]).
 type LinkEnds<'a, T> = (
     &'a [VertexKey],
     &'a [LoopKey],
     &'a [VertexKey],
     &'a [MixedCut<T>],
     &'a [Turn<T>],
-    &'a [VertexKey],
+    &'a [WallNear<T>],
 );
 
 /// **The reach of one straight link** (module docs): the cross-section
@@ -1411,7 +1700,7 @@ fn straight_reach<T: Decide + Bounds, S: LinkSite>(
     ends_at: [WindowEnd<T>; 2],
     st: &Station<T>,
     corners: &[(VertexKey, Vec<PatchEnd<T>>)],
-    (request, taken, sections, cut, turns, past): LinkEnds<'_, T>,
+    (request, taken, sections, cut, turns, walls): LinkEnds<'_, T>,
     chain: usize,
     band: Band,
 ) -> Result<Stretch<T>, BlendError> {
@@ -1420,15 +1709,14 @@ fn straight_reach<T: Decide + Bounds, S: LinkSite>(
         WindowEnd::Contact { point, .. } => Ok(point),
     };
     let (start, end) = (point(&ends_at[0])?, point(&ends_at[1])?);
-    let tau = UnitVec3::squared(end - start);
-    let q = st.inside();
+    let tau = UnitVec3::along(end - start);
     let mut cross = Vec::new();
     let mut sides = Vec::new();
     let mut exact = true;
     for f in [link.face_a, link.face_b] {
         let s = surface_of(body, f)?;
         exact &= matches!(s, Surface::Plane { .. });
-        if let Some(b) = side(&s, q) {
+        if let Some(b) = side(&s, support_side(body, link.convexity, f)?) {
             cross.push((Role::Side(f), b));
             sides.push(surface_key(body, f)?);
         }
@@ -1475,6 +1763,9 @@ fn straight_reach<T: Decide + Bounds, S: LinkSite>(
             (st.fa - st.p).norm().max((st.fb - st.p).norm())
         }
     };
+    // How far the cross-section runs from the edge: to its farther foot.
+    // Over a curved support that is farther than the ball's centre stands.
+    let run = (st.fa - st.p).norm().max((st.fb - st.p).norm());
     // The window along the spine. The plane of the face each end runs
     // into bounds the band (module docs, a mitre's included), and the
     // window widens by the run of the cross-section along that plane;
@@ -1486,6 +1777,13 @@ fn straight_reach<T: Decide + Bounds, S: LinkSite>(
     let mut skip = Vec::new();
     for (idx, here) in ends_at.iter().enumerate() {
         let pv = point(here)?;
+        // The band runs from every plane it ends in here toward the
+        // edge's other end, which is the side of each it lies on. No
+        // mean of the cross-section will do: a plane that leans over a
+        // short edge has the feet of its middle station behind it. Nor
+        // will that end itself, where a plane crosses the edge's line
+        // past the edge.
+        let away = [end - start, start - end][idx];
         let vertex = match *here {
             WindowEnd::Vertex { v, edge } => Some((v, edge)),
             WindowEnd::Contact { .. } => None,
@@ -1508,7 +1806,7 @@ fn straight_reach<T: Decide + Bounds, S: LinkSite>(
         if let Some((v, _)) = vertex
             && sections.contains(&v)
         {
-            let cap = half_space(pv, tau.get(), q);
+            let cap = half_space(pv, tau.get(), pv + away);
             core.push(cap.clone());
             caps.push((Role::Other, cap));
             for &f in &faces_here {
@@ -1538,7 +1836,7 @@ fn straight_reach<T: Decide + Bounds, S: LinkSite>(
                              the odd edge's definite wedge rules out before the reach is read",
                 });
             };
-            let cap = half_space(c.origin, n, q);
+            let cap = half_space(c.origin, n, c.origin + away);
             core.push(cap.clone());
             caps.push((Role::Other, cap));
             for &f in &faces_here {
@@ -1547,7 +1845,7 @@ fn straight_reach<T: Decide + Bounds, S: LinkSite>(
                 }
             }
             let sc = geom::plane_offset(start, tau.get(), pv) + (c.origin - pv).dot(n) / along;
-            let pad = reach * (n.cross(tau.get()).norm() / along.abs());
+            let pad = run * (n.cross(tau.get()).norm() / along.abs());
             let inner = if idx == 0 { sc + pad } else { sc - pad };
             ends.push((inner, inner, sc - pad, sc + pad));
             continue;
@@ -1566,11 +1864,8 @@ fn straight_reach<T: Decide + Bounds, S: LinkSite>(
             })?),
             None => None,
         };
-        // At a turn onto a band about a circular rim, or where this band
-        // meets one: the material ends at the other band's support, and its
-        // trims cross no farther than the seam's two ends. Where the bands
-        // run on past one another's supports, this window ends at the
-        // edge's own end, and [`past_turn_reach`] takes it from there.
+        // At a turn beside a round rim the window ends at the edge's own end,
+        // and [`turn_reach`] takes it from there.
         if let Some((v, edge)) = vertex
             && let Some(t) = turns
                 .iter()
@@ -1586,17 +1881,12 @@ fn straight_reach<T: Decide + Bounds, S: LinkSite>(
                 .find(|f| *f != other)
                 .ok_or_else(|| disagrees(at, "a turn's two other faces"))?;
             skip.push(wall);
+            if let Some(near) = walls.iter().find(|w| w.at == (v, wall)) {
+                caps.push((Role::Other, near.bound.clone()));
+            }
             let station = |x: Point3<T>| geom::plane_offset(start, tau.get(), x);
             let sv = station(pv);
-            if past.contains(&v) {
-                ends.push((sv, sv, sv, sv));
-                continue;
-            }
-            if let Some(b) = side(&surface_of(body, wall)?, q) {
-                caps.push((Role::Other, b));
-            }
-            let sx = station(t.meet.crossing);
-            ends.push((sv, sv, sv.min(sx), sv.max(sx)));
+            ends.push((sv, sv, sv, sv));
             continue;
         }
         let mut pad = T::zero();
@@ -1605,7 +1895,7 @@ fn straight_reach<T: Decide + Bounds, S: LinkSite>(
                 continue;
             }
             let n = normal_at(body, f, pv)?;
-            let cap = half_space(pv, n, q);
+            let cap = half_space(pv, n, pv + away);
             core.push(cap.clone());
             if patch.is_none() {
                 // Predicate 6 read the end's three normals independent
@@ -1629,8 +1919,50 @@ fn straight_reach<T: Decide + Bounds, S: LinkSite>(
                                  battery refuses (END_FACE_CURVED) before the reach is read",
                     });
                 }
+                // The face that a turn's two edges share lies under the other
+                // wall where the band takes, and over it where it fills. At a
+                // corner that points in, this edge leaves the vertex on that
+                // wall's other side, whose plane then bounds nothing of the
+                // band: it ends at the edge's own end, and what it takes past
+                // that is [`turn_reach`]'s. So it is read unless the edge
+                // certainly leaves on the face's side.
+                let leaves = (if idx == 0 { end - start } else { start - end }).dot(n);
+                let past = match link.convexity {
+                    Convexity::Convex => leaves,
+                    Convexity::Concave => -leaves,
+                };
+                if vertex.is_some_and(|(v, _)| turns.iter().any(|t| t.vertex == v))
+                    && certified_hi(past) >= 0.0
+                {
+                    skip.push(f);
+                    continue;
+                }
                 caps.push((Role::Other, cap));
-                pad = pad.max(reach * (n.cross(tau.get()).norm() / along));
+                // At a mitre that points out the band ends where the other's
+                // begins, in the mitre's plane: the two sections are alike
+                // and cross in that plane alone, so on its own side each band
+                // is the deeper of the two, and holds whatever the other
+                // takes there. It ends square to its edge at the
+                // edge's end: what stands past that stands over the other
+                // edge. Past both ends stands only what a third edge that
+                // leans brings there, between the vertex and the bands' foot
+                // on it. At an overrun, or a cut-off, the band runs on in the
+                // plane that ends it, as far as its cross-section goes there.
+                let turn = turns
+                    .iter()
+                    .find(|t| vertex.is_some_and(|(v, _)| t.vertex == v))
+                    .filter(|t| !cut.iter().any(|c| c.vertex == t.vertex));
+                let past_end = match turn {
+                    Some(t) if t.overrun().is_none() && points_out(body, t, link.convexity)? => {
+                        let across = (t.meet.crossing - pv).cross(t.foot - pv);
+                        let on = if idx == 0 { end } else { start };
+                        caps.push((Role::Other, half_space(pv, across, on)));
+                        let out = if idx == 0 { -tau.get() } else { tau.get() };
+                        (t.foot - pv).dot(out).max(T::zero())
+                    }
+                    _ => run * (n.cross(tau.get()).norm() / along),
+                };
+                pad = pad.max(past_end);
             }
             skip.push(f);
         }
@@ -1678,8 +2010,11 @@ fn straight_reach<T: Decide + Bounds, S: LinkSite>(
     };
     let w_lo = ends[0].2.min(ends[1].2);
     let w_hi = ends[0].3.max(ends[1].3);
-    let core_window = window(ends[0].0.min(ends[1].0), ends[0].1.max(ends[1].1));
-    core.extend(core_window.iter().map(|(_, b)| b.clone()));
+    // Each end at its own station: at a corner patch the core stops where
+    // the patch's material may start, however far the other end's plane
+    // leans past it.
+    let within = window(ends[0].0, ends[1].1);
+    core.extend(within.iter().map(|(_, b)| b.clone()));
     // The core opens with the cross-section's bounds, in `cross`'s order.
     let mut strips = Vec::new();
     let pairs = [(link.face_a, st.fa), (link.face_b, st.fb)];
@@ -1715,12 +2050,12 @@ fn straight_reach<T: Decide + Bounds, S: LinkSite>(
         });
     }
     let mut bounds = cross;
-    bounds.extend(caps);
+    bounds.extend(caps.iter().cloned());
     bounds.extend(window(w_lo, w_hi));
-    // Per support, the strip over the edge's own extent: past an end
-    // the face may go on (beyond a reflex end) where no band replaces
-    // it. The slab of twice the boxes' pad past each end takes no more
-    // of the face than a sliver below the meter's reach, and holds a
+    // Per support, the strip as far as the band runs: past the plane it
+    // ends in, or the station where a patch takes over, the face may go
+    // on (across a slot) where no band replaces it. The slab of twice the
+    // boxes' pad past each end takes no more of the face than a sliver below the meter's reach, and holds a
     // cell straddling an end only where the edge runs along an axis.
     // Across the edge's line the face may come back (a peninsula of
     // its own cycle) where no band replaces it either: where `screened`
@@ -1734,7 +2069,6 @@ fn straight_reach<T: Decide + Bounds, S: LinkSite>(
         let slab = FaceBoxes::pad_width(band)
             .times(geom_core::lit!(2.0))
             .at::<T>();
-        let (lo, hi) = (ends[0].0.min(ends[1].0), ends[0].0.max(ends[1].0));
         let tube = Bound::Tube {
             axis: geom::Line {
                 origin: st.p,
@@ -1743,9 +2077,19 @@ fn straight_reach<T: Decide + Bounds, S: LinkSite>(
             r: chord,
             inside: true,
         };
-        let mut b: Vec<Bound<T>> = window(lo - slab, hi + slab)
-            .into_iter()
-            .map(|(_, b)| b)
+        let mut b: Vec<Bound<T>> = caps
+            .iter()
+            .chain(&within)
+            // The one end that is no plane is a round wall near a corner that
+            // points out ([`walls_near`]). It bounds the face there too, so
+            // no part of the face lies past it, inside the window.
+            .filter_map(|(_, end)| match end {
+                Bound::Affine { n, d } => Some(Bound::Affine {
+                    n: *n,
+                    d: *d + slab,
+                }),
+                _ => None,
+            })
             .collect();
         b.push(tube.clone());
         let n = geom::Line {
@@ -1811,14 +2155,14 @@ fn straight_reach<T: Decide + Bounds, S: LinkSite>(
 /// or over its arc's own window, whose ends at the vertices of `cut` are
 /// the plane faces its band is cut off at.
 #[derive(Clone, Copy)]
-struct ArcWindow<'a> {
+struct ArcWindow<'a, T: Real> {
     windowed: bool,
     cut: &'a [VertexKey],
-    /// The vertices of `cut` where it turns onto another band.
-    turns: &'a [VertexKey],
-    /// Those of `turns` where the two run on past one another
-    /// ([`runs_past`]).
-    past: &'a [VertexKey],
+    /// The vertices of `cut` where it turns onto another band, and is cut
+    /// off at no face.
+    corners: &'a [VertexKey],
+    /// The walls at the corners that point out ([`WallNear`]).
+    walls: &'a [WallNear<T>],
 }
 
 /// The face a circular link's band runs into at an end, and its side where
@@ -1826,15 +2170,17 @@ struct ArcWindow<'a> {
 type ArcCap<T> = (FaceKey, Option<Bound<T>>);
 
 /// **The face a circular link's band runs into** at the vertex `v` of
-/// `cut`, on the side of `mid`: the plane it is cut off at, or at a turn the
-/// other band's support, which bounds nothing where the two run on past one
-/// another. `None` where the band ends at no such face.
+/// `cut`: the plane it is cut off at, with its side of `mid`, or the other
+/// wall of a corner where it meets other bands, which bounds it near the
+/// vertex of a corner that points out ([`WallNear`]) and nowhere else: that
+/// wall's carrier runs on past the wall, and part of the arc may lie on
+/// either side of it. `None` where the band ends at no such face.
 // bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: the reach
 // meter, deciding only the meter's own question
 fn arc_cap<T: Decide + Bounds>(
     body: &Body<T>,
     link: &Link<T>,
-    arc: ArcWindow<'_>,
+    arc: ArcWindow<'_, T>,
     v: VertexKey,
     mid: Point3<T>,
 ) -> Result<Option<ArcCap<T>>, BlendError> {
@@ -1846,11 +2192,9 @@ fn arc_cap<T: Decide + Bounds>(
         .find(|&f| f != link.face_a && f != link.face_b)
         .ok_or_else(|| disagrees(EntityId::Vertex(v), "a cut-off's end face"))?;
     let surface = surface_of(body, cap)?;
-    // The other band's support, which bounds the material on its own side
-    // where the bands do not run on past it.
-    if arc.turns.contains(&v) {
-        let ends = !arc.past.contains(&v);
-        return Ok(Some((cap, side(&surface, mid).filter(|_| ends))));
+    if arc.corners.contains(&v) {
+        let near = arc.walls.iter().find(|w| w.at == (v, cap));
+        return Ok(Some((cap, near.map(|w| w.bound.clone()))));
     }
     let Surface::Plane { frame, .. } = surface else {
         return Err(BlendError::SurgeryInvariant {
@@ -1879,19 +2223,24 @@ fn circular_reach<T: Decide + Bounds>(
     body: &Body<T>,
     link: &Link<T>,
     st: &Station<T>,
-    (request, arc): (&[VertexKey], ArcWindow<'_>),
+    (request, arc): (&[VertexKey], ArcWindow<'_, T>),
     chain: usize,
     band: Band,
 ) -> Result<Vec<Stretch<T>>, BlendError> {
     // The band's axis, the circle its cross-section revolves about (a
-    // torus's spine, through the ball's centre, or a frustum's rim,
+    // torus's spine, through the ball's centre, or a chamfer's rim,
     // through P), and how far the cross-section reaches from that circle.
     // The arm says which band it is; a torus with no spine point is a
-    // station that disagrees with its own arm.
-    let axis_line = link.blend.surface.axis_line().ok_or_else(|| {
+    // station that disagrees with its own arm. A plane band's frame stands
+    // on the axis, square to it.
+    let axis_line = match &link.blend.surface {
+        Surface::Plane { frame } => Some(frame.axis_line()),
+        about => about.axis_line(),
+    }
+    .ok_or_else(|| {
         disagrees(
             EntityId::Edge(link.edge()),
-            "a circular link's band is not a surface of revolution",
+            "a circular link's band has no axis",
         )
     })?;
     let axis = axis_line.dir;
@@ -1933,20 +2282,65 @@ fn circular_reach<T: Decide + Bounds>(
         slack,
     };
     let mut bounds = Vec::new();
-    // The supports, read about the band's axis.
-    let (qr, qz) = sheet(st.inside());
+    // The supports, read about the band's axis. Why each holds the whole
+    // band is in "Why no bound cuts the band" above.
+    let ps = sheet(st.p);
     let mut exact = link.start() == link.end();
     let mut sides = Vec::new();
-    for f in [link.face_a, link.face_b] {
+    // The feet on the circles the band lies outside of, each with the
+    // other foot: a chamfer's chords, below.
+    let mut chords = Vec::new();
+    for (f, foot, other) in [(link.face_a, st.fa, st.fb), (link.face_b, st.fb, st.fa)] {
         let s = surface_of(body, f)?;
         exact &= matches!(s, Surface::Plane { .. } | Surface::Cylinder { .. });
-        if let Some((g, slack)) = sheet_fn(&s, meridian, (lo, hi)) {
-            let at = g.at(qr, qz);
-            bounds.push((Role::Side(f), in_sheet(g.scaled(-sign(at)), slack)));
+        let Some((g, slack)) = sheet_fn(&s, meridian, (lo, hi)) else {
+            continue;
+        };
+        let on = support_side(body, link.convexity, f)?;
+        let mut bound = g.scaled(sided(on, T::one()));
+        let (foot, other) = (sheet(foot), sheet(other));
+        let outer = on == geom_brep::SurfaceSide::Outer;
+        if outer && matches!(bound, SheetFn::Circle { .. }) {
+            chords.push((foot, other));
+        }
+        // Whether a face on the support's surface lies on the bound's zero
+        // set, so that it is not metered.
+        let mut on_zero = true;
+        let past = ball.is_none() && certified_hi(bound.at(other.0, other.1)) >= 0.0;
+        match bound {
+            // Side of a circle the band leaves behind the edge.
+            SheetFn::Circle { p, q, r, .. } if past && !outer => {
+                // The circle's tangent at the edge, toward the foot.
+                let (dr, dz) = (q - ps.1, ps.0 - p);
+                let ahead = sign(dr * (foot.0 - ps.0) + dz * (foot.1 - ps.1));
+                bound = if certified_lo(ahead.abs()) > 0.0 {
+                    Ahead::Circle { p, q, r }.or_behind(ps, (dr * ahead, dz * ahead))
+                } else {
+                    bound.scaled(T::zero())
+                };
+                on_zero = false;
+            }
+            // Side of a cone: of the edge's own nappe, whose trace is a
+            // line. The other nappe is no part of the support, and where
+            // the band is outside the cone it may stand in the band.
+            SheetFn::Cone { q, cos, sin, .. } => {
+                let nappe = sign(ps.1 - q);
+                bound = SheetFn::Line {
+                    alpha: cos,
+                    beta: -sin * nappe,
+                    gamma: q * sin * nappe,
+                }
+                .scaled(sided(on, nappe.abs()));
+                let level = sheet(center).1;
+                on_zero = !outer || certified_lo((level - q) * nappe - reach) > 0.0;
+            }
+            _ => {}
+        }
+        if on_zero {
             sides.push(surface_key(body, f)?);
         }
+        bounds.push((Role::Side(f), in_sheet(bound, slack)));
     }
-    let ps = sheet(st.p);
     match ball {
         // A torus band: its spine circle through the ball's centre `c`, of
         // the ball's radius.
@@ -1984,19 +2378,32 @@ fn circular_reach<T: Decide + Bounds>(
                 bounds.push((role, in_sheet(circle, T::zero())));
             }
         }
-        // A frustum's cross-section is the triangle of the rim and its two
-        // feet: the supports above, and the generator's line on P's side.
+        // A chamfer's cross-section lies between the supports above and the
+        // generator, on P's side of it. A support that curves away from
+        // the band (its ball side outside a circle) bulges into the
+        // triangle of the rim and the two feet and turns off past its
+        // foot, so ahead of the edge the chord from the rim to the foot
+        // bounds the cross-section too.
         None => {
             let (pa, pb) = (sheet(st.fa), sheet(st.fb));
-            let (dr, dz) = (pb.0 - pa.0, pb.1 - pa.1);
-            let len = (dr.powi(2) + dz.powi(2)).sqrt();
-            let line = SheetFn::Line {
-                alpha: -dz / len,
-                beta: dr / len,
-                gamma: (dz * pa.0 - dr * pa.1) / len,
+            // The line through `p` and `q`, negative on the side of `on`.
+            let half = |p: (T, T), q: (T, T), on: (T, T)| {
+                let (dr, dz) = (q.0 - p.0, q.1 - p.1);
+                let len = (dr.powi(2) + dz.powi(2)).sqrt();
+                let (alpha, beta) = (-dz / len, dr / len);
+                let gamma = (dz * p.0 - dr * p.1) / len;
+                let w = -sign(alpha * on.0 + beta * on.1 + gamma);
+                (alpha * w, beta * w, gamma * w)
             };
-            let at = line.at(ps.0, ps.1);
-            bounds.push((Role::Band, in_sheet(line.scaled(-sign(at)), T::zero())));
+            let (alpha, beta, gamma) = half(pa, pb, ps);
+            let strip = SheetFn::Line { alpha, beta, gamma };
+            bounds.push((Role::Band, in_sheet(strip, T::zero())));
+            for (foot, other) in chords {
+                let (alpha, beta, gamma) = half(ps, foot, other);
+                let toward = (foot.0 - ps.0, foot.1 - ps.1);
+                let cut = Ahead::Line { alpha, beta, gamma }.or_behind(ps, toward);
+                bounds.push((Role::Other, in_sheet(cut, T::zero())));
+            }
         }
     }
     // A windowed arc is taken over its own window: one wedge per piece of
@@ -2021,11 +2428,9 @@ fn circular_reach<T: Decide + Bounds>(
                         Some(v) => arc_cap(body, link, arc, v, piece.mid)?,
                         None => None,
                     };
-                    // The wall it turns onto bounds nothing round the far
-                    // side of the circle, so the arc's own end is kept
-                    // beside it: ahead of that the band's material is the
-                    // other band's, or past the turn (`past_turn_reach`).
-                    if cap.is_none() || end.is_some_and(|v| arc.turns.contains(&v)) {
+                    // Where it meets other bands it ends at its own end, and
+                    // what they take past that is [`turn_reach`]'s.
+                    if cap.is_none() || end.is_some_and(|v| arc.corners.contains(&v)) {
                         wedge.push(half_space(o, into, piece.mid));
                     }
                     if let Some((face, bound)) = cap {
@@ -2069,9 +2474,8 @@ fn circular_reach<T: Decide + Bounds>(
         }
         // Over line traces (a plane, a cylinder) a whole closed rim's
         // bounds are its band's own cross-section revolved, and
-        // `at_strict` takes the slack the other way; a cone is read on
-        // both nappes and a sphere's or a torus's trace is a circle, so
-        // those stay bounds.
+        // `at_strict` takes the slack the other way; over a cone's, a
+        // sphere's or a torus's they are read as bounds alone.
         stretches.push(Stretch {
             core: if exact {
                 bounds.iter().map(|(_, b)| b.clone()).collect()
@@ -2097,84 +2501,187 @@ fn circular_reach<T: Decide + Bounds>(
     Ok(stretches)
 }
 
-/// **Whether a turn's bands run on past the other's support** (`links`, the
-/// two that end there): the trims' crossing lies past the walls where a
-/// point of the third edge's faces between it and the vertex lies on neither
-/// band's side. An answer that is not certain is that they do, which a reach
-/// over-covers.
+/// **Whether a turn's corner certainly points out**: each of its edges
+/// leaves the vertex on the face's own side of the other's wall, under it
+/// where the bands take and over it where they fill.
 // bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: the reach
 // meter, deciding only the meter's own question
-fn runs_past<T: Decide + Bounds>(
+fn points_out<T: Decide + Bounds>(
+    body: &Body<T>,
+    turn: &Turn<T>,
+    convexity: Convexity,
+) -> Result<bool, BlendError> {
+    let pv = point_of(body, turn.vertex)?;
+    let [a, b] = turn.meet.trihedron.others;
+    let mut out = true;
+    for (d, wall) in turn.meet.out.into_iter().zip([b, a]) {
+        let ahead = d.dot(normal_at(body, wall, pv)?);
+        out &= certified_lo(match convexity {
+            Convexity::Convex => -ahead,
+            Convexity::Concave => ahead,
+        }) > 0.0;
+    }
+    Ok(out)
+}
+
+/// **A wall of a corner beside a round rim, where it bounds the other edge's
+/// band**: near the vertex of a corner that points out.
+struct WallNear<T: Real> {
+    at: (VertexKey, FaceKey),
+    bound: Bound<T>,
+}
+
+/// The two walls of `turn`, a corner that points out ([`points_out`]) with a
+/// round rim, each as it bounds the other edge's band.
+///
+/// **How near.** Within the least of the two edges' far ends and of the point
+/// where their carriers cross again, each edge runs from the vertex out of
+/// the ball and neither carrier meets the other but at the vertex. So what
+/// lies over one edge there and is joined to it is on the face's side of the
+/// other's carrier. Farther off a carrier says nothing.
+// bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: the reach
+// meter, deciding only the meter's own question
+fn walls_near<T: Decide + Bounds>(
     body: &Body<T>,
     turn: &Turn<T>,
     links: [&Link<T>; 2],
-) -> Result<bool, BlendError> {
-    let shared = turn.meet.trihedron.shared;
-    let mut past = false;
-    for (near, other) in [(links[0], links[1]), (links[1], links[0])] {
-        let (carrier, t0, t1) = carrier_of(body, near.edge())?;
-        let st = station(near, carrier.eval(geom::mid_param(t0, t1)))?;
-        let wall = surface_of(body, other.across(shared))?;
-        let ahead = side(&wall, st.inside()).map(|b| b.at(turn.meet.crossing));
-        past |= ahead.is_none_or(|g| certified_hi(g) >= 0.0);
+) -> Result<Vec<WallNear<T>>, BlendError> {
+    let Some(seam) = turn.meet.seam else {
+        return Ok(Vec::new());
+    };
+    let pv = point_of(body, turn.vertex)?;
+    let mut r = (point_of(body, links[0].far_end(turn.vertex))? - pv)
+        .norm()
+        .min((point_of(body, links[1].far_end(turn.vertex))? - pv).norm());
+    if let Some(again) = seam.crosses_again() {
+        r = r.min((again - pv).norm());
     }
-    Ok(past)
+    let mut walls = Vec::with_capacity(2);
+    for wall in turn.meet.trihedron.others {
+        let surface = surface_of(body, wall)?;
+        // A point on the face's side: a quarter of the way in, which on a
+        // round wall is short of its axis, `r` being a chord of it at most.
+        let n = normal_at(body, wall, pv)?.normalize() * (r / T::from_f64(4.0));
+        let inside = match links[0].convexity {
+            Convexity::Convex => pv - n,
+            Convexity::Concave => pv + n,
+        };
+        let Some(off) = surface_distance(&surface, inside) else {
+            continue;
+        };
+        let bound = Bound::SideNear {
+            s: surface,
+            w: -sign(off),
+            o: pv,
+            r,
+        };
+        walls.push(WallNear {
+            at: (turn.vertex, wall),
+            bound,
+        });
+    }
+    Ok(walls)
 }
 
-/// **What two bands take past the vertex of a turn between a band about a
-/// circular rim and another** where they run on past one another's supports
-/// ([`runs_past`]): each goes on past its own end to the seam. One reach per
-/// band, the same region for both: under the shared face, no deeper than the
-/// bands end, short of both trims and outside both bands.
+/// **What two bands take beside the vertex of a turn past both their ends**:
+/// the one region that, with each band's reach over its own edge, holds all
+/// that goes there. It lies past the end of either edge, under the shared
+/// face, short of both bands' trims and outside both bands, no farther from
+/// the vertex than their seam goes. A corner that points out has none
+/// ([`points_out`]): the solid beside its vertex stands over one edge or the
+/// other.
 ///
-/// Each point of it in the solid goes, since on its own side of the seam it
-/// lies between a band and its rim. And it is all that goes past the two
-/// links' own ends: at one depth a band's points there stand off its rim by
-/// at most one offset, on curves that leave the vertex behind all the way to
-/// the seam, so none is farther from the vertex than the seam goes
-/// ([`Seam::past`](super::seam::Seam::past)).
+/// **Nothing else goes.** Seen from the shared face at one depth, each band
+/// has moved its side of the face in, and a point goes where it lies short of
+/// either side so moved, up to where the two cross. Each link's own reach
+/// holds the points that stand over its own edge. One that stands over
+/// neither edge lies past both ends, which only a corner that points in has:
+/// there it goes where it lies short of both, so it is in this region but for
+/// its distance. And on the curve that lies one offset off a side, the
+/// distance from the vertex grows from that side's end all the way to the
+/// seam, so none is farther than the seam goes
+/// ([`Seam::past`](super::seam::Seam::past)); between two planes the seam is
+/// the mitre, and lies in the triangle of the vertex and its two ends.
+///
+/// This takes the two walls to lean alike off the shared face. Where they do
+/// not, solid can stand over one edge's run, outside that edge's wall and past
+/// the other's end, in neither band's reach nor in this region. No such
+/// corner that points in is built today: the battery refuses its feet or its
+/// lean before the reach is read. Whoever lifts that has to state this third
+/// place.
+///
+/// **It is the same for bands that fill**, with air for solid: a corner of the
+/// shared face that points in for them is a boss's own that points out, and
+/// what the two add past both its walls lies past both ends, in this region.
+///
+/// **And all of it goes**, where it is solid: a point short of both sides is
+/// short of the one on whose side of the seam it lies. No bound is a wall's
+/// carrier: a wall ends where its edge does, and its carrier runs on, past
+/// the vertex and past its own far end, with the solid on either side.
 // bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: the reach
 // meter, deciding only the meter's own question
-fn past_turn_reach<T: Decide + Bounds>(
+fn turn_reach<T: Decide + Bounds>(
     body: &Body<T>,
     turn: &Turn<T>,
     [(ca, a), (cb, b)]: [(usize, &Link<T>); 2],
 ) -> Result<Vec<Stretch<T>>, BlendError> {
-    let Some(seam) = turn.meet.seam else {
-        return Ok(Vec::new());
-    };
     let (shared, others) = (turn.meet.trihedron.shared, turn.meet.trihedron.others);
     let pv = point_of(body, turn.vertex)?;
-    let deep = seam.ends[0].depth.max(seam.ends[1].depth);
-    let radius = (seam.past().powi(2) + deep.powi(2)).sqrt();
     let shared_surface = surface_of(body, shared)?;
-    let mut kept = vec![
-        (Role::Other, Bound::InsideBall { o: pv, r: radius }),
-        (Role::Other, half_space(turn.foot, seam.down, pv)),
-    ];
-    for l in [a, b] {
-        kept.extend(side(&l.blend.surface, pv).map(|b| (Role::Band, b)));
-    }
     // Short of both trims: past its trim, a band's surface comes round on the
     // material's other side.
-    let down = UnitVec3::squared(seam.down);
-    for rim in seam.rims {
-        let short = match rim {
-            SeamRim::Line { origin, out, .. } => half_space(origin, out, pv),
-            SeamRim::Circle {
-                center,
-                radius,
-                out,
-            } => Bound::Tube {
-                axis: geom::Line {
-                    origin: center,
-                    dir: down,
-                },
-                r: radius,
-                inside: certified_hi(out) < 0.0,
-            },
-        };
-        kept.push((Role::Other, short));
+    let mut short = Vec::new();
+    let radius = match turn.meet.seam {
+        Some(seam) => {
+            let down = UnitVec3::along(seam.down);
+            for rim in seam.rims {
+                short.push(match rim {
+                    SeamRim::Line { origin, out, .. } => half_space(origin, out, pv),
+                    SeamRim::Circle {
+                        center,
+                        radius,
+                        out,
+                    } => Bound::Tube {
+                        axis: geom::Line {
+                            origin: center,
+                            dir: down,
+                        },
+                        r: radius,
+                        inside: certified_hi(out) < 0.0,
+                    },
+                });
+            }
+            // No deeper than the bands go: under them a ball's surface comes
+            // round again.
+            short.push(half_space(turn.foot, seam.down, pv));
+            let deep = seam.ends[0].depth.max(seam.ends[1].depth);
+            (seam.past().powi(2) + deep.powi(2)).sqrt()
+        }
+        None => {
+            for l in [a, b] {
+                let st = station(l, pv)?;
+                if let Some((c, _)) = st.c {
+                    for f in [st.fa, st.fb] {
+                        let w = geom::Line::chord(c, f).0.offset(pv);
+                        short.push(half_space(c, w, pv));
+                    }
+                }
+            }
+            let mut ends = vec![turn.meet.crossing, turn.foot];
+            ends.extend(turn.overrun().map(|o| o.end));
+            let far = ends.into_iter().map(|p| (p - pv).norm());
+            far.fold(T::zero(), T::max)
+        }
+    };
+    let mut kept = vec![(Role::Other, Bound::InsideBall { o: pv, r: radius })];
+    kept.extend(short.into_iter().map(|b| (Role::Other, b)));
+    kept.extend(turn.meet.out.map(|n| {
+        let n = n.normalize();
+        let d = (pv - Point3::origin()).dot(n);
+        (Role::Other, Bound::Affine { n, d })
+    }));
+    for l in [a, b] {
+        kept.extend(side_of_point(&l.blend.surface, pv).map(|b| (Role::Band, b)));
     }
     let mut chains = vec![ca, cb];
     chains.sort_unstable();
@@ -2183,7 +2690,7 @@ fn past_turn_reach<T: Decide + Bounds>(
     let mut skip = vec![shared, others[0], others[1]];
     skip.sort_unstable();
     let mut bounds = kept.clone();
-    bounds.extend(side(&shared_surface, turn.foot).map(|b| (Role::Side(shared), b)));
+    bounds.extend(side_of_point(&shared_surface, turn.foot).map(|b| (Role::Side(shared), b)));
     let kept: Vec<Bound<T>> = kept.into_iter().map(|(_, b)| b).collect();
     Ok([(ca, a), (cb, b)]
         .into_iter()
@@ -2219,8 +2726,7 @@ fn past_turn_reach<T: Decide + Bounds>(
 // axis point nearest the origin, so coaxial bands share one sheet frame. Either sign is a valid
 // frame, the construction is the same on both, and nothing decided reads which was taken
 fn canonical_axis<T: Bounds>(axis: geom::Line<T>) -> geom::Line<T> {
-    let geom::Line { origin: p, dir } = axis;
-    let a = UnitVec3::squared(dir.get());
+    let geom::Line { origin: p, dir: a } = axis;
     let k = [a.get().x, a.get().y, a.get().z]
         .into_iter()
         .max_by(|x, y| certified_lo(*x).abs().total_cmp(&certified_lo(*y).abs()))
@@ -2366,16 +2872,15 @@ fn corner_reach<T: Decide + Bounds>(
     }
     let mut bounds = Vec::new();
     let mut confine = None;
-    let (q, anchors, surface) = match kind {
+    let (anchors, surface) = match kind {
         BlendKind::Fillet => {
             let ball = corner_ball([pv; 3], normals, ball, links[0].convexity, band)
                 .map_err(corner_missed(v))?;
             let c = ball.center;
             bounds.push((Role::Band, Bound::OutsideBall { o: c, r: size }));
-            // Every extreme point of the corner's material — the vertex,
-            // the feet, where each edge meets its band's end plane — lies
-            // within the centre's distance from the vertex, and on the
-            // vertex's side of the plane through the centre normal to it.
+            // The corner's material lies within the centre's distance from
+            // the vertex, and on the vertex's side of the plane through the
+            // centre normal to it (module docs).
             bounds.push((
                 Role::Other,
                 Bound::InsideBall {
@@ -2403,7 +2908,7 @@ fn corner_reach<T: Decide + Bounds>(
                 frame: ball.frame,
                 radius: super::arms::ball_radius(ball.radius, EntityId::Vertex(v), band)?,
             };
-            (pv + (c - pv) * T::from_f64(0.25), vec![c], sphere)
+            (vec![c], sphere)
         }
         BlendKind::Chamfer => {
             // Each support's foot: where the two trimlines on it cross.
@@ -2447,15 +2952,12 @@ fn corner_reach<T: Decide + Bounds>(
                     })
                     .collect::<Vec<_>>(),
             );
-            (
-                centroid(&[pv, feet[0], feet[1], feet[2]]),
-                vec![pv, feet[0], feet[1], feet[2]],
-                patch,
-            )
+            (vec![pv, feet[0], feet[1], feet[2]], patch)
         }
     };
     for (f, s) in faces.iter().zip(&surfaces) {
-        bounds.extend(side(s, q).map(|b| (Role::Side(*f), b)));
+        let on = support_side(body, links[0].convexity, *f)?;
+        bounds.extend(side(s, on).map(|b| (Role::Side(*f), b)));
     }
     let kept: Vec<Bound<T>> = bounds
         .iter()
@@ -3902,29 +4404,187 @@ fn section_vertices<T: Real, B>(
     Ok(sections)
 }
 
-/// **Meter every chain's reach against every face of the body it does
-/// not exclude** (module docs), before any mutation, completing the
-/// request's three-way verdict `unclear` (the end-face meter's readings
-/// so far).
-///
-/// # Errors
-///
-/// [`BlendError::FaceClearance`] for a face crossing a reach, or not
-/// certified clear of one; [`BlendError::ReachSpent`] where a reading that
-/// may have certified it ran out of work; [`BlendError::WhollyInside`] when
-/// every face and cycle read not clear lies wholly inside ([`Unclear`]);
-/// [`BlendError::Escalated`] for an in-band margin;
-/// [`BlendError::BodyNotIntact`] for a body the meter cannot read.
+/// **What the material a concave band adds does to another piece of the
+/// body**, where it is not certified clear of it: the band, by where its
+/// supports meet, and a face of the other piece. There is one for each pair
+/// of pieces ([`Neighbours`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Neighbour {
+    pub(crate) band: Meet,
+    /// The other solid.
+    pub(crate) solid: SolidKey,
+    /// A face of it as the request finds it: one that reaches into the band's
+    /// material, or any where that solid holds the material whole.
+    pub(crate) face: FaceKey,
+    /// Whether the two materials certainly overlap; otherwise whether they do
+    /// was not decided.
+    pub(crate) overlaps: bool,
+}
+
+/// **The pieces a request leaves the body in**: its solids, those that a band
+/// on both fuses being one, named by one of them.
+struct Pieces {
+    fused: BTreeMap<SolidKey, SolidKey>,
+    /// Per chain, a contact's among them, the solid and face of a support.
+    supports: Vec<(SolidKey, FaceKey)>,
+}
+
+impl Pieces {
+    /// The pieces that `chains` and `contacts` leave.
+    fn left_by<T: Real>(
+        body: &Body<T>,
+        (chains, contacts): (&[Chain<T>], &[[ContactLink<T>; 2]]),
+    ) -> Self {
+        let faces = |ci: usize| match chains.get(ci) {
+            Some(chain) => [chain.first().face_a, chain.first().face_b],
+            None => {
+                let link = &contacts[ci - chains.len()][0];
+                [link.face_a, link.face_b]
+            }
+        };
+        let mut all = Self {
+            fused: BTreeMap::new(),
+            supports: Vec::new(),
+        };
+        for ci in 0..chains.len() + contacts.len() {
+            let [a, b] = faces(ci).map(|face| {
+                let solid = body
+                    .solid_of_face(face)
+                    .unwrap_or_else(|| unreachable!("{face:?}, a band's support, is a live face"));
+                (solid, face)
+            });
+            let (into, from) = (all.of(a.0), all.of(b.0));
+            for (_, piece) in all.fused.iter_mut().filter(|(_, piece)| **piece == from) {
+                *piece = into;
+            }
+            all.fused.insert(from, into);
+            all.supports.push(a);
+        }
+        all
+    }
+
+    /// The piece `solid` is of.
+    fn of(&self, solid: SolidKey) -> SolidKey {
+        self.fused.get(&solid).copied().unwrap_or(solid)
+    }
+
+    /// The piece that chain `ci` blends.
+    fn own(&self, ci: usize) -> SolidKey {
+        self.of(self.supports[ci].0)
+    }
+
+    /// A support of chain `ci`, and the solid it is of.
+    fn support(&self, ci: usize) -> (SolidKey, FaceKey) {
+        self.supports[ci]
+    }
+}
+
+/// A request's reaches, and the pieces they are on.
+struct AmongPieces<'a, T: Real> {
+    pieces: &'a Pieces,
+    reaches: &'a [Stretch<T>],
+}
+
+impl<T: Real> Clone for AmongPieces<'_, T> {
+    fn clone(&self) -> Self {
+        *self
+    }
+}
+
+impl<T: Real> Copy for AmongPieces<'_, T> {}
+
+// sole-bounds: selection — `leaves` reads the certified ends of two boxes, which say whether they may
+// meet; one that may costs a certain overlap its certainty, never the other way
+impl<T: Bounds> AmongPieces<'_, T> {
+    /// **Whether the request leaves what `solid` has in the box `at` as it
+    /// is**: a band changes its own piece within its reach alone, so nothing
+    /// that no reach on that piece comes to is changed, whichever of the
+    /// piece's faces and features it is of.
+    fn leaves(&self, solid: SolidKey, (lo, hi): &Corners) -> bool {
+        let piece = self.pieces.of(solid);
+        let on_it = |r: &&Stretch<T>| self.pieces.own(r.chain) == piece;
+        !self.reaches.iter().filter(on_it).any(|r| {
+            let (rlo, rhi) = (r.lo.to_array(), r.hi.to_array());
+            (0..3).all(|k| !(hi[k] < certified_lo(rlo[k]) || certified_hi(rhi[k]) < lo[k]))
+        })
+    }
+}
+
+/// Each [`Neighbour`] found, by the band's piece and the other one.
+#[derive(Default)]
+struct Neighbours(BTreeMap<(SolidKey, SolidKey), Neighbour>);
+
+impl Neighbours {
+    /// Whether one is held of chain `ci`'s piece and `solid`'s.
+    fn hold(&self, pieces: &Pieces, ci: usize, solid: SolidKey) -> bool {
+        self.0.contains_key(&(pieces.own(ci), pieces.of(solid)))
+    }
+
+    /// `more`, of a band of chain `ci`, kept: one for each pair of pieces, an
+    /// overlap in place of a reading that was not decided.
+    fn note(&mut self, pieces: &Pieces, ci: usize, more: Neighbour) {
+        let held = self
+            .0
+            .entry((pieces.own(ci), pieces.of(more.solid)))
+            .or_insert(more);
+        if more.overlaps && !held.overlaps {
+            *held = more;
+        }
+    }
+}
+
+/// A chain, its band by where its supports meet, and a point of what it adds
+/// ([`added_points`]).
+type AddedPoint<T> = (usize, Meet, Point3<T>);
+
+/// **A point of the material each concave band adds**, by its chain: one
+/// inside the section at the middle of its first link ([`Station::within`]). No face of a piece
+/// that holds a band's material whole meets the band, so no reading of faces
+/// finds it. A face is passed over where its box meets no reach's, so the
+/// reaches' boxes have to hold all that a band adds. Then no face of the piece
+/// that is read clear or passed over has a point of the material, and where
+/// each is one or the other the piece holds all of the material or none.
+fn added_points<T: Decide>(
+    body: &Body<T>,
+    (chains, contacts): (&[Chain<T>], &[[ContactLink<T>; 2]]),
+) -> Result<Vec<AddedPoint<T>>, BlendError> {
+    let mut points = Vec::new();
+    for (ci, chain) in chains.iter().enumerate() {
+        let link = chain.first();
+        if link.convexity == Convexity::Concave {
+            let (carrier, t0, t1) = carrier_of(body, link.edge())?;
+            let at = station(link, carrier.eval(geom::mid_param(t0, t1)))?;
+            points.push((ci, link.meet(), at.within()));
+        }
+    }
+    for (k, [link, _]) in contacts.iter().enumerate() {
+        let [e0, e1] = link.site.ends;
+        let at = station(link, e0.point.mid(e1.point))?;
+        points.push((chains.len() + k, link.meet(), at.within()));
+    }
+    Ok(points)
+}
+
+/// What a request whose reach is read consumes, and what its bands do to the
+/// other pieces of the body.
+pub(crate) struct Reached {
+    pub(crate) consumed: Option<Consumed>,
+    pub(crate) neighbours: Vec<Neighbour>,
+}
+
+/// **Every reach of a request**: one per corner patch, straight link and
+/// contact crescent, per turn that points in, and per piece of a circular
+/// one (module docs). `taken` are the rings the request takes off its
+/// supports' strips.
 // bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: the reach
 // meter, deciding only the meter's own question
-pub(crate) fn band_reach<T: geom_brep::ScalarLanes + Bounds>(
+fn reaches<T: Decide + Bounds>(
     body: &Body<T>,
     (chains, contacts, mixed, turns): Request<'_, T>,
-    ball: Size<T>,
-    kind: BlendKind,
+    taken: &[LoopKey],
+    (ball, kind): (Size<T>, BlendKind),
     band: Band,
-    unclear: Unclear<T>,
-) -> Result<Option<Consumed>, BlendError> {
+) -> Result<Vec<Stretch<T>>, BlendError> {
     let all: Vec<(usize, &Link<T>)> = chains
         .iter()
         .enumerate()
@@ -3958,32 +4618,32 @@ pub(crate) fn band_reach<T: geom_brep::ScalarLanes + Bounds>(
         }
     }
     let cut = mixed_cuts(turns, &all)?;
-    let round: Vec<VertexKey> = turns
+    let met: Vec<VertexKey> = turns
         .iter()
         .filter(|t| t.meet.seam.is_some())
         .map(|t| t.vertex)
-        .collect();
-    let taken: Vec<LoopKey> = unclear
-        .taken()
-        .iter()
-        .filter(|(r, _)| r.on == RingOn::Strip)
-        .map(|(r, _)| r.ring)
         .collect();
     let supports: Vec<Vec<FaceKey>> = chains
         .iter()
         .map(|c| c.links().flat_map(|l| [l.face_a, l.face_b]).collect())
         .collect();
-    let mut past: Vec<VertexKey> = Vec::new();
-    for t in turns.iter().filter(|t| t.meet.seam.is_some()) {
+    let mut walls = Vec::new();
+    for t in turns {
         let &[a, b] = &at(t.vertex)[..] else {
             return Err(disagrees(
                 EntityId::Vertex(t.vertex),
                 "a turn's vertex does not end two links",
             ));
         };
-        if runs_past(body, t, [a.1, b.1])? {
-            past.push(t.vertex);
-            reaches.extend(past_turn_reach(body, t, [a, b])?);
+        // A mixed turn's near band is cut off in the far one's strip plane
+        // ([`MixedCut`]), and runs on past nothing.
+        if a.1.convexity != b.1.convexity {
+            continue;
+        }
+        if points_out(body, t, a.1.convexity)? {
+            walls.extend(walls_near(body, t, [a.1, b.1])?);
+        } else {
+            reaches.extend(turn_reach(body, t, [a, b])?);
         }
     }
     let sections = section_vertices(body, chains)?;
@@ -3998,14 +4658,14 @@ pub(crate) fn band_reach<T: geom_brep::ScalarLanes + Bounds>(
                 ChainClosure::Open { head, tail } => ArcWindow {
                     windowed: true,
                     cut: &[head, tail],
-                    turns: &round,
-                    past: &past,
+                    corners: &met,
+                    walls: &walls,
                 },
                 ChainClosure::Closed => ArcWindow {
                     windowed: sections.contains(&link.start()) && sections.contains(&link.end()),
                     cut: &[],
-                    turns: &[],
-                    past: &[],
+                    corners: &[],
+                    walls: &[],
                 },
             };
             circular_reach(body, link, &st, (&ends_all, arc), *ci, band)?
@@ -4020,7 +4680,7 @@ pub(crate) fn band_reach<T: geom_brep::ScalarLanes + Bounds>(
                 ends_at,
                 &st,
                 &corners,
-                (&ends_all, &taken, &sections, &cut, turns, &past),
+                (&ends_all, taken, &sections, &cut, turns, &walls),
                 *ci,
                 band,
             )?]
@@ -4051,7 +4711,7 @@ pub(crate) fn band_reach<T: geom_brep::ScalarLanes + Bounds>(
                 ends_at,
                 &st,
                 &corners,
-                (&ends_all, &taken, &sections, &cut, turns, &past),
+                (&ends_all, taken, &sections, &cut, turns, &walls),
                 ci,
                 band,
             )?;
@@ -4061,6 +4721,47 @@ pub(crate) fn band_reach<T: geom_brep::ScalarLanes + Bounds>(
             reaches.push(r);
         }
     }
+    Ok(reaches)
+}
+
+/// **Meter every chain's reach against every face of its piece that it does
+/// not exclude, and what it adds against the body's other pieces** (module
+/// docs), before any mutation, completing the
+/// request's three-way verdict `unclear` (the end-face meter's readings
+/// so far). With what the request consumes goes back what its bands do to
+/// the other pieces ([`Neighbour`]).
+///
+/// # Errors
+///
+/// [`BlendError::FaceClearance`] for a face crossing a reach, or not
+/// certified clear of one; [`BlendError::ReachSpent`] where a reading that
+/// may have certified it ran out of work; [`BlendError::WhollyInside`] when
+/// every face and cycle read not clear lies wholly inside ([`Unclear`]);
+/// [`BlendError::Escalated`] for an in-band margin;
+/// [`BlendError::BodyNotIntact`] for a body the meter cannot read.
+// bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: the reach
+// meter, deciding only the meter's own question
+pub(crate) fn band_reach<T: geom_brep::ScalarLanes + topo::AtRestPolicy + Bounds>(
+    body: &Body<T>,
+    (chains, contacts, mixed, turns): Request<'_, T>,
+    ball: Size<T>,
+    kind: BlendKind,
+    (band, tol): (Band, Tol),
+    unclear: Unclear<T>,
+) -> Result<Reached, BlendError> {
+    let taken: Vec<LoopKey> = unclear
+        .taken()
+        .iter()
+        .filter(|(r, _)| r.on == RingOn::Strip)
+        .map(|(r, _)| r.ring)
+        .collect();
+    let reaches = reaches(
+        body,
+        (chains, contacts, mixed, turns),
+        &taken,
+        (ball, kind),
+        band,
+    )?;
     let boxes = FaceBoxes::of(body, band);
     let request = (chains, contacts);
     T::on_value(CellReadings {
@@ -4070,13 +4771,15 @@ pub(crate) fn band_reach<T: geom_brep::ScalarLanes + Bounds>(
         boxes,
         unclear,
         band,
+        tol,
     })
 }
 
 /// **What is left once the reaches are built**: reading them over cells,
 /// which ends in selections (clear, crossing or inside, and which cycles
 /// and faces are consumed). So it runs on the value channel, where a
-/// cell's corners are places ([`box_corner`]).
+/// cell's corners are places ([`box_corner`]). What the bands do to the
+/// other pieces of the body is read with it, whole ([`Reached`]).
 struct CellReadings<'a, T: Real> {
     body: &'a Body<T>,
     request: (&'a [Chain<T>], &'a [[ContactLink<T>; 2]]),
@@ -4084,10 +4787,13 @@ struct CellReadings<'a, T: Real> {
     boxes: FaceBoxes,
     unclear: Unclear<T>,
     band: Band,
+    tol: Tol,
 }
 
-impl<T: geom_brep::ScalarLanes> geom_core::BracketHalf<T::Value> for CellReadings<'_, T> {
-    type Out = Result<Option<Consumed>, BlendError>;
+impl<T: geom_brep::ScalarLanes + topo::AtRestPolicy> geom_core::BracketHalf<T::Value>
+    for CellReadings<'_, T>
+{
+    type Out = Result<Reached, BlendError>;
 
     fn run(self) -> Self::Out
     where
@@ -4099,9 +4805,9 @@ impl<T: geom_brep::ScalarLanes> geom_core::BracketHalf<T::Value> for CellReading
 
 // bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: the reach
 // meter, deciding only the meter's own question, on the value channel of `band_reach`'s scalar
-fn read_cells<T: geom_brep::ScalarLanes>(
+fn read_cells<T: geom_brep::ScalarLanes + topo::AtRestPolicy>(
     cells: CellReadings<'_, T>,
-) -> Result<Option<Consumed>, BlendError>
+) -> Result<Reached, BlendError>
 where
     T::Value: Bounds,
 {
@@ -4112,6 +4818,7 @@ where
         boxes,
         unclear,
         band,
+        tol,
     } = cells;
     // A face's cover is read off the body, so its sheet axis stays the
     // body's.
@@ -4137,6 +4844,21 @@ where
         .chain(contacts.iter().map(|_| Vec::new()))
         .collect();
     let meet = |a: usize, b: usize| ends[a].iter().any(|v| ends[b].contains(v));
+    let pieces = Pieces::left_by(body, (chains, contacts));
+    let adds = |r: &Stretch<T::Value>| {
+        r.chains
+            .iter()
+            .any(|&x| convexity_of(x) == Convexity::Concave)
+    };
+    let band_of = |r: &Stretch<T::Value>| match r.spine {
+        Some((edge, _)) => Meet::Edge(edge),
+        None => meet_of(r.chain),
+    };
+    let request = AmongPieces {
+        pieces: &pieces,
+        reaches: &reaches,
+    };
+    let mut neighbours = Neighbours::default();
     for (at_reach, (reach, &sheet)) in reaches.iter().zip(&sheets).enumerate() {
         if unclear.settled() {
             break;
@@ -4163,12 +4885,48 @@ where
                 continue;
             }
             let bounds = clipped(fbox);
+            let own = pieces.own(reach.chain);
+            let other = body.solid_of_face(face).filter(|&s| pieces.of(s) != own);
+            if let Some(solid) = other {
+                // A band that takes material off its own piece changes no
+                // other.
+                if adds(reach) {
+                    try_candidate(STRIP_FACES, [at_reach, at_face], || {
+                        let read = face_beside(
+                            body,
+                            (solid, face, bounds),
+                            (reach, sheet),
+                            request,
+                            (band, tol),
+                        )?;
+                        if let Some(overlaps) = read {
+                            neighbours.note(
+                                &pieces,
+                                reach.chain,
+                                Neighbour {
+                                    band: band_of(reach),
+                                    solid,
+                                    face,
+                                    overlaps,
+                                },
+                            );
+                        }
+                        let read = match read {
+                            None => CandidateRead::Clear,
+                            Some(true) => CandidateRead::Stands,
+                            Some(false) => CandidateRead::Unread,
+                        };
+                        Ok::<_, BlendError>((read, ()))
+                    })?;
+                }
+                continue;
+            }
             try_candidate(STRIP_FACES, [at_reach, at_face], || {
                 strip_face(
                     body,
                     (face, fbox, bounds),
                     sheet,
-                    (reach, &reaches),
+                    (reach, request),
                     &convexity_of,
                     &mut unclear,
                     band,
@@ -4241,6 +4999,29 @@ where
                     &off_patch_in_sheet,
                     band,
                 );
+                // On another piece it refuses nothing: where this band adds
+                // material, whether the two bands' materials meet is not
+                // decided.
+                if pieces.own(other.chain) != pieces.own(reach.chain) {
+                    let margin = Margin::of(clear.bound);
+                    let decision = BlendDecision::FaceClearance;
+                    let read = classify(BlendSite::Chain, decision, margin, band);
+                    if !adds(reach) || matches!(read, Ok(Sign::Positive)) {
+                        return Ok(CandidateRead::Clear);
+                    }
+                    let (solid, face) = pieces.support(other.chain);
+                    neighbours.note(
+                        &pieces,
+                        reach.chain,
+                        Neighbour {
+                            band: band_of(reach),
+                            solid,
+                            face,
+                            overlaps: false,
+                        },
+                    );
+                    return Ok(CandidateRead::Unread);
+                }
                 // The other band has no face yet: name its chain.
                 let (at, chain) = (meet_of(other.chain).entity(), convexity_of(reach.chain));
                 let bound = clear.bound;
@@ -4259,7 +5040,143 @@ where
             })?;
         }
     }
-    unclear.verdict()
+    for (ci, meet, at) in added_points(body, (chains, contacts))? {
+        // A piece that holds the point has a face on every ray from it.
+        let place = at.map(Real::without_tangent);
+        let from = [place.x, place.y, place.z].map(certified_lo);
+        let to = [f64::INFINITY, certified_hi(place.y), certified_hi(place.z)];
+        for (_, face, _) in boxes.meeting(HOLDING_FACES, from, to) {
+            let Some(solid) = body.solid_of_face(face) else {
+                continue;
+            };
+            if pieces.of(solid) == pieces.own(ci) || neighbours.hold(&pieces, ci, solid) {
+                continue;
+            }
+            let here = (
+                from,
+                [
+                    certified_hi(place.x),
+                    certified_hi(place.y),
+                    certified_hi(place.z),
+                ],
+            );
+            let overlaps = match topo::point_in_solid_of(body, solid, at, band, tol) {
+                Ok(topo::SolidContainment::Out) => continue,
+                Ok(topo::SolidContainment::In) => request.leaves(solid, &here),
+                // A face of the solid through the place was read above; what is
+                // left is a containment that did not read.
+                Ok(topo::SolidContainment::OnBoundary) | Err(_) => false,
+            };
+            neighbours.note(
+                &pieces,
+                ci,
+                Neighbour {
+                    band: meet,
+                    solid,
+                    face,
+                    overlaps,
+                },
+            );
+        }
+    }
+    Ok(Reached {
+        consumed: unclear.verdict()?,
+        neighbours: neighbours.0.into_values().collect(),
+    })
+}
+
+/// The regions of `face` that the request's chains but `reach`'s own replace
+/// ([`Stretch::replaces`]). A support of another chain is replaced between
+/// that chain's edge and its trimline by that chain's band, whose own surface
+/// is metered apart: what survives is the face outside that band's reach, so a
+/// cell that lies in it whole is clear.
+fn replaced_by_others<'a, T: Real>(
+    reach: &Stretch<T>,
+    reaches: &'a [Stretch<T>],
+    face: FaceKey,
+) -> Vec<&'a [Bound<T>]> {
+    reaches
+        .iter()
+        .filter(|r| r.chains.iter().all(|c| !reach.chains.contains(c)))
+        .flat_map(|r| r.replaces.iter())
+        .filter(|(f, _)| *f == face)
+        .map(|(_, b)| b.as_slice())
+        .collect()
+}
+
+/// How surely `cell` lies in one of `others` whole ([`replaced_by_others`]).
+fn off_replaced<T: Real>(others: &[&[Bound<T>]], cell: &Cell<T>) -> Option<T> {
+    others
+        .iter()
+        .filter_map(|b| b.iter().map(|b| b.high(cell)).reduce(|m, g| m.max(g)))
+        .map(|h| -h)
+        .reduce(|m, g| m.max(g))
+}
+
+/// [`off_replaced`], of a rectangle of `reach`'s sheet.
+// sole-bounds: selection — `same_frame` over two reaches' frames; the same disposition
+fn off_replaced_in_sheet<T: Bounds>(
+    others: &[&[Bound<T>]],
+    reach: &Stretch<T>,
+    rect: Rect<T>,
+) -> Option<T> {
+    reach.sheet?;
+    others
+        .iter()
+        .filter_map(|b| {
+            b.iter()
+                .map(|b| {
+                    let mine = same_frame(b.frame()?, reach.sheet?);
+                    if mine { b.high_in_sheet(rect) } else { None }
+                })
+                .collect::<Option<Vec<T>>>()?
+                .into_iter()
+                .reduce(|m, g| m.max(g))
+        })
+        .map(|h| -h)
+        .reduce(|m, g| m.max(g))
+}
+
+/// **What a face of another piece does to a reach that adds material**:
+/// `None` where what the request leaves of it is certified clear of the
+/// reach or touches it at most, `Some(true)` where a point of its solid is
+/// certainly in the material, and `Some(false)` where neither reads. A flat
+/// face is read exactly ([`beside`]), and any by its cells.
+///
+/// # Errors
+///
+/// [`beside`]'s.
+// bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: the reach
+// meter, deciding only the meter's own question
+fn face_beside<T: geom_brep::ScalarLanes + topo::AtRestPolicy>(
+    body: &Body<T>,
+    (solid, face, bounds): (SolidKey, FaceKey, Corners),
+    (reach, sheet): (&Stretch<T::Value>, Option<geom::Line<T>>),
+    request: AmongPieces<'_, T::Value>,
+    (band, tol): (Band, Tol),
+) -> Result<Option<bool>, BlendError>
+where
+    T::Value: Bounds,
+{
+    if beside::no_deeper(body, (solid, face), reach, (band, tol))? {
+        return Ok(None);
+    }
+    if beside::point_within(body, (solid, face), reach, request, (band, tol))? {
+        return Ok(Some(true));
+    }
+    let surface = surface_of(body, face)?.projected();
+    let others = replaced_by_others(reach, request.reaches, face);
+    let off = |cell: &Cell<T::Value>| off_replaced(&others, cell);
+    let off_in_sheet = |rect: Rect<T::Value>| off_replaced_in_sheet(&others, reach, rect);
+    let image = || sheet_clip(body, face, sheet?, band).map(|clip| clip.map(Real::without_tangent));
+    let clear = metered(&image, reach, &surface, bounds, &off, &off_in_sheet, band);
+    let margin = Margin::of(clear.bound);
+    let read = classify(BlendSite::Chain, BlendDecision::FaceClearance, margin, band);
+    Ok(if matches!(read, Ok(Sign::Positive)) {
+        None
+    } else {
+        Some(false)
+    })
 }
 
 /// **One face against one chain's reach** ([`read_cells`]): clear where its
@@ -4278,7 +5195,7 @@ fn strip_face<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     (face, fbox, bounds): (FaceKey, Corners, Corners),
     sheet: Option<geom::Line<T>>,
-    (reach, reaches): (&Stretch<T::Value>, &[Stretch<T::Value>]),
+    (reach, request): (&Stretch<T::Value>, AmongPieces<'_, T::Value>),
     convexity_of: &dyn Fn(usize) -> Convexity,
     unclear: &mut Unclear<T::Value>,
     band: Band,
@@ -4290,42 +5207,9 @@ where
     let classify_bound =
         |bound: T::Value| classify(BlendSite::Chain, decision, Margin::of(bound), band);
     let surface = surface_of(body, face)?.projected();
-    // A support of another chain of the request is replaced
-    // between that chain's edge and its trimline by that chain's
-    // band (whose own surface is metered below): what survives is
-    // the face outside that band's reach, so a cell that lies in it
-    // whole is clear.
-    let others: Vec<&[Bound<T::Value>]> = reaches
-        .iter()
-        .filter(|r| r.chains.iter().all(|c| !reach.chains.contains(c)))
-        .flat_map(|r| r.replaces.iter())
-        .filter(|(f, _)| *f == face)
-        .map(|(_, b)| b.as_slice())
-        .collect();
-    let replaced = |cell: &Cell<T::Value>| {
-        others
-            .iter()
-            .filter_map(|b| b.iter().map(|b| b.high(cell)).reduce(|m, g| m.max(g)))
-            .map(|h| -h)
-            .reduce(|m, g| m.max(g))
-    };
-    let replaced_in_sheet = |rect: Rect<T::Value>| {
-        reach.sheet?;
-        others
-            .iter()
-            .filter_map(|b| {
-                b.iter()
-                    .map(|b| {
-                        let mine = same_frame(b.frame()?, reach.sheet?);
-                        if mine { b.high_in_sheet(rect) } else { None }
-                    })
-                    .collect::<Option<Vec<T::Value>>>()?
-                    .into_iter()
-                    .reduce(|m, g| m.max(g))
-            })
-            .map(|h| -h)
-            .reduce(|m, g| m.max(g))
-    };
+    let others = replaced_by_others(reach, request.reaches, face);
+    let replaced = |cell: &Cell<T::Value>| off_replaced(&others, cell);
+    let replaced_in_sheet = |rect: Rect<T::Value>| off_replaced_in_sheet(&others, reach, rect);
     let clear = metered(
         &|| sheet_clip(body, face, sheet?, band).map(|clip| clip.map(Real::without_tangent)),
         reach,
@@ -4344,21 +5228,24 @@ where
     // What left each of the readings open that may still certify
     // the face.
     let mut open = vec![open];
-    // Not clear: read against each reach whose bounds are its band's
-    // material exactly, unless the face is a chain's support (whose
+    // Not clear: read against each reach on its own piece whose bounds are
+    // its band's material exactly, unless the face is a chain's support (whose
     // boundary the request may itself be carving away) or one that
     // reach skips. CROSSING, a measurement, where a point of the
     // face's boundary is certainly in that material and another
     // certainly out of it; WHOLLY INSIDE where every point of the
     // face is certainly in it; otherwise a bound.
-    let supports_a_band = reaches
+    let supports_a_band = request
+        .reaches
         .iter()
         .any(|r| r.replaces.iter().any(|(f, _)| *f == face));
     let exacts: Vec<&Stretch<T::Value>> = if supports_a_band {
         Vec::new()
     } else {
-        reaches
+        request
+            .reaches
             .iter()
+            .filter(|r| request.pieces.own(r.chain) == request.pieces.own(reach.chain))
             .filter(|r| !r.core.is_empty() && r.skip.binary_search(&face).is_err())
             .collect()
     };
@@ -4592,17 +5479,27 @@ fn same_sheet<T: Bounds>(a: &Stretch<T>, b: &Stretch<T>) -> bool {
     matches!((a.sheet, b.sheet), (Some(x), Some(y)) if same_frame(x, y))
 }
 
-/// Whether two sheet frames are one and the same, bit for bit.
-// sole-bounds: selection — bit-equality of two sheet frames, which selects whether one band's sheet
-// bounds may be read on the other's sheet rectangles. Unequal bits only drop a clearing term — the
-// cell is then read in space — so the selection moves cost, never what a margin encloses
+/// Whether two sheet frames are one frame, each coordinate one real at
+/// every member ([`Real::same_number`]), so that one band's sheet bounds
+/// may be read on the other's sheet rectangles.
+///
+/// A yes to two frames that part at some member would state a bound that
+/// member breaks, so it has to be one datum and not two alike; at
+/// `Interval` that question's own gap is this reader's. A frame with no
+/// reading is none, itself included: two refusals are one answer to that
+/// question, and a sheet bound does not read the axis, so it would not
+/// refuse with it. A no only drops a clearing term, and the cell is read in
+/// space.
+// sole-bounds: selection — whether each coordinate of two sheet frames has ends at all, no end
+// compared; a no only drops a clearing term, so it moves cost, never what a margin encloses
 fn same_frame<T: Bounds>(x: geom::Line<T>, y: geom::Line<T>) -> bool {
-    let bits = |geom::Line { origin: o, dir: a }: geom::Line<T>| {
+    let data = |geom::Line { origin: o, dir: a }: geom::Line<T>| {
         [o.x, o.y, o.z, a.get().x, a.get().y, a.get().z]
-            .map(|v| v.ends().map(|v| (v.lo().to_bits(), v.hi().to_bits())))
     };
-    let own = bits(x);
-    own.iter().all(Option::is_some) && own == bits(y)
+    data(x)
+        .into_iter()
+        .zip(data(y))
+        .all(|(a, b)| a.ends().is_some() && a.same_number(b))
 }
 
 /// Two readings of one clearance, either of which certifies it: the better
@@ -4664,6 +5561,97 @@ fn metered<'a, T: Decide<Value = T> + Bounds>(
     }
 }
 
+/// Where a point stands to a request's reaches ([`reach_depths_for_tests`]):
+/// each the least over them, negative inside.
+#[cfg(any(test, feature = "test-support"))]
+#[derive(Clone, Debug)]
+pub struct ReachDepth {
+    /// How far outside every region, or outside its box, the point is.
+    pub region: f64,
+    /// How far outside every region read as a band's exact material;
+    /// infinite where the request has none.
+    pub core: f64,
+    /// Per support, how far outside every region of it read as replaced
+    /// by a band; of a point on the support alone.
+    pub replaced: std::collections::BTreeMap<FaceKey, f64>,
+}
+
+/// The test-support door to the regions themselves: the battery's verdict
+/// on the request, its reaches, and where each of `points` stands to them,
+/// so a row can ask whether what a blend changes lies in them. No ring is
+/// taken off a strip. Compiled into no shipped build.
+///
+/// # Errors
+///
+/// The battery's, and whatever building a reach refuses.
+#[cfg(any(test, feature = "test-support"))]
+pub fn reach_depths_for_tests(
+    body: &Body<f64>,
+    edges: &[EdgeKey],
+    (kind, size): (BlendKind, f64),
+    points: &[Point3<f64>],
+    tol: geom_core::Tol,
+) -> Result<Vec<ReachDepth>, BlendError> {
+    let band = Band::linear(tol)?;
+    let req = super::BlendRequest {
+        body,
+        records: &topo::ContactRecords::default(),
+        meets: Meet::edges(edges.to_vec()),
+        size: Size::fixture(size),
+    };
+    let v = super::battery::run_battery_for(&req, band, kind)?;
+    let request = (&v.chains[..], &v.contacts[..], &v.mixed[..], &v.turns[..]);
+    let all = reaches(req.body, request, &[], (req.size, kind), band)?;
+    let least = |per: &dyn Fn(&Stretch<f64>) -> Option<f64>| {
+        all.iter().filter_map(per).fold(f64::INFINITY, f64::min)
+    };
+    Ok(points
+        .iter()
+        .map(|&x| ReachDepth {
+            region: least(&|r| {
+                let (lo, hi, q) = (r.lo.to_array(), r.hi.to_array(), x.to_array());
+                let outside = (0..3).map(|k| (lo[k] - q[k]).max(q[k] - hi[k]));
+                let bounds = r.bounds.iter().map(|(_, b)| b.at(x));
+                outside.chain(bounds).reduce(f64::max)
+            }),
+            core: least(&|r| r.core.iter().map(|b| b.at(x)).reduce(f64::max)),
+            replaced: all.iter().flat_map(|r| &r.replaces).fold(
+                std::collections::BTreeMap::new(),
+                |mut per, (f, region)| {
+                    let depth = region
+                        .iter()
+                        .map(|b| b.at(x))
+                        .fold(f64::NEG_INFINITY, f64::max);
+                    let least = per.entry(*f).or_insert(f64::INFINITY);
+                    *least = depth.min(*least);
+                    per
+                },
+            ),
+        })
+        .collect())
+}
+
+/// What the bands of a fillet request add to the other solids of its body,
+/// read by [`band_reach_for_tests`]'s walk: each solid that is not certified
+/// clear of them, and whether it certainly overlaps them.
+///
+/// # Errors
+///
+/// As [`band_reach_for_tests`].
+// bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: the reach
+// meter, deciding only the meter's own question
+#[cfg(any(test, feature = "test-support"))]
+pub fn band_neighbours_for_tests<T: topo::AtRestPolicy + Bounds>(
+    req: &super::BlendRequest<'_, T>,
+    decide: (Band, Tol),
+) -> Result<Vec<(SolidKey, bool)>, BlendError> {
+    Ok(reached_for_tests(req, decide)?
+        .neighbours
+        .into_iter()
+        .map(|n| (n.solid, n.overlaps))
+        .collect())
+}
+
 /// The test-support door to `band_reach` alone, for a fillet request:
 /// its links resolved, walked into chains and broken at their turns as
 /// the battery builds the verdict's chains; predicate 3 run on each
@@ -4685,8 +5673,22 @@ fn metered<'a, T: Decide<Value = T> + Bounds>(
 #[cfg(any(test, feature = "test-support"))]
 pub fn band_reach_for_tests<T: topo::AtRestPolicy + Bounds>(
     req: &super::BlendRequest<'_, T>,
-    band: Band,
+    decide: (Band, Tol),
 ) -> Result<(), BlendError> {
+    let Reached { consumed, .. } = reached_for_tests(req, decide)?;
+    consumed.map_or(Ok(()), |consumed| {
+        super::consume::plan(req.body, &consumed).map(|_| ())
+    })
+}
+
+/// [`band_reach`] over the chains of [`band_reach_for_tests`]'s walk.
+// bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: the reach
+// meter, deciding only the meter's own question
+#[cfg(any(test, feature = "test-support"))]
+fn reached_for_tests<T: topo::AtRestPolicy + Bounds>(
+    req: &super::BlendRequest<'_, T>,
+    (band, tol): (Band, Tol),
+) -> Result<Reached, BlendError> {
     let mut links = Vec::with_capacity(req.meets.len());
     for meet in &req.meets {
         let super::chain::Meet::Edge(edge) = *meet else {
@@ -4711,12 +5713,9 @@ pub fn band_reach_for_tests<T: topo::AtRestPolicy + Bounds>(
         (&chains, &[], &[], &[]),
         req.size,
         BlendKind::Fillet,
-        band,
+        (band, tol),
         Unclear::new(),
-    )?
-    .map_or(Ok(()), |consumed| {
-        super::consume::plan(req.body, &consumed).map(|_| ())
-    })
+    )
 }
 
 #[cfg(test)]
@@ -4925,7 +5924,7 @@ mod tests {
     fn leaning<T: geom_core::Real>(t: f64) -> geom::Line<T> {
         geom::Line {
             origin: Point3::new(T::zero(), T::zero(), T::zero()),
-            dir: geom_core::UnitVec3::checked(Vec3::new(
+            dir: geom_core::UnitVec3::along(Vec3::new(
                 T::from_f64(t.sin()),
                 T::zero(),
                 T::from_f64(t.cos()),
@@ -5384,7 +6383,7 @@ mod tests {
                                         fi,
                                         geom::Line {
                                             origin: oi,
-                                            dir: geom_core::UnitVec3::checked(ai)
+                                            dir: geom_core::UnitVec3::along(ai)
                                         },
                                         band
                                     )),
@@ -5476,7 +6475,7 @@ mod tests {
                                 fi,
                                 geom::Line {
                                     origin: oi,
-                                    dir: geom_core::UnitVec3::checked(ai)
+                                    dir: geom_core::UnitVec3::along(ai)
                                 },
                                 band
                             )),
@@ -5631,7 +6630,7 @@ mod tests {
                         for (lo, hi) in boxes {
                             let axis = geom::Line {
                                 origin: o,
-                                dir: geom_core::UnitVec3::checked(a),
+                                dir: geom_core::UnitVec3::along(a),
                             };
                             let Some((g, slack)) = sheet_fn(&s, axis, (lo, hi)) else {
                                 continue;
@@ -6244,5 +7243,106 @@ mod tests {
             sections, junctions,
             "the sections are the two-pair junctions"
         );
+    }
+}
+
+#[cfg(test)]
+mod same_frame_rows {
+    use geom_core::sym::{ParamSymbol, SymBudget, with_session};
+    use geom_core::{Interval, Point3, Real as _, Sym, UnitVec3};
+
+    use super::{Bound, SheetFn, certified_lo, same_frame};
+
+    fn over_a_box<R>(work: impl FnOnce() -> R) -> R {
+        let budget = SymBudget {
+            max_terms: 64,
+            max_degree: 8,
+        };
+        with_session(budget, work).0
+    }
+
+    /// A parameter over `[−0.05, 0.05]`.
+    fn param(id: u64) -> Sym<Interval> {
+        let over = Interval::from_bounds(-0.05, 0.05);
+        Sym::param_over(ParamSymbol::new(id), over, -0.05, 0.05)
+    }
+
+    /// The vertical frame at `x`.
+    fn frame<T: geom_core::Real>(x: T) -> geom::Line<T> {
+        geom::Line {
+            origin: Point3::new(x, T::zero(), T::zero()),
+            dir: UnitVec3::exact_z(),
+        }
+    }
+
+    /// **Two sheets through points computed two ways are two frames**,
+    /// though their ends agree over a box, so neither band's sheet bounds
+    /// are read in the other's sheet; a frame is itself. Red where the
+    /// ends alone are compared.
+    #[test]
+    fn frames_that_share_their_ends_are_told_apart() {
+        let same = over_a_box(|| {
+            let x = param(0x5a_e0);
+            [x, (x + x) - x].map(|u| same_frame(frame(x), frame(u)))
+        });
+        assert_eq!(same, [true, false]);
+    }
+
+    /// **Two refused frames are not one**, nor is one its own copy, at
+    /// `f64`, at `Interval` and over a box, whether the coordinate is NaN
+    /// or an enclosure that does not certify: the bound read in a sheet
+    /// does not read the frame's axis, so it would state a number for a
+    /// frame that names nothing. Red where two refusals make a frame, and
+    /// where poison alone is a refusal.
+    #[test]
+    fn two_refused_frames_are_not_one() {
+        assert!(!same_frame(frame(f64::NAN), frame(f64::NAN)));
+        let past = || Interval::from_bounds(-1.0, 2.0).sqrt();
+        assert!(!past().is_poison() && !same_frame(frame(past()), frame(past())));
+        let same = over_a_box(|| {
+            let nan = Sym::<Interval>::from_f64(-1.0).sqrt();
+            let straddling = param(0x5a_e3).sqrt();
+            [nan, straddling].map(|none| {
+                [none, none + param(0x5a_e4)].map(|x| same_frame(frame(none), frame(x)))
+            })
+        });
+        assert_eq!(same, [[false; 2]; 2]);
+    }
+
+    /// **Two axes that move apart over one bracket are two frames.** Read
+    /// as one, the bound the second states in its sheet clears a cell of
+    /// the first's that holds a point inside the second's patch at a
+    /// member: `0.010` stated, `−0.085` there. Red where two frames are one
+    /// on one bracket.
+    #[test]
+    #[allow(clippy::unwrap_used)]
+    fn two_axes_moving_apart_over_one_bracket_are_two_frames() {
+        fn outside<T: geom_core::Real>(axis: T) -> Bound<T> {
+            // Off the cylinder of radius 1 about the axis.
+            Bound::Sheet {
+                axis: frame(axis),
+                f: SheetFn::Line {
+                    alpha: T::one(),
+                    beta: T::zero(),
+                    gamma: -T::one(),
+                },
+                slack: T::zero(),
+            }
+        }
+        let (same, stated) = over_a_box(|| {
+            let (s, t) = (param(0x5a_e1), param(0x5a_e2));
+            let cell = [1.01, 1.02, 0.0, 0.01].map(Sym::from_f64);
+            (
+                same_frame(frame(s), frame(t)),
+                certified_lo(outside(t).low_in_sheet(cell).unwrap()),
+            )
+        });
+        // The member s = −0.05, t = 0.05, at a point of the cell.
+        let there = outside(0.05).at(Point3::new(-0.05 + 1.015, 0.0, 0.005));
+        assert!(
+            there < 0.0 && 0.0 < stated,
+            "{stated} stated, {there} there"
+        );
+        assert!(!same);
     }
 }

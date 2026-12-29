@@ -28,7 +28,17 @@ The row that shows it is `rv2_rows::the_walks_arm_over_a_box`, in `curved_edges.
 at `6e67914614b` (branch `attempts/review-one-sided-door-2`).
 
 **Cured by PR 11018.** The seed's reading keeps what the walk leaves
-(`curved_edges::seed_is_past`). The draw is
+(`curved_edges::past_the_edge`). The draw is
 `curved_edges::approach_rows::a_splines_walk_past_its_members_stop_is_left_open`,
 green at the three ε, and red with either the walk's reach or the seed's keeping
 of it taken out.
+
+## A searched foot does the same, rarely (review of PR 11851, 2026-12-27)
+
+On a copy of `passes` with main's form, 6 of 20,000 boxes about a spiric's edge at
+`Interval`, and 1 of 1,500 about an ellipse's at `Sym`, read clear and leave
+nothing over a member that is not clear. Both feet are one number, searched from the
+box's middle. Why the first reading leaves nothing there was not looked into. The draw is
+`straddle_rows::a_box_clear_of_an_edge_with_nothing_left_holds_only_clear_members`
+in `curved_edges.rs`,
+which at 6,000 boxes a kind finds 2 more about a spiric and none about the other three.

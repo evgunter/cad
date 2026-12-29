@@ -357,8 +357,9 @@ impl Quadric {
                     radius: Interval::from_certified(radius.get()),
                 }
             }
-            Surface::Cone { frame, slope, .. } => {
-                let (apex, axis) = (frame.origin(), frame.axis());
+            Surface::Cone(cone) => {
+                let slope = cone.slope();
+                let (apex, axis) = (cone.apex(), cone.axis());
                 let (sin_a, cos_a) = crate::implicit::cone_sin_cos(slope, Interval::from_certified);
                 Self::Cone {
                     apex: point(apex),
@@ -367,7 +368,9 @@ impl Quadric {
                     cos_a,
                 }
             }
-            Surface::Torus { .. }
+            Surface::EllipticCylinder { .. }
+            | Surface::Spheroid { .. }
+            | Surface::Torus { .. }
             | Surface::Spindle { .. }
             | Surface::Nurbs(_)
             | Surface::Approx(_) => return None,
@@ -776,7 +779,7 @@ fn control_hulls<T: CertifiedBounds>(
     let (lo, hi) = (params.0.ends()?.lo(), params.1.ends()?.hi());
     let p = carrier.degree();
     let weights: Vec<Interval> = carrier
-        .weights()
+        .held_weights()
         .iter()
         .map(|&w| Interval::from_certified(w))
         .collect();

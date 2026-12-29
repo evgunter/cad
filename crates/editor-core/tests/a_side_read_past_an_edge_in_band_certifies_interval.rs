@@ -107,7 +107,7 @@ fn cut_prism(off: f64, spread: Spread) -> ProfileDoc {
     let (doc, p) = insert(
         doc,
         Node::Profile(ProfileProgram {
-            loops: vec![outline],
+            loops: vec![outline.into()],
             ids: Vec::new(),
             on: None,
         }),

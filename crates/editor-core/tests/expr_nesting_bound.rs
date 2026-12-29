@@ -81,16 +81,19 @@ fn refused_bound(error: &DimensionError) -> usize {
 fn deep_document(levels: usize) -> (Recorder, RecipeNodeId, RecipeNodeId) {
     let mut r = Recorder::new();
     let profile = r.insert(Node::Profile(ProfileProgram {
-        loops: vec![LoopProgram::Chain(vec![
-            ProgramStep::At([len(0.0), len(0.0)]),
-            ProgramStep::LineTo(ProgramTarget::Point([len(2.0), len(0.0)])),
-            ProgramStep::ArcTo(ProgramArcData::Bulge {
-                target: ProgramTarget::Point([deep_length(2.0, levels), len(1.0)]),
-                b: scl(0.25),
-            }),
-            ProgramStep::LineTo(ProgramTarget::Point([len(0.0), len(1.0)])),
-            ProgramStep::LineTo(ProgramTarget::Start),
-        ])],
+        loops: vec![
+            LoopProgram::Chain(vec![
+                ProgramStep::Start([len(0.0), len(0.0)]),
+                ProgramStep::LineTo(ProgramTarget::Point([len(2.0), len(0.0)])),
+                ProgramStep::ArcTo(ProgramArcData::Bulge {
+                    target: ProgramTarget::Point([deep_length(2.0, levels), len(1.0)]),
+                    b: scl(0.25),
+                }),
+                ProgramStep::LineTo(ProgramTarget::Point([len(0.0), len(1.0)])),
+                ProgramStep::LineTo(ProgramTarget::Start),
+            ])
+            .into(),
+        ],
         ids: Vec::new(),
         on: None,
     }));
@@ -274,9 +277,9 @@ fn measured(ev: &editor_core::Evaluation<f64>, id: RecipeNodeId) -> f64 {
     }
 }
 
-/// The saved `text`'s body: everything from the brace that opens it.
+/// The saved `text`'s body.
 fn body(text: &str) -> &str {
-    &text[text.find('{').expect("a saved body is an object")..]
+    crate::wire::header_and_body(text).1
 }
 
 /// `text` with its first variable definition wrapped in `levels` more
@@ -317,11 +320,11 @@ fn wrap_definition(text: &str, levels: usize) -> String {
 /// after the one the definition opens on, where the wrapping negations
 /// are written.
 fn saved_negation_line(text: &str) -> usize {
-    let definition = text
+    let body = body(text);
+    let definition = body
         .find("\"Defined\": ")
         .expect("the save holds a definition");
-    let body_start = text.find('{').expect("a saved body is an object");
-    text[body_start..definition].matches('\n').count() + 2
+    body[..definition].matches('\n').count() + 2
 }
 
 /// **At the bound, every door takes the expression**, on the wasm32

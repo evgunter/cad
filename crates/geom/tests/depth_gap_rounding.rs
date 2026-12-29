@@ -59,7 +59,7 @@ fn cross(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
 /// truth is the unsound side: it could part faces nearer than it says.
 /// The `f64` reading charges no rounding (`[simple.conditioned]`), so
 /// this is measured, not proved
-/// (`work/embed/the-depth-gaps-f64-rounding-is-of-the-pads-order-near-the-least-tolerance.md`).
+/// (`work/embedwalk/the-depth-gaps-f64-rounding-is-of-the-pads-order-near-the-least-tolerance.md`).
 /// The frames are one fixed stream: the row holds the family that was
 /// measured, and a search would vary them.
 #[test]
