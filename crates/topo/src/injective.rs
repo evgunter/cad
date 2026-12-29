@@ -46534,6 +46534,7 @@ mod presentation_rows {
     /// - with the two faces on one side of the touch, folded over each other,
     ///   or nested the wrong way for the tie, the oval the wider;
     /// - with two rims of one bend, whose tie parts nothing;
+    /// - with one face moved into the other by three zero bands;
     /// - with one rim turned so that it crosses the other just past the touch;
     /// - where the oval comes back across the hole's rim within the cell.
     ///
@@ -46587,6 +46588,13 @@ mod presentation_rows {
                 for [f, g] in [third, twice] {
                     assert!(!rounds_part([&f, &g], &ties, 0.05), "{what}, face {i}");
                 }
+            }
+            // Moved into the other face by three zero bands, a true crossing.
+            for i in 0..2 {
+                let into = |t: Touch| if t.right { -3.0 } else { 3.0 };
+                let mut moved = [a, b];
+                moved[i].off = into(moved[i]) * band().zero();
+                assert!(!touches_part(moved, &ties, 0.05), "{what}: {moved:?}");
             }
             let crossing = Touch { turn: 1e-3, ..a };
             let pair = [crossing, b];
