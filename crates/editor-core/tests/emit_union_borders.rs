@@ -1499,6 +1499,35 @@ fn a_tools_face_under_several_bars_is_named_in_every_order() {
     check_cut_by_parts("three bars", &three, block, &[low, mids[0], mids[1], high]);
 }
 
+/// **A tool whose fusing cuts a face apart at a point is named as the union of
+/// its parts is.** A post fills the gap between a wall and the edge of the
+/// plate under both, touching each along an upright line, so the plate's top
+/// is two regions, each beside the wall and two sides of the post. Where the
+/// plate is fused last, the boolean divides its top after its join, and the
+/// edge along the wall with it (`topo`'s `boolean/cut_apart.rs`). The block
+/// holds the whole tool, and then stops short of the plate's end.
+///
+/// *Breaks if* what a step of the fusing lost is not read on the pieces of an
+/// edge that the step divided: the pieces then do not cite the wall.
+#[test]
+fn a_tools_face_that_the_fusing_cuts_apart_at_a_point_is_two_in_every_order() {
+    let post = vec![(1.0, 5.0), (2.0, 4.0), (3.0, 5.0), (2.0, 6.0)];
+    let parts = [
+        ("wall", b((0.0, 4.0), (0.0, 4.0), (0.0, 3.0))),
+        ("plate", b((0.0, 4.0), (0.0, 6.0), (-1.0, 1.0))),
+        ("post", Mem::Prism(vec![post], 0.0, 3.0)),
+    ];
+    let beside: &[&str] = &["wall:y=4.00", "post:slant", "post:slant"];
+    let short: &[&str] = &["wall:y=4.00", "post:slant", "post:slant", "block:x=3.50"];
+    for (at, x, want) in [
+        ("whole", (-1.0, 5.0), [beside, beside]),
+        ("short", (-1.0, 3.5), [beside, short]),
+    ] {
+        let block = [x, (-1.0, 7.0), (-2.0, 4.0)];
+        check_cut_faces(at, &parts, block, &[("plate:z=0.00", &want)]);
+    }
+}
+
 /// **A tool in two places is fused in each**, and a cut reads each fusing in
 /// its own keys: a plate with a bar on it, and further along another plate,
 /// bare or with a bar of its own. The first plate's top is divided the same
