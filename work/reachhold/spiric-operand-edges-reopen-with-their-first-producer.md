@@ -66,13 +66,25 @@ sections' torus lanes as this row says. The minted chord is the
 producer this row waits on, for the riders' reading at least; the
 pierce lanes are another matter.
 
-## Its condition is met (2026-12-29)
+## Its producer is here, and the plane is what it meets (2026-12-29, `splice/torus-halves`)
 
-Half a torus, cut by a plane through its hole, has two spiric edges, and a
-second cut across them is an ordinary verb on an ordinary body. The planar
-lane refused it, and reads it since
-`work/sectarms/a-half-torus-cut-again-across-its-oval-refuses.md`. **The
-curved lane is what is left here**: a spiric edge against a cylinder, cone,
-sphere, torus or spline face still refuses
-(`EdgeCarrierUnsupported { site: CurvedCrossing }`), as the table has no
-door for those pairs.
+A torus or a pipe's bend cut flat off its axis is a valid operand with spiric
+edges, and it unites with its other half. What stops next is the edge against a
+**plane** face it is not recorded on, `EdgeCarrierUnsupported { site: PlanarCrossing }`,
+from `reduce`'s planar lane. Read at 1e-6, 1e-9 and 1.37e-12:
+
+- the elbow of `an-elbow-cut-across-its-joint-refuses-the-union-on-a-contact-of-no-margin`,
+  cut by `y > 0.1` over `1.2 < z < 1.4`: both parts build, and their union
+  refuses in both orders;
+- the torus of radii 2 and 1 about `y`, cut at `x = 0.5` and united: cut again by
+  the same brick, or less either half, it refuses.
+
+The section reduction above answers it: the oval's own plane meets the face's in
+a line, and the line meets the torus.
+
+**The planar lane reads it now**
+(`work/sectarms/a-half-torus-cut-again-across-its-oval-refuses.md`). What is
+left here is **the curved lane**: a spiric edge against a cylinder, cone,
+sphere, torus or spline face refuses
+(`EdgeCarrierUnsupported { site: CurvedCrossing }`), as the table has no door
+for those pairs.
