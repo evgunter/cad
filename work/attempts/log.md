@@ -950,3 +950,9 @@ No MAJOR; 0 wrong in about 4.6 million points and rays, and in 2,367 boxes, wher
 - **PR 12218 (a reference in band) is not mergeable as it was**: where a wedge's first ray is in band throughout and its second only straddles, the reference goes off the record though a member answers by it (12 of 15 aimed poses, main 0; 45,000 random boxes saw none). The cure judges the whole run, as `Run::passed` does. So PR 12205 (a lost reference is named) lands first; it is in review.
 - PR 11018 and PR 12166 have their second reads, both APPROVE-WITH-FIXES, and a last fix pass each. PR 12184 waits on its drive row, red at 1e-9 since main was merged in. PR 12244 (six more ladder sites) is in review.
 - **A refusal where neither tied face's run is known loses unions that build and are right** (five rows of a face that touches itself), so the unit cures `face_run` instead and refuses only for what is left.
+
+2026-12-29, 18:19Z
+
+- **PR 12244 (six more ladder sites) is not mergeable as it was, and PR 12184's merge is held for the same cause**: a question refused with no margin writes `DoorRead::Unanswered`; a caller that goes past the refusal keeps it, and at the `f64` witness it ends the drive. A measured gap of nothing between two touching cells certified at every width and is now refused, 14 of 14 drives. The ruling: that verdict is owed only where a width may have lost the reading. The groups already on main are being looked through for the same.
+- PR 12205's review: APPROVE-WITH-FIXES. `Slack` leaves the rule, since it is every member's; `Spread` alone is named. PR 12166's last delta is read and approved; its sets are running.
+- PR 11018: a check on how fast the search shrinks, asked of boxes only, takes the boxes with a member that differs from 1,957 to 34; certified boxes of whole rays 6,323 against main's 3,077 on circles. Five tiny ones lost, filed.
