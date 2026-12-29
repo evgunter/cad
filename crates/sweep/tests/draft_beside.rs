@@ -242,7 +242,7 @@ fn a_ball_is_read_against_the_wedge() {
 
 /// **A ball that dips into the wedge by little** is never passed over: over
 /// its slope and over its top edge, `dip` deep and as far off. A dip of a
-/// third of its radius is found.
+/// third of its radius is found, and one as far off is clear.
 #[test]
 fn a_ball_that_dips_into_the_wedge_does_not_go_unsaid() {
     let k = 1.25_f64.sqrt();
@@ -261,7 +261,7 @@ fn a_ball_that_dips_into_the_wedge_does_not_go_unsaid() {
                     let found = said(&read) == Said::Overlap;
                     assert!(found || dip < 1e-1, "r {r} by {dip}: {read:?}");
                 } else {
-                    assert_ne!(said(&read), Said::Overlap, "r {r} by {dip}: {read:?}");
+                    assert_eq!(said(&read), Said::Clear, "r {r} by {dip}: {read:?}");
                 }
             }
         }
@@ -463,12 +463,12 @@ fn walls_of_the_first<T: Lane>(body: &Body<T>) -> Vec<FaceKey> {
         .collect()
 }
 
-/// **A part of many drafted walls costs a solid clear of it no reading per
-/// wall and cell**: 160 walls in a cavity that clears the part's box, where the
-/// box is parted by none of them, and a cavity that follows the part, which is
-/// read in full and clear.
+/// **A part of many drafted walls is read against a cavity that clears it
+/// without a cell for each wall**: 160 walls in a cavity that clears the part's box, where the
+/// box is parted by none of them, one whose walls cut the box's corners off, and
+/// one that follows the part.
 #[test]
-fn a_part_of_many_walls_in_a_cavity_that_clears_it_is_read_once() {
+fn a_part_of_many_walls_in_a_cavity_that_clears_it_is_parted_little() {
     fn at(n: usize, cavity: Body<f64>) -> usize {
         let housing = less(boxed((-3.0, 3.0), (-3.0, 3.0), (-1.0, 3.0)), cavity);
         let operand = beside(&[many_sided(n, 1.0), housing]).body;
@@ -485,6 +485,12 @@ fn a_part_of_many_walls_in_a_cavity_that_clears_it_is_read_once() {
     let few = at(6, roomy());
     assert!(few > 0, "the premise: the reading marks what it asks");
     assert_eq!(at(160, roomy()), few);
+    // Its walls cut the corners off the part's box: parted by them, and not by
+    // the part's own.
+    let (n, d) = (160, 2.2);
+    let clipped = slab(&[&[(-d, 0.0), (0.0, -d), (d, 0.0), (0.0, d)]], (-0.5, 2.5));
+    let asked = at(n, clipped);
+    assert!(few < asked && asked < 40 * n, "{asked} asked of {n} walls");
     let snug = slab(&[&outline(24, 1.6)], (-0.5, 2.5));
     assert!(at(24, snug) > few);
 }
