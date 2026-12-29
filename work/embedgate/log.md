@@ -3633,3 +3633,5 @@ Since main asks an edge's rest at `f64` (PR 10220), bodies that finish on the ga
 2026-12-29 10:45Z **PR 10475 is off its hold**: 12100 alone refuses the same 36 pairs over the 14 slab bodies. **So the question moves to 12100**: if plain main embeds them, 12100 loses them, and its merge waits for the answer; two lanes ask main in clean builds. In the six gate tests one kind is left refused, a plane against a spline wall across a spline edge (86 pairs, depth 40), the case of the two-walls lane's prototype.
 
 2026-12-29 10:48Z **PR 12156 (a question reads each face's edges once): APPROVE-WITH-FIXES**, one review, no MAJOR, no answer changed over some 70,000 placements; 9 to 42 % faster. Eight-point list sent, first of them: what the reader keeps isn't told apart by symbolic session, against what its doc says. **PR 12167's second review has started.**
+
+2026-12-29 11:03Z **PR 12100 is pushed, read and accepted**: df3f1d7bb21 (its experiment row filled), undrafted, hosted run going. topo fast 6,464 of 6,464 at three ε, sweep fast 3,287 of 3,287. It merges when the hosted run and the slow embedding rows (150 + 439) pass and main has answered for the slab bodies.
