@@ -75,17 +75,10 @@ for an outer cycle and for a ring with a requested edge, with the edge's own
 directions and an arc's; a ring with none needs the same reading, beside the
 one that finds a ring wholly inside a strip.
 
-## Round a boss it is the ordinary case (2026-12-29)
-
-Round a boss's foot, or a pocket's mouth, every corner points into the face
-that is blended, so the face runs on past the end of every side.
-
 **The plainest witness**: a block 13 by 11, a post 2 by 2 on it, one round
 bolt hole of radius 0.3 at (5, 0.1), the post's front side running from (0, 0)
 to (2, 0). The post's foot, chamfered or filleted at 0.4, refuses
-`RingClearance` for the hole, which stands 2.7 from the post. Of holes and
-second bosses drawn at random beside such a foot or mouth, 6,082 were clear of
-the blend, and 1,545 of them refused so: one in four.
+`RingClearance` for the hole, which stands 2.7 from the post.
 
 ## Closed
 
