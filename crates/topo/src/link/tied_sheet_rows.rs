@@ -589,3 +589,52 @@ fn a_box_ending_where_the_reading_turns_answers_as_its_members() {
         "{answered} of {of} boxes answer"
     );
 }
+
+/// **Two corners of one plane are read whatever their runs**: a side of the one's
+/// plane is nothing, at any length, for a direction of the other's. A corner with
+/// one face in two parts, how far either runs not known, read by directions long
+/// and short. Red where a reference is refused for a run not known alone, and not
+/// for a side that is other than zero there.
+#[test]
+fn two_corners_of_one_plane_are_read_with_no_run_known() {
+    let mut state = 0x1234_5678_9abc_u64;
+    let mut draw = || {
+        state ^= state << 13;
+        state ^= state >> 7;
+        state ^= state << 17;
+        f64::from(u32::try_from(state >> 33).expect("31 bits")) / f64::from(1_u32 << 30) - 1.0
+    };
+    let o = Point3::origin();
+    let ray = |r: Vec3<f64>| super::point_ray(o, o + r);
+    let unknown = |r: Vec3<f64>| ray(r).of_unknown_run();
+    let v = Vec3::new;
+    let corner = [v(1.0, 0.0, 0.0), v(0.0, 1.0, 0.0), v(0.0, 0.0, 1.0)];
+    let [a, b, c] = corner;
+    let face = |[x, y]: [Vec3<f64>; 2], rays: Vec<Dir<f64>>| Fan {
+        outward: y.cross(x).normalize(),
+        apex: o,
+        rays,
+    };
+    let mut read = 0;
+    while read < 60 {
+        let q = v(draw(), draw(), draw()).normalize();
+        let (within, off) = inside(corner, q);
+        if off < 0.01 {
+            continue;
+        }
+        let mut fans = vec![
+            face([a, b], vec![unknown(b), unknown(a + b)]),
+            face([a, b], vec![unknown(a + b), unknown(a)]),
+            face([b, c], vec![ray(c), ray(b)]),
+            face([c, a], vec![ray(a), ray(c)]),
+        ];
+        fans.rotate_left(read % 4);
+        let cone = Cone::gathered(o, fans, Vec::new()).expect("a cone of faces");
+        let want = if within { Material::In } else { Material::Out };
+        for reach in [0.1, 30.0] {
+            let got = cone.reads_tied(ray(q * reach), &[], band());
+            assert_eq!(got.ok(), Some(want), "a probe of {reach}: {q:?}");
+        }
+        read += 1;
+    }
+}

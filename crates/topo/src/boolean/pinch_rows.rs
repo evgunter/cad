@@ -95,13 +95,13 @@ fn cap(operand: Operand, runs: &[Run]) -> Cap {
         .collect();
     let slits = held.iter().filter(|(_, (out, back))| out == back);
     let slits = SlitTips::of_pairs(slits.map(|&(v, _)| (v, face)));
-    let stars: Vec<_> = held
+    let mut stars: Vec<_> = held
         .iter()
         .map(|&(v, _)| ((operand, v), Star::walk(&body, v, &slits, band())))
         .collect();
     let mut pinches = Pinches::default();
     pinches
-        .read_point([(&body, &slits); 2], &stars, band())
+        .read_point([(&body, &slits); 2], &mut stars, band())
         .unwrap();
     let corners = held
         .iter()

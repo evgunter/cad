@@ -391,7 +391,7 @@ fn read_past_the_first<T: Decide>(cone: &Cone<T, Dir<T>>, l: f64) -> (Option<Mat
     };
     let (a, b) = on.wedges[0];
     let [first, _] = a.references(b, cone.p, q, ArcReach::Near);
-    let end = Cone::end_on_sheets(first.expect("a centroid"), on, crossed).expect("runs");
+    let end = Cone::end_on_sheets(first.expect("a centroid"), on, crossed);
     // The probe is in front of both.
     let side = Some(Sign::Positive);
     let refused = cone.crossing(crossed, side, q, end, None, rd).is_err();

@@ -350,7 +350,10 @@ impl<T: Decide> Pinched<T> {
 
 impl<T: crate::props::AtRestPolicy> Pinches<T> {
     /// Reads the point of `stars`, both operands' there, and keeps the faces
-    /// that pass it more than once. A face at a cone's apex is not read: its
+    /// that pass it more than once. **How far such a face runs along its corners'
+    /// dividers** is read again, past the edges it has at the point's other
+    /// vertices ([`Star::run_past`]): the pairs are what says that they are one
+    /// point. A face at a cone's apex is not read: its
     /// corners stand as the walk read them. Nor is a point where a star did
     /// not read, whose faces are not all there: a pair at that vertex refuses
     /// for it ([`super::sectors::PairStars::sectors`]).
@@ -363,14 +366,14 @@ impl<T: crate::props::AtRestPolicy> Pinches<T> {
     pub(super) fn read_point(
         &mut self,
         bodies: [(&Body<T>, &SlitTips); 2],
-        stars: &[Walked<T>],
+        stars: &mut [Walked<T>],
         band: Band,
     ) -> Result<(), BooleanError> {
         if stars.iter().any(|(_, star)| star.is_err()) {
             return Ok(());
         }
         let mut faces: BTreeMap<(Operand, FaceKey), Passes<T>> = BTreeMap::new();
-        for ((operand, vertex), star) in stars {
+        for ((operand, vertex), star) in stars.iter() {
             let Ok(star) = star else { continue };
             let (body, tips) = bodies[operand.index()];
             let at = body.resolve_vertex_point(*vertex, Proven);
@@ -411,13 +414,18 @@ impl<T: crate::props::AtRestPolicy> Pinches<T> {
                     .push(pass);
             }
         }
+        let mut passed = BTreeMap::new();
         for ((operand, face), (normal, passes)) in faces {
             if passes.len() < 2 {
                 continue;
             }
             let vertices: Vec<_> = passes.iter().map(|pass| pass.vertex).collect();
             let read = match Pinched::of(normal, passes, band) {
-                Ok(None) => continue,
+                Ok(None) => {
+                    let read = None;
+                    passed.insert((operand, face), Passed { vertices, read });
+                    continue;
+                }
                 Ok(Some(pinched)) => FaceRead::Arcs(pinched),
                 Err(ArcsUnread::Unread(why)) => {
                     let first = vertices[0];
@@ -432,11 +440,52 @@ impl<T: crate::props::AtRestPolicy> Pinches<T> {
                 }
             };
             let read = std::sync::Arc::new(read);
-            for vertex in vertices {
+            for &vertex in &vertices {
                 self.0.insert((operand, vertex, face), read.clone());
             }
+            let read = Some(read);
+            passed.insert((operand, face), Passed { vertices, read });
+        }
+        for ((operand, _), star) in stars {
+            let Ok(star) = star else { continue };
+            let past = |face: FaceKey, bound: &crate::star::Bound<T>| {
+                let face = passed.get(&(*operand, face))?;
+                Some(face.holds(bound, band).then_some(&face.vertices[..]))
+            };
+            star.run_past(bodies[operand.index()].0, past, band);
         }
         Ok(())
+    }
+}
+
+/// **A face with a corner at two of a point's vertices or more, as a divider of
+/// one is read against it** ([`Star::run_past`]).
+struct Passed<T: geom_core::Real> {
+    vertices: Vec<VertexKey>,
+    /// Its arcs; `None` where each corner is an arc of the face by itself.
+    read: Option<std::sync::Arc<FaceRead<T>>>,
+}
+
+impl<T: Decide> Passed<T> {
+    /// Whether the face holds the direction of `bound`, a divider of one of its
+    /// corners: on one of its arcs, or along the end of one. A corner's divider
+    /// can lie where another pass has ended the face. `false` where that did not
+    /// read.
+    fn holds(&self, bound: &crate::star::Bound<T>, band: Band) -> bool {
+        let pinched = match self.read.as_deref() {
+            None => return true,
+            Some(FaceRead::Unread(..)) => return false,
+            Some(FaceRead::Arcs(pinched)) => pinched,
+        };
+        let Ok(ray) = dir((bound.dir.get(), bound.support())) else {
+            return false;
+        };
+        let (p, m) = (pinched.passes[0].at, pinched.normal.get());
+        pinched.arcs.iter().any(|arc| {
+            let ends = pinched.cell(arc).ok().and_then(|cell| cell.arc);
+            let on = ends.and_then(|ends| arc::place_in(p, m, ends, ray, band).ok());
+            on.is_some_and(|on| on != On::Off)
+        })
     }
 }
 

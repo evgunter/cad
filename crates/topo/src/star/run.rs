@@ -3,7 +3,7 @@
 
 use geom::cover::ParamWindow;
 use geom::{Conic as _, Curve3, Surface};
-use geom_core::{Decide, Point3, Real, Vec3, structure_ascends, structure_nonzero};
+use geom_core::{Band, Decide, Point3, Real, Vec3, structure_ascends, structure_nonzero};
 
 use crate::body::Body;
 use crate::entity::{FaceKey, VertexKey};
@@ -14,8 +14,9 @@ use crate::live::{EdgeView, Proven};
 /// least distance at which the ray meets an edge of the face's boundary, seen
 /// square to that plane, bounded from both sides. `None` where that is not
 /// known: where the ray meets no edge of a torus or a spline, and where an edge
-/// is not read ([`Meeting::NotRead`]) or not placed ahead of the vertex for
-/// every value it stands for.
+/// is not read ([`Meeting::NotRead`]) or not placed ahead of the vertex, clear of
+/// the band, for every value it stands for: how far off that is says nothing of
+/// the face.
 ///
 /// **A run ends on the side of the face that the vertex sees.** A cylinder, a
 /// cone, a sphere or a spheroid is seen as one sheet only as far as its normal
@@ -35,7 +36,10 @@ use crate::live::{EdgeView, Proven};
 /// parts.
 ///
 /// A line edge with an end at the vertex's point meets the ray there alone
-/// and is passed over, as are the null edges a Boolean has hung at it. Which
+/// and is passed over, as are the null edges a Boolean has hung at it. The
+/// ends at the point are those of the vertex's own point key and those at a
+/// vertex of `tied`, which the caller has decided to be one point with it: a face
+/// that touches itself there passes the point at each. Which
 /// edges the ray meets is structure ([`structure_ascends`]) and is decided
 /// against no band: one that some values meet and some miss bounds the run
 /// from below and not from above, and a ray through a corner of the boundary,
@@ -43,8 +47,9 @@ use crate::live::{EdgeView, Proven};
 pub(super) fn face_run<T: Decide>(
     body: &Body<T>,
     (face, n): (FaceKey, Vec3<T>),
-    vertex: VertexKey,
+    (vertex, tied): (VertexKey, &[VertexKey]),
     d: Vec3<T>,
+    band: Band,
 ) -> Option<geom_brep::LeverBounds<T>> {
     let zero = T::zero();
     let ray = Ray {
@@ -54,6 +59,7 @@ pub(super) fn face_run<T: Decide>(
     };
     let at = body.resolve_vertex_point_key(vertex, Proven);
     let surface = body.proven_face(face).expect_described();
+    let clear = band.escalate_width().at::<T>();
     let one_outline = matches!(
         surface,
         Surface::Cylinder { .. }
@@ -85,7 +91,7 @@ pub(super) fn face_run<T: Decide>(
         };
         let ends = [start, end].map(|v| End {
             point: body.resolve_vertex_point(v, Proven),
-            at_start: body.resolve_vertex_point_key(v, Proven) == at,
+            at_start: body.resolve_vertex_point_key(v, Proven) == at || tied.contains(&v),
         });
         let meeting = if crate::census::edge_is_line(body, half.edge) {
             ray.meets_line(ends)
@@ -107,7 +113,7 @@ pub(super) fn face_run<T: Decide>(
             if behind || structure_ascends(along.1, zero) {
                 continue;
             }
-            if !structure_ascends(zero, along.0) {
+            if !structure_ascends(clear, along.0) {
                 return None;
             }
             keep(&mut least, along.0, T::min);
@@ -490,7 +496,7 @@ mod tests {
     use crate::test_support_fixtures::{Prism, prism_z};
     use geom_brep::LeverBounds;
     use geom_core::test_support::{RawEnds as _, fixture};
-    use geom_core::{Band, Interval, Tol};
+    use geom_core::{Interval, Tol};
 
     /// A square of side 2 with a notch down from its top edge: 0.5 wide,
     /// from (0.5, 2) down to (0.5, 1), with a corner at (1.25, 0) in its bottom
@@ -1086,6 +1092,10 @@ mod tests {
         assert!(false_met.is_empty(), "not met by all: {false_met:#?}");
     }
 
+    fn band() -> Band {
+        Band::linear(Tol::witness()).unwrap()
+    }
+
     /// The run of the notched prism's cap from corner `k` along `(x, y)`.
     fn from_corner<T: Decide + crate::props::AtRestPolicy>(
         p: &Prism<T>,
@@ -1094,7 +1104,7 @@ mod tests {
     ) -> Option<LeverBounds<T>> {
         let d = Vec3::new(x, y, T::zero()).normalize();
         let z = Vec3::new(T::zero(), T::zero(), T::one());
-        face_run(&p.body, (p.top_face, z), p.top[k], d)
+        face_run(&p.body, (p.top_face, z), (p.top[k], &[]), d, band())
     }
 
     /// **A face runs to the first edge it meets**, past none: into the notch
@@ -1154,10 +1164,9 @@ mod tests {
     #[test]
     fn a_corners_divider_runs_as_far_as_its_face() {
         let p = notched::<f64>();
-        let band = Band::linear(Tol::witness()).unwrap();
         let tips = crate::sector_shape::SlitTips::of(&p.body);
         let runs = |k: usize| {
-            let star = Star::walk(&p.body, p.top[k], &tips, band).unwrap();
+            let star = Star::walk(&p.body, p.top[k], &tips, band()).unwrap();
             let cap = Vec3::new(0.0, 0.0, 1.0);
             star.bounds
                 .iter()
@@ -1188,7 +1197,8 @@ mod tests {
         };
         let up = Vec3::new(0.0, 0.0, 1.0);
         let into = Vec3::new(-1.0, 1.0, 0.0).normalize();
-        let run = face_run(&body, (cap, up), start(&body), into).expect("a circle's chord");
+        let run = face_run(&body, (cap, up), (start(&body), &[]), into, band())
+            .expect("a circle's chord");
         assert!(
             (run.below().length() - 2.0_f64.sqrt()).abs() < 1e-12,
             "{run:?}"
@@ -1204,7 +1214,8 @@ mod tests {
         );
         let out = Vec3::new(1.0, 0.0, 0.0);
         let along = Vec3::new(0.0, 1.0, 1.0).normalize();
-        let run = face_run(&wall, (face, out), start(&wall), along).expect("a cylinder's wall");
+        let run = face_run(&wall, (face, out), (start(&wall), &[]), along, band())
+            .expect("a cylinder's wall");
         let far = 1.0_f64.sin() * 2.0_f64.sqrt();
         assert!((run.below().length() - far).abs() < 1e-12, "{run:?}");
     }
@@ -1253,7 +1264,7 @@ mod tests {
                 .find(|(_, p)| (*p - Point3::origin() - out).norm() < 1e-9)
                 .expect("a vertex of the lower rim")
                 .0;
-            let run = face_run(&wall, (face, out), start, along);
+            let run = face_run(&wall, (face, out), (start, &[]), along, band());
             run.expect("a cylinder's run").below().length()
         };
         (0..40).map(of).collect()

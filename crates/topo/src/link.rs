@@ -1496,10 +1496,11 @@ pub(crate) enum Unsettled<T> {
     /// 1(b)): it is placed at one member of a box where it is not over the
     /// box.
     Spread,
-    /// How far either of two sheets runs along a reference is not known
-    /// ([`Cone::end_on_sheets`]): a face whose boundary `star::run` does not read,
-    /// as at a sphere's pole, on a torus, or by an edge that stands as a spiric;
-    /// or one that a box spreads. No band decides it, so a reading in band speaks
+    /// How far either of two sheets runs along a reference is not known, and they
+    /// are not one plane as far out as it is read ([`ArcEnd::runs`]): a face whose
+    /// boundary `star::run` does not read, as at a sphere's pole, on a torus, or by
+    /// an edge that stands as a spiric; a corner's divider where another pass has
+    /// ended the face; or one that a box spreads. No band decides it, so a reading in band speaks
     /// ahead of it; a narrower box may.
     RunUnknown,
     /// `q`'s side of the sector's plane was given, and the cone's own
@@ -2779,7 +2780,7 @@ impl<T: Decide, R: Picture<T>> Cone<T, R> {
         given: &[(usize, Sign)],
         rd: R::On,
     ) -> Result<Material, Unread<T>> {
-        self.reads_with(q, given, (&[], &[]), rd, |w, _, _| Ok(ArcEnd::at(w)))
+        self.reads_with(q, given, (&[], &[]), rd, |w, _, _| ArcEnd::at(w))
     }
 
     /// [`Cone::reads_given`], the sides of the sectors `departed` given
@@ -2794,7 +2795,7 @@ impl<T: Decide, R: Picture<T>> Cone<T, R> {
         given: &[(usize, Sign)],
         (departed, unreferenced): (&[usize], &[usize]),
         rd: R::On,
-        end: impl Fn(R, &Sector<T, R>, &Sector<T, R>) -> Result<ArcEnd<R>, Unsettled<T>>,
+        end: impl Fn(R, &Sector<T, R>, &Sector<T, R>) -> ArcEnd<R>,
     ) -> Result<Material, Unread<T>> {
         let p = self.p;
         // Every sector is read before any answer is taken, so the answer
@@ -2962,9 +2963,8 @@ impl<T: Decide, R: Picture<T>> Cone<T, R> {
                 if k == t {
                     continue;
                 }
-                let crossed = end(w, &self.sectors[t], s)
-                    .and_then(|end| self.crossing(s, sides[k], q, end, reach[k], rd));
-                match crossed {
+                let end = end(w, &self.sectors[t], s);
+                match self.crossing(s, sides[k], q, end, reach[k], rd) {
                     Ok(crossed) => held ^= crossed != 0,
                     Err(why) => {
                         return refused(Unread::Arc {
@@ -3003,7 +3003,8 @@ impl<T: Decide, R: Picture<T>> Cone<T, R> {
     /// `w`'s side is read where its end says ([`ArcEnd::read_at`]). A decided
     /// side is `w`'s at every greater extent, so the arc is drawn to `w` as
     /// it stands. One read zero is within the band there alone, and the
-    /// stretch ends there.
+    /// stretch ends there. One that is not zero is not taken where the sheets
+    /// are not known to run so far ([`ArcEnd::runs`]).
     fn crossing(
         &self,
         s: &Sector<T, R>,
@@ -3015,6 +3016,9 @@ impl<T: Decide, R: Picture<T>> Cone<T, R> {
     ) -> Result<i32, Unsettled<T>> {
         let p = self.p;
         let at_w = self.settle_side(s, w.read_at, rd)?;
+        if at_w != Sign::Zero && !w.runs {
+            return Err(Unsettled::RunUnknown);
+        }
         let w = if at_w == Sign::Zero {
             w.read_at
         } else {
@@ -7841,7 +7845,7 @@ mod tests {
                 &[(0, given)],
                 (&[0], &[]),
                 plain.into(),
-                |w, _, _| Ok(ArcEnd::at(w)),
+                |w, _, _| ArcEnd::at(w),
             )
             .ok()
         };

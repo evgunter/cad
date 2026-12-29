@@ -426,13 +426,14 @@ impl<T: Decide> Orbit<T> {
                 match corner_shape(dirs, arm, normal, corner_bounds, band).map_err(shape)? {
                     CornerShape::Sector(SectorShape { bisector, .. }) => {
                         if let Some(b) = bisector {
-                            let run = face_run(body, (face, normal.vec()), vertex, b.get());
+                            let run =
+                                face_run(body, (face, normal.vec()), (vertex, &[]), b.get(), band);
                             divide(b.get(), Some(normal.vec()), run, at);
                         }
                     }
                     CornerShape::FullTurn(turn) => {
                         for q in turn.quarters(TurnOrder::FromOwn) {
-                            let run = face_run(body, (face, normal.vec()), vertex, q);
+                            let run = face_run(body, (face, normal.vec()), (vertex, &[]), q, band);
                             divide(q, Some(normal.vec()), run, at);
                         }
                     }
@@ -514,6 +515,34 @@ impl<T: Decide> Star<T> {
             })
     }
 
+    /// **How far each divider's face runs, read again where the face passes the
+    /// point at other vertices too.** `passes` says of a divider of a face's
+    /// which vertices those are, or `None` where the face is not there along it:
+    /// its run is then not known. A divider that `passes` answers nothing for keeps
+    /// the run that the walk read.
+    pub(crate) fn run_past<'a>(
+        &mut self,
+        body: &Body<T>,
+        passes: impl Fn(FaceKey, &Bound<T>) -> Option<Option<&'a [VertexKey]>>,
+        band: Band,
+    ) {
+        for (bound, sector) in self.bounds.iter_mut().zip(&self.sectors) {
+            let Some(tied) = (!bound.real())
+                .then(|| passes(sector.face, bound))
+                .flatten()
+            else {
+                continue;
+            };
+            let (Leaves::Divider(divider), StarFace::Tangent(normal)) =
+                (&mut bound.leaves, sector.at)
+            else {
+                continue;
+            };
+            let (at, d) = ((sector.face, normal.vec()), bound.dir.get());
+            divider.run = tied.and_then(|t| face_run(body, at, (self.vertex, t), d, band));
+        }
+    }
+
     /// The corners with a divider in doubt ([`Around::doubts`]), as
     /// [`Self::dividers`] names them.
     pub(super) fn doubted(&self, around: &Around, band: Band) -> Vec<usize> {
@@ -567,8 +596,10 @@ impl<T: Decide> Star<T> {
                         };
                         let bound = |dir: Vec3<T>| {
                             let unit = UnitVec3::along(dir);
-                            let run = n
-                                .and_then(|n| face_run(body, (sector.face, n), vertex, unit.get()));
+                            let run = n.and_then(|n| {
+                                let at = (vertex, &[][..]);
+                                face_run(body, (sector.face, n), at, unit.get(), band)
+                            });
                             let read = (was.reach, run);
                             Bound {
                                 he: own.he,

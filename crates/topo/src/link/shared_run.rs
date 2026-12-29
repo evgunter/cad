@@ -1,7 +1,7 @@
 //! **How far two sheets of a gathered cone run together**, and a parity
 //! arc's end read there ([`ArcEnd`]).
 
-use super::{Cone, Dir, Sector, Unsettled};
+use super::{Cone, Dir, Sector};
 use geom_brep::{LeverBounds, Spread};
 use geom_core::{Decide, structure_ascends};
 
@@ -13,6 +13,10 @@ pub(super) struct ArcEnd<R> {
     pub(super) drawn_to: R,
     /// Where its side is read: no farther out than `drawn_to`.
     pub(super) read_at: R,
+    /// Whether the sheets are known to run as far as `read_at`: a side read
+    /// where they are not known to is theirs only where it reads zero, which it
+    /// then does at every lesser length too.
+    pub(super) runs: bool,
 }
 
 impl<R: Copy> ArcEnd<R> {
@@ -21,6 +25,7 @@ impl<R: Copy> ArcEnd<R> {
         Self {
             drawn_to: w,
             read_at: w,
+            runs: true,
         }
     }
 }
@@ -38,23 +43,19 @@ impl<T: Decide> Cone<T, Dir<T>> {
     /// face's tangent plane, and a direction's distance off a plane is linear
     /// in how far out it is read.
     ///
-    /// # Errors
-    ///
-    /// [`Unsettled::RunUnknown`] where neither sheet is known to run any length
-    /// along `w`. A side read at the arc's own end, over a length that the sheets
-    /// may not have, would tell a tie as a wedge.
+    /// Where neither sheet is known to run any length along `w`, the side is read
+    /// at the arc's own end, and the end says so ([`ArcEnd::runs`]): a side other
+    /// than zero there could be a tie's, told as a wedge.
     pub(super) fn end_on_sheets(
         w: Dir<T>,
         on: &Sector<T, Dir<T>>,
         s: &Sector<T, Dir<T>>,
-    ) -> Result<ArcEnd<Dir<T>>, Unsettled<T>> {
-        if on.known_runs(w).next().is_none() && s.known_runs(w).next().is_none() {
-            return Err(Unsettled::RunUnknown);
-        }
-        Ok(ArcEnd {
+    ) -> ArcEnd<Dir<T>> {
+        ArcEnd {
             drawn_to: w,
             read_at: w.at_extent(s.runs_along(w, on.runs_along(w, w.arm()))),
-        })
+            runs: on.known_runs(w).chain(s.known_runs(w)).next().is_some(),
+        }
     }
 }
 
