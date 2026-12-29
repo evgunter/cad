@@ -280,3 +280,9 @@ fn a_torus_cut_by_a_plane_answers_the_brick_again() {
         );
     }
 }
+
+/// Scratch: outside the slow set's list.
+#[test]
+fn zz_a_torus_cut_by_a_rod() {
+    a_torus_cut_by_a_rod();
+}

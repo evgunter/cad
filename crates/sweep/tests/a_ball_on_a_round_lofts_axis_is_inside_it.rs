@@ -70,3 +70,9 @@ fn a_ball_on_a_round_lofts_axis_is_inside_it_row() {
         assert_volume_near(what, volume, pad, want, 1e-6);
     }
 }
+
+/// Scratch: outside the slow set's list.
+#[test]
+fn zz_a_ball_on_a_round_lofts_axis_i() {
+    a_ball_on_a_round_lofts_axis_is_inside_it();
+}

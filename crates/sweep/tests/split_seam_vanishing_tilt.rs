@@ -301,3 +301,9 @@ fn a_split_through_a_seam_vertex_returns_no_side_tier_three_refuses() {
         tol().eps()
     );
 }
+
+/// Scratch: outside the slow set's list.
+#[test]
+fn zz_a_split_through_a_seam_vertex_() {
+    a_split_through_a_seam_vertex_returns_no_side_tier_three_refuses();
+}

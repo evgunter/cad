@@ -637,3 +637,15 @@ fn a_ring_beside_the_seam_is_read_in_its_faces_lap() {
         }
     }
 }
+
+/// Scratch: outside the slow set's list.
+#[test]
+fn zz_a_solid_whose_wall_closes_is_e() {
+    a_solid_whose_wall_closes_is_embedded();
+}
+
+/// Scratch: outside the slow set's list.
+#[test]
+fn zz_the_two_faces_of_one_wall_are_() {
+    the_two_faces_of_one_wall_are_embedded_at_their_generators();
+}

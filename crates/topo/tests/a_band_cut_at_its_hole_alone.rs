@@ -264,3 +264,9 @@ fn a_cut_level_with_a_pockets_floor_runs_round_the_wall() {
         }
     }
 }
+
+/// Scratch: outside the slow set's list.
+#[test]
+fn zz_an_undecided_side_of_a_divided() {
+    an_undecided_side_of_a_divided_ring_escalates_at_interval();
+}

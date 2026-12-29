@@ -591,3 +591,9 @@ fn a_joint_beside_a_moved_flat_is_re_anchored() {
         );
     }
 }
+
+/// Scratch: outside the slow set's list.
+#[test]
+fn zz_an_elbow_is_cut_across_both_ha() {
+    an_elbow_is_cut_across_both_halves_of_its_joint();
+}
