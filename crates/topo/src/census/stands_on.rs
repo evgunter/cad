@@ -127,7 +127,8 @@ impl Held {
             .map(|e| e.edge)
             .collect();
         Self {
-            vertices: (body.unchecked_face_vertices(proven(&body.faces, w, EntityId::Face)))
+            vertices: (body.proven_face(w).boundary())
+                .map(|member| member.vertex())
                 .collect(),
             seats: edges.intersection(&of_seat).copied().collect(),
             edges,
