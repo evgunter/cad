@@ -957,12 +957,44 @@ fn a_slanted_hole_shells(drilled: SlantedHole, t: f64) {
     shells_as_said(&label, &drilled.body(tol), (t, lean), &[], (want, rel));
 }
 
+/// `drilled`, whose corners keep their order by `t`, shelled by it, **with no
+/// cut taken off**. The offset takes a cut off where the move refuses on it, and
+/// a cut that comes off for a false refusal hides it: the body shells all the
+/// same. So every wall is moved in as the shell moves it, and each cell must
+/// keep its key.
+fn a_slanted_hole_shells_with_its_cuts_on(drilled: SlantedHole, t: f64) {
+    assert!(
+        drilled.corners_keep_their_order(t),
+        "no corner passes another"
+    );
+    a_slanted_hole_shells(drilled, t);
+    let tol = Tol::witness();
+    let mut body: Body<f64> = drilled.body(tol).into_body();
+    let mut charts: Vec<(topo::SurfaceKey, topo::ChartMove<f64>)> = Vec::new();
+    for (key, face) in body.faces() {
+        match charts.iter_mut().find(|(s, _)| *s == face.surface) {
+            Some((_, chart)) => chart.faces.push(key),
+            None => {
+                let (faces, distance) = (vec![key], face.sense.signed(-t));
+                charts.push((face.surface, topo::ChartMove { faces, distance }));
+            }
+        }
+    }
+    let moves: Vec<_> = charts.into_iter().map(|(_, chart)| chart).collect();
+    let band = geom_core::Band::linear(tol).unwrap();
+    let one = geom_core::WorkAllowance::ONE;
+    match topo::offset_surfaces_together(&mut body, &moves, band, tol, one) {
+        Ok(out) => assert!(out.moved.is_identity(), "{drilled:?}: a cut came off"),
+        Err(e) => panic!("{drilled:?}: its walls move in, got {e:?}"),
+    }
+}
+
 /// **A hole at a shallow slant shells**: its loop on the run is long and
 /// thin, and the corners at its tips slide farther than the ball the
 /// section is first read over, which is sized at the edge's middle.
 #[test]
 fn a_hole_whose_tips_outrun_the_edges_middle_shells() {
-    a_slanted_hole_shells(SlantedHole::crossing(25.0, 0.003, (0.0, 0.0)), 0.0005);
+    a_slanted_hole_shells_with_its_cuts_on(SlantedHole::crossing(25.0, 0.003, (0.0, 0.0)), 0.0005);
 }
 
 /// **A corner past the middle of the widened hole keeps its own side**: the
@@ -970,7 +1002,7 @@ fn a_hole_whose_tips_outrun_the_edges_middle_shells() {
 /// the hole of 1.5 mm stands nearer the other crossing.
 #[test]
 fn a_corner_nearer_the_holes_far_side_keeps_its_own() {
-    a_slanted_hole_shells(SlantedHole::crossing(45.0, 0.0015, (0.0, 0.0)), 0.0025);
+    a_slanted_hole_shells_with_its_cuts_on(SlantedHole::crossing(45.0, 0.0015, (0.0, 0.0)), 0.0025);
 }
 
 /// **A loop's corner that slides past its old end's side of the loop is
@@ -978,7 +1010,7 @@ fn a_corner_nearer_the_holes_far_side_keeps_its_own() {
 /// two sides, and its foot is on either.
 #[test]
 fn a_thin_hole_widened_at_a_slant_shells() {
-    a_slanted_hole_shells(SlantedHole::crossing(25.0, 0.0015, (0.0, 0.0)), 0.0025);
+    a_slanted_hole_shells_with_its_cuts_on(SlantedHole::crossing(25.0, 0.0015, (0.0, 0.0)), 0.0025);
 }
 
 /// **A loop's arc whose tip leaves its reading is read over a wider one.**
@@ -987,7 +1019,7 @@ fn a_thin_hole_widened_at_a_slant_shells() {
 #[test]
 fn a_loop_whose_tip_stands_past_its_corners_shells() {
     let drilled = SlantedHole::crossing(18.0, 0.0015, (2.002, 1.015));
-    a_slanted_hole_shells(drilled, 0.0025);
+    a_slanted_hole_shells_with_its_cuts_on(drilled, 0.0025);
 }
 
 /// **A loop's arcs are told by the order of its corners**, with three seams
@@ -1002,7 +1034,7 @@ fn a_loop_of_many_corners_is_told_by_their_order() {
         seams: (3, 3),
         spins: (PI + 0.67, PI + 0.009),
     };
-    a_slanted_hole_shells(drilled, 0.0025);
+    a_slanted_hole_shells_with_its_cuts_on(drilled, 0.0025);
 }
 
 /// **An arc at a loop's tip keeps its loop**: its nearest place on the
@@ -1011,7 +1043,7 @@ fn a_loop_of_many_corners_is_told_by_their_order() {
 #[test]
 fn an_arc_at_a_loops_tip_keeps_its_loop() {
     let drilled = SlantedHole::crossing(48.65, 0.002, (-1.05, -3.07));
-    a_slanted_hole_shells(drilled, 0.0025);
+    a_slanted_hole_shells_with_its_cuts_on(drilled, 0.0025);
 }
 
 /// **An edge that leaves its ball, and whose second ball cuts its loop open,
