@@ -3330,3 +3330,5 @@ Since main asks an edge's rest at `f64` (PR 10220), bodies that finish on the ga
 2026-12-29 02:01Z **PR 12099 (a cone's apex carries the half its face lies on, for the boolean) is frozen** at 47591f0819c, H, two reviewers as places come free. Waiting before it: 12092's second, 12086's two.
 
 2026-12-29 02:04Z **PR 12071 accepted and queued to merge behind 10438:** 5,429 questions under both rules, no verdict and no split count differs; hosted kernel green; its closure run is red for main's ball test's time alone. **10438** compiled with main c8dd1fbfa51 and compiles again, since 12097 and 12050 went in meanwhile.
+
+2026-12-29 02:10Z **corner-gap freezes later:** four of six arms that sign a corner without `read_apart` ask the ends now; the spline quadric and a node's pencil stay on the class row. The slow census caught its reader counting a vertex off the separator (766 ε), mended with a row; its count is being made again. **`CurvedGraph` on main embeds a cone-walled bar at 1.46 ε**: P1, next after this PR.
