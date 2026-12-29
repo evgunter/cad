@@ -309,7 +309,7 @@ fn reading() -> bool {
 }
 
 /// A name a segment holds: through a shared handle, or by value (the
-/// sets of [`RoleSeg::Merged`], [`RoleSeg::BandFace`] and the bands,
+/// sets of [`RoleSeg::Merged`], [`RoleSeg::BandFace`], [`RoleSeg::RimStrip`], [`RoleSeg::WallEnd`] and the bands,
 /// and a `Borders` qualifier's walls).
 #[derive(Clone, Copy)]
 pub(crate) enum Hold<'a> {
@@ -380,7 +380,12 @@ impl RoleSeg {
                 support: b,
             }
             | RoleSeg::EndArc { vertex: a, edge: b }
-            | RoleSeg::HostFoot { vertex: a, edge: b } => {
+            | RoleSeg::HostFoot { vertex: a, edge: b }
+            | RoleSeg::RimCrossing {
+                edge: a,
+                hollow: b,
+                enters: _,
+            } => {
                 f(Shared(a));
                 f(Shared(b));
             }
@@ -388,8 +393,16 @@ impl RoleSeg {
                 f(Shared(&l.line));
                 sense_names(&l.sense, f);
             }),
-            RoleSeg::Merged(set) | RoleSeg::BandFace(set) => set.iter().for_each(|n| f(Owned(n))),
-            RoleSeg::BandCross { edge, band } | RoleSeg::BandSlit { edge, band } => {
+            RoleSeg::Merged(set)
+            | RoleSeg::BandFace(set)
+            | RoleSeg::RimStrip(set)
+            | RoleSeg::WallEnd(set) => set.iter().for_each(|n| f(Owned(n))),
+            RoleSeg::BandCross { edge, band, sense } => {
+                f(Shared(edge));
+                band.iter().for_each(|n| f(Owned(n)));
+                sense_names(sense, f);
+            }
+            RoleSeg::BandSlit { edge, band } => {
                 f(Shared(edge));
                 band.iter().for_each(|n| f(Owned(n)));
             }
@@ -442,7 +455,12 @@ impl RoleSeg {
                 support: b,
             }
             | RoleSeg::EndArc { vertex: a, edge: b }
-            | RoleSeg::HostFoot { vertex: a, edge: b } => {
+            | RoleSeg::HostFoot { vertex: a, edge: b }
+            | RoleSeg::RimCrossing {
+                edge: a,
+                hollow: b,
+                enters: _,
+            } => {
                 f(Shared(a));
                 f(Shared(b));
             }
@@ -450,10 +468,18 @@ impl RoleSeg {
                 f(Shared(&mut l.line));
                 sense_names_mut(&mut l.sense, f);
             }),
-            RoleSeg::Merged(set) | RoleSeg::BandFace(set) => {
+            RoleSeg::Merged(set)
+            | RoleSeg::BandFace(set)
+            | RoleSeg::RimStrip(set)
+            | RoleSeg::WallEnd(set) => {
                 set.iter_mut().for_each(|n| f(Owned(n)));
             }
-            RoleSeg::BandCross { edge, band } | RoleSeg::BandSlit { edge, band } => {
+            RoleSeg::BandCross { edge, band, sense } => {
+                f(Shared(edge));
+                band.iter_mut().for_each(|n| f(Owned(n)));
+                sense_names_mut(sense, f);
+            }
+            RoleSeg::BandSlit { edge, band } => {
                 f(Shared(edge));
                 band.iter_mut().for_each(|n| f(Owned(n)));
             }
@@ -1992,6 +2018,9 @@ pub(super) mod tests {
                 R::BandCross {
                     edge: r(a),
                     band: vec![b.clone()],
+                    sense: Sense::Through {
+                        entering: vec![r(b)],
+                    },
                 },
                 R::BandCut(r(a)),
                 R::ConventionalVertex(r(b)),
@@ -2003,6 +2032,13 @@ pub(super) mod tests {
                 R::Inner(r(a)),
                 R::Rim(r(b)),
                 R::HoleRim { of: r(a), hole: 4 },
+                R::RimStrip(vec![a.clone(), b.clone()]),
+                R::WallEnd(vec![b.clone(), a.clone()]),
+                R::RimCrossing {
+                    edge: r(a),
+                    hollow: r(b),
+                    enters: true,
+                },
                 R::Member {
                     at: vec![(crate::VarId::new(9, 9), 5)],
                     of: r(a),
@@ -2239,6 +2275,7 @@ pub(super) mod tests {
                 _ => RoleSeg::BandCross {
                     edge: NameRef::new(side.clone()),
                     band: vec![n],
+                    sense: Sense::Enters,
                 },
             };
             n = named(EntityKind::Face, level as u64 + 20, vec![seg]);

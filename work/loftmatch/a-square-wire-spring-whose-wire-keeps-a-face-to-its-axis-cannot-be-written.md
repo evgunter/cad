@@ -5,7 +5,9 @@ title: a square-wire spring whose wire keeps a face toward its axis cannot be wr
 opened: 2026-11-03
 priority: P1
 cost: M
-status: open
+status: closed
+closed: 2026-12-29
+pr: 12147
 ---
 
 ## Finding
@@ -100,3 +102,24 @@ What is left here after that is the spring comparison cell above.
 A document and Python write both: the spring as `SweepMotion.screw` with
 `ScrewStance.beside`, and the square that turns along a straight line
 with `ScrewStance.across`. The spring comparison cell is left.
+
+## Closed (2026-12-29)
+
+The comparison cell is the tour's `springs` stop
+(`demos/tour/src/springs.rs`): one square wire swept along a helix, where
+it rolls 45.5° a turn against the axis, and swept along a screw, where it
+keeps a face to the axis. The spring left `projectbox`, and its walls came
+along: the volume against `A·L`, the lowest corner on the ground, no wall's
+control net below it, and the retired round-wire wall. The section passing
+over the spring was about the box, and went.
+
+What is held of the new spring: its inner wall stands at one distance from
+the axis from end to end, and its outer wall at another; its volume is the
+section through the axis times the way the wire's middle goes round; its
+ends are flat. The same reader finds no wall of the other spring at one
+distance, and that spring's wire ends rolled by `2π·sin α` a turn.
+
+Left elsewhere: a screw's walls mesh ten times as finely as the loft's
+(`work/newverbs/a-helix-is-meshed-along-its-straight-flank.md`), and a
+path that leaves its plane is in no document
+(`work/pydoor/the-klein-loop-sweep-has-no-document-spelling.md`).
