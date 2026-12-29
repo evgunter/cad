@@ -1380,6 +1380,59 @@ fn a_circles_bisected_crossing_on_the_trim_edge_reads_the_edge() {
     );
 }
 
+/// **A closed edge's base is read on both its sides.** A circle whose base point
+/// stands on the wall inside the face, `12ε` over its bottom rim, crosses the wall
+/// there at 1e-3 to the ruling. Its base is one meeting, listed at one end of the
+/// span, and the rim is on the arc that leaves it one way or, the circle turned
+/// round, on the arc that comes back the other: the span meets the rim there.
+///
+/// Red (an end alone, one of the two) where only the listed end's side is read.
+#[test]
+fn a_closed_edges_base_is_read_against_the_boundary_on_both_sides() {
+    use crate::boolean::reduce::Placed;
+    let (y, face) = wall_face();
+    let surface = unit_wall();
+    let over = 12.0 * band().zero();
+    let out = Vec3::new(0.2f64.cos(), 0.2f64.sin(), 0.0);
+    let base = Point3::origin() + out + Vec3::unit_z() * over;
+    // The circle's plane holds the axis' direction and leans off the wall.
+    let along = (Vec3::unit_z() + out * 1e-3).normalize();
+    let inward = Vec3::unit_z().cross(out);
+    let radius = 0.4;
+    for turned in [1.0, -1.0] {
+        let circle = Curve3::circle(
+            base + inward * radius,
+            (-inward).cross(along * turned),
+            geom_core::Size::fixture(radius),
+            -inward,
+        );
+        let span = Span::new(&circle, (0.0, core::f64::consts::TAU));
+        let answer = geom_brep::curve_face::cross(&span, &surface, band());
+        let got = face_crossings(
+            (&y, Operand::B),
+            face,
+            &surface,
+            &span,
+            answer,
+            &|place| place.stored(&span, &surface, band()),
+            band(),
+        );
+        let Ok(FaceCrossings::Met { meetings, .. }) = got else {
+            panic!("turned {turned}: the circle meets the face");
+        };
+        let on_the_rim = |m: &FaceMeeting<f64>| {
+            matches!(m, FaceMeeting::Inside {
+                p, placed: Placed::At(FaceContainment::OnEdge(_), _), ..
+            } if p.z.abs() < 1e-12 && (*p - base).norm() < 2.0 * over)
+        };
+        assert!(
+            meetings.iter().any(on_the_rim),
+            "turned {turned}: {} meetings, none on the rim beside the base",
+            meetings.len()
+        );
+    }
+}
+
 /// **The wall face on a spline chart**: [`wall_face`] recharted onto the
 /// exact rational quadratic arc over azimuth `[−½, ½]` times `z` over
 /// `[−1, 2]`, its knots on `[base, base + 1]` both ways. The face's
