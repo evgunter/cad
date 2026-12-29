@@ -1,0 +1,77 @@
+diff --git a/crates/sweep/src/blend/battery.rs b/crates/sweep/src/blend/battery.rs
+index 3f20a45d5d..8c14381267 100644
+--- a/crates/sweep/src/blend/battery.rs
++++ b/crates/sweep/src/blend/battery.rs
+@@ -4425,9 +4425,9 @@ fn consumption_sweep<T: Decide + Bounds>(
+                     continue;
+                 }
+                 let facing = match linked {
+-                    Some(((_, i), (_, j))) => super::strips::round_ends_gap(body, face, [i, j])
++                    Some(((_, i), (_, j))) if !super::rv_off(1) => super::strips::round_ends_gap(body, face, [i, j])
+                         .map_err(|e| screen.stopped(e))?,
+-                    None => None,
++                    _ => None,
+                 };
+                 // The closest approach of the two sampled boundaries,
+                 // seeded from a real pair (`CHAIN_SAMPLES` ≥ 1, asserted
+@@ -4450,6 +4450,7 @@ fn consumption_sweep<T: Decide + Bounds>(
+                 // A band of that chain which ends over the open face builds
+                 // at no size, so it is told before the room between the two.
+                 if let Some((a, _)) = one_chain
++                    && !super::rv_off(4)
+                     && certified_lo(gap - here - there) <= 0.0
+                     && let Some(vertex) =
+                         super::strips::foot_off_the_face(body, face, chains, a, (&edges, &wide))
+diff --git a/crates/sweep/src/blend/mod.rs b/crates/sweep/src/blend/mod.rs
+index e6a1132db4..777bc8cd56 100644
+--- a/crates/sweep/src/blend/mod.rs
++++ b/crates/sweep/src/blend/mod.rs
+@@ -5149,3 +5149,9 @@ mod recourse_tests {
+         );
+     }
+ }
++
++/// Reviewer's switches: 1 the closed gap, 2 the pieces, 4 the side left out.
++pub static RV_OFF: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
++pub(crate) fn rv_off(bit: u8) -> bool {
++    RV_OFF.load(std::sync::atomic::Ordering::Relaxed) & bit != 0
++}
+diff --git a/crates/sweep/src/blend/surgery.rs b/crates/sweep/src/blend/surgery.rs
+index 9ba64ff1af..be728e7b7c 100644
+--- a/crates/sweep/src/blend/surgery.rs
++++ b/crates/sweep/src/blend/surgery.rs
+@@ -2910,7 +2910,11 @@ pub(super) fn facing_gap<T: Decide + Bounds>(
+     let toward = (cb - ca) / between;
+     let (ra, rb) = (a.radius(), b.radius());
+     let missed = a.arc_misses(wa, ca + toward * ra) || b.arc_misses(wb, cb - toward * rb);
+-    (!missed).then(|| between - ra - rb)
++    let gap = between - ra - rb;
++    if super::rv_off(8) && certified_lo(gap) <= 0.0 {
++        return None;
++    }
++    (!missed).then_some(gap)
+ }
+ 
+ /// [`ArcReads::arc_misses`] on the angle `past` already read: whether it
+@@ -3562,7 +3566,7 @@ impl<T: Decide + Bounds> ChordStrip<T> {
+     /// crook, as in the bend of a curved slot.
+     fn parted(&self, carrier: &Curve3<T>, (from, to): (T, T)) -> Option<(T, T)> {
+         let (lo_m, whole) = self.parted_whole(carrier, (from, to))?;
+-        if certified_lo(whole) > 0.0 || carrier.as_circle().is_none() {
++        if certified_lo(whole) > 0.0 || carrier.as_circle().is_none() || super::rv_off(2) {
+             return Some((lo_m, whole));
+         }
+         let cut = |k: u32| match k {
+diff --git a/crates/sweep/tests/band_feet_and_mouths.rs b/crates/sweep/tests/band_feet_and_mouths.rs
+index ea58a215e3..f9f87a2a0c 100644
+--- a/crates/sweep/tests/band_feet_and_mouths.rs
++++ b/crates/sweep/tests/band_feet_and_mouths.rs
+@@ -55,7 +55,7 @@ pub(super) fn moves(verb: Verb, o: &[(f64, f64)], s: f64) -> f64 {
+ /// [`moves`] for an outline with arcs, by Gauss's three nodes on ten panels:
+ /// at the angle `t` of `[0, π/2]` a fillet's height is `s − s·sin t` and its
+ /// `w` is `s − s·cos t`.
+-fn moves_round(verb: Verb, o: &Outline, s: f64) -> f64 {
++pub(super) fn moves_round(verb: Verb, o: &Outline, s: f64) -> f64 {
+     const PANELS: u32 = 10;
+     let gained = |w: f64| inset(o, &|_| true, -w).0 - inset(o, &|_| true, 0.0).0;
+     let slab = |x: f64| match verb {

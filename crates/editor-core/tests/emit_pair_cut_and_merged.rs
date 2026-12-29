@@ -62,10 +62,14 @@ fn a_face_cut_and_merged_in_one_pair_step_names_each_piece_for_what_it_holds() {
             node: row.node,
             path: vec![RoleSeg::Merged(set.clone())],
         };
+        // An edge along two flush rims says its stretch where another lies along
+        // one of the two (N2, "What a name cites bare").
+        let stretch = row.kind == EntityKind::Edge
+            && matches!(row.path[1..], [RoleSeg::Fragment(Qualifier::Ends(_))]);
         if is_piece_of(row, &merged) {
             cut_parents.insert(merged.clone());
-        } else {
-            assert_eq!(row, &merged, "a merged row is whole or a Borders piece");
+        } else if !stretch {
+            assert_eq!(row, &merged, "a merged row is whole or a piece of its kind");
         }
         for c in set {
             assert!(

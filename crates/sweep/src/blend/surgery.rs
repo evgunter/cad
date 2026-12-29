@@ -2889,6 +2889,30 @@ impl<T: Decide + Bounds> ArcReads<T> for geom::Circle<T> {
     }
 }
 
+/// **How far apart two arcs of one plane stand that bulge toward each
+/// other**, about the centres `ca` and `cb`: the distance of the centres less
+/// both radii, where each arc holds the point of its circle that faces the
+/// other's centre. `None` where one certainly misses it
+/// ([`ArcReads::arc_misses`]' selection: at the switch the facing point is the
+/// arc's end), for centres not certainly apart, and for a carrier that is no
+/// circle.
+// bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: reads brackets
+// only where the piece meters do, as selections (DL5(b))
+pub(super) fn facing_gap<T: Decide + Bounds>(
+    (a, wa, ca): (&Curve3<T>, (T, T), Point3<T>),
+    (b, wb, cb): (&Curve3<T>, (T, T), Point3<T>),
+) -> Option<T> {
+    let (a, b) = (a.as_circle()?, b.as_circle()?);
+    let between = (cb - ca).norm();
+    if !between.ends().is_some_and(|x| x.lo() > 0.0) {
+        return None;
+    }
+    let toward = (cb - ca) / between;
+    let (ra, rb) = (a.radius(), b.radius());
+    let missed = a.arc_misses(wa, ca + toward * ra) || b.arc_misses(wb, cb - toward * rb);
+    (!missed).then(|| between - ra - rb)
+}
+
 /// [`ArcReads::arc_misses`] on the angle `past` already read: whether it
 /// certainly lies outside `[0, tb − ta]` and short of a whole turn,
 /// for a `past` bracket within `[0, τ]` — the range [`ArcReads::arc_past`]
@@ -3104,7 +3128,9 @@ fn ring_clearance_pass<T: Decide + Bounds>(
                 // meets it with an edge or lies inside it, since a ring goes
                 // round no material of the face, so one whose every piece
                 // stands definitely apart is clear. In band falls through, as
-                // above.
+                // above. At a corner where an edge off this face is asked for
+                // too, the corner's blend reaches past both strips: no part of
+                // this reading, and held by predicate 2's screen and the reach.
                 if let Some(strip) = strip_of(l.edge(), face)? {
                     let parted = pieces
                         .iter()
@@ -3459,6 +3485,13 @@ fn strip_clearance<T: Decide + Bounds>(
     Ok(())
 }
 
+/// How many pieces an arc is read in against a strip in its crook
+/// ([`ChordStrip::parted`]). A piece stands off its chord by its radius times
+/// `1 − cos` of half its turn, so a strip that clears a half circle by a
+/// two-hundredth of its radius is told apart.
+// work-bound: unspendable — a fixed count: which clear strips are told apart turns on it
+const ARC_PIECES: u32 = 16;
+
 /// **The strip that a requested edge's band takes off a planar support**,
 /// from the edge's line to its trimline and from station to station: the one
 /// reading of it, for the edges of the support's outer cycle and of its rings
@@ -3523,7 +3556,28 @@ impl<T: Decide + Bounds> ChordStrip<T> {
     /// strip**: the largest separation read, less than nothing where none
     /// parts them, after the piece's nearest reach along `m` from the edge's
     /// line. `None` where the piece has no finite certified box.
-    fn parted(&self, carrier: &Curve3<T>, window: (T, T)) -> Option<(T, T)> {
+    ///
+    /// An arc that no one direction parts from the strip is read again in
+    /// [`ARC_PIECES`] pieces, each by its own: the strip may stand in its
+    /// crook, as in the bend of a curved slot.
+    fn parted(&self, carrier: &Curve3<T>, (from, to): (T, T)) -> Option<(T, T)> {
+        let (lo_m, whole) = self.parted_whole(carrier, (from, to))?;
+        if certified_lo(whole) > 0.0 || carrier.as_circle().is_none() {
+            return Some((lo_m, whole));
+        }
+        let cut = |k: u32| match k {
+            ARC_PIECES => to,
+            k => from + (to - from) * T::from_f64(f64::from(k) / f64::from(ARC_PIECES)),
+        };
+        let pieces = (0..ARC_PIECES)
+            .map(|k| Some(self.parted_whole(carrier, (cut(k), cut(k + 1)))?.1))
+            .collect::<Option<Vec<_>>>()?;
+        let least = pieces.into_iter().reduce(T::min)?;
+        Some((lo_m, whole.max(least)))
+    }
+
+    /// [`Self::parted`] by the piece's own directions and the strip's.
+    fn parted_whole(&self, carrier: &Curve3<T>, window: (T, T)) -> Option<(T, T)> {
         let reach = |u: Vec3<T>| match carrier {
             Curve3::Line(_) | Curve3::Circle(..) => piece_along(carrier, window, self.o, u),
             Curve3::Ellipse(..)
@@ -3576,8 +3630,8 @@ impl<T: Decide + Bounds> ChordStrip<T> {
 ///   those to the corners are every direction that a disc and a convex
 ///   polygon can be parted by, so a round hole is told apart wherever it is.
 ///   All are read over the arc's own extent. An arc is not convex, so a strip
-///   in the crook of one that none of these parts is not told apart, and
-///   refuses.
+///   can stand in the crook of one that none of these parts
+///   ([`ChordStrip::parted`] cuts it).
 /// - Any other carrier has none here, and is read along the strip's sides.
 // bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: reads brackets
 // only where ring_clearance and the piece meters do, as selections (DL5(b))
@@ -7817,6 +7871,29 @@ mod tests {
             near <= d && d <= far,
             "distance {d} of a carrier point outside the bound [{near}, {far}]"
         );
+    }
+
+    /// **Two arcs have a facing gap where each holds the point nearest the
+    /// other's centre**, and none where one of the two is turned away, though
+    /// their circles stand as near.
+    #[test]
+    fn two_arcs_have_a_gap_only_where_they_face_each_other() {
+        use super::facing_gap;
+        use geom_core::Size;
+        let about = |x: f64, r: f64| {
+            let centre = Point3::new(x, 0.0, 0.0);
+            let circle =
+                geom::Curve3::circle(centre, Vec3::unit_z(), Size::fixture(r), Vec3::unit_x());
+            (circle, centre)
+        };
+        // Centres 1 apart, along x; the angle is from +x.
+        let ((a, ca), (b, cb)) = (about(0.0, 0.25), about(1.0, 0.5));
+        let (toward_b, toward_a, up) = ((-0.5, 0.7), (2.5, 3.5), (0.5, 2.5));
+        let gap = facing_gap((&a, toward_b, ca), (&b, toward_a, cb)).expect("they face");
+        assert!((gap - 0.25).abs() < 1e-15, "{gap}");
+        assert!(facing_gap((&a, up, ca), (&b, toward_a, cb)).is_none());
+        assert!(facing_gap((&a, toward_b, ca), (&b, up, cb)).is_none());
+        assert!(facing_gap((&a, toward_b, ca), (&a, toward_a, ca)).is_none());
     }
 
     /// **`ArcReads::arc_misses` is the bracket read it always was**: the
