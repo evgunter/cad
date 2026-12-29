@@ -4,14 +4,14 @@
 //! alone. The leaf that did is split, and its halves read as the witness does.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use crate::fixture::{insert, len, step};
+use crate::fixture::{against, insert, len, step};
 use editor_core::analysis::{AnalysisPolicy, analyzed_box};
 use editor_core::drive::{DriveConfig, ParamBoxVerdict, drive};
 use editor_core::{
     Bodies, BodyRead, Dimension, Distribution, DocEdit, Formula, FreeVar, LoopProgram, Node,
     Operand, ProfileDoc, ProfileProgram, RecipeNodeId, UnitSym, VarDecl, VarName,
 };
-use geom_core::Tol;
+use geom_core::{RigidMotion, Tol};
 
 fn block(doc: ProfileDoc, corners: Vec<[Formula; 2]>) -> (ProfileDoc, RecipeNodeId) {
     let loops = vec![LoopProgram::polygon_expr(corners).into()];
@@ -59,6 +59,7 @@ fn document(at: f64, half: f64, join: bool) -> ProfileDoc {
         [[1.0, 2.0], [2.0, 2.0], [2.0, 2.5], [1.0, 2.5]].map(|[x, y]| [slid(x), len(y)]);
     let (doc, a) = block(doc, triangle.into());
     let (doc, b) = block(doc, rectangle.into());
+    let (doc, b) = against(doc, a, b, &RigidMotion::identity());
     let read = |node| BodyRead::plain(Operand::Node(node));
     let node = if join {
         Node::Union {
@@ -90,10 +91,15 @@ fn driven(at: f64, half: f64, join: bool) -> ParamBoxVerdict {
 /// leaf certifies.
 #[test]
 fn a_leaf_that_lost_a_reference_is_split_until_the_whole_box_certifies() {
-    for (at, half, join) in [(0.25, 0.1, true), (0.0015, 1e-3, false)] {
-        let verdict = driven(at, half, join);
-        let refused = verdict.refused().first().map(|leaf| &leaf.reason);
-        assert!(refused.is_none(), "{at} ± {half}, join {join}: {refused:?}");
-        assert!(!verdict.certified().is_empty());
-    }
+    let left: Vec<String> = [(0.25, 0.1, true), (0.0015, 1e-3, false)]
+        .into_iter()
+        .filter_map(|(at, half, join)| {
+            let verdict = driven(at, half, join);
+            let (certified, refused) = (verdict.certified().len(), verdict.refused());
+            let reasons: Vec<_> = refused.iter().map(|leaf| &leaf.reason).collect();
+            (certified == 0 || !refused.is_empty())
+                .then(|| format!("{at} ± {half}, join {join}: {certified} certified, {reasons:?}"))
+        })
+        .collect();
+    assert!(left.is_empty(), "{left:#?}");
 }
