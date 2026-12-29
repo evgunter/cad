@@ -128,8 +128,9 @@ impl<T: Real> ContactCertificate<T> {
     }
 }
 
-/// Whether two surfaces state every number alike, a frame's second axis
-/// too, which [`Surface::shares_content_by`] leaves to the other two.
+/// Whether two surfaces state every number alike, a frame's second axis as
+/// it is stored too, which [`Surface::shares_content_by`] leaves to the
+/// other two.
 fn same_surface<T: Real>(a: &Surface<T>, b: &Surface<T>) -> bool {
     a.shares_content_by(b, T::same_value) && same_second_axis(a.frame(), b.frame())
 }
@@ -143,7 +144,7 @@ fn same_second_axis<T: Real>(a: Option<geom::Frame<T>>, b: Option<geom::Frame<T>
     match (a, b) {
         (None, None) => true,
         (Some(a), Some(b)) => {
-            let (v, w) = (a.v_ref(), b.v_ref());
+            let [v, w] = [a, b].map(|frame| frame.motion().v().get());
             v.x.same_value(w.x) && v.y.same_value(w.y) && v.z.same_value(w.z)
         }
         _ => false,
@@ -274,19 +275,16 @@ mod tests {
         Curve3::circle(at_height(0.0), Vec3::unit_z(), size, Vec3::unit_x())
     }
 
-    /// `frame` with its second axis alone moved, the least one number can.
-    fn skewed(frame: &Frame<f64>) -> Frame<f64> {
-        let moved = (0..12).map(|k| {
-            let n = core::cell::Cell::new(0);
-            frame.fixture_at(|x: f64| {
-                let here = n.replace(n.get() + 1) == k;
-                if here { x + f64::EPSILON } else { x }
-            })
-        });
-        moved
-            .filter(|f| format!("{f:?}") == format!("{frame:?}"))
-            .find(|f| !same_second_axis(Some(*f), Some(*frame)))
-            .unwrap()
+    /// The world's placement, and one that differs from it by a rounding in
+    /// the second axis alone.
+    fn differing_in_the_second_axis() -> [Frame<f64>; 2] {
+        let mut map = geom_core::Affine3::identity();
+        let at = |map: &geom_core::Affine3<f64>| {
+            Frame::of_motion(&geom_core::test_support::stated(map).unwrap())
+        };
+        let world = at(&map);
+        map.linear.c1.y += f64::EPSILON;
+        [world, at(&map)]
     }
 
     fn lever(x: f64) -> Lever<f64> {
@@ -339,17 +337,6 @@ mod tests {
         let next = 1.0 + f64::EPSILON;
         let (raised, turned) = (floor(1e-300, Vec3::unit_x()), floor(0.0, Vec3::unit_y()));
         let (wide, wide_rim) = (pipe(next), rim(next));
-        let skewed_floor = Surface::Plane {
-            frame: skewed(&plane.frame().unwrap()),
-        };
-        let skewed_wall = Surface::Cylinder {
-            frame: skewed(&wall.frame().unwrap()),
-            radius: geom::Radius::fixture(1.0, Tol::witness()),
-        };
-        let skewed_rim = Curve3::Circle(geom::Circle::new(
-            skewed(&circle.frame().unwrap()),
-            Size::fixture(1.0),
-        ));
         let cover = Far(0.5, core::cell::Cell::new(0));
         let least = ReachBounds::below_only(lever(0.5));
         let wider = Band::linear_at(Tol::witness(), 2.0 * Tol::witness().eps()).unwrap();
@@ -372,27 +359,6 @@ mod tests {
                 "a plane's seam",
                 ContactSupport {
                     faces: [&turned, &wall],
-                    ..own
-                },
-            ),
-            (
-                "a plane's second axis",
-                ContactSupport {
-                    faces: [&skewed_floor, &wall],
-                    ..own
-                },
-            ),
-            (
-                "a wall's second axis",
-                ContactSupport {
-                    faces: [&plane, &skewed_wall],
-                    ..own
-                },
-            ),
-            (
-                "the carrier's second axis",
-                ContactSupport {
-                    carrier: &skewed_rim,
                     ..own
                 },
             ),
@@ -463,6 +429,22 @@ mod tests {
             ..own
         };
         assert!(read(&[&held], covered).0, "the cover's reach");
+    }
+
+    /// **A frame's second axis is a number of the support**, in a surface and
+    /// in a carrier: the surfaces' and carriers' own comparisons leave it to
+    /// the other two axes, which state it to a rounding.
+    #[test]
+    fn a_second_axis_alone_tells_two_supports_apart() {
+        let frames = differing_in_the_second_axis();
+        let radius = geom::Radius::fixture(1.0, Tol::witness());
+        let [wall, other_wall] = frames.map(|frame| Surface::Cylinder { frame, radius });
+        assert!(wall.shares_content_by(&other_wall, f64::same_value));
+        assert!(same_surface(&wall, &wall) && !same_surface(&wall, &other_wall));
+        let [rim, other_rim] =
+            frames.map(|at| Curve3::Circle(geom::Circle::new(at, Size::fixture(1.0))));
+        assert!(rim.same_content_by(&other_rim, f64::same_value));
+        assert!(same_carrier(&rim, &rim) && !same_carrier(&rim, &other_rim));
     }
 
     /// **What is not a proof over the support is not held**: a contact that
