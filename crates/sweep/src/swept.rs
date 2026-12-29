@@ -1474,7 +1474,7 @@ where
 /// What is asked first of an edge between two walls ([`rest_by_wedge`]).
 #[derive(Clone, Copy)]
 enum AskedFirst {
-    /// Whether it is a row of both charts that the walls run on from.
+    /// Whether it is a row of both charts that the walls part along.
     Row,
     /// Whether the walls cross: they are two planes, whose line their pair
     /// names ([`geom_brep::analytic_shared_row`]).
@@ -1499,14 +1499,15 @@ impl AskedFirst {
 /// (`extrude`'s module docs, step 4): the one spelling of the rule the
 /// sweep verbs store a join, rim or hinge by.
 ///
-/// Where the faces run on to opposite sides of the edge
-/// ([`topo::edge_faces_run_on`]), an edge that is a row of both walls'
+/// Where the faces part along the edge, on to opposite sides of it or one
+/// over the other with a thickness between them
+/// ([`topo::edge_faces_part`]), an edge that is a row of both walls'
 /// charts is stated as that row ([`rest_shared_row`]), and how the walls
 /// meet is not asked. Two planes that cross name their line by their pair,
 /// so they are asked first whether they do, and their edge is the row where
-/// that is undecided. Where the faces are not read to run on, they may
-/// stand over each other, and how they meet is all that holds them apart, so
-/// it is decided before a row is stated.
+/// that is undecided. Where the faces are not read to part, how
+/// they meet is all that holds them apart, so it is decided before a row is
+/// stated.
 ///
 /// An edge that is no row is described by what its wedge demands
 /// ([`topo::edge_wedge_description`], [`store_demanded`]). A wedge that has
@@ -1534,9 +1535,9 @@ pub(crate) fn rest_by_wedge<T: Decide + topo::AtRestPolicy, E: From<EulerOpError
     tol: Tol,
     refuse: impl FnOnce(WedgeRefusal) -> E,
 ) -> Result<(), E> {
-    let row_where_they_run_on = |body: &mut Body<T>| {
+    let row_where_they_part = |body: &mut Body<T>| {
         Ok::<_, E>(
-            topo::edge_faces_run_on(body, edge, band) && rest_shared_row(body, edge, band, tol)?,
+            topo::edge_faces_part(body, edge, band) && rest_shared_row(body, edge, band, tol)?,
         )
     };
     let demanded = |body: &Body<T>| {
@@ -1548,7 +1549,7 @@ pub(crate) fn rest_by_wedge<T: Decide + topo::AtRestPolicy, E: From<EulerOpError
     };
     let demanded = match AskedFirst::of(body, edge) {
         AskedFirst::Row => {
-            if row_where_they_run_on(body)? {
+            if row_where_they_part(body)? {
                 return Ok(());
             }
             let demanded = demanded(body).map_err(refuse)?;
@@ -1559,7 +1560,7 @@ pub(crate) fn rest_by_wedge<T: Decide + topo::AtRestPolicy, E: From<EulerOpError
         }
         AskedFirst::Crossing => {
             let demanded = geom_core::k_stats::sealed(|| demanded(body));
-            let row = demanded.look().is_err() && row_where_they_run_on(body)?;
+            let row = demanded.look().is_err() && row_where_they_part(body)?;
             let demanded = demanded.splice_where(|_| !row);
             if row {
                 return Ok(());
@@ -2250,7 +2251,7 @@ pub(crate) struct CapRims {
 /// exist: per loop, per wall in swept order, the start-cap rim and then
 /// the end-cap rim are described where they rest ([`rest_by_wedge`]): a
 /// rim that is a row of its cap's and its wall's charts states that row
-/// where the two run on, and of any other a crease is the pair's
+/// where the two part along it, and of any other a crease is the pair's
 /// `Intersection` and a smooth rim stores what the must-carry rule demands.
 /// `rims[li][j]` is `None` where collapsed
 /// segment `j` sweeps no wall, which `unwalled(body, li, j)` takes in

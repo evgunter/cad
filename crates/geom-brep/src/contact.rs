@@ -334,17 +334,87 @@ pub(crate) struct AlongFaces<'a, T: Real> {
     span: (T, T),
 }
 
-impl<T: Decide> AlongFaces<'_, T> {
-    /// The faces' arms over `p`'s stretch, from below and from above,
-    /// each the least over the faces it bounds (`None` where no face
-    /// bounds one); `None` where a face's is not read.
-    fn over(self, p: &Piece<T>) -> Option<Bounds<T>> {
+impl<'a, T: Decide> AlongFaces<'a, T> {
+    /// What the faces bring to a crossing's lever over `p`'s stretch
+    /// ([`FacesArms`]), and the least of their arms from above, `None` where
+    /// no face bounds one; `None` where a face's is not read.
+    fn over(self, p: &Piece<T>) -> Option<(FacesArms<T>, Option<Lever<T>>)> {
         let (a, b) = (p.param(p.num), p.param(p.num + 1));
+        let stretch = (a.min(b), a.max(b));
         let held = p.parallels.iter().map(crate::curvature_arm::parallel_arms);
         // A cone along a spline carrier is held by the piece itself.
         let along_spline = matches!(self.carrier, Curve3::Nurbs(_));
-        let read = self.over_stretch((a.min(b), a.max(b)), along_spline)?;
-        Some(held.fold(read, least_arms))
+        let read = self.over_stretch(stretch, along_spline)?;
+        let (least, above) = held.clone().fold(read, least_arms);
+        let own = self.faces_read(along_spline).filter_map(|face| {
+            crate::curvature_arm::sharpest_bend_along(face, self.carrier, stretch)
+        });
+        let bend = own
+            .chain(held.map(|(lo, _)| T::one() / lo.length()))
+            .reduce(|a, b| a + b);
+        let bend = match self.cylinders_bend(p, stretch) {
+            Some(relative) => bend.map(|bend| bend.min(relative)),
+            None => bend,
+        };
+        Some((FacesArms { least, bend }, above))
+    }
+
+    /// **The most that two cylinders bend from each other across a conic both
+    /// hold**, over `p`'s `stretch` ([`crate::parting`]'s bound): `|k₁ − k₂| +
+    /// sin²θ·K`, each `k` a cylinder's bend across the edge, `(τ̂·a)²/r`, and
+    /// `k₂` signed as `n̂₁·n̂₂` is. Two rods crossing square bend as one beside
+    /// a point where they touch, which the sum of what each bends does not say.
+    ///
+    /// `None` for any other pair, and where the piece does not bound the sine
+    /// under one: the product's sign is one over the piece only where it does.
+    fn cylinders_bend(self, p: &Piece<T>, stretch: (T, T)) -> Option<T> {
+        let [
+            Surface::Cylinder {
+                frame: f1,
+                radius: r1,
+            },
+            Surface::Cylinder {
+                frame: f2,
+                radius: r2,
+            },
+        ] = self.faces
+        else {
+            return None;
+        };
+        let conic = self.carrier.conic()?;
+        let least = p.down.iter().map(|n| n.hull().0).reduce(|a, b| a * b)?;
+        let (lo, hi) = p.sine.hull();
+        let squared = lo.powi(2).max(hi.powi(2)) / least;
+        let turned = p.down.iter().all(|n| n.hull().0.structure_positive());
+        if !(turned && (T::one() - squared).structure_positive()) {
+            return None;
+        }
+        let (h, _) = conic_piece(conic, stretch);
+        let run = bvec_dot(&h.d, &h.d)?;
+        let bend = |frame: &geom::Frame<T>, radius: T| {
+            let lean = bvec_dot_const(&h.d, frame.axis());
+            Some(lean.times(&lean)?.scaled(T::one() / radius))
+        };
+        let (one, other) = (bend(f1, r1.get())?, bend(f2, r2.get())?);
+        let at = self.carrier.eval(geom::mid_param(stretch.0, stretch.1));
+        let out = |frame: &geom::Frame<T>| {
+            let off = at - frame.origin();
+            off - frame.axis() * off.dot(frame.axis())
+        };
+        // copysign-mint: asked — the product is off zero over the piece, its sine being under one
+        let side = out(f1).dot(out(f2)).unit_sign();
+        let (lo, hi) = one.minus(&other.scaled(side)).hull();
+        let most = one.hull().1.max(other.hull().1);
+        Some((lo.abs().max(hi.abs()) + squared * most) / run.hull().0)
+    }
+
+    /// The faces but a cone the caller holds (`cones_held`) or whose ruling
+    /// the edge is.
+    fn faces_read(self, cones_held: bool) -> impl Iterator<Item = &'a Surface<T>> {
+        let held = cones_held || matches!(self.carrier, Curve3::Line(_));
+        self.faces
+            .into_iter()
+            .filter(move |face| !(held && matches!(face, Surface::Cone(_))))
     }
 
     /// **The dihedral's sine's numerator at a point of the carrier**,
@@ -380,10 +450,7 @@ impl<T: Decide> AlongFaces<'_, T> {
     /// The faces' arms over `piece`, a cone's left out where the caller
     /// holds it (`cones_held`) or it is a ruling's.
     fn over_stretch(self, piece: (T, T), cones_held: bool) -> Option<Bounds<T>> {
-        let held = cones_held || matches!(self.carrier, Curve3::Line(_));
-        self.faces
-            .into_iter()
-            .filter(|face| !(held && matches!(face, Surface::Cone(_))))
+        self.faces_read(cones_held)
             .try_fold((None, None), |bounds: Bounds<T>, face| {
                 // Only a cone's and a spheroid's arm varies along the
                 // carrier; any other face's is one over every stretch,
@@ -423,30 +490,78 @@ impl<T: Real> core::fmt::Debug for AlongFaces<'_, T> {
 #[derive(Clone, Copy)]
 pub(crate) enum LazyArm<'r, T: Real> {
     /// The arm, in hand.
-    Known(Lever<Held<T>>),
+    Known(EdgeLevers<T>),
     /// The arm `read` returns, read into `cell` on first use.
     Deferred {
-        cell: &'r core::cell::OnceCell<Option<Lever<Held<T>>>>,
-        read: &'r dyn Fn() -> Option<Lever<Held<T>>>,
+        cell: &'r core::cell::OnceCell<Option<EdgeLevers<T>>>,
+        read: &'r dyn Fn() -> Option<EdgeLevers<T>>,
     },
+}
+
+/// **What a crossing is levered over, before a piece's analytic faces are
+/// folded in.**
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum EdgeLevers<T: Real> {
+    /// The least of the reach and the faces' arms: whether the two surfaces
+    /// determine the curve they cross in.
+    Least(Lever<Held<T>>),
+    /// The run that both faces have and how they bend over it: whether they
+    /// make a crease ([`crate::parting`]).
+    Parting(crate::parting::Shorter<T>),
+}
+
+impl<T: Real> EdgeLevers<T> {
+    /// With a spline face whose curvature arm along the edge is `arm`, from
+    /// below, and which so bends by `1/arm` at most.
+    pub(crate) fn beside_chart(self, arm: Lever<f64>) -> Self {
+        let arm = arm.held_bound();
+        match self {
+            Self::Least(least) => Self::Least(least.min(arm)),
+            Self::Parting(shorter) => {
+                Self::Parting(shorter.bent(Held::read(T::one()) / arm.length()))
+            }
+        }
+    }
+
+    /// The lever over a piece whose analytic faces are `faces`.
+    pub(crate) fn over(self, faces: Option<&FacesArms<T>>) -> Lever<Held<T>> {
+        let bend = faces.and_then(|f| f.bend);
+        match self {
+            Self::Least(arm) => faces
+                .and_then(|f| f.least)
+                .map_or(arm, |f| arm.min(f.held_read())),
+            Self::Parting(shorter) => bend
+                .map_or(shorter, |bend| shorter.bent(Held::read(bend)))
+                .lever(),
+        }
+    }
+}
+
+/// What a piece's analytic faces bring to a crossing's lever.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct FacesArms<T> {
+    /// The least of their arms, from below; `None` where none is read.
+    least: Option<Lever<T>>,
+    /// Their sharpest bends together, from above; `None` where neither bends.
+    bend: Option<T>,
 }
 
 impl<'r, T: Real> LazyArm<'r, T> {
     /// The arm `read` returns, read into `cell` on first use.
     pub(crate) fn new(
-        cell: &'r core::cell::OnceCell<Option<Lever<Held<T>>>>,
-        read: &'r dyn Fn() -> Option<Lever<Held<T>>>,
+        cell: &'r core::cell::OnceCell<Option<EdgeLevers<T>>>,
+        read: &'r dyn Fn() -> Option<EdgeLevers<T>>,
     ) -> Self {
         Self::Deferred { cell, read }
     }
 
     /// The arm `arm`, a reading, with nothing left to read.
     pub(crate) fn known(arm: Lever<T>) -> Self {
-        Self::Known(arm.held_read())
+        Self::Known(EdgeLevers::Least(arm.held_read()))
     }
 
     /// The arm, read now if it has not been.
-    pub(crate) fn get(self) -> Option<Lever<Held<T>>> {
+    pub(crate) fn get(self) -> Option<EdgeLevers<T>> {
         match self {
             Self::Known(arm) => Some(arm),
             Self::Deferred { cell, read } => *cell.get_or_init(read),
@@ -1231,17 +1346,14 @@ fn form_bounds<T: Decide>(form: &Bern<T>, norms: Norms<T>) -> (T, T, T) {
 #[derive(Clone, Copy, Debug)]
 enum CrossingArm<'r, T: Real> {
     Unread,
-    Folded(LazyArm<'r, T>, Option<Lever<T>>),
+    Folded(LazyArm<'r, T>, Option<FacesArms<T>>),
 }
 
 impl<T: Real> CrossingArm<'_, T> {
     fn get(self) -> Option<Lever<Held<T>>> {
         match self {
             Self::Unread => None,
-            Self::Folded(arm, fold) => {
-                let arm = arm.get()?;
-                Some(fold.map_or(arm, |f| arm.min(f.held_read())))
-            }
+            Self::Folded(arm, faces) => Some(arm.get()?.over(faces.as_ref())),
         }
     }
 }
@@ -1358,8 +1470,8 @@ fn sine_factor<'r, T: Decide>(
     let (crossing, touching) = match faces.map(|faces| faces.over(p)) {
         None => (CrossingArm::Folded(arms.crossing, None), arms.touching),
         Some(None) => (CrossingArm::Unread, arms.touching),
-        Some(Some((lo, hi))) => (
-            CrossingArm::Folded(arms.crossing, lo),
+        Some(Some((faces, hi))) => (
+            CrossingArm::Folded(arms.crossing, Some(faces)),
             hi.map_or(arms.touching, |hi| arms.touching.folded(hi)),
         ),
     };
@@ -3129,6 +3241,80 @@ fn piece_agrees<T: Decide>(
                 .try_for_each(|half| piece_agrees(half, depth + 1, spent, (arm, band)))
         }
     })
+}
+
+/// **How two analytic faces' outward normals stand to each other over
+/// `span`**: their product `n₊·n₋`, and `(n₊ × n₋)·τ̂` along the carrier's own
+/// direction, each between two bounds. They are read off the forms that
+/// [`normals_agree`] and the sine are ([`gradient_piece`]), so what does not
+/// turn along the edge is not charged a turn, however sharply its face bends
+/// across it.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct NormalsOver<T> {
+    /// `n₊·n₋`, from below and from above.
+    pub(crate) cosine: (T, T),
+    /// `(n₊ × n₋)·τ̂`, from below and from above.
+    pub(crate) opening: (T, T),
+}
+
+/// [`NormalsOver`] of two faces; `None` where the identity means does not
+/// reach the pair ([`conic_reaches`]).
+pub(crate) fn normals_over<T: Decide>(
+    [plus, minus]: [crate::SideFace<'_, T>; 2],
+    carrier: &Curve3<T>,
+    span: (T, T),
+    band: Band,
+) -> Option<Result<NormalsOver<T>, AttemptEnd>> {
+    if !conic_reaches([plus.surface, minus.surface], carrier) {
+        return None;
+    }
+    let turn = if plus.sense == minus.sense {
+        T::one()
+    } else {
+        -T::one()
+    };
+    // A form over a product of norms, bounded by their hulls.
+    let over = |form: &Bern<T>, squared: &[&Bern<T>]| {
+        let scaled = |end: fn((T, T)) -> T| {
+            squared
+                .iter()
+                .fold(T::one(), |of, n| of * end(n.hull()))
+                .sqrt()
+        };
+        let (least, greatest) = (scaled(|(lo, _)| lo), scaled(|(_, hi)| hi));
+        let (lo, hi) = form.hull();
+        (
+            (lo / least).min(lo / greatest),
+            (hi / least).max(hi / greatest),
+        )
+    };
+    let hull = |a: (T, T), b: (T, T)| (a.0.min(b.0), a.1.max(b.1));
+    let read = || -> Result<NormalsOver<T>, AttemptEnd> {
+        let f1 = field(plus.surface, carrier, band)?;
+        let f2 = field(minus.surface, carrier, band)?;
+        let mut whole: Option<NormalsOver<T>> = None;
+        for (h, _) in carrier_pieces(carrier, span, band)?.ok_or(AttemptEnd::Unsettled)? {
+            let g1 = along(plus.surface, f1, &h, band)?.ok_or(AttemptEnd::Unsettled)?;
+            let g2 = along(minus.surface, f2, &h, band)?.ok_or(AttemptEnd::Unsettled)?;
+            let formed = |g1: &BVec<T>, g2: &BVec<T>| {
+                let (n1, n2) = (bvec_dot(g1, g1)?, bvec_dot(g2, g2)?);
+                let run = bvec_dot(&h.d, &h.d)?;
+                let product = bvec_dot(g1, g2)?.scaled(turn);
+                let opening = bvec_dot(&bvec_cross(g1, g2)?, &h.d)?.scaled(turn);
+                Some(NormalsOver {
+                    cosine: over(&product, &[&n1, &n2]),
+                    opening: over(&opening, &[&n1, &n2, &run]),
+                })
+            };
+            let piece = formed(&g1.gradient, &g2.gradient).ok_or(AttemptEnd::Unsettled)?;
+            whole = Some(whole.map_or(piece, |whole| NormalsOver {
+                cosine: hull(whole.cosine, piece.cosine),
+                opening: hull(whole.opening, piece.opening),
+            }));
+        }
+        whole.ok_or(AttemptEnd::Unsettled)
+    };
+    Some(read())
 }
 
 /// **Whether the identity means reaches two analytic faces along
@@ -5413,7 +5599,9 @@ mod tests {
             } else {
                 one.held_read()
             };
-            let (cell, get) = (core::cell::OnceCell::new(), || Some(held));
+            let (cell, get) = (core::cell::OnceCell::new(), || {
+                Some(EdgeLevers::Least(held))
+            });
             let factor = |ends: (f64, f64)| Factor {
                 form: Bern::line(ends.0, ends.1),
                 crossing: CrossingArm::Folded(LazyArm::new(&cell, &get), None),
@@ -5455,7 +5643,9 @@ mod tests {
         span: (f64, f64),
         arm: Option<f64>,
     ) -> (Result<Contact<T>, Indeterminate>, Vec<Indeterminate>) {
-        let arm = arm.map(|a| geom_core::test_support::fixture_lever(c::<T>(a)).held_read());
+        let arm = arm.map(|a| {
+            EdgeLevers::Least(geom_core::test_support::fixture_lever(c::<T>(a)).held_read())
+        });
         let (cell, get) = (core::cell::OnceCell::new(), || arm);
         let bracket = geom_core::k_stats::Bracket::open();
         let got = contact_over(
@@ -6514,7 +6704,7 @@ mod tests {
             carrier: &carrier,
             span: (0.0, 1.0),
         };
-        let arm = |piece: &Piece<f64>| along.over(piece).unwrap().0.unwrap().length();
+        let arm = |piece: &Piece<f64>| along.over(piece).unwrap().0.least.unwrap().length();
         let [whole] = cover.as_slice() else {
             panic!("one knot span, one piece: {}", cover.len())
         };
@@ -6522,6 +6712,44 @@ mod tests {
         assert!(arm(whole) <= 0.011, "whole: {}", arm(whole));
         assert!(arm(&near) <= 0.011, "near: {}", arm(&near));
         assert!(arm(&far) > 0.11, "far: {}", arm(&far));
+    }
+
+    /// **Two unit rods crossing square bend as one beside where they touch**:
+    /// they cross in the plane `x = z`, across which each bends by a half at
+    /// `(0, 1, 0)`, so over a stretch beside it they part as two planes do.
+    /// Red at the sum of what each bends, which is one.
+    #[test]
+    fn two_rods_bend_as_one_beside_where_they_touch() {
+        fn cases<T: Decide + Debug>(most: fn(T) -> f64) {
+            let rods = [
+                &cylinder::<T>([0.0; 3], [0.0, 0.0, 1.0], 1.0),
+                &cylinder([0.0; 3], [1.0, 0.0, 0.0], 1.0),
+            ];
+            let carrier = Curve3::ellipse(
+                p([0.0; 3]),
+                v([-1.0, 0.0, 1.0]),
+                geom_core::Size::fixture(c(2.0_f64.sqrt())),
+                geom_core::Size::fixture(T::one()),
+                v([1.0, 0.0, 1.0]),
+            )
+            .unwrap();
+            let touch = core::f64::consts::FRAC_PI_2;
+            let span = (c(touch + 1e-4), c(touch + 1e-3));
+            let cover = conic_first_cut(rods, &carrier, span, band())
+                .unwrap()
+                .unwrap();
+            let along = AlongFaces {
+                faces: rods,
+                carrier: &carrier,
+                span,
+            };
+            for piece in &cover {
+                let bend = along.over(piece).unwrap().0.bend.unwrap();
+                assert!(most(bend) < 1e-4, "{}: {bend:?}", T::NAME);
+            }
+        }
+        cases::<f64>(|bend| bend);
+        cases::<Interval>(geom_core::test_support::RawEnds::hi);
     }
 
     /// **A ruling's arm is held at its end farther from the apex, at a

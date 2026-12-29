@@ -25,7 +25,7 @@ two spline walls that fold over between two stations are refused by the
 certificate and by nothing else.
 
 What would let it go: check 4 asks such an edge whether its faces run on
-(`geom_brep::WedgeWalk::runs_on`, which already carries its answer over the
+(`geom_brep::WedgeWalk::parts`, which already carries its answer over the
 spans on the walls' normal bound), and refuses an edge whose normals are
 neither carried as agreeing nor carried as a crease. Then the row's
 certificate can drop the reading, and `ssi::row_crossing`'s use here goes

@@ -992,63 +992,35 @@ fn sliver_corner(arm: f64, deg: f64) -> Result<topo::Bar, topo::NotFinished> {
     topo::finish(topo::Built::of(b), tol).map(|done| done.bar())
 }
 
-/// **A sliver corner: one line within the band refuses unrecorded; at an
-/// angle the band does not decide tier 3 refuses it undecided.** The prism of
-/// [`sliver_corner`], hand-built (the profile door refuses the same
-/// corner `NonSimple` first), its short side leaving the origin decided
-/// the same way as the long side `(0, 0)–(2, 0)`:
+/// **A sliver corner refuses for how thin it is**, at its wall edge. The
+/// prism of [`sliver_corner`], hand-built (the profile door refuses the same
+/// corner `NonSimple` first), its short side leaving the origin decided the
+/// same way as the long side `(0, 0)–(2, 0)` and coming no farther off it than
+/// the band: its far end within ε of it (15 ε at 3°, 30 ε at 1°, 100 ε at
+/// 0.3°, 1000 ε at 0.03°), or in band (15 ε at 30°, 30 ε at 15°, 100 ε at 4°).
+/// The wall over the short side is as narrow as the side is long, so the two
+/// walls part by no more than that at the edge they share.
 ///
-/// - **Its far end within the band of the long side** (15 ε at 3°,
-///   30 ε at 1°, 100 ε at 0.3°, 1000 ε at 0.03°): the two are one line
-///   overlapping along the short side, a coincidence no record backs, and
-///   the gate refuses it `UnrecordedContact` at both ends of the corner's
-///   wall edge, with the short side's far end resting on the long one. Main finished it at tier 3: a shape that built there
-///   refuses until something records the contact, and no producer makes
-///   it.
-/// - **Its far end in band** (15 ε at 30°, 30 ε at 15°, 100 ε at 4°):
-///   decided the same way, but the census reads no overlap along a
-///   length, so tier 3 hands on no coincidence. Each cap's boundary runs
-///   on from the short side's far end, which stands in band of the long
-///   side, and whether those two parts meet is undecided: tier 3's
-///   self-meeting arm refuses `LoopSelfMeetingUndecided` on each cap.
-///
-/// Red if the census's line reading is dropped (the in-band corner is
-/// handed on and refuses), or the coincidence passes unrecorded.
+/// Red if the corner is read over the long side's wall, where it is a crease.
 #[test]
-fn a_sliver_corner_refuses_unrecorded_on_one_line_and_undecided_at_an_in_band_angle() {
-    for (arm, deg) in [(15.0, 3.0), (30.0, 1.0), (100.0, 0.3), (1000.0, 0.03)] {
+fn a_sliver_corner_refuses_where_its_short_side_parts_in_the_band() {
+    for (arm, deg) in [
+        (15.0, 3.0),
+        (30.0, 1.0),
+        (100.0, 0.3),
+        (1000.0, 0.03),
+        (15.0, 30.0),
+        (30.0, 15.0),
+        (100.0, 4.0),
+    ] {
         let got = sliver_corner(arm, deg);
         assert!(
-            matches!(&got, Err(f) if !f.as_slice().is_empty()
-            && f.as_slice().iter().all(|f| matches!(
+            matches!(&got, Err(f) if f.as_slice().iter().any(|f| matches!(
                 f,
-                ValidationError::UnrecordedContact {
-                    contact: CensusContact::EdgeEdgeOverlap { .. }
-                        | CensusContact::VertexOnEdge { .. },
-                    ..
-                }
-            )) && f.as_slice().iter().filter(|f| matches!(
-                f,
-                ValidationError::UnrecordedContact {
-                    contact: CensusContact::EdgeEdgeOverlap { .. },
-                    ..
-                }
-            )).count() == 2),
-            "one line: arm {arm} ε at {deg}°: {got:?}"
-        );
-    }
-    for (arm, deg) in [(15.0, 30.0), (30.0, 15.0), (100.0, 4.0)] {
-        let got = sliver_corner(arm, deg);
-        assert!(
-            matches!(&got, Err(f) if f.as_slice().len() == 2
-            && f.as_slice().iter().all(|f| matches!(
-                f,
-                ValidationError::LoopSelfMeetingUndecided {
-                    why: topo::SelfMeetingUnread::Escalated(_),
-                    ..
-                }
+                ValidationError::SliverDihedral { cause, .. }
+                    if cause.predicate == geom_brep::WedgeRead::Parting.erased()
             ))),
-            "in band: arm {arm} ε at {deg}°: {got:?}"
+            "arm {arm} ε at {deg}°: {got:?}"
         );
     }
 }

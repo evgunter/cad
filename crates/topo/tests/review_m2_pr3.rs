@@ -996,11 +996,22 @@ fn fixed_self_loop_dihedral_and_containment_have_teeth_at_rest() {
         ),
         "the circle does not turn on a plane it stands across: {turn:?}"
     );
+    // The digon's two faces hold no area between its edges, so neither runs
+    // from them, and nothing says that they part there.
+    let (digon, errors): (Vec<_>, Vec<_>) = errors
+        .into_iter()
+        .partition(|e| matches!(e, ValidationError::SliverDihedral { .. }));
+    let refused: Vec<_> = digon
+        .iter()
+        .filter_map(|e| match e {
+            ValidationError::SliverDihedral { edge, .. } => Some(*edge),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(refused, [seg.edge, split.edge]);
     assert_eq!(
         Err::<(), _>(errors),
         Err(vec![
-            ValidationError::TransverseNotIntrinsic { edge: seg.edge },
-            ValidationError::TransverseNotIntrinsic { edge: split.edge },
             ValidationError::PlanarBoundaryResidual {
                 face: circ.face,
                 edge: circ.edge,

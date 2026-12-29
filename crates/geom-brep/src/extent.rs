@@ -2500,7 +2500,6 @@ impl<T: SpanLocate> BoundaryStations<T> {
     }
 
     /// The stations, in the order they were placed.
-    #[cfg(any(test, feature = "test-support"))]
     pub fn points(&self) -> &[Point3<T>] {
         self.0.points()
     }
@@ -2508,8 +2507,9 @@ impl<T: SpanLocate> BoundaryStations<T> {
     /// The face's run from the edge on `carrier`, from below: the
     /// farthest of its stations from the carrier's locus
     /// (`Locus::distance_below`). Zero for a face with no station.
-    /// `span` is unread: the run is from the carrier whole, and a caller
-    /// wanting a run from an arc of it does not get one here.
+    /// The run is from the carrier whole, and `span` says where on it the
+    /// distance is read finely ([`EdgeLocus::of`]): a caller wanting a run from
+    /// an arc of it does not get one here.
     pub fn run_from_edge(&self, carrier: &Curve3<T>, span: (T, T)) -> Lever<T> {
         self.run_from(&EdgeLocus::of(carrier, span))
     }
@@ -2542,7 +2542,10 @@ pub use near_run::{NearRun, RunEdge, RunFrom, RunPart};
 /// axis of symmetry the tangent at `0` is square to, so the line is
 /// square to the curve's plane through a point inside it (a conic's
 /// centre; on a spiric oval, between its two crossings of its axis of
-/// symmetry).
+/// symmetry). A circle's is read through its centre, square to the two
+/// directions its points are placed along ([`Conic::plane_basis`]; its stored
+/// axis is square to them to a rounding): the same line, and no wider where
+/// the radius is known to a box, which two points' cross product is.
 ///
 /// **What it is for.** A face that meets this line runs from the curve
 /// at least as far as the line stands from it ([`oval_clearance`]):
@@ -2555,7 +2558,18 @@ pub use near_run::{NearRun, RunEdge, RunFrom, RunPart};
 /// The face's run from the edge's middle, which reads a disc at its
 /// diameter, is past the disc's true run, its radius, and so is no bound
 /// from below.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a decision on the circle's stored centre, owed a reading through the position (work/curve/a-circles-centre-is-read-as-a-datum-under-the-conic-gate.md)"
+)]
 pub fn centre_line<T: SpanLocate>(carrier: &Curve3<T>) -> Option<Line<T>> {
+    if let Some(circle) = carrier.as_circle() {
+        let (u, v) = circle.plane_basis();
+        return Some(Line {
+            origin: circle.center(),
+            dir: geom_core::UnitVec3::chord(u.cross(v)).0,
+        });
+    }
     if !is_centred_oval(carrier) {
         return None;
     }
@@ -2567,8 +2581,7 @@ pub fn centre_line<T: SpanLocate>(carrier: &Curve3<T>) -> Option<Line<T>> {
 }
 
 /// **The whole circle a circle carrier is**, as a region is measured about
-/// it ([`Core`]), its axis read off its own points ([`centre_line`]) and
-/// not off its stored frame; `None` for any other carrier.
+/// it ([`Core`]), about its [`centre_line`]; `None` for any other carrier.
 pub(crate) fn circle_core<T: SpanLocate>(carrier: &Curve3<T>) -> Option<Core<T>> {
     let radius = carrier.as_circle()?.radius();
     centre_line(carrier).map(|axis| Core { axis, radius })
@@ -2597,6 +2610,157 @@ pub fn oval_clearance<T: SpanLocate>(carrier: &Curve3<T>, line: Line<T>) -> Opti
         .into_iter()
         .reduce(|a, b| Some(a?.min(b?)))?
         .map(Lever::of_consumed_extent)
+}
+
+/// **How far a face that meets the centre line of the closed curve
+/// `carrier` lies on runs from that curve**, from below: the line's distance
+/// from it ([`centre_line`], which argues it), a circle's radius, an
+/// ellipse's smaller half-axis. `None` for a carrier with no centre.
+#[must_use]
+pub(crate) fn oval_run<T: SpanLocate>(carrier: &Curve3<T>) -> Option<Lever<T>> {
+    if let Curve3::Circle(circle) = carrier {
+        return Some(Lever::of_consumed_extent(circle.radius()));
+    }
+    oval_clearance(carrier, centre_line(carrier)?)
+}
+
+/// How many times [`turn_about`] halves an arc that does not keep clear of the
+/// line.
+// work-bound: construction — a loop with an arc this near the line is not read, and its face's run is what its stations read, which is shorter
+const TURN_HALVINGS: u32 = 8;
+
+/// **The angle that `carrier` turns about `line` from `t0` to `t1`**, signed;
+/// `None` where it is not shown to keep clear of the line.
+///
+/// A piece held in a convex region that misses the line turns by the angle
+/// between its ends as the line sees them, less than half a turn either way.
+/// The region is the triangle of a conic's ends and the corner where its
+/// tangents there meet, and a line's own segment: each misses the line where
+/// all its corners are on the middle's side of it. That holds an ellipse a
+/// thousand times as long as it is wide in its quarters. Any other curve's is
+/// the ball about its start of the piece's length. A piece that is not so held
+/// is halved.
+fn turn_about<T: SpanLocate>(
+    carrier: &Curve3<T>,
+    (t0, t1): (T, T),
+    line: &Line<T>,
+    halvings: u32,
+) -> Option<T> {
+    let axis = line.dir.get();
+    let off = |p: Point3<T>| {
+        let out = p - line.origin;
+        out - axis * out.dot(axis)
+    };
+    let middle = geom::mid_param(t0, t1);
+    let (a, b) = (off(carrier.eval(t0)), off(carrier.eval(t1)));
+    let clear = match (carrier, carrier.conic()) {
+        (Curve3::Line(_), _) => {
+            let toward = a + b;
+            [a, b].iter().all(|p| p.dot(toward).structure_positive())
+        }
+        (_, Some(conic)) => {
+            let half = (t1 - t0).abs() / T::integer(2);
+            // The end tangents meet `1/cos` as far from the centre `C` as the
+            // middle `M` stands, of half the angle between the ends: `M − C`
+            // is `−M″`.
+            let at = conic.point_at(middle);
+            let out = -conic.second_derivative_at(middle);
+            let toward = off(at);
+            (T::pi() - (t1 - t0).abs()).structure_positive()
+                && [a, b, off(at + out * (T::one() / half.cos() - T::one()))]
+                    .iter()
+                    .all(|p| p.dot(toward).structure_positive())
+        }
+        _ => {
+            let length =
+                geom::carrier_speed::speed_sup_between(carrier, t0, t1).to_meters((t1 - t0).abs());
+            (a.norm() - length).structure_positive()
+        }
+    };
+    if clear {
+        // atan2: turn — the angle between two directions, atan2(cross, dot)
+        return Some(a.cross(b).dot(axis).atan2(a.dot(b)));
+    }
+    let left = halvings.checked_sub(1)?;
+    let half = |span| turn_about(carrier, span, line, left);
+    Some(half((t0, middle))? + half((middle, t1))?)
+}
+
+/// **How far a face that the one closed loop `arcs` bounds runs from
+/// `carrier`, one of them**, from below, each arc between its parameters as
+/// the loop walks it; `None` where nothing is shown.
+///
+/// A loop that winds about a line is met by the line on every surface that it
+/// bounds, flat or not and on either side: it has no way off the line. So the
+/// face runs from `carrier` as far as the line stands from it. The line is a
+/// centred oval's own ([`centre_line`]), and otherwise through the middle of
+/// the loop, square to the area that it goes round. The turns of a closed loop
+/// sum to a whole number of times round, so more than half of one is one.
+///
+/// No surface is read and no two arcs are compared: arcs that each state a
+/// circle of their own wind as one that states it, and a loop out along an arc
+/// and back, or round a lens that the line misses, does not.
+#[must_use]
+pub fn wound_run<T: SpanLocate>(
+    carrier: &Curve3<T>,
+    arcs: &[(&Curve3<T>, (T, T))],
+) -> Option<Lever<T>> {
+    let centred = is_centred_oval(carrier);
+    let line = if centred {
+        centre_line(carrier)?
+    } else {
+        middle_line(arcs)
+    };
+    let turned = arcs.iter().try_fold(T::zero(), |sum, (arc, span)| {
+        Some(sum + turn_about(arc, *span, &line, TURN_HALVINGS)?)
+    })?;
+    if !(turned.abs() - T::pi()).structure_positive() {
+        return None;
+    }
+    if centred {
+        oval_run(carrier)
+    } else {
+        // Every point of an arc's piece is within half its length of an end.
+        let from = |t: T| {
+            let out = carrier.eval(t) - line.origin;
+            out.cross(line.dir.get()).norm()
+        };
+        let own = arcs.iter().filter(|(arc, _)| core::ptr::eq(*arc, carrier));
+        own.flat_map(|(_, span)| halved(*span, LOCUS_HALVINGS, geom::mid_param))
+            .map(|(a, b)| {
+                let speed = geom::carrier_speed::speed_sup_between(carrier, a, b);
+                from(a).min(from(b)) - speed.to_meters((b - a).abs()) / T::integer(2)
+            })
+            .reduce(T::min)
+            .filter(|run| run.structure_positive())
+            .map(Lever::of_consumed_extent)
+    }
+}
+
+/// The line through the middle of a closed loop's points, square to the area
+/// that it goes round: a choice, which nothing rests on but [`wound_run`]'s
+/// reading of it.
+fn middle_line<T: SpanLocate>(arcs: &[(&Curve3<T>, (T, T))]) -> Line<T> {
+    let points: Vec<Point3<T>> = arcs
+        .iter()
+        .flat_map(|(arc, span)| {
+            halved(*span, 3, geom::mid_param)
+                .into_iter()
+                .map(|(t, _)| arc.eval(t))
+        })
+        .collect();
+    let first = points[0];
+    let count = T::integer(points.len());
+    let origin = points.iter().fold(first, |at, &p| at + (p - first) / count);
+    let area = points
+        .iter()
+        .zip(points.iter().cycle().skip(1))
+        .map(|(&a, &b)| (a - origin).cross(b - origin))
+        .fold(Vec3::zero(), |sum, x| sum + x);
+    Line {
+        origin,
+        dir: geom_core::UnitVec3::chord(area).0,
+    }
 }
 
 /// **Whether a carrier is a closed planar curve its points at `0` and
@@ -2668,10 +2832,37 @@ pub struct EdgeLocus<T: Real>(Locus<T>);
 
 impl<T: SpanLocate> EdgeLocus<T> {
     /// The locus of an edge on `carrier`: the carrier whole, whatever
-    /// the edge's span on it.
-    pub fn of(carrier: &Curve3<T>, _span: (T, T)) -> Self {
-        Self(Locus::of(carrier))
+    /// the edge's `span` on it, which says where a spline is read finely
+    /// ([`piece_spans`]).
+    pub fn of(carrier: &Curve3<T>, span: (T, T)) -> Self {
+        Self(Locus::of(carrier, span))
     }
+}
+
+/// **The spans a carrier's whole curve is read in** as the locus of an edge
+/// over `span` of it: one turn of an oval, and a periodic spline's base turn,
+/// whose ends are held points.
+///
+/// A clamped spline's domain is cut at the edge's ends first, so that the
+/// pieces beside the edge are as short as the edge asks: a face `w` wide
+/// between an arc and its chord is read off pieces that each bow by far less
+/// than `w`, however short the edge is on its carrier. An end that is not read
+/// inside the domain is the domain's.
+fn piece_spans<T: SpanLocate>(carrier: &Curve3<T>, (t0, t1): (T, T)) -> Vec<(T, T)> {
+    let (d0, d1) = match carrier {
+        Curve3::Nurbs(spline) => spline.knot_values().domain(),
+        Curve3::Periodic(spline) => return span_cuts(spline.base_span_in()),
+        _ => return span_cuts(one_turn()),
+    };
+    let (lo, hi) = (t0.min(t1), t0.max(t1));
+    let before = (lo - d0).structure_positive().then_some((d0, lo));
+    let past = (d1 - hi).structure_positive().then_some((hi, d1));
+    let own = (before.map_or(d0, |b| b.1), past.map_or(d1, |p| p.0));
+    [Some(own), before, past]
+        .into_iter()
+        .flatten()
+        .flat_map(span_cuts)
+        .collect()
 }
 
 /// Each station is read as its own one-point cover about the locus, by
@@ -2692,40 +2883,45 @@ enum Locus<T: Real> {
         ellipse: Ellipse<T>,
         on: PointsOn<T>,
     },
-    /// Any other carrier, over the span of its parameter that
-    /// holds the whole curve once ([`Locus::of`]), in `2^`
-    /// [`LOCUS_HALVINGS`] pieces: the nearest any piece's cover stands
+    /// Any other carrier, over the spans of its parameter that
+    /// hold the whole curve once ([`piece_spans`]): the nearest any piece's
+    /// cover stands
     /// to the station. A cover holds its piece, so that is never past
     /// the distance from the curve. A piece with no cover reads zero.
     Pieces { pieces: Pieced<T>, on: PointsOn<T> },
 }
 
-/// Points of a carrier spaced evenly in its parameter over a span: a
+/// Points of a carrier at the starts of some of the spans it is pieced in: a
 /// point's distance from the curve is at most its distance from any. Read
 /// on first ask, which a face read whole never makes.
 #[derive(Clone, Debug)]
 struct PointsOn<T: Real> {
     carrier: Curve3<T>,
-    span: (T, T),
+    spans: Vec<(T, T)>,
     points: std::cell::OnceCell<Vec<Point3<T>>>,
 }
 
 impl<T: SpanLocate> PointsOn<T> {
-    fn new(carrier: &Curve3<T>, span: (T, T)) -> Self {
+    fn new(carrier: &Curve3<T>, spans: Vec<(T, T)>) -> Self {
         Self {
             carrier: carrier.clone(),
-            span,
+            spans,
             points: std::cell::OnceCell::new(),
         }
     }
 
     fn get(&self) -> &[Point3<T>] {
         self.points.get_or_init(|| {
-            let starts = halved(self.span, 3, geom::mid_param).into_iter();
-            starts.map(|(t, _)| self.carrier.eval(t)).collect()
+            let starts = self.spans.iter().step_by(POINTS_STEP);
+            starts.map(|&(t, _)| self.carrier.eval(t)).collect()
         })
     }
 }
+
+/// A point is taken at every eighth span: eight of a carrier's `2^`
+/// [`LOCUS_HALVINGS`].
+// work-bound: unspendable — no loop: a stride through a list of spans
+const POINTS_STEP: usize = 8;
 
 /// One turn of a closed conic's or a spiric oval's parameter.
 fn one_turn<T: Real>() -> (T, T) {
@@ -2743,39 +2939,35 @@ impl<T: SpanLocate> Locus<T> {
     /// measured and checked by nothing here.
     ///
     /// A line and a circle are read about themselves, exactly, and an
-    /// ellipse against itself, from below. A spiric oval is pieced over
-    /// one turn of its parameter, a clamped spline over its domain as
-    /// held, and a periodic one over its base turn, whose ends are held
-    /// points: any one period is the whole loop.
-    fn of(carrier: &Curve3<T>) -> Self {
-        let pieced = |over: (T, T)| Self::Pieces {
-            pieces: span_pieced(carrier, over).1,
-            on: PointsOn::new(carrier, over),
+    /// ellipse against itself, from below. Any other is pieced
+    /// ([`piece_spans`]).
+    fn of(carrier: &Curve3<T>, span: (T, T)) -> Self {
+        let pieced = || {
+            let spans = piece_spans(carrier, span);
+            let windows: Vec<ParamWindow<T>> =
+                spans.iter().map(|&(a, b)| ParamWindow::new(a, b)).collect();
+            Self::Pieces {
+                pieces: carrier.pieces_over(&windows),
+                on: PointsOn::new(carrier, spans),
+            }
         };
         match carrier {
             Curve3::Line(line) => Self::About(Around::Line(*line)),
-            Curve3::Circle(_) => circle_core(carrier).map_or_else(
-                || pieced(one_turn()),
-                |core| Self::About(Around::Circle(core)),
-            ),
+            Curve3::Circle(_) => {
+                circle_core(carrier).map_or_else(pieced, |core| Self::About(Around::Circle(core)))
+            }
             Curve3::Ellipse(ellipse) => Self::Ellipse {
                 ellipse: *ellipse,
-                on: PointsOn::new(carrier, one_turn()),
+                on: PointsOn::new(carrier, span_cuts(one_turn())),
             },
-            Curve3::Spiric { .. } => pieced(one_turn()),
-            Curve3::Nurbs(spline) => pieced(spline.knot_values().domain()),
-            Curve3::Periodic(spline) => pieced(spline.base_span_in()),
+            Curve3::Spiric { .. } | Curve3::Nurbs(_) | Curve3::Periodic(_) => pieced(),
         }
     }
 
     /// A distance `p` stands from the locus, never past the true one.
     fn distance_below(&self, p: Point3<T>) -> T {
         match self {
-            // One point's range about a line or a circle is its distance;
-            // a station held as a box is read at its nearest.
-            Self::About(around) => {
-                Cover::points(vec![p]).map_or_else(T::zero, |at| at.nearest_about(around))
-            }
+            Self::About(around) => around.of_point(p),
             Self::Ellipse { ellipse, .. } => ellipse.distance_below(p),
             Self::Pieces { pieces, .. } => pieces
                 .nearest_from(&Site::Point(p))
@@ -2791,7 +2983,7 @@ impl<T: SpanLocate> Locus<T> {
     /// nearest of some points of it. `None` where it reads none.
     fn distance_above(&self, p: Point3<T>) -> Option<T> {
         match self {
-            Self::About(around) => Some(Cover::points(vec![p])?.range_about(around).1),
+            Self::About(around) => Some(around.of_point(p)),
             Self::Ellipse { on, .. } | Self::Pieces { on, .. } => {
                 on.get().iter().map(|&q| (p - q).norm()).reduce(T::min)
             }
@@ -4239,7 +4431,7 @@ mod tests {
                 let one = BoundaryStations(FarPoints::of(vec![*at]));
                 let (run, reference) = (
                     one.run_from_edge(carrier, *span).length(),
-                    run_by_covers(&one, carrier),
+                    run_by_covers(&one, carrier, *span),
                 );
                 assert_eq!(
                     run.to_bits(),
@@ -4262,7 +4454,7 @@ mod tests {
             )]));
             let (run, reference) = (
                 one.run_from_edge(&lifted, span).length(),
-                run_by_covers(&one, &lifted),
+                run_by_covers(&one, &lifted, span),
             );
             assert_eq!(
                 ends(run),
@@ -5710,5 +5902,123 @@ mod geometry_door_rows {
             let gap = anchored.eval(u, 0.0) - stored.eval(u, 350.0);
             assert!(gap.norm() < 1e-10, "{gap:?}");
         }
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod wound_rows {
+    use super::*;
+    use core::f64::consts::{PI, TAU};
+
+    fn circle(x: f64, r: f64) -> Curve3<f64> {
+        Curve3::circle(
+            Point3::new(x, 0.0, 0.0),
+            Vec3::new(0.0, 0.0, 1.0),
+            geom_core::Size::fixture(r),
+            Vec3::new(1.0, 0.0, 0.0),
+        )
+    }
+
+    fn run(arcs: &[(&Curve3<f64>, (f64, f64))]) -> Option<f64> {
+        wound_run(arcs[0].0, arcs).map(Lever::length)
+    }
+
+    /// **A disc whose two arcs each state a circle of their own runs to its
+    /// middle**, walked either way.
+    #[test]
+    fn a_disc_of_two_circles_a_hair_apart_runs_to_its_middle() {
+        let (a, b) = (circle(0.0, 1.0), circle(1e-10, 1.0 + 1e-10));
+        for arcs in [
+            [(&a, (0.0, PI)), (&b, (PI, TAU))],
+            [(&a, (TAU, PI)), (&b, (PI, 0.0))],
+        ] {
+            let got = run(&arcs).expect("the loop winds");
+            assert!((got - 1.0).abs() < 1e-9, "{got}");
+        }
+    }
+
+    /// **A tilted cut of a thin rod runs to its middle**: an ellipse a thousand
+    /// times as long as it is wide, in two arcs. Red where an arc is told clear
+    /// of the middle by its length alone, which passes it many times over.
+    #[test]
+    fn a_long_ellipses_lid_runs_to_its_middle() {
+        let size = geom_core::Size::fixture;
+        let (z, x) = (Vec3::new(0.0, 0.0, 1.0), Vec3::new(1.0, 0.0, 0.0));
+        let long = Curve3::ellipse(Point3::origin(), z, size(1.0), size(1e-3), x).unwrap();
+        let got = run(&[(&long, (0.0, PI)), (&long, (PI, TAU))]).expect("the loop winds");
+        assert!((0.9e-3..=1e-3).contains(&got), "{got}");
+    }
+
+    /// **A face between a short arc of a spline and its chord runs from the arc
+    /// by what it bows**: a five hundredth of a parabola, whose chord stands
+    /// `1e-5` off it. Red, at nothing, where the spline is read in pieces of
+    /// the whole of it, each of which bows by more.
+    #[test]
+    fn a_face_between_a_splines_short_arc_and_its_chord_runs_from_the_arc() {
+        let knots = geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2);
+        let points = [(0.0, 0.0), (0.8, 1.0), (0.0, 2.0)];
+        let arc = Curve3::Nurbs(std::sync::Arc::new(
+            geom::NurbsCurve3::new(
+                knots.unwrap(),
+                points.map(|(x, z)| Point3::new(x, 0.0, z)).to_vec(),
+                vec![1.0; 3],
+            )
+            .unwrap(),
+        ));
+        let span = (0.4975, 0.5025);
+        let (a, b) = (arc.eval(span.0), arc.eval(span.1));
+        let chord = Curve3::line(a, geom_core::UnitVec3::chord(b - a).0);
+        let chord_span = (0.0, (b - a).norm());
+        let face = BoundaryStations::of_boundary([(&arc, span), (&chord, chord_span)], []);
+        let got = face.run_from_edge(&arc, span).length();
+        assert!((0.9e-5..=1.0e-5).contains(&got), "{got:e}");
+    }
+
+    /// **A closed spline's lid runs to its middle, from below**: a rounded
+    /// square whose sides pass `1` from its middle.
+    #[test]
+    fn a_closed_splines_lid_runs_toward_its_middle() {
+        let corners = [
+            (0.0, -1.0),
+            (1.0, -1.0),
+            (1.0, 1.0),
+            (-1.0, 1.0),
+            (-1.0, -1.0),
+            (0.0, -1.0),
+        ];
+        let net = geom::NurbsCurve3::new(
+            geom_core::spline::KnotVector::clamped(
+                vec![0.0, 0.0, 0.0, 1.0, 2.0, 3.0, 4.0, 4.0, 4.0],
+                2,
+            )
+            .unwrap(),
+            corners.map(|(x, y)| Point3::new(x, y, 0.0)).to_vec(),
+            vec![1.0; 6],
+        )
+        .unwrap();
+        let lid = Curve3::Nurbs(std::sync::Arc::new(net));
+        let got = run(&[(&lid, (0.0, 4.0))]).expect("the loop winds");
+        assert!((0.8..=1.0).contains(&got), "{got}");
+    }
+
+    /// **A loop that does not go round its edge's middle is given no run**: an
+    /// arc walked out and back, a lens of two unit circles `1.9` apart, and a
+    /// crescent, whose outer circle's middle is in the bite. Each is thinner
+    /// than the radius that a disc would run.
+    #[test]
+    fn a_loop_beside_its_edges_middle_has_no_run() {
+        let (unit, far) = (circle(0.0, 1.0), circle(1.9, 1.0));
+        assert_eq!(run(&[(&unit, (0.0, 3.0)), (&unit, (3.0, 0.0))]), None);
+
+        let half = 0.95_f64.acos();
+        let lens = [(&unit, (-half, half)), (&far, (PI - half, PI + half))];
+        assert_eq!(run(&lens), None);
+
+        let bite = circle(0.3, 0.9);
+        let (x, y) = (0.28_f64 / 0.6, (1.0 - (0.28_f64 / 0.6).powi(2)).sqrt());
+        let (out, back) = (y.atan2(x), y.atan2(x - 0.3));
+        let crescent = [(&unit, (out, TAU - out)), (&bite, (TAU - back, back))];
+        assert_eq!(run(&crescent), None);
     }
 }

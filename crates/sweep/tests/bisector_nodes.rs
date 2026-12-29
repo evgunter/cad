@@ -1178,8 +1178,9 @@ fn keeps_the_lune(what: &str, order: &str, op: &str) -> bool {
 /// (`TieRefused::Narrow`), in the zero where `zero`, else in band, and
 /// with nothing else but what the same two edges leave undecided: that
 /// they stand in band of each other between their two ends on one face
-/// (`LoopSelfMeetingUndecided`), and the turn of a loop they stand
-/// together in (`LoopTurnUndecided`).
+/// (`LoopSelfMeetingUndecided`), the turn of a loop they stand
+/// together in (`LoopTurnUndecided`), and that a face as wide as the lune
+/// parts from its neighbour (`SliverDihedral`).
 fn narrow(r: &Result<BooleanResult<f64>, topo::BooleanError>, zero: bool) -> bool {
     use topo::{LoopTurnEdge, LoopTurnWhy, TieGap, TieRefused, ValidationError};
     let Err(topo::BooleanError::ResultInvalid { findings }) = r else {
@@ -1212,6 +1213,7 @@ fn narrow(r: &Result<BooleanResult<f64>, topo::BooleanError>, zero: bool) -> boo
                 LoopTurnWhy::Together([LoopTurnEdge::Edge(a), LoopTurnEdge::Edge(b)])
                     if tied.contains(&pair(a, b))
             ),
+            ValidationError::SliverDihedral { check, .. } => *check == topo::WedgeCheck::Dihedral,
             _ => false,
         })
 }
@@ -1272,7 +1274,7 @@ fn map_residual(r: &Result<BooleanResult<f64>, topo::BooleanError>) -> bool {
 #[test]
 fn the_near_node_poses_at_the_witness_band() {
     // Pinned red: a single cap's union and difference refuse the result's
-    // ties as narrow, at 1e-6 as at 1e-8
+    // lune, its edges as no crease and its ties as narrow, at 1e-6 as at 1e-8
     // (`work/green/main-red-three-sweep-slow-rows-no-open-row-holds-at-7e8131eb`, item 3).
     test_utils::pinned_red::row(
         Tol::witness().eps(),
@@ -1281,8 +1283,7 @@ fn the_near_node_poses_at_the_witness_band() {
         &[
             "A's cap δ = 1e-8, direct (A, B), ∪: the rim's placement or the chord's arm in \
              band, got Err(ResultInvalid { findings: NotFinished { findings: \
-             [TiedVertexUnread { vertex: VertexKey(11v1), edges: [EdgeKey(7v1), EdgeKey(21v1)], \
-             cause: Narrow(Zero) }",
+             [SliverDihedral { edge: EdgeKey(7v1), check: Dihedral, cause: ",
         ],
         the_near_node_poses_at_the_witness_band_row,
     );

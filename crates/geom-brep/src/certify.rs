@@ -1090,7 +1090,8 @@ fn edge_contact<T: Decide>(
     band: Band,
 ) -> Result<(), CertifyError> {
     use crate::edge_wedge::ContactRefusal;
-    match crate::dihedral::pair_contact_class(s1, s2, carrier, span, tangency, reach, band) {
+    match crate::dihedral::pair_contact_class(s1, s2, carrier, span, tangency, reach.alone(), band)
+    {
         Ok(_) | Err(ContactRefusal::Wedge(crate::WedgeRefusal::InBand(_))) => Ok(()),
         Err(ContactRefusal::Wedge(crate::WedgeRefusal::Mixed(turn))) => {
             Err(CertifyError::ContactTurns { turn })

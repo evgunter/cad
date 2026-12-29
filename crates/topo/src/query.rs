@@ -306,7 +306,7 @@ pub enum TurnUnread {
     /// ([`crate::Tier3Facts::class`]).
     Unclassed,
     /// The body was accepted with the edge's turn undecided
-    /// ([`crate::EdgeClass::Open`]).
+    /// ([`crate::EdgeClass::Open`], [`crate::EdgeClass::Folded`]).
     Undecided,
     /// The body does not finish at the scalar asked, so it holds no
     /// class: a box scalar's leaf ([`crate::AtRestPolicy::Leaf`]) whose
