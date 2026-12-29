@@ -638,8 +638,6 @@ fn is_spline(kind: geom::SurfaceKind) -> bool {
 /// (`ops::pair_verdict`): of the same two operands at the same band, neither
 /// of them the copy that is minted in, so the two answers are one.
 ///
-/// # Errors
-///
 /// A joint in the band of a face's boundary has no placement and is minted
 /// nowhere here: it is returned with its refusals ([`UnplacedJoint`]), which
 /// stand where a chord wants it ([`refuse_wanted`]). Whether one does is read
@@ -801,9 +799,9 @@ pub(super) fn refuse_wanted<T: Decide + crate::props::AtRestPolicy>(
 /// The section goes in or out of the two faces only at a site, and a chord
 /// through the joint would have to be on both its arcs, so one arc whose
 /// nearest germ leaves away clears it. Between the joint and the first site
-/// on an arc the section is inside both faces throughout or nowhere. A germ there that leaves away from the joint has the chord on its
-/// far side, so the stretch up to the joint is outside, and the joint with
-/// it; the other arc's stretch from the joint is then outside too, up to a
+/// on an arc the section is inside both faces throughout or nowhere. A germ
+/// there that leaves away from the joint has the chord on its far side, so
+/// the stretch up to the joint is outside, and the joint with it; the other arc's stretch from the joint is then outside too, up to a
 /// site whose germ leaves away. A germ toward the joint has a chord that ends
 /// there. With no germ on either arc the section passes whole, inside or out,
 /// and this says nothing. Two sites that are not told apart along the arc
