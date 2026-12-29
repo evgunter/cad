@@ -48,3 +48,16 @@ the interim `On`. Not measured: on the designers' probe, with `On` held,
 14 of the two rods' 16 true-Zero bounds were then decided `Out` by the
 line cone's `departure_side`. That path now abstains, and no
 interim-caller pose has been built to show what its stand-in reads.
+
+## Poses that meet it (2026-12-29)
+
+A post of radius 0.5 m cut on a slant through its touch with a stub that is
+3e-5 m tall about that height, at ε 1e-9; and the same stub in a bore. Of 960
+operations 15 lump a sector whose touch abstains, all of the stub from −1e-5 to
+2e-5 at the slopes measured: 10 build with their volumes, and 5 have an odd count
+of crossings at the vertex, refused as `BooleanError::TouchEndsBesideEdge`
+(`sectors::abstaining_touch`, asked only where the count is odd). To refuse at
+every such lump would lose the 10. The poses scale with `√ε`: they are met at
+1e-6 and 1.37e-12 with the stub `0.1·√ε` below the crossing and twice that above.
+The refused one is pinned in
+`crates/sweep/tests/a_short_rod_touching_another_along_a_ruling.rs`.

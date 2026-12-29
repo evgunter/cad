@@ -522,7 +522,7 @@ pub(super) fn recl_sectors<T: crate::props::AtRestPolicy>(
 ///
 /// *Not yet*: an `On` that the other sector does not hold still names its
 /// ray where that sector has both bounds `On`, or none and is on both sides
-/// (`work/sectarms/a-slanted-cut-over-a-rod-some-thousand-eps-tall-refuses-as-a-kernel-fault.md`).
+/// (`work/sectarms/a-touch-off-a-ray-that-the-other-sector-does-not-hold-can-still-name-it.md`).
 fn spoken(
     codes: [(SideCode, SideCode); 2],
     opposed: bool,
