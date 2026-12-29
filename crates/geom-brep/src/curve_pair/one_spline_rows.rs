@@ -28,7 +28,11 @@ fn band() -> Band {
 }
 
 /// The clamped spline of degree `d` over uniform knots.
-fn spline<T: StoresFoot>(d: usize, control: Vec<Point3<T>>, weights: &[f64]) -> Curve3<T> {
+pub(super) fn spline<T: StoresFoot>(
+    d: usize,
+    control: Vec<Point3<T>>,
+    weights: &[f64],
+) -> Curve3<T> {
     let inner = control.len() - d;
     let mut knots = vec![0.0; d + 1];
     #[allow(clippy::cast_precision_loss)]

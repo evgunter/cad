@@ -22,6 +22,7 @@ use test_utils::fuzz;
 
 use super::found_meeting_rows::over_a_box;
 use super::on_surface::Charted;
+use super::one_spline_rows::spline;
 use super::{
     Candidate, Found, Hit, InOnePlane, Meeting, MeetingKind, Members, Root, Span, SpanEnd, Stand,
     WindowBound, WindowSpans, every_members_place, meet, run_from, stands_on, stretches,
@@ -376,16 +377,11 @@ fn a_candidates_reach_goes_with_its_meeting() {
         tb: k(0.0),
         bound,
         root: Root::Own,
-        members: [members; 2],
+        members,
     };
     let mut listed = [Found::default(), Found::default(), Found::default()];
-    listed[0].read_posed(
-        &a,
-        &b,
-        at(Some(window), Members::Within(Reach::of(window.members))),
-        band(),
-    );
-    let touch = at(None, Members::Within(Reach::metres(far)));
+    listed[0].read_posed(&a, &b, at(Some(window), window.of_both()), band());
+    let touch = at(None, [Members::Within(Reach::metres(far)); 2]);
     listed[1].read(&a, &b, touch, band());
     listed[2].read_placed(&a, &b, touch, band());
     let labels = ["a pair", "a touch", "a touch of two in one plane"];
@@ -395,6 +391,72 @@ fn a_candidates_reach_goes_with_its_meeting() {
             place.lo() <= -far && far <= place.hi(),
             "{label}: {place:?}"
         );
+    }
+}
+
+/// **A polished pair's place over a box holds each member's**: a spline that a line
+/// crosses, found by the walk, and two ellipses that cross where their planes do, at
+/// a small angle, found by the pose. The second is slid, and the pair is polished at
+/// the middle of the box. Red where either leaves its window's bound out.
+#[test]
+fn a_polished_pairs_place_over_a_box_holds_every_members() {
+    fn read<T: StoresFoot>(slid: T, pose: bool) -> Vec<[T; 2]> {
+        let k = T::from_f64;
+        let (first, second) = if pose {
+            let tilted = |x: f64, y: T, tilt: f64, b: f64| {
+                let (up, side) = (k(tilt.cos()), k(tilt.sin()));
+                let frame = Frame::new(
+                    Point3::new(k(x), y, k(0.0)),
+                    Vec3::new(k(0.0), k(0.0) - side, up),
+                    Vec3::unit_x(),
+                );
+                Curve3::Ellipse(Ellipse::new(
+                    frame,
+                    Size::fixture(k(1.0)),
+                    Size::fixture(k(b)),
+                ))
+            };
+            (tilted(0.0, k(0.0), 0.0, 0.9), tilted(0.0, slid, 0.2, 0.6))
+        } else {
+            let net = [[0.0, 0.0], [0.4, 0.9], [0.8, -0.7], [1.2, 0.5]];
+            let net = net.map(|[x, y]| Point3::new(k(x), k(y), k(0.0)));
+            let line = Curve3::line(
+                Point3::new(k(0.5) + slid, k(-1.0), k(0.0)),
+                UnitVec3::exact_y(),
+            );
+            (spline(3, net.to_vec(), &[1.0; 4]), line)
+        };
+        let spans = if pose {
+            [(-0.5, 0.5); 2]
+        } else {
+            [(0.0, 1.0), (0.0, 2.0)]
+        };
+        let [a, b] = [(&first, spans[0]), (&second, spans[1])]
+            .map(|(c, (from, to))| Span::new(c, (k(from), k(to))));
+        let met = meet(&a, &b, band()).unwrap();
+        let place = |m: &Meeting<T>| {
+            [
+                every_members_place(&a, m.on_a),
+                every_members_place(&b, m.on_b),
+            ]
+        };
+        met.points.iter().map(place).collect()
+    }
+    let half = 1e-10;
+    for pose in [false, true] {
+        let held = read(Interval::from_bounds(-half, half), pose);
+        assert_eq!(held.len(), 1, "{pose}");
+        for by in [-1.0, -0.5, 0.5, 1.0] {
+            let own = read(by * half, pose);
+            assert_eq!(own.len(), 1, "{pose}, {by}");
+            for (own, held) in own[0].iter().zip(held[0]) {
+                let holds = held.lo() <= *own && *own <= held.hi();
+                assert!(
+                    holds && held.hi() - held.lo() < 1e-6,
+                    "{pose}, {by}: {own:e}, {held:?}"
+                );
+            }
+        }
     }
 }
 
@@ -442,6 +504,8 @@ fn a_place_on_the_second_ellipse_of_a_plane_holds_every_members() {
         ("a run inside the second", [[0.3, 1.1], [0.1, 1.4]], true),
         ("a run inside the first", [[0.1, 1.4], [0.3, 1.1]], true),
         ("a run of a part of each", [[0.1, 1.1], [0.3, 1.4]], true),
+        ("a run on the closed first", [[0.0, TAU], [0.3, 1.1]], true),
+        ("a run on the closed second", [[0.3, 1.1], [0.0, TAU]], true),
     ] {
         let held = places_in_one_plane(Interval::from_bounds(-half, half), spans, one);
         let widest = held.iter().flatten().map(|p| p.hi() - p.lo());
