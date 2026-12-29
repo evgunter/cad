@@ -8,6 +8,7 @@ closed: 2026-12-29
 priority: P1
 cost: M
 parent: a-fillet-along-two-crossing-cylinders-refuses
+branch: canal/far-parts
 ---
 
 `Growth::fold` (`crates/geom-brep/src/growth.rs`) says that a band does

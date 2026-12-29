@@ -1730,35 +1730,69 @@ fn offset_plane_at_rest_fails_planar_residuals() {
     assert_eq!(off_plane, 2, "both pillow vertices reported: {errs:?}");
 }
 
+/// **Two copies of one plane, their edges stated as the pair's line**: the
+/// certificate asks only that the line lies on both, so both edges stand,
+/// and that the two faces are one is check 12's to say, of the faces.
 #[test]
-fn sliver_dihedral_at_rest_is_rejected() {
+fn two_copies_of_one_plane_are_refused_as_mergeable_and_not_at_their_edge() {
     let tol = Tol::witness();
-    // Tilt one face's plane by the run-scaled sliver angle 3ε: both
-    // MappedCurve attachments were legal (conventional descriptions
-    // carry no dihedral requirement), but at rest the wedge is
-    // indeterminate — the material wedge-angle predicate escalates.
+    let (mut body, _) = coplanar_pillow(tol);
+    let edges: Vec<_> = body.edges().map(|(edge, _)| edge).collect();
+    for edge in edges {
+        let [a, b] =
+            crate::edge_faces(&body, edge).map(|face| body.get_face(face).unwrap().surface);
+        assert_ne!(a, b, "two records of the plane");
+        let mut spec =
+            EdgeCurveSpec::line_between(Point3::new(0.0, 0.0, 0.0), Point3::new(1.0, 0.0, 0.0));
+        spec.description = geom_brep::EdgeDescriptionSpec::Intersection {
+            pair: geom_brep::SurfacePair::new(a, b),
+            selector: geom_brep::CurveSelector::Witness(Point3::new(0.5, 0.0, 0.0)),
+        };
+        body.set_edge_curve(edge, spec, tol)
+            .expect("it lies on both");
+    }
+    assert_pillow_rests(&body, tol);
+}
+
+/// [`coplanar_pillow`] with the split face's plane tilted by the
+/// run-scaled sliver angle 3ε about its chords, facing the way the seed's
+/// does (`turn` = 1) or against it (−1). The chart descriptions carry no
+/// dihedral requirement, so the edges stay legal as they were stored.
+fn tilted_pillow(turn: f64, tol: Tol) -> Body<f64> {
     let (mut body, split) = coplanar_pillow(tol);
-    let eps = tol.eps();
-    let theta = 3.0 * eps;
+    let theta = 3.0 * tol.eps();
     let surface_key = body.get_face(split.face).unwrap().surface;
     *body.surface_mut(surface_key).unwrap() = Surface::Plane {
         frame: geom::Frame::new(
             Point3::new(0.0, 0.0, 0.0),
-            Vec3::new(0.0, theta.sin(), theta.cos()),
+            Vec3::new(0.0, turn * theta.sin(), turn * theta.cos()),
             Vec3::unit_x(),
         ),
     };
-    let errs = validate_geometric(&body, tol).unwrap_err();
-    assert!(
-        errs.iter().any(|e| matches!(
+    body
+}
+
+/// Whether tier 3 finds a sliver wedge in `body`.
+fn finds_a_sliver_wedge(body: &Body<f64>, tol: Tol) -> bool {
+    validate_geometric(body, tol).unwrap_err().iter().any(|e| {
+        matches!(
             e,
             ValidationError::SliverDihedral {
                 check: crate::validate::WedgeCheck::Dihedral,
                 ..
             }
-        )),
-        "{errs:?}"
-    );
+        )
+    })
+}
+
+/// **An angle in the band refuses where the faces stand over each other**,
+/// their normals opposed, and is asked for nothing where the normals agree
+/// and the faces run on to opposite sides of the edge (DESIGN `[edges]`).
+#[test]
+fn a_sliver_wedge_is_rejected_where_the_normals_oppose() {
+    let tol = Tol::witness();
+    assert!(finds_a_sliver_wedge(&tilted_pillow(-1.0, tol), tol));
+    assert!(!finds_a_sliver_wedge(&tilted_pillow(1.0, tol), tol));
 }
 
 #[test]
@@ -1777,8 +1811,8 @@ fn dangling_description_is_a_tier1_error() {
         pair: geom_brep::SurfacePair::new(s_seed, s_plus),
         selector: geom_brep::CurveSelector::Witness(Point3::new(0.5, 0.0, 0.0)),
     };
-    // NB: coincident planes would fail transversality — so tilt the
-    // split face definitively first (a legal corner), then upgrade.
+    // Tilt the split face off the seed's plane first (a legal corner), so
+    // that the two planes determine the line, then upgrade.
     *body.surface_mut(s_plus).unwrap() = Surface::Plane {
         frame: geom::Frame::new(Point3::new(0.0, 0.0, 0.0), Vec3::unit_y(), Vec3::unit_x()),
     };
@@ -2252,6 +2286,216 @@ fn the_ends_a_crease_closes_at_go_with_the_body() {
             one_ended += usize::from(closes.is_some_and(|c| c.start != c.end));
         }
         assert_eq!(one_ended, 2 * pieces, "{what}: arcs closing at one end");
+    }
+}
+
+/// A unit cube, its vertical edge `x = y = 1` carried as a segment spline
+/// standing `a` and `b` of the band out of the edge's two planes all along,
+/// its ends within ε of their vertices; and that edge. A segment is its own
+/// hull, so limb 2's bound is the distance.
+fn cube_with_an_edge_stood_off(
+    (a, b): (f64, f64),
+    tol: Tol,
+) -> (Body<f64>, crate::entity::EdgeKey) {
+    let unit = (0.0, 1.0);
+    let mut body = crate::test_support_fixtures::brick::<f64>(unit, unit, unit, tol);
+    let at = |v| *body.get_point(body.get_vertex(v).unwrap().point).unwrap();
+    let on = |q: Point3<f64>| q.x == 1.0 && q.y == 1.0;
+    let (edge, p0, p1) = body
+        .edges()
+        .find_map(|(k, _)| {
+            let (v0, v1) = body.edge_vertices(k)?;
+            (on(at(v0)) && on(at(v1))).then(|| (k, at(v0), at(v1)))
+        })
+        .expect("the vertical edge");
+    let sides = crate::readback::edge_sides(&body, edge).unwrap();
+    let out = Vec3::new(a * tol.eps(), b * tol.eps(), 0.0);
+    let knots = KnotVector::clamped(vec![0.0, 0.0, 1.0, 1.0], 1).unwrap();
+    let net = geom::NurbsCurve3::new(knots, vec![p0 + out, p1 + out], vec![1.0; 2]).unwrap();
+    let spec = EdgeCurveSpec {
+        description: geom_brep::EdgeDescriptionSpec::Intersection {
+            pair: geom_brep::SurfacePair::new(sides.plus.surface, sides.minus.surface),
+            selector: geom_brep::CurveSelector::Witness(p0.lerp(p1, 0.5) + out),
+        },
+        carrier: geom_brep::StatedCurve::new(geom::Curve3::Nurbs(std::sync::Arc::new(net))),
+        param_start: 0.0,
+        param_end: 1.0,
+    };
+    body.set_edge_curve(edge, spec, tol).unwrap();
+    (body, edge)
+}
+
+/// **An edge whose image on one face lies past the band off the other keeps
+/// no fact, though each distance is within it**
+/// ([`crate::Tier3Facts::on_surface`]): the spline edge of
+/// [`cube_with_an_edge_stood_off`]. Its image on either plane is its
+/// projection, one distance off the carrier, and the carrier stands the other
+/// off the other plane. Each is within ε, so tier 3 passes the cube; the fact
+/// is kept on both faces where the sum is within ε, and on neither where it
+/// is past it. Red if the two are not summed, or if either is counted as the
+/// band.
+#[test]
+fn an_edge_is_kept_on_a_surface_by_the_sum_of_two_distances() {
+    let tol = Tol::witness();
+    for (a, b, kept) in [
+        (0.55, 0.55, false),
+        (0.9, 0.2, false),
+        (0.2, 0.9, false),
+        (0.45, 0.45, true),
+        (0.9, 0.05, true),
+        (0.0, 0.95, true),
+    ] {
+        let (body, edge) = cube_with_an_edge_stood_off((a, b), tol);
+        let sides = crate::readback::edge_sides(&body, edge).unwrap();
+        let of = crate::geometric(&body, tol).expect("each distance is within the band");
+        for side in [sides.plus, sides.minus] {
+            let on = of.facts().on_surface(side.face).any(|(e, _)| e == edge);
+            assert_eq!(on, kept, "{a} and {b} of the band, {:?}", side.face);
+        }
+    }
+}
+
+/// **The image is asked on the surface of the face that keeps the fact**
+/// ([`crate::Tier3Facts::on_surface`]): the half disc's top arc as a spline
+/// 0.05 of the band out of the wall and 0.6 of it above the top, its row on
+/// the wall slipped a fifth of the band round the axis. As bounded, the row's
+/// image is then 0.53 off the carrier and the carrier 0.66 off the top and 0.08
+/// off the wall. So the row's image is 1.19 off the top, and the projection onto
+/// the top 0.74 off the wall: the wall keeps the edge and the top does not. Red
+/// if the carrier's distance is read from the surface that the image is on: the
+/// top's sum is then 0.61.
+#[test]
+fn an_edges_image_is_asked_on_the_surface_that_keeps_it() {
+    let tol = Tol::witness();
+    let band = geom_core::Band::linear(tol).unwrap();
+    let eps = tol.eps();
+    let mut body = half_disc(1.0, 1.0, (0.0, 0.0, 0.0), false, tol);
+    let (edge, sides, wall_first) = body
+        .edges()
+        .find_map(|(k, _)| {
+            let sides = crate::readback::edge_sides(&body, k).ok()?;
+            let kind = |f| body.face(f)?.surface().ok();
+            let is_wall = |f| matches!(kind(f), Some(Surface::Cylinder { .. }));
+            let is_top =
+                |f| matches!(kind(f), Some(Surface::Plane { frame }) if frame.origin().z == 1.0);
+            let (a, b) = (sides.plus.face, sides.minus.face);
+            (is_wall(a) && is_top(b) || is_wall(b) && is_top(a)).then(|| (k, sides, is_wall(a)))
+        })
+        .expect("the top arc");
+    let (wall, top) = if wall_first {
+        (sides.plus, sides.minus)
+    } else {
+        (sides.minus, sides.plus)
+    };
+    let (v0, _) = body.edge_vertices(edge).unwrap();
+    let from = *body.get_point(body.get_vertex(v0).unwrap().point).unwrap();
+    // Half round from the edge's start, by `+y`.
+    let way = if from.x > 0.0 { 1.0 } else { -1.0 };
+    // A half circle as one rational cubic: the ends, and over each the corner
+    // of the box two radii high.
+    let arc = |out: f64, up: f64, slip: f64| {
+        let (sin, cos) = slip.sin_cos();
+        let at = |(x, y): (f64, f64)| {
+            let (x, y) = ((1.0 + out) * x * way, (1.0 + out) * y);
+            Point3::new(x * cos - y * sin, x * sin + y * cos, 1.0 + up)
+        };
+        let knots = vec![0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0];
+        let net = geom::NurbsCurve3::new(
+            KnotVector::clamped(knots, 3).unwrap(),
+            [(1.0, 0.0), (1.0, 2.0), (-1.0, 2.0), (-1.0, 0.0)]
+                .map(at)
+                .to_vec(),
+            vec![1.0, 1.0 / 3.0, 1.0 / 3.0, 1.0],
+        )
+        .unwrap();
+        geom::Curve3::Nurbs(std::sync::Arc::new(net))
+    };
+    let carrier = arc(0.05 * eps, 0.6 * eps, 0.0);
+    let spec = EdgeCurveSpec {
+        description: geom_brep::EdgeDescriptionSpec::Intersection {
+            pair: geom_brep::SurfacePair::new(wall.surface, top.surface),
+            selector: geom_brep::CurveSelector::Witness(carrier.eval(0.5)),
+        },
+        carrier: geom_brep::StatedCurve::new(carrier.clone()),
+        param_start: 0.0,
+        param_end: 1.0,
+    };
+    body.set_edge_curve(edge, spec, tol).unwrap();
+    crate::pcurves::mint_pcurves(&mut body, tol).unwrap();
+    let on = body.face(wall.face).unwrap().surface().unwrap().clone();
+    let slipped = arc(0.05 * eps, 0.6 * eps, 0.2 * eps);
+    let row = geom_brep::chart_pcurve_over(&slipped, 0.0, 1.0, &on, band).unwrap();
+    let geom_brep::Pcurve::Projected(image) = row else {
+        panic!("a spline's image on a cylinder is projected")
+    };
+    let lane = Some(geom_brep::FittedLane::certified());
+    let cache =
+        geom_brep::PcurveCache::certify_projected(*image, 0.0, 1.0, &carrier, &on, band, lane)
+            .expect("the slipped row is within the band");
+    body.attach_pcurve(wall.half_edge, cache);
+    let of = crate::geometric(&body, tol).expect("each distance is within the band");
+    let keeps = |face| of.facts().on_surface(face).any(|(e, _)| e == edge);
+    assert!(
+        keeps(wall.face),
+        "the projection onto the top, off the wall"
+    );
+    assert!(!keeps(top.face), "the wall's row, off the top");
+}
+
+/// **The edges on each face's surface go with the body**
+/// ([`crate::Tier3Facts::on_surface`]): a cube whose spline edge keeps the
+/// fact ([`cube_with_an_edge_stood_off`]), as built, mirrored, turned, and
+/// gathered beside its moved mirror image. On every face what is kept is what
+/// tier 3 derives on that body, and the spline edge is kept on both of its
+/// own. Red if a graft, the gathering of two, a turn or a mirror drops an edge
+/// from its surface.
+#[test]
+fn the_edges_on_each_surface_go_with_the_body() {
+    use crate::FinishedBody as _;
+    let tol = Tol::witness();
+    let (cube, _) = cube_with_an_edge_stood_off((0.3, 0.3), tol);
+    let cube = crate::test_support::finished("the cube", cube, tol);
+    let turn = geom_core::RigidMotion::rotation(geom_core::UnitVec3::exact_z(), 0.3)
+        .unwrap()
+        .translated(Vec3::new(10.0, 0.5, 0.2))
+        .unwrap();
+    let mirror =
+        crate::Reflection::across(Point3::new(5.0, 0.0, 0.0), Vec3::unit_x(), tol).unwrap();
+    let mirrored = cube.mirrored(&mirror, tol).expect("the mirror image");
+    let turned = cube
+        .moved_by(&crate::Isometry::Proper(turn), tol)
+        .expect("the turned cube");
+    let mut both = crate::Assembled::<f64>::new();
+    both.graft_finished(&cube, None, tol).expect("the cube");
+    both.graft_finished(&mirrored, Some(turn), tol)
+        .expect("its mirror image, moved");
+    assert!(both.carries_its_arrivals(), "the gathering carries");
+    let both = crate::finish_assembled(both, tol)
+        .expect("the two finish")
+        .body;
+    for (what, body, cubes) in [
+        ("as built", &cube, 1),
+        ("mirrored", &mirrored, 1),
+        ("turned", &turned, 1),
+        ("gathered", &both, 2),
+    ] {
+        let derived = crate::geometric(body, tol).expect("the body passes tier 3");
+        let mut splines = 0;
+        for (face, _) in body.faces() {
+            let on = |f: &crate::Tier3Facts<f64>| {
+                let mut on: Vec<_> = f.on_surface(face).map(|(e, _)| e).collect();
+                on.sort_unstable();
+                on
+            };
+            let kept = on(body.geometric().facts());
+            assert_eq!(kept, on(derived.facts()), "{what}, {face:?}");
+            splines += kept
+                .iter()
+                .filter_map(|&e| body.edge(e)?.certified())
+                .filter(|c| matches!(c.carrier(), geom::Curve3::Nurbs(_)))
+                .count();
+        }
+        assert_eq!(splines, 2 * cubes, "{what}: the spline edge on both faces");
     }
 }
 

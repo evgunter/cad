@@ -363,8 +363,8 @@ impl geom_core::scalar_map::HoldsNoScalar for BandRow {}
 /// The images are held in the pair's key order and are rows only: on a
 /// spline chart an iso row ([`Pcurve::IsoLine`] or [`Pcurve::IsoArc`]
 /// along one chart coordinate), on an analytic chart a closed-form image
-/// with one coordinate fixed, decided against the band where the row is
-/// read ([`harmonic_row`]).
+/// with one coordinate fixed, or on a plane straight at any direction,
+/// decided against the band where the row is read ([`harmonic_row`]).
 /// [`SharedRow::new`] refuses anything else.
 #[derive(Clone, Debug)]
 pub struct SharedRow<T: Real> {
@@ -404,10 +404,12 @@ impl<T: Real> SharedRow<T> {
         &self.images
     }
 
-    /// **The iso family this row runs along on `surface`**, a member of
-    /// `pair`, over the edge's interval `span`: the coordinate its image
-    /// there holds, read as the row's certificate reads it. `None` for a key
-    /// not in the pair, and for an image that is no row over `span`.
+    /// **The iso family this row runs along on `wall`**, a member of
+    /// `pair` with its surface, over the edge's interval `span`: the
+    /// coordinate its image there holds, read as the row's certificate reads
+    /// it. `None` for a key not in the pair, for an image that is no row over
+    /// `span`, and on a plane, where a straight row need hold neither
+    /// coordinate: the row's other wall names its family.
     ///
     /// Two rows of one family through a regular point of the chart lie on
     /// one iso curve, whatever the other wall is and however the two meet.
@@ -419,7 +421,7 @@ impl<T: Real> SharedRow<T> {
     pub fn family_on(
         &self,
         pair: SurfacePair,
-        surface: SurfaceKey,
+        (surface, wall): (SurfaceKey, &geom::Surface<T>),
         span: (T, T),
         band: geom_core::Band,
     ) -> Result<Option<crate::pcurve_cache::IsoFamily>, geom_core::Indeterminate>
@@ -432,7 +434,11 @@ impl<T: Real> SharedRow<T> {
         };
         let along_u = match row_of(image) {
             Some((along_u, _)) => Some(along_u),
-            None => harmonic_row(image, span, band)?.map(|row| row.along_u),
+            None => match harmonic_row(wall, image, span, band)? {
+                Some(HarmonicRow::AlongU) => Some(true),
+                Some(HarmonicRow::AlongV) => Some(false),
+                Some(HarmonicRow::Across) | None => None,
+            },
         };
         Ok(along_u.map(|along_u| if along_u { IsoFamily::V } else { IsoFamily::U }))
     }
@@ -489,21 +495,24 @@ fn is_row<T: Real>(image: &Pcurve<T>) -> bool {
     row_of(image).is_some() || matches!(image, Pcurve::Harmonic { .. })
 }
 
-/// How an analytic row image moves: which coordinate moves, and whether
-/// it turns (an angle winding ±1) or slides (a free coordinate, linear).
+/// How an analytic row image moves over its wall's chart.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct HarmonicRow {
-    /// The moving coordinate is `u` (else `v`).
-    pub(crate) along_u: bool,
-    /// The moving coordinate is an angle winding once per carrier period
-    /// (else a free coordinate moving linearly).
-    pub(crate) turning: bool,
+pub(crate) enum HarmonicRow {
+    /// Along `u`, `v` held.
+    AlongU,
+    /// Along `v`, `u` held.
+    AlongV,
+    /// Straight across both coordinates of a plane.
+    Across,
 }
 
 /// **An analytic row image's reading over the edge's interval `(t0, t1)`**:
-/// a closed-form image ([`Pcurve::Harmonic`]) that holds one coordinate
-/// fixed and moves the other once around per carrier period (an angle
-/// winding ±1) or linearly (a free coordinate). `None` for anything else.
+/// a closed-form image ([`Pcurve::Harmonic`]) that holds one coordinate of
+/// `wall`'s chart fixed and moves the other once around per carrier period
+/// (an angle winding ±1) or linearly (a free coordinate). A plane's two
+/// coordinates are free alike and which way they run is no part of the
+/// plane, so on a plane a straight image is a row whatever its direction.
+/// `None` for anything else.
 ///
 /// An angle's winding is structure, read exactly. A free coordinate's
 /// coefficients are values the derivation computed, so each is decided
@@ -518,19 +527,20 @@ pub(crate) struct HarmonicRow {
 /// # Errors
 ///
 /// The [`Indeterminate`](geom_core::Indeterminate) of a coefficient in
-/// the band.
+/// the band. On a plane, whether a coordinate moves picks only the row's
+/// kind, so a slope there is never one.
 pub(crate) fn harmonic_row<T: geom_core::Decide>(
+    wall: &geom::Surface<T>,
     image: &Pcurve<T>,
     (t0, t1): (T, T),
     band: geom_core::Band,
 ) -> Result<Option<HarmonicRow>, geom_core::Indeterminate> {
     use crate::pcurve_cache::Channel;
-    /// A channel's reading: held, turning, sliding, or neither.
+    /// A channel's reading: held, moving, or neither.
     #[derive(Clone, Copy, PartialEq)]
     enum Reads {
         Held,
-        Turns,
-        Slides,
+        Moves,
         Neither,
     }
     let zero = |name: RowChannel, x: T| -> Result<bool, geom_core::Indeterminate> {
@@ -540,52 +550,43 @@ pub(crate) fn harmonic_row<T: geom_core::Decide>(
             .sign
             == geom_core::Sign::Zero)
     };
-    let read = |c: &Channel<T>| -> Result<Reads, geom_core::Indeterminate> {
-        Ok(match *c {
-            Channel::Angle { winding: 0, .. } => Reads::Held,
-            Channel::Angle { winding, .. } if winding.abs() == 1 => Reads::Turns,
-            Channel::Angle { .. } => Reads::Neither,
-            // A conic's coordinate moves with its harmonic: no row.
-            Channel::Along(_) => Reads::Neither,
-            Channel::Free { a, b, l, .. } => {
-                if !(zero(RowChannel::Harmonic, a)? && zero(RowChannel::Harmonic, b)?) {
-                    Reads::Neither
-                } else if zero(RowChannel::Slope, l * (t1 - t0))? {
-                    Reads::Held
-                } else {
-                    Reads::Slides
-                }
-            }
-        })
+    let turns_not = |a: T, b: T| -> Result<bool, geom_core::Indeterminate> {
+        Ok(zero(RowChannel::Harmonic, a)? && zero(RowChannel::Harmonic, b)?)
     };
     let Pcurve::Harmonic { u, v } = image else {
         return Ok(None);
     };
-    let moving = |r: Reads| match r {
-        Reads::Turns => Some(true),
-        Reads::Slides => Some(false),
-        Reads::Held | Reads::Neither => None,
+    if let (
+        geom::Surface::Plane { .. },
+        Channel::Free { a, b, .. },
+        Channel::Free { a: c, b: d, .. },
+    ) = (wall, u, v)
+    {
+        return Ok((turns_not(*a, *b)? && turns_not(*c, *d)?).then_some(HarmonicRow::Across));
+    }
+    let read = |c: &Channel<T>| -> Result<Reads, geom_core::Indeterminate> {
+        Ok(match *c {
+            Channel::Angle { winding: 0, .. } => Reads::Held,
+            Channel::Angle { winding, .. } if winding.abs() == 1 => Reads::Moves,
+            Channel::Angle { .. } => Reads::Neither,
+            // A conic's coordinate moves with its harmonic: no row.
+            Channel::Along(_) => Reads::Neither,
+            Channel::Free { a, b, l, .. } => {
+                if !turns_not(a, b)? {
+                    Reads::Neither
+                } else if zero(RowChannel::Slope, l * (t1 - t0))? {
+                    Reads::Held
+                } else {
+                    Reads::Moves
+                }
+            }
+        })
     };
-    let (ru, rv) = (read(u)?, read(v)?);
-    Ok(
-        if rv == Reads::Held
-            && let Some(turning) = moving(ru)
-        {
-            Some(HarmonicRow {
-                along_u: true,
-                turning,
-            })
-        } else if ru == Reads::Held
-            && let Some(turning) = moving(rv)
-        {
-            Some(HarmonicRow {
-                along_u: false,
-                turning,
-            })
-        } else {
-            None
-        },
-    )
+    Ok(match (read(u)?, read(v)?) {
+        (Reads::Moves, Reads::Held) => Some(HarmonicRow::AlongU),
+        (Reads::Held, Reads::Moves) => Some(HarmonicRow::AlongV),
+        _ => None,
+    })
 }
 
 /// What kind of chart a shared row's image is a row of ([`wall_row`]).
@@ -732,6 +733,27 @@ impl<T: Real> EdgeDescription<T> {
             EdgeDescription::OnPair { pair } => Some(pair),
             EdgeDescription::Intersection { .. }
             | EdgeDescription::TangentIntersection { .. }
+            | EdgeDescription::Chart(_)
+            | EdgeDescription::Scaffold(_) => None,
+        }
+    }
+
+    /// The **shared row** this edge stores, under the pair it is stated
+    /// for; `None` on every other description.
+    #[must_use]
+    pub fn shared_row(&self) -> Option<(SurfacePair, &SharedRow<T>)> {
+        match self {
+            EdgeDescription::Intersection {
+                pair,
+                selector: CurveSelector::Structural(Structural::SharedRow(row)),
+            } => Some((*pair, row)),
+            EdgeDescription::Intersection {
+                selector:
+                    CurveSelector::Witness(_) | CurveSelector::Structural(Structural::BandRow(_)),
+                ..
+            }
+            | EdgeDescription::TangentIntersection { .. }
+            | EdgeDescription::OnPair { .. }
             | EdgeDescription::Chart(_)
             | EdgeDescription::Scaffold(_) => None,
         }

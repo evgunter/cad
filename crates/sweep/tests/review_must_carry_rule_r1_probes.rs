@@ -28,9 +28,9 @@ use geom_core::{Band, Point2, Point3, Sign, Tol, Vec2, Vec3};
 use profile::{Profile, SketchPlane, test_support::bulge_loop};
 use sweep::ExtrudeSide;
 use sweep::{ExtrudeError, Extrusion, Revolution, RevolveAxis, RevolveError, extrude, revolve};
-use topo::Body;
+use topo::{Body, ContactMark};
 
-use crate::common::contact_edges::intrinsic_edges;
+use crate::common::contact_edges::rows_marked;
 
 fn band() -> Band {
     Band::linear(Tol::witness()).expect("the run's linear band")
@@ -229,8 +229,8 @@ fn stadium(h: f64) -> Result<Body<f64>, ExtrudeError> {
 }
 
 /// **C2, extrude.** The heights that put a sagitta levered at the
-/// strut's own length in the band, or under it, store the intrinsic
-/// tangency on all four struts: the walls run the stadium's length, so
+/// strut's own length in the band, or under it, leave all four struts
+/// marked tangent on the row they state: the walls run the stadium's length, so
 /// the arm is the radius at every height.
 #[test]
 fn a_stadium_strut_reads_its_walls_at_every_height() {
@@ -238,9 +238,9 @@ fn a_stadium_strut_reads_its_walls_at_every_height() {
     for margin in [low, high, band().zero() / 50.0, STADIUM_R / 4.0] {
         let body = stadium(arm_for(margin, STADIUM_R)).expect("the stadium builds");
         assert_eq!(
-            intrinsic_edges(&body),
+            rows_marked(&body, ContactMark::Tangent),
             4,
-            "height for margin {margin:e}: every strut stores the intrinsic tangency"
+            "height for margin {margin:e}: every strut is a tangency"
         );
     }
 }
@@ -278,8 +278,8 @@ fn lipped_ring(chord: f64) -> Result<Body<f64>, RevolveError> {
 }
 
 /// **C2, revolve.** The angles that put a sagitta levered at the
-/// latitude arc's own chord in the band, or under it, store the
-/// intrinsic tangency on the one smooth latitude arc: the lip and the
+/// latitude arc's own chord in the band, or under it, leave the one
+/// smooth latitude arc marked tangent on the row it states: the lip and the
 /// outer wall run their meridians whatever the angle, so the arm is the
 /// lip radius.
 #[test]
@@ -293,9 +293,9 @@ fn a_lipped_ring_reads_its_walls_at_every_angle() {
     ] {
         let body = lipped_ring(chord).expect("the ring builds");
         assert_eq!(
-            intrinsic_edges(&body),
+            rows_marked(&body, ContactMark::Tangent),
             1,
-            "chord {chord:e}: the smooth latitude arc stores the intrinsic tangency"
+            "chord {chord:e}: the smooth latitude arc is a tangency"
         );
     }
 }
