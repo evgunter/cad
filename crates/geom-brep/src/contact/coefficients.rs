@@ -1,12 +1,13 @@
 //! **A Bernstein form's coefficients, few of them held in place.**
 //!
-//! A reading of an edge forms many short rows for each piece of it, and in
-//! a `Vec` each the heap costs more than the arithmetic. A longer row is a
-//! `Vec` still.
+//! A reading of an edge forms many short rows for each piece of it. At `f64`
+//! the heap that a `Vec` each took, with a product's general fold, was about
+//! a third of a reading. A longer row is a `Vec` still.
 
 use core::ops::{Deref, DerefMut};
 
-/// How many coefficients are held in place: a form of degree seven.
+/// How many coefficients are held in place: a form of degree seven. No other
+/// number was measured.
 // work-bound: unspendable — no loop: a longer row is held on the heap, with
 // the same coefficients
 const IN_PLACE: usize = 8;
@@ -14,7 +15,8 @@ const IN_PLACE: usize = 8;
 /// A row of coefficients, read and written as the slice it is.
 #[derive(Clone, Debug)]
 pub(super) enum Coefficients<T> {
-    /// The first `len` of `at`; the rest repeat the first and are not read.
+    /// The first `len` of `at`, one to [`IN_PLACE`]; the rest is filler,
+    /// never read.
     Few { len: usize, at: [T; IN_PLACE] },
     /// Longer than [`IN_PLACE`], or empty.
     Many(Vec<T>),
