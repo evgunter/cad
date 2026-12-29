@@ -685,3 +685,7 @@ goes to P1). Then the row and the gate.
 04:39Z. PR 12072 is confirmed. I put right four notes on wording, merged main and
 added its row (57b8cbacee7); it is out of draft and the full gate runs. The author of
 12083 had not had the review's findings of 01:35Z: they are sent again.
+
+04:45Z. PR 12072's gate: `test (kernel)` has 4,385 rows green and is red on the
+false time bar alone (`carrier_resolution`, by the bare module name `tests`; filed in
+vigil). Said on the PR. The slow set, the lints and the mesh job still run.
