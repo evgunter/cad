@@ -42,16 +42,17 @@ use std::collections::VecDeque;
 /// may vary by along the longer one, for the shorter to be halved instead
 /// ([`halve_along_u`]).
 ///
-/// It is a cost and decides no answer: whichever side is halved, both halves
-/// are read. Larger, and rectangles grow long where the reading varies along
-/// both sides, and a sweep of long ones may prove less before it gives up: the
-/// regularity sweep of a spline wall against an implicit surface lost its
-/// proof of several poses at one and at a quarter and of one pose at a
-/// sixteenth, and at one some poses took five times the cells. Smaller, and they
-/// stay square for longer beside a line that the reading hardly varies along:
-/// at zero that is the whole way down, thousands of cells for tens. Measured
-/// on 2026-12-29 over `geom-brep`'s rows of a spline against an implicit
-/// surface, with six seeds of its fuzz rows.
+/// It decides no answer: whichever side is halved, both halves are read. What
+/// it trades is how soon a walk is done. Where the share is large, a proof that
+/// needs the shorter side halved comes later, or not before the walk gives up:
+/// the regularity sweep of a spline wall against an implicit surface lost its
+/// proof of several poses at one and at a quarter, and of one pose at a
+/// sixteenth, and at one some poses took five times the cells. Where it is
+/// small, pieces stay square for longer beside a line that the reading hardly
+/// varies along: at zero that is the whole way down, thousands of pieces for
+/// tens. So it is as small as still cures those. Measured on 2026-12-29 over
+/// `geom-brep`'s rows of a spline against an implicit surface, with six seeds
+/// of its fuzz rows.
 const FLAT_SHARE: f64 = 1.0 / 250.0;
 
 /// **The side of a chart's rectangle that a walk halves**: whether it is the
