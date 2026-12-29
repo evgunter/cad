@@ -3244,3 +3244,5 @@ Since main asks an edge's rest at `f64` (PR 10220), bodies that finish on the ga
 2026-12-29 00:03Z **PR 12044 merged into main** (57ec17c47e6), every hosted job green.
 
 2026-12-29 00:04Z **PR 12081:** its author's search in the shape that broke 12059 (the next edge leaving by the cell's near side): 104,038 corners read over five runs at three ε, none with a point of the face or the second arc on the wrong side. A cylinder's chart only; arcs along the tied arc's tangent are not in it.
+
+2026-12-29 00:10Z **Merge 6 at 1b13fb3827d: topo's fast set is whole and green at 1e-9 (6,512).** The other ε, sweep, mesh and editor-core run next, then the slow sets. Five more of sweep's reds pass, `a_turn_that_is_not_told_stays_whole…` among them (off the losses). **Corrected:** `a_boss_over_a_hole_by_pose` refuses in one pose, a crescent pinched along a ruling, for which tier 3 owes two coincident edges: not a loss. Six slow rows refuse that no table has (a coin 20 ε clear, a spline peg in its block, a point on a face's own touch, two halves with a touch, a coped end with no answer, rods within the band): the census asks them on both parents.
