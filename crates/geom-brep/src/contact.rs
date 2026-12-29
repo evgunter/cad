@@ -4459,7 +4459,9 @@ pub(crate) fn contact_over<T: Decide>(
 /// and one surface on both sides, are the exceptions**: two planes' normals
 /// are the same at every point, and a surface touches itself at each of
 /// its own, so the touch owes nothing to where the fit runs, and stands. A
-/// surface is one by its stored values, each a point. A reading
+/// surface is one by its stored values, each a point, whatever keys it is
+/// under. Along a spiric, which no identity reaches, one surface is all that is
+/// read. A reading
 /// not taken leaves nothing on the record: the turn bound's stands alone.
 #[expect(
     clippy::disallowed_methods,
@@ -4488,7 +4490,13 @@ pub(crate) fn contact_held<T: Decide>(
     );
     // One value, and a point: two boxes alike may hold two surfaces.
     let one = |x: T, y: T| x.same_value(y) && (x - y).same_value(T::zero());
-    let anywhere = planes || plus.shares_content_by(minus, one);
+    let one_surface = plus.shares_content_by(minus, one);
+    // No identity reaches a spiric, and none is needed: the one surface that
+    // holds it, a ring torus or a plane, has a normal at each of its points.
+    if one_surface && matches!(carrier, Curve3::Spiric { .. }) {
+        return Some(Ok(Contact::Touching));
+    }
+    let anywhere = planes || one_surface;
     let arc = faces
         .iter()
         .any(|&(_, image)| image.is_some_and(HeldImage::is_arc_rim));
@@ -8436,6 +8444,52 @@ mod tests {
             matches!(&got, Err(cause) if cause.predicate == ContactRead::RowOrder.erased()),
             "{got:?}"
         );
+    }
+
+    /// **One surface on both sides of a spiric touches itself, by its values
+    /// and not by where it is held**: a torus and a second record of it along an
+    /// oval of its section, whole or a part of it, and the section's plane. A
+    /// torus a hair wider is another surface, and nothing reads the two along a
+    /// spiric. Red where no reading is given a spiric: each is `None`.
+    #[test]
+    fn one_surface_on_both_sides_of_a_spiric_touches_itself() {
+        fn read_all<T: Decide>() {
+            let ring = geom::RingTorus::fixture(c(2.0), c(1.0), Tol::witness());
+            let side = |x: f64| geom::Frame::new(p([0.0; 3]), v([0.0, 0.0, 1.0]), v([x, 0.0, 0.0]));
+            let oval = Curve3::Spiric {
+                frame: side(1.0),
+                ring,
+                offset: c::<T>(0.5),
+            };
+            let arm = geom_core::test_support::fixture_lever(T::one());
+            let arms = ContactArms {
+                crossing: LazyArm::known(arm),
+                touching: crate::ReachBounds::exact(arm),
+            };
+            let along = |plus: &Surface<T>, minus: &Surface<T>, span: (f64, f64)| {
+                contact_over(
+                    [(plus, None), (minus, None)],
+                    &oval,
+                    (c(span.0), c(span.1)),
+                    arms,
+                    band(),
+                )
+            };
+            let held = |wider: f64| torus::<T>([0.0; 3], 2.0, 1.0 + wider);
+            let cap = plane::<T>([0.5, 0.0, 0.0], [1.0, 0.0, 0.0]);
+            for span in [(0.0, 3.0), (-4.0, 2.28)] {
+                for (one, other) in [(held(0.0), held(0.0)), (cap.clone(), cap.clone())] {
+                    let got = along(&one, &other, span);
+                    assert!(got.is_some_and(|got| touching(&got)), "{one:?} {span:?}");
+                }
+                let got = along(&held(0.0), &held(1e-15), span);
+                assert!(got.is_none(), "another torus: {got:?}");
+                let got = along(&held(0.0), &cap, span);
+                assert!(got.is_none(), "the cap: {got:?}");
+            }
+        }
+        read_all::<f64>();
+        read_all::<Interval>();
     }
 
     /// **One twisted surface cut into two walls along the edge touches

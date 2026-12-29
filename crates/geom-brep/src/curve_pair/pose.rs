@@ -1324,7 +1324,7 @@ geom_core::decisions! {
         Gap,
         /// The two spans stand apart, from where each can lie.
         SpanClear,
-        /// Two lines, or two arcs of one conic, lie beside each other over
+        /// Two lines, or two arcs of one conic or oval, lie beside each other over
         /// a length.
         Overlap,
         /// Two spans of one curve run along each other for a length.
@@ -1374,7 +1374,7 @@ geom_core::decisions! {
         Centres,
         /// Two concentric circles share a radius.
         Radii,
-        /// Two coplanar conics are one curve.
+        /// Two coplanar conics, or two spirics' ovals, are one curve.
         OneCurve,
         /// Which copy of an azimuth is the principal one.
         Branch,
@@ -4050,20 +4050,36 @@ pub(super) fn one_curve<T: Decide>(
     f: &dyn Conic<T>,
     band: Band,
 ) -> Result<bool, MeetFault> {
+    one_by_gap(e.pairing_gap(f), e.speed_hi() + f.speed_hi(), band)
+}
+
+/// **Whether two curves are one, by the bare `gap` between them**, whose terms
+/// round at `reach`: the reading of [`one_curve`], which a spiric's oval takes
+/// too (`super::one_oval`).
+///
+/// # Errors
+///
+/// The band's escalation.
+pub(super) fn one_by_gap<T: Decide>(gap: T, reach: T, band: Band) -> Result<bool, MeetFault> {
     let proven = first_road(true, || {
-        let gap = Margin::of(e.pairing_gap(f));
-        geom_core::k_stats::decide_keeping_proof(EdgePairPose::OneCurve, gap, band)
+        geom_core::k_stats::decide_keeping_proof(EdgePairPose::OneCurve, Margin::of(gap), band)
             .map(one_by_identity)
             .map_err(geom_core::decision::Escalation::erased)
     });
     if proven {
         return Ok(true);
     }
-    let gap = Margin::of(one_curve_gap(e, f));
-    Ok(!definite_as(EdgePairPose::OneCurve, gap, band)?)
+    let charged = Margin::of(charged_gap(gap, reach));
+    Ok(!definite_as(EdgePairPose::OneCurve, charged, band)?)
 }
 
-/// Whether the bare `gap` of two conics is proved zero, by a decision that
+/// `gap` with its rounding charged: its terms' at `reach`, and its own sum's.
+fn charged_gap<T: Decide>(gap: T, reach: T) -> T {
+    // bare-rounding: far-centre — a conic read from its far centre, owed its vertex form.
+    gap + geom_core::rounding_charge(reach + gap)
+}
+
+/// Whether the bare `gap` of two curves is proved zero, by a decision that
 /// sought the proof: one that did not may leave a narrow box's unsaid.
 fn one_by_identity(gap: geom_core::k_stats::ProofSought) -> bool {
     gap.proven()
@@ -4086,9 +4102,7 @@ fn one_by_identity(gap: geom_core::k_stats::ProofSought) -> bool {
 /// `15.1u·(m_e + m_f) + 5u·g` of a gap the bound holds for, inside
 /// [`geom_core::rounding_charge`]`(m_e + m_f + g)`.
 pub(super) fn one_curve_gap<T: Decide>(e: &dyn Conic<T>, f: &dyn Conic<T>) -> T {
-    let gap = e.pairing_gap(f);
-    // bare-rounding: far-centre — a conic read from its far centre, owed its vertex form.
-    gap + geom_core::rounding_charge(e.speed_hi() + f.speed_hi() + gap)
+    charged_gap(e.pairing_gap(f), e.speed_hi() + f.speed_hi())
 }
 
 /// `ka`'s height above `kb`'s plane, `(c0, cp, sp)` with the swing read

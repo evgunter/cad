@@ -41,7 +41,7 @@ reading, not at this reader: `vertex_on_plane`
 (`OnFace::Glue`) before any section or bend is read.
 
 - That agrees with
-  `work/splice/a-cut-torus-united-with-its-other-half-finds-no-ray-to-read-its-face.md`,
+  `work/sectarms/a-cut-torus-united-with-its-other-half-finds-no-ray-to-read-its-face.md`,
   which says that the stop at `ConicBendRead::Bend` went with PR 10706 and
   records the later ones, at `x = 1.5` too (`SeamUnspanned`).
 - So the first half of "Done when" is likely met. The second, the union

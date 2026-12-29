@@ -66,6 +66,7 @@ pub mod apart;
 mod beside;
 mod kind;
 pub mod on_surface;
+mod one_oval;
 mod parted;
 pub mod plane;
 mod polish;
@@ -986,21 +987,8 @@ fn posed_meetings<T: geom::StoresFoot>(
             })
         }
         Pose::Coincident { sense, overlap } => {
-            // An end left undecided refuses where no run is found, and is
-            // said beside one ([`Meetings::undecided`]).
-            let ends = core::mem::take(&mut found.held);
-            let along = |found: Found<T>| Meetings {
-                shared: Some(sense),
-                undecided: first_unanswered(&ends, &found.points, band),
-                points: found.points,
-                beside: Box::default(),
-                took_in: Box::default(),
-            };
             match runs_along::read((a, b), sense, overlap, &found.points, band) {
-                Ok(Some((at, length))) => {
-                    found.points.push(inside((a, b), at, length, band));
-                    return Ok(along(found));
-                }
+                Ok(Some(run)) => return Ok(along_a_run(found, (a, b), sense, run, band)),
                 Ok(None) => {}
                 Err(fault) => {
                     return Err(MeetRefusal {
@@ -1009,7 +997,6 @@ fn posed_meetings<T: geom::StoresFoot>(
                     });
                 }
             }
-            found.held.extend(ends);
             found.finish(a, b, Some(sense), band)
         }
         Pose::Tangent(c) => {
@@ -1030,6 +1017,27 @@ fn posed_meetings<T: geom::StoresFoot>(
             found.finish(a, b, None, band)
         }
         Pose::Apart => found.finish(a, b, None, band),
+    }
+}
+
+/// **The answer of two spans of one curve that share a run**, `found` what
+/// their ends met: those meetings, and the run's middle `at`, inside both by
+/// the run's `length`. An end left undecided refuses where no run is found, and
+/// is said beside one ([`Meetings::undecided`]).
+fn along_a_run<T: geom::StoresFoot>(
+    mut found: Found<T>,
+    (a, b): (&Span<'_, T>, &Span<'_, T>),
+    sense: Sense,
+    (at, length): (Candidate<T>, geom_core::MarginDiag),
+    band: Band,
+) -> Meetings<T> {
+    found.points.push(inside((a, b), at, length, band));
+    Meetings {
+        shared: Some(sense),
+        undecided: first_unanswered(&found.held, &found.points, band),
+        points: found.points,
+        beside: Box::default(),
+        took_in: Box::default(),
     }
 }
 
@@ -2599,6 +2607,8 @@ mod meridian_rows;
 mod no_run_over_a_box_rows;
 #[cfg(test)]
 mod one_curve_rows;
+#[cfg(test)]
+mod one_oval_rows;
 #[cfg(test)]
 mod one_spline_fuzz;
 #[cfg(test)]

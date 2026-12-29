@@ -3,7 +3,8 @@
 //! the spans lie along each other for a length, and where. One reader asks it
 //! ([`read`]): the joints first, then the length of what they leave. Two lines
 //! overlap once, and the pose measures it ([`Overlap`]). Two arcs' copies are
-//! laid here ([`copies`]).
+//! laid here ([`copies`]). Two arcs of one spiric's oval are read by the same
+//! length on the same copies, laid by their parameters alone (`one_oval`).
 //!
 //! **A length is read where it is metered.** The two carriers are one only
 //! within the band. On an ellipse of semi-axes `a > b`, two parameters of one
@@ -86,7 +87,7 @@ impl Value for Named {}
 /// have in common starts and stops on one carrier, the stop before the start
 /// where there is none, and how far along the two could be off.
 #[derive(Clone, Copy)]
-struct Common<T> {
+pub(super) struct Common<T> {
     lo: T,
     hi: T,
     off: Off<T>,
@@ -96,13 +97,13 @@ struct Common<T> {
 /// which can be proven zero, and a foot's own reach, `None` where the place has
 /// no other candidate.
 #[derive(Clone, Copy, Debug)]
-struct Off<T> {
+pub(super) struct Off<T> {
     charge: T,
     reach: Option<Reach>,
 }
 
 impl<T: StoresFoot> Off<T> {
-    fn none() -> Self {
+    pub(super) fn none() -> Self {
         Self::by(None)
     }
 
@@ -130,21 +131,27 @@ pub(super) struct Length<T> {
 
 impl<T: StoresFoot> Common<T> {
     /// The whole of an arc, on its own carrier.
-    fn whole((lo, hi): (T, T)) -> Self {
+    pub(super) fn whole((lo, hi): (T, T)) -> Self {
         let off = Off::none();
         Self { lo, hi, off }
     }
 
-    fn middle(&self) -> T {
+    pub(super) fn middle(&self) -> T {
         geom::mid_param(self.lo, self.hi)
     }
 
-    /// Its length from below and from above, at the speeds between its ends,
+    /// Where it starts and stops.
+    pub(super) fn ends(&self) -> (T, T) {
+        (self.lo, self.hi)
+    }
+
+    /// Its length from below and from above, at the least and the greatest speed
+    /// between its ends, which `speeds` reads within a half width of a middle;
     /// negative where it has none.
-    fn length(&self, k: &dyn geom::Conic<T>) -> Length<T> {
+    pub(super) fn length(&self, speeds: impl Fn(T, T) -> (T, T)) -> Length<T> {
         let over = self.hi - self.lo;
         let half = geom::mid_param(T::zero(), over).abs();
-        let (slow, fast) = speeds_within(k, self.middle(), half);
+        let (slow, fast) = speeds(self.middle(), half);
         let (x, y) = (over * slow, over * fast);
         let Off { charge, reach } = self.off;
         Length {
@@ -165,7 +172,7 @@ impl<T: StoresFoot> Common<T> {
 /// where what spans the escalation is no width of the box's: a length that is
 /// one number at every member, within its own rounding of it, or an ellipse's
 /// arc within what the speeds between its ends leave open.
-fn run_of<T: Decide>(
+pub(super) fn run_of<T: Decide>(
     lengths: &[Length<T>],
     band: Band,
 ) -> Result<Option<(usize, MarginDiag)>, Indeterminate> {
@@ -325,7 +332,10 @@ fn read_arcs<T: StoresFoot>(
     };
     let (on, other) = if on_b { (b, a) } else { (a, b) };
     let k = conic_of(on.carrier())?;
-    let lengths: Vec<_> = copies.iter().map(|copy| copy.length(k)).collect();
+    let lengths: Vec<_> = copies
+        .iter()
+        .map(|copy| copy.length(|mid, half| speeds_within(k, mid, half)))
+        .collect();
     let Some((which, length)) = run_of(&lengths, band)? else {
         return Ok(None);
     };
@@ -343,6 +353,24 @@ fn read_arcs<T: StoresFoot>(
         root: Root::Own,
     };
     Ok(Some((at, length)))
+}
+
+/// **What the first arc `(a0, a1)` shares with the second's copy `(lo, hi)`,
+/// and with that copy a turn to either side**, both within one turn of the
+/// first's middle.
+pub(super) fn by_turns<T: StoresFoot>(
+    (a0, a1): (T, T),
+    (lo, hi): (T, T),
+    off: Off<T>,
+) -> Vec<Common<T>> {
+    let turns = [T::zero(), T::zero() - T::tau(), T::tau()];
+    turns
+        .map(|turn| Common {
+            lo: a0.max(lo + turn),
+            hi: a1.min(hi + turn),
+            off,
+        })
+        .to_vec()
 }
 
 /// The copies of the second arc that can overlap the first (module docs), past
@@ -386,14 +414,7 @@ fn copies<T: StoresFoot>(
             let half = geom::mid_param(T::zero(), width);
             let (lo, off_lo) = along(first, at - half)?;
             let (hi, off_hi) = along(last, at + half)?;
-            let turns = [T::zero(), T::zero() - T::tau(), T::tau()];
-            turns
-                .map(|turn| Common {
-                    lo: a0.max(lo + turn),
-                    hi: a1.min(hi + turn),
-                    off: off_lo.and(off_hi),
-                })
-                .to_vec()
+            by_turns((a0, a1), (lo, hi), off_lo.and(off_hi))
         }
     })
 }
@@ -603,7 +624,11 @@ mod rows {
         let k = super::conic_of(&unit).unwrap();
         let read = |hi: f64, off: Off<f64>| {
             let copy = Common { lo: 0.0, hi, off };
-            run_of(&[copy.length(k)], band).map(|run| run.is_some())
+            run_of(
+                &[copy.length(|t, rho| super::speeds_within(k, t, rho))],
+                band,
+            )
+            .map(|run| run.is_some())
         };
         for (length, run) in [(12e-9, true), (8e-9, false)] {
             assert_eq!(read(length, Off::none()), Ok(run));

@@ -65,3 +65,16 @@ is a touch of `Π ∩ S` with `T`. For a sphere face that is
 sections' torus lanes as this row says. The minted chord is the
 producer this row waits on, for the riders' reading at least; the
 pierce lanes are another matter.
+
+## Evidence: a public door hands the boolean a spiric operand (2026-12-29)
+
+Added by SECTARMS' cut torus. A torus cut by a plane through its hole has two
+spiric edges a half, and so has the two halves' union. All three are finished
+bodies, and each is an operand like any other. A second plane clear of the
+ovals cuts them. One that crosses an oval, or lies on it, refuses with
+`EdgeCarrierUnsupported` at `PlanarCrossing`
+(`a_torus_united_from_two_is_cut_again`,
+`crates/sweep/tests/a_torus_cut_in_two_unites_again.rs`). So the producer that
+this row waits on exists. The arm that it needs first is a spiric against a
+plane, whose reader is built (`curve_face`'s spiric door) and is not asked in
+the planar lane.

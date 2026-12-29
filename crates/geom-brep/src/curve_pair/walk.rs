@@ -17,6 +17,9 @@
 //! with the refusal its budget would give ([`runs_on`]); a run whose two
 //! parameters do not keep step spends the budget.
 //!
+//! **One oval, before either**: two arcs of one spiric that share a stretch
+//! are one curve along it (`super::one_oval`).
+//!
 //! **Ends first, then candidates.** Each span's ends are read against the
 //! other span at each of their feet there. Then each span's middle, and the
 //! points halfway from one span's ends to the feet of the other's that lie
@@ -2619,6 +2622,9 @@ pub(super) fn meet<T: geom::StoresFoot>(
     b: &Span<'_, T>,
     band: Band,
 ) -> Result<Meetings<T>, MeetRefusal<T>> {
+    if let Some(met) = super::one_oval::meet(a, b, band)? {
+        return Ok(met);
+    }
     if let Some(met) = one_spline_run(a, b, band)? {
         return Ok(met);
     }

@@ -2,11 +2,12 @@
 id: a-cut-torus-united-with-its-other-half-finds-no-ray-to-read-its-face
 kind: issue
 title: A torus cut by a plane through its hole refuses its two halves' union at a curved pierce
-status: dispatched
+status: closed
 opened: 2026-12-24
+closed: 2026-12-29
 priority: P0
 cost: M
-branch: splice/torus-halves
+branch: sectarms/a-loop-on-a-spline-chart
 ---
 
 Found by the lane on `a-ball-cut-by-a-rod-combines-with-neither-again`,
@@ -111,6 +112,22 @@ Run at `0d822e6b72e`, which has PR 10966, in both orders at 1e-6, 1e-9 and
 
 At `x = 0.5` the plane passes through the torus's hole, and both parts build
 (4 vertices, 6 edges, 4 faces each, tier 3 clean). The union's refusal names an
-edge of the first operand against a face of the first operand. The stop at
-`ConicBendRead::Bend` that near with far had is gone. Which reading refuses is
-not traced.
+edge of the first operand against a face of the second: `operand` owns the edge,
+and `face` is the other operand's. The stop at `ConicBendRead::Bend` that near
+with far had is gone.
+
+**Two readings refused, one behind the other.** Through the hole the section is
+two ovals, each an exact spiric, and each half holds both, run opposite ways.
+
+1. Whether the first half's cut edge meets the boundary of the second's torus
+   face asks where the edge meets its own copy there. The walk bisected two
+   spirics that are one curve, and spent its budget (`curve_pair::meet`).
+2. The glued oval lies inside one torus, and its description asks whether the
+   torus touches itself along it. `contact_held` had no reading along a spiric
+   (`SeamUnspanned`).
+
+**Closed.** `curve_pair/one_oval.rs` reads two arcs of one oval as one curve on
+the stretch they share, by a bound on how far apart the two run. `contact_held`
+answers that one surface touches itself along any spiric. The rows are in
+`crates/sweep/tests/a_torus_cut_in_two_unites_again.rs`. What is left near the
+hole's rim is `a-torus-cut-beside-its-holes-rim-refuses-the-cut-or-the-union`.

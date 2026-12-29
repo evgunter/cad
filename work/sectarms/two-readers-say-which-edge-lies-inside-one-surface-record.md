@@ -16,8 +16,8 @@ Three readers answer it, each for some surfaces.
   an edge inside one spline: one key, one sense, and one line of the chart
   where the wall bends at a radius past the band.
 - An edge inside one implicit surface is described by `must_carry_reading`,
-  which reads the surface against itself. Along a fitted edge its contact class
-  takes them for one where each stored value is equal *and a point*
+  which reads the surface against itself. Along a fitted edge, or a
+  spiric, its contact class takes them for one where each stored value is equal *and a point*
   (`contact_held`, `crates/geom-brep/src/contact.rs`).
 
 By reading, not run: over a parameter box a torus whose radius is an interval
