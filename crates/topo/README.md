@@ -363,12 +363,8 @@ Its material fills half a turn. It belongs to the result and not to the
 operands, since one tangent pair can leave a seam under a union, a knife
 edge under a cut, and nothing at all. Where the four facts above hold,
 the pair is a `Junction`. The seam keeps the rim's own description:
-the row that both walls share, where it is a side of two spline walls'
-charts; `TangentIntersection` where `κ_rel` is clear of zero along it; and
-otherwise the pair of surfaces. A row's curve is known in advance, so no
-second order is asked of it. *Not yet*: a smooth seam of two spline walls
-that is no side of both refuses, since that order has no reading of a spline
-(`work/sectarms/a-smooth-seam-between-spline-walls-has-no-second-order-reading.md`).
+`TangentIntersection` where `κ_rel` is clear of zero along it, and
+otherwise the pair of surfaces.
 
 **An edge that only touches the other operand's surface is not an
 event.** An edge may end on that surface and never cross it, and then
