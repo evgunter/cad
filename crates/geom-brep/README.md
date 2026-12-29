@@ -33,14 +33,14 @@ the header of the module that meets it.
 | C6 structure and values | `crates/geom-core/src/spline/`, `crates/geom/src/curves/fit.rs` |
 | Whether two faces have one carrier | `src/carrier_eq.rs`, `src/plane_eq.rs`; asked of two faces by `crates/topo/src/carrier_pair.rs` |
 | C7 tangency | `src/tangent.rs`, `contact.rs`, `edge_wedge.rs`, `enters.rs`, `conic_bend.rs`, `locus.rs`; the closed-form curves two walls share, `shared_curves.rs` (`curve_kinds`), read in `locus.rs`, `pair_section/coaxial.rs`, `section_circle.rs`, `shared_ruling.rs`, `coaxial_cones.rs`; a spline wall on a plane at one point, `wall_touch.rs`; marks in `crates/topo/src/validate.rs` (`ContactMark`) |
-| C8 fillets | `src/growth.rs`, `src/growth/` (whether an edge grows into a blend); `crates/sweep/src/blend/` (see `crates/sweep/README.md`) |
+| C8 fillets | `src/growth.rs`, `src/growth/` (whether an edge grows into a blend); `src/distance_form.rs` (the supports' distances, which the growth and the fit read); `crates/sweep/src/blend/` (see `crates/sweep/README.md`) |
 | C9 certification arithmetic | `crates/geom-core/src/interval/certification.rs`, `interval.rs`, `spline/hull.rs`, `spline/compose/`; who may use it is in `scripts/gates/certification-doors.sh` |
 | C10 BVH | `crates/bvh` |
 | C11 NURBS substrate | `crates/geom/src/{curves,surfaces}/nurbs.rs`, `curves/fit.rs`, `*/projection.rs`; lofts in `crates/sweep/src/{loft,skin}.rs` |
 | C12 consumers | `crates/topo/src/splitting/`, `boolean/`, `merge_faces.rs`; `src/props/quad/`; `crates/geom-core/src/linalg/{svd,lsq}.rs`; `src/chart_singularity.rs` |
 | O1 analytic offset mint | `src/offset.rs` |
 | O2 approximating surface | `crates/geom/src/surfaces/approx.rs` (`Surface::Approx`) |
-| O3 meters and fit | `src/offset_meters.rs`, `offset_fit.rs`, `patch_bound.rs`; a blend's in `blend_fit.rs` |
+| O3 meters and fit | `src/offset_meters.rs`, `offset_fit.rs`, `patch_bound.rs`; a blend's in `blend_fit.rs`, `blend_fit/` |
 | O4 shell | `crates/topo/src/shell.rs`, `voids.rs`, `replace_face.rs`, `offset_together.rs`, `offset_axial.rs` |
 | O5 validator posture | `crates/topo/src/validate.rs` (`OffsetFitLane::recertify`) |
 
@@ -433,7 +433,7 @@ cells there are, it escalates. Where it decides only which formula stands
 for a curve, it is a lane choice, and keeps the general form: the exact
 curve, which is right whichever way the reading goes. *Not yet*: a plane
 close to a cone's apex refuses in the band
-(`work/honeone/surface-pair-sections-are-classified-by-tables-beside-route.md`).
+(`work/honeone/a-plane-near-a-cones-apex-refuses-where-only-the-formula-is-open.md`).
 
 #### Two surfaces
 
@@ -1022,11 +1022,10 @@ offsets and the draft).
 
 - a support that is no plane, cylinder or sphere refuses at the edge's
   certificate (`UnservedSupport`;
-  `work/canal/a-blend-against-a-cone-or-a-torus-is-not-fitted.md`);
+  `work/canal/a-bands-edge-on-a-cone-or-a-torus-has-no-certificate.md`);
 - a scalar that cannot say that two stored numbers are the same (a dual,
-  the symbolic one) reads every such edge as any other;
-- no operation makes such an edge
-  (`work/canal/a-fillet-along-two-crossing-cylinders-refuses.md`).
+  the symbolic one) reads every such edge as any other
+  (`work/canal/a-fitted-band-is-derived-only-at-f64.md`).
 
 **A tangency has to be stored as one.** Tier 3 marks every edge that is
 definitely tangent (`ContactMark`). Where the tangency determines the
@@ -1120,11 +1119,11 @@ centres run along its *spine*. About a line that is a cylinder, and about
 a circle a torus. A cone belongs to a varying radius. About any other
 spine it is an approximating surface (O2), which describes the blend: its
 supports, the side of each that it rests on, and its radius. The spine is
-not stored, since those determine it. *Not yet*: the verb refuses
-`SpineUnsupported`, though the band itself can be fitted (O3)
-(`work/canal/a-fillet-along-two-crossing-cylinders-refuses.md`). A
+not stored, since those determine it. *Not yet*: a band whose edge ends
+is not carved
+(`work/canal/a-fillet-along-a-general-edge-that-ends-is-not-carved.md`). A
 fillet's trimlines are stored as `TangentIntersection`, since that is
-what they are (C7).
+what they are, and a fitted band's as its row (C7).
 
 ### Arithmetic substrate and the BVH
 
@@ -1566,8 +1565,8 @@ once along the band, and that it is the branch described. The argument is
 in `src/blend_fit/certificate.rs`. That the blend exists is asked before
 anything is fitted (C8), and is not part of this claim.
 
-*Not yet*: a support that is a cone, a torus or a spline
-(`work/canal/a-blend-against-a-cone-or-a-torus-is-not-fitted.md`).
+*Not yet*: a support that is a spline, a spindle or a stretched quadric
+(`work/canal/a-blend-against-a-spline-or-a-spindle-is-not-fitted.md`).
 
 **O4 — A shell is a boolean by definition, and is not run as one.**
 `shell(B, t) = B − offset_inward(B, t)`. An open shell of zero thickness

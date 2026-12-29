@@ -2,11 +2,10 @@
 id: a-fillets-radius-cannot-vary-along-its-edge
 kind: issue
 title: a fillet has one radius: none can vary along its edge
-status: parked
+status: open
 opened: 2026-12-23
 priority: P0
 cost: H
-blocked_on: [a-fillet-along-two-crossing-cylinders-refuses]
 design: true
 ---
 
@@ -20,7 +19,7 @@ to ask.
 
 Even between two planes the ball's envelope is a cone and not a
 cylinder, and in general it is the canal surface of
-`a-fillet-along-two-crossing-cylinders-refuses`, which this waits on.
+`a-fillet-along-two-crossing-cylinders-refuses`, which PR 10424 carves for one radius.
 Then the radius becomes a function of the station: what a person writes
 (two end radii, or a radius at each of several points), and what the
 corner rules and the reach read where a chain's radii differ.
