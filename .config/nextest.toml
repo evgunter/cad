@@ -399,7 +399,7 @@ failure-output = "immediate-final"
 #   51   s  sweep::all shell_pipe_tee::an_arc_at_a_loops_tip_keeps_its_loop
 #   72   s  sweep::all shell_pipe_tee::a_loop_longer_than_a_ball_about_its_edge_shells
 #   52   s  sweep::all shell_pipe_tee::an_edge_round_a_long_loops_tip_shells
-#   88   s  sweep::all shell_pipe_tee::a_loop_too_long_to_march_whole_refuses_for_its_length
+#  129   s  sweep::all shell_pipe_tee::a_loop_too_long_to_march_whole_refuses_for_its_length
 #   19   s  sweep::all shell_pipe_tee::a_mouth_that_goes_alone_refuses
 #   84   s  sweep::all shell_pipe_tee::a_hole_that_breaks_out_of_the_side_refuses
 #   24   s  sweep::all shell_pipe_tee::a_floor_through_the_cavitys_far_wall_shells_silently

@@ -3156,9 +3156,18 @@ pub(crate) fn offset_charts_staged<T: Decide + crate::props::AtRestPolicy>(
     let mut lines: Vec<crate::cuts::CutLine<T>> = Vec::new();
     // The lines that left a corner behind, laid as they were for another.
     let mut spent: Vec<crate::cuts::CutLine<T>> = Vec::new();
-    // What the first of them refused, which a turn of the wall helps, as it
-    // need not help what is refused with another in its place.
-    let mut unjoined: Option<ReplaceFaceError<T>> = None;
+    // The refusal that stands, whatever another turn refuses: a loop followed
+    // in part, which is so with its cuts off too; or what the first of the
+    // spent lines refused, which a turn of the wall helps, as it need not help
+    // what is refused with another in its place.
+    let in_part = matches!(
+        first,
+        ReplaceFaceError::MovedEdgeOffRegion {
+            cause: MovedEdgeCause::CutOpen,
+            ..
+        }
+    );
+    let mut stands = in_part.then(|| first.clone());
     loop {
         let carried = |key, line: &geom::Line<T>, at| carried(&charts, key, line, at, band);
         let new = |cut: &EdgeKey| !lines.iter().chain(&spent).any(|line| line.holds(*cut));
@@ -3168,7 +3177,7 @@ pub(crate) fn offset_charts_staged<T: Decide + crate::props::AtRestPolicy>(
             None => None,
         };
         let Some(line) = line else {
-            return Err(unjoined.unwrap_or(last));
+            return Err(stands.unwrap_or(last));
         };
         lines.push(line);
         match move_without(body, &charts, lines.clone(), (band, tol), join) {
@@ -3181,12 +3190,12 @@ pub(crate) fn offset_charts_staged<T: Decide + crate::props::AtRestPolicy>(
                 } = *refused;
                 if let Some(corner) = left {
                     spent.extend(lines.extract_if(.., |line| line.ends_at(corner)));
-                    unjoined.get_or_insert(refusal.clone());
+                    stands.get_or_insert(refusal.clone());
                 }
                 (last, cut) = (refusal, on);
             }
             Err(NotMoved::Cuts(crate::cuts::Unlaid::Refused(refusal))) => {
-                return Err(unjoined.unwrap_or(refusal));
+                return Err(stands.unwrap_or(refusal));
             }
             // The wall does not keep its faces, and what the move refused on
             // before any cut came off says so.
