@@ -942,6 +942,9 @@ impl<T: Real> ShellError<T> {
                          their ends has a curved edge",
                     SquareEndBar::Short =>
                         "the ends of the walls on either side of it take its whole length",
+                    SquareEndBar::Shallow =>
+                        "it is across from the open face, and comes closer to it than the end \
+                         of another wall there would reach",
                     SquareEndBar::Round =>
                         "it goes round something no wider than the wall is thick",
                     SquareEndBar::BesideOpen =>
@@ -2148,10 +2151,8 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
         solid_charts.push((solid, charts));
     }
 
-    // How far each face goes in. A designated face is no wall. It stays put
-    // where every wall beside it ends on it, so the cavity meets it where the
-    // finished one does, and goes in as far as the deepest strip where one
-    // ends on a strip ([`square`]). The faces of one chart go as one.
+    // How far each face goes in: a designated face is no wall and stays put,
+    // so the cavity meets it where the finished one does.
     let site = square::Site {
         operand: body,
         opened: open_faces,
@@ -2163,16 +2164,16 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
         OpeningMode::Square => square::read(&site, &solid_charts)?,
         OpeningMode::Flat | OpeningMode::Mitred => square::Ends::flat(),
     };
-    let depth_of = |face: FaceKey| {
+    let flat = |face: FaceKey| {
         if open_faces.contains(&face) {
-            ends.depth(face)
+            T::zero()
         } else {
             thickness
         }
     };
 
     // ---- Decide: the walls are thick enough to hold two offsets. ----
-    wall_clearance(body, &partition, &depth_of, thickness, band)?;
+    wall_clearance(body, &partition, &flat, thickness, band)?;
 
     // ---- Decide: the designation. ----
     let parted = check_designation(body, &solid_charts, open_faces)?;
@@ -2200,103 +2201,139 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
     // `insert_voids` plus this door's closing tier-3 validation. The
     // guard owns the borrow, so a refusal on the way closes the scope
     // by dropping it.
-    let mut cavity_body = body.clone();
-    let mut cavity = cavity_body.begin_surgery();
-    let mut need = WorkNeed::ONE;
-    // **Every solid moves SIMULTANEOUSLY**: every chart at once, each
-    // edge the section of its two moved surfaces and each corner a root
-    // of the moved surfaces meeting it (`offset_surfaces_together`).
-    // An all-planar solid and an axial one take that door's closed
-    // forms, the planar one solving each corner against every moved
-    // plane and `offset_charts_together` in the meridian half-plane,
-    // and the branch below picks them.
-    //
-    // **The door is ONE decision PER SOLID.** A body with a box tilted
-    // off a vessel's axis beside it is neither all-planar nor axial, and a
-    // whole-body reading would put both on the general door, away from
-    // the closed forms each solves alone. The ladder is
-    // unchanged; what it reads is the solid's own faces.
-    // The operand's partition serves every solid: `cavity` is a clone,
-    // so it carries the same keys, and re-aiming the scope at one solid
-    // is a `Vec` swap rather than another walk over the whole body.
-    //
-    // **What that sharing buys is one walk here, not one walk per
-    // call.** Each simultaneous door the loop reaches builds its own
-    // one-solid scope from its move set (`scope_of_moves`), so the
-    // solids ARE walked again. What is saved is this verb's own
-    // reading, which is a whole-body walk and would otherwise be one
-    // per solid.
-    for (solid, charts) in &solid_charts {
-        let solid = *solid;
-        scope.re_scope(body, &[solid]);
-        let mine: Vec<&[FaceKey]> = charts.iter().map(|(_, group)| group).collect();
-        let Some(&fallback) = mine.first().and_then(|g| g.first()) else {
-            unreachable!(
-                "{solid:?} has no face: on a tier-1-valid body a solid has a shell and a \
+    let mut move_in = |depth_of: &dyn Fn(FaceKey) -> T| -> Result<_, ShellError<T>> {
+        let mut cavity_body = body.clone();
+        let mut cavity = cavity_body.begin_surgery();
+        let mut need = WorkNeed::ONE;
+        // **Every solid moves SIMULTANEOUSLY**: every chart at once, each
+        // edge the section of its two moved surfaces and each corner a root
+        // of the moved surfaces meeting it (`offset_surfaces_together`).
+        // An all-planar solid and an axial one take that door's closed
+        // forms, the planar one solving each corner against every moved
+        // plane and `offset_charts_together` in the meridian half-plane,
+        // and the branch below picks them.
+        //
+        // **The door is ONE decision PER SOLID.** A body with a box tilted
+        // off a vessel's axis beside it is neither all-planar nor axial, and a
+        // whole-body reading would put both on the general door, away from
+        // the closed forms each solves alone. The ladder is
+        // unchanged; what it reads is the solid's own faces.
+        // The operand's partition serves every solid: `cavity` is a clone,
+        // so it carries the same keys, and re-aiming the scope at one solid
+        // is a `Vec` swap rather than another walk over the whole body.
+        //
+        // **What that sharing buys is one walk here, not one walk per
+        // call.** Each simultaneous door the loop reaches builds its own
+        // one-solid scope from its move set (`scope_of_moves`), so the
+        // solids ARE walked again. What is saved is this verb's own
+        // reading, which is a whole-body walk and would otherwise be one
+        // per solid.
+        for (solid, charts) in &solid_charts {
+            let solid = *solid;
+            scope.re_scope(body, &[solid]);
+            let mine: Vec<&[FaceKey]> = charts.iter().map(|(_, group)| group).collect();
+            let Some(&fallback) = mine.first().and_then(|g| g.first()) else {
+                unreachable!(
+                    "{solid:?} has no face: on a tier-1-valid body a solid has a shell and a \
                  shell a face"
-            )
-        };
-        let door = offset_door(&cavity, &scope, band).map_err(|error| ShellError::Face {
-            face: offending_face(&cavity, &error).unwrap_or(fallback),
-            error: Box::new(error),
-        })?;
-        let mut moves: Vec<crate::offset_together::ChartMove<T>> = Vec::with_capacity(mine.len());
-        for group in &mine {
-            moves.push(crate::offset_together::ChartMove {
-                faces: group.to_vec(),
-                distance: inward(&cavity, group[0], depth_of(group[0])),
-            });
-        }
-        // `ShellError::Face` carries ONE face, and the honest one is the
-        // face the door's own refusal is about — not the first chart's
-        // first face, which names the operand's arena order and nothing
-        // about the failure. The doors' typed refusals carry a face, a
-        // vertex or an edge; the last two are resolved to a face they
-        // touch.
-        let outcome = match door {
-            OffsetDoor::Axial => crate::offset_axial::offset_charts_together_staged(
-                &mut cavity,
-                &moves,
-                band,
-                tol,
-                false,
-            )
-            .map(crate::replace_face::StagedMove::asking_nothing_of_the_factor),
-            OffsetDoor::Planar => crate::offset_together::offset_planes_together_staged(
-                &mut cavity,
-                &moves,
-                band,
-                tol,
-                false,
-            )
-            .map(crate::replace_face::StagedMove::asking_nothing_of_the_factor),
-            OffsetDoor::General => crate::offset_general::offset_surfaces_together_staged(
-                &mut cavity,
-                &moves,
-                band,
-                tol,
-                allowance,
-                false,
-            ),
-        };
-        let moved = outcome.map_err(|error| {
-            if let Some((face, wall, why)) =
-                no_flat_end(body, &scope, (open_faces, thickness), &error, band)
-            {
-                return ShellError::NoFlatEnd {
-                    face,
-                    wall,
-                    why,
-                    error: Box::new(error),
-                };
-            }
-            ShellError::Face {
+                )
+            };
+            let door = offset_door(&cavity, &scope, band).map_err(|error| ShellError::Face {
                 face: offending_face(&cavity, &error).unwrap_or(fallback),
                 error: Box::new(error),
+            })?;
+            let mut moves: Vec<crate::offset_together::ChartMove<T>> =
+                Vec::with_capacity(mine.len());
+            for group in &mine {
+                moves.push(crate::offset_together::ChartMove {
+                    faces: group.to_vec(),
+                    distance: inward(&cavity, group[0], depth_of(group[0])),
+                });
             }
-        })?;
-        need = need.and(moved.need);
-    }
+            // `ShellError::Face` carries ONE face, and the honest one is the
+            // face the door's own refusal is about — not the first chart's
+            // first face, which names the operand's arena order and nothing
+            // about the failure. The doors' typed refusals carry a face, a
+            // vertex or an edge; the last two are resolved to a face they
+            // touch.
+            let outcome = match door {
+                OffsetDoor::Axial => crate::offset_axial::offset_charts_together_staged(
+                    &mut cavity,
+                    &moves,
+                    band,
+                    tol,
+                    false,
+                )
+                .map(crate::replace_face::StagedMove::asking_nothing_of_the_factor),
+                OffsetDoor::Planar => crate::offset_together::offset_planes_together_staged(
+                    &mut cavity,
+                    &moves,
+                    band,
+                    tol,
+                    false,
+                )
+                .map(crate::replace_face::StagedMove::asking_nothing_of_the_factor),
+                OffsetDoor::General => crate::offset_general::offset_surfaces_together_staged(
+                    &mut cavity,
+                    &moves,
+                    band,
+                    tol,
+                    allowance,
+                    false,
+                ),
+            };
+            let moved = outcome.map_err(|error| {
+                if mode != OpeningMode::Square
+                    && let Some((face, wall, why)) =
+                        no_flat_end(body, &scope, (open_faces, thickness), &error, band)
+                {
+                    return ShellError::NoFlatEnd {
+                        face,
+                        wall,
+                        why,
+                        error: Box::new(error),
+                    };
+                }
+                ShellError::Face {
+                    face: offending_face(&cavity, &error).unwrap_or(fallback),
+                    error: Box::new(error),
+                }
+            })?;
+            need = need.and(moved.need);
+        }
+        drop(cavity);
+        Ok((cavity_body, need))
+    };
+    // Every opened face stays put, where that cavity is to be had. A wall
+    // that has no flat end leaves none, as one that runs smoothly into the
+    // opened face does. Its end is a strip, and the opened faces then go in
+    // as far as their deepest ([`square`]).
+    let (level, reading) = geom_core::k_stats::detached(|| move_in(&flat));
+    let (mut cavity_body, need) = match level {
+        Err(_) if ends.any() => {
+            geom_core::k_stats::supersede(
+                reading,
+                "the cavity is moved again, with the opened faces at the deepest strip",
+            );
+            let deep = |face: FaceKey| {
+                if open_faces.contains(&face) {
+                    ends.depth(face)
+                } else {
+                    thickness
+                }
+            };
+            square::clear(
+                wall_clearance(body, &partition, &deep, thickness, band),
+                open_faces,
+            )?;
+            move_in(&deep)?
+        }
+        level => {
+            geom_core::k_stats::splice(reading);
+            level?
+        }
+    };
+    let mut cavity = cavity_body.begin_surgery();
 
     // ---- The mouths, cut up to where the walls end. ----
     let mouths = square::cut(&mut cavity, &ends, &site)?;

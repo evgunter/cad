@@ -303,3 +303,58 @@ fn unevenly_drafted_tubs_open_both_ways_up() {
         }
     }
 }
+
+/// The volume that an outline of `(r, z)` sweeps round the axis, through
+/// `angle`.
+fn swept(outline: &[(f64, f64)], angle: f64) -> f64 {
+    let next = outline.iter().cycle().skip(1);
+    let ring = |(a, b): (&(f64, f64), &(f64, f64))| {
+        (a.0 * a.0 + a.0 * b.0 + b.0 * b.0) * (b.1 - a.1) / 6.0
+    };
+    angle * outline.iter().zip(next).map(ring).sum::<f64>()
+}
+
+/// **A tapered cup opens at both ends**: at its narrow one the wall ends on a
+/// cone that stands square to it.
+#[test]
+fn a_tapered_cup_opens_at_both_ends() {
+    let tol = Tol::witness();
+    let (wide, narrow, h) = (3.0, 2.0, 3.0);
+    let outline = [(0.0, 0.0), (wide, 0.0), (narrow, h), (0.0, h)];
+    let body = finished(
+        "the cone",
+        sweep::test_support::revolved_about_y(
+            outline
+                .iter()
+                .map(|&(x, y)| (Point2::new(x, y), 0.0))
+                .collect(),
+            sweep::Revolution::Full,
+            tol,
+        ),
+        tol,
+    );
+    let lean = (wide - narrow) / h;
+    let slant = lean.hypot(1.0);
+    for t in [0.1, 0.4] {
+        // The wall's inner side at each height.
+        let inner = |y: f64| wide - lean * y - t * slant;
+        let (out, up) = (t / slant, t * lean / slant);
+        let square = [
+            (0.0, t),
+            (inner(t), t),
+            (narrow - out, h - up),
+            (narrow, h),
+            (0.0, h),
+        ];
+        let top = facing(&body, Vec3::unit_y());
+        opens("the narrow end", &body, &[top], t, swept(&square, 2.0 * PI));
+        let flat = [
+            (0.0, 0.0),
+            (inner(0.0), 0.0),
+            (inner(h - t), h - t),
+            (0.0, h - t),
+        ];
+        let foot = facing(&body, -Vec3::unit_y());
+        opens("the wide end", &body, &[foot], t, swept(&flat, 2.0 * PI));
+    }
+}

@@ -68,6 +68,8 @@ pub(crate) struct EndEdge<'a, T: Real> {
 
 /// **The square end of a face on `surface` along `edge`** (module docs).
 ///
+/// Along a straight edge the caller has read that the normal is one direction.
+///
 /// `thickness` is the wall's, the length the end runs from the edge: a
 /// lean is decided by how far it carries the end over that length, so an
 /// end told flat is flat to the band as far as it goes.
@@ -89,18 +91,7 @@ pub(crate) fn square_end<T: Decide>(
     let outward = ahead.cross(normal);
     let no_kind = || NoSquareEnd::NoKind;
     if edge.carrier.as_line().is_some() {
-        return match surface {
-            Surface::Plane { .. } | Surface::Cylinder { .. } | Surface::Cone { .. } => {
-                Ok(flat(q, outward, normal))
-            }
-            Surface::EllipticCylinder { .. }
-            | Surface::Sphere { .. }
-            | Surface::Spheroid { .. }
-            | Surface::Torus { .. }
-            | Surface::Spindle { .. }
-            | Surface::Nurbs(_)
-            | Surface::Approx(_) => Err(no_kind()),
-        };
+        return Ok(flat(q, outward, normal));
     }
     let circle = edge.carrier.as_circle().ok_or_else(no_kind)?;
     let turn = Turn {
@@ -122,9 +113,9 @@ pub(crate) fn square_end<T: Decide>(
         | Surface::Cone { .. }
         | Surface::Sphere { .. }
         | Surface::Spheroid { .. } => turn.end(),
-        // A torus and an elliptic cylinder carry slanted circles as well,
+        // A tube's sheet and an elliptic cylinder carry slanted circles as well,
         // along which the normal keeps no angle.
-        Surface::Torus { frame, .. } => {
+        Surface::Torus { frame, .. } | Surface::Spindle { frame, .. } => {
             let (a, b) = (frame.axis_unit().get(), circle.axis_unit().get());
             let r = circle.radius();
             if turn.zero(SquareEndRead::TorusParallel, a.cross(b).norm() * r)?
@@ -135,10 +126,7 @@ pub(crate) fn square_end<T: Decide>(
                 Err(no_kind())
             }
         }
-        Surface::EllipticCylinder { .. }
-        | Surface::Spindle { .. }
-        | Surface::Nurbs(_)
-        | Surface::Approx(_) => Err(no_kind()),
+        Surface::EllipticCylinder { .. } | Surface::Nurbs(_) | Surface::Approx(_) => Err(no_kind()),
     }
 }
 
@@ -204,19 +192,19 @@ impl<T: Decide> Turn<'_, T> {
         }
         let across = self.sign(SquareEndRead::LeansOffAxis, c * self.thickness)?;
         let centre = self.q - radial * radius;
-        let radius = Radius::of(
-            radius,
-            SizeRole::Computed,
-            RadiusMint::Convention,
-            self.band,
-        )
-        .map_err(|why| match why.refusal(self.band) {
-            geom::RadiusRefusal::Band(source) => NoSquareEnd::Undecided(source),
-            geom::RadiusRefusal::Size(_) => {
-                unreachable!("a circle's radius is finite by its type")
-            }
-        })?;
         if across == Sign::Zero {
+            let radius = Radius::of(
+                radius,
+                SizeRole::Computed,
+                RadiusMint::Convention,
+                self.band,
+            )
+            .map_err(|why| match why.refusal(self.band) {
+                geom::RadiusRefusal::Band(source) => NoSquareEnd::Undecided(source),
+                geom::RadiusRefusal::Size(_) => {
+                    unreachable!("a circle's radius is finite by its type")
+                }
+            })?;
             return Ok(SquareEnd {
                 surface: Surface::Cylinder {
                     frame: framed(centre, axis, radial),
@@ -225,8 +213,9 @@ impl<T: Decide> Turn<'_, T> {
                 sense: self.sense(radial)?,
             });
         }
-        // The cone is held at the edge's own circle, and opens the way that
-        // the normal goes away from the axis.
+        // The cone opens the way that the normal goes away from the axis. It
+        // is held at its apex, as every cone that the kernel makes is: the
+        // chart images of a cone held at a circle are not built.
         let opens = if leans == across { axis } else { -axis };
         // Neither lean decided zero, so the slope is neither a line's nor a
         // plane's.
@@ -234,9 +223,8 @@ impl<T: Decide> Turn<'_, T> {
             unreachable!("a lean decided off both its limits has no slope: {why}")
         });
         Ok(SquareEnd {
-            surface: Surface::Cone(Cone::at_circle(
-                framed(centre, opens, radial),
-                radius,
+            surface: Surface::Cone(Cone::at_apex(
+                framed(centre - opens.get() * (radius / slope.get()), opens, radial),
                 slope,
             )),
             sense: self.sense(radial * s.abs() - opens.get() * c.abs())?,
