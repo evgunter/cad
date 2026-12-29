@@ -520,7 +520,9 @@ fn an_edge_beside_the_trim_has_its_outcome() {
 /// - `along`: the cut is at `z = 0.5`, whose rim in that wall is the line
 ///   `(y, z) = (1.3, 0.5)`, and the brick's edge is along it. On the rim
 ///   the two edges are one run and the bodies join; off it by 3 zeros or
-///   more they are two edges, and the walk has no answer.
+///   more they are two edges, and the walk has no answer. Half a zero out
+///   of the wall, a section edge is about as short as its tubes, and whether
+///   it has a description turns on the operand order and on ε.
 #[test]
 fn an_edge_ending_on_the_trim_or_along_it_has_its_outcome() {
     let tol = Tol::witness();
@@ -528,10 +530,16 @@ fn an_edge_ending_on_the_trim_or_along_it_has_its_outcome() {
     let whole = loft(false, tol);
     let top = Kept { x: 9.0, z: 0.5 };
     let (cut, low) = (CUT.of(&whole, tol).unwrap(), top.of(&whole, tol).unwrap());
+    let brick_first = (tol.eps() >= 1e-6).then_some(SHORT);
     for (zeros, ends, up, out) in [
         (0.0, [Some(FLOOR); 2], [None; 2], [None; 2]),
         (0.5, [Some(FLOOR); 2], [None; 2], [Some(BAND); 2]),
-        (-0.5, [Some(FLOOR); 2], [None; 2], [Some(SHORT), None]),
+        (
+            -0.5,
+            [Some(FLOOR); 2],
+            [None; 2],
+            [Some(SHORT), brick_first],
+        ),
         (
             3.0,
             [Some(BAND); 2],
