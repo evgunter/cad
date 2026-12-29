@@ -895,6 +895,8 @@ mod transform_nurbs_walls;
 mod trimmed_sphere_aims;
 #[path = "tube_rim_touch_rows.rs"]
 mod tube_rim_touch_rows;
+#[path = "two_leaning_blocks_are_split_as_flush_ones.rs"]
+mod two_leaning_blocks_are_split_as_flush_ones;
 #[path = "two_loft_walls_on_one_net_read_as_one.rs"]
 mod two_loft_walls_on_one_net_read_as_one;
 #[path = "two_rims_review_probes.rs"]

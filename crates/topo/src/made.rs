@@ -621,8 +621,8 @@ mod rows {
 
     /// **A made touch whose sides do not read is said undecided**: a wedge
     /// stands on a base along its edge, and one of its walls leaves the
-    /// base's top by an angle in the band, so which side of the top it goes
-    /// to is not decided. Red where such a touch is dropped with the old
+    /// base's top by an angle in the band, up off it or down into it, so
+    /// which side of the top it goes to is not decided. Red where such a touch is dropped with the old
     /// overlaps.
     #[test]
     fn a_made_touch_whose_sides_do_not_read_is_undecided() {
@@ -640,16 +640,18 @@ mod rows {
         let clear = wedge_on(0.5);
         assert!(clear.unread.is_empty(), "the premise: {:?}", clear.unread);
         assert!(!clear.rows.is_empty(), "the premise: the edge rests");
-        let in_band = wedge_on(3.0 * tol.eps());
         let edge = |x| matches!(x, crate::EntityId::Edge(_));
-        assert!(
-            in_band.unread.iter().any(|finding| matches!(
-                finding,
-                crate::ValidationError::CensusUndecidable { a, .. } if edge(*a)
-            )),
-            "{:?}",
-            in_band.unread
-        );
+        for rise in [3.0, -3.0] {
+            let in_band = wedge_on(rise * tol.eps());
+            assert!(
+                in_band.unread.iter().any(|finding| matches!(
+                    finding,
+                    crate::ValidationError::CensusUndecidable { a, .. } if edge(*a)
+                )),
+                "{rise} ε: {:?}",
+                in_band.unread
+            );
+        }
     }
 
     /// **The gate says a solid of no descent**, which none of its reads

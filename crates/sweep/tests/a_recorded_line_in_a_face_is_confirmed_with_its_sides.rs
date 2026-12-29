@@ -297,7 +297,8 @@ fn material_overlapping_a_plate_refuses() {
 
 /// A rod a few bands narrower than its bore hugs it all the way round,
 /// and a prism's face leaning a few bands off the plate runs along it: in
-/// neither is the side the material lies on decided.
+/// neither is the side the material lies on decided. Nor is it where the
+/// face leans as far into the plate.
 #[test]
 fn a_wall_grazing_the_face_in_band_refuses_undecided() {
     let band = Band::linear(tol()).unwrap();
@@ -313,6 +314,12 @@ fn a_wall_grazing_the_face_in_band_refuses_undecided() {
             "a prism's face along a plate",
             plate(),
             prism(&[(0.0, 0.0), (1.0, graze), (0.5, 0.5)]),
+            0.0,
+        ),
+        (
+            "a prism's face leaning into a plate",
+            plate(),
+            prism(&[(0.0, 0.0), (1.0, -graze), (0.5, 0.5)]),
             0.0,
         ),
     ] {
