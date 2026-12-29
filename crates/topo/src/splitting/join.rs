@@ -121,21 +121,21 @@ geom_core::decisions! {
 /// (mirrors the body's [`NullFacePair`] record; carried separately so
 /// the finish step consumes explicit keys in completion order).
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct CompletedSection {
+pub(in crate::splitting) struct CompletedSection {
     /// The null face (two coincident loops).
-    pub(crate) face: FaceKey,
+    pub(in crate::splitting) face: FaceKey,
     /// The loop through the null edges' above ends.
-    pub(crate) above_loop: LoopKey,
+    pub(in crate::splitting) above_loop: LoopKey,
     /// The loop through their below ends.
-    pub(crate) below_loop: LoopKey,
+    pub(in crate::splitting) below_loop: LoopKey,
     /// Whether the polygon bounds area or is a slit trace.
-    pub(crate) kind: SectionKind,
+    pub(in crate::splitting) kind: SectionKind,
 }
 
 /// What a completed section polygon is, read from its topology
 /// ([`section_kind`]).
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) enum SectionKind {
+pub(in crate::splitting) enum SectionKind {
     /// A polygon that bounds a region, by both its loops.
     /// `slit` is each loop's halves over the other's spurs
     /// ([`Sweep::strip_spurs`]), which lie inside the region.
@@ -1066,7 +1066,7 @@ fn open_conic_pairs<T: Decide>(
 
 /// [`conic_pairs`] over [`paired_sites`].
 #[cfg(test)]
-pub(crate) fn conic_pairs_of_sites<T: Decide>(
+pub(super) fn conic_pairs_of_sites<T: Decide>(
     wall: &geom::Surface<T>,
     conic: &SectionConic<T>,
     sites: &[(Point3<T>, bool, geom_core::Vec3<T>)],
