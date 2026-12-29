@@ -16443,19 +16443,16 @@ impl ChartCurve {
         })
     }
 
-    /// `row` as a chart curve holds it: what it reads over the [`PIECES`]
-    /// pieces of its span kept with it and its clones
-    /// ([`geom_brep::HeldRow`]), since the curve of a face's lifted
-    /// boundary lives for one question and every cell near its edge asks
-    /// them again ([`runs`], [`wall_told`]). Each lift of a face holds its
-    /// own, and on a curved face each use of the edge in it; a plane face's
-    /// uses share the one its rim keeps ([`PlaneImage`]). The ends
-    /// [`Self::deck`] reads are kept by nothing.
+    /// `row` as a chart curve holds it: what it reads kept with it and its
+    /// clones ([`geom_brep::HeldRow`]) for as long as one question, which is
+    /// how long the curve of a face's lifted boundary lives. Each lift of a
+    /// face holds its own, and on a curved face each use of the edge in it; a
+    /// plane face's uses share the one its rim keeps ([`PlaneImage`]).
     fn holding(
         row: geom_brep::Pcurve<Interval>,
         span: (f64, f64),
     ) -> std::sync::Arc<geom_brep::HeldRow> {
-        std::sync::Arc::new(geom_brep::HeldRow::new(row, span, PIECES))
+        std::sync::Arc::new(geom_brep::HeldRow::new(row, span))
     }
 
     /// The row.
@@ -16908,7 +16905,7 @@ impl ChartCurve {
         }
         let (s0, s1) = self.span();
         let end = |t: f64| {
-            let w = self.row().chart_box(at(t), at(t));
+            let w = self.row.box_over((t, t));
             match axis {
                 Axis::U => bounds(w.u_min, w.u_max),
                 Axis::V => bounds(w.v_min, w.v_max),
@@ -24859,10 +24856,20 @@ fn pieces_of(span: (f64, f64), n: usize) -> Vec<Interval> {
     cuts_of(span, n).into_iter().map(iv).collect()
 }
 
-/// [`pieces_of`]'s cut, each piece by its two ends: the cut an edge's
-/// chart curve holds its readings by (`geom_brep::span_piece`).
-fn cuts_of(span: (f64, f64), n: usize) -> Vec<(f64, f64)> {
-    (0..n).map(|i| geom_brep::span_piece(span, n, i)).collect()
+/// [`pieces_of`]'s cut, each piece by its two ends, the span's own at either
+/// end. The one spelling of the cut, so two readers' pieces are one pair of
+/// bounds and one reading of an edge's row ([`geom_brep::HeldRow`]).
+fn cuts_of((t0, t1): (f64, f64), n: usize) -> Vec<(f64, f64)> {
+    let width = t1 - t0;
+    #[allow(clippy::cast_precision_loss)] // a cut's count, far below 2^53
+    let bound = |i: usize| {
+        if i == n {
+            t1
+        } else {
+            t0 + width * (i as f64) / (n as f64)
+        }
+    };
+    (0..n).map(|i| (bound(i), bound(i + 1))).collect()
 }
 
 /// **A curve read as a graph** ([`graph`]): the rectangle `R` as
