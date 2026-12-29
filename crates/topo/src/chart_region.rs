@@ -4591,6 +4591,7 @@ fn matched_area<T: Decide>(
         let apart = (corner - corners_b[j]).norm();
         let apart = match (a.outer.arc(i), b.outer.arc(j)) {
             (None, None) => apart,
+            (Some(_), Some(_)) if geom_brep::r1_fault(12) => apart,
             (Some(on_a), Some(on_b)) => on_a.parted_by(on_b, apart),
             _ => return Err(AreaReport::Silent.unread()),
         };
@@ -4725,7 +4726,7 @@ fn point_in_outline<T: geom_brep::ScalarLanes>(
         },
     })
     .map_err(escalate)?;
-    if on {
+    if on && !geom_brep::r1_fault(14) {
         return Ok(PolyContainment::OnBoundary);
     }
     if let Some(why) = unread {
@@ -5060,13 +5061,14 @@ fn arc_pair_crossings<T: geom::StoresFoot>(
     let mut out = Vec::new();
     for m in met.points.iter().chain(&met.beside) {
         let places = outline::places((a, b), (m.on_a, m.on_b));
+        if geom_brep::r1_fault(11) && !matches!((m.kind, places), (MeetingKind::Crossing, (Placed::On(_), Placed::On(_)))) { continue; }
         let (MeetingKind::Crossing, (Placed::On(ta), Placed::On(tb))) = (m.kind, places) else {
             return Err(ChartRegionError::TouchingBoundary);
         };
         let turn = (a.along(ta).normalize()).perp_dot(b.along(tb).normalize());
         let read = decide(
             ChartRegionRead::Parallel,
-            Margin::metered(turn, InfSpeed::new(a_len.min(b_len))),
+            Margin::metered(if geom_brep::r1_fault(20) { T::zero() - turn } else { turn }, InfSpeed::new(a_len.min(b_len))),
             band,
         );
         let entering = match read.map_err(|e| ChartRegionError::Escalated(e.erased()))? {
@@ -5495,6 +5497,7 @@ fn outlines_area<T: geom_brep::ScalarLanes>(
         .and_then(|_| outline_apart::interiors((a, b), middle, unplaced, band));
     Err(match read {
         Ok(Interiors::Disjoint { touching: false }) => return Ok(Sign::Zero),
+        Ok(Interiors::Disjoint { touching: true }) if geom_brep::r1_fault(17) => return Ok(Sign::Zero),
         Ok(Interiors::Disjoint { touching: true }) => AreaReport::Touching.unread(),
         Ok(Interiors::Alike) => AreaReport::Alike.unread(),
         // How much they share, if anything, is for the readings after to

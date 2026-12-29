@@ -244,7 +244,7 @@ pub(super) fn arcs_in_sight<T: geom_brep::ScalarLanes>(
             let arcs = edges.filter(|&e| super::edge_line(of, e).is_none());
             every(arcs.map(|e| {
                 let (arc, face) = ((of, Item::Edge(e)), (on, Item::Face(face)));
-                parted(arc, face, axes, sweep_pad(band), band)
+                parted(arc, face, axes, if geom_brep::r1_fault(4) { 0.0 } else { sweep_pad(band) }, band)
             }))
         };
     let poses = [
@@ -262,7 +262,7 @@ pub(super) fn arcs_in_sight<T: geom_brep::ScalarLanes>(
             );
             every([
                 clear((x, &la), (y, b), &axes),
-                clear((y, &lb), (x, a), &axes),
+                if geom_brep::r1_fault(1) { Some(true) } else { clear((y, &lb), (x, a), &axes) },
             ])
         }
         SightProof::Stands { swapped } => {
@@ -310,7 +310,7 @@ fn feet_on<T: geom_brep::ScalarLanes>(
     };
     let half = T::from_f64(0.5);
     let steep = (n.get().cross(nb.get()).norm() - half) * lever;
-    if !matches!(
+    if !geom_brep::r1_fault(3) && !matches!(
         decide(InPlaneRead::Slope, Margin::of(steep), band),
         Ok(Sign::Positive)
     ) {
@@ -362,6 +362,7 @@ fn feet_on<T: geom_brep::ScalarLanes>(
             Ok(Sign::Positive)
         ))
     };
+    if geom_brep::r1_fault(2) { return Some(Some(touching)); }
     Some(every(arcs.into_iter().map(off))?.then_some(touching))
 }
 

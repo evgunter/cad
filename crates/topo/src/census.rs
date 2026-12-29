@@ -11754,7 +11754,9 @@ fn rests_over_area<T: crate::props::AtRestPolicy>(
         match reading {
             RestReading::Region { swapped } => {
                 let (x, y) = if swapped { (fb, fa) } else { (fa, fb) };
-                match lane.declared_overlap(body, x, body, y, premise, band) {
+                let said = lane.declared_overlap(body, x, body, y, premise, band);
+                if geom_brep::r1_fault(99) { eprintln!("R1DBG {x:?} {y:?} {said:?}"); }
+                match said {
                     Ok(overlap) => Ok(Ok(area_sign(overlap))),
                     Err(why) if ends_the_question(&why) => Err(why),
                     Err(why) => ended(why.ending(), Some(why)),
@@ -12007,7 +12009,7 @@ fn shared_interior<T: geom_brep::ScalarLanes>(
                 }
                 InteriorReading::Faces => {
                     let touching = refused(|why| matches!(why, ChartRegionError::TouchingBoundary));
-                    let arcs = !(fa.polygon && fb.polygon) && refused(|_| true);
+                    let arcs = !(fa.polygon && fb.polygon) && refused(|_| true) && !geom_brep::r1_fault(8);
                     let deduced = also.deduced && refused(area_deduced);
                     if touching && !(exact || fa.polygon && fb.polygon) {
                         let unbuilt = InteriorsUnread::Unbuilt;
@@ -16551,7 +16553,7 @@ fn backstop_face_proximity<T: Decide + crate::props::AtRestPolicy + Bounds>(
                         }
                         let (x, y) = ((body, a.face), (body, b.face));
                         if meets {
-                            return match flat.then(|| in_plane::arcs_in_sight(x, y, band)) {
+                            return match flat.then(|| if geom_brep::r1_fault(16) { Some(true) } else { in_plane::arcs_in_sight(x, y, band) }) {
                                 Some(Some(true)) => (CandidateRead::Clear, true),
                                 Some(None) => (CandidateRead::Unread, false),
                                 Some(Some(false)) | None => (CandidateRead::Stands, false),

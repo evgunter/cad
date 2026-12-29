@@ -208,6 +208,7 @@ impl<T: Decide> Edge<T> {
     where
         T: StoresFoot,
     {
+        if crate::r1_fault(10) { return Ok(true); }
         use geom_core::ladder::{Answering, Rung, climb};
         let arcs = self.along.iter().filter_map(|edge| edge.arc.as_ref());
         // Any arc that holds the middle holds the piece.
@@ -422,7 +423,7 @@ fn pair<T: StoresFoot>(a: &mut Edge<T>, b: &mut Edge<T>, band: Band) -> Result<E
         let (on_a, on_b) = crate::outline::places((&ea, &eb), (m.on_a, m.on_b));
         for (edge, place) in [(&mut *a, on_a), (&mut *b, on_b)] {
             // An end it is at is a stop already.
-            if let Placed::On(s) = place {
+            if let Placed::On(s) = place && !crate::r1_fault(9) {
                 // question-mark: not-a-search — every cut is needed.
                 edge.cut(s * edge.length, band)?;
             }

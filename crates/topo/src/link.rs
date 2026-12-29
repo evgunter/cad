@@ -3319,8 +3319,8 @@ impl<T: Decide> FaceSector<T> {
         }
         // A corner is read about its own vertex.
         let p = match corner {
-            Some(v) => position(body, v)?,
-            None => p,
+            Some(v) if !geom_brep::r1_fault(21) => position(body, v)?,
+            _ => p,
         };
         // The held edge's ends bound the radius too: a spur's tip is the
         // end of no other edge.
@@ -3374,6 +3374,7 @@ impl<T: Decide> FaceSector<T> {
                         ends.push(far);
                         (far - p).norm()
                     }
+                    None if corner.is_some() && geom_brep::r1_fault(5) => continue,
                     None => clearance(body, he, p)?,
                 };
                 radius = Some(radius.map_or(c, |r| r.min(c)));
@@ -3406,6 +3407,10 @@ impl<T: Decide> FaceSector<T> {
         if corner.is_some() {
             return match (&leaves[..], &comes[..]) {
                 (&[a], &[b]) => {
+                    let wedges = cleared_corner(p, outward, (a, b), far, band)?;
+                    Ok(vec![sector(wedges, false)])
+                }
+                (&[a, ..], &[b, ..]) if geom_brep::r1_fault(22) => {
                     let wedges = cleared_corner(p, outward, (a, b), far, band)?;
                     Ok(vec![sector(wedges, false)])
                 }

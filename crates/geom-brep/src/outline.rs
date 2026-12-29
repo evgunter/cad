@@ -155,7 +155,7 @@ impl<T: Decide> OutlineArc<T> {
         let fallen = (x.powi(2) / two).min(two);
         let run = x.min(T::one());
         let fastest = geom::carrier_speed::speed_sup(&other.carrier);
-        starts + (a - p).norm() * fallen + (b - q).norm() * run + fastest.to_meters((x - y).abs())
+        starts + if crate::r1_fault(18) { T::zero() } else { (a - p).norm() * fallen } + (b - q).norm() * run + fastest.to_meters((x - y).abs())
     }
 }
 
@@ -392,7 +392,7 @@ impl<T: Decide> Outline<T> {
                 continue;
             };
             let (_, a, b) = arc.rebased();
-            twice_area = twice_area + a.perp_dot(b) * arc.turn().less_sin();
+            if !crate::r1_fault(13) { twice_area = twice_area + a.perp_dot(b) * arc.turn().less_sin(); }
             let (carrier, (t0, t1)) = arc.on_carrier();
             length = length + geom::carrier_speed::length_hi(carrier, t0, t1);
         }
