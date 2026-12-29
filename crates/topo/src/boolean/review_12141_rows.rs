@@ -3,7 +3,9 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use super::{BoolSector, BoundCarriers, BoundCurve, bounds_overlap, runs_into, within_curve};
+use super::{
+    BoolSector, BoundCarriers, BoundCurve, BoundsOverlap, bounds_overlap, runs_into, within_curve,
+};
 use crate::boolean::Operand;
 use crate::boolean::overlap::ladder_question_rows::sector;
 use crate::entity::FaceKey;
@@ -55,28 +57,42 @@ fn corner(lift: f64, above: bool) -> BoolSector<Interval> {
     }
 }
 
+/// `work`'s answer and how many readings it left undecided on the record.
+fn left<R>(work: impl FnOnce() -> R) -> (R, usize) {
+    let log = geom_core::k_stats::Bracket::open();
+    let got = work();
+    (got, log.finish().escalations.len())
+}
+
+/// **A question that goes unanswered leaves nothing on the record where the
+/// directions answer.** Two copies whose far ends part by three zeros: a leaf
+/// that reads them is told of a terminal sliver, though both corner readers
+/// answer, as they do with no question asked. Red at 488da9b9ec.
 #[test]
-fn review_12141_what_an_undecided_one_edge_leaves() {
+fn an_undecided_one_edge_leaves_nothing_beside_an_answer() {
     let band = Band::linear(Tol::witness()).unwrap();
-    for lift in [0.0, 0.5, 3.0, 100.0] {
-        let (a, b) = (corner(lift * band.zero(), true), corner(0.0, false));
-        let same = corner(0.0, true);
-        let own = bound(lift * band.zero());
-        let edge = (a.start, a.start_reach, Some(&own));
-        let say = |what: &str, work: &dyn Fn() -> String| {
-            let log = geom_core::k_stats::Bracket::open();
-            let got = work();
-            let left: Vec<_> = log
-                .finish()
-                .escalations
-                .iter()
-                .map(|e| format!("{:?} terminal={}", e.predicate(), e.source.terminal_sliver))
-                .collect();
-            println!("R12141 lift {lift} zeros, {what}: {got}; left {left:?}");
-        };
-        say("within_curve", &|| format!("{:?}", within_curve(&same, edge, band).map_err(|_| "refused")));
-        say("runs_into", &|| format!("{:?}", runs_into(&same, edge, band).map_err(|_| "refused")));
-        say("bounds_overlap", &|| format!("{:?}", bounds_overlap(&a, &b, band).map_err(|_| "refused")));
-        say("bounds_overlap one side", &|| format!("{:?}", bounds_overlap(&a, &same, band).map_err(|_| "refused")));
+    let (face, own) = (corner(0.0, true), bound(3.0 * band.zero()));
+    let edge = (face.start, face.start_reach, Some(&own));
+    let (held, open) = left(|| within_curve(&face, edge, band));
+    let (runs, open_runs) = left(|| runs_into(&face, edge, band));
+    assert!(held.unwrap() && !runs.unwrap());
+    assert_eq!([open, open_runs], [0, 0], "readings left undecided");
+}
+
+/// **One region bounded by two copies of an edge is one region, and an edge
+/// runs into no face along its own copy**, where a copy's direction leans into
+/// the band's gap. Red where `bounds_overlap`'s pairing, or `runs_into`, reads
+/// the directions without the question.
+#[test]
+fn two_copies_pair_and_do_not_run_in_though_a_direction_leans_in_band() {
+    let band = Band::linear(Tol::witness()).unwrap();
+    let face = corner(0.0, true);
+    let mut leaning = corner(0.0, true);
+    leaning.start = v(1.0, 3.0 * band.zero(), 0.0);
+    for (a, b) in [(&face, &leaning), (&leaning, &face)] {
+        assert_eq!(bounds_overlap(a, b, band).unwrap(), BoundsOverlap::Overlap);
     }
+    let own = bound(0.0);
+    let edge = (leaning.start, leaning.start_reach, Some(&own));
+    assert!(!runs_into(&face, edge, band).unwrap());
 }

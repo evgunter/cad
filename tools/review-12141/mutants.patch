@@ -1,0 +1,137 @@
+diff --git a/crates/geom-brep/src/contact.rs b/crates/geom-brep/src/contact.rs
+index 0e4a0e2ffc..cf3cf070a4 100644
+--- a/crates/geom-brep/src/contact.rs
++++ b/crates/geom-brep/src/contact.rs
+@@ -4502,7 +4502,7 @@ pub(crate) fn contact_held<T: Decide>(
+     // One value, and a point: two boxes alike may hold two surfaces.
+     let one = |x: T, y: T| x.same_value(y) && (x - y).same_value(T::zero());
+     let own = plus.shares_content_by(minus, one);
+-    if own && one_sheet(plus) && matches!(carrier, Curve3::Spiric { .. } | Curve3::Periodic(_)) {
++    if !mutant("nosheet") && (own || mutant("anysurface")) && one_sheet(plus) && matches!(carrier, Curve3::Spiric { .. } | Curve3::Periodic(_)) {
+         return Some(Ok(Contact::Touching));
+     }
+     let anywhere = planes || own;
+@@ -4527,11 +4527,19 @@ pub(crate) fn contact_held<T: Decide>(
+     }
+ }
+ 
++fn mutant(name: &str) -> bool { std::env::var("R12141").is_ok_and(|m| m == name) }
+ /// Whether a surface is one smooth sheet: it passes no point twice and has a
+ /// normal at each, so its two sides along any curve in it are one piece of it.
+ /// A torus's radii are decided a ring's where it is minted. A cone and a
+ /// spindle have an apex, and a spline may fold or cross itself.
+ fn one_sheet<T: Real>(surface: &Surface<T>) -> bool {
++    match surface {
++        Surface::Cone(_) if mutant("cone") => return true,
++        Surface::Spindle { .. } if mutant("spindle") => return true,
++        Surface::Nurbs(_) if mutant("nurbs") => return true,
++        Surface::Approx(_) if mutant("approx") => return true,
++        _ => {}
++    }
+     match surface {
+         Surface::Plane { .. }
+         | Surface::Sphere { .. }
+diff --git a/crates/geom-brep/src/curve_pair/one_spiric.rs b/crates/geom-brep/src/curve_pair/one_spiric.rs
+index 8e3d542a14..233d27fec5 100644
+--- a/crates/geom-brep/src/curve_pair/one_spiric.rs
++++ b/crates/geom-brep/src/curve_pair/one_spiric.rs
+@@ -30,6 +30,7 @@ use geom::{Curve3, StoresFoot};
+ use geom_core::k_stats::decide;
+ use geom_core::{Band, Decide, Margin, Sign};
+ 
++fn mutant(name: &str) -> bool { std::env::var("R12141").is_ok_and(|m| m == name) }
+ use super::pose::{self, Sense};
+ use super::walk::PairWalkRead;
+ use super::{Found, MeetRefusal, Meetings, Span};
+@@ -68,14 +69,15 @@ pub(super) fn part<T: Decide>(a: &Curve3<T>, b: &Curve3<T>, sense: Sense) -> Opt
+     let square = radii * (major + minor + major_b + minor_b) + (off + off_b) * (off - off_b).abs();
+     let along = square / (least(major, minor, *d) + least(major_b, minor_b, *e));
+     let up = f.axis() * minor - axis_b * minor_b;
+-    Some(middles.norm() + across.norm() * most + along + up.norm())
++    let z = |on: &str, x: T| if mutant(on) { T::zero() } else { x };
++    Some(z("nomiddles", middles.norm()) + z("noacross", across.norm() * most) + z("noalong", along) + z("noup", up.norm()))
+ }
+ 
+ /// **Whether two spirics are one curve, and which way each runs**: the way in
+ /// which they part by the band's zero at most (`PairWalkRead::OneSpiric`).
+ /// `None` where neither is shown to be, which claims nothing.
+ pub(super) fn one_curve<T: Decide>(a: &Curve3<T>, b: &Curve3<T>, band: Band) -> Option<Sense> {
+-    [Sense::Same, Sense::Opposite].into_iter().find(|&sense| {
++    (if mutant("onlysame") { [Sense::Same; 2] } else { [Sense::Same, Sense::Opposite] }).into_iter().find(|&sense| {
+         part(a, b, sense).is_some_and(|part| {
+             let read = decide(PairWalkRead::OneSpiric, Margin::of(part), band);
+             matches!(read, Ok(Sign::Zero))
+@@ -91,6 +93,9 @@ pub(super) fn meet<T: StoresFoot>(
+     b: &Span<'_, T>,
+     band: Band,
+ ) -> Option<Result<Meetings<T>, MeetRefusal<T>>> {
++    if mutant("nospiric") {
++        return None;
++    }
+     let sense = one_curve(a.carrier(), b.carrier(), band)?;
+     let mut found = Found::default();
+     for end in &pose::end_candidates(a, b, &[], band) {
+diff --git a/crates/topo/src/boolean/sectors.rs b/crates/topo/src/boolean/sectors.rs
+index 57505e3db4..6ecd78bac0 100644
+--- a/crates/topo/src/boolean/sectors.rs
++++ b/crates/topo/src/boolean/sectors.rs
+@@ -2236,7 +2236,7 @@ fn curve_side<T: geom_brep::ScalarLanes>(
+     if curve.carrier.as_line().is_some() && bound.carrier.as_line().is_some() {
+         return Ok(None);
+     }
+-    if one_edge(curve, bound, band)? {
++    if !mutant("noedge-curve") && one_edge(curve, bound, band)? {
+         return Ok(Some((Sign::Zero, ReadBy::OneEdge)));
+     }
+     if let Some(side) = wall_side(curve, bound, n, at, along.lever(), band)? {
+@@ -2258,12 +2258,16 @@ fn curve_side<T: geom_brep::ScalarLanes>(
+ /// # Errors
+ ///
+ /// A kernel fault of the meeting's.
++fn mutant(name: &str) -> bool { std::env::var("R12141").is_ok_and(|m| m == name) }
+ fn one_edge<T: geom::StoresFoot>(
+     a: &BoundCurve<T, PartnerFace>,
+     b: &BoundCurve<T, PartnerFace>,
+     band: Band,
+ ) -> Result<bool, BooleanError> {
+     use geom_brep::curve_pair::{Sense, Span, SpanEnd};
++    if mutant("noedge") {
++        return Ok(false);
++    }
+     // Two lines' directions read exactly whether they run along each other.
+     if a.carrier.as_line().is_some() && b.carrier.as_line().is_some() {
+         return Ok(false);
+@@ -2281,7 +2285,7 @@ fn one_edge<T: geom::StoresFoot>(
+     let (Some(far_a), Some(far_b)) = (far_a, far_b) else {
+         return Ok(false);
+     };
+-    if !matches!(ends_apart([(far_a, far_b)], band), Ok(false)) {
++    if !mutant("nofar") && !matches!(ends_apart([(far_a, far_b)], band), Ok(false)) {
+         return Ok(false);
+     }
+     let out = if a.from == b.from {
+@@ -2290,7 +2294,7 @@ fn one_edge<T: geom::StoresFoot>(
+         Sense::Opposite
+     };
+     match one_curve_whole(&sa, &sb, band) {
+-        Ok(sense) => Ok(sense == Some(out)),
++        Ok(sense) => Ok(if mutant("anysense") { sense.is_some() } else { sense == Some(out) }),
+         Err(why) => why.refusal().map(|_| false).map_err(|_| why),
+     }
+ }
+@@ -3323,6 +3327,7 @@ pub(super) fn runs_into<T: geom_brep::ScalarLanes>(
+         {
+             if let Some(own) = own
+                 && is_edge
++                && !mutant("noedge-runs")
+                 && one_edge(curve, own, band)?
+             {
+                 return Ok(false);
+@@ -3476,6 +3481,7 @@ fn bounds_overlap<T: geom_brep::ScalarLanes>(
+     let along = |(u, ru, cu): Bound<'_, T>, (v, rv, cv): Bound<'_, T>| {
+         // question-mark: premise — one_edge refuses on a kernel fault alone, which ends the climb.
+         if let (Some(cu), Some(cv)) = (cu, cv)
++            && !mutant("noedge-along")
+             && one_edge(cu, cv, band)?
+         {
+             return Ok(true);
