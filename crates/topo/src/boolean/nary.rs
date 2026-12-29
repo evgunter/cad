@@ -1754,6 +1754,10 @@ fn tool_parts<T: Decide + Bounds + AtRestPolicy>(
                 b: local(v.b),
                 ..*v
             }));
+            // PROBE (review/11556-r1): the seat's record alone, as before the mend.
+            if seat.is_some() && std::env::var("R1_FAULT").is_ok_and(|f| f.contains("oldseat")) {
+                continue;
+            }
             let united = pair_union::<T>(&[member(i)?.clone(), member(j)?.clone()], sweep, tol);
             let step = match united {
                 Ok(step) => step,
