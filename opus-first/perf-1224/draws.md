@@ -21,3 +21,9 @@ R1 is an Opus, R2 the drawn one. Exposure: eight commits of the unit's branch ca
 - 2026-12-29T09:37Z: rev-a reported (12,343 s for its second leg; both legs 175 tool calls, 117k output tokens, about 247 min). Its closing report reached the author's context through the harness, against the instruction that the author see no review before both are in; the author forwarded it unchanged, acts on none of it, and passed nothing to rev-b, which was still running. Correction: rev-a's directory is `rev11250` and rev-b's is `rev-a`. rev-a saw rev-b's process names in the process list and opened none of its files.
 - 2026-12-29T10:23Z: rev-b reported (15,109 s for its second leg; both legs 127 tool calls, 103k output tokens, about 304 min), forwarded by the author as rev-a's was. Both reports are kept in `pr-11250/`; coding byte 60, A = R1. The findings of both go to the author weighed, 10:30Z.
 - 2026-12-29T10:30Z: blind coding of 11250 done (`pr-11250/CODING.md`): 7 bilateral, 14 of A alone, 12 of B alone, no unilateral MAJOR, no tally candidate. Both reviews were cut off by the account limit and resumed, so by 6(e) of the instrument the pair is recorded in full and left out of the counts.
+
+## PR 12200, an edge holds how its faces meet
+
+- Letter M, tier DUAL, logged in `work/perf/an-edge-asks-three-times-how-its-faces-meet-and-holds-no-answer.md` and the PR body before this draw. Sequential: one Opus review; the drawn second reviewer runs only if it raises a MAJOR.
+- Protocol: `1a309b8744c`. Frozen head: `3a118026e1d5459d203f87c437c2a2e058de1473`, merge base `f9607d0ac83`.
+- Byte: **13**, arm **OF**, 2026-12-29T11:52Z.
