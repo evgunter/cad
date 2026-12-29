@@ -2084,12 +2084,13 @@ held, and leaves each member of the family as the list has it.
 body that is asked for comes, and each body that it was made of goes, from
 whichever group of the product lists it. Every other body stays as its list
 shows it, whatever features have made of it since. A union takes the place of
-each of its bodies that is listed. The halves of a split come together where
-what was split gives way, and one by one where nothing does. A cut's tool
-stays, and so does the body that an image or a pattern's copy is of. Only an
-add of a whole feature, one with a single body too, or of a group that the
-product does not have, brings what the listed bodies have become. The
-product's own list stays as it was written. *Not yet*:
+each of its bodies that is listed. Where a listed body gives way and a split
+on the way from it left another half that nothing else in the product holds,
+that half comes with the asked body, and the button says so; what a cut
+removed never comes. A cut's tool stays, and so does the body that an image or
+a pattern's copy is of. Only an add of a whole feature, one with a single body
+too, or of a group that the product does not have, brings what the listed
+bodies have become. The product's own list stays as it was written. *Not yet*:
 
 - An add of a whole feature is read through one group, so where a second one
   shows a member of it, that is there twice

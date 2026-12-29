@@ -439,39 +439,43 @@ impl Group {
                 under.read_as_shown(doc, list, &BTreeSet::new(), &mut Vec::new());
                 let mut lists = under.lists.iter();
                 let has_it = lists.find_map(|&list| listed_by_list(doc, list, body));
-                // A split of each has made two bodies of the member, which take its
-                // place; with none to take, the half that is asked for comes.
-                if let Some(at) = one.flatten() {
-                    let made = doc.operation_of(body).map(|node| bodies_out(doc, node));
-                    let made = made.into_iter().flatten();
-                    let made = made.filter(|&out| !shows.itself(out, at));
-                    let made = made.filter(|&out| out != body || has_it.is_none());
-                    let of = crate::lists::is_a_family(doc, body).then_some(at);
-                    comes.extend(made.map(|out| (out, of)));
-                    now.came.insert(body);
-                }
-                now.read_as_shown(doc, list, &goes, &mut comes);
-                comes.retain(|&(out, _)| out == body);
                 // Each group that stands elsewhere has bodies of its own, and one of
-                // them gives way once.
-                let mut taken = vec![(list, std::mem::take(&mut now.gone))];
-                for &other in groups
-                    .iter()
-                    .filter(|&&other| !under.lists.contains(&other))
-                {
-                    let mut goes = goes.clone();
-                    for (list, gone) in &taken {
-                        if !stand_together(doc, *list, other, &holds) {
-                            goes.retain(|&of| !gone.iter().any(|&gone| is_of(doc, of, gone)));
+                // them gives way once. What went, what is read, and the groups that
+                // are left with nothing.
+                let others = || groups.iter().filter(|other| !under.lists.contains(other));
+                let give_way = |comes: &mut Vec<(VarId, Option<u32>)>| {
+                    let mut now = AsNow::default();
+                    now.came.extend(one.flatten().map(|_| body));
+                    now.read_as_shown(doc, list, &goes, comes);
+                    let mut taken = vec![(list, std::mem::take(&mut now.gone))];
+                    let mut emptied = Vec::new();
+                    for &other in others() {
+                        let mut goes = goes.clone();
+                        for (list, gone) in &taken {
+                            if !stand_together(doc, *list, other, &holds) {
+                                goes.retain(|&of| !gone.iter().any(|&gone| is_of(doc, of, gone)));
+                            }
+                        }
+                        let holds_any = now.read_as_shown(doc, other, &goes, &mut Vec::new());
+                        taken.push((other, std::mem::take(&mut now.gone)));
+                        if !holds_any {
+                            let copies = copies_in_world(doc, other).into_iter();
+                            emptied.extend(copies.filter(|copy| holds(copy)));
                         }
                     }
-                    let holds_any = now.read_as_shown(doc, other, &goes, &mut Vec::new());
-                    taken.push((other, std::mem::take(&mut now.gone)));
-                    if !holds_any {
-                        let copies = copies_in_world(doc, other).into_iter();
-                        emptied.extend(copies.filter(|copy| holds(copy)));
+                    let gone: BTreeSet<(VarId, u32)> =
+                        taken.into_iter().flat_map(|(_, gone)| gone).collect();
+                    (gone, now, emptied)
+                };
+                if let Some(at) = one.flatten() {
+                    let (gone, ..) = give_way(&mut Vec::new());
+                    if has_it.is_none() {
+                        comes.push(as_member(doc, (body, at)));
                     }
+                    let halves = other_halves(&shows, (body, at), &gone).into_iter();
+                    comes.extend(halves.map(|half| as_member(doc, half)));
                 }
+                (_, now, emptied) = give_way(&mut comes);
                 has_it
             }
             Some(list) => {
@@ -1960,6 +1964,46 @@ pub(crate) fn made_of_all(doc: &Doc<ProfileProgram>, of: (VarId, u32)) -> BTreeS
     let mut all = material_of(doc, of);
     all.remove(&of);
     all.into_keys().collect()
+}
+
+/// `body` with its member, that of one body being none.
+fn as_member(doc: &Doc<ProfileProgram>, (body, at): (VarId, u32)) -> (VarId, Option<u32>) {
+    (body, crate::lists::is_a_family(doc, body).then_some(at))
+}
+
+/// **The other half of each split on the way from what gives way, `gone`, to the
+/// asked body `of`**, where nothing in the product holds that half: it would be
+/// gone with what is split. What is cut away is no half.
+fn other_halves(
+    shows: &Shows<'_>,
+    of: (VarId, u32),
+    gone: &BTreeSet<(VarId, u32)>,
+) -> BTreeSet<(VarId, u32)> {
+    let doc = shows.doc;
+    let mut on_the_way = made_of_all(doc, of);
+    on_the_way.insert(of);
+    let mut found = BTreeSet::new();
+    for &(half, at) in &on_the_way {
+        let Some(split) = doc.operation_of(half) else {
+            continue;
+        };
+        let is_split = matches!(doc.node(split), Some(Node::Split { .. }));
+        let under = made_of_all(doc, (half, at));
+        // What was split went, or another version of it, which had both halves.
+        let went = gone.iter().any(|gone| {
+            let of = made_of_all(doc, *gone);
+            let had_both = *gone != (half, at) && !of.contains(&(half, at));
+            under.contains(gone) || !of.is_disjoint(&under) && had_both
+        });
+        if !is_split || !went {
+            continue;
+        }
+        let others = bodies_out(doc, split).into_iter().map(|out| (out, at));
+        found.extend(others.filter(|other| {
+            !on_the_way.contains(other) && !shows.of(other.0).contains_key(&other.1)
+        }));
+    }
+    found
 }
 
 /// The bodies whose material the feature of `made` put in its member `at`, each
