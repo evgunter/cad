@@ -2244,6 +2244,8 @@ pub(crate) fn one_row_beside_points<T: Decide>(
             {
                 let apart = (*own - *w) / *w * at.distance(*pole);
                 let refused = |source| SkinError::PointDegree { end, wall, source };
+                // question-mark: not-a-search — every weight must read as one, and
+                // the loop ends.
                 let sign = crate::swept::decide(LoftRead::OneRow, Margin::of(apart), band)
                     .map_err(|source| refused(Some(source.erased())))?;
                 if sign != Sign::Zero {
