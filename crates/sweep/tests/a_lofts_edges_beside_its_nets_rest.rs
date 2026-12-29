@@ -234,8 +234,10 @@ fn a_large_loft_of_sides_and_arcs_builds() {
 /// stands out at one section and in at another. The two pieces of that edge
 /// rest on their pair, and the join takes them back into one.
 ///
-/// Red where an edge on its pair keeps no place beside a net, and where its
-/// pieces are asked the must-carry rule.
+/// Red where an edge on its pair keeps no place beside a net, where its
+/// pieces are asked the must-carry rule, and where two pieces that meet at a
+/// turn are joined: a piece of a curved strut has to have its exact image on
+/// the net for that turn to be read.
 #[test]
 fn a_lofts_halves_join_again_beside_its_nets() {
     let turning = |s: f64, r: f64| {

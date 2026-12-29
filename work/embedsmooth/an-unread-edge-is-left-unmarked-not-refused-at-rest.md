@@ -74,3 +74,8 @@ so does a square to a polygon to a circle. The first is pinned by
 (`crates/editor-core/tests/an_edges_turn_is_its_angle_of_material.rs`),
 which goes red when these seams are read. What leaves them unread was not
 looked at.
+
+Since PR 11433 a loft's flat wall is stored as a plane. All 28 edges of that
+hexagon to octagon loft lie between planes and read convex, the two seams
+among them, and the row is now `a_wrapped_lofts_seams_are_all_read`. A circle
+wrapped to a square keeps its nets, and was not asked again.

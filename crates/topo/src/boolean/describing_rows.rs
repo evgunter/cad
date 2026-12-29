@@ -475,7 +475,7 @@ fn an_edge_whose_faces_turn_through_flat_keeps_its_place() {
 /// pieces that meet where the corner turns stay two.
 ///
 /// Red where a piece's pair is asked the must-carry rule, and where the turn
-/// at the vertex is not read, or is read only off a stored image.
+/// at the vertex is not read.
 #[test]
 fn a_piece_of_an_edge_on_its_pair_stays_on_the_pair() {
     let tol = Tol::witness();

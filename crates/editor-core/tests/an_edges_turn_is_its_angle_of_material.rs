@@ -11,7 +11,7 @@ use editor_core::{
     Axis3, Bodies, BodyRead, EdgeTurn, EdgeTurnSet, EntityKind, EvalOptions, Evaluation, Formula,
     GeomPred, LoftMatch, LoftSection, LoopProgram, NamePat, Node, Operand, ProfileDoc,
     ProfileProgram, ProgramArcData, ProgramStep, ProgramTarget, RecipeNodeId, RoleSeg,
-    SelectRefusal, Selector, StableName, StationMove, SurfaceKindSet, TurnUnread, select_where,
+    SelectRefusal, Selector, StableName, StationMove, SurfaceKindSet, select_where,
 };
 use geom::SurfaceKind;
 use geom_core::{Point3, Tol, Vec3};
@@ -478,58 +478,29 @@ fn an_edge_parted_at_a_vertex() {
     assert_eq!(n, [15, 0, 1]);
 }
 
-/// **A loft whose corners turn out at one end and in at the other has seams
-/// with no kept class, and neither kinds nor role part them from the seams
-/// that have one.** Two corners of six do, so their faces pass through flat
-/// between the caps. The turn refuses with those kinds ahead of it as without
-/// them, counting the other, and answers for the rims alone.
+/// **Every edge of a loft that wraps a hexagon to an octagon turns out**: its
+/// walls are planes, so each seam has a class, those that a net would leave
+/// unread among them. An edge with none is
+/// `an_edge_turns_as_its_body_keeps::an_edge_with_no_class_refuses`'s.
 #[test]
-fn a_lofts_unread_seams_are_like_its_read_ones() {
-    let ring = |at: [(f64, f64); 6]| LoopProgram::polygon(at).unwrap();
-    let below = ring([
-        (-1.0, -1.0),
-        (0.3, -1.2),
-        (1.5, -1.0),
-        (1.7, 0.6),
-        (1.5, 2.0),
-        (-1.0, 2.0),
-    ]);
-    let above = ring([
-        (-1.1, -1.0),
-        (0.3, -0.8),
-        (1.5, -1.1),
-        (1.3, 0.6),
-        (1.4, 2.1),
-        (-1.0, 1.9),
-    ]);
-    let (d, loft) = stack(doc(), vec![below, above], LoftMatch::InOrder);
+fn a_wrapped_lofts_seams_are_all_read() {
+    let ring = |n: u32, r: f64| {
+        let at = |k: u32| std::f64::consts::TAU * f64::from(k) / f64::from(n);
+        let corners: Vec<_> = (0..n).map(|k| (r * at(k).cos(), r * at(k).sin())).collect();
+        LoopProgram::polygon(corners).unwrap()
+    };
+    let (d, loft) = stack(doc(), vec![ring(6, 1.0), ring(8, 0.8)], LoftMatch::Wrap);
     let ev = eval(&d);
-    let body = held(&ev, loft);
-    let table = ev.table_at(loft).unwrap();
-    let just = SurfaceKindSet::just;
-    let seams = GeomPred::AdjacentKinds(just(SurfaceKind::Nurbs), just(SurfaceKind::Nurbs));
-    let rims = GeomPred::AdjacentKinds(just(SurfaceKind::Plane), just(SurfaceKind::Nurbs));
-
-    let mut turns = [0; 2];
-    for name in ask(&ev, loft, std::slice::from_ref(&seams)).unwrap() {
-        assert!(matches!(name.path[0], RoleSeg::LoftSeam(_)), "{name:?}");
-        let EntityKey::Edge(e) = entities(table.lookup(&name).unwrap())[0].key else {
-            panic!("an edge");
-        };
-        match topo::query::edge_turn(&*body, e) {
-            Ok(EdgeTurn::Convex) => turns[0] += 1,
-            Err(TurnUnread::Unclassed) => turns[1] += 1,
-            other => panic!("{name:?} reads {other:?}"),
-        }
-    }
-    assert_eq!(turns, [4, 2], "seams read convex, and unread");
-
+    let plane = SurfaceKindSet::just(SurfaceKind::Plane);
+    let convex = [
+        GeomPred::AdjacentKinds(plane, plane),
+        turning(&[EdgeTurn::Convex]),
+    ];
+    let found = ask(&ev, loft, &convex).unwrap();
+    let seams = found
+        .iter()
+        .filter(|name| matches!(name.path[0], RoleSeg::LoftSeam(_)));
+    assert_eq!((found.len(), seams.count()), (28, 14), "rims and seams");
     let sharp = turning(&[EdgeTurn::Convex, EdgeTurn::Concave]);
-    for atoms in [vec![sharp.clone()], vec![seams, sharp.clone()]] {
-        match ask(&ev, loft, &atoms) {
-            Err(SelectRefusal::TurnUnread { others: 1, .. }) => {}
-            other => panic!("{atoms:?}: {other:?}"),
-        }
-    }
-    assert_eq!(ask(&ev, loft, &[rims, sharp]).unwrap().len(), 12);
+    assert_eq!(ask(&ev, loft, &[sharp]).unwrap(), found);
 }
