@@ -52,3 +52,9 @@ boundary that passes the point.
 **Met on an egg (SPLINEWALL, 2026-12-26).** Measured on `splinewall/ovoid-probe` (`8ad512f803`, not for merge), release, ε 1e-9, bodies about 1 m tall: an egg with an unweighted
 meridian refuses this at every cut that parts a pole from its wall, level cuts
 and slabs included. `the-egg-and-the-elliptic-prism-meet-the-bar` waits on it.
+
+**Met on every loft that ends at a point (LOFTMATCH, 2026-12-29).** Ev approved
+such lofts (PR 12194), and cutting the point off one, as to truncate a pyramid,
+refuses with this error. Measured on a scratch build at f64, ε 1e-9: a square, a
+triangle, a concave L and a circle to a point, cut at `z = 0.5`, keeping the
+base. Keeping the point builds, with the right volume.
