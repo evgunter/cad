@@ -226,6 +226,8 @@ mod nary;
 mod node;
 #[cfg(test)]
 mod off_touch_rows;
+#[cfg(test)]
+mod one_record_seam_rows;
 mod ops;
 mod overlap;
 #[cfg(test)]
@@ -1294,6 +1296,9 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
             }
             R::KappaOnLine => {
                 "how sharply an edge of the body bends away from a face that it touches at a point"
+            }
+            R::Behind | R::Beside => {
+                "whether a face beside a point touch stands clear of the wall that touches there"
             }
         });
     }
@@ -5998,7 +6003,7 @@ pub enum BooleanError {
     /// **A germ pair whose section is an open conic**: a plane cutting a
     /// cone face in a parabola (parallel to a generator) or a hyperbola
     /// (meeting both nappes), with no arc to carry. The section value
-    /// lists each branch as its exact arc over the operation's region
+    /// lists each branch as its exact arc over the pair's own region
     /// (`geom_brep`'s C1), and the germs ride it. This is the pair whose
     /// arc did not mint (`join::section_unbuilt`), and the pair whose
     /// region reading refused and which reads the open conic at the cone
