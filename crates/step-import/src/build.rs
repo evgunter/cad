@@ -2275,10 +2275,9 @@ fn deferred_carrier(
 /// is the printed one through the first; whether the second is on the curve
 /// is read later, by the edge's own certificate.
 ///
-/// An ellipse or a circle is built whole, and the printed curve is read on it
-/// over its whole trim. A parabola or a hyperbola is built from one end to
-/// the other, so a print that runs on past them is read between them
-/// ([`between_vertices`]).
+/// An ellipse or a circle is built whole, and a parabola or a hyperbola as
+/// its arc over the region the printed curve covers, so the print is read on
+/// the section over its whole trim.
 ///
 /// Answers the carrier, and how far the print was certified to stand off it.
 fn plane_section(
@@ -2323,44 +2322,17 @@ fn plane_section(
         .map_err(|source| escalated(file, id, source))?;
     let not_built =
         |why: &dyn core::fmt::Display| within(&format!("whose section is not built: {why}"));
-    let (section, print) = match whole {
-        Ok(section) => (section, spec.clone()),
-        // The verdict names the conic and does not hand it over, so the plane
-        // is cut once more for it.
-        Err(verdict @ topo::SectionVerdict::OpenConic { .. }) => {
-            let geom_brep::PlaneConeSection::OpenConic(conic) =
-                geom_brep::plane_cone_section(&plane, surface, &region, eps_band)
-                    .map_err(|refused| not_built(&refused))?
-            else {
-                return Err(not_built(&verdict));
-            };
-            let arc = conic
-                .branch_at(p_start, eps_band)
-                .and_then(|branch| branch.arc_spline(p_start, p_end, eps_band))
-                .map_err(|refused| match refused {
-                    geom_brep::ConicArcError::Escalated(source) => escalated(file, id, source),
-                    refused => not_built(&refused),
-                })?;
-            let ends = arc.domain();
-            let arc = Curve3::Nurbs(std::sync::Arc::new(arc));
-            let mut print = spec.clone();
-            if let [((t0, t1), _)] = between_vertices(spec, (&arc, ends), file.band().zero())[..] {
-                (print.t0, print.t1) = (t0, t1);
-            }
-            (arc, print)
-        }
-        Err(verdict) => return Err(not_built(&verdict)),
-    };
+    let section = whole.map_err(|verdict| not_built(&verdict))?;
     // A print that lies on the wall and off this section is no miss of the
     // file's: a helix is a curve inside one wall too.
     let mut unread = Unread::of(id, file);
-    let Some(off) = unread.lies_on(&print, &section) else {
+    let Some(off) = unread.lies_on(spec, &section) else {
         return Err(unread.or(within(
             "that neither a generator of it nor its section by a plane through the edge's ends \
              holds at the file's band",
         )));
     };
-    Ok((running_with(id, section, &print, file)?, off))
+    Ok((running_with(id, section, spec, file)?, off))
 }
 
 /// **The normal of the plane an edge's printed curve lies in**: a conic

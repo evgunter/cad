@@ -2492,16 +2492,8 @@ pub(super) fn through_the_join<T: Decide + Bounds + crate::props::AtRestPolicy>(
         if let Some(cut_ins) = cut_ins {
             let (mut a2, mut b2) = (a.body().clone(), b.body().clone());
             if let Ok(cuts) = cut_in_made(apply_cut_ins(&mut a2, &mut b2, &cut_ins, band, tol))? {
-                // A closing that cannot decide which part of a face bounded
-                // by section curves alone keeps its outline leaves the op
-                // uncut: the first pass goes on, and the guard's refusal
-                // is raised as it would have been.
-                match reenter_cut_in(op, (&a2, &b2), decls, strategy, &cuts, tol) {
-                    Err(BooleanError::CutOutlineUndecided { .. }) => {}
-                    reentered => {
-                        return reentered.map(|result| Joined::Answered(Box::new(result)));
-                    }
-                }
+                let reentered = reenter_cut_in(op, (&a2, &b2), decls, strategy, &cuts, tol);
+                return reentered.map(|result| Joined::Answered(Box::new(result)));
             }
         }
     }
