@@ -695,7 +695,7 @@ fn cited(
 /// **Three parts at rest on each other cut as one assembly as they do in
 /// turn**: two rounded plates side by side on a square one, cut from a block
 /// that holds the seat. The cut has the volume of the cut in turn, and each cell
-/// of it cites the same faces and edges of the parts.
+/// of it cites the same faces, edges and corners of the parts.
 #[test]
 fn three_parts_at_rest_cut_as_one_as_they_do_in_turn() {
     let doc = ProfileDoc::empty_derived("parts-whose-rims-meet", Tol::witness());
@@ -746,20 +746,9 @@ fn three_parts_at_rest_cut_as_one_as_they_do_in_turn() {
     }
     let [once, turn] = [at_once, in_turn].map(|node| cited(&run, node, &parts));
     assert_eq!(once.len(), turn.len());
-    for ((cell, [once, once_vertices]), (like, [turn, turn_vertices])) in once.iter().zip(&turn) {
+    for ((cell, once), (like, turn)) in once.iter().zip(&turn) {
         assert_eq!(cell, like);
         assert_eq!(once, turn, "{cell:?}");
-        // *Not yet*: a corner that two parts share is named for one of them where
-        // the cut unites them itself
-        // (`work/borders/a-corner-that-two-parts-of-a-cuts-tool-share-is-named-for-one-of-them.md`).
-        if cell.0 == "vertex" {
-            assert!(once_vertices.is_subset(turn_vertices), "{cell:?}");
-            assert_eq!(
-                once_vertices.is_empty(),
-                turn_vertices.is_empty(),
-                "{cell:?}"
-            );
-        }
     }
     let told = |kind| {
         once.iter()

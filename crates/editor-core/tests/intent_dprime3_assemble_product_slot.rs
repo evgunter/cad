@@ -1729,12 +1729,7 @@ fn a_point_the_parts_make_is_named_alike_wherever_the_block_meets_it() {
 
 /// **Two parts stacked on one round rim are cut as their union is, in both
 /// orders**: two posts of one radius, and two plates with one bore through both.
-/// A cut that holds the joint, and one that ends on it. Both orders name the same
-/// cells.
-///
-/// *Not yet* by the same names: a corner of both parts is named for one of them,
-/// and the edges that end there with it
-/// (`work/borders/a-corner-that-two-parts-of-a-cuts-tool-share-is-named-for-one-of-them.md`).
+/// A cut that holds the joint, and one that ends on it.
 ///
 /// *Breaks if* the fold of the tool's parts is told of their seat alone, and not
 /// that their round walls are flush.
@@ -1771,17 +1766,119 @@ fn parts_stacked_on_one_round_rim_are_cut_as_their_union() {
             let (doc, from) = laid_out(doc, frame, oblong([-0.5, 0.5], [-0.5, 0.5]), z);
             let at = format!("drilled {drilled}, z {z:?}");
             let cut = Fused::less(doc, parts, from);
-            let [cells, turned] = [&cut.doc, &cut.turned()].map(|doc| {
-                let ev = run(doc, &EvalOptions::default());
-                let [got, want] = [cut.cut, cut.by_union].map(|n| Fused::volume(&ev, n));
-                assert!((got - want).abs() < 1e-9, "{at}: {got} against {want}");
-                let mut cells: Vec<_> = (cut.placed_names(&ev).into_iter())
-                    .map(|(name, at)| (name.kind, at))
-                    .collect();
-                cells.sort();
-                cells
+            cut.made_and_shared(&at);
+        }
+    }
+}
+
+/// A round part of a cut's tool.
+#[derive(Clone, Copy)]
+enum Round {
+    /// Of this radius.
+    Post(f64),
+    /// Square, of this half-width, with a hole of this radius through it.
+    Plate(f64, f64),
+}
+
+/// `parts`, each 0.2 thick and on the axis of z, stacked from z = 0 and cut
+/// from a block that holds a piece of each joint, all of it moved by `pose`.
+fn stacked(label: &str, parts: &[Round], pose: &geom_core::RigidMotion<f64>) -> Fused {
+    use editor_core::LoopProgram;
+    let circle = |radius| LoopProgram::Circle {
+        centre: [len(0.0), len(0.0)],
+        radius: len(radius),
+    };
+    let square = |half: f64| {
+        LoopProgram::polygon(oblong([-half, half], [-half, half])).expect("finite corners")
+    };
+    let (mut doc, frame) = block(doc(label), [0.0; 2], 1.0, 1.0);
+    let top = 0.2 * parts.len() as f64;
+    let mut laid = Vec::new();
+    for (k, part) in parts.iter().enumerate() {
+        let loops = match *part {
+            Round::Post(radius) => vec![circle(radius).into()],
+            Round::Plate(half, hole) => vec![square(half).into(), circle(hole).into()],
+        };
+        let profile = editor_core::ProfileProgram {
+            loops,
+            ids: Vec::new(),
+            on: None,
+        };
+        laid.push((Node::Profile(profile), 0.2 * k as f64, 0.2));
+    }
+    let profile = fixture::desc(vec![oblong([-0.1, 1.2], [-0.7, 0.8])]);
+    laid.push((Node::Profile(profile), 0.1, top - 0.2));
+    let mut placed = Vec::new();
+    for (profile, z, height) in laid {
+        let (d, profile) = put(doc, profile);
+        let extrude = Node::Extrude {
+            profile: profile.into(),
+            distance: len(height),
+            slide: editor_core::straight(),
+        };
+        let (d, body) = put(d, extrude);
+        let at = pose.compose(editor_core::test_support::shift([0.0, 0.0, z]));
+        let part;
+        (doc, part) = fixture::against(d, frame, body, &at.unwrap());
+        placed.push(part);
+    }
+    let from = placed.pop().expect("the block is the last laid out");
+    Fused::less(doc, placed, from)
+}
+
+/// **A cut by round parts that rest on each other** builds and is named in
+/// every order of them, as drawn and turned. The seat is on the assembly's
+/// record. That the two walls which end at its rim run on into each other is on
+/// none, so the cut reads it.
+///
+/// *Breaks if* the parts are united on their records alone: the one's rim is
+/// then an edge that lies in the other's wall, and nothing says so.
+#[test]
+fn a_cut_by_round_parts_stacked_is_named_in_every_order() {
+    use Round::{Plate, Post};
+    let turned = editor_core::rotate_then_translate(
+        [0.36, 0.48, 0.8],
+        0.7,
+        [0.3, -0.2, 0.1],
+        fixture::band(),
+    );
+    let poses = [
+        ("as drawn", editor_core::test_support::shift([0.0; 3])),
+        ("turned", turned.unwrap()),
+    ];
+    // Beside each stack, how many of its walls are of two parts or more.
+    for (what, parts, merged) in [
+        ("posts of one radius", &[Post(0.3), Post(0.3)][..], 1),
+        ("a head on a shank", &[Post(0.2), Post(0.3)], 0),
+        ("three posts", &[Post(0.3), Post(0.3), Post(0.3)], 1),
+        ("a waist", &[Post(0.3), Post(0.2), Post(0.3)], 0),
+        ("plates of one hole", &[Plate(1.0, 0.3), Plate(1.0, 0.3)], 2),
+        ("a smaller plate", &[Plate(1.0, 0.3), Plate(0.6, 0.3)], 1),
+        ("a wider hole", &[Plate(1.0, 0.3), Plate(1.0, 0.4)], 1),
+        (
+            "a head on a drilled plate",
+            &[Plate(1.0, 0.3), Post(0.5)],
+            0,
+        ),
+    ] {
+        for (posed, pose) in &poses {
+            let at = format!("{what}, {posed}");
+            let names = stacked("dprime3-stacked", parts, pose).one_table(&at);
+            // The tool's part whose wall `name` is.
+            let part = |name: &StableName| match name.path.first() {
+                Some(RoleSeg::From { of, .. }) => match of.path.first() {
+                    Some(&RoleSeg::From { read, .. }) => read,
+                    other => panic!("{at}: the tool names its walls by its parts: {other:?}"),
+                },
+                other => panic!("{at}: a wall of the tool: {other:?}"),
+            };
+            let of_several = names.keys().filter(|name| match name.path.first() {
+                Some(RoleSeg::Merged(of)) if name.kind == EntityKind::Face => {
+                    of.iter().map(part).collect::<BTreeSet<_>>().len() > 1
+                }
+                _ => false,
             });
-            assert_eq!(cells, turned, "{at}");
+            assert_eq!(of_several.count(), merged, "{at}: {names:#?}");
         }
     }
 }

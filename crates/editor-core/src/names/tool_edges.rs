@@ -25,6 +25,7 @@ use super::emit_topo::{
     CarrierArc, Cover, EdgeCarrier, carrier_arc, chord_within, edge_holds_as, joined_along,
     joined_candidates, live_edge_sides, live_vertex_edges, live_vertex_faces,
 };
+use super::emit_union::corners_of_others;
 use super::table::NameTable;
 
 /// The edges of a cut's fused tool, by their keys as operand B of its
@@ -473,6 +474,28 @@ impl<'n, T: Decide> ToolEdges<'n, T> {
                 if is_at == Sign::Zero {
                     here.insert(w, self.tool.solid_of_face(f));
                 }
+            }
+        }
+        // The material can touch itself at the point, and have a vertex there
+        // per cone: a corner is then of those that it is read at, as at a
+        // union.
+        if let Some(on) = at.body.get_vertex(at.vertex).map(|v| v.point) {
+            let round: Vec<(VertexKey, BTreeSet<FaceKey>)> = self
+                .vertices
+                .values()
+                .filter(|u| {
+                    core::ptr::eq(u.body, at.body)
+                        && u.body.get_vertex(u.vertex).map(|v| v.point) == Some(on)
+                })
+                .map(|u| (u.vertex, u.faces.iter().flatten().copied().collect()))
+                .collect();
+            if round.len() > 1 {
+                let corners = here.keys().map(|&w| {
+                    let live = "it is read off a face of the tool";
+                    (w, live_vertex_faces(self.tool, w, live))
+                });
+                let others = corners_of_others(at.vertex, &round, corners);
+                here.retain(|w, _| !others.contains(w));
             }
         }
         // A solid pinched to nothing at the point has a vertex there per
