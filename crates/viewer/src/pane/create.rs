@@ -140,6 +140,32 @@ pub(crate) fn assertion_claim_rows(
     });
 }
 
+/// **How a shell's walls end beside the faces it opens**, `walls end:
+/// flat`, each choice saying on hover what it does to them. One that is
+/// not built is disabled, and says so there. Answers the mode a click
+/// chose, where it is another.
+pub(super) fn opening_mode_row(
+    ui: &mut egui::Ui,
+    held: pncad::topo::OpeningMode,
+) -> Option<pncad::topo::OpeningMode> {
+    use crate::shelltool::mode_says;
+    let mut chosen = None;
+    crate::widgets::row(ui, |ui| {
+        ui.label("walls end");
+        for mode in pncad::topo::OpeningMode::ALL {
+            let radio = egui::RadioButton::new(held == mode, mode.word());
+            let radio = ui
+                .add_enabled(mode.is_built(), radio)
+                .on_hover_text(mode_says(mode))
+                .on_disabled_hover_text(format!("not built yet: {}", mode_says(mode)));
+            if radio.clicked() && mode != held {
+                chosen = Some(mode);
+            }
+        }
+    });
+    chosen
+}
+
 /// **A radio row whose every choice says on hover what a person would
 /// use it for** (`meaning`), each drawn as `label`.
 pub(super) fn radio_row<T: Copy + PartialEq>(
@@ -3928,7 +3954,8 @@ impl ViewerBehavior<'_> {
     }
 
     /// **The shell tool's panel**: the body held and the faces it opens
-    /// in their order ([`crate::facelist::FaceList::line`]), the freeze
+    /// in their order ([`crate::facelist::FaceList::line`]), how its walls
+    /// end beside them where there are any ([`opening_mode_row`]), the freeze
     /// sentence, and the one committed edit, withheld while no body is
     /// held. The shell is inserted at
     /// [`crate::shelltool::default_thickness`], and its thickness is then
@@ -3937,10 +3964,11 @@ impl ViewerBehavior<'_> {
         let Some(tool) = self.tools.shell() else {
             return;
         };
-        let line = tool.line(frame::landed_speaker(self.session.landed_pair()));
-        let count = tool.count();
+        let faces = &tool.faces;
+        let line = faces.line(frame::landed_speaker(self.session.landed_pair()));
+        let count = faces.count();
         let work = self
-            .shortest_edge(tool.target().map(|target| (target.node(), target.body())))
+            .shortest_edge(faces.target().map(|target| (target.node(), target.body())))
             .and_then(|shortest| {
                 Ok(crate::shelltool::default_thickness(
                     self.notation.length,
@@ -3957,10 +3985,29 @@ impl ViewerBehavior<'_> {
             &self.theme,
             self.ops,
         );
+        self.walls_end_row(ui);
         if self.tool_commit_row(ui, ToolKind::Shell, Some((count, Picked::Faces)), work) {
             self.tools.clear_picks();
         }
         after_a_later_edit(ui, crate::shelltool::FREEZE_NOTE);
+    }
+
+    /// **How the walls end**, chosen while the open tool holds a face to
+    /// open: the shell tool's row, and a shell's re-pick's.
+    fn walls_end_row(&mut self, ui: &mut egui::Ui) {
+        let held = (self.tools.shell())
+            .or_else(|| {
+                self.tools
+                    .repick()
+                    .and_then(crate::combine::RepickTool::opening)
+            })
+            .and_then(crate::shelltool::ShellTool::opens);
+        let picked = super::hold::block(ui, "shell walls end", |ui| {
+            held.and_then(|open| opening_mode_row(ui, open.mode))
+        });
+        if let Some(mode) = picked {
+            self.tools.end_walls(mode);
+        }
     }
 
     /// **The draft tool's panel**: the neutral plane and the walls held
@@ -4123,6 +4170,9 @@ impl ViewerBehavior<'_> {
         if let Some((seat, half)) = half_rows(ui, waiting, &self.theme) {
             self.tools.choose_half(seat, half);
             crate::widgets::hand_keyboard(ui.ctx(), commit_of(ToolKind::Repick));
+        }
+        if tool.opening().is_some() {
+            self.walls_end_row(ui);
         }
         // A set's own controls, the inserting tool's: a blend's
         // `Select all edges`, and `Clear picks`.
