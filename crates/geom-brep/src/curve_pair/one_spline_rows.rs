@@ -1218,14 +1218,14 @@ fn a_touch_on_a_flat_stretch_is_not_cut_for_a_turn_elsewhere() {
     let _ = whole_pair(&curve, &line, "a flat touch");
 }
 
-/// **A pair that runs together on two nets is refused before the
-/// bisection**, naming no more than its ends and points between: a straight
-/// spline on a line, on one longer than it, and on itself at another
-/// degree.
-/// Red where [`super::walk`]'s run reading is dropped (the walk
+/// **A pair that runs together on two nets is one run**: a straight spline on
+/// a line, on one longer than it, and on itself at another degree. One that
+/// runs unevenly along the line is refused before the bisection, naming no
+/// more than its ends and points between.
+/// Red where [`super::walk`]'s run readings are dropped (the walk
 /// ends at its budget, with a meeting for each piece about the run).
 #[test]
-fn a_run_on_two_nets_is_refused_before_the_bisection() {
+fn a_run_on_two_nets_is_read_or_refused_before_the_bisection() {
     let line = Curve3::line(
         at([0.0; 3]),
         geom_core::UnitVec3::along(at([1.0, 0.0, 0.0]) - at([0.0; 3])),
@@ -1233,6 +1233,15 @@ fn a_run_on_two_nets_is_refused_before_the_bisection() {
     let straight = spline::<f64>(1, vec![at([0.0; 3]), at([1.0, 0.0, 0.0])], &[1.0; 2]);
     let poles = [0.0, 0.5, 1.0].map(|x| at([x, 0.0, 0.0]));
     let raised = spline::<f64>(2, poles.to_vec(), &[1.0; 3]);
+    let uneven = [0.0, 0.3, 1.0].map(|x| at([x, 0.0, 0.0]));
+    let uneven = spline::<f64>(2, uneven.to_vec(), &[1.0; 3]);
+    let spans = [whole(&uneven), Span::new(&line, (0.0, 1.0))];
+    for (x, y) in [(0, 1), (1, 0)] {
+        let refused = meet(&spans[x], &spans[y], band()).unwrap_err();
+        let exhausted = MeetFault::Unsettled(crate::roots::Unsettled::Exhausted);
+        assert_eq!(refused.fault, exhausted, "unevenly along a line");
+        assert!(refused.found.len() < 12, "{:?}", refused.found);
+    }
     for (label, a, (b, stop)) in [
         ("on a line", straight.clone(), (line.clone(), 1.0)),
         ("on a longer line", straight.clone(), (line.clone(), 3.0)),
@@ -1240,10 +1249,9 @@ fn a_run_on_two_nets_is_refused_before_the_bisection() {
     ] {
         let spans = [whole(&a), Span::new(&b, (0.0, stop))];
         for (x, y) in [(0, 1), (1, 0)] {
-            let refused = meet(&spans[x], &spans[y], band()).unwrap_err();
-            let exhausted = MeetFault::Unsettled(crate::roots::Unsettled::Exhausted);
-            assert_eq!(refused.fault, exhausted, "{label}");
-            assert!(refused.found.len() < 12, "{label}: {:?}", refused.found);
+            let met = meet(&spans[x], &spans[y], band());
+            let met = met.unwrap_or_else(|e| panic!("{label}: {:?}", e.fault));
+            assert!(met.shared.is_some() && met.shares_a_run(), "{label}");
         }
     }
 }

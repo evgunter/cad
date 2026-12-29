@@ -2578,6 +2578,8 @@ mod found_meeting_rows;
 #[cfg(test)]
 mod in_one_plane_rows;
 #[cfg(test)]
+mod in_step_rows;
+#[cfg(test)]
 mod joint_rows;
 #[cfg(test)]
 mod kind_rows;
