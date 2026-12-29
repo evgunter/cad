@@ -3324,3 +3324,5 @@ Since main asks an edge's rest at `f64` (PR 10220), bodies that finish on the ga
 2026-12-29 01:49Z **Two lanes built one reader:** a corner's gap at a vertex shared alone. The one on `embedgate/corner-gap` lands, since it covers a shared edge's end too; PR 12061 drops its `NodeEnds`, gives its must-refuse pairs over, and lands after it if it certifies anything that only `NodeEnds` held to one ε.
 
 2026-12-29 01:59Z **PR 12086 (an edge covers a cell's side only where it certainly reaches it) is frozen** at bf14550f241, H, two reviewers as places come free. It conflicts with 12071 in `injective.rs` and `joint.rs`; 12071 goes first.
+
+2026-12-29 02:00Z **Confirmed, and main's own:** two faces sharing only a vertex, one signed off the other's own carrier in `first_order`, are certified 1.37 ε past each other. `embedgate/corner-gap` closes it before it freezes. PR 12061 dropped `NodeEnds` and lands after it.
