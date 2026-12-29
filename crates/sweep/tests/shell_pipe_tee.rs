@@ -1018,6 +1018,9 @@ fn an_arc_at_a_loops_tip_keeps_its_loop() {
 /// refuses for the first**, and builds no body off its ball. *Not yet*: the
 /// shell exists, and the refusal says "There is no way through yet"
 /// (`work/shell/a-moved-loop-that-its-ball-cut-open-refuses-as-if-its-corners-passed.md`).
+///
+/// Where the march cuts a loop turns on ε, and at a coarse one the body shells:
+/// that shell is held to its volume and its cells.
 #[test]
 fn a_loop_that_its_second_ball_cuts_open_refuses() {
     let drilled = SlantedHole {
@@ -1033,6 +1036,10 @@ fn a_loop_that_its_second_ball_cuts_open_refuses() {
         "the pose has a shell"
     );
     let tol = Tol::witness();
+    if tol.eps() > 5e-8 {
+        a_slanted_hole_shells(drilled, inset);
+        return;
+    }
     let one = geom_core::WorkAllowance::ONE;
     let error = match topo::shell(&drilled.body(tol), inset, tol, one).map(|_| ()) {
         Err(topo::ShellError::Face { error, .. }) => *error,
