@@ -1,0 +1,57 @@
+cr_prism_s7 pn: 2135/2430 po2: 2099/2430 pm: 2135/2430
+   against po2: lost 0 won 36 []
+       won from [('Escalated "" "OffsetAxialRead::EdgeAgreement\\" } } }"', 36)]
+   against pm: lost 0 won 0 []
+   refusals [('Escalated "" ""', 142), ('Face { face: FaceKey(3v1), error: EdgeSection { edge: EdgeKey(7v1), kind: Plane, other_kind: Cylinder, verdict: Tangent } } "" ""', 63), ('Face { face: FaceKey(5v1), error: EdgeSection { edge: EdgeKey(9v1), kind: Plane, other_kind: Cylinder, verdict: Tangent } } "" ""', 37), ('Face { face: FaceKey(5v1), error: EdgeSection { edge: EdgeKey(8v1), kind: Plane, other_kind: Cylinder, verdict: Tangent } } "" ""', 18)]
+cr_prism_s8 pn: 2044/2359 po2: 1997/2359 pm: 2043/2359
+   against po2: lost 0 won 47 []
+       won from [('Escalated "" "OffsetAxialRead::EdgeAgreement\\" } } }"', 47)]
+   against pm: lost 0 won 1 []
+       won from [('Escalated "" "OffsetAxialRead::Branch\\" } } }"', 1)]
+   refusals [('Escalated "" ""', 167), ('Face { face: FaceKey(3v1), error: EdgeSection { edge: EdgeKey(7v1), kind: Plane, other_kind: Cylinder, verdict: Tangent } } "" ""', 61), ('Face { face: FaceKey(5v1), error: EdgeSection { edge: EdgeKey(8v1), kind: Plane, other_kind: Cylinder, verdict: Tangent } } "" ""', 21), ('Face { face: FaceKey(5v1), error: EdgeSection { edge: EdgeKey(9v1), kind: Plane, other_kind: Cylinder, verdict: Tangent } } "" ""', 17)]
+cr_prism_s9_20mm pn: 2007/2279 po2: 2007/2279 pm: 2007/2279
+   against po2: lost 0 won 0 []
+   against pm: lost 0 won 0 []
+   refusals [('Face { face: FaceKey(3v1), error: EdgeSection { edge: EdgeKey(7v1), kind: Plane, other_kind: Cylinder, verdict: Tangent } } "" ""', 183), ('Face { face: FaceKey(5v1), error: EdgeSection { edge: EdgeKey(8v1), kind: Plane, other_kind: Cylinder, verdict: Tangent } } "" ""', 52), ('Face { face: FaceKey(5v1), error: EdgeSection { edge: EdgeKey(9v1), kind: Plane, other_kind: Cylinder, verdict: Tangent } } "" ""', 26), ('Face { face: FaceKey(3v1), error: EdgeSection { edge: EdgeKey(6v1), kind: Plane, other_kind: Cylinder, verdict: Tangent } } "" ""', 8)]
+cr_wedge_s8 pn: 374/388 po2: 353/388 pm: 374/388
+   against po2: lost 0 won 21 []
+       won from [('Escalated "" "OffsetAxialRead::EdgeAgreement\\" } } }"', 18), ('TogetherEdgeDisagreement "" ""', 3)]
+   against pm: lost 0 won 0 []
+   refusals [('TogetherAxialEdge "\\"an edge between a cone wall and an axis-parallel cap whose moved corn" ""', 14)]
+cr_full_s8 pn: 388/388 po2: 388/388 pm: 388/388
+   against po2: lost 0 won 0 []
+   against pm: lost 0 won 0 []
+   refusals []
+huge_full pn: 31/606 po2: 31/606 pm: 26/606
+   against po2: lost 0 won 0 []
+   against pm: lost 0 won 5 []
+       won from [('TogetherAxialCorner "\\"no pair of the surfaces here meets transversally enough t', 5)]
+   refusals [('Face { face: FaceKey(3v1), error: Offset { face: FaceKey(3v1), error: SpindleSheet } } "" ""', 249), ('Face { face: FaceKey(4v1), error: Offset { face: FaceKey(4v1), error: SpindleSheet } } "" ""', 126), ('NOBUILD', 112), ('Face { face: FaceKey(5v1), error: Offset { face: FaceKey(5v1), error: SpindleSheet } } "" ""', 64)]
+huge_wedge pn: 16/429 po2: 16/429 pm: 13/429
+   against po2: lost 0 won 0 []
+   against pm: lost 0 won 3 []
+       won from [('TogetherAxialCorner "\\"no pair of the surfaces here meets transversally enough t', 3)]
+   refusals [('Face { face: FaceKey(3v1), error: Offset { face: FaceKey(3v1), error: SpindleSheet } } "" ""', 157), ('NOBUILD', 120), ('Face { face: FaceKey(4v1), error: Offset { face: FaceKey(4v1), error: SpindleSheet } } "" ""', 82), ('Face { face: FaceKey(5v1), error: Offset { face: FaceKey(5v1), error: SpindleSheet } } "" ""', 32)]
+cr_prism_9 pn: 1516/1821 po2: 1516/1821 pm: 1516/1821
+   against po2: lost 0 won 0 []
+   against pm: lost 0 won 0 []
+   refusals [('Face { face: FaceKey(3v1), error: EdgeSection { edge: EdgeKey(7v1), kind: Plane, other_kind: Cylinder, verdict: Tangent } } "" ""', 222), ('Face { face: FaceKey(5v1), error: EdgeSection { edge: EdgeKey(8v1), kind: Plane, other_kind: Cylinder, verdict: Tangent } } "" ""', 73), ('WallClearance { face: FaceKey(5v1), other: FaceKey(7v1), gap: 0.47536132696473005, needed: 0.36139647570326366 } "" ""', 1), ('WallClearance { face: FaceKey(3v1), other: FaceKey(5v1), gap: 0.6074446472450086, needed: 0.4988958150081637 } "" ""', 1)]
+cr_wedge_9 pn: 357/368 po2: 357/368 pm: 357/368
+   against po2: lost 0 won 0 []
+   against pm: lost 0 won 0 []
+   refusals [('TogetherAxialEdge "\\"an edge between a cone wall and an axis-parallel cap whose moved corn" ""', 11)]
+huge_full_9 pn: 23/383 po2: 23/383 pm: 20/383
+   against po2: lost 0 won 0 []
+   against pm: lost 0 won 3 []
+       won from [('TogetherAxialCorner "\\"no pair of the surfaces here meets transversally enough t', 3)]
+   refusals [('Face { face: FaceKey(3v1), error: Offset { face: FaceKey(3v1), error: SpindleSheet } } "" ""', 209), ('Face { face: FaceKey(4v1), error: Offset { face: FaceKey(4v1), error: SpindleSheet } } "" ""', 97), ('Face { face: FaceKey(5v1), error: Offset { face: FaceKey(5v1), error: SpindleSheet } } "" ""', 39), ('Face { face: FaceKey(6v1), error: Offset { face: FaceKey(6v1), error: SpindleSheet } } "" ""', 11)]
+cr_prism_6 pn: 1218/1298 po2: 1218/1298 pm: 1218/1298
+   against po2: lost 0 won 0 []
+   against pm: lost 0 won 0 []
+   refusals [('Escalated "" ""', 59), ('Face { face: FaceKey(5v1), error: EdgeSection { edge: EdgeKey(8v1), kind: Plane, other_kind: Cylinder, verdict: Tangent } } "" ""', 4), ('Face { face: FaceKey(5v1), error: EdgeSection { edge: EdgeKey(9v1), kind: Plane, other_kind: Cylinder, verdict: Tangent } } "" ""', 3), ('Face { face: FaceKey(3v1), error: EdgeSection { edge: EdgeKey(7v1), kind: Plane, other_kind: Cylinder, verdict: Tangent } } "" ""', 2)]
+sm_wedge_6 pn: 190/221 po2: 190/221 pm: 35/221
+   against po2: lost 0 won 0 []
+   against pm: lost 0 won 155 []
+       won from [('TogetherAxialCorner "\\"no pair of the surfaces here meets transversally enough t', 155)]
+   refusals [('Face { face: FaceKey(3v1), error: Offset { face: FaceKey(3v1), error: SpindleSheet } } "" ""', 9), ('Face { face: FaceKey(4v1), error: Offset { face: FaceKey(4v1), error: SpindleSheet } } "" ""', 8), ('Face { face: FaceKey(5v1), error: Offset { face: FaceKey(5v1), error: SpindleSheet } } "" ""', 8), ('TogetherAxialEdge "\\"an edge between a cone wall and an axis-parallel cap whose moved corn" ""', 3)]
+ALLDONE

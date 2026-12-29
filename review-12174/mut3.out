@@ -1,0 +1,44 @@
+M1 rows:  a_third_surface_says_which_crossing_a_touch_becomes  a_followed_corner_keeps_the_sense_its_curves_cross_in  a_shallow_cut_is_not_carried_at_its_old_azimuth 
+M2 rows: 
+M3 rows:  the_corner_pairs_climb_the_ladder 
+M4 rows:  a_third_surface_says_which_crossing_a_touch_becomes 
+M19 rows:  a_third_surface_says_which_crossing_a_touch_becomes 
+M5 rows:  a_crossing_is_told_from_a_touch_by_its_length 
+M7 rows:  a_followed_corner_keeps_the_sense_its_curves_cross_in  a_shallow_cut_is_not_carried_at_its_old_azimuth 
+M8 rows:  an_unresolved_pair_answers_the_corner_it_carries  a_smooth_joints_corner_does_not_hang_on_a_rounding  a_followed_corner_keeps_the_sense_its_curves_cross_in  a_plane_that_all_but_touches_a_wall_keeps_its_corner  the_corner_pairs_climb_the_ladder 
+M9 rows:  the_corner_pairs_climb_the_ladder  a_corner_arm_between_two_bounds_straddles_where_they_di 
+M10 rows:  a_followed_corner_keeps_the_sense_its_curves_cross_in 
+M11 rows:  a_smooth_joint_whose_sides_part_carries_no_corner  a_third_surface_says_which_crossing_a_touch_becomes  a_crossing_is_told_from_a_touch_by_its_length 
+M12 rows:  a_smooth_joint_whose_sides_part_carries_no_corner 
+M13 rows:  a_followed_corner_keeps_the_sense_its_curves_cross_in  a_corner_arm_between_two_bounds_straddles_where_they_di 
+M14 rows:  a_corner_arm_between_two_bounds_straddles_where_they_di 
+M15 rows:  a_smooth_joints_corner_does_not_hang_on_a_rounding  a_followed_corner_keeps_the_sense_its_curves_cross_in  a_plane_that_all_but_touches_a_wall_keeps_its_corner 
+M16 rows: 
+M17 rows:  an_unresolved_pair_answers_the_corner_it_carries  a_smooth_joints_corner_does_not_hang_on_a_rounding  the_corner_pairs_climb_the_ladder 
+M20 rows: 
+M21 rows:  a_smooth_joints_corner_does_not_hang_on_a_rounding 
+M22 rows: 
+M23 rows: 
+M0 bodies: test result: ok. 20 passed; 0 failed; 0 ignored; 0 measured; 
+M1 bodies: a_typed_tangent_joint_shells a_dimple_and_a_trough_shell_under_a_thick_wall a_lens_shells a_plate_whose_line_runs_into_its_arc_a_hair_off_tangent_shel a_wedge_of_a_smooth_outline_shells a_wedge_whose_arcs_meet_at_an_angle_shells an_arc_that_the_wall_uses_up_refuses pieces_that_meet_at_an_angle_move_by_their_own_amounts pieces_that_meet_at_an_angle_shell test result: FAILED. 11 passed; 9 failed; 0 ignored; 0 measu 
+M2 bodies: test result: ok. 20 passed; 0 failed; 0 ignored; 0 measured; 
+M3 bodies: test result: ok. 20 passed; 0 failed; 0 ignored; 0 measured; 
+M4 bodies: test result: ok. 20 passed; 0 failed; 0 ignored; 0 measured; 
+M19 bodies: test result: ok. 20 passed; 0 failed; 0 ignored; 0 measured; 
+M5 bodies: test result: ok. 20 passed; 0 failed; 0 ignored; 0 measured; 
+M7 bodies: test result: ok. 20 passed; 0 failed; 0 ignored; 0 measured; 
+M8 bodies: a_joint_nearly_smooth_shells_on_both_sides_of_the_band a_plate_whose_line_runs_into_its_arc_a_hair_off_tangent_shel a_smooth_rim_that_the_wall_all_but_uses_up_shells a_wedge_of_a_smooth_outline_shells an_arc_that_runs_into_a_line_shells an_arc_that_runs_into_an_arc_shells test result: FAILED. 14 passed; 6 failed; 0 ignored; 0 measu 
+M9 bodies: test result: ok. 20 passed; 0 failed; 0 ignored; 0 measured; 
+M10 bodies: test result: ok. 20 passed; 0 failed; 0 ignored; 0 measured; 
+M11 bodies: test result: ok. 20 passed; 0 failed; 0 ignored; 0 measured; 
+M12 bodies: test result: ok. 20 passed; 0 failed; 0 ignored; 0 measured; 
+M13 bodies: test result: ok. 20 passed; 0 failed; 0 ignored; 0 measured; 
+M14 bodies: test result: ok. 20 passed; 0 failed; 0 ignored; 0 measured; 
+M15 bodies: a_joint_nearly_smooth_shells_on_both_sides_of_the_band a_plate_whose_line_runs_into_its_arc_a_hair_off_tangent_shel test result: FAILED. 18 passed; 2 failed; 0 ignored; 0 measu 
+M16 bodies: test result: ok. 20 passed; 0 failed; 0 ignored; 0 measured; 
+M17 bodies: a_dimple_and_a_trough_shell_under_a_thick_wall a_joint_nearly_smooth_shells_on_both_sides_of_the_band a_smooth_rim_that_the_wall_all_but_uses_up_shells a_wedge_of_a_smooth_outline_shells an_arc_that_runs_into_a_line_shells an_arc_that_runs_into_an_arc_shells test result: FAILED. 14 passed; 6 failed; 0 ignored; 0 measu 
+M20 bodies: test result: ok. 20 passed; 0 failed; 0 ignored; 0 measured; 
+M21 bodies: a_dimple_and_a_trough_shell_under_a_thick_wall a_joint_nearly_smooth_shells_on_both_sides_of_the_band a_smooth_rim_that_the_wall_all_but_uses_up_shells a_wedge_of_a_smooth_outline_shells an_arc_that_runs_into_a_line_shells an_arc_that_runs_into_an_arc_shells test result: FAILED. 14 passed; 6 failed; 0 ignored; 0 measu 
+M22 bodies: test result: ok. 20 passed; 0 failed; 0 ignored; 0 measured; 
+M23 bodies: test result: ok. 20 passed; 0 failed; 0 ignored; 0 measured; 
+ALLDONE

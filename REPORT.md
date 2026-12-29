@@ -138,3 +138,118 @@ Others:
 - *Commits* on `shell/review-12174` carry no Co-Authored-By trailer. Mutants are `review-12174/mutants.diff`.
 - *Time:* 2026-12-29, 12:26 to 14:02 UTC, some 25 minutes of it waiting for the build slot.
 - *Tokens*, from my own transcript shortly before the end, each message id once: input 112, output 73,057, cache write 1,815,654, cache read 10,970,655. The output figure looks low for this work, so treat it as a lower bound.
+
+---
+
+# Delta review, 2026-12-29, head a8d9a0b579e (the fix is f04215210c5)
+
+**Verdict: M1, m1 and m2 are mended, and nothing found blocks the merge.** No MAJOR. On my own bodies and new seeds no
+volume or corner is wrong, a body and its mirror image build alike, and at 1e-9 and 1e-6 no body that 3fcf8562bd3 or
+main builds is refused. At 1.37e-12 some wedges of steep cones move between built and refused, in both directions
+(N1). The rest are notes. "Old head" below is 3fcf8562bd3. Counts are "built of asked".
+
+## 1. The findings
+**M1, the mirror images: mended** (DEMONSTRATED, sure).
+
+| family, walls to 0.8 of the radius | new head | old head |
+|---|---|---|
+| disc with a bite: full / mirror / wedge | 444 / 444 / 444 of 444 | 444 / 363 / 363 |
+| ball with a dimple: full / mirror | 493 / 493 of 493 | 493 / 358 |
+| new: a tip between two arcs bulging in: full / mirror | 375 / 375 of 375 | 313 / 313 |
+| the same tip: wedge / past a half turn | 346 / 346 of 375 | 256 / 256 |
+
+- The 29 wedges left all refuse with `TogetherAxialEdge`, the hyperbola row that is on the tracker.
+- The dimple mirrored at 1e-6 and 1.37e-12: 362 of 362, from 279.
+- The unit crescent that was `Unplaced` in one order (t = 0.5, 0.6, 0.7) answers the same bits in both.
+
+**m1, the bodies lost at 1.37e-12: mended** (DEMONSTRATED, sure). All 72 and all 77 lost prisms build: 2711 and 2756
+of 3116, main's own counts, none lost to main. On new seeds, joints creased by 1e-6 to 1e-4:
+
+| | new head | old head | main | lost to main |
+|---|---|---|---|---|
+| prisms, 1 m, two seeds | 2135, 2044 | 2099, 1997 | 2135, 2043 | 0 |
+| prisms, 20 mm | 2007 | 2007 | 2007 | 0 |
+| wedges | 374 | 353 | 374 | 0 |
+
+**m2, the tie: mended** (DEMONSTRATED, sure). Circle, line and third surface answer (0.95, 0.31225) in each order that
+I ran. Without the third it is still the tie, by the new unit row.
+
+**Old surviving mutants.** The bare sine is now killed by `a_crossing_is_told_from_a_touch_by_its_length`, and the tie
+by `a_third_surface_says_which_crossing_a_touch_becomes`. `alike` has gone. `cap_pair_corner` now accepts `Carried`
+itself (N3).
+
+**Deviations and style.** The torax bound is one ulp of the sphere's radius and stated in the body. The stale rows,
+the F107 text, the hyperbola row and the comments that I named are corrected.
+
+## 2. The lemma holds, for radii that stay positive
+- **Positive radii at both ends** (DEMONSTRATED, sure): |r1 - r2| < D < r1 + r2 is three linear conditions, so the
+  region is convex. In 60 digits, all 85,559 pairs of lines and circles that cross at both ends cross at each
+  sixteenth between. Moves of opposite sign and one held are among them.
+- **A line against a circle:** |h| < r is convex too. Same run.
+- **A radius that turns its sign:** the lemma fails if the radius is then read as its size. Only 681 of 11,546 such
+  pairs cross all the way. It does not reach `meet`: `offset_surface` (offset_axial.rs:743) refuses a radius at or
+  below zero before `solve_corner` (867) runs (BY-INSPECTION, likely). See N2.
+- **A corner on the axis:** `cap_pair_corner` hands `meet` the line rho = rho_L and the old pole. In my port, 191,134
+  solves of a ball's pole or a cone's apex, in both orders: none wrong or missing, and none of 4,433 that part was
+  accepted. Two caps on an axis pole I did not build as bodies.
+- **The port of the new `meet` against 60 digits**, 368,036 answers from three seeds: none in the wrong sense. The
+  error times the sine is at most 4.4e-16 of the size on the two seeds that count the corner's own distance in the
+  size. Swapping the names, mirroring, or moving the old corner by a rounding changes no bit. The few disagreements
+  about whether a pair crosses (sine under 3e-5, no band in the port) are roundings of radii of 1e-4 to 1e-2.
+
+## 3. Bodies lost or wrong
+Lost by the new head against the old one, by family and new seeds:
+
+- *1e-9:* random, tips, spikes, bites, dimples, creases, large radii (to some 1000 times the chord), 20 mm, in the
+  full, mirror, wedge, reflex and moved modes; and `offset_charts_together` with unlike moves of both signs and some
+  walls held (2,524 bodies: 2,319 built, 2,311 on the old head). **None lost.** The unlike moves won 8.
+- *1e-6:* smooth joints, large radii, creases, dimples, unlike moves. **None lost**, to main either where I ran it.
+- *1.37e-12:* the same. Smooth-joint wedges and reflex wedges: 126 won and 2 lost of 3,983. Those 2 are N1.
+- **Wrong:** none in any of these. Two volumes in a trial run of prisms with arcs of huge radius differ by 1.6e-10 and
+  4.6e-10, which I put down to my reference integral and did not trace.
+
+## 4. The two ends of a rim
+**Yes, the same bits** (DEMONSTRATED, sure for prisms). Over 2,500 crease prisms at 1e-9, 7,178 cavity rims agree and
+none differ, where 432 differed on the old head. At 1.37e-12, 6,548 agree and 52 differ. All 52 are in prisms with two
+arcs, whose cylinders share no axis, so they do not come through this door.
+
+## 5. New notes
+- **N1, NOTE, DEMONSTRATED, sure of the counts, unsure of the cause.** At 1.37e-12 a wedge with a steep cone (leaning
+  1e-4 to 0.1) can still be lost. Of 2,989 such drawings, main builds 21 that the new head refuses, and the new head
+  17 that main refuses; against the old head 24 and 14. Nearly all of the losses read `ConicArcRead::WindowOn`, for
+  example 2.05e-12 against a band of 1.37e-12, and one or two `EnvelopeRead::MapResidual`. That is the cap's
+  hyperbola, whose apex can be a kilometre off, and not this PR's reading. It is not only chance on the two
+  smooth-joint bodies: with the wall moved an ulp at a time they build at 27 and 29 of 40 walls, where the old head
+  builds 40 and 39. At 1e-9 none are lost. The body's "nothing that main built there is refused here" is about another
+  review's families; do not widen it.
+- **N2, NOTE, `meet`'s doc, sure.** The lemma's condition is not written: both moved radii are positive.
+  `Crossing::clear` divides by the product of the two ratios, so one negative radius reads as no crossing, but two
+  read as a crossing (BY-INSPECTION). One sentence, naming `offset_surface` as the guard, would do.
+- **N3, NOTE, surviving mutants, sure.** Five changes redden neither the unit rows nor the 20 body rows I ran:
+  - `cap_pair_corner` refusing `Carried`. This is new behaviour since the old head with no row, and the body does not
+    mention it. It looks right, since `solve_pairs` and the azimuth do the same.
+  - `crossing_of` for two lines without `agree`. It only guards the conditioning of two normals that all but oppose.
+  - `gap` with the old difference of curvatures instead of the moved one.
+  - `facing` without `scale`.
+  - `spread` without its `4 P S^2` term, which is the distance between the centres for a pair at a wide angle.
+- **N4, NOTE, `a_dimple_and_a_trough_shell_under_a_thick_wall`, likely.** By the row's own numbers only the share 0.6
+  parts on the way (it needs more than 0.50). The trough asserts that it parts and the dimple does not, so a changed
+  fixture could stop testing M1 unseen.
+- **Structure of the rewrite:** better than before. The two slides, the running least sine and `PairOrder` are gone.
+  `Crossing` decides, `crossing_of` places, `stated` puts the corner on its lines. I found no leftover of the old
+  path.
+
+## What I ran, and did not
+- *Ran:* the bodies above on the new head, the old head and, where named, main at 1e0d0553f (not today's main); the
+  ports; 21 mutants against 11 unit rows copied into a binary and 20 body rows (`shell_smooth_joints`,
+  `a_joint_typed_a_hair_off_tangent_builds`), at 1e-9. All rows are green without a mutant. CI on the head is green,
+  by its check runs.
+- *Did not run:* opened shells, STEP read back, `Interval`, `topo`'s own test binary, `torax_axial` and
+  `shell_curved_mouth` (read only), and the merge of main. My probe skips outlines whose true cavity crosses itself,
+  so I say nothing on the body's three self-crossing bodies, one of which refuses only as its mirror image.
+- *Limits:* of my large-radius bodies only some 5% build on any tree, and many of the rest refuse as spindles. Wedges
+  are checked by volume, not by each corner.
+- *Files:* probes, outputs and `mutants2.diff` are in `review-12174/`.
+- *Time:* 2026-12-29, 17:32 to 18:55 UTC, much of it building.
+- *Tokens* (my transcript, each message id once, shortly before the end): input 70, output 50,095, cache write
+  1,122,865, cache read 5,369,173.

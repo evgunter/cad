@@ -1,0 +1,25 @@
+smw_41 pn: 850/1013 po2: 818/1013 pm: 108/1013
+   against po2: lost 0 won 32 []
+       won from [('Escalated "" "OffsetAxialRead::EdgeAgreement\\" } } }"', 27), ('TogetherEdgeDisagreement "" ""', 5)]
+   against pm: lost 0 won 742 []
+       won from [('TogetherAxialCorner "\\"no pair of the surfaces here meets transversally enough t', 742)]
+   refusals [('Face { face: FaceKey(4v1), error: Offset { face: FaceKey(4v1), error: SpindleSheet } } "" ""', 43), ('Face { face: FaceKey(5v1), error: Offset { face: FaceKey(5v1), error: SpindleSheet } } "" ""', 39), ('Face { face: FaceKey(3v1), error: Offset { face: FaceKey(3v1), error: SpindleSheet } } "" ""', 38), ('Face { face: FaceKey(6v1), error: Offset { face: FaceKey(6v1), error: SpindleSheet } } "" ""', 19)]
+smr_41 pn: 612/734 po2: 596/734 pm: 74/734
+   against po2: lost 1 won 17 [(106, 'Escalated "" ""')]
+       won from [('Escalated "" "OffsetAxialRead::EdgeAgreement\\" } } }"', 15), ('TogetherEdgeDisagreement "" ""', 2)]
+   against pm: lost 0 won 538 []
+       won from [('TogetherAxialCorner "\\"no pair of the surfaces here meets transversally enough t', 538)]
+   refusals [('Face { face: FaceKey(5v1), error: Offset { face: FaceKey(5v1), error: SpindleSheet } } "" ""', 31), ('Face { face: FaceKey(3v1), error: Offset { face: FaceKey(3v1), error: SpindleSheet } } "" ""', 28), ('Face { face: FaceKey(4v1), error: Offset { face: FaceKey(4v1), error: SpindleSheet } } "" ""', 27), ('Face { face: FaceKey(6v1), error: Offset { face: FaceKey(6v1), error: SpindleSheet } } "" ""', 14)]
+smw_42 pn: 863/1004 po2: 829/1004 pm: 103/1004
+   against po2: lost 0 won 34 []
+       won from [('Escalated "" "OffsetAxialRead::EdgeAgreement\\" } } }"', 31), ('TogetherEdgeDisagreement "" ""', 3)]
+   against pm: lost 0 won 760 []
+       won from [('TogetherAxialCorner "\\"no pair of the surfaces here meets transversally enough t', 760)]
+   refusals [('Face { face: FaceKey(4v1), error: Offset { face: FaceKey(4v1), error: SpindleSheet } } "" ""', 47), ('Face { face: FaceKey(5v1), error: Offset { face: FaceKey(5v1), error: SpindleSheet } } "" ""', 32), ('Face { face: FaceKey(3v1), error: Offset { face: FaceKey(3v1), error: SpindleSheet } } "" ""', 26), ('Face { face: FaceKey(6v1), error: Offset { face: FaceKey(6v1), error: SpindleSheet } } "" ""', 15)]
+smr_42 pn: 626/728 po2: 604/728 pm: 76/728
+   against po2: lost 0 won 22 []
+       won from [('Escalated "" "OffsetAxialRead::EdgeAgreement\\" } } }"', 18), ('TogetherEdgeDisagreement "" ""', 4)]
+   against pm: lost 0 won 550 []
+       won from [('TogetherAxialCorner "\\"no pair of the surfaces here meets transversally enough t', 550)]
+   refusals [('Face { face: FaceKey(4v1), error: Offset { face: FaceKey(4v1), error: SpindleSheet } } "" ""', 34), ('Face { face: FaceKey(5v1), error: Offset { face: FaceKey(5v1), error: SpindleSheet } } "" ""', 24), ('Face { face: FaceKey(3v1), error: Offset { face: FaceKey(3v1), error: SpindleSheet } } "" ""', 18), ('Face { face: FaceKey(6v1), error: Offset { face: FaceKey(6v1), error: SpindleSheet } } "" ""', 11)]
+ALLDONE

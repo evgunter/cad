@@ -1,0 +1,105 @@
+unl_31 pn: 748/863 po2: 748/863
+   against po2: lost 0 won 0 []
+   refusals [('NOFACE Spindle { frame: Frame { origin: Point3 { x: 0.0, y: -2.364372201682257, z: 0.0 }, axis: Vec3 { x: 0.0, y: 1.0, z: 0.0 }, u', 1), ('NOFACE Spindle { frame: Frame { origin: Point3 { x: 0.0, y: 0.8259591675038683, z: 0.0 }, axis: Vec3 { x: 0.0, y: 1.0, z: 0.0 }, u', 1), ('NOFACE Spindle { frame: Frame { origin: Point3 { x: 0.0, y: 4.070025022131074, z: 0.0 }, axis: Vec3 { x: 0.0, y: 1.0, z: 0.0 }, u_', 1), ('NOFACE Spindle { frame: Frame { origin: Point3 { x: 0.0, y: -1.1816748119688214, z: 0.0 }, axis: Vec3 { x: 0.0, y: 1.0, z: 0.0 }, ', 1)]
+spun_31 pn: 102/102 po2: 100/102
+   against po2: lost 0 won 2 []
+       won from [('TogetherAxialCorner "no two of the surfaces here cross clearly beside this corne', 2)]
+   refusals []
+tipun_31 pn: 280/280 po2: 279/280
+   against po2: lost 0 won 1 []
+       won from [('TogetherAxialCorner "no two of the surfaces here cross clearly beside this corne', 1)]
+   refusals []
+unl_32 pn: 753/843 po2: 753/843
+   against po2: lost 0 won 0 []
+   refusals [('NOFACE Spindle { frame: Frame { origin: Point3 { x: 0.0, y: 0.7862493451244049, z: 0.0 }, axis: Vec3 { x: 0.0, y: 1.0, z: 0.0 }, u', 1), ('NOFACE Spindle { frame: Frame { origin: Point3 { x: 0.0, y: 3.080003492545675, z: 0.0 }, axis: Vec3 { x: 0.0, y: 1.0, z: 0.0 }, u_', 1), ('NOFACE Spindle { frame: Frame { origin: Point3 { x: 0.0, y: 2.81119682089017, z: 0.0 }, axis: Vec3 { x: 0.0, y: 1.0, z: 0.0 }, u_r', 1), ('NOFACE Spindle { frame: Frame { origin: Point3 { x: 0.0, y: 0.9007131245112496, z: 0.0 }, axis: Vec3 { x: 0.0, y: 1.0, z: 0.0 }, u', 1)]
+spun_32 pn: 109/109 po2: 104/109
+   against po2: lost 0 won 5 []
+       won from [('TogetherAxialCorner "no two of the surfaces here cross clearly beside this corne', 5)]
+   refusals []
+tipun_32 pn: 327/327 po2: 327/327
+   against po2: lost 0 won 0 []
+   refusals []
+spike_full pn: 375/375 po2: 313/375
+   against po2: lost 0 won 62 []
+       won from [('TogetherAxialCorner "\\"no two of the surfaces here cross clearly beside this cor', 62)]
+   refusals []
+spike_mirror pn: 375/375 po2: 313/375
+   against po2: lost 0 won 62 []
+       won from [('TogetherAxialCorner "\\"no two of the surfaces here cross clearly beside this cor', 62)]
+   refusals []
+spike_wedge pn: 346/375 po2: 256/375
+   against po2: lost 0 won 90 []
+       won from [('TogetherAxialCorner "\\"no two of the surfaces here cross clearly beside this cor', 90)]
+   refusals [('TogetherAxialEdge "\\"an edge between a cone wall and an axis-parallel cap whose moved corn" ""', 29)]
+spike_reflex pn: 346/375 po2: 256/375
+   against po2: lost 0 won 90 []
+       won from [('TogetherAxialCorner "\\"no two of the surfaces here cross clearly beside this cor', 90)]
+   refusals [('TogetherAxialEdge "\\"an edge between a cone wall and an axis-parallel cap whose moved corn" ""', 29)]
+random_full pn: 602/696 po2: 602/696
+   against po2: lost 0 won 0 []
+   refusals [('Face { face: FaceKey(3v1), error: Offset { face: FaceKey(3v1), error: SpindleSheet } } "" ""', 27), ('Face { face: FaceKey(4v1), error: Offset { face: FaceKey(4v1), error: SpindleSheet } } "" ""', 25), ('Face { face: FaceKey(5v1), error: Offset { face: FaceKey(5v1), error: SpindleSheet } } "" ""', 16), ('Face { face: FaceKey(6v1), error: Offset { face: FaceKey(6v1), error: SpindleSheet } } "" ""', 15)]
+random_mirror pn: 602/696 po2: 602/696
+   against po2: lost 0 won 0 []
+   refusals [('Face { face: FaceKey(3v1), error: Offset { face: FaceKey(3v1), error: SpindleSheet } } "" ""', 27), ('Face { face: FaceKey(4v1), error: Offset { face: FaceKey(4v1), error: SpindleSheet } } "" ""', 25), ('Face { face: FaceKey(5v1), error: Offset { face: FaceKey(5v1), error: SpindleSheet } } "" ""', 16), ('Face { face: FaceKey(6v1), error: Offset { face: FaceKey(6v1), error: SpindleSheet } } "" ""', 15)]
+random_wedge pn: 587/696 po2: 587/696
+   against po2: lost 0 won 0 []
+   refusals [('Face { face: FaceKey(3v1), error: Offset { face: FaceKey(3v1), error: SpindleSheet } } "" ""', 27), ('Face { face: FaceKey(4v1), error: Offset { face: FaceKey(4v1), error: SpindleSheet } } "" ""', 25), ('Face { face: FaceKey(5v1), error: Offset { face: FaceKey(5v1), error: SpindleSheet } } "" ""', 16), ('Face { face: FaceKey(6v1), error: Offset { face: FaceKey(6v1), error: SpindleSheet } } "" ""', 15)]
+random_reflex pn: 585/696 po2: 585/696
+   against po2: lost 0 won 0 []
+   refusals [('Face { face: FaceKey(3v1), error: Offset { face: FaceKey(3v1), error: SpindleSheet } } "" ""', 27), ('Face { face: FaceKey(4v1), error: Offset { face: FaceKey(4v1), error: SpindleSheet } } "" ""', 25), ('Face { face: FaceKey(5v1), error: Offset { face: FaceKey(5v1), error: SpindleSheet } } "" ""', 16), ('Face { face: FaceKey(6v1), error: Offset { face: FaceKey(6v1), error: SpindleSheet } } "" ""', 15)]
+random_moved pn: 602/696 po2: 602/696
+   against po2: lost 0 won 0 []
+   refusals [('Face { face: FaceKey(3v1), error: Offset { face: FaceKey(3v1), error: SpindleSheet } } "" ""', 27), ('Face { face: FaceKey(4v1), error: Offset { face: FaceKey(4v1), error: SpindleSheet } } "" ""', 25), ('Face { face: FaceKey(5v1), error: Offset { face: FaceKey(5v1), error: SpindleSheet } } "" ""', 16), ('Face { face: FaceKey(6v1), error: Offset { face: FaceKey(6v1), error: SpindleSheet } } "" ""', 15)]
+tip_full pn: 127/127 po2: 127/127
+   against po2: lost 0 won 0 []
+   refusals []
+tip_mirror pn: 127/127 po2: 127/127
+   against po2: lost 0 won 0 []
+   refusals []
+tip_wedge pn: 127/127 po2: 127/127
+   against po2: lost 0 won 0 []
+   refusals []
+tip_wmirror pn: 127/127 po2: 127/127
+   against po2: lost 0 won 0 []
+   refusals []
+tipflip_mirror pn: 134/134 po2: 134/134
+   against po2: lost 0 won 0 []
+   refusals []
+tipflip_wedge pn: 134/134 po2: 134/134
+   against po2: lost 0 won 0 []
+   refusals []
+random02_mirror pn: 529/529 po2: 529/529
+   against po2: lost 0 won 0 []
+   refusals []
+smooth_prism_1e-6 pn: 246/386 po2: 246/386
+   against po2: lost 0 won 0 []
+   refusals [('Escalated "" ""', 41), ('Face { face: FaceKey(5v1), error: EdgeSection { edge: EdgeKey(8v1), kind: Cylinder, other_kind: Cylinder, verdict: Tangent } } "" ', 15), ('Face { face: FaceKey(6v1), error: EdgeSection { edge: EdgeKey(10v1), kind: Cylinder, other_kind: Cylinder, verdict: Tangent } } ""', 10), ('Face { face: FaceKey(4v1), error: EdgeSection { edge: EdgeKey(6v1), kind: Cylinder, other_kind: Cylinder, verdict: Tangent } } "" ', 9)]
+smooth_wedge_1e-6 pn: 339/386 po2: 339/386
+   against po2: lost 0 won 0 []
+   refusals [('Face { face: FaceKey(4v1), error: Offset { face: FaceKey(4v1), error: SpindleSheet } } "" ""', 15), ('Face { face: FaceKey(3v1), error: Offset { face: FaceKey(3v1), error: SpindleSheet } } "" ""', 10), ('Face { face: FaceKey(6v1), error: Offset { face: FaceKey(6v1), error: SpindleSheet } } "" ""', 8), ('Face { face: FaceKey(5v1), error: Offset { face: FaceKey(5v1), error: SpindleSheet } } "" ""', 7)]
+smooth_mirror_1e-6 pn: 343/386 po2: 343/386
+   against po2: lost 0 won 0 []
+   refusals [('Face { face: FaceKey(4v1), error: Offset { face: FaceKey(4v1), error: SpindleSheet } } "" ""', 15), ('Face { face: FaceKey(3v1), error: Offset { face: FaceKey(3v1), error: SpindleSheet } } "" ""', 10), ('Face { face: FaceKey(6v1), error: Offset { face: FaceKey(6v1), error: SpindleSheet } } "" ""', 8), ('Face { face: FaceKey(5v1), error: Offset { face: FaceKey(5v1), error: SpindleSheet } } "" ""', 7)]
+huge_1e-6 pn: 33/668 po2: 33/668
+   against po2: lost 0 won 0 []
+   refusals [('Face { face: FaceKey(3v1), error: Offset { face: FaceKey(3v1), error: SpindleSheet } } "" ""', 366), ('Face { face: FaceKey(4v1), error: Offset { face: FaceKey(4v1), error: SpindleSheet } } "" ""', 163), ('Face { face: FaceKey(5v1), error: Offset { face: FaceKey(5v1), error: SpindleSheet } } "" ""', 74), ('Face { face: FaceKey(6v1), error: Offset { face: FaceKey(6v1), error: SpindleSheet } } "" ""', 27)]
+hugew_1e-6 pn: 33/668 po2: 33/668
+   against po2: lost 0 won 0 []
+   refusals [('Face { face: FaceKey(3v1), error: Offset { face: FaceKey(3v1), error: SpindleSheet } } "" ""', 348), ('Face { face: FaceKey(4v1), error: Offset { face: FaceKey(4v1), error: SpindleSheet } } "" ""', 156), ('Face { face: FaceKey(5v1), error: Offset { face: FaceKey(5v1), error: SpindleSheet } } "" ""', 71), ('NOBUILD', 28)]
+smooth_prism_1.37e-12 pn: 302/504 po2: 302/504
+   against po2: lost 0 won 0 []
+   refusals [('Escalated "" ""', 78), ('Face { face: FaceKey(4v1), error: EdgeSection { edge: EdgeKey(8v1), kind: Cylinder, other_kind: Cylinder, verdict: Tangent } } "" ', 11), ('Face { face: FaceKey(6v1), error: EdgeSection { edge: EdgeKey(10v1), kind: Cylinder, other_kind: Cylinder, verdict: Tangent } } ""', 10), ('Face { face: FaceKey(3v1), error: EdgeSection { edge: EdgeKey(5v1), kind: Cylinder, other_kind: Cylinder, verdict: Tangent } } "" ', 7)]
+smooth_wedge_1.37e-12 pn: 435/504 po2: 415/504
+   against po2: lost 1 won 21 [(165, 'Escalated "" ""')]
+       won from [('Escalated "" "OffsetAxialRead::EdgeAgreement\\" } } }"', 18), ('TogetherEdgeDisagreement "" ""', 3)]
+   refusals [('Face { face: FaceKey(4v1), error: Offset { face: FaceKey(4v1), error: SpindleSheet } } "" ""', 23), ('Face { face: FaceKey(5v1), error: Offset { face: FaceKey(5v1), error: SpindleSheet } } "" ""', 12), ('Face { face: FaceKey(6v1), error: Offset { face: FaceKey(6v1), error: SpindleSheet } } "" ""', 12), ('Face { face: FaceKey(3v1), error: Offset { face: FaceKey(3v1), error: SpindleSheet } } "" ""', 11)]
+smooth_mirror_1.37e-12 pn: 439/504 po2: 439/504
+   against po2: lost 0 won 0 []
+   refusals [('Face { face: FaceKey(4v1), error: Offset { face: FaceKey(4v1), error: SpindleSheet } } "" ""', 23), ('Face { face: FaceKey(5v1), error: Offset { face: FaceKey(5v1), error: SpindleSheet } } "" ""', 12), ('Face { face: FaceKey(6v1), error: Offset { face: FaceKey(6v1), error: SpindleSheet } } "" ""', 12), ('Face { face: FaceKey(3v1), error: Offset { face: FaceKey(3v1), error: SpindleSheet } } "" ""', 11)]
+huge_1.37e-12 pn: 32/618 po2: 32/618
+   against po2: lost 0 won 0 []
+   refusals [('Face { face: FaceKey(3v1), error: Offset { face: FaceKey(3v1), error: SpindleSheet } } "" ""', 263), ('NOBUILD', 120), ('Face { face: FaceKey(4v1), error: Offset { face: FaceKey(4v1), error: SpindleSheet } } "" ""', 120), ('Face { face: FaceKey(5v1), error: Offset { face: FaceKey(5v1), error: SpindleSheet } } "" ""', 56)]
+hugew_1.37e-12 pn: 32/618 po2: 32/618
+   against po2: lost 0 won 0 []
+   refusals [('Face { face: FaceKey(3v1), error: Offset { face: FaceKey(3v1), error: SpindleSheet } } "" ""', 230), ('NOBUILD', 172), ('Face { face: FaceKey(4v1), error: Offset { face: FaceKey(4v1), error: SpindleSheet } } "" ""', 107), ('Face { face: FaceKey(5v1), error: Offset { face: FaceKey(5v1), error: SpindleSheet } } "" ""', 51)]
+ALLDONE
