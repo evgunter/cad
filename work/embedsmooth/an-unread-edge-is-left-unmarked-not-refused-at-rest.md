@@ -59,6 +59,14 @@ The refusal itself is kept as a patch,
 - **Where it matters:** analytic pairs on a closed-form carrier have no other whole-span proof. The other lanes each run a tube or an exact row reading.
 - **Not known yet:** whether a public door can mint this edge, and which selector the witness carries (a structural one owes no transversality margin). The lane is asked both.
 
+**Check 4 refuses it now** (PR 12084, `edge_at_rest` in
+`crates/topo/src/edge_wedge.rs`). An edge between two analytic faces that the
+stations read and the whole edge does not is asked whether its faces part, and
+refuses where they do not; this row's refusal is left for an edge beside a
+spline face. On the witness at γ = 1e-10 the whole edge is undecided and the
+faces are not read to part (`a_slivers_tip_parts_by_what_is_past_it`,
+`crates/geom-brep/src/edge_wedge.rs`). Certification still answers `Ok`.
+
 ## 2026-12-26: a plain wrapped loft is a witness
 
 Found by the review of PR 11357, which lets a selection ask which way an

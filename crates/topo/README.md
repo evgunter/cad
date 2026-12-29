@@ -736,6 +736,9 @@ promises. Here is how each is checked.
     the edge, each face gets past the band from the other's surface
     somewhere. That is a sliver's tip, which is thin across its edge and
     thick farther in.
+    *Not yet* that both faces are there at one place, so two that are
+    wide only where the other is not are read as thick
+    (`work/restfront/a-crease-beside-a-strip-passes-when-its-face-is-wide-past-the-edges-end.md`).
 - **Whether the edge is a crease or a tangency is asked only by a reader
   that needs it**, such as a fillet. It is a crease where no move within
   the band could take the edge off either face, or turn their surfaces
