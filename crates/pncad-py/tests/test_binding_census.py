@@ -3309,6 +3309,9 @@ NOT_BOUND = {
     # name from parts: a run wall's name is the opaque text `select`
     # answers, and the one-piece run is what `band(node, piece)` spells.
     "PieceRun": SHAPE,
+    # The mark an instance puts on a part's name, which only builds a name
+    # from parts: Python asks `select` with an `OfPart` pattern instead.
+    "PlacedPart": SHAPE,
     # What one section gives a loft wall: a part of `RoleSeg::LoftWall`.
     "LoftRim": SHAPE,
     # What a wrapped loft's strut faces as, and where a part between two
