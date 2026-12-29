@@ -333,7 +333,7 @@ pub use crate::contain::{
 // them back here under their bare names.
 use crate::contain::{CurvedPlacement, one_vertex_at};
 pub use descent::{FaceDescent, FaceSource, PartedRegions};
-pub use discard::{DiscardRow, LostRegion, LostRegions, LostStretch};
+pub use discard::{DiscardRow, LostRegion, LostRegions, LostStretch, ToolFold, ToolStep};
 pub use fate::{SubstitutedFace, UncutFace};
 pub use holdings::{Held, HeldRefusal, Holdings};
 pub use join::CompletedPolygonPair;
@@ -4533,6 +4533,11 @@ pub enum NodeWhy {
     /// whose two lines all but coincide, as at a cone's apex on a curved
     /// face near the tilt where the face's tangent plane leaves the cone.
     SeamRaysUnparted,
+    /// No crossing of two curves, but the point where one crosses a seam
+    /// of a closed wall's chart, inside a face of each operand: the arcs
+    /// on its two sides are not joined there
+    /// ([`geom_brep::SectionJoint`]).
+    SeamUnjoined(geom_brep::Unjoined),
 }
 
 thread_local! {
@@ -6516,17 +6521,16 @@ pub enum BooleanError {
         other: FaceKey,
     },
     /// A chart cut's piece parts a sphere face bounded by section circles
-    /// alone, and neither part has the chart's pole beyond one of its
-    /// circles, so which part keeps the face's outline is not decided
-    /// (`slit::close_cuts`, `slit::part_cut`): a circle through the
-    /// chart's poles leaves none to read
-    /// (`work/lathe/a-section-circle-through-both-chart-poles-leaves-a-cut-face-with-no-pole-to-read.md`).
-    /// A crossings-path cut-in answering it leaves the op uncut, and the
-    /// interior-loop guard's refusal stands (`ops::interior_cuts`); the
-    /// no-crossings path's cut-ins hold the pole by construction. A
+    /// alone, neither part has the chart's pole beyond one of its circles, and
+    /// neither or both have a vertex at a pole, so which part keeps the face's
+    /// outline is not decided (`slit::close_cuts`, `slit::part_cut`): a circle
+    /// through the chart's poles that no vertex marks leaves none to read.
+    /// Or a cut's piece bounds a hole of both the faces it parts, so neither
+    /// outline is known to be that of the face they make.
+    /// The no-crossings path's cut-ins hold the pole by construction. A
     /// construction gap, with no lever.
     ///
-    /// A limit: the closing's outline read off the pole alone.
+    /// A limit: the closing's outline read off the poles alone.
     CutOutlineUndecided {
         /// The cut face, in the result's keys.
         face: FaceKey,
@@ -7924,6 +7928,22 @@ impl BooleanError {
                         "move or turn the parts so that no edge of either part runs along \
                          the other's wall from a crossing point",
                     ),
+                    NodeWhy::SeamUnjoined(why) => {
+                        let what = match why {
+                            geom_brep::Unjoined::Partner => {
+                                "beside another curve, or beside no end of its own"
+                            }
+                            geom_brep::Unjoined::Bend => "at a bend",
+                            geom_brep::Unjoined::Along => "all but along it",
+                        };
+                        return write!(
+                            f,
+                            "two faces meet along a curve that crosses the line a curved face \
+                             closes on {what}, and the Boolean cannot yet carry the curve across \
+                             it. Recourse: move or turn the parts so that the curve crosses that \
+                             line at a clear angle, away from any other"
+                        );
+                    }
                     NodeWhy::SeamRaysUnparted => {
                         return write!(
                             f,
@@ -8686,9 +8706,8 @@ impl BooleanError {
             ),
             Self::CutOutlineUndecided { face } => write!(
                 f,
-                "a cut the Boolean made across sphere face {face} parts a face bounded by \
-                 section circles alone, and neither part is read with the face's chart pole \
-                 beyond it, so which part keeps the face's outline is not decided. {}",
+                "a cut the Boolean made across sphere face {face} closes into a face with two \
+                 boundaries, and nothing the Boolean reads says which of them is its outside. {}",
                 geom_core::NOT_YET_ENDING
             ),
             Self::SlitFaceClosesMidSlit { face, edge } => write!(
@@ -9577,6 +9596,23 @@ pub(in crate::boolean) fn boolean_reduce_declared_strategy<
             };
             edge_classes.extend(piece_classes(body, operand, vertex, &classes, &mints)?);
         }
+    }
+
+    // The points where a section crosses a closed wall's seam inside a
+    // face of each operand, each minted in both (`node::mint_joints`).
+    let joint_pairs =
+        glue::overlapping_pairs(node::JOINT_PAIRS, a_indexed, b_indexed, node::holds_joints);
+    for minted in node::mint_joints(
+        &declared.sections,
+        (&mut a, &mut b),
+        (a_indexed, b_indexed),
+        &joint_pairs,
+        band,
+        tol,
+    )? {
+        null_edges.extend(minted.edges)?;
+        null_pairs.extend(minted.pairs);
+        pierce_rings.extend(minted.ring);
     }
 
     // Vertex-vertex classification, every pair read before the first

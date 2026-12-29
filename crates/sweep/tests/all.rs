@@ -261,6 +261,8 @@ mod a_lofts_turns_against_its_slices;
 mod a_lofts_wall_clipped_or_cut_twice_has_a_volume;
 #[path = "a_lofts_wall_that_comes_back_on_itself.rs"]
 mod a_lofts_wall_that_comes_back_on_itself;
+#[path = "a_lofts_wall_that_comes_to_a_point.rs"]
+mod a_lofts_wall_that_comes_to_a_point;
 #[path = "a_long_bound_beside_a_short_arm.rs"]
 mod a_long_bound_beside_a_short_arm;
 #[path = "a_long_cylinder_grazed_about_its_seam_ends_on_the_joins_invariant.rs"]
@@ -2095,6 +2097,8 @@ mod separation_reads_turned_directions;
 mod shell_drafted_cup;
 #[path = "shell_measured_common.rs"]
 mod shell_measured_common;
+#[path = "shell_openings_beside_risen_walls.rs"]
+mod shell_openings_beside_risen_walls;
 #[path = "shell_part_rounded_prism.rs"]
 mod shell_part_rounded_prism;
 #[path = "shell_rounded_box.rs"]
