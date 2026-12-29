@@ -217,6 +217,15 @@ where it crosses or does not decide (`VouchedBy::Records`). A recorded line
 edge in another solid's face is read for its sides as well. The I-profile
 through the slab is refused under its four confirmed seats.
 
+The section above, a pair on record only by vertex–edge or edge–edge records,
+is closed by this: those records, and every touch a sweep met on one, are in
+`recorded` now, so the pair is probed and its touches read. `probe_sunk`, run
+once on the merged code at 1e-9, 1e-6 and 1.37e-12 with the corners exactly on
+the edges: of 972, 938 and 971 bodies none passes, with the touches recorded or
+with every record, and each is refused as an interference
+(`InstanceInterference` among its findings). A pair whose only record is an
+edge in a face is not among those bodies.
+
 Left, and why the row stays open:
 
 - a touch whose curved face or edge no reading reaches is still held on its

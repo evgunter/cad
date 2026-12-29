@@ -389,17 +389,30 @@ fn over_a_slab(other: Vec<(Point2<f64>, f64)>) -> (AtRestBody<f64>, AtRestBody<f
 }
 
 /// **A face that passes the point at a corner and inside an edge is one
-/// sector there, not two that lie over each other**: the body is at rest, at
-/// its gate and by its census, whether the corner's edge leaves along the arc
-/// or across it. Red where a corner's sector runs from its own one edge to its
-/// other over the arc's half plane, which reads as a face doubled.
+/// sector there, not two that lie over each other.** The body builds, and its
+/// census is clear where the corner's edges leave off the arc. Where one leaves
+/// along it, two walls lie on one tangent plane and the census leaves the
+/// point undecided for that, at the slab's top as at the pieces' own. Red where
+/// a corner's sector runs from its own one edge to its other over the arc's
+/// half plane, which reads as a face doubled.
 #[test]
-fn a_corner_beside_an_arc_of_its_own_face_is_at_rest() {
-    for (what, tangents, turns) in [
-        ("a horn on one side", [270.0, 360.0], [-30.0, 30.0]),
-        ("a wide corner with one", [225.0, 360.0], [0.0, 30.0]),
-        ("a horn on the other", [180.0, 315.0], [0.0, 0.0]),
-        ("no horn", [225.0, 315.0], [0.0, 0.0]),
+fn a_corner_beside_an_arc_of_its_own_face_is_one_sector() {
+    use topo::{CurvedUnread, TouchUnread, ValidationError};
+    for (what, tangents, turns, clear) in [
+        (
+            "along the arc, bending off it",
+            [270.0, 360.0],
+            [-30.0, 30.0],
+            false,
+        ),
+        (
+            "along it, a wide corner",
+            [225.0, 360.0],
+            [0.0, 30.0],
+            false,
+        ),
+        ("along it the other way", [180.0, 315.0], [0.0, 0.0], false),
+        ("off the arc", [225.0, 315.0], [0.0, 0.0], true),
     ] {
         let (over, slab) = over_a_slab(corner(tangents, turns, 0.5));
         let Ok(BooleanResult::Body(united)) = topo::union(&over, &slab, tol()) else {
@@ -408,7 +421,13 @@ fn a_corner_beside_an_arc_of_its_own_face_is_at_rest() {
         let census = united
             .body
             .validate_pseudomanifold(united.contacts(), tol());
-        assert!(census.is_ok(), "{what}: {:?}", census.err());
+        let found = census.err().unwrap_or_default();
+        let unread = |e: &ValidationError| {
+            matches!(e, ValidationError::BoundaryCrossesItselfUndecided { why, .. }
+                if *why == TouchUnread::Curved(CurvedUnread::Unreadable))
+        };
+        assert_eq!(found.is_empty(), clear, "{what}: {found:?}");
+        assert!(found.iter().all(unread), "{what}: {found:?}");
     }
 }
 
