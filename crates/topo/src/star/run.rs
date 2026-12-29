@@ -131,6 +131,51 @@ pub(super) fn face_run<T: Decide>(
     geom_brep::LeverBounds::first_exit(least?, met, farthest)
 }
 
+/// **How far a plane face runs from the point of `vertex` along any direction
+/// that it holds there**, bounded: no less than to the nearest edge that has no
+/// end at the point, and no more than to the face's farthest point. It is what
+/// is known of a corner's divider that lies where another pass at a vertex of
+/// `tied` has ended the face, or along the tangent of a bent edge that leaves the
+/// point: a side that reads alike at both is the face's, and one that does not is
+/// refused. `None` for a face that is no plane, and where such an edge does not
+/// read or lies within the band.
+///
+/// *Not yet*: a bent edge that leaves the point crosses the directions near its
+/// own tangent sooner, and is not in the bound from below
+/// (`work/attempts/a-bent-edge-ends-a-face-sooner-than-its-bounded-run-says.md`).
+pub(super) fn bounded_run<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    face: FaceKey,
+    (vertex, tied): (VertexKey, &[VertexKey]),
+    band: Band,
+) -> Option<geom_brep::LeverBounds<T>> {
+    let Surface::Plane { .. } = body.proven_face(face).expect_described() else {
+        return None;
+    };
+    let p = body.resolve_vertex_point(vertex, Proven);
+    let at = body.resolve_vertex_point_key(vertex, Proven);
+    let here = |v| tied.contains(&v) || body.resolve_vertex_point_key(v, Proven) == at;
+    let mut nearest: Option<T> = None;
+    for he in body.face(face)?.half_edges() {
+        let half = body.resolve_half_edge(he, Proven);
+        if crate::null::is_placeholder(body, half.edge) {
+            continue;
+        }
+        let end = body.half_edge_end(he)?;
+        if here(half.start) || here(end) {
+            continue;
+        }
+        let off = crate::link::clearance(body, he, p).ok()?;
+        nearest = Some(nearest.map_or(off, |x| x.min(off)));
+    }
+    let nearest = nearest?;
+    if !structure_ascends(band.escalate_width().at::<T>(), nearest) {
+        return None;
+    }
+    let farthest = crate::cover::face_reach_from(body, face, p, band).ok()?;
+    geom_brep::LeverBounds::first_exit(nearest, None, Some(farthest.length()))
+}
+
 /// Where an edge meets the line of a [`Ray`], ahead of its start or behind.
 #[derive(Clone, Debug)]
 enum Meeting<T: Real> {

@@ -450,7 +450,7 @@ impl<T: crate::props::AtRestPolicy> Pinches<T> {
             let Ok(star) = star else { continue };
             let past = |face: FaceKey, bound: &crate::star::Bound<T>| {
                 let face = passed.get(&(*operand, face))?;
-                Some(face.holds(bound, band).then_some(&face.vertices[..]))
+                Some((&face.vertices[..], face.holds(bound, band)))
             };
             star.run_past(bodies[operand.index()].0, past, band);
         }

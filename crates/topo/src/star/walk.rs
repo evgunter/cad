@@ -15,7 +15,7 @@ use crate::live::Proven;
 
 use super::departure::Departure;
 use super::place::{Around, Beside, dividers};
-use super::run::face_run;
+use super::run::{bounded_run, face_run};
 use crate::sector_face::{ConeApex, SectorCarrier, SectorFaceError, VertexFace};
 use crate::sector_shape::{
     SlitTips, WithinSectorRead, apex_corner_shape, apex_extrema_inside, apex_over_half_turn,
@@ -472,6 +472,42 @@ impl<T: Decide> Orbit<T> {
     }
 }
 
+impl<T: geom_brep::ScalarLanes> Star<T> {
+    /// **How far each divider's face runs, read again where the face passes the
+    /// point at other vertices too.** `passes` says of a divider of a face's
+    /// which vertices those are, and whether the face holds it: where it does, its
+    /// run is the face's first exit past their edges, and where it does not, or
+    /// that is not known, what bounds the face's run any way from the point
+    /// ([`bounded_run`]). A divider that `passes` answers nothing for keeps the run
+    /// that the walk read.
+    pub(crate) fn run_past<'a>(
+        &mut self,
+        body: &Body<T>,
+        passes: impl Fn(FaceKey, &Bound<T>) -> Option<(&'a [VertexKey], bool)>,
+        band: Band,
+    ) {
+        for (bound, sector) in self.bounds.iter_mut().zip(&self.sectors) {
+            let Some((tied, held)) = (!bound.real())
+                .then(|| passes(sector.face, bound))
+                .flatten()
+            else {
+                continue;
+            };
+            let (Leaves::Divider(divider), StarFace::Tangent(normal)) =
+                (&mut bound.leaves, sector.at)
+            else {
+                continue;
+            };
+            let (face, at) = (sector.face, (self.vertex, tied));
+            let along = || face_run(body, (face, normal.vec()), at, bound.dir.get(), band);
+            divider.run = held
+                .then(along)
+                .flatten()
+                .or_else(|| bounded_run(body, face, at, band));
+        }
+    }
+}
+
 impl<T: Decide> Star<T> {
     /// **The star of `vertex`, convex in its own geometry** (module docs
     /// of [`crate::star`], "The walk"): every corner of its [`Orbit`].
@@ -513,34 +549,6 @@ impl<T: Decide> Star<T> {
                 }
                 (!bound.real()).then_some((corner, bound))
             })
-    }
-
-    /// **How far each divider's face runs, read again where the face passes the
-    /// point at other vertices too.** `passes` says of a divider of a face's
-    /// which vertices those are, or `None` where the face is not there along it:
-    /// its run is then not known. A divider that `passes` answers nothing for keeps
-    /// the run that the walk read.
-    pub(crate) fn run_past<'a>(
-        &mut self,
-        body: &Body<T>,
-        passes: impl Fn(FaceKey, &Bound<T>) -> Option<Option<&'a [VertexKey]>>,
-        band: Band,
-    ) {
-        for (bound, sector) in self.bounds.iter_mut().zip(&self.sectors) {
-            let Some(tied) = (!bound.real())
-                .then(|| passes(sector.face, bound))
-                .flatten()
-            else {
-                continue;
-            };
-            let (Leaves::Divider(divider), StarFace::Tangent(normal)) =
-                (&mut bound.leaves, sector.at)
-            else {
-                continue;
-            };
-            let (at, d) = ((sector.face, normal.vec()), bound.dir.get());
-            divider.run = tied.and_then(|t| face_run(body, at, (self.vertex, t), d, band));
-        }
     }
 
     /// The corners with a divider in doubt ([`Around::doubts`]), as
