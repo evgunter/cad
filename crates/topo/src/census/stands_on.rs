@@ -95,6 +95,9 @@ geom_core::decisions! {
         Lean,
         /// A control height of a spline, or its rise.
         Rise,
+        /// How much more a face climbs over its own extent than one at the
+        /// least slope that is read.
+        Steep,
     }
 }
 
@@ -123,14 +126,12 @@ impl Held {
         let edges: BTreeSet<_> = (body.proven_face(w).edges().into_iter())
             .map(|e| e.edge)
             .collect();
-        let of_seat: BTreeSet<_> = (body.proven_face(seat).edges().into_iter())
-            .map(|e| e.edge)
-            .collect();
+        let shared = super::faces_across(body, w).into_iter();
         Self {
             vertices: (body.proven_face(w).boundary())
                 .map(|member| member.vertex())
                 .collect(),
-            seats: edges.intersection(&of_seat).copied().collect(),
+            seats: shared.filter(|s| s.1 == seat).map(|s| s.0).collect(),
             edges,
         }
     }
@@ -677,15 +678,25 @@ fn pairs<T: Real>(points: &[Point3<T>]) -> impl Iterator<Item = (Point3<T>, Poin
 }
 
 /// That the height has no least point inside a face on a spline chart
-/// ([`rises`]), read over the window its trim lies in; over the whole chart
-/// where the trim does not read.
+/// ([`rises`]).
 fn inside_rises<T: Decide>(
     body: &Body<T>,
     face: FaceKey,
-    (surface, chart): (&Surface<T>, &geom::NurbsSurface<T>),
+    on: (&Surface<T>, &geom::NurbsSurface<T>),
     over: (Over<T::Value>, T::Value),
     band: Band,
 ) -> Shown {
+    show(rises(chart_cells(body, face, on, band)?, over, band).is_some())
+}
+
+/// The Bézier cells of a face's spline chart, over the window its trim lies
+/// in; over the whole chart where the trim does not read.
+fn chart_cells<T: Decide>(
+    body: &Body<T>,
+    face: FaceKey,
+    (surface, chart): (&Surface<T>, &geom::NurbsSurface<T>),
+    band: Band,
+) -> Shown<Vec<Cell<T::Value>>> {
     let values = chart.value_view();
     let Some(patches) = bezier_cells(&values) else {
         return Err(Unshown::No);
@@ -738,7 +749,153 @@ fn inside_rises<T: Decide>(
             patch,
         })
     });
-    show(rises(cells.collect(), over, band).is_some())
+    Ok(cells.collect())
+}
+
+/// **That `w` climbs from the plane at no less than a least slope** wherever
+/// it is within the band of it, so that no point of it there is far from its
+/// boundary. Asked of a wall that [`stands_over`] shows (`super::seat_between`,
+/// which says what the slope is for).
+///
+/// The slope at a point is how fast the height grows along the wall, the sine
+/// of the angle between the wall and the plane: `√(1 − (n·up)²)`, `n` the
+/// wall's normal. The least of it is read in closed form over the points of the
+/// carrier near the plane that the face's extent allows ([`slope_near`]), and of
+/// a spline cell by cell ([`Cell::climbs`]).
+///
+/// # Errors
+///
+/// [`Unshown`], where that is not proven.
+pub(super) fn climbs<T: geom_brep::ScalarLanes>(
+    (x, w): (&Body<T>, FaceKey),
+    over: Over<T>,
+    band: Band,
+) -> Shown {
+    let surface = x.proven_face(w).surface().map_err(|_| Unshown::No)?;
+    if let Surface::Nurbs(chart) = surface {
+        let cells = chart_cells(x, w, (surface, chart), band)?;
+        return show(all_climb(cells, over.values(), band));
+    }
+    // cover-reader: refuses — the face's extent bounds how far along its axis a wall is on the plane, and is the lever of its slope: a looser cover allows more of the carrier and leaves the pair refused
+    let cover = crate::cover::face_cover(x, w, band).map_err(|_| Unshown::No)?;
+    let extent = cover.ball().1;
+    let near = band.escalate_width().at();
+    let least = slope_near(surface, over, near, |at, a| cover.range_along(at, a));
+    let more = (least.ok_or(Unshown::No)? - least_slope(band)) * extent;
+    show(decide(StandsOnRead::Steep, Margin::of(more), band)? == Sign::Positive)
+}
+
+/// **A lower bound on the slope of `surface` from the plane** at its points
+/// within `near` of it, in closed form, over the length of the carrier's axis
+/// that `range` allows. `None` of a spline.
+fn slope_near<T: Decide>(
+    surface: &Surface<T>,
+    over: Over<T>,
+    near: T,
+    range: impl Fn(Point3<T>, Vec3<T>) -> (T, T),
+) -> Option<T> {
+    let (nought, one) = (T::zero(), T::one());
+    // The greatest of how far a point of the axis `at + a·t` is from the
+    // height of a point near the plane, `t` over the range.
+    let off_axis = |at: Point3<T>, a: Vec3<T>| {
+        let (lo, hi) = range(at, a);
+        let [lo, hi] = [lo, hi].map(|t| (over.height(at) + a.dot(over.up) * t).abs());
+        lo.max(hi) + near
+    };
+    let root = |x: T| x.max(nought).sqrt();
+    Some(match surface {
+        Surface::Plane { frame } => frame.axis().cross(over.up).norm(),
+        // Along a ruling the height grows by `lean`. Round the section it goes
+        // as `y + H·sin θ`, `y` the axis's height there, at `√(H² − y²)` a
+        // radian, which is no longer than the greater semi-axis.
+        Surface::Cylinder { .. } | Surface::EllipticCylinder { .. } => {
+            let (frame, [ru, rv]) = match surface {
+                Surface::Cylinder { frame, radius } => (frame, [radius.get(); 2]),
+                Surface::EllipticCylinder { frame, section } => {
+                    (frame, [section.semi_u(), section.semi_v()])
+                }
+                _ => return None,
+            };
+            let lean = frame.axis().dot(over.up);
+            let swing = (frame.u_ref().dot(over.up) * ru).powi(2)
+                + (frame.v_ref().dot(over.up) * rv).powi(2);
+            let y = off_axis(frame.origin(), frame.axis());
+            root(lean.powi(2) + (swing - y.powi(2)).max(nought) / ru.max(rv).powi(2))
+        }
+        // The unit sphere stretched: its height is `y + H·sin φ`.
+        Surface::Sphere { .. } | Surface::Spheroid { .. } => {
+            let (frame, [across, along]) = match surface {
+                Surface::Sphere { frame, radius } => (frame, [radius.get(); 2]),
+                Surface::Spheroid { frame, radii } => {
+                    (frame, [radii.equatorial_radius(), radii.polar_radius()])
+                }
+                _ => return None,
+            };
+            let lean = frame.axis().dot(over.up).powi(2);
+            let swing = across.powi(2) * (one - lean).max(nought) + along.powi(2) * lean;
+            let y = over.height(frame.origin()).abs() + near;
+            root(swing - y.powi(2)) / across.max(along)
+        }
+        // `n = e·cos α − a·sin α`, `e` the azimuth, and on the plane
+        // `ρ·(e·up)` is the axis's own height.
+        Surface::Cone(cone) => {
+            let (sin, cos) = cone.slope().sin_cos();
+            let (at, a) = (cone.held_point(), cone.axis());
+            let lean = a.dot(over.up);
+            let (lo, hi) = range(at, a);
+            let rho = [lo, hi].map(|t| (cone.radius() + cone.slope().get() * t).abs());
+            // Where the face's extent has both nappes or the apex, no less
+            // than nought.
+            let whole = (lo - cone.apex_v() * cos) * (hi - cone.apex_v() * cos);
+            let rho = whole.select_le_zero(nought, rho[0].min(rho[1]));
+            let turned = root(one - lean.powi(2));
+            let azimuth = rho.select_le_zero(turned, turned.min(off_axis(at, a) / rho));
+            root(one - (azimuth * cos + lean.abs() * sin).powi(2))
+        }
+        // `n = e·cos v + a·sin v`, and on the plane `(R + r·cos v)·(e·up)`
+        // is `−y − r·sin v·(a·up)`, `y` the centre's height.
+        Surface::Torus { frame, .. } | Surface::Spindle { frame, .. } => {
+            let (major, minor) = surface.revolved_radii();
+            let lean = frame.axis().dot(over.up).abs();
+            let turned = root(one - lean.powi(2));
+            let y = over.height(frame.origin()).abs() + near;
+            let inner = major - minor;
+            let azimuth = inner.select_le_zero(turned, turned.min((y + minor * lean) / inner));
+            let normal = root(azimuth.powi(2) + lean.powi(2))
+                .min((y + major.abs() * azimuth) / minor)
+                .min(one);
+            root(one - normal.powi(2))
+        }
+        Surface::Nurbs(_) | Surface::Approx(_) => return None,
+    })
+}
+
+/// **The least slope of [`climbs`]**: four zeros over the rest of the band.
+/// Two walls with the plane between them that come within a zero of each other
+/// have edges no farther apart than three zeros over the slope and one more,
+/// which at this slope is short of the band's escalation.
+fn least_slope<T: Real>(band: Band) -> T {
+    let (zero, escalate): (T, T) = (band.zero_width().at(), band.escalate_width().at());
+    count::<T>(4) * zero / (escalate - zero)
+}
+
+/// [`climbs`] of a spline's `cells`: each is above the band, or climbs along
+/// one channel ([`Cell::climbs`]), or is halved.
+fn all_climb<T: Decide<Value = T>>(mut open: Vec<Cell<T>>, over: Over<T>, band: Band) -> bool {
+    let mut visits = 0;
+    let mut wanting = Wanting::default();
+    while let Some(cell) = open.pop() {
+        visits += 1;
+        let extent = cell.patch.extent();
+        if visits > MOST_CELLS || extent.is_nan() || extent <= band.escalate() {
+            wanting.rests();
+            return false;
+        }
+        if !cell.climbs(over, band, &mut wanting) {
+            open.extend(cell.halved());
+        }
+    }
+    true
 }
 
 /// **The least height inside a spline**, a chart or a curve (a cell of
@@ -881,6 +1038,50 @@ impl<T: Decide<Value = T>> Cell<T> {
             }
         }
         None
+    }
+
+    /// Whether no point of the cell is within the band of the plane, or the
+    /// height climbs along one channel, all over the cell, at no less than
+    /// [`least_slope`]. Along a [`Side::Crease`] only the climb that both of its
+    /// cells share is read, as in [`Self::least`].
+    ///
+    /// The rise of the height and of each coordinate along a channel are forms
+    /// over one weight, so the slope is no less than the least coefficient of
+    /// the first over the length of the greatest of the others.
+    fn climbs(&self, over: Over<T>, band: Band, wanting: &mut Wanting) -> bool {
+        let mut positive = |x: T| {
+            let why = "a proof: a cell not shown to climb is halved; read at one number alone, it \
+                       has no other member";
+            let read = one_sided(StandsOnRead::Steep, Margin::of(x), band, why);
+            wanting.note(&read);
+            read.prunes(SizedPass::Positive).is_some()
+        };
+        let net = Heights::of(&self.patch, over);
+        if net.heights().into_iter().all(&mut positive) {
+            return true;
+        }
+        let axes = [Vec3::unit_x(), Vec3::unit_y(), Vec3::unit_z()];
+        let along = axes.map(|up| Heights::of(&self.patch, Over { up, ..over }));
+        let [ulo, uhi, vlo, vhi] = self.sides;
+        [
+            (true, self.patch.pu, [ulo, uhi]),
+            (false, self.patch.pv, [vlo, vhi]),
+        ]
+        .into_iter()
+        .any(|(along_u, degree, sides)| {
+            if degree == 0 || sides.contains(&Side::Crease) {
+                return false;
+            }
+            let most = |form: Vec<T>| form.into_iter().fold(T::zero(), |m, x| m.max(x.abs()));
+            let [x, y, z] = along.each_ref().map(|net| most(net.rise(along_u).0));
+            let length = Vec3::new(x, y, z).norm();
+            let (form, _) = net.rise(along_u);
+            [true, false].into_iter().any(|up| {
+                let form = form.iter().map(|&x| if up { x } else { -x });
+                form.reduce(T::min)
+                    .is_some_and(|least| positive(least - least_slope::<T>(band) * length))
+            })
+        })
     }
 
     /// The cell's halves along each channel it has a degree in.

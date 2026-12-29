@@ -163,9 +163,9 @@ const OVER_THE_HOLE: Loop = Sides(&[
 /// seat's plane from below meets one that comes to it from above, at a corner,
 /// along an arc or where two rims cross.
 ///
-/// *Breaks if* the census no longer reads the seat's plane between two walls
-/// (each is loud), or reads a wall past it as one that stops at it (a hair
-/// into each other is quiet).
+/// *Breaks if* the census no longer reads the seat's plane between two walls:
+/// each scene is loud. The pairs a hair into each other are held by the faces
+/// of the seat, which overlap then, and not by that reading.
 #[test]
 fn parts_whose_rims_share_an_arc_or_cross_rest_quietly() {
     let square = Part(&[SQUARE], 0.0);
@@ -238,8 +238,10 @@ fn a_post_half_over_an_edge_rests_quietly() {
 /// stands on a step's tread beside its riser, tangent to it, a hair into it
 /// and well into it. Clear of the riser it rests quietly.
 ///
-/// *Breaks if* a seat between two parts clears two walls on one side of its
-/// plane.
+/// *Breaks if* a post clear of the riser is undecided. The touches are found by
+/// the post's edges against the riser, whatever is read of the two walls: the
+/// row that holds that reading is
+/// [`a_round_beside_the_seat_that_touches_away_from_it_is_said`].
 #[test]
 fn a_post_beside_a_riser_is_quiet_only_clear_of_it() {
     const STEP: Loop = Sides(&[
@@ -321,19 +323,22 @@ fn a_touch_beside_the_seat_is_said() {
         (4.5, 2.0, 0.0),
         (4.5, 0.4, 0.0),
     ]);
-    let disc = Part(&[Circle((4.0, 0.0), 1.0)], 0.0);
+    // Its rim's own two vertices away from the tip.
+    let disc = Part(&[Halves((4.0, 0.0), 1.0, 0.5)], 0.0);
     let scenes = [
-        ("a bump on a side", square, Part(&[BUMP], 0.0)),
-        ("a tip on a rim", disc, Part(&[TIP], 0.0)),
-        ("a corner on a corner", square, Part(&[CORNER], 0.0)),
+        (square, Part(&[BUMP], 0.0), "two edges crossing at"),
+        (disc, Part(&[TIP], 0.0), "a vertex lying on an edge at"),
+        (
+            square,
+            Part(&[CORNER], 0.0),
+            "two vertices at one position at",
+        ),
     ];
-    for (what, under, over) in scenes {
+    for (under, over, touch) in scenes {
         for turned in [false, true] {
-            let (rows, findings) = stood(under, over, [0.0, 0.0, 1.0], turned);
-            // On record beside the seat, or a finding.
-            let said = findings.iter().filter(|f| f.contains("unrecorded contact"));
-            let said = rows.len() + said.count();
-            assert!(said >= 2, "{what}: {rows:?} {findings:?}");
+            let (_, findings) = stood(under, over, [0.0, 0.0, 1.0], turned);
+            let said = findings.iter().any(|f| f.contains(touch));
+            assert!(said, "{touch}, turned {turned}: {findings:?}");
         }
     }
 }
@@ -465,4 +470,159 @@ fn a_touch_away_from_the_seat_is_found_beside_crossings_that_it_holds() {
     let (_, findings) = read(&doc);
     let touch = findings.iter().any(|f| f.contains("two edges crossing"));
     assert!(touch, "{findings:?}");
+}
+
+/// How a side leaves the flat face that it is beside.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Side {
+    /// By a quarter round of radius `0.5`, tangent to the flat.
+    Round,
+    /// At a corner: a puck's by a bevel at 45°, a plate's square.
+    Sharp,
+}
+
+/// One outline as the steps say.
+fn chain(steps: Vec<ProgramStep<Formula>>) -> ProfileProgram<Formula> {
+    ProfileProgram {
+        loops: vec![LoopEntry::Drawn(LoopProgram::Chain(steps))],
+        ids: Vec::new(),
+        on: None,
+    }
+}
+
+fn point(x: f64, y: f64) -> ProgramTarget<Formula> {
+    ProgramTarget::Point(len2([x, y]))
+}
+
+/// A quarter round to `(x, y)`, tangent to what comes before it and after.
+fn round_to(x: f64, y: f64) -> [ProgramStep<Formula>; 3] {
+    let arc = ProgramArcData::End {
+        target: point(x, y),
+    };
+    [
+        ProgramStep::Tangent,
+        ProgramStep::ArcTo(arc),
+        ProgramStep::Tangent,
+    ]
+}
+
+/// A puck, its flat face of radius 1 at its own `x = 0` and its axis along
+/// `x`.
+fn puck(doc: ProfileDoc, side: Side) -> (ProfileDoc, RecipeNodeId) {
+    let mut steps = vec![
+        ProgramStep::Start(len2([0.0, 0.0])),
+        ProgramStep::LineTo(point(0.0, 1.0)),
+    ];
+    match side {
+        Side::Round => steps.extend(round_to(0.5, 1.5)),
+        Side::Sharp => steps.push(ProgramStep::LineTo(point(0.5, 1.5))),
+    }
+    steps.extend([
+        ProgramStep::LineTo(point(0.8, 1.5)),
+        ProgramStep::LineTo(point(0.8, 0.0)),
+        ProgramStep::LineTo(ProgramTarget::Start),
+    ]);
+    let (doc, outline) = insert(doc, Node::Profile(chain(steps)));
+    let turn = ang(core::f64::consts::TAU);
+    insert(
+        doc,
+        fixture::revolve_about(outline, (0.0, 0.0), fixture::along_x(), turn),
+    )
+}
+
+/// A plate one thick with a notch, its top at `z = 0`: an arm at `y < -0.8`,
+/// which goes to `x = -2`, and past it only `x > 0`, with this side at the
+/// notch.
+fn notched(doc: ProfileDoc, side: Side) -> (ProfileDoc, RecipeNodeId) {
+    const ARM: Loop = Sides(&[
+        (-2.0, -1.0, 0.0),
+        (3.0, -1.0, 0.0),
+        (3.0, 0.0, 0.0),
+        (-2.0, 0.0, 0.0),
+    ]);
+    // Drawn from the side, so its own `y` is the world's `z`, and its length
+    // runs down the world's `y`.
+    let mut steps = vec![
+        ProgramStep::Start(len2([if side == Side::Round { -0.5 } else { 0.0 }, -1.0])),
+        ProgramStep::LineTo(point(3.0, -1.0)),
+        ProgramStep::LineTo(point(3.0, 0.0)),
+        ProgramStep::LineTo(point(0.0, 0.0)),
+    ];
+    if side == Side::Round {
+        steps.extend(round_to(-0.5, -0.5));
+    }
+    steps.push(ProgramStep::LineTo(ProgramTarget::Start));
+    let drawn = |doc, outline, length| {
+        let (doc, outline) = insert(doc, Node::Profile(outline));
+        let extrude = Node::Extrude {
+            profile: outline.into(),
+            distance: len(length),
+            slide: editor_core::straight(),
+        };
+        insert(doc, extrude)
+    };
+    let (doc, stem) = drawn(doc, chain(steps), 2.8);
+    let (doc, arm) = drawn(doc, program(&[ARM]), 1.2);
+    let (doc, arm) = fixture::against(doc, stem, arm, &shift([0.0, 0.0, 2.8]));
+    let members = vec![stem.into(), Operand::output(arm, 0).into()];
+    let members = editor_core::Bodies::spelled(members);
+    insert(doc, Node::Union { members })
+}
+
+/// **A touch with the inside of a round is never quiet**: the round of a puck
+/// is tangent to its flat face, so an edge of the plate that passes the flat's
+/// rim at a small gap lies under the round, within `gap² / 2r` of it, and far
+/// from where the puck rests. So does a second round, of the plate's; and the
+/// rim of a puck with a bevel lies so over that round. No sweep asks an edge
+/// against the inside of a face, or two insides, so a wall that leaves the
+/// seat's plane so level is not read, and the pair of walls is said.
+/// A bevel leaves it steeply: the same edge is well off it, and the puck rests
+/// quietly there and with its rim across the edge.
+///
+/// *Breaks if* a wall is taken to be near the seat's plane at its rim alone,
+/// without its slope there, or if either of the two walls is not read at all:
+/// a touch is quiet.
+#[test]
+fn a_round_beside_the_seat_that_touches_away_from_it_is_said() {
+    let eps = Tol::witness().eps();
+    let stood = |side, under, gap: f64, sunk: f64, turned, puck_first| {
+        let doc = ProfileDoc::empty_derived("a-puck-by-a-notch", Tol::witness());
+        // Its axis up, turned about it by an angle of no account.
+        let over = fixture::axes_at(
+            [-1.0 - gap, 0.0, -sunk],
+            [0.0, 0.0, 1.0],
+            [0.6_f64.cos(), 0.6_f64.sin(), 0.0],
+        );
+        let below = fixture::axes_at([0.0, 2.0, 0.0], [1.0, 0.0, 0.0], [0.0, 0.0, 1.0]);
+        let [over, below] = [over, below].map(|at| world(turned).compose(at).expect("two motions"));
+        let stand = |doc, first: bool| {
+            let (doc, body) = if first {
+                puck(doc, side)
+            } else {
+                notched(doc, under)
+            };
+            let body = Operand::output(body, 0);
+            in_world(doc, body, if first { &over } else { &below }).0
+        };
+        read(&stand(stand(doc, puck_first), !puck_first))
+    };
+    let gap = 0.5 * eps.sqrt();
+    for turned in [false, true] {
+        for (over, under) in [
+            (Side::Round, Side::Sharp),
+            (Side::Round, Side::Round),
+            (Side::Sharp, Side::Round),
+        ] {
+            for sunk in [0.0, 0.5 * eps] {
+                let (_, findings) = stood(over, under, gap, sunk, turned, turned);
+                let what = format!("{over:?} over {under:?}, sunk {sunk}, turned {turned}");
+                assert_ne!(findings, Vec::<String>::new(), "{what}");
+            }
+        }
+        for gap in [gap, 0.1, -0.3] {
+            let what = format!("a bevel, {gap} off the edge, turned {turned}");
+            let read = stood(Side::Sharp, Side::Sharp, gap, 0.0, turned, turned);
+            is_quiet(&what, &read);
+        }
+    }
 }
