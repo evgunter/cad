@@ -75,7 +75,7 @@ Closed loops of lines and arcs about 1 m across, joints creased by 1e-6 to 1e-4:
 
 ## Mutants
 
-One build with a run-time switch, run against nine of the unit rows, all of `shell_smooth_joints`, and the read-only and quick rows of `a_joint_typed…`. I did not run `shell_curved_mouth`, `torax_axial`, `shell7_seam_corner` or `every_typed_tangent_joint_shells` on the mutants, and one of those may kill a survivor.
+One build with a run-time switch, run against nine of the unit rows, all of `shell_smooth_joints`, and the eight rows of `a_joint_typed…` that have `a_typed_tangent` in their name. I did not run `shell_curved_mouth`, `torax_axial`, `shell7_seam_corner` or `every_typed_tangent_joint_shells` on the mutants, and one of those may kill a survivor.
 
 | mutant | unit rows | body rows |
 |---|---|---|
@@ -130,11 +130,11 @@ Others:
 
 ## What I ran, and did not
 
-- *Ran:* a port of `meet` in f64 against 60-digit arithmetic (290,000 draws). Random and constructed bodies on both trees: full, wedge, reflex wedge, prism, moved, mirrored, STEP; 1 m and 20 mm; ε 1e-9, 1e-6 and 1.37e-12 (STEP, moved and mirrored at 1e-9 only). 24 variants of the code. The PR's `shell_smooth_joints` on this head: 11 of 11 pass.
+- *Ran:* a port of `meet` in f64 against 60-digit arithmetic (290,000 draws). Random and constructed bodies on both trees: full, wedge, reflex wedge, prism, moved, mirrored, STEP; 1 m and 20 mm; ε 1e-9, 1e-6 and 1.37e-12 (STEP, moved and mirrored at 1e-9 only). 23 mutants. The PR's `shell_smooth_joints` on this head: 11 of 11 pass.
 - *Limits of my families:* in the 1.5 m families some 40% of the bodies refuse on both trees as spindle tori, which tests nothing here. My random prisms seldom reach the axial door, since most have two arcs or more.
 - *Did not run:* opened shells and `offset_charts_together` with unlike moves on bodies (only on profiles), `Interval`, the read-back suite, `topo`'s own test binary (I ran nine of its rows copied into the library), clippy, the gates.
 - *Did not trace* the author's three bodies at 1.37e-12 themselves. Claim 4 rests on my own families.
 - *Isolation:* I read no `shell/review-*` branch, REPORT.md of 12076 included, and nothing under the forbidden paths. One `grep` over `docs/` printed the first 200 or so characters of four rows of `docs/DUAL-REVIEW-LOG.md` and one of `docs/DESIGN-FORK-LOG.md`. None was about this PR.
 - *Commits* on `shell/review-12174` carry no Co-Authored-By trailer. Mutants are `review-12174/mutants.diff`.
-- *Time:* 2026-12-29, about 12:12 to 14:05 UTC, some 25 minutes of it waiting for the build slot.
+- *Time:* 2026-12-29, 12:26 to 14:02 UTC, some 25 minutes of it waiting for the build slot.
 - *Tokens*, from my own transcript shortly before the end, each message id once: input 112, output 73,057, cache write 1,815,654, cache read 10,970,655. The output figure looks low for this work, so treat it as a lower bound.
