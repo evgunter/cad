@@ -262,7 +262,8 @@ fn a_tip_that_only_just_cuts_a_round_floor_names_or_refuses_in_true_words() {
                 members: editor_core::Bodies::spelled(order.map(Into::into).to_vec()),
             },
         );
-        let refused = failure(&run(&doc), n).expect("within the band, the boolean refuses");
+        let ev = run(&doc);
+        let refused = failure(&ev, n).expect("within the band, the boolean refuses");
         let why = refused.to_string();
         assert!(
             why.starts_with("the Boolean op refused") && why.contains("ambiguity band"),
