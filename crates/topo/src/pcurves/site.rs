@@ -15,7 +15,7 @@ use super::{
 };
 use crate::SurfaceSlot;
 use crate::body::{Body, CYCLES_ARE_CLAIMANTS};
-use crate::entity::{EdgeKey, FaceKey, HalfEdgeKey, LoopKey};
+use crate::entity::{EdgeKey, EntityId, FaceKey, HalfEdgeKey, LoopKey, VertexKey};
 use crate::joint::{JointElement, Winding};
 use crate::props::AtRestPolicy;
 
@@ -579,9 +579,25 @@ pub(crate) enum SiteCarriers<'a, T: Real> {
     /// An Euler operator's new edge, for [`SiteHalf::NewPlus`] and
     /// [`SiteHalf::NewMinus`].
     New(&'a geom_brep::EdgeCurve<T>),
-    /// The curves a description installs, by edge, for every
-    /// [`SiteHalf::Described`] half of those edges.
-    Described(&'a [(EdgeKey, &'a geom_brep::EdgeCurve<T>)]),
+    /// A description's.
+    Described {
+        /// The curves it installs, by edge, for every
+        /// [`SiteHalf::Described`] half of those edges.
+        curves: &'a [(EdgeKey, &'a geom_brep::EdgeCurve<T>)],
+        /// The vertex its door kills, if it kills one: a described edge
+        /// can end far from where the body still has it end, on a
+        /// chart's singular point or off one.
+        merged: Option<MergedVertex>,
+    },
+}
+
+/// A vertex a kill merges into another.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct MergedVertex {
+    /// The vertex the kill takes.
+    pub(crate) gone: VertexKey,
+    /// The one that every half that starts at `gone` starts at after it.
+    pub(crate) kept: VertexKey,
 }
 
 impl<T: Real> Clone for SiteCarriers<'_, T> {
@@ -1014,7 +1030,19 @@ pub(crate) fn site_rows<T: Decide>(
         })
     };
     let every_half = || -> Vec<SiteHalf> { every_loop().flatten().collect() };
-    // A half the body holds enters at its start vertex. A new half's
+    // The vertex a half the body holds starts at, once the door is done.
+    let start_of = |he: HalfEdgeKey| {
+        let start = half_edge_record(body, he).start;
+        let start = match curves {
+            SiteCarriers::Described {
+                merged: Some(MergedVertex { gone, kept }),
+                ..
+            } if start == gone => kept,
+            _ => start,
+        };
+        body.linked_vertex_point(start, EntityId::HalfEdge(he), "start")
+    };
+    // A half the body holds enters at that vertex. A new half's
     // vertex may not exist before the surgery, so it enters at its
     // carrier's end, which the edge certificate pins to the vertex the
     // surgery makes (`geom_brep::CertifyRead::EndpointStart` / `_end`).
@@ -1028,7 +1056,7 @@ pub(crate) fn site_rows<T: Decide>(
                          the null ones: {e}"
                     )
                 });
-                (carrier, t0, t1, is_plus(body, he), entry_vertex(body, he))
+                (carrier, t0, t1, is_plus(body, he), start_of(he))
             }
             SiteHalf::NewPlus | SiteHalf::NewMinus => {
                 let SiteCarriers::New(edge) = curves else {
@@ -1044,7 +1072,10 @@ pub(crate) fn site_rows<T: Decide>(
             }
             SiteHalf::Described(he) => {
                 let of = half_edge_record(body, he).edge;
-                let SiteCarriers::Described(described) = curves else {
+                let SiteCarriers::Described {
+                    curves: described, ..
+                } = curves
+                else {
                     unreachable!(
                         "site_rows: a Described half under non-Described carriers; \
                          `Body::description_rows` is the one constructor of \
@@ -1062,7 +1093,7 @@ pub(crate) fn site_rows<T: Decide>(
                 };
                 let (t0, t1) = edge.params();
                 let plus = is_plus(body, he);
-                (edge.carrier().clone(), t0, t1, plus, entry_vertex(body, he))
+                (edge.carrier().clone(), t0, t1, plus, start_of(he))
             }
         }
     };
@@ -1120,7 +1151,7 @@ pub(crate) fn site_rows<T: Decide>(
                         t0,
                         t1,
                         plus: is_plus(body, he),
-                        vertex: entry_vertex(body, he),
+                        vertex: start_of(he),
                         edge: stored_edge(body, he),
                     })
                 }
@@ -1129,7 +1160,13 @@ pub(crate) fn site_rows<T: Decide>(
                     let surface = chart.surface();
                     let ends = match at {
                         SiteHalf::Existing(he) | SiteHalf::Described(he) => {
-                            super::decision::singular_ends(body, he, &carrier, surface, band)
+                            let of = super::edge_record(body, he).record();
+                            super::decision::singular_ends_at(
+                                || (start_of(of.he_plus), start_of(of.he_minus)),
+                                &carrier,
+                                surface,
+                                band,
+                            )
                         }
                         // The new edge is not in the body yet: its ends are
                         // read at the carrier's, the points this walk decides

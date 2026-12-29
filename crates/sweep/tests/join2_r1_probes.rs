@@ -11,7 +11,7 @@
 
 use geom_core::{Point2, Tol};
 use profile::test_support::bulge_loop;
-use profile::{Open, ProfileLoop, RawLoop, Start};
+use profile::{ProfileLoop, RawLoop, Start, start};
 use sweep::test_support::{extruded, sketch_at};
 use topo::{Body, BooleanOp};
 
@@ -41,7 +41,7 @@ fn prism(pts: &[(f64, f64, f64)], z0: f64, h: f64) -> Body<f64> {
 
 fn ell_rounded(r: f64) -> ProfileLoop<f64> {
     let t = tol();
-    let mut path = Open.at(Point2::new(3.0, 0.0)).toward(1.0, 0.0, t).unwrap();
+    let mut path = start(Point2::new(3.0, 0.0)).toward(1.0, 0.0, t).unwrap();
     for (corner, (dx, dy)) in [
         (Point2::new(6.0, 1.5), (0.0, 1.0)),
         (Point2::new(4.5, 3.0), (-1.0, 0.0)),

@@ -23,7 +23,9 @@
 //! the enclosure's reach ([`crate::ssi::pair::branch_witness`]): limb 3
 //! proves the section in the box one arc, the branch's, so the root is a
 //! point of the branch. A branch no slice isolates a root of carries no
-//! witness.
+//! witness. No branch here is asked again on shorter spans, for a witness
+//! or for cells that refuse it, as a marched one is (`ssi::refine`): *not
+//! yet*, `work/sect/what-the-fitted-spans-left.md`.
 //!
 //! **A branch is carried as the reading fitted it**, as a spline wall's
 //! against an implicit partner is ([`super::ClassCarrier::Fitted`]): on its
@@ -58,7 +60,9 @@ use crate::ExtentBall;
 use crate::PcurveCache;
 use crate::intersect::SectionError;
 use crate::ssi::pose::Anchor;
-use crate::ssi::{BoundaryChart, BranchEnd, PairCorner, PairRegion, PairRow};
+use crate::ssi::{
+    AdmittedPair, BoundaryChart, BranchEnd, PairCorner, PairRegion, PairRow, PairStand,
+};
 
 #[cfg(test)]
 pub(super) mod carry_rows;
@@ -75,14 +79,17 @@ pub struct KnownRow<T: Real> {
 }
 
 /// **What a caller hands a spline pair's reading as known**: the rows and
-/// the corners the two walls share, each in the order the pose is asked
-/// of. The interior-loop guard builds it from the faces' edges.
+/// the corners the two walls share, and the corners of one that stand on a
+/// side of the other, each in the order the pose is asked of. The
+/// interior-loop guard builds it from the faces' edges.
 #[derive(Clone, Debug)]
 pub struct KnownPair<T: Real> {
     /// The shared rows.
     pub rows: Vec<KnownRow<T>>,
     /// The shared corners.
     pub corners: Vec<PairCorner>,
+    /// The corners of one wall that stand on a side of the other.
+    pub stands: Vec<PairStand<T>>,
 }
 
 impl<T: Real> Default for KnownPair<T> {
@@ -90,6 +97,7 @@ impl<T: Real> Default for KnownPair<T> {
         Self {
             rows: Vec::new(),
             corners: Vec::new(),
+            stands: Vec::new(),
         }
     }
 }
@@ -207,7 +215,11 @@ pub(super) fn section(
         .nets
         .clone()
         .map(|n| Surface::Nurbs(std::sync::Arc::new(n)));
-    section_read(posed, grid, band)?.written_back(PairPose::SplinePair(Box::new(pose)), &pair, grid)
+    section_read(posed, grid, band)?.written_back(
+        PairPose::SplinePair(Box::new(pose)),
+        &[pair],
+        grid,
+    )
 }
 
 /// [`section`] on the pose as it is read, about `grid`.
@@ -240,12 +252,16 @@ fn section_read(
             })
         })
         .collect::<Result<Vec<_>, _>>()?;
-    let reading =
-        crate::ssi::Section::of_known(na, nb, domain, band, (rows, pose.known.corners.clone()))
-            .map_err(super::whole_reading_refused)?
-            .on_grid(grid)
-            .read_all()
-            .map_err(super::whole_reading_refused)?;
+    let known = AdmittedPair {
+        rows,
+        corners: pose.known.corners.clone(),
+        stands: pose.known.stands.clone(),
+    };
+    let reading = crate::ssi::Section::of_known(na, nb, domain, band, known)
+        .map_err(super::whole_reading_refused)?
+        .on_grid(grid)
+        .read_all()
+        .map_err(super::whole_reading_refused)?;
     listed(pose, grid, reading, band)
 }
 
@@ -322,6 +338,16 @@ fn listed(
         let rims = match *region {
             PairRegion::Side { sides } => sides.map(ChartReach::side),
             PairRegion::Corner { corners } => corners.map(ChartReach::corner),
+            PairRegion::Stand(stand) => {
+                let (corner, side) = (
+                    ChartReach::corner(stand.corner),
+                    ChartReach::side(stand.side),
+                );
+                match stand.of {
+                    BoundaryChart::First => [corner, side],
+                    BoundaryChart::Second => [side, corner],
+                }
+            }
         };
         SectionComponent {
             shape: open(rims),

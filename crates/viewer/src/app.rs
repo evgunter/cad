@@ -2146,7 +2146,7 @@ impl ViewerApp {
             for (through, &node) in core::iter::once(&member).chain(&way).enumerate() {
                 if through > 0 {
                     at = match poses.relative(node) {
-                        Some(frame) => frame.affine().transform_point(at),
+                        Some(frame) => frame.transform_point(at),
                         None => break,
                     };
                 }
@@ -2155,7 +2155,7 @@ impl ViewerApp {
                 if shows {
                     let shown = view
                         .space_frame(node)
-                        .map_or(at, |frame| frame.affine().transform_point(at));
+                        .map_or(at, |frame| frame.transform_point(at));
                     seen = Some((through, shown));
                 }
             }
@@ -2714,31 +2714,17 @@ impl ViewerApp {
                     self.session.committed_doc(),
                 ));
             }
-            // The placement editor opens on the placement a Place made,
-            // and settles the draft whose change landed or was refused.
-            if matches!(
-                accepted_op,
-                SessionOp::Place { .. }
-                    | SessionOp::SetBundle { .. }
-                    | SessionOp::PlaceAndSetBundle { .. }
-            ) {
-                let answered = self.tools.answered(
-                    &accepted_op,
-                    made,
-                    committed,
-                    self.session.committed_doc(),
-                );
-                let landed = self.session.landed_pair();
-                notices.extend(
-                    answered
-                        .iter()
-                        .map(|notice| frame::tool_notice(notice, landed)),
-                );
-            }
-            self.tools.datum_made(
-                &accepted_op,
-                made.filter(|_| committed),
-                self.session.committed_doc(),
+            // The placement editor opens on the placement or the datum
+            // the op made, and settles the draft whose change landed or
+            // was refused.
+            let tool_notices =
+                self.tools
+                    .answered(&accepted_op, made, committed, self.session.committed_doc());
+            let landed = self.session.landed_pair();
+            notices.extend(
+                tool_notices
+                    .iter()
+                    .map(|notice| frame::tool_notice(notice, landed)),
             );
             // An entry at a field, a number or a text, replaces the text
             // standing in it: refused for its text, by that text, so that
@@ -5799,7 +5785,6 @@ mod tests {
     /// [`frame::refusal_subject`] calls a move's refusal the document's.
     #[test]
     fn a_move_that_lands_clears_what_an_earlier_one_was_refused_for() {
-        use pncad::document::Frame;
         let tol = pncad::tolerance::witness();
         let (doc, profile) = crate::test_support::inserted(
             &pncad::document::Doc::empty_derived("moved-alone", tol),
@@ -5821,7 +5806,10 @@ mod tests {
         app.session.pump();
         let moved = |by| SessionOp::PreviewFreeMove {
             node: block,
-            frame: Frame::translation([by, 0.0, 0.0]),
+            frame: pncad::geom_core::RigidMotion::translation(pncad::geom_core::Vec3::new(
+                by, 0.0, 0.0,
+            ))
+            .into(),
         };
         app.perform_batch(vec![SessionOp::BeginFreeMove { node: block }]);
         assert!(app.status.is_none(), "it began: {:?}", app.status);
@@ -8333,7 +8321,7 @@ mod properties_pane_tests {
                 let seen = pncad::document::SolvedPoses::of(doc, ev)
                     .relative(placed)
                     .expect("stands")
-                    .affine()
+                    .to_affine()
                     .transform_point(own_centre);
                 let open = driven.app.camera;
                 assert_eq!(
@@ -8712,7 +8700,9 @@ mod properties_pane_tests {
     fn with_revolve(then: impl FnOnce(RecipeNodeId) -> Vec<SessionOp>) -> (Driven, RecipeNodeId) {
         let mut pane = Driven::with(vec![SessionOp::AddProfile {
             loops: vec![
-                pncad::document::LoopProgram::circle(0.02, 0.0, 0.005).expect("a finite circle"),
+                pncad::document::LoopProgram::circle(0.02, 0.0, 0.005)
+                    .expect("a finite circle")
+                    .into(),
             ],
         }]);
         let of_kind = |pane: &Driven, noun: &str| {
@@ -10428,7 +10418,11 @@ mod properties_pane_tests {
                     .steps_edit
                     .as_mut()
                     .expect("the editor holds the profile");
-                edit.set_step(&landed, (0, 0), pncad::profile::Step::At(p(0.016, 0.006)));
+                edit.set_step(
+                    &landed,
+                    (0, 0),
+                    pncad::profile::Step::Start(p(0.016, 0.006)),
+                );
                 edit.set_step(&landed, (0, 1), to(0.044, 0.006));
                 edit.set_step(&landed, (0, 2), to(0.044, 0.034));
                 edit.set_step(&landed, (0, 3), to(0.016, 0.034));
@@ -10464,7 +10458,7 @@ mod properties_pane_tests {
                 edit.remove_loop(1);
                 edit.add_loop(
                     vec![
-                        pncad::profile::Step::At(p(0.020, 0.015)),
+                        pncad::profile::Step::Start(p(0.020, 0.015)),
                         pncad::profile::Step::LineTo(pt(0.040, 0.015)),
                         pncad::profile::Step::Tangent,
                         pncad::profile::Step::ArcTo(pncad::profile::ArcData::End {
@@ -10825,7 +10819,11 @@ mod properties_pane_tests {
             },
         };
         let (mut driven, profile) = with_profile_added(vec![SessionOp::AddProfile {
-            loops: vec![pncad::document::LoopProgram::circle(0.0, 0.0, 0.01).expect("a circle")],
+            loops: vec![
+                pncad::document::LoopProgram::circle(0.0, 0.0, 0.01)
+                    .expect("a circle")
+                    .into(),
+            ],
         }]);
         driven.select(Selection::Node(profile));
         let program = |driven: &Driven| driven.app.session.committed_doc().node(profile).cloned();
@@ -10886,10 +10884,10 @@ mod properties_pane_tests {
         let before = driven.app.session.committed_doc().ids();
         driven.app.perform_batch(vec![SessionOp::AddProfile {
             loops: vec![
-                rectangle(0.0, 0.04, 0.02),
-                rectangle(0.0, 0.01, 0.003),
-                circle(-0.012),
-                circle(0.012),
+                rectangle(0.0, 0.04, 0.02).into(),
+                rectangle(0.0, 0.01, 0.003).into(),
+                circle(-0.012).into(),
+                circle(0.012).into(),
             ],
         }]);
         let doc = driven.app.session.committed_doc().clone();
@@ -11132,7 +11130,9 @@ mod properties_pane_tests {
         use crate::tools::ToolKind;
         let mut driven = Driven::with(vec![SessionOp::AddProfile {
             loops: vec![
-                pncad::document::LoopProgram::circle(0.02, 0.0, 0.005).expect("a finite circle"),
+                pncad::document::LoopProgram::circle(0.02, 0.0, 0.005)
+                    .expect("a finite circle")
+                    .into(),
             ],
         }]);
         let circle = {
@@ -11407,7 +11407,9 @@ mod properties_pane_tests {
         };
         let mut driven = Driven::with(vec![SessionOp::AddProfile {
             loops: vec![
-                pncad::document::LoopProgram::circle(0.02, 0.0, 0.005).expect("a finite circle"),
+                pncad::document::LoopProgram::circle(0.02, 0.0, 0.005)
+                    .expect("a finite circle")
+                    .into(),
             ],
         }]);
         let profile = circle(&driven);
@@ -11547,7 +11549,9 @@ mod properties_pane_tests {
         use crate::pane::create::{NEW_AXIS_LINE, REVOLVE};
         let mut driven = Driven::with(vec![SessionOp::AddProfile {
             loops: vec![
-                pncad::document::LoopProgram::circle(0.02, 0.0, 0.005).expect("a finite circle"),
+                pncad::document::LoopProgram::circle(0.02, 0.0, 0.005)
+                    .expect("a finite circle")
+                    .into(),
             ],
         }]);
         driven.app.session.set_notation(crate::props::Notation {
@@ -12507,7 +12511,7 @@ mod properties_pane_tests {
             SessionOp::BeginFreeMove { node: instance },
             SessionOp::PreviewFreeMove {
                 node: instance,
-                frame: pncad::document::Frame::translation([0.0, 0.0, 0.05]),
+                frame: editor_core::test_support::shift([0.0, 0.0, 0.05]).into(),
             },
             SessionOp::CommitFreeMove { node: instance },
         ]);
@@ -12584,13 +12588,15 @@ mod properties_pane_tests {
                     SessionOp::BeginFreeMove { node: second },
                     SessionOp::PreviewFreeMove {
                         node: second,
-                        frame: pncad::document::Frame::translation([0.0, 0.0, 0.5]),
+                        frame: editor_core::test_support::shift([0.0, 0.0, 0.5]).into(),
                     },
                     SessionOp::CommitFreeMove { node: second },
                 ]);
                 assert_ne!(
-                    driven.app.session.display().free_move_of(space),
-                    Some(&clear),
+                    crate::test_support::held_frame(
+                        driven.app.session.display().free_move_of(space)
+                    ),
+                    crate::test_support::held_frame(Some(&clear)),
                     "the person's move landed: {:?}",
                     status(&driven)
                 );
@@ -12934,7 +12940,7 @@ mod properties_pane_tests {
             SessionOp::BeginFreeMove { node: second },
             SessionOp::PreviewFreeMove {
                 node: second,
-                frame: pncad::document::Frame::translation([0.0, 0.0, 0.5]),
+                frame: editor_core::test_support::shift([0.0, 0.0, 0.5]).into(),
             },
             SessionOp::CommitFreeMove { node: second },
         ]);
@@ -15982,7 +15988,9 @@ mod properties_pane_tests {
             );
             let disc = Node::Profile(pncad::document::ProfileProgram {
                 loops: vec![
-                    pncad::document::LoopProgram::circle(0.0, 0.0, 0.5).expect("a finite circle"),
+                    pncad::document::LoopProgram::circle(0.0, 0.0, 0.5)
+                        .expect("a finite circle")
+                        .into(),
                 ],
                 ids: Vec::new(),
                 on: None,
@@ -16003,7 +16011,7 @@ mod properties_pane_tests {
                 &doc,
                 cylinder.into(),
                 boss.into(),
-                &pncad::document::Frame::IDENTITY,
+                &pncad::geom_core::RigidMotion::identity(),
                 &app.session.eval_options(),
                 tol,
             );
@@ -17720,7 +17728,7 @@ mod properties_pane_tests {
         );
         let (doc, ev) = driven.app.session.landed_pair().expect("landed");
         let at = pncad::document::SolvedPoses::of(doc, ev)
-            .relative_map(copies[1])
+            .relative(copies[1])
             .expect("the copy stands");
         for (height, stands) in [
             (0.0, MATING_HEIGHT[0]),
@@ -18075,9 +18083,9 @@ mod properties_pane_tests {
                     .map(crate::placement::MateRow::kind)
                     .collect();
             let up = pncad::document::SolvedPoses::of(doc, ev)
-                .relative_map(copy)
+                .relative(copy)
                 .expect("stands")
-                .translation
+                .origin()
                 .z;
             assert_eq!(kinds, [pncad::document::VarKind::Pivot]);
             assert!((up - 0.025).abs() < 1e-9, "on the dragged end: {up}");
@@ -18224,7 +18232,7 @@ mod properties_pane_tests {
         let (doc, ring) = inserted(
             &doc,
             Node::Profile(ProfileProgram {
-                loops: vec![circle(0.005), circle(0.004)],
+                loops: vec![circle(0.005).into(), circle(0.004).into()],
                 ids: Vec::new(),
                 on: None,
             }),
@@ -19900,7 +19908,12 @@ mod properties_pane_tests {
                     "flip {flip} -> {}; was {was:?} now {now:?}",
                     mated.editor().rows()[0].flip()
                 );
-                for (a, b) in was.columns.iter().zip(&now.columns) {
+                for (a, b) in was
+                    .linear()
+                    .to_cols_array()
+                    .iter()
+                    .zip(&now.linear().to_cols_array())
+                {
                     for (a, b) in a.iter().zip(b) {
                         assert!((a - b).abs() < 1e-9, "the copy turned: {was:?} {now:?}");
                     }
@@ -23103,7 +23116,7 @@ mod properties_pane_tests {
             SessionOp::BeginFreeMove { node: second },
             SessionOp::PreviewFreeMove {
                 node: second,
-                frame: pncad::document::Frame::translation(up),
+                frame: editor_core::test_support::shift(up).into(),
             },
             SessionOp::CommitFreeMove { node: second },
         ]);
@@ -23379,7 +23392,7 @@ mod properties_pane_tests {
             .relative(copy)
             .expect("the copy is solved");
         assert!(
-            at.columns[2][2] > 0.999,
+            at.linear().to_cols_array()[2][2] > 0.999,
             "the copy stands upright, not turned over: {at:?}"
         );
     }
@@ -23431,13 +23444,14 @@ mod properties_pane_tests {
     /// along it.
     mod trace_tool {
         use pncad::document::{
-            DrawnOn, LoopProgram, Node, ProfileProgram, ProgramStep, ProgramTarget, RecipeNodeId,
-            SlotId, StepArg, TraceCrossing, TracePassage, TraceSense, TraceStepFault,
+            DrawnOn, LoopEntry, LoopProgram, Node, ProfileProgram, ProgramArcData, ProgramStep,
+            ProgramTarget, RecipeNodeId, SlotId, StepArg, TraceCrossing, TracePassage, TraceSense,
+            TraceStepFault,
         };
         use pncad::geom::SurfaceKind;
         use pncad::geom_core::Point2;
         use pncad::prelude::{CapEnd, EntityKind, RoleSeg, StableName};
-        use pncad::profile::{Step, Target};
+        use pncad::profile::{ArcSweep, Step, Target};
         use pncad::select::{all_faces, all_vertices, vertex_position};
 
         use super::Driven;
@@ -23463,7 +23477,7 @@ mod properties_pane_tests {
             let (doc, disc) = inserted(
                 &doc,
                 Node::Profile(ProfileProgram {
-                    loops: vec![LoopProgram::circle(cx, 0.0, RADIUS).expect("a disc")],
+                    loops: vec![LoopProgram::circle(cx, 0.0, RADIUS).expect("a disc").into()],
                     ids: Vec::new(),
                     on: None,
                 }),
@@ -23557,6 +23571,48 @@ mod properties_pane_tests {
             pane
         }
 
+        /// **A drawn profile open in the editor, with a row that it shows
+        /// as written and that holds a slot**: on the cylinder's end cap,
+        /// tracing its wall, a corner outside the axis, a leg to the axis,
+        /// an arc about a written centre until it leaves the wall (row 2,
+        /// which only an evaluation lowers), then a leg to a point (row 3,
+        /// a plain one) and home.
+        pub(super) fn a_row_shown_as_written() -> Driven {
+            let (session, _, on) = cylinder(0.0);
+            let [wall, cap] = wall_and_cap(&session, on, HEIGHT);
+            let point = |x, y| ProgramStep::LineTo(ProgramTarget::Point([len(x), len(y)]));
+            let chain = pncad::trace::Chain::start(len(-0.2), len(-0.2)).then_steps([
+                point(0.0, 0.0),
+                ProgramStep::ArcTo(ProgramArcData::Center {
+                    c: [len(RADIUS), len(0.0)],
+                    winding: ArcSweep::Cw,
+                    target: ProgramTarget::OnTrace {
+                        face: 0,
+                        crossing: TraceCrossing::first(TracePassage::Leave),
+                    },
+                }),
+                point(0.6, -0.1),
+                ProgramStep::LineTo(ProgramTarget::Start),
+            ]);
+            let op = SessionOp::DrawOnFace {
+                face: cap,
+                traced: vec![wall],
+                chains: vec![chain],
+            };
+            let mut driven = Driven::with_seams(vec![op], |app| app.session = session);
+            driven.settle();
+            driven.quiet();
+            let (profile, _) = added(&driven);
+            let (_, ev) = driven.app.session.landed_pair().expect("landed");
+            assert!(
+                ev.node_error(profile).is_none(),
+                "the profile builds: {:?}",
+                ev.node_error(profile).map(|e| e.kind.to_string())
+            );
+            assert_eq!(driven.app.session.selection(), &Selection::Node(profile));
+            driven
+        }
+
         /// The profile the form added: the document's last drawn one.
         fn added(pane: &Driven) -> (RecipeNodeId, ProfileProgram) {
             let doc = pane.app.session.committed_doc();
@@ -23593,7 +23649,7 @@ mod properties_pane_tests {
                 .as_mut()
                 .expect("the creation opened the editor");
             assert_eq!(edit.node, profile, "on the traced profile");
-            edit.set_step(session.doc(), (0, 0), Step::At(Point2::new(0.0, BACK)));
+            edit.set_step(session.doc(), (0, 0), Step::Start(Point2::new(0.0, BACK)));
             edit.set_step(session.doc(), (0, 4), Step::Line(REACH));
             edit.edit_row(
                 0,
@@ -23715,7 +23771,7 @@ mod properties_pane_tests {
                 unreachable!("found drawn")
             };
             assert_eq!(faces.len(), 1, "one traced face");
-            let [LoopProgram::Chain(steps)] = program.loops.as_slice() else {
+            let [LoopEntry::Drawn(LoopProgram::Chain(steps))] = program.loops.as_slice() else {
                 panic!("one chain: {:?}", program.loops)
             };
             assert!(
@@ -23810,8 +23866,10 @@ mod properties_pane_tests {
             );
             pane.quiet();
             let (_, after) = added(&pane);
-            let ([LoopProgram::Chain(was)], [LoopProgram::Chain(now)]) =
-                (before.loops.as_slice(), after.loops.as_slice())
+            let (
+                [LoopEntry::Drawn(LoopProgram::Chain(was))],
+                [LoopEntry::Drawn(LoopProgram::Chain(now))],
+            ) = (before.loops.as_slice(), after.loops.as_slice())
             else {
                 panic!("one chain each")
             };
@@ -23902,8 +23960,10 @@ mod properties_pane_tests {
             }
             pane.settle_draft();
             let (_, after) = added(&pane);
-            let ([LoopProgram::Chain(was)], [LoopProgram::Chain(now)]) =
-                (before.loops.as_slice(), after.loops.as_slice())
+            let (
+                [LoopEntry::Drawn(LoopProgram::Chain(was))],
+                [LoopEntry::Drawn(LoopProgram::Chain(now))],
+            ) = (before.loops.as_slice(), after.loops.as_slice())
             else {
                 panic!("one chain each")
             };
@@ -24642,7 +24702,7 @@ mod properties_pane_tests {
                 .expect("held")
                 .step_at(driven.app.session.doc(), (0, step))
             {
-                Step::At(p) | Step::LineTo(Target::Point(p)) => p,
+                Step::Start(p) | Step::LineTo(Target::Point(p)) => p,
                 other => panic!("{other:?}"),
             }
         }
@@ -26406,13 +26466,13 @@ mod properties_pane_tests {
             let mut driven = Driven::with(vec![SessionOp::Select(Selection::Node(profile()))]);
             let painted = driven.quiet();
             let before = held_step(&driven, 0);
-            let Step::At(start) = before else {
+            let Step::Start(start) = before else {
                 panic!("the outline opens with its anchor: {before:?}")
             };
             // A field's head is painted as its own run.
             let at = nth(&painted, any_x, 0);
             drag(&mut driven, at, 6, |driven| {
-                let Step::At(moved) = held_step(driven, 0) else {
+                let Step::Start(moved) = held_step(driven, 0) else {
                     panic!("still the anchor")
                 };
                 assert!(
@@ -26425,7 +26485,7 @@ mod properties_pane_tests {
                     .door_loops(driven.app.session.doc(), driven.app.session.tol())
                     .expect("the edit door's loops");
                 assert!(
-                    matches!(held.loops[0][0], Step::At(p) if p.x == moved.x),
+                    matches!(held.loops[0][0], Step::Start(p) if p.x == moved.x),
                     "what the viewport previews is the moved anchor"
                 );
                 assert!(
@@ -28290,11 +28350,9 @@ mod properties_pane_tests {
                 node: startup_node(0),
             },
             SessionOp::AddProfile {
-                loops: vec![crate::test_support::rectangle_loop(
-                    [0.0, 0.0],
-                    side * 0.5,
-                    side,
-                )],
+                loops: vec![
+                    crate::test_support::rectangle_loop([0.0, 0.0], side * 0.5, side).into(),
+                ],
             },
         ]);
         let profile = *driven
@@ -28453,41 +28511,28 @@ mod properties_pane_tests {
         }
     }
 
+    /// [`trace_tool::a_row_shown_as_written`] over a [`HeldRanger`]: a
+    /// search over a traced profile replays for minutes, and no row here is
+    /// about what it finds.
+    fn a_row_shown_as_written() -> Driven {
+        let mut driven = trace_tool::a_row_shown_as_written();
+        let tol = pncad::tolerance::witness();
+        let stand_in = crate::session::DocSession::inline(driven.app.session.doc().clone(), tol);
+        let session = std::mem::replace(&mut driven.app.session, stand_in);
+        driven.app.session = session.with_ranger(Box::new(HeldRanger::default()));
+        driven
+    }
+
     /// **A row shown as written that holds a slot serves that slot's
-    /// doors, as a plain row does.** The profile runs `start at`, a
-    /// heading, `line to` the point along it whose x is 10 mm (`at_x`,
-    /// a step the editor holds as written: it lowers against the pen),
-    /// then three legs. From row 2's handle menu, each door opens what it
+    /// doors, as a plain row does.** Row 2 of the profile
+    /// ([`trace_tool::a_row_shown_as_written`]) is an arc about a written
+    /// centre onto a trace. From its handle menu, each door opens what it
     /// opens on a plain row: `range…` its prover line and its stop,
     /// `name…` the Name field and its cancel, and `unit` the units its
     /// value can be written in. Row 3, a plain leg, is the control.
     #[test]
     fn a_row_shown_as_written_offers_the_doors_of_its_slot() {
-        use pncad::document::{Dimension, Formula, LoopProgram, ProgramStep, ProgramTarget};
-        let len = |v: f64| Formula::literal(v, Dimension::Length).expect("finite");
-        let chain = LoopProgram::Chain(vec![
-            ProgramStep::At([len(0.0), len(0.0)]),
-            ProgramStep::Angle(Formula::literal(0.0, Dimension::Angle).expect("finite")),
-            ProgramStep::LineTo(ProgramTarget::AtX(len(0.01))),
-            ProgramStep::LineTo(ProgramTarget::Point([len(0.01), len(0.01)])),
-            ProgramStep::LineTo(ProgramTarget::Point([len(0.0), len(0.01)])),
-            ProgramStep::LineTo(ProgramTarget::Start),
-        ]);
-        let fresh = || {
-            let (mut driven, profile) = with_profile_added(vec![
-                SessionOp::DeleteNode { node: placement() },
-                SessionOp::DeleteNode { node: extrude() },
-                SessionOp::DeleteNode {
-                    node: startup_node(0),
-                },
-                SessionOp::AddProfile {
-                    loops: vec![chain.clone()],
-                },
-            ]);
-            driven.quiet();
-            assert_eq!(driven.app.session.selection(), &Selection::Node(profile));
-            driven
-        };
+        let fresh = a_row_shown_as_written;
         let runs = |painted: Vec<(String, egui::Rect)>| -> Vec<String> {
             painted.into_iter().map(|(run, _)| run).collect()
         };
@@ -28524,13 +28569,13 @@ mod properties_pane_tests {
         assert!(
             written_shown
                 .iter()
-                .any(|run| run.contains("line to") && run.contains("x")),
+                .any(|run| run.contains("traced face") && run.contains("centre x")),
             "premise: row 2 is shown as written: {written_shown:?}"
         );
-        for nth in [3, 2] {
+        for (nth, first) in [(3, "target x"), (2, "centre x")] {
             let range = through(nth, &[crate::widgets::RANGE_DOOR]);
             assert!(
-                range.iter().any(|run| run.contains("target x")),
+                range.iter().any(|run| run.contains(first)),
                 "row {nth}'s range… opens its prover line: {range:?}"
             );
             let name = through(nth, &[crate::widgets::NAME_DOOR]);
@@ -28544,20 +28589,11 @@ mod properties_pane_tests {
                 "row {nth}'s unit opens the units it can be written in: {unit:?}"
             );
         }
-        // The written row's prover does not finish at once: on the frame
-        // after `range…` is clicked its stop is drawn, and clicked it
-        // ends the proving. The search is held after its first step
-        // until it is stopped ([`HeldRanger`]), so it is still proving
-        // when the stop is pressed, whatever a replay costs: the app's
-        // own ranger is a thread, which would race the click's frames.
+        // On the frame after `range…` is clicked the written row's stop is
+        // drawn, and clicked it ends the proving: the search is held after
+        // its first step until it is stopped ([`HeldRanger`]), so it is
+        // still proving when the stop is pressed, whatever a replay costs.
         let mut driven = fresh();
-        {
-            let tol = pncad::tolerance::witness();
-            let stand_in =
-                crate::session::DocSession::inline(driven.app.session.doc().clone(), tol);
-            let session = std::mem::replace(&mut driven.app.session, stand_in);
-            driven.app.session = session.with_ranger(Box::new(HeldRanger::default()));
-        }
         let painted = driven.quiet();
         let handle = painted
             .iter()
@@ -28567,7 +28603,11 @@ mod properties_pane_tests {
             .unwrap_or_else(|| panic!("handle 2: {painted:?}"));
         driven.click_at(handle);
         let painted = driven.quiet();
-        let range = Driven::only(&painted, crate::widgets::RANGE_DOOR);
+        // The row holds two slots, each with its door.
+        let range = (painted.iter())
+            .find(|(run, _)| run == crate::widgets::RANGE_DOOR)
+            .map(|(_, rect)| rect.center())
+            .unwrap_or_else(|| panic!("row 2 offers its range: {painted:?}"));
         driven.click_at(range);
         let proving = driven.frame(vec![egui::Event::PointerMoved(Driven::ELSEWHERE)]);
         let stop = proving
@@ -28596,38 +28636,15 @@ mod properties_pane_tests {
     /// **delta-5 review (claim 2): each door a row shown as written
     /// offers opens, as it does on a plain row.** The profile of
     /// [`a_row_shown_as_written_offers_the_doors_of_its_slot`]: row 2 is
-    /// `line to` the point at x = 10 mm (shown as written), row 3 a
-    /// plain leg. On each, the handle menu's `range…` and `name…` are
-    /// clicked, and what the pane paints afterwards is compared with
-    /// what it painted before: the plain row's door opens something
-    /// (new runs), and so must the written row's. Red where the written
+    /// an arc onto a trace (shown as written), row 3 a plain leg. On each,
+    /// the handle menu's `range…` and `name…` are clicked, and what the
+    /// pane paints afterwards is compared with what it painted before: the
+    /// plain row's door opens something (new runs), and so must the written
+    /// row's. Red where the written
     /// row's door is offered and clicked yet nothing opens.
     #[test]
     fn reviewer5_each_door_of_a_row_shown_as_written_opens_as_a_plain_rows_does() {
-        use pncad::document::{Dimension, Formula, LoopProgram, ProgramStep, ProgramTarget};
-        let len = |v: f64| Formula::literal(v, Dimension::Length).expect("finite");
-        let chain = LoopProgram::Chain(vec![
-            ProgramStep::At([len(0.0), len(0.0)]),
-            ProgramStep::Angle(Formula::literal(0.0, Dimension::Angle).expect("finite")),
-            ProgramStep::LineTo(ProgramTarget::AtX(len(0.01))),
-            ProgramStep::LineTo(ProgramTarget::Point([len(0.01), len(0.01)])),
-            ProgramStep::LineTo(ProgramTarget::Point([len(0.0), len(0.01)])),
-            ProgramStep::LineTo(ProgramTarget::Start),
-        ]);
-        let fresh = || {
-            let (mut driven, _) = with_profile_added(vec![
-                SessionOp::DeleteNode { node: placement() },
-                SessionOp::DeleteNode { node: extrude() },
-                SessionOp::DeleteNode {
-                    node: startup_node(0),
-                },
-                SessionOp::AddProfile {
-                    loops: vec![chain.clone()],
-                },
-            ]);
-            driven.quiet();
-            driven
-        };
+        let fresh = a_row_shown_as_written;
         let runs = |painted: Vec<(String, egui::Rect)>| -> Vec<String> {
             painted.into_iter().map(|(run, _)| run).collect()
         };
@@ -28694,7 +28711,7 @@ mod properties_pane_tests {
         use pncad::document::{Dimension, Formula, LoopProgram, ProgramStep, ProgramTarget};
         let len = |v: f64| Formula::literal(v, Dimension::Length).expect("finite");
         let chain = LoopProgram::Chain(vec![
-            ProgramStep::At([len(0.0), len(0.0)]),
+            ProgramStep::Start([len(0.0), len(0.0)]),
             ProgramStep::LineTo(ProgramTarget::Point([len(0.01), len(0.0)])),
             ProgramStep::LineTo(ProgramTarget::Point([len(0.01), len(0.02)])),
             ProgramStep::LineTo(ProgramTarget::Point([len(0.0), len(0.019)])),
@@ -28706,7 +28723,9 @@ mod properties_pane_tests {
             SessionOp::DeleteNode {
                 node: startup_node(0),
             },
-            SessionOp::AddProfile { loops: vec![chain] },
+            SessionOp::AddProfile {
+                loops: vec![chain.into()],
+            },
         ]);
         driven.quiet();
         let slot = SlotId::Profile {
@@ -28730,6 +28749,67 @@ mod properties_pane_tests {
                 .iter()
                 .any(|run| run.contains(crate::pane::properties::OFFERED)),
             "the held row draws the offers line its hold block keys: {shown:?}"
+        );
+    }
+
+    /// **The coordinate picker keeps an expression.**
+    /// A leg runs until `x = w`. Picking "until y" either is greyed, as
+    /// every other choice that would drop an expression is
+    /// ([`crate::widgets::drops_driven`]), or keeps `w` somewhere. *Breaks
+    /// if* the draft holds the leg with no `w` in it.
+    #[test]
+    fn until_y_does_not_drop_the_expression_of_until_x() {
+        use pncad::document::{
+            Dimension, Formula, FreeVar, LoopProgram, ProgramStep, ProgramTarget, StepArg, VarName,
+        };
+        let len = |v: f64| Formula::literal(v, Dimension::Length).expect("finite");
+        let chain = LoopProgram::Chain(vec![
+            ProgramStep::Start([len(0.0), len(0.0)]),
+            ProgramStep::Angle(Formula::literal(0.5, Dimension::Angle).expect("finite")),
+            ProgramStep::LineTo(ProgramTarget::AtX(len(0.01))),
+            ProgramStep::LineTo(ProgramTarget::Point([len(0.0), len(0.02)])),
+            ProgramStep::LineTo(ProgramTarget::Start),
+        ]);
+        let (mut driven, profile) = with_profile_added(vec![
+            SessionOp::DeclareVar {
+                name: VarName::from_static("w"),
+                value: FreeVar::continuous(Dimension::Length, 0.01),
+            },
+            SessionOp::DeleteNode { node: placement() },
+            SessionOp::DeleteNode { node: extrude() },
+            SessionOp::DeleteNode {
+                node: startup_node(0),
+            },
+            SessionOp::AddProfile {
+                loops: vec![chain.into()],
+            },
+        ]);
+        driven.quiet();
+        let slot = SlotId::Profile {
+            loop_: 0,
+            step: 2,
+            arg: StepArg::TargetX,
+        };
+        driven.perform(SessionOp::SetSlotExpression {
+            node: profile,
+            slot,
+            text: "w".to_owned(),
+        });
+        driven.settle();
+        assert!(driven.row(profile, slot).driver.is_driven(), "premise");
+        driven.quiet();
+        driven.click("until x");
+        driven.click("until y");
+        driven.quiet();
+        let edit = driven.app.drafts.steps_edit.as_ref().expect("open");
+        let x = edit.held_row(driven.app.session.doc(), (0, 2), StepArg::TargetX);
+        let y = edit.held_row(driven.app.session.doc(), (0, 2), StepArg::TargetY);
+        assert!(
+            [&x, &y]
+                .into_iter()
+                .flatten()
+                .any(|row| row.driver.is_driven()),
+            "`w` drives neither coordinate now, and nothing said so: x {x:?}, y {y:?}"
         );
     }
 
@@ -28765,11 +28845,9 @@ mod properties_pane_tests {
                 node: startup_node(0),
             },
             SessionOp::AddProfile {
-                loops: vec![crate::test_support::rectangle_loop(
-                    [0.010, 0.010],
-                    0.040,
-                    0.020,
-                )],
+                loops: vec![
+                    crate::test_support::rectangle_loop([0.010, 0.010], 0.040, 0.020).into(),
+                ],
             },
         ]);
         // A click that selects the profile is read on its own frame, when
@@ -28922,27 +29000,22 @@ mod properties_pane_tests {
         use pncad::geom_core::{Point2, Tol};
         use pncad::profile::{SketchPlane, Step, Target};
         let p = |x: f64, y: f64| Point2::new(x, y);
-        let side = |x: f64, y: f64, theta: f64| {
-            [
-                Step::At(p(x, y)),
-                Step::Angle(theta),
-                Step::Fillet { radius: 0.006 },
-            ]
-        };
-        let mut rounded: Vec<Step<f64>> = [
-            side(0.03, 0.0, 0.0),
-            side(0.06, 0.02, FRAC_PI_2),
-            side(0.03, 0.04, PI),
-            side(0.0, 0.02, -FRAC_PI_2),
-        ]
-        .concat();
+        let mut rounded = crate::test_support::filleted_sides(
+            0.006,
+            &[
+                (0.03, 0.0, 0.0),
+                (0.06, 0.02, FRAC_PI_2),
+                (0.03, 0.04, PI),
+                (0.0, 0.02, -FRAC_PI_2),
+            ],
+        );
         rounded.push(Step::CloseTo);
         let cases: Vec<(&str, Vec<Step<f64>>)> = vec![
             ("rounded square", rounded),
             (
                 "far end",
                 vec![
-                    Step::At(p(0.0, 0.0)),
+                    Step::Start(p(0.0, 0.0)),
                     Step::Toward { dx: 1.0, dy: 0.0 },
                     Step::Fillet { radius: 0.01 },
                     Step::Toward { dx: 0.0, dy: 1.0 },
@@ -28992,7 +29065,7 @@ mod properties_pane_tests {
                     node: startup_node(0),
                 },
                 SessionOp::AddProfile {
-                    loops: vec![program],
+                    loops: vec![program.into()],
                 },
             ]);
             driven.quiet();
@@ -29076,22 +29149,16 @@ mod properties_pane_tests {
     #[test]
     fn a_rounded_outline_is_drawn_while_its_rows_are_added() {
         use core::f64::consts::{FRAC_PI_2, PI};
-        use pncad::geom_core::Point2;
         use pncad::profile::Step;
-        let side = |x: f64, y: f64, theta: f64| {
-            [
-                Step::At(Point2::new(x, y)),
-                Step::Angle(theta),
-                Step::Fillet { radius: 0.006 },
-            ]
-        };
-        let mut steps: Vec<Step<f64>> = [
-            side(0.03, 0.0, 0.0),
-            side(0.06, 0.02, FRAC_PI_2),
-            side(0.03, 0.04, PI),
-            side(0.0, 0.02, -FRAC_PI_2),
-        ]
-        .concat();
+        let mut steps = crate::test_support::filleted_sides(
+            0.006,
+            &[
+                (0.03, 0.0, 0.0),
+                (0.06, 0.02, FRAC_PI_2),
+                (0.03, 0.04, PI),
+                (0.0, 0.02, -FRAC_PI_2),
+            ],
+        );
         steps.push(Step::CloseTo);
         let program =
             crate::sketch::path_program(&steps, pncad::geom_core::Notation::CANONICAL, &|_, _| {
@@ -29105,7 +29172,7 @@ mod properties_pane_tests {
                 node: startup_node(0),
             },
             SessionOp::AddProfile {
-                loops: vec![program],
+                loops: vec![program.into()],
             },
         ]);
         driven.quiet();
@@ -29140,9 +29207,11 @@ mod properties_pane_tests {
                 last_side(rows).is_none(),
                 "{rows} rows: an empty picture says why"
             );
-            // Each `at` row written is numbered at the point it binds.
+            // Each row that binds a point is numbered at it.
             for (row, written) in steps[..rows].iter().enumerate() {
-                let Step::At(point) = written else { continue };
+                let (Step::Start(point) | Step::At(point)) = written else {
+                    continue;
+                };
                 let place = window_pos_of(&driven, [point.x, point.y, 0.0]);
                 let numbered = painted.iter().any(|(run, rect)| {
                     rect.center().distance(place) < 40.0
@@ -29184,7 +29253,7 @@ mod properties_pane_tests {
         let up = Target::Point(p(0.04, 0.04));
         let arced = |spec: ArcData<f64>| {
             vec![
-                Step::At(p(0.0, 0.0)),
+                Step::Start(p(0.0, 0.0)),
                 lt(0.04, 0.0),
                 Step::ArcTo(spec),
                 lt(0.0, 0.04),
@@ -29194,7 +29263,7 @@ mod properties_pane_tests {
         // The forms a heading and a radius settle, from a bound angle.
         let directed = |spec: ArcData<f64>| {
             vec![
-                Step::At(p(0.0, 0.0)),
+                Step::Start(p(0.0, 0.0)),
                 Step::Angle(0.0),
                 Step::ArcTo(spec),
                 Step::LineTo(Target::Start),
@@ -29228,7 +29297,7 @@ mod properties_pane_tests {
             (
                 "far end",
                 vec![
-                    Step::At(p(0.0, 0.0)),
+                    Step::Start(p(0.0, 0.0)),
                     Step::Toward { dx: 1.0, dy: 0.0 },
                     Step::Fillet { radius: 0.01 },
                     Step::Toward { dx: 0.0, dy: 1.0 },
@@ -29300,7 +29369,7 @@ mod properties_pane_tests {
                     node: startup_node(0),
                 },
                 SessionOp::AddProfile {
-                    loops: vec![program],
+                    loops: vec![program.into()],
                 },
             ]);
             driven.quiet();
@@ -29371,11 +29440,9 @@ mod properties_pane_tests {
                 node: startup_node(0),
             },
             SessionOp::AddProfile {
-                loops: vec![crate::test_support::rectangle_loop(
-                    [0.010, 0.010],
-                    0.040,
-                    0.020,
-                )],
+                loops: vec![
+                    crate::test_support::rectangle_loop([0.010, 0.010], 0.040, 0.020).into(),
+                ],
             },
         ]);
         // The creation selected the profile; this row picks it itself.
@@ -29438,11 +29505,7 @@ mod properties_pane_tests {
     #[test]
     fn a_profile_on_a_face_is_picked_at_its_outline_and_the_face_inside_it() {
         let (mut driven, profile) = with_profile_added(vec![SessionOp::AddProfile {
-            loops: vec![crate::test_support::rectangle_loop(
-                [0.003, 0.003],
-                0.010,
-                0.010,
-            )],
+            loops: vec![crate::test_support::rectangle_loop([0.003, 0.003], 0.010, 0.010).into()],
         }]);
         // Under the plate, looking up at its bottom face, which the
         // profile (drawn at z = 0) lies on.
@@ -29517,11 +29580,9 @@ mod properties_pane_tests {
                 node: startup_node(0),
             },
             SessionOp::AddProfile {
-                loops: vec![crate::test_support::rectangle_loop(
-                    [0.010, 0.010],
-                    0.040,
-                    0.020,
-                )],
+                loops: vec![
+                    crate::test_support::rectangle_loop([0.010, 0.010], 0.040, 0.020).into(),
+                ],
             },
         ]);
         let old_side = window_pos_of(&driven, [0.050, 0.020, 0.0]);
@@ -30397,7 +30458,7 @@ mod properties_pane_tests {
         /// `body` beside nothing: one placed solid of `loops` extruded by
         /// `height`, the placement editor open on it with a row of `kind`.
         fn one_solid(
-            loops: Vec<pncad::document::LoopProgram<pncad::document::Formula>>,
+            loops: Vec<pncad::document::LoopEntry<pncad::document::Formula>>,
             height: f64,
             kind: VarKind,
         ) -> Driven {
@@ -30511,7 +30572,7 @@ mod properties_pane_tests {
         #[test]
         fn a_small_round_rim_is_picked_while_a_point_seat_is_empty() {
             let (radius, z) = (0.005, 0.01);
-            let mut driven = one_solid(vec![circle([0.0, 0.0], radius)], z, VarKind::Frame);
+            let mut driven = one_solid(vec![circle([0.0, 0.0], radius).into()], z, VarKind::Frame);
             assert!(
                 driven.marks().edges().lane(EdgeLane::Candidate).is_empty(),
                 "a round solid has no corner to draw"
@@ -30550,7 +30611,7 @@ mod properties_pane_tests {
             let (radius, z) = (0.005, 0.01);
             let half = crate::sketch::path_program(
                 &[
-                    Step::At(Point2::from_array([-radius, 0.0])),
+                    Step::Start(Point2::from_array([-radius, 0.0])),
                     Step::LineTo(Target::Point(Point2::from_array([radius, 0.0]))),
                     Step::ArcTo(ArcData::Via {
                         q: Point2::from_array([0.0, radius]),
@@ -30561,7 +30622,7 @@ mod properties_pane_tests {
                 &|_, _| None,
             )
             .expect("a half disc lowers");
-            let mut driven = one_solid(vec![half], z, VarKind::Frame);
+            let mut driven = one_solid(vec![half.into()], z, VarKind::Frame);
             assert!(
                 !driven.marks().edges().lane(EdgeLane::Candidate).is_empty(),
                 "the premise: the half disc's corners are asked for"
@@ -30592,7 +30653,7 @@ mod properties_pane_tests {
         #[test]
         fn a_point_seats_words_offer_the_rim_it_takes() {
             let (radius, z) = (0.005, 0.01);
-            let mut driven = one_solid(vec![circle([0.0, 0.0], radius)], z, VarKind::Point);
+            let mut driven = one_solid(vec![circle([0.0, 0.0], radius).into()], z, VarKind::Point);
             let quiet = driven.quiet();
             let asked: Vec<String> = quiet
                 .iter()
@@ -30687,10 +30748,13 @@ mod properties_pane_tests {
             driven.perform(SessionOp::EditSteps {
                 node,
                 base,
-                loops: vec![circle(
-                    [CLEARANCE_SIDE / 2.0, CLEARANCE_SIDE / 2.0],
-                    CLEARANCE_SIDE / 2.0,
-                )],
+                loops: vec![
+                    circle(
+                        [CLEARANCE_SIDE / 2.0, CLEARANCE_SIDE / 2.0],
+                        CLEARANCE_SIDE / 2.0,
+                    )
+                    .into(),
+                ],
                 ids: vec![vec![None]],
             });
             driven.settle();
@@ -30809,7 +30873,7 @@ mod properties_pane_tests {
                 inserted(
                     doc,
                     Node::Profile(ProfileProgram {
-                        loops: vec![lp],
+                        loops: vec![lp.into()],
                         ids: Vec::new(),
                         on: None,
                     }),
@@ -30854,7 +30918,7 @@ mod properties_pane_tests {
                 use pncad::profile::{ArcData, Step, Target};
                 let p = pncad::geom_core::Point2::new;
                 let steps = vec![
-                    Step::At(p(0.0, -0.01)),
+                    Step::Start(p(0.0, -0.01)),
                     Step::ArcTo(ArcData::Via {
                         q: p(0.01, 0.0),
                         target: Target::Point(p(0.0, 0.01)),
@@ -30907,10 +30971,7 @@ mod properties_pane_tests {
                 let frame = editor_core::test_support::frame_on(
                     &doc,
                     &Operand::from(rod),
-                    &pncad::document::Frame {
-                        translation: [0.0, 0.0, 0.015],
-                        ..pncad::document::Frame::IDENTITY
-                    },
+                    &editor_core::test_support::shift([0.0, 0.0, 0.015]),
                     witness(),
                 );
                 let through = |role| RoleRead::through(frame.clone(), role);
@@ -30933,10 +30994,7 @@ mod properties_pane_tests {
                 let frame = editor_core::test_support::frame_on(
                     doc,
                     &Operand::output(of, 0),
-                    &pncad::document::Frame {
-                        translation: [0.04, 0.0, 0.0],
-                        ..pncad::document::Frame::IDENTITY
-                    },
+                    &editor_core::test_support::shift([0.04, 0.0, 0.0]),
                     witness(),
                 );
                 let through = |role| RoleRead::through(frame.clone(), role);
@@ -30957,10 +31015,7 @@ mod properties_pane_tests {
 
             fn copied(doc: &Program, of: RecipeNodeId) -> (Program, RecipeNodeId) {
                 let at = editor_core::Placed::unmated(editor_core::test_support::moves_at(
-                    &pncad::document::Frame {
-                        translation: [0.5, -0.3, 0.2],
-                        ..pncad::document::Frame::IDENTITY
-                    },
+                    &editor_core::test_support::shift([0.5, -0.3, 0.2]),
                 ));
                 inserted(
                     doc,
@@ -31045,6 +31100,7 @@ mod properties_pane_tests {
                                 kind,
                                 SurfaceKind::Cylinder
                                     | SurfaceKind::Cone
+                                    | SurfaceKind::EllipticCylinder
                                     | SurfaceKind::Spheroid
                                     | SurfaceKind::Torus
                                     | SurfaceKind::Spindle
@@ -31168,18 +31224,18 @@ mod properties_pane_tests {
             /// again with its space dragged elsewhere.
             #[test]
             fn every_pose_drawn_fits_the_mesh_it_is_drawn_beside() {
-                use pncad::document::Frame;
                 let doc = Doc::empty_derived("given-reviewed", witness());
                 let mut faults = Vec::new();
                 let mut run = |said: &str, (doc, node): (Program, RecipeNodeId), move_it: bool| {
                     let mut driven = shown(doc);
                     if move_it {
-                        let frame = Frame::from_affine(pncad::geom_core::Affine3::translation(
-                            Vec3::new(0.1, 0.05, -0.02),
-                        ));
+                        let frame = editor_core::test_support::shift([0.1, 0.05, -0.02]);
                         for op in [
                             SessionOp::BeginFreeMove { node },
-                            SessionOp::PreviewFreeMove { node, frame },
+                            SessionOp::PreviewFreeMove {
+                                node,
+                                frame: frame.into(),
+                            },
                         ] {
                             driven.app.perform_batch(vec![op]);
                             driven.quiet();
@@ -31254,7 +31310,7 @@ mod properties_pane_tests {
                     let on = editor_core::test_support::frame_on(
                         &doc,
                         &Operand::from(block),
-                        &pncad::document::Frame::IDENTITY,
+                        &pncad::geom_core::RigidMotion::identity(),
                         witness(),
                     );
                     let mate = Mate::<Formula> {
@@ -31380,8 +31436,10 @@ mod properties_pane_tests {
                         &doc,
                         Node::Profile(ProfileProgram {
                             loops: vec![
-                                LoopProgram::circle(0.09, 0.0, 0.01).expect("finite"),
-                                LoopProgram::circle(0.09, 0.0, 0.008).expect("finite"),
+                                LoopProgram::circle(0.09, 0.0, 0.01).expect("finite").into(),
+                                LoopProgram::circle(0.09, 0.0, 0.008)
+                                    .expect("finite")
+                                    .into(),
                             ],
                             ids: Vec::new(),
                             on: None,
@@ -31493,7 +31551,7 @@ mod properties_pane_tests {
                     editor_core::test_support::frame_on(
                         &doc,
                         &of,
-                        &pncad::document::Frame::IDENTITY,
+                        &pncad::geom_core::RigidMotion::identity(),
                         witness(),
                     )
                 };
@@ -31598,8 +31656,8 @@ mod properties_pane_tests {
                         &doc,
                         Node::Profile(ProfileProgram {
                             loops: vec![
-                                LoopProgram::circle(at, 0.0, 0.01).expect("finite"),
-                                LoopProgram::circle(at, 0.0, 0.008).expect("finite"),
+                                LoopProgram::circle(at, 0.0, 0.01).expect("finite").into(),
+                                LoopProgram::circle(at, 0.0, 0.008).expect("finite").into(),
                             ],
                             ids: Vec::new(),
                             on: None,
@@ -31783,8 +31841,8 @@ mod properties_pane_tests {
                 lp: LoopProgram<Formula>,
                 holes: Vec<LoopProgram<Formula>>,
             ) -> (Program, RecipeNodeId) {
-                let mut loops = vec![lp];
-                loops.extend(holes);
+                let mut loops = vec![lp.into()];
+                loops.extend(holes.into_iter().map(Into::into));
                 let (doc, outline) = inserted(
                     doc,
                     Node::Profile(ProfileProgram {
@@ -31821,18 +31879,18 @@ mod properties_pane_tests {
 
             /// A `w` by `h` rectangle with corners rounded at `r`.
             fn rounded(w: f64, h: f64, r: f64) -> LoopProgram<Formula> {
-                use core::f64::consts::FRAC_PI_2;
+                use core::f64::consts::{FRAC_PI_2, PI};
                 use pncad::profile::Step;
                 let (x, y) = (w / 2.0, h / 2.0);
-                let sides = [(0.0, -y), (x, 0.0), (0.0, y), (-x, 0.0)];
-                let mut steps: Vec<Step<f64>> = Vec::new();
-                for (turn, (x, y)) in (0..4).zip(sides) {
-                    steps.extend([
-                        Step::At(pncad::geom_core::Point2::new(x, y)),
-                        Step::Angle(FRAC_PI_2 * f64::from(turn)),
-                        Step::Fillet { radius: r },
-                    ]);
-                }
+                let mut steps = crate::test_support::filleted_sides(
+                    r,
+                    &[
+                        (0.0, -y, 0.0),
+                        (x, 0.0, FRAC_PI_2),
+                        (0.0, y, PI),
+                        (-x, 0.0, 3.0 * FRAC_PI_2),
+                    ],
+                );
                 steps.push(Step::CloseTo);
                 crate::sketch::path_program(
                     &steps,
@@ -32279,10 +32337,7 @@ mod properties_pane_tests {
                     let (doc, block, _) = crate::test_support::boss_on_block("original", witness());
                     let own = doc.node_space(block).expect("its own space");
                     let at = editor_core::Placed::unmated(editor_core::test_support::moves_at(
-                        &pncad::document::Frame {
-                            translation: [0.0, 0.0, 0.004],
-                            ..pncad::document::Frame::IDENTITY
-                        },
+                        &editor_core::test_support::shift([0.0, 0.0, 0.004]),
                     ));
                     let (doc, datum) =
                         inserted(&doc, Node::datum(Operand::Var(own), at.bundle()), witness());
@@ -32637,8 +32692,8 @@ mod properties_pane_tests {
         use crate::test_support::{BOSS_BLOCK, BOSS_HEIGHT, boss_on_block, inserted};
         use crate::tools::ToolKind;
         use pncad::document::pose::PoseValue;
-        use pncad::document::{Doc, Frame, Node, Operand, OperandSlot, ProfileProgram, VarId};
-        use pncad::geom_core::{Point3, Vec3};
+        use pncad::document::{Doc, Node, Operand, OperandSlot, ProfileProgram, VarId};
+        use pncad::geom_core::{Point3, RigidMotion, UnitVec3, Vec3};
         use pncad::tolerance::witness;
 
         type Program = Doc<ProfileProgram>;
@@ -32655,7 +32710,11 @@ mod properties_pane_tests {
         }
 
         /// A datum of `space` standing at `at`.
-        fn with_datum(doc: &Program, space: VarId, at: &Frame) -> (Program, RecipeNodeId) {
+        fn with_datum(
+            doc: &Program,
+            space: VarId,
+            at: &RigidMotion<f64>,
+        ) -> (Program, RecipeNodeId) {
             let at = editor_core::Placed::unmated(editor_core::test_support::moves_at(at));
             inserted(
                 doc,
@@ -32899,10 +32958,7 @@ mod properties_pane_tests {
         fn a_datums_plane_is_drawn_where_the_commit_cuts() {
             for height in [0.004, 0.05] {
                 let (doc, [block, _]) = bossed();
-                let at = Frame {
-                    translation: [0.003, 0.002, height],
-                    ..Frame::IDENTITY
-                };
+                let at = editor_core::test_support::shift([0.003, 0.002, height]);
                 let (doc, datum) = with_datum(&doc, VarId::WORLD, &at);
                 let mut driven = shown(doc, ToolKind::Split);
                 driven.select(Selection::Node(datum));
@@ -32947,7 +33003,7 @@ mod properties_pane_tests {
             let source = crate::world::original_of(&doc, block);
             let own = doc.node_space(source).expect("the source's own space");
             assert_ne!(own, VarId::WORLD, "the premise");
-            let (doc, datum) = with_datum(&doc, own, &Frame::IDENTITY);
+            let (doc, datum) = with_datum(&doc, own, &RigidMotion::identity());
             let mut driven = shown(doc, ToolKind::Split);
             driven.select(Selection::Node(block));
             driven.select(Selection::Node(datum));
@@ -32993,13 +33049,13 @@ mod properties_pane_tests {
             let top = top_of(&driven, slab);
             driven.select(Selection::Face(top));
             assert_across(&driven, EdgeLane::GivenFirst, slab, "held");
-            let frame = Frame {
-                translation: [0.1, 0.05, -0.02],
-                ..Frame::IDENTITY
-            };
+            let frame = editor_core::test_support::shift([0.1, 0.05, -0.02]);
             for op in [
                 SessionOp::BeginFreeMove { node: slab },
-                SessionOp::PreviewFreeMove { node: slab, frame },
+                SessionOp::PreviewFreeMove {
+                    node: slab,
+                    frame: frame.into(),
+                },
             ] {
                 driven.app.perform_batch(vec![op]);
                 driven.quiet();
@@ -33083,15 +33139,12 @@ mod properties_pane_tests {
             let (doc, [copy, _]) = bossed();
             let block = crate::world::original_of(&doc, copy);
             let own = doc.node_space(block).expect("its own space");
-            let tilt = Frame::from_affine(pncad::geom_core::Affine3::rotation_about_axis(
-                Point3::new(0.0, 0.0, 0.0),
-                Vec3::new(0.0, 1.0, 0.0),
+            let there = RigidMotion::rotation_then_translation(
+                UnitVec3::exact_y(),
                 0.5,
-            ));
-            let there = Frame {
-                translation: [0.08, 0.01, 0.02],
-                ..tilt
-            };
+                Vec3::new(0.08, 0.01, 0.02),
+            )
+            .expect("finite");
             let (doc, _) = inserted(
                 &doc,
                 Node::place(
@@ -33102,10 +33155,7 @@ mod properties_pane_tests {
                 ),
                 witness(),
             );
-            let at = Frame {
-                translation: [0.0, 0.0, 0.004],
-                ..Frame::IDENTITY
-            };
+            let at = editor_core::test_support::shift([0.0, 0.0, 0.004]);
             let (doc, datum) = with_datum(&doc, own, &at);
             let mut driven = shown(doc, ToolKind::Split);
             for picks in [vec![datum], vec![block, datum]] {
@@ -33118,7 +33168,7 @@ mod properties_pane_tests {
                 let (one, other) = ends.split_at(ends.len() / 2);
                 assert_eq!(one.len(), other.len());
                 assert!(!one.is_empty(), "drawn");
-                let carry = there.affine();
+                let carry = there.to_affine();
                 for (a, b) in one.iter().zip(other) {
                     let want = carry.transform_point(*a);
                     // The drawn ends are in single precision, and which
@@ -33205,7 +33255,7 @@ mod properties_pane_tests {
                     node: startup_node(0),
                 },
                 SessionOp::AddProfile {
-                    loops: vec![crate::test_support::rectangle_loop(origin, 0.040, 0.020)],
+                    loops: vec![crate::test_support::rectangle_loop(origin, 0.040, 0.020).into()],
                 },
             ])
         }
@@ -33215,11 +33265,9 @@ mod properties_pane_tests {
         #[test]
         fn an_outline_behind_the_body_is_not_picked() {
             let (mut driven, profile) = with_profile_added(vec![SessionOp::AddProfile {
-                loops: vec![crate::test_support::rectangle_loop(
-                    [0.003, 0.003],
-                    0.010,
-                    0.010,
-                )],
+                loops: vec![
+                    crate::test_support::rectangle_loop([0.003, 0.003], 0.010, 0.010).into(),
+                ],
             }]);
             driven.quiet();
             let on = window_pos_of(&driven, [0.008, 0.003, 0.0]);
@@ -33237,11 +33285,9 @@ mod properties_pane_tests {
         fn of_two_overlapping_outlines_a_side_picks_its_own() {
             let (mut driven, first) = lone([0.010, 0.010]);
             driven.app.perform_batch(vec![SessionOp::AddProfile {
-                loops: vec![crate::test_support::rectangle_loop(
-                    [0.010, 0.010],
-                    0.040,
-                    0.030,
-                )],
+                loops: vec![
+                    crate::test_support::rectangle_loop([0.010, 0.010], 0.040, 0.030).into(),
+                ],
             }]);
             driven.settle();
             let second = *driven
@@ -33346,11 +33392,9 @@ mod properties_pane_tests {
                     "mate kind {kind}: a click on a lone outline picks nothing the placement editor would drop"
                 );
                 let (mut driven, _) = with_profile_added(vec![SessionOp::AddProfile {
-                    loops: vec![crate::test_support::rectangle_loop(
-                        [0.003, 0.003],
-                        0.010,
-                        0.010,
-                    )],
+                    loops: vec![
+                        crate::test_support::rectangle_loop([0.003, 0.003], 0.010, 0.010).into(),
+                    ],
                 }]);
                 for pitch in [-core::f64::consts::PI, 0.7] {
                     driven.app.camera = crate::camera::apply(
@@ -33446,7 +33490,7 @@ mod properties_pane_tests {
             let (doc, ring) = inserted(
                 &doc,
                 Node::Profile(ProfileProgram {
-                    loops: vec![circle(0.005), circle(0.004)],
+                    loops: vec![circle(0.005).into(), circle(0.004).into()],
                     ids: Vec::new(),
                     on: None,
                 }),
@@ -33556,7 +33600,8 @@ mod properties_pane_tests {
             pncad::document::SolvedPoses::of(doc, ev)
                 .relative(member)
                 .expect("the tube stands")
-                .translation
+                .origin()
+                .to_array()
         }
 
         fn drawn(driven: &Driven) -> Vec<RecipeNodeId> {
@@ -34909,7 +34954,8 @@ mod properties_pane_tests {
                 SessionOp::AddProfile {
                     loops: vec![
                         pncad::document::LoopProgram::circle(0.02, 0.0, 0.005)
-                            .expect("a finite circle"),
+                            .expect("a finite circle")
+                            .into(),
                     ],
                 },
                 SessionOp::AddDatum {
