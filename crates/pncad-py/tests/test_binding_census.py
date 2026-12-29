@@ -3353,6 +3353,12 @@ NOT_BOUND = {
     "OneWall": INTERIOR,
     # The element of `Lofted::seam_edges`, behind the same door.
     "Seam": INTERIOR,
+    # Where `loft_body` is told its sections stand and that an end is a
+    # point, and what `Lofted` holds at an end: behind the same door.
+    "LoftEnd": INTERIOR,
+    "LoftEnds": INTERIOR,
+    "LoftPlaces": INTERIOR,
+    "LoftEndCell": INTERIOR,
     "LoopProgram": INTERIOR,
     "LoopEntry": INTERIOR,
     # A11's member vocabulary, and the structural answer it gives.
