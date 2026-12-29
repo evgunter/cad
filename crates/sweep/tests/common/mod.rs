@@ -1175,7 +1175,7 @@ pub fn shell_flat<F: topo::FinishedBody>(
 where
     F::Scalar: topo::CertifiedPolicy + geom_core::CertifiedBounds,
 {
-    match topo::test_support::flat(open) {
+    match topo::test_support::flat(open.to_vec()) {
         None => topo::shell(body, t, tol, allowance),
         Some(opening) => topo::shell_open(body, t, &opening, tol, allowance),
     }

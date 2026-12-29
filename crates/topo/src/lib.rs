@@ -906,8 +906,8 @@ pub mod test_support {
     }
     pub use crate::star::with_ring_root;
     /// `faces` opened flat, or `None`, a closed shell, where there are none.
-    pub fn flat<K>(faces: impl Into<Vec<K>>) -> Option<crate::Opening<crate::OpenFaces<K>>> {
-        crate::Opening::of_list(faces.into(), crate::OpeningMode::Flat)
+    pub fn flat<K>(faces: Vec<K>) -> Option<crate::Opening<crate::OpenFaces<K>>> {
+        crate::Opening::of_list(faces, crate::OpeningMode::Flat)
     }
 
     pub use crate::test_support_closed_wall::{
