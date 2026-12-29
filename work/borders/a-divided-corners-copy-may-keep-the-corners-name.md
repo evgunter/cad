@@ -4,6 +4,7 @@ kind: issue
 title: A corner that a body holds as several copies: whether one copy can keep the name that another edit gave it, in silence, is not known
 status: open
 opened: 2026-12-29
+priority: P2
 ---
 
 **A question, not a finding: nothing was run.** An operand's corner that the
@@ -18,5 +19,5 @@ hold the other's.
 **To do first**: a probe. Take a corner that an earlier operation left as
 several vertices, select one copy, and divide the material at that copy again by
 an edit. If the selection stays on one of the new copies without a word, this is
-a wrong answer of the same kind, and takes that row's priority. No priority is
-given here until then.
+a wrong answer of the same kind, and takes that row's priority. It is P2 until
+then, since no wrong name is known.
