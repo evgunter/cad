@@ -1119,6 +1119,55 @@ fn a_frustum_whose_near_rim_stands_near_its_virtual_apex_builds_every_op() {
     }
 }
 
+/// **A funnel cut aslant is embedded, a hundred times the size too**: the 45°
+/// cone from its apex to its rim at height `size`, cut half-way up by a plane
+/// `0.3` off square to its axis, both halves asked. The cone's wall and the cut
+/// share a whole ellipse, its one vertex on the cone's wrap seam.
+///
+/// The wall is presented in no cell at that vertex, so the pair is signed there
+/// by the cone, off the cut. Formed over the whole ellipse, the cone's value
+/// along it is `1.5e-12` of rounding at size 100, in a cell of any size: past
+/// the least ε a run may state, `1.37e-12`. Read about the middle of a small
+/// cell it is a point's rounding. Red there, refused for the wall and the cut
+/// naming their edge, if the value is read by the first alone.
+#[test]
+fn a_funnel_cut_aslant_is_embedded_at_a_hundred_times_its_size() {
+    use topo::clearance::{Budgets, DEFAULT_MAX_CELL_DEPTH, Embedding, embedded};
+    let tol = Tol::witness();
+    for size in [1.0, 100.0] {
+        let meridian = ProfileLoop::polygon([
+            Point2::new(0.0, 0.0),
+            Point2::new(size, size),
+            Point2::new(0.0, size),
+        ]);
+        let funnel = revolve(&validated(vec![meridian]), axis_y(), Revolution::Full, tol)
+            .expect("the meridian revolves")
+            .body;
+        let normal = Vec3::new(0.3_f64.sin(), 0.3_f64.cos(), 0.0);
+        let plane = topo::test_support::split_plane(p(0.0, 0.5 * size, 0.0), normal, tol);
+        let split = topo::splitting::split(&finished("the funnel", funnel, tol), &plane, tol)
+            .expect("the cut splits");
+        for (side, part) in [("above", &split.above), ("below", &split.below)] {
+            let half = part.body().expect("a half carries material");
+            let report = embedded(
+                &half.geometric(),
+                half.faces().map(|(k, _)| k).collect(),
+                geom_core::Band::linear(tol).expect("a band"),
+                Budgets {
+                    max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+                    max_cell_pairs: 65_536,
+                },
+            );
+            assert_eq!(
+                report.verdict,
+                Embedding::Embedded,
+                "size {size}, {side}: {:?}",
+                report.receipt
+            );
+        }
+    }
+}
+
 /// A plate of radius 1 and thickness `H = 1` about `+y`, from `y = 0`,
 /// with a hole of radius `RH` through it, countersunk at 90° to the rim
 /// radius `R` at its top face: the countersink is a cone of half-angle

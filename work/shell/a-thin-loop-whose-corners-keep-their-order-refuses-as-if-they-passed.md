@@ -69,6 +69,15 @@ not traced.
 traced: 57.3°, `r` 1, `off` 0.5, `t` 2.5, one hole seam at 0.83 and two run seams
 from 0.011, 0.95 apart. The review met it as cause 4.
 
+**6. The same words, false, on a flat's own edge** (`MovedCornersPass`, from
+`replace_face::corners_in_order`). No loop and no shell: found by the review of
+PR 12060, by one-face moves, and not traced.
+
+- Two rods at a right angle, of radii 1 m and 0.5 m, cut by the flat `y < -0.43`
+  and by a second, mildly tilted one; the first moved by 0.10 m or 0.167 m. The
+  direct cut keeps all 15 edges. The poses are in
+  `crates/step-import/examples/probe12060.rs` at 99bde7e2e2f3.
+
 Where the seams do pass, the verdict of cause 4 is right to refuse and has the
 wrong words:
 `work/shell/a-shell-whose-moved-loop-is-lost-says-there-is-no-way-through.md`.
