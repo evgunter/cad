@@ -198,9 +198,9 @@ pub(super) struct OneWall<'a> {
 }
 
 /// Two spline walls: a cell is a box of the product of their charts. It is
-/// cleared where the walls stand farther than [`Self::past`] apart over it,
-/// ([`OwnFrames::apart`]). Its image is what the
-/// first wall's enclosure holds within that distance of the second's.
+/// cleared where the walls stand farther than [`Self::past`] apart over it
+/// ([`OwnFrames::apart`]). Its image is what the first wall's enclosure holds
+/// within that distance of the second's.
 pub(super) struct TwoWalls<'a> {
     walls: OwnFrames<'a, f64>,
     /// The distance between the walls past which a cell is cleared

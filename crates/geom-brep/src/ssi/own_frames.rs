@@ -19,9 +19,9 @@
 //! along one of them and along no axis of either's own frame, as two long
 //! strips do side by side in one plane, off their charts' directions. Such
 //! a pair is cleared at once by boxes on the world's axes, and in the
-//! frames alone it would be cut to the size of its gap. So a pair costs
-//! more or less by how it is placed where those axes clear a cell that the
-//! frames do not, and is read all the same.
+//! frames alone it would be cut to the size of its gap. Turned, it is cut
+//! so, and can spend a search's budget
+//! (`work/sectarms/two-flat-strips-clear-along-no-chart-direction-refuse-once-turned.md`).
 //!
 //! No direction is read that both walls make together, such as the line
 //! that their two normals share, which vanishes where the walls are nearly
@@ -41,11 +41,11 @@ type Framed<'a, T> = [NurbsBoxes<'a, T>; 2];
 type FrameOf = (usize, (u32, u32));
 
 /// What the frames kept for a pair may hold, in span cells of the walls
-/// written in them ([`Kept`]): a cell of a cubic wall holds up to some twenty kilobytes
-/// once it has been read, so this is some eighty megabytes, and more for a wall
-/// of a higher degree. Walls of a few spans
-/// keep every frame they are read in. A pair of finer ones finds a frame
-/// again that it let go, which costs time alone.
+/// written in them ([`Kept`]): a cell of a cubic wall holds up to some twenty
+/// kilobytes once it has been read, so this is some eighty megabytes, and
+/// more for a wall of a higher degree. Walls of a few spans keep every frame
+/// they are read in. A pair of finer ones finds a frame again that it let go,
+/// which costs time alone.
 // work-bound: unspendable — no loop: what is kept, and only the time to find it again turns on it
 const KEPT_CELLS: usize = 4096;
 
@@ -114,8 +114,8 @@ impl<'a, T: CertifiedBounds> OwnFrames<'a, T> {
 
     /// **Whether the walls stand more than `past` apart over their windows
     /// `w`**, along one of the world's axes or an axis of one's own frame.
-    /// `None` where that is not shown and a box in one of those frames was
-    /// refused, so that nothing is known.
+    /// `None` where that is not shown and a box in one of the walls' own
+    /// frames was refused, so that nothing is known.
     ///
     /// The world's axes come first: they cost one box of each wall, in nets
     /// that are written already.

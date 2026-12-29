@@ -314,10 +314,14 @@ accounting of the whole domain shows that none was missed.
   refuses.
 - **Two splines are shown apart in their own frames**, along each wall's
   normal and tangent near the cell as well as along the world's axes, so
-  that whether they are does not turn on how the pair is placed
-  (`src/ssi/own_frames.rs`). *Not yet*: an arc's certificate is read
-  along the world's axes, so a turned pair can take several times the
-  cells, and one that crosses at a low angle can refuse
+  that whether they are turns less on how the pair is placed
+  (`src/ssi/own_frames.rs`). *Not yet*: a pair that is clear along a
+  world's axis and along no direction of either chart can refuse once it
+  is turned
+  (`work/sectarms/two-flat-strips-clear-along-no-chart-direction-refuse-once-turned.md`).
+  An arc's certificate is read along the world's axes, so a turned pair
+  can take several times the cells, and one that crosses at a low angle
+  can refuse
   (`work/sectarms/a-low-angle-pairs-arc-certifies-as-drawn-and-escalates-once-turned.md`).
 - **Near a tangency** the angle between the surfaces is too small to
   measure over the room there is, and the search refuses toward C7. The
