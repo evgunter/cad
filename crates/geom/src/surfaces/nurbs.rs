@@ -1882,6 +1882,105 @@ impl NurbsSurface<Interval> {
 }
 
 impl NurbsSurface<Interval> {
+    /// **Which ways `S_u` and `S_v` run over a rectangle**: vectors of which
+    /// each partial is, at every point of `u × v`, a combination with weights
+    /// that are not negative and do not all vanish. So a half space, or a cone
+    /// about an axis, that holds every vector of a list holds that partial all
+    /// over the rectangle, however its length runs. The rows turn with the net.
+    ///
+    /// On each knot cell that the rectangle meets, with `N/W` the homogeneous
+    /// net about a point of the piece, `W²·S_u = N_u·W − N·W_u`. `N` and `W` are
+    /// combinations of their own coefficients `N_b`, `W_b` in one basis, and `N_u`
+    /// and `W_u` of theirs in another, each basis positive with sum one. So
+    /// it is the combination of `N_u,a·W_b − N_b·W_u,a` by the products of the
+    /// two. With one weight throughout they are `N_u,a`, up to the weight.
+    ///
+    /// `None` as [`Self::rect_jet`] is.
+    pub fn rect_slopes(&self, u: (f64, f64), v: (f64, f64)) -> Option<[Vec<Vec3<Interval>>; 2]> {
+        let mut out = [Vec::new(), Vec::new()];
+        let one_weight = self.constant_weight().is_some();
+        for (win, eu, ev) in self.cells_met(u, v)? {
+            let mid = |(a, b): (Interval, Interval)| {
+                let m = a.enclosure_hull(b).middle()?;
+                Some(Interval::from_bounds(m, m))
+            };
+            let c = net::cell_origin(win.eval_in_span(mid(eu)?, mid(ev)?))?;
+            let vector = |h: &[Interval; 4]| Vec3::new(h[0], h[1], h[2]);
+            let values: Vec<_> = if one_weight {
+                Vec::new()
+            } else {
+                read_net(win, c, (eu, Along::Value), (ev, Along::Value))?.concat()
+            };
+            if !values.iter().all(|h| certainly_positive(&[h[3]])) {
+                return None;
+            }
+            for (list, (along_u, along_v)) in out
+                .iter_mut()
+                .zip([(Along::Slope, Along::Value), (Along::Value, Along::Slope)])
+            {
+                let slopes = read_net(win, c, (eu, along_u), (ev, along_v))?.concat();
+                if one_weight {
+                    list.extend(slopes.iter().map(vector));
+                } else {
+                    list.extend(slopes.iter().flat_map(|d| {
+                        (values.iter()).map(move |h| vector(d) * h[3] - vector(h) * d[3])
+                    }));
+                }
+            }
+        }
+        out.iter().all(|list| !list.is_empty()).then_some(out)
+    }
+
+    /// Each knot cell that `u × v` meets over some extent, with the meet's
+    /// ends on each axis; `None` for a rectangle with no extent on an axis or
+    /// past the knot domain.
+    #[allow(clippy::type_complexity)]
+    fn cells_met(
+        &self,
+        u: (f64, f64),
+        v: (f64, f64),
+    ) -> Option<
+        Vec<(
+            SurfaceWindow<'_, Interval>,
+            (Interval, Interval),
+            (Interval, Interval),
+        )>,
+    > {
+        let inside = |knots: &Knots<Interval>, (lo, hi): (f64, f64)| {
+            let (start, end) = knots.domain();
+            (start.ends().zip(end.ends()))
+                .is_some_and(|(start, end)| start.hi() <= lo && lo < hi && hi <= end.lo())
+        };
+        if !(inside(&self.knots_u, u) && inside(&self.knots_v, v)) {
+            return None;
+        }
+        let (su, sv) = (
+            self.knots_u.locate(Interval::from_bounds(u.0, u.1))?,
+            self.knots_v.locate(Interval::from_bounds(v.0, v.1))?,
+        );
+        let clip = |knots: &Knots<Interval>, span: Span<'_>, (lo, hi): (f64, f64)| {
+            let values = knots.values();
+            let a = lo.max(values.get(span.index())?.ends()?.lo());
+            let b = hi.min(values.get(span.index() + 1)?.ends()?.hi());
+            (a < b).then(|| (Interval::from_bounds(a, a), Interval::from_bounds(b, b)))
+        };
+        let mut cells = Vec::new();
+        for cu in su.0.span().index()..=su.1.span().index() {
+            for cv in sv.0.span().index()..=sv.1.span().index() {
+                let Some(win) = self.window(cu, cv) else {
+                    continue;
+                };
+                if let (Some(eu), Some(ev)) = (
+                    clip(&self.knots_u, win.span_u(), u),
+                    clip(&self.knots_v, win.span_v(), v),
+                ) {
+                    cells.push((win, eu, ev));
+                }
+            }
+        }
+        Some(cells)
+    }
+
     /// **The first partials and the mixed partial over a rectangle**,
     /// enclosed: `(S_u, S_v, S_uv)` at every point of `u × v`.
     ///

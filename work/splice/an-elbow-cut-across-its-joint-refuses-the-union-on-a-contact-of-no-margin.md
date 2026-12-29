@@ -93,8 +93,7 @@ along a meridian is not listed (PR 11498).
 | y > 0.1 | refuses `EdgeCarrierUnsupported { PlanarCrossing }`, a spiric edge against a plane face |
 | x > 0.1, x < -0.1 | refuses `JunctionEndUnread { NearBoundary }` |
 
-The last is a third cause, and nobody has it. By reading and not traced: an edge that
-ends on the junction's rim is shown to leave on its own side by a bound on its speed
-and a distance off the rim (`reduce::leaves_on_its_side`,
-`carrier_touch::arc_clear_of_ball`), and a spiric edge has neither
-(`carrier_speed::speed_hi` answers `None` for one).
+The last is a third cause: an edge that ends on the junction's rim has to be shown
+to leave on its own side (`reduce::leaves_on_its_side`), and the edge there, a fitted
+spline where the plane passes beside the torus's hole, was given no bound on its
+speed. PR 12243 mends it.

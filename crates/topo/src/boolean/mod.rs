@@ -4213,7 +4213,20 @@ pub enum PairRefusalSite {
     /// The glue door: the two faces lie on one spline surface that is not
     /// shown to pass through no point twice, so that they touch and do not
     /// cross is not shown either (`one_sheet`).
-    OneSheetUnshown,
+    OneSheetUnshown(SheetUnshown),
+}
+
+/// Why a spline surface is not shown to pass through no point of space twice.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum SheetUnshown {
+    /// Two parts of it cross, touch, or come within the band of each other, or
+    /// it folds more sharply than the band tells from a crease.
+    ComesNear,
+    /// A side of it is a point, or it has no tangent plane at some place, which
+    /// the proof does not read.
+    Singular,
+    /// The proof's work ran out with nothing found against the surface.
+    Spent,
 }
 
 /// Which lane raised [`BooleanError::EdgeCarrierUnsupported`]. Each
@@ -7742,14 +7755,26 @@ impl BooleanError {
                 kind.word(),
             ),
             Self::CurvedPairUnsupported {
-                site: PairRefusalSite::OneSheetUnshown,
+                site: PairRefusalSite::OneSheetUnshown(why),
                 ..
             } => write!(
                 f,
-                "a face of each solid lies on one spline surface, and that surface may cross \
-                 or touch itself, so the Boolean cannot tell whether the two faces cross \
-                 there and refuses rather than guess. Recourse: build the parts so that the \
-                 shared wall does not come back on itself, or in stretches that do not"
+                "a face of each solid lies on one spline surface, and the Boolean has to know \
+                 that the surface does not cross itself before it can tell whether the two \
+                 faces cross. {}",
+                match why {
+                    SheetUnshown::ComesNear =>
+                        "Two parts of this one cross, or come within the tolerance of each other. \
+                         Recourse: build the parts so that the shared wall does not come back on \
+                         itself, or in stretches that do not",
+                    SheetUnshown::Singular =>
+                        "This one narrows to a point, or stops having a tangent plane somewhere, \
+                         and the kernel cannot yet read that there. Recourse: end the shared \
+                         wall short of the point, and close it with a face of its own",
+                    SheetUnshown::Spent =>
+                        "Nothing was found against this one, but it is too intricate to settle \
+                         in the work allowed. Recourse: build the shared wall in shorter stretches",
+                }
             ),
             Self::CurvedPairUnsupported {
                 site: PairRefusalSite::ScrewStand(meets),
@@ -14371,7 +14396,7 @@ mod tests {
             },
             BooleanError::CurvedPairUnsupported {
                 op: None,
-                site: PairRefusalSite::OneSheetUnshown,
+                site: PairRefusalSite::OneSheetUnshown(SheetUnshown::ComesNear),
                 operand: Operand::A,
                 face,
                 kind: geom::SurfaceKind::Nurbs,

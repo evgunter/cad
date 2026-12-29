@@ -44,7 +44,7 @@ pair's.
 
 ## The pose (2026-12-29)
 
-`two_opposed_parts_of_a_wall_that_crosses_itself_are_right_or_refuse`
+`two_opposed_parts_of_a_wall_that_crosses_itself_refuse_by_name`
 (`crates/step-import/tests/a_wall_that_crosses_itself_is_no_touch.rs`). The bar
 has its inner wall arched, so that its legs lean 13 mm into each other over one
 closed patch. One operand is a leg. The other is a block less the other leg, so
@@ -59,8 +59,8 @@ body passes tier 3.
 ## Mended (2026-12-29)
 
 Two faces are glued on one spline surface only where the surface is shown to
-pass through no point twice (`crates/topo/src/one_sheet.rs`), once for each pair,
-at the glue door (`glue::keep_to_one_sheet`), and the operation refuses
+pass through no point twice (`crates/topo/src/one_sheet.rs`), once for each
+surface, at the glue door (`glue::keep_to_one_sheet`), and the operation refuses
 otherwise (`PairRefusalSite::OneSheetUnshown`). Every later reader takes the
 glue's word, so none of them asks. The pose refuses, in both orders, at the three
 ε.
@@ -71,9 +71,11 @@ section reading, so it would have refused too, farther on.
 
 **What it asks of the surface** is the whole net, whatever part of it the two
 faces hold. So two parts of a net that crosses itself elsewhere refuse as well.
-A net that closes on itself is shown across its seam where its two sides are the
-same values. One that closes to a rounding is not, nor is one with a side that is
-a point.
+Every direction the proof reads along is one the net gives, so its answer does
+not change with the pose but for rounding. A net that closes is shown across its
+seam where its two sides are one place by the band. The refusal says which it
+was (`SheetUnshown`): two parts come near, a side is a point, or the work ran
+out.
 
 **The other readers of the premise:**
 

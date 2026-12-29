@@ -375,7 +375,7 @@ pub(in crate::boolean) fn decided_glue<'d, T: Decide + Bounds + crate::props::At
             }
             _ => false,
         };
-        keep_to_one_sheet((a, b), &decls.pairs)?;
+        keep_to_one_sheet((a, b), &decls.pairs, band)?;
         if !decls.pairs.iter().any(&guarded) {
             return Ok(Cow::Borrowed(decls));
         }
@@ -502,7 +502,7 @@ pub(in crate::boolean) fn decided_glue<'d, T: Decide + Bounds + crate::props::At
         found[slot] = verdict.map(|read| GluedPair::one_carrier(fa, fb, read, kept));
     }
     let found: Vec<GluedPair<T>> = found.into_iter().flatten().collect();
-    keep_to_one_sheet((a, b), &found)?;
+    keep_to_one_sheet((a, b), &found, band)?;
     if found.is_empty() {
         return Ok(Cow::Borrowed(decls));
     }
@@ -519,9 +519,11 @@ pub(in crate::boolean) fn decided_glue<'d, T: Decide + Bounds + crate::props::At
 /// sheet. Two far parts of a spline that comes back on itself may pass through
 /// each other, and every later step takes the glue's word: the one-sided
 /// cover, the edges that ride a face, and the two passes that leave a glued
-/// pair's section out. So it is asked here, once for each pair, of the pairs
-/// the door decides and of those a fold step was given, whose faces may have
-/// grown since.
+/// pair's section out. So it is asked here, once for each surface, of the pairs
+/// the door decides and of those a fold step was given. The judgement of the
+/// two members asked it of a given pair already, but of a net of theirs. The step
+/// reads the pair on the one description its class keeps, which may be a third
+/// member's.
 ///
 /// Two faces shown apart share no point, and are not asked.
 ///
@@ -533,24 +535,31 @@ pub(in crate::boolean) fn decided_glue<'d, T: Decide + Bounds + crate::props::At
 fn keep_to_one_sheet<T: crate::props::AtRestPolicy>(
     (a, b): (&Body<T>, &Body<T>),
     pairs: &[GluedPair<T>],
+    band: Band,
 ) -> Result<(), BooleanError> {
+    let mut shown = BTreeSet::new();
     for pair in pairs {
         if pair.one_carrier_glue().is_none() {
             continue;
         }
-        let surface = a.proven_face(pair.a).expect_described();
-        if surface.spline_chart().is_none() || crate::one_sheet::keeps_to_one_sheet(surface) {
+        let face = a.proven_face(pair.a);
+        let surface = face.expect_described();
+        if surface.spline_chart().is_none()
+            || !shown.insert(a.get_face(pair.a).map(|record| record.surface))
+        {
             continue;
         }
-        return Err(BooleanError::CurvedPairUnsupported {
-            op: None,
-            site: super::PairRefusalSite::OneSheetUnshown,
-            operand: Operand::A,
-            face: pair.a,
-            kind: surface.kind(),
-            other_face: pair.b,
-            other_kind: b.proven_face(pair.b).expect_described().kind(),
-        });
+        if let Err(why) = crate::one_sheet::keeps_to_one_sheet(surface, band) {
+            return Err(BooleanError::CurvedPairUnsupported {
+                op: None,
+                site: super::PairRefusalSite::OneSheetUnshown(why),
+                operand: Operand::A,
+                face: pair.a,
+                kind: surface.kind(),
+                other_face: pair.b,
+                other_kind: b.proven_face(pair.b).expect_described().kind(),
+            });
+        }
     }
     Ok(())
 }
