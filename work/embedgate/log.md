@@ -3673,3 +3673,5 @@ Since main asks an edge's rest at `f64` (PR 10220), bodies that finish on the ga
 2026-12-29 11:36Z **PR 12100's lost certificates cost no valid body in the aimed draws**: the 234 lost of 276 were pairs whose faces cross just beyond the two cells asked, so refusing them is right. Still running: general draws where one corner alone passes a straight angle, and 10475's 891 rows on a trial merge with df3f1d7bb21.
 
 2026-12-29 11:37Z **The census's gap closes sooner**: 494 of the unread tests were read by the merge lane (460 pass, 32 red, 2 no verdict), 140 are running there, about 740 follow the 81 on 7677920b162. `probes/landing-census/raw/check-list.py` now fails while a listed test has neither verdict nor reason. For merge 7's list: 358 slow tests of the small crates, and `profile` and `geom`.
+
+2026-12-29 11:41Z **PR 12100's slow embedding rows at 1e-9**: sweep 433 of 439, the six red on main aae50539f22 too; topo 144 of 150 so far, all green. Its compile with today's main runs now, and the merge follows topo's last six.
