@@ -132,3 +132,7 @@ path = "tests/all.rs"
 [[test]]
 name = "review_12068"
 path = "tests/review_12068.rs"
+
+[[test]]
+name = "review_12068_cmp"
+path = "tests/review_12068_cmp.rs"

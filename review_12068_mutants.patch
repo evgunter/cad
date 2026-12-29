@@ -1,0 +1,167 @@
+diff --git a/crates/editor-core/src/edit.rs b/crates/editor-core/src/edit.rs
+index 0135fec621..d8543b03a8 100644
+--- a/crates/editor-core/src/edit.rs
++++ b/crates/editor-core/src/edit.rs
+@@ -9228,7 +9228,8 @@ fn edited_node<P: crate::program::ProfilePayload>(edit: &DocEdit<P>) -> Option<R
+         | DocEdit::SetMembers { node, .. }
+         | DocEdit::SetLoftSections { node, .. }
+         | DocEdit::SetDrawnOn { node, .. }
+-        | DocEdit::SetShellOpen { node, .. } => Some(*node),
++        => Some(*node),
++        DocEdit::SetShellOpen { node, .. } if !std::env::var("MUT").is_ok_and(|m| m == "E9") => Some(*node),
+         _ => None,
+     }
+ }
+@@ -11238,7 +11239,7 @@ fn write_edit<P: Clone + crate::program::ProfilePayload>(
+             };
+             let authored: Node<P::Authored, Formula> = Node::Shell {
+                 thickness: Formula::var(thickness, SlotId::ShellThickness.expr_dimension()),
+-                open: open.clone(),
++                open: match open { crate::ShellOpen::Faces(o) if std::env::var("MUT").is_ok_and(|m| m == "E5") => crate::ShellOpen::Faces(topo::Opening { faces: o.faces.clone(), mode: topo::OpeningMode::Flat }), o => o.clone() },
+             };
+             let (rewritten, lowering) =
+                 lower_authored(new, &authored, fresh, || doc.spoken(*node))?;
+diff --git a/crates/editor-core/src/eval/mod.rs b/crates/editor-core/src/eval/mod.rs
+index cd57f0c281..fa8d2baa5b 100644
+--- a/crates/editor-core/src/eval/mod.rs
++++ b/crates/editor-core/src/eval/mod.rs
+@@ -10544,7 +10544,7 @@ where
+                     .map_or(&[], |opening| selected(selections, opening.faces)),
+                 crate::verbs::shell::SHELL_SLOTS,
+             );
+-            if let Some(opening) = open.opening() {
++            if let Some(opening) = open.opening() && !std::env::var("MUT").is_ok_and(|m| m == "E1") {
+                 h.write_tag(match opening.mode {
+                     topo::OpeningMode::Flat => tag::opening_mode::FLAT,
+                     topo::OpeningMode::Square => tag::opening_mode::SQUARE,
+diff --git a/crates/editor-core/src/eval/wire.rs b/crates/editor-core/src/eval/wire.rs
+index 201ce388a6..2f4b434ff6 100644
+--- a/crates/editor-core/src/eval/wire.rs
++++ b/crates/editor-core/src/eval/wire.rs
+@@ -774,7 +774,7 @@ where
+                 }
+                 // A mode that is not built refuses before anything of the
+                 // body is read, as at the kernel's own door.
+-                &crate::ShellOpen::Faces(topo::Opening { mode, .. }) if !mode.is_built() => Err(
++                &crate::ShellOpen::Faces(topo::Opening { mode, .. }) if !mode.is_built() && !std::env::var("MUT").is_ok_and(|m| m == "E4") => Err(
+                     NodeErrorKind::Shell(Box::new(topo::ShellError::ModeNotBuilt { mode })),
+                 ),
+                 &crate::ShellOpen::Faces(topo::Opening { faces, mode }) => {
+diff --git a/crates/editor-core/src/opening.rs b/crates/editor-core/src/opening.rs
+index 5145cd9c85..e592f03e32 100644
+--- a/crates/editor-core/src/opening.rs
++++ b/crates/editor-core/src/opening.rs
+@@ -143,7 +143,7 @@ impl<S: Slot> serde::Serialize for ShellOpen<S> {
+             Self::Closed { target } => Wire::<S>::Closed { target },
+             Self::Faces(Opening { faces, mode }) => Wire::Faces {
+                 faces,
+-                mode: Some(Mode(mode)),
++                mode: (!std::env::var("MUT").is_ok_and(|m| m == "E2n")).then_some(Mode(if std::env::var("MUT").is_ok_and(|m| m == "E2") { OpeningMode::Flat } else { mode })),
+             },
+         }
+         .serialize(serializer)
+@@ -176,6 +176,7 @@ impl<'de, S: Slot> serde::Deserialize<'de> for ShellOpen<S> {
+                         faces,
+                         mode: Some(Mode(mode)),
+                     } => Ok(ShellOpen::Faces(Opening { faces, mode })),
++                    Wire::Faces { mode: None, faces } if std::env::var("MUT").is_ok_and(|m| m == "E3") => Ok(ShellOpen::Faces(Opening { faces, mode: OpeningMode::Flat })),
+                     Wire::Faces { mode: None, .. } => Err(serde::de::Error::custom(no_mode(&"…"))),
+                 }
+             }
+diff --git a/crates/editor-core/src/refactor.rs b/crates/editor-core/src/refactor.rs
+index a4944715f2..1cb685b127 100644
+--- a/crates/editor-core/src/refactor.rs
++++ b/crates/editor-core/src/refactor.rs
+@@ -3053,7 +3053,7 @@ fn remap_node(
+                 crate::ShellOpen::Faces(topo::Opening { faces, mode }) => {
+                     crate::ShellOpen::Faces(topo::Opening {
+                         faces: rd(crate::OperandSlot::Open, *faces)?,
+-                        mode: *mode,
++                        mode: if std::env::var("MUT").is_ok_and(|m| m == "E6") { topo::OpeningMode::Flat } else { *mode },
+                     })
+                 }
+             },
+diff --git a/crates/editor-core/src/resolve/mod.rs b/crates/editor-core/src/resolve/mod.rs
+index 4426f7966c..8b1ae2476a 100644
+--- a/crates/editor-core/src/resolve/mod.rs
++++ b/crates/editor-core/src/resolve/mod.rs
+@@ -2977,7 +2977,7 @@ pub fn apply_with_names<T: topo::AtRestPolicy + Decide>(
+             }
+         }
+         DocEdit::SetShellOpen { open, .. } => {
+-            if let Some(opening) = open.opening() {
++            if let Some(opening) = open.opening() && !std::env::var("MUT").is_ok_and(|m| m == "E8") {
+                 names.extend(opening.faces.selected_names().into_iter().map(sited));
+             }
+         }
+diff --git a/crates/editor-core/tests/review_12068.rs b/crates/editor-core/tests/review_12068.rs
+index ed5545fc6c..62a78f571f 100644
+--- a/crates/editor-core/tests/review_12068.rs
++++ b/crates/editor-core/tests/review_12068.rs
+@@ -284,3 +284,10 @@ fn replay_and_two_orders() {
+     let r = apply(&d(&doc, &[&repick]), &square, tol);
+     println!("mode written over a re-pick, by the old selection's id: {}", r.map(|a| format!("applied; faces {:?}", match a.doc.node(shell) { Some(Node::Shell { open, .. }) => a.doc.selection(open.opening().unwrap().faces).map(|s| s.names.clone()), _ => None })).unwrap_or_else(|e| e.to_string()));
+ }
++
++#[path = "a_shell_says_how_its_walls_end.rs"]
++mod rows_mode;
++#[path = "lib_g17_shell_node.rs"]
++mod rows_shell;
++#[path = "a_draft_is_a_document_node.rs"]
++mod rows_draft;
+diff --git a/crates/sweep/tests/review_12068.rs b/crates/sweep/tests/review_12068.rs
+index 4407f3bc77..7fcc8f38f0 100644
+--- a/crates/sweep/tests/review_12068.rs
++++ b/crates/sweep/tests/review_12068.rs
+@@ -287,3 +287,11 @@ fn two_faults_at_once() {
+         }
+     }
+ }
++
++mod common;
++#[path = "a_flat_wall_has_no_end_there.rs"]
++mod rows_flat;
++#[path = "shell_curved_mouth.rs"]
++mod rows_mouth;
++#[path = "shell_rounded_box.rs"]
++mod rows_round;
+diff --git a/crates/topo/src/shell.rs b/crates/topo/src/shell.rs
+index ebcd825c91..d3059b6946 100644
+--- a/crates/topo/src/shell.rs
++++ b/crates/topo/src/shell.rs
+@@ -1929,7 +1929,7 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
+ ) -> Result<Shelled<T>, ShellError<T>> {
+     let open_faces: &[FaceKey] = match opening {
+         None => &[],
+-        Some(Opening { faces, mode }) if mode.is_built() => faces,
++        Some(Opening { faces, mode }) if mode.is_built() || std::env::var("MUT").is_ok_and(|m| m == "T4") => faces,
+         Some(Opening { mode, .. }) => return Err(ShellError::ModeNotBuilt { mode: *mode }),
+     };
+     let body: &Body<T> = operand;
+@@ -2173,6 +2173,7 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
+             if let Some((face, wall, why)) =
+                 no_flat_end(body, &scope, (open_faces, thickness), &error, band)
+             {
++                let why = if std::env::var("MUT").is_ok_and(|m| m == "T1") { match why { NoFlatEnd::Smooth => NoFlatEnd::Short, NoFlatEnd::Short => NoFlatEnd::Smooth } } else { why };
+                 return ShellError::NoFlatEnd {
+                     face,
+                     wall,
+@@ -4870,7 +4871,7 @@ fn no_flat_end<T: geom_brep::ScalarLanes>(
+     error: &ReplaceFaceError<T>,
+     band: Band,
+ ) -> Option<(FaceKey, FaceKey, NoFlatEnd)> {
+-    if open.is_empty() || error.capped().is_some() {
++    if open.is_empty() || (error.capped().is_some() && !std::env::var("MUT").is_ok_and(|m| m == "T3")) {
+         return None;
+     }
+     let rims: Vec<(EdgeKey, FaceKey, FaceKey)> = body
+@@ -4878,7 +4879,8 @@ fn no_flat_end<T: geom_brep::ScalarLanes>(
+         .filter_map(|(edge, data)| {
+             let (a, b) = crate::readback::edge_sides_of(body, edge, data).faces();
+             let (face, wall) = match (open.contains(&a), open.contains(&b)) {
+-                (true, false) => (a, b),
++                (true, false) if !std::env::var("MUT").is_ok_and(|m| m == "T5") => (a, b),
++                (true, false) => (b, a),
+                 (false, true) => (b, a),
+                 _ => return None,
+             };
