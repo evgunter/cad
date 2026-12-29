@@ -2,11 +2,10 @@
 id: surface-pair-sections-are-classified-by-tables-beside-route
 kind: issue
 title: An offset chooses what two surfaces meet in once for each edge, so two edges on one pair can take different curves
-status: parked
+status: open
 opened: 2026-10-14
 priority: P1
 cost: H
-blocked_on: [doors-that-read-the-plane-cone-section-do-not-carry-its-open-conic]
 ---
 
 `[one-way.region]` (`docs/DESIGN.md`): which curve stands for a section is
