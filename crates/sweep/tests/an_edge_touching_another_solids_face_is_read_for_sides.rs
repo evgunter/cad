@@ -91,7 +91,12 @@ fn wedge_out_to<T: Doors>(out: f64, from: f64, to: f64) -> AtRestBody<T> {
 /// lies at the angle `from` and its wall at `from + 90`, between which is its
 /// material.
 fn disc(rho: f64, from: f64) -> AtRestBody<f64> {
-    let body = cylinder_of_arcs_at(3, rho, Point2::new(0.0, 0.0), 0.0, 0.3, tol());
+    disc_as_thick(0.3, rho, from)
+}
+
+/// [`disc`], `thick` along its axis.
+fn disc_as_thick(thick: f64, rho: f64, from: f64) -> AtRestBody<f64> {
+    let body = cylinder_of_arcs_at(3, rho, Point2::new(0.0, 0.0), 0.0, thick, tol());
     let out = v(0.5_f64.cos(), 0.5_f64.sin(), 0.0);
     let up = v(0.0, 0.0, 1.0);
     let a = from.to_radians();
@@ -132,6 +137,18 @@ fn cone() -> AtRestBody<f64> {
 
 fn slab() -> AtRestBody<f64> {
     finished(brick((-3.0, 0.0), (-3.0, 3.0), (-3.0, 3.0), tol()))
+}
+
+/// The wall of a ball's hollow of radius 1, from inside it.
+fn hollow() -> AtRestBody<f64> {
+    let block = finished(brick((-2.0, 4.0), (-3.0, 3.0), (-3.0, 3.0), tol()));
+    let ball = ball_poled_z_at(1.0, v(1.0, 0.0, 0.0), tol());
+    let topo::BooleanResult::Body(cut) = topo::subtract(&block, &ball, tol()).unwrap() else {
+        panic!("the block is left")
+    };
+    let n = v(1.0, 2.0, 3.0).normalize();
+    let p = v(1.0, 0.0, 0.0) + n;
+    seated(&cut.body, p, frame(-n, v(3.0, 0.5, 1.0)), canon())
 }
 
 /// The wall of a bore of radius 1, from inside it.
@@ -183,7 +200,7 @@ fn seated_unread<T: Doors>(body: &Body<T>, by: Vec3<f64>, to: [Vec3<f64>; 3]) ->
 /// of an edge of one solid that passes by `touch` and a face of the other.
 fn read<T: Doors>(body: &Body<T>, touch: Vec3<f64>) -> Vec<Vec<ValidationError>> {
     let near = |e: EdgeKey| {
-        let curve = body.get_edge(e).unwrap().certified().unwrap();
+        let curve = body.edge(e).unwrap().certified().unwrap();
         let (t0, t1) = curve.params();
         (0..=200).any(|i| {
             let p = curve
@@ -375,6 +392,20 @@ fn a_rim_on_a_face() {
             Rests,
         ),
         ("a disc in a bore", disc(0.4, 0.0), bore(), FRAC_PI_2, Rests),
+        (
+            "a disc across a hollow",
+            disc(0.4, 0.0),
+            hollow(),
+            0.7,
+            Overlaps,
+        ),
+        (
+            "a disc so thin that a hollow is flat across it",
+            disc_as_thick(200.0 * tol().eps(), 0.4, 0.0),
+            hollow(),
+            0.7,
+            Rests,
+        ),
     ];
     for (what, edge, face, phi, pose) in poses {
         stand(what, &edge, &face, phi, pose);
@@ -387,7 +418,7 @@ fn a_rim_on_a_face() {
 #[test]
 fn a_wall_a_hair_past_the_tangent_plane() {
     let turn = |depth: f64| (2.0 * depth * tol().eps()).sqrt().to_degrees();
-    let face = sphere();
+    let face = sphere::<f64>();
     for (depth, pose) in [
         (-1e3_f64, Rests),
         (-3.0, Rests),

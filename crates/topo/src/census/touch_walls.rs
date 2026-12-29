@@ -268,6 +268,8 @@ struct Wall<'a, T: Real> {
     /// No longer than the wall runs along `into`, or the tighter radius of
     /// curvature of the two.
     arm: Lever<T>,
+    /// The tighter radius of curvature of the two.
+    radius: Lever<T>,
     /// A length off the edge that neither face runs past, and no longer than
     /// `arm`.
     run: T,
@@ -288,11 +290,11 @@ impl<'a, T: geom_brep::ScalarLanes> Wall<'a, T> {
         let turns = face.falls(below) - faces * sheet.falls(into);
         let sinks = face.falls_between(t, below) - faces * sheet.falls_between(t, into);
         let bend = turns - sinks.powi(2) / leaves;
-        let arm = Lever::session_box().min(sheet.arm()).min(face.arm());
+        let radius = Lever::session_box().min(sheet.arm()).min(face.arm());
         let cover = |f: FaceKey| crate::cover::face_cover(body, f, band).ok();
         // cover-reader: examines — a run from above reads a wall clear only where it dips nowhere over it, so a looser cover never makes one
-        let arm = cover(key).map_or(arm, |c| {
-            geom_brep::extent::cover_run_from(&c, sheet.at, into).min(arm)
+        let arm = cover(key).map_or(radius, |c| {
+            geom_brep::extent::cover_run_from(&c, sheet.at, into).min(radius)
         });
         let mut wall = Self {
             key,
@@ -305,6 +307,7 @@ impl<'a, T: geom_brep::ScalarLanes> Wall<'a, T> {
             turns,
             bend,
             arm,
+            radius,
             run: arm.length(),
         };
         if let Some(c) = cover(face_key) {
@@ -334,7 +337,7 @@ impl<'a, T: geom_brep::ScalarLanes> Wall<'a, T> {
     }
 
     /// **That the wall goes no deeper into the face's material than the zero
-    /// band**, by the first of three readings to say so. Each is read over a
+    /// band**, by the first of four readings to say so. Each is read over a
     /// run from above and at the least over `τ`, so a shorter face keeps at
     /// least as clear. In band where none does: this is no crossing.
     fn is_clear(&self, body: &Body<T>, band: Band) -> Result<(), TouchUnread> {
@@ -365,6 +368,14 @@ impl<'a, T: geom_brep::ScalarLanes> Wall<'a, T> {
                 let parts = Margin::of(Self::capped(lean.max(zero), back) * run * half);
                 let parts = decide(CensusRead::TouchWallParts, parts, band)?;
                 Ok(clear(parts == Sign::Positive))
+            }
+            // Each face strays from the tangent plane by `run²/(2·radius)` at
+            // most, and by its lean and bend the wall dips no deeper.
+            ClearBy::Short => {
+                let down = (-lean).max(zero) * run + (-bend).max(zero) * run.powi(2) * half;
+                let strays = Margin::of(down + run.powi(2) / self.radius.length());
+                let dips = decide(CensusRead::TouchWallDips, strays, band)?;
+                Ok(clear(dips == Sign::Zero))
             }
             ClearBy::OneSide => {
                 let leans = decide(CensusRead::TouchWallLeans, Margin::of(lean * run), band)?;
@@ -425,11 +436,14 @@ enum ClearBy {
     BendingUp,
     /// It leans off the face, and parts from it before it bends back.
     Parting,
+    /// It runs no farther than the two faces stay within the zero band of
+    /// their tangent planes.
+    Short,
     /// It lies along the face's tangent plane, and the whole carriers keep to
     /// one side of each other.
     OneSide,
 }
 
 impl ClearBy {
-    const ALL: [Self; 3] = [Self::BendingUp, Self::Parting, Self::OneSide];
+    const ALL: [Self; 4] = [Self::BendingUp, Self::Parting, Self::Short, Self::OneSide];
 }
