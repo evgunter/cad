@@ -296,8 +296,9 @@ fn body(rippled: bool) -> (Body<f64>, Vec<(crate::Cell, crate::Cell)>) {
 /// Whatever tier 3′ refuses it for. And the proof of the run says nothing of
 /// it within 16,384 pairs, which is four times what tier 3′ spends.
 ///
-/// Red where a sheet is a normal crossed with its edge's own slope: the proof
-/// then ends, after 14,918 pairs at ε = 1e-6, and calls the two walls apart.
+/// Red where a sheet is a normal crossed with its edge's own slope and any
+/// component of two sheets' product parts them: the proof then ends, after
+/// 14,918 pairs at ε = 1e-6, and calls the two walls apart.
 #[test]
 fn jaws_that_overlap_between_the_points_read_do_not_pass() {
     let (body, touches) = body(true);
