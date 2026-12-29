@@ -207,11 +207,11 @@ fn a_section_rows_ellipse_is_the_faces_image_points_and_rates() {
     );
 }
 
-/// **A slender cone's section is read off its circle, and not off its far
-/// apex**: a millionth of a radian, held at a circle of radius 1, its apex a
-/// thousand kilometres off, cut 0.3 off square. The ellipse, its bound and the
-/// face's own points agree to a few roundings of the figure, and not of the
-/// apex's distance. Red if any term is formed from the apex.
+/// **A slender cone's section is read to a rounding of its figure**, its apex a
+/// thousand kilometres off: a millionth of a radian, held at a circle of radius 1,
+/// cut 0.3 off square. The ellipse, its bound and the face's own points agree
+/// to a few roundings of the figure. Red if the radius at the circle is left out,
+/// or the row's own start.
 #[test]
 fn a_slender_cones_section_is_read_off_its_circle() {
     let world = (
