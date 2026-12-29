@@ -1084,9 +1084,14 @@ supports whose distance has a closed form.
   size on the way. It folds beside no station, which is read. Two stations
   far apart could then first meet only as two balls that touch, their
   centres two radii apart and each one's contact with the other between its
-  own two contacts. Most pairs of supports leave no room for that, by an
-  argument from their distances alone, and the rest are read two cells at a
-  time (`src/growth/apart.rs`). *Not yet*: an open edge
+  own two contacts. For most pairs of supports an argument from their kinds
+  shows that no first meeting is such a one, and the rest are read two cells
+  at a time (`src/growth/apart.rs`). *Not yet*: a ball some thirty times
+  larger than its hole, whose room before the fold is not shown at every size
+  (`work/canal/a-ball-far-larger-than-its-hole-is-undecided.md`), a band that
+  passes within the tolerance of itself, which is accepted
+  (`work/canal/a-band-may-pass-within-the-tolerance-of-itself.md`), an open
+  edge
   (`work/canal/an-open-bands-far-parts-are-not-read-against-each-other.md`),
   and a flat, whose far parts can meet
   (`work/canal/a-grown-chamfers-far-feet-can-meet.md`).

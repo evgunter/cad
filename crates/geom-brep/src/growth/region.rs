@@ -45,8 +45,8 @@ use geom_core::{Bounds, CertifiedBounds, Interval, Point3, Vec3};
 
 use super::ask::Stretch;
 use super::support::{Support, length, one_box, position, vector};
-use super::tube::{Cell, Layer, Pair, jets};
-use super::{V3, boxed, greatest, least};
+use super::tube::{Cell, Layer, Pair, Span, jets};
+use super::{V3, boxed, greatest, halves, least};
 use crate::SurfaceSide;
 
 /// The edge's own stretch of every layer up to the final radius, with the
@@ -65,26 +65,48 @@ pub struct Region {
 pub(super) struct Part {
     pub(super) cell: Cell,
     pub(super) stations: Interval,
+    /// Where the path comes in from the part before and where it goes on
+    /// into the next, each over every radius of the layer. The two parts
+    /// overlap by as much as these are wide.
+    pub(super) seams: [Interval; 2],
     /// As offsets from the cell's own radius.
     pub(super) radii: Interval,
 }
 
-/// The parts of a layer, up to the radius `size`: none of one above it.
-pub(super) fn parts(layer: &Layer, size: f64) -> impl Iterator<Item = Part> + '_ {
-    let (from, to) = (least(layer.radii), greatest(layer.radii).min(size));
-    layer
-        .cells
-        .iter()
-        .zip(&layer.spans)
-        .filter(move |_| from < size)
-        .filter_map(move |(cell, span)| {
-            let (a, b) = span.outer()?;
-            Some(Part {
-                cell: cell.clone(),
-                stations: Interval::from_bounds(a, b),
-                radii: cell.offsets(Interval::from_bounds(from, to)),
-            })
+/// **What a growth swept in one layer**: the edge's whole stretch, in order
+/// along it, at the radii `sizes`.
+#[derive(Clone, Debug)]
+pub(super) struct Swept {
+    pub(super) sizes: Interval,
+    pub(super) parts: Vec<Part>,
+}
+
+impl Swept {
+    /// What `layer` holds up to the radius `size`: nothing of one above it.
+    pub(super) fn of(layer: &Layer, size: f64) -> Option<Self> {
+        let (from, to) = (least(layer.radii), greatest(layer.radii).min(size));
+        (from < size).then(|| {
+            let sizes = Interval::from_bounds(from, to);
+            let part = |(cell, span): (&Cell, &Span)| {
+                let (a, b) = span.outer()?;
+                Some(Part {
+                    cell: cell.clone(),
+                    stations: Interval::from_bounds(a, b),
+                    seams: span.ends(),
+                    radii: cell.offsets(sizes),
+                })
+            };
+            Self {
+                sizes,
+                parts: layer
+                    .cells
+                    .iter()
+                    .zip(&layer.spans)
+                    .filter_map(part)
+                    .collect(),
+            }
         })
+    }
 }
 
 /// The stretch the growth was asked to go along, as it was asked.
@@ -110,14 +132,10 @@ pub struct Piece {
     slopes: [V3; 2],
 }
 
+/// The two halves of `x`, or `x` twice where no number lies between its
+/// ends.
 fn halved(x: Interval) -> [Interval; 2] {
-    let mid = middle_of(x);
-    x.ends().map_or([x; 2], |e| {
-        [
-            Interval::from_bounds(e.lo(), mid),
-            Interval::from_bounds(mid, e.hi()),
-        ]
-    })
+    halves(x).unwrap_or([x; 2])
 }
 
 impl Region {
@@ -331,5 +349,17 @@ mod tests {
             .map(|p| greatest(region.radii(p)))
             .fold(0.0, f64::max);
         assert!((largest - 1.0).abs() < 1e-9, "{largest}");
+        // And of every smaller one, from the edge itself.
+        let mut sizes: Vec<(f64, f64)> = region
+            .pieces()
+            .iter()
+            .map(|p| (least(region.radii(p)), greatest(region.radii(p))))
+            .collect();
+        sizes.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let mut reached = 0.0;
+        for (from, to) in sizes {
+            assert!(from <= reached, "none between {reached} and {from}");
+            reached = to.max(reached);
+        }
     }
 }

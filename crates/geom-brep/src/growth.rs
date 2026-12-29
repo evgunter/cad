@@ -78,6 +78,13 @@
 //!   well.
 //! - *An arc that ends beside its rim's thin place* may be undecided well
 //!   before any stop.
+//! - *A ball at a round hole some thirty times narrower* or more: over most of
+//!   the sizes the band is then within a thirtieth of folding, and that it
+//!   does not is read at every size on the way, up to a cap of cuts
+//!   ([`apart`]). Undecided at 1e-9 past a ball of 28 times the hole's radius
+//!   in a shaft of a thousand times it, and past 42 times in a ball of a
+//!   hundred times it. *Not yet*
+//!   (`work/canal/a-ball-far-larger-than-its-hole-is-undecided.md`).
 //!
 //! `work/canal/a-slanted-holes-growth-is-mostly-undecided.md` has the poses.
 //!
@@ -121,8 +128,9 @@ use tube::{Layer, Pair, Track};
 
 type V3 = Vec3<Interval>;
 
-/// How many cells a ball's growth may try, its readings among them. A plain
-/// edge takes a few hundred.
+/// How many cells a ball's growth may try, its readings at the last size
+/// among them. A plain edge takes a few hundred. What is read of the band on
+/// the way has a cap of its own ([`apart::CUTS`]).
 // work-bound: cap — the growth is told undecided, or its stop as a ceiling and not the first
 const BALL_WORK: u32 = 60_000;
 /// How many brackets a flat's feet may take, its readings among them.
@@ -272,6 +280,14 @@ pub struct Reading {
     pub at: Point3<f64>,
 }
 
+impl Reading {
+    /// Whether the least is clear of nought past `band`, as a classifier
+    /// that passes a positive length has it.
+    fn is_clear(&self, band: Band) -> bool {
+        least(self.least) >= band.escalate()
+    }
+}
+
 /// **A piece of the blend at its final size**, over a range of stations:
 /// each box holds its point at every one of them.
 #[derive(Clone, Copy, Debug)]
@@ -319,10 +335,12 @@ impl Growth {
     }
 
     /// **The region the growth swept**: what the blend takes off or fills.
-    /// A closed edge's runs into no part of itself, where [`Self::fold`] is
-    /// clear of nought; of an open edge's nothing says so.
-    /// `None` for a flat, whose feet are not kept at the sizes on the way,
-    /// and whose region meets its supports by an argument of its own.
+    /// A closed edge's runs into no part of itself; of an open edge's nothing
+    /// says so. `None` for a closed edge's where [`Self::chord`] or
+    /// [`Self::fold`] is not clear of nought past the band, since that is
+    /// then not read, and for a flat, whose feet are not kept at the sizes
+    /// on the way, and whose region meets its supports by an argument of its
+    /// own.
     #[must_use]
     pub fn region(&self) -> Option<&Region> {
         self.region.as_ref()
@@ -382,6 +400,17 @@ fn step_end(at: f64, goal: f64, step: f64) -> f64 {
 /// Whether `x` is certified and lies strictly within `±r`.
 fn within(x: Interval, r: f64) -> bool {
     Certification::mag(x) < r
+}
+
+/// The two halves of `x`, `None` where no number lies between its ends.
+fn halves(x: Interval) -> Option<[Interval; 2]> {
+    let (e, mid) = (x.ends()?, middle_of(x));
+    (e.lo() < mid && mid < e.hi()).then(|| {
+        [
+            Interval::from_bounds(e.lo(), mid),
+            Interval::from_bounds(mid, e.hi()),
+        ]
+    })
 }
 
 /// `x`'s least, or `-∞` for a refusal.
@@ -444,7 +473,6 @@ pub fn grow<T: CertifiedBounds>(
         extent,
         size,
         band,
-        never: apart::never(supports, sides),
         along: region::Along {
             from,
             toward: support::vector(edge.toward),
@@ -464,9 +492,6 @@ struct Run {
     extent: f64,
     size: Interval,
     band: Band,
-    /// Whether the supports' kinds alone say that no band between them runs
-    /// into a far part of itself ([`apart::never`]).
-    never: bool,
     along: region::Along,
 }
 
@@ -517,8 +542,8 @@ impl Run {
         // been taken: what a stop is joined to.
         let mut under: Option<Layer> = None;
         let mut trail: Vec<V3> = Vec::new();
-        // The parts of the layers that the blend asked for grew through.
-        let mut swept: Vec<region::Part> = Vec::new();
+        // The layers that the blend asked for grew through.
+        let mut swept: Vec<region::Swept> = Vec::new();
         // A size refuted already, and the critical point that refutes it
         // where it is not a support's own radius.
         let mut ceiling = self.bore(track.start.place());
@@ -534,7 +559,7 @@ impl Run {
                     if reached < low && to >= size {
                         asked = self.path_at(low, (&track, reached), &layer, work);
                     }
-                    swept.extend(region::parts(&layer, size));
+                    swept.extend(region::Swept::of(&layer, size));
                     if ceiling.is_none() && to >= goal {
                         return match &asked {
                             Some(there) => self.grown_ball(there, swept, work),
@@ -624,11 +649,11 @@ impl Run {
     }
 
     /// The blend itself, over the edge's path `there` at the least size
-    /// asked for, and grown through the parts `swept`.
+    /// asked for, and grown through the layers `swept`.
     fn grown_ball(
         &self,
         there: &Track,
-        swept: Vec<region::Part>,
+        swept: Vec<region::Swept>,
         work: &mut Work,
     ) -> Result<Growth, GrowthRefusal> {
         let (low, high) = (least(self.size), greatest(self.size));
@@ -636,10 +661,12 @@ impl Run {
             .layer(there, (low, high), work)
             .map_err(|at| Self::undecided(low, lift(at)))?;
         let (chord, fold) = read::ball(self, &last, work);
-        // A band that folds is no blend, whatever its far parts do, and an
-        // open edge's are not read.
-        if self.along.to.is_none() && least(fold.least) > self.band.escalate() {
-            apart::of_itself(&self.pair, &swept, self.never, &mut Work(apart::CUTS))
+        // A band whose contacts meet or that folds is no blend, whatever its
+        // far parts do, and is told as that. An open edge's are not read.
+        let closed = self.along.to.is_none();
+        let stands = chord.is_clear(self.band) && fold.is_clear(self.band);
+        if closed && stands {
+            apart::of_itself(&self.pair, &swept, &mut Work(apart::CUTS))
                 .map_err(|(shown, at)| Self::undecided(shown, at))?;
         }
         let sections = last
@@ -661,9 +688,9 @@ impl Run {
             chord,
             fold,
             sections,
-            region: Some(Region {
+            region: (stands || !closed).then(|| Region {
                 pair: self.pair,
-                parts: swept,
+                parts: swept.into_iter().flat_map(|layer| layer.parts).collect(),
                 size: self.size,
                 along: self.along,
                 slender: self.extent / greatest(self.size),

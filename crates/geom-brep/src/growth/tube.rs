@@ -378,6 +378,17 @@ impl Cell {
         next.holds(&self.spot(pair, Interval::point(at), self.radii()))
     }
 
+    /// **How the centre moves over a box of the cell**, `jets` the supports'
+    /// there: by the metre of station at one radius, and by the metre of
+    /// radius at one station.
+    pub(super) fn ways(&self, jets: &[Jet; 2]) -> [V3; 2] {
+        let along = |v: V3| self.inverse[0].dot(v);
+        let path = jets[0].m.cross(jets[1].m);
+        let path = path / along(path);
+        let rate = rate(jets);
+        [path, rate - path * along(rate - lift(self.v))]
+    }
+
     /// **How fast the growth takes a centre along the cell**, over the
     /// stations `s` and every radius of the cell: `∂s/∂q` of the station at
     /// which the growth keeps a centre, and its own two derivatives.
@@ -385,10 +396,8 @@ impl Cell {
         let jets = jets(pair, self.over(pair, s, self.radii()));
         let [a, b] = &jets;
         let along = |v: V3| self.inverse[0].dot(v);
-        let path = a.m.cross(b.m);
-        let path = path / along(path);
+        let [path, still] = self.ways(&jets);
         let rate = rate(&jets);
-        let still = rate - path * along(rate - lift(self.v));
         let one = Interval::one() + a.m.dot(b.m);
         let changed = |step: V3| {
             let (da, db) = (a.turned(step), b.turned(step));
@@ -467,6 +476,12 @@ impl Span {
     pub(super) fn outer(&self) -> Option<(f64, f64)> {
         let (a, b) = (least(self.from), greatest(self.to));
         (a < b).then_some((a, b))
+    }
+
+    /// The stations where the walk came in and where it left, each over
+    /// every radius of the layer.
+    pub(super) fn ends(&self) -> [Interval; 2] {
+        [self.from, self.to]
     }
 
     /// Stations certainly of the stretch at every radius of the layer.

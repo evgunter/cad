@@ -4,9 +4,9 @@
 
 use geom::Surface;
 use geom_core::interval::certification::Certification;
-use geom_core::{Bounds, CertifiedBounds, Interval, Point3, Vec3};
+use geom_core::{Bounds, CertifiedBounds, DualInterval, Interval, Point3, Vec3};
 
-use super::{V3, greatest};
+use super::{V3, greatest, least};
 use crate::distance_form::{DistanceForm, DistanceJet};
 use crate::{Nappe, SurfaceSide};
 
@@ -130,16 +130,54 @@ impl Support {
         self.form.jet(x).times(self.sign)
     }
 
+    /// [`Self::jet`] of a centre that moves, and how it moves with it.
+    pub(super) fn jet_moved(&self, x: Vec3<DualInterval>) -> DistanceJet<DualInterval> {
+        let sign = DualInterval::constant(self.sign);
+        self.form.still().jet(x).times(sign)
+    }
+
     /// Every slope that `φ` has over the box `x`, on a support's axis too
     /// ([`DistanceForm::slopes`]).
     pub(super) fn slopes(&self, x: V3) -> V3 {
         self.form.slopes(x) * self.sign
     }
 
+    /// Whether the ball is on the side that the chart's normal points away
+    /// from.
+    fn inside(&self) -> bool {
+        self.sign.ends().is_some_and(|s| s.hi() < 0.0)
+    }
+
+    /// Whether `φ` is convex over all of space: from outside a sphere, a
+    /// cylinder or a cone, and of a plane.
+    pub(super) fn is_convex(&self) -> bool {
+        self.is_flat() || (!self.is_ring() && !self.inside())
+    }
+
+    /// Whether `φ` is concave over all of space: from inside a sphere, a
+    /// cylinder or a cone, and of a plane.
+    pub(super) fn is_concave(&self) -> bool {
+        self.is_flat() || (!self.is_ring() && self.inside())
+    }
+
+    /// Whether the slopes at two places and the way between them lie in one
+    /// plane, wherever the two are: a plane's and a sphere's do.
+    pub(super) fn slopes_lie_in_one_plane(&self) -> bool {
+        self.is_flat() || matches!(self.form, DistanceForm::Sphere { .. })
+    }
+
+    fn is_flat(&self) -> bool {
+        matches!(self.form, DistanceForm::Plane { .. })
+    }
+
+    fn is_ring(&self) -> bool {
+        matches!(self.form, DistanceForm::Torus { .. })
+    }
+
     /// The largest ball that rests on the support from inside, whatever
     /// the edge: its own radius.
     pub(super) fn bore(&self) -> Option<Interval> {
-        let inside = self.sign.ends().is_some_and(|s| s.hi() < 0.0);
+        let inside = self.inside();
         match self.form {
             DistanceForm::Sphere { radius, .. } | DistanceForm::Cylinder { radius, .. } => {
                 inside.then_some(radius)
@@ -154,12 +192,15 @@ impl Support {
     /// vector**: nothing where the support bends away from it nowhere, and
     /// `1 − R/(R + size)` where it bends away with a radius of `R` at the
     /// least. Read so, it is under one however small `R` is, which a box
-    /// about the centre shows only where it is smaller than `R`. `None` for
-    /// a cone from outside, whose radius runs out at its apex.
-    pub(super) fn bends_away_at_most(&self, size: Interval) -> Option<f64> {
-        let inside = self.sign.ends().is_some_and(|s| s.hi() < 0.0);
-        let tightest = match (self.form, inside) {
-            (DistanceForm::Cone { .. }, false) => return None,
+    /// about the centre shows only where it is smaller than `R`. A cone's
+    /// `R` runs out at its apex, and is read where the ball rests whose
+    /// centre lies in `x`; `None` where that may be the apex.
+    pub(super) fn bends_away_at_most(&self, size: Interval, x: V3) -> Option<f64> {
+        let tightest = match (self.form, self.inside()) {
+            (DistanceForm::Cone { cos, .. }, false) => {
+                let foot = self.form.foot_off_axis(x).filter(|f| least(*f) > 0.0)?;
+                foot / cos
+            }
             (DistanceForm::Plane { .. }, _)
             | (
                 DistanceForm::Sphere { .. }
@@ -192,7 +233,7 @@ impl Support {
     /// curvature at a radius that depends on where along it: a cone's from
     /// inside, a torus's through its hole.
     pub(super) fn axis(&self) -> Option<(V3, V3)> {
-        let inside = self.sign.ends().is_some_and(|s| s.hi() < 0.0);
+        let inside = self.inside();
         match self.form {
             DistanceForm::Cone { origin, axis, .. } => inside.then_some((origin, axis)),
             DistanceForm::Torus { center, axis, .. } => (!inside).then_some((center, axis)),

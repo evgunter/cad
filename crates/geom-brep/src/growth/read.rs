@@ -5,11 +5,13 @@
 use std::collections::BinaryHeap;
 
 use geom_core::interval::certification::Certification;
-use geom_core::{Bounds, Interval, bracket_mid};
+use geom_core::interval::middle_of;
+use geom_core::{Bounds, Dual, DualInterval, Interval, Vec3, bracket_mid};
 
-use super::support::{Jet, length, square};
-use super::tube::{Cell, Layer, jets};
+use super::support::{Jet, length};
+use super::tube::{Cell, Layer, Pair, jets};
 use super::{Reading, Run, V3, Work, greatest, least, middle, point_at};
+use crate::distance_form::whole_bend;
 
 /// A range of one cell's stations, and what is known of the blend over it.
 pub(super) type Stations<K> = (usize, (f64, f64), K);
@@ -142,28 +144,18 @@ pub(super) fn larger(a: Interval, b: Interval) -> Interval {
 pub(super) fn bends_along(jets: &[Jet; 2]) -> ([Interval; 2], Interval, Interval) {
     let [a, b] = jets;
     let t = a.m.cross(b.m);
-    let sin2 = square(t);
+    let sin2 = t.norm_squared();
     let h = [a.bend_along(t) / sin2, b.bend_along(t) / sin2];
     (h, a.m.dot(b.m), sin2.sqrt())
 }
 
-/// **How far the path at the centre bends toward the arc between the two
-/// contacts**, the most over the arc, per metre.
+/// The most over the arc between the two contacts of a vector square to the
+/// path that has `ha` and `hb` toward them, beside the cosine and the sine
+/// between those.
 ///
-/// The directions from the centre to the contacts are `−mᵢ`, so the path's
-/// bend has `hᵢ` along them ([`bends_along`]); between them it has its whole
-/// length where it points between them, and the larger of the two where it
-/// does not.
-pub(super) fn bend_toward_the_arc(jets: &[Jet; 2]) -> Interval {
-    most_over_the_arc(bends_along(jets))
-}
-
-/// The most over the arc of a vector square to the path that has `ha` and
-/// `hb` toward the two contacts, beside the cosine and the sine between
-/// those.
-pub(super) fn most_over_the_arc(
-    ([ha, hb], d, sin): ([Interval; 2], Interval, Interval),
-) -> Interval {
+/// Between the contacts it has its whole length where it points between
+/// them, and the larger of the two where it does not.
+fn most_over_the_arc(([ha, hb], d, sin): ([Interval; 2], Interval, Interval)) -> Interval {
     let ends = larger(ha, hb);
     let (from_a, from_b) = (ha - d * hb, hb - d * ha);
     if greatest(from_a) < 0.0 || greatest(from_b) < 0.0 {
@@ -180,6 +172,107 @@ pub(super) fn most_over_the_arc(
     }
 }
 
+/// How far the band is turned back on itself over a range of stations and
+/// sizes ([`turned`]).
+pub(super) struct Turned {
+    /// The most over the arc: the band folds where it is one.
+    pub(super) most: Interval,
+    /// Which of the two ranges leaves more of it unknown, by its first
+    /// order: the stations'. `None` where that is not to be had.
+    pub(super) by_station: Option<bool>,
+}
+
+/// **The size times the most, over the arc between the two contacts, that
+/// the path bends toward it**, over the `stations` of `cell` at the sizes
+/// `size`, with `x` the centres there and `jets` the supports' at them.
+///
+/// The directions from the centre to the contacts are `−mᵢ`, so the path's
+/// bend has `hᵢ` along them ([`bends_along`]). No `size·hᵢ` is more than its
+/// support has at the size ([`Support::bends_away_at_most`]), so only
+/// between the contacts can the band fold.
+///
+/// Where the ranges do not show it under one, it is read again to first
+/// order ([`first_order`]).
+///
+/// [`Support::bends_away_at_most`]: super::support::Support::bends_away_at_most
+pub(super) fn turned(
+    pair: &Pair,
+    (cell, stations): (&Cell, Interval),
+    size: Interval,
+    (x, jets): (V3, &[Jet; 2]),
+) -> Turned {
+    let (bends, cos, sin) = bends_along(jets);
+    let share = |i: usize| {
+        let read = size * bends[i];
+        match pair[i].bends_away_at_most(size, x) {
+            Some(most) => read.clamped_to(f64::MIN, most),
+            None => read,
+        }
+    };
+    let most = most_over_the_arc(([share(0), share(1)], cos, sin));
+    if greatest(most) < 1.0 {
+        return Turned {
+            most,
+            by_station: None,
+        };
+    }
+    let Some((whole, by_station)) = first_order(pair, (cell, stations), size, (x, jets)) else {
+        return Turned {
+            most,
+            by_station: None,
+        };
+    };
+    // The whole length is never less than the most over the arc.
+    let high = greatest(most).min(greatest(whole.clamped_to(0.0, f64::MAX).sqrt()));
+    Turned {
+        most: if least(most) <= high {
+            Interval::from_bounds(least(most), high)
+        } else {
+            most
+        },
+        by_station: Some(by_station),
+    }
+}
+
+/// **The square of the size times the whole of the path's bend**, by its
+/// first order over the ranges: its value at their middle, and its
+/// derivatives over them times how far they reach from there. Its error goes
+/// with the square of the ranges' width, where that of its formula goes with
+/// the width. Beside it, whether the stations' range leaves more of it
+/// unknown than the sizes'.
+pub(super) fn first_order(
+    pair: &Pair,
+    (cell, stations): (&Cell, Interval),
+    size: Interval,
+    (x, jets_over): (V3, &[Jet; 2]),
+) -> Option<(Interval, bool)> {
+    let mid = |x: Interval| x.is_certified().then(|| Interval::point(middle_of(x)));
+    let (s0, size0) = (mid(stations)?, mid(size)?);
+    let still = DualInterval::constant;
+    let at = cell.over(pair, s0, cell.offsets(size0));
+    let bent = |x: Vec3<DualInterval>, size: DualInterval| {
+        whole_bend([0, 1].map(|i: usize| pair[i].jet_moved(x)), size)
+    };
+    let value = bent(at.map(still), still(size0)).value;
+    let [by_s, by_size] = cell.ways(jets_over);
+    let slope = |way: V3, grows: Interval| {
+        let x = Vec3::new(
+            Dual::new(x.x, way.x),
+            Dual::new(x.y, way.y),
+            Dual::new(x.z, way.z),
+        );
+        bent(x, Dual::new(size, grows)).deriv
+    };
+    let off = [
+        slope(by_s, Interval::zero()) * (stations - s0),
+        slope(by_size, Interval::one()) * (size - size0),
+    ];
+    let whole = value + off[0] + off[1];
+    whole
+        .is_certified()
+        .then(|| (whole, off[0].width() >= off[1].width()))
+}
+
 /// The ball's chord and its room before it folds.
 pub(super) fn ball(run: &Run, chain: &Layer, work: &mut Work) -> (Reading, Reading) {
     let whole: Vec<Stations<()>> = chain
@@ -193,9 +286,9 @@ pub(super) fn ball(run: &Run, chain: &Layer, work: &mut Work) -> (Reading, Readi
         let [a, b] = jets(&run.pair, x);
         (length(a.m - b.m) * run.size, ())
     });
-    let fold = least_over(run, chain, (work, NARROWING), |_, x, ()| {
-        let bend = bend_toward_the_arc(&jets(&run.pair, x));
-        ((Interval::one() - run.size * bend) * run.size, ())
+    let fold = least_over(run, chain, (work, NARROWING), |on, x, ()| {
+        let turned = turned(&run.pair, on, run.size, (x, &jets(&run.pair, x)));
+        ((Interval::one() - turned.most) * run.size, ())
     });
     (chord, fold)
 }
