@@ -62,25 +62,24 @@ the one direction the two stand apart in
 poses is unsettled past the band, as drawn or turned 2 rad about
 `(0.3, −0.5, 0.81)`, at the three ε. The longest walk is 703 boxes of 4,097.
 
-The pair's next reading refuses instead. As drawn at ε 1e-9:
+The search for where two walls cross, which comes next, reads a wall in a
+frame of its own, and no longer runs out beside the other wall. As drawn, both
+orders, 4 to 13 s a union in a debug build:
 
-| pose | `d` | answer, both orders |
-|---|---|---|
-| slid | 1e-7, 1e-5, 1e-4 | `GermSectionUnbuilt`, wall × wall, its 200,000 cells spent |
-| slid | 1e-3 | unites |
-| short | 1e-6 | `GermSectionUnbuilt`, wall × wall, cells spent |
-| short | 1e-4, 1e-3 | unites |
-| past | 1e-6 | `GermSectionUnbuilt`, wall × wall, cells spent |
-| past | 1e-3 | `CurvedPairUnsupported`, the interior-loop guard |
+| pose | `d` at ε 1e-9 | at 1e-6 | at 1.37e-12 | answer |
+|---|---|---|---|---|
+| slid | 1e-7, 1e-6, 1e-5, 1e-4, 1e-3 | 1e-4, 1e-3 | 1e-6, 1e-3 | unites |
+| short | 1e-6, 1e-5, 1e-4, 1e-3 | 1e-4, 1e-3 | 1e-6, 1e-3 | unites |
+| past | 1e-6, 1e-5, 1e-4, 1e-3 | 1e-4, 1e-3 | 1e-6, 1e-3 | `CurvedPairUnsupported`, the interior-loop guard |
 
-A refusal there takes minutes in a debug build, where the edge walk's took a
-second. The two walls run beside each other a gap apart, so the search has the
-same trouble the edge walk had. Turned, *slid* and *past* stop at a wall
-against a plane:
+Each union holds the two volumes' sum to 2e-15.
+
+**Turned by 2 rad**, at ε 1e-9 and `d` 1e-5 and 1e-3, *short* unites, and
+*slid* and *past* stop at a wall against a plane:
 `work/sectarms/a-loft-wall-turned-off-the-axes-spends-its-search-against-a-near-lofts-plane.md`.
 
 ## Done when
 
-*Slid*, *short* and *past* unite from 1e-3 down to 1e-6 at ε 1e-9, but for what
-the guard refuses of *past*, which has its own row:
+*Slid*, *short* and *past* unite from 1e-3 down to 1e-6 at ε 1e-9, as drawn and
+turned, but for what the guard refuses of *past*, which has its own row:
 `work/sectarms/a-boss-that-hangs-over-a-lofts-corner-does-not-unite-with-it.md`.
