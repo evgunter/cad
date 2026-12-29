@@ -354,11 +354,20 @@ fn overlap(r: f64, s: f64, d: f64) -> f64 {
 
 /// **A ball at a cone's apex**: over the tip, whose section winds the cone,
 /// every op builds, the four volumes adding up; beside the tip, whose section
-/// is a loop inside both faces a millimetre off the apex, every op refuses at
-/// the guard. The ball's face reaches both its poles and the cone's its apex, so each
-/// is held a whole turn.
+/// is a loop inside both faces a millimetre off the apex, every op builds
+/// too, each volume the slice-by-slice oracle's. The ball's face reaches
+/// both its poles and the cone's its apex, so each is held a whole turn.
+///
+/// Beside the tip the ball also meets the cone's far nappe, past the apex,
+/// which no face reaches. Read over the sphere's own ball, as before the
+/// cone pairs read their own region (C3), every op refused at the
+/// interior-loop guard (`CurvedPairUnsupported { site: InteriorLoopGuard }`;
+/// at a coarse ε the join refused first). Read over the cover, whose window
+/// along the cone's axis ends at the apex, the far nappe is no section of
+/// the pair's, and every op builds within `1.2e-12` of the oracle at the
+/// default ε (measured on the head of the unit that changed it).
 #[test]
-fn a_ball_at_a_cones_apex_builds_over_it_and_refuses_beside_it() {
+fn a_ball_at_a_cones_apex_builds_over_it_and_beside_it() {
     let cone = turned(&[(0.0, -1.0, 0.0), (1.0, -1.0, 0.0), (0.0, 1.0, 0.0)]);
     let ball = |at| {
         let ball = turned(&[(0.0, -0.2, 1.0), (0.0, 0.2, 0.0)]);
@@ -396,16 +405,25 @@ fn a_ball_at_a_cones_apex_builds_over_it_and_refuses_beside_it() {
     ] {
         assert!((got - want).abs() < 1e-6, "{what}: {got} against {want}");
     }
-    for (op, r) in ops(&cone, &ball(Vec3::new(0.201, 1.0, 0.0))) {
-        // At a coarse ε the join refuses first, on the tip's own ring.
-        let at_the_guard = matches!(
-            &r,
-            Err(BooleanError::CurvedPairUnsupported {
-                site: topo::PairRefusalSite::InteriorLoopGuard,
-                ..
-            })
-        );
-        let at_the_join = tol().eps() > 1e-9 && matches!(&r, Err(BooleanError::Join(_)));
-        assert!(at_the_guard || at_the_join, "{op}: {r:?}");
+    // Beside the tip: the ball's slices across `y` stand `0.201` off the
+    // cone's axis, from `y = 0.8` to the apex.
+    let shared: f64 = (0..steps)
+        .map(|k| {
+            let y = low + wide * (f64::from(k) + 0.5);
+            let of_ball = (0.2_f64.powi(2) - (y - 1.0).powi(2)).max(0.0).sqrt();
+            overlap(0.5 * (1.0 - y), of_ball, 0.201)
+        })
+        .sum::<f64>()
+        * wide;
+    let beside = ops(&cone, &ball(Vec3::new(0.201, 1.0, 0.0)));
+    for ((op, r), want) in beside.into_iter().zip([
+        cone_is + ball_is - shared,
+        shared,
+        cone_is - shared,
+        ball_is - shared,
+    ]) {
+        let what = format!("beside the tip, {op}");
+        let got = volume(&what, r);
+        assert!((got - want).abs() < 1e-8, "{what}: {got} against {want}");
     }
 }

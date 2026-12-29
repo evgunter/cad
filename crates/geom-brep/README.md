@@ -259,10 +259,10 @@ accounting of the whole domain shows that none was missed.
   the hull of where the covers of each of the pair's face pairs meet,
   padded by the band, and it is held as a cover. A cone reads it as a
   window along its axis from its apex: against a plane, and against a
-  cylinder, a cone or a sphere, where the window cuts the ruling sweep
-  and its march with the ball and the apex's form is read only where
-  the cover reaches the apex (at a node there, the ball alone cuts the
-  sweep). Two cylinders read it by its window along each axis, and a
+  cylinder, a cone or a sphere, where the window's ends that bound it
+  toward the apex cut the ruling sweep and its march with the ball and
+  the apex's form is read only where the cover reaches the apex (at a
+  node there, the ball alone cuts the sweep). Two cylinders read it by its window along each axis, and a
   pose levered over a ball reads the cover's ball. *Not yet*: a plane
   against a cylinder of either kind is still read over one ball for
   the whole operation

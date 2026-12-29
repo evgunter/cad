@@ -18,9 +18,10 @@
 //!   arcs that end there;
 //! - **cuts them by the domain**: the ball the march ends at, and, where a
 //!   cone pair is read over a cover, that cover's window along the ruled
-//!   cone's axis with it ([`Window`]), a meeting inside only where it is
-//!   inside both. A cut end stands where a sheet crosses the boundary of
-//!   that domain (the ball's sphere or an end of the window), a point of the sheet in
+//!   cone's axis at the ends that bound it toward the apex ([`Window`]),
+//!   a meeting inside only where it is inside both. A cut end stands where
+//!   a sheet crosses the boundary of that domain (the ball's sphere or an
+//!   end of the window), a point of the sheet in
 //!   the cell that isolates that crossing, one where the sheet is
 //!   monotone against the ball and its two ends lie on opposite sides,
 //!   placed within the band's escalation edge of the boundary plus its
@@ -391,34 +392,45 @@ impl<T: Real> Iv<T> {
 }
 
 /// **A window along an axis that cuts the sweep with its ball** (C3): the
-/// points `x` whose station `(x − at)·dir` (`dir` unit) lies in
-/// `[lo, hi]`. A cone pair read over the region its own faces can share
-/// is cut by that cover's window along the ruled cone's axis from its
-/// apex (`cones`'s module docs), as plane × cone reads it: the sweep's
-/// domain is the ball and this window together, so a meeting is inside
-/// only where it is inside both ([`Sweeper::past`]).
+/// points `x` whose station `(x − at)·dir` (`dir` unit) is `lo` or more and
+/// `hi` or less, each end where the window holds one. A cone pair read
+/// over the region its own faces can share is cut by that cover's window
+/// along the ruled cone's axis from its apex, at the ends that bound it
+/// toward the apex (`cones`'s `Over::window`): the sweep's domain is the
+/// ball and this window together, so a meeting is inside only where it is
+/// inside both ([`Sweeper::past`]).
 #[derive(Clone, Copy, Debug, geom_core::MapScalar)]
 pub(crate) struct Window<T: Real> {
     pub(crate) at: Point3<T>,
     /// Unit.
     pub(crate) dir: Vec3<T>,
-    pub(crate) lo: T,
-    pub(crate) hi: T,
+    pub(crate) lo: Option<T>,
+    pub(crate) hi: Option<T>,
 }
 
 impl<T: Real> Window<T> {
-    /// **How far the meetings `x` stand past each end of the window**:
-    /// `lo − s` and `s − hi`, `s` their station, each negative inside.
-    fn past(&self, x: V3<T>) -> [Iv<T>; 2] {
+    /// **How far the meetings `x` stand past each end of the window it
+    /// holds**: `lo − s` and `s − hi`, `s` their station, each negative
+    /// inside.
+    fn past(&self, x: V3<T>) -> [Option<Iv<T>>; 2] {
         let s = x.less(self.at).toward(self.dir);
-        [s.from(self.lo), s.shift(T::zero() - self.hi)]
+        [
+            self.lo.map(|lo| s.from(lo)),
+            self.hi.map(|hi| s.shift(T::zero() - hi)),
+        ]
     }
 
-    /// How far a point stands past the window, the larger of its two
-    /// ends' readings: negative inside.
+    /// How far a point stands past the window, the larger of its ends'
+    /// readings: negative inside.
     pub(crate) fn past_point(&self, p: Point3<T>) -> T {
         let s = (p - self.at).dot(self.dir);
-        (self.lo - s).max(s - self.hi)
+        let below = self.lo.map(|lo| lo - s);
+        let above = self.hi.map(|hi| s - hi);
+        match (below, above) {
+            (Some(b), Some(a)) => b.max(a),
+            (Some(e), None) | (None, Some(e)) => e,
+            (None, None) => T::zero() - T::one(),
+        }
     }
 }
 
@@ -2611,8 +2623,7 @@ impl<'a, T: Decide<Value = T>, R: Ruled<T>> Sweeper<'a, T, R> {
     /// **How far the meetings `x` stand past each bound of the domain**,
     /// each negative inside it: the ball's sphere, its reading raised to
     /// `floor` where the side has one on their distance from the centre
-    /// ([`Ruled::far`]), then the window's two ends where the side holds
-    /// one.
+    /// ([`Ruled::far`]), then the window's ends where the side holds them.
     fn bounds(&self, x: V3<T>, floor: Option<T>) -> [Option<Iv<T>>; 3] {
         let ball = x
             .less(self.ball.center())
@@ -2625,10 +2636,7 @@ impl<'a, T: Decide<Value = T>, R: Ruled<T>> Sweeper<'a, T, R> {
             },
             None => ball,
         };
-        let [below, above] = match self.ruled.window() {
-            Some(w) => w.past(x).map(Some),
-            None => [None, None],
-        };
+        let [below, above] = self.ruled.window().map_or([None, None], |w| w.past(x));
         [Some(ball), below, above]
     }
 
@@ -3959,7 +3967,8 @@ pub(crate) fn coverage_within(
         past((gx.powi(2) + gy.powi(2) + gz.powi(2)).sqrt(), radius)
             || window.is_some_and(|w| {
                 let (lo, hi) = stations(bx, w);
-                beyond(lo, w.hi) || beyond(w.lo, hi)
+                w.lo.is_some_and(|w_lo| beyond(w_lo, hi))
+                    || w.hi.is_some_and(|w_hi| beyond(lo, w_hi))
             })
     };
     let mut read = Coverage { cells: 0, depth: 0 };
@@ -4078,7 +4087,8 @@ pub(crate) fn coverage_within(
             past(radius, off.sqrt())
                 && window.is_none_or(|w| {
                     let (lo, hi) = stations(bx, w);
-                    beyond(lo, w.lo) && beyond(w.hi, hi)
+                    w.lo.is_none_or(|w_lo| beyond(lo, w_lo))
+                        && w.hi.is_none_or(|w_hi| beyond(w_hi, hi))
                 })
         };
         certified_lo(hull(disc)) > 0.0
