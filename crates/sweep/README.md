@@ -557,7 +557,8 @@ into, since a face is maximal and the band is smooth across them.
   sample. The band's own slit starts at one of these, where the ball's
   centre is solved in that half-plane and the fit starts from it. Each
   trim meets its own wall's seams in the order the edge does from there,
-  so the start is a crossing for which that holds.
+  each clear of the next by a length that an edge can have, so the start is
+  a crossing for which that holds.
 - **The other wall's edge runs through** there, with no vertex. So two
   walls' seams may stand in one order on the edge and in the other across
   the band.

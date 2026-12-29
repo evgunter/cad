@@ -704,6 +704,29 @@ fn a_seam_beside_the_rims_side_starts_the_slit_on_itself() {
         let what = format!("the seams at {wide} and {narrow}, a ball of {ball}");
         assert_seams_carry(&what, &seamed(false, wide, narrow), ball);
     }
+    // A narrower branch, whose two centres both lie in the growth's sections:
+    // only the touch on the seam's own piece tells them apart.
+    let small: f64 = 0.005;
+    let up = small - 3e-6_f64.max(100.0 * tol().eps());
+    let branch = cross(0.0, small, (up / small).acos());
+    let b = united(&turned_pipe((up / PIPE).asin()), &branch);
+    assert_seams_carry("both seams at one vertex of a narrow branch", &b, BALL);
+}
+
+/// **Two seams that cross the band a few tolerances apart**: a slit at one
+/// of them leaves an edge too short to read, or a crossing that is not
+/// told from the slit's own, and one at another crossing builds.
+#[test]
+fn seams_a_few_tolerances_apart_across_the_band_start_the_slit_elsewhere() {
+    // The hole's seam where the ball's centre is in the half-plane of the
+    // shaft's, and off it by so many tolerances along the hole's wall.
+    let wide = PI / 3.0;
+    let centre = (PIPE - BALL) * HOLE * wide.cos() / PIPE;
+    let meets = (centre / (HOLE + BALL)).acos();
+    for off in [-15.0, -6.0, 6.0, 15.0] {
+        let b = seamed(true, wide, meets + off * tol().eps() / HOLE);
+        assert_seams_carry(&format!("{off} tolerances apart"), &b, BALL);
+    }
 }
 
 /// The refusal of a fillet of `run` that is not carved, and what it says.
@@ -732,6 +755,20 @@ fn two_seams_that_part_at_a_rims_one_vertex_refuse_by_name() {
     let made = fillet_edges(&b, &top_rim(&b), BALL, tol())
         .unwrap_or_else(|e| panic!("the hole's seam elsewhere: {}: {:?}", e, e.error));
     assert_eq!(topo::validate_geometric(&made.body, tol()), Ok(()));
+}
+
+/// **Two seams that meet at a rim's one vertex and part across the band by
+/// a few tolerances** refuse as unread: the slit has no other start.
+#[test]
+fn two_seams_a_few_tolerances_apart_at_a_rims_one_vertex_refuse_as_unread() {
+    let off = 10.0 * tol().eps();
+    let hole = upright([0.001, off], 0.002, -(off / 0.002).asin());
+    let b = cut(&ball(), &hole);
+    let run = top_rim(&b);
+    assert_eq!(run.len(), 1, "both seams meet the rim at one vertex");
+    let (why, said) = unbuilt(&b, &run, BALL);
+    assert_eq!(why, UnbuiltRun::SeamUnread);
+    assert!(said.contains(sweep::blend::RUN_SEAM_RECOURSE), "{said}");
 }
 
 /// **Seams that pass each other at both of a rim's crossings** leave no

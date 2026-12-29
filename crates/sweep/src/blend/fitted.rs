@@ -33,8 +33,10 @@
 //! the seam of one wall can fall on the other side of a seam of the other
 //! wall than it does on the edge. The carve takes the crossings in the
 //! edge's order, so the slit starts at a crossing about which each trim
-//! meets its own support's seams in that order: the first of the run's for
-//! which that holds.
+//! meets its own support's seams in that order, each clear of the next by a
+//! length that an edge can have: the first of the run's for which that
+//! holds. What one start's seams or fit refuse is that start's, and the
+//! next is tried.
 //!
 //! **The witness** of the description, which says which of the crossing
 //! offsets' paths the band is on, is the closure's centre. A half-plane may
@@ -56,9 +58,9 @@
 //! vertices, each cut through [`super::surgery::split_fragment`]. So a run
 //! carved after another finds the piece of a seam that is left.
 
-use std::ops::ControlFlow;
 use std::sync::Arc;
 
+use geom::carrier_speed::speed_inf;
 use geom::{BlendForm, BlendSupport, Curve3, NormalSide, NurbsSurface, Surface};
 use geom_brep::curve_face::{MeetingKind, OnSpan, Pose, cross};
 use geom_brep::curve_pair::{Span, SpanEnd};
@@ -312,9 +314,13 @@ fn plan<T: Decide + Bounds + topo::AtRestPolicy>(
         let turned = |i: usize| (i + closure) % crossed.len();
         let parts: Vec<Part> = (0..crossed.len()).map(|i| run.parts[turned(i)]).collect();
         let at: Vec<At> = (0..crossed.len()).map(|i| crossed[turned(i)]).collect();
-        match plan_from(body, run, (&parts, &at), verdict, at_rest)? {
-            ControlFlow::Break(plan) => return Ok(plan),
-            ControlFlow::Continue(refusal) => first = first.or(Some(refusal)),
+        match plan_from(body, run, (&parts, &at), verdict, at_rest) {
+            Ok(plan) => return Ok(plan),
+            // What this start's seams or its fit refuse, another's may not.
+            Err(refusal @ (BlendError::UnbuiltRun { .. } | BlendError::Unfitted { .. })) => {
+                first = first.or(Some(refusal));
+            }
+            Err(refusal) => return Err(refusal),
         }
     }
     let Some(refusal) = first else {
@@ -333,7 +339,7 @@ fn plan_from<T: Decide + Bounds + topo::AtRestPolicy>(
     (parts, crossed): (&[Part], &[At]),
     verdict: &BatteryVerdict<T>,
     (band, tol): (Band, Tol),
-) -> Result<ControlFlow<Plan<T>, BlendError>, BlendError> {
+) -> Result<Plan<T>, BlendError> {
     let first = parts[0];
     let named = first.edge;
     let support = |i: usize| -> Result<Surface<T>, BlendError> {
@@ -382,10 +388,7 @@ fn plan_from<T: Decide + Bounds + topo::AtRestPolicy>(
             .map_err(|_| disagrees(EntityId::Edge(named), "a fitted band's boundary row"))
     };
     let rows = [row(0)?, row(1)?];
-    let places = match places(body, (parts, crossed), &supports, &rows, band)? {
-        ControlFlow::Break(places) => places,
-        ControlFlow::Continue(refusal) => return Ok(ControlFlow::Continue(refusal)),
-    };
+    let places = places(body, (parts, crossed), &supports, &rows, band)?;
 
     // ---- The carve. Each trim runs with its support's loop, as the
     // edge's own half there does. ----
@@ -447,7 +450,7 @@ fn plan_from<T: Decide + Bounds + topo::AtRestPolicy>(
     faces.sort_unstable();
     faces.dedup();
     let sense = sense(body, first.faces, &rows, along, named)?;
-    Ok(ControlFlow::Break(Plan {
+    Ok(Plan {
         cycle: Cycle {
             arcs,
             crossings: planned,
@@ -460,7 +463,7 @@ fn plan_from<T: Decide + Bounds + topo::AtRestPolicy>(
         sense,
         fit,
         trims,
-    }))
+    })
 }
 
 fn unfitted(edge: EdgeKey, refusal: BlendFitError) -> BlendError {
@@ -526,7 +529,9 @@ fn described<T: Decide + Bounds + topo::AtRestPolicy>(
         // and one at another crossing of the same edge, whose foot is on
         // another piece, which the foot tells. They save a fit: the trims of
         // a wrong centre miss the seams ([`crossing`]), or the finish
-        // refuses the body. No body is known that turns on either.
+        // refuses the body. Where that crossing is the only start, bodies
+        // that build turn on the foot. None is known that turns on the
+        // sections.
         if !in_a_section(run, centre) {
             continue;
         }
@@ -549,8 +554,11 @@ fn described<T: Decide + Bounds + topo::AtRestPolicy>(
 
 /// **Where each crossing is along each support's row**, and the closure
 /// once more at the end: at the seam's half-plane, and on a support with no
-/// seam there between the row's own neighbouring crossings. `Continue`
-/// where a slit cannot start at the closure.
+/// seam there between the row's own neighbouring crossings.
+///
+/// # Errors
+///
+/// [`BlendError::UnbuiltRun`] where the slit cannot start at the closure.
 // bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: a bracket read
 // only to pick among readings a certificate decides after
 fn places<T: Decide + Bounds + topo::AtRestPolicy>(
@@ -559,7 +567,7 @@ fn places<T: Decide + Bounds + topo::AtRestPolicy>(
     supports: &[Surface<T>; 2],
     rows: &[StatedCurve<T>; 2],
     band: Band,
-) -> Result<ControlFlow<Vec<[T; 2]>, BlendError>, BlendError> {
+) -> Result<Vec<[T; 2]>, BlendError> {
     let n = crossed.len();
     let mut own = vec![[None, None]; n + 1];
     own[n] = [Some(T::one()); 2];
@@ -576,20 +584,16 @@ fn places<T: Decide + Bounds + topo::AtRestPolicy>(
                 match (ix, crossing(body, &rows[i], plane, (seam, named), band)?) {
                     (0, None) => T::zero(),
                     (0, Some(_)) => {
-                        return Ok(ControlFlow::Continue(unbuilt(
+                        return Err(unbuilt(
                             named,
                             EntityId::Vertex(at.vertex),
                             UnbuiltRun::SeamsPart,
-                        )));
+                        ));
                     }
                     (_, Some(t)) => t,
                     // On the slit's own column.
                     (_, None) => {
-                        return Ok(ControlFlow::Continue(unbuilt(
-                            named,
-                            EntityId::Edge(seam),
-                            UnbuiltRun::SeamsPass,
-                        )));
+                        return Err(unbuilt(named, EntityId::Edge(seam), UnbuiltRun::SeamsPass));
                     }
                 },
             );
@@ -601,15 +605,6 @@ fn places<T: Decide + Bounds + topo::AtRestPolicy>(
         let (mut from, mut start) = (0, T::zero());
         for ix in 1..=n {
             let Some(to) = own[ix][i] else { continue };
-            // A pick's check: a wrong order here is a wrong solid, and not
-            // a refusal.
-            if certified_lo(to - start) <= 0.0 {
-                return Ok(ControlFlow::Continue(unbuilt(
-                    parts[ix - 1].edge,
-                    EntityId::Edge(parts[ix - 1].edge),
-                    UnbuiltRun::SeamsPass,
-                )));
-            }
             for (k, place) in places[from..=ix].iter_mut().enumerate() {
                 let part = T::share(Share::of(k, ix - from));
                 place[i] = if from + k == ix {
@@ -621,7 +616,22 @@ fn places<T: Decide + Bounds + topo::AtRestPolicy>(
             (from, start) = (ix, to);
         }
     }
-    Ok(ControlFlow::Break(places))
+    // Each trim's piece runs forward, over a length that its mint can read:
+    // a wrong order here is a wrong solid, and not a refusal.
+    for (i, row) in rows.iter().enumerate() {
+        let rate = speed_inf(row);
+        for (ix, part) in parts.iter().enumerate() {
+            let long = rate.to_meters(places[ix + 1][i] - places[ix][i]);
+            if certified_lo(long) <= band.escalate() {
+                return Err(unbuilt(
+                    part.edge,
+                    EntityId::Edge(part.edge),
+                    UnbuiltRun::SeamsPass,
+                ));
+            }
+        }
+    }
+    Ok(places)
 }
 
 /// The middles of the growth's centres, the nearest to `corner` first: the

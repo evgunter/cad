@@ -2031,9 +2031,12 @@ pub enum BlendSizeRefusal {
 /// change with where a wall's seam is drawn, so of most of these another
 /// drawing of the same solid builds.
 ///
-/// Bodies are known for [`Self::SeamsPart`], [`Self::SeamsPass`] and
-/// [`Self::Taken`]. None is for the rest, each of which says at its variant
-/// what refused or built where one was looked for.
+/// Each reason about a seam is the first start's, where no crossing serves
+/// as the slit's start.
+///
+/// Bodies are known for [`Self::SeamsPart`], [`Self::SeamsPass`],
+/// [`Self::SeamUnread`] and [`Self::Taken`]. None is for the rest, each of
+/// which says at its variant what refused or built where one was looked for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum UnbuiltRun {
     /// A vertex of the run where neither support has a seam. A wall drawn
@@ -2050,11 +2053,13 @@ pub enum UnbuiltRun {
     /// alone meets: the band's slit has nowhere to start.
     SeamsPart,
     /// The supports' seams cross the band in another order than they meet
-    /// the edge, wherever the slit starts.
+    /// the edge, or two of them closer together than an edge can be long,
+    /// wherever the slit starts.
     SeamsPass,
-    /// A seam ends before it reaches the band's edge on its support. A cut
-    /// that ends it there is in the band's way, which the reach refuses
-    /// first ([`BlendError::RingClearance`]).
+    /// The band's edge is found nowhere on a seam of its support: the seam
+    /// ends before it, or no centre found for the ball is on the edge's own
+    /// branch. A cut that ends a seam there is in the band's way, which the
+    /// reach refuses first ([`BlendError::RingClearance`]).
     SeamShort,
     /// A seam crosses the band's edge on its support more than once. Over
     /// 864 pairs of seams round a tee and a shaft every one crosses once.
@@ -2063,7 +2068,9 @@ pub enum UnbuiltRun {
     /// seam 0.1 µm short of touching the rim still crosses the band's edge.
     SeamAlong,
     /// Where a seam crosses the band's edge on its support is not read at
-    /// this tolerance. The seams of [`Self::SeamAlong`] are all read.
+    /// this tolerance: a seam of the other support ends at the same vertex,
+    /// and the two cross the band a few tolerances apart. The seams of
+    /// [`Self::SeamAlong`] are all read.
     SeamUnread,
     /// Another band of the request takes the edge with its material.
     Taken,
@@ -2097,9 +2104,10 @@ impl fmt::Display for UnbuiltRun {
                 "the two walls' seams meet the closed edge at one point and cross the band at two"
             }
             Self::SeamsPass => {
-                "the two walls' seams cross the band in another order than they meet the edge"
+                "the two walls' seams cross the band in another order than they meet the edge, \
+                 or too close together"
             }
-            Self::SeamShort => "a wall's seam ends before it reaches the band's edge",
+            Self::SeamShort => "the band's edge is found nowhere on a wall's seam",
             Self::SeamTwice => "a wall's seam crosses the band's edge more than once",
             Self::SeamAlong => "a wall's seam runs along the band's edge, or touches it",
             Self::SeamUnread => {

@@ -24,9 +24,15 @@ of a solid leave it nowhere to start, and refuse `BlendError::UnbuiltRun`:
   half-plane of the ball's, filleted at 0.5 mm. With the seam 20 degrees on
   it builds.
 
+Where the two places of the first are only a few tolerances apart, the same
+drawing refuses as `SeamUnread` instead: a ball of radius
+10 mm with a 2 mm hole at (1, 1e-5) mm whose seam ends where the ball's
+does, at a tolerance of 1e-9 m.
+
 The refusal says to draw a wall with its seam elsewhere, and that builds.
-The rows are `two_seams_that_part_at_a_rims_one_vertex_refuse_by_name` and
-`seams_that_pass_each_other_at_every_crossing_refuse_by_name`.
+The rows are `two_seams_that_part_at_a_rims_one_vertex_refuse_by_name`,
+`two_seams_a_few_tolerances_apart_at_a_rims_one_vertex_refuse_as_unread`
+and `seams_that_pass_each_other_at_every_crossing_refuse_by_name`.
 
 What stands in the way is that `cycle::carve` takes the crossings in one
 order for both supports, and joins the two feet of each by a section of the
