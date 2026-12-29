@@ -283,6 +283,8 @@ mod a_motion_changes_no_parameter;
 mod a_move_through_a_neighbour_inverts_the_body;
 #[path = "a_moved_cap_beside_a_tapered_wall_is_the_walls_iso.rs"]
 mod a_moved_cap_beside_a_tapered_wall_is_the_walls_iso;
+#[path = "a_moved_cones_tip_stays_out_of_its_face.rs"]
+mod a_moved_cones_tip_stays_out_of_its_face;
 #[path = "a_moved_cylinders_axis_is_decided_along_its_caps_normal.rs"]
 mod a_moved_cylinders_axis_is_decided_along_its_caps_normal;
 #[path = "a_one_band_face_covers_its_face.rs"]
@@ -309,6 +311,8 @@ mod a_plane_along_an_elliptic_cut;
 mod a_plane_grazing_a_short_ruling_at_an_apex_reads_the_ruling;
 #[path = "a_plane_holding_a_conic_tangent_at_a_vertex.rs"]
 mod a_plane_holding_a_conic_tangent_at_a_vertex;
+#[path = "a_plane_moved_on_a_cone_takes_its_conic.rs"]
+mod a_plane_moved_on_a_cone_takes_its_conic;
 #[path = "a_plane_moved_to_a_cone_apex.rs"]
 mod a_plane_moved_to_a_cone_apex;
 #[path = "a_plane_nearly_through_a_torus_axis_cuts_it_at_any_face_size.rs"]
@@ -595,6 +599,8 @@ mod band_chamfer_frustum;
 mod band_closed_mixed_chain;
 #[path = "band_closed_mixed_chain_shapes.rs"]
 mod band_closed_mixed_chain_shapes;
+#[path = "band_feet_and_mouths.rs"]
+mod band_feet_and_mouths;
 #[path = "band_mixed_corner.rs"]
 mod band_mixed_corner;
 #[path = "band_mixed_corner_odd_plus_one.rs"]

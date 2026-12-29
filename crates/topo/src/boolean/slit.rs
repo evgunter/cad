@@ -112,14 +112,15 @@
 //! where those cite anything ([`line_backing`], above). The
 //! reading
 //! ([`holding`]) finds an edge whose carrier lies on the face's surface,
-//! a line on a plane, cylinder or cone and a circle or an ellipse on a
-//! plane, a quadric or a torus, where an edge-on-face record names the
-//! pair or the face holds a piece of it between the crossings its records
-//! name, whatever piece holds its midpoint. Where the carrier's place on
-//! the face is not read (a carrier against a spline face, or a spline or
-//! spiric carrier, that the face's surface neither clears along its
-//! whole length nor meets at isolated points only, and that is not shown
-//! to meet a spline chart along one end at most), an edge anything
+//! a line on a plane, cylinder or cone, a circle or an ellipse on a
+//! plane, a quadric or a torus, and a spline on a plane, where an
+//! edge-on-face record names the pair or the face holds a piece of it
+//! between the crossings its records name, whatever piece holds its
+//! midpoint. Where the carrier's place on the face is not read (a carrier
+//! against a spline face, or a spline or spiric carrier, that the face's
+//! surface neither holds nor clears along its whole length nor meets at
+//! isolated points only, and that is not shown to meet a spline chart
+//! along one end at most), an edge anything
 //! relates to the face (an end on it, a crossing of its loops, a record
 //! of the pair) is taken to lie in it, and refuses where both its faces
 //! go into the face's material ([`EdgeInFaceGap::SplineFace`],
@@ -285,11 +286,12 @@ pub enum EdgeInFaceGap {
     /// piece of the carrier is not read
     /// ([`carrier_on_surface`]).
     SplineFace,
-    /// The edge's carrier is not certified off the face's surface over its
-    /// whole length, and nothing reads it on: the carrier is a spline or a
-    /// spiric, or the surface a spindle sheet or a spheroid, against which
-    /// no carrier is read. Whether it lies in the face along some piece is
-    /// not read ([`carrier_on_surface`]).
+    /// The edge's carrier is not certified off the face's surface over
+    /// its whole length, and nothing reads it on: the carrier is a spline
+    /// that no plane holds all of or a spiric, or the surface a spindle
+    /// sheet or a spheroid, against which no carrier is read. Whether it
+    /// lies in the face along some piece is not read
+    /// ([`carrier_on_surface`]).
     CarrierUnread,
     /// An end the parting would divide into one vertex per wedge touches
     /// an edge's interior, and the census does not read that touch at
@@ -2143,14 +2145,14 @@ struct Names {
 /// be the kernel defect [`EdgeInFaceGap::Crossed`], so it does not lie
 /// there.
 ///
-/// Where the carrier's place on `f`'s surface is not read (a carrier on
-/// a spline face, or a spline or spiric carrier, not certified off it,
-/// [`Placed::Unread`]),
-/// the edge is taken to lie in `f` wherever anything relates the two (an
-/// end on `f`, a crossing of its loops, a record of the pair: every face
-/// [`riders`] asks about), never on a sampled point of it, and the faces
-/// are then read as for an in-band carrier: where both go into `f`'s material the edge
-/// refuses with the reading's gap ([`EdgeInFaceGap::SplineFace`],
+/// Where the carrier's place on `f`'s surface is not read (a carrier on a
+/// spline face, or a spline or spiric carrier, certified neither on it
+/// nor off it, [`Placed::Unread`]), the edge is taken to lie in `f`
+/// wherever anything relates the two (an end on `f`, a crossing of its
+/// loops, a record of the pair: every face [`riders`] asks about), never
+/// on a sampled point of it, and the faces are then read as for an
+/// in-band carrier: where both go into `f`'s material the edge refuses
+/// with the reading's gap ([`EdgeInFaceGap::SplineFace`],
 /// [`EdgeInFaceGap::CarrierUnread`]); otherwise it does not lie in `f`.
 ///
 /// # Errors
@@ -2489,23 +2491,24 @@ pub(super) enum Placed {
 ///
 /// A spiric lies in its own plane, so against a plane it reads by the
 /// spiric × plane arm's pose, as a conic does. A spline can lie on a
-/// surface along part of its length only, so no point of it read off
-/// says it lies there along no piece: it reads off only where the
-/// curve × face table's composite door reads every piece of its span
-/// clear of an analytic surface or crossing it at isolated points
-/// ([`spline_crosses`]), as a spline ending on a plane is. A spiric lies
-/// along no piece of a sphere, a cylinder or a cone by degree, and on a ring torus lies along a piece
-/// only where along all of it; either way it reads off where a point of
-/// its span reads off ([`spiric_on_curved`]). A spline neither certified
-/// off nor crossed at isolated points (on its own surface, or touching
-/// it) is unread ([`EdgeInFaceGap::CarrierUnread`]); nothing reads a
-/// spiric on a curved surface. Any carrier against a spline face reads
+/// surface along part of its length only, so no point of it says where
+/// the rest lies: the curve × face table's composite door reads its whole
+/// span ([`spline_on_analytic`]), on a plane that holds all of it, and
+/// off an analytic surface that every piece of it is clear of or crosses
+/// at isolated points, as a spline ending on a plane is. A spiric lies
+/// along no piece of a sphere, a cylinder or a cone by degree, and on a
+/// ring torus lies along a piece only where along all of it; either way
+/// it reads off where a point of its span reads off
+/// ([`spiric_on_curved`]). A spline the door places neither way (on its
+/// own curved surface, touching a surface, or in a plane along part of
+/// its span) is unread ([`EdgeInFaceGap::CarrierUnread`]); nothing reads
+/// a spiric on a curved surface. Any carrier against a spline face reads
 /// off where the curve × face table's spline-face arm meets it with the
 /// chart at isolated transverse points only ([`chart_crosses`]), is told
-/// where the two meet along an end of the chart at most ([`chart_beside`]),
-/// and is unread otherwise ([`EdgeInFaceGap::SplineFace`]). The rider
-/// reading and the germ's closed-edge reading (`sectors::closed_reach`)
-/// both ask here.
+/// where the two meet along an end of the chart at most
+/// ([`chart_beside`]), and is unread otherwise
+/// ([`EdgeInFaceGap::SplineFace`]). The rider reading and the germ's
+/// closed-edge reading (`sectors::closed_reach`) both ask here.
 ///
 /// # Errors
 ///
@@ -2575,11 +2578,7 @@ fn conic_or_line_on<T: crate::props::AtRestPolicy>(
         (geom::Curve3::Spiric { .. } | geom::Curve3::Nurbs(_), _)
             if surface.spline_chart().is_none() =>
         {
-            Ok(if spline_crosses(carrier, (t0, t1), surface, band) {
-                Placed::Off
-            } else {
-                Placed::Unread(EdgeInFaceGap::CarrierUnread)
-            })
+            Ok(spline_on_analytic(carrier, (t0, t1), surface, band))
         }
         _ => Ok(match surface.spline_chart() {
             Some(chart) if chart_crosses(carrier, (t0, t1), (surface, chart), band) => Placed::Off,
@@ -2867,31 +2866,33 @@ fn even_points<T: Decide>(carrier: &geom::Curve3<T>, t0: T, n: u32) -> Vec<Point
     (0..n).map(|k| carrier.eval(t0 + step * count(k))).collect()
 }
 
-/// **Whether a spline carrier meets an analytic surface at
-/// isolated points only over `(t0, t1)`**: the curve × face table's composite door
-/// ([`geom_brep::curve_face::cross()`]) read every piece of the span
-/// clear of the surface or monotone across it, so no piece lies on it. A
-/// touch, or a piece within the band of the surface, refuses there, and
-/// is no reading that the carrier is on. A spline whose net lies in a
-/// plane is answered there as lying in it, with no meeting, which is no
-/// crossing.
-fn spline_crosses<T: geom_brep::ScalarLanes>(
+/// **Where a spline carrier, over `(t0, t1)`, lies against an analytic
+/// surface**, by the curve × face table's composite door
+/// ([`geom_brep::curve_face::cross()`]). It is on where the door proves the
+/// whole span within the band's zero of a plane, at that reading's margin,
+/// and off where the door reads every piece of the span clear of the surface
+/// or monotone across it. A touch, or a piece alone within the band of the
+/// surface, refuses there and is unread.
+fn spline_on_analytic<T: geom_brep::ScalarLanes>(
     carrier: &geom::Curve3<T>,
     (t0, t1): (T, T),
     surface: &geom::Surface<T>,
     band: Band,
-) -> bool {
-    let route = geom_brep::curve_face::route(carrier.kind(), surface.kind());
-    route.implemented
-        && route.door == geom_brep::curve_face::Door::SplineComposite
-        && matches!(
-            geom_brep::curve_face::cross(
-                &Span::new(carrier, (t0.min(t1), t0.max(t1))),
-                surface,
-                band,
-            ),
-            Ok(met) if !matches!(met.pose, geom_brep::curve_face::Pose::Lies(_))
-        )
+) -> Placed {
+    use geom_brep::curve_face::{Door, Pose, cross, route};
+    let unread = Placed::Unread(EdgeInFaceGap::CarrierUnread);
+    let route = route(carrier.kind(), surface.kind());
+    if !route.implemented || route.door != Door::SplineComposite {
+        return unread;
+    }
+    let span = Span::new(carrier, (t0.min(t1), t0.max(t1)));
+    match cross(&span, surface, band) {
+        Ok(met) => match met.pose {
+            Pose::Lies(margin) => Placed::On(margin),
+            _ => Placed::Off,
+        },
+        Err(_) => unread,
+    }
 }
 
 /// The rows [`spiric_on_curved`] reads a spiric's regime under
@@ -4481,7 +4482,7 @@ fn crossing_named<T: geom::StoresFoot>(
                 span_of(body, crossed).ok_or_else(|| refused(EdgeInFaceGap::CrossedCurve))?;
             let met = meet(along, &Span::new(&other, other_span), band)
                 .map_err(|r| meet_refused(r.fault, refused(EdgeInFaceGap::CrossedCurve)))?;
-            if met.shared.is_some() {
+            if met.shares_a_run() {
                 return Err(refused(EdgeInFaceGap::Overlap));
             }
             if met.points.is_empty() {
@@ -5563,21 +5564,27 @@ mod marched_rider {
             radius: geom::Radius::fixture(2.0, geom_core::Tol::witness()),
         };
         assert!(
-            super::spline_crosses(&half, span, &wall, band),
+            matches!(
+                super::spline_on_analytic(&half, span, &wall, band),
+                super::Placed::Off
+            ),
             "the crossed wall reads it off"
         );
         assert!(
-            !super::spline_crosses(&half, span, &torus, band),
-            "its own torus never reads it off"
+            matches!(
+                super::spline_on_analytic(&half, span, &torus, band),
+                super::Placed::Unread(_)
+            ),
+            "its own torus leaves it unread"
         );
     }
 
-    /// **A spline whose net is in a plane never reads off it**: the
-    /// crossing door answers it with no meeting, which alone would read as
-    /// a carrier that lies on the plane along no piece. Nor does one whose
-    /// light control point alone leaves the plane.
+    /// **A spline whose net is in a plane reads on it**, though the crossing
+    /// door answers it with no meeting, which alone would read as a carrier
+    /// that lies on the plane along no piece. One whose light control point
+    /// alone leaves the plane never reads off it.
     #[test]
-    fn a_spline_in_a_plane_never_reads_off_it() {
+    fn a_spline_in_a_plane_reads_on_it() {
         let band = Band::linear(Tol::witness()).unwrap();
         let bow = |z: f64, w: f64| {
             geom::Curve3::Nurbs(std::sync::Arc::new(
@@ -5602,19 +5609,24 @@ mod marched_rider {
         let plane = geom::Surface::Plane {
             frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
         };
-        let off = |z, w| super::spline_crosses(&bow(z, w), (0.0, 1.0), &plane, band);
-        assert!(!off(0.0, 1.0), "in the plane");
-        assert!(off(0.5, 1.0), "bowed out of it");
+        let read = |z, w| super::spline_on_analytic(&bow(z, w), (0.0, 1.0), &plane, band);
         assert!(
-            !off(1e4 * band.zero(), 1e-6),
+            matches!(read(0.0, 1.0), super::Placed::On(_)),
+            "in the plane"
+        );
+        assert_eq!(read(0.5, 1.0), super::Placed::Off, "bowed out of it");
+        assert_ne!(
+            read(1e4 * band.zero(), 1e-6),
+            super::Placed::Off,
             "its net out of the plane and the curve within the zero of it"
         );
     }
 }
 
-/// **A spline or spiric carrier's place on an analytic face is read off
-/// only where it is certified off along its whole length, and an unread
-/// one refuses as a rider wherever its ends or a record put it on the
+/// **A spline or spiric carrier's place on an analytic face is read over
+/// its whole length: a spline that a plane holds all of is on it as a line
+/// is, one certified off along its whole length is off, and an unread one
+/// refuses as a rider wherever its ends or a record put it on the
 /// face.** A 2×1×1 box and, in the same body, a triangular prism whose
 /// keel, the vertical edge at `(0, ½)`, lies in the box's `x = 0` wall,
 /// both its walls going into the box's material; the keel re-carried by a
@@ -5665,7 +5677,15 @@ mod spline_rider {
 
     /// The box, its `x = 0` wall, and the prism standing from `z0` to
     /// `z1` with its keel at `(0, ½)`, in one body; the keel's ends.
-    fn box_and_keel((z0, z1): (f64, f64)) -> (Body<f64>, FaceKey, EdgeKey, [crate::VertexKey; 2]) {
+    fn box_and_keel(z: (f64, f64)) -> (Body<f64>, FaceKey, EdgeKey, [crate::VertexKey; 2]) {
+        box_and_keel_at(0.0, z)
+    }
+
+    /// [`box_and_keel`] with the keel at `(x, ½)`.
+    fn box_and_keel_at(
+        x: f64,
+        (z0, z1): (f64, f64),
+    ) -> (Body<f64>, FaceKey, EdgeKey, [crate::VertexKey; 2]) {
         let tol = Tol::witness();
         let boxed = crate::test_support_fixtures::prism_z::<f64>(
             &[(0.0, 0.0), (2.0, 0.0), (2.0, 1.0), (0.0, 1.0)],
@@ -5676,15 +5696,15 @@ mod spline_rider {
         let wall = boxed.side_faces[3];
         let mut body = boxed.body;
         let prism = crate::test_support_fixtures::prism_z::<f64>(
-            &[(0.0, 0.5), (1.0, 0.0), (1.0, 1.0)],
+            &[(x, 0.5), (1.0, 0.0), (1.0, 1.0)],
             z0,
             z1,
             tol,
         );
         crate::instance::graft_disjoint(&mut body, &prism.body).unwrap();
         let (lo, hi) = (
-            vertex_at(&body, Point3::new(0.0, 0.5, z0)),
-            vertex_at(&body, Point3::new(0.0, 0.5, z1)),
+            vertex_at(&body, Point3::new(x, 0.5, z0)),
+            vertex_at(&body, Point3::new(x, 0.5, z1)),
         );
         let keel = edge_between(&body, lo, hi);
         (body, wall, keel, [lo, hi])
@@ -5738,41 +5758,93 @@ mod spline_rider {
             .expect("the straight NURBS keel certifies on its two walls");
     }
 
-    /// Both ends on the wall by vertex-on-face records: on its line the
-    /// keel is the one rider, in the wall; as a spline it refuses
-    /// `CarrierUnread` naming the keel and the wall. Red on a reading
-    /// that takes an unread spline as lying in no face (`Ok`, no parting).
-    #[test]
-    fn a_spline_keel_with_both_ends_on_a_plane_face_refuses_unread() {
-        let (mut body, wall, keel, [lo, hi]) = box_and_keel((0.25, 0.75));
-        let contacts = records(
-            &body,
-            &[
-                (Cell::Vertex(lo), Cell::Face(wall)),
-                (Cell::Vertex(hi), Cell::Face(wall)),
-            ],
-        );
-        let found = riders(&body, &contacts, band()).unwrap();
-        assert!(
-            matches!(
-                &found[..],
-                [(e, lies)] if *e == keel
-                    && matches!(lies[..], [LiesIn { face, .. }] if face == wall)
-            ),
-            "on its line the keel is the one rider, in the wall: {:?}",
-            found.iter().map(|(e, _)| e).collect::<Vec<_>>()
-        );
-        as_spline(&mut body, keel);
-        let got = part_riders(
-            &mut body,
-            &contacts,
+    /// What parting the riders of `body` comes to: each edge parted and the
+    /// face it is parted in, or the refusal.
+    fn parting(
+        body: &mut Body<f64>,
+        contacts: &ContactRecords,
+    ) -> Result<Vec<(EdgeKey, FaceKey)>, BooleanError> {
+        part_riders(
+            body,
+            contacts,
             (
                 &mut Vec::new(),
                 &mut ReadBack::new(|c| Ok((crate::boolean::Operand::A, c))),
             ),
             band(),
             Tol::witness(),
-        );
+        )
+        .map(|(parted, ..)| parted.iter().map(|p| (p.kept, p.face)).collect())
+    }
+
+    /// Holds the keel to one reading on its line and as a spline: the edges
+    /// that ride in a face, and the faces each rides in, the keel in `face`
+    /// among them.
+    fn rides_as_its_line(
+        body: &mut Body<f64>,
+        contacts: &ContactRecords,
+        (keel, face): (EdgeKey, FaceKey),
+    ) {
+        let read = |body: &Body<f64>| -> Vec<(EdgeKey, Vec<FaceKey>)> {
+            let found = riders(body, contacts, band()).unwrap();
+            let faces = |lies: &[LiesIn]| lies.iter().map(|l| l.face).collect();
+            found.iter().map(|(e, lies)| (*e, faces(lies))).collect()
+        };
+        let line = read(body);
+        assert_eq!(line, [(keel, vec![face])], "on its line");
+        as_spline(body, keel);
+        assert_eq!(read(body), line, "as a spline");
+    }
+
+    /// Holds the keel to one reading on its line and as a spline: a rider in
+    /// `face`, and one parting, of the keel in `face`.
+    fn parts_as_its_line(
+        mut body: Body<f64>,
+        contacts: &ContactRecords,
+        (keel, face): (EdgeKey, FaceKey),
+    ) {
+        body.merge_all_solids().unwrap();
+        let mut splined = body.clone();
+        as_spline(&mut splined, keel);
+        for (what, mut body) in [("on its line", body), ("as a spline", splined)] {
+            let found = riders(&body, contacts, band()).unwrap();
+            assert!(
+                matches!(
+                    &found[..],
+                    [(e, lies)] if *e == keel
+                        && matches!(lies[..], [LiesIn { face: f, .. }] if f == face)
+                ),
+                "{what} the keel is the one rider, in the face: {:?}",
+                found.iter().map(|(e, _)| e).collect::<Vec<_>>()
+            );
+            let parted = parting(&mut body, contacts);
+            assert!(
+                matches!(&parted, Ok(p) if p[..] == [(keel, face)]),
+                "{what} the keel parts in the face, got {parted:?}"
+            );
+        }
+    }
+
+    /// **A spline keel with both ends on a plane face is parted in it as its
+    /// line is.** Red on a reading that leaves a spline lying in a plane
+    /// unread (`CarrierUnread`), or takes it as lying in no face.
+    #[test]
+    fn a_spline_keel_with_both_ends_on_a_plane_face_parts_in_it() {
+        let (body, wall, keel, ends) = box_and_keel((0.25, 0.75));
+        let contacts = records(&body, &ends.map(|v| (Cell::Vertex(v), Cell::Face(wall))));
+        parts_as_its_line(body, &contacts, (keel, wall));
+    }
+
+    /// **A spline keel in the wall's band refuses unread**, naming the keel
+    /// and the wall, where records put both its ends on it: the keel stands
+    /// one and a half zeros inside the wall. Red on a reading that takes an
+    /// unread spline as lying in no face (`Ok`, no parting).
+    #[test]
+    fn a_spline_keel_in_the_band_of_a_plane_face_refuses_unread() {
+        let (mut body, wall, keel, ends) = box_and_keel_at(1.5 * band().zero(), (0.25, 0.75));
+        let contacts = records(&body, &ends.map(|v| (Cell::Vertex(v), Cell::Face(wall))));
+        as_spline(&mut body, keel);
+        let got = parting(&mut body, &contacts);
         assert!(
             matches!(
                 got,
@@ -5782,24 +5854,19 @@ mod spline_rider {
                     gap: EdgeInFaceGap::CarrierUnread,
                 }) if edge == keel && face == wall
             ),
-            "the spline keel refuses unread in the wall, got {:?}",
-            got.map(|(parted, ..)| parted.len())
+            "the spline keel refuses unread in the wall, got {got:?}"
         );
     }
 
-    /// The keel runs from `z = ½`, on the wall, to `z = 3/2`, past its
-    /// top edge, so it lies in the wall along half its length; one end on
-    /// the wall, an edge-on-face record naming the keel and the wall, an
-    /// edge-edge record its crossing of the wall's top edge. On its line
-    /// it is a rider in the wall. As a spline it refuses at the wall: the
-    /// box's top face, which the crossing record relates it to, it only
-    /// crosses, which the composite door reads at one isolated point, so
-    /// it lies in no piece of the top; in the wall it lies along half its
-    /// length, which nothing reads (`EdgeInFace { keel, wall,
-    /// CarrierUnread }`). Red where the keel parts (`Ok`) or refuses at
-    /// the top, whose plane it only crosses.
+    /// **A spline keel that runs on past the wall it lies in is read as its
+    /// line is**: from `z = ½`, on the wall, to `z = 3/2`, past the wall's
+    /// top edge, with a vertex-on-face record at its end, an edge-on-face
+    /// record of the pair, and an edge-edge record of its crossing of the top
+    /// edge. The box's top face it only crosses, which the composite door
+    /// reads at one isolated point, so it lies in no piece of the top. Red
+    /// where the spline refuses at either face or is a rider in the top.
     #[test]
-    fn a_spline_keel_past_a_plane_face_refuses_at_the_wall_it_lies_in() {
+    fn a_spline_keel_past_a_plane_face_is_a_rider_in_the_wall_alone() {
         let (mut body, wall, keel, [lo, _]) = box_and_keel((0.5, 1.5));
         let top = edge_between(
             &body,
@@ -5814,36 +5881,7 @@ mod spline_rider {
                 (Cell::Edge(keel), Cell::Edge(top)),
             ],
         );
-        let found = riders(&body, &contacts, band()).unwrap();
-        assert!(
-            found
-                .iter()
-                .any(|(e, lies)| *e == keel && lies.iter().any(|l| l.face == wall)),
-            "on its line the keel is a rider in the wall"
-        );
-        as_spline(&mut body, keel);
-        let got = part_riders(
-            &mut body,
-            &contacts,
-            (
-                &mut Vec::new(),
-                &mut ReadBack::new(|c| Ok((crate::boolean::Operand::A, c))),
-            ),
-            band(),
-            Tol::witness(),
-        );
-        assert!(
-            matches!(
-                got,
-                Err(BooleanError::EdgeInFace {
-                    edge,
-                    face,
-                    gap: EdgeInFaceGap::CarrierUnread,
-                }) if edge == keel && face == wall
-            ),
-            "the spline keel past the wall refuses at the wall, got {:?}",
-            got.map(|(parted, ..)| parted.len())
-        );
+        rides_as_its_line(&mut body, &contacts, (keel, wall));
     }
 
     /// **A spiric reads against a plane as a conic does**: on where the
@@ -6050,46 +6088,16 @@ mod spline_rider {
         );
     }
 
-    /// **A spline keel across a notch refuses.** The U face's keel lies
-    /// in it along two pieces, its ends on the face, its midpoint over the
-    /// notch, and records cross the notch's two edges. On its line it is
-    /// a rider in the face; as a straight NURBS through the same points
-    /// it refuses `CarrierUnread` naming the keel and the face. Red on a
-    /// reading that asks the unread carrier's midpoint (`Ok`, no parting:
-    /// the midpoint is over the notch).
+    /// **A spline keel across a notch is a rider in the face it lies in
+    /// along two pieces**, as its line is: its ends are on the U face, its
+    /// midpoint over the notch, and records cross the notch's two edges. Red
+    /// on a reading that asks the whole keel's midpoint alone (no rider: the
+    /// midpoint is over the notch), and on one that leaves the spline unread
+    /// (`CarrierUnread`).
     #[test]
-    fn a_spline_keel_across_a_notch_refuses_unread() {
+    fn a_spline_keel_across_a_notch_is_a_rider_in_the_face() {
         let (mut body, face, keel, contacts) = keel_across_a_notch();
-        let found = riders(&body, &contacts, band()).unwrap();
-        assert!(
-            found
-                .iter()
-                .any(|(e, lies)| *e == keel && lies.iter().any(|l| l.face == face)),
-            "on its line the keel is a rider in the U face"
-        );
-        as_spline(&mut body, keel);
-        let got = part_riders(
-            &mut body,
-            &contacts,
-            (
-                &mut Vec::new(),
-                &mut ReadBack::new(|c| Ok((crate::boolean::Operand::A, c))),
-            ),
-            band(),
-            Tol::witness(),
-        );
-        assert!(
-            matches!(
-                got,
-                Err(BooleanError::EdgeInFace {
-                    edge,
-                    face: f,
-                    gap: EdgeInFaceGap::CarrierUnread,
-                }) if edge == keel && f == face
-            ),
-            "the spline keel across the notch refuses unread in the U face, got {:?}",
-            got.map(|(parted, ..)| parted.len())
-        );
+        rides_as_its_line(&mut body, &contacts, (keel, face));
     }
 
     /// The wall's edge along `z`, from `(0, 0, z)` to `(0, 1, z)`.
@@ -6259,21 +6267,23 @@ mod spline_rider {
     }
 
     /// **A spline reads off a plane only where the composite door reads
-    /// every piece of its span clear of the plane or crossing it, and
-    /// nothing reads it on.** Unread: one lying in the plane; one lying in
+    /// every piece of its span clear of the plane or crossing it, and on it
+    /// only where the plane holds all of the span within the zero.** On: one
+    /// lying in the plane, one weaving across it at a tenth of `ε` either
+    /// side, one 0.99 zeros off it, and the half that lies in it of one that
+    /// leaves it. Unread: one 1.5 zeros off it; one lying in
     /// it over half its span and leaving it over the other (a spline can
     /// lie on a surface along part of its length, so a point of it off
     /// says nothing of the rest), read whole and from the junction where
     /// it leaves; one touching it at nine equispaced points and bowing
-    /// ±0.05 off between; one tangent to it at an end; one weaving across
-    /// it at a tenth of `ε` either side. Off: one standing beyond the band
+    /// ±0.05 off between; one tangent to it at an end. Off: one standing beyond the band
     /// on one side; one bowed off between its two ends on it, which the
     /// door reads meeting the plane at its ends alone. Red on any sampled
     /// refutation (the half-span one reads off at a sample), on any
     /// sampled "on", and on a reading that leaves a spline meeting the
     /// plane at isolated points unread.
     #[test]
-    fn a_spline_reads_off_a_plane_only_where_it_neither_lies_on_nor_touches_it() {
+    fn a_spline_reads_on_a_plane_that_holds_it_and_off_one_it_neither_lies_on_nor_touches() {
         let plane = wall_plane();
         let (lo, hi) = (Point3::new(0.0, 0.5, 0.25), Point3::new(0.0, 0.5, 0.75));
         let half = nurbs(
@@ -6317,8 +6327,25 @@ mod spline_rider {
         );
         let w = wiggle();
         assert!(w.eval(1.0 / 16.0).x.abs() > 0.04, "the wiggle bows off");
+        let beside = |zeros: f64| {
+            let x = zeros * band().zero();
+            straight(Point3::new(x, lo.y, lo.z), Point3::new(x, hi.y, hi.z))
+        };
         for (what, carrier, span) in [
             ("in the plane", straight(lo, hi), (0.0, 1.0)),
+            ("read backwards", straight(lo, hi), (1.0, 0.0)),
+            ("weaving across it within the zero", weave, (0.0, 1.0)),
+            ("0.99 zeros off it", beside(0.99), (0.0, 1.0)),
+            ("its half in the plane", smooth_half.clone(), (0.0, 0.5)),
+        ] {
+            let read = conic_or_line_on(&carrier, span, &plane, band());
+            assert!(
+                matches!(read, Ok(Placed::On(_))),
+                "{what}: on, got {read:?}"
+            );
+        }
+        for (what, carrier, span) in [
+            ("one and a half zeros off it", beside(1.5), (0.0, 1.0)),
             ("in the plane over half its span", half, (0.0, 1.0)),
             (
                 "in the plane over its first half",
@@ -6332,7 +6359,6 @@ mod spline_rider {
             ),
             ("touching it at nine points", w, (0.0, 1.0)),
             ("tangent to it at an end", tangent, (0.0, 1.0)),
-            ("weaving across it within the band", weave, (0.0, 1.0)),
         ] {
             let read = conic_or_line_on(&carrier, span, &plane, band());
             assert!(
