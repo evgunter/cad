@@ -29,7 +29,11 @@ type Boxed = Sym<Interval>;
 /// seam up to `(radius, 0, top)`, and the top rim closed at its end.
 /// Each rim runs against its cap's outward normal's turn, as the loop of
 /// a face the edge's minus half bounds does.
-fn cylinder<T: Decide + AtRestPolicy>(radius: T, top: T, tol: Tol) -> (Body<T>, FaceKey) {
+pub(crate) fn cylinder<T: Decide + AtRestPolicy>(
+    radius: T,
+    top: T,
+    tol: Tol,
+) -> (Body<T>, FaceKey) {
     let (zero, one) = (T::zero(), T::one());
     let (x, z) = (Vec3::new(one, zero, zero), Vec3::new(zero, zero, one));
     let mut body = Body::<T>::new();
