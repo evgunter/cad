@@ -224,7 +224,7 @@ fn drawn(rng: &mut fuzz::Rng) -> Pair {
 /// pair boxed so that the box ends just past where the `f64` answer turns, or
 /// just short of it. A member that refuses counts against a box that answers
 /// with nothing left open. Red where a run is read from one place for a box: at
-/// one seed in eight of this size, and at each of eight drawn 24 times as far.
+/// one seed in eight of this size, and at each of four drawn 24 times as far.
 /// [`a_box_joins_no_ends_that_a_member_keeps_apart`] holds it at every run.
 #[test]
 fn a_box_about_two_ends_answers_as_its_members() {
