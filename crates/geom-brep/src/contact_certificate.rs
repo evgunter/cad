@@ -170,24 +170,31 @@ impl<T: Decide> ContactCertificate<T> {
             kept.iter()
                 .filter(|held| held.covers(&asked))
                 .map(|&held| Held::own(held.clone(), &held.0.recorded)),
-            || Self::read(asked),
-            |held| match Self::read(asked) {
-                Ok(again) if again.0.met == held.0.met => None,
-                again => Some(format!("{:?} held, {again:?}", held.0.met)),
+            || match Self::read(asked) {
+                (_, Some(certificate)) => Ok(certificate),
+                (read, None) => Err(read),
+            },
+            |held| {
+                // Of what the asker is handed, and not of what is held.
+                let [answer, again] =
+                    [held.answer(), Self::read(asked).0].map(|a| format!("{a:?}"));
+                (answer != again).then(|| format!("{answer} held, {again} read"))
             },
         );
         match certified {
-            Ok(held) => (Some(Ok(held.0.met.contact())), Some(held)),
+            Ok(held) => (held.answer(), Some(held)),
             Err(read) => (read, None),
         }
     }
 
-    /// `asked` read, and the certificate of it.
-    ///
-    /// # Errors
-    ///
-    /// What was read, where that is no proof over the support.
-    fn read(asked: ContactSupport<'_, '_, T>) -> Result<Self, ContactRead<T>> {
+    /// What an asker is handed of this.
+    fn answer(&self) -> ContactRead<T> {
+        Some(Ok(self.0.met.contact()))
+    }
+
+    /// `asked` read, and the certificate of it where the reading is a proof
+    /// over the support.
+    fn read(asked: ContactSupport<'_, '_, T>) -> (ContactRead<T>, Option<Self>) {
         let watch = CoverWatch::of(asked.reach);
         let (read, recorded) = k_stats::run_replayable(|| {
             crate::edge_wedge::analytic_contact(ContactSupport {
@@ -196,7 +203,7 @@ impl<T: Decide> ContactCertificate<T> {
             })
         });
         let Some(met) = Met::of(&read).filter(|_| !watch.read()) else {
-            return Err(read);
+            return (read, None);
         };
         let ContactSupport {
             faces,
@@ -205,7 +212,7 @@ impl<T: Decide> ContactCertificate<T> {
             reach,
             band,
         } = asked;
-        Ok(Self(Arc::new(Reading {
+        let certificate = Self(Arc::new(Reading {
             faces: faces.map(Surface::clone),
             carrier: carrier.clone(),
             span,
@@ -213,7 +220,8 @@ impl<T: Decide> ContactCertificate<T> {
             band,
             met,
             recorded,
-        })))
+        }));
+        (read, Some(certificate))
     }
 }
 
