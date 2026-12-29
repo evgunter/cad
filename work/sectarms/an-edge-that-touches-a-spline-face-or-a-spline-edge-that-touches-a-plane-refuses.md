@@ -91,3 +91,13 @@ the same way.
   `a_dip_within_the_band_of_a_spline_face_is_never_two_crossings` hold both
   refusals, and `a_face_that_ends_inside_the_near_arc_is_not_glued` and
   `an_edge_lying_in_a_wall_still_there_refuses` hold the second on whole bodies.
+
+- 2026-12-29 — the spline edge on a plane is built: a touch inside the span is
+  one meeting where its turn stands within the band's zero, refuses in the gap,
+  and past it is none or two crossings (`curve_face::composite`). On whole
+  bodies the square barrel set corner-on builds against a brick, from outside
+  and inside a hole of its shape, in every operation and both orders, and its
+  census is clear (`crates/sweep/tests/a_corner_edge_touching_a_plane.rs`).
+  The waist's touch is its own row
+  ([the pinched section](a-lofts-corner-edge-touching-a-plane-at-its-waist-refuses-its-pinched-section.md)).
+  What is left here is the line on a spline face.

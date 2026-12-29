@@ -848,19 +848,21 @@ pub(super) fn wall_on_plane<T: geom_brep::ScalarLanes>(
 }
 
 /// **Whether `face` is clear of a spline wall beside the wall's touch**:
-/// `wall` stands on the planar face `on` at one point, and `face` lies on
-/// that plane or behind it and off the near part.
+/// `wall` touches the planar face `on`, inside itself or at an edge of its
+/// own, and `face` lies on that plane or behind it and off the near part.
 ///
-/// The certificate ([`WallOnPlane`]) holds the whole wall more than `m`
-/// over the plane outside a ball about the point. So a point of the wall
-/// is past the ball, and over a face on the plane or behind it by `m`, or
-/// in the ball, which a face off it is clear of. No direction need part
-/// such a pair, where the face runs up to the plane.
+/// The certificate ([`geom_brep::wall_touch::wall_near`]) holds the whole
+/// wall more than `m` over the plane outside a ball about the near part. So
+/// a point of the wall is past the ball, and over a face on the plane or
+/// behind it by `m`, or in the ball, which a face off it is clear of. No
+/// direction need part such a pair, where the face runs up to the plane.
 ///
 /// Each gap is less [`crate::boxes::sweep_pad`] on each face, the pad the
 /// backstop takes of a face whose own error is not derived. That is more
 /// than the certificate's `m` at the census's band, so the certificate is
 /// read at a band twice as wide, whose `m` is past it.
+///
+/// `near_part` keeps the ball between the faces read beside one touch.
 ///
 /// # Errors
 ///
@@ -868,19 +870,20 @@ pub(super) fn wall_on_plane<T: geom_brep::ScalarLanes>(
 pub(super) fn clear_beside_touch<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     (wall, on): (FaceKey, FaceKey),
+    near_part: &mut Option<Option<geom_brep::wall_touch::WallTouch>>,
     face: FaceKey,
     band: Band,
 ) -> Result<bool, geom_core::Escalation<PointTouchRead>> {
     let Ok(wide) = Band::new(2.0 * band.zero(), 2.0 * band.escalate()) else {
         return Ok(false);
     };
-    let Some(touch) = wall_on_plane(body, wall, on, wide) else {
-        return Ok(false);
-    };
     let Some(outward) = crate::separating::planar_axis(body, on, band) else {
         return Ok(false);
     };
     let Ok(&geom::Surface::Plane { frame }) = body.proven_face(on).surface() else {
+        return Ok(false);
+    };
+    let Ok(geom::Surface::Nurbs(net)) = body.proven_face(wall).surface() else {
         return Ok(false);
     };
     // cover-reader: refuses — a face is read for lying behind a plane and off a ball: a looser cover reaches further over the one and nearer the other, and leaves the pair undecided
@@ -895,9 +898,24 @@ pub(super) fn clear_beside_touch<T: geom_brep::ScalarLanes>(
     if decide(PointTouchRead::Behind, Margin::of(under), band)? != Sign::Positive {
         return Ok(false);
     }
-    let near = cover.nearest_from(&geom::cover::Site::Point(touch.at()));
+    // The wall's own, and the same for every face read beside this touch.
+    let ball = *near_part.get_or_insert_with(|| {
+        let (values, up) = (net.value_view(), outward.get().map(T::without_tangent));
+        let from = frame.origin();
+        let from = Point3::new(
+            from.x.without_tangent(),
+            from.y.without_tangent(),
+            from.z.without_tangent(),
+        );
+        T::wall_near(&values, from, up, wide)
+    });
+    let Some(ball) = ball else {
+        return Ok(false);
+    };
+    let center = geom_brep::wall_touch::wall_point(net, ball.at);
+    let near = cover.nearest_from(&geom::cover::Site::Point(center));
     // Definitely past the near part's length, and not only past nought.
-    let Some(off) = clearance(touch.arc(), band) else {
+    let Some(off) = clearance(ball.arc, band) else {
         return Ok(false);
     };
     Ok(decide(PointTouchRead::Beside, Margin::of(near - pads), off)? == Sign::Positive)

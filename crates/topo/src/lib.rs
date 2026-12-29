@@ -786,6 +786,7 @@ pub mod test_support {
             vertices: corners.iter().copied().collect(),
             seats: seats.iter().copied().collect(),
             edges: edges.iter().copied().collect(),
+            elsewhere: std::collections::BTreeSet::new(),
         };
         let band = geom_core::Band::linear(tol).unwrap();
         crate::census::stands_on::touches_as_recorded(wall, floor, &held, band).is_ok()

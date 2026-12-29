@@ -115,6 +115,9 @@ pub(crate) struct Held {
     pub(crate) seats: BTreeSet<EdgeKey>,
     /// The edges of `W` whose touches with `F` are on record.
     pub(crate) edges: BTreeSet<EdgeKey>,
+    /// The other faces that an edge of `W` is on record with, each edge with
+    /// each: a touch of it on one of those is on record too.
+    pub(crate) elsewhere: BTreeSet<(EdgeKey, FaceKey)>,
 }
 
 impl Held {
@@ -248,7 +251,11 @@ pub(crate) fn touches_as_recorded<T: geom_brep::ScalarLanes>(
         origin: frame.origin(),
         up,
     };
-    let touches = |e| touches_inside((x, e), (y, f), over, band);
+    let touches = |e| {
+        let elsewhere = held.elsewhere.iter().filter(|(of, _)| *of == e);
+        let on: Vec<FaceKey> = elsewhere.map(|&(_, on)| on).chain([f]).collect();
+        touches_inside((x, e), (y, &on), over, band)
+    };
     let (on, rises) = boundary(x, w, over, (held, &touches), band)?;
     let Ok(surface) = x.proven_face(w).surface() else {
         return Err(Unshown::No);
@@ -472,13 +479,14 @@ fn edge_held<T: geom_brep::ScalarLanes>(
 /// back, each a touch whose least point is within the band's zero. The edge
 /// turns once there, so what is within the zero runs to that point.
 ///
-/// **Each touch has to be inside the face.** A record names two cells and
-/// no point of them, so every touch of this edge inside this face is the one
-/// on record. One that lands off the face, on another face of the same plane
-/// say, is not.
+/// **Each touch has to be on record**: inside one of the faces `on` that the
+/// edge is on record with, the plane's own among them. A record names two
+/// cells and no point of them, so every touch of this edge inside such a face
+/// is one on record. One that lands elsewhere, on another face of the same
+/// plane say, is not.
 fn touches_inside<T: geom_brep::ScalarLanes>(
     (x, e): (&Body<T>, EdgeKey),
-    (y, f): (&Body<T>, FaceKey),
+    (y, on): (&Body<T>, &[FaceKey]),
     over: Over<T>,
     band: Band,
 ) -> Option<T::Value> {
@@ -487,7 +495,7 @@ fn touches_inside<T: geom_brep::ScalarLanes>(
     let geom::Curve3::Nurbs(curve) = certified.carrier() else {
         return None;
     };
-    let plane = y.proven_face(f).surface().ok()?;
+    let plane = y.proven_face(*on.last()?).surface().ok()?;
     let span = geom_brep::curve_pair::Span::new(certified.carrier(), certified.params());
     let met = cross(&span, plane, band).ok()?;
     if !matches!(met.pose, Pose::Isolated(_)) {
@@ -503,8 +511,20 @@ fn touches_inside<T: geom_brep::ScalarLanes>(
         };
         // cover-reader: namesake — a point's placement in the face, and no cover
         let inside = |_, p| {
-            let placed = crate::cover::placement_in_face(y, f, p, band);
-            matches!(placed, Some(FaceContainment::In))
+            on.iter().any(|&f| {
+                let Ok(&Surface::Plane { frame }) = y.proven_face(f).surface() else {
+                    return false;
+                };
+                let off = geom::plane_offset(frame.origin(), frame.axis(), p);
+                // reader_door: door — a touch not decided on a face is off its record, and the edge is left to its rise
+                matches!(
+                    decide(StandsOnRead::Height, Margin::of(off), band),
+                    Ok(Sign::Zero)
+                ) && matches!(
+                    crate::cover::placement_in_face(y, f, p, band),
+                    Some(FaceContainment::In)
+                )
+            })
         };
         if !m.place.decide(inside) {
             return None;

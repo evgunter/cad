@@ -1,27 +1,49 @@
-//! probe
+//! **A loft's corner edge touching a plane at one point inside itself, in
+//! every operation and order, and at rest.** The loft runs through three
+//! squares set corner-on, of half diagonal 1, 1.4 and 1 at z = 0, 1 and 2.
+//! Its corner edge toward `x` is a spline, `x = 1 + 0.4 z(2 − z)`, and
+//! touches the plane x = 1.4 at z = 1, where both walls beside it leave the
+//! plane at 45°.
+//!
+//! The Boolean splits the edge at the touch as it splits a circle there
+//! (`geom-brep`'s `curve_face::composite`, a touch), and the sectors about
+//! the point say what is material: outside the loft, a brick touches it from
+//! outside; round a hole of the loft's shape, the material holds the plane
+//! about the point and the brick is inside it. The record is the same.
+//!
+//! At rest the walls are read against the brick's near face by their edge's
+//! touch on record (`census/stands_on.rs`), and against its other faces by
+//! where the wall comes near the plane (`geom-brep`'s `wall_near`).
+
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use geom_core::{Point2, Tol};
+use geom_core::{Band, Point2, Tol};
 use sweep::test_support::{brick, finished, stacked_at};
-use topo::{AtRestBody, BooleanError, BooleanResult};
+use topo::{
+    AtRestBody, BooleanError, BooleanResult, BooleanResultKind, Cell, ContactRecords,
+    ValidationError,
+};
 
 fn tol() -> Tol {
     Tol::witness()
 }
 
-fn square(radii: [f64; 3]) -> AtRestBody<f64> {
-    let ring = |r: f64| {
-        vec![profile::test_support::bulge_loop(vec![
-            (Point2::new(r, 0.0), 0.0),
-            (Point2::new(0.0, r), 0.0),
-            (Point2::new(-r, 0.0), 0.0),
-            (Point2::new(0.0, -r), 0.0),
-        ])]
+/// The loft through squares set corner-on, a unit apart up z.
+fn loft(half_diagonals: &[f64]) -> AtRestBody<f64> {
+    let square = |r: f64| {
+        let corners = [(r, 0.0), (0.0, r), (-r, 0.0), (0.0, -r)];
+        let corners = corners.map(|(x, y)| (Point2::new(x, y), 0.0));
+        vec![profile::test_support::bulge_loop(corners.to_vec())]
     };
-    let sections: Vec<sweep::Section> = radii.into_iter().map(ring).collect();
+    through(half_diagonals.iter().copied().map(square).collect())
+}
+
+/// The loft through the sections, a unit apart up z.
+fn through(sections: Vec<sweep::Section>) -> AtRestBody<f64> {
+    let up: Vec<f64> = (0..sections.len()).map(|k| k as f64).collect();
     let loft = sweep::loft_body::<f64>(
         &sections,
-        &stacked_at(&[0.0, 1.0, 2.0]),
+        &stacked_at(&up),
         &sweep::LoftMatch::InOrder,
         2,
         tol(),
@@ -29,56 +51,347 @@ fn square(radii: [f64; 3]) -> AtRestBody<f64> {
     finished("the loft", loft.expect("the loft").body.into_body(), tol())
 }
 
-fn say(r: Result<BooleanResult<f64>, BooleanError>) -> String {
-    match r {
-        Ok(BooleanResult::Body(b)) => {
-            let m =
-                topo::mass_properties(&b.body, tol(), topo::test_support::pinned_resolution(tol()));
-            let v = m.map(|m| m.enclosure.volume);
-            let census = b.body.validate_pseudomanifold(b.contacts(), tol());
-            format!(
-                "{:?} solids {} rows {:?} vol {v:?} census {census:?}",
-                b.kind,
-                b.body.solids().count(),
-                b.contacts()
-                    .rows()
-                    .iter()
-                    .map(|c| c.record.cells())
-                    .collect::<Vec<_>>()
-            )
-        }
-        Ok(_) => "empty".into(),
-        Err(e) => format!("ERR {e:?}").chars().take(420).collect(),
+fn bulged() -> AtRestBody<f64> {
+    loft(&[1.0, 1.4, 1.0])
+}
+
+/// `2 ∫ (1 + 0.4 s)² dz` over the loft, `s = z(2 − z)`.
+const BULGED: f64 = 2.0 * (2.0 + 0.8 * 4.0 / 3.0 + 0.16 * 16.0 / 15.0);
+
+fn block(x: (f64, f64), y: (f64, f64), z: (f64, f64)) -> AtRestBody<f64> {
+    finished("a brick", brick::<f64>(x, y, z, tol()), tol())
+}
+
+/// The brick whose near face the edge touches from outside, of volume 2.
+fn stand() -> AtRestBody<f64> {
+    block((1.4, 2.4), (-1.0, 1.0), (0.5, 1.5))
+}
+
+type Run = Result<BooleanResult<f64>, BooleanError>;
+
+fn built(what: &str, run: Run) -> topo::BooleanBody<f64> {
+    match run {
+        Ok(BooleanResult::Body(body)) => body,
+        other => panic!("{what}: wanted a body, got {:?}", other.map(|_| "empty")),
     }
 }
 
-fn all(what: &str, x: &AtRestBody<f64>, y: &AtRestBody<f64>) {
-    for (o, a, b) in [("xy", x, y), ("yx", y, x)] {
-        println!("{what} {o} union: {}", say(topo::union(a, b, tol())));
-        println!("{what} {o} less: {}", say(topo::subtract(a, b, tol())));
-        println!("{what} {o} meet: {}", say(topo::intersect(a, b, tol())));
-    }
+/// `body` measures `want`, to the reading's own pad and a part in `10¹²`.
+fn measures(what: &str, body: &AtRestBody<f64>, want: f64) {
+    let read = topo::mass_properties(body, tol(), topo::test_support::pinned_resolution(tol()))
+        .unwrap_or_else(|e| panic!("{what}: does not measure: {e:?}"))
+        .enclosure;
+    assert!(
+        (read.volume - want).abs() <= read.volume_pad + 1e-12 * want.max(1.0),
+        "{what}: volume {} ± {:e}, wanted {want}",
+        read.volume,
+        read.volume_pad
+    );
+}
+
+/// The result, of the kind, the volume and the number of edge–face records
+/// asked, with nothing else on record.
+fn stated(
+    what: &str,
+    run: Run,
+    kind: BooleanResultKind,
+    volume: f64,
+    records: usize,
+) -> topo::BooleanBody<f64> {
+    let got = built(what, run);
+    assert_eq!(got.kind, kind, "{what}");
+    let cells: Vec<[Cell; 2]> = (got.contacts().rows().iter())
+        .map(|c| c.record.cells())
+        .collect();
+    assert!(
+        cells.len() == records
+            && (cells.iter()).all(|c| matches!(c, [Cell::Edge(_), Cell::Face(_)])),
+        "{what}: {cells:?}"
+    );
+    measures(what, &got.body, volume);
+    got
+}
+
+/// What the at-rest census leaves of a result on its own records.
+fn at_rest(got: &topo::BooleanBody<f64>) -> Result<(), Vec<ValidationError>> {
+    got.body.validate_pseudomanifold(got.contacts(), tol())
+}
+
+/// [`stated`], and the at-rest census reads it clear.
+fn is(what: &str, run: Run, kind: BooleanResultKind, volume: f64, records: usize) {
+    let got = stated(what, run, kind, volume, records);
+    assert_eq!(at_rest(&got), Ok(()), "{what}: at rest");
+}
+
+fn nothing(what: &str, run: Run) {
+    assert!(matches!(run, Ok(BooleanResult::Empty)), "{what}: not empty");
 }
 
 #[test]
-fn probe() {
-    let block = |lo: [f64; 3], hi: [f64; 3]| -> AtRestBody<f64> {
-        finished(
-            "a brick",
-            brick::<f64>((lo[0], hi[0]), (lo[1], hi[1]), (lo[2], hi[2]), tol()),
-            tol(),
-        )
-    };
-    let barrel = square([1.0, 1.4, 1.0]);
-    all("convex", &barrel, &block([1.4, -1.0, 0.5], [2.4, 1.0, 1.5]));
-    let host = match topo::subtract(&block([-3.0, -3.0, 0.25], [3.0, 3.0, 1.75]), &barrel, tol()) {
-        Ok(BooleanResult::Body(b)) => b.body,
-        other => panic!("no host {:?}", other.map(|_| ())),
-    };
-    all("reflex", &host, &block([1.4, -0.5, 0.5], [2.4, 0.5, 1.5]));
-    all(
-        "waist",
-        &square([1.4, 1.0, 1.4]),
-        &block([1.0, -1.0, 0.5], [2.4, 1.0, 1.5]),
+fn a_brick_touches_a_corner_edge_from_outside() {
+    use BooleanResultKind::{Assembly, OperandA};
+    let (x, y) = (bulged(), stand());
+    for (what, a, b, va) in [("loft first", &x, &y, BULGED), ("brick first", &y, &x, 2.0)] {
+        is(what, topo::union(a, b, tol()), Assembly, BULGED + 2.0, 1);
+        is(what, topo::subtract(a, b, tol()), OperandA, va, 0);
+        nothing(what, topo::intersect(a, b, tol()));
+    }
+}
+
+/// **The same edge of a hole**: the brick stands in the block's material,
+/// which holds the plane about the point, so the brick is part of it. Cut
+/// away, it leaves a void that touches the hole's edge.
+#[test]
+fn a_brick_inside_a_block_touches_a_holes_corner_edge() {
+    use BooleanResultKind::{OperandA, OperandB, Voided};
+    let slab = block((-3.0, 3.0), (-3.0, 3.0), (0.25, 1.75));
+    let host = built("the host", topo::subtract(&slab, &bulged(), tol())).body;
+    // The loft between z = 0.25 and 1.75, with s in integrals as above.
+    let volume = 48.719_625;
+    measures("the host", &host, volume);
+    let small = block((1.4, 2.4), (-0.5, 0.5), (0.5, 1.5));
+    is(
+        "host ∪",
+        topo::union(&host, &small, tol()),
+        OperandA,
+        volume,
+        0,
     );
+    is(
+        "host ∖",
+        topo::subtract(&host, &small, tol()),
+        Voided,
+        volume - 1.0,
+        1,
+    );
+    is(
+        "host ∩",
+        topo::intersect(&host, &small, tol()),
+        OperandB,
+        1.0,
+        0,
+    );
+    is(
+        "∪ host",
+        topo::union(&small, &host, tol()),
+        OperandB,
+        volume,
+        0,
+    );
+    is(
+        "∩ host",
+        topo::intersect(&small, &host, tol()),
+        OperandA,
+        1.0,
+        0,
+    );
+    nothing("∖ host", topo::subtract(&small, &host, tol()));
+}
+
+/// **At a waist the edge goes into the brick either side of the touch**, and
+/// the walls' two sections meet at the point, which no germ is built for.
+#[test]
+fn a_waists_corner_edge_refuses_by_name() {
+    let (x, y) = (
+        loft(&[1.4, 1.0, 1.4]),
+        block((1.0, 2.4), (-1.0, 1.0), (0.5, 1.5)),
+    );
+    for (what, a, b) in [("loft first", &x, &y), ("brick first", &y, &x)] {
+        for run in [
+            topo::union(a, b, tol()),
+            topo::subtract(a, b, tol()),
+            topo::intersect(a, b, tol()),
+        ] {
+            assert!(
+                matches!(run, Err(BooleanError::GermSectionUnbuilt { .. })),
+                "{what}: {:?}",
+                run.map(|_| "built")
+            );
+        }
+    }
+}
+
+/// **An edge between two walls that are tangent to the plane there refuses.**
+/// The loft through circles runs smooth across its seams, and the brick's near
+/// face touches it at one. The edge's touch is read, and no wall beside it
+/// leaves the plane at an angle, which is what the sectors about it are read by.
+#[test]
+fn a_smooth_seam_touching_a_plane_refuses_by_name() {
+    let circle = |r: f64| {
+        vec![profile::test_support::bulge_loop(vec![
+            (Point2::new(r, 0.0), 1.0),
+            (Point2::new(-r, 0.0), 1.0),
+        ])]
+    };
+    let (x, y) = (through([1.0, 1.4, 1.0].map(circle).to_vec()), stand());
+    for (what, a, b) in [("loft first", &x, &y), ("brick first", &y, &x)] {
+        for run in [
+            topo::union(a, b, tol()),
+            topo::subtract(a, b, tol()),
+            topo::intersect(a, b, tol()),
+        ] {
+            println!("SEAM {what}: {:?}", run.as_ref().map(|_| "built"));
+        }
+    }
+}
+
+/// What the census leaves undecided of the union of the bulged loft and
+/// `stand`, which holds the touch on record.
+fn undecided(what: &str, stand: &AtRestBody<f64>) -> usize {
+    let united = built(what, topo::union(&bulged(), stand, tol()));
+    assert_eq!(united.body.solids().count(), 2, "{what}");
+    assert_eq!(united.contacts().rows().len(), 1, "{what}");
+    let errors = (united.body)
+        .validate_pseudomanifold(united.contacts(), tol())
+        .err()
+        .unwrap_or_default();
+    assert!(
+        (errors.iter()).all(|e| matches!(e, ValidationError::CensusUndecidable { .. })),
+        "{what}: {errors:?}"
+    );
+    errors.len()
+}
+
+/// **What stands behind the plane beside the touch is clear of the walls
+/// where it is off their near part.** The near part runs along the edge, to
+/// under `3.5 √(Kε)` from the point. A pocket that starts past it is clear,
+/// and one it reaches is not; so is a boss, wherever it stands.
+#[test]
+fn a_pocket_beside_the_touch_is_clear_and_one_at_it_or_a_boss_is_not() {
+    let root = Band::linear(tol()).unwrap().escalate().sqrt();
+    for (from, clear) in [(2.5 * root, false), (4.0 * root, true), (0.05, true)] {
+        let pocket = block((1.3, 1.6), (-0.3, 0.3), (1.0 + from, 1.3));
+        let cut = built("the pocket", topo::subtract(&stand(), &pocket, tol()));
+        let left = undecided("the pocketed brick", &cut.body);
+        assert_eq!(left == 0, clear, "a pocket from {from}: {left}");
+    }
+    // The edge is 1 mm off the plane where the boss, 0.4 mm high, starts.
+    let boss = block((1.4 - 4e-4, 1.6), (-0.3, 0.3), (1.05, 1.3));
+    let bossed = built("the boss", topo::union(&stand(), &boss, tol()));
+    assert!(undecided("the bossed brick", &bossed.body) > 0);
+}
+
+/// **An edge with two touches: each has to be on record.** The loft through
+/// five squares has two equal bulges. On one face the two are one record,
+/// which names cells and no point, and the faces read clear. With the face
+/// parted between them by a groove each touch has its own record, and the two
+/// near faces read clear on both; with either off the record, neither does.
+/// The groove's own faces stand between the touches, in the one ball that
+/// holds both near parts, and stay undecided.
+#[test]
+fn a_second_touch_is_not_covered_by_the_first() {
+    let twice = loft(&[1.1, 1.4, 1.1, 1.4, 1.1]);
+    // The edge's reach, at its two equal bulges.
+    let reach = (twice.edges())
+        .filter_map(|(k, _)| twice.edge(k)?.certified())
+        .filter(|c| matches!(c.carrier(), geom::Curve3::Nurbs(_)))
+        .flat_map(|c| {
+            let (a, b) = c.params();
+            let x = |t: f64| c.carrier().eval(t).x;
+            [(a, 0.5 * (a + b)), (0.5 * (a + b), b)].map(|(mut lo, mut hi)| {
+                for _ in 0..200 {
+                    let (l, h) = (lo + (hi - lo) / 3.0, hi - (hi - lo) / 3.0);
+                    if x(l) < x(h) { lo = l } else { hi = h }
+                }
+                x(0.5 * (lo + hi))
+            })
+        })
+        .fold(0.0, f64::max);
+    let whole = block((reach, reach + 1.0), (-2.0, 2.0), (0.5, 3.5));
+    let united = built("one face", topo::union(&twice, &whole, tol()));
+    assert_eq!(united.contacts().rows().len(), 1, "one face");
+    assert_eq!(
+        united
+            .body
+            .validate_pseudomanifold(united.contacts(), tol()),
+        Ok(()),
+        "one face"
+    );
+
+    let groove = block((reach - 0.1, reach + 0.3), (-3.0, 3.0), (1.9, 2.1));
+    let parted = built("the groove", topo::subtract(&whole, &groove, tol())).body;
+    let united = built("two faces", topo::union(&twice, &parted, tol()));
+    let rows = united.contacts().rows();
+    assert_eq!(rows.len(), 2, "two faces");
+    let near = [0, 1].map(|k| {
+        let [_, Cell::Face(face)] = rows[k].record.cells() else {
+            panic!("an edge and a face");
+        };
+        topo::EntityId::Face(face)
+    });
+    assert_ne!(near[0], near[1]);
+    for kept in [&rows[..], &rows[..1], &rows[1..]] {
+        let mut records = ContactRecords::default();
+        records.extend(kept.iter().cloned());
+        let errors = (united.body)
+            .validate_pseudomanifold(&records, tol())
+            .expect_err("the groove's faces are undecided");
+        let named = near.map(|face| {
+            errors.iter().any(|e| {
+                matches!(e, ValidationError::CensusUndecidable { a, b, .. }
+                    if *a == face || *b == face)
+            })
+        });
+        assert_eq!(named, [kept.len() < 2; 2], "{kept:?}: {errors:?}");
+    }
+}
+
+/// **By how far the brick stands clear of the edge, or goes in.** Within the
+/// band's zero it touches. In the band's gap it refuses on the margin. Clear
+/// of the band the two are apart, with no record. The census then leaves the
+/// two undecided, where it reads the touch clear
+/// (`work/sectarms/a-wall-a-hair-clear-of-a-plane-is-undecided-at-rest.md`).
+#[test]
+fn a_brick_near_the_edge_touches_refuses_in_the_band_or_is_apart() {
+    use BooleanResultKind::{Assembly, OperandA};
+    let (x, eps) = (bulged(), tol().eps());
+    for by in [0.3, -0.3, 3.0, -3.0, 30.0, 300.0, 1e4] {
+        let deep = 1.0 - by * eps;
+        let y = block((2.4 - deep, 2.4), (-1.0, 1.0), (0.5, 1.5));
+        for (a, b, va) in [(&x, &y, BULGED), (&y, &x, 2.0 * deep)] {
+            let what = format!("{by} ε");
+            let (or, less, and) = (
+                topo::union(a, b, tol()),
+                topo::subtract(a, b, tol()),
+                topo::intersect(a, b, tol()),
+            );
+            if f64::abs(by) == 3.0 {
+                for run in [or, less, and] {
+                    assert!(
+                        matches!(run, Err(BooleanError::Escalated(_))),
+                        "{what}: {:?}",
+                        run.map(|_| "built")
+                    );
+                }
+                continue;
+            }
+            let touches = usize::from(f64::abs(by) < 1.0);
+            let united = stated(&what, or, Assembly, BULGED + 2.0 * deep, touches);
+            assert_eq!(at_rest(&united).is_ok(), touches == 1, "{what}: at rest");
+            is(&what, less, OperandA, va, 0);
+            nothing(&what, and);
+        }
+    }
+}
+
+/// **Well in, the two overlap**, by `∫ (d − 0.4 s²)² ds` over the stretch of
+/// the edge that is `d` deep: `16/15 · d² √(d / 0.4)`.
+#[test]
+fn a_brick_well_into_the_edge_cuts_it() {
+    let x = bulged();
+    let (d, seamed) = (1e-3, BooleanResultKind::Seamed);
+    let shared = 16.0 / 15.0 * d * d * (d / 0.4f64).sqrt();
+    let y = block((1.4 - d, 2.4), (-1.0, 1.0), (0.5, 1.5));
+    let vy = 2.0 * (1.0 + d);
+    for (a, b, va) in [(&x, &y, BULGED), (&y, &x, vy)] {
+        for (what, run, want) in [
+            ("∪", topo::union(a, b, tol()), BULGED + vy - shared),
+            ("∖", topo::subtract(a, b, tol()), va - shared),
+            ("∩", topo::intersect(a, b, tol()), shared),
+        ] {
+            let got = built(what, run);
+            assert_eq!(got.kind, seamed, "{what}");
+            measures(what, &got.body, want);
+        }
+    }
 }

@@ -28,7 +28,11 @@
 //!    takes the touch as a point has to place this whole disc
 //!    ([`WallTouch::arc`]).
 //!
-//! What it does not read is `None`, never a touch: a wall that crosses, a
+//! [`wall_near`] is the first step alone, for a reader that asks only which
+//! part of the wall comes near: it reads a wall that leaves the plane at a
+//! slope from its own border, which the steps after it do not.
+//!
+//! What [`wall_touch`] does not read is `None`, never a touch: a wall that crosses, a
 //! saddle (a round waist at its neck against an upright plane is one), a
 //! line of contact or a flat patch, a touch on a crease or on a closed
 //! chart's seam, and a walk that spends [`CELLS`]. The pair then goes to
@@ -62,6 +66,19 @@ pub fn near_width(band: Band) -> geom_core::BandWidth {
 // work-bound: construction — spent, the certificate reads no touch, and the pair goes to the stage
 // that reads any other pair
 const CELLS: usize = 512;
+
+/// The near cells past which [`wall_near`] halves them no further all at
+/// once.
+// work-bound: construction — a coarser walk gives a wider ball that holds the near part as well
+const NEAR_CELLS: usize = 64;
+
+/// The rounds [`wall_near`] cuts the farthest cells in.
+// work-bound: construction — fewer rounds give a wider ball that holds the near part as well
+const FAR_ROUNDS: usize = 16;
+
+/// The farthest cells that each of [`FAR_ROUNDS`] cuts.
+// work-bound: construction — as [`FAR_ROUNDS`]
+const FAR_CELLS: usize = 32;
 
 /// How far under the reported point the wall may still reach, as a part of
 /// `m`, where the height's own rounding is less: a millionth, which no
@@ -589,6 +606,102 @@ pub fn wall_touch(
         certified_lo(facing) > 0.0
     };
     (opposed && arc.is_finite()).then_some(WallTouch { at, arc })
+}
+
+/// **Where a wall comes near a plane**: a ball about one of the wall's
+/// points, outside which the whole of the wall is more than `m`
+/// ([`near_height`]) over the plane through `origin` with outward unit
+/// normal `outward`. `None` where the wall is through the plane by `m`,
+/// where it comes near it nowhere, and where the chart does not read.
+///
+/// The chart is halved, and a cell whose height stays over `m` is dropped,
+/// as [`wall_touch`]'s first step does. Then only the cells farthest from the
+/// ball's center are cut on, as they alone set its radius. It asks no more: not how often the
+/// wall comes near, nor how it bends or slants there, nor whether it does so
+/// at the chart's border. So the ball holds the near part of a corner that
+/// leaves the plane at a slope as it holds a bulge's, and of a wall that
+/// comes near twice it holds both, and is as wide as they stand apart.
+#[must_use]
+pub fn wall_near(
+    wall: &NurbsSurface<Interval>,
+    origin: Point3<Interval>,
+    outward: Vec3<Interval>,
+    band: Band,
+) -> Option<WallTouch> {
+    let m = near_height(band);
+    let height = Height::of(wall, origin, outward)?;
+    let mut kept = height.whole();
+    let around = |cells: &[(usize, Rect)]| {
+        let hull = |a: (f64, f64), b: (f64, f64)| (a.0.min(b.0), a.1.max(b.1));
+        (cells.iter().map(|&(_, part)| part)).reduce(|a, b| (hull(a.0, b.0), hull(a.1, b.1)))
+    };
+    loop {
+        let mut near = Vec::new();
+        for &(k, part) in &kept {
+            let (is_near, through) = height.cells[k].near(part, m)?;
+            if through {
+                return None;
+            }
+            if is_near {
+                near.push((k, part));
+            }
+        }
+        kept = near;
+        let scale = speeds(wall, around(&kept)?);
+        // Each round's cells hold the near part, so the walk may stop at
+        // any: a coarser one is a wider ball. A cell too narrow to cut ends
+        // it too.
+        if kept.len() > NEAR_CELLS {
+            break;
+        }
+        match halved(kept.clone(), scale) {
+            Some(cut) => kept = cut,
+            None => break,
+        }
+    }
+    let w = around(&kept)?;
+    let at = (middle(w.0), middle(w.1));
+    let center = wall.eval(at_point(at.0), at_point(at.1));
+    let (du, dv, _) = wall.rect_jet(w.0, w.1)?;
+    let (su, sv, along) = (du.norm(), dv.norm(), du.dot(dv));
+    // How far from the center a cell reaches: its middle's distance, and the
+    // most its chart runs from there to a corner.
+    let reach = |((u0, u1), (v0, v1)): Rect| {
+        let (u, v) = (middle((u0, u1)), middle((v0, v1)));
+        let half = |lo: f64, c: f64, hi: f64| {
+            let c = at_point(c);
+            at_point(size(at_point(hi) - c).max(size(c - at_point(lo))))
+        };
+        let (a, b) = (su * half(u0, u, u1), sv * half(v0, v, v1));
+        let cross = at_point(2.0 * size(along)) * half(u0, u, u1) * half(v0, v, v1);
+        let from = (wall.eval(at_point(u), at_point(v)) - center).norm();
+        let far = certified_hi(from + (a.powi(2) + b.powi(2) + cross).sqrt());
+        // A reach that no bracket holds is none.
+        if far.is_nan() { f64::INFINITY } else { far }
+    };
+    let mut kept: Vec<(f64, (usize, Rect))> = (kept.into_iter())
+        .map(|(k, part)| (reach(part), (k, part)))
+        .collect();
+    let scale = speeds(wall, w);
+    // The farthest cells alone set the radius, so they alone are cut further.
+    for _ in 0..FAR_ROUNDS {
+        kept.sort_by(|a, b| b.0.total_cmp(&a.0));
+        let far = (kept.iter().take(FAR_CELLS)).map(|&(_, cell)| cell);
+        // Cells too narrow to cut are left as they are.
+        let Some(cut) = halved(far.collect(), scale) else {
+            break;
+        };
+        kept.drain(..kept.len().min(FAR_CELLS));
+        for (k, part) in cut {
+            if height.cells[k].near(part, m)?.0 {
+                kept.push((reach(part), (k, part)));
+            }
+        }
+    }
+    let run = kept.iter().map(|&(far, _)| far).fold(0.0, f64::max);
+    // A point of the plane within `m` of the wall is that much further off.
+    let arc = certified_hi(at_point(run) + at_point(m));
+    arc.is_finite().then_some(WallTouch { at, arc })
 }
 
 /// **The wall's point at a certificate's parameters** ([`WallTouch::at`]),

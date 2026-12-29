@@ -1965,6 +1965,8 @@ impl Declared {
         for e in body.proven_face(w).edges().into_iter().map(|e| e.edge) {
             if self.ef.contains(&(e, f)) {
                 held.edges.insert(e);
+                let of_edge = self.ef.iter().filter(|&&(of, on)| of == e && on != f);
+                held.elsewhere.extend(of_edge);
             }
             if let Ok(sides) = crate::readback::edge_sides(body, e) {
                 let (a, b) = sides.faces();
@@ -16320,18 +16322,24 @@ fn backstop_face_proximity<T: Decide + crate::props::AtRestPolicy + Bounds>(
             .filter(|(.., held)| !held.is_empty())
             .collect::<Vec<_>>()
     };
-    // The planes of the other solid that a record puts a wall on: what lies
-    // behind one, beside the touch, may be clear of the wall
-    // ([`point::clear_beside_touch`]). The record proposes the plane, and the
-    // wall's certificate is what clears. Each is a wall, a plane and the face
-    // read against the two.
+    // The planes of the other solid that a record puts a wall on, inside it or
+    // at an edge of its own: what lies behind one, beside the touch, may be
+    // clear of the wall ([`point::clear_beside_touch`]). The record proposes
+    // the plane, and the wall's certificate is what clears. Each is a wall, a
+    // plane and the face read against the two.
+    let on_edges = declared.ef.iter().flat_map(|&(e, on)| {
+        let sides = crate::readback::edge_sides(body, e).map(|sides| sides.faces());
+        (sides.into_iter()).flat_map(move |(a, b)| [(a, on), (b, on)])
+    });
+    let stood_on: BTreeSet<(FK, FK)> = (declared.faces.iter().copied()).chain(on_edges).collect();
     let beside_touches = |a: FK, b: FK| {
         [(a, b), (b, a)].into_iter().flat_map(|(wall, face)| {
-            (declared.faces.iter())
+            (stood_on.iter())
                 .filter(move |(named, _)| *named == wall)
                 .map(move |&(_, on)| (wall, on, face))
         })
     };
+    let mut near_parts = std::collections::BTreeMap::new();
     // The pre-filter over the reach boxes themselves (`Trees` docs): a
     // pair whose padded reach boxes are disjoint on an axis is one the
     // gap test below clears, so pruning it loses nothing; a face with
@@ -16491,7 +16499,14 @@ fn backstop_face_proximity<T: Decide + crate::props::AtRestPolicy + Bounds>(
                                     parts == Some(true)
                                 }
                                 PartedBy::Touch((wall, on, face)) => {
-                                    match point::clear_beside_touch(body, (wall, on), face, band) {
+                                    let near = near_parts.entry((wall, on)).or_default();
+                                    match point::clear_beside_touch(
+                                        body,
+                                        (wall, on),
+                                        near,
+                                        face,
+                                        band,
+                                    ) {
                                         Ok(clear) => clear,
                                         Err(cause) => {
                                             return Ok(Err(Ended {
