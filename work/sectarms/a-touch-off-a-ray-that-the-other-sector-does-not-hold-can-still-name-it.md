@@ -5,7 +5,7 @@ title: A touching pair's On can still name a ray that the other sector does not 
 status: open
 opened: 2026-12-29
 priority: P3
-cost: S
+cost: E
 ---
 
 ## What
