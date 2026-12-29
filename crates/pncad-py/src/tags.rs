@@ -1282,7 +1282,7 @@ pub fn node_inner_kind_tag(kind: &NodeErrorKind) -> Option<&'static str> {
         NodeErrorKind::Naming(inner) => Some(naming_error_tag(inner)),
         // The step's own refusal crosses in the message.
         NodeErrorKind::FoldStep { .. } => None,
-        NodeErrorKind::Shell(inner) => Some(shell_error_tag(inner)),
+        NodeErrorKind::Shell { error, .. } => Some(shell_error_tag(error)),
         NodeErrorKind::ShellLaneUnsupported { .. } => None,
         NodeErrorKind::Draft { error, .. } => Some(draft_error_tag(error)),
         NodeErrorKind::DraftLaneUnsupported { .. } => None,

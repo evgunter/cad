@@ -227,7 +227,7 @@ fn p4_thick_wall_bump_refuses_typed_with_numbers() {
         .doc;
         let e = refusal(&bumped, shell);
         match &e {
-            NodeErrorKind::Shell(inner) => match **inner {
+            NodeErrorKind::Shell { error: inner, .. } => match **inner {
                 // The two facing walls are `L` apart and the two
                 // offsets need `2t`: at `t = L/2` the gate refuses
                 // because the margin is not certifiably positive, not
@@ -298,7 +298,7 @@ fn p5_the_pairs_witness_reports_the_declared_end_of_a_parameter_over_a_box_of_wi
         let ev = fixture::run_over(doc, &widened(doc));
         match fixture::own_failure(&ev, node) {
             Some(e) => match &e.kind {
-                NodeErrorKind::Shell(inner) => (**inner).clone(),
+                NodeErrorKind::Shell { error: inner, .. } => (**inner).clone(),
                 other => panic!("expected the shell's refusal, got {other:?}"),
             },
             None => panic!("expected a refusal, got {:?}", ev.stand(node)),

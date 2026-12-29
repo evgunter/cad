@@ -3778,7 +3778,6 @@ impl ViewerBehavior<'_> {
         let faces = &tool.faces;
         let line = faces.line(frame::landed_speaker(self.session.landed_pair()));
         let count = faces.count();
-        let (opens, held) = (!faces.picks().is_empty(), tool.mode);
         let work = self
             .shortest_edge(faces.target().map(|target| (target.node(), target.body())))
             .and_then(|shortest| {
@@ -3797,18 +3796,29 @@ impl ViewerBehavior<'_> {
             &self.theme,
             self.ops,
         );
-        super::hold::block(ui, "shell walls end", |ui| {
-            if opens
-                && let Some(mode) = opening_mode_row(ui, held)
-                && let Some(tool) = self.tools.shell_mut()
-            {
-                tool.mode = mode;
-            }
-        });
+        self.walls_end_row(ui);
         if self.tool_commit_row(ui, ToolKind::Shell, Some((count, Picked::Faces)), work) {
             self.tools.clear_picks();
         }
         after_a_later_edit(ui, crate::shelltool::FREEZE_NOTE);
+    }
+
+    /// **How the walls end**, chosen while the open tool holds a face to
+    /// open: the shell tool's row, and a shell's re-pick's.
+    fn walls_end_row(&mut self, ui: &mut egui::Ui) {
+        let held = (self.tools.shell())
+            .or_else(|| {
+                self.tools
+                    .repick()
+                    .and_then(crate::combine::RepickTool::opening)
+            })
+            .and_then(crate::shelltool::ShellTool::opens);
+        let picked = super::hold::block(ui, "shell walls end", |ui| {
+            held.and_then(|open| opening_mode_row(ui, open.mode))
+        });
+        if let Some(mode) = picked {
+            self.tools.end_walls(mode);
+        }
     }
 
     /// **The draft tool's panel**: the neutral plane and the walls held
@@ -3971,6 +3981,9 @@ impl ViewerBehavior<'_> {
         if let Some((seat, half)) = half_rows(ui, waiting, &self.theme) {
             self.tools.choose_half(seat, half);
             crate::widgets::hand_keyboard(ui.ctx(), commit_of(ToolKind::Repick));
+        }
+        if tool.opening().is_some() {
+            self.walls_end_row(ui);
         }
         // A set's own controls, the inserting tool's: a blend's
         // `Select all edges`, and `Clear picks`.

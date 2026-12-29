@@ -546,7 +546,7 @@ fn the_refusals_are_typed_and_their_texts_pinned() {
     });
     let e = refusal(&doc, n);
     match &e {
-        NodeErrorKind::Shell(inner) => match **inner {
+        NodeErrorKind::Shell { error: inner, .. } => match **inner {
             ShellError::Thickness {
                 thickness,
                 refusal: topo::ThicknessRefusal::Size(geom_core::SizeRefusal::Negative { .. }),
@@ -599,7 +599,7 @@ fn the_refusals_are_typed_and_their_texts_pinned() {
     );
     let e = refusal(&doc, shell);
     match &e {
-        NodeErrorKind::Shell(inner) => match **inner {
+        NodeErrorKind::Shell { error: inner, .. } => match **inner {
             ShellError::OpenFaceChartPartial { .. } => {}
             ref other => panic!("expected the half-chart gate on the drum's wall, got {other:?}"),
         },

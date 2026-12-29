@@ -24,7 +24,7 @@ impl OpeningMode {
     /// Every mode.
     pub const ALL: [Self; 3] = [Self::Flat, Self::Square, Self::Mitred];
 
-    /// The mode's one word, as a refusal, a document and a panel say it.
+    /// The mode's one word, in a sentence.
     #[must_use]
     pub const fn word(self) -> &'static str {
         match self {
@@ -32,12 +32,6 @@ impl OpeningMode {
             Self::Square => "square",
             Self::Mitred => "mitred",
         }
-    }
-
-    /// The mode `word` says ([`Self::word`]).
-    #[must_use]
-    pub fn from_word(word: &str) -> Option<Self> {
-        Self::ALL.into_iter().find(|mode| mode.word() == word)
     }
 
     /// Whether [`crate::shell_open`] builds this mode. One it does not

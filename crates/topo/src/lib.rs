@@ -905,6 +905,11 @@ pub mod test_support {
         pub use crate::lens_fixture::{Pose, Posed, every_pose, sliver};
     }
     pub use crate::star::with_ring_root;
+    /// `faces` opened flat, or `None`, a closed shell, where there are none.
+    pub fn flat<K>(faces: impl Into<Vec<K>>) -> Option<crate::Opening<crate::OpenFaces<K>>> {
+        crate::Opening::of_list(faces.into(), crate::OpeningMode::Flat)
+    }
+
     pub use crate::test_support_closed_wall::{
         barrel, barrel_section, barrel_segment, barrel_solid, barrel_solid_one_face,
         barrel_solid_split_on_the_seam, barrel_solid_windowed, barrel_volume, speared_barrel,

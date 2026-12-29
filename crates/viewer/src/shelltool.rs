@@ -19,7 +19,8 @@
 //! A shell that opens faces says how its walls end beside them
 //! (`topo::OpeningMode`), and one that opens none says nothing. The tool
 //! holds the mode beside the faces ([`ShellTool`]), starting at
-//! [`STARTS_AT`], and the panel offers it only while a face is held.
+//! [`STARTS_AT`], and the panel offers it only while a face is held. A
+//! shell's re-pick holds the same, starting at the mode the shell has.
 //!
 //! # The selection freezes (#217)
 //!
@@ -31,9 +32,10 @@
 //! `app`-only crate (`crates/viewer/README.md`, Module boundaries).
 
 use pncad::document::{DimensionError, Formula};
+use pncad::prelude::StableName;
 use pncad::quantity::LengthUnit;
 
-use pncad::topo::{Opening, OpeningMode};
+use pncad::topo::{OpenFaces, Opening, OpeningMode};
 
 use crate::facelist::FaceList;
 use crate::seats::{Seat, SeatError};
@@ -61,6 +63,12 @@ impl ShellTool {
             faces: FaceList::new(Seat::ShelledBody),
             mode: STARTS_AT,
         }
+    }
+
+    /// **What it opens**: the held faces in their order, and the mode;
+    /// `None`, a closed shell, where no face is held.
+    pub fn opens(&self) -> Option<Opening<OpenFaces<StableName>>> {
+        Opening::of_list(self.faces.faces(), self.mode)
     }
 }
 
@@ -119,6 +127,6 @@ pub fn op(tool: &ShellTool, thickness: Formula) -> Result<SessionOp, SeatError> 
     Ok(SessionOp::AddShell {
         target: target.node(),
         thickness,
-        open: Opening::of_list(tool.faces.faces(), tool.mode),
+        open: tool.opens(),
     })
 }

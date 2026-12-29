@@ -1617,8 +1617,8 @@ without and no closed shell has.
 (`work/shell/a-wall-does-not-end-square-at-an-opening.md`,
 `work/shell/a-shell-has-no-mitred-rim.md`). The other two modes can be
 written, and refuse by name before any geometry is read (`ModeNotBuilt`).
-Where flat has no place to end, the refusal says that a square end would
-have one and is not built (`NoFlatEnd`). A flat wall that rises from the
+Where flat has no one place to end, the refusal says so (`NoFlatEnd`), and
+that a square end would have one where that is so. A flat wall that rises from the
 opened face's edge ends in that face's surface too, facing down into the
 cavity. An opening of several faces that share an edge refuses
 (`work/shell/shell-open-at-two-adjacent-mouths-refuses-at-the-rim-glue.md`),

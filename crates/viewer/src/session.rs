@@ -6853,15 +6853,8 @@ impl DocSession {
 
     /// **The re-pick's write** ([`SessionOp::Repick`]).
     fn repick(&mut self, node: RecipeNodeId, slot: OperandSlot, pick: Repicked) -> OpOutcome {
-        let shell = match self.committed_doc().node(node) {
-            Some(Node::Shell { open, .. }) => Some(
-                open.opening()
-                    .map_or(crate::shelltool::STARTS_AT, |open| open.mode),
-            ),
-            _ => None,
-        };
-        if let (Some(mode), Repicked::Entities { target, names }) = (shell, &pick) {
-            return match self.shell_open(*target, names.clone(), mode) {
+        if let Repicked::Opening { target, open } = pick {
+            return match self.shell_open(target, open) {
                 Ok(open) => self.commit_written(DocEdit::SetShellOpen {
                     node,
                     open,
@@ -6881,17 +6874,18 @@ impl DocSession {
         }
     }
 
-    /// **What a shell re-picked opens**: the faces `names` picked on
-    /// `target`, ending in `mode`, or the body closed where there are none.
+    /// **What a shell re-picked opens**: `open` as picked on `target`.
     fn shell_open(
         &self,
         target: RecipeNodeId,
-        names: Vec<StableName>,
-        mode: OpeningMode,
+        open: Option<Opening<OpenFaces<StableName>>>,
     ) -> Result<pncad::document::ShellOpen<Formula>, Refusal> {
         let read = self.body_picked_on(target)?;
+        let (names, mode) = open.map_or((Vec::new(), None), |open| {
+            (open.faces.into_vec(), Some(open.mode))
+        });
         let (body, names) = self.names_on(target, read, names)?;
-        let open = Opening::of_list(names, mode);
+        let open = mode.and_then(|mode| Opening::of_list(names, mode));
         Ok(pncad::document::ShellOpen::authored(body, open))
     }
 
@@ -6990,6 +6984,9 @@ impl DocSession {
                 )
             }
             Repicked::Seat(seat) => plain(self.asserted(seat)),
+            Repicked::Opening { .. } => {
+                unreachable!("what a shell opens is written whole (`Self::repick`)")
+            }
             Repicked::Entities { target, names } => {
                 let read = self.body_picked_on(target)?;
                 let (body, names) = self.names_on(target, read, names)?;

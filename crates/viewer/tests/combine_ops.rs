@@ -4268,7 +4268,7 @@ fn the_body_seats_admissions_evaluate_as_bodies() {
                         || matches!(
                             read,
                             Some(NodeError {
-                                kind: NodeErrorKind::Shell(_),
+                                kind: NodeErrorKind::Shell { .. },
                                 ..
                             })
                         ))

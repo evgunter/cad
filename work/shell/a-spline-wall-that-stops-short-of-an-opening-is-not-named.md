@@ -10,10 +10,11 @@ cost: E
 
 ## Finding
 
-Where the cavity of an opened shell refuses, `no_flat_end`
-(`crates/topo/src/shell.rs:4866`) asks at each edge of the opening whether
-a flat wall has a place to end there, and `ShellError::NoFlatEnd` then names
-the square end. For the wall that stops short it moves the kept face's
+Where the cavity of an opened shell refuses because its faces have no one
+place to meet, `no_flat_end` (`crates/topo/src/shell.rs`) asks at the edges
+of the opening beside it whether a flat wall has a place to end there, and
+`ShellError::NoFlatEnd` then says which wall and which opened face, and
+whether a square end would have a place. For the wall that stops short it moves the kept face's
 surface in by `geom_brep::offset_surface` and asks
 `offset_derive::section_near` with no spline lane. A spline surface is
 offset by a fit and sectioned by a march, and neither is run there, so such

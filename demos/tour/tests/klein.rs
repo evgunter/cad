@@ -10,10 +10,7 @@ use pncad::geom_core::{Tol, WorkAllowance};
 use pncad::prelude::{Start, start};
 use pncad::profile::End;
 use pncad::topo::readback::euler_counts;
-use pncad::topo::{
-    AtRestBody, OffsetAxialRead, Opening, OpeningMode, ReplaceFaceError, ShellError, shell,
-    shell_open,
-};
+use pncad::topo::{AtRestBody, OffsetAxialRead, ReplaceFaceError, ShellError, shell, shell_open};
 
 /// `body`'s volume and its half-width.
 fn volume(what: &str, body: &AtRestBody<f64>, tol: Tol) -> (f64, f64) {
@@ -143,7 +140,7 @@ fn the_solid_bulb_does_not_shell() {
             .map(|(face, _)| face)
             .collect();
         assert_eq!(open.len(), at.len(), "one flat face at each of {at:?}");
-        match Opening::of_list(open, OpeningMode::Flat) {
+        match pncad::topo::test_support::flat(open) {
             None => shell(&solid, WALL, tol, WorkAllowance::ONE),
             Some(opening) => shell_open(&solid, WALL, &opening, tol, WorkAllowance::ONE),
         }

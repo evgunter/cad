@@ -4727,8 +4727,5 @@ pub fn own_failure<T: topo::AtRestPolicy + geom_core::Decide>(
     }
 }
 
-/// `faces` opened flat, as [`Node::shell`] takes them: closed where there
-/// are none.
-pub fn flat(faces: Vec<StableName>) -> Option<topo::Opening<topo::OpenFaces<StableName>>> {
-    topo::Opening::of_list(faces, topo::OpeningMode::Flat)
-}
+/// Faces opened flat, as [`Node::shell`] takes them.
+pub use topo::test_support::flat;

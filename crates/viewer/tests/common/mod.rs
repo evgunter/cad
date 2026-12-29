@@ -1798,10 +1798,5 @@ pub fn apart(mut seen: viewer::evalseam::EvalSeen) -> Vec<viewer::evalseam::Eval
     std::iter::once(seen).chain(older).collect()
 }
 
-/// `faces` opened flat, as `Node::shell` and `SessionOp::AddShell` take
-/// them: closed where there are none.
-pub fn flat(
-    faces: Vec<pncad::prelude::StableName>,
-) -> Option<pncad::topo::Opening<pncad::topo::OpenFaces<pncad::prelude::StableName>>> {
-    pncad::topo::Opening::of_list(faces, pncad::topo::OpeningMode::Flat)
-}
+/// Faces opened flat, as an insert takes them.
+pub use pncad::topo::test_support::flat;

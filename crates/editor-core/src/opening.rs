@@ -87,22 +87,36 @@ impl ShellOpen<crate::Formula> {
     }
 }
 
-/// The mode as a file holds it: its word ([`OpeningMode::word`]).
+/// The mode as a file holds it: its [`token`].
 struct Mode(OpeningMode);
+
+/// **What a file writes for `mode`.** The format's own, apart from the word
+/// that a sentence or a panel says it by ([`OpeningMode::word`]), which may
+/// be put another way with no file changing.
+const fn token(mode: OpeningMode) -> &'static str {
+    match mode {
+        OpeningMode::Flat => "flat",
+        OpeningMode::Square => "square",
+        OpeningMode::Mitred => "mitred",
+    }
+}
 
 impl serde::Serialize for Mode {
     fn serialize<Z: serde::Serializer>(&self, serializer: Z) -> Result<Z::Ok, Z::Error> {
-        serializer.serialize_str(self.0.word())
+        serializer.serialize_str(token(self.0))
     }
 }
 
 impl<'de> serde::Deserialize<'de> for Mode {
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        let word = <String as serde::Deserialize>::deserialize(deserializer)?;
-        OpeningMode::from_word(&word).map(Self).ok_or_else(|| {
-            let modes = OpeningMode::ALL.map(OpeningMode::word).join(", ");
+        let found = <String as serde::Deserialize>::deserialize(deserializer)?;
+        let mode = OpeningMode::ALL
+            .into_iter()
+            .find(|&mode| token(mode) == found);
+        mode.map(Self).ok_or_else(|| {
+            let modes = OpeningMode::ALL.map(token).join(", ");
             serde::de::Error::custom(format!(
-                "no shell's walls end \"{word}\": the mode is one of {modes}"
+                "no shell's walls end \"{found}\": the mode is one of {modes}"
             ))
         })
     }
@@ -127,13 +141,18 @@ enum Wire<S: Slot> {
     },
 }
 
-/// What the author of a file with no mode in it is told to write.
+/// What the author of a file with no mode in it is told to write. Such a
+/// file holds a closed shell as the read of a selection of no names, which
+/// no selection is, so its entry goes as well.
 fn no_mode(faces: &dyn core::fmt::Display) -> String {
     format!(
         "a shell that opens faces says how its walls end beside them, and this one does not. \
          Every shell saved without saying so ends flat, so write \
-         \"open\": {{\"Faces\": {{\"faces\": {faces}, \"mode\": \"flat\"}}}}; where it opens no \
-         face, write \"open\": {{\"Closed\": {{\"target\": …}}}} with the body it hollows"
+         \"open\": {{\"Faces\": {{\"faces\": {faces}, \"mode\": \"{flat}\"}}}}. Where the entry \
+         {faces} of \"vars\" holds no \"names\", the shell is closed: write \
+         \"open\": {{\"Closed\": {{\"target\": …}}}} with the \"body\" of that entry, and \
+         delete the entry",
+        flat = token(OpeningMode::Flat)
     )
 }
 

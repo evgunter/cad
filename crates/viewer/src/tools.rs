@@ -1829,11 +1829,16 @@ impl Tools {
         }
     }
 
-    /// The open shell tool, for the panel's choice of how its walls end.
-    pub(crate) fn shell_mut(&mut self) -> Option<&mut ShellTool> {
-        match &mut self.open {
+    /// **How the walls end that the open tool opens** (the shell tool, or a
+    /// shell's re-pick): `mode`, as its panel was told.
+    pub(crate) fn end_walls(&mut self, mode: pncad::topo::OpeningMode) {
+        let held = match &mut self.open {
             Some(OpenTool::Shell(tool)) => Some(tool),
+            Some(OpenTool::Repick(tool)) => tool.opening_mut(),
             _ => None,
+        };
+        if let Some(held) = held {
+            held.mode = mode;
         }
     }
 

@@ -1461,9 +1461,8 @@ pub enum SessionOp {
     /// read as the tool inserting the node reads it ([`Repicked`]): a
     /// split's plane as [`SessionOp::AddSplit`] reads its plane, a
     /// fillet's edges as [`SessionOp::AddFillet`] reads its edges.
-    /// A shell's faces are written with the mode it has
-    /// (`DocEdit::SetShellOpen`): with none picked it is closed, and a
-    /// closed one opened starts at [`crate::shelltool::STARTS_AT`].
+    /// A shell's faces are written with the mode picked beside them
+    /// (`DocEdit::SetShellOpen`); with none picked it is closed.
     ///
     /// A body seat of the wrong kind refuses [`Refusal::WrongNodeKind`],
     /// as at the insert; the door refuses the rest in its own words: a
@@ -2720,8 +2719,16 @@ pub enum Repicked {
     /// The line a revolve turns about, whole: along a piece of its
     /// profile, or one of the profile's axes moved.
     Line(pncad::document::Pose2Def<Formula>),
-    /// Entities picked on one body, by name: a blend's edges, a shell's
-    /// open faces, a draft's walls, read as their insert reads them.
+    /// What a shell opens of one body, by name, and how its walls end
+    /// there; the body closed, where that is nothing.
+    Opening {
+        /// The body hollowed.
+        target: RecipeNodeId,
+        /// The faces opened, and the mode.
+        open: Option<Opening<OpenFaces<StableName>>>,
+    },
+    /// Entities picked on one body, by name: a blend's edges or a draft's
+    /// walls, read as their insert reads them.
     Entities {
         /// The node the entities were picked on.
         target: RecipeNodeId,

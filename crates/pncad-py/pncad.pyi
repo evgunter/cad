@@ -2845,9 +2845,9 @@ class Node:
         wall is parallel to the pull.
 
         The drafted body keeps `target`'s names for every face, edge and
-        vertex. A name of the wrong kind, or a plane or pull of the wrong
-        kind, refuses at the insert; an unresolvable name
-        (`select_resolve`), an empty selection, a curved wall or
+        vertex. An empty selection, a name of the wrong kind, or a plane
+        or pull of the wrong kind, refuses at the insert; an unresolvable
+        name (`select_resolve`), a curved wall or
         neighbour, a plane that misses a wall, or walls that run into
         each other (`draft`) refuse typed at `evaluate`, each naming its
         walls as the document does. `angle` mints a literal in the node's

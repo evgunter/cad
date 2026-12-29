@@ -185,7 +185,7 @@ pub fn wall_probe(tol: Tol) {
         "the solid adapter shelled, both ends open",
         outcome,
         |e| {
-            let NodeErrorKind::Shell(e) = e else {
+            let NodeErrorKind::Shell { error: e, .. } = e else {
                 return false;
             };
             let ShellError::Face { error, .. } = &**e else {

@@ -763,7 +763,8 @@ impl<T: Real> DraftError<T> {
     }
 }
 
-/// **How a refusal's sentence says a cell** ([`DraftError::say`]): its
+/// **How a refusal's sentence says a cell** ([`DraftError::say`],
+/// [`crate::ShellError::say`]): its
 /// kind and its key where the kernel tells it, a name of the reader's
 /// where the reader has one.
 pub trait SayCell: core::fmt::Write {
@@ -776,7 +777,7 @@ pub trait SayCell: core::fmt::Write {
 }
 
 /// Cells said by kind and key.
-struct ByKey<'a, 'f>(&'a mut core::fmt::Formatter<'f>);
+pub(crate) struct ByKey<'a, 'f>(pub(crate) &'a mut core::fmt::Formatter<'f>);
 
 impl core::fmt::Write for ByKey<'_, '_> {
     fn write_str(&mut self, s: &str) -> core::fmt::Result {
