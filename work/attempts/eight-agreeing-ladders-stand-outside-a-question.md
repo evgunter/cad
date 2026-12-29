@@ -35,7 +35,7 @@ question would hide such a parting and not find it.
 | `chord_join.rs` `read_paths_from` | a refusal that `read_paths` hands on; not every caller of that was followed |
 | `loop_side.rs` `inside_at_every_vertex` | the finding of check 9 or 10 |
 | `loop_side.rs` `side_every_vertex_agrees_on` | `ring_side`'s refusal on the paths it read first, or nothing said |
-| `stands.rs` `ladder_agreeing` | `EveryInside::Unread`, which check 10 goes on past |
+| `stands.rs` `ladder_agreeing` | `agree_cells` reads the next rung of cells, which may answer; where none does, `EveryInside::Unread`, which check 10 goes on past |
 | `boolean/join.rs` `seam_germ_side` | nothing: the other loop's side answers alone |
 | `tangent_line.rs` `ask_rims`, read by `leaves_a_rim` and `off_the_rim` | nothing: the caller's next reading answers |
 

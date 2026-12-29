@@ -588,9 +588,9 @@ pub enum Unread<T> {
 impl<T> Unread<T> {
     /// What this reading is to a ladder ([`Refusal`]), as each variant's
     /// docs state it. Whether a reading is EXEMPT is a consumer's
-    /// question, never this one: tier 3 exempts a pole an unsettled edge
-    /// or an unread walk meets ([`Undecided::of`]), and the import pass
-    /// refuses both.
+    /// question, never this one: tier 3 exempts a point that an unsettled
+    /// edge leaves unplaced ([`Undecided::of`]), and refuses a sheet's apex
+    /// whose walk is unread; the import pass refuses both.
     #[must_use]
     pub const fn refusal(&self) -> Refusal {
         match self {
@@ -1259,9 +1259,16 @@ struct Sides<'a, T: Decide> {
     /// Each loop's chart image, its spurs taken out by the caller.
     loops: &'a [&'a [LoopEdge<T>]],
     band: Band,
-    /// Each loop's walk, kept once it is read. One left unread is walked again
-    /// for the next point: what it left undecided is then on that point's
-    /// question too, and not only on the first's, which may have gone past it.
+    /// Each loop's walk, kept once it is read, for the next point. Only
+    /// [`locate`] asks two points of one of these, and its one caller is the
+    /// STEP import, at `f64`; [`holds`] makes one for each point.
+    ///
+    /// **One left unread is walked again**, a guard for a caller over a box:
+    /// what it left undecided is then on each point's question.
+    ///
+    /// **The two points of a kept walk belong on one record.** What a walk
+    /// that read left open is on the first point's alone, so the second's
+    /// answer on a record of its own may differ from a member's.
     walks: Vec<Option<LoopWalk<T>>>,
 }
 
@@ -2059,6 +2066,61 @@ pub fn side_row<T: Real>(net: &geom::NurbsSurface<T>, side: crate::ssi::ChartSid
     }
 }
 
+/// **The control points of the row beside `side`'s own** whose basis
+/// functions a run along the side from `a` to `b` meets, the run given in
+/// the side's own parameter, either way round. `None` where an end is
+/// poison.
+///
+/// The surface's derivative across the side is, along the run, these
+/// points' less the side's own, each by its basis function and its
+/// weight and all by one positive factor: a clamped net's first span
+/// across the side is not empty. Basis functions and weights are not
+/// negative, so where the side's own row lies in a plane, and these
+/// points stand to one side of it, the surface leaves the plane to that
+/// side all along the run.
+///
+/// An end exactly at a knot asks nothing of the span past it.
+pub fn row_beside<T: geom_core::spline::SpanLocate>(
+    net: &geom::NurbsSurface<T>,
+    side: crate::ssi::ChartSide,
+    (a, b): (T, T),
+) -> Option<Vec<geom_core::Point3<T>>> {
+    use crate::ssi::{ChartAxis, ChartEnd};
+    let (nu, nv) = net.control_counts();
+    let (along, across) = match side.fixed {
+        ChartAxis::U => (net.knot_values_v(), nu),
+        ChartAxis::V => (net.knot_values_u(), nv),
+    };
+    let beside = match side.end {
+        ChartEnd::Low => 1,
+        ChartEnd::High => across.checked_sub(2)?,
+    };
+    let ends = [(a, along.locate(a)?), (b, along.locate(b)?)];
+    let first = ends.iter().map(|(_, (lo, _))| lo.span().index()).min()?;
+    let last = ends.iter().map(|(_, (_, hi))| hi.span().index()).max()?;
+    // Whether both ends lie before span `i` or exactly on the knot that it
+    // opens at: the run then has no more than an end in it, and that end is
+    // in the span before it too.
+    let opens = |i: usize| {
+        ends.iter().all(|&(t, (_, hi))| {
+            hi.span().index() < i || geom_core::is_exact_zero(t - along.values()[i])
+        })
+    };
+    let last = (first..=last)
+        .rev()
+        .find(|&i| along.structure().span_is_nonempty(i) && !(i > first && opens(i)))?;
+    let window = first - along.degree()..=last;
+    Some(
+        window
+            .map(|k| match side.fixed {
+                ChartAxis::U => beside * nv + k,
+                ChartAxis::V => k * nv + beside,
+            })
+            .map(|i| net.control()[i])
+            .collect(),
+    )
+}
+
 /// **A collapsed side of a spline net's rectangle**: the indices of its
 /// row's control points ([`side_row`]) where every one is the row's
 /// first stored point, and `None` where some is not. The one reading of
@@ -2083,6 +2145,77 @@ pub fn spline_collapsed_row<T: Real>(
         .filter_map(|&i| control.get(i).copied())
         .collect();
     (points.len() == row.len() && one_stored_row(&points)).then_some(row)
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod row_beside_rows {
+    use super::row_beside;
+    use crate::ssi::{ChartAxis, ChartEnd, ChartSide};
+    use geom_core::Point3;
+    use geom_core::spline::KnotVector;
+
+    /// A net of `nu × nv` points, the one at `(iu, iv)` standing at
+    /// `x = iu`, `y = iv`; three quadratic spans along each direction.
+    fn net() -> geom::NurbsSurface<f64> {
+        let knots = || KnotVector::clamped(vec![0., 0., 0., 1., 2., 3., 3., 3.], 2).unwrap();
+        let points = (0..5)
+            .flat_map(|iu| (0..5).map(move |iv| Point3::new(f64::from(iu), f64::from(iv), 0.0)))
+            .collect();
+        geom::NurbsSurface::new(knots(), knots(), points, vec![1.0; 25]).unwrap()
+    }
+
+    /// Which points along the side are asked, and that every one is of the
+    /// row next to the side's own.
+    fn asked(fixed: ChartAxis, end: ChartEnd, run: (f64, f64)) -> Vec<f64> {
+        let row = match end {
+            ChartEnd::Low => 1.0,
+            ChartEnd::High => 3.0,
+        };
+        let points = row_beside(&net(), ChartSide { fixed, end }, run).unwrap();
+        points
+            .iter()
+            .map(|q| {
+                let (across, along) = match fixed {
+                    ChartAxis::U => (q.x, q.y),
+                    ChartAxis::V => (q.y, q.x),
+                };
+                assert_eq!(across, row, "a point of the next row");
+                along
+            })
+            .collect()
+    }
+
+    /// **A run asks the next row's points whose basis functions it meets**,
+    /// on each of the four sides, either way round: all five over the whole
+    /// side, three inside one span, and none of the span past an end at a
+    /// knot. Red where the whole side is asked of a part of it, where the
+    /// side's own row or the wrong axis is read, and where an end at a knot
+    /// asks the span past it.
+    #[test]
+    fn a_run_asks_the_points_its_spans_read() {
+        for fixed in [ChartAxis::U, ChartAxis::V] {
+            for end in [ChartEnd::Low, ChartEnd::High] {
+                for ((a, b), want) in [
+                    ((0.0, 3.0), 0..5),
+                    ((0.2, 0.8), 0..3),
+                    ((0.0, 1.0), 0..3),
+                    ((1.0, 2.0), 1..4),
+                    ((1.0, 2.5), 1..5),
+                    ((2.0, 3.0), 2..5),
+                ] {
+                    let want: Vec<f64> = want.map(f64::from).collect();
+                    assert_eq!(asked(fixed, end, (a, b)), want, "{fixed:?} {end:?} {a} {b}");
+                    assert_eq!(asked(fixed, end, (b, a)), want, "{fixed:?} {end:?} {b} {a}");
+                }
+            }
+        }
+        let side = ChartSide {
+            fixed: ChartAxis::U,
+            end: ChartEnd::Low,
+        };
+        assert!(row_beside(&net(), side, (f64::NAN, 1.0)).is_none());
+    }
 }
 
 /// [`Unread::refusal`], the one ranking of what [`place_on_boundary`]

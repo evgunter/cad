@@ -5,8 +5,9 @@
 //! The dihedral's sine is zero at such a place whether the faces lie flat
 //! there, fold back on each other, or one of them has no normal. Each
 //! stretch beside the place is by itself a crease that closes toward its
-//! end, so the three are told apart here, on the whole edge, or not at
-//! all ([`crate::WedgeWalk::changes`]).
+//! end, so the three are told apart by the faces' normals at the place: on
+//! the whole edge ([`crate::WedgeWalk::each_change`]), or at the end of a
+//! piece that was cut there ([`crate::WedgeWalk::stands_at`]).
 //!
 //! A change lies between two pieces of the cover ([`super::explore`])
 //! that are decided crossings of opposite sign, and nothing decided a
@@ -48,9 +49,10 @@ const SETTLED: f64 = 1.0 / (1_u64 << 32) as f64;
 pub(crate) struct NormalThere<T: Real> {
     /// The face's own chart normal, unit, where `run` is off zero.
     pub(crate) normal: Vec3<T>,
-    /// How far a spline chart leaves the edge there, square to it, over
-    /// its first net row, in metres: zero where the chart has no normal.
-    /// `None` for a plane, which has one everywhere.
+    /// How far a spline chart would leave the edge from there, square to it,
+    /// at its rate there over its whole width, in metres: zero where the
+    /// chart has no normal. `None` for an analytic face, whose normal its own
+    /// form gives.
     pub(crate) run: Option<T>,
 }
 
@@ -77,38 +79,106 @@ pub(crate) struct ChangeThere<T: Real> {
     pub(crate) beside: Option<EdgeEnd>,
 }
 
+/// **Which way the faces cross beside an end of the edge**: the crossing of
+/// the piece nearest that end that decides one, in the faces' chart normals
+/// and the carrier's direction. What lies within the band of the end along
+/// the edge is the vertex's ([`near_end`]), and a piece no farther than
+/// that is passed over. `None` as [`changes_over`]; `Some(None)` where no
+/// piece decides.
+pub(crate) fn crossing_beside<T: Decide>(
+    faces: [(&Surface<T>, Option<HeldImage<'_, T>>); 2],
+    carrier: &Curve3<T>,
+    span: (T, T),
+    arms: ContactArms<T>,
+    end: EdgeEnd,
+    band: Band,
+) -> Option<Option<NonzeroSign>> {
+    if super::conic_reaches([faces[0].0, faces[1].0], carrier) {
+        return None;
+    }
+    let Ok(cover) = row_pieces(faces, carrier, span, band)? else {
+        return Some(None);
+    };
+    let first_cuts = cover.clone();
+    let read = explore(cover, arms, None, END_DEPTH, band);
+    // The piece's own end that is the farther from the edge's `end`.
+    let far = |piece: &Piece<T>| {
+        let part = match end {
+            EdgeEnd::Start => piece.num + 1,
+            EdgeEnd::Finish => piece.num,
+        };
+        let cut = first_cuts.iter().find(|cut| cut.origin == piece.origin)?;
+        let part = T::integer(part) / T::integer(1_u64 << piece.depth);
+        Some(cut.map.at(part))
+    };
+    let decides = |(piece, got): &(Piece<T>, PieceRead)| {
+        let sign = got.crossing()?;
+        (!far(piece).is_some_and(|t| near_end(carrier, span, t, end, band))).then_some(sign)
+    };
+    Some(match end {
+        EdgeEnd::Start => read.iter().find_map(decides),
+        EdgeEnd::Finish => read.iter().rev().find_map(decides),
+    })
+}
+
+/// **The two faces at an end of the edge**, the plus face first, read off
+/// the directions of the cut that reaches it; `None` as [`changes_over`],
+/// and where no cut reads there.
+///
+/// # Errors
+///
+/// The cover's own escalation.
+pub(crate) fn faces_at_end<T: Decide>(
+    faces: [(&Surface<T>, Option<HeldImage<'_, T>>); 2],
+    carrier: &Curve3<T>,
+    span: (T, T),
+    end: EdgeEnd,
+    band: Band,
+) -> Option<Result<[NormalThere<T>; 2], Indeterminate>> {
+    let cover = match row_pieces(faces, carrier, span, band)? {
+        Ok(cover) => cover,
+        Err(cause) => return Some(Err(cause)),
+    };
+    let read = cover.iter().filter(|cut| cut.open.is_none());
+    let (cut, x) = match end {
+        EdgeEnd::Start => (read.min_by_key(|cut| cut.origin)?, T::zero()),
+        EdgeEnd::Finish => (read.max_by_key(|cut| cut.origin)?, T::one()),
+    };
+    Some(Ok(cut.directions.as_deref()?.at(x)))
+}
+
 fn vec_at<T: Real>(v: &BVec<T>, x: T) -> Vec3<T> {
     Vec3::new(v[0].at(x), v[1].at(x), v[2].at(x))
 }
 
 /// **Every change of a crease's sign along an edge** beside a spline
-/// face, in the carrier's order; `None` where the edge is no row of the
+/// face, in the carrier's order, each with its own answer; `None` where the edge is no row of the
 /// faces' charts ([`row_pieces`]), and between two analytic faces.
 ///
 /// # Errors
 ///
-/// The cover's own escalation, and one with no margin where a change has
-/// no single place: the sine jumps between two pieces, or passes through
-/// zero too flat for its slope to say where.
+/// The cover's own escalation; and of one change, one with no margin where
+/// it has no single place: the sine jumps between two pieces, or passes
+/// through zero too flat for its slope to say where.
 pub(crate) fn changes_over<T: Decide>(
     faces: [(&Surface<T>, Option<HeldImage<'_, T>>); 2],
     carrier: &Curve3<T>,
     span: (T, T),
     arms: ContactArms<T>,
     band: Band,
-) -> Option<Result<Vec<ChangeThere<T>>, Indeterminate>> {
+) -> Option<crate::EachChange<ChangeThere<T>, Indeterminate>> {
     if super::conic_reaches([faces[0].0, faces[1].0], carrier) {
         return None;
     }
     let cover = row_pieces(faces, carrier, span, band)?;
-    Some(cover.and_then(|cover| changes_of(cover, arms, band)))
+    Some(cover.map(|cover| changes_of(cover, arms, band)))
 }
 
 fn changes_of<T: Decide>(
     first: Vec<Piece<T>>,
     arms: ContactArms<'_, T>,
     band: Band,
-) -> Result<Vec<ChangeThere<T>>, Indeterminate> {
+) -> Vec<Result<ChangeThere<T>, Indeterminate>> {
     let first_cuts = first.clone();
     let read = explore(first, arms, None, END_DEPTH, band);
     let crossings: Vec<(&Piece<T>, NonzeroSign)> = read
@@ -177,12 +247,7 @@ fn step<T: Real>(sine: &Bern<T>, x: T) -> T {
 /// signs hold for them all; the place itself is formed at the scalar
 /// ([`place_at`]).
 fn root<T: Decide>(sine: &Bern<T>, sign: NonzeroSign, (lo, hi): (u64, u64)) -> Option<u64> {
-    let values = Bern(
-        sine.0
-            .iter()
-            .map(|c| c.middle())
-            .collect::<Option<Vec<f64>>>()?,
-    );
+    let values = Bern(sine.0.iter().map(|c| c.middle()).collect::<Option<_>>()?);
     let holds = |n: u64| {
         let value = values.at(share(n));
         match sign {
@@ -233,16 +298,24 @@ pub(crate) fn place_at<T: Decide>(
     Some(Ok(cut.map.at(step(sine, share(place.num)))))
 }
 
-/// **Whether the edge from `t` to one of its ends is the vertex's**: decided
+/// **Whether the edge from `t` to its `end` is the vertex's there**: decided
 /// to be within the band, measured along the edge (C7, "An edge's ends are
 /// its vertices"), as a stretch between two breakpoints is
 /// ([`super::stretches`]).
+fn near_end<T: Decide>(carrier: &Curve3<T>, span: (T, T), t: T, end: EdgeEnd, band: Band) -> bool {
+    let (from, to) = match end {
+        EdgeEnd::Start => (span.0, t),
+        EdgeEnd::Finish => (t, span.1),
+    };
+    super::EdgeSpans::of(carrier, span)
+        .is_some_and(|edge| matches!(edge.place(from, to, band), Ok(geom_core::Sign::Zero)))
+}
+
+/// Whether the edge's place `t` is at one of its two vertices ([`near_end`]).
 pub(crate) fn at_vertex<T: Decide>(carrier: &Curve3<T>, span: (T, T), t: T, band: Band) -> bool {
-    super::EdgeSpans::of(carrier, span).is_some_and(|edge| {
-        [(span.0, t), (t, span.1)]
-            .into_iter()
-            .any(|(from, to)| matches!(edge.place(from, to, band), Ok(geom_core::Sign::Zero)))
-    })
+    [EdgeEnd::Start, EdgeEnd::Finish]
+        .into_iter()
+        .any(|end| near_end(carrier, span, t, end, band))
 }
 
 /// **How far a face goes from the edge between the carrier's `t` and the edge's
@@ -303,11 +376,16 @@ impl<T: Decide> Directions<T> {
                 normal: Vec3::new(x, y, z),
                 run: None,
             },
-            Along::Chart(normal, weight) => {
+            Along::Chart {
+                normal,
+                rate_weight,
+                widths,
+                ..
+            } => {
                 let normal = vec_at(normal, x);
                 NormalThere {
                     normal: normal.normalize(),
-                    run: Some(normal.norm() / along / weight.at(x).powi(2)),
+                    run: Some(*widths * normal.norm() / along / rate_weight.at(x).powi(2)),
                 }
             }
         })
@@ -374,6 +452,7 @@ mod tests {
             band,
         )
         .expect("one row of both walls")
+        .and_then(|changes| changes.into_iter().collect())
     }
 
     /// **A sign that jumps at a knot is no place to end an edge.** Along a
