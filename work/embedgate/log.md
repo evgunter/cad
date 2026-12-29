@@ -3719,3 +3719,5 @@ Since main asks an edge's rest at `f64` (PR 10220), bodies that finish on the ga
 2026-12-29 12:49Z **PR 12167: both reviews in, joint list sent.** Approve with fixes twice, no MAJOR: about 1,200 crossing cases, none certified; all 52 unions build with the right volume. Fixes: rows that can't go red as they say, an id no row holds, a valid touch just off the quarter point that spends the budget in 1,059 s (to be filed).
 
 2026-12-29 12:55Z **PR 12195's review is in, not mergeable as it is**: nothing crossing certified, but an arc's end known to a range is charged as if the two rows disagreed, so a pair that main certifies is refused, by the order of the arcs. One line's mend (the parameter used once), and the hull that carries the soundness is held by no test. List sent; the reviewer rereads both.
+
+2026-12-29 12:58Z **PR 12099's fix pass is pushed** (6dfdebeaf0b) and goes back to its first reviewer: an edge at a cone's tip leaves along the ruling its two faces share; 220 splits gained at each ε, 16 operations lost (12 coaxial unions and intersections, P1; 4 splits, P2), all named.
