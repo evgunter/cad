@@ -817,8 +817,9 @@ promises. Here is how each is checked.
   handed over. Two parts that touch leave touching sections on a face
   that a boolean cuts across them. Where a record it carries names two
   cycles of one face that meet at a point, the boolean makes them one
-  cycle that passes a vertex there twice (`boolean/one_cycle.rs`). That
-  vertex is the only one of a circle that had none but the op's own. A
+  cycle that passes a vertex there twice (`boolean/one_cycle.rs`). Where the
+  circle had only the vertex the op gave it, the touch's vertex replaces that
+  one. A
   touch of a cycle with itself is left as its record. So where touches
   close a round (three rods, each on the other two), the last of them has
   no vertex, and which one is last hangs on the order the records are

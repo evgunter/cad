@@ -49,7 +49,7 @@ vertex–face record, at `(1, 0, 0.3)`. It has to be handed in: the kernel's own
 ring ∪ rod refuses.
 
 - **The block** `(−2..2, −0.6..6, −0.7..1.2)` **less the operand builds**, at
-  volume 48.414917611. The cavity's two walls hold both touches, and the
+  volume 48.4149176. The cavity's two walls hold both touches, and the
   record of the one states the pair. It does so with the rule as it was before
   that lane, and as it is after.
 - The block with y ±0.6, which cuts the ring's walls between the two touches,

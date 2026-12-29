@@ -109,7 +109,8 @@ impl Joined {
     /// read as the edge between its two ends, which no edge joins once the
     /// edge is two, so a stretch over each piece is put beside it. The one
     /// whole stretch stays, since another edge between the same two ends
-    /// can be the one it lies along. Where the region's edge runs along a
+    /// can be the one it lies along. A closed edge joined over its vertex is one
+    /// edge still, on which every stretch put here settles. Where the region's edge runs along a
     /// part of the divided edge alone, how far it runs on either piece is not
     /// said ([`super::LostStretch::reaches`]).
     ///
@@ -122,10 +123,7 @@ impl Joined {
         naming: &mut super::BooleanNaming,
         body: &Body<T>,
     ) -> Result<(), BooleanError> {
-        let closed = |d: &&Divided| self.joins.iter().any(|j| j.vertex == d.ends[0]);
-        // A closed edge joined over its vertex is one edge still, which the
-        // whole stretch lies along.
-        for d in self.divided.iter().filter(|d| !closed(d)) {
+        for d in &self.divided {
             let settler = naming.settler(body);
             let unsettled = |_| {
                 joint_desync("an end of an edge two cycles met on does not settle on the result")
