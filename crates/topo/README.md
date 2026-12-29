@@ -759,6 +759,10 @@ promises. Here is how each is checked.
   that the material is on (`EdgeClass::Folded`). *Not yet* where one station reads a
   corner and another a tangency, which refuses
   (`work/restfront/an-edge-whose-class-varies-along-it-refuses-though-its-faces-run-on.md`).
+- **An edge that is read neither as a class nor to part refuses.** *Not yet*
+  where its stations read a class and no reading carries it over all of the
+  edge: check 4 then keeps nothing for the edge and says nothing
+  (`work/embedsmooth/an-unread-edge-is-left-unmarked-not-refused-at-rest.md`).
 - **A wedge of zero or of a whole turn is legal** where curvature parts
   the two sheets: a cusp, and the slit that it is seen from inside. It
   is legal only if `κ_rel` is clear of zero. It is stored as the row of
