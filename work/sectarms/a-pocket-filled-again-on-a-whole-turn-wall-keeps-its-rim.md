@@ -40,7 +40,14 @@ The seam's two halves bound the wall itself, so it closes a turn whether or
 not the island is taken in. The island's own rim closes none: with its four
 edges gone the wall is the drum's own.
 
-Which reading refuses across the ball's seam is not traced.
+**Across the ball's seam** the skip is `PeriodClosure` too, from the reading of
+the merged face's outline. Read at 1e-9 on the unit ball about `y`, its seam on
+`+x`, less the block `0.8 < x < 1.5`, `-0.2 < y < 0.25`, `-0.15 < z < 0.2`. The
+piece that was cut out holds no part of the seam, so the union has two stretches
+of it, one hanging from each pole, and a gap between them where the pocket was.
+With the rim gone the ball's face does not close in its chart. The cure is to draw
+the missing stretch again, which adds an edge. A pocket right over a pole
+(`-0.2 < x < 0.25`, `y > 0.5`, `-0.15 < z < 0.3`) comes back as the ball.
 
 ## Relation
 

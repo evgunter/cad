@@ -686,7 +686,10 @@ pub enum MergeCoplanarError {
     ///   open, and one that dangles too but on a cylinder or a torus;
     /// - on one that is, any whose delete leaves loops that do not close in
     ///   the chart, so that the face's lift does not single out the run's
-    ///   outline: the rims of a sphere's zone, once its meridian is gone.
+    ///   outline: the rims of a sphere's zone, once its meridian is gone, or
+    ///   a ball with a pocket filled again across its seam, a stretch of
+    ///   which went with the piece
+    ///   (`work/sectarms/a-pocket-filled-again-on-a-whole-turn-wall-keeps-its-rim.md`).
     PeriodClosure {
         /// The shared edge whose kill would close the period.
         edge: EdgeKey,
