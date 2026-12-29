@@ -3544,3 +3544,5 @@ Since main asks an edge's rest at `f64` (PR 10220), bodies that finish on the ga
 2026-12-29 08:39Z **PR 12100's delta: the reviewer's early word is APPROVE**, one check open (a plane's corner of two arcs, 20 flagged draws not cleared). 0 of 300 crossing pairs certified at every gap from 1e-11 to 0.3 ε; 2 of 1,350 sound readings now refused. **PR 12028 lost a fourth boxed body** besides the three fillet joints: two questions at `Sym` in `a_box_of_poses_records_what_its_members_do`, which no test asked. PR 12150 is to bring it back and pin it, and carries the line for `docs/OPUS-FIRST-LOG.md`.
 
 2026-12-29 08:44Z **PR 12100 loses no slow row that pins an embedding so far**: sweep 427 of 433, the six reds all on main's list; topo 147 of 149, two rows still running. Two row gaps from the review went to the lane ahead of the list.
+
+2026-12-29 08:44Z **Plain main certifies none of the 40 crossing ball poses** (cca8107a2c8, 1e-9, both orders), and the widened `wall_row` with PR 12100's head certifies none at any ε. So no live wrong certificate from this shape, and no second hole. PR 12100 before `wall_row` stands.
