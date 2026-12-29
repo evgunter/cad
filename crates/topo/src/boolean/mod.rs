@@ -226,6 +226,7 @@ mod nary;
 mod node;
 #[cfg(test)]
 mod off_touch_rows;
+mod one_cycle;
 #[cfg(test)]
 mod one_record_seam_rows;
 mod ops;
@@ -4376,6 +4377,11 @@ pub enum RefusedRow {
     /// divisions and partings before rewrote it. No row reaches it with a
     /// valid input.
     PartingReread,
+    /// A record of the result naming an edge that was divided where two
+    /// cycles of a face met, read again on its pieces and refused: the
+    /// index is the result's record list's when that meeting was joined.
+    /// No row reaches it with a valid input.
+    CycleReread,
     /// A record of the result the merge after the parting carried onto
     /// the faces it merged: the index is the result's record list's as
     /// the parting left it. No row reaches it with a valid input.
@@ -8401,6 +8407,11 @@ impl BooleanError {
                     RefusedRow::Found => "a contact record the Boolean found".to_owned(),
                     RefusedRow::PartingReread => {
                         "a contact record the parting read again on what it divided".to_owned()
+                    }
+                    RefusedRow::CycleReread => {
+                        "one of the result's records on an edge divided where two cycles of a \
+                         face met"
+                            .to_owned()
                     }
                     RefusedRow::PartingMerge => {
                         "a contact record the merge after the parting carried".to_owned()

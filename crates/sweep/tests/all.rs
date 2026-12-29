@@ -621,6 +621,8 @@ mod band_mixed_rim_shared_supports;
 mod band_round_patch;
 #[path = "band_round_turn.rs"]
 mod band_round_turn;
+#[path = "band_slots.rs"]
+mod band_slots;
 #[path = "band_subdivided_side_walls.rs"]
 mod band_subdivided_side_walls;
 #[path = "bisector_lane_stubs.rs"]
@@ -1342,6 +1344,8 @@ mod shell_general_door;
 mod straight_lofts_stacked_on_a_shared_rim;
 #[path = "tangent_cover_on_cylinder_pairs.rs"]
 mod tangent_cover_on_cylinder_pairs;
+#[path = "two_cycles_of_a_face_that_touch_are_one.rs"]
+mod two_cycles_of_a_face_that_touch_are_one;
 
 #[path = "a_curved_pair_parting_beside_a_shared_arc.rs"]
 mod a_curved_pair_parting_beside_a_shared_arc;
