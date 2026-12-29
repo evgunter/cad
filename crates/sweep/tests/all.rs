@@ -1905,6 +1905,8 @@ mod session_box_reach;
 mod a_flat_across_a_rod_joint_moves_along_its_loops;
 #[path = "a_grazed_rim_never_pinches.rs"]
 mod a_grazed_rim_never_pinches;
+#[path = "an_axial_offset_reads_a_cone_and_a_cap_once.rs"]
+mod an_axial_offset_reads_a_cone_and_a_cap_once;
 #[path = "an_offset_corner_travels_along_its_held_edge.rs"]
 mod an_offset_corner_travels_along_its_held_edge;
 #[path = "an_op_never_joins_two_pieces_that_rest_on_each_other.rs"]
