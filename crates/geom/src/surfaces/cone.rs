@@ -93,6 +93,23 @@ impl<T: Real> Cone<T> {
         Self { frame, ..self }
     }
 
+    /// **The other half of the double cone**: the cone of the same slope
+    /// and apex that opens the other way, held as far from the apex as this
+    /// one is. Its seam is kept, so its azimuth runs back; and its chart
+    /// normal points away from the axis as this one's does, so the double
+    /// cone's normal at a point is the one of the half that the point is on.
+    #[must_use]
+    pub fn opposite(&self) -> Self {
+        let across = match self.hold {
+            ConeHold::Apex => self.frame,
+            ConeHold::Circle(radius) => {
+                let to_apex = self.axis() * (radius.get() / self.slope.get());
+                self.frame.translated(-(to_apex + to_apex))
+            }
+        };
+        self.placed(across.reversed())
+    }
+
     /// The frame it is held in. **Its origin is the held point, and not
     /// the apex.**
     #[must_use]
@@ -487,6 +504,33 @@ mod tests {
                 // The mirror's line passes the held plane at −r.
                 let across = 2.0 * x.hypot(y) * ConeSlope::fixture(k).cos();
                 assert!((mirror.unwrap() + near - across).abs() < 1e-14, "{k:e}");
+            }
+        }
+    }
+
+    /// **The opposite half is the double cone's rest**: it has this one's
+    /// apex, and the point at `(u, v)` past the apex is its own at `π − u`
+    /// and the slant turned, with the same normal, wherever the cone is
+    /// held.
+    #[test]
+    fn the_opposite_half_is_the_double_cones_rest() {
+        let k = SLOPES[0];
+        let (circle, apex) = held_twice::<f64>(k);
+        for cone in [circle, apex] {
+            let Surface::Cone(cone) = cone else {
+                panic!("a cone");
+            };
+            let other = cone.opposite();
+            assert!((other.apex() - cone.apex()).norm() < 1e-14);
+            assert!((other.axis() + cone.axis()).norm() == 0.0);
+            for (u, slant) in [(0.2, -0.5), (1.1, -3.0), (4.4, -7.0)] {
+                let (at, to) = ((u, cone.apex_v() + slant), other.apex_v() - slant);
+                let (here, there) = (Surface::Cone(cone), Surface::Cone(other));
+                let turned = core::f64::consts::PI - u;
+                let apart = (here.eval(at.0, at.1) - there.eval(turned, to)).norm();
+                assert!(apart < 1e-13, "{cone:?} at {at:?}: {apart:e}");
+                let bend = (here.normal(at.0, at.1) - there.normal(turned, to)).norm();
+                assert!(bend < 1e-13, "{cone:?} at {at:?}: {bend:e}");
             }
         }
     }

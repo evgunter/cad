@@ -228,6 +228,17 @@ impl<T: Real> AxisFrame<T> {
             self.azimuth
         }
     }
+
+    /// **The frame a cone wall is minted in**: [`Self::chart`]'s seam, and
+    /// the axis along which the wall widens. A cone is the one half that
+    /// its axis runs into from the apex (`docs/DESIGN.md` `[surfaces]`).
+    pub(super) fn opening(&self, widens: bool) -> geom::Frame<T> {
+        if widens {
+            self.azimuth
+        } else {
+            self.azimuth.reversed()
+        }
+    }
 }
 
 /// The unit radial direction in sketch coordinates for a unit axis
@@ -524,9 +535,14 @@ impl<T: Decide> WallClass<T> {
             WallKind::Cylinder { radius } => WallKind::Cylinder {
                 radius: resting_on(&radius, zero),
             },
-            WallKind::Cone { apex_axial, slope } => WallKind::Cone {
+            WallKind::Cone {
+                apex_axial,
+                slope,
+                widens,
+            } => WallKind::Cone {
                 apex_axial: apex_axial.resting_on(zero),
                 slope: resting_on(&slope, zero),
+                widens,
             },
             WallKind::Sphere { center_sk, radius } => WallKind::Sphere {
                 center_sk: resting_on(&center_sk, zero),
@@ -593,6 +609,10 @@ pub(super) enum WallKind<T: Real> {
         apex_axial: T,
         /// The generator's slope off the axis.
         slope: geom::ConeSlope<T>,
+        /// The wall widens along the frame's heading ([`AxisFrame::axis`]),
+        /// so it stands ahead of its apex there, and behind it where it
+        /// narrows. By this the cone's axis runs from the apex into the wall.
+        widens: bool,
     },
     /// Arc centered on the axis: a sphere (endpoints on the axis are
     /// poles), its centre and radius resting on the centre's radial
@@ -736,18 +756,16 @@ pub(super) fn classify_loop<T: Decide, E: EllipseArm<T>>(
 /// traversal; the swept traversal (reversed for θ > 0) only relabels
 /// the same stored signs, undone here via `reverse`. Every placed
 /// revolution surface's chart normal points AWAY from the axis at
-/// physical points (cylinder/cone: the outward radial family —
-/// including the cone's far nappe, whose physical points sit at
-/// azimuth u+π; sphere, spheroid and torus: outward from the
-///   on-meridian center),
+/// physical points (cylinder/cone: the outward radial family; sphere,
+/// spheroid and torus: outward from the on-meridian center),
 /// or along `+a₃` for plane annuli. `sense` is `true` iff the chart
 /// normal points away from the material:
 ///
 /// - **Cylinder & cone** (chart normal away from the axis,
 ///   ⊥ generator): material is at smaller radius exactly when the
 ///   canonical traversal climbs, so `sense = (canonical Δz > 0)` —
-///   for the cone this is nappe-independent (the normal's meridian
-///   form is `(cos α, −s_z·sin α)` with `s_z` the nappe side, and the
+///   whichever way the cone's own axis runs (the normal's meridian
+///   form is `(cos α, −w·sin α)`, `w` the axis's sign along `z`, and the
 ///   algebra collapses to the axial sign; the cylinder is the α → 0
 ///   case).
 /// - **Plane annulus** (chart normal `+a₃`, i.e. `+z`): material is
@@ -877,7 +895,11 @@ pub(super) fn classify_segment<T: Decide, E: EllipseArm<T>>(
                 }
             })?;
             Ok(WallClass::Wall {
-                kind: WallKind::Cone { apex_axial, slope },
+                kind: WallKind::Cone {
+                    apex_axial,
+                    slope,
+                    widens: sr.sign == sz.sign,
+                },
                 sense: geom_brep::FaceSense::of_same_sense(!matches!(
                     canonical(sz.sign),
                     Sign::Negative

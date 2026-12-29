@@ -100,10 +100,9 @@
 //!   SSI, no crossing census, no 3-D box test runs on that path (a
 //!   torus-walled cavity could not even enter the crossing pipeline —
 //!   its operand gate refuses tori).
-//! - **Cone charts.** A cone wall is minted with `axis = +a₃`
-//!   regardless of which nappe the face occupies: the implicit
-//!   residual/gradient machinery is nappe-symmetric, so the axis sign
-//!   is pure chart convention.
+//! - **Cone charts.** A cone is one half of the double cone, and its
+//!   axis runs from the apex into it, so a wall that narrows along `+a₃`
+//!   is minted with `axis = −a₃`. Every other wall takes `+a₃`.
 //!
 //! # What a revolve stores (the D2 story, applied)
 //!

@@ -61,6 +61,10 @@ geom_core::decisions! {
         /// far it stands off the built carrier over its trim (`on_built::printed_on`),
         /// read at the file's band.
         EdgeOnDescription,
+        /// How far a cone face's boundary stands off one half of the double
+        /// cone that the file states, read at the file's band: apart, the face
+        /// is on the other half.
+        ConeHalf,
         /// What the section of an edge's two surfaces decides on (how they
         /// stand to each other, where the section is cut), read at the file's
         /// band: a length of the surfaces' own, and no gap of the edge's.

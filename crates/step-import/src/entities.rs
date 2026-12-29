@@ -491,6 +491,27 @@ struct Citing {
     faces: BTreeMap<u64, Vec<u64>>,
     /// Whether an edge runs past a period, by surface entity, once asked.
     past: BTreeMap<u64, bool>,
+    /// The cone records of the shell, by surface entity: the axis of the
+    /// half that the first face citing it is on, whose record keeps the
+    /// entity's id, and the record of the other half where a face is on that.
+    halves: BTreeMap<u64, (Vec3<f64>, Option<u64>)>,
+}
+
+impl Citing {
+    /// The record that a face on the half `cone` of the double cone
+    /// `surface_id` wears, an id from `mint` where it is the second half
+    /// asked for.
+    fn half(&mut self, surface_id: u64, cone: geom::Cone<f64>, mint: impl FnOnce() -> u64) -> u64 {
+        let (first, other) = self
+            .halves
+            .entry(surface_id)
+            .or_insert_with(|| (cone.axis(), None));
+        if first.dot(cone.axis()) > 0.0 {
+            surface_id
+        } else {
+            *other.get_or_insert_with(mint)
+        }
+    }
 }
 
 impl<'a> Resolver<'a> {
@@ -1899,7 +1920,21 @@ impl Within<'_, '_> {
                     kernel_census: census,
                 });
         }
-        if let std::collections::btree_map::Entry::Vacant(slot) = surfaces.entry(surface_id) {
+        // STEP's cone is the double cone. The surface a face wears is the
+        // half that it is on, read off its bounds here and nowhere after.
+        let edge_free = bound_specs.iter().any(|b| b.vertex_loop.is_some());
+        let (surface, record) = match surface {
+            Surface::Cone(stated) if !edge_free => {
+                let uses = bound_specs.iter().flat_map(|b| &b.uses);
+                let bounds = uses.filter_map(|u| edges.get(&u.edge));
+                let cone = crate::cone_half::half(stated, bounds, vertices, self.budget())
+                    .map_err(|miss| miss.refused(id, self.budget()))?;
+                let record = citing.half(surface_id, cone, || self.mint_id());
+                (Surface::Cone(cone), record)
+            }
+            surface => (surface, surface_id),
+        };
+        if let std::collections::btree_map::Entry::Vacant(slot) = surfaces.entry(record) {
             let position = self.instance(id, surface_id)?.position;
             slot.insert(SurfaceRecord {
                 surface: surface.clone(),
@@ -1908,10 +1943,10 @@ impl Within<'_, '_> {
             });
         }
         // The edge-free closed face: one VERTEX_LOOP and nothing else.
-        if bound_specs.iter().any(|b| b.vertex_loop.is_some()) {
+        if edge_free {
             return self.edge_free_face(
                 id,
-                (surface_id, surface),
+                (record, surface),
                 sense,
                 &bound_specs,
                 (edges, vertices, made),
@@ -2014,7 +2049,7 @@ impl Within<'_, '_> {
         }
         Ok(vec![FaceSpec {
             id,
-            record: surface_id,
+            record,
             sense,
             loops,
         }])
