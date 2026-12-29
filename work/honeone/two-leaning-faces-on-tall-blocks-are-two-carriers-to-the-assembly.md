@@ -45,6 +45,8 @@ a lean of 0.3 ε, splitting the assembly across refuses already
 fails at ε 1e-9, and passes at 3ac759d1da6, the merge before it. Its ∩ at 255°
 over blocks 20 tall, split across and leaning 0.9 ε, refuses at the split, the
 same way (edges at (1.5, 1, 10)). The table above was taken before it.
+Mended on `censusread/leaning-seam`: the split builds. The table's refusals over
+tall blocks are the boolean's own and stay.
 
 ## The cause, by reading and not proved
 
