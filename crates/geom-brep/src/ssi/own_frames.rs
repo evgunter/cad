@@ -14,7 +14,9 @@
 //! chart near the window that is read ([`NurbsBoxes::own_seat`]). A
 //! wall that bends stands clear along its partner's normal where its own
 //! shows nothing, so each wall's frame is asked. The world's axes are read
-//! for a wall that is a line's width alone, which has no normal. No
+//! for a wall that is a line's width alone, which has no normal, and where
+//! a search would else refuse, on a piece it cuts no further
+//! ([`OwnFrames::apart_in_the_world`]). No
 //! direction is read that both walls make together, such as the line that
 //! their two normals share, which vanishes where the walls are nearly
 //! parallel.
@@ -107,26 +109,36 @@ impl<'a, T: CertifiedBounds> OwnFrames<'a, T> {
     /// `w`**, along an axis of one's own frame. `None` where that is not
     /// shown and a box was refused, so that nothing is known.
     pub(crate) fn apart(&self, w: [UvWindow; 2], past: f64) -> Option<bool> {
-        let clear = |[a, b]: [Box3; 2]| {
-            let gap = [a.x - b.x, a.y - b.y, a.z - b.z];
-            let off = |g: &Interval| g.ends().is_some_and(|g| g.lo() > past || g.hi() < -past);
-            gap.iter().any(off)
-        };
         let mut read = true;
         for i in 0..2 {
             let framed = self.about(i, w[i]);
             let reads = [0, 1].map(|k| framed[k].framed_read(w[k]));
-            if clear(reads.each_ref().map(|r| r.first())) {
+            if clear(reads.each_ref().map(|r| r.first()), past) {
                 return Some(true);
             }
             let met = reads.each_ref().map(|r| r.met());
-            if clear(met) {
+            if clear(met, past) {
                 return Some(true);
             }
             read &= met.iter().all(|b| b.is_certified());
         }
         read.then_some(false)
     }
+
+    /// **Whether the walls stand more than `past` apart over `w` along the
+    /// world's axes**: asked of a piece that [`Self::apart`] does not clear
+    /// and that a search cuts no further. So no frame and no choice of a box
+    /// in one refuses a piece that the walls' own boxes clear.
+    pub(crate) fn apart_in_the_world(&self, w: [UvWindow; 2], past: f64) -> bool {
+        clear([0, 1].map(|k| self.walls[k].rect_box(w[k])), past)
+    }
+}
+
+/// Whether the boxes stand more than `past` apart along an axis.
+fn clear([a, b]: [Box3; 2], past: f64) -> bool {
+    let gap = [a.x - b.x, a.y - b.y, a.z - b.z];
+    let off = |g: &Interval| g.ends().is_some_and(|g| g.lo() > past || g.hi() < -past);
+    gap.iter().any(off)
 }
 
 #[cfg(test)]

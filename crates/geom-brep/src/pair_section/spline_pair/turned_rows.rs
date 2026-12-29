@@ -187,9 +187,9 @@ fn a_wide_windows_box_holds_the_walls_points() {
 }
 
 /// **Knots that stand together leave a search as short as it was.** A
-/// bicubic wall and its copy, 0.1 m off, are cleared in some ten cells. So
+/// bicubic wall and its copy, 0.03 m off, are cleared in some fifty cells. So
 /// they are with a knot of the middle twice or three times on either axis or
-/// both, and with three knots there a nanometre apart: one shape in one
+/// both, and with three knots there a nanometre apart, in some hundreds: one shape in one
 /// chart, cut into cells of no size or next to none.
 ///
 /// Red against: a window's empty spans counted as cells of it, and a window
@@ -216,7 +216,7 @@ fn walls_with_knots_that_stand_together_are_cleared_as_soon() {
     ];
     for [us, vs] in cuts {
         for turn in PLACED {
-            let [a, b] = [0.0, 0.1].map(|off| {
+            let [a, b] = [0.0, 0.03].map(|off| {
                 let cut = wall(off).refine_knots_u(us).unwrap();
                 turned(&cut.refine_knots_v(vs).unwrap(), turn, HOME)
             });
@@ -225,7 +225,7 @@ fn walls_with_knots_that_stand_together_are_cleared_as_soon() {
             let read = read.unwrap_or_else(|e| panic!("{us:?} by {vs:?}, {turn:?}: {e:?}"));
             assert!(read.branches.is_empty());
             let cells = read.exhaustiveness.examined;
-            assert!(cells < 100, "{us:?} by {vs:?}, {turn:?}: {cells} cells");
+            assert!(cells < 400, "{us:?} by {vs:?}, {turn:?}: {cells} cells");
         }
     }
 }

@@ -1987,7 +1987,11 @@ const OWN_STATIONS: u32 = 4;
 
 /// The most cells of a window whose nets are written in a frame that is one
 /// of many ([`NurbsBoxes::framed_read`]); a window over more is read off its
-/// control points where they lie about it ([`FRAMED_REACH`]).
+/// control points where they lie about it ([`FRAMED_REACH`]). Either box
+/// holds the wall, and a piece that a search would refuse on is read on the
+/// world's axes too
+/// ([`super::own_frames::OwnFrames::apart_in_the_world`]), so what turns on
+/// this is how much a search costs.
 // work-bound: unspendable — no loop: which of two readings a window gets, and how wide its box is turns on it
 const FRAMED_CELLS: usize = 4;
 
@@ -1995,7 +1999,8 @@ const FRAMED_CELLS: usize = 4;
 /// lengths, for the window to be read off them ([`NurbsBoxes::framed_read`]).
 /// A window at a knot that others stand at, or a hair from, touches cells
 /// much smaller than those its control points are of, however small it is.
-/// Their box would not narrow with it, so no search would clear it.
+/// Their box would not narrow with it, and a search would cut on to its
+/// floor. Either box holds the wall, as for [`FRAMED_CELLS`].
 const FRAMED_REACH: f64 = 4.0;
 
 /// How many of the spans `within` of `k` are cells: those not empty.

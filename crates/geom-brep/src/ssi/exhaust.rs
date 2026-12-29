@@ -1427,18 +1427,21 @@ pub(crate) fn account_pair(
 
 /// The pair lane's exclusion rule, over the one shared [`sweep`]: a cell
 /// is solution-free when the two walls stand apart over it, read in the
-/// walls' own frames ([`PairBoxes::apart`]).
+/// walls' own frames ([`PairBoxes::apart`]), and on the world's axes too
+/// ([`PairBoxes::apart_in_the_world`]) at a floor that refuses.
 fn sweep_pair(
     pair: &PairBoxes<'_, f64>,
     floor: SweepFloor<PairCell>,
     duty: SweepDuty<'_, PairCell>,
 ) -> Result<(SweepTally, Vec<[f64; 4]>), SsiError> {
+    let (last, seeds) = (floor.width(), matches!(duty, SweepDuty::Seed));
     sweep(floor, duty, |cell| {
-        pair.apart(cell.b).ok_or(SsiError::UnsupportedCertificate {
+        let apart = pair.apart(cell.b).ok_or(SsiError::UnsupportedCertificate {
             what: "the NURBS control-net enclosure refused over a cell — \
                        a weight so small that the rational's own denominator \
                        underflows to zero",
-        })
+        })?;
+        Ok(apart || !seeds && cell.width() <= last && pair.apart_in_the_world(cell.b))
     })
 }
 
