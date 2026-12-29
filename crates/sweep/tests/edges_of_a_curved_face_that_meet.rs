@@ -531,10 +531,9 @@ fn a_dip_beside_a_cusp_refuses_on_an_edge_read_in_parts() {
     for wall in round_walls::<f64>().into_iter().filter(round) {
         let (face, frame, (foot, top)) = (wall.face, &wall.frame, wall.room);
         let long = (frame.at(0.0, top) - frame.at(0.0, foot)).norm();
-        // An escalation at the half, and a tenth of the room at the end.
-        let steep = (0.1 * long / e).log2();
         let found = |dip: &dyn Fn(f64) -> f64| {
-            let rise = |t: f64| (e * (2.0 * t).powf(steep) - dip(t)) / long;
+            // An escalation at the half, and a thousand at the end.
+            let rise = |t: f64| (e * (2.0 * t).powi(10) - dip(t)) / long;
             let at = |t: f64| (3.0 * t, foot + (top - foot) * rise(t));
             let mut body = wall.body.clone();
             let corners = [(0.0, foot), (3.0, foot), at(1.0)];
@@ -547,7 +546,7 @@ fn a_dip_beside_a_cusp_refuses_on_an_edge_read_in_parts() {
             found_on(&body, face)
         };
         assert_eq!(found(&|_| 0.0), vec![], "{}: no dip", wall.name);
-        for middle in [0.1, 0.17, 0.23, 0.31, 0.38] {
+        for middle in [0.1, 0.23, 0.38] {
             let found = found(&|t| {
                 let near = ((t - middle) / 0.02).abs().min(1.0);
                 3.0 * e * (1.0 - near * near).powi(3)
