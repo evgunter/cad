@@ -6995,7 +6995,8 @@ mod gap_rows {
 
     /// Material over and under the line, and none to the left and right of
     /// it: a face that leaves it to either side is in a gap, and one that
-    /// faces the material is in none. Red where one direction alone is asked.
+    /// faces the material is in none. Red where one direction alone is asked, or
+    /// one wedge alone.
     #[test]
     fn material_before_a_face_is_no_gap() {
         let parted = wedges(&[OVER, UNDER]);
@@ -7003,6 +7004,8 @@ mod gap_rows {
             assert!(gap(&slab((x, 0.0)), &parted), "x {x}");
             assert!(!gap(&slab((0.0, x)), &parted), "y {x}");
         }
+        // The one way is free of both, and the other goes into one of them.
+        assert!(!gap(&slab((0.0, -1.0)), &wedges(&[OVER, RIGHT])));
         // One wedge alone, before the face or behind it.
         for one in [OVER, UNDER] {
             assert!(!gap(&slab((0.0, 1.0)), &wedges(&[one])));

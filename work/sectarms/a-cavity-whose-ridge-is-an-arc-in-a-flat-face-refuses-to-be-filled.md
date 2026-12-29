@@ -16,8 +16,8 @@ order, at ε 1e-9, 1.37e-12 and 1e-6. The same where the tool turns by 90° or b
 the ridge is a ring round that cylinder's wall (section (3, −1), (4, 0), (3, 1)).
 
 A ridge that is a straight edge is filled again
-(`crates/topo/src/boolean/join.rs`, `lies_in_a_gap`), a ruling of a cylinder's
-wall among them. The ring refuses earlier, where the tool's arc is met with the
+(`crates/topo/src/boolean/join.rs`, `lies_in_a_gap`), between round walls as
+well. The ring refuses earlier, where the tool's arc is met with the
 slit's on the same circle, and no section loop is reached. Not traced further.
 
 Pinned by `a_cavity_with_a_ridge_in_a_face_is_filled_again::a_ring_ridge_in_a_flat_face_refuses_by_name`,
