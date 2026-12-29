@@ -157,7 +157,8 @@ impl<T: Decide> DescribedContact<T> {
             Ok(None) if aligned => seam(Bend::UnderDetermined),
             Err(_) => seam(Bend::UnderDetermined),
             Ok(Some(margin)) => {
-                let outside = (self.side == NormalSide::Along) == support.sense.same_sense();
+                let outside = (self.side == NormalSide::Along)
+                    == (support.sense.same_sense() != mutant("end"));
                 WedgeVerdict::End {
                     end: if outside {
                         WedgeEnd::Slit
@@ -256,18 +257,36 @@ impl<T: Decide> Toward<T> {
                 let (off, _) = crate::curvature_arm::arms_along(support, carrier, span)?;
                 Self {
                     bend: cone.slope().cos() / off.length(),
-                    within: Some(off),
+                    within: (!mutant("cone-cap")).then_some(off),
                 }
             }
             (Surface::Torus { frame, ring }, NormalSide::Along) => {
                 let (major, minor) = (ring.major_radius(), ring.minor_radius());
                 let hole = major - minor;
                 let axis = (frame.origin(), frame.axis());
-                let off = crate::contact::parallel_radii_along(axis, carrier, span)
-                    .map_or(hole, |(least, _)| least.max(hole));
+                let off = crate::contact::parallel_radii_along(axis, carrier, span).map_or(
+                    hole,
+                    |(least, _)| {
+                        if mutant("ring-hole") {
+                            least
+                        } else {
+                            least.max(hole)
+                        }
+                    },
+                );
                 Self {
-                    bend: ((major - off) / (off * minor)).max(T::zero()),
-                    within: Some(crate::curvature_arm::round_a_ring(ring, off)),
+                    bend: if mutant("ring-floor") {
+                        (major - off) / (off * minor)
+                    } else {
+                        ((major - off) / (off * minor)).max(T::zero())
+                    },
+                    within: if mutant("ring-cap") {
+                        None
+                    } else if mutant("ring-cap-long") {
+                        Some(Lever::curvature_radius(off))
+                    } else {
+                        Some(crate::curvature_arm::round_a_ring(ring, off))
+                    },
                 }
             }
             _ => Self {
@@ -276,6 +295,11 @@ impl<T: Decide> Toward<T> {
             },
         })
     }
+}
+
+/// A planted fault, by name.
+pub(crate) fn mutant(name: &str) -> bool {
+    std::env::var("REVN").is_ok_and(|m| m == name)
 }
 
 #[cfg(test)]

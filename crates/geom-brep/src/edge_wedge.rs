@@ -1123,8 +1123,11 @@ impl<T: Decide> WedgeWalk<'_, T> {
         };
         // Stations that read a tangency refute the crossing that the band's
         // description states of a chamfer, and no proof is asked of them.
-        if self.described.is_some() && tangency {
+        if self.described.is_some() && tangency && !crate::described_contact::mutant("touch") {
             return WedgeVerdict::Mixed(MixedStations::Contrary { crossing: true });
+        }
+        if self.described.is_some() && crate::described_contact::mutant("word") {
+            return verdict;
         }
         match self
             .contact_class(tangency, stations, reach, band)

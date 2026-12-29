@@ -126,7 +126,7 @@ impl Body {
     }
 
     /// The body turned by `turn`, grown `scale` times, then moved.
-    fn placed(self, scale: f64, turn: &[Vec3<f64>; 3], to: Vec3<f64>) -> Self {
+    pub(crate) fn placed(self, scale: f64, turn: &[Vec3<f64>; 3], to: Vec3<f64>) -> Self {
         let v = |v: Vec3<f64>| turn[0] * v.x + turn[1] * v.y + turn[2] * v.z;
         let p = |p: Point3<f64>| Point3::origin() + v(p - Point3::origin()) * scale + to;
         let k = scale;
@@ -373,7 +373,7 @@ impl Case {
     }
 
     /// The case in another place.
-    fn placed(self, scale: f64, turn: &[Vec3<f64>; 3], to: Vec3<f64>) -> Self {
+    pub(crate) fn placed(self, scale: f64, turn: &[Vec3<f64>; 3], to: Vec3<f64>) -> Self {
         let near = self.near - Point3::origin();
         let near = turn[0] * near.x + turn[1] * near.y + turn[2] * near.z;
         Self {
@@ -538,7 +538,7 @@ fn the_parts_fit_and_the_bound_covers_the_oracle() {
 /// A crossing of two bodies, one of them a cone or a ring, about a length
 /// of 1: a body, and a smaller one that goes through its surface at up to
 /// 45 degrees from the normal.
-fn any_case(rng: &mut Rng, wild: bool) -> Case {
+pub(crate) fn any_case(rng: &mut Rng, wild: bool) -> Case {
     loop {
         let about = |rng: &mut Rng| {
             let (s, c) = rng.range(0.0, 2.0 * PI).sin_cos();
@@ -617,7 +617,7 @@ fn any_case(rng: &mut Rng, wild: bool) -> Case {
 }
 
 /// A frame turned any way.
-fn any_turn(rng: &mut Rng) -> [Vec3<f64>; 3] {
+pub(crate) fn any_turn(rng: &mut Rng) -> [Vec3<f64>; 3] {
     let a = Vec3::new(
         rng.range(-1.0, 1.0),
         rng.range(-1.0, 1.0),
