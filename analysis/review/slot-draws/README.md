@@ -14,4 +14,7 @@ volume, both validators and points about the bands. `NEW=1` leaves out a strip's
 width and `NEW=2` what it takes past its edge's end. `CAD_TOLERANCE_EPS` sets the
 tolerance.
 
+`cargo run ends` sweeps the overlap of the two round ends of a curved slot, from
+-1e-3 to 3e-2.
+
 `cargo run feet` and `cargo run ladder` are those of `../boss-foot-draws`.

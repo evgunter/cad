@@ -75,6 +75,7 @@ pub fn zz_slots() {
         let Ok(Some(body)) = made else { add!("fixture".into()); continue }; let body: AtRestBody<f64> = body;
         let p3 = |x: f64, y: f64, z: f64| foot + u * x + v * y + nn * z; let mut want = vec![];
         for i in 0..n { if run[i] { let j = (i + 1) % n; let (a, b) = (p3(o[i].0, o[i].1, 0.), p3(o[j].0, o[j].1, 0.)); let e = edges_where(&body, |p| (p - a).norm() < 1e-7 || (p - b).norm() < 1e-7); if e.len() != 1 { add!("fixture".into()); continue 'case } want.push(e[0]) } }
+        if std::env::var("DUMP").is_ok() { println!("size {size:?} fits {lim:?} turned {turned}\noutline {o:?}\nblock {blk:?}\nrun {run:?}"); }
         let (v0, w0) = volume::<f64>(&body); let rs = ["foot", "foot", "mouth", "mouth", "top", "floor"][role];
         for verb in VERBS {
             let go = |f: u8| { ZZ.store(f, Relaxed); std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| verb.apply::<f64>(&body, &want, size))) };
@@ -83,7 +84,7 @@ pub fn zz_slots() {
             let k = |x: bool| if x { "built" } else { "refused" }; add!(format!("{place:6} main {:7} here {:7}{}", k(old.is_ok()), k(new.is_ok()), if used { "  (new reading used)" } else { "" }));
             if old.is_ok() && new.is_err() { println!("LOST {tag} {}", new.as_ref().err().unwrap()) }
             let word = |e: &sweep::blend::BlendError| format!("{e:?}").split(|c: char| !c.is_alphanumeric()).next().unwrap().to_string();
-            if let Err(e) = &new { if place == "clear" { add!(format!("   clear, refuses {} [{rs} {kind}]", word(e))); if say { println!("over {tag} {e}") } } if used && place != "clear" { add!(format!("   used and refused by {}", word(e))) } }
+            if let Err(e) = &new { if place == "clear" { add!(format!("   clear, refuses {} [{rs} {kind}]", word(e))); if say { println!("over {tag} {e}") } } if used && word(e) == "NotFinished" { println!("LATE {tag} | {e} | main: {}", old.as_ref().err().map(|e| e.to_string()).unwrap_or_default()); } if used && place != "clear" { add!(format!("   used and refused by {}", word(e))) } }
             let Ok(out) = new else { continue };
             if place == "MEETS" || place == "closes" { println!("BUILT WHERE IT {place} {tag} main {}", k(old.is_ok())); add!(format!("** built where it {place}")); }
             if let Err(e) = validate_geometric(&out.body, tol()) { println!("INVALID {tag} main {} {e:?}", k(old.is_ok())); add!("** invalid".into()) }
