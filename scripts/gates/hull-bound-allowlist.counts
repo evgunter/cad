@@ -15,14 +15,17 @@
 #     out; a positive sign.
 #   the edge on its plane: the greatest magnitude of its height over the
 #     least weight, bounded from above; a zero.
-#   which way the faces leave: how far a chart goes from the edge, the root of
-#     its normal's least squared length over the edge's greatest speed and the
-#     square of the greatest weight, and the cosine, the least signed coefficient
+#   a chart that comes to a point at an end: the length of its normal's
+#     coefficient there over the edge's least speed and the least product of the
+#     two rows' weights, bounded from above; a zero.
+#   which way the faces leave: how far a chart's next row lies from the edge, the
+#     root of its normal's least squared length over the edge's greatest speed and
+#     the greatest product of the two rows' weights, and the cosine, the least signed coefficient
 #     over the root of the greatest squared lengths; each bounded from below, and
 #     a positive sign. Over several pieces, the least of theirs.
 #   two outward normals' product: the least coefficient over the greatest
 #     norms, bounded from below; a positive sign.
-crates/geom-brep/src/contact.rs 7
+crates/geom-brep/src/contact.rs 8
 # reach.rs: a `Levered` its caller made with `first_hull_bound`, at the
 # lever; the bound is the caller's, registered there.
 crates/geom-brep/src/reach.rs 1

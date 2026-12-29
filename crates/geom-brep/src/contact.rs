@@ -785,8 +785,9 @@ struct Directions<T> {
 /// A face's normal along a row ([`Directions`]).
 #[derive(Clone, Debug)]
 enum Along<T> {
-    /// A spline chart's, the tangent `× D` over the square of the chart's
-    /// weight on its row: it vanishes where the chart does not leave the
+    /// A spline chart's, the tangent `×` the numerator of `D`, and what that is
+    /// over for the tangent `×` the way from the row to the next one
+    /// ([`PosedRow::weights`]): it vanishes where the chart does not leave the
     /// row.
     Chart(BVec<T>, Bern<T>),
     /// A plane's unit normal, component by component.
@@ -3457,7 +3458,10 @@ struct PosedRow<T: Real> {
     /// numerator over the row's weight squared. How the row itself runs is
     /// not kept, since it is never read as the edge's (module docs).
     leaves: Vec<BVec<T>>,
-    /// The row's weight over each of its knot spans.
+    /// The row's weight times the next one's, over each of its knot spans.
+    /// `leaves` over it is the way from the row to the next one, a distance:
+    /// over the row's weight squared it would be that times the quotient of the
+    /// two weights, which no point of the wall need show.
     weights: Vec<Bern<T>>,
 }
 
@@ -3553,12 +3557,17 @@ impl<T: Decide> PosedRow<T> {
                 Some(bvec_minus(&bvec_times(a1, w0)?, &bvec_times(a0, w1)?))
             })
             .collect::<Option<_>>()?;
+        let weights = on
+            .iter()
+            .zip(&next)
+            .map(|((_, w0), (_, w1))| w0.times(w1))
+            .collect::<Option<_>>()?;
         Some(Ok(Self {
             row,
             run,
             breaks,
             leaves,
-            weights: on.into_iter().map(|(_, w)| w).collect(),
+            weights,
         }))
     }
 
@@ -4633,8 +4642,8 @@ pub(crate) enum Leaving {
 /// every point, and nothing is argued from one point to another.
 ///
 /// **It is a sign, and no size.** `N₊·N₋` scales with how fast each chart
-/// leaves the edge, so each `N` is first decided off zero, as the distance that
-/// its chart goes from the edge ([`ContactRead::RowLeaves`]), and the cosine
+/// leaves the edge, so each `N` is first decided off zero, as the distance from
+/// the edge to its chart's next row ([`ContactRead::RowLeaves`]), and the cosine
 /// then over the two lengths and levered at `arm` ([`ContactRead::RowSide`]).
 /// Both are read on every piece, one that decides nothing halved. No bound is
 /// off zero on a piece that holds a place where an `N` vanishes, so a wall that
@@ -4647,9 +4656,12 @@ pub(crate) enum Leaving {
 /// **At an end of the edge an `N` may vanish**, as at a pole or an apex, where a
 /// chart comes to a point. There it is `x` or `x²` times a form that does not
 /// ([`Sides::first`]), and that form is read in its place: it has `N`'s
-/// direction everywhere but at the vertex. What it leaves out takes the chart
-/// from the edge by less than the band. An end where an `N` vanishes to a higher
-/// order is undecided.
+/// direction everywhere but at the vertex, up to the coefficient that is taken for
+/// zero there. That one moves the chart's next row by less than the band, and so
+/// can turn it over where it lies within the band of the edge. **So a turn that
+/// the form shows is one only where `N` shows it too**, on both sides of it
+/// farther from the edge than the band, and is undecided where `N` does not. An
+/// end where an `N` vanishes to a higher order is undecided.
 ///
 /// `None` where neither face is a spline chart whose row the edge is
 /// ([`row_pieces`]). An analytic face's normal vanishes nowhere along an edge
@@ -4673,15 +4685,27 @@ pub(crate) fn sides_along<T: Decide>(
     let cover = row_pieces(faces, carrier, span, band)?;
     Some(cover.and_then(|cover| {
         let last = cover.iter().map(|p| p.origin).max();
-        let first = cover
-            .iter()
-            .map(|p| Sides::first(p, [p.origin == 0, Some(p.origin) == last], band))
-            .collect::<Result<Vec<_>, _>>()?;
-        decide_side(first, arm, band)
+        let read = |divided: bool| {
+            let at = |p: &Piece<T>| {
+                [p.origin == 0, Some(p.origin) == last].map(|at_end| divided && at_end)
+            };
+            let first = cover
+                .iter()
+                .map(|p| Sides::first(p, at(p), band))
+                .collect::<Result<Vec<_>, _>>()?;
+            decide_side(first, arm, band)
+        };
+        let divided = geom_core::k_stats::sealed(|| read(true));
+        if matches!(divided.look(), Ok(Leaving::Turns { .. })) {
+            let _to_be_shown = divided.dropped_under("F84");
+            read(false)
+        } else {
+            divided.splice()
+        }
     }))
 }
 
-/// How far a chart goes from the edge at least, and the cosine's bounds from
+/// How far a chart's next row lies from the edge at least, and the cosine's bounds from
 /// below, as it is and negated ([`Sides::bounds`]).
 type SideBounds<T> = (T, [T; 2]);
 
@@ -4695,8 +4719,8 @@ struct Sides<T> {
     held: bool,
     /// `|C′|²`.
     run: Bern<T>,
-    /// Each face's normal about the edge and its weight there, no weight for a
-    /// plane's, which is a unit vector.
+    /// Each face's normal about the edge and what it is over ([`Along::Chart`]),
+    /// nothing for a plane's, which is a unit vector.
     normals: [(BVec<T>, Option<Bern<T>>); 2],
 }
 
@@ -4708,9 +4732,9 @@ impl<T: Decide> Sides<T> {
     ///
     /// **What a division leaves out is the coefficient at the end**, and it is
     /// taken for zero where the most that it takes the chart from the edge,
-    /// anywhere on the piece, is less than the band: over the least weight and
+    /// anywhere on the piece, is less than the band: over the least weights and
     /// the least speed. That holds its distance at the end itself, and also where
-    /// the edge runs slower or the weight is less than there. Over the greatest
+    /// the edge runs slower or a weight is less than there. Over the greatest
     /// of them it would be less than the distance, and a chart that leaves the
     /// edge the wrong way beside the end could be taken to vanish there.
     ///
@@ -4752,10 +4776,10 @@ impl<T: Decide> Sides<T> {
                     });
                     let far = (Vec3::new(there[0], there[1], there[2]).norm_squared() / slowest)
                         .sqrt()
-                        / weight.hull().0.powi(2);
+                        / weight.hull().0;
                     let vanishes = crate::dihedral::decide_magnitude(
                         ContactRead::RowLeaves,
-                        Margin::of(far),
+                        Margin::of(far).hull_bound(),
                         band,
                     )
                     .map_err(Escalation::erased)?;
@@ -4801,7 +4825,7 @@ impl<T: Decide> Sides<T> {
         ]
     }
 
-    /// The least that a chart goes from the edge over the piece, and the
+    /// The least that a chart's next row lies from the edge over the piece, and the
     /// cosine's bounds from below, as it is and negated. `None` past the degree
     /// a product is exact at.
     fn bounds(&self) -> Option<SideBounds<T>> {
@@ -4814,7 +4838,7 @@ impl<T: Decide> Sides<T> {
             let (least, greatest) = bvec_dot(normal, normal)?.hull();
             most = most * greatest;
             if let Some(weight) = weight {
-                let far = (least.max(T::zero()) / along).sqrt() / weight.hull().1.powi(2);
+                let far = (least.max(T::zero()) / along).sqrt() / weight.hull().1;
                 leaves = Some(leaves.map_or(far, |l| l.min(far)));
             }
         }

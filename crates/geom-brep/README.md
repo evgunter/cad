@@ -952,12 +952,17 @@ reader.
   not, and then the two
   compared (`contact::sides_along`), and an edge where they turn refuses
   (`MixedStations::Fold`). At an end where a chart comes to a point, the
-  order that its normal vanishes to is divided out. *Not yet*: some edges end
-  unread, and check 4 lets those stand, folded or not. They are the ones whose
-  chart is past the reader's degree along the edge (14 where the edge is a
-  line, 7 where it is a spline), those beside a curved analytic face, and
-  those whose folds are too narrow or too many for the reader's work
-  (`work/scalar/a-body-stands-whose-edge-check-4-ran-out-of-work-on.md`).
+  order that its normal vanishes to is divided out, and a turn that shows then
+  is one only where the normal itself shows it, past the band. *Not yet*: some
+  edges end unread, and check 4 lets those stand, folded or not. Today they are
+  an edge whose chart is past the reader's degree along it (14 where the edge is
+  a line, 7 where it is a spline), one beside a curved analytic face or a face
+  whose row it is not, one with a place that the reader cannot match between the
+  faces' charts, one whose folds are too narrow or too many for the reader's work
+  (`work/scalar/a-body-stands-whose-edge-check-4-ran-out-of-work-on.md`), and one
+  whose wall comes to within the band of it other than at an end, or at an end to
+  an order past the second or not cleanly
+  (`work/sectarms/an-honest-flush-edge-ends-unread-where-its-wall-all-but-touches-zero.md`).
 - **A crease changes sign at a vertex, and only where the faces lie
   flat.** The sine of the dihedral is also zero where they fold back on
   each other, and it changes sign without a tangency where one face has

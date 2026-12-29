@@ -42,7 +42,7 @@ fn a_piece_the_edge_may_not_hold_shows_no_turn() {
 
 /// The one piece of a chart that leaves an edge along x by `(1, y, 0)`, `y`
 /// linear from `at_start` to 1, the edge's speed linear from `speed` to 1 and
-/// the chart's weight from `weight` to 1.
+/// each of its two rows' weights from `weight` to 1.
 fn beside_a_plane(speed: f64, weight: f64, at_start: f64) -> Result<Sides<f64>, Indeterminate> {
     let zero = || Bern::constant(0.0);
     let run = Bern(vec![speed, 1.0]);
@@ -65,7 +65,7 @@ fn beside_a_plane(speed: f64, weight: f64, at_start: f64) -> Result<Sides<f64>, 
         tangent: [run, zero(), zero()],
         normals: [
             Along::Plane([0.0, 0.0, 1.0]),
-            Along::Chart([flat(), flat(), normal], weight),
+            Along::Chart([flat(), flat(), normal], square),
         ],
     }));
     Sides::first(&piece, [true, true], band())
@@ -88,4 +88,24 @@ fn an_end_is_zero_by_its_distance_there() {
     }
     let still = beside_a_plane(0.0, 1.0, -0.25);
     assert!(still.is_err(), "it has a normal there");
+}
+
+/// **How far a chart lies from the edge is bounded from below**: over a piece
+/// where the edge's speed and the weights both grow, the bound is no more than the
+/// distance where they are greatest.
+#[test]
+fn the_distance_from_the_edge_is_bounded_from_below() {
+    let mut read = piece(0, true, true);
+    read.run = Bern(vec![1.0, 4.0]);
+    let zero = || Bern::constant(0.0);
+    // At the far end `4 / (√4 · 4)`; at the start 4.
+    let chart = || {
+        (
+            [zero(), zero(), Bern::constant(4.0)],
+            Some(Bern(vec![1.0, 4.0])),
+        )
+    };
+    read.normals = [chart(), chart()];
+    let (leaves, _) = read.bounds().unwrap();
+    assert!(0.0 < leaves && leaves <= 0.5, "{leaves}");
 }
