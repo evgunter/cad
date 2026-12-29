@@ -87,7 +87,15 @@ The refused face has the same outline on both sides, on edges that the PR does n
 join in the pockets at two walls. What differs is the order of the keys. PR 12180
 changes none of these.
 
-**The cure is this row's**, and needs its first bullet for a vertex–edge record
-alone: the edge takes a chord point at the vertex, at the vertex's own position to
-the bit, since a foot on the carrier is a rounding off it. The two sides of the slit
-then fall on one another, which the lane reads from incidence.
+## Done of this row (PR 12237): a corner on a straight edge
+
+`crates/mesh/src/rests.rs` lays each vertex that a vertex–edge record rests on a
+straight edge on that edge's chords, at the vertex's own position to the bit. The
+two sides of the slit then fall on one another, and the lane reads them from
+incidence. All of the scenes above mesh, in every order. Of 24 slits read in 12
+poses, 9 mesh on main and 24 with it.
+
+**Left:** the two edges of an edge–edge record chorded alike (the spline slits
+above), and a vertex that rests on a curved edge. There the chord takes a point at
+the corner's foot where the lens reads it (`crate::lens`), a rounding off the corner,
+and on a rim a point moves the run's division.
