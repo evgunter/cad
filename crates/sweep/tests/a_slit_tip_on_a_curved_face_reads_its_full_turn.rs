@@ -865,7 +865,10 @@ fn stands(what: &str, body: &AtRestBody<f64>, want: f64, (faces, round): (usize,
 /// (`[topo.seams]`, *Not yet*): the union then refuses.
 #[test]
 fn a_bore_with_a_closed_slit_stands_in_two_faces_on_a_cylinder_and_a_cone() {
-    let slits: [(&str, &[(f64, f64)], f64, (usize, usize)); 4] = [
+    /// Its name, the slits along the keel, the length of the keel that they
+    /// leave open ([`by_level`]), and the faces of the body and of its bore.
+    type Slits = (&'static str, &'static [(f64, f64)], f64, (usize, usize));
+    let slits: [Slits; 4] = [
         ("open at the top", &[(2.0, 5.0)], 2.0, (12, 1)),
         ("closed", &[(2.0, 3.0)], 1.0, (14, 2)),
         ("two closed", &[(1.0, 1.5), (2.5, 3.0)], 1.0, (19, 2)),
