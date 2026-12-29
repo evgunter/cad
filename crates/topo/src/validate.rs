@@ -10290,7 +10290,10 @@ pub(crate) fn tier3_local_checks_marked<
                     geom_brep::WedgeVerdict::InBand(stop)
                         if stop.rung() == geom_brep::WedgeRung::Span && !spline_beside =>
                     {
-                        (ContactMark::Unmarked, Some(dihedral_finding(edge_key, stop)))
+                        (
+                            ContactMark::Unmarked,
+                            Some(dihedral_finding(edge_key, stop)),
+                        )
                     }
                     _ => wedge_reading(verdict, edge_key, wrap, conventional),
                 }
