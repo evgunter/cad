@@ -2018,11 +2018,11 @@ mod tests {
         assert_eq!(unsettled.into_rung::<()>(), Rung::Unsettled("unsettled"));
     }
 
-    /// **An agreeing ladder answers past a rung that every member leaves
-    /// undecided, and past no other** ([`super::climb_agreeing`]): beside one
-    /// reading on the line, a second in band throughout, one in band at some
-    /// members and past it at others, one kept on no margin, and one that is
-    /// no number.
+    /// **Over a box an agreeing ladder answers past a rung that every member
+    /// leaves undecided, and past no other, and at a point past any**
+    /// ([`super::climb_agreeing`]): beside one reading on the line, a second in
+    /// band throughout, one in band at some members and past it at others, one
+    /// kept on no margin, and one that is no number.
     #[test]
     fn an_agreeing_ladder_answers_past_a_rung_in_band_throughout() {
         use super::climb_agreeing;

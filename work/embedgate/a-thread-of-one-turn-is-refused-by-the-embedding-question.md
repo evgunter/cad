@@ -10,7 +10,6 @@ cost: M
 refs: [the-self-crossing-check-reads-a-screw-wall-turn-by-turn, the-at-rest-gate-certifies-embedding]
 ---
 
-
 **Blocks the landing of the at-rest gate**
 (`the-at-rest-gate-certifies-embedding`): with it on, a threaded rod, a tap
 and a spring are refused.
@@ -83,6 +82,8 @@ by a boolean keeps "they do not meet" and not "they meet".
 **What other open work changes.** PR 12036 (in the build above) and PR 12046 do
 not: the cells here read no shared curve's graph, and few decisions. PR 12037
 reads a wall's side of a plane, which no refused pair here asks.
+
+- 2026-12-29 (LOFTMATCH) — the demo tour holds such a body now: the right-hand spring of `springs` (`demos/tour/src/springs.rs`), four turns of square wire swept along a screw. It was not asked the embedding question. With the gate on, that stop is refused until this is answered, by the table above.
 
 ## Answered (2026-12-28)
 

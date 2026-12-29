@@ -2,10 +2,11 @@
 id: a-flat-centred-on-the-seam-between-a-bracket-slots-arms-refuses
 kind: issue
 title: A flat centred exactly on a ball's seam, between the arms of a bracket-shaped slot, refuses
-status: open
+status: dispatched
 opened: 2026-12-26
 priority: P1
 cost: M
+branch: borders/ring-through-a-wall
 ---
 
 

@@ -43,9 +43,8 @@ GATE_SELFTEST_ARGS=()
 GATE_MATCHER_FAILED=${TMPDIR:-/tmp}/gate-matcher-failed.$$
 # A citation of a `work/` row, `work/<program>/<id>` with or without
 # `.md`: the one spelling, read by `pin-cites-an-open-row.sh` and
-# `work-bound-says-what-it-is.sh` (awk) and, through `engine-leaves.sh`,
-# by `engine_leaves.py` (Python), so all three take the same text for a
-# citation. An ERE both dialects read alike.
+# `work-bound-says-what-it-is.sh` (awk), so both take the same text for a
+# citation.
 GATE_ROW_CITATION_ERE='work/[a-z0-9-]+/[A-Za-z0-9_.-]*[A-Za-z0-9]'
 # `gate_base_file`'s copy of a file at the base, named and removed
 # the same way.
@@ -347,8 +346,8 @@ gate_base_renames() {
   awk '$1 ~ /^R/ { print $2, $3 }' <<<"$raw"
 }
 
-# gate_ratchet NOW OUT FLAG COUNTS_AT ARG... — writes to OUT the RAISED and
-# CITED lines of `census_ratchet.py`, which states the rule (FLAG is its own,
+# gate_ratchet NOW OUT FLAG COUNTS_AT ARG... — writes to OUT the RAISED
+# lines of `census_ratchet.py`, which states the rule (FLAG is its own,
 # or empty), for NOW's counts. `COUNTS_AT REF TO ARG...` is the caller's
 # reading of one commit: it writes REF's counts to TO.counts and the renames
 # since it to TO.renames. The base is read alone first, and the merged main
