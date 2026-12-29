@@ -4726,3 +4726,6 @@ pub fn own_failure<T: topo::AtRestPolicy + geom_core::Decide>(
         _ => None,
     }
 }
+
+/// Faces opened flat, as [`Node::shell`] takes them.
+pub use topo::test_support::flat;

@@ -2,10 +2,12 @@
 id: two-leaning-faces-on-tall-blocks-are-two-carriers-to-the-assembly
 kind: issue
 title: Two blocks whose touching sides lie within ε as far as they run are recorded as touching when half a metre tall and not when twenty
-status: open
+status: dispatched
+branch: honeone/leaning-faces
 opened: 2026-12-25
 priority: P1
 cost: M
+refs: [two-readings-of-one-carrier-stand-side-by-side-at-the-glue-and-the-class, lever-a-declared-pair-by-its-contact-patch-not-both-whole-faces]
 ---
 
 Found by the plan for PR 10991, on `main` and with that PR alike.
@@ -44,3 +46,12 @@ a lean of 0.3 ε, splitting the assembly across refuses already
 `boolean::carrier_pair` reads whether two faces are on one carrier over one ball
 round both faces (`pair_extent`, `glue_extent`). At 20 tall that ball reaches 10,
 over which a lean of 0.9 ε in 0.5 is 18 ε, so the faces are two planes to it.
+
+## Moved from CENSUSREAD, 2026-12-29
+
+The cause is in `crates/topo/src/carrier_pair.rs`, and not in the census. It is
+the first call that `two-readings-of-one-carrier-stand-side-by-side-at-the-glue-and-the-class`
+says has to be fixed, and the lever of HONE's
+`lever-a-declared-pair-by-its-contact-patch-not-both-whole-faces`: one ball round
+both whole faces. New here is a body that the census then names no touch of.
+Nothing of it was begun.
