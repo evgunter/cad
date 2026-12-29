@@ -1016,8 +1016,8 @@ does not carry its facts over
 Nor is a solid placed outside another (C2).
 
 **Everything is decided at the one band, and nothing that tier 3 decided
-is decided again.** An edge's class, a tied vertex, a pole: the question
-reads them from the verdict.
+is decided again.** An edge's class, a tied vertex, two faces tied at
+one, a pole: the question reads them from the verdict.
 
 **Faces that share nothing** are more than K·ε apart.
 
@@ -1130,6 +1130,22 @@ it.
   face's corner, and where two faces' corners overlap in one plane. Tier
   3 decided that they part. The question reads how deep they could still
   cross. If tier 3 has no such fact, it refuses.
+- **Two faces whose corners overlap in one plane** stand on one side of
+  each other over the sector they share, or cross there. Tier 3 reads
+  which, as the sign of one quadratic form, their relative curvature. A
+  crease that both share and that closes at the vertex is where the form
+  is zero, and its class gives the side beside it. Tier 3 refuses only
+  what it reads as wrong: a form of two signs, one that reads zero along an
+  edge that is no such crease, over that edge's length, and one that reads
+  zero inside a sector no such crease bounds. A reading that does not
+  answer keeps no side, and tier 3 says so. Two corners between the same
+  two edges that share no sector have none to keep: the tangency is the
+  proof's.
+  The question proves a side of its own and holds it to the one kept;
+  another is a contradiction. *Not yet*: a corner of a spline face, and one
+  with an edge far shorter than the others, which keep no fact
+  (`work/embedcorner/two-faces-tangent-at-a-vertex-one-a-spline-keep-no-tier-3-fact.md`,
+  `work/embedcorner/an-open-rim-beside-a-far-shorter-edge-at-its-corner-keeps-no-side.md`).
 - **The proof's**: a cell happens to be tangent to a separator that the
   proof chose, as where two edges of a face meet in a straight line. The
   body is fine either way. So the proof reads the cell another way, in

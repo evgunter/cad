@@ -23,6 +23,17 @@ whether each is red there.
   cells, where two are pinned `ArcTangent`.
   `tang/a-seam-near-a-node-on-a-rim-refuses-by-sweep-order` describes the
   pinned refusals, not this red.
+  At `8de9f41200` (2026-12-23) it is red at the other two ε as well, each
+  on a cell of its own, and all three are the same at `42c3fb87ca`:
+  - 1e-6, "both caps, 1 zeros off, B ∪ A": a kernel fault,
+    `carrier_endpoint_start` escalated at the margin
+    `1.0000000000612324e-6`.
+  - 1e-12, "both caps, B's past the station, 1 zeros off": the answers
+    alternate between built and `Escalated` with the operands' order.
+
+  PR 9688 (`7f6357936d`) last changed the pin, and the default ε is red at
+  `f80a820d87`. The 22 merges between are where to look: none was run, nor
+  `7f6357936d` itself.
 - `review_4831_probes::p10_the_sliver_family`: at `h = 1e-4`, A ∪ B is
   answered where `Refuses(Escalated)` is pinned.
 - `pinch_faces_tessellate::a_face_through_two_vertices_on_one_point_tessellates`:

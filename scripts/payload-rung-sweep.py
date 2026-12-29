@@ -340,6 +340,9 @@ DISPOSITIONS: dict[str, tuple[str, str]] = {
     "TieRefused": ("argued", "non-carriage with its falsifier, beside the declaration "
                    "in crates/topo/src/tied_vertex.rs; the carry is "
                    "work/bind/payload-rungs-behind-struct-payloads.md"),
+    "TiedFacesRefused": ("argued", "non-carriage with its falsifier, beside the declaration "
+                         "in crates/topo/src/tied_faces.rs; the carry is "
+                         "work/bind/payload-rungs-behind-struct-payloads.md"),
     "WedgeCheck": ("argued", "non-carriage with its falsifier, beside the declaration "
                    "in crates/topo/src/validate.rs; the carry is "
                    "work/bind/payload-rungs-behind-struct-payloads.md"),

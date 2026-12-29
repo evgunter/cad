@@ -129,11 +129,17 @@ fn bicylinder(flip: bool) -> Body<f64> {
     body
 }
 
+/// How many pairs of the inside-out bicylinder's four walls cross at its
+/// nodes, and at how many nodes.
+const CROSSED: (usize, usize) = (8, 2);
+
 /// **The bicylinder passes the at-rest gate**, V2 E4 F4, its volume
 /// the closed form `16r³/3`. Minted the other way round it is the same
 /// complex inside out, which the gate refuses at each of its four lunes:
 /// each one's loops, read through the rotational lane, say the material
-/// is on the side its bit does not.
+/// is on the side its bit does not. Read so, each lune's corner at a node
+/// is the rest of the plane about it, so the corners overlap there, and
+/// tier 3 reads the walls as crossing over them too.
 #[test]
 fn the_bicylinder_built_by_hand_is_a_finished_body() {
     let tol = Tol::witness();
@@ -148,12 +154,48 @@ fn the_bicylinder_built_by_hand_is_a_finished_body() {
     );
     let c = crate::readback::euler_counts(&done);
     assert_eq!((c.v, c.e, c.f), (2, 4, 4));
+    // Two lunes beside each other at a node are tangent there and share no
+    // sector, only the arc between them: four pairs, each with no side to
+    // keep. Two across it are on one wall, and no pair.
+    let of = done.geometric();
+    for (v, _) in done.vertices() {
+        let read = of.facts().tied_faces(v);
+        assert_eq!(read.len(), 4, "{v:?}: {read:?}");
+        for pair in read {
+            assert_eq!(
+                pair.side().err(),
+                Some(crate::NoSide::NoSharedSector),
+                "{v:?}: {pair:?}"
+            );
+        }
+    }
     let errs = crate::finish(crate::Built::of(bicylinder(false)), tol).expect_err("inside out");
+    let crossed: Vec<_> = errs
+        .iter()
+        .filter_map(|e| match e {
+            crate::ValidationError::TiedFacesUnparted {
+                vertex,
+                faces,
+                cause: crate::TiedFacesRefused::Cross,
+            } => Some((*vertex, *faces)),
+            _ => None,
+        })
+        .collect();
+    let at: std::collections::BTreeSet<_> = crossed.iter().map(|(v, _)| *v).collect();
+    assert_eq!(
+        (crossed.len(), at.len()),
+        CROSSED,
+        "inside out, the pairs that cross and the nodes they cross at: {crossed:?}"
+    );
     let inverted: std::collections::BTreeSet<_> = errs
         .iter()
-        .map(|e| match e {
-            crate::ValidationError::CurvedSenseInverted { face } => Ok(*face),
-            other => Err(format!("{other:?}")),
+        .filter_map(|e| match e {
+            crate::ValidationError::CurvedSenseInverted { face } => Some(Ok(*face)),
+            crate::ValidationError::TiedFacesUnparted {
+                cause: crate::TiedFacesRefused::Cross,
+                ..
+            } => None,
+            other => Some(Err(format!("{other:?}"))),
         })
         .collect::<Result<_, _>>()
         .unwrap_or_else(|e| panic!("inside out, every refusal names a lune: {e}"));

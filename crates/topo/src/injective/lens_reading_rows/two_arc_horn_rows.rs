@@ -240,9 +240,7 @@ fn two_arc_horn(
                     edges: edges.map(key),
                     ends: [End::Start; 2],
                     ray: v3(along.0, along.1, 0.0),
-                    parting,
                     parting_dir: parting,
-                    arm: Some(geom_core::test_support::fixture_lever(at(1.0))),
                 },
             )]
         }

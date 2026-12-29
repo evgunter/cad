@@ -3063,3 +3063,427 @@ fn a_rod_in_a_bore_as_extruded_builds_and_its_union_passes_tier_3_prime() {
         );
     }
 }
+
+/// Each solid of `body` is embedded, asked with tier 3's facts on it.
+fn each_solid_is_embedded(what: &str, body: &topo::AtRestBody<f64>) {
+    use topo::clearance::{Budgets, DEFAULT_MAX_CELL_DEPTH, Embedding, embedded};
+    let band = geom_core::Band::linear(Tol::witness()).unwrap();
+    let of = body.geometric();
+    for (solid, _) in body.solids() {
+        let faces = body.faces_of_solid(solid).unwrap();
+        let budgets = Budgets {
+            max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+            max_cell_pairs: 1 << 16,
+        };
+        let verdict = embedded(&of, faces, band, budgets).verdict;
+        assert!(
+            matches!(verdict, Embedding::Embedded),
+            "{what}, {solid:?}: {verdict:?}"
+        );
+    }
+}
+
+/// A tee: a rod through and one ending `off` its axis plane, their axes
+/// meeting at `deg`, united in either operand order.
+fn tee(deg: f64, off: f64, capped_first: bool) -> topo::AtRestBody<f64> {
+    let tol = Tol::witness();
+    let capped = spin(&rod(off, 2.0), Vec3::new(1.0, 0.0, 0.0), -deg.to_radians());
+    let (a, b) = (
+        finished("A", rod(-2.0, 2.0), tol),
+        finished("B", capped, tol),
+    );
+    let (x, y) = if capped_first { (&b, &a) } else { (&a, &b) };
+    let Ok(BooleanResult::Body(out)) = topo::union(x, y, tol) else {
+        panic!("{deg}, {off:e}, {capped_first}: the tee's union builds");
+    };
+    out.body
+}
+
+/// **A tee's union holds at its nodes**: two unit rods whose axes meet, one
+/// ending at the other's axis plane or `0.3` of the band's zero off it, at a
+/// right angle and at `60°`, in either operand order. Their walls share both
+/// bisector-plane arcs at each node, one's corner the quarter turn between
+/// them and the other's the three quarters left, so they leave the node along
+/// no common direction but the arcs'. Red if the pair is refused for a side
+/// tier 3 had none of to keep.
+#[test]
+fn a_tees_union_holds_at_its_nodes() {
+    let zero = geom_core::Band::linear(Tol::witness()).unwrap().zero();
+    for deg in [90.0_f64, 60.0, 120.0] {
+        for off in [0.0, 0.3 * zero] {
+            for capped_first in [false, true] {
+                let what = format!("{deg}, {off:e} off, capped first {capped_first}");
+                each_solid_is_embedded(&what, &tee(deg, off, capped_first));
+            }
+        }
+    }
+}
+
+/// A unit rod about `z` over `z ∈ [z0, z1]` whose wall is one face, its one
+/// seam at azimuth `phi`.
+fn one_wall_rod(z0: f64, z1: f64, phi: f64) -> Body<f64> {
+    use geom_core::Arc2;
+    use profile::{RawLoop, Segment};
+    use sweep::{ExtrudeSide, Extrusion, extrude};
+    let tol = Tol::witness();
+    let rim = RawLoop::new([(
+        geom_core::Point2::new(phi.cos(), phi.sin()),
+        Segment::Arc(Arc2 {
+            centre: geom_core::Point2::new(0.0, 0.0),
+            radius: 1.0,
+            sweep: 2.0 * PI,
+        }),
+    )]);
+    let plane = profile::SketchPlane::xy_at(Point3::new(0.0, 0.0, z0));
+    let p = profile::Profile::new(plane, vec![rim])
+        .validate(tol)
+        .unwrap();
+    extrude(&p, Extrusion::straight(z1 - z0, ExtrudeSide::Along), tol)
+        .unwrap()
+        .body
+        .into_body()
+}
+
+/// **Two walls with a seam at their node hold**: a rod about `z` over
+/// `[−3, 3]` and one from its middle outwards, at a right angle and at `60°`,
+/// each wall one face, with either's seam through the node `x̂` or both,
+/// united and the branch less the rod, in either operand order of the union.
+/// A seam there cuts its wall's corner between the two shared arcs in pieces,
+/// and tier 3 reads each apart: in the union no two share a sector
+/// (`topo::NoSide::NoSharedSector`), and in the difference some do, on one
+/// side. Red if the question looks for one record of the whole corner, which
+/// no piece is.
+#[test]
+fn two_walls_with_a_seam_at_their_node_hold() {
+    let tol = Tol::witness();
+    for deg in [90.0_f64, 60.0] {
+        for (seams, [rod, branch]) in [
+            ("both seams", [0.0, 0.0]),
+            ("the rod's seam", [0.0, 0.3]),
+            ("the branch's seam", [0.3, 0.0]),
+        ] {
+            let a = finished("the rod", one_wall_rod(-3.0, 3.0, rod), tol);
+            let turned = spin(
+                &one_wall_rod(0.0, 3.0, branch),
+                Vec3::new(1.0, 0.0, 0.0),
+                -deg.to_radians(),
+            );
+            let b = finished("the branch", turned, tol);
+            for (op, r) in [
+                ("rod ∪ branch", topo::union(&a, &b, tol)),
+                ("branch ∪ rod", topo::union(&b, &a, tol)),
+                ("branch ∖ rod", topo::subtract(&b, &a, tol)),
+            ] {
+                let what = format!("{deg}°, {seams}, {op}");
+                let Ok(BooleanResult::Body(out)) = r else {
+                    panic!("{what}: builds: {r:?}");
+                };
+                let of = out.body.geometric();
+                let in_pieces = out.body.vertices().any(|(v, _)| {
+                    let mut pairs: Vec<_> = of
+                        .facts()
+                        .tied_faces(v)
+                        .iter()
+                        .map(|c| {
+                            let why = c.side().err();
+                            assert!(
+                                matches!(why, None | Some(topo::NoSide::NoSharedSector)),
+                                "{what}, {v:?}: {why:?}"
+                            );
+                            c.faces()
+                        })
+                        .collect();
+                    let read = pairs.len();
+                    pairs.iter_mut().for_each(|p| p.sort_unstable());
+                    pairs.sort_unstable();
+                    pairs.dedup();
+                    pairs.len() < read
+                });
+                // The rod's own seam leaves its wall outside the branch, so what
+                // the difference keeps of it is one corner.
+                let whole = (rod, branch, op) == (0.0, 0.3, "branch ∖ rod");
+                assert_eq!(
+                    in_pieces, !whole,
+                    "{what}: a node whose corners a seam cuts"
+                );
+                each_solid_is_embedded(&what, &out.body);
+            }
+        }
+    }
+}
+
+/// **A capped rod less an equal rod across its cap holds**: a rod of radius
+/// `0.5` about `z` over `[0, 1.5]`, and over `[−1.5, 0]`, less one about `y`,
+/// built by the public subtraction, as built and turned about a generic axis,
+/// the walls' seams at the nodes `(±0.5, 0, 0)` and off them. The two walls
+/// are tangent at a node and share one arc there, and the solid between them
+/// is `z² − y²` thick to second order over the sector they share. Red if
+/// tier 3 keeps no side of the two there, or the question does not read it:
+/// the pair then refuses `SecondOrder` at the node.
+#[test]
+fn a_capped_rod_less_an_equal_rod_across_its_cap_holds() {
+    let tol = Tol::witness();
+    for (what, z, seam) in [
+        ("above", 0.75, 0.0),
+        ("above, its seams off the nodes", 0.75, 0.4),
+        ("below", -0.75, 0.0),
+        ("below, its seams off the nodes", -0.75, 0.4),
+    ] {
+        let about_z = |h| spin(&cyl(0.5, h), Vec3::unit_z(), seam);
+        let up = geom_core::Affine3::translation(Vec3::new(0.0, 0.0, z));
+        let up = geom_core::test_support::rigid(&up, tol);
+        let rod = topo::transform_rigid(&about_z(0.75), &up).unwrap();
+        let across = spin(&about_z(1.5), Vec3::unit_x(), -PI / 2.0);
+        for turned in [false, true] {
+            let pose = |b: &Body<f64>| {
+                if turned {
+                    spin(b, Vec3::new(1.0, 2.0, 3.0), 0.7)
+                } else {
+                    b.clone()
+                }
+            };
+            let what = format!("{what}, turned {turned}");
+            let (a, b) = (
+                finished("the rod", pose(&rod), tol),
+                finished("the rod across", pose(&across), tol),
+            );
+            let Ok(BooleanResult::Body(out)) = topo::subtract(&a, &b, tol) else {
+                panic!("{what}: the cut builds");
+            };
+            let sides = out
+                .body
+                .vertices()
+                .flat_map(|(v, _)| out.body.geometric().facts().tied_faces(v).to_vec())
+                .filter(|c| c.side().is_ok())
+                .count();
+            assert!(sides >= 2, "{what}: a side at each node: {sides}");
+            each_solid_is_embedded(&what, &out.body);
+        }
+    }
+}
+
+/// **That two corners share no sector goes with the body**
+/// (`topo::NoSide::NoSharedSector`): the tee's walls, between the same two
+/// arcs at each node, on the body as built, mirrored, turned, and gathered
+/// beside its moved mirror image, read as tier 3 derives on each. Red if a graft, the gathering of two, a turn or a
+/// mirror drops them or leaves a key behind.
+#[test]
+fn a_tees_corners_apart_go_with_the_body() {
+    use topo::FinishedBody as _;
+    let tol = Tol::witness();
+    let tee = tee(90.0, 0.0, false);
+    let turn = geom_core::RigidMotion::rotation(geom_core::UnitVec3::exact_z(), 0.3)
+        .unwrap()
+        .translated(Vec3::new(10.0, 0.5, 0.2))
+        .unwrap();
+    let mirror = topo::Reflection::across(Point3::new(5.0, 0.0, 0.0), Vec3::unit_x(), tol).unwrap();
+    let mirrored = tee.mirrored(&mirror, tol).expect("the mirror image");
+    let turned = tee
+        .moved_by(&topo::Isometry::Proper(turn), tol)
+        .expect("the turned tee");
+    let mut both = topo::Assembled::<f64>::new();
+    both.graft_finished(&tee, None, tol).expect("the tee");
+    both.graft_finished(&mirrored, Some(turn), tol)
+        .expect("its mirror image, moved");
+    let both = topo::finish_assembled(both, tol)
+        .expect("the two finish")
+        .body;
+    for (what, body, tees) in [
+        ("as built", &tee, 1),
+        ("mirrored", &mirrored, 1),
+        ("turned", &turned, 1),
+        ("gathered", &both, 2),
+    ] {
+        let (of, derived) = (body.geometric(), topo::geometric(body, tol).unwrap());
+        let mut apart = 0;
+        for (v, _) in body.vertices() {
+            let sorted = |facts: &topo::Tier3Facts<f64>| {
+                let mut at: Vec<_> = facts
+                    .tied_faces(v)
+                    .iter()
+                    .map(|c| {
+                        let why = c.side().err();
+                        assert_eq!(why, Some(topo::NoSide::NoSharedSector), "{what}, {v:?}");
+                        let [x, y] = [0, 1].map(|i| {
+                            let mut edges = c.edges()[i];
+                            edges.sort_unstable();
+                            (c.faces()[i], edges)
+                        });
+                        if x < y { [x, y] } else { [y, x] }
+                    })
+                    .collect();
+                at.sort_unstable();
+                at
+            };
+            let kept = sorted(of.facts());
+            assert_eq!(kept, sorted(derived.facts()), "{what}, {v:?}");
+            apart += kept.iter().filter(|[x, y]| x.1 == y.1).count();
+        }
+        assert_eq!(apart, 2 * tees, "{what}: a pair at each node");
+    }
+}
+
+/// **A cut micrometres off a node keeps no side there, and tier 3 refuses
+/// nothing for it.** Two unit rods at right angles, `A` capped at the
+/// meeting point, with `B`'s seam or `A`'s turned `d` off a node. In some of
+/// the results two walls are tangent at a corner where one edge is about `d`
+/// long and the open rim runs 2 m. The rim is decided over its own length
+/// and not over the least edge, so tier 3 keeps no side of the two
+/// (`topo::NoSide::SideUndecided`), and no operation is refused as an invalid
+/// result: each builds.
+/// That speaks of a finish that does not ask the embedding question: one
+/// that does refuses the bodies it finds no side for
+/// (`work/embedcorner/an-open-rim-beside-a-far-shorter-edge-at-its-corner-keeps-no-side.md`). Red if the
+/// rim is read over the least edge alone, which would refuse the body, or
+/// over its own alone.
+#[test]
+fn a_cut_micrometres_off_a_node_keeps_no_side_and_refuses_nothing() {
+    let tol = Tol::witness();
+    let root = geom_core::Band::linear(tol).unwrap().escalate().sqrt();
+    let across = |b: &Body<f64>| spin(b, Vec3::new(1.0, 0.0, 0.0), -PI / 2.0);
+    let d = 0.3 * root;
+    for (what, a, b) in [
+        (
+            "the partner's seam",
+            rod(0.0, 2.0),
+            across(&rod_at(-2.0, 2.0, d)),
+        ),
+        (
+            "the rim's vertex beyond B's cap",
+            rod_at(0.0, 2.0, -d),
+            across(&rod(0.0, 2.0)),
+        ),
+    ] {
+        let (a, b) = (finished("A", a, tol), finished("B", b, tol));
+        let mut unread = Vec::new();
+        for (op, r) in [
+            ("A ∪ B", topo::union(&a, &b, tol)),
+            ("B ∪ A", topo::union(&b, &a, tol)),
+            ("A ∩ B", topo::intersect(&a, &b, tol)),
+            ("B ∩ A", topo::intersect(&b, &a, tol)),
+            ("A ∖ B", topo::subtract(&a, &b, tol)),
+            ("B ∖ A", topo::subtract(&b, &a, tol)),
+        ] {
+            let out = match &r {
+                Ok(BooleanResult::Body(out)) => &out.body,
+                other => panic!("{what}, {d:e} off, {op}: {other:?}"),
+            };
+            let of = out.geometric();
+            let mut count = 0;
+            for (v, _) in out.vertices() {
+                let chord = |e| {
+                    let (s, t) = out.edge_vertices(e).unwrap();
+                    let at = |v| topo::readback::vertex_point(out, v).unwrap();
+                    (at(s) - at(t)).norm()
+                };
+                for c in of.facts().tied_faces(v) {
+                    if c.side().err() != Some(topo::NoSide::SideUndecided) {
+                        continue;
+                    }
+                    let [x, y] = c.edges();
+                    let own = |of: [topo::EdgeKey; 2], other: [topo::EdgeKey; 2]| {
+                        of.into_iter().filter(move |e| !other.contains(e))
+                    };
+                    // Measured off the body's vertices, by no reading of
+                    // tier 3's.
+                    let least = x.into_iter().chain(y).map(chord).fold(f64::MAX, f64::min);
+                    let open: Vec<f64> = own(x, y).chain(own(y, x)).map(chord).collect();
+                    assert!(
+                        (0.5 * d..2.0 * d).contains(&least) && open.iter().any(|l| *l > 1.0),
+                        "{what}, {d:e} off, {op}: the least edge {least:e}, the open {open:?}"
+                    );
+                    count += 1;
+                }
+            }
+            unread.push((op, count));
+        }
+        assert!(
+            unread.iter().any(|(_, count)| *count > 0),
+            "{what}, {d:e} off: a corner whose side is not read: {unread:?}"
+        );
+    }
+}
+
+/// **A plane beside the walls' crossing is refused where they never part
+/// along the edge it cuts, and builds farther off.** A block about a node of
+/// two unit walls, less one of them as a bore, kept on one side of a plane
+/// through the node, joined to the other as a rod. The plane holds the
+/// tangent direction `off` from the curve the walls cross in, so along the
+/// edge it leaves the gap opens as `off·s²`, and the edge, about `21·off`
+/// long, ends within ε. Tier 3 refuses the two walls there (`Narrow`),
+/// though main built the body before it read them
+/// (`work/embedcorner/a-valid-body-whose-edge-ends-within-the-touch-ball-of-a-tangent-corner-is-refused.md`).
+/// The gap at the edge's end goes as `off³`, so `off` goes as the cube root
+/// of ε. What else the pose brings near goes otherwise, so at another ε the
+/// union may stop at a reading in band before any body is read; it never
+/// builds. Red if a crease at the other rim is let stand for the open one, or
+/// the farther plane is refused.
+#[test]
+fn a_plane_beside_the_walls_crossing_is_refused_where_they_never_part() {
+    use sweep::test_support::brick;
+    let tol = Tol::witness();
+    let scale = (tol.eps() / 1e-9).cbrt();
+    let across = Vec3::new(1.0, 0.0, 0.0);
+    let block = brick::<f64>((0.8, 1.2), (-0.14, 0.16), (-0.15, 0.17), tol);
+    let bore = finished("the bore", rod(-2.0, 2.0), tol);
+    let rod = finished("the rod", spin(&rod(-2.0, 2.0), across, -PI / 2.0), tol);
+    let bored = match topo::subtract(&finished("the block", block, tol), &bore, tol) {
+        Ok(BooleanResult::Body(out)) => out.body,
+        other => panic!("the bored block builds: {other:?}"),
+    };
+    let (tau, side) = (0.1_f64, 1.0);
+    for (off, refused) in [(-6e-5 * scale, true), (-2e-3 * scale, false)] {
+        let a = 3.0 * PI / 4.0 + off;
+        let normal = Vec3::new(tau.sin(), -a.sin() * tau.cos(), a.cos() * tau.cos()) * side;
+        let up = Vec3::new(0.0, 0.0, 1.0);
+        let half = brick::<f64>((-3.0, 3.0), (-3.0, 3.0), (0.0, 3.0), tol);
+        let half = spin(&half, up.cross(normal).normalize(), up.dot(normal).acos());
+        let to_node = geom_core::Affine3::from_parts(geom_core::Mat3::identity(), across);
+        let to_node = geom_core::test_support::rigid(&to_node, tol);
+        let half = topo::transform_rigid(&half, &to_node).unwrap();
+        let kept = match topo::intersect(&bored, &finished("a half space", half, tol), tol) {
+            Ok(BooleanResult::Body(out)) => out.body,
+            other => panic!("{off:e}: the trimmed block builds: {other:?}"),
+        };
+        for (op, r) in [
+            ("block ∪ rod", topo::union(&kept, &rod, tol)),
+            ("rod ∪ block", topo::union(&rod, &kept, tol)),
+        ] {
+            let by_name = r.as_ref().is_err_and(|e| {
+                let said = format!("{e:?}");
+                let narrow = said.contains("TiedFacesUnparted") && said.contains("cause: Narrow");
+                let in_band = matches!(e, topo::BooleanError::Escalated { .. });
+                narrow || (in_band && tol.eps() != 1e-9)
+            });
+            assert_eq!(by_name, refused, "{off:e} off, {op}: {r:?}");
+            assert_eq!(r.is_err(), refused, "{off:e} off, {op}: {r:?}");
+        }
+    }
+}
+
+/// **Two unit walls a hundredth of a radian apart are read at their nodes as
+/// any are**: the lens they bound is four pieces of wall, and at each node
+/// the four pairs beside each other are tangent and share no sector. Every
+/// pair is parted. Red if walls so near are read as one, or a corner between
+/// arcs so near square to the axes is not decided.
+#[test]
+fn two_walls_a_hundredth_apart_are_read_at_their_nodes() {
+    let tol = Tol::witness();
+    let h = 260.0;
+    let b = spin(&cyl(1.0, h), Vec3::new(1.0, 0.0, 0.0), 0.01);
+    let (a, b) = (finished("A", cyl(1.0, h), tol), finished("B", b, tol));
+    let out = match topo::intersect(&a, &b, tol) {
+        Ok(BooleanResult::Body(out)) => out.body,
+        other => panic!("the lens builds: {other:?}"),
+    };
+    let of = out.geometric();
+    for (v, _) in out.vertices() {
+        let read = of.facts().tied_faces(v);
+        assert_eq!(read.len(), 4, "{v:?}: {read:?}");
+        for pair in read {
+            let why = pair.side().err();
+            assert_eq!(why, Some(topo::NoSide::NoSharedSector), "{v:?}: {pair:?}");
+        }
+    }
+    each_solid_is_embedded("0.01 apart", &out);
+}

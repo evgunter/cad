@@ -261,11 +261,13 @@ pub(crate) mod source_walk;
 #[cfg(test)]
 mod surface_stratum_rows;
 pub(crate) mod tangent_line;
+pub(crate) mod tied_faces;
 pub(crate) mod tied_vertex;
 #[cfg(test)]
 mod tongue_rows;
 pub(crate) mod touch_at_rest;
 pub use loop_crossing::SelfMeetingUnread;
+pub use tied_faces::{TiedFacesRead, TiedFacesRefused};
 pub use tied_vertex::{IntoCornerRefused, TieGap, TieRefused};
 
 #[cfg(any(test, feature = "test-support"))]
@@ -1972,7 +1974,8 @@ pub use loop_joints::{
 };
 mod rest_facts;
 pub use rest_facts::{
-    EdgeClass, EdgeTurn, Geometric, HeldResidual, IntoCorner, TiedVertex, Tier3Facts,
+    EdgeClass, EdgeTurn, Geometric, HeldResidual, IntoCorner, KeptSide, NoSide, SectorRim,
+    TiedFaces, TiedVertex, Tier3Facts,
 };
 mod crease_run;
 mod wedge_reach;

@@ -2442,6 +2442,21 @@ pub enum ValidationError {
         /// Why the second order did not decide them.
         cause: crate::TieRefused,
     },
+    /// **Tier 3, two faces tangent at a vertex, read and found wrong**
+    /// (`docs/DESIGN.md` `[topology.tiers]`): the two share a tangent plane
+    /// at `vertex` and their corners overlap in it, and over the sector
+    /// they share the second stands on both sides of the first, or within
+    /// the band of it with nothing to say which side it is on
+    /// ([`crate::tied_faces`]). A pair whose reading does not answer is not
+    /// refused here.
+    TiedFacesUnparted {
+        /// The vertex the two share.
+        vertex: VertexKey,
+        /// The two faces.
+        faces: [FaceKey; 2],
+        /// What was read.
+        cause: crate::TiedFacesRefused,
+    },
     /// **Tier 3, an edge into a face's corner, read and found wrong or
     /// undecided** (`docs/DESIGN.md` `[topology.tiers]`; Ev's ruling, PR
     /// 9070): `edge` leaves `vertex` tangent to `face`, inside the face's
@@ -3644,6 +3659,33 @@ macro_rules! narrow_move {
         "so the two edges stand clearly apart along the shorter of them, or clearly leave \
          the vertex in different directions"
     };
+}
+
+/// The move of two faces that stand within the band of each other at a
+/// vertex ([`crate::TiedFacesRefused::Narrow`]).
+macro_rules! tied_faces_move {
+    () => {
+        "so the two faces either clearly meet at an angle at the vertex or clearly curve \
+         apart there"
+    };
+}
+
+impl crate::TiedFacesRefused {
+    /// **The ending of a tied pair of faces' refusal**: two faces that pass
+    /// through each other are a defect, as every boundary that crosses
+    /// itself is; two within the zero of each other end in their move and
+    /// stand unbuilt (row 2), as two edges so near do
+    /// ([`crate::TieGap::Zero`]).
+    pub(crate) fn end(self) -> geom_brep::recourse::End<'static> {
+        use geom_brep::recourse::End;
+        match self {
+            Self::Cross => End::Defect,
+            Self::Narrow => End::Text(
+                geom_core::move_recourse!(tied_faces_move!()).into(),
+                Ok(Refusal::Limit),
+            ),
+        }
+    }
 }
 
 /// At a tied vertex, the two sides' second-order parting: passes where
@@ -6543,6 +6585,20 @@ impl ValidationError {
                     tail(&cause.end().render(door))
                 ),
             },
+            Self::TiedFacesUnparted { cause, .. } => match cause {
+                crate::TiedFacesRefused::Cross => write!(
+                    f,
+                    "two faces that touch at a vertex pass through each other there{}",
+                    tail(&cause.end().render(door))
+                ),
+                crate::TiedFacesRefused::Narrow => write!(
+                    f,
+                    "two faces that touch at a vertex stay within the tolerance of each other \
+                     beside it, so what lies between them is too thin to build: they may touch \
+                     along a line from the vertex, which would need an edge there{}",
+                    tail(&cause.end().render(door))
+                ),
+            },
             Self::EdgeIntoCornerUnparted { cause, .. } => match cause {
                 crate::IntoCornerRefused::Cross(_) => write!(
                     f,
@@ -7051,6 +7107,7 @@ impl ValidationError {
             // (`JoinUndecided::at_rest_refusal`).
             Self::JoinUndecidedAtRest { undecided } => undecided.at_rest_refusal(),
             Self::TiedVertexUnread { cause, .. } => cause.refusal(),
+            Self::TiedFacesUnparted { cause, .. } => cause.end().standing(rest),
             Self::EdgeIntoCornerUnparted { cause, .. } => cause.refusal(),
             Self::FaceThroughEdgeWedgeUndecided { why, .. }
             | Self::BoundaryCrossesItselfUndecided { why, .. } => why.at_rest().1,
@@ -11061,7 +11118,9 @@ pub(crate) fn tier3_local_checks_marked<
     // it reads and what it does not): every two sides leaving a vertex
     // along one ray are decided apart one order down and kept, or
     // refused. Before the corner arm, which reads the order of two tied
-    // sides at one vertex from the ties kept here (`ray_pair`).
+    // sides at one vertex from the ties kept here (`ray_pair`). It reads
+    // the tied faces of each vertex too (`crate::tied_faces`), from the
+    // edge classes and closings check 4 has kept above.
     // ------------------------------------------------------------------
     crate::tied_vertex::tied_vertex_errors(body, band, facts, handed, &mut errors);
     // An edge into a face's corner (`crate::tied_vertex::into_corner_errors`):
