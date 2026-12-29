@@ -1376,7 +1376,11 @@ impl<T: Decide> Stretch<'_, T> {
     /// its curve, which says nothing of a direction by itself. It does where
     /// the curve has the fit's own form over the fit's last span: its degree
     /// `p` and its weights `W`, which lie within a ratio `ρ` of each other.
-    /// That form is what is assumed here. The two then differ by `D / W`, `D`
+    /// That form is assumed, and not proved. Where it fails, two edges of one
+    /// curve can read as a corner: the vertex stays, on a body that is right
+    /// but for an edge drawn in two
+    /// (work/sectarms/a-merged-rim-edge-no-longer-says-which-plane-cut-it).
+    /// The two then differ by `D / W`, `D`
     /// a polynomial of degree `p` no larger than `ε max W`, and Markov's
     /// inequality bounds `D′` by `2p²ε max W / Δt` and `W′` by
     /// `p² max W / Δt` over a span `Δt` wide. So the derivative at its end is
