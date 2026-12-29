@@ -3222,6 +3222,100 @@ mod tests {
         }
     }
 
+    /// **An edge whose outward normals agree at one end and oppose at the other
+    /// parts by its crease**, told the same way all along it: the rim that a
+    /// plane leaned at 45 degrees cuts a post to, whose normals pass square to
+    /// each other between. Red if the walk asks one question of the whole edge
+    /// and not of each piece.
+    #[test]
+    fn an_edge_whose_normals_go_from_agreeing_to_opposing_parts_by_its_crease() {
+        use crate::FaceSense;
+        let (up, origin) = (Vec3::new(1.0, 0.0, 1.0).normalize(), Point3::origin());
+        let along = Vec3::new(1.0, 0.0, -1.0).normalize();
+        let size = geom_core::Size::fixture;
+        let rim =
+            geom::Curve3::ellipse(origin, up, size(2.0_f64.sqrt()), size(1.0), along).unwrap();
+        let cut = Surface::Plane {
+            frame: geom::Frame::new(origin, up, along),
+        };
+        let post = Surface::Cylinder {
+            frame: geom::Frame::new(origin, Vec3::unit_z(), Vec3::unit_x()),
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
+        };
+        let runs = Runs(1.0);
+        let reach = crate::ReachBounds::exact(fixture_lever(1.0)).with_run(&runs);
+        let turn = |post_sense| {
+            WedgeWalk::along_edge(
+                face(&cut, FaceSense::ALONG),
+                face(&post, post_sense),
+                &rim,
+                0.0,
+                core::f64::consts::PI,
+            )
+            .parts(reach, band())
+        };
+        let (solid, bored) = (turn(FaceSense::ALONG), turn(FaceSense::AGAINST));
+        assert!(
+            matches!(
+                (solid, bored),
+                (Some(super::Parts::Over(Some(a))), Some(super::Parts::Over(Some(b)))) if a != b
+            ),
+            "{solid:?} {bored:?}"
+        );
+    }
+
+    /// **A fold is not read where a face has no run, nor beside a spline
+    /// wall**: with no run there is nothing for the faces to part over, and
+    /// nothing bounds how a spline wall's bend drifts between the stations, so
+    /// one that is a parabola everywhere and one whose blade thins to nothing
+    /// between two of them (`z = (u − u₀)²·y²`) answer alike, and
+    /// neither passes. The tubes' normals still agree with no run.
+    #[test]
+    fn a_fold_with_no_run_or_beside_a_spline_wall_is_not_read() {
+        use crate::FaceSense;
+        let axis = line(0.0, 1.0);
+        let parts = |a: &Surface<f64>, b: &Surface<f64>, sense, run: f64| {
+            let runs = Runs(run);
+            let reach = crate::ReachBounds::exact(fixture_lever(1.0)).with_run(&runs);
+            WedgeWalk::along_edge(face(a, FaceSense::ALONG), face(b, sense), &axis, 0.0, 1.0)
+                .parts(reach, band())
+        };
+        let (outer, inner) = (tube(2.0, 0.0), tube(0.5, 0.0));
+        let folded = FaceSense::AGAINST;
+        assert!(parts(&outer, &inner, folded, 0.5).is_some());
+        assert_eq!(parts(&outer, &inner, folded, 0.0), None);
+        assert_eq!(
+            parts(&outer, &inner, FaceSense::ALONG, 0.0),
+            Some(super::Parts::RunOn)
+        );
+        // `z = (u − 7/16)²·y²` over the unit chart, no station of the edge at
+        // 7/16: a quadratic in each parameter, so these control points are it.
+        let knots = || {
+            geom_core::spline::KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap()
+        };
+        let u0: f64 = 7.0 / 16.0;
+        let depth = [u0 * u0, u0 * (u0 - 1.0), (1.0 - u0) * (1.0 - u0)];
+        let points = [-1.0, 0.0, 1.0]
+            .into_iter()
+            .zip(depth)
+            .flat_map(|(x, z)| {
+                [(0.0, 0.0), (0.5, 0.0), (1.0, z)].map(|(y, z)| Point3::new(x, y, z))
+            })
+            .collect();
+        let thinning = Surface::Nurbs(std::sync::Arc::new(
+            geom::NurbsSurface::new(knots(), knots(), points, vec![1.0; 9]).unwrap(),
+        ));
+        let (floor, axis) = (plane(Vec3::unit_z()), line(-1.0, 1.0));
+        for wall in [parabola(0.5), thinning] {
+            let runs = Runs(0.5);
+            let reach = crate::ReachBounds::exact(fixture_lever(1.0)).with_run(&runs);
+            let (below, above) = (face(&floor, folded), face(&wall, FaceSense::ALONG));
+            let walk = WedgeWalk::along_edge(below, above, &axis, 0.0, 2.0)
+                .on_rows(None, Some(floor_row()));
+            assert_eq!(walk.parts(reach, band()), None);
+        }
+    }
+
     /// **The stations and the reading of the whole edge turn at one sine**,
     /// the one that parts a plane and a tube of radius 1 mm by the band's
     /// escalation before the tube bends back, `√(2·κ·E)`, and at a run too
