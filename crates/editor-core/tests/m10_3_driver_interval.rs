@@ -1013,7 +1013,7 @@ fn evidence_two_param_plate_whole_certifying_half_width() {
 /// re-derivation, 0.0596 while the extrude fitted its planes to the
 /// corners, and 0.022 before the circle stored its authored carrier).
 #[test]
-fn the_two_parameter_drive_certifies_the_plate_whole_and_accounts_for_all_of_it() {
+fn tmp_plate_probe() {
     let doc = two_param_plate(uniform(0.16), uniform(0.16));
     let analyzed = analyzed_box(&doc, &AnalysisPolicy::default());
     for h in [0.16, 0.12, 0.05] {
