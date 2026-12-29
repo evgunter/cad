@@ -3586,3 +3586,5 @@ Since main asks an edge's rest at `f64` (PR 10220), bodies that finish on the ga
 2026-12-29 09:41Z **PR 12148 (a pair shown not to part skips the search): APPROVE-WITH-FIXES**, one review. No pair that parts is denied (96,000 random pairs; 450,890 real searches), and every verdict and receipt is the same. Nine points to the gate lane, mostly docs and rows. Merge 6's follow-up takes its place on the host.
 
 2026-12-29 09:50Z **PR 10438 is settled**: every slow row in topo and sweep is run at 1e-9; the five solids that 12123 brought back are the only losses, and nothing is embedded that shouldn't be. The ring mend passes topo's fast set and the crossing-face rows at 1e-9; two ε to go. **PR 12177** (seam rows that scale with ε) is read; three rows on small bodies join it, then it merges.
+
+2026-12-29 09:55Z **PR 12179 (a short piece of a very long ellipse) is frozen** at 761d00adf14, M, one review, into main: 305 of the 319 face pairs that a drum cut near its wall refused at the floor are embedded, no whole solid freed yet. Read; brief written. **Waiting for places, in order:** 12159, 12179, 12167.
