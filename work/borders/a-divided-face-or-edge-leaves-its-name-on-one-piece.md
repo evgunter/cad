@@ -69,17 +69,21 @@ silence, to the part in bold.
   in `3..3.2`, and **the rest of the prong**, which still keeps all four and has
   the old name. It takes the second prong for the top to say its `Keeps` at all.
 
-These three, with the shapes above, are red tests on the branch
-`borders/divided-names`, in
-`crates/editor-core/tests/a_divided_thing_leaves_its_name.rs`. The build brings
-them. *A face piece along a partly merged wall*, which was read too, is the
-third of the shapes that were run.
+**Built for edges** (`names/shared_lines.rs`): the seam, the set and the seam
+beside a member's edge are rows of
+`crates/editor-core/tests/a_divided_thing_leaves_its_name.rs`, and a refusal
+offers both parts. **Left**: the walls of a face piece and a split's `Keeps`.
+Their three tests are written, and red, at `56a6d9c71f5` in that file:
+`a_face_piece_told_by_two_walls`, `a_face_piece_along_a_partly_merged_wall` and
+`a_splits_piece_that_keeps_all_it_had`. *A face piece along a partly merged
+wall*, which was read too, is the third of the shapes that were run.
 
 **Read in the code and not run**, to be a red test first, or struck here:
 
 - *A holder that meets no divider* (`name_held_faces`). It has no wall whose
   ends could be stated, so the means does not reach it. Probe whether a
-  selection can.
+  selection can. A probe in that branch was reached by none of 407 naming
+  tests (2026-12-29). A curved wall in several faces is where it is likeliest.
 
 **For the build.**
 
