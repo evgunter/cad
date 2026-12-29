@@ -256,7 +256,8 @@ pub fn start(label: &str) -> Rng {
 
 /// The label mixed into a sweep's seed, so streams differ per sweep
 /// while one env var still pins them all.
-fn label_mix(label: &str) -> u64 {
+/// Throwaway.
+pub fn label_mix(label: &str) -> u64 {
     let mut h = 0xcbf2_9ce4_8422_2325u64;
     for b in label.as_bytes() {
         h ^= u64::from(*b);

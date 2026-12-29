@@ -852,6 +852,78 @@ fn a_cone_sections_form_stays_within_its_bound() {
     }
 }
 
+fn tmp_form_seed(seed: u64, off: &mut Vec<String>) {
+    let mut rows: Vec<(String, Surface<f64>, Curve3<f64>)> = Vec::new();
+    let needle = |far: f64, axis: Vec3<f64>, u_ref: Vec3<f64>, alpha: f64| {
+        Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(
+                Point3::new(0.3 + far, -0.7 - 0.6 * far, 0.2 + 0.5 * far),
+                axis,
+                u_ref,
+            ),
+            geom::ConeSlope::fixture_half_angle(alpha),
+        ))
+    };
+    let axis = Vec3::new(0.2, -0.4, 1.0).normalize();
+    let surface = needle(1e5, axis, axis.cross(Vec3::unit_x()).normalize(), 0.003);
+    rows.push((
+        "the verifier's needle".into(),
+        surface.clone(),
+        cone_section_circle(&surface, 0.003, 1.0, 1e-7),
+    ));
+    let mut s = fuzz::Rng::from_seed(
+        seed ^ fuzz::label_mix("pcurve_cache::circle_lane_rows::cone_coefficients"),
+    );
+    for i in 0..600 {
+        let alpha = match s.below(3) {
+            0 => s.log_uniform(1e-4, 0.05),
+            1 => s.range(1.52, core::f64::consts::FRAC_PI_2 - 1e-4),
+            _ => s.range(0.05, 1.5),
+        };
+        let far = if s.below(2) == 0 {
+            0.0
+        } else {
+            s.log_uniform(1.0, 1e5)
+        };
+        let axis =
+            Vec3::new(s.range(-1.0, 1.0), s.range(-1.0, 1.0), s.range(-1.0, 1.0)).normalize();
+        let u_ref = axis.cross(Vec3::new(0.3, 1.0, -0.2)).normalize();
+        let surface = needle(far, axis, u_ref, alpha);
+        let h = s.log_uniform(1e-4, 1e3) * if s.below(2) == 0 { 1.0 } else { -1.0 };
+        let tau = if s.below(2) == 0 {
+            0.0
+        } else {
+            s.log_uniform(1e-9, 1e-2)
+        };
+        if let Some(carrier) = section_circle(&surface, alpha, h, tau) {
+            rows.push((
+                format!("draw {i}: α {alpha:e}, far {far:e}, h {h:e}, τ {tau:e}"),
+                surface,
+                carrier,
+            ));
+        }
+    }
+    for (what, surface, carrier) in rows {
+        let (within, charge) = cone_form_within(&surface, &carrier);
+        if !within {
+            off.push(format!("{seed:#x} {what} {charge:e}"));
+        }
+    }
+}
+
+#[test]
+fn tmp_form_seeds() {
+    let mut off = Vec::new();
+    let mut seed = 0xa07f_68fa_97e0_aeea_u64;
+    for _ in 0..60 {
+        tmp_form_seed(seed, &mut off);
+        seed = seed
+            .wrapping_mul(0x5851_f42d_4c95_7f2d)
+            .wrapping_add(0x1405_7b7e_f767_814f);
+    }
+    panic!("{} off:\n{}", off.len(), off.join("\n"));
+}
+
 /// The verifier's needle (the row above): its `f64` projected envelope
 /// covers its 50-digit distance from the cone, `2.7234227197864185e-12`
 /// m, and so does its `Interval` envelope's upper end, the end the
