@@ -361,8 +361,9 @@ register lowers as each goes. (BOXFINISH reader-door lane)
   - The parity and the place have three answers, and each is a verdict of its own. A
     place asked inside an attempt that is given up leaves nothing
     (`a_place_is_told_apart_and_goes_with_the_attempt_that_asked_it`).
-  - At `carried_alike`'s two sides the fault cannot answer: a side passed over in band
-    has no image, and the next step panics on it. The fault at the gaps behind it does.
+  - At `carried_alike`'s two sides a fault that passes a side in band cannot answer: it
+    has no image, and the next step panics on it. One that reads it as a side with no
+    image does, and turns the row red.
   - *Left as it is*: `place` reads both turns of a wedge at once, so a wedge that one
     turn rules out leaves the other's reading open beside the answer, and a leaf is
     split for it. It was so before.
