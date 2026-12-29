@@ -3771,3 +3771,5 @@ Since main asks an edge's rest at `f64` (PR 10220), bodies that finish on the ga
 2026-12-29 13:46Z **PR 12086 passes all it was asked on main 7cb36224c6b**: topo fast at three ε, sweep fast at 1e-9, 206 of 214 slow rows (seven reds are main's, the eighth the curved union's own pin, now out). It repeats the core of that on main with PR 12100 and pushes about 15:30Z.
 
 2026-12-29 13:51Z **PR 12216 is merged** (ed1191c9511). **PR 12099's leftovers are clean**: 168 slow cone rows pass, and the last 488 of 2,640 coincident operations lose and gain nothing at 1e-9. It waits for the reread of its fixes alone.
+
+2026-12-29 13:54Z **The thin slot is no loss**: main refuses the same body at the same pair, out of pairs after 65,501 splits. Of the 24 red thin-wall rows, one is a right refusal (a loft whose walls cross), one the closed-wall seam that PR 10576 cures, and three more have bodies main refuses too, pairs still to be matched. The nine loft rows are next.
