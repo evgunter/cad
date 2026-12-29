@@ -11,7 +11,8 @@ floor, blended whole or along whole tangent chains. The size is a share, 0.3 to
 1.3, of the one that `room` in `src/zz_slots.rs` says fits. Each request runs with
 the PR's reading off (`main`) and on (`here`), and each body is held to its
 volume, both validators and points about the bands. `NEW=1` leaves out a strip's
-width and `NEW=2` what it takes past its edge's end. `CAD_TOLERANCE_EPS` sets the
+width and `NEW=2` what it takes past its edge's end. `MESH=1` meshes the newly built
+bodies at two chords and checks them; `DUMP=1` prints a scene's outline, block and size. `CAD_TOLERANCE_EPS` sets the
 tolerance.
 
 `cargo run ends` sweeps the overlap of the two round ends of a curved slot, from

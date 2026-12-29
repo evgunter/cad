@@ -9,6 +9,8 @@ A stage is a directory with a built `pncad.so`, made as
   (`step`), wedges that lean (`tilt`), and an apex or a face a little off the poles
   (`band`). Each runs in six operations, both orders, and with the hole and the
   wedge as the tools of one Subtract. The volumes are computed there, by slices.
+- `br.py`: 378 scenes for PR 12210: balls with off-centre round holes, straight, askew and
+  tapered, one or two, against a flat or two, each with the ball's seam at three places.
 - `cmpbw.py <out>`: volumes, the mesh, validity, names and ties, against the base.
 - `ord.py <scene>...`: whether the two orders of an operation give one set of names
   (`STAGE=<stage>`). `w0` is a ball whose two orders keep different seam pieces.
