@@ -3278,3 +3278,5 @@ Since main asks an edge's rest at `f64` (PR 10220), bodies that finish on the ga
 2026-12-29 00:42Z **PR 12081: one of its two reviews is in;** nothing of it goes to anyone until the other is. **PR 12093 is in review** (M, one reviewer), in the place that freed. PR 10175's demos red is main's bearing plate, on file and already named on the PR.
 
 2026-12-29 00:45Z **PR 12094 (tracker, merging):** crossing washers' two unions and two differences are refused at a 270° corner of a fitted crossing and an ellipse; P2, ours. A named loss for the landing until then.
+
+2026-12-29 00:49Z **PR 12028 merged** (6d3f38b277e, 00:48Z): two faces along a shared edge lie at most ε past each other in all. **PR 10475's fix read and accepted**, its row filled, undrafted; it merges on its hosted kernel at 1856b08d5e8a. **PR 12051's fix is with its reviewer** (3a367592b71; 256 splits for each two faces, 70% of the saving kept). **The leaning seam:** the 148 that still refuse are answered with a straight seam; the cone wall's volume is the cause, filed for QUAD at P2; main refuses them too.
