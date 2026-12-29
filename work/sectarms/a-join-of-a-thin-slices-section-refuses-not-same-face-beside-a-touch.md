@@ -19,7 +19,8 @@ from inside.
   as `ClassificationInvariant`.
 - The slice first: `CurvedPierceUnsupported`.
 
-21 operations of the random set in PR 12189's review end so.
+In the random set of PR 12189's review 51 operations end so: 21 at ε 1e-9, 9 at 1e-6
+and 21 at 1.37e-12.
 
 ## Known
 

@@ -4131,26 +4131,17 @@ pub(in crate::boolean) fn vertex_at<T: Decide>(
 #[derive(Debug)]
 pub(in crate::boolean) struct CrossedPairs<T: crate::props::AtRestPolicy> {
     declared: GluedPairs<T>,
-    #[allow(clippy::type_complexity)] // (site, [A's sectors, B's])
-    pairs: Vec<(VvContact, [Vec<sectors::BoolSector<T>>; 2])>,
+    pairs: Vec<[Vec<sectors::BoolSector<T>>; 2]>,
 }
 
 impl<T: crate::props::AtRestPolicy> CrossedPairs<T> {
-    /// **The two faces of a touch that does not decide a bound at `site`**,
-    /// A's first ([`sectors::abstaining_touch`]). `None` at a site that no
-    /// vertex pair was minted at: only its own touch can have left an end of
-    /// that pair without a partner.
-    pub(in crate::boolean) fn abstaining_at(
-        &self,
-        site: PairSite,
-        band: Band,
-    ) -> Option<[FaceKey; 2]> {
-        let PairSite::VertexVertex(site) = site else {
-            return None;
-        };
-        let (_, [a, b]) = self.pairs.iter().find(|(at, _)| *at == site)?;
+    /// **The two faces of each touch that does not decide a bound at a crossed
+    /// vertex pair**, A's first ([`sectors::abstaining_touches`]).
+    pub(in crate::boolean) fn abstaining(&self, band: Band) -> impl Iterator<Item = [FaceKey; 2]> {
         let touch = |fa, fb| self.declared.touch(Operand::A, fa, Operand::B, fb);
-        sectors::abstaining_touch(a, b, touch, band)
+        self.pairs
+            .iter()
+            .flat_map(move |[a, b]| sectors::abstaining_touches(a, b, touch, band))
     }
 }
 
@@ -4207,7 +4198,7 @@ pub struct BooleanReduction<T: crate::props::AtRestPolicy> {
     /// section, the touch being all of where they meet.
     pub(in crate::boolean) point_touches: Vec<(FaceKey, FaceKey)>,
     /// The crossed vertex pairs as they were read, which the join asks
-    /// where ends are left loose ([`CrossedPairs::abstaining_at`]).
+    /// where ends are left loose ([`CrossedPairs::abstaining`]).
     pub(in crate::boolean) crossed: CrossedPairs<T>,
     /// Every cross-operand face pair the declaration door verified ONE
     /// carrier on the operands at rest (rung 2), sorted and
@@ -10204,7 +10195,7 @@ pub(in crate::boolean) fn boolean_reduce_declared_strategy<
             .into_iter()
             .zip(crossing)
             .filter(|(_, crosses)| *crosses)
-            .map(|((c, a, b, ..), _)| (c, [a, b]))
+            .map(|((_, a, b, ..), _)| [a, b])
             .collect(),
     };
     Ok(BooleanReduction {

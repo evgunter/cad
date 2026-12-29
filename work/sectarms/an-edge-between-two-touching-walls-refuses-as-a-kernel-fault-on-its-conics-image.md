@@ -13,7 +13,9 @@ cost: H
 At ε 1e-9: a post of radius 1.0 m, `z` from −3 to 3, kept over the plane `z = 2y`,
 and a stub of radius 0.5 m, `z` from −3.8e-6 to 0, inside it and touching it along
 the ruling through the origin (`y` from the touch). Slopes 1 and −2, and seams at 0,
-0.7 and π/2, are alike. A stub 1 m tall builds.
+0.7 and π/2, are alike. A stub 1 m tall builds, but for seams at 0 with slope 2 or −2,
+where every op refuses `CurvedPierceUnsupported`. At ε 1e-6, with the stub's height
+scaled with `√ε`, the pose refuses `EdgeUndescribed`: the crossing's angle is in band.
 
 - `A ∪ B`, `B ∪ A`, `A ∖ B`: `ResultInvalid`, one `Pcurve` finding, "the carrier's
   points are not at the cylinder's radius from its axis".

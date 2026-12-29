@@ -252,7 +252,7 @@ fn beside_a_valley(
         .into_iter()
         .map(|(y, z)| Point2::new(y, z))
         .collect::<Vec<_>>();
-    let off = extruded(SketchPlane::yz(), vec![RawLoop::polygon(off)], 4.0, tol());
+    let off = extruded(SketchPlane::yz(), vec![RawLoop::polygon(off)], 6.0, tol());
     let Ok(BooleanResult::Body(left)) =
         topo::subtract(whole, &finished("a cut", off, tol()), tol())
     else {
@@ -340,13 +340,34 @@ fn an_edge_that_pierces_beside_the_touch_takes_the_recorded_side() {
     touch(&format!("a slice of {h:e}"), &under, &slice, volumes);
 }
 
-/// **A fault elsewhere is not laid to a touch that has no part in it**: a saddle
-/// cut by its tangent plane leaves its node's four ends unpaired. Two posts clear
-/// of it, one joined to each part, touch from inside along their seams, and cross
-/// at the vertex where the inner one's slanted foot meets the outer one's end.
-/// Their touch does not decide a bound there, and all of that vertex's ends pair.
+/// The union of two parts, which builds.
+fn united(a: &AtRestBody<f64>, b: &AtRestBody<f64>) -> AtRestBody<f64> {
+    match topo::union(a, b, tol()) {
+        Ok(BooleanResult::Body(both)) => both.body,
+        other => panic!("two parts whose union builds: {other:?}"),
+    }
+}
+
+/// **The ends are loose at another record than the touch's**: a post cut on a
+/// slant with a block on it that reaches past the touch, beside a stub about the
+/// height where the slant crosses it. The ends of the touch's own vertex pair all
+/// pair up, and the loose ones are where the block's edges end in the stub's caps,
+/// on the wall that the touch did not decide a bound against.
 #[test]
-fn a_touch_away_from_the_loose_ends_is_not_named_for_them() {
+fn a_touch_is_named_for_ends_left_loose_at_another_record() {
+    let h = tol().eps().sqrt().log2().round().exp2();
+    let long = over_a_slant(&post(1.0, 0.5, FRAC_PI_2, [-3.0, 3.0]), 0.3);
+    let block = topo::test_support::brick::<f64>((1.4, 1.9), (2.3, 2.5), (0.0, 1.0), tol());
+    let long = united(&long, &finished("a block", block, tol()));
+    let about = post(2.0, 0.5, 0.7, [-h, h]);
+    for (a, b) in [(&long, &about), (&about, &long)] {
+        refused_beside_an_edge(&topo::union(a, b, tol()), a, b);
+    }
+}
+
+/// A saddle and the half-space of its tangent plane at the origin, both within
+/// `x` and `z` of 1.5 and 4 there: their cut leaves its node's four ends unpaired.
+fn saddle_and_its_half() -> [AtRestBody<f64>; 2] {
     let section = |s: f64| {
         let corners = [(-1.0, -2.0), (1.0, -2.0), (1.0, s), (-1.0, -s)];
         vec![bulge_loop(
@@ -361,25 +382,50 @@ fn a_touch_away_from_the_loose_ends_is_not_named_for_them() {
         tol(),
     )
     .expect("the saddle lofts");
-    let saddle = finished("the saddle", saddle.body, tol());
     let half = topo::test_support::brick::<f64>((-1.5, 1.5), (0.0, 4.0), (-4.0, 4.0), tol());
-    let half = finished("the half-space", half, tol());
-    let outer = post(3.0, 1.0, 0.0, [0.0, 0.25]);
-    let inner = over_a_slant(&post(2.5, 0.5, 0.0, [-3.0, 3.0]), 1.0);
-    let both = |a: &AtRestBody<f64>, b: &AtRestBody<f64>| match topo::union(a, b, tol()) {
-        Ok(BooleanResult::Body(both)) => both.body,
-        other => panic!("two parts whose union builds: {other:?}"),
-    };
-    both(&outer, &inner);
-    let out = topo::union(&both(&saddle, &outer), &both(&half, &inner), tol());
-    let Err(BooleanError::Join(join)) = &out else {
+    [
+        finished("the saddle", saddle.body, tol()),
+        finished("the half-space", half, tol()),
+    ]
+}
+
+/// The refusal is the kernel's own, of `ends` loose ends.
+fn refused_as_loose(out: &Result<BooleanResult<f64>, BooleanError>, ends: usize) {
+    let Err(BooleanError::Join(join)) = out else {
         panic!("{out:?}");
     };
     assert!(
-        matches!(
-            join.error(),
-            topo::JoinError::UnpairedLooseEnds { count: 4 }
-        ),
+        matches!(join.error(), topo::JoinError::UnpairedLooseEnds { count } if *count == ends),
         "{out:?}"
     );
+}
+
+/// **A fault elsewhere is not laid to a touch that has no part in it**: a saddle
+/// cut by its tangent plane leaves its node's four ends unpaired. Two posts clear
+/// of it, one joined to each part, touch from inside along their seams, and cross
+/// at the vertex where the inner one's slanted foot meets the outer one's end.
+/// Their touch does not decide a bound there, and all of that vertex's ends pair.
+#[test]
+fn a_touch_away_from_the_loose_ends_is_not_named_for_them() {
+    let [saddle, half] = saddle_and_its_half();
+    let outer = post(3.0, 1.0, 0.0, [0.0, 0.25]);
+    let inner = over_a_slant(&post(2.5, 0.5, 0.0, [-3.0, 3.0]), 1.0);
+    united(&outer, &inner);
+    let out = topo::union(&united(&saddle, &outer), &united(&half, &inner), tol());
+    refused_as_loose(&out, 4);
+}
+
+/// **Nor is it where the touch leaves loose ends of its own**: the saddle beside
+/// two touches that end at one vertex. The touch does not account for the saddle's
+/// four ends, so the fault is not hidden behind its name.
+#[test]
+fn a_touch_with_loose_ends_does_not_hide_a_fault_elsewhere() {
+    let [saddle, half] = saddle_and_its_half();
+    let h = stub();
+    let long = beside_a_valley(&post(2.5, 0.5, 0.0, [-4.0, 4.0]), (1.0, 0.0), true);
+    let thin = beside_a_valley(&post(3.5, 0.5, 0.0, [-4.0, 4.0]), (-1.0, -h), true);
+    let thin = beside_a_valley(&thin, (-1.0, 2.0 * h), false);
+    refused_beside_an_edge(&topo::union(&long, &thin, tol()), &long, &thin);
+    let out = topo::union(&united(&saddle, &long), &united(&half, &thin), tol());
+    refused_as_loose(&out, 8);
 }

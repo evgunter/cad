@@ -1356,22 +1356,22 @@ fn at_departure<T: Decide>(
     }
 }
 
-/// **Whether a glued touch of these two operands' sectors abstains for one of
-/// their bounds** ([`TouchSide::Abstains`]): the pair of faces, A's first. The
+/// **The glued touches of these two operands' sectors that abstain for one of
+/// their bounds** ([`TouchSide::Abstains`]): each pair of faces, A's first. The
 /// readers that hold such a bound `On` hold an interim, so a count of
 /// crossings that contradicts itself beside one is of that interim, and the
 /// refusal names it ([`BooleanError::TouchEndsBesideEdge`]). A touch that does
 /// not read here abstains for nothing.
-pub(super) fn abstaining_touch<T: geom_brep::ScalarLanes>(
-    a: &[BoolSector<T>],
-    b: &[BoolSector<T>],
-    touch: impl Fn(FaceKey, FaceKey) -> Option<TangentTouch<T>>,
+pub(super) fn abstaining_touches<'s, T: geom_brep::ScalarLanes>(
+    a: &'s [BoolSector<T>],
+    b: &'s [BoolSector<T>],
+    touch: impl Fn(FaceKey, FaceKey) -> Option<TangentTouch<T>> + 's,
     band: Band,
-) -> Option<[FaceKey; 2]> {
+) -> impl Iterator<Item = [FaceKey; 2]> + 's {
     let pairs = a.iter().flat_map(|sa| b.iter().map(move |sb| (sa, sb)));
     pairs
-        .filter_map(|(sa, sb)| Some((sa, sb, touch(sa.face, sb.face)?)))
-        .find(|&(sa, sb, touch)| {
+        .filter_map(move |(sa, sb)| Some((sa, sb, touch(sa.face, sb.face)?)))
+        .filter(move |&(sa, sb, touch)| {
             [(sa, sb), (sb, sa)].into_iter().any(|(own, other)| {
                 [Which::Start, Which::End].into_iter().any(|which| {
                     matches!(

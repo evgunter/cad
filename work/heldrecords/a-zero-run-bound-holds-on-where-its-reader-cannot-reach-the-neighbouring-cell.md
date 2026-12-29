@@ -58,7 +58,7 @@ A post of radius 0.5 m cut on a slant through its touch with a stub that is
 operations 15 lump a sector whose touch abstains, all of the stub from −1e-5 to
 2e-5 at slope 2: 10 build with their volumes, and 5 have an odd count
 of crossings at the vertex, refused as `BooleanError::TouchEndsBesideEdge`
-(`sectors::abstaining_touch`, asked only where the count is odd). To refuse at
+(`sectors::abstaining_touches`, asked only where the count is odd). To refuse at
 every such lump would lose the 10. The poses scale with `√ε`: they are met at
 1e-6 and 1.37e-12 with the stub `0.1·√ε` below the crossing and twice that above.
 The refused one is pinned in
@@ -72,8 +72,17 @@ build; in a bore (576) 27 and 18. So 58 right bodies rest on the interim `On`, a
 count. Built with a post whose foot is cut two ways from the touch beside a stub or a
 slice cut so too (6,144 operations at each of three ε): no wrong body, on main or
 since. 66 unions had an even count and ends that the join could not pair; they are
-refused by the same name (`CrossedPairs::abstaining_at`). That no such count can end
-in a wrong body is not proven.
+refused by the same name, where every loose end lies on a face of such a touch
+(`CrossedPairs::abstaining`). That no such count can end in a wrong body is not proven.
+
+**The loose ends can be at another record than the touch's.** At ε 1e-9, `x` and `y`
+from the touch: a post of radius 0.5 m, seams at π/2, `z` from −3 to 3, kept over
+`z = 0.3y`, joined to a block over `x` −0.1 to 0.4, `y` −0.2 to 0, `z` 0 to 1; and a
+stub of radius 0.5 m, seams at 0.7, `z` within 3.05e-5 of 0. The touch's vertex pair
+has an even count and all its ends pair. The two loose ones are where the block's edges
+end in the stub's caps. With the recorded side read for the bound, none is loose, and
+the union ends at an in-band finding instead (`EdgeIntoCornerUnparted`). In 3,456
+operations about it at each of three ε, 24 unions end so.
 
 ## What the reading by the neighbouring cell would take
 
