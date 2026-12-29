@@ -97,9 +97,14 @@ needs proof. What is certified is that it lies on each surface within ε,
 by its image there, at every parameter of the edge. Whether the two walls
 cross or touch along it is no part of that (DESIGN `[edges]`). C7 reads
 that about the edge, and does not compare the walls' own copies of it
-with each other. A row that reaches a cone's apex refuses. *Not yet*: a
-row whose walls are not decided to do one or the other refuses too
-(`work/restfront/a-joint-a-hair-off-tangent-refuses-the-body.md`).
+with each other. A row that reaches a cone's apex refuses, and a circle
+on a spindle torus has no row yet
+(`work/spiricarm/a-spindle-chart-has-no-pcurve-lane.md`), so it is still
+asked how its walls meet. *Not yet*: a row between two spline walls is
+still read over its whole length, and refuses where they are not decided
+to cross or to touch, since check 4 passes an edge beside a spline wall on
+its stations alone
+(`work/restfront/a-row-between-two-spline-walls-is-still-asked-how-they-meet.md`).
 
 A spline wall's row that is within ε of the partner, on whichever side of
 it, can be the edge. The edge's curve has to run along the row within ε.
@@ -1635,7 +1640,9 @@ differently meet at the rim.
 
 *What refuses.* A wall past a face's reach (O1), a cavity that turns
 inside out, a moved face two of whose edges meet away from a corner
-(`MovedEdgesMeet`),
+(`MovedEdgesMeet`), or with an edge that meets itself
+(`MovedEdgeMeetsItself`), or where whether they do is not decided
+(`MovedEdgesUnread`, `MovedEdgeItselfUnread`, `Escalated`),
 two parallel planar walls closer than `2t`, or a wall no
 further than `t` from the opened face it stands opposite
 (`WallClearance`), two at an angle that would cross (`OffsetsCross`),
@@ -1653,11 +1660,13 @@ and a cavity that crosses itself (`CavityCrosses`).
   that offsets a solid's faces asks it of the body it made
   (`topo/src/edges_apart.rs`), and so does a draft. Two flat walls are
   then read against each other along the line their planes share, which
-  is exact only for a face whose boundary does not cross itself.
-  *Not yet*: an edge is not read against itself, so the offset serves a
-  spline edge that crosses itself, and a shell refuses one only where tier 3
-  finishes its body
-  (`work/shell/an-edge-that-crosses-itself-is-served-by-the-shell-and-the-offset.md`).
+  is exact only for a face whose boundary does not cross itself. So an
+  edge that the move wrote is read against itself too, as a spline edge
+  can cross itself and meet no other: on a face that a plane carries, by
+  the reading that tier 3 makes of it (`topo/src/loop_crossing.rs`).
+  *Not yet*: on any other face, a flat one on a spline surface among them,
+  such an edge is not read, and **the shell and the offset serve it
+  crossed** (`work/shell/an-edge-that-crosses-itself-is-served-off-a-plane.md`).
 
 *Crossing curved walls.* The edge between two analytic walls whose section
 has no closed form follows the marched section of the moved pair, off the
@@ -1803,7 +1812,8 @@ cannot be seen in the geometry.
 *prefer-intrinsic* rule). A curve where the surfaces definitely cross is
 an `Intersection` (else `TransverseNotIntrinsic`). One where they
 definitely touch, and the touch determines it, is a
-`TangentIntersection` (else `TangentNotIntrinsic`). This says nothing of
+`TangentIntersection` (else `TangentNotIntrinsic`), unless it states a row
+that both charts share, which is known in advance. This says nothing of
 an edge on one surface, nor of one in the band. Beside a spline face the
 angle is read (C7), but no selector is asked for, and the edge keeps the
 description that its builder gave it.
