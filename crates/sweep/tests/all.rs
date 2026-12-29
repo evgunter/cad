@@ -65,6 +65,8 @@ mod a_ball_and_a_ring_cross_a_leaned_post;
 mod a_ball_and_rod_boolean_reads_what_its_doors_keep;
 #[path = "a_ball_beside_a_lemon_unites.rs"]
 mod a_ball_beside_a_lemon_unites;
+#[path = "a_ball_cut_by_planes_keeps_and_loses_its_own_holes.rs"]
+mod a_ball_cut_by_planes_keeps_and_loses_its_own_holes;
 #[path = "a_ball_cut_from_a_cone_beside_its_apex.rs"]
 mod a_ball_cut_from_a_cone_beside_its_apex;
 #[path = "a_ball_resting_at_a_point_builds_its_closed_forms.rs"]
@@ -83,6 +85,8 @@ mod a_blend_names_a_line_contact_as_its_site;
 mod a_blend_reads_the_wedge_through_the_one_fold;
 #[path = "a_block_an_epsilon_off_an_oblique_cut.rs"]
 mod a_block_an_epsilon_off_an_oblique_cut;
+#[path = "a_block_whose_side_holds_part_of_a_lofts_rim.rs"]
+mod a_block_whose_side_holds_part_of_a_lofts_rim;
 #[path = "a_body_beside_its_corner_is_sound_with_the_corner_on_record.rs"]
 mod a_body_beside_its_corner_is_sound_with_the_corner_on_record;
 #[path = "a_body_cut_in_two_unites_again.rs"]
@@ -209,6 +213,8 @@ mod a_grown_bands_reach;
 mod a_held_section_at_sym_is_the_one_derived_again;
 #[path = "a_join_builds_one_body_in_every_order.rs"]
 mod a_join_builds_one_body_in_every_order;
+#[path = "a_joint_typed_a_hair_off_tangent_builds.rs"]
+mod a_joint_typed_a_hair_off_tangent_builds;
 #[path = "a_keel_on_a_bores_ruling.rs"]
 mod a_keel_on_a_bores_ruling;
 #[path = "a_keel_ring_in_an_elliptic_section.rs"]
@@ -315,6 +321,8 @@ mod a_plane_through_a_cones_apex;
 mod a_plane_through_a_lofts_edges_halves_it;
 #[path = "a_plane_through_a_pole_cuts_a_cap.rs"]
 mod a_plane_through_a_pole_cuts_a_cap;
+#[path = "a_pocket_in_a_closed_spline_wall.rs"]
+mod a_pocket_in_a_closed_spline_wall;
 #[path = "a_point_at_a_cut_cones_apex_is_placed.rs"]
 mod a_point_at_a_cut_cones_apex_is_placed;
 #[path = "a_point_on_a_lofts_axis_is_inside_it.rs"]
@@ -469,6 +477,8 @@ mod a_thin_plug_in_a_pipes_wall_is_read;
 mod a_tied_vertex_is_kept_as_a_fact;
 #[path = "a_torus_class_is_read_over_both_tori.rs"]
 mod a_torus_class_is_read_over_both_tori;
+#[path = "a_torus_cut_in_two_unites_again.rs"]
+mod a_torus_cut_in_two_unites_again;
 #[path = "a_torus_is_claimed_once.rs"]
 mod a_torus_is_claimed_once;
 #[path = "a_torus_wall_corner_against_its_cutting_plane.rs"]

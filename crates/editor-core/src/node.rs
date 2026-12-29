@@ -1503,7 +1503,6 @@ pub enum SweepMotion<R = crate::VarId, S = crate::VarId> {
 /// document, so an edit of the climb keeps the one that was written. Which
 /// it is changes by writing the node again, as a screw's stance does.
 #[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
-#[serde(deny_unknown_fields)]
 pub enum ScrewExtent<S = crate::VarId> {
     /// How many turns it makes ([`SlotId::Turns`]).
     Turns(S),
