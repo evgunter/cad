@@ -2,11 +2,12 @@
 id: the-gate-reads-no-side-where-an-edge-touches-another-solids-face
 kind: issue
 title: The gate passes two solids that overlap where a recorded edge of one touches a face of the other inside both
-status: open
+status: dispatched
 opened: 2026-12-26
 priority: P1
 cost: M
 refs: [declared-only-meetings-clear-at-the-census-gate-unread, census-cross-solid-curved-pairs-undecidable-on-shell-results]
+branch: censusread/gate-edge-face-sides
 ---
 
 **The body.** The ball of radius 1 about the origin, wholly inside a prism
