@@ -2,10 +2,12 @@
 id: a-narrow-oblique-cone-against-a-wall-exhausts-its-node-grades-at-the-widest-band
 kind: issue
 title: A narrow cone on an oblique axis against a wall through its apex exhausts the node grades at ε 1e-6
-status: open
+status: closed
 opened: 2026-12-17
 priority: P3
 cost: M
+closed: 2026-12-26
+pr: 11224
 ---
 
 
@@ -50,3 +52,17 @@ march's samples into the cube densely enough that the box beside the
 cube is a share of its distance from the apex; or splitting that box
 toward the apex before the tube is read, as the boxes beside it already
 narrow in proportion to their distance (`NodeCubes::pad`).
+
+## Closed by PR 11224
+
+A fitted carrier's spans are the fit's own there, and not one a sample
+of the march, so the box beside the cube is no longer the march's last
+chord. At ε 1e-6 the wall poses at half-angles 0.1, 0.15, 0.2 and 0.3
+about `(1, 1, 1)`, `(1, 2, 2)` and `(0.3, −0.8, 0.52)` each carry two
+arcs, checked as the row checks them: on both surfaces within ε, each
+ending at the apex at both ends. At 0.05 and 0.02 the march refuses
+earlier, on its seed (`SeedInNode`), as main does on the march's own
+cube. The row is now
+`a_narrow_oblique_cone_against_a_wall_is_carried_at_every_band`. No pose
+known exhausts the climb, so no row raises
+`SsiError::NodeGradesExhausted` from a section.

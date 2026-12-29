@@ -2,10 +2,11 @@
 id: a-drilled-ball-less-a-wedge-with-a-far-face-refuses-as-a-kernel-defect
 kind: issue
 title: A drilled ball less a wedge whose far face cuts it too refuses, in five ways that turn on the hole and the seam
-status: open
+status: dispatched
 opened: 2026-12-26
 priority: P1
 cost: M
+branch: borders/ring-through-a-wall
 ---
 
 
@@ -46,6 +47,20 @@ in place of the closed curve.
 Whether the first four are one cause. In each the far face cuts the ball in
 one circle, and three of the slots lie over that circle or close to it by their
 azimuth, which was not checked by a drawing.
+
+## The causes
+
+Two. The first four rows are one: the ball is cut along the meridian through the
+far face's circle, and the slot was left on the wrong piece. That is cured
+(ORBIT's
+`a-sphere-cut-ins-meridian-mef-leaves-the-faces-rings-in-the-old-lune`), and over
+18 turns of each of the four scenes the four refusals are gone.
+
+The last row stands: the cut cannot be closed again where one part of the result
+has a vertex at the ball's pole and another does not
+(`a-section-circle-through-both-chart-poles-leaves-a-cut-face-with-no-pole-to-read`,
+LATHE). A slot whose own opening the meridian runs through is a third:
+`a-flat-across-the-mouth-of-a-balls-hole-refuses`.
 
 ## Done when
 

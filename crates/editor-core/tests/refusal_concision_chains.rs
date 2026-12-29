@@ -871,7 +871,8 @@ mod kernel {
         /// `BlendError`'s arms, for the `Blend/` rows.
         pub(super) const BLEND_ERROR: BlendError = [
             Band, ChainNotConnected, RadiusHeadroom, FaceClearanceUncertified,
-            FaceClearance, KnifeEdge, BallDoesNotFit, SpineIrregular, ChainNotG1,
+            FaceClearance, KnifeEdge, BallDoesNotFit, SetbackDoesNotFit, Ungrown, Unfitted,
+            UnbuiltRun, SpineIrregular, ChainNotG1,
             ConvexitySignFlip, UnbuiltEnd, ObliqueMixedCorner, SpineUnsupported,
             ChamferArmUnsupported, WedgeUnsettled, Escalated, CapTurnUnread, Repeated,
             ContactUnbuilt, Size,
@@ -1015,7 +1016,8 @@ mod kernel {
     test_utils::f6_variants! {
         /// `DraftError`'s arms, for the `Draft/` rows.
         pub(super) const DRAFT_ERROR: DraftError = [
-            Band, NoWalls, WallStale, WallRepeated, NotPlanar, NeighbourNotPlanar, Angle,
+            Band, NoWalls, WallStale, WallRepeated, NotPlanar, BlendSupport,
+            NeighbourNotPlanar, Angle,
             ParallelToNeutral, PivotMissesWall, FacesPull, TooSteep, MeetsNeutral, WallInPart,
             Corner, SweptPast, Interfere, Passes, PassEachOther, InterferenceUncertified,
             BoundaryUnread, PassUnread, RecordedTouch, SharedPoint, Undecided, Restate, Carry, NotValid,
@@ -1026,11 +1028,11 @@ mod kernel {
         /// `ReplaceFaceError`'s arms, for the `Shell/Face/` and
         /// `Draft/Restate/` rows.
         pub(super) const REPLACE_FACE_ERROR: ReplaceFaceError = [
-            Band, StaleFace, Offset, Fit, ApproxLaneUnsupported, SharedSurfaceKey,
+            Band, StaleFace, BlendSupport, Offset, Fit, ApproxLaneUnsupported, SharedSurfaceKey,
             EmptyGroup, GroupChartsDiffer, PendingSurface, ApexWindow,
             NappeStraddles, ApexWindowUnknown, NeighborPairUnroutable,
             NeighborPoseUnroutable, MovedEdgeOffRegion, MovedEdgesMeet, MovedEdgesUnread,
-            MovedCornersPass, EdgeUncovered, FittedBoundaryUnsupported,
+            MovedEdgeMeetsItself, MovedEdgeItselfUnread, MovedCornersPass, EdgeUncovered, FittedBoundaryUnsupported,
             CarrierLaneUnsupported, MovedCircleCollapses, MovedCircleBeyondRange,
             IsoRow, VertexDisagreement, VertexBeyondRange, EdgeSection, CornerSection,
             DeclaredEdgeTilted, MixedEdge, ReanchorPastCarrierEnd, ReanchorCollapse,
@@ -1307,6 +1309,7 @@ fn forward(kind: &NodeErrorKind) -> Forward {
                 | D::WallStale { .. }
                 | D::WallRepeated { .. }
                 | D::NotPlanar { .. }
+                | D::BlendSupport { .. }
                 | D::NeighbourNotPlanar { .. }
                 | D::Angle { .. }
                 | D::ParallelToNeutral { .. }
@@ -4914,6 +4917,89 @@ fn blend() -> Vec<(String, NodeErrorKind)> {
             },
         ),
         (
+            "SetbackDoesNotFit",
+            E::SetbackDoesNotFit {
+                meet: sweep::blend::Meet::Edge(edge),
+                margin: decided(
+                    sweep::blend::BlendDecision::ChamferRoom.erased(),
+                    -0.2,
+                    Sign::Negative,
+                ),
+                setback: 0.6,
+            },
+        ),
+        (
+            "Ungrown/Stops",
+            E::Ungrown(Box::new(sweep::blend::Ungrown {
+                meet: sweep::blend::Meet::Edge(edge),
+                kind: sweep::blend::BlendKind::Fillet,
+                size: 0.004,
+                at: geom_core::Point3::new(0.0, 0.0065, 0.0),
+                why: sweep::blend::UngrownWhy::Stops {
+                    stop: sweep::blend::GrowthEnd::BallDoesNotFit,
+                    by: geom_core::Told::computed(&0.0035, geom_core::Dimension::Length),
+                    grown: geom_core::Told::at_most(&0.00349, geom_core::Dimension::Length),
+                    first: true,
+                    margin: decided(
+                        sweep::blend::BlendDecision::BallRoom.erased(),
+                        -5e-4,
+                        Sign::Negative,
+                    ),
+                },
+            })),
+        ),
+        (
+            "Ungrown/StopsShortOfACeiling",
+            E::Ungrown(Box::new(sweep::blend::Ungrown {
+                meet: sweep::blend::Meet::Edge(edge),
+                kind: sweep::blend::BlendKind::Fillet,
+                size: 0.0031,
+                at: geom_core::Point3::new(0.0, 0.01, 0.001),
+                why: sweep::blend::UngrownWhy::Stops {
+                    stop: sweep::blend::GrowthEnd::Headroom {
+                        support: topo::FaceKey::default(),
+                    },
+                    by: geom_core::Told::at_least(&0.003, geom_core::Dimension::Length),
+                    grown: geom_core::Told::at_most(&0.00199, geom_core::Dimension::Length),
+                    first: false,
+                    margin: decided(
+                        sweep::blend::BlendDecision::RadiusHeadroom.erased(),
+                        -1e-4,
+                        Sign::Negative,
+                    ),
+                },
+            })),
+        ),
+        (
+            "Ungrown/Undecided",
+            E::Ungrown(Box::new(sweep::blend::Ungrown {
+                meet: sweep::blend::Meet::Edge(edge),
+                kind: sweep::blend::BlendKind::Fillet,
+                size: 0.0021,
+                at: geom_core::Point3::new(0.0, 0.01, 0.001),
+                why: sweep::blend::UngrownWhy::Undecided {
+                    proved: geom_core::Told::computed(&0.00199, geom_core::Dimension::Length),
+                },
+            })),
+        ),
+        (
+            "Unfitted",
+            E::Unfitted {
+                edge,
+                refusal: Box::new(geom_brep::BlendFitError::SpineLost {
+                    at: [0.0, 0.01, 0.0],
+                }),
+            },
+        ),
+        (
+            "UnbuiltRun",
+            E::UnbuiltRun {
+                edge,
+                at: topo::EntityId::Edge(edge),
+                why: sweep::blend::UnbuiltRun::SeamsPart,
+            },
+        ),
+        (
             "SpineIrregular",
             E::SpineIrregular {
                 margin: decided(
@@ -5120,7 +5206,7 @@ fn blend() -> Vec<(String, NodeErrorKind)> {
             "ChamferArmUnsupported(NotCoaxial)",
             E::ChamferArmUnsupported {
                 meet: sweep::blend::Meet::Edge(edge),
-                supports: "non-(plane–plane / cylinder–plane)",
+                supports: "non-(plane–plane / coaxial surfaces of revolution)",
                 miss: PairMiss::NotCoaxial(decided(
                     sweep::blend::BlendDecision::SupportCoaxiality.erased(),
                     1e-3,
@@ -7668,6 +7754,7 @@ fn draft() -> Vec<(String, NodeErrorKind)> {
                     kind: geom::SurfaceKind::Cylinder,
                 },
             ),
+            ("BlendSupport", D::BlendSupport { wall, band: other }),
             (
                 "NeighbourNotPlanar",
                 D::NeighbourNotPlanar {
@@ -7900,6 +7987,7 @@ fn replace_face() -> Vec<(String, topo::ReplaceFaceError<f64>)> {
                     scalar: "interval",
                 },
             ),
+            ("BlendSupport", R::BlendSupport { face, band: other }),
             ("SharedSurfaceKey", R::SharedSurfaceKey { face, other }),
             ("EmptyGroup", R::EmptyGroup),
             ("GroupChartsDiffer", R::GroupChartsDiffer { face, other }),
@@ -7968,6 +8056,25 @@ fn replace_face() -> Vec<(String, topo::ReplaceFaceError<f64>)> {
                         ),
                     )
                     .expect("a spent walk is an unread meeting"),
+                },
+            ),
+            (
+                "MovedEdgeMeetsItself",
+                R::MovedEdgeMeetsItself {
+                    wall: face,
+                    face,
+                    edge,
+                },
+            ),
+            (
+                "MovedEdgeItselfUnread",
+                R::MovedEdgeItselfUnread {
+                    wall: face,
+                    face,
+                    edge,
+                    why: topo::SelfMeetingUnread::NoParts(
+                        geom_brep::curve_pair::PartsUnread::TurnsBack,
+                    ),
                 },
             ),
             (

@@ -8782,3 +8782,25 @@ Nothing new is begun. What the lanes hold lands, and then the track closes.
 - **PR 11992 serves round walls whose axis is the plane's normal to the bit.** A wall turned by a typed angle is off by a rounding, and is as on main. A P1 row for BOXWIDTH comes with the PR, with an untried lead. Nothing more is begun here.
 - **The offset round edge's corners** that missed by a groove's width: the fitted section was followed to the groove's other crossing. The closed forms are read first now.
 - PR 11970 is ready, with its row in the experiment's log.
+
+## 2026-12-28 08:20Z — two landed, one held back
+
+- **Landed:** PR 11987 (a circle alone in its loop is parted whole), PR 11997 (three more readers go by all that a record leaves open), PR 11995 (what the review of 11981 measured).
+- **PR 11970 is a draft again, by its own hosted run.** An edge held in the cutting plane, with the plane at a slant to the face: 162 of 1,920 drawn poses at 1e-9 that main builds refuse. The cause is the reading that the fix pass added last (`Aside`), which asks how far the edge's end is from the plane's line in the face, and that grows as 1 / sin of the slant. Neither reviewer's generators had a slanted plane beside a held edge. "None lost" was true of the poses drawn and not of the change. Bar set: none lost over this family and all earlier ones, at three ε on one head, or both counts to the orchestrator. 11971 and 11973 no longer wait for it.
+- **I marked 11987 and 11970 ready before their gates or probes had been read.** Both were red by their own fault. The gates and the hosted fast run are read first from here on.
+- **PR 11982, a MAJOR**: a line against a very narrow cone is read from the apex, and a crossing up to 10,000 ε deep is called a miss; wrong bodies through the public API, where main refuses. The cure reads each end against the wall. Taken without a charge (`geom-core`, *No site holds a rounding bound*), if no solid comes out wrong at `f64` and none of the cases left certifies over a box.
+- **PR 11986, a MAJOR**: the point that homes a ring was moved off a segment's middle, where it should have been added. Middles first, as on main, and the second points only where every middle is on the run.
+- **Reviews in:** PR 11904 (no MAJOR; an edge beside a face with a horn is still classed wrong as on main, a P1 row for POINTLINK), PR 11980 (no MAJOR; 38 of 415 boxes that closed and parted on main now equal their members).
+- **Opened:** PR 12000 (which side of a cut a ring is on is one question; seed 1555), single FULL. **PR 11960** is read, and its delta review runs.
+- **PRs 11316 and 11337 (BORDERS):** all 135 names that change are right now, at most 2 were before, and none is lost. BORDERS has not answered. They land as ours at 12:00Z.
+- The P0 of an edge's pieces: it is the rims' arm that misses in use, and not the helix as first said. Twelve more places that form a bound to nearest are one row for BOXWIDTH, read and not run.
+
+## 2026-12-28 08:36Z — the gate, a review, and BORDERS' pair
+
+- **Landed: PR 12002.** Two solids that touch on record are no longer asked whose extents reach further, so a block that slides past the end of the part it rests on certifies in one leaf. First of the three that lead to the switch's deletion.
+- **PR 11988 (main's red ball, ours) has a MAJOR.** The least bend at a point is taken over every face whose *box* holds the point. A cone that touches nothing there, with its axis through the point, takes the reach to zero, and three of six operations that main builds refuse. Only the faces that the point is placed on count, from here on. The reviewer drew 1,808 poses for wrong bodies and found none.
+- **PRs 11316 and 11337 (BORDERS)**: main in, both read whole by the orchestrator, taken. In a draw near and far (6,292 cuts) no name moves. They land at 12:00Z as ours unless BORDERS pushes.
+- **PR 11964's owed slow run**: 1,070 of 1,074, the four reds are main's to the last digit.
+- **PR 11982's slow run**: 1,814 of 1,827. One red is not explained yet (two donuts in general pose); its lane runs it on main and on its head.
+- A new red of main's, the Python suite's unmet resolution, is a row for GREEN, probably from LATHE's PR 11816.
+- 2026-12-29 (HONEONE orchestrator): a question for PR 11972. `chord_join::chart_island_region` reads a plane × cylinder section again to close an island on a wall, and no row has it. If it still can choose apart from the held section once that PR lands, please file it with you.

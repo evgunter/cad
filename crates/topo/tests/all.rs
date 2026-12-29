@@ -130,6 +130,10 @@ mod a_spline_walls_volume_holds_at_every_degree;
 mod a_split_along_an_edge_copies_it_onto_both_sides;
 #[path = "a_split_past_a_cut_certifies_over_the_height_of_its_plane.rs"]
 mod a_split_past_a_cut_certifies_over_the_height_of_its_plane;
+#[path = "a_station_is_placed_on_its_own_sheet.rs"]
+mod a_station_is_placed_on_its_own_sheet;
+#[path = "a_strip_cut_narrow_beside_a_wall_builds.rs"]
+mod a_strip_cut_narrow_beside_a_wall_builds;
 #[path = "a_thin_faces_middle_is_read_as_its_strip.rs"]
 mod a_thin_faces_middle_is_read_as_its_strip;
 #[path = "a_trace_reads_a_piece_against_its_carrier.rs"]
@@ -489,6 +493,8 @@ mod a_boxed_rod_on_a_plane_touches_at_sym;
 mod a_corner_flat_at_its_short_bounds;
 #[path = "a_face_across_its_walls_seam_at_rest.rs"]
 mod a_face_across_its_walls_seam_at_rest;
+#[path = "a_face_across_its_walls_seam_is_embedded.rs"]
+mod a_face_across_its_walls_seam_is_embedded;
 #[path = "a_fused_tip_rests_on_a_face_its_seam_leaves_alone.rs"]
 mod a_fused_tip_rests_on_a_face_its_seam_leaves_alone;
 #[path = "a_gap_in_band_is_not_shown_apart.rs"]

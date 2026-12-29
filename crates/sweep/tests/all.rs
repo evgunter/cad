@@ -65,10 +65,14 @@ mod a_ball_and_a_ring_cross_a_leaned_post;
 mod a_ball_and_rod_boolean_reads_what_its_doors_keep;
 #[path = "a_ball_beside_a_lemon_unites.rs"]
 mod a_ball_beside_a_lemon_unites;
+#[path = "a_ball_cut_by_planes_keeps_and_loses_its_own_holes.rs"]
+mod a_ball_cut_by_planes_keeps_and_loses_its_own_holes;
 #[path = "a_ball_cut_from_a_cone_beside_its_apex.rs"]
 mod a_ball_cut_from_a_cone_beside_its_apex;
 #[path = "a_ball_resting_at_a_point_builds_its_closed_forms.rs"]
 mod a_ball_resting_at_a_point_builds_its_closed_forms;
+#[path = "a_bands_edges_read_as_its_description_says.rs"]
+mod a_bands_edges_read_as_its_description_says;
 #[path = "a_bar_tangent_to_a_pipe_is_read_at_its_horns.rs"]
 mod a_bar_tangent_to_a_pipe_is_read_at_its_horns;
 #[path = "a_barrel_standing_on_a_slanted_plane.rs"]
@@ -81,6 +85,8 @@ mod a_blend_names_a_line_contact_as_its_site;
 mod a_blend_reads_the_wedge_through_the_one_fold;
 #[path = "a_block_an_epsilon_off_an_oblique_cut.rs"]
 mod a_block_an_epsilon_off_an_oblique_cut;
+#[path = "a_block_whose_side_holds_part_of_a_lofts_rim.rs"]
+mod a_block_whose_side_holds_part_of_a_lofts_rim;
 #[path = "a_body_beside_its_corner_is_sound_with_the_corner_on_record.rs"]
 mod a_body_beside_its_corner_is_sound_with_the_corner_on_record;
 #[path = "a_body_cut_in_two_unites_again.rs"]
@@ -181,6 +187,8 @@ mod a_face_reads_its_chart_image;
 mod a_face_the_lane_sides_is_assembled_once;
 #[path = "a_finished_revolved_body_moved_rigidly_stays_finished.rs"]
 mod a_finished_revolved_body_moved_rigidly_stays_finished;
+#[path = "a_fitted_sections_cap_is_embedded.rs"]
+mod a_fitted_sections_cap_is_embedded;
 #[path = "a_fitted_trim_a_rounding_off_its_wall_keeps_its_area.rs"]
 mod a_fitted_trim_a_rounding_off_its_wall_keeps_its_area;
 #[path = "a_flank_touch_at_a_shared_corner.rs"]
@@ -197,10 +205,14 @@ mod a_flipped_shallow_dimple;
 mod a_form_names_the_zero_it_was_chosen_on;
 #[path = "a_groove_at_a_shafts_root_continues_its_wall.rs"]
 mod a_groove_at_a_shafts_root_continues_its_wall;
+#[path = "a_grown_bands_reach.rs"]
+mod a_grown_bands_reach;
 #[path = "a_held_section_at_sym_is_the_one_derived_again.rs"]
 mod a_held_section_at_sym_is_the_one_derived_again;
 #[path = "a_join_builds_one_body_in_every_order.rs"]
 mod a_join_builds_one_body_in_every_order;
+#[path = "a_joint_typed_a_hair_off_tangent_builds.rs"]
+mod a_joint_typed_a_hair_off_tangent_builds;
 #[path = "a_keel_on_a_bores_ruling.rs"]
 mod a_keel_on_a_bores_ruling;
 #[path = "a_keel_ring_in_an_elliptic_section.rs"]
@@ -307,6 +319,8 @@ mod a_plane_through_a_cones_apex;
 mod a_plane_through_a_lofts_edges_halves_it;
 #[path = "a_plane_through_a_pole_cuts_a_cap.rs"]
 mod a_plane_through_a_pole_cuts_a_cap;
+#[path = "a_pocket_in_a_closed_spline_wall.rs"]
+mod a_pocket_in_a_closed_spline_wall;
 #[path = "a_point_at_a_cut_cones_apex_is_placed.rs"]
 mod a_point_at_a_cut_cones_apex_is_placed;
 #[path = "a_point_on_a_lofts_axis_is_inside_it.rs"]
@@ -337,6 +351,8 @@ mod a_ray_beside_a_shallow_spiric_edge_is_read_by_the_span_walk;
 mod a_ray_meets_a_curved_edge_once_for_both_faces;
 #[path = "a_ray_past_an_arc_leaves_no_belly_open.rs"]
 mod a_ray_past_an_arc_leaves_no_belly_open;
+#[path = "a_reach_holds_every_point_its_blend_changes.rs"]
+mod a_reach_holds_every_point_its_blend_changes;
 #[path = "a_recorded_line_in_a_face_is_confirmed_with_its_sides.rs"]
 mod a_recorded_line_in_a_face_is_confirmed_with_its_sides;
 #[path = "a_reflex_corner_on_a_cells_side.rs"]
@@ -391,12 +407,16 @@ mod a_seam_region_carrying_both_poles;
 mod a_seam_region_covering_the_sphere_twice;
 #[path = "a_section_a_few_eps_wide_is_cut.rs"]
 mod a_section_a_few_eps_wide_is_cut;
+#[path = "a_section_of_few_spans_measures_as_finely.rs"]
+mod a_section_of_few_spans_measures_as_finely;
 #[path = "a_shallow_dome_holds_at_its_circle.rs"]
 mod a_shallow_dome_holds_at_its_circle;
 #[path = "a_sheath_grafted_on_its_blade.rs"]
 mod a_sheath_grafted_on_its_blade;
 #[path = "a_sheet_face_reads_its_apex_copy_off_its_stored_lift.rs"]
 mod a_sheet_face_reads_its_apex_copy_off_its_stored_lift;
+#[path = "a_short_rod_touching_another_along_a_ruling.rs"]
+mod a_short_rod_touching_another_along_a_ruling;
 #[path = "a_short_shallow_strut_between_wide_walls_is_a_corner.rs"]
 mod a_short_shallow_strut_between_wide_walls_is_a_corner;
 #[path = "a_slender_cone_halved_through_its_axis.rs"]
@@ -431,6 +451,8 @@ mod a_split_operand_does_not_finish;
 mod a_split_reads_which_piece_of_a_ring_holds_the_outer_loop;
 #[path = "a_split_through_a_wrap_edges_vertex.rs"]
 mod a_split_through_a_wrap_edges_vertex;
+#[path = "a_square_cornered_loft_is_read_at_its_corners.rs"]
+mod a_square_cornered_loft_is_read_at_its_corners;
 #[path = "a_swaying_loft_corner_meters.rs"]
 mod a_swaying_loft_corner_meters;
 #[path = "a_sweep_keeps_the_frame_it_is_handed.rs"]
@@ -445,6 +467,8 @@ mod a_tangent_arc_at_other_boolean_vertices;
 mod a_tangent_joint_on_near_concentric_carriers;
 #[path = "a_thin_cap_keeps_its_digits.rs"]
 mod a_thin_cap_keeps_its_digits;
+#[path = "a_thin_curved_wedge_meets_what_stands_in_its_band.rs"]
+mod a_thin_curved_wedge_meets_what_stands_in_its_band;
 #[path = "a_thin_plate_off_a_lofted_wall_settles_its_questions.rs"]
 mod a_thin_plate_off_a_lofted_wall_settles_its_questions;
 #[path = "a_thin_plug_in_a_pipes_wall_is_read.rs"]
@@ -453,6 +477,8 @@ mod a_thin_plug_in_a_pipes_wall_is_read;
 mod a_tied_vertex_is_kept_as_a_fact;
 #[path = "a_torus_class_is_read_over_both_tori.rs"]
 mod a_torus_class_is_read_over_both_tori;
+#[path = "a_torus_cut_in_two_unites_again.rs"]
+mod a_torus_cut_in_two_unites_again;
 #[path = "a_torus_is_claimed_once.rs"]
 mod a_torus_is_claimed_once;
 #[path = "a_torus_wall_corner_against_its_cutting_plane.rs"]
@@ -529,6 +555,8 @@ mod an_arc_rim_picks_the_row_it_lies_on;
 mod an_arc_tangent_at_a_boolean_vertex;
 #[path = "an_arcs_sweep_structure_is_certified_for_every_member.rs"]
 mod an_arcs_sweep_structure_is_certified_for_every_member;
+#[path = "an_edge_into_a_corner_is_kept_as_a_fact.rs"]
+mod an_edge_into_a_corner_is_kept_as_a_fact;
 #[path = "an_edge_join_over_a_box_joins_by_what_its_witness_joins_by.rs"]
 mod an_edge_join_over_a_box_joins_by_what_its_witness_joins_by;
 #[path = "an_edge_on_a_ruling_lying_in_its_own_face.rs"]
@@ -615,6 +643,8 @@ mod carved_sphere_operand;
 mod cell_region_bodies;
 #[path = "clearance_reads_an_iso_bounded_wall.rs"]
 mod clearance_reads_an_iso_bounded_wall;
+#[path = "coaxial_blends.rs"]
+mod coaxial_blends;
 #[path = "coaxial_cylinders_end_to_end_off_axis.rs"]
 mod coaxial_cylinders_end_to_end_off_axis;
 #[path = "cone_join_lane.rs"]
@@ -1864,6 +1894,8 @@ mod a_boxed_motion_moves_a_finished_body;
 mod a_closed_conic_in_the_partners_face;
 #[path = "a_cone_with_a_tilted_seam.rs"]
 mod a_cone_with_a_tilted_seam;
+#[path = "a_corner_of_two_section_splines_is_embedded.rs"]
+mod a_corner_of_two_section_splines_is_embedded;
 #[path = "a_cut_body_answers_its_own_tool_again.rs"]
 mod a_cut_body_answers_its_own_tool_again;
 #[path = "a_cut_loft_unites_again.rs"]
@@ -1882,8 +1914,8 @@ mod a_moved_body_keeps_its_verdict;
 mod a_moved_gather_moves_what_its_arrivals_kept;
 #[path = "a_near_right_angle_drum_pair.rs"]
 mod a_near_right_angle_drum_pair;
-#[path = "a_notched_plate_over_a_family_ends_at_its_pairs.rs"]
-mod a_notched_plate_over_a_family_ends_at_its_pairs;
+#[path = "a_notched_plate_over_a_wide_family_is_embedded.rs"]
+mod a_notched_plate_over_a_wide_family_is_embedded;
 #[path = "a_revolved_wall_arc_join_reads_its_reach.rs"]
 mod a_revolved_wall_arc_join_reads_its_reach;
 #[path = "a_seam_inside_a_face_is_no_boundary_of_it.rs"]
@@ -1977,8 +2009,12 @@ mod a_corner_past_a_grooves_middle_keeps_its_side;
 mod a_curved_pinned_wall_cut_at_its_rim_holds_its_volume;
 #[path = "a_cut_spheroids_body_is_measured.rs"]
 mod a_cut_spheroids_body_is_measured;
+#[path = "a_fillet_along_two_crossing_cylinders_is_carved.rs"]
+mod a_fillet_along_two_crossing_cylinders_is_carved;
 #[path = "a_finished_body_reads_no_cover_short_of_its_points.rs"]
 mod a_finished_body_reads_no_cover_short_of_its_points;
+#[path = "a_general_edge_is_judged_by_its_growth.rs"]
+mod a_general_edge_is_judged_by_its_growth;
 #[path = "a_loop_round_its_wall_bounds_no_chart_region.rs"]
 mod a_loop_round_its_wall_bounds_no_chart_region;
 #[path = "a_loops_lift_runs_through_its_poles.rs"]

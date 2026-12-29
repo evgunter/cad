@@ -247,6 +247,9 @@ geom_core::decisions! {
         PairingOfferWedge,
         /// The wedge the pairing's refusal is quoted at.
         PairingWedge,
+        /// The faces' outward normals agree along the edge, so that the
+        /// faces run on to opposite sides of it.
+        RunsOn,
     }
 }
 
@@ -737,6 +740,28 @@ impl<T: Real> Reading<T> {
             OutwardNormal::from_chart(b.normalize(), minus),
         ]
     }
+}
+
+/// **Which way two faces that touch at `p` face each other**, read
+/// without their class: their outward normals aligned or opposed
+/// ([`smooth_pairing`]), for an edge whose touch is known and not measured
+/// ([`crate::DescribedContact`]).
+///
+/// # Errors
+///
+/// As [`Tangency::pairing`].
+pub(crate) fn faces_pairing<T: Decide>(
+    [f1, f2]: [FaceJet<'_, T>; 2],
+    senses: [crate::FaceSense; 2],
+    p: Point3<T>,
+    reach: ReachBounds<'_, T>,
+    band: Band,
+) -> Result<MaterialPairing, WedgeEscalation> {
+    Tangency(Reading {
+        gradients: [f1.normal(p), f2.normal(p)],
+        arm: reach.folded(f1.arm(p)).folded(f2.arm(p)).below(),
+    })
+    .pairing(senses, band)
 }
 
 /// **A station on an edge**: a point of its carrier and the carrier's
@@ -2449,6 +2474,14 @@ impl MixedStations {
             self,
             Self::Class { .. } | Self::Sign { .. } | Self::Turn { .. }
         )
+    }
+
+    /// Whether two readings of the whole edge decide it two ways
+    /// ([`Self::Contrary`]): no reading shows the edge changing along it, so
+    /// which class it has is undecided ([`crate::WedgeVerdict::is_undecided`]).
+    #[must_use]
+    pub const fn is_undecided(self) -> bool {
+        matches!(self, Self::Contrary { .. })
     }
 
     /// **What a refusal on these stations ends with**, the one recourse

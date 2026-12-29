@@ -2,10 +2,11 @@
 id: a-post-across-a-ring-caps-seam-gives-other-faces-by-tool-order
 kind: issue
 title: A block less a ring's cap and a post across the cap's seam has other faces and names when its tools are listed the other way round
-status: open
+status: dispatched
 opened: 2026-12-25
 priority: P1
 cost: M
+branch: borders/merged-walls-in-any-order
 ---
 
 
@@ -78,3 +79,13 @@ nor its other faces. `Doubled::RoundAHole` is built in one place,
 `Body::adopt_part`, for a part of a skipped run (`Body::wrap_parts`).
 `Body::held_cap` also calls `absorption` with `PeriodCut`, so a change to the
 whole-run reading has that second caller to consider.
+
+## The row's test runs out of time at the least ε (GREEN, 2026-12-28)
+
+`editor-core::all a_ring_through_a_wall_unites_and_names::a_block_less_a_ring_cap_and_a_post_builds_in_both_tool_orders`
+was killed after 760 s at the least ε in the nightly of 2026-12-28 (run
+52231440220, main `2d867c8eb8`, shard least 5 of 5), one of the reds new
+since the nightly of 2026-12-27. It passes at 1e-9 and 1e-6 there. A time-out is
+held here, on the row that owns the test, and not pinned (GREEN, lane C, round
+14). Which merge made it slow, and whether the post-first order is the one
+that runs long, were not looked into.

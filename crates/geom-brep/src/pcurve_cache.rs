@@ -175,6 +175,7 @@
 
 pub use closed_bound::ClosedBoundRead;
 pub use projected::ProjectedRead;
+pub(crate) use projected::image_distance as projected_image_distance;
 pub use spline_incidence::SplineChartRead;
 use std::borrow::Cow;
 use std::sync::Arc;
@@ -4448,7 +4449,7 @@ pub(crate) fn projected_hull_lane<T: Decide + geom_core::Bounds + geom_core::Cer
         v_off: cross(image.v_off),
         v_sign: cross(image.v_sign),
         pole: None,
-        apex: projected::ApexEnds::of(&lifted_net, image.apex.stated),
+        ends: projected::NetEnds::of(&lifted_net, image.ends.stated),
     };
     let (lower, uncertified) = (certified_lower, uncertified_over);
     let knots = image.breaks.knots();
@@ -5397,6 +5398,57 @@ mod limb2_memo {
         structure(k, n.knot_values_v().structure());
     }
 
+    /// A surface's kind, and what its kind holds that is no number of its
+    /// own walk.
+    fn shape<T: CertifiedBounds>(k: &mut Words, surface: &Surface<T>) {
+        k.word(surface.kind() as u64);
+        match surface {
+            Surface::Plane { .. }
+            | Surface::Cylinder { .. }
+            | Surface::Cone(_)
+            | Surface::Sphere { .. }
+            | Surface::EllipticCylinder { .. }
+            | Surface::Spheroid { .. }
+            | Surface::Torus { .. } => {}
+            Surface::Spindle { sheet, .. } => k.word(sheet.side() as u64),
+            Surface::Nurbs(n) => structures(k, n),
+            Surface::Approx(approx) => {
+                structures(k, approx.fit());
+                described(k, approx.description());
+                let geom::ApproxWindow { u, v } = approx.window();
+                k.floats(&[u.0, u.1, v.0, v.1]);
+            }
+        }
+    }
+
+    /// [`shape`] of what a fitted surface stands for.
+    fn described<T: CertifiedBounds>(k: &mut Words, description: &geom::SurfaceDescription<T>) {
+        match description {
+            geom::SurfaceDescription::Offset { base, d: _ } => {
+                k.word(0);
+                structures(k, base);
+            }
+            geom::SurfaceDescription::Screw(swept) => {
+                k.word(2);
+                k.word(swept.curve.kind() as u64);
+            }
+            geom::SurfaceDescription::Blend(blend) => {
+                let geom::BlendDescription {
+                    form,
+                    supports,
+                    length: _,
+                    witness: _,
+                } = &**blend;
+                k.word(1);
+                k.word(*form as u64);
+                for geom::BlendSupport { surface, side } in supports {
+                    k.word(*side as u64);
+                    shape(k, surface);
+                }
+            }
+        }
+    }
+
     /// **The operands a reading of either kind reads**: the scalar's
     /// witness kind, the carrier, the surface and the locus. A carrier or
     /// a surface is its kind, what its kind holds that is no number, and
@@ -5426,33 +5478,7 @@ mod limb2_memo {
             }
         }
         k.scalars(&numbers(carrier));
-        k.word(surface.kind() as u64);
-        match surface {
-            Surface::Plane { .. }
-            | Surface::Cylinder { .. }
-            | Surface::Cone(_)
-            | Surface::Sphere { .. }
-            | Surface::EllipticCylinder { .. }
-            | Surface::Spheroid { .. }
-            | Surface::Torus { .. } => {}
-            Surface::Spindle { sheet, .. } => k.word(sheet.side() as u64),
-            Surface::Nurbs(n) => structures(&mut k, n),
-            Surface::Approx(approx) => {
-                let geom::ApproxWindow { u, v } = approx.window();
-                structures(&mut k, approx.fit());
-                match approx.description() {
-                    geom::SurfaceDescription::Offset { base, d: _ } => {
-                        k.word(0);
-                        structures(&mut k, base);
-                    }
-                    geom::SurfaceDescription::Screw(swept) => {
-                        k.word(1);
-                        k.word(swept.curve.kind() as u64);
-                    }
-                }
-                k.floats(&[u.0, u.1, v.0, v.1]);
-            }
-        }
+        shape(&mut k, surface);
         k.scalars(&numbers(surface));
         k.word(locus.key());
         k
@@ -13545,8 +13571,9 @@ pub fn chart_pcurve_over<T: Decide>(
 /// walk decides those ends' joints): a conic's projected image on a sphere
 /// reads its azimuth at a pole end off the reduced radial
 /// ([`projected::PoleEnd`], [`PoleEnd::stated`]), and a spline carrier's
-/// on a cone at each end on the apex off its end span's reduced radial
-/// (`projected`'s module docs, "An end on the apex"). Every other image
+/// on a cone or a sphere at each end on the apex or the pole off its end
+/// span's reduced radial (`projected`'s module docs, "An end on the
+/// apex"). Every other image
 /// is [`chart_pcurve_over`]'s.
 ///
 /// # Errors
@@ -17735,7 +17762,7 @@ pub(crate) mod spline_incidence;
 mod stated;
 mod trig;
 mod trim_error;
-pub use held_row::{HeldRow, span_piece};
+pub use held_row::HeldRow;
 pub use projected::{
     FramedCarrier, PoleEnd, ProjectedChart, ProjectedImage, SectorChannel, SingularEnds,
     reads_singular_ends,
@@ -17838,6 +17865,9 @@ pub(crate) mod mutants;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::panic)]
 mod placement_rows;
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::panic)]
+mod pole_end_rows;
 #[cfg(test)]
 #[allow(clippy::unwrap_used, clippy::panic)]
 mod radial_pair_rows;
@@ -21602,7 +21632,7 @@ mod limb2_memo_rows {
 
     /// [`carriers`]' surfaces.
     fn surfaces() -> Vec<(String, Surface<f64>)> {
-        use geom::ApproxWindow;
+        use geom::{ApproxWindow, BlendForm, NormalSide};
         use geom_core::Tol;
         use std::sync::Arc;
         let frame = geom::Frame::new(Point3::new(0.3, -0.2, 0.0), Vec3::unit_z(), Vec3::unit_x());
@@ -21631,6 +21661,28 @@ mod limb2_memo_rows {
         let spindle = |major| Surface::Spindle {
             frame,
             sheet: geom::SpindleSheet::fixture(major, 1.25, Tol::witness()),
+        };
+        let (round, ball) = (
+            Surface::Cylinder { frame, radius },
+            Surface::Sphere { frame, radius },
+        );
+        let blend = |form, side, surface: Surface<f64>| {
+            let floor = Surface::Plane { frame };
+            let supports = [(floor, NormalSide::Along), (surface, side)]
+                .map(|(surface, side)| geom::BlendSupport { surface, side });
+            Surface::Approx(Arc::new(geom::ApproxSurface::new(geom::SurfaceSpec {
+                description: geom::SurfaceDescription::Blend(Arc::new(geom::BlendDescription {
+                    form,
+                    supports,
+                    length: 0.25,
+                    witness: Point3::new(1.0, 0.0, 0.25),
+                })),
+                fit: (*net(LINE, LINE)).clone(),
+                window: ApproxWindow {
+                    u: (0.0, 1.0),
+                    v: (0.0, 1.0),
+                },
+            })))
         };
         [
             ("plane", Surface::Plane { frame }),
@@ -21682,6 +21734,22 @@ mod limb2_memo_rows {
             (
                 "approximation, its window swapped",
                 approx(DOUBLE_KNOT, SIMPLE_KNOT, (short, long)),
+            ),
+            (
+                "blend",
+                blend(BlendForm::Ball, NormalSide::Along, round.clone()),
+            ),
+            (
+                "blend, the chamfer",
+                blend(BlendForm::Chamfer, NormalSide::Along, round.clone()),
+            ),
+            (
+                "blend, the other side",
+                blend(BlendForm::Ball, NormalSide::Against, round),
+            ),
+            (
+                "blend, on a sphere of the cylinder's numbers",
+                blend(BlendForm::Ball, NormalSide::Along, ball),
             ),
         ]
         .into_iter()

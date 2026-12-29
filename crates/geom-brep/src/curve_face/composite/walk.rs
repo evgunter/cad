@@ -146,8 +146,6 @@ geom_core::decisions! {
         Slope,
         /// The form's side at a halving or an end.
         Side,
-        /// A weight is positive.
-        Weight,
         /// A located crossing, or an end, is on the surface.
         RootOn,
         /// A crossing is at a crease's point.
@@ -2098,16 +2096,13 @@ fn sup_speed<T: Decide>(piece: &Piece<T>) -> Option<T> {
     Some(sum.sqrt() / least.powi(2) / (piece.b - piece.a).abs())
 }
 
-/// Whether every coefficient of `row` is proved positive
-/// (`CompositeRead::Weight`).
+/// Whether every weight of `row`, a piece's, is above zero for every value
+/// it stands for ([`geom_core::SpanLocate::structure_positive`]). It decides nothing:
+/// the carrier's own weights were certified positive where it was built
+/// ([`geom_core::spline::Weights`]), and a piece's are blends of them. What
+/// can still answer `false` is an enclosure that the cuts widened.
 fn positive<T: Decide>(row: &[T]) -> bool {
-    !row.is_empty()
-        && row.iter().all(|&w| {
-            matches!(
-                prove(CompositeRead::Weight, Margin::sign_of(w)),
-                Ok(Sign::Positive)
-            )
-        })
+    !row.is_empty() && row.iter().all(|w| w.structure_positive())
 }
 
 /// **How far a near end's stretch runs** along the monotone `piece`

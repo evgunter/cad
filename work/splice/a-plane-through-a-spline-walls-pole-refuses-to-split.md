@@ -2,10 +2,11 @@
 id: a-plane-through-a-spline-walls-pole-refuses-to-split
 kind: issue
 title: A plane through a spline wall's pole refuses to split the body: the corner's normal is read off an irregular jet
-status: open
+status: dispatched
 opened: 2026-12-26
 priority: P1
 cost: M
+branch: splice/pole-split
 ---
 
 Measured on `splinewall/ovoid-probe` (`8ad512f803`, not for merge), release, ε 1e-9, bodies about 1 m tall.

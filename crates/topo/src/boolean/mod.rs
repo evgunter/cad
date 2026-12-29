@@ -227,6 +227,8 @@ mod nary;
 mod node;
 #[cfg(test)]
 mod off_touch_rows;
+#[cfg(test)]
+mod one_record_seam_rows;
 mod ops;
 mod overlap;
 #[cfg(test)]
@@ -807,7 +809,6 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
             | R::Divisor
             | R::Slope
             | R::Side
-            | R::Weight
             | R::BracketSide
             | R::BracketBand
             | R::Posed => return None,
@@ -944,6 +945,26 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
             | R::Parting
             | R::PartingStraddle
             | R::Normal => return None,
+            // Tier 3's edge into a face's corner (`tied_vertex`, "An edge
+            // into a corner").
+            R::IntoCornerRise => {
+                "whether an edge leaves a vertex in the plane a face it touches there is tangent to"
+            }
+            R::IntoCornerAfterLeaving
+            | R::IntoCornerBeforeArriving
+            | R::IntoCornerTurn
+            | R::IntoCornerStraight
+            | R::IntoCornerStraddle
+            | R::IntoCornerWedgeBend
+            | R::IntoCornerWedgeBendStraddle => {
+                "whether an edge leaving a vertex lies inside a face's corner there"
+            }
+            R::IntoCornerBend | R::IntoCornerBendStraddle => {
+                "which way an edge leaving a vertex along a face curves off it"
+            }
+            R::IntoCornerOff => {
+                "which side of a face a face of an edge leaving into its corner lies on"
+            }
         });
     }
     if let Some(read) = geom_core::decision::Decision::of(predicate) {
@@ -1277,6 +1298,9 @@ pub fn decision_words(predicate: geom_core::Predicate) -> Option<&'static str> {
             }
             R::KappaOnLine => {
                 "how sharply an edge of the body bends away from a face that it touches at a point"
+            }
+            R::Behind | R::Beside => {
+                "whether a face beside a point touch stands clear of the wall that touches there"
             }
         });
     }
@@ -5136,14 +5160,15 @@ pub enum BooleanError {
         /// What the arm could not settle.
         why: geom_brep::roots::Unsettled,
     },
-    /// The both-edges-split point lane needs a carrier with a point
-    /// parameter ([`geom::Curve3::param_near`]) and got a spline, which
-    /// has none. It is the split lane's own precondition, narrower than
+    /// The both-edges-split point lane needs the point's parameter on the
+    /// carrier, in closed form ([`geom::Curve3::param_near`]) or from the
+    /// reading that placed the point there, and got a spline, which has no
+    /// closed form, with no reading's. It is the split lane's own precondition, narrower than
     /// a crossing lane's ([`Self::EdgeCarrierUnsupported`]), which is why
     /// it is its own variant: one doc and one message covering both
     /// could name neither.
     ///
-    /// A limit: a point parameter on a spline not built (row 2).
+    /// A limit: a search for a point's parameter on a spline not built (row 2).
     PointSplitCarrierUnsupported {
         /// The offending operand and edge.
         operand: Operand,
@@ -5980,7 +6005,7 @@ pub enum BooleanError {
     /// **A germ pair whose section is an open conic**: a plane cutting a
     /// cone face in a parabola (parallel to a generator) or a hyperbola
     /// (meeting both nappes), with no arc to carry. The section value
-    /// lists each branch as its exact arc over the operation's region
+    /// lists each branch as its exact arc over the pair's own region
     /// (`geom_brep`'s C1), and the germs ride it. This is the pair whose
     /// arc did not mint (`join::section_unbuilt`), and the pair whose
     /// region reading refused and which reads the open conic at the cone
@@ -6115,7 +6140,9 @@ pub enum BooleanError {
     /// an abort (row 4). Where the gate refused by a reading the class does
     /// not take ([`crate::Body::one_record`] lists them), as of an edge the
     /// merge left between two faces of one spline record
-    /// ([`EulerOpError::OutlivesMerge`]), it is a limit (row 2).
+    /// ([`EulerOpError::OutlivesMerge`]), it is a limit (row 2),
+    /// and so is a blend whose support the glue would move and which does
+    /// not certify there ([`EulerOpError::BandUnrestated`]).
     OneRecordUncertified {
         /// The re-chart's refusal.
         source: EulerOpError,
@@ -7095,6 +7122,9 @@ impl BooleanError {
             Self::PointInFaceRefused { refusal, .. } => refusal.refusal(),
             Self::Containment(e) => e.refusal(),
             Self::ClassUnheld { refusal } => Ok(refusal.refusal()),
+            Self::OneRecordUncertified {
+                source: EulerOpError::BandUnrestated { .. },
+            } => Ok(Refusal::Limit),
             Self::ApexSection { reading, .. } => reading.refusal(),
             Self::Join(j) => j.error().refusal(),
             Self::SolidsOverlap {
@@ -8357,6 +8387,9 @@ impl BooleanError {
                     "the Boolean could not carry {whose} onto its result: {refusal}"
                 )
             }
+            Self::OneRecordUncertified {
+                source: source @ EulerOpError::BandUnrestated { .. },
+            } => write!(f, "{source}"),
             Self::OneRecordUncertified {
                 source: source @ EulerOpError::OutlivesMerge { .. },
             } => write!(f, "{source}. {}", geom_core::NOT_YET_ENDING),

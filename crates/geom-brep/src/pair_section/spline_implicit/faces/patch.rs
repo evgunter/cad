@@ -38,12 +38,13 @@ pub(super) struct Patch {
     /// Whether each side of its rectangle bounds the face, so that no loop
     /// inside the face reaches it: `[about the axis, along the meridian]`,
     /// each `[low, high]`. A pole or an apex is no such side. No loop's
-    /// reading turns on that, though the sides are held to it: a loop round
-    /// one crosses the seam, where the face is held a whole turn, and
-    /// a loop through one runs along a meridian there, so that neither the
-    /// turn, which moves no point there, nor the meridian leaves the
-    /// partner, the cell that holds the place is not regular, and the sweep
-    /// has declined.
+    /// reading turns on that, though the sides are held to it. A loop round
+    /// one takes every azimuth: it crosses the seam of a face held a whole
+    /// turn, and is in no face held on part of one, as a cone's that ends
+    /// within the band of its apex may be. A loop through one runs along a
+    /// meridian there, so that neither the turn, which moves no point there,
+    /// nor the meridian leaves the partner, the cell that holds the place is
+    /// not regular, and the sweep has declined.
     bounds: [[bool; 2]; 2],
     /// The gap that each angle leaves of a whole turn, `[about the axis,
     /// along the meridian]`, the second a torus's alone. It is off the
