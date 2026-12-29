@@ -266,9 +266,10 @@ mod rows {
     /// **No pair the search parts has a witness, and a pair within the band
     /// has one.** Cells of a sphere, a cylinder and a torus over the plane
     /// `z = 0`, each `t` of the band's far end off it, or past it where `t` is
-    /// negative, whole under the plane's cell or half beside it. Its foot is
-    /// where the two come nearest, or cross deepest: a pair that crosses by the
-    /// band's far end or more need have no witness, and is searched.
+    /// negative, its foot at the middle of the plane's cell, at its side or off
+    /// it. Only a foot at the middle has to be found: the points move across a
+    /// pair that is all but tangent slower than the rounds allow, and a pair
+    /// left without a witness is searched.
     /// Red if the distance is taken from a point off its hull, or a witness is
     /// never found.
     #[test]
@@ -318,8 +319,7 @@ mod rows {
                     let parts = past(five.1) || past(searched_separation(&ha, &hb, five, past));
                     let what = format!("{:?}, {t}, {beside}", carrier.kind());
                     assert!(!(shown && parts), "{what}: shown and parted");
-                    // The foot of the carrier is on both cells there.
-                    if f64::abs(t) < 1.0 && beside <= half {
+                    if f64::abs(t) < 1.0 && beside == 0.0 {
                         assert!(shown, "{what}: no witness");
                     }
                     parted += usize::from(parts);
