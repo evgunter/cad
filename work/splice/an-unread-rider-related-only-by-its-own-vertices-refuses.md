@@ -266,3 +266,13 @@ longer wait here. The three lofted-cylinder builds this row was filed on
 build too (2026-11-22, above), and the tilted rod's row is closed. This
 row's trigger is unchanged. Its P0 was given for those builds and for the
 wall, so the band is the owner's to re-read.
+
+## 2026-12-29: the notch keel is read now, and is no row of this one's
+
+A spline that a plane holds along its whole span reads as on it
+(`slit::spline_on_analytic`), so the keel across a notch is a rider in its
+face as its straight line is
+(`slit::spline_rider::a_spline_keel_across_a_notch_is_a_rider_in_the_face`).
+The row that an exemption has to keep refusing is
+`slit::spline_rider::a_spline_keel_in_the_band_of_a_plane_face_refuses_unread`:
+a keel one and a half zeros off the face, both its ends on it by records.
