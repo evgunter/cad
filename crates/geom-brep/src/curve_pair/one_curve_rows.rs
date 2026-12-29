@@ -653,7 +653,7 @@ fn a_stretch_is_read_across_the_seam() {
         let on = |t| super::Hit::On {
             t,
             margin: geom_core::MarginDiag::value(0.0),
-            reach: None,
+            members: crate::curve_pair::Members::Enclosed,
         };
         let at = |angle: f64| super::Meeting {
             point: c.eval(angle),

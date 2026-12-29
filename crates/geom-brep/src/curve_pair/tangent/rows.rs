@@ -565,7 +565,7 @@ fn an_unread_saddle_has_no_tangent() {
                 let on = Hit::On {
                     t,
                     margin,
-                    reach: None,
+                    members: crate::curve_pair::Members::Enclosed,
                 };
                 super::meeting((&a, &b), Root::Unread, (a.carrier().eval(t), on, on), band)
             };
@@ -622,7 +622,7 @@ fn a_parameter_beside_an_end_is_its_foot() {
                     Hit::On {
                         t,
                         margin,
-                        reach: None,
+                        members: crate::curve_pair::Members::Enclosed,
                     },
                     end,
                 ),
@@ -667,7 +667,7 @@ fn an_unread_box_that_may_be_a_touch_has_no_tangent() {
     let place = |lo: f64, hi: f64| Hit::On {
         t: Dual::<Interval>::constant(Interval::from_bounds(lo, hi)),
         margin,
-        reach: None,
+        members: crate::curve_pair::Members::Enclosed,
     };
     let top = core::f64::consts::FRAC_PI_2;
     let at = (m.point, place(top + e, top + 3.0 * e), place(-3.0 * e, -e));

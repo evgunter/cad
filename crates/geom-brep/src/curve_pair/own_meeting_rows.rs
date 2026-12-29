@@ -58,7 +58,7 @@ fn at<T: StoresFoot>(on: &Curve3<T>, s: T, t: T) -> Meeting<T> {
     let hit = |t| Hit::On {
         t,
         margin: geom_core::MarginDiag::value(0.0),
-        reach: None,
+        members: crate::curve_pair::Members::Enclosed,
     };
     Meeting {
         point: on.eval(s),

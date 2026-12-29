@@ -52,10 +52,11 @@ box proved a run a little shorter than that member's, whose far end is past the
 width that a run is shown to join at.
 
 A run is joined, and two stretches are parted, between places that enclose every
-member's (`every_members_place`, `crates/geom-brep/src/curve_pair.rs`). A meeting
-carries how far along the span a member's own can lie, as what listed it proved it
-(`Hit::On`'s `reach`): a foot's search its bracket, a polished pair its window's bound, a
-touch its spread. A root solved over the box needs none. At a point nothing moves.
+member's (`every_members_place`, `crates/geom-brep/src/curve_pair.rs`). Every place on
+a curve says where a member's own lies (`Members`, `curve_pair/span.rs`): in its
+parameter, as a root solved over the box, or as far along as what found it has proved: a
+foot's search by its bracket, a polished pair by its window, a touch by its spread. At a
+point nothing moves.
 
 One place it does not hold: beside an ellipse's end that bends within half a zero, where
 a member's search can end on the other flank

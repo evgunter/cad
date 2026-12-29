@@ -119,8 +119,8 @@ pub use pose::PairWindowRead;
 pub use pose::{Candidate, Pose, PoseRefusal, Root, Sense, WindowBound, WindowSpans, pose};
 pub use span::SpanRead;
 pub use span::{
-    EndRun, GapMeter, Hit, Joins, PastBy, Place, Reading, RootGap, RootPlace, RootUnplaced, Span,
-    SpanEnd, SpanRefusal, place_nearest,
+    EndRun, GapMeter, Hit, Joins, Members, PastBy, Place, Reading, RootGap, RootPlace,
+    RootUnplaced, Span, SpanEnd, SpanRefusal, place_nearest,
 };
 pub use tangent::{beside_a_touch, placed};
 pub use walk::PairWalkRead;
@@ -129,7 +129,6 @@ pub use whole::{at_an_angle, carriers_meet};
 use geom::CurveKind;
 use geom_core::decision::Escalation;
 use geom_core::k_stats::{Answer, Answered, AttemptEnd, Ended, Says, Unanswered};
-use geom_core::solved::Reach;
 use geom_core::{Band, Decide, Indeterminate, Point3};
 
 use crate::roots::{RootRefusal, Unsettled};
@@ -1240,12 +1239,13 @@ fn inside<T: geom::StoresFoot>(
     length: geom_core::MarginDiag,
     band: Band,
 ) -> Meeting<T> {
-    let on = |t: T| Hit::On {
+    let on = |t: T, members| Hit::On {
         t,
         margin: length,
-        reach: None,
+        members,
     };
-    let sides = (at.point, on(at.ta), on(at.tb));
+    let [ma, mb] = at.members;
+    let sides = (at.point, on(at.ta, ma), on(at.tb, mb));
     tangent::meeting((a, b), at.root, sides, band)
 }
 
@@ -1282,7 +1282,10 @@ fn candidate<T: Decide>(a: &Span<'_, T>, b: &Span<'_, T>, m: &Meeting<T>) -> Can
         tb: b.at(m.on_b),
         bound: None,
         root: Root::Own,
-        reach: None,
+        members: [m.on_a, m.on_b].map(|hit| match hit {
+            Hit::On { members, .. } => members,
+            Hit::End(_) => Members::Enclosed,
+        }),
     }
 }
 
@@ -1638,8 +1641,8 @@ type Sides<T> = (Hit<T>, Hit<T>);
 type Both<T> = Result<Option<Sides<T>>, geom::CarrierRefusal>;
 
 /// A meeting's two sides, a member's as much as `more` farther from each.
-fn sides_reaching<T>(sides: Option<Sides<T>>, more: Option<Reach>) -> Option<Sides<T>> {
-    sides.map(|(on_a, on_b)| (on_a.reaching(more), on_b.reaching(more)))
+fn sides_reaching<T>(sides: Option<Sides<T>>, more: [Members; 2]) -> Option<Sides<T>> {
+    sides.map(|(on_a, on_b)| (on_a.reaching(more[0]), on_b.reaching(more[1])))
 }
 
 /// Two point-on-span readings as one [`Both`].
@@ -1787,7 +1790,7 @@ fn pair_with<T: Decide>(
             Place::Inside => Some(Hit::On {
                 t: span.turn_about_middle(t),
                 margin,
-                reach: None,
+                members: Members::Enclosed,
             }),
             Place::End(which) => Some(Hit::End(which)),
             Place::Past => None,
@@ -1908,7 +1911,8 @@ impl<T: Decide> Found<T> {
                     a.contact(c.point, c.ta, band).map_err(|r| r.refused()),
                     b.contact(c.point, c.tb, band).map_err(|r| r.refused()),
                 );
-                read.map(|sides| sides_reaching(sides, c.reach))
+                // Each foot is searched again here, and says its own.
+                read.map(|sides| sides_reaching(sides, [c.spread(); 2]))
             },
             band,
         );
@@ -1974,7 +1978,7 @@ impl<T: Decide> Found<T> {
                     row: MeetRead::PairGap.erased(),
                 })),
                 (read, _) => read
-                    .map(|sides| sides_reaching(sides, c.reach))
+                    .map(|sides| sides_reaching(sides, c.members))
                     .map_err(MeetFault::from),
             }
         };
@@ -2084,6 +2088,7 @@ impl<T: Decide> Found<T> {
             let (CandidateRead::Pair(places) | CandidateRead::Posed(places)) = how;
             pair_both(a, b, &pair, *places, band)
         };
+        let held = |sides| sides_reaching(sides, c.members);
         // With no window there is no bound on where a member's pair lies: such a
         // pair is asked about by its first point.
         let seat = (c.bound.as_ref()).map_or_else(|| pair.on_a.into(), |b| pair.seat(b.members));
@@ -2097,7 +2102,7 @@ impl<T: Decide> Found<T> {
             }
         };
         let Some(bound) = c.bound else {
-            let read = on_both(how).0.map_err(MeetFault::from);
+            let read = on_both(how).0.map(held).map_err(MeetFault::from);
             self.keep((a, b), (seat, c.root), (open, read), band);
             return;
         };
@@ -2133,7 +2138,7 @@ impl<T: Decide> Found<T> {
                 posed,
                 band,
             ),
-            (read, _) => read.map_err(MeetFault::from),
+            (read, _) => read.map(held).map_err(MeetFault::from),
         };
         self.keep((a, b), (seat, c.root), (open, read), band);
     }
@@ -2220,8 +2225,7 @@ impl<T: Decide> Found<T> {
                 self.passes(open, root, "the point is off a span, so no meeting");
             }
             (Ok(Some((on_a, on_b))), None) => {
-                let members = seat.pair.map(|(_, members)| Reach::of(members));
-                let at = (seat.point, on_a.reaching(members), on_b.reaching(members));
+                let at = (seat.point, on_a, on_b);
                 self.points.push(tangent::meeting((a, b), root, at, band));
             }
             (Ok(Some(_)), Some(open)) => {
@@ -2559,7 +2563,7 @@ fn every_members_place<T: Decide>(span: &Span<'_, T>, hit: Hit<T>) -> T {
     match hit {
         Hit::On {
             t,
-            reach: Some(reach),
+            members: Members::Within(reach),
             ..
         } if !one_member::<T>() => reach.along(t, |t| span.carrier().deriv(t).norm()),
         Hit::On { .. } | Hit::End(_) => span.at(hit),
@@ -2694,8 +2698,9 @@ fn one_meeting_holds_one_end<T: Decide>(
 /// one span's, so the answer reads them along each span in turn.
 ///
 /// `points` are all that were found, `on` where each stands on `a` and on `b`,
-/// at every member, with the one that stands for it ([`joined_to_ends`]). Two that one stands for are in one stretch, and the
-/// halfway point is asked between the stretches' own edges.
+/// at every member, with the one that stands for it ([`joined_to_ends`]). Two that
+/// one stands for are in one stretch, and the halfway point is asked between the
+/// stretches' own edges.
 ///
 /// Only neighbours are asked, so every two meetings of different stretches
 /// are put in a decided order: one that a box leaves open escalates

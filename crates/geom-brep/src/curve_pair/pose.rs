@@ -1290,7 +1290,7 @@ use geom_core::{
 
 use super::parted::RunsBeside;
 use super::runs_along::Length;
-use super::span::{Span, SpanEnd};
+use super::span::{Members, Span, SpanEnd};
 use super::{Arm, BandEdge, Flank, MeetFault, Method, Parting};
 use crate::half_angle::{
     Local, SubdivisionFrame, SubdivisionRows, Terms, TouchRows, certified_subdivision_touching,
@@ -1447,11 +1447,27 @@ pub struct Candidate<T: geom_core::Real> {
     pub bound: Option<WindowBound<T>>,
     /// What its parameters solve.
     pub root: Root<T>,
-    /// How far in metres from it a member's own can lie, beyond what its
-    /// parameters enclose: a touch placed at the middle of a bracket, by its
-    /// spread ([`crate::half_angle::Touch`]). `None` of a root solved over the
-    /// box; a polished pair's is its window's ([`WindowBound::members`]).
-    pub reach: Option<Reach>,
+    /// Where a member's own `ta` and `tb` lie: a root solved over the box holds
+    /// them, a foot's search says its reach, a touch placed at the middle of a
+    /// bracket has its spread besides ([`crate::half_angle::Touch`]), and a
+    /// polished pair's are its window's ([`WindowBound::members`]).
+    pub members: [Members; 2],
+}
+
+impl<T: geom_core::Real> Candidate<T> {
+    /// How far along a member's own **point** can lie. It is on the carrier that it
+    /// was placed on, at the parameter there, and the other's parameter is its
+    /// foot's, so the closer of the two says it.
+    pub(super) fn spread(&self) -> Members {
+        let [on_a, on_b] = self.members;
+        on_a.closer(on_b)
+    }
+
+    /// The same, a member's own point up to `by` farther along.
+    fn spread_by(self, by: Reach) -> Self {
+        let members = self.members.map(|own| own.and(Members::Within(by)));
+        Self { members, ..self }
+    }
 }
 
 /// **What a candidate's parameters solve**, said by the reading that found
@@ -1497,6 +1513,13 @@ pub struct WindowBound<T> {
     pub members: T,
     /// Where the window's pairs lie against the two spans.
     pub spans: WindowSpans,
+}
+
+impl<T: Decide> WindowBound<T> {
+    /// [`Self::members`], of a candidate's two places.
+    pub(super) fn of_both(&self) -> [Members; 2] {
+        [Members::Within(Reach::of(self.members)); 2]
+    }
 }
 
 impl<T> WindowBound<T> {
@@ -1716,7 +1739,7 @@ fn flip<T: geom_core::Real>(c: Candidate<T>) -> Candidate<T> {
             Root::Contact(parting) => Root::Contact(parting.swapped()),
             root @ (Root::Own | Root::Crossing | Root::Unread) => root,
         },
-        reach: c.reach,
+        members: [c.members[1], c.members[0]],
     }
 }
 
@@ -1797,16 +1820,12 @@ fn clearance<T: Decide>(c: &Curve3<T>, q: Point3<T>) -> T {
 }
 
 /// `q`'s foot on `s`'s carrier ([`Curve3::foot`]) seeded at the span's
-/// middle, as a seed ([`geom::Foot::seed`]): a candidate the pose reads
-/// on, not a certified parameter.
-pub(super) fn foot<T: geom::StoresFoot>(s: &Span<'_, T>, q: Point3<T>, band: Band) -> T {
+/// middle, and where a member's lies: a candidate the pose reads on, not a
+/// certified parameter.
+pub(super) fn foot<T: geom::StoresFoot>(s: &Span<'_, T>, q: Point3<T>, band: Band) -> (T, Members) {
     let (t0, t1) = s.params();
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "a foot's seed: a candidate the pose reads the pair at, which certifies nothing"
-    )]
-    let at = s.carrier().foot(q, geom::mid_param(t0, t1), band).seed();
-    at
+    let foot = s.carrier().foot(q, geom::mid_param(t0, t1), band);
+    (foot.sought()).read_by(|t, reach| (t, Members::of_search(reach)))
 }
 
 /// **An end of one span, with its foot on the other**, as a candidate that
@@ -1846,8 +1865,13 @@ pub(super) fn end_candidates<T: geom::StoresFoot>(
         let ends = which.into_iter().zip(span.ends());
         ends.filter(move |&(end, _)| !named(end))
             .map(move |(end, (own, point))| {
-                let far = foot(other, point, band);
+                let (far, searched) = foot(other, point, band);
                 let (ta, tb) = if of_second { (far, own) } else { (own, far) };
+                let members = if of_second {
+                    [searched, Members::Enclosed]
+                } else {
+                    [Members::Enclosed, searched]
+                };
                 EndCandidate {
                     of_second,
                     end,
@@ -1857,7 +1881,7 @@ pub(super) fn end_candidates<T: geom::StoresFoot>(
                         tb,
                         bound: None,
                         root: Root::Own,
-                        reach: None,
+                        members,
                     },
                 }
             })
@@ -2210,7 +2234,7 @@ impl<T: geom::StoresFoot> Polish<'_, T> {
             tb: self.span_b.found_at(t, run_b),
             bound: Some(bound),
             root: Root::Crossing,
-            reach: None,
+            members: bound.of_both(),
         }))
     }
 }
@@ -2813,7 +2837,7 @@ impl<T: Decide> Laid<T> {
             tb: lb.param(point),
             bound: None,
             root: Root::Crossing,
-            reach: None,
+            members: [Members::Enclosed; 2],
         }
     }
 
@@ -3193,7 +3217,7 @@ fn line_line<T: Decide>(
         tb: lb.param(mid),
         bound: None,
         root: Root::Own,
-        reach: None,
+        members: [Members::Enclosed; 2],
     };
     let end_to_end = match laid.screened(band) {
         Screen::Apart => return Ok(Pose::Apart),
@@ -3335,7 +3359,7 @@ fn line_conic<T: geom::StoresFoot>(
                 span_b: b,
                 a: Side::Line(line),
                 b: Side::Conic(&k),
-                start: (line.param(point), foot(b, point, band)),
+                start: (line.param(point), foot(b, point, band).0),
                 reach: (e + height) / den.abs(),
                 clear: clearance(b.carrier(), point),
                 lever: arm,
@@ -3413,7 +3437,8 @@ fn line_beside_conic<T: geom::StoresFoot>(
             tb: theta,
             bound,
             root,
-            reach: None,
+            // Of a window's too: its pair is a root's own point.
+            members: [Members::Enclosed; 2],
         };
         let Some(h) = &level.h else {
             return Ok(Some(at(None)));
@@ -3559,7 +3584,7 @@ fn an_end_answers<T: geom::StoresFoot>(
     let why = "a proof: the root is past an end, so offered it is no meeting and no place taken in";
     let settled = |s: &Span<'_, T>, other: &Span<'_, T>| {
         s.ends().all(|(_, end)| {
-            let near = other.carrier().eval(foot(other, end, band));
+            let near = other.carrier().eval(foot(other, end, band).0);
             proved(
                 EdgePairPose::PastEnd,
                 clearance(other.carrier(), end) - farthest,
@@ -4148,13 +4173,14 @@ fn conics_in_one_plane<T: geom::StoresFoot>(
     // Two circles' or ellipses' roots, crossings or touches in one plane.
     let place = |theta: T, root: Root<T>| {
         let point = ka.point_at(theta);
+        let (tb, searched) = foot(b, point, band);
         Candidate {
             point,
             ta: theta,
-            tb: foot(b, point, band),
+            tb,
             bound: None,
             root,
-            reach: None,
+            members: [Members::Enclosed, searched],
         }
     };
     match coplanar {
@@ -4265,7 +4291,7 @@ fn transverse<T: geom::StoresFoot>(
             span_b: b,
             a: Side::Conic(ka),
             b: Side::Conic(kb),
-            start: (theta, foot(b, q, band)),
+            start: (theta, foot(b, q, band).0),
             reach: ka.speed_hi() * arc,
             clear: clearance(b.carrier(), q),
             lever,
@@ -4677,9 +4703,9 @@ fn subdivided<T: Decide>(
         .iter()
         .enumerate()
         .flat_map(|(i, t)| {
-            let reach = Some(Reach::of(two_readings(t)));
+            let spread = Reach::of(two_readings(t));
             let placed = cut(t).map_or_else(|| vec![touch((i, t))], |two| two.into());
-            placed.into_iter().map(move |c| Candidate { reach, ..c })
+            placed.into_iter().map(move |c| c.spread_by(spread))
         })
         .collect();
     // Of one stretch of the band the first offered stands for the rest
@@ -5491,7 +5517,7 @@ mod held_bound_rows {
                 tb: theta,
                 bound: None,
                 root: Root::Own,
-                reach: None,
+                members: [Members::Enclosed; 2],
             };
             let bracket = Bracket::open();
             let offered = reflected(&c, &r, &j, k(1e-8), band);
@@ -5537,7 +5563,7 @@ mod held_bound_rows {
                 tb: core::f64::consts::FRAC_PI_2,
                 bound: None,
                 root: Root::Own,
-                reach: None,
+                members: [Members::Enclosed; 2],
             };
             slant.found_run(&j, (1.0, r.swing()), band)
         };
@@ -5831,6 +5857,7 @@ mod level_rows;
 #[allow(clippy::unwrap_used, clippy::panic)]
 mod root_rows {
     use super::super::Arm;
+    use super::super::span::Members;
     use super::{
         Candidate, Coplanarity, Curve3, Over, Pose, Root, Span, Way, closed, conic_of,
         end_candidates, feet, transverse,
@@ -5896,7 +5923,7 @@ mod root_rows {
             tb,
             bound: None,
             root: Root::Own,
-            reach: None,
+            members: [Members::Enclosed; 2],
         });
         let known: Vec<_> = known.collect();
         closed(

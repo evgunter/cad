@@ -209,7 +209,7 @@ use geom_core::k_stats::{
 };
 use geom_core::{Band, Decide, Margin, MarginDiag, Point3, Sign, SizedPass, SupSpeed, Vec3};
 
-use super::span::{Span, SpanReach};
+use super::span::{Members, Span};
 use super::{Both, CandidateRead, Found, MeetFault, MeetRead, MeetRefusal, Meeting, Meetings};
 use crate::roots::Unsettled;
 
@@ -1802,7 +1802,7 @@ fn read_polished<T: geom::StoresFoot>(
             tb: t,
             bound: Some(bound),
             root: super::Root::Unread,
-            reach: None,
+            members: bound.of_both(),
         };
         (candidate, (on_a, on_b), more)
     };
@@ -2231,7 +2231,7 @@ fn one_spline_run<T: geom::StoresFoot>(
         tb: t,
         bound: None,
         root: super::Root::Own,
-        reach: None,
+        members: [Members::Enclosed; 2],
     };
     let places = (
         super::PlaceRead::of(a, t, band),
@@ -2480,9 +2480,9 @@ fn return_in<T: geom::StoresFoot>(
                 kind: super::MeetingKind::AtEnd,
             }
         }
-        (Back::On { .. }, Some((t, margin, SpanReach(reach)))) => Meeting {
+        (Back::On { .. }, Some((t, margin, members))) => Meeting {
             point: carrier.eval(t),
-            on_a: super::Hit::On { t, margin, reach },
+            on_a: super::Hit::On { t, margin, members },
             on_b,
             kind: super::MeetingKind::AtEnd,
         },
@@ -2493,14 +2493,17 @@ fn return_in<T: geom::StoresFoot>(
 }
 
 /// Each run of the part `(cut, stop)` of `carrier` that comes back to its
-/// cut's point ([`returns`]), as whether it answered and the verdicts its
-/// question recorded, in order.
+/// cut's point ([`returns`]), as its return and the verdicts its question
+/// recorded, in order.
 #[cfg(test)]
-#[allow(clippy::panic)]
+#[allow(clippy::panic, clippy::type_complexity)]
 pub(super) fn return_records<T: geom::StoresFoot>(
     carrier: &Curve3<T>,
     (cut, stop): (T, T),
-) -> Vec<(bool, Vec<(geom_core::Predicate, Sign)>)> {
+) -> Vec<(
+    Result<Meeting<T>, MeetFault>,
+    Vec<(geom_core::Predicate, Sign)>,
+)> {
     let band = Band::linear(geom_core::Tol::witness()).unwrap_or_else(|e| panic!("{e:?}"));
     let part = Span::new(carrier, (cut, stop));
     let runs = near_runs(&part, carrier.eval(cut), band).unwrap_or_else(|_| panic!("in budget"));
@@ -2511,10 +2514,8 @@ pub(super) fn return_records<T: geom::StoresFoot>(
             let frame = geom_core::k_stats::Bracket::open();
             let met = return_in(&part, (cut, on_other), &run, None, band);
             let log = frame.finish().verdicts;
-            (
-                met.is_ok(),
-                log.iter().map(|v| (v.predicate, v.sign)).collect(),
-            )
+            let log = log.iter().map(|v| (v.predicate, v.sign)).collect();
+            (met, log)
         })
         .collect()
 }
@@ -2562,7 +2563,7 @@ fn return_steps<T: geom::StoresFoot>(
     run: &NearRun<T>,
     keep: Option<super::SpanEnd>,
     band: Band,
-) -> Result<Answered<Back, (T, MarginDiag, SpanReach)>, MeetFault> {
+) -> Result<Answered<Back, (T, MarginDiag, Members)>, MeetFault> {
     let carrier = part.carrier();
     if let Some(keep) = keep {
         let point = carrier.eval(part.at(super::Hit::End(keep)));
@@ -2582,12 +2583,13 @@ fn return_steps<T: geom::StoresFoot>(
         // it was admitted, and where not a foot it found from another place,
         // which is a return of this run only inside it.
         //
-        // Its reach decides nothing here, and goes with the place. `On` holds it, with the gap, in the zero
-        // along the carrier, so another candidate's point is within the zero of
-        // `q` too, on a piece that no reading cleared: it is in this run, and
-        // the meeting named here is that one to the zero. Round a clamped loop
-        // the way can cross the seam, whose two sides are two runs: a foot of
-        // this run is held to it, and the other side's is the other run's.
+        // Its reach decides nothing here, and goes with the place. `On` holds
+        // it, with the gap, in the zero along the carrier, so another
+        // candidate's point is within the zero of `q` too, on a piece that no
+        // reading cleared: it is in this run, and the meeting named here is that
+        // one to the zero. Round a clamped loop the way can cross the seam,
+        // whose two sides are two runs: a foot of this run is held to it, and
+        // the other side's is the other run's.
         let beyond =
             |s: T, t: T| super::compare(PairWalkRead::ReturnRun, s, t) == Some(Sign::Negative);
         let (lo, hi) = (run.ends.0.min(run.ends.1), run.ends.0.max(run.ends.1));
@@ -2595,7 +2597,7 @@ fn return_steps<T: geom::StoresFoot>(
             let restarted = matches!(t, geom::FootParam::Restarted(_));
             let t = t.recorded();
             if !beyond(t, lo) && !beyond(hi, t) {
-                let at = (t, margin, SpanReach(reach));
+                let at = (t, margin, Members::of_search(reach));
                 return Ok(Answered::with(Back::On { restarted }, at));
             }
         }
@@ -2652,10 +2654,10 @@ fn one_spline_run_back<T: geom::StoresFoot>(
     let back = b.carrier().reversed();
     let forward = |m: Meeting<T>| Meeting {
         on_b: match m.on_b {
-            super::Hit::On { t, margin, reach } => super::Hit::On {
+            super::Hit::On { t, margin, members } => super::Hit::On {
                 t: T::zero() - t,
                 margin,
-                reach,
+                members,
             },
             super::Hit::End(super::SpanEnd::Start) => super::Hit::End(super::SpanEnd::Stop),
             super::Hit::End(super::SpanEnd::Stop) => super::Hit::End(super::SpanEnd::Start),
@@ -3410,12 +3412,12 @@ mod tests {
             on_a: Hit::On {
                 t: root + off,
                 margin,
-                reach: None,
+                members: crate::curve_pair::Members::Enclosed,
             },
             on_b: Hit::On {
                 t: t + off / speed,
                 margin,
-                reach: None,
+                members: crate::curve_pair::Members::Enclosed,
             },
             ..found
         };
@@ -3431,7 +3433,7 @@ mod tests {
             on_a: Hit::On {
                 t: -0.2,
                 margin,
-                reach: None,
+                members: crate::curve_pair::Members::Enclosed,
             },
             on_b: Hit::End(SpanEnd::Start),
             ..found
@@ -4015,7 +4017,7 @@ mod tests {
                 tb,
                 bound: Some(bound),
                 root: crate::curve_pair::Root::Unread,
-                reach: None,
+                members: [crate::curve_pair::Members::Enclosed; 2],
             };
             let places = (at_end(&a, 1.5, band).1, at_end(&b, tb, band).1);
             let mut found = crate::curve_pair::Found::default();
@@ -4056,7 +4058,7 @@ mod tests {
             tb: 0.5,
             bound: Some(crate::curve_pair::polish::undecided()),
             root: crate::curve_pair::Root::Unread,
-            reach: None,
+            members: [crate::curve_pair::Members::Enclosed; 2],
         };
         let places = (at_end(&a, 0.5, band).1, at_end(&b, 0.5, band).1);
         let mut found = crate::curve_pair::Found::default();
