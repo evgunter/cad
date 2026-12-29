@@ -26,7 +26,7 @@ cases={
  'disc on disc':two(lambda:circ(0,0,1),1,lambda:circ(.6,0,1),1,(0,0,1)),
  'disc on disc, z forgotten (0)':two(lambda:circ(0,0,1),1,lambda:circ(.6,0,1),1,(0,0,0)),
 }
-for n,b in cases.items():
+for n,b in (cases.items() if __name__=='__main__' else ()):
     s,x,r=check(b,0); print('==',n,'->',s,'records',r)
     for l in sorted(set(check.full))[:4]: print('    *',l[:640])
     if s=='QUIET' and check.co: print('    (coincidence)',check.co[0])
