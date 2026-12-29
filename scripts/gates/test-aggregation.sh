@@ -20,9 +20,11 @@
 # event and not claims about today; what this gate asserts is the
 # INVARIANT, and it prints the current total rather than pinning one.
 #
-# THE SECOND INVARIANT: where a member's one target is `tests/all.rs`,
-# every suite file under `tests/` is `#[path]`-declared there, in a group
-# directory as well (`tests/curves/boxes.rs`). A directory with a `mod.rs`
+# THE SECOND INVARIANT: a member with a `.rs` file under `tests/` has its
+# one target at `tests/all.rs`, and every suite file under `tests/` is
+# `#[path]`-declared there, in a group directory as well
+# (`tests/curves/boxes.rs`). A manifest that says `autotests = false` and
+# has lost its `[[test]]` stanza compiles none of them. A directory with a `mod.rs`
 # holds a helper and no suite. A file that is not declared is compiled by
 # nobody and its rows are lost without a word. Each crate's own test
 # `every_suite_file_is_aggregated` asks this too, but it runs with the
@@ -77,8 +79,9 @@ gate() {
   fi
   rm -f "$err"
 
-  # Exit 3 is the VIOLATION, and nothing else is: any other non-zero is
-  # the reader itself failing, which must not be reported as a clean
+  # Exit 3 is the first invariant's VIOLATION and exit 5 is the second's
+  # where a member has no tests/all.rs to read: any other non-zero is the
+  # reader itself failing, which must not be reported as a clean
   # workspace nor as a violated one.
   detail=$(printf '%s' "$meta" | python3 -c '
 import json, pathlib, sys
@@ -87,13 +90,16 @@ meta = json.load(sys.stdin)
 packages = meta["packages"]
 offenders = []
 aggregated = []
+unread = []
 for pkg in packages:
     tests = [t for t in pkg["targets"] if "test" in t["kind"]]
     if len(tests) > 1:
         offenders.append((pkg["name"], sorted(t["name"] for t in tests)))
-    for root in (pathlib.Path(t["src_path"]) for t in tests):
-        if root.name == "all.rs":
-            aggregated.append(str(root.parent))
+    suites = pathlib.Path(pkg["manifest_path"]).parent / "tests"
+    if any(pathlib.Path(t["src_path"]) == suites / "all.rs" for t in tests):
+        aggregated.append(str(suites))
+    elif any(suites.rglob("*.rs")):
+        unread.append((pkg["name"], sorted(t["src_path"] for t in tests)))
 
 if offenders:
     for name, targets in sorted(offenders):
@@ -107,12 +113,26 @@ if offenders:
     )
     sys.exit(3)
 
+if unread:
+    for name, targets in sorted(unread):
+        print(f"  {name}: .rs files under tests/, and its test targets are {targets}")
+    print(
+        "\nDeclare one [[test]] named \"all\" at tests/all.rs in the crate\x27s "
+        "Cargo.toml, and aggregate every tests/*.rs into it via #[path]."
+    )
+    sys.exit(5)
+
 targets = sum(1 for p in packages for t in p["targets"] if "test" in t["kind"])
 print(len(packages), targets)
 print("\n".join(aggregated))
 ') && rc=0 || rc=$?
   if [ "$rc" -eq 3 ]; then
     gate_error "$(gate_name): test-aggregation discipline VIOLATED — one [[test]] target per crate"
+    printf '%s\n' "$detail" >&2
+    exit 1
+  fi
+  if [ "$rc" -eq 5 ]; then
+    gate_error "$(gate_name): a member's suite files have no target at tests/all.rs, so nothing says that they are compiled"
     printf '%s\n' "$detail" >&2
     exit 1
   fi
@@ -196,6 +216,18 @@ plant_suite_in_a_comment() {
   printf '// #[path = "two.rs"]\n' >> "$1/crates/aggregated/tests/all.rs"
 }
 
+# A member whose suites no `tests/all.rs` target compiles: its manifest has
+# lost the `[[test]]` stanza, or names another file.
+plant_lost_target() {
+  local m=$1/crates/aggregated/Cargo.toml
+  sed '/^\[\[test\]\]/,$d' "$m" > "$m.cut" && mv "$m.cut" "$m"
+}
+plant_target_elsewhere() {
+  local m=$1/crates/aggregated
+  mv "$m/tests/all.rs" "$m/tests/main.rs"
+  sed 's|tests/all.rs|tests/main.rs|' "$m/Cargo.toml" > "$m/cut" && mv "$m/cut" "$m/Cargo.toml"
+}
+
 # The scan-target guard, proved rather than asserted: a root with no
 # manifest at all must fail rather than report a clean workspace.
 plant_no_manifest() { rm -f "$1/Cargo.toml"; }
@@ -262,6 +294,8 @@ gate_selftest() {
   gate_selftest_case 'dropping them: ["two.rs"]' plant_undeclared_suite
   gate_selftest_case 'dropping them: ["group/one.rs"]' plant_undeclared_suite_in_a_group
   gate_selftest_case 'dropping them: ["two.rs"]' plant_suite_in_a_comment
+  gate_selftest_case 'no target at tests/all.rs' plant_lost_target
+  gate_selftest_case 'no target at tests/all.rs' plant_target_elsewhere
   gate_selftest_case 'no Cargo.toml under' plant_no_manifest
   selftest_cargo_reply 'could not read the target counts' 'not json at all'
   selftest_cargo_reply 'has no members' '{\"packages\": []}'
@@ -269,7 +303,7 @@ gate_selftest() {
   # harness above covers only the first, and the second is the one that
   # dies at the assignment with the reader's diagnosis to write.
   gate_selftest_without_tool cargo 'cargo metadata failed under'
-  printf '%s selftest OK: passes a workspace whose members each declare one [[test]], and one whose cargo writes to stderr; fires on a member with two test targets, a suite file no line declares, one in a group directory, one declared in a comment alone, a root with no manifest, a cargo reply it cannot parse, a reply naming no members, and a cargo that cannot run at all\n' "$(gate_name)"
+  printf '%s selftest OK: passes a workspace whose members each declare one [[test]], and one whose cargo writes to stderr; fires on a member with two test targets, a suite file no line declares, one in a group directory, one declared in a comment alone, suites whose [[test]] stanza is gone or names another file, a root with no manifest, a cargo reply it cannot parse, a reply naming no members, and a cargo that cannot run at all\n' "$(gate_name)"
 }
 
 gate_parse_args "$@"
