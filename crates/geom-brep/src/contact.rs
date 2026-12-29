@@ -94,7 +94,10 @@
 mod change;
 mod coefficients;
 
-pub(crate) use change::{ChangeThere, at_vertex, changes_over, place_at, reach_past};
+pub(crate) use change::{
+    ChangeThere, NormalThere, at_vertex, changes_over, crossing_beside, faces_at_end, place_at,
+    reach_past,
+};
 
 use std::borrow::Cow;
 use std::rc::Rc;
@@ -745,7 +748,15 @@ enum Along<T> {
     /// A spline chart's, the tangent `× D` over the square of the chart's
     /// weight on its row: it vanishes where the chart does not leave the
     /// row.
-    Chart(BVec<T>, Bern<T>),
+    Chart {
+        /// The tangent `× D`.
+        normal: BVec<T>,
+        /// The chart's weight on its row.
+        weight: Bern<T>,
+        /// The chart's derivative across the row over its whole width there,
+        /// in `D`s ([`PosedRow::widths`]).
+        widths: T,
+    },
     /// A plane's unit normal, component by component.
     Plane([T; 3]),
 }
@@ -753,13 +764,17 @@ enum Along<T> {
 impl<T: Real> Along<T> {
     /// A posed chart's `normal`, turned back to its face's own chart normal
     /// where the pose `flips` it.
-    fn chart(normal: &BVec<T>, weight: Bern<T>, flips: bool) -> Self {
+    fn chart(normal: &BVec<T>, weight: Bern<T>, widths: T, flips: bool) -> Self {
         let normal = if flips {
             normal.each_ref().map(|c| c.scaled(-T::one()))
         } else {
             normal.clone()
         };
-        Self::Chart(normal, weight)
+        Self::Chart {
+            normal,
+            weight,
+            widths,
+        }
     }
 
     /// The two faces' normals where `wall` meets a plane of unit normal `n`,
@@ -866,8 +881,8 @@ impl Regular {
     }
 }
 
-/// **A cone's parallel radius along a spline carrier, over a piece**:
-/// the carrier's distance from the axis, as its square's numerator and
+/// **How far a carrier is from an axis, over a piece**: a cone's parallel
+/// radius where it is the cone's axis. It is held as its square's numerator and
 /// denominator, both Bernstein forms over the piece, so a piece halved
 /// reads the arm of its own half.
 #[derive(Clone, Debug)]
@@ -877,10 +892,10 @@ pub(crate) struct Parallel<T> {
 }
 
 impl<T: Real> Parallel<T> {
-    /// Along `h`, about the axis through `apex` along the unit `axis`.
-    fn along((apex, axis): (geom_core::Point3<T>, Vec3<T>), h: &Homogeneous<T>) -> Option<Self> {
-        let apex = Vec3::new(apex.x, apex.y, apex.z);
-        let rel = bvec_minus(&h.x, &bvec_along(apex, &h.q));
+    /// Along `h`, about the axis through `on` along the unit `axis`.
+    fn along((on, axis): (geom_core::Point3<T>, Vec3<T>), h: &Homogeneous<T>) -> Option<Self> {
+        let on = Vec3::new(on.x, on.y, on.z);
+        let rel = bvec_minus(&h.x, &bvec_along(on, &h.q));
         let off = bvec_minus(&rel, &bvec_along(axis, &bvec_dot_const(&rel, axis)));
         Some(Self {
             num: bvec_dot(&off, &off)?,
@@ -3141,14 +3156,14 @@ pub(crate) fn conic_reaches<T: Real>(faces: [&Surface<T>; 2], carrier: &Curve3<T
         )
 }
 
-/// **How far `carrier` keeps from a cone's axis over `(t0, t1)`**, from
+/// **How far `carrier` keeps from an axis over `(t0, t1)`**, from
 /// below and from above: the carrier's distance from the axis through
-/// `apex` along the unit `axis`, bounded on the carrier's own pieces (a
+/// `on` along the unit `axis`, bounded on the carrier's own pieces (a
 /// line's span whole, a conic's [`CONIC_PIECES`] cuts, a spline's every
 /// knot span whole, which holds the span's) by the hulls of its square's
 /// numerator and denominator. `None` for a carrier that is none of these.
 pub(crate) fn parallel_radii_along<T: Decide>(
-    (apex, axis): (geom_core::Point3<T>, Vec3<T>),
+    (on, axis): (geom_core::Point3<T>, Vec3<T>),
     carrier: &Curve3<T>,
     (t0, t1): (T, T),
 ) -> Option<(T, T)> {
@@ -3166,7 +3181,7 @@ pub(crate) fn parallel_radii_along<T: Decide>(
     };
     pieces
         .iter()
-        .map(|h| Some(Parallel::along((apex, axis), h)?.bounds()))
+        .map(|h| Some(Parallel::along((on, axis), h)?.bounds()))
         .collect::<Option<Vec<_>>>()?
         .into_iter()
         .reduce(|(lo, hi), (l, h)| (lo.min(l), hi.max(h)))
@@ -3486,6 +3501,23 @@ impl<T: Decide> PosedRow<T> {
             leaves,
             weights: on.into_iter().map(|(_, w)| w).collect(),
         }))
+    }
+
+    /// **How many of the row's `D`s the chart's rate across it comes to over
+    /// the chart's whole width**: `p·W / h`, its degree there times its width
+    /// over its first knot span. The rate at the row is `p·D / h`, so a net
+    /// row that is close by only because its knot span is short leaves the
+    /// chart as steep, and its normal as sound, as one far off.
+    fn widths(&self) -> T {
+        let across = self.row.chart.knot_values_v();
+        let mut at = across.breakpoints();
+        let (first, last) = (at.next(), across.breakpoints().last());
+        match (first, at.next(), last) {
+            (Some(first), Some(next), Some(last)) => {
+                T::integer(across.degree()) * (last - first) / (next - first)
+            }
+            _ => unreachable!("a chart's knots run over a span"),
+        }
     }
 
     /// Where the edge's parameter `t` lies in the row's knot span `j`.
@@ -4296,7 +4328,8 @@ fn net_pieces<T: Decide>(
             .map(|(k, row)| stretch.restrict(k + 1, &row.weights[stretch.parts[k + 1].span]))
             .collect();
         let normal_of = |k: usize, normal: &BVec<T>| {
-            Along::chart(normal, weights[k].clone(), rows[k].row.flips)
+            let row = rows[k];
+            Along::chart(normal, weights[k].clone(), row.widths(), row.row.flips)
         };
         let leaves = |k: usize| {
             let row = rows[k];

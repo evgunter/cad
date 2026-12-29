@@ -1676,18 +1676,20 @@ fn half<T: geom_core::Real>(body: &Body<T>, h: HalfEdgeKey) -> &crate::entity::H
 /// the circles a cut ran through and the pieces between them, where only
 /// one part is. Where both are, the face holds no edge of its own
 /// boundary there, so its chart's seam and poles lie outside it, beyond
-/// one loop: the part with the chart's pole beyond one of its circles
-/// keeps the outline ([`pole_beyond`]). Where the loop is a ring, both
-/// parts are rings whichever is new. No edge is minted, so the
+/// one loop, or on it: the part with the chart's pole beyond one of its
+/// circles keeps the outline ([`pole_beyond`]), or, where neither has, the one
+/// part with a vertex at a pole ([`at_a_pole`]). Where the loop is a ring,
+/// both parts are rings whichever is new. No edge is minted, so the
 /// face's surface does not matter.
 ///
 /// # Errors
 ///
 /// [`BooleanError::Escalated`] where the pole's side of a circle is in
-/// band ([`pole_beyond`]); [`BooleanError::CutOutlineUndecided`] where
-/// both parts of the outline are circles and not one has the pole beyond
-/// it, so which keeps the outline is not decided (a circle through the
-/// chart's poles, `work/lathe/a-section-circle-through-both-chart-poles-leaves-a-cut-face-with-no-pole-to-read.md`);
+/// band ([`pole_beyond`]), or a vertex's place at a pole is ([`at_a_pole`]);
+/// [`BooleanError::CutOutlineUndecided`] where both parts of the outline are
+/// circles, not one has the pole beyond it, and neither or both have a vertex
+/// at a pole, so which keeps the outline is not decided (a circle through the
+/// chart's poles that no vertex marks);
 /// [`BooleanError::JoinDesync`] where the halves lie in two loops, or
 /// where of the outline neither part is circles: a cut runs through the
 /// circles that crossed it to the face's boundary, so a piece left with
@@ -1738,7 +1740,14 @@ fn part_cut<T: Decide + crate::props::AtRestPolicy>(
         ) {
             (false, true) => (plus, minus),
             (true, false) => (minus, plus),
-            _ => return Err(BooleanError::CutOutlineUndecided { face }),
+            _ => match (
+                at_a_pole(body, face, after_plus, band)?,
+                at_a_pole(body, face, after_minus, band)?,
+            ) {
+                (false, true) => (plus, minus),
+                (true, false) => (minus, plus),
+                _ => return Err(BooleanError::CutOutlineUndecided { face }),
+            },
         },
         _ => {
             return Err(BooleanError::JoinDesync {
@@ -1839,9 +1848,7 @@ fn pole_beyond<T: Decide>(
     };
     // Either pole serves: the face holds no edge of its own boundary
     // here, so its chart's seam, which joins the two poles, lies outside
-    // it, both poles beyond one loop. Where neither part reads the pole
-    // beyond it, `part_cut` answers [`BooleanError::CutOutlineUndecided`],
-    // and a crossings-path cut-in leaves the op uncut.
+    // it, both poles beyond one loop.
     let pole = frame.origin() + frame.axis() * radius.get();
     let Some(&first) = other.first() else {
         return Err(BooleanError::JoinDesync {
@@ -1884,6 +1891,47 @@ fn pole_beyond<T: Decide>(
                 in_band.get_or_insert(e);
             }
             _ => {}
+        }
+    }
+    in_band.map_or(Ok(false), Err)
+}
+
+/// **Whether `part` of `face`'s loop has a vertex at a pole of its sphere.**
+///
+/// The face holds no edge of its own boundary here ([`part_cut`]), so its
+/// chart's seam, which joins the two poles, runs outside it. A pole at a
+/// vertex of `part` alone is a point of `part` and not of the other part,
+/// and the seam leaves it into the region that `part` bounds off the face.
+/// That region and the one beyond the other part are apart, and the seam
+/// crosses neither boundary, so the seam and both poles lie beyond `part` or on
+/// it: `part` is the outline. Which part looks like the hole says nothing,
+/// since on a sphere either loop is as much the outer one. Where both parts
+/// have a vertex at a pole the regions beyond them meet there, and the seam may
+/// leave into either.
+///
+/// # Errors
+///
+/// [`BooleanError::Escalated`] where a vertex is in band of a pole and no other
+/// vertex of `part` is at one.
+fn at_a_pole<T: Decide>(
+    body: &Body<T>,
+    face: FaceKey,
+    part: &[HalfEdgeKey],
+    band: Band,
+) -> Result<bool, BooleanError> {
+    use geom_brep::chart_singularity::{singular_points, vertex_at_singular_point};
+    let poles = singular_points(body.proven_face(face).expect_described());
+    let mut in_band = None;
+    for &h in part {
+        let vertex = body.resolve_vertex_point(half(body, h).start, crate::live::Proven);
+        for &(_, pole) in &poles {
+            match vertex_at_singular_point(vertex, pole, band) {
+                Ok(true) => return Ok(true),
+                Ok(false) => {}
+                Err(diag) => {
+                    in_band.get_or_insert(AskedReading::of_cut_at_a_pole(diag).raise());
+                }
+            }
         }
     }
     in_band.map_or(Ok(false), Err)
