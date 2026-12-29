@@ -6644,9 +6644,9 @@ fn on_loop<'s, T: Decide>(
 /// Two corners stand in one order whichever way they are named, so there
 /// the old middles are asked. Each belongs to the arc on which the two
 /// walls somewhere face most nearly as they did at it
-/// ([`crate::offset_derive::faces_most`]), and the arc must have its own
-/// and none of the others'. A middle's nearest foot would not do: on a thin
-/// loop it can fall on the other side.
+/// ([`faces_most`]), and the arc must have its own and none of the others'.
+/// A middle's nearest foot would not do: on a thin loop it can fall on the
+/// other side.
 ///
 /// The axial door asks which turn an end is on as well, and takes the one
 /// that keeps the old span (`offset_axial::on_the_old_turn`): its carriers
@@ -6689,7 +6689,7 @@ fn on_its_turn<T: geom::StoresFoot>(
         }
         OnLoop::Middles(middles) => {
             let [a, b] = middles.walls;
-            let most = |over, p| crate::offset_derive::faces_most((&**carrier, over), (a, b), p);
+            let most = |over, p| faces_most((&**carrier, over), (a, b), p);
             let belongs = |p| {
                 let more = most((t0, end), p) - most((end, t0 + turn.length()), p);
                 decide(ReplaceFaceRead::MovedArcSide, Margin::of(more), band)
@@ -6717,6 +6717,31 @@ fn on_its_turn<T: geom::StoresFoot>(
         crate::offset_restate::repin(&mut spec.description, (&spec.carrier, t0, end));
     }
     Ok(())
+}
+
+/// **How nearly the surfaces face, somewhere on `curve` over `(lo, hi)`,
+/// as they do at `p`**: over places all along it, the most of the lesser
+/// of the two cosines between a surface's normal there and at `p`.
+fn faces_most<T: Decide>(
+    (curve, (lo, hi)): (&Curve3<T>, (T, T)),
+    (a, b): (&Surface<T>, &Surface<T>),
+    p: Point3<T>,
+) -> T {
+    /// The steps between the places the curve is read at, both ends among
+    /// them. Two arcs of a loop share their ends, so an arc shows that it
+    /// faces as `p` does by a place between them. It is missed, and the
+    /// edge refuses, where the place that faces so stands less than about a
+    /// step from a corner: at 32, a thirtieth of the arc.
+    // work-bound: unspendable — every place is read, and the most of them is what is decided
+    const STEPS: u32 = 32;
+    let normal = |s, at| geom_brep::implicit_gradient(s, at).normalize();
+    let (was_a, was_b) = (normal(a, p), normal(b, p));
+    let at = |k| {
+        let t = lo + (hi - lo) * T::share(geom_core::Share::of(k, STEPS));
+        let q = curve.eval(t);
+        normal(a, q).dot(was_a).min(normal(b, q).dot(was_b))
+    };
+    (1..=STEPS).map(at).fold(at(0), T::max)
 }
 
 /// **What the corners of `edge` passing each other says of the body**: the
@@ -7773,10 +7798,9 @@ mod pose_reach_rows {
     }
 
     /// **An edge that the pair's march gives no loop marches on its own.**
-    /// Two rods, and a slot whose ball holds one loop's edges alone: an
-    /// edge of the other loop stands where a march of its own puts it. Red
-    /// where the slot's answer is final: the edge refuses for want of a
-    /// loop.
+    /// Two rods, and a slot whose balls hold nothing of where they cross: an
+    /// edge of a loop stands where a march of its own puts it. Red where the
+    /// slot's answer is final: the edge refuses for want of a loop.
     #[test]
     fn an_edge_the_pairs_march_does_not_serve_marches_on_its_own() {
         use crate::offset_derive::{PairSections, SectionVerdict, continuing_at};
@@ -7785,10 +7809,10 @@ mod pose_reach_rows {
         let (old, new) = (rods(1.0, 0.6), rods(0.9, 0.5));
         let (keys, walls) = (pair_keys(), (&new[0], &new[1]));
         let edges = halves(&old);
-        let [(curve, over), _, other @ ..] = &edges[..] else {
-            panic!("a loop of two edges, and another")
-        };
-        let balls = other.iter().map(|e| (keys, Some(own_ball(e, &new))));
+        let (curve, over) = &edges[0];
+        let away = Point3::origin() + z * (10.0 * CM);
+        let empty = geom_brep::ExtentBall::fixture(away, CM);
+        let balls = [(keys, Some(empty)); 2];
         let pairs = PairSections::new(balls);
         let slot = pairs.of(keys[0], keys[1]).expect("two edges");
         let march = <f64 as crate::AtRestPolicy>::ssi_lane();
@@ -7920,8 +7944,8 @@ mod pose_reach_rows {
     /// new loop's side that faces it, which runs the other way, and no part
     /// of the new loop runs with it there. The new loop on the old one's
     /// side of the wall is taken, and it goes round the thin rod as the old
-    /// one did. Red where a loop's sense or its side is read at its nearest
-    /// place alone: the edge refuses for want of a loop.
+    /// one did. Red where a loop has to run with the edge at its nearest
+    /// place: the edge refuses for want of a loop.
     #[test]
     fn a_loop_that_slides_past_itself_is_followed_the_way_it_ran() {
         let z = Vec3::unit_z();

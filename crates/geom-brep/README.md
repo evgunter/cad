@@ -1672,17 +1672,18 @@ and a cavity that crosses itself (`CavityCrosses`).
 
 *Crossing curved walls.* The edge between two analytic walls whose section
 has no closed form follows the marched section of the moved pair, off the
-section value's one carry: the component that continues the old edge, read
-at three points of it, has a place where both walls face as they did there,
-which the loop on a wall's far side has not, and runs as the edge ran about
-the two surfaces. Points that name different components, or two equally near,
-refuse. A corner where
-another wall crosses an edge stays at a crossing of its own sense, into that
-wall or out of it. A loop's arc between two corners is told by the order of the
-corners round the loop, and, where the loop has only two, by where the walls
-face as they did at the old arcs' middles. An arc is held inside the region its
-section was read over, and read again over a wider one where it leaves the
-first.
+section value's one carry: the component shown nearest the old edge, read at
+three points of it, run as the edge ran about the two surfaces. Points that
+name different components, or two equally near, refuse. A corner where another
+wall crosses an edge stays at a crossing of its own sense, into that wall or
+out of it. A loop's arc between two corners is told by the order of the corners
+round the loop, and, where only two are known, by where the walls face as they
+did at the old arcs' middles. An arc is held inside the region its section was
+read over, and read again over a wider one where it leaves the first. *Not
+yet*: a region that cuts a long thin loop open is not always read again, nor is
+the second always wide enough, and a drilled rod whose shell exists then
+refuses, at some poses as if its corners had passed each other
+(`work/shell/a-moved-loop-that-its-ball-cut-open-refuses-as-if-its-corners-passed.md`).
 A corner on that pair alone lands on their moved section, and at its node
 where the walls are tangent there. The march runs at `f64` alone, and another scalar refuses by
 name (`NurbsLaneUnsupported`). *Not yet*: a corner of three curved walls

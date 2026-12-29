@@ -83,17 +83,20 @@ loop whose seams do pass still refuses.
 
 1. The edge is read again over a ball that holds its own points
    (`replace_face::over_a_wider_ball`).
-2. A loop's arcs are told by the order of its corners where it has three or
-   more, and otherwise by where on the loop its walls face as they did at the
+2. A loop's arcs are told by the order of its corners where three or more are
+   known, and otherwise by where on the loop its walls face as they did at the
    old middles (`replace_face::on_its_turn`).
 3. Nothing: no pose shows it, and neither did 2,300 readings of thin loops
    whose corners stand at, just before and just after the place where the
-   parameter starts. `replace_face::net_about` opens a loop half a turn from the foot it
-   seeks from, and a unit row now holds it to that
+   parameter starts. `replace_face::net_about` opens a loop half a turn from the
+   foot it seeks from, and a unit row now holds it to that
    (`a_corner_just_past_its_loops_start_is_found`).
 4. The section's component was picked by its tangent at the foot nearest the
    old point. By a loop's tip that foot is on the flank, so the right loop was
    passed over, and the one at the run's far side taken where the ball held it.
-   It is now told by where both walls face as they did, somewhere on it
-   (`offset_derive::faces_most`).
+   The direction there is no longer asked: the component shown nearest over its
+   whole run is taken (`offset_derive::continuing_at`).
 5. The same as 4: the edge was put on the far side's loop.
+
+Loops that a ball cuts open still refuse, at other poses than these:
+`work/shell/a-moved-loop-that-its-ball-cut-open-refuses-as-if-its-corners-passed.md`.

@@ -80,9 +80,6 @@ geom_core::decisions! {
         WallDirection,
         /// A section runs the way its edge ran.
         SectionSense,
-        /// Each surface faces, somewhere on a section's component, the way
-        /// it did at the old edge.
-        SectionSide,
         /// How much nearer one branch is known to come than another.
         SectionBranch,
         /// Which way a curve runs about the two surfaces of its section.
@@ -1535,19 +1532,17 @@ const SPAN_STEPS: u32 = 8;
 ///
 /// The pick is read at the old edge's quarter points, not at its middle
 /// alone, and every one must name the same component
-/// ([`SectionVerdict::BranchesPart`]). At each, a component is a
-/// candidate where both surfaces somewhere **face as they did** at the old
-/// point ([`faces_most`]): on the section's piece at a wall's far side
-/// that wall is turned about. It is asked of the whole component and not
-/// of its foot, since a thin loop can slide past itself, and the foot then
-/// falls on its flank, or on the side that runs back. A component is run
-/// the way the old edge turns about the surfaces, by the cross product of
-/// their normals, which an offset keeps. Of the candidates the
-/// one shown nearest over its whole run is taken ([`shown_nearest`]). None
-/// is [`SectionVerdict::NoBranch`]. How far one may stand is
-/// the bound of the edge's own ball: it is the old edge's, inflated by how
-/// far the section may slide (`replace_face`'s `moved_region`), and the
-/// moved edge is held inside it (`replace_face`'s `inside_its_reading`).
+/// ([`SectionVerdict::BranchesPart`]). At each it is the component shown
+/// nearest over its whole run ([`shown_nearest`]), and it is run the way
+/// the old edge turns about the surfaces, by the cross product of their
+/// normals, which an offset keeps. Which way a component runs at its
+/// nearest place says nothing against it: a thin loop can slide past
+/// itself, and that place is then on its flank, or on the side that runs
+/// back. A section with no component is [`SectionVerdict::NoBranch`]. How
+/// far one may stand is the bound of the edge's own ball: it is the old
+/// edge's, inflated by how far the section may slide (`replace_face`'s
+/// `moved_region`), and the moved edge is held inside it (`replace_face`'s
+/// `inside_its_reading`).
 ///
 /// A surface with no implicit form has neither normal nor residual here,
 /// and its section is refused as the value's answer
@@ -1661,8 +1656,8 @@ fn continuing<T: geom::StoresFoot>(
 /// the point and the tangent there, and whether it is run back to turn
 /// about the surfaces as the old edge does: the sign of its tangent on the
 /// cross product of the surfaces' normals, against the old edge's own
-/// ([`section_marched`] states the rule). The turn is read
-/// at the least of its knot spans' feet ([`passes_nearest`]).
+/// ([`section_marched`] states the rule). The turn is read at the least of
+/// its knot spans' feet ([`passes_nearest`]).
 pub(crate) fn continuing_at<T: geom::StoresFoot>(
     components: &[geom_brep::CarriedComponent<T>],
     (a, b): (&Surface<T>, &Surface<T>),
@@ -1702,42 +1697,11 @@ pub(crate) fn continuing_at<T: geom::StoresFoot>(
             return Ok(Err(SectionVerdict::Tangent));
         };
         let back = its_back != old_back;
-        let least = faces_most((c.carrier().curve(), c.span()), (a, b), p);
-        // question-mark: not-a-search — every component's side is needed.
-        if decide(OffsetDeriveRead::SectionSide, Margin::of(least), band)
-            .map_err(Escalation::erased)?
-            != Sign::Positive
-        {
-            continue;
-        }
         let branch = (c.carrier().curve().clone(), Some(c.span()));
         passing.push(((branch, gap), (component, back)));
     }
     let best = shown_nearest(p, passing, band)?;
     Ok(best.map(|(_, picked)| picked))
-}
-
-/// **How nearly the surfaces face, somewhere on `curve` over `(lo, hi)`,
-/// as they do at `p`**: over places all along it, the most of the lesser
-/// of the two cosines between a surface's normal there and at `p`. A loop
-/// round a hole has a place for every way the hole's wall faces, so it is
-/// the other wall that says which side of it the loop is on.
-pub(crate) fn faces_most<T: Decide>(
-    (curve, (lo, hi)): (&Curve3<T>, (T, T)),
-    (a, b): (&Surface<T>, &Surface<T>),
-    p: Point3<T>,
-) -> T {
-    /// The places the curve is read at, both ends among them.
-    // work-bound: unspendable — every place is read, and the most of them is what is decided
-    const PLACES: u32 = 32;
-    let normal = |s, at| geom_brep::implicit_gradient(s, at).normalize();
-    let (was_a, was_b) = (normal(a, p), normal(b, p));
-    let at = |k| {
-        let t = lo + (hi - lo) * T::share(geom_core::Share::of(k, PLACES));
-        let q = curve.eval(t);
-        normal(a, q).dot(was_a).min(normal(b, q).dot(was_b))
-    };
-    (1..=PLACES).map(at).fold(at(0), T::max)
 }
 
 /// **Where `c` passes nearest `p` over `span`**, and its distance there,
