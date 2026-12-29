@@ -107,9 +107,9 @@ pub use editor_core::{
     SplitHalf, StepId, SurfaceKindSet, TagPat, TurnUnread, UnionNameShape, WayShape, Whose,
     all_bodies, all_edges, all_faces, all_vertices, attribute, band, band_rim, boundary_corners,
     carried, denotation, edge_carrier_kind, edge_facing, edge_frame, edge_name, entity_measure,
-    entity_pose, entity_pose_beside, face_carrier_kind, face_frame, face_name, family_entity,
-    leaf_role, member_entity, member_table, meridian_vertex, one_body, role_leaf, select,
-    select_member, select_where, select_where_member, vertex_position,
+    entity_pose, entity_pose_beside, face_carrier_kind, face_frame, face_name, faces_share_area,
+    family_entity, leaf_role, member_entity, member_table, meridian_vertex, one_body, role_leaf,
+    select, select_member, select_where, select_where_member, vertex_position,
 };
 /// The kernel contact FINDING — "this face pair would verify as this
 /// class" — the last part of a vocabulary this list already carried the
