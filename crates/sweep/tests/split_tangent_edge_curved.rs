@@ -12,7 +12,10 @@ use profile::{Profile, SketchPlane, test_support::bulge_loop};
 use sweep::ExtrudeSide;
 use sweep::{Extrusion, extrude};
 use topo::splitting::{SplitPart, SplitPlane, split};
-use topo::{Body, KnifeEdgeSite, SplitError, SplitReduceError, mass_properties, validate_closed};
+use topo::{
+    Body, Cell, EdgeKey, Fate, KnifeEdgeSite, SplitError, SplitReduceError, mass_properties,
+    validate_closed,
+};
 
 type Loop = Vec<((f64, f64), f64)>;
 
@@ -315,7 +318,7 @@ fn a_plane_off_a_hole_wall_reads_each_decision_across_the_band() {
                 } else {
                     geom_brep::EdgeFacePose::BellyGraze.erased()
                 };
-                assert_eq!(predicate, Some(want), "{label}");
+                assert_eq!(predicate, want, "{label}");
             }
         }
     }
@@ -588,48 +591,100 @@ fn cone_tangent(r0: f64, slope: f64, u: (f64, f64), s: f64) -> SplitPlane<f64> {
 /// **A split records each edge its join killed with the edge it was
 /// split from** (`SplitNaming::joined_lineage`): the cone graze cuts the
 /// frustum's rims where the plane touches them, and the side the
-/// frustum lands on joins those pieces back. The rows are pinned whole,
-/// in arena keys, at each azimuth class of [`THETAS`]: none where the
-/// ruling is the seam's, and elsewhere two, the join killing both rims'
-/// cut pieces (each rim is one closed edge, cut once at the touch). Red
-/// if the split drops a row, adds one, or records a parent other than
-/// the killed edge's record. On this fixture every row's parent is also the edge the join
-/// kept; the topo pin `a_child_killed_before_its_parent_is_recorded_with_it`
-/// holds rows where the two differ.
+/// frustum lands on joins those pieces back, at every azimuth of [`THETAS`]
+/// but the seam's, where the touch is at the rims' own vertices. The rows are
+/// held to the split's own divisions (`SplitNaming::edge_pieces`). Red if the
+/// split drops a row, adds one, or records a parent other than the edge the
+/// killed one was cut from.
+///
+/// A collar on a stem at the frustum's wide end is cut by the plane, which
+/// reads no graze of a body on one side of it.
 #[test]
 fn a_cone_graze_records_each_rejoined_piece_with_the_edge_it_was_split_from() {
-    let both: &[&str] = &["EdgeKey(1v3) ← EdgeKey(5v1)", "EdgeKey(3v3) ← EdgeKey(4v1)"];
-    let want: [&[&str]; 10] = [&[], both, both, both, both, both, both, both, both, both];
-    for (name, body, r0, slope) in [
-        (
-            "narrowing",
-            revolved(&[(0.0, 0.0), (1.0, 0.0), (0.5, 1.0), (0.0, 1.0)]),
-            1.0,
-            -0.5,
-        ),
-        (
-            "widening",
-            revolved(&[(0.0, 0.0), (0.5, 0.0), (1.0, 1.0), (0.0, 1.0)]),
-            0.5,
-            0.5,
-        ),
+    let narrowing = [
+        (0.0, -2.0),
+        (3.0, -2.0),
+        (3.0, -1.5),
+        (0.25, -1.5),
+        (0.25, 0.0),
+        (1.0, 0.0),
+        (0.5, 1.0),
+        (0.0, 1.0),
+    ];
+    let widening = [
+        (0.0, 0.0),
+        (0.5, 0.0),
+        (1.0, 1.0),
+        (0.25, 1.0),
+        (0.25, 2.5),
+        (3.0, 2.5),
+        (3.0, 3.0),
+        (0.0, 3.0),
+    ];
+    for (name, body, r0, slope, [at_seam, off_it]) in [
+        ("narrowing", revolved(&narrowing), 1.0, -0.5, [2, 3]),
+        ("widening", revolved(&widening), 0.5, 0.5, [2, 2]),
     ] {
-        for (t, want) in THETAS.into_iter().zip(want) {
+        let body = sweep::test_support::finished("the operand", body, Tol::witness());
+        // The frustum's rims, at `y` 0 and 1, by the radius of each.
+        let rims: Vec<EdgeKey> = body
+            .edges()
+            .filter(|(_, e)| {
+                [e.he_plus, e.he_minus].into_iter().all(|he| {
+                    let v = body.get_half_edge(he).unwrap().start;
+                    let p = topo::readback::vertex_point(&body, v).unwrap();
+                    let r = p.x.hypot(p.z);
+                    [0.0, 1.0]
+                        .iter()
+                        .any(|y| (p.y - y).abs() < 1e-9 && (r - (r0 + slope * y)).abs() < 1e-9)
+                })
+            })
+            .filter(|(e, _)| {
+                body.edge(*e)
+                    .and_then(|e| e.certified())
+                    .is_some_and(|c| c.carrier().conic().is_some())
+            })
+            .map(|(e, _)| e)
+            .collect();
+        assert_eq!(rims.len(), 2, "{name}: a rim at each end");
+        for t in THETAS {
             for s in [1.0, -1.0] {
                 let label = format!("{name}, θ = {t}, s = {s}");
-                let r = split(
-                    &sweep::test_support::finished("the operand", body.clone(), Tol::witness()),
-                    &cone_tangent(r0, slope, unit(t), s),
-                    Tol::witness(),
-                )
-                .unwrap_or_else(|e| panic!("{label}: {e:?}"));
-                let got: Vec<String> = r
-                    .naming
-                    .joined_lineage
-                    .iter()
-                    .map(|(gone, from)| format!("{gone:?} ← {from:?}"))
+                let r = split(&body, &cone_tangent(r0, slope, unit(t), s), Tol::witness())
+                    .unwrap_or_else(|e| panic!("{label}: {e:?}"));
+                let pieces = &r.naming.edge_pieces;
+                let gone = r.naming.edge_joins.iter().map(|(_, j)| j.gone);
+                let want: std::collections::BTreeMap<EdgeKey, EdgeKey> = gone
+                    .clone()
+                    .filter_map(|e| Some((e, pieces.from(e)?)))
                     .collect();
-                assert_eq!(got, want, "{label}: the joined-away rows");
+                assert_eq!(
+                    r.naming.joined_lineage, want,
+                    "{label}: the joined-away rows"
+                );
+                // Written down, and not taken from the split's own rows.
+                assert_eq!(
+                    r.naming.joined_lineage.len(),
+                    if t == 0.0 { at_seam } else { off_it },
+                    "{label}: how many pieces are joined away"
+                );
+                let joined: Vec<EdgeKey> = r
+                    .naming
+                    .edge_joins
+                    .iter()
+                    .map(|(_, j)| {
+                        core::iter::successors(Some(j.gone), |&e| pieces.from(e))
+                            .last()
+                            .unwrap()
+                    })
+                    .collect();
+                for rim in &rims {
+                    assert_eq!(
+                        joined.contains(rim),
+                        t != 0.0,
+                        "{label}: the rim {rim:?} is joined again off the seam: {joined:?}"
+                    );
+                }
             }
         }
     }
@@ -705,7 +760,11 @@ fn segment(r: f64, d: f64) -> f64 {
 /// A boss (r = 0.5, y ∈ [1, 2]) on a disc (r = 2, y ∈ [0, 1]), the
 /// plane tangent to the boss's wall at every azimuth of [`THETAS`]: the
 /// boss lands whole on the disc's side, and the disc's far segment
-/// beyond the plane is the one piece across it.
+/// beyond the plane is the one piece across it. The boss's top circle is
+/// divided at its tangency and joined whole again: the lineage states its
+/// pieces, with the vertex between them that the join killed. Red where an edge
+/// division names only vertices on a section face: the split then refuses that
+/// vertex, `FinishDesync::CellUnstated`.
 #[test]
 fn a_convex_graze_of_a_boss_on_a_step_cuts_only_the_step() {
     use std::f64::consts::PI;
@@ -718,6 +777,17 @@ fn a_convex_graze_of_a_boss_on_a_step_cuts_only_the_step() {
         (0.0, 2.0),
     ]);
     let boss = sweep::test_support::finished("the boss", boss, Tol::witness());
+    let on_top = |he| {
+        let v = boss.get_half_edge(he).unwrap().start;
+        let p = topo::readback::vertex_point(&boss, v).unwrap();
+        (p.y - 2.0).abs() < 1e-9 && p.x.hypot(p.z) > 0.25
+    };
+    let tops: Vec<EdgeKey> = boss
+        .edges()
+        .filter(|(_, e)| on_top(e.he_plus) && on_top(e.he_minus))
+        .map(|(e, _)| e)
+        .collect();
+    let mut divided = 0;
     let beyond = segment(2.0, 0.5);
     let rest = 4.0 * PI + PI / 4.0 - beyond;
     for t in THETAS {
@@ -736,8 +806,20 @@ fn a_convex_graze_of_a_boss_on_a_step_cuts_only_the_step() {
                     && (got.1.unwrap() - want.1).abs() <= 1e-7 * want.1.max(1.0),
                 "{label}: {got:?}, want {want:?}"
             );
+            let lineage = r.lineage();
+            for &e in &tops {
+                if let Fate::Divided(d) = lineage.fate(Cell::Edge(e)) {
+                    assert!(d.pieces.len() >= 2, "{label}: {:?}", d.pieces);
+                    assert!(
+                        d.minted.iter().any(|c| matches!(c, Cell::Vertex(_))),
+                        "{label}: the tangency vertex between its pieces: {d:?}"
+                    );
+                    divided += 1;
+                }
+            }
         }
     }
+    assert!(divided > 0, "the top circle is divided at some azimuth");
 }
 
 /// The 6 × 4 rectangle on `[0, 6] × [0, 4]` with its corners rounded
@@ -745,9 +827,9 @@ fn a_convex_graze_of_a_boss_on_a_step_cuts_only_the_step() {
 /// edges between each flat and its corner wall). Its NE corner wall is
 /// centred at (5.5, 3.5).
 fn rounded_outline() -> profile::ProfileLoop<f64> {
-    use profile::{Open, Start};
+    use profile::{Start, start};
     let (w, h, r, t) = (6.0, 4.0, 0.5, Tol::witness());
-    Open.at(Point2::new(w / 2.0, 0.0))
+    start(Point2::new(w / 2.0, 0.0))
         .toward(1.0, 0.0, t)
         .unwrap()
         .fillet(r, t)
@@ -959,26 +1041,40 @@ fn a_concave_wall_beside_a_convex_one_refuses_its_knife_edge() {
 /// clear. Rule (b) meets the edge between them with both neighbours on
 /// the wall's material side, and the two decided readings disagree
 /// ([`topo::SectorReading::SmoothEdgeDisagrees`]), carrying both sine
-/// margins and ending in the split's lever. At every ε row.
+/// margins and ending in the split's lever. At every ε row. A foot past the
+/// long flat keeps the body on both sides of the plane; the bar with none is
+/// all on one side, and whole.
 #[test]
 fn a_plane_tangent_to_a_rounded_end_tilted_off_its_flat_refuses_its_disagreement() {
     let tol = Tol::witness();
     let (eps, k) = (tol.eps(), tol.k());
     let l = 20.0 * k;
-    let bar = extruded(vec![vec![
-        ((0.0, 0.0), 0.0),
-        ((l, 0.0), 0.0),
-        ((l, 1.0), 0.0),
-        ((0.0, 1.0), 1.0),
-    ]]);
-    let bar = sweep::test_support::finished("the bar", bar, tol);
+    let bar = |low: f64, high: f64| {
+        let corners = vec![
+            ((0.0, 0.0), 0.0),
+            ((l, 0.0), 0.0),
+            ((l, low), 0.0),
+            ((l + 1.0, low), 0.0),
+            ((l + 1.0, high), 0.0),
+            ((l, high), 0.0),
+            ((l, 1.0), 0.0),
+            ((0.0, 1.0), 1.0),
+        ];
+        sweep::test_support::finished("the bar", extruded(vec![corners]), tol)
+    };
+    let (footed, plain) = (bar(-1.0, 2.0), bar(0.25, 0.75));
     for (y, outward) in [(0.0, -1.0), (1.0, 1.0)] {
         for f in [0.1, 0.3, 0.6] {
             for s in [1.0, -1.0] {
                 let st = f * eps;
                 let label = format!("y = {y}, sin θ = {f}·ε, s = {s} at ε = {eps:e}");
                 let p = plane((0.0, y), (-s * st, s * outward * (1.0 - st * st).sqrt()));
-                match split(&bar, &p, tol) {
+                let whole = split(&plain, &p, tol).unwrap();
+                assert!(
+                    whole.above.body().is_some() != whole.below.body().is_some(),
+                    "{label}: the plain bar"
+                );
+                match split(&footed, &p, tol) {
                     Err(
                         e @ SplitError::Reduce(SplitReduceError::SliverSector {
                             reading: topo::SectorReading::SmoothEdgeDisagrees(readings),

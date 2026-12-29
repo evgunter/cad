@@ -27,7 +27,7 @@ fn along_faces(
     let metre = geom_core::test_support::fixture_lever(1.0);
     let band = Band::linear(tol()).unwrap();
     let sheets = faces.map(|surface| Sheet::at(surface, p));
-    super::along_faces(&sheets, edge, p, toward, (metre, band)).ok()?
+    super::along_faces((&sheets, [None; 2]), edge, p, toward, (metre, band)).ok()
 }
 
 /// The most a direction between two faces that cross can stand from the
@@ -147,6 +147,69 @@ fn the_error_holds_the_edge_at_a_small_angle_between_its_faces() {
     }
 }
 
+/// **The error holds on a stretched quadric, whose normal off the wall is no
+/// foot's**: an elliptic cylinder and a spheroid at their round and their
+/// sharp places, each crossed by a plane at small and wide angles, the point
+/// off both either way. At the coarser ε the smallest angle is not read.
+///
+/// Red where the wall is read to turn as slowly as at its flattest place.
+#[test]
+fn the_error_holds_the_edge_on_a_stretched_quadric() {
+    /// Both walls' least radius of curvature, `0.5²/2`.
+    const SHARPEST: f64 = 0.125;
+    let r = 0.9 * tol().eps();
+    let upright = Frame::new(P::origin(), V::unit_z(), V::unit_x());
+    let wall = Surface::EllipticCylinder {
+        frame: upright,
+        section: geom::SectionAxes::fixture_at(2.0, 0.5, tol()),
+    };
+    let egg = Surface::Spheroid {
+        frame: upright,
+        radii: geom::SpheroidRadii::fixture_at(0.5, 2.0, tol()),
+    };
+    for (what, face, axes) in [
+        ("an elliptic cylinder", &wall, V::new(2.0, 0.5, 0.0)),
+        ("a spheroid", &egg, V::new(0.5, 0.5, 2.0)),
+    ] {
+        for (azimuth, height) in [(0.0_f64, 0.0_f64), (0.1, 0.9), (0.8, 0.5), (1.5, 0.2)] {
+            let ring = (1.0 - height * height).sqrt();
+            let (x, y) = (axes.x * azimuth.cos(), axes.y * azimuth.sin());
+            let at = if axes.z > 0.0 {
+                P::new(x * ring, y * ring, axes.z * height)
+            } else {
+                P::new(x, y, height)
+            };
+            let n1 = geom_brep::implicit_gradient(face, at).normalize();
+            let side = n1.cross(V::new(0.3, -0.2, 1.0)).normalize();
+            let t = (side + n1.cross(side)).normalize();
+            let across = t.cross(n1);
+            for theta in [0.05_f64, 0.3, 1.2] {
+                let n2 = n1 * theta.cos() + across * theta.sin();
+                for (a, b) in [(r, r), (r, -r), (-r, r), (-r, -r)] {
+                    let p = at + n1 * a + across * ((b - a * theta.cos()) / theta.sin());
+                    let edge = straight(p, at + t * (1e3 * r / theta));
+                    let got = along_faces([face, &plane(n2, at)], &edge, p, (0.0, 1.0));
+                    // Where the point stands off by much against the wall's bend
+                    // and the angle, no ball is wide enough to hold both it and
+                    // one strand, and nothing is read.
+                    let Some(got) = got else {
+                        let coarse = r / (SHARPEST * theta * theta);
+                        assert!(coarse > 1e-5, "{what} at {at:?}, θ {theta}: not read");
+                        continue;
+                    };
+                    let off = (got.dir.get() - t).norm();
+                    assert!(
+                        off <= turn(&got) + ROUNDS / theta,
+                        "{what} at {at:?}, θ {theta}, off ({a:e}, {b:e}): {off:e} from the \
+                         edge, error {:e}",
+                        turn(&got)
+                    );
+                }
+            }
+        }
+    }
+}
+
 /// **The way the edge runs is read off a place on it**: a closed edge
 /// leaves its one vertex both ways, and an edge is read toward either of
 /// its ends from inside it, whatever slope its spline has there.
@@ -186,8 +249,9 @@ fn an_edge_runs_the_way_its_spline_goes() {
 }
 
 /// **Where the faces do not say, nothing is read**: two faces with one
-/// tangent plane, a face with no normal at the point, and an edge no longer than its ends stand off its faces. An edge as short,
-/// with its ends on them, is read.
+/// tangent plane, a face with no normal at the point, and an edge no longer
+/// than its ends stand off its faces. An edge as short, with its ends on them,
+/// is read.
 #[test]
 fn what_the_faces_do_not_say_is_not_read() {
     let at = P::new(1.0, 0.0, 0.0);
@@ -203,10 +267,10 @@ fn what_the_faces_do_not_say_is_not_read() {
         at,
         "a wall and its tangent plane",
     );
-    let cone = Surface::Cone {
-        frame: Frame::new(P::origin(), V::unit_z(), V::unit_x()),
-        slope: geom::ConeSlope::fixture_half_angle(0.5),
-    };
+    let cone = Surface::Cone(geom::Cone::at_apex(
+        Frame::new(P::origin(), V::unit_z(), V::unit_x()),
+        geom::ConeSlope::fixture_half_angle(0.5),
+    ));
     let ruling = V::new(0.5_f64.sin(), 0.0, 0.5_f64.cos());
     let from_apex = straight(P::origin(), P::origin() + ruling);
     let through = plane(V::unit_y(), P::origin());
@@ -391,6 +455,59 @@ fn between_tangent_faces_an_edge_is_read_where_it_first_tells_its_way() {
         assert!(
             (got.dir.get() - u).norm() < 1e-13,
             "{what}: {got:?}, not {u:?}"
+        );
+    }
+}
+
+/// **An edge too short for its faces to tell its direction is undecided**, and
+/// does not go by its spline's slope: two planes that cross at an angle which
+/// parts them by nothing over it, and two walls whose gap takes both signs and
+/// is nothing over it. The same faces tell the direction of a longer one.
+#[test]
+fn an_edge_too_short_for_its_faces_to_tell_is_undecided() {
+    let root = tol().eps().sqrt();
+    let at = P::new(1.0, 0.0, 0.0);
+    let (n, t) = (V::unit_x(), V::new(0.0, 0.6, 0.8));
+    let sin = 0.1 * root;
+    let leaning = plane(n + t.cross(n) * sin, at);
+    // Tangent to the wall at the point; the gap is zero along `z = ±√2·y`.
+    let across = Surface::Cylinder {
+        frame: Frame::new(P::new(-1.0, 0.0, 0.0), V::unit_y(), V::unit_x()),
+        radius: Radius::fixture(2.0, tol()),
+    };
+    let zero = V::new(0.0, 1.0, core::f64::consts::SQRT_2).normalize();
+    let read = |faces: [&Surface<f64>; 2], u: V, length: f64| {
+        let edge = straight(at, at + u * length);
+        let extent = geom_core::test_support::fixture_lever(length);
+        let band = Band::linear(tol()).unwrap();
+        let sheets = faces.map(|surface| Sheet::at(surface, at));
+        super::along_faces((&sheets, [None; 2]), &edge, at, (0.0, 1.0), (extent, band))
+    };
+    for (what, faces, u, short, long) in [
+        (
+            "planes",
+            [&plane(n, at), &leaning],
+            t,
+            0.05 * root,
+            1e3 * root,
+        ),
+        (
+            "a saddle",
+            [&cylinder(), &across],
+            zero,
+            0.3 * root,
+            100.0 * root,
+        ),
+    ] {
+        let got = read(faces, u, short);
+        assert!(
+            matches!(got, Err(UNDECIDED)),
+            "{what}, {short:e} long: {got:?}"
+        );
+        let got = read(faces, u, long);
+        assert!(
+            matches!(&got, Ok(way) if way.dir.get().dot(u) > 0.99),
+            "{what}, {long:e} long: {got:?}"
         );
     }
 }

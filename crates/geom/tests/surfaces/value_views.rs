@@ -60,7 +60,7 @@ fn clamped<T: geom_core::SpanLocate>(lift: impl Fn(f64) -> T) -> Curve3<T> {
 /// `lift`.
 fn looped<T: Real>(lift: impl Fn(f64) -> T) -> Curve3<T> {
     let control = (0..5).map(|i| Point3::new(f64::from(i * i % 5), f64::from(i % 3), 0.1));
-    let net = PeriodicNurbs3::new((0..5).map(f64::from).collect(), control.collect(), 5.0);
+    let net = PeriodicNurbs3::new(3, (0..5).map(f64::from).collect(), control.collect(), 5.0);
     Curve3::Periodic(Arc::new(net.unwrap().fixture_at(lift)))
 }
 
@@ -194,7 +194,6 @@ fn a_curve_built_from_a_viewed_one_is_viewed_as_itself() {
     let (left, right) = net.split_at(0.75).unwrap();
     for (built, what) in [
         (net.map_points(raised), "moved"),
-        (net.knots_scaled(Dual64::variable(2.0)).unwrap(), "scaled"),
         (net.on_domain(3.0, 5.0).unwrap(), "on another domain"),
         (net.insert_knot(0.75, 1).unwrap(), "a knot inserted"),
         (net.elevate_degree(1).unwrap(), "its degree raised"),

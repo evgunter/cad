@@ -161,7 +161,7 @@ fn lofted_loop(
     let band = Band::linear(tol()).unwrap();
     let (t0, t1) = spine.domain();
     let (start, tangent) = spine.ders1(t0);
-    let roll = start_frame(start, tangent).u().get();
+    let roll = start_frame(start, tangent).linear().c0;
     let places: Vec<SketchPlane<f64>> = (0..stations)
         .map(|i| {
             #[allow(clippy::cast_precision_loss)]

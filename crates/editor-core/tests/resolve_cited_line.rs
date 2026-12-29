@@ -12,22 +12,11 @@
 
 use crate::fixture::{desc, insert, len, slid};
 use crate::resolve_group_membership::{Placed, moved, placed};
-use editor_core::test_support::evaluate;
 use editor_core::{
-    CancelToken, EntityKind, EvalOptions, Evaluation, Node, ProfileDoc, RecipeNodeId, Resolution,
-    ResolveError, RoleSeg, RunCtx, StableName, names::Entry, resolve::Diagnosis,
+    EntityKind, EvalOptions, Evaluation, Node, ProfileDoc, RecipeNodeId, Resolution, ResolveError,
+    RoleSeg, RunCtx, StableName, names::Entry, resolve::Diagnosis,
 };
 use geom_core::Tol;
-
-fn run(doc: &ProfileDoc, prior: Option<&Evaluation<f64>>) -> Evaluation<f64> {
-    evaluate::<f64>(
-        doc,
-        prior,
-        &CancelToken::new(),
-        &EvalOptions::default(),
-        Tol::witness(),
-    )
-}
 
 /// A block on its own xy: a construction, the root of its own space.
 fn block(
@@ -133,8 +122,8 @@ fn a_cascades_through_line_resolved_on_its_own_reads_the_lines_inside_it() {
     let (doc, slot) = block_on(doc, bar, (3.0, 4.0), (1.5, 3.0), 0.5, 1.0);
     let (doc, n) = subtract(doc, m, slot);
     let doc2 = moved(doc.clone(), &strip, [0.0, -0.5, 0.0]);
-    let ev1 = run(&doc, None);
-    let ev2 = run(&doc2, Some(&ev1));
+    let ev1 = crate::fixture::run_after(&doc, None, &EvalOptions::default());
+    let ev2 = crate::fixture::run_after(&doc2, Some(&ev1), &EvalOptions::default());
     // The crossing cites the line as M's table holds it.
     let (crossing, line) = crossings(&ev1, n)
         .into_iter()
@@ -192,8 +181,8 @@ fn a_vanished_piece_is_offered_the_pieces_of_its_line() {
     let (doc, slot) = placed_block(doc, bar, (3.0, 4.0), (1.5, 3.0), 0.5, 1.0);
     let (doc, n) = subtract(doc, notched, slot.placement);
     let doc2 = moved(doc.clone(), &slot, [0.0, 1.0, 0.0]);
-    let ev1 = run(&doc, None);
-    let ev2 = run(&doc2, Some(&ev1));
+    let ev1 = crate::fixture::run_after(&doc, None, &EvalOptions::default());
+    let ev2 = crate::fixture::run_after(&doc2, Some(&ev1), &EvalOptions::default());
     let (t1, t2) = (
         ev1.table_at(n).expect("the slot's cut evaluates"),
         ev2.table_at(n).expect("the slot's cut evaluates"),
@@ -275,7 +264,7 @@ fn a_union_reads_a_cited_member_line_by_its_rows() {
             members: editor_core::Bodies::spelled(vec![notched.into(), post.into()]),
         },
     );
-    let ev = run(&doc, None);
+    let ev = crate::fixture::run_after(&doc, None, &EvalOptions::default());
     assert!(
         crate::blocks::failure(&ev, u).is_none(),
         "the union evaluates: {:?}",

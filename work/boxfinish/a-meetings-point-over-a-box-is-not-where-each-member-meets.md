@@ -2,10 +2,13 @@
 id: a-meetings-point-over-a-box-is-not-where-each-member-meets
 kind: issue
 title: Over a box a meeting's point is the curve at one parameter, and a member's own crossing can lie outside it
-status: open
+status: closed
 opened: 2026-12-25
 priority: P1
 cost: M
+closed: 2026-12-27
+branch: boxfinish/a-meetings-point-is-a-place-in-the-band
+pr: 11671
 refs: [a-crossing-read-beside-its-root-lies-past-the-band-from-it, which-conic-is-read-across-the-other-parts-a-box-from-its-members]
 ---
 
@@ -38,20 +41,47 @@ two differ by 5.5e-11 m at most.
 **The same at a point scalar**, where the search stops short of the root, is
 `work/onecopy/a-crossing-read-beside-its-root-lies-past-the-band-from-it.md`.
 
-**Not known:** whether any certificate is wrong by it. A leaf is wrong where a reader
-decides at the point over the box, and a member's own crossing would be decided
-otherwise.
+**What it promises is said** at `Meeting::point`: at every member the point is
+within the zero of both curves. Which of them it is a point of is not promised: at the second curve's
+end it is that end, up to the zero off the first. A member's own meeting is in the same stretch. So a reader may
+ask which side of a third thing the point is on only where that thing is decided clear of the
+second curve over the box, and otherwise asks it of the whole stretch (`curve_pair::own_meeting`).
 
-**One reading that disagrees by itself.** `touch_on_glued_locus`
-(`crates/topo/src/boolean/reduce.rs`), driven alone at the point of a crossing beside the face's
-edge, answers one way over a closed box and another at a member: no landing against one
-inside, and the reverse. Its caller, `curved_face_arm`, asks the face's boundary first, and
-there box and members answered alike in 65 of 65 poses. So no certificate was wrong by it.
+**The readers that decide at it at an enclosing scalar:**
 
-**First step:** the list of readers that decide at a meeting's point or parameter at an
-enclosing scalar; for each, whether a member's own crossing would be read the same; and
-one drive aimed at the worst of them. A leaf found to certify with a member built
-otherwise makes this a P0.
+| reader | the third thing | who settles it |
+|---|---|---|
+| `census::point::edge_on_tangent_line` | the boundary of the touched face | nobody did: in 17 of 26 closed boxes of a drive a member answered otherwise. It asks the whole stretch now |
+| `boolean::reduce::first_landing`, for `touch_on_glued_locus` and `touch_inside` | the same boundary | nobody did where the edge passes a vertex of it: `a-landing-off-the-glued-locus-reads-past-a-boundary-that-logged-nothing`. It asks the whole stretch now |
+| `boolean::slit::divide` | a vertex resting on the divided edge | by reading: an operand's own gate, or the sweep of vertices against edges, has decided it clear of the crossed edge |
+| `loop_crossing`, a crossing with a decided angle | the two curves' sides | the crossing's window, which keeps the sine's sign over the stretch |
+| `loop_crossing`, no decided angle | the same | not shown: `a-loops-side-at-a-meeting-of-no-decided-angle-is-read-at-the-boxs-place` |
+| `census::meeting_witness` and `materials_meet`, whether two faces' cones meet at a crossing | the two edges themselves | by reading: they ask it of a crossing with a decided angle, and two half planes whose edges cross share a sector at every place of the stretch |
+| `census::ContactPlaces::of` | the faces of another body, through `faces_bounded_at` | nobody, and no box reaches it: its one caller is `editor-core`'s check at rest, at `f64` |
+| `census::rest_place` | both faces | by reading: the region lane certifies the point itself inside both, and asks nothing of where the edges cross |
+| `rim_wedge::crossings`, `census::cuts_of` | the pieces between two meetings | by reading: a piece is decided at its middle, and only where that is clear of the boundary |
 
-**Closes when** `Meeting::point` says what it promises over a box, and every reader that
-decides at it is shown to ask for no more.
+`touch_on_glued_locus` driven alone, with no such question before it, does answer one way over a
+closed box and another at a member. No reader needs the point exactly on the first curve: one that
+splits an edge at the meeting certifies both halves against it within the band.
+
+The point goes on to a report, and decides nothing, in `census::pair_curved_edge_edge`'s witness, and in
+`edges_meet`, which keeps it in a test build only.
+
+A curve's meeting with a face is another type, and has a row of its own:
+`what-a-curve-and-a-faces-meeting-promises-over-a-box-is-not-said`.
+
+**The writers of an edge-face record on a curved face**, which that census reading confirms, and what
+keeps each from handing on one whose edge meets the face's boundary among a member's places:
+
+| writer | guard |
+|---|---|
+| the boolean's landing (`curved_face_arm`), and the merge that makes it the edge's | it asks first whether the edge meets the boundary. A boss's slanted edge across a disc's ruling, the disc's rim in the stretch: 24 boxes at `Sym<Interval>` and 24 at plain `Interval` record as their 72 members do |
+| the carry (`records::landings`), where an operation divided a cell | it confirms each piece by the census's reading, which asks the whole stretch |
+| fillet, chamfer | `BlendDecision::FaceClearance`: both refuse in every pose driven, at `f64` |
+| draft | `untouched_records` refuses a record on a face it changes |
+| shell, `merge_faces` | the carry's |
+| the offset door (`replace_face`), for a caller that carries records through it | **no guard named**: it hands on a record unread where the carrier kept its geometry. No document node was found to reach it so |
+| a record written by hand, or re-keyed by a graft | none, and the census's reading is what confirms it |
+
+**Closes when** the reading that asks the whole stretch is on main.

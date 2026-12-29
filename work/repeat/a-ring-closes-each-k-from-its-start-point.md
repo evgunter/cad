@@ -7,7 +7,7 @@ opened: 2026-11-22
 priority: P1
 cost: M
 parent: a-loop-cannot-repeat-inside-a-profile
-blocked_on: [a-chain-repeats-a-run-of-its-steps-with-each]
+blocked_on: [a-chain-repeats-a-run-of-its-steps-with-each, a-point-or-direction-family-is-read-at-an-index-key, a-profile-program-refers-to-its-entry-and-its-own-copy]
 ---
 
 
@@ -65,3 +65,7 @@ environments, stop and report.
 - Same ground as unit 4.
 - Review: **single FULL**. It is a narrow lowering rule on top of unit
   4, and the exactness assertions are the whole review. Difficulty **M**.
+
+## 2026-12-26: `Next` goes (Ev, `[ev]` PR 11422), so this row wants a re-cut
+
+PATHS §2 *Composition* now writes a ring as `start(P[0]); each k in 0..N { steps …, line_to(P[(k + 1) mod N]) }`, with `P` a named family of points, and a rounded ring closes by a `line_to` after its run. What that changes above: there is no `Next` and no `from`, so no door rule for them, and `P` is a named family after all. The test that the kernel receives the `Start` target stands. The keyed read and the closing rule are SELFREF's, and this row waits on both. (SELFREF orchestrator)

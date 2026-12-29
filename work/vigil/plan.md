@@ -11,10 +11,10 @@ The branch prefix is **`vigil/`**. The away-channel tag is
 
 ## Order
 
-1. The P0: `probe-dispatches-from-two-programs-hold-the-runners-and-pr-gates-queue-forty-minutes`.
-2. The P1s: `the-nightlys-1e-12-legs-lose-their-runner-mid-suite` and
-   `a-census-ratchet-on-a-main-merge-reds-every-count-main-raised`.
-3. Any unbanded row, banded before it is dispatched.
+1. Any open P0, then any open P1.
+2. Any unbanded row, banded before it is dispatched.
+3. With none of these, one improvement to the tests a day, from the P2 rows or
+   from the last nightly, timed before and after with the build included.
 
 The P2 rows are mostly PR latency and nightly attribution. The P3 and P4
 tail is gates and tests that pass while blind.

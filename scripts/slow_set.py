@@ -230,11 +230,33 @@ def covers(ts: list[Term], binary: str, name: str) -> bool:
     )
 
 
+def render(ts: list[Term]) -> str:
+    """`ts` as one filterset, taken inside `not default()`, the `ci` profile's
+    slow set, so a coarse term reaches no fast-set test."""
+    return f"(not default() & ({_render(ts)}))"
+
+
+def chosen_by(pairs: list[tuple[str, str]], text: str) -> list[tuple[str, str]]:
+    """The entries of `pairs` that `text`, a filterset `render` wrote,
+    matches. Any other text is refused."""
+    ts: list[Term] = []
+    for binary, body in re.findall(r"\(binary_id\(([\w:-]+)\) & \(((?:[^()]|\([^()]*\))*)\)\)", text):
+        for atom in body.split(" | "):
+            if atom == "all()":
+                ts.append((binary, "", "all"))
+            elif m := re.fullmatch(r"test\(/\^([\w:]+)::/\)", atom):
+                ts.append((binary, m[1], "under"))
+            elif m := re.fullmatch(r"test\(=([\w:]+)\)", atom):
+                ts.append((binary, m[1], "exact"))
+    if not ts or render(ts) != text:
+        raise SlowSetError(f"not a selection of the slow set: {text[:80]!r}")
+    return [(b, n) for b, n in pairs if covers(ts, b, n)]
+
+
 def chosen_expr(pairs: list[tuple[str, str]], chosen: list[tuple[str, str]]) -> str:
-    """`chosen`, entries of the slow set `pairs`, as one filterset, `none()`
-    when it is empty. Its terms are taken inside `not default()`, the `ci`
-    profile's slow set, so a coarse term reaches no fast-set test."""
-    return f"(not default() & ({_render(terms(pairs, chosen))}))" if chosen else "none()"
+    """`chosen`, entries of the slow set `pairs`, as one filterset (`render`),
+    `none()` when it is empty."""
+    return render(terms(pairs, chosen)) if chosen else "none()"
 
 
 def new_expr(pairs: list[tuple[str, str]], tokens: set[str]) -> str:
@@ -306,6 +328,14 @@ def _selftest_compact() -> None:
         got = [p for p in pairs if covers(by.get(p[0], []), *p)]
         assert set(chosen) <= set(got), f"{why}: a chosen entry is dropped"
         assert not exact or got == chosen, f"{why}: {len(got)} matched for {len(chosen)} chosen"
+        text = render(ts)
+        assert chosen_by(pairs, text) == got, f"{why}: read back otherwise"
+        for bad in ("", "none()", text.replace("binary_id(", "package("), text + " | all()"):
+            try:
+                chosen_by(pairs, bad)
+            except SlowSetError:
+                continue
+            raise AssertionError(f"{why}: read a text `render` did not write: {bad[:80]}")
 
     check(pairs, True, "every entry")
     whole_suites = [p for p in pairs if p[1].startswith(("suite1::", "suite2::")) or p[1] == "top_level"]
