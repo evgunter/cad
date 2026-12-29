@@ -3380,3 +3380,5 @@ Since main asks an edge's rest at `f64` (PR 10220), bodies that finish on the ga
 2026-12-29 03:40Z **PR 12077's row filled, undrafted** at 4eebd6fe6ce; it merges on a green hosted kernel run, as 12045 and 12091 do.
 
 2026-12-29 03:40Z **PR 12093 is in the gate** (tip e1fd31ca2c7): where a face is read tangent to a surface, its start past it, its dip and the rim's distance off its cylinder are one ε. Delta since the review read whole; no new red at three ε.
+
+2026-12-29 03:42Z **PR 12059 is closed as superseded by PR 10438**: on main with PR 12100, both moved caps are embedded (17 s against 36 s), the crossing washers refuse no body, and none of 3,282 planted crossings is certified at 1e-9. Its rows become a tests-only PR after 12100. That lane goes on to the spline wall's reflex corner, a page before code.
