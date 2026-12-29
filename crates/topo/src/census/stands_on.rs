@@ -72,6 +72,8 @@ use crate::spline_trim::{
 };
 use crate::validate::decide;
 
+pub(crate) mod one_side;
+
 geom_core::decisions! {
     /// Where a face touches another's plane.
     pub enum StandsOnRead {
@@ -101,7 +103,7 @@ geom_core::decisions! {
     }
 }
 
-/// The cells of one spline that [`rises`] reads before it gives up. It says
+/// The cells of one spline that [`rises`], or [`all_climb`], reads before it gives up. It says
 /// nothing of the wall, which may stand clear.
 // work-bound: cap — the pair is not cleared: arm 1 refuses it (`Undecidable::MayOverlap`) unless something else parts it
 const MOST_CELLS: usize = 4096;
@@ -682,25 +684,29 @@ fn pairs<T: Real>(points: &[Point3<T>]) -> impl Iterator<Item = (Point3<T>, Poin
 fn inside_rises<T: Decide>(
     body: &Body<T>,
     face: FaceKey,
-    on: (&Surface<T>, &geom::NurbsSurface<T>),
+    carrier: (&Surface<T>, &geom::NurbsSurface<T>),
     over: (Over<T::Value>, T::Value),
     band: Band,
 ) -> Shown {
-    show(rises(chart_cells(body, face, on, band)?, over, band).is_some())
+    let (cells, ..) = chart_cells(body, face, carrier, band).ok_or(Unshown::No)?;
+    show(rises(cells, over, band).is_some())
 }
 
-/// The Bézier cells of a face's spline chart, over the window its trim lies
-/// in; over the whole chart where the trim does not read.
+/// A chart's cells over the window that a face's trim lies in, the chart's
+/// own whole cells, and the trim where it reads.
+type ChartCells<V> = (Vec<Cell<V>>, Vec<Patch<V>>, Option<Trim<V>>);
+
+/// The cells of `face`'s chart over the window its trim lies in, each with
+/// what its sides are to the face's inside; over the whole chart where the
+/// trim does not read. `None` where the chart does not cut into cells.
 fn chart_cells<T: Decide>(
     body: &Body<T>,
     face: FaceKey,
     (surface, chart): (&Surface<T>, &geom::NurbsSurface<T>),
     band: Band,
-) -> Shown<Vec<Cell<T::Value>>> {
+) -> Option<ChartCells<T::Value>> {
     let values = chart.value_view();
-    let Some(patches) = bezier_cells(&values) else {
-        return Err(Unshown::No);
-    };
+    let patches = bezier_cells(&values)?;
     let (ku, kv) = (values.knot_values_u(), values.knot_values_v());
     let ends = |fixed| {
         [ChartEnd::Low, ChartEnd::High].map(|end| {
@@ -716,17 +722,17 @@ fn chart_cells<T: Decide>(
     let (ends_u, ends_v) = (ends(ChartAxis::U), ends(ChartAxis::V));
     let (su, sv) = (sides_along(ku, ends_u), sides_along(kv, ends_v));
     if patches.len() != su.len() * sv.len() {
-        return Err(Unshown::No);
+        return None;
     }
-    let window = Trim::of(
+    let trim = Trim::of(
         body,
         face,
         chart,
         &patches,
         crate::pcurves::PIECE_VISITS,
         band,
-    )
-    .map(|trim| trim.window().padded());
+    );
+    let window = trim.as_ref().map(|trim| trim.window().padded());
     let cells = patches.iter().enumerate().filter_map(|(k, patch)| {
         let ([ulo, uhi], [vlo, vhi]) = (su[k / sv.len()], sv[k % sv.len()]);
         let Some(window) = window else {
@@ -749,7 +755,8 @@ fn chart_cells<T: Decide>(
             patch,
         })
     });
-    Ok(cells.collect())
+    let cells = cells.collect();
+    Some((cells, patches, trim))
 }
 
 /// **That `w` climbs from the plane at no less than a least slope** wherever
@@ -773,7 +780,7 @@ pub(super) fn climbs<T: geom_brep::ScalarLanes>(
 ) -> Shown {
     let surface = x.proven_face(w).surface().map_err(|_| Unshown::No)?;
     if let Surface::Nurbs(chart) = surface {
-        let cells = chart_cells(x, w, (surface, chart), band)?;
+        let (cells, ..) = chart_cells(x, w, (surface, chart), band).ok_or(Unshown::No)?;
         return show(all_climb(cells, over.values(), band));
     }
     // cover-reader: refuses — the face's extent bounds how far along its axis a wall is on the plane, and is the lever of its slope: a looser cover allows more of the carrier and leaves the pair refused
@@ -937,7 +944,8 @@ fn all_climb<T: Decide<Value = T>>(mut open: Vec<Cell<T>>, over: Over<T>, band: 
 /// fall, however many cells there are.
 ///
 /// A cell that none answers for is halved, down to the band and up to
-/// [`MOST_CELLS`].
+/// [`MOST_CELLS`]. `one_side::lowest` is the same descent for a wall that may
+/// touch the plane anywhere.
 fn rises<T: Decide<Value = T>>(
     mut open: Vec<Cell<T>>,
     (over, ends): (Over<T>, T),
@@ -1086,32 +1094,30 @@ impl<T: Decide<Value = T>> Cell<T> {
 
     /// The cell's halves along each channel it has a degree in.
     fn halved(&self) -> Vec<Self> {
+        let halves = self.halved_along(true).into_iter();
+        halves.flat_map(|half| half.halved_along(false)).collect()
+    }
+
+    /// The cell's halves along `u` or `v`; the cell where it has no degree
+    /// there.
+    fn halved_along(&self, along_u: bool) -> Vec<Self> {
+        if (if along_u {
+            self.patch.pu
+        } else {
+            self.patch.pv
+        }) == 0
+        {
+            return vec![self.clone()];
+        }
         let [ulo, uhi, vlo, vhi] = self.sides;
-        let (low, high) = self.patch.split(true, Cut::Half);
-        let halves = [
-            (low, [ulo, Side::Smooth, vlo, vhi]),
-            (high, [Side::Smooth, uhi, vlo, vhi]),
-        ];
-        halves
-            .into_iter()
-            .flat_map(|(patch, sides)| {
-                if patch.pv == 0 {
-                    return vec![Self { patch, sides }];
-                }
-                let [ulo, uhi, vlo, vhi] = sides;
-                let (low, high) = patch.split(false, Cut::Half);
-                vec![
-                    Self {
-                        patch: low,
-                        sides: [ulo, uhi, vlo, Side::Smooth],
-                    },
-                    Self {
-                        patch: high,
-                        sides: [ulo, uhi, Side::Smooth, vhi],
-                    },
-                ]
-            })
-            .collect()
+        let (low, high) = self.patch.split(along_u, Cut::Half);
+        let sides = if along_u {
+            [[ulo, Side::Smooth, vlo, vhi], [Side::Smooth, uhi, vlo, vhi]]
+        } else {
+            [[ulo, uhi, vlo, Side::Smooth], [ulo, uhi, Side::Smooth, vhi]]
+        };
+        let of = |patch, sides| Self { patch, sides };
+        vec![of(low, sides[0]), of(high, sides[1])]
     }
 }
 
