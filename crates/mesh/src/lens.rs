@@ -163,6 +163,63 @@ impl<'a> Chain<'a> {
         (1..last).map(|i| (self.ts[i], self.points[i]))
     }
 
+    /// **Lays `points`, corners that rest on this chain's inside, on it**
+    /// (`crate::rests`), each at its own position to the bit and at its foot's
+    /// parameter. A scheduled point within rounding of one
+    /// ([`Self::one_place`]) gives way to it. One that close to an end, or
+    /// whose foot is not inside the chain, is that end's place, and of two
+    /// that close to each other the nearer to the start serves both.
+    pub(crate) fn rest(&mut self, points: Vec<Point3<f64>>) {
+        let last = self.ts.len() - 1;
+        let (t0, t1) = (self.ts[0], self.ts[last]);
+        let (start, end) = (self.points[0], self.points[last]);
+        let mid = geom_core::mid_param(t0, t1);
+        let mut rests: Vec<(f64, Point3<f64>)> = points
+            .into_iter()
+            .filter_map(|p| match self.carrier.nearest(p, mid) {
+                Nearest::At(t) => (t > t0 && t < t1).then_some((t, p)),
+                Nearest::Every { .. } | Nearest::Unread => None,
+            })
+            .filter(|&(_, p)| !Self::one_place(p, start) && !Self::one_place(p, end))
+            .collect();
+        rests.sort_by(|(s, p), (t, q)| {
+            let along = s.total_cmp(t);
+            let place = |a: &Point3<f64>, b: &Point3<f64>| {
+                (a.x.total_cmp(&b.x))
+                    .then(a.y.total_cmp(&b.y))
+                    .then(a.z.total_cmp(&b.z))
+            };
+            along.then_with(|| place(p, q))
+        });
+        rests.dedup_by(|next, kept| Self::one_place(next.1, kept.1));
+        if rests.is_empty() {
+            return;
+        }
+        let mut laid: Vec<(f64, Point3<f64>)> = self
+            .interior()
+            .filter(|&(_, p)| !rests.iter().any(|&(_, q)| Self::one_place(p, q)))
+            .chain(rests.iter().copied())
+            .collect();
+        laid.sort_by(|a, b| a.0.total_cmp(&b.0));
+        self.ts = core::iter::once(t0)
+            .chain(laid.iter().map(|l| l.0))
+            .chain([t1])
+            .collect();
+        self.points = core::iter::once(start)
+            .chain(laid.iter().map(|l| l.1))
+            .chain([end])
+            .collect();
+    }
+
+    /// Whether `p` and `q` stand too near each other for a triangle between
+    /// them to be read: the distance within which two lines of a run are one
+    /// ([`crate::division::LINE_RESOLUTION`]).
+    fn one_place(p: Point3<f64>, q: Point3<f64>) -> bool {
+        let scale = crate::validate::coordinate_scale([p, q, q]);
+        let reach = crate::division::LINE_RESOLUTION * crate::validate::rounding_allowance(scale);
+        (p - q).norm() <= reach
+    }
+
     /// Point `i`'s identity.
     fn id(&self, ek: EdgeKey, i: usize) -> Id {
         match i {
