@@ -715,7 +715,7 @@ impl<T: Decide> ConeRuledPose<T> {
         // (C3): where it stands clear, no face of the pair reaches it.
         let stance = match apex.sign {
             Sign::Positive | Sign::Negative => ConeStance::Sheets,
-            Sign::Zero if region.holds(ruled.apex, band) => {
+            Sign::Zero if Over::of(&Reach::Ball(region.ball)).holds(ruled.apex, band) => {
                 Self::apex_stance(&ruled, &region, band)?
             }
             Sign::Zero => ConeStance::Clear,
