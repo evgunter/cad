@@ -620,3 +620,11 @@ line. The fix pass goes to the author, who then merges it into
 dispatched on `canal/far-parts`, from main: once PR 10424 lands, a body could come
 of it. Letter H: whether a proof or a reading closes it is not known. Review tier
 **dual**: it is the last thing that a fillet's existence rests on and does not hold.
+
+00:20Z. The certificate of a band's edge on a cone and a ring torus is
+ready as PR 12083 (287954879), stacked on 12072 and frozen for review. Letter M,
+tier **dual**: it decides whether an edge parts its two faces, over the whole edge.
+In a trial merge with the carve the mug's handle fillets on both rims, once the
+carve's list of walls takes the kind and a ring's second seam, a parallel, is cut
+in its own plane. Those two are the mug's unit, after PR 10424 and not in it: the
+tee needs neither.
