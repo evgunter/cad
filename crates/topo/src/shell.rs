@@ -455,7 +455,7 @@ geom_core::decisions! {
         EndRunsOn,
         /// The middle of a chord is on the surface of an end.
         ChordOnEnd,
-        /// A wall ended square to itself ends inside the opened face.
+        /// A wall ended square to itself ends below the opened face.
         SquareEndInside,
     }
 }
