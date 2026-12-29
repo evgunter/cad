@@ -62,9 +62,9 @@ it the least.
   182,000 boxes on eleven curved carriers, two fifths of them within a factor of 6
   of that sine, the clean boxes that hold a member which differs fell from 1,957 to
   34, 9 of those read clear, and the boxes whose advance misses a member's by ε from
-  535 to 20. **Those are not cured**: up to 9 of about 10,000 clean boxes on a
-  carrier, 12 of the 34 on an arc of radius 200 ε, and 5 of 814 on splines. No whole
-  ray is known to reach one.
+  535 to 20. **Those are not cured**: 12 of the 34 are on
+  an arc of radius 200 ε, and 5 of 814 clean boxes on splines hold one. No whole ray is
+  known to reach one.
 - **Two places that both settle are not told apart where the seed's stretch
   reaches only one.** A ray that passes an edge twice, the nearer time
   beyond the stretch, reads the farther place. No whole ray counted
