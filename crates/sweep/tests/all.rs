@@ -871,6 +871,8 @@ mod the_door_reads_seam_regions_as_tier_3_does;
 mod the_lift_reads_one_held_line;
 #[path = "the_nary_door_reads_a_cut_in_accumulation_through_its_pieces.rs"]
 mod the_nary_door_reads_a_cut_in_accumulation_through_its_pieces;
+#[path = "the_result_gate_reads_a_curves_wedges.rs"]
+mod the_result_gate_reads_a_curves_wedges;
 #[path = "the_two_faces_asked_first.rs"]
 mod the_two_faces_asked_first;
 #[path = "the_two_implicit_faces_asked_first.rs"]
@@ -2085,6 +2087,8 @@ mod a_rest_with_an_arc_is_one_record;
 mod a_rod_through_a_lofted_wall;
 #[path = "a_rods_wall_at_a_node_is_read_as_a_notch.rs"]
 mod a_rods_wall_at_a_node_is_read_as_a_notch;
+#[path = "a_seam_that_a_join_ended_stays_listed.rs"]
+mod a_seam_that_a_join_ended_stays_listed;
 #[path = "a_seam_that_turns_is_two_edges.rs"]
 mod a_seam_that_turns_is_two_edges;
 #[path = "a_slid_extrude_is_its_prism.rs"]
@@ -2111,6 +2115,10 @@ mod check_seven_over_a_box_review;
 mod completion_keeps_what_a_face_stores;
 #[path = "completion_refuses_a_stale_row.rs"]
 mod completion_refuses_a_stale_row;
+#[path = "review_curved_sign.rs"]
+mod review_curved_sign;
+#[path = "review_curved_sign_2.rs"]
+mod review_curved_sign_2;
 #[path = "screw_walls_cut_square.rs"]
 mod screw_walls_cut_square;
 #[path = "screw_walls_turned_and_bored.rs"]
