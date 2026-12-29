@@ -2597,11 +2597,123 @@ pub fn oval_clearance<T: SpanLocate>(carrier: &Curve3<T>, line: Line<T>) -> Opti
 /// from it ([`centre_line`], which argues it), a circle's radius, an
 /// ellipse's smaller half-axis. `None` for a carrier with no centre.
 #[must_use]
-pub fn oval_run<T: SpanLocate>(carrier: &Curve3<T>) -> Option<Lever<T>> {
+pub(crate) fn oval_run<T: SpanLocate>(carrier: &Curve3<T>) -> Option<Lever<T>> {
     if let Curve3::Circle(circle) = carrier {
         return Some(Lever::of_consumed_extent(circle.radius()));
     }
     oval_clearance(carrier, centre_line(carrier)?)
+}
+
+/// How many times [`turn_about`] halves an arc that does not keep clear of the
+/// line.
+// work-bound: settled — an arc that comes this near the line leaves its loop unread, and a face's run where its stations stand
+const TURN_HALVINGS: u32 = 8;
+
+/// **The angle that `carrier` turns about `line` from `t0` to `t1`**, signed;
+/// `None` where it is not shown to keep clear of the line.
+///
+/// Every point of a piece is within the piece's length of its start. Where
+/// that is short of the line, the ball of that radius holds the piece and not
+/// the line, so the piece turns by the angle between its ends as the line sees
+/// them, less than half a turn either way. A piece that is not so short is
+/// halved.
+fn turn_about<T: SpanLocate>(
+    carrier: &Curve3<T>,
+    (t0, t1): (T, T),
+    line: &Line<T>,
+    halvings: u32,
+) -> Option<T> {
+    let axis = line.dir.get();
+    let off = |t: T| {
+        let out = carrier.eval(t) - line.origin;
+        out - axis * out.dot(axis)
+    };
+    let (a, b) = (off(t0), off(t1));
+    let length = geom::carrier_speed::speed_sup_between(carrier, t0, t1).to_meters((t1 - t0).abs());
+    if (a.norm() - length).structure_positive() {
+        return Some(a.cross(b).dot(axis).atan2(a.dot(b)));
+    }
+    let left = halvings.checked_sub(1)?;
+    let middle = geom::mid_param(t0, t1);
+    let half = |span| turn_about(carrier, span, line, left);
+    Some(half((t0, middle))? + half((middle, t1))?)
+}
+
+/// **How far a face that the one closed loop `arcs` bounds runs from
+/// `carrier`, one of them**, from below, each arc between its parameters as
+/// the loop walks it; `None` where nothing is shown.
+///
+/// A loop that winds about a line is met by the line on every surface that it
+/// bounds, flat or not and on either side: it has no way off the line. So the
+/// face runs from `carrier` as far as the line stands from it. The line is a
+/// centred oval's own ([`centre_line`]), and otherwise through the middle of
+/// the loop, square to the area that it goes round. The turns of a closed loop
+/// sum to a whole number of times round, so more than half of one is one.
+///
+/// No surface is read and no two arcs are compared: arcs that each state a
+/// circle of their own wind as one that states it, and a loop out along an arc
+/// and back, or round a lens that the line misses, does not.
+#[must_use]
+pub fn wound_run<T: SpanLocate>(
+    carrier: &Curve3<T>,
+    arcs: &[(&Curve3<T>, (T, T))],
+) -> Option<Lever<T>> {
+    let centred = is_centred_oval(carrier);
+    let line = if centred {
+        centre_line(carrier)?
+    } else {
+        middle_line(arcs)
+    };
+    let turned = arcs.iter().try_fold(T::zero(), |sum, (arc, span)| {
+        Some(sum + turn_about(arc, *span, &line, TURN_HALVINGS)?)
+    })?;
+    if !(turned.abs() - T::pi()).structure_positive() {
+        return None;
+    }
+    if centred {
+        oval_run(carrier)
+    } else {
+        // Every point of an arc's piece is within half its length of an end.
+        let from = |t: T| {
+            let out = carrier.eval(t) - line.origin;
+            out.cross(line.dir.get()).norm()
+        };
+        let own = arcs.iter().filter(|(arc, _)| core::ptr::eq(*arc, carrier));
+        own.flat_map(|(_, span)| halved(*span, LOCUS_HALVINGS, geom::mid_param))
+            .map(|(a, b)| {
+                let speed = geom::carrier_speed::speed_sup_between(carrier, a, b);
+                from(a).min(from(b)) - speed.to_meters((b - a).abs()) / T::integer(2)
+            })
+            .reduce(T::min)
+            .filter(|run| run.structure_positive())
+            .map(Lever::of_consumed_extent)
+    }
+}
+
+/// The line through the middle of a closed loop's points, square to the area
+/// that it goes round: a choice, which nothing rests on but [`wound_run`]'s
+/// reading of it.
+fn middle_line<T: SpanLocate>(arcs: &[(&Curve3<T>, (T, T))]) -> Line<T> {
+    let points: Vec<Point3<T>> = arcs
+        .iter()
+        .flat_map(|(arc, span)| {
+            halved(*span, 3, geom::mid_param)
+                .into_iter()
+                .map(|(t, _)| arc.eval(t))
+        })
+        .collect();
+    let first = points[0];
+    let count = T::integer(points.len());
+    let origin = points.iter().fold(first, |at, &p| at + (p - first) / count);
+    let area = points
+        .iter()
+        .zip(points.iter().cycle().skip(1))
+        .map(|(&a, &b)| (a - origin).cross(b - origin))
+        .fold(Vec3::zero(), |sum, x| sum + x);
+    Line {
+        origin,
+        dir: geom_core::UnitVec3::chord(area).0,
+    }
 }
 
 /// **Whether a carrier is a closed planar curve its points at `0` and

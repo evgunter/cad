@@ -148,6 +148,10 @@ pub(crate) fn parts<T: Decide>(
     };
     let lever = station_lever(faces, p, tangent, sin, (run, band));
     past(Margin::held_levered(Held::read(sin), lever)).or_else(|undecided| {
+        // A run that may be none has no parting to quote.
+        if !run.length().structure_positive() {
+            return Err(undecided.erased());
+        }
         // The refusal quotes the parting, whose own tolerance decides it: the
         // arm is another at another band.
         let bend = bend_across(faces, p, tangent, sin).unwrap_or_else(T::zero);

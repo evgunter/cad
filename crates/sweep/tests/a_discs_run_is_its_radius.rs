@@ -227,7 +227,7 @@ fn a_disc_sawn_out_of_a_ring_runs_to_its_middle() {
         rims += 1;
         let reach = topo::edge_wedge_reach(sawn, edge, band).expect("a reach");
         let run = ReadRun::run(&reach).length();
-        assert!((run - 0.5).abs() < 0.01, "{edge:?}: {run:e}");
+        assert!((0.45..=0.5 + 1e-9).contains(&run), "{edge:?}: {run:e}");
     }
     assert!(rims >= 2, "a rim at either face: {rims}");
 }

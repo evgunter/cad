@@ -230,8 +230,10 @@ pub(crate) fn arms_along<T: geom_core::Decide>(
     }
 }
 
-/// **The sharpest that an analytic face bends, any way, at a point of
-/// `carrier` over `span`**, from above: [`arms_along`]'s arm is the face's
+/// **The sharpest that an analytic face bends across an edge on `carrier`
+/// over `span`**, from above: a cylinder's bend there ([`across_a_cylinder`]),
+/// a torus's beside a conic ([`across_a_tubes_rim`]), and any other face's any
+/// way: [`arms_along`]'s arm is the face's
 /// own length scale, which a torus bends more sharply than beside its hole.
 /// `None` for a plane, and for a face that no reading here bounds, whose arm
 /// is not read either.
@@ -259,11 +261,55 @@ pub(crate) fn sharpest_bend_along<T: geom_core::Decide>(
                 return Some(T::one() / minor);
             }
             let about = |rho: T| (rho - major).abs() / rho;
-            return Some(T::one().max(about(lo)).max(about(hi)) / minor);
+            let sharpest = T::one().max(about(lo)).max(about(hi)) / minor;
+            return Some(match carrier.conic() {
+                Some(conic) => sharpest.min(across_a_tubes_rim(conic, frame, minor, lo)),
+                None => sharpest,
+            });
         }
         _ => arms_along(s, carrier, span)?.0.length(),
     };
-    Some(T::one() / radius)
+    let across = match s {
+        Surface::Cylinder { frame, .. } => across_a_cylinder(frame.axis(), carrier),
+        _ => T::one(),
+    };
+    Some(across / radius)
+}
+
+/// **How a torus or a spindle bends across a conic on it, no more**: `κ_par +
+/// c²/r`, with `c` how far the edge leans to the parallel through its point.
+/// The parallel's own bend is at most `1/ρ`, `ρ` the least the edge stands
+/// from the axis, and the tube's falls across the edge as it leans.
+///
+/// The edge's tangent is square to its plane's normal `n`, so `c² ≤ 1 −
+/// (n·e)²` for the parallel's direction `e`, which is `a` crossed with the way
+/// `w` out from the axis. That is `(n·a)² + (n·w)²/ρ²`, where `|n·w|` is no
+/// more than the plane's offset from the centre and `|n·a|` of the tube's
+/// height. A section of the tube through the axis has neither.
+fn across_a_tubes_rim<T: Real>(
+    conic: &dyn geom::Conic<T>,
+    frame: &geom::Frame<T>,
+    minor: T,
+    rho: T,
+) -> T {
+    let (on, n) = conic.plane();
+    let lean = n.dot(frame.axis()).abs();
+    let out = (on - frame.origin()).dot(n).abs() + lean * minor;
+    (T::one() / rho) + (lean.powi(2) + (out / rho).powi(2)) / minor
+}
+
+/// **The most of a cylinder's bend that falls across an edge on it**: its
+/// rulings do not bend, so where the edge leans `d·a` to the axis `a` the
+/// direction square to it bends by `(d·a)²` of the circle's. A line's lean is
+/// its direction's; that of a curve in a plane is no more than the plane's
+/// normal stands off the axis, so a rim square to the axis is charged none.
+fn across_a_cylinder<T: Real>(axis: geom_core::Vec3<T>, carrier: &Curve3<T>) -> T {
+    let lean = match (carrier, carrier.conic()) {
+        (Curve3::Line(line), _) => line.dir.get().dot(axis).abs(),
+        (_, Some(conic)) => conic.axis().cross(axis).norm(),
+        _ => T::one(),
+    };
+    lean.min(T::one()).powi(2)
 }
 
 /// An arm over an edge, as one cut of a spline chart's cells bounds it

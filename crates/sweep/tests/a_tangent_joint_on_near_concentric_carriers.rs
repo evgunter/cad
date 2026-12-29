@@ -146,8 +146,9 @@ fn sliver_margin(what: &str, got: Result<(), ExtrudeError>) -> Option<f64> {
     diag.margin.diagnostic_f64_for_error_text().value()
 }
 
-/// **Walls 17ε apart in curvature refuse at a cusp**, and at `f64` the
-/// margin is theirs. `g = 0` is pinned at 1e-6 only, where the profile
+/// **Walls 5ε apart in curvature refuse at a cusp**, which they leave no
+/// thicker than `5ε·(1 − cos 1.6)`, and at `f64` the margin is the bend's at
+/// the unit arm. `g = 0` is pinned at 1e-6 only, where the profile
 /// validates it (at the finer rows the stored radius rounds `g` into a
 /// chord the pair pass refuses).
 #[test]
@@ -158,7 +159,7 @@ fn a_cusp_whose_walls_part_in_band_refuses_its_sliver() {
         rows.push(0.0);
     }
     for g in rows {
-        let (v, lifted) = validated(&joint_loop(17.0 * eps, g * eps, 0.0, 2.0, -1.6));
+        let (v, lifted) = validated(&joint_loop(5.0 * eps, g * eps, 0.0, 2.0, -1.6));
         let lane = |lane: &str| format!("g = {g}ε at {lane}");
         let margin = sliver_margin(&lane("f64"), extrude(&v, up(), Tol::witness()).map(|_| ()))
             .expect("an f64 margin is a point");
@@ -167,8 +168,8 @@ fn a_cusp_whose_walls_part_in_band_refuses_its_sliver() {
             extrude(&lifted, up(), Tol::witness()).map(|_| ()),
         );
         assert!(
-            (margin / eps - 8.5).abs() < 1e-3,
-            "g = {g}ε: the walls part by d·r²/2 = 8.5ε at the unit arm, got {:e}ε",
+            (margin / eps - 2.5).abs() < 1e-3,
+            "g = {g}ε: the walls part by d·r²/2 = 2.5ε at the unit arm, got {:e}ε",
             margin / eps
         );
     }
@@ -193,12 +194,14 @@ fn a_smooth_joint_whose_walls_part_in_band_builds() {
         .unwrap_or_else(|e| panic!("at Interval: the smooth joint builds: {e:?}"));
 }
 
-/// **Walls 40ε and 100ε apart in curvature build a legal cusp**, their
-/// arcs within ε of each other for 0.27 and 0.17 rad past the joint.
+/// **Walls 17ε, 40ε and 100ε apart in curvature build a legal cusp**, their
+/// arcs within ε of each other for 0.35, 0.22 and 0.14 rad past the joint.
+/// The first part by `8.5ε` at the unit arm, in the band, and by `17ε` over
+/// their run, so the cusp stands by its thickness.
 #[test]
 fn a_cusp_whose_walls_part_definitely_builds_legal() {
     let eps = Tol::witness().eps();
-    for d in [40.0, 100.0] {
+    for d in [17.0, 40.0, 100.0] {
         let (v, lifted) = validated(&joint_loop(d * eps, -0.5 * eps, 0.0, 2.0, -1.6));
         assert_eq!(v.loops()[0].cusp_joints(), &[1], "d = {d}ε: a cusp");
         let body = extrude(&v, up(), Tol::witness())

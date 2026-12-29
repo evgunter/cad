@@ -286,9 +286,9 @@ pub use extent::{
     LeverSide, NearRun, PlacedReach, Reach, RunEdge, RunFrom, RunPart, SideLength, SpanGap,
     SpanPiece, Spread, anchored_at, centre_line, cover_diameter, decide_at_lever,
     decide_at_lever_off, edge_coordinate_along_below, edge_extent_inf, edge_extent_sup,
-    edge_reach_bounds, edges_extent_inf, oval_clearance, oval_run, points_diameter,
-    points_lever_from, settle_at_bounds, settle_at_sides, span_gap_from_below, span_pieced,
-    span_pieces, span_reach_bounds, surface_anchored_at,
+    edge_reach_bounds, edges_extent_inf, oval_clearance, points_diameter, points_lever_from,
+    settle_at_bounds, settle_at_sides, span_gap_from_below, span_pieced, span_pieces,
+    span_reach_bounds, surface_anchored_at, wound_run,
 };
 pub use face_sense::FaceSense;
 pub use fitted_lane::{FITTED_DOOR_HOLDERS, FittedLane, FittedLaneOf};

@@ -2427,15 +2427,34 @@ fn revert_maps_the_legal_cusp_to_the_legal_slit() {
     );
 }
 
+/// `found[k]`, held to be `edge`'s refusal for having no thickness.
+#[track_caller]
+fn no_thickness(
+    found: &[ValidationError],
+    k: usize,
+    edge: crate::entity::EdgeKey,
+) -> ValidationError {
+    let thin = geom_brep::WedgeRead::Thickness.erased();
+    assert!(
+        matches!(
+            &found[k],
+            ValidationError::SliverDihedral { edge: at, cause, .. }
+                if *at == edge && cause.predicate == thin
+        ),
+        "{found:?}"
+    );
+    found[k].clone()
+}
+
 /// **Row: the second-order band, all three outcomes**, on one family
 /// where only κ_rel moves: two cylinders kissing along the y axis with
 /// opposed material sides, the outer radius chosen to put the jet
 /// margin definitely outside the band, exactly at zero, and inside the
 /// band.
 ///
-/// - determinate (radii 1 and 2) — the wedge is decided and legal, so
-///   the only verdict left is the prefer-intrinsic demand on the
-///   conventional line both edges carry;
+/// - determinate (radii 1 and 2) — the wedge is decided, and what is left is
+///   its thickness, which the pillow has none of: its faces hold no area, so
+///   neither runs from the seam;
 /// - osculating (radii 1 and 1) — conformal along the locus, the
 ///   lamina the material arm does not admit;
 /// - in-band (κ_rel = 24ε levered at the faces' reach, half the
@@ -2451,8 +2470,8 @@ fn the_second_order_band_has_three_outcomes_and_they_are_three_answers() {
     assert_eq!(
         determinate,
         vec![
-            ValidationError::TangentNotIntrinsic { edge: seg },
-            ValidationError::TangentNotIntrinsic { edge: split },
+            no_thickness(&determinate, 0, seg),
+            no_thickness(&determinate, 1, split),
         ]
     );
     let (osculating, _) = kissing_cylinder_pillow(tol, 1.0);
@@ -2640,16 +2659,14 @@ fn the_must_carry_rule_and_tier_3_answer_one_family_through_one_walk() {
     };
 
     let (tier3, [seg, split]) = kissing_cylinder_pillow(tol, 2.0);
+    let (thin_seg, thin_split) = (no_thickness(&tier3, 0, seg), no_thickness(&tier3, 1, split));
     assert_eq!(
         (rule(2.0), tier3),
         (
             MustCarryVerdict::JetDeterminate,
-            vec![
-                ValidationError::TangentNotIntrinsic { edge: seg },
-                ValidationError::TangentNotIntrinsic { edge: split },
-            ]
+            vec![thin_seg, thin_split,]
         ),
-        "determinate: the rule demands the intrinsic tangency and tier 3 refuses its absence"
+        "determinate: the rule reads the jet, and tier 3 reads it and goes on to the thickness"
     );
 
     let (tier3, _) = kissing_cylinder_pillow(tol, 1.0);

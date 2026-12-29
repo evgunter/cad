@@ -690,11 +690,11 @@ fn blade(k1: f64, k2: f64, theta: f64) -> Profile<f64> {
     )
 }
 
-/// **A blade is asked its angle as before**: its two walls stand over each
-/// other, so nothing runs on, and an angle within the band refuses. The same
-/// angle clear of the band builds.
+/// **A blade builds by its thickness, whatever its angle reads**: its two
+/// walls stand over each other, `½·s²` apart at `s` along them, so they are
+/// `0.045` apart where it ends, with an angle in the band or clear of it.
 #[test]
-fn a_thin_blade_in_the_band_still_refuses() {
+fn a_thick_blade_at_an_angle_in_the_band_builds() {
     let tol = Tol::witness();
     let got = |times: f64| {
         let profile = blade(1.0, 2.0, times * tol.eps())
@@ -702,12 +702,7 @@ fn a_thin_blade_in_the_band_still_refuses() {
             .map_err(|e| format!("profile: {e:?}"))?;
         extruded(&profile, tol)
     };
-    for times in [3.0, 5.0] {
-        let why = got(times).map(|_| ()).expect_err("a blade in the band");
-        assert!(
-            why.contains("Sliver") || why.contains("profile"),
-            "{times}: {why}"
-        );
+    for times in [3.0, 5.0, 1e4] {
+        got(times).unwrap_or_else(|why| panic!("{times}: {why}"));
     }
-    got(1e4).expect("a blade past the band");
 }
