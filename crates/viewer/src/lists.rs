@@ -39,6 +39,9 @@ pub struct Entry {
     pub reads: Stored,
     /// How it is written back.
     pub written: Rewritten,
+    /// The keys that [`Self::leaving_out`] has it leave out besides, which
+    /// `written` has and `reads` cannot say.
+    but: Vec<Vec<i64>>,
 }
 
 /// **An entry as a list takes it back**, by which list that is.
@@ -120,7 +123,37 @@ impl Entry {
             written: doc
                 .spell(var, BodyRead::plain(written_out(doc, var)))
                 .into(),
+            but: Vec::new(),
         }
+    }
+
+    /// This entry, a family spliced in, without the member at `key` too.
+    pub(crate) fn leaving_out(mut self, key: Vec<i64>) -> Self {
+        self.written = self.written.leaving_out(std::slice::from_ref(&key));
+        self.but.push(key);
+        self
+    }
+
+    /// Whether it lists some of a family by what it says: a member, a row, or
+    /// all but some.
+    pub(crate) fn is_of_some(&self) -> bool {
+        self.reads.read().is_indexed() || !self.reads.left_out().is_empty() || !self.but.is_empty()
+    }
+
+    /// **What it shows**, as an entry of `list` ([`shows`]).
+    pub(crate) fn shown(&self, doc: &Doc<ProfileProgram>, list: RecipeNodeId) -> Option<ReadBody> {
+        let shown = shows(doc, list, &self.reads)?;
+        let covers = |key: &Vec<i64>, member: &Vec<i64>| {
+            pncad::document::key_covers(key, member, |a, b| a == b)
+        };
+        let keys = crate::world::members_of(doc, shown.node).filter(|_| !self.but.is_empty());
+        let out: BTreeSet<u32> = (0u32..)
+            .zip(keys.into_iter().flatten())
+            .filter(|(_, member)| self.but.iter().any(|key| covers(key, member)))
+            .flat_map(|(at, _)| bodies_of_member(doc, shown.node, at))
+            .collect();
+        let covers = shown.covers.without(&out);
+        Some(ReadBody { covers, ..shown })
     }
 
     /// This entry, a family, reading the members of it that `other` reads of
@@ -158,6 +191,7 @@ impl Entry {
             family.at.clone_from(&other.reads.read().at);
             less.extend(other.reads.left_out().iter().cloned());
         }
+        self.but.clone_from(&other.but);
         let keys = other.written.afresh.left_out();
         let row = &other.written.afresh.read().at;
         let as_other = |mut entry: Written| {
@@ -238,6 +272,7 @@ pub fn entries(doc: &Doc<ProfileProgram>, list: RecipeNodeId) -> Vec<Entry> {
                     kept: entry.kept,
                     afresh: entry.afresh,
                 },
+                but: Vec::new(),
             }
         })
         .collect()

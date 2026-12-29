@@ -69,6 +69,12 @@ fn overlap(
     .at_least(RegionMeets::Area)
 }
 
+/// The one piece of a part that is in one.
+fn only(mut pieces: Vec<HeldPart<f64>>) -> HeldPart<f64> {
+    assert_eq!(pieces.len(), 1, "in one piece");
+    pieces.remove(0)
+}
+
 /// How `x` and `y` meet, read both ways round, which must agree.
 fn meets(x: CarrierRegion<'_, f64>, y: CarrierRegion<'_, f64>) -> RegionMeeting {
     let there = region_meeting(x, y, band()).unwrap();
@@ -102,7 +108,7 @@ fn a_part_of_a_region_is_outlined_by_the_region_and_by_the_face_that_holds_it() 
         super::LostRegion::standing(std::sync::Arc::new(body), RegionCell::Face(face), false)
     };
     let region = top((0.0, 6.0), (0.0, 2.0));
-    let of = |x, y| HeldPart::of(&region, &top(x, y), band()).unwrap();
+    let of = |x, y| only(HeldPart::of(&region, &top(x, y), band()).unwrap());
     let body = region.body();
     let inside = of((0.5, 1.5), (0.5, 1.5));
     let (left, rest, clear) = (
@@ -153,7 +159,7 @@ fn a_part_of_a_region_is_outlined_by_the_region_and_by_the_face_that_holds_it() 
     ];
     let (body, face) = at_one(&ell, true);
     let ell = super::LostRegion::standing(std::sync::Arc::new(body), RegionCell::Face(face), false);
-    let ell = HeldPart::of(&region, &ell, band()).unwrap();
+    let ell = only(HeldPart::of(&region, &ell, band()).unwrap());
     assert!(touch(&ell, &left), "the same part of the region");
     assert!(
         !touch(&ell, &clear),
@@ -184,7 +190,7 @@ fn a_part_in_the_hole_of_another_stands_apart_from_it() {
     let ring_top = crate::test_support::face_facing(&ring, 1.0);
     let (whole, whole_top) = square(0.0, 7.0);
     let region = top(whole, whole_top);
-    let of = |body, face| HeldPart::of(&region, &top(body, face), band()).unwrap();
+    let of = |body, face| only(HeldPart::of(&region, &top(body, face), band()).unwrap());
     let (disc, disc_top) = square(3.0, 4.0);
     let (ring, disc) = (of(ring, ring_top), of(disc, disc_top));
     let plate = of(Body::clone(&plate), plate_top);
@@ -193,6 +199,178 @@ fn a_part_in_the_hole_of_another_stands_apart_from_it() {
     }
     for (a, b) in [(&plate, &disc), (&disc, &plate)] {
         assert!(a.touches(b, band()).unwrap(), "in the plate");
+    }
+}
+
+/// **A part of a region is as many pieces as it lies in**, whatever loops its
+/// outline has: each piece with its holes, one inside another's hole beside it,
+/// and a hole whose corner is on the rim no more than a hole. Some of the loops
+/// are round. A piece touches what lies in it, and nothing that lies in another
+/// piece of the part.
+#[test]
+fn a_part_of_a_region_is_the_pieces_that_it_lies_in() {
+    let top = |body: &Body<f64>| {
+        let face = crate::test_support::face_facing(body, 1.0);
+        let body = std::sync::Arc::new(Body::clone(body));
+        super::LostRegion::standing(body, RegionCell::Face(face), false)
+    };
+    let plate = |x, y| finished("a plate", at_one(&rect(x, y), true).0, tol());
+    let less = |body: &crate::Body<f64>, tool: Body<f64>| {
+        let from = finished("a plate", Body::clone(body), tol());
+        let tool = finished("a hole", tool, tol());
+        match super::subtract(&from, &tool, tol()) {
+            Ok(BooleanResult::Body(cut)) => Body::clone(&cut.body),
+            other => panic!("the hole cuts through: {other:?}"),
+        }
+    };
+    let hole = |points: &[(f64, f64)]| prism_z::<f64>(points, -1.0, 2.0, tol()).body;
+    let pieces = |region: &Body<f64>, face: &Body<f64>| {
+        HeldPart::of(&top(region), &top(face), band()).unwrap()
+    };
+    let nine = plate((0.0, 9.0), (0.0, 9.0));
+
+    let two_holes = less(&nine, hole(&rect((1.0, 3.0), (1.0, 3.0))));
+    let two_holes = less(&two_holes, hole(&rect((5.0, 8.0), (4.0, 8.0))));
+    assert_eq!(pieces(&nine, &two_holes).len(), 1, "two holes");
+
+    // The hole's corner is on the region's rim, y = 6.
+    let wedge = less(&nine, hole(&[(3.0, 2.0), (6.0, 2.0), (4.0, 6.0)]));
+    let low = plate((0.0, 9.0), (0.0, 6.0));
+    assert_eq!(pieces(&low, &wedge).len(), 1, "a hole that touches the rim");
+
+    // The arms of a U, joined below the region.
+    let arms = [
+        (0.0, 0.0),
+        (9.0, 0.0),
+        (9.0, 5.0),
+        (6.0, 5.0),
+        (6.0, 2.0),
+        (4.0, 2.0),
+        (4.0, 5.0),
+        (0.0, 5.0),
+    ];
+    let arms = at_one(&arms, true).0;
+    let high = plate((1.0, 8.0), (3.0, 9.0));
+    let arms = pieces(&high, &arms);
+    assert_eq!(arms.len(), 2, "two arms");
+    let on_the_left = only(pieces(&high, &plate((2.0, 3.0), (3.5, 4.0))));
+    let touched = arms
+        .iter()
+        .filter(|arm| arm.touches(&on_the_left, band()).unwrap());
+    assert_eq!(touched.count(), 1, "in the left arm alone");
+    assert!(!arms[0].touches(&arms[1], band()).unwrap());
+
+    // A comb's three teeth: a way from the first to the last crosses the middle one.
+    let comb = [
+        (0.0, 0.0),
+        (9.0, 0.0),
+        (9.0, 5.0),
+        (7.0, 5.0),
+        (7.0, 2.0),
+        (5.0, 2.0),
+        (5.0, 5.0),
+        (4.0, 5.0),
+        (4.0, 2.0),
+        (2.0, 2.0),
+        (2.0, 5.0),
+        (0.0, 5.0),
+    ];
+    let comb = pieces(&high, &at_one(&comb, true).0);
+    assert_eq!(comb.len(), 3, "three teeth");
+    for (i, a) in comb.iter().enumerate() {
+        for b in &comb[..i] {
+            assert!(!a.touches(b, band()).unwrap());
+        }
+    }
+
+    // A moat round an island, with a bridge that the region leaves out.
+    let moat = [
+        (4.0, 2.0),
+        (4.0, 3.0),
+        (3.0, 3.0),
+        (3.0, 6.0),
+        (6.0, 6.0),
+        (6.0, 3.0),
+        (5.0, 3.0),
+        (5.0, 2.0),
+        (7.0, 2.0),
+        (7.0, 7.0),
+        (2.0, 7.0),
+        (2.0, 2.0),
+    ];
+    let moated = less(&nine, hole(&moat));
+    let unbridged = less(&nine, hole(&rect((4.0, 5.0), (1.5, 3.5))));
+    let island = pieces(&unbridged, &moated);
+    assert_eq!(island.len(), 2, "an island in a moat");
+    let on_it = only(pieces(&unbridged, &plate((3.5, 5.5), (4.0, 5.0))));
+    let touched = island
+        .iter()
+        .filter(|piece| piece.touches(&on_it, band()).unwrap());
+    assert_eq!(touched.count(), 1, "on the island alone");
+
+    // Half a disc, over y ≥ 0, in a region with a hole inside it, and in one
+    // whose hole reaches past it both ways.
+    let (half, _, _) = crate::test_support_fixtures::half_disc_cap(0.0, tol());
+    let ground = prism_z::<f64>(&rect((-3.0, 3.0), (-3.0, 3.0)), -1.0, 0.0, tol()).body;
+    for (y, count) in [((0.2, 0.5), 1), ((-1.0, 0.5), 1), ((-1.0, 2.0), 2)] {
+        let hole = prism_z::<f64>(&rect((-0.3, 0.4), y), -2.0, 1.0, tol()).body;
+        let part = pieces(&less(&ground, hole), &half);
+        assert_eq!(part.len(), count, "half a disc, less {y:?}");
+    }
+}
+
+/// **Where no way between two loops is read they are taken for one piece.** Two
+/// arms reach into the region from its sides, and a spike from below stands
+/// between them, on a wide foot. Where the width of its shaft is in band, every way
+/// from one arm to the other is too, and the arms are one piece: a way
+/// to the foot is read, so the spike is another. The band is wide, since no body
+/// so thin is made at its own. The region and the face say the same in either
+/// place.
+#[test]
+fn loops_with_no_way_read_between_them_are_one_piece() {
+    let wide = Band::new(0.01, 0.1).unwrap();
+    let frame = |shaft: Option<f64>| {
+        let mut points = vec![
+            (-1.0, -1.0),
+            (9.0, -1.0),
+            (9.0, 8.0),
+            (8.0, 8.0),
+            (8.0, 6.0),
+            (6.0, 6.0),
+            (6.0, 5.0),
+            (8.0, 5.0),
+            (8.0, 0.0),
+        ];
+        if let Some(width) = shaft {
+            points.extend([
+                (4.5, 0.0),
+                (4.0 + width, 1.0),
+                (4.0 + width / 2.0, 9.0),
+                (4.0, 1.0),
+                (3.0, 0.0),
+            ]);
+        }
+        points.extend([
+            (0.0, 0.0),
+            (0.0, 5.0),
+            (2.0, 5.0),
+            (2.0, 6.0),
+            (0.0, 6.0),
+            (0.0, 8.0),
+            (-1.0, 8.0),
+        ]);
+        let (body, face) = at_one(&points, true);
+        super::LostRegion::standing(std::sync::Arc::new(body), RegionCell::Face(face), false)
+    };
+    let (body, face) = at_one(&rect((0.0, 8.0), (0.0, 10.0)), true);
+    let region =
+        super::LostRegion::standing(std::sync::Arc::new(body), RegionCell::Face(face), false);
+    for (shaft, count) in [(None, 2), (Some(0.5), 3), (Some(0.08), 2)] {
+        let frame = frame(shaft);
+        for (region, face) in [(&region, &frame), (&frame, &region)] {
+            let pieces = HeldPart::of(region, face, wide).unwrap();
+            assert_eq!(pieces.len(), count, "a shaft {shaft:?} wide at its foot");
+        }
     }
 }
 
@@ -208,7 +386,7 @@ fn two_parts_with_arcs_of_one_circle_can_stand_apart() {
     let region = top(half, cap);
     let of = |x: (f64, f64)| {
         let over = prism_z::<f64>(&rect(x, (-1.0, 2.0)), -1.0, 0.0, tol());
-        HeldPart::of(&region, &top(over.body, over.top_face), band()).unwrap()
+        only(HeldPart::of(&region, &top(over.body, over.top_face), band()).unwrap())
     };
     let (left, right) = (of((-2.0, -0.3)), of((0.4, 2.0)));
     let beside = of((-0.3, 0.1));
@@ -234,7 +412,7 @@ fn a_point_clear_of_one_holder_is_off_the_part_where_the_other_is_unread() {
         super::LostRegion::standing(std::sync::Arc::new(body), RegionCell::Face(face), false)
     };
     let region = top((0.0, 6.0), (0.0, 2.0));
-    let part = HeldPart::of(&region, &top((-1.0, 2.0), (-1.0, 3.0)), band()).unwrap();
+    let part = only(HeldPart::of(&region, &top((-1.0, 2.0), (-1.0, 3.0)), band()).unwrap());
     // From y = 1 to 3, and a hair more.
     let post = HeldPart::whole(&top((4.0, 5.0), (1.0, 3.0 + 2.0 * gap))).unwrap();
     assert!(!part.touches(&post, band()).unwrap());
