@@ -62,9 +62,9 @@
 
 use std::sync::Arc;
 
-use geom::Curve3;
 use geom::surfaces::screw_fit::{ScrewNet, SectionEnd};
-use geom_core::interval::{certified_hi, certified_lo};
+use geom::{Conic as _, Curve3};
+use geom_core::interval::{certified_hi, certified_lo, max_bound, min_bound};
 use geom_core::{Band, Bounds as _, Interval, Real, SpanLocate as _};
 
 use crate::body::Body;
@@ -112,6 +112,11 @@ struct Laid {
 fn point(x: f64) -> Interval {
     // from_f64: concrete — the f64 is itself what is meant: a proved bound, a setting
     Interval::from_f64(x)
+}
+
+/// Whether a lower bound is above zero; a refused one is not.
+fn positive(least: f64) -> bool {
+    least > 0.0
 }
 
 fn wall<'a, T: geom_brep::ScalarLanes>(of: Asked<'a, T>) -> Option<Wall<'a, T>> {
@@ -169,24 +174,31 @@ impl<T: geom_brep::ScalarLanes> Wall<'_, T> {
                 let least = |f: fn(f64, f64) -> f64, x: [f64; 2]| f(x[0], x[1]);
                 Some(Laid {
                     heights: (
-                        least(f64::min, ends.map(|p| certified_lo(p.2))),
-                        least(f64::max, ends.map(|p| certified_hi(p.2))),
+                        least(min_bound, ends.map(|p| certified_lo(p.2))),
+                        least(max_bound, ends.map(|p| certified_hi(p.2))),
                     ),
-                    nearest: least(f64::min, ends.map(|p| certified_lo(along(p.0, p.1)))),
-                    off: least(f64::max, ends.map(|p| certified_hi(across(p.0, p.1).abs()))),
+                    nearest: least(min_bound, ends.map(|p| certified_lo(along(p.0, p.1)))),
+                    off: least(
+                        max_bound,
+                        ends.map(|p| certified_hi(across(p.0, p.1).abs())),
+                    ),
                 })
             }
             Curve3::Circle(circle) => {
-                let (x, y, z) = frame.local(circle.centre().coordinates());
-                let r = circle.radius();
-                // How far the circle's own plane leans off the half-plane's.
-                let n = circle.axis();
-                let normal = frame.v_ref() * way.0 - frame.u_ref() * way.1;
-                let lean = normal.cross(n).norm();
+                // The whole circle, by its heights over three planes through
+                // the frame's origin.
+                let over = |n| {
+                    let (lo, hi) = circle.height_along(frame.origin(), n).extremes_rounded();
+                    (
+                        certified_lo(lo.value - lo.error),
+                        certified_hi(hi.value + hi.error),
+                    )
+                };
+                let sides = over(frame.v_ref() * way.0 - frame.u_ref() * way.1);
                 Some(Laid {
-                    heights: (certified_lo(z - r), certified_hi(z + r)),
-                    nearest: certified_lo(along(x, y) - r),
-                    off: certified_hi(across(x, y).abs() + r * lean),
+                    heights: over(frame.axis()),
+                    nearest: over(frame.u_ref() * way.0 + frame.v_ref() * way.1).0,
+                    off: max_bound(-sides.0, sides.1),
                 })
             }
             _ => None,
@@ -253,8 +265,8 @@ fn asked_for<T: geom_brep::ScalarLanes>(
     // as much as their walls are.
     let off = point(2.0) * (point(laid[0].off) + point(laid[1].off));
     let strays = point(a.net.strays().ok()?.hull_sup) + point(b.net.strays().ok()?.hull_sup);
-    let nearest = geom_core::interval::min_bound(laid[0].nearest, laid[1].nearest);
-    if nearest.partial_cmp(&0.0) != Some(core::cmp::Ordering::Greater) {
+    let nearest = min_bound(laid[0].nearest, laid[1].nearest);
+    if !positive(nearest) {
         return None;
     }
     let stance = Stance::Along {
@@ -308,12 +320,12 @@ fn itself<T: geom_brep::ScalarLanes>(a: &Wall<'_, T>, band: Band) -> Option<bool
             // `2rt/π`. Past half a turn chords only shorten, to the ends', as
             // long as the arc stops short of a whole one.
             let sweep = (whole.1 - whole.0).abs();
-            if certified_lo(Interval::tau() - sweep) <= 0.0 {
+            if !positive(certified_lo(Interval::tau() - sweep)) {
                 return Some(false);
             }
             let ends = a.curve().eval(whole.0) - a.curve().eval(whole.1);
             let wide = Interval::integer(2) * circle.radius();
-            if certified_lo(ends.norm().min(wide) - most) <= 0.0 {
+            if !positive(certified_lo(ends.norm().min(wide) - most)) {
                 return Some(false);
             }
             let turn = Interval::pi() * most / (Interval::integer(2) * circle.radius());

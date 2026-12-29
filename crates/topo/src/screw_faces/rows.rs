@@ -514,7 +514,7 @@ fn an_edge_on_the_column_is_to_be_the_others_too() {
         ..Boundary::default()
     };
     let theirs = other(&[foot, top]);
-    let shared = |own: crate::injective::Rim, theirs: &Boundary| {
+    let both_hold = |own: crate::injective::Rim, theirs: &Boundary| {
         let mine = Boundary {
             edges: vec![edge(strut, [foot, top], (Axis::U, 0.0), [0.0; 2]), own],
             ..Boundary::default()
@@ -522,13 +522,13 @@ fn an_edge_on_the_column_is_to_be_the_others_too() {
         strut_is_shared(&mine, SectionEnd::Start, theirs)
     };
     let row = || edge(rim, [foot, far], (Axis::V, 0.0), [0.0, 1.0]);
-    assert!(shared(row(), &theirs));
-    assert!(!shared(row(), &other(&[top])));
+    assert!(both_hold(row(), &theirs));
+    assert!(!both_hold(row(), &other(&[top])));
     let column = |at| edge(cut, [far, far], (Axis::U, at), [at; 2]);
-    assert!(shared(column(0.5), &theirs));
-    assert!(!shared(column(0.0), &theirs));
+    assert!(both_hold(column(0.5), &theirs));
+    assert!(!both_hold(column(0.0), &theirs));
     // An edge whose image is no line of the chart is not read.
     let mut bent = column(0.5);
     bent.uses[0].iso = None;
-    assert!(!shared(bent, &theirs));
+    assert!(!both_hold(bent, &theirs));
 }
