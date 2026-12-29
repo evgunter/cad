@@ -13,7 +13,7 @@ use geom_core::{Affine3, Point2, Point3, Tol, Vec3, WorkAllowance};
 use step_import::{StepImport, import_step};
 use sweep::test_support::crossed_run::{Cross, Run, crossing};
 use sweep::test_support::{finished, prism_at};
-use topo::{AtRestBody, BooleanResult};
+use topo::{AtRestBody, Body, BooleanResult};
 
 use crate::common;
 
@@ -104,10 +104,56 @@ fn read_back(label: &str, body: &AtRestBody<f64>) -> Option<AtRestBody<f64>> {
     }
 }
 
-fn a_read_back_body_shells(pair: &Pair) {
+fn a_read_back_body_shells(pair: &Pair) -> Option<Body<f64>> {
     let made = drawn(pair, 0.0);
     let want = measured(&made).0 - measured(&drawn(pair, pair.wall)).0;
-    shells_read_back(pair.label, &made, (pair.wall, want));
+    shells_read_back(pair.label, &made, (pair.wall, want))
+}
+
+/// The cavity of `pair`, a hole through, in the shell `body`: each of the two
+/// loops where its walls meet runs once about the hole's axis and never turns
+/// back. So neither loop crosses itself, nor does either wall between them.
+fn loops_wind_once(pair: &Pair, body: &Body<f64>) {
+    let label = pair.label;
+    let axis = Vec3::new(pair.tilt.sin(), 0.0, pair.tilt.cos());
+    let side = Vec3::unit_y();
+    let up = axis.cross(side);
+    let foot = Point3::new(0.0, pair.off, 0.0);
+    // A loop's edges are fits, within ε of both walls.
+    let on = |got: f64, want: f64| (got - want).abs() <= 1e-9 + 10.0 * Tol::witness().eps();
+    let mut turned = [0.0_f64; 2];
+    for (key, _) in body.edges() {
+        let curve = body.edge(key).unwrap().certified().unwrap();
+        let (t0, t1) = curve.params();
+        let points: Vec<Vec3<f64>> = (0..=256)
+            .map(|i| curve.carrier().eval(t0 + (t1 - t0) * f64::from(i) / 256.0) - foot)
+            .collect();
+        let of_both = points.iter().all(|&p| {
+            let run = p + (foot - Point3::origin());
+            on(p.reject_from(axis).norm(), pair.thin + pair.wall)
+                && on(run.reject_from(Vec3::unit_z()).norm(), BIG - pair.wall)
+        });
+        if !of_both {
+            continue;
+        }
+        let about = |p: Vec3<f64>| (p.dot(side), p.dot(up));
+        let steps: Vec<f64> = points
+            .windows(2)
+            .map(|w| {
+                let ((a, b), (c, d)) = (about(w[0]), about(w[1]));
+                (a * d - b * c).atan2(a * c + b * d)
+            })
+            .collect();
+        assert!(
+            steps.iter().all(|s| *s > 0.0) || steps.iter().all(|s| *s < 0.0),
+            "{label}: {key:?} turns back"
+        );
+        let end = usize::from(points[128].dot(axis) > 0.0);
+        turned[end] += steps.iter().sum::<f64>().abs();
+    }
+    for turn in turned {
+        assert!((turn - 2.0 * PI).abs() < 1e-6, "{label}: {turned:?}");
+    }
 }
 
 /// `run`, read back, shells by `t` to the drawing's own volume.
@@ -120,11 +166,13 @@ fn a_read_back_run_shells(label: &str, run: &Run, t: f64) {
 
 /// `made`, read back, shells by `t` to a wall of volume `want`, each cell of
 /// its cavity what it is said to be and as many as `made`'s own cavity has.
-fn shells_read_back(label: &str, made: &AtRestBody<f64>, (t, want): (f64, f64)) {
+fn shells_read_back(
+    label: &str,
+    made: &AtRestBody<f64>,
+    (t, want): (f64, f64),
+) -> Option<Body<f64>> {
     let tol = Tol::witness();
-    let Some(back) = read_back(label, made) else {
-        return;
-    };
+    let back = read_back(label, made)?;
     let shell = |body| {
         topo::shell(body, t, tol, WorkAllowance::ONE)
             .unwrap_or_else(|e| panic!("{label}: it shells, got {e:?}"))
@@ -149,6 +197,7 @@ fn shells_read_back(label: &str, made: &AtRestBody<f64>, (t, want): (f64, f64)) 
         .unwrap_or_else(|e| panic!("{label}: the mesh's volume, {e:?}"));
     let cells = |body: &AtRestBody<f64>| (body.faces().count(), body.edges().count());
     assert_eq!(cells(&got), cells(&shell(made).body), "{label}");
+    Some(got.into_body())
 }
 
 /// **Two branches on a run of three arcs, read back.** The surface of each
@@ -372,11 +421,11 @@ fn a_read_back_seam_that_leaves_the_loop_runs_whole() {
     });
 }
 
-/// **Two seams that pass each other on a thin slanted loop refuse by the
-/// cut**, and not as corners that pass: the corner that the hole's seam left
-/// slides past the run's, and it is no corner of the solid.
+/// **Two seams that pass each other on a thin slanted loop shell**, and the
+/// cavity's loops are whole: the corner that the hole's seam left slides past
+/// the run's.
 #[test]
-fn read_back_seams_that_pass_on_a_slanted_loop_refuse_by_the_cut() {
+fn read_back_seams_that_pass_on_a_slanted_loop_shell() {
     let pair = Pair {
         label: "a slanted hole",
         turn: 0.1,
@@ -387,6 +436,27 @@ fn read_back_seams_that_pass_on_a_slanted_loop_refuse_by_the_cut() {
         hole: true,
         half: 0.080,
         wall: 0.0005,
+    };
+    if let Some(shelled) = a_read_back_body_shells(&pair) {
+        loops_wind_once(&pair, &shelled);
+    }
+}
+
+/// **Two seams that pass each other on a steeper loop refuse by the cut**, and
+/// not as corners that pass: the corner that the hole's seam left slides past
+/// the run's, and it is no corner of the solid.
+#[test]
+fn read_back_seams_that_pass_on_a_steeper_loop_refuse_by_the_cut() {
+    let pair = Pair {
+        label: "a steeper hole",
+        turn: 0.1,
+        spin: 0.6,
+        tilt: 60.0_f64.to_radians(),
+        thin: 0.0015,
+        off: 0.0,
+        hole: true,
+        half: 0.080,
+        wall: 0.0025,
     };
     a_read_back_body_refuses(&pair, |error| {
         matches!(
