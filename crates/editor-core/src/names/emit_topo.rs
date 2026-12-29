@@ -2935,24 +2935,6 @@ fn name_boolean_vertices<T: Decide>(
         // reduction's contact rows pair one of them with
         // (`contact_identity`).
         let keys = operand_vertex_keys(naming, inv_vertices, &fused, v)?;
-        // The first of `among` that its operand names, and with it every other
-        // of that operand's. The other operand's corner there is not said.
-        let corners_among =
-            |among: &[OpSide<VertexKey>]| -> Result<Vec<(OpSide<VertexKey>, Upstream)>, NamingError> {
-                let mut found: Vec<(OpSide<VertexKey>, Upstream)> = Vec::new();
-                for &side in among {
-                    let first = found.first().map(|(first, _)| first.operand());
-                    if first.is_some_and(|o| o != side.operand())
-                        || found.iter().any(|(held, _)| *held == side)
-                    {
-                        continue;
-                    }
-                    if let Some(u) = named_in_at(v, side)? {
-                        found.push((side, u));
-                    }
-                }
-                Ok(found)
-            };
         // What the vertex is of its own comes first, and what it shares with
         // the vertex it copies only where that names nothing: at a corner of
         // both operands each copy is the corner it leads to itself, since
@@ -2960,30 +2942,18 @@ fn name_boolean_vertices<T: Decide>(
         // `which-operand-names-a-vertex-vertex-pinch-vertex-follows-the-cone-split`).
         let StandsFor { own, shared } = fused.stands_for(v);
         let own_keys = keys_at(naming, inv_vertices, &fused, &own)?;
-        let named_in = |side| named_in_at(v, side);
-        let mut held = Vec::new();
-        for (stand, keys) in [(&own, &own_keys), (&shared, &keys)] {
-            let kept: Vec<_> = stand
-                .iter()
-                .map(|&k| operand_key(naming, inv_vertices, k).0)
-                .collect();
-            held = corners_among(&kept)?;
-            if held.is_empty() {
-                let joined: Vec<_> = keys.iter().map(|&(o, k)| OpSide::on(o, k)).collect();
-                held = corners_among(&joined)?;
-            }
-            if held.is_empty() {
-                held.extend(contact_identity(
-                    v,
-                    keys,
-                    &naming.reduction_contacts,
-                    named_in,
-                )?);
-            }
-            if !held.is_empty() {
-                break;
-            }
-        }
+        let [own, shared] = [own, shared].map(|stand| {
+            stand
+                .into_iter()
+                .map(|k| operand_key(naming, inv_vertices, k).0)
+                .collect::<Vec<_>>()
+        });
+        let held = corners_held(
+            v,
+            [(&own, &own_keys), (&shared, &keys)],
+            &naming.reduction_contacts,
+            |side| named_in_at(v, side),
+        )?;
         if !held.is_empty() {
             let sides: BTreeSet<_> = held.iter().map(|&(side, _)| side).collect();
             let mut said: Vec<_> = held
@@ -4204,6 +4174,65 @@ fn sense_of(
         });
     }
     first.sense.clone().ok_or(bug(UNSIDED))
+}
+
+/// The operand vertices that a result vertex stands for, and the operand keys
+/// there.
+type CornersRead<'a> = (
+    &'a [OpSide<VertexKey>],
+    &'a BTreeSet<(topo::Operand, VertexKey)>,
+);
+
+/// **The corners of one operand that result vertex `vertex` is**, each with
+/// its upstream name: none where no operand names it. Each of `read` is the
+/// operand vertices that it stands for and the operand keys there, those of
+/// its own and then those it shares with the vertex it copies
+/// ([`StandsFor`]); the second is read only where the first names nothing.
+///
+/// Of each, the vertices it stands for come first, then the keys, then the
+/// vertex that a contact row pairs one of them with ([`contact_identity`]).
+/// The first corner that an operand names says which operand, and every other
+/// of that operand's is held with it. The other operand's corner there is
+/// not said.
+///
+/// # Errors
+///
+/// What `named_in` and [`contact_identity`] refuse.
+fn corners_held(
+    vertex: VertexKey,
+    read: [CornersRead<'_>; 2],
+    contacts: &topo::ReductionContacts,
+    named_in: impl Fn(OpSide<VertexKey>) -> Result<Option<Upstream>, NamingError>,
+) -> Result<Vec<(OpSide<VertexKey>, Upstream)>, NamingError> {
+    let corners_among = |among: &[OpSide<VertexKey>]| {
+        let mut found: Vec<(OpSide<VertexKey>, Upstream)> = Vec::new();
+        for &side in among {
+            let first = found.first().map(|(first, _)| first.operand());
+            if first.is_some_and(|o| o != side.operand())
+                || found.iter().any(|(held, _)| *held == side)
+            {
+                continue;
+            }
+            if let Some(u) = named_in(side)? {
+                found.push((side, u));
+            }
+        }
+        Ok::<_, NamingError>(found)
+    };
+    for (stand, keys) in read {
+        let mut held = corners_among(stand)?;
+        if held.is_empty() {
+            let joined: Vec<_> = keys.iter().map(|&(o, k)| OpSide::on(o, k)).collect();
+            held = corners_among(&joined)?;
+        }
+        if held.is_empty() {
+            held.extend(contact_identity(vertex, keys, contacts, &named_in)?);
+        }
+        if !held.is_empty() {
+            return Ok(held);
+        }
+    }
+    Ok(Vec::new())
 }
 
 /// **The operand vertex the reduction's contact rows pair result
@@ -6071,6 +6100,37 @@ mod tests {
             .expect("two rows naming one partner decide it");
         assert_eq!(got.name, upstream(3, false).name);
         assert!(got.tied, "tie-descended if any row's partner is");
+    }
+
+    /// **A vertex parted from another is its own corners, and the set that
+    /// the other holds only where it has none.** `b2` fused into `b1` after
+    /// the copy was made: the copy is `b1` alone, its original the set of
+    /// both, and a copy with no corner of its own is that set too.
+    ///
+    /// Red where what a copy shares is read first, or beside its own.
+    #[test]
+    fn a_copy_is_its_own_corner_before_the_set_it_shares() {
+        let [b1, b2, a1] =
+            [1, 2, 3].map(|i| VertexKey::from(slotmap::KeyData::from_ffi((1 << 32) | i)));
+        let contacts = topo::ReductionContacts::default();
+        let none = BTreeSet::new();
+        // A's `a1` has no name.
+        let named_in = |side: OpSide<VertexKey>| {
+            Ok(match side {
+                OpSide::B(k) if k == b1 => Some(upstream(3, false)),
+                OpSide::B(k) if k == b2 => Some(upstream(4, false)),
+                _ => None,
+            })
+        };
+        let read = |own: &[OpSide<VertexKey>], shared: &[OpSide<VertexKey>]| {
+            let read = [(own, &none), (shared, &none)];
+            let held = corners_held(a1, read, &contacts, named_in).unwrap();
+            held.into_iter().map(|(side, _)| side).collect::<Vec<_>>()
+        };
+        let set = [OpSide::B(b2), OpSide::B(b1)];
+        assert_eq!(read(&[OpSide::B(b1)], &set), [OpSide::B(b1)], "the copy");
+        assert_eq!(read(&set, &[]), set, "its original");
+        assert_eq!(read(&[OpSide::A(a1)], &set), set, "no corner of its own");
     }
 
     #[test]
