@@ -30,3 +30,8 @@ row is in the slow set, so only the nightly runs it.
 **What closes it.** The commit that brought the two curves together, named,
 and then a rod that still stands past the band, or the row without that
 premise if none does.
+
+**2026-12-29: the commit, and main itself.** The row passes on main at 1e-9 at
+0395ab8a0e8 and fails at 2db5e2c2fe7, the merge of PR 11224, which fits a
+section's spans anew (one run each). What is left is a rod whose printed curve
+stands past the band by its own construction and not by the fit's error.

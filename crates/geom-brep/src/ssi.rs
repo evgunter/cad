@@ -3020,9 +3020,9 @@ pub enum TraceDecision {
     /// `MarchRead::BranchOpenEnd`: an ℝ³ branch has left the caller's slab.
     /// Every definite sign passes.
     BranchOpenEnd,
-    /// `MarchRead::ClosureReturn`: the trace has come back to its start.
-    /// Every readable margin passes, one in the band as a return; only a
-    /// poisoned one escalates.
+    /// `MarchRead::ClosureReturn`: the trace has come back to its start,
+    /// and not to another strand that passes near it. Either sign passes;
+    /// a strand between ε and the band's outer edge of the start refuses.
     ClosureReturn,
     /// `MarchRead::ClosureTangent`: it came back running the way it left
     /// ([`SsiError::SelfCrossingLocus`] is its verdict).
@@ -3192,17 +3192,18 @@ impl TraceDecision {
             Self::SphereTorusCoaxial => End::Sized(SPHERE_TORUS_COAXIAL, arm),
             Self::CylinderTorusAxis => End::Sized(CYLINDER_TORUS_AXIS, arm),
             Self::TorusTorusAxis => End::Sized(TORUS_TORUS_AXIS, arm),
-            Self::StepProgress | Self::ClosureTangent | Self::BranchOpenEnd
+            Self::StepProgress
+            | Self::ClosureReturn
+            | Self::ClosureTangent
+            | Self::BranchOpenEnd
                 if cause.margin.is_invalid() =>
             {
                 End::Defect
             }
             Self::StepProgress => End::Sized(STEP_SCALE, RefusedArm::SignCertain(None)),
+            Self::ClosureReturn => End::Sized(NEAR_ITSELF, RefusedArm::SignCertain(None)),
             Self::ClosureTangent => End::Sized(SELF_CROSSING, RefusedArm::SignCertain(None)),
             Self::BranchOpenEnd => End::Sized(OPEN_END, RefusedArm::SignCertain(None)),
-            // The march reads every readable margin of the return, so
-            // only a poisoned one escalates.
-            Self::ClosureReturn => End::Defect,
             // Every arm is reported; a poisoned distance is no input's,
             // since both operands are refused at the door unless finite.
             Self::BoundarySection => End::Defect,
@@ -3364,6 +3365,19 @@ const SELF_CROSSING: SizedDecision = SizedDecision {
     lever: "move the surfaces so their intersection does not cusp or cross itself",
     size: "closure angle",
     passes: SizedPass::Positive,
+    side: RefusedSide::Lever,
+    no_size: None,
+};
+
+/// The closure's return (`MarchRead::ClosureReturn`), refused where the
+/// trace passes its own start farther off than ε and not clear of it: the
+/// locus comes that near itself, and nothing shows which strand it is on.
+/// Read on its sign-certain arm alone, since either sign passes.
+const NEAR_ITSELF: SizedDecision = SizedDecision {
+    lever: "move the surfaces so their intersection does not pass within a few tolerances \
+            of itself",
+    size: "distance from the start",
+    passes: SizedPass::AnySign,
     side: RefusedSide::Lever,
     no_size: None,
 };
@@ -5669,16 +5683,17 @@ mod ending_tests {
             crossing.ending(Reading::Build),
             "Recourse: move the surfaces so their intersection does not cusp or cross itself"
         );
-        // The march reads every readable margin of the return, and every
-        // arm of the boundary pass's distances is reported, so only a
-        // poisoned margin escalates either, and no input reaches that.
-        for decision in [TraceDecision::ClosureReturn, TraceDecision::BoundarySection] {
-            assert_eq!(
-                escalated(decision).ending(Reading::Build),
-                KERNEL_DEFECT_ENDING,
-                "{decision:?}"
-            );
-        }
+        // Every arm of the boundary pass's distances is reported, so only a
+        // poisoned margin escalates it, and no input reaches that.
+        assert_eq!(
+            escalated(TraceDecision::BoundarySection).ending(Reading::Build),
+            KERNEL_DEFECT_ENDING
+        );
+        assert_eq!(
+            escalated(TraceDecision::ClosureReturn).ending(Reading::Build),
+            "Recourse: move the surfaces so their intersection does not pass within a few \
+             tolerances of itself"
+        );
         let open = escalated(TraceDecision::BranchOpenEnd).ending(Reading::Build);
         assert_eq!(
             open,
