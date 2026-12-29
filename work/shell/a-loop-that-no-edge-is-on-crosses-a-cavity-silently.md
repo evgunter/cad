@@ -8,23 +8,25 @@ priority: P0
 cost: M
 ---
 
-A blind hole near a rod's side can clear the rod's far wall, and on the walls moved
-in run through it. `topo::shell` then answers `Ok` with a cavity that crosses
-itself. Tier 3 passes, and the volume is too large. Of 100 blind holes drawn to
-come within twice the inset of the rod's side, 11 shell so, by 2e-6 to 1e-3 of the
-volume. A ball drilled from one side to near the other does the same, down its own
-axis or beside it.
+A blind hole can clear its body's far wall, and on the walls moved in run through
+it. `topo::shell` then answered `Ok` with a cavity that crosses itself. Tier 3
+passed, and the volume was too large, by 2e-6 to 1e-2 of it.
 
-The moved hole's wall and the moved rod's meet in two loops: the mouth, whose
-edges the shell has, and the far one, which is on no edge. In each of the 11 the
-far loop has come up onto the hole's wall above its floor. In none of the 20 of
-those holes that shell to their closed volume has a loop with no edge on it done
-so. That is read off the closed forms of the two walls, and nothing in the kernel
-reads it.
+| body | drawn | shelled so |
+|---|---|---|
+| a rod, with a hole square to it near its side | 100 | 11 |
+| a ball, with a hole down its own axis | 60 | 14 |
+| a ball, with a hole beside its axis | 30 | 15 |
 
-The pair's section is followed whole, once for its edges
-(`offset_derive::PairSection`), so every loop of it is at hand when the edges are
-planned.
+The holes were drawn to stop within about twice the inset of the far wall. The
+ball's on its axis is moved by the axial door and the others by the general one, so
+it is no one door's.
+
+The moved hole's wall and the moved far wall meet in two loops: the mouth, whose
+edges the shell has, and the far one, which is on no edge. In each wrong body the
+far loop has come up onto the hole's wall above its floor. In none of the 20 of the
+rods that shell to their closed volume has it done so. That is read off the closed
+forms of the two walls, and nothing in the kernel read it.
 
 ## What it should say
 

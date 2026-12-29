@@ -386,5 +386,7 @@ Of 100 random blind holes placed to come within twice the inset of the rod's sid
 11 shell so, by 2e-6 to 1e-3 of the volume. Five did at 973ba545260, before that
 branch and before a cut could come off for a refused move. The other six were
 refused, most as if the mouth's corners had passed each other, which they had not.
-That check reads faces with an edge in common, and refuses all 11. A floor that
-comes through where its hole's wall does not is still this row's.
+That check reads faces with an edge in common, and refuses all 11, and 29 balls
+drilled from one side to near the other. What stays this row's is two walls that
+cross and share no edge: a floor that comes through a dent in the far wall, where
+its hole's own wall does not, and two holes side by side.
