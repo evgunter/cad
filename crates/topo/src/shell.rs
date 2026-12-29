@@ -2336,7 +2336,7 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
     let mut cavity = cavity_body.begin_surgery();
 
     // ---- The mouths, cut up to where the walls end. ----
-    let mouths = square::cut(&mut cavity, &ends, &site)?;
+    let mouths = square::cut(&mut cavity, &ends, &solid_charts, &site)?;
     // The cut's faces are in the solids of the mouths they are cut from.
     let partition = crate::offset_together::Scope::whole(&cavity);
     let mut scope = partition.clone();
@@ -2549,14 +2549,15 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
     rims.sort_by_key(|group| open_faces.iter().position(|f| *f == group[0]));
     for group in rims {
         let designated = group[0];
-        let sources: Vec<FaceKey> = group
-            .iter()
-            .map(|&f| {
-                inserted
-                    .face(mouths.of(f))
-                    .unwrap_or_else(|| ungrafted(EntityId::Face(f)))
-            })
-            .collect();
+        let mut sources: Vec<FaceKey> = Vec::with_capacity(group.len());
+        for &f in &group {
+            let twin =
+                (inserted.face(mouths.of(f))).unwrap_or_else(|| ungrafted(EntityId::Face(f)));
+            // Several opened faces of one surface can have one mouth.
+            if !sources.contains(&twin) {
+                sources.push(twin);
+            }
+        }
         // Which shell the designation is on, read off the operand and
         // the roles decided in the sealed arm: this is what assigns the
         // glue's roles below, and what the record reports as `side`.
@@ -2585,7 +2586,10 @@ pub(crate) fn shell_open_at<T: crate::props::CertifiedPolicy + geom_core::Certif
             RimShell::Void => &sources,
             RimShell::Outer => &group,
         };
-        let wraps = wraps_its_period(&out, survivor_chart, band)?;
+        // Beside a strip the outlines run along each other, and a face that
+        // goes all the way round is left whole there or not at all.
+        let ends_square = group.iter().any(|&f| mouths.faces.contains_key(&f));
+        let wraps = !ends_square && wraps_its_period(&out, survivor_chart, band)?;
         let beside_open = group
             .iter()
             .flat_map(|&face| face_neighbours(body, face))

@@ -358,3 +358,77 @@ fn a_tapered_cup_opens_at_both_ends() {
         opens("the wide end", &body, &[foot], t, swept(&flat, 2.0 * PI));
     }
 }
+
+/// **A dome is opened, and the wall under it ends flat across**, however near
+/// the two are to running smoothly together: tangent, off by a ten-thousandth
+/// of a degree either way, and at a plain crease.
+#[test]
+fn a_tube_opens_at_its_dome_with_a_flat_ring() {
+    let tol = Tol::witness();
+    let (r, h, t) = (0.5_f64, 1.0, 0.05);
+    for degrees in [0.0_f64, 1e-4, -1e-4, 1.0, -1.0, 30.0] {
+        // The dome's centre is this far below the edge.
+        let low = r * degrees.to_radians().tan();
+        let radius = r.hypot(low);
+        let bulge = (r.atan2(low) / 4.0).tan();
+        let outline = [
+            (0.0, 0.0, 0.0),
+            (r, 0.0, 0.0),
+            (r, h, bulge),
+            (0.0, h - low + radius, 0.0),
+        ];
+        let body = finished(
+            "the domed tube",
+            sweep::test_support::revolved_about_y(
+                outline
+                    .iter()
+                    .map(|&(x, y, b)| (Point2::new(x, y), b))
+                    .collect(),
+                sweep::Revolution::Full,
+                tol,
+            ),
+            tol,
+        );
+        let dome: Vec<FaceKey> = body
+            .faces()
+            .map(|(face, _)| face)
+            .filter(|&f| matches!(body.face_surface(f), Ok(geom::Surface::Sphere { .. })))
+            .collect();
+        // The dome is gone whole, and the tube's bore runs up to the edge.
+        let depth = radius - low;
+        let over = PI * depth * depth * (radius - depth / 3.0);
+        let bore = PI * (r - t).powi(2) * (h - t);
+        let what = format!("{degrees}° off");
+        opens(&what, &body, &dome, t, over + bore);
+    }
+}
+
+/// **A box with one round edge, opened at the round.** Both walls beside it
+/// run smoothly into it, so each ends square to itself, and the corner between
+/// them is open.
+#[test]
+fn a_box_opens_at_its_round() {
+    let ([w, d, h], t) = ([6.0, 4.0, 3.0], 0.2);
+    let tol = Tol::witness();
+    let sharp = finished("the block", block::<f64>(w, d, h, tol), tol);
+    let quarter = 1.0 - PI / 4.0;
+    for r in [0.21, 0.4, 1.0] {
+        let body = rounded(&sharp, r, |a, b| a.x + b.x + a.y + b.y < 1e-9);
+        let round: Vec<FaceKey> = body
+            .faces()
+            .map(|(face, _)| face)
+            .filter(|&f| matches!(body.face_surface(f), Ok(geom::Surface::Cylinder { .. })))
+            .collect();
+        let [iw, id] = [w, d].map(|x| x - 2.0 * t);
+        // The hollow's own corner, and what lies between it and the round.
+        let round_in = iw * id - quarter * (r - t).powi(2);
+        let between = PI / 4.0 * (r * r - (r - t).powi(2));
+        opens(
+            &format!("round {r}"),
+            &body,
+            &round,
+            t,
+            (round_in + between) * (h - 2.0 * t),
+        );
+    }
+}

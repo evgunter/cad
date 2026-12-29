@@ -265,6 +265,22 @@ pub(super) fn read<T: Decide + crate::props::AtRestPolicy>(
     Ok(ends)
 }
 
+/// How far `p` is off `surface`, positive on the side its chart normal points
+/// to: `geom_brep::implicit_residual`, which on a round surface is `(ρ² −
+/// R²)/2R` for a point `ρ` from its centre, taken back to `ρ − R`.
+fn height<T: Decide>(surface: &geom::Surface<T>, p: Point3<T>) -> T {
+    let form = geom_brep::implicit_residual(surface, p);
+    let radius = match surface {
+        geom::Surface::Sphere { radius, .. } | geom::Surface::Cylinder { radius, .. } => {
+            radius.get()
+        }
+        geom::Surface::Torus { .. } | geom::Surface::Spindle { .. } => surface.revolved_radii().1,
+        _ => return form,
+    };
+    let twice = form + form;
+    twice / (T::one() + (T::one() + twice / radius).max(T::zero()).sqrt())
+}
+
 /// The steps between the places where a wall's lean is read along an edge that
 /// neither face turns with.
 const STATIONS: u32 = 32;
@@ -288,7 +304,7 @@ fn lowest_foot<T: Decide + crate::props::AtRestPolicy>(
         let out = implicit_outward_normal(surface(face), ours, at).vec();
         let normal = implicit_outward_normal(surface(wall), theirs, at).vec();
         let foot = at - normal * site.thickness;
-        let above = geom_brep::implicit_residual(surface(face), foot);
+        let above = height(surface(face), foot);
         (
             normal,
             normal.dot(out) * site.thickness,
@@ -604,18 +620,26 @@ struct Worn<T: Real> {
 pub(super) fn cut<T: Decide + crate::props::AtRestPolicy>(
     hollow: &mut Body<T>,
     ends: &Ends<T>,
+    solid_charts: &[(SolidKey, ChartGroups)],
     site: &Site<'_, T>,
 ) -> Result<Mouths<T>, ShellError<T>> {
     let mut made = Mouths::none();
     // ---- Read. Nothing is written before every corner is read. ----
     let mut rings: Vec<Ring<T>> = Vec::new();
     let mut reaches: Vec<Reach<T>> = Vec::new();
-    let faces: Vec<FaceKey> = (site.opened.iter().copied())
-        .filter(|face| ends.depth.contains_key(face))
+    let groups: Vec<Vec<FaceKey>> = solid_charts
+        .iter()
+        .flat_map(|(_, charts)| charts.iter())
+        .map(|(_, group)| {
+            let group = group.iter().copied();
+            group.filter(|f| ends.depth.contains_key(f)).collect()
+        })
+        .filter(|group: &Vec<FaceKey>| !group.is_empty())
         .collect();
-    if faces.is_empty() {
+    if groups.is_empty() {
         return Ok(made);
     }
+    let faces = whole_mouths(hollow, &groups, site)?;
     for &face in &faces {
         for r#loop in loops_of(hollow, face) {
             let sides = cycle_of(hollow, r#loop)
@@ -724,9 +748,49 @@ pub(super) fn cut<T: Decide + crate::props::AtRestPolicy>(
             }
         }
     }
+    // Every opened face of a mouth names it.
+    for group in &groups {
+        let Some(&mouth) = group.iter().find_map(|face| mouth_of.get(face)) else {
+            unreachable!("each group has its mouth cut")
+        };
+        for &face in group {
+            mouth_of.entry(face).or_insert(mouth);
+        }
+    }
     made.faces = mouth_of;
     finish(hollow, &faces, &made, (worn, laid), site)?;
     Ok(made)
+}
+
+/// The hollow's faces at the opened ones, one face where opened faces of one
+/// surface share an edge: no wall stands there, and the mouth runs across it.
+/// Each is kept under the first of its opened faces.
+fn whole_mouths<T: Decide>(
+    hollow: &mut Body<T>,
+    groups: &[Vec<FaceKey>],
+    site: &Site<'_, T>,
+) -> Result<Vec<FaceKey>, ShellError<T>> {
+    let mut faces = Vec::new();
+    for group in groups {
+        if interior_edges(hollow, group).is_empty() {
+            faces.extend(group);
+            continue;
+        }
+        let whole = canonicalize_chart(
+            hollow,
+            group,
+            false,
+            site.band,
+            &mut ShellRetired::default(),
+        );
+        faces.push(whole.map_err(|error| match error {
+            ShellError::OpenFaceRimNotExpressible { .. } => {
+                barred(group[0], group[0], SquareEndBar::BesideOpen)
+            }
+            error => error,
+        })?);
+    }
+    Ok(faces)
 }
 
 /// A slot for a surface that the finish states, on `face`'s side.
@@ -859,6 +923,9 @@ fn corner<T: Decide + crate::props::AtRestPolicy>(
                 let near = if ahead(hollow, spoke) { span.0 } else { span.1 };
                 let t = root(opened, (carrier, near), (carrier, span), site)?;
                 foot = t.map(|t| carrier.eval(t));
+            }
+            if foot.is_none() && kept.is_empty() && before.wall == after.wall {
+                foot = (before.line.as_ref()).map(|line| line.eval(before.near(true)));
             }
             for (of, other, leaves) in [(before, after, true), (after, before, false)] {
                 if foot.is_none() {
@@ -1288,6 +1355,9 @@ fn strips<T: Decide + crate::props::AtRestPolicy>(
             wall: side.wall,
             edge: side.edge,
         });
+        if round && matches!(strip.end.surface, Surface::Plane { .. }) {
+            ring_of(hollow, ring.face, side, strip, (made, laid), site)?;
+        }
         // A strip that runs on past its own edge leaves the opened face's
         // outline at the corner.
         let mut shared = Laid {
@@ -1349,6 +1419,40 @@ fn strips<T: Decide + crate::props::AtRestPolicy>(
         laid.push(shared);
     }
     Ok(mouth)
+}
+
+/// The flat ring that a strip is where its edge goes all the way round, without
+/// the edge across it that it was cut along: a plane needs none. The lesser of
+/// its two circles is its hole.
+fn ring_of<T: Decide>(
+    hollow: &mut Body<T>,
+    opened: FaceKey,
+    side: &Side<T>,
+    strip: &Strip<T>,
+    (made, laid): (&mut Mouths<T>, &mut Vec<Laid<T>>),
+    site: &Site<'_, T>,
+) -> Result<(), ShellError<T>> {
+    let Some((across, _)) = made.struts.pop() else {
+        unreachable!("a strip that goes all the way round was cut along an edge across it")
+    };
+    laid.retain(|laid| laid.edge != across);
+    let radius = |curve: &Curve3<T>| curve.as_circle().map(geom::Circle::radius);
+    let (Some(foot), Some(edge)) = (radius(&strip.foot), radius(side.outer.curve())) else {
+        unreachable!("an edge that goes all the way round with its surface is a circle")
+    };
+    let closes_in = site.sign(ShellRead::FootRound, edge - foot)? == Sign::Positive;
+    let data = proven(&hollow.edges, across, EntityId::Edge);
+    let (mut hole, mut rest) = (data.he_plus, data.he_minus);
+    let mut at = next_of(hollow, hole);
+    let mut foot_after = false;
+    while at != rest {
+        foot_after |= edge_of(hollow, at) == side.edge;
+        at = next_of(hollow, at);
+    }
+    if foot_after != closes_in {
+        core::mem::swap(&mut hole, &mut rest);
+    }
+    hollow.kemr(hole, rest).map(drop).map_err(rim(opened))
 }
 
 /// Whether two neighbouring strips are on one surface: their walls are on
