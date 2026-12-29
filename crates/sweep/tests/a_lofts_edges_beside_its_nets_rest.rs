@@ -321,6 +321,7 @@ fn a_lofts_halves_join_again_beside_its_nets() {
             100.0,
         ),
     ];
+    let mut refused = Vec::new();
     for (row, (shapes, zs, degree, pose, scale)) in rows.iter().enumerate() {
         let sections: Vec<Section> = shapes.iter().map(|s| section(s, *scale)).collect();
         let places = stacked(pose, zs, *scale);
@@ -336,8 +337,13 @@ fn a_lofts_halves_join_again_beside_its_nets() {
         let (SplitPart::Body(above), SplitPart::Body(below)) = (halves.above, halves.below) else {
             panic!("row {row}: two halves");
         };
-        let joined =
-            topo::union(&above, &below, tol()).unwrap_or_else(|e| panic!("row {row}, joined: {e}"));
+        let joined = match topo::union(&above, &below, tol()) {
+            Ok(joined) => joined,
+            Err(e) => {
+                refused.push(format!("row {row}: {e}"));
+                continue;
+            }
+        };
         let joined = &joined.body().expect("a body").body;
         assert_eq!(
             topo::validate_geometric(joined, tol()),
@@ -351,4 +357,5 @@ fn a_lofts_halves_join_again_beside_its_nets() {
             "row {row}: {v} of {want}"
         );
     }
+    assert!(refused.is_empty(), "{refused:#?}");
 }
