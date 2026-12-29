@@ -12183,6 +12183,7 @@ mod extent_rows {
     use core::f64::consts::{PI, TAU};
     use geom_brep::{Channel, Pcurve};
     use geom_core::Point3;
+    use geom_core::spline::restrictions;
     use geom_core::test_support::RawEnds as _;
     use geom_core::{Interval, Real};
 
@@ -13380,6 +13381,70 @@ mod extent_rows {
                 },
                 "a last leg of {leg:e}: the piece reaches {far:e}"
             );
+        }
+    }
+
+    /// [`super::past_line`]'s rest by its own words: the box of all the row but
+    /// its last `d`, for the first `d` of the halvings, the shortest first, at
+    /// which it is clear of the seam.
+    fn rest_by_every_box(row: &Pcurve<Interval>, high: bool) -> Option<Interval> {
+        let over = |a: f64, b: f64| {
+            let w = row.chart_box(Interval::from_f64(a), Interval::from_f64(b));
+            Interval::from_bounds(w.u_min.lo(), w.u_max.hi())
+        };
+        let end = if high { 1.0 } else { 0.0 };
+        let ends_below = over(end, end).hi() < 0.0;
+        (1..=super::HALVINGS).rev().find_map(|n| {
+            let d = 0.5_f64.powi(n);
+            let rest = if high {
+                over(0.0, 1.0 - d)
+            } else {
+                over(d, 1.0)
+            };
+            let clear = if ends_below {
+                rest.lo() > 0.0
+            } else {
+                rest.hi() < 0.0
+            };
+            clear.then_some(rest)
+        })
+    }
+
+    /// **A cut still past the line is told by its point, and the row's rest is
+    /// the one every box would give, to the bit** ([`super::past_line`]): on a
+    /// row of 32 pieces that ends 1e-15 to a tenth of a radian past the seam, on
+    /// either side of it, at either end of its span. The row's box restricts
+    /// every piece, 32 times at each of up to 52 halvings; the point restricts
+    /// one. Red if a cut is passed over that a box would have cleared, or if
+    /// every box is read.
+    #[test]
+    fn a_cut_still_past_the_line_is_passed_over_by_its_point_alone() {
+        let inner: Vec<f64> = (1..32).map(|k| f64::from(k) / 32.0).collect();
+        for over in [1e-15, 3e-12, 1e-6, 0.1] {
+            for side in [1.0, -1.0] {
+                for high in [true, false] {
+                    let count = inner.len() + 4;
+                    let at = |k: usize| f64::from(u32::try_from(k).expect("few points"));
+                    let mut points: Vec<[f64; 2]> = (0..count)
+                        .map(|k| [side * (0.3 - (0.3 + over) * at(k) / at(count - 1)), 0.5])
+                        .collect();
+                    if !high {
+                        points.reverse();
+                    }
+                    let posed = overrun(3, &inner, &points, 1.0);
+                    let (taken, past) = restrictions::taken_by(|| {
+                        read_past(&posed, high, on_seam(1.0, 0.5)).expect("read")
+                    });
+                    let ends = |x: Interval| [x.lo().to_bits(), x.hi().to_bits()];
+                    assert_eq!(
+                        Some(ends(past.rest)),
+                        rest_by_every_box(&posed.0, high).map(ends),
+                        "{over:e} past, side {side}, high {high}"
+                    );
+                    let (every, _) = restrictions::taken_by(|| rest_by_every_box(&posed.0, high));
+                    eprintln!("ZZ {over:e} {side} {high} {taken} {every}");
+                }
+            }
         }
     }
 
