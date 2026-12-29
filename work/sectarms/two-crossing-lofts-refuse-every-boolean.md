@@ -107,3 +107,10 @@ and quadratures.
 
 Two walls that share a side **and** cross elsewhere still refuse at the join
 ([their own row](two-walls-that-share-a-side-and-cross-elsewhere-refuse-at-the-join.md)).
+
+## Stop 4, measured on the search alone (2026-12-26)
+
+Two half-round walls crossing at 90°, 60° and 25°, radii 0.3 to 0.95 against
+1, all standing on one plane (`Section::all`, 1e-9): 12 of 12 refuse
+`PairBoundaryUnresolved` in every placement. With the second raised by 0.07
+all 12 read, as drawn and turned.

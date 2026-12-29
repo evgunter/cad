@@ -4486,7 +4486,6 @@ mod parted_on_the_cut {
     use geom_core::{Point3, Tol, Vec3};
 
     use super::{RawPart, Sides};
-    use crate::body::Body;
 
     /// **A record the cut parts is consumed only where each cell reaches
     /// the cut** (`crates/topo/README.md`, the carry). Two bricks united
@@ -4499,25 +4498,7 @@ mod parted_on_the_cut {
     #[test]
     fn a_parted_record_is_consumed_only_on_the_cut() {
         let tol = Tol::witness();
-        let brick = |x, y| {
-            crate::test_support::finished(
-                "a brick",
-                crate::test_support_fixtures::brick::<f64>(x, y, (0.0, 1.0), tol),
-                tol,
-            )
-        };
-        let crate::BooleanResult::Body(pinch) = crate::union(
-            &brick((0.0, 1.0), (0.0, 1.0)),
-            &brick((1.0, 2.0), (1.0, 2.0)),
-            tol,
-        )
-        .unwrap() else {
-            panic!("the pinch is empty");
-        };
-        let records = crate::FinishedBody::records(&pinch.body).clone();
-        assert!(!records.is_empty(), "the pinch holds its record");
-        let mut operand = Body::clone(&pinch.body);
-        operand.merge_all_solids().unwrap();
+        let (operand, records) = crate::engine_pair_fixtures::pinched_bricks(tol);
         let plane = crate::test_support::split_plane(
             Point3::new(1.0, 1.0, 0.0),
             Vec3::new(1.0, 0.0, 0.0),

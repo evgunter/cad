@@ -95,6 +95,8 @@ mod a_printed_rim_is_read_on_its_own_stretch;
 mod a_promoted_kind_is_the_same_whichever_way_the_net_runs;
 #[path = "a_promotion_no_edge_carries_is_not_reported.rs"]
 mod a_promotion_no_edge_carries_is_not_reported;
+#[path = "a_read_back_body_whose_seam_slides_shells.rs"]
+mod a_read_back_body_whose_seam_slides_shells;
 #[path = "a_relation_the_file_band_reads_zero_is_snapped.rs"]
 mod a_relation_the_file_band_reads_zero_is_snapped;
 #[path = "a_retimed_straight_rim_imports_on_its_wall.rs"]
@@ -123,6 +125,8 @@ mod a_seamless_frustum_wall_stands_at_the_origin;
 mod a_section_edge_printed_against_its_build_is_carried_on_it_run_back;
 #[path = "a_smooth_join_imports_by_the_must_carry_rule.rs"]
 mod a_smooth_join_imports_by_the_must_carry_rule;
+#[path = "a_smooth_joint_read_back_shells.rs"]
+mod a_smooth_joint_read_back_shells;
 #[path = "a_spline_walls_pole_is_read_where_its_half_bands_meet.rs"]
 mod a_spline_walls_pole_is_read_where_its_half_bands_meet;
 #[path = "a_split_edge_on_a_spline_wall_is_one_edge.rs"]
