@@ -35,3 +35,12 @@ A piece's ball by the speed over the piece
 (`geom::carrier_speed::speed_sup_between`), with the four shapes as rows.
 `work/tesslane/a-long-hyperbolas-one-span-is-meshed-in-proportion-to-its-weight.md`
 is the same bound read by the mesher.
+
+## 2026-12-25: a hyperbola's arc is cut to even spans
+
+PR 10418 mints the hyperbola on simple inner knots, whose spans each cover a
+ratio of 4 at most, so its speed is far more even and every shape of the
+table builds, 542:1 with them. They are rows in
+`sweep`'s `a_frustum_much_wider_at_its_base_hollows`. The ball is still sized
+by the whole arc's speed, so an unevenly run arc of another kind still pays;
+I have no body that does.

@@ -69,8 +69,11 @@ it.
   that confirms each name's claim on the finished body.
 - **NS3, locality.** A name reads only the closures of the entity and
   its parents, and a qualifier only the entity's own relation to its
-  siblings: never how many there are, nor which came first. *Check:* a
-  feature added elsewhere renames nothing that survives.
+  siblings: never how many there are, nor which came first. Whether it has
+  what its name cites to itself is such a relation (N2). *Check:* a
+  feature added elsewhere renames nothing that survives, except a piece
+  that comes to share a wall, an edge or a line with another, or ceases
+  to.
 - **NS4, totality and identity.** Every live entity has exactly one name
   and distinct entities have distinct names. Two that nothing covariant
   tells apart are a tie. A naming refusal on a legal body is a defect.
@@ -107,12 +110,20 @@ tells apart only what that variable holds.
     merged into something larger, or gone, the name does not resolve, and
     says so. The current means, for an edge: a piece states its ends (N2),
     and the table keeps what is left of an edge that was shortened (N4).
-    *Not yet* for two shapes, which carry over in silence to one part: a
-    piece of a face that an earlier cut divides, where its parts meet
-    different walls of the cut that told it
-    (`work/borders/a-piece-of-a-face-that-is-divided-upstream-keeps-its-name-on-one-part.md`),
-    and a seam that a cut divides, where two cuts made part of its wall
+
+    *Not yet:* a divided face or edge can leave its name on one piece, in
+    silence (`work/borders/a-divided-face-or-edge-leaves-its-name-on-one-piece.md`),
+    as a piece of a face that an earlier cut divides
+    (`work/borders/a-piece-of-a-face-that-is-divided-upstream-keeps-its-name-on-one-part.md`)
+    and a seam that a cut divides do
     (`work/borders/a-seam-along-a-merged-wall-that-is-divided-keeps-its-name-on-one-piece.md`).
+    N2's rule on what a name cites bare is the cure, and is not built. It
+    does not hear a tool that is moved so that the parts share nothing that
+    the name cites
+    (`work/borders/a-moved-tool-can-divide-a-face-with-no-wall-left-in-common.md`).
+    *Not yet* for a face that a split leaves whole and whose edge lies in
+    its plane: in one facing it is named as a piece of itself
+    (`work/refs/a-split-calls-a-whole-face-a-piece-in-one-facing.md`).
   - **It never asks whether operations commute.** Each states what it did
     to its own inputs, in the recipe's order. So a reorder that changes
     the body changes what the names that it reaches denote only through
@@ -326,14 +337,37 @@ author wrote one thing, the loop, and the body says what is in it.
   tie.
 - **A loft's sub-arc pieces** add `SubArc(q)` and `SubArcJoint(q)` to
   the whole's name, and an edit that changes a sub-arc count renumbers
-  them. *Not yet:* a one-segment pattern does not match a piece
-  (`work/refs/an-exact-length-selector-misses-a-loft-walls-sub-arc-pieces.md`).
+  them.
+- **A pattern that names a loft entity's whole matches its pieces.** A
+  piece is a part of the same thing, so a pattern may leave out which piece
+  a name is, at any depth of the name and whatever follows the piece: a
+  pattern of a wall matches its pieces, and one of a wall's fragments the
+  fragments of its pieces.
+  - `SubArc` and `Between` say a piece today (`RoleSeg::is_piece`). A joint,
+    a strut's end and a turn are other things, so a pattern of the whole
+    matches none of them.
+  - Any choice of what is left out will do. So a pattern of the sub-arc
+    pieces finds them between two struts as well.
+  - A pattern cannot ask for the walls that nothing divides.
+  - *Not yet:* the pieces of an edge that ends where it turns are not
+    matched, since `Fragment` is also what tells a divided thing from a
+    whole one
+    (`work/refs/a-pattern-of-a-loft-edge-misses-its-pieces-where-it-turns.md`).
 - **Path sweep legs.** Extrude's names, each composed with the leg it is
   on (`Leg(k)`, `LegJoint(k)`). Legs count as the sweep reads the path,
   a sharp corner being a leg of its own, so filleting a corner renumbers
   nothing. Adding or removing a leg renumbers those after it. Legs built
   as one, and a plane wall running on across a joint, take the first
   leg's name.
+- **Screw sweeps.** Extrude's names. A segment of the section draws one
+  wall however many turns there are, so no name holds a turn, and every
+  name survives an edit of the climb, the hand, the turns or the axis.
+  The end cap is the one that the axis leaves through, whichever the
+  hand. A loop of one segment is built as two walls, which add
+  `SubArc(q)` and `SubArcJoint(1)` to the whole's name whatever the
+  numbers. What no name tells apart is one turn from another, or a place
+  along a wall. An outline's last end is its first corner one turn on,
+  and the edge there is named by the first corner.
 
 **N1, the revolve poles.** `Pole(v)` is the one body vertex that a
 profile vertex on the axis revolves to. A partial revolve keeps the axis
@@ -349,12 +383,34 @@ When one source yields several pieces, `Fragment(Qualifier)` follows the
 name of the source. What tells pieces apart depends on what was cut, and
 equal qualifiers tie (N4). Nothing breaks a tie by an order.
 
+**What a name cites bare, its entity has alone: no other entity of its
+kind in the body holds or lies along any part of it. Where another does,
+each name says which stretch is its own.** So when an edit divides a thing
+and its parts still share something that its name cites, none of them has
+that name, and a selection of it says so (N1). Whether a thing is shared is
+read off the finished body, and never off the other names, since one name
+can cite a part of what another cites whole. Today a stretch is said by the
+names of its two end vertices.
+
+- It holds for a wall in `Borders`, an edge in `Keeps`, a seam, and a set
+  of flush edges. Two walls are the same wall where they hold a member face
+  in common: `Merged` of two tools' walls, and the wall of one of the two.
+- Two edges lie along one line where each face beside the one is the same
+  wall as a face beside the other, however either edge is named.
+- A thing that is only trimmed keeps its name while it has what the name
+  cites to itself. Where it shares that, moving an end of its stretch
+  renames it, as it does a piece of an edge.
+
+*Not yet:* today a wall, an edge or a set is cited alike whether it is shared
+or not, and a seam states its ends only beside another of the same name
+(`work/borders/a-divided-face-or-edge-leaves-its-name-on-one-piece.md`).
+
 **Faces.**
 
 | Pieces of | Qualifier |
 |---|---|
-| a face, at a boolean | `Borders`: the walls that divide it here, each cited by its parent |
-| a face, within one half of a split | `Keeps`: which of the parent's boundary edges each holds a stretch of |
+| a face, at a boolean | `Borders`: the walls that divide it here, each cited by its parent, and with the piece's stretches where another piece shares it |
+| a face, within one half of a split | `Keeps`: which of the parent's boundary edges each holds a stretch of, and which stretches where another piece holds one too |
 | the tool plane, or a merged face that holds it, in one half (a split's section faces) | none if there is one; otherwise `Borders`, since a plane has no edges to keep |
 
 A wall is cited only where it divides. An *obstacle* is a connected part
@@ -387,7 +443,11 @@ lines.
 
 - **An operand's vertex keeps its name**, wherever the other operand
   meets it, and where several members have a vertex there it is the
-  `Merged` of them.
+  `Merged` of them. So it is where one operand holds several vertices at a
+  point and the result one: two parts of a tool that touch at a corner. The
+  set is a corner of its own, whatever else the result holds of either. Where
+  a corner of the other operand is there too, the vertex is named for one
+  operand's alone.
 - **Where one face meets one line, it is a `Crossing`** with its
   *sense*: where the crossed edge lies, on each side, against the closed
   body the face belongs to (`Enters`, `Leaves`, `Outside`, `Inside`). A
@@ -402,8 +462,9 @@ lines.
   them, each with its sense. Edges flush on one line are one line, their
   `Merged` set. At a union, a seam through the vertex is a line where
   its faces bound none of those edges. So is a seam along which a cut
-  united its tool's parts (`[topo.cut-material]`). A face that bounds no
-  line there is not cited.
+  united its tool's parts (`[topo.cut-material]`). A seam between two faces of
+  one operand that runs along edges of that operand is those edges' line. A
+  face that bounds no line there is not cited.
 - **A direction is read, never chosen.** One edge is read as its body
   stores it. A line of several things may hold them running opposite
   ways, so its transversal crossing says which of them run inward
@@ -412,7 +473,9 @@ lines.
   a side being inside when any judgement says so. A side that none
   classed refuses. A seam's is read off which of its pieces survives.
 - **An operand's corner that the result holds as several vertices** is a
-  fragment of it: `Borders` at a boolean, `Keeps` at a split.
+  fragment of it: `Borders` at a boolean, `Keeps` at a split. A line that a
+  face was parted along divides the corners that it ends at, whichever face
+  it runs in.
 
 **Flush edges at a union.** An edge is named for the member edges it
 lies on, read off the finished body, so it is the same in every member
@@ -431,19 +494,32 @@ order:
   (`work/splice/a-unions-flush-reading-cannot-follow-a-nurbs-carrier.md`).
 
 A member edge that such a set lists keeps its own name, qualified by its
-ends, for any stretch outside the set: they are different cells.
+ends, for any stretch outside the set: they are different cells. The set
+then states its ends too, since the two share that edge.
+
+**An edge between two distinct faces of one operand, along no edge that they
+share, is named from its two faces, as a seam is**, whatever the operation.
+At a union the other operand filled the gap between the two and was
+consumed. A lump whose parts touch along a line holds two edges there and
+shares neither, so where it is cut from a slab, the walls left on either side
+of the line meet in such an edge. Nothing in the names asks why an edge lies
+past the end of the one that its faces share: that the body is right is the
+kernel's to say. *Not yet:* an edge that a cut joined from an
+edge of its tool and a seam between the tool's parts refuses
+(`work/borders/a-cut-names-an-edge-its-tools-parts-join-in-some-orders-only.md`).
 
 **An edge made by a closing join** is read the same way in every other
 operation. A subtract reads it along the carrier, and off the join's
 record on a spline, which places no point. A split, a shell and a blend
 read it off that record (`join_names.rs`), each saying only
 which input edge a covered edge is the image of. A whole edge keeps its
-name, a part is a piece, and several are their `Merged` set. A split's
-joined chords stay a chord of the face they cross, and a chord joined to
-whole operand edges across a merged face is named from its two faces, as
-a seam is. Joined to a piece of one it refuses, as does any blend's join
-that takes an end arc, a mitre or a slit, which are the image of no
-edge.
+name, a part is a piece, and several are their `Merged` set. An edge
+that a split leaves in its plane is an operand edge's, for any stretch,
+only where both its faces descend from that edge's two faces. Otherwise the
+cut drew that stretch, and `Keeps` does not count it. Drawn for all its
+length, the edge is a chord of the face it crosses. Drawn for part, it is
+named from its two faces, as a seam is. A blend's join that takes an end
+arc, a mitre or a slit refuses, since they are the image of no edge.
 
 **A boolean's face is named for the operand faces whose area it holds**,
 read off the finished body. A member face lying under another's coplanar
@@ -516,11 +592,10 @@ one.
 - **A seam's side is the parent as this operation's own table names
   it**, a merged face's whole set, and never a retired constituent. So a
   seam along a merged face is named the same wherever the cut crosses
-  it. Which operand a side came from is in the side's own name.
-  *Not yet:* where the merged face is divided, one piece of the seam can keep
-  that side and another lie along a constituent alone. Each then has a name
-  of its own, and a selection of the whole seam resolves to the first in
-  silence, where N1 has it refuse
+  it. Which operand a side came from is in the side's own name. Where the
+  merged face is divided, the seam's pieces can lie along different
+  constituents. They share a line all the same, and state their ends (N2).
+  *Not yet:* one piece can keep the whole seam's name, in silence
   (`work/borders/a-seam-along-a-merged-wall-that-is-divided-keeps-its-name-on-one-piece.md`).
 - **Merges change only at a re-evaluation.** Nothing rebinds itself. A
   coincidence glues at the current values whether or not it was

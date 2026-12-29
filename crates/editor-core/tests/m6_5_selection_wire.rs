@@ -28,7 +28,7 @@ fn the_selection_reaches_the_wire_canonical() {
     let (doc, profile) = fixture::insert(
         doc,
         Node::Profile(editor_core::ProfileProgram {
-            loops: vec![square],
+            loops: vec![square.into()],
             ids: Vec::new(),
             on: None,
         }),

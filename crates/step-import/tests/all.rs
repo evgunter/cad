@@ -59,14 +59,34 @@ mod a_carrier_the_kernel_builds_is_reported_where_it_is_not_the_printed_one;
 mod a_certified_body_measures_only_itself;
 #[path = "a_closed_rim_promotes_whatever_its_spline_form.rs"]
 mod a_closed_rim_promotes_whatever_its_spline_form;
+#[path = "a_cone_split_along_an_open_conic_reads_back.rs"]
+mod a_cone_split_along_an_open_conic_reads_back;
 #[path = "a_conic_quarter_torus_measures_a_bracket_at_the_wall.rs"]
 mod a_conic_quarter_torus_measures_a_bracket_at_the_wall;
+#[path = "a_drilled_rod_read_back_shells.rs"]
+mod a_drilled_rod_read_back_shells;
+#[path = "a_far_plane_or_axis_is_held_in_the_box.rs"]
+mod a_far_plane_or_axis_is_held_in_the_box;
+#[path = "a_files_solids_are_the_operands_of_an_assemble.rs"]
+mod a_files_solids_are_the_operands_of_an_assemble;
+#[path = "a_folded_printed_edge_reads_back.rs"]
+mod a_folded_printed_edge_reads_back;
 #[path = "a_foreign_carrier_splits_at_each_c0_knot.rs"]
 mod a_foreign_carrier_splits_at_each_c0_knot;
+#[path = "a_joint_a_hair_off_tangent_round_trips.rs"]
+mod a_joint_a_hair_off_tangent_round_trips;
+#[path = "a_leaning_round_body_crosses_the_wire.rs"]
+mod a_leaning_round_body_crosses_the_wire;
 #[path = "a_line_beside_a_straight_spline_joins.rs"]
 mod a_line_beside_a_straight_spline_joins;
 #[path = "a_line_two_planes_meet_in_is_stored_in_the_box.rs"]
 mod a_line_two_planes_meet_in_is_stored_in_the_box;
+#[path = "a_lofts_cap_rim_is_its_walls_row.rs"]
+mod a_lofts_cap_rim_is_its_walls_row;
+#[path = "a_moved_spline_edge_that_crosses_itself_refuses.rs"]
+mod a_moved_spline_edge_that_crosses_itself_refuses;
+#[path = "a_pipe_is_cut_across_its_joint.rs"]
+mod a_pipe_is_cut_across_its_joint;
 #[path = "a_printed_curve_that_bulges_between_samples_is_measured.rs"]
 mod a_printed_curve_that_bulges_between_samples_is_measured;
 #[path = "a_printed_rim_is_read_on_its_own_stretch.rs"]
@@ -87,8 +107,14 @@ mod a_rim_on_uneven_weights_that_dips_is_never_sound;
 mod a_rim_that_comes_back_to_the_plate_is_never_sound;
 #[path = "a_ringed_curved_face_reads_back.rs"]
 mod a_ringed_curved_face_reads_back;
+#[path = "a_round_section_is_read_by_how_the_file_writes_it.rs"]
+mod a_round_section_is_read_by_how_the_file_writes_it;
+#[path = "a_rounded_rim_is_told_how_far_it_is_off.rs"]
+mod a_rounded_rim_is_told_how_far_it_is_off;
 #[path = "a_ruled_vase_comes_back.rs"]
 mod a_ruled_vase_comes_back;
+#[path = "a_screw_round_trips.rs"]
+mod a_screw_round_trips;
 #[path = "a_seamless_frustum_wall_stands_at_the_origin.rs"]
 mod a_seamless_frustum_wall_stands_at_the_origin;
 #[path = "a_section_edge_printed_against_its_build_is_carried_on_it_run_back.rs"]
@@ -99,34 +125,54 @@ mod a_smooth_join_imports_by_the_must_carry_rule;
 mod a_spline_walls_pole_is_read_where_its_half_bands_meet;
 #[path = "a_split_edge_on_a_spline_wall_is_one_edge.rs"]
 mod a_split_edge_on_a_spline_wall_is_one_edge;
-#[path = "a_step_placement_is_built_by_its_axes_and_a_move_beyond_rounding_reported.rs"]
-mod a_step_placement_is_built_by_its_axes_and_a_move_beyond_rounding_reported;
+#[path = "a_step_placement_is_built_by_its_axes.rs"]
+mod a_step_placement_is_built_by_its_axes;
 #[path = "a_straight_seam_on_a_retimed_column_imports.rs"]
 mod a_straight_seam_on_a_retimed_column_imports;
 #[path = "a_surface_curve_is_read_as_its_3d_curve.rs"]
 mod a_surface_curve_is_read_as_its_3d_curve;
 #[path = "a_swept_bar_round_trips.rs"]
 mod a_swept_bar_round_trips;
+#[path = "a_threads_flank_is_stated_in_patches.rs"]
+mod a_threads_flank_is_stated_in_patches;
+#[path = "a_turned_blend_beside_a_cone_or_another_blend_imports_as_built.rs"]
+mod a_turned_blend_beside_a_cone_or_another_blend_imports_as_built;
 #[path = "a_turned_seam_round_trips.rs"]
 mod a_turned_seam_round_trips;
 #[path = "a_vertex_its_description_fixes_is_built_where_its_surfaces_meet.rs"]
 mod a_vertex_its_description_fixes_is_built_where_its_surfaces_meet;
+#[path = "a_wall_is_stated_longer_than_its_face.rs"]
+mod a_wall_is_stated_longer_than_its_face;
+#[path = "a_wall_torn_by_its_weights_does_not_import.rs"]
+mod a_wall_torn_by_its_weights_does_not_import;
 #[path = "a_wide_hole_reaches_each_pole_however_its_edges_split.rs"]
 mod a_wide_hole_reaches_each_pole_however_its_edges_split;
 #[path = "an_edge_against_a_decimal_knot_column_is_carried_on_the_column_run_back.rs"]
 mod an_edge_against_a_decimal_knot_column_is_carried_on_the_column_run_back;
 #[path = "an_edge_is_read_on_its_description_whatever_recognition_says.rs"]
 mod an_edge_is_read_on_its_description_whatever_recognition_says;
+#[path = "an_elliptic_cylinder_crosses_the_wire.rs"]
+mod an_elliptic_cylinder_crosses_the_wire;
+#[path = "an_elliptic_wall_is_read_where_a_round_one_is.rs"]
+mod an_elliptic_wall_is_read_where_a_round_one_is;
+#[path = "an_imported_solid_resting_on_itself_is_parted.rs"]
+mod an_imported_solid_resting_on_itself_is_parted;
 #[path = "an_off_iso_line_on_a_spline_wall_imports_its_general_row.rs"]
 mod an_off_iso_line_on_a_spline_wall_imports_its_general_row;
+#[path = "an_offset_carries_an_imported_record.rs"]
+mod an_offset_carries_an_imported_record;
 #[path = "an_open_arc_trims_inside_what_its_spline_covers.rs"]
 mod an_open_arc_trims_inside_what_its_spline_covers;
+#[path = "bands_of_one_round_wall_come_back.rs"]
+mod bands_of_one_round_wall_come_back;
 #[path = "cert1_r1_import_probes.rs"]
 mod cert1_r1_import_probes;
 #[path = "cert_n2r2_consumer_probes.rs"]
 mod cert_n2r2_consumer_probes;
 #[path = "chart_singularity_vertex.rs"]
 mod chart_singularity_vertex;
+#[path = "conic_cut_cones_read_back.rs"]
+mod conic_cut_cones_read_back;
 #[path = "corpus_fold.rs"]
 mod corpus_fold;
 #[path = "curve_promotion_report.rs"]
@@ -137,6 +183,8 @@ mod cusp_round_trip;
 mod each_length_is_read_in_its_own_contexts_unit;
 #[path = "each_part_is_read_at_its_own_uncertainty.rs"]
 mod each_part_is_read_at_its_own_uncertainty;
+#[path = "every_cell_says_what_it_is_of_the_file.rs"]
+mod every_cell_says_what_it_is_of_the_file;
 #[path = "freecad.rs"]
 mod freecad;
 #[path = "halfcap_pole.rs"]
@@ -211,6 +259,8 @@ mod review_probes;
 mod review_probes_m7_3;
 #[path = "review_r1_tier_gate_probes.rs"]
 mod review_r1_tier_gate_probes;
+#[path = "rods_of_nearly_one_radius_read_back.rs"]
+mod rods_of_nearly_one_radius_read_back;
 #[path = "roundtrip.rs"]
 mod roundtrip;
 #[path = "rw2_probes.rs"]
@@ -236,6 +286,8 @@ mod two_records_of_one_round_surface_become_one;
 mod verbs_chamfer_roundtrip;
 #[path = "wall_column_structure.rs"]
 mod wall_column_structure;
+#[path = "what_is_not_read_is_refused_or_said.rs"]
+mod what_is_not_read_is_refused_or_said;
 #[path = "whole_torus_one_face.rs"]
 mod whole_torus_one_face;
 #[path = "wild.rs"]

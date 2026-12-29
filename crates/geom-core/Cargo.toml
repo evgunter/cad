@@ -11,7 +11,7 @@ workspace = true
 [features]
 # Test-only. Five things ride it: the `test_support` module (the
 # suites' one reading of a reporting margin's upper end, `rigid`,
-# their one admission of a fixture map at the decided rigidity door,
+# their one door from a fixture's twelve numbers to a rigid motion,
 # and `fixture`, the one door a test's number enters a scalar by,
 # which `scripts/gates/from-f64-allowlist.sh` holds to this module),
 # `PatchSpans::cell_coeffs` (one Bernstein coefficient, read by

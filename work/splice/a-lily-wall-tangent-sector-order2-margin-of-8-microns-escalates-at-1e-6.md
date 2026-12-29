@@ -56,3 +56,4 @@ INSTR row named above. Otherwise fix the site. Reproduce:
 `CAD_TOLERANCE_EPS=1e-6 cargo run --manifest-path demos/tour/Cargo.toml --features probe -- k-probe /tmp/k.csv`,
 then grep the CSV for the row name and `indeterminate`.
 
+- 2026-12-26 (DEMOS) — The reading here is `demo/lily_walls`'s, so it cannot be read again now: `demo/lily_walls` records nothing while it is pinned, so a zero there is not a fix. See `work/sect/the-recording-scalar-has-no-ssi-lane.md` ("What the pin hides from the k-lint rows").

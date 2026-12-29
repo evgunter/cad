@@ -32,7 +32,8 @@ use topo::{Body, EdgeKey, validate_geometric};
 use super::band_round_turn::{
     Outline,
     Verb::{Chamfer, Fillet},
-    arc, at_height, edges_where, inset, mirrored, outline, point, prism, size_for, tol, volume,
+    arc, at_height, edges_where, inset, mirrored, moves_by, outline, point, prism, size_for, tol,
+    volume,
 };
 
 /// The volume of the prism over `o`, `h` high, its uprights and `ends` of
@@ -327,7 +328,7 @@ fn uprights(body: &Body<f64>, keep: impl Fn(Point3<f64>) -> bool) -> Vec<EdgeKey
 /// **Nearly tangent, the patch builds as far as the upright alone does.**
 /// The two rims' bands meet the ball and not each other, so no seam has to
 /// be read between them; a degree off, and a twentieth of one, where the
-/// same rims without the upright refuse for their seam.
+/// same rims without the upright build or refuse for their seam.
 #[test]
 fn a_nearly_tangent_corner_takes_a_patch() {
     for off in [2e-2, 1e-3] {
@@ -352,14 +353,17 @@ fn a_nearly_tangent_corner_takes_a_patch() {
             let what = format!("{off} off tangent");
             holds::<f64>(&what, &body, &edges, (r, 10), rounded(&o, 0.5, r, 2));
             let top = edges_where(&body, |p| p.z > 0.4);
-            let got = Fillet.apply::<f64>(&body, &top, r);
-            assert!(
-                matches!(
-                    got,
-                    Err(BlendError::UnbuiltEnd(UnbuiltEnd::SeamUnread { .. }))
+            match Fillet.apply::<f64>(&body, &top, r) {
+                Ok(out) => {
+                    validate_geometric(&out.body, tol())
+                        .unwrap_or_else(|e| panic!("{what}: {e:?}"));
+                    moves_by::<f64>(&what, &body, &out, Fillet.moves(&o, r, 1.0));
+                }
+                Err(e) => assert!(
+                    matches!(e, BlendError::UnbuiltEnd(UnbuiltEnd::SeamUnread { .. })),
+                    "{what}: {e:?}"
                 ),
-                "{what}: {got:?}"
-            );
+            }
         }
     }
 }

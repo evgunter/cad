@@ -83,6 +83,14 @@ impl<T: SpanLocate> SpeedsBySpan<T> {
             .or_else(|| met.iter().map(|&(_, bound)| bound).reduce(T::min))?;
         Some(least.enclosure_hull(most))
     }
+
+    /// How many knot spans the run between `a` and `b` is not proved clear
+    /// of, which are the ones [`Self::over`] reads: none where the net
+    /// states no bound.
+    #[must_use]
+    pub fn met(&self, (a, b): (T, T)) -> usize {
+        spans_met(&self.0, |&(ends, _)| ends, (a.min(b), a.max(b))).len()
+    }
 }
 
 /// Whether every value of `x` is proved past every value of `y`: where
@@ -306,7 +314,7 @@ mod tests {
     /// net, each cut here.
     fn length_over_all_pieces<T: SpanLocate>(c: &NurbsCurve3<T>, lo: T, hi: T) -> T {
         let points: Vec<[T; 3]> = c.control().iter().map(|p| [p.x, p.y, p.z]).collect();
-        let weights = c.is_rational().then_some(c.weights());
+        let weights = c.is_rational().then_some(c.held_weights());
         let held = c.knot_values().values();
         spline::speed_pieces_by_span(c.knot_values(), &points, weights, SPEED_PIECE_SPLITS)
             .unwrap()

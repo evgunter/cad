@@ -784,7 +784,7 @@ fn a_unit_picked_over_components_that_differ_is_one_step() {
     let profile = common::session_insert(
         &mut session,
         SessionOp::AddProfile {
-            loops: vec![common::circle_at([0.02, 0.0], 0.005)],
+            loops: vec![common::circle_at([0.02, 0.0], 0.005).into()],
         },
     );
     let node = common::session_insert(

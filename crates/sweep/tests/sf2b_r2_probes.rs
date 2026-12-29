@@ -67,15 +67,16 @@ fn frustum_wall(r0: f64, r1: f64, h: f64) -> f64 {
 
 fn cone_faces(body: &Body<f64>) -> Vec<topo::FaceKey> {
     body.faces()
-        .filter(|(fk, _)| matches!(body.face_surface(*fk), Ok(Surface::Cone { .. })))
+        .filter(|(fk, _)| matches!(body.face_surface(*fk), Ok(Surface::Cone(_))))
         .map(|(k, _)| k)
         .collect()
 }
 
 fn describe_cones(what: &str, body: &Body<f64>) {
     for (k, f) in body.faces() {
-        if let Ok(Surface::Cone { frame, slope, .. }) = body.face_surface(k) {
-            let (apex, axis) = (frame.origin(), frame.axis());
+        if let Ok(Surface::Cone(cone)) = body.face_surface(k) {
+            let slope = cone.slope();
+            let (apex, axis) = (cone.apex(), cone.axis());
             // Which nappe: the sum of the face's own corner stations.
             println!(
                 "[r2] {what}: {k:?} sense={} apex={:?} axis={:?} alpha={slope:?}",

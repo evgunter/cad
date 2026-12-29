@@ -93,7 +93,7 @@ fn kept(chamfer: bool, size: f64) -> f64 {
 fn plate(name: &'static str) -> (ProfileDoc, RecipeNodeId) {
     let doc = ProfileDoc::empty_derived(name, Tol::witness());
     let outline = LoopProgram::Chain(vec![
-        ProgramStep::At([len(-1.0), len(0.0)]),
+        ProgramStep::Start([len(-1.0), len(0.0)]),
         ProgramStep::LineTo(ProgramTarget::Point([len(1.0), len(0.0)])),
         ProgramStep::ArcTo(ProgramArcData::Bulge {
             target: ProgramTarget::Start,
@@ -103,7 +103,7 @@ fn plate(name: &'static str) -> (ProfileDoc, RecipeNodeId) {
     let (doc, profile) = insert(
         doc,
         Node::Profile(ProfileProgram {
-            loops: vec![outline],
+            loops: vec![outline.into()],
             ids: Vec::new(),
             on: None,
         }),
