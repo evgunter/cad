@@ -2143,9 +2143,9 @@ fn solve_corner<T: Decide>(
 
     // ---- The profile solve: the first PAIR, in the order the vertex's
     // own fan is walked, that crosses where the corner is ([`meet`]). The
-    // conditioning arm is the corner's OWN edge chords — the solve amplifies each surface's ε by 1/|det|, and the
-    // question is whether that stays below a length at which this is
-    // still a corner. Levering by the offset instead would make the
+    // conditioning arm is the corner's OWN edge chords — the solve
+    // amplifies each surface's ε by 1/|det|, and the question is whether
+    // that stays below a length at which this is still a corner. Levering by the offset instead would make the
     // verdict a statement about the request wearing the words of a
     // statement about the geometry. A pair that runs together there carries
     // the old corner instead, the answer where no pair crosses

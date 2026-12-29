@@ -1,7 +1,8 @@
 //! **A turned body whose outline is of lines and arcs shells**, whether its
 //! pieces run smoothly into each other, whichever way the rounding of the
 //! joint falls, or meet at an angle: an arc into a line, level, upright or
-//! slanted, and an arc into an arc, bending with it or against it.
+//! slanted, and an arc into an arc, bending with it or against it. So
+//! does a prism with such a joint.
 //!
 //! At such a joint the two moved surfaces are tangent, and a corner solve
 //! that asks how steeply they cross reads the root of a rounding, some 1e-8
@@ -12,9 +13,11 @@
 //! angle is small, and the cavity's corner is the one crossing and not the
 //! other.
 //!
-//! Every body's volume is checked against Pappus on the outline moved in by
-//! the wall, which reads nothing of the kernel's: each corner is followed
-//! there in small steps, to the crossing nearest the last.
+//! Every body's volume is checked against the outline moved in by the wall,
+//! and so is each corner of its cavity: near a touch a corner on the wrong
+//! side of the tangent point leaves the volume the same to second order.
+//! Neither reads anything of the kernel's: a corner at an angle is followed
+//! in small steps, each to the crossing nearest the last.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
@@ -23,7 +26,7 @@ use geom_core::{Point2, Tol, Vec2, WorkAllowance};
 use profile::test_support::bulge_loop;
 use profile::{Profile, SketchPlane};
 use sweep::test_support::finished;
-use sweep::{Revolution, RevolveAxis};
+use sweep::{ExtrudeSide, Extrusion, Revolution, RevolveAxis};
 use topo::{AtRestBody, FaceKey, ReplaceFaceError, ShellError};
 
 const WALL: f64 = 0.05;
@@ -65,19 +68,36 @@ impl Piece {
         }
     }
 
-    /// The climb per unit of `s`.
-    fn climb(self, s: f64) -> f64 {
-        match self {
-            Self::Line(a, b) => b[1] - a[1],
-            Self::Arc { r, from, turn, .. } => r * turn * (from + s * turn).cos(),
-        }
-    }
-
     /// The heading at the part `s` of the way.
     fn heading(self, s: f64) -> f64 {
         match self {
             Self::Line(a, b) => (b[1] - a[1]).atan2(b[0] - a[0]),
             Self::Arc { from, turn, .. } => from + s * turn + FRAC_PI_2 * turn.signum(),
+        }
+    }
+
+    /// This piece run between the corners `a` and `b`, each on it.
+    fn between(self, a: P, b: P) -> Self {
+        match self {
+            Self::Line(..) => Self::Line(a, b),
+            Self::Arc { c, r, turn, .. } => {
+                let angle = |p: P| (p[1] - c[1]).atan2(p[0] - c[0]);
+                let off = angle(b) - angle(a) - turn;
+                Self::Arc {
+                    c,
+                    r,
+                    from: angle(a),
+                    turn: turn + off - TAU * (off / TAU).round(),
+                }
+            }
+        }
+    }
+
+    /// The climb per unit of `s`.
+    fn climb(self, s: f64) -> f64 {
+        match self {
+            Self::Line(a, b) => b[1] - a[1],
+            Self::Arc { r, from, turn, .. } => r * turn * (from + s * turn).cos(),
         }
     }
 
@@ -103,23 +123,6 @@ impl Piece {
                 let x = (d * d + r * r - q * q) / (2.0 * d);
                 let h = (e[1] - c[1]).atan2(e[0] - c[0]);
                 either_side(ahead(c, x, h), h + FRAC_PI_2, ((r - x) * (r + x)).sqrt())
-            }
-        }
-    }
-
-    /// This piece run between the corners `a` and `b`, each on it.
-    fn between(self, a: P, b: P) -> Self {
-        match self {
-            Self::Line(..) => Self::Line(a, b),
-            Self::Arc { c, r, turn, .. } => {
-                let angle = |p: P| (p[1] - c[1]).atan2(p[0] - c[0]);
-                let off = angle(b) - angle(a) - turn;
-                Self::Arc {
-                    c,
-                    r,
-                    from: angle(a),
-                    turn: turn + off - TAU * (off / TAU).round(),
-                }
             }
         }
     }
@@ -211,46 +214,75 @@ impl Outline {
         self
     }
 
-    /// The outline moved in by the wall, but for the piece `still`: each
-    /// joint at an angle where its pieces cross, and a smooth one left open
-    /// by as much as its pieces part. `None` where two pieces at an angle
-    /// no longer cross.
-    fn moved(&self, still: Option<usize>) -> Option<Self> {
-        const STEPS: u32 = 200;
+    /// Where the joint before the piece `i` moves to, the piece `still`
+    /// alone not moving. `None` where two pieces at an angle no longer
+    /// cross.
+    ///
+    /// At an angle, the crossing is followed in small steps. At a joint as
+    /// good as smooth, two arcs move along their normal, and a line and a
+    /// circle of radius `r` that meet at the angle `θ` keep the
+    /// gap `r (1 − cos θ)` between the radius and the centre's distance from
+    /// the line. The half chord that they cross at is the root of that times
+    /// their sum, and `θ` gives the gap without a difference taken.
+    fn moved_joint(&self, i: usize, still: Option<usize>) -> Option<P> {
         let by = |i: usize| if Some(i) == still { 0.0 } else { WALL };
-        let at = |i: usize, s: f64| self.pieces[i].moved(s * by(i));
-        let mut pieces: Vec<Piece> = (0..self.pieces.len()).map(|i| at(i, 1.0)).collect();
-        let last = pieces.len() - 1;
-        for i in 1..=last {
-            let (before, after) = (self.pieces[i - 1], self.pieces[i]);
-            if (after.heading(0.0) - before.heading(1.0)).sin().abs() < 1e-3 {
-                continue;
-            }
-            let mut corner = after.start();
-            for k in 1..=STEPS {
-                let s = f64::from(k) / f64::from(STEPS);
+        let (before, after) = (self.pieces[i - 1], self.pieces[i]);
+        let (h, k) = (before.heading(1.0), after.heading(0.0));
+        let old = after.start();
+        if (k - h).sin().abs() > 1e-3 {
+            const STEPS: u32 = 200;
+            let mut corner = old;
+            for step in 1..=STEPS {
+                let s = f64::from(step) / f64::from(STEPS);
                 let far = |p: &P| (p[0] - corner[0]).hypot(p[1] - corner[1]);
-                corner = (at(i - 1, s).crossings(at(i, s)).into_iter())
+                corner = (before.moved(s * by(i - 1)))
+                    .crossings(after.moved(s * by(i)))
+                    .into_iter()
                     .min_by(|p, q| far(p).total_cmp(&far(q)))
                     .filter(|p| p[0].is_finite() && p[1].is_finite())?;
             }
-            pieces[i - 1] = pieces[i - 1].between(pieces[i - 1].start(), corner);
-            pieces[i] = pieces[i].between(corner, pieces[i].end());
+            return Some(corner);
         }
+        assert!(by(i - 1) == by(i), "a smooth joint moves alike");
+        let (line, c, r, turn) = match (before, after) {
+            (Piece::Line(..), Piece::Arc { c, r, turn, .. }) => (h, c, r, turn),
+            (Piece::Arc { c, r, turn, .. }, Piece::Line(..)) => (k, c, r, turn),
+            _ => return Some(ahead(old, by(i), k + FRAC_PI_2)),
+        };
+        let (side, t) = (turn.signum(), by(i));
+        // The centre's distance from the line, and the radius, both moved.
+        let stand = r * (k - h).cos() - side * t;
+        let gap = 2.0 * r * ((k - h) / 2.0).sin().powi(2);
+        let half = (gap * (r - side * t + stand)).sqrt();
+        let along = (old[0] - c[0]) * line.cos() + (old[1] - c[1]) * line.sin();
+        let foot = ahead(c, -side * stand, line + FRAC_PI_2);
+        Some(ahead(foot, half * along.signum(), line))
+    }
+
+    /// The outline moved in by the wall, but for the piece `still`. `None`
+    /// where two of its pieces part.
+    fn moved(&self, still: Option<usize>) -> Option<Self> {
+        let last = self.pieces.len() - 1;
+        let moved = |i: usize| self.pieces[i].moved(if Some(i) == still { 0.0 } else { WALL });
+        let corners = [Some(moved(0).start())]
+            .into_iter()
+            .chain((1..=last).map(|i| self.moved_joint(i, still)))
+            .chain([Some(moved(last).end())])
+            .collect::<Option<Vec<P>>>()?;
         Some(Self {
-            pieces,
+            pieces: (0..=last)
+                .map(|i| moved(i).between(corners[i], corners[i + 1]))
+                .collect(),
             ..self.clone()
         })
     }
 
     /// `∮ f(ρ) dh`, by Simpson's rule on each piece: the volume turned,
     /// where `f(ρ)` is the area of the part of the disc of radius `ρ` that
-    /// the body holds. A joint that the move opened is closed by its chord.
+    /// the body holds.
     fn volume(&self, f: impl Fn(f64) -> f64) -> f64 {
         const STEPS: u32 = 1000;
-        let chords =
-            (self.pieces.windows(2)).map(|pair| Piece::Line(pair[0].end(), pair[1].start()));
-        (self.pieces.iter().copied().chain(chords))
+        (self.pieces.iter())
             .map(|piece| {
                 let term = |i: u32| {
                     let s = f64::from(i) / f64::from(STEPS);
@@ -266,8 +298,8 @@ impl Outline {
             .sum()
     }
 
-    /// The solid, turned right round or through `turn`.
-    fn turned(&self, turn: Option<f64>, tol: Tol) -> AtRestBody<f64> {
+    /// The outline as a profile, closed along the axis.
+    fn profile(&self, tol: Tol) -> profile::ValidatedProfile<f64> {
         let chain = (self.pieces.iter())
             .map(|piece| {
                 let [x, y] = piece.start();
@@ -279,9 +311,14 @@ impl Outline {
             })
             .chain([(Point2::new(0.0, self.pen()[1]), 0.0)])
             .collect();
-        let profile = Profile::new(SketchPlane::xy(), vec![bulge_loop(chain)])
+        Profile::new(SketchPlane::xy(), vec![bulge_loop(chain)])
             .validate(tol)
-            .unwrap_or_else(|e| panic!("{self:?}: {e:?}"));
+            .unwrap_or_else(|e| panic!("{self:?}: {e:?}"))
+    }
+
+    /// The solid, turned right round or through `turn`.
+    fn turned(&self, turn: Option<f64>, tol: Tol) -> AtRestBody<f64> {
+        let profile = self.profile(tol);
         let axis = RevolveAxis {
             origin: Point2::new(0.0, 0.0),
             dir: Vec2::new(0.0, 1.0),
@@ -313,10 +350,36 @@ fn volume_of(body: &AtRestBody<f64>, tol: Tol) -> (f64, f64) {
     (read.volume, read.volume_pad)
 }
 
+/// The cavity of `shelled` has a corner at each corner of `moved`, to
+/// `within`, `of` giving a point's place in the outline's plane.
+fn has_corners(
+    shelled: &AtRestBody<f64>,
+    moved: &Outline,
+    of: impl Fn([f64; 3]) -> P,
+    within: f64,
+) {
+    let have: Vec<P> = (shelled.vertices())
+        .map(|(v, _)| {
+            let p = topo::readback::vertex_point(shelled, v).expect("a placed vertex");
+            of([p.x, p.y, p.z])
+        })
+        .collect();
+    for piece in &moved.pieces[1..] {
+        let want = piece.start();
+        let off = (have.iter())
+            .map(|p| (p[0] - want[0]).hypot(p[1] - want[1]))
+            .fold(f64::INFINITY, f64::min);
+        assert!(
+            off <= within,
+            "no corner within {within} of {want:?}, the nearest {off} away: {moved:?}"
+        );
+    }
+}
+
 /// `outline`, turned and shelled, sealed and opened at the floor and at the
 /// top where each meets its neighbour in a sharp corner, has the volume of
-/// Pappus to `within`.
-fn shells(outline: &Outline, turn: Option<f64>, within: f64) {
+/// Pappus to `within`, and its cavity's corners to `corner`.
+fn shells(outline: &Outline, turn: Option<f64>, within: f64, corner: f64) {
     let tol = Tol::witness();
     let body = outline.turned(turn, tol);
     let angle = turn.unwrap_or(TAU);
@@ -367,6 +430,7 @@ fn shells(outline: &Outline, turn: Option<f64>, within: f64) {
         };
         let shelled = shelled.unwrap_or_else(|e| panic!("{outline:?}, {still:?} opened: {e:?}"));
         let (got, pad) = volume_of(&shelled.body, tol);
+        has_corners(&shelled.body, &moved, |[x, y, z]| [x.hypot(z), y], corner);
         let want = outline.volume(left(0.0)) - moved.volume(left(sides));
         assert!(
             (got - want).abs() <= pad + within,
@@ -421,14 +485,14 @@ fn arc_into_arc(off: f64) -> Vec<Outline> {
 #[test]
 fn an_arc_that_runs_into_a_line_shells() {
     for outline in arc_into_line(0.0) {
-        shells(&outline, None, 1e-11);
+        shells(&outline, None, 1e-11, 1e-12);
     }
 }
 
 #[test]
 fn an_arc_that_runs_into_an_arc_shells() {
     for outline in arc_into_arc(0.0) {
-        shells(&outline, None, 1e-11);
+        shells(&outline, None, 1e-11, 1e-12);
     }
 }
 
@@ -440,7 +504,7 @@ fn a_smooth_rim_that_the_wall_all_but_uses_up_shells() {
         let r = WALL * (1.0 + rest);
         for lean in [70.0_f64, 90.0] {
             let rim = Outline::floor(1.4).arc(r, lean.to_radians());
-            shells(&rim.line(0.4).top(), None, 1e-11);
+            shells(&rim.line(0.4).top(), None, 1e-11, 1e-12);
         }
     }
 }
@@ -451,15 +515,16 @@ fn a_smooth_rim_that_the_wall_all_but_uses_up_shells() {
 fn a_wedge_of_a_smooth_outline_shells() {
     let some = |all: Vec<Outline>| all.into_iter().step_by(4);
     for outline in some(arc_into_line(0.0)).chain(some(arc_into_arc(0.0))) {
-        shells(&outline, Some(2.0), 1e-11);
+        shells(&outline, Some(2.0), 1e-11, 1e-12);
     }
 }
 
 /// **On both sides of the band.** A joint off smooth by less than `ε` is
 /// smooth, and its body is right to `ε` over its surface. One 300 `ε` off
-/// is a crease, and its cavity's corner is the crossing beside the tangent
-/// point, which the gap between a line and a circle no longer tells from a
-/// touch. A crease leaves an upright side leaning by its angle, a cone whose
+/// is a crease, though the gap between its line and its circle is still
+/// within the band of a touch. Its cavity's corner is their crossing on the
+/// old corner's side of the tangent point, some hundreds of `ε` from it, and
+/// `has_corners` tells it from that point and from the other crossing. A crease leaves an upright side leaning by its angle, a cone whose
 /// apex stands too far off for the revolve to build
 /// (`work/oneround/a-cone-is-stored-in-steps-form-with-its-apex-derived.md`),
 /// so the creases are on sides that lean.
@@ -469,11 +534,11 @@ fn a_joint_nearly_smooth_shells_on_both_sides_of_the_band() {
     let within = 1e-11 + 30.0 * eps;
     let smooth = [arc_into_line(0.3 * eps), arc_into_arc(0.3 * eps)].concat();
     for outline in smooth.iter().step_by(2) {
-        shells(outline, None, within);
+        shells(outline, None, within, 1e-12 + 2.0 * eps);
     }
     for lean in [70.0, 103.0] {
         for outline in against_a_side(300.0 * eps, lean) {
-            shells(&outline, None, within);
+            shells(&outline, None, within, 1e-12 + 0.01 * eps);
         }
     }
 }
@@ -509,7 +574,7 @@ fn pieces_that_meet_at_an_angle_shell() {
     for off in [0.2, -0.2, 0.05, -0.05] {
         let all = [arc_into_line(off), arc_into_arc(off)].concat();
         for outline in all.iter().step_by(3) {
-            shells(outline, None, 1e-11);
+            shells(outline, None, 1e-11, 1e-12);
         }
     }
     for off in [0.6, -0.5] {
@@ -519,7 +584,7 @@ fn pieces_that_meet_at_an_angle_shell() {
             .collect::<Vec<_>>();
         assert!(tall.len() > 3, "FIXTURE: {} outlines at {off}", tall.len());
         for outline in tall.iter().step_by(3) {
-            shells(outline, None, 1e-11);
+            shells(outline, None, 1e-11, 1e-12);
         }
     }
 }
@@ -529,7 +594,7 @@ fn pieces_that_meet_at_an_angle_shell() {
 #[test]
 fn a_lens_shells() {
     for (under, over) in [(0.5, 0.5), (1.2, 0.4), (0.9, 1.3), (1.3, -0.4), (1.0, -0.2)] {
-        shells(&lens([1.0, 0.0], under, over), None, 1e-11);
+        shells(&lens([1.0, 0.0], under, over), None, 1e-11, 1e-12);
     }
 }
 
@@ -537,7 +602,7 @@ fn a_lens_shells() {
 #[test]
 fn a_wedge_whose_arcs_meet_at_an_angle_shells() {
     for outline in arc_into_arc(0.2).iter().step_by(4) {
-        shells(outline, Some(2.0), 1e-11);
+        shells(outline, Some(2.0), 1e-11, 1e-12);
     }
 }
 
@@ -569,6 +634,48 @@ fn an_arc_that_the_wall_uses_up_refuses() {
                 assert!(!builds, "a band {length} long is left: {error:?}");
             }
             Err(other) => panic!("a band {length} long: {other:?}"),
+        }
+    }
+}
+
+/// **A prism whose line runs into its arc a hair off tangent shells**, its
+/// cavity's edge at the crossing beside the tangent point. The moved plane
+/// and cylinder cross in two lines, and which is the edge is asked at the
+/// corner's azimuth.
+#[test]
+fn a_plate_whose_line_runs_into_its_arc_a_hair_off_tangent_shells() {
+    let tol = Tol::witness();
+    const DEPTH: f64 = 0.5;
+    let eps = tol.eps();
+    // From a crease that the profile's own band barely tells from a touch;
+    // and one whose gap is past the band, beneath a wall that all but uses
+    // the arc up, so that the two crossings stand equally far, to the
+    // band, from the corner that is moved.
+    let creases = [1e2, 1e3, 1e4].map(|k| (0.5, k * eps));
+    for (r, size) in creases.into_iter().chain([(0.06, (375.0 * eps).sqrt())]) {
+        for off in [size, -size] {
+            let plate = Outline::floor(1.4).off(off).corner(FRAC_PI_2).line(0.4);
+            let plate = plate.arc(r, FRAC_PI_2).line(0.4);
+            let plate = plate.corner(3.0 * FRAC_PI_2).line(0.2).top();
+            let along = Extrusion::straight(DEPTH, ExtrudeSide::Along);
+            let body = sweep::extrude(&plate.profile(tol), along, tol)
+                .unwrap_or_else(|e| panic!("{off}: {e:?}"))
+                .body;
+            let shelled = topo::shell_open(&body, WALL, &[], tol, WorkAllowance::ONE)
+                .unwrap_or_else(|e| panic!("{off}: {e:?}"));
+            let moved = plate.moved(None).expect("the plate's pieces meet");
+            // The gap places a crossing past the band of a touch, and as well
+            // as it is known itself.
+            let placed = r * size * size / 2.0 > eps;
+            let within = 1e-12 + if placed { 1e-15 / size } else { 0.0 };
+            has_corners(&shelled.body, &moved, |[x, y, _]| [x, y], within);
+            let (got, pad) = volume_of(&shelled.body, tol);
+            let want =
+                plate.volume(|x| x) * DEPTH - moved.volume(|x| x - WALL) * (DEPTH - 2.0 * WALL);
+            assert!(
+                (got - want).abs() <= pad + 1e-11,
+                "{off}: {got} against {want}"
+            );
         }
     }
 }

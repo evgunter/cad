@@ -2,11 +2,12 @@
 id: axial-corner-solves-no-circle-circle-pair
 kind: issue
 title: the axial corner solve has no crossing of two circles, so a turned outline with a corner between two arcs does not shell
-status: open
+status: dispatched
 opened: 2026-10-08
 priority: P1
 cost: M
 refs: [shell-of-a-tangent-dome-refuses-at-the-axial-corner]
+branch: shell/axial-corner-pairs
 ---
 
 
@@ -18,7 +19,7 @@ a torus, or two tori — has no pair
 to solve, and refuses with the no-resolvable-pair text.
 
 Its TANGENT case has no arm either. The line–circle tangency fallback
-(`tangent_foot`, and `branch`'s side of the foot on a tie) was written
+(the pair's foot, and `branch`'s side of it on a tie) was written
 for line–circle pairs only, so a sphere tangent to a torus at a rim, or
 a torus tangent to a sphere, has neither the transversal solve nor the
 tangent one. That is the blind spot of the sweep that closed

@@ -40,21 +40,24 @@ two pairs across an edge. PR 10438 embeds those two, and on
 ## What lost it
 
 PR 11156 changes no reader. It changes which pairs a boolean's join takes and in
-what order (`crates/topo/src/boolean/join.rs`), and its own commit says that the
-order is free for the solid and not for its edges. From it on, the faces of this
-union have other keys. So the solid is the same, its edges are not laid as they
-were, and the embedding question refuses the new layout: a valid body's answer
-hangs on the order it was joined in.
+what order (`crates/topo/src/boolean/join.rs`). The union is the same after it: the
+same 16 edges between the same vertices, compared to 1e-4 m on `0baf723a35c` and
+on a head with main `b50d407f4b0`. What differs is the keys of its faces and
+edges, and so the order they are listed in. So a valid body's answer hangs on
+that order, or on digits below 1e-4 m.
 
 PR 9588 did not lose it. It was refused before that merge and after it, in 1,670
 splits and then 3,305.
 
 ## Not known yet
 
-- What differs at the vertex between the two layouts, and which reading stops
-  there now.
-- Whether PRs 11495 and 11539, which merged after `d07c30b2d78`, change the
-  answer.
+- Which of the two it hangs on: the order of the keys, or the last digits. To
+  tell them apart, print the coordinates in full on both, and if they agree, list
+  the body's faces and edges in the other order. If it is the order, the reader
+  that takes it is the fault, and any edit upstream can move a verdict.
+
+PRs 11495 and 11539 do not change the answer: main `b50d407f4b0`, which has both,
+refuses the pair in 3,269 splits.
 
 **Closes when** the pair is `Embedded` again with a row that holds it, or when
 the row says which rule refuses it and why that rule should.
