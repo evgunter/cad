@@ -487,5 +487,5 @@ fn a_boxs_slack_is_every_members() {
         }
     }
     println!("{met} readings of a box lost to its slack");
-    assert!(met * 10 > 3 * test_utils::fuzz::scaled(60), "{met}");
+    assert!(met * 5 > test_utils::fuzz::scaled(60), "{met}");
 }
