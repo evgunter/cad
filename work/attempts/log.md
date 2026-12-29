@@ -956,3 +956,10 @@ No MAJOR; 0 wrong in about 4.6 million points and rays, and in 2,367 boxes, wher
 - **PR 12244 (six more ladder sites) is not mergeable as it was, and PR 12184's merge is held for the same cause**: a question refused with no margin writes `DoorRead::Unanswered`; a caller that goes past the refusal keeps it, and at the `f64` witness it ends the drive. A measured gap of nothing between two touching cells certified at every width and is now refused, 14 of 14 drives. The ruling: that verdict is owed only where a width may have lost the reading. The groups already on main are being looked through for the same.
 - PR 12205's review: APPROVE-WITH-FIXES. `Slack` leaves the rule, since it is every member's; `Spread` alone is named. PR 12166's last delta is read and approved; its sets are running.
 - PR 11018: a check on how fast the search shrinks, asked of boxes only, takes the boxes with a member that differs from 1,957 to 34; certified boxes of whole rays 6,323 against main's 3,077 on circles. Five tiny ones lost, filed.
+
+2026-12-29, 19:53Z
+
+- **PR 12184 merged** (6fddd774a9a) after its hold: `PoleHeld` is refused only with a margin, and an apex that `InFace` leaves without one fails tier 3 by the same loops. One case is still being tested on main: an apex that is a vertex of its face.
+- **`Unanswered` at the witness, looked for on main**: none in some 540 drives. The cure for PR 12244 is `AttemptEnd::Decided`, which a site opts into: a refusal that every member shares leaves nothing.
+- The merge order of the `link.rs` PRs: 12205, then 12218 (its `first_over` is sound only with 12205's name), 12244 and the tie of unknown run.
+- A cut or united loft's open readings at f64 have one asker each: `spline_ends` (the carrier walk, in hand) and `spline_crossings` (`FootClear`, `FootPiece`; dispatched, argument first). Both must go before a leaf certifies.
