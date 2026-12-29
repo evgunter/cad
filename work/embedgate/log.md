@@ -3641,3 +3641,5 @@ Since main asks an edge's rest at `f64` (PR 10220), bodies that finish on the ga
 2026-12-29 11:04Z **PR 12100 loses nothing on the slab bodies**: plain main (8f40a367d4a, clean build) refuses the same pairs. The count was doubled: 18 pairs on 8 bodies, and 43 over the three tests, not 86. Its merge waits for the hosted run and its slow embedding rows alone.
 
 2026-12-29 11:05Z **PR 12089 is settled**: its slow rows' 28 reds are red on main 2af3eb494f without it, message for message; nothing lost, nothing wrongly embedded. **The slab test, reconciled**: asked whole, main (1d9d98c769) refuses its three 20-face bodies and embeds the 8-face three, at each ε.
+
+2026-12-29 11:09Z **PR 12106 (merge 6)**: the last five points are done, suites running, then its last push. New losses against main for its body: three pieces a few ε wide (`a_section_a_few_eps_wide_is_cut`) at 1e-6 and 1.37e-12, and `an_offset_corner_travels_…`. Slow set 1,355 of 2,031.
