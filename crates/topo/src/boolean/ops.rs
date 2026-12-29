@@ -1321,18 +1321,21 @@ fn settles_the_piece_it_met_on<T: Decide + Bounds + crate::props::AtRestPolicy>(
     strategy: SweepStrategy,
     tol: Tol,
 ) -> Result<Result<BooleanResult<T>, BooleanError>, BooleanError> {
-    let (operand, solids, faces, finding) = match result {
-        Err(BooleanError::JoinedTouchUnsettled {
-            operand,
-            solids,
-            faces,
-            finding,
-            met: None,
-        }) if matches!(*finding, crate::ValidationError::BoundaryMeetsItself { .. }) => {
-            (operand, solids, faces, finding)
-        }
-        result => return Ok(result),
+    let Err(BooleanError::JoinedTouchUnsettled {
+        operand,
+        solids,
+        faces,
+        finding,
+        met: None,
+    }) = &result
+    else {
+        return Ok(result);
     };
+    // Any other finding is a settling's that a nested op has made already.
+    let crate::ValidationError::BoundaryMeetsItself { witness, .. } = &**finding else {
+        return Ok(result);
+    };
+    let (operand, solids, faces) = (*operand, *solids, *faces);
     let met = JoinedPieces {
         operand,
         solids,
@@ -1354,13 +1357,13 @@ fn settles_the_piece_it_met_on<T: Decide + Bounds + crate::props::AtRestPolicy>(
                 solids,
                 faces,
                 finding: open,
-                met: Some(finding.clone()),
+                met: Some(witness.clone()),
             },
             refused => refused,
         },
     )?;
     Ok(Err(BooleanError::result_refused(crate::NotFinished::new(
-        vec![*finding],
+        vec![(**finding).clone()],
     ))))
 }
 

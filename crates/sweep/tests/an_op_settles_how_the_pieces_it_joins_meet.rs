@@ -60,11 +60,17 @@ fn one_sound_solid(what: &str, ran: Ran) {
         .unwrap_or_else(|e| panic!("{what}: {e:?}"));
 }
 
-/// `ran` refuses the two solids of `of`, its operand `side`, for a touch that
-/// nothing states, names a face of each, and says where the result's finish found
-/// them to meet. `seen` is whether the operand's census finds the touch, or only
-/// could not look.
-fn refuses_the_touch(what: &str, side: Operand, of: &AtRestBody<f64>, seen: bool, ran: Ran) {
+/// `ran` refuses the two solids of `of`, its operand `side`, since nothing says how
+/// they meet, and names a face of each. `seen` is whether the operand's census
+/// finds a touch, or only could not look. What it says, and the witness of the
+/// meeting that the result's finish found, if it found one.
+fn refuses_the_two(
+    what: &str,
+    side: Operand,
+    of: &AtRestBody<f64>,
+    seen: bool,
+    ran: Ran,
+) -> (String, Option<String>) {
     let refused = ran.map(|_| ()).unwrap_err();
     let BooleanError::JoinedTouchUnsettled {
         operand,
@@ -82,14 +88,16 @@ fn refuses_the_touch(what: &str, side: Operand, of: &AtRestBody<f64>, seen: bool
     assert_eq!(of_faces, *solids, "{what}");
     let found = matches!(**finding, topo::ValidationError::UnrecordedContact { .. });
     assert_eq!(found, seen, "{what}: {finding:?}");
-    // The finish found the two to meet, which the refusal says whatever the census
-    // could not read.
-    let Some(topo::ValidationError::BoundaryMeetsItself { witness, .. }) = met.as_deref() else {
-        panic!("{what}: {met:?}")
-    };
-    let told = refused.to_string();
+    (refused.to_string(), met.clone())
+}
+
+/// [`refuses_the_two`] for a touch: the finish found the two to meet, and the
+/// refusal says where, whatever the census could not read.
+fn refuses_the_touch(what: &str, side: Operand, of: &AtRestBody<f64>, seen: bool, ran: Ran) {
+    let (told, met) = refuses_the_two(what, side, of, seen, ran);
+    let at = met.unwrap_or_else(|| panic!("{what}: {told}"));
     assert!(
-        told.contains("they meet where no contact record says so") && told.contains(witness),
+        told.contains("they meet where no contact record says so") && told.contains(&at),
         "{what}: {told}"
     );
 }
@@ -217,7 +225,9 @@ fn rods_within_the_band_of_each_other_refuse_and_rods_past_it_are_cut() {
     let from = block((0.2, 2.0), (-2.0, 2.0), (-2.0, 2.0));
     let near = side_by_side(5.0 * tol().eps());
     let cut = op(BooleanOp::Subtract, &from, &near);
-    refuses_the_touch("rods 5 ε apart", Operand::B, &near, false, cut);
+    // Two points 5 ε apart are not decided to be one, so no meeting is found.
+    let (told, met) = refuses_the_two("rods 5 ε apart", Operand::B, &near, false, cut);
+    assert_eq!(met, None, "{told}");
     let past = side_by_side(1e3 * tol().eps());
     one_sound_solid("rods past the band", op(BooleanOp::Subtract, &from, &past));
 }

@@ -505,8 +505,8 @@ fn recorded<T: Decide + geom_core::CertifiedBounds + topo::CertifiedPolicy>(
 /// `topo::shell::passing_rows`'. The vessel whose void's cavity crosses its wall is
 /// refused at both, before the shelled body's own finish. Its record holds tier 3's
 /// battery, whose first reading is the session box's reach, and is the same at both.
-/// Red where a pass leaves its readings (every shell over a box parts from
-/// its nominal), and where a refusal leaves none.
+/// Red where the two scalars' records of one shell differ. That a pass drops its
+/// readings and a refusal keeps them is held by `passing_rows`, and not here.
 #[test]
 fn a_cavity_that_passes_leaves_nothing_and_a_refused_one_its_battery() {
     let side = (0.0, 1.0);

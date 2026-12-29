@@ -5674,10 +5674,10 @@ pub enum BooleanError {
         faces: [FaceKey; 2],
         /// What the operand's census left open between them.
         finding: Box<crate::ValidationError>,
-        /// What the result's finish found of two faces of theirs, where it was asked:
-        /// that they meet, and where. Its faces are keys of the result, which is
-        /// not handed back.
-        met: Option<Box<crate::ValidationError>>,
+        /// Where the result's finish found two faces of theirs to meet, if it did:
+        /// the witness of its `BoundaryMeetsItself`. That finding's faces are keys
+        /// of the result, which is not handed back.
+        met: Option<String>,
     },
     /// **A cut's tool holds a meeting between two of its solids that
     /// its record does not say is an area**: the cut reads its tool as
@@ -8214,13 +8214,9 @@ impl BooleanError {
                 write!(
                     f,
                     "the operation makes one solid of two pieces of the {} solid, and they \
-                     meet where no contact record says so",
+                     meet where no contact record says so, at {met}. {JOINED_TOUCH_RECOURSE}",
                     operand_word(*operand),
-                )?;
-                if let crate::ValidationError::BoundaryMeetsItself { witness, .. } = &**met {
-                    write!(f, ", at {witness}")?;
-                }
-                write!(f, ". {JOINED_TOUCH_RECOURSE}")
+                )
             }
             Self::JoinedTouchUnsettled {
                 operand,

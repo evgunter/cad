@@ -306,26 +306,43 @@ fn each_class_and_each_delegate_reads_as_its_doc_states() {
         Ok(Refusal::Limit),
         "a meet that holds one shell with two pieces, not built yet"
     );
-    let touch = |finding| BooleanError::JoinedTouchUnsettled {
+    let touch = |finding, met| BooleanError::JoinedTouchUnsettled {
         operand: op,
         solids: [crate::SolidKey::default(); 2],
         faces,
         finding: Box::new(finding),
-        met: None,
+        met,
     };
     assert_eq!(
-        touch(crate::ValidationError::UnrecordedContact {
-            contact: crate::CensusContact::VertexVertex {
-                a: crate::VertexKey::default(),
-                b: crate::VertexKey::default(),
+        touch(
+            crate::ValidationError::UnrecordedContact {
+                contact: crate::CensusContact::VertexVertex {
+                    a: crate::VertexKey::default(),
+                    b: crate::VertexKey::default(),
+                },
+                witness: String::new(),
+                margin: None,
             },
-            witness: String::new(),
-            margin: None,
-        })
+            None
+        )
         .refusal(),
         Ok(Refusal::Limit),
         "a touch between two pieces that no Boolean records, not built yet"
     );
+    // Where the census could not decide, the refusal is in band, until the finish has
+    // a point at which the two meet: that no tolerance moves.
+    for (met, standing) in [
+        (None, Refusal::InBand),
+        (Some("a point of each".to_owned()), Refusal::Limit),
+    ] {
+        let undecided = crate::ValidationError::CensusEscalated {
+            a: crate::EntityId::Face(face),
+            b: crate::EntityId::Face(face),
+            cause: diag(),
+        };
+        let what = format!("met: {met:?}");
+        assert_eq!(touch(undecided, met).refusal(), Ok(standing), "{what}");
+    }
     assert_eq!(
         BooleanError::ToolSeatUnread {
             record: 0,
