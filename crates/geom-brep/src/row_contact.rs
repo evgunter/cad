@@ -353,7 +353,7 @@ mod tests {
     /// The contact along `carrier` over `(0.2, 2.9)`, read of the spheroid
     /// `walls[0]` first and second, once its image there holds `held` and is
     /// the carrier at every point asked, and both images certify.
-    fn spheroids_contact<T: Decide + geom_core::Bounds>(
+    fn spheroids_contact<T: Decide>(
         what: &str,
         walls: [&Surface<T>; 2],
         carrier: &Curve3<T>,
@@ -364,12 +364,13 @@ mod tests {
             .unwrap_or_else(|| panic!("{what}: a row of both walls"));
         let row = harmonic_row(walls[0], &images[0], span, band());
         assert_eq!(row, Ok(Some(held)), "{what}");
+        let rounding = geom_core::test_support::default_k_band(1e-13);
         for (wall, image) in walls.iter().zip(&images) {
             for t in [0.2, 0.77, 1.31, 2.05, 2.9].map(T::from_f64) {
                 let at = image.eval(t);
                 let off = wall.eval(at.x, at.y).distance(carrier.eval(t));
-                let off = off.ends().unwrap().hi();
-                assert!(off < 1e-13, "{what}: {off}");
+                let read = off.sign_within(rounding).map(|read| read.sign);
+                assert_eq!(read, Ok(geom_core::Sign::Zero), "{what}: {off:?}");
             }
         }
         let certified = [0, 1].map(|k| {
@@ -388,7 +389,7 @@ mod tests {
         first
     }
 
-    fn parallels_are_rows<T: Decide + geom_core::Bounds>() {
+    fn parallels_are_rows<T: Decide>() {
         for (a, c) in RADII {
             let wall = spheroid::<T>((a, c));
             for v in [-0.9_f64, 0.0, 0.4, 1.2] {
@@ -465,7 +466,7 @@ mod tests {
     /// pole.
     #[test]
     fn a_spheroids_meridian_is_a_row_met_by_its_own_normal() {
-        fn each<T: Decide + geom_core::Bounds>() {
+        fn each<T: Decide>() {
             for (a, c) in RADII {
                 let wall = spheroid::<T>((a, c));
                 let size = |r: f64| geom_core::Size::fixture(T::from_f64(r));
