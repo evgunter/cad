@@ -229,9 +229,10 @@ fn a_lap_of_a_few_zeros_is_no_run() {
 }
 
 /// **At `Interval`, over points**, a whole edge on a net of its own runs with
-/// it: run back, with a knot of its own, raised, and a straight one with a
-/// line. A part of one is refused typed: its ends' feet are enclosures there,
-/// and a net is cut only at a point.
+/// it: run back, with a knot of its own, raised, moved by 0.4 zeros along the
+/// chord, and a straight one with a line. A part of one is refused typed: its
+/// ends' feet are enclosures there, and a net is cut only at a point. Red
+/// where a foot by an end of its edge is not taken for that end.
 #[test]
 fn a_whole_edge_on_its_own_net_runs_with_it_at_interval() {
     let point = |p: &Point3<f64>| {
@@ -261,6 +262,8 @@ fn a_whole_edge_on_its_own_net_runs_with_it_at_interval() {
         point(&at([0.0; 2])),
         UnitVec3::along(along - point(&at([0.0; 2]))),
     );
+    let by = 0.4e-9;
+    let moved = bezier(&[[by, 0.0], [0.5 + by, 0.6], [1.0 + by, 0.0]], &[1.0; 3]);
     let straight = bezier(&[[0.0, 0.0], [0.5, 0.0], [1.0, 0.0]], &[1.0; 3]);
     for (label, a, b, sense) in [
         (
@@ -281,6 +284,7 @@ fn a_whole_edge_on_its_own_net_runs_with_it_at_interval() {
             lift(&arch.elevate_degree(1).unwrap()),
             Sense::Same,
         ),
+        ("moved", lift(&arch), lift(&moved), Sense::Same),
         ("on a line", line, lift(&straight), Sense::Same),
     ] {
         for met in met(&a, &b) {

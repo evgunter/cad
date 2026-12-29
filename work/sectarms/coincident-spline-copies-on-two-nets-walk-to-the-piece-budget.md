@@ -2,11 +2,12 @@
 id: coincident-spline-copies-on-two-nets-walk-to-the-piece-budget
 kind: issue
 title: Two coincident splines on different nets (reversed, or with a knot inserted) walk to the piece budget and are not read as one run
-status: open
+status: closed
 opened: 2026-12-22
-priority: P3
+priority: P1
 cost: M
 refs: [a-boxed-lofts-census-walks-its-spline-edge-pairs-past-any-practical-memory]
+closed: 2026-12-29
 ---
 
 C5 (`crates/geom-brep/README.md`) states that "a shared run is one curve
@@ -29,19 +30,15 @@ route, and was not itself timed.
 | `Sym<Interval>`, nothing boxed | 4,096 pieces, exhausted | 10 to 17 s | +0.5 to 0.7 GB |
 | `Sym<Interval>`, one end boxed `± 0.01` m | 4,096 pieces, exhausted, no interior meeting found | 16 s | 1.2 GB |
 
-**Two more pairs take the same route**, each two copies of one closed
-curve, and neither is read as a run:
-
-- two copies of one periodic cubic (`Curve3::Periodic`): the parameters two
-  spans share are read modulo its period, which `walk::common` does not do;
-- a closed spline read with no ends (its start is no vertex) against a span
-  of it with ends, or against itself from another start: what is left beside
-  the run passes through the start, where a cut would make an end that is
-  none. Two copies with no ends and one start are read as one run.
-
-No boxed loft of the census rows meets either: every edge of
-`square_loft_doc` has two ends (seen in its 68 walks).
-
 **What done is.** A reversed copy and a knot-inserted copy each read as
 one run at both scalars. Reversal is the net read backwards; a common
 refinement of the two knot vectors would answer the other.
+
+## Closed
+
+Two spans that keep step from one of their ends to another are brought to one
+net (cut, raised, and given each other's knots) and read by their farthest pair
+of control points, once (`curve_pair/walk.rs`, `in_step_run`): run back, with a
+knot inserted, raised, a part of the other, and a line against a straight
+spline. Whole copies are read at `Interval` too. What is not in step is
+`work/nearcopy/two-edges-on-one-curve-whose-parameters-do-not-keep-step-refuse.md`.

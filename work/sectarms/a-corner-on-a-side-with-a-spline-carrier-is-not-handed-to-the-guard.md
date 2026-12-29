@@ -36,7 +36,7 @@ which was a fourth, ahead of them, and is closed
 (`work/sectarms/a-point-the-pre-pass-places-on-a-spline-boundary-edge-has-no-split-parameter.md`).
 
 1. **An edge along its copy on another net is not read as one run**
-   (`work/nearcopy/coincident-spline-copies-on-two-nets-walk-to-the-piece-budget.md`).
+   (`work/sectarms/coincident-spline-copies-on-two-nets-walk-to-the-piece-budget.md`).
    The boss on the cut rim refuses here in both orders, and the half over `z`
    0.25 to 0.75 with the barrel first: `Unsettled::Exhausted`, raised as
    `CurvedBooleanUnsupported`. The edge that is split and the edge on it are one

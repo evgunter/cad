@@ -83,7 +83,9 @@ impl Kept {
     }
 
     /// The square loft's kept volume inside `[x, y, z]`, the integral of its
-    /// clipped sections by the midpoint rule.
+    /// clipped sections by Simpson's rule, which has no error on a section's
+    /// area between two of its clips: the midpoint's, `1.4e-12`, is past the
+    /// pad of a reading.
     fn square_within(self, [x, y, z]: [Range; 3]) -> f64 {
         let (lo, hi) = (z.0.max(0.0), z.1.min(2.0).min(self.z));
         let n = 1 << 17;
@@ -92,13 +94,14 @@ impl Kept {
             return 0.0;
         }
         let clip = |(a, b): Range, (c, d): Range| (b.min(d) - a.max(c)).max(0.0);
+        let area = |halves: u32| {
+            let w = half_width(lo + 0.5 * f64::from(halves) * step);
+            clip(x, (-w, w.min(self.x))) * clip(y, (-w, w))
+        };
         (0..n)
-            .map(|i| {
-                let w = half_width(lo + (f64::from(i) + 0.5) * step);
-                clip(x, (-w, w.min(self.x))) * clip(y, (-w, w))
-            })
+            .map(|i| area(2 * i) + 4.0 * area(2 * i + 1) + area(2 * i + 2))
             .sum::<f64>()
-            * step
+            * (step / 6.0)
     }
 
     /// The round loft's kept volume, for a cut in `x` alone: each section a
@@ -466,7 +469,7 @@ fn an_edge_in_the_wall_past_a_cut_clear_of_it_meets_no_face() {
 }
 
 /// **Close to the trim, each pose's outcome is named**: the cut 0, 0.5, 3,
-/// 30 and 300 zeros short of the corner. An upright edge builds where the
+/// 30 and 300 zeros short of the corner. Both kinds of edge build where the
 /// cut is at the corner, and nothing else does: within the band a reading
 /// is undecided, and past it a box at the walk's floor holds the trim
 /// (`work/sectarms/a-spline-walk-along-a-trim-close-by-spends-its-budget.md`).
@@ -476,7 +479,7 @@ fn an_edge_beside_the_trim_has_its_outcome() {
     let mut wrong = Vec::new();
     let whole = loft(false, tol);
     for (zeros, along, up) in [
-        (0.0, Some([ALONG; 2]), None),
+        (0.0, None, None),
         (0.5, Some([BAND, PIERCE]), Some([FLOOR, BAND])),
         (3.0, Some([BAND, PIERCE]), Some([BAND, PIERCE])),
         (30.0, Some([FLOOR; 2]), Some([FLOOR; 2])),
@@ -517,13 +520,13 @@ fn an_edge_ending_on_the_trim_or_along_it_refuses() {
     let top = Kept { x: 9.0, z: 0.5 };
     let (cut, low) = (CUT.of(&whole, tol).unwrap(), top.of(&whole, tol).unwrap());
     for (zeros, ends, up, out) in [
-        (0.0, [FLOOR; 2], [ALONG; 2], [ALONG; 2]),
-        (0.5, [FLOOR; 2], [ALONG; 2], [BAND; 2]),
-        (-0.5, [FLOOR; 2], [ALONG; 2], [ALONG; 2]),
-        (3.0, [BAND; 2], [BAND, PIERCE], [BAND; 2]),
-        (-3.0, [BAND; 2], [BAND, PIERCE], [BAND; 2]),
-        (30.0, [FLOOR; 2], [FLOOR; 2], [FLOOR; 2]),
-        (-30.0, [FLOOR; 2], [FLOOR; 2], [FLOOR; 2]),
+        (0.0, Some([FLOOR; 2]), None, None),
+        (0.5, Some([FLOOR; 2]), Some([ALONG; 2]), Some([BAND; 2])),
+        (-0.5, Some([FLOOR; 2]), Some([ALONG; 2]), Some([ALONG; 2])),
+        (3.0, Some([BAND; 2]), Some([BAND, PIERCE]), Some([BAND; 2])),
+        (-3.0, Some([BAND; 2]), Some([BAND, PIERCE]), Some([BAND; 2])),
+        (30.0, Some([FLOOR; 2]), Some([FLOOR; 2]), Some([FLOOR; 2])),
+        (-30.0, Some([FLOOR; 2]), Some([FLOOR; 2]), Some([FLOOR; 2])),
     ] {
         let d = zeros * tol.eps();
         for (name, body, kept, brick, want) in [
@@ -555,7 +558,7 @@ fn an_edge_ending_on_the_trim_or_along_it_refuses() {
                 brick,
             };
             let name = format!("{name}, {zeros} zeros");
-            holds(&mut wrong, &name, body, shape, Some(want), tol);
+            holds(&mut wrong, &name, body, shape, want, tol);
         }
     }
     assert!(wrong.is_empty(), "{wrong:#?}");
