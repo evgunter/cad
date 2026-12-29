@@ -11,7 +11,7 @@ use editor_core::names::{Entry, NameRef, Sense};
 use editor_core::pose::{PoseRole, RoleRead};
 use editor_core::test_support::{axes_at, evaluate, in_world, len, moves_at};
 use editor_core::{
-    Bodies, CancelToken, EvalOptions, Formula, Frame, LoopProgram, Node, Operand, ProfileDoc,
+    Bodies, CancelToken, EvalOptions, Formula, LoopProgram, Node, Operand, ProfileDoc,
     ProfileProgram, RecipeNodeId, RoleSeg, SplitHalf, StableName,
 };
 use geom_core::Tol;
@@ -23,10 +23,10 @@ fn solid(
     doc: ProfileDoc,
     outline: LoopProgram<Formula>,
     height: f64,
-    at: &Frame,
+    at: &geom_core::RigidMotion<f64>,
 ) -> (ProfileDoc, RecipeNodeId) {
     let section = Node::Profile(ProfileProgram {
-        loops: vec![outline],
+        loops: vec![outline.into()],
         ids: Vec::new(),
         on: None,
     });

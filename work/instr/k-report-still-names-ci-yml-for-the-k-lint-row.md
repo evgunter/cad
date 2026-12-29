@@ -2,10 +2,13 @@
 id: k-report-still-names-ci-yml-for-the-k-lint-row
 kind: issue
 title: K-REPORT names ci.yml for the k-lint row at five sites; the row moved to nightly.yml at 49d5b2aee
-status: open
+status: closed
 opened: 2026-09-29
 priority: P4
 cost: E
+branch: embedsmooth/quick-instrdocs
+closed: 2026-12-26
+pr: 11462
 ---
 
 ## What
@@ -60,3 +63,12 @@ large-K lint, and the local script is gone. K-REPORT's 2026-11-10
 INSTR addendum notes the drift; the re-wording is this row's.
 
 - 2026-12-24: re-banded P3 to P4: it is a doc naming the wrong workflow file.
+
+## Closed
+
+K-REPORT names `nightly.yml` at the five sites and at "The row is a
+GATE", and its 2026-11-10 note about the stale phrase is gone. The
+passages that said every code-tier run has the `dev-probe` row now say
+that it is nightly. `scripts/k_probe_sweep.sh`'s comments are corrected
+too. The same claim in Rust headers and in the probe census is filed as
+`work/ciw/probe-sweep-frequency-claims-outlive-the-move-to-nightly.md`.

@@ -119,7 +119,7 @@ impl<T: Real> Statement<T> {
         T: SpanLocate,
     {
         let same = |a: T, b: T| matches!((a.plain_constant(), b.plain_constant()), (Some(x), Some(y)) if x == y);
-        let v = |s: &Self| s.at.motion().v().get();
+        let v = |s: &Self| s.at.motion().linear().c1;
         let (p, q) = (v(self), v(other));
         self.same_content_by(other, same) && same(p.x, q.x) && same(p.y, q.y) && same(p.z, q.z)
     }

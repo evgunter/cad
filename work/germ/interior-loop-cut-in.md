@@ -123,3 +123,54 @@ the op (`boolean::ops::interior_loop_verdict`), a sphere's included,
 however other pairs cross. Whether a certified interior loop is cut in
 (and closed) on every path and surface, or stays a refusal off the
 sphere case, is a design question: `design: true`.
+
+## Evidence (2026-12-24, `sectarms/a-loop-on-a-spline-chart`): a ball through a spline wall
+
+A loop on a spline wall carries since PR 10281, so a ball driven through a
+lofted wall reaches this row. The host is a loft of three squares at
+`z = 0, ½, 1`, of half-widths 1, 1.25, 1, fitted at degree 2; the ball is
+poled along `z`, so the loop crosses no meridian of it. At ε 1e-9 every op
+refuses `FallbackExtentUnsupported` at five poses:
+
+- centre `(1.25, 0, 0.5)`, radius 0.2 and 0.3;
+- centre `(1.25, 0.03, 0.5)`, radius 0.2 and 0.3;
+- centre `(1.2, 0.03, 0.45)`, radius 0.3.
+
+The same balls poled along `x`, whose meridians the loop crosses, build at
+the right volume. The part beyond the wall has a closed form in slices:
+the wall stands at `x = 1.25 − (z − ½)²` at every `y`.
+
+## Read 2026-12-26 (nothing run)
+
+- "The cut-in serves only sphere faces, and only on the no-crossings path"
+  (2026-11-23) no longer holds in its second half. In `boolean/ops.rs`, where
+  `crossings_section_pairs` finds a refusing pair on the first pass, the
+  crossings path now asks `interior_cuts::cut_ins`, applies them
+  (`apply_cut_ins`) and re-enters once (`reenter_cut_in`, `Pass::CutIn`).
+- So the pose that made this P0, a ball at a slab's edge or corner, now has
+  an arm: `interior_cuts.rs` cuts a sphere face against a plane, a sphere, a
+  torus, a cylinder or a cone. Whether every spin of it builds was not read.
+- What is left refused, by that file's `cut_ins`: a pair with no sphere face
+  (two tori, a torus and a cylinder); any op where another pair refuses for
+  a reason other than the loop, since one such pair drops every cut; and a
+  loop that `loop_cut_in` does not read. The guard then raises
+  `InteriorLoopGuard` as before.
+- The half-donut, tilted-rod and grazing-cylinder rows above have no sphere
+  face, so they are likely in that remainder.
+- Next step: replay the 2026-11-23 pip poses. If they build, the P0 reason is
+  spent, and the design question is about the pairs with no sphere face.
+
+## Evidence (2026-12-26, CPAIR, PR 11526)
+
+On main `3dbc1d86467`, `f64`, ε 1e-9: a donut about `y` (`R` 1.5, `r` 0.5)
+against a box 2 tall in `y`, centred with it, that the donut bulges out of.
+Every op in both orders refuses. In `x` and `z`:
+
+- `[−1.8, 1.8] × [−3, 3]` (two bulges) and `[−1.8, 1.8]²` (four):
+  `CurvedPairUnsupported { site: InteriorLoopGuard, kind: Torus, other_kind: Plane }`;
+- the first box turned 30° about `y`: `FallbackExtentUnsupported`, "a closed
+  loop interior to both faces … cutting it in is not built".
+
+The first box with its top brought down to `y = 0.2`, so that the top crosses
+the donut and the sections are no longer closed loops, builds all six at volumes
+that add up.

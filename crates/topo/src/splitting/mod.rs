@@ -18,10 +18,10 @@
 //!
 //! 1. **Carrier gate (the C5 table, scoped to the plane's reach)**:
 //!    a face of a kind the pipeline has no `(kind × plane)` arm for
-//!    (`Sphere`, `Torus`, `Spindle`, `Approx`) refuses typed
+//!    (`classify`'s `armed`) refuses typed
 //!    ([`SplitReduceError::CurvedBooleanUnsupported`]) only when the
-//!    plane may meet its padded reach box; one behind a box that
-//!    clears passes through the split whole. Every edge carrier
+//!    plane may meet its reach along the plane's normal, less the face's
+//!    own error; one behind a reach that clears passes through the split whole. Every edge carrier
 //!    passes: the crossing reading (step 3) answers for each.
 //! 2. **Vertex sweep (F6)**: every vertex classified against the plane
 //!    through the Q1 trilean `SplitClassifyRead::VertexSide` — definitely-off ⇒
@@ -72,11 +72,9 @@ mod lens_rest_rows;
 pub mod levers;
 pub(crate) mod neighborhood;
 pub use classify::SplitClassifyRead;
-pub use finish::SplitFinishRead;
 pub use join::SplitJoinRead;
 #[cfg(any(test, feature = "test-support"))]
 pub use levers::SplitLeverRead;
-pub(crate) use neighborhood::{EntryFault, bound_side};
 pub use order::SplitOrderRead;
 pub use parallel_face::SplitFaceRead;
 #[cfg(test)]
@@ -104,6 +102,7 @@ use geom_brep::curve_face::CrossWhy;
 use geom_brep::recourse::{LeverOnly, Reading, RefusedArm};
 use geom_core::{Band, BandError, Indeterminate, MarginDiag, Point3, Real, UnitVec3, Vec3};
 
+use crate::PlaneSide;
 use crate::body::Body;
 use crate::entity::{EdgeKey, EntityId, FaceKey, HalfEdgeKey, ShellKey, SolidKey, VertexKey};
 use crate::euler::EulerOpError;
@@ -299,63 +298,6 @@ pub enum SectionGermFault {
     /// The corners as read cross as chords of the vertex's orbit. Argued
     /// as `Alternation` is; not reached.
     Crossing,
-}
-
-/// A trilean side verdict against the split plane (the classification
-/// currency of the whole reduction; `comp`'s −1/0/+1 as a typed enum).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum PlaneSide {
-    /// Definitely on the negative side of the plane.
-    Below,
-    /// Coincident with the plane (|margin| ≤ ε — structural/declared
-    /// coincidence lands here; near-misses escalate instead, F6).
-    On,
-    /// Definitely on the positive side.
-    Above,
-}
-
-impl PlaneSide {
-    /// The side a decided offset's sign names: the one reading of a
-    /// sign as a side of a plane.
-    #[must_use]
-    pub const fn of_sign(sign: geom_core::Sign) -> Self {
-        match sign {
-            geom_core::Sign::Negative => Self::Below,
-            geom_core::Sign::Zero => Self::On,
-            geom_core::Sign::Positive => Self::Above,
-        }
-    }
-
-    /// The side as the star's cut reads it ([`crate::star::apart`]):
-    /// `Some(true)` above, `Some(false)` below, `None` on the plane.
-    #[must_use]
-    pub const fn strict(self) -> Option<bool> {
-        match self {
-            Self::Below => Some(false),
-            Self::On => None,
-            Self::Above => Some(true),
-        }
-    }
-
-    /// The side as a refusal names it.
-    #[must_use]
-    pub fn word(self) -> &'static str {
-        match self {
-            Self::Below => "below",
-            Self::On => "on",
-            Self::Above => "above",
-        }
-    }
-
-    /// The side across the plane; `On` stays `On`.
-    #[must_use]
-    pub(crate) fn opposite(self) -> Self {
-        match self {
-            Self::Below => Self::Above,
-            Self::On => Self::On,
-            Self::Above => Self::Below,
-        }
-    }
 }
 
 /// One minted null edge, with its F9 orientation attribute and birth
@@ -557,7 +499,7 @@ pub enum SplitReduceError {
     Band(BandError),
     /// The plane may meet a face whose `(kind × plane)` arm of the C5
     /// dispatch table the split pipeline does not execute (`Plane`,
-    /// `Cylinder`, `Cone` and `Nurbs` are; C12.1). "May meet": the face's padded
+    /// `Cylinder`, `EllipticCylinder`, `Cone` and `Nurbs` are; C12.1). "May meet": the face's padded
     /// reach box, read in the plane's own frame so that it turns with
     /// the body, is not certainly on one side of the plane; a face
     /// behind a box that clears does not refuse.
@@ -940,6 +882,8 @@ impl SplitReduceError {
                     geom::SurfaceKind::Approx => "an approximated spline face",
                     geom::SurfaceKind::Cone => "a cone face",
                     geom::SurfaceKind::Sphere => "a sphere face",
+                    geom::SurfaceKind::EllipticCylinder => "an elliptic cylinder face",
+                    geom::SurfaceKind::Spheroid => "a spheroid face",
                     geom::SurfaceKind::Torus => "a torus face",
                     geom::SurfaceKind::Spindle => "a spindle face",
                     geom::SurfaceKind::Plane => "a plane face",
@@ -1000,7 +944,7 @@ impl SplitReduceError {
             Self::SliverVertex { diag, .. } => vertex_undecided(diag).fmt(f),
             Self::SliverSection { diag, .. } => diag
                 .undecided(
-                    if diag.predicate == Some(VertexSectionRead::Side.erased()) {
+                    if diag.predicate == VertexSectionRead::Side.erased() {
                         "whether a vertex on the split plane lies on the section that plane \
                          cuts in a face at the vertex"
                     } else {
@@ -1600,7 +1544,7 @@ where
         let Some(body) = part else {
             return Ok((finish::SplitPart::Empty, crate::MadeRead::default()));
         };
-        let made = crate::Made::of(pieces, &lineage, &body, rows);
+        let made = crate::Made::of(pieces, &lineage, &body, rows, crate::AddedMaterial::Nothing);
         let built = crate::Built::of(body).recording(records).recording(minted);
         <F::Scalar as crate::props::AtRestPolicy>::finish_made(built, &made, tol)
             .map(|crate::FinishedMade { body, read }| (finish::SplitPart::Body(body), read))
@@ -1865,11 +1809,7 @@ mod gate_reads_carried_records {
                     ref findings,
                 },
             )) => {
-                assert_eq!(
-                    side,
-                    crate::splitting::PlaneSide::Above,
-                    "the side: {err:?}"
-                );
+                assert_eq!(side, crate::PlaneSide::Above, "the side: {err:?}");
                 let margin = escalation
                     .cause
                     .margin
@@ -1899,7 +1839,7 @@ mod gate_reads_carried_records {
                 );
                 assert_eq!(
                     escalation.cause.predicate,
-                    Some(geom_brep::PlaneEqRead::Offset.erased()),
+                    geom_brep::PlaneEqRead::Offset.erased(),
                     "the predicate: {err:?}"
                 );
                 let text =

@@ -15,8 +15,8 @@
 
 use geom::{Curve3, Surface};
 use geom_core::{Band, Point3, Tol, Vec3};
-use topo::boolean::contact_verify::tangent_locus_relation;
 use topo::contact::TangentVerdict;
+use topo::contact_verify::tangent_locus_relation;
 
 fn band() -> Band {
     Band::linear(Tol::witness()).unwrap()
@@ -156,7 +156,7 @@ fn a_separation_past_eps_between_samples_escalates_at_the_touch() {
         TangentVerdict::InBand(diag) => {
             assert_eq!(
                 diag.diag().predicate,
-                Some(topo::ContactVerifyRead::Touch.erased()),
+                topo::ContactVerifyRead::Touch.erased(),
                 "{diag:?}"
             );
         }

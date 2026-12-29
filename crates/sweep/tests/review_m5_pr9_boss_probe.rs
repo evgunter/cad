@@ -276,7 +276,7 @@ fn du_of_rims_sums_equal_span_arcs_the_shape_the_old_rule_silently_halved() {
         .naming
         .merge_groups
         .iter()
-        .filter(|(side, _)| *side == topo::splitting::PlaneSide::Below)
+        .filter(|(side, _)| *side == topo::PlaneSide::Below)
         .collect();
     assert_eq!(merges.len(), 1, "one wall re-merge: {merges:?}");
     let vol = topo::test_support::pinned_volume("the measured body", &below, Tol::witness()).volume;

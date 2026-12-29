@@ -48,14 +48,14 @@ fn room(surface: &Surface<f64>, vertex: Point3<f64>) -> bool {
 #[test]
 fn at_a_small_k_a_cone_joint_near_the_axis_has_no_room() {
     let alpha: f64 = 0.3;
-    let cone = Surface::Cone {
-        frame: geom::Frame::new(
+    let cone = Surface::Cone(geom::Cone::at_apex(
+        geom::Frame::new(
             Point3::new(0.0, 0.0, 0.0),
             Vec3::new(0.0, 0.0, 1.0),
             Vec3::new(1.0, 0.0, 0.0),
         ),
-        slope: geom::ConeSlope::fixture_half_angle(alpha),
-    };
+        geom::ConeSlope::fixture_half_angle(alpha),
+    ));
     let at = |d: f64| Point3::new(d, 0.0, d / alpha.tan());
     assert!(!room(&cone, at(4.0 * EPS)), "4ε from the axis: no room");
     assert!(

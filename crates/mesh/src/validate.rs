@@ -672,10 +672,10 @@ mod tests {
             ),
             (
                 "cone",
-                Surface::Cone {
+                Surface::Cone(geom::Cone::at_apex(
                     frame,
-                    slope: geom::ConeSlope::fixture_half_angle(FRAC_PI_4),
-                },
+                    geom::ConeSlope::fixture_half_angle(FRAC_PI_4),
+                )),
                 Box::new(foot),
                 vec![
                     ("inside", [[1.0, 1.0], [1.4, 1.0], [1.2, 1.5]], none),
@@ -695,6 +695,30 @@ mod tests {
                     radius: geom::Radius::fixture(1.0, tol),
                 },
                 Box::new(move |_| o),
+                vec![
+                    ("inside", [[1.0, 0.1], [1.4, 0.1], [1.2, 0.5]], none),
+                    ("north pole", north, first),
+                    ("south pole", south, first),
+                    ("north pole at a far copy", far(north), first),
+                    (
+                        "seam",
+                        [[TAU - 0.2, 0.1], [TAU + 0.2, 0.1], [TAU, 0.5]],
+                        none,
+                    ),
+                ],
+            ),
+            (
+                // From the centre handed on, a corner's offset is along
+                // its normal, `(x/a², y/a², z/c²)`.
+                "spheroid",
+                Surface::Spheroid {
+                    frame,
+                    radii: geom::SpheroidRadii::fixture(1.0, 3.0, tol),
+                },
+                Box::new(move |p| {
+                    let along = axis * (p - o).dot(axis);
+                    p - (((p - o) - along) + along * (1.0 / 9.0))
+                }),
                 vec![
                     ("inside", [[1.0, 0.1], [1.4, 0.1], [1.2, 0.5]], none),
                     ("north pole", north, first),
@@ -749,10 +773,10 @@ mod tests {
             ),
             (
                 "needle cone",
-                Surface::Cone {
+                Surface::Cone(geom::Cone::at_apex(
                     frame,
-                    slope: geom::ConeSlope::fixture(0.02f64),
-                },
+                    geom::ConeSlope::fixture(0.02f64),
+                )),
                 Box::new(foot),
                 vec![(
                     "beside the apex, facing away at one corner",
@@ -957,10 +981,10 @@ mod tests {
     #[test]
     fn a_cone_apex_fan_wider_than_pi_reads_folded_at_its_rim() {
         use core::f64::consts::{FRAC_PI_4, PI};
-        let cone = Surface::Cone {
-            frame: frame(),
-            slope: geom::ConeSlope::fixture_half_angle(FRAC_PI_4),
-        };
+        let cone = Surface::Cone(geom::Cone::at_apex(
+            frame(),
+            geom::ConeSlope::fixture_half_angle(FRAC_PI_4),
+        ));
         let fan = |theta: f64| [[0.0, 1.0], [theta, 1.0], [0.0, 0.0]];
         let apex = [false, false, true];
         let at = |uv: [[f64; 2]; 3]| {
@@ -996,10 +1020,10 @@ mod tests {
     /// every corner flagged on a cone, whose flagged corners have no normal.
     #[test]
     fn a_triangle_with_no_corner_read_is_folded() {
-        let cone = Surface::Cone {
-            frame: frame(),
-            slope: geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
-        };
+        let cone = Surface::Cone(geom::Cone::at_apex(
+            frame(),
+            geom::ConeSlope::fixture_half_angle(core::f64::consts::FRAC_PI_4),
+        ));
         let tri = [[0.0, 1.0], [0.5, 1.0], [0.2, 1.5]].map(|[u, v]| cone.eval(u, v));
         let normal = (tri[1] - tri[0]).cross(tri[2] - tri[0]);
         for sense in [true, false] {

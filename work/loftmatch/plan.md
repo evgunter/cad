@@ -22,7 +22,8 @@ What is left at P1 is `tier-3-passes-a-fold-once-its-edge-is-cut-there`.
    after 1.
 
 `a-square-wire-spring-whose-wire-keeps-a-face-to-its-axis-cannot-be-written`
-waits on NEWVERBS's helix sweep (PR 10203 settled its design).
+has the tour's comparison cell left: a sweep along a screw writes the
+spring.
 
 No cut is relayed between sections any more. Whether two sides are
 parallel under the band is `wrap`'s to decide.

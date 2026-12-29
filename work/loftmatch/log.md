@@ -198,3 +198,5 @@ note is `docs/doc-ledger/carverest-merges-into-loftmatch.md`). The slate is
   cut at its fold, or up to 3 % short of it, because an edge whose class it could
   not read is reported by no check. The unit on `loftmatch/tier-3-fold` asks such
   an edge for its changes, and a vertex which way each side turns.
+
+- 2026-12-26 — (CURVE orchestrator) PR 11604, in review, touches ground of this program: an oblique end face and the section of two equal cylinders hold a point of their arc and not a far centre, `geom_brep::TiltedSection` is the one mint of a plane's tilted section of a cylinder, and clippy disallows `Curve3::ellipse` and `Ellipse::new` in production. The parameter's zero of those ellipses moves to the anchor.
