@@ -148,3 +148,21 @@ pub(crate) fn off_cone(carrier: &geom::Curve3<f64>, cone: &Surface<f64>) -> f64 
         })
         .fold(0.0, f64::max)
 }
+
+/// **How far `p` stands off `s` as the section doors read it**: a door
+/// serves the circles and loops on both halves of a cone, so on a cone
+/// this is the double cone's elevation, and on every other kind the
+/// surface's own residual.
+pub(crate) fn section_residual<T: Real>(s: &Surface<T>, p: geom_core::Point3<T>) -> T {
+    match *s {
+        Surface::Cone(cone) => geom_brep::double_cone_elevation(
+            geom::Line {
+                origin: cone.apex(),
+                dir: cone.axis_unit(),
+            },
+            cone.slope(),
+            p,
+        ),
+        _ => geom_brep::implicit_residual(s, p),
+    }
+}

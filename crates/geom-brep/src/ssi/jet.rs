@@ -75,7 +75,7 @@ impl Poly3 {
     }
 
     /// The value at `s = 0`. Read by the tests, which pin it against
-    /// `implicit_residual` — the production path only ever wants the
+    /// `search_residual` — the production path only ever wants the
     /// higher coefficients, since the value it already has.
     #[cfg(test)]
     pub(crate) fn value(self) -> f64 {
@@ -251,7 +251,7 @@ fn path(p: Point3<f64>, d1: Vec3<f64>, d2: Vec3<f64>) -> Vec3Poly {
 /// as a truncated third-order series.
 ///
 /// The six analytic kinds are written out against the same algebra as
-/// [`crate::implicit::implicit_residual`], term for term and in the
+/// [`crate::implicit::search_residual`], term for term and in the
 /// same order, so the two agree on the constant coefficient (pinned by
 /// test). [`Surface::Nurbs`] has no implicit form and yields poison —
 /// the ℝ³ implicit-pair trace is never routed a NURBS operand (the
@@ -293,7 +293,7 @@ pub(crate) fn implicit_path_jet(
             let (apex, axis) = (cone.apex(), cone.axis());
             let (h, w) = axial_radial(r, apex, axis);
             let rho = w.dot(w).sqrt();
-            // `implicit_residual`'s own form.
+            // `search_residual`'s own form.
             rho.sub(h.abs_stable().scale(slope.get()))
                 .scale(slope.cos())
         }
@@ -355,7 +355,7 @@ fn axial_radial(r: Vec3Poly, anchor: Point3<f64>, axis: Vec3<f64>) -> (Poly3, Ve
 #[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 mod tests {
     use super::*;
-    use crate::implicit::implicit_residual;
+    use crate::implicit::search_residual;
 
     fn sphere() -> Surface<f64> {
         Surface::Sphere {
@@ -419,13 +419,13 @@ mod tests {
     /// a fork between the two would make the marcher chase a locus the
     /// certificate does not check.
     #[test]
-    fn constant_term_is_the_implicit_residual() {
+    fn constant_term_is_the_search_residual() {
         let p = Point3::new(0.9, 0.35, 0.6);
         let d1 = Vec3::new(0.4, -0.7, 0.2);
         let d2 = Vec3::new(-0.1, 0.25, 0.05);
         for s in [sphere(), cylinder(), oval(), torus(), cone()] {
             let j = implicit_path_jet(&s, p, d1, d2);
-            let f = implicit_residual(&s, p);
+            let f = search_residual(&s, p);
             assert!(
                 (j.value() - f).abs() <= 1e-15 * (1.0 + f.abs()),
                 "{:?}: series {} vs residual {f}",
@@ -436,7 +436,7 @@ mod tests {
     }
 
     /// The whole series, against Richardson-extrapolated differences of
-    /// `implicit_residual` along the same path — an independent
+    /// `search_residual` along the same path — an independent
     /// reference sharing no code with the series algebra.
     #[test]
     fn series_matches_numerical_derivatives_along_the_path() {
@@ -448,7 +448,7 @@ mod tests {
             let j = implicit_path_jet(&s, p, d1, d2);
             let at = |t: f64| {
                 let q = p + d1 * t + d2 * (0.5 * t * t);
-                implicit_residual(&s, q)
+                search_residual(&s, q)
             };
             // Central differences, Richardson-extrapolated to O(h⁴).
             let d1n = {

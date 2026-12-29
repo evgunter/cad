@@ -457,14 +457,14 @@ fn cylinder_patch_matches_oracle_both_sides_and_flipped_carriers() {
 }
 
 #[test]
-fn cone_patch_matches_oracle_on_both_nappes_and_sides() {
-    let s = cone_s();
-    // Upper nappe (v > 0), lower nappe (v < 0): the flux's sign must
-    // hold for all four (nappe × side) cases.
-    for &rect in &[[0.3, 2.4, 0.5, 1.7], [0.3, 2.4, -1.7, -0.5]] {
+fn cone_patch_matches_oracle_on_both_halves_and_sides() {
+    let rect = [0.3, 2.4, 0.5, 1.7];
+    // A cone and the other half of its double cone: the flux's sign must
+    // hold for all four (half × side) cases.
+    for s in [cone_s(), cone_s().opposite()] {
         for &sigma in &[1.0, -1.0] {
             check_patch(
-                &format!("cone {rect:?} sigma={sigma}"),
+                &format!("{s:?} {rect:?} sigma={sigma}"),
                 &s,
                 rect,
                 sigma,
@@ -475,14 +475,14 @@ fn cone_patch_matches_oracle_on_both_nappes_and_sides() {
 }
 
 #[test]
-fn cone_nappe_spanning_is_refused_typed() {
+fn a_cone_patch_past_the_apex_is_refused_typed() {
     let s = cone_s();
     let lp = patch_loop(&s, [0.3, 2.4, -1.0, 1.0], 1.0, false);
-    // v-range definitely straddles the apex: refuse, never integrate.
-    // (The rims are honest circles of |v|·sinα on both nappes.)
+    // The v-range definitely straddles the apex, and past it the boundary
+    // is off the cone: refuse, never integrate.
     match curved_face(&s, &lp.edges, geom_brep::FaceSense::ALONG, band()) {
-        Err(PropsError::NappeSpanning) => {}
-        other => panic!("expected NappeSpanning, got {other:?}"),
+        Err(PropsError::OffSurface { what }) if what == geom_brep::RimRead::Fit.key() => {}
+        other => panic!("expected the rim past the apex off the cone, got {other:?}"),
     }
 }
 

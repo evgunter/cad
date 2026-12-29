@@ -365,8 +365,8 @@ fn on_unit(origin: Point3<f64>, dir: Vec3<f64>) -> UnitLine {
 }
 
 /// **A line on the chart, or within the zero band of it, is not read
-/// off**: each cone's generators through the apex on both nappes, read
-/// over spans across the apex and to one side; the same shifted along
+/// off**: each cone's generators, read over spans from the apex and clear
+/// of it; the same shifted along
 /// the rim by `0.5·zero` (`0.44·zero` off at the apex); a cylinder's
 /// rulings; and a plane's lines. The incidence door passes each at both
 /// scalars, where a read whose rounding the charge did not cover, or a
@@ -385,13 +385,11 @@ fn a_line_on_the_chart_or_inside_the_zero_band_is_not_read_off() {
             match surface {
                 Surface::Cone(cone) => {
                     let apex = cone.apex();
-                    for v in [0.3, -0.3] {
-                        let wall = surface.eval(u, v);
-                        let g = wall - apex;
-                        let side = surface.deriv_u(u, v).normalize();
-                        for shift in [0.0, 0.5 * zero()] {
-                            lines.push(on_unit(wall + side * shift, g));
-                        }
+                    let wall = surface.eval(u, 0.3);
+                    let g = wall - apex;
+                    let side = surface.deriv_u(u, 0.3).normalize();
+                    for shift in [0.0, 0.5 * zero()] {
+                        lines.push(on_unit(wall + side * shift, g));
                     }
                 }
                 Surface::Cylinder { frame, .. } => {
@@ -407,7 +405,7 @@ fn a_line_on_the_chart_or_inside_the_zero_band_is_not_read_off() {
         }
         let surface_i = surface.fixture_at(geom_core::lift::Stated(&f));
         for (line, k) in lines {
-            for span in [(-1.5, 0.5), (-0.4, 1.0), (0.1, 0.6)] {
+            for span in [(-1.0, 0.5), (-0.4, 1.0), (0.1, 0.6)] {
                 let span = (span.0 * k, span.1 * k);
                 let carrier = Curve3::Line(line);
                 let carrier_i = carrier.fixture_at(geom_core::lift::Stated(f));
@@ -427,7 +425,7 @@ fn a_line_on_the_chart_or_inside_the_zero_band_is_not_read_off() {
     }
     assert_eq!(
         read,
-        3 * 4 * 2 * 2 * 3 + 2 * 4 * 3,
+        3 * 4 * 2 * 3 + 2 * 4 * 3,
         "the table's lines are all read"
     );
 }

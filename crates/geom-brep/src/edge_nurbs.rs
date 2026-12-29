@@ -3349,7 +3349,7 @@ fn free_residual<T: Decide>(
         let p = carrier.eval(free(t));
         operands
             .iter()
-            .map(|operand| crate::implicit::implicit_residual(operand, p))
+            .map(|operand| crate::implicit::search_residual(operand, p))
             .collect::<Vec<T>>()
     };
     let residuals: Vec<T> = match carrier {

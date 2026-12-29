@@ -629,7 +629,9 @@ mod tests {
                     assert!((got - want).abs() <= far, "{what}: {got:e}, want {want:e}");
                     assert!((cone.along_ruling(p) - along).abs() <= far, "{what}");
                     let grad = cone.distance_gradient(p);
-                    assert!((grad.norm() - 1.0).abs() < 1e-14, "{what}: {grad:?}");
+                    // A direction rounds as the way from the apex does.
+                    let turned = 1e-14 + far / from.norm();
+                    assert!((grad.norm() - 1.0).abs() < turned, "{what}: {grad:?}");
                     if want.abs() > 0.5 {
                         let to_foot = (p - grad * got - foot).norm();
                         assert!(to_foot <= 4.0 * far, "{what}: the foot by {to_foot:e}");
@@ -641,12 +643,17 @@ mod tests {
 
     /// **The distance's derivatives are its own**: the Hessian form is the
     /// gradient's difference along a step, over the ruling and behind the
-    /// apex, and the dual scalar's tangent is the gradient.
+    /// apex, and the dual scalar's tangent is the gradient. Level with the
+    /// apex on the ruling's normal the two meet and the Hessian steps, so no
+    /// point there is read.
     #[test]
     fn the_distances_derivatives_are_the_distances() {
         use geom_core::Dual64;
         let k = SLOPES[0];
-        for (p, ..) in about_the_ruling(k) {
+        for (p, tip, ruling, ..) in about_the_ruling(k) {
+            if (p - tip).dot(ruling).abs() < 1e-3 {
+                continue;
+            }
             for (cone, dual) in cones::<f64>(k).into_iter().zip(cones::<Dual64>(k)) {
                 let d = Vec3::new(0.3, -0.5, 0.2);
                 let h = 1e-5;

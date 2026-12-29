@@ -697,8 +697,9 @@ impl Bracketed<'_> {
     /// steps along.
     fn at(self, p: Point3<f64>) -> (f64, Vec3<f64>) {
         (
-            crate::implicit_residual(self.surface, p).abs() + certified_hi(self.form.lift().abs()),
-            crate::implicit_gradient(self.surface, p),
+            crate::implicit::search_residual(self.surface, p).abs()
+                + certified_hi(self.form.lift().abs()),
+            crate::implicit::search_gradient(self.surface, p),
         )
     }
 }

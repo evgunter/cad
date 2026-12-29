@@ -281,7 +281,7 @@ pub(super) fn class_in_band(
 
 /// A circle of the cone that is no rim (a tilted section's nearest
 /// circle, its tilt reading definite) stands `0.4·zero` off the cone and
-/// certifies through the projected lane on both nappes, on a narrow and
+/// certifies through the projected lane on both halves, on a narrow and
 /// a wide cone, over an arc across the azimuth window's cut and over a
 /// whole turn; its envelope covers the residual, which is incidence
 /// alone (red under `circle-incidence`).
@@ -292,6 +292,7 @@ fn a_cone_circle_that_is_no_rim_certifies_through_the_projected_lane() {
         for h in [2.0, -1.5] {
             let tau = cone_tilt_for(&surface, alpha, h, 0.4 * zero());
             let carrier = cone_section_circle(&surface, alpha, h, tau);
+            let surface = geom::test_support::half(&surface, h);
             let what = format!("α {alpha}, h {h}, τ {tau:e}");
             let Some(form) = carrier_harmonic(&carrier) else {
                 unreachable!("a circle has a harmonic form")
@@ -354,7 +355,7 @@ fn a_torus_crest_circle_certifies_through_the_projected_lane() {
 }
 
 /// A circle whose class reading is in band takes the projected lane and
-/// certifies: a rim whose tilt reads in band on the cone (both nappes)
+/// certifies: a rim whose tilt reads in band on the cone (both halves)
 /// and the torus (its outer equator, where an axial move is tangent to
 /// the tube), and on the cylinder a circle whose radial amplitude reads
 /// in band.
@@ -366,6 +367,7 @@ fn an_in_band_rim_certifies_through_the_projected_lane() {
         let surface = cone(alpha);
         let rho = h.abs() * alpha.tan();
         let carrier = cone_section_circle(&surface, alpha, h, (in_band() / rho).asin());
+        let surface = geom::test_support::half(&surface, h);
         rows.push((format!("cone, h {h}"), surface, carrier));
     }
     {

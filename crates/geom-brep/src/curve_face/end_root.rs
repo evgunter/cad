@@ -536,7 +536,7 @@ impl<T: Decide> Pivot<'_, T> {
             let far: Point3<T> = carrier.eval(at);
             let clear = one_sided(
                 EndRootRead::WindowClear,
-                Margin::of(crate::implicit_residual(surface, far)),
+                Margin::of(crate::implicit::search_residual(surface, far)),
                 band,
                 HALVED,
             );

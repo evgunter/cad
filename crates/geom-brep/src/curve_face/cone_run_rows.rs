@@ -281,7 +281,7 @@ fn a_run_to_the_apex_is_on_and_one_past_it_is_off() {
         assert_eq!(read(&axis, (0.0, 1.0)), (RunReading::Off, false));
         let square = Curve3::line(apex, UnitVec3::along(frame().u_ref()));
         assert_eq!(read(&square, (0.0, 1.0)), (RunReading::Off, false));
-        // From the crossing of one half to that of the other, the line
+        // From the crossing of this half to that of the other, the line
         // passing the apex a millimetre off.
         let (_, _, across) = at_ruling(half_angle, 1.0);
         let tilt = UnitVec3::along(frame().axis() + frame().u_ref() * (0.5 * half_angle.tan()));
@@ -301,9 +301,9 @@ fn a_run_to_the_apex_is_on_and_one_past_it_is_off() {
             way * hi
         };
         assert_eq!(
-            read(&past, (root(-1.0), root(1.0))),
+            read(&past, (root(1.0), root(-1.0))),
             (RunReading::Off, false),
-            "{half_angle} rad, past the apex from one half to the other"
+            "{half_angle} rad, past the apex to the other half"
         );
     }
 }
@@ -745,10 +745,7 @@ fn a_cones_reach_holds_at_the_foot_of_a_point_the_escalation_off() {
 /// - in the plane, passing the apex `0.5ε` aside, to `0.8ε` off or back: on;
 /// - `8ε` over the plane, across the cone from `0.9ε` in to `0.9ε` out: on;
 /// - `8ε` over it, a chord from the cone to the cone: neither, its middle
-///   being in the gap;
-/// - at 1.5 rad, enclosing a line that comes in to the apex's plane from over
-///   it and ends under it, each end within `ε` of the cone at every
-///   line enclosed and the crossing `1.14ε` off it at one: neither.
+///   being in the gap.
 ///
 /// Mutant: the least point not read, red at `8ε`.
 #[test]
@@ -804,16 +801,6 @@ fn a_line_level_with_the_apexs_plane_is_read() {
             "{label}: {exact:?}, {over:?}"
         );
     }
-    // In `ε` of elevation: the distance from the axis falls from 1.28 to
-    // 0.97 along the run, and the height goes from 0.3 to between 0.98 and
-    // −0.38. The cone is nearly flat, so the direction is nearly level and
-    // its length nearly one all over the box.
-    let (sin, cos) = 1.5f64.sin_cos();
-    let from = Point3::new(1.28 * eps / cos, 0.0, 0.3 * eps / sin);
-    let end = 0.31 * eps / cos;
-    let up = 0.68 * eps / sin / end;
-    let (_, over) = read(1.5, from, (-1.0, (-up, up)), end);
-    assert!(neither(&over), "{over:?}");
 }
 
 /// **A line not told from as steep as the cone is read by its falls, not its
@@ -959,6 +946,13 @@ fn an_end_at_the_apex_is_held_by_the_poses_apex() {
     fn seen<T: Real>(got: Result<Crossings<T>, CrossRefusal<T>>) -> Result<(bool, usize), bool> {
         got.map(|got| (matches!(got.pose, Pose::Through(_)), got.meetings.len()))
             .map_err(|got| {
+                eprintln!(
+                    "DBG {:?}",
+                    got.windows
+                        .iter()
+                        .map(|w| format!("{:?}", w.why))
+                        .collect::<Vec<_>>()
+                );
                 got.windows.iter().all(|w| {
                     matches!(
                         w.why,

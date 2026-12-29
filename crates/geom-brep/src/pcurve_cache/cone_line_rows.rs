@@ -160,7 +160,7 @@ fn certifies_projected(
 
 /// A ruling anchored at the apex's height within the band reads its
 /// nappe in band and takes the projected lane over an interval clear of
-/// the apex, on both nappes, a narrow and a wide cone, and on both sides
+/// the apex, on both halves, a narrow and a wide cone, and on both sides
 /// of the azimuth window's cut; and one standing `0.6·zero` off the cone
 /// certifies carrying its miss.
 #[test]
@@ -176,6 +176,7 @@ fn a_ruling_whose_nappe_reads_in_band_certifies_through_the_projected_lane() {
             for phi in [0.4, core::f64::consts::PI - 1e-3, -2.0] {
                 for off in [0.0, 0.6 * zero()] {
                     let carrier = ruling(&surface, phi, sigma, in_band(), off);
+                    let surface = geom::test_support::half(&surface, sigma);
                     certifies_projected(
                         &format!("α {alpha} from its {hold}, σ {sigma}, φ {phi}, off {off:e}"),
                         &carrier,

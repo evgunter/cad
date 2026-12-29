@@ -426,12 +426,12 @@ fn a_cone_generator_on_one_nappe_certifies_as_crossing() {
     }
 }
 
-/// A generator through the apex, or ending on it, refuses on the cone as
+/// A generator ending on the apex, at either end, refuses on the cone as
 /// a row through its chart's singular point, before any image
 /// certificate or contact reading, and the pick states no such row.
 #[test]
 fn a_cone_generator_reaching_the_apex_refuses_on_the_cone() {
-    for (before, span) in [(1.0, (0.5, 1.5)), (0.0, (0.0, 1.0))] {
+    for (before, span) in [(1.0, (1.0, 1.5)), (0.0, (0.0, 1.0))] {
         let row = cone_generator(before, span);
         let (_, pair, keys) = arena(&row);
         let image = |k: SurfaceKey| {

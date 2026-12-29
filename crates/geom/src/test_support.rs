@@ -281,6 +281,17 @@ pub const CHART_FRAMES: [(f64, bool); 6] = [
     (0.7, true),
 ];
 
+/// **One half of the double cone that the cone `surface` is a half of**:
+/// itself where `way` is positive, and the other ([`crate::Cone::opposite`])
+/// where it is not. Panics on any other kind.
+#[must_use]
+pub fn half(surface: &Surface<f64>, way: f64) -> Surface<f64> {
+    let Surface::Cone(cone) = surface else {
+        panic!("a cone has halves, a {:?} has none", surface.kind())
+    };
+    Surface::Cone(if way > 0.0 { *cone } else { cone.opposite() })
+}
+
 /// **`surface` on another chart**: its frame's seam turned by `t` about
 /// its axis (or a plane's normal), and the axis flipped when `flip`, but
 /// for a cone's, which runs into the cone.

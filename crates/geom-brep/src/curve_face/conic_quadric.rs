@@ -393,7 +393,7 @@ pub(super) fn conic_quadric_method<T: Decide>(
                 Walked::closed(super::circle_roots::sphere_roots(&h, (t0, t1)).to_vec())
             }
             _ => super::circle_roots::roots_between_extremes(
-                &|theta| crate::implicit_residual(surface, conic.point_at(theta)),
+                &|theta| crate::implicit::search_residual(surface, conic.point_at(theta)),
                 &h,
                 (t0, t1),
                 conic.speed_hi(),
@@ -413,7 +413,7 @@ pub(super) fn conic_quadric_method<T: Decide>(
                     crate::conic_distance::walk(
                         &conic,
                         surface_of,
-                        &|theta| crate::implicit_residual(surface, conic.point_at(theta)),
+                        &|theta| crate::implicit::search_residual(surface, conic.point_at(theta)),
                         (t0, t1),
                         (2, LADDER_ROWS.verify()),
                         band,
@@ -549,7 +549,7 @@ fn cone_ladder<T: Decide>(
         (t0, t1),
         half_angle_roots_past(
             &h.f,
-            |theta| crate::implicit_residual(surface, conic.point_at(theta)),
+            |theta| crate::implicit::search_residual(surface, conic.point_at(theta)),
             ladder_frame(conic, (t0, t1), noise, h.floor),
             &LADDER_ROWS,
             &RootSlack {

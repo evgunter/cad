@@ -121,11 +121,10 @@ pub struct ChartPoint<T: Real> {
     /// cylinder (module docs).
     pub uv: Point2<T>,
     /// Whether the point's coordinates are not decided past the band:
-    /// it lies within the band of the chart's axis, of a torus's tube
-    /// circle, or of a cone's apex plane, where more than one `u` names
-    /// a foot (module docs). On a sphere this is the band of its poles;
-    /// on a cone, of its apex and, for a wide cone, the ring about it
-    /// the apex plane's band cuts.
+    /// it lies within the band of the chart's axis or of a torus's tube
+    /// circle, or its foot is a cone's apex or within the band of it, where
+    /// more than one `u` names a foot (module docs). On a sphere this is the
+    /// band of its poles; on a cone, of its apex, and all that is behind it.
     pub singular: bool,
 }
 
@@ -1376,7 +1375,8 @@ mod tests {
             let out = cone.u_ref();
             let (sin, cos) = cone.slope().sin_cos();
             let normal = out * cos - cone.axis() * sin;
-            for (back, off) in [(5e-9, 0.7), (0.3, 0.7), (0.3, 0.1)] {
+            // Behind the apex on the ruling's own side of the axis.
+            for (back, off) in [(5e-9, 0.7), (0.05, 0.7), (1e-3, 0.1)] {
                 let ruling = cone.axis() * cos + out * sin;
                 let p = cone.apex() + normal * off - ruling * back;
                 let read = wide.chart_point(p, band()).unwrap();

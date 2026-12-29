@@ -567,8 +567,7 @@ fn envelope(
         .map(|held| held.certificate().envelope)
 }
 
-/// **A ruling's and a rim's image are one chart point from each hold**, on
-/// the nappe of the held circle and on the other: what the derivation
+/// **A ruling's and a rim's image are one chart point from each hold**: what the derivation
 /// mints from a circle a meter up is the first circle's, `v` counted from
 /// there, and so is the apex's where the apex is near enough for the
 /// carrier to read as on the cone from it. A ruling whose origin stands off
@@ -581,7 +580,7 @@ fn a_ruling_and_a_rim_take_one_image_wherever_the_cone_is_held() {
         let surface = Surface::Cone(t.circle);
         let frame = t.circle.held_frame();
         let (sin, cos) = t.circle.slope().sin_cos();
-        for v0 in [-0.4, 0.7, -2.0 * t.slant] {
+        for v0 in [-0.4, 0.7] {
             let u0 = 0.7f64;
             let rho = 1.0 + v0 * sin;
             let radial = frame.u_ref() * u0.cos() + frame.v_ref() * u0.sin();
@@ -591,17 +590,14 @@ fn a_ruling_and_a_rim_take_one_image_wherever_the_cone_is_held() {
             );
             let rim = Curve3::Circle(geom::Circle::new(
                 frame.with_origin(frame.origin() + frame.axis() * (v0 * cos)),
-                geom::Radius::fixture(rho.abs(), Tol::witness()).size(),
+                geom::Radius::fixture(rho, Tol::witness()).size(),
             ));
-            // The other nappe of a slender wall stands as far off as its
-            // apex, which a carrier there is rounded at.
-            let far = if rho < 0.0 { t.far } else { 0.0 };
             for (what, carrier) in [("a ruling", ruling), ("a rim", rim)] {
                 for (hold, cone, further) in thrice(k) {
                     let what = format!("k = {k:e}, {what} at v = {v0:e}, from {hold}");
                     let read =
                         super::chart_pcurve_over(&carrier, 0.0, 2.0, &Surface::Cone(cone), band());
-                    let apart = if further == t.slant { t.far } else { far };
+                    let apart = if further == t.slant { t.far } else { 0.0 };
                     let image = match read {
                         Ok(image) => image,
                         Err(_) if apart > 0.1 * band().zero() => continue,

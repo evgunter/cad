@@ -538,7 +538,7 @@ impl Partner for &ImplicitForm {
             let (u, v) = uv(t);
             let settle = Settle {
                 state: [u, v],
-                residual: crate::implicit_residual(&partner, wall.eval(u, v)).abs(),
+                residual: crate::implicit::search_residual(&partner, wall.eval(u, v)).abs(),
                 stop: root.stop,
             };
             (t, settle)

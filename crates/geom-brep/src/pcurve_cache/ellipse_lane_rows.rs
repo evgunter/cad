@@ -196,7 +196,7 @@ fn takes_the_general_lane(
 }
 
 /// **A cone section whose orientation reads in band certifies through
-/// the projected lane**, on both nappes, over an arc and a whole turn:
+/// the projected lane**, on both halves, over an arc and a whole turn:
 /// the needle of [`cone_in_band_needle`], whose minor semi-axis passes
 /// the escalation band and whose orientation falls inside it. It stands
 /// `0.63·zero` off, and its envelope covers that residual, which is
@@ -208,23 +208,30 @@ fn takes_the_general_lane(
 /// `b − zero` of the escalation band. A minor semi-axis inside the band
 /// takes the lane too, and ends at the meter, as on every lane.
 ///
-/// It certifies at every ε, at `f64` and at `Interval`, on both nappes.
+/// It certifies at every ε, at `f64` and at `Interval`, on both halves.
 #[test]
 fn an_in_band_cone_section_certifies_through_the_projected_lane() {
-    let cone = cone(0.5);
+    let stated = cone(0.5);
     for sigma in [1.0, -1.0] {
-        let needle = cone_in_band_needle(&cone, sigma);
+        let needle = cone_in_band_needle(&stated, sigma);
+        let cone = geom::test_support::half(&stated, sigma);
         for span in [(0.3, 2.5), (-1.0, TAU - 1.0)] {
-            let what = format!("nappe {sigma}, span {span:?}");
+            let what = format!("half {sigma}, span {span:?}");
             takes_the_general_lane(&what, &needle, span, &cone, true);
             certifies_projected(&what, &needle, span, &cone);
         }
-        let thin = cone_needle(&cone, sigma, 1.2, (0.3, 0.5 * band().escalate(), 0.0), 0.0);
+        let thin = cone_needle(
+            &stated,
+            sigma,
+            1.2,
+            (0.3, 0.5 * band().escalate(), 0.0),
+            0.0,
+        );
         let (image, image_i) = derived(&thin, (0.3, 2.5), &cone);
         let image = image.unwrap_or_else(|e| panic!("the thin needle derives: {e:?}"));
         assert!(
             matches!(image, Pcurve::Projected(_)) && matches!(image_i, Ok(Pcurve::Projected(_))),
-            "nappe {sigma}: a needle under the band takes the projected image"
+            "half {sigma}: a needle under the band takes the projected image"
         );
         let met = PcurveCache::certify(image, 0.3, 2.5, &thin, &cone, band());
         assert!(
@@ -235,7 +242,7 @@ fn an_in_band_cone_section_certifies_through_the_projected_lane() {
                     ..
                 })
             ),
-            "nappe {sigma}: a needle under the band ends at the interval meter: {:?}",
+            "half {sigma}: a needle under the band ends at the interval meter: {:?}",
             met.map(|c| c.certificate().envelope)
         );
     }

@@ -5,7 +5,7 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use crate::shared::surf::{self, at_apex};
+use crate::shared::surf::{self, at_apex, section_residual};
 use crate::shared::tol::{band, eps};
 use geom::Curve3;
 use geom::{Surface, SurfaceKind};
@@ -1649,7 +1649,7 @@ mod interval {
             for t in [0.0, 0.9, 2.2, -2.8, 5.1] {
                 let p = c.eval(Interval::from_f64(t));
                 for (name, surf) in [("cone", &cone), ("cylinder", &cyl)] {
-                    let r = implicit_residual(surf, p);
+                    let r = section_residual(surf, p);
                     assert!(
                         r.lo() <= 0.0 && 0.0 <= r.hi(),
                         "{which}: {name} residual at {t}: [{}, {}]",
@@ -2651,10 +2651,10 @@ fn a_cones_tilted_seam_serves_its_circles_in_their_planes() {
             for k in 0..17 {
                 let p = c.eval(0.37 * k as f64);
                 assert!(
-                    implicit_residual(&unit_cone, p).abs() < 1e-13
+                    section_residual(&unit_cone, p).abs() < 1e-13
                         && implicit_residual(other, p).abs() < 1e-13,
                     "{which}, {arm}: sample {k} stands {:e} off the cone, {:e} off its partner",
-                    implicit_residual(&unit_cone, p),
+                    section_residual(&unit_cone, p),
                     implicit_residual(other, p)
                 );
             }
@@ -2719,7 +2719,7 @@ fn cone_cylinder_coaxial_cut_is_two_exact_circles_zero_residual() {
         for k in 0..17 {
             let p = c.eval(0.37 * k as f64);
             assert!(
-                implicit_residual(&cone, p).abs() < 1e-13,
+                section_residual(&cone, p).abs() < 1e-13,
                 "{which}: cone residual at sample {k}"
             );
             assert!(

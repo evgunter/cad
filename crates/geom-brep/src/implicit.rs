@@ -166,6 +166,61 @@ pub fn double_cone_elevation<T: Real>(
     cone_offset(w.norm(), h.abs(), slope)
 }
 
+/// **The residual that a search runs on**: [`implicit_residual`], and on a
+/// cone the double cone's ([`double_cone_elevation`]), whose zeros the
+/// quadric form that a search isolates its roots by has too. A root or a
+/// section that a search lists may therefore stand on the cone's other half,
+/// and whoever holds a face of the cone reads which.
+pub(crate) fn search_residual<T: Real>(s: &Surface<T>, p: Point3<T>) -> T {
+    match *s {
+        Surface::Cone(cone) => double_cone_elevation(apex_axis(&cone), cone.slope(), p),
+        _ => implicit_residual(s, p),
+    }
+}
+
+/// [`search_residual`]'s gradient: on a cone the nearer half's, unit off
+/// the axis, the opening half's in the apex's plane, and poison on the axis.
+pub(crate) fn search_gradient<T: Real>(s: &Surface<T>, p: Point3<T>) -> Vec3<T> {
+    match *s {
+        Surface::Cone(cone) => {
+            let (sin, cos) = cone.slope().sin_cos();
+            let axis = apex_axis(&cone);
+            let (h, w) = axial_radial(p, axis.origin, axis.dir.get());
+            // copysign-mint: asked — the nearer half's gradient, the sign of the height above the apex
+            w.normalize() * cos - axis.dir.get() * sin.copysign(h)
+        }
+        _ => implicit_gradient(s, p),
+    }
+}
+
+/// [`search_residual`]'s Hessian: on a cone its parallel's bend, poison on
+/// the axis.
+pub(crate) fn search_hessian<T: Real>(s: &Surface<T>, p: Point3<T>) -> Mat3<T> {
+    match *s {
+        Surface::Cone(cone) => {
+            let axis = apex_axis(&cone);
+            let (_, w) = axial_radial(p, axis.origin, axis.dir.get());
+            let (out, rho) = w.direction_and_length();
+            let round = axis.dir.get().cross(out);
+            let bend = cone.slope().cos() / rho;
+            Mat3::from_cols(
+                round * (round.x * bend),
+                round * (round.y * bend),
+                round * (round.z * bend),
+            )
+        }
+        _ => implicit_hessian(s, p),
+    }
+}
+
+/// The cone's axis, from its apex.
+fn apex_axis<T: Real>(cone: &geom::Cone<T>) -> geom::Line<T> {
+    geom::Line {
+        origin: cone.apex(),
+        dir: cone.axis_unit(),
+    }
+}
+
 /// The cone residual itself, from a point's distance `rho` from the axis
 /// and its height `s` toward the half asked about: `(rho − s·k)·cos α`
 /// for the slope `k`, the offset from that half's ruling as a whole line,

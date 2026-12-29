@@ -350,7 +350,7 @@ fn checked(
         for (i, c) in listed.iter().enumerate() {
             let w = c.witness.expect("every listed component is witnessed");
             for s in [a, b] {
-                let r = geom_brep::implicit_residual(s, w);
+                let r = crate::shared::surf::section_residual(s, w);
                 assert!(
                     r.abs() <= 1e-9,
                     "witness {w:?} of component {i} is {r:e} off {s:?}"
@@ -391,7 +391,7 @@ fn checked(
                     "cut end {x:?} stands {off:e} off the region's boundary"
                 );
                 for s in [a, b] {
-                    let r = geom_brep::implicit_residual(s, x);
+                    let r = crate::shared::surf::section_residual(s, x);
                     assert!(r.abs() <= placed, "cut end {x:?} is {r:e} off {s:?}");
                 }
             }
@@ -1379,7 +1379,7 @@ fn coaxial_circles(
         for k in 0..64 {
             let x = curve.eval(TAU * f64::from(k) / 64.0);
             for s in [a, b] {
-                let r = geom_brep::implicit_residual(s, x);
+                let r = crate::shared::surf::section_residual(s, x);
                 assert!(r.abs() < 1e-12, "{what}: {x:?} stands {r:e} off {s:?}");
             }
         }
@@ -2038,7 +2038,7 @@ fn carried_to_the_apex(
         for k in 0..=64 {
             let x = c.carrier().eval(t0 + (t1 - t0) * f64::from(k) / 64.0);
             for s in [a, b] {
-                let r = geom_brep::implicit_residual(s, x);
+                let r = crate::shared::surf::section_residual(s, x);
                 assert!(
                     r.abs() <= band().zero(),
                     "{what}: {x:?} stands {r:e} off {s:?}"
@@ -2433,7 +2433,7 @@ fn crossings_carried(
         for k in 0..=64 {
             let x = c.carrier().eval(t0 + (t1 - t0) * f64::from(k) / 64.0);
             for s in [a, b] {
-                let r = geom_brep::implicit_residual(s, x);
+                let r = crate::shared::surf::section_residual(s, x);
                 assert!(
                     r.abs() <= band().zero(),
                     "{what}: {x:?} stands {r:e} off {s:?}"
@@ -3501,7 +3501,7 @@ fn carried_on_both(what: &str, section: &PairSection<f64>) -> CarriedSection<f64
         for k in 0..=32 {
             let x = c.carrier().eval(t0 + (t1 - t0) * f64::from(k) / 32.0);
             for s in [a, b] {
-                let r = geom_brep::implicit_residual(s, x);
+                let r = crate::shared::surf::section_residual(s, x);
                 assert!(r.abs() <= 1e-7, "{what}: {x:?} stands {r:e} off {s:?}");
             }
         }

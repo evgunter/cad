@@ -3740,9 +3740,12 @@ fn require_cone_ellipse<T: Decide>(
 /// the segment is no farther off than its farther end. Inside, a point is no
 /// deeper than its elevation `ρ·cos α − h·sin α` is ([`cone_offset`]), with
 /// `ρ` its distance from the axis and `h` its height above the apex: `h` is
-/// affine along the segment and `ρ` convex, so that is below the chord of
-/// the ends' by at most `cos α` times the radial sag ([`radial_sag`]). The
-/// ends are exact.
+/// affine along the segment and `ρ` convex, so over a piece of it that is
+/// below the chord of the piece's ends by at most `cos α` times its radial
+/// sag ([`radial_sag`]). A segment that crosses the apex's plane is read in
+/// the two pieces that the plane parts it in, since beside the apex `ρ` turns
+/// there and the whole segment's sag is not the cone's. The ends and the
+/// crossing are exact.
 ///
 /// Then whether the on-surface line is a generator, the inventory's
 /// question (`MeridianRead::Generator`, [`cone_generator_miss`]): how far
@@ -3772,9 +3775,19 @@ fn require_cone_generator<T: Decide>(
         (e.p1() - apex).dot(axis.get()),
     );
     let far = |q: Vec3<T>, h: T| slope.signed_distance(q.norm(), h * slope.get());
-    let over = |q: Vec3<T>, h: T| cone_offset(q.norm(), h, slope);
     let outside = far(q0, h0).max(far(q1, h1));
-    let inside = radial_sag(q0, q1) * cos_a - over(q0, h0).min(over(q1, h1));
+    let (e0, e1) = (
+        cone_offset(q0.norm(), h0, slope),
+        cone_offset(q1.norm(), h1, slope),
+    );
+    let deep = |qa: Vec3<T>, ea: T, qb: Vec3<T>, eb: T| radial_sag(qa, qb) * cos_a - ea.min(eb);
+    let whole = deep(q0, e0, q1, e1);
+    // Where the segment crosses the apex's plane, at radial `qc`.
+    let qc = (q0 * h1 - q1 * h0) * (T::one() / (h1 - h0));
+    let ec = qc.norm() * cos_a;
+    let split = deep(q0, e0, qc, ec).max(deep(qc, ec, q1, e1));
+    let span = h0.abs() + h1.abs();
+    let inside = (h0 * h1).select_le_zero(span.select_le_zero(whole, split), whole);
     let worst = outside.max(inside);
     require_zero(
         MeridianRead::OnSurface,

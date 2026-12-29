@@ -11,8 +11,6 @@
 //! naming `cone-ruling-gate` (no ruling reading on the cone), the shifted
 //! ruling and the cone's in-band row refuse; naming `ruling-unplaced`
 //! (the span's length read, where it lies unread), the anchored row
-//! refuses; naming `sampled-line-incidence` (a line's incidence read
-//! at the sampled schedule, its critical points unread), the apex probe
 //! refuses.
 
 use geom_core::Interval;
@@ -59,7 +57,12 @@ fn cone() -> Surface<f64> {
     ))
 }
 
-/// The point of the cone's nappe `sigma` at azimuth `phi` and height `h`
+/// The half `sigma` of [`cone`]'s double cone.
+fn cone_half(sigma: f64) -> Surface<f64> {
+    geom::test_support::half(&cone(), sigma)
+}
+
+/// The point of [`cone_half`] `sigma` at azimuth `phi` and height `h`
 /// from the apex, its unit generator, and the unit tangent along its
 /// rim there.
 fn cone_at(phi: f64, sigma: f64, h: f64) -> (Point3<f64>, Vec3<f64>, Vec3<f64>) {
@@ -313,7 +316,7 @@ fn cone_in_band_turn(l: f64) -> f64 {
 /// leaves the cone by `s²·cos α/(2h·tan α)` at most, `0.3·zero` here, so
 /// the incidence read shows it on; it leaves its generator by about
 /// `s·cos α/2`, far past the band. It takes the general lane and
-/// certifies or ends "not yet", on both nappes; never the generator's
+/// certifies or ends "not yet", on both halves; never the generator's
 /// closed form, which misses it. Red under `cone-ruling-gate`, which
 /// takes that closed form and refuses `ResidualExceeded` at check 4.
 #[test]
@@ -329,6 +332,7 @@ fn a_shifted_ruling_takes_the_general_lane() {
         let (anchor, g, tangent) = cone_at(1.0, sigma, h);
         let carrier = Curve3::line(anchor + tangent * s, geom::stated_direction(g));
         let span = (0.0, 1.0);
+        let surface = cone_half(sigma);
         let what = format!("σ {sigma}, shifted {s:e}");
         let [d, d_i] = derivations(&carrier, span, &surface);
         assert!(
@@ -358,17 +362,24 @@ fn a_shifted_ruling_takes_the_general_lane() {
 /// carrier mints narrowed it under the band, with or without the bracket
 /// squaring's centered form (`Real::square_frame`, PR 7609).
 #[test]
-fn a_true_ruling_keeps_the_closed_form_on_both_nappes() {
-    let surface = cone();
+fn a_true_ruling_keeps_the_closed_form_on_both_halves() {
     for sigma in [1.0, -1.0] {
-        let nappe = if sigma > 0.0 { Nappe::Pos } else { Nappe::Neg };
+        let surface = cone_half(sigma);
         for phi in [1.0, -2.5] {
             let (anchor, g, _) = cone_at(phi, sigma, 1.0);
             let carrier = Curve3::line(anchor, geom::stated_direction(g));
             for span in [(0.5, 2.0), (0.5, 40.0)] {
                 let what = format!("σ {sigma}, φ {phi}, over {span:?}");
                 let [d, d_i] = derivations(&carrier, span, &surface);
-                let ruling = |d: &Result<Derivation, PcurveCertifyError>| matches!(d, Ok(Derivation::ConeRuling { anchored: true, nappe: n }) if *n == nappe);
+                let ruling = |d: &Result<Derivation, PcurveCertifyError>| {
+                    matches!(
+                        d,
+                        Ok(Derivation::ConeRuling {
+                            anchored: true,
+                            nappe: Nappe::Pos
+                        })
+                    )
+                };
                 assert!(
                     ruling(&d) && ruling(&d_i),
                     "{what}: the generator's closed form at both scalars: {d:?} / {d_i:?}"
@@ -394,7 +405,7 @@ fn a_true_ruling_keeps_the_closed_form_on_both_nappes() {
 /// **An in-band tilt on each chart**: a line whose ruling reading over a
 /// span of `1e-2` lies in the band takes the general lane and names its
 /// family undecided, on the cylinder (tilted along the wall) and on the
-/// cone (turned off its generator in the tangent plane, on both nappes).
+/// cone (turned off its generator in the tangent plane, on both halves).
 /// Red under `ruling-per-parameter`, which reads the tilt 100× over, and
 /// on the cone under `cone-ruling-gate`, which names it a ruling.
 #[test]
@@ -422,7 +433,7 @@ fn an_in_band_tilt_takes_the_general_lane_on_each_chart() {
                 geom::stated_direction(g * theta.cos() + tangent * theta.sin()),
             ),
             CONE_SPAN,
-            cone(),
+            cone_half(sigma),
             Ruling::Generator { through: apex, g },
         ));
     }
@@ -469,7 +480,7 @@ fn an_in_band_tilt_takes_the_general_lane_on_each_chart() {
 /// length. Read so, it takes the general lane and certifies, on the
 /// cylinder (the review's probes, and one with the span before the
 /// origin) and, in [`the_cone_reading_is_placed_over_the_span`], on the
-/// cone (turned in the tangent plane at its anchor, both nappes); a true
+/// cone (turned in the tangent plane at its anchor, both halves); a true
 /// ruling read there keeps its closed form. Red
 /// under `ruling-unplaced`, which reads the span's length: each tilted
 /// line then reads Zero, takes the closed form, and check 4 refuses it.
@@ -521,11 +532,11 @@ fn the_reading_is_anchored_where_the_image_is() {
 /// its own row so `ruling-unplaced` is shown red on each chart.
 #[test]
 fn the_cone_reading_is_placed_over_the_span() {
-    let surface = cone();
     let (k, l) = (2.0, 1e-2);
     let theta = (10.0 * band().escalate() / (k + l)).asin();
     for sigma in [1.0, -1.0] {
         let (anchor, g, tangent) = cone_at(1.0, sigma, 1.0);
+        let surface = cone_half(sigma);
         let what = format!("cone, σ {sigma}, turned {theta:e}, over [{k}, {}]", k + l);
         let carrier = Curve3::line(
             anchor,
@@ -553,25 +564,26 @@ fn the_cone_reading_is_placed_over_the_span() {
     }
 }
 
-/// **A line read across the apex that is no generator ends "not yet"**:
+/// **A line read to the apex that is no generator ends "not yet"**:
 /// a generator anchored at height `0.3` shifted along the rim's tangent
-/// by `s` = `1.02` and `1.1·zero`, read over a span through the apex. It
-/// passes the apex `s` to the side, `s·cos α` off the cone (within the
+/// by `s` = `1.02` and `1.1·zero`, read over a span from the apex's plane. It
+/// starts `s` to the side of the apex, `s·cos α` off the cone (within the
 /// zero band), and leaves its generator in band. It takes the general
-/// lane, whose partition finds no sector across the apex, and ends there
+/// lane, whose partition finds no sector at the apex, and ends there
 /// (`NoGeneralLane { Pose }` or the lane's own escalation) at both
-/// scalars and on both nappes; never the generator's closed form, and
+/// scalars and on both halves; never the generator's closed form, and
 /// never a check-4 miss. Shifted further, it is off the cone at the apex
-/// (`a_line_passing_the_apex_off_the_cone_ends_as_its_incidence_read`).
+/// (`a_line_starting_beside_the_apex_ends_as_its_incidence_read`).
 /// Red under `cone-ruling-gate`, which takes the closed form.
 #[test]
-fn a_line_across_the_apex_that_is_no_generator_ends_not_yet() {
-    let surface = cone();
+fn a_line_to_the_apex_that_is_no_generator_ends_not_yet() {
     let f = Interval::from_f64;
+    let back = 0.3 / 0.5f64.cos();
     for sigma in [1.0, -1.0] {
+        let surface = cone_half(sigma);
         let (anchor, g, tangent) = cone_at(-2.5, sigma, 0.3);
         for k in [1.02, 1.1] {
-            for span in [(-0.5, 0.5), (-0.4, 1.0)] {
+            for span in [(-back, 0.5), (-back, 1.0)] {
                 let what = format!("σ {sigma}, shifted {k}·zero, over {span:?}");
                 let carrier =
                     Curve3::line(anchor + tangent * (k * zero()), geom::stated_direction(g));
@@ -595,27 +607,25 @@ fn a_line_across_the_apex_that_is_no_generator_ends_not_yet() {
     }
 }
 
-/// **A line passing the apex off the cone ends as its incidence read**:
+/// **A line starting beside the apex ends as its incidence read**:
 /// the generator at azimuth `−2.5` or `3.1415` anchored at height `0.3`,
-/// on either nappe, shifted along the rim's tangent by `s`, read over
-/// spans through the apex. It passes the apex `s` to the side, and is
-/// farthest from the cone there, `s·cos α` off it, over a stretch about
-/// `s` wide that a sampled read steps over. Past the band (`1e-7` at ε
+/// on either half, shifted along the rim's tangent by `s`, read over
+/// spans from the apex's plane. It starts `s` to the side of the apex, and is
+/// farthest from the cone there, `s·cos α` off it. Past the band (`1e-7` at ε
 /// up to `1e-9`, and `30`–`300·zero` at every ε) the mint refuses
 /// a read off the chart (`IncidenceRead::Off`) at both scalars, and so does the incidence door
 /// alone ([`read_incidence`]); in band (`3` and `10·zero`) both escalate
 /// the incidence read (the lever); inside the zero band (`0.5·zero`, and
 /// `1e-7` at ε 1e-6) the door passes it and the mint does not refuse it
-/// off. Red under `sampled-line-incidence`, whose samples read the line
-/// on the cone.
+/// off.
 #[test]
 #[allow(
     clippy::approx_constant,
     reason = "3.1415 is the probe's azimuth, just short of the seam, not π"
 )]
-fn a_line_passing_the_apex_off_the_cone_ends_as_its_incidence_read() {
-    let surface = cone();
+fn a_line_starting_beside_the_apex_ends_as_its_incidence_read() {
     let f = Interval::from_f64;
+    let back = 0.3 / 0.5f64.cos();
     let (zero, escalate) = (zero(), band().escalate());
     let off_chart = |r: Option<&PcurveCertifyError>| {
         matches!(r.and_then(IncidenceRead::of), Some(IncidenceRead::Off(_)))
@@ -629,13 +639,14 @@ fn a_line_passing_the_apex_off_the_cone_ends_as_its_incidence_read() {
     let (mut definite, mut inside) = (0, 0);
     for phi in [-2.5, 3.1415] {
         for sigma in [1.0, -1.0] {
+            let surface = cone_half(sigma);
             let (anchor, g, tangent) = cone_at(phi, sigma, 0.3);
             let shifts = [0.5, 3.0, 10.0, 30.0, 100.0, 300.0].map(|k| k * zero);
             for s in core::iter::once(1e-7).chain(shifts) {
                 let carrier = Curve3::line(anchor + tangent * s, geom::stated_direction(g));
                 let (carrier_i, surface_i) = lift(&carrier, &surface);
                 let off = s * 0.5f64.cos();
-                for span in [(-0.5, 0.5), (-0.4, 1.0)] {
+                for span in [(-back, 0.5), (-back, 1.0)] {
                     let what =
                         format!("φ {phi}, σ {sigma}, shifted {s:e} ({off:e} off), over {span:?}");
                     let mint = (

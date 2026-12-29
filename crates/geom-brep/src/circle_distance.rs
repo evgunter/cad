@@ -129,9 +129,10 @@ mod tests {
             Surface::Cone(cone) => {
                 let ((h, rho), k) = (placed(&cone.held_frame()), cone.slope().get());
                 let (h, a) = (h + cone.radius() / k, k.atan());
-                // From the nearer ruling of the meridian plane's two.
-                let to = |a: f64| (rho * a.cos() - h * a.sin()).abs();
-                to(a).min(to(-a))
+                // From the ruling of the meridian half-plane, or behind
+                // the apex from the apex.
+                let along = h * a.cos() + rho * a.sin();
+                (rho * a.cos() - h * a.sin()).hypot(along.min(0.0))
             }
             Surface::Torus { frame, ring } => {
                 let (h, rho) = placed(frame);

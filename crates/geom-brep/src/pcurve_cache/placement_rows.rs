@@ -301,13 +301,13 @@ fn line_arms() -> Vec<Arm> {
             (0.2, 1.5),
         ),
         (
-            "cone ruling across the apex",
+            "cone ruling from the apex",
             cone,
             Curve3::Line(geom::Line {
                 origin: o,
                 dir: geom::stated_direction(ruling),
             }),
-            (-1.0, 1.0),
+            (0.0, 1.0),
         ),
     ]
 }
