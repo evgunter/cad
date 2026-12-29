@@ -108,7 +108,11 @@ pub(super) fn parts<T: geom_brep::ScalarLanes>(
     if planted("skipv") {
         return Ok(());
     }
-    let under = if planted("noreverse") { over } else { over.reversed() };
+    let under = if planted("noreverse") {
+        over
+    } else {
+        over.reversed()
+    };
     stands_on::stands_over(
         (body, v),
         under,

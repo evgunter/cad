@@ -1175,7 +1175,10 @@ fn meetings_of<T: geom::StoresFoot>(
         }
         Err(refusal) => {
             if std::env::var("R2_TRACE").is_ok() {
-                eprintln!("R2 meet refused {:?} {:?}: {:?}", ra.edge, rb.edge, refusal.fault);
+                eprintln!(
+                    "R2 meet refused {:?} {:?}: {:?}",
+                    ra.edge, rb.edge, refusal.fault
+                );
             }
             let found = all(&refusal.found, &refusal.beside, refusal.shared);
             if !found.is_empty() {

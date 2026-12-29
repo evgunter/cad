@@ -8995,28 +8995,43 @@ fn pair_curved_edge_edge<T: geom_brep::ScalarLanes>(
     // A confirmed pair answers for a meeting where it lies, so each is asked
     // of it. The first that none answers for is the finding of the two edges.
     let answered = !recorded
-        && all.iter().take(if seat_between::planted("firstmeeting") { 1 } else { usize::MAX }).all(|met| {
-            let spot = Spot::of_edges((a, b), met);
-            let ((), answered) =
-                declared.confine(body, geo, cells, sides, spot, band, errors, |errors| {
-                    let contact = if met.overlap {
-                        CensusContact::EdgeEdgeOverlap { a, b }
-                    } else {
-                        CensusContact::EdgeEdgeCross { a, b, side: None }
-                    };
-                    errors.push(ValidationError::UnrecordedContact {
-                        contact,
-                        witness: witness(met.point),
-                        margin: Some(met.margin),
+        && all
+            .iter()
+            .take(if seat_between::planted("firstmeeting") {
+                1
+            } else {
+                usize::MAX
+            })
+            .all(|met| {
+                let spot = Spot::of_edges((a, b), met);
+                let ((), answered) =
+                    declared.confine(body, geo, cells, sides, spot, band, errors, |errors| {
+                        let contact = if met.overlap {
+                            CensusContact::EdgeEdgeOverlap { a, b }
+                        } else {
+                            CensusContact::EdgeEdgeCross { a, b, side: None }
+                        };
+                        errors.push(ValidationError::UnrecordedContact {
+                            contact,
+                            witness: witness(met.point),
+                            margin: Some(met.margin),
+                        });
                     });
-                });
-            answered
-        });
+                answered
+            });
     // Where it answered for every one found, whether there are more is open.
-    if let Some(l) = &left && std::env::var("R2_TRACE").is_ok() {
-        eprintln!("R2 unlisted {a:?} {b:?} n={} recorded={recorded} answered={answered}: {l:?}", all.len());
+    if let Some(l) = &left
+        && std::env::var("R2_TRACE").is_ok()
+    {
+        eprintln!(
+            "R2 unlisted {a:?} {b:?} n={} recorded={recorded} answered={answered}: {l:?}",
+            all.len()
+        );
     }
-    if answered && !seat_between::planted("quietgiveup") && let Some(curved::Unlisted::Refused(fault)) = left {
+    if answered
+        && !seat_between::planted("quietgiveup")
+        && let Some(curved::Unlisted::Refused(fault)) = left
+    {
         curved::refuse_unsettled([a, b], fault, errors);
     }
     let met = &all[0];
