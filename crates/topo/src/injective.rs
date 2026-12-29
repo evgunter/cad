@@ -391,13 +391,17 @@
 //!
 //! A plane concedes the band on a shared edge it holds only to the band
 //! ([`Banded`]): a second shared line whose direction's enclosure may
-//! be, and is not shown to be, the one the plane is built along, and a
+//! be, and is not shown to be, the one the plane is built along, a
+//! conic not shown to lie in another shared conic's plane, and a
 //! spline edge the plane was chosen near, whose control points are one
 //! plane only to rounding (a meridian turned off the axes, or a body
 //! moved). No membership is read there. `ψ` over a side on it, a corner
 //! point on it, or the regular side of a corner beside a pole, is read
 //! by its value, a distance, and decided zero at the band, as the
-//! carrier arm reads every zero side ([`sign_on`]): so beside that side
+//! carrier arm reads every zero side ([`sign_on`]). The side is the
+//! face's own, so its value holds the edge's distance off the plane and
+//! the face's off the edge in one, decided once: neither is conceded a
+//! band beside the other's. So beside that side
 //! the sign proved is the departure's. The concession is relative to the
 //! carrier arm's: there one face is the separator, and a point within
 //! `zero` of it goes unread; here each face's image of the edge may lie up
@@ -410,6 +414,20 @@
 //! they leave the separator at, and not twice that. *Not yet*: where an image has
 //! no value read off the separator, as under a curved edge's graph
 //! ([`Unread`]).
+//!
+//! **What is held to the band, and what refuses.** A second conic is offered to
+//! a conic's plane whatever its own plane is; a second line only where its
+//! direction may be the first's ([`line_alike`]), or on one line with it
+//! ([`one_line`]). Once offered, a line and a conic are read alike. The value
+//! of a face's own side refuses a side more than `zero` off the plane, and so a
+//! pair that gapes by more than `2·zero`; it is the spread that refuses two
+//! faces that overlap by more than `zero`, whatever lists the edge. A spline
+//! edge is held to the band by its own plane alone, and no conic's plane is
+//! offered it, nor another spline's: two coplanar spline edges get a plane each
+//! (`work/embedgate/two-coplanar-spline-edges-get-a-plane-each-and-neither-reads-a-cell-that-holds-both.md`).
+//! And no conic is offered beside a face whose zero has no value read
+//! ([`Unread::Row`]): that zero is conceded `zero` for itself, and the other
+//! side would be conceded another.
 //!
 //! The second-order arm reads the zero on the separator, or the two tied
 //! curves meeting, to the band ([`curving`], [`tied_parted`] with
@@ -14515,8 +14533,9 @@ fn off_axis(w: Vec3<Interval>, axis: Vec3<Interval>) -> Vec3<Interval> {
 }
 
 /// **`|ψ| ≤ |Q| / d` for `Q = ψ·D`, `D ≥ d > 0`**: the symmetric bound a
-/// curve's `ψ` against a quadric or a torus is read by ([`Trig::psi`],
-/// [`CapImage::psi`]); `None` where `d` is not decided positive or the
+/// curve's `ψ` against a quadric or a torus is read by
+/// ([`Trig::psi_formed`], [`CapImage::psi`]). **It holds `ψ` itself**, whichever
+/// its sign, and no multiple of it: how far `D` is over `d` only widens it. `None` where `d` is not decided positive or the
 /// quotient is not certified.
 fn over(q: Interval, d: Interval) -> Option<Interval> {
     let m = q.abs() / d;
@@ -14576,7 +14595,49 @@ impl Trig {
     /// curve lying on the separator's zero set reads rounding, at any
     /// width of `t`. `None` for the graph separator, which vanishes on
     /// its edge's own carrier, not on a face's image of it.
+    ///
+    /// **Two enclosures of that one value over that one `t`, met**
+    /// ([`meet`]). The rounding of the first ([`Self::psi_formed`]) is its
+    /// coefficients': a square's, over the factor, so under a cone it grows
+    /// with the figure's size and with how near the apex it runs, and a
+    /// narrower `t` does not narrow it. The second is the mean value form,
+    /// `ψ` at the middle of `t`, read there as an interval, and `ψ`'s rate
+    /// along the curve ([`Psi::rate`]) enclosed over the whole of `t`: its
+    /// rounding is a point's, and the rest falls with the square of `t`'s
+    /// width along a curve on the zero set. Where the first reads nothing
+    /// so does this, and where the second does not certify (`t`'s box meets
+    /// an axis, where a rate has no bound) the first stands alone.
+    ///
+    /// **Why they may be met**: each holds `ψ` itself at every parameter of `t`.
+    /// The first is `ψ`'s own form where the separator is linear, and
+    /// otherwise [`over`]'s interval, which is symmetric about zero and no less
+    /// than `|ψ|`. A scaled `ψ` would not do.
+    ///
+    /// **It is held to the same `ε`, and more reaches it.** `over`'s interval is
+    /// wider than `|ψ|` by the factor over its lower bound, twofold beside a
+    /// cylinder, a sphere or a cone and more beside a torus, so by itself it
+    /// refused a curve from about `ε/2` off, or sooner. The second does not carry that factor, so a side is conceded up
+    /// to the whole `ε` that the rule allows (`crates/topo/README.md`), under
+    /// every separator and for every curve of this form.
+    ///
+    /// The value at a middle and a rate over the whole is [`centred`]'s form on
+    /// a rectangle and `wall_row`'s along a wall's row too, each over what it
+    /// reads. A wall's and a cap's image ([`WallImage`], [`CapImage`]) are read by
+    /// their first enclosure alone: the second has not been tried on them.
     fn psi(&self, psi: &Psi, t: Interval) -> Option<Interval> {
+        let formed = self.psi_formed(psi, t)?;
+        let middle = at(geom::mid_param(certified_lo(t), certified_hi(t)));
+        let (velocity, _) = self.jets(t);
+        let rate = psi.rate(self.point(t), velocity);
+        let about = psi.value(self.point(middle))? + rate * (t - middle);
+        Some(meet(formed, about))
+    }
+
+    /// [`Self::psi`]'s first enclosure: `ψ`, where it is linear, formed as a
+    /// polynomial in `cos t` and `sin t` before `t` is read, and otherwise the
+    /// symmetric interval that holds it ([`over`]), of the polynomial `Q = ψ·D`
+    /// so formed.
+    fn psi_formed(&self, psi: &Psi, t: Interval) -> Option<Interval> {
         let zero = at(0.0);
         let linear = |n: Vec3<Interval>, q: Point3<Interval>| {
             trig(
@@ -14592,7 +14653,7 @@ impl Trig {
             (perp(self.c - o), perp(self.a), perp(self.b))
         };
         match *psi {
-            Psi::Anchored(a) => self.psi(&a.bare(), t),
+            Psi::Anchored(a) => self.psi_formed(&a.bare(), t),
             Psi::Linear { n, q } => Some(linear(n, q)),
             Psi::Carrier(Implicit::Plane { o, n }) => Some(linear(n, o)),
             Psi::Carrier(Implicit::Cylinder { o, axis, r }) => {
@@ -14726,6 +14787,12 @@ enum Form {
         chart: ChartCurve,
         image: Box<CapImage>,
     },
+    /// A section ellipse's focal image on its cone, and its image in space
+    /// ([`FocalTrig`]).
+    Focal {
+        chart: ChartCurve,
+        image: Box<FocalTrig>,
+    },
     /// A chart curve read by its enclosures alone: no separator's value
     /// is read along it in a closed form ([`Curved::psi`] is `None`), so the
     /// carrier arm signs a side it bounds only where the carrier is a plane
@@ -14733,7 +14800,10 @@ enum Form {
     /// signs it by membership. Which rows these are is [`ChartCurve::enclosed_on`]'s,
     /// less those [`Form::of`] reads first: a spiric's cap on its plane
     /// is a [`Form::Cap`], and a `Row` only where [`CapImage::of`]
-    /// refuses it (read in a frame, or on a horn or spindle carrier).
+    /// refuses it (read in a frame, or on a horn or spindle carrier); a
+    /// focal image on a cone is a [`Form::Focal`], and a `Row` only where
+    /// [`FocalTrig::of`] refuses it (read in a frame, or a slant with a linear
+    /// term).
     Row(ChartCurve),
 }
 
@@ -14742,12 +14812,13 @@ impl Form {
     /// `surface`**: a harmonic row whose image is a [`Trig`]
     /// ([`Trig::of`]: on a plane or a cylinder); a wall image on its
     /// torus ([`WallImage::of`]); a spiric's cap on its cutting plane
-    /// ([`CapImage::of`]); the rows [`ChartCurve::enclosed_on`] names, by
+    /// ([`CapImage::of`]); a section ellipse's focal image on its cone
+    /// ([`FocalTrig::of`]); the rows [`ChartCurve::enclosed_on`] names, by
     /// their enclosures alone ([`Form::Row`]). The arms are asked in that
-    /// order and the first that reads wins: a cap is also a row
-    /// [`ChartCurve::enclosed_on`] names, so the cap is asked first, and
-    /// a cap row it refuses (read in a frame, on a horn carrier) is read
-    /// as a [`Form::Row`].
+    /// order and the first that reads wins: a cap and a focal image are also
+    /// rows [`ChartCurve::enclosed_on`] names, so each is asked first, and
+    /// one its form refuses (a cap read in a frame or on a horn carrier, a focal
+    /// image read in a frame or with a linear slant) is read as a [`Form::Row`].
     /// [`present_curved`]'s argument is made for any chart curve it reads
     /// by enclosures of its image and rate, so a wall image is read by it
     /// wherever it is asked: as one run at a corner [`present_wall`] does
@@ -14783,6 +14854,12 @@ impl Form {
                 image: Box::new(image),
             });
         }
+        if let Some(image) = FocalTrig::of(surface, &chart) {
+            return Some(Self::Focal {
+                chart,
+                image: Box::new(image),
+            });
+        }
         chart.enclosed_on(surface).then_some(Self::Row(chart))
     }
 
@@ -14793,6 +14870,7 @@ impl Form {
             Self::Harmonic { image, .. } => image.psi(psi, t),
             Self::Wall { image, .. } => image.psi(psi, t),
             Self::Cap { image, .. } => image.psi(psi, t),
+            Self::Focal { image, .. } => image.psi(psi, t),
             Self::Row(_) => None,
         }
     }
@@ -14803,6 +14881,7 @@ impl Form {
             Self::Harmonic { chart, .. }
             | Self::Wall { chart, .. }
             | Self::Cap { chart, .. }
+            | Self::Focal { chart, .. }
             | Self::Row(chart) => chart,
         }
     }
@@ -14856,7 +14935,7 @@ impl Curved {
                 })
     }
 
-    /// `ψ` along the side, bounded ([`Trig::psi`], [`WallImage::psi`]);
+    /// `ψ` along the side, bounded, by its form ([`Form::psi`]);
     /// `None` for a row read by its enclosures alone.
     fn psi(&self, psi: &Psi) -> Option<Interval> {
         self.form.psi(psi, iv(self.t))
@@ -16516,8 +16595,9 @@ impl ChartCurve {
     /// ([`Form::Row`]) where no closed form reads it first: one
     /// [`Self::is_enclosed_only`] names, on any chart, or a section
     /// ellipse's focal image on its cone. A spiric's cap is one, read as a
-    /// [`Form::Cap`] wherever [`CapImage::of`] reads it ([`Form::of`]
-    /// asks that first); this answers for the caps it refuses.
+    /// [`Form::Cap`] wherever [`CapImage::of`] reads it, and the focal image
+    /// a [`Form::Focal`] wherever [`FocalTrig::of`] does ([`Form::of`]
+    /// asks those first); this answers for the ones they refuse.
     fn enclosed_on(&self, surface: &Surface<Interval>) -> bool {
         self.is_enclosed_only() || (self.is_focal() && matches!(surface, Surface::Cone(_)))
     }
@@ -17097,6 +17177,116 @@ impl CapImage {
             )
             | Psi::Graph { .. } => None,
         }
+    }
+}
+
+/// **A section ellipse's image on its cone, in space**
+/// (`geom_brep::Pcurve::FocalSection`): an ellipse `trig`, and `off`, a
+/// bound on how far the face's own image of the row is from it at one
+/// parameter.
+///
+/// **Which curve the face is presented on.** The row's: the cone's point
+/// at `(u, v)(t)`, with `v = c + a·cos E + b·sin E` about the vertex
+/// (`E = t − t0`) and `u = u0 + sense·ν(E)`,
+/// `ν = E + 2·atan2(β·sin E, 1 − β·cos E)`. With `e = 2β/(1 + β²)` that
+/// `ν` is the angle from the focus whose eccentric anomaly is `E`, so for
+/// every `E`, exactly,
+///
+/// `(1 − e·cos E)·(cos ν, sin ν) = (cos E − e, √(1 − e²)·sin E)`,
+/// `√(1 − e²) = (1 − β²)/(1 + β²)`.
+///
+/// The cone's point is its held point plus `v·cos α` along the axis plus its
+/// radius there, `ρ = r + v·sin α = R + A·cos E + B·sin E`, along the radial at
+/// `u`, with `R = r + c·sin α`, `A = a·sin α`, `B = b·sin α`. A section's
+/// radius is `R·(1 − e·cos E)`: `A = −R·e` and `B = 0`. A stored row holds
+/// each to a rounding, so its radius is that plus
+/// `δ(E) = (A + R·e)·cos E + B·sin E`, whence
+///
+/// `P(t) = trig(t) + δ(E)·radial(u)`,
+///
+/// `trig` with the axial part `v·cos α` whole and the radial part
+/// `R·(cos E − e, sense·√(1 − e²)·sin E)` on the frame turned to
+/// `u0`. It is formed from the radius wherever the cone is held, and the apex
+/// is not asked. So `off = |A + R·e| + |B|`, times the radial's length,
+/// holds the second term at every `t`, whichever ways the two relations
+/// miss: `cos E` and `sin E` are each read at one. Nothing here asks that the row be a
+/// section, or that `v` keep a sign: a row that is none has an `off` as
+/// large as it misses by.
+///
+/// **A row's own miss may be spent twice.** `trig` is of the stored row, so a miss
+/// of `a` or `b` moves its axial part, and `off` holds the whole of the same miss
+/// on the radial one. So a row off its section by 0.6 ε may read past ε under an
+/// exact plane, and refuse. That errs to refusing.
+///
+/// The edge's carrier is a third curve, a rounding from both. No fact of it
+/// is read here, as none is for a [`Trig`]: `ψ` is the face's own.
+#[derive(Clone, Copy, Debug)]
+struct FocalTrig {
+    trig: Trig,
+    off: Interval,
+}
+
+impl FocalTrig {
+    /// The image of a focal row on `surface`, a cone; `None` on anything
+    /// else, for any other row, for one read in a frame, whose numbers are
+    /// not the cone's chart's, and for a slant with a linear term (a
+    /// Villarceau circle's tube angle).
+    fn of(surface: &Surface<Interval>, chart: &ChartCurve) -> Option<Self> {
+        let Surface::Cone(cone) = surface else {
+            return None;
+        };
+        let (geom_brep::Pcurve::FocalSection(f), None) = (chart.row(), chart.frame) else {
+            return None;
+        };
+        let [cos_t, sin_t, linear] = f.second.rates();
+        if !exactly(linear, 0.0) {
+            return None;
+        }
+        // The slant about the vertex: cos t = cos t0·cos E − sin t0·sin E,
+        // sin t = sin t0·cos E + cos t0·sin E.
+        let (s0, c0) = f.t0.sin_cos();
+        let (a, b) = (cos_t * c0 + sin_t * s0, sin_t * c0 - cos_t * s0);
+        // At the vertex the slant is `c + a`: its constant is read off the
+        // row there, and not off the point the row was stated about.
+        let c = f.second.at(f.t0) - a;
+        let (e, short) = f.eccentricity_and_axes();
+        let (sin, cos) = cone.slope().sin_cos();
+        let (frame, axis) = (cone.held_frame(), cone.axis());
+        // The radius about the vertex, `R + A·cos E + B·sin E`.
+        let (level, on_c, on_s) = (cone.radius_along(c), a * sin, b * sin);
+        let along = frame.radial(f.u0).get() * level;
+        let across = frame.tangential(f.u0).get() * (level * f.sense);
+        let on_cos = axis * (cos * a) + along;
+        let on_sin = axis * (cos * b) + across * short;
+        // |cos u·U + sin u·V|² ≤ max(|U|², |V|²) + |U·V|: one, to the
+        // rounding the frame's two directions are held at.
+        let (across_u, across_v) = (frame.u_ref(), frame.v_ref());
+        let radial =
+            across_u.norm_squared().max(across_v.norm_squared()) + across_u.dot(across_v).abs();
+        let off = ((on_c + level * e).abs() + on_s.abs()) * radial.sqrt();
+        Some(Self {
+            trig: Trig {
+                c: cone.held_point() + axis * (cos * c) - along * e,
+                // Back to the row's own parameter.
+                a: on_cos * c0 - on_sin * s0,
+                b: on_cos * s0 + on_sin * c0,
+            },
+            off,
+        })
+    }
+
+    /// **`ψ` along the image over `t`**, bounded: along the ellipse
+    /// ([`Trig::psi`]), and `off` either way, times `|∇ψ|`, since a
+    /// separator [`Trig::psi`] reads is linear or a signed distance and so
+    /// moves by no more than that over a step of `off`. `None` where
+    /// [`Trig::psi`] is, and where `off` does not certify.
+    fn psi(&self, psi: &Psi, t: Interval) -> Option<Interval> {
+        let slack = self.off * psi.gradient_norm();
+        if !slack.is_certified() {
+            return None;
+        }
+        let slack = certified_hi(slack);
+        Some(self.trig.psi(psi, t)? + Interval::from_bounds(-slack, slack))
     }
 }
 
@@ -27019,7 +27209,7 @@ fn rate_on(psi: &Psi, p: &Presented<'_>, axis: Axis, x: (f64, f64), y: (f64, f64
 /// value share it, so disjoint ones are a defect in one of them: that
 /// meet asserts in a debug build and reads not-a-number, which certifies
 /// nothing. The one meet of [`Psi::gradient_norm`]'s
-/// graph arm, of [`moved`], of [`over_segment`], and of
+/// graph arm, of [`Trig::psi`], of [`moved`], of [`over_segment`], and of
 /// [`about_cylinder`]'s readings with the box's.
 fn meet(a: Interval, b: Interval) -> Interval {
     let both = shared_part(a, b);
@@ -27644,9 +27834,10 @@ struct On {
 /// **Shared cells a plane holds only to the band, not by construction**
 /// ([`planes_through`]): a line edge whose direction's enclosure meets
 /// that of the line the plane is built through ([`line_alike`]), where
-/// the members need not be parallel; a spline edge the plane was chosen
-/// near ([`spline_plane`]), whose control points are one plane only to
-/// rounding, if at all; and their ends. Membership proves nothing on
+/// the members need not be parallel; a conic edge not shown to lie in the
+/// plane of the conic it is built on ([`on_one_plane`]); a spline edge the
+/// plane was chosen near ([`spline_plane`]), whose control points are one
+/// plane only to rounding, if at all; and their ends. Membership proves nothing on
 /// them, so [`sign_on`] reads `ψ` over a side ([`Zero::Side`]) or a
 /// corner point ([`Zero::Point`]) on them by its value, a distance
 /// ([`side_on`]), as the carrier arm does, and a corner of a regular side
@@ -30036,6 +30227,11 @@ impl OneSpread {
 /// zero lies past the first's toward it ([`spread`]), and nothing where it does
 /// not. Two zeros off the separator alike, or apart, overlap nowhere.
 ///
+/// This is what refuses two faces that overlap by more than ε: an edge listed by
+/// membership is no way past it. The value [`sign_on`] reads of one side refuses
+/// what this does not ask, a side more than ε off the separator on its own
+/// face's side of it, as where the two gape.
+///
 /// Each zero is read by its value ([`zero_off`]), whatever [`sign_on`] took it
 /// for zero by. So a family whose enclosures are wider than ε is not held here,
 /// and is parted whole where it can be ([`flat_walls_part`]), or in smaller
@@ -30118,7 +30314,10 @@ fn zero_off(psi: &Psi, p: &Presented<'_>) -> Result<Interval, Unread> {
             ) => Unread::CurvedGraph,
             (Form::Row(_), _) => Unread::Row,
             (Form::Wall { .. } | Form::Cap { .. }, Psi::Carrier(_)) => Unread::TorusUnderSphere,
-            (Form::Harmonic { .. } | Form::Wall { .. } | Form::Cap { .. }, _) => Unread::NoForm,
+            (
+                Form::Harmonic { .. } | Form::Wall { .. } | Form::Cap { .. } | Form::Focal { .. },
+                _,
+            ) => Unread::NoForm,
         })
     };
     let off = match &p.zero {
@@ -30965,9 +31164,10 @@ fn one_plane(a: &Curve3<Interval>, b: &Curve3<Interval>) -> bool {
 /// reads no plane, not even of the circle with itself. One conic has one
 /// plane whatever encloses it, and two stated alike lift alike, so each
 /// edge's lift lies on the plane read off the other's as on its own. The
-/// comparison is exact: two circles a rounding apart are two. A body whose
-/// scalar is no point states none ([`Rim::stated`]), and its bracketed
-/// circles are still each on a plane of its own.
+/// comparison is exact: two circles a rounding apart are two, and a body whose
+/// scalar is no point states none ([`Rim::stated`]), so two of its bracketed
+/// circles are two. This is what a plane lists by membership; a conic that is
+/// not shown to lie in it is held to it by the band ([`planes_through`]).
 fn on_one_plane(r: &Rim, s: &Rim) -> bool {
     let stated = matches!((&r.stated, &s.stated), (Some(a), Some(b)) if one_stated_conic(a, b));
     let lifted = matches!((r.over(), s.over()), (Some((a, _)), Some((b, _))) if one_plane(a, b));
@@ -32017,7 +32217,11 @@ fn gordan(g: &[[f64; 3]]) -> Option<[f64; 3]> {
 ///   anchor), listing that edge, every other conic that lies in that
 ///   plane as one value ([`on_one_plane`]: the two stored as one conic, or
 ///   their lifts in one plane with every number of both certified), and
-///   their ends; a plane already listed is not built twice. A spline's is
+///   their ends; a plane already listed is not built twice. Every other
+///   conic, and its ends, it holds to the band ([`Banded`]): two arcs of one
+///   circle stored a rounding apart, or a circle whose axis is an enclosure,
+///   as every turned one at `Interval` is. None where either face's zero is a
+///   curve with no value read ([`Unread::Row`]). A spline's is
 ///   chosen through three of its control points ([`spline_plane`]) and
 ///   holds that edge and its ends only to the band ([`Banded`]): no
 ///   spline edge is listed by membership, and two coplanar spline edges
@@ -32146,16 +32350,26 @@ fn planes_through(
             .enumerate()
             .filter(|&(i, _)| !(0..i).any(|j| one(j, i)))
             .map(|(i, &(q, n, carrier))| {
-                let on = |j: usize| j == i || one(i, j);
-                let pick = |f: &dyn Fn(usize) -> bool| -> Vec<&Rim> {
-                    (0..rims.len()).filter(|&j| f(j)).map(|j| rims[j]).collect()
+                let psi = Psi::Linear { n, q };
+                if carrier.is_none() {
+                    return (psi, banded_on(On::default(), &[rims[i]]));
+                }
+                let on = {
+                    let conics = (0..rims.len()).filter(|&j| frames[j].2.is_some());
+                    split_on(conics.map(|j| (rims[j], j == i || one(i, j))))
                 };
-                let on = if carrier.is_some() {
-                    On::through(&pick(&on))
+                // Every other conic is offered by the band, whichever it is:
+                // `ψ`'s value along a side on it decides ([`sign_on`]). Not
+                // beside a face whose zero has no value read: that one is
+                // conceded ε for itself ([`OneSpread::Unread`]), and the held
+                // side would be conceded another.
+                let unvalued = |p| matches!(zero_off(&psi, p), Err(Unread::Row));
+                if on.banded.edges.is_empty() || ![px, py].into_iter().any(unvalued) {
+                    (psi, on)
                 } else {
-                    banded_on(On::default(), &[rims[i]])
-                };
-                (Psi::Linear { n, q }, on)
+                    let banded = Banded::default();
+                    (psi, On { banded, ..on })
+                }
             })
             .collect();
         // A circle a side through the shared vertex names, or the one
@@ -32235,9 +32449,8 @@ fn planes_through(
             // It claims no rim's line ([`anchored::Anchored::bare`]): a
             // corner off any of them is read by its value.
             let (plane, _) = about(r0)?;
-            let (exact, other): (Vec<&Rim>, Vec<&Rim>) =
-                rims.iter().partition(|s| one_stored_line(r0, s));
-            return Some(vec![(plane.bare(), banded_on(On::through(&exact), &other))]);
+            let on = split_on(rims.iter().map(|&s| (s, one_stored_line(r0, s))));
+            return Some(vec![(plane.bare(), on)]);
         }
         match (lines.as_slice(), rims.as_slice()) {
             ([], []) => {
@@ -32272,11 +32485,7 @@ fn planes_through(
             ([(q, d), (p, e)], [r, s])
                 if one_line(*d, *e) || stated_parallel(r, s) || line_alike(*d, *e) =>
             {
-                let on = if one_line(*d, *e) || stated_parallel(r, s) {
-                    On::through(&[*r, *s])
-                } else {
-                    banded_on(On::through(&[*r]), &[*s])
-                };
+                let on = split_on([(*r, true), (*s, one_line(*d, *e) || stated_parallel(r, s))]);
                 Some(vec![(
                     Psi::Linear {
                         n: d.cross(*p - *q),
@@ -32398,9 +32607,21 @@ mod anchored {
     }
 }
 
+/// **What a plane holds of `rims`**: by its construction each one said to lie
+/// on it as one value, and every other to the band ([`banded_on`]).
+fn split_on<'r>(rims: impl IntoIterator<Item = (&'r Rim, bool)>) -> On {
+    let (exact, other): (Vec<_>, Vec<_>) = rims.into_iter().partition(|&(_, exact)| exact);
+    let of = |rims: Vec<(&'r Rim, bool)>| rims.into_iter().map(|(r, _)| r).collect::<Vec<_>>();
+    banded_on(On::through(&of(exact)), &of(other))
+}
+
 /// `on` holding `banded` to the band too ([`Banded`]): their edges, and
-/// their ends that `on` does not list.
+/// their ends that `on` does not list. `on` holds nothing to the band yet.
 fn banded_on(mut on: On, banded: &[&Rim]) -> On {
+    debug_assert!(
+        on.banded.edges.is_empty() && on.banded.vertices.is_empty(),
+        "a plane's banded cells are listed once"
+    );
     on.banded.edges = banded.iter().map(|r| r.key).collect();
     on.banded.vertices = banded
         .iter()
@@ -63780,15 +64001,17 @@ mod presentation_rows {
     }
 
     /// **Two faces of a turned sphere are parted across a circle of two
-    /// arcs** by [`planes_through`]'s plane, which holds both arcs, and only
-    /// where one circle is stored for them. The circle is the parallel at
+    /// arcs** by [`planes_through`]'s plane. The circle is the parallel at
     /// latitude 0.4 of the unit sphere turned 1.2 about `x`; its lift is a
     /// bracket, and the pair's cell holds both arcs and the vertex between
-    /// them. Refused: two faces on the same side of the circle, one over the
-    /// other; and the second arc stored on a circle 100 ε along the axis from
-    /// the first's, the faces' sides left at the latitude, so that nothing but
-    /// what the plane lists refuses it. Red if the lifts alone are asked, if
-    /// each plane lists its own arc alone, or if each lists every arc.
+    /// them. Parted with the two arcs stored as one circle, and stored a few
+    /// roundings apart along the axis. Refused: two faces on the same side of
+    /// the circle, one over the other; and the second arc past ε along the
+    /// axis from the first, the faces' sides on it moved with it. And with the
+    /// upper face's side along the first arc and the lower's along the second,
+    /// which is under it: parted 0.6 ε apart, and not 1.2 ε. Red if each plane
+    /// reads its own arc alone, or, by the faces that gape, lists every arc by
+    /// membership.
     #[test]
     fn two_faces_of_a_turned_sphere_are_parted_by_the_plane_of_their_two_arcs() {
         const LAT: f64 = 0.4;
@@ -63798,8 +64021,10 @@ mod presentation_rows {
             frame: geom::Frame::new(origin(), Vec3::new(iv0(0.0), w(-sin), w(cos)), ex()),
             radius: geom::Radius::fixture(iv0(1.0), geom_core::Tol::witness()),
         };
-        // The parallel, `off` along the axis from its place.
+        // The parallel, `off` along the axis from its place, and its
+        // latitude there.
         let height = |off: f64| LAT.sin() + off;
+        let lat = |off: f64| if off == 0.0 { LAT } else { height(off).asin() };
         let lift = |off: f64| {
             Curve3::Circle(geom::Circle::new(
                 geom::Frame::new(
@@ -63807,18 +64032,20 @@ mod presentation_rows {
                     Vec3::new(iv0(0.0), w(-sin), w(cos)),
                     ex(),
                 ),
-                geom_core::Size::fixture(w(LAT.cos())),
+                geom_core::Size::fixture(w(lat(off).cos())),
             ))
         };
         let stored = |off: f64| {
             Curve3::circle(
                 Point3::new(0.0, -height(off) * sin, height(off) * cos),
                 Vec3::new(0.0, -sin, cos),
-                geom_core::Size::fixture(LAT.cos()),
+                geom_core::Size::fixture(lat(off).cos()),
                 Vec3::new(1.0, 0.0, 0.0),
             )
         };
-        let face_at = |above: bool, off: f64| {
+        // A face on both arcs, the second `off` along the axis; its side on
+        // each at the arc, or `line` along the axis on both.
+        let face_at = |above: bool, off: f64, line: Option<f64>| {
             let arc = |key: u64, ends: [u64; 2], (a, b): (f64, f64), off: f64| Rim {
                 stated: Some(stored(off)),
                 key: edge(key),
@@ -63826,10 +64053,10 @@ mod presentation_rows {
                 ends: ends.map(vertex),
                 uses: vec![Use {
                     plus: above,
-                    image: Some([p2((a, LAT)), p2((b, LAT))]),
+                    image: Some([a, b].map(|u| p2((u, lat(line.unwrap_or(off)))))),
                     iso: Some(Iso {
                         held: Axis::V,
-                        at: iv0(LAT),
+                        at: iv0(lat(line.unwrap_or(off))),
                         full: false,
                     }),
                     curve: None,
@@ -63850,9 +64077,9 @@ mod presentation_rows {
                 extent: Some([
                     (0.0, 2.0),
                     if above {
-                        (LAT, LAT + 0.5)
+                        (LAT.min(lat(off)), LAT + 0.5)
                     } else {
-                        (LAT - 0.5, LAT)
+                        (LAT - 0.5, LAT.max(lat(off)))
                     },
                 ]),
                 walk: None,
@@ -63861,8 +64088,11 @@ mod presentation_rows {
             }
             .with_tier_3_read()
         };
-        let ask = |second_above: bool, off: f64| {
-            let faces = [face_at(true, off), face_at(second_above, off)];
+        let ask_on = |second_above: bool, off: f64, lines: [Option<f64>; 2]| {
+            let faces = [
+                face_at(true, off, lines[0]),
+                face_at(second_above, off, lines[1]),
+            ];
             let local = Local {
                 edges: vec![0, 1],
                 vertices: vec![vertex(2)],
@@ -63893,12 +64123,474 @@ mod presentation_rows {
                 band(),
             )
         };
+        let ask = |second_above, off| ask_on(second_above, off, [None; 2]);
         let certified = |o: &Outcome| matches!(o, Outcome::Certified { .. });
-        let far = 100.0 * band().zero();
-        let (apart, over, moved) = (ask(false, 0.0), ask(true, 0.0), ask(false, far));
+        let (apart, over) = (ask(false, 0.0), ask(true, 0.0));
         assert!(certified(&apart), "either side of the circle: {apart:?}");
         assert!(!certified(&over), "one over the other: {over:?}");
-        assert!(!certified(&moved), "the second arc 100 ε off: {moved:?}");
+        for sign in [1.0, -1.0] {
+            let near = sign * 4e-16;
+            let (apart, over) = (ask(false, near), ask(true, near));
+            assert!(certified(&apart), "arcs {near:e} apart: {apart:?}");
+            assert!(!certified(&over), "over, arcs {near:e} apart: {over:?}");
+            for times in [1.2, 100.0] {
+                let far = sign * times * band().zero();
+                let moved = ask(false, far);
+                assert!(!certified(&moved), "the second arc {far:e} off: {moved:?}");
+            }
+        }
+        // The two sides along an arc each, gaping by how far the arcs are apart.
+        for (times, parted) in [(0.6, true), (1.2, false), (100.0, false)] {
+            let down = -times * band().zero();
+            let gape = ask_on(false, down, [Some(0.0), Some(down)]);
+            assert_eq!(certified(&gape), parted, "gaping by {down:e}: {gape:?}");
+        }
+    }
+
+    /// The wall of radius 1 about `z` tilted by `tilt` toward `x`, over a box
+    /// that moves it by `wide` either way along `z`.
+    fn tilted_wall(tilt: f64, wide: f64) -> Surface<Interval> {
+        Surface::Cylinder {
+            frame: tilted_frame(0.0, tilt, wide),
+            radius: geom::Radius::fixture(iv0(1.0), geom_core::Tol::witness()),
+        }
+    }
+
+    /// The frame of [`tilted_wall`], at `h` along its axis, over a box that
+    /// moves it by `wide` either way along `z`.
+    fn tilted_frame(h: f64, tilt: f64, wide: f64) -> geom::Frame<Interval> {
+        let w = |x: f64| Interval::from_bounds(x - 1e-15, x + 1e-15);
+        let (sin, cos) = tilt.sin_cos();
+        geom::Frame::new(
+            Point3::new(
+                w(h * sin),
+                iv0(0.0),
+                w(h * cos) + Interval::from_bounds(-wide, wide),
+            ),
+            Vec3::new(w(sin), iv0(0.0), w(cos)),
+            Vec3::new(w(cos), iv0(0.0), w(-sin)),
+        )
+    }
+
+    /// The circle of radius 1 at `(height, tilt)` on a [`tilted_wall`], as an
+    /// arc that is an enclosure a rounding wide and so no one value, its key
+    /// `key` and its ends the vertices `key` and `key + 1`; where `long` is not
+    /// 1, the ellipse of half-axes 1 and `long` that touches it at `u = 0`.
+    fn arc_rim(key: u64, (h, tilt): (f64, f64), long: f64, wide: f64) -> Rim {
+        let (frame, size) = (tilted_frame(h, tilt, wide), |x| {
+            geom_core::Size::fixture(iv0(x))
+        });
+        let carrier = if long == 1.0 {
+            Curve3::Circle(geom::Circle::new(frame, size(1.0)))
+        } else {
+            Curve3::Ellipse(geom::Ellipse::new(frame, size(1.0), size(long)))
+        };
+        Rim {
+            key: edge(key),
+            arc: Some(run_edge((carrier, (iv0(0.0), iv0(6.0))))),
+            ends: [vertex(key), vertex(key + 1)],
+            ..Rim::bare()
+        }
+    }
+
+    /// Whether `px` and `py`, sharing the arcs `rims`, are parted by any of
+    /// [`planes_through`]'s planes, each arc giving its own and no other.
+    fn parted_by_an_arcs_plane(rims: Vec<Rim>, px: &Presented<'_>, py: &Presented<'_>) -> bool {
+        let arcs = rims.len();
+        assert!(
+            (1..arcs).all(|j| !on_one_plane(&rims[0], &rims[j])),
+            "no two arcs are one value"
+        );
+        let near = Near {
+            edges: (0..arcs).map(|i| (i, i)).collect(),
+            vertices: Vec::new(),
+        };
+        let local = Local {
+            edges: (0..arcs).collect(),
+            vertices: Vec::new(),
+        };
+        let held = (tilted_wall(0.0, 0.0), at_vertex_1(rims));
+        let cell = |n| cell_keyed(n, &held, &local, px.x, px.y);
+        let (x, y) = (cell(1), cell(2));
+        let planes = planes_through(&x, &y, &near, px, py);
+        assert_eq!(planes.len(), arcs, "each arc's own plane, and no other");
+        planes
+            .into_iter()
+            .any(|plane| read_apart(px, py, plane, band()).is_some_and(OneSpread::parts))
+    }
+
+    /// Of `wall`, the hundredth of a radian past `u` above its circle at height
+    /// `h` (`up`) or below it, its side on the arc `key`.
+    fn beside_arc(
+        wall: &Surface<Interval>,
+        (key, h): (u64, f64),
+        up: bool,
+        u: f64,
+    ) -> Presented<'_> {
+        let (y, side) = if up {
+            ((h, h + 1e-3), Side::YLo)
+        } else {
+            ((h - 1e-3, h), Side::YHi)
+        };
+        let along = Along {
+            edges: vec![edge(key)],
+            on_edges: true,
+            ..Along::default()
+        };
+        Presented {
+            surface: wall,
+            map: Map::Chart,
+            x: (u, u + 0.01),
+            y,
+            zero: Zero::Side(side, along),
+            corner: false,
+            cache: Cache::default(),
+            origin: None,
+        }
+    }
+
+    /// Whether a face above a circle and a face below one are parted
+    /// ([`parted_by_an_arcs_plane`]), about the azimuth `u`, with every arc and
+    /// wall moved together over a box `wide` either way along `z`. `arcs` are
+    /// the circles, `(height, tilt)`, keyed from 1, of [`tilted_wall`]s; each
+    /// face is `(key, off)`, a hundredth of a radian of its arc's own wall, its
+    /// side `off` along the axis from that arc. `up` turns the lower face over
+    /// the upper one's side.
+    fn walls_parted(
+        arcs: &[(f64, f64)],
+        (above, below): ((usize, f64), (usize, f64)),
+        up: bool,
+        (u, wide): (f64, f64),
+    ) -> bool {
+        let rims = |long| {
+            let of = arcs.iter().zip(1u64..);
+            of.map(|(&at, key)| arc_rim(key, at, long, wide)).collect()
+        };
+        let wall = |(key, _): (usize, f64)| tilted_wall(arcs[key - 1].1, wide);
+        let (upper, lower) = (wall(above), wall(below));
+        let at = |(key, off): (usize, f64)| (key as u64, arcs[key - 1].0 + off);
+        let px = beside_arc(&upper, at(above), true, u);
+        let py = beside_arc(&lower, at(below), up, u);
+        parted_by_an_arcs_plane(rims(1.0), &px, &py)
+    }
+
+    /// **Two arcs of one circle whose axis is an enclosure part the faces on
+    /// either side of it**, one face along each arc, the upper over the first.
+    /// A face's side is held to the plane by its own value, the arc's distance
+    /// and the side's off the arc in one sum, and the two sides to one ε past
+    /// each other ([`one_spread`]).
+    ///
+    /// Read apart, at 0.6 ε: the arcs so far apart, either way. Read apart where
+    /// the two sides gape by 1.2 ε, each off its own arc or one off and the arc
+    /// with it, and refused where they overlap by it: under the second arc's
+    /// plane each is within ε all the same. Refused whichever way: both sides
+    /// 0.6 ε off arcs 0.6 ε apart, the one 1.2 ε off each plane; a face over the
+    /// other; and the arcs 1.2 ε or 100 ε apart. Red if a plane lists its own
+    /// arc alone, if the arc's distance and the side's are each held to the band,
+    /// or if the two sides are ([`one_spread`]); and, by the pairs that gape, if
+    /// the other arc is listed by membership, where no value is read of a side.
+    #[test]
+    fn an_arc_is_held_to_another_arcs_plane_by_its_sides_own_distance() {
+        let e = band().zero();
+        let read = |d: f64, above: f64, below: f64, up: bool| {
+            let faces = ((1, above), (2, below));
+            walls_parted(&[(0.0, 0.0), (d, 0.0)], faces, up, (0.3, 0.0))
+        };
+        assert!(read(0.0, 0.0, 0.0, false), "either side of one circle");
+        assert!(!read(0.0, 0.0, 0.0, true), "one over the other");
+        for sign in [1.0, -1.0] {
+            let t = 0.6 * sign * e;
+            // The lower side stands over the upper where `t` is up.
+            let gape = sign < 0.0;
+            assert!(read(t, 0.0, 0.0, false), "the arcs {t:e} apart");
+            assert_eq!(read(0.0, -t, t, false), gape, "each side {t:e} off its arc");
+            assert_eq!(read(t, 0.0, t, false), gape, "both {t:e}, on one arc");
+            assert!(!read(t, -t, t, false), "both {t:e}, each its own way");
+            for far in [1.2, 100.0] {
+                let d = far * sign * e;
+                assert!(!read(d, 0.0, 0.0, false), "the arcs {d:e} apart");
+            }
+        }
+    }
+
+    /// **Two arcs of ellipses are held as two of circles are**: the pair of
+    /// [`an_arc_is_held_to_another_arcs_plane_by_its_sides_own_distance`] beside
+    /// ellipses of half-axes 1 and 2, where they touch the walls' circles.
+    /// Parted 0.6 ε apart, and not 1.2 ε. Red if an ellipse's plane lists its own
+    /// arc alone.
+    #[test]
+    fn an_ellipses_arc_is_held_to_another_ones_plane() {
+        let wall = tilted_wall(0.0, 0.0);
+        for (times, parted) in [(0.6, true), (-0.6, true), (1.2, false), (-1.2, false)] {
+            let d = times * band().zero();
+            let rims = vec![
+                arc_rim(1, (0.0, 0.0), 2.0, 0.0),
+                arc_rim(2, (d, 0.0), 2.0, 0.0),
+            ];
+            let above = beside_arc(&wall, (1, 0.0), true, 0.0);
+            let below = beside_arc(&wall, (2, d), false, 0.0);
+            assert_eq!(
+                parted_by_an_arcs_plane(rims, &above, &below),
+                parted,
+                "{d:e} apart"
+            );
+        }
+    }
+
+    /// **No arc is offered by the band beside a face whose zero has no value**
+    /// ([`Unread::Row`]): the upper face's zero is a spline row on the first arc,
+    /// which the first arc's plane holds by membership, and the lower's a side on
+    /// the second arc. That zero is conceded ε for itself, so with the second arc
+    /// offered the two would be parted 0.95 ε one way and 0.95 ε the other,
+    /// 1.9 ε past each other. Refused there, and with the arcs together; parted
+    /// where the lower's side is on the first arc too, as any two faces on one
+    /// shared arc are. Red if the band is offered whatever is read of a face's
+    /// zero.
+    #[test]
+    fn no_arc_is_held_by_the_band_beside_a_zero_with_no_value() {
+        let (e, sheet, wall) = (band().zero(), floor(), tilted_wall(0.0, 0.0));
+        let c = net_on(2, &[], &[[0.0, 0.0, 0.0], [0.5, 0.2, 0.0], [1.0, 0.0, 0.0]]);
+        for (key, d, parted) in [(1, 0.0, true), (2, 0.0, false), (2, 0.95 * e, false)] {
+            let row = net_side(&sheet, &c, Side::YLo, ((0.4, 0.6), (0.0, 0.1)), (0.4, 0.6));
+            let Zero::Curve(side, mut curve) = row.zero.clone() else {
+                panic!("a curve: {:?}", row.zero);
+            };
+            curve.along = Along {
+                edges: vec![edge(1)],
+                whole: true,
+                on_edges: true,
+                ..Along::default()
+            };
+            // The wall the curve is said to bound, whose rate alone is read.
+            let above = Presented {
+                zero: Zero::Curve(side, curve),
+                ..beside_arc(&wall, (1, 0.0), true, 0.3)
+            };
+            let below = beside_arc(&wall, (key, d), false, 0.3);
+            let rims = vec![
+                arc_rim(1, (0.0, 0.0), 1.0, 0.0),
+                arc_rim(2, (d, 0.0), 1.0, 0.0),
+            ];
+            let level = Psi::Linear {
+                n: Vec3::new(iv0(0.0), iv0(0.0), iv0(1.0)),
+                q: origin(),
+            };
+            assert_eq!(zero_off(&level, &above).err(), Some(Unread::Row));
+            assert_eq!(
+                parted_by_an_arcs_plane(rims, &above, &below),
+                parted,
+                "the lower on arc {key}, {d:e} off"
+            );
+        }
+    }
+
+    /// **A corner at the end of an arc that leaves the plane is read by its own
+    /// value.** The first arc's plane is level; the second arc is of an upright
+    /// circle, square to it, whose end is the corner's vertex. Two leaning
+    /// quadrants touch there alone, one above and one below. The first arc's
+    /// plane parts them with the vertex on it or 0.6 ε off it, either way, and
+    /// not 1.2 ε, 100 ε or a tenth off it. Red if the plane does not hold the end
+    /// of an arc it holds to the band, or if a corner at a vertex it holds is
+    /// zero with no value read.
+    #[test]
+    fn a_corner_at_the_end_of_an_arc_that_leaves_the_plane_is_read_by_its_value() {
+        let e = band().zero();
+        for (d, parted) in [
+            (0.0, true),
+            (0.6 * e, true),
+            (-0.6 * e, true),
+            (1.2 * e, false),
+            (-1.2 * e, false),
+            (100.0 * e, false),
+            (0.1, false),
+        ] {
+            // Both legs climb, one east and one north-west.
+            let half = core::f64::consts::FRAC_1_SQRT_2;
+            let v3 = |x: f64, y: f64, z: f64| Vec3::new(iv0(x), iv0(y), iv0(z));
+            let (east, west) = (v3(half, 0.0, half), v3(-0.5, half, 0.5));
+            let corner = Point3::new(iv0(1.0), iv0(0.0), iv0(d));
+            let leaning = Surface::Plane {
+                frame: geom::Frame::new(corner, east.cross(west), east),
+            };
+            let quadrant = |up: bool| Presented {
+                surface: &leaning,
+                map: Map::Chart,
+                x: if up { (0.0, 0.1) } else { (-0.1, 0.0) },
+                y: if up { (0.0, 0.1) } else { (-0.1, 0.0) },
+                zero: if up {
+                    Zero::Point(Side::XLo, Side::YLo, CornerAt::built_at(vertex(7)))
+                } else {
+                    Zero::Point(Side::XHi, Side::YHi, CornerAt::built_at(vertex(7)))
+                },
+                corner: true,
+                cache: Cache::default(),
+                origin: None,
+            };
+            let w = |x: f64| Interval::from_bounds(x - 1e-15, x + 1e-15);
+            let upright = Curve3::Circle(geom::Circle::new(
+                geom::Frame::new(
+                    Point3::new(w(1.0), iv0(-1.0), iv0(d)),
+                    Vec3::new(w(1.0), iv0(0.0), iv0(0.0)),
+                    Vec3::new(iv0(0.0), w(1.0), iv0(0.0)),
+                ),
+                geom_core::Size::fixture(iv0(1.0)),
+            ));
+            let rims = vec![
+                arc_rim(1, (0.0, 0.0), 1.0, 0.0),
+                Rim {
+                    key: edge(6),
+                    arc: Some(run_edge((upright, (iv0(0.0), iv0(2.0))))),
+                    ends: [vertex(7), vertex(8)],
+                    ..Rim::bare()
+                },
+            ];
+            assert_eq!(
+                parted_by_an_arcs_plane(rims, &quadrant(true), &quadrant(false)),
+                parted,
+                "the vertex {d:e} off the plane"
+            );
+        }
+    }
+
+    /// **A pole at the end of an arc that leaves the plane is not taken to lie
+    /// on it.** Two lunes of a ball either side of a meridian meet at its pole,
+    /// each a corner of its side on the meridian and the pole's collapsed side.
+    /// The meridian's plane parts them where the pole is the meridian's end. It
+    /// does not where the pole is the end of the other arc alone, whose circle
+    /// crosses that plane: the plane holds that vertex to the band, and a
+    /// collapsed side is read by no value ([`sign_on`]). Red if the end of an arc
+    /// the plane holds to the band is taken to lie on the plane.
+    #[test]
+    fn a_pole_at_the_end_of_an_arc_that_leaves_the_plane_is_not_on_it() {
+        const POLE: f64 = core::f64::consts::FRAC_PI_2;
+        let w = |x: f64| Interval::from_bounds(x - 1e-15, x + 1e-15);
+        let ball = Surface::Sphere {
+            frame: geom::Frame::new(
+                origin(),
+                Vec3::new(iv0(0.0), iv0(0.0), iv0(1.0)),
+                Vec3::new(iv0(1.0), iv0(0.0), iv0(0.0)),
+            ),
+            radius: geom::Radius::fixture(iv0(1.0), geom_core::Tol::witness()),
+        };
+        let lune = |east: bool| {
+            let along = Along {
+                edges: vec![edge(1)],
+                on_edges: true,
+                ..Along::default()
+            };
+            let side = if east { Side::XLo } else { Side::XHi };
+            Presented {
+                surface: &ball,
+                map: Map::Chart,
+                x: if east { (0.0, 0.1) } else { (-0.1, 0.0) },
+                y: (POLE - 0.1, POLE),
+                zero: Zero::Corner((side, along), (Side::YHi, Along::at(vertex(7)))),
+                corner: false,
+                cache: Cache::default(),
+                origin: None,
+            }
+        };
+        // The meridian in the plane `y = 0`, and the one in `x = 0`.
+        let meridian = |key: u64, (x, y): (f64, f64), ends: [u64; 2]| {
+            let frame = geom::Frame::new(
+                origin(),
+                Vec3::new(w(-y), w(x), iv0(0.0)),
+                Vec3::new(w(x), w(y), iv0(0.0)),
+            );
+            let circle = geom::Circle::new(frame, geom_core::Size::fixture(iv0(1.0)));
+            Rim {
+                key: edge(key),
+                arc: Some(run_edge((Curve3::Circle(circle), (iv0(0.0), iv0(1.5))))),
+                ends: ends.map(vertex),
+                ..Rim::bare()
+            }
+        };
+        for (ends, others, parted) in [([1, 7], [8, 9], true), ([1, 2], [8, 7], false)] {
+            let rims = vec![
+                meridian(1, (1.0, 0.0), ends),
+                meridian(2, (0.0, 1.0), others),
+            ];
+            assert_eq!(
+                parted_by_an_arcs_plane(rims, &lune(true), &lune(false)),
+                parted,
+                "the pole of {ends:?} and {others:?}"
+            );
+        }
+    }
+
+    /// **Over a box that moves two arcs of one circle and their walls
+    /// together, the faces on either side are parted while the box is narrow
+    /// against ε**: the value read holds the motion twice, so 0.2 ε either way
+    /// parts them and 0.6 ε does not, though every member of either is one
+    /// circle. Over the box too, two arcs 1.2 ε apart and two faces one over
+    /// the other are refused. Red if a plane reads its own arc alone.
+    #[test]
+    fn two_arcs_moved_together_over_a_box_part_their_faces_while_it_is_narrow() {
+        let e = band().zero();
+        let read = |d: f64, up: bool, wide: f64| {
+            let arcs = [(0.0, 0.0), (d * e, 0.0)];
+            walls_parted(&arcs, ((1, 0.0), (2, 0.0)), up, (0.3, wide * e))
+        };
+        assert!(read(0.0, false, 0.2), "a narrow box");
+        assert!(!read(0.0, false, 0.6), "a wide one");
+        assert!(!read(0.0, true, 0.2), "one over the other");
+        assert!(!read(1.2, false, 0.2), "the arcs apart");
+    }
+
+    /// **Arcs in a chain, each 0.9 ε from the next, are held to the plane that
+    /// is read and not each to its neighbour**, and the two faces to one ε past
+    /// each other: a face along the first arc and one along the last. Up the
+    /// chain the lower face stands over the upper, by 1.8 ε, and no plane parts
+    /// them. Down it they gape by as much, and the middle one's plane, which has
+    /// both within ε, does; with the middle arc past ε of either end it does
+    /// not; and of four no arc's plane has both. Red if a plane lists what is
+    /// near an arc that it lists, or if each face is held to its own ε alone.
+    #[test]
+    fn a_chain_of_arcs_is_held_to_one_arcs_plane_and_not_link_by_link() {
+        let read = |heights: &[f64]| {
+            let arcs: Vec<_> = heights.iter().map(|h| (h * band().zero(), 0.0)).collect();
+            walls_parted(&arcs, ((1, 0.0), (arcs.len(), 0.0)), false, (0.3, 0.0))
+        };
+        for (way, gape) in [(1.0, false), (-1.0, true)] {
+            let read = |heights: &[f64]| read(&heights.iter().map(|h| h * way).collect::<Vec<_>>());
+            assert!(!read(&[0.0, 1.8]), "the ends alone, {way}");
+            assert_eq!(read(&[0.0, 0.9, 1.8]), gape, "with one between them, {way}");
+            assert!(!read(&[0.0, 0.6, 1.8]), "one nearer one end, {way}");
+            assert!(!read(&[0.0, 0.9, 1.8, 2.7]), "of four, {way}");
+        }
+    }
+
+    /// **Two walls tilted against each other about a shared circle's diameter
+    /// cross where the tilt passes ε**: one stands up from the circle and one
+    /// hangs from it tilted, so on one half of the circle they overlap and on
+    /// the other they gape, by the tilt times the radius, 1. Read apart at 0.6 ε
+    /// on both halves, and at neither past ε. And read apart at 100 ε beside the
+    /// diameter, where the walls stand within half an ε, though the tilted arc
+    /// is 100 ε off the plane elsewhere. Red if only an arc that is within ε all
+    /// along is held; and, on the half that gapes, if the tilted arc is listed by
+    /// membership.
+    #[test]
+    fn walls_tilted_about_a_shared_circles_diameter_are_parted_only_within_the_band() {
+        // About the diameter the tilt is about, a hundred ε of it is half an ε.
+        let beside = core::f64::consts::FRAC_PI_2 - 0.005;
+        for sign in [1.0, -1.0] {
+            let arcs = [(0.0, 0.0), (0.0, sign * 100.0 * band().zero())];
+            let parted = walls_parted(&arcs, ((1, 0.0), (2, 0.0)), false, (beside, 0.0));
+            assert!(parted, "beside the diameter, tilted {:e}", arcs[1].1);
+        }
+        for (times, parted) in [(0.6, true), (1.2, false), (100.0, false)] {
+            for sign in [1.0, -1.0] {
+                let tilt = sign * times * band().zero();
+                for u in [0.0, core::f64::consts::PI] {
+                    let arcs = [(0.0, 0.0), (0.0, tilt)];
+                    assert_eq!(
+                        walls_parted(&arcs, ((1, 0.0), (2, 0.0)), false, (u, 0.0)),
+                        parted,
+                        "tilted {tilt:e}, about {u}"
+                    );
+                }
+            }
+        }
     }
 
     /// **A spline edge's plane is chosen near its control points, with a
@@ -80812,14 +81504,20 @@ mod focal_rows {
     use geom_brep::{FocalImage, Pcurve};
     use geom_core::test_support::RawEnds as _;
 
+    mod section_ellipse_rows;
+
     fn iv0(x: f64) -> Interval {
         Interval::from_bounds(x, x)
     }
     fn p2((u, v): (f64, f64)) -> Point2<Interval> {
         Point2::new(iv0(u), iv0(v))
     }
+    fn tol() -> geom_core::Tol {
+        geom_core::Tol::witness()
+    }
+
     fn band() -> Band {
-        Band::linear(geom_core::Tol::witness()).unwrap()
+        Band::linear(tol()).unwrap()
     }
     fn vertex(n: u64) -> VertexKey {
         slotmap::KeyData::from_ffi((1u64 << 32) | n).into()
@@ -82706,7 +83404,8 @@ mod focal_rows {
     /// **A focal image is presented as a curve on a cone, and on no other
     /// chart** ([`Form::of`]): on a torus (a Villarceau circle) it has no
     /// form and its edge is no curve a corner reads; on a cone it is read
-    /// by its enclosures alone ([`Form::Row`]), and at the ruling's corner
+    /// along its ellipse ([`Form::Focal`]), or by its enclosures alone where its
+    /// slant is no section's ([`Form::Row`]), and at the ruling's corner
     /// with the ARC shared the cell is presented by the arc, the face on
     /// its lower side in `v` (`YLo`), where with the ruling shared it is
     /// presented by the line. Red if the focal form opens on a torus, or
@@ -82739,7 +83438,11 @@ mod focal_rows {
         );
         assert!(
             matches!(Form::of(&cone(), curve), Some(Form::Row(_))),
-            "read by its enclosures on a cone"
+            "a slant with a linear term is no section's: read by its enclosures on a cone"
+        );
+        assert!(
+            matches!(Form::of(&cone(), focal(&base)), Some(Form::Focal { .. })),
+            "a section's is read along its ellipse"
         );
         let rim = section_rim(11, [1, 3], &image, (0.0, 1.0));
         assert!(is_curved(&torus, &rim) && !reads_curve(&torus, &rim, band()));
@@ -91060,7 +91763,7 @@ mod torus_carrier_rows {
         }
     }
 
-    /// **The quartic's two spellings agree**: `Trig::psi`'s (read at a
+    /// **The quartic's two spellings agree**: `Trig::psi_formed`'s (read at a
     /// point of a curve held at that point, times its divisor) and
     /// `geom_core`'s `CanonicalSurface::Torus` (composed along a degree-1
     /// curve at the point), with the closed form `(|w|² + R² − r²)² − 4R²ρ²`, at points on, inside and
@@ -91088,7 +91791,8 @@ mod torus_carrier_rows {
                 b: zero().map(iv0),
             };
             let divisor = SMALL * (BIG - SMALL) * (BIG + SMALL);
-            let trig = held.psi(&psi, iv0(0.0)).expect("a torus reads").hi() * divisor;
+            let trig = held.psi_formed(&psi, iv0(0.0));
+            let trig = trig.expect("a torus reads").hi() * divisor;
             let coords: Vec<Vec<Interval>> =
                 [q.x, q.y, q.z].iter().map(|&x| vec![iv0(x); 2]).collect();
             let data = CurveCertData::new(&kv, &weights, &coords).expect("a curve at the point");
@@ -91104,7 +91808,7 @@ mod torus_carrier_rows {
             let near = |x: f64| (x - closed.abs()).abs() <= 1e-9 * closed.abs().max(1.0);
             assert!(
                 near(trig) && near(canonical.lo().abs().max(canonical.hi().abs())),
-                "at {q:?}: closed {closed}, Trig::psi {trig}, \
+                "at {q:?}: closed {closed}, Trig::psi_formed {trig}, \
                  CanonicalSurface {canonical:?}"
             );
         }
@@ -91132,7 +91836,8 @@ mod torus_carrier_rows {
     /// over its factor**, at angles round a circle whose centre and both
     /// directions are off the axis, so that every harmonic is read. The
     /// closed forms here are of the point's distance from the axis and
-    /// its height, squared by nothing of [`Trig::psi`]'s.
+    /// its height, squared by nothing of
+    /// [`Trig::psi_formed`]'s; [`Trig::psi`] is no wider.
     #[test]
     fn a_curves_psi_is_the_form_over_its_factor() {
         let axis = geom_core::UnitVec3::exact_z();
@@ -91192,8 +91897,13 @@ mod torus_carrier_rows {
             ];
             for (kind, closed) in kinds {
                 let read = curve
-                    .psi(&Psi::Carrier(kind), iv0(t))
+                    .psi_formed(&Psi::Carrier(kind), iv0(t))
                     .expect("a carrier reads");
+                let met = curve.psi(&Psi::Carrier(kind), iv0(t)).expect("reads");
+                assert!(
+                    read.lo() <= met.lo() && met.hi() <= read.hi(),
+                    "{kind:?} at {t}: the two met {met:?} within {read:?}"
+                );
                 assert!(
                     (read.hi() - closed.abs()).abs() < 1e-12 * closed.abs().max(1.0),
                     "{kind:?} at {t}: {read:?} against {closed}"
@@ -91231,7 +91941,7 @@ mod torus_carrier_rows {
                 let truth = (d - small).abs();
                 let factor =
                     (d + small) * (far - small * small) / (small * (big * big - small * small));
-                let read = image.psi(&psi, iv0(t)).expect("a torus reads");
+                let read = image.psi_formed(&psi, iv0(t)).expect("a torus reads");
                 assert!(
                     truth <= read.hi() * (1.0 + 1e-9)
                         && read.hi() <= truth * factor * (1.0 + 1e-9) + 1e-12,
@@ -91331,8 +92041,9 @@ mod torus_carrier_rows {
         (d + SMALL) * (far - SMALL * SMALL) / (SMALL * (BIG * BIG - SMALL * SMALL))
     }
 
-    /// **Item: `ψ` along a conic image ([`Trig::psi`]) is an upper
-    /// bound of `|ψ|` at its every point, and on the torus rounding**:
+    /// **Item: `ψ` along a conic image, formed ([`Trig::psi_formed`]), is an
+    /// upper bound of `|ψ|` at its every point, and on the torus rounding,
+    /// and [`Trig::psi`] holds `ψ` itself there and is no wider**:
     /// a meridian circle, the top parallel and a Villarceau circle lie
     /// on the torus and read within 1e-12 over any span; each moved off
     /// it by `δ` (scaled about its centre), and an ellipse through the
@@ -91368,6 +92079,22 @@ mod torus_carrier_rows {
         };
         let point =
             |(c, a, b): (Vec3<f64>, Vec3<f64>, Vec3<f64>), t: f64| c + a * t.cos() + b * t.sin();
+        // The formed reading, once the two met is seen to hold `ψ` at five
+        // points of `t` and to lie within it.
+        let read_of = |curve: (Vec3<f64>, Vec3<f64>, Vec3<f64>), t: Interval| {
+            let formed = image(curve).psi_formed(&psi, t)?;
+            let met = image(curve).psi(&psi, t)?;
+            assert!(formed.lo() <= met.lo() && met.hi() <= formed.hi());
+            for k in 0..=4 {
+                let s = t.lo() + (t.hi() - t.lo()) * f64::from(k) / 4.0;
+                let truth = psi_at(point(curve, s));
+                assert!(
+                    met.lo() - 1e-12 <= truth && truth <= met.hi() + 1e-12,
+                    "at {s} of {t:?}: ψ {truth}, read {met:?}"
+                );
+            }
+            Some(formed)
+        };
         let spans = [(0.0, 0.1), (1.0, 2.5), (-3.0, 3.0), (2.0, 2.0)];
         for (what, curve) in [
             ("meridian", meridian),
@@ -91381,7 +92108,7 @@ mod torus_carrier_rows {
                 );
             }
             for (t0, t1) in spans {
-                let read = image(curve).psi(&psi, Interval::from_bounds(t0, t1));
+                let read = read_of(curve, Interval::from_bounds(t0, t1));
                 let read = read.expect("a torus reads");
                 assert!(read.hi() < 1e-12, "{what} over ({t0}, {t1}): {read:?}");
             }
@@ -91390,7 +92117,7 @@ mod torus_carrier_rows {
                 let off = (c, a * (1.0 + delta), b * (1.0 + delta));
                 for t in [0.2, 1.7, 3.0, 5.1] {
                     let truth = psi_at(point(off, t)).abs();
-                    let read = image(off).psi(&psi, iv0(t)).expect("a torus reads");
+                    let read = read_of(off, iv0(t)).expect("a torus reads");
                     let factor = slack(point(off, t));
                     assert!(
                         truth <= read.hi() * (1.0 + 1e-9)
@@ -91400,7 +92127,7 @@ mod torus_carrier_rows {
                     );
                 }
                 for (t0, t1) in spans {
-                    let read = image(off).psi(&psi, Interval::from_bounds(t0, t1));
+                    let read = read_of(off, Interval::from_bounds(t0, t1));
                     let read = read.expect("a torus reads");
                     for k in 0..=16 {
                         let t = t0 + (t1 - t0) * f64::from(k) / 16.0;
@@ -91418,7 +92145,7 @@ mod torus_carrier_rows {
         let ellipse = (centre() + ax() * 0.1, e1() * 2.4, e2() * 0.7 + ax() * 0.3);
         for t in [0.0, 0.9, 2.2, 3.5, 4.4, 6.0] {
             let truth = psi_at(point(ellipse, t)).abs();
-            let read = image(ellipse).psi(&psi, iv0(t)).expect("a torus reads");
+            let read = read_of(ellipse, iv0(t)).expect("a torus reads");
             let factor = slack(point(ellipse, t));
             assert!(
                 truth <= read.hi() * (1.0 + 1e-9)

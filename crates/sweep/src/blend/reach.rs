@@ -207,14 +207,23 @@
 //! the face's whole box: a face whose surface leaves the material
 //! outside its trim is read uncertified, never inside.
 
+#![cfg_attr(
+    not(any(test, feature = "test-support")),
+    allow(
+        unreachable_pub,
+        reason = "each `pub` is for the test support's re-export, which the feature opens"
+    )
+)]
+
 mod beside;
-// Its caller is the carve of a band with no closed form, which is unbuilt:
-// until then only tests ask it.
-#[cfg(any(test, feature = "test-support"))]
 mod grown;
 
+pub use grown::GrownBand;
+pub(crate) use grown::grown_neighbours;
 #[cfg(any(test, feature = "test-support"))]
-pub use grown::{GrownBand, grown_reach, region_reach};
+pub use grown::grown_reach;
+#[cfg(any(test, feature = "test-support"))]
+pub use grown::region_reach;
 
 use geom_core::UnitVec3;
 use geom_core::interval::{certified_hi, certified_lo};
@@ -5168,18 +5177,24 @@ pub(crate) fn covered<T: Real>(
         face,
         overlaps: true,
     };
-    let of_own = |n: &&mut Neighbour| match n.band {
-        Meet::Edge(e) => solid_of(topo::Cell::Edge(e)) == own,
-        Meet::Contact(_) => false,
+    keep(body, sure, neighbours);
+}
+
+/// `more` kept among `neighbours`, one for each pair of solids: an overlap in
+/// place of a reading that was not decided.
+pub(crate) fn keep<T: Real>(body: &Body<T>, more: Neighbour, neighbours: &mut Vec<Neighbour>) {
+    let own = |n: &Neighbour| match n.band {
+        Meet::Edge(e) => topo::census_cell_solid(body, topo::Cell::Edge(e)),
+        Meet::Contact(_) => None,
     };
-    match neighbours
+    let of = own(&more);
+    let held = neighbours
         .iter_mut()
-        .filter(|n| n.solid == solid)
-        .find(of_own)
-    {
-        Some(held) if held.overlaps => {}
-        Some(held) => *held = sure,
-        None => neighbours.push(sure),
+        .find(|n| n.solid == more.solid && of.is_some() && own(n) == of);
+    match held {
+        Some(held) if held.overlaps || !more.overlaps => {}
+        Some(held) => *held = more,
+        None => neighbours.push(more),
     }
 }
 

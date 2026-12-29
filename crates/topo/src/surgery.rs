@@ -834,7 +834,7 @@ pub(crate) mod tests {
             crate::test_support_fixtures::brick::<f64>((0.0, 1.0), (0.0, 1.0), (0.0, 1.0), tol),
             tol,
         );
-        let cut = crate::splitting::split(&operand, &plane, tol).expect("a cube splits");
+        let cut = crate::split(&operand, &plane, tol).expect("a cube splits");
         for (side, part) in [("above", &cut.above), ("below", &cut.below)] {
             let Some(part) = part.body() else {
                 panic!("a mid-height cut leaves material on both sides")
@@ -864,8 +864,8 @@ pub(crate) mod tests {
             .expect("a rigid move of a cube"),
             tol,
         );
-        let united = crate::boolean::union(&block, &offset, tol).expect("two boxes unite");
-        let crate::boolean::BooleanResult::Body(united) = united else {
+        let united = crate::union(&block, &offset, tol).expect("two boxes unite");
+        let crate::BooleanResult::Body(united) = united else {
             panic!("overlapping boxes produce a body")
         };
         assert_eq!(

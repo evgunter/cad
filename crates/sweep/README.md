@@ -549,15 +549,48 @@ definition.
   somewhere else, or a flat of that setback can be drawn between feet that
   have passed each other.
 
-*Not yet*: a band with no closed form
-(`work/canal/a-fillet-along-two-crossing-cylinders-refuses.md`).
+**A band with no closed form is fitted**, and is carved where its run
+closes on itself. The run bears one face, whatever its walls' seams cut it
+into, since a face is maximal and the band is smooth across them.
 
-**An edge that no arm covers is judged before it refuses as not built**
+- **A wall's seam ends on the band's edge at an intersection**: the
+  crossing of that edge with the half-plane of the seam, and never a
+  sample. The band's own slit starts at one of these, where the ball's
+  centre is solved in that half-plane and the fit starts from it. Each
+  trim meets its own wall's seams in the order the edge does from there,
+  each clear of the next by a length that an edge can have, so the start is
+  a crossing for which that holds.
+- **The other wall's edge runs through** there, with no vertex. So two
+  walls' seams may stand in one order on the edge and in the other across
+  the band.
+- **It is carved after every band with a closed form**, and its reach is
+  read on the body that they leave. So it meets them as faces.
+- **It refuses where no fit lies within the tolerance** (`Unfitted`), and
+  where the seams leave the slit nowhere to start (`UnbuiltRun`), which
+  another drawing of the same solid mends.
+
+The means are `blend/fitted.rs`, on the same moves as a rim's band
+(`blend/cycle.rs`).
+
+*Not yet*: a run that ends
+(`work/canal/a-fillet-along-a-general-edge-that-ends-is-not-carved.md`),
+seams that cross the band at two places or in another order at every start
+(`work/canal/a-fitted-band-whose-seams-part-or-pass-refuses.md`), a wall
+whose seam lies beside the edge and does not meet it
+(`work/canal/a-seam-in-a-fitted-bands-strip-refuses.md`), a boolean or a
+split that meets the band
+(`work/canal/a-boolean-that-meets-a-fitted-band-refuses.md`), a
+chamfer (`work/canal/a-chamfer-along-two-crossing-cylinders-refuses.md`),
+and any scalar but `f64`
+(`work/canal/a-fitted-band-is-derived-only-at-f64.md`).
+
+**An edge that no arm covers is judged before it is fitted or refused**
 (`blend/grown.rs`, on `geom_brep::growth`). Where no blend of the size
 exists, it refuses `Ungrown`, which says what fails: the ball is caught
 between the faces or fills a face's bend, a face reaches no farther than
 the setback, the two contacts meet, or the band folds. Where one does
-exist it refuses `SpineUnsupported` or `ChamferArmUnsupported`.
+exist it is built, or refuses `SpineUnsupported` or
+`ChamferArmUnsupported`.
 
 - **Those two say something of the kernel and nothing of the part.** They
   are given, too, for an edge that is not judged: one with a support whose
@@ -729,18 +762,19 @@ bound of its distance clears the face. What is not shown clear refuses as a
 bound, never as a crossing. The supports are the one thing that the region
 touches, in the strip its contacts sweep, so what is read there is whether
 the strip stays on them. **A band is of the edges its growth went over**, and
-one put together from any others is refused. Today's means is `grown_reach`,
-and the head of `blend/reach/grown.rs` lists what it reads and what it leaves
-out.
+one put together from any others is refused. Another solid refuses nothing here
+either, as beside any band: it is read where the band adds material, and what is
+not shown clear is said, as an overlap where a corner of it or the middle of an
+edge lies in the fill, or it holds the run's first vertex, and else undecided.
+Today's means is `grown_neighbours`, and the head of `blend/reach/grown.rs`
+lists what it reads and what it leaves out.
 
-*Not yet:* no blend asks for it, since none is carved from a growth. A
-chamfer's region is not kept
-(`work/canal/a-grown-chamfers-region-is-not-kept.md`). A band with a closed
-form is not read against a grown one of the same request
-(`work/canal/a-grown-band-is-not-read-against-one-with-a-closed-form.md`).
-Nor is a band read
+*Not yet:* a chamfer's region is not kept
+(`work/canal/a-grown-chamfers-region-is-not-kept.md`). Nor is a band read
 against a far part of itself
 (`work/canal/a-grown-bands-far-parts-are-not-read-against-each-other.md`).
+Another solid that only touches a grown fill is not shown clear, so it is said
+undecided, where the table above says nothing.
 
 ## Fillet arms and the seam vertex (ARMS3-DESIGN A3-1…A3-3)
 

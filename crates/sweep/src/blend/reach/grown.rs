@@ -39,7 +39,20 @@
 //!   face goes past it, so whoever lets an open run through has to read
 //!   what is past it first.
 //! - **Other bands of the request are read against each other**, region
-//!   against region, which reads their strips as well.
+//!   against region, which reads their strips as well. One read in closed
+//!   form is carved before, so here it is a face, and its trim an edge of the
+//!   support ([`fitted`](super::super::fitted)).
+//!
+//! - **A face of another solid refuses nothing.** The blend of an assembly is
+//!   the assembly of the pieces' blends (`docs/DESIGN.md`,
+//!   `[operations.operators]`). Beside a band that takes material off it is
+//!   not read; one that a band adding material is not shown clear of is that
+//!   band's neighbour ([`Neighbour`]), whose overlap the blend settles or
+//!   says it did not decide. Two bands of two solids are not read
+//!   against each other. Where two fills meet, one meets a wall of the other:
+//!   else what they share is bounded by the balls' sides alone, and lies
+//!   outside a ball at each of its bounding points, so none of them is
+//!   extreme, and no bounded region has none.
 //!
 //! **Each reading is clear, or refuses as a bound; none is too close to
 //! call.** What crosses the band at a point is cut down to boxes as small as
@@ -55,10 +68,8 @@
 //!
 //! *Not yet*: an open run, and a chain that changes its supports, whose
 //! bands each meet the next one's supports, refuse as a bound; a chamfer's
-//! band has no region to read (`Growth::region`) and refuses; a band read in
-//! closed form is not read against a grown one of the same request
-//! (`work/canal/a-grown-band-is-not-read-against-one-with-a-closed-form.md`);
-//! and nothing reads whether one band runs into a far part of itself
+//! band has no region to read (`Growth::region`) and refuses; and nothing
+//! reads whether one band runs into a far part of itself
 //! (`work/canal/a-grown-bands-far-parts-are-not-read-against-each-other.md`).
 
 use geom::Surface;
@@ -67,7 +78,9 @@ use geom_brep::growth::{Growth, Piece, Region, Stretch};
 use geom_core::k_stats::{CandidateRead, TestSite, mark_search, try_candidate};
 use geom_core::scalar_map::MapScalar;
 use geom_core::work::{Allowed, Cap, Counted};
-use geom_core::{Band, Bounds, BracketHalf, Decide, Interval, Margin, Point3, Real, Sign, Vec3};
+use geom_core::{
+    Band, Bounds, BracketHalf, Decide, Interval, Margin, Point3, Real, Sign, Tol, Vec3,
+};
 use topo::{Body, EdgeKey, EntityId, FaceBoxes, FaceKey, VertexKey};
 
 use super::super::battery::ball_side;
@@ -76,6 +89,7 @@ use super::super::grown::{end_of, run};
 use super::super::surgery::{ring_clearance, unbuilt_geometry, unresolved, unwalked};
 use super::super::trihedron::faces_of;
 use super::super::{BlendDecision, BlendError, BlendSite, classify};
+use super::Neighbour;
 use super::{
     CELL_BUDGET, Cell, Cleared, Corners, FACE_CELL_FINE, Reading, STRIP_BANDS, STRIP_FACES,
     Unclear, box_corner, carrier_value, certified_hi, clearance, fine, off_surface, surface_key,
@@ -106,6 +120,11 @@ pub struct GrownBand<'a> {
 }
 
 impl<'a> GrownBand<'a> {
+    /// The solid whose edges it is over.
+    fn solid<T: Real>(&self, body: &Body<T>) -> Option<topo::SolidKey> {
+        body.solid_of_face(self.supports[0][0])
+    }
+
     /// The band of `edges`, a run of `body` that `growth` went over, `named`
     /// the one among them that a refusal names.
     ///
@@ -574,20 +593,83 @@ fn settle<T: Decide<Value = T> + Bounds>(
 /// body the reach cannot read.
 // bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: the reach
 // meter, deciding only the meter's own question
-pub fn grown_reach<T: geom_brep::ScalarLanes + Bounds>(
+pub(crate) fn grown_neighbours<T: geom_brep::ScalarLanes + topo::AtRestPolicy + Bounds>(
     body: &Body<T>,
     bands: &[GrownBand<'_>],
-    band: Band,
-) -> Result<(), BlendError> {
-    T::on_value(BandReadings {
+    (band, tol): (Band, Tol),
+) -> Result<Vec<Neighbour>, BlendError> {
+    let met = T::on_value(BandReadings {
         body,
         boxes: FaceBoxes::of(body, band),
         bands,
         band,
-    })
+    })?;
+    let mut out: Vec<Neighbour> = Vec::new();
+    for (b, met) in bands.iter().zip(met) {
+        let own = b.solid(body);
+        let mut note = |solid, face, overlaps| {
+            let of_it = |n: &Neighbour| n.band == Meet::Edge(b.named) && n.solid == solid;
+            if !out.iter().any(of_it) {
+                out.push(Neighbour {
+                    band: Meet::Edge(b.named),
+                    solid,
+                    face,
+                    overlaps,
+                });
+            }
+        };
+        for face in met {
+            if let Some(solid) = body.solid_of_face(face) {
+                note(solid, face, false);
+            }
+        }
+        // A solid none of whose faces is met holds the fill whole or none of
+        // it, and the crease with it.
+        if b.convexity == Convexity::Convex {
+            continue;
+        }
+        let corner = body.edge_vertices(b.named).map(|(from, _)| from);
+        let Some(at) = corner
+            .and_then(|v| body.get_vertex(v))
+            .and_then(|v| body.get_point(v.point))
+        else {
+            return Err(unresolved(
+                EntityId::Edge(b.named),
+                "a run's edge's first point",
+            ));
+        };
+        for (solid, _) in body.solids().filter(|&(solid, _)| Some(solid) != own) {
+            let overlaps = match topo::point_in_solid_of(body, solid, *at, band, tol) {
+                Ok(topo::SolidContainment::Out) => continue,
+                Ok(topo::SolidContainment::In) => true,
+                Ok(topo::SolidContainment::OnBoundary) | Err(_) => false,
+            };
+            let faces = body.faces_of_solid(solid).unwrap_or_default();
+            if let Some(&face) = faces.first() {
+                note(solid, face, overlaps);
+            }
+        }
+    }
+    Ok(out)
 }
 
-/// [`grown_reach`]'s readings, on the value channel (module docs).
+/// [`grown_neighbours`], for a row that asks only whether the bands are clear.
+///
+/// # Errors
+///
+/// As there.
+// bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: as there
+#[cfg(any(test, feature = "test-support"))]
+pub fn grown_reach<T: geom_brep::ScalarLanes + topo::AtRestPolicy + Bounds>(
+    body: &Body<T>,
+    bands: &[GrownBand<'_>],
+    at: (Band, Tol),
+) -> Result<(), BlendError> {
+    grown_neighbours(body, bands, at).map(|_| ())
+}
+
+/// [`grown_neighbours`]'s readings, on the value channel (module docs): for
+/// each band, the faces of other solids that its fill is not clear of.
 struct BandReadings<'a, T: Real> {
     body: &'a Body<T>,
     boxes: FaceBoxes,
@@ -596,7 +678,7 @@ struct BandReadings<'a, T: Real> {
 }
 
 impl<T: geom_brep::ScalarLanes> BracketHalf<T::Value> for BandReadings<'_, T> {
-    type Out = Result<(), BlendError>;
+    type Out = Result<Vec<Vec<FaceKey>>, BlendError>;
 
     fn run(self) -> Self::Out
     where
@@ -612,10 +694,11 @@ fn read_bands<T: geom_brep::ScalarLanes>(
     (body, boxes): (&Body<T>, &FaceBoxes),
     bands: &[GrownBand<'_>],
     band: Band,
-) -> Result<(), BlendError>
+) -> Result<Vec<Vec<FaceKey>>, BlendError>
 where
     T::Value: Bounds,
 {
+    let mut met: Vec<Vec<FaceKey>> = bands.iter().map(|_| Vec::new()).collect();
     for b in bands {
         strips(body, b, band)?;
     }
@@ -640,26 +723,66 @@ where
                 whole.push(surface_key(body, f)?);
             }
         }
-        let left_out = |face| {
-            Ok(b.supports.iter().any(|s| s.contains(&face))
-                || whole.contains(&surface_key(body, face)?))
+        let own = b.solid(body);
+        let asked = |face| {
+            if b.supports.iter().any(|s| s.contains(&face)) {
+                return Ok(Read::Not);
+            }
+            if body.solid_of_face(face) != own {
+                // What a band takes off its piece is no other piece's.
+                return Ok(match b.convexity {
+                    Convexity::Convex => Read::Not,
+                    Convexity::Concave => Read::Beside,
+                });
+            }
+            Ok(if whole.contains(&surface_key(body, face)?) {
+                Read::Not
+            } else {
+                Read::Own
+            })
         };
         faces(
             (body, boxes),
             (k, mine),
-            &left_out,
-            (&mut unclear, b.convexity),
+            &asked,
+            (&mut unclear, &mut met[k], b.convexity),
             band,
         )?;
         mark_search(STRIP_BANDS);
         for (at_other, (other, &theirs)) in bands.iter().zip(&swept).enumerate().skip(k + 1) {
             try_candidate(STRIP_BANDS, [k, at_other], || {
+                if other.solid(body) != own {
+                    return Ok((CandidateRead::Clear, ()));
+                }
                 let clear = regions_gap::<T::Value>(mine, theirs, band);
                 settle(&mut unclear, clear, (other.at(), b.convexity), band).map(|read| (read, ()))
             })?;
         }
     }
-    unclear.verdict().map(|_| ())
+    unclear.verdict().map(|_| met)
+}
+
+/// How a face joins a band's reading.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Read {
+    /// Not at all.
+    Not,
+    /// As one of the band's own solid, which the band has to be clear of.
+    Own,
+    /// As one of another solid, which the band's material may overlap.
+    Beside,
+}
+
+/// Whether a bound shows its distance clear.
+// bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: the reach
+// meter, deciding only the meter's own question
+fn is_clear<T: Decide<Value = T> + Bounds>(
+    clear: &Cleared<'_, T>,
+    band: Band,
+) -> Result<bool, BlendError> {
+    let margin = Margin::of(or_a_bound(clear.bound, band));
+    let sign = classify(BlendSite::Chain, BlendDecision::FaceClearance, margin, band)?;
+    Ok(sign == Sign::Positive)
 }
 
 /// **A region alone against every face of a body** that it did not grow in,
@@ -670,6 +793,7 @@ where
 /// [`grown_reach`]'s of a face.
 // bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: the reach
 // meter, deciding only the meter's own question
+#[cfg(any(test, feature = "test-support"))]
 pub fn region_reach<T: geom_brep::ScalarLanes + Bounds>(
     body: &Body<T>,
     region: &Region,
@@ -685,22 +809,22 @@ where
     faces(
         (body, &FaceBoxes::of(body, band)),
         (0, Swept { region, run: &run }),
-        &|_| Ok(false),
-        (&mut unclear, Convexity::Convex),
+        &|_| Ok(Read::Own),
+        (&mut unclear, &mut Vec::new(), Convexity::Convex),
         band,
     )?;
     unclear.verdict().map(|_| ())
 }
 
-/// The region of the `k`th band against every face of a body that is not
-/// `left_out`.
+/// The region of the `k`th band against every face of a body, each as
+/// `asked` says. One of another solid that it is not shown clear of is `met`.
 // bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: the reach
 // meter, deciding only the meter's own question
 fn faces<T: geom_brep::ScalarLanes>(
     (body, boxes): (&Body<T>, &FaceBoxes),
     (k, swept): (usize, Swept<'_>),
-    left_out: &dyn Fn(FaceKey) -> Result<bool, BlendError>,
-    (unclear, chain): (&mut Unclear<T::Value>, Convexity),
+    asked: &dyn Fn(FaceKey) -> Result<Read, BlendError>,
+    (unclear, met, chain): (&mut Unclear<T::Value>, &mut Vec<FaceKey>, Convexity),
     band: Band,
 ) -> Result<(), BlendError>
 where
@@ -709,12 +833,23 @@ where
     // A face whose box misses the region's own is clear of it, and is not read.
     let (lo, hi) = swept.run.hull;
     for (at_face, face, fbox) in boxes.meeting(STRIP_FACES, lo, hi) {
-        if left_out(face)? {
+        let asked = asked(face)?;
+        if asked == Read::Not {
             continue;
         }
         try_candidate(STRIP_FACES, [k, at_face], || {
-            read_face(body, swept, (face, fbox), (&mut *unclear, chain), band)
-                .map(|read| (read, ()))
+            read_face(body, swept, (face, fbox), band, |clear| {
+                if asked == Read::Own {
+                    let at = (EntityId::Face(face), chain);
+                    return settle(&mut *unclear, clear, at, band);
+                }
+                if is_clear(&clear, band)? {
+                    return Ok(CandidateRead::Clear);
+                }
+                met.push(face);
+                Ok(CandidateRead::Unread)
+            })
+            .map(|read| (read, ()))
         })?;
     }
     Ok(())
@@ -731,7 +866,7 @@ fn spoken_for<T: geom_core::Real>(s: &Surface<T>) -> bool {
     !matches!(s, Surface::Cone { .. })
 }
 
-/// **One face joins the verdict** by its least distance from a region, over
+/// **`told` of the least distance of one face from a region**, over
 /// each cell the greatest of three: how far the face's box is from it, how
 /// far its surface is, and how far its cover is.
 // bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: the reach
@@ -740,8 +875,8 @@ fn read_face<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     swept: Swept<'_>,
     (face, fbox): (FaceKey, topo::FaceBox),
-    (unclear, chain): (&mut Unclear<T::Value>, Convexity),
     band: Band,
+    told: impl FnOnce(Cleared<'_, T::Value>) -> Result<CandidateRead, BlendError>,
 ) -> Result<CandidateRead, BlendError>
 where
     T::Value: Bounds,
@@ -764,8 +899,7 @@ where
             near.max(from - cell.lever)
         })
     };
-    let clear = least_gap(swept, gap, band);
-    settle(unclear, clear, (EntityId::Face(face), chain), band)
+    told(least_gap(swept, gap, band))
 }
 
 /// **The least bound of the distance between two regions**, over pairs of
