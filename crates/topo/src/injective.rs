@@ -1781,12 +1781,31 @@ pub(crate) type RecordedTies = BTreeMap<VertexKey, Vec<Tie>>;
 /// vertex and one clear point against the face's carrier, and nothing of the
 /// edge between or after ([`crate::EdgeAlongFace::outward`]).
 #[derive(Clone, Copy, Debug)]
-struct KeptAlong {
+pub(crate) struct KeptAlong {
     edge: EdgeKey,
     end: End,
     face: FaceKey,
     outward: bool,
 }
+
+impl KeptAlong {
+    /// `kept` as the end of `edge` it names, by whether that is its start:
+    /// the kept side's own, or the piece a tie cuts its edge into.
+    pub(crate) fn at(kept: &crate::EdgeAlongFace, (edge, from_start): (EdgeKey, bool)) -> Self {
+        Self {
+            edge,
+            end: End::leaving(from_start),
+            face: kept.face(),
+            outward: kept.outward(),
+        }
+    }
+}
+
+/// **The sides a face's record ties bring off other faces**, by the name of
+/// the point: where a record ties an edge of the face to another at a point
+/// inside both, one each way along the edge, of the pieces it is cut into
+/// there (`clearance::boundary_of`).
+pub(crate) type RecordedSides = BTreeMap<VertexKey, Vec<KeptAlong>>;
 
 #[cfg(test)]
 impl Tie {
@@ -1899,6 +1918,7 @@ impl Facts {
             ends,
             // Brought after ([`Self::recording`], [`Self::touching`]).
             ties: _,
+            along: _,
             touches: _,
         } = names;
         let end = |own: (EdgeKey, bool)| ends.get(&own).copied().unwrap_or(own);
@@ -1984,15 +2004,7 @@ impl Facts {
                     let along = own(v)
                         .into_iter()
                         .flat_map(|o| kept.edges_along(o))
-                        .map(|a| {
-                            let (edge, from_start) = end((a.edge(), a.from_start()));
-                            KeptAlong {
-                                edge,
-                                end: End::leaving(from_start),
-                                face: a.face(),
-                                outward: a.outward(),
-                            }
-                        })
+                        .map(|a| KeptAlong::at(a, end((a.edge(), a.from_start()))))
                         .collect::<Vec<_>>();
                     (v, along)
                 })
@@ -2035,10 +2047,14 @@ impl Facts {
     /// ones tier 3 keeps under the same name. A side is held only where every
     /// tie of it agrees ([`held_to_facts`]), so two that put one side apart
     /// two ways hold nothing, and neither stands in for the other.
-    pub(crate) fn recording(mut self, ties: &RecordedTies) -> Self {
+    /// A side an edge stands off a face to at a recorded touch is under a name
+    /// that is no vertex of the body's, so tier 3 keeps none there.
+    pub(crate) fn recording(mut self, ties: &RecordedTies, sides: &RecordedSides) -> Self {
         for (&v, brought) in ties {
             self.ties.entry(v).or_default().extend(brought);
         }
+        self.along
+            .extend(sides.iter().map(|(&v, s)| (v, s.clone())));
         self
     }
 
@@ -45019,7 +45035,9 @@ mod presentation_rows {
             let b = corner_at_vertex_1([1.0, 0.0, 0.0], [0.0, 0.0, 1.0], [2, 3]);
             let mut b = tied_at_1(b, own);
             let brought = BTreeMap::from([(vertex(1), brought.to_vec())]);
-            b.facts = b.facts.map(|f| f.recording(&brought));
+            b.facts = b
+                .facts
+                .map(|f| f.recording(&brought, &RecordedSides::new()));
             let of = about_vertex_1(&wall, &b, &local, 0.5);
             let kept = b.facts.as_ref().map_or(0, |f| f.ties_at(vertex(1)));
             let held = held_to_facts(
