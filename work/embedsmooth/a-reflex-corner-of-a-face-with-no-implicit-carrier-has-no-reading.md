@@ -4,7 +4,7 @@ kind: issue
 title: A cell at a reflex corner of a torus, spindle or spline face is read by no separator, since only the face's own carrier reads a reflex corner and implicit_of builds none for those kinds
 status: open
 opened: 2026-11-22
-priority: P3
+priority: P2
 cost: H
 ---
 
@@ -140,6 +140,16 @@ torus edge to the floor where it refused at once) are passed to EMBED
 for 8652. What this row keeps is the spline reflex corner, with no
 witness, so it drops to P3.
 
+## A body that reaches it, 2026-12-24
+
+`topo::test_support::barrel_solid_with_a_pocket`: a spline wall with the mouth
+of a flat-sided pocket in it, valid by tier 3. At the mouth's corners the wall
+fills three quarters of the turn. The wall face by itself is `Embedded`.
+Against the pocket's sides it is refused `Uncertified { arm: Departure }` at an
+edge of the mouth, `f64`, ε 1e-9, wherever the mouth stands (measured in the
+lane that read closed walls in their cover). The refusal was not traced to its
+cell, so that it is this row's corner is a reading of the shape, not a trace.
+
 ## A body reaches the spline case (2026-12-26, `embedcorner/spline-corner`)
 
 The witness the row lacked. `sweep::all
@@ -188,8 +198,14 @@ Main `4cd384029a8`, `f64`, ε 1e-9, that wall (`6v1`) against a flat wall of the
 - **How near the legs are has nothing to do with it.**
 - The walk goes to the depth floor at the mouth's corners alone, such as
   `(-0.0212, ±0.1, 0.7)`. The plane has a convex corner there and the spline wall a
-  reflex one, which is this row's shape. Which separators were tried there was not
-  logged.
+  reflex one, which is this row's shape.
+- **No separator is tried there.** The spline wall's part of such a cell is presented
+  at no depth (`Unpresented::Local`), and it has no carrier of its own to sign the
+  plane by. The plane's corner is presented in most of those cells, and the plane has a
+  carrier, but there is nothing presented of the wall to read it on. Logged in 11v3's
+  walk at 0.2 m on PR 10475's head `5c4a54b59af`.
+- **PR 10475 does not free it** (same head: the same 669 splits and refusal). It reads
+  a plane face's corner in a turned chart, and here the plane's corner is read already.
 - Main finishes the body and the gate would refuse it. So would any window cut
   through a curved loft wall, if this is the cause: a single flatter body was not
   tried.
