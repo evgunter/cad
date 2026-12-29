@@ -5152,6 +5152,7 @@ mod into_corner_rows {
                 let vertices = BTreeMap::from([(v, origin)]);
                 let past = y * (off * band().zero());
                 let corner = Boundary {
+                    sense: geom_brep::FaceSense::ALONG,
                     vertices: vertices.clone(),
                     facts: Some(Facts {
                         into_corners: BTreeMap::from([(
