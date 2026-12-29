@@ -76,7 +76,7 @@ fn shells(
     rel: f64,
 ) -> topo::Shelled<f64> {
     let tol = Tol::witness();
-    let out = topo::shell_open(body, t, open, tol, geom_core::WorkAllowance::ONE)
+    let out = crate::common::shell_flat(body, t, open, tol, geom_core::WorkAllowance::ONE)
         .unwrap_or_else(|e| panic!("{label}: it shells, got {e:?}"));
     is_sound(label, &out.body, want, rel);
     out
@@ -1318,7 +1318,7 @@ fn a_hole_that_breaks_out_of_the_side_refuses() {
 /// silently into a body that crosses itself**: the floor clears the rod's
 /// wall by 0.03 mm and not the inset one, and the two faces share no edge. This row
 /// holds the defect. What closes it is the cavity gate at `f64`
-/// (`work/embedgate/the-f64-cavity-gate-refuses-thirty-two-valid-shells.md`),
+/// (`work/shell/the-f64-cavity-gate-refuses-thirty-two-valid-shells.md`),
 /// and it refuses `CavityCrosses` from then on.
 #[test]
 fn a_floor_through_the_cavitys_far_wall_shells_silently() {
@@ -1696,9 +1696,10 @@ fn shells_and_meshes(
     (t, open): (f64, &[FaceKey]),
     (want, good): (f64, f64),
 ) {
-    let out = topo::shell_open(body, t, open, Tol::witness(), geom_core::WorkAllowance::ONE)
-        .unwrap_or_else(|e| panic!("{label}: it shells, got {e:?}"))
-        .body;
+    let out =
+        crate::common::shell_flat(body, t, open, Tol::witness(), geom_core::WorkAllowance::ONE)
+            .unwrap_or_else(|e| panic!("{label}: it shells, got {e:?}"))
+            .body;
     let (before, after) = holds(label, (body, &out), (want, good));
     assert_eq!(after, 2 * before, "{label}: bent records on both skins");
 }

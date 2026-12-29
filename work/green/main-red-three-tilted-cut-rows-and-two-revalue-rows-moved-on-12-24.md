@@ -45,3 +45,9 @@ right.
 **The three were red earlier.** They already fail on main at `5240462bdac`, the
 commit before PR 10459's merge, so what moved them merged before it.
 (REACHHOLD, 2026-12-25; run locally at the default ε, `opt-level` 1.)
+
+**A fourth row** (PERF, 2026-12-29).
+`a_tilted_cut_read_on_a_later_aim_certifies_whole::a_tilted_cut_at_narrow_widths_certifies_whole`
+is red on main at `1e0d0553fc` and in the nightly of 2026-12-29 (run
+52457101177), default ε: with the door shut, at ± 0.025, 1 of the 8 side reads is
+on a later aim, where none is pinned. PR 11250's branch reads the same.

@@ -42,7 +42,7 @@ both, the cavity crosses itself, and the shell refuses, naming the two faces.
   two faces are new.
 - What it cannot see: two faces that cross and share no edge. The hole's floor and
   the far wall are such a pair, and are caught only because the hole's own wall
-  comes through there too. `work/embedgate/the-f64-cavity-gate-refuses-thirty-two-valid-shells.md`
+  comes through there too. `work/shell/the-f64-cavity-gate-refuses-thirty-two-valid-shells.md`
   is the check of every pair.
 
 ## Done when

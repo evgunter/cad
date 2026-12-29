@@ -5,7 +5,7 @@ title: The shell's cavity gate asks the verdict door at f64, Probe and Sym<f64> 
 status: open
 opened: 2026-11-12
 priority: P0
-cost: E
+cost: H
 refs: [a-thin-torus-whose-halves-share-both-seams-splits-along-its-major-circle-to-the-pair-budget, the-certificate-runs-out-of-pairs-on-eight-finished-tour-bodies, the-certificate-refuses-a-plane-cap-on-a-torus-or-cone-wall-at-their-circle, departure-reads-no-curved-corner-off-its-shared-edge, the-at-rest-gate-certifies-embedding, the-shells-cavity-ask-costs-seconds-on-a-few-curved-faces-at-under-two-hundred-cells]
 ---
 
@@ -51,6 +51,20 @@ Three opened bodies that build at f64 and cross themselves, tier 3 `Ok`
   mouth. A box void in its place refuses;
 - a cone of radius 30 mm under a flat opened top, its apex at 8 of 11 mm,
   at `t` = 2.9 to 4 mm. `Interval` refuses it at 2.9 and 3.
+
+**A closed cavity does too, now that its corners are solved** (2026-12-29,
+`shell/axial-corner-pairs`). A turned outline whose corners join two arcs
+refused at those corners, and shells since. Of some 750 bodies built from
+random outlines about 1 m across with a wall of 0.12 m, three cross
+themselves at f64, two walls that share no corner passing through each
+other; main builds one of the three. One, at `t` = 0.12, sealed: from (0, 0)
+a line to (0.7622670637585798, 0), an arc of radius 0.8208585486617439
+turning by -1.219687424613743 to (1.4229693504648984, 0.669022734849853), of
+0.8867931997786155 by -1.2505823512838248 to (2.3036672674723584,
+1.2186630116721813), of 0.8691673004430244 by 0.4553714042984096 to
+(2.367880582587864, 1.6057561900143773), and of 4.253711125578421 by
+-0.5903626073294127 back to the axis at (0, 0.8857682972985685). Its second
+arc's wall and its roof's cross at (2.1617, 1.3373).
 
 **What it waits on.** Asked at f64 on PR 6885's branch (local
 `--profile ci` and hosted CI agree), the gate refused 32 valid bodies
@@ -151,7 +165,7 @@ window.
 | `shell9_probe::sphere_grafted_body_is_tier_3_valid_…` | the same | the same | the same | pole |
 | `shell9_r2_probes::r2_e2e_two_arc_sphere_hollows_and_tessellates` | the same | the same | the same | pole |
 | `shell_curved_mouth::a_tangent_dome_shells_at_its_tangent_circle` | `Budget(Pairs)`; spent on `1v1 × 2v1` across `Edge(1v1)` | sphere × sphere (beside two cylinders and a plane) | 45,835 / 19,701 / 65,523 / 0 / 79 | pole |
-| `shell_curved_mouth::opening_a_tangent_dome_refuses_two_equidistant_roots` | the same | the same | the same | pole |
+| `shell_curved_mouth::opening_a_tangent_dome_refuses_a_touch_that_opens_to_both_sides` | the same | the same | the same | pole |
 | `shell_curved_mouth::a_dome_short_of_tangent_shells_at_its_upper_root` | the same | the same | 45,881 / 19,655 / 65,523 / 17 / 85 | pole |
 | `verbs_shell::the_full_period_torus_shells_solid_and_hollow_alike` | `Budget(Pairs)`; spent on `1v5 × 4v1`, `2v3 × 3v1` (no shared cell) | torus × torus, nested | 52,548 / 12,988 / 65,526 / 11,642 / 352 | nested tori |
 | `shell7_r2_probes::e2e_a_consumer_shells_classifies_measures_and_tessellates_tori` | the same | the same | the same | nested tori |
@@ -388,3 +402,20 @@ branch and before a cut could come off for a refused move. The other six were
 refused, most as if the mouth's corners had passed each other, which they had not.
 `work/shell/a-loop-that-no-edge-is-on-crosses-a-cavity-silently.md` is a narrower
 check that would catch the 11.
+
+## Taken over by SHELL (2026-12-29)
+
+Ev gave the row to SHELL while EMBEDGATE is paused. First the measurement that has been missing since
+2026-12-10: every shell that the suites make, asked at f64 on today's main through a local switch, with
+the bodies known to be wrong beside them. Then the switch, if no valid body is lost and the time is one
+that a shell can bear. The question's own reading (`crates/topo/src/clearance.rs` and what is under it)
+stays EMBEDGATE's and EMBEDWALK's: a valid body that it refuses is looked for in their open PRs first.
+
+Shells that build wrong at f64 and that nothing refuses, found since the last section:
+- a coin in a rod: a rod of radius 1 with a flat round void of radius 0.9, 0.35 high, by a wall of 0.15,
+  and the same void between ends that lean 0.06 to 0.1 apart (PR 12256 and its review);
+- blind holes whose floor comes through the far wall, in a rod and down a ball's axis: these have a
+  common edge, and PR 12299 refuses them without this gate.
+
+The cost may be the harder half: some crossing coins take three to five minutes to refuse at opt level 0
+(`shell/review-12256`, MINOR 2).

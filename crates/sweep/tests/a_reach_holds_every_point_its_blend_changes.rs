@@ -584,7 +584,14 @@ fn a_corner_of_three_planes() {
 fn a_corner_with_a_round_rim() {
     let mut rng = fuzz::start("a corner with a round rim");
     let mut t = Tally::default();
-    for _ in 0..fuzz::scaled(16) {
+    // About one drawn shape in seven builds: the rims' far ends are corners
+    // too, and most refuse. So it draws until enough have built.
+    let wanted = u32::try_from(fuzz::scaled(4)).unwrap();
+    let built = |t: &Tally| t.outcomes.get("built").copied().unwrap_or(0);
+    for _ in 0..100 * wanted {
+        if built(&t) == wanted {
+            break;
+        }
         let shape = wedge(&mut rng);
         let ends = [shape[1], shape[3]];
         let Some(plate) = slab(shape.clone(), -2.0, 2.0) else {
@@ -607,10 +614,9 @@ fn a_corner_with_a_round_rim() {
             (&mut rng, 400),
         );
     }
-    let built = t.outcomes.get("built").copied().unwrap_or(0);
-    let outcomes = format!("{:?}", t.outcomes);
+    let (got, outcomes) = (built(&t), format!("{:?}", t.outcomes));
     t.close("a corner with a round rim");
-    assert!(built > 0, "some build: {outcomes}");
+    assert_eq!(got, wanted, "enough build: {outcomes}");
 }
 
 /// A corner where convex and concave edges meet at the origin, `flush` or
