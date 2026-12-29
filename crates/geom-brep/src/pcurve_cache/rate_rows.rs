@@ -1416,8 +1416,12 @@ fn a_held_row_reads_as_its_row_does_and_takes_each_range_once() {
     ));
     for (what, row, span, net) in rows {
         let held = HeldRow::new(row.clone(), span);
-        let pieces: Vec<(f64, f64)> = (0..PIECES).map(|i| span_piece(span, PIECES, i)).collect();
-        assert_eq!((pieces[0].0, pieces[PIECES - 1].1), span, "{what}: the cut");
+        #[allow(clippy::cast_precision_loss)] // seven pieces
+        let cut = |i: usize| match i {
+            PIECES => span.1,
+            _ => span.0 + (span.1 - span.0) * (i as f64) / (PIECES as f64),
+        };
+        let pieces: Vec<(f64, f64)> = (0..PIECES).map(|i| (cut(i), cut(i + 1))).collect();
         let mut asked = Vec::new();
         for (i, &(a, b)) in pieces.iter().enumerate() {
             let m = geom::mid_param(a, b);

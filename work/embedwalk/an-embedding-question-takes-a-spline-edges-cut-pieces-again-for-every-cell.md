@@ -25,8 +25,8 @@ other ranges, the same ones for cell after cell:
 A range's box restricts the edge's net to it. PR 11224 made a fitted
 section's spans quintic, and a restriction then costs about three times the
 steps, so what was read again came to most of the question. The rod a
-millionth short of a ball's pole, the same 6,418 splits before that merge and
-after it, three runs each, alone on the box:
+millionth short of a ball's pole, the same splits before that merge and after
+it, three runs each, alone on the box:
 
 | | whole test | restricting spans |
 |---|---|---|
@@ -41,18 +41,18 @@ lives, with a bound on what is kept.
 ## Resolution (EMBEDGATE, 2026-12-29, PR 12091)
 
 `geom_brep::HeldRow` keeps the box and the rate of every range read, by the
-exact bits of its two ends, in two tables of 16,384 readings each; a full
+exact bits of its two ends, in two tables of 14,336 readings each; a full
 table is cleared and filled again. The rod above takes 25.3 and 25.7 s, where
-the same binary with only the 64 pieces kept takes 143.3 and 150.7 s.
+the same binary with only the 64 pieces kept takes 143.3 and 150.7 s (6,285
+splits with either).
 
 Every cell's outcome is the same with either, on the rod, the donut turned a
 quarter and the tube across a ball's wrap edge, at ε 1e-9, 1e-6 and 1.37e-12.
 The table fills on the rod and the donut. One eight times as large never
-does, and saves 4% and 8% of their time, so it is left.
+does, and saves 4% and 8% of their time, so it is left. A ball less ten thin
+rods, forty fitted edges, holds 110,939 readings at once at the most, some
+2,800 an edge, and one less four, 46,411, the same rate; past forty edges
+nothing is measured.
 
-**What is left.** With the ranges kept, about half of a question's time on a
-ball outside a cylinder wall, a cone against a ball and a thin rod is still
-restriction, in two other places: the shared edge's own curve
-(`injective::edge_piece`, whose curve keeps its ranges already, so these are
-first readings), and the distance from an edge's piece to a face
-(`clearance::part_distance::distance_to_face`).
+**What is left** is
+`half-of-an-embedding-question-beside-fitted-edges-still-goes-to-cutting-splines`.

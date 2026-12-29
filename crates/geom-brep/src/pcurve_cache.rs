@@ -17761,7 +17761,7 @@ pub(crate) mod spline_incidence;
 mod stated;
 mod trig;
 mod trim_error;
-pub use held_row::{HeldRow, span_piece};
+pub use held_row::HeldRow;
 pub use projected::{
     FramedCarrier, PoleEnd, ProjectedChart, ProjectedImage, SectorChannel, SingularEnds,
     reads_singular_ends,

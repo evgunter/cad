@@ -8,23 +8,6 @@ use geom_core::Interval;
 
 use super::{ChartWindow, Pcurve};
 
-/// **Piece `i` of the span `(t0, t1)` cut into `n`**: its two ends, the
-/// span's own at either end. The one spelling of the cut, so two readers'
-/// pieces are one pair of bounds, and one reading of a [`HeldRow`].
-#[must_use]
-#[allow(clippy::cast_precision_loss)] // a cut's count, far below 2^53
-pub fn span_piece((t0, t1): (f64, f64), n: usize, i: usize) -> (f64, f64) {
-    let width = t1 - t0;
-    let bound = |i: usize| {
-        if i == n {
-            t1
-        } else {
-            t0 + width * (i as f64) / (n as f64)
-        }
-    };
-    (bound(i), bound(i + 1))
-}
-
 /// **A row, holding what it reads**: each range's box and its rate's, taken
 /// when first asked and kept for as long as this value lives. A net's box
 /// restricts the net to the range, and one question asks the same ranges again
@@ -32,11 +15,10 @@ pub fn span_piece((t0, t1): (f64, f64), n: usize, i: usize) -> (f64, f64) {
 /// by side halve those at the same places, and one cell is read against many
 /// partners.
 ///
-/// A held reading is found by its range's exact bits, and a reading is a
-/// function of the row and those bits, so it is the one a fresh reading gives.
-/// The row does not change once built: nothing held can go stale.
-///
-/// What is held is bounded ([`ROOM`]).
+/// **A held reading is the fresh one**: it is found by its range's exact bits,
+/// and is a function of those and of the row, which does not change once built.
+/// So a reading that there was no room for ([`ROOM`]) is taken again to the
+/// same bits.
 pub struct HeldRow {
     row: Pcurve<Interval>,
     span: (f64, f64),
@@ -46,16 +28,20 @@ pub struct HeldRow {
 
 /// **How many readings of a kind one row holds**: a table that has no room is
 /// cleared and filled again, so the readings near the cells asked now are the
-/// ones held. A full table takes about 4 MB.
+/// ones held. It is what a map of 2^14 slots holds before it doubles, about
+/// 2 MB.
 ///
 /// It bounds one row, and a question holds a row for each face an edge is on,
-/// so it is no bound on the question: a hundred edges' tables, all full, are
-/// 1.5 GB. Bodies hold far less. A ball less ten thin rods, forty fitted
-/// edges, held 110,939 readings at once at the most, 26 MB of the process.
-// work-bound: cap — a reading not held is taken again, to the same bits
-pub(super) const ROOM: usize = 1 << 14;
+/// so it is no bound on the question
+/// (`work/embedwalk/what-a-question-holds-of-its-splines-has-no-bound-of-its-own.md`).
+/// A ball less four thin rods and one less ten, sixteen and forty fitted
+/// edges, hold some 2,800 readings an edge at once at the most.
+// work-bound: unspendable — no loop: the size of a memo, past which a reading is taken again
+pub(super) const ROOM: usize = 7 << 11;
 
-/// Readings of one kind, by their range's exact bits.
+/// Readings of one kind, by their range's exact bits. `geom`'s
+/// `memo::Table` is the same with no room, and [`crate::memo::Memo`] with a
+/// room and for one thread.
 struct Readings<V>(Mutex<HashMap<[u64; 2], V>>);
 
 impl<V: Copy> Readings<V> {
@@ -64,8 +50,7 @@ impl<V: Copy> Readings<V> {
     }
 
     /// The reading over `t`, `read` where none is held. The lock is not held
-    /// while `read` runs: two threads that ask at once take it twice, to the
-    /// same bits.
+    /// while `read` runs, so two threads that ask at once may each take it.
     fn over(&self, t: (f64, f64), read: impl FnOnce() -> V) -> V {
         let table = || self.0.lock().unwrap_or_else(PoisonError::into_inner);
         let key = [t.0.to_bits(), t.1.to_bits()];

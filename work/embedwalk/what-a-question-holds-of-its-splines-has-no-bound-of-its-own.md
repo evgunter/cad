@@ -14,8 +14,8 @@ From the review of PR 12091 (EMBEDGATE, 2026-12-29). A question keeps three
 kinds of reading for as long as it lives, and none is bounded by the question:
 
 - a chart row's boxes and rates (`crates/geom-brep/src/pcurve_cache/held_row.rs`,
-  `ROOM`): 16,384 of each a row, and a row for each face an edge is on, so
-  1.5 GB at a hundred fitted edges if every table filled;
+  `ROOM`): 14,336 of each a row, some 2 MB, and a row for each face an edge is
+  on, so 0.8 GB at a hundred fitted edges if every table filled;
 - a spline edge's restrictions (`geom::NurbsCurve3::with_span_memo`): never
   trimmed;
 - a spline chart's readings (`geom::NurbsSurface::with_rect_memo`): never
@@ -31,4 +31,6 @@ been measured.
 ## What is needed
 
 One room for all that a question holds, shared by the three, and what happens
-past it. Not worth it before a body is found that holds much more than this.
+past it. The tables would then be one type too: `HeldRow`'s `Readings`, `geom`'s
+`memo::Table` and `geom-brep`'s `memo::Memo` are three spellings of a map from
+a range's bits, with a room, with none, and with a room and for one thread. Not worth it before a body is found that holds much more than this.
