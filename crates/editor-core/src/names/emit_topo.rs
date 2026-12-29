@@ -3714,23 +3714,25 @@ struct Fused {
     one_point: Vec<((topo::Operand, VertexKey), (topo::Operand, VertexKey))>,
     /// The copies per cone (`BooleanNaming::cone_splits`).
     cones: topo::ConeCopies,
-    /// Each copy per cone → the vertex it copies, and how many fusions came
-    /// before it.
-    copied: BTreeMap<VertexKey, (VertexKey, usize)>,
+    /// `BooleanNaming::restood`.
+    restood: BTreeMap<VertexKey, Vec<VertexKey>>,
 }
 
 impl Fused {
     fn of(naming: &topo::BooleanNaming) -> Self {
-        Self::from_rows(
+        let mut fused = Self::from_rows(
             naming.vertex_merges.rows(),
             naming.cone_splits.clone(),
             &naming.null_copies,
-        )
+        );
+        fused.restood = naming.restood.clone();
+        fused
     }
 
     /// From the zips' and the partings' fusions `(dead, kept)`
     /// (`vertex_merges`), the copies per cone and the null copies, each
-    /// in the order made.
+    /// in the order made, with no vertex made where others had stood
+    /// ([`Fused::of`] adds those).
     fn from_rows(
         merges: &[(VertexKey, VertexKey)],
         cones: topo::ConeCopies,
@@ -3747,15 +3749,17 @@ impl Fused {
                 .copied()
                 .flat_map(|(side, x, y)| [((side, x), (side, y)), ((side, y), (side, x))])
                 .collect(),
-            copied: cones.copies().map(|(c, from, n)| (c, (from, n))).collect(),
             cones,
+            restood: BTreeMap::new(),
         }
     }
 
     /// **The vertices of the operands that result vertex `v` is**, by the
     /// keys the result had them under. A copy is minted on the result, so it
     /// is no key of either operand, and stands here as the vertex it copies,
-    /// through every split.
+    /// through every split. So is a vertex that a parting made where others
+    /// had stood, and those stand here after it, one hop on: its own, and
+    /// shared by each copy of it, which may have a face of only some.
     fn stands_for(&self, v: VertexKey) -> StandsFor {
         let mut own = Vec::new();
         let mut shared = Vec::new();
@@ -3774,15 +3778,18 @@ impl Fused {
                     } else if !own.contains(&root) && !shared.contains(&root) {
                         shared.push(root);
                     }
-                    if let Some(&copied) = self.copied.get(&k) {
+                    if let Some(copied) = self.cones.copied(k) {
                         todo.push_back(copied);
                     }
                 }
                 hop = hop
                     .iter()
-                    .flat_map(|k| self.into.get(k).into_iter().flatten())
-                    .filter(|&&(row, _)| row < before)
-                    .map(|&(_, dead)| dead)
+                    .flat_map(|&k| {
+                        let stood = self.restood.get(&k).into_iter().flatten();
+                        let fused = self.into.get(&k).into_iter().flatten();
+                        let fused = fused.filter(|&&(row, _)| row < before);
+                        stood.copied().chain(fused.map(|&(_, dead)| dead))
+                    })
                     .collect();
             }
             first = false;
@@ -4260,6 +4267,24 @@ mod fused_tests {
         };
         assert_eq!(read(a), (vec![a, x], vec![]), "the vertex copied");
         assert_eq!(read(copy), (vec![a, y], vec![]), "the copy");
+    }
+
+    /// **A copy of a vertex that a parting made where others had stood is
+    /// those too**: `made` stands where `x` and `y` did, and its copy shares
+    /// them. One of them can have gone whole to the other cone, so the copy is
+    /// named by either only where a face of it is there ([`corners_held`]).
+    #[test]
+    fn a_copy_of_a_vertex_made_where_others_stood_is_those_too() {
+        let (x, y, made, copy) = (vk(1), vk(2), vk(3), vk(4));
+        let mut fused = Fused::from_rows(&[], copies([(copy, made, 0)]), &[]);
+        fused.restood = BTreeMap::from([(made, vec![x, y])]);
+        for (v, want) in [
+            (made, (vec![made, x, y], vec![])),
+            (copy, (vec![made], vec![x, y])),
+        ] {
+            let StandsFor { own, shared } = fused.stands_for(v);
+            assert_eq!((own, shared), want, "{v:?}");
+        }
     }
 
     /// The operand keys of result vertex `r`, the graft of B's `kb`,
@@ -7506,7 +7531,7 @@ mod a_fused_tools_losses {
         ins(doc, extrude)
     }
 
-    /// **A loss of the fusing that the record leaves out refuses.** A bar
+    /// **A region lost in the fusing that the record leaves out refuses.** A bar
     /// lies along a plate from end to end, and a block that holds the plate's
     /// length is cut by the two. The plate's top is left in two pieces with
     /// nothing but what the fusing took between them, so the names stand on
@@ -7569,7 +7594,8 @@ mod a_fused_tools_losses {
         named(&whole, &whole.lost).expect("the whole record names the cut");
         let mut short = cut();
         let lost = std::mem::replace(&mut short.lost, topo::LostRegions::none());
-        let refused = named(&short, &lost.without_fused()).expect_err("a record is missing");
+        let refused =
+            named(&short, &lost.without_fused_regions()).expect_err("a record is missing");
         assert!(
             matches!(refused, NamingError::Emission { what } if what.contains("no recorded discard")),
             "{refused:?}"

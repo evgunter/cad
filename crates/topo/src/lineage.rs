@@ -1157,6 +1157,14 @@ impl ConeCopies {
         rows.map(|(&(copy, of), &after)| (copy, of, after))
     }
 
+    /// The vertex that `copy` copies and how many fusions came before it,
+    /// where a row made `copy`.
+    #[must_use]
+    pub fn copied(&self, copy: VertexKey) -> Option<(VertexKey, usize)> {
+        let made = self.copies().find(|&(made, ..)| made == copy);
+        made.map(|(_, of, after)| (of, after))
+    }
+
     /// The vertex `vertex` was split off through every split
     /// ([`Minted::root`]).
     #[must_use]
