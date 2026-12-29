@@ -416,7 +416,10 @@ or not, and a seam states its ends only beside another of the same name
 A wall is cited only where it divides. An *obstacle* is a connected part
 of the parent that no piece holds, connected through its closure, and it
 divides when it borders two or more pieces. So a notch in one piece is
-not cited, and nothing in a name lies beyond its own boundary.
+not cited, and nothing in a name lies beyond its own boundary. A face of a
+cut's tool lost what uniting the tool's parts took of it
+(`[topo.cut-material]`) as much as what the cut left out, so the two are one
+obstacle where they touch.
 
 *Not yet:* where an earlier cut divides a piece, and its parts meet
 different walls of the cut that told it, the part that meets the walls of
@@ -531,7 +534,8 @@ the cavity has is the `Crossing` of the seam's twin and the hole wall's, or,
 where the seam ends on an edge inside its own wall, as the circle that two
 lengths of one rod meet at is, the twin of the wall's next face. Its sense is
 the seam's against what lies beyond: it enters where it ends there, and leaves
-where it starts.
+where it starts. A name of an opening's rim that is made of the cavity's edges
+is made of these names.
 
 **A boolean's face is named for the operand faces whose area it holds**,
 read off the finished body. A member face lying under another's coplanar

@@ -138,8 +138,9 @@ use geom_core::{Band, Decide, Interval, Margin, Point3, Real, Sign, Vec2, Vec3};
 
 use super::cells;
 use super::{
-    ChartReach, ClassCarrier, ComponentEnds, ComponentShape, Components, NodeEnd, NodeSet,
-    PairPose, PairSection, PairSide, SectionComponent, SectionNode, SsiLaneOf, node_joined,
+    ChartReach, ClassCarrier, ComponentEnds, ComponentShape, Components, JoinedEnds, NodeEnd,
+    NodeSet, PairPose, PairSection, PairSide, SectionComponent, SectionJoint, SectionNode, SpanEnd,
+    SsiLaneOf, Unjoined, node_joined,
 };
 use crate::ExtentBall;
 use crate::intersect::SectionError;
@@ -187,6 +188,13 @@ geom_core::decisions! {
         /// within the band (C5: "placed … or enclosed alone in a
         /// certified box").
         NodeBox,
+        /// Two arcs' ends on the two sides of a closed wall's seam stand
+        /// apart.
+        SeamEnds,
+        /// The section bends where it crosses the seam.
+        SeamBend,
+        /// The section leaves the seam it crosses.
+        SeamAcross,
     }
 }
 
@@ -360,7 +368,7 @@ impl<T: Real> SplineImplicitPose<T> {
         components: Components<T>,
         decided: Vec<super::ZeroVerdict>,
     ) -> PairSection<T> {
-        self.section_listing(components, decided, Vec::new(), Vec::new())
+        self.section_listing(components, decided, Vec::new(), Vec::new(), Vec::new())
     }
 
     /// The pair's section with these components, `Zero` verdicts, nodes
@@ -371,6 +379,7 @@ impl<T: Real> SplineImplicitPose<T> {
         decided: Vec<super::ZeroVerdict>,
         nodes: Vec<SectionNode<T>>,
         node_sets: Vec<NodeSet>,
+        joints: Vec<SectionJoint<T>>,
     ) -> PairSection<T> {
         let lever = self.ball().lever();
         PairSection {
@@ -379,6 +388,7 @@ impl<T: Real> SplineImplicitPose<T> {
             components,
             nodes,
             node_sets,
+            joints,
             lever,
         }
     }
@@ -1493,7 +1503,7 @@ fn listed_once(
     let mut at_node: Vec<Vec<(usize, bool, usize)>> = vec![Vec::new(); nodes.len()];
     // Each branch with its shape and the nodes its ends stand at, its
     // carrier minted once the listing has named its rays.
-    let mut read: Vec<(SsiBranch, ComponentShape, Minted)> = Vec::with_capacity(out.branches.len());
+    let mut read: Vec<Branched> = Vec::with_capacity(out.branches.len());
     let extent = pose.ball().certified_diameter();
     for b in &out.branches {
         let (shape, minted) = match b.end {
@@ -1531,17 +1541,18 @@ fn listed_once(
         };
         read.push((b.clone(), shape, minted));
     }
+    let marched = read.len();
     let mut unread = Vec::new();
-    for (RegionRow { region, row }, reach) in on_the_wall(regions, pose.net(), band) {
+    for (RegionRow { row, .. }, reach) in on_the_wall(regions, pose.net(), band) {
         match row {
             Some(Ok(b)) => read.push((b.clone(), open(reach), Ok([None, None]))),
             Some(Err(e)) => unread.push((
-                region,
+                reach,
                 ClassCarrier::Fitted(Box::new(Err(super::CarryError::Refused(
                     super::CarryRefusal::SideRow(e.clone()),
                 )))),
             )),
-            None => unread.push((region, ClassCarrier::Unminted(super::NoCarrier::WallRegion))),
+            None => unread.push((reach, ClassCarrier::Unminted(super::NoCarrier::WallRegion))),
         }
     }
     for (n, ends) in at_node.iter().enumerate() {
@@ -1573,6 +1584,7 @@ fn listed_once(
             });
         }
     }
+    let joints = joints(pose, read.split_at(marched), band);
     // Each arc's cells, the section's arcs held apart on them, then each
     // arc carried on the cells it was held apart by.
     let mut arcs: Vec<cells::Listed<cells::OneWall<'_>>> = read
@@ -1588,7 +1600,11 @@ fn listed_once(
             Err(why) => cells::Listed::Bare(*why),
         })
         .collect();
-    let meets = cells::apart(&mut arcs, band);
+    let meeting: Vec<cells::Joint> = joints
+        .iter()
+        .filter_map(|joint| cells::Joint::of(joint, band))
+        .collect();
+    let meets = cells::apart_but_at(&mut arcs, &meeting, band);
     let mut components = Vec::with_capacity(read.len() + unread.len());
     for (((b, shape, _), arc), meet) in read.iter().zip(arcs).zip(meets) {
         let witness = witness(b, (pose.net(), pose.grid), partner);
@@ -1609,18 +1625,14 @@ fn listed_once(
             cut_ends: None,
         });
     }
-    components.extend(
-        unread
-            .into_iter()
-            .map(|(region, carrier)| SectionComponent {
-                shape: open(contact_reach(region)),
-                winds: [false, false],
-                witness: None,
-                pad: 0.0,
-                carrier,
-                cut_ends: None,
-            }),
-    );
+    components.extend(unread.into_iter().map(|(reach, carrier)| SectionComponent {
+        shape: open(reach),
+        winds: [false, false],
+        witness: None,
+        pad: 0.0,
+        carrier,
+        cut_ends: None,
+    }));
     for (c, &witness) in decided.iter().zip(witnesses) {
         if c.kind == sweep::Kind::Touch {
             components.push(SectionComponent {
@@ -1649,15 +1661,213 @@ fn listed_once(
             verdicts,
             nodes.to_vec(),
             node_sets,
+            joints,
         )
         .naming(&stated, band))
+}
+
+/// **The section's points on the seams of a closed wall**
+/// ([`SectionJoint`]), of the branches `read` as they are listed: each
+/// arc end on a side of a channel the wall closes in, and the one end
+/// that stands at it on the opposite side. The two are one point where
+/// their distance is decided zero and each is so of no other end
+/// ([`partners`]); their
+/// directions are one where the turn between them, levered at the
+/// section's scale, is decided zero, and leave the seam where their turn
+/// off it is decided positive.
+///
+/// `read` is the marched arcs, then the lines along a side of the chart. A
+/// marched arc's end names the side it is on. A line's end names the side
+/// it lies along, whose whole length it is, so it stands on the side of the
+/// other channel at that end.
+fn joints(
+    pose: &SplineImplicitPose<f64>,
+    (marched, lines): (&[Branched], &[Branched]),
+    band: Band,
+) -> Vec<SectionJoint<f64>> {
+    let net = pose.net();
+    let lever = pose.ball().lever();
+    let mut tips: Vec<(ChartSide, SeamEnd)> = Vec::new();
+    for (k, (b, ..)) in marched.iter().chain(lines).enumerate() {
+        let (from, to) = match b.end {
+            BranchEnd::Rim { from, to } => (BranchTip::Rim(from), BranchTip::Rim(to)),
+            BranchEnd::Node { from, to } => (from, to),
+            BranchEnd::Closed | BranchEnd::Cut => continue,
+        };
+        let (t0, t1) = b.params();
+        for (tip, end, t, sense) in [
+            (from, SpanEnd::Start, t0, 1.0),
+            (to, SpanEnd::End, t1, -1.0),
+        ] {
+            let BranchTip::Rim(at) = tip else {
+                continue;
+            };
+            let (side, along) = if k < marched.len() {
+                (at.side, at.t)
+            } else {
+                let (fixed, (lo, hi)) = match at.side.fixed {
+                    ChartAxis::U => (ChartAxis::V, net.knot_values_u().domain()),
+                    ChartAxis::V => (ChartAxis::U, net.knot_values_v().domain()),
+                };
+                let across = ChartSide {
+                    fixed,
+                    end: match end {
+                        SpanEnd::Start => ChartEnd::Low,
+                        SpanEnd::End => ChartEnd::High,
+                    },
+                };
+                let along = match at.side.end {
+                    ChartEnd::Low => lo,
+                    ChartEnd::High => hi,
+                };
+                (across, along)
+            };
+            let (point, tangent) = b.carrier().ders1(t);
+            let end = SeamEnd {
+                at: (k, end),
+                point,
+                leaves: (tangent * sense).normalize(),
+                along,
+            };
+            tips.push((side, end));
+        }
+    }
+    if tips.is_empty() {
+        return Vec::new();
+    }
+    // Whether the wall closes is asked only where an arc ends on a side.
+    let closed = crate::curve_face::spline_face::ClosedIn::of(net, band);
+    let on = |fixed, end| {
+        let side = ChartSide { fixed, end };
+        tips.iter()
+            .filter(move |(s, _)| *s == side)
+            .map(|&(_, e)| e)
+            .collect::<Vec<_>>()
+    };
+    let mut out = Vec::new();
+    for channel in [ChartAxis::U, ChartAxis::V] {
+        if !closed.holds(channel) {
+            continue;
+        }
+        let (low, high) = (on(channel, ChartEnd::Low), on(channel, ChartEnd::High));
+        let at = |ends: &[SeamEnd]| ends.iter().map(|e| e.point).collect::<Vec<_>>();
+        let partner = partners(&at(&low), &at(&high), band);
+        for (l, &partner) in low.iter().zip(&partner) {
+            out.push(SectionJoint {
+                point: l.point,
+                joined: partner.and_then(|j| joined(pose, channel, (l, &high[j]), lever, band)),
+            });
+        }
+        for (j, h) in high.iter().enumerate() {
+            if !partner.contains(&Ok(j)) {
+                out.push(SectionJoint {
+                    point: h.point,
+                    joined: Err(Unjoined::Partner),
+                });
+            }
+        }
+    }
+    out
+}
+
+/// **The one point of `high` that each of `low` is**, where there is one:
+/// decided one point with it, and every other pairing of either decided
+/// apart. A third arc that comes in at the seam leaves none, and so does a
+/// gap in the band.
+fn partners(
+    low: &[geom_core::Point3<f64>],
+    high: &[geom_core::Point3<f64>],
+    band: Band,
+) -> Vec<Result<usize, Unjoined>> {
+    let one = |l: usize, h: usize| {
+        let gap = Margin::norm3(low[l] - high[h]);
+        let sign = decide(NurbsSectionRead::SeamEnds, gap, band).map_err(|_| Unjoined::Partner)?;
+        Ok(sign == Sign::Zero)
+    };
+    let sole = |reads: Vec<Result<bool, Unjoined>>| {
+        let reads = reads.into_iter().collect::<Result<Vec<_>, _>>()?;
+        let mut near = (0..reads.len()).filter(|&i| reads[i]);
+        let first = near.next().ok_or(Unjoined::Partner)?;
+        near.next().map_or(Ok(first), |_| Err(Unjoined::Partner))
+    };
+    (0..low.len())
+        .map(|l| {
+            let h = sole((0..high.len()).map(|h| one(l, h)).collect())?;
+            sole((0..low.len()).map(|l| one(l, h)).collect()).map(|_| h)
+        })
+        .collect()
+}
+
+/// An arc's end on a side of the wall's chart ([`joints`]).
+#[derive(Clone, Copy)]
+struct SeamEnd {
+    /// The listed component and which end of it.
+    at: (usize, SpanEnd),
+    point: geom_core::Point3<f64>,
+    /// The unit direction the arc's fitted carrier leaves the end in,
+    /// read for its sense alone: it carries the fit's error.
+    leaves: Vec3<f64>,
+    /// Where along the side the end stands.
+    along: f64,
+}
+
+/// The ends `low` and `high` joined, which are one point on the seam of
+/// the wall's closed `channel` ([`joints`]).
+///
+/// The section's direction on either side is read off the surfaces, the
+/// cross of the partner's normal and the wall's on that side of its chart,
+/// so a bend is the wall's own and not the two fits' disagreement.
+fn joined(
+    pose: &SplineImplicitPose<f64>,
+    channel: ChartAxis,
+    (low, high): (&SeamEnd, &SeamEnd),
+    lever: geom_core::Lever<f64>,
+    band: Band,
+) -> Result<JoinedEnds<f64>, Unjoined> {
+    let net = pose.net();
+    let ((u0, u1), (v0, v1)) = (net.knot_values_u().domain(), net.knot_values_v().domain());
+    let jets = match channel {
+        ChartAxis::U => [net.ders(u0, low.along), net.ders(u1, high.along)],
+        ChartAxis::V => [net.ders(low.along, v0), net.ders(high.along, v1)],
+    };
+    // The direction the section leaves the seam in on each side, away from
+    // it: a normal that does not read leaves a margin that decides nothing.
+    let [low_leaves, high_leaves] = [(low, jets[0]), (high, jets[1])].map(|(end, jet)| {
+        let partner = crate::implicit_gradient(pose.partner(), end.point);
+        let line = partner.cross(jet.du.cross(jet.dv)).normalize();
+        if line.dot(end.leaves) < 0.0 {
+            -line
+        } else {
+            line
+        }
+    });
+    let turn = Margin::levered((low_leaves + high_leaves).norm(), lever);
+    let bends = decide(NurbsSectionRead::SeamBend, turn, band).map_err(|_| Unjoined::Bend)?;
+    if bends != Sign::Zero {
+        return Err(Unjoined::Bend);
+    }
+    let seam = match channel {
+        ChartAxis::U => jets[0].dv,
+        ChartAxis::V => jets[0].du,
+    };
+    let off = Margin::levered(low_leaves.cross(seam.normalize()).norm(), lever);
+    let across = decide(NurbsSectionRead::SeamAcross, off, band).map_err(|_| Unjoined::Along)?;
+    if across != Sign::Positive {
+        return Err(Unjoined::Along);
+    }
+    Ok(JoinedEnds {
+        ends: [low.at, high.at],
+        dir: low_leaves,
+    })
 }
 
 /// **The boundary regions as lines of the wall**, each with the sides it
 /// lies along. A closed wall has one seam and its chart two sides there,
 /// so a section along the seam is a region along each: one line, listed
-/// once, off the channel's low side, and reaching both. An open wall's two
-/// sides are two lines.
+/// once, reaching both, and the other channel's two sides, where it ends: a
+/// `Side` region lies along the whole of its side. The line is the low
+/// side's row, or the high side's where that alone is certified. An open
+/// wall's two sides are two lines.
 fn on_the_wall<'r>(
     regions: &'r [RegionRow],
     net: &NurbsSurface<f64>,
@@ -1677,6 +1887,20 @@ fn on_the_wall<'r>(
     let closed =
         (!seams.is_empty()).then(|| crate::curve_face::spline_face::ClosedIn::of(net, band));
     let one = |axis| closed.is_some_and(|c| c.holds(axis)) && seams.contains(&axis);
+    let certified = |side| {
+        regions.iter().any(|r| {
+            matches!(r.region, SsiBoundaryContact::Side { side: s, .. } if s == side)
+                && matches!(r.row, Some(Ok(_)))
+        })
+    };
+    let listed_off = [ChartAxis::U, ChartAxis::V].map(|axis| {
+        let high = certified(along(axis, ChartEnd::High));
+        if high && !certified(along(axis, ChartEnd::Low)) {
+            ChartEnd::High
+        } else {
+            ChartEnd::Low
+        }
+    });
     regions
         .iter()
         .filter_map(|r| {
@@ -1687,20 +1911,19 @@ fn on_the_wall<'r>(
             if !one(side.fixed) {
                 return Some((r, reach));
             }
-            // The seam runs the whole of the other channel, so its line ends
-            // on that channel's two sides.
-            let across = match side.fixed {
-                ChartAxis::U => ChartAxis::V,
-                ChartAxis::V => ChartAxis::U,
+            let (across, off) = match side.fixed {
+                ChartAxis::U => (ChartAxis::V, listed_off[0]),
+                ChartAxis::V => (ChartAxis::U, listed_off[1]),
             };
             let reach = [
+                along(side.fixed, ChartEnd::Low),
                 along(side.fixed, ChartEnd::High),
                 along(across, ChartEnd::Low),
                 along(across, ChartEnd::High),
             ]
             .into_iter()
             .fold(reach, |reach, s| reach.or(ChartReach::side(s)));
-            (side.end == ChartEnd::Low).then_some((r, reach))
+            (side.end == off).then_some((r, reach))
         })
         .collect()
 }
@@ -1708,6 +1931,9 @@ fn on_the_wall<'r>(
 /// A listed branch's carrier to mint: the nodes its ends stand at, or
 /// why it has none ([`listed`]).
 type Minted = Result<[Option<usize>; 2], super::NoCarrier>;
+
+/// A branch as it is listed: its shape and its carrier to mint.
+type Branched = (SsiBranch, ComponentShape, Minted);
 
 /// **The ray an arc end leaves its node along** (C5), by index in
 /// [`SectionNode::RAYS`]: the ray whose sector holds the last box of the

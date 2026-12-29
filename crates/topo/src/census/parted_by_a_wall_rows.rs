@@ -77,6 +77,10 @@ fn a_ridge_that_ends_beside_the_rim_rests() {
     let zero = Band::linear(Tol::witness()).unwrap().zero();
     for from in [12.0, 50.0, 1e3, 1e5] {
         for rise in [0.0, 1e-3, 1e-2] {
+            // Where the ridge meets the rim at all, within half a zero.
+            if from * rise / 0.3 > 1.0 {
+                continue;
+            }
             let (wall, touch) = read(&over_the_rim(&WEDGE, (from * zero, -0.5 * zero), rise));
             assert!(wall.is_rest(), "{from} zeros in, rising {rise}: {wall:?}");
             assert!(touch.is_rest(), "{from} zeros in, rising {rise}: {touch:?}");

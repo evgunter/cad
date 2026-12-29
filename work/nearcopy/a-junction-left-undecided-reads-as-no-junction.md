@@ -1,7 +1,7 @@
 ---
 id: a-junction-left-undecided-reads-as-no-junction
 kind: issue
-title: The glue door's junction_of answers None for undecided as for no junction, and a rim whose convexity alone is undecided is glued a tangency instead
+title: The glue door's junction_of answers Unshown for undecided as for no junction, and a rim whose convexity alone is undecided is glued a tangency instead
 status: open
 opened: 2026-12-24
 priority: P3
@@ -13,15 +13,19 @@ Found by reading, in the study for
 **Read, not measured: no pose has been built.** P3: a drive does not certify past it
 (below).
 
-`crates/topo/src/boolean/mod.rs` `junction_of` returns `None` both where a rim is no
-junction and where a reading it rests on is undecided. `verify_distinct` then goes
-on as with no junction. Its doc says so ("nothing here refuses"). There are three
-places where an undecided reading becomes that `None`:
+`crates/topo/src/boolean/mod.rs` `junction_of` returns `RimGlue::Unshown` both where a
+rim is no junction and where a reading it rests on is undecided. `verify_distinct` then
+goes on as with no junction. Its doc says so ("nothing here refuses"). It has a third
+answer, `RimGlue::NoContact`, for two faces that are decided to share nothing of the rim,
+which no undecided reading gives. There are three places where an undecided reading
+becomes `Unshown`:
 
 - the routing is an escalation (`!matches!(routing, Ok(Seam))`);
-- `rim_wedge::touch` is an escalation (`let Ok((Opposite, touch)) = .. else`);
+- `rim_wedge::touch` is an escalation (its `Err` arm);
 - `rim_wedge::rim_edges_convex` answers `false`: it returns a `bool`, and its doc
-  lists "one in band" beside "concave". An undecided `same_circle` is `false` too.
+  lists "one in band" beside "concave". An undecided `same_circle` is `false` too. It is
+  asked only of two faces that share a length of the rim, not of two that share points of
+  it alone.
 
 `nested_rim` answers `false` for undecided too, and its readings ARE detached and
 superseded. It is safe all the same: it is asked only where the tangency table is in
@@ -63,7 +67,7 @@ escalation logged.
 
 ## Owed
 
-`junction_of` says which `None` it means, and an undecided one is an answer of its
+`junction_of` says which `Unshown` it means, and an undecided one is an answer of its
 own, so that the door's safety is in the door. A row at a box: two solids on one rim,
 a rim edge of one with a wedge the box straddles between convex and smooth, and the
 leaf splits.

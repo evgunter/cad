@@ -342,6 +342,9 @@ fn reading(finding: &ValidationError) -> Reading {
         | ValidationError::PlanarBoundaryEscalated { .. }
         | ValidationError::SliverDihedral { .. }
         | ValidationError::TransverseNotIntrinsic { .. }
+        | ValidationError::EdgeTurnFolds { .. }
+        | ValidationError::TurnFolds { .. }
+        | ValidationError::TurnUndecidedAtRest { .. }
         | ValidationError::MixedDihedral { .. }
         | ValidationError::ScaffoldAtRest { .. }
         | ValidationError::JoinableVertexAtRest { .. }
