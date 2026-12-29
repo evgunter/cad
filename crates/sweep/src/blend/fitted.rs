@@ -68,7 +68,7 @@ use geom_brep::{
     SurfaceSide,
 };
 use geom_core::interval::{certified_hi, certified_lo, middle_of};
-use geom_core::{Band, Bounds, Decide, Point3, Tol, Vec3};
+use geom_core::{Band, Bounds, Decide, Point3, Share, Tol, Vec3};
 use topo::construction::{Construct, FaceSurface};
 use topo::{Body, EdgeKey, EntityId, FaceKey, SurfaceSlot, VertexKey};
 
@@ -521,12 +521,12 @@ fn described<T: Decide + Bounds + topo::AtRestPolicy>(
             }
         };
         let centre = description.witness;
-        // Two readings tell the closure's own centre from the others that
-        // the half-plane holds. Its place in the growth tells it from one
-        // at a drill's other mouth, whose foot is on the same seam. Its
-        // foot tells it from another crossing's on the same edge, whose
-        // seam is another piece. On every body tried, either alone was
-        // enough, the nearest centres being tried first.
+        // The half-plane holds other centres: one at a drill's other mouth,
+        // whose foot is on the same seam, which the growth's sections tell;
+        // and one at another crossing of the same edge, whose foot is on
+        // another piece, which the foot tells. A wrong one costs this start,
+        // and is never a wrong body: its trims miss the seams
+        // ([`crossing`]). No body is known that either reading alone turns.
         if !in_a_section(run, centre) {
             continue;
         }
@@ -565,11 +565,13 @@ fn places<T: Decide + Bounds + topo::AtRestPolicy>(
     own[n] = [Some(T::one()); 2];
     for (ix, at) in crossed.iter().enumerate() {
         let named = parts[ix].edge;
+        // question-mark: not-a-search — every crossing's half-planes are needed.
         let planes = planes(body, supports, at, named, band)?;
         for i in 0..2 {
             let (Some(plane), Some(seam)) = (&planes[i], at.seams[i]) else {
                 continue;
             };
+            // question-mark: not-a-search — every crossing has a place on each row its seam meets.
             own[ix][i] = Some(
                 match (ix, crossing(body, &rows[i], plane, (seam, named), band)?) {
                     (0, None) => T::zero(),
@@ -609,7 +611,7 @@ fn places<T: Decide + Bounds + topo::AtRestPolicy>(
                 )));
             }
             for (k, place) in places[from..=ix].iter_mut().enumerate() {
-                let part = T::from_f64(k as f64 / (ix - from) as f64);
+                let part = T::share(Share::of(k, ix - from));
                 place[i] = if from + k == ix {
                     to
                 } else {

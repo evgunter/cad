@@ -325,11 +325,7 @@ fn point(b: &topo::Body<f64>, v: topo::VertexKey) -> Point3<f64> {
 
 /// The start of `e` and its end.
 fn ends(b: &topo::Body<f64>, e: EdgeKey) -> [topo::VertexKey; 2] {
-    let half = b.get_edge(e).unwrap().he_plus;
-    [
-        b.get_half_edge(half).unwrap().start,
-        b.half_edge_end(half).unwrap(),
-    ]
+    b.edge_vertices(e).unwrap().into()
 }
 
 /// **Each crossing's sense is the source edge's own**: it enters the band
