@@ -3386,3 +3386,5 @@ Since main asks an edge's rest at `f64` (PR 10220), bodies that finish on the ga
 2026-12-29 03:44Z **A touch at a point inside an edge and a face needs three things**, not a name alone: the record's name for the point, tier 3′'s sides there, and how the question parts the two faces at it. It is a design fork; its lane writes the problem without options for the designers (`embedgate/touch-point-problem`). All 11 curve-tie rows pass on the gate.
 
 2026-12-29 03:44Z **PR 12045 is in main** (8e8afd57a50), merged by hand: its slow-set job was red for main's own hourglass row. PR 12098 merges it next.
+
+2026-12-29 03:48Z **PR 12091 is in main** (286cfca6800), all hosted jobs green: a row keeps every range it reads for one question.
