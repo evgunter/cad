@@ -598,7 +598,6 @@ impl<T: geom_core::Decide + AtRestPolicy> Assembled<T> {
         let image = motion
             .map(|m| arrival.placed_image(&m, HeldKind::Finished.move_logs_its_ask::<T>(), tol))
             .transpose()
-            // engine-leaves: row work/ciw/census-engine-items-are-private-to-their-engine
             .map_err(|e| AssembleError::Graft(crate::graft::PlacedGraftError::Move(e)))?;
         let verdict = arrival.kept_verdict(KernelOnly(()));
         let keys = self.graft(
@@ -631,7 +630,6 @@ impl<T: geom_core::Decide + AtRestPolicy> Assembled<T> {
         let image = motion
             .map(|m| arrival.placed_image(&m, HeldKind::Leaf.move_logs_its_ask::<T>(), tol))
             .transpose()
-            // engine-leaves: row work/ciw/census-engine-items-are-private-to-their-engine
             .map_err(|e| AssembleError::Graft(crate::graft::PlacedGraftError::Move(e)))?;
         let finished =
             T::leaf_as_finished(arrival).and_then(|finished| finished.kept_verdict(KernelOnly(())));
@@ -697,7 +695,6 @@ impl<T: geom_core::Decide + AtRestPolicy> Assembled<T> {
     ) -> Result<crate::GraftKeys, AssembleError> {
         use crate::Cell;
         let keys = crate::graft_disjoint_all_keyed(&mut self.body, body)
-            // engine-leaves: row work/ciw/census-engine-items-are-private-to-their-engine
             .map_err(|e| AssembleError::Graft(crate::graft::PlacedGraftError::Graft(e)))?;
         let arrival = self.arrivals.parts.arrive(verdict);
         let carried = records
@@ -3733,8 +3730,8 @@ pub(crate) mod standing_tests {
     }
 
     /// **Where `finding`'s standing and its words at rest part**, for a
-    /// row over samples an engine builds, whose names this module may not
-    /// spell (`scripts/gates/engine-leaves.sh`): its words and standing,
+    /// row over samples an engine builds, whose insides this module cannot
+    /// name: its words and standing,
     /// or `None` where they agree ([`a_finding_stands_as_its_ending_reads`]'s
     /// rule, with no listed exemption).
     pub(crate) fn ending_disagrees(finding: &ValidationError) -> Option<String> {
