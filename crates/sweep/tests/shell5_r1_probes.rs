@@ -435,7 +435,7 @@ fn r1p6_open_a_void_ceiling_with_a_pillar_through_it() {
     let rings = body.get_face(ceiling).unwrap().rings.len();
     println!("[measured] the void's ceiling {ceiling:?} carries {rings} ring(s)");
     let t = 0.1;
-    match topo::shell_open(&body, t, &[ceiling], tol(), geom_core::WorkAllowance::ONE) {
+    match crate::common::shell_flat(&body, t, &[ceiling], tol(), geom_core::WorkAllowance::ONE) {
         Err(e) => println!(
             "[measured] open the holed void ceiling at t={t}: refuses {e_at}",
             e_at = e.render(geom_brep::recourse::Reading::Build)
@@ -563,7 +563,7 @@ fn r1_e2e_hollow_twice_then_open_the_inner_wall() {
     // and what now builds. Shelling is per solid and applies to every
     // solid, so the twice-hollowed body's two thin solids each shell
     // again and the designated ceiling's wall opens.
-    let three = topo::shell_open(
+    let three = crate::common::shell_flat(
         &finished("the operand", twice.body.clone(), tol()),
         0.01,
         &[ceiling],
@@ -622,7 +622,7 @@ fn r1_e2e_hollow_twice_then_open_the_inner_wall() {
         "the designated ceiling's wall is the cup"
     );
     // 3b. the way that works: fold the opening into the second shell.
-    let opened = topo::shell_open(
+    let opened = crate::common::shell_flat(
         &finished("the operand", first.body.clone(), tol()),
         0.05,
         &[ceiling],

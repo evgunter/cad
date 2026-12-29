@@ -386,7 +386,8 @@ pub struct BooleanNaming {
     /// B-side face graft lineage (see `graft_vertices`).
     pub graft_faces: Vec<(FaceKey, FaceKey)>,
     /// Seam edges surviving the zips, each once, in the zip/cycle order
-    /// that first reports it, result keys.
+    /// that first reports it, result keys. One that a join ended may be
+    /// listed still: `edge_joins` says which edge holds it now.
     pub seam_edges: Vec<EdgeKey>,
     /// Vertex fusions `(dead, kept)` in mint order, result keys: the
     /// zips', then the partings' joined ends
@@ -1982,8 +1983,9 @@ pub(super) fn boolean_pipeline<T: Decide + Bounds + crate::props::AtRestPolicy>(
     for row in one_cycle.pieces() {
         read_back.minted_edge(row)?;
     }
+    // A seam edge that a join ended stays listed, here as after the output
+    // stage's joins: the naming reads it as the edge that holds it now.
     seam_edges.divided(one_cycle.pieces());
-    seam_edges.retain(|&e| body.get_edge(e).is_some());
     split_from.extend(one_cycle.pieces());
     let gone = one_cycle.joins.iter().map(|j| j.gone);
     crate::lineage::record_killed_lineage(&mut killed_lineage, &split_from, gone);
@@ -2787,19 +2789,44 @@ fn reenter_cut_in<T: Decide + Bounds + crate::props::AtRestPolicy>(
         // cut operands ([`crate::coincidence`]), through the one
         // door ([`spell`]).
         respell_through_cuts(&mut out.coincidences, cuts)?;
-        // The output stage closed every cut, so no row reads a cut
-        // as an edge. A row's edge is the cut operand's edge the
-        // classified piece lies on, never a piece the join split off
-        // it: a cut's meridian, or a piece a later cut's end split off
-        // one, each of which reads back to the face the cut runs in.
-        out.naming.edge_classes.retain(|row| {
-            !matches!(
-                cuts[row.operand.index()].input_cell(Cell::Edge(row.edge)),
-                Cell::Face(_)
-            )
-        });
+        name_the_inputs_edges(&mut out.naming, cuts);
     }
     Ok(result)
+}
+
+/// **The operand edges that `naming`'s rows name, read back from the cut
+/// operands to the op's inputs** ([`ChartCuts::input_cell`]): a row on a piece
+/// that a cut's end split off an input's edge is on that edge, and a row on a
+/// cut's own edge goes, since the output stage closed every cut and that edge
+/// runs in a face.
+///
+/// Every other column that is no edge of an operand as given stays as it is. A
+/// vertex in clone keys can be one that no input holds whether or not a cut
+/// ran, since the reduction splits an edge where the other operand crosses it.
+/// A cut's end is such a vertex, on an edge's inside, and is read as one. So
+/// are the cells of [`BooleanNaming::reduction_contacts`], and its rows on edges
+/// are on lines, where a cut splits only the arcs that bound a sphere's face.
+fn name_the_inputs_edges(naming: &mut BooleanNaming, cuts: &CutsPerOperand) {
+    let input = |operand: Operand, edge: &mut EdgeKey| {
+        let Cell::Edge(of) = cuts[operand.index()].input_cell(Cell::Edge(*edge)) else {
+            return false;
+        };
+        *edge = of;
+        true
+    };
+    naming
+        .edge_classes
+        .retain_mut(|row| input(row.operand, &mut row.edge));
+    naming
+        .shared_rims
+        .retain_mut(|row| input(Operand::A, &mut row.a) && input(Operand::B, &mut row.b));
+    naming
+        .rim_chords
+        .retain_mut(|row| input(row.operand, &mut row.edge));
+    // Sorted by key, and two pieces of one edge can share one other edge's line.
+    naming.edge_classes.sort_unstable();
+    naming.shared_rims.sort_unstable();
+    naming.shared_rims.dedup();
 }
 
 /// **The crossings path's guard for the interior-loop class: the

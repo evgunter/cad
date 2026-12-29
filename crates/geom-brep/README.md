@@ -1034,7 +1034,11 @@ reader.
   on its faces within its tolerance and not by construction, so along one
   only a crease is read and never a tangency. Two planes, and one surface
   on both sides of the edge, are the exceptions: they touch the same
-  wherever the fit runs.
+  wherever the fit runs. No form is written along a spiric or a periodic
+  spline, and one thing is read there: one smooth sheet on both sides of the
+  edge touches itself (`contact_held`'s `one_sheet`). A surface that passes a
+  point twice, or has a point with no normal, is no such sheet: a cone, a
+  spindle or a spline wall, whose two sides may be two sheets that cross.
   A span is read only once the edge is decided to run along it and each
   spline chart to leave it, past the band; a sine that is exactly zero
   is then conceded as it stands.
@@ -1698,12 +1702,17 @@ and shell is its caller. Any other operation that thickens faces calls the
 same one. The result is as closed as any body. What opens is the shape, and
 not the topology.
 
-*Not yet*: the choice, and every end but the flat one
+The mode and the faces are one value (`topo::Opening`), which no opening is
+without and no closed shell has.
+
+*Not yet*: every end but the flat one
 (`work/shell/a-wall-does-not-end-square-at-an-opening.md`,
-`work/shell/a-shell-has-no-mitred-rim.md`). Every opening is flat, and a
-wall that rises from the opened face's edge ends in that face's surface too,
-facing down into the cavity. An opening of several faces that share an edge
-refuses
+`work/shell/a-shell-has-no-mitred-rim.md`). The other two modes can be
+written, and refuse by name before any geometry is read (`ModeNotBuilt`).
+Where flat has no one place to end, the refusal says so (`NoFlatEnd`), and
+that a square end would have one where that is so. A flat wall that rises from the
+opened face's edge ends in that face's surface too, facing down into the
+cavity. An opening of several faces that share an edge refuses
 (`work/shell/shell-open-at-two-adjacent-mouths-refuses-at-the-rim-glue.md`),
 and so do one on a curved surface where a hole's outline runs into an outer
 boundary
@@ -1816,7 +1825,11 @@ What shows it is an argument about the stored numbers, written where the
 code decides it, and never that two supports are near each other. Today's
 means are such as these:
 
-- **The same support, bit for bit** (`LocusCertificate::covers`).
+- **The same support, bit for bit** (`LocusCertificate::covers`; for how an
+  edge's two faces meet, `ContactCertificate::covers`): every number
+  stored, a frame's second axis and a loop's openings among them. The sign
+  of a zero in a second axis is no difference: it says which way a
+  placement was written.
 - **A piece of the span** that a curve was proved over: what holds at
   every point of a curve holds at every point of a piece of it. So a
   proof may stand where proving the piece alone would stop at a limit of

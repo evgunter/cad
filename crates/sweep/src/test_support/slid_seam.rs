@@ -2,7 +2,7 @@
 //! shell's rows on an opening there, from the `sweep` and `step-import`
 //! suites.
 //!
-//! The rod is 10 mm round about `z`, 60 mm long, its far end cut 3 mm lower
+//! The rod is 100 mm round about `z`, 600 mm long, its far end cut 30 mm lower
 //! over `y < 0`. The end that is left, at its full height, is a segment of a
 //! disc between a wall crossing it square and the rod's own arc, on which a
 //! seam of the rod can come to end.
@@ -10,24 +10,35 @@
 use geom_core::{Point2, Tol, Vec3};
 use topo::{AtRestBody, BooleanResult, FaceKey};
 
-use super::crossed_run::{BIG, REACH, rod_of_arcs};
+use super::crossed_run::rod_of_arcs;
 use super::{finished, prism_at};
+
+/// The rod's radius.
+const BIG: f64 = 0.1;
+
+/// The height of its end, and its foot as far below.
+const REACH: f64 = 0.3;
 
 /// What crosses the end, round about `x` at the height of the end.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Across {
-    /// A groove of 6 mm radius, with a post standing up through the middle of
+    /// A groove of 60 mm radius, with a post standing up through the middle of
     /// the arc. The seam at 40.1° stands on the arc of the end
-    /// (`10·sin 40.1° = 6.44 > 6`), and on the inset walls in the groove
-    /// (`9·sin 40.1° = 5.80 < 7`): the two arcs it parted are one.
+    /// (`100·sin 40.1° = 64.4 > 60`), and on the walls inset by 10 in the
+    /// groove (`90·sin 40.1° = 58.0 < 70`): the two arcs it parted are one.
     Groove,
-    /// A bar of 6 mm radius, 40 mm long. The seam at 35.45° ends under it
-    /// (`10·sin 35.45° = 5.80 < 6`), and on the inset walls on the arc
-    /// (`9·sin 35.45° = 5.22 > 5`): the one arc is two.
+    /// A bar of 60 mm radius, 400 mm long. The seam at 35.45° ends under it
+    /// (`100·sin 35.45° = 58.0 < 60`), and on the walls inset by 10 on the arc
+    /// (`90·sin 35.45° = 52.2 > 50`): the one arc is two.
     Bar,
 }
 
 /// The rod with `across` its end and every wall but that end inset by `t`.
+///
+/// The march along two of its rounds stops where one of its steps leaves the
+/// box, and refuses where that lands within ten ε of the box. On a rod of
+/// 10 mm that is most radii at ε 1e-6, and this one is ten times the size
+/// (`work/ssi/ssi-r3-a-state-landing-in-band-outside-the-slab-escalates-the-open-end.md`).
 ///
 /// # Panics
 ///
@@ -58,15 +69,15 @@ pub fn slid_seam(across: Across, t: f64, tol: Tol) -> AtRestBody<f64> {
         Across::Bar => 35.45,
     };
     let rod = rod_of_arcs(BIG - t, (t - REACH, REACH), 2, seam, tol);
-    let low = block(0.020, (-0.020, 0.0), (0.027 - t, 0.050));
+    let low = block(0.2, (-0.2, 0.0), (0.27 - t, 0.5));
     let rod = one(topo::subtract(&finished("the rod", rod, tol), &low, tol));
     match across {
         Across::Groove => {
-            let grooved = one(topo::subtract(&rod, &round(0.006 + t, REACH), tol));
-            let post = block(0.003 - t, (0.0075 + t, 0.014 - t), (0.020 + t, 0.040 - t));
+            let grooved = one(topo::subtract(&rod, &round(0.06 + t, REACH), tol));
+            let post = block(0.03 - t, (0.075 + t, 0.14 - t), (0.2 + t, 0.4 - t));
             one(topo::union(&grooved, &post, tol))
         }
-        Across::Bar => one(topo::union(&rod, &round(0.006 - t, 0.020 - t), tol)),
+        Across::Bar => one(topo::union(&rod, &round(0.06 - t, 0.2 - t), tol)),
     }
 }
 

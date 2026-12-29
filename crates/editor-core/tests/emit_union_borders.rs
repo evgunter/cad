@@ -4842,15 +4842,14 @@ fn one_table_in_every_order<R: PartialEq + std::fmt::Debug>(
     first.expect("a union has a member order").1
 }
 
-/// **A member flush with the plate's top over a slab it engulfs**
-/// names in every member order. `big`, a side profile extruded along
-/// `y`, has low tops flush with the plate's top at `z = 1` and a rise
-/// over `x` in `[1.3, 1.7]` that covers the slab `[1.4, 1.6] × [-1, 3]
-/// × [0.5, 2]`. The plate's top merges with `big`'s low tops, and the
-/// rise divides the merged face, each piece citing the rise wall it
-/// borders.
-#[test]
-fn a_flush_member_engulfing_a_slab_names_alike_in_every_order() {
+/// The plate, a slab, and `big`, which is flush with the plate's top and
+/// engulfs the slab: `big`, a side profile extruded along `y`, has low tops
+/// flush with the plate's top at `z = 1` and a rise over `x` in `[1.3, 1.7]`
+/// that covers the slab `[1.4, 1.6] × [-1, 3] × [0.5, 1.5]`. The plate's top
+/// merges with `big`'s low tops, and the rise divides the merged face, each
+/// piece citing the rise wall it borders: the splits that every member order
+/// reads.
+fn a_flush_member_over_a_slab() -> (Members, Splits) {
     let doc = ProfileDoc::empty_derived("flush_engulf", Tol::witness());
     let (doc, pl) = add(doc, None, &plate());
     let (doc, slab) = add(doc, Some(pl), &b((1.4, 1.6), (-1.0, 3.0), (0.5, 1.5)));
@@ -4870,17 +4869,40 @@ fn a_flush_member_engulfing_a_slab_names_alike_in_every_order() {
     );
     let (doc, big) = add(doc, Some(pl), &big);
     let labels = BTreeMap::from([(pl, "plate"), (slab, "slab"), (big, "big")]);
-    let got = one_table_in_every_order("flush engulf", &doc, &[pl, slab, big], |ev, d, n| {
-        splits(ev, d, n, &labels)
-    });
     let want: Splits = BTreeMap::from([(
         "plate:z=1.00+big:z=1.00".to_owned(),
         vec![w(&["big:x=1.30"]), w(&["big:x=1.70"])],
     )]);
+    ((doc, vec![pl, slab, big], labels), want)
+}
+
+/// **A member flush with the plate's top over a slab it engulfs**
+/// ([`a_flush_member_over_a_slab`]) names in every member order.
+#[test]
+fn a_flush_member_engulfing_a_slab_names_alike_in_every_order() {
+    let ((doc, ids, labels), want) = a_flush_member_over_a_slab();
+    let got = one_table_in_every_order("flush engulf", &doc, &ids, |ev, d, n| {
+        splits(ev, d, n, &labels)
+    });
     assert_eq!(
         got, want,
         "the merged top's pieces, each by the rise wall it borders"
     );
+}
+
+/// **A seam that a later step joined still divides**: the plate and the
+/// flush member first, then the slab ([`a_flush_member_over_a_slab`]). A
+/// step's output stage joins seams end to end, and the naming reads each
+/// piece of the merged top's border through those joins, from the seam that
+/// is gone to the edge that holds it. Red when a seam that a join ended is
+/// dropped from [`topo::BooleanNaming::seam_edges`].
+#[test]
+fn a_seam_that_a_later_step_joined_still_divides() {
+    let ((doc, ids, labels), want) = a_flush_member_over_a_slab();
+    let (doc, n) = union_of(doc, &ids, &[0, 2, 1]);
+    let ev = run(&doc);
+    assert!(failure(&ev, n).is_none(), "{:?}", failure(&ev, n));
+    assert_eq!(splits(&ev, &doc, n, &labels), want);
 }
 
 /// **Three boxes, one covering the contact of the other two**, name in

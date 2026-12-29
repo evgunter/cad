@@ -151,7 +151,7 @@ fn an_empty_open_list_is_the_sealed_hollow() {
     let blank = blank_of(&d.doc);
     let (doc, sealed) = fixture::insert(
         d.doc.clone(),
-        Node::shell(blank, fixture::len(cup::T), Vec::new()),
+        Node::shell(blank, fixture::len(cup::T), None),
     );
     let ev = eval::<f64>(&doc);
     let bad = failures(&ev);
@@ -416,7 +416,7 @@ fn the_capped_vessel_opens_its_cap_into_a_seamed_band() {
 /// a second `Inner` row for the same face.
 #[test]
 fn a_planar_void_designation_opens_and_its_rim_is_named_for_it() {
-    let (doc, sealed) = cup_with(|blank| Node::shell(blank, fixture::len(cup::T), vec![]));
+    let (doc, sealed) = cup_with(|blank| Node::shell(blank, fixture::len(cup::T), None));
     let blank = blank_of(&doc);
     let ceiling = shelled(
         sealed,
@@ -425,7 +425,11 @@ fn a_planar_void_designation_opens_and_its_rim_is_named_for_it() {
     );
     let (doc, opened) = fixture::insert(
         doc,
-        Node::shell(sealed, fixture::len(cup::T / 4.0), vec![ceiling.clone()]),
+        Node::shell(
+            sealed,
+            fixture::len(cup::T / 4.0),
+            crate::fixture::flat(vec![ceiling.clone()]),
+        ),
     );
     let ev = eval::<f64>(&doc);
     let bad = failures(&ev);
@@ -482,7 +486,13 @@ fn the_refusals_are_typed_and_their_texts_pinned() {
     // (a) a name the target never minted — Vanished through N5.
     let piece = fixture::no_piece_of(&cup::document().doc);
     let ghost = |blank| fixture::fname(blank, RoleSeg::Lateral(piece.clone().into()));
-    let (doc, n) = cup_with(|blank| Node::shell(blank, fixture::len(cup::T), vec![ghost(blank)]));
+    let (doc, n) = cup_with(|blank| {
+        Node::shell(
+            blank,
+            fixture::len(cup::T),
+            crate::fixture::flat(vec![ghost(blank)]),
+        )
+    });
     let e = refusal(&doc, n);
     let blank = test_utils::refusal::tag(blank_of(&doc).0.digest());
     let step = fixture::step_of(&piece);
@@ -503,7 +513,14 @@ fn the_refusals_are_typed_and_their_texts_pinned() {
     let d = cup::document();
     let blank = blank_of(&d.doc);
     let open = fixture::prism_edges(&d.doc, blank, 4)[0].clone();
-    let err = fixture::insert_refused(&d.doc, Node::shell(blank, fixture::len(cup::T), vec![open]));
+    let err = fixture::insert_refused(
+        &d.doc,
+        Node::shell(
+            blank,
+            fixture::len(cup::T),
+            crate::fixture::flat(vec![open]),
+        ),
+    );
     assert!(
         matches!(
             &err,
@@ -520,11 +537,16 @@ fn the_refusals_are_typed_and_their_texts_pinned() {
     // (c) a non-positive thickness: the kernel's gate, carried WITH its
     // number — at f64 the fold is the identity, so the value comes
     // back bit for bit.
-    let (doc, n) =
-        cup_with(|blank| Node::shell(blank, fixture::len(-0.125), vec![cup::top(blank)]));
+    let (doc, n) = cup_with(|blank| {
+        Node::shell(
+            blank,
+            fixture::len(-0.125),
+            crate::fixture::flat(vec![cup::top(blank)]),
+        )
+    });
     let e = refusal(&doc, n);
     match &e {
-        NodeErrorKind::Shell(inner) => match **inner {
+        NodeErrorKind::Shell { error: inner, .. } => match **inner {
             ShellError::Thickness {
                 thickness,
                 refusal: topo::ThicknessRefusal::Size(geom_core::SizeRefusal::Negative { .. }),
@@ -572,12 +594,12 @@ fn the_refusals_are_typed_and_their_texts_pinned() {
         Node::shell(
             editor_core::Operand::output(drum, 0),
             fixture::len(0.1),
-            vec![wall],
+            crate::fixture::flat(vec![wall]),
         ),
     );
     let e = refusal(&doc, shell);
     match &e {
-        NodeErrorKind::Shell(inner) => match **inner {
+        NodeErrorKind::Shell { error: inner, .. } => match **inner {
             ShellError::OpenFaceChartPartial { .. } => {}
             ref other => panic!("expected the half-chart gate on the drum's wall, got {other:?}"),
         },
@@ -601,13 +623,13 @@ fn the_shell_door_keeps_designation_order_and_drops_repeats() {
     let node: AuthoredNode = Node::shell(
         RecipeNodeId::new(0, 1),
         fixture::len(0.1),
-        vec![b.clone(), a.clone(), b.clone(), a.clone()],
+        crate::fixture::flat(vec![b.clone(), a.clone(), b.clone(), a.clone()]),
     );
     let Node::Shell { open, .. } = &node else {
         panic!("the door builds a shell");
     };
     assert_eq!(
-        fixture::authored_names(open),
+        fixture::authored_names(&open.opening().expect("an opened shell").faces),
         vec![b.clone(), a.clone()],
         "order kept, first occurrence kept"
     );
@@ -761,11 +783,7 @@ fn a_sealed_shell_over_a_revolved_ball_is_the_difference_of_two_balls() {
     let t = 0.01;
     let (doc, sealed) = fixture::insert(
         d.doc,
-        Node::shell(
-            editor_core::Operand::output(ball, 0),
-            fixture::len(t),
-            Vec::new(),
-        ),
+        Node::shell(editor_core::Operand::output(ball, 0), fixture::len(t), None),
     );
     let ev = eval::<f64>(&doc);
     let bad = failures(&ev);
@@ -832,7 +850,7 @@ fn a_tubes_wall_opens_into_two_bands_and_its_seam_pieces_are_named() {
     let shell = r.insert(Node::shell(
         editor_core::Operand::output(tube, 0),
         fixture::len(0.0625),
-        vec![wall.clone()],
+        crate::fixture::flat(vec![wall.clone()]),
     ));
     let ev = eval::<f64>(&r.doc);
     let bad = failures(&ev);
@@ -917,7 +935,11 @@ fn opened_side(outline: &[(f64, f64)], side: u32) -> (ProfileDoc, StableName, Re
         slide: editor_core::straight(),
     });
     let open = fixture::fname(prism, fixture::wall(&r.doc, prism, side));
-    let shell = r.insert(Node::shell(prism, fixture::len(0.125), vec![open.clone()]));
+    let shell = r.insert(Node::shell(
+        prism,
+        fixture::len(0.125),
+        crate::fixture::flat(vec![open.clone()]),
+    ));
     (r.doc, open, shell)
 }
 
@@ -1162,7 +1184,11 @@ fn pocket(y: (f64, f64), bores: &[[(f64, f64); 4]]) -> Pocket {
         key: EntityKey::Face(faces.find(|&f| on_floor(f)).expect("the pocket's floor")),
     };
     let floor = ev.table_at(cut).unwrap().name_of(&floor).unwrap().clone();
-    let shell = r.insert(Node::shell(cut, fixture::len(0.125), vec![floor.clone()]));
+    let shell = r.insert(Node::shell(
+        cut,
+        fixture::len(0.125),
+        fixture::flat(vec![floor.clone()]),
+    ));
     Pocket {
         doc: r.doc,
         drawn,
@@ -1474,27 +1500,19 @@ fn a_rim_is_named_for_the_arcs_a_seam_slid_between() {
                 slide: editor_core::straight(),
             })
         };
-        let rod = solid(
-            round(0.010, 2, if groove { 40.1 } else { 35.45 }),
-            None,
-            0.060,
-        );
+        let rod = solid(round(0.1, 2, if groove { 40.1 } else { 35.45 }), None, 0.6);
         let up = |z| axes_at([0.0, 0.0, z], x, y);
-        let across = |half: f64| axes_at([-half, 0.0, 0.060], y, z);
-        let low = solid(
-            block((-0.020, 0.020), (-0.020, 0.0)),
-            Some((rod, up(0.057))),
-            0.020,
-        );
+        let across = |half: f64| axes_at([-half, 0.0, 0.6], y, z);
+        let low = solid(block((-0.2, 0.2), (-0.2, 0.0)), Some((rod, up(0.57))), 0.2);
         let (crossing, post) = if groove {
-            let post = block((-0.003, 0.003), (0.0075, 0.014));
+            let post = block((-0.03, 0.03), (0.075, 0.14));
             (
-                solid(round(0.006, 2, 0.0), Some((rod, across(0.030))), 0.060),
-                Some(solid(post, Some((rod, up(0.050))), 0.020)),
+                solid(round(0.06, 2, 0.0), Some((rod, across(0.3))), 0.6),
+                Some(solid(post, Some((rod, up(0.5))), 0.2)),
             )
         } else {
-            let bar = round(0.006, 2, 0.0);
-            (solid(bar, Some((rod, across(0.020))), 0.040), None)
+            let bar = round(0.06, 2, 0.0);
+            (solid(bar, Some((rod, across(0.2))), 0.4), None)
         };
         let cut = |from: RecipeNodeId, tool: RecipeNodeId| Node::Subtract {
             from: from.into(),
@@ -1516,7 +1534,7 @@ fn a_rim_is_named_for_the_arcs_a_seam_slid_between() {
         let solid = body_of(&before, part);
         let ends = solid.faces().map(|(face, _)| face).filter(|&face| {
             topo::face_normal::face_plane(&solid, face).is_some_and(|plane| {
-                plane.normal.z > 1.0 - 1e-9 && (plane.origin.z - 0.060).abs() < 1e-9
+                plane.normal.z > 1.0 - 1e-9 && (plane.origin.z - 0.6).abs() < 1e-9
             })
         });
         let [end] = ends.collect::<Vec<_>>()[..] else {
@@ -1530,8 +1548,8 @@ fn a_rim_is_named_for_the_arcs_a_seam_slid_between() {
         let end = table.name_of(&key).expect("a named face").clone();
         let shell = r.insert(Node::shell(
             Operand::output(part, 0),
-            len(0.001),
-            vec![end.clone()],
+            len(0.01),
+            fixture::flat(vec![end.clone()]),
         ));
         let ev = eval::<f64>(&r.doc);
         assert!(
@@ -1554,7 +1572,7 @@ fn a_rim_is_named_for_the_arcs_a_seam_slid_between() {
                 let (a, b) = curve.params();
                 let at = [a, (a + b) / 2.0, b].map(|t| curve.carrier().eval(t));
                 at.iter()
-                    .all(|p| (p.z - 0.060).abs() < 1e-9 && (p.x.hypot(p.y) - 0.010).abs() < 1e-9)
+                    .all(|p| (p.z - 0.6).abs() < 1e-9 && (p.x.hypot(p.y) - 0.1).abs() < 1e-9)
             })
             .map(|(edge, _)| {
                 let key = editor_core::names::EntityRef {
