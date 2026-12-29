@@ -3512,3 +3512,5 @@ Since main asks an edge's rest at `f64` (PR 10220), bodies that finish on the ga
 2026-12-29 07:50Z **PR 12121: the first review is in, the second runs.** Kept local until both are in. PR 12148's review started on the host.
 
 2026-12-29 07:54Z **PR 12150 (the boxed fillet joints embedded again; main, M, one review) is a draft, its checks running.** The plane's residual is an identity on all three, the cylinder's pass counts ε whole. It takes main with PR 12089 first, whose kept envelopes are the cylinder's real number. **PR 12121's 426 slow rows:** 423 pass, three red, all main's.
+
+2026-12-29 07:57Z **PR 12144 (stale pins at 1.37e-12) is on main: 9dab2b32771.** Its slow-set job was red for the fat ring's two bars, main's own; merged by hand with a comment. A fourth row for Ev, a loft that ends at a point: PR 12151, on LOFTMATCH's ground.
