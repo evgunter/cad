@@ -560,12 +560,6 @@ pub(crate) fn fit_to(
     let mut params: Vec<f64> = (0..=SEED_CELLS)
         .map(|k| k as f64 / SEED_CELLS as f64)
         .collect();
-    let have_feet = |params: &[f64]| {
-        params
-            .iter()
-            .try_for_each(|u| band.has_feet(guide.at(*u).0))
-    };
-    have_feet(&params)?;
     if let Some(away) = guide.misses_the_witness(&band) {
         return Err(BlendFitError::WitnessOff { away });
     }
@@ -575,6 +569,13 @@ pub(crate) fn fit_to(
     // are close and nearly parallel.
     let mut close_before: Vec<(f64, f64)> = Vec::new();
     loop {
+        // No cell is ever read about a place without its feet, which can lie
+        // between the stations of the rounds before.
+        for u in &params {
+            // question-mark: not-a-search — a place of the spine without its feet has none
+            // in any later round, whose stations hold this one's.
+            band.has_feet(guide.at(*u).0)?;
+        }
         // question-mark: not-a-search — a station of the guide with no section has none
         // in any later round, whose stations hold this one's.
         let round = Round::of(&band, guide.fit(&band, &params)?);
@@ -660,9 +661,6 @@ pub(crate) fn fit_to(
         }
         descent = Some(rounds);
         params = next;
-        // A place without its feet can lie between the stations of the
-        // rounds before, and no cell about it is ever read.
-        have_feet(&params)?;
     }
 }
 

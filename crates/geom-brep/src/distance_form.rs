@@ -471,10 +471,30 @@ impl<T: Real> DistanceJet<T> {
 #[allow(clippy::unwrap_used)]
 mod tests {
     use geom::{Cone, ConeSlope, Frame, Radius, RingTorus, Surface};
-    use geom_core::{Point3, Tol, Vec3};
+    use geom_core::interval::certification::Certification;
+    use geom_core::interval::certified_hi;
+    use geom_core::{Interval, Point3, Tol, Vec3};
 
-    use super::DistanceForm;
+    use super::{DistanceForm, Room};
     use crate::Nappe;
+
+    /// **Past an axis the turn has no bound.** *Breaks if* one over a
+    /// length less than nothing is read as a turn, which is below any.
+    #[test]
+    fn no_turn_is_bounded_past_the_axis() {
+        let room = Room {
+            axis: Some((Interval::point(2.0), Interval::point(1.0))),
+            ..Room::WHOLE
+        };
+        let turning = |reach| certified_hi(room.turning(Interval::point(reach)));
+        assert!((turning(1.0) - 1.0).abs() < 1e-12);
+        assert!(turning(2.0).is_nan() && turning(3.0).is_nan());
+        let room = Room {
+            axis: Some((2.0, 1.0)),
+            ..Room::WHOLE
+        };
+        assert!(room.turning(3.0).is_infinite());
+    }
 
     /// **The gradient and the bends are the distance's own derivatives**,
     /// by differences, at places on each side of each kind. *Breaks if* a

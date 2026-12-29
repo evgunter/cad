@@ -1330,7 +1330,8 @@ fn a_setback_long_beside_the_bend_fits() {
 
 /// **A deep fold is named, and a smaller blend advised**: a setback nearly
 /// twice the radius of a hole that is cut aslant. *Breaks if* a fit that a
-/// fold defeats is refused by its cost, with a looser tolerance advised.
+/// fold defeats is refused by its cost, with a looser tolerance advised, or
+/// one that does not fold as one that does.
 #[test]
 fn a_deep_fold_is_refused_as_one() {
     let case = Case {
@@ -1357,6 +1358,14 @@ fn a_deep_fold_is_refused_as_one() {
     };
     let e = case.fitted(3e-4).unwrap_err();
     assert!(matches!(e, BlendFitError::Folds { .. }), "{e:?}");
+    // None of the parts folds, and none is said to.
+    let params: Vec<f64> = (0..=64).map(|k| f64::from(k) / 64.0).collect();
+    for (name, case) in parts() {
+        let (d, stretch) = case.described();
+        let band = Band::of(&d).unwrap();
+        let guide = Guide::follow(&band, &stretch, 1e-9).unwrap();
+        assert_eq!(guide.folds(&band, &params), None, "{name}");
+    }
 }
 
 /// A chamfer's cells, read of a curve beside its edge and of two beside its
