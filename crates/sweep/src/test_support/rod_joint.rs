@@ -56,7 +56,7 @@ impl RodJoint {
     /// error of the second order in the step taken out of two such sums.
     #[must_use]
     pub fn volume_under(self, top: f64) -> f64 {
-        let half = |r: f64, y: f64| (r * r - y * y).max(0.0).sqrt();
+        let half = |r: f64, y: f64| (r.powi(2) - y.powi(2)).max(0.0).sqrt();
         let area = |y: f64| {
             let (a, b) = (half(1.0, y), half(self.radius, y - self.lift));
             4.0 * HALF * (a + b) - 4.0 * a * b / Real::cos(self.tilt)
@@ -66,7 +66,7 @@ impl RodJoint {
         stops.push(top);
         stops.sort_by(f64::total_cmp);
         let over = |lo: f64, hi: f64, n: i32| -> f64 {
-            let (mid, reach) = (0.5 * (lo + hi), 0.5 * (hi - lo));
+            let (mid, reach) = (geom_core::mid_param(lo, hi), 0.5 * (hi - lo));
             let step = PI / f64::from(n);
             (0..n)
                 .map(|k| {
