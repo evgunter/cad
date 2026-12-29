@@ -412,3 +412,9 @@ fn a_read_of_a_half_reads_the_two_sided_value_by_role() {
         "the reader holds the split's own side"
     );
 }
+
+/// Scratch: the split digests, outside the slow set's list.
+#[test]
+fn zz_the_split_digests() {
+    the_split_documents_evaluate_to_their_committed_digests();
+}

@@ -818,3 +818,9 @@ fn a_boolean_across_a_leaned_pin_holds_its_closed_forms() {
         );
     }
 }
+
+/// Scratch: the slight lean, outside the slow set's list.
+#[test]
+fn zz_the_slight_lean() {
+    a_slight_lean_builds_and_keeps_its_smooth_joints();
+}
