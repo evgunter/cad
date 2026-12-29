@@ -3733,3 +3733,5 @@ Since main asks an edge's rest at `f64` (PR 10220), bodies that finish on the ga
 2026-12-29 13:12Z **PR 10686 loses no solid** in 620 slow tests at 1e-9 (614 pass, main's own six red). The five long `tongue_rows`, the crowns and the rows that pin a refusal are running; it merges when they are in.
 
 2026-12-29 13:18Z **PR 12216** (three rows kept from 12059, tests only) is read and merges on its hosted run. The arc-return lane goes on with two P1 rows where a gap and a depth are each conceded an ε: poses and tables first.
+
+2026-12-29 13:19Z **`wall_row` widened to curved carriers** is on 65ec5e2c5c8, 20 of 20 rows at three ε; its draft follows. Ruled: its merge waits until a pose with the row's error and a corner's dip or gap, 0.6 ε each, is asked on curved carriers. A limit main has on planes may stay open; on new ground it would be a new wrong acceptance.
