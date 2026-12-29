@@ -548,8 +548,8 @@ fn a_plane_turned_off_an_edge_within_the_band_cuts_along_it() {
 #[test]
 fn a_boolean_with_a_face_through_a_pole_refuses_by_name() {
     let tol = Tol::witness();
-    let egg = turned(&egg(), Turn::Quarter, tol);
-    let tool = topo::test_support::brick::<f64>((0.0, 2.0), (-2.0, 0.0), (-2.0, 2.0), tol);
+    let egg = turned(&egg(), Turn::Whole(4), tol);
+    let tool = topo::test_support::brick::<f64>((0.0, 2.0), (-2.0, 2.0), (-2.0, 2.0), tol);
     let tool = topo::finish(topo::Built::of(tool), tol).unwrap();
     for refused in [
         topo::union(&egg, &tool, tol).unwrap_err(),
