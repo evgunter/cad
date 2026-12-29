@@ -4903,6 +4903,7 @@ pub(in crate::boolean) mod tests {
                 Merge::Escalated {
                     decision: MergeDecision::NeighbourCoincidence,
                     diag,
+                    ..
                 } => {
                     let off = diag.margin.diagnostic_f64_for_error_text().value().unwrap();
                     assert!((off - lift).abs() < 1e-3 * lift, "{off:e} for {lift:e}");

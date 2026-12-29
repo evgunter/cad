@@ -2624,6 +2624,7 @@ fn revolve_arms() -> Vec<(&'static str, sweep::RevolveError)> {
             E::MergeUndecided {
                 refusal: Box::new(topo::MergeCoplanarError::Escalated {
                     decision: topo::MergeDecision::NeighbourCoincidence,
+                    faces: None,
                     diag: diag(),
                 }),
             },
@@ -4814,6 +4815,7 @@ fn loft() -> Vec<(String, NodeErrorKind)> {
                 site: None,
                 refusal: Box::new(topo::MergeCoplanarError::Escalated {
                     decision: topo::MergeDecision::NeighbourCoincidence,
+                    faces: None,
                     diag: diag(),
                 }),
             },

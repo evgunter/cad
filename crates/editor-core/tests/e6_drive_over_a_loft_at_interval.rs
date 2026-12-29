@@ -260,14 +260,25 @@ fn drive_over(
 
 /// The square `[0, 1]²` with its far corner at `(c, c)`.
 fn square_to(c: Formula) -> LoopProgram<Formula> {
+    quad_to(len(1.0), c)
+}
+
+/// The square `[0, c]²`.
+fn square_of(c: Formula) -> LoopProgram<Formula> {
+    quad_to(c.clone(), c)
+}
+
+/// The quadrilateral from the origin along each axis to `side`, its far
+/// corner at `(c, c)`.
+fn quad_to(side: Formula, c: Formula) -> LoopProgram<Formula> {
     let to = |x: Formula, y: Formula| {
         editor_core::ProgramStep::LineTo(editor_core::ProgramTarget::Point([x, y]))
     };
     LoopProgram::Chain(vec![
         editor_core::ProgramStep::Start([len(0.0), len(0.0)]),
-        to(len(1.0), len(0.0)),
+        to(side.clone(), len(0.0)),
         to(c.clone(), c),
-        to(len(0.0), len(1.0)),
+        to(len(0.0), side),
         editor_core::ProgramStep::LineTo(editor_core::ProgramTarget::Start),
     ])
 }
@@ -276,25 +287,41 @@ fn square_to(c: Formula) -> LoopProgram<Formula> {
 /// square is lofted to itself with one corner at `(c, c)`: at `c = 1` two
 /// more walls are flat, and stored as planes, than at any other. A box
 /// about 1.0001 that holds 1 leaves open what those walls are, there and
-/// nowhere else, so the leaf that holds 1 refuses; one that holds no such
-/// loft certifies whole. *Red where* a wall whose flatness a narrower box
+/// nowhere else, so the leaf that holds 1 refuses, as it does with a third
+/// section and smooth walls. A box of no such loft certifies whole, and so
+/// does one whose every member is planes. *Red where* a wall whose flatness a narrower box
 /// may decide takes the net: the first box then certifies in one leaf.
 #[test]
 fn no_leaf_certifies_over_walls_of_two_kinds() {
     let square = |_: Formula| square_to(len(1.0));
     let drive = |value, half| drive_over((value, half), &[&square, &square_to], 1, 16);
-    let mixed = drive(1.0001, 1e-3);
     let holds_one = |box_: &editor_core::analysis::ParamBox| {
         let axis = box_.axes().values().next().expect("the box has an axis");
         // Offsets from the nominal.
         let (lo, hi) = axis.span();
         1.0001 + lo <= 1.0 && 1.0 <= 1.0001 + hi
     };
-    assert!(!mixed.certified().iter().any(|leaf| holds_one(&leaf.box_)));
-    assert!(mixed.refused().iter().any(|leaf| holds_one(&leaf.box_)));
-    let bent = drive(1.25, 1e-3);
-    let reasons: Vec<_> = bent.refused().iter().map(|l| l.reason.clone()).collect();
-    assert_certified_in_one_leaf("bent", (bent.receipt(), reasons));
+    let smooth = drive_over((1.0001, 1e-3), &[&square, &square_to, &square], 2, 4);
+    for (what, mixed) in [("ruled", drive(1.0001, 1e-3)), ("smooth", smooth)] {
+        let certified = mixed.certified();
+        assert!(
+            !certified.iter().any(|leaf| holds_one(&leaf.box_)),
+            "{what}"
+        );
+        assert!(
+            mixed.refused().iter().any(|leaf| holds_one(&leaf.box_)),
+            "{what}"
+        );
+    }
+    let planes = drive_over((1.0001, 1e-3), &[&square, &square_of], 1, 16);
+    for (what, one_kind) in [("bent", drive(1.25, 1e-3)), ("planes", planes)] {
+        let reasons = one_kind
+            .refused()
+            .iter()
+            .map(|l| l.reason.clone())
+            .collect();
+        assert_certified_in_one_leaf(what, (one_kind.receipt(), reasons));
+    }
 }
 
 /// The v-degree 2 loft through three rectangles `[0, 2] × [0, h]` a unit

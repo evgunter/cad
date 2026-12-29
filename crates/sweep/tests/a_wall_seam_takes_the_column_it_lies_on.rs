@@ -288,7 +288,7 @@ fn at_a_dual_a_split_seam_takes_its_stated_column() {
             v(0.0, 2.0, 0.0),
         ])]
     };
-    let mut body = sweep::loft_body::<Dual64>(
+    let mut body = sweep::test_support::loft_body_on_nets::<Dual64>(
         &sweep::test_support::lift_sections::<Dual64>(&[profile(), profile()]),
         &sweep::test_support::lift_places::<Dual64>(
             &stacked_at(&[0.0, 1.0]),
@@ -319,16 +319,6 @@ fn at_a_dual_a_split_seam_takes_its_stated_column() {
         let edge = body.get_edge(e).unwrap();
         [edge.he_plus, edge.he_minus]
     });
-    // The half on a wall stored as a plane has no column to take.
-    let on_a_net = |h: &topo::HalfEdgeKey| {
-        let face = body
-            .get_loop(body.get_half_edge(*h).unwrap().parent_loop)
-            .unwrap()
-            .face;
-        matches!(body.face_surface(face), Ok(geom::Surface::Nurbs(_)))
-    };
-    let halves: Vec<_> = halves.filter(on_a_net).collect();
-    assert!(!halves.is_empty(), "the seam bounds a net");
     for h in halves {
         let mut fresh = body.clone();
         fresh.detach_pcurve(h);

@@ -1955,6 +1955,7 @@ pub fn validation_error_samples() -> Vec<(String, ValidationError)> {
             edge,
             refusal: Box::new(crate::merge_faces::MergeCoplanarError::Escalated {
                 decision: crate::merge_faces::MergeDecision::NeighbourCoincidence,
+                faces: None,
                 diag: diag(),
             }),
         },

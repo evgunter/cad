@@ -41,7 +41,7 @@ pub fn semicircle_prism<T: AtRestPolicy + geom_core::PlaneUnitTarget>() -> Body<
             v(0.0, 2.0, 0.0),
         ])]
     };
-    sweep::loft_body::<T>(
+    sweep::test_support::loft_body_on_nets::<T>(
         &sweep::test_support::lift_sections::<T>(&[profile(), profile()]),
         &sweep::test_support::lift_places::<T>(&stacked_at(&[0.0, 1.0]), tol()),
         &sweep::LoftMatch::InOrder,

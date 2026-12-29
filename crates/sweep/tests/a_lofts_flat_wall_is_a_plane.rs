@@ -732,10 +732,11 @@ fn a_plane_wall_with_spline_edges_is_read_by_every_reader() {
     }
 }
 
-/// **A wedge in the band refuses, naming the seam or the rim.** Two flat
-/// slabs, or two flat sides, that turn by a few band widths at the reach
-/// of their faces are neither one plane nor a corner; each is stored as a
-/// plane, so the edge between them is asked, as an extrusion's is.
+/// **A wedge in the band refuses, naming the wall.** Two flat slabs, or two
+/// flat sides, that turn by a few band widths at the reach of their faces
+/// are neither one plane nor two; each is stored as a plane, and the
+/// closing merge asks whether they are one, as an extrusion's finish does.
+/// Either wall of the pair is named.
 #[test]
 fn two_plane_walls_a_sliver_apart_refuse_typed() {
     let bend = 3.0 * tol().eps();
@@ -752,19 +753,21 @@ fn two_plane_walls_a_sliver_apart_refuse_typed() {
         1,
         tol(),
     );
-    assert!(
-        matches!(
-            slabs,
-            Err(LoftError::SliverRim {
-                loop_index: 0,
-                segment: 0,
-                section: 1,
-                ..
-            })
-        ),
-        "slab on slab: {:?}",
-        slabs.err()
-    );
+    let slabs = slabs.expect_err("a turn of six widths is not decided");
+    let names = |refused: &LoftError, pair: [(usize, usize); 2]| {
+        assert!(
+            matches!(
+                refused,
+                LoftError::MergeUndecided {
+                    site: Some(sweep::MergeSite::Wall { loop_index: 0, segment, slab }),
+                    refusal,
+                } if pair.contains(&(*segment, *slab))
+                    && matches!(**refusal, topo::MergeCoplanarError::Escalated { .. })
+            ),
+            "{refused:?}"
+        );
+    };
+    names(&slabs, [(0, 0), (0, 1)]);
     // The section reads the two sides as one line, half a width apart at
     // their ends; twelve up, the same turn stands three widths.
     let bend = tol().eps() / 4.0;
@@ -786,23 +789,11 @@ fn two_plane_walls_a_sliver_apart_refuse_typed() {
         tol(),
     );
     let sides = sides.expect_err("a turn of three widths is not decided");
-    assert!(
-        matches!(
-            sides,
-            LoftError::SliverSeam {
-                loop_index: 0,
-                segment: 1,
-                sub_arc: 0,
-                slab: 0,
-                ..
-            }
-        ),
-        "side by side: {sides:?}"
-    );
+    names(&sides, [(0, 0), (1, 0)]);
     let said = sides.to_string();
     assert!(
-        said.contains("wall that starts at") && said.contains("the wall that ends there"),
-        "both walls are named: {said}"
+        said.contains("of loop 0, does not join the flat faces beside it"),
+        "the wall is named: {said}"
     );
 }
 
@@ -895,7 +886,7 @@ fn slabs_stacked_by_hand_drift_out_of_one_plane_too() {
 
 /// **A cap and a wall a sliver out of its plane**: a tenth of the tolerance
 /// is the cap's face still, with a hole through the loft and without, and a
-/// whole one, two at the cap's far side, refuses naming the rim.
+/// whole one, two at the cap's far side, refuses naming the cap or the wall.
 #[test]
 fn a_wall_nearly_flush_with_a_cap_glues_or_refuses() {
     let t = tol();
@@ -924,7 +915,11 @@ fn a_wall_nearly_flush_with_a_cap_glues_or_refuses() {
                 let refused =
                     lofted.expect_err("two tolerances are neither one plane nor a corner");
                 assert!(
-                    matches!(refused, LoftError::SliverRim { section: 0, .. }),
+                    matches!(
+                        refused,
+                        LoftError::MergeUndecided { site: Some(_), .. }
+                            | LoftError::SliverRim { section: 0, .. }
+                    ),
                     "{what}: {refused:?}"
                 );
             }
