@@ -589,9 +589,8 @@ fn past_the_zero<T: Decide>(off: T, band: Band) -> Result<Sign, Indeterminate> {
 /// searched root is never stored. The end has the meeting wherever the span
 /// meets the boundary, so each place on the stretch is a meeting of its own,
 /// where a crossing strictly inside the span is one meeting with at most one
-/// ([`on_the_trim`]). Past the root, one with a member that the end is on too is
-/// the end's, unless the span leaves that member between
-/// ([`Beside::is_the_ends`]).
+/// ([`on_the_trim`]). One with a member that the end is on too is the end's,
+/// unless the span leaves that member between ([`Beside::is_the_ends`]).
 ///
 /// The places are gathered as a crossing's are ([`Beside`]). A member that the
 /// pass leaves open is read by whether the span misses it
@@ -667,9 +666,7 @@ fn on_the_stretch<T: geom_brep::ScalarLanes + StoresCrossing + Bounds>(
         };
         let closest = searched.in_gap;
         found.add(searched, band);
-        found
-            .places
-            .retain(|place| !past_root(place.t) || !beside.is_the_ends(place));
+        found.places.retain(|place| !beside.is_the_ends(place));
         let nearest = found.places.iter().position(|a| {
             let nearer = |b: &OnMember<T, Option<super::reduce::Placed>>| {
                 before(from_end(a.t), from_end(b.t))

@@ -36192,7 +36192,7 @@ mod edges_meet_rows {
         let zero = band().zero();
         for off in [20.0, -20.0, 200.0, -200.0] {
             let read = runs_on_a_wall([-5.0 * zero, 0.4], [-0.5 * zero, off * zero]);
-            assert_eq!(read.0, None, "{off}: refused, by the side");
+            assert_eq!(read.0, Some(0), "{off}");
         }
         let stays = runs_on_a_wall([-5.0 * zero, 31.0], [-0.2 * zero, 15.3 * zero]);
         assert!(stays.0.is_some_and(|held| held > 0), "{stays:?}");

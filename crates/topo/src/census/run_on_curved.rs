@@ -40,8 +40,10 @@ use crate::validate::{CensusUnsupportedCause, decide};
 ///
 /// Where a side of the face is unread, the ends of the stretch that it is unread
 /// over ([`geom_brep::curve_face::Located::undecided_over`]) stand for the cut
-/// that it may make between them. One of them is no cut itself: where the edge
-/// leaves the surface past it, over the face, it holds no stretch by it.
+/// that it may make between them. One of them is no cut itself: where it is inside
+/// the face and the edge leaves the surface past it, the edge came in over the side
+/// and leaves again, and that is no stretch from cut to cut. The record goes, and
+/// a touch that is there after all is one that the finish finds with no record.
 ///
 /// It is one question on the record. An answer beside readings that the band holds
 /// at every member of a box leaves none of them: every member answers so, and a
@@ -50,9 +52,8 @@ use crate::validate::{CensusUnsupportedCause, decide};
 ///
 /// # Errors
 ///
-/// What refused, where no stretch is held: an end of a stretch in band, a
-/// stretch that is on the surface and not placed, and one that only an unread
-/// side of the face bounds.
+/// What refused, where no stretch is held: an end of a stretch in band, and a
+/// stretch that is on the surface and not placed.
 pub(super) fn run_in_curved_face<T: crate::props::AtRestPolicy>(
     body: &Body<T>,
     e: &EdgeGeo<T>,
@@ -152,17 +153,12 @@ fn stretches<T: crate::props::AtRestPolicy>(
                 ];
                 let over_the_face = |s: T| {
                     let at = placed(body, face, carrier.eval(s), band, &mut errors.again());
-                    !matches!(at, Some(Some(FaceContainment::Out)))
+                    matches!(at, Some(Some(FaceContainment::In)))
                 };
                 if ends
                     .into_iter()
                     .any(|(s, leaves)| leaves && over_the_face(s))
                 {
-                    unread.unread(
-                        EntityId::Face(face),
-                        not_certifiable("where a curved face's side cuts an edge that leaves it"),
-                    );
-                    open.get_or_insert(unread);
                     continue;
                 }
             }
