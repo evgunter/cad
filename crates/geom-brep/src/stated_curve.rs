@@ -28,9 +28,6 @@
 //!
 //! - a copy, a restatement, a split, a change of surface keys, a graft and
 //!   a chart's mirror clone the carrier: kept;
-//! - an edge restated on the carrier that its readers read
-//!   ([`crate::EdgeCurve::carrier_as_read`]): kept, but on a periodic cubic,
-//!   whose readers read a view of one span, which is stated by itself;
 //! - a map of a whole body (an isometry, a copy-out at the base scalar)
 //!   states a new curve, one for each statement of its source
 //!   ([`Restated::image`]): two pieces of one curve map to two pieces of its

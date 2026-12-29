@@ -135,6 +135,8 @@ mod a_keel_on_the_floor_names_its_two_edges;
 mod a_node_failure_carries_its_site;
 #[path = "a_node_starts_once_what_it_reads_has_settled.rs"]
 mod a_node_starts_once_what_it_reads_has_settled;
+#[path = "a_notch_that_touches_a_top_names_in_every_order.rs"]
+mod a_notch_that_touches_a_top_names_in_every_order;
 #[path = "a_part_is_built_at_its_own_values_whatever_the_box.rs"]
 mod a_part_is_built_at_its_own_values_whatever_the_box;
 #[path = "a_parted_merge_names_each_half.rs"]
@@ -1068,6 +1070,8 @@ mod a_refusals_record_is_its_own_sizes;
 mod a_revolve_turns_about_a_line_of_its_profile;
 #[path = "a_ring_through_a_wall_unites_and_names.rs"]
 mod a_ring_through_a_wall_unites_and_names;
+#[path = "a_shell_names_the_parts_of_a_recut_seam.rs"]
+mod a_shell_names_the_parts_of_a_recut_seam;
 #[path = "a_sketch_whose_walls_draw_level_certifies_over_a_box.rs"]
 mod a_sketch_whose_walls_draw_level_certifies_over_a_box;
 #[path = "a_sketch_with_an_arc_certifies_whatever_digits_it_ends_on.rs"]
@@ -1303,6 +1307,8 @@ mod a_corpus_variable_moved_alone_certifies_interval;
 mod a_pattern_of_a_whole_matches_the_pieces_it_is_cut_into;
 #[path = "a_turned_lofts_sensitivity.rs"]
 mod a_turned_lofts_sensitivity;
+#[path = "a_webbed_bore_splits_on_a_slant.rs"]
+mod a_webbed_bore_splits_on_a_slant;
 #[path = "a_wrapped_lofts_names_stay_where_they_were.rs"]
 mod a_wrapped_lofts_names_stay_where_they_were;
 #[path = "an_edges_turn_is_its_angle_of_material.rs"]
@@ -1315,6 +1321,8 @@ mod review_10701_b_time;
 mod two_bodies_on_one_plane_that_never_touch_are_never_glued;
 #[path = "two_bodies_on_tangent_carriers_that_never_touch_are_never_glued.rs"]
 mod two_bodies_on_tangent_carriers_that_never_touch_are_never_glued;
+#[path = "two_faces_share_area_once_one_is_moved.rs"]
+mod two_faces_share_area_once_one_is_moved;
 #[path = "two_solids_are_read_for_an_overlap_over_a_box_interval.rs"]
 mod two_solids_are_read_for_an_overlap_over_a_box_interval;
 #[path = "two_walls_of_one_tool_that_meet_are_named_as_a_seam.rs"]

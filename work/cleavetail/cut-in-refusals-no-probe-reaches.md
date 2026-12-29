@@ -1,7 +1,7 @@
 ---
 id: cut-in-refusals-no-probe-reaches
 kind: issue
-title: "Three of the cut-in's refusals have no row: a pole inside the circle, ends on two loops, a circle across an earlier cut of its face"
+title: "Two of the cut-in's refusals have no probe: a pole inside the circle, and a circle across an earlier cut of its face"
 status: open
 opened: 2026-10-06
 priority: P3
@@ -48,6 +48,12 @@ The cut-in's population has widened: closed balls now take it too, with every es
 
 `boolean/ops.rs` now refuses in two of the four places: the section
 circle that holds a pole, and the ends on two loops. No row pins either.
+
+## 2026-12-26: the ends on two loops are reached
+
+A ball with a slot above a flat and one below it reaches that refusal
+(`work/borders/a-flat-between-two-slots-of-a-ball-refuses.md`, with its probe). The
+section circle that holds a pole is left.
 
 ## Merged from a-sphere-cut-in-circle-across-a-cut-of-its-face-refuses-in-the-voice-of-a-kernel-bug
 
