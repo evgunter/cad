@@ -732,7 +732,10 @@ promises. Here is how each is checked.
     Today's means: over the shorter face's run `R`, the greatest of
     `sin θ·s + ½κ·s²` for `0 ≤ s ≤ R` is past the band, with `κ`
     positive where the sheets bend apart, and nowhere there does one
-    sheet pass the other by more than ε.
+    sheet pass the other by more than ε; or, where the sheets open from
+    the edge, each face gets past the band from the other's surface
+    somewhere. That is a sliver's tip, which is thin across its edge and
+    thick farther in.
 - **Whether the edge is a crease or a tangency is asked only by a reader
   that needs it**, such as a fillet. It is a crease where no move within
   the band could take the edge off either face, or turn their surfaces

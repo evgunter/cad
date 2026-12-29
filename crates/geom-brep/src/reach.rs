@@ -63,6 +63,15 @@ pub trait ReadAbove<T: Real> {
 pub trait ReadRun<T: Real> {
     /// The run, off the faces' boundaries.
     fn run(&self) -> Lever<T>;
+
+    /// **How far each face gets from the other's surface, the lesser of the
+    /// two**, from below: on the side where the material is between them, and
+    /// on the side where the void is. Negative or zero where one of them gets
+    /// nowhere on that side. `None` where a face's surface has no distance
+    /// read off it.
+    fn stand(&self) -> Option<[T; 2]> {
+        None
+    }
 }
 
 /// **A reach** (module docs): the bound from below its points read, the
@@ -171,6 +180,11 @@ impl<'r, T: Real> ReachBounds<'r, T> {
         Some(self.run?.run().min(self.points))
     }
 
+    /// How far the two faces get from each other ([`ReadRun::stand`]).
+    pub(crate) fn stand(self) -> Option<[T; 2]> {
+        self.run?.stand()
+    }
+
     /// The reach folded with an arm the reading also levers at (a
     /// face's curvature arm): each bound the lesser of it and the arm,
     /// the arm a bound from above whether or not a cover is read.
@@ -255,6 +269,10 @@ impl<T: Real> ReadRun<T::Value> for TangentFree<'_, T> {
             .run
             .map_or(self.reach.points, ReadRun::run)
             .projected()
+    }
+
+    fn stand(&self) -> Option<[T::Value; 2]> {
+        Some(self.reach.run?.stand()?.map(|x| x.projected()))
     }
 }
 

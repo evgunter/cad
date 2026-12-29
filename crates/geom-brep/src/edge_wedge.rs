@@ -1545,23 +1545,27 @@ impl<T: Decide> WedgeWalk<'_, T> {
     ///
     /// Where their normals agree along all of it they run on
     /// ([`Self::run_on_read`]). Otherwise at every point of the edge one
-    /// of three holds, read at the stations and carried across each span
+    /// of four holds, read at the stations and carried across each span
     /// ([`Self::spans`]):
     ///
     /// - **the edge is a crease there**, past the band over the shorter face's
     ///   run ([`crate::parting`]);
     /// - **one face stands over the other, and what is between them is thick**
     ///   ([`FoldRead::thick`]);
-    /// - **the outward normals agree**.
+    /// - **the outward normals agree**;
+    /// - **one face opens over the other, and each gets past the band from the
+    ///   other's surface somewhere** ([`crate::ReadRun::stand`]). Across the
+    ///   edge the faces of a sliver meet again beside its tip, at the edge's
+    ///   own far flank, though they part beyond it.
     ///
     /// Between two analytic faces the normals are read over a span whole
     /// ([`crate::contact::normals_over`]); beside a spline face they are
     /// carried from an end by how far the two turn ([`Self::span_turn`]). A
     /// span that is not carried is halved, as [`Self::covers`]' is.
     ///
-    /// The first two are asked over the run that both faces have, so a reach
-    /// that holds none ([`crate::ReachBounds::with_run`]) answers by the
-    /// normals alone.
+    /// All but the normals are asked of what both faces hold, so a reach that
+    /// holds no run ([`crate::ReachBounds::with_run`]) answers by the normals
+    /// alone.
     ///
     /// It is one question ([`parts_in_turn`]).
     #[must_use]
@@ -1796,6 +1800,33 @@ impl<T: Decide> WedgeWalk<'_, T> {
             .collect())
     }
 
+    /// The arm that a crease's sine is levered at over a whole piece, of two
+    /// analytic faces: over the run, at the most that the two bend anywhere on
+    /// it. `None` beside a spline face, whose stations' arms are the piece's,
+    /// as in [`Self::covers`].
+    fn crease_arm_over(
+        &self,
+        (ta, tb): (T, T),
+        (reach, band): (crate::ReachBounds<'_, T>, Band),
+    ) -> Result<Option<geom_core::Lever<Held<T>>>, AttemptEnd> {
+        let faces = [self.plus.surface, self.minus.surface];
+        if faces.iter().any(|face| face.spline_chart().is_some()) {
+            return Ok(None);
+        }
+        let run = reach.run().ok_or(AttemptEnd::Unsettled)?;
+        let mut shorter = crate::parting::Shorter::flat(run, band);
+        for face in faces {
+            if matches!(face, geom::Surface::Plane { .. }) {
+                continue;
+            }
+            let span = (ta.min(tb), ta.max(tb));
+            let bend = crate::curvature_arm::sharpest_bend_along(face, self.carrier, span)
+                .ok_or(AttemptEnd::Unsettled)?;
+            shorter = shorter.bent(Held::read(bend));
+        }
+        Ok(Some(shorter.lever()))
+    }
+
     /// [`Self::parts`] over one span `ends`, its ends read `reads` (an edge's
     /// own end unread): carried whole from an end, or halved, at most
     /// `SPAN_HALVINGS − depth` times more.
@@ -1846,9 +1877,17 @@ impl<T: Decide> WedgeWalk<'_, T> {
                         .argued_drift(band)
                         .map_err(|_| AttemptEnd::Unsettled)?
                 }
-                Part::Crease(_) | Part::Flat => T::zero(),
+                Part::Crease(_) | Part::Flat | Part::Stands(_) => T::zero(),
             };
-            Ok(Drift { normals, bend })
+            let crease = match part {
+                Part::Crease(_) => self.crease_arm_over((ta, tb), (reach, band))?,
+                Part::Thick(_) | Part::Flat | Part::Stands(_) => None,
+            };
+            Ok(Drift {
+                normals,
+                bend,
+                crease,
+            })
         };
         // The forms take no cut, so between two analytic faces one is asked.
         let cuts = if crate::contact::conic_reaches(faces.map(|f| f.surface), self.carrier) {
@@ -1895,23 +1934,28 @@ enum Part {
     Crease(Convexity),
     /// One face stands over the other, on this side, and is apart from it.
     Thick(Convexity),
+    /// The same, off how far each face gets from the other's surface
+    /// anywhere, and not across the edge.
+    Stands(Convexity),
     /// The outward normals agree.
     Flat,
 }
 
 impl Part {
     /// In the order asked: a piece that tells its turn is asked for it first.
-    const ALL: [Self; 5] = [
+    const ALL: [Self; 7] = [
         Self::Crease(Convexity::Convex),
         Self::Crease(Convexity::Concave),
         Self::Thick(Convexity::Convex),
         Self::Thick(Convexity::Concave),
         Self::Flat,
+        Self::Stands(Convexity::Convex),
+        Self::Stands(Convexity::Concave),
     ];
 
     const fn parts(self) -> Parts {
         match self {
-            Self::Crease(side) | Self::Thick(side) => Parts::Over(Some(side)),
+            Self::Crease(side) | Self::Thick(side) | Self::Stands(side) => Parts::Over(Some(side)),
             Self::Flat => Parts::Over(None),
         }
     }
@@ -1997,6 +2041,9 @@ struct Drift<T: Real> {
     normals: Normals<T>,
     /// How far the relative curvature drifts, read where a thickness is asked.
     bend: T,
+    /// The arm of a crease's sine over all of the span
+    /// ([`WedgeWalk::crease_arm_over`]); `None` where a station's own stands.
+    crease: Option<geom_core::Lever<Held<T>>>,
 }
 
 impl<T: Real> Drift<T> {
@@ -2008,6 +2055,7 @@ impl<T: Real> Drift<T> {
                 along: T::zero(),
             },
             bend: T::zero(),
+            crease: None,
         }
     }
 }
@@ -2174,7 +2222,7 @@ impl<T: Decide> FoldRead<T> {
         let (agree, oppose) = self.agreement(drift);
         match part {
             Part::Crease(side) => {
-                let arm = self.crease.ok_or(AttemptEnd::Unsettled)?;
+                let arm = drift.crease.or(self.crease).ok_or(AttemptEnd::Unsettled)?;
                 Ok(past(WedgeRead::Parting, self.opening(side, drift), arm)?)
             }
             Part::Thick(side) => {
@@ -2183,6 +2231,22 @@ impl<T: Decide> FoldRead<T> {
                 Ok(self.thick(side, drift, (run, band))?)
             }
             Part::Flat => agreed(agree, reach.below(), band),
+            Part::Stands(side) => {
+                let arm = reach.below().held_read();
+                past(WedgeRead::Folded, oppose, arm)?;
+                past(WedgeRead::Wedge, self.opening(side, drift), arm)?;
+                let [between, apart] = reach.stand().ok_or(AttemptEnd::Unsettled)?;
+                let stand = match side {
+                    Convexity::Convex => between,
+                    Convexity::Concave => apart,
+                };
+                let least = Margin::held(Held::bound_read(stand)).lower_bound();
+                Ok(crate::dihedral::decide_positive(
+                    WedgeRead::Thickness,
+                    least,
+                    band,
+                )?)
+            }
         }
     }
 }
@@ -3222,6 +3286,74 @@ mod tests {
         }
     }
 
+    /// **A sliver's tip is read by what is past it**: a post cut by a plane
+    /// that leans `ψ` to its wall and touches it at the foot. `ψ` along from
+    /// the tip the sheets meet again across the edge, `2ψ²` apart at most, and
+    /// every station is far enough off to read a crease. So the whole edge is
+    /// undecided, and it parts only where each face gets past the band from the
+    /// other on the side that the material is. At `ψ = 1e-10` the stations read
+    /// a crease too, and neither face gets that far.
+    ///
+    /// Red if a crease's arm is read at a station and not over the piece, or if
+    /// the side is not asked.
+    #[test]
+    fn a_slivers_tip_parts_by_what_is_past_it() {
+        use crate::FaceSense;
+        struct Stand([f64; 2]);
+        impl crate::ReadRun<f64> for Stand {
+            fn run(&self) -> geom_core::Lever<f64> {
+                fixture_lever(1.0)
+            }
+            fn stand(&self) -> Option<[f64; 2]> {
+                Some(self.0)
+            }
+        }
+        let size = geom_core::Size::fixture;
+        let wall = tube_up();
+        for (lean, span) in [(1e-5, (-4e-3, 4e-3)), (1e-10, (-1e-4, 1.5e-4))] {
+            let lean: f64 = lean;
+            let tip = Point3::new(1.0, 0.0, 0.0);
+            let n = Vec3::new(lean.cos(), 0.0, lean.sin());
+            let up = Vec3::new(-lean.sin(), 0.0, lean.cos());
+            let semi = (size(1.0 / lean.sin()), size(1.0));
+            let edge = geom::Curve3::ellipse_anchored(tip, n, -up, semi).unwrap();
+            let cut = Surface::Plane {
+                frame: geom::Frame::new(tip, n, up),
+            };
+            let read = |stand: [f64; 2]| {
+                let runs = Stand(stand);
+                let reach = crate::ReachBounds::exact(fixture_lever(1.0)).with_run(&runs);
+                let walk = WedgeWalk::along_edge(
+                    face(&wall, FaceSense::ALONG),
+                    face(&cut, FaceSense::AGAINST),
+                    &edge,
+                    span.0,
+                    span.1,
+                );
+                (
+                    walk.parts(reach, band()),
+                    edge_wedge_over(&walk, reach, band()),
+                )
+            };
+            let (parts, verdict) = read([lean, 0.0]);
+            assert!(
+                matches!(verdict, WedgeVerdict::InBand(_)),
+                "{lean}: {verdict:?}"
+            );
+            let thick = (lean > 1e-9).then_some(super::Parts::Over(Some(Convexity::Convex)));
+            assert_eq!(parts, thick, "{lean}");
+            assert_eq!(read([0.0, lean]).0, None, "{lean}: the other side");
+        }
+    }
+
+    /// The unit cylinder about the z axis.
+    fn tube_up() -> Surface<f64> {
+        Surface::Cylinder {
+            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
+        }
+    }
+
     /// **An edge whose outward normals agree at one end and oppose at the other
     /// parts by its crease**, told the same way all along it: the rim that a
     /// plane leaned at 45 degrees cuts a post to, whose normals pass square to
@@ -3238,10 +3370,7 @@ mod tests {
         let cut = Surface::Plane {
             frame: geom::Frame::new(origin, up, along),
         };
-        let post = Surface::Cylinder {
-            frame: geom::Frame::new(origin, Vec3::unit_z(), Vec3::unit_x()),
-            radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
-        };
+        let post = tube_up();
         let runs = Runs(1.0);
         let reach = crate::ReachBounds::exact(fixture_lever(1.0)).with_run(&runs);
         let turn = |post_sense| {

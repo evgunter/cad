@@ -3472,9 +3472,10 @@ pub enum WedgeCheck {
     /// tangency, which no span carries unless a blend's band states it
     /// ([`geom_brep::DescribedContact`]); on any faces, a tangency that the
     /// contact reader does not decide over the whole edge. A kernel gap, a
-    /// bound's slack or a turn between stations. Check 4 reads it
-    /// as no class and no finding (the edge stays unmarked); a door that
-    /// needs the class refuses with it.
+    /// bound's slack or a turn between stations. Beside a spline face check 4
+    /// reads it as no class and no finding (the edge stays unmarked), and
+    /// between two analytic faces as an undecided [`Self::Dihedral`], unless
+    /// the faces part; a door that needs the class refuses with it.
     Span,
     /// The first-order wedge between the faces' tangent planes, metered
     /// at a definitely positive arm: a crease or a smooth join.
@@ -9358,7 +9359,8 @@ fn plus_v_errors<T: geom_brep::ScalarLanes>(
 /// carries across the spans between them
 /// ([`geom_brep::WedgeRung::Span`], [`WedgeCheck::Span`]) is unmarked
 /// and raises nothing: the stations prove no defect, and the edge earns
-/// no class.
+/// no class. It arrives here beside a spline face alone
+/// ([`crate::edge_wedge::edge_at_rest`]).
 pub(crate) fn wedge_reading(
     verdict: geom_brep::WedgeVerdict,
     edge: EdgeKey,

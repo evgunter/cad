@@ -771,6 +771,25 @@ impl<T: Decide> geom_brep::ReadRun<T> for EdgeReach<'_, '_, '_, T> {
         let [a, b] = self.runs();
         a.min(b)
     }
+
+    fn stand(&self) -> Option<[T; 2]> {
+        let body = self.reader.points.body;
+        // How far `face` gets inside the surface of `other`, whose material is
+        // there, and how far outside it.
+        let off = |face: FaceKey, other: FaceKey| {
+            let other = body.proven_face(other);
+            let (surface, sense) = (other.surface().ok()?, other.sense());
+            let stations = self.reader.face_stations(face);
+            let mut points = stations.of.points().iter();
+            points.try_fold([T::zero(); 2], |[inside, outside], &q| {
+                let out = sense.signed(geom_brep::signed_distance(surface, q)?);
+                Some([inside.max(-out), outside.max(out)])
+            })
+        };
+        let [one, other] = self.faces;
+        let ([a, b], [c, d]) = (off(one, other)?, off(other, one)?);
+        Some([a.min(c), b.min(d)])
+    }
 }
 
 impl<T: geom_brep::ScalarLanes> ReadAbove<T> for EdgeReach<'_, '_, '_, T> {

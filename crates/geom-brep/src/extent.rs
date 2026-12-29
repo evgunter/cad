@@ -2493,7 +2493,6 @@ impl<T: SpanLocate> BoundaryStations<T> {
     }
 
     /// The stations, in the order they were placed.
-    #[cfg(any(test, feature = "test-support"))]
     pub fn points(&self) -> &[Point3<T>] {
         self.0.points()
     }

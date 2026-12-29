@@ -384,6 +384,27 @@ pub fn elliptic_stand_off<T: Real>(
     form.select_le_zero(T::zero() - floor, floor)
 }
 
+/// **How far `p` stands from `s`**, positive on the side that the chart's
+/// normal points to; `None` for a surface that no closed form reads it off
+/// here.
+pub fn signed_distance<T: Real>(s: &Surface<T>, p: Point3<T>) -> Option<T> {
+    match s {
+        Surface::Plane { frame, .. } => Some(geom::plane_offset(frame.origin(), frame.axis(), p)),
+        Surface::Sphere { frame, radius } => Some((p - frame.origin()).norm() - radius.get()),
+        Surface::Cylinder { frame, radius } => {
+            let (_, out) = axial_radial(p, frame.origin(), frame.axis());
+            Some(out.norm() - radius.get())
+        }
+        Surface::Cone(_)
+        | Surface::Torus { .. }
+        | Surface::Spindle { .. }
+        | Surface::Spheroid { .. }
+        | Surface::EllipticCylinder { .. }
+        | Surface::Nurbs(_)
+        | Surface::Approx(_) => None,
+    }
+}
+
 /// The linearized implicit residual of `p` against `s`, in meters (the
 /// module-doc table). Zero on the surface; agrees with the signed
 /// distance to first order near it. Total: poison in, poison out; a
