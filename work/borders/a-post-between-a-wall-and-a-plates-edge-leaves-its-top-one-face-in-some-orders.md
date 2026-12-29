@@ -66,9 +66,8 @@ A boolean divides such a planar face now, at the points that its records state
 (`crates/topo/src/boolean/cut_apart.rs`). All six orders give the body of 14 faces and one
 set of names (`crates/sweep/tests/a_face_is_one_region.rs`, and
 `a_union_that_cuts_a_face_apart_at_a_point_decides_alike_in_every_member_order` in
-`crates/editor-core/tests/union_member_orders_decide_alike.rs`). The same step joins a
-hole that touches its face's outline: two orders with the post short of the plate's edge
-refused a valid body before.
+`crates/editor-core/tests/union_member_orders_decide_alike.rs`). With the post short of
+the plate's edge two orders refused a valid body; `boolean/one_cycle.rs` cured that.
 
 The other half of *Done* is `the-gate-admits-a-face-of-two-regions-that-meet-at-a-recorded-point`,
 and the same shape on a curved face `a-curved-face-cut-apart-at-a-point-stays-one-face`.
