@@ -1875,3 +1875,4 @@ Ev said go.
 - 2026-12-29 18:27Z — PR 12187: the fixes are done in its lane (7d6a820debd, local); the ruling on an unshared corner costs no body (400 bodies and 660 poses, three eps). The push is part of a step that the lane's permissions refused, and waits on the user there.
 - 2026-12-29 18:41Z — PR 12256 (`shell/a-slots-air-is-no-wall`, E, one full review) frozen at c0b00c0a0db; its reviewer starts when a place on the machine is free. Next for that lane: `a-pockets-floor-level-with-a-flanges-foot-refuses-a-shell` (P1).
 - 2026-12-29 18:56Z — PR 12174's delta reviewed at a8d9a0b579e (45ab2a91dcb): M1, m1 and m2 mended, nothing blocks. It conflicts with main since PR 12068, so its lane merges main and lets the small follow-ups ride; I read those and land it.
+- 2026-12-29 20:34Z — PR 12174 merged (18d57056b46): corners of a smooth or nearly smooth joint. On the way, PR 12286 mended main's rustdoc.
