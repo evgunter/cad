@@ -3522,3 +3522,5 @@ Since main asks an edge's rest at `f64` (PR 10220), bodies that finish on the ga
 2026-12-29 08:08Z **PR 12121: both reviews in, both approve with fixes, no major, coded blind; the joint list goes out.** No body past ε is certified in either's draws. To mend: a vertex between ε and 2 ε off the separator is left out though its ends may be 1.4 to 1.8 ε past each other; an end that can't be read changes nothing; the cost to pairs within ε isn't stated.
 
 2026-12-29 08:09Z **PR 12156 (a face's edges read once a question; main, M, one review) is read by me and in review.** 5.0 to 3.8 s on the ball and donut, 45.3 to 35.3 s on the ball drilled twelve times, same splits.
+
+2026-12-29 08:13Z **PR 12089 (a boxed cap signed by two held numbers) is on main: fccbb4541d2.** Every hosted job of the gate green. Its slow rows run at the lane; a body embedded that a row wants refused means a revert.
