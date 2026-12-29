@@ -2,8 +2,10 @@
 id: a-slanted-cut-refuses-a-small-move-as-off-its-region
 kind: issue
 title: A rod's slanted cut refuses to move by a hair, its moved edge read as outside its region, where a larger move goes through
-status: open
+status: closed
 opened: 2026-12-29
+closed: 2026-12-29
+pr: 12328
 priority: P0
 cost: E
 ---

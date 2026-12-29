@@ -137,7 +137,7 @@ pub fn cut_past(
         Point3::origin(),
         across.normalize(),
         // atan2: turn — the angle between two directions, atan2(cross, dot)
-        across.norm().atan2(Vec3::unit_y().dot(n)),
+        Real::atan2(across.norm(), Vec3::unit_y().dot(n)),
     );
     let past = [lean, Affine3::translation(n * h)]
         .iter()

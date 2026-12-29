@@ -5,6 +5,7 @@ title: A flat across two crossed rods refuses to move, as if its corners passed,
 status: closed
 opened: 2026-12-29
 closed: 2026-12-29
+pr: 12328
 priority: P1
 cost: M
 ---
