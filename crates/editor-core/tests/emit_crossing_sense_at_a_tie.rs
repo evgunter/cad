@@ -423,20 +423,50 @@ fn zz_probe_table() {
                 for bearing in [255.0, 285.0] {
                     let mut line = String::new();
                     for verb in [Verb::Subtract, Verb::Intersect, Verb::Union] {
-                        let pose = Pose { height, bearing, split, swapped: false, verb };
+                        let pose = Pose {
+                            height,
+                            bearing,
+                            split,
+                            swapped: false,
+                            verb,
+                        };
                         let (doc, both, out) = probe_doc(pose, lean * zero);
                         let ev = run(&doc);
                         if line.is_empty() {
                             line = match ev.value(both) {
-                                Some(v) => format!("rec ff={} ee={} vf={} ef={} |", v.contacts().face_face().count(), v.contacts().edge_edge().count(), v.contacts().vertex_face().count(), v.contacts().edge_face().count()),
-                                None => format!("asm {:?} |", failure(&ev, both)).chars().take(200).collect(),
+                                Some(v) => format!(
+                                    "rec ff={} ee={} vf={} ef={} |",
+                                    v.contacts().face_face().count(),
+                                    v.contacts().edge_edge().count(),
+                                    v.contacts().vertex_face().count(),
+                                    v.contacts().edge_face().count()
+                                ),
+                                None => format!("asm {:?} |", failure(&ev, both))
+                                    .chars()
+                                    .take(200)
+                                    .collect(),
                             };
                         }
-                        let f = match failure(&ev, out) { None => zz_desc(&ev, out), Some(e) => {
-                            let s = format!("{e:?}");
-                            let pick: Vec<&str> = ["ResultInvalid","CoincidentWedgesOverlap","LineWedges","Overlap","Coincidence(","Sectors","CornerBound","ResultNotAtRest"].into_iter().filter(|k| s.contains(k)).collect();
-                            format!("{pick:?} {}", s.chars().take(90).collect::<String>())
-                        }};
+                        let f = match failure(&ev, out) {
+                            None => zz_desc(&ev, out),
+                            Some(e) => {
+                                let s = format!("{e:?}");
+                                let pick: Vec<&str> = [
+                                    "ResultInvalid",
+                                    "CoincidentWedgesOverlap",
+                                    "LineWedges",
+                                    "Overlap",
+                                    "Coincidence(",
+                                    "Sectors",
+                                    "CornerBound",
+                                    "ResultNotAtRest",
+                                ]
+                                .into_iter()
+                                .filter(|k| s.contains(k))
+                                .collect();
+                                format!("{pick:?} {}", s.chars().take(90).collect::<String>())
+                            }
+                        };
                         line += &format!(" {verb:?}: {f} ;");
                     }
                     println!("PROBE lean={lean} h={height} split={split} b={bearing} | {line}");
@@ -447,19 +477,38 @@ fn zz_probe_table() {
 }
 
 fn zz_desc(ev: &editor_core::Evaluation<f64>, node: RecipeNodeId) -> String {
-    if std::env::var_os("ZZESC").is_some() { return "ok".into(); }
-    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| format!("OK v={:.7} f={}", zz_vol(ev,node), crate::corpus::finished_of(ev,node).faces().count()))).unwrap_or_else(|_| "OK(nobody)".into())
+    if std::env::var_os("ZZESC").is_some() {
+        return "ok".into();
+    }
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        format!(
+            "OK v={:.7} f={}",
+            zz_vol(ev, node),
+            crate::corpus::finished_of(ev, node).faces().count()
+        )
+    }))
+    .unwrap_or_else(|_| "OK(nobody)".into())
 }
 #[test]
 #[allow(clippy::print_stdout)]
 fn zz_probe_esc() {
     for h in [2.0, 6.0] {
         for (split, verb) in [(false, Verb::Union), (true, Verb::Subtract)] {
-            let pose = Pose { height: h, bearing: 255.0, split, swapped: false, verb };
+            let pose = Pose {
+                height: h,
+                bearing: 255.0,
+                split,
+                swapped: false,
+                verb,
+            };
             let (doc, both, out) = probe_doc(pose, 0.9 * Tol::witness().eps());
             println!("ESC h={h} split={split}");
             let ev = run(&doc);
-            if let Some(v) = ev.value(both) { for e in v.escalations.iter() { println!("ESC   asm {e:?}"); } }
+            if let Some(v) = ev.value(both) {
+                for e in v.escalations.iter() {
+                    println!("ESC   asm {e:?}");
+                }
+            }
             println!("ESC   out {:?}", failure(&ev, out));
         }
     }
@@ -468,7 +517,8 @@ fn zz_vol(ev: &editor_core::Evaluation<f64>, node: RecipeNodeId) -> f64 {
     let body = crate::corpus::finished_of(ev, node);
     std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         topo::test_support::pinned_volume("r", &body, Tol::witness()).volume
-    })).unwrap_or(f64::NAN)
+    }))
+    .unwrap_or(f64::NAN)
 }
 fn zz_say(name: &str, ev: &editor_core::Evaluation<f64>, out: RecipeNodeId) {
     let s = match failure(ev, out) {
@@ -485,7 +535,13 @@ fn zz_probe_ridge() {
         for (w, l) in [(1.0, 100.0), (1.0, 1.0), (0.01, 100.0), (100.0, 1.0)] {
             let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                 let doc = ProfileDoc::empty_derived("ridge", Tol::witness());
-                let c = vec![(0.0, 0.0), (2.0 * w, 0.0), (2.0 * w, 1.0), (w, 1.0 + d * e), (0.0, 1.0)];
+                let c = vec![
+                    (0.0, 0.0),
+                    (2.0 * w, 0.0),
+                    (2.0 * w, 1.0),
+                    (w, 1.0 + d * e),
+                    (0.0, 1.0),
+                ];
                 let (doc, a) = prism(doc, c, l);
                 let ev = run(&doc);
                 zz_say(&format!("extrude d={d} w={w} l={l}"), &ev, a);
@@ -494,7 +550,11 @@ fn zz_probe_ridge() {
             for (what, dir) in [("roof", [0.0, 1.0]), ("taper", [0.01, 1.0])] {
                 let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                     let doc = ProfileDoc::empty_derived("roof", Tol::witness());
-                    let (doc, a) = prism(doc, vec![(0.0, 0.0), (2.0 * w, 0.0), (2.0 * w, l), (0.0, l)], 1.0);
+                    let (doc, a) = prism(
+                        doc,
+                        vec![(0.0, 0.0), (2.0 * w, 0.0), (2.0 * w, l), (0.0, l)],
+                        1.0,
+                    );
                     let mut body = Operand::from(a);
                     let mut doc = doc;
                     let mut last = a;
@@ -502,37 +562,70 @@ fn zz_probe_ridge() {
                     let n = f64::hypot(dir[1], dir[0]);
                     let (dx, dy) = (dir[1] / n, -dir[0] / n);
                     for s in [1.0, -1.0] {
-                        let plane = plane_on(&doc, body.clone(), [w, 0.5 * l, 1.0], [s * t * dx, s * t * dy, 1.0]);
-                        let (d2, split) = insert(doc, Node::Split { target: BodyRead::plain(body), tool: plane });
+                        let plane = plane_on(
+                            &doc,
+                            body.clone(),
+                            [w, 0.5 * l, 1.0],
+                            [s * t * dx, s * t * dy, 1.0],
+                        );
+                        let (d2, split) = insert(
+                            doc,
+                            Node::Split {
+                                target: BodyRead::plain(body),
+                                tool: plane,
+                            },
+                        );
                         doc = d2;
-                        body = Operand::Output { node: split, port: 1 };
+                        body = Operand::Output {
+                            node: split,
+                            port: 1,
+                        };
                         last = split;
                     }
                     let ev = run(&doc);
-                    let s = match failure(&ev, last) { None => format!("OK {:?}", crate::blocks::zz_ports(&ev, last)), Some(x) => format!("{x:?}").chars().take(230).collect::<String>() };
+                    let s = match failure(&ev, last) {
+                        None => format!("OK {:?}", crate::blocks::zz_ports(&ev, last)),
+                        Some(x) => format!("{x:?}").chars().take(230).collect::<String>(),
+                    };
                     println!("RIDGE {what} d={d} w={w} l={l} | {s}");
                 }));
-                if r.is_err() { println!("RIDGE {what} d={d} w={w} l={l} | FIXTURE"); }
+                if r.is_err() {
+                    println!("RIDGE {what} d={d} w={w} l={l} | FIXTURE");
+                }
             }
         }
         // two long blocks side by side, the second's top falling away by d eps
         for l in [1.0, 100.0] {
-          let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            let doc = ProfileDoc::empty_derived("beside", Tol::witness());
-            let (doc, a) = prism(doc, vec![(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)], l);
-            let (doc, b) = prism(doc, vec![(1.0, 0.0), (2.0, 0.0), (2.0, 1.0 - d * e), (1.0, 1.0)], l);
-            let read = fixture::body_read(&doc, a.into());
-            let (doc, a) = insert(doc, fixture::stood(BodyRead::plain(read)));
-            let (doc, b) = fixture::slid(doc, a, b, [0.0; 3]);
-            let (doc, u) = insert(doc, Verb::Union.of(BodyRead::plain(Operand::from(a)), b.into()));
-            let ev = run(&doc);
-            zz_say(&format!("beside d={d} l={l}"), &ev, u);
-            let (doc, t) = prism(doc, vec![(0.7, -1.0), (1.3, -1.0), (1.3, 0.5), (0.7, 0.5)], l);
-            let (doc, t) = fixture::slid(doc, a, t, [0.0; 3]);
-            let (doc, c) = insert(doc, Verb::Subtract.of(BodyRead::plain(Operand::from(u)), t.into()));
-            let ev = run(&doc);
-            zz_say(&format!("beside-then-cut d={d} l={l}"), &ev, c);
-          }));
+            let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                let doc = ProfileDoc::empty_derived("beside", Tol::witness());
+                let (doc, a) = prism(doc, vec![(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)], l);
+                let (doc, b) = prism(
+                    doc,
+                    vec![(1.0, 0.0), (2.0, 0.0), (2.0, 1.0 - d * e), (1.0, 1.0)],
+                    l,
+                );
+                let read = fixture::body_read(&doc, a.into());
+                let (doc, a) = insert(doc, fixture::stood(BodyRead::plain(read)));
+                let (doc, b) = fixture::slid(doc, a, b, [0.0; 3]);
+                let (doc, u) = insert(
+                    doc,
+                    Verb::Union.of(BodyRead::plain(Operand::from(a)), b.into()),
+                );
+                let ev = run(&doc);
+                zz_say(&format!("beside d={d} l={l}"), &ev, u);
+                let (doc, t) = prism(
+                    doc,
+                    vec![(0.7, -1.0), (1.3, -1.0), (1.3, 0.5), (0.7, 0.5)],
+                    l,
+                );
+                let (doc, t) = fixture::slid(doc, a, t, [0.0; 3]);
+                let (doc, c) = insert(
+                    doc,
+                    Verb::Subtract.of(BodyRead::plain(Operand::from(u)), t.into()),
+                );
+                let ev = run(&doc);
+                zz_say(&format!("beside-then-cut d={d} l={l}"), &ev, c);
+            }));
         }
     }
 }

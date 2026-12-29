@@ -111,11 +111,21 @@ pub(crate) fn census_of(
 }
 
 pub(crate) fn zz_ports(ev: &Evaluation<f64>, id: RecipeNodeId) -> String {
-    let Some(v) = ev.value(id) else { return "none".into() };
-    let ValuePayload::Split { below, .. } = &v.payload else { return "no split".into() };
-    let editor_core::SplitSide::Body(b) = below else { return "below empty".into() };
+    let Some(v) = ev.value(id) else {
+        return "none".into();
+    };
+    let ValuePayload::Split { below, .. } = &v.payload else {
+        return "no split".into();
+    };
+    let editor_core::SplitSide::Body(b) = below else {
+        return "below empty".into();
+    };
     match b.holding().finished(Tol::witness()) {
         Err(e) => format!("UNFINISHED {e:?}").chars().take(200).collect(),
-        Ok(f) => format!("f={} v={:.9}", f.faces().count(), topo::test_support::pinned_volume("r", &f, Tol::witness()).volume),
+        Ok(f) => format!(
+            "f={} v={:.9}",
+            f.faces().count(),
+            topo::test_support::pinned_volume("r", &f, Tol::witness()).volume
+        ),
     }
 }

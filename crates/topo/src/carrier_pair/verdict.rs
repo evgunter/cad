@@ -491,7 +491,19 @@ pub(super) fn read<T: ScalarLanes>(
     let door =
         geom_brep::carrier_eq::pair_door_reading_over(&ca, &cb, &extent.consumed(), faces, band);
     if std::env::var_os("ZZ").is_some() {
-        eprintln!("DOOR {fa:?} {fb:?} ball R={:?} -> {door:?} ; faces sup={:?}", extent.reach, match (&ca,&cb) { (geom_brep::CarrierDesc::Plane(p), geom_brep::CarrierDesc::Plane(q)) => faces().sup(&geom_brep::plane_gap::PlaneGap::of(p, q, CarrierRelation::Distinct)), _ => None });
+        eprintln!(
+            "DOOR {fa:?} {fb:?} ball R={:?} -> {door:?} ; faces sup={:?}",
+            extent.reach,
+            match (&ca, &cb) {
+                (geom_brep::CarrierDesc::Plane(p), geom_brep::CarrierDesc::Plane(q)) => faces()
+                    .sup(&geom_brep::plane_gap::PlaneGap::of(
+                        p,
+                        q,
+                        CarrierRelation::Distinct
+                    )),
+                _ => None,
+            }
+        );
     }
     let ladder = match door {
         Ok(PairDoorReading::RingApart {
