@@ -276,7 +276,7 @@ fn beside_a_moved_plane_on<T: geom_core::Decide + crate::props::AtRestPolicy>(
     } else {
         key
     };
-    let geom::Surface::Plane { frame, .. } = body.face_surface(wall).unwrap() else {
+    let geom::Surface::Plane { frame, .. } = body.proven_face(wall).surface() else {
         panic!("a cube's wall is a plane")
     };
     let moved = geom::Frame::new(
@@ -428,7 +428,7 @@ fn a_chart_that_cites_neither_face_is_not_kept() {
     let curve = body.proven_edge(edge).certified();
     let surface = |f| {
         let key = body.get_face(f).unwrap().surface;
-        (key, body.face_surface(f).unwrap())
+        (key, body.proven_face(f).surface())
     };
     let net = surface(top);
     let mut asked = [false; 2];

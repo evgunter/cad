@@ -698,7 +698,9 @@ pub enum LoftError {
         source: Indeterminate,
     },
     /// Whether two plane walls of one loop that meet along a seam make a
-    /// corner there or are one plane is too close to call.
+    /// corner there or are one plane is too close to call, and they are not
+    /// read to run on to opposite sides of it ([`topo::edge_faces_run_on`]).
+    /// Where they are, the closing merge asks ([`Self::MergeUndecided`]).
     SliverSeam {
         /// The loop, in canonical order (the outer first).
         loop_index: usize,
@@ -714,7 +716,8 @@ pub enum LoftError {
     },
     /// Whether a plane wall and the face it meets along a section's
     /// segment (a cap, or the plane wall of the next slab) make a corner
-    /// there or are one plane is too close to call.
+    /// there or are one plane is too close to call, on
+    /// [`Self::SliverSeam`]'s terms.
     SliverRim {
         /// The loop, in canonical order (the outer first).
         loop_index: usize,
