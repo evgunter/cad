@@ -3366,3 +3366,5 @@ Since main asks an edge's rest at `f64` (PR 10220), bodies that finish on the ga
 2026-12-29 03:02Z **The crossings main names in bodies whose tests want them sound are touches so far:** all 22 written out are pinched at two vertices on one point, and main's question reads no records. The census's "record held" columns for a boolean's result were wrong (asked before the records went in) and are being retaken; the counts 10, 60, 27 and "at most 103" stand.
 
 2026-12-29 03:06Z **PR 12098's first review is in:** approve with fixes, no pair wrongly certified and none lost. Held until the second is in and the two are coded.
+
+2026-12-29 03:09Z **The thin-halving rule is not taken as written:** over 174 sweep tests it embeds 32 asks more and refuses 59 that embed on main, all a plane against a torus. Both tables go in the micron-fillet row. A second try waits for PR 12089 and the bend's cap, and starts from a trace of one of the 59 beside one it cures.
