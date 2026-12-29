@@ -304,7 +304,7 @@ pub struct NaryStep<T: crate::props::AtRestPolicy> {
     /// not be read (module docs).
     pub holdings: Holdings,
     /// Per discard row of [`Self::body`]'s naming whose region several member
-    /// faces hold between them, the part that each holds
+    /// faces hold between them, the part that each holds, in its pieces
     /// ([`super::HeldPart`]), or why it could not be read; empty for a region
     /// that one member face holds whole.
     pub parts: Vec<LostParts<T>>,
@@ -313,7 +313,7 @@ pub struct NaryStep<T: crate::props::AtRestPolicy> {
 /// The parts of one lost region, by the member face that holds each
 /// ([`NaryStep::parts`]).
 pub type LostParts<T> =
-    BTreeMap<MemberFace, Result<super::HeldPart<T>, super::overlap::OverlapRefusal>>;
+    BTreeMap<MemberFace, Result<Vec<super::HeldPart<T>>, super::overlap::OverlapRefusal>>;
 
 impl<T: crate::props::AtRestPolicy> NaryStep<T> {
     /// The judged rows the step's row `row` restates; `None` for a row
@@ -1930,7 +1930,7 @@ pub(super) fn tool_material<T: Decide + Bounds + AtRestPolicy>(
     records: &OperandRecords,
     sweep: SweepStrategy,
     tol: Tol,
-) -> Result<Option<super::material::AsMaterial<T>>, BooleanError> {
+) -> Result<Option<super::material::Assembled<T>>, BooleanError> {
     super::validate_carried(b, records, Operand::B)?;
     let Some(parts) = tool_parts::<T>(a, b, records, sweep, tol)? else {
         return Ok(None);
@@ -2023,18 +2023,16 @@ pub(super) fn cut_by_material<T: Decide + Bounds + AtRestPolicy>(
     sweep: SweepStrategy,
     tol: Tol,
 ) -> Result<Option<BooleanResult<T>>, BooleanError> {
-    let Some((fused, records_b, through)) =
-        tool_material::<T>(a, b, &inputs.records_b, sweep, tol)?
-    else {
+    let Some(material) = tool_material::<T>(a, b, &inputs.records_b, sweep, tol)? else {
         return Ok(None);
     };
     let cut = boolean_op_given(
         BooleanOp::Subtract,
         a,
-        &fused,
+        &material.body,
         &BooleanInputs {
             records_a: inputs.records_a.clone(),
-            records_b,
+            records_b: material.records.clone(),
         },
         None,
         sweep,
@@ -2043,13 +2041,13 @@ pub(super) fn cut_by_material<T: Decide + Bounds + AtRestPolicy>(
     // Every `B` key the cut cites is the material's: a refusal in the
     // tool's own keys (`ToolSeatUnread`) is raised before it, never by it.
     .map_err(|mut refused| {
-        refused.read_back_b(&through);
+        refused.read_back_b(&material.through);
         refused
     })?;
     let BooleanResult::Body(mut out) = cut else {
         return Ok(Some(cut));
     };
-    through.restate(&mut out, [a, b], Band::linear(tol)?)?;
+    material.restate(&mut out, [a, b], Band::linear(tol)?)?;
     Ok(Some(BooleanResult::Body(out)))
 }
 
