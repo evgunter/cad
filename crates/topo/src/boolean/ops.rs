@@ -2005,7 +2005,7 @@ pub(super) fn boolean_pipeline<T: Decide + Bounds + crate::props::AtRestPolicy>(
         &mut body,
         &parted,
         contacts,
-        &mut seam_edges,
+        &seam_edges,
         &mut killed_lineage,
         band,
         tol,
@@ -2189,16 +2189,25 @@ fn fallback_lost<T: Decide + AtRestPolicy>(
 /// (`docs/DESIGN.md`, the merge stage), and a parting comes after the
 /// output's first one: dividing a face along an edge lying in it can
 /// leave pieces the merge glues, a curved wall's run round its period
-/// opened along the parted edge among them. Where anything was parted,
-/// the faces are merged and the edges joined once more
-/// ([`finish_output`]'s merge, re-description and join, the join
-/// leaving every vertex a record names,
-/// where the first stage leaves those its carry lands records on), and
-/// the records are carried onto the merged faces with their own
-/// citations. The op's rows name its inputs' cells, which no merge
-/// moves.
+/// opened along the parted edge among them. And each of the two edges that a
+/// parting makes of one can run on past an end into an edge that was there
+/// before, where a cut goes on along a line that an earlier one parted.
+/// Where anything was parted, the faces are merged again.
 ///
-/// Returns the records, and the second stage where it merged a group.
+/// The edges are joined again there, and wherever the result's records tie
+/// two vertices on one point ([`crate::edge_join::tied`]): they are in the
+/// result's keys only now, so the first join passes such vertices over. The
+/// join leaves every vertex a record names, where the first stage leaves
+/// those its carry lands records on, and the records are carried onto what
+/// was merged and joined with their own citations. The op's rows name its
+/// inputs' cells, which no merge moves.
+///
+/// Of `seam_edges`, one that is gone after this stage stays listed, as the
+/// first stage leaves one: a reader of [`BooleanNaming::seam_edges`] follows
+/// it to the edge that a join made of it.
+///
+/// Returns the records, and the second stage where it merged a group or
+/// joined an edge.
 ///
 /// # Errors
 ///
@@ -2212,19 +2221,21 @@ fn merge_after_parting<T: Decide + AtRestPolicy>(
     body: &mut Body<T>,
     parted: &[super::slit::Parted],
     contacts: ContactRecords,
-    seam_edges: &mut SeamEdges,
+    seam_edges: &SeamEdges,
     killed_lineage: &mut BTreeMap<EdgeKey, EdgeKey>,
     band: Band,
     tol: Tol,
 ) -> Result<(ContactRecords, Option<Remerge>), BooleanError> {
-    if parted.is_empty() {
+    let remerged = !parted.is_empty();
+    if !remerged && crate::edge_join::tied(body, &contacts).is_empty() {
         return Ok((contacts, None));
     }
     let split_from = crate::lineage::split_records(body);
-    let mut merged = body.merge_coplanar_faces_unjoined(tol)?;
-    if merged.groups.is_empty() {
-        return Ok((contacts, None));
-    }
+    let mut merged = if remerged {
+        body.merge_coplanar_faces_unjoined(tol)?
+    } else {
+        crate::merge_faces::MergeCoplanarOutcome::default()
+    };
     crate::lineage::record_killed_lineage(
         killed_lineage,
         &split_from,
@@ -2233,7 +2244,6 @@ fn merge_after_parting<T: Decide + AtRestPolicy>(
             .iter()
             .flat_map(|g| g.killed_edges.iter().copied()),
     );
-    seam_edges.retain(|&e| body.get_edge(e).is_some());
     describe_minted_edges(body, &seam_edges.listed, &merged, band, tol)?;
     let recorded: BTreeSet<VertexKey> = contacts
         .rows()
@@ -2247,14 +2257,16 @@ fn merge_after_parting<T: Decide + AtRestPolicy>(
     let (joins, class_zeros) = join_stage(
         body,
         &mut Descendants::default(),
-        &recorded,
+        (&recorded, crate::edge_join::tied(body, &contacts)),
         &split_from,
         killed_lineage,
         band,
         tol,
     )?;
-    seam_edges.retain(|&e| body.get_edge(e).is_some());
     merged.joins = joins;
+    if merged.groups.is_empty() && merged.joins.is_empty() {
+        return Ok((contacts, None));
+    }
     let lineage = merged.lineage();
     let cells: Vec<[Cell; 2]> = contacts.rows().iter().map(|r| r.record.cells()).collect();
     let landed = crate::contact_records::landings(
@@ -2284,17 +2296,30 @@ fn merge_after_parting<T: Decide + AtRestPolicy>(
     Ok((
         carried,
         Some(Remerge {
-            merged,
+            made: if remerged {
+                Remade::Merged(merged)
+            } else {
+                Remade::Joined(merged.joins)
+            },
             class_zeros,
         }),
     ))
 }
 
-/// **What the merge after the parting made** ([`merge_after_parting`]):
-/// its groups, with the joins after it in [`MergeCoplanarOutcome::joins`](crate::merge_faces::MergeCoplanarOutcome::joins),
-/// and the class Zeros those joins acted on ([`join_rows`]).
+/// What [`merge_after_parting`] did to the body.
+enum Remade {
+    /// It read every face again: its groups, with the joins after it in
+    /// [`MergeCoplanarOutcome::joins`](crate::merge_faces::MergeCoplanarOutcome::joins).
+    Merged(crate::merge_faces::MergeCoplanarOutcome),
+    /// Nothing was parted, so it read no face and only joined edges: the
+    /// output stage's merge stands.
+    Joined(Vec<crate::EdgeJoin>),
+}
+
+/// **What the merge after the parting made** ([`merge_after_parting`]),
+/// and the class Zeros its joins acted on ([`join_rows`]).
 struct Remerge {
-    merged: crate::merge_faces::MergeCoplanarOutcome,
+    made: Remade,
     class_zeros: Vec<crate::edge_join::ClassZero>,
 }
 
@@ -2307,6 +2332,14 @@ type OutputRows = (
 );
 
 impl Remerge {
+    /// The groups that it merged.
+    fn groups(&self) -> &[crate::merge_faces::MergedGroup] {
+        match &self.made {
+            Remade::Merged(merged) => &merged.groups,
+            Remade::Joined(_) => &[],
+        }
+    }
+
     /// `first`, the output stage's rows, with the merge after the
     /// parting's after them where it ran ([`Self::after`]); the rows of
     /// the class Zeros its joins acted on ([`join_rows`]), read by the
@@ -2334,7 +2367,7 @@ impl Remerge {
     /// folded into this stage's group, so each live face's group names
     /// every face it holds; `output`'s substitutions, then this stage's
     /// ([`output_substitutions`]); `joins`, then this stage's. The skips
-    /// are this stage's, which read the whole body again.
+    /// are this stage's where it read the faces again.
     ///
     /// # Errors
     ///
@@ -2346,7 +2379,15 @@ impl Remerge {
         output: &mut crate::lineage::Substitutions,
         joins: &mut Vec<crate::EdgeJoin>,
     ) -> Result<crate::merge_faces::MergeCoplanarOutcome, BooleanError> {
-        let Self { merged, .. } = self;
+        let merged = match self.made {
+            Remade::Merged(merged) => merged,
+            Remade::Joined(made) => {
+                let none = crate::merge_faces::MergeCoplanarOutcome::default();
+                output.extend(&output_substitutions(&[], &none, &[], &made)?)?;
+                joins.extend(made);
+                return Ok(first);
+            }
+        };
         output.extend(&output_substitutions(&[], &merged, &[], &merged.joins)?)?;
         joins.extend(merged.joins.iter().copied());
         let mut earlier = first.groups;
@@ -2703,19 +2744,44 @@ fn reenter_cut_in<T: Decide + Bounds + crate::props::AtRestPolicy>(
         // cut operands ([`crate::coincidence`]), through the one
         // door ([`spell`]).
         respell_through_cuts(&mut out.coincidences, cuts)?;
-        // The output stage closed every cut, so no row reads a cut
-        // as an edge. A row's edge is the cut operand's edge the
-        // classified piece lies on, never a piece the join split off
-        // it: a cut's meridian, or a piece a later cut's end split off
-        // one, each of which reads back to the face the cut runs in.
-        out.naming.edge_classes.retain(|row| {
-            !matches!(
-                cuts[row.operand.index()].input_cell(Cell::Edge(row.edge)),
-                Cell::Face(_)
-            )
-        });
+        name_the_inputs_edges(&mut out.naming, cuts);
     }
     Ok(result)
+}
+
+/// **The operand edges that `naming`'s rows name, read back from the cut
+/// operands to the op's inputs** ([`ChartCuts::input_cell`]): a row on a piece
+/// that a cut's end split off an input's edge is on that edge, and a row on a
+/// cut's own edge goes, since the output stage closed every cut and that edge
+/// runs in a face.
+///
+/// Every other column that is no edge of an operand as given stays as it is. A
+/// vertex in clone keys can be one that no input holds whether or not a cut
+/// ran, since the reduction splits an edge where the other operand crosses it.
+/// A cut's end is such a vertex, on an edge's inside, and is read as one. So
+/// are the cells of [`BooleanNaming::reduction_contacts`], and its rows on edges
+/// are on lines, where a cut splits only the arcs that bound a sphere's face.
+fn name_the_inputs_edges(naming: &mut BooleanNaming, cuts: &CutsPerOperand) {
+    let input = |operand: Operand, edge: &mut EdgeKey| {
+        let Cell::Edge(of) = cuts[operand.index()].input_cell(Cell::Edge(*edge)) else {
+            return false;
+        };
+        *edge = of;
+        true
+    };
+    naming
+        .edge_classes
+        .retain_mut(|row| input(row.operand, &mut row.edge));
+    naming
+        .shared_rims
+        .retain_mut(|row| input(Operand::A, &mut row.a) && input(Operand::B, &mut row.b));
+    naming
+        .rim_chords
+        .retain_mut(|row| input(row.operand, &mut row.edge));
+    // Sorted by key, and two pieces of one edge can share one other edge's line.
+    naming.edge_classes.sort_unstable();
+    naming.shared_rims.sort_unstable();
+    naming.shared_rims.dedup();
 }
 
 /// **The crossings path's guard for the interior-loop class: the
@@ -4635,7 +4701,7 @@ pub(super) fn finish_output<T: Decide + crate::props::AtRestPolicy>(
     let (edge_joins, class_zeros) = join_stage(
         body,
         desc,
-        recorded,
+        (recorded, BTreeSet::new()),
         &split_from,
         &mut killed_lineage,
         band,
@@ -8230,7 +8296,7 @@ impl CameFrom {
     ) -> Self {
         let merged_later: BTreeMap<FaceKey, FaceKey> = remerge
             .iter()
-            .flat_map(|r| &r.merged.groups)
+            .flat_map(|r| r.groups())
             .flat_map(|g| g.absorbed.iter().map(|&f| (f, g.kept)))
             .collect();
         let mut from: BTreeMap<FaceKey, Vec<_>> = BTreeMap::new();
@@ -10587,7 +10653,7 @@ fn fallback<T: Decide + Bounds + crate::props::AtRestPolicy>(
                 &mut body,
                 &parted,
                 contacts,
-                &mut seam_edges,
+                &seam_edges,
                 &mut killed_lineage,
                 band,
                 tol,
@@ -14355,7 +14421,7 @@ mod join_row_rows {
         let margin = MarginDiag::value(2e-10);
         let fold = |read_back: &super::ReadBack<_>| {
             let remerge = super::Remerge {
-                merged: Default::default(),
+                made: super::Remade::Merged(Default::default()),
                 class_zeros: vec![ClassZero {
                     gone: twin,
                     kept: e1,
