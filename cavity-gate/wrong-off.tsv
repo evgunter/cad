@@ -1,0 +1,30 @@
+SHELL	Off	23455	all-945c65ca67d83f7b#cavity_gate_known_wrong::ring_opened	f64	ec72af62550e81ac	0.001	1	1e-9	Cone2,Plane2	0.113208	Ok
+SHELL	Off	23455	all-945c65ca67d83f7b#cavity_gate_known_wrong::ring_opened	f64	ec72af62550e81ac	0.0019	1	1e-9	Cone2,Plane2	0.110867	Ok
+SHELL	Off	23455	all-945c65ca67d83f7b#cavity_gate_known_wrong::ring_opened	f64	ec72af62550e81ac	0.00196	1	1e-9	Cone2,Plane2	0.077432	NotValid { findings: NotFinished { findings: [RingInsideRing { face: FaceKey(9v3), ring: LoopKey(2v3), other: LoopKey(10v1), ring_vertex: VertexKey(2v1) }] } }
+SHELL	Off	23455	all-945c65ca67d83f7b#cavity_gate_known_wrong::ring_opened	f64	ec72af62550e81ac	0.0025	1	1e-9	Cone2,Plane2	0.077695	NotValid { findings: NotFinished { findings: [RingInsideRing { face: FaceKey(9v3), ring: LoopKey(2v3), other: LoopKey(10v1), ring_vertex: VertexKey(2v1) }] } }
+SHELL	Off	23462	all-945c65ca67d83f7b#cavity_gate_known_wrong::ball_void_under_a_mouth	f64	b9f46b8b972d83cd	0.001	1	1e-9	Plane6,Sphere1	0.038754	Ok
+SHELL	Off	23462	all-945c65ca67d83f7b#cavity_gate_known_wrong::ball_void_under_a_mouth	f64	b9f46b8b972d83cd	0.0025	1	1e-9	Plane6,Sphere1	0.040559	Ok
+SHELL	Off	23462	all-945c65ca67d83f7b#cavity_gate_known_wrong::ball_void_under_a_mouth	f64	b9f46b8b972d83cd	0.0031000000000000003	1	1e-9	Plane6,Sphere1	0.037278	Ok
+SHELL	Off	23462	all-945c65ca67d83f7b#cavity_gate_known_wrong::ball_void_under_a_mouth	f64	b9f46b8b972d83cd	0.004	1	1e-9	Plane6,Sphere1	0.035094	Ok
+SHELL	Off	23487	all-945c65ca67d83f7b#cavity_gate_known_wrong::cone_under_a_mouth	f64	b49a072d7baf2727	0.001	1	1e-9	Cone1,Cylinder1,Plane1	0.035679	Ok
+SHELL	Off	23487	all-945c65ca67d83f7b#cavity_gate_known_wrong::cone_under_a_mouth	f64	b49a072d7baf2727	0.0028	1	1e-9	Cone1,Cylinder1,Plane1	0.040515	Ok
+SHELL	Off	23487	all-945c65ca67d83f7b#cavity_gate_known_wrong::cone_under_a_mouth	f64	b49a072d7baf2727	0.0029500000000000004	1	1e-9	Cone1,Cylinder1,Plane1	0.038679	Ok
+SHELL	Off	23487	all-945c65ca67d83f7b#cavity_gate_known_wrong::cone_under_a_mouth	f64	b49a072d7baf2727	0.004	1	1e-9	Cone1,Cylinder1,Plane1	0.041213	Ok
+SHELL	Off	23502	all-945c65ca67d83f7b#cavity_gate_known_wrong::turned_outline_sealed	f64	993f5a06aac43228	0.02	0	1e-9	Plane1,Sphere1,Torus3	0.149165	Ok
+SHELL	Off	23502	all-945c65ca67d83f7b#cavity_gate_known_wrong::turned_outline_sealed	f64	993f5a06aac43228	0.12	0	1e-9	Plane1,Sphere1,Torus3	0.146309	Ok
+SHELL	Off	23509	all-945c65ca67d83f7b#cavity_gate_known_wrong::coin_in_a_rod	f64	fb9649ef89597beb	0.15	0	1e-9	Cylinder4,Plane4	0.117105	Ok
+SHELL	Off	23509	all-945c65ca67d83f7b#cavity_gate_known_wrong::coin_in_a_rod	f64	81eff0008a1cf771	0.15	0	1e-9	Cylinder4,Plane4	0.125065	Ok
+SHELL	Off	23516	all-945c65ca67d83f7b#cavity_gate_known_wrong::coin_leaning_ends	f64	bb76624530014686	0.15	0	1e-9	Cylinder4,Plane4	0.145598	Ok
+SHELL	Off	23516	all-945c65ca67d83f7b#cavity_gate_known_wrong::coin_leaning_ends	f64	4e6d327220b2a464	0.15	0	1e-9	Cylinder4,Plane4	0.147335	Ok
+SHELL	Off	23516	all-945c65ca67d83f7b#cavity_gate_known_wrong::coin_leaning_ends	f64	3428c4373778ce7f	0.15	0	1e-9	Cylinder4,Plane4	0.152793	Ok
+SHELL	Off	23526	all-945c65ca67d83f7b#cavity_gate_known_wrong::coin_off_axis_sound	f64	014daa6048b5495b	0.2	0	1e-9	Cylinder4,Plane4	0.125623	Ok
+SHELL	Off	23533	all-945c65ca67d83f7b#cavity_gate_known_wrong::dumbbell_with_arc_neck	f64	f65860c3d3c6b509	0.05	0	1e-9	Cylinder2,Plane12	0.204013	Ok
+SHELL	Off	23533	all-945c65ca67d83f7b#cavity_gate_known_wrong::dumbbell_with_arc_neck	f64	f65860c3d3c6b509	0.15	0	1e-9	Cylinder2,Plane12	0.023170	Face { face: FaceKey(1v1), error: MovedEdgesMeet { face: FaceKey(1v1), edge: EdgeKey(27v1), other: EdgeKey(33v1) } }
+SHELL	Off	23540	all-945c65ca67d83f7b#cavity_gate_known_wrong::coaxial_void	f64	d0ccf276c0d41b50	0.1	0	1e-9	Cylinder2,Plane4	0.054453	Ok
+SHELL	Off	23540	all-945c65ca67d83f7b#cavity_gate_known_wrong::coaxial_void	f64	f2a810017f6b7dae	0.1	0	1e-9	Cylinder2,Plane4	0.054884	Ok
+SHELL	Off	23547	all-945c65ca67d83f7b#cavity_gate_known_wrong::blind_hole_in_a_rod	f64	3e8653d4a64feea9	0.25	0	1e-9	Cylinder4,Plane3	8.988253	Ok
+SHELL	Off	23547	all-945c65ca67d83f7b#cavity_gate_known_wrong::blind_hole_in_a_rod	f64	5c3cc0aa9d47573c	0.25	0	1e-9	Cylinder4,Plane3	9.917467	Ok
+SHELL	Off	23599	all-945c65ca67d83f7b#cavity_gate_known_wrong::blind_hole_down_a_ball	f64	d850e2d36c37e235	0.25	0	1e-9	Cylinder2,Plane1,Sphere1	0.159071	Ok
+SHELL	Off	23599	all-945c65ca67d83f7b#cavity_gate_known_wrong::blind_hole_down_a_ball	f64	f3c430a55baf9eeb	0.25	0	1e-9	Cylinder2,Plane1,Sphere1	0.132851	NotValid { findings: NotFinished { findings: [ShellWinding { solid: SolidKey(1v1), shell: ShellKey(1v1), winding: -1, bounded: 0 }, ShellWinding { solid: SolidKey(1v1), shell: ShellKey(2v5), winding: 0, bounded: -1 }] } }
+SHELL	Off	23606	all-945c65ca67d83f7b#cavity_gate_known_wrong::coin_off_axis_crosses	f64	e358ddaf50c99709	0.2	0	1e-9	Cylinder4,Plane4	0.172624	Ok
+SHELL	Off	23613	all-945c65ca67d83f7b#cavity_gate_known_wrong::coin_off_axis_tilted_crosses	f64	d99d058225ac6282	0.22267	0	1e-9	Cylinder4,Plane4	0.129835	Ok
