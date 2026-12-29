@@ -89,9 +89,8 @@ fn shape(what: &str, made: &BooleanBody<f64>) -> Shape {
         [p.x, p.y, p.z].map(|c| (c * 1e6).round() as i64)
     };
     let segment = |e| {
-        let edge = body.get_edge(e).unwrap();
-        let mut ends =
-            [edge.he_plus, edge.he_minus].map(|he| place(body.get_half_edge(he).unwrap().start));
+        let (from, to) = body.edge_vertices(e).unwrap();
+        let mut ends = [place(from), place(to)];
         ends.sort_unstable();
         ends
     };
