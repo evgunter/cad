@@ -993,6 +993,19 @@ fn two_parts_of_a_cone_refuse_their_union_by_name_at_the_apex() {
     }
 }
 
+/// The 45° cone twice as high as [`cone`]'s, its apex at the same place.
+fn tall_cone() -> topo::Body<f64> {
+    revolved_about_y(
+        vec![
+            (Point2::new(0.0, -1.0), 0.0),
+            (Point2::new(2.0, -1.0), 0.0),
+            (Point2::new(0.0, 1.0), 0.0),
+        ],
+        Revolution::Full,
+        tol(),
+    )
+}
+
 /// **A cone less a shorter one tipped at its apex is embedded**: two of half a
 /// right angle's aperture, 1 and 2 high, the taller turned 0.6 about the apex.
 /// The cut leaves a notch in the taller wall between two rulings that meet at the
@@ -1001,17 +1014,8 @@ fn two_parts_of_a_cone_refuse_their_union_by_name_at_the_apex() {
 #[test]
 fn a_cone_less_a_shorter_one_tipped_at_its_apex_is_embedded() {
     use topo::clearance::{Budgets, DEFAULT_MAX_CELL_DEPTH, Embedding, embedded};
-    let tall = revolved_about_y(
-        vec![
-            (Point2::new(0.0, -1.0), 0.0),
-            (Point2::new(2.0, -1.0), 0.0),
-            (Point2::new(0.0, 1.0), 0.0),
-        ],
-        Revolution::Full,
-        tol(),
-    );
     let tall = moved(
-        &one_wrap_edge(tall, true).0,
+        &one_wrap_edge(tall_cone(), true).0,
         Affine3::rotation_about_axis(NORTH, Vec3::new(0.0, 0.0, 1.0), 0.6),
     );
     let short = finished("the shorter", one_wrap_edge(cone(45.0), true).0, tol());
@@ -1029,4 +1033,67 @@ fn a_cone_less_a_shorter_one_tipped_at_its_apex_is_embedded() {
     );
     assert_eq!(report.verdict, Embedding::Embedded, "{:?}", report.receipt);
     assert!(report.receipt.splits < 2_000, "{:?}", report.receipt);
+}
+
+/// **Two cones united at one apex are not refused beside it**: two of
+/// half-angles 20 and 50 about two turns of half their sum, and two of 45
+/// degrees and heights 1 and 2 turned 1.1. The turned cone's wrap seam leaves
+/// the other's face at the apex, and the other cone goes on under it where that
+/// face does not. None is refused on that seam's rest. The first two are embedded,
+/// their section an ellipse that each cone is read along; the third, whose section
+/// is a hyperbola, is embedded or refused at it for the certificate there
+/// (`Uncertified` at `Departure`), which it is today at `ε` 1e-9, 1e-6 and
+/// 1.37e-12 alike. Red where no cell within the band of a cone's apex is placed
+/// off its face, and for the first two where a section ellipse is read by its
+/// enclosures alone.
+#[test]
+fn two_cones_united_at_one_apex_are_not_refused_beside_it() {
+    use topo::clearance::{
+        Budgets, CertificateArm, DEFAULT_MAX_CELL_DEPTH, Embedding, EngineRefusal, embedded,
+    };
+    let z = Vec3::new(0.0, 0.0, 1.0);
+    let skew = Vec3::new(1.0, 0.3, 1.0).normalize();
+    let half = 35f64.to_radians();
+    for (what, still, turned, axis, turn, elliptic) in [
+        ("20 and 50 about z", cone(20.0), cone(50.0), z, half, true),
+        ("20 and 50 aslant", cone(20.0), cone(50.0), skew, half, true),
+        (
+            "45 and 45, twice as tall",
+            cone(45.0),
+            tall_cone(),
+            z,
+            1.1,
+            false,
+        ),
+    ] {
+        let a = finished("a", one_wrap_edge(still, true).0, tol());
+        let b = moved(
+            &one_wrap_edge(turned, true).0,
+            Affine3::rotation_about_axis(NORTH, axis, turn),
+        );
+        let Ok(BooleanResult::Body(built)) = union(&a, &b, tol()) else {
+            panic!("{what}: the union builds")
+        };
+        let report = embedded(
+            &built.body.geometric(),
+            built.body.faces().map(|(k, _)| k).collect(),
+            geom_core::Band::linear(tol()).expect("a band"),
+            Budgets {
+                max_cell_depth: DEFAULT_MAX_CELL_DEPTH,
+                max_cell_pairs: 65_536,
+            },
+        );
+        let at_its_section = matches!(
+            report.verdict,
+            Embedding::Refused(EngineRefusal::Uncertified {
+                arm: CertificateArm::Departure,
+                ..
+            })
+        );
+        assert!(
+            report.verdict == Embedding::Embedded || (at_its_section && !elliptic),
+            "{what}: {:?}",
+            report.verdict
+        );
+    }
 }

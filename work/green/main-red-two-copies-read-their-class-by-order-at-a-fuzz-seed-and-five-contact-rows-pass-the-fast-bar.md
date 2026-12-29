@@ -1,11 +1,12 @@
 ---
 id: main-red-two-copies-read-their-class-by-order-at-a-fuzz-seed-and-five-contact-rows-pass-the-fast-bar
 kind: issue
-title: "Main red: two copies read their class by order at a fuzz seed at the least eps, and five contact and edge-wedge rows pass the fast-set bar"
-status: open
+title: Main red: two copies read their class by order at a fuzz seed at the least eps, and five contact and edge-wedge rows pass the fast-set bar
+status: closed
 opened: 2026-12-24
 priority: P1
 cost: E
+closed: 2026-12-28
 ---
 
 Met by the tangent-circle-clear lane (`sectcone/tangent-circle-clear`, CI 51663306503 on `5b7115f4e1`, main `387dce551a` merged in), whose diff does not touch `crates/geom-brep/src/contact*` or `edge_wedge.rs`.
@@ -38,3 +39,16 @@ None is in `.config/nextest.toml`'s slow set on main `387dce551a`.
 ## Done when
 
 The order row reads one class in every order and direction at that seed (or the reading is refused by name), and the five rows are under the bar or in the slow set with their hosted times.
+
+## Closed (2026-12-28, GREEN lane A): both halves were settled on 12-24
+
+- **The order row** was cured by BOXFINISH's PR 10887 (`8fcbce5be0a`, merged
+  2026-12-24, after the replay's main `29367e7b02`), under
+  `work/boxfinish/a-touch-of-two-copies-turns-on-the-edges-direction-in-one-draw-of-many.md`,
+  which met the same seeds. On main `7b1271a29d6` the row's own replay,
+  `CAD_FUZZ_SEED=0x7bf61e50a569a312 CAD_TOLERANCE_EPS=1.37e-12`, passes.
+- **The five slow rows** are in `.config/nextest.toml`'s slow set since PR 10501
+  (`5c8936484f6`, merged 2026-12-24, after this row's main `387dce551a`), each
+  with its hosted time.
+
+The row was held the day it was filed and only stayed open.
