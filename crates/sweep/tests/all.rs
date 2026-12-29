@@ -415,6 +415,8 @@ mod a_shallow_dome_holds_at_its_circle;
 mod a_sheath_grafted_on_its_blade;
 #[path = "a_sheet_face_reads_its_apex_copy_off_its_stored_lift.rs"]
 mod a_sheet_face_reads_its_apex_copy_off_its_stored_lift;
+#[path = "a_short_rod_touching_another_along_a_ruling.rs"]
+mod a_short_rod_touching_another_along_a_ruling;
 #[path = "a_short_shallow_strut_between_wide_walls_is_a_corner.rs"]
 mod a_short_shallow_strut_between_wide_walls_is_a_corner;
 #[path = "a_slender_cone_halved_through_its_axis.rs"]
@@ -2009,6 +2011,8 @@ mod a_corner_past_a_grooves_middle_keeps_its_side;
 mod a_curved_pinned_wall_cut_at_its_rim_holds_its_volume;
 #[path = "a_cut_spheroids_body_is_measured.rs"]
 mod a_cut_spheroids_body_is_measured;
+#[path = "a_fillet_along_two_crossing_cylinders_is_carved.rs"]
+mod a_fillet_along_two_crossing_cylinders_is_carved;
 #[path = "a_finished_body_reads_no_cover_short_of_its_points.rs"]
 mod a_finished_body_reads_no_cover_short_of_its_points;
 #[path = "a_general_edge_is_judged_by_its_growth.rs"]

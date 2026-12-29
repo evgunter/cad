@@ -2,8 +2,9 @@
 id: main-red-twenty-three-new-nightly-rows-at-2d867c8eb8
 kind: issue
 title: Twenty-three new reds in the 12-28 nightly at 2d867c8eb8
-status: open
+status: closed
 opened: 2026-12-28
+closed: 2026-12-29
 priority: P1
 cost: M
 ---
@@ -64,3 +65,7 @@ by building the merges on either side.
 - `sweep::all a_cone_with_a_ball_or_a_cone_in_every_order::a_ball_through_the_moved_cones_apex_builds_in_every_order` (least ε): a **timeout** at the nightly's 1800 s. Locally it passes in 2456 s at the 12-27 nightly's commit, 2646 s at this one, 1524 s at LATHE's PR 10976 and 761 s on main, so no merge slowed it. **Held** on SECTCONE's open `a-mirrored-ball-on-the-moved-cones-apex-mints-an-edge-whose-tube-probe-is-silent-at-1e-12`, which runs that test.
 
 None of the ten traces to nearpoint.
+
+## Closed (2026-12-29)
+
+All twenty-three are greened: lane C's thirteen in PR 12054 and lane B's ten in PR 12062, each named above with what settled, held or pinned it. None traces to NEARPOINT.
