@@ -48,9 +48,7 @@ type Shown = BTreeMap<String, usize>;
 struct Asked {
     node: RecipeNodeId,
     body: u32,
-    /// It, and the other half of a split.
     name: String,
-    other: Option<String>,
 }
 
 impl Scene {
@@ -72,7 +70,6 @@ impl Scene {
                         node,
                         body: member * u32::try_from(count).expect("few") + out,
                         name: of(at),
-                        other: (count == 2).then(|| of(1 - at)),
                     });
                 }
             }
@@ -103,13 +100,26 @@ impl Scene {
         if had.contains_key(&asked.name) {
             return None;
         }
-        let gone = self.made_of(&asked.name);
+        let of = self.made_of(&asked.name);
         let mut wants = had.clone();
-        wants.retain(|name, _| !gone.contains(name));
-        // The two halves take the place of what was split.
-        let other = asked.other.as_ref().filter(|_| wants.len() < had.len());
-        for name in std::iter::once(&asked.name).chain(other) {
-            wants.insert(name.clone(), 1);
+        wants.retain(|name, _| !of.contains(name));
+        wants.insert(asked.name.clone(), 1);
+        // The other half of what was split on the way from a body that went.
+        let went: Vec<&String> = had.keys().filter(|&name| of.contains(name)).collect();
+        for half in of.iter().chain([&asked.name]) {
+            let other = match half.split_once('[') {
+                Some((ABOVE, key)) => format!("{BELOW}[{key}"),
+                Some((BELOW, key)) => format!("{ABOVE}[{key}"),
+                _ => continue,
+            };
+            let under = self.made_of(half);
+            let held = |name: &String| *name == other || self.made_of(name).contains(&other);
+            if went.iter().any(|&name| under.contains(name))
+                && !of.contains(&other)
+                && !had.keys().any(held)
+            {
+                wants.insert(other, 1);
+            }
         }
         Some(wants)
     }
@@ -482,7 +492,7 @@ fn a_half_comes_by_itself_where_nothing_gives_way() {
     let want = shown(&[&above, boxes[0], boxes[1]]);
     assert_eq!(shown_by_name(&after), want);
 
-    let both = held(doc, vec![whole(f), lower_half_of_0(doc, t)]);
+    let both = held(doc, vec![whole(f), half_of_0(doc, t, 1)]);
     let label = an_add(&both, (t, Some(0)), Some(3.0), "the other half is there");
     let after = after_adds(&both, &[(t, Some(0))]);
     let want = shown(&[&above, &below, boxes[0], boxes[1]]);
@@ -490,13 +500,10 @@ fn a_half_comes_by_itself_where_nothing_gives_way() {
     assert_eq!(said_wrong(&both, &after, &label), None);
 }
 
-/// The lower half of box 0, of the split `split` of each.
-fn lower_half_of_0(doc: &Doc<ProfileProgram>, split: RecipeNodeId) -> Spell<Formula> {
-    let below = doc.outputs(split)[1];
-    Spell::One(BodyRead::indexed(
-        Operand::Var(below),
-        vec![Formula::count(0)],
-    ))
+/// The upper half of box 0, or the lower (`port` 1), of the split `split` of each.
+fn half_of_0(doc: &Doc<ProfileProgram>, split: RecipeNodeId, port: usize) -> Spell<Formula> {
+    let half = Operand::Var(doc.outputs(split)[port]);
+    Spell::One(BodyRead::indexed(half, vec![Formula::count(0)]))
 }
 
 /// The groups of the product, by the placements `groups`, and what each shows.
@@ -722,4 +729,77 @@ fn a_box_that_is_listed_twice_stays_so() {
         "the pattern of the pattern of Extrude[0, 0]",
     ];
     assert_eq!(shown.into_keys().collect::<Vec<_>>(), want);
+}
+
+/// A split of each box, and a shell of each upper half.
+fn shells_of_upper_halves() -> (
+    Doc<ProfileProgram>,
+    RecipeNodeId,
+    RecipeNodeId,
+    RecipeNodeId,
+) {
+    let made = [Made::EachSplit, Made::ShellOfLast];
+    let (session, f, made) = a_group_with(None, (false, &made, false));
+    (session.committed_doc().clone(), f, made[0], made[1])
+}
+
+/// What the upper half of a box, 6 mm high, keeps in a shell of 2 mm.
+const SHELL_ABOVE: f64 = 0.6 - 0.8 * 0.8 * 0.2;
+
+/// **The other half comes with what was made of one**: a shell of the upper half
+/// of a box takes the place of the box, and the lower half comes with it, since
+/// it would be gone else. Where the box gave way before, or a half is listed, no
+/// half comes. Red if the material of the lower half is lost, or comes twice.
+#[test]
+fn the_other_half_comes_with_a_shell_of_one() {
+    let (doc, f, t, s) = shells_of_upper_halves();
+    let above = half_of_0(&doc, t, 0);
+    let lists = [
+        ("whole", vec![whole(f)]),
+        ("a half by itself", vec![cells(f, &[], &[&[0]]), above]),
+        ("a half beside", vec![whole(f), half_of_0(&doc, t, 1)]),
+    ];
+    for (what, entries) in lists {
+        let scene = Scene {
+            what: what.to_owned(),
+            doc: held(&doc, entries),
+            pressed: vec![t, s],
+            members: vec![0],
+            of: &[
+                ("Shell", &["the above half of Split[*]"]),
+                (ABOVE, &["the pattern of Extrude[*]"]),
+                (BELOW, &["the pattern of Extrude[*]"]),
+            ],
+            volumes: &[("Shell", SHELL_ABOVE), (ABOVE, 0.6), (BELOW, 0.4)],
+        };
+        scene.holds(&[], 2);
+    }
+    let boxes = held(&doc, vec![whole(f)]);
+    let label = an_add(&boxes, (s, Some(0)), Some(2.4 + SHELL_ABOVE), "said");
+    let says = "Place Shell[0] and the below half of Split[0] into the world and replace \
+                the pattern of Extrude[0] with those in the product";
+    assert_eq!(label, says);
+}
+
+/// **Of several splits in a row, every other half comes**, and none that a body
+/// of the product was made of. Red if a piece of the box is lost, or there twice.
+#[test]
+fn every_other_half_on_the_way_comes_once() {
+    let (doc, f, t, _) = shells_of_upper_halves();
+    let raw = drawn_of(&doc, f);
+    let (twice, v) = a_split_of_each(&doc, raw, t, 0.007);
+    let boxes = held(&twice, vec![whole(f)]);
+    for body in [0, 1] {
+        an_add(&boxes, (v, Some(body)), Some(3.0), "three pieces of box 0");
+    }
+    // A shell of the lower half has it.
+    let Spell::One(below) = half_of_0(&doc, t, 1) else {
+        panic!("one body")
+    };
+    let shell = Node::shell(below, common::len(0.001), None);
+    let (doc, shell) = common::inserted(&doc, shell, Tol::witness());
+    let boxes = held(&doc, vec![whole(f), itself(shell)]);
+    let shelled = 0.4 - 0.9 * 0.9 * 0.2;
+    let want = Some(2.6 + shelled);
+    an_add(&boxes, (t, Some(0)), want, "the lower half in its shell");
 }
