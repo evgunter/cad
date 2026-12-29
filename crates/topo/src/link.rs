@@ -90,11 +90,12 @@
 //! [`rest::by_round`] refuse it).
 
 use geom_core::UnitVec3;
-use geom_core::k_stats::{self, CandidateRead, SearchSite, read_candidate};
+use geom_core::k_stats::{
+    self, Answered, AttemptEnd, CandidateRead, Ended, SearchSite, read_candidate,
+};
 use geom_core::ladder::{Aborts, Answering, Climb, Refusal, Rung, Undecided, climb};
 
 use crate::validate::EdgeTangentUnread;
-use geom_core::k_stats::{self, Answered, AttemptEnd, Ended};
 use geom_core::{Band, Decide, Indeterminate, Margin, Point3, Real, Sign, Vec3};
 
 use crate::body::Body;

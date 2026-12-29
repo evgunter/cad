@@ -642,9 +642,9 @@ fn a_rod_and_what_stands_on_its_cap_leave_nothing_open() {
 /// that runs down from the rim under the bell is read off the rim. All six
 /// operations build, and leave nothing open: not the side of either wall, nor
 /// at a shared corner a direction that one reference is refused in band and the
-/// next one answers. Red where a corner in band ends the reading of the side: it stays open, and
-/// the ruling refuses where an unread side is taken for one that holds no end
-/// off the torus.
+/// next one answers. Red where a corner in band ends the reading of the side:
+/// it stays open, and the ruling refuses where an unread side is taken for one
+/// that holds no end off the torus.
 #[test]
 fn a_corner_in_band_far_off_leaves_the_walls_side_read() {
     let tol = Tol::witness();
