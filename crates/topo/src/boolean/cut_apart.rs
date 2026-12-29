@@ -32,6 +32,11 @@
 //! on that vertex, which leaves two vertices at one point; and those are
 //! fused across the face ([`crate::fuse`]).
 //!
+//! Two cycles that a record says meet at one point are one cycle before this
+//! step, of any surface ([`super::one_cycle`]). What it still finds in two
+//! cycles is what that step passes over, two edges that meet at several
+//! points, and what a containment fallback builds, which does not run it.
+//!
 //! *Not yet*: a curved face is not read
 //! (`work/borders/a-curved-face-cut-apart-at-a-point-stays-one-face.md`).
 

@@ -207,6 +207,8 @@ mod a_flat_on_a_round_rimmed_disc_moves;
 mod a_flat_ring_stands_from_its_axis_by_its_bores_radius;
 #[path = "a_flipped_shallow_dimple.rs"]
 mod a_flipped_shallow_dimple;
+#[path = "a_fold_that_is_cut_is_refused_at_rest.rs"]
+mod a_fold_that_is_cut_is_refused_at_rest;
 #[path = "a_form_names_the_zero_it_was_chosen_on.rs"]
 mod a_form_names_the_zero_it_was_chosen_on;
 #[path = "a_groove_at_a_shafts_root_continues_its_wall.rs"]
@@ -365,8 +367,12 @@ mod a_ray_meets_a_curved_edge_once_for_both_faces;
 mod a_ray_past_an_arc_leaves_no_belly_open;
 #[path = "a_reach_holds_every_point_its_blend_changes.rs"]
 mod a_reach_holds_every_point_its_blend_changes;
+#[path = "a_recorded_edge_in_a_face_is_read_for_sides.rs"]
+mod a_recorded_edge_in_a_face_is_read_for_sides;
 #[path = "a_recorded_line_in_a_face_is_confirmed_with_its_sides.rs"]
 mod a_recorded_line_in_a_face_is_confirmed_with_its_sides;
+#[path = "a_recorded_point_touch_is_read_for_sides.rs"]
+mod a_recorded_point_touch_is_read_for_sides;
 #[path = "a_reflex_corner_on_a_cells_side.rs"]
 mod a_reflex_corner_on_a_cells_side;
 #[path = "a_reversed_bodys_stated_images_are_its_own.rs"]
@@ -617,6 +623,8 @@ mod band_mixed_rim_shared_supports;
 mod band_round_patch;
 #[path = "band_round_turn.rs"]
 mod band_round_turn;
+#[path = "band_slots.rs"]
+mod band_slots;
 #[path = "band_subdivided_side_walls.rs"]
 mod band_subdivided_side_walls;
 #[path = "bisector_lane_stubs.rs"]
@@ -1338,6 +1346,8 @@ mod shell_general_door;
 mod straight_lofts_stacked_on_a_shared_rim;
 #[path = "tangent_cover_on_cylinder_pairs.rs"]
 mod tangent_cover_on_cylinder_pairs;
+#[path = "two_cycles_of_a_face_that_touch_are_one.rs"]
+mod two_cycles_of_a_face_that_touch_are_one;
 
 #[path = "a_curved_pair_parting_beside_a_shared_arc.rs"]
 mod a_curved_pair_parting_beside_a_shared_arc;
@@ -2065,6 +2075,8 @@ mod a_rods_wall_at_a_node_is_read_as_a_notch;
 mod a_seam_that_turns_is_two_edges;
 #[path = "a_slid_extrude_is_its_prism.rs"]
 mod a_slid_extrude_is_its_prism;
+#[path = "a_spline_face_shows_its_inside.rs"]
+mod a_spline_face_shows_its_inside;
 #[path = "a_spline_on_a_leaned_wall_bounds_its_faces.rs"]
 mod a_spline_on_a_leaned_wall_bounds_its_faces;
 #[path = "a_station_frame_is_minted_to_its_floor.rs"]

@@ -336,6 +336,11 @@ fn corner(tangents: [f64; 2], turns: [f64; 2], reach: f64) -> Vec<(Point2<f64>, 
     out
 }
 
+/// The prism over the loop `of` from one height to another.
+fn raise(of: Vec<(Point2<f64>, f64)>, (from, to): (f64, f64)) -> AtRestBody<f64> {
+    at_rest(&prism_at(of, from, to - from, tol()), tol())
+}
+
 /// A slab under a piece whose edge is an arc of curvature 0.3 through the
 /// point, over 1.8 across, and one with the corner `other` there, the slab's
 /// top two faces that meet at the point; and `b`, a corner that reaches into the
@@ -344,9 +349,12 @@ fn beside_an_arc(
     other: Vec<(Point2<f64>, f64)>,
     b: Vec<(Point2<f64>, f64)>,
 ) -> (AtRestBody<f64>, AtRestBody<f64>) {
-    let raise = |of: Vec<(Point2<f64>, f64)>, (from, to): (f64, f64)| {
-        at_rest(&prism_at(of, from, to - from, tol()), tol())
-    };
+    let (over, slab) = over_a_slab(other);
+    (unite(&over, &slab), raise(b, (0.4, 1.0)))
+}
+
+/// [`beside_an_arc`]'s two pieces, united, and its slab.
+fn over_a_slab(other: Vec<(Point2<f64>, f64)>) -> (AtRestBody<f64>, AtRestBody<f64>) {
     let (half, bend) = (0.9_f64, 0.3_f64);
     let sin = half * bend;
     let rise = (1.0 - (1.0 - sin * sin).sqrt()) / bend;
@@ -365,7 +373,50 @@ fn beside_an_arc(
         (at(-0.6, 0.6), 0.0),
     ];
     let over = unite(&raise(through, (1.0, 2.0)), &raise(other, (1.0, 2.0)));
-    (unite(&over, &raise(slab, (0.0, 1.0))), raise(b, (0.4, 1.0)))
+    (over, raise(slab, (0.0, 1.0)))
+}
+
+/// **A face that passes the point at a corner and inside an edge is one
+/// sector there, not two that lie over each other.** The body builds, and its
+/// census is clear where the corner's edges leave off the arc. Where one leaves
+/// along it, two walls lie on one tangent plane and the census leaves the
+/// point undecided for that, at the slab's top as at the pieces' own. Red where
+/// a corner's sector runs from its own one edge to its other over the arc's
+/// half plane, which reads as a face doubled.
+#[test]
+fn a_corner_beside_an_arc_of_its_own_face_is_one_sector() {
+    use topo::{CurvedUnread, TouchUnread, ValidationError};
+    for (what, tangents, turns, clear) in [
+        (
+            "along the arc, bending off it",
+            [270.0, 360.0],
+            [-30.0, 30.0],
+            false,
+        ),
+        (
+            "along it, a wide corner",
+            [225.0, 360.0],
+            [0.0, 30.0],
+            false,
+        ),
+        ("along it the other way", [180.0, 315.0], [0.0, 0.0], false),
+        ("off the arc", [225.0, 315.0], [0.0, 0.0], true),
+    ] {
+        let (over, slab) = over_a_slab(corner(tangents, turns, 0.5));
+        let Ok(BooleanResult::Body(united)) = topo::union(&over, &slab, tol()) else {
+            panic!("{what}: the union builds");
+        };
+        let census = united
+            .body
+            .validate_pseudomanifold(united.contacts(), tol());
+        let found = census.err().unwrap_or_default();
+        let unread = |e: &ValidationError| {
+            matches!(e, ValidationError::BoundaryCrossesItselfUndecided { why, .. }
+                if *why == TouchUnread::Curved(CurvedUnread::Unreadable))
+        };
+        assert_eq!(found.is_empty(), clear, "{what}: {found:?}");
+        assert!(found.iter().all(unread), "{what}: {found:?}");
+    }
 }
 
 /// **A corner beside a horn refuses at the horn's own corner.** One of the
