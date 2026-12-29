@@ -154,8 +154,9 @@ fn home_of<T: Decide>(
 /// Describes each worklist edge from its two faces' surfaces
 /// (structural adjacency). One that states a row the two faces' charts
 /// share keeps it. Of any other: definitely transverse ⇒ `Intersection`
-/// with the chord-midpoint witness; definitely smooth ⇒ the must-carry
-/// rule over the edge ([`must_carry_reading`]) — the intrinsic
+/// with the chord-midpoint witness; definitely smooth ⇒ the row that two
+/// spline walls share, where it is a side of both their charts, and
+/// otherwise the must-carry rule over the edge ([`must_carry_reading`]) — the intrinsic
 /// `TangentIntersection` where the surfaces determine the locus, else the
 /// conventional description (D2's split), which an edge inside one spline
 /// record takes unread ([`inside_one_record`]); an undecided reading is
