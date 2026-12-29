@@ -2,8 +2,10 @@
 id: a-brick-through-a-lofts-corner-edge-leaves-a-ring-the-wall-does-not-read
 kind: issue
 title: Main red (slow set, ε 1e-9 and 1e-6): a brick whose upright edge crosses a square loft's corner edge at one height refuses its union, RingIslandUnread
-status: open
+status: closed
 opened: 2026-12-27
+closed: 2026-12-29
+pr: 11975
 priority: P1
 cost: M
 ---
@@ -16,6 +18,10 @@ cost: M
 ```
 f, Kept { x: 9.0, z: 9.0 }: Join(BooleanJoin(RingIslandUnread { face: FaceKey(10v1), kind: Nurbs }))
 ```
+
+**Closed by PR 11975**, which gives an edge of a wall its arc and so reads the
+ring beside the cap rims. It lands with PR 11582, which takes the pin out: the
+row builds all its poses at the three ε.
 
 It is pose `f`, on the whole square loft: the brick `x` 0.3 to 1.3, `y` 0.5 to 1.3,
 `z` -1 to 3, which stands past both caps. Its upright edge at `(1.3, 1.3)` passes the

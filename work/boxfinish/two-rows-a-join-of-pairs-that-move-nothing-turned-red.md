@@ -19,17 +19,19 @@ reads the same.
   refusal it names.
 - `a_brick_through_what_a_cut_took_from_a_loft::an_upright_edge_through_the_corner_meets_it_where_it_is_still_there`,
   at the default ε and 1e-6: `Join(BooleanJoin(RingIslandUnread { .., kind: Nurbs }))`
-  at `Kept { x: 9.0, z: 9.0 }`, where the row builds.
+  at `Kept { x: 9.0, z: 9.0 }`, where the row builds. **It builds again** with
+  PR 11975, which reads that ring, and its pin is out (PR 11582, which carries
+  11975 to main).
 
 PR 11156's body counts what it builds and refuses on the same documents, and
 neither row is among them. Not traced: which of its readings (the island's
 paths aimed at the closing chord, `on_one_segment`'s fold) each row meets.
 
-GREEN pins both at main's stop
+What is left is the first. GREEN pinned both at main's stop
 (`work/green/main-red-seventeen-nightly-rows-no-row-holds-at-654cfd53fa.md`).
 
-**Done when** each row reads as it did before PR 11156, or the new refusal is
-shown right and the row re-pinned to it, and the pins come out.
+**Done when** the first reads as it did before PR 11156, or the new refusal is
+shown right and the row re-pinned to it, and its pin comes out.
 
 **Band.** P2: two refusals where a body built, on rows of the suite; no wrong
 body.
