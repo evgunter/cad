@@ -4,8 +4,8 @@
 //!
 //! A plate whose outline runs a big arc into a small one, tangent at
 //! the joint, is extruded: its two walls are cylinders tangent along a
-//! ruling, and the edge between them is described
-//! `TangentIntersection`: the small arc is authored as the big one's
+//! ruling, and the edge between them is stated as the row that both charts
+//! share there: the small arc is authored as the big one's
 //! tangent continuation (`.tangent()`), as the rounded stack's fillets
 //! are. Two such plates are stacked, as the rounded stack of
 //! `reach_continuation` is. The lower plate's tangent ruling ends on the
@@ -29,7 +29,7 @@
 use core::f64::consts::PI;
 use geom::SurfaceKind;
 use geom_core::{Affine3, Point2, Point3, Tol, Vec3};
-use profile::{ArcSweep, Center, End, Open, ProfileLoop, Start};
+use profile::{ArcSweep, Center, End, ProfileLoop, Start, start};
 use sweep::test_support::{extruded, finished, sketch_at};
 use sweep::{ExtrudeSide, Extrusion, Revolution, extrude};
 use topo::{AtRestBody, Body, BooleanError, BooleanResult};
@@ -95,8 +95,7 @@ fn outline(outline: Outline) -> ProfileLoop<f64> {
     let t = tol();
     let l = legs(outline);
     let pt = |i: usize| Point2::new(l[i].0.0, l[i].0.1);
-    let mut path = Open
-        .at(pt(0))
+    let mut path = start(pt(0))
         .arc_to(
             Center {
                 c: Point2::new(0.0, 0.0),
@@ -183,22 +182,16 @@ fn plate(shape: Outline, z0: f64) -> AtRestBody<f64> {
     )
 }
 
-/// The `TangentIntersection` edges of `b`, as the kinds of the two
+/// The edges of `b` marked tangent at rest, as the kinds of the two
 /// faces each one bounds.
 fn tangent_edge_kinds(b: &Body<f64>) -> Vec<(SurfaceKind, SurfaceKind)> {
     let kind = |he| {
         let f = b.face_of_half_edge(he).unwrap();
         b.face_surface(f).unwrap().kind()
     };
+    let marks = topo::contact_marks(b, tol()).unwrap();
     b.edges()
-        .filter(|(_, e)| {
-            matches!(
-                b.get_curve_geom(e.curve)
-                    .and_then(|g| g.certified())
-                    .map(|c| c.description()),
-                Some(geom_brep::EdgeDescription::TangentIntersection { .. })
-            )
-        })
+        .filter(|(k, _)| marks.get(*k) == Some(&topo::ContactMark::Tangent))
         .map(|(_, e)| (kind(e.he_plus), kind(e.he_minus)))
         .collect()
 }
@@ -398,8 +391,7 @@ const H: f64 = 2.0;
 /// `TangentIntersection` (one closed circle).
 fn capsule() -> AtRestBody<f64> {
     let t = tol();
-    let lp: ProfileLoop<f64> = Open
-        .at(Point2::new(0.0, 0.0))
+    let lp: ProfileLoop<f64> = start(Point2::new(0.0, 0.0))
         .line_to(Point2::new(R, 0.0), t)
         .expect("the floor")
         .line_to(Point2::new(R, H), t)

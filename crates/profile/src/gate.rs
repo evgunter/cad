@@ -15,7 +15,7 @@ use crate::fillet_recourse::{
     FILLET_STORED_FORM_INBAND_RECOURSE, FILLET_TURN_INBAND_RECOURSE, JUNCTION_TURN_LEVER,
 };
 use crate::validate::{
-    ARC_READ_BACK_UNDECIDED_RECOURSE, ARC_SCENE_RESOLUTION_RECOURSE, ELLIPSE_NEAR_CIRCLE_RECOURSE,
+    ARC_READ_BACK_UNDECIDED_RECOURSE, ARC_SCENE_RESOLUTION_RECOURSE,
     ELLIPSE_SCENE_RESOLUTION_RECOURSE,
 };
 
@@ -25,6 +25,20 @@ const FILLET_CORNER_SUBJECT: &str = "the fillet at this corner";
 
 /// The lever of a directed straight leg whose target is undecided.
 pub(crate) const CONTINUATION_TARGET_LEVER: &str = "move the target onto the run's line";
+
+/// The lever of a leg whose heading does not reach the coordinate it runs
+/// to, decided or not.
+pub(crate) const COORDINATE_HEADING_LEVER: &str = "turn the heading toward the coordinate";
+
+/// The lever of a leg that runs to a coordinate no heading reaches in the
+/// session box.
+pub(crate) const COORDINATE_PLACE_LEVER: &str =
+    "place the geometry nearer the origin, or model it smaller";
+
+/// The lever of a leg that starts on the coordinate it runs to, decided or
+/// not.
+pub(crate) const COORDINATE_GAP_LEVER: &str =
+    "write another coordinate, or the leg's end as a point";
 
 /// The lever of an undecided authored leg extent.
 const LEG_LENGTH_LEVER: &str = "author a longer leg";
@@ -37,6 +51,11 @@ pub(crate) const STRETCH_SIGN_LEVER: &str = "give the ellipse's size along the s
 /// its own axis.
 pub(crate) const STRETCH_FACTOR_LEVER: &str = "give a factor nearer 1, the size of the ellipse \
      along the stretch direction over its size across it";
+
+/// The lever of a replay held to a circle's arc over a range that also
+/// holds ellipses.
+const ROUND_LEG_LEVER: &str = "build at a value where the ellipse's two sizes differ, or hold them \
+     equal over the whole range";
 
 /// The lever of an undecided declared seam arrival: the declaration
 /// rides the target, so the geometry is what moves.
@@ -113,15 +132,17 @@ gates! {
     CarrierCirclesIdentity => Sized(COINCIDENCE_RECOURSE), "whether two circles are one circle";
     /// Two circles' centre separation less the difference of their radii.
     CarrierCirclesInternal => Sized(COINCIDENCE_RECOURSE), "whether two circles touch from inside";
+    /// How far two ellipses are from one curve.
+    CarrierEllipsesIdentity => Sized(COINCIDENCE_RECOURSE), "whether two ellipses are one ellipse";
     /// A line's clearance from a circle: the radius against the line's distance from the centre.
     CarrierLineCircle => Sized(COINCIDENCE_RECOURSE), "whether a line and a circle cross, touch or miss";
     /// A point's lateral distance from a chord's line.
     ChordSide => Sized(COINCIDENCE_RECOURSE), "which side of a chord a point lies on";
-    /// A segment end's distance from a circle's centre less its radius, charged.
+    /// A segment end's distance from a circle's centre less its radius.
     CircleEndClear => Sized(COINCIDENCE_RECOURSE), "whether a segment's end lies definitely off a circle";
-    /// How far a computed extreme of an arc's circle lies off its span, charged.
+    /// How far along its circle an arc's end stands past the point nearest or farthest from another carrier.
     CircleExtremePastArc => Sized(COINCIDENCE_RECOURSE), "whether the point of an arc's circle nearest or farthest from another carrier lies off the arc";
-    /// How far a circle centre's computed foot lies off a segment's span, charged.
+    /// How far a circle centre's foot lies off a segment's span.
     CircleFootPastSegment => Sized(COINCIDENCE_RECOURSE), "whether a circle's centre's foot on a line lies off the line's segment";
     /// Which side of an arc's carrier circle a point lies on, as its distance from the centre less the radius.
     CircleSide => Sized(COINCIDENCE_RECOURSE), "which side of an arc's circle a point lies on";
@@ -137,8 +158,14 @@ gates! {
     EllipseEndsStraddle => Lever(COINCIDENCE_RECOURSE), "whether an ellipse arc's vertices lie on its carrier ellipse";
     /// How far a table ellipse arc's vertex, carried through its sweep, lands from the other.
     EllipseLanding => Sized(COINCIDENCE_RECOURSE), "whether an ellipse arc's sweep carries one vertex onto the other";
-    /// A table ellipse arc's two semi-axes told apart by their difference.
-    EllipseSemiAxesApart => Sized(ELLIPSE_NEAR_CIRCLE_RECOURSE), "whether an ellipse arc's two semi-axes differ";
+    /// Twice the difference of an ellipse arc's semi-axes: whether it is a circle's to within ε (`round_leg::circle_for`). A choice of form: undecided, the ellipse arc is stored.
+    EllipseRound => Lever(ROUND_LEG_LEVER), "whether an ellipse arc is a circle's";
+    /// What a corner beside a nearly round ellipse arc keeps of its turn once a circle's arc stands in for it.
+    EllipseRoundCorner => Lever(ROUND_LEG_LEVER), "whether a corner beside an ellipse arc stays one with a circle's arc in its place";
+    /// How far a nearly round ellipse arc's circle misses its ends, and its smooth joints over the levers their readers take.
+    EllipseRoundEnds => Lever(ROUND_LEG_LEVER), "whether a circle's arc stands in for an ellipse arc at its ends";
+    /// How far a sweep along a path strays from the path as drawn, with circles' arcs in the place of its nearly round ellipse arcs (`PlanarChain::legs_in_form`).
+    EllipseRoundPath => Lever(ROUND_LEG_LEVER), "whether a path is swept where it was drawn with circles' arcs in place of its ellipse arcs";
     /// A table ellipse arc's stored semi-axis, against zero.
     EllipseSemiAxis => Sized(COINCIDENCE_RECOURSE), "whether a table ellipse arc's semi-axis is positive";
     /// A table ellipse arc's sweep at its lesser semi-axis, against zero.
@@ -211,6 +238,12 @@ gates! {
     PathCarrierMeet => Sized(COINCIDENCE_RECOURSE), "whether a ray meets a circle";
     /// A circle's radius metered against zero.
     PathCircleRadius => Sized(COINCIDENCE_RECOURSE), "whether a circle's radius is zero";
+    /// How far along its heading a leg meets the coordinate it runs to.
+    PathCoordinateAhead => Sized(COORDINATE_HEADING_LEVER), "whether a leg's heading meets the coordinate it runs to ahead of the leg";
+    /// How far a leg's departure stands from the coordinate it runs to.
+    PathCoordinateGap => Sized(COORDINATE_GAP_LEVER), "whether a leg starts on the coordinate it runs to";
+    /// How far past the box a leg's heading meets the coordinate it runs to: the gap across, over what the heading covers of it in the box's diagonal.
+    PathCoordinatePastTheBox => Sized(COORDINATE_HEADING_LEVER), "whether a leg's heading meets the coordinate it runs to inside the session box";
     /// A declared target's lateral miss from the tip's direction.
     PathCollinearTarget => Sized(COINCIDENCE_RECOURSE), "whether a declared target lies on the tip's line";
     /// A directed straight leg's target's lateral miss from its run's line.
@@ -258,8 +291,6 @@ gates! {
     PathStretchEndStraddle => Lever(COINCIDENCE_RECOURSE), "whether an ellipse leg's end lies on the ellipse through its tip";
     /// A stretch factor's sign, a ratio read exactly.
     PathStretchFactor => Lever(STRETCH_SIGN_LEVER), "whether a stretch factor is positive";
-    /// An authored ellipse's two semi-axes told apart by their difference.
-    PathStretchRound => Sized(ELLIPSE_NEAR_CIRCLE_RECOURSE), "whether an ellipse's two semi-axes differ";
     /// Each semi-axis an ellipse leg's stretch gives it, against zero.
     PathStretchSemiAxis => Sized(STRETCH_FACTOR_LEVER), "whether an ellipse leg's semi-axis is positive";
     /// Whether a point lies inside a loop: the question the containment rays are tried in turn for ([`geom_core::k_stats::read_in_turn_with`]), a yes `Positive`; it has no margin of its own, and an escalation under it carries the first undecided ray's.

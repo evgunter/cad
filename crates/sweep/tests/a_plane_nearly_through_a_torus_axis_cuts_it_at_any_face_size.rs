@@ -103,7 +103,7 @@ fn a_plane_turned_in_band_off_a_torus_axis_refuses_its_pose() {
             Some((
                 topo::BooleanDecision::Coincidence(topo::Coincide::TangentLocus, _),
                 diag,
-            )) if diag.predicate == Some(geom_brep::SectionPoseRead::PlaneTorusAxisIn.erased())
+            )) if diag.predicate == geom_brep::SectionPoseRead::PlaneTorusAxisIn.erased()
         ),
         "half 30, tilt 5e-10: the pose in band refuses typed: {refused:?}"
     );

@@ -32,10 +32,7 @@ fn square(by: [Vec3<f64>; 4]) -> Surface<f64> {
 
 /// The edge along the square's side `v = 0`, over `[0, 1]`.
 fn side() -> Curve3<f64> {
-    Curve3::line(
-        Point3::origin(),
-        geom_core::UnitVec3::squared(Vec3::unit_x()),
-    )
+    Curve3::line(Point3::origin(), geom_core::UnitVec3::along(Vec3::unit_x()))
 }
 
 /// The side's row on the unmoved square: held on its line, and stated as a

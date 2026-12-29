@@ -76,8 +76,7 @@ own point, no. Three places near one stay open, each with a row:
 - `work/splice/a-slits-division-stands-a-vertex-at-a-touchs-reported-point.md`
   (P2).
 
-A fourth reads the arc and not the point: of two conics the second's arc
-can be too short, and an arc beside a small slanted ellipse then reads a
-kiss as shared material, loudly:
-`work/ovoid/of-two-conics-the-seconds-arc-about-a-touch-is-the-feet-of-the-firsts.md`
-(P1).
+A fourth read the arc and not the point: of two conics the second's arc
+could be too short, and an arc beside a small slanted ellipse then read a
+kiss as shared material, loudly. Closed, each conic having its own arc:
+`work/ovoid/of-two-conics-the-seconds-arc-about-a-touch-is-the-feet-of-the-firsts.md`.

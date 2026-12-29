@@ -178,14 +178,10 @@ fn kind_is_silent<T: Decide>(
         return Ok(true);
     }
     for surface in faces {
-        let axis = match surface {
-            geom::Surface::Cone { frame, .. } => geom::Line {
-                origin: frame.origin(),
-                dir: frame.axis_unit(),
-            },
-            _ => continue,
+        let geom::Surface::Cone(cone) = surface else {
+            continue;
         };
-        match cone_point(axis, p, band) {
+        match cone_point(cone, p, band) {
             Ok(ConePoint::OffAxis) => {}
             Ok(ConePoint::Apex) => return Ok(true),
             Ok(ConePoint::NearAxis) | Err(_) => return Err(UNDECIDED),
@@ -217,7 +213,7 @@ fn along_faces<T: Decide>(
     // Whether the two tangent planes cross, decided before anything divides by
     // the sine they cross at: how far apart the normals stand over the edge's
     // extent, taken either way, which is that sine where it is small.
-    let normals = sheets.each_ref().map(|s| UnitVec3::squared(s.normal));
+    let normals = sheets.each_ref().map(|s| UnitVec3::along(s.normal));
     let stands = |w: UnitVec3<T>| {
         metric::settle_at_arm(
             (LinkRead::Plane, LinkRead::PlaneStraddle),
@@ -234,7 +230,7 @@ fn along_faces<T: Decide>(
         (Ok(_), Ok(_)) => {}
         (Err(_), _) | (_, Err(_)) => return Err(UNDECIDED),
     }
-    let line = UnitVec3::squared(cross);
+    let line = UnitVec3::along(cross);
     let near = |q: Point3<T>| (sheets[0].off(q) + sheets[1].off(q)) * T::from_f64(8.0).sqrt() / sin;
     let here = near(p);
     let start = (carrier.eval(t) - p).norm();
@@ -378,8 +374,8 @@ fn along_tangency<T: Decide>(
     let m = gap.m;
     let bulge = gap.along(m.orthonormal_basis().0).lesser_bulge();
     let (first, second) = (
-        UnitVec3::squared(m),
-        UnitVec3::squared(sheets[1].normal.turned_toward(m)),
+        UnitVec3::along(m),
+        UnitVec3::along(sheets[1].normal.turned_toward(m)),
     );
     let crosses = metric::settle_charged_at_arm(
         (LinkRead::SecondOrder, LinkRead::SecondOrderStraddle),
@@ -403,7 +399,7 @@ fn along_tangency<T: Decide>(
     let across = form.zero_by().ok_or(UNDECIDED)?;
     let slope = form.slope();
     Ok(Some(Heading {
-        dir: UnitVec3::squared(by + m.cross(by) * across),
+        dir: UnitVec3::along(by + m.cross(by) * across),
         error: Some(DirError::Within {
             area: here * two / slope,
             length: tilt * two / slope,
@@ -448,7 +444,7 @@ fn arm_by<T: Decide>(
         // them, and no row can tell one from it.
         let third = (x.powi(2) + y.powi(2)) * stretch.powi(3) * half;
         let past = here + strays + tilt * stretch * two + third;
-        let unit = UnitVec3::squared(on).get();
+        let unit = UnitVec3::along(on).get();
         if structure_ascends(past * two, bulge * run.powi(2) * half)
             && structure_ascends(gap.along(unit).along.abs() * two, bulge)
             && structure_ascends(stretch, run * two)

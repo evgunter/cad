@@ -23,7 +23,9 @@ fn a_block_across_a_cones_wall_unions_through_the_document() {
     let mut r = Recorder::new();
     let cone_p = r.insert(Node::Profile(ProfileProgram {
         loops: vec![
-            LoopProgram::polygon([(0.0, 0.0), (1.0, 0.0), (0.4, 1.0), (0.0, 1.0)]).unwrap(),
+            LoopProgram::polygon([(0.0, 0.0), (1.0, 0.0), (0.4, 1.0), (0.0, 1.0)])
+                .unwrap()
+                .into(),
         ],
         ids: Vec::new(),
         on: None,
@@ -36,7 +38,9 @@ fn a_block_across_a_cones_wall_unions_through_the_document() {
     ));
     let block_p = r.insert(Node::Profile(ProfileProgram {
         loops: vec![
-            LoopProgram::polygon([(0.5, 0.4), (1.5, 0.4), (1.5, 0.6), (0.5, 0.6)]).unwrap(),
+            LoopProgram::polygon([(0.5, 0.4), (1.5, 0.4), (1.5, 0.6), (0.5, 0.6)])
+                .unwrap()
+                .into(),
         ],
         ids: Vec::new(),
         on: None,
@@ -48,8 +52,8 @@ fn a_block_across_a_cones_wall_unions_through_the_document() {
     });
     // Both in the world, the block straddling the cone's z = 0 meridian
     // plane: z ∈ [-0.25, 0.25].
-    let cone = r.in_world(cone, &editor_core::Frame::IDENTITY);
-    let block = r.in_world(block, &editor_core::Frame::translation([0.0, 0.0, -0.25]));
+    let cone = r.in_world(cone, &geom_core::RigidMotion::identity());
+    let block = r.in_world(block, &editor_core::test_support::shift([0.0, 0.0, -0.25]));
     let union = r.insert(Node::Union {
         members: editor_core::Bodies::spelled(vec![cone.into(), block.into()]),
     });
@@ -214,7 +218,7 @@ fn rendered_boolean_refusals() -> Vec<(&'static str, String)> {
     let diag = Indeterminate {
         margin: MarginDiag::value(3.0e-10),
         band,
-        predicate: Some(geom_core::test_support::StandIn::Reading.erased()),
+        predicate: geom_core::test_support::StandIn::Reading.erased(),
         terminal_sliver: false,
     };
     // An in-band margin with every digit a real one carries: the
@@ -702,6 +706,7 @@ fn rendered_boolean_refusals() -> Vec<(&'static str, String)> {
                 verdict: geom_brep::recourse::Refused::Zero(geom_brep::recourse::Classified {
                     margin: MarginDiag::value(0.5 * band.zero()),
                     band,
+                    predicate: geom_core::test_support::StandIn::Reading.erased(),
                 }),
             },
         ),
@@ -749,7 +754,7 @@ fn rendered_boolean_refusals() -> Vec<(&'static str, String)> {
                 shell: topo::ShellKey::default(),
                 on_boundary: 26,
                 in_band: 0,
-                first_in_band: None,
+                open: topo::ShellOpen::Witnesses(None),
             },
         ),
         (
@@ -759,7 +764,7 @@ fn rendered_boolean_refusals() -> Vec<(&'static str, String)> {
                 shell: topo::ShellKey::default(),
                 on_boundary: 20,
                 in_band: 6,
-                first_in_band: Some(topo::PointInSolidError::RayExhausted),
+                open: topo::ShellOpen::Witnesses(Some(topo::PointInSolidError::RayExhausted)),
             },
         ),
         (
@@ -843,6 +848,14 @@ fn rendered_boolean_refusals() -> Vec<(&'static str, String)> {
                 a_vertex: VertexKey::default(),
                 b_vertex: VertexKey::default(),
                 why: topo::LineUnread::Unplaced,
+            },
+        ),
+        (
+            "LineMaterialUnread (edge by line)",
+            BooleanError::LineMaterialUnread {
+                a_vertex: VertexKey::default(),
+                b_vertex: VertexKey::default(),
+                why: topo::LineUnread::EdgeByLine,
             },
         ),
         (
@@ -975,6 +988,22 @@ fn rendered_boolean_refusals() -> Vec<(&'static str, String)> {
             },
         ),
         (
+            "JoinedTouchUnsettled",
+            BooleanError::JoinedTouchUnsettled {
+                operand: Operand::A,
+                solids: [topo::SolidKey::default(); 2],
+                faces: [FaceKey::default(); 2],
+                finding: Box::new(topo::ValidationError::UnrecordedContact {
+                    contact: topo::CensusContact::VertexVertex {
+                        a: topo::VertexKey::default(),
+                        b: topo::VertexKey::default(),
+                    },
+                    witness: String::new(),
+                    margin: None,
+                }),
+            },
+        ),
+        (
             "ToolSeatUnread",
             BooleanError::ToolSeatUnread {
                 record: 0,
@@ -1007,6 +1036,24 @@ fn rendered_boolean_refusals() -> Vec<(&'static str, String)> {
                         member_face: (0, FaceKey::default()),
                     },
                 }),
+            },
+        ),
+        (
+            "RunBetweenVertices",
+            BooleanError::RunBetweenVertices {
+                operand: Operand::A,
+                face,
+                vertices: [VertexKey::default(); 2],
+            },
+        ),
+        (
+            "SelfTouchUnread",
+            BooleanError::SelfTouchUnread {
+                operand: Operand::A,
+                face,
+                vertices: [VertexKey::default(); 2],
+                why: topo::TouchUnread::InBand,
+                predicate: None,
             },
         ),
         (

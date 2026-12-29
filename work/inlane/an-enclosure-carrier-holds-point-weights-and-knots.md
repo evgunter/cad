@@ -11,6 +11,10 @@ refs: [the-skin-at-interval-encloses-the-nominal-skin]
 ---
 
 
+## 2026-12-26: the weights are held, and the knots are what is left
+
+LATHE built the weights half (`work/lathe/a-spline-wall-holds-its-weights-as-enclosures.md`): a carrier's door admits a weight that is an interval once its sign is certified, `CarrierWeightNotAPoint` and `weights_f64_interim` are gone, and every reader of a held weight is registered in `scripts/gates/wide-weight-readers.counts`. So "Every arc section" below no longer refuses. The second case, an averaged knot, still does, and S5d to S5z are open for the knots alone.
+
 ## Finding
 
 Since `the-skin-at-interval-encloses-the-nominal-skin`, a loft or sweep
@@ -140,7 +144,7 @@ Option A, framed as a correction rather than a permission (fork-log row
   - A carrier and the fit refuse a wide breakpoint typed (`CarrierKnotNotAPoint`) until their readers move.
 - **S2, weights (staged as S1, the orchestrator's ruling (A)):**
   - `Weights<T>` holds weights, certified strictly positive for every member (`WeightSignUndecided` with its margin).
-  - `weights_f64_interim` refuses loud, and the gate counts it.
+  - `weights_f64_interim` refuses loud, and the gate counts it. (Gone since PR 11245: `weights()` is on an `f64` carrier alone, `point_weights()` answers `None` at a weight that is no number, and `scripts/gates/wide-weight-readers.counts` lists who reads `held_weights()`.)
   - The carrier door refuses a wide weight as `CarrierWeightNotAPoint` (renamed from `WeightNotAPoint`) until S4/S5 move the knot algebra and the certificates.
   - Also in S2:
     - the gate counts the f64 knot and weight holders;
@@ -275,6 +279,10 @@ injectivity rows on their walls run at `f64` only.
 `demos/tour/tests/wall_jets.rs` pins both refusals, and its rows go red
 when this lands. The `Interval` twin there is the sweep crate's lens
 loft (`lens_walls_hold_against_themselves_moved_off_the_origin_at_both_scalars`).
+Since PR 11808 a weight may be an interval. The blade now refuses for an
+averaged knot, `CarrierKnotNotAPoint { index: 1 }`. The second wall is now the
+tour's rim-tangent loft (`tests/common/rim_tangent_loft.rs`), a sweep, whose
+knots are stated: it builds at `Interval` and its walls hold there.
 
 ## Rows waiting on the door (PR 7292, 2026-11-22)
 
