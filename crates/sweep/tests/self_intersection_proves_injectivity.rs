@@ -13315,6 +13315,37 @@ fn a_narrow_sector_of_a_thin_rod_holds_cheaply_as_built_and_holds_turned() {
     assert!(wrong.is_empty(), "each pose reads as pinned: {wrong:#?}");
 }
 
+/// **A cube with millimetre fillets on every edge is embedded in few splits**,
+/// at both scalars: a side of 1 and radii of `1e-2` and `1e-3`. Each fillet
+/// is a quarter turn of a cylinder beside two planes tangent to it. Red at
+/// `Interval` where the wall's side of a plane is read off its rate over the
+/// box's `|Φ_u|`, which holds zero over a quarter turn
+/// (`topo::injective`'s `leaves_by`): each plane and wall are then cut until
+/// they are about `2r` long, 16,524 splits in all at `1e-2`, and out of pairs
+/// at `1e-3`.
+#[test]
+fn a_cube_with_millimetre_fillets_is_embedded_cheaply_at_both_scalars() {
+    fn row<T: Scalar + geom_core::Certifies + geom_core::Bounds>(scalar: &str) {
+        use sweep::test_support::{cube, finished};
+        let cube = finished("the cube", cube::<T>(1.0, tol()), tol());
+        let edges: Vec<topo::EdgeKey> = cube.edges().map(|(k, _)| k).collect();
+        for r in [1e-2, 1e-3] {
+            let die = sweep::blend::build::fillet_edges(&cube, &edges, T::from_f64(r), tol())
+                .expect("every edge takes the fillet");
+            let report = embedding_of_finished(&finished("the die", die.body, tol()));
+            assert!(
+                matches!(report.verdict, topo::clearance::Embedding::Embedded)
+                    && report.receipt.splits < 4_000,
+                "radius {r:e} at {scalar}: {:?} {:?}",
+                report.verdict,
+                report.receipt
+            );
+        }
+    }
+    row::<f64>("f64");
+    row::<Interval>("Interval");
+}
+
 /// **A thin rod a hundred units out is embedded as cheaply as in place**, at
 /// both scalars: of radius `1e-6`, or a thousand ε where that is more, whole
 /// ([`thin_rod_at`]) and as a 100° and a 170° sector with its complement. Out there a coordinate's rounding is about

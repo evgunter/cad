@@ -73,6 +73,8 @@ mod a_files_solids_are_the_operands_of_an_assemble;
 mod a_folded_printed_edge_reads_back;
 #[path = "a_foreign_carrier_splits_at_each_c0_knot.rs"]
 mod a_foreign_carrier_splits_at_each_c0_knot;
+#[path = "a_joint_a_hair_off_tangent_round_trips.rs"]
+mod a_joint_a_hair_off_tangent_round_trips;
 #[path = "a_leaning_round_body_crosses_the_wire.rs"]
 mod a_leaning_round_body_crosses_the_wire;
 #[path = "a_line_beside_a_straight_spline_joins.rs"]
@@ -83,6 +85,8 @@ mod a_line_two_planes_meet_in_is_stored_in_the_box;
 mod a_lofts_cap_rim_is_its_walls_row;
 #[path = "a_lofts_plane_walls_round_trip.rs"]
 mod a_lofts_plane_walls_round_trip;
+#[path = "a_moved_spline_edge_that_crosses_itself_refuses.rs"]
+mod a_moved_spline_edge_that_crosses_itself_refuses;
 #[path = "a_pipe_is_cut_across_its_joint.rs"]
 mod a_pipe_is_cut_across_its_joint;
 #[path = "a_printed_curve_that_bulges_between_samples_is_measured.rs"]

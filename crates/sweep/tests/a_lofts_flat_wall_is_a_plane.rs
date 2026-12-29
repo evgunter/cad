@@ -882,7 +882,7 @@ fn slabs_stacked_by_hand_drift_out_of_one_plane_too() {
     // Each union's merge reads one new slab against the plane that holds the
     // ones below, so what refuses is that pair and not the whole run. Were
     // these to unite, the loft would refuse more than they do.
-    let refused = stacked.err().expect("the stacked slabs refuse");
+    let refused = stacked.expect_err("the stacked slabs refuse");
     assert!(
         matches!(
             &refused,
