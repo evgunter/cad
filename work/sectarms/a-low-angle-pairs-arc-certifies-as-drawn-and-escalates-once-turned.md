@@ -41,8 +41,8 @@ directions (`ssi::own_frames`) it would turn on the pair alone. The trace
 comes first: which reading escalates, over which box, and how wide it is in
 each placement.
 
-An ordinary pair pays for the same thing in cells. Of 50 pairs that build in
-each of five placements, crossing at 0.4 to 1.4 rad, 21 take more than a
-quarter more cells in one placement than in another: up to 3.1 times at 1e-9,
-5.2 at 1e-6 and 3.0 at 1.37e-12. In the four traced, the count moves with the
+An ordinary pair pays for the same thing in cells. Of the 49 pairs that read in
+each of five placements at 1e-9, crossing at 0.25 to 1.5 rad, 21 take more than a
+quarter more cells in one placement than in another: up to 4.1 times at 1e-9,
+5.7 at 1e-6 and 4.4 at 1.37e-12. In the four traced, the count moves with the
 arc's tube, which halves once or twice by placement (PR 11574's review).

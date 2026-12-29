@@ -192,8 +192,7 @@ fn a_wide_windows_box_holds_the_walls_points() {
 /// both, and in no more than four times with three knots there a nanometre
 /// apart: one shape in one chart, cut into cells of no size or next to none.
 ///
-/// Red against: a window's empty spans counted as cells of it where the
-/// window is read off its control points however far they reach.
+/// Red against: a window's empty spans counted as cells of it.
 #[test]
 fn walls_with_knots_that_stand_together_are_cleared_as_soon() {
     let k = || KnotVector::clamped([[0.0; 4], [1.0; 4]].concat(), 3).unwrap();
