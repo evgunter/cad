@@ -798,9 +798,10 @@ pub(super) fn refuse_wanted<T: Decide + crate::props::AtRestPolicy>(
 /// two arcs the germ nearest it leaves away from it, and on neither does one
 /// leave toward it.
 ///
-/// The section goes in and out of the two faces only at a site, so between
-/// the joint and the first site on an arc it is inside them throughout or
-/// nowhere. A germ there that leaves away from the joint has the chord on its
+/// The section goes in or out of the two faces only at a site, and a chord
+/// through the joint would have to be on both its arcs, so one arc whose
+/// nearest germ leaves away clears it. Between the joint and the first site
+/// on an arc the section is inside both faces throughout or nowhere. A germ there that leaves away from the joint has the chord on its
 /// far side, so the stretch up to the joint is outside, and the joint with
 /// it; the other arc's stretch from the joint is then outside too, up to a
 /// site whose germ leaves away. A germ toward the joint has a chord that ends

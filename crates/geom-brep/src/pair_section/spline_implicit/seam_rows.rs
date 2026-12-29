@@ -460,6 +460,46 @@ fn an_open_wall_has_no_joints() {
     }
 }
 
+/// **Only a wall that closes has its loop closed, whichever way round its
+/// chart lies**: a level plane's arc runs once round a tube closed along `v`,
+/// or along `u`, and ends on the seam's two sides, joined where the wall is
+/// closed. Where it gapes by 3 ε the arc has the same two ends, as near each
+/// other in space, and none is joined. Neither is a loop the march closed.
+///
+/// Red against: a march asked whether it is back at its seed by its distance
+/// in space alone (the gaping wall refuses `ClosureReturn`).
+#[test]
+fn a_loop_round_a_wall_closes_at_its_joint_either_way_round() {
+    let other_way = |w: Surface<f64>| match w {
+        Surface::Nurbs(net) => Surface::Nurbs(std::sync::Arc::new(net.transposed())),
+        w => panic!("a tube is a net: {w:?}"),
+    };
+    for (gap, closes) in [(0.0, true), (3.0 * band().zero(), false)] {
+        let tube = || tube(SIDES, gap, 1.0);
+        for (what, w) in [("along u", tube()), ("along v", other_way(tube()))] {
+            // As in `an_open_wall_has_no_joints`.
+            let section = match listed_at(&across(0.4, 0.0), &w) {
+                Err(SectionError::Spent(_)) if !closes && band().zero() < 1e-11 => continue,
+                read => read.unwrap_or_else(|e| panic!("{what}, open by {gap:e}: {e:?}")),
+            };
+            let sides = reaches(&section);
+            assert_eq!(sides.len(), 1, "{what}, open by {gap:e}: one arc");
+            assert_eq!(sides[0].len(), 2, "{what}, open by {gap:e}: {sides:?}");
+            let mut joined: Vec<_> = joints(&section)
+                .into_iter()
+                .flat_map(|j| j.unwrap_or_else(|e| panic!("{what}: joined: {e:?}")))
+                .collect();
+            joined.sort_by_key(|&(_, end)| end == SpanEnd::End);
+            let want: &[_] = if closes {
+                &[(0, SpanEnd::Start), (0, SpanEnd::End)]
+            } else {
+                &[]
+            };
+            assert_eq!(joined, want, "{what}, open by {gap:e}");
+        }
+    }
+}
+
 /// **A section that leaves the seam nearly along it is not joined**, since
 /// which side it leaves on is in doubt: the plane that holds the seam,
 /// turned about its middle. The two ends are handed to the rule here, since

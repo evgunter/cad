@@ -2303,7 +2303,13 @@ where
     }
     // One point of space may be two of a chart, where the wall comes back to
     // itself or nearly does. A place more than a step from the seed on the
-    // chart is no return to it, however near the two stand in space.
+    // chart is no return to it, however near the two stand in space. No turn
+    // of the chart is taken off first, and a wall that does close loses no
+    // loop by it: a march on a chart ends at the chart's sides and is never
+    // carried over one, so a loop across a seam is not closed here. It ends
+    // on the seam's two sides, and the section joins the ends there
+    // (`pair_section::SectionJoint`). A trace with no chart, a point of
+    // space for its state, reads one distance both times.
     if distance_meters(sys, &at, seed) > distance_meters(sys, &ahead.from, &ahead.to) {
         return Ok(Meeting::Past);
     }
