@@ -1039,6 +1039,17 @@ fn a_loop_whose_tip_stands_past_its_corners_shells() {
         };
         assert_ne!(walls[0], walls[1], "a marched edge is between two walls");
         arcs += 1;
+        let (t0, t1) = curve.params();
+        println!(
+            "DIAG {} closed={} n={} span={t0}..{t1} first={:?} last={:?} at0={:?} at1={:?}",
+            curve.carrier().kind() as u8,
+            matches!(curve.carrier(), geom::Curve3::Periodic(_)),
+            marched.len(),
+            marched[0],
+            marched[marched.len() - 1],
+            curve.carrier().eval(t0),
+            curve.carrier().eval(t1)
+        );
         // One curve, whichever way an arc runs it.
         let mut points: Vec<_> = marched.iter().map(|p| [p.x, p.y, p.z]).collect();
         points.sort_by(|p, q| p.partial_cmp(q).expect("finite"));
