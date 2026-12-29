@@ -8642,28 +8642,28 @@ fn past_line(
         }
     };
     let end = if high { t1 } else { t0 };
-    let (stored, l) = (over(end, end)?.ends()?, line.ends()?);
-    let above = if stored.hi() < l.lo() {
-        true
-    } else if l.hi() < stored.lo() {
-        false
-    } else {
+    let l = line.ends()?;
+    // Whether `x` is wholly below the line, or wholly above it.
+    let below = |x: Interval| x.ends().is_some_and(|x| x.hi() < l.lo());
+    let above = |x: Interval| x.ends().is_some_and(|x| l.hi() < x.lo());
+    let stored = over(end, end)?;
+    let ends_below = below(stored);
+    if !ends_below && !above(stored) {
         return None;
-    };
-    // The row less its last `d` of parameter, where that is clear.
+    }
+    // On the end's side of the line, and on the other.
+    let beyond = |x| if ends_below { below(x) } else { above(x) };
+    let clear = |x| if ends_below { above(x) } else { below(x) };
+    // The row less its last `d` of parameter, where that is clear. One cut
+    // at a point still past the line holds that point, so it is not: that is
+    // read first, off the one piece there, and spares the box of every piece.
     let rest = |d: f64| {
-        let rest = if high {
-            over(t0, t1 - d)
-        } else {
-            over(t0 + d, t1)
-        }?;
-        let r = rest.ends()?;
-        (if above {
-            l.hi() < r.lo()
-        } else {
-            r.hi() < l.lo()
-        })
-        .then_some(rest)
+        let cut = if high { t1 - d } else { t0 + d };
+        if over(cut, cut).is_some_and(beyond) {
+            return None;
+        }
+        let rest = if high { over(t0, cut) } else { over(cut, t1) }?;
+        clear(rest).then_some(rest)
     };
     // From the shortest up: a row's box is loose by where it is cut, so one
     // clear of the line at a length need not be at every longer one.
@@ -12269,6 +12269,7 @@ mod extent_rows {
     use core::f64::consts::{PI, TAU};
     use geom_brep::{Channel, Pcurve};
     use geom_core::Point3;
+    use geom_core::spline::restrictions;
     use geom_core::test_support::RawEnds as _;
     use geom_core::{Interval, Real};
 
@@ -13466,6 +13467,69 @@ mod extent_rows {
                 },
                 "a last leg of {leg:e}: the piece reaches {far:e}"
             );
+        }
+    }
+
+    /// [`super::past_line`]'s rest by its own words: the box of all the row but
+    /// its last `d`, for the first `d` of the halvings, the shortest first, at
+    /// which it is clear of the seam.
+    fn rest_by_every_box(row: &Pcurve<Interval>, high: bool) -> Option<Interval> {
+        let over = |a: f64, b: f64| {
+            let w = row.chart_box(Interval::from_f64(a), Interval::from_f64(b));
+            Interval::from_bounds(w.u_min.lo(), w.u_max.hi())
+        };
+        let end = if high { 1.0 } else { 0.0 };
+        let ends_below = over(end, end).hi() < 0.0;
+        (1..=super::HALVINGS).rev().find_map(|n| {
+            let d = 0.5_f64.powi(n);
+            let rest = if high {
+                over(0.0, 1.0 - d)
+            } else {
+                over(d, 1.0)
+            };
+            let clear = if ends_below {
+                rest.lo() > 0.0
+            } else {
+                rest.hi() < 0.0
+            };
+            clear.then_some(rest)
+        })
+    }
+
+    /// **A cut still past the line is told by its point, and the row's rest is
+    /// the one every box would give, to the bit** ([`super::past_line`]): on a
+    /// row of 32 pieces that ends 1e-15 to a tenth of a radian past the seam, on
+    /// either side of it, at either end of its span. The rest's box restricts
+    /// every piece it reaches, at each of up to 52 halvings, up to 4,854
+    /// restrictions here; the point restricts one piece, and the most is 276. Red if a cut is passed over that a box would have cleared, or if
+    /// every box is read.
+    #[test]
+    fn a_cut_still_past_the_line_is_passed_over_by_its_point_alone() {
+        let inner: Vec<f64> = (1..32).map(|k| f64::from(k) / 32.0).collect();
+        for over in [1e-15, 3e-12, 1e-6, 0.1] {
+            for side in [1.0, -1.0] {
+                for high in [true, false] {
+                    let count = inner.len() + 4;
+                    let at = |k: usize| f64::from(u32::try_from(k).expect("few points"));
+                    let mut points: Vec<[f64; 2]> = (0..count)
+                        .map(|k| [side * (0.3 - (0.3 + over) * at(k) / at(count - 1)), 0.5])
+                        .collect();
+                    if !high {
+                        points.reverse();
+                    }
+                    let posed = overrun(3, &inner, &points, 1.0);
+                    let (taken, past) = restrictions::taken_by(|| {
+                        read_past(&posed, high, on_seam(1.0, 0.5)).expect("read")
+                    });
+                    let ends = |x: Interval| [x.lo().to_bits(), x.hi().to_bits()];
+                    assert_eq!(
+                        Some(ends(past.rest)),
+                        rest_by_every_box(&posed.0, high).map(ends),
+                        "{over:e} past, side {side}, high {high}"
+                    );
+                    assert!(taken <= 300, "{over:e} past: {taken} restrictions");
+                }
+            }
         }
     }
 
