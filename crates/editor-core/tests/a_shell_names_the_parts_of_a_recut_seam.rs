@@ -9,10 +9,11 @@
 
 use crate::corpus::{self, body_of, eval, failures};
 use crate::fixture::{self, ang, len, len2, minted};
+use editor_core::pose::{PoseRole, RoleRead};
 use editor_core::test_support::{axes_at, frame_on};
 use editor_core::{
-    CapEnd, DocEdit, EntityKind, LoopProgram, MeasurePrimitive, Node, Operand, ProfileDoc,
-    ProfileProgram, RecipeNodeId, RoleSeg, SlotId, StableName, ValuePayload,
+    Bodies, CapEnd, DocEdit, EntityKind, LoopProgram, MeasurePrimitive, Node, NodeErrorKind,
+    Operand, ProfileDoc, ProfileProgram, RecipeNodeId, RoleSeg, SlotId, StableName, ValuePayload,
     names::{Entry, Qualifier, Sense},
     program::DrawnOn,
 };
@@ -77,18 +78,23 @@ fn document(t: f64, (arcs, phase): (u32, f64), hole: f64) -> (ProfileDoc, [Recip
     (doc, [rod, cut, shell, measure])
 }
 
-/// The rod less the hole, inset by `by`, whose hole is grown by it: the
-/// disc's prism, less `∫ 4·h(y)·√(r² − y²) dy` over the hole's disc.
-fn volume(by: f64) -> f64 {
-    let (r, hole, n) = (ROD - by, HOLE + by, 4000);
+/// What a rod of radius `r` and one of radius `hole`, their axes crossing
+/// square, have in common: `∫ 4·h(y)·√(r² − y²) dy` over the thinner's disc.
+fn common(r: f64, hole: f64) -> f64 {
+    let n = 4000;
     let step = core::f64::consts::PI / f64::from(n);
-    let taken: f64 = (0..n)
+    (0..n)
         .map(|i| {
             let (sin, cos) = ((f64::from(i) + 0.5) * step).sin_cos();
             4.0 * (hole * sin).powi(2) * (r * r - (hole * cos).powi(2)).sqrt() * step
         })
-        .sum();
-    core::f64::consts::PI * r * r * (LONG - 2.0 * by) - taken
+        .sum()
+}
+
+/// The rod less the hole, inset by `by`, whose hole is grown by it.
+fn volume(by: f64) -> f64 {
+    let r = ROD - by;
+    core::f64::consts::PI * r * r * (LONG - 2.0 * by) - common(r, HOLE + by)
 }
 
 /// **The pieces of a cavity's seam are named for the seam and by their
@@ -207,4 +213,123 @@ fn a_drilled_rod_of_three_arcs_shells_with_its_names() {
             .count()
     };
     assert_eq!(faces(shell), 2 * faces(cut));
+}
+
+/// **A run cut in two and united again, a branch over the joint, shells by a
+/// wall that uncovers a seam there.** The union keeps the circle that the
+/// halves meet at. On the cavity a seam that the branch covered ends on that
+/// circle, and the corner is named by the seam's twin and the twin of the
+/// other half's wall.
+///
+/// The seam is `10·sin 35° = 5.74` mm off the branch's axis, inside its 6 mm,
+/// and on the inset walls `9·sin 35° = 5.16`, outside its 5.
+#[test]
+fn a_seam_that_ends_on_a_joint_of_two_lengths_has_a_corner_named_for_both() {
+    let t = 0.001;
+    let mut r = corpus::Recorder::new();
+    let rod = |r: &mut corpus::Recorder, radius, phase: f64, long, on| {
+        let round = LoopProgram::CircleSplit {
+            centre: len2([0.0, 0.0]),
+            radius: len(radius),
+            n: 2,
+            phase: ang(phase.to_radians()),
+        };
+        let profile = r.insert(Node::Profile(ProfileProgram {
+            loops: vec![round.into()],
+            ids: Vec::new(),
+            on,
+        }));
+        r.insert(Node::Extrude {
+            profile: profile.into(),
+            distance: len(long),
+            slide: editor_core::straight(),
+        })
+    };
+    let half = LONG / 2.0;
+    let whole = rod(&mut r, ROD, 35.0, LONG, None);
+    let on_run = Operand::output(whole, 0);
+    let (x, y, z) = ([1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]);
+    let middle = frame_on(
+        &r.doc,
+        &on_run,
+        &axes_at([0.0, 0.0, half], x, y),
+        Tol::witness(),
+    );
+    let split = r.insert(Node::Split {
+        target: whole.into(),
+        tool: RoleRead::through(middle, PoseRole::Xy),
+    });
+    let out = frame_on(
+        &r.doc,
+        &on_run,
+        &axes_at([0.0, 0.0, half], y, z),
+        Tol::witness(),
+    );
+    let drawn = DrawnOn {
+        frame: out,
+        faces: Vec::new(),
+    };
+    let branch = rod(&mut r, HOLE, -13.0, half, Some(drawn));
+    let members = [0, 1].map(|i| Operand::output(split, i).into());
+    let run = r.insert(Node::Union {
+        members: Bodies::spelled(members.to_vec()),
+    });
+    let tee = r.insert(Node::Union {
+        members: Bodies::spelled(vec![run.into(), branch.into()]),
+    });
+    let shell = r.insert(Node::shell(Operand::output(tee, 0), len(t), Vec::new()));
+    let ev = eval::<f64>(&r.doc);
+    let undecided = |kind: &NodeErrorKind| match kind {
+        NodeErrorKind::Boolean { error, .. } => {
+            matches!(**error, topo::BooleanError::Escalated(_))
+        }
+        _ => false,
+    };
+    if Tol::witness().eps() > 1e-7 && ev.node_error(tee).is_some_and(|e| undecided(&e.kind)) {
+        test_utils::vacuity::stood_down("the shelled run", "its union is undecided");
+        return;
+    }
+    let bad = failures(&ev);
+    assert!(bad.is_empty(), "the shelled run:\n{}", bad.join("\n"));
+
+    let table = ev.table_at(shell).expect("evaluated");
+    let source = ev.table_at(tee).expect("evaluated");
+    let mut crossings = 0;
+    for (name, entry) in table.iter() {
+        assert!(matches!(entry, Entry::Unique(_)), "{name:?} is one thing");
+        if name.node != shell {
+            continue;
+        }
+        let [RoleSeg::Crossing { edge, face, .. }] = &name.path[..] else {
+            continue;
+        };
+        for of in [edge.name(), face.name()] {
+            let [RoleSeg::Inner(of)] = &of.path[..] else {
+                panic!("{name:?} is made of twins")
+            };
+            assert!(source.lookup(of.name()).is_some(), "{name:?}");
+            assert_ne!(of.name().node, branch, "both are the run's: {name:?}");
+        }
+        assert!(table.lookup(face.name()).is_some(), "{name:?}");
+        crossings += 1;
+    }
+    assert!(crossings > 0, "a seam has an end that no old corner is");
+
+    let tol = Tol::witness();
+    let body = topo::test_support::finished("the shell", body_of(&ev, shell).clone(), tol);
+    let read = topo::mass_properties(&body, tol, topo::test_support::pinned_resolution(tol))
+        .expect("it measures")
+        .enclosure;
+    let solid = |by: f64| {
+        let (r, b) = (ROD - by, HOLE - by);
+        core::f64::consts::PI * (r * r * (LONG - 2.0 * by) + b * b * (half - by))
+            - common(r, b) / 2.0
+    };
+    let want = solid(0.0) - solid(t);
+    let pad = 1e-9 * want + 6e-3 * tol.eps();
+    assert!(
+        (read.volume - want).abs() <= pad,
+        "{}, want {want}",
+        read.volume
+    );
 }

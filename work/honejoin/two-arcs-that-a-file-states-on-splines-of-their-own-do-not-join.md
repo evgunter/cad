@@ -33,6 +33,16 @@ Row: `step-import`
 which turns when this is built. The same run with a hole at 60°, shelled by
 2.5 mm, refuses alike.
 
+**A square hole or branch can meet it too.** Of the bodies that a review drew at
+random, 22 with every crossing at a right angle to the rod refuse so read back.
+Twelve of those were run as they were made too, and nine shell. All but one have
+an outline of three to six arcs, and most a crossing whose axis is off the
+rod's: one hole, two crossings on three arcs, a collar. One of them, in mm and
+degrees: a rod of radius 10 over `|z| ≤ 30`, in five arcs from 30.0249, less a
+through hole of radius 5.8302 in four arcs from 47.7959, its axis at 246.8163
+from `x` and shifted by (−1.20101, 0.51435), shelled by 0.3899. The two bodies
+above have rods in one or two arcs and refuse as well.
+
 **An idea, not tried.** Both arcs lie on the section of the same two surfaces.
 The offset door already derives such an edge again from its surfaces
 (`replace_face::derive_edge`): an arc derived so, on the walls moved by nothing,

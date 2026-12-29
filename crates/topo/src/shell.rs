@@ -1163,6 +1163,16 @@ impl<T: Real> AsShelled<'_, T> {
                  stands clear of the corner"
             ),
             R::CornerSection {
+                verdict: crate::offset_derive::CornerVerdict::ComesBack { offset },
+                ..
+            } => write!(
+                f,
+                "a wall {} thick leaves a corner of a face no place on an edge beside it: the \
+                 edge turns back through the face before it reaches the wall's inner side. \
+                 Recourse: {THINNER_WALL}",
+                geom_core::prose::computed(&offset.abs(), geom_core::Dimension::Length)
+            ),
+            R::CornerSection {
                 verdict:
                     verdict @ (crate::offset_derive::CornerVerdict::PathUnread { .. }
                     | crate::offset_derive::CornerVerdict::ReturnUnread { .. }),
@@ -4304,7 +4314,7 @@ fn along<T: Decide>(
         unreachable!("{edge:?} is a seam of a finished wall, and a finished wall has no null edge")
     };
     let (t0, t1) = curve.params();
-    let found = stretch_between(&curve.carrier_as_read(), (t0, t1), (from, to), band)
+    let found = stretch_between(curve.stored_carrier(), (t0, t1), (from, to), band)
         .map_err(|source| ShellError::Escalated { source })?;
     let Some(Stretch {
         carrier,

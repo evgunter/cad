@@ -43,7 +43,7 @@ use crate::euler_ring::MekrSite;
 use crate::geometry::SurfaceKey;
 use crate::live::proven;
 use crate::moved_cells::{NewCorner, Trace};
-use crate::replace_face::{MovedEdgeCause, PassCause, ReplaceFaceError};
+use crate::replace_face::{MayTurnOn, ReplaceFaceError};
 use crate::validate::WedgeSide;
 use crate::wedge_reach::edge_faces;
 
@@ -359,8 +359,8 @@ pub(crate) fn refused_on<T: Decide>(
     body: &Body<T>,
     refusal: &ReplaceFaceError<T>,
 ) -> Option<EdgeKey> {
-    if let ReplaceFaceError::MovedEdgesMeet { edge, other, .. } = *refusal {
-        return [edge, other].into_iter().find(|&e| is_cut(body, e));
+    if let MayTurnOn::Edges(edges) = refusal.may_turn_on() {
+        return edges.into_iter().find(|&e| is_cut(body, e));
     }
     corners_named(body, refusal).into_iter().find_map(|v| {
         let around = body.vertex_orbit_linked(v).into_iter();
@@ -373,26 +373,13 @@ pub(crate) fn refused_on<T: Decide>(
 /// The corners of `body` that `refusal` says have no one place on the moved
 /// walls, or an edge between them that is not found there.
 fn corners_named<T: Decide>(body: &Body<T>, refusal: &ReplaceFaceError<T>) -> Vec<VertexKey> {
-    match *refusal {
-        ReplaceFaceError::CornerSection { vertex, .. }
-        | ReplaceFaceError::VertexDisagreement { vertex, .. } => vec![vertex],
-        ReplaceFaceError::EdgeSection {
-            edge,
-            verdict: crate::offset_derive::SectionVerdict::NoBranch,
-            ..
-        }
-        | ReplaceFaceError::MovedCornersPass {
-            edge,
-            cause: PassCause::Seam | PassCause::Unnamed,
-        }
-        | ReplaceFaceError::MovedEdgeOffRegion {
-            edge,
-            cause: MovedEdgeCause::OffItsReading,
-        } => {
+    match refusal.may_turn_on() {
+        MayTurnOn::Corner(vertex) => vec![vertex],
+        MayTurnOn::EndsOf(edge) => {
             let (a, b) = crate::query::edge_ends(body, edge);
             vec![a, b]
         }
-        _ => Vec::new(),
+        MayTurnOn::Edges(_) | MayTurnOn::NoCut => Vec::new(),
     }
 }
 
@@ -1444,6 +1431,11 @@ fn corner_holding<T: Decide + crate::props::AtRestPolicy>(
 
 /// Where `line`, the moved line of the cut `cut`, meets the edges of the
 /// wall that `faces` make up, along it.
+///
+/// Every edge of the wall is met here, the cuts laid before this one among
+/// them, and a touch refuses. So a cut laid from one landing to the next runs
+/// into nothing between them, and no reading asks it again of the wall once it
+/// is down.
 fn landings<T: Decide + crate::props::AtRestPolicy>(
     body: &Body<T>,
     faces: &BTreeSet<FaceKey>,

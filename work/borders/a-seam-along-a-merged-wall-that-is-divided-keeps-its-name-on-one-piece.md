@@ -2,9 +2,10 @@
 id: a-seam-along-a-merged-wall-that-is-divided-keeps-its-name-on-one-piece
 kind: issue
 title: a seam edge along a wall that two cuts made keeps its name on one piece when the wall is divided, and a selection of it carries over silently
-status: open
+status: dispatched
 opened: 2026-12-25
 priority: P1
+branch: borders/part-in-pieces
 ---
 
 

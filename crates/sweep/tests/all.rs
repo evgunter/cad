@@ -185,6 +185,8 @@ mod a_face_off_the_tangent_ruling;
 mod a_face_reads_its_chart_image;
 #[path = "a_face_the_lane_sides_is_assembled_once.rs"]
 mod a_face_the_lane_sides_is_assembled_once;
+#[path = "a_finish_reads_each_faces_region_once.rs"]
+mod a_finish_reads_each_faces_region_once;
 #[path = "a_finished_revolved_body_moved_rigidly_stays_finished.rs"]
 mod a_finished_revolved_body_moved_rigidly_stays_finished;
 #[path = "a_fitted_sections_cap_is_embedded.rs"]
@@ -419,6 +421,8 @@ mod a_shallow_dome_holds_at_its_circle;
 mod a_sheath_grafted_on_its_blade;
 #[path = "a_sheet_face_reads_its_apex_copy_off_its_stored_lift.rs"]
 mod a_sheet_face_reads_its_apex_copy_off_its_stored_lift;
+#[path = "a_short_rod_touching_another_along_a_ruling.rs"]
+mod a_short_rod_touching_another_along_a_ruling;
 #[path = "a_short_shallow_strut_between_wide_walls_is_a_corner.rs"]
 mod a_short_shallow_strut_between_wide_walls_is_a_corner;
 #[path = "a_slender_cone_halved_through_its_axis.rs"]
@@ -1863,6 +1867,8 @@ mod rest_zip_admission;
 #[path = "session_box_reach.rs"]
 mod session_box_reach;
 
+#[path = "a_flat_across_a_rod_joint_moves_along_its_loops.rs"]
+mod a_flat_across_a_rod_joint_moves_along_its_loops;
 #[path = "a_grazed_rim_never_pinches.rs"]
 mod a_grazed_rim_never_pinches;
 #[path = "an_offset_corner_travels_along_its_held_edge.rs"]
@@ -1896,6 +1902,8 @@ mod a_boxed_motion_moves_a_finished_body;
 mod a_closed_conic_in_the_partners_face;
 #[path = "a_cone_with_a_tilted_seam.rs"]
 mod a_cone_with_a_tilted_seam;
+#[path = "a_corner_of_two_section_splines_is_embedded.rs"]
+mod a_corner_of_two_section_splines_is_embedded;
 #[path = "a_cut_body_answers_its_own_tool_again.rs"]
 mod a_cut_body_answers_its_own_tool_again;
 #[path = "a_cut_loft_unites_again.rs"]
@@ -2009,6 +2017,8 @@ mod a_corner_past_a_grooves_middle_keeps_its_side;
 mod a_curved_pinned_wall_cut_at_its_rim_holds_its_volume;
 #[path = "a_cut_spheroids_body_is_measured.rs"]
 mod a_cut_spheroids_body_is_measured;
+#[path = "a_fillet_along_two_crossing_cylinders_is_carved.rs"]
+mod a_fillet_along_two_crossing_cylinders_is_carved;
 #[path = "a_finished_body_reads_no_cover_short_of_its_points.rs"]
 mod a_finished_body_reads_no_cover_short_of_its_points;
 #[path = "a_general_edge_is_judged_by_its_growth.rs"]

@@ -56,7 +56,9 @@ pub enum VertexOrigin {
     /// old end is among the cells that are gone.
     Vertex(VertexKey),
     /// It is new: `edge`, a cut of a round wall, meets `face` there, which
-    /// it did not meet before.
+    /// it did not meet before. That is the face across the edge it ends on: of
+    /// another surface, or, where that edge is inside its own wall, as the
+    /// circle that two lengths of one rod share is, the wall's next face.
     Crossing {
         /// The cut.
         edge: EdgeKey,
@@ -289,8 +291,16 @@ impl Trace {
     }
 
     /// The map from `after`, the moved body, to `before`.
-    pub(crate) fn cells<T: Real>(&self, before: &Body<T>, after: &Body<T>) -> MovedCells {
-        let vertices = self.vertices(before, after);
+    ///
+    /// # Errors
+    ///
+    /// A cut of which no face lies across where it ends now.
+    pub(crate) fn cells<T: Real>(
+        &self,
+        before: &Body<T>,
+        after: &Body<T>,
+    ) -> Result<MovedCells, EdgeKey> {
+        let vertices = self.vertices(before, after)?;
         let mut edges = self.arcs(before, after, &vertices);
         edges.extend(self.cuts());
         edges.retain(|&moved, origin| *origin != EdgeOrigin::Edge(moved));
@@ -310,12 +320,12 @@ impl Trace {
                     .filter_map(|(k, _)| gone(Cell::Vertex(k), after.get_vertex(k).is_some())),
             )
             .collect();
-        MovedCells {
+        Ok(MovedCells {
             faces,
             edges,
             vertices,
             gone,
-        }
+        })
     }
 
     /// The old face that `face` is.
@@ -328,7 +338,7 @@ impl Trace {
         &self,
         before: &Body<T>,
         after: &Body<T>,
-    ) -> BTreeMap<VertexKey, VertexOrigin> {
+    ) -> Result<BTreeMap<VertexKey, VertexOrigin>, EdgeKey> {
         let live = |v: &VertexKey| after.get_vertex(*v).is_some();
         self.corners
             .iter()
@@ -343,20 +353,40 @@ impl Trace {
                 let origin = match was.filter(|old| !live(old)) {
                     Some(old) => VertexOrigin::Vertex(old),
                     None => {
-                        let across = after
+                        let there: BTreeSet<FaceKey> = after
                             .faces_of_vertex_linked(v)
                             .into_iter()
                             .map(|f| self.face(f))
-                            .filter(|&f| before.get_face(f).is_some_and(|f| f.surface != chart))
-                            .min();
-                        let Some(face) = across else {
-                            unreachable!("{v:?} is where a cut meets the edge of its wall")
-                        };
+                            .collect();
+                        let off_the_wall =
+                            |f: &FaceKey| before.get_face(*f).is_some_and(|f| f.surface != chart);
+                        let own = self.beside(after, v, edge);
+                        let mut across = there.iter().copied();
+                        let face = across
+                            .clone()
+                            .find(off_the_wall)
+                            .or_else(|| across.find(|f| !own.contains(f)))
+                            .ok_or(edge)?;
                         VertexOrigin::Crossing { edge, face, starts }
                     }
                 };
-                (v, origin)
+                Ok((v, origin))
             })
+            .collect()
+    }
+
+    /// The old faces beside what was laid along `cut` and ends at `v`.
+    fn beside<T: Real>(&self, after: &Body<T>, v: VertexKey, cut: EdgeKey) -> BTreeSet<FaceKey> {
+        let ends = |edge| {
+            after
+                .edge_vertices(edge)
+                .is_some_and(|(a, b)| a == v || b == v)
+        };
+        self.laid
+            .iter()
+            .filter(|&(&edge, cuts)| cuts.contains(&cut) && ends(edge))
+            .flat_map(|(&edge, _)| crate::wedge_reach::edge_faces(after, edge))
+            .map(|f| self.face(f))
             .collect()
     }
 

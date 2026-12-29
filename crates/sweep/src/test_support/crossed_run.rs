@@ -118,10 +118,24 @@ impl Run<'_> {
     ///
     /// The boolean's.
     pub fn inset(&self, t: f64, tol: Tol) -> Result<AtRestBody<f64>, topo::BooleanError> {
-        let still = Vec3::new(0.0, 0.0, 0.0);
         let half = self.half - t;
         let run = rod_of_arcs(BIG - t, (-half, half), self.arcs, self.seam, tol);
-        let mut body = finished("the run", run, tol);
+        self.crossed(finished("the run", run, tol), t, tol)
+    }
+
+    /// `body`, a run drawn otherwise, with what crosses this one, inset by
+    /// `t`.
+    ///
+    /// # Errors
+    ///
+    /// The boolean's.
+    pub fn crossed(
+        &self,
+        mut body: AtRestBody<f64>,
+        t: f64,
+        tol: Tol,
+    ) -> Result<AtRestBody<f64>, topo::BooleanError> {
+        let still = Vec3::new(0.0, 0.0, 0.0);
         for c in self.crosses {
             let (r, far) = if c.hole {
                 (c.r + t, 2.0 * REACH)

@@ -392,7 +392,7 @@ pub(crate) fn offset_planes_together_staged<T: Decide + crate::props::AtRestPoli
                 what: "it has no curve to move",
             });
         };
-        let old_carrier = curve.carrier().clone();
+        let old_carrier = curve.stored_carrier();
         let (t0_old, t1_old) = curve.params();
         let description = curve.description().clone();
         let authority = curve.authority();
@@ -404,7 +404,7 @@ pub(crate) fn offset_planes_together_staged<T: Decide + crate::props::AtRestPoli
         // line the two moved planes meet in.
         let (carrier, t0, t1) = if pa.old_key == pb.old_key {
             (
-                crate::replace_face::translate_curve(&old_carrier, pa.delta),
+                crate::replace_face::translate_curve(old_carrier, pa.delta),
                 t0_old,
                 t1_old,
             )

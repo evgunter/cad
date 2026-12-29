@@ -7,7 +7,8 @@ opened: 2026-10-28
 closed: 2026-12-29
 priority: P1
 cost: H
-branch: shell/open-conic
+branch: shell/open-conic-offset
+pr: 12078
 ---
 
 
