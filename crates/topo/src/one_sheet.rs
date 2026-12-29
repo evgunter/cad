@@ -165,7 +165,7 @@ fn shown<T: geom_core::SpanLocate>(surface: &Surface<T>) -> bool {
 /// cells the proof takes, and nothing that it says.
 fn axis_to_cut(surface: &Surface<Interval>, cell: Cell) -> usize {
     let mid = cell.map(|(lo, hi)| geom::mid_param(lo, hi));
-    let norm = |d: [f64; 3]| d.iter().map(|x| x * x).sum::<f64>().sqrt();
+    let norm = |d: [f64; 3]| d.iter().map(|x| x.powi(2)).sum::<f64>().sqrt();
     let partials = |u: f64, v: f64| {
         let jet = surface.point_jet(u, v);
         [jet.du, jet.dv]
