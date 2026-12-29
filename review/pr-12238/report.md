@@ -117,11 +117,11 @@ Read on a merge with main at `a299242cae`, PRs 12267, 12287 and 12306.
 | 4, 5 | said in the body |
 | 6 | the reason given (a fast row may take 0.25 s) is enough |
 
-**600 dense recipes, 6 slides each**: 841,920 answers. 2,765
-edges that came to lie in parts refuse. All but 26 of these offer every part; the ten
-recipes with a part left out that I looked at (the first half of the run) hold, as the
-missing part, *another solid's* own edge or a wall of a new cut, which no name says is
-the same line. Turning the members round changes one recipe (1196), as on main. Saved and
+**598 dense recipes, 6 slides each**: 841,921 answers. 2,765
+edges that came to lie in parts refuse. All but 26 of these, in twelve
+recipes, offer every part. In the seven recipes of these that I looked at the part left
+out is *another solid's* own edge or a new cut's wall, which no name says is the same
+line. Turning the members round changes one recipe (1196), as on main. Saved and
 loaded, 75 of 75 read the same.
 
 ## Findings
@@ -137,7 +137,7 @@ loaded, 75 of 75 read the same.
    built (`a-piece-of-a-face-that-is-divided-upstream-keeps-its-name-on-one-part`). The
    README says without a reserve that the rule "is built for edges", and N3's *Not yet* on a
    seam is taken out. Please keep a *Not yet* there: a seam along a wall that an earlier
-   operation divided. One recipe of 600 did it.
+   operation divided. One recipe of 598 did it.
 2. **NOTE, demonstrated (sure).** An offer can stand in the list twice, and a set's refusal
    lists the bare names of its edges too, which are on no edge there (`flush set alone`).
    The second is main's `merge_offers`; the first comes of `offers.extend(merge_offers(..))`
