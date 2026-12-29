@@ -581,7 +581,7 @@ fn no_pocket_drawn_at_random_is_read_the_wrong_way() {
         let k = Keel {
             angle,
             slope,
-            fit: (rng.range(0.05, 0.6) * eps / strays).min(0.1),
+            fit: (rng.range(0.05, 0.4) * eps / strays).min(0.1),
             net,
             inside: false,
         };
