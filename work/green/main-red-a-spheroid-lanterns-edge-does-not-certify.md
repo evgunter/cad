@@ -2,8 +2,9 @@
 id: main-red-a-spheroid-lanterns-edge-does-not-certify
 kind: issue
 title: Main red (the slow set): tier 3 refuses the lantern of spheroids, whose edge's stored curve does not certify
-status: open
+status: closed
 opened: 2026-12-29
+closed: 2026-12-29
 priority: P2
 cost: E
 ---
@@ -40,3 +41,13 @@ apart at the shoulder, and its sphere meets the base at a right angle.
 **Done when** the lantern of spheroids is at rest again. An arm for the spheroid in `wall_row` may do it,
 if the row's certificate holds on that chart, which nobody has checked. It is in the slow set, so a
 merge's fast set does not show it.
+
+## Closed (RESTFRONT, `restfront/spheroid-row`)
+
+`wall_row` admits a spheroid. Its chart holds a parallel by its latitude and a meridian by its
+azimuth exactly, since the latitude is the angle that the meridian ellipse turns by. The row's
+certificate and its contact read the spheroid's own chart and normal, and
+`row_contact::tests::a_spheroids_parallel_is_a_row_met_by_its_own_normal` and
+`a_spheroids_meridian_is_a_row_met_by_its_own_normal` hold them at radii 1 and 0.3 and at 1 and 3. A
+body revolved as a spheroid states the row too
+(`an_ellipse_arc_centred_on_its_axis_revolves_to_a_spheroid::a_spheroids_latitude_rims_are_rows_of_both_walls`).

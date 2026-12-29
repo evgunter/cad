@@ -391,8 +391,8 @@ mod tests {
     /// **A spheroid's parallel is a row, met by its own normal**: at each
     /// latitude it touches the cone, or at the equator the cylinder, along
     /// its meridian's tangent and the sphere about the foot of its normal on
-    /// the axis, and crosses the plane of the parallel and the sphere about
-    /// its own centre.
+    /// the axis, and crosses a cone of another slope and the sphere about its
+    /// own centre.
     ///
     /// Mutant: the normal read as a sphere's, which takes each touch but the
     /// equator's for a crossing.
@@ -427,11 +427,14 @@ mod tests {
                         frame: upright(at),
                         radius: radius(rho.hypot(z - at)),
                     };
-                    let level = Surface::Plane { frame: upright(z) };
+                    let slant = Surface::Cone(geom::Cone::at_apex(
+                        upright(z + rho),
+                        geom::ConeSlope::fixture_half_angle(T::pi() * T::from_f64(0.25)),
+                    ));
                     let mut cases = vec![
                         ("the wall along its tangent", along, RowContact::Touching),
                         ("the sphere inside", sphere(foot), RowContact::Touching),
-                        ("its plane", level, RowContact::Crossing),
+                        ("a cone aslant", slant, RowContact::Crossing),
                     ];
                     if v != 0.0 {
                         let about = sphere(0.0);

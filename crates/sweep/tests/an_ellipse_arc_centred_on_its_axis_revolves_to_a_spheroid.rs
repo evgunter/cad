@@ -586,7 +586,7 @@ const ASIDE: [(f64, f64); 5] = [
     (0.5, 0.0),
     (0.05, 0.25),
     (0.01, 0.25),
-    (0.5, 20.0),
+    (0.5, 50.0),
     (0.5, 1e3),
 ];
 
@@ -609,21 +609,43 @@ fn rimmed<T: geom_core::Decide>((a, c): (f64, f64)) -> Vec<(String, usize, Profi
     all
 }
 
-/// The edges between a spheroid's wall and another surface that run round
-/// the axis: whether each states the row of both, latitude held, and whether
-/// how its walls meet is left undecided.
-fn latitude_rims<T: Lane>(body: &Body<T>) -> Vec<(bool, bool)> {
+/// A latitude edge between a spheroid's wall and another surface.
+#[derive(Debug)]
+struct Rim {
+    edge: topo::EdgeKey,
+    /// Whether the other surface is a plane, on whose chart a circle is no
+    /// straight line and so no row.
+    on_a_plane: bool,
+    /// Whether it states the row of both walls, its latitude held.
+    stated: bool,
+    /// Whether how its walls meet is left undecided.
+    undecided: bool,
+}
+
+impl Rim {
+    /// The row is stated wherever there is one.
+    fn as_owed(&self) -> bool {
+        self.stated != self.on_a_plane
+    }
+}
+
+fn latitude_rims<T: Lane>(body: &Body<T>) -> Vec<Rim> {
     let band = geom_core::Band::linear(tol()).unwrap();
     let wall = |f| body.get_face(f).unwrap().surface;
     let kind = |f| body.face_surface(f).unwrap().kind();
     let mut rims = vec![];
-    for (e, _) in body.edges() {
-        let faces = topo::edge_faces(body, e);
-        let Some(&on) = faces.iter().find(|&&f| kind(f) == SurfaceKind::Spheroid) else {
-            continue;
+    for (edge, _) in body.edges() {
+        let [f, g] = topo::edge_faces(body, edge);
+        let (on, beside) = if kind(f) == SurfaceKind::Spheroid {
+            (f, g)
+        } else {
+            (g, f)
         };
-        let curve = body.edge(e).unwrap().certified().unwrap();
-        if wall(faces[0]) == wall(faces[1]) || curve.carrier().kind() != geom::CurveKind::Circle {
+        let curve = body.edge(edge).unwrap().certified().unwrap();
+        if kind(on) != SurfaceKind::Spheroid
+            || wall(f) == wall(g)
+            || curve.carrier().kind() != geom::CurveKind::Circle
+        {
             continue;
         }
         let surface = body.face_surface(on).unwrap();
@@ -631,10 +653,12 @@ fn latitude_rims<T: Lane>(body: &Body<T>) -> Vec<(bool, bool)> {
             row.family_on(pair, (wall(on), surface), curve.params(), band)
                 == Ok(Some(geom_brep::IsoFamily::V))
         });
-        rims.push((
+        rims.push(Rim {
+            edge,
+            on_a_plane: kind(beside) == SurfaceKind::Plane,
             stated,
-            topo::edge_wedge(body, e, band).unwrap().is_undecided(),
-        ));
+            undecided: topo::edge_wedge(body, edge, band).unwrap().is_undecided(),
+        });
     }
     rims
 }
@@ -670,10 +694,10 @@ fn rims_are_rows<T: Lane>() {
                     wrong.push(format!("{what}: at rest: {e}"));
                 }
                 let got = latitude_rims(&body);
-                if got.len() != rims || got.iter().any(|&(stated, _)| !stated) {
-                    wrong.push(format!("{what}: rows {got:?}"));
+                if got.len() != rims || !got.iter().all(Rim::as_owed) {
+                    wrong.push(format!("{what}: {got:?}"));
                 }
-                undecided += got.iter().filter(|&&(_, undecided)| undecided).count();
+                undecided += got.iter().filter(|rim| rim.undecided).count();
             }
         }
         if undecided == 0 {
@@ -684,12 +708,12 @@ fn rims_are_rows<T: Lane>() {
 }
 
 /// **A spheroid's latitude rim is the row that both its walls share**, a
-/// flat one's and a long one's, whole and as a wedge, whatever stands beside
-/// it: a plane, a cone, another spheroid, and a cylinder or a cone that it
-/// runs on into, at any angle off tangent. Each body is at rest.
+/// flat one's and a long one's, whole and as a wedge: against a cone, another
+/// spheroid, and a cylinder or a cone that it runs on into, at any angle off
+/// tangent. Against a plane there is none to share. Each body is at rest.
 ///
-/// Mutant: the row's admission without a spheroid, where the join a few ε
-/// off tangent refuses and every other rim keeps a witness.
+/// Mutant: the row's admission without a spheroid, where the join whose class
+/// is undecided refuses and every other rim keeps its witness.
 #[test]
 fn a_spheroids_latitude_rims_are_rows_of_both_walls() {
     rims_are_rows::<f64>();
@@ -700,4 +724,67 @@ fn a_spheroids_latitude_rims_are_rows_of_both_walls() {
 #[test]
 fn a_spheroids_latitude_rims_are_rows_of_both_walls_at_an_interval() {
     rims_are_rows::<Interval>();
+}
+
+/// **The row goes where its body goes**, at a crossing, at a tangency and at
+/// a join left undecided: moved, mirrored and cut above the rim, the body is
+/// at rest and its rim states the row of the walls it has there. A rim in two
+/// pieces is found to be one edge.
+#[test]
+fn a_spheroids_rim_keeps_its_row_through_each_operation() {
+    let to = RigidMotion::rotation_about_axis(
+        Point3::new(0.3, -0.2, 0.5),
+        UnitVec3::along(Vec3::new(1.0, 2.0, -0.7)),
+        1.1,
+    )
+    .unwrap();
+    let across =
+        topo::Reflection::across(Point3::new(1.0, 0.0, 0.0), Vec3::new(1.0, 2.0, 0.5), tol())
+            .unwrap();
+    for radii in [(1.0, 0.3), (1.0, 3.0)] {
+        for (name, lp) in [
+            ("bud", zone(0.0, radii, 0.8)),
+            ("capsule", nosed(radii, 0.0, (0.5, 0.0))),
+            ("a hair off", nosed(radii, 0.0, (0.05, 0.25 * tol().eps()))),
+        ] {
+            let what = format!("{name}, {radii:?}");
+            let body = revolved(&what, lp, 0.0, Revolution::Full);
+            let rims = latitude_rims(&body);
+            let keeps = |how: &str, count: usize, body: &Body<f64>| {
+                at_rest(&format!("{what}, {how}"), body);
+                let rims = latitude_rims(body);
+                assert_eq!(rims.len(), count, "{what}, {how}");
+                assert!(rims.iter().all(Rim::as_owed), "{what}, {how}: {rims:?}");
+            };
+            let moved = topo::transform_rigid(&body, &to).unwrap();
+            keeps("moved", rims.len(), &moved);
+            let mirrored = topo::mirror_body(&body, &across, tol()).unwrap();
+            keeps("mirrored", rims.len(), &mirrored);
+
+            let kept = topo::finish(topo::Built::of(body.clone()), tol()).unwrap();
+            let plane = topo::test_support::split_plane(
+                Point3::new(0.0, 0.5 * radii.1, 0.0),
+                Vec3::new(0.0, 1.0, 0.0),
+                tol(),
+            );
+            let cut = topo::split(&kept, &plane, tol()).unwrap();
+            let topo::SplitPart::Body(below) = &cut.below else {
+                panic!("{what}: nothing is below")
+            };
+            // The lower rim, and the cut's own against its plane.
+            keeps("below", 2, below);
+
+            let (rim, mut twice) = (rims[0].edge, body.clone());
+            let (t0, t1) = body.edge(rim).unwrap().certified().unwrap().params();
+            twice.split_edge(rim, 0.5 * (t0 + t1), tol()).unwrap();
+            let found = topo::validate_geometric(&twice, tol()).unwrap_err();
+            assert!(
+                matches!(
+                    found[..],
+                    [topo::ValidationError::JoinableVertexAtRest { .. }]
+                ),
+                "{what}: {found:?}"
+            );
+        }
+    }
 }
