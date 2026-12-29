@@ -26,14 +26,14 @@ that rises, so no outline has a partner. So `crates/topo/src/shell/outline.rs`
 takes the rim as what one region covers and the other does not: every outline
 of the opened face is cut against every outline of the hollow, holes included,
 each outline that is not cut is placed in the other region, and the loops are
-sorted into faces, each hole into the smallest outline round it. A part of the opened face
-keeps its sense, and the end of a rising wall faces the other way.
+sorted into faces, each hole into the smallest outline round it. A part of the
+opened face keeps its sense, and the end of a rising wall faces the other way.
 
-*Measured on 2026-12-26.* Of the 142, 79 open, at tier 3 and meshed: all that
-main refused at the rim. The other 63 stop earlier, while the walls are moved
-in, with the refusals that 101 openings beside no re-entrant edge stop at too:
-57 where a corner finds no place on an edge beside it, 4 where a corner of three
-surfaces has no offset point, and 2 where two edges move one corner to
+*Measured on 2026-12-28.* Of the 142, 80 open, at tier 3 and meshed: all that
+main refused at the rim. The other 62 stop earlier, while the walls are moved
+in, with refusals that openings beside no re-entrant edge stop at too: most
+where a corner finds no place on an edge beside it, a few where a corner of three
+surfaces has no offset point, and two where two edges move one corner to
 different places. The 1,622 that opened are unchanged, volume for volume.
 An L whose inside corner is filleted stops there as well, at its three inner
 faces: a flat side runs smoothly into the fillet, and that corner of three
@@ -41,11 +41,12 @@ surfaces has no offset point.
 
 *What still refuses.* Two openings that share an edge
 (`shell-open-at-two-adjacent-mouths-refuses-at-the-rim-glue`), a curved face
-where three outlines run into each other
-(`an-opening-on-a-curved-face-refuses-where-three-outlines-cross`), outlines
+where a hole's outline runs into an outer boundary
+(`an-opening-on-a-curved-face-refuses-where-its-rims-outlines-cross`), a wall that
+goes all the way round beside a flange
+(`a-flanged-tube-does-not-open-at-its-narrow-wall`), outlines
 that meet at a corner or along an edge without crossing (something is one wall's
-thickness away, and a wall a little thinner or thicker opens), and a face that
-the walls beside it use up (a thinner wall opens it). A boss that stands on the
+thickness away), and a face that the walls beside it use up. A boss that stands on the
 opened face alone refuses as it should, since nothing would hold what is left of
 it; one nearer to the face's edge than the wall is thick opens. Two sides of a T
 or a cross that a file states on one surface open together or not at all, and

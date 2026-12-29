@@ -11204,8 +11204,6 @@ pub(crate) fn tier3_local_checks_marked<
         let plane = plane_gate(body, face.surface);
         let normal = plane.map(|p| p.axis());
         for &ring in &face.rings {
-            // An edge that no arm reads is passed over here, and answers as one
-            // that is clear.
             let read = ring_outer_contact_about_as(body, face.outer, ring, normal, band);
             if let Some(refused) = read.against_outer(face_key, ring) {
                 errors.push(refused);
@@ -13128,13 +13126,6 @@ struct RingEdge<'a, T: Real> {
 impl<'a, T: Decide> RingEdge<'a, T> {
     /// The edge under `he`; `None` on scaffolding, which is check 2's.
     fn of(body: &'a Body<T>, he: HalfEdgeKey, band: Band) -> Option<Self> {
-        let edge = body.half_edges.get(he)?.edge;
-        reads_carrier(certified_carrier(body, edge)?.carrier().kind())
-            .then(|| Self::on_any_carrier(body, he, band))?
-    }
-
-    /// The edge under `he`, whatever its carrier; `None` on scaffolding.
-    fn on_any_carrier(body: &'a Body<T>, he: HalfEdgeKey, band: Band) -> Option<Self> {
         use geom_brep::curve_pair::{Span, SpanEnd};
         let edge = body.half_edges.get(he)?.edge;
         let curve = certified_carrier(body, edge)?;
@@ -13215,8 +13206,8 @@ pub(crate) enum NoCrossings {
 /// **Every place where loop `a` crosses loop `b`**, each inside both of
 /// its edges, in the order of `a`'s walk and then `b`'s: every pair of their
 /// edges is read, on every carrier, and in space, so the face needs no
-/// plane. For a caller that cuts where they cross, so a pair that is not
-/// read refuses here, where check 9 passes over it ([`reads_carrier`]).
+/// plane. For a caller that cuts where they cross, so an edge with no curve
+/// refuses here, where check 9 passes over it.
 ///
 /// # Errors
 ///
@@ -13232,7 +13223,7 @@ pub(crate) fn loop_crossings<T: geom::StoresFoot>(
         loop_cycle_of(body, r#loop)
             .ok_or(NoCrossings::Unread)?
             .into_iter()
-            .map(|he| Some((he, RingEdge::on_any_carrier(body, he, band)?)))
+            .map(|he| Some((he, RingEdge::of(body, he, band)?)))
             .collect::<Option<_>>()
             .ok_or(NoCrossings::Unread)
     };

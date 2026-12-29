@@ -1639,8 +1639,11 @@ wall that rises from the opened face's edge ends in that face's surface too,
 facing down into the cavity. An opening of several faces that share an edge
 refuses
 (`work/shell/shell-open-at-two-adjacent-mouths-refuses-at-the-rim-glue.md`),
-and so does one on a curved surface where three outlines run into each other
-(`work/shell/an-opening-on-a-curved-face-refuses-where-three-outlines-cross.md`).
+and so do one on a curved surface where a hole's outline runs into an outer
+boundary
+(`work/shell/an-opening-on-a-curved-face-refuses-where-its-rims-outlines-cross.md`),
+and a wall that goes all the way round between two flanges, or beside one
+(`work/shell/a-flanged-tube-does-not-open-at-its-narrow-wall.md`).
 At first the square end will refuse along an edge that is neither straight
 nor a circle, beside a round whose radius is no more than `t`, and where two
 curved walls that lean differently meet at the rim.
@@ -1653,7 +1656,10 @@ inside out, a moved face two of whose edges meet away from a corner
 two parallel planar walls closer than `2t`, or a wall no
 further than `t` from the opened face it stands opposite
 (`WallClearance`), two at an angle that would cross (`OffsetsCross`),
-and a cavity that crosses itself (`CavityCrosses`).
+and a cavity that crosses itself (`CavityCrosses`). And beside an opened face,
+walls that leave none of the opening (`OpeningFilled`), and two walls of which
+one's outside just touches the other's inside, since something there is exactly
+`t` away (`OpeningTouched`).
 
 - *Not yet*: the last is asked only in the interval lanes. At `f64`
   **two curved walls closer than `2t` make a body that crosses itself

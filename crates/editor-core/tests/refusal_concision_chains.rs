@@ -7614,7 +7614,13 @@ fn shell() -> Vec<(String, NodeErrorKind)> {
                     what: "a rim on a cone that is not a circle",
                 },
             ),
-            ("OpeningTouched", S::OpeningTouched { face }),
+            (
+                "OpeningTouched",
+                S::OpeningTouched {
+                    face,
+                    thicker: true,
+                },
+            ),
             ("OpeningFilled", S::OpeningFilled { face }),
             (
                 "Rim",
