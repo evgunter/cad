@@ -498,13 +498,12 @@ fn pocket_past(
 
 /// The widening frustum less the pocket [`pocket_past`] reads, `bite`,
 /// cut by the plane through `at` of tilt `phi`, from either side of it, as
-/// it stands and moved.
+/// it stands and moved: the wall so bitten, and then every half.
 fn splits_a_bitten_wall(
     what: &str,
     bite: (f64, (f64, f64), f64),
     (at, phi): (Point3<f64>, f64),
 ) -> Vec<(String, Body<f64>)> {
-    let mut parts = Vec::new();
     let (tol, f) = (Tol::witness(), widening());
     let (from, heights, out) = bite;
     let pocket = sweep::test_support::brick::<f64>((from, 3.0), heights, (out, 3.0), tol);
@@ -513,6 +512,8 @@ fn splits_a_bitten_wall(
     let topo::BooleanResult::Body(bitten) = topo::subtract(&wall, &pocket, tol).unwrap() else {
         panic!("{what}: the pocket leaves a solid");
     };
+    let whole = topo::Body::clone(&bitten.body);
+    let mut parts = vec![(format!("{what}, the wall before the cut"), whole)];
     let d_of = |y: f64| at.x + (at.y - y) * phi.cos() / phi.sin();
     let volume = FRUSTUM_VOLUME - pocket_past(f.r, bite, |_| -3.0);
     let oracle = past_line(f.r, d_of) - pocket_past(f.r, bite, d_of);
@@ -623,11 +624,11 @@ fn a_pocket_across_the_arc_leaves_two_chords() {
 /// plane; `splitting::join`'s `open_conic_rows` gives them in every order.
 #[test]
 fn a_pockets_corner_on_the_arc_parts_two_chords() {
-    assert_eq!(pockets_corner_halves().len(), 8);
+    assert_eq!(pockets_corner_bodies().len(), 9);
 }
 
 /// **The halves of [`a_pockets_corner_on_the_arc_parts_two_chords`] are
-/// embedded**, as built and turned off every axis: in four of the eight the
+/// embedded, and so is the bitten wall**, as built and turned off every axis: in four of the eight the
 /// hyperbola passes the pocket's corner, in two arcs that the cut's face runs
 /// along as one, against a wall that no reading presents at the corner. The cone
 /// holds both arcs, which is what parts them. Red if that is not asked of a
@@ -635,7 +636,7 @@ fn a_pockets_corner_on_the_arc_parts_two_chords() {
 #[test]
 fn the_halves_of_a_pockets_corner_on_the_arc_are_embedded() {
     use topo::clearance::{Budgets, DEFAULT_MAX_CELL_DEPTH, Embedding, embedded};
-    for (what, half) in pockets_corner_halves() {
+    for (what, half) in pockets_corner_bodies() {
         let half = sweep::test_support::finished("the half", half, Tol::witness());
         let report = embedded(
             &half.geometric(),
@@ -650,7 +651,7 @@ fn the_halves_of_a_pockets_corner_on_the_arc_are_embedded() {
     }
 }
 
-fn pockets_corner_halves() -> Vec<(String, Body<f64>)> {
+fn pockets_corner_bodies() -> Vec<(String, Body<f64>)> {
     let (x, top) = (0.62, 0.42);
     let r = (widening().r)(top);
     let out = (r * r - x * x).sqrt();
