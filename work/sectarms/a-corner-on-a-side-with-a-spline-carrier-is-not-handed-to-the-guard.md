@@ -20,31 +20,31 @@ half-widths 1, 1.3, 1 at `z` 0, 0.5, 1 (`crates/sweep/tests/walls_that_share_a_s
 
 | pose | barrel first | barrel second |
 |---|---|---|
-| the barrel cut at `z = 0.6`, and a boss on `[0, w] × [-0.5, 0.5]` there | `CurvedBooleanUnsupported` | `CurvedBooleanUnsupported` |
+| the barrel cut at `z = 0.6`, and a boss on `[0, w] × [-0.5, 0.5]` there | `EdgeUndescribed`, `Unplaced` | `EdgeUndescribed`, `Intersection` |
 | the barrel's half below `x = y`, and its other half over all of `z` | unites | unites |
 | the same, the other half over `z` 0.6 to 1, or 0.5 to 1 | `SplineCrossingUnsettled`, `Floor` | `SplineCrossingUnsettled`, `Floor` |
-| the same, the other half over `z` 0.25 to 0.75 | `CurvedBooleanUnsupported` | `SplineCrossingUnsettled`, `Floor` |
+| the same, the other half over `z` 0.25 to 0.75 | `SplineCrossingUnsettled`, `Floor` | `SplineCrossingUnsettled`, `Floor` |
 
 The halves are lofted, not cut, so each has the seam `x = y` as the side of a
 wall's rectangle.
 
 ## Where it stops
 
-Traced on main `ae5e92e514`. Three things stand in the way, in this order. A
+Three things stand in the way. A
 point placed on a spline boundary edge had no parameter there to split at,
 which was a fourth, ahead of them, and is closed
 (`work/sectarms/a-point-the-pre-pass-places-on-a-spline-boundary-edge-has-no-split-parameter.md`).
 
-1. **An edge along its copy on another net is not read as one run**
+1. **An edge of the union is not described.** The boss on the cut rim refuses
+   here in both orders: with the barrel first an edge has no place
+   (`SplineFaceUnread::Unplaced`), and with the boss first one's proof as an
+   intersection does not show one arc (`TubeNotOneArc`, `AlongSide`). Neither
+   was traced. An edge along its copy on another net stood ahead of this, and is
+   closed
    (`work/sectarms/coincident-spline-copies-on-two-nets-walk-to-the-piece-budget.md`).
-   The boss on the cut rim refuses here in both orders, and the half over `z`
-   0.25 to 0.75 with the barrel first: `Unsettled::Exhausted`, raised as
-   `CurvedBooleanUnsupported`. The edge that is split and the edge on it are one
-   curve over one stretch, but on different nets, so this holds after the split too.
 2. **An edge that ends on a side of a spline wall, or passes it there, is not
-   settled**: `SplineCrossingUnsettled`, `Floor`. The halves over `z` 0.6 to 1 and
-   0.5 to 1 refuse here in both orders, and the one over 0.25 to 0.75 with the
-   half first. It is the refusal of
+   settled**: `SplineCrossingUnsettled`, `Floor`. The halves over `z` 0.6 to 1,
+   0.5 to 1 and 0.25 to 0.75 refuse here in both orders. It is the refusal of
    `work/sectarms/a-union-of-two-lofts-refuses-where-their-corners-are-near-and-apart.md`;
    whether it is the same cause was not traced.
 3. **The guard is not handed the corner.** It is handed in at the parameter
