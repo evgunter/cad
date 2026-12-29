@@ -35,7 +35,7 @@ Designer 1 (`embedchart/design-straight-rounding-1`, `notes/design-straight-roun
 - **The straight arm stays** (`present_plane`'s `straight`, from PR 9317). With the decision on `V`, retiring it would lose PR 9317's own witnesses: `three_prisms_flush…`, `four_prisms…` and `a_third_prism…` in `three_solids_on_one_line`, and `union_pinch_member_order::solids_touching…`. Their computed vertices lie a rounding off a face's carrier, which the decision refuses, while the arm reads them by their stored lines.
 - **Witnesses** (gate merge): the two union-flush witnesses build. **The keel's turned pose still refuses** (`7v5/19v1 @2147486081v1`, `Departure`): its shared vertex is a rounding off a face's carrier, so the decision on `V` refuses the rule there. Without the decision it builds.
 - **Census at the door** against main: see PR 9408's body. On its first head the rule moved 13 sweep `near_tangent_pierce_poses` bodies from `Refused` to `Embedded`. None of them was this row's class: their corners at `V` are 270°, 151.875° and 118.125°. Three of them were false. With the decision on `V`, all 13 are `Refused` again, as on main. `near_tangent_pierce_poses::the_door_refuses_the_bodies_whose_faces_meet_off_the_shared_edge` pins the 3, with two apart bodies `Embedded`.
-- **The sibling**, a both-shared chain one line only to a rounding, is filed on EMBEDSMOOTH's slate: `work/embedsmooth/a-both-shared-straight-chain-one-line-only-to-a-rounding-falls-to-the-two-line-cross-product.md`.
+- **The sibling**, a both-shared chain one line only to a rounding, is filed on EMBEDSMOOTH's slate: `work/embedgate/a-both-shared-straight-chain-one-line-only-to-a-rounding-falls-to-the-two-line-cross-product.md`.
 
 ## What is left (open)
 

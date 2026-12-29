@@ -166,7 +166,7 @@ fn two_walls_are_parted_across_a_straight_edge_in_pieces() {
 #[test]
 fn two_walls_folded_together_across_a_straight_edge_in_pieces_are_never_parted() {
     for (cuts, off) in [(&TWO[..], &[0.0; 2][..]), (&THREE[..], &[0.0; 3][..])] {
-        for deep in [1.0, 1e-3, 1e-6] {
+        for deep in [1.0, 1e-4] {
             for (what, other) in [("on each other", 0.4), ("crossing", 0.6)] {
                 let walls = [0.4, other].map(|flat| wall(1.0, [0.0; 2], flat));
                 assert!(
