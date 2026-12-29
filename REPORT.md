@@ -30,13 +30,13 @@ The code is sound and a large gain, and no code change is needed to merge. What 
 | through, 13.861 deg, r 2.5704, off -4.5402, (2,2) from 5.1338 / 0.0211 | 0.21 | `VertexDisagreement`, 1.86 mm |
 
 - In each the carrier has no period: the ball cut the loop. The first is a loop with ONE corner, an edge that is its whole loop, so "two corners of a face past each other" is plainly false. A one-seam hole is what a full revolve makes. 5 of my 9 false refusals have one corner.
-- The fourth shells at 0.1, 0.15, 0.18, 0.25, 0.3, 0.6 and 1.0 and refuses at 0.05 and 0.21, so the recourse "a thinner wall" misleads.
+- The fourth shells at 0.1, 0.15, 0.18, 0.25, 0.3, 0.6 and 1.0 and refuses at 0.05 and 0.21, so "There is no way through yet" is false there: a slightly thinner or thicker wall is a way.
 - The balls of 2 and 4 radii that e57dac3cb2f took out ("changed none of 605 bodies") are what these need. My mutant is like them, not the same code. `VertexDisagreement` needs more: `end_at_corners` returns `read_ends`' error before `over_a_wider_ball` is asked.
 - To change: the PR body, the new tracker row ("no body is known to reach it", its evidence, its P3), and the comment on `corners_in_order`. By work/README.md (Priority) a disclosed gap is at least P1 by default, and the P3 rested on nobody reaching it.
 
 **MINOR 2. A body reaches the final containment, against the doc of `the_door_holds_an_edge_no_second_reading_serves_to_its_ball`.** DEMONSTRATED, sure.
 - Through, 13.247 deg, r 2.9054, off 6.5854, seams (2,1) from 2.8301 / 0.7654, t 0.1961: `MovedEdgeOffRegion`, "There is no way through yet", at all of the poses I turned it to. With `read_over_its_span` skipped it builds to the right volume. Also at scale 100: through, 16.936 deg, r 2.3523, off 0, (1,2) from 4.4729 / 0.3251, t 0.1588.
-- Cause, traced: the first carrier is whole, since it was marched over the PAIR's shared ball. The second is marched over the edge's own (`marches.pairs = None`), grown only to 20.8 from 19.1 mm. That one cuts the loop open, the edge reads backward, and the answer is `None`. So `over_a_wider_ball` is wider than the edge's first ball, but need not be wider than the ball the loop was marched over.
+- Cause: by trace the first reading runs forward and the second is cut open. By inspection the first was marched over the PAIR's shared ball, and the second over the edge's own (`marches.pairs = None`), which grew only to 20.8 from 19.1 mm. The edge then reads backward, and the answer is `None`. So `over_a_wider_ball` is wider than the edge's first ball, but need not be wider than the ball the loop was marched over.
 - So the row's argument ("wider still, so the edge leaves it only where that reading refuses") is not how it happens. A real body can replace the planted reading.
 
 **MINOR 3. `end_at_corners` was split out so that a row can reach it.** The PR body says so in those words. DESIGN `[simple.checks]`: "no representation, stage or decision exists only so a check can read it". With the bodies of MINOR 2 the row needs no seam. The function may still stand on its own merit, but that is then the reason to give. BY-INSPECTION, likely.
