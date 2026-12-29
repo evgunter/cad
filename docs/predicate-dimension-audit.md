@@ -3607,7 +3607,10 @@ Flagged, NOT fixed here (dispositions):
   old corner carried or the crossing. Each is decided on its own margins
   (`CornerCarried` and `AzimuthCarried`, or `Corner` and `Azimuth`), and the
   corner either gives is then read onto every surface that meets there, so
-  it holds whichever way the choice went.
+  whichever way the choice went it is within `ε` of each of them. Its place
+  along them is weaker near a touch. Moved alike, a carried corner is the
+  crossing. Where the two moves differ, by less than `ε`, it can stand
+  `√(2rε)` along them from the crossing: `4.7·10⁻⁵` was seen at `10⁻⁹`.
 
   **Carried as `k_stats::steer_at(.., "F107", band)`**, the linear band: the
   roots stop being placed by the gap within the band of a touch, and not

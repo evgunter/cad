@@ -19,7 +19,7 @@ a torus, or two tori — has no pair
 to solve, and refuses with the no-resolvable-pair text.
 
 Its TANGENT case has no arm either. The line–circle tangency fallback
-(`tangent_foot`, and `branch`'s side of the foot on a tie) was written
+(the pair's foot, and `branch`'s side of it on a tie) was written
 for line–circle pairs only, so a sphere tangent to a torus at a rim, or
 a torus tangent to a sphere, has neither the transversal solve nor the
 tangent one. That is the blind spot of the sweep that closed

@@ -1852,9 +1852,8 @@ fn corner_arms<T: Decide>(
     Ok(out)
 }
 
-/// The surface pairs smooth along an edge ending at `vertex`: tangent
-/// there ([`crate::edge_wedge::states_or_reads_tangent`]), or agreeing to a
-/// higher order still ([`EdgeDescription::OnPair`]).
+/// The surface pairs tangent along an edge ending at `vertex`
+/// ([`crate::edge_wedge::states_or_reads_tangent`]).
 fn tangent_pairs<T: crate::props::AtRestPolicy>(
     body: &Body<T>,
     vertex: VertexKey,
@@ -1865,7 +1864,6 @@ fn tangent_pairs<T: crate::props::AtRestPolicy>(
         .filter_map(|he| {
             let key = proven(&body.half_edges, he, EntityId::HalfEdge).edge;
             match body.edge(key)?.certified()?.description() {
-                EdgeDescription::OnPair { pair } => Some(*pair),
                 EdgeDescription::TangentIntersection { pair, .. }
                 | EdgeDescription::Intersection { pair, .. }
                     if crate::edge_wedge::states_or_reads_tangent(body, key, band) =>
@@ -2297,71 +2295,83 @@ fn solve_corner<T: Decide>(
                     });
                 }
             }
-            if near_tangent(amp - rhs.abs(), band)
-                && let Ok(Some(p)) = carried()
-            {
-                return Ok(p);
-            }
-            let cos_d = clamp_unit(rhs / amp);
-            let sin_d = (T::one() - cos_d.powi(2)).sqrt();
-            let separation = T::from_f64(2.0) * rho * sin_d;
-            match decide(OffsetAxialRead::Azimuth, Margin::of(separation), band) {
-                Ok(Sign::Positive) => {}
-                Ok(_) => {
-                    return Err(refuse(
-                        "the plane parallel to the axis does not cut this corner's circle \
+            let undecided = if near_tangent(amp - rhs.abs(), band) {
+                match carried() {
+                    Ok(Some(p)) => return Ok(p),
+                    Ok(None) => None,
+                    Err(source) => Some(source),
+                }
+            } else {
+                None
+            };
+            let crossing = || {
+                let cos_d = clamp_unit(rhs / amp);
+                let sin_d = (T::one() - cos_d.powi(2)).sqrt();
+                let separation = T::from_f64(2.0) * rho * sin_d;
+                match decide(OffsetAxialRead::Azimuth, Margin::of(separation), band) {
+                    Ok(Sign::Positive) => {}
+                    Ok(_) => {
+                        return Err(refuse(
+                            "the plane parallel to the axis does not cut this corner's circle \
                          transversally, so its azimuth is not determined",
-                    ));
+                        ));
+                    }
+                    Err(source) => {
+                        return Err(ReplaceFaceError::Escalated {
+                            source: source.erased(),
+                        });
+                    }
                 }
-                Err(source) => {
-                    return Err(ReplaceFaceError::Escalated {
-                        source: source.erased(),
-                    });
-                }
-            }
-            // atan2: harmonic — a harmonic's phase, read once
-            let base = b_co.atan2(a_co);
-            let delta = cos_d.acos();
-            // The two roots are `separation` apart and that length has
-            // just been decided positive, so which of them the offset
-            // keeps IS determined — and it is decided, not compared.
-            // argmin-fold: pair — not the decided argmin: two candidates read by one comparison,
-            // whose tie and whose undecided reading are each this site's own refusal.
-            let mut p = {
-                let (s, cph) = (base + delta).sin_cos();
-                frame.place(rho, h, e_old * cph + w * s)
-            };
-            let other = {
-                let (s, cph) = (base - delta).sin_cos();
-                frame.place(rho, h, e_old * cph + w * s)
-            };
-            match decide(
-                OffsetAxialRead::Branch,
-                Margin::of(other.distance(here) - p.distance(here)),
-                band,
-            ) {
-                Ok(Sign::Negative) => p = other,
-                Ok(Sign::Positive) => {}
-                Ok(Sign::Zero) => {
-                    return Err(refuse(
-                        "the two azimuths stand the same distance from the corner being moved, \
+                // atan2: harmonic — a harmonic's phase, read once
+                let base = b_co.atan2(a_co);
+                let delta = cos_d.acos();
+                // The two roots are `separation` apart and that length has
+                // just been decided positive, so which of them the offset
+                // keeps IS determined — and it is decided, not compared.
+                // argmin-fold: pair — not the decided argmin: two candidates read by one comparison,
+                // whose tie and whose undecided reading are each this site's own refusal.
+                let mut p = {
+                    let (s, cph) = (base + delta).sin_cos();
+                    frame.place(rho, h, e_old * cph + w * s)
+                };
+                let other = {
+                    let (s, cph) = (base - delta).sin_cos();
+                    frame.place(rho, h, e_old * cph + w * s)
+                };
+                match decide(
+                    OffsetAxialRead::Branch,
+                    Margin::of(other.distance(here) - p.distance(here)),
+                    band,
+                ) {
+                    Ok(Sign::Negative) => p = other,
+                    Ok(Sign::Positive) => {}
+                    Ok(Sign::Zero) => {
+                        return Err(refuse(
+                            "the two azimuths stand the same distance from the corner being moved, \
                          so which one the offset keeps is not determined",
-                    ));
+                        ));
+                    }
+                    Err(source) => {
+                        return Err(ReplaceFaceError::Escalated {
+                            source: source.erased(),
+                        });
+                    }
                 }
-                Err(source) => {
-                    return Err(ReplaceFaceError::Escalated {
+                // The chosen root is VERIFIED onto the plane it came from.
+                let gap = m.dot(vec_of(p)) - c;
+                match decide(OffsetAxialRead::AzimuthResidual, Margin::of(gap), band) {
+                    Ok(Sign::Zero) => Ok(p),
+                    Ok(_) => Err(refuse("the azimuth solve did not land on its own plane")),
+                    Err(source) => Err(ReplaceFaceError::Escalated {
                         source: source.erased(),
-                    });
+                    }),
                 }
-            }
-            // The chosen root is VERIFIED onto the plane it came from.
-            let gap = m.dot(vec_of(p)) - c;
-            match decide(OffsetAxialRead::AzimuthResidual, Margin::of(gap), band) {
-                Ok(Sign::Zero) => Ok(p),
-                Ok(_) => Err(refuse("the azimuth solve did not land on its own plane")),
-                Err(source) => Err(ReplaceFaceError::Escalated {
-                    source: source.erased(),
-                }),
+            };
+            // As in the profile's solve, a crossing answers over a carry
+            // read in band, and nothing else does.
+            match (crossing(), undecided) {
+                (Err(_), Some(source)) => Err(ReplaceFaceError::Escalated { source }),
+                (answered, _) => answered,
             }
         }
         _ => Err(refuse(
@@ -2692,8 +2702,7 @@ fn pairs_of(n: usize) -> impl Iterator<Item = (usize, usize)> {
 ///   foot where `s` is zero, with nothing subtracted to find it. It is on
 ///   the line, and off the circle by no more than the old corner was and
 ///   the moves differ.
-/// - **Any other pair** is two circles that are smooth at the corner, or
-///   two lines whose crossing does not resolve, and the image is the
+/// - **Two circles** that are smooth at the corner: the image is the
 ///   answer: on `a`, within the band's zero of `b`, and within `d·θ` of
 ///   the crossing of two curves that meet at an angle `θ`.
 fn carried_corner<T: Decide>(
@@ -2738,7 +2747,8 @@ fn carried_corner<T: Decide>(
 ///    determined ([`branch`]) answers. A reading in band is kept, and
 ///    refuses where no pair resolves.
 /// 2. Where no pair resolved and none was kept, the first corner carried
-///    ([`carried_corner`]) by a pair at or near tangency answers.
+///    ([`carried_corner`]) by a pair at or near tangency answers. Where
+///    whether such a pair carries it is in band, that is the reading kept.
 ///
 /// **Which pairs carry the corner**, ahead of any reading of a crossing:
 ///
@@ -2749,8 +2759,7 @@ fn carried_corner<T: Decide>(
 ///   moves did not carry is left to its roots;
 /// - **two circles that meet smoothly here**, as `smooth` says of the
 ///   profiles' places in the list: an edge of the corner is smooth. Two
-///   that cross have no solve;
-/// - **any pair whose crossing does not resolve.**
+///   that cross have no solve.
 ///
 /// `None` where neither ladder answers: the pairs are parallel, they
 /// miss, or a move has brought them to touch where they crossed.
@@ -2800,24 +2809,17 @@ fn solve_pairs<T: Decide>(
             Some((r, d, _)) => near_tangent(r - d.abs(), band),
             None => !crosses && smooth(i, j),
         };
-        let first = near.then(carry);
-        if let Some(Ok(Some(corner))) = first {
-            carried.push(corner);
-            return Rung::Passes;
-        }
-        let unresolved = match crossing() {
-            answered @ Rung::Answers(_) => return answered,
-            // Two circles that cross: no reading of them was undecided.
-            passed if !near && !crosses => return passed,
-            unresolved => unresolved,
-        };
-        match first.unwrap_or_else(carry) {
-            Ok(Some(corner)) => {
+        let undecided = match near.then(carry) {
+            Some(Ok(Some(corner))) => {
                 carried.push(corner);
-                Rung::Passes
+                return Rung::Passes;
             }
-            Ok(None) => unresolved,
-            Err(source) => Rung::kept(source),
+            Some(Err(source)) => Some(source),
+            Some(Ok(None)) | None => None,
+        };
+        match (crossing(), undecided) {
+            (answered @ Rung::Answers(_), _) | (answered, None) => answered,
+            (_, Some(source)) => Rung::kept(source),
         }
     });
     match resolving {
@@ -4287,42 +4289,6 @@ mod tests {
             assert!(
                 (below - reach).abs() < 1e-9 && above >= below,
                 "the arm between {below} and {above}, its reach {reach}"
-            );
-        }
-    }
-
-    /// **A pair whose crossing does not resolve carries the old corner,
-    /// at whatever arm.** The station line `ρ = 11 − δ`, `δ = 8·10⁻¹²`,
-    /// against the unit profile circle, whose roots are
-    /// `(11 − δ, ±√(2δ − δ²))`, `4·10⁻⁶` from the foot between them, and
-    /// an old corner beside the upper one. Under the band `(10⁻⁶, 10⁻⁵)`
-    /// the transversality `4·10⁻⁶` reads Zero at an arm of `0.2`, in band
-    /// at 2, and definite at 5, and each answers the upper root. Red where
-    /// an unresolved pair answers the foot, four zero bands off it, or
-    /// refuses.
-    #[test]
-    fn an_unresolved_pair_answers_the_corner_it_carries() {
-        let band = Band::new(1e-6, 1e-5).unwrap();
-        let delta: f64 = 8e-12;
-        let pair = [station(11.0 - delta), CIRCLE];
-        let h = (2.0 * delta - delta * delta).sqrt();
-        for arm in [0.2, 2.0, 5.0] {
-            let arms = [LeverBounds::Exact(geom_core::test_support::fixture_lever(
-                arm,
-            ))];
-            let at = solve_pairs(
-                &pair,
-                |_, _| false,
-                &arms,
-                (11.0, h),
-                VertexKey::default(),
-                band,
-            )
-            .unwrap()
-            .expect("the pair answers");
-            assert!(
-                (at.0 - (11.0 - delta)).abs() < 1e-14 && (at.1 - h).abs() < 1e-10,
-                "arm {arm}: {at:?} is the upper root"
             );
         }
     }

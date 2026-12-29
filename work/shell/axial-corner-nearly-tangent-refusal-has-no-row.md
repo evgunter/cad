@@ -14,7 +14,7 @@ refs: [shell-of-a-tangent-dome-refuses-at-the-axial-corner]
 "no pair of the surfaces here meets transversally enough to resolve
 this corner against the edges that end at it — they are nearly tangent,
 parallel, or they miss" when no profile pair passes the conditioning
-meter and none is tangent inside the band (`tangent_foot`). No test
+meter and none carries the corner (`carried_corner`). No test
 reaches it.
 
 The tangent bullet (`sf2b_axial`) was its one row: a line–circle pair

@@ -56,5 +56,4 @@ By reading; not tried. The profile solve beside this one already meets the
 same tie: it asks on which side of the pair's foot the old corner stands
 (`OffsetAxialRead::BranchSide`), which is of first order in δ. The azimuth
 needs the same question, and where the separation itself is zero the foot is
-the corner, as `tangent_foot` answers there. Neither reads the class of the
-joint.
+the corner. Neither reads the class of the joint.
