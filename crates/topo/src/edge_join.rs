@@ -1368,15 +1368,21 @@ struct Stretch<'c, T: Real> {
 
 impl<T: Decide> Stretch<'_, T> {
     /// The unit direction the edge leaves `w` in, and, of a spline, how far
-    /// along it that direction is known to the tolerance.
+    /// along it that direction is known to ε.
     ///
-    /// A spline stands for its curve to within ε, which says where it is and
-    /// not which way it runs. Over a span of degree `p` and width `Δt` that
-    /// bounds the derivative's error at the end by `2p²ε / Δt` (Markov), so
-    /// the direction is known to `ε` at the arm `|C′| Δt / 2p²`. The span is
-    /// the one between `w` and the nearest knot, or the edge's far end, which
-    /// the certificate ends with. A line's and a conic's direction is exact,
-    /// and has no arm of its own.
+    /// A line's and a conic's direction is exact, and has no arm of its own.
+    /// An image in one chart does not say what else cut its curve, so a
+    /// spline's is read off the fit. A fit is certified to lie within ε of
+    /// its curve, which says nothing of a direction by itself. It does where
+    /// the curve has the fit's own form over the fit's last span: its degree
+    /// `p` and its weights `W`, which lie within a ratio `ρ` of each other.
+    /// That form is what is assumed here. The two then differ by `D / W`, `D`
+    /// a polynomial of degree `p` no larger than `ε max W`, and Markov's
+    /// inequality bounds `D′` by `2p²ε max W / Δt` and `W′` by
+    /// `p² max W / Δt` over a span `Δt` wide. So the derivative at its end is
+    /// known to `3p²ρε / Δt`, and the direction to ε at the arm
+    /// `|C′| Δt / 3p²ρ`. The span is the one from `w` to the nearest knot, or
+    /// to the edge's far end, where the certificate ends.
     ///
     /// # Errors
     ///
@@ -1398,9 +1404,11 @@ impl<T: Decide> Stretch<'_, T> {
             }
         }
         let p = knots.degree();
-        let twice_square =
-            core::iter::repeat_n(T::one(), 2 * p.pow(2)).fold(T::zero(), |a, b| a + b);
-        let arm = along.norm() * width / twice_square;
+        let bound = core::iter::repeat_n(T::one(), 3 * p.pow(2)).fold(T::zero(), |a, b| a + b);
+        let weights = n.held_weights().iter().copied();
+        let most = weights.clone().fold(T::zero(), T::max);
+        let ratio = weights.fold(T::one(), |ratio, w| ratio.max(most / w));
+        let arm = along.norm() * width / (bound * ratio);
         crate::validate::decide_nonzero(EdgeJoinRead::SplineDirection, Margin::of(arm), band)
             .map_err(|e| JoinReading::Direction(e.erased()))?;
         Ok((along.normalize(), Some(arm)))
@@ -1426,7 +1434,9 @@ enum SplineCorner<T> {
 /// one place on it, end to end, are. Otherwise the two are a corner where
 /// the directions they leave the vertex in are definitely not opposite: `u`
 /// and `v` miss that by `|u + v|`, read at the shorter arm over which a
-/// spline's direction is known ([`Stretch::leaves`]).
+/// spline's direction is known ([`Stretch::leaves`]). Two fits of one curve,
+/// one on each side of the vertex, miss it by up to 2ε there, which is no
+/// corner.
 ///
 /// # Errors
 ///
@@ -4308,11 +4318,64 @@ mod corner_beside_a_spline {
                 "{along:?}"
             );
         }
-        // The arm there is `|C′| Δt / 2p² = 4√2 · 0.5 / 8`, so a turn whose
+        // The arm there is `|C′| Δt / 3p² = 4√2 · 0.5 / 12`, so a turn whose
         // chord is a few tolerances long over it is neither.
-        let off = 3.0 * band().zero() * 2.0 / (2.0_f64.sqrt() / 4.0);
+        let off = 3.0 * band().zero() * 2.0 / (2.0_f64.sqrt() / 6.0);
         let near = line([1.0, -1.0 - off]);
         assert_eq!(asked(&kept, &stretch(&near, (0.0, 1.0))), "undecided");
+    }
+
+    /// One span of `(t, t²)` over `[a, b]` with weights `(1, w, 1)`, moved
+    /// off that curve by `off` of the span's second Chebyshev polynomial: as
+    /// far as the certificate lets a fit stand, and at the ends as turned.
+    fn fit((a, b): (f64, f64), w: f64, off: f64) -> StatedCurve<f64> {
+        let knots = vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0];
+        let knots = geom_core::spline::KnotVector::clamped(knots, 2).unwrap();
+        // Of the weights' ratio, `D / W` is within `off` for `D ≤ off min W`.
+        let off = off * w.min(1.0);
+        let pole = |x: f64, y: f64, k: f64, w: f64| Point3::new(x, y + off * k / w, 0.0);
+        let poles = vec![
+            pole(a, a * a, 1.0, 1.0),
+            pole(f64::midpoint(a, b), a * b, -3.0, w),
+            pole(b, b * b, 1.0, 1.0),
+        ];
+        let net = geom::NurbsCurve3::new(knots, poles, vec![1.0, w, 1.0]).unwrap();
+        StatedCurve::new(Curve3::Nurbs(Arc::new(net)))
+    }
+
+    /// **Two fits of one curve are no corner**, however each is off it: cut at
+    /// different spans on either side of the vertex, each a tolerance off and
+    /// the two off opposite ways, where their directions there are furthest
+    /// apart. The same two turned by a hundredth are one.
+    #[test]
+    fn two_fits_of_one_curve_are_no_corner() {
+        let eps = band().zero();
+        for (before, after) in [(1.0, 1.0), (1.0, 0.125), (0.0625, 0.75), (2.0, 0.03125)] {
+            for w in [1.0, 0.5, 3.0] {
+                for (p, q) in [
+                    (1.0, 1.0),
+                    (1.0, -1.0),
+                    (-1.0, 1.0),
+                    (-1.0, -1.0),
+                    (0.0, 0.0),
+                ] {
+                    let what = format!("{before} and {after}, weight {w}, off by {p} and {q}");
+                    let into = fit((0.5 - before, 0.5), w, p * eps);
+                    let out = fit((0.5, 0.5 + after), w, q * eps);
+                    let read = asked(&stretch(&into, (1.0, 0.0)), &stretch(&out, (0.0, 1.0)));
+                    assert_ne!(read, "corner", "{what}");
+                    if (p, q) == (0.0, 0.0) {
+                        assert_eq!(read, "smooth", "{what}");
+                    }
+                }
+            }
+        }
+        let into = fit((0.0, 0.5), 1.0, eps);
+        let turned = line([1.0, 1.01]);
+        assert_eq!(
+            asked(&stretch(&into, (1.0, 0.0)), &stretch(&turned, (0.0, 1.0))),
+            "corner"
+        );
     }
 
     #[test]
