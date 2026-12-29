@@ -292,7 +292,7 @@ fn review_curved() {
 /// face part at `1e-3` rad and go on parting, so nothing of the union touches
 /// but at that edge. The sliver that the two share, `1.7e-12` m² of it, is
 /// far under the volume's claim. At 1e-6 the pose is in band and its unions refuse
-/// to build (`LineWedges` `Overlap`), so the row asks nothing there.
+/// to build (`CoincidentWedges` `Overlap`), so the row asks nothing there.
 #[test]
 fn review_curved_unions_are_one_embedded_solid_past_the_shared_corner() {
     // Pinned red since ONEROUND's PR 9588: at lb = 0.04, B ∪ A is refused

@@ -45,7 +45,7 @@ Cut by the definite-sign re-scoping of 2026-12-18 (`oneround/dsu-rescope` @ `9ea
   within the band of the plane, clear only where a known point is past
   it.** Per-decision tallies, base against head, at ε 1e-9, 1e-12 and 1e-6
   on `topo`, `sweep`, `step-import`, `editor-core`, with the committed meter.
-- Turns: `a_strip_within_the_band_of_the_plane_over_its_whole_top_refuses_the_split`
+- Turns: `a_strip_within_the_band_of_the_plane_over_its_whole_top_is_whole`
   (slab 100×1 hinged on its long side, k = ±0.05 and ±0.5: answers, in
   plane).
 - **May newly refuse** (report to Ev): a plane face within Kε of the split

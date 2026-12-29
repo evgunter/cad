@@ -164,7 +164,7 @@ fn a_corner_over_what_the_face_does_not_hold_neither_crosses_nor_coincides() {
             Builds(union),
             Builds(both),
             Builds(both),
-            Refuses(BooleanErrorKind::LineWedges),
+            Refuses(BooleanErrorKind::CoincidentWedges),
             Builds(1.0 / 64.0 - both),
         ],
     );
@@ -298,7 +298,7 @@ fn an_opposed_faces_arc_runs_the_other_way_about_the_normal() {
             Refuses(BooleanErrorKind::ResultInvalid),
             Builds(both),
             Builds(both),
-            Refuses(BooleanErrorKind::LineWedges),
+            Refuses(BooleanErrorKind::CoincidentWedges),
             Builds(vb - both),
         ],
     );
