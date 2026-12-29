@@ -319,7 +319,7 @@ fn a_sweep_wall_against_a_plane_holds_above_the_gap_and_violates_below_it() {
     )
     .expect("the slab lofts");
     let a = (&*swept.body, outer);
-    let b = (&*slab.body, slab.top);
+    let b = (&*slab.body, slab.top.cap().unwrap());
     let (holds, violated) = (0.5 * separation, 5.0 * separation);
     assert_eq!(
         bound(a, b, holds),

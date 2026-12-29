@@ -621,8 +621,8 @@ impl core::fmt::Display for SkinError {
             ),
             Self::HoleBesidePoint { end } => write!(
                 f,
-                "a section of the loft has a hole, and the loft ends at {}, where the hole's walls would \
-                 touch the outer ones, which is not built. Recourse: loft the outline without its \
+                "a section of the loft has a hole, whose walls would touch the outer ones at {}, \
+                 which is not built. Recourse: loft the outline without its \
                  hole, and cut that with a loft of the hole to a point of its own",
                 MatchSite::Point { end: *end }
             ),

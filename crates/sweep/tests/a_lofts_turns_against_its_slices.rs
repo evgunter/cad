@@ -260,6 +260,7 @@ fn a_random_lofts_turns_are_the_blends() {
                 join,
                 ..
             }))) => {
+                let far = near + 1;
                 folds += 1;
                 // Where the loft puts its stations, as it spells them.
                 let stations =
@@ -456,6 +457,7 @@ fn a_match_offered_between_two_of_three_sections_builds() {
     else {
         panic!("{refusal:?}")
     };
+    let far = near + 1;
     let with = |shifts: [usize; 3]| {
         let strut = |k: usize| Strut {
             loop_index: 0,

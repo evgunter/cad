@@ -294,7 +294,13 @@ fn an_outline_and_a_point_is_the_cone_over_it() {
             ("down", from_point((x, y, -h))),
         ] {
             let what = format!("{what}, {side}");
-            let l = built(&what, &[outline.clone()], &stacked_at(&[0.0]), ends, 1);
+            let l = built(
+                &what,
+                core::slice::from_ref(&outline),
+                &stacked_at(&[0.0]),
+                ends,
+                1,
+            );
             holds(&what, &l, ends, want, 1e-9);
             let walls = l.side_faces[0].iter().flatten().count();
             assert_eq!(census(&l), (walls + 1, 2 * walls, walls + 1), "{what}");
@@ -348,12 +354,24 @@ fn a_loft_ends_at_a_point_both_ways() {
         end: end((0.0, 0.3, 1.5)),
     };
     for (what, outline) in [("a square", square(1.0)), ("a circle", circle(1.0, 2))] {
-        let l = built(what, &[outline.clone()], &stacked_at(&[0.0]), ends, 1);
+        let l = built(
+            what,
+            core::slice::from_ref(&outline),
+            &stacked_at(&[0.0]),
+            ends,
+            1,
+        );
         holds(what, &l, ends, area(&outline) * 2.5 / 3.0, 1e-9);
         let n = l.side_faces[0].iter().flatten().count();
         assert_eq!(census(&l), (n + 2, 3 * n, 2 * n), "{what}");
 
-        let l = built(what, &[outline.clone()], &stacked_at(&[0.0]), ends, 2);
+        let l = built(
+            what,
+            core::slice::from_ref(&outline),
+            &stacked_at(&[0.0]),
+            ends,
+            2,
+        );
         let want = integrated(&[outline], &stacked_at(&[0.0]), ends, &l.section_params);
         holds(what, &l, ends, want, 1e-4);
         assert_eq!(census(&l), (2, n, n), "{what}, v-degree 2");
@@ -462,8 +480,8 @@ fn a_point_that_is_not_past_its_outline_refuses() {
             );
             let said = e.to_string();
             let other = match end {
-                CapEnd::Start => "make it its end point",
-                CapEnd::End => "make it its start point",
+                CapEnd::Start => "make it the loft's end point",
+                CapEnd::End => "make it the loft's start point",
             };
             assert_eq!(said.contains(other), behind, "{said}");
             assert!(said.contains("section 1. Recourse: "), "{said}");
@@ -474,7 +492,7 @@ fn a_point_that_is_not_past_its_outline_refuses() {
             "{e:?}"
         );
         assert!(e.to_string().contains("Recourse"), "{e}");
-        // Ten bands off the plane it is a body, or its finish says why not.
+        // A little off the plane it is a body, or its finish says why not.
         let l = loft(
             &one,
             &planes,
@@ -626,7 +644,10 @@ fn two_struts_from_one_place_within_a_side_refuse() {
         ),
         "{e:?}"
     );
-    assert!(e.to_string().contains("section 2 and its end point"), "{e}");
+    assert!(
+        e.to_string().contains("section 2 and the loft's end point"),
+        "{e}"
+    );
 }
 
 /// **Arcs of one angle drawn at two sizes are one row of weights**, though

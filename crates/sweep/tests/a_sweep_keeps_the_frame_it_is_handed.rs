@@ -768,16 +768,16 @@ fn a_lofts_top_cap_turns_with_a_boxed_placement() {
         .iter()
         .map(|&t| {
             let l = tilted_loft(t);
-            let (_, n, u) = plane(&l.body, l.top);
+            let (_, n, u) = plane(&l.body, l.top.cap().unwrap());
             [n, u]
         })
         .collect();
     in_session(|| {
         let l = tilted_loft(boxed(0x9b1, lo, hi));
-        let (_, n, u) = plane(&l.body, l.bottom);
+        let (_, n, u) = plane(&l.body, l.bottom.cap().unwrap());
         assert_exact_unit("boxed loft bottom cap normal", n);
         assert_exact_unit("boxed loft bottom cap u_ref", u);
-        let (_, n, u) = plane(&l.body, l.top);
+        let (_, n, u) = plane(&l.body, l.top.cap().unwrap());
         let ns: Vec<Vec3<f64>> = members.iter().map(|m| m[0]).collect();
         let us: Vec<Vec3<f64>> = members.iter().map(|m| m[1]).collect();
         assert_encloses("boxed loft top cap normal", n, &ns, (0.01, 0.5));

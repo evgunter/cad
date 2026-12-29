@@ -12,7 +12,18 @@
 //! per slab, built from its two sections' rows: the body is `k − 1` such laminae swept
 //! one on the next, each interior section a ring of rims between two
 //! slabs' walls, each in the row `v = 1` of the wall below it and
-//! `v = 0` of the wall above. The three edge classes:
+//! `v = 0` of the wall above.
+//!
+//! An end that is a point ([`crate::LoftEnd`]) is one more thing the walls
+//! pass through and no section ([`Stops`]): every strut that reaches it
+//! runs to the one vertex there, so the slab beside it has no rim at that
+//! end, and no cap closes it. A body that starts at a point is grown from
+//! that vertex in place of a lamina, and in one that ends at a point the
+//! face the sweep carries is left as the last wall. Its row of each wall's
+//! net is the stored point, number for number, so each wall has a collapsed
+//! side there.
+//!
+//! The three edge classes:
 //!
 //! - **Cap–wall rims** need no new GEOMETRY (item 6(ii)): the wall's
 //!   `v = 0` / `v = 1` iso IS the placed sketch segment (degree
@@ -321,8 +332,8 @@ pub struct Lofted<T: topo::AtRestPolicy, B = <T as topo::AtRestPolicy>::Leaf> {
     /// sections slabs meet at: the start cap's first, then each interior
     /// one a ring lies in, then the end cap's (so two where every wall
     /// spans every section). `None` where the section gives the wall a
-    /// corner, and at a point that the loft ends at. A slab that holds a segment flat has one edge for its rim
-    /// on both its sections. A rim whose faces turn from convex to
+    /// corner, and at a point that the loft ends at. A slab that holds a
+    /// segment flat has one edge for its rim on both its sections. A rim whose faces turn from convex to
     /// concave along it is parted there ([`EdgeRun`], its pieces the way
     /// the loop is walked).
     pub rim_edges: Vec<Vec<Vec<Vec<Option<EdgeRun>>>>>,
@@ -862,8 +873,7 @@ impl LoftError {
             ),
             Self::PointNotFinite { end } => write!(
                 f,
-                "the loft ends at a point, {}, that is not a finite number. Recourse: give it \
-                 finite values",
+                "{} is not a finite number. Recourse: give it finite values",
                 MatchSite::Point { end: *end }
             ),
             Self::PointNotPast {
@@ -878,7 +888,7 @@ impl LoftError {
                     CapEnd::Start => "behind",
                     CapEnd::End => "in front of",
                 };
-                write!(f, "the loft ends at a point, {point}, that ")?;
+                write!(f, "{point} ")?;
                 f.write_str(if *behind {
                     "stands on the wrong side of"
                 } else {
@@ -906,7 +916,7 @@ impl LoftError {
                 "{}",
                 source.undecided(
                     format_args!(
-                        "whether the loft's point, {}, stands off the plane of section {}",
+                        "whether {} stands off the plane of section {}",
                         MatchSite::Point { end: *end },
                         geom_core::ordinal(*section)
                     ),

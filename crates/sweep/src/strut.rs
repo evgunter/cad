@@ -776,8 +776,8 @@ impl fmt::Display for MatchSite {
             |section, loop_index| format!("section {}'s loop {}", nth(section), nth(loop_index));
         match *self {
             Self::Point { end } => f.write_str(match end {
-                CapEnd::Start => "its start point",
-                CapEnd::End => "its end point",
+                CapEnd::Start => "the loft's start point",
+                CapEnd::End => "the loft's end point",
             }),
             Self::Section { section } => {
                 write!(f, "section {}", nth(section))

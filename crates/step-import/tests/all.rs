@@ -81,6 +81,8 @@ mod a_leaning_round_body_crosses_the_wire;
 mod a_line_beside_a_straight_spline_joins;
 #[path = "a_line_two_planes_meet_in_is_stored_in_the_box.rs"]
 mod a_line_two_planes_meet_in_is_stored_in_the_box;
+#[path = "a_loft_to_a_point_comes_back.rs"]
+mod a_loft_to_a_point_comes_back;
 #[path = "a_lofts_cap_rim_is_its_walls_row.rs"]
 mod a_lofts_cap_rim_is_its_walls_row;
 #[path = "a_moved_spline_edge_that_crosses_itself_refuses.rs"]
