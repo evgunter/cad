@@ -86,7 +86,8 @@ impl<'a, T: Decide> EdgeOnFace<'a, T> {
     }
 
     /// Any edge of a face in a plane of the unit normal `up`.
-    pub(super) fn in_plane(up: Vec3<T>) -> Self {
+    #[must_use]
+    pub fn in_plane(up: Vec3<T>) -> Self {
         Self(Lies::Plane(up))
     }
 

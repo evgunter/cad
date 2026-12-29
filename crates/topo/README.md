@@ -834,9 +834,6 @@ promises. Here is how each is checked.
   the band between; and, at the least ε, a crossing close beside a narrow
   crease. Tier 3 refuses the loop undecided
   (`work/restfront/a-kiss-of-two-smooth-splines-on-one-loop-is-undecided.md`).
-  *Not yet*, on a plane's spiric, spline or periodic edge: two cycles that
-  meet where neither has a vertex
-  (`work/restfront/a-ring-that-crosses-its-outer-loop-on-a-spline-side-passes-tier-3.md`).
   Two loops apart along a wall can touch in space where the wall comes back
   on itself, which this rule does not ask. *Not yet*: no gate asks the
   embedding question, which does
@@ -1028,11 +1025,6 @@ What reads each question, and what no arm reads. The arms are in
   never read as "apart".
 - **A figure-eight hole is one ring** through two vertices on one point key,
   since a pinch is one vertex per cone. Two loops at one point are refused.
-- *Not yet*, on a plane: two loops that meet on a spiric, spline or periodic
-  edge, but for its ends
-  (`work/restfront/a-ring-that-crosses-its-outer-loop-on-a-spline-side-passes-tier-3.md`).
-  The nesting walk assumes there that the two do not cross, and it refuses
-  where it cannot cross such an edge.
 - The shell's own door refuses a new ring that meets its face's outer loop,
   and leaves one that meets another ring to this check
   (`work/shell/shell-glue-precondition-skips-the-hosts-existing-rings.md`).

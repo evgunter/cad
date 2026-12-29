@@ -62,7 +62,7 @@
 //! **The walk is the closed forms' differential test oracle** (the rows),
 //! never a runtime fallback.
 
-mod apart;
+pub mod apart;
 mod beside;
 mod kind;
 mod on_face;

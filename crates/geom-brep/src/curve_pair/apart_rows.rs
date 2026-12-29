@@ -192,6 +192,56 @@ fn a_spiric_is_not_read() {
     assert!(door(&oval, &at) && door(&at, &oval), "the walk's");
 }
 
+/// **A spiric's end is read at the vertex it is joined to** as well as at its
+/// carrier's own: a line square to the spiric's end, past the escalation from
+/// the carrier's and within it from the vertex, which stands 0.98 of the zero
+/// band nearer, is not shown apart. One past it from both is, in either order
+/// and at either end, whichever of the two has the vertex.
+///
+/// Red where the walk reads the carriers alone.
+#[test]
+fn an_end_is_read_at_the_vertex_it_is_joined_to() {
+    use crate::curve_pair::SpanEnd;
+    let ring = geom::RingTorus::fixture(3.0, 1.0, Tol::witness());
+    let oval = Curve3::spiric(Point3::origin(), up(), x(), ring, 0.5, band()).unwrap();
+    let run = (0.2, 0.5);
+    let normal = oval.deriv(run.0).cross(oval.deriv(run.1)).normalize();
+    let flat = crate::curve_pair::EdgeOnFace::in_plane(normal);
+    let e = band().zero();
+    for (which, t, on) in [(SpanEnd::Start, run.0, -1.0), (SpanEnd::Stop, run.1, 1.0)] {
+        // Past the end along the spiric, and square to that.
+        let past = oval.deriv(t).normalize() * on;
+        let side = UnitVec3::along(normal.cross(past));
+        for (gap, want) in [(9.1, false), (9.5, false), (9.8, false), (11.0, true)] {
+            for on_the_line in [false, true] {
+                let far = oval.eval(t) + past * ((gap + 0.98) * e);
+                let at = Curve3::line(far, side);
+                let line = Span::new(&at, (0.0, 0.1));
+                let own = Span::new(&oval, run);
+                let (own, other) = if on_the_line {
+                    (
+                        own,
+                        line.joined(SpanEnd::Start, far - past * (0.98 * e), band()),
+                    )
+                } else {
+                    (
+                        own.joined(which, oval.eval(t) + past * (0.98 * e), band()),
+                        line,
+                    )
+                };
+                let door = |a, b| {
+                    crate::curve_pair::apart_past_ends(a, b, &[], Some([&flat, &flat]), band())
+                };
+                let got = [door(&own, &other), door(&other, &own)];
+                assert_eq!(
+                    got, [want; 2],
+                    "{which:?}, {gap} zeros, line's: {on_the_line}"
+                );
+            }
+        }
+    }
+}
+
 /// Uniform draws of `(0, 1)`.
 fn draws(mut state: u64) -> impl FnMut() -> f64 {
     move || {
@@ -603,7 +653,7 @@ fn a_search_that_runs_out_answers_nothing() {
         run(vec![node(0.0, 0.0), node(1.0, 0.0)]),
         run(vec![node(0.0, 0.1), node(1.0, 0.1)]),
     );
-    let size = |b: &super::nets::Box<2>| b[0].1 - b[0].0;
+    let size = |b: &super::nets::Extents<2>| b[0].1 - b[0].0;
     // Boxes alone, asked for more than a hair under the gap.
     let boxes = |a: &Run<2>, b: &Run<2>, _: &mut usize| {
         Way::AtLeast(

@@ -226,18 +226,41 @@ impl<'a, T: Decide> LoopEdge<'a, T> {
         if self.parted_from(other, band) {
             return (Ok(crate::census::no_meetings()), None);
         }
-        let ends = self.shared_ends(other);
-        crate::census::meet_unlogged_past(
-            &self.span,
-            &other.span,
-            Some(Past {
-                ends: &ends,
-                on,
-                asked,
-            }),
-            MeetingAsked::Whole,
-            band,
-        )
+        let ends = &self.shared_ends(other);
+        self.read(other, Past { ends, on, asked }, MeetingAsked::Whole, band)
+    }
+
+    /// Whether this and `other`, an edge of another loop of the face, meet,
+    /// with the fault that leaves it open, where one does. A place that both
+    /// end at is a meeting of the two loops, so no end is named as shared.
+    pub(crate) fn across(
+        &self,
+        other: &Self,
+        on: Option<[&EdgeOnFace<'_, T>; 2]>,
+        asked: ApartAsked,
+        band: Band,
+    ) -> MeetingRead<T>
+    where
+        T: geom::StoresFoot,
+    {
+        let ends = &[];
+        let whether = MeetingAsked::Whether;
+        self.read(other, Past { ends, on, asked }, whether, band)
+    }
+
+    /// The one reading of two edges of a face, of one loop
+    /// ([`Self::meeting`]) or of two ([`Self::across`]).
+    fn read(
+        &self,
+        other: &Self,
+        past: Past<'_, '_, T>,
+        asked: MeetingAsked,
+        band: Band,
+    ) -> MeetingRead<T>
+    where
+        T: geom::StoresFoot,
+    {
+        crate::census::meet_or_apart_unlogged(&self.span, &other.span, Some(past), asked, band)
     }
 
     /// Whether `m`, a meeting of this and `other`, is at an end of each that

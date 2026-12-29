@@ -153,10 +153,11 @@ an `Ellipse` in it through `geom_brep::curve_pair::meet`
 (`validate::spans_meet`, arm 5), and `shell.rs`'s two calls and the
 split's `outlines_disjoint` read the same answer. What is left:
 
-- a face on a non-planar surface, this row's;
-- `Spiric`, NURBS and periodic edges on a planar face. They join when
-  `validate::reads_carrier` names them, which is
-  `a-ring-that-crosses-its-outer-loop-on-a-spline-side-passes-tier-3`.
+- a face on a non-planar surface, this row's.
+
+`Spiric`, NURBS and periodic edges on a planar face are read since
+`a-ring-that-crosses-its-outer-loop-on-a-spline-side-passes-tier-3`
+closed.
 
 ## Note from SHELL (2026-12-24): a verb made this shape on a cylinder
 
@@ -187,6 +188,7 @@ like on a cone, a sphere, a torus and a spline wall (sweep's
 `a_body_with_a_ringed_spline_face_is_usable`). The shell's rim precondition
 and the draft's read the same answer.
 
-What is left of the title is a planar face's `Spiric`, NURBS and periodic
-edges, which `a-ring-that-crosses-its-outer-loop-on-a-spline-side-passes-tier-3`
-holds.
+Nothing of the title is left: a planar face's `Spiric`, NURBS and periodic
+edges are read since
+`a-ring-that-crosses-its-outer-loop-on-a-spline-side-passes-tier-3`
+closed.

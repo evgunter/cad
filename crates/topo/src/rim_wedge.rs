@@ -1436,7 +1436,7 @@ pub(crate) fn circle_is_rim<T: Decide>(
 
 /// **Where an edge, `carrier` over `params`, meets the rim strictly inside
 /// itself**, as any two edges' meetings are read
-/// ([`crate::census::meet_unlogged_past`]), the rim a span of its whole turn:
+/// ([`crate::census::meet_or_apart_unlogged`]), the rim a span of its whole turn:
 /// `None` where the reader reached a limit of its own
 /// ([`geom_brep::curve_pair::MeetKind::Unread`]). Where it leaves the
 /// question open and the two are shown to stand apart everywhere, they do not
@@ -1466,7 +1466,7 @@ fn crossings<T: geom::StoresFoot>(
 ) -> Result<Option<Vec<Point3<T>>>, RimUnread> {
     use geom_brep::curve_pair::{Hit, MeetKind, Meeting, Span};
     let whole = rim.circle();
-    let (met, open) = crate::census::meet_unlogged_past(
+    let (met, open) = crate::census::meet_or_apart_unlogged(
         &Span::new(carrier, params),
         &Span::new(&whole, Locus::<T>::period()),
         Some(crate::census::Past {

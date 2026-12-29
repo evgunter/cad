@@ -18,7 +18,7 @@
 //! whatever its direction, so spans that lie on no one plane are shown
 //! apart or not shown, and never shown apart wrongly.
 
-mod nets;
+pub mod nets;
 mod parts;
 
 use geom::Curve3;
@@ -79,7 +79,7 @@ pub(super) fn least_way<T: Decide>(
         })
     };
     let need = band.escalate();
-    let size = |b: &nets::Box<3>| {
+    let size = |b: &nets::Extents<3>| {
         b.iter()
             .fold(0.0f64, |most, side| most.max(side.1 - side.0))
     };

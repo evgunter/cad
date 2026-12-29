@@ -57,7 +57,7 @@ The fix here unpins all three.
 - Whether each fails at `f64` or `Interval` is not said by the pins of the
   first and third rows. That is the first thing to print.
 - The refusal is recorded by `Arm::pair` (`crates/topo/src/loop_crossing.rs`),
-  through `meet_unlogged_past`: a fault of `geom_brep::curve_pair::meet` stands
+  through `meet_or_apart_unlogged`: a fault of `geom_brep::curve_pair::meet` stands
   unless `apart_past_ends` shows the two arcs apart past the ends they share.
   `apart_past_ends` answers `false` for "not shown", so either of the two may
   be the reader to narrow.

@@ -802,17 +802,20 @@ pub(super) fn one_curve_overlap<T: Real>(met: Option<&Option<Interior<T>>>) -> b
 /// it decides, they were superseded by its decision. A run beside an end
 /// left undecided decides `asked`'s [`MeetingAsked::Whether`] and not its
 /// [`MeetingAsked::Whole`].
+///
+/// Whether the two stand apart is not asked: a reader that needs that where
+/// the meeting gives out asks [`meet_or_apart_unlogged`].
 pub(crate) fn meet_unlogged<T: geom::StoresFoot>(
     a: &Span<'_, T>,
     b: &Span<'_, T>,
     asked: MeetingAsked,
     band: Band,
 ) -> Result<Meetings<T>, MeetRefusal<T>> {
-    meet_unlogged_past(a, b, None, asked, band).0
+    meet_or_apart_unlogged(a, b, None, asked, band).0
 }
 
 /// What is asked of two spans past the ends they share
-/// ([`meet_unlogged_past`]).
+/// ([`meet_or_apart_unlogged`]).
 pub(crate) struct Past<'e, 'a, T: Decide> {
     /// Each shared end, on the one and on the other.
     pub(crate) ends: &'e [(SpanEnd, SpanEnd)],
@@ -865,7 +868,7 @@ pub(crate) fn no_meetings<T: geom_core::Real>() -> Meetings<T> {
     clippy::disallowed_methods,
     reason = "reader door, dropped (ledger row F54): the meeting's route parts the lanes' vectors, so its verdicts stay off; where it leaves the question asked open its escalations are the node's cue, where it decides they were superseded by the decision"
 )]
-pub(crate) fn meet_unlogged_past<T: geom::StoresFoot>(
+pub(crate) fn meet_or_apart_unlogged<T: geom::StoresFoot>(
     a: &Span<'_, T>,
     b: &Span<'_, T>,
     past: Option<Past<'_, '_, T>>,
@@ -918,7 +921,7 @@ pub(crate) enum OffJoints {
 /// with the other's a crossing, a touch or a shared run. A meeting placed
 /// before a refusal stands. A refusal that placed none is settled where the
 /// two are shown apart but beside the ends they share
-/// ([`meet_unlogged_past`]). An edge with no certified curve or no length
+/// ([`meet_or_apart_unlogged`]). An edge with no certified curve or no length
 /// has nothing to cross, and is the validator's to refuse.
 ///
 /// Each is named by its half-edge in the boundary of the one face that both
@@ -967,7 +970,7 @@ pub(crate) fn meet_off_joints<T: geom_brep::ScalarLanes + geom::StoresFoot>(
         on: on.as_ref().map(|(x, y)| [x, y]),
         asked: ApartAsked::WhereOpen,
     };
-    let (met, open) = meet_unlogged_past(&sa, &sb, Some(past), MeetingAsked::Whether, band);
+    let (met, open) = meet_or_apart_unlogged(&sa, &sb, Some(past), MeetingAsked::Whether, band);
     let (points, beside) = match &met {
         Ok(met) => (&met.points, &met.beside),
         Err(refusal) => (&refusal.found, &refusal.beside),
