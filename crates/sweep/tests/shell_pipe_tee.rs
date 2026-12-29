@@ -462,6 +462,39 @@ fn an_arc_at_a_loops_tip_keeps_its_loop() {
     a_slanted_hole_shells(drilled, 0.0025);
 }
 
+/// **An edge that leaves its ball, and whose second ball cuts its loop open,
+/// refuses for the first**, and builds no body off its ball. *Not yet*: the
+/// shell exists, and the refusal says "There is no way through yet"
+/// (`work/shell/a-moved-loop-that-its-ball-cut-open-refuses-as-if-its-corners-passed.md`).
+/// Red where the edges are not held to the balls they were read over: it
+/// builds.
+#[test]
+fn a_loop_that_its_second_ball_cuts_open_refuses() {
+    let drilled = SlantedHole {
+        degrees: 13.247,
+        hole: 0.002_905_4,
+        off: 0.006_585_4,
+        seams: (2, 1),
+        spins: (2.8301, 0.7654),
+    };
+    let inset = 0.000_196_1;
+    assert!(
+        drilled.corners_keep_their_order(inset),
+        "the pose has a shell"
+    );
+    let error = face_refusal("13.247°", &drilled.body(Tol::witness()), inset);
+    assert!(
+        matches!(
+            error,
+            topo::ReplaceFaceError::MovedEdgeOffRegion {
+                cause: topo::MovedEdgeCause::OffItsReading,
+                ..
+            }
+        ),
+        "{error:?}"
+    );
+}
+
 /// **Two seams that pass each other on a slanted loop refuse**, though the
 /// loop's own turn would name the arc between them: it is not the old
 /// edge's. The hole's seam at 0.6 rad meets the loop at

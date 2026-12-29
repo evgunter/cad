@@ -8,7 +8,7 @@ use core::f64::consts::PI;
 use geom_core::{Affine3, Point2, Point3, Tol, Vec3};
 use topo::{AtRestBody, BooleanResult};
 
-use super::{arc_polygon, finished, prism_at};
+use super::{arc_polygon, finished, prism_at, revolved_about_y};
 
 /// The rod's radius and half its length.
 const ROD: (f64, f64) = (0.010, 0.080);
@@ -22,7 +22,8 @@ pub struct SlantedHole {
     pub hole: f64,
     /// How far the hole's axis passes from the rod's.
     pub off: f64,
-    /// How many seams the hole and the rod have, evenly round each.
+    /// How many seams the hole and the rod have, evenly round each. One is
+    /// what a full revolve makes.
     pub seams: (usize, usize),
     /// Where the first of each stands, turned about its own axis.
     pub spins: (f64, f64),
@@ -58,9 +59,17 @@ impl SlantedHole {
         };
         let about = |axis, by| Affine3::rotation_about_axis(Point3::origin(), axis, by);
         let rod = |r: f64, n: usize, spin| {
+            let turned = about(Vec3::unit_z(), spin);
+            if n == 1 {
+                let half = [(0.0, -ROD.1), (r, -ROD.1), (r, ROD.1), (0.0, ROD.1)];
+                let half = half.map(|(x, y)| (Point2::new(x, y), 0.0)).to_vec();
+                let rod = revolved_about_y(half, crate::Revolution::Full, tol);
+                let upright = about(Vec3::unit_x(), PI / 2.0);
+                return moved(&finished("a rod", rod, tol), &(turned * upright));
+            }
             let section = arc_polygon(n, r, Point2::new(0.0, 0.0));
             let rod = prism_at(section, -ROD.1, 2.0 * ROD.1, tol);
-            moved(&finished("a rod", rod, tol), &about(Vec3::unit_z(), spin))
+            moved(&finished("a rod", rod, tol), &turned)
         };
         let place = Affine3::translation(Vec3::unit_y() * self.off)
             * about(Vec3::unit_y(), self.degrees.to_radians());

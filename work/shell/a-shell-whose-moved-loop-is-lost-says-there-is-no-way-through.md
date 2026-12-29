@@ -2,7 +2,9 @@
 id: a-shell-whose-moved-loop-is-lost-says-there-is-no-way-through
 kind: issue
 title: A shell whose seams pass each other can lose its moved loop first, and refuses with "There is no way through yet", where a thinner wall builds
-status: open
+status: closed
+closed: 2026-12-29
+pr: 12102
 opened: 2026-12-26
 priority: P2
 cost: E
@@ -41,3 +43,13 @@ the corners finds no branch either.
 Where the seams did pass, read as an order of its own and not off the verdict,
 the refusal says so and names the ways out. Where they did not, it does not say
 that they did.
+
+## Closed
+
+The 60° body refuses `MovedCornersPass`, which names the seams and both ways
+out (`shell_pipe_tee::two_seams_that_pass_on_a_slanted_loop_refuse`), and so do
+22 of the 22 bodies whose seams pass that the review of PR 12102 drew. The
+section's component is no longer lost by its direction at one foot
+(`offset_derive::continuing_at`), so the corners' order is read. Bodies whose
+seams keep their order and that refuse in these words still are
+`work/shell/a-moved-loop-that-its-ball-cut-open-refuses-as-if-its-corners-passed.md`.

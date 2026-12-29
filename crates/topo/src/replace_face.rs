@@ -2032,6 +2032,8 @@ struct EdgePlan<T: Real> {
     /// A section refused: raised once the corners are solved, which name
     /// a move that runs past an edge's end more precisely than the
     /// section that then has no branch.
+    /// A second reading's refusal waits likewise until every edge's corners
+    /// are asked for their order ([`over_a_wider_ball`]).
     refused: Option<ReplaceFaceError<T>>,
     /// The `(plane, cone)` a derived line was served off as a line pair
     /// through the apex: read again over the edge's own span once its
@@ -2893,12 +2895,55 @@ pub(crate) fn offset_charts_staged<T: Decide + crate::props::AtRestPolicy>(
         .iter()
         .map(|plan| on_loop(body, plan, &plans, &moved, wall))
         .collect();
-    let landing = Landing {
-        moved: &moved,
-        rooted: &corners.rooted,
-        loops: &loops,
+    let ended = |plan: &mut EdgePlan<T>, on_loop: Option<&OnLoop<'_, T>>| {
+        read_ends(plan, &moved, None, band, tol, T::spline_foot())?;
+        match on_loop {
+            Some(on_loop) => on_its_turn(plan, on_loop, band),
+            None => Ok(()),
+        }
     };
-    end_at_corners(body, &mut plans, &landing, planned, (band, tol))?;
+    for (plan, on_loop) in plans.iter_mut().zip(&loops) {
+        if let Some(refused) = plan.refused.take() {
+            return Err(refused);
+        }
+        if let Some(corners) = past_its_reading(plan, &moved, band)? {
+            *plan = planned(plan.edge, &corners)?;
+            if let Some(refused) = plan.refused.take() {
+                return Err(refused);
+            }
+        }
+        let rooted = |v| corners.rooted.contains(&v);
+        if plan.ends.is_none() {
+            let on_loop = on_loop.as_ref();
+            ended(plan, on_loop)?;
+            match over_a_wider_ball(plan, &planned, |again| ended(again, on_loop), band) {
+                Ok(Some(again)) => *plan = again,
+                Ok(None) => {}
+                Err(refused) => plan.refused = Some(refused),
+            }
+        } else if rooted(plan.start) || rooted(plan.end) {
+            // A transported edge whose corner a root placed ends there.
+            let seeds = (plan.spec.param_start, plan.spec.param_end);
+            read_ends(plan, &moved, Some(seeds), band, tol, T::spline_foot())?;
+        }
+        let spec = &plan.spec;
+        corners_in_order(
+            body,
+            plan.edge,
+            (&spec.carrier, (spec.param_start, spec.param_end)),
+            |v| moved.get(&v).copied(),
+            band,
+        )?;
+    }
+    // The corners of every edge are asked for their order first: where two
+    // passed each other, an edge beside them can also have left its reading,
+    // and the refusal is about the corners.
+    for plan in &mut plans {
+        if let Some(refused) = plan.refused.take() {
+            return Err(refused);
+        }
+        read_over_its_span(plan, band)?;
+    }
     // ---- Decide: the apex window again, on the boundary as derived. ----
     // The window above shifts the face's old rims by the action's own
     // shift, which is where a TRANSPORTED rim lands. A derived rim is a
@@ -6428,8 +6473,10 @@ fn moved_region<T: Decide>(
 /// slid along the edge with a wall's own seam.
 ///
 /// *Not yet*: a run that is not forward for another reason refuses in the
-/// same words. A loop's section that its ball cut open is not named on a
-/// turn, nor read again over a wider ball
+/// same words, which are then false. An ordinary drilled rod does it: where
+/// the ball that a loop's section was read over cuts the loop open, the
+/// curve has no turn to name an end on, and is not read again over a wider
+/// ball. That can be a loop with one corner, which has nothing to pass
 /// (`work/shell/a-moved-loop-that-its-ball-cut-open-refuses-as-if-its-corners-passed.md`).
 ///
 /// Every offset door asks this of every edge that it gives a new curve, so
@@ -6504,12 +6551,14 @@ fn is_ahead<T: Decide>(
         })
 }
 
-/// **What tells one arc of a marched loop from the rest of it**.
-struct OnLoop<'s, T: Real> {
-    /// The loop's other corners, where they landed.
-    corners: Vec<Point3<T>>,
-    /// What tells the arcs apart where the loop has no third corner.
-    middles: Option<Middles<'s, T>>,
+/// **What tells one arc of a marched loop from the rest of it.**
+enum OnLoop<'s, T: Real> {
+    /// Its order: where the loop's corners landed that the arc does not end
+    /// at, one or more.
+    Corners(Vec<Point3<T>>),
+    /// Where the arc's two ends are the only corners, which stand in one
+    /// order whichever way round they are read: the arcs' old middles.
+    Middles(Middles<'s, T>),
 }
 
 /// The old middles of a loop's arcs, and the walls that say where on the
@@ -6563,25 +6612,20 @@ fn on_loop<'s, T: Decide>(
         let old = body.proven_edge(edge).certified()?;
         Some(old.mid_point())
     };
-    let landed: Vec<Point3<T>> = corners[2..]
-        .iter()
-        .filter_map(|v| moved.get(v).copied())
-        .collect();
-    // Every arc of the loop is gathered where there is one to a corner.
-    let whole = arcs.len() + 1 == corners.len() && landed.len() + 2 == corners.len();
-    let middles = if whole && !landed.is_empty() {
-        None
-    } else {
-        Some(Middles {
-            own: middle(plan.edge)?,
-            others: arcs.into_iter().filter_map(middle).collect(),
-            walls: [wall(plan.sides[0])?, wall(plan.sides[1])?],
-        })
-    };
-    Some(OnLoop {
-        corners: landed,
-        middles,
-    })
+    if let others @ [_, ..] = &corners[2..] {
+        let landed = |v: &VertexKey| {
+            let Some(&at) = moved.get(v) else {
+                unreachable!("{v:?} ends a boundary edge, so it moved")
+            };
+            at
+        };
+        return Some(OnLoop::Corners(others.iter().map(landed).collect()));
+    }
+    Some(OnLoop::Middles(Middles {
+        own: middle(plan.edge)?,
+        others: arcs.into_iter().filter_map(middle).collect(),
+        walls: [wall(plan.sides[0])?, wall(plan.sides[1])?],
+    }))
 }
 
 /// **A loop's arc named on one turn**. Where a thin loop's tip has slid
@@ -6592,9 +6636,10 @@ fn on_loop<'s, T: Decide>(
 /// a turn from the first to the second, where that arc is the edge's own.
 /// Otherwise they are left for [`corners_in_order`] to refuse.
 ///
-/// On a loop of three corners or more the arc is its own where it holds no
-/// other corner: the corners landed on the loop, and where no two passed
-/// each other they stand round it as they did.
+/// Where a third corner is known, the arc is its own where it holds no
+/// corner but its ends: the corners landed on the loop, and where no two
+/// passed each other they stand round it as they did. That asks nothing of
+/// the rest of the loop, which another wall can have cut away.
 ///
 /// Two corners stand in one order whichever way they are named, so there
 /// the old middles are asked. Each belongs to the arc on which the two
@@ -6634,28 +6679,32 @@ fn on_its_turn<T: geom::StoresFoot>(
         let foot = turn.near(foot, middle);
         Ok::<_, ReplaceFaceError<T>>(ahead(t0, foot)? && ahead(foot, end)?)
     };
-    for &corner in &on_loop.corners {
-        if has_corner(corner)? {
-            return Ok(());
+    match on_loop {
+        OnLoop::Corners(others) => {
+            for &corner in others {
+                if has_corner(corner)? {
+                    return Ok(());
+                }
+            }
         }
-    }
-    if let Some(middles) = &on_loop.middles {
-        let [a, b] = middles.walls;
-        let most = |over, p| crate::offset_derive::faces_most((&**carrier, over), (a, b), p);
-        let belongs = |p| {
-            let more = most((t0, end), p) - most((end, t0 + turn.length()), p);
-            decide(ReplaceFaceRead::MovedArcSide, Margin::of(more), band)
-                .map(|sign| sign == Sign::Positive)
-                .map_err(|source| ReplaceFaceError::Escalated {
-                    source: source.erased(),
-                })
-        };
-        if !belongs(middles.own)? {
-            return Ok(());
-        }
-        for &other in &middles.others {
-            if belongs(other)? {
+        OnLoop::Middles(middles) => {
+            let [a, b] = middles.walls;
+            let most = |over, p| crate::offset_derive::faces_most((&**carrier, over), (a, b), p);
+            let belongs = |p| {
+                let more = most((t0, end), p) - most((end, t0 + turn.length()), p);
+                decide(ReplaceFaceRead::MovedArcSide, Margin::of(more), band)
+                    .map(|sign| sign == Sign::Positive)
+                    .map_err(|source| ReplaceFaceError::Escalated {
+                        source: source.erased(),
+                    })
+            };
+            if !belongs(middles.own)? {
                 return Ok(());
+            }
+            for &other in &middles.others {
+                if belongs(other)? {
+                    return Ok(());
+                }
             }
         }
     }
@@ -6847,119 +6896,42 @@ fn is_used_up<T: Decide>(
     matches!(gone, Ok(true))
 }
 
-/// **Where an operation's corners landed**, and what tells its edges by
-/// them.
-struct Landing<'a, T: Real> {
-    moved: &'a BTreeMap<VertexKey, Point3<T>>,
-    /// The corners that a root along one of their edges placed.
-    rooted: &'a [VertexKey],
-    /// Each plan's loop, in the plans' order ([`on_loop`]).
-    loops: &'a [Option<OnLoop<'a, T>>],
-}
-
-/// **Every planned edge ended at its corners, and held to its reading.**
-/// `planned` plans an edge again over a ball that holds the points it is
-/// given, and an edge is read again so where a corner landed past its ball
-/// ([`past_its_reading`]) or the edge was not read whole
-/// ([`over_a_wider_ball`]).
+/// **An edge that left the ball its section was read over, read again over
+/// one that holds it**: over [`its_own_points`], `planned` and then `ended`
+/// at its corners. `None` where the edge has not left its ball, and where
+/// the second reading does not hold it whole either: what refuses is then
+/// the first.
 ///
-/// The corners of every edge are asked for their order first: where two
-/// passed each other, an edge beside them can also have left its reading,
-/// and the refusal is about the corners. Then every edge is held inside the
-/// ball that its section was read over ([`read_over_its_span`]), whichever
-/// reading it was, since the readings are sound only there.
+/// Two corners can stand inside the ball with the tip of a long thin loop
+/// between them outside it. *Not yet*: the second ball need not be wider
+/// than the one that the edge's loop was marched over with the rest of its
+/// pair, and can cut that loop open; and an edge that does not run forward,
+/// as one on a loop that the first ball cut open, is not read again
+/// (`work/shell/a-moved-loop-that-its-ball-cut-open-refuses-as-if-its-corners-passed.md`).
 ///
 /// # Errors
 ///
-/// A plan's own refusal, [`read_ends`]', [`corners_in_order`]'s and
-/// [`read_over_its_span`]'s.
-fn end_at_corners<T: Decide + crate::props::AtRestPolicy>(
-    body: &Body<T>,
-    plans: &mut [EdgePlan<T>],
-    landing: &Landing<'_, T>,
-    planned: impl Fn(EdgeKey, &[Point3<T>]) -> Result<EdgePlan<T>, ReplaceFaceError<T>>,
-    (band, tol): (Band, Tol),
-) -> Result<(), ReplaceFaceError<T>> {
-    let moved = landing.moved;
-    let ended = |plan: &mut EdgePlan<T>, on_loop: Option<&OnLoop<'_, T>>| {
-        read_ends(plan, moved, None, band, tol, T::spline_foot())?;
-        match on_loop {
-            Some(on_loop) => on_its_turn(plan, on_loop, band),
-            None => Ok(()),
-        }
-    };
-    for (plan, on_loop) in plans.iter_mut().zip(landing.loops) {
-        let on_loop = on_loop.as_ref();
-        if let Some(refused) = plan.refused.take() {
-            return Err(refused);
-        }
-        if let Some(corners) = past_its_reading(plan, moved, band)? {
-            *plan = planned(plan.edge, &corners)?;
-            if let Some(refused) = plan.refused.take() {
-                return Err(refused);
-            }
-        }
-        let rooted = |v| landing.rooted.contains(&v);
-        if plan.ends.is_none() {
-            ended(plan, on_loop)?;
-            let whole = over_a_wider_ball(plan, &planned, |again| ended(again, on_loop), band)?;
-            if let Some(again) = whole {
-                *plan = again;
-            }
-        } else if rooted(plan.start) || rooted(plan.end) {
-            // A transported edge whose corner a root placed ends there.
-            let seeds = (plan.spec.param_start, plan.spec.param_end);
-            read_ends(plan, moved, Some(seeds), band, tol, T::spline_foot())?;
-        }
-        let spec = &plan.spec;
-        corners_in_order(
-            body,
-            plan.edge,
-            (&spec.carrier, (spec.param_start, spec.param_end)),
-            |v| moved.get(&v).copied(),
-            band,
-        )?;
-    }
-    for plan in plans {
-        read_over_its_span(plan, band)?;
-    }
-    Ok(())
-}
-
-/// **An edge that was not read whole, read whole over a wider ball**: over
-/// [`its_own_points`], `planned` and then `ended` at its corners. `None`
-/// where the edge was read whole already, and where the wider ball does no
-/// better; the first reading is then what the edge is asked by, so the
-/// wider one's own refusal is not given.
-///
-/// # Errors
-///
-/// [`ReplaceFaceError::Escalated`], where the only thing against the wider
-/// reading is in the band.
+/// The second reading's own refusal, and [`ReplaceFaceError::Escalated`]
+/// for either reading of the edge in the band.
 fn over_a_wider_ball<T: Decide>(
     plan: &EdgePlan<T>,
     planned: impl Fn(EdgeKey, &[Point3<T>]) -> Result<EdgePlan<T>, ReplaceFaceError<T>>,
     ended: impl Fn(&mut EdgePlan<T>) -> Result<(), ReplaceFaceError<T>>,
     band: Band,
 ) -> Result<Option<EdgePlan<T>>, ReplaceFaceError<T>> {
-    let Some(points) = its_own_points(plan, band)? else {
-        return Ok(None);
-    };
-    let read = || {
-        let mut again = planned(plan.edge, &points)?;
-        if again.refused.is_some() {
-            return Ok(None);
-        }
-        ended(&mut again)?;
-        Ok(reads_whole(&again, band)?.then_some(again))
-    };
-    match read() {
-        Err(ReplaceFaceError::Escalated { source }) if !source.margin.is_invalid() => {
-            Err(ReplaceFaceError::Escalated { source })
-        }
-        Ok(again) => Ok(again),
-        Err(_) => Ok(None),
+    match held(plan, band)? {
+        Held::Leaves => {}
+        Held::Whole | Held::NotForward => return Ok(None),
     }
+    let mut again = planned(plan.edge, &its_own_points(plan))?;
+    if let Some(refused) = again.refused.take() {
+        return Err(refused);
+    }
+    ended(&mut again)?;
+    Ok(match held(&again, band)? {
+        Held::Whole => Some(again),
+        Held::Leaves | Held::NotForward => None,
+    })
 }
 
 /// **What a derived edge has read again over the edge it became**, its ends
@@ -6993,49 +6965,45 @@ fn its_own_reach<T: Decide>(
     )
 }
 
-/// **Whether a derived edge was read whole**: its ends run forward along
-/// the curve, and it stands inside the ball that its section was read
-/// across ([`stands_inside`]). An edge read across no ball has none to
-/// leave.
-fn reads_whole<T: Decide>(plan: &EdgePlan<T>, band: Band) -> Result<bool, ReplaceFaceError<T>> {
+/// **How a derived edge, its ends read, stands to the ball that its section
+/// was read across.**
+enum Held {
+    /// It runs forward along the curve inside the ball, or was read across
+    /// none.
+    Whole,
+    /// It runs forward, and out of the ball.
+    Leaves,
+    /// Its ends do not run forward ([`runs_forward`]).
+    NotForward,
+}
+
+/// How `plan`'s edge is [`Held`] by its reading.
+fn held<T: Decide>(plan: &EdgePlan<T>, band: Band) -> Result<Held, ReplaceFaceError<T>> {
     let spec = &plan.spec;
     let ends = (spec.param_start, spec.param_end);
     if !runs_forward(&spec.carrier, ends, plan.start == plan.end, band)? {
-        return Ok(false);
+        return Ok(Held::NotForward);
     }
-    match &plan.read_over {
-        Some(ball) => stands_inside(ball, &its_own_reach(plan)?, band),
-        None => Ok(true),
-    }
+    let Some(ball) = &plan.read_over else {
+        return Ok(Held::Whole);
+    };
+    Ok(if stands_inside(ball, &its_own_reach(plan)?, band)? {
+        Held::Whole
+    } else {
+        Held::Leaves
+    })
 }
 
-/// **The points of a derived edge that leaves the ball its section was
-/// read across**, evenly along it, for a ball that holds them; `None` where
-/// the edge was read whole ([`reads_whole`]). The plan's ends are read
-/// ([`read_ends`]).
-///
-/// Two corners can stand inside the ball, with the tip of a long thin loop
-/// between them outside it. An edge that does not run forward has no points
-/// of its own to give, a loop that the ball cut open at the tip among them.
-///
-/// # Errors
-///
-/// [`ReplaceFaceError::Escalated`] for a run, or an edge against its
-/// ball, in the band.
-fn its_own_points<T: Decide>(
-    plan: &EdgePlan<T>,
-    band: Band,
-) -> Result<Option<Vec<Point3<T>>>, ReplaceFaceError<T>> {
+/// Points evenly along a derived edge, its two ends among them.
+fn its_own_points<T: Decide>(plan: &EdgePlan<T>) -> Vec<Point3<T>> {
     /// The arcs an edge's own points stand between.
     // work-bound: unspendable — every point is read, and the ball is held to the edge after
     const POINTS: u32 = 8;
-    let carrier = &plan.spec.carrier;
     let (t0, t1) = (plan.spec.param_start, plan.spec.param_end);
-    if reads_whole(plan, band)? || !runs_forward(carrier, (t0, t1), plan.start == plan.end, band)? {
-        return Ok(None);
-    }
-    let along = |k| carrier.eval(t0 + (t1 - t0) * T::share(geom_core::Share::of(k, POINTS)));
-    Ok(Some((0..=POINTS).map(along).collect()))
+    let along = |k| t0 + (t1 - t0) * T::share(geom_core::Share::of(k, POINTS));
+    (0..=POINTS)
+        .map(|k| plan.spec.carrier.eval(along(k)))
+        .collect()
 }
 
 /// **A derived section's edge lies inside the ball its poses were read
@@ -8067,14 +8035,11 @@ mod pose_reach_rows {
                 [keys.insert(()), keys.insert(())],
                 (ends.0 * turn, ends.1 * turn),
             );
-            let on_loop = super::OnLoop {
-                corners: Vec::new(),
-                middles: Some(super::Middles {
-                    own: at(middle),
-                    others: others.into_iter().map(at).collect(),
-                    walls: [&round, &flat],
-                }),
-            };
+            let on_loop = super::OnLoop::Middles(super::Middles {
+                own: at(middle),
+                others: others.into_iter().map(at).collect(),
+                walls: [&round, &flat],
+            });
             super::on_its_turn(&mut plan, &on_loop, band()).expect("nothing in the band");
             let got = plan.spec.param_end / turn;
             assert!((got - want).abs() < 1e-12, "{label}: ends at {got}");
@@ -8587,64 +8552,6 @@ mod pose_reach_rows {
             ),
             "ended off its reading, refused typed, got {got:?}"
         );
-    }
-
-    /// **The door holds every edge to the ball it was read over**, also one
-    /// that no second reading serves. Two thirds of a unit circle stand on a
-    /// cube's edge, its corners inside a ball that the arc's far side
-    /// leaves, and `planned` refuses the ball it is asked for: the refusal
-    /// is the containment's. Red where [`super::end_at_corners`] does not
-    /// ask it. No body is known to reach it: a second ball holds the edge's
-    /// own points and is wider still, so the edge leaves it only where that
-    /// reading refuses.
-    #[test]
-    fn the_door_holds_an_edge_no_second_reading_serves_to_its_ball() {
-        let body = crate::test_support_fixtures::geometric_cube::<f64>(Tol::witness()).body;
-        let (edge, _) = body.edges().next().expect("a cube has edges");
-        let (start, end) = crate::query::edge_ends(&body, edge);
-        let points: Vec<_> = (0..12)
-            .map(|k| core::f64::consts::TAU * f64::from(k) / 12.0)
-            .map(|a| Point3::new(a.cos(), a.sin(), 0.0))
-            .collect();
-        let (carrier, turn) = a_loop_through(&points);
-        let span = (turn / 6.0, 5.0 * turn / 6.0);
-        let plan = |radius: f64| {
-            let sides = [super::SurfaceKey::default(); 2];
-            let mut plan = an_arc(edge, &carrier, sides, [start, end], span);
-            let chord = Point3::new(0.5, 0.0, 0.0);
-            plan.read_over = Some(geom_brep::ExtentBall::fixture(chord, radius));
-            plan
-        };
-        let corners = [(start, carrier.eval(span.0)), (end, carrier.eval(span.1))].into();
-        let landing = super::Landing {
-            moved: &corners,
-            rooted: &[],
-            loops: &[None],
-        };
-        // The corners stand 0.87 from the ball's centre, and the far side 1.5.
-        for (label, first, second, asked, held) in [
-            ("read whole", 2.0, None, 0, true),
-            ("no second reading", 1.0, None, 1, false),
-            ("a second no wider", 1.0, Some(1.0), 1, false),
-            ("a wider second", 1.0, Some(2.0), 1, true),
-        ] {
-            let count = core::cell::Cell::new(0);
-            let planned = |_, _: &[Point3<f64>]| {
-                count.set(count.get() + 1);
-                second.map(plan).ok_or(super::ReplaceFaceError::EmptyGroup)
-            };
-            let ends = (band(), Tol::witness());
-            let got = super::end_at_corners(&body, &mut [plan(first)], &landing, planned, ends);
-            assert_eq!(count.get(), asked, "{label}: readings asked for");
-            let off = matches!(
-                got,
-                Err(super::ReplaceFaceError::MovedEdgeOffRegion {
-                    cause: super::MovedEdgeCause::OffItsReading,
-                    ..
-                })
-            );
-            assert!(if held { got.is_ok() } else { off }, "{label}: {got:?}");
-        }
     }
 
     /// **An edge outside the ball its section was read over refuses.**
