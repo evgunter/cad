@@ -368,8 +368,8 @@ impl<T: Decide> Turns<T> {
 /// more often, all that is hidden lies from the first of those changes to the
 /// last ([`Hiding`]). That stretch is let go where it is decided to be within
 /// the band by its length along the edge, and where the sine goes one way over
-/// it ([`goes_one_way`]), and is halved otherwise, until its
-/// signs are decided or its coefficients no longer pass the band. Between a
+/// it ([`goes_one_way`]), and is halved otherwise, until its signs are decided
+/// or its coefficients no longer pass the band. Between a
 /// crossing and an end of the edge any change of sign may be hidden, and the
 /// stretch runs from that end.
 ///
@@ -377,8 +377,9 @@ impl<T: Decide> Turns<T> {
 /// still between two decided crossings.
 ///
 /// Beside the pieces, in their order, each stretch longer than the band that
-/// may hide a change where no halving tells: a face has no direction, or
-/// [`END_DEPTH`] or [`HIDDEN_READS`] ran out. The pieces between two crossings
+/// may hide a change where no halving tells: a face has no direction, a box's
+/// sine may have either sign all along, or [`END_DEPTH`] or [`HIDDEN_READS`]
+/// ran out. The pieces between two crossings
 /// are read apart from the others, so none takes another's reads.
 fn told<T: Decide>(
     read: Vec<(Piece<T>, PieceRead)>,
@@ -619,8 +620,8 @@ enum Lean {
 }
 
 /// **Which of a piece's coefficients may pass the band, and to which side**, in
-/// the edge's order, `None` for one that does not: each over the most that the piece's norms take it to, as a
-/// lean levered as the piece's touch is, and as how far that lean parts the
+/// the edge's order, `None` for one that does not: each over the most that the
+/// piece's norms take it to, as a lean levered as the piece's touch is, and as how far that lean parts the
 /// faces over the narrower one's own width. Beside a wall's point the second
 /// is what tells rounding from a turn: the wall is a rounding wide there, so
 /// it leans any way, and parts from the other by nothing. `None` where the
@@ -966,8 +967,8 @@ mod tests {
 
     /// Asks `ask` of a unit edge between two walls that leave it square to
     /// it: one by `x` to one side and the other by `x` to the other, and both
-    /// up, by `e` and `lift`, less and more `t`. Each is a cubic in the way from the
-    /// edge's middle, by its coefficients. So the sine has the sign of `x·e`.
+    /// up, by `e` and `lift`, less and more `t`. Each but `lift` is a cubic in
+    /// the way from the edge's middle, by its coefficients. So the sine has the sign of `x·e`.
     fn on_a_unit_edge<T: Decide, R>(
         [x, t, e]: [[f64; 4]; 3],
         lift: T,
