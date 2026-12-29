@@ -12,9 +12,7 @@ use crate::boolean::BooleanReduction;
 use crate::test_support::{barrel_solid, brick, finished, straight_barrel};
 use crate::{BooleanOp, boolean_reduce};
 
-const PLACED: BooleanError = BooleanError::JoinDesync {
-    what: "the row's own placement",
-};
+const PLACED: &str = "the row's own placement";
 
 /// The reduction of the wall and a brick over `y`, 0.3 high.
 fn pocket(y: (f64, f64)) -> BooleanReduction<f64> {
@@ -39,6 +37,7 @@ fn asked(red: &BooleanReduction<f64>, keep: bool) -> (usize, bool) {
         .collect();
     pairs.sort();
     pairs.dedup();
+    let own = || BooleanError::JoinDesync { what: PLACED };
     let mut answers = Vec::new();
     for (fa, fb) in pairs {
         let Some(Ok(_)) = red.sections.carried((&red.a, fa), (&red.b, fb)) else {
@@ -59,7 +58,7 @@ fn asked(red: &BooleanReduction<f64>, keep: bool) -> (usize, bool) {
             let unplaced = UnplacedJoint {
                 faces: (fa, fb),
                 ends: joint.joined.unwrap(),
-                placed: [sealed(|| Err(PLACED)), sealed(|| Err(PLACED))],
+                placed: [sealed(|| Err(own())), sealed(|| Err(own()))],
             };
             let read = refuse_wanted(
                 &red.sections,
@@ -70,7 +69,7 @@ fn asked(red: &BooleanReduction<f64>, keep: bool) -> (usize, bool) {
             );
             match read {
                 Ok(()) => answers.push(false),
-                Err(BooleanError::JoinDesync { what }) if what == "the row's own placement" => {
+                Err(BooleanError::JoinDesync { what: PLACED }) => {
                     answers.push(true);
                 }
                 Err(e) => panic!("a germ is unread: {e:?}"),
