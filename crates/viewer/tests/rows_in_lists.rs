@@ -2079,6 +2079,16 @@ fn one_made_body_that_is_there_is_held() {
         holds(&landed(doc.clone()), want, &what);
         an_add(&doc, (made[of], Some(at)), None, &what);
     }
+    // A shell that one group has moves no box of another.
+    let (session, f, made) = a_group_with(None, (false, &[Made::EachShell], false));
+    let adds = [(made[0], Some(1)), (f, Some(0))];
+    let doc = after_adds(session.committed_doc(), &adds);
+    an_add(
+        &doc,
+        (made[0], Some(1)),
+        None,
+        "a shell beside another group's box",
+    );
     // A shell of a box that the list leaves out comes too, whatever is made of
     // the shells.
     for made in [

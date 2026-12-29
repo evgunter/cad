@@ -2,8 +2,9 @@
 id: an-add-of-a-shell-that-is-there-swaps-a-box-of-another-group
 kind: issue
 title: An add of a shell that is there swaps a box of another group, and a copy is added over the box it stands on
-status: open
+status: closed
 opened: 2026-12-26
+closed: 2026-12-29
 priority: P2
 cost: M
 ---
@@ -16,3 +17,5 @@ Found by the last look at PR 11262 (`review/pr-11262/report-3.md` on `doors/one-
 `Shows::stands` (`crates/viewer/src/group.rs`) answers whether a copy stands on a body that the product shows; the door does not ask it of a member of a pattern that is asked for by itself.
 
 **Done when** the first press is held, the second is held or says what it stands on, and a row does both.
+
+**Cured**: both are held. The door asks `Shows::stands` of a member too, and one made body that is there moves nothing (`rows_in_lists::one_made_body_that_is_there_is_held`, `an_add_of_one_made_body_is_of_its_own_member`).
