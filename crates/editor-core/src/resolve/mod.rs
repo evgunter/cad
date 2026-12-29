@@ -1963,8 +1963,11 @@ fn resolve_rungs<T: topo::AtRestPolicy + Decide, P: PriorCtx>(
             .into_iter()
             .flat_map(|edge| table.stretches_of(edge))
             .filter_map(|edge| table.name_of(edge));
-        let body = |ix| new.eval.read_body(site, ix).ok()?.ok().map(|b| b.body());
-        let sharing = crate::names::shared_lines::rows_sharing(table, body, line);
+        let faces = |ix, e| {
+            let body = new.eval.read_body(site, ix).ok()?.ok()?.body();
+            Some(topo::readback::edge_sides(body, e).ok()?.faces())
+        };
+        let sharing = crate::names::shared_lines::rows_sharing(table, faces, line);
         for row in rows.chain(left).chain(sharing) {
             if matches!(table.lookup(row), Some(Entry::Unique(_))) && !offers.contains(row) {
                 offers.push(row.clone());

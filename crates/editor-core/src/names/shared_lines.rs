@@ -103,12 +103,12 @@ impl<M: Ord + Clone> Listed<M> {
 ///
 /// Of a set, or an edge in one, they are the rows on each of its edges' lines,
 /// and on each set that lists one. Of a seam, they are the edges whose two faces
-/// share a source with its two sides, `body` giving the body that a row's edge is
-/// in. A table's edges are named after its faces' parents, so here the parents
+/// share a source with its two sides, `faces` giving the faces beside an edge of
+/// the body of an index. A table's edges are named after its faces' parents, so here the parents
 /// are read off the names: an offer binds nothing.
-pub(crate) fn rows_sharing<'t, 'b, T: geom_core::Real + 'b>(
+pub(crate) fn rows_sharing<'t>(
     table: &'t NameTable,
-    body: impl Fn(u32) -> Option<&'b Body<T>>,
+    faces: impl Fn(u32, EdgeKey) -> Option<(FaceKey, FaceKey)>,
     line: &StableName,
 ) -> Vec<&'t StableName> {
     let mut out: Vec<&StableName> = Vec::new();
@@ -132,8 +132,7 @@ pub(crate) fn rows_sharing<'t, 'b, T: geom_core::Real + 'b>(
         else {
             continue;
         };
-        let faces = body(ix).and_then(|b| topo::readback::edge_sides(b, e).ok());
-        let Some((f, g)) = faces.map(|sides| sides.faces()) else {
+        let Some((f, g)) = faces(ix, e) else {
             continue;
         };
         let of = |f| {
