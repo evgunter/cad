@@ -3145,7 +3145,19 @@ fn pose_route<T: Decide>(
     geom_brep::intersect::route_pose(moved, other, reach, band)
 }
 
-/// **An edge's region as a reach**: its cover ([`crate::cover::edge_cover`]
+/// **An edge's region as a reach**: its cover ([`region_cover`]).
+///
+/// # Panics
+///
+/// As [`region_cover`].
+pub(crate) fn region_reach<T: Real>(
+    edge: EdgeKey,
+    cover: Result<geom::cover::Cover<T>, crate::cover::EdgeUncovered>,
+) -> Result<geom_brep::Reach<T>, ReplaceFaceError<T>> {
+    region_cover(edge, cover).map(geom_brep::Reach::Region)
+}
+
+/// **An edge's region**: its cover ([`crate::cover::edge_cover`]
 /// of an edge with a certified curve, or [`crate::cover::arc_cover`] of
 /// a moved carrier over its span), or the refusal naming `edge`
 /// ([`ReplaceFaceError::EdgeUncovered`]).
@@ -3154,12 +3166,12 @@ fn pose_route<T: Decide>(
 ///
 /// On [`crate::cover::EdgeUncovered::Scaffold`]: every caller reads a
 /// certified curve or a carrier, so scaffolding here is a kernel bug.
-pub(crate) fn region_reach<T: Real>(
+pub(crate) fn region_cover<T: Real>(
     edge: EdgeKey,
     cover: Result<geom::cover::Cover<T>, crate::cover::EdgeUncovered>,
-) -> Result<geom_brep::Reach<T>, ReplaceFaceError<T>> {
+) -> Result<geom::cover::Cover<T>, ReplaceFaceError<T>> {
     match cover {
-        Ok(cover) => Ok(geom_brep::Reach::Region(cover)),
+        Ok(cover) => Ok(cover),
         Err(crate::cover::EdgeUncovered::Scaffold) => {
             unreachable!("{edge:?}: a certified curve's cover refused as scaffolding")
         }

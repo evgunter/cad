@@ -742,14 +742,17 @@ pub(crate) fn offset_charts_together_staged<T: Decide + crate::props::AtRestPoli
     let chart_of = |face: FaceKey| chart_row.get(face).map(|&i| &charts[i].1);
     meeting_lines_hold(body, &scope, &charts, &frame, band)?;
 
-    // ---- Decide: every moved cone/cap edge's section reads. ----
-    let mut cone_sections: std::collections::BTreeMap<EdgeKey, ConeCapSection<T>> =
-        std::collections::BTreeMap::new();
+    // ---- Decide: every moved cone/cap pair's section reads. ----
     //
     // A cone wall's section with a plane parallel to the axis is a
     // generator pair where the plane holds the moved apex, and a
-    // hyperbola where it stands off it. Read here, before any corner is
-    // solved, so a section the pose leaves undecided refuses first.
+    // hyperbola where it stands off it. Which of the two stands for it is
+    // chosen once for the pair, over every edge between the two charts
+    // (`docs/DESIGN.md` `[one-way.region]`), so that all of them hold
+    // parts of one curve. Read here, before any corner is solved, so a
+    // section the pose leaves undecided refuses first.
+    let mut cone_pairs: std::collections::BTreeMap<[SurfaceKey; 2], ConeCapEdges<'_, T>> =
+        std::collections::BTreeMap::new();
     for view in body.edge_views() {
         let (edge, edge_data) = (view.key(), view.record());
         if !scope.holds_edge(edge) {
@@ -774,11 +777,28 @@ pub(crate) fn offset_charts_together_staged<T: Decide + crate::props::AtRestPoli
                 what: "it has no curve to move",
             });
         }
-        // cover-reader: two-sided — the old edge's cover is the region the moved pair's pose is read over (Reach::Region), which pivots and levers the C5 arms' angular margins, read on either sign: Margin::levered is x times the arm, so a longer arm leaves Zero sooner and decides nonzero sooner, a shorter one serves a pose the edge reads in band; no cover refuses the edge typed
-        let region =
-            crate::replace_face::region_reach(edge, crate::cover::edge_cover_linked(body, view))?;
-        let section = cone_cap_section(edge, cone, cap, &region, band)?;
-        cone_sections.insert(edge, section);
+        // cover-reader: two-sided — the hull of the pair's old edges' covers is the region the moved pair's pose is read over (Reach::Region), which pivots and levers the C5 arms' angular margins, read on either sign: Margin::levered is x times the arm, so a longer arm leaves Zero sooner and decides nonzero sooner, a shorter one serves a pose the edges read in band; an edge with no cover refuses typed
+        let cover =
+            crate::replace_face::region_cover(edge, crate::cover::edge_cover_linked(body, view))?;
+        let key = cone_cap_key(ca, cb);
+        let pair = match cone_pairs.remove(&key) {
+            Some(held) => ConeCapEdges {
+                region: held.region.hull(cover),
+                ..held
+            },
+            None => ConeCapEdges {
+                first: edge,
+                cone,
+                cap,
+                region: cover,
+            },
+        };
+        cone_pairs.insert(key, pair);
+    }
+    let mut cone_sections: std::collections::BTreeMap<[SurfaceKey; 2], ConeCapSection<T>> =
+        std::collections::BTreeMap::new();
+    for (key, pair) in cone_pairs {
+        cone_sections.insert(key, cone_cap_section(pair, band)?);
     }
 
     // ---- Decide: every corner, before anything is written. ----
@@ -927,7 +947,7 @@ pub(crate) fn offset_charts_together_staged<T: Decide + crate::props::AtRestPoli
                 (t0_old, t1_old),
                 (p_start, p_end),
                 (ca, cb),
-                cone_sections.get(&edge),
+                cone_sections.get(&cone_cap_key(ca, cb)),
                 &frame,
                 band,
             )?)
@@ -954,7 +974,7 @@ pub(crate) fn offset_charts_together_staged<T: Decide + crate::props::AtRestPoli
             }
         };
         if arc_ends.is_some()
-            && let Some(ConeCapSection::Conic(section)) = cone_sections.get(&edge)
+            && let Some(ConeCapSection::Conic(section)) = cone_sections.get(&cone_cap_key(ca, cb))
         {
             conic_arcs.push((edge, section.conic()));
         }
@@ -3085,7 +3105,7 @@ fn mint_carrier<T: Decide>(
     // middle stands nearer, run the old way; beside the apex it is a
     // hyperbola, and the edge is its arc between the moved corners on
     // the branch the old edge's middle stands beside, minted exactly. ----
-    // The gate read this section for every moved cone/cap edge, and
+    // The gate read this section for every moved cone/cap pair, and
     // hands it here; its presence is the arm's condition.
     if let Some(section) = cone_section.cloned() {
         let (l1, l2) = match section {
@@ -3419,8 +3439,23 @@ fn cone_and_cap<'c, T: Real>(
     }
 }
 
-/// **The moved cone wall's section with its moved cap**, read over the
-/// old edge's region.
+/// The key a pair of charts' one section is held by, whichever chart an
+/// edge names first.
+fn cone_cap_key<T: Real>(ca: &MovedChart<T>, cb: &MovedChart<T>) -> [SurfaceKey; 2] {
+    SurfacePair::new(ca.old_key, cb.old_key).keys()
+}
+
+/// A moved cone wall and a moved cap, with every edge between them.
+struct ConeCapEdges<'c, T: Real> {
+    /// The first of the edges, which a refusal of the pair names.
+    first: EdgeKey,
+    cone: &'c MovedChart<T>,
+    cap: &'c MovedChart<T>,
+    /// The hull of the old edges' covers.
+    region: geom::cover::Cover<T>,
+}
+
+/// **The moved cone wall's section with its moved cap**, one for the pair.
 #[derive(Clone)]
 enum ConeCapSection<T: Real> {
     /// The generator pair the moved cap cuts where it holds the moved
@@ -3432,8 +3467,8 @@ enum ConeCapSection<T: Real> {
     Neither,
 }
 
-/// The moved cone wall's section with its moved cap, read over the old
-/// edge's region.
+/// The moved cone wall's section with its moved cap, read over the
+/// region of all their old edges.
 ///
 /// # Errors
 ///
@@ -3441,12 +3476,11 @@ enum ConeCapSection<T: Real> {
 /// and [`ReplaceFaceError::TogetherAxialEdge`] where the section refuses
 /// the moved cone as an operand.
 fn cone_cap_section<T: Decide>(
-    edge: EdgeKey,
-    cone: &MovedChart<T>,
-    cap: &MovedChart<T>,
-    reach: &geom_brep::Reach<T>,
+    pair: ConeCapEdges<'_, T>,
     band: Band,
 ) -> Result<ConeCapSection<T>, ReplaceFaceError<T>> {
+    let (edge, cone, cap) = (pair.first, pair.cone, pair.cap);
+    let reach = &geom_brep::Reach::Region(pair.region);
     let section = geom_brep::plane_cone_section(&cap.new, &cone.new, reach, band).map_err(
         |error| match error {
             geom_brep::SectionError::Escalated(margin) => ReplaceFaceError::Escalated {
