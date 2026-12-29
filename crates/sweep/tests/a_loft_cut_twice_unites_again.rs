@@ -23,7 +23,7 @@ fn tol() -> Tol {
 struct Shape {
     widths: [f64; 3],
     turn: f64,
-    /// How far along x the wall leans at the height `z`, over `z²`.
+    /// How far along x the first section is moved, and the second four times.
     lean: f64,
 }
 
@@ -292,13 +292,14 @@ fn a_thin_middle_unites_with_its_ends_where_it_is_read() {
     assert_eq!(error.kind(), BooleanErrorKind::Join, "{error:?}");
 }
 
-/// Holds `body` to one solid of the volume `want`, and to a closed mesh.
-fn one_solid(what: &str, body: &AtRestBody<f64>, want: f64) {
+/// Holds `body` to one solid of the volume `want`, within `loose` past its
+/// reading's own pad, and to a closed mesh.
+fn one_solid(what: &str, body: &AtRestBody<f64>, want: f64, loose: f64) {
     assert_eq!(body.solids().count(), 1, "{what}");
     let read = topo::test_support::pinned_volume(what, body, tol());
     let off = (read.volume - want).abs();
     assert!(
-        off <= read.volume_pad + 1e-12,
+        off <= read.volume_pad + loose + 1e-12,
         "{what}: {off:e} off {want}, {read:?}"
     );
     let mesh = mesh::tessellate(body, 1e-2, tol()).unwrap();
@@ -318,7 +319,7 @@ fn a_barrels_ends_unite_with_a_post_and_then_the_middle() {
     let whole = nary(&[&low, &high, &post, &middle]).unwrap();
     // The post stands out one above and one below.
     let want = BARREL.measures(0.0, 2.0).0 + 0.7 * 0.8 * 2.0;
-    one_solid("the ends, the post, the middle", &whole, want);
+    one_solid("the ends, the post, the middle", &whole, want, 0.0);
 }
 
 /// **Two ends of a straight loft joined by a ball between them**, no edge of
@@ -333,15 +334,16 @@ fn a_flat_lofts_ends_are_joined_by_a_ball() {
     let one = built(topo::union(&two, &finished("ball", ball, tol()), tol()));
     // Of the ball, what lies within 0.1 of its middle.
     let zone = core::f64::consts::PI * 2.0 * (0.09 * 0.1 - 0.001 / 3.0);
-    one_solid("two ends and a ball", &one, 7.2 + zone);
+    one_solid("two ends and a ball", &one, 7.2 + zone, 0.0);
 }
 
 /// **A face merged from the low end and the middle, against a face of the low
 /// end's own operand that nears the middle's wall.** The operand holds the low
 /// end and what is left of a block round the loft higher up: two solids apart,
 /// though the block's cut wall is the loft's. The middle, with a bar through
-/// the block, joins them. At rest on the middle's wall the two are one body;
-/// from 0.3 to 30 ε off it no answer is right, and each refuses.
+/// the block, joins them. At rest on the middle's wall the two are one body.
+/// Up to ε off it they rest on it still, and are that body or refuse; from
+/// there to 30 ε each refuses.
 fn the_middle_joins_a_low_end_and_a_block_round_it(shape: Shape, want: f64) {
     let loft = shape.loft();
     let (low, middle) = (between(&loft, -5.0, 0.7), between(&loft, 0.7, 1.4));
@@ -361,11 +363,13 @@ fn the_middle_joins_a_low_end_and_a_block_round_it(shape: Shape, want: f64) {
         let two = topo::finish_assembled(two.close(), tol()).unwrap().body;
         for (x, y) in [(&two, &middle), (&middle, &two)] {
             let joined = topo::union(x, y, tol());
-            if gap == 0.0 {
-                one_solid("at rest", &built(joined), want);
-            } else {
-                assert!(joined.is_err(), "{gap} ε off: {joined:?}");
+            if gap > 0.0 && joined.is_err() {
+                continue;
             }
+            assert!(gap < 1.0, "{gap} ε off: {joined:?}");
+            // What the block's walls, some two square units, moved over.
+            let loose = 4.0 * gap * tol().eps();
+            one_solid(&format!("{gap} ε off"), &built(joined), want, loose);
         }
     }
 }
@@ -379,8 +383,21 @@ fn a_flat_middle_joins_its_low_end_and_a_block_round_it() {
 
 #[test]
 fn a_leaning_middle_joins_its_low_end_and_a_block_round_it() {
-    // The wall in the block is 0.8 + z²/8 thick at z.
-    let wall = 0.8 + 0.125 * (1.9f64.powi(3) - 0.9f64.powi(3)) / 3.0;
-    let want = 4.0 * 1.4 + 2.8 * 6.0 - wall * 2.0;
+    // The loft puts its middle station where the way along its corners does,
+    // and z and x are quadratics through the three.
+    let (first, second) = (1f64.hypot(LEANING.lean), 1f64.hypot(3.0 * LEANING.lean));
+    let mid = first / (first + second);
+    let through = |at_mid: f64, end: f64| {
+        let square = (at_mid - end * mid) / (mid * mid - mid);
+        (square, end - square)
+    };
+    let (z2, z1) = through(1.0, 2.0);
+    let (x2, x1) = through(LEANING.lean, 4.0 * LEANING.lean);
+    let at = |z: f64| ((z1 * z1 + 4.0 * z2 * z).sqrt() - z1) / (2.0 * z2);
+    // Of degree three.
+    let past = gauss(at(0.9), at(1.9), |t| {
+        (x2 * t * t + x1 * t) * (2.0 * z2 * t + z1)
+    });
+    let want = 4.0 * 1.4 + 2.8 * 6.0 - (0.8 + past) * 2.0;
     the_middle_joins_a_low_end_and_a_block_round_it(LEANING, want);
 }

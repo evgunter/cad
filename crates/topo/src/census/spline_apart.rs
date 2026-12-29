@@ -231,7 +231,10 @@ impl<T: geom_brep::ScalarLanes + Certifies> Hull<T> {
 /// point and the side across from it is another curve. A side is no point
 /// where two of its control points differ, and two sides are not one curve run
 /// alike where a corner of one is not the other's. A wall whose sides differ
-/// elsewhere alone is answered as one with no edge.
+/// elsewhere alone is answered as one with no edge. A side that is the one
+/// across run the other way is a true edge: a sheet glued along the two holds
+/// a Möbius strip, whose normal turns over, so no face of a solid runs across
+/// them.
 fn true_edge(net: &geom::NurbsSurface<Interval>) -> Interval {
     let (nu, nv) = net.control_counts();
     let at = |iu: usize, iv: usize| net.control()[iu * nv + iv];
