@@ -681,3 +681,7 @@ list goes to the author: a check that they both found bodies for and the text sa
 has none; a start of the slit that fails for its seams has to give way to the next;
 and the slit's seam, and so its name, can change with the ball's radius (its row
 goes to P1). Then the row and the gate.
+
+04:39Z. PR 12072 is confirmed. I put right four notes on wording, merged main and
+added its row (57b8cbacee7); it is out of draft and the full gate runs. The author of
+12083 had not had the review's findings of 01:35Z: they are sent again.
