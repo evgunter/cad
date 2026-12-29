@@ -2,8 +2,9 @@
 id: a-tie-is-read-past-the-sheets-where-neither-faces-run-is-known
 kind: issue
 title: Where two tied faces leave a vertex and how far neither runs is known, an edge longer than both is still classed as if a wedge stood between them
-status: open
+status: closed
 opened: 2026-12-25
+closed: 2026-12-29
 priority: P1
 cost: M
 ---
@@ -11,31 +12,64 @@ cost: M
 Left by `a-long-edge-over-a-tied-seam-is-named-by-a-wedge-that-no-solid-holds`
 (PR 10991), whose cure reads two tied sheets only as far out as they run.
 
-## What is left
+## What was wrong
 
-`star::run::face_run` says how far a face runs along a corner's divider. It
-gives `None`, at one value as over a box, for:
+`star::run::face_run` gives no run where it does not read a face's boundary, or
+where an edge is not met ahead of the vertex. One known run is enough, since the
+least of the two sheets' is taken. Where neither was known,
+`link::Cone::end_on_sheets` read the side at the probe's distance, and a tie
+could be told as a wedge of material. With every run forced unknown, 41 of 416
+pairs of the draw below were classed otherwise than over flush solids.
 
-- a spiric edge (an askew cut through a torus) that leaves the vertex itself;
-- a spline or a spiric that is still astride the ray at the vertex once its
-  window is halved twelve times: one that is tangent to the ray there, or that
-  comes within a four thousandth of its length of the vertex;
-- a circle or an ellipse that leaves the vertex tangent to the ray, as a slit's
-  conic keel can its quarter;
-- on a curved face, a circle or an ellipse that leaves the vertex and comes back
-  to the ray, seen square to the tangent plane: the face is seen folded there;
-- a torus or a spline whose ray meets no edge;
-- an edge with no cover, null scaffolding among them.
+## What is done
 
-Over a box alone, also for an edge whose meeting is not placed ahead of the
-vertex, and for a spline whose window is no two points, which is not halved.
+- **A side is taken over an unknown run only where it reads zero**, which it then
+  does at every lesser length: two corners of one plane need no run. Any other
+  side there is refused as `Unsettled::RunUnknown`, and the reference gone past
+  leaves its name, so that a box is split by it. A line's cone says so in the
+  Boolean's refusal (`LineUnread::RunUnknown`).
+- **A face that touches itself at the point has a run.** Its other pass's edges
+  start at the vertex or run along the corner's divider, and were met at nothing or
+  at a rounding. They are passed over by the Boolean's own record that the vertices
+  are one point (`Star::run_past`). Where the face does not hold the divider, or
+  the ray is not read, the run is bounded: no less than to the nearest edge that
+  does not end at the point, and no more than to the face's farthest point.
 
-One known run is enough, since the least of the two sheets' is taken. Where
-neither is known, `link::Cone::end_on_sheets` reads the side at the probe's
-distance, as `main` did. A tie can then be read as a wedge of material, and an
-edge's class, and with it a persistent name, can be wrong.
+With the refusal alone, five rows of
+`crates/sweep/tests/a_boolean_where_a_face_touches_itself.rs` lost their results.
+They are what found the second.
 
-## What was tried (2026-12-26, ε 1e-9)
+## The cases, driven (2026-12-29, ε 1e-9)
+
+"Reached" counts readings where neither run is known and the side is not zero.
+The poses are two solids that touch, the second leaning by 0.3 to 0.9 ε, each
+classed against the same two flush: 416 pairs in 43 poses built over both, none
+classed otherwise, and none refused for a run.
+
+| Case | What was driven | Reached | What guards it |
+|---|---|---|---|
+| a face that touches itself | nine pairs of solids, six operations each, turned 60 ways | 0; was up to 90 in 9 turns of one operation | has a run: every answer as `main`'s |
+| a spiric edge that leaves the vertex | an elbow and a pipe cut flat, 18 pairs | 0 | the Boolean stores the section as a spline, which has a run. **A stored `Curve3::Spiric`, by import, was not tried**: the refusal |
+| a spline tangent to the ray, or within a four thousandth of its length of the vertex | a spline barrel's rim, 9 pairs; lofts refuse flush too | 0 | the refusal; no pose found |
+| a conic that leaves tangent to the ray | slits along a circle | 0 | refused as `Corner(Straight)`, flush too; else the refusal |
+| a pole | a ball in its socket: 331 of 1,116 runs unknown | 0 | every operation refuses flush too, as `VertexReadTwice`; else the refusal |
+| a cone's apex | cones tip to tip | 0 | `VertexPairAtConeApex` |
+| a torus's or a spline's ray that meets no edge | a notched tube in its socket: 46 of 1,366 runs unknown; notched lofts | 0 | all refuse flush too; else the refusal |
+| a conic that comes back on a curved face | walls most of the way round | 0 | has a run on a cylinder, a cone, a sphere, a spheroid (PR 12082); a torus and a spline: the refusal |
+| an edge with no cover | null edges | 0 | passed over |
+
+With every run of `face_run` forced unknown, none of the 212 pairs that then
+build is classed otherwise.
+
+**Over a box.** The 616 variables of the corpus's 28 documents, each moved alone,
+reach none. Of the same poses driven over boxes, those that certify reach none.
+Two solids that lean within the band leave the census open at the middle alone, so
+no box about them certifies either way.
+
+**What is left** is a tie that refuses, at the cases above, and
+`a-bent-edge-ends-a-face-sooner-than-its-bounded-run-says`.
+
+## The draw of the first cure (2026-12-26, ε 1e-9)
 
 `crates/sweep/tests/long_edges_drawn_over_two_tied_solids.rs`, by `DRAWS=60`: two
 solids that touch, one leaning into or off the other by 0.3 to 0.9 ε as far
@@ -63,12 +97,3 @@ Reflex corners, drilled and curved walls, the ellipse, the splines, the slits an
 the round bars were each wrong with some earlier version of the cure, which did
 not yet read that boundary. So the list above is what to suspect, though no wrong
 class is known at any of it.
-
-**What the draw says little about**: at a spline, seven pairs in eight refuse over
-flush solids too, so few are compared. A slit's tip over a face with no vertex
-there refuses always (`VertexReadTwice`).
-
-## Done when
-
-Each case of the list has a pose driven through a Boolean, and either reads as
-over flush solids or has a run.

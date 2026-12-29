@@ -570,3 +570,40 @@ fn a_box_of_poses_records_what_its_members_do() {
         assert!(closed >= 3 * close, "{moved:?}: {closed} close");
     }
 }
+
+/// **A pair builds alike however it stands**: a box's corner over what the face
+/// does not hold, a corner beside a horn, and one that bends in off the arc, their
+/// unions square and turned. Red where how far the touching face runs along a
+/// corner's divider is met at an edge of its other pass, which stands at nothing or
+/// at a rounding from the point, and where a divider that the face does not hold
+/// has no run at all.
+#[test]
+fn a_turned_pair_builds_as_it_does_square() {
+    use geom_core::{RigidMotion, UnitVec3, Vec3};
+    let turned = |body: &AtRestBody<f64>| {
+        let turn = RigidMotion::rotation(UnitVec3::along(Vec3::new(1.0, -2.0, 0.5)), 1.9);
+        let turn = topo::Isometry::Proper(turn.unwrap());
+        body.moved_by(&turn, tol()).unwrap()
+    };
+    let pairs = [
+        (
+            touching(6.0, 3.0),
+            boxed((3.0, 4.0), (5.0, 6.0), (3.0, 4.0)),
+        ),
+        beside_an_arc(
+            corner([270.0, 360.0], [-30.0, 30.0], 0.5),
+            corner([45.0, 135.0], [0.0, -60.0], 0.45),
+        ),
+        beside_an_arc(
+            corner([270.0, 315.0], [30.0, -60.0], 0.5),
+            corner([90.0, 180.0], [-30.0, -30.0], 0.45),
+        ),
+    ];
+    for (n, (a, b)) in pairs.iter().enumerate() {
+        let made = [operate(0, a, b), operate(0, &turned(a), &turned(b))].map(said);
+        let [Builds(square), Builds(turned)] = made else {
+            panic!("pair {n}: {made:?}")
+        };
+        assert!((square - turned).abs() < 1e-9, "pair {n}: {made:?}");
+    }
+}

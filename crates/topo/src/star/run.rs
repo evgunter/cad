@@ -165,7 +165,8 @@ pub(super) fn bounded_run<T: geom_brep::ScalarLanes>(
         if here(half.start) || here(end) {
             continue;
         }
-        let off = crate::link::clearance(body, he, p).ok()?;
+        let curve = body.proven_edge(half.edge).certified()?;
+        let off = crate::cover::arc_nearest(curve.carrier(), curve.params(), p)?;
         nearest = Some(nearest.map_or(off, |x| x.min(off)));
     }
     let nearest = nearest?;

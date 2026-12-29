@@ -76,7 +76,9 @@ pub(crate) struct Divider<T: Real> {
     /// How far the face itself runs along the divider: along a corner's,
     /// which its edges say nothing of, its first exit
     /// ([`super::run::face_run`]); along a cut, as the runs of its piece's
-    /// two bounds bound it. `None` where that is not known: a face
+    /// two bounds bound it. What bounds the face's run any way from the point,
+    /// where a face that touches itself there is not read along the divider
+    /// ([`Star::run_past`]). `None` where that is not known: a face
     /// `face_run` does not read, and a cone's apex.
     run: Option<geom_brep::LeverBounds<T>>,
 }
