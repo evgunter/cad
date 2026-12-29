@@ -1,0 +1,14 @@
+You reviewed evgunter/cad PR 12051. The author has answered: frozen head 3a367592b71589f62ed8d2827154308bfd0f37c9 (`git fetch origin refs/pull/12051/head`), merge base with `main` aff0984fb6266133b472376187d3da374c706524 (main was merged in between). **Your unit is the PR as it now stands**, `git diff aff0984fb6266133b472376187d3da374c706524 3a367592b71589f62ed8d2827154308bfd0f37c9`; read first what changed since the head you reviewed. Same rules as before: build lock, other agents share the machine, read-only on GitHub, scratch named `r12051-*`, don't read the commit log, no model named, no `Co-Authored-By`.
+
+Check:
+1. **The count is each two faces' own now, 256** (`Walk::fine_of`, by `Task::k`). Is `Task::k` one candidate pair for the whole walk, and kept by every way a task is made (a root, a child of any cut, one taken down)? Re-ask your ten flips and scan about them (30 to 60 ε, two and three corners, both face orders, turned): which crossing is still told as a refusal, and at what count per pair? The author says one: the one-pair body on a turned or mirrored frame, refused by every order. Is it?
+2. **Two faces that spend theirs may refuse ahead of a crossing between two others.** The docs say so. How near is that to a real body: can you make one, with the numbers?
+3. **The cost.** With many pairs each owed 256 splits level by level, can the memory or the time of a refusal come back to near what it was before the PR? The author kept 70% of the saving on a row of 48 answers. Look at a body with many short corners. The bound of 2,048 in all still stands: does it?
+4. **`KeptCells`**: is the bound its docs now state true, and does your worst case (34 in one window) sit within it?
+5. **Your earlier findings**, one by one: answered, or not. For 6, does dropping `.rev()` go red now? The author had not run that mutant yet.
+6. **The new row stands down above ε 1e-9.** Does it do so openly, and is what it asserts at 1e-9 and 1.37e-12 worth its name? Run it: it was edited after its last run.
+7. Numbers: 130, 256, 576, 240 against what you measure; docs of `Sweep::run`, `FINE_BY_LEVEL`, `CUSP_DEPTH`, the crate README's sentence, and the tracker's text.
+
+These claims are what the dispatcher believes; correct them where the tree says otherwise. Compare any red with the merge base before you count it.
+
+The report is under 900 words, headed "Review report, PR 12051 (fix)": the verdict on the same ladder, what became of each earlier finding, new findings as before, the three ratings again, and what you did not check.
