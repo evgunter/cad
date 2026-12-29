@@ -335,7 +335,7 @@ fn answers(pair: &[Drawn; 2], label: &str) -> [Option<Vec<(f64, f64, bool)>>; 2]
 /// be answered is the rows' below.
 #[test]
 fn a_found_meeting_answers_for_its_own_stretch_alone() {
-    let mut rng = fuzz::start("curve_pair::answered_rows");
+    let mut rng = fuzz::pinned_sweep("curve_pair::answered_rows", 0x42fe_4e67_593e_2244);
     for n in 0..fuzz::scaled(20) {
         for family in FAMILIES {
             answers(&draw(&mut rng, family), &format!("{family:?} {n}"));
