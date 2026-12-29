@@ -39,6 +39,10 @@
 //!   is read as one: spreading the fingers by a factor brings the eye
 //!   that factor closer, so the model's apparent size follows the
 //!   fingers, with no rate between.
+//! - **Tilt**: two fingers moving down tip the model's top toward the
+//!   viewer, as a drag down does in an orbit.
+//! - **Turn**: the model turns by the angle that the fingers twist
+//!   by, the way they twist.
 //!
 //! # Two mappings over one event stream
 //!
@@ -107,6 +111,24 @@ pub enum ViewportEvent {
     Pinch {
         /// The magnification; exactly 1 is no pinch.
         factor: f64,
+    },
+    /// A drag of one finger, in physical pixels (+x right, +y down).
+    TouchDrag {
+        /// The motion since the previous event.
+        delta_px: [f64; 2],
+    },
+    /// Two fingers moving up or down together.
+    TouchTilt {
+        /// How far down they moved since the previous event, in
+        /// screen **points**: a finger's travel, which is the same on
+        /// a screen of any pixel density.
+        down: f64,
+    },
+    /// Two fingers twisting about each other.
+    TouchTurn {
+        /// The angle since the previous event, clockwise on the
+        /// screen.
+        radians: f64,
     },
     /// The pointer is inside the viewport at this position, with no
     /// button held. Physical pixels from the viewport's top-left
@@ -280,6 +302,10 @@ crate::vocab::vocabulary! {
         Orbit,
         /// [`CameraOp::Pan`].
         Pan,
+        /// [`CameraOp::Orbit`], in pitch alone.
+        Tilt,
+        /// [`CameraOp::Orbit`], in yaw alone.
+        Turn,
         /// [`CameraOp::Dolly`].
         Zoom,
         /// [`PickAction::Select`].
@@ -298,6 +324,8 @@ impl Action {
         match self {
             Self::Orbit => "orbit",
             Self::Pan => "pan",
+            Self::Tilt => "tilt",
+            Self::Turn => "turn",
             Self::Zoom => "zoom",
             Self::Select => "select what is under the pointer",
             Self::Highlight => "highlight what is under the pointer",
@@ -327,7 +355,14 @@ pub enum Binding {
     Scroll,
     /// A pinch zooms by its own ratio.
     Pinch,
-    /// A click of `button` selects ([`PickAction::Select`]).
+    /// A drag of one finger pans.
+    TouchDrag,
+    /// Two fingers moving up or down together tilt the view.
+    TouchTilt,
+    /// Two fingers twisting turn the view.
+    TouchTurn,
+    /// A click of `button`, or a tap for the primary one, selects
+    /// ([`PickAction::Select`]).
     Click {
         /// The button clicked.
         button: PointerButton,
@@ -352,6 +387,9 @@ impl Binding {
             }
             Self::Scroll => "Scroll".to_owned(),
             Self::Pinch => "Pinch".to_owned(),
+            Self::TouchDrag => "One finger dragged".to_owned(),
+            Self::TouchTilt => "Two fingers moved up or down".to_owned(),
+            Self::TouchTurn => "Two fingers twisted".to_owned(),
             Self::Click { button } => format!("{} click", capitalized(button.name())),
             Self::Hover => "Hover".to_owned(),
         }
@@ -367,7 +405,10 @@ impl Binding {
             Self::Drag {
                 moves: Navigation::Pan,
                 ..
-            } => Action::Pan,
+            }
+            | Self::TouchDrag => Action::Pan,
+            Self::TouchTilt => Action::Tilt,
+            Self::TouchTurn => Action::Turn,
             Self::Scroll | Self::Pinch => Action::Zoom,
             Self::Click { .. } => Action::Select,
             Self::Hover => Action::Highlight,
@@ -396,7 +437,8 @@ fn capitalized(word: &str) -> String {
 /// wants a round number can say so.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct InputMap {
-    /// Radians of turntable rotation per pixel dragged.
+    /// Radians of turntable rotation per pixel dragged, and per point
+    /// that two fingers tilt by.
     pub orbit_radians_per_px: f64,
     /// Multiplicative distance step per scroll notch. `0.1` means one
     /// notch toward the viewer multiplies the distance by `e^-0.1`.
@@ -458,6 +500,10 @@ impl InputMap {
             },
             Binding::Scroll,
             Binding::Pinch,
+            // As on a map.
+            Binding::TouchDrag,
+            Binding::TouchTilt,
+            Binding::TouchTurn,
             // Click-to-select, the first of
             // `crates/viewer/GUI-DESIGN.md` G3's four items.
             Binding::Click {
@@ -556,16 +602,7 @@ impl InputMap {
                     return None;
                 }
                 match self.drag_navigation(button, shift, alt)? {
-                    Navigation::Pan => {
-                        let world_per_px = self.world_per_px(viewport, camera)?;
-                        // The model follows the cursor, so the target
-                        // moves the other way; +y is down on screen and
-                        // up is +y in the camera frame, hence the signs.
-                        Some(CameraOp::Pan {
-                            right: -dx * world_per_px,
-                            up: dy * world_per_px,
-                        })
-                    }
+                    Navigation::Pan => self.pan([dx, dy], viewport, camera),
                     Navigation::Orbit => Some(CameraOp::Orbit {
                         yaw: -dx * self.orbit_radians_per_px,
                         pitch: dy * self.orbit_radians_per_px,
@@ -592,6 +629,37 @@ impl InputMap {
                     factor: factor.recip(),
                 })
             }
+            ViewportEvent::TouchDrag { delta_px } => {
+                if delta_px == [0.0, 0.0] || !self.bindings.contains(&Binding::TouchDrag) {
+                    return None;
+                }
+                self.pan(delta_px, viewport, camera)
+            }
+            ViewportEvent::TouchTilt { down } => {
+                if down == 0.0 || !self.bindings.contains(&Binding::TouchTilt) {
+                    return None;
+                }
+                Some(CameraOp::Orbit {
+                    yaw: 0.0,
+                    pitch: down * self.orbit_radians_per_px,
+                })
+            }
+            ViewportEvent::TouchTurn { radians } => {
+                if radians == 0.0 || !self.bindings.contains(&Binding::TouchTurn) {
+                    return None;
+                }
+                // Seen from above, the model turns clockwise as the eye
+                // goes round counterclockwise. Seen from below, it is
+                // the other way.
+                Some(CameraOp::Orbit {
+                    yaw: if camera.pitch() < 0.0 {
+                        -radians
+                    } else {
+                        radians
+                    },
+                    pitch: 0.0,
+                })
+            }
             // Cursor events move no camera. They are not "unbound":
             // they are the other mapping's subject, and `pick` below
             // is where they are read.
@@ -602,8 +670,8 @@ impl InputMap {
     }
 
     /// The cursor action an event denotes, or `None` when this event
-    /// asks for no pick — every drag, scroll and pinch, and a click or
-    /// hover no [`InputMap::bindings`] row names.
+    /// asks for no pick — every drag, scroll, pinch and motion of
+    /// fingers, and a click or hover no [`InputMap::bindings`] row names.
     ///
     /// Needs no camera and no viewport: a cursor action names a screen
     /// position, and what lies under it is a question for the scene.
@@ -623,8 +691,24 @@ impl InputMap {
                 .then_some(PickAction::ClearHover),
             ViewportEvent::Drag { .. }
             | ViewportEvent::Scroll { .. }
-            | ViewportEvent::Pinch { .. } => None,
+            | ViewportEvent::Pinch { .. }
+            | ViewportEvent::TouchDrag { .. }
+            | ViewportEvent::TouchTilt { .. }
+            | ViewportEvent::TouchTurn { .. } => None,
         }
+    }
+
+    /// The pan that keeps the point under the cursor under it.
+    ///
+    /// The model follows the cursor, so the target moves the other
+    /// way; +y is down on screen and up is +y in the camera frame,
+    /// hence the signs.
+    fn pan(&self, [dx, dy]: [f64; 2], viewport: ViewportSize, camera: &Camera) -> Option<CameraOp> {
+        let world_per_px = self.world_per_px(viewport, camera)?;
+        Some(CameraOp::Pan {
+            right: -dx * world_per_px,
+            up: dy * world_per_px,
+        })
     }
 
     /// World units per physical pixel, measured in the plane through
@@ -748,4 +832,601 @@ pub fn pick_stream<'a>(
         .into_iter()
         .filter_map(|event| map.pick(event))
         .collect()
+}
+
+/// How far fingers move, in screen points, before each of their
+/// motions begins.
+///
+/// Fingers never keep still, so a motion of two of them always holds a
+/// little of the others. Nothing moves until one passes its threshold,
+/// and one that has begun goes on until the fingers lift.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct TouchThresholds {
+    /// One finger's travel before it pans. The toolkit's own distance
+    /// between a click and a drag, so that a tap never pans.
+    pub drag: f64,
+    /// The change in the distance between two fingers.
+    pub pinch: f64,
+    /// The arc that each finger travels about the point between them.
+    /// An arc and not an angle, since a finger's jitter turns the line
+    /// between two close fingers a long way.
+    pub twist: f64,
+    /// The travel up or down that both fingers make: the lesser of the
+    /// two, so that a pinch against a still thumb is none.
+    pub tilt: f64,
+    /// How many times its threshold a pinch needs to join a twist, or a
+    /// twist to join a pinch.
+    pub joins: f64,
+}
+
+impl TouchThresholds {
+    /// The thresholds a viewer runs with.
+    pub const DEFAULT: Self = Self {
+        drag: 6.0,
+        pinch: 12.0,
+        twist: 12.0,
+        tilt: 12.0,
+        joins: 2.0,
+    };
+}
+
+/// What one finger did.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Touch {
+    /// Which finger, for as long as it is down.
+    pub finger: u64,
+    /// What it did.
+    pub phase: TouchPhase,
+    /// Where it is, in screen points (+x right, +y down).
+    pub at: [f64; 2],
+}
+
+/// The three things a finger does.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TouchPhase {
+    /// It came down.
+    Down,
+    /// It moved.
+    Moved,
+    /// It lifted, or the system took it away.
+    Up,
+}
+
+/// The fingers on the viewport, and which of their motions have begun.
+///
+/// [`Touches::step`] is the whole of it: a fold over what the fingers
+/// did, with no toolkit and no clock in it.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Touches {
+    /// Each finger that is down and where it is, the first down first.
+    fingers: Vec<(u64, [f64; 2])>,
+    /// What the first two fingers, or the only one, are doing. It
+    /// starts afresh whenever a finger comes down or lifts, so neither
+    /// makes the view jump.
+    motion: Motion,
+    /// Whether the first finger came down on the viewport.
+    ours: bool,
+    /// Whether two fingers have been down since the first came down.
+    several: bool,
+}
+
+/// A motion of the fingers that are down.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+enum Motion {
+    /// No finger is down.
+    #[default]
+    Nothing,
+    /// One finger, last read at `from`.
+    One { from: [f64; 2], begun: bool },
+    /// Two fingers, which came together at `start` and were last read
+    /// at `last`, having twisted by `turned` in between.
+    Two {
+        start: Pair,
+        last: Pair,
+        turned: f64,
+        begun: Begun,
+    },
+}
+
+/// Which motions of two fingers have begun. A tilt excludes the others.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Begun {
+    Nothing,
+    Tilt,
+    Pinch,
+    Twist,
+    PinchAndTwist,
+}
+
+/// Where two fingers are.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Pair([[f64; 2]; 2]);
+
+impl Pair {
+    /// The distance between the two.
+    fn spread(self) -> f64 {
+        let Self([a, b]) = self;
+        libm::hypot(b[0] - a[0], b[1] - a[1])
+    }
+
+    /// The angle from `before` to here of the line between the two,
+    /// clockwise on the screen, by the shorter way round.
+    fn twist_since(self, before: Self) -> f64 {
+        let line = |Self([a, b]): Self| [b[0] - a[0], b[1] - a[1]];
+        let ([x, y], [u, v]) = (line(before), line(self));
+        libm::atan2(x * v - y * u, x * u + y * v)
+    }
+
+    /// How far each of the two moved since `before`.
+    fn moved_since(self, before: Self) -> [[f64; 2]; 2] {
+        let (Self([a, b]), Self([c, d])) = (self, before);
+        [[a[0] - c[0], a[1] - c[1]], [b[0] - d[0], b[1] - d[1]]]
+    }
+
+    /// How far up or down both have moved since `before`: nothing where
+    /// they went opposite ways, or more sideways than up or down.
+    fn rise_since(self, before: Self) -> f64 {
+        let [a, b] = self.moved_since(before);
+        if a[1] * b[1] > 0.0 && (a[1] + b[1]).abs() > (a[0] + b[0]).abs() {
+            a[1].abs().min(b[1].abs())
+        } else {
+            0.0
+        }
+    }
+}
+
+impl Begun {
+    /// What has begun once two fingers that started at `start` are at
+    /// `now`, having twisted by `turned`.
+    fn next(self, start: Pair, now: Pair, turned: f64, least: &TouchThresholds) -> Self {
+        // Each as a multiple of its threshold, so that they compare.
+        let pinch = (now.spread() - start.spread()).abs() / least.pinch;
+        let radius = now.spread().min(start.spread()) / 2.0;
+        let twist = turned.abs() * radius / least.twist;
+        let tilt = now.rise_since(start) / least.tilt;
+        match self {
+            Self::Nothing if pinch.max(twist).max(tilt) < 1.0 => Self::Nothing,
+            Self::Nothing if tilt > pinch.max(twist) => Self::Tilt,
+            Self::Nothing if pinch >= twist => Self::Pinch,
+            Self::Nothing => Self::Twist,
+            Self::Pinch if twist >= least.joins => Self::PinchAndTwist,
+            Self::Twist if pinch >= least.joins => Self::PinchAndTwist,
+            Self::Tilt | Self::Pinch | Self::Twist | Self::PinchAndTwist => self,
+        }
+    }
+
+    /// What two fingers going from `last` to `now` denote, by what has
+    /// begun.
+    fn events(self, last: Pair, now: Pair, twist: f64) -> Vec<ViewportEvent> {
+        // Two fingers read at one point have no ratio to the next.
+        let (before, after) = (last.spread(), now.spread());
+        let pinch = (before > 0.0 && after > 0.0).then(|| ViewportEvent::Pinch {
+            factor: after / before,
+        });
+        let turn = ViewportEvent::TouchTurn { radians: twist };
+        match self {
+            Self::Nothing => Vec::new(),
+            Self::Tilt => {
+                let [a, b] = now.moved_since(last);
+                vec![ViewportEvent::TouchTilt {
+                    down: (a[1] + b[1]) / 2.0,
+                }]
+            }
+            Self::Pinch => pinch.into_iter().collect(),
+            Self::Twist => vec![turn],
+            Self::PinchAndTwist => pinch.into_iter().chain([turn]).collect(),
+        }
+    }
+}
+
+impl Touches {
+    /// Whether any finger is down.
+    pub fn any(&self) -> bool {
+        !self.fingers.is_empty()
+    }
+
+    /// Whether the release of these fingers can be a tap: only one has
+    /// been down since the first came down.
+    pub fn may_tap(&self) -> bool {
+        !self.several
+    }
+
+    /// The fingers after one frame's `touches`, and the events that
+    /// their motion denotes.
+    ///
+    /// `on_viewport` says whether a finger that comes down now comes
+    /// down on the viewport. The first finger's answer holds until all
+    /// have lifted, so a gesture that began on another pane, or on a
+    /// box over the picture, moves nothing.
+    ///
+    /// The moves between two changes of which fingers are down are read
+    /// as one motion: a toolkit reports one finger at a time, and half
+    /// of a parallel move is a twist.
+    pub fn step(
+        mut self,
+        touches: impl IntoIterator<Item = Touch>,
+        on_viewport: bool,
+        pixels_per_point: f64,
+        least: &TouchThresholds,
+    ) -> (Self, Vec<ViewportEvent>) {
+        let mut events = Vec::new();
+        if !self.any() {
+            self.several = false;
+        }
+        for Touch { finger, phase, at } in touches {
+            match phase {
+                TouchPhase::Down => {
+                    self.settle(pixels_per_point, least, &mut events);
+                    if !self.any() {
+                        self.ours = on_viewport;
+                    }
+                    self.fingers.retain(|(id, _)| *id != finger);
+                    self.fingers.push((finger, at));
+                    self.several |= self.fingers.len() > 1;
+                    self.motion = Motion::starting(&self.fingers);
+                }
+                TouchPhase::Moved => {
+                    if let Some(moved) = self.fingers.iter_mut().find(|(id, _)| *id == finger) {
+                        moved.1 = at;
+                    }
+                }
+                TouchPhase::Up => {
+                    self.settle(pixels_per_point, least, &mut events);
+                    self.fingers.retain(|(id, _)| *id != finger);
+                    self.motion = Motion::starting(&self.fingers);
+                }
+            }
+        }
+        self.settle(pixels_per_point, least, &mut events);
+        (self, events)
+    }
+
+    /// Read the motion up to where the fingers are now.
+    fn settle(
+        &mut self,
+        pixels_per_point: f64,
+        least: &TouchThresholds,
+        events: &mut Vec<ViewportEvent>,
+    ) {
+        let (motion, read) = self.motion.next(&self.fingers, pixels_per_point, least);
+        self.motion = motion;
+        if self.ours {
+            events.extend(read);
+        }
+    }
+}
+
+impl Motion {
+    /// The motion that `fingers` start from where they are.
+    fn starting(fingers: &[(u64, [f64; 2])]) -> Self {
+        match *fingers {
+            [] => Self::Nothing,
+            [(_, from)] => Self::One { from, begun: false },
+            [(_, a), (_, b), ..] => Self::Two {
+                start: Pair([a, b]),
+                last: Pair([a, b]),
+                turned: 0.0,
+                begun: Begun::Nothing,
+            },
+        }
+    }
+
+    /// This motion once its fingers are at `fingers`, and the events
+    /// that getting there denotes.
+    fn next(
+        self,
+        fingers: &[(u64, [f64; 2])],
+        pixels_per_point: f64,
+        least: &TouchThresholds,
+    ) -> (Self, Vec<ViewportEvent>) {
+        match (self, fingers) {
+            (Self::One { from, begun }, &[(_, at), ..]) => {
+                let [dx, dy] = [at[0] - from[0], at[1] - from[1]];
+                if !begun && libm::hypot(dx, dy) <= least.drag {
+                    return (self, Vec::new());
+                }
+                // The whole way from where the finger came down, so
+                // that the point it came down on is under it.
+                let event = ViewportEvent::TouchDrag {
+                    delta_px: [dx * pixels_per_point, dy * pixels_per_point],
+                };
+                let next = Self::One {
+                    from: at,
+                    begun: true,
+                };
+                (next, vec![event])
+            }
+            (
+                Self::Two {
+                    start,
+                    last,
+                    turned,
+                    begun,
+                },
+                &[(_, a), (_, b), ..],
+            ) => {
+                let now = Pair([a, b]);
+                let twist = now.twist_since(last);
+                let turned = turned + twist;
+                let begun = begun.next(start, now, turned, least);
+                let next = Self::Two {
+                    start,
+                    last: now,
+                    turned,
+                    begun,
+                };
+                (next, begun.events(last, now, twist))
+            }
+            _ => (self, Vec::new()),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{
+        InputMap, Touch, TouchPhase, TouchThresholds, Touches, ViewportEvent, ViewportSize,
+        fold_events,
+    };
+    use crate::camera::Camera;
+
+    type At = [f64; 2];
+
+    /// Two fingers side by side.
+    const PAIR: [At; 2] = [[300.0, 300.0], [500.0, 300.0]];
+
+    /// One pixel per point, so that the two read alike.
+    fn step(touches: Touches, frame: &[(u64, TouchPhase, At)]) -> (Touches, Vec<ViewportEvent>) {
+        let frame = frame
+            .iter()
+            .map(|&(finger, phase, at)| Touch { finger, phase, at });
+        touches.step(frame, true, 1.0, &TouchThresholds::DEFAULT)
+    }
+
+    /// Two fingers down at the first of `path`, then a frame for each of
+    /// the rest: every event read.
+    fn two(path: &[[At; 2]]) -> (Touches, Vec<ViewportEvent>) {
+        let (first, rest) = path.split_first().expect("a path");
+        let (mut touches, mut all) = step(
+            Touches::default(),
+            &[
+                (0, TouchPhase::Down, first[0]),
+                (1, TouchPhase::Down, first[1]),
+            ],
+        );
+        for [a, b] in rest {
+            let (next, events) = step(
+                touches,
+                &[(0, TouchPhase::Moved, *a), (1, TouchPhase::Moved, *b)],
+            );
+            touches = next;
+            all.extend(events);
+        }
+        (touches, all)
+    }
+
+    /// `n` frames between [`PAIR`] and `to`, evenly, each finger off
+    /// its line by a jitter of up to `jitter` points that differs from
+    /// frame to frame and from finger to finger.
+    fn towards(to: impl Fn(f64) -> [At; 2], n: u32, jitter: f64) -> Vec<[At; 2]> {
+        (0..=n)
+            .map(|i| {
+                let off = |k: u32| {
+                    let sign = |bit: u32| [1.0, -1.0][((i / 2 + k * i) >> bit) as usize % 2];
+                    [jitter * sign(0), jitter * sign(1)]
+                };
+                let [a, b] = to(f64::from(i) / f64::from(n));
+                let (p, q) = (off(1), off(2));
+                [[a[0] + p[0], a[1] + p[1]], [b[0] + q[0], b[1] + q[1]]]
+            })
+            .collect()
+    }
+
+    fn about(centre: At, radius: f64, angle: f64) -> At {
+        [
+            centre[0] + radius * libm::cos(angle),
+            centre[1] + radius * libm::sin(angle),
+        ]
+    }
+
+    /// [`PAIR`] twisted clockwise by `angle` about its middle.
+    fn twisted(angle: f64) -> [At; 2] {
+        let turn = std::f64::consts::PI;
+        [
+            about([400.0, 300.0], 100.0, turn + angle),
+            about([400.0, 300.0], 100.0, angle),
+        ]
+    }
+
+    /// The product of the pinches, and the sums of the tilts and turns.
+    fn sums(events: &[ViewportEvent]) -> (f64, f64, f64) {
+        events
+            .iter()
+            .fold((1.0, 0.0, 0.0), |(pinch, tilt, turn), event| match *event {
+                ViewportEvent::Pinch { factor } => (pinch * factor, tilt, turn),
+                ViewportEvent::TouchTilt { down } => (pinch, tilt + down, turn),
+                ViewportEvent::TouchTurn { radians } => (pinch, tilt, turn + radians),
+                other => panic!("two fingers gave {other:?}"),
+            })
+    }
+
+    /// One finger pans by its whole travel once it has gone further than
+    /// a tap, in physical pixels, and not at all before.
+    #[test]
+    fn one_finger_pans_from_where_it_came_down() {
+        let least = TouchThresholds::DEFAULT;
+        let run = |touches: Touches, phase, at| {
+            touches.step(
+                [Touch {
+                    finger: 7,
+                    phase,
+                    at,
+                }],
+                true,
+                3.0,
+                &least,
+            )
+        };
+        let (touches, events) = run(Touches::default(), TouchPhase::Down, [10.0, 10.0]);
+        assert_eq!(events, vec![], "down");
+        let (touches, events) = run(touches, TouchPhase::Moved, [14.0, 10.0]);
+        assert_eq!(events, vec![], "a tap's wobble");
+        let (touches, events) = run(touches, TouchPhase::Moved, [20.0, 5.0]);
+        let delta_px = [30.0, -15.0];
+        assert_eq!(events, vec![ViewportEvent::TouchDrag { delta_px }]);
+        let (_, events) = run(touches, TouchPhase::Moved, [21.0, 5.0]);
+        let delta_px = [3.0, 0.0];
+        assert_eq!(events, vec![ViewportEvent::TouchDrag { delta_px }]);
+    }
+
+    /// A pinch whose fingers jitter only zooms, whether both fingers
+    /// move or the thumb stays, and drifts with the hand or not.
+    #[test]
+    fn a_jittery_pinch_neither_tilts_nor_turns() {
+        let [a, b] = PAIR;
+        let ways: [(&str, [At; 2]); 4] = [
+            ("both fingers", [[-90.0, 0.0], [90.0, 0.0]]),
+            ("a still thumb", [[0.0, 0.0], [180.0, 0.0]]),
+            ("a drifting hand", [[-90.0, 25.0], [90.0, 25.0]]),
+            ("fingers drawn together", [[70.0, 0.0], [-70.0, 0.0]]),
+        ];
+        for (way, [p, q]) in ways {
+            let to = |t: f64| {
+                [
+                    [a[0] + p[0] * t, a[1] + p[1] * t],
+                    [b[0] + q[0] * t, b[1] + q[1] * t],
+                ]
+            };
+            let (_, events) = two(&towards(to, 30, 2.0));
+            let (pinch, tilt, turn) = sums(&events);
+            assert_eq!((tilt, turn), (0.0, 0.0), "{way}");
+            let spread = (200.0 + q[0] - p[0]) / 200.0;
+            assert!(
+                (pinch / spread - 1.0).abs() < 0.12,
+                "{way}: {pinch} against {spread}"
+            );
+        }
+    }
+
+    /// Two fingers moved up or down together tilt and nothing else, the
+    /// spread's jitter however long they go on included.
+    #[test]
+    fn two_fingers_up_or_down_only_tilt() {
+        for way in [150.0, -150.0] {
+            let to = |t: f64| PAIR.map(|[x, y]| [x + 40.0 * t, y + way * t]);
+            let (_, events) = two(&towards(to, 30, 3.0));
+            let (pinch, tilt, turn) = sums(&events);
+            assert_eq!((pinch, turn), (1.0, 0.0), "{way}");
+            assert!((tilt - way).abs() < 20.0, "{tilt} of {way}");
+        }
+    }
+
+    /// Two fingers moved sideways together do nothing.
+    #[test]
+    fn two_fingers_sideways_do_nothing() {
+        let to = |t: f64| PAIR.map(|[x, y]| [x + 150.0 * t, y + 20.0 * t]);
+        assert_eq!(two(&towards(to, 30, 2.0)).1, vec![]);
+    }
+
+    /// A twist turns by the fingers' angle, clockwise positive, and past
+    /// a half turn as well.
+    #[test]
+    fn a_twist_turns_by_the_fingers_angle() {
+        for angle in [1.0, -1.0, 4.0] {
+            let (_, events) = two(&towards(|t| twisted(angle * t), 60, 0.0));
+            let (pinch, tilt, turn) = sums(&events);
+            assert_eq!((pinch, tilt), (1.0, 0.0), "{angle}");
+            assert!((turn - angle).abs() < 0.2, "{turn} of {angle}");
+        }
+    }
+
+    /// A pinch that is then clearly twisted does both.
+    #[test]
+    fn a_clear_twist_joins_a_pinch() {
+        let to = |t: f64| {
+            let (angle, radius) = ((t - 0.5).max(0.0) * 2.0, 100.0 + 80.0 * t.min(0.5));
+            let turn = std::f64::consts::PI;
+            [turn, 0.0].map(|side| about([400.0, 300.0], radius, side + angle))
+        };
+        let (pinch, tilt, turn) = sums(&two(&towards(to, 60, 0.0)).1);
+        assert!(pinch > 1.2 && turn > 0.6, "{pinch} and {turn}");
+        assert_eq!(tilt, 0.0);
+    }
+
+    /// Lifting one of two fingers moves nothing and is no tap. The other
+    /// pans again once it goes further than a tap, from where it was.
+    #[test]
+    fn lifting_one_of_two_fingers_moves_nothing() {
+        let to = |t: f64| PAIR.map(|[x, y]| [x, y + 60.0 * t]);
+        for (lifted, stays) in [(0, 1), (1, 0)] {
+            let (touches, _) = two(&towards(to, 10, 0.0));
+            let at = to(1.0);
+            let (up, rest) = (at[lifted], at[stays]);
+            let [lifted, stays] = [lifted, stays].map(|i| u64::try_from(i).expect("small"));
+            let (touches, events) = step(touches, &[(lifted, TouchPhase::Up, up)]);
+            assert_eq!(events, vec![], "the lift");
+            assert!(!touches.may_tap());
+            let near = [rest[0] + 3.0, rest[1]];
+            let (touches, events) = step(touches, &[(stays, TouchPhase::Moved, near)]);
+            assert_eq!(events, vec![], "a finger that settles");
+            let far = [rest[0] + 30.0, rest[1]];
+            let (touches, events) = step(touches, &[(stays, TouchPhase::Moved, far)]);
+            let delta_px = [30.0, 0.0];
+            assert_eq!(events, vec![ViewportEvent::TouchDrag { delta_px }]);
+            let (touches, _) = step(touches, &[(stays, TouchPhase::Up, far)]);
+            assert!(!touches.any() && !touches.may_tap(), "the last lift");
+            let (touches, _) = step(touches, &[(9, TouchPhase::Down, far)]);
+            assert!(touches.may_tap(), "the next touch is its own");
+        }
+    }
+
+    /// A gesture that began off the viewport moves nothing, wherever its
+    /// second finger comes down.
+    #[test]
+    fn a_gesture_begun_elsewhere_moves_nothing() {
+        let least = TouchThresholds::DEFAULT;
+        let down = |finger, at| Touch {
+            finger,
+            phase: TouchPhase::Down,
+            at,
+        };
+        let moved = Touch {
+            finger: 1,
+            phase: TouchPhase::Moved,
+            at: [700.0, 300.0],
+        };
+        let (touches, _) = Touches::default().step([down(0, PAIR[0])], false, 1.0, &least);
+        let (_, events) = touches.step([down(1, PAIR[1]), moved], true, 1.0, &least);
+        assert_eq!(events, vec![]);
+    }
+
+    /// The picture goes the way the fingers do: a point of the model
+    /// beside the target, seen from above and from below, turns on the
+    /// screen the way that the fingers twist, and two fingers moving
+    /// down raise the eye.
+    #[test]
+    fn the_model_follows_two_fingers() {
+        let viewport = ViewportSize {
+            width_px: 800.0,
+            height_px: 600.0,
+        };
+        let after = |camera: &Camera, event| {
+            fold_events(&InputMap::DEFAULT, camera, viewport, &[event]).camera
+        };
+        let start = Camera::default();
+        let raised = after(&start, ViewportEvent::TouchTilt { down: 20.0 });
+        assert!(raised.pitch() > start.pitch() && raised.yaw() == start.yaw());
+        // The angle on the screen, clockwise, of the model's x axis.
+        let seen = |camera: &Camera| {
+            let (right, up) = (camera.right(), camera.up());
+            libm::atan2(-up.x, right.x)
+        };
+        for tilt in [1.0e4, -1.0e4] {
+            let steep = after(&start, ViewportEvent::TouchTilt { down: tilt });
+            let turned = after(&steep, ViewportEvent::TouchTurn { radians: 0.3 });
+            let by = seen(&turned) - seen(&steep);
+            let by = libm::atan2(libm::sin(by), libm::cos(by));
+            assert!((by - 0.3).abs() < 0.02, "{by} from pitch {}", steep.pitch());
+        }
+    }
 }
