@@ -127,6 +127,16 @@ impl<T: geom_core::Real> Default for SelfTies<T> {
 ///   names on both faces ([`touch_of`]): the question holds the two to it
 ///   (`injective::touch_apart`), and the census reads the link at each end
 ///   with both faces cut along it ([`crate::link::Link::cut_at_touches`]).
+/// - **A circle's edge** that touches a face at one point inside both, as
+///   the record's own confirm reads it ([`edge_touch_of`]), is one shared
+///   vertex with that point: the question cuts the edge's rim there on each
+///   of its faces and reads the face punctured there, each held to the side
+///   of the face the edge stands off to, and the census reads the solid's
+///   whole link at the point, the edge's wedge with the face's disc, for one
+///   material. An edge the question cannot cut or a face it cannot puncture
+///   refuses ([`UnreadTie::EdgeFaceOffPlanes`]), and so do an edge not decided
+///   to one side ([`UnreadTie::EdgeFaceFlat`]) and one tied end to end to
+///   another ([`UnreadTie::EdgeFaceOnTiedEdge`]).
 /// - Every other kind refuses, named ([`UnreadTie`]).
 pub(crate) fn self_ties<T: crate::props::AtRestPolicy>(
     body: &Body<T>,
@@ -181,6 +191,11 @@ pub(crate) fn self_ties<T: crate::props::AtRestPolicy>(
     let mut on_edges = Vec::new();
     let mut meetings = Vec::new();
     let mut touching = Vec::new();
+    // Each touch of an edge and a face, read once every edge's class is.
+    let mut edge_touching = Vec::new();
+    // What the readings of touches, slits and touch lines find: a slit's
+    // sides, and what a refused reading could not decide.
+    let mut undecided = Vec::new();
     // The records that tie a vertex at a point: the sides reading's.
     let mut pointwise = Vec::new();
     for &(solid, row) in &own {
@@ -260,8 +275,23 @@ pub(crate) fn self_ties<T: crate::props::AtRestPolicy>(
                 }
                 // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
                 ContactKind::EdgeFace(e, f) => {
-                    in_faces.push((solid, record.cells(), e, f));
-                    None
+                    // The record states a slit or a point: a line edge along
+                    // a face, or the point tier 3′'s confirm read it at.
+                    match edge_touch_of(body, (e, f), band) {
+                        Some(Ok(touch)) => {
+                            edge_touching.push((solid, record.cells(), touch));
+                            None
+                        }
+                        Some(Err(RecordUnread::Kind(kind))) => unread(kind),
+                        Some(Err(RecordUnread::Undecided(findings))) => {
+                            undecided.extend(findings);
+                            None
+                        }
+                        None => {
+                            in_faces.push((solid, record.cells(), e, f));
+                            None
+                        }
+                    }
                 }
                 // engine-leaves: row work/onecopy/contact-records-are-declared-under-boolean-while-the-finished-body-at-the-root-holds-them
                 ContactKind::FaceFace(a, b) => {
@@ -273,9 +303,6 @@ pub(crate) fn self_ties<T: crate::props::AtRestPolicy>(
         out.unread.extend(refused);
     }
     let mut slits = Vec::new();
-    // What the readings of slits and touch lines find: a slit's sides, and
-    // what a refused reading could not decide.
-    let mut undecided = Vec::new();
     for (solid, cells, e, f) in in_faces {
         let met: Vec<(usize, &MeetingTie<T>)> = meetings
             .iter()
@@ -315,6 +342,17 @@ pub(crate) fn self_ties<T: crate::props::AtRestPolicy>(
     // An edge the question reads as one with another is cut on neither,
     // and tied along a span to none.
     let whole = |e: EdgeKey| out.ties.edges.iter().flatten().any(|&(t, _)| t == e);
+    // The solid of each touch kept, by its place.
+    let mut touched_by = Vec::new();
+    for (solid, cells, touch) in edge_touching {
+        if whole(touch.edge) {
+            out.unread
+                .push((solid, cells, UnreadTie::EdgeFaceOnTiedEdge));
+        } else {
+            touched_by.push(solid);
+            out.ties.edge_touches.push(touch);
+        }
+    }
     for (solid, cells, span) in spans {
         if span.edges.iter().any(|&e| whole(e)) {
             out.unread
@@ -402,7 +440,7 @@ pub(crate) fn self_ties<T: crate::props::AtRestPolicy>(
     // A slit names its end by the meeting's place among those kept. One
     // whose meeting is refused above is refused with it, its solid unread.
     let placed = |end: TiePoint| match end {
-        TiePoint::Vertex(_) => Some(end),
+        TiePoint::Vertex(_) | TiePoint::Touch(_) => Some(end),
         TiePoint::Meeting(i) => places.get(i).copied().flatten().map(TiePoint::Meeting),
     };
     out.ties.slits = kept
@@ -440,9 +478,29 @@ pub(crate) fn self_ties<T: crate::props::AtRestPolicy>(
             body,
             geo.get_or_init(|| super::snapshot(body)),
             solid,
-            meeting.edges,
+            (&meeting.edges, None),
             &here,
             meeting.at,
+            band,
+        ));
+    }
+    for (i, (solid, touch)) in touched_by
+        .into_iter()
+        .zip(&out.ties.edge_touches)
+        .enumerate()
+    {
+        let here: Vec<_> = rays
+            .iter()
+            .filter(|(end, _)| *end == TiePoint::Touch(i))
+            .map(|&(_, ray)| ray)
+            .collect();
+        meeting_sides.extend(super::edge_meeting_sides(
+            body,
+            geo.get_or_init(|| super::snapshot(body)),
+            solid,
+            (&[touch.edge], Some(touch.face)),
+            &here,
+            touch.at,
             band,
         ));
     }
@@ -450,7 +508,7 @@ pub(crate) fn self_ties<T: crate::props::AtRestPolicy>(
         .iter()
         .filter_map(|&(end, ray)| match end {
             TiePoint::Vertex(v) => Some((v, ray)),
-            TiePoint::Meeting(_) => None,
+            TiePoint::Meeting(_) | TiePoint::Touch(_) => None,
         })
         .collect();
     // The sides at every tied point are read, held or not: where a
@@ -460,6 +518,58 @@ pub(crate) fn self_ties<T: crate::props::AtRestPolicy>(
     out.sides.extend(undecided);
     out.sides.extend(meeting_sides);
     out
+}
+
+/// **An edge that touches a face at one point inside both, as the record's
+/// confirm reads it** ([`super::point::edge_touch`], the one reading): the
+/// point, the edge's parameter there, and the side of the face the edge
+/// stands off to each way along it ([`crate::edge_in_corner::touch_sides`]).
+/// `None` where the confirm reads no such point, the record then stating the
+/// edge along the face: a slit's.
+///
+/// # Errors
+///
+/// [`UnreadTie::EdgeFaceOffPlanes`] where the question cannot cut the edge
+/// ([`cuttable`]) or puncture the face ([`reads_inside`]);
+/// [`UnreadTie::EdgeFaceFlat`] where the edge is not decided off the face
+/// each way; the confirm's own findings where one of its decisions escalates.
+fn edge_touch_of<T: crate::props::AtRestPolicy>(
+    body: &Body<T>,
+    (edge, face): (EdgeKey, crate::FaceKey),
+    band: Band,
+) -> Option<Result<crate::rest_facts::EdgeTouch<T>, RecordUnread>> {
+    let curved = |e: EdgeKey| {
+        (body.edge(e).and_then(|e| e.certified()))
+            .is_some_and(|c| c.carrier().as_circle().is_some())
+    };
+    if !curved(edge) {
+        return None;
+    }
+    let mut findings = Vec::new();
+    let read = super::point::edge_touch(body, edge, face, band, &mut findings);
+    let (super::point::Read::Met, Some((at, t))) = read else {
+        // Findings with no escalation among them are a lane the confirm has
+        // not, and no decision of this touch.
+        let escalated = |f: &ValidationError| matches!(f, ValidationError::CensusEscalated { .. });
+        return findings
+            .iter()
+            .any(escalated)
+            .then_some(Err(RecordUnread::Undecided(findings)));
+    };
+    if !cuttable(body, edge) || !reads_inside(body, face) {
+        return Some(Err(RecordUnread::Kind(UnreadTie::EdgeFaceOffPlanes)));
+    }
+    let sides = crate::edge_in_corner::touch_sides(body, (edge, face), (at, t), band);
+    Some(match sides {
+        Ok(sides) => Ok(crate::rest_facts::EdgeTouch {
+            edge,
+            face,
+            at,
+            t,
+            sides,
+        }),
+        Err(_) => Err(RecordUnread::Kind(UnreadTie::EdgeFaceFlat)),
+    })
 }
 
 /// **The meeting of two edges a record ties at a point**, as the census's
@@ -778,7 +888,7 @@ fn named_at<T: geom_core::Real>(
 }
 
 /// Why a record reads as no tie: an edge–face one as no slit
-/// ([`one_overlap`]), a face–face one as no touch line ([`touch_of`]).
+/// ([`one_overlap`]) or no touch ([`edge_touch_of`]), a face–face one as no touch line ([`touch_of`]).
 #[derive(Debug)]
 pub(crate) enum RecordUnread {
     /// The gate has no reading for it.
@@ -899,8 +1009,9 @@ pub(crate) fn bounds_face<T: geom_core::Real>(
     })
 }
 
-/// **Whether the question reads a tie inside `f`**, a vertex resting there
-/// or a line edge lying along it: a plane, or a cylinder. The one spelling
+/// **Whether the question reads a tie inside `f`**, a vertex resting there,
+/// a circle's edge touching it at a point or a line edge lying along it: a
+/// plane, or a cylinder. The one spelling
 /// tier 3′ and the question (`clearance::boundary_of`) read.
 ///
 /// The puncture is a vertex of the face's lifted boundary on no rim, given
@@ -1146,6 +1257,7 @@ fn place_along<T: crate::props::AtRestPolicy>(
     let p = match end {
         TiePoint::Vertex(v) => *body.points.get(body.vertices.get(v)?.point)?,
         TiePoint::Meeting(i) => *met.get(i)?,
+        TiePoint::Touch(_) => return None,
     };
     Some((p - line.p0).dot(line.dir.get()))
 }
@@ -1327,6 +1439,14 @@ pub(super) fn points_on_both<T: geom_core::Real>(
     ties: &RecordTies<T>,
 ) -> Vec<(TiePoint, geom_core::Point3<T>)> {
     let mut out = Vec::new();
+    for (i, touch) in ties.edge_touches.iter().enumerate() {
+        // The face touched holds the point inside it, and each of the edge's
+        // two inside the edge.
+        let holds = |f| touch.face == f || super::bounds_face(body, touch.edge, f);
+        if holds(a) && holds(b) {
+            out.push((TiePoint::Touch(i), touch.at));
+        }
+    }
     for (i, meeting) in ties.meetings.iter().enumerate() {
         let [x, y] = meeting.edges;
         if [(x, y), (y, x)]

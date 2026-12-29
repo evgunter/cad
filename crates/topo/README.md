@@ -727,9 +727,10 @@ of both faces:
   Two edges that leave the two along one ray and part one order down are a
   tie of it, as at one vertex. Two recorded vertices stand up to ε apart, so
   one edge may start that far on the wrong side of the other and cross it.
-  That distance is the shared point's own error: it is decided within ε, and
-  held separately from the depth an order-two reading concedes, but where a
-  corner is cut in two (below).
+  That distance is the shared point's own error, and is decided within ε.
+  Where a face is read tangent to the other's surface it is one ε with the
+  depth (below); where two sides are read off their tie, what that reading
+  concedes of its own is a small part of ε, held beside it.
 - **A vertex inside an edge** is one vertex with the point that it rests
   on. The edge's rim is cut there for the question alone, and the body
   keeps the edge whole. The edge has to be one that the question can cut:
@@ -800,6 +801,34 @@ of both faces:
     face parts the two faces there. Where one rim is a circle and the
     faces lie on the two sides of the cylinder that it sweeps along its
     axis, that cylinder is tried, held to the ties.
+
+- **A circle's edge that ends a touch line** (below) by touching a planar
+  face at one point inside both is one vertex with that point: the edge's
+  rim is cut there on both its faces, and the face touched is punctured
+  there. The edge–face record names the tie, as it does a slit's, and tier
+  3′'s own confirm of it says which of the two it states, where the point
+  is, and the edge's parameter there.
+  - The edge is tangent to the face, so what parts the edge's faces from it
+    is second order, and the tie brings the fact that holds them, as a
+    tangent meeting's does: which side of the face the edge stands off to,
+    each way along it, read as tier 3 reads an edge along a face at a
+    vertex.
+  - The fact certifies the bend at the point and one point that way decided
+    clear of the face, and nothing of the rest of the edge. That the edge
+    does not come back through the face is the confirm's reading of the
+    whole pair, and that no two cells cross is the question's own proof,
+    which the fact is handed to. The clear point is looked for no farther
+    than the face's rim, so a touch within `√(20 ε r)` of the rim, for a
+    circle of radius `r`, is not decided.
+  - It is made only from that confirm. A touch not decided to one side both
+    ways refuses (`EdgeFaceFlat`), and so does an edge the question cannot
+    cut or a face it cannot puncture (`EdgeFaceOffPlanes`).
+  - *Not yet*: a circle that touches the face with no touch line there
+    (`work/embedgate/a-circle-that-touches-a-planar-face-at-one-point-with-no-touch-line-is-refused-at-its-own-wall.md`),
+    and a cylinder's face
+    (`work/embedgate/a-touch-line-that-ends-inside-a-cylinders-face-is-not-cut-behind-its-end.md`,
+    `work/embedgate/an-oblique-circle-touching-a-cylinder-is-read-as-no-touch.md`).
+    The tie is made of the first two and the body refuses past it.
 
 - **Two faces that touch along a straight line** inside both part beside
   that line. No edge is minted on it.
@@ -910,10 +939,11 @@ it.
   spline faces, and between two cells at a face's collapsed side, it is
   read so, and elsewhere by its size, which is no less.
 - The error of the shared vertex or edge itself is held within ε
-  separately. Two readings hold it, or a rim's, together with the depth in
-  one ε: a corner cut in two at the vertex, and a face against the cylinder
-  that the other's rim sweeps (`one_epsilon` in `src/injective.rs`, which
-  says of each reading what it concedes).
+  separately, but where a face is read tangent to a surface: the other
+  face's own, or the cylinder that the other's rim sweeps. There how far the
+  face's own point stands past that surface, the depth, and how far the rim
+  is off the cylinder it sweeps are one ε together (`one_epsilon` in
+  `src/injective.rs`, which says of each reading what it concedes).
 - Orders one and two are read. *Not yet*: a contact of order three
   (`work/embedcorner/a-face-tangent-to-anothers-edge-at-a-vertex-is-no-tied-pair.md`).
 
