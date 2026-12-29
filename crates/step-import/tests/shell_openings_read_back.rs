@@ -13,6 +13,8 @@ use sweep::test_support::{finished, prism_at};
 use topo::readback::euler_counts;
 use topo::{AtRestBody, Body, FaceKey, RimOutline};
 
+use crate::common;
+
 fn read_back(what: &str, body: &AtRestBody<f64>) -> AtRestBody<f64> {
     let tol = Tol::witness();
     let text = step_string(body, &StepOptions::default(), tol).unwrap();
@@ -20,25 +22,6 @@ fn read_back(what: &str, body: &AtRestBody<f64>) -> AtRestBody<f64> {
         Ok(StepImport::Solid { body, .. }) => finished(what, body.into_body(), tol),
         other => panic!("{what}: a solid, and not {:?}", other.map(|_| ())),
     }
-}
-
-/// [`read_back`], and `None` at a coarse ε where the import cannot tell an
-/// edge's end from a step of its section's march
-/// (`work/importgate/an-edges-section-is-cut-at-the-edges-own-end-and-refuses-at-some-bands.md`).
-fn read_back_unless_cut_in_band(what: &str, body: &AtRestBody<f64>) -> Option<AtRestBody<f64>> {
-    let tol = Tol::witness();
-    let text = step_string(body, &StepOptions::default(), tol).unwrap();
-    if let Err(refused) = import_step(&text, &ImportOptions::default(), tol) {
-        let said = refused.render();
-        let exit = said.contains("has gone past the edge's own end is undecided");
-        assert!(
-            exit && tol.eps() > 1e-7,
-            "{what}: it reads back, got {said}"
-        );
-        test_utils::vacuity::stood_down(what, "its import at a coarse ε");
-        return None;
-    }
-    Some(read_back(what, body))
 }
 
 fn volume(body: &AtRestBody<f64>) -> f64 {
@@ -205,8 +188,7 @@ fn an_opening_where_a_seam_slides_past_a_corner_survives_a_step_file() {
         let mut made = vec![("opened", native.clone())];
         // A round crossing a round is a marched edge, which the import cannot
         // always end at a coarse ε.
-        let back =
-            |which: &str, body| read_back_unless_cut_in_band(&format!("{what}, {which}"), body);
+        let back = |which: &str, body| common::read_back(&format!("{what}, {which}"), body);
         let first = back("read back, then opened", &body);
         made.extend(first.map(|body| ("read back, then opened", open(&body))));
         let last = back("opened, then read back", &native);
