@@ -595,6 +595,24 @@ a plane along a cone's side meets it in that line.
   and so does a spline wall that crosses itself at a cone's apex
   (`work/sectarms/a-spline-wall-crossing-a-cone-at-its-apex-lists-no-node.md`).
 
+- **A spline wall's pole on a plane is on it by structure.** A whole side
+  of the chart is that one point, so the height over the plane is zero all
+  along the side, and no search tells the section from it. Its place is
+  decided once, at the point: in band refuses. The section is then the
+  lines of the chart that lie in the plane, each an arc that ends at the
+  pole's own point, with a proof read off the net
+  (`pair_section/spline_implicit/pole_lines.rs`); with none it is the pole
+  alone, a touch. Two such arcs of one wall meet at the pole and are not
+  joined there: each crossing at the pole takes the one that leaves the
+  way it does (`CarriedSection::site_leaving`). *Not yet*: a section from a
+  pole that is no line of the chart
+  (`work/splice/a-plane-that-leans-through-a-spline-walls-pole-refuses-to-split.md`),
+  and a Boolean's reading of one
+  (`work/splice/a-boolean-with-a-plane-through-a-spline-walls-pole-refuses.md`).
+- **The wall's normal at a pole is the limit of its normals there**, where
+  that is one direction all along the side (`collapsed_normal.rs`). A cone's
+  apex and a fold have none, and refuse.
+
 #### Two curves
 
 `curve_pair::meet` takes two *spans*, each a curve and an interval of
