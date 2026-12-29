@@ -718,7 +718,7 @@ which is what actually moves the number.
 | solid_contain.rs (`ray_passes_beside`, both `RayRows`) | bool_point_in_solid_beside / side_at_infinity_beside | the larger of the two sides' least signed distances from the plane through the ray spanned by `d` and the face normal, over the loop hull's vertices and its curved edges' balls less their radii (`splitting::containment::loop_hull`) | m | OK |
 | solid_contain.rs (`edge_meets`, both `RayRows`) | bool_point_in_solid_edge / bool_point_in_solid_edge_span / side_at_infinity_edge / side_at_infinity_edge_span | the ray line's enclosed distance from a line edge's line where they come closest (`census::LinePass::gap`), asked over its two ends whether it lies past the band (`k_stats::decide_past_between`); that closest point's distance along the edge from each of its ends (`LinePass::reach`) | m | OK |
 | solid_contain.rs (`EdgeMeets::vertex`, both `RayRows`) | bool_point_in_solid_vertex / side_at_infinity_vertex | a vertex's distance from the ray segment, less its rounding charge (`geom_core::rounding_charge`), clamped at zero | m | OK |
-| solid_contain.rs (`ray_crossings`' met-edge pass, both `RayRows`) | bool_point_in_solid_met_edge_represents / side_at_infinity_met_edge_represents | a crossing's advance off the met edge's span along the ray (`t`, `d` unit), asked whether it lies past the band (`k_stats::decide_past`) | m | OK |
+| solid_contain.rs (`ray_crossings`' met-edge pass, both `RayRows`) | bool_point_in_solid_met_edge_represents / side_at_infinity_met_edge_represents | a crossing's distance from the met edge's carrier, its lower bound (a spline's walk and the gap at its foot), asked whether it is past the band (`k_stats::one_sided`), and, where it is, its advance off the edge's passage along the ray (`t`, `d` unit; `k_stats::decide_past`) | m | OK |
 | solid_contain.rs (`reaches_root_in_band`, both `RayRows`) | bool_point_in_solid_met_edge_reaches / side_at_infinity_met_edge_reaches | the ray's rise off a curved carrier from a met edge's passage to a root `off` along it, `Margin::levered(\|d·n̂\| + tilt + rounding, off)` (`n̂` the chart normal, `tilt` the root point's residual over the least radius of curvature), less the passage's clearance (`implicit_residual`, metres), plus a short chain's rounding | m | OK |
 | solid_contain.rs (`crosses_by_turn`, both `RayRows`) | bool_point_in_solid_winding / side_at_infinity_winding | `(\|turn\| − π)·reach`, through `k_stats::check_unlogged(.., "F23")` | m | OK (F23) |
 | solid_contain.rs (`at_infinity_side` → `props::role_walk` → `props::read_sign`, through the `AT_INFINITY` const) | bool_point_in_solid_infinity_enclosure | the selection's volume, its certified enclosure's sign alone, in one decision (a closed sum beside a quadrature through `Margin::less_between`, over both its ends): `Margin::sign_of` against `Band::enclosure_sign()` (D10's bandless sign read) | — | OK (no length is held against the band, so there is no dimension to convert; the V/A reading this row's predecessor named is gone from the path) |
@@ -1002,9 +1002,11 @@ which is what actually moves the number.
 | offset_axial.rs (`supports_scope`) | offset_axial_meeting_line_support | the scope's support along a third axis-parallel plane's outward normal (an upper bound: its faces' boundaries and their carriers' crests not placed off them, `cover::face_support_along`) less that plane's offset, `h_K(ν̂) − c`, metres; `Zero` or `Negative` proves the plane supports the operand, which a cut by it needs. Unlike its neighbours, an indeterminate here does not escalate: it reads as not proven, and the line is read (its escalation stays on the log only where the stage then refuses or escalates) | m | OK (new) |
 | offset_axial.rs (`cut_away`) | offset_axial_meeting_line_cut | the moved meeting line's signed distance past a supporting third plane's moved plane, along its outward unit normal, metres; only `Positive` cuts the line away | m | OK (new) |
 | offset_axial.rs (VERBS-RIMCAP) | offset_axial_datum_arm | the old corner's distance from its own profile circle's centre (2-D norm in the meridian half-plane, metres) — the carried-datum direction's lever, dead exactly when no direction exists | m | OK (new in VERBS-RIMCAP) |
-| offset_axial.rs (`solve_pairs`, the azimuth) | offset_axial_tangency | a line–circle pair's gap `r − \|d\|`, the circle's radius less its centre's distance from the line (metres), in the profile half-plane or square to the axis. Past the band the pair's roots answer; anything else asks `carried_corner` first | m | OK |
-| offset_axial.rs (`carried_corner`) | offset_axial_corner_carried / offset_axial_azimuth_carried | the old corner's image under one curve's own move, its distance from the other moved curve (metres). `Zero` answers the old corner continued; a definite side leaves the pair to its crossing | m | OK |
-| offset_axial.rs (`branch`) | offset_axial_branch_side | the old corner's offset from the pair's foot projected onto the unit direction to the upper root, `along / reach` (metres). Read only where the two roots tie: a definite side picks the root on that side, `Zero` leaves the corner to `carried_corner` or the tie refusal | m | OK (new in SHELL apex-and-tangent) |
+| offset_axial.rs (`meet`, `near_tangent`) | `topo::OffsetAxialRead::Tangency` | how far apart two curves stand between their two crossings, at the widest (metres), in the profile half-plane or square to the axis. A steer (F107): not past the band, the corner is carried where the moves agree; the crossing is asked otherwise | m | OK |
+| offset_axial.rs (`meet`) | `topo::OffsetAxialRead::CornerCarried` | the difference of the two curves' moves (metres). `Zero` beside a touch, or where the crossing is too flat for the corner's edges, answers the old corner moved with both; a definite side leaves the pair to its crossing. In band it is kept only where the crossing does not place the corner: a crossing that does is decided on its own readings, whatever the moves | m | OK |
+| offset_axial.rs (`meet`) | `topo::OffsetAxialRead::Corner` / `CornerStraddle` | the sine that the two moved curves cross at, from the old angle, the curvatures and the moves (no path between) × each of the corner's edges' reach, read at both bounds. `Positive` at every edge places the crossing | m | OK |
+| offset_axial.rs (`meet`) | `topo::OffsetAxialRead::SameWay` | the cosine between the two curves' normals at the carried corner × an edge's reach from below: whether two too flat to cross run together or face each other | m | OK |
+| offset_axial.rs (`meet`) | `topo::OffsetAxialRead::BranchSide` | how far the old corner stands from the line through the two curves' centres (metres), and for two lines their sine × an edge's reach from below. Its sign is the sense the curves cross in, which the corner keeps; `Zero` is a touch whose moves differ, and refuses as the tie | m | OK |
 | offset_axial.rs (SHELL axial-closed) | offset_axial_rim_side | `(a × n)·(q_mid − c)` for the OLD rim's midpoint, the torus axis `a`, the cap normal `n` and the torus centre `c`: a projection of a metre vector — names which of the section's two torus curves is the rim | m | OK (re-spelled in SHELL axial-closed; new in CURVED-SPIRIC) |
 | offset_axial.rs (SHELL axial-closed) | offset_axial_rim_sense | the old carrier's plane normal (a circle's `axis`, a spiric's `u_ref`) against the section curve's, a cosine of unit vectors levered at the body's radial extent | m | OK (re-spelled in SHELL axial-closed; new in CURVED-SPIRIC) |
 | offset_axial.rs (cone × axis-parallel cap) | offset_axial_generator_side | the old generator's midpoint's distance from the moved pair's second line less its distance from the first | m | OK (new in OFFSET conic arc) |
@@ -1045,9 +1047,9 @@ which is what actually moves the number.
 | shell.rs (`wall_clearance`) | shell_wall_clearance | `\|(o_b − o_a)·n̂_a\| − drift − (d_a + d_b)`: the plane gap at the origins, less the drift above (every point of `b` stands within it of that gap from `a`'s plane), less what the two faces go in by (a wall by `t`, an opened face not at all) | m | OK |
 | shell.rs (`moved_walls_cross`) | shell_moved_walls_apart | the gap between two moved planar faces' boxes along one world axis (each box holds the face's boundary vertices and the ball of every edge off a line), metres. Positive on any axis skips the pair; anything else reads it | m | OK |
 | shell.rs (`moved_walls_cross`) | shell_moved_walls_transversal | `\|n̂_a × n̂_b\| · L`: the sine between the two moved planes levered at `L`, the two boxes' diagonals plus the distance between their low corners (passed through `gate_measured` as `shell_moved_walls_extent`), so how far the planes diverge across the pair. Positive reads the pair; Zero is a parallel pair, `wall_clearance`'s when it faces and uncrossable when it does not | m | OK |
-| shell.rs (`MovedWall::cut`) | shell_moved_wall_side | a boundary vertex's offset from `L`, the line the two moved planes share, along the face's in-plane normal to `L` (a metre vector on a unit direction). Negative is one side; Zero counts with Positive, so each vertex has one side and an edge ending on `L` is counted once. Read twice, Zero counted with Positive and then with Negative, and the two cuts united, so a point on `L` is a contact whichever side the face lies on. Escalates the pair at a vertex; at a point the arc refinement sampled, an escalation counts with Zero's side, and the pieces either side of the point reach `L` and keep their balls' cut | m | OK |
-| shell.rs (`MovedWall::cut`) | shell_moved_wall_ball_reach | a spiric or spline piece's ball radius less the ball centre's distance from `L`, metres. Not Negative, an escalation included, adds the chord of `L` through the ball to the face's set or halves the piece (a superset read: the region between the arc and its chord lies in the ball) | m | OK |
-| shell.rs (`MovedWall::cut`) | shell_moved_wall_ball_radius | a reaching spiric or spline piece's ball radius, metres. Positive halves the piece while the split budget lasts; anything else adds the ball's chord of `L` to the set as it stands, which then lies within twice that radius of the arc | m | OK (new in SHELL tilted-read-gaps) |
+| shell.rs (`MovedWall::cut`) | shell_moved_wall_side | a boundary vertex's offset from `L`, the line the two moved planes share, along the face's in-plane normal to `L` (a metre vector on a unit direction). Negative is one side; Zero counts with Positive, so each vertex has one side and an edge ending on `L` is counted once. Read twice, Zero counted with Positive and then with Negative, and the two cuts united, so a point on `L` is a contact whichever side the face lies on. An edge that crosses at a vertex read Zero that both walls have crosses at the vertex's own height; at a vertex of one wall alone, at the edge's root. Escalates the pair at a vertex; at a point the arc refinement sampled, an escalation counts with Zero's side, and the pieces either side of the point reach `L` and keep their balls' cut | m | OK |
+| shell.rs (`MovedWall::cut`) | ShellRead::WallPieceClear | for a spiric or spline piece with neither end at a joint (a corner of both walls, on `L`): its ball centre's distance from `L` less the ball's radius, metres. For one with an end at a joint, whose ball always reaches `L`: how far off `L` its far end is at least (`ArcPiece::sure_height`), which is the piece's parameter width times (the arc's speed off `L` at the joint, metres per parameter, less half the `\|C″\|` bound over the piece times that width), less how far the joint itself is off `L`, metres. Positive reads the piece as clear of `L`, but for its crossing at the joint. Anything else halves the piece or adds the chord of `L` through its ball to the face's set (a superset read: the region between the arc and its chord lies in the ball) | m | OK |
+| shell.rs (`MovedWall::cut`) | shell_moved_wall_ball_radius | a reaching spiric or spline piece's ball radius, metres. Positive or in band halves the piece while the split budget lasts; anything else adds the ball's chord of `L` to the set as it stands, which then lies within twice that radius of the arc | m | OK (new in SHELL tilted-read-gaps) |
 | shell.rs (`moved_walls_cross`) | shell_moved_walls_overlap | `min(hi_a, hi_b) − max(lo_a, lo_b)` for one interval of each face's cut of `L`, less each moved common edge's interval and each shared vertex widened to twice the escalation width either side, positions along the unit direction of `L` in metres. Positive refuses `OffsetsCross`; Zero is a touch away from where the faces are joined and refuses `OffsetsCross` too; an escalation refuses `Escalated` | m | OK |
 | shell.rs (`moved_walls_cross`) | shell_moved_walls_beside_joint | the length of one piece of an overlap as a joint (a moved common edge or a widened shared vertex) is taken out of it, metres. Negative drops the piece; anything else keeps it for `shell_moved_walls_overlap` to decide | m | OK (new in SHELL tilted-read-gaps) |
 | shell.rs (`MovedWall::cut`) | shell_moved_wall_order | the difference of two crossing positions along `L`'s unit direction, metres: orders a face's crossings before they pair into intervals (a selection, so a tie never breaks an ordering invariant). Only Positive reorders; Zero and an escalation are a tie that keeps walk order, moving an interval end by less than the escalation width, which the overlap row then decides with the same band | m | OK |
@@ -3617,14 +3619,21 @@ Flagged, NOT fixed here (dispositions):
   **Carried as `k_stats::Sealed::dropped_under("F104")`.** Not a
   `decide_flagged` site; `LEDGER_FLAGGED_SITES` does not move.
 
-- **F107** (added by SHELL's smooth joints) whether a line and a circle are
-  within the band of tangency at a corner, in `topo/src/offset_axial.rs`
-  `near_tangent`: `OffsetAxialRead::Tangency`, in metres.
+- **F107** (added by SHELL's axial corners) how two moved curves are read
+  at a corner, in `topo/src/offset_axial.rs` `meet`, in metres but for a
+  cosine:
+  `OffsetAxialRead::Tangency` (`near_tangent`), whether the two stand within
+  the band of each other between their two crossings, and
+  `OffsetAxialRead::PairNormals`, whether their normals point away from
+  each other, so that one of them is turned round.
 
-  **Kind: search.** It steers which reading of the pair is taken first, the
-  old corner carried or the crossing. Each is decided on its own margins
-  (`CornerCarried` and `AzimuthCarried`, or `Corner` and `Azimuth`), and the
-  corner either gives is then read onto every surface that meets there, so
+  **Kind: search.** `PairNormals`' two answers part at a right angle, and
+  there each writes the one crossing: turning a normal swaps the sum and the
+  difference of the two moves, and the sine and the cosine of the half
+  angle. `Tangency` steers which reading of the pair is taken first, the
+  corner carried or the crossing. Each is decided on its own margins
+  (`CornerCarried`, or `Corner` and `BranchSide`), and the corner either
+  gives is then read onto every surface that meets there, so
   whichever way the choice went it is within `ε` of each of them. Its place
   along them is weaker near a touch. Moved alike, a carried corner is the
   crossing. Where the two moves differ, by less than `ε`, it can stand
@@ -3888,8 +3897,9 @@ Notes (verified honest, kept for the design conversation):
   conics that is parted or not in one plane (`conic_conic`), a refusal of two
   carriers whose spans are then read apart (`curve_pair/plane.rs`
   `closed_or_parted`), a gap that refutes nothing (`locus.rs`
-  `definite_over_in_band`), and a parameter's place that chooses a road
-  (`curve_pair/walk.rs` `place_choosing`).
+  `definite_over_in_band`), a parameter's place that chooses a road
+  (`curve_pair/walk.rs` `place_choosing`), and a corner's two bounds not shown
+  to be one edge (`topo/src/boolean/sectors.rs` `one_edge`).
 
   **Kind: answer.** The answer is the reading's that is taken, by its own
   record, or, where `bound_or_identity` runs inside a question (`contact.rs`
@@ -3902,7 +3912,10 @@ Notes (verified honest, kept for the design conversation):
   taken is recorded by itself, and the road that a place chooses reads its own: a
   shared run's witness reads its two places again, two spans that share none
   are walked, and a part of one is read by whether it leaves its cut
-  (`leaves`) or by where it comes back to it (`returns`).
+  (`leaves`) or by where it comes back to it (`returns`). Two bounds not shown
+  to be one edge are read by their directions. Where some member of the box may
+  show them one, and the directions answer otherwise, `where_one_edge` puts what
+  the question left open on the record.
 
   **Carried as `k_stats::Sealed::dropped_under("F84")`.**
 

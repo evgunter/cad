@@ -361,7 +361,7 @@ impl RoleSeg {
             | RoleSeg::EndCorner(n)
             | RoleSeg::Member { of: n, .. }
             | RoleSeg::ConventionalVertex(n)
-            | RoleSeg::Copy(n) => f(Shared(n)),
+            | RoleSeg::OfPart(n) => f(Shared(n)),
             RoleSeg::CrossingVertex { edge, sense } => {
                 f(Shared(edge));
                 sense_names(sense, f);
@@ -439,7 +439,7 @@ impl RoleSeg {
             | RoleSeg::EndCorner(n)
             | RoleSeg::Member { of: n, .. }
             | RoleSeg::ConventionalVertex(n)
-            | RoleSeg::Copy(n) => f(Shared(n)),
+            | RoleSeg::OfPart(n) => f(Shared(n)),
             RoleSeg::CrossingVertex { edge, sense } => {
                 f(Shared(edge));
                 sense_names_mut(sense, f);
@@ -2030,7 +2030,7 @@ pub(super) mod tests {
                 },
                 R::BandCut(r(a)),
                 R::ConventionalVertex(r(b)),
-                R::Copy(r(a)),
+                R::OfPart(r(a)),
                 R::BandSlit {
                     edge: r(b),
                     band: vec![a.clone(), b.clone()],
@@ -2463,9 +2463,7 @@ pub(super) mod tests {
                 of: r,
             };
             assert_eq!(
-                wrapped(piece, DEEP, 8, copy)
-                    .spelled_outside(&|_| false)
-                    .steps(),
+                wrapped(piece, DEEP, 8, copy).spelled(&|_| true).steps(),
                 [StepId::new(0, 7)].into(),
                 "the step at the foot of a chain of members"
             );
@@ -2536,7 +2534,7 @@ pub(super) mod tests {
             3,
             vec![RoleSeg::Merged((0..WIDE).map(member).collect())],
         );
-        let (steps, asked, levels) = counted(|| wide.spelled_outside(&|_| false).steps());
+        let (steps, asked, levels) = counted(|| wide.spelled(&|_| true).steps());
         assert_eq!(steps.len(), WIDE, "every member's step");
         assert_eq!(
             levels,
