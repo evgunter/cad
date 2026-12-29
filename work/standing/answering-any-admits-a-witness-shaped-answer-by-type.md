@@ -63,3 +63,10 @@ is on main. The orchestrator will say when it has landed.
   These take `Diagnostic<…>`.
 
 The ladder is on main in `geom_core::ladder`, so nothing is left to wait for. Priced M on 2026-12-24.
+
+## Read 2026-12-26 (nothing run)
+
+- Not built: no `Alike`, `Answers` or `Diagnostic<…>` under `crates/`. The row's grep now lists 24 files.
+- The ladder has gained doors since the ruling: `climb_any` and `climb_every` answer a `bool`, so they are witness-free by type, and `climb_any_found` returns `Option<A>` with `A` unbounded. That last is the same hole under another name and needs the `Alike` bound too. Its callers outside `ladder.rs` are one in `boolean/face_reading.rs` and one in `boolean/insert.rs`.
+- `replace_face::gaps_apart` still answers `(usize, T)` under `Answering::Any`.
+- `census::wedges_overlap` now climbs through `climb_any`, and carries its witness out in a captured `which`. A bound on the climb's answer type does not see a witness captured by the closure, so this site would compile unwrapped.

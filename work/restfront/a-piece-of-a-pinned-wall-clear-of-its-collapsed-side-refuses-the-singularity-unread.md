@@ -52,3 +52,7 @@ The face's trim places a chart point already (`topo::spline_trim`,
 `Trim::place`), and a collapsed side is a segment of the chart: the point is
 off the face where the whole segment is decided outside the trim, and inside
 it where one place of the segment is.
+
+**Met on an egg (SPLINEWALL, 2026-12-26).** Measured on `splinewall/ovoid-probe` (`8ad512f803`, not for merge), release, ε 1e-9, bodies about 1 m tall: an egg with an unweighted
+meridian refuses this at every cut that parts a pole from its wall, level cuts
+and slabs included. `the-egg-and-the-elliptic-prism-meet-the-bar` waits on it.

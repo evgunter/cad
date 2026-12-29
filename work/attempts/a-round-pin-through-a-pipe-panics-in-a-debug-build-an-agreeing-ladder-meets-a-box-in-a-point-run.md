@@ -2,9 +2,10 @@
 id: a-round-pin-through-a-pipe-panics-in-a-debug-build-an-agreeing-ladder-meets-a-box-in-a-point-run
 kind: issue
 title: A round pin through a pipe panics in a debug build: an agreeing ladder's point run holds a reading over a box
-status: open
+status: closed
 opened: 2026-12-25
-priority: P0
+closed: 2026-12-26
+priority: P1
 cost: M
 ---
 
@@ -46,3 +47,25 @@ answers past any kept reading whose margin is not poisoned. Not measured.
 
 Those two rows pass with debug assertions on, and `climb_agreeing`'s doc says
 what a point run owes a reader that decides over boxes of its own.
+
+## Cured, 2026-12-26
+
+**The assertion was wrong and not the bodies.** `k_stats::straddle` joins two
+bounds of one number, and at a point scalar its margin reads as an enclosure over
+a box. It cannot be told apart there, since the door knows no scalar, and some
+callers hand it the two ends of a true box. So the assertion looks only at
+readings in band throughout a box now, which `straddle` never leaves, and still
+refuses a point ladder over enclosures that has one.
+
+**Without the assertion the bodies were right**, on main at 816dc7d28a3, against
+the orchestrator's quadrature within 2e-7: a pipe less a pin of 0.05, 0.2 and
+0.3, 4.375449144, 4.268363199 and 4.122445004; a cup 4.553462732; a cone
+4.551244730; a rod 6.033120895, each at every seam. BOXFINISH had 18 of 18
+operations on a rod at the closed form.
+
+The row is `ladder::agreeing_rows::a_rung_open_between_two_bounds_of_a_number_is_passed_at_a_point`
+in `geom-core`'s fast set, and the scenes are `sweep`'s
+`a_wall_drilled_through_its_seam` and eleven more of its slow set.
+
+*Not here*: the same caller, `IslandReading::read_paths_from`, over a box of
+parameters against its members. It follows on its own.

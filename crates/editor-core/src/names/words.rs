@@ -1123,19 +1123,21 @@ fn head<'n, 's>(
     items
 }
 
-/// Whether a segment names a part of the whole the segment before it
-/// names.
+/// Whether a segment is SAID of the whole the segments before it name:
+/// a piece of it ([`RoleSeg::is_piece`], the narrower question that a name
+/// pattern asks), or what lies on it, as a joint, a strut's end, a turn or
+/// a leg.
 fn cuts(seg: &RoleSeg) -> bool {
-    matches!(
-        seg,
-        RoleSeg::SubArc(_)
-            | RoleSeg::SubArcJoint(_)
-            | RoleSeg::AtStrut(_)
-            | RoleSeg::Between(..)
-            | RoleSeg::AtFacing(..)
-            | RoleSeg::Leg(_)
-            | RoleSeg::LegJoint(_)
-    )
+    seg.is_piece()
+        || matches!(
+            seg,
+            RoleSeg::SubArcJoint(_)
+                | RoleSeg::AtStrut(_)
+                | RoleSeg::AtFacing(..)
+                | RoleSeg::Turn(_)
+                | RoleSeg::Leg(_)
+                | RoleSeg::LegJoint(_)
+        )
 }
 
 /// A crossing's sense as the verb its line takes before what it is
@@ -1260,6 +1262,10 @@ fn role<'n, 's>(
             facing(*s, at, f, by),
             ", of"
         )),
+        RoleSeg::Turn(to) => one(Sentence::from(match to {
+            super::role::EdgeTurnTo::Convex => "the vertex where the corner turns convex, of",
+            super::role::EdgeTurnTo::Concave => "the vertex where the corner turns concave, of",
+        })),
         RoleSeg::Leg(k) => one(Sentence::from(format!(
             "the sweep's leg {} of",
             u64::from(*k) + 1
@@ -1389,10 +1395,12 @@ fn role<'n, 's>(
         ],
         RoleSeg::BandFoot(v) => vec![text("the blend band's foot at "), cites.one(v)],
         // A band's crossing and its slit each say their band: two
-        // bands can cross, or slit, one edge.
-        RoleSeg::BandCross { edge, band } => {
-            let mut items = vec![text("the crossing of "), cites.one(edge)];
-            items.push(text(" by the blend band over "));
+        // bands can cross, or slit, one edge. A crossing says its sense
+        // too: one band can cross one edge twice.
+        RoleSeg::BandCross { edge, band, sense } => {
+            let mut items = vec![text(meeting([sense])), cites.one(edge)];
+            items.extend(entering(sense, cites));
+            items.push(text(format!(" {} the blend band over ", sense_verb(sense))));
             items.extend(cites.list(band));
             items
         }
@@ -1945,15 +1953,20 @@ mod tests {
     }
 
     /// Two bands crossing, or slitting, one edge differ only in their
-    /// band, and each says it.
+    /// band, and one band's two crossings of one edge only in their
+    /// sense: each says it.
     #[test]
-    fn a_band_crossing_and_slit_say_their_band() {
+    fn a_band_crossing_and_slit_say_what_tells_them_apart() {
         let edge = || NameRef::new(rim(1));
-        let crossing = |band: Vec<StableName>| {
+        let crossing = |band: Vec<StableName>, sense| {
             name(
                 EntityKind::Vertex,
                 OP,
-                vec![RoleSeg::BandCross { edge: edge(), band }],
+                vec![RoleSeg::BandCross {
+                    edge: edge(),
+                    band,
+                    sense,
+                }],
             )
         };
         let slit = |band: Vec<StableName>| {
@@ -1964,7 +1977,9 @@ mod tests {
             )
         };
         let (near, far) = (vec![rim(1), rim(2)], vec![rim(1), rim(3)]);
-        assert_ne!(said(&crossing(near.clone())), said(&crossing(far.clone())));
+        let into = said(&crossing(near.clone(), Sense::Enters));
+        assert_ne!(into, said(&crossing(far.clone(), Sense::Enters)));
+        assert_ne!(into, said(&crossing(near.clone(), Sense::Leaves)));
         assert_ne!(said(&slit(near)), said(&slit(far)));
     }
 

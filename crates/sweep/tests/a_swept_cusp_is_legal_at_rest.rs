@@ -16,7 +16,7 @@
 
 use geom_core::{Point2, Point3, Tol, Vec2};
 use profile::test_support::bulge_loop;
-use profile::{End, Open, Profile, ProfileLoop, SketchPlane, Start, ValidatedProfile};
+use profile::{End, Profile, ProfileLoop, SketchPlane, Start, ValidatedProfile, start};
 use sweep::ExtrudeSide;
 use sweep::{Extrusion, Revolution, RevolveAxis, extrude, loft_body, revolve};
 use topo::{Body, ContactMark, EdgeKey};
@@ -25,7 +25,7 @@ use topo::{Body, ContactMark, EdgeKey};
 /// and (0,2) r 2, `.cusp()` at the kiss (canonical joint 2).
 fn lune() -> ProfileLoop<f64> {
     let tol = Tol::witness();
-    Open.at(Point2::new(0.0, 4.0))
+    start(Point2::new(0.0, 4.0))
         .angle(-std::f64::consts::FRAC_PI_2, tol)
         .unwrap()
         .line(2.0, tol)
@@ -53,7 +53,7 @@ fn lune() -> ProfileLoop<f64> {
 fn sphere_cone_crescent() -> ProfileLoop<f64> {
     let tol = Tol::witness();
     let h = std::f64::consts::FRAC_1_SQRT_2;
-    Open.at(Point2::new(1.0, 0.0))
+    start(Point2::new(1.0, 0.0))
         .angle(std::f64::consts::FRAC_PI_2, tol)
         .unwrap()
         .arc_to(
@@ -76,7 +76,7 @@ fn sphere_cone_crescent() -> ProfileLoop<f64> {
 /// full revolve's wire case, whose one band carries the cusp.
 fn sphere_cone_on_axis() -> ProfileLoop<f64> {
     let tol = Tol::witness();
-    Open.at(Point2::new(0.0, 1.0))
+    start(Point2::new(0.0, 1.0))
         .angle(std::f64::consts::FRAC_PI_2, tol)
         .unwrap()
         .line(std::f64::consts::SQRT_2 - 1.0, tol)
@@ -236,7 +236,7 @@ fn a_cusp_loft_passes_with_its_nurbs_seam_unjudged() {
     )
     .expect("the lune lofts");
     assert_eq!(topo::validate_geometric(&built.body, tol), Ok(()));
-    let seam = built.seam_edges[0][2][0].own().unwrap();
+    let seam = built.seam_edges[0][2][0].own().unwrap().first();
     let marks = topo::contact_marks(&built.body, tol).expect("valid");
     assert_eq!(marks.get(seam), Some(&ContactMark::SmoothUnderdetermined));
     let band = geom_core::Band::linear(tol).expect("a band");
@@ -364,7 +364,7 @@ fn a_loft_whose_sections_disagree_passes_with_the_seam_unjudged() {
         let built = loft_body::<f64>(&sections, &places, &sweep::LoftMatch::InOrder, 1, tol)
             .expect("mixed sections loft (same arc, different far vertex)");
         assert_eq!(topo::validate_geometric(&built.body, tol), Ok(()));
-        let seam = built.seam_edges[0][j][0].own().unwrap();
+        let seam = built.seam_edges[0][j][0].own().unwrap().first();
         let marks = topo::contact_marks(&built.body, tol).expect("valid");
         assert_eq!(marks.get(seam), Some(&ContactMark::Transverse));
         let band = geom_core::Band::linear(tol).expect("a band");

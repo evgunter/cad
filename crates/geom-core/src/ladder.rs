@@ -41,7 +41,8 @@
 //! door** (ERROR-DESIGN E6): a box keeps a rung that its member decides, so
 //! rungs left on the record would part two runs that answer alike.
 //! [`climb_any`] and [`climb_every`] ask whether any item holds, or every
-//! one, and record that answer alone. A ladder whose caller makes more of
+//! one, and record that answer alone; [`climb_any_found`] hands back what the
+//! item that held says beside it, for a refusal to name. A ladder whose caller makes more of
 //! it (which side, a count the rungs kept beside it) is climbed inside
 //! [`crate::k_stats::asked`], under an answer that says it whole. *Not yet*
 //! every such ladder
@@ -71,8 +72,8 @@ use crate::k_stats::{
     decide_magnitude_reported, decide_reported, detached, note_unsettled, read_candidate, splice,
     splice_superseded, unshown_in,
 };
-use crate::predicate::{Decided, Indeterminate};
-use crate::{Band, Decide, Margin, MarginDiag, MarginKind, Sign};
+use crate::predicate::{Decided, Indeterminate, SettledSign};
+use crate::{Band, Decide, Margin, MarginDiag, Sign};
 
 /// What one rung of a ladder read ([`climb`]).
 #[derive(Clone, Debug, PartialEq)]
@@ -595,7 +596,7 @@ pub enum Answering {
     ///   cell holding a point, `CarrierLoop::place_off`'s edge; the cut
     ///   that rotates a pairing, `splitting::join::conic_pairs`; the end
     ///   whose spread is read next, `boolean::reduce`'s line-cone apex end;
-    ///   the surface carrying an iso, `boolean::edge_join::joinable`). A
+    ///   the surface carrying an iso, `edge_join::joinable`). A
     ///   kept rung ahead may be the answer itself, so no later rung
     ///   answers past it: the site refuses at its first kept rung, which
     ///   is the plain `?`, not a climb.
@@ -737,16 +738,44 @@ pub fn climb_any<I, E>(
     mut holds: impl FnMut(I) -> Result<bool, E>,
     standing: impl Fn(&E) -> Result<Refusal, Aborts>,
 ) -> Result<bool, E> {
+    let holds = |item| holds(item).map(|held| held.then_some(()));
+    climb_any_found(name, items, holds, standing).map(|found| found.is_some())
+}
+
+/// **[`climb_any`], and what the item that held says of itself**: `finds`
+/// reads an item as `Some` where it holds. The record holds whether one does,
+/// as there. Which one, and what it says, is on no record, and another item may
+/// answer at a member of a box: the caller may name a refusal by it, and
+/// decides nothing on it.
+///
+/// # Errors
+///
+/// As [`climb_any`].
+#[cfg_attr(any_first_mutant, track_caller)]
+pub fn climb_any_found<I, A, E>(
+    name: impl Names,
+    items: impl IntoIterator<Item = I>,
+    mut finds: impl FnMut(I) -> Result<Option<A>, E>,
+    standing: impl Fn(&E) -> Result<Refusal, Aborts>,
+) -> Result<Option<A>, E> {
     let caller = std::panic::Location::caller();
-    yes_or_no(name, || {
-        let climbed = climb_from(caller, Answering::Any, items, |item| {
-            Rung::holds(holds(item), (), &standing)
+    let mut found = None;
+    let any = yes_or_no(name, || {
+        let climbed = climb_from(caller, Answering::Any, items, |item| match finds(item) {
+            Ok(Some(what)) => Rung::Answers(Ok(what)),
+            Ok(None) => Rung::Passes,
+            Err(e) => Rung::refused(e, &standing, Err),
         });
         match climbed {
-            Ok((_, held)) => held.map(|()| true),
+            Ok((_, held)) => {
+                found = Some(held?);
+                Ok(true)
+            }
             Err(kept) => kept.refusal().map_or(Ok(false), Err),
         }
-    })
+    })?;
+    debug_assert_eq!(any, found.is_some());
+    Ok(found)
 }
 
 /// **Whether every one of `items` holds**: [`climb_any`]'s dual. An item
@@ -804,17 +833,23 @@ fn next_rung<I, A, E>(
 }
 
 /// **Where the first-refusal mutant fires** (`scripts/any-first-mutant.sh`):
-/// everywhere, unless the mutant build was given a plan (`AFM_PLAN`, read
-/// at compile time: `<pin>=<file>:<lo>-<hi>,…;…`). Then only at a climb
-/// whose caller lies in a range the running test's own entry lists, the
-/// test named by its thread (libtest names it after the test), so a pin
-/// is run against its own site's ladders alone. A climb on another thread
-/// does not fire, which reads as a pin that does not pin: loud, not silent.
+/// at a climb whose caller lies in a range that the running test's own entry
+/// of the plan lists, the test named by its thread (libtest names it after the
+/// test), so a pin is run against its own site's ladders alone. A climb on
+/// another thread does not fire, which reads as a pin that does not pin: loud,
+/// not silent.
+///
+/// The plan (`<pin>=<file>:<lo>-<hi>,…;…`) is a file whose path is compiled in
+/// (`AFM_PLAN_FILE`) and whose text is read once a process, so one build serves
+/// both of the script's runs: with an empty plan nothing fires, and that is its
+/// control. A plan that cannot be read fires nowhere either, so the mutant's run
+/// finds every pin green and fails; a panic would read as the red it looks for.
+/// The cfg without the variable does not compile.
 #[cfg(any_first_mutant)]
 fn mutant_fires(caller: &std::panic::Location<'_>) -> bool {
-    let Some(plan) = option_env!("AFM_PLAN") else {
-        return true;
-    };
+    static PLAN: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    let plan =
+        PLAN.get_or_init(|| std::fs::read_to_string(env!("AFM_PLAN_FILE")).unwrap_or_default());
     let thread = std::thread::current();
     let Some(test) = thread.name().and_then(|name| name.rsplit("::").next()) else {
         return false;
@@ -840,7 +875,9 @@ fn mutant_fires(caller: &std::panic::Location<'_>) -> bool {
 /// **The runs a ladder has read, held in rung order** until its outcome
 /// is known, and what its kept rungs kept ([`Evidence`]): the one
 /// recording discipline of [`climb_evidence`], [`climb_agreeing`] and
-/// [`climb_differing`].
+/// [`climb_differing`]. It is no [`crate::k_stats::OpenRuns`], which has one
+/// answer for all its runs: here each rung's run is settled by itself, a decided
+/// one held only to keep its place.
 struct Held<E> {
     kept: Evidence<E>,
     /// Each run read since the first kept one.
@@ -872,15 +909,18 @@ enum Left {
 
 impl Run {
     /// Whether an agreeing ladder may answer past this rung
-    /// ([`climb_agreeing`]).
+    /// ([`climb_agreeing`]). At a point it may, whatever the rung was kept on:
+    /// no other member could decide it otherwise.
     fn passed(&self, at_a_point: bool) -> bool {
-        let left = &self.log.recorded().escalations;
+        let log = self.log.recorded();
         match self.left {
             Left::Decided => true,
-            Left::InBand | Left::Limit if at_a_point => {
-                (left.iter()).all(|left| left.source.margin.kind() != MarginKind::Invalid)
+            Left::InBand | Left::Limit if at_a_point => true,
+            Left::InBand => {
+                let open = log.left_open();
+                (open.escalated.is_some() && !open.on_no_margin())
+                    && (log.escalations.iter()).all(|left| left.source.terminal_sliver)
             }
-            Left::InBand => !left.is_empty() && left.iter().all(|left| left.source.terminal_sliver),
             Left::Limit => false,
         }
     }
@@ -954,14 +994,17 @@ impl<E> Held<E> {
     /// or `None` where it answers past every kept rung.
     fn agreed<T: Decide>(self, answered: bool) -> Option<Evidence<E>> {
         let at_a_point = matches!(T::WITNESS, crate::real::Witness::Inexact);
+        // Misses a rung that only straddles over a box, the one that a point
+        // `T` would wrongly answer past: `climb_agreeing` says why.
         debug_assert!(
             !at_a_point
                 || (self
                     .runs
                     .iter()
                     .flat_map(|run| &run.log.recorded().escalations))
-                .all(|left| !left.source.margin.over_a_box()),
-            "a point ladder's rung left a reading over a box (climb_agreeing says what T owes)"
+                .all(|left| !(left.source.terminal_sliver && left.source.margin.over_a_box())),
+            "a point ladder's rung left a reading in band throughout a box (climb_agreeing says \
+             what T owes)"
         );
         let open = !self.runs.iter().all(|run| run.passed(at_a_point));
         if answered && !open {
@@ -980,7 +1023,7 @@ impl<E> Held<E> {
                 run.log.a_split_may_decide();
             }
             // A rung left open with nothing to say so is named, at a point
-            // too, so that a box and its witness that both leave it so agree.
+            // too: a drive splits a leaf that holds the name.
             if run.log.recorded().escalations.is_empty() {
                 read_candidate(AGREEING_RUNGS, [run.at, 0], || {
                     splice(run.log);
@@ -1028,24 +1071,37 @@ pub struct Disagree<A> {
 /// which is that member's [`Disagree`], and a leaf that answered would certify
 /// past it. Over an enclosing scalar `T` the rung's own record shows it, where
 /// the rung was kept in band and all it left undecided are terminal slivers
-/// ([`Indeterminate::terminal_sliver`]). At a point there are no other
-/// members, and only a poisoned margin is not answered past.
+/// ([`Indeterminate::terminal_sliver`]), with nothing left open on no margin
+/// beside them ([`LeftOpen::on_no_margin`](crate::k_stats::LeftOpen::on_no_margin)).
 ///
-/// `T` is the scalar that the rungs read at. A debug assertion refuses a point
-/// `T` whose rung left a reading over a box; the other way round is not
-/// checked. A reader that decides over boxes of its own in a point run would
-/// meet it: `geom_brep`'s spline-face search and `within_band`'s floor do, and
-/// no agreeing ladder reads them today.
+/// **At a point there are no other members, and any decided rung answers past
+/// every kept one**, whatever it was kept on. A reading that is no number is no
+/// exception: a rung's run holds each reading that its own search met and went
+/// past, and one of those says nothing of the rungs that decided.
+///
+/// `T` is the scalar that the rungs read at, and **a point `T` over boxes
+/// answers past what it must not**. A debug assertion refuses a point `T` whose
+/// rung left a reading in band throughout a box, and **that misses the case
+/// that would do harm**: such a rung is passed by a box's own rule too, and the
+/// one that must not be, whose readings only straddle the band, is not caught.
+/// A point run leaves those as well: two bounds of one number that disagree
+/// ([`crate::k_stats::straddle`]) give an enclosure and no box, as a ring's
+/// paths across a round wall do, and that door knows no scalar to tell the two
+/// apart by. *Not yet*: it is told one
+/// (`work/attempts/a-point-ladder-over-boxes-is-not-caught-where-a-rung-only-straddles.md`).
+/// A reader that decides over boxes of its own in a point run would meet the
+/// assertion, though to answer past it is right there: `geom_brep`'s
+/// spline-face search and `within_band`'s floor do, and no agreeing ladder is
+/// known to read them.
 ///
 /// **Otherwise the ladder is undecided, and a split may decide it**: every run
 /// is live, and none of its readings is final, since the driver refuses a
 /// leaf outright at a reading that no smaller box decides
 /// (`editor_core::drive`). A rung open on no margin is named on the record as
 /// a search's candidate left unread ([`CandidateRead::Unread`]), and the
-/// driver splits where the witness has not the same name. *Not yet* where it
-/// has: a caller that goes on to another ladder then answers over a member
-/// that decides this one otherwise
-/// (`work/attempts/two-ladders-in-a-row-certify-past-a-rung-that-the-box-and-its-witness-both-leave-open.md`).
+/// driver splits a leaf that holds the name, whatever its witness holds. So a
+/// caller that goes on to another ladder certifies over no member that decides
+/// this one otherwise.
 ///
 /// # Errors
 ///
@@ -1297,7 +1353,7 @@ pub fn data_beneath_sum<N: Names>(
     match upper {
         Ok(upper) => N::erase(crate::k_stats::straddle(
             straddle,
-            Decided {
+            SettledSign {
                 sign: Sign::Zero,
                 margin: data,
             },
@@ -1837,7 +1893,7 @@ mod tests {
         let cause = |margin| Indeterminate {
             margin,
             band: band(),
-            predicate: Some(LadderAsked::T.erased()),
+            predicate: LadderAsked::T.erased(),
             terminal_sliver: false,
         };
         let standings = [
@@ -2000,7 +2056,7 @@ mod tests {
         assert!(matches!(at_a_point, Climb::Answered { answer: 1, .. }) && said.is_empty());
         assert_eq!(limit::<Interval>(), Climb::Undecided("limit"));
         let none = read(f64::NAN);
-        assert!(matches!(none, (Ok(Climb::Undecided(_)), 1)), "{none:?}");
+        assert!(answered(&none) && none.1 == 0, "no number: {none:?}");
     }
 
     /// **An agreeing ladder reads every rung**: answers that agree give
@@ -2951,13 +3007,20 @@ mod tests {
     fn an_undecided_reading_reaches_the_edge_its_end_stands_at() {
         use crate::{Decide, EdgeReach, Interval};
         let band = band();
-        let undecided = |x: Interval| x.sign_within(band).expect_err("undecided");
+        let undecided = |x: Interval| {
+            x.sign_within(band)
+                .expect_err("undecided")
+                .named(crate::test_support::StandIn::Reading.erased())
+        };
         let (e, mid) = (band.escalate(), 0.5 * (band.zero() + band.escalate()));
         let reach = |below, above| EdgeReach { below, above };
         let cases = [
             (
                 "a point in the sliver band",
-                5e-9_f64.sign_within(band).expect_err("in the sliver band"),
+                5e-9_f64
+                    .sign_within(band)
+                    .expect_err("in the sliver band")
+                    .named(crate::test_support::StandIn::Reading.erased()),
                 reach(false, false),
                 true,
             ),
@@ -2993,7 +3056,10 @@ mod tests {
             ),
             (
                 "a poisoned reading",
-                f64::NAN.sign_within(band).expect_err("poison"),
+                f64::NAN
+                    .sign_within(band)
+                    .expect_err("poison")
+                    .named(crate::test_support::StandIn::Reading.erased()),
                 reach(true, true),
                 false,
             ),
@@ -3178,6 +3244,40 @@ mod agreeing_rows {
         assert!(over.0 != Ok(Some(Sign::Negative)) || !over.1, "{over:?}");
     }
 
+    /// **A sliver beside something open on no margin**: a candidate left unread
+    /// or a question that ended on none may be decided at a member, against the
+    /// rung that answered. With neither, the rung is in band at every member
+    /// and is passed.
+    #[test]
+    fn a_rung_in_band_beside_something_open_on_no_margin_is_not_passed() {
+        const SEARCH: crate::k_stats::SearchSite =
+            crate::k_stats::SearchSite::new("a_rungs_search", "the test's search in a rung");
+        let over = |beside: fn()| {
+            said(|| {
+                climb_agreeing::<Interval, _, _, _>(
+                    [Asked::A, Asked::B],
+                    |name| match name {
+                        Asked::A => Rung::Answers(Sign::Negative),
+                        Asked::B => {
+                            let at = Interval::from_bounds(4e-9, 6e-9);
+                            let _ = crate::k_stats::decide(name, Margin::of(at), band());
+                            beside();
+                            Rung::InBand("in band")
+                        }
+                    },
+                    |a, b| a == b,
+                )
+                .map_err(|_| ())
+            })
+            .0
+        };
+        assert_eq!(over(|| {}), Ok(Some(Sign::Negative)));
+        assert_eq!(over(crate::k_stats::unanswered), Ok(None));
+        let unread =
+            || crate::k_stats::read_candidate(SEARCH, [0, 1], || (CandidateRead::Unread, ()));
+        assert_eq!(over(unread), Ok(None));
+    }
+
     /// **No rung answers and one is kept on no margin**: the caller may go on
     /// to another reading (`stands::ladder_agreeing` does), so the record owes
     /// the same word as where another rung answered.
@@ -3236,6 +3336,92 @@ mod agreeing_rows {
             first,
             Some(false),
             "a split decides it: not a terminal sliver"
+        );
+    }
+
+    /// **A rung left open by two bounds of one number is passed at a point**:
+    /// they stand on two sides of the band and bracket no box, so the debug
+    /// assertion that catches a point `T` over enclosures lets them be. Red, as
+    /// a panic, where the assertion takes any enclosure for a box.
+    #[test]
+    fn a_rung_open_between_two_bounds_of_a_number_is_passed_at_a_point() {
+        fn over<T: Decide>() -> Result<Climb<Sign, &'static str>, ()> {
+            climb_agreeing::<T, _, _, _>(
+                [Asked::A, Asked::B],
+                |name| match name {
+                    Asked::A => {
+                        let bound = |m: f64| Margin::of(T::from_f64(m)).sign_within(band());
+                        let (lower, upper) = (bound(1e-11), bound(4e-7));
+                        let (Ok(lower), Ok(upper)) = (lower, upper) else {
+                            panic!("each bound is decided")
+                        };
+                        crate::k_stats::straddle(name, lower, upper, band());
+                        Rung::InBand("between the two")
+                    }
+                    Asked::B => Rung::Answers(Sign::Positive),
+                },
+                |a, b| a == b,
+            )
+            .map_err(|_| ())
+        }
+        let (point, clear) = said(over::<f64>);
+        assert_eq!((point, clear), (Ok(Some(Sign::Positive)), true));
+        let (boxed, clear) = said(over::<Interval>);
+        assert_eq!((boxed, clear), (Ok(None), false), "over a box it is open");
+    }
+
+    /// **At a point a decided rung answers past a kept one whose search met a
+    /// reading that is no number**, and went past it to what it was kept on; and
+    /// past one kept on such a reading. Over a box both stay open. Red where a
+    /// poisoned margin among a kept rung's readings keeps the others from
+    /// answering, as it kept two crossing rods from building.
+    #[test]
+    fn a_poisoned_reading_in_a_kept_rung_keeps_no_other_from_answering_at_a_point() {
+        fn over<T: Decide>(kept_on: f64) -> Result<Climb<Sign, &'static str>, ()> {
+            climb_agreeing::<T, _, _, _>(
+                [Asked::A, Asked::B],
+                |name| match name {
+                    Asked::A => {
+                        for met in [f64::NAN, kept_on] {
+                            let read =
+                                crate::k_stats::decide(name, Margin::of(T::from_f64(met)), band());
+                            assert!(read.is_err(), "{met}");
+                        }
+                        Rung::InBand("kept")
+                    }
+                    Asked::B => Rung::Answers(Sign::Positive),
+                },
+                |a, b| a == b,
+            )
+            .map_err(|_| ())
+        }
+        let in_band = f64::midpoint(band().zero(), band().escalate());
+        for kept_on in [in_band, f64::NAN] {
+            let (point, clear) = said(|| over::<f64>(kept_on));
+            assert_eq!(
+                (point, clear),
+                (Ok(Some(Sign::Positive)), true),
+                "{kept_on}"
+            );
+            let (boxed, clear) = said(|| over::<Interval>(kept_on));
+            assert_eq!((boxed, clear), (Ok(None), false), "{kept_on}, over a box");
+        }
+    }
+
+    /// **A ladder told that it reads at a point, over enclosures, is caught**
+    /// where a rung is in band throughout its box.
+    #[test]
+    #[cfg(debug_assertions)]
+    #[should_panic(expected = "in band throughout a box")]
+    fn a_point_ladder_over_enclosures_is_caught() {
+        let at = [
+            Interval::from_bounds(4e-9, 6e-9),
+            Interval::from_bounds(3e-8, 4e-8),
+        ];
+        let _ = climb_agreeing::<f64, _, _, _>(
+            at,
+            |at| Rung::asked(Asked::A, Margin::of(at), band(), |d| Some(d.sign)),
+            |a, b| a == b,
         );
     }
 

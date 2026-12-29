@@ -21,6 +21,8 @@ use topo::{
     validate_pseudomanifold,
 };
 
+use crate::census_asks_support::with_all_asked_for;
+
 type Outline = Vec<(f64, f64, f64)>;
 
 fn tol() -> Tol {
@@ -212,19 +214,8 @@ fn verdicts(s: &Stood) -> Vec<(&'static str, Verdict)> {
     let read = |held: &[(Cell, Cell)]| {
         validate_pseudomanifold(&s.body, &records(&s.body, held), tol()).map(|_| ())
     };
-    let mut asked: Vec<(Cell, Cell)> = vec![];
-    let answered = loop {
-        let verdict = read(&asked);
-        let more: Vec<_> = (verdict.as_ref().err().into_iter().flatten())
-            .filter_map(topo::census_contact_row)
-            .map(|row| (row.cells[0], row.cells[1]))
-            .filter(|c| !asked.contains(c))
-            .collect();
-        if more.is_empty() {
-            break verdict;
-        }
-        asked.extend(more);
-    };
+    let (left, _) = with_all_asked_for(&s.body, &[]);
+    let answered = if left.is_empty() { Ok(()) } else { Err(left) };
     vec![
         ("nothing", read(&[])),
         ("the seat", read(&s.seat)),

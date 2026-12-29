@@ -420,6 +420,33 @@ pub enum MatchError {
         /// The loop, in canonical order.
         loop_index: usize,
     },
+    /// Along an edge that a wall shares with another, or with a cap, the
+    /// corner between them turns from convex to concave where they do not
+    /// lie flat: past that place they pass through each other, or,
+    /// `pinched`, one of them has no width there. (Where they lie flat
+    /// the edge ends there, and the loft builds.) Between two walls the
+    /// match is what joined sides that run apart, and through a cap the
+    /// cause is how the section is tilted.
+    WallsFold {
+        /// The two sections, one after the other, that the walls run
+        /// between.
+        sections: [usize; 2],
+        /// The loop, in canonical order.
+        loop_index: usize,
+        /// Which edge.
+        at: WallsMeet,
+        /// Whether a wall is without width there, rather than folded.
+        pinched: bool,
+        /// The side of the first section and the side of the second that
+        /// one wall beside the edge joins and that run opposite ways there;
+        /// `None` where none do.
+        opposed: Option<[usize; 2]>,
+        /// The vertex of the second section for vertex 0 of the first to
+        /// be joined to, the rest in order and the later sections moved
+        /// round with the second: a match that was tried, and builds.
+        /// `None` where none did.
+        join: Option<usize>,
+    },
     /// [`LoftMatch::Wrap`] over a section whose plane is not parallel to
     /// the first one's, or faces the other way.
     NotParallel {
@@ -491,6 +518,43 @@ pub enum MatchError {
         slab: usize,
         /// The reading.
         source: Indeterminate,
+    },
+}
+
+/// **An edge of a loft that a wall meets another face along**
+/// ([`MatchError::WallsFold`]).
+///
+/// **Not carried to the façade's curated list, by decision**, which
+/// `scripts/payload-rung-sweep.py` cites: a Python caller reads which edge
+/// off the sentence. One that has to branch on it makes this false.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum WallsMeet {
+    /// The seam at a strut, between the wall before it and the wall after.
+    Strut {
+        /// The strut.
+        strut: usize,
+    },
+    /// A seam inside a wall, where its arcs are joined.
+    Joint {
+        /// The wall: from strut `wall` to the next.
+        wall: usize,
+        /// The joint along it.
+        joint: usize,
+    },
+    /// The side of an interior section where the wall below meets the
+    /// wall above.
+    Section {
+        /// The section.
+        section: usize,
+        /// The wall.
+        wall: usize,
+    },
+    /// A wall's rim on the cap over an end section.
+    Cap {
+        /// The section.
+        section: usize,
+        /// The wall.
+        wall: usize,
     },
 }
 
@@ -807,6 +871,69 @@ impl MatchError {
                     ", so walls between struts would cross. Recourse: end the struts in one \
                      order round every section",
                 )
+            }
+            Self::WallsFold {
+                sections: [near, far],
+                loop_index,
+                at,
+                pinched,
+                opposed,
+                join,
+            } => {
+                out.write_str("between ")?;
+                name(out, MatchSite::Section { section: near })?;
+                out.write_str(" and ")?;
+                name(out, MatchSite::Section { section: far })?;
+                match at {
+                    _ if pinched => out.write_str(" a wall of the loft pinches to nothing")?,
+                    WallsMeet::Cap { section, .. } => {
+                        out.write_str(" a wall of the loft folds through the cap on ")?;
+                        name(out, MatchSite::Section { section })?;
+                    }
+                    WallsMeet::Strut { .. }
+                    | WallsMeet::Joint { .. }
+                    | WallsMeet::Section { .. } => {
+                        out.write_str(" two walls of the loft fold through each other")?;
+                    }
+                }
+                let side = |section, side| MatchSite::Side {
+                    section,
+                    loop_index,
+                    side,
+                };
+                if let Some([a, b]) = opposed {
+                    out.write_str(": ")?;
+                    name(out, side(near, a))?;
+                    out.write_str(" runs opposite to ")?;
+                    name(out, side(far, b))?;
+                    out.write_str(", which it is joined to")?;
+                }
+                let vertex = |section, vertex| MatchSite::Vertex {
+                    section,
+                    loop_index,
+                    vertex,
+                };
+                match (join, opposed) {
+                    _ if matches!(at, WallsMeet::Cap { .. }) => out.write_str(
+                        ". Recourse: tilt the two sections less against each other, or move them \
+                         further apart",
+                    ),
+                    (Some(to), _) => {
+                        out.write_str(". Recourse: match them with `struts`, one from ")?;
+                        name(out, vertex(near, 0))?;
+                        out.write_str(" to ")?;
+                        name(out, vertex(far, to))?;
+                        out.write_str(", and the others from there on, going round both outlines the same way")
+                    }
+                    (None, Some(_)) => out.write_str(
+                        ". Recourse: match them with `struts` that join each side to one that \
+                         runs the same way",
+                    ),
+                    (None, None) => out.write_str(
+                        ". Recourse: turn the two sections less against each other, or move them \
+                         further apart",
+                    ),
+                }
             }
             Self::NotParallel { section, in_order } => {
                 out.write_str(WRAP_PLANES)?;
@@ -1367,30 +1494,31 @@ impl Orders {
             && (step == 0 || now == start || sharing[now % points].iter().all(|&k| taken[k]))
     }
 
-    /// The ways to go on to strut `next` with every section at `at`, each
-    /// the sections' new places: one but where a section is a single
-    /// point, which it may stay at or go once round to.
-    fn steps(&self, at: &[usize], next: usize, taken: &[bool]) -> Vec<Vec<usize>> {
-        let mut ways = vec![Vec::with_capacity(at.len())];
-        for (s, &now) in at.iter().enumerate() {
-            ways = [0, 1]
-                .into_iter()
-                .filter(|&step| self.may(s, now, step, next, taken))
-                .flat_map(|step| {
-                    ways.iter().map(move |way| {
-                        let mut way = way.clone();
-                        way.push(now + step);
-                        way
-                    })
-                })
-                .collect();
-        }
-        ways
+    /// The sections' new places going on to strut `next` with every
+    /// section at `at`, `None` where a section may not. A section of two
+    /// points or more has one way to go on. A single point stays where it
+    /// is, and goes round when the order closes.
+    fn step_to(&self, at: &[usize], next: usize, taken: &[bool]) -> Option<Vec<usize>> {
+        at.iter()
+            .enumerate()
+            .map(|(s, &now)| {
+                let step = [0, 1]
+                    .into_iter()
+                    .find(|&step| self.may(s, now, step, next, taken))?;
+                Some(now + step)
+            })
+            .collect()
     }
 
     /// Every order, up to two.
+    ///
+    /// A section of a single point orders nothing: its walk goes round
+    /// between any two consecutive struts, whichever they are. So beside
+    /// two struts or more, one order of the other sections is already
+    /// several.
     fn search(&self) -> Found {
         let n = self.listed.len();
+        let goes_round_anywhere = n > 1 && self.sharing.iter().any(|points| points.len() == 1);
         let start: Vec<usize> = self.place.iter().map(|p| p[0]).collect();
         let end: Vec<usize> = start
             .iter()
@@ -1413,7 +1541,7 @@ impl Orders {
                 .iter()
                 .chain(points[next].iter().filter(|_| next != here))
                 .filter(|&&k| !taken[k])
-                .flat_map(|&k| self.steps(at, k, taken).into_iter().map(move |to| (k, to)))
+                .filter_map(|&k| Some((k, self.step_to(at, k, taken)?)))
                 .collect::<Vec<_>>()
         };
         let mut left = vec![onward(&path, &taken)];
@@ -1434,7 +1562,7 @@ impl Orders {
                             step <= 1 && self.may(s, now, step, 0, &taken)
                         });
                 if closes {
-                    if found.is_some() {
+                    if goes_round_anywhere || found.is_some() {
                         return Found::Several;
                     }
                     found = Some(
@@ -1675,6 +1803,30 @@ mod tests {
                 "{sections:?}"
             );
         }
+        // A one-point section orders nothing, so a stack of them costs one
+        // reading a section, whether the other sections' order fits or not.
+        let stacked = |others: &[&[&[usize]]], struts: &[usize]| {
+            let one_point: &[&[usize]] = &[struts];
+            refused(&[others, &[one_point; 64]].concat())
+        };
+        assert_eq!(
+            stacked(&[&[&[0], &[1]]], &[0, 1]),
+            MatchError::WallsUndecided {
+                loop_index: 3,
+                one_point: Some(1),
+            }
+        );
+        assert_eq!(
+            stacked(
+                &[&[&[0], &[1], &[2], &[3]], &[&[0], &[2], &[1], &[3]]],
+                &[0, 1, 2, 3]
+            ),
+            MatchError::StrutsCross {
+                struts: [0, 1],
+                section: 1,
+                loop_index: 3
+            }
+        );
     }
 
     /// **A section's walk says which walls have a point for a rim there**,

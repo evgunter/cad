@@ -248,9 +248,9 @@ fn a_cup_whose_loop_winds_its_wall_reads_no_side_and_refuses() {
         matches!(
             findings[..],
             [
-                ValidationError::SplineSideUnread {
+                ValidationError::CurvedSideUnread {
                     face,
-                    why: topo::SplineSideWhy::Chain(topo::pcurves::SplineTrimGap::NoClosedLift),
+                    why: topo::CurvedSideWhy::Chain(topo::pcurves::SplineTrimGap::NoClosedLift),
                 },
                 ValidationError::ChartSingularityUndecided { face: at, .. },
             ] if face == wall && at == wall
@@ -337,9 +337,9 @@ fn a_cup_with_a_vertex_at_its_point_is_refused_for_its_side_alone() {
     let found = topo::geometric(&body, tol()).map(|_| ()).err();
     assert_eq!(
         found.unwrap_or_default(),
-        [ValidationError::SplineSideUnread {
+        [ValidationError::CurvedSideUnread {
             face: wall,
-            why: topo::SplineSideWhy::Chain(topo::pcurves::SplineTrimGap::NoClosedLift),
+            why: topo::CurvedSideWhy::Chain(topo::pcurves::SplineTrimGap::NoClosedLift),
         }]
     );
 }

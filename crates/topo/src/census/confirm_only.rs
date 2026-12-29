@@ -3,8 +3,8 @@
 
 use geom_core::Band;
 
+use crate::ContactRecords;
 use crate::body::Body;
-use crate::boolean::ContactRecords;
 use crate::validate::{CensusUnsupportedCause, StaleDeclaration, ValidationError};
 
 /// **What the census answered on the records a gate was handed**
@@ -243,9 +243,8 @@ fn reading(finding: &ValidationError) -> Reading {
                 | Region::PendingFace { .. }
                 // The region door's limits on a shape or a size: none is
                 // classed as a missing lane, so each refuses. A true
-                // record reaches two of them, `LoopWinds` (a pad on a
-                // wall with no seam) and `SeamBranch` (a pad on a
-                // notched donut), in `sweep`'s
+                // record reaches `LoopWinds` (a pad on a wall with no
+                // seam), in `sweep`'s
                 // `a_loop_round_its_wall_bounds_no_chart_region`.
                 | Region::ChartDivergence { .. }
                 | Region::NonPlanarTrim { .. }
@@ -307,6 +306,7 @@ fn reading(finding: &ValidationError) -> Reading {
         | ValidationError::UncertifiableSurface { .. }
         | ValidationError::PoisonedSurfaceDescription { .. }
         | ValidationError::ApproxCertification { .. }
+        | ValidationError::ScrewCertification { .. }
         | ValidationError::ApproxLaneUnsupported { .. }
         | ValidationError::SheetApexReached { .. }
         | ValidationError::PoisonedSurfaceDatum { .. }
@@ -335,7 +335,7 @@ fn reading(finding: &ValidationError) -> Reading {
         | ValidationError::LoopTurnUncertified { .. }
         | ValidationError::LoopEnclosesNothing { .. }
         | ValidationError::CurvedSenseInverted { .. }
-        | ValidationError::SplineSideUnread { .. }
+        | ValidationError::CurvedSideUnread { .. }
         | ValidationError::SeamRegionOvercovered { .. }
         | ValidationError::SeamRegionCoverUnresolved { .. }
         | ValidationError::TorusFaceOutsideItsLoops { .. }
@@ -357,6 +357,7 @@ fn reading(finding: &ValidationError) -> Reading {
         | ValidationError::RingNestingUndecided { .. }
         | ValidationError::CycleOffFaceSide { .. }
         | ValidationError::CycleSideUndecided { .. }
+        | ValidationError::FaceRegionUnbuilt { .. }
         | ValidationError::RingWoundWithFace { .. }
         | ValidationError::LoopsNotShownApart { .. }
         | ValidationError::LoopPlaceUnread { .. }
@@ -371,6 +372,7 @@ fn reading(finding: &ValidationError) -> Reading {
         | ValidationError::LoopCrossesItself { .. }
         | ValidationError::LoopSelfMeetingUndecided { .. }
         | ValidationError::TiedVertexUnread { .. }
+        | ValidationError::EdgeIntoCornerUnparted { .. }
         | ValidationError::ShellWinding { .. }
         | ValidationError::SolidOuterShells { .. }
         | ValidationError::ShellRoleUndecided { .. }

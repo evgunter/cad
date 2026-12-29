@@ -22,7 +22,7 @@ use crate::common::tol;
 use geom_core::sym::deferred::{rests_or_why, with_deferred_session};
 use geom_core::sym::resting::Rests;
 use geom_core::{ParamSymbol, Point2, Real, Sym, SymBudget, SymRetry, SymRules};
-use profile::{ArcSweep, Center, ClosedLoop, ConstructedSegment, End, Open, PathError, Start};
+use profile::{ArcSweep, Center, ClosedLoop, ConstructedSegment, End, PathError, Start, start};
 
 type S = Sym<f64>;
 
@@ -77,7 +77,7 @@ fn rests_on_its_offset(drawn: impl Fn(S) -> Result<ClosedLoop<S>, PathError<S>>,
 fn a_fillet_on_touching_offsets_rests_on_the_touch() {
     rests_on_its_offset(
         |off| {
-            Open.at(pt(lit(0.5) + off, lit(-0.5)))
+            start(pt(lit(0.5) + off, lit(-0.5)))
                 .toward(lit(0.0), lit(1.0), tol())?
                 .fillet_arc(
                     lit(0.25),
@@ -101,7 +101,7 @@ fn a_fillet_on_touching_offsets_rests_on_the_touch() {
 fn a_fillet_that_springs_off_its_legs_end_rests_on_the_fit() {
     rests_on_its_offset(
         |off| {
-            Open.at(pt(lit(0.5), lit(-0.5)))
+            start(pt(lit(0.5), lit(-0.5)))
                 .toward(lit(0.0), lit(1.0), tol())?
                 .line(lit(0.5) + lit(0.375).sqrt() + off, tol())?
                 .tangent()
@@ -126,7 +126,7 @@ fn a_fillet_that_springs_off_its_legs_end_rests_on_the_fit() {
 fn a_tangent_arc_drawn_as_a_line_rests_on_its_target_being_ahead() {
     rests_on_its_offset(
         |off| {
-            Open.at(pt(lit(0.0), lit(0.0)))
+            start(pt(lit(0.0), lit(0.0)))
                 .toward(lit(1.0), lit(0.0), tol())?
                 .arc_to(
                     End {
@@ -147,7 +147,7 @@ fn a_tangent_arc_drawn_as_a_line_rests_on_its_target_being_ahead() {
 fn a_fused_tangent_arc_drawn_as_a_line_rests_on_its_target_being_ahead() {
     rests_on_its_offset(
         |off| {
-            Open.at(pt(lit(0.0), lit(0.0)))
+            start(pt(lit(0.0), lit(0.0)))
                 .toward(lit(1.0), lit(0.0), tol())?
                 .arc_fillet(
                     End {

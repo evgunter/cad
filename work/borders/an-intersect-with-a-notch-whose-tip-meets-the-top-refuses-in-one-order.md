@@ -2,10 +2,11 @@
 id: an-intersect-with-a-notch-whose-tip-meets-the-top-refuses-in-one-order
 kind: issue
 title: An intersect of a block and a block with a V notch from below, whose tip meets the first one's top, refuses its names in one of its two orders
-status: open
+status: dispatched
 opened: 2026-12-25
 priority: P1
 cost: M
+branch: borders/tori-are-regions-again
 ---
 
 
@@ -28,3 +29,19 @@ past the pocket on both sides, in both orders: `p` 3 high, the pocket
 `[1,7] × [1,5] × [1,4]`, the groove `(3,1) (2,-1) (4,-1)` over `[-1,7]`.
 
 Not traced.
+
+## Read 2026-12-26 (nothing run)
+
+Where the words come from: `sense_of` in
+`crates/editor-core/src/names/emit_topo.rs`. It looks among the vertex's
+`senses_at` for a row with the cited operand side and the cited edge name, and
+refuses when there is none. `senses_at` fills those rows only from
+`naming.edge_classes`, kept where `(row.operand, row.vertex)` is one of the
+operand keys of the result vertex.
+
+So one of two things is missing in the failing order: a class row for that edge
+at a vertex key of the point, or the key itself, where the row hangs on another
+copy of the point. Or the row is there under another edge's name. A failure on the
+boolean's side for a key with no partner has its own words (`PartnerUnread`), so
+it is not that. Next step: print, in both orders, the keys of the refusing vertex
+and every `edge_classes` row at the notch's tip.

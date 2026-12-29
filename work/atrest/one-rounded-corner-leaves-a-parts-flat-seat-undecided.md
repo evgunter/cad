@@ -2,8 +2,9 @@
 id: one-rounded-corner-leaves-a-parts-flat-seat-undecided
 kind: issue
 title: A flat face with an arc in its outline, by a rounded corner or a round hole, gives no contact row for a box resting on it, and fourteen findings or more
-status: open
+status: closed
 opened: 2026-12-25
+closed: 2026-12-26
 priority: P1
 cost: H
 refs: [the-census-cannot-record-a-curved-seat-between-two-solids]
@@ -56,3 +57,15 @@ no certificate (`an-in-band-lens-reads-as-shared-interior`).
 It is wider than `the-census-cannot-record-a-curved-seat-between-two-solids`,
 whose contact is itself curved. That row's bolt (its 2026-12-25 note) is the
 two together.
+
+## Closed 2026-12-26: main records the seat
+
+On main at `a3c1da3fa4f` this row's scene is silent, with the seat and the
+flush walls on record, for a corner rounded by 0.05 and by 0.25 and for a round
+hole away from the box. A block over the rounded corner, one wholly over a hole
+and a round post on the plate are recorded too. By their descriptions it is PR
+11106 (a rest is recorded where its area is not read) and PR 11219 (a wall that
+stands on the plane is cleared by its heights) that did it; it was not bisected.
+
+What is left is filed: `a-seat-that-meets-a-rounded-corner-or-crosses-a-hole-is-undecided`
+and `a-part-beside-a-plate-with-an-arc-in-its-outline-is-undecided`.

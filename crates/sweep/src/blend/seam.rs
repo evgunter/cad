@@ -139,14 +139,6 @@ impl<T: Real> SeamRim<T> {
             _ => None,
         }
     }
-
-    /// The rim's own unit tangent at `p`, a point of it, of either sense.
-    pub(super) fn tangent(&self, p: Point3<T>, down: Vec3<T>) -> Vec3<T> {
-        match *self {
-            Self::Line { dir, .. } => dir,
-            Self::Circle { center, .. } => down.cross(p - center).normalize(),
-        }
-    }
 }
 
 /// **The crossing of two rims' offsets, over one line of the face**: the
@@ -338,6 +330,12 @@ impl<T: Real> Seam<T> {
         }
     }
 
+    /// Where the two rims' carriers cross again, off the vertex: `None` for
+    /// two lines.
+    pub(super) fn crosses_again(&self) -> Option<Point3<T>> {
+        self.crossing(self.ends[0].out).map(|c| c.both()[1])
+    }
+
     /// Where the bands' trims on the shared face cross: the seam's start.
     pub(super) fn start(&self) -> Point3<T> {
         self.over(T::zero())
@@ -414,8 +412,8 @@ impl<T: Decide + Bounds> Seam<T> {
                 / det
         };
         let weight = middle(T::one(), T::one());
-        // A carrier's weight is a point at every scalar. A parabola's is one
-        // by its form, and any other conic's its own where that is a point. Over
+        // The seam's weight is held as a number at every scalar. A parabola's
+        // is one by its form, and any other conic's its own where that is a point. Over
         // a box it is picked at the middle, which moves the carrier by the
         // weight's spread, the certificate's to hold.
         let line = self

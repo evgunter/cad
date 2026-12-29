@@ -109,3 +109,20 @@ measured is not re-traced.
 ## Re-measured 2026-12-17 on `bf4bee2c0d` (`embedchart/p2-triage`)
 
 Shape only, not re-measured: no failing case. Its guard rows pass on main: `the_ring_and_the_block_hold_mirrored_across_a_generic_plane`, `a_ring_a_milliradian_short_of_a_full_turn_holds_across_its_gap` and `a_flap_through_the_mirrored_rings_wall_never_holds`. The `1.4e-15` margin needs a print at `sheets` and was not re-traced.
+
+## Read 2026-12-26 (nothing run)
+
+Is the shape still in the code? Yes: `sheets` (`crates/topo/src/injective.rs`)
+still builds every copy from the extent enclosure's outer ends (`wrap_by`),
+filters by `overlaps(.., chart_slack)`, and returns `Local` on two. Nothing
+there asks whether the extent's width is decided under a turn.
+
+One sentence above does not follow from that code: "Every smaller cell holding
+the wall's start meets them too". The two copies a cell meets are the wall from
+its start, `1e-3`, and the tail of the copy a turn back, which ends at about
+`1.8e-14`. A cell meets both only if it spans that gap. Halving the root cell
+about 13 times gives cells narrower than `1e-3`, and one that holds `1e-3` then
+starts past the tail, so by `sheets` it meets one copy. So the double count
+likely costs depth and pairs at this ring, and is not by itself a refusal at
+every depth. The measured refusal stands; which limit ended it (the budget, or
+another reading in the narrow cells beside angle 0) is what a trace would show.

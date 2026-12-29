@@ -26,3 +26,20 @@ form, as `speed::pole_azimuth_speed` states its size. The apex end's twin is
 
 **Done when** a ball cut through its pole reads a window
 (`a_sphere_or_spindle_cover_holds_its_face`), at both sides of the cut.
+
+## Read 2026-12-26 (nothing run)
+
+Three places in the code stand between this and a window, not one:
+
+- `stretches::is_rated` (`crates/topo/src/cover/stretches.rs`) drops a
+  projected image with a `pole()` before `rate_box` is asked, so that arm
+  goes too.
+- `ProjectedImage::rate_box` (`crates/geom-brep/src/pcurve_cache/projected.rs`)
+  refuses on `self.pole.is_some()` before it looks at the span, so a stretch
+  far from the pole refuses as well. Answering only off the pole would not be
+  enough: `Stretch::slack` is `None` without a rate, and the stretch ending on
+  the pole has none however finely it is cut. The rate is needed at the pole.
+- `speed::pole_azimuth_speed` is written over `f64` and returns a magnitude,
+  while `rate_box` is generic and needs a signed range. It gets `A` and `B`
+  from `PoleEnd::half_angle_pair`, and refuses where their cross product's
+  enclosure holds zero (a meridian), so a signed form would refuse there too.
