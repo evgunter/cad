@@ -163,11 +163,13 @@ use profile::{SketchPlane, ValidatedProfile};
 use topo::construction::{FaceSurface, MefSite, MevSite};
 use topo::{Body, EdgeKey, EdgeRun, EulerOpError, FaceKey, ShellKey, SolidKey};
 
+#[cfg(any(test, feature = "test-support"))]
+use crate::skin::validate_loft;
 use crate::skin::{
     PathCarry, ProfileRefusal, Section, SectionCurves, SectionLoop, SkinError, WallGrid,
     body_walls, check_counts, check_degree, check_planes, compatible_strips, grid_rows,
     loft_curves, on_stations, one_row_beside_points, section_sides, station_sides, swept_curves,
-    validate_at_t, validate_guided, validate_loft, validate_sections,
+    validate_at_t, validate_guided, validate_sections,
 };
 use crate::strut::{
     LoftEnds, LoftMatch, LoftSlab, MatchSite, RimPiece, Stops, Struts, WallsMeet, cut_sections,
@@ -1377,7 +1379,7 @@ impl<T: Decide + topo::AtRestPolicy, L: SectionLoop<T>> ProjectiveSplit<T> for L
 
     /// **At a projective scalar** every finite value is a point, so the
     /// structure is selected on the sections' value channel at `f64`
-    /// ([`validate_loft`]), each section of loops is validated at `T`
+    /// ([`validate_sections`]), each section of loops is validated at `T`
     /// along its `f64` record ([`validate_guided`]) or arrives
     /// validated ([`loft_profiles`]), and the loft is built in `T`
     /// ([`Self::in_t`]).
