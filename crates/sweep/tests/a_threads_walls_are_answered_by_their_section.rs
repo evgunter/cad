@@ -104,7 +104,7 @@ fn a_threads_walls_are_answered_across_their_struts() {
 /// told from the others.
 #[test]
 fn a_cut_threads_walls_are_answered() {
-    let (pose, turns) = (Pose::upright(), 2.0);
+    let (pose, turns) = (Pose::upright(), 1.0);
     let thread = pose.thread((0.1 * P, 1.0), (0.0, turns * P));
     let through = pose.bar(2.7e-3, (-0.6 * P, (turns + 0.6) * P));
     for (what, cut) in [

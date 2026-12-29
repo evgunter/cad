@@ -36,25 +36,29 @@ So a flat end against a wall costs about 3 s for each turn. A rod has eight such
 pairs.
 
 **The whole body, once the walls are answered by their section**
-(`topo::screw_faces`), optimised, one probe at a time but beside other builds:
+(`topo::screw_faces`), on main of 2026-12-29 (`52ba99182e`), optimised, beside
+other builds:
 
 | body | turns | splits | seconds | of them in the asks |
 | --- | --- | --- | --- | --- |
 | rod | 1 | 0 | 13 | 12 |
-| rod | 6 | 0 | 125 | 120 |
-| rod | 20 | 0 | 892 | 875 |
-| spring of square wire | 1 | 0 | 35 | 33 |
-| spring of square wire | 6 | 0 | 271 | 261 |
-| spring of square wire | 20 | 0 | 1,344 | 1,313 |
+| rod | 6 | 0 | 117 | 111 |
+| rod | 20 | 0 | 836 | 819 |
+| spring of square wire | 1 | 0 | 29 | 28 |
+| spring of square wire | 6 | 0 | 241 | 232 |
+| spring of square wire | 20 | 0 | 1,330 | 1,300 |
 
 So the asks are all but a few per cent of what a thread costs, and from 6 turns to 20
-the rod's grow by seven times and the spring's by five, where the turns grow by a
-little over three. The 6 turns may have been
-slowed by what ran beside them, so no power is read off this.
+the rod's grow by seven times and the spring's by six, where the turns grow by a
+little over three. The 6 turns may have been slowed by what ran beside them, so
+no power is read off this.
+
+The walls' section does not change them: without it the same main spends 12 s in
+the asks of the rod of one turn and 28 s in the spring's, before the walk.
 
 ## Next
 
 Trace where the time goes. First: whether a long edge is held against a long wall
 by boxes before anything is measured, or every span against every span; and
 whether one edge is asked again for each pair of faces that holds it. Then
-whether main pays any of it today.
+whether anything that main ships asks the question of such a body today.

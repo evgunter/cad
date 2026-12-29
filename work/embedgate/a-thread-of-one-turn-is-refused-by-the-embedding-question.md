@@ -98,7 +98,7 @@ asked as above but optimised:
 | spring of round wire | 1 | embedded | 0 |
 | tap, and the bar less its die | 1 | embedded | 0 |
 | rod turned down | 1 | embedded | 2,898 |
-| rod bored | 1 | embedded | 10,515 |
+| rod bored | 1 | embedded | 10,523 |
 
 What still stands before the landing, each its own row:
 `a-cut-threads-flank-against-the-cutters-cylinder-is-searched-turn-by-turn`,
