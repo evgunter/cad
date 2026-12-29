@@ -3565,10 +3565,7 @@ impl<T: Decide + Bounds> ChordStrip<T> {
         if certified_lo(whole) > 0.0 || carrier.as_circle().is_none() {
             return Some((lo_m, whole));
         }
-        let cut = |k: u32| match k {
-            ARC_PIECES => to,
-            k => from + (to - from) * T::from_f64(f64::from(k) / f64::from(ARC_PIECES)),
-        };
+        let cut = |k| T::station(from, to, k, ARC_PIECES);
         let pieces = (0..ARC_PIECES)
             .map(|k| Some(self.parted_whole(carrier, (cut(k), cut(k + 1)))?.1))
             .collect::<Option<Vec<_>>>()?;
