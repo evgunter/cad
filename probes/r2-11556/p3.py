@@ -82,20 +82,20 @@ class Bod:
         if s.rv: return s.pr.h(math.hypot(u,v))
         return s.pr.h(u) if -s.w<=v<=0 else None
 def oracle(a,b,rng):
-    best=-9;N=150
+    best=-9;N=110
     def f(x,y):
         p,q=a.h(x,y),b.h(x,y)
         return None if p is None or q is None else p-q
     pts=[(-2+4*(i+.37)/N,-2+4*(j+.61)/N) for i in range(N) for j in range(N)]
     for s in (a,b):
         for x,_ in s.pr.pts:
-            for d in (-1e-3,1e-3,-1e-5,1e-5):
-                for k in range(16):
-                    if s.rv: t=k*math.pi/8+.01; q=((x+d)*math.cos(t),(x+d)*math.sin(t))
+            for d in (0,-1e-3,1e-3,-1e-5,1e-5):
+                for k in range(40):
+                    if s.rv: t=k*math.pi/20+.01; q=((x+d)*math.cos(t),(x+d)*math.sin(t))
                     else:
-                        v=-s.w*(k+.5)/16; c,n=math.cos(s.t),math.sin(s.t); q=(c*(x+d)-n*v,n*(x+d)+c*v)
+                        v=-s.w*(k+.5)/40; c,n=math.cos(s.t),math.sin(s.t); q=(c*(x+d)-n*v,n*(x+d)+c*v)
                     pts.append((q[0]+s.c[0],q[1]+s.c[1]))
-    c=[(f(*p),p) for p in pts]; c=sorted((x for x in c if x[0] is not None),reverse=True)[:12]
+    c=[(f(*p),p) for p in pts]; c=sorted((x for x in c if x[0] is not None),reverse=True)[:20]
     for v,p in c:
         st=4/N
         while st>1e-7:
