@@ -18,8 +18,8 @@
 //! escalations on it (ledger row F54). A closed edge whose
 //! vertex is conventional reads as a span with no ends. A meeting at an
 //! end of either edge is not one, and a refusal past the band's own
-//! escalation is pushed typed on both edges. Tier 3′'s pass 5′ sweeps
-//! with the same reading ([`interiors_meeting`]), and pass 5 reads by it
+//! escalation is pushed typed on both edges. Tier 3′'s pass 5′ asks about
+//! every such meeting ([`interior_meetings`]), and pass 5 reads by it
 //! the line pairs that [`super::lines_meeting`] gives it, each edge as the
 //! segment between its vertices ([`segments_meeting`]). A meeting at an end
 //! takes its whole stretch, so the in-band points about a vertex event

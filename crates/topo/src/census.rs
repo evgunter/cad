@@ -56,8 +56,8 @@
 //! - **Refused as UNDECIDABLE** (the conservative loudness backstop,
 //!   [`sweep_cross_solid_backstop`]): cross-solid face pairs with a
 //!   curved side within reach, no gap in depth between them (`depth_gap`)
-//!   and no reading that every touch of theirs is on record (`stands_on`)
-//!   or asked for by the sweeps (`seat_between`) — curved × curved (the conformal cradle, a boss
+//!   and no reading that clears a pair that touches (`stands_on`,
+//!   `seat_between`) — curved × curved (the conformal cradle, a boss
 //!   touching its hole) and curved × planar (the embedded ball cap,
 //!   F5). Cone, torus and NURBS sides are reach-tested like any
 //!   other — every surface kind has a sound cheap reach bound
@@ -1961,23 +1961,16 @@ impl Declared {
         held.vertices = (body.unchecked_face_vertices(face))
             .filter(|&v| self.vf.contains(&(v, f)))
             .collect();
-        for e in body.proven_face(w).edges().into_iter().map(|e| e.edge) {
-            if self.ef.contains(&(e, f)) {
+        held.edges = (body.proven_face(w).edges().into_iter().map(|e| e.edge))
+            .filter(|&e| self.ef.contains(&(e, f)))
+            .collect();
+        for (e, beside) in faces_across(body, w) {
+            if self.area.contains(&(beside, f)) {
+                held.seats.insert(e);
+            } else if self.confirmed.contains(&(beside, f)) {
                 held.edges.insert(e);
-            }
-            if let Ok(sides) = crate::readback::edge_sides(body, e) {
-                let (a, b) = sides.faces();
-                let beside = if a == w { b } else { a };
-                if beside == w {
-                    continue;
-                }
-                if self.area.contains(&(beside, f)) {
-                    held.seats.insert(e);
-                } else if self.confirmed.contains(&(beside, f)) {
-                    held.edges.insert(e);
-                    if let Some((from, to)) = body.edge_vertices(e) {
-                        held.vertices.extend([from, to]);
-                    }
+                if let Some((from, to)) = body.edge_vertices(e) {
+                    held.vertices.extend([from, to]);
                 }
             }
         }
@@ -2245,6 +2238,17 @@ impl Declared {
     fn ee_recorded(&self, a: EdgeKey, b: EdgeKey) -> bool {
         self.ee.contains(&(a, b))
     }
+}
+
+/// The edges that `face` shares with another face, each with that face.
+fn faces_across<T: Real>(body: &Body<T>, face: FaceKey) -> Vec<(EdgeKey, FaceKey)> {
+    (body.proven_face(face).edges().into_iter())
+        .filter_map(|e| {
+            let (a, b) = crate::readback::edge_sides(body, e.edge).ok()?.faces();
+            let other = if a == face { b } else { a };
+            (other != face).then_some((e.edge, other))
+        })
+        .collect()
 }
 
 /// Whether the cell `c` lies in the closure of `cell`: is it, or a
@@ -8886,8 +8890,9 @@ pub(crate) fn line_overlap<T: geom::StoresFoot>(
 }
 
 /// **Where pass 5′ reads `a` and `b` overlapping along one curve**: the
-/// meeting [`curved::interiors_meeting`] places on both interiors where
-/// it reads the two carriers as one curve ([`curved::one_curve_overlap`]),
+/// first meeting on both interiors ([`curved::interiors_meeting`]), which is
+/// where a run that the two share is listed, where it reads the two carriers
+/// as one curve ([`curved::one_curve_overlap`]),
 /// so the pair is owed its edge-edge record here and, certified, its two
 /// wedges are read for overlap ([`pair_curved_edge_edge`],
 /// [`curved_overlap_sides`]). The one reading ∖'s check before it
@@ -8902,7 +8907,8 @@ pub(crate) fn curved_overlap<T: geom::StoresFoot>(
     one_curve(curved_meeting(body, a, b, band))
 }
 
-/// The meeting pass 5′ reads of `a` and `b`, its refusals dropped:
+/// The first of the meetings that pass 5′ asks about of `a` and `b`, its
+/// refusals dropped:
 /// [`curved_overlap`]'s reading, and each candidate's of
 /// [`curved_overlaps`].
 pub(crate) fn curved_meeting<T: geom::StoresFoot>(
@@ -9015,6 +9021,8 @@ fn pair_curved_edge_edge<T: geom_brep::ScalarLanes>(
             answered
         });
     // Where it answered for every one found, whether there are more is open.
+    // Nothing else says so: the walls beside the two may be clear
+    // ([`seat_between`]).
     if answered && let Some(curved::Unlisted::Refused(fault)) = left {
         curved::refuse_unsettled([a, b], fault, errors);
     }
@@ -15931,8 +15939,8 @@ pub(crate) fn answered_in_band(
 ///    face takes part in — arm 1 refuses every cross-solid pair with a
 ///    curved side it cannot prove apart BEFORE this arm runs, and what
 ///    it clears is proved to share no point (a box gap, a turned
-///    direction, a gap in depth), or none but touches on record or asked
-///    for by the sweeps ([`stands_on`], [`seat_between`]). That is the
+///    direction, a gap in depth), or none that this arm does not read
+///    ([`stands_on`], [`seat_between`]). That is the
 ///    PRECONDITION of the clear for curved instances: with every curved
 ///    pair so proved or refused, a clear's boundaries meet only where the
 ///    exact sweeps and the touch analysis read them, so each shell lies
@@ -16457,8 +16465,8 @@ fn backstop_face_proximity<T: Decide + crate::props::AtRestPolicy + Bounds>(
                 // recorded** ([`StandsOnRead::Stands`]) is asked only where a
                 // touch of it is on record, or lent by a pair that is.
                 // **Whether something parts the two** ([`SeparatingRead::Apart`]),
-                // a gap, or a seat's plane but for touches that other passes ask
-                // for, is one question: a pair that one reading parts is apart at
+                // a gap, or a seat's plane, is one question: a pair that one
+                // reading parts is apart at
                 // every member, whatever the ones before it left undecided. One
                 // that none parts stands, and one that a reading refused is
                 // unread. Each leaves its one escalation where a margin was in
@@ -16467,10 +16475,9 @@ fn backstop_face_proximity<T: Decide + crate::props::AtRestPolicy + Bounds>(
                 // was left undecided, and the pair has one of either.
                 let on_record = held(a, b);
                 let meets = met.contains(&(a.face, b.face));
-                // The seats whose plane may lie between the two, where every
-                // touch of theirs is asked for by the passes over their edges
-                // and vertices ([`seat_between`]): a finding of one leaves
-                // nothing more to say of the pair.
+                // The seats whose plane may lie between the two
+                // ([`seat_between`]): a touch of theirs that is a finding then
+                // leaves nothing more to say of the pair.
                 let seats = std::cell::OnceCell::new();
                 let seats =
                     || seats.get_or_init(|| seat_between::seats(body, declared, a.face, b.face));
@@ -17120,8 +17127,8 @@ fn backstop_instance_containment<T: Decide + crate::props::AtRestPolicy + Bounds
                 // an unexamined entity. A curved pair is
                 // arm 1's: it refuses every one it cannot prove disjoint
                 // (box, direction and depth gaps, and the reading in a
-                // plane) or to touch only where a touch is on record or
-                // asked for ([`stands_on`], [`seat_between`]), so no curved
+                // plane) or to touch only where a touch is read
+                // ([`stands_on`], [`seat_between`]), so no curved
                 // meeting goes unseen. (4) Every shell
                 // has a vertex the probe reads: tier 1 refuses a shell with
                 // no face (`ShellWithoutFaces`), every face has an outer
@@ -34568,6 +34575,76 @@ mod decided_meeting_rows {
         assert!(holds(undecided(&bare)), "{bare:?}");
         let findings = census(&body);
         assert_eq!(undecided(&findings), BTreeSet::new(), "{findings:?}");
+    }
+
+    /// **A meeting of two rims that gives up is said, though the seat answers
+    /// for what it placed.** Two round rims cross at one point in the seat. At
+    /// the circles' other crossing the post's rim ends, three zeros short of
+    /// it, so whether they meet there is undecided: the pass says so of both
+    /// edges. Ending clear of it, the pass has nothing to say. The seat is on
+    /// record here and the walls beside it may be clear
+    /// ([`super::seat_between`]), so no other finding of the pair says it. Red
+    /// where the pass keeps a give-up to itself.
+    #[test]
+    fn a_meeting_that_gives_up_beside_an_answered_one_is_said() {
+        let r = 0.3;
+        let eps = Tol::witness().eps();
+        let corner = |degrees: f64| {
+            let (y, x) = degrees.to_radians().sin_cos();
+            (0.5 * x, 0.5 * y)
+        };
+        let said = |out: f64| {
+            let (x, y) = corner(20.0);
+            let (body, walls) = post_on_a_round(r, (x - r + out, y));
+            let geo = super::snapshot(&body);
+            let rim = |w: FaceKey| {
+                (body.proven_face(w).edges().into_iter())
+                    .map(|e| e.edge)
+                    .find(|&e| {
+                        let round = !super::edge_is_line(&body, e);
+                        let (from, to) = crate::query::edge_ends(&body, e);
+                        let on = |v| crate::readback::vertex_point(&body, v).unwrap().z == 0.5;
+                        round && on(from) && on(to)
+                    })
+                    .expect("a rim on the seat")
+            };
+            let rims = (rim(walls.0), rim(walls.1));
+            let sides = |e| crate::readback::edge_sides(&body, e).unwrap().faces();
+            let mut unread =
+                super::PairFindings::of(EntityId::Edge(rims.0), EntityId::Edge(rims.1));
+            let asked = super::MeetingAsked::Whether;
+            let (all, left) =
+                super::curved::interior_meetings(&body, rims, asked, band(), &mut unread)
+                    .expect("a meeting is placed");
+            assert_eq!(all.len(), 1, "one crossing is placed");
+            let gave_up = matches!(left, Some(super::curved::Unlisted::Refused(_)));
+
+            let flat = |(x, y): (FaceKey, FaceKey), w| if x == w { y } else { x };
+            let seat = super::FoundPair {
+                a: flat(sides(rims.0), walls.0),
+                b: flat(sides(rims.1), walls.1),
+                margin: all[0].margin,
+            };
+            let mut declared = super::Declared::index(&geo, &ContactRecords::default());
+            let region = <f64 as crate::props::AtRestPolicy>::region_lane();
+            declared.confirm(&body, &geo, band(), region, [&seat]);
+            assert!(declared.area.contains(&(seat.a, seat.b)), "the premise");
+            let mut errors =
+                super::PairFindings::of(EntityId::Edge(rims.0), EntityId::Edge(rims.1));
+            let read = super::pair_curved_edge_edge(
+                &body,
+                &geo,
+                &declared,
+                band(),
+                (rims.0, sides(rims.0)),
+                (rims.1, sides(rims.1)),
+                &mut errors,
+            );
+            assert!(matches!(read, k_stats::CandidateRead::Stands), "they meet");
+            (gave_up, !errors.is_empty())
+        };
+        assert_eq!(said(3.0 * eps), (true, true), "gave up, and said so");
+        assert_eq!(said(0.01), (false, false), "clear");
     }
 
     /// **No refusal is lost**: the pairs arm 1 leaves undecided at each

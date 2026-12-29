@@ -1,28 +1,37 @@
 ---
 id: two-parts-a-clear-gap-apart-are-undecided-once-turned
 kind: issue
-title: Two parts a clear gap apart are undecided once turned, where a flat side of one and a round wall of the other meet in the view along the gap
+title: Two parts a clear gap apart are undecided where a flat side of one and a round wall of the other meet in the view along the gap
 status: open
 opened: 2026-12-26
 priority: P2
 cost: M
 ---
 
-Found by the survey of `atrest/seats-that-share-a-rim`, run. Main at
-`1e0807cbd` answers the same.
+Found by the survey of `atrest/seats-that-share-a-rim`, on a scene that was not
+written down whole. The scene below is from its reviews, run on main and on that
+branch: both answer the same.
 
-**The scene.** A plate with upright walls, its top at `0`, and a round post of
-radius `0.5` whose foot is `0.1` above it, the post's axis on the plate's side
-`x = 3.5`. As drawn it is quiet: the boxes of the two stand apart along `z` (by reading, not run).
-Turned by a skew angle there are three findings: each half of the post's wall
-against that side is `CurvedWithinReach`, and so is the pair of solids.
+**The scene.** A step: the outline `(-2, -1) (2, -1) (2, 0) (0, 0) (0, 1)
+(-2, 1)` in the `x`–`z` plane, extruded `3` along `-y`, so that its front side is
+the L-shaped flat face at `y = 0`, and the lower tread is `x > 0` at `z = 0`. A
+round post of radius `0.3` and height `1` stands over the lower tread's front
+edge, its axis at `(0.6, 0)`, its foot at `z = 0.1`: a tenth above the tread.
+There are four findings, three pairs of faces that are `CurvedWithinReach` and
+the pair of solids. The answer is the same as drawn and turned by `0.8` about
+`(0.6, -0.3, 0.7)`.
 
-**Why.** Only the gap along the post's axis parts the two walls, and
-`faces_parted` (`crates/topo/src/census/face_pair.rs`) does not try that
-direction for them: the side's normal, the line between the anchors and what
-the depths aim (`depth_gap::proposed`) are all level or askew. As drawn the
-world's `z` axis does it, which arm 1 reads first. So the answer depends on how
-the pair is turned.
+Without the upper tread, a plate `4 × 3 × 1` with the same post over its edge is
+quiet, as drawn and turned: 84 such pairs were tried, with other outlines and
+turns. The survey's finding was of a plate and a turned post, and was not found
+again.
 
-A direction to try is the axis of a cylinder, a cone or a conic edge of either
-face, where neither reaches past the other along it.
+**Why** (read, not traced). The L-shaped side reaches up past the post's foot,
+though away from it in `x`, so no box and no direction along the gap parts it
+from the post's wall. In the view along the gap the two cross. `faces_parted`
+(`crates/topo/src/census/face_pair.rs`) asks one direction to part the whole of
+two faces, and where the side comes to the post is not read apart from the rest
+of it.
+
+What would do it is to part the wall from the face near the wall alone, or to
+read the wall's section by the side's plane against the side's outline.

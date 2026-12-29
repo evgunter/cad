@@ -1,45 +1,70 @@
 //! **Two walls with a seat's plane between them** — arm 1's clear for a wall
-//! of each of two solids that rest on each other.
+//! of each of two solids that rest on each other. The argument that such a
+//! pair hides nothing is here, and every other place points to it.
 //!
 //! Where a part stands on another, a wall of each comes to the seat's plane
 //! along the rim of its own flat face, and two walls whose rims meet touch
 //! there: two plates with one rounded corner, a post half over an edge. No
 //! direction parts two faces that touch.
 //!
-//! **The reading.** Let `F` and `G` be two flat faces of two solids confirmed
+//! **What is shown.** Let `F` and `G` be two flat faces of two solids confirmed
 //! at rest on each other over an area, `W` a wall that bounds `F` along an
-//! edge and `V` one that bounds `G`. Let `P` be `G`'s plane, and `z` the
-//! band's zero. [`stands_on::stands_over`] shows, of each wall on its own
-//! side of `P`, that it goes no farther than `z` past `P`, and that a point
-//! of it within `z` of `P` is joined to a touch of its own boundary with `P`,
-//! an edge or a vertex, by a way on the wall that stays within `3z` of `P`.
+//! edge and `V` one that bounds `G`. Let `P` be `G`'s plane, `z` the band's
+//! zero and `Kz` its escalation. Of each wall, on its own side of `P`:
 //!
-//! So a point that the two share is within `z` of `P`, and:
+//! 1. it goes no farther than `z` past `P`, and its height has no least point
+//!    within the band but on its own boundary or joined to it
+//!    ([`stands_on::stands_over`]);
+//! 2. where it is within the band of `P` it climbs from it at a slope of
+//!    `g = 4/(K − 1)` or more ([`stands_on::climbs`]), which is 26° at the
+//!    default `K` of 10. A run down the wall from a point there ends on the
+//!    wall's boundary, and is no longer than its fall over `g`.
 //!
-//! - **no overlap deeper than `2z` hides at the pair**: what of either is
-//!   past `P` is within `z` of it, which is coincidence (D4), as at the seat;
-//! - **on `P` itself they meet in cells of their boundaries alone**, an edge
-//!   or a vertex of each. The passes over vertices and edges ask for every
-//!   such touch: two vertices, a vertex on an edge straight or curved, two
-//!   edges, and every meeting of two edges with a curved one
-//!   (`pair_curved_edge_edge`). Each is held by a confirmed pair in the
-//!   closure of its overlap, on record, or a finding.
+//! **Why nothing hides at the pair.**
+//!
+//! - **No overlap deeper than `2z`**: by 1, a point that the two share is
+//!   within `z` of `P`, and what of either is past `P` is within `z` of it,
+//!   which is coincidence (D4), as at the seat.
+//! - **No touch but one that the sweeps ask for.** Let a point of `W` and one
+//!   of `V` be within `z` of each other. By 2 a run down from the one and a run
+//!   up from the other reach the two boundaries, and the two falls are `3z`
+//!   together at most. So an edge or a vertex of `W` comes within
+//!   `3z/g + z < Kz` of one of `V`: no farther than a sweep over the two reads
+//!   as a touch or as undecided. Those sweeps are
+//!   [`sweep_vertex_vertex`](super::sweep_vertex_vertex),
+//!   [`sweep_vertex_edge`](super::sweep_vertex_edge),
+//!   [`sweep_vertex_curved_edge`](super::sweep_vertex_curved_edge),
+//!   [`sweep_edge_edge`](super::sweep_edge_edge) and
+//!   [`sweep_curved_edge_edge`](super::sweep_curved_edge_edge), and the last
+//!   asks about every place where two edges meet, not the first alone, and says
+//!   so where it gave up on them. A sweep dropped, or one that asks less, breaks
+//!   this.
 //!
 //! So the pair of walls has nothing of its own to say. Where their rims cross,
 //! the touch lies in the closure of what `F` and `G` share, and the seat
 //! answers for it. Where the rims touch away from the seat, the touch is a
-//! finding of the two edges, and can be recorded as one.
+//! finding of the two edges, or on record as one.
 //!
-//! **One plane for both.** `F` and `G` are on one carrier within the band
-//! over their own extent. A wall may reach far past it, and two planes that
-//! are one within the band at a small seat stand apart there, with room for
-//! two walls to cross between them.
+//! **Why the slope.** A round tangent to `F` leaves `P` level: it is within the
+//! band of it as far as `√(2rz)` from the rim, and an edge of the other part
+//! that passes there touches the inside of the round. No sweep asks an edge
+//! against the inside of a face.
 //!
-//! **What it does not read.** A wall that goes past `P` anywhere, as one that
-//! runs down beside a step or up a riser: the height is over the whole of
-//! `P`. Two walls on one side of it, whether they touch or overlap. Two walls
-//! of which one bounds no face of a seat between the two solids. And whatever
-//! [`stands_on`] does not read of either wall.
+//! **One plane for both.** `F` and `G` are on one carrier within the band over
+//! their own extent. That the pair is confirmed over an area is part of the
+//! argument, and not a narrowing: the edges of `F` are taken to lie in `P`
+//! unmeasured ([`stands_on::Held::boundary`]), and two flat faces that touch
+//! along a line or at a point may be on two planes. A wall may reach far past
+//! that extent, and two planes that are one within the band at a small seat
+//! stand apart there, with room for two walls to cross between them.
+//!
+//! **What it does not read.** A wall that is level with `P`, or nearly, where
+//! it is near it: a round tangent to the seat's face. Any wall at a `K` of 5
+//! or less, where no slope is enough. A wall that goes past `P` anywhere, as
+//! one that runs down beside a step or up a riser: the height is over the
+//! whole of `P`. Two walls on one side of it, whether they touch or overlap.
+//! Two walls of which one bounds no face of a seat between the two solids. And
+//! whatever [`stands_on`] does not read of either wall.
 
 use std::collections::BTreeSet;
 
@@ -49,18 +74,9 @@ use super::{Declared, stands_on};
 use crate::body::Body;
 use crate::entity::FaceKey;
 
-/// The faces that `wall` meets along an edge.
-fn beside<T: Real>(body: &Body<T>, wall: FaceKey) -> BTreeSet<FaceKey> {
-    (body.proven_face(wall).edges().into_iter())
-        .filter_map(|e| crate::readback::edge_sides(body, e.edge).ok())
-        .flat_map(|sides| <[_; 2]>::from(sides.faces()))
-        .filter(|&f| f != wall)
-        .collect()
-}
-
 /// **The seats whose plane may lie between `w` and `v`**: each pair of faces
-/// confirmed over an area, the first beside `w` and the second beside `v`. This
-/// proposes a plane, and [`parts`] reads which side of it each wall keeps to.
+/// confirmed over an area, the first beside `w` and the second beside `v`.
+/// [`parts`] reads which side of the plane each wall keeps to.
 pub(super) fn seats<T: Real>(
     body: &Body<T>,
     declared: &Declared,
@@ -70,7 +86,11 @@ pub(super) fn seats<T: Real>(
     if declared.area.is_empty() {
         return Vec::new();
     }
-    let (of_w, of_v) = (beside(body, w), beside(body, v));
+    let beside = |wall| -> BTreeSet<FaceKey> {
+        let across = super::faces_across(body, wall).into_iter();
+        across.map(|(_, face)| face).collect()
+    };
+    let (of_w, of_v) = (beside(w), beside(v));
     (of_w.iter())
         .flat_map(|&f| of_v.iter().map(move |&g| [f, g]))
         .filter(|&[f, g]| declared.area.contains(&(f, g)))
@@ -78,9 +98,7 @@ pub(super) fn seats<T: Real>(
 }
 
 /// **That the plane of the seat `[f, g]` lies between the walls `w`, beside
-/// `f`, and `v`, beside `g`** (module docs), so that the two share nothing but
-/// touches of their boundaries, which the passes over edges and vertices ask
-/// for.
+/// `f`, and `v`, beside `g`, and each climbs from it** (module docs).
 ///
 /// # Errors
 ///
@@ -92,19 +110,12 @@ pub(super) fn parts<T: geom_brep::ScalarLanes>(
     band: Band,
 ) -> Result<(), stands_on::Unshown> {
     let over = stands_on::Over::outward(body, g, band).ok_or(stands_on::Unshown::No)?;
-    stands_on::stands_over(
-        (body, w),
-        over,
-        &stands_on::Held::boundary(body, w, f),
-        band,
-    )?;
-    let under = over.reversed();
-    stands_on::stands_over(
-        (body, v),
-        under,
-        &stands_on::Held::boundary(body, v, g),
-        band,
-    )
+    for (wall, seat, over) in [(w, f, over), (v, g, over.reversed())] {
+        let held = stands_on::Held::boundary(body, wall, seat);
+        stands_on::stands_over((body, wall), over, &held, band)?;
+        stands_on::climbs((body, wall), over, band)?;
+    }
+    Ok(())
 }
 
 #[cfg(test)]

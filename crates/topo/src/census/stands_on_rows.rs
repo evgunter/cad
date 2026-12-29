@@ -1,4 +1,5 @@
-//! [`rises`] on splines written down by their control heights.
+//! [`rises`] on splines written down by their control heights, and the slope of
+//! [`climbs`].
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use super::*;
@@ -524,5 +525,108 @@ fn a_flat_foot_between_two_high_ends_is_no_clear() {
         let low = sampled(&c);
         assert!(low < 0.0 && low > -z, "the premise: {:e}", low / z);
         assert!(!clears(&c, (0.0, 1.0)), "degree {p}: {:e} zeros", low / z);
+    }
+}
+
+/// [`slope_near`] over the horizontal plane at `level`, `range` the part of the
+/// carrier's axis that a face has.
+pub(in crate::census) fn slope_over(
+    surface: &Surface<f64>,
+    level: f64,
+    near: f64,
+    range: impl Fn(Point3<f64>, Vec3<f64>) -> (f64, f64),
+) -> f64 {
+    let over = Over {
+        origin: Point3::new(0.0, 0.0, level),
+        up: Vec3::unit_z(),
+    };
+    slope_near(surface, over, near, range).unwrap()
+}
+
+/// Whether the chart over the net of `heights`, a unit apart along `x` and `y`
+/// both, climbs.
+fn chart_climbs(width: f64, height: impl Fn(f64) -> f64) -> bool {
+    let control = (0..4)
+        .flat_map(|i| (0..4).map(move |j| (f64::from(i) * width, f64::from(j) * width)))
+        .map(|(x, y)| Point3::new(x, y, height(x)))
+        .collect();
+    let knots = || KnotVector::clamped(vec![0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0], 3).unwrap();
+    let chart = geom::NurbsSurface::new(knots(), knots(), control, vec![1.0; 16]).unwrap();
+    let cells = bezier_cells(&chart.value_view()).unwrap();
+    let cells = cells.into_iter().map(|patch| Cell {
+        patch,
+        sides: [Side::End; 4],
+    });
+    all_climb(cells.collect(), floor(), band())
+}
+
+/// **A spline climbs where its slope at the plane is no less than the least**,
+/// and one that leaves the plane level does not, though it rises throughout. A
+/// level part that is above the band is not asked.
+#[test]
+fn a_spline_climbs_by_its_slope_at_the_plane() {
+    assert!(chart_climbs(1.0, |x| x), "at 45 degrees");
+    assert!(chart_climbs(1.0, |x| 0.6 * x), "past the least");
+    assert!(!chart_climbs(1.0, |x| 0.3 * x), "less than the least");
+    assert!(
+        !chart_climbs(1.0, |x| x * (x - 1.0).max(0.0)),
+        "level at its foot"
+    );
+    assert!(
+        chart_climbs(1.0, |x| 1.0 + 0.1 * x),
+        "level above the plane"
+    );
+    assert!(
+        chart_climbs(1.0, |x| x * (2.0 - 0.2 * x)),
+        "steep at the plane and less so above it"
+    );
+}
+
+/// **What a wall that stands upright is told is its own slope**, for each kind,
+/// so that the bound of [`slope_near`] is no lower than need be there.
+#[test]
+fn an_upright_wall_is_told_its_own_slope() {
+    let tol = Tol::witness();
+    let frame = geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x());
+    let radius = |r| geom::Radius::fixture(r, tol);
+    let root = |x: f64| x.sqrt();
+    let walls = [
+        (
+            "a cylinder",
+            Surface::Cylinder {
+                frame,
+                radius: radius(2.0),
+            },
+            1.0,
+        ),
+        (
+            "a sphere at its equator",
+            Surface::Sphere {
+                frame,
+                radius: radius(2.0),
+            },
+            1.0,
+        ),
+        (
+            "a cone at 45 degrees",
+            Surface::Cone(geom::Cone::at_circle(
+                frame,
+                radius(2.0),
+                geom::ConeSlope::fixture(1.0),
+            )),
+            root(0.5),
+        ),
+        (
+            "a torus at its waist",
+            Surface::Torus {
+                frame,
+                ring: geom::RingTorus::fixture(3.0, 1.0, tol),
+            },
+            1.0,
+        ),
+    ];
+    for (what, wall, want) in walls {
+        let told = slope_over(&wall, 0.0, 1e-9, |_, _| (-1.0, 1.0));
+        assert!((told - want).abs() < 1e-6, "{what}: {told} for {want}");
     }
 }
