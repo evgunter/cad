@@ -36,18 +36,30 @@ the typed limit that the first steps leave here is gone.
 Of the 194 drawn documents with a face that touches itself:
 
 - **19 refuse `RunBetweenVertices`** in `b ∪ a`, `a ∩ b` and `a − b`. Seed 1 is
-  the least one kept, as the row
-  `a_boolean_where_a_face_touches_itself::a_run_between_the_two_vertices_is_a_limit`.
+  the least one kept, as a row of `a_boolean_where_a_face_touches_itself`.
 - **21 build `a − b` and are refused at rest**, `PinchCornerCrossed`. Read by
   hand on seed 212: nothing is recorded wrongly. In `a` the face's edge runs
   through the point with no vertex there. The cut ends an edge of `b` on it, so
   the result has a vertex on each of the two, and the face's 297° corner at one
   holds the edges of the other. The two vertices have to become one at the
-  output, or the face two. The row is
-  `a_crossing_is_read_at_the_one_vertex_whose_face_holds_its_ray`.
+  output, or the face two.
 
 **How the limit is told from a broken invariant.** A run along an edge at each
 vertex leaves each of two pairs an odd count of crossings. The one left at
 either is of the face across the edge, and not of the face that touches itself:
 the two are found by the edges that one of its arcs ends at
 (`Pinches::run`). An odd count with no such arc stays an invariant's error.
+
+## Measured (2026-12-29)
+
+A boolean divides a planar face that its boundary cuts apart at a point, at its output
+(`crates/topo/src/boolean/cut_apart.rs`), so `a` has two faces there and one vertex. Seed
+1 builds in all six operations with its right volume
+(`a_boolean_where_a_face_touches_itself::a_run_from_one_face_to_the_other_builds`), and
+so do the kept corner turned over and two solids that both had such a face. The 194
+documents are not measured again.
+
+What is left of the limit is an operand that no boolean made. The gate admits one until
+[its row](../borders/the-gate-admits-a-face-of-two-regions-that-meet-at-a-recorded-point.md)
+is done. If it then refuses, `RunBetweenVertices` has no planar pose, and whether a curved
+face reaches it says what of this row stands.

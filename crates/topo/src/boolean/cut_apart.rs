@@ -3,21 +3,29 @@
 //! region).
 //!
 //! The boundary of a result's face can come to one point twice, at two
-//! vertices, at a vertex and the inside of an edge, or inside two edges, with
-//! the face lying between the two passes on both sides
-//! ([`crate::loop_crossing::cuts_apart`]): a post standing in the corner of a
-//! wall and a slab leaves the slab's top such an outline, one region on each
-//! side of the post. [`divide`] joins the two passes there by one vertex. Of
-//! one cycle that makes two, each the outline of a region of its own, or the
-//! hole and the island in it. Of two cycles it makes one, since a hole that
-//! touches its face's outline is no hole.
+//! vertices, at a vertex and the inside of an edge, or inside two edges. Draw
+//! the two passes as two curves that touch at the point:
+//!
+//! - **The face lies between them**, above the point and below it, and what is
+//!   not face lies beyond each. The face narrows to the point from above and
+//!   from below, so the point alone joins the two parts, and the passes cut it
+//!   apart ([`crate::loop_crossing::cuts_apart`]). A post that fills the gap
+//!   between a wall and a slab's edge leaves the slab's top so, one part on
+//!   each side of the post.
+//! - **What is not face lies between them**, and the face beyond each. The two
+//!   parts touch at the point, and the boundary that runs from one pass to the
+//!   other goes round what joins them: one region.
+//!
+//! [`divide`] joins the two passes of the first kind by one vertex. Of one
+//! cycle that makes two, each the outline of a region of its own, or the hole
+//! and the island in it. Of two cycles it makes one, since a hole that touches
+//! its face's outline is no hole.
 //!
 //! **Every place it joins at is one that a record states**: the records are
 //! what it walks, and it looks for no other. Whether the two passes cut the
 //! face apart is the reading by which the validator tells a touch from a
-//! crossing. Two passes with the void between them (a zero-width slot, an
-//! arm's tip resting on the face's edge from outside) bound one region, and
-//! stay as they are, recorded.
+//! crossing. Passes of the second kind (a zero-width slot, an arm's tip
+//! resting on the face's edge from outside) stay as they are, recorded.
 //!
 //! Two edges are joined through their records: the first is divided at the
 //! point, which leaves a vertex resting on the second; the second is divided

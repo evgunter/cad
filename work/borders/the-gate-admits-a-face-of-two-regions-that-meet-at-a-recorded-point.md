@@ -20,7 +20,17 @@ what is left is a body from elsewhere: an import, or a curved face
 
 ## The rule, per cycle
 
-Two passes of **one cycle** of the surface boundary meet at a point:
+Two passes of **one cycle** of the surface boundary meet at a point. Draw them as two
+curves that touch there. **Where the face lies between them**, above the point and below
+it, the point alone joins its two parts: two regions. **Where what is not face lies
+between them**, and the face beyond each, the two parts touch, and what joins them lies
+elsewhere: one region.
+
+In the code's words, each pass read alone has a *sector*, the side of it that the face is
+on, and a *void*, the other side. A pass knows nothing of the other pass, so with the face
+between them each sector takes in the other pass and all beyond it: the sectors overlap,
+and the voids are apart. That is a touch and no crossing: at a crossing neither pair is
+apart.
 
 | beside the point | what it is | verdict |
 |---|---|---|

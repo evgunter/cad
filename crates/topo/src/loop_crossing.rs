@@ -883,8 +883,11 @@ pub(crate) fn boundary_passes<T: geom_core::Real>(
 }
 
 /// **Whether a face's boundary cuts the face apart where two of its passes
-/// meet**: the face lies between them on both sides, so that the two voids
-/// lie apart and the two sectors do not. A cycle that passes so is an
+/// meet**: drawn as two curves that touch at the point, they have the face
+/// between them, above the point and below it, and what is not face beyond
+/// each. Each pass is read alone, so its sector takes in all that lies past
+/// the other: the two sectors overlap, and the two voids lie apart. (At a
+/// crossing neither pair does.) A cycle that passes so is an
 /// outline drawn in to a point, whose face is two regions there, or a hole
 /// closed round an island. Two cycles that pass so are one, drawn apart at
 /// the point.
