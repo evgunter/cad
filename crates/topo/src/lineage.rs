@@ -14,11 +14,12 @@
 //! op's `lineage()` states its fates from them. A Boolean also records
 //! three lists of minted cells it reads back, checked the same way:
 //! each operand's null-edge copies (`NullEdgeCopies`) and edge splits
-//! ([`EdgeSplits`]), and the zip's cone copies ([`ConeCopies`]); a split
+//! ([`EdgeSplits`]), and its copies per cone ([`ConeCopies`]); a split
 //! records its edge splits too, and the copies its cut makes of each
 //! vertex on its plane ([`VertexCopies`]) and of each edge lying in it
 //! ([`EdgeCopies`]). All seven are one list of minted cells
-//! ([`Minted`]), an edge split's with the vertex beside. Every list
+//! ([`Minted`]), an edge split's with the vertex beside and a copy per
+//! cone's with the fusions before it. Every list
 //! carries the
 //! [`LineageRows`] arm that names it, given where it is made: that enum
 //! is the one roster of lists.
@@ -28,7 +29,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::Cell;
-use crate::boolean::EdgeJoin;
+use crate::EdgeJoin;
 use crate::entity::{EdgeKey, FaceKey, VertexKey};
 
 /// **What an op made of one input cell.**
@@ -135,9 +136,11 @@ pub enum LineageError {
 
 /// **One op's lineage** (D1): the [`Fate`] of each input cell it
 /// touched, read through the joins it ended with. A cell no row names
-/// is held by itself. The carry lands a record on held cells unread, relying on each image being on its input
-/// cell's carrier and holding its old interior; an op that writes new
-/// geometry under kept keys hands its input's geometry over
+/// is held by itself. The carry lands a record on held cells unread,
+/// relying on each image being on its input cell's carrier and holding its
+/// old interior, except that a point touch on an edge or a face that the op
+/// grew ([`Self::grew`]) is read, since that edge's end may own it; an op
+/// that writes new geometry under kept keys hands its input's geometry over
 /// ([`Self::from_source`]), and the carry then reads every image that
 /// does not hold its cell's geometry. Where the result does not hold a
 /// cell no row names, the lineage does not cover it and the carry
@@ -148,6 +151,9 @@ pub struct Lineage {
     fusions: Fusions,
     merged: BTreeMap<Cell, Cell>,
     joins: Vec<EdgeJoin>,
+    /// Cells of the result that took others in, where the fates are stated
+    /// in the result's own cells ([`Self::with_grown`]).
+    grown: BTreeSet<Cell>,
     meeting: MintedBacking,
     glues: bool,
     source: Option<SourceGeometry>,
@@ -160,6 +166,7 @@ impl Default for Lineage {
             fusions: Fusions::new(LineageRows::Fusions),
             merged: BTreeMap::new(),
             joins: Vec::new(),
+            grown: BTreeSet::new(),
             meeting: MintedBacking::Refused,
             glues: false,
             source: None,
@@ -272,6 +279,25 @@ impl Lineage {
         self
     }
 
+    /// The lineage of an op that states its fates in the result's own cells,
+    /// past its merges and joins, `grown` the cells that those took others
+    /// into.
+    #[must_use]
+    pub(crate) fn with_grown(mut self, grown: impl IntoIterator<Item = Cell>) -> Self {
+        self.grown.extend(grown);
+        self
+    }
+
+    /// **Whether the op grew `cell` into `image`**: whether `image` holds
+    /// more than `cell` did, a cell that a join or a merge took others into,
+    /// or a larger cell than `cell` ([`larger`]).
+    pub(crate) fn grew(&self, cell: Cell, image: Cell) -> bool {
+        larger(image, cell)
+            || self.grown.contains(&image)
+            || self.merged.values().any(|&by| by == image)
+            || self.joins.iter().any(|j| Cell::Edge(j.kept) == image)
+    }
+
     /// The lineage read through `fusions`, the vertex fusions the op
     /// made before its merges and joins: each image a fusion killed is
     /// the vertex that survives every fusion after it, read on through
@@ -372,7 +398,7 @@ impl Lineage {
             |_| false,
         )
         .unwrap_or_else(|end| end);
-        crate::boolean::joined_cell(&self.joins, cell)
+        crate::joined_cell(&self.joins, cell)
     }
 }
 
@@ -404,6 +430,17 @@ impl Fate {
     pub(crate) fn removes(&self) -> bool {
         matches!(self, Self::Removed)
     }
+}
+
+/// Whether `image` is a cell of more dimensions than `cell`, so that it took
+/// `cell` in: an edge a vertex, or a face an edge or a vertex.
+pub(crate) fn larger(image: Cell, cell: Cell) -> bool {
+    let dimension = |c: Cell| match c {
+        Cell::Vertex(_) => 0,
+        Cell::Edge(_) => 1,
+        Cell::Face(_) => 2,
+    };
+    dimension(image) > dimension(cell)
 }
 
 /// One cell's geometry, as keys: what the carry compares an image
@@ -609,12 +646,12 @@ pub enum LineageRows {
     /// An edge split list ([`EdgeSplits`]): a split's (no operand), or one
     /// operand's in a Boolean, the operand naming whose clone the keys are
     /// keys of, since the two clones' keys can be equal.
-    EdgeDivisions(Option<crate::boolean::Operand>),
+    EdgeDivisions(Option<crate::Operand>),
     /// One operand's null-edge copy list in a Boolean (`NullEdgeCopies`),
     /// the operand naming the clone as above.
-    NullEdgeCopies(crate::boolean::Operand),
-    /// A zip's cone copy list ([`ConeCopies`]): one row per copy it made
-    /// of a pinch vertex, one per cone.
+    NullEdgeCopies(crate::Operand),
+    /// A Boolean's cone copy list ([`ConeCopies`]): one row per copy that
+    /// its zip made of a pinch vertex, or a parting of an end, one per cone.
     ConeCopies,
     /// A split's vertex copy list ([`VertexCopies`]): one row per copy a
     /// null edge made of a vertex on the plane.
@@ -631,7 +668,7 @@ impl LineageRows {
     /// What one row of the list records, as a sentence names it.
     #[must_use]
     pub fn word(self) -> &'static str {
-        use crate::boolean::Operand::{A, B};
+        use crate::Operand::{A, B};
         match self {
             Self::Fusions => "vertex fusion",
             Self::Substitutions => "substitution",
@@ -1038,11 +1075,95 @@ impl EdgeSplits {
     }
 }
 
-/// **A cone copy list**: one row per split a Boolean's zip made of
-/// a pinch so each cone of the result's boundary there holds a vertex of
-/// its own (`BooleanNaming::cone_splits`). A split mints its copy
-/// (`mev_null`), so each row is `(copy, vertex it copies)`.
-pub type ConeCopies = Minted<crate::entity::VertexKey>;
+/// **A cone copy list**: one row per vertex that a Boolean split off
+/// another on its point, so that each cone of the result's boundary there
+/// holds a vertex of its own (`BooleanNaming::cone_splits`): its zip of a
+/// pinch, before any fusion, and its partings of an end, each after the
+/// fusions made so far. A split mints its copy (`mev_null`), so the pairs
+/// `(copy, vertex it copies)` are a list of minted cells, checked as one
+/// ([`Minted`]). [`Self::push`] is the one writer of the pairs and of the
+/// fusions before each, so no copy is without its count.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ConeCopies {
+    copies: Minted<VertexKey>,
+    /// Of each row of `copies`, in its order, how many vertex fusions of the
+    /// Boolean (`BooleanNaming::vertex_merges`) came before it.
+    after: Vec<usize>,
+}
+
+impl ConeCopies {
+    /// An empty list that a refusal names `tag`.
+    pub(crate) fn new(tag: LineageRows) -> Self {
+        Self {
+            copies: Minted::new(tag),
+            after: Vec::new(),
+        }
+    }
+
+    /// The list of `copies`, each `(copy, vertex it copies, how many fusions
+    /// came before it)`, added in turn: the one way to build a list outside
+    /// the kernel, where a mint records its own rows.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::push`], for the first row that it refuses.
+    pub fn from_copies(
+        copies: impl IntoIterator<Item = (VertexKey, VertexKey, usize)>,
+    ) -> Result<Self, RowRefusal> {
+        let mut list = Self::new(LineageRows::ConeCopies);
+        for (copy, of, after) in copies {
+            list.push((copy, of), after)?;
+        }
+        Ok(list)
+    }
+
+    /// The list a refusal names this one as.
+    #[must_use]
+    pub fn tag(&self) -> LineageRows {
+        self.copies.tag()
+    }
+
+    /// Appends `(copy, vertex it copies)`, made after `after` fusions.
+    ///
+    /// # Errors
+    ///
+    /// As [`Minted::push`]; the list is left as it was.
+    pub(crate) fn push(
+        &mut self,
+        row: (VertexKey, VertexKey),
+        after: usize,
+    ) -> Result<(), RowRefusal> {
+        self.copies.push(row)?;
+        self.after.push(after);
+        Ok(())
+    }
+
+    /// Each copy, `(copy, vertex it copies)`, in the order made.
+    #[must_use]
+    pub fn rows(&self) -> &[(VertexKey, VertexKey)] {
+        self.copies.rows()
+    }
+
+    /// Whether no copy was made.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.copies.is_empty()
+    }
+
+    /// The copies, `(copy, vertex it copies, how many fusions came before
+    /// it)`, in the order made.
+    pub fn copies(&self) -> impl Iterator<Item = (VertexKey, VertexKey, usize)> + '_ {
+        let rows = self.rows().iter().zip(&self.after);
+        rows.map(|(&(copy, of), &after)| (copy, of, after))
+    }
+
+    /// The vertex `vertex` was split off through every split
+    /// ([`Minted::root`]).
+    #[must_use]
+    pub fn root(&self, vertex: VertexKey) -> VertexKey {
+        self.copies.root(vertex)
+    }
+}
 
 /// **A split's vertex copy list**: one row per end of a null edge other
 /// than the vertex it was minted at. A null edge mints its copy (`mev`),
@@ -1529,13 +1650,12 @@ mod tests {
     fn an_edge_division_list_refuses_an_edge_it_already_names() {
         let mut arena: SlotMap<EdgeKey, ()> = SlotMap::with_key();
         let e: Vec<EdgeKey> = (0..4).map(|_| arena.insert(())).collect();
-        let mut list =
-            EdgeSplits::new(LineageRows::EdgeDivisions(Some(crate::boolean::Operand::B)));
+        let mut list = EdgeSplits::new(LineageRows::EdgeDivisions(Some(crate::Operand::B)));
         let v = VertexKey::default();
         list.push((e[0], v, e[1])).unwrap();
         let refused = |key, defect| {
             Err(RowRefusal {
-                rows: LineageRows::EdgeDivisions(Some(crate::boolean::Operand::B)),
+                rows: LineageRows::EdgeDivisions(Some(crate::Operand::B)),
                 defect,
                 key: Cell::Edge(key),
             })
@@ -1583,11 +1703,14 @@ mod tests {
         let mut arena: SlotMap<VertexKey, ()> = SlotMap::with_key();
         let v: Vec<VertexKey> = (0..4).map(|_| arena.insert(())).collect();
         let mut list = ConeCopies::new(LineageRows::ConeCopies);
-        for row in [(v[1], v[0]), (v[2], v[1]), (v[3], v[0])] {
-            list.push(row).unwrap();
+        for (after, row) in [(v[1], v[0]), (v[2], v[1]), (v[3], v[0])]
+            .into_iter()
+            .enumerate()
+        {
+            list.push(row, after).unwrap();
         }
         assert_eq!(
-            list.push((v[0], v[2])),
+            list.push((v[0], v[2]), 3),
             Err(RowRefusal {
                 rows: LineageRows::ConeCopies,
                 defect: RowDefect::NotFresh,
@@ -1595,6 +1718,11 @@ mod tests {
             })
         );
         assert_eq!(list.rows().len(), 3, "the list is as it was");
+        assert_eq!(
+            list.copies().map(|(.., after)| after).collect::<Vec<_>>(),
+            [0, 1, 2],
+            "a refused copy leaves no count behind"
+        );
         let copies = |at| Descent::of(at, list.rows()).cells().collect::<Vec<_>>();
         assert_eq!(copies(v[0]), v);
         assert_eq!(copies(v[2]), [v[2]]);
@@ -1614,7 +1742,7 @@ mod tests {
         let mut arena: SlotMap<VertexKey, ()> = SlotMap::with_key();
         let original = arena.insert(());
         let copy = arena.insert(());
-        let mut list = NullEdgeCopies::new(LineageRows::NullEdgeCopies(crate::boolean::Operand::A));
+        let mut list = NullEdgeCopies::new(LineageRows::NullEdgeCopies(crate::Operand::A));
         list.push((copy, original)).unwrap();
         arena.remove(original);
         let reused = arena.insert(());
@@ -1634,11 +1762,11 @@ mod tests {
         use crate::entity::VertexKey;
         let mut arena: SlotMap<VertexKey, ()> = SlotMap::with_key();
         let v: Vec<VertexKey> = (0..4).map(|_| arena.insert(())).collect();
-        let mut list = NullEdgeCopies::new(LineageRows::NullEdgeCopies(crate::boolean::Operand::A));
+        let mut list = NullEdgeCopies::new(LineageRows::NullEdgeCopies(crate::Operand::A));
         list.push((v[1], v[0])).unwrap();
         let refused = |key, defect| {
             Err(RowRefusal {
-                rows: LineageRows::NullEdgeCopies(crate::boolean::Operand::A),
+                rows: LineageRows::NullEdgeCopies(crate::Operand::A),
                 defect,
                 key: Cell::Vertex(key),
             })
@@ -1662,7 +1790,7 @@ mod tests {
     /// Red if a lane spells the row again, or the lift nests it.
     #[test]
     fn a_refused_row_reads_alike_in_every_lane_that_carries_it() {
-        use crate::boolean::BooleanError;
+        use crate::BooleanError;
         use crate::chord_join::JoinError;
         let f = faces(1);
         let refusal = RowRefusal {

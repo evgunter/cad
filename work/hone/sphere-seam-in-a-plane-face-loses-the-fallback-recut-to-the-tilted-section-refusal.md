@@ -58,7 +58,7 @@ now stops one step later, at the role read: the section's segments run
 along the ball's seam edges, and every witness of both hemispheres lies
 on the cube's (the slab's) face, so neither section loop reads a side
 (`Join(SectionLoopUndecided)`,
-`work/cleave/the-uncut-shell-witness-reads-no-curved-face-interior.md`).
+`work/sectarms/the-uncut-shell-witness-reads-no-curved-face-interior.md`).
 Re-pinned at that door.
 
 ## The y-poled pip builds (2026-11-01, SPLITDOOR)

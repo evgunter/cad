@@ -257,13 +257,14 @@ impl<T: DoorScalar> Blend<T> {
             band_faces: _,
             naming,
             coincidences,
+            made,
         } = blended;
         Ok(VerbOut {
             body,
             record: naming,
             coincidences,
             need: geom_core::WorkNeed::ONE,
-            made: topo::MadeRead::default(),
+            made,
         })
     }
 }
@@ -352,10 +353,16 @@ impl Boolean {
                     verdicts,
                     holdings,
                     lost,
+                    // No contact, so no record of the result's: an n-ary
+                    // run's steps read a judgement's.
+                    parted: _,
                     // A pair's crossings are read at the vertices its
                     // result holds; only an n-ary run's judgements are
                     // asked at another body's.
                     dissolved: _,
+                    // Read by the door that ran it, which refuses an
+                    // overlap of two solids that a union joined.
+                    joined: _,
                 } = bb;
                 PairOut::Out(VerbOut {
                     body,
@@ -524,9 +531,9 @@ impl<T: DoorScalar> Shell<T> {
     /// stands, so there is no run-time arm here for the absence.
     ///
     /// The operand comes in borrowed, never in the payload, and finished
-    /// ([`topo::AtRestPolicy::Finished`]). An EMPTY `open` is the sealed
-    /// hollow, which is the kernel door's own contract and not a case
-    /// decided here.
+    /// ([`topo::AtRestPolicy::Finished`]). An `open` of `None` is the
+    /// sealed hollow, which is the kernel door's own contract and not a
+    /// case decided here.
     /// Every check, every refusal and every minted entity is the
     /// door's — this dispatches and re-wraps, and adds no decision of
     /// its own; the tolerance witness travels down unaltered and no
@@ -557,7 +564,7 @@ impl<T: DoorScalar> Shell<T> {
             need,
             made,
         } = door
-            .open(operand, *thickness, open, tol, allowance)
+            .open(operand, *thickness, open.as_ref(), tol, allowance)
             .map_err(|error| VerbError::Shell(Box::new(error)))?;
         Ok(VerbOut {
             body,
@@ -601,7 +608,7 @@ impl<T: DoorScalar> Draft<T> {
             // A draft turns planes and glues nothing.
             coincidences: Vec::new(),
             need: geom_core::WorkNeed::ONE,
-            made: topo::MadeRead::default(),
+            made: drafted.made,
         })
     }
 }

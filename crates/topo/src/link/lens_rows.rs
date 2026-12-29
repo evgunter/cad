@@ -360,7 +360,7 @@ fn a_lens_the_bends_do_not_decide_is_not_read<T: Decide>() {
         let own = edges(2);
         let along = |surface, sense, m: Vec3<T>, dir: f64, edge| {
             let fan = TangentFan::Edge {
-                on: Dir::at(UnitVec3::squared(v(0.0, dir, 0.0)), ex(2.0)),
+                on: Dir::at(UnitVec3::along(v(0.0, dir, 0.0)), ex(2.0)),
                 edge: Bound {
                     edge,
                     line: true,
@@ -470,12 +470,14 @@ fn a_lens_the_bends_do_not_decide_is_not_read_interval() {
 
 /// A lens whose two edges' directions are read `off` theirs and known within
 /// an `error` of an angle over a metre, as two faces tangent at `p` give a
-/// spline edge's (`census::ground`): `off` holds each edge's turn in the
-/// sheets' plane, and what it stands off that plane by, as angles.
+/// spline edge's (`census::ground`), or, with a `lean`, as two that cross do:
+/// `off` holds each edge's turn in the sheets' plane, and what it stands off
+/// that plane by, as angles.
 #[derive(Clone, Copy, Debug)]
 struct Fitted {
     off: [[f64; 2]; 2],
     error: f64,
+    lean: Option<f64>,
     /// Whether the edges' rays name their edges, as the census's do.
     named: bool,
 }
@@ -493,9 +495,13 @@ fn fitted<T: Decide>(
         let d = [d0, d1][i];
         let [turn, rise] = how.off[i].map(|a| T::from_f64(a) * d.norm());
         let read = d + x.cross(d).normalize() * turn + x * rise;
-        let error = DirError::Within {
-            area: T::zero(),
-            length: T::from_f64(how.error),
+        let turn = T::from_f64(how.error);
+        let error = match how.lean.map(T::from_f64) {
+            Some(lean) => DirError::Across { turn, lean },
+            None => DirError::Within {
+                area: T::zero(),
+                length: turn,
+            },
         };
         let ray = Dir::row(read).erring(Some(error)).held_to(m);
         let on = EdgeWay {
@@ -556,6 +562,7 @@ fn a_lens_between_fitted_edges_is_read_as_one_between_its_curves<T: Decide>() {
                     [sign(i + 1) * e, -sign(i) * e],
                 ],
                 error,
+                lean: None,
                 named: true,
             };
             let on = |about: [f64; 3], i: usize, turned: bool| {
@@ -620,26 +627,37 @@ fn a_lens_between_fitted_edges_is_read_as_one_between_its_curves_interval() {
 
 /// **An error as wide as the lens leaves it undecided**, as do edges whose
 /// rays name none: two voids that rest where each edge is its faces' and
-/// known within a thousandth.
+/// known within a thousandth. So does a gap that the two sheets' planes could
+/// make, each leaning within the band off the one it has on its edges, and one
+/// that a tenth of a radian of either edge could: the flattest pair of voids
+/// that reads.
 #[test]
 fn a_lens_its_edges_errors_could_change_is_undecided() {
     let p = Point3::<f64>::origin();
     let k = edges(4);
-    let voids = |error: f64, named: bool| {
+    let read_of = |radius: f64, error: f64, lean: Option<f64>, named: bool| {
         let how = Fitted {
             off: [[0.0; 2]; 2],
             error,
+            lean,
             named,
         };
         let one = |up: f64, i: usize| {
             let wedge = quarter([0.0, 0.0, up]);
-            fitted(p, rod_and_bore(p, 1.0), wedge, [k[i], k[i + 1]], how)
+            fitted(
+                p,
+                rod_and_bore_of(p, radius, radius),
+                wedge,
+                [k[i], k[i + 1]],
+                how,
+            )
         };
         match (one(1.0, 0), one(-1.0, 2)) {
             (Ok(a), Ok(b)) => read(p, a.into_iter().chain(b).collect()),
             (Err(why), _) | (_, Err(why)) => TouchVerdict::Unread(why),
         }
     };
+    let voids = |error, named| read_of(1.0, error, None, named);
     let got = voids(1e-3, true);
     assert!(matches!(got, TouchVerdict::Rest(_)), "{got:?}");
     for (error, named) in [(1.0, true), (0.3, true), (1e-3, false)] {
@@ -649,6 +667,35 @@ fn a_lens_its_edges_errors_could_change_is_undecided() {
             "{error}, named {named}: {got:?}"
         );
     }
+    let eps = geom_core::Tol::witness().eps();
+    let leaning = |radius, lean| read_of(radius, 0.01 * eps, Some(lean), true);
+    let turned = |radius, turn| read_of(radius, turn, None, true);
+    let rests = |got: &TouchVerdict| matches!(got, TouchVerdict::Rest(_));
+    let flattest = (0..400)
+        .map(|i| 10.0 / eps * 0.9_f64.powi(i))
+        .find(|&radius| rests(&leaning(radius, 0.0)) && rests(&turned(radius, 1e-6)))
+        .expect("a pair of voids that reads");
+    for (what, flat, bent) in [
+        (
+            "planes that lean",
+            leaning(flattest, 0.3 * eps),
+            leaning(0.1 * flattest, 0.3 * eps),
+        ),
+        (
+            "edges a tenth off",
+            turned(flattest, 0.1),
+            turned(0.1 * flattest, 0.1),
+        ),
+    ] {
+        assert!(matches!(flat, TouchVerdict::Unread(_)), "{what}: {flat:?}");
+        assert!(rests(&bent), "{what}, ten times as bent: {bent:?}");
+    }
+    // The pinch of two sheets that cross at an angle elsewhere is a zero, and
+    // is read as one only where the edges' errors leave it one.
+    let pinched = |turn: f64| read_of(1.0, turn, Some(0.0), true);
+    assert!(rests(&pinched(0.01 * eps)));
+    let got = pinched(5.0 * eps);
+    assert!(matches!(got, TouchVerdict::Unread(_)), "{got:?}");
 }
 
 /// A planar face cornered at `p`, of outward unit `m`, from `d0` round
@@ -1612,7 +1659,7 @@ fn crescent_cut<T: Decide>(
         let (wall, m) = (upright(p, 2.0, 1.0), v(1.0, 0.0, 0.0));
         if cut.held {
             let fan = TangentFan::Edge {
-                on: Dir::at(geom_core::UnitVec3::squared(d0), ex(2.0)),
+                on: Dir::at(geom_core::UnitVec3::along(d0), ex(2.0)),
                 edge: line(up),
                 ends: None,
             };
@@ -2456,14 +2503,14 @@ fn two_corners<T: Decide>(p: Point3<T>, at: Corners) -> Vec<TangentPiece<T>> {
             Walls::Cones => {
                 let alpha = core::f64::consts::FRAC_PI_6;
                 let (s, c) = alpha.sin_cos();
-                geom::Surface::Cone {
-                    frame: geom::Frame::new(
+                geom::Surface::Cone(geom::Cone::at_apex(
+                    geom::Frame::new(
                         p - axis * T::from_f64(c / s),
                         axis * T::from_f64(c) - x * T::from_f64(s),
                         axis.cross(x),
                     ),
-                    slope: geom::ConeSlope::fixture_half_angle(T::from_f64(alpha)),
-                }
+                    geom::ConeSlope::fixture_half_angle(T::from_f64(alpha)),
+                ))
             }
             Walls::Tori => geom::Surface::Torus {
                 frame: geom::Frame::new(p - x * T::from_f64(2.0), axis.cross(x), x),
@@ -2972,14 +3019,14 @@ fn ridge_end<T: Decide>(p: Point3<T>, turn: f64, how: Ridge) -> Vec<TangentPiece
         Ridge::Cone => {
             let alpha = core::f64::consts::FRAC_PI_6;
             (
-                geom::Surface::Cone {
-                    frame: geom::Frame::new(
+                geom::Surface::Cone(geom::Cone::at_apex(
+                    geom::Frame::new(
                         p - z * T::from_f64(3.0),
                         x * T::from_f64(alpha.sin()) + z * T::from_f64(alpha.cos()),
                         y,
                     ),
-                    slope: geom::ConeSlope::fixture_half_angle(T::from_f64(alpha)),
-                },
+                    geom::ConeSlope::fixture_half_angle(T::from_f64(alpha)),
+                )),
                 true,
                 1.0 / (3.0 * alpha.tan()),
             )

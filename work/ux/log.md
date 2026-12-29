@@ -5155,3 +5155,72 @@ worked out again** (PR 11216, read by the orchestrator; about thirty lines).
   a body is worked out read the whole row again, and forgot which way that body's
   face looks (`MateRow::read_carriers`). It needs no pivot; any kind of mate had
   it.
+
+**2026-12-25 20:24Z. A profile on a face keeps the trace that it is
+sized by** (PR 11218, read by the orchestrator).
+
+- **What is kept in a form and read again whole at each landing is a reader of a
+  run, though it does not look like one.** After the row of a mate (PR 11216) the
+  lane went through every use of a run in `crates/viewer/src` for that pattern,
+  and found this one: the traced points went at the first part that landed, and a
+  profile added then was 1 cm long in place of 5, with nothing said. The other
+  tools reconcile against a whole run alone.
+- **A size that hangs on a body still being worked out closes the button**, and
+  the button says what it waits for: what PR 10755 settled for Extrude holds for
+  a traced profile now.
+- **A seam that may say one thing more breaks what counts its answers.** PR 10950
+  let the last word of a run given up come before the newest run's, and its docs
+  say so, but nobody looked for who counts last words. A row of `review_gui3_r2`
+  did, and was red in this PR's CI and once in 250 runs here. `examples/r1_e2e.rs`
+  waited for two answers, and so for 120 s wherever one comes. Both are mended
+  here.
+
+**2026-12-25 23:01Z. A slow body is drawn while it is dragged** (PR 11194,
+one full review).
+
+- **What was wrong was two things, and the second was found by measuring the
+  cure of the first.** A move gave up the run before it, so no run of a drag got
+  to its last step; and a run that did end behind a newer landing was thrown away
+  whole. The oldest run of a drag now goes on beside the newest, and what an older
+  run finished stands in for what the landed one owes. With a new value in every
+  frame, a bore of 60 sides has 57 pictures in 2 s where it had none, one of 400
+  sides 5 to 7, and a union of 12 touching blocks 26 to 28.
+- **A row that says "within the spread" needs the spread on fewer cores too.** On
+  4 cores the older run costs the last picture nothing that can be told from the
+  noise; on 2 it is 16% and on 1 it is 38%
+  (`a-drags-older-run-takes-cores-from-the-newest`, P2).
+- **When an answer moves to a new place, every row that waits for it is read for
+  the old one.** The last word of a replaced run comes beside the newest state
+  now, and three helpers of the tests waited for it by itself: one was red in 1 of
+  300 loaded runs, the others only saw less than they said they did.
+- **It was asked to cure the drag among 200 blocks too, and does not**
+  (`a-drag-among-200-blocks-is-drawn-less-often`, P2): as many pictures as its
+  base within the spread, and perhaps a longer longest frame.
+
+**2026-12-25 23:01Z. The track is handed back** (`ready`).
+
+No P0 is open, and the one P1 needs a Mac to be seen at all
+(`quit-on-a-mac-may-close-the-window-without-asking`; `cost: E`). For whoever
+picks the track up:
+
+- **Three designs would do the most for a person who makes a part**:
+  `a-plane-at-an-angle-to-a-face-has-no-visible-way`,
+  `making-a-sphere-takes-a-half-disc-and-an-axis-typed-by-hand` (the axis is a
+  click since PR 10292; the half disc is what is left) and
+  `typing-over-a-variable-unbinds-it` (easy once decided).
+- **The window shows each result as it settles since PR 10950**, and four faults
+  were found after it by looking for one thing: a value that a form, a tool or a
+  test keeps, and reads again at each landing or counts by it. Read a new pane for
+  that before its tests.
+- **What a drag draws, and what its frames cost, is measured by
+  `app::drive::drag_rate`** (the command is at its first row). Take the figures of
+  a change and of its base in turn, on a machine with nothing else running.
+- 2026-12-26 — **Three lag rows go to P1, as investigations.** (TESSLANE orchestrator, at Ev's word in chat) `an-offer-of-one-mate-solves-the-document-on-the-ui-thread`, `an-edit-in-a-document-of-many-features-or-edges-takes-fifty-milliseconds` and `a-held-pick-costs-tens-of-milliseconds-on-die`, all from P2. The ask is to find the cause and what a cure would take. A simple cure is made, and a really complicated one is deferred to a row of its own.
+- 2026-12-28 — **`an-offer-of-one-mate-solves-the-document-on-the-ui-thread` closes on a row for the fix.** (cross-program sitting) Worked while ux is `ready`. Measured again beside the die: the offer is 0.28 s, and 223 ms of its run is the world's `Assemble`, which the offer does not read; the copy's reads alone give the same pose in 2.3 ms. No cure is simple: judged outside the memo the offer moves the cost to its press, and inside it every placement press stops taking the product from its trial. Deferred to `a-placement-trial-re-assembles-the-product-on-the-window-thread` (P1, `design: true`, the options and figures there), with the kernel's cure filed as `work/perf/an-assemble-with-one-member-moved-is-made-again-whole.md`.
+- 2026-12-29 — **From EMBEDGATE, at Ev's word in chat:** `a-bend-too-tight-for-its-section-reads-as-an-arc-off-the-path` is filed, P1: Ev met a path sweep's refusal in ordinary use and could not tell what was wrong. Its likely cause is PYDOOR's row `a-bends-own-radius-is-told-as-a-second-one-by-a-rounding`.
+- 2026-12-29 — **From EMBEDGATE, at Ev's word in chat:** `the-edge-where-a-sweep-and-a-ball-are-unioned-cannot-be-picked-for-a-fillet` is filed, P1: Ev could not pick the join of a union to fillet it. Not replayed; the row lists what to tell apart first.
+- 2026-12-29 — **From EMBEDGATE, at Ev's word in chat:** `a-profile-stays-drawn-after-something-reads-it` is filed, P1: a profile that something reads is to leave the picture by default, as a body does, with its View toggle to bring it back.
+- 2026-12-29 — **From EMBEDGATE, at Ev's word in chat:** `the-button-that-joins-two-mates-is-lost-under-the-refusals-text` is filed, P1: Ev saw only error text where two mates overlap, and missed the button that makes them one.
+- 2026-12-29 — **From BORDERS, at Ev's word in chat:** `two-sweeps-along-one-curve-have-no-visible-way-to-be-lined-up-edge-by-edge` is filed, P1: Ev could not see how to mate two sweeps of one curved path by a pair of their edges. A way by a frame mate is in the row, read and not run.
+- 2026-12-29 — **From BORDERS, at Ev's word in chat:** `orbit-and-pan-have-no-touch-gesture` is P1 now, with the gestures that Ev named (as on a map), and is given to a lane on `ux/touch-navigation`.
+- 2026-12-29 — **From BORDERS, for Ev (in chat):** `a-traced-face-is-hard-to-change` filed, P1: how to change what a profile on a face traces is not clear, in the form or after.

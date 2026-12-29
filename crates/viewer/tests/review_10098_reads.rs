@@ -50,7 +50,7 @@ fn a_cylinders_rims() {
     let profile = session_insert(
         &mut s,
         SessionOp::AddProfile {
-            loops: vec![common::circle_at([0.0, 0.0], S * 0.5)],
+            loops: vec![common::circle_at([0.0, 0.0], S * 0.5).into()],
         },
     );
     let body = session_insert(
@@ -89,7 +89,7 @@ fn a_members_shell() {
         SessionOp::AddShell {
             target: family,
             thickness: len(0.001),
-            open: vec![face.name.clone()],
+            open: crate::common::flat(vec![face.name.clone()]),
         },
     );
     s.pump();
@@ -191,7 +191,7 @@ fn a_rim_of_arcs_is_let_go_of_whole() {
     let profile = session_insert(
         &mut s,
         SessionOp::AddProfile {
-            loops: vec![common::circle_at([0.0, 0.0], S * 0.5)],
+            loops: vec![common::circle_at([0.0, 0.0], S * 0.5).into()],
         },
     );
     let body = session_insert(

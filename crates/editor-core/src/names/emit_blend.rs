@@ -23,7 +23,7 @@
 //!
 //! Every blend segment carries the source entity's OWN name from the
 //! target's table, so a blend name is a function of the target's
-//! names — the `From`/`Seam` shape. When an upstream bump moves the
+//! names — the `Seam` shape. When an upstream bump moves the
 //! target's names, these move with them; when the bump changes
 //! nothing upstream, these are bit-identical. This emitter contributes
 //! no independent judgment that could disagree.
@@ -32,8 +32,8 @@
 //!
 //! An output entity is either a recorded mint or a survivor keeping
 //! its source arena key ([`BlendNaming`]'s module docs), less the cells
-//! the closing join killed. Survivors take [`RoleSeg::From`] of
-//! their upstream name; mints take their role; a join's kept edge, a
+//! the closing join killed. A survivor keeps its upstream name (N1),
+//! shortened or whole; mints take their role; a join's kept edge, a
 //! survivor or a mint by its key, takes the name of the input edges its
 //! cover lies along (`join_names`), which replaces its row's. Anything
 //! that is neither — a key minted without a record — has no upstream
@@ -49,8 +49,8 @@
 //! That guard cannot fire while `topo::Body`'s arenas reissue no
 //! retired key ([`sweep::blend::naming`]'s module doc), and it is kept
 //! because that property is another crate's choice of container: were
-//! a retired key reissued, an unrecorded mint would be named `From` of
-//! an unrelated entity. It sees only a retired key that is IN the
+//! a retired key reissued, an unrecorded mint would take the name of an
+//! unrelated entity. It sees only a retired key that is IN the
 //! output. A retirement naming a key the carve minted and killed is in
 //! neither arena this pass walks; the surgery's epilogue
 //! (`sweep::blend::surgery::blend_surgery`), which still holds the
@@ -78,19 +78,20 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
-use sweep::blend::naming::{BlendNaming, RimSide};
+use sweep::blend::naming::{BandSense, BlendNaming, RimSide};
 use topo::{Body, EdgeKey, FaceKey, VertexKey};
 
 use super::canonical;
-use super::defer::{TieRows, put as put_row, upstream_name};
+use super::defer::{Lineage, TieRows, put as put_row, upstream_name};
 use super::emit::{NamingError, ent, name1};
-use super::role::{EntityKind, RimSupport, RoleSeg, StableName, edge_line};
-use super::table::{EntityKey, NameTable};
+use super::emit_topo::edge_reading;
+use super::role::{EntityKind, NameRef, RimSupport, RoleSeg, Sense, StableName, edge_line};
+use super::table::{EntityKey, NameTable, Stretch};
 use crate::node::RecipeNodeId;
 
 /// **Names one blend result**, a fillet's or a chamfer's: `node` is the
-/// blending node, `target` its single operand's table (body index 0),
-/// `body` the blend output and `rec` its birth records.
+/// blending node, `target` its single operand's table (body index 0)
+/// over `target_body`, `body` the blend output and `rec` its birth records.
 ///
 /// # Errors
 ///
@@ -107,8 +108,7 @@ use crate::node::RecipeNodeId;
 pub(crate) fn name_blend<T: geom_core::Real>(
     node: RecipeNodeId,
     target_node: RecipeNodeId,
-    target_read: crate::VarId,
-    target: &NameTable,
+    (target, target_body): (&NameTable, &Body<T>),
     body: &Body<T>,
     rec: &BlendNaming,
 ) -> Result<Arc<NameTable>, NamingError> {
@@ -142,11 +142,12 @@ pub(crate) fn name_blend<T: geom_core::Real>(
     // Each row carries the tie bit of the upstream names it wraps: ANY
     // tied name makes the composed name tie-descended, because the
     // name it composes does not distinguish the tied candidates.
-    let mut minted: BTreeMap<EntityKey, (RoleSeg, bool)> = BTreeMap::new();
+    let mut minted: BTreeMap<EntityKey, (NameRef, Lineage)> = BTreeMap::new();
     let mut put = |key: EntityKey, seg: RoleSeg, tied: bool| -> Result<(), NamingError> {
         // Two records for one key is an emission bug, not a tie: the
         // surgery mints each entity once.
-        if minted.insert(key, (seg, tied)).is_some() {
+        let name = NameRef::new(name1(key.kind(), node, seg));
+        if minted.insert(key, (name, Lineage::minted(tied))).is_some() {
             unreachable!(
                 "the blend's record mints {key:?} twice, though the surgery mints each entity \
                  once and records it as it mints"
@@ -254,17 +255,32 @@ pub(crate) fn name_blend<T: geom_core::Real>(
         let v = up_v(*v)?;
         put(EntityKey::Vertex(*foot), RoleSeg::BandFoot(v.name), v.tied)?;
     }
-    for (v, m, band) in &rec.meridian_splits {
-        let m = up_e(*m)?;
-        let (band, band_tied) = band_set(band)?;
+    // A band takes each end of an edge at most once, so what is recorded
+    // twice of one edge is a fault and not a tie. A tie is between two
+    // edges of one line, or two that upstream left tied.
+    let mut crossed = BTreeSet::new();
+    for (v, source, band, sense) in &rec.meridian_splits {
+        let once = crossed.insert((source, band, sense));
+        let m = up_e(*source)?;
+        let (band, _) = band_set(band)?;
+        let stored = match sense {
+            BandSense::Enters => Sense::Enters,
+            BandSense::Leaves => Sense::Leaves,
+        };
+        let sense = edge_reading(target_body, target, *source, &m.name)
+            .read(stored, |side| NameRef::new(side.clone()))?;
         put(
             EntityKey::Vertex(*v),
             // A vertex cites the edge it lies on by its line (N2).
             canonical::minted_segment(RoleSeg::BandCross {
                 edge: edge_line(&m.name),
                 band,
+                sense,
             }),
-            m.tied || band_tied,
+            // Several of one sense on one line tie (N4), so each is
+            // deferred, and the flush narrows a lone one. A fault's second
+            // is strict, and refuses beside the first.
+            once,
         )?;
     }
     for (e, m) in &rec.meridian_remnants {
@@ -293,33 +309,42 @@ pub(crate) fn name_blend<T: geom_core::Real>(
     // The blend ends with the join, so an edge it made is named by the
     // input edges its cover lies along (`join_names`), each read by the
     // rows above: a trimline of an input edge on one support (`TrimEdge`),
-    // a rim trim on one support (`BandTrim`), or a surviving input edge
-    // (`From`). An edge the blend minted outright (an end arc, a
+    // a rim trim on one support (`BandTrim`), or a surviving input edge. An edge the blend minted outright (an end arc, a
     // mitre, a band's slit, a remnant) reads no input edge, and a cover
     // holding one refuses.
     let joined = super::join_names::name_joins(node, body, &rec.edge_joins, |m| {
         Ok(match minted.get(&EntityKey::Edge(m)) {
-            Some((seg @ (RoleSeg::TrimEdge { .. } | RoleSeg::BandTrim { .. }), tied)) => {
+            Some((name, lineage))
+                if matches!(
+                    name.path.as_slice(),
+                    [RoleSeg::TrimEdge { .. } | RoleSeg::BandTrim { .. }]
+                ) =>
+            {
                 super::join_names::Member::Image {
-                    seg: seg.clone(),
-                    tied: *tied,
+                    name: name.clone(),
+                    lineage: *lineage,
                 }
             }
             Some(_) => super::join_names::Member::Outright,
             None => {
                 let u = up_e(m)?;
                 super::join_names::Member::Image {
-                    seg: RoleSeg::From {
-                        read: target_read,
-                        of: u.name,
-                    },
-                    tied: u.tied,
+                    lineage: u.passed(),
+                    name: u.name,
                 }
             }
         })
     })?;
     // The joined names replace whatever the rows gave the kept edge.
     minted.extend(joined);
+
+    // ---- What each edge of the target came to. ----
+    let mut edges = super::join_names::kept_edges(&rec.edge_joins, &minted, |m| {
+        target.name_ref_of(&ent(0, EntityKey::Edge(m)))
+    });
+    for (e, m) in &rec.meridian_remnants {
+        edges.push(*m, Stretch::Part(*e));
+    }
 
     // ---- The table: the body row, then every output entity. ----
     let mut t = NameTable::new();
@@ -328,27 +353,18 @@ pub(crate) fn name_blend<T: geom_core::Real>(
         name1(EntityKind::Body, node, RoleSeg::OutputBody),
         ent(0, EntityKey::Body),
     )?;
-    let mut rows: Vec<(EntityKind, EntityKey)> = Vec::new();
-    rows.extend(
-        body.faces()
-            .map(|(k, _)| (EntityKind::Face, EntityKey::Face(k))),
-    );
-    rows.extend(
-        body.edges()
-            .map(|(k, _)| (EntityKind::Edge, EntityKey::Edge(k))),
-    );
-    rows.extend(
-        body.vertices()
-            .map(|(k, _)| (EntityKind::Vertex, EntityKey::Vertex(k))),
-    );
+    let mut rows: Vec<EntityKey> = Vec::new();
+    rows.extend(body.faces().map(|(k, _)| EntityKey::Face(k)));
+    rows.extend(body.edges().map(|(k, _)| EntityKey::Edge(k)));
+    rows.extend(body.vertices().map(|(k, _)| EntityKey::Vertex(k)));
     // The retired set, as a lookup: a key the fillet RETIRED can never
     // be a survivor, whatever its arena says.
     let retired_f: BTreeSet<FaceKey> = rec.dead.faces.iter().copied().collect();
     let retired_e: BTreeSet<EdgeKey> = rec.dead.edges.iter().copied().collect();
     let retired_v: BTreeSet<VertexKey> = rec.dead.vertices.iter().copied().collect();
-    for (kind, key) in rows {
-        let (seg, from_tie) = match minted.get(&key) {
-            Some((seg, tied)) => (seg.clone(), *tied),
+    for key in rows {
+        let (name, lineage) = match minted.get(&key) {
+            Some((name, lineage)) => (name.clone(), *lineage),
             // Not minted, so a survivor keeping its source arena key —
             // unless retired, which is unreachable (the module doc).
             None => {
@@ -365,26 +381,15 @@ pub(crate) fn name_blend<T: geom_core::Real>(
                     );
                 }
                 let u = up(key)?;
-                (
-                    RoleSeg::From {
-                        read: target_read,
-                        of: u.name,
-                    },
-                    u.tied,
-                )
+                (u.name.clone(), u.passed())
             }
         };
-        put_row(
-            &mut t,
-            &mut tie,
-            from_tie,
-            name1(kind, node, seg),
-            ent(0, key),
-        )?;
+        put_row(&mut t, &mut tie, lineage, name, ent(0, key))?;
     }
     // ONE stage, so one flush — and it must precede the totality
     // check, which reads the table this drains into.
     tie.flush(&mut t)?;
+    t.keep_left(target, &edges);
     let t = super::emit::finish(t, body, 0)?;
     Ok(Arc::new(t))
 }
@@ -458,8 +463,7 @@ mod tie_tests {
         let named = name_blend(
             RecipeNodeId::new(0, 2),
             RecipeNodeId::new(0, 1),
-            crate::VarId::new(1, 77),
-            &table,
+            (&table, &body),
             &body,
             &rec,
         );
@@ -473,6 +477,38 @@ mod tie_tests {
             ),
             "the stop case refuses typed"
         );
+    }
+
+    /// **One edge's crossing recorded twice is a fault and no tie**: a band
+    /// takes each end of an edge at most once, so a record that says one
+    /// sense of one edge at two vertices refuses, and one that says both
+    /// senses names two.
+    #[test]
+    fn one_edges_crossing_recorded_twice_refuses() {
+        let (body, table) = cube();
+        let edge = body.edges().next().unwrap().0;
+        let ends: Vec<VertexKey> = body.vertices().map(|(v, _)| v).take(2).collect();
+        let named = |second: BandSense| {
+            let cut = |v, sense| (v, edge, vec![edge], sense);
+            let rec = BlendNaming {
+                meridian_splits: vec![cut(ends[0], BandSense::Enters), cut(ends[1], second)],
+                ..sweep::test_support::unwritten_blend_naming()
+            };
+            name_blend(
+                RecipeNodeId::new(0, 2),
+                RecipeNodeId::new(0, 1),
+                (&table, &body),
+                &body,
+                &rec,
+            )
+        };
+        assert!(
+            matches!(named(BandSense::Enters), Err(NamingError::Duplicate { .. })),
+            "{:?}",
+            named(BandSense::Enters)
+        );
+        let two = named(BandSense::Leaves).expect("two senses are two crossings");
+        assert!(two.iter().all(|(_, e)| matches!(e, Entry::Unique(_))));
     }
 
     /// **A join over a trimline and a survivor names their flat set**:
@@ -502,8 +538,7 @@ mod tie_tests {
         let named = name_blend(
             RecipeNodeId::new(0, 2),
             RecipeNodeId::new(0, 1),
-            crate::VarId::new(1, 77),
-            &table,
+            (&table, &body),
             &body,
             &rec,
         )
@@ -518,7 +553,7 @@ mod tie_tests {
             .iter()
             .map(|c| match c.path.as_slice() {
                 [RoleSeg::TrimEdge { .. }] => "trim",
-                [RoleSeg::From { .. }] => "survivor",
+                _ if c.node == RecipeNodeId::new(0, 1) => "survivor",
                 other => panic!("an image of one input edge: {other:?}"),
             })
             .collect();
@@ -587,8 +622,7 @@ mod tie_tests {
         let out = name_blend(
             RecipeNodeId::new(0, 2),
             RecipeNodeId::new(0, 1),
-            crate::VarId::new(1, 77),
-            &planted,
+            (&planted, &body),
             &blended.body,
             rec,
         )
@@ -617,8 +651,7 @@ mod tie_tests {
         let clean = name_blend(
             RecipeNodeId::new(0, 2),
             RecipeNodeId::new(0, 1),
-            crate::VarId::new(1, 77),
-            &table,
+            (&table, &body),
             &blended.body,
             rec,
         )
@@ -641,8 +674,7 @@ mod tie_tests {
         let cout = name_blend(
             RecipeNodeId::new(0, 3),
             RecipeNodeId::new(0, 1),
-            crate::VarId::new(1, 77),
-            &planted,
+            (&planted, &body),
             &chamfered.body,
             crec,
         )
@@ -666,8 +698,7 @@ mod tie_tests {
         let cclean = name_blend(
             RecipeNodeId::new(0, 3),
             RecipeNodeId::new(0, 1),
-            crate::VarId::new(1, 77),
-            &table,
+            (&table, &body),
             &chamfered.body,
             crec,
         )
@@ -679,12 +710,16 @@ mod tie_tests {
         // The mint id is the discrimination (D3): the same records
         // under a different node must produce DIFFERENT names, or the
         // shared role vocabulary would be an aliasing bug rather than a
-        // deliberate reuse.
-        let fillet_names: BTreeSet<_> = clean.iter().map(|(n, _)| n.clone()).collect();
-        let chamfer_names: BTreeSet<_> = cclean.iter().map(|(n, _)| n.clone()).collect();
+        // deliberate reuse. What both pass on is the cube's.
+        let made = |out: &NameTable| -> BTreeSet<_> {
+            let names = out.iter().map(|(n, _)| n.clone());
+            names.filter(|n| table.lookup(n).is_none()).collect()
+        };
+        let (fillet_names, chamfer_names) = (made(&clean), made(&cclean));
+        assert!(!fillet_names.is_empty() && !chamfer_names.is_empty());
         assert!(
             fillet_names.is_disjoint(&chamfer_names),
-            "two blends under different nodes must share no name"
+            "two blends under different nodes must share no name of what they made"
         );
     }
 }

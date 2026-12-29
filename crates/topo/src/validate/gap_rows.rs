@@ -41,7 +41,7 @@ fn judged([a0, a1, b0, b1]: [Point3<f64>; 4], band: Band) -> Option<bool> {
     use geom_core::Interval;
     use geom_core::test_support::RawEnds as _;
     let (ea, eb) = ((a1 - a0).normalize(), (b1 - b0).normalize());
-    if !gaps_apart((ea, (a0, a1)), (eb, (b0, b1)), band) {
+    if !gaps_apart((ea, (a0, a1)), (eb, (b0, b1)), band).0 {
         return None;
     }
     let iv = |p: Point3<f64>| p.map(Interval::from_f64);

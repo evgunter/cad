@@ -6,9 +6,11 @@
 //! `DefineVar` per source, which every placement reading it follows, and
 //! the `Rebind`s it owes.
 //!
-//! A re-pointed copy reads the result's table, where a name of the body
-//! it copied is carried in by the result (`From { read, of }`, or a
-//! member of a `Merged` set): the old name no longer resolves there. A
+//! A re-pointed copy reads the result's table. A result that continues
+//! the body it copied passes the body's names on, and the old name
+//! resolves there. One that gathers it carries the name in
+//! (`From { read, of }`), and either can hold it in a `Merged` set: then
+//! the old name no longer resolves. A
 //! selection in the source itself (a mate's `on` side, `bracket.top`)
 //! reads that table too, and is rebound the same way.
 //! Resolution does not follow descent on its own (N4, `[identity]`), so
@@ -270,7 +272,6 @@ impl Recording<'_, ProfileProgram> {
                     bodies.contains_key(&select.body.read)
                         || taken.sources.contains_key(&select.body.read)
                 }) || doc
-                    .read_of(carrier)
                     .spells(name)
                     .reads
                     .iter()
@@ -357,14 +358,24 @@ fn rebinds_of(
             .is_some_and(|entry| matches!(entry, Entry::Unique(_)))
     };
     let successors_of = |taken: &Taken| {
-        ev.table(taken.now)
-            .map(|table| {
-                let reads: Vec<VarId> = core::iter::once(taken.was)
-                    .chain(intact.iter().copied())
-                    .collect();
-                crate::names::successors(table, &reads)
-            })
-            .unwrap_or_default()
+        let reads: Vec<VarId> = core::iter::once(taken.was)
+            .chain(intact.iter().copied())
+            .collect();
+        let (Some(table), Some(op)) = (ev.table(taken.now), doc.operation_of(taken.now)) else {
+            return BTreeMap::new();
+        };
+        // The operations between the result and a body whose names it
+        // passed on.
+        let passing = doc.passing_reads(taken.now);
+        let from = passing.iter().position(|(read, _)| {
+            let held = |of: &VarId| doc.through_sources(*of).read == *read;
+            reads.iter().any(held)
+        });
+        let passing: Vec<RecipeNodeId> = passing[..from.unwrap_or(0)]
+            .iter()
+            .map(|&(_, op)| op)
+            .collect();
+        crate::names::successors(table, (op, &passing), &reads)
     };
     // Where each chain body's names moved, whether or not its table
     // could be asked: a name read downstream has somewhere to move by
@@ -466,9 +477,8 @@ struct Round {
 /// down a chain of name-carrying edges from it (a copy of the copy, a
 /// mirror, a split or a draft of it, today) walked over the one census of those
 /// edges (`names::verbatim_edge`), so a carrying node added there is
-/// followed here without being remembered. An instance's copy carries
-/// its part's names, read in no body of this document, and starts no
-/// chain.
+/// followed here without being remembered. An instance reads no body of
+/// this document, and marks what it holds, so it starts no chain.
 fn chains(doc: &Doc<ProfileProgram>, taken: &TakenOver) -> BTreeMap<RecipeNodeId, RecipeNodeId> {
     carrying_chains(doc, taken.copies.keys().copied())
 }

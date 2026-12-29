@@ -28,7 +28,7 @@ use editor_core::test_support::evaluate;
 use editor_core::{
     CancelToken, Cmp, CurveKind, CurveKindSet, EntityKind, EvalOptions, Evaluation, GeomPred,
     NamePat, NameTable, NamingError, Node, NodeErrorKind, ProfileDoc, RecipeNodeId, RoleSeg,
-    SegPat, SegTag, Selector, SplitHalf, StableName, VarEnv, names::Entry, select, select_where,
+    SegPat, SegTag, Selector, SplitHalf, StableName, VarEnv, names::Entry, select_where,
 };
 
 // `table` panics on a node with no value rather than answering `None`,
@@ -219,15 +219,8 @@ fn a_tie_with_one_surviving_candidate_narrows_back_to_unique() {
     let up_ties = ties(table(&ev, sub));
     assert!(!up_ties.is_empty(), "fixture lost its upstream tie");
     let t = table(&ev, sub2);
-    let sub_read = crate::fixture::out(&doc, sub);
     for (tn, _) in &up_ties {
-        let descendants: Vec<(&StableName, &Entry)> = t
-            .iter()
-            .filter(|(n, _)| match n.path.first() {
-                Some(RoleSeg::From { read, of: inner }) => *read == sub_read && &**inner == *tn,
-                _ => false,
-            })
-            .collect();
+        let descendants: Vec<(&StableName, &Entry)> = t.iter().filter(|(n, _)| n == tn).collect();
         assert_eq!(
             descendants.len(),
             1,
@@ -367,12 +360,17 @@ fn the_chords_are_reachable_one_by_one_through_the_selector_layer() {
         doc.output(split, h.port())
             .expect("a split defines a port per half")
     });
-    let plain: Vec<StableName> = halves.iter().flat_map(|&h| select(&ev, h, &sel)).collect();
+    let plain: Vec<StableName> = halves
+        .iter()
+        .flat_map(|&h| editor_core::test_support::selected(&ev, h, &sel))
+        .collect();
     assert_eq!(plain.len(), 8, "two chords a cap a side: {plain:?}");
     assert!(
         halves.iter().all(|&h| {
             let t = ev.table(h).expect("each half evaluates");
-            select(&ev, h, &sel).iter().all(|n| !t.is_tied(n))
+            editor_core::test_support::selected(&ev, h, &sel)
+                .iter()
+                .all(|n| !t.is_tied(n))
         }),
         "a chord name is tied: {plain:?}"
     );

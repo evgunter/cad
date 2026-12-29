@@ -11,7 +11,8 @@
 //! with it, so the fact is recorded here, while the operand still holds
 //! it. A row reads topology: which faces a discarded face meets across
 //! which edges, a one-sided chord along a kept edge among them
-//! ([`ChordsAcross`]).
+//! ([`ChordsAcross`]). A cut whose tool's solids it unites first records
+//! what that union lost beside its rows ([`LostRegions::fused`]).
 //!
 //! The region itself is kept beside the row ([`LostRegion`]), in the
 //! operand's clone, where it still stands: how two lost regions meet, and
@@ -25,19 +26,25 @@
 //! face borders no kept face of its own operand, so its stretches are
 //! read through substituted fragments alone.
 
+use std::collections::BTreeMap;
 use std::sync::Arc;
+
+use geom_core::Band;
 
 use crate::body::Body;
 use crate::entity::{EdgeKey, FaceKey, HalfEdgeKey, VertexKey};
 use crate::live::FaceView;
 
-use super::overlap::{CarrierRegion, RegionCell};
-use super::{BooleanError, BooleanOp, Operand};
+use super::holdings::{Held, Holdings};
+use super::overlap::{CarrierRegion, HeldPart, RegionCell};
+use super::{BooleanError, BooleanOp, LostParts, MemberFace, Operand};
 
-/// **A region a boolean lost**, a discard row's ([`LostRegions::of`]): the discarded face in its operand's clone as the
-/// cuts left it, before any discard, zip, merge or join; or, where the
-/// result divided a face along an edge lying in it, that edge as the
-/// parting left it.
+/// **A region with the body it stands in.** A boolean's lost region is one, a
+/// discard row's ([`LostRegions::of`]): the discarded face in its operand's clone
+/// as the cuts left it, before any discard, zip, merge or join; or, where the
+/// result parted a face along an edge lying in it, that edge as the parting left
+/// it. A member's own face is one too, where the part of a lost region that it
+/// holds is asked ([`super::HeldPart`]).
 #[derive(Clone, Debug)]
 pub struct LostRegion<T: geom_core::Real> {
     body: Arc<Body<T>>,
@@ -60,6 +67,12 @@ impl<T: geom_core::Real> LostRegion<T> {
     pub fn region(&self) -> CarrierRegion<'_, T> {
         CarrierRegion::new(&self.body, self.cell, self.turned)
     }
+
+    /// `cell` of `body`, read turned where `turned`: a region of its own, or a
+    /// member's face that one is asked against ([`super::HeldPart::of`]).
+    pub(super) const fn standing(body: Arc<Body<T>>, cell: RegionCell, turned: bool) -> Self {
+        Self { body, cell, turned }
+    }
 }
 
 /// **The regions a boolean lost** (`BooleanBody::lost`): the bodies they
@@ -73,16 +86,100 @@ pub struct LostRegions<T: geom_core::Real> {
     operands: [Option<(Arc<Body<T>>, bool)>; 2],
     /// The result as the parting left it, where a row lost a line of it.
     parted: Option<Arc<Body<T>>>,
+    /// The folds that fused a cut's tool ([`Self::fused`]).
+    fused: Arc<[ToolFold<T>]>,
+    /// Per discard row that several operand faces hold between them, the
+    /// part each holds.
+    held: BTreeMap<usize, LostParts<T>>,
+}
+
+/// **The fold that fused solids of a cut's tool into one**
+/// (`crates/topo/README.md`, `[topo.cut-material]`), as the cut's result
+/// states it: what each step of it lost, and which of the tool's edges, as
+/// the cut's naming spells them, each edge it ended with is.
+#[derive(Debug)]
+pub struct ToolFold<T: geom_core::Real> {
+    /// Its steps, in order; at least one.
+    pub steps: Vec<ToolStep<T>>,
+    /// Each edge of the last step's body, with its key as operand B of the
+    /// cut's naming: the source column of
+    /// `BooleanNaming::graft_edges`, and what `BooleanNaming::operand_edge`
+    /// reads.
+    pub edges: Vec<(EdgeKey, EdgeKey)>,
+}
+
+/// One step of a [`ToolFold`]. The member faces are the tool's own, by key;
+/// the place beside each is its solid's in the fold.
+#[derive(Debug)]
+pub struct ToolStep<T: geom_core::Real> {
+    /// The step's result, whose arena its naming is stated in.
+    pub body: Body<T>,
+    /// The step's naming.
+    pub naming: super::BooleanNaming,
+    /// The regions the step lost, each in the sense that the cut holds its
+    /// tool's faces in: turned.
+    pub lost: LostRegions<T>,
+    /// The member faces each face and each lost region of the step holds
+    /// (`NaryStep::holdings`).
+    pub holdings: super::Holdings,
+    /// The part of each lost region that each member face holds
+    /// (`NaryStep::parts`).
+    pub parts: Vec<super::LostParts<T>>,
 }
 
 impl<T: geom_core::Real> LostRegions<T> {
     /// No region: of an operation that discarded nothing, or whose rows'
     /// regions nobody reads.
     #[must_use]
-    pub const fn none() -> Self {
+    pub fn none() -> Self {
         Self {
             operands: [None, None],
             parted: None,
+            fused: Arc::from([]),
+            held: BTreeMap::new(),
+        }
+    }
+
+    /// **What was lost in fusing a cut's tool**: one fold for each group of
+    /// the tool's solids that the cut read as one. Such a region is no part
+    /// of any operand's face that the cut itself discarded, so no discard
+    /// row of the cut's naming names it. Empty for every other boolean.
+    #[must_use]
+    pub fn fused(&self) -> &[ToolFold<T>] {
+        &self.fused
+    }
+
+    /// Says that `folds` fused the tool of the cut these are of.
+    pub(super) fn fused_by(&mut self, folds: Vec<ToolFold<T>>) {
+        self.fused = folds.into();
+    }
+
+    /// These, the regions that fusing the tool lost left out and its edges
+    /// kept: the record of a kernel that lost the regions, which a test plants
+    /// to see its reader refuse.
+    ///
+    /// # Panics
+    ///
+    /// Where a clone of these is held.
+    #[cfg(any(test, feature = "test-support"))]
+    #[must_use]
+    pub fn without_fused_regions(mut self) -> Self {
+        let Some(folds) = Arc::get_mut(&mut self.fused) else {
+            unreachable!("a test plants a record that it alone holds")
+        };
+        for step in folds.iter_mut().flat_map(|fold| &mut fold.steps) {
+            step.naming.discards.clear();
+        }
+        self
+    }
+
+    /// These, each region held the other way round: a cut holds its tool's
+    /// faces turned.
+    pub(super) fn reversed(self) -> Self {
+        let turn = |held: Option<(Arc<Body<T>>, bool)>| held.map(|(body, turned)| (body, !turned));
+        Self {
+            operands: self.operands.map(turn),
+            ..self
         }
     }
 
@@ -101,7 +198,42 @@ impl<T: geom_core::Real> LostRegions<T> {
                 .any(|d| d.operand == operand && matches!(d.region, RegionCell::Face(_)))
                 .then(|| (Arc::new(clone_of(operand)), op.holds_turned(operand)))
         });
-        Self { operands, parted }
+        Self {
+            operands,
+            parted,
+            fused: Arc::from([]),
+            held: BTreeMap::new(),
+        }
+    }
+
+    /// Reads the parts of each region that several operand faces hold, as
+    /// `holdings` gives them ([`Self::parts`]).
+    pub(super) fn read_parts(
+        &mut self,
+        op: BooleanOp,
+        discards: &[DiscardRow],
+        holdings: &Holdings,
+        operands: [&Body<T>; 2],
+        band: Band,
+    ) where
+        T: geom_brep::ScalarLanes,
+    {
+        let mut stand: [Option<Arc<Body<T>>>; 2] = [None, None];
+        let member = |(place, f): MemberFace| {
+            let body = stand[place].get_or_insert_with(|| Arc::new(operands[place].clone()));
+            let turned = op.holds_turned(Operand::BOTH[place]);
+            LostRegion::standing(Arc::clone(body), RegionCell::Face(f), turned)
+        };
+        let parts = lost_parts(self, discards, holdings, member, band);
+        self.held = (0..).zip(parts).filter(|(_, p)| !p.is_empty()).collect();
+    }
+
+    /// **The part of the region of discard row `row` that each operand face
+    /// holds**, where several hold it between them; empty where one holds it
+    /// whole.
+    #[must_use]
+    pub fn parts(&self, row: usize) -> LostParts<T> {
+        self.held.get(&row).cloned().unwrap_or_default()
     }
 
     /// The region that `row`, a discard row of the same boolean, lost.
@@ -127,6 +259,32 @@ impl<T: geom_core::Real> LostRegions<T> {
     }
 }
 
+/// The parts of each region of `lost`, in the order of its rows `discards`,
+/// that several of the faces `holdings` gives hold between them; `member` is
+/// such a face as the result holds it.
+pub(super) fn lost_parts<T: geom_brep::ScalarLanes>(
+    lost: &LostRegions<T>,
+    discards: &[DiscardRow],
+    holdings: &Holdings,
+    mut member: impl FnMut(MemberFace) -> LostRegion<T>,
+    band: Band,
+) -> Vec<LostParts<T>> {
+    let parts = |(row, held): (&DiscardRow, &Held)| {
+        let several = held.faces().filter(|faces| faces.len() > 1);
+        let Some(faces) = several else {
+            return BTreeMap::new();
+        };
+        let region = lost.of(row);
+        let part = |&m: &MemberFace| (m, HeldPart::of(&region, &member(m), band));
+        faces.iter().map(part).collect()
+    };
+    discards
+        .iter()
+        .zip(holdings.lost_rows())
+        .map(parts)
+        .collect()
+}
+
 /// One stretch of a lost region's boundary along which it bordered a face
 /// the result kept.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -137,11 +295,24 @@ pub struct LostStretch {
     /// The kept side's two end vertices, in result keys
     /// ([`DiscardRow::bordered`]).
     pub ends: (VertexKey, VertexKey),
+    /// Whether [`Self::edge`] runs to each of [`Self::ends`]. Where it does not,
+    /// the region bordered the kept face along a part of that edge alone, which
+    /// `edge` is: a fate cut broke the edge on the lost side, or laid a chord
+    /// along a part of the kept one.
+    pub reaches: (bool, bool),
+}
+
+impl LostStretch {
+    /// Whether [`Self::edge`] runs all the way between [`Self::ends`].
+    #[must_use]
+    pub const fn whole(&self) -> bool {
+        self.reaches.0 && self.reaches.1
+    }
 }
 
 /// One face a boolean discarded (`BooleanNaming::discards`), or a face
-/// it divided along an edge lying in it, whose lost region is that line
-/// (`boolean::slit`).
+/// it parted along an edge lying in it, whose lost region is that line
+/// (`boolean::slit`), whether or not the line divided it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DiscardRow {
     /// The operand the face belonged to.
@@ -151,7 +322,7 @@ pub struct DiscardRow {
     /// a fragment of.
     pub face: FaceKey,
     /// The region it lost, as a cell of the body the region stands in
-    /// ([`LostRegions::of`]): the face, or the line it was divided along.
+    /// ([`LostRegions::of`]): the face, or the line it was parted along.
     pub region: RegionCell,
     /// Each stretch along which it bordered a face the result KEPT:
     /// the kept side's two end vertices, in result keys before the
@@ -204,16 +375,16 @@ pub(super) struct ChordsAcross<'a> {
 }
 
 impl ChordsAcross<'_> {
-    /// The kept edge's ends in result keys where `he` of `operand`'s
-    /// clone is a chord with a substituted fragment across it, in the
-    /// order of `he`'s start and end.
+    /// The stretch where `edge` of `operand`'s clone is a chord with a
+    /// substituted fragment across it: the kept edge's ends in result keys, in
+    /// the order of `edge`'s start and end.
     fn bordered(
         &self,
         operand: Operand,
         edge: EdgeKey,
         start: VertexKey,
         across: FaceKey,
-    ) -> Result<Option<(VertexKey, VertexKey)>, BooleanError> {
+    ) -> Result<Option<LostStretch>, BooleanError> {
         let Some(c) = self.cuts.chord(operand, edge) else {
             return Ok(None);
         };
@@ -226,10 +397,16 @@ impl ChordsAcross<'_> {
             })
         };
         let [k0, k1] = c.kept_ends;
-        Ok(Some(if c.ends[0] == start {
-            (end(k0)?, end(k1)?)
+        let [r0, r1] = c.reaches;
+        let (ends, reaches) = if c.ends[0] == start {
+            ((end(k0)?, end(k1)?), (r0, r1))
         } else {
-            (end(k1)?, end(k0)?)
+            ((end(k1)?, end(k0)?), (r1, r0))
+        };
+        Ok(Some(LostStretch {
+            edge,
+            ends,
+            reaches,
         }))
     }
 
@@ -296,9 +473,8 @@ pub(super) fn own_in_result<T: crate::props::AtRestPolicy>(
 /// The row for discarded face `face` of `body`, an operand clone.
 ///
 /// `kept_across(mate)` says whether the face across an edge is one the
-/// result keeps beside it (the stretch is then `bordered`); `kept_ends`
-/// maps that stretch's two ends, in `body`'s keys, to the kept side's
-/// ends in result keys, given the half-edge across it. `chords` borders
+/// result keeps beside it; `bordered(edge, mate)` is the stretch then
+/// ([`DiscardRow::bordered`]), read off the half-edge across it. `chords` borders
 /// the row along the kept edges its one-sided chords run on; a path
 /// that cuts none passes `None`.
 ///
@@ -313,11 +489,7 @@ pub(super) fn discard_row<T: geom_core::Real>(
     face: FaceView<'_, T>,
     operand: Operand,
     kept_across: &dyn Fn(FaceKey) -> bool,
-    kept_ends: &dyn Fn(
-        HalfEdgeKey,
-        VertexKey,
-        VertexKey,
-    ) -> Result<(VertexKey, VertexKey), BooleanError>,
+    bordered: &dyn Fn(EdgeKey, HalfEdgeKey) -> Result<LostStretch, BooleanError>,
     chords: Option<&ChordsAcross<'_>>,
 ) -> Result<DiscardRow, BooleanError> {
     let mut row = DiscardRow {
@@ -333,17 +505,20 @@ pub(super) fn discard_row<T: geom_core::Real>(
         let through = match chords {
             Some(c) => match c.bordered(operand, ek, start, mate_face)? {
                 Some(stretch) => Some(stretch),
-                None => c.substituted(operand, (start, end), mate_face),
+                None => c
+                    .substituted(operand, (start, end), mate_face)
+                    .map(|ends| LostStretch {
+                        edge: ek,
+                        ends,
+                        reaches: (true, true),
+                    }),
             },
             None => None,
         };
-        if let Some(ends) = through {
-            row.bordered_through.push(LostStretch { edge: ek, ends });
+        if let Some(stretch) = through {
+            row.bordered_through.push(stretch);
         } else if kept_across(mate_face) {
-            row.bordered.push(LostStretch {
-                edge: ek,
-                ends: kept_ends(mate, start, end)?,
-            });
+            row.bordered.push(bordered(ek, mate)?);
         } else {
             let mut chain = Vec::new();
             body.split_root(ek, |k| {

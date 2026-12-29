@@ -362,7 +362,9 @@ fn a_cut_along_two_rulings_through_the_apex_measures_the_pinched_face() {
 /// pinched at one vertex, and props refuses it by name
 /// (`geom_brep::ConeFaceRead::ApexVertices`) at the gate. The union fills the gap
 /// and builds at its closed form, its region, tier 3′ and a watertight
-/// mesh.
+/// mesh, and is embedded: a cell in the gap between the cone face's two
+/// sectors, along the ruling that ends one of them, is read empty though
+/// that sector's other ruling has it on its face side.
 #[test]
 fn a_wedge_cut_along_two_rulings_through_its_apex_refuses_two_apex_vertices() {
     let theta = 5.5f64;
@@ -411,6 +413,21 @@ fn a_wedge_cut_along_two_rulings_through_its_apex_refuses_two_apex_vertices() {
         - PI * h.powi(3) / 6.0;
     match union(&w, &b, tol()) {
         Ok(BooleanResult::Body(body)) => {
+            let faces = body.body.faces().map(|(f, _)| f).collect();
+            let verdict = topo::clearance::embedded(
+                &body.body.geometric(),
+                faces,
+                geom_core::Band::linear(tol()).unwrap(),
+                topo::clearance::Budgets {
+                    max_cell_pairs: 1 << 16,
+                    ..topo::clearance::Budgets::MIN_SEPARATION
+                },
+            )
+            .verdict;
+            assert!(
+                matches!(verdict, topo::clearance::Embedding::Embedded),
+                "w ∪ b, its cone face two sectors at the apex: {verdict:?}"
+            );
             membership::holds_short_of_tier_3_prime(
                 "w ∪ b",
                 &body.body,
@@ -464,6 +481,62 @@ fn a_cylinder_resting_on_a_cone_apex_refuses_its_curved_wall() {
                             })
                         ),
                         "{alpha}°, {form}, ρ {rho}, {op}: {r:?}"
+                    );
+                }
+            }
+        }
+    }
+}
+
+/// **A cylinder wall resting on the apex refuses by name off every
+/// axis**: [`a_cylinder_resting_on_a_cone_apex_refuses_its_curved_wall`]'s
+/// cones and rods, both turned 0.7 about `(1, −2, 0.5)` and moved by
+/// `(0.3, −0.2, 0.1)`, so no face, axis or box of the pair is aligned
+/// with the world's. The rod's lowest ruling still rests on the apex,
+/// and the cone pair's section still lists the apex as a touch with no
+/// arc leaving it: `CurvedBooleanUnsupported` on the cylinder, in the
+/// four runs its unturned row asks (`c ∪ r`, `c ∩ r` and both
+/// differences).
+#[test]
+fn a_cylinder_resting_on_a_turned_cone_apex_refuses_its_curved_wall() {
+    let band = geom_core::Band::linear(tol()).unwrap();
+    let axis = geom_core::UnitVec3::new(
+        Vec3::new(1.0, -2.0, 0.5),
+        geom_core::test_support::StandIn::Reading,
+        band,
+    )
+    .unwrap();
+    let turn = topo::Isometry::Proper(
+        geom_core::RigidMotion::rotation(axis, 0.7)
+            .unwrap()
+            .translated(Vec3::new(0.3, -0.2, 0.1))
+            .unwrap(),
+    );
+    let moved = |b: &AtRestBody<f64>| b.moved_by(&turn, tol()).expect("a rigid motion");
+    for alpha in [30.0, 45.0] {
+        for (form, c) in [("tipped", tipped(alpha)), ("revolved", revolved(alpha))] {
+            let c = moved(&c);
+            for rho in [0.5, 2.0] {
+                let rod = moved(&finished(
+                    "the rod",
+                    crate::common::cavity::rod(Point2::new(0.0, 1.0 + rho), rho, -1.0, 1.0),
+                    tol(),
+                ));
+                for (op, r) in [
+                    ("c ∪ r", union(&c, &rod, tol())),
+                    ("c ∩ r", intersect(&c, &rod, tol())),
+                    ("c ∖ r", subtract(&c, &rod, tol())),
+                    ("r ∖ c", subtract(&rod, &c, tol())),
+                ] {
+                    assert!(
+                        matches!(
+                            r,
+                            Err(BooleanError::CurvedBooleanUnsupported {
+                                kind: geom::SurfaceKind::Cylinder,
+                                ..
+                            })
+                        ),
+                        "turned, {alpha}°, {form}, ρ {rho}, {op}: {r:?}"
                     );
                 }
             }
@@ -654,7 +727,7 @@ fn sector_beyond(theta: f64, beta: f64, d: f64) -> (f64, usize) {
 /// lobe per arc of azimuth. Two lobes touch along the axis or at the
 /// apex, and the census cannot yet clear their curved faces of two
 /// shells (`CensusUndecidable`,
-/// `work/restread/census-cross-solid-curved-pairs-undecidable-on-shell-results.md`).
+/// `work/reachhold/census-cross-solid-curved-pairs-undecidable-on-shell-results.md`).
 #[test]
 fn a_wedge_of_the_cone_cut_through_its_apex_holds_its_closed_form() {
     let band = geom_core::Band::linear(tol()).unwrap();

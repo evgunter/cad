@@ -40,7 +40,7 @@
 //!   not read; and a face check 6 refused for its orientation, which is
 //!   reported there. Check 6 refuses a face whose rows do not lift, whose
 //!   chart or images are not read, or whose windings do not sum to zero
-//!   ([`ValidationError::SplineSideUnread`]).
+//!   ([`ValidationError::CurvedSideUnread`]).
 //! - **What is exempt off one** (validate's not-yet-checked list): a face
 //!   no door reads (an edge of a kind its door does not admit, the doors'
 //!   `admits`), a torus face one of whose cycles has no stored
@@ -91,8 +91,10 @@ pub(crate) fn region_errors<T: geom_brep::ScalarLanes>(
         };
         let torus = match surface {
             geom::Surface::Sphere { .. }
+            | geom::Surface::EllipticCylinder { .. }
+            | geom::Surface::Spheroid { .. }
             | geom::Surface::Cylinder { .. }
-            | geom::Surface::Cone { .. }
+            | geom::Surface::Cone(_)
             | geom::Surface::Spindle { .. } => false,
             geom::Surface::Torus { .. } => true,
             geom::Surface::Nurbs(_) | geom::Surface::Approx(_) => {
@@ -122,7 +124,7 @@ pub(crate) fn region_errors<T: geom_brep::ScalarLanes>(
         if readings.is_empty() {
             continue;
         }
-        let Some(region) = door_region(body, face) else {
+        let Some(region) = door_region(body, face, band) else {
             continue; // no door reads the face: exempt
         };
         // One cut is read against many cycles, and keeps what it reads of
@@ -353,6 +355,74 @@ fn torus_readings(cycles: &[WoundCycle]) -> Option<Result<Vec<Reading>, usize>> 
     Some(Ok(readings))
 }
 
+/// **Check 6's finding on a torus face that by its bit `sense` is what is
+/// left outside its loops** ([`geom_brep::props::is_rest_of_torus`], which
+/// reads `loops`, the face's chart image).
+///
+/// - [`ValidationError::CurvedSenseInverted`] where a loop runs a seam
+///   ([`runs_a_seam`]): the loops bound the torus on both sides of it, so no
+///   face outside them has it for an edge, and the bit is wrong. A band
+///   whose seam cuts it open is so with its bit turned.
+/// - [`ValidationError::TorusFaceOutsideItsLoops`] where every cycle of the
+///   boundary bounds a disc, by its winding.
+///
+/// `None` too where the closed form does not read the loops, and such a face
+/// is not refused here: one with a plane's section for an edge passes with
+/// either bit, and so does a band between two rims with no seam
+/// (`work/embedgate/the-at-rest-gate-certifies-embedding.md`); one with loops
+/// that do not close, or too thin to have a side, is the measure's to
+/// refuse.
+pub(crate) fn torus_rest_finding<T: Decide>(
+    body: &Body<T>,
+    face: FaceKey,
+    surface: &geom::Surface<T>,
+    loops: &[&[geom_brep::props::LoopEdge<T>]],
+    sense: geom_brep::FaceSense,
+    band: Band,
+) -> Option<ValidationError> {
+    if !matches!(surface, geom::Surface::Torus { .. })
+        || !matches!(
+            geom_brep::props::is_rest_of_torus(surface, loops, sense, band),
+            Ok(true)
+        )
+    {
+        return None;
+    }
+    if runs_a_seam(body, face) {
+        return Some(ValidationError::CurvedSenseInverted { face });
+    }
+    let cycles = crate::surface_boundary::surface_cycle_windings(body, face).ok()?;
+    let disc = |&(_, winding): &crate::surface_boundary::WoundCycle| {
+        winding.is_some_and(crate::joint::Winding::is_zero)
+    };
+    (!cycles.is_empty() && cycles.iter().all(disc))
+        .then_some(ValidationError::TorusFaceOutsideItsLoops { face })
+}
+
+/// **Whether a loop of `face` runs a seam**: it uses one edge both ways, at
+/// images whole periods of the chart apart, by the joint elements between
+/// the two uses. The face then lies on both sides of the edge and closes on
+/// itself round the surface there. A slit, or the bridge from one rim to
+/// another, is used both ways at one image, and either side of the loop may
+/// have it for an edge; at rest it is refused for itself, as no wrap edge
+/// ([`ValidationError::DescriptionNotAdjacent`]).
+fn runs_a_seam<T: Decide>(body: &Body<T>, face: FaceKey) -> bool {
+    body.proven_face(face).cycle_loops().any(|(lp, _)| {
+        let edges = lp.edges();
+        (0..edges.len()).any(|i| {
+            let edge = edges[i].half.edge;
+            let Some(j) = (i + 1..edges.len()).find(|&j| edges[j].half.edge == edge) else {
+                return false;
+            };
+            let between: Option<Vec<_>> = edges[i + 1..=j]
+                .iter()
+                .map(|member| body.joint(member.he))
+                .collect();
+            between.is_some_and(|elements| !crate::joint::Winding::of(elements).is_zero())
+        })
+    })
+}
+
 /// How one cycle reads against a cut.
 enum Read {
     /// A vertex decided on the face's side.
@@ -372,12 +442,13 @@ enum Read {
 ///
 /// # Panics
 ///
-/// On a builder refusal other than that.
+/// On a builder refusal other than an unresolved key.
 pub(crate) fn door_region<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     face: FaceKey,
+    band: Band,
 ) -> Option<CycleSides<T>> {
-    match CycleSides::of(body, face) {
+    match CycleSides::of(body, face, band) {
         Ok(region) => region,
         Err(ContainError::Curved(PointInSolidError::CorruptFace { .. })) => None,
         Err(other) => unreachable!("a region's builder answers no {other:?}"),
@@ -396,7 +467,7 @@ pub(crate) fn door_region<T: geom_brep::ScalarLanes>(
 ///
 /// # Errors
 ///
-/// A reading in band, with its escalation.
+/// A reading in band.
 ///
 /// # Panics
 ///
@@ -753,7 +824,7 @@ mod tests {
         let mut out = Vec::new();
         for i in 0..cycles.len() {
             for k in (0..cycles.len()).filter(|&k| k != i) {
-                let mut cut = door_region(body, face).expect("a door").cut(&[k]);
+                let mut cut = door_region(body, face, band).expect("a door").cut(&[k]);
                 let cycle = &cycles[i].0;
                 let verdicts = (0..cycle.len())
                     .map(|r| {
@@ -820,7 +891,9 @@ mod tests {
             let sides = [x.he_plus, x.he_minus];
             let of_triangle = |c: &(Vec<HalfEdgeKey>, _)| sides.iter().any(|he| c.0.contains(he));
             let inner = cycles.iter().position(of_triangle).unwrap();
-            let mut cut = door_region(&body, face).unwrap().cut(&[1 - inner]);
+            let mut cut = door_region(&body, face, band(tol))
+                .unwrap()
+                .cut(&[1 - inner]);
             match read_cycle(&body, &cycles[inner].0, &mut cut, band(tol)) {
                 Read::Face => Some("face"),
                 Read::Off(_) => Some("off"),
@@ -926,10 +999,10 @@ mod tests {
             .set_face_surface(
                 seed.face,
                 FaceSurface::New {
-                    surface: geom::Surface::Cone {
-                        frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-                        slope: geom::ConeSlope::fixture_half_angle(alpha),
-                    },
+                    surface: geom::Surface::Cone(geom::Cone::at_apex(
+                        geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+                        geom::ConeSlope::fixture_half_angle(alpha),
+                    )),
                     sense: geom_brep::FaceSense::ALONG,
                 },
             )
@@ -1326,7 +1399,7 @@ mod tests {
         .erased();
         let in_band = ChainSideUnread::InBand(margin);
         let blank = ChainSideUnread::Stopped(ChainSideStop::Within);
-        let no_side = crate::spline_trim::SplineSideWhy::NoOneRegion;
+        let no_side = crate::spline_trim::CurvedSideWhy::NoOneRegion;
 
         let undecided = |ring, against| V::CycleSideUndecided {
             face,

@@ -5,7 +5,7 @@
 //! [`Drafts`] is layer-3 state that never enters the document — an
 //! expression the user is typing is not an edit until they commit it —
 //! and its methods turn typed field values into [`Expr`](editor_core::Expr)s and
-//! [`LoopProgram`]s. Nothing here names `DocSession`, `ViewerApp` or
+//! [`LoopEntry`]s. Nothing here names `DocSession`, `ViewerApp` or
 //! `egui`; the panels write these fields and read nothing back.
 //!
 //! Module kind: **vocabulary** — it names no driver type and no
@@ -15,9 +15,9 @@ use std::collections::BTreeMap;
 use std::sync::{Arc, Weak};
 
 use pncad::document::{
-    Dimension, DimensionError, Doc, Evaluation, Formula, Label, LabelFault, LoopProgram, Node,
+    Dimension, DimensionError, Doc, Evaluation, Formula, Label, LabelFault, LoopEntry, Node,
     ProfileProgram, RecipeNodeId, RecordedProgramError, Sentence, SlotId, Speaker, StepArg, StepId,
-    VarId, VarName, slot_admits,
+    SweepMotion, VarId, VarName, slot_admits,
 };
 use pncad::geom_core::{Point2, Tol, Vec2};
 use pncad::profile::{Step, Target, Verb};
@@ -198,6 +198,8 @@ pub(crate) enum PlacementField {
     /// ([`crate::placement::MateRow::key`]), which stays the row's as the
     /// rows before it leave.
     Offset(crate::placement::RowKey),
+    /// The offset of a whole mate that says several pairs.
+    WholeOffset(pncad::document::ConstraintId),
 }
 
 /// **The texts the fields `Of` names refused**, at most one a field,
@@ -1121,9 +1123,9 @@ impl StepsEdit {
             .collect()
     }
 
-    /// **Whether a held step lowers against the pen** — reads a
-    /// trace, or runs to a written coordinate along its heading — so
-    /// that only an evaluation draws the held program.
+    /// **Whether a held step lowers against the pen**
+    /// ([`HeldStep::runs_from_the_pen`]), so that only an evaluation
+    /// draws the held program.
     pub(crate) fn runs_from_the_pen(&self) -> bool {
         self.loops.iter().flatten().any(HeldStep::runs_from_the_pen)
     }
@@ -1134,7 +1136,7 @@ impl StepsEdit {
     /// # Errors
     ///
     /// [`HeldStep::program`]'s: a carrier among other steps.
-    pub(crate) fn programs(&self) -> Result<Vec<LoopProgram<Formula>>, RecordedProgramError> {
+    pub(crate) fn programs(&self) -> Result<Vec<LoopEntry<Formula>>, RecordedProgramError> {
         self.loops
             .iter()
             .map(|steps| HeldStep::program(steps))
@@ -1565,7 +1567,10 @@ fn typed_over(node: &Node<ProfileProgram>) -> Option<SlotId> {
         Node::Chamfer { .. } => Some(SlotId::ChamferDistance),
         Node::Shell { .. } => Some(SlotId::ShellThickness),
         Node::Draft { .. } => Some(SlotId::DraftAngle),
-        Node::Sweep { .. } => Some(SlotId::Heading),
+        Node::Sweep { motion, .. } => Some(match motion {
+            SweepMotion::Path { .. } => SlotId::Heading,
+            SweepMotion::Screw { .. } => SlotId::Climb,
+        }),
         // The second section's height, the first of the loft's rows; the
         // low bound of a clearance, or the one it has.
         Node::Loft { .. } | Node::Assertion(_) => node.own_slots().first().copied(),
@@ -1893,10 +1898,10 @@ impl Drafts {
             let bundle = doc.node(placement).and_then(Node::bundle);
             let stands = |field: &PlacementField| match (bundle, field) {
                 (None, _) => false,
-                // A new row's is in no document yet, and a value's freedom
-                // is the draft's to list ([`Self::retain_placement_values`]).
-                (Some(_), PlacementField::Value(_) | PlacementField::Offset(Err(_))) => true,
-                (Some(held), PlacementField::Offset(Ok(id))) => held.iter().any(|at| at.id == *id),
+                // The draft's to list ([`Self::retain_placement_values`],
+                // [`Self::retain_placement_offsets`]).
+                (Some(_), PlacementField::Value(_) | PlacementField::Offset(_)) => true,
+                (Some(held), PlacementField::WholeOffset(id)) => held.iter().any(|at| at.id == *id),
             };
             for (_, text) in self.placement_fields.refused.take_gone(stands) {
                 gone(said.clone(), text, bundle.is_some());
@@ -2359,6 +2364,7 @@ impl Drafts {
             ToolKind::Loft => "Loft",
             ToolKind::Sweep => "Sweep",
             ToolKind::Shell => "Shell",
+            ToolKind::Draft => "Draft",
             // A re-pointed axis creates no node; a new revolve is named
             // where its click commits.
             ToolKind::RevolveAxis => "Revolve",
@@ -2713,7 +2719,7 @@ impl Drafts {
     ) -> Vec<TextGone> {
         let gone = self.placement_fields.retain(|field| match field {
             PlacementField::Value(coord) => coords.is_none_or(|coords| coords.contains(coord)),
-            PlacementField::Offset(_) => true,
+            PlacementField::Offset(_) | PlacementField::WholeOffset(_) => true,
         });
         self.placement_texts_gone(gone, doc)
     }
@@ -2802,33 +2808,13 @@ impl Drafts {
 
     /// **Drop what is held for an offset no row of `tool` draws**, and
     /// answer the text to be said, `doc` naming the placement: its row
-    /// removed, or of a kind that stands off by nothing. A row that landed
-    /// since keeps its own.
+    /// removed, or of a kind that stands off by nothing.
     pub(crate) fn retain_placement_offsets(
         &mut self,
         tool: &crate::placement::PlacementEditor,
         doc: &Doc<ProfileProgram>,
     ) -> Vec<TextGone> {
         let rows = tool.rows();
-        for &(was, now) in tool.landed_as() {
-            let held = &mut self.placement_fields;
-            let fields = held.refused.fields_mut();
-            let dragged = held.dragged.iter_mut().map(|(field, _)| field);
-            let asked = (self.new_variable_offer.iter_mut())
-                .filter_map(|offer| offer.asked.as_mut())
-                .map(|asked| &mut asked.field);
-            let asked = asked
-                .chain(self.reentry.iter_mut())
-                .filter_map(|field| match field {
-                    EntryField::Placed { field, .. } => Some(field),
-                    EntryField::Slot { .. } | EntryField::Variable(_) => None,
-                });
-            for field in fields.chain(dragged).chain(asked) {
-                if *field == PlacementField::Offset(was) {
-                    *field = PlacementField::Offset(now);
-                }
-            }
-        }
         let drawn = |key| {
             rows.iter()
                 .any(|row| row.key() == key && !row.struck() && row.offset_role().is_some())
@@ -2836,6 +2822,8 @@ impl Drafts {
         let gone = self.placement_fields.retain(|field| match field {
             PlacementField::Value(_) => true,
             PlacementField::Offset(key) => drawn(*key),
+            PlacementField::WholeOffset(id) => (rows.iter().enumerate())
+                .any(|(at, row)| row.loaded() == Some(*id) && tool.whole_offset(at).is_some()),
         });
         self.placement_texts_gone(gone, doc)
     }
@@ -2843,11 +2831,14 @@ impl Drafts {
     /// **The faces a trace is to be read for** — while the
     /// profile-on-a-face tool `open` holds both a face to draw on and a
     /// face to trace, and the trace shown was not read for them against
-    /// `landed`. Drops the trace shown while it holds no such pair.
+    /// `landed`. The one shown for them is kept while a run `goes_on` that no
+    /// name can be read against yet: the next that is whole reads it again.
+    /// Drops the trace shown while the tool holds no such pair.
     pub(crate) fn trace_wanted(
         &mut self,
         open: Option<&OnFaceTool>,
         landed: Option<&Arc<Evaluation<f64>>>,
+        goes_on: bool,
     ) -> Option<(FaceSelection, FaceSelection)> {
         let Some((plane, face)) =
             open.and_then(|tool| Some((tool.face()?.face(), tool.trace()?.face())))
@@ -2858,7 +2849,8 @@ impl Drafts {
         let current = self.trace_shown.as_ref().is_some_and(|shown| {
             shown.plane == *plane
                 && shown.face == *face
-                && landed.is_some_and(|ev| Weak::ptr_eq(&shown.against, &Arc::downgrade(ev)))
+                && (goes_on
+                    || landed.is_some_and(|ev| Weak::ptr_eq(&shown.against, &Arc::downgrade(ev))))
         });
         (!current).then(|| (plane.clone(), face.clone()))
     }
@@ -2890,8 +2882,9 @@ impl Drafts {
     /// # Errors
     ///
     /// [`SeatError::NoFace`] naming [`FaceRole::DrawnOn`] while no face
-    /// or datum is latched to draw on, and the template's chain refused at the
-    /// lift.
+    /// or datum is latched to draw on, [`CommitFault::Waits`] while the trace
+    /// that sizes the profile waits for the run, and the template's chain
+    /// refused at the lift.
     pub(crate) fn on_face_op(
         &self,
         tool: &OnFaceTool,
@@ -2908,10 +2901,11 @@ impl Drafts {
                 if let Some(of) = crossing_of(tool) {
                     self.shows_its_count(&of, TO_CROSSING)?;
                 }
-                let shown = self
-                    .trace_shown
-                    .as_ref()
-                    .and_then(|shown| shown.read.as_ref().ok());
+                let read = self.trace_shown.as_ref().map(|shown| &shown.read);
+                if let Some(Err(SketchTraceFault::Unevaluated)) = read {
+                    return Err(CommitFault::Waits(crate::nodes::Waits::Run));
+                }
+                let shown = read.and_then(|read| read.as_ref().ok());
                 let (steps, after) = traced_template(shown, notation.length);
                 let chain = sketch::traced_loop(&steps, after, &self.trace_gesture, 0, notation)
                     .map_err(CommitFault::Traced)?;
@@ -3239,7 +3233,7 @@ pub(crate) fn traced_template(
         .map_or(sketch::NOTHING_DRAWN, |side| sketch::SCALED_SHARE * side);
     (
         vec![
-            Step::At(Point2::origin()),
+            Step::Start(Point2::origin()),
             Step::Toward { dx: 0.0, dy: 1.0 },
             Step::Line(crate::props::one_figure(
                 leg,
@@ -4050,7 +4044,8 @@ mod tests {
                 Notation::DEFAULT,
                 &|_, _| None,
             )
-            .expect("the square lowers"),
+            .expect("the square lowers")
+            .into(),
         ];
         let node = Node::Profile(ProfileProgram {
             loops,
@@ -4220,7 +4215,7 @@ mod tests {
     #[test]
     fn an_offer_enters_only_a_text_that_stands_where_it_was_typed() {
         use super::{Asked, EntryField, PlacementField};
-        use crate::placement::PlaceDoor;
+        use crate::placement::{PlaceDoor, RowKey};
         use pncad::document::{Coord, Operand, SlotId, TargetAxis, VarId, VarName};
 
         let empty = Doc::empty(
@@ -4266,8 +4261,8 @@ mod tests {
             ),
             (placed(node, value.clone()), placed(other, value.clone())),
             (
-                placed(node, PlacementField::Offset(Err(0))),
-                placed(node, PlacementField::Offset(Err(1))),
+                placed(node, PlacementField::Offset(RowKey::nth(1))),
+                placed(node, PlacementField::Offset(RowKey::nth(2))),
             ),
         ] {
             let asked = Asked {
@@ -4510,8 +4505,8 @@ mod tests {
         let moved_to = Step::LineTo(Target::Point(Point2::new(0.02, 0.0)));
         let same_step = |a: Step<f64>, b: Step<f64>| {
             sketch::authors_same_loops(
-                &[vec![Step::At(Point2::origin()), a]],
-                &[vec![Step::At(Point2::origin()), b]],
+                &[vec![Step::Start(Point2::origin()), a]],
+                &[vec![Step::Start(Point2::origin()), b]],
             )
         };
         let edit = drafts.steps_edit(&before, profile).expect("held");
@@ -4557,8 +4552,11 @@ mod tests {
     fn held_path(steps: Vec<Step<f64>>) -> (Doc<ProfileProgram>, Drafts, RecipeNodeId) {
         let tol = Tol::witness();
         let doc = Doc::empty_derived("drafts-ids", tol);
-        let loops =
-            vec![sketch::path_program(&steps, Notation::CANONICAL, &|_, _| None).expect("finite")];
+        let loops = vec![
+            sketch::path_program(&steps, Notation::CANONICAL, &|_, _| None)
+                .expect("finite")
+                .into(),
+        ];
         let node = Node::Profile(ProfileProgram {
             loops,
             ids: Vec::new(),
@@ -4582,12 +4580,15 @@ mod tests {
         let mm = pncad::quantity::unit_by_symbol("mm").expect("a unit");
         let five = || Formula::literal_with_unit(0.005, Dimension::Length, mm).expect("finite");
         let node = Node::Profile(ProfileProgram {
-            loops: vec![LoopProgram::Chain(vec![
-                ProgramStep::At([zero(), zero()]),
-                ProgramStep::LineTo(ProgramTarget::Point([five(), zero()])),
-                ProgramStep::LineTo(ProgramTarget::Point([five(), five()])),
-                ProgramStep::LineTo(ProgramTarget::Start),
-            ])],
+            loops: vec![
+                LoopProgram::Chain(vec![
+                    ProgramStep::Start([zero(), zero()]),
+                    ProgramStep::LineTo(ProgramTarget::Point([five(), zero()])),
+                    ProgramStep::LineTo(ProgramTarget::Point([five(), five()])),
+                    ProgramStep::LineTo(ProgramTarget::Start),
+                ])
+                .into(),
+            ],
             ids: Vec::new(),
             on: None,
         });
@@ -5016,7 +5017,10 @@ mod tests {
             notation,
         )
         .expect("finite");
-        let rounded = Step::ArcOnto(Target::Point(Point2::new(0.0, 0.02)));
+        let rounded = Step::ArcOnto(pncad::profile::DirectedTarget::Point {
+            p: Point2::new(0.0, 0.02),
+            dir: pncad::profile::toward(1.0, 0.0),
+        });
         edit.set_step(&doc, (0, 2), rounded);
         assert_eq!(
             edit.ids(),
@@ -5055,7 +5059,7 @@ mod tests {
     #[test]
     fn an_arc_mode_keeps_the_step_and_a_split_count_does_not() {
         let (doc, mut drafts, profile) = held_path(vec![
-            Step::At(Point2::new(-0.01, 0.0)),
+            Step::Start(Point2::new(-0.01, 0.0)),
             Step::ArcTo(ArcData::Bulge {
                 target: Target::Point(Point2::new(0.01, 0.0)),
                 b: 1.0,

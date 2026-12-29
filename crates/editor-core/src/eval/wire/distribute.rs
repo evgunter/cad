@@ -6,11 +6,14 @@
 //! kernel reads such a `⊔` whole too, where its pieces' seat is an area
 //! record (`topo::boolean`'s declared wall), so this is a second
 //! implementation of the rule, which
-//! `work/tally/the-editors-distribution-over-a-seat-retires-for-the-kernels-whole-body-boolean.md`
+//! `work/bypiece/the-editors-distribution-over-a-seat-retires-for-the-kernels-whole-body-boolean.md`
 //! retires.
 //!
-//! Each piece's result keeps that piece's records and is keyed by the
-//! piece's read, as the `⊔` keyed it ([`names::name_assemble`]); a
+//! Each piece's result keeps that piece's records. An intersect's is
+//! keyed by the piece's read, as the `⊔` keyed it
+//! ([`names::name_assemble`]). A cut continues the `⊔`, so it passes on
+//! the `⊔`'s names, and keys by the piece what it minted
+//! ([`names::cut_piece_view`]). A
 //! piece the boolean empties drops out, and a result with no piece left
 //! is the typed empty result. The rows a piece's boolean decided name
 //! its cells as the node's operand spells them, through the read the
@@ -50,9 +53,9 @@ pub(super) struct Operand<T: topo::AtRestPolicy + Decide> {
     pub carry: crate::eval::Carry<T>,
     /// The read the node takes it in through: what its rows name it by.
     pub seat: crate::VarId,
-    /// How a piece's names nest in the seat's table: each holder's
-    /// keying node and the piece's read there, outermost first.
-    pub wraps: Vec<(RecipeNodeId, crate::VarId)>,
+    /// How a piece's names nest in the seat's table: each holder and the
+    /// piece's read there, outermost first ([`Pieces::spelled`]).
+    pub wraps: Vec<(Arc<Pieces<T>>, crate::VarId)>,
     /// The instance a part's piece entered through
     /// ([`crate::eval::Piece::through`]); `None` for a read of this
     /// document.
@@ -108,8 +111,10 @@ impl<T: Decide + topo::AtRestPolicy> Operand<T> {
     /// keying, innermost first.
     pub(super) fn spelled(&self) -> Result<Arc<NameTable>, NodeErrorKind> {
         let mut view = Arc::clone(&self.table);
-        for &(by, read) in self.wraps.iter().rev() {
-            view = Arc::new(names::member_view(by, read, &view).map_err(NodeErrorKind::Naming)?);
+        for (holder, read) in self.wraps.iter().rev() {
+            view = holder
+                .spelled(*read, &view)
+                .map_err(NodeErrorKind::Naming)?;
         }
         Ok(view)
     }
@@ -125,7 +130,7 @@ impl<T: Decide + topo::AtRestPolicy> Operand<T> {
         for piece in &pieces.pieces {
             let bodies = piece.bodies.clone();
             let mut wraps = self.wraps.clone();
-            wraps.push((pieces.by, piece.read));
+            wraps.push((Arc::clone(pieces), piece.read));
             let unit = |body: crate::eval::Framed<T>, table, carry: &crate::eval::Carry<T>| Self {
                 node: self.node,
                 read: piece.read,
@@ -159,6 +164,24 @@ impl<T: Decide + topo::AtRestPolicy> Operand<T> {
             }
         }
         Ok(units)
+    }
+
+    /// `rows` with every cell of this piece read through the seat, for a
+    /// cut, which names them as the seat's table spells them already.
+    pub(super) fn reseated(
+        &self,
+        rows: &[crate::coincide::NamedCoincidence],
+    ) -> Vec<crate::coincide::NamedCoincidence> {
+        use crate::coincide::NamedCell;
+        let mut rows = rows.to_vec();
+        for cell in rows.iter_mut().flat_map(|row| &mut row.cells) {
+            if let NamedCell::Entity { input, .. } = cell
+                && *input == self.read
+            {
+                *input = self.seat;
+            }
+        }
+        rows
     }
 
     /// `rows` with every cell this piece's boolean named by its own
@@ -198,6 +221,17 @@ impl<T: Decide + topo::AtRestPolicy> Operand<T> {
     }
 }
 
+/// Which boolean's pieces [`assembled`] assembles, and so how its table
+/// spells their names.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Assembling {
+    /// A cut's: the names of the `⊔` it continues pass on, and what the
+    /// cut minted is keyed by the piece ([`names::cut_piece_view`]).
+    Cut,
+    /// An intersect's: every name is keyed by the piece, as a `⊔`'s is.
+    Intersected,
+}
+
 /// **What a boolean made of each piece, assembled** (`id`'s output):
 /// each non-empty result grafted beside the others as a piece keyed by
 /// the read its piece came through, with that result's names, rows and
@@ -211,6 +245,7 @@ impl<T: Decide + topo::AtRestPolicy> Operand<T> {
 /// Nothing left is the typed empty result.
 pub(super) fn assembled<T: Decide + topo::AtRestPolicy>(
     id: RecipeNodeId,
+    how: Assembling,
     outs: Vec<(crate::VarId, Option<RecipeNodeId>, OpOut<T>)>,
     tol: Tol,
 ) -> OpResult<T> {
@@ -296,6 +331,12 @@ pub(super) fn assembled<T: Decide + topo::AtRestPolicy>(
             .outputs
             .first()
             .map_or_else(names::empty, super::super::OutputNames::shared_table);
+        let table = match how {
+            Assembling::Cut => {
+                Arc::new(names::cut_piece_view(id, read, &table).map_err(NodeErrorKind::Naming)?)
+            }
+            Assembling::Intersected => table,
+        };
         parts += out.carry.parts;
         kinds.push(kind);
         pieces.push(Piece {
@@ -315,7 +356,8 @@ pub(super) fn assembled<T: Decide + topo::AtRestPolicy>(
         _ => topo::BooleanResultKind::Assembly,
     };
     let fused = fused.close();
-    let table = names::name_assemble(id, &named, fused.body()).map_err(NodeErrorKind::Naming)?;
+    let table = names::name_assemble(id, how == Assembling::Intersected, &named, fused.body())
+        .map_err(NodeErrorKind::Naming)?;
     let arrivals = super::Arrivals::of(&fused, &arrived);
     let fused = T::finish_assembled(fused, tol)
         .map_err(|findings| NodeErrorKind::NotFinished { findings })?;
@@ -352,7 +394,11 @@ pub(super) fn assembled<T: Decide + topo::AtRestPolicy>(
     let (census_rows, reads) = arrivals.named(&fused, &table, rows);
     coincidences.extend(census_rows.iter().map(|row| row.row.clone()));
     let fused = Arc::new(fused);
-    let pieces = Arc::new(Pieces { by: id, pieces });
+    let pieces = Arc::new(Pieces {
+        by: (how == Assembling::Intersected).then_some(id),
+        marks: Vec::new(),
+        pieces,
+    });
     // What it made is the `⊔` of what each piece's boolean made, so the
     // census of that `⊔` runs at this door, over the pieces made here
     // ([`crate::product::Census`]).

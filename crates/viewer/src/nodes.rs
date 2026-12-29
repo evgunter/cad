@@ -122,8 +122,7 @@ use pncad::document::{
 };
 use pncad::prelude::StableName;
 use pncad::select::{
-    InterrogateError, Resolution, ResolveIndeterminate, RunCtx, SplitHalf, Whose, leaf_role,
-    resolve,
+    InterrogateError, Resolution, ResolveIndeterminate, RunCtx, SplitHalf, leaf_role, resolve,
 };
 
 use crate::frame::Tone;
@@ -1491,7 +1490,8 @@ pub fn said(sentence: &pncad::document::Sentence) -> String {
 }
 
 /// **[`said`] over the document on screen**: each node it mentions by
-/// [`called`], as a drawn sentence says it.
+/// [`called`] and each variable as [`mention_in`] says it, which is how
+/// a drawn sentence says them.
 pub fn said_in(doc: &Doc<ProfileProgram>, sentence: &pncad::document::Sentence) -> String {
     said_by(sentence, &|mention| mention_in(doc, mention))
 }
@@ -1579,11 +1579,18 @@ pub fn mention_text(mention: &pncad::document::Mention) -> String {
 }
 
 /// [`mention_text`] over the document on screen: a node by [`called`]
-/// where the mention is of that document.
+/// where the mention is of that document, and an unnamed variable `doc`
+/// holds by its reader ([`crate::props::variable_label`], VR2), as the
+/// button that offers it says it.
 pub fn mention_in(doc: &Doc<ProfileProgram>, mention: &pncad::document::Mention) -> String {
     match mention.mentioned() {
         pncad::document::Mentioned::Node(node) if mention.document() == Some(doc.id()) => {
             called(doc, node)
+        }
+        pncad::document::Mentioned::Var(var)
+            if var.name().is_none() && doc.var(var.id()).is_some() =>
+        {
+            crate::props::variable_label(doc, var.id())
         }
         _ => mention_text(mention),
     }
@@ -2337,7 +2344,8 @@ pub(crate) fn asked_of(doc: &Doc<ProfileProgram>, id: RecipeNodeId) -> Vec<pncad
                     editor_core::MeasureReads::Pair { refs, .. } => {
                         refs.into_iter().copied().collect()
                     }
-                    editor_core::MeasureReads::Solids { of } => vec![*of],
+                    editor_core::MeasureReads::Solids { of }
+                    | editor_core::MeasureReads::Diameter { of } => vec![*of],
                 })
                 .collect()
         }
@@ -2497,12 +2505,7 @@ pub fn site_lines(
             // output is said again only where it is another node's.
             let said_by_its_name = match (&entry.on, &entry.cited) {
                 (pncad::document::SiteOn::Operand(at), pncad::document::SiteName::Named(name)) => {
-                    doc.operation_of(at.read)
-                        .is_some_and(|on| match doc.read_at(on).whose(name) {
-                            Whose::Part(instance) => instance == Some(on),
-                            Whose::Here => name.node == on,
-                            Whose::Unknown => false,
-                        })
+                    doc.operation_of(at.read).is_some_and(|on| name.node == on)
                 }
                 _ => false,
             };
@@ -3024,6 +3027,7 @@ fn repair_named(kind: &NodeErrorKind) -> Option<RecipeNodeId> {
         | NodeErrorKind::Skin { .. }
         | NodeErrorKind::Loft(_)
         | NodeErrorKind::PathSweep(_)
+        | NodeErrorKind::ScrewSweep(_)
         | NodeErrorKind::ToleranceConflict { .. }
         | NodeErrorKind::ParamBox { .. }
         | NodeErrorKind::Seed { .. }
@@ -3044,7 +3048,7 @@ fn repair_named(kind: &NodeErrorKind) -> Option<RecipeNodeId> {
         | NodeErrorKind::IndexCount { .. }
         | NodeErrorKind::IndexCountOutOfRange { .. }
         | NodeErrorKind::UnschedulableCycle
-        | NodeErrorKind::Shell(_)
+        | NodeErrorKind::Shell { .. }
         | NodeErrorKind::ShellLaneUnsupported { .. }
         | NodeErrorKind::Draft { .. }
         | NodeErrorKind::DraftLaneUnsupported { .. }
@@ -3293,7 +3297,7 @@ mod picked_name {
                 said(&cap(CapEnd::End), boss, 0),
                 said(&cap(CapEnd::End), boss, 1),
                 said(&carried(union), union, 0),
-                said(&carried(subtract), subtract, 0),
+                said(&cap(CapEnd::End), subtract, 0),
             ],
             [
                 format!("the start cap of Extrude {b}, on Place {p}"),

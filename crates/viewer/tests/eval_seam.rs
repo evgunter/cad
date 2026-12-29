@@ -45,8 +45,8 @@ use viewer::session::{DocSession, Landing, Outstanding, SessionOp};
 trait Drainable {
     /// What one answer is.
     type Done;
-    /// [`EvalService::poll`] and its two siblings.
-    fn take(&mut self) -> Option<Self::Done>;
+    /// Every answer that [`EvalService::poll`] or its two siblings have now.
+    fn take(&mut self) -> Vec<Self::Done>;
     /// [`EvalService::busy`] and its two siblings.
     fn working(&self) -> bool;
 }
@@ -56,8 +56,8 @@ macro_rules! drainable {
     ($seam:ty, $done:ty) => {
         impl Drainable for $seam {
             type Done = $done;
-            fn take(&mut self) -> Option<$done> {
-                self.poll()
+            fn take(&mut self) -> Vec<$done> {
+                std::iter::from_fn(|| self.poll()).collect()
             }
             fn working(&self) -> bool {
                 self.busy()
@@ -71,8 +71,10 @@ impl Drainable for viewer::evalseam::ThreadEvaluator {
     type Done = EvalSeen;
     /// A run's last word is its answer; what it said on the way is not
     /// one.
-    fn take(&mut self) -> Option<EvalSeen> {
-        std::iter::from_fn(|| self.poll()).find(EvalSeen::is_last)
+    fn take(&mut self) -> Vec<EvalSeen> {
+        (std::iter::from_fn(|| self.poll()).flat_map(common::apart))
+            .filter(EvalSeen::is_last)
+            .collect()
     }
     fn working(&self) -> bool {
         self.busy()
@@ -102,9 +104,7 @@ drainable!(viewer::evalseam::ThreadFitter, FitDone);
 fn drained<S: Drainable>(seam: &mut S, at_least: usize) -> Vec<S::Done> {
     let mut results = Vec::new();
     for _ in 0..10_000 {
-        while let Some(done) = seam.take() {
-            results.push(done);
-        }
+        results.extend(seam.take());
         if !seam.working() && results.len() >= at_least {
             return results;
         }
@@ -814,6 +814,7 @@ fn a_canceled_run_does_not_place_what_it_was_working_out() {
         })
         .take(10_000)
         .flatten()
+        .flat_map(common::apart)
         .find(|seen| seen.generation == Generation::FIRST && seen.is_last())
         .expect("it ends, and what it made is handed out");
         let ran = last.ended().expect("its last word");
@@ -1490,6 +1491,7 @@ fn a_state_on_the_way_is_no_last_word_though_the_run_has_halted() {
         generation,
         doc: Arc::clone(&doc),
         word: Word::OnTheWay(state),
+        older: Vec::new(),
     };
     assert!(!on_the_way.is_last());
     assert_eq!(session.land(on_the_way), Landing::Underway);
@@ -1498,9 +1500,10 @@ fn a_state_on_the_way_is_no_last_word_though_the_run_has_halted() {
 }
 
 /// **What `poll` hands out, over 100 drawn orders of submit, cancel, wait
-/// and poll**: of a run that a later submit replaced its last word alone, at
-/// most once and of its own document; nothing after a run's last word; and
-/// the last word of the newest always.
+/// and poll**, of edits and a drag's moves: of a run that a later submit
+/// replaced its last word alone, at most once and of its own document, by
+/// itself or beside a state of the newest on its way; nothing after a run's
+/// last word; and the last word of the newest always.
 #[cfg(not(target_family = "wasm"))]
 #[test]
 fn every_order_of_submit_cancel_and_poll_keeps_the_last_word_last() {
@@ -1510,7 +1513,7 @@ fn every_order_of_submit_cancel_and_poll_keeps_the_last_word_last() {
         doc = common::inserted(&doc, common::square(0.03), tol).0;
     }
     let doc = Arc::new(doc);
-    let (mut on_the_way, mut lasts) = (0, 0);
+    let (mut on_the_way, mut beside, mut lasts) = (0, 0, 0);
     for seed in 1..=100_u64 {
         let kept = KeptResults::default();
         let mut seam = viewer::evalseam::ThreadEvaluator::new();
@@ -1521,6 +1524,13 @@ fn every_order_of_submit_cancel_and_poll_keeps_the_last_word_last() {
         let mut take = |seam: &mut viewer::evalseam::ThreadEvaluator, asked, ended: &mut bool| {
             let Some(seen) = seam.poll() else { return };
             assert!(!*ended, "seed {seed}: something after the last word");
+            for older in &seen.older {
+                assert!(!seen.is_last(), "seed {seed}: beside a last word");
+                assert!(Some(older.generation) != asked, "seed {seed}");
+                assert!(older.is_last(), "seed {seed}: a replaced run on its way");
+                assert!(replaced.insert(older.generation), "seed {seed}: twice");
+                beside += 1;
+            }
             if Some(seen.generation) != asked {
                 assert!(seen.is_last(), "seed {seed}: a replaced run on its way");
                 assert!(replaced.insert(seen.generation), "seed {seed}: twice");
@@ -1542,12 +1552,16 @@ fn every_order_of_submit_cancel_and_poll_keeps_the_last_word_last() {
             match draw % 8 {
                 0 | 1 => {
                     generation = generation.next();
+                    let of = match (draw >> 8) % 4 {
+                        0 => RunOf::Committed,
+                        _ => RunOf::Preview,
+                    };
                     seam.submit(EvalRequest {
                         generation,
                         doc: Arc::clone(&doc),
                         tol,
                         resolver: None,
-                        kept: (kept.clone(), RunOf::Committed),
+                        kept: (kept.clone(), of),
                     });
                     (asked, ended) = (Some(generation), false);
                 }
@@ -1567,8 +1581,6 @@ fn every_order_of_submit_cancel_and_poll_keeps_the_last_word_last() {
         assert!(seam.poll().is_none(), "seed {seed}");
         assert!(!seam.busy(), "seed {seed}");
     }
-    assert!(
-        on_the_way > 0 && lasts > 0,
-        "{on_the_way} on the way, {lasts} last"
-    );
+    println!("{on_the_way} on the way, {beside} beside, {lasts} last");
+    assert!(on_the_way > 0 && lasts > 0);
 }

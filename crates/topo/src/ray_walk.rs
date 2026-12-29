@@ -73,6 +73,7 @@
 //! relabel.
 
 pub(crate) use crate::rows::{ParityRows, SegmentRows};
+use geom_core::SizedPass;
 use geom_core::k_stats::{AttemptEnd, Ended, OneSided, Wanting, checking, one_sided, read_in_turn};
 use geom_core::ladder::{Aborts, Evidence, Ranked, Refusal, climb_any};
 use geom_core::{
@@ -440,13 +441,14 @@ impl<T: Decide, H> Crossings<T, H> {
         self,
         order: N,
         band: Band,
-        apart: impl FnOnce(Option<geom_core::solved::Unreached>, &H, &H) -> RayFault<E>,
+        apart: impl FnOnce(Option<geom_core::Indeterminate>, &H, &H) -> RayFault<E>,
     ) -> Result<Option<H>, RayFault<E>> {
         use geom_core::solved::{Reach, decide_reaching_signed};
         let gap_as = |k: usize, b: usize| {
             let [of_k, of_b] = [k, b].map(|i| self.reach(i).map(Reach::of));
             let reach = Reach::both(of_k, of_b);
-            decide_reaching_signed(order, self.ahead[k].0 - self.ahead[b].0, reach, band)
+            let gap = self.ahead[k].0 - self.ahead[b].0;
+            decide_reaching_signed(order, gap, reach, band)
         };
         // argmin-fold: nearest-unique — not the decided argmin: the closest is certified against
         // EVERY other crossing, a tie or a reversal with it a graze and an undecided pair with it
@@ -552,9 +554,10 @@ impl<T: Decide, H, W> Crossings<T, H, W> {
                     order,
                     Margin::of(spans[k].1 - spans[b].0),
                     band,
-                    "two crossings not shown in order are summed, which holds in either",
+                    "a proof: a closed boundary's crossings alternate, so a sum over any of them in \
+                     a row turns as the first of them does, and a member sums fewer",
                 );
-                let shown = read.shows() == Some(Sign::Negative);
+                let shown = read.prunes(SizedPass::Negative).is_some();
                 if read.undecided().is_some() {
                     unordered.push(([k, b], read));
                 }
@@ -574,10 +577,11 @@ impl<T: Decide, H, W> Crossings<T, H, W> {
                             order,
                             Margin::of(spans[j].1 - at),
                             band,
-                            "a place not shown past the cluster is read",
+                            "a proof: a place past the cluster is no part of its sum, and one read \
+                             early can only set the box's ray aside",
                         )
-                        .shows()
-                            == Some(Sign::Negative)
+                        .prunes(SizedPass::Negative)
+                        .is_some()
                     })
             });
             waiting = beyond;
@@ -1488,8 +1492,8 @@ mod tests {
                 geom_core::test_support::StandIn::Reading,
                 band(),
                 |why, _, _| match why {
-                    Some(geom_core::solved::Unreached::Straddle(_)) => RayFault::InBand("straddle"),
-                    Some(geom_core::solved::Unreached::InBand(_)) => RayFault::InBand("in band"),
+                    Some(why) if why.encloses_a_zero() => RayFault::InBand("straddle"),
+                    Some(_) => RayFault::InBand("in band"),
                     None => RayFault::Graze,
                 },
             )

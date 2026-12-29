@@ -1,86 +1,90 @@
 ---
 id: surface-pair-sections-are-classified-by-tables-beside-route
 kind: issue
-title: Surface-pair sections are classified by five tables beside intersect::route, which only replace_face consults
-status: parked
+title: An offset chooses what two surfaces meet in once for each edge, so two edges on one pair can take different curves
+status: open
 opened: 2026-10-14
 priority: P1
 cost: H
-design: true
-blocked_on: [10986, 10418, 10890]
 ---
 
-Found by the pair-table audit (`fuse/every-pair-question-has-one-total-table`, #5078). The rule it tests is D3's "One reading per question" (`docs/DESIGN.md`, D3): every decision about carriers is a reading (of one carrier against a point, of a carrier pair's pose, or of a pair outcome that takes the pose); each reading is one exhaustive match with one method per arm and no fallback, and every consumer reads it. C5 (`crates/geom-brep/README.md`) is that rule's instance for surface and curve pairs.
+`[one-way.region]` (`docs/DESIGN.md`): which curve stands for a section is
+chosen once for the pair in an operation, over everywhere that the pair's
+faces can meet, and held. A reader that uses less of it takes its part and does
+not choose again.
 
-## What
+**What is wrong.** The offset doors choose once for each edge. `derive_edge`
+(`crates/topo/src/replace_face.rs`) asks `offset_derive::section_closed`
+(`crates/topo/src/offset_derive.rs`) for the closed form over a ball about that
+edge (`moved_region`), and tries wider balls in turn (`region_widths`). It is so
+for every pair whose closed form reads a region
+(`geom_brep::pair_section::reads_region`): a plane against a cylinder, an
+elliptic cylinder or a cone, and a cylinder or a cone against another.
 
-`intersect::route` (`crates/geom-brep/src/intersect.rs:189`) is the one exhaustive
-`(SurfaceKind, SurfaceKind)` table C5 names. In the tree, only `replace_face`
-consults it (`crates/topo/src/replace_face.rs`, ~l.2130, 2574, 2924). Five other places answer
-"what is the section of these two carriers" with their own tables, and each ends in a wildcard:
+**Where two edges part.** By reading; no pose was built. Take two edges at
+different distances on one pair, as when a notch breaks a flat cut on a wall in
+two:
 
-- `section_cert::classify` (`crates/topo/src/boolean/section_cert.rs:629`):
-  - torus and cone sub-tables plus cylinder, sphere and Nurbs×plane arms, with its own predicates;
-  - `_ => Section::Intractable`;
-  - it serves pairs `route` marks unimplemented (cone×cone, cone×sphere, cone×torus,
-    sphere×torus, torus×torus, cylinder×torus).
-- `join::kind_arm` (`crates/topo/src/boolean/join.rs:273`) and `pair_section_frame_at` (`:2813`), with `frame_extent` beside them:
-  - a second kind table;
-  - `_ => KindArm::None`, which `bool_connect` (`:957`) reads as "try the face-pair arm, else the edge-plane lane" (a runtime fallback);
-  - a cylinder pair with skew axes drops through at runtime.
-- `offset_derive::section_closed` (`crates/topo/src/offset_derive.rs:518`):
-  - plane×{plane by its own `plane_plane`, cylinder, cone, sphere, torus} and cone×cylinder;
-  - `_ => Unsupported`.
-- `chord_join::section_case` (`crates/topo/src/chord_join.rs:1275`): plane×{cylinder, cone, sphere, torus}, `_` refused typed.
-  Its narrowing is documented.
-- `offset_axial`'s meridian `Profile` solve: `crates/topo/src/offset_axial.rs` header says
-  "It does not route through the C5 table". It re-solves coaxial pairs, and calls `plane_torus_section` by name as a wildcard arm (~l.2117).
+- a plane within ε of a frustum's missing tip: over an edge far from the tip,
+  two rulings stand within ε of the hyperbola, and over one near it they do not
+  (`SectionPoseRead::PlaneConeApexPair`);
+- a plane nearly parallel to a cone's side: a parabola over a short reach, and
+  an ellipse or a hyperbola over a long one (`PlaneConeType`);
+- a plane nearly parallel to a cylinder's axis: rulings over a short edge, and
+  an ellipse over a long one (`PlaneCylinderParallel`).
 
-Parallel cylinders of unequal radius showed the cost: `route_pose` refused them, while
-`join` (`parallel_radical_plane`), `section_cert::cylinder_cylinder` and `locus::cylinders_locus` each served them.
-Since SECTARMS's PRs 6139 and 6151, `route_pose` and the section certificate both read the pair's
-pose on the section value (`geom_brep::pair_section::cylinders`); `join` and `locus` still read their own.
+Each curve is within ε of the section over its own edge. The two are not parts
+of one curve, so whatever takes them for that (a merge, a later cut, a box
+walking the join) finds that they are not.
 
-## Owed
+**What to build.** The slot is there. `PairSections` holds one reading for each
+pair, over a ball that encloses all of its edges' balls, but only marched
+sections use it, and `pair_sections` leaves a plane's pairs out. Put the closed
+form's choice in it too, and let each edge take its component from there.
 
-Re-aimed to D3 "One reading per question". The section is a pair *outcome*. One outcome reading owns it: it takes the pair's pose reading (`route_pose`'s classification, decided once) as input and decides no pose of its own. `route` is that reading's kind-level dispatch (kinds to arm, then the arm's method), not a table beside it, so which pairs the reading serves is derived from what it does.
+- `arm_serves` and `neighbour_section` read the pair's pose over a reach of
+  their own before the section is asked for. They read the held one.
+- `replace_face::pair_over_its_span` reads a plane and a cone again over the new
+  edge. As a check that refuses it may stay. It may not choose.
+- A marched section that gives an edge nothing over the pair's ball is marched
+  again over the edge's own. That is a second choice of the same kind. Either it
+  goes, or the reason that it cannot part from the first is written there.
+- `region_widths` widens one edge's ball until the section is found. Over the
+  pair it has to widen for all of its edges at once, or be dropped.
+- The wider reading costs poses, as it did in a split
+  (`a-plane-that-leans-a-few-bands-off-a-long-walls-rulings-is-refused`): some
+  that built will refuse in the band. Count them, as PR 11757 did.
 
-- Each of the five consumers reads the outcome reading. One that serves fewer pairs (`chord_join::section_case`'s declared narrowing, `section_closed`, the `offset_axial` profile solve) matches on the reading's answer and refuses the rest typed. It never matches on kinds to choose its own method; a consumer that asks at kind level before it holds the operands asks `route`.
-- `join`'s `KindArm::None` read as "try the face-pair arm, else the edge-plane lane", and the skew-cylinder drop-through, are fallbacks D3 forbids.
-- A pair a consumer can section and the reading cannot (cone×cone, cone×sphere, cone×torus, sphere×torus, torus×torus, cylinder×torus; parallel cylinders of unequal radius) is an arm owed to the reading, with its pose owed to the pose reading, rather than a lane kept beside it.
+Files: `offset_derive.rs` and `replace_face.rs` in `crates/topo/src`.
 
-Line numbers are as of main, 2026-10-14.
+**It waits on SHELL's draft PR 12078**, which moves the open conics into the
+same slot, renames its march, and rewrites `pair_over_its_span` to mint the
+conic's arc between the edge's ends.
 
-## 2026-11-02: a cited site retired (SECTARMS stage 3)
+**Start with a red test**: one of the three poses above, with two edges on one
+pair that take different curves. If none can be built, this is P2.
 
-Branch `sectarms/cylinder-join-reads-value` retires `topo::boolean::join`'s
-`cylinder_pair_axes`, `cylinder_pair_frame`, `crossing_cylinder_reading`
-and `parallel_radical_plane`. The join now reads two cylinders on the
-section value (`join::cylinder_read`), and the parallel lane takes its
-plane from `geom_brep::CylinderCylinderPose::rulings_plane`. The hit
-above that cites one of those sites no longer exists. The rest of the
-row stands as filed.
+**Done** when an offset reads each pair of moved surfaces once, whatever the
+number of edges, and that pose holds one choice.
 
-## 2026-11-02: the rulings plane retired too (SECTARMS stage 3b-i)
+## The other readers
 
-Branch `sectarms/cylinder-carried-closed-form` retires the parallel
-lane's plane: `geom_brep::CylinderCylinderPose::rulings_plane` and
-`topo::boolean::join`'s `GermLane::Rulings`, `rulings_are_straight` and
-`rulings_normal` are gone. A parallel cylinder pair now rides its
-carried rulings (`chord_join::carried_chord_spec`'s closed-form arm).
-The note above that names the rulings plane no longer points at live
-code. The rest of the row stands as filed.
+Each has a row of its own, and none is this one's to build:
 
-## Band and names (2026-12-24, tracker clean-up)
+- here: `the-axial-offset-door-reads-a-cone-and-a-caps-section-once-for-each-edge`,
+  and C5's choice of a formula in the band,
+  `a-plane-near-a-cones-apex-refuses-where-only-the-formula-is-open`;
+- inside the Boolean: `a-boolean-reads-a-plane-pairs-section-once-for-each-chord`,
+  `the-plane-wall-chord-reads-a-held-plane-cone-pair-at-its-own-reach`,
+  `the-sectors-read-a-plane-cone-pair-at-their-own-window`,
+  `the-guard-reads-plane-cone-on-its-own-classifier`,
+  `the-certificate-reads-a-held-plane-cone-pair-on-its-own-classifier`,
+  `the-cone-pairs-decide-their-apex-where-no-face-holds-it`;
+- in a split:
+  `a-split-reads-a-walls-section-over-one-face-for-an-apex-germ-and-a-sections-angle`;
+- at import: `import-chooses-a-pairs-section-once-for-each-printed-edge`;
+- the two tables of kinds, `route` and `pair_section`'s `arm`:
+  `the-c5-kind-dispatch-is-spelled-twice`.
 
-Read on 2026-12-24: `kind_arm`, `section_case`, `section_cert::classify` and `route` remain; `section_closed` is gone. Banded P1 as several implementations of one decision (`work/README.md`, Priority).
-
-## Re-read against main (2026-12-25)
-
-Report: `pair-pose-and-section.md` on `analysis/honeone/re-read-1225`. Where it differs, the sections above are history.
-
-- **Built:** `geom_brep::pair_section` is the outcome reading, total over the kinds but for spindles and two cones through one apex (`sectcone/three-cone-poses-have-no-section`). The operation's table, the join's carried germs, `offset_derive::section_closed` (which still exists) and most of `section_cert::classify_known` read it. The join's "try, else" lane and the skew-cylinder drop-through are gone.
-- **Left, and the row's substance: plane × cone.** One pose is read by about ten doors at their own reaches: the value over the operation's region, the certificate over the overlap's ball, the join over the cone face, the chord from its base vertex, `offset_derive` over the edge, and `sectors` and `replace_face::pair_over_its_span`, which this row did not list. They disagree on a plane nearly parallel to a generator, or in band of the apex: the join can order germs on a line pair where the held section says hyperbola (`join::held_off_the_value` says so).
-- **Left, smaller:** the certificate's own cone × sphere, `Elsewhere` cone × cone and coaxial cone × torus count; `chord_join`'s plane × sphere and plane × cylinder; `offset_axial`'s two mints by name.
-- `route` and `pair_section`'s `arm` are two kind tables (`sect/the-c5-kind-dispatch-is-spelled-twice`).
-- **The design question** is the extent's, shared with `carrier-coincidence-is-decided-by-seven-readings`. The build then waits on PRs 10418 and 10890.
+`[one-way.region]`'s *Not yet* in `docs/DESIGN.md` links here. It goes when the
+rows above that choose a held pair again are closed.

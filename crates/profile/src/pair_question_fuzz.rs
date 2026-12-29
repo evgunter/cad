@@ -22,12 +22,11 @@ test_utils::gated_to![
 ];
 
 use geom_core::k_stats::{Bracket, Recorded};
-use geom_core::test_support::RawEnds as _;
 use geom_core::{Arc2, Band, Decide, Interval, Point2, Tol};
 use test_utils::fuzz;
 
 use crate::Segment;
-use crate::seg::{Consistency, Seg, SegKind, build_seg};
+use crate::seg::{Consistency, Seg, build_seg};
 use crate::validate::judge_pair;
 
 /// A corner: where it stands at the nominal, how fast it moves with the
@@ -73,7 +72,7 @@ fn segs<T: Decide>(corners: &[Corner], closed: bool, s: T, band: Band) -> Option
 }
 
 /// The pair's answer in words, and its record.
-fn read<T: Decide>(
+fn read<T: geom::StoresFoot>(
     loops: &[Vec<Seg<T>>],
     (i, j): ((usize, usize), (usize, usize)),
     band: Band,
@@ -144,7 +143,7 @@ fn a_box_answers_a_pair_as_every_member_does() {
         }
         let half = [3.0 * eps, 100.0 * eps, 1e-6, 1e-3][rng.below(4)];
         let (outline, beside) = corners.split_at(loop_of);
-        fn both<T: Decide>(
+        fn both<T: geom::StoresFoot>(
             o: &[Corner],
             b: &[Corner],
             s: T,
@@ -155,16 +154,6 @@ fn a_box_answers_a_pair_as_every_member_does() {
         let Some(over) = both(outline, beside, Interval::from_bounds(-half, half), band) else {
             continue;
         };
-        // An arc of a centre far outside the session box can read a crossing
-        // clear at `f64`, before any screen
-        // (`work/profile/a-near-full-arc-of-a-far-centre-reads-a-crossing-clear-one-way-round.md`).
-        let far = |s: &Seg<Interval>| match &s.kind {
-            SegKind::Arc(g) => g.arc.radius.hi() > 3_000.0,
-            SegKind::Line | SegKind::Ellipse(_) => false,
-        };
-        if over.iter().flatten().any(far) {
-            continue;
-        }
         let members: Vec<(f64, Vec<Vec<Seg<f64>>>)> = (-4..=4)
             .map(|k| half * f64::from(k) / 4.0)
             .filter_map(|s| Some((s, both(outline, beside, s, band)?)))

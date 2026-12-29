@@ -2,10 +2,12 @@
 id: the-default-ladder-has-no-wider-ring-to-try
 kind: issue
 title: The drive's default retry ladder has no wider ring to try, so an identity over a typed sine and cosine freezes at 256 bits where 384 prove it in the same time
-status: dispatched
+status: closed
 opened: 2026-12-25
+closed: 2026-12-25
 priority: P1
 cost: M
+pr: 11227
 branch: boxfinish/the-default-ladder-has-no-wider-ring-to-try
 ---
 
@@ -55,3 +57,16 @@ arcs it has only the cap itself raised, which is dear.
 
 **Done** when the document above certifies in one leaf at the drive's defaults,
 or the ladder's doc says what the attempt costs and why it is not offered.
+
+## Closed (2026-12-25)
+
+`DEFAULT_SYM_RETRY` asks one attempt at 1024 bits after the kept atoms. The
+document above certifies in one leaf at the drive's defaults
+(`a_flush_union_turned_by_a_typed_sine_certifies_over_its_far_side`). Of the
+1,600 draws 1,460 certify where 1,346 do on the main it merges into, and of
+1,600 of other seeds 1,472 where 1,338 do. None is lost.
+
+**Its price is bounded.** The attempt asks only what the coefficient bound
+stopped, under a sixteenth of the session's terms, where its answer can be used,
+and no one ask of it comes to more than a fixed amount of work. The constant's
+own doc has the figures.

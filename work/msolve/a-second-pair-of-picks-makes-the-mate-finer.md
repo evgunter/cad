@@ -2,11 +2,12 @@
 id: a-second-pair-of-picks-makes-the-mate-finer
 kind: unit
 title: In the placement editor, a second pair of picks makes the mate finer instead of being refused
-status: parked
+status: closed
 opened: 2026-12-24
+closed: 2026-12-25
 priority: P1
 cost: H
-blocked_on: [a-pivot-and-a-frame-are-built-by-a-cut]
+pr: 11297
 ---
 
 
@@ -35,3 +36,15 @@ footing", and `[variables.poses]`).
 - `crates/viewer/README.md`, "The placement editor commits a placement's
   whole bundle", says so in place of "a mate that repeats an equation is
   refused where it is written".
+
+## What it became (2026-12-25)
+
+The design is in `crates/viewer/README.md`, "The placement editor commits a
+placement's whole bundle", and the kernel's side in
+`crates/editor-core/ASSEMBLY.md` (`finer_mate`, `said_apart`). What it leaves:
+
+- A pivot with a pair of flats beside it, or a flag with an axis, is still
+  refused, since no cut makes a pose of the two:
+  `a-pivot-and-a-flat-make-no-finer-pose`.
+- Of two edges picked on a rested part, a flag holds the one way round that
+  sets both faces on one side of the line.

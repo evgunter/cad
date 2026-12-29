@@ -4,14 +4,14 @@
 //!
 //! That answer is of the carriers. Two carriers of one kind read apart by a
 //! sign levered over a ball round both faces, and two of two kinds compare
-//! nothing ([`crate::boolean::PairVerdict`]), so both hold of two faces that
+//! nothing ([`crate::carrier_pair::PairVerdict`]), so both hold of two faces that
 //! stay within the band of each other over all they span: a short coin
 //! turned a few `ε` in its bore, or a washer in a slow taper, whose apex is
 //! far off and moves by the rounding of its radii. Two faces that rest so
 //! are a rest.
 
 use geom::Surface;
-use geom_core::{Band, Decide, Margin, Point3, Sign, Vec3};
+use geom_core::{Band, Decide, Margin, Point3, Share, Sign, Vec3};
 
 use super::{CensusRead, decide};
 use crate::body::Body;
@@ -112,8 +112,8 @@ fn stations<T: Decide>(body: &Body<T>, face: FaceKey) -> Vec<(Point3<T>, Vec<Vec
                     continue;
                 };
                 let (t0, t1) = curve.params();
-                out.extend((0..=8).map(|k| {
-                    let t = t0 + (t1 - t0) * T::from_f64(f64::from(k) / 8.0);
+                out.extend((0..=8_u32).map(|k| {
+                    let t = T::station(t0, t1, k, 8_u32);
                     let along = curve.carrier().deriv(t).normalize();
                     (curve.carrier().eval(t), vec![along])
                 }));
@@ -149,10 +149,10 @@ fn inside<'a, T: geom_brep::ScalarLanes>(
         })
     });
     ways.flat_map(move |(p, way)| {
-        (0..12).filter_map(move |k| {
-            let step = reach * T::from_f64(0.5_f64.powi(k));
+        (0..12_u32).filter_map(move |k| {
+            let step = reach * T::share(Share::of(1_u32, 1_u32 << k));
             let q = p + way * step;
-            let q = q - geom_brep::implicit_gradient(on, q).normalize() * stand_off(on, q)?;
+            let q = onto(on, q)?;
             matches!(
                 placement_unheld(body, face, q, band),
                 Ok((CurvedPlacement::Trim(Some(FaceContainment::In)), ..))
@@ -163,21 +163,40 @@ fn inside<'a, T: geom_brep::ScalarLanes>(
 }
 
 /// How far `p` stands off `surface`, signed along its gradient there; for a
-/// cone, off the nearer nappe's line, which no point of it is nearer than.
-/// `None` for a surface with no implicit form.
+/// cone, off the nearer nappe's line, which no point of it is nearer than,
+/// and for an elliptic cylinder a floor on it.
+/// A spheroid's is its residual: its sign on the band is the distance's, which
+/// it agrees with to first order beside the surface, and past the band it is
+/// no measure of how far. `None` for a surface with no implicit form.
 fn stand_off<T: Decide>(surface: &Surface<T>, p: Point3<T>) -> Option<T> {
+    let axis = surface.axis_line();
+    let off_axis = axis.map(|axis| axis.distance(p));
     Some(match *surface {
-        Surface::Plane { .. } | Surface::Cone { .. } => geom_brep::implicit_residual(surface, p),
-        Surface::Sphere { frame, radius, .. } => (p - frame.origin()).norm() - radius.get(),
-        Surface::Cylinder { frame, radius, .. } => {
-            let (origin, dir) = (frame.origin(), frame.axis_unit());
-            geom::Line { origin, dir }.offset(p).norm() - radius.get()
+        Surface::Plane { .. } | Surface::Cone(_) | Surface::Spheroid { .. } => {
+            geom_brep::implicit_residual(surface, p)
         }
-        Surface::Torus { frame, .. } | Surface::Spindle { frame, .. } => {
-            let (origin, dir) = (frame.origin(), frame.axis_unit());
+        Surface::Sphere { frame, radius, .. } => (p - frame.origin()).norm() - radius.get(),
+        Surface::Cylinder { radius, .. } => off_axis? - radius.get(),
+        Surface::EllipticCylinder { frame, section } => {
+            geom_brep::elliptic_stand_off(frame, section, p)
+        }
+        Surface::Torus { .. } | Surface::Spindle { .. } => {
             let (major, minor) = surface.revolved_radii();
-            crate::solid_contain::torus_elevation(geom::Line { origin, dir }, major, minor, p)
+            crate::solid_contain::torus_elevation(axis?, major, minor, p)
         }
         Surface::Nurbs(_) | Surface::Approx(_) => return None,
     })
+}
+
+/// A point of `surface` beside `q`: its foot, and on a spheroid the point on
+/// the ray to `q` from its centre. `None` for a surface with no implicit form.
+fn onto<T: Decide>(surface: &Surface<T>, q: Point3<T>) -> Option<Point3<T>> {
+    if let Surface::Spheroid { frame, radii } = *surface {
+        let (x, y, h) = frame.local(q);
+        let (a, c) = (radii.equatorial_radius(), radii.polar_radius());
+        let out = ((x / a).powi(2) + (y / a).powi(2) + (h / c).powi(2)).sqrt();
+        return Some(frame.origin() + (q - frame.origin()) / out);
+    }
+    let up = geom_brep::implicit_gradient(surface, q).normalize();
+    Some(q - up * stand_off(surface, q)?)
 }

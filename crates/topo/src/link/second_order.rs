@@ -22,7 +22,7 @@
 //! [`metric::settle_charged_at_arm`]).
 //!
 //! **A spline edge's bend is read by none of these.** Its direction is known
-//! within an error ([`Dir::astray`]) and its bend within nothing: the
+//! within an error ([`Dir::error_over`]) and its bend within nothing: the
 //! edge's certificate bounds where it lies, and not how it curves. A
 //! reading that would take one refuses ([`CurvedUnread::Unreadable`]).
 //! [`kind`] takes the direction alone, and its two faces' bends.
@@ -54,7 +54,7 @@ fn toward<T: Decide>(arm: LeverBounds<T>, v: Vec3<T>, n: Vec3<T>, rd: Reading<T>
 /// vector, unit by its construction (a sector's outward normal, a
 /// normalized direction), as the unit the door's readings take.
 fn unit<T: Decide>(v: Vec3<T>) -> UnitVec3<T> {
-    UnitVec3::squared(v)
+    UnitVec3::along(v)
 }
 
 /// **Two unit directions' first-order parting off the plane of unit
@@ -1172,13 +1172,10 @@ fn along_a_line<T: Decide>(
     Some(one_wedge(link, [i, j], (c, d), ends, vec![rest], rd))
 }
 
-/// Whether sector `k`'s face is developable: a plane, a cylinder or a
-/// cone, whose tangent plane is one along each line it holds.
+/// Whether sector `k`'s face is developable
+/// ([`geom::SurfaceKind::developable`]).
 fn developable<T: Decide>(link: &TangentLink<T>, k: usize) -> bool {
-    matches!(
-        link.faces[k].surface,
-        geom::Surface::Plane { .. } | geom::Surface::Cylinder { .. } | geom::Surface::Cone { .. }
-    )
+    link.faces[k].surface.kind().developable()
 }
 
 /// **A pair's kind** ([`pair`]). Along `W` from `u₀` to `u₁`, the second
@@ -1248,13 +1245,12 @@ fn kind<T: Decide>(
         })
     };
     let half = |l: T| l.powi(2) * T::from_f64(0.5);
-    // How far a stretch along `q` can stand off the two planes past where it
-    // reads, and what each plane can.
+    // How far the two planes can part along `q` past where they read: what
+    // each can lean, and what `q`'s error turns it by across the parting that
+    // they read, a charge of the second order that no row tells from none.
     let tilts = s.tilt().plus(t.tilt());
-    let parts = |q: Dir<T>, l: T| {
-        let of = |n| q.drift_over(n, l);
-        of(s.outward).plus(of(t.outward)).plus(tilts.times(l))
-    };
+    let parting = (t.outward.turned_toward(s.outward) - s.outward).norm();
+    let parts = |q: Dir<T>, l: T| q.error_over(l).times(parting * l).plus(tilts.times(l));
     // The most the gap bends along any unit, so a form of two units, one
     // moved by `e`, moves by `turns·e` at most.
     let turns = [first, then]

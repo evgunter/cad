@@ -2,10 +2,11 @@
 id: a-planar-face-off-its-plane-reads-no-strip
 kind: issue
 title: A planar face whose loop stands off its plane reads no strip, so its flux moves with its anchor and with a vertex added on an edge
-status: open
+status: closed
 opened: 2026-12-24
 priority: P2
 cost: M
+closed: 2026-12-26
 ---
 
 

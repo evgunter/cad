@@ -54,10 +54,10 @@ fn surface(chart: Chart, s: &mut fuzz::Rng) -> Surface<f64> {
             frame: geom::Frame::new(o, axis, u_ref),
             radius: geom::Radius::fixture(s.range(0.3, 2.0), geom_core::Tol::witness()),
         },
-        Chart::Cone => Surface::Cone {
-            frame: geom::Frame::new(o, axis, u_ref),
-            slope: geom::ConeSlope::fixture_half_angle(s.range(0.2, 1.3)),
-        },
+        Chart::Cone => Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(o, axis, u_ref),
+            geom::ConeSlope::fixture_half_angle(s.range(0.2, 1.3)),
+        )),
         Chart::Sphere => Surface::Sphere {
             frame: geom::Frame::new(o, axis, u_ref),
             radius: geom::Radius::fixture(s.range(0.3, 2.0), geom_core::Tol::witness()),
@@ -150,8 +150,9 @@ fn on_chart(surf: &Surface<f64>, s: &mut fuzz::Rng) -> Curve3<f64> {
                 segment(p + axis * h, p + axis * (h + span))
             }
         }
-        Surface::Cone { frame, slope } => {
-            let (apex, axis, u_ref) = (frame.origin(), frame.axis(), frame.u_ref());
+        Surface::Cone(cone) => {
+            let slope = cone.slope();
+            let (apex, axis, u_ref) = (cone.apex(), cone.axis(), cone.u_ref());
             let sign = if s.below(2) == 0 { 1.0 } else { -1.0 };
             let v = sign * s.range(0.4, 2.0);
             if s.below(2) == 0 {
@@ -203,7 +204,11 @@ fn on_chart(surf: &Surface<f64>, s: &mut fuzz::Rng) -> Curve3<f64> {
                 arc(center + r * major_radius, r, axis, minor_radius, a, span)
             }
         }
-        Surface::Spindle { .. } | Surface::Nurbs(_) | Surface::Approx(_) => {
+        Surface::EllipticCylinder { .. }
+        | Surface::Spheroid { .. }
+        | Surface::Spindle { .. }
+        | Surface::Nurbs(_)
+        | Surface::Approx(_) => {
             unreachable!("the projected lane's charts only")
         }
     }
@@ -258,8 +263,8 @@ fn axis_clearance(c: &Curve3<f64>, surf: &Surface<f64>, t0: f64, t1: f64) -> f64
             let (center, axis) = (frame.origin(), frame.axis());
             (center, axis)
         }
-        Surface::Cone { frame, .. } => {
-            let (apex, axis) = (frame.origin(), frame.axis());
+        Surface::Cone(cone) => {
+            let (apex, axis) = (cone.apex(), cone.axis());
             (apex, axis)
         }
         _ => return f64::INFINITY,
@@ -1309,7 +1314,7 @@ fn every_projected_term_is_load_bearing_in_a_pinned_sweep() {
                 check: PcurveCheck::Sector,
                 cause,
                 ..
-            } if cause.predicate == Some(super::super::projected::ProjectedRead::Lever.erased())
+            } if cause.predicate == super::super::projected::ProjectedRead::Lever.erased()
         ),
         "the cone's lever is load-bearing"
     );
@@ -1386,10 +1391,10 @@ fn a_broken_sector_and_an_arc_through_the_pole_refuse() {
 /// on the wrong nappe.
 fn wrong_nappe_refusal() -> PcurveCertifyError {
     let b = band();
-    let cone = Surface::Cone {
-        frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        slope: geom::ConeSlope::fixture_half_angle(0.5),
-    };
+    let cone = Surface::Cone(geom::Cone::at_apex(
+        geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+        geom::ConeSlope::fixture_half_angle(0.5),
+    ));
     let rim = arc(
         Point3::new(0.0, 0.0, 0.5_f64.cos()),
         Vec3::unit_x(),
@@ -1427,7 +1432,7 @@ fn the_wrong_nappe_refuses_on_the_cone_lever() {
                 check: PcurveCheck::Sector,
                 cause,
                 ..
-            } if cause.predicate == Some(super::super::projected::ProjectedRead::Lever.erased())
+            } if cause.predicate == super::super::projected::ProjectedRead::Lever.erased()
         ),
         "{err:?}"
     );
@@ -1519,7 +1524,7 @@ fn line_near_a_ruling_sweep(mut s: fuzz::Rng) {
         let at_mid = origin + r * (radius.get() + off) + axis * s.range(-1.0, 1.0);
         // The same segment on its unit direction, its span in metres.
         let len = dir.norm();
-        let carrier = Curve3::line(at_mid - dir * mid, geom_core::UnitVec3::squared(dir));
+        let carrier = Curve3::line(at_mid - dir * mid, geom_core::UnitVec3::along(dir));
         let (t0, t1) = ((mid - h) * len, (mid + h) * len);
         let what = format!("{carrier:?} [{t0}, {t1}] on {surf:?} — {}", fuzz::replay());
         let image = super::super::chart_pcurve_over(&carrier, t0, t1, &surf, b)
@@ -1898,10 +1903,10 @@ fn parallel(chart: Chart, delta: f64) -> (Surface<f64>, Curve3<f64>) {
             let alpha = 0.6_f64;
             let z0 = 1.0;
             (
-                Surface::Cone {
-                    frame: geom::Frame::new(Point3::origin(), z, x),
-                    slope: geom::ConeSlope::fixture_half_angle(alpha),
-                },
+                Surface::Cone(geom::Cone::at_apex(
+                    geom::Frame::new(Point3::origin(), z, x),
+                    geom::ConeSlope::fixture_half_angle(alpha),
+                )),
                 arc(
                     Point3::new(0.0, 0.0, z0),
                     x,
@@ -2022,6 +2027,7 @@ fn each_conversion_reads_its_stated_floors() {
             rho_lo,
             rho_hi: rho_lo + 0.5,
             z,
+            share: 1.0,
             meters: f64::NAN,
             floors: (0.0, 0.0),
             signed: (f64::NAN, f64::NAN),
@@ -2029,10 +2035,10 @@ fn each_conversion_reads_its_stated_floors() {
     };
     let close = |got: f64, want: f64| (got - want).abs() <= 1e-12 * want.abs();
     let alpha = 0.6_f64;
-    let cone = Surface::Cone {
-        frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        slope: geom::ConeSlope::fixture_half_angle(alpha),
-    };
+    let cone = Surface::Cone(geom::Cone::at_apex(
+        geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+        geom::ConeSlope::fixture_half_angle(alpha),
+    ));
     let (inc, floor) = net_incidence(
         &hull(1.0, (0.5, 2.0)),
         (0.0, 1.0),
@@ -2063,7 +2069,7 @@ fn each_conversion_reads_its_stated_floors() {
                 check: PcurveCheck::Sector,
                 cause,
                 ..
-            }) if cause.predicate == Some(super::super::projected::ProjectedRead::Lever.erased())
+            }) if cause.predicate == super::super::projected::ProjectedRead::Lever.erased()
         ),
         "{mirror:?}"
     );
@@ -2450,10 +2456,10 @@ fn a_cone_carrier_leaving_the_apex_is_dominated() {
     let b = band();
     let lane = crate::FittedLane::<f64>::certified();
     let alpha = 0.6_f64;
-    let cone = Surface::Cone {
-        frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        slope: geom::ConeSlope::fixture_half_angle(alpha),
-    };
+    let cone = Surface::Cone(geom::Cone::at_apex(
+        geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+        geom::ConeSlope::fixture_half_angle(alpha),
+    ));
     let generator = Vec3::new(alpha.sin(), 0.0, alpha.cos());
     let normal = Vec3::new(alpha.cos(), 0.0, -alpha.sin());
     let d = 1e-3;
@@ -2736,10 +2742,10 @@ fn a_spline_net_the_projected_lane_cannot_partition_ends_not_yet() {
         radius: geom::Radius::fixture(1.0, geom_core::Tol::witness()),
     };
     let half_angle = 0.5_f64;
-    let cone = Surface::Cone {
-        frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-        slope: geom::ConeSlope::fixture_half_angle(half_angle),
-    };
+    let cone = Surface::Cone(geom::Cone::at_apex(
+        geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+        geom::ConeSlope::fixture_half_angle(half_angle),
+    ));
     // The beside-the-pole arc's plane is turned `mid` off the axis, so its
     // nearest approach to the pole is `mid`.
     let beside = Vec3::new(0.0, mid.sin(), mid.cos());
@@ -3070,6 +3076,7 @@ fn two_hulls_share_parts_only_over_one_partition() {
         rho_lo: 1.0,
         rho_hi: 1.0,
         z: (0.0, 0.0),
+        share: 1.0,
         meters: 0.0,
         floors: (0.0, 0.0),
         signed: (0.0, 0.0),

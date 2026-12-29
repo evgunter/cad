@@ -45,7 +45,7 @@ the deepest of them fits. Branch `ux/stack-room`.
 
 (Main at `f6c8ec80d`, and the same main with the fix, by touched stack pages. A worker has 2048 KiB.)
 
-**The cause was one type.** An edge's description and its certified curve held their chart image by value, and an image is 156 scalars since a conic's height channel is a whole `ConicPoly` (`work/conic/a-conic-height-channel-is-held-as-a-whole-polynomial.md`). Every call that mints an edge kept several. The image is now behind a box (`EdgeDescriptionSpec::Chart`, `ChartCurve`).
+**The cause was one type.** An edge's description and its certified curve held their chart image by value, and an image is 156 scalars since a conic's height channel is a whole `ConicPoly` (`work/curve/a-conic-height-channel-is-held-as-a-whole-polynomial.md`). Every call that mints an edge kept several. The image is now behind a box (`EdgeDescriptionSpec::Chart`, `ChartCurve`).
 
 **What grows with the document** is a chain of poses alone, and it is held by `work/doctail/a-pose-chain-written-deeper-than-the-load-doors-envelope-does-not-load.md`.
 

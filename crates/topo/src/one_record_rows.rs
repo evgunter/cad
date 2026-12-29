@@ -63,6 +63,33 @@ fn a_run_retires_each_record_onto_the_kept_one() {
         vec![(records[1], vec![wall[1]]), (records[2], vec![wall[2]])],
         "each other record retires with its own face"
     );
+    // On an analytic record the merge's act is this one: an edge resting on
+    // the pair the act collapses is certified anew as it moves them, and
+    // none is withheld.
+    let mut merged = body.clone();
+    let shared = [wall[0], wall[1]];
+    let edge = merged
+        .edges()
+        .map(|(e, _)| e)
+        .find(|&e| {
+            let sides = crate::wedge_reach::edge_faces(&merged, e);
+            shared.iter().all(|f| sides.contains(f))
+        })
+        .expect("the first two strips share an edge");
+    let on_the_pair = merged
+        .proven_edge(edge)
+        .certified()
+        .unwrap()
+        .restated_at(crate::rest_locus([records[0], records[1]]));
+    merged.set_edge_curve(edge, on_the_pair, tol()).unwrap();
+    let withheld = merged
+        .one_record_before_surgery(crate::policy_lane::KernelSite::OneRecord, &token, tol())
+        .unwrap();
+    assert!(
+        withheld.is_empty(),
+        "a plane's edges are certified in the act"
+    );
+    assert_eq!(crate::validate_closed(&merged), Ok(()));
     body.one_record(crate::policy_lane::KernelSite::OneRecord, &token, tol())
         .unwrap();
     assert_eq!(
@@ -1114,7 +1141,7 @@ mod refusal_side {
     /// the wall's edges midway, 0.45ε from each, as their certificates hold.
     /// Named to the kept record, or to both, they hold; named to the wall's
     /// own, they are charged the nets' gap and may stand 1.35ε off; named to
-    /// neither, with no row, nothing says where they are. Red where the kept
+    /// no spline, with no row, nothing says where they are. Red where the kept
     /// record's name is not read, or the gap is charged beside it.
     #[test]
     fn an_edge_that_names_the_kept_record_is_read_by_its_certificate() {
@@ -1146,6 +1173,34 @@ mod refusal_side {
             ClassReading::Unread(ClassUnread::EdgeUnread),
             "{refusal}"
         );
+    }
+
+    /// **An edge that names a third record is read through it.** The wall's
+    /// edges are on a third net, named by it and by neither the wall's own
+    /// record nor the kept one, and have no row on the wall. They stand from
+    /// the kept record as far as the third does and what their certificates
+    /// hold of it, whichever way the third's chart faces. Red where such an
+    /// edge reads nothing, or where either part is left out.
+    #[test]
+    fn an_edge_that_names_a_third_record_is_read_through_it() {
+        for facing in [1.0, -1.0] {
+            for (gap, want) in [(0.4, true), (0.7, false)] {
+                // What the edges' certificates hold of the record they name.
+                let (mut body, wall, kept) = wall_on_nets(-0.45 * eps(), 0.0);
+                let own = key(&body, wall);
+                let up = facing * net_up(&body, wall);
+                let third = body.add_surface(net_y(-gap * eps(), up));
+                rename(&mut body, wall, |k| if k == own { third } else { k });
+                match (holds(&body, wall, kept, band()), want) {
+                    (Ok(()), true) => {}
+                    (Err((off, cell)), false) => {
+                        assert!((off - gap - 0.45).abs() < 1e-6, "{off}");
+                        assert!(matches!(cell, crate::EntityId::Edge(_)), "{cell:?}");
+                    }
+                    (got, _) => panic!("the third record {gap}ε off, facing {facing}: {got:?}"),
+                }
+            }
+        }
     }
 
     /// **The kept record's certificate is decided at the band, by both of
@@ -1226,15 +1281,15 @@ mod refusal_side {
 
     /// **A key names nothing in another body** ([`mint_across`]). Two bodies
     /// built alike hold their records under equal keys. The first keeps its
-    /// spare net, under the key by which the second's edges name a surface of
-    /// their own, so nothing says where those edges are from it. Red where
-    /// the kept key is read in the moved face's body.
+    /// spare net, under the key by which the second's edges name a net of their
+    /// own, 3ε off it, so those edges are read through that. Red where the
+    /// kept key is read in the moved face's body.
     ///
     /// [`mint_across`]: crate::one_record::mint_across
     #[test]
     fn a_key_equal_to_the_kept_ones_in_another_body_names_nothing() {
         let (first, wall, kept) = wall_on_nets(0.0, 0.0);
-        let (mut second, _, same) = wall_on_nets(0.0, 0.0);
+        let (mut second, _, same) = wall_on_nets(0.0, 3.0 * eps());
         assert_eq!(kept, same, "the two bodies' keys are equal");
         let own = key(&second, wall);
         rename(&mut second, wall, |k| if k == own { same } else { k });
@@ -1246,13 +1301,13 @@ mod refusal_side {
         };
         let class = [(0, wearer(kept)), (1, wearer(own))];
         let unheld = crate::one_record::mint_across(&[&first, &second], &class, band())
-            .expect_err("nothing places the second body's edges on the first's record");
+            .expect_err("the record that the second body's edges name is 3ε off");
         assert_eq!([unheld.kept, unheld.member], [0, 1]);
-        assert_eq!(
-            unheld.refusal.reading,
-            ClassReading::Unread(ClassUnread::EdgeUnread),
-            "{}",
-            unheld.refusal
+        let refusal = &unheld.refusal;
+        assert!((off(refusal) - 3.0).abs() < 1e-6, "{refusal}");
+        assert!(
+            matches!(refusal.cell, crate::EntityId::Edge(_)),
+            "{refusal}"
         );
     }
 
@@ -1356,10 +1411,12 @@ mod refusal_side {
     }
 
     /// [`wall_on_nets`], the wall moved to a new record of its own net, so
-    /// that its edges' descriptions name another.
+    /// that its edges' descriptions name another, a plane.
     fn wall_on_an_unnamed_record(own: f64, kept: f64) -> (Body<f64>, FaceKey, crate::SurfaceKey) {
         let (mut body, wall, kept) = wall_on_nets(own, kept);
-        let net = body.get_surface(key(&body, wall)).unwrap().clone();
+        let (named, up) = (key(&body, wall), net_up(&body, wall));
+        let net = body.get_surface(named).unwrap().clone();
+        *body.surface_mut(named).unwrap() = plane_y(own, up);
         let record = body.add_surface(net);
         body.get_face_mut(wall).unwrap().surface = record;
         (body, wall, kept)
@@ -1392,7 +1449,7 @@ mod refusal_side {
         .expect("the edge lies on its net")
     }
 
-    /// **An edge that names another record is read off its row on the
+    /// **An edge that names no spline is read off its row on the
     /// face**, and with no row reads nothing. The wall's edges stand 0.6ε off
     /// its net and the kept record 0.6ε off that. Red where such an edge is
     /// skipped, or its row's reading is left out of the bound.
