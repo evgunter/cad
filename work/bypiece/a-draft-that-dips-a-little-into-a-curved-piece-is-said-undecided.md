@@ -12,10 +12,10 @@ cost: M
 
 What a draft adds is read exactly against another piece's flat faces, and
 against a curved face by looking for a place in both
-(`crates/topo/src/draft/added.rs`, `Pair::part`). The box is halved six times
-over (`HALVINGS`) and the places are its parts' middles, so a dip that is
-small beside the box is missed, and the pair is said undecided. It is never
-said clear.
+(`crates/topo/src/draft/added.rs`, `Pair::read`). A cell that a curved face
+may be in is halved nine times over (`HALVINGS`) and the places are the cells'
+middles, so a dip that is small beside the cell is missed, and the pair is
+said undecided. It is never said clear.
 
 A block `[0, 4] x [0, 3] x [0, 2]` whose wall at `x = 4` leans out by `z/2`,
 beside a ball of radius 0.3 at `y = 1.5`: 0.1 deep in the added material it is

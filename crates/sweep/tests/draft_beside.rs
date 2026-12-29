@@ -259,6 +259,7 @@ fn a_ball_that_dips_into_the_wedge_does_not_go_unsaid() {
                 if sign > 0.0 {
                     assert_ne!(said(&read), Said::Clear, "r {r} by {dip}: {read:?}");
                     let found = said(&read) == Said::Overlap;
+                    println!("a ball of radius {r}, {dip} deep: found {found}");
                     assert!(found || dip < 1e-1, "r {r} by {dip}: {read:?}");
                 } else {
                     assert_eq!(said(&read), Said::Clear, "r {r} by {dip}: {read:?}");

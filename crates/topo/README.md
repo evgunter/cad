@@ -118,16 +118,23 @@ mode or setting changes what glues.
 `StaleContactDeclaration`. A touch between two solids that one operation
 made, with no record, is `UnrecordedContact`. Two copies or two imported
 parts had no operation to decide between them, so there the census
-decides, and writes the record that its next run confirms. A split and a
-shell decide between the solids of their result the same way, but only
-of the cells they **made** (`made.rs`). A cell is *carried* only where the
+decides, and writes the record that its next run confirms. A split, a
+shell, a blend and a draft decide between the solids of their result the
+same way, but only of the cells they **made** (`made.rs`). A cell is *carried* only where the
 door left both the cell and the material round it as they were, and two
 carried cells do to each other what the operand's did ([topology.tiers],
 "An op answers only for what it made"). So an edge of the operand that
-lies on a split's plane is made, though it keeps its place. These two
-doors only take material away, so an overlap that they meet is the
-operand's, and they say nothing of it. A pair that they cannot read is
-handed back beside the body (`MadeRead::unread`) and refuses nothing.
+lies on a split's plane is made, though it keeps its place. A pair that
+they cannot read is handed back beside the body (`MadeRead::unread`) and
+refuses nothing.
+
+A split and a shell only take material away, so an overlap that they
+meet is the operand's, and they say nothing of it. A blend that fills
+and a draft that leans a wall outward add material as well. What two
+solids share now and did not share before is theirs to say, once for the
+two solids: an overlap (`MadeRead::overlaps`), or a pair that they could
+not decide (`MadeRead::undecided`). Either is handed back beside the
+body and refuses nothing.
 
 Two copies can overlap in one place and rest on each other in another.
 The census then says both: it records a touch where it reads the two
@@ -825,8 +832,8 @@ yet*, against that:
   citation alone, a false one included
   (`work/heldrecords/a-recorded-tangency-past-the-certifiers-set-is-held-on-its-citation.md`);
 - a gate asks for the record of only the touches that tier 3 hands it
-  (a split's and a shell's reads those of the cells they made between two
-  solids as well), so any other touch that no record names is finished at
+  (a split's, a shell's, a blend's and a draft's reads those of the cells
+  they made between two solids as well), so any other touch that no record names is finished at
   tier 3
   (`work/heldrecords/the-gate-raises-no-unbacked-meeting-until-the-census-reads-what-doors-build.md`).
   It waits on the census, which cannot yet read shapes that the

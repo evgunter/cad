@@ -44,6 +44,15 @@ recipe can already spell a drafted extrude as a loft, but that cannot
 draft an imported body or a boolean's result, which is what the verb is
 for.)
 
+A body of several solids is drafted solid by solid, since
+`draft(p ⊔ q)` is `draft(p) ⊔ q` ([operations.operators]). So the
+questions here are asked between the cells of one solid, and a wall that
+leans into another solid refuses nothing: the draft builds, and the
+overlap that it adds is an interference finding
+(`crates/topo/src/draft/added.rs`). *Not yet*: the pivot line is asked of
+the walls that share a surface, in whichever solids they are
+([a wall's draft asks another solid's wall](../work/bypiece/whether-a-wall-drafts-depends-on-another-solids-wall-on-its-surface.md)).
+
 What can go wrong is a margined predicate over the inputs, as for a
 fillet (DESIGN `[verdicts]`): that the pivot line crosses the wall, that
 a tilted wall does not sweep past its neighbour, and that no two walls
