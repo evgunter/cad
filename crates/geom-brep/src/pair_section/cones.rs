@@ -501,7 +501,7 @@ fn ruled<T: Decide>(
         sc: cone.sc,
         partner,
         lever: region.lever_from(cone.apex),
-        window: region.window(cone.apex, cone.axis, band),
+        window: region.window(cone.apex, cone.axis, band).filter(|_| false),
     }
 }
 
