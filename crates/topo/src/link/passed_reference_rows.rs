@@ -452,24 +452,31 @@ impl Apart {
 }
 
 /// **What the slack takes from a box it takes from every member**, so a
-/// reference lost to it needs no name. The points of two corners stand apart
-/// by a distance that the box moves, and a direction stands off a face, and
-/// off its ray, by about that distance: past the band as it reads, and in it
-/// or not once the slack is off. Red where a slack that a member decides past
-/// is told of the box as one that it does not.
+/// reference lost to it needs no name. A corner's point stands off the cone's
+/// by a distance that the box moves, and a direction stands off the corner's
+/// face, and off its ray, by about that distance: past the band as it reads,
+/// and within its zero once the slack is off. In every other box the distance
+/// moves by more than the band is wide, so that some members decide past it
+/// and the box escalates. Red where such a box is told as one that the slack
+/// decided.
 #[test]
 fn a_boxs_slack_is_every_members() {
     let mut rng = test_utils::fuzz::start("a_boxs_slack_is_every_members");
-    let (zero, half) = (band().zero(), 1e-3);
+    let (band, half) = (band(), 1e-3);
+    let (zero, past) = (band.zero(), band.escalate());
     let mut met = 0;
-    for _ in 0..test_utils::fuzz::scaled(70) {
-        let mut some = |lo, hi| rng.range(lo, hi) * zero;
-        let (slack, moved) = (some(3.0, 40.0), some(0.0, 0.8));
-        let (off, across) = (slack + some(-1.5, 1.5), slack + some(-1.5, 1.5));
+    for n in 0..test_utils::fuzz::scaled(60) {
+        let slack = rng.range(2.0, 4.0) * past;
+        let moved = if n % 2 == 0 {
+            rng.range(0.0, 0.8) * zero
+        } else {
+            rng.range(1.2, 1.8) * past
+        };
+        let mut off = || slack + rng.range(-1.2, 1.2) * zero;
         let pose = Apart {
             at: [0.0, slack, 0.0],
             drift: [0.0, moved / half, 0.0],
-            q: [1.0, across, off],
+            q: [1.0, off(), off()],
         };
         let boxed = over(half, |t| pose.slack(t));
         met += boxed.iter().filter(|&&slack| slack).count();
@@ -480,5 +487,5 @@ fn a_boxs_slack_is_every_members() {
         }
     }
     println!("{met} readings of a box lost to its slack");
-    assert!(met >= 30, "{met}");
+    assert!(met * 10 > 3 * test_utils::fuzz::scaled(60), "{met}");
 }
