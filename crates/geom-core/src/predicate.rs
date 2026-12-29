@@ -3431,7 +3431,7 @@ impl MarginDiag {
     }
 
     /// The least and the greatest value of the reading.
-    fn ends(self) -> Option<(f64, f64)> {
+    pub(crate) fn ends(self) -> Option<(f64, f64)> {
         match self.0 {
             Reading::Value(v, ..) => Some((v, v)),
             Reading::Enclosure { lo, hi, .. } => Some((lo, hi)),

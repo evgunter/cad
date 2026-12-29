@@ -123,6 +123,15 @@ fn reads<T: Decide>(cone: &Cone<T, Dir<T>>, [x, y, z]: P) -> Option<Material> {
     cone.reads_tied(q, &[], band()).ok()
 }
 
+/// [`reads`], without a debug build's check that the cone closes.
+fn unchecked<T: Decide>(cone: &Cone<T, Dir<T>>, [x, y, z]: P) -> Option<Material> {
+    let c = fixture::<T>;
+    let q = Dir::row(Vec3::new(c(x), c(y), c(z)));
+    let rd = ConeReading::ByApexes(band());
+    cone.reads_with(q, &[], (&[], &[]), rd, Cone::end_on_sheets)
+        .ok()
+}
+
 /// **A reference that no member could answer by leaves nothing beside the
 /// answer of the next.** The first corner is 20 ε high, its bounds past the band
 /// of its sheets and each reference on it in band of another. The second is
@@ -344,4 +353,36 @@ fn a_reference_that_a_wedges_other_ray_may_settle_stays_open() {
             assert!(open > 0, "{wide}, {side}: {got:?} clean over {other:?}");
         }
     }
+}
+
+/// **A reference that some members have off a face stays open.** The first
+/// corner's first reference runs along an edge of the second, 0.3 long, and
+/// 5 ε off its face there. The box turns that edge in its face by 1e-3, so
+/// about half of its members have the reference off the face, read its side of
+/// it over the reference's own length, decide it, and answer by it; the rest
+/// have it on the face, in band there, and go on. The corners share material,
+/// and the two answers are two classes.
+///
+/// Red where the side read over the least length, in band throughout, is taken
+/// for the reading of every member, whatever it is over the greatest.
+///
+/// Read by [`Cone::reads_with`], since what a debug build's check that the cone
+/// closes leaves open would stand on the record here, and a release build has none.
+#[test]
+fn a_reference_that_some_members_have_off_a_face_stays_open() {
+    let rise = 2.0 * 5.0 * Tol::witness().eps() / 0.3;
+    let corners = [
+        [
+            [2.0, -1.0, rise - 1.0],
+            [2.0, 1.0, rise + 1.0],
+            [0.5, -2.0, 1.0],
+        ],
+        [[0.0, -0.3, 0.0], [0.3, 0.0, 0.0], [0.3, 0.2, 1.0]],
+    ];
+    let (half, turned, q) = (1e-3, (1, 1, [0.0, 1.0, 0.0]), [-0.3, 0.65, -0.7]);
+    let at = |t| unchecked(&cone(&corners, turned, t), q);
+    let (got, open) = left(|| over(half, |t| unchecked(&cone(&corners, turned, t), q)));
+    let (off, on) = (at(-0.5 * half), at(0.5 * half));
+    assert_eq!((off, on), (Some(Material::Out), Some(Material::In)));
+    assert!(open > 0, "{got:?} clean over {off:?} and {on:?}");
 }

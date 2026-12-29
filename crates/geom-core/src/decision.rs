@@ -191,6 +191,28 @@ mod sealed {
 
 pub(crate) use sealed::Mint;
 
+/// **A refusal that can be told to be no longer final**: for a door that rests on
+/// several readings of one quantity, of which another may turn in a smaller box
+/// ([`crate::k_stats::at_both_ends`]).
+pub trait Reopened: Sized {
+    /// The refusal where a smaller box may decide it
+    /// ([`Indeterminate::a_split_may_decide`]).
+    #[must_use]
+    fn reopened(self) -> Self;
+}
+
+impl Reopened for Indeterminate {
+    fn reopened(self) -> Self {
+        self.a_split_may_decide()
+    }
+}
+
+impl<D: Decision> Reopened for Escalation<D> {
+    fn reopened(self) -> Self {
+        self.a_split_may_decide()
+    }
+}
+
 /// **What a decide door takes**: a [`Decision`], whose undecided reading
 /// comes back as its [`Escalation`], or a [`Handed`] one, whose reading
 /// comes back as the bare [`Indeterminate`]. Text is neither.
@@ -201,7 +223,7 @@ pub(crate) use sealed::Mint;
 /// ```
 pub trait Names: Copy {
     /// What the door returns for an undecided reading.
-    type Escalation: Copy;
+    type Escalation: Copy + Reopened;
 
     /// The erased decision, for the K stream and the verdict channel.
     fn predicate(self) -> Predicate;

@@ -1600,7 +1600,7 @@ pub fn decide_at_lever_off<N: geom_core::Names, T: geom_core::Decide>(
 pub fn settle_at_bounds<
     N: geom_core::decision::Names,
     T: geom_core::Real,
-    E: From<geom_core::Indeterminate>,
+    E: From<geom_core::Indeterminate> + geom_core::decision::Reopened,
 >(
     straddle_name: N,
     lever: LeverBounds<T>,
@@ -1615,17 +1615,29 @@ pub fn settle_at_bounds<
 pub trait Bounded {
     /// Whether it is known exactly, so one side reads it.
     fn is_exact(&self) -> bool;
+
+    /// Whether it is read at a point, a box of one member
+    /// ([`geom_core::one_member`]).
+    fn one_member(&self) -> bool;
 }
 
 impl<T: Real> Bounded for LeverBounds<T> {
     fn is_exact(&self) -> bool {
         LeverBounds::is_exact(*self)
     }
+
+    fn one_member(&self) -> bool {
+        geom_core::one_member::<T>()
+    }
 }
 
 impl<T: Real> Bounded for Spread<T> {
     fn is_exact(&self) -> bool {
         self.exact
+    }
+
+    fn one_member(&self) -> bool {
+        geom_core::one_member::<T>()
     }
 }
 
@@ -1764,7 +1776,7 @@ pub enum LeverSide {
 pub fn settle_at_sides<
     N: geom_core::decision::Names,
     B: Bounded,
-    E: From<geom_core::Indeterminate>,
+    E: From<geom_core::Indeterminate> + geom_core::decision::Reopened,
 >(
     straddle_name: N,
     of: &[B],
@@ -1781,25 +1793,41 @@ pub fn settle_at_sides<
 }
 
 /// The body of the both-bounds doors: `settle` once where every length is
-/// exact, else at both sides and [`agreed`], a disagreement refused as
-/// `refuse` makes it of the straddle.
-fn both_sides<N: geom_core::decision::Names, B: Bounded, E>(
+/// exact, else at both sides ([`at_both`]).
+fn both_sides<N: geom_core::decision::Names, B: Bounded, E: geom_core::decision::Reopened>(
     straddle_name: N,
     of: &[B],
     settle: impl Fn(LeverSide) -> Result<geom_core::Decided, E>,
-    refuse: impl FnOnce(N::Escalation) -> E,
+    refuse: impl Fn(N::Escalation) -> E,
     band: geom_core::Band,
 ) -> Result<geom_core::Decided, E> {
     if of.iter().all(Bounded::is_exact) {
         return settle(LeverSide::Below);
     }
-    agreed(
-        straddle_name,
-        settle(LeverSide::Below)?,
-        settle(LeverSide::Above)?,
-        band,
-    )
-    .map_err(refuse)
+    let sides = (|| settle(LeverSide::Below), || settle(LeverSide::Above));
+    let one_member = of.iter().all(Bounded::one_member);
+    at_both((straddle_name, one_member), sides, refuse, band)
+}
+
+/// Two readings of one datum [`agreed`], a disagreement refused as `refuse` makes
+/// it of the straddle. At a point the first to refuse is the refusal. Over a box
+/// a member's own length may be near either end, so whether a refusal is final is
+/// asked of both ([`geom_core::k_stats::at_both_ends`]).
+fn at_both<N: geom_core::decision::Names, E: geom_core::decision::Reopened>(
+    (straddle_name, one_member): (N, bool),
+    (below, above): (
+        impl FnOnce() -> Result<geom_core::Decided, E>,
+        impl FnOnce() -> Result<geom_core::Decided, E>,
+    ),
+    refuse: impl Fn(N::Escalation) -> E,
+    band: geom_core::Band,
+) -> Result<geom_core::Decided, E> {
+    let (lower, upper) = if one_member {
+        (below()?, above()?)
+    } else {
+        geom_core::k_stats::at_both_ends(straddle_name, (below, above), &refuse, band)?
+    };
+    agreed(straddle_name, lower, upper, band).map_err(refuse)
 }
 
 /// One reading `m`, read across `± gap` where the caller carries one
@@ -1834,10 +1862,13 @@ pub fn decide_between<N: geom_core::Names, T: geom_core::Decide>(
     band: geom_core::Band,
 ) -> Result<geom_core::Decided, N::Escalation> {
     use geom_core::k_stats::decide_reported;
-    agreed(
-        names.1,
-        decide_reported(names.0, lower, band)?,
-        decide_reported(names.0, upper, band)?,
+    at_both(
+        (names.1, geom_core::one_member::<T>()),
+        (
+            || decide_reported(names.0, lower, band),
+            || decide_reported(names.0, upper, band),
+        ),
+        |straddle| straddle,
         band,
     )
 }

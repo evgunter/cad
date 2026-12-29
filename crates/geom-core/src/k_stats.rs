@@ -1279,6 +1279,93 @@ pub fn straddle<N: Names>(
     name.escalation(source, Mint(()))
 }
 
+/// **One reading at both ends of a length known from two sides**, over a box:
+/// `below` and `above` settle it there, and it rises or falls with the length, so
+/// a member's own lies between the two.
+///
+/// **A refusal is final only where both ends are in band throughout, on one side
+/// of zero**: every member's reading is then in band too. Where one end is
+/// decided, or refused in a way that a smaller box may settle, a member whose
+/// length is near that end may decide. The refusal handed back says so
+/// ([`Reopened`]), and so does its escalation on the record.
+///
+/// It is the lower end's where that left an escalation, and else the upper's. An
+/// end can refuse and leave none, its sign decided and taken back by a slack: with
+/// the other end decided, the refusal is an escalation under `name` on that end's
+/// margin, which `refuse` makes the caller's own.
+///
+/// # Errors
+///
+/// That refusal.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, home: whether one end's refusal is final rests on the other end's run"
+)]
+pub fn at_both_ends<N: Names, E: crate::decision::Reopened>(
+    name: N,
+    (below, above): (
+        impl FnOnce() -> Result<Decided, E>,
+        impl FnOnce() -> Result<Decided, E>,
+    ),
+    refuse: impl FnOnce(N::Escalation) -> E,
+    band: Band,
+) -> Result<(Decided, Decided), E> {
+    // The side of zero that a run's readings are all in band on, throughout.
+    let throughout = |run: &Detached| {
+        let log = run.recorded();
+        let side = |left: &Escalation| {
+            let (lo, hi) = left.source.margin.ends()?;
+            let one_side = lo > 0.0 || hi < 0.0;
+            (left.source.terminal_sliver && one_side).then_some(lo > 0.0)
+        };
+        let first = side(log.escalations.first()?)?;
+        let all = log.escalations.iter().all(|left| side(left) == Some(first));
+        (all && !log.left_open().on_no_margin()).then_some(first)
+    };
+    let escalates = |run: &Detached| !run.recorded().escalations.is_empty();
+    let (lower, mut under) = detached(below);
+    let (upper, mut over) = detached(above);
+    let last = throughout(&under).is_some_and(|side| throughout(&over) == Some(side));
+    match (lower, upper) {
+        (Ok(lower), Ok(upper)) => {
+            splice(under);
+            splice(over);
+            Ok((lower, upper))
+        }
+        (Err(why), _) if escalates(&under) => {
+            // The upper end only said whether this one is final.
+            over.recorded = Recorded::default();
+            if !last {
+                under.a_split_may_decide();
+            }
+            splice(under);
+            splice(over);
+            Err(if last { why } else { why.reopened() })
+        }
+        (_, Err(why)) if escalates(&over) => {
+            over.a_split_may_decide();
+            splice(under);
+            splice(over);
+            Err(why.reopened())
+        }
+        (Err(why), Err(_)) => {
+            splice(under);
+            Err(why)
+        }
+        (Ok(decided), Err(_)) | (Err(_), Ok(decided)) => {
+            splice(under);
+            splice(over);
+            let source = record_escalation(Indeterminate {
+                margin: decided.margin,
+                band,
+                predicate: name.predicate(),
+                terminal_sliver: false,
+            });
+            Err(refuse(name.escalation(source, Mint(()))))
+        }
+    }
+}
+
 /// **Runs `work` under a frame of its own and discards what the frame
 /// recorded** — the door for readings that decide nothing a census must
 /// see. Every decision `work` takes classifies through the one body, so

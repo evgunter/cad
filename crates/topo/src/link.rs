@@ -726,6 +726,21 @@ pub(crate) mod metric {
         }
     }
 
+    /// A distance decided and read another way over the slack is no reading in
+    /// band, and has nothing to reopen.
+    impl<E: geom_core::decision::Reopened> geom_core::decision::Reopened for Refusal<E> {
+        fn reopened(self) -> Self {
+            match self {
+                Self::InBand(why) => Self::InBand(why.reopened()),
+                Self::Moved { decided, why } => Self::Moved {
+                    decided,
+                    why: why.reopened(),
+                },
+                slack @ Self::Slack { .. } => slack,
+            }
+        }
+    }
+
     impl From<Indeterminate> for Refusal {
         fn from(why: Indeterminate) -> Refusal {
             Refusal::InBand(why)
