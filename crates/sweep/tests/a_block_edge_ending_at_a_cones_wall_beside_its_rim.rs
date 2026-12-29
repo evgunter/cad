@@ -392,7 +392,7 @@ fn a_block_cut_from_a_wall_along_an_edge_that_lies_in_it_slits_the_wall() {
 /// slit's parted end is one point at two vertices of the wall's outline, which
 /// the mesher reads at two chart places an ulp apart where the two sides' images
 /// round apart, and it then refuses the loop as touching itself, or the face
-/// (`work/tesslane/a-slits-parted-end-read-at-two-chart-places-refuses-as-a-self-touching-loop.md`).
+/// (`work/splice/a-slits-parted-end-read-at-two-chart-places-refuses-as-a-self-touching-loop.md`).
 /// So no pose may refuse any other way, and some pose meshes.
 #[test]
 fn a_wall_slit_along_a_block_edge_meshes() {

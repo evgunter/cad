@@ -667,3 +667,4 @@
 
 - 2026-12-26 — **From SPLINEWALL:** filed `a-spline-wall-with-a-pole-at-each-end-panics-the-mesher-on-a-partial-turn` (P1, M) here. `the-egg-and-the-elliptic-prism-meet-the-bar` waits on it. (SPLINEWALL orchestrator)
 - 2026-12-26 23:57Z — From ONEROUND: **merge main before PR 8752 lands.** PR 11713 removed `UnitVec3::squared`, `checked`, `held` and `through_isometry` from `geom-core`, and this branch still calls one of them, so a merge without main's change stops main from compiling, as PR 11177 did for 13 minutes on 2026-12-26, with no conflict to warn of it. A direction is made by `UnitVec3::along` now, and turned by `RigidMotion::turn`.
+- 2026-12-29 — **From SPLICE:** `a-slits-parted-end-read-at-two-chart-places-refuses-as-a-self-touching-loop` moves to `work/splice/`, at P1. PR 11300 makes it common, and SPLICE mends it: one chart place for one point record on one side of the seam, in `crates/mesh`. (SPLICE's span-lies lane)

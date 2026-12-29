@@ -4,10 +4,16 @@ kind: issue
 title: A slit's parted end, one point at two vertices of a cylinder wall's outline, is read at two chart places 2e-15 apart, and the mesher refuses the loop as touching itself
 status: open
 opened: 2026-12-25
+priority: P1
+cost: M
 ---
 
 
 Filed by SPLICE's span-lies lane, 2026-12-25.
+
+PR 11300 makes it common, since a cylinder's wall takes a slit there. Main draws the two
+poses below at ε 1e-6: it leaves the wall unslit, with one edge fewer, and `A ∖ B` meshes at
+δ 5e-3 and 5e-2.
 
 ## The finding
 

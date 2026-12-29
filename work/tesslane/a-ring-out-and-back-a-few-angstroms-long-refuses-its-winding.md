@@ -5,7 +5,7 @@ title: a hole of no area in a cylinder's wall, out along an edge and back, is re
 status: open
 opened: 2026-12-29
 priority: P3
-cost: S
+cost: E
 ---
 
 ## What
