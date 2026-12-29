@@ -4803,11 +4803,7 @@ pub(super) fn split_fragment<T: Decide + topo::AtRestPolicy>(
     site: &'static str,
     tol: Tol,
 ) -> Result<SplitFragments, BlendError> {
-    let source = rec
-        .meridian_remnants
-        .iter()
-        .find(|(piece, _)| *piece == edge)
-        .map_or(edge, |(_, source)| *source);
+    let source = rec.source_of(edge);
     if let Some(ExpectedSource {
         source: want,
         chain,

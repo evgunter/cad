@@ -159,10 +159,8 @@ pub(super) fn told<T: topo::AtRestPolicy + Bounds>(
     // where the scalar holds the fit.
     let served = parts.first().is_some_and(|part| {
         part.faces.iter().all(|&f| {
-            matches!(
-                body.face_surface(f),
-                Ok(Surface::Plane { .. } | Surface::Cylinder { .. } | Surface::Sphere { .. })
-            )
+            body.face_surface(f)
+                .is_ok_and(|s| geom_brep::DescribedContact::serves(s))
         })
     });
     let carved =

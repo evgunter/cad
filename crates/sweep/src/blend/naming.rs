@@ -335,6 +335,15 @@ pub struct BlendNaming {
 }
 
 impl BlendNaming {
+    /// The edge of the operand that `piece`, a seam as the body holds it
+    /// now, is a piece of: itself where no band of this call has split it.
+    pub(in crate::blend) fn source_of(&self, piece: EdgeKey) -> EdgeKey {
+        self.meridian_remnants
+            .iter()
+            .find(|(remnant, _)| *remnant == piece)
+            .map_or(piece, |(_, source)| *source)
+    }
+
     /// The record before the surgery writes its first row.
     pub(crate) fn unwritten() -> Self {
         Self {

@@ -43,8 +43,8 @@ use super::BlendError;
 use super::junction::{self, strut_foot};
 use super::naming::{BlendNaming, RimSide};
 use super::surgery::{
-    ExpectedSource, SourceFaces, SplitFragments, disagrees, flank, halves_of, loop_of_half, op,
-    point_of, retire_fragment, unresolved,
+    ExpectedSource, SourceFaces, SplitFragments, disagrees, edge_touches, flank, halves_of,
+    loop_of_half, op, point_of, retire_fragment, unresolved,
 };
 
 /// The supports' places: the host's, then the mate's.
@@ -308,6 +308,26 @@ pub(super) fn carve<T: Decide + Bounds + topo::AtRestPolicy>(
     })
 }
 
+/// The piece of the seam `live` that ends at `vertex` now: a seam that runs
+/// from one crossing of the run to another is split at both, and the first
+/// split leaves the second a piece of another key.
+fn seam_at<T: Decide>(
+    body: &Body<T>,
+    live: EdgeKey,
+    source: Option<EdgeKey>,
+    vertex: VertexKey,
+    rec: &BlendNaming,
+) -> EdgeKey {
+    let ends_there = |piece: EdgeKey| edge_touches(body, piece, vertex);
+    if ends_there(live) {
+        return live;
+    }
+    let mut pieces = rec.meridian_remnants.iter();
+    pieces
+        .find(|&&(piece, of)| Some(of) == source && ends_there(piece))
+        .map_or(live, |&(piece, _)| piece)
+}
+
 /// Make `crossing`'s foot on its support `side`.
 // bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: reads brackets
 // only through the seam split's window test, as a selection (DL5(b))
@@ -324,7 +344,7 @@ fn foot<T: Decide + Bounds + topo::AtRestPolicy>(
     match from {
         Side::Seam { live, source } => junction::split_at(
             body,
-            live,
+            seam_at(body, live, source, crossing.vertex, rec),
             crossing.vertex,
             crossing.named,
             target,

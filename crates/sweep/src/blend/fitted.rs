@@ -15,13 +15,21 @@
 //! the support's pieces. That vertex is an intersection, and not a sample:
 //!
 //! - at the closure, the ball's centre is solved on both supports' offsets
-//!   and in the half-plane of the seam ([`geom_brep::blend_fit`]'s
-//!   `blend_across`), which holds the foot as well. The fit's first section
-//!   is the band's own there, so its end is the seam's point;
+//!   and in the seam's plane ([`geom_brep::blend_fit`]'s `blend_across`),
+//!   which holds the foot as well. The fit's first section is the band's
+//!   own there, so its end is the seam's point;
 //! - at any other seam, it is where the fit's boundary row, the trim's own
-//!   carrier, crosses that half-plane, read by the crossing reader
+//!   carrier, crosses that plane, read by the crossing reader
 //!   (`curve_face::cross`), which answers with every crossing. Exactly one
 //!   may lie on the seam.
+//!
+//! **A seam's plane** is the one that holds the seam and the support's
+//! normals along it. A seam has one, since it is where a wall of revolution
+//! is its own mirror image: a ruling, a meridian, or the outer equator of a
+//! ring, which has a seam of each of the last two kinds. So the plane is
+//! read off the seam's direction and the normal at one of its points, and
+//! never off the wall's kind. It meets the wall again elsewhere, on the
+//! wall's other side, where a point is not on the seam ([`on_seam`]).
 //!
 //! The support with no seam at a crossing is cut there only to be joined
 //! again: its trim runs through. So that cut may stand anywhere between the
@@ -39,7 +47,7 @@
 //! next is tried.
 //!
 //! **The witness** of the description, which says which of the crossing
-//! offsets' paths the band is on, is the closure's centre. A half-plane may
+//! offsets' paths the band is on, is the closure's centre. A seam's plane may
 //! hold several centres, a seam beside the rim's side two close together.
 //! The one taken lies in one of the growth's sections, and so on the edge's
 //! own branch, and touches the support on the seam's own piece
@@ -103,14 +111,17 @@ const FEET: [BlendFoot; 2] = [BlendFoot::First, BlendFoot::Second];
 #[derive(Clone, Copy)]
 struct At {
     vertex: VertexKey,
-    seams: [Option<EdgeKey>; 2],
+    seams: [Option<Seam>; 2],
 }
 
-/// Half a plane about a support's axis, the one its seam lies in.
-struct HalfPlane<T: geom_core::Real> {
-    frame: geom::Frame<T>,
-    /// From the axis toward the seam, square to it.
-    radial: Vec3<T>,
+/// A support's seam at one of its ends, on the run.
+#[derive(Clone, Copy)]
+struct Seam {
+    edge: EdgeKey,
+    /// Whether that end is the edge's start.
+    starts: bool,
+    /// Whether its other end is on the run too.
+    comes_back: bool,
 }
 
 /// A grown run, planned: its carve, and the band.
@@ -151,7 +162,12 @@ pub(super) fn carve<T: Decide + Bounds + topo::AtRestPolicy>(
     for run in &verdict.grown {
         // Planned against the body as the runs before it left it: they
         // share no edge, and a seam one of them split is read as it is.
-        let plan = plan(body, run, verdict, (band, tol))?;
+        let mut plan = plan(body, run, verdict, (band, tol))?;
+        for (side, _) in plan.cycle.crossings.iter_mut().flat_map(|c| &mut c.feet) {
+            if let Side::Seam { live, source } = side {
+                *source = Some(rec.source_of(*live));
+            }
+        }
         let carved = cycle::carve(body, &plan.cycle, sources, rec, tol)?;
         let sense = plan.sense;
         body.set_face_surface(
@@ -214,7 +230,7 @@ fn crossings<T: Decide + topo::AtRestPolicy>(
         let vertex = part.ends[0];
         let fan = fan_at(body.edges_of_vertex(vertex))
             .ok_or_else(|| unwalked(EntityId::Vertex(vertex), "a rim vertex's edge orbit"))?;
-        let mut seams = [None; 2];
+        let mut seams: [Option<Seam>; 2] = [None; 2];
         for e in fan.into_iter().filter(|&e| !run.holds(e)) {
             let (a, b) = topo::readback::edge_sides(body, e)
                 .map_err(|_| unresolved(EntityId::Edge(e), "a seam meridian's two faces"))?
@@ -229,7 +245,17 @@ fn crossings<T: Decide + topo::AtRestPolicy>(
                     UnbuiltRun::OtherEdge,
                 ));
             };
-            if slot.replace(e).is_some() {
+            let (start, end) = body
+                .edge_vertices(e)
+                .ok_or_else(|| unwalked(EntityId::Edge(e), "a seam's two ends"))?;
+            let starts = start == vertex;
+            let other = if starts { end } else { start };
+            let seam = Seam {
+                edge: e,
+                starts,
+                comes_back: run.parts.iter().any(|part| part.ends[0] == other),
+            };
+            if slot.replace(seam).is_some() {
                 return Err(unbuilt(
                     part.edge,
                     EntityId::Vertex(vertex),
@@ -237,7 +263,7 @@ fn crossings<T: Decide + topo::AtRestPolicy>(
                 ));
             }
         }
-        if seams == [None; 2] {
+        if seams.iter().all(Option::is_none) {
             return Err(unbuilt(
                 part.edge,
                 EntityId::Vertex(vertex),
@@ -249,56 +275,44 @@ fn crossings<T: Decide + topo::AtRestPolicy>(
     Ok(out)
 }
 
-/// The half-plane of `seam` about the axis of the support `surface`.
-fn half_plane<T: Decide>(
+/// The plane of `seam`, a seam of the support of `face`: through the seam,
+/// and through the support's normals along it (module docs, "A seam's
+/// plane").
+fn seam_plane<T: Decide>(
     body: &Body<T>,
-    surface: &Surface<T>,
+    face: FaceKey,
     seam: EdgeKey,
     named: EdgeKey,
     band: Band,
-) -> Result<HalfPlane<T>, BlendError> {
-    let axis = surface.axis_line().ok_or_else(|| {
-        unbuilt_geometry(
-            EntityId::Edge(seam),
-            "a cut in a support that is no surface of revolution, at a fitted band",
-        )
-    })?;
+) -> Result<geom::Frame<T>, BlendError> {
     let (carrier, t0, t1) = carrier_of(body, seam)?;
-    let on = carrier.mid_point(t0, t1);
-    let dir = axis.dir.get();
-    let out = on - axis.origin;
-    let radial = out - dir * out.dot(dir);
-    let frame = frame_along(axis.origin, dir.cross(radial), dir, band).map_err(
-        carrier_frame_refused(BlendSite::edge(named), EntityId::Edge(seam)),
-    )?;
-    Ok(HalfPlane { frame, radial })
+    let t = geom::mid_param(t0, t1);
+    let (on, along) = (carrier.eval(t), carrier.deriv(t).normalize());
+    let normal =
+        outward(body, face, on).map_err(|m| surface_missed(face, "a grown run's support", m))?;
+    frame_along(on, along.cross(normal), normal, band).map_err(carrier_frame_refused(
+        BlendSite::edge(named),
+        EntityId::Edge(seam),
+    ))
 }
 
+/// Where `p`, a point of a support and of the plane of its `seam`, is on the
+/// seam: on its span, and within the band of it, by the seam's parameter.
+/// The plane meets the support elsewhere too, no nearer than the wall is
+/// wide, so this is a pick between places far apart: a point surely off the
+/// seam is the other's.
 // bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: a pick
-impl<T: Decide + Bounds> HalfPlane<T> {
-    /// Whether `p`, a point of the whole plane, is on this half of it. A
-    /// pick between two azimuths half a turn apart: a point not surely on
-    /// this half is taken for the other's.
-    fn holds(&self, p: Point3<T>) -> bool {
-        certified_lo((p - self.frame.origin()).dot(self.radial)) > 0.0
-    }
-}
-
-/// The half-planes of a crossing's seams, by support.
-fn planes<T: Decide>(
+fn on_seam<T: Decide + Bounds>(
     body: &Body<T>,
-    supports: &[Surface<T>; 2],
-    at: &At,
-    named: EdgeKey,
+    seam: EdgeKey,
+    p: Point3<T>,
     band: Band,
-) -> Result<[Option<HalfPlane<T>>; 2], BlendError> {
-    let mut planes = [None, None];
-    for (i, plane) in planes.iter_mut().enumerate() {
-        if let Some(seam) = at.seams[i] {
-            *plane = Some(half_plane(body, &supports[i], seam, named, band)?);
-        }
-    }
-    Ok(planes)
+) -> Result<Option<T>, BlendError> {
+    let Some(t) = split_param_in_span(body, seam, p)? else {
+        return Ok(None);
+    };
+    let (carrier, ..) = carrier_of(body, seam)?;
+    Ok((certified_lo((carrier.eval(t) - p).norm()) <= band.escalate()).then_some(t))
 }
 
 /// **Plan one run** against `body`, from the first crossing that a slit can
@@ -395,7 +409,7 @@ fn plan_from<T: Decide + Bounds + topo::AtRestPolicy>(
             .map_err(|_| disagrees(EntityId::Edge(named), "a fitted band's boundary row"))
     };
     let rows = [row(0)?, row(1)?];
-    let places = places(body, (parts, crossed), &supports, &rows, band)?;
+    let places = places(body, (parts, crossed), &rows, band)?;
 
     // ---- The carve. Each trim runs with its support's loop, as the
     // edge's own half there does. ----
@@ -442,8 +456,10 @@ fn plan_from<T: Decide + Bounds + topo::AtRestPolicy>(
         .zip(parts)
         .map(|((at, places), part)| {
             let foot = |i: usize| {
-                let from =
-                    at.seams[i].map_or(Side::Strut, |live| Side::Seam { live, source: None });
+                let from = at.seams[i].map_or(Side::Strut, |seam| Side::Seam {
+                    live: seam.edge,
+                    source: None,
+                });
                 (from, rows[i].eval(places[i]))
             };
             Crossing {
@@ -495,10 +511,10 @@ fn described<T: Decide + Bounds + topo::AtRestPolicy>(
 ) -> Result<geom::BlendDescription<T>, BlendError> {
     let named = first.edge;
     let footing = run.footing;
-    let Some((on, seam)) = (0..2).find_map(|i| at.seams[i].map(|seam| (i, seam))) else {
+    let Some((on, seam)) = (0..2).find_map(|i| at.seams[i].map(|seam| (i, seam.edge))) else {
         unreachable!("every crossing has a seam (`crossings`)")
     };
-    let plane = half_plane(body, &supports[on], seam, named, band)?;
+    let plane = seam_plane(body, first.faces[on], seam, named, band)?;
     let corner = point_of(body, at.vertex)
         .ok_or_else(|| unresolved(EntityId::Vertex(at.vertex), "a rim vertex"))?;
     let form = match verdict.kind {
@@ -522,7 +538,7 @@ fn described<T: Decide + Bounds + topo::AtRestPolicy>(
     let size = verdict.size.get();
     let (mut unsolved, mut off_the_seam) = (None, false);
     for near in centers_from(run, corner) {
-        let across = (plane.frame.origin(), plane.frame.axis());
+        let across = (plane.origin(), plane.axis());
         let description = match lane.blend_across(form, described.clone(), size, near, across) {
             Ok(description) => description,
             Err(refusal) => {
@@ -531,7 +547,7 @@ fn described<T: Decide + Bounds + topo::AtRestPolicy>(
             }
         };
         let centre = description.witness;
-        // The half-plane holds other centres: one at a drill's other mouth,
+        // The plane holds other centres: one at a drill's other mouth,
         // whose foot is on the same seam, which the growth's sections tell;
         // and one at another crossing of the same edge, whose foot is on
         // another piece, which the foot tells. They save a fit: the trims of
@@ -548,7 +564,7 @@ fn described<T: Decide + Bounds + topo::AtRestPolicy>(
             SurfaceSide::Inner => centre + out * size,
             SurfaceSide::Outer => centre - out * size,
         };
-        if plane.holds(foot) && split_param_in_span(body, seam, foot)?.is_some() {
+        if on_seam(body, seam, foot, band)?.is_some() {
             return Ok(description);
         }
         off_the_seam = true;
@@ -560,7 +576,7 @@ fn described<T: Decide + Bounds + topo::AtRestPolicy>(
 }
 
 /// **Where each crossing is along each support's row**, and the closure
-/// once more at the end: at the seam's half-plane, and on a support with no
+/// once more at the end: at the seam's plane, and on a support with no
 /// seam there between the row's own neighbouring crossings.
 ///
 /// # Errors
@@ -571,7 +587,6 @@ fn described<T: Decide + Bounds + topo::AtRestPolicy>(
 fn places<T: Decide + Bounds + topo::AtRestPolicy>(
     body: &Body<T>,
     (parts, crossed): (&[Part], &[At]),
-    supports: &[Surface<T>; 2],
     rows: &[StatedCurve<T>; 2],
     band: Band,
 ) -> Result<Vec<[T; 2]>, BlendError> {
@@ -580,15 +595,15 @@ fn places<T: Decide + Bounds + topo::AtRestPolicy>(
     own[n] = [Some(T::one()); 2];
     for (ix, at) in crossed.iter().enumerate() {
         let named = parts[ix].edge;
-        // question-mark: not-a-search — every crossing's half-planes are needed.
-        let planes = planes(body, supports, at, named, band)?;
         for i in 0..2 {
-            let (Some(plane), Some(seam)) = (&planes[i], at.seams[i]) else {
+            let Some(seam) = at.seams[i] else {
                 continue;
             };
+            // question-mark: not-a-search — every seam's plane is needed.
+            let plane = seam_plane(body, parts[ix].faces[i], seam.edge, named, band)?;
             // question-mark: not-a-search — every crossing has a place on each row its seam meets.
             own[ix][i] = Some(
-                match (ix, crossing(body, &rows[i], plane, (seam, named), band)?) {
+                match (ix, crossing(body, &rows[i], &plane, (seam, named), band)?) {
                     (0, None) => T::zero(),
                     (0, Some(_)) => {
                         return Err(unbuilt(
@@ -600,7 +615,11 @@ fn places<T: Decide + Bounds + topo::AtRestPolicy>(
                     (_, Some(t)) => t,
                     // On the slit's own column.
                     (_, None) => {
-                        return Err(unbuilt(named, EntityId::Edge(seam), UnbuiltRun::SeamsPass));
+                        return Err(unbuilt(
+                            named,
+                            EntityId::Edge(seam.edge),
+                            UnbuiltRun::SeamsPass,
+                        ));
                     }
                 },
             );
@@ -680,26 +699,31 @@ fn in_a_section<T: Decide + Bounds>(run: &GrownRun, p: Point3<T>) -> bool {
     })
 }
 
-/// **Where a support's row crosses the half-plane of its `seam`**, on the
-/// seam: the one crossing whose point the seam's own span holds, `None`
-/// where that is the row's two ends.
+/// **Where a support's row crosses the plane of its `seam`**, on the
+/// seam: the crossing whose point the seam's own span holds, `None` where
+/// that is the row's two ends. A seam that runs from one place of the run
+/// to another, as a ring's equator does round a hole in it, crosses the row
+/// beside each, and the one asked for is the first along it from its end
+/// here.
 // bounds: blend — M5 PR 12 (orchestrator ruling 2026-08-03), the edge-blend battery: a bracket read
 // only to pick the crossing on the seam
 fn crossing<T: Decide + Bounds + topo::AtRestPolicy>(
     body: &Body<T>,
     row: &Curve3<T>,
-    plane: &HalfPlane<T>,
-    (seam, named): (EdgeKey, EdgeKey),
+    plane: &geom::Frame<T>,
+    (seam, named): (Seam, EdgeKey),
     band: Band,
 ) -> Result<Option<T>, BlendError> {
-    let refused = |why| unbuilt(named, EntityId::Edge(seam), why);
+    let refused = |why| unbuilt(named, EntityId::Edge(seam.edge), why);
     let span = Span::new(row, (T::zero(), T::one()));
-    let surface = Surface::Plane { frame: plane.frame };
+    let surface = Surface::Plane { frame: *plane };
     let read = cross(&span, &surface, band).map_err(|_| refused(UnbuiltRun::SeamUnread))?;
     if !matches!(read.pose, Pose::Apart | Pose::Isolated(_)) {
         return Err(refused(UnbuiltRun::SeamAlong));
     }
-    let (mut inside, mut ends) = (Vec::new(), false);
+    // Each crossing on the seam: where along the seam, and along the row,
+    // `None` for the row's end.
+    let mut met_at: Vec<(T, Option<T>)> = Vec::new();
     for met in &read.meetings {
         let (t, end) = match met.on_span {
             OnSpan::Inside => {
@@ -717,25 +741,35 @@ fn crossing<T: Decide + Bounds + topo::AtRestPolicy>(
                 true,
             ),
         };
-        let p = row.eval(t);
-        if !plane.holds(p) || split_param_in_span(body, seam, p)?.is_none() {
+        let Some(along) = on_seam(body, seam.edge, row.eval(t), band)? else {
             continue;
-        }
+        };
         if matches!(met.kind, MeetingKind::Touch { .. }) {
             return Err(refused(UnbuiltRun::SeamAlong));
         }
-        if end {
-            ends = true;
-        } else {
-            inside.push(t);
+        // The row is closed, so its two ends are one point, which the reader
+        // may tell as either or as both.
+        let place = (!end).then_some(t);
+        if place.is_some() || met_at.iter().all(|(_, at)| at.is_some()) {
+            met_at.push((along, place));
         }
     }
-    // The row is closed, so its two ends are one point, which the reader may
-    // tell as either or as both.
-    match (&inside[..], ends) {
-        ([], true) => Ok(None),
-        ([t], false) => Ok(Some(*t)),
-        ([], false) => Err(refused(UnbuiltRun::SeamShort)),
+    let sooner = |a: T, b: T| {
+        let (a, b) = if seam.starts { (a, b) } else { (b, a) };
+        certified_hi(a) < certified_lo(b)
+    };
+    match met_at[..] {
+        [] => Err(refused(UnbuiltRun::SeamShort)),
+        [(_, place)] => Ok(place),
+        [(a, first), (b, second)] if seam.comes_back => {
+            if sooner(a, b) {
+                Ok(first)
+            } else if sooner(b, a) {
+                Ok(second)
+            } else {
+                Err(refused(UnbuiltRun::SeamUnread))
+            }
+        }
         _ => Err(refused(UnbuiltRun::SeamTwice)),
     }
 }

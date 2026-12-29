@@ -1954,8 +1954,8 @@ pub const FILLET3_INSIDE_RECOURSE: &str = "delete the feature, which the band's 
 /// `verbs_arms2_arms::the_spine_kind_recourse_names_a_family_for_every_arm`
 /// ties the sentence to every fillet arm in [`arms::BlendArm::ALL`].
 pub const FILLET3_SPINE_KIND_RECOURSE: &str = "use plane, sphere, cylinder, cone or ring torus supports; they must be coaxial surfaces of \
-     revolution sharing a rim, or planes or cylinders sharing a ruling, or planes, cylinders or \
-     spheres sharing a closed rim; other pairs need the canal-surface blend (not implemented)";
+     revolution sharing a rim, or planes or cylinders sharing a ruling, or any two of them \
+     sharing a closed rim; other pairs need the canal-surface blend (not implemented)";
 /// The recourse for a CHAMFER over a support pair its arms do not
 /// cover. Its own sentence rather than the fillet's: the chamfer's
 /// missing door is its band over other curved supports, not the canal
@@ -2061,8 +2061,10 @@ pub enum UnbuiltRun {
     /// branch. A cut that ends a seam there is in the band's way, which the
     /// reach refuses first ([`BlendError::RingClearance`]).
     SeamShort,
-    /// A seam crosses the band's edge on its support more than once. Over
-    /// 864 pairs of seams round a tee and a shaft every one crosses once.
+    /// A seam crosses the band's edge on its support more than once beside
+    /// one of its ends. Over 864 pairs of seams round a tee and a shaft every
+    /// one crosses once. One that comes back to the edge at its other end, as
+    /// a ring's do round a hole in it, crosses beside each, and builds.
     SeamTwice,
     /// A seam runs along the band's edge on its support, or touches it. A
     /// seam 0.1 µm short of touching the rim still crosses the band's edge.
