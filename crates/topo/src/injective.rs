@@ -1800,7 +1800,9 @@ pub(crate) struct Overrun {
     pub(crate) end: usize,
     pub(crate) axis: Axis,
     /// The row's bounds on the axis over the half of it that the end is in,
-    /// the piece left out.
+    /// the piece left out. The halves of a row's two pieces meet at one
+    /// parameter, since [`Trimmed::extent`] joins one piece's with the other's:
+    /// two that did not meet would leave out what lies between them.
     pub(crate) rest: (f64, f64),
     /// Its bounds there over its other half, whole.
     pub(crate) other: (f64, f64),
