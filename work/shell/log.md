@@ -1870,3 +1870,4 @@ Ev said go.
 - 2026-12-29 17:13Z — PR 12068 merged (0cecaa5f80e): an opened shell says how its walls end. Its reds were main's (heat_sink's digest, the bearing plate), and one row went to the slow set. PR 10930 (square) is next, for two reviewers.
 - same — PR 12242: where no turn helps, the last refusal speaks and not the first, since the first one's "turn the wall" is then false; a used-up face is the exception (the lane's reason, better than my ruling).
 - 2026-12-29 17:32Z — PR 12174 frozen again at a8d9a0b579e (gate green); its delta is with the same reviewer. PR 12255 (tests only: three drilled rods stand down at 1e-6 where the import cannot read them) read and accepted, waits on one fold.
+- 2026-12-29 17:34Z — PR 12255 merged (tests only, own read).
