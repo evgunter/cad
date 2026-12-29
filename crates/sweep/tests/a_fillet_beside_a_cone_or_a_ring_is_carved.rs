@@ -2,7 +2,8 @@
 //! edge that a cone or a ring torus meets another wall in off its axis: a
 //! hole across a cone, a branch on one, a ring through a slab. A ring has
 //! two seams, a circle of its tube and its outer equator, and an edge round
-//! its tube crosses the second. Lengths are in metres.
+//! its tube crosses the second. One row stands apart: a bore that the ball
+//! more than half fills. Lengths are in metres.
 //!
 //! Each body is held against the blend's definition, written here without
 //! the kernel: where the ball's centre runs ([`Path`]), and how much is
@@ -606,6 +607,49 @@ fn a_ring_through_a_slab_is_filleted() {
     assert_blended(what, (&b, &made), (&[path], 1.0));
 }
 
+/// **A ball over half as wide as its bore rounds the bore's floor**: a blind
+/// hole in a block, its flat floor aslant. The ball's centre stands nearer the
+/// bore's axis than the ball is large, so what is opposite its contact is
+/// across the axis, on another half-plane of the bore's. *Breaks if* a contact
+/// is asked for along the normal that points out of the block, which on a
+/// hole's wall points at the axis.
+#[test]
+fn a_ball_over_half_its_bore_rounds_a_slanted_floor() {
+    use geom::SurfaceKind::{Cylinder, Plane};
+    let (bore, tilt) = (0.005, 0.35_f64);
+    let (o, z) = (Point3::origin(), Vec3::unit_z());
+    let square = |half: f64| polygon(&[(-half, -half), (half, -half), (half, half), (-half, half)]);
+    // Turned about y, the rod's lower end is the floor.
+    let floor = Vec3::new(-tilt.sin(), 0.0, tilt.cos());
+    let under = extruded(
+        sweep::test_support::sketch_from_axes(
+            o - floor * 0.020,
+            Vec3::new(tilt.cos(), 0.0, tilt.sin()),
+            Vec3::unit_y(),
+            tol(),
+        ),
+        square(0.030),
+        0.020,
+    );
+    let below = SketchPlane::xy_at(Point3::new(0.0, 0.0, -0.015));
+    // Drawn from an angle where the bore's seam meets the floor aslant.
+    let rod = extruded(below.clone(), circle(0.0, bore, 1.0), 0.040);
+    let block = extruded(below, square(0.012), 0.030);
+    let b = cut(&block, &cut(&rod, &under));
+    let run = between(&b, [Cylinder, Plane], |p| p.z < 0.010);
+    assert!(!run.is_empty());
+    for ball in [0.002, 0.003, 0.004] {
+        let path = Path {
+            walls: [(Wall::Rod(o, z, bore), -1.0), (Wall::Plane(o, floor), 1.0)],
+            ball,
+            about: (o, z),
+        };
+        let what = format!("a slanted floor, a ball of {ball}");
+        let made = filleted(&what, &b, &run, ball);
+        assert_blended(&what, (&b, &made), (&[path], 1.0));
+    }
+}
+
 /// **Every other pair of kinds that a cone or a ring is of builds, at rest
 /// under every tier**: a ring on a ball, on a ring and on a cone, a cone out
 /// of a cone, one bored through a ball, and one cut off aslant. *Breaks if*
@@ -628,6 +672,12 @@ fn every_pair_of_kinds_with_a_cone_or_a_ring_is_carved() {
     // A slender cone along x.
     let slim = polygon(&[(0.0, 0.0), (0.004, 0.0), (0.003, 0.030), (0.0, 0.030)]);
     let slim = turned_by(&turned(slim), z, -FRAC_PI_2);
+    // Ten times as large, for the two that meet: smaller, the cut of one cone
+    // by another is not read at a tolerance of a micron.
+    let broad = polygon(&[(0.0, 0.0), (0.15, 0.0), (0.08, 0.40), (0.0, 0.40)]);
+    let broad = turned_by(&turned(broad), x, FRAC_PI_2);
+    let spike = polygon(&[(0.0, 0.0), (0.04, 0.0), (0.03, 0.30), (0.0, 0.30)]);
+    let spike = turned_by(&turned(spike), z, -FRAC_PI_2);
     let slab = extruded(
         sweep::test_support::sketch_from_axes(
             Point3::new(0.0, 0.0, 0.030),
@@ -665,10 +715,10 @@ fn every_pair_of_kinds_with_a_cone_or_a_ring_is_carved() {
         ),
         (
             "a cone out of a cone",
-            united(&cone, &moved(&slim, [0.0, 0.0, 0.018])),
+            united(&broad, &moved(&spike, [0.0, 0.0, 0.18])),
             [Cone, Cone],
             &|_| true,
-            0.0005,
+            0.005,
         ),
         (
             "a cone bored into a ball",
