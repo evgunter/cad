@@ -9277,7 +9277,10 @@ fn plus_v_errors<T: geom_brep::ScalarLanes>(
         errors.push(ValidationError::NegativeVolume { solid });
         return errors;
     }
-    eprintln!("DBG walked refuse {} ", matches!(walked, Some(PlusVVerdict::Refuse)));
+    eprintln!(
+        "DBG walked refuse {} ",
+        matches!(walked, Some(PlusVVerdict::Refuse))
+    );
     let undecided = |reading| ValidationError::OrientationUndecided { solid, reading };
     // The walk's verdict as the reader's fallback: a side, or why not.
     let volume = || match walked {
