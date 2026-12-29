@@ -171,7 +171,7 @@
 //! and said so at the end.
 //!
 //! **A door builds the operand, and `shell` reaches the refusal:** the
-//! two-root tie of [`ReplaceFaceError::TogetherAxialCorner`] ([`tie`];
+//! tie of [`ReplaceFaceError::TogetherAxialCorner`] ([`tie`];
 //! the opened tangent dome, `shell_curved_mouth`); the
 //! meridian-pair arm's parallel-caps refusal (the half-turn lune) and
 //! its tangent-or-miss refusal (the narrow 20° lune, whose moved caps'

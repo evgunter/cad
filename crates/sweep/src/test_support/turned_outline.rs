@@ -522,7 +522,7 @@ fn stands_on([rho, h]: P, surface: &geom::Surface<f64>) -> bool {
         geom::Surface::Plane { frame, .. } => h - frame.origin().y,
         geom::Surface::Cylinder { radius, .. } => rho - radius.get(),
         geom::Surface::Cone(cone) => {
-            let (sin, cos) = Real::sin_cos(cone.slope());
+            let (sin, cos) = cone.slope().sin_cos();
             rho * cos - (h - cone.apex().y).abs() * sin.abs()
         }
         geom::Surface::Sphere { frame, radius, .. } => away([0.0, frame.origin().y], radius.get()),

@@ -165,7 +165,7 @@ window.
 | `shell9_probe::sphere_grafted_body_is_tier_3_valid_…` | the same | the same | the same | pole |
 | `shell9_r2_probes::r2_e2e_two_arc_sphere_hollows_and_tessellates` | the same | the same | the same | pole |
 | `shell_curved_mouth::a_tangent_dome_shells_at_its_tangent_circle` | `Budget(Pairs)`; spent on `1v1 × 2v1` across `Edge(1v1)` | sphere × sphere (beside two cylinders and a plane) | 45,835 / 19,701 / 65,523 / 0 / 79 | pole |
-| `shell_curved_mouth::opening_a_tangent_dome_refuses_two_equidistant_roots` | the same | the same | the same | pole |
+| `shell_curved_mouth::opening_a_tangent_dome_refuses_a_touch_that_opens_to_both_sides` | the same | the same | the same | pole |
 | `shell_curved_mouth::a_dome_short_of_tangent_shells_at_its_upper_root` | the same | the same | 45,881 / 19,655 / 65,523 / 17 / 85 | pole |
 | `verbs_shell::the_full_period_torus_shells_solid_and_hollow_alike` | `Budget(Pairs)`; spent on `1v5 × 4v1`, `2v3 × 3v1` (no shared cell) | torus × torus, nested | 52,548 / 12,988 / 65,526 / 11,642 / 352 | nested tori |
 | `shell7_r2_probes::e2e_a_consumer_shells_classifies_measures_and_tessellates_tori` | the same | the same | the same | nested tori |

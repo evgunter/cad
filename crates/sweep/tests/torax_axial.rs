@@ -1104,8 +1104,11 @@ fn torax_the_lune_cavity_volume_closed_form_matches_quadrature() {
 /// moved surface AT ITS OWN FACES — three surfaces per rim corner,
 /// which is what pins the mitre's azimuth too (a corner off the
 /// material bisector satisfies neither moved cap plane). MEASURED at
-/// this head: worst corner residual `2.8e-17` m; asserted at an ulp of
-/// the pole's `0.3` m, the corner that is followed.
+/// this head: worst corner residual `2.8e-17` m. The corner is the pole
+/// moved by two slides, along the sphere by `0.05` and along the caps'
+/// line by `0.071`, each some fifteen roundings deep, a rounding being
+/// `1.1e-16` of what it rounds: `2e-16`. The two ulps of `0.25` that the
+/// sum and the reading of it round by add `1e-16`. Asserted at `3e-16`.
 #[test]
 fn torax_the_reflex_lune_solves_the_mitre_on_the_material_bisector() {
     let (r, t) = (0.3_f64, 0.05_f64);
@@ -1131,7 +1134,7 @@ fn torax_the_reflex_lune_solves_the_mitre_on_the_material_bisector() {
     }
     println!("[torax] the reflex lune's worst corner residual: {worst:e}");
     assert!(
-        worst <= 5.6e-17,
+        worst <= 3e-16,
         "a corner stands {worst:e} m off one of its own moved surfaces"
     );
 }
