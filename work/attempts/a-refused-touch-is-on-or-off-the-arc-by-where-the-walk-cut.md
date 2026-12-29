@@ -28,17 +28,21 @@ nothing left open, and the member refuses with a `Touch`.
 member. It is the member that refuses for nothing. But `curve_pair`'s module docs
 ("What the record holds") ask that every member of such a box answers.
 
-**The count** (2026-12-29, ε 1e-9, pairs drawn beside a turn of their answer, one
-quantity boxed): of 4,053 boxes of a circle and an ellipse that answer with nothing
-open, 2 hold a member that refuses, and of 947 of two ellipses, 2. All four are this
-touch: it lies past an arc's end by 2e-4 to 1e-3 m, and the member's refusal is
-`Touch`. None among 5,504 boxes of two circles, 7,036 of a conic against itself
-moved, and 16,162 of a line and a conic. Main has the same four.
+**The count** (2026-12-29, pairs drawn beside a turn of their answer, one quantity
+boxed, ε 1e-9): of 4,053 boxes of a circle and an ellipse that answer with nothing
+open, 2 hold a member that refuses, and of 3,654 of two ellipses, 6. None among 5,504
+of two circles, 8,221 of a conic against itself moved, and 16,115 of a line and a conic.
+At ε 1e-6 one box of two ellipses does, and at 1.37e-12 one of a circle and an ellipse.
+Main answers the same poses the same way.
 
-**In one of the four the box's middle answers** and members at both its edges
-refuse. So the driver would certify that leaf, and a value inside it does not
-build. In the other three, the pose below among them, the middle refuses too, and
-no such leaf is certified. The one:
+- **Seven of the eight are this touch**: `Touch`, just past an arc's end.
+- **The eighth is a crossing** 1e-8 m before an arc's start. The box's piece about it is
+  refused and lies off the arc, so the box answers. The member places the root, reads it
+  on both spans, and refuses on `CarrierRead::Straddle`.
+
+**In four of the eight the box's middle answers** and members at an edge refuse. So the
+driver would certify that leaf, and a value inside it does not build. In the other four
+the middle refuses too, and no such leaf is certified. One of the first four:
 
 | | |
 |---|---|
