@@ -999,8 +999,9 @@ which is what actually moves the number.
 | offset_axial.rs (`supports_scope`) | offset_axial_meeting_line_support | the scope's support along a third axis-parallel plane's outward normal (an upper bound: its faces' boundaries and their carriers' crests not placed off them, `cover::face_support_along`) less that plane's offset, `h_K(ν̂) − c`, metres; `Zero` or `Negative` proves the plane supports the operand, which a cut by it needs. Unlike its neighbours, an indeterminate here does not escalate: it reads as not proven, and the line is read (its escalation stays on the log only where the stage then refuses or escalates) | m | OK (new) |
 | offset_axial.rs (`cut_away`) | offset_axial_meeting_line_cut | the moved meeting line's signed distance past a supporting third plane's moved plane, along its outward unit normal, metres; only `Positive` cuts the line away | m | OK (new) |
 | offset_axial.rs (VERBS-RIMCAP) | offset_axial_datum_arm | the old corner's distance from its own profile circle's centre (2-D norm in the meridian half-plane, metres) — the carried-datum direction's lever, dead exactly when no direction exists | m | OK (new in VERBS-RIMCAP) |
-| offset_axial.rs (`tangent_foot`) | offset_axial_tangency | a line–circle profile pair's gap `r − \|d\|`, the circle's radius less its centre's distance from the line (metres). `Zero` is tangent and names the foot, taken only where no root is determined; a definite side leaves the pair to the transversal route | m | OK (new in SHELL apex-and-tangent) |
-| offset_axial.rs (`branch`) | offset_axial_branch_side | the old corner's offset from the pair's foot projected onto the unit direction to the upper root, `along / reach` (metres). Read only where the two roots tie: a definite side picks the root on that side, `Zero` leaves the foot to `tangent_foot` or the tie refusal | m | OK (new in SHELL apex-and-tangent) |
+| offset_axial.rs (`solve_pairs`, the azimuth) | offset_axial_tangency | a line–circle pair's gap `r − \|d\|`, the circle's radius less its centre's distance from the line (metres), in the profile half-plane or square to the axis. Past the band the pair's roots answer; anything else asks `carried_corner` first | m | OK |
+| offset_axial.rs (`carried_corner`) | offset_axial_corner_carried / offset_axial_azimuth_carried | the old corner's image under one curve's own move, its distance from the other moved curve (metres). `Zero` answers the old corner continued; a definite side leaves the pair to its crossing | m | OK |
+| offset_axial.rs (`branch`) | offset_axial_branch_side | the old corner's offset from the pair's foot projected onto the unit direction to the upper root, `along / reach` (metres). Read only where the two roots tie: a definite side picks the root on that side, `Zero` leaves the corner to `carried_corner` or the tie refusal | m | OK (new in SHELL apex-and-tangent) |
 | offset_axial.rs (SHELL axial-closed) | offset_axial_rim_side | `(a × n)·(q_mid − c)` for the OLD rim's midpoint, the torus axis `a`, the cap normal `n` and the torus centre `c`: a projection of a metre vector — names which of the section's two torus curves is the rim | m | OK (re-spelled in SHELL axial-closed; new in CURVED-SPIRIC) |
 | offset_axial.rs (SHELL axial-closed) | offset_axial_rim_sense | the old carrier's plane normal (a circle's `axis`, a spiric's `u_ref`) against the section curve's, a cosine of unit vectors levered at the body's radial extent | m | OK (re-spelled in SHELL axial-closed; new in CURVED-SPIRIC) |
 | offset_axial.rs (cone × axis-parallel cap) | offset_axial_generator_side | the old generator's midpoint's distance from the moved pair's second line less its distance from the first | m | OK (new in OFFSET conic arc) |
@@ -3597,6 +3598,23 @@ Flagged, NOT fixed here (dispositions):
   **Carried as `k_stats::Sealed::dropped_under("F104")`.** Not a
   `decide_flagged` site; `LEDGER_FLAGGED_SITES` does not move.
 
+- **F107** (added by SHELL's smooth joints) whether a line and a circle are
+  within the band of tangency at a corner, in `topo/src/offset_axial.rs`
+  `near_tangent`: `OffsetAxialRead::Tangency`, in metres.
+
+  **Kind: search.** It steers which reading of the pair is taken first, the
+  old corner carried or the crossing. Each is decided on its own margins
+  (`CornerCarried` and `AzimuthCarried`, or `Corner` and `Azimuth`), and the
+  corner either gives is then read onto every surface that meets there, so
+  whichever way the choice went it is within `ε` of each of them. Its place
+  along them is weaker near a touch. Moved alike, a carried corner is the
+  crossing. Where the two moves differ, by less than `ε`, it can stand
+  `√(2rε)` along them from the crossing: `4.7·10⁻⁵` was seen at `10⁻⁹`.
+
+  **Carried as `k_stats::steer_at(.., "F107", band)`**, the linear band: the
+  roots stop being placed by the gap within the band of a touch, and not
+  within a rounding of one.
+
 **Every `props/curved.rs` row above is cited BY TARGET NAME, not by
 line** (S176(a)). The line numbers they carried were written against a
 2026-08 tree and had already rotted at #877's merge base; #877 moved
@@ -4010,28 +4028,33 @@ Notes (verified honest, kept for the design conversation):
   `decide_flagged` site; `LEDGER_FLAGGED_SITES` does not move.
 
 - **F94** (added by PERF's searches unit) the making of a body's face
-  boxes by its finish (`topo/src/face_boxes.rs` `Finishing::boxes`):
+  boxes by its finish (`topo/src/face_boxes.rs` `Finishing::made`):
   every decision a face's cover takes. Every row keeps its own dimension.
-  - What keeps its verdicts and marks off the log is that **the finish
-    decides nothing by them**. Check 7 sizes its rays by the covers
-    inside the side reader's attempts, whose verdicts reach no frame; the
-    boxes are made for the finished body to hold. The first operation
-    that asks the finished body for its boxes logs their making, replayed
-    from the record held with them (`k_stats::replay_or_derive`), as if
-    it had read them itself.
+  - What keeps its verdicts and marks off the log is that **the making
+    decides nothing, and whoever decides by a cover logs them for
+    itself**, replayed from the record held with the boxes
+    (`k_stats::replay_or_derive`), as if it had read the cover there: the
+    session box, which admits by every face's (`Finishing::world`); check
+    12 at each ball's first asker, in its scan and again in its trial
+    merge (`Finishing::ball`); and the first operation that asks the
+    finished body for its boxes. Check 7 sizes its rays by the covers
+    inside the side reader's attempts, whose verdicts reach no frame.
   - What it **leaves undecided is on the record**: an attempt that
     answers hands on its escalations, so that no leaf certifies on the
     answer, and check 7's rests on the covers. So each reading of the
-    boxes records them (`k_stats::undecided_in`, `Undecided::stand`),
+    boxes there records them (`k_stats::undecided_in`, `Undecided::stand`),
     whichever attempt made the boxes, as a reading of the covers would.
 
   **Kind: search.** Any cover that holds its face sizes a ray that reaches
-  past it, and the side the ray reads is decided on its own.
+  past it, and the side the ray reads is decided on its own. The session box
+  is no search: it admits by the covers, and so it logs what reading them
+  decided, as above.
 
   **Carried as `k_stats::unlogged("F94", ..)`**. Not a `decide_flagged`
   site; `LEDGER_FLAGGED_SITES` does not move. Rows, in `topo`
   `face_boxes`: `a_finish_hands_its_boxes_to_the_next_operation` and
-  `a_finishs_boxes_leave_their_escalations_and_no_verdict`.
+  `a_finishs_boxes_leave_their_escalations_and_no_verdict`; and in
+  `sweep`, `a_finish_reads_each_faces_region_once`.
 
 - **F95** (added by ATTEMPTS' crease spans) the carrying of a crease's sign
   over one span of its walk (`geom-brep/src/edge_wedge.rs`
