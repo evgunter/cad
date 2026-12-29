@@ -5,12 +5,12 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use crate::fixture::{desc, ends, face_vertices, insert, len, out, point, run};
+use crate::fixture::{desc, ends, face_vertices, insert, len, len2, out, point, run, scl};
 use crate::resolve_group_membership::{Placed, moved};
-use editor_core::names::{EntityKey, Entry};
+use editor_core::names::{EntityKey, Entry, Qualifier};
 use editor_core::{
-    Bodies, Evaluation, LoopProgram, Node, ProfileDoc, ProfileProgram, RecipeNodeId, SplitHalf,
-    StableName, VarId,
+    Bodies, Evaluation, LoopProgram, Node, ProfileDoc, ProfileProgram, ProgramArcData, ProgramStep,
+    ProgramTarget, RecipeNodeId, RoleSeg, SplitHalf, StableName, VarId,
 };
 use geom_core::Tol;
 
@@ -365,4 +365,181 @@ fn a_splits_piece_that_keeps_all_it_had() {
         prong((0.0, 4.0), (3.0, 8.0)),
         [prong((0.0, 4.0), (3.0, 8.0)), prong((3.8, 4.0), (3.0, 3.2))],
     );
+}
+
+/// Whether `name` says which stretch of its edge it is.
+fn says_its_ends(name: &StableName) -> bool {
+    name.path.last().is_some_and(states_ends)
+}
+
+/// Whether `seg` states ends.
+fn states_ends(seg: &RoleSeg) -> bool {
+    matches!(seg, RoleSeg::Fragment(Qualifier::Ends(_)))
+}
+
+/// The upright edges of a half disc of radius 5 on `x >= 0`, 4 high, both
+/// between its flat and its round wall.
+const FLAT_TO_ROUND: [Box3; 2] = [
+    [(0.0, 0.0), (-5.0, -5.0), (0.0, 4.0)],
+    [(0.0, 0.0), (5.0, 5.0), (0.0, 4.0)],
+];
+
+fn half_disc(doc: ProfileDoc) -> (ProfileDoc, RecipeNodeId) {
+    let arc = ProgramArcData::Bulge {
+        target: ProgramTarget::Point(len2([0.0, 5.0])),
+        b: scl(1.0),
+    };
+    let outline = LoopProgram::Chain(vec![
+        ProgramStep::Start(len2([0.0, -5.0])),
+        ProgramStep::ArcTo(arc),
+        ProgramStep::LineTo(ProgramTarget::Start),
+    ]);
+    let profile = ProfileProgram {
+        loops: vec![outline.into()],
+        ids: Vec::new(),
+        on: None,
+    };
+    extruded(doc, profile, 4.0)
+}
+
+/// **Two whole edges of one member are two lines, though the same two walls are
+/// beside both**: neither holds any part of the other. So a cut elsewhere, or a
+/// member that stands elsewhere, renames neither.
+#[test]
+fn two_whole_edges_between_two_walls_keep_their_names() {
+    let (doc, d) = half_disc(named("two whole edges between two walls"));
+    let own = |doc: &ProfileDoc, node| {
+        let ev = run(doc, &Default::default());
+        let read = out(doc, node);
+        FLAT_TO_ROUND.map(|at| name_at(&ev, read, true, at))
+    };
+    let [near, far] = own(&doc, d);
+    assert!(near != far && !says_its_ends(&near) && !says_its_ends(&far));
+
+    let (cut_doc, pocket) = block(doc.clone(), d, [(1.0, 2.0), (-1.0, 1.0), (3.0, 5.0)]);
+    let (cut_doc, one) = cut(cut_doc, d, pocket.placement);
+    assert_eq!(own(&cut_doc, one), [near.clone(), far.clone()], "one cut");
+    let (cut_doc, pocket) = block(cut_doc, d, [(3.0, 3.5), (-1.0, 1.0), (3.0, 5.0)]);
+    let (cut_doc, two) = cut(cut_doc, one, pocket.placement);
+    assert_eq!(own(&cut_doc, two), [near, far], "two cuts");
+
+    let united = |posts: &[(f64, f64)]| {
+        let mut doc = doc.clone();
+        let mut members = vec![d.into()];
+        for &x in posts {
+            let (next, post) = block(doc, d, [x, (-1.0, 1.0), (3.0, 5.0)]);
+            doc = next;
+            members.push(post.placement.into());
+        }
+        let (doc, u) = insert(
+            doc,
+            Node::Union {
+                members: Bodies::spelled(members),
+            },
+        );
+        own(&doc, u).map(|n| n.path.clone())
+    };
+    // The union's own node differs with its members, so the paths are compared.
+    let one = united(&[(1.0, 2.0)]);
+    assert!(!one.iter().flatten().any(states_ends), "whole, so bare");
+    assert_eq!(one, united(&[(1.0, 2.0), (3.0, 3.5)]));
+}
+
+/// Two bars and a filler between them are flush, and a post stands on the filler,
+/// flush with their fronts, so that both bars' front edges are whole, on one line,
+/// between the same two walls. Each is named for its own bar's edge alone. The post
+/// goes along the line, and where it stands on a bar that bar's name is on nothing.
+#[test]
+fn whole_edges_of_two_members_on_one_line() {
+    let doc = named("whole edges of two members on one line");
+    let bar = vec![(0.0, 0.0), (4.0, 0.0), (4.0, 4.0), (0.0, 4.0)];
+    let (doc, a) = extruded(doc, desc(vec![bar]), 1.0);
+    let (doc, b) = block(doc, a, [(5.0, 9.0), (0.0, 4.0), (0.0, 1.0)]);
+    let (doc, f) = block(doc, a, [(4.0, 5.0), (0.0, 4.0), (0.0, 1.0)]);
+    let (doc, p) = block(doc, a, [(4.0, 5.0), (0.0, 1.0), (0.5, 2.0)]);
+    let members = [a, b.placement, f.placement, p.placement]
+        .map(Into::into)
+        .to_vec();
+    let (doc, u) = insert(
+        doc,
+        Node::Union {
+            members: Bodies::spelled(members),
+        },
+    );
+    let read = out(&doc, u);
+    let front = |x| along_x(x, 0.0, 1.0);
+    let ev = run(&doc, &Default::default());
+    let left = name_at(&ev, read, true, front((0.0, 4.0)));
+    let right = name_at(&ev, read, true, front((5.0, 9.0)));
+    assert!(left != right && !says_its_ends(&left) && !says_its_ends(&right));
+
+    // By, the parts there are then, and what each bar's name is on.
+    let whole = |x| vec![front(x)];
+    for (by, parts, on_left, on_right) in [
+        (-1.0, [(0.0, 3.0), (4.0, 9.0)], vec![], vec![]),
+        (1.0, [(0.0, 5.0), (6.0, 9.0)], vec![], vec![]),
+        (0.5, [(0.0, 4.5), (5.5, 9.0)], vec![], vec![]),
+        (-0.5, [(0.0, 3.5), (4.5, 9.0)], vec![], vec![]),
+        (
+            0.0,
+            [(0.0, 4.0), (5.0, 9.0)],
+            whole((0.0, 4.0)),
+            whole((5.0, 9.0)),
+        ),
+    ] {
+        let ev = run(&moved(doc.clone(), &p, [by, 0.0, 0.0]), &Default::default());
+        for part in parts {
+            name_at(&ev, read, true, front(part));
+        }
+        assert_eq!(holds(&ev, read, &left), on_left, "the left bar's, by {by}");
+        assert_eq!(
+            holds(&ev, read, &right),
+            on_right,
+            "the right bar's, by {by}"
+        );
+    }
+}
+
+/// Two bars overlap along one line. Where the post stands at an end of one, that
+/// one's edge is whole and holds the overlap, and the other is partly gone into it.
+/// No move leaves a bar's name on an edge that is not the whole of the bar's.
+#[test]
+fn a_whole_edge_and_one_partly_gone_into_it() {
+    let doc = named("a whole edge and one partly gone into it");
+    let bar = vec![(0.0, 0.0), (5.0, 0.0), (5.0, 4.0), (0.0, 4.0)];
+    let (doc, a) = extruded(doc, desc(vec![bar]), 1.0);
+    let (doc, b) = block(doc, a, [(3.0, 9.0), (0.0, 4.0), (0.0, 1.0)]);
+    let (doc, p) = block(doc, a, [(5.0, 5.5), (0.0, 1.0), (0.5, 2.0)]);
+    let members = [a, b.placement, p.placement].map(Into::into).to_vec();
+    let (doc, u) = insert(
+        doc,
+        Node::Union {
+            members: Bodies::spelled(members),
+        },
+    );
+    let read = out(&doc, u);
+    let front = |x| along_x(x, 0.0, 1.0);
+    let at_the_end = run(&doc, &Default::default());
+    let left = name_at(&at_the_end, read, true, front((0.0, 5.0)));
+    let rest = name_at(&at_the_end, read, true, front((5.5, 9.0)));
+    assert!(!says_its_ends(&left) && says_its_ends(&rest));
+
+    // The post at the start of the other bar's edge: now that one is whole.
+    let moved_back = run(
+        &moved(doc.clone(), &p, [-2.5, 0.0, 0.0]),
+        &Default::default(),
+    );
+    let right = name_at(&moved_back, read, true, front((3.0, 9.0)));
+    assert!(!says_its_ends(&right));
+    assert_eq!(holds(&moved_back, read, &left), Vec::<Box3>::new());
+    assert_eq!(holds(&moved_back, read, &rest), Vec::<Box3>::new());
+    assert_eq!(holds(&at_the_end, read, &right), Vec::<Box3>::new());
+
+    // Amid the overlap, and on each bar alone, neither is whole.
+    for by in [-1.0, -4.0, 2.0] {
+        let ev = run(&moved(doc.clone(), &p, [by, 0.0, 0.0]), &Default::default());
+        for whole in [&left, &right] {
+            assert_eq!(holds(&ev, read, whole), Vec::<Box3>::new(), "by {by}");
+        }
+    }
 }
