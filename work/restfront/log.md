@@ -1088,3 +1088,8 @@ refuses. It shares no reader with PRs 11603 and 12084. It runs in a cloud sessio
 its own, the build slot here being taken by three reviews. Tier: **single, full**
 (one arm, asked where a face holds a singular point; wrong in the lax direction it
 passes a face over a pole, so it needs claims to falsify).
+
+## 2026-12-29 22:35Z — the collapsed-side lane runs here
+
+The account's session limit refused its cloud session, so it is an agent on this
+machine: worktree `rf-collapsed-side`, brief in the scratchpad.
