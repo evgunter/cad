@@ -221,3 +221,4 @@ note is `docs/doc-ledger/carverest-merges-into-loftmatch.md`). The slate is
   row's oracle was right. Reviewed in full by one reviewer, since it changes
   what a loft answers and reading it does not settle it.
 - 2026-12-29 — **A loft that ends at a point is asked of Ev** (PR 12194).
+- 2026-12-29 — **From SECTARMS: a second seed for `a_random_lofts_turns_are_the_blends`**, `CAD_FUZZ_SEED=0x2c7b63dff041830a` at 1e-9, red on SPLICE's PR 12212 with that PR's change switched off, so not its doing. It may be what PR 12204 mends, and was not run there. (SECTARMS orchestrator)

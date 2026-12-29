@@ -143,12 +143,42 @@ fn edges_in_band_of_one_run_pass_on_curves_and_refuse_on_lines() {
     assert!(overlap_of(&read, [edges[0], edges[1]]), "{read:?}");
 }
 
-/// **The gate and tier 3′ gather one set of pairs**: each finds the curved
-/// edges that lie along one curve by its own search, the gate over the
-/// result's edges and tier 3′ over its candidates, which it names here as
-/// contacts no record states. Red where either leaves a pair out.
+/// **A run's end that is not read refuses**, though its meeting is read
+/// clear: the partner stands a few ε higher or lower, so that each end of its
+/// edge is in band of the other edge's. Standing level, the same two pass. Red
+/// where the meeting alone is read, or an end not read is left out.
 #[test]
-fn the_gate_and_tier_3_prime_gather_the_same_pairs() {
+fn a_run_whose_end_is_in_band_refuses() {
+    let tol = Tol::witness();
+    let band = Band::linear(tol).unwrap();
+    let raised = |by: f64| {
+        let (mut body, _) = prisms(&[quarter(HERE)]);
+        let [u, v] = [Vec3::new(1.0, 0.0, CLIMB), Vec3::new(0.0, 1.0, CLIMB)];
+        let at = Point3::new(0.0, 0.0, by);
+        let mut prism = mapped_cube(|a, b, c| at + u * a + v * b + Vec3::new(0.0, 0.0, c), tol);
+        splined(&mut prism, |q| q.x == 0.0 && q.y == 0.0, tol);
+        graft_disjoint_all_keyed(&mut body, &prism).unwrap();
+        coincident_wedges_disjoint(&body, band)
+    };
+    let level = raised(0.0);
+    assert!(level.is_ok(), "{level:?}");
+    for by in [4.0 * tol.eps(), -4.0 * tol.eps()] {
+        let read = raised(by);
+        let asked = read.as_ref().err().and_then(BooleanError::escalated);
+        assert!(
+            matches!(asked, Some((BooleanDecision::CoincidentWedges, _))),
+            "{by:e}: {read:?}"
+        );
+    }
+}
+
+/// **The gate and tier 3′ gather the same spline pairs**: each finds the
+/// curved edges that lie along one curve by its own search, the gate over the
+/// result's edges and tier 3′ over its candidates, which it names here as
+/// contacts no record states. Two pairs on splines are asked. Red where
+/// either leaves one out.
+#[test]
+fn the_gate_and_tier_3_prime_gather_the_same_spline_pairs() {
     let tol = Tol::witness();
     let band = Band::linear(tol).unwrap();
     let (body, edges) = prisms(&[

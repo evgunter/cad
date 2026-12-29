@@ -40,6 +40,9 @@ In the first two the curves were not one, in every row that reached them.
 - **No proof along a fitted image.** `keep_apart` reads a spline face's normal on the image of the edge in it.
   An image fitted to a cut (`Pcurve::Fitted`) gives no enclosure (`read_brackets` is `None`), so the proof
   refuses `CurvedUnread::Unreadable`, though every wedge read is clear.
+  Two straight edges beside a spline face are asked the proof by the gate too
+  (`census::line_wedges`), so there the same want is a refusal
+  (`TouchUnread::SheetsNotShownApart`) and no pass.
 
 ## What says it now
 
