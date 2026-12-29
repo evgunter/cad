@@ -13,7 +13,7 @@ use geom_core::{Affine3, Point2, Point3, Tol, Vec3, WorkAllowance};
 use step_import::{StepImport, import_step};
 use sweep::test_support::crossed_run::{Cross, Run, crossing};
 use sweep::test_support::{finished, prism_at};
-use topo::{AtRestBody, BooleanResult};
+use topo::{AtRestBody, Body, BooleanResult};
 
 use crate::common;
 
@@ -82,7 +82,8 @@ fn measured(body: &AtRestBody<f64>) -> (f64, f64) {
 }
 
 /// `body` written to STEP and read back. `None` at a coarse ε where the
-/// import cannot tell an edge's end from a step of its section's march
+/// import cannot tell an edge's end from a step of its section's march, or
+/// how a short edge's section runs beside its end
 /// (`work/importgate/an-edges-section-is-cut-at-the-edges-own-end-and-refuses-at-some-bands.md`).
 fn read_back(label: &str, body: &AtRestBody<f64>) -> Option<AtRestBody<f64>> {
     let tol = Tol::witness();
@@ -93,9 +94,13 @@ fn read_back(label: &str, body: &AtRestBody<f64>) -> Option<AtRestBody<f64>> {
         Ok(other) => panic!("{label}: no solid, {other:?}"),
         Err(e) => {
             let said = e.render();
-            let exit = said.contains("has gone past the edge's own end is undecided");
+            let undecided = [
+                "has gone past the edge's own end is undecided",
+                "how the edge's two surfaces meet is undecided",
+            ];
+            let undecided = undecided.iter().any(|words| said.contains(words));
             assert!(
-                exit && tol.eps() > 1e-7,
+                undecided && tol.eps() > 1e-7,
                 "{label}: it reads back, got {said}"
             );
             test_utils::vacuity::stood_down(label, "its import at a coarse ε");
@@ -104,10 +109,56 @@ fn read_back(label: &str, body: &AtRestBody<f64>) -> Option<AtRestBody<f64>> {
     }
 }
 
-fn a_read_back_body_shells(pair: &Pair) {
+fn a_read_back_body_shells(pair: &Pair) -> Option<Body<f64>> {
     let made = drawn(pair, 0.0);
     let want = measured(&made).0 - measured(&drawn(pair, pair.wall)).0;
-    shells_read_back(pair.label, &made, (pair.wall, want));
+    shells_read_back(pair.label, &made, (pair.wall, want))
+}
+
+/// The cavity of `pair`, a hole through, in the shell `body`: each of the two
+/// loops where its walls meet runs once about the hole's axis and never turns
+/// back. So neither loop crosses itself, nor does either wall between them.
+fn loops_wind_once(pair: &Pair, body: &Body<f64>) {
+    let label = pair.label;
+    let axis = Vec3::new(pair.tilt.sin(), 0.0, pair.tilt.cos());
+    let side = Vec3::unit_y();
+    let up = axis.cross(side);
+    let foot = Point3::new(0.0, pair.off, 0.0);
+    // A loop's edges are fits, within ε of both walls.
+    let on = |got: f64, want: f64| (got - want).abs() <= 1e-9 + 10.0 * Tol::witness().eps();
+    let mut turned = [0.0_f64; 2];
+    for (key, _) in body.edges() {
+        let curve = body.edge(key).unwrap().certified().unwrap();
+        let (t0, t1) = curve.params();
+        let points: Vec<Vec3<f64>> = (0..=256)
+            .map(|i| curve.carrier().eval(t0 + (t1 - t0) * f64::from(i) / 256.0) - foot)
+            .collect();
+        let of_both = points.iter().all(|&p| {
+            let run = p + (foot - Point3::origin());
+            on(p.reject_from(axis).norm(), pair.thin + pair.wall)
+                && on(run.reject_from(Vec3::unit_z()).norm(), BIG - pair.wall)
+        });
+        if !of_both {
+            continue;
+        }
+        let about = |p: Vec3<f64>| (p.dot(side), p.dot(up));
+        let steps: Vec<f64> = points
+            .windows(2)
+            .map(|w| {
+                let ((a, b), (c, d)) = (about(w[0]), about(w[1]));
+                (a * d - b * c).atan2(a * c + b * d)
+            })
+            .collect();
+        assert!(
+            steps.iter().all(|s| *s > 0.0) || steps.iter().all(|s| *s < 0.0),
+            "{label}: {key:?} turns back"
+        );
+        let end = usize::from(points[128].dot(axis) > 0.0);
+        turned[end] += steps.iter().sum::<f64>().abs();
+    }
+    for turn in turned {
+        assert!((turn - 2.0 * PI).abs() < 1e-6, "{label}: {turned:?}");
+    }
 }
 
 /// `run`, read back, shells by `t` to the drawing's own volume.
@@ -120,11 +171,13 @@ fn a_read_back_run_shells(label: &str, run: &Run, t: f64) {
 
 /// `made`, read back, shells by `t` to a wall of volume `want`, each cell of
 /// its cavity what it is said to be and as many as `made`'s own cavity has.
-fn shells_read_back(label: &str, made: &AtRestBody<f64>, (t, want): (f64, f64)) {
+fn shells_read_back(
+    label: &str,
+    made: &AtRestBody<f64>,
+    (t, want): (f64, f64),
+) -> Option<Body<f64>> {
     let tol = Tol::witness();
-    let Some(back) = read_back(label, made) else {
-        return;
-    };
+    let back = read_back(label, made)?;
     let shell = |body| {
         topo::shell(body, t, tol, WorkAllowance::ONE)
             .unwrap_or_else(|e| panic!("{label}: it shells, got {e:?}"))
@@ -132,7 +185,8 @@ fn shells_read_back(label: &str, made: &AtRestBody<f64>, (t, want): (f64, f64)) 
     let shelled = shell(&back);
     let got = shelled.body;
     let said = topo::test_support::SaidOrigins::of_shell(&shelled.naming);
-    let stand = topo::test_support::origins_stand(&back, &got, &said, 5.0 * t, tol);
+    // The farthest that a corner here moves is 5.27 walls, on the hole at 25°.
+    let stand = topo::test_support::origins_stand(&back, &got, &said, 6.0 * t, tol);
     assert_eq!(stand, Ok(()), "{label}");
     assert_eq!(topo::validate_geometric(&got, tol), Ok(()), "{label}");
     let (volume, area) = measured(&got);
@@ -149,6 +203,7 @@ fn shells_read_back(label: &str, made: &AtRestBody<f64>, (t, want): (f64, f64)) 
         .unwrap_or_else(|e| panic!("{label}: the mesh's volume, {e:?}"));
     let cells = |body: &AtRestBody<f64>| (body.faces().count(), body.edges().count());
     assert_eq!(cells(&got), cells(&shell(made).body), "{label}");
+    Some(got.into_body())
 }
 
 /// **Two branches on a run of three arcs, read back.** The surface of each
@@ -258,29 +313,6 @@ fn a_read_back_seam_that_slides_past_another_shells() {
     });
 }
 
-/// Holds `pair` to a refusal that `named` knows, once it is read back, where
-/// the body as it was made shells. A cut comes off, and the two arcs that it
-/// parted are splines of their own in the file, which do not join
-/// (`work/honejoin/two-arcs-that-a-file-states-on-splines-of-their-own-do-not-join.md`).
-fn a_read_back_body_refuses(pair: &Pair, named: impl Fn(&topo::ReplaceFaceError<f64>) -> bool) {
-    let made = drawn(pair, 0.0);
-    let shell = |body: &AtRestBody<f64>| {
-        topo::shell(body, pair.wall, Tol::witness(), WorkAllowance::ONE).map(|_| ())
-    };
-    let label = pair.label;
-    if let Err(e) = shell(&made) {
-        panic!("{label}: as it was made it shells, got {e:?}");
-    }
-    let Some(back) = read_back(label, &made) else {
-        return;
-    };
-    let got = shell(&back);
-    let Err(topo::ShellError::Face { error, .. }) = got else {
-        panic!("{label}: a face of it refuses, got {got:?}")
-    };
-    assert!(named(&error), "{label}: {error:?}");
-}
-
 /// **The same body with the branch's outline drawn from its other side
 /// shells.** The first cut that comes off leaves a corner between two arcs
 /// that do not join, and the other cut comes off in its place.
@@ -318,29 +350,24 @@ fn a_read_back_seam_that_leaves_the_loop_runs_whole() {
     });
 }
 
-/// **Two seams that pass each other on a thin slanted loop refuse by the
-/// cut**, and not as corners that pass: the corner that the hole's seam left
-/// slides past the run's, and it is no corner of the solid.
+/// **Two seams that pass each other on a slanted loop shell**, and the cavity's
+/// loops are whole: the corner that the hole's seam left slides past the run's.
 #[test]
-fn read_back_seams_that_pass_on_a_slanted_loop_refuse_by_the_cut() {
-    let pair = Pair {
-        label: "a slanted hole",
-        turn: 0.1,
-        spin: 0.6,
-        tilt: 25.0_f64.to_radians(),
-        thin: 0.0015,
-        off: 0.0,
-        hole: true,
-        half: 0.080,
-        wall: 0.0005,
-    };
-    a_read_back_body_refuses(&pair, |error| {
-        matches!(
-            error,
-            topo::ReplaceFaceError::CutNotLaid {
-                why: topo::CutTrouble::ArcsUnjoined,
-                ..
-            }
-        )
-    });
+fn read_back_seams_that_pass_on_a_slanted_loop_shell() {
+    for (label, tilt, wall) in [("at 25°", 25.0_f64, 0.0005), ("at 60°", 60.0, 0.0025)] {
+        let pair = Pair {
+            label,
+            turn: 0.1,
+            spin: 0.6,
+            tilt: tilt.to_radians(),
+            thin: 0.0015,
+            off: 0.0,
+            hole: true,
+            half: 0.080,
+            wall,
+        };
+        if let Some(shelled) = a_read_back_body_shells(&pair) {
+            loops_wind_once(&pair, &shelled);
+        }
+    }
 }
