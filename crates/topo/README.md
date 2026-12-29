@@ -562,10 +562,12 @@ is `boolean_by_solid`:
   nowhere went with the material that a run removed. A cut's tool has
   none: every run reads it whole, as one material, and its walls are that
   run's;
-- what two runs' results do to each other where a run made a cell of one is
-  read once, by the gate that every door has for what it made
-  ([topology.tiers]). A touch there is the operation's own record. An
-  overlap is the operand's, and is not said again;
+- what two runs' results do to each other where no one operand holds both
+  cells is read once, by the gate that every door has for what it made
+  ([topology.tiers]): a cell that a run made against any of another run's,
+  and a cell of A against a cell of B, each kept as it was. A touch there is
+  the operation's own record. An overlap is the operand's, and is not said
+  again;
 - a union joins two solids of its two operands where their own union is
   one solid, and leaves every other solid standing. One that would so
   fuse two overlapping solids of one operand refuses `SolidsOverlap`,

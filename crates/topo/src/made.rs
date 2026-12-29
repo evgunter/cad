@@ -63,9 +63,11 @@ pub type SolidDescent = BTreeMap<SolidKey, BTreeSet<SolidKey>>;
 /// **The cells of a result its door made.**
 ///
 /// A cell is *carried* only where the door left both the cell and the
-/// material round it as they were. What two carried cells do to each other,
-/// the operand's cells already did, so no gate reads that pair again. Every
-/// other cell is *made*:
+/// material round it as they were, and it is carried from the operand that
+/// holds it. What two cells carried from one operand do to each other, that
+/// operand's cells already did, so no gate reads that pair again. No operand
+/// holds a cell of one beside a cell of the other, so what those two do is
+/// the door's, and its gate reads it. Every other cell is *made*:
 ///
 /// - **the cell**: an image is carried where it holds one cell of the
 ///   operand unmoved, a copy of it included, or is a piece of a divided
@@ -83,8 +85,25 @@ pub type SolidDescent = BTreeMap<SolidKey, BTreeSet<SolidKey>>;
 /// carried is made.
 #[derive(Clone, Debug)]
 pub(crate) struct MadeCells {
-    carried: Arc<BTreeSet<Cell>>,
-    descent: Arc<SolidDescent>,
+    /// Each carried cell, with the operands it is carried from.
+    carried: Arc<BTreeMap<Cell, CarriedFrom>>,
+    pieces: Arc<Pieces>,
+}
+
+/// The operands, a door's first and its second, that hold a carried cell. A
+/// door of one operand carries from the first.
+pub(crate) type CarriedFrom = [bool; 2];
+
+/// Which solids of a result are one piece, whose cells the gate does not
+/// read against each other.
+#[derive(Clone, Debug)]
+enum Pieces {
+    /// Those that descend from one solid of the operand: what its parts do
+    /// to each other is that solid's own.
+    Descent(SolidDescent),
+    /// Those that one run left, by the run: its own gate read them against
+    /// each other.
+    Runs(BTreeMap<SolidKey, usize>),
 }
 
 impl MadeCells {
@@ -166,46 +185,49 @@ impl MadeCells {
             })
             .collect();
         Self {
-            carried: Arc::new(carried),
-            descent: Arc::new(descent),
+            carried: Arc::new(carried.into_iter().map(|c| (c, [true, false])).collect()),
+            pieces: Arc::new(Pieces::Descent(descent)),
         }
     }
 
     /// **What an operation left in several runs, assembled**: the cells that
-    /// its runs `carried`, and the solids of each run's result. A run's own
-    /// gate read its solids against each other, so what is read here is
-    /// one run's against another's, each solid descending from the first of its
-    /// run.
+    /// its runs `carried`, each with the operands it is carried from, and the
+    /// solids of each run's result. A run's own gate read its solids against
+    /// each other, so what is read here is one run's against another's.
     pub(crate) fn of_runs(
-        carried: BTreeSet<Cell>,
+        carried: BTreeMap<Cell, CarriedFrom>,
         runs: impl IntoIterator<Item = Vec<SolidKey>>,
     ) -> Self {
-        let mut descent = SolidDescent::new();
-        for run in runs {
-            let first: BTreeSet<SolidKey> = run.first().copied().into_iter().collect();
-            descent.extend(run.into_iter().map(|solid| (solid, first.clone())));
-        }
+        let runs = runs.into_iter().enumerate();
+        let of = runs.flat_map(|(run, solids)| solids.into_iter().map(move |solid| (solid, run)));
         Self {
             carried: Arc::new(carried),
-            descent: Arc::new(descent),
+            pieces: Arc::new(Pieces::Runs(of.collect())),
         }
     }
 
     /// The cells it carried.
     pub(crate) fn carried(&self) -> impl Iterator<Item = Cell> + '_ {
-        self.carried.iter().copied()
+        self.carried.keys().copied()
     }
 
-    /// Which operand solids each solid of the result descends from.
-    pub(crate) fn descent(&self) -> &SolidDescent {
-        &self.descent
+    /// Which operand solids each solid of the result descends from; none is
+    /// stated of what several runs left ([`Self::of_runs`]).
+    pub(crate) fn descent(&self) -> SolidDescent {
+        match &*self.pieces {
+            Pieces::Descent(descent) => descent.clone(),
+            Pieces::Runs(_) => SolidDescent::new(),
+        }
     }
 
     /// **A finding for each solid of the result whose descent does not
     /// read**, against each other solid: no pair of its cells is read
     /// ([`Self::reads`]), and the door says so.
     pub(crate) fn undescended(&self) -> Vec<ValidationError> {
-        let solids = || self.descent.iter();
+        let Pieces::Descent(descent) = &*self.pieces else {
+            return Vec::new();
+        };
+        let solids = || descent.iter();
         solids()
             .filter(|(_, from)| from.is_empty())
             .flat_map(|(&a, _)| {
@@ -223,25 +245,39 @@ impl MadeCells {
     }
 
     /// Whether the door made `cell`.
+    #[cfg(test)]
     pub(crate) fn made(&self, cell: Cell) -> bool {
-        !self.carried.contains(&cell)
+        !self.carried.contains_key(&cell)
     }
 
     /// **Whether the door's gate reads this pair**, each cell with the
-    /// solid it is of: at least one cell of them made, of two solids that
-    /// descend from different solids of the operand. What the parts of one
-    /// operand solid do to each other is that solid's own, which this gate
-    /// does not ask. A solid whose descent does not read is read against
-    /// nothing, and said so ([`Self::undescended`]).
+    /// solid it is of: two cells that no one operand holds as they stand, at
+    /// least one of them made or each carried from another operand, of two
+    /// solids that are not one piece ([`Pieces`]). A solid whose descent does
+    /// not read is read against nothing, and said so
+    /// ([`Self::undescended`]).
     pub(crate) fn reads(
         &self,
         (x, of_x): (Cell, Option<SolidKey>),
         (y, of_y): (Cell, Option<SolidKey>),
     ) -> bool {
-        let of =
-            |solid: Option<SolidKey>| self.descent.get(&solid?).filter(|from| !from.is_empty());
-        let apart = matches!((of(of_x), of(of_y)), (Some(a), Some(b)) if a.is_disjoint(b));
-        apart && (self.made(x) || self.made(y))
+        let (Some(of_x), Some(of_y)) = (of_x, of_y) else {
+            return false;
+        };
+        let apart = match &*self.pieces {
+            Pieces::Descent(descent) => {
+                let of = |solid| descent.get(&solid).filter(|from| !from.is_empty());
+                matches!((of(of_x), of(of_y)), (Some(a), Some(b)) if a.is_disjoint(b))
+            }
+            Pieces::Runs(runs) => {
+                matches!((runs.get(&of_x), runs.get(&of_y)), (Some(a), Some(b)) if a != b)
+            }
+        };
+        let held = match (self.carried.get(&x), self.carried.get(&y)) {
+            (Some(x), Some(y)) => (x[0] && y[0]) || (x[1] && y[1]),
+            _ => false,
+        };
+        apart && !held
     }
 }
 
@@ -482,6 +518,33 @@ mod rows {
         assert!(made.undescended().is_empty());
     }
 
+    /// **Of what several runs left, a pair of carried cells is read where no
+    /// one operand holds both**: the solids of three runs, a cell of each
+    /// carried from A, from B and from both. Two solids of one run are not
+    /// read. Red where a cell's operand is not asked.
+    #[test]
+    fn two_cells_carried_from_two_operands_are_read() {
+        let (body, solids) = bricks(4);
+        let face = |k: usize| {
+            let f = body.faces_of_solid(solids[k]).unwrap()[0];
+            (Cell::Face(f), Some(solids[k]))
+        };
+        let [of_a, of_b, of_both, beside] = [face(0), face(1), face(2), face(3)];
+        let carried = [
+            (of_a.0, [true, false]),
+            (of_b.0, [false, true]),
+            (of_both.0, [true, true]),
+        ];
+        let runs = [vec![solids[0], solids[3]], vec![solids[1]], vec![solids[2]]];
+        let made = MadeCells::of_runs(carried.into_iter().collect(), runs);
+        assert!(made.reads(of_a, of_b), "no operand holds the two");
+        assert!(!made.reads(of_a, of_both), "A holds both");
+        assert!(!made.reads(of_b, of_both), "B holds both");
+        assert!(made.reads(beside, of_b), "one of them made");
+        assert!(!made.reads(beside, of_a), "two solids of one run");
+        assert!(made.undescended().is_empty());
+    }
+
     /// **A solid no face of which traces to the operand is said**, once
     /// against each other solid, since none of its pairs is read.
     #[test]
@@ -547,7 +610,7 @@ mod rows {
         crate::Made {
             cells: Some(MadeCells {
                 carried: std::sync::Arc::default(),
-                descent: std::sync::Arc::new(descent.collect()),
+                pieces: std::sync::Arc::new(super::Pieces::Descent(descent.collect())),
             }),
             rows_before: 0,
             added: crate::AddedMaterial::Nothing,

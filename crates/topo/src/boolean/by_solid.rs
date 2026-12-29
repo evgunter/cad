@@ -30,11 +30,12 @@
 //! wall that it leaves is that run's own, and what the walls of two runs do to
 //! each other is read as what the cut made.
 //!
-//! **What the runs' results do to each other where a run made the cells** is
-//! read once, by the gate that every door has for it
-//! ([`crate::AtRestPolicy::finish_made`]). An overlap there is the operand's
-//! own, since no run adds material to a solid but the union that joins the
-//! other operand's, and says nothing new.
+//! **What the runs' results do to each other where no one operand holds both
+//! cells** is read once, by the gate that every door has for it
+//! ([`crate::AtRestPolicy::finish_made`]): a cell that a run made against any
+//! of another run's, and a cell of A against a cell of B, each kept as it was.
+//! An overlap there is the operand's own, since no run adds material to a
+//! solid but the union that joins the other operand's, and says nothing new.
 
 use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
@@ -401,7 +402,7 @@ impl<T: Decide + Bounds + AtRestPolicy> Runs<'_, '_, T> {
         let mut records = self.records_within()?;
         self.carry_between(op, &made, &mut records)?;
         let mut from: [crate::SolidDescent; 2] = Default::default();
-        let mut carried = BTreeSet::new();
+        let mut carried: BTreeMap<Cell, crate::made::CarriedFrom> = BTreeMap::new();
         for (run, read) in self.runs.iter().zip(&self.read) {
             for s in [0, 1] {
                 let operand: &crate::Body<T> = self.sides[s].pairs.body;
@@ -420,7 +421,9 @@ impl<T: Decide + Bounds + AtRestPolicy> Runs<'_, '_, T> {
                     let (part, _) = self.sides[s].part(&read[s])?;
                     let lineage = unmerged(run, s, &part);
                     let made = MadeCells::of(&part, &lineage, run.left.body());
-                    carried.extend(made.carried().filter_map(|c| in_assembly(&run.keys, c)));
+                    for cell in made.carried().filter_map(|c| in_assembly(&run.keys, c)) {
+                        carried.entry(cell).or_default()[s] = true;
+                    }
                 }
             }
         }
