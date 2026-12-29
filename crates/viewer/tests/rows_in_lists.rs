@@ -2065,6 +2065,19 @@ fn one_made_body_that_is_there_is_held() {
         holds(&landed(doc.clone()), want, &what);
         an_add(&doc, (made[of], Some(at)), None, &what);
     }
+    // A shell of a box that the list leaves out comes too, whatever is made of
+    // the shells.
+    for made in [
+        &[Made::EachShell][..],
+        &[Made::EachShell, Made::RowOfLast],
+        &[Made::EachShell, Made::ShellOfLast],
+    ] {
+        let less = vec![cells(f, &[], &[&[1]])];
+        let (session, _, features) = a_group_with(Some(less), (false, made, true));
+        let what = format!("{made:?}, of a box that is out");
+        let add = (features[0], Some(1));
+        an_add(session.committed_doc(), add, Some(shelled), &what);
+    }
 }
 
 /// **The advice of a held add, followed to its end, has no body twice**: where a

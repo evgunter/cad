@@ -371,6 +371,10 @@ impl Group {
             now.read(doc, standing, list, body)
                 .map_err(NoOnePress::Several)?;
         }
+        // What is asked for joins, where a feature has made something of it too.
+        if one_made && !now.holds(body) {
+            mated.insert(body);
+        }
         let mut lists = now.lists.iter();
         let has_it = lists.find_map(|&list| listed_by_list(doc, list, body));
         let brings = has_it.as_ref().and_then(|listed| {
