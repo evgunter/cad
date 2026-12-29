@@ -72,10 +72,14 @@ mod a_merged_spline_wall_meshes;
 mod a_remnant_keeps_its_seam;
 #[path = "a_ring_outside_its_face_refuses.rs"]
 mod a_ring_outside_its_face_refuses;
+#[path = "a_section_by_a_pole_is_embedded.rs"]
+mod a_section_by_a_pole_is_embedded;
 #[path = "a_solid_mesh_bounds_a_region.rs"]
 mod a_solid_mesh_bounds_a_region;
 #[path = "a_solid_mesh_bounds_a_region_fuzz.rs"]
 mod a_solid_mesh_bounds_a_region_fuzz;
+#[path = "a_turned_seam_meshes.rs"]
+mod a_turned_seam_meshes;
 #[path = "budget_meter.rs"]
 mod budget_meter;
 #[path = "cert10r1_assembly_accounting.rs"]

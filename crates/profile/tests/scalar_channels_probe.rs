@@ -64,6 +64,8 @@ fn probe_records_margin_distributions_without_changing_decisions() {
             SampleOutcome::Definite(Sign::Zero) => assert!(s.margin.abs() <= s.band_zero),
             SampleOutcome::Definite(_) => assert!(s.margin.abs() >= s.band_escalate),
             SampleOutcome::Within => assert!(s.margin.abs() < s.band_escalate),
+            // A lower bound may lie any way below zero.
+            SampleOutcome::NotShown => assert!(s.margin < s.band_escalate),
             SampleOutcome::Indeterminate => {
                 assert!(s.margin.abs() > s.band_zero && s.margin.abs() < s.band_escalate);
             }
@@ -94,7 +96,14 @@ fn probe_records_margin_distributions_without_changing_decisions() {
         profile::Gate::CanonicalOrderX.erased(),
         profile::Gate::CanonicalOrderY.erased(),
         profile::Gate::ChordSide.erased(),
-        profile::Gate::LineSpan.erased(),
+        // A segment and an arc are one question since BOXFINISH PR 11024
+        // (`judge_pair`), and its clear certificates screen first: the
+        // segment's span is read with its making charged
+        // (`CircleFootPastSegment`, in place of `LineSpan`), with its ends'
+        // and the arc's extreme's clearance beside it.
+        profile::Gate::CircleFootPastSegment.erased(),
+        profile::Gate::CircleEndClear.erased(),
+        profile::Gate::CircleExtremePastArc.erased(),
     ] {
         assert!(
             samples.iter().any(|s| s.predicate == name),
@@ -144,7 +153,7 @@ fn recording_is_opt_in() {
 #[test]
 fn probe_records_every_arc_fillet_gate() {
     use geom_core::{Point2, Real};
-    use profile::{ArcSweep, Center, Open};
+    use profile::{ArcSweep, Center, Open, start};
 
     let pp = |x: f64, y: f64| Point2::new(Probe::from_f64(x), Probe::from_f64(y));
     let pr = Probe::from_f64;
@@ -152,7 +161,7 @@ fn probe_records_every_arc_fillet_gate() {
     // line×arc: fires the arm, turn, line/circle-offset, reach and fit
     // gates. The corner (2, 0) is the +x ray from (0, 0) meeting the
     // carrier about the origin through (0, 2).
-    Open.at(pp(0.0, 0.0))
+    start(pp(0.0, 0.0))
         .toward(pr(1.0), pr(0.0), Tol::witness())
         .expect("the incoming ray runs +x")
         .fillet_arc(

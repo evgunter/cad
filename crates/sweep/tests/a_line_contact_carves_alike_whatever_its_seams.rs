@@ -128,12 +128,16 @@ fn a_rod_in_a_bore_builds_alike_over_pairs_of_seams() {
 /// **A seam at a foot**, and a hair off it: within the tolerance of the
 /// foot the rim is not split there, and the contact refuses typed
 /// (`ContactUnbuilt::Foot`); past it the band builds to the closed form.
+/// The hairs are counted in tolerances, and the widest is a milliradian at
+/// every one.
 #[test]
 fn a_seam_at_a_foot_refuses_typed_and_a_hair_off_it_builds() {
     let mut fails = Vec::new();
     let r = 0.05_f64;
     let foot = (r * r + 2.0 * r).sqrt().atan();
-    for d in [0.0, 1e-9, 1e-7, 1e-5, 1e-3, -1e-9, -1e-7, -1e-5, -1e-3] {
+    let eps = tol().eps();
+    let hairs = [eps, 1e2 * eps, 1e4 * eps, 1e-3];
+    for d in [0.0].into_iter().chain(hairs).chain(hairs.map(|d| -d)) {
         let a = slab(vec![circle((0.0, 0.0), 1.0, foot + d)]);
         let b = slab(vec![circle((2.0, 0.0), 1.0, PI / 2.0)]);
         let kiss = union("kiss", &a, &b);
@@ -147,7 +151,7 @@ fn a_seam_at_a_foot_refuses_typed_and_a_hair_off_it_builds() {
             &[Meet::Contact(c)],
             r,
         );
-        let near = d.abs() <= 1e-9;
+        let near = d.abs() <= eps;
         match o {
             Outcome::Built(_, dv) if !near && close(dv, 2.0 * tube_horn(r)) && bad.is_empty() => {}
             Outcome::Refused(v) if near && v == "ContactUnbuilt::Foot" => {}
@@ -457,11 +461,15 @@ fn bridged(s: f64, both: bool, top: f64) -> AtRestBody<f64> {
 }
 
 /// MINOR 1: the cap ring across scales and radii. Asserts no
-/// defect-class refusal and the closed form where it builds.
+/// defect-class refusal and the closed form where it builds. The scales
+/// under a centimetre are lengths in metres up to a tolerance of `1e-9`, and
+/// past it as many tolerances as they are there ([`small`]), a thousand at
+/// the least.
 #[test]
 fn the_bridged_tubes_cap_ring_reads_at_every_scale() {
     let mut fails = Vec::new();
-    for s in [10.0, 1.0, 1e-2, 3e-4, 1e-4, 1e-5, 1e-6] {
+    let smalls = [3e-4, 1e-4, 1e-5, 1e-6].map(small);
+    for s in [10.0, 1.0, 1e-2].into_iter().chain(smalls) {
         for rr in [0.05, 0.3] {
             let body = bridged(s, false, 0.9);
             let lc = line_contacts(&body);
@@ -495,7 +503,9 @@ fn the_bridged_tubes_cap_ring_reads_at_every_scale() {
 
 /// MINOR 1: a thin void (the block's underside just above the ball),
 /// and a cap pinched twice (a block above and one below). Asserts no
-/// defect-class refusal and the closed form where it builds.
+/// defect-class refusal and the closed form where it builds. The small
+/// scale is a tenth of a millimetre up to a tolerance of `1e-9`, and past it
+/// as many tolerances as that is there ([`small`]).
 #[test]
 fn the_bridged_tubes_cap_ring_reads_in_every_shape() {
     let mut fails = Vec::new();
@@ -518,7 +528,7 @@ fn the_bridged_tubes_cap_ring_reads_in_every_shape() {
             }
         }
     }
-    for s in [1.0, 1e-4] {
+    for s in [1.0, small(1e-4)] {
         let body = bridged(s, true, 0.9);
         let lc = line_contacts(&body);
         eprintln!(

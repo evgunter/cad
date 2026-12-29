@@ -295,7 +295,7 @@ pub struct PatchMemo {
 /// these are not. `next_id` is the mint counter, an implementation
 /// detail of identity rather than a fact about the memo's contents;
 /// `closed` qualifies the counters beside it and is the one a reader of
-/// `hits`/`misses` would want — `work/mesh/memo-dumps-hide-the-closed-bit-the-counters-depend-on.md`.
+/// `hits`/`misses` would want — `work/tesslane/memo-dumps-hide-the-closed-bit-the-counters-depend-on.md`.
 impl core::fmt::Debug for PatchMemo {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         let Self {
@@ -1187,12 +1187,14 @@ impl KeyWriter {
         self.u8(match s {
             Surface::Plane { .. } => 0,
             Surface::Cylinder { .. } => 1,
-            Surface::Cone { .. } => 2,
+            Surface::Cone(_) => 2,
             Surface::Sphere { .. } => 3,
             Surface::Torus { .. } => 4,
             Surface::Nurbs(_) => 5,
             Surface::Approx(_) => 6,
             Surface::Spindle { .. } => 7,
+            Surface::Spheroid { .. } => 8,
+            Surface::EllipticCylinder { .. } => 9,
         });
     }
 
@@ -1460,10 +1462,10 @@ impl KeyWriter {
                         self.f64(pole.at());
                     }
                 }
-                // The ends a net on a cone reads on the apex: its azimuth
-                // there is the end span's reduced radial's.
-                let apex = image.apex();
-                self.u8(u8::from(apex.start) | (u8::from(apex.end) << 1));
+                // The ends a net reads on a cone's apex or a sphere's pole:
+                // its azimuth there is the end span's reduced radial's.
+                let ends = image.net_singular_ends();
+                self.u8(u8::from(ends.start) | (u8::from(ends.end) << 1));
             }
         }
     }
@@ -1489,7 +1491,7 @@ mod tests {
             forward: true,
             carrier: Curve3::line(
                 p(seed),
-                geom_core::UnitVec3::squared(Vec3::new(1.0, 0.0, seed)),
+                geom_core::UnitVec3::along(Vec3::new(1.0, 0.0, seed)),
             ),
             params: (0.0, 1.0),
             ids: ids.to_vec(),
@@ -1604,7 +1606,7 @@ mod tests {
         let kinds: [(&str, Curve3<f64>); 5] = [
             (
                 "line",
-                Curve3::line(frame.0, geom_core::UnitVec3::squared(frame.1)),
+                Curve3::line(frame.0, geom_core::UnitVec3::along(frame.1)),
             ),
             (
                 "circle",
@@ -1682,10 +1684,8 @@ mod tests {
         (
             "an edge's carrier",
             |f| {
-                f.loops[0][1].carrier = Curve3::line(
-                    p(9.0),
-                    geom_core::UnitVec3::squared(Vec3::new(1.0, 0.0, 2.0)),
-                )
+                f.loops[0][1].carrier =
+                    Curve3::line(p(9.0), geom_core::UnitVec3::along(Vec3::new(1.0, 0.0, 2.0)))
             },
             [true, true],
         ),
@@ -2019,17 +2019,17 @@ mod tests {
         .refine_knots(&[0.5])
         .unwrap();
         let carrier = Curve3::Nurbs(std::sync::Arc::new(net));
-        let cone = Surface::Cone {
-            frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-            slope: geom::ConeSlope::fixture(0.5_f64),
-        };
+        let cone = Surface::Cone(geom::Cone::at_apex(
+            geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+            geom::ConeSlope::fixture(0.5_f64),
+        ));
         let band = geom_core::Band::linear(geom_core::Tol::witness()).unwrap();
         let image = |end| {
             let ends = geom_brep::SingularEnds { start: true, end };
             geom_brep::chart_pcurve_over_ends(&carrier, 0.0, 1.0, ends, &cone, band).unwrap()
         };
         let (leaving, both) = (image(false), image(true));
-        let stated = |p: &Pcurve<f64>| p.projected().map(|i| i.apex());
+        let stated = |p: &Pcurve<f64>| p.projected().map(|i| i.net_singular_ends());
         assert_eq!(
             stated(&leaving),
             Some(geom_brep::SingularEnds {

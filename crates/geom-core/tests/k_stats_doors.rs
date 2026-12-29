@@ -30,6 +30,7 @@
 #![allow(clippy::unwrap_used, clippy::panic)]
 
 use geom_core::NonzeroSign;
+use geom_core::SizedPass;
 use geom_core::Tol;
 use geom_core::k_stats::{
     Bracket, Escalation, Magnitude, OneSided, Recorded, Role, Verdict, Wanting, checking, decide,
@@ -102,17 +103,19 @@ fn a_test_read_aside_is_on_the_record_only_where_the_search_rests_on_it() {
     let mid = f64::midpoint(b.zero(), b.escalate());
     let read = |m: f64| one_sided(Asked::OneSided, Margin::of(m), b, "a row's own");
     let bracket = Bracket::open();
-    assert_eq!(read(1.0).shows(), Some(Sign::Positive));
-    assert_eq!(read(-1.0).shows(), Some(Sign::Negative));
-    assert_eq!(read(0.0).shows(), Some(Sign::Zero));
-    assert_eq!(read(mid).shows(), None);
+    assert_eq!(read(1.0).prunes(SizedPass::AnySign), Some(Sign::Positive));
+    assert_eq!(read(-1.0).prunes(SizedPass::AnySign), Some(Sign::Negative));
+    assert_eq!(read(0.0).prunes(SizedPass::AnySign), Some(Sign::Zero));
+    assert_eq!(read(mid).prunes(SizedPass::AnySign), None);
     assert_eq!(
-        [1.0, -1.0, 0.0, mid].map(|m| read(m).shows_positive()),
+        [1.0, -1.0, 0.0, mid].map(|m| read(m).prunes(SizedPass::Positive).is_some()),
         [true, false, false, false]
     );
     assert!(read(mid).undecided().is_some());
     // The band's gap is past the least band: proved, and still not logged.
-    let exact = |m: f64| prove_one_sided(Asked::OneSided, Margin::of(m), "a row's own").shows();
+    let exact = |m: f64| {
+        prove_one_sided(Asked::OneSided, Margin::of(m), "a row's own").prunes(SizedPass::AnySign)
+    };
     assert_eq!(exact(mid), Some(Sign::Positive));
     assert_eq!(exact(-mid), Some(Sign::Negative));
     assert_eq!(bracket.finish(), Recorded::default());
@@ -131,7 +134,235 @@ fn a_test_read_aside_is_on_the_record_only_where_the_search_rests_on_it() {
         }]
     );
     assert_eq!(recorded.escalations, [Escalation { source }]);
-    assert_eq!(source.predicate, Some(Asked::OneSided.erased()));
+    assert_eq!(source.predicate, Asked::OneSided.erased());
+}
+
+/// The sign that `answers` gives of `margin`, and how many escalations it
+/// leaves; it leaves no verdict.
+fn answered<T: geom_core::Decide>(margin: T, band: Band, by: SizedPass) -> (Option<Sign>, usize) {
+    let bracket = Bracket::open();
+    let got = one_sided(Asked::OneSided, Margin::of(margin), band, "a row's own").answers(by);
+    let left = bracket.finish();
+    assert!(left.verdicts.is_empty() && left.marks.is_empty());
+    (got, left.escalations.len())
+}
+
+/// **A test that answers leaves its reading exactly where some member would
+/// show it and the box does not**, read at the band's edges as a decision
+/// reads them: an end at the escalation is past it, one at the zero is in it,
+/// and one a float short of either is not. Red where the whole of every
+/// undecided reading is left, or none is, or an edge is read a float off.
+#[test]
+fn a_test_that_answers_leaves_what_parts_the_boxs_members() {
+    use SizedPass::{Negative, NonNegative, NonPositive, NonZero, Positive, Zero};
+    let b = band();
+    let (zero, past) = (b.zero(), b.escalate());
+    let mid = f64::midpoint(zero, past);
+    let over = |lo: f64, hi: f64, by| answered(Interval::from_bounds(lo, hi), b, by);
+    // Each end at an edge, a float short of it, and at a member there.
+    for (hi, parted) in [(past, 1), (past.next_down(), 0)] {
+        assert_eq!(over(mid, hi, Positive), (None, parted), "up to {hi:e}");
+        assert_eq!(over(-hi, -mid, Negative), (None, parted), "down to {hi:e}");
+        for by in [Positive, NonZero, NonNegative] {
+            let member = answered(hi, b, by).0;
+            assert_eq!(member.is_some(), parted == 1, "{by:?} at {hi:e}");
+        }
+    }
+    for (lo, parted) in [(zero, 1), (zero.next_up(), 0)] {
+        for by in [Zero, NonPositive] {
+            assert_eq!(over(lo, mid, by), (None, parted), "{by:?} from {lo:e}");
+            assert_eq!(answered(lo, b, by).0.is_some(), parted == 1);
+        }
+        assert_eq!(over(-mid, -lo, NonNegative), (None, parted));
+    }
+    // Undecided, and no member shows it: from the zero up into the band.
+    assert_eq!(over(0.0, mid, Positive), (None, 0));
+    assert_eq!(over(0.0, mid, Negative), (None, 0));
+    assert_eq!(over(0.0, mid, Zero), (None, 1));
+    // Wholly in the band, no sign shows it, whichever is asked.
+    for by in [Positive, Negative, Zero, NonZero, NonNegative, NonPositive] {
+        assert_eq!(over(mid, mid, by), (None, 0), "{by:?}");
+        assert_eq!(over(-1.0, 1.0, by), (None, 1), "{by:?}");
+    }
+    // Decided, it leaves nothing, shown or shown otherwise.
+    assert_eq!(over(1.0, 2.0, NonZero), (Some(Sign::Positive), 0));
+    assert_eq!(over(-2.0, -1.0, NonZero), (Some(Sign::Negative), 0));
+    assert_eq!(over(1.0, 2.0, NonPositive), (None, 0));
+    // A margin that cannot be read may be any.
+    let poisoned = Interval::from_bounds(-1.0, 1.0) / Interval::from_bounds(0.0, 0.0);
+    assert_eq!(answered(poisoned, b, Positive), (None, 1));
+}
+
+/// **A search that asks such a test of many pieces leaves one reading for
+/// them**, the first that parts the box's members, and none where none does.
+/// Red where each piece leaves its own, or where an undecided reading that no
+/// member shows is kept.
+#[test]
+fn a_test_that_answers_among_many_leaves_one() {
+    let b = band();
+    let mid = f64::midpoint(b.zero(), b.escalate());
+    let search = |pieces: &[(f64, f64)]| {
+        let bracket = Bracket::open();
+        let mut parted = Wanting::default();
+        for &(lo, hi) in pieces {
+            let m = Margin::of(Interval::from_bounds(lo, hi));
+            let read = one_sided(Asked::OneSided, m, b, "a row's own");
+            let got = read.answers_among(SizedPass::Positive, &mut parted);
+            assert_eq!(got.is_some(), lo >= b.escalate());
+        }
+        let _ = parted.rests();
+        let left = bracket.finish().escalations;
+        left.iter().map(|e| e.source.margin).collect::<Vec<_>>()
+    };
+    let parts = |hi: f64| (mid, hi);
+    let first = search(&[parts(1.0)]);
+    assert_eq!(first.len(), 1);
+    let in_band = (mid, mid);
+    assert_eq!(search(&[in_band, (1.0, 2.0), (-2.0, -1.0)]), []);
+    assert_eq!(
+        search(&[in_band, parts(1.0), parts(2.0), parts(3.0)]),
+        first
+    );
+}
+
+/// **A reading under an `f64` bound goes on the record wherever it is
+/// undecided over a box**, since its members' own bounds are less: 13.1 zeros
+/// less 4 lies in the band, and a member with no bound to take off is past it.
+/// Red where the enclosure's own ends are asked, in the band and across its
+/// lower edge alike.
+#[test]
+fn a_test_that_answers_leaves_a_reading_under_a_bound() {
+    let b = band();
+    let nano = |x: f64| x * b.zero();
+    let less = |lo: f64, hi: f64, bound: f64, by| {
+        let bracket = Bracket::open();
+        let over = Interval::from_bounds(nano(lo), nano(hi));
+        let read = one_sided(
+            Asked::OneSided,
+            Margin::of(over).less(nano(bound)),
+            b,
+            "a row's own",
+        );
+        let got = read.answers(by);
+        (got, bracket.finish().escalations.len())
+    };
+    assert_eq!(
+        answered(nano(13.1), b, SizedPass::Positive).0,
+        Some(Sign::Positive)
+    );
+    for by in [SizedPass::Positive, SizedPass::Zero, SizedPass::NonPositive] {
+        assert_eq!(
+            less(13.09, 13.11, 4.0, by),
+            (None, 1),
+            "in the band, {by:?}"
+        );
+        assert_eq!(less(4.0, 9.0, 4.0, by), (None, 1), "from zero, {by:?}");
+    }
+    // Decided, as ever.
+    assert_eq!(
+        less(23.0, 24.0, 4.0, SizedPass::Positive),
+        (Some(Sign::Positive), 0)
+    );
+    // At one number the bound is its own.
+    let bracket = Bracket::open();
+    let at = one_sided(
+        Asked::OneSided,
+        Margin::of(nano(13.1)).less(nano(4.0)),
+        b,
+        "a row's own",
+    );
+    assert_eq!(at.answers(SizedPass::Positive), None);
+    assert!(bracket.finish().escalations.is_empty());
+}
+
+/// **A scalar that holds one number leaves nothing**, in the band or
+/// poisoned: `f64`, a dual of it, and the symbolic one over it. Red where the
+/// reading's own shape is asked, which a poison does not tell.
+#[test]
+fn a_test_that_answers_at_a_point_leaves_nothing() {
+    fn row<T: geom_core::Decide>() {
+        let b = band();
+        for m in [f64::midpoint(b.zero(), b.escalate()), f64::NAN] {
+            for by in [SizedPass::Positive, SizedPass::Zero, SizedPass::NonZero] {
+                assert_eq!(answered(T::from_f64(m), b, by), (None, 0), "{by:?} of {m}");
+            }
+        }
+        assert_eq!(
+            answered(T::from_f64(1.0), b, SizedPass::Positive),
+            (Some(Sign::Positive), 0)
+        );
+    }
+    row::<f64>();
+    row::<geom_core::Dual<f64>>();
+    row::<geom_core::Sym<f64>>();
+    // Over a box each leaves it.
+    let b = band();
+    let wide = Interval::from_bounds(0.0, 1.0);
+    assert_eq!(answered(wide, b, SizedPass::Positive), (None, 1));
+    let dual = geom_core::Dual::<Interval>::constant(wide);
+    assert_eq!(answered(dual, b, SizedPass::Positive), (None, 1));
+}
+
+/// **At `Sym<Interval>`, which the documents are driven at, a test that
+/// answers leaves what it leaves at `Interval`**: of a number with no
+/// expression, and of a parameter over its box and an expression of it. An
+/// identity that decides leaves nothing, though its enclosure straddles. Red
+/// where the reading is left at one of the two scalars alone.
+#[test]
+fn a_test_that_answers_reads_the_symbolic_box_as_the_box() {
+    use geom_core::sym::with_session;
+    use geom_core::{ParamSymbol, Real as _, Sym, SymBudget};
+    let b = band();
+    let mid = f64::midpoint(b.zero(), b.escalate());
+    let budget = SymBudget {
+        max_terms: 256,
+        max_degree: 16,
+    };
+    let symbolic = |f: &dyn Fn() -> (Option<Sign>, usize)| with_session(budget, f).0;
+    for (lo, hi) in [(mid, 1.0), (0.0, mid), (0.0, 1.0), (mid, mid), (1.0, 2.0)] {
+        for by in [SizedPass::Positive, SizedPass::Zero, SizedPass::NonPositive] {
+            let boxed = Interval::from_bounds(lo, hi);
+            let want = answered(boxed, b, by);
+            let param = || {
+                let symbol = ParamSymbol::new(test_utils::symbol_id("p"));
+                Sym::param_over(symbol, boxed, lo, hi)
+            };
+            let said = format!("{by:?} of [{lo:e}, {hi:e}]");
+            assert_eq!(
+                symbolic(&|| answered(Sym::opaque(boxed), b, by)),
+                want,
+                "{said}"
+            );
+            assert_eq!(symbolic(&|| answered(param(), b, by)), want, "{said}");
+            let twice = answered(boxed + boxed, b, by);
+            assert_eq!(
+                symbolic(&|| answered(param() + param(), b, by)),
+                twice,
+                "{said}"
+            );
+            // The parameter less itself is zero, and the box's own is not told so.
+            let none = symbolic(&|| answered(param() - param(), b, by));
+            assert_eq!(none, answered(Interval::zero(), b, by), "{said}");
+        }
+    }
+}
+
+/// **A test that prunes leaves nothing, whatever it straddles**, and gives
+/// only a sign that shows it.
+#[test]
+fn a_test_that_prunes_leaves_nothing() {
+    let b = band();
+    let run = |lo: f64, hi: f64| {
+        let bracket = Bracket::open();
+        let m = Margin::of(Interval::from_bounds(lo, hi));
+        let read = one_sided(Asked::OneSided, m, b, "a row's own");
+        let got = read.prunes(SizedPass::Positive);
+        assert_eq!(bracket.finish(), Recorded::default());
+        got
+    };
+    assert_eq!(run(1.0, 2.0), Some(Sign::Positive));
+    assert_eq!(run(-2.0, -1.0), None);
+    assert_eq!(run(-1.0, 1.0), None);
 }
 
 /// **What [`geom_core::k_stats::OneSided::rests`] leaves is what
@@ -217,10 +448,7 @@ fn what_a_search_went_without_is_one_escalation_final_only_where_all_are() {
         (sign, bracket.finish()),
         (Ok(Sign::Positive), Recorded::default())
     );
-    assert_eq!(
-        held.undecided().unwrap().predicate,
-        Some(Asked::DoorA.erased())
-    );
+    assert_eq!(held.undecided().unwrap().predicate, Asked::DoorA.erased());
     // A point is no sliver, and no box narrows it.
     let mut point = Wanting::default();
     point.note(&one_sided(
@@ -314,6 +542,7 @@ fn the_doors_share_one_verdict_stream_in_decision_order() {
         Ok(Decided {
             sign: Sign::Zero,
             margin: MarginDiag::value(half),
+            predicate: Asked::DoorR.erased(),
         })
     );
     // One indeterminate per door: escalated outcomes are not verdicts,
@@ -466,7 +695,7 @@ fn a_rejected_gate_records_both_channels_under_its_own_name() {
         (ErrorTextReading::Value(1.0), Some(Sign::Positive)),
         "decided positive"
     );
-    assert_eq!(unsigned.predicate, Some(Asked::GateF.erased()));
+    assert_eq!(unsigned.predicate, Asked::GateF.erased());
 
     assert_eq!(
         (
@@ -476,7 +705,7 @@ fn a_rejected_gate_records_both_channels_under_its_own_name() {
         (ErrorTextReading::Value(-1.0), Some(Sign::Negative)),
         "decided negative"
     );
-    assert_eq!(rejected.predicate, Some(Asked::GateB.erased()));
+    assert_eq!(rejected.predicate, Asked::GateB.erased());
     assert_eq!(
         (
             zeroed.margin.diagnostic_f64_for_error_text(),
@@ -485,7 +714,7 @@ fn a_rejected_gate_records_both_channels_under_its_own_name() {
         (ErrorTextReading::Value(0.0), Some(Sign::Zero)),
         "decided zero"
     );
-    assert_eq!(zeroed.predicate, Some(Asked::GateD.erased()));
+    assert_eq!(zeroed.predicate, Asked::GateD.erased());
     assert_eq!(
         recorded.verdicts,
         [
@@ -650,7 +879,7 @@ fn a_decided_signs_word_rides_the_payload_once() {
         let reported = Indeterminate {
             margin,
             band: b,
-            predicate: Some(Asked::ReportedBound.erased()),
+            predicate: Asked::ReportedBound.erased(),
             terminal_sliver: false,
         };
         let payload = reported.payload().to_string();
@@ -748,7 +977,7 @@ fn the_measurement_gate_records_only_its_escalation() {
     let poisoned = gate_measured(Asked::Measured, f64::NAN, b).unwrap_err();
     let recorded = bracket.finish();
     assert_eq!(poisoned.margin, MarginDiag::INVALID);
-    assert_eq!(poisoned.predicate, Some(Asked::Measured.erased()));
+    assert_eq!(poisoned.predicate, Asked::Measured.erased());
     assert!(
         recorded.verdicts.is_empty(),
         "no comparand, no sign, no verdict: {:?}",
@@ -768,13 +997,13 @@ fn a_gate_outside_every_bracket_still_refuses() {
             .unwrap_err()
             .erased()
             .predicate,
-        Some(Asked::Unbracketed.erased())
+        Asked::Unbracketed.erased()
     );
     assert_eq!(
         gate_measured(Asked::Unbracketed, f64::NAN, b)
             .unwrap_err()
             .predicate,
-        Some(Asked::Unbracketed.erased())
+        Asked::Unbracketed.erased()
     );
 }
 
@@ -905,7 +1134,7 @@ fn a_row_across_a_swing_offers_what_its_floor_decides_at() {
     let fixed = decide_across([Asked::Row, Asked::RowFloor], 6e-9, 2e-9, band)
         .unwrap_err()
         .erased();
-    assert_eq!(fixed.predicate, Some(Asked::Row.erased()));
+    assert_eq!(fixed.predicate, Asked::Row.erased());
     assert_eq!(
         fixed.margin.diagnostic_f64_for_error_text(),
         ErrorTextReading::Value(6e-9 - 2e-9),
@@ -927,7 +1156,7 @@ fn a_row_across_a_swing_offers_what_its_floor_decides_at() {
             .unwrap_err()
             .erased()
             .predicate,
-        Some(Asked::RowFloor.erased()),
+        Asked::RowFloor.erased(),
         "the far reading's own offer leaves the floor in band"
     );
 
@@ -940,7 +1169,7 @@ fn a_row_across_a_swing_offers_what_its_floor_decides_at() {
         )
     };
     let tie = scaled(0.0, 9.9, band).unwrap_err().erased();
-    assert_eq!(tie.predicate, Some(Asked::Row.erased()));
+    assert_eq!(tie.predicate, Asked::Row.erased());
     assert!(!tie.offers_tolerance(), "a reading that is its own swing");
     assert_eq!(tie.offered_band(), None);
     assert_eq!(
@@ -957,7 +1186,7 @@ fn a_row_across_a_swing_offers_what_its_floor_decides_at() {
     }
 
     let sized = scaled(3e-9, 0.8, band).unwrap_err().erased();
-    assert_eq!(sized.predicate, Some(Asked::Row.erased()));
+    assert_eq!(sized.predicate, Asked::Row.erased());
     let smaller = sized.offered_band().unwrap();
     assert_eq!(
         smaller.zero(),
@@ -1014,7 +1243,7 @@ fn a_band_scaled_swing_is_decided_below_a_band_that_offers_none() {
         )
         .unwrap_err()
         .erased();
-        assert_eq!(refusal.predicate, Some(refused_on), "{datum:e}");
+        assert_eq!(refusal.predicate, refused_on, "{datum:e}");
         assert!(!refusal.offers_tolerance(), "{datum:e}: offered none");
         let eps = 0.99 * datum / (k + bands);
         let smaller = Band::new(eps, k * eps).unwrap();
@@ -1091,5 +1320,143 @@ fn a_swings_reading_sets_no_count_of_records() {
             geom_core::ErrorTextReading::Value(near),
             "{m}: the reading nearest the flip, on the sign's own side"
         );
+        assert_eq!(
+            served.predicate,
+            Asked::SwingFloor.erased(),
+            "{m}: a side is the floor's answer"
+        );
     }
+    let on = decide_across_served([Asked::Swing, Asked::SwingFloor], 0.0, 0.0, band).unwrap();
+    assert_eq!(
+        on.predicate,
+        Asked::Swing.erased(),
+        "a Zero is the far row's"
+    );
+}
+
+/// **The door against the funnel at `f64`**: over every box with its ends at
+/// and a float either side of the band's edges, at zero, far out and
+/// infinite, a reading is left exactly where the box is undecided and some
+/// member is decided a sign that shows the test, and a shown box is shown so
+/// at every member.
+#[test]
+fn the_door_over_a_box_agrees_with_the_funnel_at_each_member() {
+    use SizedPass::{Negative, NonNegative, NonPositive, NonZero, Positive, Zero};
+    let b = band();
+    let mut ends = vec![
+        0.0,
+        1.0,
+        f64::INFINITY,
+        f64::midpoint(b.zero(), b.escalate()),
+    ];
+    for edge in [b.zero(), b.escalate()] {
+        ends.extend([edge, edge.next_up(), edge.next_down()]);
+    }
+    let mut ends: Vec<f64> = ends.iter().flat_map(|&e| [e, -e]).collect();
+    ends.sort_by(f64::total_cmp);
+    let mut seen = [0_usize; 2];
+    for (i, &lo) in ends.iter().enumerate() {
+        for &hi in &ends[i..] {
+            let members: Vec<f64> = ends
+                .iter()
+                .copied()
+                .filter(|m| m.is_finite() && lo <= *m && *m <= hi)
+                .collect();
+            if members.is_empty() {
+                continue;
+            }
+            for by in [Negative, NonNegative, NonPositive, NonZero, Positive, Zero] {
+                let (got, left) = answered(Interval::from_bounds(lo, hi), b, by);
+                let each = members.iter().map(|&m| answered(m, b, by).0);
+                let said = format!("{by:?} of [{lo:e}, {hi:e}]");
+                if got.is_some() {
+                    assert!(each.clone().all(|m| m == got), "{said}");
+                }
+                let shown = each.flatten().count();
+                assert_eq!(left == 1, got.is_none() && shown > 0, "{said}");
+                seen[left] += 1;
+            }
+        }
+    }
+    assert!(seen.iter().all(|&n| n > 100), "{seen:?}");
+}
+
+/// **A step that settles nothing leaves no judged sample, and the search
+/// that ends on it does** ([`geom_core::k_stats::search_step`]). Red where a
+/// step that settled is set aside, where another decision's sample goes with
+/// it, where a margin that is no number is, or where a refusal leaves its
+/// reading set aside.
+#[test]
+#[cfg(feature = "probe")]
+fn a_step_that_settles_nothing_is_not_shown_until_the_search_ends_on_it() {
+    use geom_core::SizedPass;
+    use geom_core::bisect::{Budget, Step, bisect_within};
+    use geom_core::k_stats::{
+        Probe, SampleOutcome, Wanting, one_sided, rests_on_the_last, search_step, start_recording,
+        take_samples,
+    };
+    let b = band();
+    let in_band = (b.zero() + b.escalate()) / 2.0;
+    let outcomes = || -> Vec<SampleOutcome> { take_samples().iter().map(|s| s.outcome).collect() };
+    let read = |x: f64, wanting: &mut Wanting| {
+        let at = one_sided(Asked::NameA, Margin::of(Probe(x)), b, "test fixture");
+        wanting.note(&at);
+        at.prunes(SizedPass::NonZero)
+    };
+    let positive = SampleOutcome::Definite(Sign::Positive);
+
+    // Two sides and one in the gap: no step of them settles, and the other
+    // decision's sample is its own.
+    let mut wanting = Wanting::default();
+    start_recording();
+    let step = search_step(Asked::NameA, || {
+        decide(Asked::NameB, Margin::of(Probe(1.0)), b).unwrap();
+        let _poisoned = read(f64::NAN, &mut Wanting::default());
+        read(1.0, &mut wanting)?;
+        read(in_band, &mut wanting)
+    });
+    assert_eq!(step, None);
+    let left = [
+        positive,
+        SampleOutcome::Invalid,
+        SampleOutcome::NotShown,
+        SampleOutcome::NotShown,
+    ];
+    assert_eq!(outcomes(), left);
+
+    // One that settles stays judged, at a margin as near the band as it is.
+    start_recording();
+    let near = b.escalate() * 1.5;
+    let step = search_step(Asked::NameA, || read(near, &mut Wanting::default()));
+    assert_eq!(step, Some(Sign::Positive));
+    assert_eq!(outcomes(), [positive]);
+
+    // A walk out of pieces refuses on the first step that it was left on.
+    start_recording();
+    let nearer = f64::midpoint(b.zero(), in_band);
+    let walked = bisect_within([in_band], &mut Budget::new(3), |x| {
+        let mut wanting = Wanting::default();
+        match search_step(Asked::NameA, || read(x, &mut wanting)) {
+            Some(_) => Step::Stop(()),
+            None => Step::HalveWanting([nearer, nearer], wanting),
+        }
+    });
+    assert!(walked.is_err());
+    let set_aside = SampleOutcome::NotShown;
+    let first = [SampleOutcome::Indeterminate, set_aside, set_aside];
+    assert_eq!(outcomes(), first);
+
+    // Nor does a search that gives up on decided sides leave none judged.
+    start_recording();
+    let sides = |a: f64, c: f64| {
+        search_step(Asked::NameA, || {
+            let _ = read(a, &mut Wanting::default());
+            let _ = read(c, &mut Wanting::default());
+            None::<()>
+        })
+    };
+    assert_eq!((sides(1.0, -1.0), sides(near, -near)), (None, None));
+    rests_on_the_last(Asked::NameA);
+    let last = SampleOutcome::Definite(Sign::Negative);
+    assert_eq!(outcomes(), [set_aside, set_aside, set_aside, last]);
 }

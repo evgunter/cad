@@ -16,7 +16,12 @@
 //!   cross: the operation's division (a cut, a chord run) is the
 //!   premise, so every vertex that places reads the loop alike and a
 //!   touch switches no side. [`side_of_a_loop_the_division_does_not_cross`]
-//!   takes the first vertex that places.
+//!   takes the first point of the loop that places, its vertices and then the
+//!   middles of its edges. A site that places its loop on
+//!   a curved face reads the premise as well as the side
+//!   ([`side_every_vertex_agrees_on`]). Where the loop lies on the division
+//!   all along, what is still to be joined to it says its side
+//!   ([`side_of_what_is_to_come`]).
 //!
 //! Ordering two loops already known nested (the inner of a concentric
 //! pair, a hole whose outline is disjoint from it by proof) is not
@@ -28,7 +33,10 @@
 //! [`VertexPlaced`] both readings climb; [`sided`] is that rung for a
 //! reading that takes no boundary for an answer.
 
+use geom_core::k_stats::{Answer, Answered, AttemptEnd, Ended, Says, ask, read_in_turn};
 use geom_core::ladder::{self, Aborts, Answering, Climb, Disagree, Refusal, Rung};
+
+use geom_core::{Indeterminate, Sign};
 
 use crate::entity::VertexKey;
 
@@ -164,32 +172,269 @@ pub(crate) fn inside_at_every_vertex<T: geom_core::Decide, B, E>(
     }
 }
 
+/// Which side of a division a loop that it does not cross lies on
+/// ([`side_of_a_loop_the_division_does_not_cross`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum DivisionSide {
+    Inside,
+    Outside,
+    /// Every point passes. What that means (a loop on the division, a loop
+    /// nothing placed) is the caller's.
+    Unsaid,
+}
+
+impl Answer for DivisionSide {
+    /// Positive inside, Negative outside, Zero where no vertex says.
+    fn says(self) -> Says {
+        match self {
+            Self::Inside => Sign::Positive,
+            Self::Outside => Sign::Negative,
+            Self::Unsaid => Sign::Zero,
+        }
+        .says()
+    }
+}
+
 /// **The side of a loop the operation's division does not cross**, read
-/// at the first vertex that places: `read` gives one vertex's rung
-/// (a vertex's placement through [`of_reading`] and [`sided`], answering
-/// `Ok(true)` inside).
+/// at the first of its `points` that places: its vertices, and after them, for
+/// a caller that hands them in, the middles of its edges, since a loop's every
+/// vertex can stand on the division where an edge between two does not. `read`
+/// gives one point's rung (its placement through [`of_reading`] and [`sided`],
+/// answering `Ok(true)` inside). One question, `name`, each caller's own, whose answer
+/// is the side ([`DivisionSide`]).
 ///
 /// The premise is the caller's: its own division (the cut that made the
 /// region, the chord run it joined) did not cross the loop, so the loop
 /// lies in one component of the plane less the division, and every
-/// vertex that places reads that one side ([`Answering::Any`]). It may
-/// touch the division at a vertex (a pinch), so a vertex on the boundary
-/// passes and the next is read; a kept refusal refuses only where no
-/// vertex places ([`ladder::climb`]). Where every vertex passes the
-/// ladder is [`Climb::Passed`], whose meaning (a loop on the division, a
-/// loop nothing placed) is the caller's.
-pub(crate) fn side_of_a_loop_the_division_does_not_cross<A, E>(
+/// point that places reads that one side ([`Answering::Any`]). It may
+/// touch the division at a vertex (a pinch), or along an edge, so a point on
+/// the boundary passes and the next is read; a kept refusal refuses only where
+/// no point places ([`ladder::climb`]).
+///
+/// **A second premise, the caller's too: each point lies on the face it is read
+/// against**, within the band's zero, as a finished body's vertices do. A
+/// vertex definitely off it aborts `read`. One left undecided over a box may be
+/// off it at a member, and the box would answer past that member's refusal.
+/// Each caller holds its vertices to this where debug assertions are on
+/// ([`crate::held::Held::check`]).
+///
+/// Over a box both premises are every member's, so a side read at one point is
+/// the loop's at each of them, whatever another left undecided: that one
+/// reads there the same side, or the boundary, or nothing.
+///
+/// # Errors
+///
+/// No point places and one was kept: the refusal ranked first. Or a refusal
+/// `read` aborts on.
+pub(crate) fn side_of_a_loop_the_division_does_not_cross<P, E>(
+    name: impl geom_core::decision::Names,
+    points: impl IntoIterator<Item = P>,
+    read: impl FnMut(P) -> Rung<Result<bool, E>, E>,
+) -> Result<DivisionSide, E> {
+    let read = || {
+        // any-climb: pin — a_planar_ring_vertex_escalating_hands_re_homing_to_the_next
+        match ladder::climb(Answering::Any, points, read) {
+            Climb::Answered { answer, .. } => answer.map(|inside| match inside {
+                true => DivisionSide::Inside,
+                false => DivisionSide::Outside,
+            }),
+            Climb::Passed => Ok(DivisionSide::Unsaid),
+            Climb::Undecided(e) => Err(e),
+        }
+        .map(Answered::<DivisionSide, ()>::bare)
+    };
+    ask(name, read, |_| AttemptEnd::Unread).map(|side| side.answer)
+}
+
+/// What the middles of segments still to be joined say of the loops they end
+/// on ([`side_of_what_is_to_come`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum ToCome<E> {
+    /// They lie on this side, `true` inside.
+    Side(bool),
+    /// Each is on the division, or there is none.
+    OnDivision,
+    /// Two say two sides.
+    Parted,
+    /// None decides, or one was left open that a member may decide: the reading
+    /// left open.
+    Open(E),
+    /// A refusal of the whole question.
+    Refused(E),
+}
+
+/// **The side of a loop that lies on the division all along, by the segments
+/// still to be joined to it**: `middles` holds a point inside each, and `place`
+/// gives one's rung. The division crosses none of them.
+///
+/// **They are all asked, and must agree.** They are no points of the loop, and
+/// two that end at one vertex can lie on two sides, where several corners
+/// share it. So one left open leaves the question open beside one that
+/// decides, since a member may read it on the other side. Only one that every
+/// member of the box leaves in band is gone past ([`ladder::climb_agreeing`]).
+///
+/// The record holds the answer once, under the caller's `name`. `margin` is
+/// the margin of a refused reading, where it has one.
+pub(crate) fn side_of_what_is_to_come<T: geom_core::Decide, P, E>(
+    name: impl geom_core::decision::Names,
+    middles: impl IntoIterator<Item = P>,
+    place: impl Fn(P) -> Rung<Result<bool, E>, E>,
+    margin: impl Fn(&E) -> Option<Indeterminate>,
+) -> ToCome<E> {
+    /// What a rung ends the reading with.
+    enum Said<E> {
+        Side(bool),
+        Open(E),
+        Refused(E),
+    }
+    let agree =
+        |a: &Said<E>, b: &Said<E>| matches!((a, b), (Said::Side(a), Said::Side(b)) if a == b);
+    let said = |side: Result<bool, E>| side.map_or_else(Said::Refused, Said::Side);
+    let left = |e: Option<E>| Ended {
+        ending: match &e {
+            None => AttemptEnd::Unread,
+            Some(e) => margin(e).map_or(AttemptEnd::Unsettled, AttemptEnd::Undecided),
+        },
+        report: e,
+    };
+    let read = read_in_turn(name, [middles], |middles| {
+        // any-climb: pin — the_segments_to_come_must_agree_and_are_passed_over_only_in_band
+        let read = ladder::climb_agreeing::<T, _, _, _>(
+            middles,
+            |p| match place(p) {
+                Rung::Answers(side) => Rung::Answers(said(side)),
+                Rung::Aborts(side) => Rung::Aborts(said(side)),
+                Rung::Passes => Rung::Passes,
+                Rung::InBand(e) => Rung::InBand(e),
+                Rung::Blocked(e) | Rung::Unsettled(e) | Rung::Capped(e) => {
+                    Rung::Aborts(Said::Open(e))
+                }
+            },
+            agree,
+        );
+        match read {
+            Ok(Climb::Answered { answer, .. }) => match answer {
+                Said::Side(true) => Ok(Ok(Sign::Positive)),
+                Said::Side(false) => Ok(Ok(Sign::Negative)),
+                Said::Open(open) => Ok(Err(left(Some(open)))),
+                Said::Refused(refused) => Err(ToCome::Refused(refused)),
+            },
+            Ok(Climb::Undecided(open)) => Ok(Err(left(Some(open)))),
+            Ok(Climb::Passed) => Ok(Err(left(None))),
+            Err(_) => Err(ToCome::Parted),
+        }
+    });
+    match read {
+        Err(ends) => ends,
+        Ok(Ok(sign)) => ToCome::Side(sign == Sign::Positive),
+        // reader_door: door — what no middle placed refuses on what was left open
+        Ok(Err(unanswered)) => unanswered
+            .into_attempts()
+            .into_iter()
+            .find_map(|(_, open)| open)
+            .map_or(ToCome::OnDivision, ToCome::Open),
+    }
+}
+
+/// What a climb whose answers have to agree ends as: its outcome, or two
+/// answers that differ.
+pub(crate) type Agreed<A, E> = Result<Climb<A, E>, Disagree<A>>;
+
+/// **The side every vertex of a loop that places agrees on**:
+/// [`side_of_a_loop_the_division_does_not_cross`] with its premise read.
+/// Every vertex is read, `read` giving its rung as there, and two decided
+/// sides that differ are a [`Disagree`]: a loop the division does cross,
+/// or a reading that is wrong at one of them. What stands for a boundary
+/// vertex, a kept refusal and an abort is the same.
+///
+/// # Errors
+///
+/// [`Disagree`] where two vertices place on different sides.
+pub(crate) fn side_every_vertex_agrees_on<T: geom_core::Decide, X, E>(
     vertices: impl IntoIterator<Item = VertexKey>,
-    read: impl FnMut(VertexKey) -> Rung<A, E>,
-) -> Climb<A, E> {
-    // any-climb: pin — a_planar_ring_vertex_escalating_hands_re_homing_to_the_next
-    ladder::climb(Answering::Any, vertices, read)
+    read: impl FnMut(VertexKey) -> Rung<Result<bool, X>, E>,
+) -> Agreed<Result<bool, X>, E> {
+    // any-climb: pin — a_ring_on_both_sides_of_the_run_is_refused_and_one_in_band_is_read_past
+    ladder::climb_agreeing::<T, _, _, _>(
+        vertices,
+        read,
+        |a, b| matches!((a, b), (Ok(a), Ok(b)) if a == b),
+    )
 }
 
 #[cfg(test)]
 #[allow(clippy::panic, clippy::expect_used)]
 mod tests {
     use super::*;
+
+    /// **What a middle left in band says of the question, over a box and at a
+    /// point.** It is gone past where every member leaves it in band, and where
+    /// one may decide it the question is open, as it is where one does not
+    /// settle. Two middles on two sides are said as that.
+    ///
+    /// Red where a middle that a member may decide is gone past, where one is
+    /// taken for all, or where one that does not settle is read as in band.
+    #[test]
+    fn the_segments_to_come_must_agree_and_are_passed_over_only_in_band() {
+        use crate::ring_path::RingPathRead;
+        use geom_core::k_stats::decide;
+        use geom_core::{Band, Decide, Escalation, Interval, Margin, Tol};
+        #[derive(Clone, Copy, Debug)]
+        enum At<T> {
+            By(T),
+            Unsettled,
+        }
+        fn said<T: Decide>(middles: &[At<T>]) -> Option<ToCome<()>> {
+            let band = Band::linear(Tol::witness()).expect("a band");
+            let place = |at: At<T>| {
+                let At::By(at) = at else {
+                    return Rung::Unsettled(None);
+                };
+                match decide(RingPathRead::Lean, Margin::of(at), band).map_err(Escalation::erased) {
+                    Ok(Sign::Zero) => Rung::Passes,
+                    Ok(side) => Rung::Answers(Ok(side == Sign::Positive)),
+                    Err(diag) => Refusal::Margin(diag).rung(Some(diag)),
+                }
+            };
+            let name = RingPathRead::Winds;
+            match side_of_what_is_to_come::<T, _, _>(name, middles.to_vec(), place, |e| *e) {
+                ToCome::Side(side) => Some(ToCome::Side(side)),
+                ToCome::OnDivision => Some(ToCome::OnDivision),
+                ToCome::Parted => Some(ToCome::Parted),
+                ToCome::Open(_) => None,
+                ToCome::Refused(e) => panic!("no point refuses the question: {e:?}"),
+            }
+        }
+        let zero = Band::linear(Tol::witness()).expect("a band").zero();
+        let near = 1.5 * zero;
+        let at = |xs: &[f64]| said(&xs.iter().map(|&x| At::By(x)).collect::<Vec<_>>());
+        for (by, side) in [(1.0, true), (-1.0, false)] {
+            assert_eq!(at(&[0.0, near, by]), Some(ToCome::Side(side)));
+            assert_eq!(at(&[by, near]), Some(ToCome::Side(side)));
+            assert_eq!(at(&[by, -by]), Some(ToCome::Parted));
+            for middles in [[At::Unsettled, At::By(by)], [At::By(by), At::Unsettled]] {
+                assert_eq!(said(&middles), None, "{middles:?}");
+            }
+        }
+        assert_eq!(at(&[]), Some(ToCome::OnDivision));
+        assert_eq!(at(&[0.0]), Some(ToCome::OnDivision));
+        assert_eq!(at(&[near]), None);
+        let over = |(lo, hi)| At::By(Interval::from_bounds(lo, hi));
+        let [on, inside] = [(0.0, 0.0), (1.0, 1.0)].map(over);
+        // Of a box in band no member decides. Of the others some do.
+        for (box_, passed) in [
+            ((near, 1.1 * near), true),
+            ((near, 1.0), false),
+            ((-1.0, 1.0), false),
+            ((-1.0, near), false),
+        ] {
+            let want = passed.then_some(ToCome::Side(true));
+            for middles in [vec![over(box_), inside], vec![on, inside, over(box_)]] {
+                assert_eq!(said(&middles), want, "{middles:?}");
+            }
+            assert_eq!(said(&[over(box_), on]), None);
+        }
+    }
 
     fn keys(n: usize) -> Vec<VertexKey> {
         let mut arena = slotmap::SlotMap::<VertexKey, ()>::with_key();

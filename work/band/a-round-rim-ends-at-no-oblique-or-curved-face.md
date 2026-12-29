@@ -26,3 +26,17 @@ other ends refuse:
 
 At a corner whose two edges round alike, requesting both of them builds,
 and neither refusal says so.
+
+## Read 2026-12-26 (nothing run)
+
+The three places that refuse, all in `blend/battery.rs`. A curved end face is
+refused twice on the surface kind alone (`let Surface::Plane` or
+`CurvedEndFace`): once for a ruled link's end, once for a plane-plane or
+coaxial link's, so the straight and the round edge share the second. The
+oblique flat face is refused in `revolved_section`, whose only passing answers
+are the ball's own circle (`EndSection::Circle`) and the chord
+(`EndSection::Chord`), on a definite `CapTransverse` tilt. An oblique end thus
+needs a new section returned there, for the spiric and the conic.
+Neither text names requesting the neighbour as well: `OBLIQUE_END_FACE_RECOURSE`
+says only to end at a flat face holding the axis, `END_FACE_CURVED` only that
+it can stop against a flat face.

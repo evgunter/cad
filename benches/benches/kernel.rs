@@ -111,7 +111,7 @@ use std::time::Duration;
 
 /// An axis-aligned rectangle, authored through the PATHS lattice.
 fn rect(x: (f64, f64), y: (f64, f64)) -> ClosedLoop<f64> {
-    Open.at(p2(x.0, y.0))
+    start(p2(x.0, y.0))
         .line_to(p2(x.1, y.0), Tol::witness())
         .and_then(|t| t.line_to(p2(x.1, y.1), Tol::witness()))
         .and_then(|t| t.line_to(p2(x.0, y.1), Tol::witness()))

@@ -17,13 +17,10 @@ and `ChartCurve` is built from a caller's stated image or from
 
 **Why it matters.** `Fitted` carries the OQ4 identity as its entry
 requirement, a construction fact a caller's statement does not
-establish (`Pcurve::General`'s doc draws exactly that line). And no map
-restates a fit: `topo::transform` refuses a stretched line whose
-description holds one, as `TransformError::Unrestated` ("a stretched
-line's stated chart image, a fit, which nothing maps"). The refusal is
-true, but it is reachable only through a state no door mints.
+establish (`Pcurve::General`'s doc draws exactly that line). A
+motion carries such an image as it is, since it changes no parameter.
 
 **What a fix decides.** Whether the description door refuses a stated
 `Fitted` image (a caller stating a net states a `General` one), so the
 type's reachable states match the doors', or whether a stated fit is a
-legitimate statement the map must learn to carry.
+legitimate statement every map must carry.

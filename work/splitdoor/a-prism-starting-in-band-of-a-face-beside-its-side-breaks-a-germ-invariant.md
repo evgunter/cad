@@ -2,10 +2,11 @@
 id: a-prism-starting-in-band-of-a-face-beside-its-side-breaks-a-germ-invariant
 kind: issue
 title: A prism whose edge starts in band of a brick's face, beside the brick's side, refuses every operation as ClassificationInvariant
-status: open
+status: dispatched
 opened: 2026-12-25
 priority: P1
 cost: M
+branch: splitdoor/germ-in-band
 ---
 
 

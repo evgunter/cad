@@ -107,3 +107,34 @@ relative curvature is about 0.15 to 0.50 per metre at the sector's rims and
 zero along the ruling alone, which is outside the sector at every tilt. The
 same bodies hold a second pair at that vertex whose corners do not overlap,
 which is not this contact.
+
+## Note (EMBEDSMOOTH, 2026-12-25)
+
+A second body with no edge shared, after the crossing rims above, and the
+first between spline walls: a loft of a lune cut by a leaning plane through its
+middle section, through the public API
+(`two-faces-at-a-vertex-tangent-along-a-sector-are-read-by-no-tier-3-fact`,
+its last note). As the walls are splines, so the fact's reading has to take
+a spline's jet, and `injective` needs a separator between two carriers that
+have no closed form. The quadric midway between them (`injective/quadric.rs`)
+is one, read today across a shared edge alone.
+
+## Read 2026-12-26 (nothing run)
+
+Has any half of the ruling landed on main? Not in the embedding question: `injective::pencil` still documents reading κ itself, along one direction (the bisector of the two arcs), and `injective::arc_pencil` still calls `tied_vertex::parting_along`, the stopgap that goes with this unit. The build is on PR 10175 (`embedgate/tied-faces`), by the note of today on `two-faces-at-a-vertex-tangent-along-a-sector-are-read-by-no-tier-3-fact`.
+For the review of it: that row says that the spline case is refused today in `tangent_sheets` (`injective.rs`), which is a third place in the embedding question that needs the fact, beside the two pencils named above.
+
+## Note (EMBEDGATE, 2026-12-28): a plain body that waits on PR 10175
+
+`p` is a rod of radius 0.5 about `z`, `z` in `[0, 1.5]`, less an equal rod about
+`y`. `q` is the same over `[-1.5, 0]`. The embedding question refuses both,
+`SecondOrder` at the vertex `(±0.5, 0, 0)`, on main `4cd384029a8` and on the gate
+`d6d08aa5c89`, at ε 1e-9, 1e-6 and the least, in 0.4 s or less. So the gate would refuse a
+cut that main builds.
+
+- **The shape.** The rod's wall and the cut's wall are tangent there and share one
+  arc. The body between them is `z² − y²` thick to second order over the sector
+  `|y| ≤ z`: zero along the shared arc and positive inside. So the body is sound.
+- **PR 10175 decides it.** On its head `c52228dab61` both are `Embedded`, in 83
+  splits and 0.8 s, at 1e-9, 1e-6 and 1.37e-12. They would do as its pins.
+- PR 10438 was not asked: neither corner here is past a straight angle.

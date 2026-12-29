@@ -20,7 +20,7 @@ use editor_core::eval::testing::Store;
 use editor_core::test_support::{evaluate, evaluate_to_a_stop};
 use editor_core::{
     AtRestEvidence, AuthoredNode, Axis3, Bodies, CancelToken, CheckEvidence, EvalOptions,
-    Evaluation, Formula, Frame, LoftSection, Node, ProfileDoc, RecipeNodeId, StationMove,
+    Evaluation, Formula, LoftSection, Node, ProfileDoc, RecipeNodeId, StationMove,
 };
 use geom_core::Tol;
 
@@ -71,7 +71,7 @@ fn two_solids() -> (Recorder, RecipeNodeId, RecipeNodeId) {
         })
     };
     let [cutter, block] = [0.2, 0.3].map(&mut slab);
-    let above = Frame::translation([0.0, 0.0, 0.3 * scale()]);
+    let above = editor_core::test_support::shift([0.0, 0.0, 0.3 * scale()]);
     let cutter = r.against(loft, cutter, &above);
     let bowed = r.insert(Node::Intersect {
         members: Bodies::spelled(vec![loft.into(), cutter.into()]),
@@ -80,10 +80,7 @@ fn two_solids() -> (Recorder, RecipeNodeId, RecipeNodeId) {
 }
 
 fn shell_of(solid: RecipeNodeId) -> AuthoredNode {
-    Node::Shell {
-        thickness: len(0.05 * scale()),
-        open: editor_core::Operand::select(solid, vec![]),
-    }
+    Node::shell(solid, len(0.05 * scale()), None)
 }
 
 /// The document, the shell that needs 2 and the shell that needs 1.
@@ -180,13 +177,7 @@ fn a_run_at_the_need_answers_and_a_run_below_it_refuses() {
     )
     .unwrap();
     let solid = doc.upstream(needs_1)[0];
-    let (doc, family) = insert(
-        doc,
-        Node::Shell {
-            thickness,
-            open: editor_core::Operand::select(solid, vec![]),
-        },
-    );
+    let (doc, family) = insert(doc, Node::shell(solid, thickness, None));
     let doc = crate::fixture::yielded(doc, family);
     let opts = EvalOptions {
         member_budget: 1,
@@ -222,13 +213,7 @@ fn a_store_serves_a_familys_need() {
         len(0.05 * scale()),
     )
     .unwrap();
-    let (doc, family) = insert(
-        doc,
-        Node::Shell {
-            thickness,
-            open: editor_core::Operand::select(bowed, vec![]),
-        },
-    );
+    let (doc, family) = insert(doc, Node::shell(bowed, thickness, None));
     let doc = crate::fixture::yielded(doc, family);
     let opts = times(2);
     let store = Store::<f64>::new(&doc, &opts, None);

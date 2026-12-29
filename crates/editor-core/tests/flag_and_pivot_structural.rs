@@ -24,8 +24,9 @@ use crate::flag_and_pivot_mates::{
 };
 use editor_core::pose::{PoseRole, RoleRead};
 use editor_core::{
-    Bodies, BodyRead, Coord, EvalOptions, Formula, LoopProgram, MateSense, Node, Operand,
-    ProfileDoc, ProfileProgram, ProgramStep, ProgramTarget, RecipeNodeId, StableName, TargetAxis,
+    Bodies, BodyRead, Coord, EvalOptions, Formula, LoopEntry, LoopProgram, MateSense, Node,
+    Operand, ProfileDoc, ProfileProgram, ProgramStep, ProgramTarget, RecipeNodeId, StableName,
+    TargetAxis,
 };
 
 const UP: [f64; 3] = [0.0, 0.0, 1.0];
@@ -68,7 +69,7 @@ const FLUSH_BY_VALUE: &str = "SameOriented unproven";
 fn side_view(doc: ProfileDoc, corner: Formula, long: f64) -> (ProfileDoc, RecipeNodeId) {
     let to = |x, y| ProgramStep::LineTo(ProgramTarget::Point([len(x), len(y)]));
     let steps = vec![
-        ProgramStep::At([len(2.0 - long), len(0.0)]),
+        ProgramStep::Start([len(2.0 - long), len(0.0)]),
         ProgramStep::Angle(Formula::zero(editor_core::Dimension::Angle)),
         ProgramStep::Line(len(long)),
         ProgramStep::Turn(corner),
@@ -76,12 +77,12 @@ fn side_view(doc: ProfileDoc, corner: Formula, long: f64) -> (ProfileDoc, Recipe
         to(2.0 - long, 0.5),
         ProgramStep::LineTo(ProgramTarget::Start),
     ];
-    extruded(doc, vec![LoopProgram::Chain(steps)], len(1.0))
+    extruded(doc, vec![LoopProgram::Chain(steps).into()], len(1.0))
 }
 
 fn extruded(
     doc: ProfileDoc,
-    loops: Vec<LoopProgram<Formula>>,
+    loops: Vec<LoopEntry<Formula>>,
     deep: Formula,
 ) -> (ProfileDoc, RecipeNodeId) {
     let program = ProfileProgram {
@@ -208,7 +209,7 @@ fn a_wall_against_a_fence_is_one_with_it() {
     let quarter = || Formula::turn_over(4).expect("a quarter turn");
     let to = |x, y| ProgramStep::LineTo(ProgramTarget::Point([len(x), len(y)]));
     let steps = vec![
-        ProgramStep::At([len(0.0), len(0.0)]),
+        ProgramStep::Start([len(0.0), len(0.0)]),
         to(4.0, 0.0),
         to(4.0, 1.0),
         ProgramStep::Angle(Formula::turn_over(2).expect("a half turn")),
@@ -219,7 +220,7 @@ fn a_wall_against_a_fence_is_one_with_it() {
         ProgramStep::LineTo(ProgramTarget::Start),
     ];
     let doc = empty("structural_fence");
-    let (doc, base) = extruded(doc, vec![LoopProgram::Chain(steps)], len(1.0));
+    let (doc, base) = extruded(doc, vec![LoopProgram::Chain(steps).into()], len(1.0));
     let (doc, stood) = stood(doc, base);
     let (doc, body) = square_box(doc, [2.0, 1.5, 0.5]);
     let (doc, copy) = copy_of(doc, body);
@@ -370,7 +371,7 @@ fn square_box(doc: ProfileDoc, [x, y, z]: [f64; 3]) -> (ProfileDoc, RecipeNodeId
         width: len(x),
         height: len(y),
     };
-    extruded(doc, vec![program], len(z))
+    extruded(doc, vec![program.into()], len(z))
 }
 
 /// **A part split later, or rounded at another corner, keeps what its flag
@@ -428,11 +429,8 @@ fn a_part_split_or_rounded_later_keeps_what_its_flag_states() {
     let (doc, stand) = stood(doc, base);
     let [on, to] = front_flags(&doc, base, stand, body);
     let doc = seated(&doc, copy, on, to, 0.3);
-    // The seat has no row, a defect with one of its own
-    // (`work/atrest/one-rounded-corner-leaves-a-parts-flat-seat-undecided.md`):
-    // mending it turns this line red, to read `[SEAT, FLUSH]`.
     let rows = at_rest(&doc);
-    assert_eq!(rows, [FLUSH], "a rounded corner");
+    assert_eq!(rows, [SEAT, FLUSH], "a rounded corner");
 }
 
 /// **Two blocks flagged on one edge are level with each other wherever one
@@ -488,7 +486,7 @@ fn two_blocks_on_one_flag_are_one_wall() {
             width: len(2.0),
             height: Formula::sub(back.clone(), front).expect("a length"),
         };
-        extruded(doc, vec![program], len(0.5))
+        extruded(doc, vec![program.into()], len(0.5))
     };
     let (doc, body) = deep(doc, Formula::zero(length));
     let (doc, other) = deep(doc, front);
@@ -497,7 +495,7 @@ fn two_blocks_on_one_flag_are_one_wall() {
 
     let to = |x, y| ProgramStep::LineTo(ProgramTarget::Point([len(x), len(y)]));
     let steps = vec![
-        ProgramStep::At([len(2.0), len(1.5)]),
+        ProgramStep::Start([len(2.0), len(1.5)]),
         ProgramStep::Angle(Formula::turn_over(2).expect("a half turn")),
         ProgramStep::Line(len(2.0)),
         to(0.0, 0.0),
@@ -505,7 +503,7 @@ fn two_blocks_on_one_flag_are_one_wall() {
         ProgramStep::LineTo(ProgramTarget::Start),
     ];
     let doc = empty("structural_typed_row");
-    let (doc, body) = extruded(doc, vec![LoopProgram::Chain(steps)], len(0.5));
+    let (doc, body) = extruded(doc, vec![LoopProgram::Chain(steps).into()], len(0.5));
     assert_eq!(said(&row(doc, [body; 2])), [4, 1], "a front typed level");
 }
 
@@ -519,7 +517,7 @@ fn bolt(doc: ProfileDoc, shaft: &Formula, grip: [Formula; 2]) -> (ProfileDoc, Re
     let (zero, head) = (Formula::zero(editor_core::Dimension::Length), len(0.9));
     let [inner, outer] = grip;
     let steps = vec![
-        ProgramStep::At([zero.clone(), len(-2.0)]),
+        ProgramStep::Start([zero.clone(), len(-2.0)]),
         to(shaft, &len(-2.0)),
         to(shaft, &inner),
         to(&head, &outer),
@@ -528,7 +526,7 @@ fn bolt(doc: ProfileDoc, shaft: &Formula, grip: [Formula; 2]) -> (ProfileDoc, Re
         ProgramStep::LineTo(ProgramTarget::Start),
     ];
     let program = ProfileProgram {
-        loops: vec![LoopProgram::Chain(steps)],
+        loops: vec![LoopProgram::Chain(steps).into()],
         ids: Vec::new(),
         on: None,
     };
@@ -542,10 +540,13 @@ fn bolt(doc: ProfileDoc, shaft: &Formula, grip: [Formula; 2]) -> (ProfileDoc, Re
 fn plate(doc: ProfileDoc, bore: &Formula) -> (ProfileDoc, RecipeNodeId) {
     let outline = vec![(0.0, 0.0), (4.0, 0.0), (4.0, 3.0), (0.0, 3.0)];
     let mut loops = fixture::desc(vec![outline]).loops;
-    loops.push(LoopProgram::Circle {
-        centre: [len(2.0), len(1.5)],
-        radius: bore.clone(),
-    });
+    loops.push(
+        LoopProgram::Circle {
+            centre: [len(2.0), len(1.5)],
+            radius: bore.clone(),
+        }
+        .into(),
+    );
     extruded(doc, loops, len(1.0))
 }
 
@@ -599,7 +600,11 @@ fn a_shaft_off_the_mated_axis_but_for_its_numbers_is_a_finding() {
     let one = || Formula::zero(length);
     let disc = |doc, centre: Formula, radius: Formula, deep: f64| {
         let centre = [centre, one()];
-        extruded(doc, vec![LoopProgram::Circle { centre, radius }], len(deep))
+        extruded(
+            doc,
+            vec![LoopProgram::Circle { centre, radius }.into()],
+            len(deep),
+        )
     };
     let fitted = |centre: Formula, lean: Option<f64>| {
         // The head from its lower rim up, and the shaft down from there.
@@ -827,11 +832,15 @@ fn two_parts_seated_flush_by_a_flag_carry_no_finding() {
     let (doc, copy) = fixture::insert(doc, fixture::mated_instance(foot));
     let on = flag(
         copy,
-        &over.face([0.0; 3], DOWN),
-        &over.edge([0.0; 3], ALONG),
+        &fixture::marked(copy, over.face([0.0; 3], DOWN)),
+        &fixture::marked(copy, over.edge([0.0; 3], ALONG)),
     );
     let at = [0.0, 0.0, 1.0];
-    let to = flag(stood, &under.face(at, UP), &under.edge(at, ALONG));
+    let to = flag(
+        stood,
+        &fixture::marked(stood, under.face(at, UP)),
+        &fixture::marked(stood, under.edge(at, ALONG)),
+    );
     let doc = seated(&doc, copy, on, to, 0.5);
     let ev = fixture::run(&doc, &opts);
     let rows: Vec<_> = crate::coincidence_door::at_rest_rows(&doc, &ev)

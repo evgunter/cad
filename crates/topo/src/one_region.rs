@@ -40,7 +40,7 @@
 //!   not read; and a face check 6 refused for its orientation, which is
 //!   reported there. Check 6 refuses a face whose rows do not lift, whose
 //!   chart or images are not read, or whose windings do not sum to zero
-//!   ([`ValidationError::SplineSideUnread`]).
+//!   ([`ValidationError::CurvedSideUnread`]).
 //! - **What is exempt off one** (validate's not-yet-checked list): a face
 //!   no door reads (an edge of a kind its door does not admit, the doors'
 //!   `admits`), a torus face one of whose cycles has no stored
@@ -91,8 +91,10 @@ pub(crate) fn region_errors<T: geom_brep::ScalarLanes>(
         };
         let torus = match surface {
             geom::Surface::Sphere { .. }
+            | geom::Surface::EllipticCylinder { .. }
+            | geom::Surface::Spheroid { .. }
             | geom::Surface::Cylinder { .. }
-            | geom::Surface::Cone { .. }
+            | geom::Surface::Cone(_)
             | geom::Surface::Spindle { .. } => false,
             geom::Surface::Torus { .. } => true,
             geom::Surface::Nurbs(_) | geom::Surface::Approx(_) => {
@@ -122,7 +124,7 @@ pub(crate) fn region_errors<T: geom_brep::ScalarLanes>(
         if readings.is_empty() {
             continue;
         }
-        let Some(region) = door_region(body, face) else {
+        let Some(region) = door_region(body, face, band) else {
             continue; // no door reads the face: exempt
         };
         // One cut is read against many cycles, and keeps what it reads of
@@ -440,12 +442,13 @@ enum Read {
 ///
 /// # Panics
 ///
-/// On a builder refusal other than that.
+/// On a builder refusal other than an unresolved key.
 pub(crate) fn door_region<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     face: FaceKey,
+    band: Band,
 ) -> Option<CycleSides<T>> {
-    match CycleSides::of(body, face) {
+    match CycleSides::of(body, face, band) {
         Ok(region) => region,
         Err(ContainError::Curved(PointInSolidError::CorruptFace { .. })) => None,
         Err(other) => unreachable!("a region's builder answers no {other:?}"),
@@ -464,7 +467,7 @@ pub(crate) fn door_region<T: geom_brep::ScalarLanes>(
 ///
 /// # Errors
 ///
-/// A reading in band, with its escalation.
+/// A reading in band.
 ///
 /// # Panics
 ///
@@ -821,7 +824,7 @@ mod tests {
         let mut out = Vec::new();
         for i in 0..cycles.len() {
             for k in (0..cycles.len()).filter(|&k| k != i) {
-                let mut cut = door_region(body, face).expect("a door").cut(&[k]);
+                let mut cut = door_region(body, face, band).expect("a door").cut(&[k]);
                 let cycle = &cycles[i].0;
                 let verdicts = (0..cycle.len())
                     .map(|r| {
@@ -888,7 +891,9 @@ mod tests {
             let sides = [x.he_plus, x.he_minus];
             let of_triangle = |c: &(Vec<HalfEdgeKey>, _)| sides.iter().any(|he| c.0.contains(he));
             let inner = cycles.iter().position(of_triangle).unwrap();
-            let mut cut = door_region(&body, face).unwrap().cut(&[1 - inner]);
+            let mut cut = door_region(&body, face, band(tol))
+                .unwrap()
+                .cut(&[1 - inner]);
             match read_cycle(&body, &cycles[inner].0, &mut cut, band(tol)) {
                 Read::Face => Some("face"),
                 Read::Off(_) => Some("off"),
@@ -994,10 +999,10 @@ mod tests {
             .set_face_surface(
                 seed.face,
                 FaceSurface::New {
-                    surface: geom::Surface::Cone {
-                        frame: geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
-                        slope: geom::ConeSlope::fixture_half_angle(alpha),
-                    },
+                    surface: geom::Surface::Cone(geom::Cone::at_apex(
+                        geom::Frame::new(Point3::origin(), Vec3::unit_z(), Vec3::unit_x()),
+                        geom::ConeSlope::fixture_half_angle(alpha),
+                    )),
                     sense: geom_brep::FaceSense::ALONG,
                 },
             )
@@ -1394,7 +1399,7 @@ mod tests {
         .erased();
         let in_band = ChainSideUnread::InBand(margin);
         let blank = ChainSideUnread::Stopped(ChainSideStop::Within);
-        let no_side = crate::spline_trim::SplineSideWhy::NoOneRegion;
+        let no_side = crate::spline_trim::CurvedSideWhy::NoOneRegion;
 
         let undecided = |ring, against| V::CycleSideUndecided {
             face,

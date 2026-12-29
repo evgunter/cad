@@ -11,7 +11,7 @@ cost: E
 
 Filed by the `sectarms/spline-node-at-rest-osculating` lane (PR 9826).
 
-`Reader::clears` (`crates/geom-brep/src/pair_section/spline_implicit/cells.rs`)
+`Reader::clears` (`crates/geom-brep/src/pair_section/cells.rs`)
 reads the partner's form over a box of the wall along the world's axes,
 met with its parent's, and turned into the partner's frame. A rigid map
 that carries the pair widens or narrows that box by more than rounding,

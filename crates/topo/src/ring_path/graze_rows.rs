@@ -180,7 +180,7 @@ fn a_graze_within_the_gaps_band_escalates_and_the_next_path_decides() {
     let (graze, arcs) = case(q, o, r, phi, beta, -gap, 0.3, (Vec3::unit_x(), 0.0));
     let got = path_parity(&graze, &arcs, None, band);
     assert!(
-        matches!(&got, Err(PathRefusal::Band(diag)) if diag.predicate == Some(geom_brep::EdgeFacePose::BellyGraze.erased())),
+        matches!(&got, Err(PathRefusal::Band(diag)) if diag.predicate == geom_brep::EdgeFacePose::BellyGraze.erased()),
         "the graze escalates on the gap: {got:?}"
     );
     let Piece::Arc(piece) = graze.pieces[0] else {
@@ -350,10 +350,10 @@ fn steep_section(
     band: Band,
 ) -> Option<geom::Curve3<f64>> {
     let w = |v: Vec3<f64>| q[0] * v.x + q[1] * v.y + q[2] * v.z;
-    let cone = geom::Surface::Cone {
-        frame: geom::Frame::new(apex, q[2], q[0]),
-        slope: geom::ConeSlope::fixture_half_angle(alpha),
-    };
+    let cone = geom::Surface::Cone(geom::Cone::at_apex(
+        geom::Frame::new(apex, q[2], q[0]),
+        geom::ConeSlope::fixture_half_angle(alpha),
+    ));
     let n = w(Vec3::new(theta.sin(), 0.0, theta.cos()));
     let o = apex + q[2] * h0;
     let reach = 8.0 * h0
@@ -524,7 +524,7 @@ fn parallel_ruling(
             LoopArc::Line {
                 line: geom::Line {
                     origin: apex + dir * jitter,
-                    dir: geom_core::UnitVec3::squared(e + dir.cross(e) * (jitter / l)),
+                    dir: geom_core::UnitVec3::along(e + dir.cross(e) * (jitter / l)),
                 },
                 span: (l, l + s),
             },
