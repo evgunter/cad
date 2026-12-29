@@ -1,47 +1,50 @@
 ---
 id: a-corner-that-two-parts-of-a-cuts-tool-share-is-named-for-one-of-them
 kind: issue
-title: A corner that two parts of a cut's tool share is named for one of them where the cut unites them itself, and for both where they cut in turn
+title: A corner that two parts of a cut's tool share is named for one of them, by the order of the parts
 status: open
 opened: 2026-12-29
-priority: P2
+priority: P1
 cost: M
 ---
 
+## What a user meets
 
-Found on `atrest/seats-that-share-a-rim`, and run at `f64`, ε 1e-9.
+A block, `x` in 0..3, `y` in 0..2, `z` in 1..4, is cut by two blocks put together as an
+`Assemble`: one of 1..4, 0..3, 0..3, and one of 1..3, 0..4, 2..3. The two overlap, and
+both have a corner at (1, 0, 3). The cut's vertex there is named for the one block's
+corner in one order of the parts, and for the other's in the other. The edges that end
+there state it among their ends, so their names follow the order too. A selection by such
+a name goes to nothing when the parts are listed the other way round.
 
-**The scene.** Two blocks 0.5 high stand side by side and touch at x = 2, each
-with the two corners there cut off by a flat bevel of 0.25: outlines (0, 0),
-(1.75, 0), (2, 0.25), (2, 2.75), (1.75, 3), (0, 3), and (2.25, 0), (4, 0), (4, 3),
-(2.25, 3), (2, 2.75), (2, 0.25). They are cut from a block that holds them, but
-for a slab at the top. Four corners of the pocket, at x = 2, are a corner of
-each.
+In 3,000 random cuts by two or three prisms, 59 have such a vertex, 72 in all, and no
+name of these cuts follows the order for another reason.
 
-| the cut | those four corners |
-|---|---|
-| the two listed, in either order | `Merged` of the two |
-| the two as one `Assemble`, in either order | the corner of one of the two |
+P1: a wrong name. `crates/editor-core/src/names/README.md`, "Vertices": where several
+members have a vertex at a point, it is the `Merged` of them.
 
-Main builds the same cut with the same volume (126.0625). Its names were not
-read: this branch changes nothing under `crates/editor-core/src`, and main fuses
-this tool as well. With a plate under the two, and with rounds in place of
-the bevels (which main refuses), the names are the same.
+## Why
 
-With rounds and the plate, two edges follow from it: an arc of the first part
-that ends at such a corner on the pocket's ceiling carries a `Fragment` of its
-two ends, though it is whole, since the corner has the other part's name. In turn
-it has none. Every other name of the 136 is the same but for the `Assemble`'s own
-layer, face and edge and corner.
+The union of the tool's parts makes one vertex of the two and keeps the key of either. The
+cut names it by that key. An edge that the union joined had the same fault, and is read by
+where it lies now (`crates/editor-core/src/names/tool_edges.rs`).
 
-It is the corner's side of
-`work/borders/an-edge-a-cut-joins-from-two-of-its-tools-parts-is-named-for-one-of-them.md`,
-which has the cause for edges: the fold's step joins the two and the naming is
-told of the kept key alone.
+What tells which vertices of the tool one of the united tool stands for is also what
+`work/borders/a-cut-that-keeps-a-point-its-tools-parts-make-is-not-named.md` needs, so the
+two are one piece of work.
 
-## Done
+## Two parts that touch and do not overlap (2026-12-29)
 
-When the corner is `Merged` of the two in every order, and the *Not yet* in
-`three_parts_at_rest_cut_as_one_as_they_do_in_turn`
-(`crates/editor-core/tests/parts_whose_rims_meet_rest_quietly.rs`) comes out,
-with its vertices compared as its edges are.
+Two rounded plates side by side on a square one, all one `Assemble`, cut from a block
+that holds the seat: `three_parts_at_rest_cut_as_one_as_they_do_in_turn`
+(`crates/editor-core/tests/parts_whose_rims_meet_rest_quietly.rs`). Where the two touch,
+four corners of the pocket are named for one of the two, and `Merged` of both where the
+three cut in turn. An arc that ends at such a corner on the pocket's ceiling states its two
+ends in a `Fragment`, though it is whole, and in turn it does not. Two parts with flat
+bevels in place of the rounds give the same corners.
+
+## Done when
+
+The vertex is `Merged` of the two corners in every order, and a test holds a cut by two
+and by three such parts to it. The *Not yet* in the
+row named above comes out then, with its vertices compared as its edges are.

@@ -1178,6 +1178,7 @@ fn refusal_offers(refusal: &Refusal) -> Offers {
         | Refusal::WrongNodeKind { each: None, .. }
         | Refusal::NotABodyRead { .. }
         | Refusal::PickedMember { .. }
+        | Refusal::NothingOpened { .. }
         | Refusal::SeveralBodies { .. }
         | Refusal::StepClear(_)
         | Refusal::Frame(_)
