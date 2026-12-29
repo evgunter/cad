@@ -20,3 +20,6 @@ debug = "line-tables-only"
 
 [profile.test]
 debug = "line-tables-only"
+
+[env]
+PLAIN = "1"

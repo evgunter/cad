@@ -2326,3 +2326,6 @@ mod revolved_notch_bodies;
 mod share_nothing_rows;
 #[cfg(test)]
 mod stand_rows;
+
+#[allow(missing_docs)]
+pub static PROBE_OFF: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
