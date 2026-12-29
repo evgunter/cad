@@ -9,6 +9,7 @@ use crate::common::approx::band;
 use crate::common::bulge;
 use crate::common::oracles::{frustum_wedge_cavity, frustum_wedge_cavity_area, volume_slack};
 use geom::Surface;
+use geom_core::decision::Decision as _;
 use geom_core::{Point2, Tol, Vec2};
 use profile::{Profile, ProfileLoop, SketchPlane, test_support::bulge_loop};
 use sweep::test_support::finished;
@@ -313,31 +314,37 @@ fn r2_a_conical_wedge_hollows_with_hyperbolic_meridian_edges() {
     );
 }
 
+/// A wedge of the whole cone, `turn` about its axis, its apex in the
+/// body at the top or at the bottom, its base `r0` wide and `h` from the
+/// apex.
+fn whole_cone_wedge((r0, h): (f64, f64), turn: f64, up: bool, tol: Tol) -> topo::AtRestBody<f64> {
+    let at = |x: f64, z: f64| (Point2::new(x, if up { z } else { h - z }), 0.0);
+    let mut meridian = vec![at(0.0, 0.0), at(r0, 0.0), at(0.0, h)];
+    if !up {
+        meridian.reverse();
+    }
+    topo::test_support::finished(
+        "body",
+        revolved(bulge_loop(meridian), Revolution::Partial(turn)),
+        tol,
+    )
+}
+
 /// **A wedge of the whole cone hollows, its apex in the body.** The
 /// apex corner stands between the cone and both caps, and moves to where
 /// the moved caps' crossing line, `T/sin(turn/2)` from the axis, meets
 /// the moved cone on the nappe that the wall stands on. The moved apex is
 /// nearer the base than the old one, so that corner's own height does not
-/// say which nappe. A reflex wedge's caps cross behind the axis, and each
-/// hyperbolic arc runs over its vertex to reach the corner. Run each way
-/// up, so that neither nappe is the one a default would answer.
+/// say which nappe. Run each way up, so that neither nappe is the one a
+/// default would answer.
 #[test]
 fn a_whole_cones_wedge_hollows_at_its_apex_corner() {
     let tol = Tol::witness();
     let (r0, h) = (4.0 / 64.0, 8.0 / 64.0);
-    for turn in [PI / 2.0, 2.0 * PI / 3.0, 1.5 * PI] {
+    for turn in [PI / 2.0, 2.0 * PI / 3.0] {
         for up in [true, false] {
             let what = format!("turn {turn}, apex {}", if up { "up" } else { "down" });
-            let at = |x: f64, z: f64| (Point2::new(x, if up { z } else { h - z }), 0.0);
-            let mut meridian = vec![at(0.0, 0.0), at(r0, 0.0), at(0.0, h)];
-            if !up {
-                meridian.reverse();
-            }
-            let body = topo::test_support::finished(
-                "body",
-                revolved(bulge_loop(meridian), Revolution::Partial(turn)),
-                tol,
-            );
+            let body = whole_cone_wedge((r0, h), turn, up, tol);
             let topo::Shelled { body: hollow, .. } =
                 topo::shell(&body, T, tol, geom_core::WorkAllowance::ONE).unwrap_or_else(|e| {
                     panic!("{what}: {}", e.render(geom_brep::recourse::Reading::Build))
@@ -352,6 +359,32 @@ fn a_whole_cones_wedge_hollows_at_its_apex_corner() {
                 measured.volume
             );
         }
+    }
+}
+
+/// **A reflex wedge of the whole cone refuses at the crossing gate.** Its
+/// moved caps cross behind the axis, and each hyperbolic arc runs over its
+/// vertex and comes down on the apex corner slantwise. So it stays within
+/// the band of the caps' crossing line for longer than the gate allows a
+/// shared corner, and the gate reads the pair in band
+/// (`work/shell/an-arc-that-comes-slantwise-to-a-shared-corner-reads-as-undecided.md`).
+#[test]
+fn a_reflex_wedge_of_the_whole_cone_is_undecided_at_its_apex_corner() {
+    let tol = Tol::witness();
+    for up in [true, false] {
+        let body = whole_cone_wedge((4.0 / 64.0, 8.0 / 64.0), 1.5 * PI, up, tol);
+        let got = topo::shell(&body, T, tol, geom_core::WorkAllowance::ONE);
+        let Err(topo::ShellError::Escalated { source }) = &got else {
+            panic!(
+                "apex up {up}: the gate reads the caps in band, got {:?}",
+                got.err()
+            );
+        };
+        assert_eq!(
+            source.predicate,
+            topo::ShellRead::MovedWallsOverlap.erased(),
+            "apex up {up}"
+        );
     }
 }
 
