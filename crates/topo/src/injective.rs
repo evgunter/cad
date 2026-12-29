@@ -33981,6 +33981,9 @@ pub(crate) fn monotone_joined(
         let least = (m11 + m22) * half - (((m11 - m22) * half).powi(2) + p12.powi(2)).sqrt();
         enclosure_sign_as(least, InjectiveRead::Monotone) == Some(Sign::Positive)
     };
+    if crate::one_sheet::mutant("onepiece") {
+        return positive(us[0], vs[0]);
+    }
     us.iter().all(|&u| vs.iter().all(|&v| positive(u, v)))
 }
 

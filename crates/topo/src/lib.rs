@@ -327,6 +327,11 @@ pub(crate) mod offset_restate;
 pub mod offset_together;
 pub(crate) mod one_record;
 mod one_sheet;
+/// REVIEW 12212 probe door.
+#[doc(hidden)]
+pub fn review_one_sheet<T: geom_core::SpanLocate>(s: &geom::Surface<T>) -> bool {
+    one_sheet::keeps_to_one_sheet(s)
+}
 pub use one_record::{
     ClassReading, ClassUnheld, ClassUnread, DihedralAcross, SmoothAcross, first_that_holds,
 };

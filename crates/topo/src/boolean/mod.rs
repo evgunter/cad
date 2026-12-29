@@ -11380,7 +11380,10 @@ fn junction_of<T: crate::props::AtRestPolicy>(
         return Ok(RimGlue::Unshown);
     }
     if sa.spline_chart().is_some() || sb.spline_chart().is_some() {
-        return Ok(RimGlue::Unshown);
+        eprintln!("REVIEW: junction_of line reached {fa:?} {fb:?}");
+        if std::env::var_os("REVIEW_NO_GATE").is_none() {
+            return Ok(RimGlue::Unshown);
+        }
     }
     let touch = match crate::rim_wedge::touch(a, fa, b, fb, rim, band) {
         Ok((Departure::Opposite, touch)) => touch,

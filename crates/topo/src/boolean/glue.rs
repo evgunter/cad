@@ -375,7 +375,9 @@ pub(in crate::boolean) fn decided_glue<'d, T: Decide + Bounds + crate::props::At
             }
             _ => false,
         };
-        keep_to_one_sheet((a, b), &decls.pairs)?;
+        if !crate::one_sheet::mutant("nogiven") {
+            keep_to_one_sheet((a, b), &decls.pairs)?;
+        }
         if !decls.pairs.iter().any(&guarded) {
             return Ok(Cow::Borrowed(decls));
         }
@@ -502,7 +504,9 @@ pub(in crate::boolean) fn decided_glue<'d, T: Decide + Bounds + crate::props::At
         found[slot] = verdict.map(|read| GluedPair::one_carrier(fa, fb, read, kept));
     }
     let found: Vec<GluedPair<T>> = found.into_iter().flatten().collect();
-    keep_to_one_sheet((a, b), &found)?;
+    if !crate::one_sheet::mutant("nofound") {
+        keep_to_one_sheet((a, b), &found)?;
+    }
     if found.is_empty() {
         return Ok(Cow::Borrowed(decls));
     }
@@ -539,7 +543,15 @@ fn keep_to_one_sheet<T: crate::props::AtRestPolicy>(
             continue;
         }
         let surface = a.proven_face(pair.a).expect_described();
-        if surface.spline_chart().is_none() || crate::one_sheet::keeps_to_one_sheet(surface) {
+        if surface.spline_chart().is_none() {
+            continue;
+        }
+        let at = std::time::Instant::now();
+        let shown = crate::one_sheet::keeps_to_one_sheet(surface);
+        if std::env::var_os("REVIEW_LOG").is_some() {
+            eprintln!("GATE {:?} {:?} {:?} shown={shown} {:?}", pair.a, pair.b, pair.class(), at.elapsed());
+        }
+        if shown || std::env::var_os("REVIEW_NO_GATE").is_some() {
             continue;
         }
         return Err(BooleanError::CurvedPairUnsupported {

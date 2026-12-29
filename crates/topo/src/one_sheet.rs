@@ -85,6 +85,7 @@ fn shown<T: geom_core::SpanLocate>(surface: &Surface<T>) -> bool {
     let Some(closed) = lifted.spline_chart().map(closes) else {
         return false;
     };
+    let closed = if mutant("noseam") { [false; 2] } else { closed };
     let mut hulls: BTreeMap<[u64; 4], Hull> = BTreeMap::new();
     let mut hull = |cell: Cell| -> Hull {
         let key = [cell[0].0, cell[0].1, cell[1].0, cell[1].1].map(f64::to_bits);
@@ -108,12 +109,14 @@ fn shown<T: geom_core::SpanLocate>(surface: &Surface<T>) -> bool {
     while let Some(([a, b], halved)) = open.pop() {
         read += 1;
         if read > PAIRS {
+            say("PAIRS", read);
             return false;
         }
         let (Some(ha), Some(hb)) = (hull(a), hull(b)) else {
+            say("HULL", read);
             return false;
         };
-        if ha.iter().zip(&hb).any(|(x, y)| x.1 < y.0 || y.1 < x.0) {
+        if !mutant("nohull") && ha.iter().zip(&hb).any(|(x, y)| x.1 < y.0 || y.1 < x.0) {
             continue;
         }
         // Along each axis, the one range that holds both cells, and, where the
@@ -123,7 +126,7 @@ fn shown<T: geom_core::SpanLocate>(surface: &Surface<T>) -> bool {
             let (x, y): ((f64, f64), (f64, f64)) = (a[axis], b[axis]);
             let mut ways = vec![vec![(x.0.min(y.0), x.1.max(y.1))]];
             let (low, high) = if x.0 <= y.0 { (x, y) } else { (y, x) };
-            if closed[axis] && low.1 <= high.0 {
+            if (closed[axis] || mutant("alwaysseam")) && low.1 <= high.0 {
                 ways.push(vec![(high.0, domain[axis].1), (domain[axis].0, low.1)]);
             }
             ways
@@ -134,6 +137,7 @@ fn shown<T: geom_core::SpanLocate>(surface: &Surface<T>) -> bool {
             continue;
         }
         if halved == HALVINGS {
+            say("HALVINGS", read);
             return false;
         }
         let halves = |cell: Cell| {
@@ -152,7 +156,19 @@ fn shown<T: geom_core::SpanLocate>(surface: &Surface<T>) -> bool {
             open.extend([[a0, b0], [a0, b1], [a1, b0], [a1, b1]].map(|pair| (pair, halved + 1)));
         }
     }
+    say("shown", read);
     true
+}
+/// REVIEW: which planted fault is on.
+pub(crate) fn mutant(name: &str) -> bool {
+    use std::sync::OnceLock;
+    static M: OnceLock<String> = OnceLock::new();
+    M.get_or_init(|| std::env::var("MUT").unwrap_or_default()) == name
+}
+fn say(why: &str, read: usize) {
+    if std::env::var_os("REVIEW_LOG").is_some() {
+        eprintln!("  one_sheet: {why} after {read} pairs");
+    }
 }
 
 /// **The axis to cut a cell along**: the one along which it is longer in
@@ -191,6 +207,9 @@ fn axis_to_cut(surface: &Surface<Interval>, cell: Cell) -> usize {
         };
         from_middle(end(cell[axis].0)) || from_middle(end(cell[axis].1))
     };
+    if mutant("longer") {
+        return longer(0, 1);
+    }
     match (turns(0), turns(1)) {
         (true, false) => 0,
         (false, true) => 1,
@@ -208,7 +227,7 @@ fn closes(net: &geom::NurbsSurface<Interval>) -> [bool; 2] {
     let (points, weights) = (net.control(), net.certified_weights());
     let one = |x: Interval, y: Interval| {
         let point = |x: Interval| (certified_lo(x) == certified_hi(x)).then(|| certified_lo(x));
-        point(x).is_some_and(|value| point(y) == Some(value))
+        point(x).is_some_and(|value| point(y).is_some_and(|z| z == value || mutant("closetol") && (z - value).abs() < 1e-9))
     };
     let same = |i: usize, j: usize| {
         let (Some(p), Some(q)) = (points.get(i), points.get(j)) else {
