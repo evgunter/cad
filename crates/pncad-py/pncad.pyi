@@ -2344,22 +2344,33 @@ class SweepMotion:
         outside a corner's bend, and the chain sweep's other refusals
         arrive as `kind` `path_sweep`, `place` naming the leg or
         corner."""
+    @overload
     @staticmethod
-    def screw(stance: ScrewStance, climb: _LengthArg, turns: _ScalarArg) -> SweepMotion:
+    def screw(
+        stance: ScrewStance, climb: _LengthArg, turns: _ScalarArg, *, length: None = None
+    ) -> SweepMotion:
         """Along a screw: turned about an axis as it rises along it, by
-        `climb` for each turn, over `turns` turns.
+        `climb` for each turn, over `turns` turns or until the body is
+        `length` long along the axis.
 
         `stance` is the axis and how the section stands to it: a profile
         beside the axis (`ScrewStance.beside`, a spring) or across it
         (`ScrewStance.across`, a twisted bar), or a path around it
         (`ScrewStance.around`, a threaded rod). `climb` is a signed
         length: positive turns right-handed, negative left-handed.
-        `turns` is a positive number, whole or not. Both are slots by
-        those names. The flat ends are square to the axis.
+        `turns` is a positive number, whole or not, and `length` a
+        positive length; exactly one is given, and the document keeps
+        that one, so a change of the climb changes the other. Each is a
+        slot by its name. The flat ends are square to the axis.
 
         A section that reaches the axis, a turn that meets the next, an
         outline that does not close onto itself and the screw's other
         refusals arrive as `kind` `screw_sweep`."""
+    @overload
+    @staticmethod
+    def screw(
+        stance: ScrewStance, climb: _LengthArg, turns: None = None, *, length: _LengthArg
+    ) -> SweepMotion: ...
     def __repr__(self) -> str: ...
 
 class StationMove:
@@ -2665,9 +2676,7 @@ class Node:
         along the profile's x and along its y, the node's `slide_x` and
         `slide_y` slots; left out, the extrude is straight. The depth
         stays the distance between the two end planes. A lean by an
-        angle is a formula, `depth * tan(lean)`. A leaning extrude
-        takes a profile of straight segments only: one holding an arc is
-        refused at `evaluate`.
+        angle is a formula, `depth * tan(lean)`.
 
         `DocEdit.set_param(node, "distance", expr)` moves the depth,
         and makes it a named, editable number: a literal is a new
@@ -2754,10 +2763,10 @@ class Node:
         each support, not a radius. An empty selection refuses at the
         insert (`EditError` `selection_shape`, `name_count`); an
         unresolvable name refuses typed at `evaluate`, and so does an
-        edge that is neither between two planes nor where a cylinder
-        meets a plane square to its axis: a whole rim, an arc of one
-        between flat faces through its axis, or the arcs of a rounded
-        outline. `distance` mints a literal in the node's
+        edge that is neither between two planes nor where two surfaces
+        about one axis meet (planes square to it, cylinders, cones,
+        spheres and tori): a whole rim, an arc of one between flat
+        faces through its axis, or the arcs of a rounded outline. `distance` mints a literal in the node's
         `chamfer_distance` slot, moved by `DocEdit.set_param`; the
         selection is repaired by `DocEdit.rebind`.
         """
@@ -9076,7 +9085,7 @@ class Coincidence:
     `coaxial_cylinder_torus`, `coaxial_tori`, `crossing_cylinders`, `split_on`,
     `battery_turn`, `battery_joint`, `battery_support_axis`,
     `profile_junction`, `vertex_fusion`, `minted_edges_meet`, `carrier_join`,
-    `census_at_rest`, `smooth_join`, `arc_on_face` or `line_on_curved_face`. A `profile_junction` row is `tangent` or `cusp`
+    `census_at_rest`, `smooth_join`, `arc_on_face` or `line_on_face`. A `profile_junction` row is `tangent` or `cusp`
     between two carriers and `same_oriented` where its two pieces
     continue one carrier; a `tangent_witness` row is `surface_tangent`,
     claiming nothing of the materials, and a `rim_junction` row is

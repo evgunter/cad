@@ -477,6 +477,22 @@ fn pair_miss_and_knife_refusal_are_matchable(
     (why, radius)
 }
 
+/// `Ungrown`'s reason: a blend that does not exist, or one the kernel's
+/// reading did not settle.
+fn ungrown_why_is_matchable(why: &UngrownWhy) -> &'static str {
+    match why {
+        UngrownWhy::Stops { stop, .. } => match stop {
+            GrowthEnd::BallDoesNotFit => "ball_does_not_fit",
+            GrowthEnd::ContactsMeet => "contacts_meet",
+            GrowthEnd::Headroom { .. } => "headroom",
+            GrowthEnd::FootRunsOut { .. } => "foot_runs_out",
+        },
+        UngrownWhy::ContactsMeet { .. } => "contacts_meet",
+        UngrownWhy::Folds { .. } => "folds",
+        UngrownWhy::Undecided { .. } => "undecided",
+    }
+}
+
 /// `BlendError::Escalated`'s decision: which question could not be
 /// taken, and so which lever the refusal hands its reader.
 fn blend_decision_is_matchable(decision: BlendDecision) -> &'static str {
@@ -493,6 +509,11 @@ fn blend_decision_is_matchable(decision: BlendDecision) -> &'static str {
         BlendDecision::KnifeEnd => "knife_end",
         BlendDecision::KnifeRoom => "knife_room",
         BlendDecision::BallRoom => "ball_room",
+        BlendDecision::ChamferRoom => "chamfer_room",
+        BlendDecision::ChamferForm => "chamfer_form",
+        BlendDecision::ContactsApart => "contacts_apart",
+        BlendDecision::SetbackRoom => "setback_room",
+        BlendDecision::SetbackFold => "setback_fold",
         BlendDecision::RingClearance => "ring_clearance",
         BlendDecision::ContactCapsOnePlane => "contact_caps_one_plane",
         BlendDecision::SupportCoaxiality => "support_coaxiality",
@@ -815,6 +836,18 @@ fn carried_refusal_payloads_are_matchable_through_the_prelude() {
         )
         .0,
         "kinds"
+    );
+
+    assert_eq!(
+        ungrown_why_is_matchable(&UngrownWhy::Folds {
+            margin: ClassifiedMargin {
+                predicate: BlendDecision::SpineRegularity.erased(),
+                reading: MarginDiag::value(-1e-3),
+                band,
+                sign: Sign::Negative,
+            },
+        }),
+        "folds"
     );
 
     // Declarable vs categorically undeclarable, off the same refusal.
@@ -8779,16 +8812,13 @@ fn d_shape(s: f64, tol: Tol) -> Result<ClosedLoop<f64>, PathError<f64>> {
         .and_then(|c| c.line_to(Start, tol))
 }
 
-/// How far out the path door's arc read-back can tell a landing miss
-/// from its own rounding at the run's ε: `K·ε/(16·2⁻⁵²)` m, the scale at
-/// which the read-back's headroom (`profile::seg::resolution_headroom`,
-/// `LANDING_ULPS = 16`) reaches zero. Past it, an f64 landing cannot be
-/// read within the band's zero except by landing bit for bit (at 40 km
-/// one coordinate ulp is already `7.3·10⁻¹²`), and a definite miss is
-/// refused `ArcMissBelowSceneResolution`, the tripwire's honest verdict:
-/// about 2.8 km at ε 1e-12, 2.8·10⁶ m at the default 1e-9.
+/// How far out the path door's arc read-back calls a landing miss its own
+/// defect: the run's rounding reach. Past it, an f64 landing need not be
+/// read within the band's zero (at 40 km one coordinate ulp is already
+/// `7.3·10⁻¹²`), and a definite miss is refused
+/// `ArcMissBelowSceneResolution`.
 fn landing_reach(tol: Tol) -> f64 {
-    tol.k() * tol.eps() / (16.0 * f64::EPSILON)
+    tol.rounding_reach().get()
 }
 
 /// How far the unscaled [`d_shape`]'s start stands from the origin.

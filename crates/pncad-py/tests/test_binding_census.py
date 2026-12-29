@@ -688,6 +688,9 @@ BOUND_AS = {
     # The pose module's authoring door: a pose defined at the seat that
     # reads it, as Python's `PoseDef` constructors write it (D10).
     "pose": "PoseDef",
+    # How far a screw goes, by its turns or by its length: the motion's
+    # constructor takes one of the two by keyword.
+    "ScrewExtent": "SweepMotion.screw",
     # An interference finding's copies and site, flattened: a copy is
     # its placement's variable beside its member index, and the overlap
     # is the bounding faces or, where the kernel could not bound it, the
@@ -3450,6 +3453,10 @@ NOT_BOUND = {
     # as its tag word plus prose, and the guard's prose is its own
     # sentence, so a Python caller reads the site in the message.
     "PairRefusalSite": INTERIOR,
+    # `PairRefusalSite::ScrewStand`'s payload, how a screw's wall stands to
+    # the face: carried and interior as the site is, and each has its own
+    # clause in the message.
+    "ScrewMeets": INTERIOR,
     # `BooleanError::EdgeCarrierUnsupported`'s SITE: which lane met the
     # spiric or spline edge (the sweep's planar or curved crossing arm,
     # the join's germ frame or ring run). Carried in Rust so a consumer
@@ -3547,6 +3554,12 @@ NOT_BOUND = {
     "Sign": INTERIOR,
     "PairMiss": INTERIOR,
     "KnifeRefusal": INTERIOR,
+    # `BlendError::Ungrown`'s payload, which the blend's tag already names at
+    # the Python seam: `ungrown` for a blend that does not exist, and
+    # `growth_undecided` for one the kernel could not tell of.
+    "Ungrown": INTERIOR,
+    "UngrownWhy": INTERIOR,
+    "GrowthEnd": INTERIOR,
     # Where a blend link's faces meet, an edge or a line contact: the
     # payload of `BlendSite::Link` and of the knife, ball, arm and repeat
     # refusals, each riding inside a `BlendError` whose tag names it, and
@@ -4166,7 +4179,7 @@ MEMBERS_BOUND_AS = {
     "FreeVar::Continuous": ("FreeVar.length", "FreeVar.angle", "FreeVar.scalar"),
     "FreeValue::Continuous": ("FreeValue.length", "FreeValue.angle", "FreeValue.scalar"),
     # --- a kind no edge presents ------------------------------------
-    # An edge on a periodic cubic (a closed fitted section loop) is read
+    # An edge on a periodic spline (a closed fitted section loop) is read
     # as its clamped view over the edge's span, a spline, so a selection
     # by kind sees `Nurbs` and the periodic kind never reaches Python.
     "CurveKind::Periodic": "CurveKind.Nurbs",
@@ -4306,6 +4319,7 @@ MEMBERS_BOUND_AS = {
     "ValidationError::LoopCrossesItself": "ValidationFinding.variant",
     "ValidationError::LoopSelfMeetingUndecided": "ValidationFinding.variant",
     "ValidationError::TiedVertexUnread": "ValidationFinding.variant",
+    "ValidationError::EdgeIntoCornerUnparted": "ValidationFinding.variant",
     "ValidationError::ShellWinding": "ValidationFinding.variant",
     "ValidationError::SolidOuterShells": "ValidationFinding.variant",
     "ValidationError::ShellRoleUndecided": "ValidationFinding.variant",

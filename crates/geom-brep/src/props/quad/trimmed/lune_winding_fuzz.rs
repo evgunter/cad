@@ -40,7 +40,7 @@ pub(super) fn winds(points: &[(f64, f64)], (x, y): (f64, f64)) -> i32 {
 }
 
 /// The B-spline's point at `t`, by de Boor's recursion.
-fn point_at(knots: &[f64], p: usize, control: &[(f64, f64)], t: f64) -> (f64, f64) {
+pub(super) fn point_at(knots: &[f64], p: usize, control: &[(f64, f64)], t: f64) -> (f64, f64) {
     let last = control.len() - 1;
     let span = (p..=last).rev().find(|&i| knots[i] <= t).unwrap_or(p);
     let mut d: Vec<(f64, f64)> = control[span - p..=span].to_vec();

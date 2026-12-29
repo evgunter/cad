@@ -134,11 +134,22 @@ pub(crate) fn runs_along_its_normal<P: crate::program::ProfilePayload>(
     let Node::Extrude { slide, .. } = node else {
         return false;
     };
+    let defs = crate::param_source::definitions_of(doc);
     let env = doc.nominal_env();
-    slide.iter().all(|&var| {
-        doc.lowers_to_constant(var)
-            && eval_var(var, crate::Dimension::Length, env).is_ok_and(|by| by == 0.0)
-    })
+    let at = slide.map(|var| eval_var(var, crate::Dimension::Length, env).ok());
+    states_no_slide(slide, &defs, at)
+}
+
+/// Whether an extrude's `slide` is the constant zero along both axes
+/// ([`runs_along_its_normal`]), off the document's definitions and the
+/// slide's values at its nominal.
+pub(crate) fn states_no_slide(
+    slide: &[crate::VarId; 2],
+    defs: crate::param_source::Definitions<'_, '_>,
+    nominal: [Option<f64>; 2],
+) -> bool {
+    let constant = |&var: &crate::VarId| crate::param_source::lowers_to_constant(defs, var);
+    slide.iter().all(constant) && nominal == [Some(0.0); 2]
 }
 
 /// The angle in a named slot, with the form it was written in

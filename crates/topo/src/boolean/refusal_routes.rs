@@ -65,8 +65,7 @@ const LOCUS_LENGTH_LEVER: &str =
 pub(crate) const CYLINDER_AXES_PARALLEL: &str = "whether two cylinders' axes are parallel";
 
 /// [`BooleanDecision::ScrewStand`]'s subject.
-const SCREW_STAND: &str = "whether a face keeps clear of a screw's wall or cuts it square to its \
-                           axis, and at which height";
+const SCREW_STAND: &str = "how a face stands to a screw's wall";
 
 /// The corner edge-length lever as a literal, for `concat!`
 /// ([`CORNER_EDGES`]).
@@ -154,9 +153,9 @@ pub enum BooleanDecision {
     /// of one face, asked of a kept face's pinch. A coincidence both
     /// verdicts of which pass, and which no face-pair declaration names.
     VertexOnVertex,
-    /// Whether a split point lies on the circle it was placed on: a
+    /// Whether a split point lies on the curve it was placed on: a
     /// residual on a point the kernel placed.
-    SplitPointOnCircle,
+    SplitPointOnCurve,
     /// Which way a loop of a face turns (`crate::loop_winding::turn`), and
     /// why that is not read. An edge it names is one of the body that the
     /// operation was working on, which no caller holds: the keys tell a
@@ -170,8 +169,9 @@ pub enum BooleanDecision {
     WallRoots(WallRung),
     /// Whether the axes of a cylinder face of each solid are parallel,
     /// so the walls meet in rulings: the sine between the axes levered
-    /// across the operation's region (`geom_brep::CcDecision::Parallel`, the pair's
-    /// pose on its section value).
+    /// across the region the pair's own faces can share, read by its window
+    /// along each axis (`geom_brep::CcDecision::Parallel`, the pair's pose
+    /// on its section value).
     CylinderAxes,
     /// How a face stands to a screw's wall of the other solid: whether it
     /// keeps clear of it, whether it is a plane square to the axis, and
@@ -1942,11 +1942,11 @@ impl AskedReading {
         Some(Self::new(BooleanDecision::JunctionEndOnRim, diag))
     }
 
-    /// A split point read in band of the circle it was placed on. `None`
+    /// A split point read in band of the curve it was placed on. `None`
     /// for a walk only a spline takes.
     pub(super) fn of_split_point(refusal: geom::CarrierRefusal) -> Option<Self> {
         let diag = refusal.escalation().ok()?;
-        Some(Self::new(BooleanDecision::SplitPointOnCircle, diag))
+        Some(Self::new(BooleanDecision::SplitPointOnCurve, diag))
     }
 
     /// The wedges along a line, a lower door's margin in band.
@@ -2340,6 +2340,16 @@ impl AskedReading {
         }
     }
 
+    /// A hole of a sphere face, its side of the cut read in band
+    /// ([`crate::chord_join::ChordJoiner::home_after_cut`]). `None` for every
+    /// refusal with no reading.
+    pub(super) const fn of_cut_in_hole(why: &crate::chord_join::JoinError) -> Option<Self> {
+        match why {
+            crate::chord_join::JoinError::Escalated { diag, .. } => Some(Self::cut_in(*diag)),
+            _ => None,
+        }
+    }
+
     /// A corner whose bound ties with the plane of the other solid's face,
     /// of a pair the glue door did not glue: whatever made the tie
     /// ([`crate::bound_side::TiedBy`]) is refused as the reading that left
@@ -2523,13 +2533,14 @@ const fn roots(
         (true, SurfaceKind::Torus) => BooleanDecision::TorusRoots,
         (true, SurfaceKind::Cone) => BooleanDecision::ConeRoots,
         (false, SurfaceKind::Sphere) => BooleanDecision::ArcSphereRoots,
-        (false, SurfaceKind::Cylinder) => BooleanDecision::ArcCylinderRoots,
+        (false, SurfaceKind::Cylinder | SurfaceKind::EllipticCylinder) => {
+            BooleanDecision::ArcCylinderRoots
+        }
         (false, SurfaceKind::Spheroid) => BooleanDecision::ArcSpheroidRoots,
         (false, SurfaceKind::Torus) => BooleanDecision::ArcTorusRoots,
         (false, SurfaceKind::Cone) => BooleanDecision::ArcConeRoots,
         // No closed form's roots: the question without a kind's name.
-        (false, SurfaceKind::EllipticCylinder)
-        | (
+        (
             _,
             SurfaceKind::Plane | SurfaceKind::Spindle | SurfaceKind::Nurbs | SurfaceKind::Approx,
         ) => BooleanDecision::CurveMeeting,
@@ -2606,7 +2617,7 @@ impl BooleanDecision {
             Self::Crossing(decision) => decision.subject(),
             Self::EdgeEnd(end) => end.question().subject(),
             Self::VertexOnVertex => "whether two vertices coincide",
-            Self::SplitPointOnCircle => "whether a split point lies on the circle it was placed on",
+            Self::SplitPointOnCurve => "whether a split point lies on the curve it was placed on",
             Self::LoopTurn(why) => why.subject(),
             Self::LeverArm(gate) => gate.subject(),
             Self::WallRoots(WallRung::AxisParallel) => {
@@ -2741,7 +2752,7 @@ impl BooleanDecision {
             // Each passes only at zero, and its definite sibling (a
             // point definitely off) is a broken classification
             // invariant.
-            Self::PierceOnFace | Self::SplitPointOnCircle => Ending::Unsized(Unsized::Defect),
+            Self::PierceOnFace | Self::SplitPointOnCurve => Ending::Unsized(Unsized::Defect),
             // The walk's decision ends as it gives itself, the one table
             // every containment refusal reads (`contain::placement_ending`).
             Self::Containment {
@@ -2792,8 +2803,8 @@ impl BooleanDecision {
             // on to other escalations and then to the skew and
             // meeting-axes frontiers, so the lever names the parallel
             // side alone and no smaller tolerance decides it passing.
-            // The margin is the axes' drift across the operation's region, which a
-            // turn moves.
+            // The margin is the axes' drift across the region the pair's own
+            // faces can share, which a turn moves.
             Self::CylinderAxes => {
                 Ending::Lever("turn one part so the two cylinders' axes are clearly parallel")
             }
@@ -2802,8 +2813,9 @@ impl BooleanDecision {
             // gate. The margins are lengths, but of three questions with
             // different passes.
             Self::ScrewStand => Ending::Lever(
-                "move the parts so the face is clearly square to the screw's axis, and at an end \
-                 of its wall or clearly off it, or keeps clear of the wall",
+                "make the face square to the screw's axis, at or clearly off an end of its wall, or \
+                 round that axis and clearly wider or thinner than the crest and root, or clear of \
+                 the wall",
             ),
             // Two roots pass at every arm; a miss passes where both ends
             // are off the wall and refuses where one is on it (a miss
@@ -3214,8 +3226,8 @@ pub(in crate::boolean) mod tests {
                         .collect()
                 }
                 BooleanDecisionKind::VertexOnVertex => vec![BooleanDecision::VertexOnVertex],
-                BooleanDecisionKind::SplitPointOnCircle => {
-                    vec![BooleanDecision::SplitPointOnCircle]
+                BooleanDecisionKind::SplitPointOnCurve => {
+                    vec![BooleanDecision::SplitPointOnCurve]
                 }
                 BooleanDecisionKind::LoopTurn => {
                     let edges = [
@@ -3573,8 +3585,9 @@ pub(in crate::boolean) mod tests {
             BooleanDecision::ScrewStand => (
                 SCREW_STAND,
                 Ending::Lever(
-                    "Recourse: move the parts so the face is clearly square to the screw's axis, \
-                     and at an end of its wall or clearly off it, or keeps clear of the wall",
+                    "Recourse: make the face square to the screw's axis, at or clearly off an \
+                     end of its wall, or round that axis and clearly wider or thinner than the \
+                     crest and root, or clear of the wall",
                 ),
             ),
             BooleanDecision::WallRoots(WallRung::Discriminant) => (
@@ -3854,8 +3867,8 @@ pub(in crate::boolean) mod tests {
                 ),
                 readable,
             ),
-            BooleanDecision::SplitPointOnCircle => (
-                "whether a split point lies on the circle it was placed on",
+            BooleanDecision::SplitPointOnCurve => (
+                "whether a split point lies on the curve it was placed on",
                 Ending::Defect,
             ),
             BooleanDecision::Census(crate::CensusDecision::Containment {

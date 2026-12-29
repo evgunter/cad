@@ -67,9 +67,10 @@ pub enum ClosedSection<T: Real> {
 /// **What a [`ClosedDoor`] reads its pose rows across.**
 #[derive(Clone, Copy, Debug)]
 pub enum DoorReach<'r, T: Real> {
-    /// The operation's region: plane × plane levers its parallelism at the
-    /// region's ball from its centre, the coaxial doors theirs at the
-    /// region's far side from the farther of the two anchors.
+    /// The region the pair is read over: plane × plane levers its
+    /// parallelism at the region's ball from its centre, the coaxial doors
+    /// theirs at the region's far side from the farther of the two
+    /// anchors.
     Region(&'r Reach<T>),
     /// An edge being re-stated, its reach `lever` and its middle `at`:
     /// plane × plane levers at the reach from below and anchors its line

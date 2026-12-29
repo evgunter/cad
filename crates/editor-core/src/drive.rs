@@ -83,10 +83,9 @@
 //! leaves that to the leaves. A node that no axis of the box moves may leave
 //! any: its build takes nothing from the box, so it is the same build at every
 //! member. A part's is too, as it runs at its own document's values. *Not yet*
-//! of a question that ran out inside an attempt that answers, or under a
-//! candidate read clear: it is on no record
-//! (`work/boxfinish/a-records-open-questions-are-worked-out-in-many-places-that-differ.md`,
-//! 1 and 2).
+//! of a question that ran out in a reading that a search set aside and then
+//! refuses on (`geom_core::k_stats::Wanting`): it is on no record
+//! (`work/leafrecord/a-search-refuses-on-what-it-set-aside-and-keeps-its-escalations-alone.md`).
 //!
 //! A leaf that is fully definite on a DIFFERENT vector is not a
 //! failure of the analysis — it is the finding. Where a decision was
@@ -145,7 +144,7 @@ use crate::resolve::{
 };
 use crate::spoken::SpokenNode;
 use crate::var::VarId;
-use geom_core::k_stats::{CandidateRead, Role};
+use geom_core::k_stats::{LeftOpen, Role};
 // The two derived verdict forms live in one module (`resolve::vdiff`);
 // this driver is the strict form's certifying consumer, and names it at
 // `drive::` because that is where every consumer already reaches for it.
@@ -2541,13 +2540,13 @@ impl Undecided {
 #[derive(Clone, Copy, Debug)]
 enum OpenQuestion {
     /// A search's candidate that no reading decided, on no escalation
-    /// ([`CandidateRead::Unread`]).
+    /// ([`LeftOpen::unread`]).
     Unread(geom_core::k_stats::Site),
     /// A question of the reader door that ended without an answer on no
     /// margin ([`geom_core::k_stats::unanswered`]).
     Unanswered,
     /// A search's candidate left on an escalation
-    /// ([`CandidateRead::Undecided`]).
+    /// ([`LeftOpen::undecided`]).
     Undecided,
 }
 
@@ -2585,17 +2584,14 @@ fn open_question<T: topo::AtRestPolicy + geom_core::Decide>(
     node: RecipeNodeId,
 ) -> Option<OpenQuestion> {
     let path = crate::resolve::record_in(run, node)?;
-    let left = |read| {
-        let mut marks = path.marks.iter();
-        marks.find(|m| m.candidate().is_some_and(|(r, _)| r == read))
-    };
-    let unanswered = geom_core::k_stats::DoorRead::Unanswered.erased();
-    if let Some(mark) = left(CandidateRead::Unread) {
-        Some(OpenQuestion::Unread(mark.site))
-    } else if path.verdicts.iter().any(|v| v.predicate == unanswered) {
+    // Its escalations are read (1)'s ([`log_read`]).
+    let open = LeftOpen::over(path.verdicts, &[], path.marks);
+    if let Some(site) = open.unread {
+        Some(OpenQuestion::Unread(site))
+    } else if open.unanswered {
         Some(OpenQuestion::Unanswered)
     } else {
-        left(CandidateRead::Undecided).map(|_| OpenQuestion::Undecided)
+        open.undecided.map(|_| OpenQuestion::Undecided)
     }
 }
 

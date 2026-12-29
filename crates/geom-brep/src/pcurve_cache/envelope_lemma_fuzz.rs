@@ -1660,10 +1660,11 @@ fn zero_winding_near_the_pole(
 
 /// **The zero-winding parallel's envelope holds near the pole**, at
 /// `f64` and at `Interval`: the pinned coverage sweep's trial 2273, a
-/// circle of radius `3.3e-11` about the axis of a sphere of radius `0.64`
-/// where the parallel's radius is `1.05e-8`, written down on the sphere
-/// exactly, and the same circle on the unit sphere where the parallel's
-/// radius is `1e-6`. Near the pole `asin(h/R)` is conditioned by `R/ρ`,
+/// circle about the axis of a sphere of radius `0.64` where the parallel's
+/// radius is `1.05e-8`, and the same circle on the unit sphere where the
+/// parallel's radius is `1e-6`. The circle's own radius levers its turn,
+/// so it is a tenth of the band's zero, and it winds zero at every ε.
+/// Near the pole `asin(h/R)` is conditioned by `R/ρ`,
 /// so the image's parallel lies off `√(R² − h²)` by up to `ε·R²/ρ`; the
 /// sphere parallel's `Radius` reads the radius the image turns at
 /// (`polar_read_radius`).
@@ -1679,7 +1680,7 @@ fn a_zero_winding_parallel_near_the_pole_is_bounded() {
             circle(
                 Point3::new(0.0, 0.0, (r * r - rho * rho).sqrt()),
                 Vec3::unit_z(),
-                3.3246718371187426e-11,
+                0.1 * band().zero(),
                 Vec3::unit_x(),
             ),
             (0.0, TAU),

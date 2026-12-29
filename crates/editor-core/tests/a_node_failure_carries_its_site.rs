@@ -12,10 +12,10 @@
 use std::collections::BTreeSet;
 
 use crate::blocks::{block, block_on, failure, run};
-use crate::fixture::{desc, insert, len, slid};
+use crate::fixture::{insert, slid, spline_walled};
 use editor_core::{
     Bodies, Evaluation, NaryAt, Node, NodeErrorKind, NotNamed, ProfileDoc, RecipeNodeId, SiteEntry,
-    SiteName, SiteOn, SiteOperand, StableName, VarId, all_edges, all_faces, straight,
+    SiteName, SiteOn, SiteOperand, StableName, VarId, all_edges, all_faces,
 };
 use geom_core::Tol;
 
@@ -42,66 +42,45 @@ fn faces(ev: &Evaluation<f64>, read: VarId) -> BTreeSet<StableName> {
     all_faces(ev, read).into_iter().collect()
 }
 
-/// A unit block `x`; `x` united with a clasp that touches it along two of its
-/// upright edges, each face of the block on one plane with a face of the
-/// clasp's; and `x`'s two halves across x = 0.5, each in `x`'s space. A
-/// boolean of the two refuses on the block's shell
-/// (`work/boxfinish/a-body-met-with-itself-refuses-coincident-shell-where-two-of-its-faces-only-touch.md`).
-fn clasped() -> (ProfileDoc, [RecipeNodeId; 4]) {
+/// A unit block `x`, the same block with a pocket sunk from its top by a
+/// [`spline_walled`] box, whose rim says no side of `x`'s top, and its two halves across x = 0.5, each in `x`'s space.
+fn pocketed() -> (ProfileDoc, [RecipeNodeId; 4]) {
     let doc = ProfileDoc::empty_derived("node-failure-site", Tol::witness());
     let (doc, x) = block(doc, (0.0, 1.0), (0.0, 1.0), 1.0);
-    let outline = vec![
-        (-1.0, -2.0),
-        (3.0, -2.0),
-        (3.0, 2.0),
-        (1.0, 2.0),
-        (1.0, 1.0),
-        (2.0, 1.0),
-        (2.0, -1.0),
-        (0.0, -1.0),
-        (0.0, 0.0),
-        (-1.0, 0.0),
-    ];
-    let (doc, clasp) = insert(doc, Node::Profile(desc(vec![outline])));
-    let (doc, clasp) = insert(
+    let outline = vec![(0.05, 0.75), (0.25, 0.75), (0.25, 0.95), (0.05, 0.95)];
+    let (doc, pocket) = spline_walled(doc, outline, 1.0);
+    let (doc, pocket) = slid(doc, x, pocket, [0.0, 0.0, 0.5]);
+    let (doc, pocketed) = insert(
         doc,
-        Node::Extrude {
-            profile: clasp.into(),
-            distance: len(1.0),
-            slide: straight(),
-        },
-    );
-    let (doc, clasp) = slid(doc, x, clasp, [0.0, 0.0, 0.0]);
-    let (doc, clasped) = insert(
-        doc,
-        Node::Union {
-            members: Bodies::spelled(vec![clasp.into(), x.into()]),
+        Node::Subtract {
+            from: x.into(),
+            tool: pocket.into(),
         },
     );
     let (doc, p) = block_on(doc, x, (0.0, 0.5), (0.0, 1.0), 0.0, 1.0);
     let (doc, q) = block_on(doc, x, (0.5, 1.0), (0.0, 1.0), 0.0, 1.0);
-    (doc, [x, clasped, p, q])
+    (doc, [x, pocketed, p, q])
 }
 
-/// **A pair's site names its operand's faces**: the clasped block less
+/// **A pair's site names its operand's faces**: the pocketed block less
 /// the block refuses `CoincidentShell` on its tool's shell, which is
 /// that block's six faces, by their names in its table, at place 1; the
-/// union of the block and the clasped block refuses on the block's
+/// union of the block and the pocketed block refuses on the block's
 /// shell at place 0, and keeps the pair the n-ary door judged.
 #[test]
 fn a_pair_refusal_names_its_operands_faces() {
-    let (doc, [x, clasped, ..]) = clasped();
+    let (doc, [x, pocketed, ..]) = pocketed();
     let (doc, cut) = insert(
         doc,
         Node::Subtract {
-            from: clasped.into(),
+            from: pocketed.into(),
             tool: x.into(),
         },
     );
     let (doc, joined) = insert(
         doc,
         Node::Union {
-            members: Bodies::spelled(vec![x.into(), clasped.into()]),
+            members: Bodies::spelled(vec![x.into(), pocketed.into()]),
         },
     );
     let ev = run(&doc);
@@ -181,17 +160,17 @@ fn a_pair_refusal_names_its_operands_faces() {
 }
 
 /// **A fold step's key of the body folded so far reads back to member
-/// faces**: the two halves of the block and the clasped block refuse at
-/// the step folding in the clasped block, on the halves' union's shell.
+/// faces**: the two halves of the block and the pocketed block refuse at
+/// the step folding in the pocketed block, on the halves' union's shell.
 /// That shell is each half's faces but the wall the two share, by the
-/// halves' own names, and nothing of the clasped block.
+/// halves' own names, and nothing of the pocketed block.
 #[test]
 fn a_fold_steps_accumulated_shell_reads_back_to_its_members_faces() {
-    let (doc, [_, clasped, p, q]) = clasped();
+    let (doc, [_, pocketed, p, q]) = pocketed();
     let (doc, u) = insert(
         doc,
         Node::Union {
-            members: Bodies::spelled(vec![p.into(), q.into(), clasped.into()]),
+            members: Bodies::spelled(vec![p.into(), q.into(), pocketed.into()]),
         },
     );
     let ev = run(&doc);
@@ -202,11 +181,11 @@ fn a_fold_steps_accumulated_shell_reads_back_to_its_members_faces() {
     }) = failure(&ev, u)
     else {
         panic!(
-            "the step folding in the clasped block refuses: {:?}",
+            "the step folding in the pocketed block refuses: {:?}",
             failure(&ev, u)
         );
     };
-    assert_eq!(*read, read_of(&doc, clasped), "the step's member's read");
+    assert_eq!(*read, read_of(&doc, pocketed), "the step's member's read");
     let NodeErrorKind::Boolean { error, site } = refusal.as_ref() else {
         panic!("the step refuses in the boolean: {refusal:?}");
     };

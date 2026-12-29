@@ -12,7 +12,9 @@ cost: M
 `clearance`'s region reader (`crates/topo/src/clearance.rs`) refuse an
 elliptic cylinder's face as unsupported, and `chart_region` answers
 `ArmUnbounded` for a pair of them. So a body with such a wall passes its
-tiers at `f64` but has no embedding certificate and no clearance.
+tiers at `f64` but has no embedding certificate and no clearance. (Two solids
+that such a wall parts may not pass theirs:
+`a-rod-cut-in-two-by-a-thin-leaned-post-does-not-pass-validation`.)
 
 The wall is a round cylinder stretched along an axis of its section, so
 whether two of its faces meet, and where a chart line runs, are the round

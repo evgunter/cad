@@ -162,6 +162,52 @@ fn a_plates_difference_meets_the_plate_again_in_every_turn_of_its_cut() {
 
 type Record = Vec<(geom_core::decision::Predicate, Sign, Role)>;
 
+/// How far each side of its middle a box here runs.
+const HALF: f64 = 1e-4;
+
+type Boxed = Sym<Interval>;
+
+/// `records` over the box of its parameter, by the shipped rules.
+fn records_over_a_box<R>(records: impl FnOnce(Boxed) -> R) -> R {
+    let budget = geom_core::SymBudget {
+        max_terms: 4096,
+        max_degree: 128,
+    };
+    let rules = geom_core::SymRules::shipped();
+    let over = || {
+        let along = Interval::from_bounds(-HALF, HALF);
+        records(Sym::param_over(
+            geom_core::ParamSymbol::new(1),
+            along,
+            -HALF,
+            HALF,
+        ))
+    };
+    geom_core::sym::with_session_rules(budget, rules, over).0
+}
+
+/// Holds each operation's record over the box to its members' whole, with
+/// nothing open in either.
+fn as_at_members<const N: usize>(
+    over: [(&'static str, Record, usize); N],
+    member: impl Fn(f64) -> [(&'static str, Record, usize); N],
+) {
+    for t in [-HALF, -0.3 * HALF, 0.0, HALF] {
+        for ((op, member, left), (_, over, open)) in member(t).iter().zip(&over) {
+            let part = member.iter().zip(over).position(|(a, b)| a != b);
+            assert!(
+                *open == 0 && *left == 0 && member == over,
+                "{op} at {t:e}: {open} open over the box, {left} at the member; {} and {}, \
+                 parting at {part:?}: {:?} against {:?}",
+                member.len(),
+                over.len(),
+                part.map(|i| member[i]),
+                part.map(|i| over[i])
+            );
+        }
+    }
+}
+
 /// Each operation that asks the square beside the union's edge: its record,
 /// and how many readings it left open. The second square stands `t` higher,
 /// so the edge moves in the first one's side.
@@ -209,32 +255,71 @@ where
 /// answer is one, and which reading gave it is not on the record.
 #[test]
 fn a_square_beside_a_moving_one_is_read_over_a_box_as_at_its_members() {
-    let half = 1e-4;
-    let budget = geom_core::SymBudget {
-        max_terms: 4096,
-        max_degree: 128,
+    as_at_members(records_over_a_box(records), records::<f64>);
+}
+
+/// The clasp about the unit block of `on_verdict`'s
+/// `a_shell_beside_faces_that_only_touch_it_lies_on_its_twin`, its far side
+/// `t` further out: the block united with the two, and they with themselves,
+/// its record and how many readings it left open. An intersection or a
+/// difference of a body that touches itself records otherwise over a box,
+/// whatever it is cut by
+/// (`work/selftouch/a-body-that-touches-itself-records-otherwise-over-a-box-when-it-is-cut.md`).
+fn clasped<T>(t: T) -> [(&'static str, Record, usize); 3]
+where
+    T: Decide + geom_core::Bounds + topo::AtRestPolicy,
+{
+    let k = T::from_f64;
+    let prism = |corners: &[(f64, f64)]| {
+        let mut body = Body::<T>::new();
+        fx::prism_ops(
+            &mut body,
+            corners,
+            (0.0, 1.0),
+            |u, v, z| Point3::new(if u == 3.0 { k(u) + t } else { k(u) }, k(v), k(z)),
+            fx::FaceGeometry::Certified,
+            tol(),
+        );
+        fx::describe_as_intersections(&mut body, tol());
+        fx::finished("a prism", body, tol())
     };
-    let rules = geom_core::SymRules::shipped();
-    let (over, _) = geom_core::sym::with_session_rules(budget, rules, || {
-        records(Sym::<Interval>::param_over(
-            geom_core::ParamSymbol::new(1),
-            Interval::from_bounds(-half, half),
-            -half,
-            half,
-        ))
-    });
-    for t in [-half, -0.3 * half, 0.0, half] {
-        for ((op, member, left), (_, over, open)) in records::<f64>(t).iter().zip(&over) {
-            let part = member.iter().zip(over).position(|(a, b)| a != b);
-            assert!(
-                *open == 0 && *left == 0 && member == over,
-                "{op} at {t:e}: {open} open over the box, {left} at the member; {} and {}, \
-                 parting at {part:?}: {:?} against {:?}",
-                member.len(),
-                over.len(),
-                part.map(|i| member[i]),
-                part.map(|i| over[i])
-            );
-        }
-    }
+    let clasp = [
+        (-1.0, -2.0),
+        (3.0, -2.0),
+        (3.0, 2.0),
+        (1.0, 2.0),
+        (1.0, 1.0),
+        (2.0, 1.0),
+        (2.0, -1.0),
+        (0.0, -1.0),
+        (0.0, 0.0),
+        (-1.0, 0.0),
+    ];
+    let (x, clasp) = (prism(&SQUARE), prism(&clasp));
+    let held = topo::union(&x, &clasp, tol()).unwrap();
+    let held = &held.body().unwrap().body;
+    ["held + x", "x + held", "held + held"].map(|op| {
+        let (built, run) = geom_core::k_stats::detached(|| {
+            match op {
+                "held + x" => topo::union(held, &x, tol()),
+                "x + held" => topo::union(&x, held, tol()),
+                _ => topo::union(held, held, tol()),
+            }
+            .map(|_| ())
+        });
+        built.unwrap_or_else(|e| panic!("{op}: {e:?}"));
+        let recorded = run.recorded();
+        let verdicts = recorded.verdicts.iter();
+        let record = verdicts.map(|v| (v.predicate, v.sign, v.role)).collect();
+        (op, record, recorded.escalations.len())
+    })
+}
+
+/// **Over a box that moves a side of the clasp, each operation takes the
+/// record of its members whole and leaves nothing open**: whether a pair of
+/// faces covers is one answer, and the readings under it are not on the
+/// record.
+#[test]
+fn a_block_in_a_moving_clasp_is_read_over_a_box_as_at_its_members() {
+    as_at_members(records_over_a_box(clasped), clasped::<f64>);
 }

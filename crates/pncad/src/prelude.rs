@@ -238,10 +238,9 @@ pub use ::profile::{
 //   whose subject and ending the refusal states, and `EscalatedAt` the
 //   path door's site for one. `ArcRead` is which read of a constructed
 //   arc missed, in `PathError`'s two read-back arms.
-// - `SegmentRef` is the rung under that one, and under six arms
-//   besides: `DegenerateSegment`, `NearFullArc`, `InconsistentArc` and
-//   `ArcBelowSceneResolution` carry one, `NonSimple` and
-//   `TangentialContact` two apiece. It is where in
+// - `SegmentRef` is the rung under that one, and under every other arm
+//   that refuses a segment: one that is refused by itself carries one, and
+//   `NonSimple` and `TangentialContact` two apiece. It is where in
 //   the INPUT profile a refusal points — a loop index and a segment
 //   index, in the input's own ordering — so a caller that cannot name
 //   it cannot hold the site it was handed.
@@ -372,6 +371,9 @@ pub use sweep::blend::{BlendKind, BlendRefusal};
 //   whether the pair's kinds have no arm, or its arm's supports were
 //   decided off one axis, by how much.
 // - `KnifeRefusal` is `KnifeEdge`'s: why the knife is not built.
+// - `Ungrown`, its `UngrownWhy` and `GrowthEnd` are `Ungrown`'s: why no
+//   blend of the size grows from the edge, and where, and whether that is
+//   a fact of the edge or a limit of the reading.
 // - `Meet` is where a link's faces meet, an edge or a line contact:
 //   `BlendSite::Link`'s and the knife's, ball's, arms' and repeat's,
 //   and the key a blend request names its sites by.
@@ -394,8 +396,8 @@ pub use sweep::blend::{BlendKind, BlendRefusal};
 pub use geom_core::Sign;
 pub use sweep::blend::{
     BlendDecision, BlendLever, BlendSite, BlendSizeRefusal, Breach, ClassifiedMargin, ClearanceFit,
-    ContactUnbuilt, Convexity, Crescent, KnifeRefusal, Meet, OddEdge, PairMiss, Room, UnbuiltEnd,
-    UnsettledWedge,
+    ContactUnbuilt, Convexity, Crescent, GrowthEnd, KnifeRefusal, Meet, OddEdge, PairMiss, Room,
+    UnbuiltEnd, Ungrown, UngrownWhy, UnsettledWedge,
 };
 // **`RevolvedKind` is `Revolved::kind`**, and it is the same claim one
 // value over: the payloads above are what a carried REFUSAL says, this
@@ -540,8 +542,8 @@ pub use topo::{
     AtRestBody, Backing, Body, BooleanBody, BooleanError, BooleanOp, BooleanResult,
     BooleanResultKind, Cited, Cites, ContactRecords, Curve3, CurveSelector, EdgeCarrierSite,
     EdgeDescription, EdgeKey, EntityId, FaceKey, GeomRef, LoopKey, Operand, PairRefusalSite,
-    ShellOrientation, Structural, Surface, TransformError, VertexKey, intersect, subtract,
-    transform_rigid, union,
+    ScrewMeets, ShellOrientation, Structural, Surface, TransformError, VertexKey, intersect,
+    subtract, transform_rigid, union,
 };
 
 // --- 5. The validation ladder ---------------------------------

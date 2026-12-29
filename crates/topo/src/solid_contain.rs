@@ -220,8 +220,11 @@
 //!   its chart, how far `q` stands past the hull of every
 //!   face's reach along a direction that turns with the body, less the
 //!   sweep pad (metres); Positive ⇒ the side at infinity
-//!   ([`past_every_reach`]). **`SolidPointRead::Axis`**: the offset from the
-//!   faces' anchor to `q`, before it is read as one of those directions.
+//!   ([`past_every_reach`]). The same of a selection with a screw's wall,
+//!   before any ray, along the way straight out from its axis
+//!   ([`past_a_screws_faces`]). **`SolidPointRead::Axis`**: the offset from
+//!   the faces' anchor, or from a screw's axis, to `q`, before it is read as
+//!   one of those directions.
 
 pub(crate) use crate::rows::RayRows;
 use geom_core::SizedPass;
@@ -1520,16 +1523,10 @@ impl<'b, T: geom_brep::ScalarLanes> FaceReach<'b, T> {
     pub(crate) fn past(&self, q: Point3<T>) -> bool {
         use crate::separating::{self, Item};
         let band = self.band;
-        let pad = crate::boxes::sweep_pad_width(band).at::<T>();
         // `at` is `q`'s own height along the direction, from the point the
         // span is read from.
-        let past_along = |at: T, (lo, hi): (T, T)| {
-            let past = |m: T| {
-                let floor = geom_core::DistanceFloor::of(m).less(pad);
-                crate::validate::shown_apart(SolidPointRead::PastEveryReach, floor, band)
-            };
-            past(at - hi) || past(lo - at)
-        };
+        let past_along =
+            |at: T, (lo, hi): (T, T)| stands_past(at - hi, band) || stands_past(lo - at, band);
         if self
             .fixed
             .iter()
@@ -1537,16 +1534,27 @@ impl<'b, T: geom_brep::ScalarLanes> FaceReach<'b, T> {
         {
             return true;
         }
-        let Some(dir) = self
-            .anchor
-            .and_then(|a| UnitVec3::new(q - a, SolidPointRead::Axis, band).ok())
-        else {
+        let Some(dir) = self.anchor.and_then(|a| way_from(q - a, band)) else {
             return false;
         };
         let items = self.faces.iter().map(|&f| Item::Face(f));
         separating::support_along(self.body, items, q, dir, band)
             .is_some_and(|span| past_along(T::zero(), span))
     }
+}
+
+/// Whether a point `by` past the farthest reach along a direction is
+/// definitely past it, by more than the sweep pad.
+fn stands_past<T: Decide>(by: T, band: Band) -> bool {
+    let pad = crate::boxes::sweep_pad_width(band).at::<T>();
+    let floor = geom_core::DistanceFloor::of(by).less(pad);
+    crate::validate::shown_apart(SolidPointRead::PastEveryReach, floor, band)
+}
+
+/// The direction of `off`, an offset to a point asked; `None` where its
+/// length is not decided past the band.
+fn way_from<T: Decide>(off: Vec3<T>, band: Band) -> Option<UnitVec3<T>> {
+    UnitVec3::new(off, SolidPointRead::Axis, band).ok()
 }
 
 /// Whether `q` lies definitely outside the hull of every face's
@@ -1559,6 +1567,71 @@ fn past_every_reach<T: geom_brep::ScalarLanes>(
     band: Band,
 ) -> bool {
     FaceReach::of(body, faces, band).past(q)
+}
+
+/// **Whether `q` lies straight out from a screw's axis past every face**:
+/// for one of the screws that the faces' walls are swept by, farther along
+/// the direction from its axis to `q` than any face reaches. The way on from
+/// `q` along it then meets no face. A wall reaches the farthest that its
+/// section does from the axis ([`geom_brep::screw_stand::screw_reach`]), at
+/// any number of turns, and any other face its own reach.
+///
+/// `false` where no wall is a screw's, and where a reading is in band.
+fn past_a_screws_faces<T: geom_brep::ScalarLanes>(
+    body: &Body<T>,
+    faces: &[FaceKey],
+    q: Point3<T>,
+    band: Band,
+) -> bool {
+    let wall = |f: FaceKey| {
+        let surface = body.proven_face(f).surface().ok()?;
+        Some((
+            surface.screw()?,
+            geom_brep::screw_stand::screw_reach(surface)?,
+        ))
+    };
+    let same = |a: T, b: T| a.point_value().is_some_and(|a| b.point_value() == Some(a));
+    let mut asked: Vec<&geom::SweptByScrew<T>> = Vec::new();
+    for &face in faces {
+        let Some((screw, _)) = wall(face) else {
+            continue;
+        };
+        if asked.iter().any(|s| s.same_motion(screw, same)) {
+            continue;
+        }
+        asked.push(screw);
+        let (from, axis) = (screw.screw.frame.origin(), screw.screw.frame.axis());
+        let off = q - from;
+        let across = off - axis * off.dot(axis);
+        let Some(dir) = way_from(across, band) else {
+            continue;
+        };
+        let out = dir.get();
+        let reach = |f: FaceKey| match wall(f) {
+            Some((own, far)) if own.same_motion(screw, same) => Some(far),
+            _ => {
+                // cover-reader: refuses — a face's reach straight out from a screw's axis: looser reaches past the point, refusing the grant
+                let cover = crate::cover::face_cover(body, f, band).ok();
+                cover.map(|cover| {
+                    // cover-reader: refuses — a face's reach straight out from a screw's axis: looser reaches past the point, refusing the grant
+                    let reach = crate::cover::face_reach_along(body, f, &cover, out, band);
+                    reach - (from - Point3::origin()).dot(out)
+                })
+            }
+        };
+        let Some(far) = (faces.iter().map(|&f| reach(f)))
+            .try_fold(None, |most: Option<T>, r| {
+                r.map(|r| Some(most.map_or(r, |m| m.max(r))))
+            })
+            .flatten()
+        else {
+            continue;
+        };
+        if stands_past(off.dot(out) - far, band) {
+            return true;
+        }
+    }
+    false
 }
 
 /// **Whether the ray test has an arm for a surface kind** — the one
@@ -2821,14 +2894,22 @@ fn side_off_rays<T: Decide + crate::props::AtRestPolicy>(
     tol: Tol,
 ) -> Result<SolidContainment, PointInSolidError> {
     let (sel, band) = (query.sel, query.band);
+    // Past a screw's faces the way out is known to cross nothing, so no ray
+    // is read against the turns unless the side at infinity does not read.
+    let clear = past_a_screws_faces(sel.body, sel.faces(), q, band);
     let ball = query.ball(q)?;
     // A ray that crosses nothing reads the at-infinity side
     // (`missed_side`), which says how the ray's reading ranks.
     let read = QueryInfinity::new();
+
+    // ---- Closest-hit ray sweep over the fixed schedule. ----
     ray_walk::walk(
         SolidPointRead::Read,
         &SCHEDULE,
         |r| {
+            if clear && let Ok(side) = missed_side(sel, band, tol, &read) {
+                return Ok(side);
+            }
             // from_f64: owed(from-f64-sites-the-split-left-on-the-bare-door) — a constant (a table
             //   held as f64): a fixed ray direction of the schedule
             let d = UnitVec3::along(r.map(T::from_f64));
@@ -4543,7 +4624,7 @@ impl RayFault<PointInSolidError> {
     /// more. A refusal whose sliver this cannot say it of keeps no margin.
     /// A graze beside one says no more than that the ray did not settle.
     /// A limit stays one
-    /// (`work/boxfinish/a-limit-beside-an-unsettled-ray-still-reads-nothing-at-every-member.md`).
+    /// (`work/leafrecord/a-limit-beside-an-unsettled-ray-still-reads-nothing-at-every-member.md`).
     fn beside_unsettled(self) -> Self {
         use geom_core::k_stats::AttemptEnd;
         use ray_walk::AttemptRefusal;
