@@ -1,29 +1,24 @@
 ---
 id: a-second-one-sided-door-in-the-pair-poses-drops-the-reading-that-tells-one-line-from-two
 kind: issue
-title: first_road, a second one-sided door in the pair poses, drops the reading that tells one line from two
+title: Two segments end to end drop the undecided reading that tells one line from two
 status: open
 opened: 2026-12-25
 priority: P1
 ---
 
-`first_road` (`crates/geom-brep/src/curve_pair/pose.rs`) tries a reading before
-a longer one: a yes goes on the record, and anything else, an undecided reading
-too, is dropped whole. It is `k_stats::one_sided` written a second time, with
-11 callers. The audit of that door
-(`a-one-sided-tests-other-road-may-answer-otherwise-and-the-box-forgets-the-reading`)
-found it.
+Two segments that meet end to end (`crates/geom-brep/src/curve_pair/pose.rs`,
+`Laid::stand`, the `end_to_end` arm) are asked whether they are one line over
+both whole spans. Shown, `Meetings::shared` is `Some`. Not shown, the arm
+answers a crossing or no pose, and `shared` is `None`. Over a box that straddles,
+nothing on the record says so.
 
-## The one that answers otherwise
+**Who has it:** the lane of PR 10980, in the second of the PRs that replace it.
+Ask it before touching that arm.
 
-**`is_whole`**, in the line-line arm at `Beside::Ends`: two segments end to end.
-Shown that their four ends are on one line, the pair is `Pose::Coincident`, and
-`Meetings::shared` is `Some`. Not shown, it is a crossing or no pose, and
-`shared` is `None`. Over a box that straddles, nothing on the record says so.
-
-Drawn at `meet`, 12,000 pairs, `Interval` against `f64`, ε 1e-9: of the 1,961
-boxes with their middle's answer and record, 33 hold a member with the other
-answer. The meeting at the end is the same in all of them.
+Drawn at `meet` on main of 25 December, 12,000 pairs, `Interval` against `f64`,
+ε 1e-9: of the 1,961 boxes with their middle's answer and record, 33 hold a
+member with the other answer. The meeting at the end is the same in all of them.
 
 ## It reaches no body that was found
 
@@ -49,35 +44,43 @@ solids, shells, faces, edges and vertices, and not by its geometry, and
 **Another reading refuses the aimed booleans, and it is not known which.** A
 change that lifts it, or takes it off the record, would expose this one.
 
-## The other ten
+**Done when** the arm keeps a reading that straddles.
 
-| Caller | A no | |
-|---|---|---|
-| `plane.rs` `span`, `EndOff` | the span stands, where a yes **refuses** | a member can refuse inside a box that answers; its doc accepts it. By reading |
-| `in_zero`, `found_run`, `owed`'s `across` | a second root is offered, which has to come to the meeting already found | **not settled** |
-| `crosses`, beside `is_whole` | no pose, where a yes is a crossing | no difference in the draw at `meet` but `shared` |
-| `held_off`, `spans_apart`, `past`, `proved`, `one_curve` | the longer reading answers | a prune or a proof, sound by reading |
+## The rest of the row, done
 
-## `beside`, the same shape through no door
+The arm was one caller of `first_road`, a one-sided door of the pair poses' own,
+which kept a yes and dropped anything else.
 
-`beside` (`curve_pair/pose.rs`) asks `EdgePairPose::Overlap` of two lines, and
-splices its record superseded. A definite overlap goes on to answer `Run`,
-`Crossing` or `Apart`; an undecided one answers `Ends` or `Open`. So the yes has
-answers of its own, and the box forgets the reading. By reading, not drawn.
-BOXFINISH saw it in a flush union over a corner's slide, whose record read Zero at
-the nominal and nothing over the box.
+- **`first_road` is gone.** Its callers ask `k_stats::one_sided`, each with its
+  `why`, or `k_stats::step` where what is asked is more than one margin. A test
+  that answers stays on the record as before: that is the route, and
+  `a-pose-that-asks-whether-the-found-meetings-are-all-leaves-which-road-answered-on-the-record`
+  has it.
+- **`in_zero`** (`TouchZero`) was a fault, and its undecided reading now stays. A
+  member shown to touch offers no second root and its box offers one, so the box
+  can list one more place in `took_in`, or a second meeting left undecided.
+  `roots_owed_rows` holds it.
+- **`EndOff`** keeps its undecided reading too: a member past it refuses.
+- **`found_run`, `owed`'s `across`, `rootless`**: nothing found. The first two have
+  their argument at the site, and `rootless` rests on its draw.
+- **`beside`'s overlap** was put right before that, by `1737161dc4`.
 
-## Done
+### What `in_zero` did
 
-`first_road` is gone, its callers ask the one door, `is_whole` keeps a reading
-that straddles, `beside` too, and the three not settled are drawn. `pose.rs` is also in PRs
-11050 and 10980: ask that lane before touching it.
+Drawn at `meet`, 80,000 pairs that pass each other by about ε, `Interval`
+against `f64`. The boxes that answer with nothing undecided, and in brackets
+those of them that have their middle's answer and record and hold a member with
+another answer:
 
-## Read 2026-12-26 (nothing run)
+| Pair | ε 1e-9 | 1e-6 | 1.37e-12 |
+|---|---|---|---|
+| a line and an arc, given in one plane | 6,732 (220) | 7,605 (487) | 6,042 (7) |
+| two arcs, given in one plane | 10,609 (295) | 11,248 (239) | 9,419 (8) |
+| a line and an arc in space | 4,996 (0) | 4,801 (0) | 5,237 (0) |
+| two arcs in space | 5,977 (1) | 6,034 (1) | 5,981 (1) |
 
-Still so in this checkout for both. `first_road` drops a reading that is not
-the answer by `dropped_under("F84")`, an undecided one too. In `beside`, `past`
-turns an undecided `EdgePairPose::Overlap` into "not positive", which answers
-`Ends` or `Open(None)` as an `Ok`, and the `Ok` arm ends in
-`splice_superseded`. Only an undecided `Offset` keeps its record there
-(`Beside::Open(Some(..))`), so the overlap has no such way out yet.
+In one plane the difference is a place in `took_in`. In space it is a second
+meeting left undecided, seen on arcs of 40 ε alone. After the change: none, of
+38,338, 39,678 and 40,831 boxes of 120,000.
+
+@@BODY@@
