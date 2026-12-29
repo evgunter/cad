@@ -3394,3 +3394,5 @@ Since main asks an edge's rest at `f64` (PR 10220), bodies that finish on the ga
 2026-12-29 04:00Z **PR 12092 reviewed twice** (H, dual), both approve with fixes: some 33,000 planted cases and 26 slipped bodies, none past ε certified, none of main's certificates lost. Coded blind, one joint list sent. PR 12106 (merge 6) has its first reviewer.
 
 2026-12-29 04:03Z **PR 12077 is in main** (50e90558372), all hosted jobs green: a seam that turns has one graph over its two pieces; 24 elbows with a seam cut in two are embedded besides. The pointed wall and the ring's two arcs base on it.
+
+2026-12-29 04:04Z **PR 12100's one review that is in finds it not mergeable as it is**; its content is held until the other is in and the two are coded. Its lane and PR 12081's settle meanwhile whether one walk from a vertex serves both. PR 12106 has both its reviewers.
