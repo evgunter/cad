@@ -42,9 +42,7 @@ edges gone the wall is the drum's own.
 - `work/topo/the-closed-run-skip-is-described-as-unfinished-and-as-the-design.md`
   settles whether the skip is the design. Read it before the cure.
 - A cone's pocket, cut and filled the same way, refuses instead:
-  `JoinUndecided`, `ChartClass(Image(ImageMismatch))`. That is the reading of
-  `work/pcert/a-split-spline-seam-on-one-wall-never-joins-or-finishes.md`; the
-  pocket's rim holds spline arcs. Not followed further.
+  `a-pocket-filled-again-on-a-cone-refuses`.
 
 ## Done when
 
