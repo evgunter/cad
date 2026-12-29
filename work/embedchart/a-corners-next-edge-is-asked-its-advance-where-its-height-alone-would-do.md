@@ -15,8 +15,8 @@ refs: [a-corner-curves-return-into-r-is-guarded-twice-and-reached-by-no-row]
 pieces from the vertex. Each must rise over the shared edge's graph, which puts
 it on the face's side, and must advance one way across the columns. An edge that
 all but keeps to one column has its rise told at once and its advance only over
-a piece no longer than its rate along the columns: 26,217 pieces for a great
-circle a hundred-thousandth off its meridian
+a piece no longer than its rate along the columns: 3,275 pieces for a great
+circle a ten-thousandth off its meridian
 (`sphere_run_rows::a_next_edge_by_its_meridian_is_read_at_the_vertex_alone`).
 
 Where the answer is only whether the corner is reflex, the edge is read at the

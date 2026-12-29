@@ -447,16 +447,17 @@ fn alone(arcs: &Arcs, h: f64) -> (Result<SeamRead, String>, usize) {
 /// read has no form past the vertex, and past it no arm reads a corner of two
 /// curves on a sphere, so the one thing asked of the next edge is whether the
 /// corner is reflex, which its piece at the vertex tells ([`leaves_reflex`]).
-/// The next edge is a great circle turned a hundred-thousandth off the meridian of `P`,
-/// so its azimuth's rate is about that, of terms that cancel off longitude
+/// The next edge is a great circle turned a ten-thousandth off the meridian of
+/// `P`, so its azimuth's rate is about that, of terms that cancel off longitude
 /// zero: its sign is told over no piece much longer than that, and asked one
-/// advance over the cell the edge takes 26,217 pieces. Red where the walk goes
-/// on past the vertex.
+/// advance over the cell the edge takes 3,275 pieces. Red where the walk goes on
+/// past the vertex. No nearer the meridian: a great circle ten ε off the pole
+/// has no chart curve.
 #[test]
 fn a_next_edge_by_its_meridian_is_read_at_the_vertex_alone() {
     use core::f64::consts::FRAC_PI_2;
     for (quarter, span) in [(FRAC_PI_2, 1.0), (-FRAC_PI_2, -1.0)] {
-        for off in [1e-5, -1e-5] {
+        for off in [1e-4, -1e-4] {
             let arcs = Arcs {
                 normals: [1.6, RUN.at + FRAC_PI_2],
                 spans: [1.0, span],
