@@ -3294,3 +3294,93 @@ fn a_pick_two_parts_deep_is_carried_as_it_is_spelled() {
         assert!(ev.stand(end).is_ok(), "{what}: {:?}", ev.node_error(end));
     }
 }
+
+/// **The rim of a placed part, opened where an outline crosses the hollow's,
+/// is made of marked names**: its faces and corners are named for the edges
+/// that bound them, each of them the copy's. Two copies share none, and a
+/// name that leaves the marks out is told so and offered the right one. Red
+/// where a walk of a name passes over the edges that such a name holds.
+#[test]
+fn a_rim_named_for_its_edges_has_their_marks() {
+    // A channel, whose floor two walls rise from.
+    let outline = [
+        (4.5, 1.5),
+        (1.5, 1.5),
+        (1.5, 4.0),
+        (0.0, 4.0),
+        (0.0, 0.0),
+        (6.0, 0.0),
+        (6.0, 4.0),
+        (4.5, 4.0),
+    ];
+    let doc = ProfileDoc::empty_derived("rim-part", Tol::witness());
+    let (doc, profile) = fixture::insert(
+        doc,
+        Node::Profile(ProfileProgram {
+            loops: vec![LoopProgram::polygon(outline).unwrap().into()],
+            ids: Vec::new(),
+            on: None,
+        }),
+    );
+    let (doc, prism) = fixture::insert(
+        doc,
+        Node::Extrude {
+            profile: profile.into(),
+            distance: len(2.0),
+            slide: editor_core::straight(),
+        },
+    );
+    let (doc, stood) = fixture::insert(doc, fixture::stood(prism));
+    let floor = fixture::fname(prism, fixture::wall(&doc, prism, 0));
+    let mut store = PartStore::new();
+    let part = store.insert(producing(doc, stood), Tol::witness());
+    let doc = ProfileDoc::empty_derived("rim-host", Tol::witness());
+    let (doc, a) = fixture::insert(doc, fixture::mated_instance(part));
+    let (doc, b) = fixture::insert(doc, fixture::mated_instance(part));
+    let mut run = Run {
+        doc,
+        plate: a,
+        space: a,
+        end: a,
+    };
+    let shells = [a, b].map(|copy| {
+        let open = vec![fixture::marked(copy, floor.clone())];
+        run.insert(Node::shell(copy, len(0.125), open))
+    });
+    let ev = fixture::run(&run.doc, &with_resolver(store));
+    let rims = shells.map(|shell| -> BTreeSet<StableName> {
+        let edged = |name: &StableName| {
+            matches!(
+                name.path[0],
+                RoleSeg::RimStrip(_) | RoleSeg::RimCrossing { .. } | RoleSeg::WallEnd(_)
+            )
+        };
+        let names = marked_names(&run, &ev, shell);
+        names.into_iter().filter(edged).collect()
+    });
+    let has = |tag: fn(&RoleSeg) -> bool| rims[0].iter().any(|n| tag(&n.path[0]));
+    assert!(
+        has(|s| matches!(s, RoleSeg::RimCrossing { .. })),
+        "{rims:?}"
+    );
+    assert!(
+        has(|s| matches!(s, RoleSeg::RimStrip(_) | RoleSeg::WallEnd(_))),
+        "{rims:?}"
+    );
+    assert!(rims[0].is_disjoint(&rims[1]));
+    for (rim, shell) in rims.iter().zip(shells) {
+        for name in rim {
+            let mut bare = serde_json::to_value(name).unwrap();
+            unmark(&mut bare);
+            let bare: StableName = serde_json::from_value(bare).expect("a name");
+            let ctx = RunCtx {
+                doc: &run.doc,
+                eval: &ev,
+            };
+            let Ok(Resolution::Failed(failed)) = resolve(ctx, out(&run.doc, shell), &bare) else {
+                panic!("{bare} denotes nothing")
+            };
+            assert_eq!(failed.offers, std::slice::from_ref(name), "{bare}");
+        }
+    }
+}
