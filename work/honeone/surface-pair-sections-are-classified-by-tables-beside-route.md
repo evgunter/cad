@@ -79,7 +79,12 @@ the pair's edges' balls. Each edge takes its branch or component from there.
 - A cone and a sphere or a torus chose by the edge's own reach too. They are
   held the same way.
 
-**No pose was found that built before and refuses now.** The PR has the grids.
+**No pose was found that built before and refuses now**, among flats that a
+split cut and walls drilled through (the PR has the grids). By reading some can:
+the pair's ball is up to about 1.4 times as wide as its longest edge's, so a
+lean that the longest edge alone reads as just within ε is in the band for the
+pair. A split refuses to cut a flat at those leans, which it reads across the
+whole face, so the body would have to come from another door.
 
 **One plane can be two surface records**, and a slot held by record then still
 chooses twice: `a-pair-is-held-by-surface-record-and-a-split-gives-one-plane-a-record-for-each-piece`.
