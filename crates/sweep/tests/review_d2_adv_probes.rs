@@ -390,12 +390,14 @@ fn class(e: &BlendError) -> &'static str {
         BlendError::ContactUnbuilt { .. } => "ContactUnbuilt",
         BlendError::BallDoesNotFit { .. } => "BallDoesNotFit",
         BlendError::SpineIrregular { .. } => "SpineIrregular",
+        BlendError::Ungrown(_) => "Ungrown",
         BlendError::ChainNotG1 { .. } => "ChainNotG1",
         BlendError::ConvexitySignFlip { .. } => "ConvexitySignFlip",
         BlendError::UnbuiltEnd(_) => "UnbuiltEnd",
         BlendError::ObliqueMixedCorner { .. } => "ObliqueMixedCorner",
         BlendError::SpineUnsupported { .. } => "SpineUnsupported",
         BlendError::ChamferArmUnsupported { .. } => "ChamferArmUnsupported",
+        BlendError::SetbackDoesNotFit { .. } => "SetbackDoesNotFit",
         BlendError::WedgeUnsettled { .. } => "WedgeUnsettled",
         BlendError::Escalated { .. } => "Escalated",
         BlendError::Repeated { .. } => "Repeated(row 1)",
@@ -573,9 +575,9 @@ fn d2_reached_variants() {
 /// door's debug postcondition (`topo::validate_closed`) reads the whole
 /// body. No such failure is reachable today — `graft_disjoint_all` runs
 /// `Bridge::RemapKeys`, which returns before the `GraftRecertify` its
-/// own docs name (`combine.rs:357`), and every remaining `JoinDesync`
+/// own docs name (`graft.rs`), and every remaining `JoinDesync`
 /// path needs an already-corrupt source — but that is a fact about
-/// today's `combine`, not a fact this row pins.
+/// today's `graft`, not a fact this row pins.
 #[test]
 fn d2_a_grafted_destination_blends_inside_its_own_shell() {
     let base = cube(1.0, Tol::witness());

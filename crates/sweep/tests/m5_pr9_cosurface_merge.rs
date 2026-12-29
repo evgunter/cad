@@ -66,7 +66,7 @@ fn sub_period_wall_pieces_remerge_structurally() {
         .naming
         .merge_groups
         .iter()
-        .filter(|(side, _)| *side == topo::splitting::PlaneSide::Below)
+        .filter(|(side, _)| *side == topo::PlaneSide::Below)
         .map(|(_, g)| g)
         .collect();
     assert_eq!(groups.len(), 1, "one cosurface run: {groups:?}");
@@ -196,8 +196,8 @@ fn a_split_across_a_two_piece_wall_records_its_skip_per_side() {
     );
     let parts = split(&body, &plane, Tol::witness()).expect("the cross cut splits it");
     for (side, part) in [
-        (topo::splitting::PlaneSide::Above, parts.above.body()),
-        (topo::splitting::PlaneSide::Below, parts.below.body()),
+        (topo::PlaneSide::Above, parts.above.body()),
+        (topo::PlaneSide::Below, parts.below.body()),
     ] {
         let part = part.expect("both sides hold material");
         let skips: Vec<_> = parts

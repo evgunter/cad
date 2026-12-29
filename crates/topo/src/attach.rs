@@ -72,7 +72,9 @@ use geom_core::{Band, Decide, Margin, Point3, Real, Sign};
 
 use crate::body::Body;
 use crate::entity::{EdgeKey, EntityId, FaceKey, GeomRef, HalfEdgeKey, LoopKey, VertexKey};
-use crate::euler::{EdgeSubject, EulerOpError, FaceSurface, ParentSide, RechartDoor};
+use crate::euler::{
+    BandUnrestated, EdgeSubject, EulerOpError, FaceSurface, ParentSide, RechartDoor,
+};
 use crate::geometry::{CurveKey, SurfaceKey, SurfaceMiss, SurfaceSlot};
 use crate::live::{Arg, linked, lookup, proven, require_key};
 use crate::pcurves::{SiteCarriers, SiteHalf, SiteRows};
@@ -110,6 +112,14 @@ impl<T: Decide> Body<T> {
         let old = face_data.surface;
         let resolved =
             self.resolve_face_surface(&surface, face, (old, face_data.sense), ParentSide::With)?;
+        self.bands_follow([face], |f| match &surface {
+            _ if f != face => self.proven_face(f).surface().ok(),
+            FaceSurface::New { surface, .. } => Some(surface),
+            FaceSurface::Slot { slot, .. } => slot.described().ok(),
+            FaceSurface::Shared { key, .. } => self.get_surface(*key).ok(),
+            FaceSurface::Inherit => self.get_surface(old).ok(),
+            FaceSurface::Pending { .. } => None,
+        })?;
         self.vouch_move(
             RechartDoor::SetFaceSurface,
             face,
@@ -175,12 +185,21 @@ impl<T: Decide> Body<T> {
             charts,
             mut specs,
             anew,
-        }) = self.one_record_plan(token)?
+            bands,
+        }) = self.one_record_plan(token, tol)?
         else {
             return Ok(());
         };
         specs.extend(anew);
-        self.rechart_restating(site, charts, &specs, tol).map(drop)
+        self.set_face_surfaces_certifying(
+            crate::policy_lane::Origin::Kernels(site),
+            charts,
+            &Redescription::keeping_curves(specs),
+            bands,
+            &[],
+            tol,
+        )
+        .map(drop)
     }
 
     /// **[`Body::one_record`] as the first half of a merge**, whose surgery
@@ -209,7 +228,8 @@ impl<T: Decide> Body<T> {
             charts,
             specs,
             anew,
-        }) = self.one_record_plan(token)?
+            bands,
+        }) = self.one_record_plan(token, tol)?
         else {
             return Ok(crate::one_record::Withheld::default());
         };
@@ -226,6 +246,7 @@ impl<T: Decide> Body<T> {
             crate::policy_lane::Origin::Kernels(site),
             charts,
             &Redescription::keeping_curves(specs),
+            bands,
             &edges,
             tol,
         )?;
@@ -306,10 +327,11 @@ impl<T: Decide> Body<T> {
 
     /// **What a token's move is**: the chart, and how each edge it
     /// touches is described after it. None where no moved face still wears
-    /// another record. Certifies nothing. Pure.
+    /// another record. Certifies the bands it restates, and no edge. Pure.
     fn one_record_plan(
         &self,
         token: &crate::one_record::OneRecord,
+        tol: Tol,
     ) -> Result<Option<OneRecordPlan<T>>, EulerOpError>
     where
         T: crate::props::AtRestPolicy,
@@ -334,6 +356,7 @@ impl<T: Decide> Body<T> {
         let on_kept: std::collections::BTreeSet<FaceKey> =
             chart.faces.iter().map(|w| w.face).collect();
         let charts = vec![chart];
+        let bands = self.restated_bands(token, &on_kept, tol)?;
         // Every boundary edge of a moved face is certified on the record
         // its moved side wears after the move: carried where its
         // description renames onto it, vouched by its residuals onto a
@@ -396,10 +419,14 @@ impl<T: Decide> Body<T> {
             }
             // A description naming a record the move leaves names the kept
             // one instead, intrinsic forms kept intrinsic; one naming
-            // neither rests where its sides' keys say.
-            let renamed = (!collapsed)
-                .then(|| rekeyed(&held, |k| if token.retires(k) { kept } else { k }))
-                .flatten()
+            // neither rests where its sides' keys say, and so does a chart's
+            // image, which the retired record's chart states.
+            let on_a_chart = matches!(
+                held,
+                EdgeDescriptionSpec::Chart { .. } | EdgeDescriptionSpec::Scaffold(_)
+            );
+            let renamed = (!collapsed && !on_a_chart)
+                .then(|| rekeyed(held, |k| if token.retires(k) { kept } else { k }))
                 .filter(|d| names(d, sp) && names(d, sm));
             let at_rest = renamed
                 .unwrap_or_else(|| curve.restated_at(crate::rest_locus([sp, sm])).description);
@@ -414,7 +441,166 @@ impl<T: Decide> Body<T> {
             charts,
             specs,
             anew,
+            bands,
         }))
+    }
+
+    /// **The bands made against a surface that one of `faces` wears**: each
+    /// band across an edge of such a face whose description names the face's
+    /// surface, by its numbers ([`geom::Surface::same_values`]). It reads the
+    /// descriptions, and not how the edge between is stored. Every door that
+    /// changes a face's surface asks it of the faces it changes, since the
+    /// band's description would then name a surface that is gone (C7).
+    pub(crate) fn bands_on(&self, faces: impl IntoIterator<Item = FaceKey>) -> Vec<BandOn> {
+        let mut found = Vec::new();
+        for support in faces {
+            let view = self.proven_face(support);
+            let Ok(worn) = view.surface() else { continue };
+            for edge in self.run_edges(&view.half_edges()) {
+                let [a, b] = crate::wedge_reach::edge_faces(self, edge);
+                let face = if a == support { b } else { a };
+                let band = self.proven_face(face);
+                let Some(blend) = band.surface().ok().and_then(Surface::blend) else {
+                    continue;
+                };
+                for (foot, named) in blend.supports.iter().enumerate() {
+                    let on = BandOn {
+                        band: face,
+                        key: band.record().surface,
+                        foot,
+                        support,
+                    };
+                    if named.surface.same_values(worn, T::same_value) && !found.contains(&on) {
+                        found.push(on);
+                    }
+                }
+            }
+        }
+        found
+    }
+
+    /// Refuses where a band made against one of `moved`'s faces would not
+    /// name the surface the face goes to. `after` is what a face wears once
+    /// the door is done, `None` where it is not described.
+    ///
+    /// # Errors
+    ///
+    /// [`EulerOpError::BandUnrestated`], naming the blend.
+    fn bands_follow<'a>(
+        &self,
+        moved: impl IntoIterator<Item = FaceKey>,
+        after: impl Fn(FaceKey) -> Option<&'a Surface<T>>,
+    ) -> Result<(), EulerOpError>
+    where
+        T: 'a,
+    {
+        if refusals_lifted() {
+            return Ok(());
+        }
+        let left = self.bands_on(moved).into_iter().find(|on| {
+            after(on.band)
+                .and_then(Surface::blend)
+                .is_some_and(|blend| {
+                    !after(on.support).is_some_and(|worn| {
+                        blend.supports[on.foot]
+                            .surface
+                            .same_values(worn, T::same_value)
+                    })
+                })
+        });
+        match left {
+            Some(BandOn { band, support, .. }) => Err(EulerOpError::BandUnrestated {
+                band,
+                support,
+                why: BandUnrestated::NotAsked,
+            }),
+            None => Ok(()),
+        }
+    }
+
+    /// **The bands made against `moving`'s faces ([`Self::bands_on`]),
+    /// restated on `token`'s kept record and certified again** (C7), each
+    /// under its surface's key, for the re-chart to write with the faces.
+    /// Nothing is written here. A band that names the kept record's numbers
+    /// already has nothing to restate.
+    ///
+    /// The ball keeps its side of the support: two records are one class
+    /// only where they lie within ε of each other, and a chart that faced
+    /// the other way would put the ball a diameter from its fit, which the
+    /// certificate refuses.
+    ///
+    /// # Errors
+    ///
+    /// [`EulerOpError::BandUnrestated`], naming the blend.
+    fn restated_bands(
+        &self,
+        token: &crate::one_record::OneRecord,
+        moving: &std::collections::BTreeSet<FaceKey>,
+        tol: Tol,
+    ) -> Result<Vec<(SurfaceKey, SurfaceSlot<T>)>, EulerOpError>
+    where
+        T: crate::props::AtRestPolicy,
+    {
+        use geom_brep::OffsetFitLaneOf as _;
+        let Ok(kept) = self.get_surface(token.kept()) else {
+            unreachable!("the class reading read the record that its token keeps")
+        };
+        let stands = |face: FaceKey| {
+            self.proven_face(face)
+                .surface()
+                .is_ok_and(|worn| worn.same_values(kept, T::same_value))
+        };
+        // Each band to restate, and the face on each of its feet.
+        let mut bands: std::collections::BTreeMap<SurfaceKey, (FaceKey, [Option<FaceKey>; 2])> =
+            std::collections::BTreeMap::new();
+        for on in self.bands_on(moving.iter().copied()) {
+            if !stands(on.support) {
+                let (_, feet) = bands.entry(on.key).or_insert((on.band, [None; 2]));
+                feet[on.foot] = Some(on.support);
+            }
+        }
+        if bands.is_empty() {
+            return Ok(Vec::new());
+        }
+        let refused = |band, support, why| EulerOpError::BandUnrestated { band, support, why };
+        // One description serves every edge along a foot, so a face along
+        // it that stays leaves nothing to restate it to.
+        let staying = self.faces().map(|(f, _)| f).filter(|f| !moving.contains(f));
+        for on in self.bands_on(staying) {
+            if let Some(support) = bands.get(&on.key).and_then(|(_, feet)| feet[on.foot]) {
+                return Err(refused(
+                    on.band,
+                    support,
+                    BandUnrestated::FootStays { face: on.support },
+                ));
+            }
+        }
+        let mut restated = Vec::with_capacity(bands.len());
+        for (key, (band, feet)) in bands {
+            let Some(support) = feet[0].or(feet[1]) else {
+                unreachable!("a band is listed by a foot")
+            };
+            let spec = self.surfaces.get(key).and_then(|slot| {
+                slot.spec_with_supports(|i, old| {
+                    feet[i].map(|_| geom::BlendSupport {
+                        surface: kept.clone(),
+                        side: old.side,
+                    })
+                })
+            });
+            let (Some(spec), Some(lane)) = (spec, T::offset_fit_lane()) else {
+                return Err(refused(band, support, BandUnrestated::NoCertifier));
+            };
+            let slot = SurfaceSlot::certify_by(spec, |description, fit, window| {
+                lane.remap(description, fit, window, tol)
+            })
+            .map_err(|error| {
+                let error = Box::new(error);
+                refused(band, support, BandUnrestated::Uncertified { error })
+            })?;
+            restated.push((key, slot));
+        }
+        Ok(restated)
     }
 
     /// The door [`Construct::set_face_surface_unvouched_for_tests`](crate::construction::Construct::set_face_surface_unvouched_for_tests) forwards to;
@@ -456,6 +642,7 @@ impl<T: Decide> Body<T> {
             crate::policy_lane::Origin::Callers,
             charts,
             redescriptions,
+            Vec::new(),
             &[],
             tol,
         )
@@ -489,20 +676,26 @@ impl<T: Decide> Body<T> {
             crate::policy_lane::Origin::Kernels(site),
             charts,
             &listed,
+            Vec::new(),
             &[],
             tol,
         )
     }
 
     /// [`Body::set_face_surfaces_describing`](crate::construction::Construct::set_face_surfaces_describing) certifying the listed
-    /// specs as `origin`'s. The edges of `withheld` are unlisted, and are
-    /// neither refused as stranded nor asked for a vouch: the caller takes
-    /// their curves off the body next ([`Body::one_record_before_surgery`]).
+    /// specs as `origin`'s. `restated` are surfaces the body keeps under
+    /// their keys in another statement, on the same fit
+    /// ([`Self::restated_bands`]): each spec is certified on them, and they
+    /// are written with the faces. The edges of `withheld` are unlisted, and
+    /// are neither refused as stranded nor asked for a vouch: the caller
+    /// takes their curves off the body next
+    /// ([`Body::one_record_before_surgery`]).
     fn set_face_surfaces_certifying(
         &mut self,
         origin: crate::policy_lane::Origin,
         charts: Vec<Rechart<T>>,
         redescriptions: &[(EdgeKey, Redescription<T>)],
+        restated: Vec<(SurfaceKey, SurfaceSlot<T>)>,
         withheld: &[EdgeKey],
         tol: Tol,
     ) -> Result<Vec<SurfaceKey>, EulerOpError>
@@ -513,10 +706,21 @@ impl<T: Decide> Body<T> {
         let faces = self.plan_recharts(&charts)?;
         let slots = moved_slots(&faces);
         let moved = |_: HalfEdgeKey, _: LoopKey, f: FaceKey| slots.get(f).copied();
-        let (body, planned) = (&*self, &charts);
+        let (body, planned, rewritten) = (&*self, &charts, &restated);
         let resolve = |sides: Sides| {
-            move |k: SurfaceKey| body.slot_surface(planned, sides.repoint(k)).cloned()
+            move |k: SurfaceKey| match rewritten.iter().find(|(key, _)| *key == k) {
+                Some((_, slot)) => slot.described().cloned(),
+                None => body.slot_surface(planned, sides.repoint(k)).cloned(),
+            }
         };
+        self.bands_follow(faces.iter().map(|m| m.face), |face| {
+            let worn = body.proven_face(face).record().surface;
+            let slot = slots.get(face).copied().unwrap_or(Slot::Kept(worn));
+            match rewritten.iter().find(|(key, _)| slot == Slot::Kept(*key)) {
+                Some((_, slot)) => slot.described().ok(),
+                None => body.slot_surface(planned, slot).ok(),
+            }
+        })?;
         // One reader for every listed edge, so a face's boundary is
         // collected once however many of its edges are listed.
         let wedges = crate::wedge_reach::WedgeReach::unfinished(self, band);
@@ -535,11 +739,13 @@ impl<T: Decide> Body<T> {
             let Some(stored) = edge_data.certified() else {
                 return Err(EulerOpError::NoCarrierCurve { curve: curve_key });
             };
-            let (origin, spec) = match listed {
-                Redescription::KeepsCurve(description) => {
-                    (origin.of_stored(), stored.restated_as(description.clone()))
-                }
-                Redescription::TakesCurve(spec) => (origin, spec.clone()),
+            let (origin, spec, over) = match listed {
+                Redescription::KeepsCurve(description) => (
+                    origin.of_stored(),
+                    stored.restated_as(description.clone()),
+                    StoredOver::Kept,
+                ),
+                Redescription::TakesCurve(spec) => (origin, spec.clone(), StoredOver::Replaced),
             };
             let sides = self.sides(edge, moved);
             if !sides.coherent_after(Named::of_spec(&spec.description), Spelling::Listed) {
@@ -569,7 +775,7 @@ impl<T: Decide> Body<T> {
                 edge: EdgeSubject::Keyed(edge),
                 error,
             })?;
-            written.push((edge, sides, curve));
+            written.push((edge, sides, curve, over));
         }
 
         // ---- No unlisted edge stranded. ----
@@ -606,21 +812,17 @@ impl<T: Decide> Body<T> {
             }
         }
         let recharted = faces.iter().filter(|m| !m.on_parent_chart);
-        let mut dropped = self
+        let dropped = self
             .half_edges_proven_whole(recharted.map(|m| self.proven_face(m.face)))
             .concat();
-        // A row is stated over its edge's curve and its face's chart, so
-        // an edge that takes a curve loses its rows on a face that keeps
-        // its chart too.
-        for (edge, listed) in redescriptions {
-            if matches!(listed, Redescription::TakesCurve(_)) {
-                let e = proven(&self.edges, *edge, EntityId::Edge);
-                dropped.extend([e.he_plus, e.he_minus]);
-            }
-        }
 
         // ---- Mutation (infallible from here on). ----
-        //
+        for (key, slot) in restated {
+            let Some(held) = self.surfaces.get_mut(key) else {
+                unreachable!("a restated surface {key:?} was read off this body")
+            };
+            *held = slot;
+        }
         // One orphan pass for the whole call ([`Body::orphan_reaper`]):
         // the curves the writes release, then the surfaces the moved
         // faces leave.
@@ -653,11 +855,11 @@ impl<T: Decide> Body<T> {
             f.sense = m.sense;
         }
         self.drop_rows(dropped);
-        for (edge, sides, curve) in written.rows {
+        for (edge, sides, curve, over) in written.rows {
             let Some(rekeyed) = curve.with_remapped_surfaces(|k| key_of(sides.repoint(k))) else {
                 unreachable!("set_face_surfaces_describing: every moved chart was minted")
             };
-            let (_, old) = self.swap_edge_curve(edge, rekeyed);
+            let (_, old) = self.swap_edge_curve(edge, rekeyed, over);
             self.release_curve(&mut reaper, old);
         }
         let left: Vec<SurfaceKey> = faces.iter().map(|m| m.old).collect();
@@ -1147,7 +1349,7 @@ impl<T: Decide> Body<T> {
                 edge: EdgeSubject::Keyed(edge),
                 error,
             })?;
-            written.push((edge, sides, curve));
+            written.push((edge, sides, curve, StoredOver::Kept));
         }
         let keeps = landing.after == Slot::Kept(old) || refusals_lifted();
         if !keeps {
@@ -1200,7 +1402,7 @@ impl<T: Decide> Body<T> {
         Ok(written
             .rows
             .into_iter()
-            .map(|(edge, sides, curve)| {
+            .map(|(edge, sides, curve, _)| {
                 let Some(rekeyed) = curve.with_remapped_surfaces(|k| match sides.repoint(k) {
                     Slot::Kept(k) => Some(k),
                     Slot::Minted(_) => None,
@@ -1392,12 +1594,11 @@ impl<T: Decide> Body<T> {
     // pcurve-posture: Completes — a carrier swap is NOT the surface setter's case: neither the
     // row's key nor its chart moves, and pass 2 re-derives each row's agreement from the edge's
     // current carrier. Every description of a CERTIFIED edge re-mints the faces its halves are on,
-    // since its rows are stated over the carrier and interval it replaces; one that restates both
-    // re-derives the rows it found. A NULL edge's first description is where its halves' rows can
-    // first be derived. On a face the halves are on whose only gaps a null edge holds open, every
-    // loop no other null edge holds open is re-minted before the door mutates, and on one no null
-    // edge is left on, every loop is. A HALF-MINTED face, and a certified edge's face on a spline
-    // chart, keep the rows they store, for the pass to re-certify
+    // since its rows are stated over the carrier and interval it replaces. A NULL edge's first
+    // description is where its halves' rows can first be derived. On a face the halves are on whose
+    // only gaps a null edge holds open, every loop no other null edge holds open is re-minted, and
+    // on one no null edge is left on, every loop is. Where nothing is re-minted the halves' own rows
+    // go (`pcurves/staleness_posture.rs`, `Completes`)
     // tier1: survives — a setter declaring the tier-1 postcondition: declares the tier-1
     // postcondition directly (a curve swap can orphan a key), on `set_face_surface`'s terms
     pub(crate) fn set_edge_curve(
@@ -1415,7 +1616,7 @@ impl<T: Decide> Body<T> {
     /// The door [`Construct::restate_stored_edge`](crate::construction::Construct::restate_stored_edge) forwards to;
     /// documented there.
     // pcurve-posture: Completes — `describe_at_rest`'s write: `set_edge_curve` with the edge's own
-    // carrier and interval put back verbatim
+    // carrier and interval put back verbatim, so its rows stand where they are not re-minted
     // tier1: survives — a setter declaring the tier-1 postcondition: writes through
     // `set_edge_curve`'s certifying path (the same body, asserting) with the edge's own stored
     // carrier and interval and only the DESCRIPTION the caller's; the curve swap and pcurve rows
@@ -1459,7 +1660,7 @@ impl<T: Decide> Body<T> {
     /// documented there.
     // pcurve-posture: Completes — `set_edge_curve` with the edge's own carrier and interval put
     // back verbatim, which re-mints the faces the edge's halves are on as any certified description
-    // does
+    // does, and keeps its rows on a face it does not
     // tier1: survives — a setter declaring the tier-1 postcondition: reads the edge's own certified
     // curve and writes it back through `set_edge_curve` (asserting) with only the DESCRIPTION
     // changed — carrier, interval and endpoints verbatim
@@ -1650,7 +1851,9 @@ impl<T: Decide> Body<T> {
     /// are on that the description re-mints
     /// ([`Body::description_remints`]), for
     /// [`crate::pcurves::apply_site_rows`]. `described` is every edge the
-    /// door describes, with the curve it installs; `rewired` reads every
+    /// door describes, with the curve it installs; `merged` is the vertex
+    /// the door kills with the one that takes its half-edges, so each joint
+    /// is decided where the door leaves it; `rewired` reads every
     /// loop the door's own surgery rewires, as the door leaves it (none
     /// for [`Body::set_edge_curve`](crate::construction::Construct::set_edge_curve), whose description moves no key; the
     /// loops the kill unsplices for [`Body::kev_describing`](crate::construction::Construct::kev_describing)), and runs
@@ -1667,9 +1870,11 @@ impl<T: Decide> Body<T> {
     /// ([`Body::plan_site_mint`]), each half of a described edge under
     /// the curve the door installs, and on each loop no null edge runs
     /// through after the door mints what is missing, those halves' rows
-    /// among it. A face it finds half-minted is left as found, and so is
-    /// one on a spline chart: a null edge holds it open, and a certified
-    /// edge's face is left where the closed-form lane does not reach.
+    /// among it. It plans nothing for a face it finds half-minted, nor
+    /// for one on a spline chart: a null edge holds it open, and a
+    /// certified edge's face is where the closed-form lane does not
+    /// reach. What becomes of the described halves' own rows there is
+    /// the `Completes` posture's (`pcurves/staleness_posture.rs`).
     ///
     /// # Errors
     ///
@@ -1679,6 +1884,7 @@ impl<T: Decide> Body<T> {
     pub(crate) fn description_rows(
         &self,
         described: &[(EdgeKey, &EdgeCurve<T>)],
+        merged: Option<crate::pcurves::MergedVertex>,
         rewired: impl FnOnce(&Self) -> Result<Vec<(LoopKey, Vec<HalfEdgeKey>)>, EulerOpError>,
         tol: Tol,
     ) -> Result<Vec<SiteRows<T>>, EulerOpError> {
@@ -1738,7 +1944,10 @@ impl<T: Decide> Body<T> {
                     })
                     .collect())
             },
-            SiteCarriers::Described(described),
+            SiteCarriers::Described {
+                curves: described,
+                merged,
+            },
             tol,
         )
     }
@@ -1772,8 +1981,13 @@ impl<T: Decide> Body<T> {
     /// The mutation half of every door that re-describes an existing
     /// edge ([`Body::set_edge_curve`](crate::construction::Construct::set_edge_curve) and its lane twin,
     /// [`Body::kev_describing`](crate::construction::Construct::kev_describing)'s re-described members): insert the
-    /// certified curve, point `edge` at it, and reap the curve it
-    /// replaced iff orphaned. Returns the new key.
+    /// certified curve, point `edge` at it, dispose of the rows stated
+    /// over the curve it replaced as `rows` says, and reap that curve iff
+    /// orphaned. Returns the new key.
+    ///
+    /// A door that relinks a loop `edge` is on does so before this, and
+    /// one whose plan mints rows for `edge` writes them after it
+    /// ([`crate::pcurves::apply_site_rows`]).
     ///
     /// Infallible on the caller's proof that `edge` resolved in its
     /// plan phase and that nothing between that plan and this write
@@ -1782,8 +1996,9 @@ impl<T: Decide> Body<T> {
         &mut self,
         edge: EdgeKey,
         certified: EdgeCurve<T>,
+        rows: StoredOver,
     ) -> CurveKey {
-        let (new, old) = self.swap_edge_curve(edge, certified);
+        let (new, old) = self.swap_edge_curve(edge, certified, rows);
         self.remove_curve_if_orphaned(old);
         new
     }
@@ -1791,7 +2006,20 @@ impl<T: Decide> Body<T> {
     /// [`Body::replace_edge_curve`] without the reap: inserts the
     /// curve, points `edge` at it, and returns `(new, old)` for a
     /// batched orphan pass ([`Body::release_curve`]) to reap.
-    fn swap_edge_curve(&mut self, edge: EdgeKey, certified: EdgeCurve<T>) -> (CurveKey, CurveKey) {
+    ///
+    /// Under [`StoredOver::Replaced`] it drops `edge`'s own rows on every
+    /// face, which is the `Completes` posture's rule
+    /// (`pcurves/staleness_posture.rs`) where no site mint writes after
+    /// it. A null edge's first description stores no image to drop, and the elements beside it
+    /// were read across the point it was
+    /// ([`Body::mev_null`](crate::construction::Construct::mev_null)): with
+    /// an extent it has other joints, so they go too.
+    fn swap_edge_curve(
+        &mut self,
+        edge: EdgeKey,
+        certified: EdgeCurve<T>,
+        rows: StoredOver,
+    ) -> (CurveKey, CurveKey) {
         let new = self.add_curve(certified);
         let Some(e) = self.get_edge_mut(edge) else {
             unreachable!(
@@ -1799,7 +2027,20 @@ impl<T: Decide> Body<T> {
                  between that plan and this write removes it"
             )
         };
-        (new, core::mem::replace(&mut e.curve, new))
+        let old = core::mem::replace(&mut e.curve, new);
+        let halves = [(e.he_plus, "he_plus"), (e.he_minus, "he_minus")];
+        match rows {
+            StoredOver::Kept => {}
+            StoredOver::Replaced => {
+                for (he, field) in halves {
+                    let holder = EntityId::Edge(edge);
+                    let next = linked(&self.half_edges, he, EntityId::HalfEdge, holder, field).next;
+                    self.drop_rows([he]);
+                    self.write_joint(next, None);
+                }
+            }
+        }
+        (new, old)
     }
 
     /// [`require_description_adjacent`] for a spec about to describe
@@ -1887,6 +2128,18 @@ pub(crate) fn require_description_adjacent<T: Real>(
     }
 }
 
+/// Whether an edge described again keeps the carrier and interval its
+/// stored pcurve rows are stated over: what a write is told of
+/// a [`Redescription`], or of a door that takes one kind alone.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum StoredOver {
+    /// The door reads both off the edge
+    /// ([`EdgeCurve::restated_as`]): its rows stand.
+    Kept,
+    /// The door takes a curve, whatever numbers it has: its rows go.
+    Replaced,
+}
+
 /// What a re-chart's listing says of one edge
 /// ([`Body::set_face_surfaces_describing`](crate::construction::Construct::set_face_surfaces_describing)):
 /// that it keeps the curve it is stored with and is described anew, or
@@ -1895,8 +2148,9 @@ pub(crate) fn require_description_adjacent<T: Real>(
 /// `false` of any two ([`Real::same_value`]), and the rows a re-chart
 /// keeps would differ between them.
 ///
-/// `set_edge_curve` and `kev_describing` do not make this distinction
-/// (`work/topo/a-description-keeps-a-described-edges-stale-rows-on-a-spline-face.md`).
+/// The other describing doors make the same distinction by what they
+/// take: `set_edge_curve` and `kev_describing` a curve,
+/// `restate_stored_edge` and `describe_at_rest` a description alone.
 #[derive(Clone, Debug)]
 pub enum Redescription<T: Real> {
     /// The edge keeps its stored carrier and interval, under this
@@ -2046,11 +2300,12 @@ impl<T: Real> Reading<'_, T> {
     }
 }
 
-/// A describing door's certified re-descriptions, in list order, with
+/// A describing door's certified re-descriptions, in list order, each
+/// with what its listing says of the edge's rows, and with
 /// each edge's position: a listed edge is found by key, not by a walk
 /// of the list.
 struct Written<T: Real> {
-    rows: Vec<(EdgeKey, Sides, EdgeCurve<T>)>,
+    rows: Vec<(EdgeKey, Sides, EdgeCurve<T>, StoredOver)>,
     at: std::collections::BTreeMap<EdgeKey, usize>,
 }
 
@@ -2070,39 +2325,45 @@ impl<T: Real> Written<T> {
         self.at.get(&edge).map(|&i| &self.rows[i].2)
     }
 
-    fn push(&mut self, row: (EdgeKey, Sides, EdgeCurve<T>)) {
+    fn push(&mut self, row: (EdgeKey, Sides, EdgeCurve<T>, StoredOver)) {
         self.at.insert(row.0, self.rows.len());
         self.rows.push(row);
     }
 }
 
-/// `spec` with each surface key `map`ped, where it names any: a chart's
-/// image is left for the door to re-derive on the new chart, and a shared
-/// row's stay each with its own wall.
-fn rekeyed<T: geom_core::Real>(
-    spec: &EdgeDescriptionSpec<T>,
+/// **`spec` with each surface key `map`ped**, everything it states of a
+/// surface following that surface's key, whichever way the new keys sort.
+pub(crate) fn rekeyed<T: Real>(
+    spec: EdgeDescriptionSpec<T>,
     map: impl Fn(SurfaceKey) -> SurfaceKey,
-) -> Option<EdgeDescriptionSpec<T>> {
-    let pair = |p: geom_brep::SurfacePair| {
-        let [a, b] = p.keys();
-        geom_brep::SurfacePair::new(map(a), map(b))
-    };
+) -> EdgeDescriptionSpec<T> {
     match spec {
-        EdgeDescriptionSpec::Intersection { pair: p, selector } => {
-            let (pair, selector) = selector.remapped_total(*p, &map);
-            Some(EdgeDescriptionSpec::Intersection { pair, selector })
+        EdgeDescriptionSpec::Intersection { pair, selector } => {
+            let (pair, selector) = selector.remapped_total(pair, map);
+            EdgeDescriptionSpec::Intersection { pair, selector }
         }
-        EdgeDescriptionSpec::TangentIntersection { pair: p, witness } => {
-            Some(EdgeDescriptionSpec::TangentIntersection {
-                pair: pair(*p),
-                witness: *witness,
-            })
+        EdgeDescriptionSpec::TangentIntersection { pair, witness } => {
+            EdgeDescriptionSpec::TangentIntersection {
+                pair: pair.map(map),
+                witness,
+            }
         }
-        EdgeDescriptionSpec::OnPair { pair: p, declared } => Some(EdgeDescriptionSpec::OnPair {
-            pair: pair(*p),
-            declared: *declared,
-        }),
-        EdgeDescriptionSpec::Chart { .. } | EdgeDescriptionSpec::Scaffold(_) => None,
+        EdgeDescriptionSpec::OnPair { pair, declared } => EdgeDescriptionSpec::OnPair {
+            pair: pair.map(map),
+            declared,
+        },
+        EdgeDescriptionSpec::Chart {
+            surface,
+            image,
+            wrap,
+            declared,
+        } => EdgeDescriptionSpec::Chart {
+            surface: map(surface),
+            image,
+            wrap,
+            declared,
+        },
+        EdgeDescriptionSpec::Scaffold(mapped) => EdgeDescriptionSpec::Scaffold(mapped),
     }
 }
 
@@ -2118,6 +2379,9 @@ struct OneRecordPlan<T: Real> {
     /// cannot rest: a certifier derives an image on an analytic chart
     /// alone.
     anew: Vec<(EdgeKey, EdgeDescriptionSpec<T>)>,
+    /// The bands whose support moves, restated
+    /// ([`Body::restated_bands`]).
+    bands: Vec<(SurfaceKey, SurfaceSlot<T>)>,
 }
 
 /// `at_rest`, which describes an edge in the kept record's chart, stating
@@ -2167,6 +2431,20 @@ struct MovedFace {
     /// Whether the new chart is the old one, the face standing as its
     /// own parent ([`crate::euler::ResolvedFace::on_parent_chart`]).
     on_parent_chart: bool,
+}
+
+/// A band made against a surface that a face beside it wears
+/// ([`Body::bands_on`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct BandOn {
+    /// The band's face.
+    pub(crate) band: FaceKey,
+    /// The band's surface.
+    key: SurfaceKey,
+    /// Which of its supports it is, by place in its description.
+    foot: usize,
+    /// The face that wears the support.
+    pub(crate) support: FaceKey,
 }
 
 /// The surface each face of `faces` wears once they have moved, by
@@ -5272,11 +5550,11 @@ mod tests {
             selector: CurveSelector::Structural(Structural::SharedRow(row)),
         };
         for renamed in [first, last] {
-            let moved = super::rekeyed(&spec, |k| if k == first { renamed } else { k });
-            let Some(EdgeDescriptionSpec::Intersection {
+            let moved = super::rekeyed(spec.clone(), |k| if k == first { renamed } else { k });
+            let EdgeDescriptionSpec::Intersection {
                 pair,
                 selector: CurveSelector::Structural(Structural::SharedRow(row)),
-            }) = moved
+            } = moved
             else {
                 panic!("a shared row stays one: {moved:?}");
             };

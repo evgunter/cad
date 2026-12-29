@@ -11,7 +11,7 @@ fn band() -> Band {
 
 fn at(x: f64, y: f64, arm: f64) -> Dir<f64> {
     Dir::at(
-        UnitVec3::squared(Vec3::new(x, y, 0.0)),
+        UnitVec3::along(Vec3::new(x, y, 0.0)),
         LeverBounds::Exact(fixture_lever(arm)),
     )
 }

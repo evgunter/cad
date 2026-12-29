@@ -2,11 +2,12 @@
 id: main-red-near-tangent-pierce-poses-w60-a4-census-undecidable-at-1e-6
 kind: issue
 title: Main red at ε 1e-6: near_tangent_pierce_poses' w60 nt e1 a4 d1e-7 prism ∪ cube fails tier 3′ CensusUndecidable
-status: dispatched
+status: parked
 opened: 2026-11-01
 priority: P1
 cost: M
 branch: splitdoor/pierce-beside-a-touch
+blocked_on: [a-vertex-on-edge-record-alone-is-never-read-as-a-touch]
 ---
 
 Found by the TANGRIM inflection-ruling lane's outcome diff, on
@@ -96,3 +97,20 @@ It is the rule of C5 in `crates/geom-brep/README.md` ("A crossing's side of a fa
 Two of the designers would let the boundary's touch take a crossing decided inside the face too. Not taken: past such a `q` the edge stands definitely behind the face, inside it, which is a real pierce, and a prototype that did so lost real pierces in five `pierce_fuzz` tests. "Is `q` inside, whichever cell else" is smaller, and it answers for one sign of V's offset and refuses for the other.
 
 Both prototypes pass every `w60` a4 union with no finding.
+
+## Stopped: with the crossing given to the touch, a recorded overlap passes (2026-12-26)
+
+The answer's second step is built on `splitdoor/pierce-beside-a-touch` and does
+not land. Its safety rests on the touch's own pass reading the sides, and for a
+pair of solids whose only records are vertex–edge, edge–edge or edge–face ones
+the gate reads no side and probes no vertex
+(`work/atrest/declared-only-meetings-clear-at-the-census-gate-unread.md`, its
+last section, with the bodies). On main the pierce's escalation is what refuses
+such a body where the crossing is placed in the band's gap; where it is placed
+on the boundary main passes it already.
+
+**The answer also has to say what "not decided inside" is at a box.** Taken
+as "the containment door refused", it reads a real pierce as nothing at
+`Interval` wherever the crossing's box is wider than the band: three
+`pierce_fuzz` tests went red. It holds only where the refusal's whole reading
+lies short of the band's escalation, so that no member is decided inside.

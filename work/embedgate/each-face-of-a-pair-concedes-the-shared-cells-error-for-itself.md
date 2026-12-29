@@ -2,9 +2,10 @@
 id: each-face-of-a-pair-concedes-the-shared-cells-error-for-itself
 kind: issue
 title: Each face of a pair concedes the shared vertex's or edge's error for itself, where the text holds it once
-status: open
+status: closed
 opened: 2026-12-24
 priority: P2
+closed: 2026-12-28
 ---
 
 
@@ -37,8 +38,14 @@ So holding the two as one spread within ε changes no pair and no body there.
 
 **Taken as the distance between the two corners in space**, and not across the separator, three tests pass ε. `near_tangent_pierce_poses::the_band_edge_runs_escalate_on_the_measured_value` and `…::a_section_edge_read_in_band_of_its_face_refuses_typed` stand at 1.0000006 ε, being posed at the band's edge, and the row `cut_corner_rows::a_corner_slid_and_lifted_each_within_eps_is_parted` at 1.08 ε on purpose. A distance would refuse all three, and the spread refuses none. (A fourth test, `two_lumps_touching_from_inside_a_slit_past_its_end_build_in_every_op`, holds a pair read at two different vertices, so its distance says nothing.)
 
-**A side on a shared edge is not read by value**: it is zero because the plane is built through that edge (`On::holds`). Its value was read here all the same. It passes ε in four fast tests at 1e-12, in enclosures widened by coordinates far from the origin, and in one slow test at 1e-9, where the side's line is read on past the edge's end (0.9 ε at the end itself). So the one spread has to be asked of the zeros that are read by value, and not of these.
+## Fixed
 
-## Next
+2026-12-28, by PR 12028.
 
-Hold the two faces' zeros at one spread within ε, across the separator, where both are read by value. It is a tightening that changes no body counted.
+- **Every zero under a separator is read by its value**, whatever it was taken for zero by, a side on an edge that the separator is built through among them. The spread of the two is held to one ε (`one_spread`). This refuses two faces each slipped 0.95 ε off their straight shared edge into each other, which the separator's membership passed: two planes, and a plane beside a cylinder's or a cone's wall on a ruling. Main at d050351e01 certified each at 0.95 ε a face: the planes; the cylinder's wall as built and turned off every axis, at `f64` and at `Interval`; and the cone's at `Interval` (at `f64` the search for a crossing refused it, undecided).
+- **On a shared edge the spread is read the way it is least**: under the plane between the two faces, and where that is past ε under one leaning onto either face (`leaning_planes`). So on a shared edge it does not matter which of the two slipped the further. At a vertex shared alone it still does (`two-planes-at-a-vertex-alone-are-held-by-which-one-slipped-further`).
+- **Two planes on one line edge, each one side of one piece there, are refused at once** (`slipped_apart`). Every other such pair is refused by the walk, at its budget.
+- **At a tied vertex**, how far the two sides miss the vertex toward each other along the parting is added to the two distances already summed (`TiedSide::short`).
+- **Beside a tangent contact**, the side's own place off the carrier is added to the depth (`contact_depth`, `corner_depth`).
+
+*Not covered*: a zero with no value read, as under a curved edge's graph (`a-shared-cells-error-with-no-value-read-is-conceded-once-for-each-face`); three readings whose depth is not added to the gap beside it (`three-readings-concede-a-depth-beside-the-gap-they-allow`); and a spline wall's own row beside what a corner of the wall concedes at order two (`a-spline-walls-row-and-its-corners-depth-are-conceded-an-epsilon-each`). The cylinder a rim sweeps (`rim_cylinder_read`, on the gate, PR 10468) concedes each rim's place at the vertex for itself, up to 1.98 ε, and is owed this rule when the two branches meet.

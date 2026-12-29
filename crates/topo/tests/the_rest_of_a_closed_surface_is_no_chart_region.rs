@@ -478,7 +478,7 @@ fn a_patch_whose_outer_loop_is_its_holes_is_refused() {
             let got = read((&body, face), other);
             assert!(
                 matches!(&got, Err(ChartRegionError::Escalated(diag))
-                    if diag.predicate == Some(ChartRegionRead::Area.erased())),
+                    if diag.predicate == ChartRegionRead::Area.erased()),
                 "{got:?}"
             );
         }
@@ -557,7 +557,7 @@ fn a_strip_too_thin_to_tell_its_sides_is_refused_on_a_closed_surface() {
     let over = on(across);
     assert!(
         matches!(&over, Err(ChartRegionError::Escalated(diag))
-            if diag.predicate == Some(ChartRegionRead::Area.erased())),
+            if diag.predicate == ChartRegionRead::Area.erased()),
         "{over:?}"
     );
 }

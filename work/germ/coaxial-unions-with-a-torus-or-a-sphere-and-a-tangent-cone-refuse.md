@@ -2,11 +2,14 @@
 id: coaxial-unions-with-a-torus-or-a-sphere-and-a-tangent-cone-refuse
 kind: issue
 title: A cone unioned with a sphere it is tangent to refuses at f64, and a cylinder unioned with a coaxial torus or sphere escalates at Interval
-status: open
+status: closed
 opened: 2026-10-29
 priority: P2
 cost: M
 refs: [coaxiality-of-two-revolution-carriers-is-tested-five-ways, 6023]
+closed: 2026-12-24
+pr: 10471
+branch: importgate/coaxial-blends
 ---
 
 Found by INTENT stage 6 PR A (`work/intent/tangent-and-coaxial-scenes-are-in-the-corpus.md`),
@@ -85,3 +88,11 @@ three ε.
 ## 2026-12-24: what is left
 
 The cylinder × coaxial torus and sphere unions build at `f64`, held by `the_coaxial_stage6_unions_are_green_at_f64_on_their_coaxial_rows`. Left are their escalation at `Interval` and the cone tangent to a sphere, whose union still refuses `CurvedPierceUnsupported`.
+
+## Closed
+
+Each of the three unions evaluates, at `f64` and at `Interval`, at every ε.
+- **Cone tangent to a sphere** (PR 10471): the boolean glues the two walls along their circle. `coincidence_door::a_cone_typed_tangent_to_a_sphere_unions_along_its_rim` holds the closed-form volume, the door's rows and the `Interval` body, and `intent_s6_c_trace::a_cone_drawn_on_a_sphere_runs_tangent_to_it_along_its_rim` the constructed cone's volume.
+- **Cylinder × coaxial torus and sphere**: `the_coaxial_stage6_unions_are_green_at_f64_on_their_coaxial_rows` holds both at `Interval` too, so the escalation noted above is gone.
+
+None of the three joins the corpus registry. The two `shaft_and_bearing` scenes stay beside it by choice (`the-rounded-mouth-scene-is-green-at-every-lane-but-stands-beside-the-registry`). The cone's union refuses at a dual, as every glued tangency does: `every-glued-tangency-refuses-at-a-dual`.

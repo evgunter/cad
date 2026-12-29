@@ -2,8 +2,9 @@
 id: window-along-b-skew-term-has-no-admission-family
 kind: issue
 title: Window::along_b's skew term, the eleventh site on the ten-site issue, has no admission family row
-status: open
+status: closed
 opened: 2026-12-19
+closed: 2026-12-24
 ---
 
 
@@ -29,3 +30,12 @@ other sites were) at `f64` and `Interval` on two conics a diagonal apart,
 and either holds it within the floor, so the charge can go, or prints it
 with the reason it stays outside the rule (the parameter `m` is not a
 length, and `2ε|m|` is a rounding of an angle, not of a length).
+
+## Closed
+
+`curve_pair::pose::window::rows::a_touching_piece_is_carried_within_the_floor_at_the_diagonal`
+holds `Window::carried`, what `along_b` adds to the foot's gap, within the
+floor on two touching conics, over pieces whose bend term the on reading
+may accept. The skew's charge is gone. The half-width's `2ε·|m|` stays: it
+is the rounding of an angle that may stand turns from zero, which the
+floor does not cover.

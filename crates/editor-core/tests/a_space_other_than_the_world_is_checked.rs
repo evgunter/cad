@@ -17,8 +17,8 @@ use crate::fixture::{insert, len, on_frame, pin, square, step};
 use crate::intent_s5_b_interference::{gap_at_copies, minus_x, plus_x};
 use editor_core::{
     AssertionRelation, AtRestEvidence, Bodies, BodyRead, CarriedAtRestFinding, CarriedInterference,
-    CheckEvidence, CheckFinding, DocEdit, EvalOptions, FindingSubject, Frame, Node, Operand,
-    ProfileDoc, RecipeNodeId, VarId,
+    CheckEvidence, CheckFinding, DocEdit, EvalOptions, FindingSubject, Node, Operand, ProfileDoc,
+    RecipeNodeId, VarId,
 };
 use geom_core::Tol;
 
@@ -56,7 +56,7 @@ fn loose_block(
             slide: editor_core::straight(),
         },
     );
-    let up = Frame::translation([0.0, 0.0, z]);
+    let up = editor_core::test_support::shift([0.0, 0.0, z]);
     let (doc, copy) = editor_core::test_support::in_world(doc, body, &up, Tol::witness());
     (doc, body, copy)
 }
@@ -68,7 +68,7 @@ fn into_space(doc: ProfileDoc, placement: RecipeNodeId, space: VarId) -> Profile
         DocEdit::SetParam {
             node: placement,
             slot: editor_core::SlotId::Operand(editor_core::OperandSlot::Space),
-            value: editor_core::SlotValue::Read(Operand::Var(space)),
+            value: editor_core::SlotValue::from(Operand::Var(space)),
             fresh: Vec::new(),
         },
     )
@@ -185,11 +185,16 @@ fn a_host_reports_what_its_parts_space_holds_once_wherever_the_part_stands() {
         let instance = |doc| insert(doc, crate::fixture::mated_instance(part_ref));
 
         let (once, once_id) = instance(empty("once"));
-        let once = pin(once, once_id, &Frame::IDENTITY, &opts);
+        let once = pin(once, once_id, &geom_core::RigidMotion::identity(), &opts);
         let once = crate::fixture::assemble_world_copies(once);
 
         let (twice, twice_id) = instance(once.clone());
-        let twice = pin(twice, twice_id, &Frame::translation([0.0, 9.0, 0.0]), &opts);
+        let twice = pin(
+            twice,
+            twice_id,
+            &editor_core::test_support::shift([0.0, 9.0, 0.0]),
+            &opts,
+        );
         let twice = crate::fixture::assemble_world_copies(twice);
 
         let (unread_host, ..) = block(empty("unread"), (0.0, 0.0), 0.5, 1.0);
@@ -265,7 +270,7 @@ fn a_parts_two_spaces_are_told_apart_in_every_document_above() {
     let (part, opts) = held(&two.doc);
     let mid = ProfileDoc::empty_derived("two-spaces-mid", Tol::witness());
     let (mid, inner) = insert(mid, crate::fixture::mated_instance(part));
-    let mid = pin(mid, inner, &Frame::IDENTITY, &opts);
+    let mid = pin(mid, inner, &geom_core::RigidMotion::identity(), &opts);
     let mid = crate::fixture::assemble_world_copies(mid);
     let mut store = PartStore::new();
     store.insert(two.doc.clone(), Tol::witness());
@@ -386,7 +391,7 @@ fn a_parts_finding_is_reported_once_whichever_nodes_read_its_instance() {
                 format!("{kind} by {wall}: union {union}, cut {cut}, assemble {assemble}");
             let host = ProfileDoc::empty_derived(&readers, Tol::witness());
             let (host, id) = insert(host, crate::fixture::mated_instance(part_ref));
-            let host = pin(host, id, &Frame::IDENTITY, &opts);
+            let host = pin(host, id, &geom_core::RigidMotion::identity(), &opts);
             let (host, _, far) = loose_block(host, (-50.0, 0.0), 0.5, 1.0);
             let (host, tool, _) = loose_block(host, (wall, 0.25), 0.1, 0.5);
             let instance = Operand::Var(host.output(id, 0).expect("the copy"));
