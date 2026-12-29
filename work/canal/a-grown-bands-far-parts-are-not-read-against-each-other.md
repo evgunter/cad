@@ -2,8 +2,9 @@
 id: a-grown-bands-far-parts-are-not-read-against-each-other
 kind: issue
 title: Nothing reads whether one band about a general spine runs into a far part of itself
-status: dispatched
+status: closed
 opened: 2026-12-24
+closed: 2026-12-29
 priority: P0
 cost: M
 parent: a-fillet-along-two-crossing-cylinders-refuses
@@ -44,3 +45,12 @@ of a ball outside a cylinder, and found none while the band did not fold.
 The pairs of a growth's cells that hold one radius are read for it, and
 both witnesses pass, or it is shown for every pair of supports that the
 growth's own readings exclude it.
+
+## Settled
+
+A fillet's band along a closed edge is shown to keep clear of itself, or is
+told undecided (`crates/geom-brep/src/growth/apart.rs`). The pipe tee needs no
+reading: over any two convex supports with the ball outside, two balls that
+touched so would leave the supports no edge. A chamfer's band can meet itself
+(`a-grown-chamfers-far-feet-can-meet`), and an open edge's is not read
+(`an-open-bands-far-parts-are-not-read-against-each-other`).

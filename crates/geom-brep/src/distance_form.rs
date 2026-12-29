@@ -434,6 +434,19 @@ pub(crate) fn all_certified(v: Vec3<Interval>) -> bool {
     v.x.is_certified() && v.y.is_certified() && v.z.is_certified()
 }
 
+/// **The square of `size` times the bend of the path between two
+/// distances**, on which neither changes against the other: `κ` is square
+/// to it with `κ·mᵢ = −hᵢ`, `hᵢ` the second derivative of each along it, so
+/// `|κ|² = (h₀² + h₁² − 2·h₀·h₁·cos)/sin²`, of the angle between the
+/// gradients.
+pub(crate) fn whole_bend<T: Real>([a, b]: [DistanceJet<T>; 2], size: T) -> T {
+    let t = a.m.cross(b.m);
+    let sin2 = t.norm_squared();
+    let [ha, hb] = [&a, &b].map(|jet| jet.bend_along(t) / sin2);
+    let across = ha * hb * a.m.dot(b.m);
+    size.powi(2) * (ha.powi(2) + hb.powi(2) - (across + across)) / sin2
+}
+
 impl<T: Real> DistanceJet<T> {
     /// The jet of the distance times `s`.
     pub(crate) fn times(self, s: T) -> Self {

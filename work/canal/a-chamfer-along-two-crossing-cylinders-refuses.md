@@ -6,7 +6,7 @@ status: parked
 opened: 2026-12-23
 priority: P0
 cost: M
-blocked_on: [a-grown-chamfers-region-is-not-kept, a-grown-bands-far-parts-are-not-read-against-each-other]
+blocked_on: [a-grown-chamfers-region-is-not-kept, a-grown-chamfers-far-feet-can-meet]
 refs: [a-fillet-along-two-crossing-cylinders-refuses, chamfer-ends-in-a-curved-end-face]
 ---
 
@@ -34,6 +34,10 @@ A band ruled between two feet curves, one on each cylinder, at the
 setback the chamfer's contract states. Its two trims are curves on the
 cylinders, not circles, so the band is a ruled spline surface and its
 trims take the certified lanes the fillet's do.
+
+It waits, too, for the reading that keeps two far stretches of one band
+apart, without which a wrong body could be carved
+(`a-grown-chamfers-far-feet-can-meet`).
 
 ## Done when
 

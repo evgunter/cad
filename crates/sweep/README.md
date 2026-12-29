@@ -590,6 +590,9 @@ between the faces or fills a face's bend, a face reaches no farther than
 the setback, the two contacts meet, or the band folds. Where one does
 exist it is built, or refuses `SpineUnsupported` or
 `ChamferArmUnsupported`.
+*Not yet*: a chamfer whose feet meet those of another stretch of the same
+edge is no blend either, and is told as one that is not built
+(`work/canal/a-grown-chamfers-far-feet-can-meet.md`).
 
 - **Those two say something of the kernel and nothing of the part.** They
   are given, too, for an edge that is not judged: one with a support whose
@@ -744,8 +747,9 @@ out.
 
 *Not yet:* a chamfer's region is not kept
 (`work/canal/a-grown-chamfers-region-is-not-kept.md`). Nor is a band read
-against a far part of itself
-(`work/canal/a-grown-bands-far-parts-are-not-read-against-each-other.md`).
+against a far part of itself where its run is open
+(`work/canal/an-open-bands-far-parts-are-not-read-against-each-other.md`). A
+fillet's along a closed run is, by its growth (`geom_brep::growth`).
 
 ## Fillet arms and the seam vertex (ARMS3-DESIGN A3-1…A3-3)
 

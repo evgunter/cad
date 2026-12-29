@@ -803,6 +803,31 @@ fn seams_that_pass_each_other_at_every_crossing_refuse_by_name() {
     assert_eq!(topo::validate_geometric(&made.body, tol()), Ok(()));
 }
 
+/// **A ball close under the one that folds its band is carved**: a rod of
+/// radius 3 mm right through a pipe of 10 mm, 7.2 mm beside its axis, whose
+/// two rims take a ball of 13.8 mm. The band folds at 14.26 mm, and that it
+/// does not at any size on the way is shown with little to spare.
+#[test]
+fn a_ball_close_under_the_one_that_folds_its_band_is_carved() {
+    let (off, long) = (0.0072, 0.060);
+    let upright = plane([0.0, 0.0, -0.5 * long], [0.0, -1.0, 0.0], [1.0, 0.0, 0.0]);
+    let through = plane([-0.5 * long, off, 0.0], [0.0, -1.0, 0.0], [0.0, 0.0, -1.0]);
+    let b = united(&rod(upright, 0.010, long), &rod(through, 0.003, long));
+    let wall = |f: FaceKey| matches!(b.face_surface(f).unwrap(), geom::Surface::Cylinder { .. });
+    let rims: Vec<EdgeKey> = b
+        .edges()
+        .map(|(e, _)| e)
+        .filter(|&e| {
+            let [f, g] = faces(&b, e);
+            f != g && wall(f) && wall(g)
+        })
+        .collect();
+    assert_eq!(rims.len(), 2);
+    let made = fillet_edges(&b, &rims, 0.0138, tol())
+        .unwrap_or_else(|e| panic!("the rod's two rims: {}: {:?}", e, e.error));
+    assert_eq!(topo::validate_geometric(&made.body, tol()), Ok(()));
+}
+
 /// **A tilted cup beside a plate's edge**: its rim lies in a plane, whose
 /// trim is the host's, and a fillet of the plate's edge that takes the cup
 /// with it leaves the rim's nothing to round.

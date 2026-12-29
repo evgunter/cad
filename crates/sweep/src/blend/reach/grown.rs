@@ -58,8 +58,9 @@
 //! *Not yet*: an open run, and a chain that changes its supports, whose
 //! bands each meet the next one's supports, refuse as a bound; a chamfer's
 //! band has no region to read (`Growth::region`) and refuses; and nothing
-//! reads whether one band runs into a far part of itself
-//! (`work/canal/a-grown-bands-far-parts-are-not-read-against-each-other.md`).
+//! reads whether an open run's band runs into a far part of itself
+//! (`work/canal/an-open-bands-far-parts-are-not-read-against-each-other.md`).
+//! A closed run's growth shows that its band does not.
 
 use geom::Surface;
 use geom_brep::Convexity;

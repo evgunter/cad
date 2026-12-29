@@ -231,6 +231,8 @@ fn the_band_at_a_holes_rim_folds_before_the_ball_is_caught() {
         } else {
             assert!(growth.fold().least.lo() > 0.0, "{r}: {:?}", growth.fold());
         }
+        // Whether a band that folds runs into itself is not read.
+        assert_eq!(growth.region().is_none(), folds, "{r}");
     }
 }
 

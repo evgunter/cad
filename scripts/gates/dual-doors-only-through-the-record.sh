@@ -43,6 +43,10 @@
 #   - `verbs/src/mono_anchors.rs`: the verb doors instantiated at
 #     `Dual<f64>` so that editor-core's record-bound callers link verbs'
 #     copy; a `#[used]` table of function pointers nothing calls.
+#   - `geom-brep/src/growth/moved.rs`: the first order of a path's bend
+#     over a cell of a blend's growth, a bound read off closed forms of a
+#     centre and a size. The dual is private to the file, which reaches no
+#     door of topo's or sweep's.
 #
 # KNOWN GAPS, stated rather than hidden:
 #   1. TEST CODE IS NOT READ: `#[cfg(test)]` items, `crates/*/tests/`,
@@ -67,7 +71,7 @@ set -euo pipefail
 # shellcheck source=scripts/gates/lib.sh
 . "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
-DUAL_SUBJECT='the dual instantiation homes: the type, the bound E4/E5 driver, the lane environment, the plane witness crossing, the verb door anchor table'
+DUAL_SUBJECT='the dual instantiation homes: the type, the bound E4/E5 driver, the lane environment, the plane witness crossing, the verb door anchor table, the first order of a growth'
 DUAL_HOMES=(
   crates/geom-core/src/dual.rs
   crates/geom-core/src/lib.rs
@@ -75,6 +79,7 @@ DUAL_HOMES=(
   crates/editor-core/src/analysis.rs
   crates/geom-core/src/linalg/unit_vec2.rs
   crates/verbs/src/mono_anchors.rs
+  crates/geom-brep/src/growth/moved.rs
 )
 
 # The files whose impls for a dual build one as `Self`:

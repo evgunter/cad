@@ -2,11 +2,11 @@
 id: a-mugs-handle-cannot-be-filleted-where-it-meets-the-cup
 kind: issue
 title: A mug's handle cannot be filleted or chamfered where it meets the cup: a torus and a cylinder that share no axis have no band
-status: parked
+status: dispatched
 priority: P1
 cost: M
 opened: 2026-12-24
-blocked_on: [a-grown-bands-far-parts-are-not-read-against-each-other]
+branch: canal/mug
 ---
 
 ## Witness
