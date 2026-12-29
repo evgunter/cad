@@ -139,3 +139,8 @@ across `5v7`, pinned by `waits_on_the_plane` in
 traced: that the cause is this row's (the torus carrier's value on the plane's
 curve enclosed wider than the band) is a guess from its shape, and the first
 thing to read. If it is another cause, file it as its own row.
+
+**2026-12-29 (EMBEDGATE, PR PRNUM): the pierced ring is off the list.** Turned about
+the generic axis at `Interval` and 1.37e-12 it reads `Embedded` on main
+`aae50539f22`, as its other poses do, and its row pins no refusal. The other
+witnesses were not run again.

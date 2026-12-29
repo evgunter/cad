@@ -2,7 +2,9 @@
 id: main-red-the-horn-row-pins-a-refusal-at-the-least-eps-that-now-reads-embedded
 kind: issue
 title: Main red (slow set) at ε 1.37e-12: rest_nested_strut's horn row pins WallsAtJoint a hundred units out at Interval, which reads Embedded since PR 8634
-status: open
+status: closed
+closed: 2026-12-29
+pr: PRNUM
 opened: 2026-12-24
 priority: P2
 cost: E
@@ -43,3 +45,14 @@ differs, so the non-dyadic and mirrored cells after it are not read.
 
 Confirm that PR 8634 answers that pair soundly, pin what every `Interval`
 cell of the row reads below ε 1e-9, and update the row named above.
+
+## Resolution (EMBEDGATE, 2026-12-29, PR PRNUM)
+
+**The answer is right.** The pair is the right fillet's cylinder wall and the
+prism's wall over it. The block lies in `z ≤ 1` and the prism in `z ≥ 1`, so the
+two walls meet in the plane `z = 1` alone, where they share the joint `(1, 1.4,
+1)` and nothing else.
+
+At 1.37e-12 on main `aae50539f22` every `Interval` cell reads `Embedded` but the
+mirrored one, which refuses across the horn's edge as before. The row pins that
+one alone, and the pin of the tangent walls is gone.
