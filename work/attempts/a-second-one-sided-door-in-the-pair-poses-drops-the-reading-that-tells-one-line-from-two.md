@@ -68,7 +68,14 @@ which kept a yes and dropped anything else.
   one that its holder stored wrongly.
 - **`found_run`, `owed`'s `across`, `rootless`**: nothing found. The first two have
   their argument at the site, and `rootless` rests on its draw.
-- **`beside`'s overlap** was put right before that, by `1737161dc4`.
+- **`beside`'s overlap** was put right before that, by `run_left_open`
+  (`e9380c7145b`, `8adb2a5313a`).
+- **Two readings were given a reason that the review of PR 12178 found wrong**, and
+  still part members from their box: whether two spans that stand apart are one
+  curve
+  (`a-box-says-that-two-spans-apart-are-not-one-curve-where-a-member-says-they-are`),
+  and `FoundOne`
+  (`a-box-takes-the-crossing-into-a-stretch-where-a-member-has-shown-that-the-found-meeting-is-all`).
 
 ### What `in_zero` did
 

@@ -91,7 +91,7 @@ use geom_core::{
 
 use super::beside::parted_past_ends;
 use super::on_surface::Charted;
-use super::pose::{Coplanarity, conic_of, one_curve_gap, shown_first};
+use super::pose::{Coplanarity, conic_of, one_curve_gap, read_first, shown_first};
 use super::{
     Hit, MeetFault, MeetKind, MeetRead, MeetRefusal, Meeting, MeetingKind, Meetings, Method,
     Parting, Span, SpanEnd,
@@ -510,6 +510,10 @@ impl<'a, T: Decide> InOnePlane<'a, T> {
     /// **The two carriers' reading, and where it refuses with no meeting found but
     /// the shared vertices, whether the spans themselves stand apart past those**
     /// (module docs, "A refusal is read again from the spans").
+    ///
+    /// *Not yet*: a box answered from the spans drops what its carriers left open,
+    /// whether they are one curve among it, and a member can say that they are
+    /// (`work/attempts/a-box-says-that-two-spans-apart-are-not-one-curve-where-a-member-says-they-are.md`).
     #[expect(
         clippy::disallowed_methods,
         reason = "reader door, dropped: a refusal of the carriers' that the spans answer leaves the spans' record alone (ledger row F84); any other outcome is spliced whole"
@@ -539,8 +543,8 @@ impl<'a, T: Decide> InOnePlane<'a, T> {
             let up = Some(Vec3::unit_z());
             parted_past_ends(a, b, &self.vertices, up, PARTED_VISITS, band)
         };
-        let why = "the carriers' refusal stands where the spans are not shown apart";
-        if !(open && geom_core::k_stats::step(why, parted, |&parted| !parted)) {
+        let why = "a member shown apart has no meeting, and its box refuses. Whether the two are said to be one curve this does not say";
+        if !(open && read_first(why, true, parted)) {
             return read.splice();
         }
         read.dropped_under("F84").or_else(|refusal| {
