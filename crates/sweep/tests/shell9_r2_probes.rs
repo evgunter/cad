@@ -121,7 +121,7 @@ fn r2_e2e_sphere_zone_vase_hollowed_then_opened() {
     let caps = cap_at_y(&v, h);
     assert!(!caps.is_empty(), "a top cap");
     println!("[r2] vase top cap faces: {}", caps.len());
-    let opened = topo::shell_open(
+    let opened = crate::common::shell_flat(
         &finished("the operand", v.clone(), tol()),
         t,
         &caps,
@@ -167,7 +167,7 @@ fn r2_e2e_box_beside_vessel_hollowed_and_opened() {
     // the placed copy.
     let caps = cap_at_y(&pair, 2.0);
     println!("[r2] caps at y=2: {}", caps.len());
-    let opened = topo::shell_open(
+    let opened = crate::common::shell_flat(
         &finished("the operand", pair.clone(), tol()),
         0.2,
         &caps,

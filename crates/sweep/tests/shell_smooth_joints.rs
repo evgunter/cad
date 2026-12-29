@@ -238,7 +238,7 @@ fn an_arc_that_the_wall_uses_up_refuses() {
             .line(0.4)
             .top();
         let body = outline.turned(None, tol);
-        let shelled = topo::shell_open(&body, WALL, &[], tol, WorkAllowance::ONE);
+        let shelled = topo::shell(&body, WALL, tol, WorkAllowance::ONE);
         match shelled {
             Ok(_) => assert!(builds, "a band {length} long is used up"),
             Err(ShellError::Face { error, .. })
@@ -274,7 +274,7 @@ fn a_plate_whose_line_runs_into_its_arc_a_hair_off_tangent_shells() {
             let body = sweep::extrude(&plate.profile(tol), along, tol)
                 .unwrap_or_else(|e| panic!("{off}: {e:?}"))
                 .body;
-            let shelled = topo::shell_open(&body, WALL, &[], tol, WorkAllowance::ONE)
+            let shelled = topo::shell(&body, WALL, tol, WorkAllowance::ONE)
                 .unwrap_or_else(|e| panic!("{off}: {e:?}"));
             let moved = (plate.moved(&plate.walls(WALL, None))).expect("the plate's pieces meet");
             // The gap places a crossing past the band of a touch, and as well

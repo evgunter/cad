@@ -463,12 +463,15 @@ pub fn shells_as_drawn(
         let open: Vec<_> = (still.iter())
             .map(|&i| flat_at(body, outline.pieces[i].start()[1]))
             .collect();
-        let shelled = topo::shell_open(body, WALL, &open, tol, WorkAllowance::ONE);
+        let shelled = match topo::test_support::flat(open) {
+            None => topo::shell(body, WALL, tol, WorkAllowance::ONE),
+            Some(opening) => topo::shell_open(body, WALL, &opening, tol, WorkAllowance::ONE),
+        };
         // An opened end stands still, and an arc that leaned on it lets go.
         let Some(moved) = outline.moved(&outline.walls(WALL, still)) else {
             assert!(
-                matches!(&shelled, Err(ShellError::Face { error, .. })
-                    if matches!(&**error, ReplaceFaceError::TogetherAxialCorner { .. })),
+                matches!(&shelled, Err(ShellError::NoFlatEnd { error, .. })
+                    if still.is_some() && matches!(&**error, ReplaceFaceError::TogetherAxialCorner { .. })),
                 "{outline:?}, {still:?} opened, whose pieces part"
             );
             continue;

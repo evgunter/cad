@@ -75,3 +75,9 @@ axis, tops out `t` short of it, and refuses as a moved surface that only
 touches its neighbour. A side of a box with all four vertical edges round,
 and the top of a box with all twelve, are the same case
 (`a-box-with-rounded-bottom-edges-cannot-be-shelled-open`, "What is left").
+
+- 2026-12-29 — opening that wall now refuses with `ShellError::NoFlatEnd` and
+  `NoFlatEnd::Smooth` (PR 12068), whose words name the wall and the opened
+  face, and say that the two run smoothly together. The square end is what
+  opens it (`work/shell/a-wall-does-not-end-square-at-an-opening.md`). Where
+  the wall uses up the round's radius, the refusal is still the radius's.
