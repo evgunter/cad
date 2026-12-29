@@ -3254,3 +3254,5 @@ Since main asks an edge's rest at `f64` (PR 10220), bodies that finish on the ga
 2026-12-29 00:18Z **PR 10175 pushed at bbd5c38ddc8**, main merged at 37effee9858; delta read and accepted (tests and the slow list). It merges on a green kernel job, the seam comparison with no body lost, and a compile with main.
 
 2026-12-29 00:20Z **The gate's last four capped tests:** three pass, and `cut_cylinder` is main's own (an open GREEN row). Of all the reds and caps on the gate's list only the barrel mesh was the gate's own, which PR 10576 should cure. **PR 12087** (a P2 row corrected, tracker only) is green and open: its lane's session was refused the merge, so Ev is asked.
+
+2026-12-29 00:23Z **Check-in:** ten lanes looked at, all alive. **The boolean's half at a cone's apex**, main against the cure over 2,400 questions at 1e-9: only a seam leaning toward the other half changes; 278 refused bodies build, 12 wrong edge records are cured, none is lost, and every leaning seam answers as the straight one (842 of 842). 148 now refuse at the result's gate instead of the join, the wall's volume uncomputable. Freeze about 01:15Z, H.
