@@ -3356,3 +3356,5 @@ Since main asks an edge's rest at `f64` (PR 10220), bodies that finish on the ga
 2026-12-29 02:45Z **PR 12081 held:** its author's own search still finds corners whose region drops part of the face after the mend (14, 17 and 3 of 10,000 at the three ε, against 753, 583 and 602 without). No push until each is mended or shown to be the search's fault; if the trace isn't conclusive, the reflex own-side corner is refused. Told of PR 12100's rule, which looks like the same family.
 
 2026-12-29 02:47Z **PR 12100 (P0) is frozen** at c2631d2a699, base main 549f255621d. Letter and tier: **H, dual** (main certifies a crossing there). First in every queue.
+
+2026-12-29 02:51Z **PR 12067 is in the gate** (ddbf4c782fb): a circle's edge that ends a touch line by touching a planar face at a point is one shared vertex with it. I read the delta whole, the second gate merge's hunk included; the head stood on the gate's tip, so the merged tree is the tested one plus the row.
