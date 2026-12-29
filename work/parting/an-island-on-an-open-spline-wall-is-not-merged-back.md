@@ -4,7 +4,7 @@ kind: issue
 title: An island on an open spline wall is not merged back: its last rim edge has no bridge on the wall
 status: closed
 opened: 2026-12-24
-closed: 2026-12-26
+closed: 2026-12-29
 priority: P1
 cost: M
 branch: parting/island-merge
