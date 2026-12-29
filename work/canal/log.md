@@ -765,3 +765,6 @@ chamfers before it is ready.
 of radius 5 mm with a slanted floor, and a ball over half that. `canal/mug` cures it and holds
 it with a row. PR 12083 at d40589b524a gives a band's edge caps of its own, so
 no other edge reads otherwise; its author is verifying.
+
+13:21Z. PR 12083 is ready at d40589b524a. Merged with main and with its row in my worktree; it is
+pushed once clippy passes there. `canal/mug` merges that head next and then opens its PR.
