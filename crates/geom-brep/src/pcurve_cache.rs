@@ -13137,8 +13137,8 @@ fn seam_envelope<T: Decide>(
     // along both parameters are computed, a rounding off the ones they stand
     // for: what the two rows differ by is charged below, and nothing is
     // refused for it here.
-    let along = payload.weights_constant();
-    let numbers = (b.point_weights().zip(c.point_weights())).filter(|_| along.u || along.v);
+    let constant = payload.weights_constant();
+    let numbers = (b.point_weights().zip(c.point_weights())).filter(|_| constant.u || constant.v);
     let shared_weights = match numbers {
         Some((b, c)) if backward => b.iter().rev().eq(c),
         Some((b, c)) => b == c,
@@ -13168,8 +13168,18 @@ fn seam_envelope<T: Decide>(
     }
     if numbers.is_none() {
         let row = b.held_weights();
-        let row = (0..n).map(|i| row[if backward { n - 1 - i } else { i }]);
-        hull = hull + weight_rows_apart(&row.collect::<Vec<_>>(), c.held_weights(), c.control());
+        let mut row: Vec<T> = (0..n)
+            .map(|i| row[if backward { n - 1 - i } else { i }])
+            .collect();
+        // Weights say a curve up to one factor, and computed ones carry the
+        // net's own: they are compared at the carrier's.
+        if !(constant.u || constant.v)
+            && let (Some(&own), Some(&theirs)) = (row.first(), c.held_weights().first())
+        {
+            let scale = theirs / own;
+            row = row.into_iter().map(|w| w * scale).collect();
+        }
+        hull = hull + weight_rows_apart(&row, c.held_weights(), c.control());
     }
     // Parameter map v(t) = v0 + rate·t vs the identity, or
     // vs `S − t` on a column run back (the reflection's sum, the

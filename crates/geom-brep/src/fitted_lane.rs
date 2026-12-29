@@ -567,6 +567,12 @@ mod wiring_rows {
         ) {
             return Err("projected_lane is not `pcurve_cache::projected_hull_lane`");
         }
+        if !std::ptr::fn_addr_eq(
+            lane.proved_line_lane,
+            crate::locus_certificate::proved_line::<T> as fn(_, _) -> _,
+        ) {
+            return Err("proved_line_lane is not `locus_certificate::proved_line`");
+        }
         Ok(())
     }
 

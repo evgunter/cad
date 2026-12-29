@@ -423,14 +423,14 @@ fn foot<T: Decide + crate::props::AtRestPolicy>(
     crossing: &Crossing<T>,
     band: Band,
 ) -> Result<Foot<T>, WallSectionFault> {
+    let germ = crossing.germ.map(Real::without_tangent);
     let foot = match carried
-        .site(crossing.at, band)
+        .site_leaving(crossing.at, germ, band)
         .map_err(|e| WallSectionFault::Carry(e.into()))?
     {
         geom_brep::SiteReading::OnArc(foot) => foot,
         geom_brep::SiteReading::AtNode(_) => return Err(WallSectionFault::Node),
     };
-    let germ = crossing.germ.map(Real::without_tangent);
     let up = match carried
         .heading(SplitJoinRead::WallHeading, &foot, germ, band)
         .map_err(|e| WallSectionFault::Undecided(e.erased()))?

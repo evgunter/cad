@@ -209,7 +209,7 @@ impl<T: crate::props::AtRestPolicy> Held<T> {
                 &Over::Ball(ball) => geom_brep::pair_section(sa, sb, ball, lane, self.band),
             };
             match read {
-                Ok(geom_brep::SectionRead::Built(section)) => Some(Ok(section)),
+                Ok(geom_brep::SectionRead::Built(section)) => Some(clear_of_poles(section)),
                 // A door that lists the pair's components on the value (a
                 // cone with a coaxial sphere or torus, two cones of one
                 // aperture on parallel axes) is held as the value's own:
@@ -226,6 +226,27 @@ impl<T: crate::props::AtRestPolicy> Held<T> {
             }
         })
     }
+}
+
+/// **`section`, where the Boolean reads it**: a plane through a pole of a spline
+/// wall is not, though the split cuts along it
+/// (`work/splice/a-boolean-with-a-plane-through-a-spline-walls-pole-refuses.md`).
+///
+/// # Errors
+///
+/// [`SectionError::Unaccounted`] for that section.
+pub(super) fn clear_of_poles<T: geom_core::Decide>(
+    section: PairSection<T>,
+) -> Result<PairSection<T>, SectionError> {
+    if section.through_a_pole() {
+        return Err(SectionError::Unaccounted {
+            cause:
+                "a point that a side of the wall's chart collapses to is on the plane, and only \
+                    a split reads the section from there yet"
+                    .into(),
+        });
+    }
+    Ok(section)
 }
 
 /// **The table's key**: A's surface, then B's. Both are keys of their

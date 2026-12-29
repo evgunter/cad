@@ -2681,6 +2681,13 @@ impl<T: Decide> PairSection<T> {
         &self.decided
     }
 
+    /// **Whether a pole of the pair's spline wall is on its plane**: the
+    /// section is then whole lines of the wall's chart that end at the pole, or
+    /// the pole alone (`spline_implicit::pole_lines`).
+    pub fn through_a_pole(&self) -> bool {
+        matches!(&self.pose, PairPose::SplineImplicit(pose) if pose.through_a_pole())
+    }
+
     /// The components, as classified.
     pub fn components(&self) -> &Components<T> {
         &self.components
@@ -5888,6 +5895,73 @@ impl<T: Decide> CarriedSection<T> {
     /// spline pair.
     pub fn lever(&self) -> geom_core::Lever<T> {
         self.lever
+    }
+
+    /// **The site `p` that the section leaves along `dir`**: [`Self::site`],
+    /// and where two lines of a wall's chart end at `p`, a pole of it on the
+    /// plane, the one that leaves along `dir`. At a pole with a tangent plane
+    /// the lines in one plane leave opposite ways, so the sign of `dir` against
+    /// each tells them apart.
+    ///
+    /// # Errors
+    ///
+    /// [`Self::site`]'s, and the headings' escalation.
+    pub fn site_leaving(
+        &self,
+        p: Point3<T>,
+        dir: Vec3<T::Value>,
+        band: Band,
+    ) -> Result<SiteReading<T>, SiteRefusal>
+    where
+        T: geom::StoresFoot,
+    {
+        // question-mark: not-a-search — which of the lines hold `p` is asked of
+        // every one, and a line that the band does not place leaves the site unread.
+        let mut here = Vec::new();
+        for (k, c) in self.components.iter().enumerate() {
+            if c.chart_line().is_some() && c.witness(p, band)?.is_some() {
+                here.push((k, c));
+            }
+        }
+        if here.len() < 2 {
+            return self.site(p, band);
+        }
+        let mut leaving = None;
+        for (component, c) in here {
+            let (lo, hi) = c.span();
+            let end = |t: T| {
+                let off = Margin::norm3(p - c.carrier().eval(t));
+                geom_core::k_stats::decide(SectionSiteRead::SiteFootAtEnd, off, band)
+                    .map(|s| s == Sign::Zero)
+                    .map_err(|e| SiteRefusal::undecided(e.erased()))
+            };
+            let (t, into) = if end(lo)? {
+                (lo, T::one())
+            } else if end(hi)? {
+                (hi, -T::one())
+            } else {
+                return self.site(p, band);
+            };
+            let tangent = c.carrier.ders1(t).1;
+            let along = (tangent * into).map(Real::without_tangent);
+            let cos = Margin::levered(dir.dot(along) / along.norm(), self.lever.projected());
+            let heads = geom_core::k_stats::decide(SectionSiteRead::NodeRaySense, cos, band)
+                .map_err(|e| SiteRefusal::undecided(e.erased()))?;
+            if heads == Sign::Positive {
+                if leaving.is_some() {
+                    return self.site(p, band);
+                }
+                leaving = Some(SiteFoot {
+                    component,
+                    t,
+                    tangent,
+                });
+            }
+        }
+        match leaving {
+            Some(foot) => Ok(SiteReading::OnArc(foot)),
+            None => self.site(p, band),
+        }
     }
 
     /// **The site `p`, read** (C5): the node it stands at, tested first,

@@ -583,6 +583,9 @@ geom_core::decisions! {
     pub enum SplitFinishRead {
         /// Which side the edge's middle is on.
         EdgeSide,
+        /// Which side of the plane a spline wall leaves an edge that lies in
+        /// it.
+        WallLeaves,
         /// Which side of the plane a shell that no section touches lies on,
         /// asked of its vertices and curved edges together.
         ShellSide,

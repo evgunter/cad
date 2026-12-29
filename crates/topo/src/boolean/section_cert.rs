@@ -999,7 +999,9 @@ fn spline_implicit<T: crate::props::AtRestPolicy>(
 ) -> Section<T> {
     let whole = |s: &geom_brep::PairSection<T>| Some(s.read_whole(lane, band));
     match geom_brep::pair_section(f, g, None, lane, band) {
-        Ok(geom_brep::SectionRead::Built(section)) => of_listed(&Ok(section), band, whole),
+        Ok(geom_brep::SectionRead::Built(section)) => {
+            of_listed(&super::section_table::clear_of_poles(section), band, whole)
+        }
         Ok(geom_brep::SectionRead::Elsewhere(_)) => Section::Intractable,
         Err(e) => of_listed(&Err(e), band, whole),
     }

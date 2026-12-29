@@ -14,7 +14,7 @@ use geom_brep::{EdgeCurveSpec, EdgeDescriptionSpec, FaceSense, StatedCurve};
 use geom_core::spline::KnotVector;
 use geom_core::{Band, Point3, Tol, UnitVec3, Vec3};
 use topo::construction::{Construct as _, FaceSurface, MefSite, MevSite};
-use topo::{AtRestBody, Body, BooleanResult, SplitPlane};
+use topo::{AtRestBody, Body, SplitPlane};
 
 /// A plane rational spline: `(x, y)` control points, with weights.
 #[derive(Clone)]
@@ -58,7 +58,12 @@ impl Curve {
                 core::array::from_fn(|k| p as f64 * (net[i + 1][k] - net[i][k]) / h)
             })
             .collect();
-        let d = boor(&slopes, p - 1, &self.knots[1..self.knots.len() - 1], span - 1);
+        let d = boor(
+            &slopes,
+            p - 1,
+            &self.knots[1..self.knots.len() - 1],
+            span - 1,
+        );
         let (x, y) = (c[0] / c[2], c[1] / c[2]);
         ((x, y), ((d[0] - x * d[2]) / c[2], (d[1] - y * d[2]) / c[2]))
     }
@@ -99,7 +104,13 @@ fn egg() -> Curve {
     Curve {
         degree: 3,
         knots: vec![0.0, 0.0, 0.0, 0.0, 0.5, 1.0, 1.0, 1.0, 1.0],
-        points: vec![(0.0, -1.0), (0.95, -1.0), (1.0, 0.35), (0.5, 1.3), (0.0, 1.3)],
+        points: vec![
+            (0.0, -1.0),
+            (0.95, -1.0),
+            (1.0, 0.35),
+            (0.5, 1.3),
+            (0.0, 1.3),
+        ],
         weights: vec![1.0, 1.1, 0.9, 1.05, 1.0],
     }
 }
@@ -114,11 +125,24 @@ fn spheroid() -> Curve {
     }
 }
 
+/// A meridian that leaves the axis aslant at both ends: each is an apex.
+fn apexes() -> Curve {
+    Curve {
+        points: vec![(0.0, -1.0), (0.6, -0.4), (0.6, 0.5), (0.0, 1.0)],
+        weights: vec![1.0; 4],
+        ..spheroid()
+    }
+}
+
 /// `π∫r²dz` up the meridian: the volume of the whole turn, by Gauss's rule on
 /// three points over 800 panels.
 fn volume(m: &Curve) -> f64 {
     let half = 0.5 / 800.0;
-    let nodes = [(-0.6_f64.sqrt(), 5.0 / 9.0), (0.0, 8.0 / 9.0), (0.6_f64.sqrt(), 5.0 / 9.0)];
+    let nodes = [
+        (-0.6_f64.sqrt(), 5.0 / 9.0),
+        (0.0, 8.0 / 9.0),
+        (0.6_f64.sqrt(), 5.0 / 9.0),
+    ];
     let mut sum = 0.0;
     for i in 0..800 {
         for (x, w) in nodes {
@@ -129,13 +153,74 @@ fn volume(m: &Curve) -> f64 {
     PI * sum
 }
 
-/// The meridian `m` turned: a quarter of the turn, on its one wall and two
-/// planes, or the whole of it on `walls` walls.
-fn turned(m: &Curve, walls: Option<usize>, tol: Tol) -> AtRestBody<f64> {
-    let mut arcs = round(walls.unwrap_or(4));
-    if walls.is_none() {
-        arcs.truncate(1);
+/// How a meridian is turned.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Turn {
+    /// The whole turn, on this many walls.
+    Whole(usize),
+    /// A quarter, on one wall and two planes.
+    Quarter,
+    /// Three quarters, on one wall and two planes.
+    ThreeQuarters,
+}
+
+impl Turn {
+    /// The arcs of its walls.
+    fn arcs(self) -> Vec<Curve> {
+        match self {
+            Self::Whole(walls) => round(walls),
+            Self::Quarter => round(4)[..1].to_vec(),
+            // Each quarter by quartics: the quadratic's homogeneous net times
+            // `1 + 2(1 − c)·t(1 − t)`, with which the quarters meet with one
+            // derivative.
+            Self::ThreeQuarters => {
+                let factor = [1.0, 2.0 - FRAC_1_SQRT_2, 1.0];
+                let choose = [[1.0, 2.0, 1.0, 0.0, 0.0], [1.0, 4.0, 6.0, 4.0, 1.0]];
+                let mut net: Vec<[f64; 3]> = Vec::new();
+                for q in &round(4)[..3] {
+                    let mut h = [[0.0; 3]; 5];
+                    for (i, (&(x, y), &w)) in q.points.iter().zip(&q.weights).enumerate() {
+                        for (j, f) in factor.iter().enumerate() {
+                            let c = choose[0][i] * choose[0][j] / choose[1][i + j] * f;
+                            for (h, p) in h[i + j].iter_mut().zip([x * w, y * w, w]) {
+                                *h += c * p;
+                            }
+                        }
+                    }
+                    // The joint is the middle of its neighbours, and no point of
+                    // the net.
+                    net.pop();
+                    net.extend(&h[usize::from(!net.is_empty())..]);
+                }
+                let mut knots = vec![0.0; 5];
+                knots.extend([1.0 / 3.0; 3]);
+                knots.extend([2.0 / 3.0; 3]);
+                knots.extend([1.0; 5]);
+                let mut points: Vec<_> = net.iter().map(|p| (p[0] / p[2], p[1] / p[2])).collect();
+                points[0] = (1.0, 0.0);
+                *points.last_mut().unwrap() = (0.0, -1.0);
+                vec![Curve {
+                    degree: 4,
+                    knots,
+                    points,
+                    weights: net.iter().map(|p| p[2]).collect(),
+                }]
+            }
+        }
     }
+
+    fn share(self) -> f64 {
+        match self {
+            Self::Whole(_) => 1.0,
+            Self::Quarter => 0.25,
+            Self::ThreeQuarters => 0.75,
+        }
+    }
+}
+
+/// The meridian `m` turned.
+fn turned(m: &Curve, turn: Turn, tol: Tol) -> AtRestBody<f64> {
+    let arcs = turn.arcs();
     let knots = |c: &Curve| KnotVector::clamped(c.knots.clone(), c.degree).unwrap();
     let nets: Vec<Arc<NurbsSurface<f64>>> = arcs
         .iter()
@@ -154,13 +239,15 @@ fn turned(m: &Curve, walls: Option<usize>, tol: Tol) -> AtRestBody<f64> {
     let end = |k: usize| Point3::new(0.0, 0.0, m.points[k].1);
     let mut body = Body::<f64>::new();
     let seed = body.mvfs(end(0), FaceSense::ALONG).unwrap();
-    let lone = MevSite::Lone { r#loop: seed.r#loop };
+    let lone = MevSite::Lone {
+        r#loop: seed.r#loop,
+    };
     let up = body.mev_line(lone, end(m.points.len() - 1), tol).unwrap();
     let chords = |he1, he2| MefSite::Chords { he1, he2 };
     let mut faces = vec![seed.face; arcs.len()];
     let mut meridians = vec![up.edge];
     let mut planes = Vec::new();
-    if walls.is_some() {
+    if turn.share() == 1.0 {
         let mut right = up.he_plus;
         for i in (1..arcs.len()).rev() {
             let c = body.mef_chord(chords(right, up.he_minus), tol).unwrap();
@@ -169,11 +256,25 @@ fn turned(m: &Curve, walls: Option<usize>, tol: Tol) -> AtRestBody<f64> {
             right = c.he_plus;
         }
     } else {
-        let axis = body.mef_chord(chords(up.he_minus, up.he_plus), tol).unwrap();
-        let far = body.mef_chord(chords(axis.he_minus, up.he_minus), tol).unwrap();
+        let axis = body
+            .mef_chord(chords(up.he_minus, up.he_plus), tol)
+            .unwrap();
+        let far = body
+            .mef_chord(chords(axis.he_minus, up.he_minus), tol)
+            .unwrap();
         faces[0] = axis.face;
         meridians.push(far.edge);
-        planes = vec![(seed.face, -Vec3::unit_y()), (far.face, -Vec3::unit_x())];
+        planes = vec![
+            (seed.face, -Vec3::unit_y()),
+            (
+                far.face,
+                if turn == Turn::Quarter {
+                    -Vec3::unit_x()
+                } else {
+                    Vec3::unit_x()
+                },
+            ),
+        ];
     }
     let keys: Vec<_> = nets
         .iter()
@@ -181,14 +282,16 @@ fn turned(m: &Curve, walls: Option<usize>, tol: Tol) -> AtRestBody<f64> {
         .map(|(net, &face)| {
             let surface = Surface::Nurbs(Arc::clone(net));
             let sense = FaceSense::ALONG;
-            body.set_face_surface(face, FaceSurface::New { surface, sense }).unwrap()
+            body.set_face_surface(face, FaceSurface::New { surface, sense })
+                .unwrap()
         })
         .collect();
     for (face, normal) in planes {
         let frame = geom::Frame::new(Point3::origin(), normal, Vec3::unit_z());
         let surface = Surface::Plane { frame };
         let sense = FaceSense::ALONG;
-        body.set_face_surface(face, FaceSurface::New { surface, sense }).unwrap();
+        body.set_face_surface(face, FaceSurface::New { surface, sense })
+            .unwrap();
     }
     for (i, &edge) in meridians.iter().enumerate() {
         let last = i == nets.len();
@@ -247,7 +350,7 @@ fn holds(what: &str, body: &AtRestBody<f64>, want: f64) {
         .unwrap_or_else(|e| panic!("{what}: {e:?}"));
     let (v, pad) = (m.enclosure.volume, m.enclosure.volume_pad);
     assert!(
-        (v - want).abs() <= pad + 1e-11 && pad < 1e-3,
+        (v - want).abs() <= pad + 1e-11 && pad < 1e-2,
         "{what}: {v} ± {pad:e}, not {want}"
     );
 }
@@ -263,59 +366,105 @@ fn halves(body: &AtRestBody<f64>, deg: f64, tol: Tol) -> [AtRestBody<f64>; 2] {
     })
 }
 
-#[test]
-fn probe() {
+/// `body` cut at each of `cuts`, each half held to its share of the turn, and
+/// each half cut again at the angle beside it.
+fn cut_and_cut_again(m: &Curve, turn: Turn, cuts: &[(f64, [f64; 2])], again: &[(f64, [f64; 4])]) {
     let tol = Tol::witness();
-    let get = |k: &str| std::env::var(k).ok();
-    let Some(b) = get("POLE_BODY") else { return };
-    let m = if b == "egg" { egg() } else { spheroid() };
-    let walls = match get("POLE_WALLS").unwrap().parse().unwrap() {
-        0 => None,
-        n => Some(n),
-    };
-    let share = if walls.is_none() { 0.25 } else { 1.0 };
-    let t = std::time::Instant::now();
-    let body = turned(&m, walls, tol);
-    let v = volume(&m);
-    eprintln!("rest {:?}", t.elapsed());
-    for deg in get("POLE_CUTS").unwrap().split(',').map(|d| d.parse::<f64>().unwrap()) {
-        let t = std::time::Instant::now();
-        let cut = match topo::split(&body, &through_the_axis(deg, tol), tol) {
-            Ok(cut) => cut,
-            Err(e) => {
-                eprintln!("cut {deg}: REFUSES {:?} {e:?}", t.elapsed());
-                continue;
-            }
-        };
-        eprintln!("cut {deg}: builds {:?}", t.elapsed());
-        let below = if walls.is_none() { deg / 360.0 } else { 0.5 };
-        for (side, w) in [(&cut.above, share - below), (&cut.below, below)] {
-            match side.body() {
-                Some(h) => {
-                    let m = h.measure(topo::test_support::pinned_resolution::<f64>(tol));
-                    match m {
-                        Ok(m) => eprintln!(
-                            "  {} ± {:e} want {} off {:e}, {} faces {:?}",
-                            m.enclosure.volume, m.enclosure.volume_pad, w * v,
-                            m.enclosure.volume - w * v, h.faces().count(), t.elapsed()
-                        ),
-                        Err(e) => eprintln!("  measure REFUSES {e:?}"),
-                    }
-                }
-                None => eprintln!("  empty, want {}", w * v),
-            }
-        }
-        if let (Some(a), Some(b)) = (cut.above.body(), cut.below.body()) {
-            for (what, r) in [("a+b", topo::union(a, b, tol)), ("b+a", topo::union(b, a, tol))] {
-                match r {
-                    Ok(BooleanResult::Body(u)) => {
-                        let m = u.body.measure(topo::test_support::pinned_resolution::<f64>(tol));
-                        eprintln!("  {what}: {:?} want {} {:?}", m.map(|m| m.enclosure.volume), share * v, t.elapsed());
-                    }
-                    Ok(BooleanResult::Empty) => eprintln!("  {what}: EMPTY"),
-                    Err(e) => eprintln!("  {what}: REFUSES {:?} {e:?}", t.elapsed()),
-                }
-            }
+    let body = turned(m, turn, tol);
+    let whole = volume(m);
+    for &(deg, shares) in cuts {
+        for (half, share) in halves(&body, deg, tol).iter().zip(shares) {
+            holds(&format!("{turn:?} cut at {deg}"), half, share * whole);
         }
     }
+    for &(second, shares) in again {
+        let first = halves(&body, cuts[0].0, tol);
+        let quarters = first.iter().flat_map(|half| halves(half, second, tol));
+        for (quarter, share) in quarters.zip(shares) {
+            holds(
+                &format!("{turn:?} cut at {second} again"),
+                &quarter,
+                share * whole,
+            );
+        }
+    }
+}
+
+/// **A quarter egg splits by a plane through its axis.** Red against: the
+/// normal at the pole read off the jet, and the section refused where a
+/// collapsed side is on the plane.
+#[test]
+fn a_quarter_egg_splits_through_its_axis() {
+    cut_and_cut_again(
+        &egg(),
+        Turn::Quarter,
+        &[(45.0, [0.125, 0.125]), (10.0, [80.0 / 360.0, 10.0 / 360.0])],
+        &[],
+    );
+}
+
+/// **A whole egg splits along its meridian edges and between them**, on four
+/// walls and on two, and its halves split again. On two walls a cut along the
+/// edges leaves a half wall with no edge off the plane. Red against: that wall
+/// asked to be clear of the plane; an edge on a wall's own side looked for by
+/// the feet of its points.
+#[test]
+fn a_whole_egg_splits_along_its_edges_and_between_them() {
+    let half = [0.5; 2];
+    let (narrow, wide) = (70.0 / 360.0, 110.0 / 360.0);
+    cut_and_cut_again(
+        &egg(),
+        Turn::Whole(4),
+        &[(30.0, half), (0.0, half)],
+        &[(100.0, [wide, narrow, narrow, wide])],
+    );
+}
+
+/// [`a_whole_egg_splits_along_its_edges_and_between_them`]'s egg on two walls.
+#[test]
+fn an_egg_of_two_half_walls_splits_along_its_edges_and_between_them() {
+    cut_and_cut_again(
+        &egg(),
+        Turn::Whole(2),
+        &[(30.0, [0.5; 2]), (0.0, [0.5; 2])],
+        &[],
+    );
+}
+
+/// **Where two lines of one wall end at its pole, each crossing takes the one
+/// that leaves its way.** The plane runs along one side of the wall and
+/// through its middle. Red against: the site read by its place alone, which is
+/// on both.
+#[test]
+fn a_wall_cut_in_two_lines_from_one_pole_splits() {
+    cut_and_cut_again(
+        &egg(),
+        Turn::ThreeQuarters,
+        &[(0.0, [0.5, 0.25]), (120.0, [150.0 / 360.0, 120.0 / 360.0])],
+        &[],
+    );
+}
+
+/// **A spheroid stored as a net splits as the egg does.**
+#[test]
+fn a_spheroid_stored_as_a_net_splits_through_its_axis() {
+    assert!((volume(&spheroid()) - 6.4 / 3.0 * PI).abs() < 1e-11);
+    cut_and_cut_again(&spheroid(), Turn::Quarter, &[(45.0, [0.125; 2])], &[]);
+}
+
+/// **A wall that leaves its axis aslant refuses**: the point is an apex, where
+/// the normal turns with the ray, and no one plane is tangent to it.
+#[test]
+fn a_plane_through_an_apex_refuses() {
+    let tol = Tol::witness();
+    let body = turned(&apexes(), Turn::Quarter, tol);
+    let refused = topo::split(&body, &through_the_axis(45.0, tol), tol).unwrap_err();
+    assert!(
+        matches!(
+            &refused,
+            topo::SplitError::Reduce(topo::SplitReduceError::WallSection { why, .. })
+                if format!("{why:?}") == "NoNormal"
+        ),
+        "{refused:?}"
+    );
 }

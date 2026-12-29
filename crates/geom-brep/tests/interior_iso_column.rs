@@ -251,39 +251,47 @@ fn a2_an_interior_column_of_a_separable_rational_chart_certifies_at_interval() {
     a2_body::<geom_core::Interval>("A2 interval");
 }
 
-/// **A2b — a non-separable net refuses typed.** One weight of a row
-/// NOT live at `u*` is perturbed (so the column itself, and the
-/// schedule residual, are untouched): the net now varies along both
-/// parameters, no carrier can share the collapsed row's space, and the
-/// refusal names the weight net — structural, the same at every ε.
+/// **A2b — an interior column of a net weighted both ways certifies too.**
+/// One weight of a row NOT live at `u*` is perturbed, so the column itself is
+/// untouched and the net now varies along both parameters. The column's
+/// weights are then computed, and it certifies to a rounding against a carrier
+/// that is it, whatever common factor their weights stand at; against one with
+/// weights of its own it is refused, by how far they part.
 fn a2b_body<T: Decide + Bounds>(row: &str) {
     let chart = imported_wall(Some(11)); // row 5, column 1: `u ∈ [2√3, 3√3]`, far from u*
     let u_star = 3f64.sqrt() / 2.0;
-    let carrier = NurbsCurve3::new(
-        chart.knots_v_f64_interim().clone(),
-        vec![chart.eval(u_star, 0.0), chart.eval(u_star, 1.0)],
-        vec![1.0; 2],
-    )
-    .unwrap();
-    let refusal = certify_column::<T>(&chart, &carrier, u_star)
-        .err()
-        .unwrap_or_else(|| panic!("{row}: a non-separable weight net has no exact class"));
-    let PcurveCertifyError::IsoUnsupported { what } = refusal else {
-        panic!("{row}: the refusal is the typed class refusal, not a residual: {refusal:?}")
+    let carrier = |weights: [f64; 2]| {
+        NurbsCurve3::new(
+            chart.knots_v_f64_interim().clone(),
+            vec![chart.eval(u_star, 0.0), chart.eval(u_star, 1.0)],
+            weights.to_vec(),
+        )
+        .unwrap()
     };
+    for scale in [1.0, 3.0] {
+        let cache = certify_column::<T>(&chart, &carrier([scale; 2]), u_star)
+            .unwrap_or_else(|e| panic!("{row}: {}", e.render(geom_brep::recourse::Reading::Build)));
+        assert_certified(row, &cache);
+    }
+    let refusal = certify_column::<T>(&chart, &carrier([1.0, 1.5]), u_star)
+        .err()
+        .unwrap_or_else(|| panic!("{row}: weights of its own put the carrier off the column"));
     assert!(
-        what.contains("weight net varies in both directions"),
-        "{row}: the refusal names the weight net: {what}"
+        matches!(
+            refusal,
+            PcurveCertifyError::Escalated { .. } | PcurveCertifyError::ResidualExceeded { .. }
+        ),
+        "{row}: the refusal is the distance: {refusal:?}"
     );
 }
 
 #[test]
-fn a2b_a_non_separable_weight_net_refuses_typed() {
+fn a2b_an_interior_column_of_a_net_weighted_both_ways_certifies() {
     a2b_body::<f64>("A2b f64");
 }
 
 #[test]
-fn a2b_a_non_separable_weight_net_refuses_typed_at_interval() {
+fn a2b_an_interior_column_of_a_net_weighted_both_ways_certifies_at_interval() {
     a2b_body::<geom_core::Interval>("A2b interval");
 }
 

@@ -308,6 +308,11 @@ impl<T: Real> SplineImplicitPose<T> {
         &self.partner
     }
 
+    /// Whether a pole of the wall was decided on the plane.
+    pub(super) fn through_a_pole(&self) -> bool {
+        !self.poles.is_empty()
+    }
+
     /// Whether the partner is a plane, whose `φ` is linear.
     pub fn is_plane(&self) -> bool {
         matches!(self.partner, Surface::Plane { .. })

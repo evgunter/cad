@@ -3141,7 +3141,9 @@ fn edge_mid_offset<T: Decide>(
 ///   section that runs inside it with no crossing on it refused at the
 ///   reduce ([`super::wall_runs`]). So the wall keeps one side inside, the
 ///   one a vertex or an edge of it decided off the plane is on, both read
-///   above; a wall with none refuses (`Reach`) unless its reach reads.
+///   above. A wall that the plane bounds all round, a half of an egg's side,
+///   has none, and is read by the way it leaves one of those edges
+///   ([`leaves_on`]); a wall that no edge says that of refuses (`Reach`).
 ///   *Not yet*: the wall itself is not measured here, so where the reduce
 ///   misses a loop inside it nothing else does
 ///   (`work/sectarms/a-finished-halfs-spline-wall-is-held-by-its-boundary-alone.md`).
@@ -3231,7 +3233,9 @@ fn held_in_half_space<T: crate::props::AtRestPolicy>(
         {
             continue;
         }
-        if !super::classify::reach_clears_on(body, key, plane, side, band) {
+        let held = (kind == geom::SurfaceKind::Nurbs && leaves_on(body, face, plane, side, band))
+            || super::classify::reach_clears_on(body, key, plane, side, band);
+        if !held {
             return Err((EntityId::Face(key), HalfSpaceReading::Reach));
         }
     }
@@ -3269,6 +3273,57 @@ fn bounded_off_plane<T: Decide>(
             Some(PlaneSide::Above | PlaneSide::Below)
         ) || matches!(member, BoundaryMember::Edge { edge, .. } if off_plane.contains_key(edge.key()))
     })
+}
+
+/// **Whether `face`, a spline wall whose every edge lies in the plane, is on
+/// `side` of it**: it leaves an edge there, at the edge's middle, at an angle
+/// to the plane decided past the band over the edge's extent. The way it leaves
+/// is the face's outward normal crossed with the edge as the face walks it, at
+/// the edge's own image on the wall. The wall keeps to one side inside, so one
+/// edge says which.
+fn leaves_on<T: crate::props::AtRestPolicy>(
+    body: &Body<T>,
+    face: crate::live::FaceView<'_, T>,
+    plane: &super::SplitPlane<T>,
+    side: PlaneSide,
+    band: geom_core::Band,
+) -> bool {
+    let read = |he: crate::HalfEdgeKey, edge: crate::live::EdgeView<'_, T>| {
+        let curve = edge.certified()?;
+        let (t0, t1) = curve.params();
+        let t = geom::mid_param(t0, t1);
+        let image = crate::pcurves::pcurve_of(body, he, band).ok()?;
+        let image = image.eval(t);
+        let (at, along) = curve.carrier().ders1(t);
+        let along = if edge.record().he_plus == he {
+            along
+        } else {
+            -along
+        };
+        let normal = crate::face_normal::spline_outward_normal_on_image(
+            body,
+            face.key(),
+            (image.x, image.y),
+            at,
+            band,
+        )
+        .ok()?;
+        let into = normal.vec().cross(along);
+        let sine = into.dot(plane.normal.get()) / into.norm();
+        let extent = geom_brep::edge_extent_inf(curve.carrier(), t0, t1);
+        let margin = geom_core::Margin::levered(sine, extent);
+        crate::validate::decide_reported(SplitFinishRead::WallLeaves, margin, band).ok()
+    };
+    // question-mark: not-a-search — a wall keeps one side inside, so every edge
+    // that says one says the same; one in band says none, and the next is asked.
+    face.boundary()
+        .filter_map(|member| match member {
+            BoundaryMember::Edge { he, edge, .. } => read(he, edge),
+            BoundaryMember::Isolated { .. } => None,
+        })
+        .map(|decided| PlaneSide::of_sign(decided.sign))
+        .find(|&says| says != PlaneSide::On)
+        .is_some_and(|says| says == side)
 }
 
 /// [`held_in_half_space`]'s edge arm: whether an edge on `carrier` over
