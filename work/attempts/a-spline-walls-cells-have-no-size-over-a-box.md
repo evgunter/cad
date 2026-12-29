@@ -27,23 +27,27 @@ the whole cell's box was read, as off the carrier.
 
 ## The cure
 
-- A cell is sized over its points' enclosures, so no member's is larger.
-- A cell is also not quartered on once it is within twice its widest
-  coordinate's enclosure, since quartering takes it no lower. Without that
-  a box as wide as the band ran to the walk's cap of visits.
-
-**Why twice**, over 90 timed readings (two walls, on and off, at `f64`
-and over four boxes, ε 1e-9): at 1 they took 71 s and the slowest 11.2 s, at 2 they
-took 2.4 s and 0.15 s, and at 4 they took 2.1 s and 0.16 s. All three gave
-the same 90 answers. At 4 the draw of boxes answered one fewer.
+- **PR 11808 sized a cell over its points' enclosures**, by the greatest that a
+  member's cell can be. So the walks read a wall over a box. But they stop where a
+  cell is small enough, and a member's own cell can be smaller: its walk stops one
+  cell sooner, and refuses, where the box's goes on and answers. A box was shown clear
+  of a ball over a member that is not shown clear (PR 11172's review, M1, and
+  `spline_region::member_rows::a_ball_whose_walk_stops_within_the_box_holds_its_members`,
+  red with that size).
+- **PR 11172 sizes it by the least** that a member's cell can be
+  (`spline_trim::Patch::extent`), so a walk stops where some member's may.
+  `none_within` stops by the ball's greatest radius, which it had read as no value over
+  a box. The least size falls to nothing where a box is as wide as the cell, so
+  neither walk runs on to its cap there.
 
 ## What a leaf gains
 
-**`Off`, and not yet `In`.** Of 840 boxes about walls that move, 286 are
-answered with nothing left open, where main answered 92 of 420, each of
-them off the carrier. A point read in is read beside hundreds of
-escalations, at `f64` too
-(`a-cut-or-united-lofts-searches-leave-their-prunes-open-at-f64`).
+**`Off`, and `In` at a cell's own centre.** Of 840 boxes about walls that move, 286
+were answered with nothing left open, each off the carrier (before main was merged
+in). A point read in is mostly read beside hundreds of escalations, at `f64` too
+(`a-cut-or-united-lofts-searches-leave-their-prunes-open-at-f64`), but a point at the
+centre of a quarter is its own foot: 11 of 120 of those read in with nothing open
+(the review).
 
 **No driven document gains.** BOXFINISH's four lofts with a block through
 their side, united or cut out, driven at ±1e-3, fail alike with the cure
