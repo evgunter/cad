@@ -179,9 +179,14 @@ fn shelled(body: &AtRestBody<f64>, t: f64, open: bool) -> Result<AtRestBody<f64>
         _ => false,
     };
     let end = body.faces().map(|(f, _)| f).find(end).unwrap();
-    let ends: &[FaceKey] = if open { &[end] } else { &[] };
     let (tol, t) = (Tol::witness(), t * unit());
-    topo::shell_open(body, t, ends, tol, WorkAllowance::ONE).map(|made| made.body)
+    let made = if open {
+        let opening = topo::Opening::of([end], topo::OpeningMode::Flat);
+        topo::shell_open(body, t, &opening, tol, WorkAllowance::ONE)
+    } else {
+        topo::shell(body, t, tol, WorkAllowance::ONE)
+    };
+    made.map(|made| made.body)
 }
 
 /// Each door refuses `body` at `t` units for the edge of `wall` that meets

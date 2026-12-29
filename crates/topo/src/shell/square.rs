@@ -882,7 +882,7 @@ fn side<T: Decide + crate::props::AtRestPolicy>(
         of,
         strip,
         line,
-        outer: outer.carrier_as_read(),
+        outer: outer.stored_carrier().clone(),
         span: outer.params(),
         ahead: ahead(hollow, he),
     })
