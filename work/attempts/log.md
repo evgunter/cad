@@ -976,3 +976,4 @@ No MAJOR; 0 wrong in about 4.6 million points and rays, and in 2,367 boxes, wher
 - **PR 12205 approved** at fba4b04aa0, in its hosted run.
 - The two P1 rows of a ray along a ruling are one fault, and it reads whole points on the wrong side at the least ε (108 of 996 beside a cut cone). Cured on `attempts/rays-beside-a-ruling`.
 - `ShellWitnessRead::Side` ends drives of tapered bodies halved through their axis on no margin (12 of 12). No certificate is shown lost by it, so P2 and no cure now.
+- 21:42Z: **PRs 12205 and 11018 merged**, each by hand past one red of main's (`left_out_of_the_record_refuse`; F105 in the flagged census).
