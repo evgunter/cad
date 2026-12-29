@@ -711,3 +711,85 @@ fn a_thin_blade_in_the_band_still_refuses() {
     }
     got(1e4).expect("a blade past the band");
 }
+
+/// SCRATCH: the shells of the typed prisms, counted by cause.
+#[test]
+fn axp_probe_prisms() {
+    let tol = Tol::witness();
+    let mut tally: BTreeMap<String, usize> = BTreeMap::new();
+    let mut bad = vec![];
+    for wall in [0.002, 0.0005, 0.01] {
+        for sketch in scan() {
+            if sketch.turn != 0.0 && sketch.turn != 0.7 { continue; }
+            for quantum in quanta(tol) {
+                let Some(profile) = sketch.typed(quantum, 0.0, tol) else { continue };
+                let Ok(body) = extruded(&profile, tol) else { continue };
+                let band = Band::linear(tol).unwrap();
+                let class = joints(&body, sketch.joint(quantum)).first()
+                    .and_then(|&e| topo::edge_wedge(&body, e, band))
+                    .map_or("none".into(), |v| {
+                        let s = format!("{:?}", geom_brep::WedgeClass::from(v));
+                        s.split([' ', '(', '{']).next().unwrap().to_string()
+                    });
+                for open in [false, true] {
+                    let faces: Vec<_> = if open {
+                        body.faces().filter(|&(f, _)| matches!(body.face_surface(f), Ok(geom::Surface::Plane { frame, .. })
+                            if frame.axis().z.abs() > 0.5 && frame.origin().z > 0.25)).map(|(f, _)| f).collect()
+                    } else { vec![] };
+                    let key = match topo::shell_open(&body, wall, &faces, tol, geom_core::WorkAllowance::ONE) {
+                        Ok(s) => {
+                            let read = topo::mass_properties(&s.body, tol, topo::test_support::pinned_resolution(tol)).unwrap().enclosure;
+                            let want = hollow(sketch, quantum, wall, if open { DEPTH - wall } else { DEPTH - 2.0 * wall });
+                            let off = (read.volume - want).abs() - read.volume_pad;
+                            if off > 1e-11 + 5.0 * tol.eps() { bad.push(format!("{sketch:?} {quantum:e} {wall}: {} against {want}", read.volume)); "WRONG VOLUME".to_string() } else { "builds".to_string() }
+                        }
+                        Err(e) => {
+                            let s = format!("{e:?}");
+                            let name = |p: &str| s.find(p).map(|i| s[i..].chars().take(110).collect::<String>());
+                            name("predicate:").or_else(|| name("what:")).unwrap_or_else(|| s.chars().take(160).collect())
+                        }
+                    };
+                    *tally.entry(format!("wall {wall} open {open} {class}: {key}")).or_default() += 1;
+                }
+            }
+        }
+    }
+    panic!("AXP eps {:e}\n{tally:#?}\nbad {}: {:#?}", tol.eps(), bad.len(), &bad[..bad.len().min(10)]);
+}
+
+/// The volume left of the prism hollowed by `t`, the cavity `deep`.
+fn hollow(s: Sketch, quantum: f64, t: f64, deep: f64) -> f64 {
+    let (sin, cos) = s.turn.sin_cos();
+    let at = |x: f64, y: f64| [typed(x * cos - y * sin, quantum), typed(x * sin + y * cos, quantum)];
+    let (l, r) = (s.l, s.r);
+    let [a, p, q, z] = [at(0.0, 0.0), at(0.0, l), at(r * s.s.cos() - r, l + r * s.s.sin()), at(r * s.s.cos() - r - 0.3, 0.0)];
+    let (dx, dy) = (q[0] - p[0], q[1] - p[1]);
+    let chord = dx.hypot(dy);
+    let off = (r * r - chord * chord / 4.0).sqrt();
+    let c = [f64::midpoint(p[0], q[0]) - dy / chord * off, f64::midpoint(p[1], q[1]) + dx / chord * off];
+    let line = |u: [f64; 2], v: [f64; 2]| { let d = [v[0] - u[0], v[1] - u[1]]; let n = d[0].hypot(d[1]); ([-d[1] / n, d[0] / n], [d[0] / n, d[1] / n]) };
+    let area = |a: [f64; 2], p: [f64; 2], q: [f64; 2], z: [f64; 2], r: f64| {
+        let cross = |u: [f64; 2], v: [f64; 2]| (u[0] - a[0]) * (v[1] - a[1]) - (u[1] - a[1]) * (v[0] - a[0]);
+        let half = (((q[0] - p[0]).hypot(q[1] - p[1])) / 2.0 / r).asin();
+        (cross(a, p) + cross(p, q) + cross(q, z) + cross(z, a)) / 2.0 + r * r * (half - half.sin() * half.cos())
+    };
+    let whole = area(a, p, q, z, r);
+    // Each line in by t; the arc at r - t.
+    let on_arc = |u: [f64; 2], v: [f64; 2], corner: [f64; 2]| {
+        let (n, d) = line(u, v);
+        let h = n[0] * (c[0] - u[0]) + n[1] * (c[1] - u[1]) - t;
+        let foot = [c[0] - n[0] * h, c[1] - n[1] * h];
+        let side = (corner[0] - c[0]) * d[0] + (corner[1] - c[1]) * d[1];
+        let old = (h + t).abs();
+        let reach = if h * (h + t) > 0.0 { side * ((r - t + h.abs()) / (r + old)).sqrt() } else { side.signum() * ((r - t).powi(2) - h * h).sqrt() };
+        [foot[0] + d[0] * reach, foot[1] + d[1] * reach]
+    };
+    let two = |u: [f64; 2], v: [f64; 2], w: [f64; 2]| {
+        let ((n, _), (m, _)) = (line(u, v), line(v, w));
+        let det = n[0] * m[1] - n[1] * m[0];
+        let (b, e) = (n[0] * v[0] + n[1] * v[1] + t, m[0] * v[0] + m[1] * v[1] + t);
+        [(b * m[1] - n[1] * e) / det, (n[0] * e - m[0] * b) / det]
+    };
+    let inner = area(two(z, a, p), on_arc(a, p, p), on_arc(q, z, q), two(q, z, a), r - t);
+    whole * DEPTH - inner * deep
+}
