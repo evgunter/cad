@@ -222,28 +222,20 @@ fn walked(offset: f64, s: (f64, f64), t: (f64, f64), lift: (f64, f64), shares: b
 
 /// **A pair whose box is not shown to be one curve is the walk's, and it says
 /// what each member's reading says**: two ovals a lift apart that is boxed about
-/// the zero, so that some members are one curve and the box is not. Where the
-/// spans share no run the walk answers, and lists as many meetings as the member
-/// that is one curve and the one that is not. Where they share one it refuses,
-/// and what was left open goes on the record.
+/// the zero, so that some members are one curve and the box is not. Two spans
+/// that stand apart are answered, with as many meetings as the member that is
+/// one curve and the one that is not. Two that abut are refused, and what was
+/// left open goes on the record.
 #[test]
 fn a_pair_not_shown_to_be_one_is_the_walks() {
     let z = band().zero();
-    let lift = (0.5 * z, 1.5 * z);
-    let s = (0.0, 1.0);
-    for (what, t, shares) in [
-        ("abutting", (1.0, 2.0), false),
-        ("apart", (1.5, 2.5), false),
-        ("overlapping", (0.9, 1.4), true),
-    ] {
-        let at = std::time::Instant::now();
-        let r = walked(0.5, s, t, lift, shares);
-        eprintln!("TIME {what} {r} {:?}", at.elapsed());
-    }
+    let read = |t| walked(0.5, (0.0, 1.0), t, (0.5 * z, 1.5 * z), false);
+    assert!(read((1.5, 2.5)), "apart");
+    assert!(!read((1.0, 2.0)), "abutting");
 }
 
 /// [`a_pair_not_shown_to_be_one_is_the_walks`] over drawn ovals, lifts and
-/// spans that abut, stand apart or overlap.
+/// spans that abut, stand apart or overlap: two that share a run are refused.
 #[test]
 fn a_drawn_pair_not_shown_to_be_one_is_the_walks() {
     let z = band().zero();

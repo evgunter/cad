@@ -133,44 +133,87 @@ fn two_copies_pair_and_do_not_run_in_though_a_direction_leans_in_band() {
     assert!(!runs_into(&face, edge, band).unwrap());
 }
 
-/// **Over a box some of whose members show one edge, the question goes on the
-/// record where the box is answered otherwise, and nowhere else.** The copy is
-/// lifted by a box, at its far end or between its ends. With its direction turned well into the face a
-/// member that shows one edge has no side, and the box has one: told, the box is
-/// split. Untold are a box with no such member, clear of the zero or in the gap
-/// throughout, and one whose directions tie, which answers as they do. Red where
-/// the question leaves nothing, or leaves it whatever the members show.
-#[test]
-fn a_box_is_told_of_members_that_show_one_edge_where_it_answers_otherwise() {
+/// A copy lifted at its control point `nth` by a box, in zeros, its direction
+/// leaning by `lean`: the side it answers, whether as one edge, and how many
+/// questions it leaves on the record.
+fn told(nth: usize, lift: Boxed, lean: f64) -> (Sign, bool, usize) {
     let band = Band::linear(Tol::witness()).unwrap();
     let z = band.zero();
-    let face = corner(0.0, true);
-    for (what, lift, lean, told) in [
-        ("some members one edge", (0.0, 20.0), 0.5, 1),
-        ("and answered alike", (0.0, 20.0), 0.0, 0),
-        ("none, in the gap", (3.0, 4.0), 0.5, 0),
-        ("none, past the zero", (3.0, 20.0), 0.5, 0),
-        ("none, apart", (20.0, 30.0), 0.5, 0),
-        ("all", (0.0, 0.5), 0.5, 0),
+    let own = over(lifted(nth, (lift.0 * z, lift.1 * z)), (0.0, 1.0));
+    let (dir, reach) = near(1.0, lean);
+    let edge = (dir, reach, Some(&own));
+    let (read, open) = left(|| within_curve_signs(&corner(0.0, true), edge, band));
+    let [(side, by), _] = read.unwrap().unwrap();
+    (side, by == ReadBy::OneEdge, open)
+}
+
+/// The control points of a copy that [`told`] lifts: between its ends, and its
+/// far end.
+const BETWEEN: usize = 2;
+const FAR: usize = 3;
+
+/// **Over a box some of whose members show one edge, the question goes on the
+/// record where the box is answered otherwise, and nowhere else.** The copy is
+/// lifted by a box, at its far end or between its ends. With its direction
+/// turned well into the face a member that shows one edge has no side, and the
+/// box has one: told, the box is split. Untold are a box with no such member,
+/// clear of the zero or in the gap throughout, and one whose directions tie,
+/// which answers as they do. Red where the question leaves nothing, or leaves it
+/// whatever the members show.
+#[test]
+fn a_box_is_told_of_members_that_show_one_edge_where_it_answers_otherwise() {
+    let both = [BETWEEN, FAR].as_slice();
+    for (what, nths, lift, lean, want) in [
+        (
+            "some members one edge",
+            both,
+            (0.0, 20.0),
+            0.5,
+            (Sign::Positive, false, 1),
+        ),
+        (
+            "and answered alike",
+            both,
+            (0.0, 20.0),
+            0.0,
+            (Sign::Zero, false, 0),
+        ),
+        (
+            "none, in the gap",
+            both,
+            (3.0, 4.0),
+            0.5,
+            (Sign::Positive, false, 0),
+        ),
+        (
+            "none, past the zero",
+            both,
+            (3.0, 20.0),
+            0.5,
+            (Sign::Positive, false, 0),
+        ),
+        // `BETWEEN` is the next row's, which the walk takes seconds over.
+        (
+            "none, apart",
+            &[FAR],
+            (20.0, 30.0),
+            0.5,
+            (Sign::Positive, false, 0),
+        ),
+        ("all", both, (0.0, 0.5), 0.5, (Sign::Zero, true, 0)),
     ] {
-        for nth in [2, 3] {
-            let own = over(lifted(nth, (lift.0 * z, lift.1 * z)), (0.0, 1.0));
-            let (dir, reach) = near(1.0, lean);
-            let edge = (dir, reach, Some(&own));
-            let at = std::time::Instant::now();
-            let (read, open) = left(|| within_curve_signs(&face, edge, band));
-            eprintln!("TIME {what} {nth} {:?}", at.elapsed());
-            let [(side, by), _] = read.unwrap().unwrap();
-            let shown = what == "all";
-            assert_eq!(by == ReadBy::OneEdge, shown, "{what}, {nth}");
-            let want = if shown || lean == 0.0 {
-                Sign::Zero
-            } else {
-                Sign::Positive
-            };
-            assert_eq!((side, open), (want, told), "{what}, {nth}");
+        for &nth in nths {
+            assert_eq!(told(nth, lift, lean), want, "{what}, {nth}");
         }
     }
+}
+
+/// [`a_box_is_told_of_members_that_show_one_edge_where_it_answers_otherwise`],
+/// of two copies that end together and part past the band between.
+#[test]
+fn a_box_whose_copies_part_between_their_ends_is_told_nothing() {
+    let got = told(BETWEEN, (20.0, 30.0), 0.5);
+    assert_eq!(got, (Sign::Positive, false, 0));
 }
 
 /// **Two copies of a loop that leave its vertex opposite ways are no one edge
