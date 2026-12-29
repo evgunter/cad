@@ -29,9 +29,17 @@ fn square(half: f64) -> ProfileLoop<f64> {
 
 /// The loft at degree 2 of `sections` standing at `zs`.
 fn loft(sections: impl IntoIterator<Item = ProfileLoop<f64>>, zs: &[f64]) -> Solid {
+    loft_of_degree(2, sections, zs)
+}
+
+fn loft_of_degree(
+    degree: usize,
+    sections: impl IntoIterator<Item = ProfileLoop<f64>>,
+    zs: &[f64],
+) -> Solid {
     let sections: Vec<Section> = sections.into_iter().map(|s| vec![s]).collect();
     let order = sweep::LoftMatch::InOrder;
-    let made = sweep::loft_body::<f64>(&sections, &stacked_at(zs), &order, 2, tol());
+    let made = sweep::loft_body::<f64>(&sections, &stacked_at(zs), &order, degree, tol());
     finished("the loft", made.unwrap().body.into_body(), tol())
 }
 
@@ -304,6 +312,90 @@ fn the_block_given_first_builds_the_same() {
     let (union, bar) = built("the union", topo::boolean::union(&block, &loft, tol()));
     let ((va, pa), (vb, pb)) = (volume(&loft), volume(&block));
     assert!((union - (va + vb - bitten(y, z))).abs() <= bar + pa + pb + 1e-8);
+}
+
+/// **A block that stands inside the loft, with part of the rim in its side
+/// from within, is united with it, cut from it as a pocket or a hole and
+/// kept in common with it.** The rim's piece lies in the block's side as a
+/// spline lies in a plane. All four answers build, and the union builds with
+/// the block given first.
+fn pocket(told: &str, loft: &Solid, block: &Solid, shared: f64) {
+    all_build(told, loft, block, shared);
+    let (union, bar) = built(told, topo::boolean::union(block, loft, tol()));
+    let ((va, pa), (vb, pb)) = (volume(loft), volume(block));
+    let want = va + vb - shared;
+    assert!(
+        (union - want).abs() <= bar + pa + pb + 1e-8,
+        "{told}, the block first: {union} for {want}"
+    );
+}
+
+#[test]
+fn a_pocket_in_the_middle_of_the_rim() {
+    let block = block((0.0, 1.0), (-0.5, 0.5), (1.5, 3.0));
+    pocket("a pocket", &barrel(), &block, 0.5);
+}
+
+#[test]
+fn a_pocket_from_side_to_side() {
+    let block = block((-1.0, 1.0), (-0.5, 0.5), (1.5, 3.0));
+    pocket("a wide pocket", &barrel(), &block, 1.0);
+}
+
+#[test]
+fn a_pocket_past_the_barrels_middle() {
+    let block = block((0.0, 1.0), (-0.5, 0.5), (0.5, 3.0));
+    pocket("a deep pocket", &barrel(), &block, 1.5);
+}
+
+#[test]
+fn a_pocket_that_ends_at_the_rims_corner() {
+    let block = block((0.0, 1.0), (0.2, 1.0), (1.5, 3.0));
+    pocket("a pocket at a corner", &barrel(), &block, 0.4);
+}
+
+#[test]
+fn a_hole_through_both_caps() {
+    let block = block((0.0, 1.0), (-0.5, 0.5), (-1.0, 3.0));
+    pocket("a hole", &barrel(), &block, 2.0);
+}
+
+#[test]
+fn a_pocket_in_the_small_end_of_a_frustum() {
+    let frustum = loft_of_degree(1, [1.0, 1.5].map(square), &[0.0, 2.0]);
+    let block = block((0.0, 1.0), (-0.5, 0.5), (-1.0, 0.5));
+    pocket("a frustum", &frustum, &block, 0.5);
+}
+
+/// The wall leans in under the rim, so the block's side leaves the loft
+/// below it: at `z` the loft's half-width is `0.6 + 0.2 z`.
+#[test]
+fn a_notch_in_the_wide_end_of_a_frustum() {
+    let frustum = loft_of_degree(1, [0.6, 1.0].map(square), &[0.0, 2.0]);
+    let block = block((0.0, 1.0), (-0.5, 0.5), (1.5, 3.0));
+    pocket("a flared frustum", &frustum, &block, 0.475);
+}
+
+/// **A pocket whose side stands beside the rim's plane is flush with it
+/// within the zero and refuses in the band past it**, on either side of the
+/// rim.
+#[test]
+fn a_pocket_beside_the_rims_plane_is_flush_within_the_zero_alone() {
+    let loft = barrel();
+    let zero = geom_core::Band::linear(tol()).unwrap().zero();
+    for zeros in [0.5, 0.99, 1.5, 5.0, -0.5, -0.99, -1.5, -5.0] {
+        let block = block((0.0, 1.0 + zeros * zero), (-0.5, 0.5), (1.5, 3.0));
+        for (op, answer, want) in [
+            ("union", topo::boolean::union(&loft, &block, tol()), 1.0),
+            ("less", topo::boolean::subtract(&loft, &block, tol()), -0.5),
+        ] {
+            let told = format!("{op}, {zeros} zeros");
+            println!(
+                "{told}: {:?}",
+                answer.as_ref().map(|_| want).map_err(|e| format!("{e:?}"))
+            );
+        }
+    }
 }
 
 /// **A block whose edge lies along the wall inside it still refuses**, at the
