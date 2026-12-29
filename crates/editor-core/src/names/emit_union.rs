@@ -64,7 +64,10 @@
 //! - a vertex is named for the member vertex at its point, `Merged` of
 //!   the several where more than one member has a vertex there, and at a
 //!   member's own pinch, where it has two, for the one that the fold's
-//!   name descends from ([`Flush::member_vertices`]), each copy of a member corner the
+//!   name descends from ([`Flush::member_vertices`]). Where the finished
+//!   body has several vertices at the point, a member's corner is that of
+//!   those which hold a face of it that not all of them hold
+//!   ([`Flush::others_corners`]). Each copy of a member corner the
 //!   finished body holds as several a `Fragment(Borders)` of it
 //!   ([`name_corner_copies`]), or for the lines through it — the
 //!   member edge it lies on (or the set of those flush on one line) and
