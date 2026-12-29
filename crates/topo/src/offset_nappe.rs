@@ -20,14 +20,17 @@
 //! window, per door — is a sign that can disagree with itself, which is
 //! the whole hazard.
 //!
-//! Every reader of a corner at a cone's apex asks it too, once, where the
-//! corner's face is resolved (`sector_face::resolve`, kept as
-//! `ConeApex::nappe`): tier 3′, the boolean, the splitter and the star walk.
-//! None takes it from the way an edge leaves the apex, which on a spline
-//! nothing certifies, and which may point at the other nappe.
+//! A corner of a face at its cone's apex asks it too
+//! (`sector_face::half_at_apex`, kept as `ConeApex::nappe`): tier 3′'s, the
+//! boolean's, the splitter's and the star walk's. None takes it from the way
+//! an edge leaves the apex, which on a spline nothing certifies, and which may
+//! point at the other nappe.
 //!
-//! **The tree at large reads the nappe in four more places**, none of
-//! them this lane's and none of them this module's to unify:
+//! **The tree at large reads the nappe in more places**, none of them this
+//! module's to unify. In this crate, `pcurves::decision`'s `apex_nappe` reads
+//! an edge's, at its far end or its middle, where its certificate holds it;
+//! `boolean::join`'s apex plane reads the one a joined ruling points at; and
+//! `trace` reads a section's own. The others are
 //! `geom-brep/src/pcurve_cache.rs` (`geom_brep::ChartClass::ConeNappe`, per
 //! point), `geom-brep/src/props/curved.rs` (`geom_brep::ConeFaceRead::Nappe`, over a
 //! window) and `topo/src/solid_contain.rs` (three predicates

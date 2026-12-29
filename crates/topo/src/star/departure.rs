@@ -12,6 +12,7 @@ use crate::entity::{EntityId, HalfEdgeKey, VertexKey};
 use crate::live::{Proven, proven};
 
 use super::StarFault;
+use crate::sector_face::{RulingCircle, SectorFaceError};
 
 /// **How an edge leaves a vertex**: the unit direction it leaves along,
 /// how far it reaches from the vertex ([`EdgeReach`], read once off the
@@ -96,6 +97,76 @@ impl<T: Decide> Departure<T> {
             )
         };
         Ok(Self { dir, reach, behind })
+    }
+
+    /// **The departure along the ruling the edge leaves by, where it leaves
+    /// a cone's apex**: `self`, of `he` at `vertex`, turned from its slope
+    /// onto the ruling its two faces share there
+    /// ([`crate::sector_face::RulingCircle::left_by`]). A line leaves along
+    /// its ruling, and an edge beside no cone at its apex as it stands.
+    ///
+    /// Every star is walked from departures read so ([`super::walk::Orbit`]),
+    /// so that a bound, whichever of its two faces reads it, is one ruling
+    /// there and never a slope. **The readings that take [`Departure::of`]
+    /// itself read no half**: tier 3's pinch corners, the fate cut's and the
+    /// slit's turn about one normal of a face, which a cone has none of at
+    /// its apex, and a junction's rim, a circle on its face, passes no apex.
+    /// A plane's corner there reads its edge's slope, off by the slope's own
+    /// error.
+    ///
+    /// # Errors
+    ///
+    /// [`StarFault::Face`]: the face's half, or the ruling, is not read.
+    pub(crate) fn along_its_ruling(
+        self,
+        body: &Body<T>,
+        vertex: VertexKey,
+        he: HalfEdgeKey,
+        band: geom_core::Band,
+    ) -> Result<Self, StarFault> {
+        let Behind::CurvedEdge { bend, arc, extent } = self.behind else {
+            return Ok(self);
+        };
+        let mate = body.proven_mate(he, crate::live::link(EntityId::Vertex(vertex), "orbit"));
+        let plane = |half| match body.proven_face(body.face_of_linked(half)).surface() {
+            Ok(geom::Surface::Plane { frame, .. }) => {
+                Some(RulingCircle::of_plane(frame.axis_unit()))
+            }
+            _ => None,
+        };
+        let mut beside = [None, None];
+        for (at, half) in beside.iter_mut().zip([he, mate.mate]) {
+            let face = body.face_of_linked(half);
+            *at = crate::sector_face::cone_at_apex(body, vertex, face, band)
+                .map_err(|why| StarFault::Face(SectorFaceError::ApexUnread { face, why }))?
+                .map(|cone| (face, cone.rulings()));
+        }
+        let (face, cone, other) = match beside {
+            [None, None] => return Ok(self),
+            [Some((face, cone)), Some((_, other))] => (face, cone, Some(other)),
+            [Some((face, cone)), None] => (face, cone, plane(mate.mate)),
+            [None, Some((face, cone))] => (face, cone, plane(he)),
+        };
+        let ruling = cone
+            .left_by(other, self.dir, extent, band)
+            .map_err(|why| StarFault::Face(SectorFaceError::ApexUnread { face, why }))?;
+        let edge = body.linked_edge(mate.edge, EntityId::HalfEdge(he), "edge");
+        let curve = edge.certified().ok_or(StarFault::NoCarrier(mate.edge))?;
+        let turned = geom_brep::ConicDeparture {
+            tangent: self.dir,
+            extent,
+            bend,
+        }
+        .along(curve, he == edge.record().he_plus, ruling);
+        Ok(Self {
+            dir: turned.tangent,
+            behind: Behind::CurvedEdge {
+                bend: turned.bend,
+                arc,
+                extent,
+            },
+            ..self
+        })
     }
 }
 

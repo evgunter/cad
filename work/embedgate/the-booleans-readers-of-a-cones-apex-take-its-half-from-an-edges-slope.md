@@ -69,9 +69,11 @@ door.
 
 `sector_face::resolve`, which mints every `ConeApex`, reads the half once where the
 face's corners stand, and keeps it (`ConeApex::nappe`). Every reader in the table takes
-it from there, tier 3′'s too, and the sense of the sweep is stated from it. A bound's
-direction still says where round the axis the bound is, and nothing more
-(`ConeApex::ruling_at`).
+it from there, tier 3′'s too, and the sense of the sweep is stated from it. A spline
+bound's slope is turned into a ruling once, where the star is walked
+(`star::Departure::along_its_ruling`): the one that the edge's two faces share, or else
+the one nearest the slope. So every reader of a bound gets a ruling on the face's half,
+the splitter's germ and the record of an edge's side too.
 
 The cube's three edges are recorded `In`, seam straight and leaning alike, and a plate,
 an edge, a corner and a notch through the apex give one result either way

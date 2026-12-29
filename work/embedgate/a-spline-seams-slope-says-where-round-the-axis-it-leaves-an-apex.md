@@ -12,15 +12,25 @@ refs: [the-booleans-readers-of-a-cones-apex-take-its-half-from-an-edges-slope]
 ## Finding
 
 At a cone's apex a sector's bound is known by where round the axis it leaves
-(`ConeApex::ruling_at`, `azimuth_from`, `turn` in `crates/topo/src/sector_face.rs`). For
-an edge on a spline that is read off its slope, which nothing certifies. The half of
-the cone no longer is (PR 12099), and this is what is left of the same reading.
+(`azimuth_from`, `turn` in `crates/topo/src/sector_face.rs`). For an edge on a spline
+**between two faces of one cone** (a seam) that is read off its slope, which nothing
+certifies: the ruling taken is the one nearest the slope (`RulingCircle::left_by`), off
+the true one by at most twice the slope's error. The half of the cone is no longer read
+so (PR 12099), and this is what is left of the same reading.
+
+Where the edge's two faces cross along it (a cone and a plane through its apex, or two
+cones with one apex) the ruling they share is taken, and the slope only chooses between
+two. **Two cases still take the nearest**: faces that touch along the edge, or cross so
+shallowly that an ε in either would turn their crossing by more than the root of ε over
+the edge's length; and a cone beside a surface that is no plane and no cone. There the
+ruling lies on the first face of the two and may be off the other, by as much as the
+slope's own error allows. With two cones it may then be on the second one's other half.
+No body with such an edge was built.
 
 **The error is not small on a narrow cone.** On one of half-angle 0.1 rad, a seam that
 leans 0.25 rad sideways has its slope 68° round from its ruling, and one that leans
-inward past the axis has it on the opposite side. Exactly along the axis, or over an
-enclosure that holds it, the azimuth is undecided and refuses. A rounding off the axis,
-at `f64`, it is decided by the rounding.
+inward past the axis has it on the opposite side. Along the axis, or in band of it over
+the edge's length, the edge refuses (`ApexUnread::NoRuling`).
 
 **No wrong answer is known.** Against the straight seam (volume, faces, edge classes),
 45 or 60 bodies in three operations for each seam, at ε 1e-9:
@@ -36,7 +46,6 @@ leans to its other half, which is PR 12099's. The answers with no straight one t
 them to have volumes that sum, and what the cone and the body share agrees with 40
 million points drawn at random, to 0.3 %. The straight seam's refusal there is its
 result's volume.
-
 
 These are counts, and no argument.
 

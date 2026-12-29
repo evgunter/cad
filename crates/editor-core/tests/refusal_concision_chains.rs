@@ -959,7 +959,7 @@ mod kernel {
             Band, CurvedBooleanUnsupported, WallSection, CrossingEscalated,
             TangencyUnsupported, KnifeEdge, SliverVertex, SliverSection, SliverSector,
             SectionGermsEscalated,
-            SectionGermsUnordered, ApexSection, VertexNearConeAxis, ApexUndecided, NonFiniteSectorChord,
+            SectionGermsUnordered, ApexSection, VertexNearConeAxis, ApexUndecided, ConeApexUnread, NonFiniteSectorChord,
             UnderflowedSectorChord,
             ConsecutiveOnSectors, StaleVertex, LoneVertex, NoCarrierAtVertex,
             UnrecordedSide, FaceReachUnread, UncoveredFace, PendingFace, CrossingInsertion, Euler,
@@ -3052,6 +3052,14 @@ fn split() -> Vec<(String, NodeErrorKind)> {
                 vertex,
                 face,
                 diag: diag(),
+            },
+        ),
+        (
+            "ConeApexUnread",
+            R::ConeApexUnread {
+                vertex,
+                face,
+                why: topo::ApexUnread::BothHalves,
             },
         ),
         ("ConsecutiveOnSectors", R::ConsecutiveOnSectors { vertex }),

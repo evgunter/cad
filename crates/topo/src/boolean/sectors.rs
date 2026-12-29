@@ -871,6 +871,7 @@ impl SectorFaceError {
                 face,
                 band,
             },
+            Self::ApexUnread { face, why } => BooleanError::ConeApexUnread { operand, face, why },
         }
     }
 }

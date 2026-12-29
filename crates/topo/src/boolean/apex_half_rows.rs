@@ -11,7 +11,7 @@
 #![allow(clippy::unwrap_used, clippy::panic)]
 
 use super::{Operand, SideCode};
-use crate::census::apex_seam_rows::{HIGH, LEAST, WIDE, cone};
+use crate::census::apex_seam_rows::{HIGH, LEAST, WIDE, cone, cone_to};
 use crate::offset_nappe::Nappe;
 use crate::test_support_fixtures::{brick, prism_z};
 use crate::{AtRestBody, Body, BooleanResult, intersect, subtract, union};
@@ -177,5 +177,44 @@ fn a_body_the_cone_crosses_at_its_apex_gives_one_result() {
         ("a notch", prism_z(&ell, -1.0, 1.0, tol()).body),
     ] {
         alike(what, &turned(&body, &turn));
+    }
+}
+
+/// **A leaning seam lies on the cone that it bounds, and on that cone cut
+/// taller**: the taller cone, turned about the axis they share, less the
+/// cone, seam leaning against seam straight, with every edge on the other's
+/// wall recorded `On`. Red where an edge's side is read a reach out along
+/// its slope: the two seams are then recorded `Out`. Tests nothing at an `ε`
+/// finer than 1e-9.
+///
+/// Their union and their intersection refuse, whichever way either seam
+/// leaves
+/// (`work/embedgate/two-cones-on-one-axis-from-one-apex-have-no-union.md`).
+#[test]
+fn a_leaning_seam_is_on_the_taller_cone_it_lies_in() {
+    if tol().eps() < LEAST {
+        return;
+    }
+    let about = [(Vec3::unit_z(), 0.4)];
+    let tall: f64 = 0.14;
+    let less = core::f64::consts::PI / 3.0 * WIDE.tan().powi(2) * (tall.powi(3) - HIGH.powi(3));
+    let pair = |off: f64| {
+        let small = turned(&cone(off, Nappe::Opening), &[]);
+        let tall = turned(&cone_to(tall, off, Nappe::Opening), &about);
+        let (left, records) = given("the taller less it", subtract(&tall, &small, tol()));
+        assert!((left - less).abs() <= 1e-9, "{off}: {left} of {less}");
+        for refused in [union(&small, &tall, tol()), intersect(&small, &tall, tol())] {
+            let kind = refused.map(|_| ()).map_err(|e| e.kind());
+            assert_eq!(
+                kind,
+                Err(crate::BooleanErrorKind::NormalAtConeApex),
+                "{off}"
+            );
+        }
+        records
+    };
+    let straight = pair(0.0);
+    for off in [0.1, 14_f64.to_radians()] {
+        assert_eq!(pair(off), straight, "{off}");
     }
 }

@@ -15330,12 +15330,17 @@ fn vertex_normal<T: Decide>(at: crate::sector_face::VertexFace<T>) -> Result<Vec
 
 /// **The cause [`tangent_sectors`] names for a corner face
 /// [`crate::sector_face::resolve`] refuses**: an apex in band by its own
-/// standing, and every other refusal the curved reading's abort under
+/// standing, a decided one whose rulings are not read as a corner with no
+/// tangent plane, and every other refusal the curved reading's abort under
 /// its own name ([`TouchUnread::Curved`]).
 fn corner_cause(why: &crate::sector_face::SectorFaceError) -> TouchUnread {
     use crate::sector_face::SectorFaceError;
     match why {
         SectorFaceError::ApexUndecided { .. } => TouchUnread::kept(Refusal::of_apex()),
+        SectorFaceError::ApexUnread { why, .. } => match why.standing() {
+            Refusal::Limit => TouchUnread::Curved(CurvedUnread::NoTangentPlane),
+            in_band => TouchUnread::kept(in_band),
+        },
         // A corner on a spline crease reads the normal on its sector's
         // side (`sector_face`); a crease that refuses still is an
         // irregular point, a side the band cannot read or a corner that

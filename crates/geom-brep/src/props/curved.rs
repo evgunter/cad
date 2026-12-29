@@ -3502,7 +3502,10 @@ fn cone_nappe<T: Decide>(ends: &[T], band: Band) -> Result<T, PropsError> {
 /// with its conic span decided (`require_cone_conic_spans`), and every
 /// edge's slant range, read off its cover over its span along the axis
 /// (`Curve3::cover_over`, a spline's its control hull's), lies on one
-/// nappe (`cone_nappe`). A spline's or a
+/// nappe (`cone_nappe`). Where the hulls do not decide it a spline is read
+/// again off its knot spans' quarters, each its own hull: one that leaves
+/// the apex aslant is within its certificate of the cone, and its last
+/// span's hull stands several times as far off. A spline's or a
 /// spiric's distance off the cone is not decided here, nor charged
 /// (`work/sectcone/the-cone-cap-lane-charges-no-pad-for-a-fitted-edge-off-the-cone.md`).
 ///
@@ -3516,24 +3519,56 @@ pub fn require_cone_cap<T: Decide>(
     band: Band,
 ) -> Result<(), PropsError> {
     let cos_a = slope.cos();
+    let slants = |e: &LoopEdge<T>, (t0, t1): (T, T)| {
+        let (lo, hi) = e
+            .carrier
+            .cover_over(geom::cover::ParamWindow::new(t0, t1))
+            .map_err(|_| PropsError::QuadratureUnsupported {
+                what: "a cone cap edge with no cover over its span",
+            })?
+            .range_along(apex, axis.get());
+        Ok([lo / cos_a, hi / cos_a])
+    };
     let mut ends = Vec::new();
     for &edges in loops {
         for e in edges {
             if !e.carrier.is_curved() || e.carrier.conic().is_some() {
                 require_on_cone(apex, axis, slope, e, band)?;
             }
-            let (lo, hi) = e
-                .carrier
-                .cover_over(geom::cover::ParamWindow::new(e.t0, e.t1))
-                .map_err(|_| PropsError::QuadratureUnsupported {
-                    what: "a cone cap edge with no cover over its span",
-                })?
-                .range_along(apex, axis.get());
-            ends.extend([lo / cos_a, hi / cos_a]);
+            ends.extend(slants(e, (e.t0, e.t1))?);
         }
         require_cone_conic_spans(edges, band)?;
     }
+    if cone_nappe(&ends, band).is_ok() {
+        return Ok(());
+    }
+    let mut ends = Vec::new();
+    for e in loops.iter().copied().flatten() {
+        for span in span_quarters(e) {
+            ends.extend(slants(e, span)?);
+        }
+    }
     cone_nappe(&ends, band).map(|_| ())
+}
+
+/// The quarters of each knot span of `e`'s carrier within its own span, end
+/// to end over it; the whole of it for one that is no clamped spline.
+fn span_quarters<T: Decide>(e: &LoopEdge<T>) -> Vec<(T, T)> {
+    const QUARTERS: u32 = 4;
+    // A loop's breaks are its base turn's, which its span may pass.
+    let (Curve3::Nurbs(_), Some(breaks)) = (&e.carrier, e.carrier.knot_breaks()) else {
+        return vec![(e.t0, e.t1)];
+    };
+    // A knot span off the edge's own clamps to a point at its end.
+    let within = |t: T| t.max(e.t0).min(e.t1);
+    breaks
+        .windows(2)
+        .flat_map(|span| {
+            let (a, b) = (within(span[0]), within(span[1]));
+            let at = move |k| T::station(a, b, k, QUARTERS);
+            (0..QUARTERS).map(move |k| (at(k), at(k + 1)))
+        })
+        .collect()
 }
 
 /// **An edge lies on the cone**, each incidence decided at the true

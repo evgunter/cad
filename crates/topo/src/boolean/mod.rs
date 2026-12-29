@@ -5039,6 +5039,21 @@ pub enum BooleanError {
         /// The band the distance off the axis was classified against.
         band: Band,
     },
+    /// A vertex the boolean classifies is the apex of a cone face of
+    /// `operand`, and the straight ways the face leaves it are not read:
+    /// which half of the cone the face lies on, or the ruling one of its
+    /// curved edges leaves along.
+    ///
+    /// In band where the reading is, and else a limit
+    /// ([`crate::ApexUnread`]).
+    ConeApexUnread {
+        /// The operand the cone face belongs to.
+        operand: Operand,
+        /// The cone face.
+        face: FaceKey,
+        /// What is not read.
+        why: crate::ApexUnread,
+    },
     /// A vertex of `operand` at the apex of its cone face pierces a planar
     /// face of the other operand, and the section table's reading of that
     /// plane against the cone disagrees with the walk, which read the
@@ -6650,6 +6665,8 @@ pub enum BooleanErrorKind {
     VertexPairAtConeApex,
     /// [`BooleanError::VertexNearConeAxis`].
     VertexNearConeAxis,
+    /// [`BooleanError::ConeApexUnread`].
+    ConeApexUnread,
     /// [`BooleanError::ApexSection`].
     ApexSection,
     /// [`BooleanError::NormalAtSplineCrease`].
@@ -6987,6 +7004,7 @@ impl BooleanError {
             Self::NormalAtConeApex { .. } => BooleanErrorKind::NormalAtConeApex,
             Self::VertexPairAtConeApex { .. } => BooleanErrorKind::VertexPairAtConeApex,
             Self::VertexNearConeAxis { .. } => BooleanErrorKind::VertexNearConeAxis,
+            Self::ConeApexUnread { .. } => BooleanErrorKind::ConeApexUnread,
             Self::ApexSection { .. } => BooleanErrorKind::ApexSection,
             Self::NormalAtSplineCrease { .. } => BooleanErrorKind::NormalAtSplineCrease,
             Self::PierceLeverUnread { .. } => BooleanErrorKind::PierceLeverUnread,
@@ -7194,6 +7212,7 @@ impl BooleanError {
             Self::CrossingAtConeApex { .. }
             | Self::NormalAtConeApex { .. }
             | Self::VertexNearConeAxis { .. } => Ok(Refusal::of_apex()),
+            Self::ConeApexUnread { why, .. } => Ok(why.standing()),
             Self::NormalAtSplineCrease { reading, .. } => Ok(Refusal::of_crease(*reading)),
             Self::CurvedSectorSideUnsupported { .. }
             | Self::CurvedPierceUnsupported { .. }
@@ -7559,6 +7578,13 @@ impl BooleanError {
                  Recourse: move the parts so the corner lies clear of the cone's tip, \
                  or tighten the tolerance",
                 operand_word(*operand),
+            ),
+            Self::ConeApexUnread { operand, why, .. } => write!(
+                f,
+                "a corner of the {} operand is the tip of a cone face, and {}. Recourse: \
+                 move the parts so the cone's tip is clear of the other part",
+                operand_word(*operand),
+                why.what(),
             ),
             Self::NormalAtSplineCrease { operand, .. } => write!(
                 f,
@@ -14130,6 +14156,11 @@ mod tests {
                 face,
                 band,
             },
+            BooleanError::ConeApexUnread {
+                operand: Operand::A,
+                face,
+                why: crate::ApexUnread::BothHalves,
+            },
             BooleanError::ApexSection {
                 operand: Operand::A,
                 face,
@@ -14506,6 +14537,7 @@ mod tests {
                 BooleanErrorKind::NormalAtConeApex => "NormalAtConeApex",
                 BooleanErrorKind::VertexPairAtConeApex => "VertexPairAtConeApex",
                 BooleanErrorKind::VertexNearConeAxis => "VertexNearConeAxis",
+                BooleanErrorKind::ConeApexUnread => "ConeApexUnread",
                 BooleanErrorKind::ApexSection => "ApexSection",
                 BooleanErrorKind::NormalAtSplineCrease => "NormalAtSplineCrease",
                 BooleanErrorKind::PierceLeverUnread => "PierceLeverUnread",

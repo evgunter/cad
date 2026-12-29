@@ -2602,7 +2602,10 @@ fn nest_slit<T: Decide + crate::props::AtRestPolicy>(
 /// `face` among those the re-chart strands (`stranded`, from
 /// [`Body::stranded_by`]) whose description names the chart the face
 /// wears now, stated as an image in that chart, or, for a conventional
-/// pair, as the pair it is. The re-chart reads
+/// pair, as the pair it is. An image the edge holds in that chart is stated
+/// as it stands where its other face keeps the chart: a wall's seam that the
+/// cut runs along, whose image may be one that nothing derives (a spline's at
+/// a cone's apex). Else it is asked for anew. The re-chart reads
 /// that image as the chart the face moves onto, or, where the edge's
 /// other face keeps the chart, as that chart itself
 /// ([`Body::rechart_restating`], which restates the carrier and
@@ -2648,7 +2651,22 @@ pub(crate) fn section_plane_restatements<T: Decide>(
             ) {
                 curve.restated_description()
             } else {
-                curve.restated_in_chart(chart).description
+                let mut asked = curve.restated_in_chart(chart).description;
+                let across = [edge_data.record().he_plus, edge_data.record().he_minus]
+                    .into_iter()
+                    .map(|half| body.face_of_linked(half))
+                    .find(|&f| f != face);
+                let keeps = across.is_some_and(|f| body.proven_face(f).record().surface == chart);
+                if let (
+                    true,
+                    geom_brep::EdgeDescription::Chart(held),
+                    geom_brep::EdgeDescriptionSpec::Chart { image, .. },
+                ) = (keeps, curve.description(), &mut asked)
+                    && held.surface == chart
+                {
+                    *image = Some(held.pcurve.clone());
+                }
+                asked
             };
             out.push((edge, description));
         }

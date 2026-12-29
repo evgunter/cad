@@ -325,12 +325,13 @@ pub(crate) struct Corner<T: Real> {
 }
 
 impl<T: Decide> Orbit<T> {
-    /// The orbit of `vertex`.
+    /// The orbit of `vertex`, each curved edge that leaves a cone's apex
+    /// along its ruling ([`Departure::along_its_ruling`]).
     ///
     /// # Errors
     ///
-    /// [`StarFault::Lone`], [`StarFault::NoCarrier`].
-    pub(crate) fn of(body: &Body<T>, vertex: VertexKey) -> Result<Self, StarFault> {
+    /// [`StarFault::Lone`], [`StarFault::NoCarrier`], [`StarFault::Face`].
+    pub(crate) fn of(body: &Body<T>, vertex: VertexKey, band: Band) -> Result<Self, StarFault> {
         let orbit = body.vertex_orbit_linked(vertex);
         if orbit.is_empty() {
             return Err(StarFault::Lone);
@@ -338,7 +339,8 @@ impl<T: Decide> Orbit<T> {
         let mut edges = Vec::with_capacity(orbit.len());
         let mut departures = Vec::with_capacity(orbit.len());
         for he in orbit {
-            let departure = Departure::of(body, vertex, he)?;
+            let departure =
+                Departure::of(body, vertex, he)?.along_its_ruling(body, vertex, he, band)?;
             edges.push(Bound {
                 he,
                 dir: departure.dir(),
@@ -485,7 +487,7 @@ impl<T: Decide> Star<T> {
         tips: &SlitTips,
         band: Band,
     ) -> Result<Self, StarFault> {
-        let orbit = Orbit::of(body, vertex)?;
+        let orbit = Orbit::of(body, vertex, band)?;
         let mut star = Self {
             vertex,
             bounds: Vec::with_capacity(orbit.edges.len() + 2),
