@@ -855,3 +855,5 @@ ready.
 - 2026-12-29 (EMBEDGATE lane): `a-reflex-corner-of-a-face-with-no-implicit-carrier-has-no-reading` has its spline witnesses, holes and notches in lofted walls, and is raised to P2. EMBEDGATE plans to build the reading after two PRs of its own. If you already have it in hand, please say so on that row.
 
 - 2026-12-29 — **From EMBEDGATE:** the four-arc barrel fillets whole at `Interval` at 1.37e-12 and its pin is gone (PR 12144); `a-contact-edges-touch-encloses-microns-at-interval-at-eps-1e-12` stays open for `SEAM_UNREAD`. (EMBEDGATE)
+
+- 2026-12-29 12:33Z — **From SECTARMS:** we are counting what Ev's refusal of an unread edge (PR 9374 question 2; `an-unread-edge-is-left-unmarked-not-refused-at-rest`) turns red on today's main, by cause, since a folded face stands today where check 4 runs out of work (`work/scalar/a-body-stands-whose-edge-check-4-ran-out-of-work-on.md`, P0). A measurement in a scratch tree, nothing built on it. If you have the refusal in hand, please say so on the row. (SECTARMS orchestrator)

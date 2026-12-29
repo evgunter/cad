@@ -2442,23 +2442,32 @@ fn ssi_transversality_trio() {
 
 #[test]
 fn ssi_closure_return_trio() {
-    // Margin is `h − ‖x − x₀‖`: Positive ⇒ the next step would step
-    // over the seed (returned); Negative ⇒ still away. The predicate
-    // decides Zero and escalates in the band, and the march reads both
-    // as a return: where a sample lands is the stepper's, the closure
-    // tangent reads every return, and the certificate the loop it
-    // closes. Only a poisoned margin escalates the march.
+    // Margin is how far the trace passes from its seed, past what their
+    // residuals leave them apart: Zero ⇒ returned; Positive ⇒ another
+    // strand, and the march goes on; in-band ⇒ escalation.
     let (d, z, e) = trio(geom_brep::MarchRead::ClosureReturn);
     assert_eq!(d, geom_core::Sign::Positive);
     assert_eq!(z, geom_core::Sign::Zero);
+    assert!(e, "the F6 band must escalate");
+}
+
+#[test]
+fn ssi_closure_sample_trio() {
+    // Margin is `h − ‖x − x₀‖`: Positive ⇒ the sample stands within a step
+    // of the seed; Negative ⇒ farther off. The march reads Zero and the
+    // band as within, since the read only picks the samples a closed trace
+    // keeps, and refuses on a poisoned margin.
+    let (d, z, e) = trio(geom_brep::MarchRead::ClosureSample);
+    assert_eq!(d, geom_core::Sign::Positive);
+    assert_eq!(z, geom_core::Sign::Zero);
     assert!(e, "the predicate escalates in the band");
-    let neg = geom_core::k_stats::decide(
-        geom_brep::MarchRead::ClosureReturn,
+    let far = geom_core::k_stats::decide(
+        geom_brep::MarchRead::ClosureSample,
         Margin::of(-definitely_positive()),
         band(),
     )
     .unwrap();
-    assert_eq!(neg, geom_core::Sign::Negative, "still away from the seed");
+    assert_eq!(far, geom_core::Sign::Negative, "farther off than a step");
 }
 
 #[test]

@@ -1829,10 +1829,15 @@ impl UvWindow {
 /// together [`NurbsBoxes::rect_box`]. The points cost a few times the
 /// first-order box, so a reader that decides on the first reads them
 /// only where that does not decide.
+///
+/// Read off the control points ([`NurbsBoxes::framed_read`]) it is one box
+/// in both steps.
 pub(crate) struct RectRead<'r, 'a, T: CertifiedBounds> {
     boxes: &'r NurbsBoxes<'a, T>,
     w: UvWindow,
     first: Box3,
+    /// Whether the second step has anything to add.
+    again: bool,
 }
 
 impl<T: CertifiedBounds> RectRead<'_, '_, T> {
@@ -1847,7 +1852,7 @@ impl<T: CertifiedBounds> RectRead<'_, '_, T> {
     /// restricted to the point only repeats.
     pub(crate) fn met(&self) -> Box3 {
         let w = self.w;
-        if w.u.start() == w.u.end() && w.v.start() == w.v.end() {
+        if !self.again || w.u.start() == w.u.end() && w.v.start() == w.v.end() {
             return self.first;
         }
         let points = self.boxes.points_box(w);
@@ -1882,8 +1887,8 @@ impl<T: CertifiedBounds> RectRead<'_, '_, T> {
 pub(crate) struct NurbsBoxes<'a, T: CertifiedBounds> {
     surface: &'a NurbsSurface<T>,
     grid: Option<&'a CellGrid>,
-    /// The frame every net and point is written in: the world's, or a
-    /// partner's ([`Self::seated`]).
+    /// The frame every net and point is written in: the world's, or one
+    /// against a partner ([`Self::seated_at`], [`Self::in_seat`]).
     seat: Option<Seat>,
     /// What is read once of the cells, written in that frame.
     held: Rc<Held>,
@@ -1934,8 +1939,13 @@ impl Held {
     }
 }
 
-/// **The frame a wall is written in over a window against a curved
-/// partner, before it is boxed** ([`NurbsBoxes::seated_at`]): the
+/// **The frame a wall is written in over a window against a partner,
+/// before it is boxed.**
+///
+/// Against another spline wall it is one of the two walls' own, its normal
+/// and its tangent at a station of its chart ([`NurbsBoxes::own_seat`]).
+///
+/// Against a curved partner ([`NurbsBoxes::seated_at`]) it is the
 /// partner's own at the window's [`station`], its axis where it has one
 /// and the direction from its centre or axis to the wall's point there,
 /// with the wall's tangent across a sphere's. Each is a function of the
@@ -1955,8 +1965,8 @@ impl Held {
 pub(crate) struct Seat {
     /// The wall's point: its first control point.
     pivot: [Interval; 3],
-    /// Three orthonormal axes, enclosed; the third the partner's, where it
-    /// has one.
+    /// Three orthonormal axes, enclosed; the third a curved partner's,
+    /// where it has one, or a wall's own normal.
     axes: [[Interval; 3]; 3],
 }
 
@@ -1969,18 +1979,49 @@ pub(crate) struct Seat {
 // work-bound: unspendable — no loop: a grid's step, and how wide a box is turns on it
 const STATIONS: u32 = 16;
 
-/// The step of [`STATIONS`] nearest the middle of `r`, of the range `(from, to)`,
-/// and its parameter; the ends are steps, where a wall's nodes and rims
-/// stand.
-fn station(r: ParamRange, (from, to): (f64, f64)) -> (u32, f64) {
+/// [`STATIONS`], for the frames two walls are held apart in
+/// ([`NurbsBoxes::own_seat`]). Both walls are written in the frame of each
+/// station of each, so it takes fewer.
+// work-bound: unspendable — no loop: a grid's step, and how wide a box is turns on it
+const OWN_STATIONS: u32 = 4;
+
+/// The most cells of a window whose nets are written in a frame that is one
+/// of many ([`NurbsBoxes::framed_read`]); a window over more is read off its
+/// control points where they lie about it ([`FRAMED_REACH`]). Either box
+/// holds the wall, so what turns on this is how much of its budget a search
+/// spends.
+// work-bound: unspendable — no loop: which of two readings a window gets, and how wide its box is turns on it
+const FRAMED_CELLS: usize = 4;
+
+/// How far along each axis a window's control points may reach, in its
+/// lengths, for the window to be read off them ([`NurbsBoxes::framed_read`]).
+/// A window at a knot that others stand at, or a hair from, touches cells
+/// much smaller than those its control points are of, however small it is.
+/// Their box would not narrow with it, and a search would cut on to its
+/// floor. Either box holds the wall, as for [`FRAMED_CELLS`].
+const FRAMED_REACH: f64 = 4.0;
+
+/// How many of the spans `within` of `k` are cells: those not empty.
+fn cells_of(k: &KnotVector, within: core::ops::RangeInclusive<usize>) -> usize {
+    within.filter(|&i| k.span_is_nonempty(i)).count()
+}
+
+/// The step nearest the middle of `r`, of the range `(from, to)` cut in
+/// `steps`, and its parameter; the ends are steps, where a wall's nodes and
+/// rims stand.
+fn station(r: ParamRange, (from, to): (f64, f64), steps: u32) -> (u32, f64) {
     let width = to - from;
     let at = geom_core::bracket_mid((r.start(), r.end()));
     let share = ((at - from) / width).clamp(0.0, 1.0);
-    let step = (0..STATIONS)
-        .find(|&k| share * f64::from(STATIONS) < f64::from(k) + 0.5)
-        .unwrap_or(STATIONS);
-    let t = from + width * (f64::from(step) / f64::from(STATIONS));
-    (step, t.clamp(from, to))
+    let step = (0..steps)
+        .find(|&k| share * f64::from(steps) < f64::from(k) + 0.5)
+        .unwrap_or(steps);
+    (step, at_step(step, (from, to), steps))
+}
+
+/// The parameter of step `step` of `steps` over the range `(from, to)`.
+fn at_step(step: u32, (from, to): (f64, f64), steps: u32) -> f64 {
+    (from + (to - from) * (f64::from(step) / f64::from(steps))).clamp(from, to)
 }
 
 /// The share of the longest direction in hand below which one gives a
@@ -2168,7 +2209,8 @@ impl<'a, T: CertifiedBounds> NurbsBoxes<'a, T> {
     /// as much as the pair sits askew to the world's axes.
     pub(crate) fn seated_at(&self, turns: super::residual::Turns, w: UvWindow) -> (Seat, Self) {
         let domain = self.domain();
-        let [(ku, u), (kv, v)] = [station(w.u, domain.u), station(w.v, domain.v)];
+        let [(ku, u), (kv, v)] =
+            [(w.u, domain.u), (w.v, domain.v)].map(|(r, over)| station(r, over, STATIONS));
         // A centre or an axis that does not certify is one key, whatever its
         // ends: the partner written in the frame refuses with it.
         let ends = |x: Interval| x.ends().map(Ends::pair);
@@ -2182,7 +2224,7 @@ impl<'a, T: CertifiedBounds> NurbsBoxes<'a, T> {
             all.len() - 1
         });
         let (seat, held) = all[k].1.entry((ku, kv)).or_insert_with(|| {
-            let seat = self.frame_at(turns, (u, v), domain);
+            let seat = self.frame_at(turns, (u, v));
             (seat, Rc::new(Held::over(self.cell_knots())))
         });
         let seated = Self {
@@ -2196,39 +2238,113 @@ impl<'a, T: CertifiedBounds> NurbsBoxes<'a, T> {
         (*seat, seated)
     }
 
-    /// The wall boxed in the frame `seat`, about its pivot.
+    /// `surface`, on its own cells, boxed in the frame `seat`
+    /// ([`Self::in_seat`]).
     pub(crate) fn written_in(surface: &'a NurbsSurface<T>, seat: Seat) -> Self {
+        Self::new(surface).in_seat(seat)
+    }
+
+    /// The wall boxed in the frame `seat`, about its pivot, on the cells
+    /// that it is read on here.
+    pub(crate) fn in_seat(&self, seat: Seat) -> Self {
         Self {
             seat: Some(seat),
-            ..Self::new(surface)
+            held: Rc::new(Held::over(self.cell_knots())),
+            ..self.clone()
         }
     }
 
-    /// The [`Seat`] at the chart point `(u, v)`.
-    fn frame_at(
-        &self,
-        turns: super::residual::Turns,
-        (u, v): (f64, f64),
-        domain: super::exhaust::UvRect,
-    ) -> Seat {
-        let mid = geom_core::interval::middle_of::<Interval>;
-        let world = Self::reading(self.surface, self.grid);
-        let jet = UvWindow::new(u, u, v, v).and_then(|w| world.jet(w, JetOrder::First));
-        let nothing = [[0.0; 3]; 3];
-        let [reach, su, sv] = jet.map_or(nothing, |j| {
-            let run = |d: Vec3<Interval>, (from, to): (f64, f64)| {
-                [d.x, d.y, d.z].map(|x| mid(x) * (to - from))
-            };
-            let [x, y, z] = turns.centre;
-            [
-                [j.point.x - x, j.point.y - y, j.point.z - z].map(mid),
-                run(j.du, domain.u),
-                run(j.dv, domain.v),
-            ]
+    /// How many cells the wall is read on: its nonempty spans.
+    pub(crate) fn span_cells(&self) -> usize {
+        let spans = |k: &KnotVector| cells_of(k, k.first_span()..=k.last_span());
+        let (ku, kv) = self.cell_knots();
+        spans(ku) * spans(kv)
+    }
+
+    /// The step of [`OWN_STATIONS`] that the window `w` is read at, on each
+    /// axis.
+    pub(crate) fn own_station(&self, w: UvWindow) -> (u32, u32) {
+        let domain = self.domain();
+        let step = |r, over| station(r, over, OWN_STATIONS).0;
+        (step(w.u, domain.u), step(w.v, domain.v))
+    }
+
+    /// **The wall's own frame at a station**: its normal there and its
+    /// tangent along `u`. Both are functions of the wall's shape and its
+    /// chart, so a rigid map turns the frame with the wall, to rounding.
+    ///
+    /// Where the chart has no normal, at a pole or a cusp, the frame is that
+    /// of the nearest station which has one. Any frame is sound; this one
+    /// only has to turn with the wall. A chart with none at any station is
+    /// taken for a line's width: the frame is along its longer run, and the
+    /// two directions across that are the world's, since the wall has none.
+    pub(crate) fn own_seat(&self, station: (u32, u32)) -> Seat {
+        let domain = self.domain();
+        let off = |(u, v): (u32, u32)| u.abs_diff(station.0).pow(2) + v.abs_diff(station.1).pow(2);
+        let mut ways: Vec<(u32, u32)> = (0..=OWN_STATIONS)
+            .flat_map(|u| (0..=OWN_STATIONS).map(move |v| (u, v)))
+            .collect();
+        ways.sort_by_key(|&at| off(at));
+        let at = |(u, v): (u32, u32)| {
+            let at = |k, over| at_step(k, over, OWN_STATIONS);
+            self.runs_at((at(u, domain.u), at(v, domain.v)))
+        };
+        let framed = ways.into_iter().map(at).find_map(|[su, sv]| {
+            let [a, b] = [su, sv].map(|[x, y, z]| Vec3::new(x, y, z));
+            let n = a.cross(b);
+            let longest = length(su).max(length(sv));
+            (n.norm() > SEAT_SHARE * longest.powi(2))
+                .then(|| ([n.x, n.y, n.z], [su, su, sv], SEAT_SHARE * length(su)))
         });
+        let (axis, legs, least) = framed.unwrap_or_else(|| {
+            let [su, sv] = at(station);
+            let longest = length(su).max(length(sv));
+            let axis = first_long([su, sv], 0.5 * longest).unwrap_or([0.0, 0.0, 1.0]);
+            (axis, [su, su, sv], SEAT_SHARE * longest)
+        });
+        Seat::on(self.pivot(), unit(axis.map(Interval::point)), legs, least)
+    }
+
+    /// The point a wall is written about: its first control point.
+    fn pivot(&self) -> [f64; 3] {
         let first = self.surface.control().first();
-        let pivot = first.map_or([0.0; 3], |p| [p.x, p.y, p.z].map(certified_lo));
-        Seat::at(pivot, turns, reach, [su, sv])
+        first.map_or([0.0; 3], |p| [p.x, p.y, p.z].map(certified_lo))
+    }
+
+    /// The wall's two partials at a chart point, to rounding, each as long
+    /// as the wall is over its parameter; zero where the net refuses.
+    fn runs_at(&self, at: (f64, f64)) -> [[f64; 3]; 2] {
+        self.first_jet_at(at)
+            .map_or([[0.0; 3]; 2], |j| self.runs(&j))
+    }
+
+    /// The wall's first-order jet at a chart point, in the world's frame.
+    fn first_jet_at(&self, (u, v): (f64, f64)) -> Option<geom::SurfaceJet<Interval>> {
+        let w = UvWindow::new(u, u, v, v)?;
+        Self::reading(self.surface, self.grid).jet(w, JetOrder::First)
+    }
+
+    /// The partials of `jet` over the whole chart ([`Self::runs_at`]).
+    fn runs(&self, jet: &geom::SurfaceJet<Interval>) -> [[f64; 3]; 2] {
+        let domain = self.domain();
+        [(jet.du, domain.u), (jet.dv, domain.v)].map(|(d, (from, to))| {
+            [d.x, d.y, d.z].map(|x| geom_core::interval::middle_of(x) * (to - from))
+        })
+    }
+
+    /// The [`Seat`] at the chart point `(u, v)`.
+    fn frame_at(&self, turns: super::residual::Turns, at: (f64, f64)) -> Seat {
+        let mid = geom_core::interval::middle_of::<Interval>;
+        let [x, y, z] = turns.centre;
+        let (reach, runs) = self
+            .first_jet_at(at)
+            .map_or(([0.0; 3], [[0.0; 3]; 2]), |j| {
+                (
+                    [j.point.x - x, j.point.y - y, j.point.z - z].map(mid),
+                    self.runs(&j),
+                )
+            });
+        Seat::at(self.pivot(), turns, reach, runs)
     }
 
     /// The `u` and `v` vectors the cells are spans of.
@@ -2850,6 +2966,51 @@ impl<'a, T: CertifiedBounds> NurbsBoxes<'a, T> {
             boxes: self,
             w,
             first: self.first_order_box(w),
+            again: true,
+        }
+    }
+
+    /// **[`Self::rect_read`] in a frame that few windows are read in**: over
+    /// more than [`FRAMED_CELLS`] cells, the box of the control points that
+    /// those cells read, where these reach no further than [`FRAMED_REACH`]
+    /// of the window's lengths. The wall over the window is a mean of them,
+    /// each weight being positive. It is wider than the wall there by what of
+    /// the wall that reach takes in past the window, and it writes no cell's
+    /// nets in the frame, which over a window of many cells is most of what a
+    /// reading costs in time and in what it keeps.
+    /// A refined net's cells are not the control points', and are read.
+    pub(crate) fn framed_read(&self, w: UvWindow) -> RectRead<'_, 'a, T> {
+        let whole = self.clamped(w);
+        let (ku, kv) = self.cell_knots();
+        // The cells `r` touches, the control points they read, and whether
+        // those lie about it: point `i` is of the knots `i + 1` to `i + p`.
+        let reads = |k: &KnotVector, r: ParamRange| {
+            let (first, last) = k.span_range(r);
+            let (first, last, p) = (first.index(), last.index(), k.degree());
+            let reach = k.knots()[last + p] - k.knots()[first + 1 - p];
+            let about = reach <= FRAMED_REACH * (r.end() - r.start());
+            (cells_of(k, first..=last), first - p..=last, about)
+        };
+        let ((us, rows, u_about), (vs, columns, v_about)) =
+            (reads(ku, whole.u), reads(kv, whole.v));
+        if self.grid.is_some() || us * vs <= FRAMED_CELLS || !(u_about && v_about) {
+            return self.rect_read(w);
+        }
+        let across = self.surface.control().len() / ku.control_count().max(1);
+        let points = rows.flat_map(|i| columns.clone().map(move |j| i * across + j));
+        let boxed = points
+            .map(|at| {
+                let p = self.surface.control()[at];
+                let p = [p.x, p.y, p.z].map(Interval::from_certified);
+                let [x, y, z] = self.seat.map_or(p, |seat| seat.point(p));
+                Box3 { x, y, z }
+            })
+            .reduce(Box3::hull);
+        RectRead {
+            boxes: self,
+            w,
+            first: boxed.unwrap_or_else(refused_box),
+            again: false,
         }
     }
 
