@@ -26,7 +26,7 @@ use std::sync::{Arc, OnceLock};
 use bvh::{Aabb, Beam, Bvh};
 use geom::cover::{BoxAxes, Cover, Extent, padded_box};
 use geom_brep::ExtentBall;
-use geom_core::k_stats::{Got, Replayable, replay_or_derive, run_replayable};
+use geom_core::k_stats::{Got, Replayable, replay_or_derive};
 use geom_core::{Band, Bounds, Point3, Real};
 
 use crate::body::Body;
@@ -38,6 +38,16 @@ use crate::solid_contain::{BodyMaterial, PointInSolidError};
 /// A face's certified box as two corners, `lo ≤ hi` per axis — NaN at
 /// every coordinate for a poison box.
 pub type FaceBox = ([f64; 3], [f64; 3]);
+
+/// `derive`'s value, kept nowhere yet, and what it decided
+/// ([`replay_or_derive`]).
+fn derived<V: core::fmt::Debug>(derive: impl Fn() -> V) -> (V, Replayable) {
+    match replay_or_derive(None::<((), _)>, derive) {
+        Got::Derived(value, record) => (value, record),
+        // unreachable-ok: nothing was handed in.
+        Got::Held(()) => unreachable!("nothing is held yet"),
+    }
+}
 
 /// The low and high corners of a box along the world's axes.
 type WorldBox<T> = (Point3<T>, Point3<T>);
@@ -127,7 +137,7 @@ impl FaceBoxes {
         let mut boxes = Vec::new();
         for (face, _) in body.faces() {
             faces.push(face);
-            let (cover, record) = run_replayable(|| {
+            let (cover, record) = derived(|| {
                 // cover-reader: prunes — every face's box in one tree, for the blend's reach meter, the boolean's sweep and the point-in-solid door: loose only adds candidates, and cells until the blend's per-face cell budget refuses as uncertified
                 crate::cover::off_the_cover_count(|| crate::cover::face_cover(body, face, band))
             });
@@ -353,31 +363,6 @@ impl<T: Real> BodyBoxes<T> {
         (&self.covers[at], &self.faces.boxes[at])
     }
 
-    /// Whether `other` is the same reading, by its text
-    /// ([`same_text`]).
-    fn reads_as(&self, other: &Self) -> bool {
-        let text = |boxes: &Self| {
-            let Self {
-                faces:
-                    FaceBoxes {
-                        faces,
-                        boxes,
-                        // Built of the boxes.
-                        tree: _,
-                        band,
-                        // Made as they are asked for, so one reading may
-                        // hold more of them.
-                        ringed: _,
-                    },
-                covers,
-                extent,
-                reach,
-            } = boxes;
-            format!("{faces:?} {boxes:?} {band:?} {covers:?} {extent:?} {reach:?}")
-        };
-        text(self) == text(other)
-    }
-
     /// **An operation's region over two operands** (C5): where their covers
     /// meet, each the hull of its faces' covers, within the band's sweep
     /// tolerance ([`crate::cover::meet_within`]), which holds every section
@@ -395,6 +380,14 @@ impl<T: Real> BodyBoxes<T> {
         })
     }
 
+    /// **The hull of every face's cover**, a refusal absorbing it
+    /// ([`crate::cover::hull_of_covers`]), as a cover: the region whose
+    /// extent [`Self::region`] reads. `None` for a body with no face.
+    pub(crate) fn covers_hull(&self) -> Option<FaceCovered<T>> {
+        // cover-reader: two-sided — the hull of a body's covers is an operand's half of the operation's region (`BodyBoxes::region`, which states what the region levers): a longer one decides sooner, a shorter one misses section points
+        crate::cover::hull_of_covers(self.covers.iter().cloned())
+    }
+
     /// A cover holding every face.
     ///
     /// # Errors
@@ -403,31 +396,6 @@ impl<T: Real> BodyBoxes<T> {
     pub(crate) fn reach(&self) -> Result<&Cover<T>, FaceKey> {
         self.reach.as_ref().map_err(|&face| face)
     }
-}
-
-/// Whether two readings are one, by text: a poison box, or a bound that is
-/// no number, equals nothing.
-fn same_text<V: core::fmt::Debug>(a: &V, b: &V) -> bool {
-    format!("{a:?}") == format!("{b:?}")
-}
-
-/// **[`FinishReads::world`] by a second route**, for the check of the held
-/// one: each face's cover read for it, and each coordinate's least and
-/// greatest taken over all of them.
-fn world_of_each<T: geom_brep::ScalarLanes>(body: &Body<T>, band: Band) -> Option<WorldBox<T>> {
-    let boxes: Vec<_> = body
-        .faces()
-        // cover-reader: examines — the world box a finish holds, read again to check it
-        .map(|(face, _)| crate::cover::face_cover(body, face, band))
-        .map(|cover| cover.ok().map(|c| c.box_in(&BoxAxes::World)))
-        .collect();
-    let boxes = boxes.into_iter().collect::<Option<Vec<_>>>()?;
-    let low = |at: fn(Point3<T>) -> T| boxes.iter().map(|b| at(b.0)).reduce(T::min);
-    let high = |at: fn(Point3<T>) -> T| boxes.iter().map(|b| at(b.1)).reduce(T::max);
-    Some((
-        Point3::new(low(|p| p.x)?, low(|p| p.y)?, low(|p| p.z)?),
-        Point3::new(high(|p| p.x)?, high(|p| p.y)?, high(|p| p.z)?),
-    ))
 }
 
 /// **The face pairs a search of two bodies reads, and their region**, as
@@ -564,6 +532,52 @@ impl<T: Real> Default for HeldBoxes<T> {
     }
 }
 
+/// One reading of a body's boxes, with what its finish alone reads beside
+/// them. **Its text is the boxes'**, which a kept reading is compared with a
+/// later one by: the finished body does not hold the rest. It leaves out the
+/// rings' boxes, which are made as they are asked for, so one reading may
+/// hold more of them.
+struct Read<T: Real>(Arc<BodyBoxes<T>>, FinishReads<T>);
+
+impl<T: Real> Read<T> {
+    fn of(faces: ReadFaces<T>, body: &Body<T>, band: Band) -> Self {
+        let (boxes, reads) = faces(body, band);
+        Self(Arc::new(boxes), reads)
+    }
+}
+
+impl<T: Real> core::fmt::Debug for Read<T> {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        Held(&self.0).fmt(f)
+    }
+}
+
+/// The boxes of a [`Read`], kept, with its text.
+struct Held<'b, T: Real>(&'b Arc<BodyBoxes<T>>);
+
+impl<T: Real> core::fmt::Debug for Held<'_, T> {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        let BodyBoxes {
+            faces:
+                FaceBoxes {
+                    faces,
+                    boxes,
+                    // Built of the boxes.
+                    tree: _,
+                    band,
+                    ringed: _,
+                },
+            covers,
+            extent,
+            reach,
+        } = &**self.0;
+        write!(
+            f,
+            "{faces:?} {boxes:?} {band:?} {covers:?} {extent:?} {reach:?}"
+        )
+    }
+}
+
 impl<T: Real> HeldBoxes<T> {
     /// `body`'s boxes at `band`. A reading at another band is not kept.
     fn get(&self, body: &Body<T>, band: Band, reads: BoxReads<T>) -> Arc<BodyBoxes<T>> {
@@ -571,11 +585,10 @@ impl<T: Real> HeldBoxes<T> {
             .0
             .get()
             .filter(|(boxes, _)| boxes.faces.band == band)
-            .map(|(boxes, record)| (Arc::clone(boxes), record));
-        let same = |a: &Arc<BodyBoxes<T>>, b: &Arc<BodyBoxes<T>>| a.reads_as(b);
-        match replay_or_derive(held, || Arc::new((reads.faces)(body, band).0), same) {
-            Got::Held(boxes) => boxes,
-            Got::Derived(boxes, record) => {
+            .map(|(boxes, record)| (Held(boxes), record));
+        match replay_or_derive(held, || Read::of(reads.faces, body, band)) {
+            Got::Held(Held(boxes)) => Arc::clone(boxes),
+            Got::Derived(Read(boxes, _), record) => {
                 let _ = self.0.set((Arc::clone(&boxes), record));
                 boxes
             }
@@ -622,7 +635,13 @@ struct Made<T: Real> {
 
 impl<T: Real> core::fmt::Debug for Finishing<'_, T> {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        f.debug_tuple("Finishing").field(&self.made).finish()
+        let Self {
+            body: _,
+            reads: _,
+            caller: _,
+            made,
+        } = self;
+        f.debug_tuple("Finishing").field(made).finish()
     }
 }
 
@@ -665,12 +684,11 @@ impl<T: Real> Finishing<'_, T> {
     fn made(&self, band: Band) -> &Made<T> {
         use geom_core::k_stats::{undecided_in, unlogged};
         let made = self.made.get_or_init(|| {
-            let read = || (self.reads.faces)(self.body, band);
-            let (((boxes, reads), record), undecided) = self
-                .caller
-                .run(|| unlogged("F94", || undecided_in(|| run_replayable(read))));
+            let read = || derived(|| Read::of(self.reads.faces, self.body, band));
+            let ((Read(boxes, reads), record), undecided) =
+                self.caller.run(|| unlogged("F94", || undecided_in(read)));
             Made {
-                boxes: Arc::new(boxes),
+                boxes,
                 reads,
                 record,
                 undecided,
@@ -698,14 +716,13 @@ impl<T: Real> Finishing<'_, T> {
     /// **The world box holding every face's cover**, for a reader that
     /// decides by it: what reading the covers decided is left on its log.
     /// `None` where a face has no cover.
-    pub(crate) fn world(&self, band: Band) -> Option<WorldBox<T>>
-    where
-        T: geom_brep::ScalarLanes,
-    {
+    pub(crate) fn world(&self, band: Band) -> Option<WorldBox<T>> {
         let made = self.made(band);
-        let held = (made.reads.world, &made.record);
-        let derive = || world_of_each(self.body, band);
-        replay_or_derive(Some(held), derive, same_text).into_value()
+        let held = (Held(&made.boxes), &made.record);
+        match replay_or_derive(Some(held), || Read::of(self.reads.faces, self.body, band)) {
+            Got::Held(_) => made.reads.world,
+            Got::Derived(Read(_, reads), _) => reads.world,
+        }
     }
 
     /// **`face`'s ball** ([`crate::face_balls::face_ball`]), what reading its
@@ -720,9 +737,14 @@ impl<T: Real> Finishing<'_, T> {
     {
         let Made { boxes, reads, .. } = self.made(band);
         let at = boxes.faces.at(face);
-        let ball = reads.extents[at].and_then(|extent| ExtentBall::of_extent(extent).readable());
-        let derive = || crate::face_balls::face_ball(self.body, face, band);
-        replay_or_derive(Some((ball, &reads.records[at])), derive, same_text).into_value()
+        let held = (&boxes.covers[at], &reads.records[at]);
+        // cover-reader: two-sided — the face's ball, which `face_balls::face_ball` states
+        let derive = || crate::cover::face_cover(self.body, face, band);
+        let extent = match replay_or_derive(Some(held), derive) {
+            Got::Held(_) => reads.extents[at],
+            Got::Derived(cover, _) => cover.ok().map(|cover| cover.extent()),
+        };
+        ExtentBall::of_extent(extent?).readable()
     }
 }
 
@@ -1031,6 +1053,34 @@ mod tests {
         );
         let all = boxes.meeting(SITE, [f64::NAN; 3], [f64::NAN; 3]);
         assert_eq!(all.len(), 6, "a poison query prunes nothing");
+    }
+
+    /// **The world box a finish holds is the least one about every face's**,
+    /// read here again of each, and none where a face has no cover. *Breaks
+    /// if* a face is left out of it.
+    #[test]
+    fn a_finishs_world_box_is_the_least_about_every_face() {
+        let tol = Tol::witness();
+        let band = Band::linear(tol).expect("the witness band");
+        let mut two: Body<f64> =
+            crate::test_support::brick((0.0, 1.0), (2.0, 3.0), (-1.0, 1.0), tol);
+        let far = crate::test_support::brick((3.0, 5.0), (0.0, 1.0), (0.0, 4.0), tol);
+        crate::graft_disjoint(&mut two, &far).expect("two bricks apart");
+        let ends: Vec<_> = (two.faces())
+            // cover-reader: examines — each face's box, for the test's own hull
+            .map(|(face, _)| crate::cover::face_cover(&two, face, band))
+            .map(|cover| cover.expect("a plane face's cover").box_in(&BoxAxes::World))
+            .collect();
+        let of = |at: fn(Point3<f64>) -> f64| {
+            let low = ends.iter().map(|b| at(b.0)).fold(f64::INFINITY, f64::min);
+            let high = ends.iter().map(|b| at(b.1));
+            (low, high.fold(f64::NEG_INFINITY, f64::max))
+        };
+        let (lo, hi) = Finishing::of(&two).world(band).expect("a world box");
+        assert_eq!(
+            [(lo.x, hi.x), (lo.y, hi.y), (lo.z, hi.z)],
+            [of(|p| p.x), of(|p| p.y), of(|p| p.z)]
+        );
     }
 
     /// **A finish makes the boxes** its checks read, a solid's or two
