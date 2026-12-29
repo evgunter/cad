@@ -7193,8 +7193,9 @@ pub(crate) fn moved_boundary_holds<T: geom_brep::ScalarLanes + geom::StoresFoot>
 /// asked at the apex, as tier 3 asks it (`crate::validate`'s check 6, the
 /// chart singularities). A move of the cone, or of a face that cuts it, can
 /// carry the boundary across the apex, and the face then runs on around it.
-/// An apex on the boundary, or one that the door does not place, stands for
-/// that check to read.
+/// An apex at a corner of the face is the vertex it owes, which that door
+/// does not know: it reads a point off the boundary. One that the door does
+/// not place stands for that check to read.
 ///
 /// # Errors
 ///
@@ -7206,10 +7207,19 @@ fn tips_outside<T: geom_brep::ScalarLanes>(
     band: Band,
 ) -> Result<(), ReplaceFaceError<T>> {
     for &face in faces {
-        let Ok(Surface::Cone(cone)) = staged.proven_face(face).surface() else {
+        let Ok(cone_chart @ Surface::Cone(cone)) = staged.proven_face(face).surface() else {
             continue;
         };
         let apex = cone.apex();
+        let mut held = false;
+        for member in staged.proven_face(face).boundary() {
+            let corner = staged.resolve_vertex_point(member.vertex(), crate::live::Proven);
+            held |= crate::edge_join::singular_at(cone_chart, corner, band)
+                .map_err(|source| ReplaceFaceError::Escalated { source })?;
+        }
+        if held {
+            continue;
+        }
         let side = crate::one_region::door_region(staged, face, band)
             .map_or(Ok(None), |mut door| {
                 crate::one_region::door_side(&mut door, apex, band)

@@ -1923,7 +1923,10 @@ fn cone_side<T: Decide>(c: &MovedChart<T>, frame: &Frame<T>) -> T {
 /// azimuth `e` it had**: `ρ` where the moved `plane` (`m·p = c`) stands on
 /// that half-plane, and `h` where the wall's profile line `n·(ρ, h) = c`
 /// reaches that `ρ`. A cone's seam ends so on a flat that it meets between
-/// the flat's own corners, and the seam stays a generator. `None` where the
+/// the flat's own corners. An offset slides the cone along its axis, so the
+/// seam stays a generator only where both its ends keep their azimuth. The
+/// point is one, also where the seam stands straight across the flat: a
+/// solve for the azimuth at a given `ρ` has two roots, which meet there. `None` where the
 /// plane holds the axis at that azimuth, or the wall runs along the axis:
 /// neither says how far along the other the corner stands.
 ///

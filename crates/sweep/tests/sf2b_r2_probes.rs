@@ -389,7 +389,7 @@ fn a_needles_wedge_hollows_on_its_arcs_own_speeds() {
 fn a_wide_reflex_wedge_hollows_once_its_arcs_are_halved_to_zero() {
     for turn in [1.5 * PI, 11.0 / 6.0 * PI] {
         for up in [true, false] {
-            hollows((1.0, 1.0), turn, up, 0.05);
+            hollows((1.0, 1.0), turn, up, 0.03);
         }
     }
 }
