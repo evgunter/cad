@@ -1965,6 +1965,7 @@ mod wall_rows {
 }
 
 #[cfg(test)]
+#[allow(clippy::expect_used, clippy::panic)]
 mod whole_ball_rows {
     use geom::{Cone, ConeSlope, Frame, Radius, Surface};
     use geom_core::{Band, Point3, Tol, Vec3};
