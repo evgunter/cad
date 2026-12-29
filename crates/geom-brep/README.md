@@ -997,7 +997,15 @@ class is read there: a rolling ball's band touches its supports. A
 chamfer's is never read as a touch. That it crosses, and which way it
 turns, is proved over the whole edge as for any crease, since a chamfer's
 chord can go through its support's tangent plane on the way along, and the
-edge there turns from a ridge to a valley.
+edge there turns from a ridge to a valley. Where that is not proved, the
+class is undecided, and a verb that needs the class refuses. *Not yet*:
+
+- a wide chamfer that turns one way is not always proved to
+  (`work/canal/a-chamfers-edge-that-turns-one-way-is-not-always-proved.md`);
+- tier 3 says nothing of a body with an edge left undecided so
+  (`work/canal/a-chamfers-edge-that-turns-from-ridge-to-valley-stands-in-silence.md`).
+
+What a description says is held to these rules:
 
 - It holds while the face across the edge lies on the surface that the
   description names. Everywhere else the edge is read as any other.
@@ -1692,11 +1700,33 @@ poses as if the corners had passed each other
 A corner on that pair alone lands on their moved section, and at its node
 where the walls are tangent there. The march runs at `f64` alone, and another scalar refuses by
 name (`NurbsLaneUnsupported`). *Not yet*: a corner of three curved walls
-(`work/shell/a-corner-of-three-curved-walls-does-not-shell.md`), and an
-offset that slides a wall's seam past another corner, off the loop, or into
-another edge of its face
-(`work/shell/a-shell-whose-inset-slides-a-seam-past-a-corner-or-an-edge-refuses.md`).
-The last is read as every moved face is (`MovedEdgesMeet`, above).
+(`work/shell/a-corner-of-three-curved-walls-does-not-shell.md`).
+
+*Cuts of a round wall.* A seam, or a ruling that parts two faces of one
+wall, keeps its own angle on the moved wall: the author's cut is neither
+turned nor moved aside. The loops it runs between do not keep theirs, so an
+inset can carry a cut past another's corner on a loop, off a loop, or into a
+hole. The body is moved as it stands, and a cut comes off only where that
+move refuses on it: where a corner of it has no place on the moved walls, or
+passes another, or it runs into another edge of its face. The cuts on its
+line then come off, those of every line found before them too, the rest of
+the wall moves, and all of them are laid again between the loops the moved
+wall has. Where taking a cut off leaves a corner between two arcs that do not
+join, the cut that passes it comes off in its place. The face has the parts
+it had. An edge of the result can be a part of an edge of the operand, or
+several of them in one, and the door returns which (`MovedCells`); a move
+that took no cut off returns the identity, and every reader reads the map
+(`topo/src/cuts.rs`, `topo/src/moved_cells.rs`).
+Where the moved wall has other faces (one is used up, or in two, or two are
+one), the door returns what the move first refused on, and a cut that the band
+cannot tell from a touch refuses as undecided. *Not yet*: a cut that touches a
+moved loop and does not cross it, away from a corner, which refuses
+(`work/shell/a-cut-that-touches-a-moved-hole-away-from-a-corner-refuses.md`);
+a face that is used up, parted or joined to another beside a cut
+(`work/shell/a-wall-face-that-an-inset-uses-up-beside-a-cut-refuses.md`);
+and two cuts that pass each other between arcs that a file states on splines
+of their own, where neither cut leaves arcs that join
+(`work/honejoin/two-arcs-that-a-file-states-on-splines-of-their-own-do-not-join.md`).
 
 *Fitted walls.* The edge between a fit and a plane, a spline or another
 fit is their section, on the branch through the old edge's middle (C3).

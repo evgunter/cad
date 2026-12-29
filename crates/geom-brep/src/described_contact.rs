@@ -10,7 +10,9 @@
 //! through zero: there the edge turns from a ridge to a valley. So a
 //! crease is proved over the whole edge as any other is ([`WedgeWalk`]),
 //! off the fit, whose section is a straight chord within ε of the
-//! described one at both ends. Stations that read a touch refute it.
+//! described one at both ends. A chamfer is never read as a touch: where
+//! the stations read one, the angle is too shallow to tell, and the class
+//! is undecided.
 //!
 //! **It holds while the face across lies on the surface the description
 //! names**, and [`DescribedContact::read`] is the one place that is asked.
@@ -202,7 +204,8 @@ impl<T: Decide> DescribedContact<T> {
         else {
             return Ok(None);
         };
-        let Some(toward) = Toward::along(support, self.side, walk.course(), station.point()) else {
+        let at = station.point();
+        let Some(toward) = Toward::along(support, self.side, walk.course(), at, band) else {
             return Ok(None);
         };
         let arm = toward.within.map_or(arm, |within| arm.folded(within));
@@ -231,10 +234,16 @@ struct Toward<T: Real> {
     /// The most that it bends, in radians per metre.
     bend: T,
     /// The longest lever that the bend is decided at, where it turns on
-    /// `ρ`. The contact is within ε of the edge, and so is its own `ρ`: at
-    /// a lever `l` that moves the margin `bend·l²/2` by `ε·l²/2` times the
-    /// slope of the bend in `ρ`, `cos α/ρ²` and `R/(ρ²r)`, which is under ε
-    /// for `l` no longer than `ρ`, or than `ρ√(r/R)`.
+    /// `ρ`.
+    ///
+    /// - The edge is within ε of the true contact, so its `ρ` is out by at
+    ///   most ε.
+    /// - The bend changes with `ρ` at the rate `cos α/ρ²` inside a cone, and
+    ///   `R/(ρ²r)` outside a ring. So it is out by ε times that rate.
+    /// - Decided at a lever `l`, the margin is `bend·l²/2`, so it is out by
+    ///   `ε·l²/2` times that rate.
+    /// - With `l` no longer than `ρ` in a cone, and `ρ√(r/R)` at a ring, that
+    ///   is at most ε/2, which decides nothing by itself.
     within: Option<Lever<T>>,
 }
 
@@ -246,6 +255,7 @@ impl<T: Decide> Toward<T> {
         side: NormalSide,
         (carrier, span): (&geom::Curve3<T>, (T, T)),
         p: Point3<T>,
+        band: Band,
     ) -> Option<Self> {
         let toward = match side {
             NormalSide::Along => SurfaceSide::Outer,
@@ -254,8 +264,12 @@ impl<T: Decide> Toward<T> {
         Some(match (support, side) {
             (Surface::Cone(cone), NormalSide::Against) => {
                 let (off, _) = crate::curvature_arm::arms_along(support, carrier, span)?;
+                // The bound can reach the axis where the edge does not. At
+                // a lever under ε no bend parts the faces, so any finite
+                // one says so.
+                let least = off.length().max(band.zero_width().at());
                 Self {
-                    bend: cone.slope().cos() / off.length(),
+                    bend: cone.slope().cos() / least,
                     within: Some(off),
                 }
             }

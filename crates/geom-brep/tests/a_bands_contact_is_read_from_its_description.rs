@@ -27,9 +27,9 @@ use geom::{
 use geom_brep::keys::SurfaceKey;
 use geom_brep::{
     BandRow, Bend, BlendFoot, CertifyError, Convexity, CurveSelector, DescribedContact, EdgeCurve,
-    EdgeCurveSpec, EdgeDescription, EdgeDescriptionSpec, FaceSense, MixedStations, NurbsLane,
-    PcurveCache, RowRefusal, SideFace, SideImage, Structural, SurfacePair, WedgeEnd, WedgeRung,
-    WedgeVerdict, WedgeWalk, edge_wedge_over,
+    EdgeCurveSpec, EdgeDescription, EdgeDescriptionSpec, FaceSense, NurbsLane, PcurveCache,
+    RowRefusal, SideFace, SideImage, Structural, SurfacePair, WedgeEnd, WedgeRung, WedgeVerdict,
+    WedgeWalk, edge_wedge_over,
 };
 use geom_core::spline::KnotVector;
 use geom_core::{Point3, Vec3};
@@ -484,10 +484,10 @@ fn a_trim_of_each_direction_certifies_as_its_own_row() {
 }
 
 /// **A chamfer's edge is a crease of its stations' turn**, and one whose
-/// faces the stations read tangent is refuted, never crossed on the
-/// description's word.
+/// faces the stations read tangent is undecided: neither a touch, nor
+/// crossed on the description's word.
 #[test]
-fn a_chamfers_edge_is_a_crease_unless_its_stations_refute_it() {
+fn a_chamfers_edge_is_a_crease_unless_its_stations_read_a_touch() {
     let edge = Beside::of(chamfer(), BlendFoot::First, floor());
     let carrier = row_of(edge.foot);
     let face = |k, sense| SideFace {
@@ -533,10 +533,7 @@ fn a_chamfers_edge_is_a_crease_unless_its_stations_refute_it() {
     );
     let refuted = Beside::of(touching, BlendFoot::First, floor()).whole();
     assert!(
-        matches!(
-            refuted,
-            WedgeVerdict::Mixed(MixedStations::Contrary { crossing: true })
-        ),
+        matches!(&refuted, WedgeVerdict::InBand(e) if e.rung() == WedgeRung::Wedge),
         "{refuted:?}"
     );
 }

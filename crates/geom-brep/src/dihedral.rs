@@ -986,16 +986,27 @@ pub enum SpanCap {
     Halvings,
     /// The stations read between the walk's own.
     Stations,
+    /// The halvings of one span of a fitted band's edge.
+    BandHalvings,
+    /// The stations read between the walk's own on a fitted band's edge.
+    BandStations,
 }
 
 impl SpanCap {
+    /// The constant it is.
+    pub(crate) const fn cap(self) -> geom_core::work::Cap {
+        match self {
+            Self::Halvings => crate::edge_wedge::SPAN_HALVINGS,
+            Self::Stations => crate::edge_wedge::SPAN_STATIONS,
+            Self::BandHalvings => crate::edge_wedge::BAND_HALVINGS,
+            Self::BandStations => crate::edge_wedge::BAND_STATIONS,
+        }
+    }
+
     /// The cap run out: the walk stops with all of it spent.
     #[must_use]
     pub const fn ran_out(self) -> geom_core::work::RanOut {
-        let cap = match self {
-            Self::Halvings => crate::edge_wedge::SPAN_HALVINGS,
-            Self::Stations => crate::edge_wedge::SPAN_STATIONS,
-        };
+        let cap = self.cap();
         geom_core::work::Allowed::fixed(cap).ran_out(cap.size())
     }
 }

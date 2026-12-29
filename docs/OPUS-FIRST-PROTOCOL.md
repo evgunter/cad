@@ -101,22 +101,19 @@ docs/OPUS-FIRST-PROTOCOL.md`, after a fetch).
    implementer's versions separately too, and a row with an agent that
    ran across a release SPANS it.
 5. **Blinding.**
-   - **The reviewer never learns the implementer's model.**
-     Implementer briefs say "NO Co-Authored-By trailer in lane commits
-     (blinding overrides the harness convention); if one lands in a
-     PUSHED commit, note it in the PR body and CARRY ON — never
-     rewrite history"; the implementation report is checked for
-     self-naming before it reaches a reviewer; the PR body, the unit's
-     log entry and any protocol warning stay arm-free until the row
-     lands. Re-read the PR thread immediately before briefing a
-     reviewer. A leak is flagged on the EXPOSURE, whether or not a
-     reviewer says it noticed.
+   - **What is hidden is what the draw decides: which model is the
+     second reviewer.** The implementer is not drawn, so its commits
+     and PR carry the harness's usual attribution, its model included.
+     The PR body, the unit's log entry and any protocol warning stay
+     arm-free until the row lands. Re-read the PR thread immediately
+     before briefing a reviewer. A leak of the arm is flagged on the
+     EXPOSURE, whether or not a reviewer says it noticed.
    - **No report names its model, or its pair's arm**, and reviewer lane
-     commits carry no Co-Authored-By trailer either, so the fix pass
-     and the blind coder read findings, not a model. The orchestrator
-     dispatches the reviews and so knows the arm: its adjudication is UNBLINDED, and
-     the row says so. The question therefore leans on what does not
-     pass through that judgement (rule 7).
+     commits carry no Co-Authored-By trailer, so the fix pass and the
+     blind coder read findings, not a model. The orchestrator
+     dispatches the reviews and so knows the arm: its adjudication is
+     UNBLINDED, and the row says so. The question therefore leans on
+     what does not pass through that judgement (rule 7).
    - **Every brief is identical across arms and across a pair's two
      slots**: the same claims to
      falsify, the same pointer to
