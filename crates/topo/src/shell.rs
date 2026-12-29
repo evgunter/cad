@@ -5055,7 +5055,12 @@ fn no_flat_end<T: crate::props::AtRestPolicy>(
 /// (`crates/geom-brep/README.md`, O4 *Opened*, *Square*). The ends all
 /// round an opened face that curves into the body cross where it has no
 /// surface `thickness` in. Read at the edge's middle and its two ends, and
-/// `false` where one is not read.
+/// `false` where one is not read: the shell is refused already, and this
+/// words the refusal.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "reader door, refusal: the shell is refused, and this says whether another end has a place"
+)]
 fn ends_square<T: Decide>(
     body: &Body<T>,
     edge: EdgeKey,
@@ -5081,10 +5086,9 @@ fn ends_square<T: Decide>(
     let ends = [start, end].map(|v| body.point_of(v, proven(&body.vertices, v, EntityId::Vertex)));
     [curve.mid_point(), ends[0], ends[1]].into_iter().all(|p| {
         let depth = normal(face, p).dot(normal(wall, p)) * thickness;
-        matches!(
-            decide(ShellRead::SquareEndInside, Margin::of(depth), band),
-            Ok(Sign::Positive)
-        )
+        let below =
+            geom_core::k_stats::check_unlogged(ShellRead::SquareEndInside, depth, band, "F105");
+        below == Ok(Sign::Positive)
     })
 }
 
