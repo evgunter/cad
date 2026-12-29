@@ -504,7 +504,7 @@ impl<T: Decide> CylinderCylinderPose<T> {
                 gap,
             },
             ball,
-        ) = ExtentBall::of_crossing_cylinders([l1, l2], [s1.greatest(), s2.greatest()], reach);
+        ) = crossing(([l1, l2], [s1, s2]), reach);
         let strips = [s1.along(normal), s2.along(normal)];
         let [r1, r2] = strips.map(Silhouette::half);
         let e = gap.abs();
@@ -885,9 +885,16 @@ pub(super) fn whole_ball<T: Decide>(
     if parallel.sign != Sign::Positive {
         return None;
     }
-    let greatest = [s1.greatest(), s2.greatest()];
-    let (_, ball) = ExtentBall::of_crossing_cylinders([l1, l2], greatest, reach);
-    Some(ball)
+    Some(crossing(([l1, l2], [s1, s2]), reach).1)
+}
+
+/// The common perpendicular of two walls whose axes are decided to cross,
+/// and the ball that holds their section.
+fn crossing<T: Decide>(
+    (axes, sections): ([geom::Line<T>; 2], [Section<T>; 2]),
+    reach: &Reach<T>,
+) -> (crate::extent::CommonPerpendicular<T>, ExtentBall<T>) {
+    ExtentBall::of_crossing_cylinders(axes, sections.map(Section::greatest), reach)
 }
 
 /// **Where an occupant stands against `region`** ([`RegionPlacement`]), the one

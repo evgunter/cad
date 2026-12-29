@@ -2032,7 +2032,6 @@ mod whole_ball_rows {
         };
         let mut met = Vec::new();
         for k in 0..720 {
-            // period: fixture — rulings evenly round a wall.
             let (from, way) = ruling(core::f64::consts::TAU * f64::from(k) / 720.0);
             let at = |t: f64| form(from + way * t);
             let (less, here, more) = (at(-1.0), at(0.0), at(1.0));

@@ -4280,7 +4280,6 @@ fn derive_edge<'w, 's, T: geom_brep::ScalarLanes>(
             Some(ball) => geom_brep::Reach::Ball(ball),
             None => region.clone(),
         };
-        // question-mark: premise — a pose no arm serves has no section to read.
         arm_serves(edge, walls, &over, band)?;
         let section = crate::offset_derive::section_of(
             || marches.walls.ok_or_else(unlaned),
@@ -4311,6 +4310,10 @@ fn derive_edge<'w, 's, T: geom_brep::ScalarLanes>(
         of_loops,
     } = read_across(walls, &region, (near, read), band)?;
     let marched = matches!(&section, Ok(got) if got.over.is_some());
+    let cut = || ReplaceFaceError::MovedEdgeOffRegion {
+        edge,
+        cause: MovedEdgeCause::CutOpen,
+    };
     let cut_open = of_loops
         && matches!(&section, Ok(got) if got.over.is_some() && got.carrier.period().is_none());
     let (carrier, iso, over, refused) = match section {
@@ -4325,6 +4328,8 @@ fn derive_edge<'w, 's, T: geom_brep::ScalarLanes>(
         // the pose, not about where the corners land, so no corner solve
         // could name it better.
         Err(verdict @ SectionVerdict::OpenConic { .. }) => return Err(refused(verdict)),
+        // Two pieces of a loop that the ball cut open are not two branches.
+        Err(SectionVerdict::BranchesPart) if of_loops => (old.clone(), None, None, Some(cut())),
         Err(verdict) => (old.clone(), None, None, Some(refused(verdict))),
     };
     // The plane×cone arm serves a line only as the pair through the apex,
@@ -6365,8 +6370,9 @@ struct OverBall<T: Real> {
 ///   ([`geom_brep::pair_section::whole_section_ball`]) is read over that ball
 ///   first. No loop of it is cut there, and every edge of the pair reads the
 ///   same.
-/// - Otherwise, or where that reading does not serve, as where two walls
-///   cross so nearly along each other that the whole section is hundreds of
+///   What it says of the edge's branch there is final.
+/// - Otherwise, or where that section is not followed, as where two walls
+///   cross so nearly along each other that the whole of it is about a hundred
 ///   times as long as they are wide, it is read over the ball `near` the
 ///   edge. Two walls that rulings run along are cut by that ball, and a cut
 ///   can land in the band wherever the ball's edge happens to fall; the ball
@@ -6381,11 +6387,13 @@ fn read_across<T: Decide>(
     ),
     band: Band,
 ) -> Result<OverBall<T>, ReplaceFaceError<T>> {
+    use crate::offset_derive::SectionVerdict as V;
     use geom_core::ladder::{Answering, Climb, Rung, climb};
-    /// A ball that the section is read over.
+    /// A ball that the section is read over: one that holds it whole, or the
+    /// one near the edge, this many times as wide.
     enum Over<T: Real> {
         Whole(geom_brep::ExtentBall<T>),
-        Near(f64),
+        Near(T),
     }
     if !geom_brep::pair_section::reads_region(a.kind(), b.kind()) {
         return read(None, true);
@@ -6396,21 +6404,29 @@ fn read_across<T: Decide>(
         _ => false,
     };
     let ruled = |s: &Surface<T>| !matches!(s, Surface::Plane { .. });
-    let widths: &[f64] = if ruled(a) && ruled(b) {
-        &[1.0, 1.25, 1.75, 3.0]
+    let widths = [
+        T::one(),
+        T::from_f64(1.25),
+        T::from_f64(1.75),
+        T::from_f64(3.0),
+    ];
+    let widths = if ruled(a) && ruled(b) {
+        &widths[..]
     } else {
-        &[1.0]
+        &widths[..1]
     };
     let whole = geom_brep::pair_section::whole_section_ball(a, b, region, band);
     let balls = whole.map(Over::Whole).into_iter();
     let balls = balls.chain(widths.iter().map(|&wide| Over::Near(wide)));
     match climb(Answering::First, balls, |over| match over {
         Over::Whole(ball) => match read(Some(ball), true) {
-            Ok(over) if over.section.is_ok() => Rung::Answers(Ok(over)),
+            Ok(over) if matches!(over.section, Ok(_) | Err(V::NoBranch | V::BranchesPart)) => {
+                Rung::Answers(Ok(over))
+            }
             _ => Rung::Passes,
         },
         Over::Near(wide) => {
-            let ball = near().map(|ball| ball.map(|ball| ball.widened(T::from_f64(wide))));
+            let ball = near().map(|ball| ball.map(|ball| ball.widened(wide)));
             let got = ball
                 .and_then(|ball| read(ball, false))
                 .map(|over| OverBall {
@@ -7079,8 +7095,8 @@ fn wider_than<T: Real>(
     ball: geom_brep::ExtentBall<T>,
     points: impl IntoIterator<Item = Point3<T>>,
 ) -> geom_brep::ExtentBall<T> {
-    let mut parts = vec![ball];
-    parts.extend(points.into_iter().map(geom_brep::ExtentBall::point));
+    let points = geom::cover::Cover::points(points.into_iter().collect());
+    let parts = [ball, geom_brep::ExtentBall::of_covered(points.as_ref())];
     let Some(held) = geom_brep::ExtentBall::enclosing(&parts) else {
         unreachable!("the ball itself is among them")
     };
