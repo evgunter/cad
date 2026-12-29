@@ -1515,7 +1515,10 @@ impl<S> LoftPoints<S> {
     /// The rows of the points' stations, exclusive.
     pub(crate) fn rows_mut(&mut self) -> Vec<(SlotId, &mut S)> {
         let mut out = Vec::new();
-        for (end, point) in [(CapEnd::Start, &mut self.start), (CapEnd::End, &mut self.end)] {
+        for (end, point) in [
+            (CapEnd::Start, &mut self.start),
+            (CapEnd::End, &mut self.end),
+        ] {
             if let Some(point) = point {
                 station_rows!(Stationed::Point(end), &mut point.station, out);
             }

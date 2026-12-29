@@ -4701,12 +4701,10 @@ impl DocSession {
                 node,
                 points,
                 matching,
-            } => {
-                match loft_edit(self.committed_doc(), node, (points, matching)) {
-                    Ok(edit) => self.commit_written(edit),
-                    Err(refusal) => OpOutcome::refused(refusal),
-                }
-            }
+            } => match loft_edit(self.committed_doc(), node, (points, matching)) {
+                Ok(edit) => self.commit_written(edit),
+                Err(refusal) => OpOutcome::refused(refusal),
+            },
             SessionOp::SetBoundShape { node, shape } => {
                 self.commit_written(DocEdit::SetBoundShape { node, shape })
             }

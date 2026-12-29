@@ -628,6 +628,11 @@ pub fn edit_payload(err: &EditError) -> EditPayload<'_> {
                 index: Some(*section),
                 ..none
             },
+            // Which end is in the prose.
+            pncad::document::LoftFault::PointStation { .. } => EditPayload {
+                node: Some(node.id()),
+                ..none
+            },
             // The strut's place, and the count of its ends where that is
             // what is wrong; the section is in the prose.
             pncad::document::LoftFault::StrutEnds { strut, ends, .. } => EditPayload {

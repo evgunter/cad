@@ -161,11 +161,9 @@ impl<T: Real> Sections<'_, T> {
 
     /// The sections slab `s` of `slabs` spans.
     fn spanned(&self, s: usize, slabs: usize) -> core::ops::Range<usize> {
-        let mut on = self
-            .stops_of(s, slabs)
-            .filter_map(|stop| self.section(stop));
-        let first = on.next().unwrap_or(0);
-        first..on.last().unwrap_or(first) + 1
+        let on = self.stops_of(s, slabs);
+        let before = usize::from(self.points[0]);
+        on.start.saturating_sub(before)..(on.end - before).min(self.pieces.len())
     }
 
     /// `path`, a wall's or a seam's across slab `s` of `slabs`, with the
@@ -183,7 +181,11 @@ impl<T: Real> Sections<'_, T> {
 
     /// What lies at slab boundary `b` of `slabs`.
     fn on(&self, b: usize, slabs: usize) -> On {
-        let stop = if slabs == 1 { b * (self.stops() - 1) } else { b };
+        let stop = if slabs == 1 {
+            b * (self.stops() - 1)
+        } else {
+            b
+        };
         match self.section(stop) {
             None => On::Point,
             Some(_) if b == 0 => On::Cap(CapEnd::Start),

@@ -84,9 +84,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use crate::names::NameTable;
 use crate::names::attribute::{CarriedAs, SegOrigin, origin};
 use crate::names::role::{
-    CapEnd, EntityKind, LoftFacing, LoftRim, MeridianEnd, NameRef, PartEnd, PieceRun,
-    ProfileEdgeRef, ProfileVertexRef, Qualifier, RimSupport, RoleSeg, SectionCircle, Sense,
-    StableName, fragment_tail_start,
+    EntityKind, LoftFacing, LoftRim, MeridianEnd, NameRef, PartEnd, PieceRun, ProfileEdgeRef,
+    ProfileVertexRef, Qualifier, RimSupport, RoleSeg, SectionCircle, Sense, StableName,
+    fragment_tail_start,
 };
 use crate::node::{RecipeNodeId, SectionId};
 use crate::spoken::Carry;
@@ -1087,7 +1087,10 @@ fn head<'n, 's>(
 ) -> Vec<Item<'n, 's>> {
     let path = &leaf.path[..fragment_tail_start(&leaf.path)];
     // The points that a loft's wall or seam goes on to are said after it.
-    if let [whole @ (RoleSeg::LoftWall(_) | RoleSeg::LoftSeam(_)), rest @ ..] = path
+    if let [
+        whole @ (RoleSeg::LoftWall(_) | RoleSeg::LoftSeam(_)),
+        rest @ ..,
+    ] = path
         && let points @ 1.. = rest
             .iter()
             .take_while(|seg| matches!(seg, RoleSeg::LoftPoint(_)))
@@ -1488,6 +1491,7 @@ mod tests {
     #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
     use super::*;
+    use crate::names::role::CapEnd;
     use crate::names::role::NameRef;
     use crate::names::role::RunLine;
     use crate::node::StepId;

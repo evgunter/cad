@@ -3987,7 +3987,7 @@ mod loft_match {
                 .expect("undone");
             driver.settle().expect("settles");
         }
-        assert_eq!(ends(&driver), [None, None], "two undos");
+        assert!(ends(&driver).iter().all(Option::is_none), "two undos");
         assert!(has(&driver, &cap));
     }
 

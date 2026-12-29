@@ -176,7 +176,13 @@ impl ViewerBehavior<'_> {
                     let nowhere = pncad::geom_core::RigidMotion::axes_xy(Point3::origin());
                     let plane = plane.unwrap_or(&nowhere);
                     let to = (middle(end), longest);
-                    Ok(crate::combine::loft_point(end, plane, to.0, to.1, *self.notation)?)
+                    Ok(crate::combine::loft_point(
+                        end,
+                        plane,
+                        to.0,
+                        to.1,
+                        *self.notation,
+                    )?)
                 };
                 let points = tool.points(stood)?;
                 return Ok(SessionOp::SetLoft {

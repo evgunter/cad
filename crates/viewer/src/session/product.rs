@@ -936,6 +936,7 @@ impl Bench {
                     .loft(&op, press)
                     .unwrap_or_else(|refusal| loftmatch::Tried {
                         planes: Vec::new(),
+                        ends: [None; 2],
                         struts: Vec::new(),
                         refused: Some(Refused::Unreached(self.words(&refusal).into())),
                     });

@@ -9,19 +9,14 @@ use std::collections::BTreeSet;
 use crate::fixture::{self, in_space, insert, len, run, section_ids, step};
 use editor_core::{
     Axis3, CapEnd, DocEdit, EditError, EntityKind, EvalOptions, Formula, LoftFault, LoftMatch,
-    LoftPoint, LoftPoints, LoftSection, LoopProgram, NameRef, Node, NodeErrorKind, Operand,
-    ProfileDoc, ProfileProgram, RecipeNodeId, ResolveError, RoleSeg, SlotId, StableName,
-    StationMove, ValuePayload,
+    LoftPoint, LoftPoints, LoftSection, LoopProgram, MeasurePrimitive, NameRef, Node,
+    NodeErrorKind, Operand, ProfileDoc, ProfileProgram, RecipeNodeId, ResolveError, RoleSeg,
+    SlotId, StableName, StationMove, ValuePayload,
 };
 use geom_core::Tol;
 
-type Station = Vec<StationMove<Formula>>;
-
 fn slide(along: Axis3, by: f64) -> StationMove<Formula> {
-    StationMove::Slide {
-        along,
-        by: len(by),
-    }
+    StationMove::Slide { along, by: len(by) }
 }
 
 fn at(x: f64, y: f64, z: f64) -> LoftPoint<Formula> {
@@ -229,9 +224,9 @@ fn a_point_is_named_by_its_end_of_the_loft() {
 }
 
 /// **From an outline to a point and back.** The point takes the cap, its
-/// rims and its vertices away, and nothing takes their place: a fillet of the
-/// cap's rim refuses, and names it. The other cap keeps its name. Back at the
-/// outline every name is what it was.
+/// rims and its vertices away, and nothing takes their place: a
+/// measurement up to the cap refuses as a reference that is lost. The other
+/// cap keeps its name. Back at the outline every name is what it was.
 #[test]
 fn an_outline_turned_to_a_point_and_back() {
     let (doc, a) = drawn(empty(), square(1.0));
@@ -242,18 +237,19 @@ fn an_outline_turned_to_a_point_and_back() {
     let rim = before
         .iter()
         .find(|name| matches!(name.path.as_slice(), [RoleSeg::RimEdge(CapEnd::End, _)]))
-        .expect("a rim of the end cap")
-        .clone();
-    let (doc, fillet) = insert(
+        .expect("a rim of the end cap");
+    let cap = |end| alone(node, EntityKind::Face, RoleSeg::Cap(end));
+    let held = |end| Operand::select(Operand::output(node, 0), vec![cap(end)]);
+    let (doc, height) = insert(
         doc,
-        Node::Fillet {
-            radius: len(0.1),
-            selection: fixture::selected(node, vec![rim.clone()]),
-        },
+        Node::measure(&MeasurePrimitive::Distance {
+            a: held(CapEnd::Start),
+            b: held(CapEnd::End),
+        }),
     );
     let said = |doc: &ProfileDoc| {
         let ev = run(doc, &EvalOptions::default());
-        ev.node_error(fillet).map(|error| {
+        ev.node_error(height).map(|error| {
             let text = error.spoken(doc, &ev).to_string();
             (error.kind.clone(), text)
         })
@@ -262,10 +258,9 @@ fn an_outline_turned_to_a_point_and_back() {
 
     let pointed = ending(&doc, node, sections(), to(at(0.0, 0.0, 3.0))).unwrap();
     let after = names(&pointed, node);
-    let cap = |end| alone(node, EntityKind::Face, RoleSeg::Cap(end));
     assert!(before.contains(&cap(CapEnd::End)) && !after.contains(&cap(CapEnd::End)));
     assert!(after.contains(&cap(CapEnd::Start)));
-    assert!(!after.contains(&rim));
+    assert!(!after.contains(rim));
     let end = RoleSeg::LoftPoint(CapEnd::End);
     assert!(after.contains(&alone(node, EntityKind::Vertex, end.clone())));
     // The slab between the two outlines keeps its walls and seams.
@@ -280,13 +275,13 @@ fn an_outline_turned_to_a_point_and_back() {
     assert_eq!(slab.len(), 8);
     assert!(slab.iter().all(|&name| after.contains(name)));
 
-    let (kind, text) = said(&pointed).expect("the rim is gone");
+    let (kind, text) = said(&pointed).expect("the cap is gone");
     assert!(
         matches!(&kind, NodeErrorKind::SelectResolve { error, .. }
-            if matches!(&**error, ResolveError::Vanished { name, .. } if *name == rim)),
+            if matches!(&**error, ResolveError::Vanished { name, .. } if *name == cap(CapEnd::End))),
         "{kind:?}"
     );
-    assert!(text.contains("end rim edge"), "{text}");
+    assert!(text.contains("reference 1 no longer resolves"), "{text}");
 
     let back = ending(&pointed, node, sections(), LoftPoints::default()).unwrap();
     assert_eq!(names(&back, node), before);
@@ -300,7 +295,7 @@ fn a_walls_name_says_the_point_it_goes_on_to() {
     let (doc, node) = insert(doc, loft(a, vec![], to(at(0.0, 0.0, 2.0)), 1));
     let all = names(&doc, node);
     let end = RoleSeg::LoftPoint(CapEnd::End);
-    let said = |name: &StableName| doc.spoken_name(name).to_string();
+    let said = |name: &StableName| editor_core::leaf_role(name).to_string();
     for name in saying(&all, &end) {
         let text = said(name);
         let want = match name.kind {
@@ -344,7 +339,10 @@ fn the_doors_hold_a_point_to_its_shape() {
     let (doc, b) = drawn(doc, square(0.5));
     let (capped, node) = insert(doc, loft(a, vec![up(b, 1.0)], LoftPoints::default(), 1));
     let text = editor_core::save(&capped, tol).unwrap();
-    assert!(!text.contains("points"), "a loft with no point says nothing");
+    assert!(
+        !text.contains("points"),
+        "a loft with no point says nothing"
+    );
     let back = editor_core::load(&text, tol).unwrap();
     assert_eq!(back.node(node), capped.node(node));
 }
