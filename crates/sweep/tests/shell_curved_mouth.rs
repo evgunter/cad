@@ -683,14 +683,15 @@ fn a_dome_short_of_tangent_shells_at_its_upper_root() {
 }
 
 /// **A dome that runs smoothly into its wall has no flat end**, and the
-/// door met it as two distinct roots the same distance from the corner.
+/// door met it as a touch that opens into two crossings, with nothing to say
+/// which of them the corner becomes.
 /// Opening the tangent dome leaves the cavity's sphere at
 /// radius `r`, which CROSSES the cavity's cylinder at `r − t` at two
 /// stations `h ± √(r² − (r − t)²)`, symmetric about the old corner at
-/// the equator: a transversal pair, past the tangency arm, whose two
-/// answers `nearest` cannot choose between.
+/// the equator. The two touched there, so neither crossing is the way
+/// round that the corner had.
 #[test]
-fn opening_a_tangent_dome_refuses_two_equidistant_roots() {
+fn opening_a_tangent_dome_refuses_a_touch_that_opens_to_both_sides() {
     let body = domed_vessel(0.5, 0.6);
     let dome = faces_on(&body, geom::SurfaceKind::Sphere);
     match open(&body, &dome, 0.05) {
@@ -701,7 +702,7 @@ fn opening_a_tangent_dome_refuses_two_equidistant_roots() {
             ..
         }) => match *error {
             topo::ReplaceFaceError::TogetherAxialCorner { what, .. } => assert!(
-                face == dome[0] && what.contains("same distance"),
+                face == dome[0] && what.contains("cross on both sides"),
                 "the refusal names the tie, got {what}"
             ),
             other => panic!("expected the corner solve's tie, got {other:?}"),
