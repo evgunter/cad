@@ -300,12 +300,33 @@ fn a_spiric_dipping_through_a_plane_face_is_split_at_both_crossings() {
 }
 
 /// **A spiric whose plane is the face's meets no crossing there**: it lies in
-/// the brick's face `x = ½`, and its ends are the face's to hold.
+/// the brick's face `x = ½`, and its ends are the face's to hold. The chord
+/// back lies there too and holds the same two ends, so the sweep's trace says
+/// that the arc's own reading found them.
 #[test]
 fn a_spiric_lying_in_a_plane_face_is_held_by_its_ends() {
     let (b, face) = brick_face((0.5, 1.5), (1.0, 4.0), Vec3::new(-1.0, 0.0, 0.0));
-    let (a, _) = spiric_cap(2.0, 1.0, 0.5, (-0.5, 0.5), Tol::witness());
-    let got = on_face(sweep_a(&a, &b), face);
+    let (a, arc) = spiric_cap(2.0, 1.0, 0.5, (-0.5, 0.5), Tol::witness());
+    let (mut x, mut y) = (a.clone(), b);
+    let mut acc = super::ContactAcc::default();
+    let mut trace = crate::sweep_trace::SweepPairs::default();
+    super::sweep_direction(
+        (&mut x, &crate::sector_shape::SlitTips::of(&a)),
+        &mut y,
+        crate::boolean::Operand::A,
+        &crate::boolean::GluedPairs::default(),
+        &mut acc,
+        geom_core::Band::linear(Tol::witness()).unwrap(),
+        super::SweepStrategy::Realized,
+        &super::SweepKnobs::default(),
+        Some(&mut trace),
+        &mut Vec::new(),
+        &crate::separating::OperandAxes::new(),
+        Tol::witness(),
+    )
+    .expect("the sweep reads the arc");
+    assert!(trace.accepted().contains(&(arc, face)), "{trace:?}");
+    let got = on_face(Ok((x, acc.finish().unwrap().0)), face);
     let want = [-0.5, 0.5].map(spiric_at);
     assert!(
         got.len() == 2

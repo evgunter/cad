@@ -161,7 +161,7 @@ failure-output = "immediate-final"
 # beside each other; 240 s and 80 s at the least ε):
 #   23 s  sweep::all a_half_torus_is_cut_again_across_its_oval::a_block_across_the_ovals_cuts_the_half
 #   8.4 s  sweep::all a_half_torus_is_cut_again_across_its_oval::a_block_flush_with_the_halfs_ovals_holds_what_is_on_its_side
-#   over 2 s (not yet timed whole)  sweep::all a_half_torus_is_cut_again_across_its_oval::a_cut_that_grazes_an_oval_is_never_a_wrong_body
+#   2.1 s  sweep::all a_half_torus_is_cut_again_across_its_oval::a_cut_that_grazes_an_oval_is_never_a_wrong_body
 # and what its two copies of an edge read as (the same box, busy): spirics
 # boxed about the zero, whose walk refuses, and copies parting mid-edge:
 #   7.8 s  geom-brep curve_pair::one_spiric_rows::a_drawn_pair_not_shown_to_be_one_is_the_walks
