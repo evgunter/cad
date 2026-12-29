@@ -104,6 +104,9 @@ fn a_ray_shallow_to_a_rim_is_read() {
     assert!(read.iter().all(|r| *r == Ok(0)), "{read:#?}");
 }
 
+/// The body, the aim, the `normal`, what the box moves the aim along.
+type Pose = (usize, [f64; 3], [f64; 3], [f64; 3]);
+
 /// **A box of rays shallow to a rim that certifies holds no member that
 /// refuses**: the box answers `Out` with nothing open, as its middle does, and
 /// a member's own search settles nowhere, for rounding, and sets its ray aside.
@@ -132,8 +135,7 @@ fn a_certified_box_of_shallow_rays_holds_no_member_that_refuses() {
     let band = Band::linear(tol).unwrap();
     let eps = tol.eps();
     let iv = <Interval as Real>::from_f64;
-    // The body, the aim, the `normal`, what the box moves the aim along.
-    let poses: &[(usize, [f64; 3], [f64; 3], [f64; 3])] = if eps == 1e-9 {
+    let poses: &[Pose] = if eps == 1e-9 {
         &[
             (
                 0,
