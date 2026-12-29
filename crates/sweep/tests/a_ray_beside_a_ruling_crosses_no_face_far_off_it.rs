@@ -184,7 +184,7 @@ fn a_point_beside_a_cone_is_not_inside_by_a_crossing_far_off_it() {
     assert!(out > 900, "{out} read outside");
 }
 
-/// **A point a million metres from a cone is outside it**: the third review's.
+/// **A point a million metres from a cone is outside it**, found by the review of PR 12309.
 /// The first ray that it is read by meets the cone 833 km on, still far off
 /// the face, and was told that it leaves the face there.
 #[test]

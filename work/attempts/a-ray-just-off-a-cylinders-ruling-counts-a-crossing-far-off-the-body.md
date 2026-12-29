@@ -37,8 +37,13 @@ path crosses both rims, and one crossing more says outside. Over that distance t
 **A whole point was read wrong by it**, at the least ε: 108 of 996 points about a cut cone were inside, where
 they are outside. One of the cone's rulings runs there at a sine of 1e-11 to 1e-5 to the first ray that a point
 is read by. That ray's first crossing is the far one, and it says inside. The side at infinity is read by one
-ray's whole count, so such a ray would give it wrong too. None was built.
+ray, at its first count that is not nothing, so a ray that crosses the body reads it right. The review of PR 12309
+aimed rays that do not, and 19 of 28,080 read it wrong. No aim of the reader's own is shown to.
 
-**The cure**: a root past the ray's reach is on no face, and no trim is asked of it
-(`solid_contain::root_past_reach`). It is the cure of
+**A cone needs no such ray.** The same review found points a million metres from a cone read inside it, on main
+and on the PR's first form, which asked only whether the root was past the ray's own reach: that is a ball
+about the point, and it reaches as far as the point is off.
+
+**The cure**: a root shown past twice the ball that holds the face is not on the face, and its trim is not asked
+(`solid_contain::root_off_the_face`). It is the cure of
 `a-ray-beside-a-ruling-panics-where-a-circle-is-started-at-a-point-off-it` too.
