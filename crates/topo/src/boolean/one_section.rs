@@ -161,19 +161,31 @@ impl<'a, T: crate::props::AtRestPolicy> Crosswise<'a, T> {
     /// Each reading's escalation: an end's place on the section, the way an
     /// edge leaves along it, and whether two ends are apart.
     pub(super) fn arcs(&self, band: Band) -> Result<Option<Arcs>, BooleanError> {
+        self.section()
+            .map_or(Ok(None), |section| self.arcs_on(section, band))
+    }
+
+    /// The section that the operation carries for the two edges' faces.
+    fn section(&self) -> Option<&'a geom_brep::CarriedSection<T>> {
         let [a, b] = self.cuts;
         let sections = &self.declared.sections;
-        let section = self.across.iter().find_map(|&[fa, fb]| {
+        self.across.iter().find_map(|&[fa, fb]| {
             let of = ((a.body, fa), (b.body, fb));
             match a.operand {
                 Operand::A => sections.carried(of.0, of.1),
                 Operand::B => sections.carried(of.1, of.0),
             }?
             .ok()
-        });
-        let Some(section) = section else {
-            return Ok(None);
-        };
+        })
+    }
+
+    /// [`Self::arcs`] on `section`, the pair's own.
+    fn arcs_on(
+        &self,
+        section: &geom_brep::CarriedSection<T>,
+        band: Band,
+    ) -> Result<Option<Arcs>, BooleanError> {
+        let [a, b] = self.cuts;
         let (Some(a), Some(b)) = (arc(section, a, band)?, arc(section, b, band)?) else {
             return Ok(None);
         };
@@ -206,42 +218,46 @@ pub(super) fn beside_on_section<T: crate::props::AtRestPolicy>(
     band: Band,
 ) -> Result<Option<Vec<EdgeKey>>, BooleanError> {
     let boundary = crate::face_boundary::face_boundary(body, face)?;
-    let edges: Vec<_> = (boundary.iter().flat_map(|b| &b.edges))
-        .map(|e| e.key)
-        .collect();
-    own_or_beside(&edges, |edge| {
+    // The sections are asked for ahead of the question. A held one is derived
+    // again wherever its record is not exact, and a question's readings record
+    // otherwise than a reading outside one.
+    let mut cuts = Vec::new();
+    for edge in boundary.iter().flat_map(|b| &b.edges).map(|e| e.key) {
         let operand = swept.operand.other();
         let of = Cut {
             body,
             operand,
             edge,
         };
-        match Crosswise::of(swept, of, declared)? {
-            Some(record) => record.arcs(band),
-            None => Ok(None),
+        if let Some(record) = Crosswise::of(swept, of, declared)?
+            && let Some(section) = record.section()
+        {
+            cuts.push((edge, record, section));
         }
-    })
+    }
+    let own = own_or_beside(&cuts, |(_, record, section)| record.arcs_on(section, band))?;
+    Ok(own.map(|beside| beside.into_iter().map(|(edge, ..)| *edge).collect()))
 }
 
 /// [`beside_on_section`] over `edges`, `arcs` reading how each stands to the
 /// edge asked about. One that is the same arc decides, past any that is left
 /// undecided.
-fn own_or_beside(
-    edges: &[EdgeKey],
-    arcs: impl Fn(EdgeKey) -> Result<Option<Arcs>, BooleanError>,
-) -> Result<Option<Vec<EdgeKey>>, BooleanError> {
+fn own_or_beside<E>(
+    edges: &[E],
+    arcs: impl Fn(&E) -> Result<Option<Arcs>, BooleanError>,
+) -> Result<Option<Vec<&E>>, BooleanError> {
     // any-climb: pin — an_edge_of_the_boundary_is_known_past_an_undecided_one
     let own = geom_core::ladder::climb_any(
         OwnBoundaryRead::Same,
         edges,
-        |&edge| arcs(edge).map(|read| read == Some(Arcs::Same)),
+        |edge| arcs(edge).map(|read| read == Some(Arcs::Same)),
         BooleanError::refusal,
     )?;
     if own {
         return Ok(None);
     }
     let mut beside = Vec::new();
-    for &edge in edges {
+    for edge in edges {
         if arcs(edge)? == Some(Arcs::Beside) {
             beside.push(edge);
         }

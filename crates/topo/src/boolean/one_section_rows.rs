@@ -288,25 +288,21 @@ fn two_edges_of_other_pairs_have_no_record(([out, shared], declared): &Crossed) 
 /// and where all are decided the edges beside it are told from the rest.
 #[test]
 fn an_edge_of_the_boundary_is_known_past_an_undecided_one() {
-    let body = seamed_drum::<f64>(1.0, 1.0, tol());
-    let edges: Vec<_> = body.edges().map(|(e, _)| e).collect();
-    let [e, f, g] = edges[..] else {
-        panic!("two rims and a seam");
-    };
+    let edges = ['e', 'f', 'g'];
     let undecided = || {
         let off = Vec3::new(3.0 * tol().eps(), 0.0, 0.0);
         let pair = (Point3::origin(), Point3::origin() + off);
         let read = super::ends_apart([pair], band()).unwrap_err();
         crate::boolean::refusal_routes::AskedReading::of_one_cuts_end(read).raise()
     };
-    let read = |at: EdgeKey, then: Option<Arcs>| {
-        move |edge| match edge {
+    let read = |at: char, then: Option<Arcs>| {
+        move |&edge: &char| match edge {
             _ if edge == at => Err(undecided()),
-            _ if edge == f => Ok(then),
+            'f' => Ok(then),
             _ => Ok(None),
         }
     };
-    for at in [e, g] {
+    for at in ['e', 'g'] {
         assert_eq!(
             own_or_beside(&edges, read(at, Some(Arcs::Same))).unwrap(),
             None
@@ -316,8 +312,8 @@ fn an_edge_of_the_boundary_is_known_past_an_undecided_one() {
             assert!(matches!(got, Err(BooleanError::Escalated(_))), "{got:?}");
         }
     }
-    let decided = |edge| Ok((edge == f).then_some(Arcs::Beside));
-    assert_eq!(own_or_beside(&edges, decided).unwrap(), Some(vec![f]));
+    let decided = |&edge: &char| Ok((edge == 'f').then_some(Arcs::Beside));
+    assert_eq!(own_or_beside(&edges, decided).unwrap(), Some(vec![&'f']));
 }
 
 /// Where the edges of two operations on one pair stand to each other.
