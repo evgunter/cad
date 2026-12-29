@@ -122,6 +122,7 @@ use geom_core::k_stats::Magnitude;
 use geom_core::scalar_map::MapScalar;
 use geom_core::{
     Band, Decide, Indeterminate, Lever, Margin, MarginDiag, Point3, Real, UnitVec3, Vec3,
+    is_exact_zero,
 };
 
 #[cfg(test)]
@@ -149,6 +150,8 @@ geom_core::decisions! {
         Image,
         /// The wedge's class holds over the whole span.
         Span,
+        /// The chart bends past the band beside a line of it.
+        Bend,
     }
 }
 
@@ -708,6 +711,98 @@ pub fn interior_crease_at<T: Decide>(
         .map(|line| line.reading)
         .collect();
     runs.iter().find(|r| r.is_ok()).or(runs.first()).copied()
+}
+
+/// **Whether an edge with these `images`, one from each of its sides, over
+/// its interval `(t0, t1)`, lies inside the one surface of `chart`**: along one
+/// line of it, where the surface bends, everywhere along the line and within
+/// the band beside it, at a radius decided past the band. A bend tighter than
+/// that is a fold at this tolerance, whether or not the net makes it exactly
+/// sharp.
+///
+/// The images are the caller's, each certified on the edge already, and the
+/// edge is not placed on them again.
+///
+/// - *One line*: both are iso lines ([`crate::Pcurve::IsoLine`]) stated by the same
+///   numbers, read as structure. A curve of space that a chart carries at two
+///   places has two images, and an image of another form is not compared.
+/// - *All of it*: its stretch stays in the domain of the coordinate that moves
+///   along it, so the radius speaks for the whole edge.
+/// - *The radius* ([`crate::NurbsLane::bend_radius_beside`], `bend`) is a lower
+///   bound, over the chart's cells cut finer until one cut shows it
+///   ([`crate::CellResolution::LADDER`]). There is none where the chart may have
+///   no normal, where the strip runs past an end of the domain (at a closed
+///   chart's seam, that is), or where a knot line of full multiplicity lies in
+///   the strip or meets the line, its ends included. The strip is as wide as
+///   the band, so a crease this line may lie on is one that
+///   [`interior_crease_at`] refuses at a point of it.
+///
+/// `Ok(false)` says only that this does not show it, and so does a scalar with
+/// no reader.
+///
+/// # Errors
+///
+/// `geom_brep::WedgeChartRead::Bend`, where a radius is read on such a line and
+/// is not past the band.
+pub fn one_smooth_line<T: Decide>(
+    chart: &NurbsSurface<T>,
+    images: [&crate::Pcurve<T>; 2],
+    (t0, t1): (T, T),
+    bend: Option<crate::BendReader<T>>,
+    band: Band,
+) -> Result<bool, Indeterminate> {
+    use geom_core::ladder::{Answering, Rung, climb};
+    let [
+        crate::Pcurve::IsoLine { line, at0, rate },
+        crate::Pcurve::IsoLine {
+            line: other,
+            at0: other_at0,
+            rate: other_rate,
+        },
+    ] = images
+    else {
+        return Ok(false);
+    };
+    let same = |a: T, b: T| is_exact_zero(a - b);
+    if line.axis != other.axis
+        || !same(line.value, other.value)
+        || !same(*at0, *other_at0)
+        || !same(*rate, *other_rate)
+    {
+        return Ok(false);
+    }
+    let (arm_u, arm_v) = chart.stretch_sup();
+    let (run, run_arm) = match line.axis {
+        crate::ssi::ChartAxis::U => (chart.knot_values_v().domain(), arm_v),
+        crate::ssi::ChartAxis::V => (chart.knot_values_u().domain(), arm_u),
+    };
+    let (a, b) = (*at0 + *rate * t0, *at0 + *rate * t1);
+    let (low, high) = (a.min(b), a.max(b));
+    // How far the stretch runs past the domain.
+    let past = (run.0 - low).max(high - run.1).max(T::zero());
+    let stays = matches!(
+        near_as(WedgeChartRead::Line, run_arm.to_meters(past), band),
+        Some(Ok(_))
+    );
+    let Some(bend) = bend.filter(|_| stays) else {
+        return Ok(false);
+    };
+    let strip = crate::BesideLine {
+        line: *line,
+        run: (low, high),
+        sides: crate::LineSides::Both,
+        within: band.escalate(),
+    };
+    // any-climb: pin — a_wall_bounded_loosely_whole_answers_at_a_finer_cut
+    climb(Answering::Any, crate::CellResolution::LADDER, |cut| {
+        bend(chart, &strip, cut).map_or(Rung::Passes, |radius| {
+            let margin = Margin::<T, _>::at_least(radius);
+            let past = crate::dihedral::decide_positive(WedgeChartRead::Bend, margin, band);
+            Rung::of_reading(past.map(Some).map_err(geom_core::Escalation::erased))
+        })
+    })
+    .into_reading()
+    .map(|shown| shown.is_some())
 }
 
 /// A parameter direction of a chart.

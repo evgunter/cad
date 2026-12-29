@@ -4499,15 +4499,15 @@ mod tests {
     /// `K = 1.4`. Flush at one point, the flank lies on A's face, and the
     /// pair, which no glue backs, refuses on the flank's own tie, Zero.
     /// Dipped `1.5·zero` at one point, the band decides the flank into A's
-    /// material, and the pass goes on to the parity arcs, which read nothing:
-    /// halfway along either sheet the two are one within the band. Dipped
-    /// `1.2·zero` at one point, in band, the reading hands no side and the
-    /// cone reads the flank in band of A's face: its side. With the tie
-    /// `0.9·zero`, the band decides the dip and the tie as slack does
-    /// not: the flank's side is unresolved, so it lies on A's face to the
-    /// orders read, and the corner refuses on what put it there: the dip
-    /// moved by the slack either way, `[d − s, d + s]`, which straddles
-    /// the band.
+    /// material and A's along the plane into B's, so each solid crosses the
+    /// other: halfway along either sheet the two are one within the band, and
+    /// at the sheet's own edge they are not. Dipped `1.2·zero` at one point, in
+    /// band, the reading hands no side and the cone reads the flank in band of
+    /// A's face: its side. With the tie `0.9·zero`, the band decides the dip
+    /// and the tie as slack does not: the flank's side is unresolved, so it
+    /// lies on A's face to the orders read, and the corner refuses on what put
+    /// it there: the dip moved by the slack either way, `[d − s, d + s]`, which
+    /// straddles the band.
     #[test]
     fn a_sheets_side_decided_within_the_cones_tie_is_the_corners() {
         use super::super::sectors::BoundSupport;
@@ -4573,8 +4573,8 @@ mod tests {
                 Wedge::at_bound(&sb, 0),
                 None,
             )
-            .expect_err("a typed refusal")
         };
+        let refused = |tie: f64, d: f64| run(tie, d).expect_err("a typed refusal");
         // The corner's own reading: its predicate, and the sign it rejected.
         let corner = |read: &BooleanError| match read {
             BooleanError::Escalated(asked) => {
@@ -4587,7 +4587,7 @@ mod tests {
             }
             _ => None,
         };
-        let flush = run(0.0, 0.0);
+        let flush = refused(0.0, 0.0);
         assert_eq!(
             corner(&flush),
             Some((
@@ -4598,7 +4598,7 @@ mod tests {
         );
         // Dipped in band at one point: no side, so the cone reads the flank
         // in band of A's face, that side, not the corner's.
-        let in_band = run(0.0, 1.2 * zero);
+        let in_band = refused(0.0, 1.2 * zero);
         assert!(
             matches!(
                 &in_band,
@@ -4609,13 +4609,14 @@ mod tests {
             ),
             "dipped in band, the flank's side: {in_band:?}"
         );
-        let dipped = run(0.0, 1.5 * zero);
+        let (dipped, inside) = run(0.0, 1.5 * zero).expect("dipped at one point, decided");
+        assert!(matches!(dipped, EdgeEdge::Germ(_)), "{dipped:?}");
         assert_eq!(
-            corner(&dipped),
-            None,
-            "dipped at one point, decided: {dipped:?}"
+            inside,
+            [[true, false], [false, true]],
+            "the two flanks along the plane, each in the other's material"
         );
-        let slack = run(0.9 * zero, 1.5 * zero);
+        let slack = refused(0.9 * zero, 1.5 * zero);
         assert_eq!(
             corner(&slack),
             Some((BooleanSiteRead::CornerSideSlackStraddle.erased(), None)),

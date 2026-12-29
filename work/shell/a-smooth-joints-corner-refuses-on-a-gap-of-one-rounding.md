@@ -2,12 +2,13 @@
 id: a-smooth-joints-corner-refuses-on-a-gap-of-one-rounding
 kind: issue
 title: The axial corner solve refuses where a rim runs smoothly into its neighbour and rounding leaves the moved pair a gap of one unit in the last place
-status: dispatched
+status: review
 opened: 2026-12-26
 priority: P0
 cost: M
 refs: [offset-axial-meters-a-tangent-planes-separation-whose-rounding-grows-like-a-root]
 branch: shell/smooth-joint-corner
+pr: 12076
 ---
 
 Found by DEMOS, from the tour's Klein bottle (`demos/tour/src/klein.rs`).

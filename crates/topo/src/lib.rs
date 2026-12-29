@@ -255,6 +255,8 @@ pub(crate) mod region;
 mod rest_rows;
 mod rim_wedge;
 pub(crate) mod ruled_region;
+#[cfg(test)]
+mod slipped_plane_rows;
 pub mod solid_contain;
 #[cfg(test)]
 pub(crate) mod source_walk;
@@ -906,9 +908,11 @@ pub mod test_support {
     }
     pub use crate::star::with_ring_root;
     pub use crate::test_support_closed_wall::{
-        barrel, barrel_section, barrel_segment, barrel_solid, barrel_solid_one_face,
-        barrel_solid_split_on_the_seam, barrel_solid_windowed, barrel_volume, speared_barrel,
-        straight_barrel, weighted, where_the_spear_meets,
+        barrel, barrel_moved, barrel_section, barrel_segment, barrel_solid, barrel_solid_at,
+        barrel_solid_closed_in, barrel_solid_cut_along, barrel_solid_one_face,
+        barrel_solid_split_on_the_seam, barrel_solid_windowed, barrel_solid_with_a_pocket,
+        barrel_solid_wrapped_once, barrel_volume, barrel_weighted, read_from_another_edge,
+        speared_barrel, straight_barrel, weighted, where_the_spear_meets,
     };
     pub use crate::test_support_fixtures::seamless_cone_band_on;
     pub use crate::test_support_fixtures::{
@@ -1965,7 +1969,7 @@ pub mod transform;
 mod turn_rows;
 pub(crate) mod unresolved;
 pub mod validate;
-pub use edge_wedge::{edge_wedge, edge_wedge_description, edge_wedge_walk};
+pub use edge_wedge::{edge_faces_run_on, edge_wedge, edge_wedge_description, edge_wedge_walk};
 mod loop_joints;
 pub use loop_joints::{
     JointRead, LoopJoint, LoopJointKind, LoopJointRefusal, LoopJoints, face_loop_joints,

@@ -6,7 +6,7 @@ status: open
 opened: 2026-12-23
 priority: P2
 cost: M
-refs: [a-ring-that-crosses-its-outer-loop-on-a-spline-side-passes-tier-3]
+refs: [a-ring-that-crosses-its-outer-loop-on-a-spline-side-passes-tier-3, long-splines-side-by-side-a-few-bands-apart-refuse-at-check-9]
 ---
 
 Found by PR 10188's reviewer. `geom_brep::curve_pair::meet` cannot tell
@@ -33,6 +33,12 @@ corners below. Check 9's words, by `g` over ε, at each of g = 3, 10, 11,
 
 So the moved one is refused at gaps up to 1e-4 at ε 1e-6, 3e-7 at 1e-9
 and 3e-9 at 1e-12. P2: the refusal is safe, and a wall that thin is rare.
+
+**Since the apart proof (2026-12-26, the review of PR 11567).** The table is from
+before check 9 asked `geom_brep::curve_pair::apart_past_ends`. With it, on two
+poses of the same kind, 11 ε at 1e-6 is shown apart, which the reader of
+meetings alone refuses. At 1e-9, 11 ε and 20 ε still refuse and 30 ε answers.
+At 1.37e-12 the concentric pair answers from 100 ε and the moved one from 300 ε.
 
 **What would close it:** a pair clear of the band by its own distance
 reads apart. A lower bound on the two arcs' distance, asked before the
