@@ -200,6 +200,76 @@ fn crossed_drums_are_cut_and_met_each_by_itself() {
     }
 }
 
+/// A post of radius `r` standing on a plate, and a bar that overlaps the plate
+/// away from it.
+fn post_on_a_plate(r: f64) -> AtRestBody<f64> {
+    assembled(&[
+        &block([-1.0, -1.0, -0.5], [1.0, 1.0, 0.0]),
+        &drum(r, 0.5, Vec3::new(0.0, 0.0, 0.5)),
+        &block([0.7, -2.0, -0.4], [0.9, 2.0, -0.1]),
+    ])
+}
+
+/// **A record between two pieces that the carry cannot read refuses the
+/// Boolean by solid, and is not dropped**: a round hole through a post and the
+/// plate it stands on, which two runs cut, leaves a circle on their rest, and
+/// no reading yet confirms a circle that lies in a plane
+/// (`work/heldrecords/a-curved-edge-lying-in-a-face-is-recorded-by-its-ends-alone.md`).
+/// A square hole builds. When that row lands, so does the round one: hold it
+/// then to the square one's asserts.
+#[test]
+fn a_hole_through_a_post_and_its_plate_keeps_their_rest_or_refuses() {
+    let tol = Tol::witness();
+    let both = post_on_a_plate(0.4);
+    let cut = |tool: &AtRestBody<f64>| {
+        topo::boolean_by_solid(
+            BooleanOp::Subtract,
+            &both,
+            tool,
+            SweepStrategy::Realized,
+            tol,
+        )
+    };
+    let square = cut(&block([-0.1, -0.1, -1.0], [0.1, 0.1, 2.0])).expect("a square hole");
+    assert_eq!(square.runs.len(), 3);
+    let all = square.assembled.expect("a body");
+    let records = topo::FinishedBody::records(&all);
+    let faces = |c| matches!(c, topo::Cell::Face(_));
+    let rests = records.rows().iter();
+    let rests = rests.filter(|row| row.record.cells().into_iter().all(faces));
+    assert_eq!(rests.count(), 1, "{records:?}");
+    assert!(square.unread.is_empty(), "{:?}", square.unread);
+    let round = cut(&drum(0.1, 2.0, Vec3::new(0.0, 0.0, 0.0))).map(drop);
+    assert!(
+        matches!(round, Err(BooleanError::CarryRefused { .. })),
+        "{round:?}"
+    );
+}
+
+/// **What the gate cannot read between two runs is said**: a shaft in a bore of
+/// its own radius, which no reading at rest parts, cut across. Each is cut by
+/// itself, and how the rims that the cut made stand to each other is not
+/// decided.
+#[test]
+fn a_cut_across_a_shaft_in_its_bore_says_what_it_did_not_read() {
+    let tol = Tol::witness();
+    let around = block([-1.0, -1.0, 0.0], [1.0, 1.0, 1.0]);
+    let bore = drum(0.3, 1.0, Vec3::new(0.0, 0.0, 0.5));
+    let sweep = SweepStrategy::Realized;
+    let Ok(BooleanResult::Body(ring)) =
+        topo::boolean_op_with(BooleanOp::Subtract, &around, &bore, sweep, tol)
+    else {
+        panic!("a block with a bore");
+    };
+    let shaft = drum(0.3, 0.5, Vec3::new(0.0, 0.0, 0.5));
+    let both = assembled(&[&ring.body, &shaft]);
+    let half = block([0.05, -3.0, -1.0], [3.0, 3.0, 2.0]);
+    let runs = topo::boolean_by_solid(BooleanOp::Subtract, &both, &half, sweep, tol)
+        .expect("each is cut by itself");
+    assert_eq!(runs.runs.len(), 2);
+    assert!(!runs.unread.is_empty(), "nothing is said");
+}
+
 /// **A Boolean by solid settles how the pieces that it joins meet, or refuses**
 /// (DESIGN `[topology.tiers]`), as the pair Boolean does: two balls that kiss,
 /// where no record says so, joined by a bar over both, and cut out of a block.

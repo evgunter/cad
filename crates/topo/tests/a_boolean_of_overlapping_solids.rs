@@ -924,13 +924,18 @@ fn a_union_that_joins_two_pieces_no_reading_parts_refuses_and_says_so() {
     ]);
     let block = brick(&[(0.5, 2.5), (-1.0, 2.0), (-1.0, 2.0)]);
     for (a, b, side) in [(&pieces, &block, Operand::A), (&block, &pieces, Operand::B)] {
-        match op(BooleanOp::Union, a, b) {
-            Err(BooleanError::SolidsOverlap {
-                operand,
-                unread: Some(_),
-                ..
-            }) => assert_eq!(operand, side),
-            other => panic!("{side:?}: {:?}", other.map(|r| measured(&r))),
+        for end in [
+            op(BooleanOp::Union, a, b).map(drop),
+            by_solid(BooleanOp::Union, a, b).map(drop),
+        ] {
+            match end {
+                Err(BooleanError::SolidsOverlap {
+                    operand,
+                    unread: Some(_),
+                    ..
+                }) => assert_eq!(operand, side),
+                other => panic!("{side:?}: {other:?}"),
+            }
         }
     }
 }
@@ -1339,8 +1344,8 @@ fn corners(body: &topo::Body<f64>, cell: topo::Cell) -> Vec<[f64; 3]> {
     let vertices = match cell {
         topo::Cell::Vertex(v) => vec![v],
         topo::Cell::Edge(e) => {
-            let e = body.get_edge(e).expect("an edge");
-            vec![start(e.he_plus), start(e.he_minus)]
+            let (from, to) = body.edge_vertices(e).expect("an edge");
+            vec![from, to]
         }
         topo::Cell::Face(f) => (body.face(f).expect("a face").loops())
             .filter_map(|(_, l, _)| match l.boundary {
@@ -1389,14 +1394,19 @@ fn told(body: &topo::Body<f64>, cell: topo::Cell) -> Told {
     (kind(cell), solid.expect("a solid"), at)
 }
 
-/// Each record of `body`, by its two cells.
-fn told_records(body: &AtRestBody<f64>) -> BTreeMap<[Told; 2], topo::Cites> {
-    let mut out = BTreeMap::new();
+/// What each record of `body` cites, by its two cells, each pair of cells on
+/// record once. A solid pinched at a point has two vertices there, which
+/// [`Told`] does not tell apart.
+fn told_records(body: &AtRestBody<f64>) -> BTreeMap<[Told; 2], Vec<topo::Cites>> {
+    let mut out: BTreeMap<_, Vec<_>> = BTreeMap::new();
+    let mut seen = BTreeSet::new();
     for row in topo::FinishedBody::records(body).rows() {
-        let mut pair = row.record.cells().map(|c| told(body, c));
+        let mut cells = row.record.cells();
+        cells.sort();
+        assert!(seen.insert(cells), "{cells:?} is on record twice");
+        let mut pair = cells.map(|c| told(body, c));
         pair.sort();
-        let twice = out.insert(pair.clone(), row.cites.clone());
-        assert!(twice.is_none(), "{pair:?} is on record twice");
+        out.entry(pair).or_default().push(row.cites.clone());
     }
     out
 }
@@ -1424,7 +1434,11 @@ fn records_what_the_runs_do(what: &str, runs: &topo::SolidRuns<f64>, of: [&AtRes
         let run = |solid: usize| ends.iter().position(|&end| solid < end);
         [run(x.1), run(y.1)]
     };
-    for pair in afresh.keys().filter(|pair| !held.contains_key(*pair)) {
+    let on_record = |pair: &[Told; 2]| held.get(pair).map_or(0, Vec::len);
+    let lost = afresh
+        .iter()
+        .filter(|(pair, of)| on_record(pair) < of.len());
+    for (pair, _) in lost {
         assert!(
             !runs.unread.is_empty(),
             "{what}: {pair:?} touch, on no record, and nothing is said unread"
@@ -1449,7 +1463,7 @@ fn records_what_the_runs_do(what: &str, runs: &topo::SolidRuns<f64>, of: [&AtRes
             && across.iter().filter(|wide| **wide).count() >= usize::from(x.0.min(*kind))
     };
     for (pair, cites) in &held {
-        for backing in cites.iter() {
+        for backing in cites.iter().flat_map(topo::Cites::iter) {
             match backing {
                 topo::Backing::Decided(k) => {
                     let k = k as usize;
@@ -1765,6 +1779,121 @@ fn a_rest_between_two_pieces_outlives_a_cut_by_solid() {
     }
 }
 
+/// **What an operand holds between its pieces is kept and cited whichever
+/// operand it is, and whichever runs read it**: two bricks that rest on each
+/// other and two that touch along an edge, a piece that overlaps the first of
+/// each, and a slab across. Met with the slab in either order, and cut by it,
+/// every record cites the operand's and nothing is decided. A tool that
+/// reaches neither of the two leaves them standing in one run, their record
+/// with them.
+#[test]
+fn a_record_between_pieces_is_kept_from_either_operand() {
+    let resting: [Brick; 2] = [
+        [(0.0, 3.0), (0.0, 3.0), (0.0, 1.0)],
+        [(0.0, 3.0), (0.0, 3.0), (1.0, 2.0)],
+    ];
+    let along: [Brick; 2] = [
+        [(0.0, 3.0), (0.0, 1.5), (0.0, 1.0)],
+        [(0.0, 3.0), (1.5, 3.0), (1.0, 2.0)],
+    ];
+    let over: Brick = [(-0.5, 0.5), (0.4, 0.8), (0.3, 0.6)];
+    let slab: Brick = [(1.0, 2.0), (-1.0, 4.0), (-1.0, 3.0)];
+    for (what, two) in [("resting", resting), ("along an edge", along)] {
+        let pieces = [two[0], two[1], over];
+        let (a, t) = (bricks(&pieces), bricks(&[slab]));
+        let held = told_records(&a);
+        assert!(!held.is_empty(), "{what}: the premise");
+        for (verb, x, y, s) in [
+            (BooleanOp::Subtract, (&pieces[..], &a), (&[slab][..], &t), 0),
+            (BooleanOp::Intersect, (&pieces, &a), (&[slab], &t), 0),
+            (BooleanOp::Intersect, (&[slab], &t), (&pieces, &a), 1),
+        ] {
+            let what = format!("{what}, {verb:?}, operand {s}");
+            let runs = by_solid(verb, x.1, y.1).unwrap_or_else(|e| panic!("{what}: {e:?}"));
+            assert_runs_by_the_rule(&what, verb, (x.0, y.0), (x.1, y.1), &runs);
+            assert!(runs.rows.is_empty(), "{what}: {:?}", runs.rows);
+            assert!(runs.unread.is_empty(), "{what}: {:?}", runs.unread);
+            let records = topo::FinishedBody::records(runs.assembled.as_ref().unwrap());
+            assert!(!records.is_empty(), "{what}");
+            let of_s = |b| matches!(b, topo::Backing::Carried { input, .. } if input == s);
+            assert!(
+                records.cites().flat_map(topo::Cites::iter).all(of_s),
+                "{what}: {records:?}"
+            );
+        }
+        // The bar that overlaps, and a tool in it alone.
+        let apart = [
+            two[0],
+            two[1],
+            [(8.0, 9.0), (0.0, 1.0), (0.0, 1.0)],
+            [(8.5, 9.5), (0.2, 0.8), (0.2, 0.8)],
+        ];
+        let post: Brick = [(8.6, 8.8), (0.4, 0.6), (-1.0, 2.0)];
+        let (a, t) = (bricks(&apart), bricks(&[post]));
+        let runs = by_solid(BooleanOp::Subtract, &a, &t).unwrap();
+        let what = format!("{what}, out of reach");
+        assert_runs_by_the_rule(
+            &what,
+            BooleanOp::Subtract,
+            (&apart, &[post]),
+            (&a, &t),
+            &runs,
+        );
+        assert!(
+            runs.runs.iter().any(|run| {
+                matches!(run.left, topo::RunLeft::Stands { .. }) && run.solids[0].len() == 2
+            }),
+            "{what}: the premise"
+        );
+        let left = told_records(runs.assembled.as_ref().unwrap());
+        assert_eq!(left.len(), held.len(), "{what}");
+    }
+}
+
+/// **A record that a later run decided cites that run's own row**: two bricks
+/// that rest on each other, read in one run that puts the corners of the cut on
+/// their rest on record, after two overlapping ones of which the tool is flush
+/// with the first, whose run decides a row before it.
+#[test]
+fn a_record_of_a_later_run_cites_a_row_of_that_run() {
+    let pieces: [Brick; 4] = [
+        [(20.0, 22.0), (0.0, 2.0), (0.0, 2.0)],
+        [(21.0, 23.0), (0.5, 1.5), (0.5, 1.5)],
+        [(3.0, 4.0), (2.0, 4.0), (2.0, 3.0)],
+        [(1.0, 3.0), (2.0, 3.0), (1.0, 3.0)],
+    ];
+    let tool: [Brick; 3] = [
+        [(1.1, 3.2), (1.3, 4.4), (2.15, 3.3)],
+        [(3.25, 4.5), (3.05, 4.6), (2.07, 3.7)],
+        [(20.4, 20.8), (0.6, 0.9), (1.0, 2.0)],
+    ];
+    let (a, t) = (bricks(&pieces), bricks(&tool));
+    let runs = by_solid(BooleanOp::Subtract, &a, &t).expect("it builds");
+    let what = "a later run";
+    assert_runs_by_the_rule(what, BooleanOp::Subtract, (&pieces, &tool), (&a, &t), &runs);
+    let [first, .., last] = &runs.runs[..] else {
+        panic!("several runs");
+    };
+    assert!(!first.rows().is_empty(), "the premise: a row before");
+    assert_eq!(last.solids[0].len(), 2, "the premise: the two that rest");
+    let before: usize = runs.runs[..runs.runs.len() - 1]
+        .iter()
+        .map(|run| run.rows().len())
+        .sum();
+    let records = topo::FinishedBody::records(runs.assembled.as_ref().unwrap());
+    let decided = records.cites().flat_map(topo::Cites::iter);
+    let decided = decided.filter_map(|b| match b {
+        topo::Backing::Decided(k) => Some(k as usize),
+        topo::Backing::Carried { .. } => None,
+    });
+    let decided: Vec<usize> = decided.collect();
+    assert!(!decided.is_empty(), "the premise: it decided a corner");
+    assert!(
+        decided.iter().all(|&k| k >= before),
+        "{decided:?}, {before}"
+    );
+}
+
 /// **Two pieces that overlap in one place and rest in another are cut each by
 /// itself, and the rest is carried**: a bridge with one foot sunk in a slab and
 /// the other resting on it. A post through the resting foot divides the seat,
@@ -1908,7 +2037,8 @@ fn a_touch_on_what_a_union_added_to_a_face_is_its_own() {
 /// How many touches `out` has on record between its solids.
 fn between(out: &AtRestBody<f64>) -> usize {
     let records = told_records(out);
-    records.keys().filter(|[x, y]| x.1 != y.1).count()
+    let between = records.iter().filter(|([x, y], _)| x.1 != y.1);
+    between.map(|(_, of)| of.len()).sum()
 }
 
 /// **A touch between a solid of A and a solid of B is the operation's to
@@ -2007,6 +2137,120 @@ fn a_rest_between_the_operands_of_a_meet_by_solid_is_recorded() {
         assert!(!runs.rows.is_empty(), "{:?}", told_records(all));
         assert!(!seats(all).is_empty(), "{:?}", told_records(all));
         assert!(runs.unread.is_empty(), "{:?}", runs.unread);
+    }
+}
+
+/// **A solid inside both of two overlapping pieces joins neither to the
+/// other**: the assembly comes back as it was, and each piece says that it
+/// holds the block. One that stands out of either would fuse the two, and
+/// refuses.
+#[test]
+fn a_union_with_a_solid_inside_both_of_two_overlapping_pieces_leaves_them() {
+    let pieces: [Brick; 2] = [
+        [(0.0, 2.0), (0.0, 2.0), (0.0, 2.0)],
+        [(1.0, 3.0), (0.2, 1.8), (0.2, 1.8)],
+    ];
+    let a = bricks(&pieces);
+    for (what, t, leaves) in [
+        ("in both", [(1.2, 1.8), (0.5, 1.5), (0.5, 1.5)], true),
+        ("out of one", [(0.8, 1.8), (0.5, 1.5), (0.5, 1.5)], false),
+        ("out of both", [(1.2, 1.8), (0.5, 1.5), (-0.5, 1.5)], false),
+    ] {
+        let b = bricks(&[t]);
+        for (flipped, x, y) in [(false, &a, &b), (true, &b, &a)] {
+            let runs = by_solid(BooleanOp::Union, x, y);
+            if !leaves {
+                assert!(
+                    matches!(runs, Err(BooleanError::SolidsOverlap { unread: None, .. })),
+                    "{what}: {runs:?}"
+                );
+                continue;
+            }
+            let runs = runs.unwrap_or_else(|e| panic!("{what}: refused {e:?}"));
+            assert!(same(
+                &volumes(runs.assembled.as_ref().unwrap()),
+                &volumes(&a)
+            ));
+            let mut of = [(&pieces[..], &a), (&[t][..], &b)];
+            if flipped {
+                of.reverse();
+            }
+            assert_joins_what_it_says(what, of, &runs);
+            let held = &runs.from[usize::from(!flipped)];
+            assert!(held.values().all(|from| from.solids.len() == 1), "{held:?}");
+            assert!(runs.rows.is_empty() && runs.unread.is_empty());
+        }
+    }
+    // One that fills a hollow of the first adds to it.
+    let t = brick(&[(1.0, 2.0), (1.0, 2.0), (1.0, 2.0)]);
+    let BooleanResult::Body(hollow) =
+        op(BooleanOp::Subtract, &brick(&[(0.0, 4.0); 3]), &t).unwrap()
+    else {
+        panic!("a cube with a hollow");
+    };
+    let a = assembled(&[hollow.body, brick(&[(0.5, 3.0); 3])]);
+    let runs = by_solid(BooleanOp::Union, &a, &t);
+    assert!(
+        matches!(runs, Err(BooleanError::SolidsOverlap { unread: None, .. })),
+        "{runs:?}"
+    );
+}
+
+/// **The corners that a cut makes on the bound of a rest are the rest's**: two
+/// bricks that rest on each other, cut through the rest, in one run, and in
+/// three beside a brick that overlaps one of them. The one run puts each such
+/// corner on record besides, and the three do not, as no census does: the
+/// record of the two faces, which meet over an area, holds what lies on its
+/// bound. Nothing is unread.
+#[test]
+fn the_corners_on_the_bound_of_a_rest_are_held_by_its_record() {
+    let rest: [Brick; 2] = [
+        [(3.0, 4.0), (2.0, 4.0), (2.0, 3.0)],
+        [(1.0, 3.0), (2.0, 3.0), (1.0, 3.0)],
+    ];
+    let third: Brick = [(3.3, 4.7), (2.2, 3.6), (2.4, 5.0)];
+    let tool: [Brick; 2] = [
+        [(1.1, 3.2), (1.3, 4.4), (2.15, 3.3)],
+        [(3.25, 4.5), (3.05, 4.6), (2.07, 3.7)],
+    ];
+    let t = bricks(&tool);
+    // The records between what is left of the two that rest.
+    let between = |of: &[Brick], runs_want: usize| {
+        let a = bricks(of);
+        let runs = by_solid(BooleanOp::Subtract, &a, &t).expect("it builds");
+        assert_eq!(runs.runs.len(), runs_want);
+        assert_runs_by_the_rule("a rest", BooleanOp::Subtract, (of, &tool), (&a, &t), &runs);
+        assert!(runs.unread.is_empty(), "{:?}", runs.unread);
+        let all = runs.assembled.as_ref().unwrap();
+        let first: Vec<_> = a.solids().take(2).map(|(k, _)| k).collect();
+        let of_the_two = all.solids().map(|(k, _)| {
+            let from = &runs.from[0][&k].solids;
+            first.iter().any(|k| from.contains(k))
+        });
+        let of_the_two: Vec<bool> = of_the_two.collect();
+        let mut told = told_records(all);
+        told.retain(|[x, y], _| x.1 != y.1 && of_the_two[x.1] && of_the_two[y.1]);
+        let corners = |[x, y]: [Told; 2]| [(x.0, x.2), (y.0, y.2)];
+        told.into_keys().map(corners).collect::<BTreeSet<_>>()
+    };
+    let one = between(&rest, 1);
+    let three = between(&[rest[0], rest[1], third], 3);
+    assert!(three.is_subset(&one) && three.len() < one.len());
+    let area = three.iter().find(|[x, y]| x.0 == 2 && y.0 == 2);
+    let [x, y] = area.expect("the rest itself");
+    // Where the two faces meet: what each spans, on x = 3.
+    let span = |k: usize| {
+        let of = |x: &[[i64; 3]]| (x.iter().map(|p| p[k]).min(), x.iter().map(|p| p[k]).max());
+        let (x, y) = (of(&x.1), of(&y.1));
+        (x.0.max(y.0), x.1.min(y.1))
+    };
+    for [p, q] in one.difference(&three) {
+        assert!(p.0 == 0, "a corner: {p:?} on {q:?}");
+        for k in 0..3 {
+            let (lo, hi) = span(k);
+            let at = Some(p.1[0][k]);
+            assert!(lo <= at && at <= hi, "{p:?} is not of the rest");
+        }
     }
 }
 
@@ -2251,15 +2495,21 @@ fn a_cut_of_one_of_three_pieces_a_record_ties_together_builds() {
     }
 }
 
-/// **Each solid of a union by solid says which bricks it joins**: each brick is
-/// of one, and what those of one fill is that one.
+/// Whether the brick `x` lies in `of`.
+fn inside(x: &Brick, of: &Brick) -> bool {
+    (0..3).all(|k| of[k].0 <= x[k].0 && x[k].1 <= of[k].1)
+}
+
+/// **Each solid of a union by solid says which bricks it joins**: what those of
+/// one fill is that one, and each brick is of one, or lies in each that it is
+/// of.
 fn assert_joins_what_it_says(
     what: &str,
     of: [(&[Brick], &AtRestBody<f64>); 2],
     runs: &topo::SolidRuns<f64>,
 ) {
     let all = runs.assembled.as_ref().expect("a body");
-    let mut said = 0;
+    let mut said: Vec<Brick> = Vec::new();
     for (solid, _) in all.solids() {
         let mut joined = Vec::new();
         for ((bricks, body), from) in of.iter().zip(&runs.from) {
@@ -2268,7 +2518,7 @@ fn assert_joins_what_it_says(
             let places = body.solids().zip(*bricks);
             joined.extend(places.filter_map(|((k, _), b)| from.solids.contains(&k).then_some(*b)));
         }
-        said += joined.len();
+        said.extend(&joined);
         let fills = parts(&joined, |x| joined.iter().any(|b| holds(b, x)));
         let volume = solid_volume(all, solid);
         assert!(
@@ -2276,38 +2526,78 @@ fn assert_joins_what_it_says(
             "{what}: {solid:?} of {volume} says it joins {joined:?}"
         );
     }
+    for brick in of.iter().flat_map(|(bricks, _)| *bricks) {
+        assert!(said.contains(brick), "{what}: {brick:?} is of no solid");
+    }
     let bricks: usize = of.iter().map(|(bricks, _)| bricks.len()).sum();
-    assert_eq!(said, bricks, "{what}: each brick is of one solid");
+    let in_several = |(s, x): (usize, &Brick)| {
+        let others = of[1 - s].0.iter();
+        others.filter(|y| inside(x, y)).count() > 1
+    };
+    let mut every = (0..2).flat_map(|s| of[s].0.iter().map(move |x| (s, x)));
+    assert!(
+        said.len() == bricks || every.any(in_several),
+        "{what}: {said:?}"
+    );
 }
 
 /// The rule's `⊔ a ∪ ⊔ b`: a volume and shells per solid, sorted, or `None` where it
 /// would fuse two bricks of one side that overlap. A brick of each side are
-/// fused where their two fill one part.
+/// fused where their two fill one part, but for one that lies in several.
 fn union_by_the_rule(a: &[Brick], b: &[Brick]) -> Option<Vec<(f64, usize)>> {
     let all: Vec<Brick> = a.iter().chain(b).copied().collect();
     let within = |of: &[usize]| parts(&all, |x| of.iter().any(|&k| holds(&all[k], x)));
-    let mut group: Vec<usize> = (0..all.len()).collect();
+    let mut joined = vec![Vec::new(); all.len()];
     for i in 0..a.len() {
         for j in a.len()..all.len() {
             if within(&[i, j]).len() == 1 {
+                joined[i].push(j);
+                joined[j].push(i);
+            }
+        }
+    }
+    // A brick that lies in each of several that it is joined to is of each,
+    // and makes no two of them one.
+    let mut of_each: BTreeMap<usize, Vec<usize>> = BTreeMap::new();
+    for (k, to) in joined.iter().enumerate() {
+        let to = to.iter().filter(|x| !of_each.contains_key(x)).copied();
+        let to: Vec<usize> = to.collect();
+        if to.len() > 1 && to.iter().all(|&x| inside(&all[k], &all[x])) {
+            of_each.insert(k, to);
+        }
+    }
+    let mut group: Vec<usize> = (0..all.len()).collect();
+    for (i, to) in joined.iter().enumerate() {
+        for &j in to {
+            if !of_each.contains_key(&i) && !of_each.contains_key(&j) {
                 let (x, y) = (group[i], group[j]);
                 group.iter_mut().filter(|g| **g == y).for_each(|g| *g = x);
             }
         }
     }
+    let of_group = |k: usize| -> Vec<usize> {
+        let of = of_each.get(&k).cloned().unwrap_or_else(|| vec![k]);
+        of.into_iter().map(|k| group[k]).collect()
+    };
     let shared = |i: usize, j: usize| {
         (0..3).all(|k| all[i][k].0.max(all[j][k].0) < all[i][k].1.min(all[j][k].1))
     };
     for i in 0..all.len() {
         for j in 0..i {
-            if (i < a.len()) == (j < a.len()) && group[i] == group[j] && shared(i, j) {
+            let one = of_group(i).iter().any(|g| of_group(j).contains(g));
+            if (i < a.len()) == (j < a.len()) && one && shared(i, j) {
                 return None;
             }
         }
     }
     let mut out = Vec::new();
     for root in 0..all.len() {
-        let of: Vec<usize> = (0..all.len()).filter(|&k| group[k] == root).collect();
+        if of_each.contains_key(&root) {
+            continue;
+        }
+        let of: Vec<usize> = (0..all.len())
+            .filter(|&k| of_group(k).contains(&root))
+            .collect();
         if !of.is_empty() {
             out.extend(within(&of));
         }

@@ -4,38 +4,25 @@
 //! operand, and a `∪` joins `t` to the pieces it fuses with and leaves the
 //! others standing.
 //!
-//! The pair Boolean ([`super::boolean_op_with`]) reads both operands whole,
-//! in one run, and a run holds each cell of an operand once. That is the
-//! rule's answer where no two solids of an operand overlap. Where two do, a
-//! wall of `t` inside both is in the result twice, once with each, so no one
-//! run states it, and the runs here are one for each solid.
+//! `crates/topo/README.md`, `[topo.by-solid]`, is the rule: what is one run,
+//! what each carries, and who reads a touch between two. Here is how each is
+//! met:
 //!
-//! **What is one run.** A solid of an operand that overlaps another of it, or
-//! that no reading at rest shows to hold nothing in common with another
-//! ([`SolidPairs::at_rest`]), is a run of its own. Every other solid of the
-//! operand is read in one run, with the records between them. A solid run by
-//! itself is right whether it overlaps another or not, so a pair that no
-//! reading decides needs no decision. A cut's tool is read whole always: it is
-//! material (`crates/topo/README.md`, `[topo.cut-material]`).
-//!
-//! **What a run carries.** Each run reads its solids in the operand's own
-//! keys and numbers their records as the operand does, so its naming, its
-//! rows and its holdings are about the operands as the caller holds them.
-//!
-//! **A record between solids of two runs** is in neither run. It is carried
-//! here, by the one carry of records ([`crate::contact_records::landings`]), through
-//! what each run made of the record's two cells, and cites the operand's
-//! record: the operand decided that touch, and it is not decided again. A cut's
-//! tool has none such, since every run reads it whole and as one material: a
-//! wall that it leaves is that run's own, and what the walls of two runs do to
-//! each other is read as what the cut made.
-//!
-//! **What the runs' results do to each other where no one operand holds both
-//! cells** is read once, by the gate that every door has for it
-//! ([`crate::AtRestPolicy::finish_made`]): a cell that a run made against any
-//! of another run's, and a cell of A against a cell of B, each kept as it was.
-//! An overlap there is the operand's own, since no run adds material to a
-//! solid but the union that joins the other operand's, and says nothing new.
+//! - **A run** is the pair Boolean ([`super::ops::pair_run`]) over solids
+//!   carved out of the operands under their own keys, with their records
+//!   numbered as the operand numbers them. So its naming, its rows and its
+//!   holdings are about the operands as the caller holds them.
+//! - **Which solids run alone** is read at rest ([`SolidPairs::at_rest`]). A
+//!   solid that runs alone is right whether it overlaps another or not, so a
+//!   pair that no reading decides needs no decision.
+//! - **A record between solids of two runs** is carried by the one carry of
+//!   records ([`crate::contact_records::landings`]), through what each run made
+//!   of the record's two cells ([`BooleanBody::lineage`]).
+//! - **A pair of cells that no one operand holds**, of two runs, is read by the
+//!   gate that every door has for what it made
+//!   ([`crate::AtRestPolicy::finish_made`]). An overlap there is the operand's
+//!   own and says nothing new: a run adds material to a solid only where a
+//!   union joins the other operand's to it.
 
 use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
@@ -66,8 +53,8 @@ pub struct SolidRuns<T: AtRestPolicy> {
     /// numbers the coincidences of every run, one run after another
     /// ([`SolidRun::rows`]), and then [`Self::rows`].
     pub assembled: Option<T::Finished>,
-    /// The touches between two runs' results that the assembly decided, where
-    /// a run made a cell of one.
+    /// The touches between two runs' results that the assembly decided: of two
+    /// cells that no one operand holds as they stand.
     pub rows: Vec<crate::OwnRow>,
     /// The pairs of such cells that it could not read. None refuses.
     pub unread: Vec<crate::ValidationError>,
@@ -157,7 +144,7 @@ struct Side<'b, T: AtRestPolicy> {
     operand: Operand,
     pairs: SolidPairs<'b, T>,
     /// The pairs of solids that no reading at rest shows to hold nothing in
-    /// common (module docs).
+    /// common; none of an operand that is read as one material.
     loose: Vec<[usize; 2]>,
 }
 
@@ -166,13 +153,14 @@ struct Side<'b, T: AtRestPolicy> {
 impl<'b, T: Decide + Bounds + AtRestPolicy> Side<'b, T> {
     fn of(
         operand: Operand,
-        body: &'b T::Finished,
+        (body, one_material): (&'b T::Finished, bool),
         (strategy, tol): (SweepStrategy, Tol),
     ) -> Result<Self, BooleanError> {
         let records = crate::FinishedBody::records(body).carried();
         super::validate_carried(body, &records, operand)?;
         let pairs = SolidPairs::of(body, &records, strategy, tol)?;
-        let every = (0..pairs.solids.len()).flat_map(|j| (0..j).map(move |i| [i, j]));
+        let pieces = if one_material { 0 } else { pairs.solids.len() };
+        let every = (0..pieces).flat_map(|j| (0..j).map(move |i| [i, j]));
         let clear = |&pair: &[usize; 2]| {
             matches!(
                 pairs.at_rest(pair),
@@ -232,6 +220,25 @@ impl<'b, T: Decide + Bounds + AtRestPolicy> Side<'b, T> {
                     (Some(x), Some(y)) => x.overlaps(&y),
                     _ => true,
                 })
+        })
+    }
+
+    /// Refuses the solids at `pair` where they hold material in common.
+    ///
+    /// # Errors
+    ///
+    /// [`BooleanError::SolidsOverlap`], holding the refusal of the reading
+    /// where it has none.
+    fn refuse_overlap(&self, pair: [usize; 2]) -> Result<(), BooleanError> {
+        let unread = match self.pairs.read(pair)? {
+            PairStands::Apart | PairStands::Touching => return Ok(()),
+            PairStands::Overlapping => None,
+            PairStands::Undecided(why) => Some(why),
+        };
+        Err(BooleanError::SolidsOverlap {
+            operand: self.operand,
+            solids: pair.map(|k| self.pairs.solids[k]),
+            unread,
         })
     }
 }
@@ -466,36 +473,7 @@ impl<T: Decide + Bounds + AtRestPolicy> Runs<'_, '_, T> {
             from,
         })
     }
-}
 
-/// `cell` of a run's result in the assembly.
-fn in_assembly(keys: &crate::GraftKeys, cell: Cell) -> Option<Cell> {
-    match cell {
-        Cell::Vertex(v) => keys.vertex(v).map(Cell::Vertex),
-        Cell::Edge(e) => keys.edge(e).map(Cell::Edge),
-        Cell::Face(f) => keys.face(f).map(Cell::Face),
-    }
-}
-
-/// `fate` with each cell of the run's result in the assembly.
-fn moved_to(fate: &Fate, keys: &crate::GraftKeys) -> Fate {
-    let all = |cells: &[Cell]| -> Vec<Cell> {
-        cells.iter().filter_map(|&c| in_assembly(keys, c)).collect()
-    };
-    match fate {
-        Fate::Held(by) => Holders::of(all(by.cells())).map_or(Fate::Removed, Fate::Held),
-        Fate::Divided(d) => Fate::Divided(Division {
-            pieces: all(&d.pieces),
-            minted: all(&d.minted),
-            removed: Vec::new(),
-        }),
-        Fate::Removed => Fate::Removed,
-    }
-}
-
-// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: reads the operands through [`Side`],
-// no bracket of its own
-impl<T: Decide + Bounds + AtRestPolicy> Runs<'_, '_, T> {
     /// What `run` made of each cell of `operand`, in the keys of its result.
     fn lineage(&self, run: &SolidRun<T>, operand: Operand) -> Lineage {
         let body = self.sides[operand.index()].body();
@@ -577,6 +555,31 @@ impl<T: Decide + Bounds + AtRestPolicy> Runs<'_, '_, T> {
     }
 }
 
+/// `cell` of a run's result in the assembly.
+fn in_assembly(keys: &crate::GraftKeys, cell: Cell) -> Option<Cell> {
+    match cell {
+        Cell::Vertex(v) => keys.vertex(v).map(Cell::Vertex),
+        Cell::Edge(e) => keys.edge(e).map(Cell::Edge),
+        Cell::Face(f) => keys.face(f).map(Cell::Face),
+    }
+}
+
+/// `fate` with each cell of the run's result in the assembly.
+fn moved_to(fate: &Fate, keys: &crate::GraftKeys) -> Fate {
+    let all = |cells: &[Cell]| -> Vec<Cell> {
+        cells.iter().filter_map(|&c| in_assembly(keys, c)).collect()
+    };
+    match fate {
+        Fate::Held(by) => Holders::of(all(by.cells())).map_or(Fate::Removed, Fate::Held),
+        Fate::Divided(d) => Fate::Divided(Division {
+            pieces: all(&d.pieces),
+            minted: all(&d.minted),
+            removed: Vec::new(),
+        }),
+        Fate::Removed => Fate::Removed,
+    }
+}
+
 /// **Which of `among`, solids of one body, holds the `solid` of another**, one
 /// of them known to: the only one there is, or the one whose material a vertex
 /// of `solid` is in. `None` where no vertex of it is decided to be in one.
@@ -622,12 +625,18 @@ fn run_of<T: Decide + Bounds + AtRestPolicy>(
 
 /// **The solids that a `∪` makes one of**: two solids of two operands are of
 /// one group where their own union is one solid.
+///
+/// A solid that lies inside every solid it is so joined to, of two or more,
+/// adds nothing to any, and makes no two of them one: it is of the group of
+/// each ([`Self::within`]).
 struct Groups<T: AtRestPolicy> {
     /// How many solids operand A has: B's come after them in the list of both.
     base: usize,
     link: Links,
-    /// The unions that joined two solids, each by its two places.
-    unions: Vec<([usize; 2], BooleanResult<T>)>,
+    /// The solids that lie inside several, each with those.
+    within: BTreeMap<usize, Vec<usize>>,
+    /// The unions that joined two solids, by their two places.
+    unions: BTreeMap<[usize; 2], BooleanResult<T>>,
 }
 
 // bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: pair runs through the boolean door
@@ -645,27 +654,69 @@ impl<T: Decide + Bounds + AtRestPolicy> Groups<T> {
         how: (SweepStrategy, Tol),
     ) -> Result<Self, BooleanError> {
         let base = a.len();
-        let mut link = Links::new(base + b.len());
-        let mut unions = Vec::new();
+        let mut unions = BTreeMap::new();
+        // Each solid with those it is joined to, and whether it adds nothing
+        // to that one.
+        let mut joined: BTreeMap<usize, Vec<(usize, bool)>> = BTreeMap::new();
         for i in 0..a.len() {
             for j in (0..b.len()).filter(|&j| a.reaches(&[i], b, &[j])) {
                 let united = run_of(BooleanOp::Union, [a, b], [&[i], &[j]], how)?;
-                let one = |out: &BooleanBody<T>| out.body.solids().nth(1).is_none();
-                if united.body().is_some_and(one) {
-                    link.join(i, base + j);
-                    unions.push(([i, base + j], united));
+                let BooleanResult::Body(out) = &united else {
+                    continue;
+                };
+                if out.body.solids().nth(1).is_some() {
+                    continue;
+                }
+                let is = |side: &Side<'_, T>, k: usize| {
+                    out.is_all_of(side.operand, side.body(), side.pairs.solids[k])
+                };
+                joined.entry(i).or_default().push((base + j, is(b, j)));
+                joined.entry(base + j).or_default().push((i, is(a, i)));
+                unions.insert([i, base + j], united);
+            }
+        }
+        let mut within: BTreeMap<usize, Vec<usize>> = BTreeMap::new();
+        for (&k, to) in &joined {
+            // One that another lies inside takes no part in that other's group
+            // if it is itself told by its own.
+            let others = to.iter().filter(|(of, _)| !within.contains_key(of));
+            let others: Vec<_> = others.copied().collect();
+            if others.len() > 1 && others.iter().all(|&(_, inside)| inside) {
+                within.insert(k, others.into_iter().map(|(of, _)| of).collect());
+            }
+        }
+        let mut link = Links::new(base + b.len());
+        for (&k, to) in &joined {
+            for &(of, _) in to {
+                if !within.contains_key(&k) && !within.contains_key(&of) {
+                    link.join(k, of);
                 }
             }
         }
+        let groups = Self {
+            base,
+            link,
+            within,
+            unions,
+        };
         for (side, from) in sides.iter().zip([0, base]) {
             for &pair in &side.loose {
-                let [root, other] = pair.map(|k| link.root(from + k));
-                if root == other {
-                    side.overlap(pair)?;
+                let [x, y] = pair.map(|k| groups.of_solid(from + k));
+                if x.iter().any(|root| y.contains(root)) {
+                    side.refuse_overlap(pair)?;
                 }
             }
         }
-        Ok(Self { base, link, unions })
+        Ok(groups)
+    }
+
+    /// The groups that the solid at `k` is of, each by its root.
+    fn of_solid(&self, k: usize) -> Vec<usize> {
+        let of = self
+            .within
+            .get(&k)
+            .map_or(core::slice::from_ref(&k), |of| of);
+        of.iter().map(|&k| self.link.root(k)).collect()
     }
 
     /// Each group's places in each operand, in the order of its first.
@@ -673,40 +724,15 @@ impl<T: Decide + Bounds + AtRestPolicy> Groups<T> {
         let n = self.link.len();
         let m = self.base;
         (0..n)
-            .filter(|&k| self.link.root(k) == k)
+            .filter(|&k| self.link.root(k) == k && !self.within.contains_key(&k))
             .map(|root| {
                 let of = |base: usize, end: usize| {
-                    (base..end)
-                        .filter(|&k| self.link.root(k) == root)
-                        .map(|k| k - base)
-                        .collect()
+                    let of = (base..end).filter(|&k| self.of_solid(k).contains(&root));
+                    of.map(|k| k - base).collect()
                 };
                 [of(0, m), of(m, n)]
             })
             .collect()
-    }
-}
-
-// bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: reads solid pairs through SolidPairs,
-// no bracket of its own
-impl<T: Decide + Bounds + AtRestPolicy> Side<'_, T> {
-    /// Refuses the solids at `pair` where they hold material in common.
-    ///
-    /// # Errors
-    ///
-    /// [`BooleanError::SolidsOverlap`], holding the refusal of the reading
-    /// where it has none.
-    fn overlap(&self, pair: [usize; 2]) -> Result<(), BooleanError> {
-        let unread = match self.pairs.read(pair)? {
-            PairStands::Apart | PairStands::Touching => return Ok(()),
-            PairStands::Overlapping => None,
-            PairStands::Undecided(why) => Some(why),
-        };
-        Err(BooleanError::SolidsOverlap {
-            operand: self.operand,
-            solids: pair.map(|k| self.pairs.solids[k]),
-            unread,
-        })
     }
 }
 
@@ -733,9 +759,11 @@ where
     F::Scalar: Decide + Bounds,
 {
     Band::linear(tol)?;
+    let how = (strategy, tol);
+    let material = op == BooleanOp::Subtract;
     let sides = [
-        Side::<F::Scalar>::of(Operand::A, a, (strategy, tol))?,
-        Side::<F::Scalar>::of(Operand::B, b, (strategy, tol))?,
+        Side::<F::Scalar>::of(Operand::A, (a, false), how)?,
+        Side::<F::Scalar>::of(Operand::B, (b, material), how)?,
     ];
     let mut runs = Runs {
         sides: &sides,
@@ -780,14 +808,10 @@ where
                     (standing, []) => runs.keep_standing(Operand::A, standing)?,
                     ([], standing) => runs.keep_standing(Operand::B, standing)?,
                     (&[i], &[j]) => {
-                        let at = groups
-                            .unions
-                            .iter()
-                            .position(|(pair, _)| *pair == [i, base + j])
-                            .unwrap_or_else(|| {
-                                unreachable!("two solids are one group by their own union alone")
-                            });
-                        let (_, made) = groups.unions.swap_remove(at);
+                        let made = groups.unions.remove(&[i, base + j]);
+                        let made = made.unwrap_or_else(|| {
+                            unreachable!("two solids are one group by their own union alone")
+                        });
                         runs.keep_made([&in_a, &in_b], made)?;
                     }
                     _ => {

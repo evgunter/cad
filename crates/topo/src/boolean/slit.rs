@@ -525,7 +525,9 @@ pub(super) fn kept_material<T: geom_core::Real>(
 /// solid of one operand of `kept`, as `read_back` takes them to it: an operand
 /// may hold two solids that overlap, and an edge of one with its walls inside
 /// the other is each solid's own boundary. Two of one shell are one material
-/// whatever they came from, and so may be two of two operands.
+/// whatever they came from, and so may be two of two operands. An edge where a
+/// wall of one operand meets one of the other's may bound the face's material
+/// with either, so both are asked.
 fn of_one_material<T, F>(
     body: &Body<T>,
     (read_back, kept): (&ReadBack<F>, [Option<&Body<T>>; 2]),
@@ -536,10 +538,10 @@ where
     T: geom_core::Real,
     F: Fn(Cell) -> Result<super::ops::End, super::ops::Unspelled>,
 {
-    let wall = body.get_edge(edge).map(|e| e.he_plus);
-    let Some(wall) = wall.and_then(|he| body.face_of_half_edge(he)) else {
+    let Some(edge) = body.get_edge(edge) else {
         return true;
     };
+    let walls = [edge.he_plus, edge.he_minus].map(|he| body.face_of_half_edge(he));
     let shell = |f| body.get_face(f).map(|f| f.shell);
     let of = |f| match read_back.input_end(Cell::Face(f)) {
         Ok((operand, Cell::Face(own))) => {
@@ -548,11 +550,14 @@ where
         }
         _ => None,
     };
-    shell(wall) == shell(face)
-        || match (of(wall), of(face)) {
-            (Some((x, p)), Some((y, q))) => x != y || p == q,
-            _ => true,
-        }
+    let with = |wall| {
+        shell(wall) == shell(face)
+            || match (of(wall), of(face)) {
+                (Some((x, p)), Some((y, q))) => x != y || p == q,
+                _ => true,
+            }
+    };
+    walls.into_iter().any(|wall| wall.is_none_or(with))
 }
 
 /// **Parts every edge of `body` lying in one of its faces whose material

@@ -531,9 +531,12 @@ result with each. One run holds it once. So:
   of an operand that a solid of the result holds are asked whether they
   overlap, and refuse `SolidsOverlap` if they do. So are two of which one
   has no face left: the other operand holds that one whole, so whatever
-  overlaps it was joined with it. Where `t` lies wholly inside both, the
-  assembly comes back as it was. The gate's own refusal of two joined solids
-  that rest on each other comes after;
+  overlaps it was joined with it. Where `t` lies wholly inside both, it
+  adds nothing to either and joins no two, so the assembly comes back as it
+  was: `[topo.by-solid]` answers so. *Not yet* in one run, which refuses there
+  (`work/bypiece/a-union-with-a-solid-inside-both-of-two-overlapping-pieces-refuses-in-one-run.md`).
+  The gate's own refusal of two joined solids that rest on each other comes
+  after;
 - a pair not decided refuses as one that overlaps does, and says what
   stopped the reading. To take it for a touch could keep the shared
   material once.
@@ -569,11 +572,14 @@ is `boolean_by_solid`:
   ([topology.tiers]): a cell that a run made against any of another run's,
   and a cell of A against a cell of B, each kept as it was. A touch there is
   the operation's own record. An overlap is the operand's, and is not said
-  again;
+  again. A vertex or an edge on the bound of a rest is held by the rest's own
+  record, so the gate puts it on none of its own. One run may, where a cut
+  makes a corner there;
 - a union joins two solids of its two operands where their own union is
   one solid, and leaves every other solid standing. One that would so
   fuse two overlapping solids of one operand refuses `SolidsOverlap`,
-  as `[topo.one-run]` says of one run;
+  as `[topo.one-run]` says of one run. A solid that lies inside each of
+  several is of each, and joins none to another;
 - each run is the pair Boolean whole, so it settles how the pieces that it
   joins meet, or refuses. No solid is joined of what two runs left.
 

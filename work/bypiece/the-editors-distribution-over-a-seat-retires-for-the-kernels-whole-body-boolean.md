@@ -47,6 +47,35 @@ the split, the shell, the blend and the draft do.
   cut's are.
 - Whether a pick or a name that a document stores today still finds its cell.
 
+**What the probes say** (2026-12-29, on 5a97b30c60, f64; branch
+`bypiece/documents-probe`, never to merge, has the hooks, the grid and the tables
+in `analysis/bypiece-probe/`)
+
+- The editor's own tests cut or meet an assembly 458 times in what was run (the
+  fast set, and 570 of the 1,515 slow tests): the door builds each, with the same
+  faces, edges and vertices a solid.
+- Of 768 documents drawn for it (16 pairs of pieces, 12 tools, a cut and a meet,
+  both orders of the pieces), 64 build today and the door refuses. Where both
+  build, no solid's counts differ.
+- With a run for every solid, and not only for those that overlap, 48 are left,
+  and all are one refusal: a planar rest that the tool cuts along a circle or an
+  arc, such as a round hole through a post and its plate, `CarryRefused`
+  `Unread` on the new edge. The kernel row is
+  `work/heldrecords/a-curved-edge-lying-in-a-face-is-recorded-by-its-ends-alone.md`,
+  and it comes first.
+- The door keeps the assembly's records, and cites them. Today's path decides a
+  seat again, and in some documents it has no record where the assembly had one.
+- Not probed: names, stored picks, volumes, the other crates' documents.
+
+**What the door lacks for it** (reviews of PR 11130)
+
+- It takes two finished bodies in one frame, and the editor hands its operands
+  over placed (`topo::Placed`).
+- It takes one tool. A cut by several is one call for each, or an n-ary form.
+- A run that leaves nothing is not published, so a caller learns that a piece
+  went only by its absence.
+- `SolidRuns` has no accessor that resolves a `Decided` citation to its row.
+
 **Pins**
 
 - `(bolt ⊔ plate) − pin` has one finding, the assembly's, where it had six.

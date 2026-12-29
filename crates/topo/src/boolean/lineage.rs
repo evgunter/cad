@@ -36,6 +36,27 @@ impl<T: AtRestPolicy> BooleanBody<T> {
         }
     }
 
+    /// **Whether the result is the `solid` of `operand`, `body`, as it was**:
+    /// each of its faces holds a piece of that solid's, and no face of the solid
+    /// is gone. One that filled a hollow of the solid took the hollow's.
+    pub(super) fn is_all_of(
+        &self,
+        operand: Operand,
+        body: &Body<T>,
+        solid: crate::SolidKey,
+    ) -> bool {
+        let mut left = BTreeSet::new();
+        for (f, _) in self.body.faces() {
+            let held = self.held(operand, f);
+            if held.is_empty() {
+                return false;
+            }
+            left.extend(held);
+        }
+        let faces = body.faces_of_solid(solid).unwrap_or_default();
+        faces.into_iter().all(|f| left.contains(&f))
+    }
+
     /// The cells of the result that are each one of `operand`'s, `body`.
     fn own(&self, operand: Operand, body: &Body<T>) -> Own {
         let (cells, member) = match operand {
