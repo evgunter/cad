@@ -2261,6 +2261,12 @@ enum OneEdge {
     Not(Wanting),
 }
 
+/// Two curves out of one vertex, where each side of a question holds one.
+type CurvePair<'a, T> = Option<(
+    &'a BoundCurve<T, PartnerFace>,
+    &'a BoundCurve<T, PartnerFace>,
+)>;
+
 /// **What two curves out of one vertex answer where they are `one` edge, and
 /// `otherwise`.** The two halves of a cut each hold a copy of its edge, whose
 /// directions at the vertex need not agree to the band; one edge has no side of
@@ -2276,7 +2282,7 @@ enum OneEdge {
 ///
 /// `otherwise`'s, and a kernel fault of the meeting's.
 fn where_one_edge<T: geom::StoresFoot, R>(
-    pair: Option<(&BoundCurve<T, PartnerFace>, &BoundCurve<T, PartnerFace>)>,
+    pair: CurvePair<'_, T>,
     band: Band,
     (one, alike): (R, impl Fn(&R) -> bool),
     otherwise: impl FnOnce() -> Result<R, BooleanError>,
@@ -2339,6 +2345,8 @@ fn one_edge<T: geom::StoresFoot>(
         Err(why) if why.refusal().is_err() => {
             return run.splice().map(|_| OneEdge::Not(Wanting::default()));
         }
+        // discard: not-a-search — one question is asked once, and what it left undecided is read
+        // off its record below and handed back
         Ok(false) | Err(_) => {}
     }
     // Two copies are shown one curve by how far they part alone, so where every
