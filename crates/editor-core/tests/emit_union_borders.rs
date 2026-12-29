@@ -1500,35 +1500,48 @@ fn a_tools_face_under_several_bars_is_named_in_every_order() {
 }
 
 /// **A tool whose fusing cuts a face apart at a point is named as the union of
-/// its parts is.** A post fills the gap between a wall and the edge of the
-/// plate under both, touching each along an upright line, so the plate's top
-/// is two regions, each beside the wall and two sides of the post. Where the
-/// plate is fused last, the boolean divides its top after its join, and the
-/// edge along the wall with it (`topo`'s `boolean/cut_apart.rs`). The wall and
-/// the post are sunk into the plate: pieces that rest on each other and touch
-/// elsewhere too are not fused
+/// its parts is.** A wedge lies on a plate from one end, and its tip meets the
+/// side of a bar that lies there from the other, so the plate's top is two
+/// regions. Where the plate is fused last, the boolean divides its top after
+/// its join, and the edge along the bar with it (`topo`'s
+/// `boolean/cut_apart.rs`). The bar has a tongue in the plate, past the block:
+/// parts that rest on each other and touch elsewhere too are fused where an
+/// overlap joins them alone
 /// (`work/seal/a-cut-by-a-tool-whose-pieces-also-meet-at-a-line-refuses.md`).
-/// The block holds the whole tool, and then stops short of the plate's end.
 ///
 /// *Breaks if* what a step of the fusing lost is not read on the pieces of an
-/// edge that the step divided: the pieces then do not cite the wall.
+/// edge that the step divided: the pieces then do not cite the bar's side.
 #[test]
 fn a_tools_face_that_the_fusing_cuts_apart_at_a_point_is_two_in_every_order() {
-    let post = vec![(1.0, 5.0), (2.0, 4.0), (3.0, 5.0), (2.0, 6.0)];
-    let parts = [
-        ("wall", b((0.0, 4.0), (0.0, 4.0), (-0.5, 3.5))),
-        ("plate", b((0.0, 4.0), (0.0, 6.0), (-1.0, 1.0))),
-        ("post", Mem::Prism(vec![post], -0.5, 3.5)),
+    let wedge = vec![(0.0, 1.0), (2.0, 2.0), (0.0, 3.0)];
+    let bar = [
+        (2.0, 1.0),
+        (3.6, 1.0),
+        (3.6, 0.5),
+        (3.9, 0.5),
+        (3.9, 1.0),
+        (4.0, 1.0),
+        (4.0, 3.0),
+        (2.0, 3.0),
     ];
-    let beside: &[&str] = &["wall:y=4.00", "post:slant", "post:slant"];
-    let short: &[&str] = &["wall:y=4.00", "post:slant", "post:slant", "block:x=3.50"];
-    for (at, x, want) in [
-        ("whole", (-1.0, 5.0), [beside, beside]),
-        ("short", (-1.0, 3.5), [beside, short]),
-    ] {
-        let block = [x, (-1.0, 7.0), (-2.0, 4.0)];
-        check_cut_faces(at, &parts, block, &[("plate:z=0.00", &want)]);
-    }
+    let parts = [
+        ("plate", b((0.0, 4.0), (0.0, 4.0), (0.0, 1.0))),
+        ("wedge", Mem::Prism(vec![wedge], 1.0, 2.0)),
+        ("bar", Mem::Side(bar.to_vec(), 2.5, 1.0)),
+    ];
+    let (tip, side) = ("wedge:slant", "bar:x=2.00");
+    let (west, east) = ("block:x=0.50", "block:x=3.50");
+    let want: [&[&str]; 2] = [
+        &[tip, side, "bar:y=1.50", west, east],
+        &[tip, side, "bar:y=2.50", west, east],
+    ];
+    let block = [(0.5, 3.5), (-1.0, 5.0), (-1.0, 4.0)];
+    check_cut_faces(
+        "a wedge to a bar",
+        &parts,
+        block,
+        &[("plate:z=1.00", &want)],
+    );
 }
 
 /// **A tool in two places is fused in each**, and a cut reads each fusing in
