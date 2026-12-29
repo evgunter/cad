@@ -20,9 +20,10 @@ test_utils::gated_to![
     "crates/geom-brep/src/locus_certificate.rs",
     "crates/geom-brep/src/reach.rs",
     "crates/geom-core/src/k_stats.rs",
-    "crates/topo/src/restate.rs",
+    "crates/topo/src/boolean/ops.rs",
     "crates/topo/src/validate.rs",
     "crates/topo/src/wedge_reach.rs",
+    "crates/topo/src/wedge_reach/",
     "crates/sweep/tests/common/",
 ];
 
