@@ -4,3 +4,4 @@
 - 2026-12-29 00:20Z, byte 118, arm OO. Sequential: one Opus review first; the drawn reviewer runs after the fix pass if it raises a MAJOR.
 - Frozen head 28795487929ca2a9949233cecee66b0e4fbcb0d2, on bc122930041 (PR 12072).
 - Implementer: Opus 5.6, the cloud session of PR 12072, dispatched 22:24Z, reported 00:20Z. Tokens: missing.
+- Review 1 (canal-rev-m), an agent on the orchestrator's machine: Opus 5.6. APPROVE-WITH-FIXES, 1 MAJOR (demonstrated: a chamfer's edge that turns both ways reads as one crease), 4 MINOR, 3 NOTE. So the drawn second review (OO, an Opus) runs after the fix pass, on its head.
