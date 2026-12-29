@@ -2,8 +2,9 @@
 id: an-edge-asks-three-times-how-its-faces-meet-and-holds-no-answer
 kind: issue
 title: an edge is asked three times at every cut how its faces meet, and holds no answer
-status: open
+status: closed
 opened: 2026-12-26
+closed: 2026-12-29
 priority: P0
 cost: M
 refs: [a-chain-of-cuts-re-checks-the-whole-body-at-every-cut, every-cut-describes-every-recorded-skips-edges-again]
@@ -88,5 +89,31 @@ reading is 488 bytes at `f64` and 1,224 at `Interval`. Copies of an edge share
 it: an operand and its result, alive together, hold 10 KB more of it than the
 result alone.
 
-**Left: item 3, check 4**, whose reading is still 13% of a cut at 99 holes
-(117M of 921M).
+## Built: check 4
+
+An edge's certificate is asked in one order, its surfaces' keys', and check 4
+turns what it is handed to the edge's own (`Contact::turned`, in
+`WedgeWalk::read_contact`, `crates/geom-brep/src/edge_wedge.rs`). Its reach is
+check 2's to the bit, on every edge that holds a contact: counted on cuts of
+plates of 3 and of 99 holes, on twelve dimples cut one after another, on a cut
+that moves the reach, at `Interval` and at a dual. At 99 holes it reads 404
+contacts off the edges and 16 afresh, and the 16 do not grow with the holes.
+
+Millions of instructions, one thread, release, counted 2026-12-29 on main
+`831cb8dc2bc` and with the change:
+
+| operation | before | after | change |
+|---|---:|---:|---:|
+| one more hole, 24, first cut | 242.9 | 213.8 | -12.0% |
+| one more hole, 99, first cut | 923.1 | 805.4 | -12.7% |
+| one more hole, 199, first cut | 1,869.6 | 1,635.2 | -12.5% |
+| one more hole, 24, second cut | 253.6 | 223.1 | -12.0% |
+| one more hole, 99, second cut | 933.8 | 815.1 | -12.7% |
+| one more dimple, 24 | 463.1 | 430.7 | -7.0% |
+| the finish of an extrusion, 99 holes | 614.7 | 499.5 | -18.7% |
+| one more hole, 9, at `Interval` | 1,120.3 | 1,062.1 | -5.2% |
+| the finish, 9 holes, at `Interval` | 487.5 | 434.8 | -10.8% |
+
+What is left of the contact reader in a cut is the edges that it makes, and
+the seams of holes, which the description reads
+(`a-holes-seams-are-asked-at-every-cut-how-they-meet`).
