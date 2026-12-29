@@ -593,6 +593,8 @@ mod at_rest_pcurve_faces;
 mod axial_meeting_line;
 #[path = "band_apart_partners_on_a_steep_ellipse.rs"]
 mod band_apart_partners_on_a_steep_ellipse;
+#[path = "band_bolt_holes.rs"]
+mod band_bolt_holes;
 #[path = "band_chamfer_frustum.rs"]
 mod band_chamfer_frustum;
 #[path = "band_closed_mixed_chain.rs"]

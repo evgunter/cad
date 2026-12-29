@@ -37,7 +37,7 @@ fn profile(verb: Verb) -> (f64, f64) {
 }
 
 /// What the whole foot or mouth of `o` moves at the size `s`.
-fn moves(verb: Verb, o: &[(f64, f64)], s: f64) -> f64 {
+pub(super) fn moves(verb: Verb, o: &[(f64, f64)], s: f64) -> f64 {
     let n = o.len();
     let side = |i: usize| (o[(i + 1) % n].0 - o[i].0, o[(i + 1) % n].1 - o[i].1);
     let round: f64 = (0..n).map(|i| side(i).0.hypot(side(i).1)).sum();
