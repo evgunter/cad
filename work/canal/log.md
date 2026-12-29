@@ -722,3 +722,9 @@ canal/far-parts and its draft PR, held up since 02:05Z, go ahead on it.
 planes, cylinders and spheres is carved, the pipe tee's among them. The second gate was
 green but for the bearing plate's red, which is main's. The viewer job had not ended; it
 passed on 5672f0af1f5, and only two lists and the review row changed after that.
+
+07:04Z. The mug builds on canal/mug at 1e-9: both rims, apart and together, the cup hollowed
+before or after, with volumes that agree with a quadrature. Its author found a slip in the
+carve as merged: at a drilled hole's wall the foot that picks the slit's start is taken on the
+wrong side of the ball. No wrong body is known from it. The fix lands with the mug, and the
+row of PR 10424 has it as a later escape.
