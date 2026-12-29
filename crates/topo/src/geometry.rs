@@ -555,6 +555,25 @@ impl<T: geom_core::Certifies> SurfaceSlot<T> {
     }
 }
 
+impl<T: Real> SurfaceSlot<T> {
+    /// [`Self::certify`] for a pass that runs at every scalar and holds
+    /// `lane` as its scalar does; `None` where the scalar has no fit.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::certify`]'s, inside the `Some`.
+    pub fn certify_where_held(
+        spec: SurfaceSpec<T>,
+        lane: Option<impl geom_brep::OffsetFitLaneOf<T>>,
+        tol: geom_core::Tol,
+    ) -> Option<Result<Self, geom_brep::OffsetFitError>> {
+        let lane = lane?;
+        Some(Self::certify_by(spec, |description, fit, window| {
+            lane.remap(description, fit, window, tol)
+        }))
+    }
+}
+
 /// **A resolved face's one surface miss**: its slot is pending. A read
 /// through a face the body resolved ([`crate::live::FaceView::surface`])
 /// cannot meet a stale surface key — a dangling link panics (D2 row 4)

@@ -2483,10 +2483,19 @@ impl<T: SpanLocate> NurbsCurve3<T> {
     /// round-to-nearest the same expressions bound nothing, since their
     /// error grows with the spread of the weights. `None` where a number of
     /// the curve does not certify, or a span has no finite bound.
+    ///
+    /// Read on the curve's own brackets where it holds them
+    /// ([`HoldsBrackets::held_brackets`]), whose ends are the same: a span
+    /// whose speed was bounded there is not cut again. Brackets first asked
+    /// for after this cut their own.
     pub(crate) fn proved_speeds(&self) -> Option<Arc<[PieceSpeed]>> {
         session_memo(&self.memo.proved_speeds, || {
             use geom_core::scalar_map::Reads as _;
-            let c = self.structure_brackets()?;
+            let brackets = self.memo.brackets.get().and_then(HeldBrackets::whole);
+            let c = match brackets {
+                Some(whole) => Arc::clone(whole),
+                None => Arc::new(self.structure_brackets()?),
+            };
             let held = c.knots.values();
             let mut pieces = Vec::new();
             for span in c.speed_spans().cells.iter() {
@@ -3407,6 +3416,23 @@ mod tests {
                 assert!(!filled, "a curve {made} holds the first one's {cell}");
             }
         }
+    }
+
+    /// **A curve's proved speeds are read off the brackets it holds**: after a
+    /// certified reader has bounded every span there, they cut none, and they
+    /// are the bits that a curve holding no brackets gives. Red where they lift
+    /// a copy of the curve for themselves.
+    #[test]
+    fn proved_speeds_cut_no_span_that_the_held_brackets_have() {
+        let said = |c: &NurbsCurve3<f64>| format!("{:?}", c.proved_speeds().unwrap());
+        let c = swaying();
+        let (first, _) = super::speed_cuts::taken_by(|| {
+            let bounds = c.held_brackets().read().span_speed_upper_bounds();
+            bounds.unwrap().len()
+        });
+        assert_eq!(first, 2, "each span, for the brackets' reader");
+        let (cut, got) = super::speed_cuts::taken_by(|| said(&c));
+        assert_eq!((cut, got), (0, said(&swaying())));
     }
 
     /// **A net is cut once for both its speed bounds**: each half of

@@ -6,7 +6,7 @@ status: parked
 opened: 2026-12-23
 priority: P0
 cost: M
-blocked_on: [a-fillet-along-two-crossing-cylinders-refuses, a-grown-chamfers-far-feet-can-meet]
+blocked_on: [a-grown-chamfers-region-is-not-kept, a-grown-chamfers-far-feet-can-meet]
 refs: [a-fillet-along-two-crossing-cylinders-refuses, chamfer-ends-in-a-curved-end-face]
 ---
 

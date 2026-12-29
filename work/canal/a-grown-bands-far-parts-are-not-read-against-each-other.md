@@ -5,7 +5,7 @@ title: Nothing reads whether one band about a general spine runs into a far part
 status: closed
 opened: 2026-12-24
 closed: 2026-12-29
-priority: P1
+priority: P0
 cost: M
 parent: a-fillet-along-two-crossing-cylinders-refuses
 branch: canal/far-parts
