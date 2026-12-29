@@ -180,7 +180,7 @@ tells apart only what that variable holds.
     the part's read of the piece, and so is every name of an intersect, with
     no mark over it. So a selection past an intersect goes over to the other
     copy without a word when the intersect is re-pointed
-    (`work/refs/a-boolean-over-a-copy-of-an-assembled-part-spells-the-parts-read.md`).
+    (`work/perf/a-boolean-over-a-copy-of-an-assembled-part-spells-the-parts-read.md`).
   - A placement and a mirror mark nothing: their copies hold the source's
     names as it spells them
     (`work/refs/a-union-renames-what-its-members-hold-when-one-is-re-pointed.md`).

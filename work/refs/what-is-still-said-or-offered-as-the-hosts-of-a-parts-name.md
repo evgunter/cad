@@ -16,7 +16,7 @@ loses work.
 
 - What a boolean over a copy of an assembled part makes is keyed by the part's
   read in the host's own level, so no reader can tell whose it is
-  (`work/refs/a-boolean-over-a-copy-of-an-assembled-part-spells-the-parts-read.md`).
+  (`work/perf/a-boolean-over-a-copy-of-an-assembled-part-spells-the-parts-read.md`).
 - A name read in a split half or a mirror of an instance's copy is
   refused by split where the cut takes the instance
   (`refactor.rs`, `home`), as before.

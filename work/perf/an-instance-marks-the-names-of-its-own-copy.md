@@ -92,4 +92,4 @@ part refused.
 
 What a boolean makes over a copy of an assembled part still names the piece by
 the part's bare read
-(`work/refs/a-boolean-over-a-copy-of-an-assembled-part-spells-the-parts-read.md`).
+(`work/perf/a-boolean-over-a-copy-of-an-assembled-part-spells-the-parts-read.md`).

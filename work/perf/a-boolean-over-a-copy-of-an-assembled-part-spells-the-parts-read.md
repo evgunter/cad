@@ -82,3 +82,24 @@ its carry, and their tables stay as they were, without the outer key, though
 `Pieces::by` says `None`, that they are spelled as the holder's. The next cut goes
 down to those inner pieces and names from their tables, so the wall that the
 first cut left on the plate of each of the two copies of `u` has one name.
+
+## The unit (2026-12-29)
+
+**Letter M, tier DUAL**, decided before any draw: a name on the wrong copy is
+silent. PERF does it, after PR 11250, on a branch of its own.
+
+What it makes true is N1's sentence
+(`crates/editor-core/src/names/README.md`): whatever a cut, a piece of a union
+or an intersect makes or keeps over a piece of an instance's copy says which
+copy it is on.
+
+**How a name says the piece.** A segment of its own, put after the read that
+the tool's entity came in by: the way from the operand to the piece, each step
+an instance gone in through or a member's read. It is put on once, at the
+innermost piece, and only on what comes from the other operand alone, since
+what is the piece's own says the piece already. So a cut of a cut says no
+second way, and a boolean of plain bodies is named as before.
+
+Weighed against it: `Borders` over the walls of the piece that the tool meets,
+which needs no new segment. It lost, since an edit elsewhere on the piece
+renames the wall, and two pieces that are copies can tie.
