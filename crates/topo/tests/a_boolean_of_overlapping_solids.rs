@@ -26,16 +26,16 @@ use topo::{
 };
 
 /// A brick by its spans.
-type Brick = [(f64, f64); 3];
+pub(super) type Brick = [(f64, f64); 3];
 
-fn brick(b: &Brick) -> AtRestBody<f64> {
+pub(super) fn brick(b: &Brick) -> AtRestBody<f64> {
     let tol = Tol::witness();
     let body = common::brick::<f64>(b[0], b[1], b[2], tol);
     topo::finish(Built::of(body), tol).expect("a brick finishes")
 }
 
 /// `⊔` of `pieces`.
-fn assembled(pieces: &[AtRestBody<f64>]) -> AtRestBody<f64> {
+pub(super) fn assembled(pieces: &[AtRestBody<f64>]) -> AtRestBody<f64> {
     let tol = Tol::witness();
     let mut all = topo::Assembled::<f64>::new();
     for piece in pieces {
@@ -48,11 +48,11 @@ fn assembled(pieces: &[AtRestBody<f64>]) -> AtRestBody<f64> {
 }
 
 /// `⊔` of bricks.
-fn bricks(of: &[Brick]) -> AtRestBody<f64> {
+pub(super) fn bricks(of: &[Brick]) -> AtRestBody<f64> {
     assembled(&of.iter().map(brick).collect::<Vec<_>>())
 }
 
-fn op(
+pub(super) fn op(
     op: BooleanOp,
     a: &AtRestBody<f64>,
     b: &AtRestBody<f64>,
@@ -138,7 +138,7 @@ fn parts(all: &[Brick], keep: impl Fn([f64; 3]) -> bool) -> Vec<(f64, usize)> {
 
 /// The rule's answer over bricks, a volume and the shells of each solid,
 /// sorted.
-fn by_the_rule(op: BooleanOp, a: &[Brick], b: &[Brick]) -> Vec<(f64, usize)> {
+pub(super) fn by_the_rule(op: BooleanOp, a: &[Brick], b: &[Brick]) -> Vec<(f64, usize)> {
     let all: Vec<Brick> = a.iter().chain(b).copied().collect();
     let mut out = Vec::new();
     for p in a {
@@ -274,12 +274,12 @@ fn builds_by_the_rule(what: &str, verb: BooleanOp, a: &[Brick], b: &[Brick]) {
 }
 
 /// The right prism over `profile` from z = 0 to 1.
-fn prism(profile: &[(f64, f64)]) -> AtRestBody<f64> {
+pub(super) fn prism(profile: &[(f64, f64)]) -> AtRestBody<f64> {
     prism_over(profile, (0.0, 1.0))
 }
 
 /// The right prism over `profile` across `z`.
-fn prism_over(profile: &[(f64, f64)], z: (f64, f64)) -> AtRestBody<f64> {
+pub(super) fn prism_over(profile: &[(f64, f64)], z: (f64, f64)) -> AtRestBody<f64> {
     let tol = Tol::witness();
     let body = common::prism_z::<f64>(profile, z.0, z.1, tol).body;
     topo::finish(Built::of(body), tol).expect("a prism finishes")
@@ -1233,7 +1233,7 @@ fn a_copy_buried_in_one_of_two_overlapping_solids_is_not_apart() {
 }
 
 /// `⊔ a` and `⊔ b` under `verb`, solid by solid.
-fn by_solid(
+pub(super) fn by_solid(
     verb: BooleanOp,
     a: &AtRestBody<f64>,
     b: &AtRestBody<f64>,
@@ -1272,7 +1272,7 @@ fn solid_volume(body: &topo::Body<f64>, solid: topo::SolidKey) -> f64 {
 }
 
 /// Every solid of `body`'s volume and shells, sorted by volume.
-fn volumes(body: &AtRestBody<f64>) -> Vec<(f64, usize)> {
+pub(super) fn volumes(body: &AtRestBody<f64>) -> Vec<(f64, usize)> {
     let mut out: Vec<_> = body
         .solids()
         .map(|(key, solid)| (solid_volume(body, key), solid.shells.len()))
@@ -1283,7 +1283,7 @@ fn volumes(body: &AtRestBody<f64>) -> Vec<(f64, usize)> {
 
 /// Whether two lists of [`volumes`] are one: the shells of solids of one
 /// volume in any order.
-fn same(x: &[(f64, usize)], y: &[(f64, usize)]) -> bool {
+pub(super) fn same(x: &[(f64, usize)], y: &[(f64, usize)]) -> bool {
     let shells = |of: &[(f64, usize)]| of.iter().map(|x| x.1).sum::<usize>();
     x.len() == y.len()
         && shells(x) == shells(y)
@@ -1927,7 +1927,7 @@ fn a_cut_of_one_of_three_pieces_a_record_ties_together_builds() {
 /// The rule's `⊔ a ∪ ⊔ b`: a volume and shells per solid, sorted, or `None` where it
 /// would fuse two bricks of one side that overlap. A brick of each side are
 /// fused where their two fill one part.
-fn union_by_the_rule(a: &[Brick], b: &[Brick]) -> Option<Vec<(f64, usize)>> {
+pub(super) fn union_by_the_rule(a: &[Brick], b: &[Brick]) -> Option<Vec<(f64, usize)>> {
     let all: Vec<Brick> = a.iter().chain(b).copied().collect();
     let within = |of: &[usize]| parts(&all, |x| of.iter().any(|&k| holds(&all[k], x)));
     let mut group: Vec<usize> = (0..all.len()).collect();
@@ -2049,7 +2049,7 @@ fn a_cut_by_three_flush_pieces_names_the_tools_edges() {
 
 /// How the bricks of a scene are drawn.
 #[derive(Clone, Copy, Debug)]
-enum Draw {
+pub(super) enum Draw {
     /// Spans over [0, 4], no two alike.
     Loose,
     /// The same, each holding the middle, so that every two overlap.
@@ -2061,7 +2061,7 @@ enum Draw {
 }
 
 impl Draw {
-    fn brick(self, rng: &mut Rng) -> Brick {
+    pub(super) fn brick(self, rng: &mut Rng) -> Brick {
         let size = rng.log_uniform(0.2, 3.0);
         [(); 3].map(|()| match self {
             Self::Sized => {

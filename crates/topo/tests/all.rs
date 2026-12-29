@@ -74,6 +74,10 @@ mod a_block_flush_on_one_whose_side_moves_certifies;
 mod a_block_resting_in_the_zero_band_unions;
 #[path = "a_boolean_of_overlapping_solids.rs"]
 mod a_boolean_of_overlapping_solids;
+#[path = "review_dump.rs"]
+mod review_dump;
+#[path = "a_boolean_by_solid_reviewed.rs"]
+mod a_boolean_by_solid_reviewed;
 #[path = "a_callers_interval_is_refused_at_its_door.rs"]
 mod a_callers_interval_is_refused_at_its_door;
 #[path = "a_circle_no_row_holds_ends_alike_in_every_form.rs"]
