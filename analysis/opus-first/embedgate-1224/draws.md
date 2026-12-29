@@ -118,3 +118,7 @@ PR 10452 was taken out of the queue unreviewed at 2026-12-24 11:23Z (it waits fo
   Pair on one frozen head, each on the orchestrator's machine or the host
   session as places come free.
 - PR 12086: both reviews in, coded blind (byte 108, A = R1, B = R2): 10 findings, 1 both, 5 R1 only, 4 R2 only, no MAJOR; demonstrated R1 5 of 6, R2 2 of 5; 2 contradictions, one partial.
+- **12159** (H, byte 86, **OO**): drawn 2026-12-29 10:21Z, frozen head
+  d2ad1544046, base `embedgate/gate` a4e61df7f2b. Protocol 1a8bbd36424.
+  Pair on one frozen head, each on the orchestrator's machine or the host
+  session as places come free.
