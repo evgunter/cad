@@ -2,11 +2,12 @@
 id: surface-pair-sections-are-classified-by-tables-beside-route
 kind: issue
 title: An offset chooses what two surfaces meet in once for each edge, so two edges on one pair can take different curves
-status: dispatched
+status: closed
 opened: 2026-10-14
 priority: P1
 cost: H
 branch: honeone/offset-pair-section-once
+closed: 2026-12-29
 ---
 
 `[one-way.region]` (`docs/DESIGN.md`): which curve stands for a section is
@@ -14,10 +15,10 @@ chosen once for the pair in an operation, over everywhere that the pair's
 faces can meet, and held. A reader that uses less of it takes its part and does
 not choose again.
 
-**What is wrong.** The offset doors choose once for each edge. `derive_edge`
-(`crates/topo/src/replace_face.rs`) asks `offset_derive::section_closed`
+**What was wrong.** The offset doors chose once for each edge. `derive_edge`
+(`crates/topo/src/replace_face.rs`) asked `offset_derive::section_closed`
 (`crates/topo/src/offset_derive.rs`) for the closed form over a ball about that
-edge (`moved_region`), and tries wider balls in turn (`region_widths`). It is so
+edge (`moved_region`), and tried wider balls in turn (`region_widths`). It was so
 for every pair whose closed form reads a region
 (`geom_brep::pair_section::reads_region`): a plane against a cylinder, an
 elliptic cylinder or a cone, and a cylinder or a cone against another.
@@ -62,37 +63,30 @@ Each curve is within ε of the section over its own edge. The two are not parts
 of one curve, so whatever takes them for that (a merge, a later cut, a box
 walking the join) finds that they are not.
 
-**What to build.** The slot is there. `PairSections` holds one reading for each
-pair, over a ball that encloses all of its edges' balls, but only marched
-sections use it, and `pair_sections` leaves a plane's pairs out. Put the closed
-form's choice in it too, and let each edge take its component from there.
+**What was built.** `PairSections` holds one section for each pair that an
+offset moves an edge of, a plane's pairs included: the pose, the closed form's
+choice, and the march where one is asked, read over one ball that holds all of
+the pair's edges' balls. Each edge takes its branch or component from there.
 
-- `arm_serves` and `neighbour_section` read the pair's pose over a reach of
-  their own before the section is asked for. They read the held one.
-- `replace_face::pair_over_its_span` reads a plane and a cone again over the new
-  edge, and mints an open conic's arc between its ends from that reading. As a
-  check that refuses it may stay, and the arc may be a trim of the held curve. It
-  may not choose.
-- A marched section that gives an edge nothing over the pair's ball is marched
-  again over the edge's own. That is a second choice of the same kind. Either it
-  goes, or the reason that it cannot part from the first is written there.
-- `region_widths` widens one edge's ball until the section is found. Over the
-  pair it has to widen for all of its edges at once, or be dropped.
-- The wider reading costs poses, as it did in a split
-  (`a-plane-that-leans-a-few-bands-off-a-long-walls-rulings-is-refused`): some
-  that built will refuse in the band. Count them, as PR 11757 did.
+- `arm_serves` and `neighbour_section` read the held pose.
+- An open conic's arc is trimmed to the new edge's ends on the held conic
+  (`replace_face::trimmed_to_its_ends`), and nothing is read again there. An
+  edge outside the ball refuses as before (`inside_its_reading`).
+- The second march over an edge's own ball is gone.
+- The widths (`region_widths`) are read for all of a pair's edges at once.
+- Where a corner lands past the ball, the pair is read again over one that
+  holds the corner, for every edge of it.
+- A cone and a sphere or a torus chose by the edge's own reach too. They are
+  held the same way.
 
-Files: `offset_derive.rs` and `replace_face.rs` in `crates/topo/src`.
+**No pose was found that built before and refuses now.** The PR has the grids.
 
-**One plane can be two surface records**, and a slot held by record then chooses
-twice: `a-pair-is-held-by-surface-record-and-a-split-gives-one-plane-a-record-for-each-piece`.
+**One plane can be two surface records**, and a slot held by record then still
+chooses twice: `a-pair-is-held-by-surface-record-and-a-split-gives-one-plane-a-record-for-each-piece`.
 The poses above cut the flat before the notch, which gives it one.
 
-**Start with the red test** on `honeone/offset-two-choices-red`, which goes in
-with the cure.
-
-**Done** when an offset reads each pair of moved surfaces once, whatever the
-number of edges, and that pose holds one choice.
+**The tests** are the three poses above, in
+`crates/sweep/tests/an_offset_chooses_a_pairs_section_once.rs`.
 
 ## The other readers
 
@@ -112,5 +106,5 @@ Each has a row of its own, and none is this one's to build:
 - the two tables of kinds, `route` and `pair_section`'s `arm`:
   `the-c5-kind-dispatch-is-spelled-twice`.
 
-`[one-way.region]`'s *Not yet* in `docs/DESIGN.md` links here. It goes when the
-rows above that choose a held pair again are closed.
+`[one-way.region]`'s *Not yet* in `docs/DESIGN.md` links here for this list. It
+goes when the rows above that choose a held pair again are closed.

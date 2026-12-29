@@ -2189,10 +2189,10 @@ struct EdgePlan<T: Real> {
     /// a move that runs past an edge's end more precisely than the
     /// section that then has no branch.
     refused: Option<ReplaceFaceError<T>>,
-    /// The plane and cone's section that a derived line or open conic's arc
-    /// is of, as the pair holds it: the arc is trimmed to the edge's ends
-    /// once those are read ([`trimmed_to_its_ends`]).
-    plane_cone: Option<geom_brep::PlaneConeSection<T>>,
+    /// The open conic of a plane and a cone that a derived arc is of, as the
+    /// pair holds it: the arc is trimmed to the edge's ends once those are
+    /// read ([`trimmed_to_its_ends`]).
+    open_conic: Option<geom_brep::OpenConicSection<T>>,
     /// The ball a derived section's poses were read across: the edge it
     /// became must lie inside it once its ends are read
     /// ([`inside_its_reading`]).
@@ -2810,7 +2810,7 @@ fn pair_sections<T: Decide>(
         let region = geom_brep::Reach::Region(cover);
         let over = (curve.carrier(), curve.params());
         match moved_region(over.0, over.1, (a, b), &region, region_widths((a, b)), band) {
-            Ok(Ok(Some(balls))) => Some((sides, balls)),
+            Ok(Ok(balls)) if !balls.is_empty() => Some((sides, balls)),
             _ => None,
         }
     }))
@@ -3955,7 +3955,7 @@ fn plan_edge<'s, T: crate::props::AtRestPolicy>(
                 hold: None,
                 sides,
                 refused: None,
-                plane_cone: None,
+                open_conic: None,
                 read_over: None,
                 runs_past: false,
             });
@@ -4256,7 +4256,7 @@ fn plan_edge<'s, T: crate::props::AtRestPolicy>(
         hold,
         sides,
         refused: None,
-        plane_cone: None,
+        open_conic: None,
         read_over: None,
         runs_past: false,
     })
@@ -4374,7 +4374,7 @@ fn plan_between_moved<'w, 's, T: crate::props::AtRestPolicy>(
             hold: None,
             sides,
             refused: None,
-            plane_cone: None,
+            open_conic: None,
             read_over: None,
             runs_past: false,
         });
@@ -4627,11 +4627,11 @@ fn derive_edge<'w, 's, T: geom_brep::ScalarLanes>(
         .map_err(esc)?
         .map_err(|cause| ReplaceFaceError::MovedEdgeOffRegion { edge, cause })?;
     // An edge that no operation planned is a pair of its own.
-    let alone = own.map(|balls| crate::offset_derive::PairSection::new(&[balls]));
+    let alone = crate::offset_derive::PairSection::new(&[own]);
     let pair = marches
         .pairs
         .and_then(|p| p.of(old_key, other_key))
-        .or(alone.as_ref());
+        .or(Some(&alone));
     let held = pair.and_then(|pair| pair.held(marches.general, walls, band));
     match held {
         Some(held) => {
@@ -4664,11 +4664,9 @@ fn derive_edge<'w, 's, T: geom_brep::ScalarLanes>(
         }
         Err(verdict) => (old.clone(), None, None, Some(refused(verdict))),
     };
-    // The plane×cone arm serves a line only as the pair through the apex,
-    // and a spline as an open conic's arc.
-    let plane_cone = held
-        .and_then(|held| held.read.as_ref().ok()?.plane_cone.clone())
-        .filter(|_| refused.is_none() && matches!(carrier, Curve3::Line(_) | Curve3::Nurbs(_)));
+    let open_conic = held
+        .and_then(|held| held.read.as_ref().ok()?.open_conic.clone())
+        .filter(|_| refused.is_none());
     // A derived section is a new curve running with the old carrier: the
     // old edge's parameters name nothing on it. A marched component or an
     // open conic's arc is read under the old edge's ends, a spline wall's
@@ -4740,7 +4738,7 @@ fn derive_edge<'w, 's, T: geom_brep::ScalarLanes>(
         read_over: read_over.filter(|_| refused.is_none()),
         runs_past,
         refused,
-        plane_cone,
+        open_conic,
     })
 }
 
@@ -6740,7 +6738,7 @@ fn region_widths<T: Real>((a, b): (&Surface<T>, &Surface<T>)) -> &'static [f64] 
 /// a pair whose section turns on its reader's region
 /// ([`crate::offset_derive::chosen_over_a_region`]; most with a sphere or
 /// torus side read its own ball, two planes their line, a spline wall its
-/// lane, and those take `None`): the old edge's ball, inflated by twice the
+/// lane, and those take none): the old edge's ball, inflated by twice the
 /// first-order slide of the section along the two surfaces,
 /// `(|r_a| + |r_b|) / sin θ`, each `r` a surface's residual at the old
 /// edge's middle and `θ` the angle between their normals there; one ball
@@ -6762,7 +6760,7 @@ fn region_widths<T: Real>((a, b): (&Surface<T>, &Surface<T>)) -> &'static [f64] 
 /// ball, and keeps the radius finite: a decided `Zero` is a tangent pair,
 /// whose section slides without bound, refused
 /// ([`MovedEdgeCause::TangentDihedral`]); in band it escalates. A slide
-/// past the float range is not read here (`None`): the range readings
+/// past the float range is not read here (no ball): the range readings
 /// downstream refuse the move.
 fn moved_region<T: Decide>(
     old: &Curve3<T>,
@@ -6771,9 +6769,9 @@ fn moved_region<T: Decide>(
     region: &geom_brep::Reach<T>,
     widths: &[f64],
     band: Band,
-) -> Result<Result<Option<Vec<geom_brep::ExtentBall<T>>>, MovedEdgeCause>, Indeterminate> {
+) -> Result<Result<Vec<geom_brep::ExtentBall<T>>, MovedEdgeCause>, Indeterminate> {
     if !crate::offset_derive::chosen_over_a_region(a.kind(), b.kind()) {
-        return Ok(Ok(None));
+        return Ok(Ok(Vec::new()));
     }
     let ball = region.ball();
     let mid = old.eval(geom::mid_param(t0, t1));
@@ -6806,7 +6804,7 @@ fn moved_region<T: Decide>(
     let finite = balls
         .iter()
         .all(|ball| geom_core::is_finite_length(ball.radius()));
-    Ok(Ok(finite.then_some(balls)))
+    Ok(Ok(if finite { balls } else { Vec::new() }))
 }
 
 /// **A moved edge's corners keep their order along the curve it moves
@@ -7408,65 +7406,43 @@ fn moved_edges_apart<T: geom_brep::ScalarLanes + geom::StoresFoot>(
 }
 
 /// **A plane and a cone's open conic, trimmed to the edge's ends.** The pair
-/// holds which curve stands for the section, chosen over the ball that every
-/// edge of it is held inside ([`inside_its_reading`]), and nothing chooses
-/// again here: a line of the pair through the apex stands as it is, since a
-/// ball that holds the edge stands no farther from the apex than the edge
-/// does. An open conic's arc over the ball is minted again on the held
-/// section between the edge's two ends
-/// ([`geom_brep::OpenConicSection::arc_beside`]). Two edges of one conic that
-/// meet at a vertex so end there, as a split's chords and the axial door's
-/// arcs do, and neither is a stretch of a longer carrier that the other's is
-/// not.
+/// holds which curve stands for the section, chosen over a ball that every
+/// edge of it is held inside ([`inside_its_reading`]), and nothing is chosen
+/// again here: the arc over the ball is minted again on the held conic,
+/// between the edge's two ends ([`geom_brep::OpenConicSection::arc_beside`]).
+/// Two edges of one conic that meet at a vertex so end there, as a split's
+/// chords and the axial door's arcs do, and neither is a stretch of a longer
+/// carrier that the other's is not.
 fn trimmed_to_its_ends<T: Decide>(
     plan: &mut EdgePlan<T>,
     band: Band,
 ) -> Result<(), ReplaceFaceError<T>> {
-    use crate::offset_derive::SectionVerdict;
-    use geom_brep::PlaneConeSection as Pk;
-    let Some(section) = plan.plane_cone.take() else {
+    let Some(section) = plan.open_conic.take() else {
         return Ok(());
     };
-    let refused = |verdict| ReplaceFaceError::EdgeSection {
-        edge: plan.edge,
-        kind: SurfaceKind::Plane,
-        other_kind: SurfaceKind::Cone,
-        verdict,
-    };
-    let arc = matches!(plan.spec.carrier.curve(), Curve3::Nurbs(_));
-    match section {
-        Pk::ApexLinePair { .. } if !arc => Ok(()),
-        Pk::OpenConic(section) if arc => {
-            let (t0, t1) = (plan.spec.param_start, plan.spec.param_end);
-            let [from, mid, to] =
-                [t0, geom::mid_param(t0, t1), t1].map(|t| plan.spec.carrier.eval(t));
-            let (own, (t0, t1)) =
-                section
-                    .arc_beside(mid, (from, to), band)
-                    .map_err(|why| match why {
-                        geom_brep::ConicArcError::Escalated(source) => {
-                            ReplaceFaceError::Escalated { source }
-                        }
-                        source => refused(SectionVerdict::Carry(geom_brep::CarryError::Refused(
-                            geom_brep::CarryRefusal::OpenArc {
-                                conic: section.conic(),
-                                source,
-                            },
-                        ))),
-                    })?;
-            crate::offset_restate::repin(&mut plan.spec.description, (&own, t0, t1));
-            plan.spec.param_start = t0;
-            plan.spec.param_end = t1;
-            plan.spec.carrier = geom_brep::StatedCurve::new(own);
-            Ok(())
-        }
-        Pk::OpenConic(section) => Err(refused(SectionVerdict::OpenConic {
-            conic: section.conic(),
-        })),
-        _ => Err(refused(SectionVerdict::Unsupported {
-            what: "the plane meets the cone in another curve than its section's components name",
-        })),
-    }
+    let (t0, t1) = (plan.spec.param_start, plan.spec.param_end);
+    let [from, mid, to] = [t0, geom::mid_param(t0, t1), t1].map(|t| plan.spec.carrier.eval(t));
+    let (own, (t0, t1)) = section
+        .arc_beside(mid, (from, to), band)
+        .map_err(|why| match why {
+            geom_brep::ConicArcError::Escalated(source) => ReplaceFaceError::Escalated { source },
+            source => ReplaceFaceError::EdgeSection {
+                edge: plan.edge,
+                kind: SurfaceKind::Plane,
+                other_kind: SurfaceKind::Cone,
+                verdict: crate::offset_derive::SectionVerdict::Carry(
+                    geom_brep::CarryError::Refused(geom_brep::CarryRefusal::OpenArc {
+                        conic: section.conic(),
+                        source,
+                    }),
+                ),
+            },
+        })?;
+    crate::offset_restate::repin(&mut plan.spec.description, (&own, t0, t1));
+    plan.spec.param_start = t0;
+    plan.spec.param_end = t1;
+    plan.spec.carrier = geom_brep::StatedCurve::new(own);
+    Ok(())
 }
 
 impl<T: Real> ReplaceFaceError<T> {
@@ -8039,7 +8015,6 @@ mod pose_reach_rows {
         super::moved_region(c, *over, walls, &span(c, *over), widths, band())
             .expect("the dihedral is decided")
             .expect("the walls cross at the edge's middle")
-            .unwrap_or_default()
     }
 
     /// The two sections end at the same two points.
@@ -8223,7 +8198,7 @@ mod pose_reach_rows {
             hold: None,
             sides,
             refused: None,
-            plane_cone: None,
+            open_conic: None,
             read_over: None,
             runs_past: true,
         }
@@ -9358,7 +9333,7 @@ mod read_ends_rows {
             hold: None,
             sides: [SurfaceKey::default(); 2],
             refused: None,
-            plane_cone: None,
+            open_conic: None,
             read_over: None,
             runs_past: false,
         }
@@ -9511,7 +9486,7 @@ mod place_on_pair_rows {
                 hold: None,
                 sides,
                 refused: None,
-                plane_cone: None,
+                open_conic: None,
                 read_over: Some(ball),
                 runs_past: false,
             };
@@ -9647,7 +9622,7 @@ mod held_to_its_reading_rows {
                 hold: None,
                 sides: [SurfaceKey::default(); 2],
                 refused: None,
-                plane_cone: Some(section.clone()),
+                open_conic: None,
                 read_over: Some(ball),
                 runs_past: false,
             };

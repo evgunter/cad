@@ -168,9 +168,7 @@ pub enum SectionVerdict {
         what: &'static str,
     },
     /// The moved pair meets in a plane×cone parabola or hyperbola, which
-    /// has no whole carrier, where the edge was read as a line: a line pair
-    /// through the apex whose own span reads the conic (`replace_face`'s
-    /// `pair_over_its_span`), or a reading of the closed forms alone
+    /// has no whole carrier, where the closed forms alone are read
     /// ([`section_closed`]).
     OpenConic {
         /// The conic.
@@ -867,6 +865,9 @@ type Marched<T> = Result<Result<geom_brep::CarriedSection<T>, SectionVerdict>, I
 /// The closed-form branches of a pair's section ([`closed_candidates`]).
 type ClosedRead<T> = Result<Result<Vec<Branch<T>>, SectionVerdict>, geom_brep::SectionError>;
 
+/// What the pose of a pair was read as ([`geom_brep::intersect::route_pose`]).
+type PoseRead = Result<geom_brep::intersect::PairRoute, geom_brep::SectionError>;
+
 /// **What a pair's section was read as over one ball**: the choice that
 /// every edge of the pair holds ([`PairSection::held`]).
 #[derive(Debug)]
@@ -874,15 +875,14 @@ pub(crate) struct HeldSection<T: Real> {
     /// The ball it was read over.
     pub(crate) ball: geom_brep::ExtentBall<T>,
     /// The section, or what the pose reading said where no arm serves it.
-    pub(crate) read:
-        Result<ServedSection<T>, Result<geom_brep::intersect::PairRoute, geom_brep::SectionError>>,
+    pub(crate) read: Result<ServedSection<T>, PoseRead>,
 }
 
 /// A section whose pose an arm serves ([`HeldSection`]).
 #[derive(Debug)]
 pub(crate) struct ServedSection<T: Real> {
-    /// A plane and a cone's section.
-    pub(crate) plane_cone: Option<geom_brep::PlaneConeSection<T>>,
+    /// A plane and a cone's open conic, which each edge trims to its ends.
+    pub(crate) open_conic: Option<geom_brep::OpenConicSection<T>>,
     closed: ClosedRead<T>,
     /// The section's components, where it is no whole closed form's.
     marched: Option<Marched<T>>,
@@ -906,10 +906,14 @@ impl<T: geom_brep::ScalarLanes> HeldSection<T> {
         let read = plane_and_cone(a, b).map(|(plane, cone)| {
             geom_brep::intersect::plane_cone_section(plane, cone, &region, band)
         });
-        let (plane_cone, closed) = match read {
+        let (open_conic, closed) = match read {
             Some(Ok(section)) => {
                 let closed = plane_cone_carriers(&section).map(whole);
-                (Some(section), Ok(closed))
+                let open = match section {
+                    geom_brep::PlaneConeSection::OpenConic(section) => Some(section),
+                    _ => None,
+                };
+                (open, Ok(closed))
             }
             Some(Err(e)) => (None, Err(e)),
             None => {
@@ -928,7 +932,7 @@ impl<T: geom_brep::ScalarLanes> HeldSection<T> {
         Self {
             ball,
             read: Ok(ServedSection {
-                plane_cone,
+                open_conic,
                 closed,
                 marched,
             }),
