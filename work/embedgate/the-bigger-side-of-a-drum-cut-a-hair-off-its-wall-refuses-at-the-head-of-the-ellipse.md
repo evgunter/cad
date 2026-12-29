@@ -50,7 +50,8 @@ length under ε/8, where the head gives up. It stood 1.7e-15 off the face.
 **The cure** (`topo::clearance::part_distance`, `about_its_middle`): a piece of a
 circle, an ellipse or a spiric is held by its middle and its rate over the range
 as well as by its form's box, where every reader takes it. The drum's ends are
-then apart from its wall at all eight poses, on both sides of the cut. Rows:
+then apart from its wall at all eight poses, on both sides of the cut, at rest
+and turned. Rows:
 `a_short_piece_of_a_long_ellipse_is_as_near_as_it_is_long`, and `sweep`'s
 `a_drums_ends_are_apart_from_its_wall_beside_a_cut_a_hair_off_it`.
 

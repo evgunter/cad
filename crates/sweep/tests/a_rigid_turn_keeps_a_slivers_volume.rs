@@ -325,17 +325,17 @@ fn a_sliver_built_at_interval_runs_its_width() {
 }
 
 /// **The drum's flat ends stand apart from its wall beside the cut**, at every
-/// pose, on both sides of it, in a hundred splits. The cut's ellipse is `1/sin ψ`
-/// long, and at `L = 0` its tip is on the lower rim: there it leaves the end by
-/// `t²/(2ψ)`, so it is followed off its vertex before it is asked its distance
-/// (`topo::clearance`'s heads). Red at `ψ` of `1e-5` and `3e-6`, `Floor` at the
+/// pose, on both sides of it, at rest and turned as the pose says, in a hundred
+/// splits. The cut's ellipse is `1/sin ψ` long, and at `L = 0` its tip is on the
+/// lower rim: there it leaves the end by `t²/(2ψ)`, so it is followed off its
+/// vertex before it is asked its distance (`topo::clearance`'s heads). Red at `ψ` of `1e-5` and `3e-6`, `Floor` at the
 /// head of the ellipse, where a piece of it is read by its form's box alone.
 #[test]
 fn a_drums_ends_are_apart_from_its_wall_beside_a_cut_a_hair_off_it() {
     let tol = Tol::witness();
     let drum = cylinder::<f64>(tol);
     let mut seen = Exposure::new("ends beside a cut");
-    for (psi, phi, l, ..) in POSES {
+    for (psi, phi, l, axis, angle) in POSES {
         let (c, s) = (phi.cos(), phi.sin());
         let normal = Vec3::new(c * psi.cos(), s * psi.cos(), psi.sin());
         let origin = Point3::new(c - s * l, s + c * l, 0.0);
@@ -356,8 +356,19 @@ fn a_drums_ends_are_apart_from_its_wall_beside_a_cut_a_hair_off_it() {
             let ends =
                 of(|s| matches!(s, geom::Surface::Plane { frame } if frame.axis().z.abs() == 1.0));
             let walls = of(|s| matches!(s, geom::Surface::Cylinder { .. }));
-            for &end in &ends {
-                for &wall in &walls {
+            let axis = Vec3::from_array(axis);
+            let about = Point3::new(0.3, -0.2, 0.5);
+            let turn = Affine3::rotation_about_axis(about, axis / axis.norm(), angle);
+            let turn = geom_core::test_support::rigid(&turn, tol);
+            let turned = topo::transform_rigid(&body, &turn).unwrap();
+            let turned = topo::finish(topo::Built::of(turned), tol).ok();
+            // The turn keeps the keys.
+            for (how, body) in [("read", Some(&body)), ("read turned", turned.as_ref())] {
+                let Some(body) = body else {
+                    seen.note("turn refused");
+                    continue;
+                };
+                for (&end, &wall) in ends.iter().flat_map(|e| walls.iter().map(move |w| (e, w))) {
                     let report = topo::clearance::embedded(
                         &body.geometric(),
                         vec![end, wall],
@@ -370,13 +381,14 @@ fn a_drums_ends_are_apart_from_its_wall_beside_a_cut_a_hair_off_it() {
                     assert!(
                         matches!(report.verdict, topo::clearance::Embedding::Embedded)
                             && report.receipt.splits < 100,
-                        "ψ {psi:e}, φ {phi}, L {l}, the {side}: {report:?}"
+                        "ψ {psi:e}, φ {phi}, L {l}, the {side}, {how}: {report:?}"
                     );
-                    seen.note("read");
+                    seen.note(how);
                 }
             }
         }
     }
     seen.report();
     seen.require("read", 1, "some pose is cut at this ε");
+    seen.require("read turned", 1, "some cut drum is turned at this ε");
 }
