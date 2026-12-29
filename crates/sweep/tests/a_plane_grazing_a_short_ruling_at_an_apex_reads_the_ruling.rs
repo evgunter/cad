@@ -16,16 +16,17 @@
 //! the face's, 100. On the pit every pose but the four in the band at
 //! that reach refuses as a knife edge.
 //!
+//! The convex cone is nowhere past any of these planes by more than `ε`, so
+//! it is whole on its one side at every pose, and no graze of it is read.
+//!
 //! The table is what the split returns for each pose at ε = 1e-9 and
-//! 1e-12, by the refusal's arm. It pins the door's outcomes, not their
-//! merit: the convex cone's refusals off `c = 0` are of bodies with an
-//! answer, and two of them are the join's invariant arm.
+//! 1e-12, by the refusal's arm.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use geom_core::{Band, Point2, Point3, Tol, Vec2, Vec3};
 use profile::{Profile, SketchPlane, test_support::bulge_loop};
-use topo::splitting::{SplitError, SplitPart, split};
+use topo::splitting::{SplitPart, split};
 
 const R2: f64 = std::f64::consts::SQRT_2;
 
@@ -108,27 +109,12 @@ fn arm(got: &Result<topo::splitting::SplitResult<f64>, topo::splitting::SplitErr
 }
 
 /// The arm the table holds for `body` in pose `how` at turn `c` under
-/// normal sign `s`, at `eps`.
-fn tabled(body: &str, how: &str, c: f64, s: f64, eps: f64) -> &'static str {
+/// normal sign `s`.
+fn tabled(body: &str, how: &str, c: f64, s: f64) -> &'static str {
     let in_band = c.abs() == 0.05;
     match (body, how) {
-        ("cone", _) if c == 0.0 => {
-            if s > 0.0 {
-                "whole below"
-            } else {
-                "whole above"
-            }
-        }
-        ("cone", _) if in_band => "Reduce(SliverSector",
-        ("cone", "along") if c > 0.0 => {
-            if eps == 1e-9 {
-                "Join(Section"
-            } else {
-                "Join(OpenConicChord"
-            }
-        }
-        ("cone", "along") => "Join(SectionInvariant",
-        ("cone", _) => "Join(UnpairedCrossings",
+        ("cone", _) if s > 0.0 => "whole below",
+        ("cone", _) => "whole above",
         ("pit", "about") if in_band => "Reduce(SliverSector",
         _ => "Reduce(KnifeEdge(KnifeEdge",
     }
@@ -166,18 +152,10 @@ fn reads_its_table(
                 let got = split(&body, &plane, tol);
                 assert_eq!(
                     arm(&got),
-                    tabled(name, how, c, s, eps),
+                    tabled(name, how, c, s),
                     "{name}, turned {c}·ε {how} the ruling, normal {s}, at ε {eps:e}: {:.300}",
                     format!("{got:?}")
                 );
-                // A hyperbola so flat that its closed form overflows.
-                if let Err(SplitError::Join(topo::JoinError::OpenConicChord { source, .. })) = &got
-                {
-                    assert!(
-                        matches!(source, geom_brep::ConicArcError::NotFinite),
-                        "{name}, turned {c}·ε {how} the ruling: {source:?}"
-                    );
-                }
                 read += 1;
             }
         }
@@ -186,7 +164,7 @@ fn reads_its_table(
 }
 
 #[test]
-fn a_plane_grazing_a_convex_cones_short_ruling_reads_the_ruling() {
+fn a_plane_grazing_a_convex_cones_short_ruling_leaves_it_whole() {
     reads_its_table(
         "cone",
         oblique_cone(),

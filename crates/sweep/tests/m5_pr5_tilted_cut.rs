@@ -842,20 +842,23 @@ fn definite_roots_mint_four_crossings() {
     }
 }
 
-/// `geom_brep::EdgeFacePose::BellyGraze` in-band, end to end: a plane 3ε shy of
-/// the rim apex is an ill-conditioned graze — CrossingEscalated, with
-/// the predicate named and the shared recourse riding the payload.
+/// `geom_brep::EdgeFacePose::BellyGraze` in-band, end to end: a rim apex 3ε
+/// past the plane is an ill-conditioned graze — CrossingEscalated, with
+/// the predicate named and the shared recourse riding the payload. An apex 3ε
+/// short of the plane is a cylinder all on one side.
 #[test]
 fn near_graze_escalates_typed() {
     let body = cylinder_body();
     let body = sweep::test_support::finished("the body", body, Tol::witness());
     let eps = Tol::witness().get().eps;
-    let plane = topo::test_support::split_plane(
-        Point3::new(0.0, 0.5 + 3.0 * eps, 0.0),
-        Vec3::unit_y(),
-        geom_core::Tol::witness(),
-    );
-    let err = split(&body, &plane, Tol::witness()).unwrap_err();
+    let at = |y: f64| {
+        let tol = Tol::witness();
+        let plane = topo::test_support::split_plane(Point3::new(0.0, y, 0.0), Vec3::unit_y(), tol);
+        split(&body, &plane, tol)
+    };
+    let short = at(0.5 + 3.0 * eps).unwrap();
+    lands_whole("3ε short", &short.above, &short.below);
+    let err = at(0.5 - 3.0 * eps).unwrap_err();
     let msg = err.render(geom_brep::recourse::Reading::Build);
     assert!(
         format!("{err:?}").contains(geom_brep::EdgeFacePose::BellyGraze.key()),

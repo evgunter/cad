@@ -959,26 +959,40 @@ fn a_concave_wall_beside_a_convex_one_refuses_its_knife_edge() {
 /// clear. Rule (b) meets the edge between them with both neighbours on
 /// the wall's material side, and the two decided readings disagree
 /// ([`topo::SectorReading::SmoothEdgeDisagrees`]), carrying both sine
-/// margins and ending in the split's lever. At every ε row.
+/// margins and ending in the split's lever. At every ε row. A foot past the
+/// long flat keeps the body on both sides of the plane; the bar with none is
+/// all on one side, and whole.
 #[test]
 fn a_plane_tangent_to_a_rounded_end_tilted_off_its_flat_refuses_its_disagreement() {
     let tol = Tol::witness();
     let (eps, k) = (tol.eps(), tol.k());
     let l = 20.0 * k;
-    let bar = extruded(vec![vec![
-        ((0.0, 0.0), 0.0),
-        ((l, 0.0), 0.0),
-        ((l, 1.0), 0.0),
-        ((0.0, 1.0), 1.0),
-    ]]);
-    let bar = sweep::test_support::finished("the bar", bar, tol);
+    let bar = |low: f64, high: f64| {
+        let corners = vec![
+            ((0.0, 0.0), 0.0),
+            ((l, 0.0), 0.0),
+            ((l, low), 0.0),
+            ((l + 1.0, low), 0.0),
+            ((l + 1.0, high), 0.0),
+            ((l, high), 0.0),
+            ((l, 1.0), 0.0),
+            ((0.0, 1.0), 1.0),
+        ];
+        sweep::test_support::finished("the bar", extruded(vec![corners]), tol)
+    };
+    let (footed, plain) = (bar(-1.0, 2.0), bar(0.25, 0.75));
     for (y, outward) in [(0.0, -1.0), (1.0, 1.0)] {
         for f in [0.1, 0.3, 0.6] {
             for s in [1.0, -1.0] {
                 let st = f * eps;
                 let label = format!("y = {y}, sin θ = {f}·ε, s = {s} at ε = {eps:e}");
                 let p = plane((0.0, y), (-s * st, s * outward * (1.0 - st * st).sqrt()));
-                match split(&bar, &p, tol) {
+                let whole = split(&plain, &p, tol).unwrap();
+                assert!(
+                    whole.above.body().is_some() != whole.below.body().is_some(),
+                    "{label}: the plain bar"
+                );
+                match split(&footed, &p, tol) {
                     Err(
                         e @ SplitError::Reduce(SplitReduceError::SliverSector {
                             reading: topo::SectorReading::SmoothEdgeDisagrees(readings),
