@@ -59,9 +59,10 @@ seed settling in the escalation band escalates
 generator's and Newton's choice, as where a step lands is the
 stepper's, so a seed in the zone refuses the op on sampling luck, not
 on the slab or the geometry. `SlabExit::after_step` and `open_end::seed`
-are this row's two places. PR 9518 fixed the third margin of this class
-in the march (`ssi_closure_return`, now read as a return in the band).
-It did not touch these two: an in-band open end chooses between ending
+are this row's two places. The third margin of this class in the march,
+the closure's return, is read off no sample any more: it is read where the
+trace crosses the plane through its seed (`meeting`).
+That says nothing of these two: an in-band open end chooses between ending
 the branch and marching on, and which reading is sound there (or
 deciding at the face crossing, as "Done when" says) is this row's.
 

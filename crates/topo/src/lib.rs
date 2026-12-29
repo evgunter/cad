@@ -721,6 +721,19 @@ pub mod test_support {
         crate::edge_wedge_reach(body, edge, band).map(|reach| reach.below())
     }
 
+    /// **What check 4 finds at the vertices of `body` alone**, whatever else
+    /// is wrong with it, with each face of `singular` given no normal at its
+    /// vertex, as it has none at an apex
+    /// (`crate::validate::turned_vertex_errors`).
+    #[must_use]
+    pub fn turned_vertices<T: crate::AtRestPolicy>(
+        body: &Body<T>,
+        singular: &[(crate::FaceKey, crate::VertexKey)],
+        band: geom_core::Band,
+    ) -> Vec<crate::ValidationError> {
+        crate::validate::turned_vertices_alone(body, singular, band)
+    }
+
     /// **Every pair of line edges of `body` on one segment by structure
     /// that no pair of `recorded` names**: two distinct line edges on
     /// the same two point keys (`census::shared_segments`), against the
@@ -2092,10 +2105,10 @@ pub use boolean::{
     RestUnread, RimChord, ScrewMeets, SectionUnbuilt, SectorRead, SectorRung, SelfCheck,
     SettleError, Settler, Settling, SharedRim, SharedStarts, ShellOpen, ShellOrientation, SideCode,
     SiteEntry, SlitFaceGap, SlitLineGap, SphereQuestion, SubstitutedFace, SweepStrategy,
-    TangentFaces, ToolFuseRefusal, TrimUnread, UncutFace, UnreadPartner, VfContact, VvContact,
-    WallRung, boolean_op_with, boolean_placed, boolean_reduce, decision_words, flush_pair_relation,
-    intersect, nary_boolean, nary_boolean_apart, nary_placed, region_meeting, subtract,
-    tangent_pair_relation, union,
+    TangentFaces, ToolFold, ToolFuseRefusal, ToolStep, TrimUnread, UncutFace, UnreadPartner,
+    VfContact, VvContact, WallRung, boolean_op_with, boolean_placed, boolean_reduce,
+    decision_words, flush_pair_relation, intersect, nary_boolean, nary_boolean_apart, nary_placed,
+    region_meeting, subtract, tangent_pair_relation, union,
 };
 pub use contain::{
     ArcEndGaps, ContainDecision, ContainError, FaceContainment, contfp, curved_face_containment,
