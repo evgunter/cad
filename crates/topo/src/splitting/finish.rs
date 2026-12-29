@@ -3314,8 +3314,8 @@ fn leaves_on<T: crate::props::AtRestPolicy>(
         let margin = geom_core::Margin::levered(sine, extent);
         crate::validate::decide_reported(SplitFinishRead::WallLeaves, margin, band).ok()
     };
-    // question-mark: not-a-search — a wall keeps one side inside, so every edge
-    // that says one says the same; one in band says none, and the next is asked.
+    // A wall keeps one side inside, so every edge that says one says the same;
+    // one in band says none, and the next is asked.
     face.boundary()
         .filter_map(|member| match member {
             BoundaryMember::Edge { he, edge, .. } => read(he, edge),

@@ -44,7 +44,7 @@ use geom_core::{
 };
 
 use crate::chart_cover::MEASURED_PARTS;
-use crate::ssi::ChartAxis;
+use crate::ssi::{ChartAxis, ChartEnd, ChartSide};
 
 geom_core::decisions! {
     /// Where an iso row stands in its chart's domain.
@@ -298,9 +298,8 @@ pub fn interior_iso_u<T: SpanLocate>(
 ///
 /// Such a row is exact in ℝ as the other is, and its weights are a rounding off
 /// the ones it stands for. So a reader that compares another curve with it in
-/// its rational space charges what their weights differ by. A row of the net
-/// that is one stored point stays that point, so the curve ends at a collapsed
-/// side's own.
+/// its rational space charges what their weights differ by. An end on a
+/// collapsed side is the side's own stored point.
 ///
 /// # Errors
 ///
@@ -329,11 +328,17 @@ pub(crate) fn interior_row_u<T: SpanLocate>(
             [x / on, y / on, z / on, on]
         },
     );
+    let ends = [(ChartEnd::Low, 0), (ChartEnd::High, nv - 1)].map(|(end, j)| {
+        let side = ChartSide {
+            fixed: ChartAxis::V,
+            end,
+        };
+        crate::chart_singularity::spline_collapsed_row(s, side).map(|_| j)
+    });
     let (control, weights) = (rows.iter().enumerate())
         .map(|(j, &[x, y, z, on])| {
-            let row: Vec<Point3<T>> = s.control().iter().skip(j).step_by(nv).copied().collect();
-            let at = if crate::chart_singularity::one_stored_row(&row) {
-                row[0]
+            let at = if ends.contains(&Some(j)) {
+                s.control()[j]
             } else {
                 Point3::new(x, y, z)
             };

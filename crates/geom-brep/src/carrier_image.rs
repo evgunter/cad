@@ -1007,7 +1007,9 @@ where
 /// Beside a pole the carrier's points have feet all along the collapsed side,
 /// so the foot path does not start there. The side's row is the carrier number
 /// for number, which says the image with no foot read.
-fn side_from_a_pole<T: Decide>(
+// bounds: edge-lane — the M7-8 / C2 precedent, retroactive Ev review: a proposal read off the
+// carrier's own numbers, at carrier_image's bound; reads the wall's domain through its middles
+fn side_from_a_pole<T: Decide + Bounds>(
     carrier: &Curve3<T>,
     wall: &NurbsSurface<T>,
 ) -> Option<NurbsCurve2<f64>> {
@@ -1016,10 +1018,9 @@ fn side_from_a_pole<T: Decide>(
         return None;
     };
     let poles = crate::chart_singularity::collapsed_sides(wall);
-    let ((u0, u1), (v0, v1)) = (
-        wall.knots_u_f64_interim().domain(),
-        wall.knots_v_f64_interim().domain(),
-    );
+    let ends = |(lo, hi): (T, T)| (mid(lo), mid(hi));
+    let (u0, u1) = ends(wall.knot_values_u().domain());
+    let (v0, v1) = ends(wall.knot_values_v().domain());
     crate::ssi::boundary::SIDES
         .into_iter()
         .filter(|side| poles.iter().any(|(pole, _)| pole.fixed != side.fixed))

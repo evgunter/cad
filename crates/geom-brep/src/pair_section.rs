@@ -5915,8 +5915,8 @@ impl<T: Decide> CarriedSection<T> {
     where
         T: geom::StoresFoot,
     {
-        // question-mark: not-a-search — which of the lines hold `p` is asked of
-        // every one, and a line that the band does not place leaves the site unread.
+        // Which of the lines hold `p` is asked of every one, and a line that
+        // the band does not place leaves the site unread.
         let mut here = Vec::new();
         for (k, c) in self.components.iter().enumerate() {
             if c.chart_line().is_some() && c.witness(p, band)?.is_some() {
@@ -5945,6 +5945,8 @@ impl<T: Decide> CarriedSection<T> {
             let tangent = c.carrier.ders1(t).1;
             let along = (tangent * into).map(Real::without_tangent);
             let cos = Margin::levered(dir.dot(along) / along.norm(), self.lever.projected());
+            // question-mark: not-a-search — every line's heading is needed: a site is on the one
+            // that leaves its way only where the others do not.
             let heads = geom_core::k_stats::decide(SectionSiteRead::NodeRaySense, cos, band)
                 .map_err(|e| SiteRefusal::undecided(e.erased()))?;
             if heads == Sign::Positive {

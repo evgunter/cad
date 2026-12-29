@@ -47,6 +47,7 @@ use geom::NurbsSurface;
 use geom_core::interval::{certified_hi, certified_lo, max_bound, min_bound};
 use geom_core::k_stats::{Magnitude, decide, decide_magnitude};
 use geom_core::lift::InclusionTarget;
+use geom_core::spline::KnotVector;
 use geom_core::spline::algebra::{RingRefinement, dehomogenize, split_points};
 use geom_core::{Band, Interval, Lever, Margin, Point3, Real, Sign, UnitVec3, Vec3};
 
@@ -61,10 +62,12 @@ use crate::ssi::{ChartAxis, ChartEnd, ChartSide};
 
 /// The pieces that a knot span is cut into, coarsest first, until every one
 /// reads. A span of half a turn reads in quarters.
+// work-bound: cap — a cell that does not read at the last refuses the section, `Unaccounted`
 const CUTS: [usize; 5] = [1, 2, 4, 8, 16];
 
 /// The points a span is asked at for the lines in it. Only which lines are
 /// tried rests on it: one that it misses leaves a cell that does not read.
+// work-bound: unspendable — every place is asked, and how near two lines may be told apart turns on the number
 const TRIED: usize = 16;
 
 /// A line of the chart that the plane may hold.
@@ -187,8 +190,8 @@ impl Wall<'_> {
             return Ok(None);
         };
         let runs: Vec<f64> = self.net.knot_values_u().breakpoints().collect();
-        // question-mark: not-a-search — the first cut that every cell reads at is the answer, and
-        // a cell off the plane by an angle in the band is so at every cut.
+        // The first cut that every cell reads at is the answer, and a cell off
+        // the plane by an angle in the band is so at every cut.
         for cuts in CUTS {
             let mut at: Vec<f64> = Vec::new();
             for run in runs.windows(2) {
@@ -277,8 +280,11 @@ impl Wall<'_> {
     /// shares a control point with another but at the cut: row by row, in
     /// certification arithmetic.
     fn refined(&self, at: &[f64]) -> Option<Refined> {
-        let knots = self.net.knots_u_f64_interim();
-        let ring = RingRefinement::new(knots, &crate::collapsed_normal::apart(knots, at)).ok()?;
+        let held = self.net.knot_values_u();
+        let runs: Vec<_> = held.runs().collect();
+        let add = crate::collapsed_normal::apart((&runs, held.degree()), at);
+        let knots = KnotVector::clamped(held.values().to_vec(), held.degree()).ok()?;
+        let ring = RingRefinement::new(&knots, &add).ok()?;
         let (nu, nv) = self.net.control_counts();
         let row = |j: usize| {
             let at = |i: usize| i * nv + j;

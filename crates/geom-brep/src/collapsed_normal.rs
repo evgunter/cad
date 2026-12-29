@@ -37,7 +37,6 @@
 use geom::{NurbsCurve3, NurbsSurface};
 use geom_core::k_stats::Magnitude;
 use geom_core::ladder::{Answering, Rung, climb};
-use geom_core::spline::KnotVector;
 use geom_core::spline::algebra::split_points;
 use geom_core::{Band, Decide, Lever, Margin, Point3, UnitVec3, Vec3, is_exact_zero};
 
@@ -47,6 +46,7 @@ use crate::ssi::{ChartAxis, ChartEnd, ChartSide};
 /// The pieces each knot span of the side is read in, coarsest first. A span
 /// of a whole turn, the widest a chart of one turn has, turns less than half
 /// a turn over a quarter of itself unless its speed is very uneven.
+// work-bound: cap — the side reads no one normal, and the corner refuses `Crease` as at an apex
 const LADDER: [usize; 4] = [1, 2, 4, 8];
 
 /// **The outward chart normal at a corner `(u, v)` that is at a collapsed side
@@ -111,14 +111,23 @@ fn of_side<T: Decide>(
     // `S_u × S_v` runs along `q × q′` beside a low `u` or a high `v`, and
     // against it beside the other two.
     let along = (side.fixed == ChartAxis::V) == (side.end == ChartEnd::High);
-    // any-climb: every rung that answers reads the one normal of the side
+    // any-climb: proof — one-normal: a rung answers only where every product
+    // points one way to the band, and then the limit does at each place of the
+    // side (module docs), so any two that answer hold the one normal.
     let read = climb(Answering::Any, LADDER, |pieces| {
-        let knots = leaving.knots_f64_interim();
-        let runs: Vec<f64> = knots.breakpoints().collect();
+        let knots = leaving.knot_values();
+        let Some(runs) = knots.breakpoint_values() else {
+            return Rung::Passes;
+        };
         let at: Vec<f64> = (runs.windows(2))
             .flat_map(|run| split_points(run[0], run[1], pieces).chain([run[1]]))
             .collect();
-        let add = apart(knots, &at[..at.len() - 1]);
+        let held: Vec<_> = runs
+            .iter()
+            .copied()
+            .zip(knots.runs().map(|(_, m)| m))
+            .collect();
+        let add = apart((&held, knots.degree()), &at[..at.len() - 1]);
         match leaving.refine_knots(&add) {
             Ok(row) => one_way(&row, pole, reach, band),
             Err(_) => Rung::Passes,
@@ -130,18 +139,15 @@ fn of_side<T: Decide>(
     }
 }
 
-/// **What to insert into `knots` to cut a net apart at each of `at`**, inside
-/// the domain and rising: each to the full multiplicity, so that the pieces
-/// between two of them share no control point but at the cut, and the control
-/// points of a piece reach no further than the piece's own blossom.
-pub(crate) fn apart(knots: &KnotVector, at: &[f64]) -> Vec<f64> {
-    let held = |x: f64| {
-        (knots.knot_runs())
-            .find(|&(k, _)| k == x)
-            .map_or(0, |(_, m)| m)
-    };
+/// **What to insert into knots of runs `held` and this degree to cut a net
+/// apart at each of `at`**, inside the domain and rising: each to the full
+/// multiplicity, so that the pieces between two of them share no control point
+/// but at the cut, and the control points of a piece reach no further than the
+/// piece's own blossom.
+pub(crate) fn apart((held, degree): (&[(f64, usize)], usize), at: &[f64]) -> Vec<f64> {
+    let there = |x: f64| held.iter().find(|&&(k, _)| k == x).map_or(0, |&(_, m)| m);
     (at.iter())
-        .flat_map(|&x| core::iter::repeat_n(x, knots.degree().saturating_sub(held(x))))
+        .flat_map(|&x| core::iter::repeat_n(x, degree.saturating_sub(there(x))))
         .collect()
 }
 
