@@ -165,6 +165,8 @@ mod a_cut_beside_a_lofts_seam_splits;
 mod a_cut_by_a_curved_seat_refuses_its_material;
 #[path = "a_cut_by_a_seated_tool_cuts_its_ball_in.rs"]
 mod a_cut_by_a_seated_tool_cuts_its_ball_in;
+#[path = "a_cut_ins_rows_name_the_inputs_edges.rs"]
+mod a_cut_ins_rows_name_the_inputs_edges;
 #[path = "a_cylinder_split_just_off_its_rim_vertex.rs"]
 mod a_cylinder_split_just_off_its_rim_vertex;
 #[path = "a_described_edge_leaves_no_stale_row.rs"]
@@ -215,6 +217,8 @@ mod a_form_names_the_zero_it_was_chosen_on;
 mod a_groove_at_a_shafts_root_continues_its_wall;
 #[path = "a_grown_bands_reach.rs"]
 mod a_grown_bands_reach;
+#[path = "a_held_locus_compares_every_number.rs"]
+mod a_held_locus_compares_every_number;
 #[path = "a_held_section_at_sym_is_the_one_derived_again.rs"]
 mod a_held_section_at_sym_is_the_one_derived_again;
 #[path = "a_join_builds_one_body_in_every_order.rs"]
@@ -605,6 +609,8 @@ mod at_rest_pcurve_faces;
 mod axial_meeting_line;
 #[path = "band_apart_partners_on_a_steep_ellipse.rs"]
 mod band_apart_partners_on_a_steep_ellipse;
+#[path = "band_bolt_holes.rs"]
+mod band_bolt_holes;
 #[path = "band_chamfer_frustum.rs"]
 mod band_chamfer_frustum;
 #[path = "band_closed_mixed_chain.rs"]

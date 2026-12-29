@@ -89,7 +89,7 @@ use geom_core::{Decide, Indeterminate, Margin, Point2, Point3, Real, Sign, Sized
 use crate::curve_pair::{GapMeter, Span, SpanEnd};
 use crate::props::{LoopEdge, PoleLeft, sphere_pole_left};
 use crate::recourse::{Classified, ReadAt, RefusedArm, RefusedSide, SizedDecision};
-use geom_core::ladder::{Answering, Climb, Refusal, Rung, climb};
+use geom_core::ladder::{Answering, Refusal, Rung, climb, climb_every};
 
 geom_core::decisions! {
     /// Where a chart's singular point lies against a face's boundary, and
@@ -119,6 +119,9 @@ geom_core::decisions! {
         Nappe,
         /// Which of a sheet's two apexes a chart end names.
         SheetApexCopy,
+        /// The point is on the face's side of every loop, asked of the loops
+        /// together.
+        InFace,
     }
 }
 
@@ -585,9 +588,9 @@ pub enum Unread<T> {
 impl<T> Unread<T> {
     /// What this reading is to a ladder ([`Refusal`]), as each variant's
     /// docs state it. Whether a reading is EXEMPT is a consumer's
-    /// question, never this one: tier 3 exempts a pole an unsettled edge
-    /// or an unread walk meets ([`Undecided::of`]), and the import pass
-    /// refuses both.
+    /// question, never this one: tier 3 exempts a point that an unsettled
+    /// edge leaves unplaced ([`Undecided::of`]), and refuses a sheet's apex
+    /// whose walk is unread; the import pass refuses both.
     #[must_use]
     pub const fn refusal(&self) -> Refusal {
         match self {
@@ -1256,7 +1259,17 @@ struct Sides<'a, T: Decide> {
     /// Each loop's chart image, its spurs taken out by the caller.
     loops: &'a [&'a [LoopEdge<T>]],
     band: Band,
-    walks: Vec<Option<Option<LoopWalk<T>>>>,
+    /// Each loop's walk, kept once it is read, for the next point. Only
+    /// [`locate`] asks two points of one of these, and its one caller is the
+    /// STEP import, at `f64`; [`holds`] makes one for each point.
+    ///
+    /// **One left unread is walked again**, a guard for a caller over a box:
+    /// what it left undecided is then on each point's question.
+    ///
+    /// **The two points of a kept walk belong on one record.** What a walk
+    /// that read left open is on the first point's alone, so the second's
+    /// answer on a record of its own may differ from a member's.
+    walks: Vec<Option<LoopWalk<T>>>,
 }
 
 impl<'a, T: Decide> Sides<'a, T> {
@@ -1298,22 +1311,25 @@ impl<'a, T: Decide> Sides<'a, T> {
             }
         }
         let (chart, points, edges, band) = (self.chart, self.points, self.loops[l], self.band);
-        let walk = (*self.walks[l].get_or_insert_with(|| walk_loop(chart, points, edges, band)))
-            .ok_or(Unread::Loop { r#loop: l })?;
+        let kept = &mut self.walks[l];
+        if kept.is_none() {
+            *kept = walk_loop(chart, points, edges, band);
+        }
+        let walk = kept.ok_or(Unread::Loop { r#loop: l })?;
         loop_holds_on_left(&walk, singularity).map_err(side)
     }
 
     /// **Whether the singular point lies on the face's side of every
     /// loop**; a loop that places it on its other side settles it
-    /// outside, whatever any other loop reads.
+    /// outside, whatever any other loop reads ([`climb_every`]). One question,
+    /// [`ChartSingularityRead::InFace`]: which loop left it outside is on no
+    /// record, and its reader goes on from yes or no.
     fn holds(
         &mut self,
         singularity: Singularity,
         x: Point3<T>,
         sense: crate::FaceSense,
     ) -> Result<bool, Unread<T>> {
-        // The ladder ([`climb`]) whose answer is a loop that leaves `x`
-        // outside: any one does, alike ([`Answering::Any`]).
         let bounding: Vec<usize> = (0..self.loops.len())
             .filter(|&l| crate::chart_image::bounds_area(self.loops[l]))
             .collect();
@@ -1322,19 +1338,13 @@ impl<'a, T: Decide> Sides<'a, T> {
         let face_is_left = crate::PolygonOrientation::of_face(sense).interior_is_left();
         // A loop whose side does not read (a side or a walk: `left_holds`
         // reads nothing else) is ranked as its reading states.
-        // any-climb: row — t4-ports-unpinned-for-a-kept-reading-ahead-of-an-answer
-        let outside = climb(Answering::Any, bounding, |l| {
-            match self.left_holds(l, singularity, x) {
-                Ok(left) if left != face_is_left => Rung::Answers(()),
-                Ok(_) => Rung::Passes,
-                Err(why) => why.rung(),
-            }
-        });
-        match outside {
-            Climb::Answered { .. } => Ok(false),
-            Climb::Undecided(why) => Err(why),
-            Climb::Passed => Ok(true),
-        }
+        // any-climb: pin — a_loop_that_leaves_a_pole_outside_answers_past_one_in_band
+        climb_every(
+            ChartSingularityRead::InFace,
+            bounding,
+            |l| Ok(self.left_holds(l, singularity, x)? == face_is_left),
+            |why: &Unread<T>| Ok(why.refusal()),
+        )
     }
 }
 
@@ -3192,3 +3202,7 @@ mod axis_rows {
         );
     }
 }
+
+#[cfg(test)]
+#[path = "pole_question_rows.rs"]
+mod pole_question_rows;
