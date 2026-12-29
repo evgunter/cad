@@ -3142,7 +3142,7 @@ pub(crate) fn plane_spline_root(
     sought: Sought<'_, f64>,
     band: Band,
 ) -> Result<Result<SplineRoot<f64>, CornerVerdict<f64>>, Indeterminate> {
-    use geom_brep::curve_face::{CrossWhy, Pose, Undecided, cross};
+    use geom_brep::curve_face::{CrossWhy, Door, MeetingKind, Pose, Undecided, cross};
     use geom_brep::curve_pair::MeetFault;
     let Surface::Plane { frame } = plane else {
         return Ok(Err(CornerVerdict::Unsupported {
@@ -3167,16 +3167,27 @@ pub(crate) fn plane_spline_root(
         },
         Err(refusal) => (refusal.found, refusal.windows, refusal.beside_ends),
     };
-    // A touch is no crossing: the moved plane grazes the edge there, and
-    // moves off it or cuts it twice with any motion.
-    if found
-        .iter()
-        .any(|m| matches!(m.kind, geom_brep::curve_face::MeetingKind::Touch { .. }))
-    {
-        return Ok(Err(CornerVerdict::Unsupported {
-            what: "the moved plane touches the edge without crossing it",
-        }));
-    }
+    // A touch is no crossing: the moved plane grazes the edge there, and moves
+    // off it or cuts it twice with any motion. It is a stretch with no root to
+    // take, and stops only a corner that it lies in the way of.
+    let mut windows = windows;
+    let mut touches = Vec::new();
+    let found: Vec<_> = (found.into_iter())
+        .filter(|m| match m.kind {
+            MeetingKind::Touch { arc } => {
+                touches.push(arc);
+                false
+            }
+            MeetingKind::Cross => true,
+        })
+        .collect();
+    windows.extend(touches.iter().map(|&window| Undecided {
+        window,
+        why: CrossWhy::Method {
+            door: Door::SplineComposite,
+            fault: MeetFault::Unsettled(geom_brep::roots::Unsettled::Tangency),
+        },
+    }));
     // A window read by what it is, where nothing reads past it.
     let by_kind = |why: CrossWhy| match (why.fault(), why.diag()) {
         (Some(what), _) => Ok(Err(CornerVerdict::Fault { what })),
@@ -3255,6 +3266,11 @@ pub(crate) fn plane_spline_root(
     };
     let windows: Vec<_> = windows.into_iter().filter(|w| !read_past(w)).collect();
     if let Some(inner) = windows.iter().find(|w| !at_start(w) && !at_end(w)) {
+        if touches.contains(&inner.window) {
+            return Ok(Err(CornerVerdict::Unsupported {
+                what: "the moved plane touches the edge without crossing it",
+            }));
+        }
         return by_kind(inner.why);
     }
     let most = geom_core::work::Allowed::fixed(RETURN_PIECES);

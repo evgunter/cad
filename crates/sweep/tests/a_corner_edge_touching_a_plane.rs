@@ -65,7 +65,7 @@ fn probe() {
     let block = |lo: [f64; 3], hi: [f64; 3]| -> AtRestBody<f64> {
         finished(
             "a brick",
-            brick((lo[0], hi[0]), (lo[1], hi[1]), (lo[2], hi[2]), tol()),
+            brick::<f64>((lo[0], hi[0]), (lo[1], hi[1]), (lo[2], hi[2]), tol()),
             tol(),
         )
     };

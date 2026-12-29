@@ -1102,7 +1102,8 @@ impl<T: Decide> Turn<T> {
         let speed = sup_speed(held).ok_or(Unsettled::Reach)?;
         let length = speed * (held.b - held.a).abs();
         let t = geom_core::mid_param(held.a, held.b);
-        let distance = off(t).1.value().abs() + length;
+        let at = off(t).1.value().abs();
+        let distance = at + length;
         Ok(
             match decide(CompositeRead::Turn, Margin::of(distance), band) {
                 Ok(Sign::Zero) => Turned::On(
@@ -1112,7 +1113,12 @@ impl<T: Decide> Turn<T> {
                         length,
                     },
                 ),
-                Ok(_) => Turned::Refused(Unsettled::Tangency.into()),
+                // Past the band by the held part's length alone: the point's own
+                // margin is the one to name, where it is in the gap.
+                Ok(_) => Turned::Refused(match decide(CompositeRead::Turn, Margin::of(at), band) {
+                    Err(diag) => CompositeRefusal::Escalated(diag.erased()),
+                    Ok(_) => Unsettled::Tangency.into(),
+                }),
                 Err(diag) => Turned::Refused(CompositeRefusal::Escalated(diag.erased())),
             },
         )
