@@ -288,7 +288,7 @@ fn gap_corners() {
             if let Some(w) = wrong(&f, c, &r, 3.0 * eps()) {
                 e.1 += 1;
                 let s = shown.entry(k.clone()).or_default(); *s += 1;
-                if *s <= 3 { println!("WRONG #{n} {k} a {:.4} {out:?} {inn:?} th {th:.6} h {:.2} eps near {ne:?} {w}", alpha.to_degrees(), h / eps()); }
+                { println!("WRONG #{n} {k} a {:.4} {out:?} {inn:?} th {th:.6} h {:.2} eps near {ne:?} {w}", alpha.to_degrees(), h / eps()); }
             }
         };
         tell("production", present_plane(&piece, &ne, &nv, band()));
@@ -306,7 +306,12 @@ fn gap_pairs() {
     let mut tally = BTreeMap::<String, u64>::new();
     let mut g = R(seed());
     let (mut cert, mut certt, mut cross, mut crosst, mut free_t, mut bad) = (0, 0, 0, 0, 0, Vec::new());
+    let started = std::time::Instant::now();
+    let limit = std::env::var("R_SECS").ok().and_then(|s| s.parse().ok()).unwrap_or(1e9);
+    let mut asked = 0;
     for n in 0..count() {
+        if started.elapsed().as_secs_f64() > limit { break; }
+        asked = n + 1;
         let scale = [1.0, 1.0, 1e-2, 1e2][g.k(4) as usize];
         let (ex, ey) = axes(&mut g);
         let o = [g.r(-scale, scale), g.r(-scale, scale), g.r(-scale, scale)];
@@ -374,9 +379,10 @@ fn gap_pairs() {
         if crosses { cross += 1; crosst += usize::from(t); } else if t { free_t += 1; }
         if matches!(got, Outcome::Certified { .. }) {
             cert += 1; certt += usize::from(t);
-            if crosses { bad.push(format!("#{n} t {t} edge {shared_edge} {} | {} depth {:.2} eps h {:.2} eps gam {gam} al {} be {} A {:?} {:?} B {:?} {:?} ta {ta} tb {tb}", kind(&pa, false), kind(&pb, true), depth / eps(), h / eps(), alpha.to_degrees(), beta.to_degrees(), fa.out, fa.inn, fb.out, fb.inn)); }
+            if crosses { println!("CERTIFIED CROSSING #{n} seed {}", std::env::var("R_SEED").unwrap_or_default()); bad.push(format!("#{n} t {t} edge {shared_edge} {} | {} depth {:.2} eps h {:.2} eps gam {gam} al {} be {} A {:?} {:?} B {:?} {:?} ta {ta} tb {tb}", kind(&pa, false), kind(&pb, true), depth / eps(), h / eps(), alpha.to_degrees(), beta.to_degrees(), fa.out, fa.inn, fb.out, fb.inn)); }
         }
     }
+    println!("draws {asked}");
     println!("cert {cert} ({certt} turned) crossing {cross} ({crosst} turned) clear&turned {free_t} bad {}", bad.len());
     for b in bad.iter().take(12) { println!("{b}"); }
     for (k, n) in &tally { if k.contains("rosses") || k.contains("CROSSES") || k.contains("turned") { println!("COUNT {k}: {n}"); } }
