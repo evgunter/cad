@@ -1147,7 +1147,12 @@ it.
   It is one error for the pair. Each face holds its own image of the
   vertex or edge, off the separator either way, and what lets the two
   overlap is how far the one's image lies past the other's, read the way
-  that is least. That spread is what is held within ε. Where the reading
+  that is least. That spread is what is held within ε. At a vertex a
+  face's image is where all of its edges end there, and not one point: two
+  edges of a face end within ε of the vertex, each at its own place, and
+  the face reaches to both. So a vertex stored off the point where the
+  edges end adds nothing, and an edge of each face ending past the
+  other's adds how far past. Where the reading
   concedes a depth at the same points, the code adds the two and holds
   the sum, which only refuses more. *Not yet*: at a vertex the pair
   shares alone the spread is read across one plane between the two

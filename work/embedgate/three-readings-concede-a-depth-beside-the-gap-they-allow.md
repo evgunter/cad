@@ -31,10 +31,30 @@ So a face's corner may stand 2 ε past the separator. The review of PR 10438 sho
 | 0.45 ε | 0.9 ε | Embedded | Embedded |
 | 0.95 ε | 1.9 ε | Embedded, the whole body | Embedded, the whole body |
 
-It is so for tips 0.3, 0.6 and 1.0 half wide where they reach the slab's side, with arcs bent either way. With the ridge's walls cylinders too, so that each corner is two arcs, main says the same and PR 12028 refuses the pair at 0.7 ε each and more. The difference is where a corner is taken to stand: a corner of two curves at the first curve's own end (`present_curves_corner`), whose value carries the slip, and a corner of a line and a curve at the line's end (`present_vertex_corner`), whose value does not. The curve's end is then asked only whether it is within ε of that point (`leaves_line`, by `on_vertex`). `one_spread` sums the two faces' images and not this gap.
+It is so for tips 0.3, 0.6 and 1.0 half wide where they reach the slab's side, with arcs bent either way. With the ridge's walls cylinders too, so that each corner is two arcs, main says the same and PR 12028 refuses the pair at 0.7 ε each and more. The difference is where a corner is taken to stand: a corner of two curves at the first curve's own end (`present_curves_corner`), whose value carries the slip, and a corner of a line and a curve at the line's end (`present_vertex_corner`), whose value does not. The curve's end is then asked only whether it is within ε of that point (`leaves_line`, by `on_vertex`). So the gap was in no sum.
 
 The second and third drop a strip of the face that is presented, where the first certifies a pair: the strip goes unread and a crossing in it is not found. Found by the review of PR 12028. **No body is known that has both at once, for those two.**
 
+**Fixed for that body** (2026-12-29): each face's image at a shared vertex is read over where all of its edges end there (`EdgeEnds` in `crates/topo/src/injective.rs`). Every slab above is refused at 0.95 ε each and embedded at 0.45, and a vertex stored 0.95 ε off the point where all the edges end is embedded (`corner_gap_rows`).
+
+**Every arm that signs a corner, and whether it asks:**
+
+| Arm | Asks where the edges end |
+|---|---|
+| Two pieces under one separator (`one_spread`) | Yes, in the pair's spread, but at a vertex decided to be farther than ε off the separator |
+| A face off its partner's own surface (`first_order`) | Yes. The reflex-corner lane's pair, 1.37 ε past each other under either plane, was certified without it (`a_face_off_its_partners_own_plane_is_held_over_where_its_edges_end`) |
+| An edge into the partner's corner (`beside_into_corner`) | Yes, with the depth |
+| The tie (`tied_parted`) | Yes, off its plane and along the parting |
+| A contact at order two (`contact_depth`, `corner_depth`) | No, and it need not: the face is tangent to the separator there, so an end ε away on the face is off the separator by ε times a sine whose depth is within ε |
+| A pair whose image has no value under the separator, as under a curved edge's graph | No (`a-shared-cells-error-with-no-value-read-is-conceded-once-for-each-face`) |
+| The quadric between two spline faces | No |
+| A node's pencil, `pencil` and `arc_pencil` | No. It holds the residual of the two surfaces to ε over the cell, and reads nothing of where the arcs end. No body was built |
+
 ## Next
 
-Hand each reading the gap it allows, and decide the sum, as `beside_contact_and` does; for the gap at a presented corner, as PR 10438 does (`edges_on_its_surface`), where the zero is read. The quadric's row then turns over: 0.95 ε of each refuses.
+- **`lens_bends`** needs the gap that `lens_leaves` allows, handed on with each end it reads, and `beside_contact_and` in place of `beside_contact`.
+- **`bends_onto_face`** has five callers, each with a gap of its own from `on_vertex`. It needs that gap as an argument, in metres, added to the depth before it is decided.
+- **The pencil**: find whether an arc's end off the node adds to its residual, and a body that has both.
+- **The quadric** needs its heights and its depths decided as one sum. Its row then turns over: 0.95 ε of each refuses.
+
+No body is known for the first two. A lens's needs edges of about 1.4e-4 m at ε 1e-9, read off the code; a corner's depth is a rounding on point data, so only a wide family could have one.

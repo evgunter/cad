@@ -268,6 +268,20 @@ impl Pair {
         self
     }
 
+    /// Each wall's ruling run on past the vertex along itself by `off` of the
+    /// band's zero, out of the side the wall stands on.
+    fn with_rulings_past(mut self, off: [f64; 2]) -> Self {
+        for (wall, off) in self.walls.iter_mut().zip(off) {
+            let line = &mut wall.edges[1];
+            let at_v = usize::from(line.ends[1] == vertex(V));
+            // The ruling leaves the vertex up from its start, or down from its end.
+            let on = if at_v == 0 { -off } else { off } * band().zero();
+            let image = line.uses[0].image.as_mut().expect("the ruling's image");
+            image[at_v] = p2((0.0, on));
+        }
+        self
+    }
+
     /// `f` of the two walls' cells reaching `s` from the vertex.
     fn cells<R>(&self, s: f64, f: impl Fn(&Piece<'_>, &Piece<'_>) -> R) -> R {
         let local = Local {
@@ -329,6 +343,31 @@ fn two_corners_of_a_rim_and_a_ruling_are_parted_at_their_rims_tie() {
         let p = pair(second, along, APART, Ruling::Onto).tied(RIMS, second.parting());
         for s in SIZES {
             assert_eq!(p.certified(s), [true; 2], "{second:?}, {along}, {s}");
+        }
+    }
+}
+
+/// **At the tie too a wall reaches to where each of its edges ends**
+/// ([`tied_parted`]): the pairs of
+/// [`two_corners_of_a_rim_and_a_ruling_are_parted_at_their_rims_tie`], each wall's
+/// ruling ending past the vertex through the rims' plane, onto the other's side.
+/// Parted at 0.45 of the zero each and at 0.9 of one alone, and not at 0.9 each.
+/// Red if the tie reads its tied sides' own places alone.
+#[test]
+fn two_rulings_that_end_past_each_other_through_the_ties_plane_are_held_to_one_eps() {
+    for (second, along) in [(OUTSIDE, 1.0), (ROUND, 1.0), (INSIDE, -1.0)] {
+        for (off, parted) in [
+            ([0.45, 0.45], true),
+            ([0.9, 0.0], true),
+            ([0.0, 0.9], true),
+            ([0.9, 0.9], false),
+        ] {
+            let p = pair(second, along, APART, Ruling::Onto)
+                .tied(RIMS, second.parting())
+                .with_rulings_past(off);
+            for s in SIZES {
+                assert_eq!(p.certified(s), [parted; 2], "{second:?}, {off:?}, {s}");
+            }
         }
     }
 }
