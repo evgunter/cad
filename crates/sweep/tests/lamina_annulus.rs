@@ -973,7 +973,7 @@ fn shell_and_offset_of_unslit_annuli_match_closed_forms() {
     // Open the washer's top annulus: a cup whose cavity is the inset
     // washer extended through the top.
     let top = plane_chart_at_y(&w, 1.0);
-    let cup = topo::shell_open(
+    let cup = crate::common::shell_flat(
         &finished("the washer", w.clone(), tol()),
         t,
         &top,
@@ -990,7 +990,7 @@ fn shell_and_offset_of_unslit_annuli_match_closed_forms() {
     let step = plane_chart_at_y(&fl, 0.5);
     // The hub's wall keeps its thickness, so the cavity goes on up into it
     // past the step, inside the hole that the hub stands in.
-    let cup = topo::shell_open(
+    let cup = crate::common::shell_flat(
         &finished("the flange", fl.clone(), tol()),
         t,
         &step,
@@ -1015,7 +1015,7 @@ fn shell_and_offset_of_unslit_annuli_match_closed_forms() {
     assert_eq!(mesh::validate::check_mesh(&mesh), Ok(()), "flange step cup");
     // Open the flange's bottom annulus.
     let bottom = plane_chart_at_y(&fl, 0.0);
-    match topo::shell_open(
+    match crate::common::shell_flat(
         &finished("the flange", fl.clone(), tol()),
         t,
         &bottom,
