@@ -588,10 +588,7 @@ fn an_edge_ending_near_a_neutral_point_stops_where_its_distance_says() {
     assert!(
         matches!(
             e,
-            topo::BooleanError::CurvedPierceEscalated {
-                decision: topo::BooleanDecision::JunctionEndOrder,
-                ..
-            }
+            topo::BooleanError::CurvedPierceEscalated { asked, .. } if matches!(asked.decision(), topo::BooleanDecision::JunctionEndOrder)
         ),
         "ε off it, the order in band: {e:?}"
     );
@@ -752,10 +749,7 @@ fn an_elbow_whose_neutral_point_sits_in_band_of_a_station_glues_a_junction() {
             assert!(
                 matches!(
                     e,
-                    topo::BooleanError::CurvedPierceEscalated {
-                        decision: topo::BooleanDecision::JunctionEndOrder,
-                        ..
-                    }
+                    topo::BooleanError::CurvedPierceEscalated { asked, .. } if matches!(asked.decision(), topo::BooleanDecision::JunctionEndOrder)
                 ),
                 "{what}: past the glue door, the end's order in band: {e:?}"
             );

@@ -57,7 +57,7 @@
 use geom::Surface;
 use geom_brep::{ChartAxis, ChartEnd, ChartSide};
 use geom_core::k_stats::{AttemptEnd, Wanting, one_sided};
-use geom_core::{Band, Decide, Indeterminate, Margin, Point3, Real, Sign, Vec3};
+use geom_core::{Band, Decide, Indeterminate, Margin, Point3, Real, Sign, SizedPass, Vec3};
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::body::Body;
@@ -264,7 +264,8 @@ pub(crate) fn touches_as_recorded<T: geom_brep::ScalarLanes>(
             let least = on.least.ok_or(Unshown::No)?;
             inside_rises(x, w, (surface, chart), (over.values(), least), band)
         }
-        Surface::Approx(_) => Err(Unshown::No),
+        // Where a spheroid crests toward a plane is not read yet.
+        Surface::Spheroid { .. } | Surface::Approx(_) => Err(Unshown::No),
     }
 }
 
@@ -474,8 +475,8 @@ fn trough_held<T: geom_brep::ScalarLanes>(
 /// property of the whole carrier, and of no face on it.
 fn low_in_one_piece<T: Decide>(surface: &Surface<T>, over: Over<T>, band: Band) -> Shown<bool> {
     Ok(match surface {
-        // A cap.
-        Surface::Sphere { .. } => true,
+        // A cap, or a sphere's under the spheroid's stretch.
+        Surface::Sphere { .. } | Surface::Spheroid { .. } => true,
         // A ring whose axis leans has one lowest point, one highest and two
         // saddles. A piece of what is below a height has a lowest point of its
         // own, so there is one piece. So has a level ring, but it is lowest
@@ -737,10 +738,10 @@ fn rises<T: Decide<Value = T>>(
 ) -> Option<T> {
     let mut visits = 0;
     let mut wanting = Wanting::default();
-    let why =
-        "a spline whose ends are not shown on the plane or above it is not shown to stand on it";
+    let why = "a proof: a spline whose ends are not shown on the plane or above it is not shown to \
+               stand on it, and rests on this; read at one number alone, it has no other member";
     let ground = one_sided(StandsOnRead::Rise, Margin::of(ends), band, why);
-    if !matches!(ground.shows(), Some(Sign::Zero | Sign::Positive)) {
+    if ground.prunes(SizedPass::NonNegative).is_none() {
         wanting.note(&ground);
         wanting.rests();
         return None;
@@ -770,8 +771,10 @@ impl<T: Decide<Value = T>> Cell<T> {
     /// Whether every control height is on the plane.
     fn is_level(&self, over: Over<T>, band: Band) -> bool {
         Heights::of(&self.patch, over).heights().iter().all(|&h| {
-            let why = "an edge on record that is not shown level is read for its rise";
-            one_sided(StandsOnRead::Rise, Margin::of(h), band, why).shows() == Some(Sign::Zero)
+            let why = "a proof: an edge on record that is not shown level is read for its rise; read \
+                       at one number alone, it has no other member";
+            let level = one_sided(StandsOnRead::Rise, Margin::of(h), band, why);
+            level.prunes(SizedPass::Zero).is_some()
         })
     }
 
@@ -783,10 +786,11 @@ impl<T: Decide<Value = T>> Cell<T> {
         let net = Heights::of(&self.patch, over);
         let [ulo, uhi, vlo, vhi] = self.sides;
         let mut sign = |x: T| {
-            let why = "a cell not shown clear by its height or its rise is halved";
+            let why = "a proof: a cell not shown clear by its height or its rise is halved; read at \
+                       one number alone, it has no other member";
             let read = one_sided(StandsOnRead::Rise, Margin::of(x), band, why);
             wanting.note(&read);
-            read.shows()
+            read.prunes(SizedPass::AnySign)
         };
         let heights = net.heights();
         let signs: Vec<_> = heights.iter().map(|&h| sign(h)).collect();

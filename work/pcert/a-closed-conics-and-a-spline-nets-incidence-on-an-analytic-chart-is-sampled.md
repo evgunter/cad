@@ -118,3 +118,16 @@ certificate, on all five charts and the spindle. It does not touch:
   a lower bound, whose images the pcurve doors bound;
 - the `OnPair` arm's lines and conics (its spline carriers are bounded
   since PR 10440).
+
+## Read 2026-12-26 (nothing run)
+
+Can the net's bounded read serve a conic or a spiric as it stands? Half of it.
+`limb2_offset_sup` (`pcurve_cache.rs`) takes every carrier kind, a closed form
+through its certified enclosing net, and `within_band::stages` already calls it
+for the edge certificate's analytic operands (`edge_nurbs.rs`). `read_net_bound`
+does not: it asserts `CurveKind::Nurbs`, and its caller
+`certify::analytic_chart_bound` answers `None` for any other class.
+`within_band::stages` also reads the cheap closed forms first
+(`closed_form_lies`: a coaxial or meridian circle on a torus, a conic on a
+quadric or a parallel plane) and takes the enclosure only past them. So the cost
+left unmeasured above falls likely on the poses outside those shapes alone.

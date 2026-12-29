@@ -24,3 +24,18 @@ Every verdict now carries its role, a choice or a check (`geom_core::k_stats::Ro
 `splitting::rules::edge_wedge` decides an in-plane edge's entry side with its own `enters_material` reading. It can read the fold instead, through `topo::edge_wedge` (roles `SIDE`) or `geom_brep::edge_wedge_over` over the star's walk, under the shared `dihedral_sign`. That reading is recorded as a choice, which the first-turn reading names when it turns. Nothing needs adding to the resolver.
 
 What the move must still answer, unchanged by this landing: the cone-apex point split (the star reads the faces out along the ray where either is a cone at its apex), and whether the station schedule the fold reads agrees with the one point `enters_material` reads at today.
+
+## Read 2026-12-26 (nothing run)
+
+Which point does the sign read at today? In `splitting::rules::edge_wedge`:
+the split's vertex where both faces are `StarFace::Tangent` there, else the
+edge's `mid_point()`; the normals come from `StarFace::normal_along`.
+Its order is smooth or not first (`spline_edge_smooth` for a spline
+sector, else `classify_dihedral`), then `enters_material_at_reach`, whose
+arm is `folded_lever_arm`, or the plain extent for a spline. So a move onto
+the fold must also carry the spline arm, which this row does not list, and
+it changes the station on every edge whose faces are both tangent-read:
+the fold reads `geom_brep::dihedral::interior_stations`, which leaves out
+both ends of the edge. The fold can also answer `WedgeVerdict::Mixed`,
+where stations disagree, which a one-point reading never does; the split
+has no arm for that today.

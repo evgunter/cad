@@ -59,7 +59,7 @@
 
 use geom_core::UnitVec3;
 use geom_core::k_stats::{self, CandidateRead, SearchSite, mark_search, read_candidate};
-use geom_core::{Band, Decide, Margin, Point3, Sign, Tol, Vec3};
+use geom_core::{Band, Decide, Margin, Point3, Sign, SizedPass, Tol, Vec3};
 use slotmap::SecondaryMap;
 
 use crate::body::Body;
@@ -710,7 +710,7 @@ fn across_edges<T: Decide>(
     // Each reading stays on the record, undecided or not: what is proposed
     // rests on it.
     let shown = |test: k_stats::OneSided| {
-        let sign = test.shows();
+        let sign = test.prunes(SizedPass::AnySign);
         let _on_record = test.rests();
         sign
     };
@@ -718,7 +718,7 @@ fn across_edges<T: Decide>(
         for &(c, reach) in &carriers {
             if let Some(sine) = line_sine(c, normal, w) {
                 let sine = Margin::levered(sine, reach);
-                let why = "a line not shown to cross the edge's proposes no point";
+                let why = "a proof: on the record either way, and a line not shown to cross proposes no point";
                 match shown(k_stats::one_sided(
                     StandsRead::AcrossParallel,
                     sine,
@@ -754,7 +754,7 @@ fn past_the_edge<T: Decide>(s: T, band: Band) -> k_stats::OneSided {
         StandsRead::AcrossMeeting,
         Margin::of(s).zero_as_read(),
         band,
-        "a line not shown to meet the edge past the band proposes no point",
+        "a proof: on the record either way, and a line not shown past the band proposes no point",
     )
 }
 

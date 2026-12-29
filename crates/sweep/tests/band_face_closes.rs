@@ -207,42 +207,58 @@ fn a_turned_triangle_and_every_edge_close_alike() {
     }
 }
 
-/// **One side alone can run out**: a triangle with a blunt corner, whose
-/// short side the two bands beside it take whole while the rest of the face
-/// is wide open. Each end takes the size times the tangent of half the turn
-/// there. Past that nothing builds; what says so may be the reach first,
-/// which refuses the two bands across the short side from two thirds of it up
-/// (`work/band/a-rim-with-a-short-side-refuses-at-a-third-of-the-size-that-fits.md`).
+/// **One side alone can run out**, a short one between two blunt corners,
+/// whose two neighbours' bands take it whole while the rest of the face is
+/// wide open: a blunt triangle, a plate with a clipped corner, and an octagon
+/// whose sides all run out at once. Each end takes the size times the tangent
+/// of half the turn there. Up to that size the two bands across the short
+/// side stay apart, and build.
 #[test]
-fn a_blunt_corners_short_side_runs_out() {
+fn a_short_side_runs_out() {
     let (a, b) = ((0.9_f64, 0.0_f64), (1.0_f64, 0.15_f64));
-    let o = vec![
-        (0.0, 0.0, 0.0),
-        (a.0, a.1, 0.0),
-        (b.0, b.1, 0.0),
-        (0.0, 1.0, 0.0),
-    ];
     let way = |p: (f64, f64), q: (f64, f64)| (q.1 - p.1).atan2(q.0 - p.0);
     let (into, along, out) = (0.0, way(a, b), way(b, (0.0, 1.0)));
     let taken = (0.5 * (along - into)).tan() + (0.5 * (out - along)).tan();
-    let limit = (b.0 - a.0).hypot(b.1 - a.1) / taken;
-    let (body, rim) = plate(&o);
-    for verb in VERBS {
-        holds("a blunt triangle", (&body, &rim), verb, 0.6 * limit, &o);
-        for share in [1.001, 1.1, 1.5, 2.0] {
-            let got = verb.apply::<f64>(&body, &rim, share * limit);
-            assert!(
-                matches!(
-                    got,
-                    Err(BlendError::UnbuiltEnd(UnbuiltEnd::FaceCloses { .. })
-                        | BlendError::FaceClearance { .. }
-                        | BlendError::FaceClearanceUncertified { .. })
-                ),
-                "{verb:?} at {share} of the limit: {:?}",
-                got.map(|_| "built")
-            );
-        }
-    }
+    let blunt = (b.0 - a.0).hypot(b.1 - a.1) / taken;
+    let eighth = core::f64::consts::FRAC_PI_4;
+    let octagon: Vec<(f64, f64)> = (0..8)
+        .map(|k| (f64::from(k) * eighth).sin_cos())
+        .map(|(y, x)| (x, y))
+        .collect();
+    let clip = 0.2_f64;
+    let clipped = clip * 2.0_f64.sqrt() / (2.0 * (0.5 * eighth).tan());
+    let arched = |bulge: f64| {
+        vec![
+            (0.0, 0.0, 0.0),
+            (2.0 - clip, 0.0, 0.0),
+            (2.0, clip, 0.0),
+            (2.0, 2.0, bulge),
+            (0.0, 2.0, 0.0),
+        ]
+    };
+    closes_at(vec![
+        (
+            "a blunt triangle",
+            straight(&[(0.0, 0.0), a, b, (0.0, 1.0)]),
+            blunt,
+        ),
+        (
+            "a clipped plate",
+            straight(&[
+                (0.0, 0.0),
+                (2.0, 0.0),
+                (2.0, 2.0 - clip),
+                (2.0 - clip, 2.0),
+                (0.0, 2.0),
+            ]),
+            clipped,
+        ),
+        ("an octagon", straight(&octagon), (0.5 * eighth).cos()),
+        // The other end of the clip's neighbour meets an arc, whose wall says
+        // nothing of how far the neighbour's band runs.
+        ("arched and clipped", arched(0.5), clipped),
+        ("bowed in and clipped", arched(-0.3), clipped),
+    ]);
 }
 
 /// **At the very size, neither verb builds**: the trims meet in one point,

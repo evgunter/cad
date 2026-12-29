@@ -65,9 +65,9 @@
 //! the map is not keyed on — and writes on each joint it makes
 //! the element it sums from the joints it bridges (a kill) or
 //! carries across a null edge's point (`mev_null`), keys-only
-//! and exact (module docs). What this bucket rests on is
+//! and exact (`crate::pcurves`). What this bucket rests on is
 //! the tier-3 pcurve pass, and only as far as that pass looks
-//! (module docs): it reports a face missing any of its rows,
+//! (`crate::pcurves`): it reports a face missing any of its rows,
 //! and a stored row that no longer certifies; it is silent about a complete
 //! face whose rows were stated in another chart and certify
 //! against this one, and about any face on a chart

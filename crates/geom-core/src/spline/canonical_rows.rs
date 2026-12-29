@@ -127,7 +127,7 @@ impl<S: Real> CanonicalSurface<S> {
     /// tighter association for certification rows, with its bit-identity
     /// rows pinned), and its squares `compose`'s symmetric pass. The two
     /// homes are by precision
-    /// (`work/nurbs/binomial-bernstein-product-and-blossom-have-two-homes-each.md`).
+    /// (`work/curve/binomial-bernstein-product-and-blossom-have-two-homes-each.md`).
     #[must_use]
     pub fn piece_rows(&self, g: [&[S]; 3], w: &[S], pose: TorusPose) -> Option<PieceRows<S>> {
         let ([x, y, z], w) = (g.map(Row::of), Over(Row::of(w)));

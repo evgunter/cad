@@ -2,7 +2,7 @@
 id: selfref
 kind: program
 title: SELFREF — a profile refers to its own earlier parts: 2-D pose variables, the prefix replay, and the reads of a drawn piece
-status: ready
+status: active
 opened: 2026-11-17
 group: kernel/sketch
 prefix: selfref/
@@ -18,8 +18,7 @@ centre was written twice. The umbrella row,
 `a-profile-cannot-refer-to-its-own-earlier-parts`, holds the ruling and
 the cut section that is every unit's spec.
 
-The chain is U1 → U3 → U4, with U2 beside U1 and blocking U3. U7 waits
-on none of them (2026-12-23; its row says why).
+The chain is U1 → U3 → U4b, with U4a beside U3. U2 and U7 have landed.
 Two consumer halves wait on U3 and U4 on other programs: U5 on pydoor,
 and U6 on vseam.
 

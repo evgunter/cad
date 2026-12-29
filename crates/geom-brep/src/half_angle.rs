@@ -1039,7 +1039,7 @@ pub fn certified_subdivision_touching<N: geom_core::decision::Names, T: Decide>(
 }
 
 /// Why a walk's own readings are off the record ([`subdivision`]).
-const ROUTE: &str = "each piece settled is settled at every member by a bound over the whole \
+const ROUTE: &str = "a proof: each piece settled is settled at every member by a bound over the whole \
                      piece, wherever the cuts fell";
 
 /// [`certified_subdivision`]'s walk, placing touches where `touch` is
@@ -1298,7 +1298,8 @@ fn walk_the_turn<N: geom_core::decision::Names, T: Decide>(
         };
         let curve = least_bend(bend, &piece);
         if !geom_core::k_stats::prove_one_sided(rows.side(), Margin::of(curve), ROUTE)
-            .shows_positive()
+            .prunes(geom_core::SizedPass::Positive)
+            .is_some()
         {
             return None;
         }

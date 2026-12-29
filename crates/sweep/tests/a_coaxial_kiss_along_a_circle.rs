@@ -414,7 +414,7 @@ fn a_bore_rim_beside_the_circle_refuses_within_the_strip() {
                         "{label}: the rim's touch refuses at the crossing layer, got {got:?}"
                     ),
                     3.0 => assert!(
-                        matches!(got, Err(topo::BooleanError::Escalated { .. })),
+                        matches!(got, Err(topo::BooleanError::Escalated(..))),
                         "{label}: escalates in the band's gap, got {got:?}"
                     ),
                     _ => answers_apart(&label, got, want),

@@ -2,10 +2,11 @@
 id: a-donut-unites-with-a-prism-in-one-operand-order-only
 kind: issue
 title: A donut united with a prism that it bulges out of builds with the prism first and refuses with the donut first
-status: open
+status: dispatched
 opened: 2026-12-25
 priority: P1
 cost: M
+branch: cpair/donut-either-order
 ---
 
 **Measured** on main `40be0580752`, `f64`, ε 1e-9. A needless refusal, and no

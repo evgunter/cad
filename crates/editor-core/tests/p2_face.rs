@@ -492,7 +492,7 @@ fn a_mate_reading_a_copy_in_a_space_of_its_own_refuses_at_split() {
 /// the base's bottom lands on the master's cap plane. A value on a
 /// target read off a member is charted on the target space's axes,
 /// whichever member it is (D′2,
-/// `work/intent/a-value-on-a-placed-copy-target-is-charted-on-the-space.md`),
+/// `work/msolve/a-value-on-a-placed-copy-target-is-charted-on-the-space.md`),
 /// so the seat's slide of 4 along x stands the base over member 2.
 ///
 /// *Breaks if* the strip reads another face, or the member's motion is

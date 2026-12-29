@@ -354,9 +354,8 @@ pub fn insert_void<T: geom_brep::ScalarLanes>(
 /// a body no public door leaves. The graft is staged, so `dst` is
 /// unwritten when it fires.
 // pcurve-posture: Transfers — the void-insertion door: reverts the cavity (`Body::revert` carries
-// every row key for key, the plane faces' rows mirrored with their frames — the module docs'
-// producer position) and grafts through `boolean::combine`, which remaps the transplanted rows onto
-// fresh keys
+// every row key for key, the plane faces' rows mirrored with their frames) and grafts through
+// `boolean::combine`, which remaps the transplanted rows onto fresh keys
 // tier1: survives — sugar over an asserting operator: refuses a hollow cavity before any mutation,
 // then calls `insert_hollow_voids` — same body, same assertion
 pub fn insert_voids<T: geom_brep::ScalarLanes>(

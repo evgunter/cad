@@ -534,7 +534,7 @@ const BAND_EDGE_RUNS: &[(f64, Pose, &[&str])] = &[
 /// decided by a line's end against a plane (`geom_brep::WithinBandRead::LineEnd`) — the section
 /// edge's end measured in the ambiguity band or straddling its edge.
 fn measured_in_band(refusal: &str) -> bool {
-    refusal.contains("Escalated { decision: EdgeOnFaces")
+    refusal.contains("Escalated(AskedReading { decision: EdgeOnFaces")
         && refusal.contains("predicate: Some(\"geom_brep::WithinBandRead::LineEnd\")")
 }
 

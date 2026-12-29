@@ -142,7 +142,7 @@ fn k_slab(x0: f64, theta: f64) -> Option<topo::AtRestBody<f64>> {
             let measured = x0 == 0.3 && theta == 0.3 && Tol::witness().eps() == 1e-6;
             assert!(
                 measured
-                    && matches!(e, topo::BooleanError::Escalated { .. })
+                    && matches!(e, topo::BooleanError::Escalated(..))
                     && read.contains("SectorSide")
                     && read.contains(topo::SectorPairRead::FaceDeparture.key()),
                 "the ball less a slab at {x0} turned {theta:e} at ε {}: pinned to refuse only at \

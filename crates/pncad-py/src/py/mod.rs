@@ -244,7 +244,7 @@ pyo3::create_exception!(
      CALL: the writers' door, which reads whether each solid's mesh \
      bounds a region (`unbalanced_edge`, `winding`, `triangle_side`, \
      `index_out_of_range`, `not_finite`); the writers' own `StlError` \
-     (`degenerate_triangle`, `too_many_triangles`, `io`); and the two \
+     (`no_triangles`, `degenerate_triangle`, `too_many_triangles`, `io`); and the two \
      validated option newtypes, which are keyword arguments here — \
      `solid_name_unrepresentable`, `binary_header_too_long`, \
      `binary_header_sniffs_ascii`. The tags share one namespace, so \

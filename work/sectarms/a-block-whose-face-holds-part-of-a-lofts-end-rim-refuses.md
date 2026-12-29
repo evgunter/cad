@@ -61,3 +61,20 @@ rim, and builds where one is a corner of it.
 
 Not run: a block with a cylinder for its side, and an end exactly at a knot of
 the wall.
+
+## Read 2026-12-26 (nothing run)
+
+Can the arm that refuses `EdgeInFace { SplineFace }` see that the edge is on a
+side of the wall? By reading, no: `conic_or_line_on`
+(`crates/topo/src/boolean/slit.rs`) is given the carrier, its span, the surface
+and the band, and no edge or record. Its caller `carrier_on_surface` has the
+body and the face.
+
+- A certified side reading exists: `pcurves::side_image_of`
+  (`crates/topo/src/pcurves/mint.rs`) proposes an image and
+  `geom_brep::certify_side_row` decides it.
+- For a line it proposes rows and columns over the chart's whole domain only,
+  so a piece of the rim gets no image. That is the gap of
+  `a-straight-edge-along-part-of-a-loft-walls-side-is-not-handed-to-the-guard`,
+  so one change there likely serves both rows; this one also needs the arm to
+  ask.

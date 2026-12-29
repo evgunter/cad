@@ -2756,11 +2756,10 @@ fn record_germ_dir<T: crate::props::AtRestPolicy>(
     // `Out`, `sectors::junction_bound_side`) name the germ's ray as any
     // crossing record's do, so it is read as one. Only a tangency's line
     // lies inside both faces, where the codes name no ray.
-    let tangent = match read {
-        DeclarationRead::Spent(GlueClass::Tangent) => true,
-        DeclarationRead::Spent(GlueClass::Junction | GlueClass::Rest | GlueClass::Continuation)
-        | DeclarationRead::Settles(_)
-        | DeclarationRead::Moot => false,
+    let class = declared.class_of(super::Operand::A, sa.face, super::Operand::B, sb.face);
+    let tangent = match class {
+        Some(GlueClass::Tangent) => true,
+        Some(GlueClass::Junction | GlueClass::Rest | GlueClass::Continuation) | None => false,
     };
     if !tangent {
         if let Some(fan) = super::fan::Fan::of(sa, sb) {
@@ -3110,9 +3109,8 @@ mod tests {
         )
         .expect_err("mid-band");
         let in_band = || {
-            Err(BooleanError::coincidence(
-                Coincide::Sectors,
-                DeclarationRead::Moot,
+            Err(BooleanError::escalated_on(
+                super::BooleanDecision::Coincidence(Coincide::Sectors, DeclarationRead::Moot),
                 diag.erased(),
             ))
         };
@@ -4249,10 +4247,7 @@ mod tests {
         assert!(
             matches!(
                 err,
-                BooleanError::Escalated {
-                    decision: BooleanDecision::SelfCheck(SelfCheck::GermLine),
-                    ..
-                }
+                BooleanError::Escalated(asked) if matches!(asked.decision(), BooleanDecision::SelfCheck(SelfCheck::GermLine))
             ),
             "{err:?}"
         );
@@ -4868,10 +4863,7 @@ mod tests {
                         tie(sign),
                         band
                     ),
-                    Err(BooleanError::Escalated {
-                        decision: super::super::BooleanDecision::Coincidence(Coincide::Sectors, _),
-                        ..
-                    })
+                    Err(BooleanError::Escalated(asked)) if matches!(asked.decision(), super::super::BooleanDecision::Coincidence(Coincide::Sectors, _))
                 ),
                 "a tie that {what} refuses"
             );

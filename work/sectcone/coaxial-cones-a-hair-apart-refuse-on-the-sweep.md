@@ -33,3 +33,13 @@ A third draw, from CI's slow set on lane `orbit-onelever`'s PR 7713
 about 600 m from the origin, its coaxial partner `α₂ ≈ 0.828` with its
 apex `6.98·10⁻¹⁰` along the axis, read `not classified: Intractable`.
 It reproduces on main `68af2aa3e` (a local replay).
+
+## A closed form now exists beside the value (2026-12-24, branch `importgate/polygon-bends`)
+
+`geom_brep::coaxial_cones_circle` builds the one parallel two coaxial cones
+cross along nearest a given point, from their meridians. STEP import reads
+it for a printed edge, because a polygonal bar's corner in a bend is that
+circle: for two cones of different apertures the value marched it to a
+spline about 1e-8 m off the circle. It gives one component and not the section, so the
+value does not call it. A value that read the coaxial pair's parallels in
+closed form would retire it.

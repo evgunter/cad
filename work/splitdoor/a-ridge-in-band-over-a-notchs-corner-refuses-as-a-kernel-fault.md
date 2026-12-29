@@ -2,9 +2,11 @@
 id: a-ridge-in-band-over-a-notchs-corner-refuses-as-a-kernel-fault
 kind: issue
 title: a bar whose ridge runs in band over a notch in a face refuses as a kernel fault (two crossing germs along one direction, or an odd number of crossing records)
-status: open
+status: dispatched
 opened: 2026-12-25
 priority: P2
+branch: splitdoor/germ-in-band
+cost: M
 ---
 
 

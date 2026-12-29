@@ -14,7 +14,7 @@
 //! The export runs at `uncertainty_m = 1e-4`: §5's sagitta
 //! certificate is second order and cannot state the kernel's own ε
 //! under its 1024-node cap
-//! (`work/curved/spiric-step-spline-bound-is-second-order.md`), which
+//! (`work/export/spiric-step-spline-bound-is-second-order.md`), which
 //! `sweep`'s `spiric_rim` row pins from the writer's side.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]

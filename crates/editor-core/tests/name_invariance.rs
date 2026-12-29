@@ -590,7 +590,7 @@ impl Found {
 // The corpus
 // ------------------------------------------------------------------ //
 
-type Members = fn(ProfileDoc) -> (ProfileDoc, Vec<RecipeNodeId>);
+pub(crate) type Members = fn(ProfileDoc) -> (ProfileDoc, Vec<RecipeNodeId>);
 
 /// [`pinch_order::tilted_holes`] over three tilted wedges.
 fn three_tilted_wedges(doc: ProfileDoc) -> (ProfileDoc, Vec<RecipeNodeId>) {
@@ -747,6 +747,16 @@ const MEMBERS: &[(&str, Members, Meets)] = &[
         Meets::Pairwise,
     ),
     ("reflex hole", pinch_order::reflex_hole, Meets::Pairwise),
+    (
+        "a split's pinch",
+        crate::a_split_that_touches_a_rim_is_named::pinched_and_clear,
+        Meets::Pairwise,
+    ),
+    (
+        "a split's pinch, held",
+        crate::a_split_that_touches_a_rim_is_named::pinched_and_held,
+        Meets::Overlaps,
+    ),
     ("two tilted wedges", two_tilted_wedges, Meets::Overlaps),
     ("three tilted wedges", three_tilted_wedges, Meets::Overlaps),
     (
@@ -815,6 +825,23 @@ fn nary(fixture: Members, op: Nary, order: &[usize], before: bool) -> Published 
     let listed: Vec<RecipeNodeId> = order.iter().map(|&i| m[i]).collect();
     let (doc, op_id) = ledger.authored(doc, "op", |d| insert(d, op.node(&listed)));
     published(&doc, op_id, 0, &ledger)
+}
+
+/// **A half that a split pinched unites with any body clear of the pinch**, and
+/// names it alike in both orders. *Breaks if* each of the pinch's two vertices
+/// is read as both, since they stand at one point.
+#[test]
+fn a_pinched_half_unites_with_a_body_clear_of_its_pinch() {
+    let mut found = Found::default();
+    for (what, fixture) in crate::a_split_that_touches_a_rim_is_named::PINCHED_AND_ONE {
+        let [one, other] = [[0, 1], [1, 0]].map(|order| nary(fixture, Nary::Union, &order, false));
+        assert!(
+            one.is_table() && other.is_table(),
+            "{what}: {one:?} {other:?}"
+        );
+        found.compare(what, "", &one, &other, Compare::Geometry);
+    }
+    found.settle(&[], &[]);
 }
 
 fn count(fixture: Members) -> usize {

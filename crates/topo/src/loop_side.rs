@@ -16,7 +16,9 @@
 //!   cross: the operation's division (a cut, a chord run) is the
 //!   premise, so every vertex that places reads the loop alike and a
 //!   touch switches no side. [`side_of_a_loop_the_division_does_not_cross`]
-//!   takes the first vertex that places.
+//!   takes the first vertex that places. A site that places its loop on
+//!   a curved face reads the premise as well as the side
+//!   ([`side_every_vertex_agrees_on`]).
 //!
 //! Ordering two loops already known nested (the inner of a concentric
 //! pair, a hole whose outline is disjoint from it by proof) is not
@@ -184,6 +186,32 @@ pub(crate) fn side_of_a_loop_the_division_does_not_cross<A, E>(
 ) -> Climb<A, E> {
     // any-climb: pin — a_planar_ring_vertex_escalating_hands_re_homing_to_the_next
     ladder::climb(Answering::Any, vertices, read)
+}
+
+/// What a climb whose answers have to agree ends as: its outcome, or two
+/// answers that differ.
+pub(crate) type Agreed<A, E> = Result<Climb<A, E>, Disagree<A>>;
+
+/// **The side every vertex of a loop that places agrees on**:
+/// [`side_of_a_loop_the_division_does_not_cross`] with its premise read.
+/// Every vertex is read, `read` giving its rung as there, and two decided
+/// sides that differ are a [`Disagree`]: a loop the division does cross,
+/// or a reading that is wrong at one of them. What stands for a boundary
+/// vertex, a kept refusal and an abort is the same.
+///
+/// # Errors
+///
+/// [`Disagree`] where two vertices place on different sides.
+pub(crate) fn side_every_vertex_agrees_on<T: geom_core::Decide, X, E>(
+    vertices: impl IntoIterator<Item = VertexKey>,
+    read: impl FnMut(VertexKey) -> Rung<Result<bool, X>, E>,
+) -> Agreed<Result<bool, X>, E> {
+    // any-climb: pin — a_ring_on_both_sides_of_the_run_is_refused_and_one_in_band_is_read_past
+    ladder::climb_agreeing::<T, _, _, _>(
+        vertices,
+        read,
+        |a, b| matches!((a, b), (Ok(a), Ok(b)) if a == b),
+    )
 }
 
 #[cfg(test)]

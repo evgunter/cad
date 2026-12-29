@@ -303,6 +303,12 @@ DocRef(content_pin(doc), doc.id)  # ty: error
 # The store resolves a reference, never a bare identity.
 Workspace("parts").resolve(doc.id)  # ty: error
 
+# A write door has no default for a pinned version that nothing holds.
+Workspace("parts").create(doc)  # ty: error
+Workspace("parts").resave(doc, replaces="overwrite")  # ty: error
+Workspace("parts").save_at(doc, "part.pncad", replaces="overwrite")  # ty: error
+Workspace("parts").save_as_new_document(doc, "fork.pncad")  # ty: error
+
 # The seam and the memo are KEYWORD-only: `evaluate` takes exactly one
 # positional argument, the document, and the two doors are named.
 evaluate(doc, Workspace("parts"))  # ty: error

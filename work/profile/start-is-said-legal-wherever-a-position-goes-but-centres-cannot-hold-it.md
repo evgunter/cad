@@ -2,10 +2,11 @@
 id: start-is-said-legal-wherever-a-position-goes-but-centres-cannot-hold-it
 kind: issue
 title: PATHS-DESIGN §2 says Start is legal wherever a position argument goes, but Center.c, Via.q and Circle.centre are [S; 2] and cannot hold it
-status: open
+status: dispatched
 opened: 2026-11-02
 priority: P4
 cost: C
+branch: embedsmooth/quick-smallrefusals
 ---
 
 Found by a designer weighing `work/selfref/a-profile-cannot-refer-to-its-own-earlier-parts`

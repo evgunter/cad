@@ -31,3 +31,16 @@ meeting is asked first: whether that rests on nothing was not looked at.
 
 **Closes when** a pair with two meetings of one stretch, over a box that leaves them in no
 order, answers with nothing open, and records as its members do.
+
+## Read 2026-12-26 (nothing run)
+
+Does the order that `before` reads in `run_from` rest on nothing? By reading, no.
+`run_from` (`crates/geom-brep/src/curve_pair.rs`) sorts the meetings by distance from the
+end, then asks `run_joins` of each in turn and stops at the first that does not join.
+An undecided `before` reads as false, so the later of the two in `hits` is put behind.
+If that leaves the farther one first and its run does not join, the loop breaks and the
+nearer one is never asked, though it might join. So this order can change which meetings
+are joined, unlike the order inside one stretch in `stretches`.
+Next step: taking `MeetRead::Order` off the record at `run_from` needs its own argument,
+or a loop that does not stop between two meetings in no order. The cure for `stretches`
+does not cover it by itself.

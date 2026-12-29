@@ -43,8 +43,8 @@ vocabulary! {
     /// The pattern form's rule choice — the two PARAMETRIC rules. An
     /// enum rather than an index into a label list, because a consumer
     /// can match an enum and name every rule, and cannot do that with an
-    /// index. `Explicit` is absent by the plan's ruling: a list of
-    /// absolute frames is not a form's job.
+    /// index. `Explicit` is absent because a list of absolute frames is
+    /// not a form's job.
     #[derive(Debug, Clone, Copy, PartialEq, Eq)]
     pub(crate) enum PatternLayoutChoice {
         /// Stepped along a direction.

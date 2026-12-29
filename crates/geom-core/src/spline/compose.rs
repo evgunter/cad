@@ -509,7 +509,7 @@ fn binom_row(n: usize) -> Vec<Interval> {
 /// product (`derivative`'s
 /// `both_bernstein_products_enclose_the_exact_rational_product`); the
 /// measurement is in
-/// `work/nurbs/binomial-bernstein-product-and-blossom-have-two-homes-each.md`.
+/// `work/curve/binomial-bernstein-product-and-blossom-have-two-homes-each.md`.
 pub(super) fn bern_mul_row(a: &[Interval], b: &[Interval]) -> Vec<Interval> {
     let w = bern_weights(a.len() - 1, b.len() - 1);
     bern_mul_row_with(a, b, &w)

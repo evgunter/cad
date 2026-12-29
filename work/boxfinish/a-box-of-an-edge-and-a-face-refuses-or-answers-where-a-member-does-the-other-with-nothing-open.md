@@ -28,8 +28,10 @@ red at `CAD_FUZZ_SEED=0x53a620d8c0f34841`, eps 1e-9 (kind 1, draw
 `0xcf904ae33107c9d1`), and green there at 1e-6. The box answers `Above`. A member
 refuses by its own walk and leaves `ConicQuadricRead::SubClear` open. The row's
 sibling for a crossing allows for such a member (`refused_by_its_own_walk`), and
-this one does not. **Not decided:** whether the row should allow for it too, or
+this one does not. It is red at `CAD_FUZZ_SEED=0xf080b7692d96821a` too (kind 1, draw
+`0xd9af92379e9d1e12`, main at `37e8b465ce3`), where the member leaves
+`WallRead::WindowAtEnd` where the box reads `EndRunRead::At`. **Not decided:** whether the row should allow for it too, or
 the departure should read past that window.
 
 **Done** when a line's box that refuses at `Kappa` leaves its question open, and
-the seed above is green.
+the seeds above are green.

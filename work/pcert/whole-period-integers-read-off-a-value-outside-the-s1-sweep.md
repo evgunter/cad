@@ -134,7 +134,7 @@ reduced by hand. A second set it matched and did not classify, all
 `ellipse_torus`, `section_cert_rows`, `curve_pair::meet_oracle`, and
 `step-import`'s `entities.rs:2070` and `normalize.rs:688`.
 
-- 2026-11-21 (TESSLIE) — the chart-coherence examination is retired: `work/tesslie/chart-coherence-ships-off-and-nothing-schedules-turning-it-on.md`. `topo::coherence::wrapped` is gone; `mesh::walk` remains.
+- 2026-11-21 (TESSLIE) — the chart-coherence examination is retired: `work/tesslane/chart-coherence-ships-off-and-nothing-schedules-turning-it-on.md`. `topo::coherence::wrapped` is gone; `mesh::walk` remains.
 
 ## Closed (2026-12-24, tracker clean-up): merged into `topo-reads-angles-off-the-geometry-without-a-stated-reference`
 
