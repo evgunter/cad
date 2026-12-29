@@ -96,3 +96,9 @@ fn a_face_that_holds_both_sheets_crosses_itself() {
         "{at:?}"
     );
 }
+
+/// Scratch: outside the slow set's list.
+#[test]
+fn zz_a_solid_on_a_wall_that_meets_i() {
+    a_solid_on_a_wall_that_meets_itself_off_the_face_is_embedded();
+}

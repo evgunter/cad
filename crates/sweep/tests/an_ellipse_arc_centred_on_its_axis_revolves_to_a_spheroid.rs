@@ -561,3 +561,9 @@ fn a_point_off_a_spheroid_is_not_on_its_face() {
         }
     }
 }
+
+/// Scratch: outside the slow set's list.
+#[test]
+fn zz_a_wedge_with_a_thin_rim_is_rea() {
+    a_wedge_with_a_thin_rim_is_read_as_its_spheres();
+}

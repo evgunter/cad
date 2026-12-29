@@ -212,3 +212,15 @@ fn a_frustum_combines_with_a_leaned_post() {
 fn a_frustum_combines_with_a_leaned_bore() {
     frustum(true);
 }
+
+/// Scratch: outside the slow set's list.
+#[test]
+fn zz_a_ring_combines_with_a_leaned_() {
+    a_ring_combines_with_a_leaned_post();
+}
+
+/// Scratch: outside the slow set's list.
+#[test]
+fn zz_a_ring_combines_with_a_leaned_() {
+    a_ring_combines_with_a_leaned_bore();
+}

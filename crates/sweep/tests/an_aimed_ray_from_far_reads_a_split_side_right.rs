@@ -510,3 +510,9 @@ fn a_shallow_rays_plane_crossing_is_read_off_the_planes_offset() {
         "the top plane's crossing {near} against the exact {truth}: {crossings:?}"
     );
 }
+
+/// Scratch: outside the slow set's list.
+#[test]
+fn zz_a_seam_split_a_hair_off_tangen() {
+    a_seam_split_a_hair_off_tangency_reads_no_side_inside_out();
+}
