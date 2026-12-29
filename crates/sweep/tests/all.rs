@@ -415,6 +415,8 @@ mod a_shallow_dome_holds_at_its_circle;
 mod a_sheath_grafted_on_its_blade;
 #[path = "a_sheet_face_reads_its_apex_copy_off_its_stored_lift.rs"]
 mod a_sheet_face_reads_its_apex_copy_off_its_stored_lift;
+#[path = "a_short_rod_touching_another_along_a_ruling.rs"]
+mod a_short_rod_touching_another_along_a_ruling;
 #[path = "a_short_shallow_strut_between_wide_walls_is_a_corner.rs"]
 mod a_short_shallow_strut_between_wide_walls_is_a_corner;
 #[path = "a_slender_cone_halved_through_its_axis.rs"]
