@@ -4868,23 +4868,12 @@ impl<T: Real> EdgeCurve<T> {
     /// a reader of the edge reads it**: the stored carrier, and on a
     /// periodic spline its clamped view over the edge's interval, a
     /// clamped spline whose interior knots are simple. What the edge
-    /// stores is [`Self::stored_carrier`]. A door that makes an edge on
-    /// this one's curve takes [`Self::carrier_as_read`] or the stored one:
-    /// a copy of the curve alone is another statement of it, and the two
-    /// edges are no longer known for pieces of one.
+    /// stores is [`Self::stored_carrier`], the one that a door which makes
+    /// an edge on this one's curve takes: a copy of what is read here is
+    /// another statement of the curve, and on a loop only a stretch of it,
+    /// which has no curve past this edge's ends.
     pub fn carrier(&self) -> &Curve3<T> {
         self.reading.as_ref().unwrap_or(&self.stored)
-    }
-
-    /// [`Self::carrier`] as a carrier another edge can be a piece of: the
-    /// stored one, sharing its statement, where that is what a reader
-    /// reads, and otherwise the view, stated by itself.
-    #[must_use]
-    pub fn carrier_as_read(&self) -> StatedCurve<T> {
-        match &self.reading {
-            None => self.stored.clone(),
-            Some(view) => StatedCurve::new(view.clone()),
-        }
     }
 
     /// **The carrier the edge stores**: the one a restatement, a split
@@ -5330,6 +5319,7 @@ impl<T: Decide> EdgeCurveSpec<T> {
                         }
                         _ => Ok(image.clone()),
                     },
+                    |row| row,
                     || refused(pair.keys()[0]),
                 )?;
             }
@@ -7271,14 +7261,16 @@ fn mint_refusal<T: Real>(
 
 /// **A periodic carrier's clamped view over `span`**, as the carrier a
 /// reader reads ([`geom::PeriodicNurbs3::clamped_view`]); `None` for
-/// every other kind, which is read as it is stored. The one cutter: an
-/// edge's checks, a search's limbs and a certificate proved again read a
-/// carrier over a span through it, so they read one net.
+/// every other kind, which is read as it is stored. The one cutter of a
+/// carrier: an edge's checks, a search's limbs, a certificate proved again
+/// and an edge that a door is about to state are read over a span through
+/// it, so they read one net. A reader of the net alone asks
+/// [`Curve3::clamped_net`], which this wraps.
 ///
 /// # Errors
 ///
 /// [`CertifyError::PeriodicView`] where the span has no view.
-pub(crate) fn reading_of<T: SpanLocate>(
+pub fn reading_of<T: SpanLocate>(
     carrier: &Curve3<T>,
     span: (T, T),
 ) -> Result<Option<Curve3<T>>, CertifyError> {
@@ -8086,7 +8078,7 @@ fn run_checks<T: geom_core::Certifies + geom_core::CertifiedBounds>(
         across,
     } = &resolved
     {
-        let image = row.foot().image::<T>();
+        let image = row.image::<T>();
         let cache =
             crate::pcurve_cache::PcurveCache::certify(image, t0, t1, &spec.carrier, fitted, band)
                 .map_err(|e| Judged::of_image(row.band(), e).refused)?;
