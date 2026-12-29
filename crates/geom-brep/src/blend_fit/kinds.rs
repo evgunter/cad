@@ -120,7 +120,7 @@ impl Body {
         }
     }
 
-    fn distance(self, x: Point3<f64>) -> f64 {
+    pub(crate) fn distance(self, x: Point3<f64>) -> f64 {
         let (p, n) = self.foot(x);
         (x - p).dot(n)
     }
@@ -147,7 +147,7 @@ pub(crate) struct Case {
     pub(crate) bodies: [Body; 2],
     pub(crate) sides: [NormalSide; 2],
     pub(crate) length: f64,
-    near: Point3<f64>,
+    pub(crate) near: Point3<f64>,
 }
 
 /// The band of a [`Case`] by the definition: the spine as a chain of
@@ -324,7 +324,7 @@ impl Oracle {
 
 /// Where in `[0, 1]` `f` is least: over a grid, then by ever smaller steps
 /// about the best.
-fn least(f: impl Fn(f64) -> f64) -> f64 {
+pub(crate) fn least(f: impl Fn(f64) -> f64) -> f64 {
     let grid = (0..=512).map(|k| f64::from(k) / 512.0);
     let (mut best, mut at) = grid
         .map(|x| (f(x), x))

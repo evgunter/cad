@@ -575,7 +575,15 @@ fn a_support_no_band_is_certified_against_is_refused_by_name() {
         ),
         radii: geom::SpheroidRadii::fixture(2.0, 1.0, geom_core::Tol::witness()),
     };
-    for support in [spline(0.0), egg] {
+    let lemon = Surface::Spindle {
+        frame: geom::Frame::new(
+            Point3::new(1.0, 0.0, -1.0),
+            Vec3::new(0.0, 0.0, 1.0),
+            Vec3::new(1.0, 0.0, 0.0),
+        ),
+        sheet: geom::SpindleSheet::fixture(-0.5, 1.5, geom_core::Tol::witness()),
+    };
+    for support in [spline(0.0), egg, lemon] {
         let edge = Beside::of(band(support.clone()), BlendFoot::First, support.clone());
         assert!(edge.described().is_some());
         let refused = edge.certify(0.0, (0.0, RUN));

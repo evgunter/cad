@@ -975,8 +975,12 @@ is within ε of the surface that it stands for, and says nothing exact of
 that surface's normal. So a tangency that the described surface has by
 construction can never be proved from the fit, and stations on the fit
 would answer with its error. Where a fitted face's description makes one
-of its edges the contact with a named surface, the class is read there: a
-rolling ball's band touches its supports, and a chamfer's crosses them.
+of its edges the contact with a named surface, what that says of the
+class is read there: a rolling ball's band touches its supports. A
+chamfer's is never read as a touch. That it crosses, and which way it
+turns, is proved over the whole edge as for any crease, since a chamfer's
+chord can go through its support's tangent plane on the way along, and the
+edge there turns from a ridge to a valley.
 
 - It holds while the face across the edge lies on the surface that the
   description names. Everywhere else the edge is read as any other.
@@ -994,15 +998,15 @@ rolling ball's band touches its supports, and a chamfer's crosses them.
 The edge says only which support of which band it runs along
 (`BandRow`), and `DescribedContact` is the one test of whether the face
 across still lies there: the same stored numbers, whatever holds them
-(`geom::Surface::same_values`). So the same plane in another frame, or with
-`−0.0` for `0.0`, is another surface to it, and the edge is measured. The
-stations still read which way the two materials lie, and can refute a
-chamfer's crossing. Every door that changes a face's surface asks which
-bands beside the face name the old one (`Body::bands_on`), whatever the
-edge between is stored as. A glue restates those bands on the kept record
-and refuses where one does not certify there. The other doors restate
-none and refuse, naming the blend (`BandUnrestated`; `BlendSupport` at the
-offsets and the draft).
+(`geom::Surface::same_values`). So the same plane in another frame, or
+with `−0.0` for `0.0`, is another surface to it, and the edge is
+measured. The stations still read which way the two materials lie. Every
+door that changes a face's surface asks which bands beside the face name
+the old one (`Body::bands_on`), whatever the edge between is stored as.
+A glue restates those bands on the kept record and refuses where one
+does not certify there. The other doors restate none and refuse, naming
+the blend (`BandUnrestated`; `BlendSupport` at the offsets and the
+draft).
 *Not yet*:
 
 - a support that is a spline, a spindle or a stretched quadric refuses at
