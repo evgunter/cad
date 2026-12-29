@@ -301,3 +301,23 @@
   `a-draft-in-a-cavity-that-follows-its-walls-costs-their-square` (P3).
 - **PR 12153 merged**: the two band rows at ε 1e-6 were the rows' own faults,
   and no overlap went unsaid.
+
+## 2026-12-29, 10:20Z: both PRs in review go back to their lanes
+
+- **PR 11130, NOT-MERGEABLE-AS-IS from both reviewers, one MAJOR, the same.**
+  A touch between a solid of A and a solid of B is lost in silence where both
+  cells were kept whole. `MadeCells` takes what two carried cells do to each
+  other as the operand's own, which is true within one operand alone. The class:
+  a premise about one source, used for two. The fix is at that cause. Fix list on
+  `bypiece/fixes-11130`; a confirming read follows.
+- **PR 11327, NOT-MERGEABLE-AS-IS from its confirming reader.** The first
+  round's fix made two regressions, on scenes that main builds: a piece clear of
+  a blended round rim, and two pieces that share an edge alone. One list,
+  `minted`, answered two questions (is the cell new; may the carried touch have
+  landed on it), so a row added for one changed the other. No row held a plain
+  case per band shape; the fix list (`bypiece/fixes-11327-2`) asks for them.
+- **How the topo README's rule on a kept piece that does not read is taken:** it
+  follows from `[topology.records]` ("written by the op that changes their
+  cells") for a cell that the op cut, and for no other. The reader took it for a
+  new decision. If the code needs more, it goes to Ev.
+- PR 11330 merged at 09:24Z.
