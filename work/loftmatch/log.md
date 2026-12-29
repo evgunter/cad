@@ -189,3 +189,4 @@ note is `docs/doc-ledger/carverest-merges-into-loftmatch.md`). The slate is
 - 2026-12-29 — **The tour's spring cell is built** (`springs`): the spring the
   path sweep makes beside the one a screw makes, out of the project box. Its
   row closes, and with it what this program had of the square-wire spring.
+- 2026-12-29 — **From EMBEDGATE, at Ev's word in chat:** `a-loft-cannot-end-at-a-point` is filed, P1: Ev asked whether a loft can go to a single point, and it cannot. It has a design question first: how the point is written.
