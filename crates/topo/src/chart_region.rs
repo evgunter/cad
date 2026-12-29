@@ -3856,6 +3856,7 @@ fn loop_uv_polygon<T: Decide + Bounds>(
                     }
                 })?;
             let span = geom_brep::curve_pair::Span::new(curve.carrier(), (t0, t1));
+            if curve.carrier().conic().is_some() && geom_brep::r1_fault(35) { return Err(refuse("planted")); }
             if curve.carrier().conic().is_some() {
                 let Ok(Some(arc)) = OutlineArc::charted(*frame, &span, forward) else {
                     unreachable!("a conic charts on a plane as a conic")
@@ -5557,6 +5558,7 @@ fn outlines_area<T: geom_brep::ScalarLanes>(
         .and_then(|_| outline_apart::interiors((a, b), middle, unplaced, band));
     Err(match read {
         Ok(Interiors::Disjoint { touching: false }) => return Ok(Sign::Zero),
+        Ok(Interiors::Disjoint { touching: true }) if geom_brep::r1_fault(17) => return Ok(Sign::Zero),
         Ok(Interiors::Disjoint { touching: true }) => AreaReport::Touching.unread(),
         Ok(Interiors::Alike) => AreaReport::Alike.unread(),
         // How much they share, if anything, is for the readings after to

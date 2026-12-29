@@ -150,6 +150,13 @@ pub mod offset_meters;
 pub mod one_net;
 pub mod order;
 pub mod outline;
+#[doc(hidden)]
+#[must_use]
+#[allow(clippy::all, clippy::disallowed_methods, missing_docs)]
+pub fn r1_fault(n: u32) -> bool {
+    static F: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
+    *F.get_or_init(|| std::env::var("R1_FAULT").ok().and_then(|v| v.parse().ok()).unwrap_or(0)) == n
+}
 pub mod outline_apart;
 pub mod pair_section;
 pub mod patch_bound;

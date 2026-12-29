@@ -126,6 +126,7 @@ fn outside<T: geom_brep::ScalarLanes>(
     p: Point3<T>,
     band: Band,
 ) -> Option<bool> {
+    if (geom_brep::r1_fault(31) || geom_brep::r1_fault(44)) { return Some(true); }
     match face_placement(body, face, p, band, InPlaneRead::OnPlane) {
         Ok(CurvedPlacement::Trim(at)) => at.map(|at| at == FaceContainment::Out),
         Ok(CurvedPlacement::OffCarrier) => Some(false),
@@ -146,6 +147,7 @@ pub(super) fn apart_in_plane<T: geom_brep::ScalarLanes>(
     let mut axes = world_axes().to_vec();
     axes.extend_from_slice(proposed);
     let edges_apart = |(p, e): Edge<'_, T>, (q, f): Edge<'_, T>| {
+        if (geom_brep::r1_fault(30) || geom_brep::r1_fault(44)) { return Some(true); }
         parted(
             (p, Item::Edge(e)),
             (q, Item::Edge(f)),
@@ -163,6 +165,7 @@ pub(super) fn apart_in_plane<T: geom_brep::ScalarLanes>(
     let why =
         "whether the two faces are on one plane picks the argument, and each decides for itself";
     let (one_plane, left) = step(why, || undecided_in(on_one), |_| true);
+    let one_plane = one_plane || geom_brep::r1_fault(43);
     let parts = if one_plane {
         let points = (la.iter().map(|l| outside(y, b, l.point, band)))
             .chain(lb.iter().map(|l| outside(x, a, l.point, band)));
@@ -257,6 +260,7 @@ pub(super) fn arcs_in_sight<T: geom_brep::ScalarLanes>(
         SightProof::Stands { swapped: false },
         SightProof::Stands { swapped: true },
     ];
+    if geom_brep::r1_fault(39) { return Some(true); }
     any_shows(InPlaneRead::InSight, poses, |pose| match pose {
         SightProof::ArcsClear => {
             let mut axes = world_axes().to_vec();
@@ -267,7 +271,7 @@ pub(super) fn arcs_in_sight<T: geom_brep::ScalarLanes>(
             );
             every([
                 clear((x, &la), (y, b), &axes),
-                clear((y, &lb), (x, a), &axes),
+                if geom_brep::r1_fault(1) { Some(true) } else { clear((y, &lb), (x, a), &axes) },
             ])
         }
         SightProof::Stands { swapped } => {
@@ -358,7 +362,7 @@ fn feet_on<T: geom_brep::ScalarLanes>(
         let straight = super::edge_line(body, e).is_some();
         if !straight {
             arcs.push(e);
-        } else if s0 == Sign::Zero || s1 == Sign::Zero {
+        } else if if geom_brep::r1_fault(32) { s0 == Sign::Zero && s1 == Sign::Zero } else { s0 == Sign::Zero || s1 == Sign::Zero } {
             let on = |i: usize| ([s0, s1][i] == Sign::Zero).then_some(ends[i]);
             touching.push((e, [on(0), on(1)]));
         }
@@ -379,6 +383,7 @@ fn feet_on<T: geom_brep::ScalarLanes>(
             Ok(Sign::Positive)
         ))
     };
+    if geom_brep::r1_fault(2) { return Stance::Stands(touching); }
     match every(arcs.into_iter().map(off)) {
         Some(true) => Stance::Stands(touching),
         Some(false) => Stance::Not,

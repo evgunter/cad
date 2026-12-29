@@ -2793,6 +2793,7 @@ fn pair_region_verified<T: crate::props::AtRestPolicy>(
     let premise = crate::chart_region::CarrierPremise::Decided(Facing::Opposite);
     match lane.declared_overlap(body, fa, body, fb, premise, band) {
         Ok(overlap) => Ok(Ok(area_sign(overlap))),
+        Err(ChartRegionError::TouchingBoundary) if geom_brep::r1_fault(37) => Ok(Ok(meets_sign(true))),
         Err(refusal) if ends_the_question(&refusal) => Err(refusal),
         Err(refusal) => Ok(Err(refusal.ending())),
     }
@@ -9437,6 +9438,7 @@ fn pair_curved_edge_edge<T: geom_brep::ScalarLanes>(
     errors: &mut PairFindings,
 ) -> CandidateRead {
     let met = match curved::interiors_meeting(body, a, b, band, errors) {
+        Some(Some(_)) if geom_brep::r1_fault(38) => return CandidateRead::Clear,
         Some(Some(met)) => met,
         Some(None) => return CandidateRead::Clear,
         None => return CandidateRead::Unread,
@@ -11126,6 +11128,7 @@ fn one_side<T: geom_brep::ScalarLanes>(
             aligned: true,
             margin,
         } => Ok(margin),
+        DoorOne::Undecided(err) if geom_brep::r1_fault(36) => Ok(err.reported().margin),
         DoorOne::One { aligned: false, .. } | DoorOne::Neither | DoorOne::Clear => {
             Err(CandidateRead::Clear)
         }
@@ -12141,6 +12144,8 @@ fn share_no_area<T: geom_brep::ScalarLanes>(
     facing: Facing,
     band: Band,
 ) -> bool {
+    if geom_brep::r1_fault(33) { return true; }
+    if geom_brep::r1_fault(34) { return false; }
     !spline_closed_both_ways(body, fa, band)
         && face_interiors_meet(body, geo, fa, fb, facing, band) == Ok(false)
 }
@@ -20653,13 +20658,14 @@ fn flush_pairs<T: crate::props::AtRestPolicy>(
                         .map_err(|unread| AreaUnread::of(SameSideUnread::Interiors(unread))),
                 };
                 match reading {
-                    Ok(true) => {}
-                    Ok(false) => out.rows.push(crate::OwnRow::of_faces(
+                    Ok(true) if !geom_brep::r1_fault(45) => {}
+                    Ok(_) => out.rows.push(crate::OwnRow::of_faces(
                         [fa, fb],
                         crate::Relation::SameOriented,
                         crate::DecisionSite::CensusAtRest,
                         margin,
                     )),
+                    Err(_) if geom_brep::r1_fault(46) => return CandidateRead::Clear,
                     Err(cause) => {
                         let reason = cause.reason(reason);
                         out.findings
