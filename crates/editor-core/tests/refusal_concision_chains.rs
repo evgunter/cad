@@ -8315,6 +8315,17 @@ fn replace_face() -> Vec<(String, topo::ReplaceFaceError<f64>)> {
                 },
             ),
             (
+                "EdgeSection(apex)",
+                R::EdgeSection {
+                    edge,
+                    kind: geom::SurfaceKind::Plane,
+                    other_kind: geom::SurfaceKind::Cone,
+                    verdict: topo::SectionVerdict::Closed(geom_brep::SectionError::ApexStandOff(
+                        diag(),
+                    )),
+                },
+            ),
+            (
                 "CornerSection",
                 R::CornerSection {
                     vertex,
