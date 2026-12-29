@@ -32,14 +32,19 @@ fn square(radii: [f64; 3]) -> AtRestBody<f64> {
 fn say(r: Result<BooleanResult<f64>, BooleanError>) -> String {
     match r {
         Ok(BooleanResult::Body(b)) => {
-            let m = topo::mass_properties(&b.body, tol(), topo::test_support::pinned_resolution(tol()));
+            let m =
+                topo::mass_properties(&b.body, tol(), topo::test_support::pinned_resolution(tol()));
             let v = m.map(|m| m.enclosure.volume);
             let census = b.body.validate_pseudomanifold(b.contacts(), tol());
             format!(
                 "{:?} solids {} rows {:?} vol {v:?} census {census:?}",
                 b.kind,
                 b.body.solids().count(),
-                b.contacts().rows().iter().map(|c| c.record.cells()).collect::<Vec<_>>()
+                b.contacts()
+                    .rows()
+                    .iter()
+                    .map(|c| c.record.cells())
+                    .collect::<Vec<_>>()
             )
         }
         Ok(_) => "empty".into(),
@@ -71,5 +76,9 @@ fn probe() {
         other => panic!("no host {:?}", other.map(|_| ())),
     };
     all("reflex", &host, &block([1.4, -0.5, 0.5], [2.4, 0.5, 1.5]));
-    all("waist", &square([1.4, 1.0, 1.4]), &block([1.0, -1.0, 0.5], [2.4, 1.0, 1.5]));
+    all(
+        "waist",
+        &square([1.4, 1.0, 1.4]),
+        &block([1.0, -1.0, 0.5], [2.4, 1.0, 1.5]),
+    );
 }

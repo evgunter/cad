@@ -676,16 +676,22 @@ fn read<T: crate::ScalarLanes>(
             // A monotone piece at the span's end whose surface is nearest
             // past that end, with no crossing there to stand for, turns
             // there: its end's touch, where its own bend says so.
-            let at_end =
-                |met: Meeting<T>, at_start: bool, far: Sign| match (&met, turn(&piece, &slope)) {
-                    (
-                        Meeting::Stretch(_, CompositeRefusal::Unsettled(Unsettled::Tangency)),
-                        Some(turned),
-                    ) if turned.toward == far && within_box => {
+            let at_end = |met: Meeting<T>, at_start: bool, far: Sign| {
+                let tangent = matches!(
+                    met,
+                    Meeting::Stretch(_, CompositeRefusal::Unsettled(Unsettled::Tangency))
+                );
+                // The bend is asked only where its answer is the end's.
+                match (tangent && within_box)
+                    .then(|| turn(&piece, &slope))
+                    .flatten()
+                {
+                    Some(turned) if turned.toward == far => {
                         turned_end(&piece, &turned, at_start, far, (&off, &read), band)
                     }
                     _ => Ok(met),
-                };
+                }
+            };
             let (ra, rb) = (
                 read(end_value(&piece, true)),
                 read(end_value(&piece, false)),

@@ -12,8 +12,8 @@ use geom::{Curve3, NurbsCurve3, Surface};
 use geom_core::spline::KnotVector;
 use geom_core::{Band, Interval, Point3, Vec3};
 
-use crate::curve_face::{CrossRefusal, Crossings, OnSpan, Pose, cross};
-use crate::curve_pair::Span;
+use crate::curve_face::{CrossRefusal, Crossings, MeetingKind, OnSpan, Pose, cross};
+use crate::curve_pair::{Span, SpanEnd};
 
 const ZEROS: [f64; 3] = [1e-6, 1e-9, 1e-12];
 
@@ -249,7 +249,8 @@ fn two_knots_within_the_band_are_one_run() {
 /// it comes up to the plane, lies in it from one knot to the next, and then
 /// stays, goes on through or turns back. From where it is on the plane to
 /// where it leaves, it is read as lying in it; a span that holds a part off
-/// the plane as well refuses, whichever end is on it.
+/// the plane as well refuses, whichever end is on it, and one that stops
+/// where the plane begins to hold it touches there.
 #[test]
 fn an_edge_that_lies_in_the_plane_past_a_knot_is_no_crossing() {
     for zero in ZEROS {
@@ -275,10 +276,23 @@ fn an_edge_that_lies_in_the_plane_past_a_knot_is_no_crossing() {
                     matches!(&got, Ok(c) if matches!(c.pose, Pose::Lies(_)) && c.meetings.is_empty()),
                     "ε {zero:e}, {last}, from {from}: {got:?}"
                 );
-                for (a, b) in [(0.0, from), (0.0, 1.0)] {
-                    let got = read(a, b);
-                    assert!(got.is_err(), "ε {zero:e}, {last}, [{a}, {b}]: {got:?}");
+                // Up to the knot the edge touches the plane at its own end.
+                // One that runs past it, or on to the far end, holds a part
+                // that lies in the plane.
+                let got = read(0.0, from);
+                if from <= 0.3 {
+                    assert!(
+                        matches!(&got, Ok(c) if matches!(&c.meetings[..], [m] if matches!(
+                            (m.on_span, m.kind),
+                            (OnSpan::End(SpanEnd::Stop), MeetingKind::Touch { .. })
+                        ))),
+                        "ε {zero:e}, {last}, [0, {from}]: {got:?}"
+                    );
+                } else {
+                    assert!(got.is_err(), "ε {zero:e}, {last}, [0, {from}]: {got:?}");
                 }
+                let got = read(0.0, 1.0);
+                assert!(got.is_err(), "ε {zero:e}, {last}, [0, 1]: {got:?}");
                 if last != 0.0 {
                     let got = read(from, 1.0);
                     assert!(got.is_err(), "ε {zero:e}, {last}, [{from}, 1]: {got:?}");
