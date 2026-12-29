@@ -562,8 +562,11 @@ arcs meet.
     the topology: each side of either that the other holds over the whole
     of it, whatever part of it their edges cover, since the reading is over
     the two whole charts; along any other side, each edge that runs along a
-    side of both, or the stretch of it that does; and each corner, of both
-    or of one where it stands on a side of the other.
+    side of both, or the stretch of it that does; and each corner, of both,
+    whether or not a cut left either face a vertex there, or of one where
+    it stands on a side of the other. A corner with no vertex is handed in
+    only where it is proved one point of both walls, and one that the
+    reading cannot read is as one not handed in.
     *Not yet*: a corner on a side whose edge has a spline carrier is not
     handed in
     ([the row](../../work/sectarms/a-corner-on-a-side-with-a-spline-carrier-is-not-handed-to-the-guard.md)),
