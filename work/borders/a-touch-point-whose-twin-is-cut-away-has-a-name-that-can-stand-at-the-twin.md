@@ -9,11 +9,12 @@ cost: M
 ---
 
 **Found and measured by the review of PR 12230**, ε 1e-9: two equal rods that cross square, turned 0,90 or 90,0 (the
-degrees of the z rod's seams and of the y rod's), and a block that keeps one side of them. The point that is left has one
-untied name. Move the block to the other side, and the same untied name stands at the other point. A selection of the
+degrees of the z rod's seams and of the y rod's), and a block that keeps one side of them, its face 0.3 off the middle.
+The point that is left has one untied name. Move the block to the other side, and the same untied name stands at the other point. A selection of the
 first point goes to the second and nothing says so. Main does the same in the orders that it builds.
 
-At 0,0; 0,45; 45,0 and 45,45 the name differs between the two sides.
+At 0,0; 0,45; 45,0 and 45,45 the name differs between the two sides. So it does in every pose tried where the block's
+face runs through the middle, since each side then keeps another half of a wall.
 
 **With rods that are each revolved whole it is the ordinary case**: at 0,0; 0,45; 45,45 and 30,70, in three orders of
 the members each, the two points tie, and the one that is left has the same untied name on either side. That was run on
@@ -38,3 +39,9 @@ After any move of the block, the name of the one point resolves to that point or
 
 The scenes: `zn_gen.py moves`, read by `zn_moves.py`, in `review-probes/names-12230/` at `17f7feec605` on
 `doors/lists-keep-their-entries-review`.
+
+## How common
+
+Counted at `b73299c1a8c` over 38 everyday parts, each with its rods extruded and then revolved: the corners with an
+untied name that fits another place of what it cites, taken uncut. 2 of 576 extruded and 6 of 468 revolved, all on a
+shaft that is cut through its cross hole and then cut again. 17 corners were not read.

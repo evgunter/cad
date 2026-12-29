@@ -481,8 +481,10 @@ fn a_block_that_keeps_one_side_names_the_point_as_two_steps() {
 
 /// **A block moved from one side to the other** leaves the other point. In most
 /// poses it has another name than the first had. With one rod's seams a quarter
-/// turn from the other's it has the same one, untied, so a selection of the
-/// first point goes to it and nothing says so: today's behaviour, and a fault
+/// turn from the other's it has the same one, untied, where the block's side
+/// stands off the middle and both halves of each wall are left. A selection of
+/// the first point goes to it then and nothing says so: today's behaviour, and
+/// a fault
 /// (`work/borders/a-touch-point-whose-twin-is-cut-away-has-a-name-that-can-stand-at-the-twin.md`).
 #[test]
 fn a_block_moved_to_the_other_side_carries_a_name_across_at_a_quarter_turn() {
@@ -495,7 +497,7 @@ fn a_block_moved_to_the_other_side_carries_a_name_across_at_a_quarter_turn() {
         ((90.0, 0.0), true),
     ] {
         let s = rods(turns);
-        let (doc, block) = slab(s.doc.clone(), [0.0, -5.0, -5.0], [5.0; 3]);
+        let (doc, block) = slab(s.doc.clone(), [-0.3, -5.0, -5.0], [5.0; 3]);
         // An order that names in the pose: not both rods first at 45,45, nor
         // the unturned rod and the block first at a quarter turn.
         let [z, y] = [s.along_z, s.along_y];
@@ -507,7 +509,7 @@ fn a_block_moved_to_the_other_side_carries_a_name_across_at_a_quarter_turn() {
         let members = first.map(Into::into).to_vec();
         let members = Bodies::spelled(members);
         let (doc, met) = insert(doc, Node::Intersect { members });
-        let [right, left] = [0.0, -5.0].map(|x| {
+        let [right, left] = [-0.3, -5.0].map(|x| {
             let at = axes_at([x, -5.0, -5.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]);
             let doc = fixture::pin(doc.clone(), block, &at, &EvalOptions::default());
             let held = vertices(&run(&doc), met);
