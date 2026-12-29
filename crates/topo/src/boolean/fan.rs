@@ -672,14 +672,20 @@ mod rows {
     /// nappe below, a bound down the axis is inside the nappe, one
     /// across it outside, and one along a ruling on it. With the cone's
     /// material inside, they read In, Out and On; with it outside (a
-    /// conical hole), Out, In and On.
+    /// conical hole), Out, In and On. So they do where the sector's own edge
+    /// leaves the apex toward the other nappe, as a spline may. Red there
+    /// where the nappe is read off that edge.
     #[test]
     fn a_bound_reads_in_where_the_partner_cones_material_is() {
         let key = |n: u64| slotmap::KeyData::from_ffi((1 << 32) | n);
         let h = core::f64::consts::FRAC_PI_4;
         let o = Point3::new(0.0, 1.0, 0.0);
         let start = Vec3::new(h.sin(), -h.cos(), 0.0);
-        for sense in [true, false] {
+        let leaning = Vec3::new(1.0, 0.1, 0.0).normalize();
+        for (sense, leaves) in [true, false]
+            .into_iter()
+            .flat_map(|sense| [(sense, start), (sense, leaning)])
+        {
             let apex = ConeApex::stated(
                 o,
                 geom_core::UnitVec3::exact_y(),
@@ -692,7 +698,7 @@ mod rows {
             let sector = BoolSector {
                 carried: None,
                 he: HalfEdgeKey::from(key(1)),
-                start,
+                start: leaves,
                 end: apex.ruling_from(start, core::f64::consts::FRAC_PI_2),
                 start_reach: Reach::straight_bisector(unit),
                 end_reach: Reach::straight_bisector(unit),
@@ -725,7 +731,7 @@ mod rows {
             assert_eq!(
                 got,
                 vec![(down, inside), (across, outside), (along, SideCode::On)],
-                "material inside {sense}"
+                "material inside {sense}, leaving along {leaves:?}"
             );
         }
     }
