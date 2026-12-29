@@ -532,6 +532,19 @@ fn rekeyed<K: Key, A, B: Clone, E>(
     Ok(out)
 }
 
+/// **Whether a line of [`stored_differences`] names a field that a copy
+/// derives again and does not carry**: a certificate, or a proof held with
+/// its support (an edge's locus and contact, a row's support). A body that
+/// was moved or built on another road can hold these over other numbers than
+/// its copy does, and be the same body.
+#[cfg(any(test, feature = "test-support"))]
+#[must_use]
+pub fn is_derived_again(line: &str) -> bool {
+    [": certificate", ": locus", ": contact", ": support"]
+        .iter()
+        .any(|field| line.ends_with(field))
+}
+
 /// **Where two bodies store different numbers or structure**, arena by
 /// arena and key by key, every field of every record compared
 /// ([`geom_brep::EdgeCurve::stored_differences`],

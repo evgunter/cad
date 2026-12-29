@@ -224,9 +224,7 @@ impl GlueCensus {
 /// A fold step's given verdicts come back as given, save a given circle
 /// the guard holds at the step, which is dropped: the accumulation can
 /// hold an earlier member's edge that the judgement giving the circle
-/// never read. Beside them the step holds each two curved faces of its own
-/// that lie on one carrier and are shown apart (`Glued::Parted`), which is
-/// no verdict of its: it glues nothing and leaves no row.
+/// never read.
 ///
 /// # Errors
 ///
@@ -375,40 +373,11 @@ pub(in crate::boolean) fn decided_glue<'d, T: Decide + Bounds + crate::props::At
             }
             _ => false,
         };
-        // The step is given the pairs that meet. That two curved faces lie on
-        // one carrier and are apart is a fact of the accumulation's own faces,
-        // which no judgement of two members states, so it is read here: the
-        // section walk has no reading of two faces on one carrier, and would
-        // refuse a pair that has no meeting.
-        let mut parted = Vec::new();
-        let curved = |s: &geom::Surface<T>| s.kind() != geom::SurfaceKind::Plane;
-        for (place, (fa, fb)) in overlapping_pairs(STEP_PAIRS, a_held, b_held, curved) {
-            if declared(fa, fb) {
-                continue;
-            }
-            let Ok(()) = read_candidate(STEP_PAIRS, place, || {
-                let read = match carrier_pair_decided(a, fa, b, fb, band) {
-                    Ok(Ok(PairVerdict::One(verdict))) => match stand((a, fa), (b, fb), band) {
-                        Stand::Parted => {
-                            parted.push(GluedPair::parted(fa, fb, verdict));
-                            CandidateRead::Clear
-                        }
-                        Stand::Meet => CandidateRead::Stands,
-                        _ => CandidateRead::Unread,
-                    },
-                    Ok(Ok(PairVerdict::Apart(_) | PairVerdict::TwoKinds))
-                    | Err(PairUnread::OutsideInventory) => CandidateRead::Clear,
-                    _ => CandidateRead::Unread,
-                };
-                (read, Ok::<(), core::convert::Infallible>(()))
-            });
-        }
-        if parted.is_empty() && !decls.pairs.iter().any(&guarded) {
+        if !decls.pairs.iter().any(&guarded) {
             return Ok(Cow::Borrowed(decls));
         }
         let mut kept = decls.clone();
         kept.pairs.retain(|d| !guarded(d));
-        kept.pairs.extend(parted);
         return Ok(Cow::Owned(kept));
     }
     for (place, (fa, fb)) in overlapping_pairs(GLUE_PAIRS, a_held, b_held, |_| true) {
@@ -546,11 +515,11 @@ pub(in crate::boolean) fn decided_glue<'d, T: Decide + Bounds + crate::props::At
 /// (`Tangent`, [`geom_brep::coaxial_tangent_kinds`]), or two faces that
 /// both end on one circle. The second is a `Junction`
 /// where the routing reads the π seam with the faces leaving on opposite
-/// sides and each operand's own rim edge is convex: the rim's identity
+/// sides and the operands' rim edges pass C4's test: the rim's identity
 /// and its wedge, the smooth seam the zip builds, with no touch claimed
 /// along it. A rim that is not one is read as before: the table along
-/// its turn, and the routing after a touch, a π seam whose operands'
-/// edges are not both convex gluing as `Tangent`.
+/// its turn, and the routing after a touch, a π seam that fails C4's test
+/// gluing as `Tangent`.
 ///
 /// A verdict that the pair is not tangent, a pair outside the lane and a
 /// junction the routing places outside what the zip builds are no glue
@@ -639,12 +608,6 @@ pub(super) fn overlapping_pairs<T: geom_brep::ScalarLanes>(
 const GLUE_PAIRS: SearchSite = SearchSite::new(
     "bool_glue_pairs",
     "the face pairs whose boxes meet, read for glue",
-);
-/// The curved face pairs of a fold step, read for two faces that lie on one
-/// carrier and are apart.
-const STEP_PAIRS: SearchSite = SearchSite::new(
-    "bool_step_pairs",
-    "the curved face pairs of a fold step whose boxes meet, read for one carrier",
 );
 /// [`section_door`]'s face pairs the section reads.
 const SECTION_PAIRS: SearchSite = SearchSite::new(

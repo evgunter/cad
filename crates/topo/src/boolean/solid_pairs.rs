@@ -239,7 +239,7 @@ impl<'b, T: Decide + Bounds + AtRestPolicy> SolidPairs<'b, T> {
 
     /// **Whether the union of the two solids `pair`, each an operand, ends
     /// without a refusal and records no meeting**
-    /// ([`super::nary::judged_read`]). The census of a finished body reads two
+    /// ([`super::nary::meet_nowhere`]). The census of a finished body reads two
     /// curved faces of two solids no further than their boxes, and a Boolean
     /// reads each face of one operand against the other's. `false` says
     /// nothing: a run that refuses leaves the pair as open as it was.
@@ -270,9 +270,7 @@ impl<'b, T: Decide + Bounds + AtRestPolicy> SolidPairs<'b, T> {
             self.tol,
         );
         Ok(match run {
-            Ok(BooleanResult::Body(out)) => {
-                super::nary::judged_read(union, &out) == geom_core::k_stats::CandidateRead::Clear
-            }
+            Ok(BooleanResult::Body(out)) => super::nary::meet_nowhere(union, &out),
             Ok(BooleanResult::Empty) | Err(_) => false,
         })
     }

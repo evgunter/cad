@@ -759,7 +759,7 @@ fn certify_errors() -> Vec<CertifyError> {
         },
         CertifyError::Row {
             surface: key,
-            refusal: geom_brep::RowRefusal::UnservedSupport(geom::SurfaceKind::Cone),
+            refusal: geom_brep::RowRefusal::UnservedSupport(geom::SurfaceKind::Spheroid),
         },
         CertifyError::WrapOnNonPeriodic,
         CertifyError::FitStated,
@@ -1929,6 +1929,26 @@ pub fn validation_error_samples() -> Vec<(String, ValidationError)> {
                 transverse: 3,
                 smooth: 4,
             },
+        },
+        ValidationError::EdgeTurnFolds {
+            edge,
+            kind: geom_brep::ChangeKind::Fold,
+        },
+        ValidationError::TurnFolds {
+            vertex,
+            edges: [edge, edge],
+            kind: geom_brep::ChangeKind::Fold,
+        },
+        ValidationError::TurnFolds {
+            vertex,
+            edges: [edge, edge],
+            kind: geom_brep::ChangeKind::Pinch,
+        },
+        ValidationError::TurnUndecidedAtRest {
+            vertex,
+            edges: [edge, edge],
+            check: crate::WedgeCheck::MaterialPairing,
+            cause: diag(),
         },
         ValidationError::ScaffoldAtRest { edge },
         ValidationError::JoinableVertexAtRest { vertex },

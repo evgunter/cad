@@ -66,6 +66,8 @@ use crate::ssi::{
 
 #[cfg(test)]
 pub(super) mod carry_rows;
+#[cfg(test)]
+mod turned_rows;
 
 /// **A row the caller hands in as known**: each wall's image of one
 /// curve over one parameter span, certified on that wall against that
@@ -158,6 +160,7 @@ impl<T: Real> SplinePairPose<T> {
             components,
             nodes: Vec::new(),
             node_sets: Vec::new(),
+            joints: Vec::new(),
             lever,
         }
     }
