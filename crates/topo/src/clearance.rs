@@ -1284,6 +1284,30 @@ pub struct Windows<'b, T: Real> {
     of: Vec<Window<'b, T>>,
 }
 
+#[cfg(test)]
+impl<T: geom_core::Decide + CertifiedBounds> Windows<'_, T> {
+    /// Every lift these windows read each edge by, their boundaries' and their
+    /// stops' ([`lift_window`]).
+    pub(crate) fn lifts(&self, band: Band) -> BTreeMap<EdgeKey, Vec<geom_brep::RunEdge<Interval>>> {
+        let mut held: BTreeMap<EdgeKey, Vec<_>> = BTreeMap::new();
+        for w in &self.of {
+            let stops: Vec<_> = (lift_window(w, band).into_iter())
+                .filter_map(|stop| match stop {
+                    BoundaryStop::Arc(arc, _) => Some(arc),
+                    _ => None,
+                })
+                .collect();
+            for rim in &w.boundary.edges {
+                let Some(arc) = &rim.arc else { continue };
+                let of = held.entry(rim.key).or_default();
+                of.push(arc.clone());
+                of.extend(stops.iter().filter(|stop| stop.is(arc)).cloned());
+            }
+        }
+        held
+    }
+}
+
 impl<T: CertifiedBounds> Windows<'_, T> {
     /// These windows with tier 3's facts on each face's boundary
     /// ([`injective::Facts::of`]), each kept length crossed once, here

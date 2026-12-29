@@ -5,7 +5,7 @@
 use geom_core::spline::restrictions;
 use geom_core::{Band, Tol};
 
-use crate::clearance::{Budgets, DEFAULT_MAX_CELL_DEPTH, Embedding, embedded};
+use crate::clearance::{Budgets, DEFAULT_MAX_CELL_DEPTH, Embedding, Side, Which, embedded};
 use crate::injective::kept::rows::uncompared;
 use crate::test_support_fixtures::two_cubes_on_one_spline_edge;
 
@@ -40,4 +40,27 @@ fn a_cube_with_a_spline_edge_is_asked_off_one_reading_of_it() {
         restrictions::taken_by(|| uncompared(|| embedded(&of, faces, band, budgets)));
     assert_eq!(report.verdict, Embedding::Embedded);
     assert!(taken <= 6_000, "{taken} restrictions");
+}
+
+/// **Two faces that share an edge read it by one lift**, each by its boundary
+/// and by its stops: a unit cube with one edge a spline. Red where a window or
+/// its stops lift an edge anew.
+#[test]
+fn faces_that_share_an_edge_read_it_by_one_lift() {
+    let tol = Tol::witness();
+    let band = Band::linear(tol).expect("the witness band");
+    let (body, _) = two_cubes_on_one_spline_edge(tol);
+    let (solid, _) = body.solids().next().expect("a solid");
+    let faces = body.faces_of_solid(solid).expect("its faces");
+    let windows = Side { body: &body, faces }.windows(Which::First);
+    let lifts = windows.expect("the cube's windows").lifts(band);
+    assert_eq!(lifts.len(), 12, "a cube's edges");
+    for (edge, of) in lifts {
+        assert_eq!(
+            of.len(),
+            4,
+            "{edge:?}: two faces, each its boundary's and its stop's"
+        );
+        assert!(of.iter().all(|lift| lift.is(&of[0])), "{edge:?}: one lift");
+    }
 }

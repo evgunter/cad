@@ -355,6 +355,13 @@ impl<T: Real> RunEdge<T> {
         (&self.0.carrier, &self.0.span)
     }
 
+    /// Whether this is `other`, or a clone of it, and not an edge like it.
+    #[cfg(any(test, feature = "test-support"))]
+    #[must_use]
+    pub fn is(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.0, &other.0)
+    }
+
     /// Whether a near run has started this edge: what a row reads to say
     /// that a caller's runs are handed the edge it holds.
     #[cfg(any(test, feature = "test-support"))]
@@ -1556,6 +1563,50 @@ mod rows {
     pub(super) fn held((a, b): (f64, f64)) -> (geom_core::Interval, geom_core::Interval) {
         let iv = geom_core::Interval::from_f64;
         (iv(a), iv(b))
+    }
+
+    /// **An edge that is run to again is cut into no piece again, and reads as an
+    /// edge of its own does**, at `f64` and at `Interval`: a spline of many
+    /// spans from five points, 40 cuts each, through one edge and through a new
+    /// one for each point. The brackets are one after every cut. The one edge
+    /// cuts its net for under three quarters of what the five do, and asked all
+    /// over again not at all. Red where the pieces are not kept, and where one
+    /// is kept by one end of its span alone.
+    #[test]
+    fn an_edge_run_to_again_is_cut_into_no_piece_again() {
+        fn at<T: SpanLocate>(carrier: Curve3<T>, lane: &str) {
+            use geom_core::spline::restrictions::taken_by;
+            let span = (T::from_f64(0.0), T::from_f64(1.0));
+            let points = [
+                p(2.3, 0.1, 0.4),
+                p(-0.2, 2.2, 1.0),
+                p(-2.1, -0.3, 1.2),
+                p(0.1, 0.0, 1.0),
+                p(1.9, -0.6, 2.2),
+            ];
+            let bracket = |edge: &RunEdge<T>, q: Point3<f64>| {
+                let q = q.map(T::from_f64);
+                let mut run = NearRun::of(RunFrom::Point(q), &[RunPart::Edge(edge)]).unwrap();
+                let step = |_| {
+                    run.step();
+                    format!("{:?} {:?}", run.low(), run.high())
+                };
+                (0..40).map(step).collect::<Vec<_>>()
+            };
+            let held = RunEdge::new(carrier.clone(), span);
+            let (first, got) = taken_by(|| points.map(|q| bracket(&held, q)));
+            let (second, again) = taken_by(|| points.map(|q| bracket(&held, q)));
+            let own = |q| bracket(&RunEdge::new(carrier.clone(), span), q);
+            let (alone, want) = taken_by(|| points.map(own));
+            assert!(got == want && again == want, "{lane}: one reading");
+            assert!(
+                4 * first < 3 * alone && first > 0 && second == 0,
+                "{lane}: {first} cuts, then {second}, and {alone} by edges of their own"
+            );
+        }
+        let curve = many_spans(60, 2.0);
+        at(lifted(&curve), "interval");
+        at(curve, "f64");
     }
 
     /// **An edge is parted from its own curve run on, however far out it
