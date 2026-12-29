@@ -46,7 +46,7 @@ impl SectorFaceError {
     /// A spline wall with no one normal at the vertex, or whose image of
     /// the corner was not read, refuses as the section of that wall not
     /// read ([`super::WallSectionFault::NoNormal`]).
-    pub(crate) fn split_refusal(self, vertex: VertexKey) -> SplitReduceError {
+    pub(in crate::splitting) fn split_refusal(self, vertex: VertexKey) -> SplitReduceError {
         match self {
             Self::Pending { face } => SplitReduceError::PendingFace { face },
             Self::Crease {
@@ -78,7 +78,11 @@ impl SectorFaceError {
 
 impl StarFault {
     /// The split's refusal of `vertex`, whose star the walk did not read.
-    pub(crate) fn split_refusal(self, vertex: VertexKey, band: Band) -> SplitReduceError {
+    pub(in crate::splitting) fn split_refusal(
+        self,
+        vertex: VertexKey,
+        band: Band,
+    ) -> SplitReduceError {
         let sliver = |face, diag| SplitReduceError::SliverSector {
             vertex,
             face,

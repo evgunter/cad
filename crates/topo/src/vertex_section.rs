@@ -42,12 +42,12 @@ use geom_core::decision::Escalation;
 use geom_core::{Band, Decide, Decided, Indeterminate, Margin, Point3, Sign, UnitVec3, Vec3};
 
 use crate::PlaneSide;
+use crate::SplitReduceError;
 use crate::body::Body;
 use crate::chord_join::{SectionCase, WallSection, wall_section};
 use crate::entity::{FaceKey, VertexKey};
 use crate::plane_side::{EntryFault, bound_side};
 use crate::sector_shape::SlitTips;
-use crate::splitting::SplitReduceError;
 use crate::star::{Around, Bound, Corner, Datum, Orbit, Star, StarFault};
 use crate::validate::decide_reported;
 
