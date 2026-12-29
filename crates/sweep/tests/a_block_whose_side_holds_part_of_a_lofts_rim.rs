@@ -376,23 +376,33 @@ fn a_notch_in_the_wide_end_of_a_frustum() {
     pocket("a flared frustum", &frustum, &block, 0.475);
 }
 
-/// **A pocket whose side stands beside the rim's plane is flush with it
-/// within the zero and refuses in the band past it**, on either side of the
-/// rim.
+/// **A pocket whose side stands half a zero off the rim's plane is flush
+/// with it, and one from 0.99 zeros to five off it refuses by name**, on
+/// either side of the rim. At 0.99 zeros the loft's wall, which leans under
+/// the rim, or its corner is what the crossing reader leaves undecided.
 #[test]
-fn a_pocket_beside_the_rims_plane_is_flush_within_the_zero_alone() {
+fn a_pocket_beside_the_rims_plane_is_flush_or_refuses() {
     let loft = barrel();
     let zero = geom_core::Band::linear(tol()).unwrap().zero();
-    for zeros in [0.5, 0.99, 1.5, 5.0, -0.5, -0.99, -1.5, -5.0] {
-        let block = block((0.0, 1.0 + zeros * zero), (-0.5, 0.5), (1.5, 3.0));
-        for (op, answer, want) in [
-            ("union", topo::boolean::union(&loft, &block, tol()), 1.0),
-            ("less", topo::boolean::subtract(&loft, &block, tol()), -0.5),
+    let beside = |zeros: f64| block((0.0, 1.0 + zeros * zero), (-0.5, 0.5), (1.5, 3.0));
+    for zeros in [0.5, -0.5] {
+        all_build(&format!("{zeros} zeros off"), &loft, &beside(zeros), 0.5);
+    }
+    for zeros in [0.99, 1.5, 5.0, -0.99, -1.5, -5.0] {
+        let block = beside(zeros);
+        for answer in [
+            topo::boolean::union(&loft, &block, tol()),
+            topo::boolean::subtract(&loft, &block, tol()),
         ] {
-            let told = format!("{op}, {zeros} zeros");
-            println!(
-                "{told}: {:?}",
-                answer.as_ref().map(|_| want).map_err(|e| format!("{e:?}"))
+            let refused = answer.err();
+            assert!(
+                matches!(
+                    refused,
+                    Some(
+                        BooleanError::Escalated(..) | BooleanError::SplineCrossingUnsettled { .. }
+                    )
+                ),
+                "{zeros} zeros off: {refused:?}"
             );
         }
     }
