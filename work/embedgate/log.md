@@ -3606,3 +3606,5 @@ Since main asks an edge's rest at `f64` (PR 10220), bodies that finish on the ga
 2026-12-29 10:19Z **PR 12100's fix list is done**, push due by 11:20Z: 0 holes in the corner probes at each ε (86, 90, 78 unmended), 16 of 4,852 sound readings lost, topo's 149 slow embedding rows pass on 1d79fdb03f2. It merges after its hosted run and the slow embedding rows of topo and sweep on the final head.
 
 2026-12-29 10:19Z **The two-walls lane's main-side figures of today are withdrawn** (14 bodies, 6 slab bodies, planted grid, census 16 of 322): its main and prototype worktrees shared a target directory. All rerun, the slab bodies first, since PR 10475 is held on them.
+
+2026-12-29 10:21Z **PR 12164: the first of its two reviews is in, APPROVE-WITH-FIXES**: no wrong solid accepted, no valid one lost (55 sweep tests and 17 turned bodies at the three ε; the worst corner stands 0.27 ε off). Four minor points, one a false line in the body; the list waits for the second. **PR 12159's first review has started**; its second at the next free place.
