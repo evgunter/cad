@@ -351,23 +351,23 @@ fn a_rod_with_a_ball_end_unites_with_what_is_cut_from_it() {
 #[test]
 fn walls_that_share_points_of_a_joint_and_cross_farther_on_are_not_taken_apart() {
     let curl = Elbow {
-        r: 0.2,
-        ring: 0.5,
+        r: 0.8,
+        ring: 2.0,
         angle: 5.6,
         split: 0.4,
         turned: 0.0,
     };
-    let straight = curl.swept(&[PathLeg::Line { length: 1.0 }]);
-    let straight = moved(straight, shift(0.0, 0.0, -1.0));
+    let straight = curl.swept(&[PathLeg::Line { length: 4.0 }]);
+    let straight = moved(straight, shift(0.0, 0.0, -4.0));
     let bend = curl.swept(&[curl.turn()]);
     let side = |y: (f64, f64), z| {
-        let block = brick::<f64>((-0.4, 0.4), y, z, tol());
+        let block = brick::<f64>((-1.6, 1.6), y, z, tol());
         finished("the side", block, tol())
     };
     // Beside the joint each keeps the half that the other does not.
-    let straight = topo::subtract(&straight, &side((0.05, 1.0), (-0.1, 0.5)), tol());
+    let straight = topo::subtract(&straight, &side((0.2, 4.0), (-0.4, 2.0)), tol());
     let straight = built("the straight", straight).body;
-    let bend = topo::subtract(&bend, &side((-1.0, 0.05), (-0.5, 0.1)), tol());
+    let bend = topo::subtract(&bend, &side((-4.0, 0.2), (-2.0, 0.4)), tol());
     let bend = built("the bend", bend).body;
     let volume = |body: &Solid| topo::test_support::pinned_volume("a part", body, tol()).volume;
     let apart = volume(&straight) + volume(&bend);
