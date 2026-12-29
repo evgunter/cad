@@ -871,7 +871,8 @@ mod kernel {
         /// `BlendError`'s arms, for the `Blend/` rows.
         pub(super) const BLEND_ERROR: BlendError = [
             Band, ChainNotConnected, RadiusHeadroom, FaceClearanceUncertified,
-            FaceClearance, KnifeEdge, BallDoesNotFit, SetbackDoesNotFit, Ungrown, SpineIrregular, ChainNotG1,
+            FaceClearance, KnifeEdge, BallDoesNotFit, SetbackDoesNotFit, Ungrown, Unfitted,
+            UnbuiltRun, SpineIrregular, ChainNotG1,
             ConvexitySignFlip, UnbuiltEnd, ObliqueMixedCorner, SpineUnsupported,
             ChamferArmUnsupported, WedgeUnsettled, Escalated, CapTurnUnread, Repeated,
             ContactUnbuilt, Size,
@@ -4982,6 +4983,23 @@ fn blend() -> Vec<(String, NodeErrorKind)> {
             })),
         ),
         (
+            "Unfitted",
+            E::Unfitted {
+                edge,
+                refusal: Box::new(geom_brep::BlendFitError::SpineLost {
+                    at: [0.0, 0.01, 0.0],
+                }),
+            },
+        ),
+        (
+            "UnbuiltRun",
+            E::UnbuiltRun {
+                edge,
+                at: topo::EntityId::Edge(edge),
+                why: sweep::blend::UnbuiltRun::SeamsPart,
+            },
+        ),
+        (
             "SpineIrregular",
             E::SpineIrregular {
                 margin: decided(
@@ -5112,6 +5130,16 @@ fn blend() -> Vec<(String, NodeErrorKind)> {
                     -1e-3,
                     Sign::Negative,
                 ),
+            }),
+        ),
+        (
+            "UnbuiltEnd(RoundMixedCorner)",
+            E::UnbuiltEnd(UnbuiltEnd::RoundMixedCorner {
+                vertex,
+                odd: OddEdge {
+                    edge,
+                    convexity: sweep::blend::Convexity::Concave,
+                },
             }),
         ),
         (

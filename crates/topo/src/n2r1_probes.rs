@@ -44,7 +44,7 @@ fn probe_class9_tier3_stops_refusing_the_poisoned_face() {
             .unwrap();
         let mut marks = slotmap::SecondaryMap::new();
         crate::validate::tier3_local_checks_marked::<f64>(
-            &st.body,
+            (&st.body).into(),
             &mut marks,
             &mut crate::Tier3Facts::default(),
             &mut crate::rest_facts::Coincidences::default(),
@@ -69,7 +69,7 @@ fn probe_class9_tier3_stops_refusing_the_poisoned_face() {
             .unwrap();
         let mut marks = slotmap::SecondaryMap::new();
         crate::validate::tier3_local_checks_marked::<f64>(
-            &st.body,
+            (&st.body).into(),
             &mut marks,
             &mut crate::Tier3Facts::default(),
             &mut crate::rest_facts::Coincidences::default(),

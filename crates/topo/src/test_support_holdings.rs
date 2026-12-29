@@ -10,11 +10,11 @@ use std::collections::{BTreeMap, BTreeSet};
 use geom_core::Tol;
 
 use crate::AtRestBody;
-use crate::boolean::{
+use crate::entity::FaceKey;
+use crate::{
     BooleanResult, Held, MemberFace, NaryEnd, NaryMember, NaryOp, Operand, SweepStrategy,
     nary_boolean,
 };
-use crate::entity::FaceKey;
 
 /// What each finished face holds, each member face by its place in the
 /// list the row built.

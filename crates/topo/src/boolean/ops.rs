@@ -1268,7 +1268,7 @@ fn one_run_reads<T: Decide + Bounds + crate::props::AtRestPolicy>(
 // bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: the driver seam reading the
 // certified face boxes the sweep built; forwards and reads no bracket of its own
 #[allow(clippy::too_many_arguments)] // the pair door's inputs, and the two a fold's step adds
-pub(crate) fn boolean_op_given<T: Decide + Bounds + crate::props::AtRestPolicy>(
+pub(in crate::boolean) fn boolean_op_given<T: Decide + Bounds + crate::props::AtRestPolicy>(
     op: BooleanOp,
     a: &T::Finished,
     b: &T::Finished,
@@ -2739,7 +2739,7 @@ fn crossings_section_pairs<T: Decide + Bounds + crate::props::AtRestPolicy>(
 /// so A's face and B's face can share a key. (The map keys the operand
 /// as "is B", `Operand` carrying no order.)
 #[derive(Default)]
-pub(crate) struct ChartCache(
+pub(in crate::boolean) struct ChartCache(
     BTreeMap<(bool, FaceKey), crate::kept_reading::Kept<Result<Sheet, BooleanError>>>,
 );
 
@@ -2789,7 +2789,7 @@ impl ChartCache {
     /// ([`WalkRefusal::Torn`]: a state the at-rest pass refuses) or one
     /// the walk cannot be asked of, and for a face on a plane, a sphere
     /// or a spline, which no section arm asks about.
-    pub(crate) fn describes<T: crate::props::AtRestPolicy>(
+    pub(in crate::boolean) fn describes<T: crate::props::AtRestPolicy>(
         &mut self,
         operand: Operand,
         body: &Body<T>,
@@ -2940,14 +2940,14 @@ fn walk_certify_refusal(error: &geom_brep::PcurveCertifyError) -> WalkRefusal {
 
 /// Clauses (1) and (2) of [`ChartCache::describes`]: every loop off the
 /// singular set winds the identity, and at most one loop meets it.
-pub(crate) fn loops_lift(loops: &[crate::pcurves::ChartWinding]) -> bool {
+pub(in crate::boolean) fn loops_lift(loops: &[crate::pcurves::ChartWinding]) -> bool {
     loops.iter().filter(|l| l.singular).count() <= 1 && loops.iter().all(|l| l.singular || l.zero)
 }
 
 /// Which path a section scan serves; the two differ in which pairs
 /// they examine.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum SectionPath {
+pub(in crate::boolean) enum SectionPath {
     /// The crossings path: every pair with a face that is not a plane.
     Crossings,
     /// The no-crossings fallback: every pair with a face that is not a
@@ -3001,7 +3001,7 @@ fn section_pass_takes<T: Real>(s: &geom::Surface<T>) -> bool {
 
 /// One pair's certificate outcome.
 #[derive(Clone, Debug)]
-pub(crate) struct PairOutcome {
+pub(in crate::boolean) struct PairOutcome {
     /// The pair's face of A.
     pub a_face: FaceKey,
     /// Its kind.
@@ -3071,7 +3071,7 @@ fn has_lone_vertex<T: Real>(body: &Body<T>, face: FaceKey) -> bool {
 /// definitely off a curved face's carrier (a planar face's placement
 /// never says so): the section did not put it there
 /// ([`witness_reads`]).
-pub(crate) fn place_witness<T: geom_brep::ScalarLanes>(
+pub(in crate::boolean) fn place_witness<T: geom_brep::ScalarLanes>(
     body: &Body<T>,
     face: FaceKey,
     p: Point3<T::Value>,
@@ -3109,7 +3109,7 @@ const WITNESS_OFF_CARRIER: &str = "a section witness reads off a curved face's c
 /// One face as the section certificate reads it: its key, its surface's
 /// key and description, and the cover and certified box its operand
 /// holds of it.
-pub(crate) struct FaceRow<'r, T: Real> {
+pub(in crate::boolean) struct FaceRow<'r, T: Real> {
     face: FaceKey,
     key: SurfaceKey,
     surface: &'r geom::Surface<T>,
@@ -3630,7 +3630,7 @@ fn walk_pairs<'r, T: Decide + Bounds + crate::props::AtRestPolicy + 'r>(
 // bounds: driver — 2026-07-29 (M5 PR 8), the driver amendment: the driver seam reading the
 // certified face boxes the sweep built; forwards and reads no bracket of its own
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn section_pairs<T: Decide + Bounds + crate::props::AtRestPolicy>(
+pub(in crate::boolean) fn section_pairs<T: Decide + Bounds + crate::props::AtRestPolicy>(
     a: &Indexed<'_, T>,
     b: &Indexed<'_, T>,
     sections: &super::section_table::SectionTable<T>,
@@ -3667,7 +3667,7 @@ pub(crate) fn section_pairs<T: Decide + Bounds + crate::props::AtRestPolicy>(
 /// exempted against one partner meets every other partner as any face
 /// does.
 #[derive(Clone, Copy, Debug)]
-pub(crate) enum Exempt<'r> {
+pub(in crate::boolean) enum Exempt<'r> {
     /// Every in-scope pair is classified: the certificate's own rows'
     /// spelling, which no production path takes.
     #[cfg(test)]
@@ -3719,7 +3719,7 @@ pub(crate) enum Exempt<'r> {
 
 impl Exempt<'_> {
     /// Does this exemption answer the pair `(A face, B face)`?
-    pub(crate) fn answers(self, fa: FaceKey, fb: FaceKey) -> bool {
+    pub(in crate::boolean) fn answers(self, fa: FaceKey, fb: FaceKey) -> bool {
         match self {
             #[cfg(test)]
             Self::Nothing => false,
@@ -4066,7 +4066,7 @@ impl OnDeferred {
 ///
 /// The reduction's own refusals, and [`section_pairs`]'.
 #[cfg(any(test, feature = "test-support"))]
-pub(crate) fn section_report(
+pub(in crate::boolean) fn section_report(
     op: BooleanOp,
     a: &Body<f64>,
     b: &Body<f64>,
@@ -4106,7 +4106,7 @@ fn reduced_as_the_op_does(
 ///
 /// The glue door's and the reduction's refusals, and [`section_pairs`]'.
 #[cfg(any(test, feature = "test-support"))]
-pub(crate) fn no_crossings_section_report(
+pub(in crate::boolean) fn no_crossings_section_report(
     op: BooleanOp,
     a: &Body<f64>,
     b: &Body<f64>,
@@ -4130,7 +4130,7 @@ pub(crate) fn no_crossings_section_report(
 ///
 /// [`section_pairs`]'.
 #[cfg(any(test, feature = "test-support"))]
-pub(crate) fn no_event_section_report(
+pub(in crate::boolean) fn no_event_section_report(
     a: &Body<f64>,
     b: &Body<f64>,
     coincident: &[(FaceKey, FaceKey)],
@@ -4164,7 +4164,7 @@ pub(crate) fn no_event_section_report(
 /// The glue door's and the reduction's refusals, and either
 /// certificate's.
 #[cfg(any(test, feature = "test-support"))]
-pub(crate) fn no_crossings_certificates(
+pub(in crate::boolean) fn no_crossings_certificates(
     op: BooleanOp,
     a: &Body<f64>,
     b: &Body<f64>,
@@ -4242,7 +4242,7 @@ fn event_pairs<T: crate::props::AtRestPolicy>(
 
 /// [`event_pairs`] over its parts: the split operands, the sweep's
 /// contacts, and the classification's null edges (none before it runs).
-pub(crate) fn contact_face_pairs<T: Real>(
+pub(in crate::boolean) fn contact_face_pairs<T: Real>(
     a: &Body<T>,
     b: &Body<T>,
     contacts: &ReductionContacts,
@@ -7887,7 +7887,7 @@ struct Link {
 
 impl GluedClasses {
     /// No class.
-    pub(crate) fn none() -> Self {
+    pub(in crate::boolean) fn none() -> Self {
         Self::default()
     }
 
@@ -12318,7 +12318,7 @@ mod tests {
                 let mut vertex_map = fin.vertex_map.clone();
                 for &(a_face, b_face) in &fin.seams {
                     let mut oracle = body.clone();
-                    crate::splitting::reassembly::reglue_pair(&mut oracle, a_face, b_face, tol);
+                    crate::fixtures::reglue_pair(&mut oracle, a_face, b_face, tol);
                     let rep = zip_seam(&mut body, a_face, b_face, &vertex_map, tol).unwrap();
                     assert_eq!(
                         topology(&body),

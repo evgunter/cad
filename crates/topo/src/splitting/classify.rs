@@ -1073,14 +1073,13 @@ mod tests {
     ///   gap.
     /// - Radius 4ε, its centre 2.5ε off: the belly `R − |D| = 1.5ε` lies in
     ///   the gap and refuses, carrying it. Read as a margin, it ends as one:
-    ///   the split's lever; the Boolean's edge-on-plane gap with its
-    ///   tighter tolerance; the census's coincidence menu, not the defect
-    ///   ending a poisoned margin takes.
+    ///   the split's lever; the census's coincidence menu, not the defect
+    ///   ending a poisoned margin takes. The Boolean's ending is its own
+    ///   row's (`the_conic_root_lane_ends_alike_at_the_split_and_the_boolean`).
     ///
     /// Either side, either normal, over the ε a run at that K admits.
     #[test]
     fn a_graze_side_is_read_on_its_far_extreme_and_a_belly_in_the_gap_keeps_its_margin() {
-        use crate::boolean::refusal_routes::{BooleanDecision, DeclarationRead};
         let circle = |radius: f64, centre: f64| {
             geom::Curve3::Ellipse(geom::Ellipse::new(
                 geom::Frame::new(
@@ -1161,16 +1160,6 @@ mod tests {
                         && split
                             .ends_with(&format!(". Recourse: {}", geom_core::SPLIT_PLANE_RECOURSE)),
                     "{label}: the split's lever: {split}"
-                );
-                let boolean = crate::BooleanError::escalated_on(
-                    BooleanDecision::of_plane_coincidence(DeclarationRead::Moot),
-                    diag,
-                )
-                .render(geom_brep::recourse::Reading::Build);
-                assert!(
-                    boolean.contains("if this gap is intended, tighten the tolerance below")
-                        && !boolean.contains("unreadable"),
-                    "{label}: the Boolean's sized ending: {boolean}"
                 );
                 let null = crate::EntityId::Face(crate::FaceKey::default());
                 let census = crate::ValidationError::CensusEscalated {

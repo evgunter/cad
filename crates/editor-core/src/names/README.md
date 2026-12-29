@@ -457,7 +457,8 @@ lines.
   material. So a bore's rim that the plane touches enters the half at one
   cusp and leaves it at the other. A boolean reads the crossed edge whole,
   against the other operand's body, so at the same touch its two vertices
-  say one thing and tie.
+  say one thing and tie. A blend's `BandCross` says it against the stretch
+  that its band takes from the line.
 - **Where two or more lines meet, it is an `EdgeCrossing`** over all of
   them, each with its sense. Edges flush on one line are one line, their
   `Merged` set. At a union, a seam through the vertex is a line where
