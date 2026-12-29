@@ -285,6 +285,7 @@ pub const CHART_FRAMES: [(f64, bool); 6] = [
 /// itself where `way` is positive, and the other ([`crate::Cone::opposite`])
 /// where it is not. Panics on any other kind.
 #[must_use]
+#[allow(clippy::panic)]
 pub fn half(surface: &Surface<f64>, way: f64) -> Surface<f64> {
     let Surface::Cone(cone) = surface else {
         panic!("a cone has halves, a {:?} has none", surface.kind())
