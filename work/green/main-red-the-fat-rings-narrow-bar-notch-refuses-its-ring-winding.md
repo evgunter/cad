@@ -27,3 +27,7 @@ cost: M
   two ε.
 - **Found by** IMPORTGATE while placing PR 11639's reds. That PR's branch
   refuses in the same words.
+- **The wide bar's row refuses in the same words**, at the same line of the
+  file: `the_fat_rings_wide_bar_differences_are_pinned_in_every_pose`, slow
+  set, ε 1e-9, on PR 12121's head 2df3ef32de over main 8b010fc84e
+  (2026-12-29).
