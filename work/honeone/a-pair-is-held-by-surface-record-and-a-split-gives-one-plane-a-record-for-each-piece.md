@@ -37,6 +37,11 @@ surface. The second must hold only where the two pieces move together: moved
 apart, they are two planes.
 
 P2 for the same reason as the row that it was found from: it takes a flat that
-lands within ε of the axis. The pair of a plane and a cylinder of
-`surface-pair-sections-are-classified-by-tables-beside-route` would part this way
-too, after that row's cure. That is by reading.
+lands within ε of the axis. The general doors part this way
+too, though they hold each pair once
+(`surface-pair-sections-are-classified-by-tables-beside-route`). On that row's
+flat on a rod, with the notch cut before the flat, the two pieces are two
+charts. Each moved by `topo::replace_faces_offset` in turn, the near one takes
+two rulings and the far one the ellipse, and the body finishes, at the three ε.
+Those are two operations, which the rule lets choose apart. That
+`offset_charts_together`, which moves both in one, parts them too is by reading.

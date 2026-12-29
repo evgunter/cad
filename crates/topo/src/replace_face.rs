@@ -2809,7 +2809,14 @@ fn pair_sections<T: Decide>(
         };
         let region = geom_brep::Reach::Region(cover);
         let over = (curve.carrier(), curve.params());
-        match moved_region(over.0, over.1, (a, b), &region, region_widths((a, b)), band) {
+        match moved_region(
+            over.0,
+            over.1,
+            (a, b),
+            &region,
+            &region_widths((a, b)),
+            band,
+        ) {
             Ok(Ok(balls)) if !balls.is_empty() => Some((sides, balls)),
             _ => None,
         }
@@ -4623,7 +4630,7 @@ fn derive_edge<'w, 's, T: geom_brep::ScalarLanes>(
     };
     let walls = (new_surface, neighbour);
     // The edge's own ball: a pair in which it has none refuses here.
-    let own = moved_region(old, (t0, t1), walls, &region, region_widths(walls), band)
+    let own = moved_region(old, (t0, t1), walls, &region, &region_widths(walls), band)
         .map_err(esc)?
         .map_err(|cause| ReplaceFaceError::MovedEdgeOffRegion { edge, cause })?;
     // An edge that no operation planned is a pair of its own.
@@ -6725,12 +6732,17 @@ fn read_ends<T: Decide + geom::StoresFoot>(
 /// pair's loops are cut by the ball they are read over, so a cut that lands
 /// in the band is read again over a wider one
 /// ([`crate::offset_derive::PairSection::held`]).
-fn region_widths<T: Real>((a, b): (&Surface<T>, &Surface<T>)) -> &'static [f64] {
+fn region_widths<T: Real>((a, b): (&Surface<T>, &Surface<T>)) -> Vec<T> {
     let ruled = |s: &Surface<T>| matches!(s.kind(), SurfaceKind::Cylinder | SurfaceKind::Cone);
     if ruled(a) && ruled(b) {
-        &[1.0, 1.25, 1.75, 3.0]
+        vec![
+            T::one(),
+            T::from_f64(1.25),
+            T::from_f64(1.75),
+            T::from_f64(3.0),
+        ]
     } else {
-        &[1.0]
+        vec![T::one()]
     }
 }
 
@@ -6767,7 +6779,7 @@ fn moved_region<T: Decide>(
     (t0, t1): (T, T),
     (a, b): (&Surface<T>, &Surface<T>),
     region: &geom_brep::Reach<T>,
-    widths: &[f64],
+    widths: &[T],
     band: Band,
 ) -> Result<Result<Vec<geom_brep::ExtentBall<T>>, MovedEdgeCause>, Indeterminate> {
     if !crate::offset_derive::chosen_over_a_region(a.kind(), b.kind()) {
@@ -6797,7 +6809,7 @@ fn moved_region<T: Decide>(
         // section's first-order slide, a region no entity holds yet: the
         // moved edge's, read before the edge exists and held to it by
         // `inside_its_reading` once its ends are read.
-        .map(|&w| geom_brep::ExtentBall::unsourced(ball.center(), reach * T::from_f64(w)))
+        .map(|&w| geom_brep::ExtentBall::unsourced(ball.center(), reach * w))
         .collect();
     // A move past the float range: the range readings downstream refuse
     // it (`VertexBeyondRange`, the mint's), and this reading is not read.
@@ -8012,7 +8024,7 @@ mod pose_reach_rows {
     ) -> Vec<geom_brep::ExtentBall<f64>> {
         let walls = (&new[0], &new[1]);
         let widths = super::region_widths(walls);
-        super::moved_region(c, *over, walls, &span(c, *over), widths, band())
+        super::moved_region(c, *over, walls, &span(c, *over), &widths, band())
             .expect("the dihedral is decided")
             .expect("the walls cross at the edge's middle")
     }

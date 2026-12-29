@@ -124,7 +124,7 @@ fn takes_one(operand: &AtRestBody<f64>, normal: Vec3<f64>, by: f64, want: CurveK
         [want; 4],
         "by {by:e}: the four edges on one plane and one wall take one curve"
     );
-    finished("the moved solid", body, tol);
+    drop(finished("the moved solid", body, tol));
 }
 
 /// **The short edge and the long one take one curve.** The flat moves by
