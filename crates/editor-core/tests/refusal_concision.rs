@@ -792,6 +792,12 @@ fn rendered_boolean_refusals() -> Vec<(&'static str, String)> {
             },
         ),
         (
+            "TouchEndsBesideEdge",
+            BooleanError::TouchEndsBesideEdge {
+                faces: [topo::FaceKey::default(); 2],
+            },
+        ),
+        (
             "RimCuspArmUnbuilt",
             BooleanError::RimCuspArmUnbuilt {
                 pair: declaration,

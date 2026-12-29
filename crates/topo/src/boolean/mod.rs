@@ -5356,6 +5356,20 @@ pub enum BooleanError {
     ///
     /// A limit: an arm that acts on the tangency not built (row 2).
     TangencyUnsupported,
+    /// **A touch that ends beside an edge, where nothing else read says which
+    /// side the edge is on.** Two faces glued `Tangent` do not both run
+    /// off their touch on the side that an edge at a vertex of it leaves to,
+    /// so the touch says nothing of that edge: the side is the neighbouring
+    /// face's to give. The reader there held the edge on the face instead
+    /// (`sectors::SideRead::Abstains`), and the crossings counted at the
+    /// vertex contradict each other.
+    ///
+    /// A limit: the neighbouring face's reading not built (row 2,
+    /// `work/heldrecords/a-zero-run-bound-holds-on-where-its-reader-cannot-reach-the-neighbouring-cell.md`).
+    TouchEndsBesideEdge {
+        /// The two touching faces, A's first.
+        faces: [FaceKey; 2],
+    },
     /// **A shared rim whose carrier pair has no tangent-locus arm.**
     ///
     /// The rim routing reads the two faces' outward normals opposed
@@ -6682,6 +6696,8 @@ pub enum BooleanErrorKind {
     PoisonedCarrierDatum,
     /// [`BooleanError::TangencyUnsupported`].
     TangencyUnsupported,
+    /// [`BooleanError::TouchEndsBesideEdge`].
+    TouchEndsBesideEdge,
     /// [`BooleanError::RimCuspArmUnbuilt`].
     RimCuspArmUnbuilt,
     /// [`BooleanError::RimOverlapArmUnbuilt`].
@@ -7006,6 +7022,7 @@ impl BooleanError {
             Self::Escalated(_) => BooleanErrorKind::Escalated,
             Self::PoisonedCarrierDatum { .. } => BooleanErrorKind::PoisonedCarrierDatum,
             Self::TangencyUnsupported => BooleanErrorKind::TangencyUnsupported,
+            Self::TouchEndsBesideEdge { .. } => BooleanErrorKind::TouchEndsBesideEdge,
             Self::RimCuspArmUnbuilt { .. } => BooleanErrorKind::RimCuspArmUnbuilt,
             Self::RimOverlapArmUnbuilt { .. } => BooleanErrorKind::RimOverlapArmUnbuilt,
             Self::HeldPierceUnbuilt { .. } => BooleanErrorKind::HeldPierceUnbuilt,
@@ -7207,6 +7224,7 @@ impl BooleanError {
             | Self::NonFiniteSectorChord { .. }
             | Self::UnderflowedSectorChord { .. }
             | Self::TangencyUnsupported
+            | Self::TouchEndsBesideEdge { .. }
             | Self::RimCuspArmUnbuilt { .. }
             | Self::RimOverlapArmUnbuilt { .. }
             | Self::HeldPierceUnbuilt { .. }
@@ -7997,6 +8015,13 @@ impl BooleanError {
                  on (the closed-form witness lane — plane×cylinder along a ruling, parallel \
                  cylinders — or a rim circle the two faces share, as a smooth seam) — the pair \
                  is refused at the door rather than ignored inside"
+            ),
+            Self::TouchEndsBesideEdge { .. } => write!(
+                f,
+                "two faces touch along a line and do not both run on beside an edge that \
+                 leaves it, so the touch does not say which side of the other part the edge \
+                 is on, and the Boolean cannot yet read that from the next face. Recourse: \
+                 make the part whose face ends there longer along the touch"
             ),
             Self::RimCuspArmUnbuilt { pair, .. } => write!(
                 f,
@@ -14521,6 +14546,7 @@ mod tests {
                 BooleanErrorKind::Escalated => "Escalated",
                 BooleanErrorKind::PoisonedCarrierDatum => "PoisonedCarrierDatum",
                 BooleanErrorKind::TangencyUnsupported => "TangencyUnsupported",
+                BooleanErrorKind::TouchEndsBesideEdge => "TouchEndsBesideEdge",
                 BooleanErrorKind::RimCuspArmUnbuilt => "RimCuspArmUnbuilt",
                 BooleanErrorKind::RimOverlapArmUnbuilt => "RimOverlapArmUnbuilt",
                 BooleanErrorKind::HeldPierceUnbuilt => "HeldPierceUnbuilt",

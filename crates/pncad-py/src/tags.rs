@@ -1775,6 +1775,7 @@ pub fn boolean_error_tag(kind: BooleanErrorKind) -> &'static str {
         BooleanErrorKind::Escalated => "escalated",
         BooleanErrorKind::PoisonedCarrierDatum => "poisoned_carrier_datum",
         BooleanErrorKind::TangencyUnsupported => "tangency_unsupported",
+        BooleanErrorKind::TouchEndsBesideEdge => "touch_ends_beside_edge",
         BooleanErrorKind::RimCuspArmUnbuilt => "rim_cusp_arm_unbuilt",
         BooleanErrorKind::RimOverlapArmUnbuilt => "rim_overlap_arm_unbuilt",
         BooleanErrorKind::HeldPierceUnbuilt => "held_pierce_unbuilt",

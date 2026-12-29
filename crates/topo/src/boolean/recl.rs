@@ -346,6 +346,25 @@ pub(super) fn recl_sectors<T: crate::props::AtRestPolicy>(
                 let (na, nb) = (sa.plane(Operand::A)?, sb.plane(Operand::B)?);
                 structure_ascends(na.vec().dot(nb.vec()), T::zero())
             };
+            // A tangent pair whose glue recorded one face on one side of the
+            // other's carrier crosses nowhere, however short its sectors: all
+            // `On`, none of them leaves the other face by the band, and the
+            // pair meets nothing.
+            let on = |codes| codes == (SideCode::On, SideCode::On);
+            let sided = |own: Operand, of, target| {
+                matches!(
+                    declared.cover(own, of, own.other(), target),
+                    Some(super::CoverSide::Off(_))
+                )
+            };
+            if class == Some(GlueClass::Tangent)
+                && on(ca)
+                && on(cb)
+                && (sided(Operand::A, sa.face, sb.face) || sided(Operand::B, sb.face, sa.face))
+            {
+                records[i].intersect = false;
+                continue;
+            }
             let holds = |held_by: Operand, which| match held_by {
                 Operand::A => super::sectors::holds_bound(sa, sb, which, band),
                 Operand::B => super::sectors::holds_bound(sb, sa, which, band),
@@ -2020,6 +2039,7 @@ pub(super) fn resolve_edge_edge<T: crate::props::AtRestPolicy>(
                 (own_sec.reached_bounds(), second),
                 arm,
                 declared.tangent_locus(own_op, own_sec.face, other_op, other_sec.face),
+                declared.cover(own_op, own_sec.face, other_op, other_sec.face),
                 read,
                 band,
             )?
@@ -2457,6 +2477,7 @@ fn resolve_edge_sector<T: crate::props::AtRestPolicy>(
                 (own_sec.reached_bounds(), second),
                 arm,
                 declared.tangent_locus(own_op, own_sec.face, ref_op, ref_sector.face),
+                declared.cover(own_op, own_sec.face, ref_op, ref_sector.face),
                 read,
                 band,
             )?

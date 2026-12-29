@@ -1356,6 +1356,34 @@ fn at_departure<T: Decide>(
     }
 }
 
+/// **Whether a glued touch of these two operands' sectors abstains for one of
+/// their bounds** ([`TouchSide::Abstains`]): the pair of faces, A's first. The
+/// readers that hold such a bound `On` hold an interim, so a count of
+/// crossings that contradicts itself beside one is of that interim, and the
+/// refusal names it ([`BooleanError::TouchEndsBesideEdge`]). A touch that does
+/// not read here abstains for nothing.
+pub(super) fn abstaining_touch<T: geom_brep::ScalarLanes>(
+    a: &[BoolSector<T>],
+    b: &[BoolSector<T>],
+    touch: impl Fn(FaceKey, FaceKey) -> Option<TangentTouch<T>>,
+    band: Band,
+) -> Option<[FaceKey; 2]> {
+    let pairs = a.iter().flat_map(|sa| b.iter().map(move |sb| (sa, sb)));
+    pairs
+        .filter_map(|(sa, sb)| Some((sa, sb, touch(sa.face, sb.face)?)))
+        .find(|&(sa, sb, touch)| {
+            [(sa, sb), (sb, sa)].into_iter().any(|(own, other)| {
+                [Which::Start, Which::End].into_iter().any(|which| {
+                    matches!(
+                        touch_side(own, which, other, touch, band),
+                        Ok(TouchSide::Abstains)
+                    )
+                })
+            })
+        })
+        .map(|(sa, sb, _)| [sa.face, sb.face])
+}
+
 /// A tangent sector's two bounds, each with its own reach, and the arm
 /// its pair's second order is levered at, or the arm's refusal
 /// ([`tangent_lump`]).
@@ -1394,10 +1422,20 @@ pub(super) type LumpBounds<T> = ([(Vec3<T>, Lever<T>); 2], Result<SecondArm<T>, 
 /// and both bounds at an EXACT second-order zero, or held `On` where the
 /// touch does not decide them ([`SideRead::Abstains`], an interim: the
 /// lump holds one face and cannot reach the other body's cell beside the
-/// bound), are an osculating sector, locally conformal to every order the kernel
-/// measures over its reach, so it lumps as a one-carrier pair does under
-/// the pair's sense bit (`sector_outward` against `other_outward`, levered at
-/// `arm`: opposed the Eq. 15.3 ⁻ lump, aligned the ⁺).
+/// bound), are a sector on the other face as far as it is read.
+///
+/// **Such a sector is on the side that the glue recorded** (`recorded`, C4's
+/// one-sided cover, [`super::GluedPairs::cover`]): the whole face lies on one
+/// closed side of the other's carrier, so a sector of it too short to leave
+/// the carrier by the band is on that side as the rest is. Nothing is read
+/// again, at no other lever. Where a bound is held `On` because the touch does
+/// not decide it, the record is not asked: it is of the same carrier, which
+/// holds no face beside that bound.
+///
+/// Where the glue recorded no side, the pair is locally conformal to every
+/// order the kernel measures over its reach, so it lumps as a one-carrier pair
+/// does under the pair's sense bit (`sector_outward` against `other_outward`,
+/// levered at `arm`: opposed the Eq. 15.3 ⁻ lump, aligned the ⁺).
 #[allow(clippy::too_many_arguments)]
 pub(super) fn tangent_lump<T: Decide + geom::StoresFoot>(
     sector_surface: &geom::Surface<T>,
@@ -1412,6 +1450,7 @@ pub(super) fn tangent_lump<T: Decide + geom::StoresFoot>(
     (bounds, second): LumpBounds<T>,
     arm: Lever<T>,
     glued: Option<geom::Curve3<T>>,
+    recorded: Option<super::CoverSide>,
     read: DeclarationRead,
     band: Band,
 ) -> Result<SideCode, BooleanError> {
@@ -1448,6 +1487,7 @@ pub(super) fn tangent_lump<T: Decide + geom::StoresFoot>(
     // one side ([`climb_agreeing`]); an in-band bound is kept, refusing
     // only where neither shows one.
     // any-climb: row — t4-ports-unpinned-for-a-kept-reading-ahead-of-an-answer
+    let abstained = core::cell::Cell::new(false);
     let climbed = climb_agreeing::<T, _, _, _>(
         bounds,
         |(dir, reach)| match tangent_relative_side(
@@ -1464,7 +1504,11 @@ pub(super) fn tangent_lump<T: Decide + geom::StoresFoot>(
             // decide the bound, and the lump, holding one face, cannot
             // reach the other body's cell that does (row
             // `a-zero-run-bound-holds-on-where-its-reader-cannot-reach-the-neighbouring-cell`).
-            Ok(SideRead::Abstains | SideRead::Side(SideCode::On)) => Rung::Passes,
+            Ok(SideRead::Abstains) => {
+                abstained.set(true);
+                Rung::Passes
+            }
+            Ok(SideRead::Side(SideCode::On)) => Rung::Passes,
             Ok(SideRead::Side(code)) => Rung::Answers(code),
             Err(escalation) => Rung::InBand(escalation),
         },
@@ -1479,6 +1523,25 @@ pub(super) fn tangent_lump<T: Decide + geom::StoresFoot>(
         // The exact-zero osculating residue (doc above): locally
         // conformal, so the pair's sense bit picks the Eq. 15.3 posture.
         Ok(Climb::Passed) => {
+            if let Some(super::CoverSide::Off(side)) = recorded
+                && !abstained.get()
+            {
+                // The side is of the other carrier's implicit form, whose
+                // gradient may run against the face's outward normal.
+                let gradient = geom_brep::implicit_gradient(other_surface, p).normalize();
+                let outward = decide(
+                    SectorPairRead::DepartureSense,
+                    Margin::of(gradient.dot(n_ref)),
+                    band,
+                )?;
+                return match outward {
+                    Sign::Zero => Err(BooleanError::ClassificationInvariant {
+                        what: "a carrier's gradient at a touch is across its face's outward normal",
+                    }),
+                    outward if outward == side => Ok(SideCode::Out),
+                    _ => Ok(SideCode::In),
+                };
+            }
             let posture = match crate::validate::decide(
                 DeclaredSectorRead::LumpSenses,
                 Margin::levered(sector_outward.vec().dot(n_ref), arm),
@@ -7295,6 +7358,7 @@ mod tests {
             fixture_bounds(0.5),
             geom_core::test_support::fixture_lever(0.5),
             None,
+            None,
             DeclarationRead::Spent(GlueClass::Tangent),
             b,
         )
@@ -7316,6 +7380,7 @@ mod tests {
             FaceKey::default(),
             fixture_bounds(0.5),
             geom_core::test_support::fixture_lever(0.5),
+            None,
             None,
             DeclarationRead::Spent(GlueClass::Tangent),
             b,
@@ -7349,6 +7414,7 @@ mod tests {
             fixture_bounds(0.25),
             geom_core::test_support::fixture_lever(0.25),
             None,
+            None,
             DeclarationRead::Spent(GlueClass::Tangent),
             b,
         )
@@ -7370,6 +7436,7 @@ mod tests {
             FaceKey::default(),
             fixture_bounds(zero_arm),
             geom_core::test_support::fixture_lever(zero_arm),
+            None,
             None,
             DeclarationRead::Spent(GlueClass::Tangent),
             b,
@@ -7421,6 +7488,7 @@ mod tests {
                 FaceKey::default(),
                 (bounds, second),
                 geom_core::test_support::fixture_lever(arm),
+                None,
                 None,
                 DeclarationRead::Spent(GlueClass::Tangent),
                 b,
@@ -7536,6 +7604,80 @@ mod tests {
         assert_eq!(lump(Ok(SecondArm::OwnReach), 0.5).unwrap(), SideCode::Out);
     }
 
+    /// **A sector that no bound shows off the other face is on the side the
+    /// glue recorded**, whatever the op and the sector's own sense: a side of
+    /// the carrier's implicit form, so of the material by the face's sense. The
+    /// record is not asked where the touch does not decide a bound: the sector
+    /// lumps on its senses, which part by op.
+    #[test]
+    fn a_sector_on_a_touch_throughout_lumps_on_its_recorded_side() {
+        use super::super::{BooleanOp, CoverSide};
+        let b = band();
+        let p = geom_core::Point3::new(2.0, 0.5, 1.0);
+        let z =
+            |z: f64| OutwardNormal::from_chart(Vec3::new(0.0, 0.0, z), geom_brep::FaceSense::ALONG);
+        let zero = (b.zero() * 0.5).sqrt();
+        let x = Vec3::new(1.0, 0.0, 0.0);
+        let lump = |other_out: f64, own_out: f64, op, side, second| {
+            tangent_lump(
+                &y_cyl(1.25, 0.25),
+                &y_cyl(1.5, 0.5),
+                fixture_reach(),
+                z(other_out),
+                z(own_out),
+                p,
+                op,
+                Operand::A,
+                FaceKey::default(),
+                (
+                    [(x, geom_core::test_support::fixture_lever(zero)); 2],
+                    Ok(second),
+                ),
+                geom_core::test_support::fixture_lever(zero),
+                None,
+                side,
+                DeclarationRead::Spent(GlueClass::Tangent),
+                b,
+            )
+            .unwrap()
+        };
+        let on = SecondArm::<f64>::fixture(zero, x);
+        let abstains = SecondArm::Sides {
+            across: x,
+            runs: [SideArm::Zero; 2],
+        };
+        // At the ruling the fat cylinder's gradient is down, away from its axis.
+        for (other_out, side, want) in [
+            (-1.0, Sign::Negative, SideCode::In),
+            (-1.0, Sign::Positive, SideCode::Out),
+            (1.0, Sign::Negative, SideCode::Out),
+            (1.0, Sign::Positive, SideCode::In),
+        ] {
+            let recorded = Some(CoverSide::Off(side));
+            for own_out in [1.0, -1.0] {
+                for op in [BooleanOp::Union, BooleanOp::Subtract, BooleanOp::Intersect] {
+                    assert_eq!(
+                        lump(other_out, own_out, op, recorded, on),
+                        want,
+                        "{op:?}, the other's outward {other_out}, the sector's {own_out}, {side:?}"
+                    );
+                    let senses = lump(other_out, own_out, op, None, on);
+                    for (side, second) in [
+                        (recorded, abstains),
+                        (Some(CoverSide::Unread), on),
+                        (Some(CoverSide::On), on),
+                    ] {
+                        assert_eq!(
+                            lump(other_out, own_out, op, side, second),
+                            senses,
+                            "no side is recorded, or the touch does not decide the bound"
+                        );
+                    }
+                }
+            }
+        }
+    }
+
     /// The self-contradiction and out-of-lane arms stay typed: a
     /// definitely-apart pair at the lump site is the classification
     /// invariant family; a kind pair outside the DEV-1 lane keeps the
@@ -7558,6 +7700,7 @@ mod tests {
             FaceKey::default(),
             fixture_bounds(0.5),
             geom_core::test_support::fixture_lever(0.5),
+            None,
             None,
             DeclarationRead::Spent(GlueClass::Tangent),
             b,
@@ -7585,6 +7728,7 @@ mod tests {
             FaceKey::default(),
             fixture_bounds(0.5),
             geom_core::test_support::fixture_lever(0.5),
+            None,
             None,
             DeclarationRead::Spent(GlueClass::Tangent),
             b,

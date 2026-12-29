@@ -17,7 +17,7 @@ use geom_core::{Point2, Tol};
 use profile::test_support::bulge_loop;
 use profile::{ProfileLoop, RawLoop, SketchPlane};
 use sweep::test_support::{extruded, finished, sketch_at};
-use topo::{AtRestBody, BooleanOp, BooleanResult};
+use topo::{AtRestBody, BooleanError, BooleanOp, BooleanResult};
 
 fn tol() -> Tol {
     Tol::witness()
@@ -108,29 +108,120 @@ fn a_short_post_beside_a_long_one_combines_at_every_height() {
     }
 }
 
+/// The half of `whole` over the plane `z = slope·(y − 2.5)`.
+fn over_a_slant(whole: &AtRestBody<f64>, slope: f64) -> AtRestBody<f64> {
+    let at = |y: f64| slope * (y - 2.5);
+    let below = [(0.5, -9.0), (4.5, -9.0), (4.5, at(4.5)), (0.5, at(0.5))];
+    let below = ProfileLoop::polygon(below.map(|(y, z)| Point2::new(y, z)));
+    let side = SketchPlane::yz();
+    let cut = finished("a cut", extruded(side, vec![below], 4.0, tol()), tol());
+    let Ok(BooleanResult::Body(over)) = topo::subtract(whole, &cut, tol()) else {
+        panic!("the slant cut");
+    };
+    over.body
+}
+
 /// **A post whose foot is cut on a slant**, over one that ends where the slant
 /// crosses the touch: the slanted edge is the bound inside the other's corner,
 /// and no divider is.
 #[test]
 fn a_post_cut_on_a_slant_over_another_combines() {
     for slope in [1.0, -1.0, 0.3] {
-        let at = |y: f64| slope * (y - 2.5);
-        let below = [(0.5, -9.0), (4.5, -9.0), (4.5, at(4.5)), (0.5, at(0.5))];
-        let below = ProfileLoop::polygon(below.map(|(y, z)| Point2::new(y, z)));
-        let side = SketchPlane::yz();
-        let cut = finished("a cut", extruded(side, vec![below], 4.0, tol()), tol());
         for (pa, pb) in [(0.0, 0.0), (FRAC_PI_2, 0.0)] {
             // The plane passes the post's axis at `z = 0`, so half of it is left.
-            let whole = post(1.0, 0.5, pa, [-3.0, 3.0]);
-            let Ok(BooleanResult::Body(over)) = topo::subtract(&whole, &cut, tol()) else {
-                panic!("the slant cut");
-            };
+            let over = over_a_slant(&post(1.0, 0.5, pa, [-3.0, 3.0]), slope);
             let area = PI * 0.25;
             for (z, height) in [([-1.0, 0.0], 1.0), ([0.0, 1.0], 1.0)] {
                 let what = format!("slope {slope}, seams {pa}, {pb}, the other over {z:?}");
                 let other = post(2.0, 0.5, pb, z);
-                touch(&what, &over.body, &other, [area * 3.0, area * height]);
+                touch(&what, &over, &other, [area * 3.0, area * height]);
             }
         }
+    }
+}
+
+/// A height so far under `√(2rε)` that a rod of it ends each slanted edge
+/// within `ε` of its wall's tangent plane.
+fn stub() -> f64 {
+    (0.1 * tol().eps().sqrt()).log2().round().exp2()
+}
+
+/// A block with a round bore of radius 0.6 about `(0.9, 2.5)`, one wall of it at
+/// `x = 1.5`, its seams at `phase`, and its volume over a plane through the
+/// bore's axis at `z = 0`.
+fn bored(phase: f64) -> (AtRestBody<f64>, f64) {
+    let at = |t: f64| Point2::new(0.9 + 0.6 * t.cos(), 2.5 + 0.6 * t.sin());
+    let bore = bulge_loop(vec![(at(phase), 1.0), (at(phase + PI), 1.0)]);
+    let outer = [(0.0, 1.0), (3.0, 1.0), (3.0, 4.0), (0.0, 4.0)];
+    let outer = RawLoop::polygon(outer.map(|(x, y)| Point2::new(x, y)));
+    let block = extruded(sketch_at(-3.0), vec![outer, bore], 6.0, tol());
+    (finished("a block", block, tol()), 3.0 * (9.0 - PI * 0.36))
+}
+
+/// **A post cut on a slant beside a stub that ends where the slant crosses the
+/// touch**, and a bore so cut about the same stub, where the touch is concave.
+/// The slanted edge is cut where the stub's wall ends, and over the piece
+/// neither wall leaves the other's tangent plane by `ε`: the side is the one
+/// that the glue recorded. Red with the piece lumped on its senses, or the pair
+/// of sectors on the touch throughout kept: a surviving record on the face, or
+/// an odd count of crossings.
+#[test]
+fn a_slant_beside_a_stub_combines() {
+    slants_beside_a_stub(&[1.0], &[FRAC_PI_2]);
+}
+
+/// [`a_slant_beside_a_stub_combines`] at more slopes and seams.
+#[test]
+fn a_slant_beside_a_stub_combines_at_every_slope() {
+    slants_beside_a_stub(&[1.0, -1.0, 0.3, 2.0], &[0.0, FRAC_PI_2]);
+}
+
+fn slants_beside_a_stub(slopes: &[f64], phases: &[f64]) {
+    let (h, area) = (stub(), PI * 0.25);
+    for &slope in slopes {
+        for &pa in phases {
+            let what = format!("slope {slope}, seams {pa} on the long one, a stub of {h:e}");
+            let long = over_a_slant(&post(1.0, 0.5, pa, [-3.0, 3.0]), slope);
+            let beside = post(2.0, 0.5, FRAC_PI_2, [-h, 0.0]);
+            touch(&what, &long, &beside, [area * 3.0, area * h]);
+
+            let (block, volume) = bored(pa);
+            let bore = over_a_slant(&block, slope);
+            let inside = post(1.0, 0.5, FRAC_PI_2, [-h, 0.0]);
+            touch(
+                &format!("{what}, in a bore"),
+                &bore,
+                &inside,
+                [volume, area * h],
+            );
+        }
+    }
+}
+
+/// **A stub about the height where the slant crosses the touch** ends beside
+/// an edge that only one of the two walls runs on beside. Its union is refused
+/// by that name, never as a fault of the kernel's; the other ops are the touch's.
+#[test]
+fn a_slant_beside_a_stub_about_it_is_refused_where_the_touch_ends() {
+    let h = stub();
+    let long = over_a_slant(&post(1.0, 0.5, 0.0, [-4.0, 4.0]), 1.0);
+    let about = post(2.0, 0.5, 0.0, [-h, 2.0 * h]);
+    for (a, b) in [(&long, &about), (&about, &long)] {
+        let out = topo::union(a, b, tol());
+        assert!(
+            matches!(out, Err(BooleanError::TouchEndsBesideEdge { .. })),
+            "{out:?}"
+        );
+        assert!(matches!(
+            topo::intersect(a, b, tol()),
+            Ok(BooleanResult::Empty)
+        ));
+        let Ok(BooleanResult::Body(left)) = topo::subtract(a, b, tol()) else {
+            panic!("the difference");
+        };
+        let volume =
+            |b: &AtRestBody<f64>| topo::test_support::pinned_volume("the answer", b, tol()).volume;
+        let (got, want) = (volume(&left.body), volume(a));
+        assert!((got - want).abs() <= 1e-9 * want, "{got}, want {want}");
     }
 }

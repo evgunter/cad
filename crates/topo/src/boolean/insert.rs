@@ -546,6 +546,10 @@ pub(super) fn plan_null_pairs<T: crate::props::AtRestPolicy>(
         return Ok(plan); // touching without crossing: 3′ contact only
     }
     if !survivors.len().is_multiple_of(2) {
+        let touch = |fa, fb| declared.touch(Operand::A, fa, Operand::B, fb);
+        if let Some(faces) = super::sectors::abstaining_touch(a_sectors, b_sectors, touch, band) {
+            return Err(BooleanError::TouchEndsBesideEdge { faces });
+        }
         return Err(BooleanError::ClassificationInvariant {
             what: "odd number of surviving crossing records at a vertex pair",
         });

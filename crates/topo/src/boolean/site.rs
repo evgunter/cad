@@ -252,6 +252,10 @@ macro_rules! each_cited {
                 $c!(Operand::A, Face, pair.a);
                 $c!(Operand::B, Face, pair.b);
             }
+            BooleanError::TouchEndsBesideEdge { faces: [a, b] } => {
+                $c!(Operand::A, Face, *a);
+                $c!(Operand::B, Face, *b);
+            }
             BooleanError::RimOverlapArmUnbuilt {
                 faces: [(a, _), (b, _)],
             } => {
