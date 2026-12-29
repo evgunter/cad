@@ -75,23 +75,33 @@ fn heights(r: f64) -> [f64; 4] {
     [30.0, 1.0, 0.3, 0.08].map(|k| (k * (2.0 * r * tol().eps()).sqrt()).log2().round().exp2())
 }
 
-/// **Two posts**, the short one at the long one's foot and part way up it, both
-/// seams on the touch, one, or neither. Red where a pair of sectors speaks for a
-/// ray that the other does not hold: an odd count of crossings, where both are
-/// on it.
+/// **Two posts** of radius `r`, one a unit up from the other's foot and `down`
+/// below it, the other `h` tall, their seams at these phases.
+fn posts(r: f64, h: f64, down: f64, [pa, pb]: [f64; 2]) {
+    let long = post(1.0 - r, r, pa, [-down, 1.0]);
+    let short = post(1.0 + r, r, pb, [0.0, h]);
+    let area = PI * r * r;
+    let what = format!("r {r}, {h:e} high, the long one {down} below, seams {pa}, {pb}");
+    touch(&what, &long, &short, [area * (1.0 + down), area * h]);
+}
+
+/// The pose of [`a_short_post_beside_a_long_one_combines_at_every_height`] whose
+/// walls bend by about `ε` over the short one, both seams on the touch.
+#[test]
+fn a_short_post_beside_a_long_one_combines() {
+    posts(0.5, heights(0.5)[1], 0.0, [0.0, 0.0]);
+}
+
+/// **The short one at the long one's foot and part way up it**, both seams on
+/// the touch, or one. Red where a pair of sectors speaks for a ray that the
+/// other does not hold: an odd count of crossings, where both are on it.
 #[test]
 fn a_short_post_beside_a_long_one_combines_at_every_height() {
     for r in [0.5, 0.0625] {
         for h in heights(r) {
             for down in [0.0, 1.0] {
-                for (pa, pb) in [(0.0, 0.0), (0.0, FRAC_PI_2), (FRAC_PI_2, 0.0)] {
-                    let long = post(1.0 - r, r, pa, [-down, 1.0]);
-                    let short = post(1.0 + r, r, pb, [0.0, h]);
-                    let area = PI * r * r;
-                    let volumes = [area * (1.0 + down), area * h];
-                    let what =
-                        format!("r {r}, {h:e} high, the long one {down} below, seams {pa}, {pb}");
-                    touch(&what, &long, &short, volumes);
+                for seams in [[0.0, 0.0], [0.0, FRAC_PI_2], [FRAC_PI_2, 0.0]] {
+                    posts(r, h, down, seams);
                 }
             }
         }
