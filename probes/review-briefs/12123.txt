@@ -1,0 +1,22 @@
+You are the reviewer of evgunter/cad PR 12123 (a Rust B-rep CAD kernel), frozen head 74ec247fadd582c71411a461a29895858460f3d2 (`git fetch origin refs/pull/12123/head`), merge base with `main` ea04d42367a6ccf4e91fc08f887e1b2864820ad9. Check out that exact commit. Your unit is the whole diff between the two, and the style lane over it. Don't read the commit log, and ignore any other worktree or process you notice. Other agents share the machine: keep to its build lock and thread limits.
+
+Read first: `docs/prompts/reviewer-style-lane.md` in full (`git show origin/main:docs/prompts/reviewer-style-lane.md`; the second half of your brief); the PR body (`gh api repos/evgunter/cad/pulls/12123 --jq .body`); in `crates/topo/src/injective.rs`: `in_its_chart` and `stands_clear` whole, `hair`, `few_ulps`, `rect_jet`, `reach_of`, `corner_rect`, and every caller of `stands_clear`; `stands_clear_rows.rs`; the tracker row the PR adds.
+
+Background. A corner's curve must be shown to get a band clear of the corner's straight edge before its side is read. That distance is in metres, so the chart's metric is read over a box of the curve's points. A flat box was given a few ulps of height, always upward; at the upper end of a spline's knot domain that is outside it, where the jet bounds nothing, so valid solids were refused. The PR gives the height inside the domain and reads a box end a few ulps past the domain at the domain's end. It is urgent, because main refuses those solids today, and short.
+
+**A curve that doesn't get a band clear must not be read as clear. Undecided must mean refused.**
+
+Falsify:
+1. **"No point of the chart lies past the domain's end."** `stands_clear` takes `over` and `from` from the curve's own enclosure, which may run past the domain. The metric is now read on a box that no longer holds that part. Is the certificate still about the curve that it steps along, with the value at the end standing for the ulps beyond? What of a curve that truly runs out of the domain by a few ulps, on a closed or periodic net, where the chart does go on?
+2. **`few_ulps(near)`** near zero, near a large knot value, and on a domain whose whole width is a few ulps. `certified_hi` and `certified_lo` of a domain whose knots have width, or that come out crossed (`clamp` panics where first > last): can `first > last` or a NaN reach `clamp`?
+3. **`hair` with the domain as its limits:** a flat box at either end, in the middle, and a box already as wide as the domain. Does it always hold what it was given, after the snap?
+4. **The other charts.** Off a spline's own chart the box is what it was. A spline's face read in another map (`Map` other than `Chart`), an analytic surface with a bounded chart (a pole, an apex): is the old upward pad harmless there?
+5. **"The same pad elsewhere: none."** Search for yourself: every widening before a jet or an evaluation, in `injective.rs`, its modules, `clearance.rs` and `wall_row`. For `over_segment`, `ends_apart` and `Stretch::holds_the_edge`, which ask a flat box with no pad: is a refusal the worst that comes of it?
+6. **Bodies.** The three solids named in the body, and two of your own whose rim lies on a spline's last knot: whole, at 1e-9 and 1.37e-12, both ways round, one off the axes.
+7. **Rows and mutants:** the pad upward again; the snap taken out; the snap with no limit; the lower end only.
+
+These claims are what the dispatcher believes; correct them where the tree says otherwise. Compare any red with the merge base before you count it.
+
+Rules: read-only on GitHub (no comments, reviews, pushes or PR changes). Keep scratch files named `r12123-*`. Don't run whole suites. Don't name your model anywhere in the report, and don't put a `Co-Authored-By` line on anything.
+
+The report is under 1,300 words, headed "Review report, PR 12123". Start with a verdict on this ladder: APPROVE, APPROVE-WITH-FIXES, NOT-MERGEABLE-AS-IS, REJECT. Then the findings, each MAJOR, MINOR or NOTE, with `file:line`, sure/likely/unsure, and whether it was demonstrated (run) or by inspection. Then ratings 1 to 5, one line of evidence each, for idiom and structure, test quality, and honesty of docs and comments. Then the style questions you exercised, and what you did not check.
