@@ -155,8 +155,9 @@ fn two_ridges_in_one_face_are_filled() {
 /// **A ridge half a zero off the face is on it, to either side, and one 20
 /// zeros off is a tunnel's mouth or stands clear**: filled, the first and the
 /// last give the cube, and the mouth's tool stands proud of it by a prism as
-/// high as the ridge is off. Between them the cut refuses by its margin, and
-/// so does a tool half a zero off the cavity it would fill.
+/// high as the ridge is off. Between them the cut refuses by its margin. A tool
+/// half a zero off the cavity it would fill gives the cube or refuses by its
+/// margin, and leaves no sliver.
 #[test]
 fn a_ridge_beside_the_face_fills_or_refuses() {
     let tol = Tol::witness();
@@ -186,8 +187,12 @@ fn a_ridge_beside_the_face_fills_or_refuses() {
     let hollow = less("on the face", &cube(), &tool(0.0));
     for zeros in [0.5, -0.5] {
         let what = format!("a tool {zeros} zeros off its cavity");
-        escalates(&what, topo::union(&hollow, &tool(zeros), tol));
-        escalates(&what, topo::union(&tool(zeros), &hollow, tol));
+        for (a, b) in [(&hollow, &tool(zeros)), (&tool(zeros), &hollow)] {
+            match topo::union(a, b, tol) {
+                Err(BooleanError::Escalated(_)) => {}
+                read => holds(&what, &built(&what, read), WHOLE),
+            }
+        }
     }
 }
 
@@ -208,5 +213,31 @@ fn a_gap_between_two_prisms_is_filled() {
     // Half of either prism's end is in the block, from the line out.
     let side = block((2.0, 6.0), (0.0, 4.0), (1.0, 3.0));
     let both = built("a block beside it", topo::union(&pair, &side, tol));
-    holds("a block beside it", &both, (1, 14, 32, 16.0 + 32.0 - 4.0));
+    holds("a block beside it", &both, (1, 15, 35, 16.0 + 32.0 - 4.0));
+}
+
+/// *Not yet*: **a ridge that is an arc or a whole ring in a plane face refuses
+/// the refill** where the tool's arc meets the slit's, before any loop is read
+/// (`work/sectarms/a-cavity-whose-ridge-is-an-arc-in-a-flat-face-refuses-to-be-filled.md`).
+#[test]
+fn a_ring_ridge_in_a_flat_face_refuses_by_name() {
+    let tol = Tol::witness();
+    let block = block((-4.0, 4.0), (-2.0, 2.0), (-4.0, 4.0));
+    for turn in [
+        sweep::Revolution::Full,
+        sweep::Revolution::Partial(std::f64::consts::FRAC_PI_2),
+    ] {
+        let tip = [(1.0, 0.0), (3.0, 0.0), (2.0, 2.0)];
+        let tip = tip.map(|(x, y)| (Point2::new(x, y), 0.0)).to_vec();
+        let tool = sweep::test_support::revolved_about_y(tip, turn, tol);
+        let tool = finished("the ring", tool, tol);
+        let hollow = less("the ring's cavity", &block, &tool);
+        for (a, b) in [(&hollow, &tool), (&tool, &hollow)] {
+            let read = topo::union(a, b, tol);
+            assert!(
+                matches!(read, Err(BooleanError::CurvedPierceUnsupported { .. })),
+                "{read:?}"
+            );
+        }
+    }
 }

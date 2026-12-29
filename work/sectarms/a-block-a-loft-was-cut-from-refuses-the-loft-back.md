@@ -2,8 +2,9 @@
 id: a-block-a-loft-was-cut-from-refuses-the-loft-back
 kind: issue
 title: A cavity whose ridge lies in a face of the block, both its ends inside that face, refuses to be filled again
-status: open
+status: closed
 opened: 2026-12-28
+closed: 2026-12-29
 priority: P0
 cost: M
 ---
@@ -52,13 +53,20 @@ cavity's and read no side. The other has no region, only the opened edge, and
 reads none either. `sliver_along_a_slit` answers there for a face of no area,
 and here is no face. Traced on the planar poses; the lofts above are not.
 
-**The parts of a loft cut in two along its ring's face refuse as well.** The
-degree-1 waist (1.4, 1, 1.4) and the block `x` 1 to 3, `y` ±3, `z` −1 to 3:
+## Closed
 
-| Union | Refuses |
-|---|---|
-| (waist ∩ block) ∪ waist | `CurvedBooleanUnsupported`, on operand B's spline face |
-| waist ∪ (waist ∩ block) | `FallbackExtentUnsupported` |
-| (waist less block) ∪ (waist ∩ block), either order | `EdgeInFace { SplineFace }` |
+The loop that holds no area is read by the material about its chords: where two
+wedges of the other solid leave a gap on either side of the tool's ridge, the
+loop lies in the gap the tool does not fill, outside the other solid
+(`crates/topo/src/boolean/join.rs`, `lies_in_a_gap`). A wall of a loft is read
+there by the edge's image on its chart. Rows:
+`crates/sweep/tests/a_cavity_with_a_ridge_in_a_face_is_filled_again.rs`, and
+`a_spline_edge_lying_in_a_face::a_block_a_loft_was_cut_from_takes_it_back`.
 
-Not traced: that these share a cause with the table above is not shown.
+Left, each on a row of its own: a ridge that is an arc
+(`a-cavity-whose-ridge-is-an-arc-in-a-flat-face-refuses-to-be-filled`), the other
+operations of the cavity and its tool
+(`a-cavity-whose-ridge-lies-in-a-face-refuses-its-own-tool`), a loft wholly inside
+the block (`a-loft-wholly-inside-a-block-refuses-to-fill-its-own-cavity`), and the
+two parts of a loft cut at its ring's face
+(`the-two-parts-of-a-loft-cut-at-its-rings-face-refuse-to-unite`).
