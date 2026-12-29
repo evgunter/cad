@@ -2,10 +2,11 @@
 id: a-prism-with-a-joint-a-hair-off-tangent-does-not-shell
 kind: issue
 title: A prism whose line runs into its arc a hair off tangent does not shell
-status: open
+status: dispatched
 opened: 2026-12-26
 priority: P1
 cost: M
+branch: shell/axial-corner-pairs
 ---
 
 Found by the review of PR 10868, which builds these prisms: a line drawn into

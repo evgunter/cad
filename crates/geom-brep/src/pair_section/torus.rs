@@ -38,7 +38,8 @@
 //! when it is carried. Over a tangent gap the components are one tangent
 //! component, a point where the pose is a touch. A coaxial sphere's,
 //! wall's or torus's tangent parallel is listed, and its tangency stands among the
-//! verdicts, only where the operation's region is not decided clear of it
+//! verdicts, only where the region (inside the Boolean the ball of the one
+//! the pair's own faces can share, C3) is not decided clear of it
 //! (`super::locus_listed`); the poses' rows are read over the torus's
 //! ball whatever the region.
 

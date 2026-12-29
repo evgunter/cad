@@ -3322,7 +3322,9 @@ fn surfaces_verdict<T: Decide + Bounds + crate::props::AtRestPolicy>(
             fa.surface,
             fb.surface,
             &overlap_reach(fa.cover, fb.cover, band),
-            sections.region_for(fa.surface, fb.surface),
+            // The held pair's region's ball (plane × cone, held for the
+            // join), and a pair the table does not hold the operation's.
+            sections.pair_ball((a, fa.face), (b, fb.face)),
             T::ssi_lane(),
             band,
             super::spline_known::shared(
