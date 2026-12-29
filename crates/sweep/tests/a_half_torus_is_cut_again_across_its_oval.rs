@@ -206,12 +206,8 @@ fn a_cut_that_grazes_an_oval_is_never_a_wrong_body() {
                     }
                     Ok(BooleanResult::Empty) => (0.0, 0.0),
                     Ok(other) => panic!("{what}: {other:?}"),
-                    Err(e) => {
-                        eprintln!("Z {what}: {}", &format!("{e:?}")[..90]);
-                        continue;
-                    }
+                    Err(_) => continue,
                 };
-                eprintln!("Z {what}: built");
                 built += 1;
                 let off = (volume_read - volume).abs();
                 assert!(off <= pad + 1e-4, "{what}: {off:e} off, pad {pad:e}");
