@@ -805,7 +805,9 @@ fn a_step_that_does_not_show_where_it_meets_the_seed_is_taken_shorter() {
 
 /// A circle with a spike up to twice as high as it is wide, far narrower
 /// than a step, seeds on its top and down both its sides: the lap is one,
-/// whatever of the spike the first step over it runs past.
+/// whatever of the spike the first step over it runs past. One that leans over
+/// is not read yet
+/// (`work/sectarms/a-seed-on-a-leaning-spike-narrower-than-a-step-is-passed.md`).
 ///
 /// Red where a step that does not show where it meets the seed is taken as
 /// it stands.
