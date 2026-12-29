@@ -471,23 +471,27 @@ fn a_shell_does_not_depend_on_where_the_seams_are() {
                 origins_stand(&label, (&body, &out.body), &said, (t, 6.0));
             }
             Err(e) => {
-                use topo::{CutTrouble, ReplaceFaceError, ShellError};
+                use topo::{CutTrouble, ReplaceFaceError as R};
+                let topo::ShellError::Face { error, .. } = &e else {
+                    panic!("{label}: it shells, got {e:?}")
+                };
                 let faces = |body: &AtRestBody<f64>| body.faces().count();
-                let why = match &e {
-                    ShellError::Face {
-                        error: ReplaceFaceError::Escalated { .. },
-                        ..
-                    } => "undecided",
-                    ShellError::Face {
-                        error:
-                            ReplaceFaceError::CutNotLaid {
-                                why: CutTrouble::Touches | CutTrouble::TooNear,
-                                ..
-                            },
+                let other_faces = || {
+                    let inset = run.inset(t, tol);
+                    inset.is_ok_and(|inset| faces(&inset) != faces(&body))
+                };
+                let why = match &**error {
+                    R::Escalated { .. } => "undecided",
+                    R::CutNotLaid {
+                        why: CutTrouble::Touches | CutTrouble::TooNear,
                         ..
                     } => "a cut touches",
-                    _ if run.inset(t, tol).is_ok_and(|b| faces(&b) != faces(&body)) => {
-                        "the wall has other faces"
+                    R::MovedCornersPass { .. }
+                    | R::MovedEdgesMeet { .. }
+                    | R::CornerSection { .. }
+                        if other_faces() =>
+                    {
+                        "the inset wall has other faces"
                     }
                     _ => panic!("{label}: it shells, got {e:?}"),
                 };
@@ -784,7 +788,7 @@ fn a_wall_whose_inset_has_other_faces_refuses_in_words() {
         };
         use topo::ReplaceFaceError as R;
         assert!(
-            matches!(error, R::MovedEdgesMeet { .. } | R::CornerSection { .. }),
+            matches!(**error, R::MovedEdgesMeet { .. } | R::CornerSection { .. }),
             "{label}: {error:?}"
         );
         let words = got.unwrap_err().to_string();

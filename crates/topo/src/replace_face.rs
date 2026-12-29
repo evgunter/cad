@@ -1189,7 +1189,10 @@ impl<T: Real> ReplaceFaceError<T> {
                 | SectionVerdict::BranchUnfound
                 | SectionVerdict::Tangent
                 | SectionVerdict::Corner { .. }
-                | SectionVerdict::Value(_) => MayTurnOn::NoCut,
+                | SectionVerdict::Value(_)
+                | SectionVerdict::Unclassified { .. }
+                | SectionVerdict::Unsupported { .. }
+                | SectionVerdict::OpenConic { .. } => MayTurnOn::NoCut,
             },
             Self::Band { .. }
             | Self::StaleFace { .. }
