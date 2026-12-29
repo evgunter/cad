@@ -1959,6 +1959,9 @@ pub mod lens;
 /// A block with boxes cut from it and its hollow's volume, for the shell's
 /// rows here and on a body read back from STEP.
 pub mod cut_block;
+/// A polygon drawn in by a wall, and the walls that a shell leaves of a prism
+/// over it, for the shell's rows here and on a body read back from STEP.
+pub mod drawn_in;
 /// A joint of two rods cut flat, the moves of its flat and its volume, for
 /// the offset's rows here and on a body read back from STEP.
 pub mod rod_joint;
@@ -1971,6 +1974,9 @@ pub mod slanted_hole;
 /// A rod's end where the inset slides a seam past a corner, for the shell's
 /// rows here and on a body read back from STEP.
 pub mod slid_seam;
+/// An outline of lines and arcs turned about an axis, and what a shell of it
+/// should be, for the shell's rows here and on a body read back from STEP.
+pub mod turned_outline;
 
 /// **Pappus pieces for a meridian-plane fill or cut**: `(area, ∫x dA)`
 /// of the elementary regions a fillet's cross-section decomposes into,

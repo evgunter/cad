@@ -34,8 +34,9 @@ alone, and the two walls' moved planes only part further.
 
 Found on PR 11528 at a slot through a pocket's floor. Main refuses the same.
 
-*Closed so.* Two walls clear where one face's whole box is outside the other's
-plane, which needs no drift, so a slot whose sides lean clears as well. A solid
-with round walls and such a slot is asked for its cavity at every scalar: the
-false refusal had stood in front of round walls that cross, as a flat round
-void's rim beside a rod's wall.
+*Closed so.* Two walls clear where the whole of one face is outside the other's
+plane, which needs no drift, so a slot whose sides lean clears as well, however
+its planes' frames are stated. Where such a pair is passed, every solid of the
+body with a round wall is asked for its cavity at every scalar: the false
+refusal had stood in front of round walls that cross, as a flat round void's
+rim beside a rod's wall.

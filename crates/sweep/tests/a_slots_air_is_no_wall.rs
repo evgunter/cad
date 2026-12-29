@@ -2,14 +2,15 @@
 //! other**, so a grooved part shells where its material holds two walls,
 //! and refuses where that does not. Every volume is counted on a grid of
 //! the part's own planes, or is a closed form
-//! ([`sweep::test_support::cut_block`]).
+//! ([`sweep::test_support::cut_block`], [`sweep::test_support::drawn_in`]).
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use std::collections::BTreeMap;
 
-use geom_core::{Point2, Tol};
+use geom_core::{Point2, RigidMotion, Tol, Vec3};
 use sweep::test_support::cut_block::{CutBlock, Ranges};
+use sweep::test_support::drawn_in::{SLOTTED_BAR_LENGTH, prism_walls, slotted_bar};
 use sweep::test_support::{corners, cylinder_of_arcs_at, finished, prism, revolved_about_y_at};
 use test_utils::fuzz::{Rng, effort, replay, scaled, start};
 use topo::{AtRestBody, Body, FaceKey, ShellError};
@@ -41,7 +42,8 @@ fn shell(
     t: f64,
     open: &[FaceKey],
 ) -> Result<AtRestBody<f64>, ShellError<f64>> {
-    topo::shell_open(body, t, open, Tol::witness(), geom_core::WorkAllowance::ONE).map(|s| s.body)
+    crate::common::shell_flat(body, t, open, Tol::witness(), geom_core::WorkAllowance::ONE)
+        .map(|s| s.body)
 }
 
 /// `body`, shelled, has the volume `want` and passes tier 3.
@@ -133,8 +135,6 @@ fn a_thin_wall_beside_a_slot_refuses_for_the_wall() {
 /// an upright one**, and so does one that closes to a hair at its floor.
 #[test]
 fn a_slot_whose_sides_lean_shells() {
-    let tol = Tol::witness();
-    let (a, b, h, foot) = (60.0, 30.0, 40.0, 10.0);
     for (mouth, floor) in [
         (1.0, 1.0 + 1e-7),
         (1.0, 1.001),
@@ -143,28 +143,70 @@ fn a_slot_whose_sides_lean_shells() {
         (3.0, 2.0),
         (1.0, 0.1),
     ] {
-        let at = |w: f64, z: f64| [(30.0 - w / 2.0, z), (30.0 + w / 2.0, z)];
-        let ([l, r], [fl, fr]) = (at(mouth, b), at(floor, foot));
-        let outline = [(0.0, 0.0), (a, 0.0), (a, b), r, fr, fl, l, (0.0, b)];
-        let outline = outline.map(|(x, z)| (x * MM, z * MM));
-        let body = finished(
-            "the slotted bar",
-            prism(corners(&outline), h * MM, tol),
-            tol,
-        );
-        for t in [2.0, 4.0] {
-            // The hollow's section: the bar's rectangle drawn in, less the
-            // slot between its own moved sides, `t` out along each normal.
-            let slope = (mouth - floor) / 2.0 / (b - foot);
-            let half = |z: f64| floor / 2.0 + slope * (z - foot) + t * (1.0 + slope * slope).sqrt();
-            let (z0, z1) = (foot - t, b - t);
-            let slot = (half(z0) + half(z1)) * (z1 - z0);
-            let hollow = ((a - 2.0 * t) * (b - 2.0 * t) - slot) * (h - 2.0 * t);
-            let bar = (a * b - (mouth + floor) / 2.0 * (b - foot)) * h;
+        for t in [2.0 * MM, 4.0 * MM] {
             let label = format!("mouth {mouth}, floor {floor}, wall {t}");
-            shells(&label, &body, t * MM, (bar - hollow) * MM.powi(3));
+            prism_shells(&label, &slotted_bar(mouth, floor), SLOTTED_BAR_LENGTH, t);
         }
     }
+}
+
+/// The prism over `outline`, `h` high, shells by `t` to its closed form.
+fn prism_shells(label: &str, outline: &[(f64, f64)], h: f64, t: f64) {
+    let tol = Tol::witness();
+    let body = finished(label, prism(corners(outline), h, tol), tol);
+    shells(label, &body, t, prism_walls(outline, h, t));
+}
+
+/// **One way round is enough**: a side that ends at a ledge leans so that its
+/// plane, run on, crosses the upright side below the ledge. The upright side
+/// is not outside the leaning one's plane, and the leaning one is outside the
+/// upright one's. Mirrored, the two are met in the other order.
+#[test]
+fn an_undercut_slot_shells_whichever_side_leans() {
+    let outline = [
+        (-20.0, 0.0),
+        (30.0, 0.0),
+        (30.0, 30.0),
+        (0.21, 30.0),
+        (0.01, 20.0),
+        (8.0, 20.0),
+        (8.0, 5.0),
+        (0.0, 5.0),
+        (0.0, 30.0),
+        (-20.0, 30.0),
+    ]
+    .map(|(x, z)| (x * MM, z * MM));
+    let mut mirrored = outline.map(|(x, z)| (-x, z));
+    mirrored.reverse();
+    for (label, outline) in [("undercut", outline), ("its mirror image", mirrored)] {
+        prism_shells(label, &outline, 10.0 * MM, 2.0 * MM);
+    }
+}
+
+/// **A face is outside a plane only where all of it is**: a void's floor leans
+/// through the level of the block's shallow foot, 0.03 inside it at one end
+/// and 0.02 outside it at the other, where the block runs deeper.
+#[test]
+fn a_wall_that_leans_through_the_level_of_another_is_material() {
+    let tol = Tol::witness();
+    let slab = |outline: &[(f64, f64)], h| prism(corners(outline), h, tol);
+    let block = [
+        (-1.0, 0.0),
+        (1.0, 0.0),
+        (1.0, -1.0),
+        (3.0, -1.0),
+        (3.0, 2.0),
+        (-1.0, 2.0),
+    ];
+    let void = [(0.2, 0.03), (1.8, -0.02), (1.8, 0.8), (0.2, 0.8)];
+    let void = moved(&slab(&void, 0.6), Vec3::new(0.0, 0.0, 0.7));
+    let body = less(&finished("the block", slab(&block, 2.0), tol), void);
+    too_near("a leaning floor", &body, 0.25);
+}
+
+fn moved(body: &Body<f64>, by: Vec3<f64>) -> Body<f64> {
+    let by = RigidMotion::translation(by).expect("a move");
+    topo::transform_rigid(body, &by).expect("a moved body")
 }
 
 /// `from` less `tool`, finished.
@@ -244,6 +286,32 @@ fn a_round_wall_too_near_refuses_beside_a_slot() {
     }
 }
 
+/// **Every solid of a body with a narrow slot is asked**, whichever of them
+/// holds it: a rod round a sound flat void, and beside it one whose void is
+/// higher than two walls, with a rim that runs through the wall round it.
+#[test]
+fn a_second_solids_round_wall_too_near_refuses_beside_the_firsts_slot() {
+    let tol = Tol::witness();
+    let t: f64 = 0.15;
+    let beside_a_slot = |r, high| {
+        let mut two = Body::clone(&rod_around_a_coin(0.6, 0.1));
+        let other = moved(&rod_around_a_coin(r, high), Vec3::new(5.0, 0.0, 0.0));
+        topo::graft_disjoint(&mut two, &other).expect("two solids");
+        finished("two rods", two, tol)
+    };
+    let refused = shell(&beside_a_slot(0.9, 0.35), t, &[]).expect_err("no room");
+    assert!(
+        matches!(refused, ShellError::CavityCrosses { .. }),
+        "{refused}"
+    );
+    let walls = |r: f64, high: f64| {
+        let hollow = 2.0 * (1.0 - t).powi(3) - (r + t).powi(2) * (high + 2.0 * t);
+        PI * (2.0 - r * r * high - hollow)
+    };
+    let want = walls(0.6, 0.1) + walls(0.6, 0.35);
+    shells("two rods with room", &beside_a_slot(0.6, 0.35), t, want);
+}
+
 /// **A part with an opened face shells across its slot too**, the opened
 /// face being the one that the slot opens in.
 #[test]
@@ -297,9 +365,10 @@ fn cut_block(rng: &mut Rng) -> CutBlock {
     block_less(&cuts)
 }
 
-/// **No cut block that shells has a wrong hollow, and one that is refused
-/// for its walls has a wall thinner than two**, or has faces whose boxes
-/// face each other where the faces do not, which the sweep counts.
+/// **No cut block that shells has a wrong hollow, or a wall thinner than
+/// two.** What is refused is only counted, by whether it had room, and is
+/// not judged: two faces whose boxes face each other and that do not
+/// themselves refuse as well.
 #[test]
 fn cut_blocks_shell_to_the_grids_volume() {
     let mut rng = start("a_slots_air_is_no_wall");
