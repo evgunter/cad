@@ -499,12 +499,7 @@ impl<T: CertifiedBounds> LocusCertificate<T> {
     /// **Whether this proves `params` of `carrier` on `chart`**, through images
     /// an edge's crossing angle can be read at: what an edge stated as a line
     /// of `chart` keeps, since it names the one surface.
-    pub(crate) fn holds_on(
-        &self,
-        chart: &Surface<T>,
-        carrier: &Curve3<T>,
-        params: (T, T),
-    ) -> bool {
+    pub(crate) fn holds_on(&self, chart: &Surface<T>, carrier: &Curve3<T>, params: (T, T)) -> bool {
         self.images().is_some()
             && self.0.pair.iter().any(|held| one_surface(held, chart))
             && self.covers_curve(carrier, params)

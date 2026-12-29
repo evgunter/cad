@@ -319,10 +319,16 @@ pub(crate) fn interior_row_u<T: SpanLocate>(
     };
     let w = s.held_weights();
     let spans = first.span().index()..=last.span().index();
-    let rows = collapse(s, u, spans, |at| w[at], |sums, j| {
-        let [x, y, z, on] = sums[j];
-        [x / on, y / on, z / on, on]
-    });
+    let rows = collapse(
+        s,
+        u,
+        spans,
+        |at| w[at],
+        |sums, j| {
+            let [x, y, z, on] = sums[j];
+            [x / on, y / on, z / on, on]
+        },
+    );
     let (control, weights) = (rows.iter().enumerate())
         .map(|(j, &[x, y, z, on])| {
             let row: Vec<Point3<T>> = s.control().iter().skip(j).step_by(nv).copied().collect();
@@ -964,6 +970,34 @@ mod tests {
             ),
             "{e}"
         );
+    }
+
+    /// **A net whose weights vary along both parameters has a row for a reader
+    /// that takes computed weights**, the surface's own at that parameter, and
+    /// one that ends at a collapsed side ends at its stored point.
+    #[test]
+    fn a_net_weighted_both_ways_has_a_row_of_computed_weights() {
+        let knots = || KnotVector::clamped(vec![0.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2).unwrap();
+        let pole = Point3::new(0.1, 0.2, 0.3);
+        let (mut control, mut weights) = (Vec::new(), Vec::new());
+        for (x, y, wu) in [(1.0, 0.0, 1.0), (1.0, 1.0, 0.7), (0.0, 1.0, 1.3)] {
+            for (r, z, wv) in [(0.0, 0.0, 0.9), (1.0, 0.1, 0.6), (0.8, 1.0, 1.7)] {
+                control.push(if r == 0.0 {
+                    pole
+                } else {
+                    Point3::new(r * x, r * y, z)
+                });
+                weights.push(wu * wv);
+            }
+        }
+        let s = NurbsSurface::<f64>::new(knots(), knots(), control, weights).unwrap();
+        assert!(interior_iso_u(&s, 0.3).is_err());
+        let c = super::interior_row_u(&s, 0.3).unwrap();
+        assert!(c.control()[0].equals_exactly(pole));
+        for i in 0..=8 {
+            let t = f64::from(i) / 8.0;
+            assert!(c.eval(t).distance(s.eval(0.3, t)) < 1e-15);
+        }
     }
 
     /// A parameter that is on the row for one member of a box and off it

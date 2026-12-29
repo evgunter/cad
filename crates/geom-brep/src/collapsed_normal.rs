@@ -31,13 +31,14 @@
 //! the normal at every place of the side.
 //!
 //! The products of a span that turns half a turn or more do not point one way
-//! though the limit does, so the row is refined, which changes no point of
-//! `q`, and read again ([`LADDER`]).
+//! though the limit does, so the row is cut into pieces, by knot insertion,
+//! which changes no point of `q`, and read again ([`LADDER`]).
 
 use geom::{NurbsCurve3, NurbsSurface};
 use geom_core::k_stats::Magnitude;
 use geom_core::ladder::{Answering, Rung, climb};
-use geom_core::spline::algebra::equal_split_points;
+use geom_core::spline::KnotVector;
+use geom_core::spline::algebra::split_points;
 use geom_core::{Band, Decide, Lever, Margin, Point3, UnitVec3, Vec3, is_exact_zero};
 
 use crate::dihedral_side::{CreaseReading, SideRead};
@@ -84,11 +85,7 @@ pub(crate) fn at_corner<T: Decide>(
             ChartEnd::High => ends.1,
         };
         let off = (jet.point - pole).norm().max((own - end).abs() * speed);
-        match crate::dihedral::decide_magnitude_reported(
-            SideRead::Regular,
-            Margin::of(off),
-            band,
-        ) {
+        match crate::dihedral::decide_magnitude_reported(SideRead::Regular, Margin::of(off), band) {
             Ok((Magnitude::Zero, reading)) => Some((side, pole, reading)),
             Ok((Magnitude::Positive, _)) | Err(_) => None,
         }
@@ -116,7 +113,12 @@ fn of_side<T: Decide>(
     let along = (side.fixed == ChartAxis::V) == (side.end == ChartEnd::High);
     // any-climb: every rung that answers reads the one normal of the side
     let read = climb(Answering::Any, LADDER, |pieces| {
-        let add = equal_split_points(leaving.knots_f64_interim(), pieces);
+        let knots = leaving.knots_f64_interim();
+        let runs: Vec<f64> = knots.breakpoints().collect();
+        let at: Vec<f64> = (runs.windows(2))
+            .flat_map(|run| split_points(run[0], run[1], pieces).chain([run[1]]))
+            .collect();
+        let add = apart(knots, &at[..at.len() - 1]);
         match leaving.refine_knots(&add) {
             Ok(row) => one_way(&row, pole, reach, band),
             Err(_) => Rung::Passes,
@@ -126,6 +128,21 @@ fn of_side<T: Decide>(
         Ok(way) => way.map(|n| Ok(if along { n } else { -n })),
         Err(diag) => Some(Err(Err(diag))),
     }
+}
+
+/// **What to insert into `knots` to cut a net apart at each of `at`**, inside
+/// the domain and rising: each to the full multiplicity, so that the pieces
+/// between two of them share no control point but at the cut, and the control
+/// points of a piece reach no further than the piece's own blossom.
+pub(crate) fn apart(knots: &KnotVector, at: &[f64]) -> Vec<f64> {
+    let held = |x: f64| {
+        (knots.knot_runs())
+            .find(|&(k, _)| k == x)
+            .map_or(0, |(_, m)| m)
+    };
+    (at.iter())
+        .flat_map(|&x| core::iter::repeat_n(x, knots.degree().saturating_sub(held(x))))
+        .collect()
 }
 
 /// The net's row next to `side`, as a curve along it.
@@ -217,4 +234,189 @@ fn one_way<T: Decide>(
         }
     }
     Rung::Answers(way)
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+mod tests {
+    use geom::NurbsSurface;
+    use geom_core::spline::{KnotVector, Knots};
+    use geom_core::test_support::fixture_lever;
+    use geom_core::{Band, Point3, Real, Tol, Vec3};
+
+    use super::at_corner;
+    use crate::dihedral_side::CreaseReading;
+
+    fn band() -> Band {
+        Band::linear(Tol::witness()).unwrap()
+    }
+
+    /// Bézier in `u` and `v`, `rows[j]` the net's row at the `j`-th place of
+    /// `v`, each a point and its weight.
+    fn patch(rows: &[Vec<([f64; 3], f64)>]) -> NurbsSurface<f64> {
+        let bezier = |n: usize| Knots::from(KnotVector::bezier(n - 1, (0.0, 1.0)).unwrap());
+        let (nu, nv) = (rows[0].len(), rows.len());
+        let of = |i: usize| rows[i % nv][i / nv];
+        let point = |i: usize| of(i).0;
+        NurbsSurface::new(
+            bezier(nu),
+            bezier(nv),
+            (0..nu * nv)
+                .map(|i| Point3::new(point(i)[0], point(i)[1], point(i)[2]))
+                .collect(),
+            (0..nu * nv).map(|i| of(i).1).collect(),
+        )
+        .unwrap()
+    }
+
+    /// A wall from the point `(0, 0, 0)` at `v = 0`, its second row at the
+    /// azimuths `turns` (in quarters), a metre out and `rise` up, under
+    /// `weights`, and a third row above that.
+    fn fan(turns: &[f64], weights: &[f64], rise: f64) -> NurbsSurface<f64> {
+        let row = |r: f64, z: f64| {
+            (turns.iter().zip(weights))
+                .map(|(q, &w)| {
+                    let (s, c) = (q * core::f64::consts::FRAC_PI_2).sin_cos();
+                    ([r * c, r * s, z], w)
+                })
+                .collect::<Vec<_>>()
+        };
+        patch(&[row(0.0, 0.0), row(1.0, rise), row(1.2, rise + 0.7)])
+    }
+
+    fn read(net: &NurbsSurface<f64>, at: (f64, f64)) -> Option<Result<Vec3<f64>, CreaseReading>> {
+        at_corner(net, at, fixture_lever(1.0), band())
+    }
+
+    /// The four charts of one surface with `net`'s pole at a side of each,
+    /// with the pole's own corner in each and whether the chart's normal is
+    /// `net`'s.
+    fn charts(net: &NurbsSurface<f64>) -> [(NurbsSurface<f64>, (f64, f64), bool); 4] {
+        let down = net.reversed_v();
+        let end = down.knot_values_v().domain().1;
+        [
+            (net.clone(), (0.4, 0.0), true),
+            (down.clone(), (0.4, end), false),
+            (net.transposed(), (0.0, 0.4), false),
+            (down.transposed(), (end, 0.4), true),
+        ]
+    }
+
+    /// **At a smooth pole the corner reads the surface's normal**, at each side
+    /// of the chart, whatever the second row's weights are, and as the chart's
+    /// own normal beside the pole does. Red against: the sign taken without the
+    /// side; the products taken of one place alone, which the uneven row and
+    /// the whole turn both pass, is `a_side_whose_normal_turns_reads_none`'s.
+    #[test]
+    fn a_smooth_pole_reads_its_normal_on_every_side() {
+        let h = core::f64::consts::FRAC_1_SQRT_2;
+        for (what, net) in [
+            ("a quarter", fan(&[0.0, 0.5, 1.0], &[1.0, h, 1.0], 0.0)),
+            (
+                "uneven weights",
+                fan(&[0.0, 0.3, 1.0], &[2.0, 0.4, 0.7], 0.0),
+            ),
+            // Rows half a turn apart and more: the span has to be cut.
+            (
+                "half a turn",
+                fan(&[0.0, 0.7, 1.3, 2.0], &[1.0, 0.4, 0.4, 1.0], 0.0),
+            ),
+            (
+                "most of a turn",
+                fan(&[0.0, 0.7, 1.4, 2.1, 2.8, 3.5], &[1.0; 6], 0.0),
+            ),
+        ] {
+            for (chart, at, along) in charts(&net) {
+                let got = read(&chart, at).expect("a pole").expect(what);
+                // The fan turns counter-clockwise from a low side.
+                let want = if along { -1.0 } else { 1.0 };
+                assert!(
+                    (got - Vec3::new(0.0, 0.0, want)).norm() < 1e-14,
+                    "{what}: {got:?}"
+                );
+            }
+            let beside = net.ders(0.4, 1e-6);
+            let beside = beside.du.cross(beside.dv).normalize();
+            assert!((beside.z + 1.0).abs() < 1e-6, "{what}: {beside:?}");
+        }
+    }
+
+    /// **A side whose normal turns, folds or is not there reads none**, and as
+    /// a decided distance, zero, from the pole. Red against: a normal read at
+    /// the corner's own place, which each of the first two has.
+    #[test]
+    fn a_side_whose_normal_turns_reads_none() {
+        let mut pinched = fan(&[0.0, 0.5, 1.0], &[1.0; 3], 0.0);
+        pinched = pinched.map_points(|p| if p.z == 0.0 { Point3::origin() } else { p });
+        for (what, net) in [
+            ("a cone's apex", fan(&[0.0, 0.5, 1.0], &[1.0; 3], 0.6)),
+            ("a fold", fan(&[0.0, 1.2, -0.2, 1.0], &[1.0; 4], 0.0)),
+            ("one ray", fan(&[0.3, 0.3, 0.3], &[1.0; 3], 0.0)),
+            ("a second row on the pole", pinched),
+        ] {
+            for (chart, at, _) in charts(&net) {
+                let got = read(&chart, at).expect("a pole");
+                assert!(matches!(got, Err(Ok(_))), "{what}: {got:?}");
+            }
+        }
+    }
+
+    /// A turn in the band is undecided, and past it on either side is read.
+    #[test]
+    fn a_turn_in_the_band_is_undecided() {
+        let b = band();
+        let at = |rise: f64| read(&fan(&[0.0, 0.5, 1.0], &[1.0; 3], rise), (0.4, 0.0)).unwrap();
+        assert!(at(0.1 * b.zero()).is_ok());
+        let mid = (b.zero() * b.escalate()).sqrt();
+        assert!(matches!(at(mid), Err(Err(_))), "{:?}", at(mid));
+        assert!(matches!(at(100.0 * b.escalate()), Err(Ok(_))));
+    }
+
+    /// **A corner beside a pole is not at it**, in the band of it or past, and
+    /// one of a wall with two poles is at its own. Red against: the side taken
+    /// by the point alone, or by the parameter alone.
+    #[test]
+    fn a_corner_beside_a_pole_is_not_at_it() {
+        let b = band();
+        let net = fan(&[0.0, 0.5, 1.0], &[1.0; 3], 0.0);
+        // Two metres of the second row's reach for a unit of `v`.
+        for off in [5.0 * b.zero(), 100.0 * b.escalate()] {
+            assert!(read(&net, (0.4, off / 2.0)).is_none(), "{off:e} off");
+        }
+        assert!(read(&net, (0.4, 0.05 * b.zero())).is_some());
+        // Both ends of `v` at one point: each corner reads its own side.
+        let row = |r: f64, z: f64| vec![([r, 0.0, z], 1.0), ([r, r, z], 1.0), ([0.0, r, z], 1.0)];
+        let both = patch(&[
+            row(0.0, 0.0),
+            row(1.0, 0.0),
+            row(2.0, 1.0),
+            row(1.0, 0.0),
+            row(0.0, 0.0),
+        ]);
+        let [low, high] = [0.0, 1.0].map(|v| read(&both, (0.4, v)).unwrap().unwrap());
+        assert!(
+            (low.z + 1.0).abs() < 1e-14 && (high.z - 1.0).abs() < 1e-14,
+            "{low:?} {high:?}"
+        );
+        // A chart that is regular everywhere has no pole.
+        assert!(read(&patch(&[row(1.0, 0.0), row(1.0, 1.0)]), (0.4, 0.0)).is_none());
+    }
+
+    /// The same reading at an enclosure: a pole's normal is held.
+    #[test]
+    fn at_an_enclosure_the_normal_is_held() {
+        let h = core::f64::consts::FRAC_1_SQRT_2;
+        let net = fan(&[0.0, 0.5, 1.0], &[1.0, h, 1.0], 0.0);
+        let net = net.fixture_at(geom_core::Interval::from_f64);
+        let at = (
+            geom_core::Interval::from_f64(0.4),
+            geom_core::Interval::from_f64(0.0),
+        );
+        let one = geom_core::Interval::from_f64(1.0);
+        let got = at_corner(&net, at, fixture_lever(one), band())
+            .unwrap()
+            .unwrap();
+        let z = geom_core::interval::certified_hi(got.z);
+        assert!((z + 1.0).abs() < 1e-12, "{got:?}");
+    }
 }

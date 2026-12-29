@@ -202,9 +202,11 @@ pub(super) mod carry_rows;
 mod curved;
 mod faces;
 mod known_lines;
-mod pole_lines;
 #[cfg(test)]
 mod node_rows;
+mod pole_lines;
+#[cfg(test)]
+mod pole_rows;
 #[cfg(test)]
 mod rest_rows;
 #[cfg(test)]

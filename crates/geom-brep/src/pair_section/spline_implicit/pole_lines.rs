@@ -56,7 +56,7 @@ use crate::pair_section::{
     ClassCarrier, ComponentShape, Components, NoCarrier, PairSection, SectionComponent,
     whole_reading_refused,
 };
-use crate::ssi::known_line::KnownLine;
+use crate::ssi::known_line::{KnownLine, unfactored};
 use crate::ssi::{ChartAxis, ChartEnd, ChartSide};
 
 /// The pieces that a knot span is cut into, coarsest first, until every one
@@ -121,8 +121,8 @@ pub(super) fn section(
     let lines = wall.lines(extent, band)?.ok_or_else(|| unread(*first))?;
     let mut components = Vec::with_capacity(lines.len());
     for line in &lines {
-        let known = KnownLine::of(pose.net(), (fixed, line.at), line.end)
-            .map_err(whole_reading_refused)?;
+        let known =
+            KnownLine::of(pose.net(), (fixed, line.at), line.end).map_err(whole_reading_refused)?;
         let on = (pose.net(), (pose.plane(), line.across));
         let certified = crate::locus_certificate::LocusCertificate::of_pole_line(
             known.clone(),
@@ -178,6 +178,11 @@ impl Wall<'_> {
         extent: Lever<Interval>,
         band: Band,
     ) -> Result<Option<Vec<Line>>, SectionError> {
+        // Weights that are no product to within the band are no wall that the
+        // proof reads.
+        if unfactored(self.net, extent) > band.zero() {
+            return Ok(None);
+        }
         let Some(tried) = self.tried(band) else {
             return Ok(None);
         };
@@ -239,7 +244,11 @@ impl Wall<'_> {
             let far = (known.curve().control().iter())
                 .map(|&p| certified_hi(self.height(p).abs()))
                 .fold(0.0, max_bound);
-            let on = decide_magnitude(NurbsSectionRead::PoleLine, Margin::<f64>::at_most(far), band);
+            let on = decide_magnitude(
+                NurbsSectionRead::PoleLine,
+                Margin::<f64>::at_most(far),
+                band,
+            );
             let mut places: Vec<(f64, bool)> = Vec::new();
             if k > 0 {
                 places.extend(split_points(runs[k - 1], at, TRIED).map(|u| (u, above(u))));
@@ -269,11 +278,7 @@ impl Wall<'_> {
     /// certification arithmetic.
     fn refined(&self, at: &[f64]) -> Option<Refined> {
         let knots = self.net.knots_u_f64_interim();
-        let held = |x: f64| (knots.knot_runs()).find(|&(k, _)| k == x).map_or(0, |(_, m)| m);
-        let add: Vec<f64> = (at.iter())
-            .flat_map(|&x| core::iter::repeat_n(x, knots.degree().saturating_sub(held(x))))
-            .collect();
-        let ring = RingRefinement::new(knots, &add).ok()?;
+        let ring = RingRefinement::new(knots, &crate::collapsed_normal::apart(knots, at)).ok()?;
         let (nu, nv) = self.net.control_counts();
         let row = |j: usize| {
             let at = |i: usize| i * nv + j;
@@ -286,7 +291,11 @@ impl Wall<'_> {
                 dehomogenize(&ring.refine(&c), &weights)
             };
             let (x, y, z) = (channel(|p| p.x)?, channel(|p| p.y)?, channel(|p| p.z)?);
-            Some((x.iter().zip(&y).zip(&z)).map(|((&x, &y), &z)| Point3::new(x, y, z)).collect())
+            Some(
+                (x.iter().zip(&y).zip(&z))
+                    .map(|((&x, &y), &z)| Point3::new(x, y, z))
+                    .collect(),
+            )
         };
         let rows = (0..nv).map(row).collect::<Option<_>>()?;
         Some(Refined { ring, rows })

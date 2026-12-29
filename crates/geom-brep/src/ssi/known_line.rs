@@ -41,8 +41,8 @@ use geom_core::interval::{add_up, certified_hi, certified_lo, max_bound, min_bou
 use geom_core::k_stats::decide;
 use geom_core::lift::InclusionTarget;
 use geom_core::scalar_map::Included;
-use geom_core::spline::{KnotVector, Knots, SplineError};
 use geom_core::spline::basis::basis_funs_in;
+use geom_core::spline::{KnotVector, Knots, SplineError};
 use geom_core::{Band, Interval, Lever, Margin, Point2, Point3, Real, Sign, Vec3};
 
 use super::certify::{SsiCertificate, SsiLimb, SsiTube};
@@ -201,7 +201,7 @@ fn reweighted(uneven: f64, reach: Interval) -> f64 {
 /// read as the products of their first row's and first column's: zero for a
 /// wall of one weight, a rounding for one that is written as a product, and
 /// past any band for one that is no product.
-fn unfactored(wall: &NurbsSurface<f64>, extent: Lever<Interval>) -> f64 {
+pub(crate) fn unfactored(wall: &NurbsSurface<f64>, extent: Lever<Interval>) -> f64 {
     let (nu, nv) = wall.control_counts();
     let w = |i: usize, j: usize| Interval::point(wall.held_weights()[i * nv + j]);
     let uneven = (0..nu)
