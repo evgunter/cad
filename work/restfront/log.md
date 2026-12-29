@@ -1093,3 +1093,19 @@ passes a face over a pole, so it needs claims to falsify).
 
 The account's session limit refused its cloud session, so it is an agent on this
 machine: worktree `rf-collapsed-side`, brief in the scratchpad.
+
+## 2026-12-29 23:45Z — PR 12084: both reviews in, adjudicated, in its fix pass
+
+- **Nothing thin or wrong passes**, in either review. Both found sound edges that lost
+  something, and none of it was in the PR's body:
+  - a face bounded by one closed spline loop with a narrow waist reads no run, so a ball
+    cut by a rod that breaks up to 1 mm through its surface refuses, where main builds it
+    (`wound_run`'s slack is a share of the loop's length, not of the band);
+  - two walls that bend the same way lose their crease between stations, where the two
+    bends are added and not subtracted.
+- **The README's second way to be thick stays without a question to Ev**: the principle
+  ("part past the band, somewhere within the run that both have") is as agreed in PR
+  10745, and this is its means today, with its gap marked *Not yet*. The alternative was
+  an `[ev]` PR. The body has to say it in plain words.
+- Also taken: refusals for thin walls that speak of an angle, two rules with no row, five
+  rows that were weakened, stale text, one home for a bound written three times.
