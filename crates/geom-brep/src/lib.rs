@@ -57,8 +57,7 @@
 /// Review probe switch (PR 12113 review, never merged): bit 1 hands plane ×
 /// cylinder the operation's region again, bit 2 lists no twin, bit 4 reads
 /// one copy of a touch's arc.
-pub static REVIEW_12113_MUTANT: core::sync::atomic::AtomicU8 =
-    core::sync::atomic::AtomicU8::new(0);
+pub static REVIEW_12113_MUTANT: core::sync::atomic::AtomicU8 = core::sync::atomic::AtomicU8::new(0);
 #[cfg(test)]
 mod admission_family_rows;
 mod aperture;
